@@ -123,6 +123,9 @@ type world struct {
 	clk    *fakeNow
 	ledger *watchedLedger
 	inst   []*instance
+	// served: the request starts in which requests were reserved against a counter (by limitKey), when not
+	// every request of its period was (a zone change); compareCounters bounds the counter below by them.
+	served map[string]servedSpan
 }
 
 func (w *world) now() time.Time { return w.clk.now() }
@@ -137,7 +140,7 @@ type worldOpts struct {
 func newInstances(t *testing.T, n int, o worldOpts) *world {
 	t.Helper()
 	d := dbtest.NewMigrated(t)
-	w := &world{t: t, d: d, srv: valkeytest.New(t), clk: newFakeNow(utc(2026, 11, 17, 12, 0, 0))}
+	w := &world{t: t, d: d, srv: valkeytest.New(t), clk: newFakeNow(utc(2026, 11, 17, 12, 0, 0)), served: map[string]servedSpan{}}
 	w.ledger = &watchedLedger{inner: limits.NewLedger(d.Open(t, store.RoleWorker))}
 	if o.horizon == 0 {
 		o.horizon = testHorizon

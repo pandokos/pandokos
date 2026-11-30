@@ -34,6 +34,35 @@ type modelTenant struct {
 // calendarOf returns the zone the tenant had at t.
 func (m modelTenant) at(t time.Time) *limits.Calendar { return m.cal.At(t) }
 
+// served is the interval of request starts in which the requests of the tenant meet the counters of the zone in
+// force at start: the whole time without a zone change; before the change, or from it, with one. A zero bound
+// is no bound. A counter of the zone no longer (or not yet) in force is not reserved against by the requests of
+// the rest of its period: it receives them from the ledger at the folds (sprint 5.3, ADR 0051 point 1).
+func (m modelTenant) served(start time.Time) servedSpan {
+	switch {
+	case m.cal.Previous == nil:
+		return servedSpan{}
+	case start.Before(m.cal.From):
+		return servedSpan{to: m.cal.From}
+	default:
+		return servedSpan{from: m.cal.From}
+	}
+}
+
+// servedSpan is an interval of request starts, [from, to); a zero bound is no bound.
+type servedSpan struct{ from, to time.Time }
+
+// union is the smallest span that holds both.
+func (a servedSpan) union(b servedSpan) servedSpan {
+	if b.from.IsZero() || (!a.from.IsZero() && b.from.Before(a.from)) {
+		a.from = b.from
+	}
+	if b.to.IsZero() || (!a.to.IsZero() && b.to.After(a.to)) {
+		a.to = b.to
+	}
+	return a
+}
+
 func mustCal(t *testing.T, zone string) *limits.Calendar {
 	t.Helper()
 	loc, err := time.LoadLocation(zone)
@@ -118,6 +147,27 @@ func (w *world) ledgerSum(ctx context.Context, l limits.Limit) limits.Amount {
 	return limits.Sum(l, rows)
 }
 
+// ledgerServed is what the ledger holds for the counter of l from the requests that were reserved against it:
+// the records of its period that started within sp, committed at the time of the call.
+func (w *world) ledgerServed(ctx context.Context, l limits.Limit, sp servedSpan) limits.Amount {
+	w.t.Helper()
+	from, to := l.Period.Start, l.Period.End
+	if sp.from.After(from) {
+		from = sp.from
+	}
+	if !sp.to.IsZero() && sp.to.Before(to) {
+		to = sp.to
+	}
+	if !to.After(from) {
+		return limits.Amount{}
+	}
+	rows, err := w.ledger.inner.Usage(ctx, l.Tenant, from, to, to)
+	if err != nil {
+		w.t.Fatalf("ledger: %v", err)
+	}
+	return limits.Sum(l, rows)
+}
+
 func limitKey(l limits.Limit) string {
 	return fmt.Sprintf("%s/%s/%s/%s/%s/%d", l.Tenant, l.Subject, l.ID, l.Metric, l.Currency, l.Period.Start.Unix())
 }
@@ -146,7 +196,10 @@ func smallDecimal(t *testing.T, rng *rand.Rand) pricing.Decimal {
 	return d
 }
 
-// compareCounters checks every counter in seen against the ledger: exactly (exact) or counted >= ledger.
+// compareCounters checks every counter in seen against the ledger: exactly (exact), or counted >= what the
+// ledger holds of the requests reserved against the counter (w.served: by default every request of its period).
+// Before the cut passes them, the records of requests reserved against another counter (of the other zone around
+// a zone change) reach a counter only through the folds: they are no lower bound.
 func (w *world) compareCounters(ctx context.Context, seen map[string]limits.Limit, exact bool, st limits.PeriodStore, when string) (compared int) {
 	w.t.Helper()
 	for key, l := range seen {
@@ -158,6 +211,9 @@ func (w *world) compareCounters(ctx context.Context, seen map[string]limits.Limi
 			continue
 		}
 		want := w.ledgerSum(ctx, l)
+		if !exact {
+			want = w.ledgerServed(ctx, l, w.served[key])
+		}
 		switch {
 		case exact && !sameAmount(got, want):
 			w.t.Errorf("%s: counter %s counts %s, the ledger holds %s", when, key, amountString(got), amountString(want))
@@ -171,8 +227,9 @@ func (w *world) compareCounters(ctx context.Context, seen map[string]limits.Limi
 
 // TestSharedEqualsLedger is T-1173, the exit test for quotas and budgets: three stores, reconcilers and
 // writers; random traffic over a day boundary, two currencies, two zones and a zone change pending; clocks
-// offset by 0, +700 ms and -700 ms. Before the cut has passed every counter counts at least the ledger; once
-// it has, every counter equals limits.Sum over the ledger exactly, decimal for decimal.
+// offset by 0, +700 ms and -700 ms. Before the cut has passed every counter counts at least the ledger's records
+// of the requests reserved against it (around the zone change, those that started while its zone was in force);
+// once it has, every counter equals limits.Sum over the ledger exactly, decimal for decimal.
 func TestSharedEqualsLedger(t *testing.T) {
 	t.Parallel()
 	w := newInstances(t, 3, worldOpts{offsets: []time.Duration{0, 700 * time.Millisecond, -700 * time.Millisecond}})
@@ -186,8 +243,12 @@ func TestSharedEqualsLedger(t *testing.T) {
 	}
 	rng := rand.New(rand.NewPCG(1173, 1))
 	total := 3000
+	// The cost of a request: in the full run cheap, so that the requests of the day run out before the budget;
+	// in the short run, with a fifth of the requests, about one unit, so that budgets run out: both refuse.
+	cost := smallDecimal
 	if testing.Short() {
 		total = 600
+		cost = func(t *testing.T, rng *rand.Rand) pricing.Decimal { return randDecimal(t, rng, 2) }
 	}
 	seen := map[string]limits.Limit{}
 	admitted, refused := 0, 0
@@ -203,14 +264,19 @@ func TestSharedEqualsLedger(t *testing.T) {
 		est := int64(10 + rng.IntN(190))
 		r := trafficReq{tn: tenants[rng.IntN(3)], sa: saID(rng.IntN(2)), key: "key-" + strconv.Itoa(rng.IntN(2)),
 			cur: currencies[rng.IntN(2)], estTokens: est, actTokens: int64(rng.IntN(int(est*3/2) + 1)),
-			estCost: smallDecimal(t, rng), instance: rng.IntN(3), commitDelay: time.Duration(rng.IntN(91)) * time.Second, scale: 1}
+			estCost: cost(t, rng), instance: rng.IntN(3), commitDelay: time.Duration(rng.IntN(91)) * time.Second, scale: 1}
 		r.actCost = r.estCost.MulInt(int64(rng.IntN(3))).DivPow10(0)
 		ok, ls := w.issue(ctx, r)
 		if ok {
 			admitted++
 			lastStart = w.inst[r.instance].now()
+			sp := r.tn.served(lastStart)
 			for _, l := range ls {
-				seen[limitKey(l)] = l
+				k, span := limitKey(l), sp
+				if old, ok := w.served[k]; ok {
+					span = old.union(sp)
+				}
+				seen[k], w.served[k] = l, span
 			}
 		} else {
 			refused++
