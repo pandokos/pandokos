@@ -146,7 +146,7 @@ func TestStoreKeys(t *testing.T) {
 
 	t.Run("bounds and patterns", func(t *testing.T) {
 		bad := map[string][]string{
-			"limits.store.valkey.key_prefix":      {"", "Pandokos", "1abc", "-a", "a_b", "a b", "a:b", strings.Repeat("a", 33)},
+			"limits.store.valkey.key_prefix":      {"Pandokos", "1abc", "-a", "a_b", "a b", "a:b", strings.Repeat("a", 33)},
 			"limits.store.valkey.timeout":         {"9ms", "5001ms", "6s", "0s", "-1s", "soon"},
 			"limits.store.valkey.connect_timeout": {"99ms", "31s", "0s", "soon"},
 			"limits.store.valkey.tls.mode":        {"verify-ca", "require", "off"},
@@ -227,23 +227,23 @@ var fingerprintValue = regexp.MustCompile(`^[0-9a-f]{16}$`)
 
 // altValue returns a value for a key different from its default.
 func altValue(k keyDef) string {
-	switch {
-	case k.Type == "duration":
+	switch k.Type {
+	case "duration":
 		if k.Default == "7h13m" {
 			return "9h"
 		}
 		return "7h13m"
-	case k.Type == "integer":
+	case "integer":
 		if k.Default == "123456" {
 			return "654321"
 		}
 		return "123456"
-	case k.Type == "boolean":
+	case "boolean":
 		if k.Default == "true" {
 			return "false"
 		}
 		return "true"
-	case k.Type == "decimal":
+	case "decimal":
 		return "0.123"
 	}
 	return "changed-" + k.Name

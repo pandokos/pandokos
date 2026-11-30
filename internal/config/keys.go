@@ -177,7 +177,7 @@ var keyTable = []keyDef{
 	def("limits.store.kind", "memory, valkey", "memory", "Where the counters of limits live: in this process (memory), or in a Valkey that every instance of the installation shares (valkey)",
 		setString(func(c *Config) *string { return &c.Limits.Store.Kind })),
 	def("limits.store.valkey.addresses", "list of host:port", "", "The counter store's primary, separated by commas in the environment; with limits.store.valkey.sentinel.master_name, the Sentinels; required with kind valkey",
-		func(c *Config, v string) error { c.Limits.Store.Valkey.Addresses = listValue(v); return nil }),
+		func(c *Config, v string) error { c.Limits.Store.Valkey.Addresses = addressList(v); return nil }),
 	def("limits.store.valkey.sentinel.master_name", "name", "", "Name of the primary known to the Sentinels; setting it turns on discovery through Sentinel",
 		setString(func(c *Config) *string { return &c.Limits.Store.Valkey.Sentinel.MasterName })),
 	def("limits.store.valkey.sentinel.password_file", "path", "", "File with the password of the Sentinels, when they have one",

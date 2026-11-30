@@ -8,8 +8,10 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"reflect"
 	"regexp"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -105,6 +107,10 @@ func validate(c *Config, purpose Purpose) []Problem {
 	}
 
 	ps = append(ps, validateLimits(c)...)
+	ps = append(ps, validateStore(c, purpose)...)
+	if d := time.Duration(c.Shutdown.ReadinessDelay); d < 0 || d > time.Minute {
+		add("shutdown.readiness_delay", "must be between 0s and 60s")
+	}
 	ps = append(ps, validateAuth(c)...)
 	ps = append(ps, validateDatabase(c)...)
 
@@ -136,6 +142,114 @@ func validateLimits(c *Config) []Problem {
 		add("limits.reconcile_interval", "must be between 10s and 1h")
 	}
 	return ps
+}
+
+// addressList splits a list of host:port separated by commas, ignoring the spaces around each.
+func addressList(v string) []string {
+	out := strings.Split(v, ",")
+	for i := range out {
+		out[i] = strings.TrimSpace(out[i])
+	}
+	return out
+}
+
+var reKeyPrefix = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
+
+// validateStore checks the keys of the counter store (sprint 8.1, section 5.18). The keys under
+// limits.store.valkey are checked for what they are whatever the kind, so that a typo is found before
+// the kind is switched; what makes the store usable (an address, a password file) is required of a
+// process that serves.
+func validateStore(c *Config, purpose Purpose) []Problem {
+	var ps []Problem
+	add := func(key, msg string) { ps = append(ps, Problem{Key: key, Message: msg}) }
+	s := &c.Limits.Store
+	v := &s.Valkey
+	switch s.Kind {
+	case "memory", "valkey":
+	default:
+		add("limits.store.kind", "must be memory or valkey")
+	}
+	if !reKeyPrefix.MatchString(v.KeyPrefix) {
+		add("limits.store.valkey.key_prefix", "must be a lower-case letter followed by up to 31 lower-case letters, digits or hyphens")
+	}
+	if d := time.Duration(v.Timeout); d < 10*time.Millisecond || d > 5*time.Second {
+		add("limits.store.valkey.timeout", "must be between 10ms and 5s")
+	}
+	if d := time.Duration(v.ConnectTimeout); d < 100*time.Millisecond || d > 30*time.Second {
+		add("limits.store.valkey.connect_timeout", "must be between 100ms and 30s")
+	}
+	switch v.TLS.Mode {
+	case "verify-full", "disable":
+	default:
+		add("limits.store.valkey.tls.mode", "must be verify-full or disable")
+	}
+	for _, a := range v.Addresses {
+		if _, _, msg := checkHostPort(a); msg != "" {
+			add("limits.store.valkey.addresses", msg)
+			break
+		}
+	}
+	if s.Kind != "valkey" || purpose != PurposeServe {
+		return ps
+	}
+	if len(v.Addresses) == 0 {
+		add("limits.store.valkey.addresses", "must be set when limits.store.kind is valkey")
+	}
+	if v.Sentinel.MasterName != "" && len(v.Addresses) < 1 {
+		add("limits.store.valkey.sentinel.master_name", "needs at least one Sentinel address in limits.store.valkey.addresses")
+	}
+	if v.PasswordFile == "" {
+		add("limits.store.valkey.password_file", "must be set when limits.store.kind is valkey")
+	}
+	return ps
+}
+
+// loadStoreSecrets reads the password of the counter store, and of its Sentinels, from their files.
+// A problem names the key and the reason the file could not be read, never a content.
+func loadStoreSecrets(c *Config, purpose Purpose) []Problem {
+	s := &c.Limits.Store
+	if purpose != PurposeServe || s.Kind != "valkey" {
+		return nil
+	}
+	var ps []Problem
+	v := &s.Valkey
+	if v.PasswordFile != "" {
+		if pw, err := secret.ReadFile(v.PasswordFile); err != nil {
+			ps = append(ps, Problem{Key: "limits.store.valkey.password_file", Message: err.Error()})
+		} else {
+			v.Password = pw
+		}
+	}
+	if v.Sentinel.PasswordFile != "" {
+		if pw, err := secret.ReadFile(v.Sentinel.PasswordFile); err != nil {
+			ps = append(ps, Problem{Key: "limits.store.valkey.sentinel.password_file", Message: err.Error()})
+		} else {
+			v.SentinelPassword = pw
+		}
+	}
+	return ps
+}
+
+// storeWarnings warns about a key of the Valkey store that is set while the counters live in the process.
+func storeWarnings(c *Config) []Warning {
+	if c.Limits.Store.Kind != "memory" {
+		return nil
+	}
+	have, def := map[string]string{}, map[string]string{}
+	flatten(reflect.ValueOf(c), "", have)
+	flatten(reflect.ValueOf(Defaults()), "", def)
+	var names []string
+	for n, val := range have {
+		if strings.HasPrefix(n, "limits.store.valkey.") && val != def[n] {
+			names = append(names, n)
+		}
+	}
+	sort.Strings(names)
+	var ws []Warning
+	for _, n := range names {
+		ws = append(ws, Warning{Key: n, Message: "is set but unused: limits.store.kind is memory, so the counters live in this process; set limits.store.kind to valkey to use it"})
+	}
+	return ws
 }
 
 // parseZone loads an IANA zone and checks that every offset it uses is a whole number of

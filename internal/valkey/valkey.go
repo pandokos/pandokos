@@ -1,9 +1,6 @@
 // Package valkey is the only package that imports the Valkey client library. It gives the counter
 // store of internal/limits what it needs (a script runner, a few plain reads, the classes of error)
 // and none of the library's types. Sprint 8.1, section 5.2.
-//
-// The package is scaffolding in this commit: the functions that talk to the server return
-// ErrNotImplemented until the client is written.
 package valkey
 
 import (
@@ -11,15 +8,15 @@ import (
 	"crypto/tls"
 	"errors"
 	"log/slog"
+	"net"
+	"strings"
+	"sync"
 	"time"
 
 	libvalkey "github.com/valkey-io/valkey-go"
 
 	"github.com/pandokos/pandokos/internal/secret"
 )
-
-// ErrNotImplemented is what the functions of the scaffolding return.
-var ErrNotImplemented = errors.New("valkey: not implemented")
 
 // Options configure a Client.
 type Options struct {
@@ -33,37 +30,195 @@ type Options struct {
 	// TLS is nil only with limits.store.valkey.tls.mode disable.
 	TLS *tls.Config
 
+	// Timeout is the deadline of one call, unless the context of the call is shorter. ConnectTimeout
+	// bounds one attempt to dial.
 	Timeout, ConnectTimeout time.Duration
 	Logger                  *slog.Logger
 }
 
 // Client is a connection to the counter store. It dials lazily and never logs a password.
 type Client struct {
-	lib libvalkey.Client
+	opts Options
+
+	mu      sync.Mutex
+	lib     libvalkey.Client
+	dialing chan struct{} // non-nil while a dial is in flight
+	dialErr error
+	closed  bool
 }
 
-// New returns a Client.
+// New returns a Client. It does not dial: the first call does, and a store that is down at that
+// moment is an error of that call, not of New.
 func New(o Options) (*Client, error) {
-	_ = o
-	return nil, ErrNotImplemented
+	if len(o.Addresses) == 0 {
+		return nil, errors.New("valkey: no address")
+	}
+	if o.Logger == nil {
+		o.Logger = slog.New(slog.DiscardHandler)
+	}
+	return &Client{opts: o}, nil
+}
+
+func (c *Client) clientOption() libvalkey.ClientOption {
+	o := c.opts
+	dialer := net.Dialer{Timeout: o.ConnectTimeout, KeepAlive: 15 * time.Second}
+	opt := libvalkey.ClientOption{
+		InitAddress:  append([]string(nil), o.Addresses...),
+		Username:     o.Username,
+		Password:     o.Password.Reveal(),
+		TLSConfig:    o.TLS,
+		DisableCache: true,
+		DisableRetry: true,
+		Dialer:       dialer,
+		// A single primary (or the one Sentinel names): Cluster is not supported, and the client
+		// must not probe for it.
+		ForceSingleClient: o.SentinelMaster == "",
+	}
+	if o.SentinelMaster != "" {
+		opt.Sentinel = libvalkey.SentinelOption{
+			MasterSet: o.SentinelMaster,
+			Password:  o.SentinelPassword.Reveal(),
+			TLSConfig: o.TLS,
+			Dialer:    dialer,
+		}
+	}
+	return opt
+}
+
+// get returns the library client, dialing it if this is the first call. The dial outlives a caller
+// whose context ends first; the next call finds it done.
+func (c *Client) get(ctx context.Context) (libvalkey.Client, error) {
+	for {
+		c.mu.Lock()
+		if c.closed {
+			c.mu.Unlock()
+			return nil, &opError{class: ClassUnavailable, op: "connect", cause: errors.New("closed")}
+		}
+		if c.lib != nil {
+			lib := c.lib
+			c.mu.Unlock()
+			return lib, nil
+		}
+		ch := c.dialing
+		if ch == nil {
+			ch = make(chan struct{})
+			c.dialing = ch
+			go func() {
+				lib, err := libvalkey.NewClient(c.clientOption())
+				c.mu.Lock()
+				switch {
+				case err != nil:
+					c.dialErr = err
+				case c.closed:
+					lib.Close()
+					c.dialErr = errors.New("closed")
+				default:
+					c.lib, c.dialErr = lib, nil
+				}
+				c.dialing = nil
+				c.mu.Unlock()
+				close(ch)
+			}()
+		}
+		c.mu.Unlock()
+		select {
+		case <-ch:
+		case <-ctx.Done():
+			return nil, wrap("connect", ctx.Err())
+		}
+		c.mu.Lock()
+		lib, err := c.lib, c.dialErr
+		c.mu.Unlock()
+		if lib != nil {
+			return lib, nil
+		}
+		if err != nil {
+			return nil, wrap("connect", err)
+		}
+	}
+}
+
+func (c *Client) deadline(ctx context.Context) (context.Context, context.CancelFunc) {
+	if c.opts.Timeout > 0 {
+		return context.WithTimeout(ctx, c.opts.Timeout) // the earlier of the two deadlines wins
+	}
+	return ctx, func() {}
 }
 
 // Run sends the script with keys and args (EVALSHA, then EVAL when the server does not know it).
+// A command that writes is never sent twice.
 func (c *Client) Run(ctx context.Context, s *Script, keys, args []string) (Reply, error) {
-	_, _, _, _, _ = c, ctx, s, keys, args
-	return Reply{}, ErrNotImplemented
+	ctx, cancel := c.deadline(ctx)
+	defer cancel()
+	lib, err := c.get(ctx)
+	if err != nil {
+		return Reply{}, err
+	}
+	m, err := s.lua.Exec(ctx, lib, keys, args).ToMessage()
+	if err != nil {
+		return Reply{}, wrap("script "+s.name, err)
+	}
+	return convert(&m), nil
 }
 
 // Do sends one plain command: the few reads that are not scripts.
 func (c *Client) Do(ctx context.Context, cmd ...string) (Reply, error) {
-	_, _, _ = c, ctx, cmd
-	return Reply{}, ErrNotImplemented
+	ctx, cancel := c.deadline(ctx)
+	defer cancel()
+	lib, err := c.get(ctx)
+	if err != nil {
+		return Reply{}, err
+	}
+	m, err := lib.Do(ctx, lib.B().Arbitrary(cmd...).Build()).ToMessage()
+	if err != nil {
+		return Reply{}, wrap("command", err)
+	}
+	return convert(&m), nil
+}
+
+func convert(m *libvalkey.ValkeyMessage) Reply {
+	switch {
+	case m.IsNil():
+		return Reply{}
+	case m.IsInt64():
+		v, _ := m.AsInt64()
+		return Reply{Kind: KindInt, Int: v}
+	case m.IsArray():
+		a, _ := m.ToArray()
+		out := Reply{Kind: KindArray, Array: make([]Reply, len(a))}
+		for i := range a {
+			out.Array[i] = convert(&a[i])
+		}
+		return out
+	default:
+		if m.IsBool() {
+			v, _ := m.AsBool()
+			if v {
+				return Reply{Kind: KindInt, Int: 1}
+			}
+			return Reply{Kind: KindInt}
+		}
+		v, err := m.ToString()
+		if err != nil {
+			b, _ := m.AsBytes()
+			v = string(b)
+		}
+		return Reply{Kind: KindString, Str: v}
+	}
 }
 
 // Close closes every connection. It is safe to call on a client that never connected.
 func (c *Client) Close() {
-	if c != nil && c.lib != nil {
-		c.lib.Close()
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	c.closed = true
+	lib := c.lib
+	c.lib = nil
+	c.mu.Unlock()
+	if lib != nil {
+		lib.Close()
 	}
 }
 
@@ -91,9 +246,80 @@ const (
 	ClassOther       = "other"
 )
 
+// opError is what the client returns: the class and the operation, never the text of the cause (which
+// may quote a command, a key or a user name). The cause is kept for errors.Is only.
+type opError struct {
+	class, op string
+	cause     error
+}
+
+func (e *opError) Error() string {
+	return "valkey: " + e.op + ": " + e.class
+}
+func (e *opError) Unwrap() error { return e.cause }
+
+func wrap(op string, err error) error {
+	if err == nil {
+		return nil
+	}
+	return &opError{class: classify(err), op: op, cause: err}
+}
+
 // Class names the kind of an error without its text: "timeout", "unavailable", "auth", "script" or
 // "other".
 func Class(err error) string {
-	_ = err
+	var oe *opError
+	if errors.As(err, &oe) {
+		return oe.class
+	}
+	return classify(err)
+}
+
+func classify(err error) string {
+	if err == nil {
+		return ClassOther
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return ClassTimeout
+	}
+	var ne net.Error
+	if errors.As(err, &ne) && ne.Timeout() {
+		return ClassTimeout
+	}
+	if ve, ok := libvalkey.IsValkeyErr(err); ok {
+		msg := ve.Error()
+		code, _, _ := strings.Cut(msg, " ")
+		switch strings.ToUpper(code) {
+		case "NOAUTH", "WRONGPASS", "NOPERM":
+			return ClassAuth
+		case "LOADING", "READONLY", "MASTERDOWN":
+			return ClassUnavailable
+		}
+		if strings.Contains(msg, "PKERR") {
+			return ClassScript
+		}
+		return ClassOther
+	}
+	if errors.Is(err, context.Canceled) {
+		return ClassOther
+	}
+	if errors.Is(err, libvalkey.ErrClosing) || errors.Is(err, net.ErrClosed) {
+		return ClassUnavailable
+	}
+	var oe *net.OpError
+	if errors.As(err, &oe) {
+		return ClassUnavailable
+	}
+	msg := strings.ToUpper(err.Error())
+	for _, auth := range []string{"NOAUTH", "WRONGPASS", "NOPERM"} {
+		if strings.Contains(msg, auth) {
+			return ClassAuth
+		}
+	}
+	for _, un := range []string{"LOADING", "READONLY", "MASTERDOWN", "CONNECTION REFUSED", "CONNECTION RESET", "BROKEN PIPE", "EOF", "CLOSED"} {
+		if strings.Contains(msg, un) {
+			return ClassUnavailable
+		}
+	}
 	return ClassOther
 }

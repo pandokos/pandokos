@@ -91,7 +91,9 @@ func (f *fakeServer) serve(c net.Conn) {
 		case "HELLO":
 			reply = helloReply
 			if h != nil {
-				if v := h(cmd); v != "" {
+				// A handler overrides the greeting only to refuse it (-WRONGPASS ...): a handler that
+				// answers +OK to everything still leaves the client a greeting it can parse.
+				if v := h(cmd); strings.HasPrefix(v, "-") {
 					reply = v
 				}
 			}
@@ -187,6 +189,9 @@ func ping(t *testing.T, o Options) (Reply, error) {
 func pong(cmd []string) string {
 	if strings.EqualFold(cmd[0], "PING") {
 		return "+PONG\r\n"
+	}
+	if strings.EqualFold(cmd[0], "ROLE") { // what a client that found its primary through a Sentinel asks
+		return "*3\r\n$6\r\nmaster\r\n:0\r\n*0\r\n"
 	}
 	return "+OK\r\n"
 }
@@ -317,8 +322,10 @@ func TestClientOptions(t *testing.T) {
 		if len(primary.saw("PING")) == 0 {
 			t.Error("the command did not reach the primary the Sentinel named")
 		}
-		if len(sentinel.saw("PING")) != 0 {
-			t.Error("a command was sent to the Sentinel itself")
+		// The library itself writes one PING after each UNSUBSCRIBE and SUBSCRIBE it sends to a Sentinel (a protocol
+		// workaround); any other PING is a command of ours.
+		if len(sentinel.saw("PING")) > len(sentinel.saw("UNSUBSCRIBE"))+len(sentinel.saw("SUBSCRIBE")) {
+			t.Errorf("a command was sent to the Sentinel itself: %v", sentinel.commands())
 		}
 	})
 
