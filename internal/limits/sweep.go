@@ -161,7 +161,16 @@ func (s *Shared) expire(ctx context.Context, entry string) (bool, error) {
 	case statusDone:
 		return true, nil
 	case statusNotOutstanding:
-		return false, d.end()
+		// Somebody ended it first, or it was taken in another generation of the store and nobody can
+		// settle it: either way the entry and the record are of no use any more.
+		if err := d.end(); err != nil {
+			return false, err
+		}
+		if _, err := s.do(ctx, "ZREM", s.keys.exp(), entry); err != nil {
+			return false, err
+		}
+		_, err = s.do(ctx, "DEL", rec)
+		return false, err
 	}
 	return false, malformed("settle", "a status the script does not answer")
 }

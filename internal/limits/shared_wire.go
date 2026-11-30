@@ -61,10 +61,13 @@ const (
 	kindConcurrency = "g"
 	kindWindow      = "w"
 	kindPeriod      = "p"
+	kindCost        = "c" // a period of a cost: its counters hold two integers, and so do its answers
 )
 
 func kindOf(l Limit) string {
 	switch {
+	case l.Metric.Cost():
+		return kindCost
 	case isPeriod(l.Metric):
 		return kindPeriod
 	case l.Metric == ConcurrentRequests:
@@ -102,7 +105,7 @@ func limitArgs(l Limit, est Amounts) ([]string, error) {
 		amount = strconv.FormatInt(est.Tokens, 10)
 	}
 	ps, pe := "0", "0"
-	if kind == kindPeriod {
+	if isPeriod(l.Metric) {
 		ps, pe = strconv.FormatInt(l.Period.Start.Unix(), 10), strconv.FormatInt(l.Period.End.Unix(), 10)
 	}
 	return []string{kind, strconv.FormatInt(l.Max, 10), amount, rem, ps, pe}, nil
@@ -113,7 +116,7 @@ func limitArgs(l Limit, est Amounts) ([]string, error) {
 func settleArgs(l Limit, actual Amounts) ([]string, error) {
 	kind := kindOf(l)
 	ps, pe, n, rem := "0", "0", "0", "0"
-	if kind == kindPeriod {
+	if isPeriod(l.Metric) {
 		ps, pe = strconv.FormatInt(l.Period.Start.Unix(), 10), strconv.FormatInt(l.Period.End.Unix(), 10)
 		a := actualAmount(l, actual)
 		if l.Metric.Cost() {

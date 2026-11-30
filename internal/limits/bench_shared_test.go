@@ -56,6 +56,49 @@ func BenchmarkSharedReserveSettle(b *testing.B) {
 			}
 		})
 	}
+	// The period case (sprint 5.2): nine limits of which six are period limits, one of them a budget.
+	period := func(b *testing.B, parallel bool) {
+		now := time.Now()
+		tn := tid(200)
+		day := Period{Start: now.Truncate(24 * time.Hour), End: now.Truncate(24 * time.Hour).Add(24 * time.Hour)}
+		mon := Period{Start: time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC), End: time.Date(now.Year(), now.Month()+1, 1, 0, 0, 0, 0, time.UTC)}
+		ls := []Limit{
+			lim(tn, SubjectTenant, "", ConcurrentRequests, 1<<30), lim(tn, SubjectTenant, "", RequestsPerMinute, 1<<40), lim(tn, SubjectTenant, "", TokensPerMinute, 1<<40),
+			perLimit(tn, SubjectTenant, "", RequestsPerDay, 1<<40, day), perLimit(tn, SubjectTenant, "", TokensPerDay, 1<<40, day),
+			perLimit(tn, SubjectKey, "k", RequestsPerMonth, 1<<40, mon), perLimit(tn, SubjectKey, "k", TokensPerMonth, 1<<40, mon),
+			costLimit(tn, CostPerDay, "USD", 1<<50, day), costLimit(tn, CostPerMonth, "USD", 1<<50, mon),
+		}
+		loads := []PeriodLoad{{Period: day, Limits: ls}, {Period: mon, Limits: ls}}
+		if err := s.Install(ctx, tn, now.Add(-time.Hour).Truncate(time.Minute), loads); err != nil {
+			b.Fatal(err)
+		}
+		est := known("USD", micro(1000))
+		one := func() {
+			res, ref, err := s.Reserve(ctx, periodReq("bench", time.Now(), time.Hour, 100, est, ls...))
+			if err != nil || ref != nil {
+				b.Errorf("reserve: %v %v", err, ref)
+				return
+			}
+			if err := s.Settle(ctx, res, Amounts{Tokens: 90, Cost: est}); err != nil {
+				b.Error(err)
+			}
+		}
+		b.ReportAllocs()
+		b.ResetTimer()
+		if !parallel {
+			for i := 0; i < b.N; i++ {
+				one()
+			}
+			return
+		}
+		b.RunParallel(func(pb *testing.PB) {
+			for pb.Next() {
+				one()
+			}
+		})
+	}
+	b.Run("period-sequential", func(b *testing.B) { period(b, false) })
+	b.Run("period-parallel", func(b *testing.B) { period(b, true) })
 	b.Run("sequential", func(b *testing.B) { run(b, 1, false) })
 	b.Run("parallel-one-tenant", func(b *testing.B) { run(b, 1, true) })
 	b.Run("parallel-many-tenants", func(b *testing.B) { run(b, 64, true) })

@@ -1,6 +1,6 @@
 -- reserve.lua: sprint 8.1, section 5.4.
 --
--- The semantics of Memory.Reserve, line by line: every limit examined in order, then all counters written atomically or nothing. Concurrency limits (g) are sorted sets of reservation entries with their expiry; rate limits (w) are windows of 61 buckets of one second, on the server's clock.
+-- The semantics of Memory.Reserve, line by line: period preconditions, every limit examined in order, then all counters written atomically or nothing. Concurrency limits (g) are sorted sets of reservation entries with their expiry; rate limits (w) are windows of 61 buckets of one second, on the server's clock; period limits (p, and c for a cost) are counters of the tenant's period state, a base from the ledger plus the minutes since the cut.
 --
 -- KEYS: KEYS[1] is always the generation key P:gen; every key the script touches is passed in, no key name is built here.
 --   after gen: exp, m, record, one key per limit, in request order
@@ -13,18 +13,21 @@
 --   ARGV[6] digest of the limits
 --   ARGV[7] estimated tokens
 --   ARGV[8] number of limits
---   ARGV[9...] per limit, six values: kind (g concurrency, w window, p period), maximum (a cost: millionths), amount (a cost: micro), rem (a cost: the rest in 10^-18, else 0), period start, period end (Unix s; 0 for a rate limit)
+--   ARGV[9...] per limit, six values: kind (g concurrency, w window, p period, c period of a cost), maximum (a cost: millionths), amount (a cost: micro), rem (a cost: the rest in 10^-18, else 0), period start, period end (Unix s; 0 for a rate limit)
 -- Answers (an array whose first element is the status):
---   [0, at_ms, expires_ms, counted...]  taken
---   [1, at_ms, first, remaining, retry_ms, reset_ms, over, n, index...]  refused
+--   [0, at_ms, expires_ms, counted...]  taken; counted: what each period counter now counts, one integer, two (micro, rem) for a cost
+--   [1, at_ms, first, remaining, retry_ms, reset_ms, over, n, index...]  refused; the indexes are those of the period limits without room
 --   [2, n, index...]  a period counter is not loaded
 --   [5]  the request starts before the cut
 -- A violated contract is an error reply PKERR <word>.
 
 local MAXINT = 9007199254740991
+local RSCALE = 1000000000000
 local BUCKETS = 61
 local WINDOW_LIFETIME = 62000
 local RECORD_GRACE = 3600000
+local STATE_LIFETIME = 3600000
+local PERIOD_GRACE = 86400000
 
 local gen = KEYS[1]
 local exp = KEYS[2]
@@ -45,23 +48,146 @@ if ttl == nil or ttl < 1 or start == nil or tokens == nil or tokens < 0 or token
 end
 
 -- The limits, with their arguments checked once.
-local kinds, maxes, amounts = {}, {}, {}
+local kinds, maxes, amounts, rems, starts, ends = {}, {}, {}, {}, {}, {}
+local periods = 0
 for i = 1, n do
   local base = 9 + 6 * (i - 1)
   local kind = ARGV[base]
   local mx = tonumber(ARGV[base + 1])
   local am = tonumber(ARGV[base + 2])
-  if mx == nil or am == nil or mx < 0 or mx > MAXINT or am < 0 or am > MAXINT then
+  local rm = tonumber(ARGV[base + 3])
+  local ps = tonumber(ARGV[base + 4])
+  local pe = tonumber(ARGV[base + 5])
+  if mx == nil or am == nil or rm == nil or ps == nil or pe == nil
+    or mx < 0 or mx > MAXINT or am < 0 or am > MAXINT or rm < 0 or rm >= RSCALE then
     return redis.error_reply('PKERR range')
   end
-  if kind ~= 'g' and kind ~= 'w' then
+  if kind ~= 'g' and kind ~= 'w' and kind ~= 'p' and kind ~= 'c' then
     return redis.error_reply('PKERR kind')
   end
-  kinds[i], maxes[i], amounts[i] = kind, mx, am
+  if kind == 'g' or kind == 'w' then
+    if rm ~= 0 then
+      return redis.error_reply('PKERR range')
+    end
+  else
+    periods = periods + 1
+  end
+  kinds[i], maxes[i], amounts[i], rems[i], starts[i], ends[i] = kind, mx, am, rm, ps, pe
 end
 
 if redis.call('EXISTS', rec) == 1 then
   return redis.error_reply('PKERR duplicate')
+end
+
+-- cadd, csub and ccmp: the pairs of section 5.5. A value is (a, r): a whole millionths (a count for a request or
+-- token counter), r in units of 10^-18 below 10^12; value = a x 10^-6 + r x 10^-18. A pair is normalised: r is in
+-- [0, 10^12) whatever the sign of a.
+local function cadd(a1, r1, a2, r2)
+  local r = r1 + r2
+  local a = a1 + a2
+  if r >= RSCALE then
+    r = r - RSCALE
+    a = a + 1
+  end
+  return a, r
+end
+
+local function csub(a1, r1, a2, r2)
+  local r = r1 - r2
+  local a = a1 - a2
+  if r < 0 then
+    r = r + RSCALE
+    a = a - 1
+  end
+  return a, r
+end
+
+local function ccmp(a1, r1, a2, r2)
+  if a1 ~= a2 then
+    if a1 < a2 then
+      return -1
+    end
+    return 1
+  end
+  if r1 ~= r2 then
+    if r1 < r2 then
+      return -1
+    end
+    return 1
+  end
+  return 0
+end
+
+-- The period counters, read once: its epoch and cut, and what it counts (base plus the live minutes).
+local state_gen, state_epoch, state_cut
+local counter_ok, counter_cut, counted_a, counted_r = {}, {}, {}, {}
+if periods > 0 then
+  local cur = redis.call('GET', gen)
+  local sv = redis.call('HMGET', st, 'g', 'e', 'c')
+  state_gen, state_epoch, state_cut = sv[1], sv[2], tonumber(sv[3])
+  if not cur or state_gen ~= cur or state_cut == nil then
+    -- No state of this generation: every period counter must be loaded.
+    local out = {2, periods}
+    for i = 1, n do
+      if kinds[i] == 'p' or kinds[i] == 'c' then
+        out[#out + 1] = i - 1
+      end
+    end
+    return out
+  end
+  for i = 1, n do
+    if kinds[i] == 'p' or kinds[i] == 'c' then
+      local k = KEYS[4 + i]
+      local flat = redis.call('HGETALL', k)
+      local h = {}
+      for j = 1, #flat, 2 do
+        h[flat[j]] = flat[j + 1]
+      end
+      counter_ok[i] = h['e'] == state_epoch
+      local ca, cr = 0, 0
+      if counter_ok[i] then
+        counter_cut[i] = tonumber(h['c']) or state_cut
+        ca, cr = tonumber(h['b']) or 0, tonumber(h['br']) or 0
+        for f, v in pairs(h) do
+          local p2, p3 = string.sub(f, 1, 2), string.sub(f, 1, 3)
+          if p2 == 'l:' then
+            ca = ca + tonumber(v)
+          elseif p3 == 'lr:' then
+            cr = cr + tonumber(v)
+          end
+        end
+        local carry = math.floor(cr / RSCALE)
+        ca, cr = ca + carry, cr - carry * RSCALE
+        if ca > MAXINT then
+          return redis.error_reply('PKERR range')
+        end
+      end
+      counted_a[i], counted_r[i] = ca, cr
+    end
+  end
+  -- A request that starts before the cut of the tenant, or of a counter it would touch, is not counted here.
+  if start < state_cut then
+    return {5}
+  end
+  for i = 1, n do
+    if counter_ok[i] and start < counter_cut[i] then
+      return {5}
+    end
+  end
+  -- A counter that does not exist and whose period started before the cut holds requests the store never saw.
+  local missing = {}
+  for i = 1, n do
+    if (kinds[i] == 'p' or kinds[i] == 'c') and not counter_ok[i] and starts[i] < state_cut then
+      missing[#missing + 1] = i - 1
+    end
+  end
+  if #missing > 0 then
+    local out = {2, #missing}
+    for j = 1, #missing do
+      out[#out + 1] = missing[j]
+    end
+    return out
+  end
 end
 
 -- now(): the server's clock in ms (or the override), and never before the newest second any window of the
@@ -145,7 +271,6 @@ local refused = false
 local first, first_remaining, first_reset, first_over = 0, 0, 0, 0
 local retry = 0
 local exhausted = {}
-local counted = {}
 for i = 1, n do
   local k = KEYS[4 + i]
   local full = false
@@ -158,7 +283,7 @@ for i = 1, n do
       remaining = math.max(maxes[i] - c, 0)
       rt = 1000
     end
-  else
+  elseif kinds[i] == 'w' then
     local c = window_count(k)
     if c + amounts[i] > MAXINT then
       return redis.error_reply('PKERR range')
@@ -174,6 +299,25 @@ for i = 1, n do
         rt = window_leaves(k, c + amounts[i] - maxes[i])
         reset = window_reset(k)
       end
+    end
+  elseif maxes[i] ~= 0 then
+    -- A period limit: a maximum of 0 never refuses.
+    local sa, sr = cadd(counted_a[i], counted_r[i], amounts[i], rems[i])
+    if sa > MAXINT then
+      return redis.error_reply('PKERR range')
+    end
+    if ccmp(sa, sr, maxes[i], 0) > 0 then
+      full = true
+      -- What is left, floored to whole millionths (the pair is normalised: its a is the floor) and never negative.
+      local ra = csub(maxes[i], 0, counted_a[i], counted_r[i])
+      remaining = math.max(ra, 0)
+      if ccmp(amounts[i], rems[i], maxes[i], 0) > 0 then
+        over = 1
+      end
+      local d = ends[i] * 1000 - now
+      rt = math.max(math.ceil(d / 1000) * 1000, 1000)
+      reset = rt
+      exhausted[#exhausted + 1] = i - 1
     end
   end
   if full then
@@ -197,7 +341,15 @@ end
 
 -- Taken: the record, the entry in exp, then every counter.
 local expires = now + ttl
-redis.call('HSET', rec, 'x', expires, 'a', now_s, 'm', math.floor(start / 60), 'q', ARGV[3], 'd', ARGV[6], 'k', tokens)
+local epoch = ''
+if periods > 0 then
+  epoch = state_epoch
+end
+local cur_gen = redis.call('GET', gen)
+if not cur_gen then
+  cur_gen = ''
+end
+redis.call('HSET', rec, 'x', expires, 'a', now_s, 'm', math.floor(start / 60), 'q', ARGV[3], 'd', ARGV[6], 'k', tokens, 'g', cur_gen, 'E', epoch)
 local desc = {}
 for i = 1, n do
   local base = 9 + 6 * (i - 1)
@@ -207,6 +359,8 @@ redis.call('HSET', rec, 'L', cjson.encode(desc))
 redis.call('PEXPIRE', rec, ttl + RECORD_GRACE)
 redis.call('ZADD', exp, expires, member)
 
+local minute = math.floor(start / 60)
+local out = {0, now, expires}
 for i = 1, n do
   local k = KEYS[4 + i]
   if kinds[i] == 'g' then
@@ -215,14 +369,55 @@ for i = 1, n do
     if left < ttl then
       redis.call('PEXPIRE', k, ttl)
     end
-  else
+  elseif kinds[i] == 'w' then
     if amounts[i] ~= 0 then
       redis.call('HINCRBY', k, now_s, amounts[i])
     end
     redis.call('HSET', k, 'n', now_s)
     redis.call('PEXPIRE', k, WINDOW_LIFETIME)
+  else
+    if not counter_ok[i] then
+      -- Born empty, with the epoch and the cut of the tenant's state (a counter of another epoch is replaced).
+      redis.call('DEL', k)
+      redis.call('HSET', k, 'e', state_epoch, 'c', state_cut, 'ps', starts[i], 'pe', ends[i], 'o', 0)
+      local at = string.find(k, '}:p:', 1, true)
+      if at == nil then
+        return redis.error_reply('PKERR key')
+      end
+      redis.call('HSET', st, table.concat({'x:', string.sub(k, at + 4)}), table.concat({ARGV[9 + 6 * (i - 1) + 4], ' ', ARGV[9 + 6 * (i - 1) + 5]}))
+    end
+    local lf = table.concat({'l:', minute})
+    local lrf = table.concat({'lr:', minute})
+    local rf = table.concat({'r:', minute})
+    local rrf = table.concat({'rr:', minute})
+    local mv = redis.call('HMGET', k, lf, lrf, rf, rrf)
+    local la, lr = cadd(tonumber(mv[1]) or 0, tonumber(mv[2]) or 0, amounts[i], rems[i])
+    local ra, rr = cadd(tonumber(mv[3]) or 0, tonumber(mv[4]) or 0, amounts[i], rems[i])
+    if la > MAXINT or ra > MAXINT then
+      return redis.error_reply('PKERR range')
+    end
+    if la ~= 0 or lr ~= 0 then
+      redis.call('HSET', k, lf, la)
+      if lr ~= 0 then
+        redis.call('HSET', k, lrf, lr)
+      end
+    end
+    if ra ~= 0 or rr ~= 0 then
+      redis.call('HSET', k, rf, ra)
+      if rr ~= 0 then
+        redis.call('HSET', k, rrf, rr)
+      end
+    end
+    redis.call('HINCRBY', k, 'o', 1)
+    redis.call('PEXPIRE', k, math.max(ends[i] * 1000 - now, 0) + PERIOD_GRACE)
+    local ca, cr = cadd(counted_a[i], counted_r[i], amounts[i], rems[i])
+    out[#out + 1] = ca
+    if kinds[i] == 'c' then
+      out[#out + 1] = cr
+    end
   end
 end
-
-local out = {0, now, expires}
+if periods > 0 then
+  redis.call('PEXPIRE', st, STATE_LIFETIME)
+end
 return out

@@ -21,6 +21,9 @@ import (
 	"github.com/pandokos/pandokos/test/testutil"
 )
 
+// saID is the ID of the n-th service account of the model: the ledger accepts only UUIDs as principals.
+func saID(n int) string { return fmt.Sprintf("00000000-0000-4000-8000-%012d", 1000+n) }
+
 // ---- a model of traffic for the tests of the shared store against the ledger ----------------
 
 type modelTenant struct {
@@ -187,7 +190,7 @@ func TestSharedEqualsLedger(t *testing.T) {
 			w.tickAll()
 		}
 		est := int64(10 + rng.IntN(190))
-		r := trafficReq{tn: tenants[rng.IntN(3)], sa: "sa-" + strconv.Itoa(rng.IntN(2)), key: "key-" + strconv.Itoa(rng.IntN(2)),
+		r := trafficReq{tn: tenants[rng.IntN(3)], sa: saID(rng.IntN(2)), key: "key-" + strconv.Itoa(rng.IntN(2)),
 			cur: currencies[rng.IntN(2)], estTokens: est, actTokens: int64(rng.IntN(int(est*3/2) + 1)),
 			estCost: randDecimal(t, rng, 2), instance: rng.IntN(3), commitDelay: time.Duration(rng.IntN(91)) * time.Second, scale: 1}
 		r.actCost = r.estCost.MulInt(int64(rng.IntN(3))).DivPow10(0)
@@ -249,10 +252,10 @@ func TestSharedInstallRace(t *testing.T) {
 		now := w.now()
 		var rows []dbtest.UsageRow
 		for k := range 40 {
-			rows = append(rows, dbtest.UsageRow{StartedAt: now.Add(-time.Duration(k*17) * time.Minute).Add(-time.Duration(k) * time.Second), PrincipalID: "sa-0", KeyID: "key-0", InputTokens: int64(10 + k), Cost: "0.000000000000000" + strconv.Itoa(1+k%9), Currency: "EUR"})
+			rows = append(rows, dbtest.UsageRow{StartedAt: now.Add(-time.Duration(k*17) * time.Minute).Add(-time.Duration(k+1) * time.Second), PrincipalID: saID(0), KeyID: "key-0", InputTokens: int64(10 + k), Cost: "0.000000000000000" + strconv.Itoa(1+k%9), Currency: "EUR"})
 		}
 		w.d.SeedUsage(t, tn.id, rows...)
-		ls := tn.limitsOf(now, "sa-0", "key-0", "EUR", 1)
+		ls := tn.limitsOf(now, saID(0), "key-0", "EUR", 1)
 		old := now.Add(-45 * time.Minute)
 		w.inst[0].mu.Lock()
 		w.inst[0].pending = append(w.inst[0].pending, pendingRec{tn: tn.id, start: old, commitAt: now.Add(time.Hour)}) // holds its cut back
@@ -301,8 +304,8 @@ func TestSharedRoundTrips(t *testing.T) {
 	ctx := context.Background()
 	in := w.inst[0]
 	tn := modelTenant{id: w.d.SeedTenant(t, "trips"), cal: limits.TenantCalendar{Current: mustCal(t, "UTC")}}
-	w.d.SeedUsage(t, tn.id, dbtest.UsageRow{StartedAt: w.now().Add(-time.Hour), PrincipalID: "sa-0", KeyID: "key-0", InputTokens: 5})
-	ls := tn.limitsOf(w.now(), "sa-0", "key-0", "EUR", 1)
+	w.d.SeedUsage(t, tn.id, dbtest.UsageRow{StartedAt: w.now().Add(-time.Hour), PrincipalID: saID(0), KeyID: "key-0", InputTokens: 5})
+	ls := tn.limitsOf(w.now(), saID(0), "key-0", "EUR", 1)
 	req := limits.Request{ID: "trips", Limits: ls, Start: w.now(), Estimate: limits.Amounts{Tokens: 10, Cost: pricing.Cost{Known: true, Amount: pricing.Decimal{}, Currency: "EUR"}}, TTL: time.Minute}
 
 	// First use: reserve answers "not loaded"; the load reads the ledger once; install; reserve.
@@ -368,7 +371,7 @@ func TestSharedCanary(t *testing.T) {
 	tn := modelTenant{id: w.d.SeedTenant(t, "canary"), cal: limits.TenantCalendar{Current: mustCal(t, "UTC")}}
 	const nameCanary, keyCanary = "CANARY-MODEL-NAME-7c1f", "CANARY-KEY-MATERIAL-9a2e"
 	for i := range 30 {
-		ls := tn.limitsOf(w.now(), "sa-0", "key-0", "EUR", 1)
+		ls := tn.limitsOf(w.now(), saID(0), "key-0", "EUR", 1)
 		for j := range ls {
 			ls[j].Provider, ls[j].Model = nameCanary, nameCanary // names never reach the store
 		}
@@ -439,7 +442,7 @@ func TestSharedFoldOnce(t *testing.T) {
 	round := func(n int, tick bool) {
 		for range 6 {
 			w.clk.advance(time.Duration(10+rng.IntN(50)) * time.Second)
-			r := trafficReq{tn: tn, sa: "sa-0", key: "key-0", cur: "EUR", estTokens: 50, actTokens: int64(rng.IntN(60)), estCost: randDecimal(t, rng, 1), instance: rng.IntN(3), scale: 100}
+			r := trafficReq{tn: tn, sa: saID(0), key: "key-0", cur: "EUR", estTokens: 50, actTokens: int64(rng.IntN(60)), estCost: randDecimal(t, rng, 1), instance: rng.IntN(3), scale: 100}
 			r.actCost = r.estCost
 			if ok, ls := w.issue(ctx, r); ok {
 				for _, l := range ls {
@@ -531,7 +534,7 @@ func TestSharedCutHeldByMember(t *testing.T) {
 		return c
 	}
 	traffic := func() {
-		r := trafficReq{tn: tn, sa: "sa-0", key: "key-0", cur: "EUR", estTokens: 10, actTokens: 10, instance: 0, scale: 100}
+		r := trafficReq{tn: tn, sa: saID(0), key: "key-0", cur: "EUR", estTokens: 10, actTokens: 10, instance: 0, scale: 100}
 		r.estCost = dec(t, "0.1")
 		r.actCost = r.estCost
 		w.issue(ctx, r)
@@ -627,7 +630,7 @@ func TestSharedRebase(t *testing.T) {
 	seen := map[string]limits.Limit{}
 	for range 20 {
 		w.clk.advance(30 * time.Second)
-		r := trafficReq{tn: tn, sa: "sa-0", key: "key-0", cur: "EUR", estTokens: 30, actTokens: 25, estCost: randDecimal(t, rng, 1), instance: rng.IntN(2), scale: 100}
+		r := trafficReq{tn: tn, sa: saID(0), key: "key-0", cur: "EUR", estTokens: 30, actTokens: 25, estCost: randDecimal(t, rng, 1), instance: rng.IntN(2), scale: 100}
 		r.actCost = r.estCost
 		if ok, ls := w.issue(ctx, r); ok {
 			for _, l := range ls {
@@ -699,7 +702,7 @@ func TestSharedEvents(t *testing.T) {
 	tn := modelTenant{id: w.d.SeedTenant(t, "events"), cal: limits.TenantCalendar{Current: mustCal(t, "UTC")}}
 	rule := ruleUUID(77)
 	mkLimit := func(start time.Time) limits.Limit {
-		l := tn.limitsOf(start, "sa-0", "key-0", "EUR", 1)[0] // tenant requests per day
+		l := tn.limitsOf(start, saID(0), "key-0", "EUR", 1)[0] // tenant requests per day
 		l.Max, l.RuleID = 10, rule
 		l.Marks = []limits.Mark{{At: 5, Percent: 50, RuleID: rule, Level: limits.LevelTenant, Value: 10}}
 		return l
