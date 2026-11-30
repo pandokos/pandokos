@@ -126,6 +126,8 @@ func settleArgs(l Limit, actual Amounts) ([]string, error) {
 		}
 	} else if l.Metric == TokensPerMinute {
 		n = strconv.FormatInt(min(max(actual.Tokens, 0), maxWire), 10)
+	} else if l.Metric == RequestsPerMinute {
+		n = "1" // a request counts 1, what it reserved: settling it changes nothing
 	}
 	return []string{kind, ps, pe, n, rem}, nil
 }

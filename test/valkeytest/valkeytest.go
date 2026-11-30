@@ -288,6 +288,16 @@ func dump(typ string, r valkey.Reply) string {
 		slices.Sort(m)
 		return strings.Join(m, " ")
 	case "zset":
+		if len(r.Array) > 0 && r.Array[0].Kind == valkey.KindArray {
+			// RESP3 answers WITHSCORES with [member, score] pairs.
+			pairs := make([]string, 0, len(r.Array))
+			for _, e := range r.Array {
+				if len(e.Array) == 2 {
+					pairs = append(pairs, flat(e.Array[0])+"@"+flat(e.Array[1]))
+				}
+			}
+			return strings.Join(pairs, " ")
+		}
 		pairs := make([]string, 0, len(r.Array)/2)
 		for i := 0; i+1 < len(r.Array); i += 2 {
 			pairs = append(pairs, flat(r.Array[i])+"@"+flat(r.Array[i+1]))

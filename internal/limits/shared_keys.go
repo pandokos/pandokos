@@ -34,6 +34,22 @@ func (k keyspace) lease(t tenant.ID) string { return k.tag(t) + ":lk" }
 // record is a reservation's record; id is the reservation ID.
 func (k keyspace) record(t tenant.ID, id string) string { return k.tag(t) + ":r:" + escapeField(id) }
 
+// entry is the reservation's member in exp and in the concurrency sets: <tenant>/<reservation ID>.
+func (k keyspace) entry(t tenant.ID, id string) string { return t.String() + "/" + id }
+
+// splitEntry is the inverse of entry.
+func splitEntry(e string) (tenant.ID, string, bool) {
+	ts, id, ok := strings.Cut(e, "/")
+	if !ok || id == "" {
+		return tenant.ID{}, "", false
+	}
+	t, err := tenant.ParseID(ts)
+	if err != nil {
+		return tenant.ID{}, "", false
+	}
+	return t, id, true
+}
+
 // concurrency, window and period are the keys of a counter of each kind; c is a counter ID.
 func (k keyspace) concurrency(t tenant.ID, c string) string { return k.tag(t) + ":g:" + c }
 func (k keyspace) window(t tenant.ID, c string) string      { return k.tag(t) + ":w:" + c }

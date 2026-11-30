@@ -170,6 +170,9 @@ func (c *Client) Do(ctx context.Context, cmd ...string) (Reply, error) {
 		return Reply{}, err
 	}
 	m, err := lib.Do(ctx, lib.B().Arbitrary(cmd...).Build()).ToMessage()
+	if libvalkey.IsValkeyNil(err) {
+		return Reply{}, nil // a nil reply (SET NX that did not set, a missing key) is an answer, not a failure
+	}
 	if err != nil {
 		return Reply{}, wrap("command", err)
 	}
@@ -183,6 +186,14 @@ func convert(m *libvalkey.ValkeyMessage) Reply {
 	case m.IsInt64():
 		v, _ := m.AsInt64()
 		return Reply{Kind: KindInt, Int: v}
+	case m.IsMap():
+		// RESP3 answers HGETALL with a map: the same flat array of field, value, ... as RESP2.
+		mm, _ := m.AsMap()
+		out := Reply{Kind: KindArray, Array: make([]Reply, 0, 2*len(mm))}
+		for k, v := range mm {
+			out.Array = append(out.Array, Reply{Kind: KindString, Str: k}, convert(&v))
+		}
+		return out
 	case m.IsArray():
 		a, _ := m.ToArray()
 		out := Reply{Kind: KindArray, Array: make([]Reply, len(a))}

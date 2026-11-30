@@ -47,6 +47,8 @@ type Shared struct {
 	// milliseconds. Set from _test.go files of package limits only (T-R105); nil in production.
 	serverClock func() time.Time
 
+	expired atomic.Int64
+
 	mu      sync.Mutex
 	missing map[counterKey]struct{} // period counters the store said were not loaded
 }
@@ -110,10 +112,10 @@ func (s *Shared) clock() time.Time {
 
 // clockArg is ARGV[1] of every script: the server's clock override in milliseconds, empty in production.
 func (s *Shared) clockArg() string {
-	if s.serverClock == nil {
-		return ""
+	if s.serverClock != nil {
+		return strconv.FormatInt(s.serverClock().UnixMilli(), 10)
 	}
-	return strconv.FormatInt(s.serverClock().UnixMilli(), 10)
+	return ""
 }
 
 // run sends the named script, within the timeout of a request. An error reply of the script (a violated
@@ -149,7 +151,7 @@ func (s *Shared) Leave(ctx context.Context) error {
 func (s *Shared) MinSafe() (time.Time, bool) { return time.Time{}, false }
 
 // Stats returns the counters.
-func (s *Shared) Stats() SharedStats { return SharedStats{} }
+func (s *Shared) Stats() SharedStats { return SharedStats{Expired: s.expired.Load()} }
 
 // Reserve takes the request's amounts against every limit, or nothing.
 func (s *Shared) Reserve(ctx context.Context, r Request) (Reservation, *Refusal, error) {
@@ -169,7 +171,7 @@ func (s *Shared) Reserve(ctx context.Context, r Request) (Reservation, *Refusal,
 	keys := make([]string, 0, 4+len(res.Limits))
 	keys = append(keys, s.keys.gen(), s.keys.exp(), s.keys.state(tn), s.keys.record(tn, id))
 	args := make([]string, 0, 8+limitFields*len(res.Limits))
-	args = append(args, s.clockArg(), id, r.ID, strconv.FormatInt(r.TTL.Milliseconds(), 10),
+	args = append(args, s.clockArg(), s.keys.entry(tn, id), r.ID, strconv.FormatInt(r.TTL.Milliseconds(), 10),
 		strconv.FormatInt(r.Start.Unix(), 10), digest(res.Limits), strconv.FormatInt(r.Estimate.Tokens, 10),
 		strconv.Itoa(len(res.Limits)))
 	for _, l := range res.Limits {
@@ -250,7 +252,7 @@ func (s *Shared) finish(ctx context.Context, mode string, res Reservation, actua
 	keys := make([]string, 0, 4+len(res.Limits))
 	keys = append(keys, s.keys.gen(), s.keys.exp(), s.keys.state(tn), s.keys.record(tn, res.ID))
 	args := make([]string, 0, 6+settleFields*len(res.Limits))
-	args = append(args, s.clockArg(), mode, res.ID, digest(res.Limits), strconv.FormatInt(actual.Tokens, 10), strconv.Itoa(len(res.Limits)))
+	args = append(args, s.clockArg(), mode, s.keys.entry(tn, res.ID), digest(res.Limits), strconv.FormatInt(actual.Tokens, 10), strconv.Itoa(len(res.Limits)))
 	for _, l := range res.Limits {
 		sa, err := settleArgs(l, actual)
 		if err != nil {
@@ -355,16 +357,4 @@ func (s *Shared) CutPoints(ctx context.Context, t tenant.ID) ([]time.Time, error
 func (s *Shared) Counted(ctx context.Context, l Limit) (Amount, bool, error) {
 	_, _, _ = s, ctx, l
 	return Amount{}, false, errSharedNotImplemented
-}
-
-// Outstanding returns the number of reservations in the store that are not settled, released or expired.
-func (s *Shared) Outstanding(ctx context.Context) (int, error) {
-	_, _ = s, ctx
-	return 0, errSharedNotImplemented
-}
-
-// Sweep releases the expired reservations and returns how many.
-func (s *Shared) Sweep(ctx context.Context, now time.Time) (int, error) {
-	_, _, _ = s, ctx, now
-	return 0, errSharedNotImplemented
 }
