@@ -368,7 +368,7 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, envi
 		return 1
 	}
 	reconciler, err := limits.NewReconciler(limits.ReconcilerOptions{
-		Store: memory, Ledger: limits.NewLedger(workerDB),
+		Store: limits.Local(memory), Ledger: limits.NewLedger(workerDB),
 		Pending: writer.OldestPendingStart, Horizon: horizon,
 		Interval: time.Duration(cfg.Limits.ReconcileInterval), Logger: logger,
 	})

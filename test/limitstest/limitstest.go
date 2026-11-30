@@ -263,7 +263,7 @@ func NewWith(tb testing.TB, o Options) *Real {
 	if interval == 0 {
 		interval = 5 * time.Minute
 	}
-	r.Reconciler, err = limits.NewReconciler(limits.ReconcilerOptions{Store: r.Mem, Ledger: r.Ledger,
+	r.Reconciler, err = limits.NewReconciler(limits.ReconcilerOptions{Store: limits.Local(r.Mem), Ledger: r.Ledger,
 		Pending: o.Pending, Horizon: horizon, Interval: interval, Logger: log, Now: r.now})
 	if err != nil {
 		tb.Fatal(err)

@@ -25,11 +25,14 @@ var errFoldRaced = errors.New("limits: counters kept appearing inside the pieces
 
 // ReconcilerOptions configure a Reconciler.
 type ReconcilerOptions struct {
-	Store  *Memory
+	Store  PeriodStore
 	Ledger Ledger
 	// Pending returns the start time of the oldest usage record handed to the ledger writer and
 	// not yet committed; false when there is none.
-	Pending  func() (time.Time, bool)
+	Pending func() (time.Time, bool)
+	// MinSafe returns the earliest safe point of the other instances that share the store; false when
+	// there is none (or the store is not shared). The cut never passes it (sprint 8.1, section 5.9).
+	MinSafe  func() (time.Time, bool)
 	Horizon  time.Duration
 	Interval time.Duration
 	Logger   *slog.Logger
@@ -113,6 +116,11 @@ func (r *Reconciler) cut(now time.Time) time.Time {
 			c = p
 		}
 	}
+	if r.o.MinSafe != nil {
+		if p, ok := r.o.MinSafe(); ok && p.Before(c) {
+			c = p
+		}
+	}
 	return c.Truncate(time.Minute)
 }
 
@@ -126,7 +134,11 @@ func earlier(a, b time.Time) time.Time {
 // Ensure makes sure the period counters of ls are loaded. When there is nothing to load it
 // takes no lock of its own.
 func (r *Reconciler) Ensure(ctx context.Context, t tenant.ID, ls []Limit) error {
-	if len(r.o.Store.NeedsLoad(ls)) == 0 {
+	needs, err := r.o.Store.NeedsLoad(ctx, ls)
+	if err != nil {
+		return err
+	}
+	if len(needs) == 0 {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, ensureTimeout)
@@ -136,12 +148,18 @@ func (r *Reconciler) Ensure(ctx context.Context, t tenant.ID, ls []Limit) error 
 		return err
 	}
 	defer unlock()
-	missing := r.o.Store.NeedsLoad(ls)
+	missing, err := r.o.Store.NeedsLoad(ctx, ls)
+	if err != nil {
+		return err
+	}
 	if len(missing) == 0 {
 		return nil
 	}
 	now := r.o.Now()
-	cut, has := r.o.Store.Cut(t)
+	cut, has, err := r.o.Store.Cut(ctx, t)
+	if err != nil {
+		return err
+	}
 	if !has {
 		cut = r.cut(now)
 	}
@@ -164,7 +182,9 @@ next:
 		loads[i].Rows = rows
 	}
 	// Nothing was changed until every query succeeded; the cut and the counters appear together.
-	r.o.Store.Install(t, cut, loads)
+	if err := r.o.Store.Install(ctx, t, cut, loads); err != nil {
+		return err
+	}
 	r.mu.Lock()
 	if _, ok := r.rebased[t]; !ok {
 		r.rebased[t] = now
@@ -191,7 +211,14 @@ func (r *Reconciler) Run(ctx context.Context) {
 func (r *Reconciler) Tick(ctx context.Context) {
 	began := r.o.Now()
 	defer func() { r.lastDuration.Store(int64(r.o.Now().Sub(began))) }()
-	tenants := r.o.Store.PeriodTenants()
+	tenants, err := r.o.Store.PeriodTenants(ctx)
+	if err != nil {
+		if ctx.Err() == nil {
+			r.failed.Add(1)
+			r.o.Logger.Warn("limit reconciliation failed", slog.String("error_class", errorClass(err)))
+		}
+		return
+	}
 	r.forget(tenants)
 	for _, t := range tenants {
 		if ctx.Err() != nil {
@@ -201,7 +228,7 @@ func (r *Reconciler) Tick(ctx context.Context) {
 		switch {
 		case err == nil:
 			r.ok.Add(1)
-			if cut, ok := r.o.Store.Cut(t); ok && cut.UnixNano() > r.lastCut.Load() {
+			if cut, ok, err := r.o.Store.Cut(ctx, t); err == nil && ok && cut.UnixNano() > r.lastCut.Load() {
 				r.lastCut.Store(cut.UnixNano())
 			}
 		case ctx.Err() == nil:
@@ -249,7 +276,10 @@ func (r *Reconciler) reconcile(ctx context.Context, t tenant.ID) error {
 		return err
 	}
 	defer unlock()
-	cut, ok := r.o.Store.Cut(t)
+	cut, ok, err := r.o.Store.Cut(ctx, t)
+	if err != nil {
+		return err
+	}
 	if !ok {
 		return nil
 	}
@@ -262,7 +292,10 @@ func (r *Reconciler) reconcile(ctx context.Context, t tenant.ID) error {
 		folded := false
 		for attempt := 0; attempt < foldAttempts && !folded; attempt++ {
 			var pieces []Piece
-			points := r.cutPoints(t, cut, next)
+			points, err := r.cutPoints(ctx, t, cut, next)
+			if err != nil {
+				return err
+			}
 			for from := cut; from.Before(next); {
 				to := next
 				if len(points) > 0 {
@@ -275,7 +308,10 @@ func (r *Reconciler) reconcile(ctx context.Context, t tenant.ID) error {
 				pieces = append(pieces, Piece{From: from, To: to, Rows: rows})
 				from = to
 			}
-			folded = r.o.Store.Fold(t, pieces, next)
+			folded, err = r.o.Store.Fold(ctx, t, pieces, next)
+			if err != nil {
+				return err
+			}
 		}
 		if !folded {
 			return errFoldRaced
@@ -293,7 +329,11 @@ func (r *Reconciler) reconcile(ctx context.Context, t tenant.ID) error {
 		return nil
 	}
 	// A period that ended before the cut is read up to its end, not up to the cut.
-	for _, p := range r.o.Store.Periods(t) {
+	periods, err := r.o.Store.Periods(ctx, t)
+	if err != nil {
+		return err
+	}
+	for _, p := range periods {
 		end := earlier(cut, p.End)
 		if !end.After(p.Start) {
 			continue
@@ -302,7 +342,9 @@ func (r *Reconciler) reconcile(ctx context.Context, t tenant.ID) error {
 		if err != nil {
 			return err
 		}
-		r.o.Store.Rebase(t, p, rows)
+		if err := r.o.Store.Rebase(ctx, t, p, rows); err != nil {
+			return err
+		}
 	}
 	r.mu.Lock()
 	r.rebased[t] = now
@@ -311,18 +353,32 @@ func (r *Reconciler) reconcile(ctx context.Context, t tenant.ID) error {
 }
 
 // cutPoints returns, ascending and without duplicates, the starts and ends of the periods the store
-// holds for t that lie strictly inside (from, to).
-func (r *Reconciler) cutPoints(t tenant.ID, from, to time.Time) []time.Time {
+// holds for t, and the cuts of its counters that differ from the tenant's, that lie strictly inside
+// (from, to).
+func (r *Reconciler) cutPoints(ctx context.Context, t tenant.ID, from, to time.Time) ([]time.Time, error) {
+	periods, err := r.o.Store.Periods(ctx, t)
+	if err != nil {
+		return nil, err
+	}
 	var pts []time.Time
-	for _, p := range r.o.Store.Periods(t) {
+	for _, p := range periods {
 		for _, x := range [2]time.Time{p.Start, p.End} {
 			if x.After(from) && x.Before(to) {
 				pts = append(pts, x)
 			}
 		}
 	}
+	cuts, err := r.o.Store.CutPoints(ctx, t)
+	if err != nil {
+		return nil, err
+	}
+	for _, x := range cuts {
+		if x.After(from) && x.Before(to) {
+			pts = append(pts, x)
+		}
+	}
 	slices.SortFunc(pts, func(a, b time.Time) int { return a.Compare(b) })
-	return slices.CompactFunc(pts, func(a, b time.Time) bool { return a.Equal(b) })
+	return slices.CompactFunc(pts, func(a, b time.Time) bool { return a.Equal(b) }), nil
 }
 
 // errorClass names the kind of an error without its text.

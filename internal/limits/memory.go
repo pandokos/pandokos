@@ -526,3 +526,16 @@ func (m *Memory) Counters() int {
 	}
 	return n
 }
+
+// Seed is the last value this process read from the shared store for one period counter: what a Memory
+// that takes over from it counts from.
+type Seed struct {
+	Limit   Limit
+	Counted Amount
+}
+
+// Seed gives the tenant its cut and creates the period counters of seeds with their counted amounts as
+// base, for a counter that does not exist yet (sprint 8.1, section 5.12). Scaffolding: it changes nothing yet.
+func (m *Memory) Seed(t tenant.ID, cut time.Time, seeds []Seed) {
+	_, _, _, _ = m, t, cut, seeds
+}

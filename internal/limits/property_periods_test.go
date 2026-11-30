@@ -102,7 +102,7 @@ func newProp(t *testing.T, seed uint64, n int, withReconciler bool) *prop {
 		p.specs[3].activeFrom, p.specs[5].activeFrom = 10+rng.IntN(20), 20+rng.IntN(20) // created mid-way
 		var err error
 		p.rec, err = NewReconciler(ReconcilerOptions{
-			Store: p.m, Ledger: p.led, Pending: p.pending, Horizon: testHorizon, Interval: testInterval,
+			Store: Local(p.m), Ledger: p.led, Pending: p.pending, Horizon: testHorizon, Interval: testInterval,
 			Logger: quietLogger(), Now: clk.now,
 		})
 		if err != nil {

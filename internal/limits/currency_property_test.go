@@ -213,7 +213,7 @@ func TestCurrencyChangeNeverFrees(t *testing.T) {
 		p.m, _ = newMemory(t, clk)
 		led := &fakeLedger{model: p.model, clk: clk}
 		var err error
-		p.rec, err = NewReconciler(ReconcilerOptions{Store: p.m, Ledger: led, Horizon: testHorizon, Interval: testInterval, Logger: quietLogger(), Now: clk.now})
+		p.rec, err = NewReconciler(ReconcilerOptions{Store: Local(p.m), Ledger: led, Horizon: testHorizon, Interval: testInterval, Logger: quietLogger(), Now: clk.now})
 		if err != nil {
 			t.Fatalf("the reconciler: %v", err)
 		}

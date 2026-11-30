@@ -296,8 +296,45 @@ type Limits struct {
 	OnStoreFailure         string   `yaml:"on_store_failure"`
 	ReconcileInterval      Duration `yaml:"reconcile_interval"`
 
+	// Store says where the counters live: in this process, or in a Valkey the instances share
+	// (sprint 8.1).
+	Store LimitsStore `yaml:"store"`
+
 	// Location is the zone named by TimeZone, parsed by Load.
 	Location *time.Location `yaml:"-"`
+}
+
+// LimitsStore configures the counter store of quotas, budgets, rate limits and concurrency limits.
+type LimitsStore struct {
+	Kind   string            `yaml:"kind"` // memory or valkey
+	Valkey LimitsStoreValkey `yaml:"valkey"`
+}
+
+// LimitsStoreValkey configures the connection to the shared counter store. Only kind valkey reads it.
+type LimitsStoreValkey struct {
+	Addresses      []string            `yaml:"addresses"`
+	Sentinel       LimitsStoreSentinel `yaml:"sentinel"`
+	Username       string              `yaml:"username"`
+	PasswordFile   string              `yaml:"password_file"`
+	TLS            LimitsStoreTLS      `yaml:"tls"`
+	KeyPrefix      string              `yaml:"key_prefix"`
+	Timeout        Duration            `yaml:"timeout"`
+	ConnectTimeout Duration            `yaml:"connect_timeout"`
+
+	Password         secret.Secret `yaml:"-"` // filled by Load when the purpose is serve and the kind is valkey
+	SentinelPassword secret.Secret `yaml:"-"` // filled by Load when the purpose is serve and the Sentinel password file is set
+}
+
+// LimitsStoreSentinel turns on discovery of the primary through Sentinel.
+type LimitsStoreSentinel struct {
+	MasterName   string `yaml:"master_name"`
+	PasswordFile string `yaml:"password_file"`
+}
+
+// LimitsStoreTLS configures TLS towards the counter store.
+type LimitsStoreTLS struct {
+	Mode   string `yaml:"mode"`
+	CAFile string `yaml:"ca_file"`
 }
 
 // Upstream configures the connection to providers.
@@ -326,6 +363,9 @@ type UpstreamProxy struct {
 // Shutdown configures graceful shutdown.
 type Shutdown struct {
 	DrainTimeout Duration `yaml:"drain_timeout"`
+	// ReadinessDelay is how long after a termination signal the listeners keep accepting while
+	// /readyz answers 503, so that a load balancer notices before the port closes.
+	ReadinessDelay Duration `yaml:"readiness_delay"`
 }
 
 // Database configures the connection to PostgreSQL: one address, one database, and one database
@@ -437,7 +477,14 @@ func Defaults() *Config {
 			OnUnknownPrice:         "refuse",
 			OnStoreFailure:         "refuse",
 			ReconcileInterval:      Duration(5 * time.Minute),
-			Location:               time.UTC,
+			Store: LimitsStore{Kind: "memory", Valkey: LimitsStoreValkey{
+				Addresses:      []string{},
+				TLS:            LimitsStoreTLS{Mode: "verify-full"},
+				KeyPrefix:      "pandokos",
+				Timeout:        Duration(100 * time.Millisecond),
+				ConnectTimeout: Duration(2 * time.Second),
+			}},
+			Location: time.UTC,
 		},
 		Upstream: Upstream{ConnectTimeout: Duration(10 * time.Second)},
 		Shutdown: Shutdown{DrainTimeout: Duration(30 * time.Second)},

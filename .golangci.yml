@@ -38,6 +38,7 @@ linters:
             - github.com/go-logr/logr
             - github.com/go-jose/go-jose/v4
             - golang.org/x/crypto
+            - github.com/valkey-io/valkey-go
         argon2-only-in-password:
           list-mode: lax
           files:
@@ -57,6 +58,15 @@ linters:
           deny:
             - pkg: github.com/go-jose/go-jose/v4
               desc: the JOSE library is confined to the token validation packages (sprint 4.1, rule 2)
+        valkey-only-in-internal-valkey:
+          list-mode: lax
+          files:
+            - "**/cmd/**"
+            - "**/internal/**"
+            - "!**/internal/valkey/**"
+          deny:
+            - pkg: github.com/valkey-io/valkey-go
+              desc: the client library of the counter store is confined to internal/valkey (sprint 8.1)
         pgx-only-in-store:
           list-mode: lax
           files:

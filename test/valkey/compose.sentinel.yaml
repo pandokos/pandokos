@@ -1,0 +1,24 @@
+# The Sentinel topology of the sentinel suite (package sentinel, build tag sentinel): a primary, one
+# replica and three Sentinels with a quorum of two. Started and destroyed by the suite itself under a
+# project name of its own, never by make valkey-up. Scaffolding: the suite (sprint 8.1, part D3) adds TLS
+# and the passwords, which it generates into a temporary directory.
+services:
+  primary:
+    image: valkey/valkey:9-alpine@sha256:3ad5a213cb1bc2fd4a113c89b6248a88655a6bf1dda69519d04e03cd3e3d2742
+    command: ["valkey-server", "--save", "", "--appendonly", "no", "--maxmemory-policy", "noeviction"]
+  replica:
+    image: valkey/valkey:9-alpine@sha256:3ad5a213cb1bc2fd4a113c89b6248a88655a6bf1dda69519d04e03cd3e3d2742
+    command: ["valkey-server", "--save", "", "--appendonly", "no", "--replicaof", "primary", "6379"]
+    depends_on: [primary]
+  sentinel-1: &sentinel
+    image: valkey/valkey:9-alpine@sha256:3ad5a213cb1bc2fd4a113c89b6248a88655a6bf1dda69519d04e03cd3e3d2742
+    command:
+      - sh
+      - -c
+      - |
+        printf '%s\n' 'sentinel monitor pandokos primary 6379 2' 'sentinel down-after-milliseconds pandokos 2000' \
+          'sentinel failover-timeout pandokos 10000' 'sentinel resolve-hostnames yes' 'sentinel announce-hostnames yes' > /tmp/sentinel.conf
+        exec valkey-server /tmp/sentinel.conf --sentinel
+    depends_on: [primary, replica]
+  sentinel-2: *sentinel
+  sentinel-3: *sentinel

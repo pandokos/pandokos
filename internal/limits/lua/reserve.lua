@@ -1,0 +1,24 @@
+-- reserve.lua: sprint 8.1, section 5.4. Scaffolding: the body is not written yet.
+--
+-- The semantics of Memory.Reserve, line by line: period preconditions, every limit examined in order, then all counters written atomically or nothing.
+--
+-- KEYS: KEYS[1] is always the generation key P:gen; every key the script touches is passed in, no key name is built here.
+--   after gen: gen, exp, m, record, one key per limit, in request order
+-- ARGV:
+--   ARGV[1] clock override in ms, empty in production (TIME is read)
+--   ARGV[2] reservation ID
+--   ARGV[3] request ID
+--   ARGV[4] lifetime in ms
+--   ARGV[5] start of the request, Unix s (the instance's clock)
+--   ARGV[6] digest of the limits
+--   ARGV[7] estimated tokens
+--   ARGV[8] number of limits
+--   ARGV[9] per limit: kind (g concurrency, w window, p period), maximum, amount (a cost: the maximum in millionths and the amount as micro and rem), period start, period end
+-- Answers (an array whose first element is the status):
+--   [0, at_ms, expires_ms, counted...]  taken
+--   [1, at_ms, first, remaining, retry_ms, reset_ms, over, n, index...]  refused
+--   [2, n, index...]  a period counter is not loaded
+--   [5]  the request starts before the cut
+-- A violated contract is an error reply PKERR <word>.
+
+return redis.error_reply('PKERR unimplemented')
