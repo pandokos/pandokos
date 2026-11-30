@@ -2,6 +2,7 @@ package limits
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -63,9 +64,14 @@ func (s *Shared) Cut(ctx context.Context, t tenant.ID) (time.Time, bool, error) 
 		return time.Time{}, false, nil // the last reserve found no state: the first load makes it, with its own cut
 	}
 	v, err := s.readState(ctx, t)
-	if err != nil || !v.valid {
+	if err != nil {
 		return time.Time{}, false, err
 	}
+	if !v.valid {
+		s.forgetTenant(t)
+		return time.Time{}, false, nil
+	}
+	s.noteCut(t, v.cut)
 	return time.Unix(v.cut, 0).UTC(), true, nil
 }
 
@@ -227,8 +233,13 @@ func periodsOf(v stateView) map[string][2]int64 {
 	return out
 }
 
+// periodKept is how long after its end a period counter stays in the index: as long as the store keeps the
+// counter itself (period end + 24 h, section 5.3). Until then a fold may still have a piece to add to it, however
+// long the instance was without a pass; Memory keeps such a counter until its sweep.
+const periodKept = 24 * time.Hour
+
 // Periods returns the distinct periods of the period counters of t, earliest first. A counter whose period
-// ended more than the horizon ago is not counted (and is dropped from the list): Memory drops it as well.
+// ended more than periodKept ago is gone from the store; it is dropped from the list.
 func (s *Shared) Periods(ctx context.Context, t tenant.ID) ([]Period, error) {
 	v, err := s.readState(ctx, t)
 	if err != nil || !v.valid {
@@ -238,11 +249,8 @@ func (s *Shared) Periods(ctx context.Context, t tenant.ID) ([]Period, error) {
 	var out []Period
 	var stale []string
 	for id, p := range periodsOf(v) {
-		if !now.Before(time.Unix(p[1], 0).Add(s.o.Horizon).Add(time.Hour)) {
+		if !now.Before(time.Unix(p[1], 0).Add(periodKept)) {
 			stale = append(stale, "x:"+id)
-			continue
-		}
-		if !now.Before(time.Unix(p[1], 0).Add(s.o.Horizon)) {
 			continue
 		}
 		per := Period{Start: time.Unix(p[0], 0).UTC(), End: time.Unix(p[1], 0).UTC()}
@@ -332,4 +340,294 @@ func (s *Shared) Counted(ctx context.Context, l Limit) (Amount, bool, error) {
 		return Amount{Cost: decodeCost(whole, rem)}, true, nil
 	}
 	return Amount{N: whole}, true, nil
+}
+
+// foldLease is how long the fold lease of a tenant is held without being renewed.
+const foldLease = 60 * time.Second
+
+// foldChunk is how many counters one foldapply or rebase call carries.
+const foldChunk = 64
+
+// limitOfCounter rebuilds what identifies a period counter from its ID and its period: enough for amtOfSum to
+// say which rows of the ledger the counter counts. False for an ID this layout did not write.
+func limitOfCounter(t tenant.ID, id string, per [2]int64) (Limit, bool) {
+	f := strings.Split(id, "|")
+	if len(f) != 7 {
+		return Limit{}, false
+	}
+	var l Limit
+	l.Tenant = t
+	found := false
+	for k, code := range subjectCodes {
+		if code == f[0] {
+			l.Subject, found = k, true
+		}
+	}
+	m, ok := codeMetrics[f[4]]
+	if !found || !ok || !isPeriod(m) {
+		return Limit{}, false
+	}
+	var oks [4]bool
+	l.ID, oks[0] = unescapeField(f[1])
+	l.ProviderID, oks[1] = unescapeField(f[2])
+	l.ModelID, oks[2] = unescapeField(f[3])
+	l.Currency, oks[3] = unescapeField(f[5])
+	if !oks[0] || !oks[1] || !oks[2] || !oks[3] {
+		return Limit{}, false
+	}
+	if start, err := strconv.ParseInt(f[6], 10, 64); err != nil || start != per[0] {
+		return Limit{}, false
+	}
+	l.Metric = m
+	l.Period = Period{Start: time.Unix(per[0], 0).UTC(), End: time.Unix(per[1], 0).UTC()}
+	return l, true
+}
+
+// foldCounter is a period counter of the tenant's current epoch, as a fold sees it.
+type foldCounter struct {
+	key string
+	lim Limit
+	cut int64 // Unix s
+}
+
+// foldCounters reads the period counters of t that belong to the epoch of its state.
+func (s *Shared) foldCounters(ctx context.Context, t tenant.ID, v stateView) ([]foldCounter, error) {
+	ids := make([]string, 0, len(v.index))
+	for id := range v.index {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids) // a fixed order: two instances send the same chunks
+	per := periodsOf(v)
+	var out []foldCounter
+	for _, id := range ids {
+		p, ok := per[id]
+		if !ok {
+			continue
+		}
+		l, ok := limitOfCounter(t, id, p)
+		if !ok {
+			continue
+		}
+		key := s.keys.period(t, id)
+		r, err := s.do(ctx, "HMGET", key, "e", "c")
+		if err != nil {
+			return nil, err
+		}
+		if r.Kind != ReplyArray || len(r.Array) != 2 || r.Array[0].Kind != ReplyString || r.Array[0].Str != v.epoch {
+			continue // another epoch, or gone: not counted, loaded again when it is needed
+		}
+		c, err := strconv.ParseInt(r.Array[1].Str, 10, 64)
+		if err != nil || c < 0 {
+			return nil, malformed("counter", "a cut that cannot be read")
+		}
+		out = append(out, foldCounter{key, l, c})
+	}
+	return out, nil
+}
+
+// beginFold takes the tenant's lease. held is true when another instance has it; none when the tenant has no
+// state in this generation: either way there is nothing for this instance to do.
+func (s *Shared) beginFold(ctx context.Context, t tenant.ID) (b foldBeginResult, skip bool, err error) {
+	rep, err := s.runWithin(ctx, s.background(), "foldbegin", []string{s.keys.gen(), s.keys.state(t), s.keys.lease(t)},
+		[]string{s.clockArg(), s.o.Instance, strconv.FormatInt(foldLease.Milliseconds(), 10)})
+	if err != nil {
+		return foldBeginResult{}, false, err
+	}
+	b, err = decodeFoldBegin(rep)
+	if err != nil {
+		return foldBeginResult{}, false, err
+	}
+	return b, b.status != statusDone, nil
+}
+
+// endFold moves the tenant's cut to cut (it never goes back) and gives the lease back.
+func (s *Shared) endFold(ctx context.Context, t tenant.ID, cut time.Time) (time.Time, error) {
+	rep, err := s.runWithin(ctx, s.background(), "foldend", []string{s.keys.gen(), s.keys.state(t), s.keys.lease(t)},
+		[]string{s.clockArg(), s.o.Instance, strconv.FormatInt(cut.Unix(), 10)})
+	if err != nil {
+		return time.Time{}, err
+	}
+	return decodeFoldEnd(rep)
+}
+
+// Fold adds the pieces to the counters of t under the tenant's lease and moves the cut. A counter takes the
+// pieces that start at or after its own cut, only if its cut is still the one they were computed from (the
+// script compares and sets in one step), so an interval is never counted twice whatever happens to leases,
+// clocks and processes. It answers done false, changing nothing more, when a counter has a period boundary or
+// a cut strictly inside a piece: the reconciler reads again with those points.
+func (s *Shared) Fold(ctx context.Context, t tenant.ID, pieces []Piece, cut time.Time) (bool, error) {
+	b, skip, err := s.beginFold(ctx, t)
+	if err != nil {
+		return false, err
+	}
+	if skip {
+		return true, nil // another instance folds this tenant, or nobody has anything of it to fold
+	}
+	if !cut.After(b.cut) {
+		_, err := s.endFold(ctx, t, b.cut)
+		return err == nil, err
+	}
+	done, err := s.foldLocked(ctx, t, b, pieces, cut)
+	if err != nil || !done {
+		// The lease is given back, the cut left where it was: the next pass completes what is left.
+		if _, e := s.endFold(ctx, t, b.cut); e != nil && err == nil {
+			err = e
+		}
+		return false, err
+	}
+	reached, err := s.endFold(ctx, t, cut)
+	if err != nil {
+		return false, err
+	}
+	s.noteCut(t, reached.Unix())
+	return true, nil
+}
+
+// foldLocked applies the pieces to every counter; it reports false when the pieces do not fit the counters.
+func (s *Shared) foldLocked(ctx context.Context, t tenant.ID, b foldBeginResult, pieces []Piece, cut time.Time) (bool, error) {
+	v, err := s.readState(ctx, t)
+	if err != nil {
+		return false, err
+	}
+	if !v.valid || v.epoch != strconv.FormatInt(b.epoch, 10) {
+		return true, nil
+	}
+	cs, err := s.foldCounters(ctx, t, v)
+	if err != nil {
+		return false, err
+	}
+	type applied struct {
+		c      foldCounter
+		cut    int64
+		ba, br string
+	}
+	var todo []applied
+	cutS := cut.Unix()
+	for _, c := range cs {
+		p := c.lim.Period
+		for _, pi := range pieces {
+			if (pi.From.Before(p.Start) && p.Start.Before(pi.To)) || (pi.From.Before(p.End) && p.End.Before(pi.To)) {
+				return false, nil
+			}
+			if pi.From.Unix() < c.cut && c.cut < pi.To.Unix() {
+				return false, nil // the counter's own cut lies inside a piece
+			}
+		}
+		if c.cut >= cutS {
+			continue // already there: another fold of this interval was interrupted after it
+		}
+		var delta amt
+		for _, pi := range pieces {
+			if pi.From.Before(p.Start) || pi.To.After(p.End) || pi.From.Unix() < c.cut {
+				continue
+			}
+			delta = addAmt(c.lim.Metric.Cost(), delta, amtOfSum(c.lim, pi.Rows))
+		}
+		ba, br, err := installAmount(c.lim, delta)
+		if err != nil {
+			return false, err
+		}
+		todo = append(todo, applied{c: c, cut: c.cut, ba: ba, br: br})
+	}
+	stale := false
+	for from := 0; from < len(todo); from += foldChunk {
+		chunk := todo[from:min(from+foldChunk, len(todo))]
+		keys := make([]string, 0, 3+len(chunk))
+		keys = append(keys, s.keys.gen(), s.keys.state(t), s.keys.lease(t))
+		args := make([]string, 0, 4+3*len(chunk))
+		args = append(args, s.clockArg(), s.o.Instance, strconv.FormatInt(b.epoch, 10), strconv.FormatInt(cutS, 10))
+		for _, a := range chunk {
+			keys = append(keys, a.c.key)
+			args = append(args, strconv.FormatInt(a.cut, 10), a.ba, a.br)
+		}
+		rep, err := s.runWithin(ctx, s.background(), "foldapply", keys, args)
+		if err != nil {
+			return false, err
+		}
+		st, held, err := decodeFoldApply(rep, len(chunk))
+		if err != nil {
+			return false, err
+		}
+		if held {
+			return true, errLeaseLost
+		}
+		for _, x := range st {
+			stale = stale || x == statusStale
+		}
+	}
+	return !stale, nil
+}
+
+// errLeaseLost is the answer of a fold whose lease expired and was taken by another instance: what it applied
+// was applied once (the script compares the cut), and the instance that holds the lease completes the fold.
+var errLeaseLost = errors.New("limits: the fold lease was lost")
+
+// Rebase replaces the base of every counter of t with period p by the sum of rows, under the lease and only for
+// counters whose cut is still the one the rows were read up to: the cut this instance last read or reached.
+func (s *Shared) Rebase(ctx context.Context, t tenant.ID, p Period, rows []UsageGroup) error {
+	b, skip, err := s.beginFold(ctx, t)
+	if err != nil || skip {
+		return err // held by another instance: it rebases, or the next hour does
+	}
+	s.mu.Lock()
+	expected, ok := s.cutSeen[t]
+	s.mu.Unlock()
+	if !ok {
+		expected = b.cut.Unix()
+	}
+	err = s.rebaseLocked(ctx, t, b, p, rows, expected)
+	if _, e := s.endFold(ctx, t, b.cut); e != nil && err == nil {
+		err = e
+	}
+	return err
+}
+
+func (s *Shared) rebaseLocked(ctx context.Context, t tenant.ID, b foldBeginResult, p Period, rows []UsageGroup, expected int64) error {
+	v, err := s.readState(ctx, t)
+	if err != nil {
+		return err
+	}
+	if !v.valid || v.epoch != strconv.FormatInt(b.epoch, 10) {
+		return nil
+	}
+	cs, err := s.foldCounters(ctx, t, v)
+	if err != nil {
+		return err
+	}
+	type target struct {
+		key    string
+		ba, br string
+	}
+	var todo []target
+	for _, c := range cs {
+		if !samePeriod(c.lim.Period, p) {
+			continue
+		}
+		ba, br, err := installAmount(c.lim, amtOfSum(c.lim, rows))
+		if err != nil {
+			return err
+		}
+		todo = append(todo, target{c.key, ba, br})
+	}
+	for from := 0; from < len(todo); from += foldChunk {
+		chunk := todo[from:min(from+foldChunk, len(todo))]
+		keys := make([]string, 0, 3+len(chunk))
+		keys = append(keys, s.keys.gen(), s.keys.state(t), s.keys.lease(t))
+		args := make([]string, 0, 3+3*len(chunk))
+		args = append(args, s.clockArg(), s.o.Instance, strconv.FormatInt(b.epoch, 10))
+		for _, x := range chunk {
+			keys = append(keys, x.key)
+			args = append(args, strconv.FormatInt(expected, 10), x.ba, x.br)
+		}
+		rep, err := s.runWithin(ctx, s.background(), "rebase", keys, args)
+		if err != nil {
+			return err
+		}
+		if _, held, err := decodeRebase(rep, len(chunk)); err != nil {
+			return err
+		} else if held {
+			return errLeaseLost
+		}
+	}
+	return nil
 }

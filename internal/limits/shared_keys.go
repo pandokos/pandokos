@@ -1,4 +1,3 @@
-//nolint:unused // the heartbeat, the install and the fold of sprint 8.1, parts C4 and C5, use the rest
 package limits
 
 import (
@@ -24,9 +23,6 @@ func (k keyspace) tag(t tenant.ID) string { return k.prefix + ":{" + t.String() 
 
 // state is the tenant's period state: generation, epoch, cut, since.
 func (k keyspace) state(t tenant.ID) string { return k.tag(t) + ":m" }
-
-// index is the set of the counter IDs of the tenant's period counters.
-func (k keyspace) index(t tenant.ID) string { return k.tag(t) + ":ix" }
 
 // lease is the fold lease of the tenant.
 func (k keyspace) lease(t tenant.ID) string { return k.tag(t) + ":lk" }

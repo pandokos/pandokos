@@ -60,9 +60,10 @@ type Shared struct {
 	missing    map[counterKey]struct{} // period counters the store said were not loaded
 	loaded     map[counterKey]struct{} // period counters this instance knows the store holds, in this generation
 	offered    map[offerKey]struct{}   // the events this instance offered: not offered again
-	touched    map[tenant.ID]time.Time // tenants a period limit was reserved for: those this instance folds
+	touched    map[tenant.ID]struct{}  // tenants a period limit was served for and the store holds a state of: those this instance folds
 	noState    map[tenant.ID]struct{}  // tenants the last reserve found without a state: Cut says so without asking
 	skewWarned time.Time               // the last warning about the clock
+	cutSeen    map[tenant.ID]int64     // the cut of a tenant this instance last read or reached (Unix s): a rebase is made on it
 }
 
 var _ PeriodStore = (*Shared)(nil)
@@ -103,7 +104,7 @@ func NewShared(o SharedOptions) (*Shared, error) {
 		o.Timeout = 100 * time.Millisecond
 	}
 	s := &Shared{o: o, keys: keyspace{prefix: o.Prefix}, scripts: map[string]Script{}, missing: map[counterKey]struct{}{},
-		loaded: map[counterKey]struct{}{}, offered: map[offerKey]struct{}{}, touched: map[tenant.ID]time.Time{}, noState: map[tenant.ID]struct{}{}}
+		loaded: map[counterKey]struct{}{}, offered: map[offerKey]struct{}{}, touched: map[tenant.ID]struct{}{}, noState: map[tenant.ID]struct{}{}, cutSeen: map[tenant.ID]int64{}}
 	for _, name := range ScriptNames() {
 		body, ok := ScriptSource(name)
 		if !ok {
@@ -283,13 +284,6 @@ func (s *Shared) Leave(ctx context.Context) error {
 	return decodeLeave(rep)
 }
 
-// MinSafe returns the earliest safe point of the other live members, from the last heartbeat.
-func (s *Shared) MinSafe() (time.Time, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.minSafe, !s.minSafe.IsZero()
-}
-
 // Stats returns the counters.
 func (s *Shared) Stats() SharedStats {
 	return SharedStats{
@@ -344,6 +338,7 @@ func (s *Shared) Reserve(ctx context.Context, r Request) (Reservation, *Refusal,
 		res.At, res.Expires = out.at, out.expires
 		return res, nil, nil
 	case statusRefused:
+		s.touch(res.Limits)
 		l := res.Limits[out.first]
 		s.offerExhausted(res.Limits, out)
 		return Reservation{}, &Refusal{Limit: l, Remaining: out.remaining, RetryAfter: out.retry, Reset: out.reset, OverLimit: out.over}, nil
@@ -404,9 +399,7 @@ func (s *Shared) noteLoaded(ls []Limit) {
 			s.loaded[k] = struct{}{}
 		}
 	}
-	if len(s.touched) < maxLoaded {
-		s.touched[ls[0].Tenant] = s.clock()
-	}
+	s.touchLocked(ls[0].Tenant)
 }
 
 // Settle replaces the reservation by actual and frees the slot.
@@ -468,37 +461,4 @@ func (s *Shared) Missing(ls []Limit) []Limit {
 		}
 	}
 	return out
-}
-
-// Fold adds the pieces to the counters of t under the tenant's lease and moves the cut.
-func (s *Shared) Fold(ctx context.Context, t tenant.ID, pieces []Piece, cut time.Time) (bool, error) {
-	_, _ = pieces, cut
-	rep, err := s.run(ctx, "foldbegin", []string{s.keys.gen(), s.keys.state(t), s.keys.lease(t)},
-		[]string{s.clockArg(), s.o.Instance, strconv.FormatInt(foldLease.Milliseconds(), 10)})
-	if err != nil {
-		return false, err
-	}
-	b, err := decodeFoldBegin(rep)
-	if err != nil {
-		return false, err
-	}
-	if b.status == statusLeaseHeld {
-		return true, nil // another instance folds this tenant: nothing to do
-	}
-	return false, errSharedNotImplemented
-}
-
-// foldLease is how long the fold lease of a tenant is held without being renewed.
-const foldLease = 60 * time.Second
-
-// Rebase replaces the base of every counter of t with period p by the sum of rows.
-func (s *Shared) Rebase(ctx context.Context, t tenant.ID, p Period, rows []UsageGroup) error {
-	_, _, _, _, _ = s, ctx, t, p, rows
-	return errSharedNotImplemented
-}
-
-// PeriodTenants returns the tenants this instance reserved a period limit for in the last hour.
-func (s *Shared) PeriodTenants(ctx context.Context) ([]tenant.ID, error) {
-	_, _ = s, ctx
-	return nil, errSharedNotImplemented
 }

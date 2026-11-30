@@ -211,6 +211,13 @@ func (r *Reconciler) Run(ctx context.Context) {
 func (r *Reconciler) Tick(ctx context.Context) {
 	began := r.o.Now()
 	defer func() { r.lastDuration.Store(int64(r.o.Now().Sub(began))) }()
+	if b, ok := r.o.Store.(beater); ok {
+		// The members' safe points are those of the last heartbeat: refresh them, so that the cut of this pass
+		// is not held back by a member that has since moved on (a failure leaves the last ones, which are older).
+		if err := b.Beat(ctx); err != nil && ctx.Err() == nil {
+			r.o.Logger.Warn("limit reconciliation could not refresh the members", slog.String("error_class", errorClass(err)))
+		}
+	}
 	tenants, err := r.o.Store.PeriodTenants(ctx)
 	if err != nil {
 		if ctx.Err() == nil {
@@ -312,11 +319,30 @@ func (r *Reconciler) reconcile(ctx context.Context, t tenant.ID) error {
 			if err != nil {
 				return err
 			}
+			if !folded {
+				// Another instance may have moved the cut since it was read: the pieces start where it is now.
+				c, ok, err := r.o.Store.Cut(ctx, t)
+				if err != nil {
+					return err
+				}
+				if ok && c.After(cut) {
+					cut = c
+				}
+			}
 		}
 		if !folded {
 			return errFoldRaced
 		}
+		// The cut the store holds now: next when this instance folded, or when another did, whatever that one
+		// reached (an instance that did not get the lease folded nothing). A rebase reads the ledger up to it.
+		c, ok, err := r.o.Store.Cut(ctx, t)
+		if err != nil {
+			return err
+		}
 		cut = next
+		if ok {
+			cut = c
+		}
 	}
 	r.mu.Lock()
 	last, seen := r.rebased[t]

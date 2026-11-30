@@ -299,7 +299,11 @@ func (d *Database) SeedUsage(tb testing.TB, id tenant.ID, rows ...UsageRow) {
 			}
 		}
 	} else {
-		err = d.Open(tb, store.RoleGateway).WithTenant(ctx, id, func(c context.Context, tx store.Tx) error { return insert(c, tx) })
+		// The pool is closed here, not left to the end of the test: a test that seeds thousands of times would
+		// otherwise hold thousands of connections (Close is idempotent, the cleanup of Open calls it again).
+		db := d.Open(tb, store.RoleGateway)
+		defer db.Close()
+		err = db.WithTenant(ctx, id, func(c context.Context, tx store.Tx) error { return insert(c, tx) })
 	}
 	if err != nil {
 		tb.Fatalf("seed usage: %v", err)

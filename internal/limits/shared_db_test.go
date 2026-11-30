@@ -69,14 +69,14 @@ func (m modelTenant) limitsOf(start time.Time, sa, key, cur string, scale int64)
 
 // trafficReq is one request of the model.
 type trafficReq struct {
-	tn                       modelTenant
-	sa, key, cur             string
-	estTokens, actTokens     int64
-	estCost, actCost         pricing.Decimal
-	instance                 int
-	commitDelay              time.Duration
-	scale                    int64
-	settleLater, onlyRelease bool
+	tn                   modelTenant
+	sa, key, cur         string
+	estTokens, actTokens int64
+	estCost, actCost     pricing.Decimal
+	instance             int
+	commitDelay          time.Duration
+	scale                int64
+	onlyRelease          bool
 }
 
 // issue sends the request to its instance: ensure, reserve, settle, and hand the record to the writer. It
@@ -129,6 +129,17 @@ func amountString(a limits.Amount) string { return fmt.Sprintf("%d / %s", a.N, a
 func randDecimal(t *testing.T, rng *rand.Rand, units int) pricing.Decimal {
 	t.Helper()
 	d, err := pricing.ParseDecimal(fmt.Sprintf("%d.%06d%012d", rng.IntN(units), rng.IntN(1_000_000), rng.IntN(1_000_000_000_000)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+// smallDecimal is a random cost below 0.1 with 18 fraction digits: requests cheap enough that a budget of 60
+// units admits most of the run.
+func smallDecimal(t *testing.T, rng *rand.Rand) pricing.Decimal {
+	t.Helper()
+	d, err := pricing.ParseDecimal(fmt.Sprintf("0.0%06d%011d", rng.IntN(1_000_000), rng.IntN(100_000_000_000)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +203,7 @@ func TestSharedEqualsLedger(t *testing.T) {
 		est := int64(10 + rng.IntN(190))
 		r := trafficReq{tn: tenants[rng.IntN(3)], sa: saID(rng.IntN(2)), key: "key-" + strconv.Itoa(rng.IntN(2)),
 			cur: currencies[rng.IntN(2)], estTokens: est, actTokens: int64(rng.IntN(int(est*3/2) + 1)),
-			estCost: randDecimal(t, rng, 2), instance: rng.IntN(3), commitDelay: time.Duration(rng.IntN(91)) * time.Second, scale: 1}
+			estCost: smallDecimal(t, rng), instance: rng.IntN(3), commitDelay: time.Duration(rng.IntN(91)) * time.Second, scale: 1}
 		r.actCost = r.estCost.MulInt(int64(rng.IntN(3))).DivPow10(0)
 		ok, ls := w.issue(ctx, r)
 		if ok {
@@ -208,6 +219,7 @@ func TestSharedEqualsLedger(t *testing.T) {
 			w.compareCounters(ctx, seen, false, w.inst[n%3].sh, "mid-run")
 		}
 	}
+	t.Logf("%d admitted, %d refused of %d", admitted, refused, total)
 	if admitted < total/2 || refused == 0 {
 		t.Errorf("%d admitted and %d refused of %d: the traffic must have both", admitted, refused, total)
 	}
@@ -446,7 +458,7 @@ func TestSharedFoldOnce(t *testing.T) {
 	tn := modelTenant{id: w.d.SeedTenant(t, "fold"), cal: limits.TenantCalendar{Current: mustCal(t, "UTC")}}
 	rng := rand.New(rand.NewPCG(1174, 1))
 	seen := map[string]limits.Limit{}
-	round := func(n int, tick bool) {
+	round := func(_ int, tick bool) {
 		for range 6 {
 			w.clk.advance(time.Duration(10+rng.IntN(50)) * time.Second)
 			r := trafficReq{tn: tn, sa: saID(0), key: "key-0", cur: "EUR", estTokens: 50, actTokens: int64(rng.IntN(60)), estCost: randDecimal(t, rng, 1), instance: rng.IntN(3), scale: 100}
@@ -463,22 +475,44 @@ func TestSharedFoldOnce(t *testing.T) {
 	}
 	// The lease: the first holder waits at its foldapply until both others have been told to skip.
 	round(0, false)
+	// An instance folds the tenants it serves: each of the three serves this one.
+	for i := range w.inst {
+		r := trafficReq{tn: tn, sa: saID(0), key: "key-0", cur: "EUR", estTokens: 50, actTokens: 40, estCost: randDecimal(t, rng, 1), instance: i, scale: 100}
+		r.actCost = r.estCost
+		if ok, ls := w.issue(ctx, r); ok {
+			for _, l := range ls {
+				seen[limitKey(l)] = l
+			}
+		}
+	}
 	for _, in := range w.inst {
 		in.commit()
 	}
 	w.clk.advance(testHorizon + 2*time.Minute)
-	w.inst[0].spy.setBefore(func(script string, _, _ []string) error {
-		if script == "foldapply" {
-			deadline := time.Now().Add(5 * time.Second)
-			for time.Now().Before(deadline) && w.inst[1].spy.count("foldbegin", 6)+w.inst[2].spy.count("foldbegin", 6) < 2 {
-				time.Sleep(10 * time.Millisecond)
-			}
+	toldHeld := func() int {
+		n := 0
+		for _, in := range w.inst {
+			n += in.spy.count("foldbegin", 6)
 		}
-		return nil
-	})
+		return n
+	}
+	// Whichever instance gets the lease waits at its foldapply until the other two have been told to skip.
+	for _, in := range w.inst {
+		in.spy.setBefore(func(script string, _, _ []string) error {
+			if script == "foldapply" {
+				deadline := time.Now().Add(5 * time.Second)
+				for time.Now().Before(deadline) && toldHeld() < 2 {
+					time.Sleep(10 * time.Millisecond)
+				}
+			}
+			return nil
+		})
+	}
 	w.tickAll()
-	w.inst[0].spy.setBefore(nil)
-	if n := w.inst[1].spy.count("foldbegin", 6) + w.inst[2].spy.count("foldbegin", 6); n != 2 {
+	for _, in := range w.inst {
+		in.spy.setBefore(nil)
+	}
+	if n := toldHeld(); n != 2 {
 		t.Errorf("%d instances were told the lease is held, want the 2 that did not hold it", n)
 	}
 	for r := range 100 {
@@ -573,9 +607,11 @@ func TestSharedCutHeldByMember(t *testing.T) {
 	w.inst[1].mu.Lock()
 	w.inst[1].pending = nil
 	w.inst[1].mu.Unlock()
-	w.clk.advance(testInterval)
-	for i := range 3 {
-		w.tick(i)
+	for range 2 { // the safe point a member published is the one of its last heartbeat: one round old
+		w.clk.advance(testInterval)
+		for i := range 3 {
+			w.tick(i)
+		}
 	}
 	if c := cutOf(0); !c.After(stuck) {
 		t.Errorf("the cut %v did not move once the record was committed", c)

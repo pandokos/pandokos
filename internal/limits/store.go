@@ -72,8 +72,6 @@ type Scripter interface {
 }
 
 // The first element of the answer of every script (sprint 8.1, section 5.4).
-//
-//nolint:unused // scaffolding: used by the shared store of sprint 8.1, part C
 const (
 	statusDone           = 0 // done
 	statusRefused        = 1 // refused
