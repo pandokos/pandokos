@@ -1,0 +1,556 @@
+//nolint:unused // the heartbeat, the install and the fold of sprint 8.1, parts C4 and C5, use the rest
+package limits
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/pandokos/pandokos/internal/pricing"
+)
+
+// maxWire is the largest integer the store's scripts handle exactly (they compute in doubles): 2^53 - 1.
+const maxWire = 1<<53 - 1
+
+// errMalformed is what a decoder returns for bytes that are not an answer of the script: a defect of the
+// store or of the network, never a decision.
+var errMalformed = errors.New("limits: malformed reply of the counter store")
+
+func malformed(script, why string) error {
+	return fmt.Errorf("%w: %s: %s", errMalformed, script, why)
+}
+
+// ---- amounts ----
+
+// encodeCost writes a non-negative decimal as two integers: micro, whole millionths, and rem, the rest in
+// units of 10^-18 (below 10^12): value = micro x 10^-6 + rem x 10^-18. A decimal with more than 18 fraction
+// digits, a negative one, or one of 2^53 millionths or more is an error: the request is one whose limits
+// cannot be verified (sprint 8.1, section 5.5).
+func encodeCost(d pricing.Decimal) (micro, rem string, err error) {
+	if d.Sign() < 0 {
+		return "", "", errors.New("limits: negative cost")
+	}
+	ip, fp, _ := strings.Cut(d.String(), ".")
+	if len(fp) > 18 {
+		return "", "", errors.New("limits: a cost with more than 18 fraction digits cannot be verified")
+	}
+	fp += strings.Repeat("0", 18-len(fp))
+	m, err := strconv.ParseUint(ip+fp[:6], 10, 64)
+	if err != nil || m > maxWire {
+		return "", "", errors.New("limits: a cost of 2^53 millionths or more cannot be verified")
+	}
+	r, err := strconv.ParseUint(fp[6:], 10, 64)
+	if err != nil {
+		return "", "", errors.New("limits: malformed cost")
+	}
+	return strconv.FormatUint(m, 10), strconv.FormatUint(r, 10), nil
+}
+
+// decodeCost is the inverse of encodeCost.
+func decodeCost(micro, rem int64) pricing.Decimal {
+	return microDec(micro).Add(decInt(rem).DivPow10(18))
+}
+
+// The kinds of a limit in the arguments of a script.
+const (
+	kindConcurrency = "g"
+	kindWindow      = "w"
+	kindPeriod      = "p"
+)
+
+func kindOf(l Limit) string {
+	switch {
+	case isPeriod(l.Metric):
+		return kindPeriod
+	case l.Metric == ConcurrentRequests:
+		return kindConcurrency
+	}
+	return kindWindow
+}
+
+// limitFields is the number of arguments one limit takes in the call of reserve; settleFields in settle.
+const (
+	limitFields  = 6
+	settleFields = 5
+)
+
+// limitArgs returns the arguments of reserve for one limit: kind, maximum (millionths for a cost), amount
+// (for a cost: micro), the remainder of a cost (0 otherwise), period start and period end in Unix seconds
+// (0 for a rate limit).
+func limitArgs(l Limit, est Amounts) ([]string, error) {
+	if l.Max < 0 || l.Max > maxWire {
+		return nil, errors.New("limits: a maximum out of range")
+	}
+	kind := kindOf(l)
+	amount, rem := "1", "0"
+	switch {
+	case l.Metric.Cost():
+		var err error
+		amount, rem, err = encodeCost(estAmount(l, est).c)
+		if err != nil {
+			return nil, err
+		}
+	case l.Metric == TokensPerMinute || l.Metric == TokensPerDay || l.Metric == TokensPerMonth:
+		if est.Tokens < 0 || est.Tokens > maxWire {
+			return nil, errors.New("limits: an estimate out of range")
+		}
+		amount = strconv.FormatInt(est.Tokens, 10)
+	}
+	ps, pe := "0", "0"
+	if kind == kindPeriod {
+		ps, pe = strconv.FormatInt(l.Period.Start.Unix(), 10), strconv.FormatInt(l.Period.End.Unix(), 10)
+	}
+	return []string{kind, strconv.FormatInt(l.Max, 10), amount, rem, ps, pe}, nil
+}
+
+// settleArgs returns the arguments of settle for one limit: kind, period start, period end and what the
+// request finally counts in it (micro and rem for a cost, tokens or 1 otherwise; ignored for a release).
+func settleArgs(l Limit, actual Amounts) ([]string, error) {
+	kind := kindOf(l)
+	ps, pe, n, rem := "0", "0", "0", "0"
+	if kind == kindPeriod {
+		ps, pe = strconv.FormatInt(l.Period.Start.Unix(), 10), strconv.FormatInt(l.Period.End.Unix(), 10)
+		a := actualAmount(l, actual)
+		if l.Metric.Cost() {
+			var err error
+			if n, rem, err = encodeCost(a.c); err != nil {
+				return nil, err
+			}
+		} else {
+			n = strconv.FormatInt(min(a.n, maxWire), 10)
+		}
+	} else if l.Metric == TokensPerMinute {
+		n = strconv.FormatInt(min(max(actual.Tokens, 0), maxWire), 10)
+	}
+	return []string{kind, ps, pe, n, rem}, nil
+}
+
+// digest is what a reservation's record and a settle agree on: the counter IDs and maxima of its limits,
+// SHA-256, 16 hexadecimal characters.
+func digest(ls []Limit) string {
+	h := sha256.New()
+	for _, l := range ls {
+		_, _ = h.Write([]byte(counterID(keyOf(l)) + "=" + strconv.FormatInt(l.Max, 10) + "\n"))
+	}
+	return hex.EncodeToString(h.Sum(nil)[:8])
+}
+
+// ---- replies ----
+
+// The reader of a reply: an array whose first element is the status.
+type replyReader struct {
+	script string
+	a      []Reply
+	i      int
+	err    error
+}
+
+func newReader(script string, r Reply) (*replyReader, int, error) {
+	if r.Kind != ReplyArray || len(r.Array) == 0 {
+		return nil, 0, malformed(script, "not an array with a status")
+	}
+	d := &replyReader{script: script, a: r.Array}
+	st := d.int()
+	if d.err != nil {
+		return nil, 0, d.err
+	}
+	if st < statusDone || st > statusLeaseHeld {
+		return nil, 0, malformed(script, "unknown status")
+	}
+	return d, int(st), nil
+}
+
+func (d *replyReader) fail(why string) {
+	if d.err == nil {
+		d.err = malformed(d.script, why)
+	}
+}
+
+func (d *replyReader) left() int { return len(d.a) - d.i }
+
+// int reads an integer in [-maxWire, maxWire].
+func (d *replyReader) int() int64 {
+	if d.err != nil {
+		return 0
+	}
+	if d.i >= len(d.a) {
+		d.fail("too short")
+		return 0
+	}
+	e := d.a[d.i]
+	d.i++
+	if e.Kind != ReplyInt || e.Int > maxWire || e.Int < -maxWire {
+		d.fail("not an integer in range")
+		return 0
+	}
+	return e.Int
+}
+
+// nonneg reads an integer that is not negative.
+func (d *replyReader) nonneg() int64 {
+	v := d.int()
+	if v < 0 {
+		d.fail("negative amount")
+		return 0
+	}
+	return v
+}
+
+func (d *replyReader) str() string {
+	if d.err != nil {
+		return ""
+	}
+	if d.i >= len(d.a) {
+		d.fail("too short")
+		return ""
+	}
+	e := d.a[d.i]
+	d.i++
+	if e.Kind != ReplyString {
+		d.fail("not a string")
+		return ""
+	}
+	return e.Str
+}
+
+// index reads a position in [0, n).
+func (d *replyReader) index(n int) int {
+	v := d.nonneg()
+	if d.err == nil && v >= int64(n) {
+		d.fail("an index out of range")
+		return 0
+	}
+	return int(v)
+}
+
+// end reports the error of the reader, or one for elements left over.
+func (d *replyReader) end() error {
+	if d.err == nil && d.left() != 0 {
+		d.fail("too long")
+	}
+	return d.err
+}
+
+func (d *replyReader) ms() time.Time { return time.UnixMilli(d.nonneg()) }
+
+// counted reads what each period limit of ls counts: one integer, two (micro, rem) for a cost.
+func (d *replyReader) counted(ls []Limit) []amt {
+	var out []amt
+	for _, l := range ls {
+		if !isPeriod(l.Metric) {
+			continue
+		}
+		if l.Metric.Cost() {
+			micro, rem := d.nonneg(), d.nonneg()
+			if rem >= 1_000_000_000_000 {
+				d.fail("a remainder out of range")
+			}
+			out = append(out, amt{c: decodeCost(micro, rem)})
+		} else {
+			out = append(out, amt{n: d.nonneg()})
+		}
+	}
+	return out
+}
+
+// reserveResult is the decoded answer of the reserve script.
+type reserveResult struct {
+	status  int
+	at      time.Time
+	expires time.Time
+	counted []amt // taken: what each period limit now counts, in request order
+
+	// refused
+	first     int // the index of the first limit without room
+	remaining int64
+	retry     time.Duration
+	reset     time.Duration
+	over      bool
+	exhausted []int // the period limits without room
+
+	missing []int // not loaded: the indexes of the period limits
+}
+
+// decodeReserve decodes the answer of reserve to a request of ls: [0, at_ms, expires_ms, counted...], [1, at_ms,
+// first, remaining, retry_ms, reset_ms, over, n, index...], [2, n, index...] or [5]. Indexes count from zero.
+func decodeReserve(r Reply, ls []Limit) (reserveResult, error) {
+	d, st, err := newReader("reserve", r)
+	if err != nil {
+		return reserveResult{}, err
+	}
+	out := reserveResult{status: st}
+	switch st {
+	case statusDone:
+		out.at, out.expires = d.ms(), d.ms()
+		out.counted = d.counted(ls)
+	case statusRefused:
+		out.at = d.ms()
+		out.first = d.index(len(ls))
+		out.remaining = d.nonneg()
+		out.retry = time.Duration(d.nonneg()) * time.Millisecond
+		out.reset = time.Duration(d.nonneg()) * time.Millisecond
+		switch d.int() {
+		case 0:
+		case 1:
+			out.over = true
+		default:
+			d.fail("over is neither 0 nor 1")
+		}
+		out.exhausted = d.indexes(len(ls))
+	case statusNotLoaded:
+		out.missing = d.indexes(len(ls))
+		if d.err == nil && len(out.missing) == 0 {
+			d.fail("not loaded names no limit")
+		}
+	case statusBeforeCut:
+	default:
+		return reserveResult{}, malformed("reserve", "a status the script does not answer")
+	}
+	if err := d.end(); err != nil {
+		return reserveResult{}, err
+	}
+	return out, nil
+}
+
+// indexes reads a count and that many indexes below n.
+func (d *replyReader) indexes(n int) []int {
+	c := d.nonneg()
+	if d.err == nil && c > int64(d.left()) {
+		d.fail("a count larger than what follows")
+		return nil
+	}
+	var out []int
+	for range c {
+		out = append(out, d.index(n))
+	}
+	return out
+}
+
+// settleResult is the decoded answer of settle.
+type settleResult struct {
+	at   time.Time
+	used []amt // what each period limit counts minus what is reserved, in request order
+}
+
+// decodeSettle decodes [0, at_ms, used...]; ok is false for [3], a reservation that is not outstanding.
+func decodeSettle(r Reply, ls []Limit) (res settleResult, ok bool, err error) {
+	d, st, err := newReader("settle", r)
+	if err != nil {
+		return res, false, err
+	}
+	switch st {
+	case statusNotOutstanding:
+		return res, false, d.end()
+	case statusDone:
+		res.at = d.ms()
+		res.used = d.counted(ls)
+		if err := d.end(); err != nil {
+			return settleResult{}, false, err
+		}
+		return res, true, nil
+	}
+	return res, false, malformed("settle", "a status the script does not answer")
+}
+
+// installResult is the decoded answer of install.
+type installResult struct {
+	cut     time.Time
+	epoch   int64
+	created []int // the positions, among the counters given, that were created
+}
+
+// decodeInstall decodes [0, cut_in_force, epoch, created...] to a call that gave n counters.
+func decodeInstall(r Reply, n int) (installResult, error) {
+	d, st, err := newReader("install", r)
+	if err != nil {
+		return installResult{}, err
+	}
+	if st != statusDone {
+		return installResult{}, malformed("install", "a status the script does not answer")
+	}
+	out := installResult{cut: time.Unix(d.nonneg(), 0), epoch: d.nonneg()}
+	for d.err == nil && d.left() > 0 {
+		out.created = append(out.created, d.index(n))
+	}
+	if err := d.end(); err != nil {
+		return installResult{}, err
+	}
+	return out, nil
+}
+
+// foldBeginResult is the decoded answer of foldbegin.
+type foldBeginResult struct {
+	status int // statusDone, statusNotLoaded or statusLeaseHeld
+	cut    time.Time
+	epoch  int64
+}
+
+// decodeFoldBegin decodes [0, cut, epoch], [6] or [2].
+func decodeFoldBegin(r Reply) (foldBeginResult, error) {
+	d, st, err := newReader("foldbegin", r)
+	if err != nil {
+		return foldBeginResult{}, err
+	}
+	out := foldBeginResult{status: st}
+	switch st {
+	case statusDone:
+		out.cut, out.epoch = time.Unix(d.nonneg(), 0), d.nonneg()
+	case statusNotLoaded, statusLeaseHeld:
+	default:
+		return foldBeginResult{}, malformed("foldbegin", "a status the script does not answer")
+	}
+	if err := d.end(); err != nil {
+		return foldBeginResult{}, err
+	}
+	return out, nil
+}
+
+// decodeCounterStatuses decodes [0, status...] with one status of {0, 4, 2} per counter of a call that gave n
+// (foldapply, rebase), or [6] when the lease is not the caller's (leaseHeld true).
+func decodeCounterStatuses(script string, r Reply, n int) (statuses []int, leaseHeld bool, err error) {
+	d, st, err := newReader(script, r)
+	if err != nil {
+		return nil, false, err
+	}
+	switch st {
+	case statusLeaseHeld:
+		return nil, true, d.end()
+	case statusDone:
+		for range n {
+			s := d.nonneg()
+			if d.err == nil && s != statusDone && s != statusStale && s != statusNotLoaded {
+				d.fail("a counter status the script does not answer")
+			}
+			statuses = append(statuses, int(s))
+		}
+		if err := d.end(); err != nil {
+			return nil, false, err
+		}
+		return statuses, false, nil
+	}
+	return nil, false, malformed(script, "a status the script does not answer")
+}
+
+func decodeFoldApply(r Reply, n int) ([]int, bool, error) {
+	return decodeCounterStatuses("foldapply", r, n)
+}
+
+func decodeRebase(r Reply, n int) ([]int, bool, error) {
+	return decodeCounterStatuses("rebase", r, n)
+}
+
+// decodeFoldEnd decodes [0, cut].
+func decodeFoldEnd(r Reply) (time.Time, error) {
+	d, st, err := newReader("foldend", r)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if st != statusDone {
+		return time.Time{}, malformed("foldend", "a status the script does not answer")
+	}
+	cut := time.Unix(d.nonneg(), 0)
+	return cut, d.end()
+}
+
+// beatResult is the decoded answer of beat.
+type beatResult struct {
+	generation string
+	created    bool
+	server     time.Time
+	members    int
+	minSafe    time.Time // zero when no other member has a safe point
+	digests    int       // how many different settings digests the members have
+}
+
+// decodeBeat decodes [0, generation, created, server_ms, members, min_safe, digests].
+func decodeBeat(r Reply) (beatResult, error) {
+	d, st, err := newReader("beat", r)
+	if err != nil {
+		return beatResult{}, err
+	}
+	if st != statusDone {
+		return beatResult{}, malformed("beat", "a status the script does not answer")
+	}
+	out := beatResult{generation: d.str()}
+	if d.err == nil && (out.generation == "" || len(out.generation) > 64) {
+		d.fail("a generation of no use")
+	}
+	switch d.int() {
+	case 0:
+	case 1:
+		out.created = true
+	default:
+		d.fail("created is neither 0 nor 1")
+	}
+	out.server = d.ms()
+	out.members = int(d.nonneg())
+	if s := d.nonneg(); s > 0 {
+		out.minSafe = time.Unix(s, 0)
+	}
+	out.digests = int(d.nonneg())
+	if err := d.end(); err != nil {
+		return beatResult{}, err
+	}
+	return out, nil
+}
+
+// decodeLeave decodes [0].
+func decodeLeave(r Reply) error {
+	d, st, err := newReader("leave", r)
+	if err != nil {
+		return err
+	}
+	if st != statusDone {
+		return malformed("leave", "a status the script does not answer")
+	}
+	return d.end()
+}
+
+// ---- member info ----
+
+// memberInfo is what an instance publishes with its heartbeat (sprint 8.1, section 5.14).
+type memberInfo struct {
+	version     string
+	digest      string
+	fingerprint map[string]string // installation key -> its fingerprint; names and digests, never values
+}
+
+// EncodeMemberInfo returns the text an instance publishes: "1 <version> <digest> <key=fingerprint,...>".
+// The version has no space.
+func EncodeMemberInfo(version, digest string, fingerprint map[string]string) string {
+	names := make([]string, 0, len(fingerprint))
+	for n := range fingerprint {
+		names = append(names, n)
+	}
+	slices.Sort(names)
+	parts := make([]string, len(names))
+	for i, n := range names {
+		parts[i] = n + "=" + fingerprint[n]
+	}
+	return "1 " + strings.ReplaceAll(version, " ", "_") + " " + digest + " " + strings.Join(parts, ",")
+}
+
+// decodeMemberInfo parses what EncodeMemberInfo wrote; text from another layout version or a malformed one is
+// an error.
+func decodeMemberInfo(s string) (memberInfo, error) {
+	f := strings.SplitN(s, " ", 4)
+	if len(f) < 3 || f[0] != "1" || f[1] == "" || f[2] == "" {
+		return memberInfo{}, malformed("member info", "not layout 1")
+	}
+	out := memberInfo{version: f[1], digest: f[2], fingerprint: map[string]string{}}
+	if len(f) == 4 && f[3] != "" {
+		for _, p := range strings.Split(f[3], ",") {
+			k, v, ok := strings.Cut(p, "=")
+			if !ok || k == "" || v == "" {
+				return memberInfo{}, malformed("member info", "a malformed fingerprint entry")
+			}
+			out.fingerprint[k] = v
+		}
+	}
+	return out, nil
+}

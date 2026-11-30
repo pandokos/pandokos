@@ -10,8 +10,8 @@
 --   ARGV[3] reservation ID
 --   ARGV[4] digest of the limits (must match the record)
 --   ARGV[5] actual tokens
---   ARGV[6] actual cost: micro, rem
---   ARGV[7] per limit: kind, period start, period end
+--   ARGV[6] number of limits
+--   ARGV[7...] per limit, five values: kind, period start, period end, what the request finally counts (a cost: micro; else the tokens or 1), rem (a cost: the rest in 10^-18, else 0)
 -- Answers (an array whose first element is the status):
 --   [0, at_ms, used...]  what each period counter counts minus what is reserved
 --   [3]  the reservation is not outstanding

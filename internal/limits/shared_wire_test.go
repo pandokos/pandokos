@@ -78,7 +78,8 @@ func TestCostEncoding(t *testing.T) {
 				t.Fatalf("the test's own amount has %d digits", got)
 			}
 			_, err, n := try(t, amount.String())
-			if n != 1 || err != nil {
+			// The fake answers "before the cut", a valid answer that is an error of the request, not of the amount.
+			if n != 1 || (err != nil && !errors.Is(err, errBeforeCut)) {
 				t.Errorf("%d tokens at the largest price scale (%s): sent %d calls, error %v", tokens, amount, n, err)
 			}
 		}

@@ -13,7 +13,7 @@
 --   ARGV[6] digest of the limits
 --   ARGV[7] estimated tokens
 --   ARGV[8] number of limits
---   ARGV[9] per limit: kind (g concurrency, w window, p period), maximum, amount (a cost: the maximum in millionths and the amount as micro and rem), period start, period end
+--   ARGV[9...] per limit, six values: kind (g concurrency, w window, p period), maximum (a cost: millionths), amount (a cost: micro), rem (a cost: the rest in 10^-18, else 0), period start, period end (Unix s; 0 for a rate limit)
 -- Answers (an array whose first element is the status):
 --   [0, at_ms, expires_ms, counted...]  taken
 --   [1, at_ms, first, remaining, retry_ms, reset_ms, over, n, index...]  refused
