@@ -3,18 +3,23 @@ package limits
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"log/slog"
 	"math/rand/v2"
 	"os"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 	_ "time/tzdata" // the zones of the tests come from the embedded database
 
 	"github.com/pandokos/pandokos/internal/pricing"
 	"github.com/pandokos/pandokos/internal/tenant"
+	"github.com/pandokos/pandokos/internal/valkey"
+	"github.com/pandokos/pandokos/test/valkeytest"
 )
 
 // clock is a fake clock safe for concurrent use.
@@ -608,4 +613,181 @@ func quietLogger() *slog.Logger {
 func (s RuleSet) forCal(q Query, cal *Calendar) []Limit {
 	s.Calendar = TenantCalendar{Current: cal}
 	return s.For(q)
+}
+
+// ---- sprint 8.1: the stores of the property tests -------------------------------------------
+
+// storeFactory makes the PeriodStore a property schedule runs against, on the clock of the schedule, and
+// the function that releases what it holds. The property files take a factory and nothing else of the
+// store (T-R105): memoryFactory is what they have always run on, sharedFactory is the twin of T-1161.
+type storeFactory func(t *testing.T, clk *clock) (PeriodStore, func())
+
+func memoryFactory(t *testing.T, clk *clock) (PeriodStore, func()) {
+	t.Helper()
+	m, _ := newMemory(t, clk)
+	registerCounters(Local(m), m.Counters)
+	return Local(m), func() {}
+}
+
+var sharedInstances atomic.Int64
+
+// sharedFactory returns a Shared on a prefix of its own on the test Valkey, whose server clock and
+// instance clock are the clock of the schedule (the clock override of the scripts, ARGV[1]).
+func sharedFactory(t *testing.T, clk *clock) (PeriodStore, func()) {
+	t.Helper()
+	s, srv, stop := newSharedOn(t, valkeytest.New(t), clk, fmt.Sprintf("i%d", sharedInstances.Add(1)), nil)
+	registerCounters(s, func() int { return liveCounters(t, srv, clk.now()) })
+	return s, stop
+}
+
+// newSharedOn makes a Shared of instance inst on srv's prefix with the clock of clk; o, when not nil,
+// is changed by the caller before the store is made.
+func newSharedOn(t *testing.T, srv *valkeytest.Server, clk *clock, inst string, edit func(*SharedOptions)) (*Shared, *valkeytest.Server, func()) {
+	t.Helper()
+	c, err := valkey.New(srv.Options())
+	if err != nil {
+		t.Fatalf("cannot make a client of the test Valkey: %v", err)
+	}
+	l, _ := newLogger()
+	o := SharedOptions{Conn: scripterOf(c), Prefix: srv.Prefix() + ":1", Instance: inst, Logger: l, Horizon: testHorizon, Timeout: 2 * time.Second}
+	if edit != nil {
+		edit(&o)
+	}
+	s, err := NewShared(o)
+	if err != nil {
+		c.Close()
+		t.Fatalf("NewShared: %v", err)
+	}
+	SetSharedClocks(s, clk.now, clk.now)
+	return s, srv, c.Close
+}
+
+// scripterOf is the adapter of internal/valkey.limitsadapter, written again here because a test of
+// package limits cannot import a package that imports limits.
+func scripterOf(c *valkey.Client) Scripter {
+	return &testScripter{c: c, scripts: map[string]*valkey.Script{}}
+}
+
+type testScripter struct {
+	c       *valkey.Client
+	mu      sync.Mutex
+	scripts map[string]*valkey.Script
+}
+
+func (s *testScripter) Run(ctx context.Context, ls Script, keys, args []string) (Reply, error) {
+	s.mu.Lock()
+	sc, ok := s.scripts[ls.Name]
+	if !ok {
+		sc = valkey.NewScript(ls.Name, ls.Body)
+		s.scripts[ls.Name] = sc
+	}
+	s.mu.Unlock()
+	r, err := s.c.Run(ctx, sc, keys, args)
+	return convertReply(r), err
+}
+
+func (s *testScripter) Do(ctx context.Context, cmd ...string) (Reply, error) {
+	r, err := s.c.Do(ctx, cmd...)
+	return convertReply(r), err
+}
+
+func convertReply(r valkey.Reply) Reply {
+	out := Reply{Int: r.Int, Str: r.Str}
+	switch r.Kind {
+	case valkey.KindInt:
+		out.Kind = ReplyInt
+	case valkey.KindString:
+		out.Kind = ReplyString
+	case valkey.KindArray:
+		out.Kind = ReplyArray
+		for _, e := range r.Array {
+			out.Array = append(out.Array, convertReply(e))
+		}
+	}
+	return out
+}
+
+// sharedSchedules is the number of schedules of a property test on the shared store: each operation is a
+// round trip, so fewer than for Memory, from the same seeds.
+func sharedSchedules() int {
+	if testing.Short() {
+		return 10
+	}
+	return 60
+}
+
+var counterRegistry sync.Map // PeriodStore -> func() int
+
+func registerCounters(s PeriodStore, f func() int) { counterRegistry.Store(s, f) }
+
+// countersOf is the number of counters of rate windows and slots that still count something: what
+// Memory.Counters returns, and for Shared the keys of windows and slot sets with a live entry.
+func countersOf(s PeriodStore) int {
+	f, ok := counterRegistry.Load(s)
+	if !ok {
+		return 0
+	}
+	return f.(func() int)()
+}
+
+// liveCounters counts the windows and slot sets of srv that hold an entry still counted at now.
+func liveCounters(t *testing.T, srv *valkeytest.Server, now time.Time) int {
+	t.Helper()
+	n := 0
+	for k, v := range srv.Keys(t) {
+		i := strings.Index(k, "}:")
+		if i < 0 {
+			continue
+		}
+		switch {
+		case strings.HasPrefix(k[i+2:], "g:"):
+			for _, e := range strings.Fields(strings.TrimPrefix(v, "zset ")) {
+				if _, sc, ok := strings.Cut(e, "@"); ok {
+					if ms, err := strconv.ParseInt(sc, 10, 64); err == nil && ms > now.UnixMilli() {
+						n++
+						break
+					}
+				}
+			}
+		case strings.HasPrefix(k[i+2:], "w:"):
+			for _, e := range strings.Fields(strings.TrimPrefix(v, "hash ")) {
+				if f, a, ok := strings.Cut(e, "="); ok && f != "n" {
+					sec, err1 := strconv.ParseInt(f, 10, 64)
+					amt, err2 := strconv.ParseInt(a, 10, 64)
+					if err1 == nil && err2 == nil && amt > 0 && sec > now.Unix()-61 {
+						n++
+						break
+					}
+				}
+			}
+		}
+	}
+	return n
+}
+
+func sweepOf(tb testing.TB, s PeriodStore, now time.Time) int {
+	tb.Helper()
+	n, err := s.Sweep(context.Background(), now)
+	if err != nil {
+		tb.Fatalf("sweep: %v", err)
+	}
+	return n
+}
+
+func outstandingOf(tb testing.TB, s PeriodStore) int {
+	tb.Helper()
+	n, err := s.Outstanding(context.Background())
+	if err != nil {
+		tb.Fatalf("outstanding: %v", err)
+	}
+	return n
+}
+
+func countedOf(tb testing.TB, s PeriodStore, l Limit) (Amount, bool) {
+	tb.Helper()
+	a, ok, err := s.Counted(context.Background(), l)
+	if err != nil {
+		tb.Fatalf("counted: %v", err)
+	}
+	return a, ok
 }

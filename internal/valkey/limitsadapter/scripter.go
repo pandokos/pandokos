@@ -1,27 +1,31 @@
-package valkey
+// Package limitsadapter adapts the counter store client of internal/valkey to the interface
+// internal/limits declares for it. It is a package of its own so that internal/valkey, which the
+// tests of internal/limits use through test/valkeytest, does not import internal/limits.
+package limitsadapter
 
 import (
 	"context"
 	"sync"
 
 	"github.com/pandokos/pandokos/internal/limits"
+	"github.com/pandokos/pandokos/internal/valkey"
 )
 
 // Scripter adapts a Client to the interface internal/limits declares for the counter store, which cannot
 // name this package's types: scripts are made once per name and kept, and replies are converted.
-func Scripter(c *Client) limits.Scripter { return &scripter{c: c} }
+func Scripter(c *valkey.Client) limits.Scripter { return &scripter{c: c} }
 
 type scripter struct {
-	c       *Client
+	c       *valkey.Client
 	scripts sync.Map // name -> *Script
 }
 
-func (s *scripter) script(ls limits.Script) *Script {
+func (s *scripter) script(ls limits.Script) *valkey.Script {
 	if v, ok := s.scripts.Load(ls.Name); ok {
-		return v.(*Script)
+		return v.(*valkey.Script)
 	}
-	v, _ := s.scripts.LoadOrStore(ls.Name, NewScript(ls.Name, ls.Body))
-	return v.(*Script)
+	v, _ := s.scripts.LoadOrStore(ls.Name, valkey.NewScript(ls.Name, ls.Body))
+	return v.(*valkey.Script)
 }
 
 func (s *scripter) Run(ctx context.Context, ls limits.Script, keys, args []string) (limits.Reply, error) {
@@ -34,14 +38,14 @@ func (s *scripter) Do(ctx context.Context, cmd ...string) (limits.Reply, error) 
 	return convert(r), err
 }
 
-func convert(r Reply) limits.Reply {
+func convert(r valkey.Reply) limits.Reply {
 	out := limits.Reply{Int: r.Int, Str: r.Str}
 	switch r.Kind {
-	case KindInt:
+	case valkey.KindInt:
 		out.Kind = limits.ReplyInt
-	case KindString:
+	case valkey.KindString:
 		out.Kind = limits.ReplyString
-	case KindArray:
+	case valkey.KindArray:
 		out.Kind = limits.ReplyArray
 		out.Array = make([]limits.Reply, len(r.Array))
 		for i := range r.Array {

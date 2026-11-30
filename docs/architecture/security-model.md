@@ -270,6 +270,7 @@ key and a key that is not exportable, which Pandokos requires by default, and th
 | Provider answer, usage object | `openai.ReadUsage`, `anthropic` (usage reader), `family.FlattenUsage` | `openai.FuzzReadUsage`, `anthropic.FuzzAnthropicReadUsage`, `family.FuzzFlattenUsage` |
 | Provider stream | `openai` and `anthropic` stream readers, `sse` framing | `openai.FuzzStreamReader`, `openai.FuzzResponsesStreamReader`, `anthropic.FuzzAnthropicStreamReader`, `sse.FuzzFraming` |
 | Key service answers (encrypt, decrypt, describe, identify, lookup, renew, login) | `vault` (`decodeEnvelope`, `transitCiphertext`, `transitUnquote`, `transitDecode` and the grant and description types) | `vault.FuzzTransitAnswer` |
+| Replies of the counter store (the answer of every script, the member information) | `limits` (the decoders of the store's replies) | `limits.FuzzDecodeStoreReply` |
 | Key set of an issuer | `jwks.parseKeySet` | `jwks.FuzzParseKeySet` |
 | Discovery document of an issuer | `jwks` (the decoding of `discover` and `fetchMetadata`) | `jwks.FuzzMetadata` |
 | Token endpoint answer and ID token claims of the people's provider | `oidc` (the decoding of `redeem`; `stringClaim`, `audienceCount`, `readGroups`) | `oidc.FuzzProviderAnswers`, `oidc.FuzzGroups` |

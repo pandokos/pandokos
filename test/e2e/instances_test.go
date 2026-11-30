@@ -25,6 +25,7 @@ import (
 	"github.com/pandokos/pandokos/test/fakeidp"
 	"github.com/pandokos/pandokos/test/fakeprovider"
 	"github.com/pandokos/pandokos/test/otlptest"
+	"github.com/pandokos/pandokos/test/replicas"
 	"github.com/pandokos/pandokos/test/testcert"
 	"github.com/pandokos/pandokos/test/testutil"
 	"github.com/pandokos/pandokos/test/vaulttest"
@@ -465,4 +466,54 @@ func TestTwoInstancesSideBySide(t *testing.T) {
 			}
 		}
 	})
+}
+
+// TestTwoInstallationsOneValkey is the change of T-1127 for sprint 8.1: two installations on one Valkey with
+// two key prefixes do not see each other's counters or members. Each has its three replicas (so each sees three
+// members, not six), its keys name only its own tenants, and what exhausts a limit of one leaves the other's
+// alone.
+func TestTwoInstallationsOneValkey(t *testing.T) {
+	t.Parallel()
+	wa, wb := replicas.New(t), replicas.New(t)
+	if wa.Valkey.Prefix() == wb.Valkey.Prefix() {
+		t.Fatal("the two installations have one prefix")
+	}
+	wa.Boot()
+	wb.Boot()
+	ta, tb := wa.AddTenant("one-a"), wb.AddTenant("one-b")
+	wa.SetLimit(ta, "requests_per_minute", 5)
+	wb.SetLimit(tb, "requests_per_minute", 5)
+	for i := range 8 {
+		wa.MustDo(i%replicas.Count, ta, fakeprovider.ModelBasic)
+	}
+	admittedB := 0
+	for i := range 5 {
+		if wb.MustDo(i%replicas.Count, tb, fakeprovider.ModelBasic).Status == http.StatusOK {
+			admittedB++
+		}
+	}
+	if admittedB != 5 {
+		t.Errorf("installation B admitted %d of its 5: the counters of A must not touch it", admittedB)
+	}
+	for name, w := range map[string]*replicas.World{"A": wa, "B": wb} {
+		testutil.Eventually(t, 30*time.Second, "the members of installation "+name, func() bool {
+			for i := range replicas.Count {
+				if m, ok := w.Gauge(i, "pandokos_limits_store_members"); !ok || m != float64(replicas.Count) {
+					return false
+				}
+			}
+			return true
+		})
+	}
+	for _, c := range []struct {
+		name  string
+		w     *replicas.World
+		other *replicas.Tenant
+	}{{"A", wa, tb}, {"B", wb, ta}} {
+		for k := range c.w.Valkey.Keys(t) {
+			if strings.Contains(k, c.other.ID) {
+				t.Errorf("a key of installation %s names a tenant of the other: %s", c.name, k)
+			}
+		}
+	}
 }

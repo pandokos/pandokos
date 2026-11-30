@@ -17,6 +17,9 @@ import (
 	"github.com/pandokos/pandokos/internal/pricing"
 	"github.com/pandokos/pandokos/internal/resolver"
 	"github.com/pandokos/pandokos/internal/tenant"
+	"github.com/pandokos/pandokos/internal/valkey"
+	"github.com/pandokos/pandokos/internal/valkey/limitsadapter"
+	"github.com/pandokos/pandokos/test/valkeytest"
 
 	_ "time/tzdata" // the zone of a test comes from the embedded database
 )
@@ -26,7 +29,13 @@ import (
 // an offset that Advance moves.
 type Real struct {
 	*resolver.Limits
+	// Mem is the in-process store; nil on a Real built with Options.Shared, whose counters are Store.
 	Mem *limits.Memory
+	// Sprint 8.1: Store is what the reconciler and the tests see (Local(Mem), or Shared); Shared and Fallback
+	// are set on a Real built with Options.Shared.
+	Store    limits.PeriodStore
+	Shared   *limits.Shared
+	Fallback *limits.Fallback
 	// Sprint 5.2: the calendar, the reconciler and the ledger the counters are loaded from; nil
 	// on a Real built by New, ForTenants or WithCache, which have no period limits.
 	Calendar   *limits.Calendar
@@ -174,13 +183,30 @@ func (r *Real) now() time.Time { return time.Now().Add(r.Shift()) }
 func (r *Real) Advance(d time.Duration) { r.offset.Add(int64(d)) }
 
 // Sweep sweeps the store at its own time.
-func (r *Real) Sweep() int { return r.Mem.Sweep(r.now()) }
+func (r *Real) Sweep() int {
+	if r.Mem == nil {
+		n, _ := r.Store.Sweep(context.Background(), r.now())
+		return n
+	}
+	return r.Mem.Sweep(r.now())
+}
 
 // Outstanding returns the reservations the store holds.
-func (r *Real) Outstanding() int { return r.Mem.Outstanding() }
+func (r *Real) Outstanding() int {
+	if r.Mem == nil {
+		n, _ := r.Store.Outstanding(context.Background())
+		return n
+	}
+	return r.Mem.Outstanding()
+}
 
-// Counters returns the counters the store holds.
-func (r *Real) Counters() int { return r.Mem.Counters() }
+// Counters returns the counters the store holds (the in-process store only; 0 with the shared store).
+func (r *Real) Counters() int {
+	if r.Mem == nil {
+		return 0
+	}
+	return r.Mem.Counters()
+}
 
 // Options configure NewWith.
 type Options struct {
@@ -211,6 +237,18 @@ type Options struct {
 
 	Horizon  time.Duration // default 12m30s
 	Interval time.Duration // default 5m
+
+	// Sprint 8.1. Shared, when not nil, keeps the counters in the shared store on this test Valkey, under its
+	// prefix, as the instance Instance ("i1" when empty): the store is a limits.Fallback over a limits.Shared
+	// (with OnStoreFailure allow it degrades to this instance's counters). Proxy, when not nil, is the address
+	// the store connects through, so that a test can cut it. TTL is the lifetime of a reservation (an hour when
+	// zero), Timeout the wait of one call (100 ms when zero). The clock of the shared store is the real one:
+	// Advance and Start move only what the instance itself reads.
+	Shared   *valkeytest.Server
+	Proxy    *valkeytest.Proxy
+	Instance string
+	TTL      time.Duration
+	Timeout  time.Duration
 	// Start is the instant the clock of the store, of the reconciler and of every request shows
 	// when Real is built; it runs at the speed of the real time from there. The real time when zero.
 	Start time.Time
@@ -248,9 +286,13 @@ func NewWith(tb testing.TB, o Options) *Real {
 	if err != nil {
 		tb.Fatal(err)
 	}
-	r.Mem, err = limits.NewMemory(limits.MemoryOptions{Logger: log, Now: r.now, Events: o.Events})
-	if err != nil {
-		tb.Fatal(err)
+	var store limits.Store
+	if o.Shared == nil {
+		r.Mem, err = limits.NewMemory(limits.MemoryOptions{Logger: log, Now: r.now, Events: o.Events})
+		if err != nil {
+			tb.Fatal(err)
+		}
+		r.Store, store = limits.Local(r.Mem), r.Mem
 	}
 	r.Ledger = o.Ledger
 	if r.Ledger == nil {
@@ -263,8 +305,43 @@ func NewWith(tb testing.TB, o Options) *Real {
 	if interval == 0 {
 		interval = 5 * time.Minute
 	}
-	r.Reconciler, err = limits.NewReconciler(limits.ReconcilerOptions{Store: limits.Local(r.Mem), Ledger: r.Ledger,
-		Pending: o.Pending, Horizon: horizon, Interval: interval, Logger: log, Now: r.now})
+	var minSafe func() (time.Time, bool)
+	if o.Shared != nil {
+		opts := o.Shared.Options()
+		if o.Proxy != nil {
+			opts.Addresses = []string{o.Proxy.Addr()}
+		}
+		c, err := valkey.New(opts)
+		if err != nil {
+			tb.Fatalf("cannot make a client of the test Valkey: %v", err)
+		}
+		tb.Cleanup(c.Close)
+		inst := o.Instance
+		if inst == "" {
+			inst = "i1"
+		}
+		timeout := o.Timeout
+		if timeout == 0 {
+			timeout = 100 * time.Millisecond
+		}
+		r.Shared, err = limits.NewShared(limits.SharedOptions{Conn: limitsadapter.Scripter(c), Prefix: o.Shared.Prefix() + ":1", Instance: inst,
+			Logger: log, Events: o.Events, Horizon: horizon, Timeout: timeout, Info: "1 limitstest", Pending: o.Pending})
+		if err != nil {
+			tb.Fatalf("NewShared: %v", err)
+		}
+		r.Fallback, err = limits.NewFallback(limits.FallbackOptions{Shared: r.Shared, Logger: log, Now: r.now, Events: o.Events,
+			Horizon: horizon, Allow: o.OnStoreFailure == "allow"})
+		if err != nil {
+			tb.Fatalf("NewFallback: %v", err)
+		}
+		r.Store, store, minSafe = r.Shared, r.Fallback, r.Shared.MinSafe
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan struct{})
+		go func() { defer close(done); r.Shared.Run(ctx) }()
+		tb.Cleanup(func() { cancel(); <-done })
+	}
+	r.Reconciler, err = limits.NewReconciler(limits.ReconcilerOptions{Store: r.Store, Ledger: r.Ledger,
+		Pending: o.Pending, MinSafe: minSafe, Horizon: horizon, Interval: interval, Logger: log, Now: r.now})
 	if err != nil {
 		tb.Fatal(err)
 	}
@@ -284,7 +361,11 @@ func NewWith(tb testing.TB, o Options) *Real {
 	if o.Ensurer != nil {
 		ensurer = o.Ensurer
 	}
-	r.Limits, err = resolver.NewLimits(resolver.LimitsOptions{Rules: cache, Store: r.Mem, TTL: time.Hour, Logger: log,
+	ttl := o.TTL
+	if ttl == 0 {
+		ttl = time.Hour
+	}
+	r.Limits, err = resolver.NewLimits(resolver.LimitsOptions{Rules: cache, Store: store, TTL: ttl, Logger: log,
 		Reconciler: ensurer, OnUnknownPrice: o.OnUnknownPrice, OnStoreFailure: o.OnStoreFailure,
 		Unlimited: o.Unlimited})
 	if err != nil {

@@ -297,3 +297,56 @@ func dump(typ string, r valkey.Reply) string {
 		return flat(r)
 	}
 }
+
+// ScopedClient returns a client of a user made for this test with the commands of the product's user and
+// only the keys of this test's prefix: the ACL of the guide (sprint 8.1, section 5.2). A command outside
+// the list, or a key outside the prefix, is denied. The user is deleted when tb ends.
+func (s *Server) ScopedClient(tb testing.TB) *valkey.Client {
+	tb.Helper()
+	ctx, cancel := ctx10()
+	defer cancel()
+	admin := s.adminClient(tb)
+	list, err := admin.Do(ctx, "ACL", "LIST")
+	if err != nil {
+		tb.Fatalf("cannot read the ACL of the test Valkey: %v", err)
+	}
+	var cmds []string
+	for _, line := range list.Array {
+		f := strings.Fields(line.Str)
+		if len(f) > 2 && f[0] == "user" && f[1] == s.opts.Username {
+			for _, tok := range f[2:] {
+				if strings.HasPrefix(tok, "+") || strings.HasPrefix(tok, "-") {
+					cmds = append(cmds, tok)
+				}
+			}
+		}
+	}
+	if len(cmds) == 0 {
+		tb.Fatalf("the ACL of the user %q has no command rules", s.opts.Username)
+	}
+	name, pw := "scoped-"+randHex(tb, 6), randHex(tb, 16)
+	setuser := append([]string{"ACL", "SETUSER", name, "on", ">" + pw, "~" + s.prefix + ":*", "resetchannels"}, cmds...)
+	if _, err := admin.Do(ctx, setuser...); err != nil {
+		tb.Fatalf("cannot make the scoped user: %v", err)
+	}
+	tb.Cleanup(func() {
+		c, cancel := ctx10()
+		defer cancel()
+		_, _ = s.adminClient(tb).Do(c, "ACL", "DELUSER", name)
+	})
+	o := s.Options()
+	o.Username, o.Password = name, secret.New(pw)
+	c, err := valkey.New(o)
+	if err != nil {
+		tb.Fatalf("cannot make a client of the scoped user: %v", err)
+	}
+	tb.Cleanup(c.Close)
+	return c
+}
+
+// Admin returns a client of the administrator of the test server, for what a test does "by hand" to the keys
+// of its own prefix (a wrong base, a stale counter). It must not touch a key outside the prefix.
+func (s *Server) Admin(tb testing.TB) *valkey.Client {
+	tb.Helper()
+	return s.adminClient(tb)
+}

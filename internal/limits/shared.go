@@ -33,6 +33,12 @@ type SharedOptions struct {
 type Shared struct {
 	o  SharedOptions //nolint:unused // scaffolding: read by the implementation of sprint 8.1, part C
 	br *breaker      //nolint:unused // scaffolding, as o
+
+	// now is the instance's clock (the safe point, the heartbeat's skew); time.Now when nil.
+	now func() time.Time //nolint:unused // scaffolding, as o
+	// serverClock overrides the server's clock: when set, ARGV[1] of every script carries its value in
+	// milliseconds. Set from _test.go files of package limits only (T-R105); nil in production.
+	serverClock func() time.Time //nolint:unused // scaffolding, as o
 }
 
 var _ PeriodStore = (*Shared)(nil)
@@ -54,6 +60,13 @@ func NewShared(o SharedOptions) (*Shared, error) {
 
 // Run sends the heartbeat and sweeps expired reservations every 5 s until ctx is done.
 func (s *Shared) Run(ctx context.Context) { _, _ = s, ctx }
+
+// Beat sends one heartbeat now: the generation, this instance's safe point and info, and the members' safe
+// points (MinSafe). Run sends one every 5 s; the reconciler's pass sends one just before it.
+func (s *Shared) Beat(ctx context.Context) error {
+	_, _ = s, ctx
+	return errSharedNotImplemented
+}
 
 // Leave removes this instance from the members, at shutdown, after the ledger is flushed.
 func (s *Shared) Leave(ctx context.Context) error {

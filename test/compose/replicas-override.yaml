@@ -1,0 +1,15 @@
+# The override of the replicas tests: the image under test for the migration and the three replicas, and a way
+# to reach the fake provider that runs on the host. Part of test/compose, copied next to the reference by the
+# test (sprint 8.1, T-1207 to T-1213).
+services:
+  migrate:
+    image: ${PANDOKOS_TEST_IMAGE:?}
+  pandokos-1:
+    image: ${PANDOKOS_TEST_IMAGE:?}
+    extra_hosts: ["host.docker.internal:host-gateway"]
+  pandokos-2:
+    image: ${PANDOKOS_TEST_IMAGE:?}
+    extra_hosts: ["host.docker.internal:host-gateway"]
+  pandokos-3:
+    image: ${PANDOKOS_TEST_IMAGE:?}
+    extra_hosts: ["host.docker.internal:host-gateway"]

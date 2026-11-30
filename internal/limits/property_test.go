@@ -50,7 +50,7 @@ type sched struct {
 	t     *testing.T
 	rng   *rand.Rand
 	clk   *clock
-	m     *Memory
+	m     PeriodStore
 	cfg   schedCfg
 	limit [3]Limit // concurrency, requests, tokens of the tenant
 	evs   []*pevent
@@ -59,10 +59,11 @@ type sched struct {
 	trace []string
 }
 
-func newSched(t *testing.T, seed uint64, n int, cfg schedCfg) *sched {
+func newSched(t *testing.T, f storeFactory, seed uint64, n int, cfg schedCfg) *sched {
 	rng := rngOf(seed, n)
 	clk := newClock()
-	m, _ := newMemory(t, clk)
+	m, stop := f(t, clk)
+	t.Cleanup(stop)
 	a := tid(1)
 	s := &sched{t: t, rng: rng, clk: clk, m: m, cfg: cfg, name: fmt.Sprintf("seed %d schedule %d", seed, n)}
 	s.limit = [3]Limit{
@@ -210,7 +211,7 @@ func (s *sched) step() {
 		s.clk.advance(d)
 	default:
 		s.trace = append(s.trace, "sweep")
-		s.m.Sweep(s.clk.now())
+		sweepOf(s.t, s.m, s.clk.now())
 	}
 }
 
@@ -240,9 +241,13 @@ func (s *sched) live() []*pevent {
 // TestPropertyRequests is T-616.
 func TestPropertyRequests(t *testing.T) {
 	t.Parallel()
+	propertyRequests(t, memoryFactory, schedules())
+}
+
+func propertyRequests(t *testing.T, f storeFactory, schedules int) {
 	seed := seedOf(t)
-	for n := 0; n < schedules(); n++ {
-		s := newSched(t, seed, n, schedCfg{ttl: 24 * time.Hour, allowAbove: true, model: true, ops: 200})
+	for n := 0; n < schedules; n++ {
+		s := newSched(t, f, seed, n, schedCfg{ttl: 24 * time.Hour, allowAbove: true, model: true, ops: 200})
 		s.run()
 		if g := s.gauge(); g > s.limit[0].Max {
 			s.fail("%d outstanding, concurrency limit %d", g, s.limit[0].Max)
@@ -267,10 +272,14 @@ func TestPropertyRequests(t *testing.T) {
 // TestPropertyTokens is T-617.
 func TestPropertyTokens(t *testing.T) {
 	t.Parallel()
+	propertyTokens(t, memoryFactory, schedules())
+}
+
+func propertyTokens(t *testing.T, f storeFactory, schedules int) {
 	seed := seedOf(t)
 	for _, strict := range []bool{false, true} {
-		for n := 0; n < schedules(); n++ {
-			s := newSched(t, seed, n, schedCfg{ttl: 24 * time.Hour, allowAbove: !strict, model: true, ops: 200})
+		for n := 0; n < schedules; n++ {
+			s := newSched(t, f, seed, n, schedCfg{ttl: 24 * time.Hour, allowAbove: !strict, model: true, ops: 200})
 			s.run()
 			s.drain()
 			live := s.live()
@@ -309,10 +318,14 @@ func TestPropertyTokens(t *testing.T) {
 // TestPropertyConservation is T-618.
 func TestPropertyConservation(t *testing.T) {
 	t.Parallel()
+	propertyConservation(t, memoryFactory, schedules())
+}
+
+func propertyConservation(t *testing.T, f storeFactory, schedules int) {
 	seed := seedOf(t)
-	for n := 0; n < schedules(); n++ {
+	for n := 0; n < schedules; n++ {
 		ttl := time.Duration(1+rngOf(seed, n+1<<20).IntN(120)) * time.Second
-		s := newSched(t, seed, n, schedCfg{ttl: ttl, allowAbove: true, model: false, ops: 200})
+		s := newSched(t, f, seed, n, schedCfg{ttl: ttl, allowAbove: true, model: false, ops: 200})
 		s.run()
 		// Some reservations are left open on purpose: they must expire.
 		for _, e := range s.open() {
@@ -321,16 +334,16 @@ func TestPropertyConservation(t *testing.T) {
 			}
 		}
 		s.clk.advance(ttl + time.Second)
-		s.m.Sweep(s.clk.now())
-		if o := s.m.Outstanding(); o != 0 {
+		sweepOf(s.t, s.m, s.clk.now())
+		if o := outstandingOf(s.t, s.m); o != 0 {
 			s.fail("%d reservations outstanding after the TTL and a sweep", o)
 		}
 		if h := headroom(s.t, s.m, s.limit[0]); h != s.limit[0].Max {
 			s.fail("gauge not zero: %d of %d slots free", h, s.limit[0].Max)
 		}
 		s.clk.advance(61 * time.Second)
-		s.m.Sweep(s.clk.now())
-		if c := s.m.Counters(); c != 0 {
+		sweepOf(s.t, s.m, s.clk.now())
+		if c := countersOf(s.m); c != 0 {
 			s.fail("%d counters held 61 s after everything ended", c)
 		}
 	}
@@ -339,9 +352,14 @@ func TestPropertyConservation(t *testing.T) {
 // TestMemoryRace is T-620: run with -race.
 func TestMemoryRace(t *testing.T) {
 	t.Parallel()
+	storeRace(t, memoryFactory, 300)
+}
+
+func storeRace(t *testing.T, f storeFactory, perWorker int) {
 	clk := newClock()
-	m, _ := newMemory(t, clk)
-	const tenants, workers, perWorker = 8, 64, 300
+	m, stop := f(t, clk)
+	t.Cleanup(stop)
+	const tenants, workers = 8, 64
 	type tl struct {
 		limits   []Limit
 		inFlight atomic.Int64
@@ -365,7 +383,7 @@ func TestMemoryRace(t *testing.T) {
 					return
 				}
 				if ref != nil {
-					m.Sweep(clk.now())
+					sweepOf(t, m, clk.now())
 					continue
 				}
 				if n := t1.inFlight.Add(1); n > 4 {
@@ -384,7 +402,7 @@ func TestMemoryRace(t *testing.T) {
 					return
 				}
 				if i%50 == 0 {
-					m.Sweep(clk.now())
+					sweepOf(t, m, clk.now())
 				}
 			}
 		}()
@@ -393,7 +411,7 @@ func TestMemoryRace(t *testing.T) {
 	if t.Failed() {
 		return
 	}
-	if o := m.Outstanding(); o != 0 {
+	if o := outstandingOf(t, m); o != 0 {
 		t.Fatalf("%d outstanding after every reservation ended", o)
 	}
 	for i, x := range ts {
@@ -402,8 +420,8 @@ func TestMemoryRace(t *testing.T) {
 		}
 	}
 	clk.advance(61 * time.Second)
-	m.Sweep(clk.now())
-	if c := m.Counters(); c != 0 {
+	sweepOf(t, m, clk.now())
+	if c := countersOf(m); c != 0 {
 		t.Fatalf("%d counters held 61 s later", c)
 	}
 }

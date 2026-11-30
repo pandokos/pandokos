@@ -310,6 +310,30 @@ func TestDrillFollowsTheGuide(t *testing.T) {
 		t.Errorf("steps of the suite that the guide does not carry as an anchor: %v", onlySuite)
 	}
 
+	// Sprint 8.1 (section 5.21): the step that deletes the generation of the counter store after a restore is a
+	// step of the suite, carried by the guide between the key files (4.4) and the start of serve (4.5).
+	t.Run("the step of the counter store", func(t *testing.T) {
+		var id string
+		for key, cmd := range commands {
+			if strings.Contains(cmd, "DEL") && strings.Contains(cmd, ":1:gen") && strings.Contains(cmd, "valkey-cli") {
+				id = key[:1] + "." + key[1:]
+			}
+		}
+		if id == "" {
+			t.Fatal("the suite has no Cmd constant that deletes the generation of the counter store (valkey-cli ... DEL <prefix>:1:gen)")
+		}
+		pos := func(step string) int {
+			m := regexp.MustCompile(`<a id="step-` + strings.ReplaceAll(step, ".", "-") + `"></a>`).FindStringIndex(guide)
+			if m == nil {
+				return -1
+			}
+			return m[0]
+		}
+		if p, a, b := pos(id), pos("4.4"), pos("4.5"); p < 0 || a < 0 || b < 0 || p < a || p > b {
+			t.Errorf("step %s must come in the guide after step 4.4 and before step 4.5 (positions %d, %d, %d)", id, p, a, b)
+		}
+	})
+
 	reBlock := regexp.MustCompile("(?s)```[a-z]*\n(.*?)```")
 	for key, want := range commands {
 		id := key[:1] + "." + key[1:]
@@ -332,7 +356,7 @@ func TestDrillFollowsTheGuide(t *testing.T) {
 func drillTests(t *testing.T) map[string]bool {
 	t.Helper()
 	out := map[string]bool{}
-	for _, file := range []string{"dump", "restore", "after", "keys", "report"} {
+	for _, file := range []string{"dump", "restore", "after", "keys", "report", "counters"} {
 		b, err := os.ReadFile(filepath.Join(root(t), "test", "drill", file+"_test.go"))
 		if err != nil {
 			t.Fatal(err)
@@ -351,6 +375,30 @@ func drillTests(t *testing.T) map[string]bool {
 func TestDrillRecord(t *testing.T) {
 	record := read(t, "docs/operations/restore-drill-2026-11.md")
 	guide := read(t, "docs/operations/backup-and-restore.md")
+
+	// Sprint 8.1: the drill record is issued again, dated, with the case R1 and the step (a new record when the
+	// procedure changes); the newest record is the one the guide links, and it has a row for R1 whose test exists.
+	t.Run("the record of the counter store", func(t *testing.T) {
+		records, _ := filepath.Glob(filepath.Join(root(t), "docs", "operations", "restore-drill-*.md"))
+		sort.Strings(records)
+		newest := filepath.Base(records[len(records)-1])
+		text := read(t, "docs/operations/"+newest)
+		if !strings.Contains(guide, newest) {
+			t.Errorf("the backup guide does not link the newest record, %s", newest)
+		}
+		var row string
+		for _, line := range strings.Split(text, "\n") {
+			if strings.HasPrefix(line, "|") && regexp.MustCompile(`\bR1\b`).MatchString(line) && strings.Contains(line, "TestRestoreWithCounterStore") {
+				row = line
+			}
+		}
+		if row == "" {
+			t.Errorf("%s has no row for the case R1 naming TestRestoreWithCounterStore", newest)
+		}
+		if !drillTests(t)["TestRestoreWithCounterStore"] {
+			t.Error("test/drill has no TestRestoreWithCounterStore")
+		}
+	})
 
 	t.Run("the sections", func(t *testing.T) {
 		for _, h := range []string{"what was drilled", "the cases", "findings", "what must be entered again", "figures", "not drilled", "who ran it"} {
@@ -487,6 +535,16 @@ func TestUpgradePolicy(t *testing.T) {
 		for _, want := range []string{"v0.2.x", "pandokos migrate", "config check", "kek_activation", "migrations are forward-only", "test/upgrade/PREVIOUS", "semantic versioning", "ADR 0075"} {
 			if !strings.Contains(doc, want) {
 				t.Errorf("upgrade.md does not mention %q", want)
+			}
+		}
+	})
+
+	// Sprint 8.1 (section 5.20): section 5 of the guide says which versions may run together.
+	t.Run("versions together", func(t *testing.T) {
+		doc := read(t, "docs/operations/upgrade.md")
+		for _, want := range []string{"instances of one minor", "stop, migrate, start", "counter layout", "add, never rename or drop", "limits.store", "ADR 0079"} {
+			if !strings.Contains(doc, want) {
+				t.Errorf("upgrade.md does not mention %q (section 5.20 of the design of sprint 8.1)", want)
 			}
 		}
 	})

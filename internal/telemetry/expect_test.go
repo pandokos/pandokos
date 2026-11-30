@@ -79,6 +79,16 @@ var wantCatalogue = []want{
 	{"M60", "pandokos.vault.provider.request.duration", "H", "s", []string{"pandokos.kek.operation"}, "pandokos_vault_provider_request_duration_seconds"},
 	{"M61", "pandokos.vault.provider.up", "G", "{provider}", nil, "pandokos_vault_provider_up"},
 	{"M62", "pandokos.vault.provider.token.ttl", "G", "s", nil, "pandokos_vault_provider_token_ttl_seconds"},
+	// Sprint 8.1, section 5.19: the counter store. The attribute values are closed lists; no tenant, no key.
+	{"M63", "pandokos.limits.store.calls", "C", "{call}", []string{"pandokos.store.operation", "pandokos.result"}, "pandokos_limits_store_calls_total"},
+	{"M64", "pandokos.limits.store.duration", "H", "s", []string{"pandokos.store.operation"}, "pandokos_limits_store_duration_seconds"},
+	{"M65", "pandokos.limits.store.degraded", "G", "1", nil, "pandokos_limits_store_degraded"},
+	{"M66", "pandokos.limits.store.mode_changes", "C", "{change}", []string{"pandokos.store.mode"}, "pandokos_limits_store_mode_changes_total"},
+	{"M67", "pandokos.limits.store.generation_changes", "C", "{change}", nil, "pandokos_limits_store_generation_changes_total"},
+	{"M68", "pandokos.limits.store.members", "G", "{instance}", nil, "pandokos_limits_store_members"},
+	{"M69", "pandokos.limits.store.clock_skew", "G", "s", nil, "pandokos_limits_store_clock_skew_seconds"},
+	{"M70", "pandokos.limits.store.deferred", "C", "{settle}", []string{"pandokos.result"}, "pandokos_limits_store_deferred_total"},
+	{"M71", "pandokos.installation.settings_mismatch", "G", "{setting}", nil, "pandokos_installation_settings_mismatch"},
 }
 
 // wantByName indexes wantCatalogue.

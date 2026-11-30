@@ -50,3 +50,10 @@ func (f *Fallback) Release(ctx context.Context, res Reservation) error {
 	_, _, _ = f, ctx, res
 	return errSharedNotImplemented
 }
+
+// Missing returns the period limits of ls this instance has no value for while it counts alone: they are
+// admitted without being verified (sprint 8.1, section 5.12).
+func (f *Fallback) Missing(ls []Limit) []Limit {
+	_, _ = f, ls
+	return nil
+}

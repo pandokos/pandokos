@@ -57,7 +57,7 @@ type prop struct {
 	rng        *rand.Rand
 	clk        *clock
 	cal        *Calendar
-	m          *Memory
+	m          PeriodStore
 	model      *refModel
 	led        *fakeLedger
 	rec        *Reconciler
@@ -74,7 +74,7 @@ type prop struct {
 	laggy      bool      // records are committed after a delay, may be lost, others write too
 }
 
-func newProp(t *testing.T, seed uint64, n int, withReconciler bool) *prop {
+func newProp(t *testing.T, f storeFactory, seed uint64, n int, withReconciler bool) *prop {
 	t.Helper()
 	rng := rngOf(seed, n)
 	zone := []string{"Europe/Rome", "UTC", "America/New_York", "Australia/Lord_Howe"}[rng.IntN(4)]
@@ -87,7 +87,9 @@ func newProp(t *testing.T, seed uint64, n int, withReconciler bool) *prop {
 	clk.t = bases[rng.IntN(len(bases))].Add(time.Duration(rng.IntN(7200)) * time.Second)
 	p := &prop{t: t, rng: rng, clk: clk, cal: cal, tn: tid(1), model: &refModel{}, seen: map[string]Limit{},
 		name: fmt.Sprintf("seed %d schedule %d (%s)", seed, n, zone), allowAbove: rng.IntN(2) == 0, laggy: withReconciler}
-	p.m, _ = newMemory(t, clk)
+	var stop func()
+	p.m, stop = f(t, clk)
+	t.Cleanup(stop)
 	p.led = &fakeLedger{model: p.model, clk: clk}
 	v := func(lo, hi int) int64 { return int64(lo + rng.IntN(hi-lo+1)) }
 	p.specs = []ruleSpec{
@@ -102,7 +104,7 @@ func newProp(t *testing.T, seed uint64, n int, withReconciler bool) *prop {
 		p.specs[3].activeFrom, p.specs[5].activeFrom = 10+rng.IntN(20), 20+rng.IntN(20) // created mid-way
 		var err error
 		p.rec, err = NewReconciler(ReconcilerOptions{
-			Store: Local(p.m), Ledger: p.led, Pending: p.pending, Horizon: testHorizon, Interval: testInterval,
+			Store: p.m, Ledger: p.led, Pending: p.pending, Horizon: testHorizon, Interval: testInterval,
 			Logger: quietLogger(), Now: clk.now,
 		})
 		if err != nil {
@@ -191,12 +193,19 @@ func (p *prop) ensure(ls []Limit) error {
 	if p.rec != nil {
 		return p.rec.Ensure(context.Background(), p.tn, ls)
 	}
-	miss := p.m.NeedsLoad(ls)
+	miss, err := p.m.NeedsLoad(context.Background(), ls)
+	if err != nil {
+		return err
+	}
 	if len(miss) == 0 {
 		return nil
 	}
 	now := p.clk.now()
-	if _, ok := p.m.Cut(p.tn); !ok {
+	cut, hasCut, err := p.m.Cut(context.Background(), p.tn)
+	if err != nil {
+		return err
+	}
+	if !hasCut {
 		oldest := now
 		for _, q := range append(append([]*refReq{p.admitting}, p.pend...), p.open...) {
 			if q == nil {
@@ -209,23 +218,23 @@ func (p *prop) ensure(ls []Limit) error {
 		if !p.boundary.IsZero() {
 			oldest = p.boundary
 		}
-		p.m.SetCut(p.tn, oldest.Truncate(time.Minute))
+		cut = oldest.Truncate(time.Minute)
 	}
-	cut, _ := p.m.Cut(p.tn)
 	byPeriod := map[time.Time][]Limit{}
 	periods := map[time.Time]Period{}
 	for _, l := range miss {
 		byPeriod[l.Period.Start] = append(byPeriod[l.Period.Start], l)
 		periods[l.Period.Start] = l.Period
 	}
+	var loads []PeriodLoad
 	for s, ls := range byPeriod {
 		rows, err := p.led.Usage(context.Background(), p.tn, s, cut, now.Add(time.Second))
 		if err != nil {
 			return err
 		}
-		p.m.Load(p.tn, periods[s], ls, rows)
+		loads = append(loads, PeriodLoad{Period: periods[s], Limits: ls, Rows: rows})
 	}
-	return nil
+	return p.m.Install(context.Background(), p.tn, cut, loads)
 }
 
 func (p *prop) startReq() {
@@ -389,7 +398,7 @@ func (p *prop) advance(d time.Duration) {
 			}
 			i++
 		}
-		if n := p.m.Sweep(now); n != expired {
+		if n := sweepOf(p.t, p.m, now); n != expired {
 			p.fail("sweep expired %d reservations, the reference expects %d", n, expired)
 		}
 		if p.rec != nil && now.Sub(p.lastTick) >= testInterval {
@@ -418,7 +427,7 @@ func (p *prop) randomAdvance() {
 func (p *prop) check() {
 	now := p.clk.now()
 	for key, l := range p.seen {
-		c, ok := p.m.Counted(l)
+		c, ok := countedOf(p.t, p.m, l)
 		if !ok {
 			continue
 		}
@@ -474,6 +483,10 @@ func (p *prop) run(ops int) {
 // TestPropertyPeriods is T-650.
 func TestPropertyPeriods(t *testing.T) {
 	t.Parallel()
+	propertyPeriods(t, memoryFactory, max(1, schedules()/10))
+}
+
+func propertyPeriods(t *testing.T, f storeFactory, schedules int) {
 	seed := seedOf(t)
 	total := 0
 	var last *prop
@@ -482,14 +495,14 @@ func TestPropertyPeriods(t *testing.T) {
 			last.fail("no counter was used in any schedule")
 		}
 	}()
-	for n := range max(1, schedules()/10) {
-		p := newProp(t, seed, n, false)
+	for n := range schedules {
+		p := newProp(t, f, seed, n, false)
 		last = p
 		if n%2 == 1 {
 			p.restartAfterBoundary(n)
 		}
 		p.run(80)
-		if got := p.m.Outstanding(); got != 0 {
+		if got := outstandingOf(p.t, p.m); got != 0 {
 			p.fail("%d reservations outstanding after everything ended", got)
 		}
 		checked := 0
@@ -502,7 +515,7 @@ func TestPropertyPeriods(t *testing.T) {
 				p.fail("counter %s: spent %d above the limit %d although nothing exceeded its reservation", key, spent, l.Max)
 			}
 			// Nothing is reserved any more: the counter holds what was settled, and the ledger agrees.
-			if c, ok := p.m.Counted(l); ok {
+			if c, ok := countedOf(p.t, p.m, l); ok {
 				want := p.model.sum(l, func(*refReq) bool { return true })
 				if c.N != want.N || c.Cost.String() != want.Cost.String() {
 					p.fail("counter %s ends with %d / %s, settled %d / %s: a reservation is still counted", key, c.N, c.Cost, want.N, want.Cost)
@@ -517,6 +530,10 @@ func TestPropertyPeriods(t *testing.T) {
 // TestPropertyReconcile is T-652.
 func TestPropertyReconcile(t *testing.T) {
 	t.Parallel()
+	propertyReconcile(t, memoryFactory, max(2, schedules()/20))
+}
+
+func propertyReconcile(t *testing.T, f storeFactory, schedules int) {
 	seed := seedOf(t)
 	totalCompared := 0
 	var last *prop
@@ -525,8 +542,8 @@ func TestPropertyReconcile(t *testing.T) {
 			last.fail("no counter was left to compare in any schedule")
 		}
 	}()
-	for n := range max(2, schedules()/20) { // the odd ones restart just after a boundary
-		p := newProp(t, seed, n, true)
+	for n := range schedules { // the odd ones restart just after a boundary
+		p := newProp(t, f, seed, n, true)
 		last = p
 		if n%2 == 1 {
 			p.restartAfterBoundary(n)
@@ -537,7 +554,7 @@ func TestPropertyReconcile(t *testing.T) {
 		p.rec.Tick(context.Background())
 		compared := 0
 		for key, l := range p.seen {
-			c, ok := p.m.Counted(l)
+			c, ok := countedOf(p.t, p.m, l)
 			if !ok {
 				continue
 			}
@@ -548,7 +565,7 @@ func TestPropertyReconcile(t *testing.T) {
 			compared++
 		}
 		totalCompared += compared
-		if got := p.m.Outstanding(); got != 0 {
+		if got := outstandingOf(p.t, p.m); got != 0 {
 			p.fail("%d reservations outstanding", got)
 		}
 	}

@@ -427,4 +427,14 @@ func TestCIRunsDatabaseSuite(t *testing.T) {
 			t.Errorf("ci.yml mentions %s: database tests cannot be skipped in CI", forbidden)
 		}
 	}
+	// Sprint 8.1 (section 7): the jobs that run suites that need the counter store also start the test Valkey,
+	// and its tests cannot be skipped in CI.
+	for _, job := range []string{"test", "sdk", "upgrade", "browser", "image"} {
+		if !strings.Contains(jobs[job], "test/valkey/up.sh") {
+			t.Errorf("job %s does not run test/valkey/up.sh", job)
+		}
+	}
+	if strings.Contains(text, "PANDOKOS_TEST_NO_VALKEY") {
+		t.Error("ci.yml mentions PANDOKOS_TEST_NO_VALKEY: Valkey tests cannot be skipped in CI")
+	}
 }

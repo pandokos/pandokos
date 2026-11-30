@@ -25,7 +25,7 @@ type zoneProp struct {
 	seed  uint64
 	rng   func(n int) int
 	clk   *clock
-	m     *Memory
+	m     PeriodStore
 	model *refModel
 	rec   *Reconciler
 	tn    tenant.ID
@@ -180,7 +180,7 @@ func (p *zoneProp) request() {
 	q.end, q.endAt, q.endSeq, q.commitAt, q.resolveAt = refSettled, q.start, p.model.tick(), q.start, q.start
 	for _, l := range ls {
 		p.seen[fmt.Sprintf("%s/%s/%s/%d", l.Subject, l.ID, l.Metric, l.Period.Start.Unix())] = l
-		c, ok := p.m.Counted(l)
+		c, ok := countedOf(p.t, p.m, l)
 		want := p.model.sum(l, func(*refReq) bool { return true })
 		if !ok || c.N != want.N || c.Cost.String() != want.Cost.String() {
 			p.fail("request #%d: the counter of %s %v holds %d / %s (present %v), the whole period holds %d / %s", q.id, l.Metric, l.Period, c.N, c.Cost, ok, want.N, want.Cost)
@@ -194,7 +194,7 @@ func (p *zoneProp) advance(d time.Duration) {
 		c := min(d, testInterval)
 		d -= c
 		p.clk.advance(c)
-		p.m.Sweep(p.clk.now())
+		sweepOf(p.t, p.m, p.clk.now())
 		p.rec.Tick(context.Background())
 	}
 }
@@ -234,13 +234,17 @@ func (p *zoneProp) run(ops int) {
 // period.
 func TestZoneChangeNeverFrees(t *testing.T) {
 	t.Parallel()
+	zoneChangeNeverFrees(t, memoryFactory, max(1, schedules()/40))
+}
+
+func zoneChangeNeverFrees(t *testing.T, f storeFactory, schedules int) {
 	seed := seedOf(t)
 	bases := []time.Time{
 		at(2026, 1, 31, 20, 0, 0), at(2026, 2, 28, 22, 0, 0), at(2026, 3, 28, 22, 0, 0), at(2026, 10, 24, 22, 0, 0),
 		at(2026, 12, 31, 22, 30, 0), at(2028, 2, 28, 23, 0, 0), at(2026, 6, 28, 10, 0, 0), at(2026, 4, 4, 12, 0, 0),
 	}
 	changes, admitted := 0, 0
-	for n := range max(1, schedules()/40) {
+	for n := range schedules {
 		rng := rngOf(seed, n)
 		intn := func(k int) int { return rng.IntN(k) }
 		clk := newClock()
@@ -252,10 +256,12 @@ func TestZoneChangeNeverFrees(t *testing.T) {
 		start := zoneNames[intn(len(zoneNames))]
 		p.row = zoneRow{cur: start}
 		p.name = fmt.Sprintf("seed %d schedule %d (start zone %s)", seed, n, start)
-		p.m, _ = newMemory(t, clk)
+		var stop func()
+		p.m, stop = f(t, clk)
+		t.Cleanup(stop)
 		led := &fakeLedger{model: p.model, clk: clk}
 		var err error
-		p.rec, err = NewReconciler(ReconcilerOptions{Store: Local(p.m), Ledger: led, Horizon: testHorizon, Interval: testInterval, Logger: quietLogger(), Now: clk.now})
+		p.rec, err = NewReconciler(ReconcilerOptions{Store: p.m, Ledger: led, Horizon: testHorizon, Interval: testInterval, Logger: quietLogger(), Now: clk.now})
 		if err != nil {
 			t.Fatalf("the reconciler takes no calendar (sprint 5.3): %v", err)
 		}
@@ -272,7 +278,7 @@ func TestZoneChangeNeverFrees(t *testing.T) {
 				p.fail("period %s: spent %d above the limit %d (bound %d)", key, spent, l.Max, bound)
 			}
 		}
-		if got := p.m.Outstanding(); got != 0 {
+		if got := outstandingOf(p.t, p.m); got != 0 {
 			p.fail("%d reservations outstanding", got)
 		}
 	}

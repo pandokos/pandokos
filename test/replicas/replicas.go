@@ -9,29 +9,40 @@ package replicas
 import (
 	"io"
 	"net/http"
+	"path/filepath"
+	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/pandokos/pandokos/internal/limits"
-	"github.com/pandokos/pandokos/internal/valkey"
+	"github.com/pandokos/pandokos/internal/valkey/limitsadapter"
 	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/fakeprovider"
 	"github.com/pandokos/pandokos/test/instance"
 	"github.com/pandokos/pandokos/test/valkeytest"
 )
 
+var rePassword = regexp.MustCompile(`(?m)^password: ([a-z2-7]{24})$`)
+
 // Count is the number of replicas of a World.
 const Count = 3
 
 // World is one installation with Count replicas that share a database and a counter store.
 type World struct {
-	tb       testing.TB
+	tb testing.TB
+	// AdminUser and AdminPassword are the local account init made: its sessions are what the tests of the
+	// administration listener use.
+	AdminUser, AdminPassword string
+
 	DB       *dbtest.Database
 	Valkey   *valkeytest.Server
 	Provider *fakeprovider.Server
 	Inst     *instance.Installation
 
+	mu      sync.Mutex // guards procs for the tests that read them while another goroutine restarts a replica
+	creds   []string   // the provider credentials of the tenants made so far
 	proxies [Count]*valkeytest.Proxy
 	procs   [Count]*instance.Process
 	client  *http.Client
@@ -51,7 +62,17 @@ func New(tb testing.TB) *World {
 		w.proxies[i] = valkeytest.NewProxy(tb, w.Valkey.Addr())
 	}
 	w.Inst = instance.NewInstallation(bin, w.env(w.DB, 0))
-	w.Inst.Init(tb)
+	w.AdminUser = "replicas.admin"
+	keyFile := filepath.Join(tb.TempDir(), "platform.key")
+	code, out, errs := w.Inst.Run(tb, nil, "init", "--admin-username", w.AdminUser, "--key-out", keyFile)
+	if code != 0 {
+		tb.Fatalf("init exited %d\nstdout: %s\nstderr: %s", code, out, errs)
+	}
+	w.Inst.PlatformKey = keyFile
+	if m := rePassword.FindStringSubmatch(out); m != nil {
+		w.AdminPassword = m[1]
+		w.Inst.Canaries.Add(w.AdminPassword)
+	}
 	return w
 }
 
@@ -78,39 +99,47 @@ func (w *World) StartDeaf(i int, extra ...string) *instance.Process {
 
 func (w *World) start(i int, db *dbtest.Database, extra []string) *instance.Process {
 	w.tb.Helper()
-	if w.procs[i] != nil {
+	if w.procAt(i) != nil {
 		w.Stop(i)
 	}
 	env := append(w.env(db, i), extra...)
 	p := w.Inst.Bin.Serve(w.tb, env)
 	p.Ready(w.tb)
+	w.mu.Lock()
 	w.procs[i] = p
+	w.mu.Unlock()
 	return p
 }
 
 // Replica returns the process of replica i; it fails the test when it was not started.
 func (w *World) Replica(i int) *instance.Process {
 	w.tb.Helper()
-	if w.procs[i] == nil {
+	p := w.procAt(i)
+	if p == nil {
 		w.tb.Fatalf("replica %d is not running", i)
 	}
-	return w.procs[i]
+	return p
 }
 
 // Stop stops replica i with SIGTERM and returns its exit code.
 func (w *World) Stop(i int) int {
 	w.tb.Helper()
 	p := w.Replica(i)
+	code := p.Stop(w.tb) // the replica keeps its place until it has exited: the load balancer's check still sees it
+	w.mu.Lock()
 	w.procs[i] = nil
-	return p.Stop(w.tb)
+	w.mu.Unlock()
+	return code
 }
 
 // Kill kills replica i with SIGKILL: a crash.
 func (w *World) Kill(i int) {
 	w.tb.Helper()
 	p := w.Replica(i)
-	w.procs[i] = nil
 	p.Kill(w.tb)
+	w.mu.Lock()
+	w.procs[i] = nil
+	w.mu.Unlock()
 }
 
 // Proxy returns the proxy between replica i and the counter store.
@@ -152,11 +181,29 @@ func (w *World) Admin(i int) string {
 // platform key; the replica must run with PANDOKOS_TELEMETRY_METRICS_PROMETHEUS=true).
 func (w *World) Scrape(i int) string {
 	w.tb.Helper()
-	code, out, errs := w.Replica(i).CLI(w.tb, w.Inst.PlatformKey, "api", "get", "/metrics")
-	if code != 0 {
-		w.tb.Fatalf("scraping replica %d: exit %d: %s", i, code, errs)
+	return w.AdminGet(i, readTrim(w.Inst.PlatformKey), "/metrics")
+}
+
+// AdminGet sends GET path to the administration listener of replica i with the key (the contents of a key
+// file) and returns the body of a 200; any other status fails the test.
+func (w *World) AdminGet(i int, key, path string) string {
+	w.tb.Helper()
+	p := w.Replica(i)
+	req, err := http.NewRequest(http.MethodGet, p.Scheme+"://"+p.Admin+path, nil)
+	if err != nil {
+		w.tb.Fatal(err)
 	}
-	return out
+	req.Header.Set("Authorization", "Bearer "+key)
+	resp, err := w.client.Do(req)
+	if err != nil {
+		w.tb.Fatalf("GET %s on replica %d: %v", path, i, err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusOK {
+		w.tb.Fatalf("GET %s on replica %d: %d %s", path, i, resp.StatusCode, b)
+	}
+	return string(b)
 }
 
 // Store returns a limits.Shared on the same prefix as the replicas, for assertions on counters. It reads
@@ -165,7 +212,7 @@ func (w *World) Store() *limits.Shared {
 	w.tb.Helper()
 	c := w.Valkey.Client(w.tb)
 	s, err := limits.NewShared(limits.SharedOptions{
-		Conn: valkey.Scripter(c), Prefix: w.Valkey.Prefix() + ":1", Instance: "test-reader",
+		Conn: limitsadapter.Scripter(c), Prefix: w.Valkey.Prefix() + ":1", Instance: "test-reader",
 		Logger: quietLogger(),
 	})
 	if err != nil {

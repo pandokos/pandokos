@@ -47,6 +47,9 @@ type Options struct {
 	GracePeriod string // tenant_deletion.grace_period, "0s" by default
 	LedgerRows  int    // the figure case: ledger rows written by SQL before B1 (0: none)
 	AuditRows   int    // the figure case: audit rows made by administration calls before B1 (0: none)
+	// Counters makes every instance of the world keep its counters in the test Valkey, under a prefix of the
+	// case (sprint 8.1, T-1214); the counter store is not backed up and keeps its data through the disaster.
+	Counters bool
 }
 
 // Tenant is what a world keeps of a tenant of the drill.
