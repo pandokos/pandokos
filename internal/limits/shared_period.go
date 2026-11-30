@@ -184,6 +184,15 @@ func (s *Shared) Install(ctx context.Context, t tenant.ID, cut time.Time, loads 
 	if err != nil {
 		return err
 	}
+	if res.stale {
+		// The tenant's cut is past the one the rows were read up to: what this instance believed of the tenant's
+		// state (none, or an older cut) is forgotten, and the caller reads the ledger again up to the cut in force.
+		s.mu.Lock()
+		delete(s.noState, t)
+		s.mu.Unlock()
+		s.noteCut(t, res.cut.Unix())
+		return errCutMoved
+	}
 	loaded := make([]Limit, len(cs))
 	for i, c := range cs {
 		loaded[i] = c.l

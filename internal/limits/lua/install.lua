@@ -1,6 +1,6 @@
 -- install.lua: sprint 8.1, section 5.4.
 --
--- Creates the tenant's state when it is absent or of another generation (a new epoch, the cut given, s = now); creates each counter that is absent or of another epoch with the base, the cut and the live minutes given; leaves an existing one alone. The state is listed in its own hash (x:<counter ID> = period start and end). When the store has no generation yet, install creates it as beat does.
+-- Creates the tenant's state when it is absent or of another generation (a new epoch, the cut given, s = now); creates each counter that is absent or of another epoch with the base, the cut and the live minutes given; leaves an existing one alone. A cut given behind the cut of an existing state would make counters that the next fold drops with their live minutes (the ledger rows were read up to a cut the tenant has passed): the script then creates nothing and answers 4 with the cut in force, and the caller reads the ledger again up to it. The state is listed in its own hash (x:<counter ID> = period start and end). When the store has no generation yet, install creates it as beat does.
 --
 -- KEYS: KEYS[1] is always the generation key P:gen; every key the script touches is passed in, no key name is built here.
 --   after gen: m, the period counters to create, in the order of their arguments
@@ -12,6 +12,7 @@
 --   ARGV[5...] per counter: counter ID, period start, period end (Unix s), base (micro, or the count), base rem, the number k of live minutes, then k triples: minute, amount (micro, or the count), rem
 -- Answers (an array whose first element is the status):
 --   [0, cut_in_force, epoch, created...]  the cut and epoch of the state; created: the positions, from zero, of the counters it created
+--   [4, cut_in_force, epoch]  the cut given is behind the state's and a counter would have been created: nothing was changed
 -- A violated contract is an error reply PKERR <word>.
 
 local MAXINT = 9007199254740991
@@ -56,6 +57,15 @@ local sv = redis.call('HMGET', st, 'g', 'e', 'c')
 local epoch, state_cut
 if sv[1] == cur and tonumber(sv[2]) ~= nil and tonumber(sv[3]) ~= nil then
   epoch, state_cut = tonumber(sv[2]), tonumber(sv[3])
+  if cut < state_cut then
+    -- The rows were read up to a cut the tenant has passed: a counter made from them would be behind the tenant's
+    -- cut, and the next fold would drop it with its live minutes. Nothing is created; the caller reads again.
+    for i = 1, n do
+      if redis.call('HGET', KEYS[2 + i], 'e') ~= tostring(epoch) then
+        return {4, state_cut, epoch}
+      end
+    end
+  end
 else
   epoch = math.max(now, (tonumber(sv[2]) or 0) + 1)
   state_cut = cut

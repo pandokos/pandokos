@@ -19,9 +19,15 @@ const (
 	rebaseEvery     = time.Hour
 	ensureTimeout   = 5 * time.Second
 	foldAttempts    = 4 // reads of the pieces before a fold that keeps meeting new counters gives up until the next tick
+	loadAttempts    = 4 // reads of the ledger before a load whose cut keeps being passed by folds gives up (the request retries)
 )
 
 var errFoldRaced = errors.New("limits: counters kept appearing inside the pieces of the fold")
+
+// errCutMoved is the answer of an Install whose cut is behind the tenant's cut in the store (another instance
+// folded since the cut was read, or the instance chose one of its own): nothing was installed, and the load reads
+// the ledger again up to the cut in force.
+var errCutMoved = errors.New("limits: the tenant's cut moved past the cut of the load")
 
 // ReconcilerOptions configure a Reconciler.
 type ReconcilerOptions struct {
@@ -148,6 +154,17 @@ func (r *Reconciler) Ensure(ctx context.Context, t tenant.ID, ls []Limit) error 
 		return err
 	}
 	defer unlock()
+	for attempt := 0; ; attempt++ {
+		err := r.load(ctx, t, ls)
+		if !errors.Is(err, errCutMoved) || attempt+1 >= loadAttempts {
+			return err
+		}
+	}
+}
+
+// load reads the ledger for the period counters of ls that need it, up to the tenant's cut, and installs them
+// with that cut; errCutMoved when the store's cut of the tenant passed it meanwhile (nothing was installed).
+func (r *Reconciler) load(ctx context.Context, t tenant.ID, ls []Limit) error {
 	missing, err := r.o.Store.NeedsLoad(ctx, ls)
 	if err != nil {
 		return err

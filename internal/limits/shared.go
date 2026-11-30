@@ -654,7 +654,8 @@ func (s *Shared) noteMissing(ls []Limit, idx []int) {
 	}
 	if len(idx) == periods && len(s.noState) < maxMissing {
 		// Every period counter was named: the tenant has no state of this generation (or none of its counters).
-		// The load that follows gives the tenant the cut it chooses without asking the store for one.
+		// The load that follows gives the tenant the cut it chooses without asking the store for one; when the
+		// tenant has a state with a later cut after all, install answers so and the load reads again up to it.
 		s.noState[ls[0].Tenant] = struct{}{}
 	}
 }

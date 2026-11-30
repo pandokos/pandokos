@@ -188,6 +188,21 @@ func TestDecodeReplies(t *testing.T) {
 		}
 	})
 
+	t.Run("install behind the tenant's cut", func(t *testing.T) {
+		const cut = 1_795_000_020
+		got, err := decodeInstall(replyOf(4, cut, 9), 1)
+		if err != nil || !got.stale || got.cut.Unix() != cut || len(got.created) != 0 {
+			t.Errorf("install [4, cut, epoch]: %+v, %v: want stale with the cut in force and nothing created", got, err)
+		}
+		if _, err := decodeInstall(replyOf(4, cut, 9, 0), 1); err == nil {
+			t.Error("install [4, cut, epoch, created]: accepted; a stale install creates nothing")
+		}
+		s, _ := newStore(t, replyOf(4, cut, 9))
+		if err := s.Install(context.Background(), a, time.Unix(cut-60, 0), []PeriodLoad{{Period: day, Limits: ls[2:]}}); !errors.Is(err, errCutMoved) {
+			t.Errorf("install answered 4: %v, want errCutMoved", err)
+		}
+	})
+
 	t.Run("settle", func(t *testing.T) {
 		held := Reservation{ID: "req#i1#1", Limits: ls[:2], Amounts: Amounts{Tokens: 7}, At: time.UnixMilli(at), Expires: time.UnixMilli(exp)}
 		s, _ := newStore(t, replyOf(0, at))

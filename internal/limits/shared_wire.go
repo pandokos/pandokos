@@ -363,21 +363,29 @@ func decodeSettle(r Reply, ls []Limit) (res settleResult, ok bool, err error) {
 
 // installResult is the decoded answer of install.
 type installResult struct {
+	stale   bool // the cut given is behind the tenant's: nothing was created
 	cut     time.Time
 	epoch   int64
 	created []int // the positions, among the counters given, that were created
 }
 
-// decodeInstall decodes [0, cut_in_force, epoch, created...] to a call that gave n counters.
+// decodeInstall decodes [0, cut_in_force, epoch, created...] or [4, cut_in_force, epoch] to a call that gave n
+// counters.
 func decodeInstall(r Reply, n int) (installResult, error) {
 	d, st, err := newReader("install", r)
 	if err != nil {
 		return installResult{}, err
 	}
-	if st != statusDone {
+	if st != statusDone && st != statusStale {
 		return installResult{}, malformed("install", "a status the script does not answer")
 	}
-	out := installResult{cut: time.Unix(d.nonneg(), 0), epoch: d.nonneg()}
+	out := installResult{stale: st == statusStale, cut: time.Unix(d.nonneg(), 0), epoch: d.nonneg()}
+	if out.stale {
+		if err := d.end(); err != nil {
+			return installResult{}, err
+		}
+		return out, nil
+	}
 	for d.err == nil && d.left() > 0 {
 		out.created = append(out.created, d.index(n))
 	}
