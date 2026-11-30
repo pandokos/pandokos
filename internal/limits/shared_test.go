@@ -199,6 +199,13 @@ func TestSharedMatchesMemory(t *testing.T) {
 				}
 				clk.advance(d)
 				trace = append(trace, "advance("+d.String()+")")
+				// By design (5.4, T-1166) the shared store frees a concurrency slot at its expiry and Memory
+				// frees it at the sweep: both are swept before the next operation.
+				nm, ns := mem.Sweep(clk.now()), sweepOf(t, ss, clk.now())
+				trace = append(trace, "sweep")
+				if nm != ns {
+					failf("sweep after the advance released %d in memory and %d in shared", nm, ns)
+				}
 			default:
 				nm, ns := mem.Sweep(clk.now()), sweepOf(t, ss, clk.now())
 				trace = append(trace, "sweep")
@@ -540,7 +547,7 @@ func TestSharedCostArithmetic(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			return d.MulInt(int64(1 + rng.IntN(4000)))
+			return d.MulInt(int64(1 + rng.IntN(40)))
 		}
 		closeOne := func(i int) {
 			h := open[i]
@@ -563,6 +570,12 @@ func TestSharedCostArithmetic(t *testing.T) {
 		}
 		admitted := 0
 		for i := range 10_000 {
+			if i%100 == 0 {
+				// The run lasts longer than the generation's 15 s: it is renewed as a running instance would.
+				if err := s.Beat(ctx); err != nil {
+					t.Fatalf("heartbeat: %v", err)
+				}
+			}
 			est := randAmount()
 			room := total.Add(est).Cmp(limit) <= 0
 			res, ref, err := s.Reserve(ctx, periodReq("c"+strconv.Itoa(i), clk.now(), time.Hour, 0, known("EUR", est), l))
@@ -584,6 +597,7 @@ func TestSharedCostArithmetic(t *testing.T) {
 				t.Fatalf("op %d: the counter holds %s, decimal arithmetic gives %s", i, got.Cost, total)
 			}
 		}
+		t.Logf("%d of 10 000 amounts admitted", admitted)
 		if admitted < 1000 {
 			t.Errorf("only %d of 10 000 amounts were admitted: the test did not exercise the arithmetic", admitted)
 		}

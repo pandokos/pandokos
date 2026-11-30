@@ -326,8 +326,15 @@ func TestSharedRoundTrips(t *testing.T) {
 	if want := "reserve install reserve"; strings.Join(got, " ") != want {
 		t.Errorf("the first use sent %q, want %q (section 5.1)", strings.Join(got, " "), want)
 	}
-	if n := w.ledger.n(); n != 1 {
-		t.Errorf("%d ledger queries for the first use, want 1", n)
+	// The load is the ledger aggregate of today's first use: one query per distinct period of the request.
+	periods := map[[2]int64]bool{}
+	for _, l := range ls {
+		if !l.Period.Start.IsZero() {
+			periods[[2]int64{l.Period.Start.UnixNano(), l.Period.End.UnixNano()}] = true
+		}
+	}
+	if n := w.ledger.n(); n != len(periods) || n == 0 {
+		t.Errorf("%d ledger queries for the first use, want %d (one per distinct period)", n, len(periods))
 	}
 	if err := in.sh.Settle(ctx, res, limits.Amounts{Tokens: 10}); err != nil {
 		t.Fatal(err)
