@@ -17,6 +17,12 @@ import (
 	"github.com/pandokos/pandokos/test/valkeytest"
 )
 
+// The service accounts of the rig: the ledger takes only UUIDs as principal IDs.
+const (
+	rigSA1 = "00000000-0000-4000-8000-000000001001"
+	rigSA2 = "00000000-0000-4000-8000-000000001002"
+)
+
 // rig is n instances of the gateway's limits (each with its own Shared store, and a Fallback over it) on one
 // test Valkey prefix, one database, and one proxy that every store connects through.
 type rig struct {
@@ -71,13 +77,13 @@ func (r *rig) reserve(i int, id string) (gateway.Reservation, *gateway.LimitRefu
 	r.t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	return r.reals[i].Reserve(ctx, limitPrincipal(r.tn, "sa-1", "key-1", ""), r.estimate(id))
+	return r.reals[i].Reserve(ctx, limitPrincipal(r.tn, rigSA1, "key-1", ""), r.estimate(id))
 }
 
 // reserveOther sends one request of the tenant without a rule.
 func (r *rig) reserveOther(i int, id string) (gateway.Reservation, *gateway.LimitRefusal, gateway.LimitState, error) {
 	r.t.Helper()
-	return r.reals[i].Reserve(context.Background(), limitPrincipal(r.other, "sa-2", "key-2", ""), r.estimate(id))
+	return r.reals[i].Reserve(context.Background(), limitPrincipal(r.other, rigSA2, "key-2", ""), r.estimate(id))
 }
 
 // served makes one request and its record: reserve, settle, and a usage row in the ledger.
@@ -88,7 +94,7 @@ func (r *rig) served(i int, id string) bool {
 		return false
 	}
 	res.Settle(gateway.LimitUsage{Tokens: 20})
-	r.d.SeedUsage(r.t, r.tn, dbtest.UsageRow{StartedAt: time.Now().Add(-time.Millisecond), PrincipalID: "sa-1", KeyID: "key-1", InputTokens: 20})
+	r.d.SeedUsage(r.t, r.tn, dbtest.UsageRow{StartedAt: time.Now().Add(-time.Millisecond), PrincipalID: rigSA1, KeyID: "key-1", InputTokens: 20})
 	return true
 }
 
@@ -224,7 +230,7 @@ func TestStoreDownBeforeSettle(t *testing.T) {
 				return false
 			})
 			r.waitFor(5*time.Second, "no reservation outstanding", func() bool { return r.reals[0].Outstanding() == 0 })
-			r.d.SeedUsage(t, r.tn, dbtest.UsageRow{StartedAt: time.Now().Add(-time.Second), PrincipalID: "sa-1", KeyID: "key-1", InputTokens: 20})
+			r.d.SeedUsage(t, r.tn, dbtest.UsageRow{StartedAt: time.Now().Add(-time.Second), PrincipalID: rigSA1, KeyID: "key-1", InputTokens: 20})
 			if n := r.counted(0); n != 1 {
 				t.Errorf("the request counts %d in the period counter, want it settled once (1)", n)
 			}
@@ -310,7 +316,7 @@ func TestStoreRestartedEmpty(t *testing.T) {
 		r := newRig(t, rigOpts{failure: failure, rules: []limits.Rule{rate, slot, day}, ttl: time.Hour})
 		now := time.Now()
 		for i := range 5 { // five requests of the day are in the ledger
-			r.d.SeedUsage(t, r.tn, dbtest.UsageRow{StartedAt: now.Add(-time.Duration(i+1) * time.Minute), PrincipalID: "sa-1", KeyID: "key-1", InputTokens: 1})
+			r.d.SeedUsage(t, r.tn, dbtest.UsageRow{StartedAt: now.Add(-time.Duration(i+1) * time.Minute), PrincipalID: rigSA1, KeyID: "key-1", InputTokens: 1})
 		}
 		first, ref, _, err := r.reserve(0, "first")
 		if err != nil || ref != nil {
@@ -427,7 +433,7 @@ func TestStoreFlapping(t *testing.T) {
 			case <-stop:
 				return
 			case <-time.After(50 * time.Millisecond):
-				if res, ref, _, err := r.reals[0].Reserve(context.Background(), limitPrincipal(r.tn, "sa-1", "key-1", ""), r.estimate("flap-"+strconv.Itoa(i))); err == nil && ref == nil {
+				if res, ref, _, err := r.reals[0].Reserve(context.Background(), limitPrincipal(r.tn, rigSA1, "key-1", ""), r.estimate("flap-"+strconv.Itoa(i))); err == nil && ref == nil {
 					res.Release()
 				}
 			}

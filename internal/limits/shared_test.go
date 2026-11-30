@@ -175,9 +175,10 @@ func TestSharedMatchesMemory(t *testing.T) {
 				default:
 					est := p.m.Amounts.Tokens
 					act := Amounts{Tokens: est} // at
-					if mode == 2 {
+					switch mode {
+					case 2:
 						act.Tokens = int64(rng.IntN(int(est) + 1)) // below
-					} else if mode == 3 {
+					case 3:
 						act.Tokens = est + int64(rng.IntN(200)) // above
 					}
 					em, es = ms.Settle(ctx, p.m, act), ss.Settle(ctx, p.s, act)

@@ -23,9 +23,30 @@ func healthy(clk *clock, counted ...int64) func(fakeCall) (Reply, error) {
 		now := clk.now().UnixMilli()
 		switch c.script {
 		case "reserve":
-			return ints(append([]int64{0, now, now + 60_000}, counted...)...), nil
+			// The answer carries what each period counter counts, and nothing for a request without one.
+			periods := 0
+			if n, err := strconv.Atoi(c.args[7]); err == nil {
+				for i := range n {
+					if k := c.args[8+6*i]; k == "p" || k == "c" { // the kind of the limit
+						periods++
+					}
+				}
+			}
+			return ints(append([]int64{0, now, now + 60_000}, counted[:min(periods, len(counted))]...)...), nil
 		case "settle":
-			return ints(0, now), nil
+			// [0, at, used...]: one integer per period limit (two for a cost) of what the counter counts.
+			out := []int64{0, now}
+			if n, err := strconv.Atoi(c.args[5]); err == nil {
+				for i := range n {
+					switch c.args[6+5*i] { // the kind of the limit
+					case "p":
+						out = append(out, 0)
+					case "c":
+						out = append(out, 0, 0)
+					}
+				}
+			}
+			return ints(out...), nil
 		case "beat":
 			return replyOf(0, "gen", 0, now, 1, 0, 1), nil
 		}
@@ -203,8 +224,8 @@ func TestDeferredSettles(t *testing.T) {
 			t.Fatalf("%d settles sent at recovery, want %d", len(got), n)
 		}
 		for i, c := range got {
-			if want := "req#i1#" + itoa(i); c.args[2] != want {
-				t.Fatalf("settle %d is for %q, want %q: they go in the order they were deferred", i, c.args[2], want)
+			if want := "req#i1#" + itoa(i); reservationOf(c) != want {
+				t.Fatalf("settle %d is for %q, want %q: they go in the order they were deferred", i, reservationOf(c), want)
 			}
 		}
 	})
@@ -242,7 +263,7 @@ func TestDeferredSettles(t *testing.T) {
 		recoverStore(t, s, f, clk, healthy(clk))
 		time.Sleep(300 * time.Millisecond)
 		for _, c := range settlesOf(f)[before:] {
-			if c.args[2] == "req#i1#gone" {
+			if reservationOf(c) == "req#i1#gone" {
 				t.Error("a settle was sent for a reservation that had expired")
 			}
 		}
@@ -302,5 +323,12 @@ func TestDeferredSettles(t *testing.T) {
 }
 
 func itoa(n int) string { return strconv.Itoa(n) }
+
+// reservationOf is the reservation ID a call of settle is for: ARGV[3] of settle is the entry
+// "<tenant>/<reservation ID>" of the exp set (section 5.4), and the ID is what follows the first slash.
+func reservationOf(c fakeCall) string {
+	_, id, _ := strings.Cut(c.args[2], "/")
+	return id
+}
 
 func noCost() pricing.Cost { return pricing.Cost{} }

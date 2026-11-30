@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -12,9 +13,6 @@ import (
 
 	"github.com/pandokos/pandokos/internal/tenant"
 )
-
-// errSharedNotImplemented is what the scaffolding of the shared store returns (sprint 8.1).
-var errSharedNotImplemented = errors.New("limits: the shared store is not implemented")
 
 // SharedOptions configure a Shared.
 type SharedOptions struct {
@@ -38,7 +36,7 @@ type Shared struct {
 	o       SharedOptions
 	keys    keyspace
 	scripts map[string]Script
-	br      *breaker //nolint:unused // scaffolding: used by the failing store of sprint 8.1, part C6
+	br      *breaker
 	seq     atomic.Uint64
 
 	// now is the instance's clock (the safe point, the heartbeat's skew); time.Now when nil.
@@ -46,6 +44,11 @@ type Shared struct {
 	// serverClock overrides the server's clock: when set, ARGV[1] of every script carries its value in
 	// milliseconds. Set from _test.go files of package limits only (T-R105); nil in production.
 	serverClock func() time.Time
+
+	modeMu      sync.Mutex
+	modeHooks   []func(open bool, outage time.Duration)
+	healthHooks []func()
+	modeChanges atomic.Int64 // changes of the breaker's mode
 
 	expired   atomic.Int64
 	changes   atomic.Int64 // generation changes seen
@@ -75,6 +78,8 @@ type SharedStats struct {
 	ClockSkew         time.Duration
 	GenerationChanges int64
 	Expired           int64
+	Unreachable       bool  // the breaker is open: no request waits for the store
+	ModeChanges       int64 // changes of the breaker's mode
 }
 
 // errBeforeCut is the answer to a request that started before the cut of its tenant: a valid answer of the
@@ -112,7 +117,7 @@ func NewShared(o SharedOptions) (*Shared, error) {
 		}
 		s.scripts[name] = Script{Name: name, Body: body}
 	}
-	s.br = newBreaker(s.clock, nil)
+	s.br = newBreaker(s.clock, s.modeChanged)
 	return s, nil
 }
 
@@ -134,37 +139,110 @@ func (s *Shared) clockArg() string {
 
 // run sends the named script, within the timeout of a request. An error reply of the script (a violated
 // contract) and a failure of the connection are returned as they are, wrapped with the script's name; no call
-// is ever repeated here.
+// is ever repeated here. While the breaker is open nothing is sent: the answer is ErrStoreUnavailable at once.
 func (s *Shared) run(ctx context.Context, name string, keys, args []string) (Reply, error) {
 	return s.runWithin(ctx, s.o.Timeout, name, keys, args)
 }
 
-// runWithin is run with the wait d: a request waits Timeout, a background call (the heartbeat, the sweep, a
-// load) waits background().
+// runWithin is run with the wait d: a request waits Timeout, a background call (the sweep, a load) waits
+// background().
 func (s *Shared) runWithin(ctx context.Context, d time.Duration, name string, keys, args []string) (Reply, error) {
-	ctx, cancel := context.WithTimeout(ctx, d)
+	return s.call(ctx, d, false, name, func(ctx context.Context) (Reply, error) {
+		return s.o.Conn.Run(ctx, s.scripts[name], keys, args)
+	})
+}
+
+// call is the one place every call to the store goes through: it refuses at once while the breaker is open
+// (unless the call is a probe: the heartbeat and the leave), bounds the wait, and tells the breaker how the
+// call went. Only a timeout or a connection failure is a failure: a refusal, a status or a malformed answer
+// is the store working.
+func (s *Shared) call(ctx context.Context, d time.Duration, probe bool, name string, f func(context.Context) (Reply, error)) (Reply, error) {
+	if !probe && !s.br.allow() {
+		return Reply{}, fmt.Errorf("limits: counter store: %s: %w", name, ErrStoreUnavailable)
+	}
+	cctx, cancel := context.WithTimeout(ctx, d)
 	defer cancel()
-	r, err := s.o.Conn.Run(ctx, s.scripts[name], keys, args)
+	r, err := f(cctx)
 	if err != nil {
+		// A call the caller gave up on (its context ended first) says nothing about the store.
+		if ctx.Err() == nil && storeFailure(err) {
+			if probe {
+				s.br.heartbeatFailed()
+			} else {
+				s.br.failed()
+			}
+		}
 		return Reply{}, fmt.Errorf("limits: counter store: %s: %w", name, err)
+	}
+	if probe {
+		s.br.ok()
+	} else {
+		s.br.callOK()
 	}
 	return r, nil
 }
 
-// heartbeatEvery is how often Run sends the heartbeat and sweeps (sprint 8.1, section 5.7).
+// modeChanged is told by the breaker, once per change of mode: the log line, the count, and whoever asked to be
+// told (the Fallback, which sends what it deferred at recovery).
+func (s *Shared) modeChanged(to breakerState) {
+	s.modeChanges.Add(1)
+	open := to == breakerOpen
+	var outage time.Duration
+	if open {
+		s.o.Logger.Error("counter store unreachable")
+	} else {
+		outage = s.br.lastOutage()
+		s.o.Logger.Info("counter store reachable", "outage_ms", outage.Milliseconds())
+	}
+	s.modeMu.Lock()
+	hooks := slices.Clone(s.modeHooks)
+	s.modeMu.Unlock()
+	for _, h := range hooks {
+		h(open, outage)
+	}
+}
+
+// onHealthy registers a function called after every heartbeat that succeeded.
+func (s *Shared) onHealthy(f func()) {
+	s.modeMu.Lock()
+	s.healthHooks = append(s.healthHooks, f)
+	s.modeMu.Unlock()
+}
+
+// onMode registers a function called at every change of the breaker's mode, with the length of the outage when
+// it closes.
+func (s *Shared) onMode(f func(open bool, outage time.Duration)) {
+	s.modeMu.Lock()
+	s.modeHooks = append(s.modeHooks, f)
+	s.modeMu.Unlock()
+}
+
+// heartbeatEvery is how often Run sends the heartbeat and sweeps (sprint 8.1, section 5.7); while the breaker
+// is open Run probes with a heartbeat once a second instead.
 const heartbeatEvery = 5 * time.Second
 
-// Run sends the heartbeat and sweeps expired reservations every 5 s until ctx is done.
+// Run sends the heartbeat and sweeps expired reservations every 5 s until ctx is done; while the breaker is open
+// it sends the heartbeat as a probe, once a second.
 func (s *Shared) Run(ctx context.Context) {
-	tk := time.NewTicker(heartbeatEvery)
+	tk := time.NewTicker(time.Second)
 	defer tk.Stop()
+	var last time.Time // the real time of the last heartbeat of the normal rhythm
 	for {
-		s.beatOnce(ctx)
-		if ctx.Err() != nil {
-			return
-		}
-		if _, err := s.Sweep(ctx, s.serverNow()); err != nil && ctx.Err() == nil {
-			s.o.Logger.Warn("limit reservations could not be swept", "error_class", sharedClass(err))
+		if s.br.state() == breakerOpen {
+			if s.br.probeDue() {
+				s.beatOnce(ctx)
+			}
+		} else if now := time.Now(); last.IsZero() || now.Sub(last) >= heartbeatEvery {
+			last = now
+			s.beatOnce(ctx)
+			if ctx.Err() != nil {
+				return
+			}
+			if s.br.allow() {
+				if _, err := s.Sweep(ctx, s.serverNow()); err != nil && ctx.Err() == nil && !errors.Is(err, ErrStoreUnavailable) {
+					s.o.Logger.Warn("limit reservations could not be swept", "error_class", sharedClass(err))
+				}
+			}
 		}
 		select {
 		case <-ctx.Done():
@@ -186,6 +264,12 @@ func (s *Shared) beatOnce(ctx context.Context) {
 		if s.heartbeat.Swap(1) == 2 {
 			s.o.Logger.Info("counter store heartbeat succeeded again")
 		}
+		s.modeMu.Lock()
+		hooks := slices.Clone(s.healthHooks)
+		s.modeMu.Unlock()
+		for _, h := range hooks {
+			h()
+		}
 	}
 }
 
@@ -205,8 +289,10 @@ func sharedClass(err error) string {
 		return "timeout"
 	case errors.Is(err, errMalformed):
 		return "malformed"
+	case storeFailure(err):
+		return "unavailable"
 	}
-	return "unavailable"
+	return "other"
 }
 
 // safePoint is what this instance publishes with its heartbeat: every request it started before this instant
@@ -230,7 +316,9 @@ func (s *Shared) Beat(ctx context.Context) error {
 	sent := s.clock()
 	keys := []string{s.keys.gen(), s.keys.memSeen(), s.keys.memSafe(), s.keys.memInfo()}
 	args := []string{s.clockArg(), s.o.Instance, strconv.FormatInt(s.safePoint().Unix(), 10), s.o.Info, strconv.FormatInt(s.o.Horizon.Milliseconds(), 10)}
-	rep, err := s.runWithin(ctx, s.background(), "beat", keys, args)
+	rep, err := s.call(ctx, s.background(), true, "beat", func(ctx context.Context) (Reply, error) {
+		return s.o.Conn.Run(ctx, s.scripts["beat"], keys, args)
+	})
 	if err != nil {
 		return err
 	}
@@ -277,7 +365,10 @@ func (s *Shared) Beat(ctx context.Context) error {
 // Leave removes this instance from the members, at shutdown, after the ledger is flushed.
 func (s *Shared) Leave(ctx context.Context) error {
 	keys := []string{s.keys.gen(), s.keys.memSeen(), s.keys.memSafe(), s.keys.memInfo()}
-	rep, err := s.runWithin(ctx, s.background(), "leave", keys, []string{s.clockArg(), s.o.Instance})
+	args := []string{s.clockArg(), s.o.Instance}
+	rep, err := s.call(ctx, s.background(), true, "leave", func(ctx context.Context) (Reply, error) {
+		return s.o.Conn.Run(ctx, s.scripts["leave"], keys, args)
+	})
 	if err != nil {
 		return err
 	}
@@ -291,20 +382,34 @@ func (s *Shared) Stats() SharedStats {
 		ClockSkew:         time.Duration(s.skew.Load()),
 		GenerationChanges: s.changes.Load(),
 		Expired:           s.expired.Load(),
+		Unreachable:       !s.br.allow(),
+		ModeChanges:       s.modeChanges.Load(),
 	}
 }
 
 // Reserve takes the request's amounts against every limit, or nothing.
 func (s *Shared) Reserve(ctx context.Context, r Request) (Reservation, *Refusal, error) {
+	res, ref, _, err := s.reserve(ctx, r)
+	if err != nil || ref != nil {
+		return Reservation{}, ref, err
+	}
+	return res, nil, nil
+}
+
+// reserve is Reserve for a caller that wants more of the answer: what each period limit counted now (in the
+// order of the period limits of the request), and, when the call failed after the request was sent, the
+// reservation the store may hold although the answer was lost (its ID, limits and expiry, which is the latest
+// the store can have set).
+func (s *Shared) reserve(ctx context.Context, r Request) (Reservation, *Refusal, []amt, error) {
 	if err := validate(r); err != nil {
-		return Reservation{}, nil, err
+		return Reservation{}, nil, nil, err
 	}
 	id := reservationID(r.ID, s.o.Instance, s.seq.Add(1))
 	res := Reservation{ID: id, Amounts: r.Estimate}
 	if len(r.Limits) == 0 {
 		now := s.clock()
 		res.At, res.Expires = now, now.Add(r.TTL)
-		return res, nil, nil
+		return res, nil, nil, nil
 	}
 	res.Limits = append([]Limit(nil), r.Limits...)
 	tn := r.Limits[0].Tenant
@@ -318,7 +423,7 @@ func (s *Shared) Reserve(ctx context.Context, r Request) (Reservation, *Refusal,
 	for _, l := range res.Limits {
 		la, err := limitArgs(l, r.Estimate)
 		if err != nil {
-			return Reservation{}, nil, err // nothing is sent: the limits cannot be verified
+			return Reservation{}, nil, nil, err // nothing is sent: the limits cannot be verified
 		}
 		keys = append(keys, s.keys.limitKey(l))
 		args = append(args, la...)
@@ -326,27 +431,30 @@ func (s *Shared) Reserve(ctx context.Context, r Request) (Reservation, *Refusal,
 
 	rep, err := s.run(ctx, "reserve", keys, args)
 	if err != nil {
-		return Reservation{}, nil, err
+		// The store may have taken the reservation although the answer did not come back.
+		res.At = s.clock()
+		res.Expires = res.At.Add(r.TTL)
+		return res, nil, nil, err
 	}
 	out, err := decodeReserve(rep, res.Limits)
 	if err != nil {
-		return Reservation{}, nil, err
+		return Reservation{}, nil, nil, err
 	}
 	switch out.status {
 	case statusDone:
 		s.noteLoaded(res.Limits)
 		res.At, res.Expires = out.at, out.expires
-		return res, nil, nil
+		return res, nil, out.counted, nil
 	case statusRefused:
 		s.touch(res.Limits)
 		l := res.Limits[out.first]
 		s.offerExhausted(res.Limits, out)
-		return Reservation{}, &Refusal{Limit: l, Remaining: out.remaining, RetryAfter: out.retry, Reset: out.reset, OverLimit: out.over}, nil
+		return Reservation{}, &Refusal{Limit: l, Remaining: out.remaining, RetryAfter: out.retry, Reset: out.reset, OverLimit: out.over}, nil, nil
 	case statusNotLoaded:
 		s.noteMissing(res.Limits, out.missing)
-		return Reservation{}, nil, ErrNotLoaded
+		return Reservation{}, nil, nil, ErrNotLoaded
 	}
-	return Reservation{}, nil, errBeforeCut
+	return Reservation{}, nil, nil, errBeforeCut
 }
 
 // maxLoaded bounds the memory of the period counters known loaded, as maxMissing bounds the other: past it the

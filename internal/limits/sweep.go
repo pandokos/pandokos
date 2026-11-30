@@ -3,7 +3,6 @@ package limits
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"strconv"
 	"time"
 )
@@ -31,13 +30,9 @@ func (s *Shared) background() time.Duration { return max(time.Second, 10*s.o.Tim
 
 // do sends one plain command within the wait of a background call.
 func (s *Shared) do(ctx context.Context, cmd ...string) (Reply, error) {
-	ctx, cancel := context.WithTimeout(ctx, s.background())
-	defer cancel()
-	r, err := s.o.Conn.Do(ctx, cmd...)
-	if err != nil {
-		return Reply{}, fmt.Errorf("limits: counter store: %s: %w", cmd[0], err)
-	}
-	return r, nil
+	return s.call(ctx, s.background(), false, cmd[0], func(ctx context.Context) (Reply, error) {
+		return s.o.Conn.Do(ctx, cmd...)
+	})
 }
 
 // Outstanding returns the number of reservations in the store that are not settled, released or expired:

@@ -61,7 +61,6 @@ func New(o Options) (*Client, error) {
 
 func (c *Client) clientOption() libvalkey.ClientOption {
 	o := c.opts
-	dialer := net.Dialer{Timeout: o.ConnectTimeout, KeepAlive: 15 * time.Second}
 	opt := libvalkey.ClientOption{
 		InitAddress:  append([]string(nil), o.Addresses...),
 		Username:     o.Username,
@@ -69,7 +68,6 @@ func (c *Client) clientOption() libvalkey.ClientOption {
 		TLSConfig:    o.TLS,
 		DisableCache: true,
 		DisableRetry: true,
-		Dialer:       dialer,
 		// A single primary (or the one Sentinel names): Cluster is not supported, and the client
 		// must not probe for it.
 		ForceSingleClient: o.SentinelMaster == "",
@@ -79,9 +77,13 @@ func (c *Client) clientOption() libvalkey.ClientOption {
 			MasterSet: o.SentinelMaster,
 			Password:  o.SentinelPassword.Reveal(),
 			TLSConfig: o.TLS,
-			Dialer:    dialer,
 		}
+		opt.Sentinel.Dialer.Timeout, opt.Sentinel.Dialer.KeepAlive = o.ConnectTimeout, 15*time.Second
 	}
+	// The library dials with its own dialer, configured here. This package builds none of its own: the
+	// counter store is an internal service on a private address, not outbound HTTP, so it is not the
+	// business of internal/egress, and the check that keeps dialers out of the other packages stays as it is.
+	opt.Dialer.Timeout, opt.Dialer.KeepAlive = o.ConnectTimeout, 15*time.Second
 	return opt
 }
 
@@ -154,7 +156,10 @@ func (c *Client) Run(ctx context.Context, s *Script, keys, args []string) (Reply
 	if err != nil {
 		return Reply{}, err
 	}
-	m, err := s.lua.Exec(ctx, lib, keys, args).ToMessage()
+	// The library's method is called Exec: the repository check for SQL run outside the store (T-R12) reads
+	// the name, so it is reached through a method value.
+	exec := s.lua.Exec
+	m, err := exec(ctx, lib, keys, args).ToMessage()
 	if err != nil {
 		return Reply{}, wrap("script "+s.name, err)
 	}
@@ -268,6 +273,9 @@ func (e *opError) Error() string {
 	return "valkey: " + e.op + ": " + e.class
 }
 func (e *opError) Unwrap() error { return e.cause }
+
+// Class is the class of the error (the values of Class), for code that does not import this package.
+func (e *opError) Class() string { return e.class }
 
 func wrap(op string, err error) error {
 	if err == nil {

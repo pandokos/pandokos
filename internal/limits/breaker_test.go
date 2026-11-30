@@ -66,7 +66,8 @@ func TestBreaker(t *testing.T) {
 		}
 		b.heartbeatFailed()
 		clk.advance(100 * time.Millisecond)
-		if b.probeDue() && b.probeDue() {
+		first, second := b.probeDue(), b.probeDue()
+		if first && second {
 			t.Error("two probes within the same instant")
 		}
 		clk.advance(time.Second)

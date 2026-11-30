@@ -412,7 +412,7 @@ func errorClass(err error) string {
 	switch {
 	case errors.Is(err, context.DeadlineExceeded):
 		return "timeout"
-	case store.IsUnavailable(err):
+	case store.IsUnavailable(err), storeFailure(err):
 		return "unavailable"
 	case store.SQLState(err) != "":
 		return "database"

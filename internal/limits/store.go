@@ -2,6 +2,8 @@ package limits
 
 import (
 	"context"
+	"errors"
+	"net"
 	"time"
 
 	"github.com/pandokos/pandokos/internal/tenant"
@@ -138,3 +140,30 @@ func (l local) Counted(_ context.Context, lim Limit) (Amount, bool, error) {
 func (l local) Outstanding(context.Context) (int, error) { return l.m.Outstanding(), nil }
 
 func (l local) Sweep(_ context.Context, now time.Time) (int, error) { return l.m.Sweep(now), nil }
+
+// ErrStoreUnavailable is the answer of a store that cannot be used now: the counter store is unreachable or too
+// slow and the breaker is open, or the policy is to refuse (sprint 8.1, section 5.12). It is a valid answer, not
+// a defect: nothing was counted, and the request is refused with 503.
+var ErrStoreUnavailable = errors.New("limits: the counter store is unavailable")
+
+// storeFailure reports whether err says that the counter store could not be reached in time: a timeout, a
+// connection that failed or was lost, a store that is loading or has no master, or the breaker being open. A
+// refusal, a status, a malformed answer and an error reply of a script are the store working, and are not.
+func storeFailure(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, ErrStoreUnavailable) || errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	var c interface{ Class() string }
+	if errors.As(err, &c) {
+		switch c.Class() {
+		case "timeout", "unavailable":
+			return true
+		}
+		return false
+	}
+	var ne net.Error
+	return errors.As(err, &ne)
+}

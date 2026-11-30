@@ -27,7 +27,7 @@ func TestCostEncoding(t *testing.T) {
 	t.Parallel()
 	day := Period{Start: time.Date(2026, 11, 17, 0, 0, 0, 0, time.UTC), End: time.Date(2026, 11, 18, 0, 0, 0, 0, time.UTC)}
 	start := day.Start.Add(time.Hour)
-	try := func(t *testing.T, amount string) (fakeCall, error, int) {
+	try := func(t *testing.T, amount string) (fakeCall, int, error) {
 		t.Helper()
 		clk := newClock()
 		s, f, _ := newFakeShared(t, clk, nil)
@@ -35,15 +35,15 @@ func TestCostEncoding(t *testing.T) {
 		d, err := pricing.ParseDecimal(amount)
 		if err != nil {
 			// A decimal the type itself cannot hold is an error before the store is reached.
-			return fakeCall{}, err, 0
+			return fakeCall{}, 0, err
 		}
 		l := costLimit(tid(1), CostPerDay, "EUR", 5_000_000_000, day)
 		_, _, rerr := s.Reserve(context.Background(), periodReq("r", start, time.Minute, 1, known("EUR", d), l))
 		calls := f.named("reserve")
 		if len(calls) == 0 {
-			return fakeCall{}, rerr, 0
+			return fakeCall{}, 0, rerr
 		}
-		return calls[0], rerr, len(calls)
+		return calls[0], len(calls), rerr
 	}
 	cases := []struct {
 		name, amount, micro, rem string
@@ -59,7 +59,7 @@ func TestCostEncoding(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			call, err, n := try(t, c.amount)
+			call, n, err := try(t, c.amount)
 			if n != 1 {
 				t.Fatalf("the amount %s was not sent (error %v)", c.amount, err)
 			}
@@ -77,7 +77,7 @@ func TestCostEncoding(t *testing.T) {
 			if got := len(amount.String()) - strings.Index(amount.String(), ".") - 1; strings.Contains(amount.String(), ".") && got > 18 {
 				t.Fatalf("the test's own amount has %d digits", got)
 			}
-			_, err, n := try(t, amount.String())
+			_, n, err := try(t, amount.String())
 			// The fake answers "before the cut", a valid answer that is an error of the request, not of the amount.
 			if n != 1 || (err != nil && !errors.Is(err, errBeforeCut)) {
 				t.Errorf("%d tokens at the largest price scale (%s): sent %d calls, error %v", tokens, amount, n, err)
@@ -90,7 +90,7 @@ func TestCostEncoding(t *testing.T) {
 		{"far above 2^53 millionths", "90071992547409.92"},
 	} {
 		t.Run("refused: "+c.name, func(t *testing.T) {
-			_, err, n := try(t, c.amount)
+			_, n, err := try(t, c.amount)
 			if err == nil {
 				t.Errorf("%s was accepted", c.amount)
 			}

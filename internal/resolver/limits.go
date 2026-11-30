@@ -35,6 +35,9 @@ type LimitsOptions struct {
 	// Unlimited is told of the first unlimited request of a tenant in a day (sprint 5.3, C3); nil:
 	// nobody.
 	Unlimited UnlimitedNoter
+	// Degraded reports whether the counter store is being served from this instance's own counters
+	// (sprint 8.1, section 5.12): an admission then has state unverified. Nil: never.
+	Degraded func() bool
 }
 
 // Limits implements gateway.Limits over the rule cache and a store of counters.
@@ -47,6 +50,7 @@ type Limits struct {
 	refusePrice bool // on_unknown_price is "refuse" (the default)
 	refuseStore bool // on_store_failure is "refuse" (the default)
 	unlimited   UnlimitedNoter
+	degraded    func() bool
 
 	mu      sync.Mutex
 	noticed map[tenant.ID]time.Time
@@ -78,7 +82,7 @@ func NewLimits(o LimitsOptions) (*Limits, error) {
 	return &Limits{
 		rules: o.Rules, store: o.Store, ttl: o.TTL, log: o.Logger, ensurer: o.Reconciler,
 		refusePrice: o.OnUnknownPrice != "allow", refuseStore: o.OnStoreFailure != "allow",
-		noticed: map[tenant.ID]time.Time{}, unlimited: o.Unlimited,
+		noticed: map[tenant.ID]time.Time{}, unlimited: o.Unlimited, degraded: o.Degraded,
 	}, nil
 }
 
@@ -175,6 +179,8 @@ func errorClass(err error) string {
 		return "canceled"
 	case errors.Is(err, limits.ErrNotLoaded):
 		return "not_loaded"
+	case errors.Is(err, limits.ErrStoreUnavailable):
+		return "store"
 	}
 	return "store"
 }
@@ -310,6 +316,12 @@ func (l *Limits) reserve(ctx context.Context, p authz.Principal, e gateway.Limit
 			out.Currency = ref.Limit.Currency
 		}
 		return nil, out, state, nil
+	}
+	// An admission from this instance's own counters, while the shared store cannot be reached, is unverified
+	// (sprint 8.1, section 5.12): the limits were not checked against what the other instances admitted.
+	if res.Degraded || (l.degraded != nil && l.degraded()) {
+		unverified = true
+		state = gateway.LimitStateUnverified
 	}
 	return wrap(&reservation{l: l, id: e.RequestID, res: res}, unpriced, unverified), nil, state, nil
 }
