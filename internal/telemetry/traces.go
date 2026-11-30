@@ -142,6 +142,16 @@ func NewResource(attrs map[string]string, version string) (*Resource, error) {
 	return resource.NewSchemaless(kvs...), nil
 }
 
+// InstanceID returns the service.instance.id of a resource: what names this process among the instances of an
+// installation.
+func InstanceID(r *Resource) string {
+	if r == nil {
+		return ""
+	}
+	v, _ := r.Set().Value("service.instance.id")
+	return v.AsString()
+}
+
 // reportingExporter hands export failures to the handler of its own provider instead of the
 // process-wide one, so that the failures of one provider are never logged by another.
 type reportingExporter struct {

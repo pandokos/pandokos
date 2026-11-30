@@ -56,6 +56,7 @@ type Sources struct {
 	Lifecycle   func() LifecycleStats   // tenant deletion and key rotation (M47 to M51)
 	Events      func() EventsStats      // the relay of events (M52, M54 to M58; M53 is recorded by ObserveEventDelivery)
 	KeyProvider func() KeyProviderStats // the transit key provider (M59, M61, M62; M60 is recorded by ObserveKeyProviderRequest)
+	Store       func() StoreStats       // the shared counter store (M65, M68, M69, M71; the rest is recorded as it happens); nil with limits.store.kind memory
 }
 
 // InstrumentSpec describes one instrument of the catalogue (the table of the metrics reference).

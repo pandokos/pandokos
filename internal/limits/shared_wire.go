@@ -518,7 +518,7 @@ func decodeLeave(r Reply) error {
 // ---- member info ----
 
 // memberInfo is what an instance publishes with its heartbeat (sprint 8.1, section 5.14).
-type memberInfo struct { //nolint:unused // read by the settings check of sprint 8.1, part C7
+type memberInfo struct {
 	version     string
 	digest      string
 	fingerprint map[string]string // installation key -> its fingerprint; names and digests, never values
@@ -541,8 +541,6 @@ func EncodeMemberInfo(version, digest string, fingerprint map[string]string) str
 
 // decodeMemberInfo parses what EncodeMemberInfo wrote; text from another layout version or a malformed one is
 // an error.
-//
-//nolint:unused // used by the settings check of sprint 8.1, part C7
 func decodeMemberInfo(s string) (memberInfo, error) {
 	f := strings.SplitN(s, " ", 4)
 	if len(f) < 3 || f[0] != "1" || f[1] == "" || f[2] == "" {

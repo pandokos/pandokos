@@ -276,10 +276,14 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, envi
 	}
 	// The horizon is longer than any request lives from its start to the hand-over of its record.
 	horizon := time.Duration(cfg.Limits.RequestBodyReadTimeout) + time.Duration(cfg.Limits.MaxRequestDuration) + 2*time.Minute
-	memory, err := limits.NewMemory(limits.MemoryOptions{Logger: logger, Events: events, Horizon: horizon})
-	if err != nil {
-		logger.Error("startup failed", "error", err.Error())
-		return 1
+	// The counters live in this process, or, with limits.store.kind valkey, in the store every instance shares.
+	var memory *limits.Memory
+	if cfg.Limits.Store.Kind != "valkey" {
+		memory, err = limits.NewMemory(limits.MemoryOptions{Logger: logger, Events: events, Horizon: horizon})
+		if err != nil {
+			logger.Error("startup failed", "error", err.Error())
+			return 1
+		}
 	}
 	listenConn := connOptions(cfg, cfg.Database.Gateway.User, cfg.Database.Gateway.Password)
 	listenConn.Host, listenConn.Port = cfg.Database.DirectHost, cfg.Database.DirectPort
@@ -367,29 +371,53 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, envi
 		logger.Error("startup failed", "error", err.Error())
 		return 1
 	}
-	reconciler, err := limits.NewReconciler(limits.ReconcilerOptions{
+	reconcilerOpts := limits.ReconcilerOptions{
 		Store: limits.Local(memory), Ledger: limits.NewLedger(workerDB),
 		Pending: writer.OldestPendingStart, Horizon: horizon,
 		Interval: time.Duration(cfg.Limits.ReconcileInterval), Logger: logger,
-	})
+	}
+	var counters *counterStore
+	var limitsStore limits.Store = memory
+	if cfg.Limits.Store.Kind == "valkey" {
+		counters, err = newCounterStore(counterStoreOptions{
+			Config: cfg, Logger: logger, Events: events, Horizon: horizon,
+			Pending: writer.OldestPendingStart, Instance: telemetry.InstanceID(resource),
+		})
+		if err != nil {
+			logger.Error("startup failed", "error", err.Error())
+			return 1
+		}
+		defer counters.client.Close() // a second Close after leave is harmless
+		reconcilerOpts.Store, reconcilerOpts.MinSafe = counters.fallback, counters.shared.MinSafe
+		limitsStore = counters.fallback
+	}
+	reconciler, err := limits.NewReconciler(reconcilerOpts)
 	if err != nil {
 		logger.Error("startup failed", "error", err.Error())
 		return 1
 	}
 	unlimited := resolver.NewUnlimitedAuditor(gatewayDB, logger, nil)
-	limitsPort, err := resolver.NewLimits(resolver.LimitsOptions{
-		Rules: ruleCache, Store: memory, Logger: logger,
+	limitsOpts := resolver.LimitsOptions{
+		Rules: ruleCache, Store: limitsStore, Logger: logger,
 		TTL:            time.Duration(cfg.Limits.MaxRequestDuration) + time.Minute,
 		Reconciler:     reconciler,
 		Unlimited:      unlimited,
 		OnUnknownPrice: cfg.Limits.OnUnknownPrice, OnStoreFailure: cfg.Limits.OnStoreFailure,
-	})
+	}
+	if counters != nil {
+		// The reconciler loads into the shared store through the fallback, which serves from this instance's own
+		// counters, with what it last read, while the store is unreachable and the policy allows it.
+		counters.fallback.SetReconciler(reconciler)
+		limitsOpts.Reconciler, limitsOpts.Degraded = counters.fallback, counters.fallback.Degraded
+	}
+	limitsPort, err := resolver.NewLimits(limitsOpts)
 	if err != nil {
 		logger.Error("startup failed", "error", err.Error())
 		return 1
 	}
 	logger.Info("limits ready", "time_zone", cfg.Limits.TimeZone,
-		"on_unknown_price", cfg.Limits.OnUnknownPrice, "on_store_failure", cfg.Limits.OnStoreFailure)
+		"on_unknown_price", cfg.Limits.OnUnknownPrice, "on_store_failure", cfg.Limits.OnStoreFailure,
+		"store", cfg.Limits.Store.Kind)
 	partitioner := &ledger.Partitioner{DB: workerDB, Logger: logger}
 	rollup := &reports.Rollup{DB: workerDB, Interval: time.Duration(cfg.Reports.RollupInterval), Logger: logger}
 	rewrapper := &vault.Rewrapper{DB: workerDB, Provider: kp, Logger: logger}
@@ -434,11 +462,14 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, envi
 		Hashes:      hashSource(people.hasher),
 		Idempotency: idempotencySource(people.idempotency),
 		Admin:       adminSource(adminHandler),
-		Limits:      limitsSource(memory, reconciler, events, ruleCache),
+		Limits:      limitsSource(counters.view(memory), reconciler, events, ruleCache),
 		Resolver:    resolverSource(limitsPort, unlimited),
 		Reports:     reportsSource(rollup, retention, eventJanitor, adminHandler),
 		Events:      eventsSource(eventRelay, eventJanitor),
 		Lifecycle:   lifecycleSource(deleter, rewrapper),
+	}
+	if counters != nil {
+		sources.Store = counters.source()
 	}
 	if tp != nil {
 		sources.KeyProvider = keyProviderSource(tp)
@@ -471,6 +502,9 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, envi
 	}
 	eventRelay.OnDelivery = metrics.ObserveEventDelivery
 	keyMetrics.Store(metrics)
+	if counters != nil {
+		counters.observer.m.Store(metrics)
+	}
 	srv, err := server.New(server.Options{
 		Config: cfg, Logger: logger, Authenticator: gatewayAuth, Admin: adminHandler,
 		Catalogue:   resolver.NewCatalogue(catalogCache, logger),
@@ -490,6 +524,12 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, envi
 		srv.Health().AddCheck("database-"+string(db.Role()), db.Ready)
 	}
 	srv.Health().AddCheck("ledger", writer.Ready)
+	if counters != nil {
+		srv.Health().AddCheck("counter-store", counters.fallback.Ready)
+		// One attempt, bounded by connect_timeout, before anything listens: an unreachable store does not stop the
+		// start, the breaker is open and the rules of limits.on_store_failure apply (sprint 8.1, section 5.13).
+		counters.connectOnce(ctx)
+	}
 	if cfg.Pricing.ImportAtStart {
 		ictx, icancel := context.WithTimeout(ctx, 60*time.Second)
 		catalog.ImportAtStart(ictx, workerDB, logger)
@@ -522,7 +562,13 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, envi
 	go func() { defer wg.Done(); eventJanitor.Run(background) }()
 	logger.Info("tenant deletion ready", "grace_period", time.Duration(cfg.TenantDeletion.GracePeriod).String(), "interval", time.Duration(cfg.TenantDeletion.Interval).String())
 	go func() { defer wg.Done(); deleter.Run(background) }()
-	go func() { defer wg.Done(); memory.Run(background) }()
+	if counters != nil {
+		wg.Add(1) // wg.Add(12) above counts one goroutine for the counters, whichever store they live in
+		go func() { defer wg.Done(); counters.shared.Run(background) }()
+		go func() { defer wg.Done(); counters.fallback.Run(background) }()
+	} else {
+		go func() { defer wg.Done(); memory.Run(background) }()
+	}
 	go func() { defer wg.Done(); reconciler.Run(background) }()
 	// The writer is not stopped by the signal: it runs until Close has returned.
 	writerCtx, stopWriter := context.WithCancel(context.WithoutCancel(ctx))
@@ -585,6 +631,13 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, envi
 	eventsCancel()
 	flushCancel()
 	logger.Info("ledger flushed", "unwritten", unwritten)
+	if counters != nil {
+		// The loops of the counter store stop first, or a heartbeat would register this instance again; then the
+		// instance leaves the members, with one second (the member lifetime removes one that could not).
+		stopBackground()
+		wg.Wait()
+		counters.leave(ctx)
+	}
 
 	if serveErr != nil {
 		logger.Error("startup failed", "error", fmt.Sprint(serveErr))

@@ -260,6 +260,9 @@ type instruments struct {
 	eventDur     metric.Float64Histogram
 	keyDur       metric.Float64Histogram
 
+	storeCalls, storeModes, storeGen, storeDeferred metric.Int64Counter
+	storeDur                                        metric.Float64Histogram
+
 	mu   sync.RWMutex
 	sets map[setKey]metric.MeasurementOption // the options of the attribute sets seen, kept boxed once
 }
@@ -284,6 +287,11 @@ func newInstruments(k *maker) *instruments {
 	in.estimate = k.float64Histogram(nameEstimate)
 	in.eventDur = k.float64Histogram(nameEventDuration)
 	in.keyDur = k.float64Histogram(nameKeyDuration)
+	in.storeCalls = k.int64Counter(nameStoreCalls)
+	in.storeDur = k.float64Histogram(nameStoreDuration)
+	in.storeModes = k.int64Counter(nameStoreModes)
+	in.storeGen = k.int64Counter(nameStoreGeneration)
+	in.storeDeferred = k.int64Counter(nameStoreDeferred)
 	return in
 }
 

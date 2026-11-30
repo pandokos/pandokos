@@ -299,6 +299,25 @@ func registerSources(k *maker, o MetricsOptions) {
 		}, requests, up, ttl)
 	}
 
+	if s.Store != nil {
+		degraded := k.int64ObservableGauge("pandokos.limits.store.degraded")
+		members := k.int64ObservableGauge("pandokos.limits.store.members")
+		skew := k.float64ObservableGauge("pandokos.limits.store.clock_skew")
+		mismatch := k.int64ObservableGauge("pandokos.installation.settings_mismatch")
+		register(func(_ context.Context, ob metric.Observer) error {
+			st := s.Store()
+			var d int64
+			if st.Degraded {
+				d = 1
+			}
+			ob.ObserveInt64(degraded, d)
+			ob.ObserveInt64(members, st.Members)
+			ob.ObserveFloat64(skew, st.ClockSkew.Seconds())
+			ob.ObserveInt64(mismatch, st.SettingsMismatch)
+			return nil
+		}, degraded, members, skew, mismatch)
+	}
+
 	if s.Resolver != nil {
 		unpriced := k.int64ObservableCounter("pandokos.limits.admitted_unpriced")
 		unlimited := k.int64ObservableCounter("pandokos.limits.unlimited_traffic")

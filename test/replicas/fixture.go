@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -211,8 +212,10 @@ func (w *World) Gauge(i int, prefix string) (float64, bool) {
 func sumField(out, field string) int {
 	n := 0
 	for _, m := range regexp.MustCompile(`"`+field+`":\s*(\d+)`).FindAllStringSubmatch(out, -1) {
-		var k int
-		fmt.Sscan(m[1], &k)
+		k, err := strconv.Atoi(m[1])
+		if err != nil {
+			continue // \d+ that does not fit an int: not a count of this process
+		}
 		n += k
 	}
 	return n

@@ -36,6 +36,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `count` | integer | The number of occurrences since the last line. |
 | `created` | integer | Rows created. |
 | `data_key_version` | integer | The version of a data key. |
+| `deferred` | integer | Settles and releases that waited for the counter store and are being sent. |
 | `detail` | string | A short detail of the failure. |
 | `digest` | string | The digest of the price dataset. |
 | `direct` | boolean | Whether the listener connects around the pooler. |
@@ -68,7 +69,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `kek_version` | string | The version of a key-encryption key. |
 | `key` | string | The name of a configuration key. |
 | `key_id` | string | The ID of a platform key. Only on the lines marked as platform identities. |
-| `keys` | integer | The number of keys fetched. |
+| `keys` | integer | The number of keys fetched; on `installation settings differ`, the names (never the values) of the installation settings that differ. |
 | `kind` | string | The kind of a limit event. |
 | `ledger` | string | full when the usage ledger had no room. |
 | `level` | string | DEBUG, INFO, WARN or ERROR. |
@@ -77,6 +78,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `limits_unverified` | boolean | True when a matching limit could not be evaluated. |
 | `listener` | string | The listener: inference or admin. |
 | `max_attempts` | integer | Attempts to deliver an event before it is parked as a dead letter. |
+| `members` | integer | The live instances that share the counter store, or, on `installation settings differ`, the instances whose installation settings differ from this one. |
 | `method` | string | The HTTP method, or OTHER outside the usual set. |
 | `missing` | integer | The number of records missing at the end of the ledger. |
 | `msg` | string | The message. |
@@ -86,6 +88,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `on_store_failure` | string | The setting limits.on_store_failure. |
 | `on_unknown_price` | string | The setting limits.on_unknown_price. |
 | `operation` | string | The operation of the administration API, or of the gateway route. |
+| `outage_ms` | integer | How long the counter store was unreachable, in milliseconds. |
 | `outage_seconds` | integer | The seconds the key service did not answer. |
 | `outcome` | string | How the request ended: ok, pandokos_error, client_error, client_cancelled, shutdown_aborted, timeout or upstream_aborted. A caller that goes away after the answer was written completely does not make a request client_cancelled. |
 | `overridden` | integer | Rows overridden. |
@@ -93,6 +96,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `partitions` | integer | Usage partitions dropped by a retention run, in total over the installation. |
 | `phase` | string | `start` while the process waits for the key service before it listens, `run` once it serves. |
 | `platform_audit_events` | integer | Rows of the platform audit log removed by a retention run. |
+| `policy` | string | The eviction policy (`maxmemory-policy`) of the counter store. |
 | `principal_id` | string | The ID of a platform principal. Only on the lines marked as platform identities. |
 | `principal_type` | string | The kind of platform principal: platform or user. |
 | `problem` | string | What is wrong with the value of a configuration key; never the value. |
@@ -109,18 +113,21 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `schema_version` | integer | The number of migrations applied. |
 | `setting` | string | A weak setting of the transit key: `exportable`, `plaintext_backup`, `deletion_allowed`, `auto_rotate` or `root_token`. |
 | `shape` | string | The shape of a claim. |
+| `skew_ms` | integer | This instance's clock minus the counter store's, in milliseconds. |
 | `skipped` | integer | Entries skipped. |
 | `source` | string | The source of a price import: embedded or remote. |
 | `sqlstate` | string | The five-character SQLSTATE of a database error. |
 | `stack` | string | The stack of a recovered panic. |
 | `status` | integer | The HTTP status written; 0 when none was. |
 | `step` | string | The step of a tenant deletion, as a closed word, or `unknown` after a restart. |
+| `store` | string | Where the limit counters live: `memory` or `valkey`. |
 | `stream` | boolean | Whether the request asked for a stream. |
 | `support` | boolean | True when the request ran under a support action. |
 | `target` | string | What a purge round was purging. |
 | `time` | string | The time of the line, UTC, RFC 3339. |
 | `time_zone` | string | The time zone of the limits. |
-| `tls` | boolean | Whether the listener serves TLS. |
+| `tls` | boolean | Whether the listener serves TLS, or the connection to the counter store uses it. |
+| `topology` | string | How the counter store is reached: `standalone` or `sentinel`. |
 | `trace_id` | string | The trace ID of the request, when it has one. |
 | `ttfb_ms` | integer | Milliseconds from the call to the first byte of the answer. |
 | `unchanged` | integer | Rows left as they were. |
@@ -371,9 +378,105 @@ At shutdown some limit events had not been written to the database and are lost;
 ### `limits ready`
 
 Level: info
-Fields: `time_zone`, `on_unknown_price`, `on_store_failure`
+Fields: `time_zone`, `on_unknown_price`, `on_store_failure`, `store`
 
-The limits subsystem started with the time zone shown and the settings of its failure policies.
+The limits subsystem started with the time zone shown, the settings of its failure policies and where its counters live (`memory`, or `valkey` for the counter store the instances share).
+
+### `counter store ready`
+
+Level: info
+Fields: `topology`, `tls`, `members`
+
+The first contact with the counter store: how it is reached, whether the connection uses TLS, and how many live instances share it.
+
+### `counter store unreachable`
+
+Level: error
+Fields: `error_class`, `on_store_failure`
+
+The breaker towards the counter store opened: no request waits for it any more. With `on_store_failure: refuse` a request that has limits is refused with 503 and this instance is not ready; with `allow` it counts on its own counters and its admissions are `unverified`. Check the counter store and the network to it.
+
+### `counter store reachable`
+
+Level: info
+Fields: `outage_ms`, `deferred`
+
+The breaker closed: the counter store answers again. `outage_ms` is how long it was open; `deferred` the settles and releases that waited for it and are being sent.
+
+### `counter store restarted`
+
+Level: warn
+
+The counter store lost its data (it restarted empty, or its generation was deleted). The counters of the period limits are loaded again from the ledger; the windows and the slots of concurrency start empty and are right again after the longest window and one reservation lifetime.
+
+### `counter store may evict keys`
+
+Level: warn
+Fields: `policy`
+
+At the first contact the eviction policy of the counter store is not `noeviction`: under memory pressure it may delete counters, which are then lost. Set `maxmemory-policy noeviction` and size the memory.
+
+### `counter store heartbeat failed`
+
+Level: warn
+Fields: `error_class`
+
+The heartbeat to the counter store failed (once for each run of failures). The breaker opens at once; see `counter store unreachable`.
+
+### `counter store heartbeat succeeded again`
+
+Level: info
+
+The heartbeat to the counter store succeeded after one that failed.
+
+### `clock differs from the counter store`
+
+Level: warn
+Fields: `skew_ms`
+
+This instance's clock differs from the counter store's by more than 2 seconds (at most one line a minute). At 60 seconds or more the instance is not ready, because it would put requests in the wrong minute. Set the clock (NTP).
+
+### `limit reservations expired`
+
+Level: warn
+Fields: `count`
+
+A sweep released reservations that nobody settled: the instance that took them crashed, or lost its connection to the counter store. They are given back; `count` is how many.
+
+### `limit reservations could not be swept`
+
+Level: warn
+Fields: `error_class`
+
+The sweep of expired reservations in the counter store failed; it runs again at the next heartbeat.
+
+### `limit settles dropped`
+
+Level: warn
+Fields: `count`
+
+Settles or releases that waited for the counter store during an outage were dropped (the queue was full, or their reservation had expired); the reservations expire by themselves. At most one line for each recovery.
+
+### `limit settle could not be sent`
+
+Level: warn
+Fields: `error_class`
+
+A settle or release that waited for the counter store was refused when it was sent; it is dropped and the reservation expires by itself.
+
+### `limit reconciliation could not refresh the members`
+
+Level: warn
+Fields: `error_class`
+
+The reconciliation pass could not read the safe points of the other instances from the counter store; it used the ones of the last heartbeat, which are older, so the cut does not pass them.
+
+### `installation settings differ`
+
+Level: warn
+Fields: `keys`, `members`
+
+Another live instance of the same counter store has other values for installation settings, which are the same for every instance. `keys` names the settings (never their values) and `members` is how many instances differ. During a rolling change of a setting this is expected for a few minutes; otherwise make the settings equal. The instance does not refuse to serve.
 
 ### `no user with a platform role exists`
 

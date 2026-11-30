@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -28,6 +29,25 @@ type SharedOptions struct {
 	Info string
 	// Pending returns the start of the ledger writer's oldest pending record.
 	Pending func() (time.Time, bool)
+	// Observer is told of every call, mode change, generation change and deferred settle: the metrics of the
+	// counter store, which carry no tenant and no key. Nil: nobody.
+	Observer StoreObserver
+	// OnStoreFailure is limits.on_store_failure, for the line that tells the breaker opened.
+	OnStoreFailure string
+	// Topology ("standalone" or "sentinel") and TLS are what the line "counter store ready" says.
+	Topology string
+	TLS      bool
+}
+
+// StoreObserver receives what happens to the counter store, for the metrics (sprint 8.1, section 5.19). The
+// operation is one of reserve, settle, release, load, fold, rebase, heartbeat, sweep; the result one of ok,
+// timeout, unavailable, error; the mode one of shared, unreachable; a deferred result one of sent, dropped.
+// Nothing here names a tenant or a key.
+type StoreObserver interface {
+	StoreCall(operation, result string, d time.Duration)
+	StoreMode(to string)
+	StoreGeneration()
+	StoreDeferred(result string)
 }
 
 // Shared is the counter store over a Valkey that every instance of an installation shares: the same
@@ -49,6 +69,11 @@ type Shared struct {
 	modeHooks   []func(open bool, outage time.Duration)
 	healthHooks []func()
 	modeChanges atomic.Int64 // changes of the breaker's mode
+	lastClass   atomic.Value // string: the class of the last failure that counted towards the breaker
+	deferredLen func() int   // how many settles wait for the store (set by the Fallback), for the line at recovery
+	selfInfo    memberInfo   // this instance's own member info, when o.Info has the layout of EncodeMemberInfo
+	selfKnown   bool
+	mismatch    atomic.Int64 // installation settings that differ from another live instance
 
 	expired   atomic.Int64
 	changes   atomic.Int64 // generation changes seen
@@ -66,6 +91,9 @@ type Shared struct {
 	touched    map[tenant.ID]struct{}  // tenants a period limit was served for and the store holds a state of: those this instance folds
 	noState    map[tenant.ID]struct{}  // tenants the last reserve found without a state: Cut says so without asking
 	skewWarned time.Time               // the last warning about the clock
+	contacted  bool                    // the first heartbeat succeeded: "counter store ready" was written
+	checked    bool                    // the settings of the members were compared once
+	differing  string                  // the difference set last warned about; "" when there is none
 	cutSeen    map[tenant.ID]int64     // the cut of a tenant this instance last read or reached (Unix s): a rebase is made on it
 }
 
@@ -80,6 +108,7 @@ type SharedStats struct {
 	Expired           int64
 	Unreachable       bool  // the breaker is open: no request waits for the store
 	ModeChanges       int64 // changes of the breaker's mode
+	SettingsMismatch  int   // installation settings that differ from another live instance
 }
 
 // errBeforeCut is the answer to a request that started before the cut of its tenant: a valid answer of the
@@ -117,6 +146,9 @@ func NewShared(o SharedOptions) (*Shared, error) {
 		}
 		s.scripts[name] = Script{Name: name, Body: body}
 	}
+	if mi, err := decodeMemberInfo(o.Info); err == nil {
+		s.selfInfo, s.selfKnown = mi, true
+	}
 	s.br = newBreaker(s.clock, s.modeChanged)
 	return s, nil
 }
@@ -141,45 +173,92 @@ func (s *Shared) clockArg() string {
 // contract) and a failure of the connection are returned as they are, wrapped with the script's name; no call
 // is ever repeated here. While the breaker is open nothing is sent: the answer is ErrStoreUnavailable at once.
 func (s *Shared) run(ctx context.Context, name string, keys, args []string) (Reply, error) {
-	return s.runWithin(ctx, s.o.Timeout, name, keys, args)
+	return s.runOp(ctx, s.o.Timeout, scriptOperation(name), name, keys, args)
 }
 
 // runWithin is run with the wait d: a request waits Timeout, a background call (the sweep, a load) waits
 // background().
 func (s *Shared) runWithin(ctx context.Context, d time.Duration, name string, keys, args []string) (Reply, error) {
-	return s.call(ctx, d, false, name, func(ctx context.Context) (Reply, error) {
+	return s.runOp(ctx, d, scriptOperation(name), name, keys, args)
+}
+
+// runOp is runWithin for the operation the metrics count the call as.
+func (s *Shared) runOp(ctx context.Context, d time.Duration, op, name string, keys, args []string) (Reply, error) {
+	return s.call(ctx, d, false, op, name, func(ctx context.Context) (Reply, error) {
 		return s.o.Conn.Run(ctx, s.scripts[name], keys, args)
 	})
 }
 
+// scriptOperation is the operation of the metrics (a closed list) a script belongs to.
+func scriptOperation(name string) string {
+	switch name {
+	case "reserve", "settle", "rebase":
+		return name
+	case "foldbegin", "foldend", "foldapply":
+		return "fold"
+	case "beat", "leave":
+		return "heartbeat"
+	}
+	return "load"
+}
+
+// callResult is the result of the metrics (a closed list) of a call that ended with err.
+func callResult(err error) string {
+	switch {
+	case err == nil:
+		return "ok"
+	case errors.Is(err, context.DeadlineExceeded):
+		return "timeout"
+	case storeFailure(err):
+		var c interface{ Class() string }
+		if errors.As(err, &c) && c.Class() == "timeout" {
+			return "timeout"
+		}
+		return "unavailable"
+	}
+	return "error"
+}
+
 // call is the one place every call to the store goes through: it refuses at once while the breaker is open
-// (unless the call is a probe: the heartbeat and the leave), bounds the wait, and tells the breaker how the
-// call went. Only a timeout or a connection failure is a failure: a refusal, a status or a malformed answer
-// is the store working.
-func (s *Shared) call(ctx context.Context, d time.Duration, probe bool, name string, f func(context.Context) (Reply, error)) (Reply, error) {
+// (unless the call is a probe: the heartbeat and the leave), bounds the wait, tells the breaker how the call
+// went and the observer what it took. Only a timeout or a connection failure is a failure: a refusal, a status
+// or a malformed answer is the store working.
+func (s *Shared) call(ctx context.Context, d time.Duration, probe bool, op, name string, f func(context.Context) (Reply, error)) (Reply, error) {
 	if !probe && !s.br.allow() {
 		return Reply{}, fmt.Errorf("limits: counter store: %s: %w", name, ErrStoreUnavailable)
 	}
 	cctx, cancel := context.WithTimeout(ctx, d)
 	defer cancel()
+	began := time.Now()
 	r, err := f(cctx)
 	if err != nil {
 		// A call the caller gave up on (its context ended first) says nothing about the store.
-		if ctx.Err() == nil && storeFailure(err) {
-			if probe {
-				s.br.heartbeatFailed()
-			} else {
-				s.br.failed()
+		if ctx.Err() == nil {
+			s.observe(op, callResult(err), time.Since(began))
+			if storeFailure(err) {
+				s.lastClass.Store(sharedClass(err))
+				if probe {
+					s.br.heartbeatFailed()
+				} else {
+					s.br.failed()
+				}
 			}
 		}
 		return Reply{}, fmt.Errorf("limits: counter store: %s: %w", name, err)
 	}
+	s.observe(op, "ok", time.Since(began))
 	if probe {
 		s.br.ok()
 	} else {
 		s.br.callOK()
 	}
 	return r, nil
+}
+
+func (s *Shared) observe(op, result string, d time.Duration) {
+	if s.o.Observer != nil {
+		s.o.Observer.StoreCall(op, result, d)
+	}
 }
 
 // modeChanged is told by the breaker, once per change of mode: the log line, the count, and whoever asked to be
@@ -189,16 +268,32 @@ func (s *Shared) modeChanged(to breakerState) {
 	open := to == breakerOpen
 	var outage time.Duration
 	if open {
-		s.o.Logger.Error("counter store unreachable")
+		class, _ := s.lastClass.Load().(string)
+		if class == "" {
+			class = "unavailable"
+		}
+		s.o.Logger.Error("counter store unreachable", "error_class", class, "on_store_failure", s.o.OnStoreFailure)
+		s.noteMode("unreachable")
 	} else {
 		outage = s.br.lastOutage()
-		s.o.Logger.Info("counter store reachable", "outage_ms", outage.Milliseconds())
+		queued := 0
+		if s.deferredLen != nil {
+			queued = s.deferredLen()
+		}
+		s.o.Logger.Info("counter store reachable", "outage_ms", outage.Milliseconds(), "deferred", queued)
+		s.noteMode("shared")
 	}
 	s.modeMu.Lock()
 	hooks := slices.Clone(s.modeHooks)
 	s.modeMu.Unlock()
 	for _, h := range hooks {
 		h(open, outage)
+	}
+}
+
+func (s *Shared) noteMode(to string) {
+	if s.o.Observer != nil {
+		s.o.Observer.StoreMode(to)
 	}
 }
 
@@ -316,7 +411,7 @@ func (s *Shared) Beat(ctx context.Context) error {
 	sent := s.clock()
 	keys := []string{s.keys.gen(), s.keys.memSeen(), s.keys.memSafe(), s.keys.memInfo()}
 	args := []string{s.clockArg(), s.o.Instance, strconv.FormatInt(s.safePoint().Unix(), 10), s.o.Info, strconv.FormatInt(s.o.Horizon.Milliseconds(), 10)}
-	rep, err := s.call(ctx, s.background(), true, "beat", func(ctx context.Context) (Reply, error) {
+	rep, err := s.call(ctx, s.background(), true, "heartbeat", "beat", func(ctx context.Context) (Reply, error) {
 		return s.o.Conn.Run(ctx, s.scripts["beat"], keys, args)
 	})
 	if err != nil {
@@ -354,19 +449,96 @@ func (s *Shared) Beat(ctx context.Context) error {
 		clear(s.offered)
 		clear(s.noState)
 	}
+	first := !s.contacted
+	s.contacted = true
+	recheck := s.selfKnown && (!s.checked || b.digests > 1 || s.differing != "")
+	s.checked = true
 	s.mu.Unlock()
 	if changed {
 		s.changes.Add(1)
+		if s.o.Observer != nil {
+			s.o.Observer.StoreGeneration()
+		}
 		s.o.Logger.Warn("counter store restarted")
 	}
+	if first {
+		s.firstContact(ctx, b.members)
+	}
+	if recheck {
+		s.checkSettings(ctx, b.digests)
+	}
 	return nil
+}
+
+// firstContact writes the line that says the store was reached, and warns when it may evict keys: counters
+// that are evicted are counters that are lost (sprint 8.1, section 5.2).
+func (s *Shared) firstContact(ctx context.Context, members int) {
+	s.o.Logger.Info("counter store ready", "topology", s.o.Topology, "tls", s.o.TLS, "members", members)
+	r, err := s.doOp(ctx, "heartbeat", "CONFIG", "GET", "maxmemory-policy")
+	if err != nil || r.Kind != ReplyArray || len(r.Array) < 2 || r.Array[1].Kind != ReplyString {
+		return // a user that may not read the configuration: nothing is said
+	}
+	if p := r.Array[1].Str; p != "noeviction" && len(p) <= 32 && !strings.ContainsFunc(p, func(c rune) bool { return c != '-' && (c < 'a' || c > 'z') }) {
+		s.o.Logger.Warn("counter store may evict keys", "policy", p)
+	}
+}
+
+// checkSettings compares the installation settings the other members published with this instance's own
+// (sprint 8.1, section 5.14). It warns, once for each difference set, with the names of the keys and the
+// number of members that differ, never a value; the gauge is the number of keys. It never refuses anything.
+func (s *Shared) checkSettings(ctx context.Context, digests int) {
+	var names []string
+	differ := 0
+	if digests > 1 {
+		r, err := s.doOp(ctx, "heartbeat", "HGETALL", s.keys.memInfo())
+		if err != nil || r.Kind != ReplyArray {
+			return
+		}
+		set := map[string]struct{}{}
+		for i := 0; i+1 < len(r.Array); i += 2 {
+			if r.Array[i].Kind != ReplyString || r.Array[i+1].Kind != ReplyString || r.Array[i].Str == s.o.Instance {
+				continue
+			}
+			other, err := decodeMemberInfo(r.Array[i+1].Str)
+			if err != nil {
+				continue // another layout: nothing to compare
+			}
+			diff := false
+			for k, v := range s.selfInfo.fingerprint {
+				if other.fingerprint[k] != v {
+					set[k], diff = struct{}{}, true
+				}
+			}
+			for k := range other.fingerprint {
+				if _, ok := s.selfInfo.fingerprint[k]; !ok {
+					set[k], diff = struct{}{}, true
+				}
+			}
+			if diff {
+				differ++
+			}
+		}
+		for k := range set {
+			names = append(names, k)
+		}
+		slices.Sort(names)
+	}
+	s.mismatch.Store(int64(len(names)))
+	sig := strings.Join(names, ",")
+	s.mu.Lock()
+	warn := sig != s.differing && len(names) > 0
+	s.differing = sig
+	s.mu.Unlock()
+	if warn {
+		s.o.Logger.Warn("installation settings differ", "keys", names, "members", differ)
+	}
 }
 
 // Leave removes this instance from the members, at shutdown, after the ledger is flushed.
 func (s *Shared) Leave(ctx context.Context) error {
 	keys := []string{s.keys.gen(), s.keys.memSeen(), s.keys.memSafe(), s.keys.memInfo()}
 	args := []string{s.clockArg(), s.o.Instance}
-	rep, err := s.call(ctx, s.background(), true, "leave", func(ctx context.Context) (Reply, error) {
+	rep, err := s.call(ctx, s.background(), true, "heartbeat", "leave", func(ctx context.Context) (Reply, error) {
 		return s.o.Conn.Run(ctx, s.scripts["leave"], keys, args)
 	})
 	if err != nil {
@@ -384,6 +556,7 @@ func (s *Shared) Stats() SharedStats {
 		Expired:           s.expired.Load(),
 		Unreachable:       !s.br.allow(),
 		ModeChanges:       s.modeChanges.Load(),
+		SettingsMismatch:  int(s.mismatch.Load()),
 	}
 }
 
@@ -541,7 +714,11 @@ func (s *Shared) finish(ctx context.Context, mode string, res Reservation, actua
 		keys = append(keys, s.keys.limitKey(l))
 		args = append(args, sa...)
 	}
-	rep, err := s.run(ctx, "settle", keys, args)
+	op := "settle"
+	if mode == "r" {
+		op = "release"
+	}
+	rep, err := s.runOp(ctx, s.o.Timeout, op, "settle", keys, args)
 	if err != nil {
 		return err
 	}

@@ -852,6 +852,8 @@ var jobRows = map[string]string{
 	"eventJanitor":  "Event retention",
 	"deleter":       "Tenant deletion|Deletion",
 	"memory":        "Limit reconciler|Sweep of expired reservations",
+	"shared":        "Limit reconciler|Sweep of expired reservations", // limits.store.kind valkey: the heartbeat and the sweep
+	"fallback":      "Limit reconciler|Sweep of expired reservations", // limits.store.kind valkey: the sweep of the instance's own counters
 	"reconciler":    "Limit reconciler",
 	"writer":        "Ledger writer",
 	"events":        "Limit events|Event writer",

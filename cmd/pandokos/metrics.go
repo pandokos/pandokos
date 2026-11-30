@@ -112,11 +112,35 @@ func adminSource(h *admin.Handler) func() telemetry.AdminStats {
 	}
 }
 
-func limitsSource(m *limits.Memory, r *limits.Reconciler, e *limits.EventWriter, c *limits.RuleCache) func() telemetry.LimitsStats {
+// limitsView is what the metrics of the limits read of the counters this process holds: reservations and
+// counters in memory, and the reservations that expired. With the shared counter store they are the instance's
+// own counters, held while the store is unreachable, and the settles that wait for it (sprint 8.1, section 5.19).
+type limitsView struct {
+	reservations, counters, expired func() int64
+}
+
+// view is the limitsView of the counters of this process: those of m, or, with the shared store, those the
+// instance holds on its own.
+func (c *counterStore) view(m *limits.Memory) limitsView {
+	if c == nil {
+		return limitsView{
+			reservations: func() int64 { return int64(m.Outstanding()) },
+			counters:     func() int64 { return int64(m.Counters()) },
+			expired:      func() int64 { return m.Stats().Expired },
+		}
+	}
+	return limitsView{
+		reservations: func() int64 { st := c.fallback.Stats(); return int64(st.LocalHeld + st.Deferred) },
+		counters:     func() int64 { return int64(c.fallback.Stats().LocalCounters) },
+		expired:      func() int64 { return c.shared.Stats().Expired + c.fallback.Stats().LocalExpired },
+	}
+}
+
+func limitsSource(v limitsView, r *limits.Reconciler, e *limits.EventWriter, c *limits.RuleCache) func() telemetry.LimitsStats {
 	return func() telemetry.LimitsStats {
 		rs, es, cs := r.Stats(), e.Stats(), c.Stats()
 		return telemetry.LimitsStats{
-			Reservations: int64(m.Outstanding()), Counters: int64(m.Counters()), ReservationsExpired: m.Stats().Expired,
+			Reservations: v.reservations(), Counters: v.counters(), ReservationsExpired: v.expired(),
 			Reconciliations:   map[string]int64{"ok": rs.OK, "failed": rs.Failed},
 			ReconcileDuration: rs.LastDuration, LastCut: rs.LastCut,
 			Events:    map[string]int64{"recorded": es.Recorded, "dropped": es.Dropped, "failed": es.Failed},

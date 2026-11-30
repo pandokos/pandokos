@@ -51,14 +51,15 @@ type Fallback struct {
 	log *slog.Logger
 	now func() time.Time
 
-	mu       sync.Mutex
-	local    *Memory                      // this instance's own counters while the store is down; nil otherwise
-	last     map[counterKey]*list.Element // the last value read from the shared store for a period counter
-	lru      *list.List                   // of *lastValue, most recently used first
-	queue    *list.List                   // of deferred, in the order they were deferred
-	dropped  int64                        // deferred calls dropped since the last recovery
-	draining atomic.Bool                  // a drain is running
-	waiting  atomic.Int64                 // the length of queue, for the cheap check of kick
+	mu          sync.Mutex
+	local       *Memory                      // this instance's own counters while the store is down; nil otherwise
+	last        map[counterKey]*list.Element // the last value read from the shared store for a period counter
+	lru         *list.List                   // of *lastValue, most recently used first
+	queue       *list.List                   // of deferred, in the order they were deferred
+	dropped     int64                        // deferred calls dropped since the last recovery
+	expiredBase int64                        // reservations of the local counters that expired, before the ones now held
+	draining    atomic.Bool                  // a drain is running
+	waiting     atomic.Int64                 // the length of queue, for the cheap check of kick
 
 	sent, droppedTotal atomic.Int64
 }
@@ -95,7 +96,60 @@ func NewFallback(o FallbackOptions) (*Fallback, error) {
 		last: map[counterKey]*list.Element{}, lru: list.New(), queue: list.New()}
 	o.Shared.onMode(f.modeChanged)
 	o.Shared.onHealthy(f.kick)
+	o.Shared.deferredLen = func() int { return int(f.waiting.Load()) }
 	return f, nil
+}
+
+// told counts a deferred settle that was sent or dropped for the metrics.
+func (f *Fallback) told(result string) {
+	if f.sh.o.Observer != nil {
+		f.sh.o.Observer.StoreDeferred(result)
+	}
+}
+
+// skewNotReady is the clock skew at which the instance is not ready although the store is reachable: half the
+// margin of the horizon, so that a request is not counted in the wrong minute (sprint 8.1, section 5.6).
+const skewNotReady = time.Minute
+
+// Ready is the readiness check "counter-store" (sprint 8.1, section 5.13): it fails while the store is
+// unreachable and the policy is to refuse, so that a load balancer moves traffic to an instance that still
+// reaches it, and, in both behaviours, at a clock skew of 60 s or more.
+func (f *Fallback) Ready(context.Context) error {
+	if !f.o.Allow && !f.sh.br.allow() {
+		return errors.New("the counter store is unreachable")
+	}
+	if f.sh.Stats().ClockSkew.Abs() >= skewNotReady {
+		return errors.New("the clock differs from the counter store's by a minute or more")
+	}
+	return nil
+}
+
+// Run sweeps the expired reservations of this instance's own counters every second until ctx is done; the
+// shared store is swept by Shared.Run, under its lease.
+func (f *Fallback) Run(ctx context.Context) {
+	t := time.NewTicker(time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			f.sweepLocal(f.now())
+		}
+	}
+}
+
+// sweepLocal sweeps the local counters, when there are any, and drops them once nothing is left of them.
+func (f *Fallback) sweepLocal(now time.Time) int {
+	f.mu.Lock()
+	m := f.local
+	f.mu.Unlock()
+	if m == nil {
+		return 0
+	}
+	n := m.Sweep(now)
+	f.maybeDropLocal()
+	return n
 }
 
 // SetReconciler gives the Fallback the reconciler that loads period counters into the shared store.
@@ -111,20 +165,22 @@ func (f *Fallback) Degraded() bool { return f.o.Allow && !f.sh.br.allow() }
 
 // FallbackStats is a snapshot of a Fallback.
 type FallbackStats struct {
-	Degraded     bool
-	Deferred     int   // settles and releases waiting for the store
-	DeferredSent int64 // sent at recovery
-	DeferredLost int64 // dropped: the queue was full, or the reservation had expired
-	LocalHeld    int   // reservations taken from the instance's own counters and not ended
+	Degraded      bool
+	Deferred      int   // settles and releases waiting for the store
+	DeferredSent  int64 // sent at recovery
+	DeferredLost  int64 // dropped: the queue was full, or the reservation had expired
+	LocalHeld     int   // reservations taken from the instance's own counters and not ended
+	LocalCounters int   // counters of the instance's own, held while the store is unreachable
+	LocalExpired  int64 // reservations of the instance's own counters that expired
 }
 
 // Stats returns the counters.
 func (f *Fallback) Stats() FallbackStats {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	st := FallbackStats{Degraded: f.Degraded(), Deferred: f.queue.Len(), DeferredSent: f.sent.Load(), DeferredLost: f.droppedTotal.Load()}
+	st := FallbackStats{Degraded: f.Degraded(), Deferred: f.queue.Len(), DeferredSent: f.sent.Load(), DeferredLost: f.droppedTotal.Load(), LocalExpired: f.expiredBase}
 	if f.local != nil {
-		st.LocalHeld = f.local.Outstanding()
+		st.LocalHeld, st.LocalCounters, st.LocalExpired = f.local.Outstanding(), f.local.Counters(), st.LocalExpired+f.local.Stats().Expired
 	}
 	return st
 }
@@ -330,6 +386,7 @@ func (f *Fallback) maybeDropLocal() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.local != nil && f.local.Outstanding() == 0 {
+		f.expiredBase += f.local.Stats().Expired
 		f.local = nil
 	}
 }
@@ -342,6 +399,7 @@ func (f *Fallback) enqueue(res Reservation, mode string, actual Amounts) {
 	if f.queue.Len() >= maxDeferred {
 		f.dropped++
 		f.droppedTotal.Add(1)
+		f.told("dropped")
 		return
 	}
 	f.queue.PushBack(deferred{res: res, mode: mode, actual: actual})
@@ -389,6 +447,7 @@ func (f *Fallback) drain() {
 			f.mu.Lock()
 			f.dropped++
 			f.droppedTotal.Add(1)
+			f.told("dropped")
 			f.mu.Unlock()
 			continue
 		}
@@ -396,6 +455,7 @@ func (f *Fallback) drain() {
 		switch {
 		case err == nil || errors.Is(err, ErrNotOutstanding):
 			f.sent.Add(1)
+			f.told("sent")
 		case storeFailure(err):
 			f.mu.Lock()
 			f.queue.PushFront(d)
@@ -407,6 +467,7 @@ func (f *Fallback) drain() {
 			f.mu.Lock()
 			f.dropped++
 			f.droppedTotal.Add(1)
+			f.told("dropped")
 			f.mu.Unlock()
 		}
 	}
@@ -514,14 +575,7 @@ func (f *Fallback) Outstanding(ctx context.Context) (int, error) { return f.sh.O
 
 // Sweep releases the expired reservations of the shared store and of this instance's own counters.
 func (f *Fallback) Sweep(ctx context.Context, now time.Time) (int, error) {
-	f.mu.Lock()
-	m := f.local
-	f.mu.Unlock()
-	n := 0
-	if m != nil {
-		n = m.Sweep(now)
-		f.maybeDropLocal()
-	}
+	n := f.sweepLocal(now)
 	k, err := f.sh.Sweep(ctx, now)
 	if errors.Is(err, ErrStoreUnavailable) {
 		err = nil

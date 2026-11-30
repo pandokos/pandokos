@@ -23,7 +23,7 @@ func TestKeyRotationStepZero(t *testing.T) {
 	w.Boot("PANDOKOS_SHUTDOWN_READINESS_DELAY=1s")
 	old := w.DB.KEKFile(t)
 	next := vaulttest.Keys(t, 1)[0]
-	w.Inst.Canaries.Add(string(next.Secret.Reveal()))
+	w.Inst.Canaries.Add(next.Secret.Reveal())
 	a, b := w.AddTenant("rot-a"), w.AddTenant("rot-b")
 
 	var mu sync.Mutex

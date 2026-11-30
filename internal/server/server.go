@@ -384,6 +384,21 @@ func (s *Server) Serve(ctx context.Context) error {
 	start := time.Now()
 	s.logger.Info("shutdown started", "drain_timeout_ms", drain.Milliseconds())
 	s.health.SetDraining()
+	// shutdown.readiness_delay: /readyz already answers 503 and the listeners keep accepting, so that a load
+	// balancer that has not yet seen the failed check does not send new connections to a closed port (a second
+	// signal ends the process before this is over: the signal handler of serve restores the default).
+	if delay := time.Duration(s.cfg.Shutdown.ReadinessDelay); delay > 0 && failure == nil {
+		t := time.NewTimer(delay)
+		select {
+		case <-t.C:
+		case err := <-errc:
+			t.Stop()
+			remaining--
+			if err != nil && !errors.Is(err, http.ErrServerClosed) && failure == nil {
+				failure = fmt.Errorf("serve: %w", err)
+			}
+		}
+	}
 
 	drainCtx, cancel := context.WithTimeout(context.Background(), drain)
 	defer cancel()

@@ -82,7 +82,7 @@ var wantCatalogue = []want{
 	// Sprint 8.1, section 5.19: the counter store. The attribute values are closed lists; no tenant, no key.
 	{"M63", "pandokos.limits.store.calls", "C", "{call}", []string{"pandokos.store.operation", "pandokos.result"}, "pandokos_limits_store_calls_total"},
 	{"M64", "pandokos.limits.store.duration", "H", "s", []string{"pandokos.store.operation"}, "pandokos_limits_store_duration_seconds"},
-	{"M65", "pandokos.limits.store.degraded", "G", "1", nil, "pandokos_limits_store_degraded"},
+	{"M65", "pandokos.limits.store.degraded", "G", "1", nil, "pandokos_limits_store_degraded_ratio"},
 	{"M66", "pandokos.limits.store.mode_changes", "C", "{change}", []string{"pandokos.store.mode"}, "pandokos_limits_store_mode_changes_total"},
 	{"M67", "pandokos.limits.store.generation_changes", "C", "{change}", nil, "pandokos_limits_store_generation_changes_total"},
 	{"M68", "pandokos.limits.store.members", "G", "{instance}", nil, "pandokos_limits_store_members"},
@@ -241,6 +241,9 @@ func fullSources() telemetry.Sources {
 					{"unwrap", "rejected"}: 2, {"describe", "ok"}: 1, {"identify", "ok"}: 1, {"lookup", "ok"}: 1, {"renew", "ok"}: 3, {"login", "denied"}: 1},
 				Up: true, TokenExpires: true, TokenTTL: 90 * time.Second,
 			}
+		},
+		Store: func() telemetry.StoreStats {
+			return telemetry.StoreStats{Degraded: true, Members: 3, ClockSkew: 1500 * time.Millisecond, SettingsMismatch: 2}
 		},
 	}
 }

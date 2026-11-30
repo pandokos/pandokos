@@ -28,9 +28,19 @@ type recordLimit struct {
 // background is the wait of a call that no request waits for: max(1 s, 10 x Timeout).
 func (s *Shared) background() time.Duration { return max(time.Second, 10*s.o.Timeout) }
 
-// do sends one plain command within the wait of a background call.
+// do sends one plain command within the wait of a background call: a read of the state of a tenant or a
+// counter, which the metrics count as a load.
 func (s *Shared) do(ctx context.Context, cmd ...string) (Reply, error) {
-	return s.call(ctx, s.background(), false, cmd[0], func(ctx context.Context) (Reply, error) {
+	return s.doOp(ctx, "load", cmd...)
+}
+
+// doSweep is do for the commands of the sweep.
+func (s *Shared) doSweep(ctx context.Context, cmd ...string) (Reply, error) {
+	return s.doOp(ctx, "sweep", cmd...)
+}
+
+func (s *Shared) doOp(ctx context.Context, op string, cmd ...string) (Reply, error) {
+	return s.call(ctx, s.background(), false, op, cmd[0], func(ctx context.Context) (Reply, error) {
 		return s.o.Conn.Do(ctx, cmd...)
 	})
 }
@@ -38,7 +48,7 @@ func (s *Shared) do(ctx context.Context, cmd ...string) (Reply, error) {
 // Outstanding returns the number of reservations in the store that are not settled, released or expired:
 // the entries of exp of this prefix.
 func (s *Shared) Outstanding(ctx context.Context) (int, error) {
-	r, err := s.do(ctx, "ZCARD", s.keys.exp())
+	r, err := s.doSweep(ctx, "ZCARD", s.keys.exp())
 	if err != nil {
 		return 0, err
 	}
@@ -55,7 +65,7 @@ func (s *Shared) Sweep(ctx context.Context, now time.Time) (int, error) {
 	if ok, err := s.takeSweepLease(ctx); err != nil || !ok {
 		return 0, err
 	}
-	r, err := s.do(ctx, "ZRANGEBYSCORE", s.keys.exp(), "-inf", strconv.FormatInt(now.UnixMilli(), 10), "LIMIT", "0", strconv.Itoa(sweepBatch))
+	r, err := s.doSweep(ctx, "ZRANGEBYSCORE", s.keys.exp(), "-inf", strconv.FormatInt(now.UnixMilli(), 10), "LIMIT", "0", strconv.Itoa(sweepBatch))
 	if err != nil {
 		return 0, err
 	}
@@ -91,21 +101,21 @@ func (s *Shared) noteExpired(n int) {
 // takeSweepLease takes the sweeper's lease for this instance, or finds that it holds it already.
 func (s *Shared) takeSweepLease(ctx context.Context) (bool, error) {
 	lk, ms := s.keys.sweepLock(), strconv.FormatInt(sweepLease.Milliseconds(), 10)
-	r, err := s.do(ctx, "SET", lk, s.o.Instance, "NX", "PX", ms)
+	r, err := s.doSweep(ctx, "SET", lk, s.o.Instance, "NX", "PX", ms)
 	if err != nil {
 		return false, err
 	}
 	if r.Kind == ReplyString {
 		return true, nil
 	}
-	r, err = s.do(ctx, "GET", lk)
+	r, err = s.doSweep(ctx, "GET", lk)
 	if err != nil {
 		return false, err
 	}
 	if r.Kind != ReplyString || r.Str != s.o.Instance {
 		return false, nil
 	}
-	if _, err := s.do(ctx, "PEXPIRE", lk, ms); err != nil {
+	if _, err := s.doSweep(ctx, "PEXPIRE", lk, ms); err != nil {
 		return false, err
 	}
 	return true, nil
@@ -117,11 +127,11 @@ func (s *Shared) takeSweepLease(ctx context.Context) (bool, error) {
 func (s *Shared) expire(ctx context.Context, entry string) (bool, error) {
 	tn, id, ok := splitEntry(entry)
 	if !ok {
-		_, err := s.do(ctx, "ZREM", s.keys.exp(), entry) // not an entry of this layout: nobody could settle it
+		_, err := s.doSweep(ctx, "ZREM", s.keys.exp(), entry) // not an entry of this layout: nobody could settle it
 		return false, err
 	}
 	rec := s.keys.record(tn, id)
-	r, err := s.do(ctx, "HMGET", rec, "d", "L")
+	r, err := s.doSweep(ctx, "HMGET", rec, "d", "L")
 	if err != nil {
 		return false, err
 	}
@@ -129,7 +139,7 @@ func (s *Shared) expire(ctx context.Context, entry string) (bool, error) {
 		return false, malformed("hmget", "not two fields")
 	}
 	if r.Array[0].Kind != ReplyString || r.Array[1].Kind != ReplyString {
-		_, err := s.do(ctx, "ZREM", s.keys.exp(), entry)
+		_, err := s.doSweep(ctx, "ZREM", s.keys.exp(), entry)
 		return false, err
 	}
 	var ls []recordLimit
@@ -144,7 +154,7 @@ func (s *Shared) expire(ctx context.Context, entry string) (bool, error) {
 		keys = append(keys, l.Key)
 		args = append(args, l.Kind, l.Start, l.End, "0", "0")
 	}
-	rep, err := s.run(ctx, "settle", keys, args)
+	rep, err := s.runOp(ctx, s.o.Timeout, "sweep", "settle", keys, args)
 	if err != nil {
 		return false, err
 	}
@@ -161,10 +171,10 @@ func (s *Shared) expire(ctx context.Context, entry string) (bool, error) {
 		if err := d.end(); err != nil {
 			return false, err
 		}
-		if _, err := s.do(ctx, "ZREM", s.keys.exp(), entry); err != nil {
+		if _, err := s.doSweep(ctx, "ZREM", s.keys.exp(), entry); err != nil {
 			return false, err
 		}
-		_, err = s.do(ctx, "DEL", rec)
+		_, err = s.doSweep(ctx, "DEL", rec)
 		return false, err
 	}
 	return false, malformed("settle", "a status the script does not answer")
