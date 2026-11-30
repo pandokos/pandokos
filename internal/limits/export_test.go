@@ -8,3 +8,6 @@ import "time"
 func SetSharedClocks(s *Shared, instance, server func() time.Time) {
 	s.now, s.serverClock = instance, server
 }
+
+// CounterKey is the store key of the counter of l: a test deletes it to lose one key, as an eviction would.
+func CounterKey(s *Shared, l Limit) string { return s.keys.limitKey(l) }
