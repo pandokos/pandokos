@@ -246,7 +246,7 @@ less, keeps the generation. A change is the warning `counter store restarted` an
 | Rate windows | Start empty | A tenant can be admitted up to twice its rate in the minute of the loss |
 | Concurrency | Starts empty; requests in flight are not counted | Up to twice the limit until those requests end |
 | Period counters | Reloaded from the ledger at the tenant's next request | Requests in flight at the loss are missing until the cut passes them: at most the horizon plus the interval plus the minute of rounding (18 m 30 s with the defaults), then exact |
-| Reservations in flight | Their settle answers "not outstanding" and changes nothing | No double count: the ledger adds them at the fold |
+| Reservations in flight | Their settle answers "not outstanding"; the slot and the record of a finished request are freed at that settle (deferred settles free them at recovery), windows and period counters are left alone | No double count: the ledger adds them at the fold |
 
 Eviction, or a single key lost, is covered by the same rules: a missing period counter whose period began before the
 cut is loaded; one that began after is born empty and receives the ledger's figures at the next folds; a missing

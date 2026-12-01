@@ -69,7 +69,7 @@ that every property test describes.
     (D-11)
 11. **The fold by compare-and-set with a lease.** A fold adds a delta to a counter only if the counter's cut is the
     one the delta was computed from, and moves the cut in the same script, so two folds of one interval can never
-    count it twice, whatever happens to locks, clocks and processes. A lease per tenant avoids the duplicate work. A
+    count it twice, whatever happens to locks, clocks and processes. A counter behind the tenant's cut is brought forward from its own cut and never deleted. A lease per tenant avoids the duplicate work. A
     PostgreSQL advisory lock is not used: a session lock does not survive a pooler in transaction mode, a
     transaction lock would hold a connection of the worker pool, and a lock should fail with the thing it protects.
     (D-10)

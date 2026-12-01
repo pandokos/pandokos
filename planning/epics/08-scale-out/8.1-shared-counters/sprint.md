@@ -275,7 +275,9 @@ header, Go constants and this table together. Common rules:
   number out of range) is an error reply `PKERR <word>`: a defect, logged with its class, never
   retried.
 - A script that answers anything but `0` has changed nothing, except that `reserve` and `settle`
-  drop entries of a concurrency set that have expired and seconds of a window that have left.
+  drop entries of a concurrency set that have expired and seconds of a window that have left, and that `settle`
+  of a record of another generation (answer `[3]`) frees that record's concurrency slots and the record itself
+  (windows and period counters are left alone).
 - Amounts are integers below 2^53; a cost is two integers (§5.5).
 
 | Script | `KEYS` after `gen` | Does | Answers |
@@ -400,7 +402,7 @@ What a change of generation costs, stated in the guide:
 | Rate windows | Start empty | A tenant can be admitted up to twice its rate in the minute of the loss |
 | Concurrency | Starts empty; requests in flight are not counted | Up to twice the limit until those requests end |
 | Period counters | Reloaded: `base` from the ledger before the new cut, live minutes from the ledger after it | Requests in flight at the loss are missing until the cut passes them: at most horizon + interval + 1 minute (18 m 30 s with the defaults; the cut is rounded down to the minute, §13), then exact |
-| Reservations in flight | Their settle answers "not outstanding" and changes nothing | No double count: the ledger adds them at the fold |
+| Reservations in flight | Their settle answers "not outstanding", frees the slots and the record of a finished request, and leaves windows and period counters alone (deferred settles free them at recovery) | No double count: the ledger adds them at the fold |
 
 A generation change is the warning `counter store restarted` and the counter
 `pandokos.limits.store.generation_changes`, once per instance and change. The instance also forgets
@@ -515,7 +517,9 @@ decision 3). The design makes that impossible by construction and avoids the was
 - **Correctness: compare-and-set in the script.** `foldapply` adds a delta to a counter only if the
   counter's cut is the one the delta was computed from, and moves the cut in the same script. A
   second fold of the same interval finds another cut and changes nothing. `rebase` has the same
-  guard. This holds whatever happens to locks, clocks and processes.
+  guard. This holds whatever happens to locks, clocks and processes. A counter that is behind the tenant's
+  cut (created by an install or a reserve while a fold ran) is brought forward from its own cut, never deleted, and
+  the reconciler reads the ledger from the earliest of the tenant's cut and the cuts of its counters.
 - **Economy: a lease in Valkey, per tenant** (`P:{t}:lk`, 60 s, taken by `foldbegin`, returned by
   `foldend`, expiring by itself after a crash). An instance that does not get it skips the tenant.
 - **Why not a PostgreSQL advisory lock** (the alternative of decision 3): a session lock does not
@@ -1315,3 +1319,9 @@ operations a worker against 300, from the same seeds: sixty schedules take about
 scheduled workflow (`shared-schedules`, nightly, one leg for each property so that each finishes within the job's
 limit) with `PANDOKOS_TEST_FULL_SCHEDULES=1`; the variable is also the way to run them locally. The assertions are
 the same in both. No decision of the maintainer is changed.
+
+**Revision, 2026-12-01: review fixes to the fold and to the settle of another generation.** (1) A fold brings a counter that
+is behind the tenant's cut forward from its own cut instead of deleting it, and the reconciler reads ledger pieces from
+the earliest of the tenant's cut and the cuts of its counters (§5.10). (2) `settle` of a record of another generation
+answers `[3]` and now also frees that record's concurrency slots and the record itself; windows and period counters are
+untouched (§5.4, §5.12). The exception to "a script that answers anything but 0 has changed nothing" is stated in §5.4.
