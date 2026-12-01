@@ -194,7 +194,7 @@ var keyTable = []keyDef{
 		setString(func(c *Config) *string { return &c.Limits.Store.Valkey.KeyPrefix })),
 	def("limits.store.valkey.timeout", "duration", "100ms", "Time one reservation, settle or release waits for the counter store; 10ms to 5s",
 		setDuration(func(c *Config) *Duration { return &c.Limits.Store.Valkey.Timeout })),
-	def("limits.store.valkey.connect_timeout", "duration", "2s", "Time allowed to connect to the counter store; 100ms to 30s",
+	def("limits.store.valkey.connect_timeout", "duration", "2s", "Time allowed to connect to the counter store: the first contact at start, and each probe after a failure; 100ms to 30s",
 		setDuration(func(c *Config) *Duration { return &c.Limits.Store.Valkey.ConnectTimeout })),
 	def("upstream.connect_timeout", "duration", "10s", "TCP connect timeout, and separately TLS handshake timeout, towards the provider",
 		setDuration(func(c *Config) *Duration { return &c.Upstream.ConnectTimeout })),

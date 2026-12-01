@@ -526,8 +526,9 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, envi
 	srv.Health().AddCheck("ledger", writer.Ready)
 	if counters != nil {
 		srv.Health().AddCheck("counter-store", counters.fallback.Ready)
-		// One attempt, bounded by connect_timeout, before anything listens: an unreachable store does not stop the
-		// start, the breaker is open and the rules of limits.on_store_failure apply (sprint 8.1, section 5.13).
+		// One attempt (the first heartbeat and its reads), bounded by connect_timeout as a whole, before anything
+		// listens: an unreachable store does not stop the start, the breaker is open and the rules of
+		// limits.on_store_failure apply (sprint 8.1, section 5.13).
 		counters.connectOnce(ctx)
 	}
 	if cfg.Pricing.ImportAtStart {

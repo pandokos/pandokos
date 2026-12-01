@@ -80,8 +80,11 @@ that every property test describes.
 13. **Events.** Thresholds and `exhausted` events are decided in the instance from the script's answer and
     deduplicated by the table's unique key; there is no mark state in the store. (D-21)
 14. **The failing store.** Reserve, settle and release wait at most `limits.store.valkey.timeout` (100 ms). A breaker
-    per process opens after five consecutive failures by timeout or connection or a failed heartbeat, probes every
-    second, and closes after three successes and at least two seconds. `limits.on_store_failure: refuse` (the
+    per process opens after five consecutive failures by timeout or connection or a failed heartbeat, probes at most
+    once a second, and closes after three successes and at least two seconds. The first contact (the first
+    heartbeat and its reads) is one attempt bounded by `limits.store.valkey.connect_timeout`; afterwards a probe,
+    which may have to connect again, waits max(1 s, 10 x timeout, `connect_timeout`), and a heartbeat that follows
+    a successful one max(1 s, 10 x timeout). `limits.on_store_failure: refuse` (the
     default) answers `503 unavailable` to a request that has limits, and the instance is not ready. `allow`
     degrades to per-instance counters (`limits.Fallback`) seeded with the last value the instance read for each
     counter; a period limit with no value is not verified, and every admission is `unverified`; rate and

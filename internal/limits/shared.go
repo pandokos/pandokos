@@ -26,9 +26,10 @@ type SharedOptions struct {
 	// Timeout is the wait of reserve, settle and release; background calls get max(1 s, 10 x Timeout).
 	Timeout time.Duration
 	// ConnectTimeout bounds the first contact: every heartbeat until one has succeeded, which may have to dial
-	// (dial, TLS, AUTH and the script together). After a success, a heartbeat that follows a failed one or runs
-	// while the breaker is open (it may have to dial again) waits max(background wait, ConnectTimeout); one whose
-	// predecessor succeeded waits the background wait. Zero: the background wait alone.
+	// (dial, TLS, AUTH, the script and the reads that follow it, under one deadline). After a success, a
+	// heartbeat that follows a failed one or runs while the breaker is open (it may have to dial again) waits
+	// max(background wait, ConnectTimeout); one whose predecessor succeeded waits the background wait. Zero: the
+	// background wait alone.
 	ConnectTimeout time.Duration
 	// Info is the version and the settings fingerprint, published with the heartbeat.
 	Info string

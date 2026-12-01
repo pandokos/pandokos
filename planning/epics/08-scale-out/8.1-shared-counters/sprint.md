@@ -452,6 +452,7 @@ type SharedOptions struct {
     Events   EventSink
     Horizon  time.Duration
     Timeout  time.Duration    // of reserve, settle, release; background calls get max(1 s, 10 × Timeout)
+    ConnectTimeout time.Duration // the whole first contact; a heartbeat after a failure waits max(background, this) (§13)
     Info     string           // version and settings fingerprint, published with the heartbeat
     Pending  func() (time.Time, bool) // the ledger writer's oldest pending start
 }
@@ -560,7 +561,9 @@ every call that follows enforces at once; no timeout is set on the client, §13 
 `limits.store.valkey.timeout` (default 100 ms). A breaker per process keeps the mode from changing
 per request: it **opens** after 5 consecutive calls that failed by timeout or connection (not by a
 refusal or a script status), or when a heartbeat fails; while open no request waits for Valkey;
-a probe (`beat`) runs every second (each waits at most max(1 s, 10 x timeout)); it **closes** after 3 consecutive probes that succeeded and at
+a probe (`beat`) runs at most once a second (until a heartbeat has ever succeeded it waits `connect_timeout`, afterwards
+max(1 s, 10 x timeout, `connect_timeout`), since it may have to dial again: so against a store that accepts but does not
+answer each probe takes that long and the probes are slower); it **closes** after 3 consecutive probes that succeeded and at
 least 2 s open. Each change is one log line (`counter store unreachable`, error;
 `counter store reachable`, info, with the length of the outage) and one increment of
 `pandokos.limits.store.mode_changes`; `pandokos.limits.store.degraded` is 1 while open.
@@ -628,9 +631,12 @@ shared store itself holds (O-6).
   design) and the gauge and the log tell. It fails in both behaviours at a clock skew of 60 s or
   more (§5.6). O-5.
 - **Start.** `serve` does not exit when Valkey is unreachable at start: the breaker starts open
-  after one attempt bounded by `connect_timeout`, and the rules above apply. With the store
-  reachable, the first heartbeat registers the instance before the listeners accept, and the line
-  `counter store ready` gives topology, TLS and the number of members.
+  after one attempt bounded by `connect_timeout`, and the rules above apply. The attempt is the whole
+  first contact under one deadline: the heartbeat script and the reads that follow it (INFO memory,
+  the members' settings). With the store reachable, the first heartbeat registers the instance
+  before the listeners accept, and the line `counter store ready` gives topology, TLS and the number
+  of members; a read that the deadline cut is sent again with the next heartbeat (its warning comes
+  then).
 - **Stop.** Today a signal turns readiness to 503 and closes the listener at once; a load balancer
   that has not yet seen the failed check sends new connections to a closed port. New key
   **`shutdown.readiness_delay`** (duration, default `0s`, at most `60s`, scope `instance`): after
@@ -812,7 +818,7 @@ or a value of a setting):
 | `counter store unreachable` | error | `error_class`, `on_store_failure` | The breaker opened |
 | `counter store reachable` | info | `outage_ms`, `deferred` | It closed |
 | `counter store restarted` | warn | none | The generation changed |
-| `counter store may evict keys` | warn | `policy` | At first contact, a policy other than `noeviction` |
+| `counter store may evict keys` | warn | `policy` | At first contact (or the first heartbeat after it that INFO memory answers), a policy other than `noeviction` |
 | `clock differs from the counter store` | warn | `skew_ms` | Above 2 s, at most once a minute |
 | `limit reservations expired` | warn | `count` | A sweep released reservations |
 | `limit settles dropped` | warn | `count` | Deferred settles were dropped |
@@ -1335,8 +1341,15 @@ untouched (§5.4, §5.12). The exception to "a script that answers anything but 
 to the primary (`PipelineMultiplex -1`) instead of a pool: after an outage or a restart of the store it reconnects once and
 no stale connection fails on first use. The client carries no request timeout of its own (it would cap every call at
 `limits.store.valkey.timeout`); each call is bounded by `Shared`: the request path (reserve, settle, release) by
-`limits.store.valkey.timeout` (100 ms by default); the background calls (the sweep, loads, folds, heartbeats) by
-max(1 s, 10 x timeout), except that the first contact, until a heartbeat has succeeded once, waits
-`limits.store.valkey.connect_timeout` (2 s by default) since it may have to dial (TLS and AUTH included); every later
-heartbeat and probe waits max(1 s, 10 x timeout). Shared owns the deadline, so its expiry is a heartbeat failure. No
-decision of the maintainer is changed.
+`limits.store.valkey.timeout` (100 ms by default); the background calls (the sweep, loads, folds) by
+max(1 s, 10 x timeout), the background wait. The heartbeat (and the probe, which is a heartbeat) is bounded by this
+rule, which supersedes the earlier wordings of the same day: (1) the first contact, until a heartbeat has succeeded
+once, is one attempt under one deadline of `limits.store.valkey.connect_timeout` (2 s by default), the beat script and
+the reads that follow it (INFO memory, the members' settings) together, so that §5.13's one attempt is strictly
+bounded; a read cut by that deadline after the beat succeeded is not a failure and is sent again with the next
+heartbeat; (2) after a success, a heartbeat that follows a failed one or runs while the breaker is open, which may
+have to dial again, waits max(background wait, `connect_timeout`); (3) a heartbeat whose predecessor succeeded waits
+the background wait, so the breaker opens as fast as before. Shared owns every one of these deadlines, so the
+expiry of a beat is a heartbeat failure (a log, a metric, the breaker open). Against a store that accepts but does
+not answer, each probe takes up to max(background wait, `connect_timeout`), so the probes are at most one a second
+and slower then. No decision of the maintainer is changed.

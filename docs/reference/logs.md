@@ -414,7 +414,7 @@ The counter store lost its data (it restarted empty, or its generation was delet
 Level: warn
 Fields: `policy`
 
-At the first contact the eviction policy of the counter store is not `noeviction`: under memory pressure it may delete counters, which are then lost. Set `maxmemory-policy noeviction` and size the memory.
+At the first contact (or at the next heartbeat, when the store did not answer the read within `connect_timeout`) the eviction policy of the counter store is not `noeviction`: under memory pressure it may delete counters, which are then lost. Set `maxmemory-policy noeviction` and size the memory.
 
 ### `counter store heartbeat failed`
 

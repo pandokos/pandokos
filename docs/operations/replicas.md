@@ -54,7 +54,8 @@ tested and supported.
 
 - `maxmemory-policy noeviction`. A store that evicts keys resets a counter in silence; with `noeviction` a full
   store refuses the write instead, and `limits.on_store_failure` decides what the request gets. Any other policy
-  is the warning `counter store may evict keys` at first contact.
+  is the warning `counter store may evict keys` at first contact (or at the next heartbeat, if the store was too slow
+  to answer within `connect_timeout`).
 - Persistence is your choice, and **correctness never depends on it**. The reference runs with no persistence
   (`save ""`, `appendonly no`): nothing is lost that the ledger does not rebuild, and a restart from an old file
   is a case the product handles (section 6). Turning persistence on is harmless.
@@ -171,11 +172,15 @@ What is new is a store that can be unreachable, slow or back.
 **Timeout and breaker.** Reserve, settle and release wait at most `limits.store.valkey.timeout` (default 100 ms).
 A breaker per process keeps the mode from changing per request: it **opens** after 5 consecutive calls that failed
 by timeout or connection (not by a refusal or a script status), or when a heartbeat fails; while open no request
-waits for Valkey. A probe runs every second (one that does not answer waits at most max(1 s, 10 x timeout), so against a
-store that accepts but does not answer the probes are slower); the breaker **closes** after 3 consecutive successful probes and at
+waits for Valkey. A probe runs at most once a second. Until a heartbeat has ever succeeded it waits at most
+`limits.store.valkey.connect_timeout`; afterwards a probe, which may have to connect again, waits at most
+max(1 s, 10 x timeout, `connect_timeout`), while a heartbeat that follows a successful one waits max(1 s, 10 x timeout).
+Against a store that accepts but does not answer each probe takes that long, so the probes are slower than one a
+second. The breaker **closes** after 3 consecutive successful probes and at
 least 2 s open. Each change is one log line (`counter store unreachable`, `counter store reachable` with the length
 of the outage) and one increment of `pandokos.limits.store.mode_changes`; `pandokos.limits.store.degraded` is 1
-while the breaker is open. `serve` does not exit when Valkey is unreachable at start: the breaker starts open
+while the breaker is open. `serve` does not exit when Valkey is unreachable at start: it makes one attempt, the
+first heartbeat and the reads that follow it under one deadline of `connect_timeout`, then the breaker starts open
 and the rules below apply.
 
 **`refuse`** (the default). A request that has limits is refused with `503 unavailable` and `Retry-After`; nothing is

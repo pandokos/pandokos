@@ -66,8 +66,9 @@ func newCounterStore(o counterStoreOptions) (*counterStore, error) {
 		Addresses: v.Addresses, SentinelMaster: v.Sentinel.MasterName, Username: v.Username,
 		Password: v.Password, SentinelPassword: v.SentinelPassword, TLS: tlsConfig,
 		// No Timeout: the client must not cap every call at the request timeout. Shared bounds each call (the
-		// request path by limits.store.valkey.timeout, the background calls by max(1 s, 10 x timeout), the first
-		// contact by connect_timeout) and the dial by the connect timeout of the dialer.
+		// request path by limits.store.valkey.timeout, the background calls by max(1 s, 10 x timeout), the whole
+		// first contact by connect_timeout, a heartbeat after a failure by the larger of the two) and the dial by
+		// the connect timeout of the dialer.
 		ConnectTimeout: time.Duration(v.ConnectTimeout), Logger: o.Logger,
 	})
 	if err != nil {
@@ -100,9 +101,10 @@ func newCounterStore(o counterStoreOptions) (*counterStore, error) {
 	return &counterStore{client: client, shared: shared, fallback: fallback, observer: obs, connect: time.Duration(v.ConnectTimeout)}, nil
 }
 
-// connectOnce makes the one attempt, bounded by connect_timeout (by Beat, which waits for the first contact), that serve makes before it listens: the first
-// heartbeat registers this instance and writes "counter store ready"; a store that does not answer opens the
-// breaker (and writes "counter store unreachable"), and serve starts all the same (sprint 8.1, section 5.13).
+// connectOnce makes the one attempt that serve makes before it listens, bounded by connect_timeout: the first
+// heartbeat and the reads that follow it, under the one deadline Beat sets for the first contact. It registers
+// this instance and writes "counter store ready"; a store that does not answer opens the breaker (and writes
+// "counter store unreachable"), and serve starts all the same (sprint 8.1, section 5.13).
 func (c *counterStore) connectOnce(ctx context.Context) {
 	// No deadline of its own: Beat bounds the first contact by connect_timeout itself, and it is that deadline,
 	// not the caller's, that must expire the call for the failure to count (a caller's deadline reads as "gave up").
