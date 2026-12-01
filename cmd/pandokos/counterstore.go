@@ -100,13 +100,13 @@ func newCounterStore(o counterStoreOptions) (*counterStore, error) {
 	return &counterStore{client: client, shared: shared, fallback: fallback, observer: obs, connect: time.Duration(v.ConnectTimeout)}, nil
 }
 
-// connectOnce makes the one attempt, bounded by connect_timeout, that serve makes before it listens: the first
+// connectOnce makes the one attempt, bounded by connect_timeout (by Beat, which waits for the first contact), that serve makes before it listens: the first
 // heartbeat registers this instance and writes "counter store ready"; a store that does not answer opens the
 // breaker (and writes "counter store unreachable"), and serve starts all the same (sprint 8.1, section 5.13).
 func (c *counterStore) connectOnce(ctx context.Context) {
-	cctx, cancel := context.WithTimeout(ctx, c.connect)
-	defer cancel()
-	_ = c.shared.Beat(cctx) // a failure opened the breaker and was logged
+	// No deadline of its own: Beat bounds the first contact by connect_timeout itself, and it is that deadline,
+	// not the caller's, that must expire the call for the failure to count (a caller's deadline reads as "gave up").
+	_ = c.shared.Beat(ctx) // a failure opened the breaker and was logged
 }
 
 // leave removes this instance from the members and closes the connection: the last thing serve does with the

@@ -1336,6 +1336,8 @@ to the primary (`PipelineMultiplex -1`) instead of a pool: after an outage or a 
 no stale connection fails on first use. The client carries no request timeout of its own (it would cap every call at
 `limits.store.valkey.timeout`); each call is bounded by `Shared`: the request path (reserve, settle, release) by
 `limits.store.valkey.timeout` (100 ms by default); the background calls (the sweep, loads, folds, heartbeats) by
-max(1 s, 10 x timeout); and the first contact, and the first heartbeat after a failed one, which have to dial (TLS and
-AUTH included), by max(that wait, `limits.store.valkey.connect_timeout`) (2 s by default). No decision of the
-maintainer is changed.
+max(1 s, 10 x timeout); and every heartbeat until one succeeds (the first contact, and the probes after a failed
+heartbeat), which may have to dial (TLS and AUTH included), by max(that wait,
+`limits.store.valkey.connect_timeout`) (2 s by default). With a store that accepts but does not answer, each such
+probe holds the Run loop up to that wait, so probes are then not one per second. No decision of the maintainer is
+changed.

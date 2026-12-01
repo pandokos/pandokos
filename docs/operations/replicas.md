@@ -171,7 +171,8 @@ What is new is a store that can be unreachable, slow or back.
 **Timeout and breaker.** Reserve, settle and release wait at most `limits.store.valkey.timeout` (default 100 ms).
 A breaker per process keeps the mode from changing per request: it **opens** after 5 consecutive calls that failed
 by timeout or connection (not by a refusal or a script status), or when a heartbeat fails; while open no request
-waits for Valkey. A probe runs every second; the breaker **closes** after 3 consecutive successful probes and at
+waits for Valkey. A probe runs every second (a store that accepts but does not answer holds each probe up to
+`limits.store.valkey.connect_timeout`, so they are then slower); the breaker **closes** after 3 consecutive successful probes and at
 least 2 s open. Each change is one log line (`counter store unreachable`, `counter store reachable` with the length
 of the outage) and one increment of `pandokos.limits.store.mode_changes`; `pandokos.limits.store.degraded` is 1
 while the breaker is open. `serve` does not exit when Valkey is unreachable at start: the breaker starts open

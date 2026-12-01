@@ -25,8 +25,10 @@ type SharedOptions struct {
 	Horizon  time.Duration
 	// Timeout is the wait of reserve, settle and release; background calls get max(1 s, 10 x Timeout).
 	Timeout time.Duration
-	// ConnectTimeout bounds the heartbeat that has to dial (the first contact, and the first one after a failed
-	// heartbeat): dial, TLS, AUTH and the script together get max(background wait, ConnectTimeout). Zero: the
+	// ConnectTimeout bounds every heartbeat until one succeeds (the first contact, and the probes after a failed
+	// heartbeat), which may have to dial: dial, TLS, AUTH and the script together get max(background wait,
+	// ConnectTimeout). With a store that accepts but does not answer each probe holds the Run loop up to that
+	// wait, so the probes are then not one per second. Zero: the
 	// background wait alone.
 	ConnectTimeout time.Duration
 	// Info is the version and the settings fingerprint, published with the heartbeat.
@@ -410,7 +412,9 @@ func (s *Shared) safePoint() time.Time {
 const skewWarning = 2 * time.Second
 
 // beatWait is the wait of a heartbeat: a background call's, or connect_timeout when the connection may have to
-// be made (the first contact, or after a heartbeat that failed).
+// be made: every heartbeat until one succeeds (the first contact, and the probes after a failed heartbeat; the
+// reconciler's Beat in that state too). Against a store that accepts but does not answer, each such probe
+// holds the Run loop up to that wait, so probes are then not one per second.
 func (s *Shared) beatWait() time.Duration {
 	if s.heartbeat.Load() != 1 {
 		return max(s.background(), s.o.ConnectTimeout)
