@@ -91,9 +91,26 @@ func (r *Refresher) once(ctx context.Context) {
 		return
 	}
 	src.Data = data
-	rep, err := Import(ctx, r.DB, src, ImportOptions{Actor: actor, Now: now})
+	// The test above ran before the download and outside the import lock: another instance may have
+	// imported in the meantime. The same test runs again under the lock, where it is the one that
+	// counts, so that N instances leave the rows one instance leaves.
+	check := func(ctx context.Context, q *queries.Queries) (string, error) {
+		h, err := q.PriceImportHistory(ctx, queries.PriceImportHistoryParams{Digest: "", Since: time.Unix(0, 0).UTC()})
+		if err != nil {
+			return "", err
+		}
+		if now().Sub(h.LastRemote) < r.Interval/2 {
+			return "recent_remote", nil
+		}
+		return "", nil
+	}
+	rep, reason, err := runImport(ctx, r.DB, src, ImportOptions{Actor: actor, Now: now}, check)
 	if err != nil {
 		fail(err)
+		return
+	}
+	if reason != "" {
+		r.Logger.Info("price import skipped", "source", SourceRemote, "reason", reason)
 		return
 	}
 	logImported(r.Logger, SourceRemote, rep, started)

@@ -109,3 +109,28 @@ others; each is tried again at its next tick.
 | Deletion | The tenant stays suspended or `deleting`; nothing is half done | The step that failed changed nothing; the row says where the deletion is | `tenant deletion failing` | `pandokos.tenant_deletion.steps`, `pandokos.tenant_deletion.open` | The step is tried again every `tenant_deletion.interval`; `tenant deletion recovered` | `TestDeleterDatabaseOutage`, `TestDeleterCrashResume` |
 | Re-wrap | Nothing: every credential keeps opening, the old version stays `retiring` and its key (the key file, or the version in the key service) is still needed at start | A tenant whose data key does not unwrap keeps its old version; the others go on | `key rewrap failing` | `pandokos.vault.rewraps`, `pandokos.vault.kek.versions` | The next pass; `key rotation complete` when none is left | `TestRewrapFailureAndResume`, `TestRewrapAcrossProviders` |
 | Price refresh | Nothing (section 5) | The prices in force are kept | `price import failed`, `price import skipped` | none | The next interval | `TestPriceRefresh` |
+
+## 6a. The jobs of the worker with several instances
+
+Identical replicas each run every role; there is no roles key. Every goroutine `serve` starts is a row here, with
+what makes `N` instances leave the rows one instance leaves.
+
+| Job | With several instances | Test |
+|---|---|---|
+| Ledger writer | One buffer per instance; rows are inserted, never updated; a request has one record, written by the instance that served it | `TestShutdownRecordsEverything`, `TestLimitsAsOneInstance` |
+| Partitions | The function takes a transaction advisory lock and creates a partition only if it does not exist | `TestPartitionerTwoInstances` |
+| Usage rollup | A state row per tenant is locked for the pass | `TestRollupAtomicAndConcurrent` |
+| Retention (usage, audit) | Deletes by range inside definer functions that lock the chain's anchor; a second run finds nothing | `TestRetentionTwoInstances` |
+| Tenant deletion | The `tenant_deletion` row is locked for each step; a step is idempotent | `TestDeleterTwoInstances`, `TestDeleterCrashResume` |
+| Re-wrap | The data keys are locked `FOR UPDATE` per tenant; a re-wrapped key no longer matches | `TestRewrapTwoInstances` |
+| Event relay | Leases per destination, `SKIP LOCKED`, the cursor moved in the delivery's transaction | `TestRelayTwoWorkers`, `TestRelayCrashMidDelivery` |
+| Event retention | Deletes by age; a second run finds nothing | `TestJanitorTwoInstances` |
+| Price refresh | The import takes a transaction advisory lock and, under it, repeats the test that skips a run: at start, an import of the same digest or a newer file or remote import exists; at a refresh, a remote import younger than half the interval exists. The test before the download is only a shortcut | `TestRefreshTwoInstances` |
+| Purge of sessions | Deletes by expiry; a second run finds nothing | `TestPurgeTwoInstances` |
+| Unlimited-traffic audit | One row per tenant and day by a unique key | `TestUnlimitedAuditorTwoInstances` |
+| Limit events | One row per rule, period, kind and percent by a unique key | `TestSharedEvents` |
+| Limit reconciler | Loading leaves an existing counter alone and never installs behind the tenant's cut; the fold and the rebase are compare-and-set per counter, under a lease per tenant | `TestSharedInstallRace`, `TestSharedFoldOnce`, `TestSharedRebase` |
+| Sweep of expired reservations | A lease; settling is idempotent by reservation ID | `TestSharedExpiry` |
+| Notification listener | Per instance by design: each hears every notification | `TestRevocationAcrossReplicas`, `TestCacheInvalidationAcrossReplicas` |
+| Key service token renewal | Per instance: each holds its own token | none needed (each instance holds its own token) |
+| Bootstrap-key warning | Read-only; each instance logs | none needed (stated) |

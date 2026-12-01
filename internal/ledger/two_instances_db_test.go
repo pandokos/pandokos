@@ -31,10 +31,11 @@ func TestPartitionerTwoInstances(t *testing.T) {
 		}
 		return n
 	}
+	// IF EXISTS: a template database migrated before a month boundary has the partitions of its own date.
 	prepare := func() *dbtest.Database {
 		d := dbtest.NewMigrated(t)
 		for _, name := range missing {
-			if _, err := d.Super(t).Exec(ctx30(t), "DROP TABLE pandokos."+name); err != nil {
+			if _, err := d.Super(t).Exec(ctx30(t), "DROP TABLE IF EXISTS pandokos."+name); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -56,7 +57,7 @@ func TestPartitionerTwoInstances(t *testing.T) {
 		}
 		if round < 9 {
 			for _, name := range missing {
-				if _, err := two.Super(t).Exec(ctx30(t), "DROP TABLE pandokos."+name); err != nil {
+				if _, err := two.Super(t).Exec(ctx30(t), "DROP TABLE IF EXISTS pandokos."+name); err != nil {
 					t.Fatal(err)
 				}
 			}

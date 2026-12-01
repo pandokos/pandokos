@@ -114,6 +114,14 @@ func (r *rig) counted(i int) int64 {
 	return a.N
 }
 
+// storeEmpty reports whether the store answered and holds no reservation. Unlike Real.Outstanding, which
+// reads 0 when the store cannot be reached, an unreachable store (the breaker still open after a cut) is
+// not empty: the check must not pass before the store is in use again.
+func (r *rig) storeEmpty() bool {
+	n, err := r.reals[0].Store.Outstanding(context.Background())
+	return err == nil && n == 0
+}
+
 func (r *rig) ledgerCount() int64 {
 	r.t.Helper()
 	l := r.counter()
@@ -229,7 +237,7 @@ func TestStoreDownBeforeSettle(t *testing.T) {
 				}
 				return false
 			})
-			r.waitFor(5*time.Second, "no reservation outstanding", func() bool { return r.reals[0].Outstanding() == 0 })
+			r.waitFor(30*time.Second, "the store to answer and hold no reservation", r.storeEmpty)
 			r.d.SeedUsage(t, r.tn, dbtest.UsageRow{StartedAt: time.Now().Add(-time.Second), PrincipalID: rigSA1, KeyID: "key-1", InputTokens: 20})
 			if n := r.counted(0); n != 1 {
 				t.Errorf("the request counts %d in the period counter, want it settled once (1)", n)
@@ -254,8 +262,8 @@ func TestStoreDownBeforeSettle(t *testing.T) {
 				}
 				return false
 			})
-			r.reals[0].Sweep()
-			r.waitFor(10*time.Second, "the expired reservation to be released", func() bool { return r.reals[0].Outstanding() == 0 })
+			// A sweep while the breaker is still open reaches nothing: sweep again until the store answers.
+			r.waitFor(15*time.Second, "the expired reservation to be released", func() bool { r.reals[0].Sweep(); return r.storeEmpty() })
 			if n := r.counted(0); n != 0 {
 				t.Errorf("the period counter holds %d after an expiry with no settle: nothing was recorded, so 0; never a double count", n)
 			}
@@ -266,7 +274,8 @@ func TestStoreDownBeforeSettle(t *testing.T) {
 // TestStoreSlow is T-1180: row 3: the call returns within the timeout plus 50 ms; the breaker opens; the
 // reserve whose answer was lost is released.
 func TestStoreSlow(t *testing.T) {
-	t.Parallel()
+	// Not parallel: it asserts wall-clock bounds, and the other tests of the package, which keep the CPU
+	// busy under -race, do not run while a test that is not parallel does.
 	const timeout = 200 * time.Millisecond
 	r := newRig(t, rigOpts{failure: "refuse", rules: []limits.Rule{periodRule("r-conc", limits.ConcurrentRequests, 1, "", "", "")}, ttl: time.Hour, timeo: timeout})
 	if res, ref, _, err := r.reserve(0, "warm"); err != nil || ref != nil {
@@ -284,9 +293,13 @@ func TestStoreSlow(t *testing.T) {
 	if err == nil || res != nil {
 		t.Fatalf("a call past the timeout: reservation %v, error %v", res, err)
 	}
-	for range 5 {
+	// More calls fail until the breaker opens. Five consecutive failures open it, but the queued release of
+	// the lost reserve is a background call, which waits ten times longer and may succeed against a store
+	// that answers late: that ends a run of failures, so the number of calls it takes is not fixed.
+	r.waitFor(30*time.Second, "the breaker to open", func() bool {
 		_, _, _, _ = r.reserve(0, "slow-again")
-	}
+		return r.reals[0].Shared.Stats().Unreachable
+	})
 	start = time.Now()
 	if _, _, _, err := r.reserve(0, "fast-fail"); err == nil || time.Since(start) > 30*time.Millisecond {
 		t.Errorf("with the breaker open the call took %v, error %v: it must fail fast", time.Since(start), err)
