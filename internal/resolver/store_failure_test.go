@@ -407,12 +407,21 @@ func TestStoreRecoveryNoDoubleCount(t *testing.T) {
 	}
 	before := r.counted(0) // what the shared counter holds before the outage: the 30 requests
 	r.proxy.Set(valkeytest.Cut)
-	outage := 0
+	// The outage must be shorter than the store's generation (15 s without a heartbeat): longer, the store
+	// has lost its data as far as the instances can tell, and they rebuild the counters from the ledger (T-1183).
+	// The requests are made together so that a loaded machine does not make it long.
+	var admitted atomic.Int32
 	for i := range 45 {
-		if r.served(i%3, "out-"+strconv.Itoa(i)) {
-			outage++
-		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if ok, _ := r.serve(i%3, "out-"+strconv.Itoa(i)); ok {
+				admitted.Add(1)
+			}
+		}()
 	}
+	wg.Wait()
+	outage := int(admitted.Load())
 	if outage != 45 {
 		t.Fatalf("%d of 45 requests were admitted during the outage, want all: allow serves from the instance's own counters", outage)
 	}
