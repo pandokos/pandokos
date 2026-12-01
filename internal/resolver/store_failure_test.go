@@ -65,6 +65,11 @@ func newRig(t *testing.T, o rigOpts) *rig {
 			Shared: r.srv, Proxy: r.proxy, Instance: "rig-" + strconv.Itoa(i), TTL: o.ttl, Timeout: o.timeo,
 		}))
 	}
+	// The rig reads the tenant's counter of the current day (counter): a test that ran across midnight would
+	// read the new day's, which no request created. Near the end of the day, the rig starts in the next one.
+	if left := time.Until(r.counter().Period.End); left < 3*time.Minute {
+		time.Sleep(left + time.Second)
+	}
 	return r
 }
 
@@ -89,13 +94,20 @@ func (r *rig) reserveOther(i int, id string) (gateway.Reservation, *gateway.Limi
 // served makes one request and its record: reserve, settle, and a usage row in the ledger.
 func (r *rig) served(i int, id string) bool {
 	r.t.Helper()
-	res, ref, _, err := r.reserve(i, id)
+	ok, _ := r.serve(i, id)
+	return ok
+}
+
+// serve is served that also returns the state of the admission.
+func (r *rig) serve(i int, id string) (bool, gateway.LimitState) {
+	r.t.Helper()
+	res, ref, state, err := r.reserve(i, id)
 	if err != nil || ref != nil {
-		return false
+		return false, state
 	}
 	res.Settle(gateway.LimitUsage{Tokens: 20})
 	r.d.SeedUsage(r.t, r.tn, dbtest.UsageRow{StartedAt: time.Now().Add(-time.Millisecond), PrincipalID: rigSA1, KeyID: "key-1", InputTokens: 20})
-	return true
+	return true, state
 }
 
 // counter is the daily request counter of the tenant as the stores see it.
@@ -395,31 +407,48 @@ func TestStoreRecoveryNoDoubleCount(t *testing.T) {
 	r.waitFor(30*time.Second, "the three stores to be used again", func() bool {
 		for i := range 3 {
 			res, ref, state, err := r.reserve(i, "probe")
+			if res != nil { // ended at once, also when the instance admitted it from its own counters
+				res.Release()
+			}
 			if err != nil || ref != nil || state != gateway.LimitStateLimited {
 				return false
 			}
-			res.Release()
 		}
 		return true
 	})
+	// The store's client has several connections; one the cut closed is found broken only at its first use
+	// after recovery, and that call fails (a write is never sent twice). With allow, that request is served
+	// from the instance's own counters, unverified, like those of the outage: it is in the ledger, not in the
+	// shared counter, until the cut passes it (sprint 8.1, section 5.12).
+	limited, degraded := 0, 0
 	for i := range 20 {
-		if !r.served(i%3, "post-"+strconv.Itoa(i)) {
+		ok, state := r.serve(i%3, "post-"+strconv.Itoa(i))
+		switch {
+		case !ok:
 			t.Fatalf("request %d was not admitted after recovery", i)
+		case state == gateway.LimitStateLimited:
+			limited++
+		case state == gateway.LimitStateUnverified:
+			degraded++
+		default:
+			t.Fatalf("request %d after recovery: state %v", i, state)
 		}
 	}
 	// Meanwhile: nothing counted locally was written to the store, so the counter holds what it held plus what
-	// was reserved since it came back; and so it is never above the ledger, and below it by at most what the
-	// outage admitted.
+	// the shared store reserved since it came back; and so it is never above the ledger, and below it by at
+	// most what the instances admitted from their own counters.
 	for _, i := range []int{0, 1, 2} {
-		if n := r.counted(i); n != before+20 {
-			t.Errorf("right after recovery instance %d counts %d, want %d (before the outage) + 20 (after): a local count must never be pushed", i, n, before)
+		if n := r.counted(i); n != before+int64(limited) {
+			t.Errorf("right after recovery instance %d counts %d, want %d (before the outage) + %d (reserved in the shared store after it; %d more were served from an instance's own counters): a local count must never be pushed", i, n, before, limited, degraded)
 		}
-		if n, want := r.counted(i), r.ledgerCount(); n > want || n < want-int64(outage) {
-			t.Errorf("right after recovery instance %d counts %d, the ledger holds %d: the undercount may be at most the %d admitted during the outage", i, n, want, outage)
+		if n, want := r.counted(i), r.ledgerCount(); n > want || n < want-int64(outage+degraded) {
+			t.Errorf("right after recovery instance %d counts %d, the ledger holds %d: the undercount may be at most the %d admitted during the outage and the %d after it from an instance's own counters", i, n, want, outage, degraded)
 		}
 	}
-	// After the horizon and an interval, with the cut past the last request, every counter is the ledger.
-	r.waitFor(60*time.Second, "every counter to equal the ledger", func() bool {
+	// After the horizon and an interval, with the cut past the last request, every counter is the ledger. The
+	// cut is floored to the minute: it passes the last request at most a minute, the horizon and an interval
+	// after it.
+	r.waitFor(2*time.Minute, "every counter to equal the ledger", func() bool {
 		r.tick()
 		want := r.ledgerCount()
 		for i := range 3 {
