@@ -217,6 +217,20 @@ if now_s * 1000 > now then
 end
 
 -- window_count: the sum of the seconds still counted (those after now_s - 61), dropping the ones that left.
+-- put writes a pair into the fields f (whole) and fr (remainder) of the hash k; a zero is no field (as in settle).
+local function put(k, f, fr, a, r)
+  if a ~= 0 or r ~= 0 then
+    redis.call('HSET', k, f, a)
+    if r ~= 0 then
+      redis.call('HSET', k, fr, r)
+    else
+      redis.call('HDEL', k, fr)
+    end
+  else
+    redis.call('HDEL', k, f, fr)
+  end
+end
+
 local function window_count(k)
   local flat = redis.call('HGETALL', k)
   local total = 0
@@ -396,18 +410,8 @@ for i = 1, n do
     if la > MAXINT or ra > MAXINT then
       return redis.error_reply('PKERR range')
     end
-    if la ~= 0 or lr ~= 0 then
-      redis.call('HSET', k, lf, la)
-      if lr ~= 0 then
-        redis.call('HSET', k, lrf, lr)
-      end
-    end
-    if ra ~= 0 or rr ~= 0 then
-      redis.call('HSET', k, rf, ra)
-      if rr ~= 0 then
-        redis.call('HSET', k, rrf, rr)
-      end
-    end
+    put(k, lf, lrf, la, lr)
+    put(k, rf, rrf, ra, rr)
     redis.call('HINCRBY', k, 'o', 1)
     redis.call('PEXPIRE', k, math.max(ends[i] * 1000 - now, 0) + PERIOD_GRACE)
     local ca, cr = cadd(counted_a[i], counted_r[i], amounts[i], rems[i])
