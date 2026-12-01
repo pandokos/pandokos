@@ -68,6 +68,11 @@ func (c *Client) clientOption() libvalkey.ClientOption {
 		TLSConfig:    o.TLS,
 		DisableCache: true,
 		DisableRetry: true,
+		// One pipelined connection, not the library's four: a connection that an outage closed is found broken
+		// at its first use, and that call fails (a write is never sent twice). With one connection the first
+		// heartbeat after the outage is that call, and the breaker closes only when a heartbeat has succeeded, so
+		// no request is spent finding out (sprint 8.1, section 5.12: back after an outage, the store enforces at once).
+		PipelineMultiplex: -1,
 		// A single primary (or the one Sentinel names): Cluster is not supported, and the client
 		// must not probe for it.
 		ForceSingleClient: o.SentinelMaster == "",

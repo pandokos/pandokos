@@ -213,11 +213,9 @@ and is sent when the breaker closes; settle is idempotent by reservation ID, so 
 Without it a blip of a second would leave every slot in flight taken for the whole reservation lifetime. An entry
 dropped is counted (`pandokos.limits.store.deferred`) and, once per recovery, logged (`limit settles dropped`).
 
-**What to expect after the store comes back.** The client keeps connections open. After an outage or a restart of
-Valkey the first use of each connection that went stale can fail once: under `refuse` that request is a `503`,
-under `allow` it is admitted unverified from the instance's own counters and folded later, within the bounds above.
-It is a few requests per instance, not a continuing failure; the breaker and the probes bring the instance back
-as soon as a call succeeds.
+**What to expect after the store comes back.** The client keeps one connection to the store. After an outage or a
+restart of Valkey the breaker closes only when a call on that connection has succeeded, so the instance enforces at
+once: no request is spent finding out that a connection went stale.
 
 **What to alert on.**
 

@@ -638,7 +638,7 @@ returns an error:
   reached: `refuse` answers `503 unavailable` to requests that have limits and takes the instance out of
   readiness; `allow` counts on per-instance counters seeded with the last value read from the store, admits
   unverified what it has no value for, and pushes nothing back on recovery. The bounds (the factor *N*, the
-  undercount window of 18 m 30 s with the defaults, the first failures after recovery) are in the
+  undercount window of 18 m 30 s with the defaults) are in the
   [replicas guide](replicas.md#5-when-the-store-fails) and the rows in the
   [failure reference](../reference/failure-behaviour.md#1a-the-counter-store).
 - What `allow` admits is in the ledger, so the counters include it once they can be read again.
