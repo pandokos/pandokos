@@ -1088,7 +1088,7 @@ from T-1147 and T-R103.
 | T-1208 | `compose.TestReplicasStreaming` | C | For each: the chunks of a stream arrive with the provider's gaps (the first long before the last); a silent gap of 45 s survives; a client that leaves cancels the provider's request | OPS-03 |
 | T-1209 | `compose.TestReplicasLimits` | C | For each: request rate and concurrency exact through the load balancer; all three replicas served requests (their request lines); consecutive requests on one client connection reach more than one replica | LIM-10, OPS-03 |
 | T-1210 | `compose.TestReplicasHealthAndDrain` | C | For each: a replica killed gets no request after 2 failed checks and only its requests in flight fail; a replica stopped gracefully fails none; started again it serves | OPS-03, OPS-12 |
-| T-1211 | `compose.TestReplicasAdminFrontend` | C | For each: the administration API answers on its entry point only; that entry point is on the internal network only; the audit row of a sign-in carries the client's address, not the load balancer's | OPS-03 |
+| T-1211 | `compose.TestReplicasAdminFrontend` | C | For each: the administration API answers on its entry point only; that entry point is on the internal network only; sign-in works through the load balancer (no audit row stores an address: the client's address is only the throttle source, see the revision of 2026-12-01 in section 13) | OPS-03 |
 | T-1212 | `compose.TestReplicasRevocation` | C | For each: a key revoked through the administration entry point is refused through the inference one by every replica within 2 s | OPS-14 |
 | T-1213 | `compose.TestReplicasCanary` | C | For each: no secret in the output of any container, the load balancer's included | VLT-14 |
 | T-1214 | `drill.TestRestoreWithCounterStore` | X | §5.21 case R1, in both forms | OPS-10 |
@@ -1370,3 +1370,9 @@ a value, so a key that is not of scope `installation`, a `password_file` key and
 the maintainer is changed.
 
 **Revision, 2026-12-01: the skew is an interval.** The server reads its time somewhere within the heartbeat's call (a heartbeat that had to dial, near the end), so the estimate, taken at the middle of the round trip, is within half the round trip of the true skew. Every successful heartbeat sets the gauge to the estimate. Each threshold (the warning at 2 s, not ready at 60 s) is decided on the interval: wholly beyond it, warn / not ready; wholly within it, clear; straddling it, the previous decision stays, and on first contact, with none, straddling counts as within (no warning, ready). A slow heartbeat is not skipped: against a store that always answers in seconds an instance minutes off is still taken out, and brought back once its clock is fixed. No decision of the maintainer is changed.
+
+**Revision, 2026-12-01: T-1211 and the client's address.** T-1211 said that the audit row of a sign-in carries the
+client's address. No audit row stores an address (data-model.md); the address taken from `X-Forwarded-For` through the
+trusted proxies is only the source of the sign-in throttle. The case keeps its other checks; that the throttle sees the
+client's address through the load balancer is not tested in Compose (it would need a second client in a container) and
+rests on the unit tests of the trusted-proxies parsing. No decision of the maintainer is changed.
