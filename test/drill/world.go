@@ -132,6 +132,9 @@ type RestoreSpec struct {
 	On       string // Target (default) or TargetNext
 	Keys     KeyCase
 	Reading  string // K2: "current" (the current key as key_file) or "old" (the old key as key_file)
+	// CounterStep, when set, runs step 4.4a of the guide: after the keys (4.4) and the checks of the database,
+	// before the instance starts (4.5).
+	CounterStep func()
 }
 
 // World is the world of one case: the Compose project, the installation on the source server, four

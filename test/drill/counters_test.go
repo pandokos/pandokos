@@ -56,10 +56,8 @@ func TestRestoreWithCounterStore(t *testing.T) {
 				t.Errorf("without the step the counter (%d) must exceed the restored ledger (%d) and the request made since by more than that request until the rebase: the test did not reproduce the case", stale, ledger)
 			}
 
-			// With the step: the generation is deleted before the instances start.
-			r2 := w.Restore(RestoreSpec{Backup: b1, Keys: K1, Physical: form.physical, Until: until})
-			_ = r2
-			w.DropCounterGeneration()
+			// With the step: the generation is deleted between 4.4 and 4.5, before the instance starts.
+			r2 := w.Restore(RestoreSpec{Backup: b1, Keys: K1, Physical: form.physical, Until: until, CounterStep: w.DropCounterGeneration})
 			if status, _ := r2.Call(TenantA); status != 200 && status != 429 {
 				t.Fatalf("the first request after the step: %d", status)
 			}

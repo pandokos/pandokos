@@ -132,6 +132,9 @@ func (w *World) TryRestore(s RestoreSpec) (*Restored, string, error) {
 		return r, out, fmt.Errorf("migrate status of the restored database: exit %d", code)
 	}
 
+	if s.CounterStep != nil {
+		s.CounterStep() // step 4.4a, before the instances start
+	}
 	r.cutoff = w.sql(service, "postgres", `SELECT now()`)
 	w.Step(Step45, func() { r.Proc, r.ServeCode, r.ServeLog = w.startServe(env) })
 	if r.Proc == nil {

@@ -170,7 +170,7 @@ valkey-cli --tls --cacert <CA file> -h <host> -p <port> --user <user> DEL <prefi
 ```
 
 An answer of `0` means the generation did not exist (the store was empty or restarted: nothing to do). With `limits.store.kind: memory` there is nothing to
-do. Instances started before the step keep counters that are too high until the hourly rebase.
+do.
 
 <a id="step-4-5"></a>
 **4.5 Start.**
