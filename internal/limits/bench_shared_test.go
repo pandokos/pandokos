@@ -24,6 +24,15 @@ func BenchmarkSharedReserveSettle(b *testing.B) {
 		b.Fatal(err)
 	}
 	ctx := context.Background()
+	// The generation lives 15 s and only a heartbeat renews it: without one, a run longer than that loses every
+	// reservation in flight at the change ("not outstanding").
+	if err := s.Beat(ctx); err != nil {
+		b.Fatal(err)
+	}
+	runCtx, stop := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() { defer close(done); s.Run(runCtx) }()
+	b.Cleanup(func() { stop(); <-done })
 
 	run := func(b *testing.B, tenants int, parallel bool) {
 		sets := make([][]Limit, tenants)
