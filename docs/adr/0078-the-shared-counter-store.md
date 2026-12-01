@@ -50,8 +50,10 @@ that every property test describes.
    decoders of every reply take bytes from the network and are a fuzz target. (D-8)
 7. **Clocks.** Windows, slots and expiries use the store's clock, read inside the script; three instances with
    three clocks share one window and time never goes back in one. The minute and the period of a request use the
-   instance's clock, because the request's start is what the ledger records. Skew is measured at every heartbeat;
-   above 2 s it is a warning and at 60 s the instance is not ready. (D-9)
+   instance's clock, because the request's start is what the ledger records. Skew is estimated at every heartbeat,
+   within half its round trip; above 2 s it is a warning and at 60 s the instance is not ready, each decided only
+   when the whole interval of the estimate is on one side of the threshold (otherwise the previous decision stays).
+   (D-9)
 8. **Generation and epochs; no dependence on persistence.** A random generation token with a lifetime of 15 s, renewed
    by every instance's heartbeat, names what the store holds; a tenant's period state names the generation it was
    installed in and a period counter names the epoch of its state. A change of generation, from an empty or an old

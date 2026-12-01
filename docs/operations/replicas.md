@@ -269,11 +269,15 @@ then reloads from the restored ledger at its first request. The counter store is
 - **The minute and the period of a request use the instance's clock**: the request's start is what the usage record
   carries, and the counter must agree with the ledger. This is the one place where the instances' clocks matter; the
   two minutes of margin in the horizon are the tolerance.
-- **Skew is measured**: every heartbeat compares the instance's clock with the store's, and
-  `pandokos.limits.store.clock_skew` shows it. Above 2 s the warning `clock differs from the counter store` (at most
-  once a minute). At 60 s or more, half the margin, the readiness check `counter-store` fails whatever
+- **Skew is measured**: every heartbeat estimates the instance's clock minus the store's, and
+  `pandokos.limits.store.clock_skew` shows the estimate; its error is at most half the heartbeat's round trip (the
+  store reads its time somewhere within the call). Above 2 s the warning `clock differs from the counter store` (at
+  most once a minute). At 60 s or more, half the margin, the readiness check `counter-store` fails whatever
   `limits.on_store_failure` says, so that the load balancer stops using an instance that would put requests in the
-  wrong minute. Run NTP on every instance and on the store.
+  wrong minute. Each decision changes only when the whole interval, the estimate plus or minus half the round trip,
+  is on one side of its threshold; a heartbeat whose interval straddles it keeps the previous decision (on first
+  contact: no warning, ready). So a slow store still takes out an instance minutes off, and brings it back once its
+  clock is fixed. Run NTP on every instance and on the store.
 
 ## 8. Restarting, stopping, a crashed instance
 

@@ -138,7 +138,7 @@ var catalogue = []InstrumentSpec{
 	spec(nameStoreModes, "C", "{change}", "Changes of the mode towards the counter store, by the mode entered.", AttrStoreMode),
 	spec(nameStoreGeneration, "C", "{change}", "Times the counter store was found to have lost its data."),
 	spec("pandokos.limits.store.members", "G", "{instance}", "Live instances seen at the last heartbeat."),
-	spec("pandokos.limits.store.clock_skew", "G", "s", "This instance's clock minus the counter store's, at the last heartbeat."),
+	spec("pandokos.limits.store.clock_skew", "G", "s", "This instance's clock minus the counter store's, as the last heartbeat estimated it, within half its round trip."),
 	spec(nameStoreDeferred, "C", "{settle}", "Settles and releases deferred during an outage, by result: sent at recovery, dropped.", "pandokos.result"),
 	spec("pandokos.installation.settings_mismatch", "G", "{setting}", "Installation settings that differ from another live instance."),
 }

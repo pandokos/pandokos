@@ -368,12 +368,15 @@ Valkey's scripts compute in doubles, exact for integers below 2^53.
   the usage record carries, and the counter must agree with the ledger (ADR 0050). This is the one
   place where the instances' clocks matter; the two minutes of margin in the horizon are the
   tolerance.
-- **Skew is measured, not assumed.** Every heartbeat compares the instance's clock with the
-  server's (half the round trip subtracted; a heartbeat whose round trip is longer than 4 s, which may have
-  dialled, measures nothing and the previous value stays): the gauge `pandokos.limits.store.clock_skew`; above 2 s
-  the warning `clock differs from the counter store` (at most once a minute); at 60 s or more, half
-  the margin, the readiness check `counter-store` fails with the store reachable, so the load
-  balancer stops using an instance that would put requests in the wrong minute (D-9, O-9).
+- **Skew is measured, not assumed.** Every heartbeat estimates the instance's clock minus the
+  server's (the server's time taken at the middle of the round trip), with an error of at most half the
+  round trip: the gauge `pandokos.limits.store.clock_skew` shows the estimate; above 2 s the warning
+  `clock differs from the counter store` (at most once a minute); at 60 s or more, half the margin, the
+  readiness check `counter-store` fails with the store reachable, so the load balancer stops using an
+  instance that would put requests in the wrong minute (D-9, O-9). Each decision changes only when the
+  whole interval, estimate plus or minus half the round trip, is on one side of its threshold (beyond:
+  warn / not ready; within: clear); an interval that straddles it keeps the previous decision, and on
+  first contact, with none, counts as within.
 - The clock override of the scripts exists for the property tests, which need a clock they move.
 
 ### 5.7 Generation, epochs, a store that lost its data
@@ -800,7 +803,7 @@ from snapshots at collection):
 | `pandokos.limits.store.mode_changes` | counter | `to` (shared, unreachable) | Changes of mode |
 | `pandokos.limits.store.generation_changes` | counter | none | The store lost its data (§5.7) |
 | `pandokos.limits.store.members` | gauge | none | Live instances seen at the last heartbeat |
-| `pandokos.limits.store.clock_skew` | gauge, s | none | This instance's clock minus the store's |
+| `pandokos.limits.store.clock_skew` | gauge, s | none | This instance's clock minus the store's, as the last heartbeat estimated it (within half its round trip) |
 | `pandokos.limits.store.deferred` | counter | `result` (sent, dropped) | Settles and releases deferred during an outage |
 | `pandokos.installation.settings_mismatch` | gauge | none | Installation settings that differ from another live instance |
 
@@ -1355,4 +1358,4 @@ expiry of a beat is a heartbeat failure (a log, a metric, the breaker open). Aga
 not answer, each probe takes up to max(background wait, `connect_timeout`), so the probes are at most one a second
 and slower then. No decision of the maintainer is changed.
 
-**Revision, 2026-12-01: a slow heartbeat does not measure the skew.** A heartbeat that had to dial reads the server's time at the end of the call, so its half-round-trip estimate is wrong by about half the dial time. When half the round trip exceeds the 2 s warning threshold (a round trip over 4 s), the heartbeat leaves the skew gauge, the warning and the readiness decision at their previous values; the next heartbeat measures.
+**Revision, 2026-12-01: the skew is an interval.** The server reads its time somewhere within the heartbeat's call (a heartbeat that had to dial, near the end), so the estimate, taken at the middle of the round trip, is within half the round trip of the true skew. Every successful heartbeat sets the gauge to the estimate. Each threshold (the warning at 2 s, not ready at 60 s) is decided on the interval: wholly beyond it, warn / not ready; wholly within it, clear; straddling it, the previous decision stays, and on first contact, with none, straddling counts as within (no warning, ready). A slow heartbeat is not skipped: against a store that always answers in seconds an instance minutes off is still taken out, and brought back once its clock is fixed. No decision of the maintainer is changed.

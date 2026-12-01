@@ -84,7 +84,8 @@ type Shared struct {
 	expired   atomic.Int64
 	changes   atomic.Int64 // generation changes seen
 	members   atomic.Int64 // live members at the last heartbeat
-	skew      atomic.Int64 // the instance's clock minus the server's, in ns, at the last heartbeat
+	skew      atomic.Int64 // the instance's clock minus the server's, in ns: the last heartbeat's estimate, within half its round trip
+	skewFar   atomic.Bool  // the skew is 60 s or more: the readiness check fails (section 5.6)
 	everBeat  atomic.Bool  // a heartbeat has succeeded, once
 	beatLost  atomic.Bool  // the last heartbeat failed by timeout or connection: the next may have to dial again
 	heartbeat atomic.Int32 // 0 before the first heartbeat, 1 when the last succeeded, 2 when it failed
@@ -99,6 +100,7 @@ type Shared struct {
 	touched    map[tenant.ID]struct{}  // tenants a period limit was served for and the store holds a state of: those this instance folds
 	noState    map[tenant.ID]struct{}  // tenants the last reserve found without a state: Cut says so without asking
 	skewWarned time.Time               // the last warning about the clock
+	skewOff    bool                    // the skew is above the warning threshold: the heartbeat warns
 	contacted  bool                    // the first heartbeat succeeded: "counter store ready" was written
 	policyRead bool                    // INFO memory answered (or is being read): the eviction policy is known
 	checked    bool                    // the settings of the members were compared once
@@ -413,7 +415,8 @@ func (s *Shared) safePoint() time.Time {
 	return p
 }
 
-// skewWarning is the skew above which the heartbeat warns (at most once a minute).
+// skewWarning is the skew above which the heartbeat warns (at most once a minute). Like skewNotReady, it is
+// decided on the interval of the estimate (Beat).
 const skewWarning = 2 * time.Second
 
 // beatWait is the wait of a heartbeat (sprint 8.1, section 5.12). While no heartbeat has ever succeeded on
@@ -468,26 +471,36 @@ func (s *Shared) Beat(ctx context.Context) error {
 		return err
 	}
 	s.everBeat.Store(true)
-	// The server's time was read about half a round trip after the call began, if the call did not have to
-	// dial: a beat that dialled (first contact, a probe after a failure) reads it at the end, so a long round
-	// trip does not bound the estimate. When half of it exceeds the warning threshold the beat measures
-	// nothing: the gauge, the warning and the readiness decision keep the previous value until the next
-	// heartbeat, which is quick again.
+	// The server read its time somewhere within the call (a beat that had to dial reads it near the end): the
+	// estimate takes the middle of the round trip, so the true skew lies within half the round trip of it. The
+	// gauge shows the estimate. Each decision, the warning and the readiness, changes only when the whole
+	// interval is on one side of its threshold; an interval that straddles it keeps the previous decision (on
+	// first contact there is none: within). So a slow beat still decides when the skew is far from a threshold.
 	received := s.clock()
-	if rtt := received.Sub(sent); rtt/2 <= skewWarning {
-		skew := sent.Add(rtt / 2).Sub(b.server)
-		s.skew.Store(int64(skew))
-		if skew.Abs() > skewWarning {
-			s.mu.Lock()
-			warn := received.Sub(s.skewWarned) >= time.Minute
-			if warn {
-				s.skewWarned = received
-			}
-			s.mu.Unlock()
-			if warn {
-				s.o.Logger.Warn("clock differs from the counter store", "skew_ms", skew.Milliseconds())
-			}
-		}
+	rtt := received.Sub(sent)
+	skew := sent.Add(rtt / 2).Sub(b.server)
+	s.skew.Store(int64(skew))
+	lo, hi := skew.Abs()-rtt/2, skew.Abs()+rtt/2
+	switch {
+	case lo >= skewNotReady:
+		s.skewFar.Store(true)
+	case hi < skewNotReady:
+		s.skewFar.Store(false)
+	}
+	s.mu.Lock()
+	switch {
+	case lo > skewWarning:
+		s.skewOff = true
+	case hi <= skewWarning:
+		s.skewOff = false
+	}
+	warn := s.skewOff && received.Sub(s.skewWarned) >= time.Minute
+	if warn {
+		s.skewWarned = received
+	}
+	s.mu.Unlock()
+	if warn {
+		s.o.Logger.Warn("clock differs from the counter store", "skew_ms", skew.Milliseconds())
 	}
 	s.members.Store(int64(b.members))
 	s.mu.Lock()

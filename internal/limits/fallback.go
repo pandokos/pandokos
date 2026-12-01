@@ -113,12 +113,13 @@ const skewNotReady = time.Minute
 
 // Ready is the readiness check "counter-store" (sprint 8.1, section 5.13): it fails while the store is
 // unreachable and the policy is to refuse, so that a load balancer moves traffic to an instance that still
-// reaches it, and, in both behaviours, at a clock skew of 60 s or more.
+// reaches it, and, in both behaviours, at a clock skew of 60 s or more: one the last heartbeat that decided it
+// (Beat) found beyond 60 s whatever the true skew within half its round trip.
 func (f *Fallback) Ready(context.Context) error {
 	if !f.o.Allow && !f.sh.br.allow() {
 		return errors.New("the counter store is unreachable")
 	}
-	if f.sh.Stats().ClockSkew.Abs() >= skewNotReady {
+	if f.sh.skewFar.Load() {
 		return errors.New("the clock differs from the counter store's by a minute or more")
 	}
 	return nil
