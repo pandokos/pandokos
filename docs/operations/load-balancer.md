@@ -56,8 +56,9 @@ Compose test per load balancer runs them (CI only).
    time (45 s in the reference) and a stop grace above it.
 8. **The administration API on its own entry point.** The administration listener holds the platform's controls and
    is not for the same audience as inference. Give it its own address on a network that only operators reach, and set
-   `listeners.admin.trusted_proxies` to the network the load balancer reaches the instances from, so that the audit
-   rows carry the client's address, not the load balancer's.
+   `listeners.admin.trusted_proxies` to the network the load balancer reaches the instances from, so that the source of a
+   sign-in, which its throttle counts failures against ([sign-in guide](sign-in.md)), is the client's address and
+   not the load balancer's. (No audit row stores an address.)
 9. **No affinity.** Pandokos holds no state that a second request needs from the same instance: every cache is
    refreshed from PostgreSQL, counters are shared, and a test sends consecutive requests of one client connection
    through the load balancer and sees more than one instance answer. Affinity would only make the balance worse and
@@ -127,7 +128,7 @@ behind it:
 | Streaming (T-1208) | Stream a response from a slow provider, a fake that writes chunks with gaps | The first chunk arrives long before the last; a silent gap of 45 s does not end it; a client that leaves cancels the provider's request |
 | Limits (T-1209) | A request-rate limit of R a minute; send more than R in a minute; a concurrency limit of C; hold C streams open | Exactly R admitted, then 429; the next request is refused with C open; every instance served requests; consecutive requests on one connection reach more than one instance |
 | Health and drain (T-1210) | Kill an instance; stop another gracefully | The killed one gets no request after two failed checks and only its requests in flight fail; the stopped one fails none; started again it serves |
-| Administration (T-1211) | Call the administration API through its entry point and through the inference one; sign in | It answers on its entry point only; that entry point is on the internal network only; the audit row carries the client's address |
+| Administration (T-1211) | Call the administration API through its entry point and through the inference one; sign in | It answers on its entry point only; that entry point is on the internal network only |
 | Revocation (T-1212) | Revoke a key through the administration entry point; call with it through the inference one | Every instance refuses it within 2 s (normally under one second) |
 | Secrets (T-1213) | Read the output of every container | No password, key or credential, the load balancer's included |
 
