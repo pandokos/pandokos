@@ -41,8 +41,9 @@ func TestHasherStats(t *testing.T) {
 	}
 
 	// A third computation waits for a slot and gives up when its context ends: it is waiting while
-	// it waits and never active.
-	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	// it waits and never active. The test ends that context itself once it has seen the caller wait,
+	// so that a loaded machine cannot end the wait before it is observed.
+	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	errc := make(chan error, 1)
 	go func() { _, err := h.Hash(ctx, pw); errc <- err }()
@@ -50,6 +51,7 @@ func TestHasherStats(t *testing.T) {
 	if st := h.Stats(); st.Active != 2 {
 		t.Errorf("a waiting caller took a slot: %+v", st)
 	}
+	cancel()
 	if err := <-errc; !errors.Is(err, password.ErrBusy) {
 		t.Fatalf("the third computation: %v, want ErrBusy", err)
 	}
