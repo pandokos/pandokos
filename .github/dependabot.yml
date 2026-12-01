@@ -56,6 +56,11 @@ updates:
     schedule:
       interval: weekly
   - package-ecosystem: docker-compose
+    # The Compose reference with three replicas: PostgreSQL, Valkey, HAProxy and Traefik, each pinned by digest.
+    directory: /deploy/compose/replicas
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker-compose
     directory: /deploy/compose/observability
     schedule:
       interval: weekly

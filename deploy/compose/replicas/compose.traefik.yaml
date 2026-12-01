@@ -1,0 +1,25 @@
+# Traefik v3.8 in front of the replicas: the p2c strategy (Traefik has no least-connections one), active checks
+# on /readyz, the administration API on its own entry point, the file provider only (no Docker socket). Use
+# with compose.yaml; the requirements it meets are those of docs/operations/load-balancer.md.
+services:
+  lb:
+    image: traefik:v3.8.0@sha256:00c9734983e74ae35a1fc18eaee9e9da13f3dde95c4e45b3b8c3b60e0dbd2d17
+    command: [--configFile=/etc/traefik/traefik.yaml]
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    stop_grace_period: 50s
+    volumes:
+      - ./traefik/traefik.yaml:/etc/traefik/traefik.yaml:ro
+      - ./traefik/dynamic.yaml:/etc/traefik/dynamic.yaml:ro
+    secrets: [tls_cert, tls_key]
+    ports:
+      - "127.0.0.1:8080:8080"
+    networks:
+      edge: {}
+      management:
+        ipv4_address: 172.31.242.10
+      backend: {}
+    depends_on: [pandokos-1, pandokos-2, pandokos-3]
+    restart: unless-stopped

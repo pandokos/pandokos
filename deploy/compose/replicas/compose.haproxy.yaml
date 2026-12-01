@@ -1,0 +1,24 @@
+# HAProxy 3.4 (long-term support) in front of the replicas: balance leastconn, active checks on /readyz, the
+# administration API on its own entry point. Use with compose.yaml; the requirements it meets are those of
+# docs/operations/load-balancer.md.
+services:
+  lb:
+    image: haproxy:3.4.9-alpine@sha256:05e6ea5c22194aca35e5a415342706cebe04a01f512fcc4b814e1a3d0c9e7e1a
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    # The soft stop: no new connection, the requests in flight finish (hard-stop-after in haproxy.cfg).
+    stop_signal: SIGUSR1
+    stop_grace_period: 50s
+    volumes:
+      - ./haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    secrets: [tls_cert, tls_key]
+    ports:
+      - "127.0.0.1:8080:8080"
+    networks:
+      edge: {}
+      management:
+        ipv4_address: 172.31.242.10
+      backend: {}
+    depends_on: [pandokos-1, pandokos-2, pandokos-3]
+    restart: unless-stopped

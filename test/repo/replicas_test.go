@@ -405,6 +405,10 @@ func scalars(n *yaml.Node) []string {
 	}
 	var out []string
 	switch n.Kind {
+	case yaml.DocumentNode:
+		for _, c := range n.Content {
+			out = append(out, scalars(c)...)
+		}
 	case yaml.ScalarNode:
 		out = append(out, n.Value)
 	case yaml.SequenceNode:
