@@ -198,6 +198,11 @@ shape of [running several instances](replicas.md), and the requirements on the l
 [load balancer guide](load-balancer.md). It is not a production deployment either: one host, one Valkey with no
 persistence and a self-signed certificate.
 
+**It needs an image of v0.4 or of main.** The default image, `ghcr.io/pandokos/pandokos:0.3`, is v0.3.0, which
+only warns of the variables it does not know: `PANDOKOS_LIMITS_STORE_*` and `PANDOKOS_SHUTDOWN_READINESS_DELAY` are
+ignored and every instance would count on its own, in silence. Until 0.4 is published, build the image from main
+(`make image`, which makes `pandokos:dev`) and start the reference with `PANDOKOS_IMAGE=pandokos:dev`.
+
 | File | Role |
 |---|---|
 | `compose.yaml` | `postgres`, `valkey`, `migrate` (runs once) and the three instances |
