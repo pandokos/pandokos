@@ -257,6 +257,35 @@ func TestStoreDownBeforeSettle(t *testing.T) {
 			}
 		})
 
+		t.Run("an outage longer than the generation's lifetime", func(t *testing.T) {
+			// Nobody renews the generation while the store cannot be reached: after 15 s it lapses and the data
+			// stays. The deferred settle is "not outstanding" (the ledger holds the request), and still frees the
+			// slot at recovery, not at the reservation's expiry an hour later.
+			r := newRig(t, rigOpts{failure: failure, rules: []limits.Rule{periodRule("r-conc", limits.ConcurrentRequests, 1, "", "", ""), perDay}, ttl: time.Hour, timeo: 200 * time.Millisecond})
+			res, ref, _, err := r.reserve(0, "held")
+			if err != nil || ref != nil {
+				t.Fatalf("held: %v %v", ref, err)
+			}
+			r.proxy.Set(valkeytest.Cut)
+			res.Settle(gateway.LimitUsage{Tokens: 20}) // deferred
+			time.Sleep(17 * time.Second)               // longer than the generation's lifetime of 15 s
+			r.proxy.Set(valkeytest.Pass)
+			r.waitFor(20*time.Second, "the slot to be free again at recovery", func() bool {
+				res2, ref2, _, err2 := r.reserve(0, "next")
+				if err2 == nil && ref2 == nil {
+					res2.Release()
+					return true
+				}
+				return false
+			})
+			r.waitFor(30*time.Second, "the store to answer and hold no reservation", r.storeEmpty)
+			// The new generation has no counter until a request loads it (under allow the next request may have
+			// been admitted locally): when there is one, it never counts the request twice.
+			if a, ok, err := r.reals[0].Store.Counted(context.Background(), r.counter()); err != nil || (ok && a.N > 1) {
+				t.Errorf("the period counter holds %d (%v): never a double count", a.N, err)
+			}
+		})
+
 		t.Run("an outage longer than the lifetime", func(t *testing.T) {
 			r := newRig(t, rigOpts{failure: failure, rules: []limits.Rule{periodRule("r-conc", limits.ConcurrentRequests, 1, "", "", ""), perDay}, ttl: 2 * time.Second, timeo: 200 * time.Millisecond})
 			res, ref, _, err := r.reserve(0, "held")
