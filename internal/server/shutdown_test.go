@@ -59,7 +59,24 @@ func TestReadinessDelay(t *testing.T) {
 
 		signalled := time.Now()
 		cancel()
-		// For the delay: not ready, and new connections are served.
+		// The signal reaches Serve through ctx, so readiness goes down when its goroutine runs, not at the
+		// instant of cancel: allow a bounded scheduling window for the flip (the delay is counted from it,
+		// so the listener still closes only after readiness is down).
+		const flip = 250 * time.Millisecond
+		for {
+			code, err := readyzStatus(srv)
+			if err != nil {
+				t.Fatalf("%v after the signal: the listener must keep accepting for %v (%v)", time.Since(signalled), delay, err)
+			}
+			if code == http.StatusServiceUnavailable {
+				break
+			}
+			if code != http.StatusOK || time.Since(signalled) > flip {
+				t.Fatalf("/readyz = %d %v after the signal, want 503 within %v", code, time.Since(signalled), flip)
+			}
+			time.Sleep(time.Millisecond)
+		}
+		// For the rest of the delay: not ready, and new connections are served.
 		for time.Since(signalled) < delay-500*time.Millisecond {
 			code, err := readyzStatus(srv)
 			if err != nil {

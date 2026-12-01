@@ -758,6 +758,17 @@ func promValue(scrape, metric string, labels ...string) (float64, bool) {
 	return 0, false
 }
 
+// promSum is the sum of the values of every series of metric that carries all the labels; ok is false when
+// there is none.
+func promSum(scrape, metric string, labels ...string) (sum float64, ok bool) {
+	for _, line := range strings.Split(scrape, "\n") {
+		if v, found := promValue(line, metric, labels...); found {
+			sum, ok = sum+v, true
+		}
+	}
+	return sum, ok
+}
+
 // tokensSeen returns the tokens the double received.
 func tokensSeen(s *transittest.Server) []string {
 	seen := map[string]bool{}
@@ -1081,10 +1092,12 @@ func TestTransitTelemetry(t *testing.T) {
 	// on the request that began it).
 	callsWork(t, p, a, b)
 	_, scrape = p.scrapeAs(t, "GET", adminKey)
-	if v, ok := promValue(scrape, "pandokos_vault_provider_requests_total", `pandokos_kek_outcome="unavailable"`); !ok || v < 5 {
+	// The five failures are of any operation: an unwrap reads the description first when it is older than
+	// 10 s, so the outage can fail describes as well as unwraps. Every operation's series is summed.
+	if v, ok := promSum(scrape, "pandokos_vault_provider_requests_total", `pandokos_kek_outcome="unavailable"`); !ok || v < 5 {
 		t.Errorf("unavailable outcomes: %v, %v, want at least 5", v, ok)
 	}
-	if v, ok := promValue(scrape, "pandokos_vault_provider_requests_total", `pandokos_kek_outcome="refused"`); !ok || v < 1 {
+	if v, ok := promSum(scrape, "pandokos_vault_provider_requests_total", `pandokos_kek_outcome="refused"`); !ok || v < 1 {
 		t.Errorf("refused outcomes: %v, %v", v, ok)
 	}
 	w.s.Start()
