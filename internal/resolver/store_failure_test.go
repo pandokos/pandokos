@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -387,10 +388,22 @@ func TestStoreRestartedEmpty(t *testing.T) {
 func TestStoreRecoveryNoDoubleCount(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, rigOpts{failure: "allow", rules: []limits.Rule{perDay}, n: 3, timeo: 200 * time.Millisecond})
-	for i := range 30 { // healthy
-		if !r.served(i%3, "pre-"+strconv.Itoa(i)) {
-			t.Fatalf("request %d was not admitted by a healthy store", i)
-		}
+	// Healthy: 30 requests, made together so that every connection of the store's client is in use when the
+	// outage cuts them.
+	var wg sync.WaitGroup
+	var refused atomic.Int32
+	for i := range 30 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if ok, _ := r.serve(i%3, "pre-"+strconv.Itoa(i)); !ok {
+				refused.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+	if n := refused.Load(); n != 0 {
+		t.Fatalf("%d of 30 requests were not admitted by a healthy store", n)
 	}
 	before := r.counted(0) // what the shared counter holds before the outage: the 30 requests
 	r.proxy.Set(valkeytest.Cut)
@@ -404,45 +417,36 @@ func TestStoreRecoveryNoDoubleCount(t *testing.T) {
 		t.Fatalf("%d of 45 requests were admitted during the outage, want all: allow serves from the instance's own counters", outage)
 	}
 	r.proxy.Set(valkeytest.Pass)
-	r.waitFor(30*time.Second, "the three stores to be used again", func() bool {
-		for i := range 3 {
-			res, ref, state, err := r.reserve(i, "probe")
-			if res != nil { // ended at once, also when the instance admitted it from its own counters
-				res.Release()
-			}
-			if err != nil || ref != nil || state != gateway.LimitStateLimited {
+	// The breakers close on their own: from then on the store enforces at once, with no request spent finding
+	// out that a connection is stale.
+	r.waitFor(30*time.Second, "the three breakers to close", func() bool {
+		for _, real := range r.reals {
+			if real.Shared.Stats().Unreachable {
 				return false
 			}
 		}
 		return true
 	})
-	// The store's client has several connections; one the cut closed is found broken only at its first use
-	// after recovery, and that call fails (a write is never sent twice). With allow, that request is served
-	// from the instance's own counters, unverified, like those of the outage: it is in the ledger, not in the
-	// shared counter, until the cut passes it (sprint 8.1, section 5.12).
-	limited, degraded := 0, 0
+	// Back after an outage the store enforces at once (sprint 8.1, section 5.12): no request fails on a
+	// connection the outage left stale, and every request is reserved in the shared store, verified.
 	for i := range 20 {
 		ok, state := r.serve(i%3, "post-"+strconv.Itoa(i))
-		switch {
-		case !ok:
+		if !ok {
 			t.Fatalf("request %d was not admitted after recovery", i)
-		case state == gateway.LimitStateLimited:
-			limited++
-		case state == gateway.LimitStateUnverified:
-			degraded++
-		default:
-			t.Fatalf("request %d after recovery: state %v", i, state)
+		}
+		if state != gateway.LimitStateLimited {
+			t.Fatalf("request %d after recovery: state %v, want limited (verified in the shared store)", i, state)
 		}
 	}
 	// Meanwhile: nothing counted locally was written to the store, so the counter holds what it held plus what
-	// the shared store reserved since it came back; and so it is never above the ledger, and below it by at
-	// most what the instances admitted from their own counters.
+	// was reserved since it came back; and so it is never above the ledger, and below it by at most what the
+	// outage admitted.
 	for _, i := range []int{0, 1, 2} {
-		if n := r.counted(i); n != before+int64(limited) {
-			t.Errorf("right after recovery instance %d counts %d, want %d (before the outage) + %d (reserved in the shared store after it; %d more were served from an instance's own counters): a local count must never be pushed", i, n, before, limited, degraded)
+		if n := r.counted(i); n != before+20 {
+			t.Errorf("right after recovery instance %d counts %d, want %d (before the outage) + 20 (after): a local count must never be pushed", i, n, before)
 		}
-		if n, want := r.counted(i), r.ledgerCount(); n > want || n < want-int64(outage+degraded) {
-			t.Errorf("right after recovery instance %d counts %d, the ledger holds %d: the undercount may be at most the %d admitted during the outage and the %d after it from an instance's own counters", i, n, want, outage, degraded)
+		if n, want := r.counted(i), r.ledgerCount(); n > want || n < want-int64(outage) {
+			t.Errorf("right after recovery instance %d counts %d, the ledger holds %d: the undercount may be at most the %d admitted during the outage", i, n, want, outage)
 		}
 	}
 	// After the horizon and an interval, with the cut past the last request, every counter is the ledger. The
