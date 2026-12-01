@@ -628,6 +628,33 @@ func TestSharedCostArithmetic(t *testing.T) {
 		}
 		_ = s.Release(ctx, res)
 	})
+
+	t.Run("a carry that lands the remainder on zero", func(t *testing.T) {
+		// 0.0000025 is 2 millionths and a remainder of half a millionth: two of them in one minute carry the
+		// remainder into a whole millionth and leave none, which must not keep the remainder of the first.
+		l := costLimit(tid(3), CostPerDay, "EUR", 50_000_000, day)
+		installEmpty(t, s, tid(3), []Limit{l}, clk.now().Add(-time.Hour).Truncate(time.Minute))
+		est := dec(t, "0.0000025")
+		var held []Reservation
+		for _, id := range []string{"carry-1", "carry-2"} {
+			res, ref, err := s.Reserve(ctx, periodReq(id, clk.now(), time.Hour, 0, known("EUR", est), l))
+			if err != nil || ref != nil {
+				t.Fatalf("%s: refusal %v, error %v", id, ref, err)
+			}
+			held = append(held, res)
+		}
+		if c, _ := countedOf(t, s, l); c.Cost.Cmp(dec(t, "0.000005")) != 0 {
+			t.Errorf("two reservations of %s count %s, want 0.000005", est, c.Cost)
+		}
+		for _, res := range held {
+			if err := s.Release(ctx, res); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if c, _ := countedOf(t, s, l); c.Cost.Sign() != 0 {
+			t.Errorf("after both releases the counter counts %s, want 0", c.Cost)
+		}
+	})
 }
 
 // TestSharedGeneration is T-1168: keys deleted together with the generation are "not loaded" and then
