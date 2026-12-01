@@ -18,7 +18,7 @@ type nullEvents struct{}
 func (nullEvents) Offer(limits.Event) bool { return true }
 
 // serveCounterStore builds the counter store the way serve does, from the default configuration (request
-// timeout 100 ms, connect timeout 5 s), towards the address addr of the test Valkey.
+// timeout 100 ms, connect timeout 2 s), towards the address addr of the test Valkey.
 func serveCounterStore(t *testing.T, srv *valkeytest.Server, addr string) *counterStore {
 	t.Helper()
 	cfg := config.Defaults()
@@ -67,5 +67,27 @@ func TestCounterStoreSlowBackgroundCalls(t *testing.T) {
 	}
 	if cs.shared.Stats().Unreachable {
 		t.Fatal("a heartbeat slower than the request timeout opened the breaker")
+	}
+}
+
+// TestCounterStoreFirstContactBoundedByConnectTimeout: the first contact (dial, TLS, AUTH and the script) is
+// bounded by connect_timeout (2 s by default), not by the 1 s of a background call: a connection that the
+// network slows to between 1 s and connect_timeout leaves the breaker closed and serve ready.
+func TestCounterStoreFirstContactBoundedByConnectTimeout(t *testing.T) {
+	srv := valkeytest.New(t)
+	proxy := valkeytest.NewProxy(t, srv.Addr())
+	cs := serveCounterStore(t, srv, proxy.Addr())
+
+	proxy.Set(valkeytest.Delay(220 * time.Millisecond))
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	start := time.Now()
+	cs.connectOnce(ctx)
+	took := time.Since(start)
+	if took < time.Second {
+		t.Fatalf("the proxy did not slow the first contact beyond 1 s (%v)", took)
+	}
+	if cs.shared.Stats().Unreachable {
+		t.Fatalf("a first contact of %v, within connect_timeout (%v), opened the breaker", took, cs.connect)
 	}
 }
