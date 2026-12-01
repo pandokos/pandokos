@@ -99,6 +99,9 @@ func NewWorld(t *testing.T, o Options) *World {
 	case o.Service:
 		w.startService()
 	}
+	if o.Counters {
+		w.startCounters()
+	}
 	w.P.Up(t, nil, Source)
 	w.srcAddr = w.P.Port(t, Source, "5432")
 
@@ -220,6 +223,9 @@ func (w *World) env(addr string, k keyConf) []string {
 		if len(k.files) > 1 {
 			env = append(env, "PANDOKOS_VAULT_KEK_LOCAL_UNWRAP_KEY_FILES="+strings.Join(k.files[1:], ","))
 		}
+	}
+	if w.Opts.Counters {
+		env = append(env, w.counterEnv()...)
 	}
 	return env
 }

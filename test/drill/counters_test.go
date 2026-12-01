@@ -26,6 +26,12 @@ func TestRestoreWithCounterStore(t *testing.T) {
 			} else {
 				b1 = w.BackupLogical(B1)
 			}
+			// The physical form recovers to the restore point of the backup: recovering to the end of the archive
+			// would lose nothing, and there would be no case.
+			until := ""
+			if form.physical {
+				until = b1.RestorePoint
+			}
 			// What the source admitted after the backup is counted in the store and will be missing from the
 			// restored ledger.
 			const after = 7
@@ -38,26 +44,29 @@ func TestRestoreWithCounterStore(t *testing.T) {
 			w.Disaster()
 
 			// Without the step: the restored ledger is older than the counters.
-			r := w.Restore(RestoreSpec{Backup: b1, Keys: K1, Physical: form.physical})
+			r := w.Restore(RestoreSpec{Backup: b1, Keys: K1, Physical: form.physical, Until: until})
 			if status, _ := r.Call(TenantA); status != 200 && status != 429 {
 				t.Fatalf("the first request of the restored installation: %d", status)
 			}
 			ledger := r.LedgerRows(TenantA)
 			stale := w.CounterCount(TenantA)
 			t.Logf("R1 (%s) without the step: the counter holds %d, the restored ledger %d (the source had counted %d)", form.name, stale, ledger, counted)
-			if stale <= ledger {
-				t.Errorf("without the step the counter (%d) must exceed the restored ledger (%d) until the rebase: the test did not reproduce the case", stale, ledger)
+			// The one request made since the restore is counted and not in the ledger as it was restored.
+			if stale <= ledger+1 {
+				t.Errorf("without the step the counter (%d) must exceed the restored ledger (%d) and the request made since by more than that request until the rebase: the test did not reproduce the case", stale, ledger)
 			}
 
 			// With the step: the generation is deleted before the instances start.
-			r2 := w.Restore(RestoreSpec{Backup: b1, Keys: K1, Physical: form.physical})
+			r2 := w.Restore(RestoreSpec{Backup: b1, Keys: K1, Physical: form.physical, Until: until})
 			_ = r2
 			w.DropCounterGeneration()
 			if status, _ := r2.Call(TenantA); status != 200 && status != 429 {
 				t.Fatalf("the first request after the step: %d", status)
 			}
-			if got, want := w.CounterCount(TenantA), r2.LedgerRows(TenantA); got != want {
-				t.Errorf("with the step the counter holds %d at the first request, the restored ledger %d: they must be equal", got, want)
+			// The counter is the restored ledger plus the first request itself, which the store counts and the
+			// ledger, as it was restored, does not hold.
+			if got, want := w.CounterCount(TenantA), r2.LedgerRows(TenantA)+1; got != want {
+				t.Errorf("with the step the counter holds %d at the first request, the restored ledger %d and the request: they must be equal", got, want)
 			}
 			w.Finish("R1-" + form.name)
 		})

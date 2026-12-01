@@ -155,6 +155,7 @@ type World struct {
 	zone           string
 	logins         map[string]login
 	srcAddr        string
+	valkeyAddr     string // the counter store of the case (Options.Counters)
 	platform       string // the key file of the platform key
 	proc           *instance.Process
 	conf           keyConf // what the source's serve reads to reach its key
