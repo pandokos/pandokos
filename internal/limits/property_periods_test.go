@@ -562,6 +562,11 @@ func propertyReconcile(t *testing.T, f storeFactory, schedules int) {
 			if !ok {
 				continue
 			}
+			if p.clk.now().After(l.Period.End.Add(periodKept)) {
+				// Past its retention a counter is no longer reconciled and Memory has dropped it; the store's own
+				// expiry runs on the server's clock, which the test's clock outruns, so Shared may still answer.
+				continue
+			}
 			want := Sum(l, p.model.Ledger(p.clk.now(), l.Tenant, l.Period.Start, l.Period.End, l.Period.End))
 			if c.N != want.N || c.Cost.String() != want.Cost.String() {
 				p.fail("counter %s: counted %d / %s, the ledger holds %d / %s: something was lost or counted twice", key, c.N, c.Cost, want.N, want.Cost)
