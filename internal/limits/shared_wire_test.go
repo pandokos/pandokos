@@ -156,6 +156,14 @@ func TestDecodeReplies(t *testing.T) {
 		}
 	})
 
+	t.Run("reserve taken that expires before it starts", func(t *testing.T) {
+		s, _ := newStore(t, replyOf(0, exp, at, 4))
+		res, ref, err := s.Reserve(context.Background(), req)
+		if err == nil || ref != nil || res.ID != "" {
+			t.Errorf("expiry %d before start %d: reservation %q, refusal %v, error %v: want an error and nothing admitted", at, exp, res.ID, ref, err)
+		}
+	})
+
 	t.Run("reserve refused", func(t *testing.T) {
 		s, _ := newStore(t, replyOf(1, at, 1, 5, 4_500, 61_000, 1, 1, 1))
 		_, ref, err := s.Reserve(context.Background(), req)
