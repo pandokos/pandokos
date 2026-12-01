@@ -47,8 +47,8 @@ test-sdk-ts: ## TypeScript SDK suite (needs node 22: npm ci runs first)
 	cd test/sdk && PANDOKOS_SDK_NODE=$$(command -v node) GOTOOLCHAIN=go$(RELEASE_GO) \
 		go test -tags sdkexternal -count=1 -run '^TestTypeScriptSDK$$' ./...
 
-test-compose: ## The Compose quick-start against a built image: make image first
-	PANDOKOS_TEST_IMAGE=$(IMAGE) go test -tags compose -count=1 -timeout 25m ./test/compose/
+test-compose: ## The Compose quick-start (not the replicas reference, which CI runs on its own) against a built image: make image first
+	PANDOKOS_TEST_IMAGE=$(IMAGE) go test -tags compose -count=1 -timeout 25m -skip '^TestReplicas' ./test/compose/
 
 test-container: ## Tests against a built image: make image and make db-up first
 	@$(DBENV) PANDOKOS_TEST_IMAGE=$(IMAGE) go test -tags container -count=1 ./test/container/
