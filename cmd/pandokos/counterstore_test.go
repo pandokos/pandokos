@@ -109,24 +109,60 @@ func TestCounterStoreSlowBackgroundCalls(t *testing.T) {
 }
 
 // TestCounterStoreFirstContactBoundedByConnectTimeout: the first contact (dial, TLS, AUTH and the script) is
-// bounded by connect_timeout (2 s by default), not by the 1 s of a background call: a connection that the
-// network slows to between 1 s and connect_timeout leaves the breaker closed and serve ready.
+// bounded by connect_timeout, not by the 1 s of a background call: a beat that the network slows beyond 1 s,
+// within connect_timeout, leaves the breaker closed and serve ready.
 func TestCounterStoreFirstContactBoundedByConnectTimeout(t *testing.T) {
 	srv := valkeytest.New(t)
 	proxy := valkeytest.NewProxy(t, srv.Addr())
-	cs := serveCounterStore(t, srv, proxy.Addr())
+	cs, beat := serveSlowFirstContact(t, srv, proxy)
 
-	proxy.Set(valkeytest.Delay(220 * time.Millisecond))
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
+	firstContactOverSlowLink(ctx, t, cs, proxy, beat)
+}
+
+// slowLinkConnectTimeout is the connect_timeout of the tests whose first contact or reconnection crosses the
+// slow link of firstContactOverSlowLink. A connection over that link takes ~1.8 s on an idle machine (eight
+// round trips or so of 220 ms each): the default 2 s left a loaded runner no margin, and a beat that ran over
+// it opened the breaker as it should. 5 s keeps the background wait at 1 s (the default request timeout).
+const slowLinkConnectTimeout = 5 * time.Second
+
+// serveSlowFirstContact builds the counter store with connect_timeout slowLinkConnectTimeout; beat receives
+// the time at which its first beat succeeded ("counter store ready", written right after it, before the reads).
+func serveSlowFirstContact(t *testing.T, srv *valkeytest.Server, proxy *valkeytest.Proxy) (*counterStore, <-chan time.Time) {
+	t.Helper()
+	beat := make(chan time.Time, 1)
+	logger := slog.New(onMessage{Handler: slog.NewTextHandler(io.Discard, nil), msg: "counter store ready", f: func() {
+		select {
+		case beat <- time.Now():
+		default:
+		}
+	}})
+	cs := serveCounterStoreLog(t, srv, proxy.Addr(), "t-slow", func(v *config.LimitsStoreValkey) {
+		v.ConnectTimeout = config.Duration(slowLinkConnectTimeout)
+	}, logger)
+	return cs, beat
+}
+
+// firstContactOverSlowLink makes the first contact of cs over a link that delays each chunk by 220 ms and
+// requires its beat to have taken longer than the background wait (1 s), whatever the speed of the machine
+// (the delay is a floor), and to have succeeded with the breaker closed.
+func firstContactOverSlowLink(ctx context.Context, t *testing.T, cs *counterStore, proxy *valkeytest.Proxy, beat <-chan time.Time) {
+	t.Helper()
+	proxy.Set(valkeytest.Delay(220 * time.Millisecond))
 	start := time.Now()
 	cs.connectOnce(ctx)
 	took := time.Since(start)
-	if took < time.Second {
-		t.Fatalf("the proxy did not slow the first contact beyond 1 s (%v)", took)
-	}
 	if cs.shared.Stats().Unreachable {
 		t.Fatalf("a first contact of %v, within connect_timeout (%v), opened the breaker", took, cs.connect)
+	}
+	select {
+	case at := <-beat:
+		if d := at.Sub(start); d < time.Second {
+			t.Fatalf("the proxy did not slow the beat of the first contact beyond the background wait of 1 s (%v)", d)
+		}
+	default:
+		t.Fatal("the first contact did not write \"counter store ready\"")
 	}
 }
 
@@ -183,21 +219,18 @@ func TestCounterStoreSlowStoreFirstContactBoundedByConnectTimeout(t *testing.T) 
 
 // TestCounterStoreReconnectsSlowerThanBackgroundWait: after a first contact that succeeded, a network cut and
 // then a link so slow that connecting again (dial, TLS, AUTH and the script) takes longer than the background
-// wait (1 s) but less than connect_timeout (2 s): the probes that follow a failed heartbeat wait
+// wait (1 s) but less than connect_timeout (slowLinkConnectTimeout): the probes that follow a failed heartbeat wait
 // connect_timeout, so one of them connects and the breaker closes again within seconds (sprint 8.1, section
 // 5.12). A probe bounded by the background wait would cancel its own dial, every second, for ever.
 func TestCounterStoreReconnectsSlowerThanBackgroundWait(t *testing.T) {
 	srv := valkeytest.New(t)
 	proxy := valkeytest.NewProxy(t, srv.Addr())
-	cs := serveCounterStore(t, srv, proxy.Addr())
+	cs, beat := serveSlowFirstContact(t, srv, proxy)
 
-	proxy.Set(valkeytest.Delay(220 * time.Millisecond))
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	cs.connectOnce(ctx)
-	if cs.shared.Stats().Unreachable {
-		t.Fatal("the first contact over a slow link within connect_timeout opened the breaker")
-	}
+	// The first contact over the slow link shows that connecting over it takes longer than the background wait.
+	firstContactOverSlowLink(ctx, t, cs, proxy, beat)
 
 	rctx, stop := context.WithCancel(ctx)
 	done := make(chan struct{})

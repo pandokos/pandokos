@@ -409,10 +409,21 @@ func TestSentinelFailover(t *testing.T) {
 			failed.Store(0)
 			lastFailure := killed
 			deadline := time.Now().Add(60 * time.Second)
+			// With allow a store that cannot reach the primary does not fail: it admits on its own counters
+			// (degraded) until its breaker closes again. Each store follows the new primary on its own, so the
+			// failover is over when no store has failed, admitted degraded or had its breaker open for 3 s.
+			degraded := func() bool {
+				for _, fb := range stores {
+					if fb.Degraded() {
+						return true
+					}
+				}
+				return false
+			}
 			for time.Now().Before(deadline) {
-				before := failed.Load()
+				before, beforeDegraded := failed.Load(), unverified.Load()
 				time.Sleep(500 * time.Millisecond)
-				if failed.Load() > before {
+				if failed.Load() > before || unverified.Load() > beforeDegraded || degraded() {
 					lastFailure = time.Now()
 				}
 				if time.Since(lastFailure) > 3*time.Second && admitted.Load() > 0 && time.Since(killed) > 5*time.Second {
@@ -422,7 +433,7 @@ func TestSentinelFailover(t *testing.T) {
 			recovered := lastFailure.Sub(killed)
 			t.Logf("%s: the last failure was %v after the kill; %d degraded admissions", name, recovered, unverified.Load())
 			if recovered > 30*time.Second {
-				t.Errorf("%s: calls failed until %v after the primary was killed, want the client to follow the new primary within 30 s", name, recovered)
+				t.Errorf("%s: calls failed or were degraded until %v after the primary was killed, want every store to follow the new primary within 30 s", name, recovered)
 			}
 			if !allow && failed.Load() == 0 {
 				t.Logf("no call failed during the failover (it may have been quicker than the traffic)")
