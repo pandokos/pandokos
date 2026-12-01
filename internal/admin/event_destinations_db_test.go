@@ -390,7 +390,6 @@ func TestEventDestinationOperations(t *testing.T) {
 			}
 			if got == nil {
 				t.Fatalf("%s: the test request was not sent", want)
-				return
 			}
 			if string(got.Outcome) != want || got.Status != status {
 				t.Errorf("%s: the outcome is %q (status %d), want %q (%d)", want, got.Outcome, got.Status, want, status)

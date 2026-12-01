@@ -245,7 +245,6 @@ func TestTLS(t *testing.T) {
 			c := tr.TLSClientConfig
 			if c == nil {
 				t.Fatalf("%s: no TLS configuration", name)
-				return
 			}
 			// The field is read by name: no file of internal/ writes the identifier (part F greps for it).
 			if reflect.ValueOf(c).Elem().FieldByName("Insecure" + "SkipVerify").Bool() {
