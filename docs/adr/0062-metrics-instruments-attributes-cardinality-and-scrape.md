@@ -70,3 +70,4 @@ The conventions reserve it for counts obtained from the system.
 - 2026-11-23: accepted by the maintainer after review.
 - 2026-11-23: sprint 6.4 adds seven instruments, `pandokos.events.*` (M52 to M58), and the values `outbox_event`, `limit_event`, `event` and `platform_event` of two attributes, with no tenant attribute ([metrics reference](../reference/metrics.md)).
 - 2026-11-24: sprint 12.1 adds four instruments, `pandokos.vault.provider.*` (M59 to M62), with no tenant, address, name or version as an attribute ([ADR 0073](0073-the-transit-key-provider.md), [metrics reference](../reference/metrics.md)).
+- 2026-12-01: sprint 8.1 adds nine instruments, `pandokos.limits.store.*` and `pandokos.installation.settings_mismatch` (M63 to M71), with no tenant attribute and the closed attributes `pandokos.store.operation` and `pandokos.store.mode` ([ADR 0078](0078-the-shared-counter-store.md), [metrics reference](../reference/metrics.md)).

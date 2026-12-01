@@ -34,6 +34,13 @@ func exercise(t *testing.T, r *rig) {
 	// M60: the time of two requests to the key service (sprint 12.1).
 	r.m.ObserveKeyProviderRequest("wrap", 3*time.Millisecond)
 	r.m.ObserveKeyProviderRequest("unwrap", 40*time.Millisecond)
+	// M63, M64, M66, M67 and M70: the calls, the changes of mode and generation, the deferred settles of the
+	// counter store (sprint 8.1).
+	r.m.ObserveStoreCall("reserve", "ok", 2*time.Millisecond)
+	r.m.ObserveStoreCall("heartbeat", "timeout", 100*time.Millisecond)
+	r.m.ObserveStoreMode("unreachable")
+	r.m.ObserveStoreGeneration()
+	r.m.ObserveStoreDeferred("sent")
 }
 
 // exerciseRequests is a table of observations that touches every pushed instrument.
@@ -124,7 +131,7 @@ func TestInstrumentCatalogue(t *testing.T) {
 		snap := r.observe(chatRequest("model-a"))
 		for _, w := range wantCatalogue {
 			id := w.ID
-			sourced := len(id) == 3 && (id >= "M12" && id <= "M38" || id >= "M42" && id <= "M59" || id == "M61" || id == "M62") // M12 to M38, M42 to M59, M61 and M62; M39 to M41 and M60 are pushed
+			sourced := len(id) == 3 && (id >= "M12" && id <= "M38" || id >= "M42" && id <= "M59" || id == "M61" || id == "M62" || id == "M65" || id == "M68" || id == "M69" || id == "M71") // M12 to M38, M42 to M59, M61, M62, M65, M68, M69 and M71; M39 to M41, M60, M63, M64, M66, M67 and M70 are pushed
 			if sourced {
 				if _, ok := snap.Series[w.Name]; ok {
 					t.Errorf("%s (%s) is exported although its source is nil", id, w.Name)

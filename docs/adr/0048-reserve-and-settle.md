@@ -70,3 +70,4 @@ which nothing was admitted, and the bound could not be stated per interval.
 
 - 2026-11-18: sprint 5.2: a request counts when its credential was opened (its usage record carries a credential ID), replacing "forwarded"; a model can carry its own default output reservation ([ADR 0050](0050-quotas-and-budgets-periods-attribution-currencies.md)).
 - 2026-11-18: accepted by the maintainer after review.
+- 2026-12-01: sprint 8.1: with the shared counter store an expiry is the normal result of a crash and a sweeper returns the estimates; point 6 stays true for `kind: memory`; windows use the store's clock ([ADR 0078](0078-the-shared-counter-store.md)).

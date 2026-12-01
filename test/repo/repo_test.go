@@ -126,7 +126,7 @@ func TestDependencies(t *testing.T) {
 		}
 	}
 	sort.Strings(direct)
-	if want := []string{"github.com/go-jose/go-jose/v4", "github.com/go-logr/logr", "github.com/jackc/pgx/v5", "go.opentelemetry.io/otel", "go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp", "go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp", "go.opentelemetry.io/otel/metric", "go.opentelemetry.io/otel/sdk", "go.opentelemetry.io/otel/sdk/metric", "go.opentelemetry.io/otel/trace", "go.opentelemetry.io/proto/otlp", "go.yaml.in/yaml/v3", "golang.org/x/crypto", "google.golang.org/protobuf"}; !reflect.DeepEqual(direct, want) {
+	if want := []string{"github.com/go-jose/go-jose/v4", "github.com/go-logr/logr", "github.com/jackc/pgx/v5", "github.com/valkey-io/valkey-go", "go.opentelemetry.io/otel", "go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp", "go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp", "go.opentelemetry.io/otel/metric", "go.opentelemetry.io/otel/sdk", "go.opentelemetry.io/otel/sdk/metric", "go.opentelemetry.io/otel/trace", "go.opentelemetry.io/proto/otlp", "go.yaml.in/yaml/v3", "golang.org/x/crypto", "google.golang.org/protobuf"}; !reflect.DeepEqual(direct, want) {
 		t.Errorf("direct requirements = %v, want exactly %v", direct, want)
 	}
 	if !regexp.MustCompile(`(?m)^go 1\.26\.0$`).MatchString(gomod) {
@@ -426,5 +426,15 @@ func TestCIRunsDatabaseSuite(t *testing.T) {
 		if strings.Contains(text, forbidden) {
 			t.Errorf("ci.yml mentions %s: database tests cannot be skipped in CI", forbidden)
 		}
+	}
+	// Sprint 8.1 (section 7): the jobs that run suites that need the counter store also start the test Valkey,
+	// and its tests cannot be skipped in CI.
+	for _, job := range []string{"test", "sdk", "upgrade", "browser", "image"} {
+		if !strings.Contains(jobs[job], "test/valkey/up.sh") {
+			t.Errorf("job %s does not run test/valkey/up.sh", job)
+		}
+	}
+	if strings.Contains(text, "PANDOKOS_TEST_NO_VALKEY") {
+		t.Error("ci.yml mentions PANDOKOS_TEST_NO_VALKEY: Valkey tests cannot be skipped in CI")
 	}
 }

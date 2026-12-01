@@ -54,10 +54,22 @@ replaced by `_`.
 | `limits.on_unknown_price` | `PANDOKOS_LIMITS_ON_UNKNOWN_PRICE` | `refuse`, `allow` | `refuse` | What happens to a request that a budget applies to and cannot measure because the model has no price in the budget's currency: refused with 409 `no_price`, or admitted | `installation` |
 | `limits.on_store_failure` | `PANDOKOS_LIMITS_ON_STORE_FAILURE` | `refuse`, `allow` | `refuse` | What happens to a request whose quota and budget counters cannot be verified: refused with 503 `unavailable`, or admitted; `allow` is a start-up warning | `installation` |
 | `limits.reconcile_interval` | `PANDOKOS_LIMITS_RECONCILE_INTERVAL` | duration | `5m` | How often the period counters of quotas and budgets are folded into the usage ledger (10s to 1h) | `installation` |
+| `limits.store.kind` | `PANDOKOS_LIMITS_STORE_KIND` | `memory`, `valkey` | `memory` | Where the counters of limits live: in this process (memory), or in a Valkey that every instance of the installation shares (valkey) | `installation` |
+| `limits.store.valkey.addresses` | `PANDOKOS_LIMITS_STORE_VALKEY_ADDRESSES` | list of host:port | none | The counter store's primary, separated by commas in the environment; with limits.store.valkey.sentinel.master_name, the Sentinels; required with kind valkey | `installation` |
+| `limits.store.valkey.sentinel.master_name` | `PANDOKOS_LIMITS_STORE_VALKEY_SENTINEL_MASTER_NAME` | name | none | Name of the primary known to the Sentinels; setting it turns on discovery through Sentinel | `installation` |
+| `limits.store.valkey.sentinel.password_file` | `PANDOKOS_LIMITS_STORE_VALKEY_SENTINEL_PASSWORD_FILE` | path | none | File with the password of the Sentinels, when they have one | `instance` |
+| `limits.store.valkey.username` | `PANDOKOS_LIMITS_STORE_VALKEY_USERNAME` | name | none | ACL user of the counter store; empty is the default user | `installation` |
+| `limits.store.valkey.password_file` | `PANDOKOS_LIMITS_STORE_VALKEY_PASSWORD_FILE` | path | none | File with the password of the counter store (required with kind valkey) | `instance` |
+| `limits.store.valkey.tls.mode` | `PANDOKOS_LIMITS_STORE_VALKEY_TLS_MODE` | `verify-full`, `disable` | `verify-full` | TLS towards the counter store: verified (certificate chain and host name) or none | `instance` |
+| `limits.store.valkey.tls.ca_file` | `PANDOKOS_LIMITS_STORE_VALKEY_TLS_CA_FILE` | path | none | PEM file with the certificate authorities to trust for the counter store; empty means the system roots | `instance` |
+| `limits.store.valkey.key_prefix` | `PANDOKOS_LIMITS_STORE_VALKEY_KEY_PREFIX` | name | `pandokos` | Prefix of every key in the counter store: a lower-case letter, then up to 31 lower-case letters, digits or hyphens; two installations on one Valkey need two prefixes | `installation` |
+| `limits.store.valkey.timeout` | `PANDOKOS_LIMITS_STORE_VALKEY_TIMEOUT` | duration | `100ms` | Time one reservation, settle or release waits for the counter store; 10ms to 5s | `instance` |
+| `limits.store.valkey.connect_timeout` | `PANDOKOS_LIMITS_STORE_VALKEY_CONNECT_TIMEOUT` | duration | `2s` | Time allowed to connect to the counter store: the first contact at start, and each probe after a failure; 100ms to 30s | `instance` |
 | `upstream.connect_timeout` | `PANDOKOS_UPSTREAM_CONNECT_TIMEOUT` | duration | `10s` | TCP connect timeout, and separately TLS handshake timeout, towards the provider | `instance` |
 | `upstream.tls.ca_file` | `PANDOKOS_UPSTREAM_TLS_CA_FILE` | path | none | PEM file whose certificates are added to the system roots for every outbound TLS connection of the server (providers, validation, price download, an `https` proxy); read by `serve` only | `instance` |
 | `upstream.proxy.url` | `PANDOKOS_UPSTREAM_PROXY_URL` | URL | none | Proxy for provider calls to public endpoints, credential validation and the price download; private endpoints go direct; `HTTPS_PROXY` and similar variables are never read; read by `serve` only | `instance` |
 | `shutdown.drain_timeout` | `PANDOKOS_SHUTDOWN_DRAIN_TIMEOUT` | duration | `30s` | Time in-flight requests get to finish after a termination signal | `instance` |
+| `shutdown.readiness_delay` | `PANDOKOS_SHUTDOWN_READINESS_DELAY` | duration | `0s` | Time after a termination signal during which /readyz answers 503 and the listeners keep accepting, before the drain starts, so that a load balancer stops sending new requests first; up to 60s | `instance` |
 | `cache.principal_ttl` | `PANDOKOS_CACHE_PRINCIPAL_TTL` | duration | `30s` | Lifetime of a cached principal in the gateway: the upper bound on the time a revocation or a suspension takes to reach the inference listener (1s to 60s) | `instance` |
 | `cache.credential_ttl` | `PANDOKOS_CACHE_CREDENTIAL_TTL` | duration | `30s` | Lifetime of a cached provider credential in the gateway: the upper bound on the time a disable, revocation or replacement takes to reach the inference listener when notifications are not delivered (1s to 60s) | `instance` |
 | `cache.data_key_ttl` | `PANDOKOS_CACHE_DATA_KEY_TTL` | duration | `5m` | Lifetime of an unwrapped data key in the gateway (1s to 15m) | `instance` |
@@ -190,8 +202,12 @@ key-encryption key and the instances that serve it. Every key has a scope, shown
 of keys: `instance` means the value may differ between the instances of one installation (an address to listen
 on, a pool size, a timeout); `installation` means it must be the same on all of them, because it changes what
 the data means or how it is read (the time zone of the days of a quota, the key, the intervals the worker keeps
-state for). Nothing compares the instances yet: the scope is documentation until replicas exist, and it is the
-list that a later start-time check will compare.
+state for, where the counters live). With a shared counter store (`limits.store.kind: valkey`) the instances
+compare their `installation` settings: each publishes a digest per key, never a value, and a difference is the
+warning `installation settings differ` with the names of the keys and the gauge
+`pandokos.installation.settings_mismatch`. It warns and does not refuse, because a rolling change of an
+installation setting makes instances differ for minutes by design ([replicas guide](replicas.md#3-configuration)).
+Without a shared store nothing compares them: give every instance one environment block.
 
 What distinguishes one installation from another is, in all, this configuration (a file or the environment), the
 database that `pandokos migrate` creates, the platform key that `pandokos init` issues, and the documents that
@@ -265,6 +281,14 @@ All problems are reported together, not only the first. Each is attached to a ke
 | `limits.time_zone` | an IANA zone name known to the embedded database, whose offsets are whole minutes |
 | `limits.on_unknown_price`, `limits.on_store_failure` | `refuse` or `allow` |
 | `limits.reconcile_interval` | 10s to 1h |
+| `limits.store.kind` | `memory` or `valkey` |
+| `limits.store.valkey.addresses` | each `host:port`; with `kind: valkey`, set (`serve` only) |
+| `limits.store.valkey.sentinel.master_name` | needs at least one address, the Sentinels |
+| `limits.store.valkey.password_file` | with `kind: valkey`, set and readable (`serve` only) |
+| `limits.store.valkey.key_prefix` | a lower-case letter, then up to 31 lower-case letters, digits or hyphens |
+| `limits.store.valkey.timeout`, `limits.store.valkey.connect_timeout` | 10ms to 5s, and 100ms to 30s |
+| `limits.store.valkey.tls.mode` | `verify-full` or `disable` |
+| `shutdown.readiness_delay` | 0s to 60s |
 | `cache.limits_ttl` | greater than zero, at most 5m (and at least 1s) |
 | `database.address` | set; `host:port`; the port is an integer 1 to 65535; the host is an IP address or a host name |
 | `database.name`, `database.gateway.user`, `database.admin.user`, `database.worker.user`, `database.owner.user` | 1 to 63 characters: letters, digits, underscore, dot, hyphen; not starting with a dot or a hyphen |
@@ -340,6 +364,8 @@ they do not prevent start.
 | `listeners.admin.allow_plaintext` | true while TLS is configured or the host is loopback | has no effect |
 | `listeners.<l>.tls.cert_file` | the certificate expires in less than 14 days | the certificate expires on `<date>` |
 | `database.tls.mode` | the mode is `disable` and the host of `database.address` is not a loopback address or `localhost` | the database connection is not encrypted |
+| `limits.store.valkey.*` | a key under it is set while `limits.store.kind` is `memory` | is set but unused: the counters live in this process; set `limits.store.kind` to `valkey` to use it |
+| `limits.on_store_failure` | `allow` | requests are admitted when their quota and budget counters cannot be verified, because the ledger or the counter store is unavailable |
 | `vault.kek.local.key_file` | the file grants any permission to other users (mode `& 0007`) | the file can be accessed by other users; restrict it to the service user (chmod 600) |
 | `vault.kek.local.unwrap_key_files` | an entry grants any permission to other users (mode `& 0007`) | the file can be accessed by other users; restrict it to the service user (chmod 600) |
 | `vault.kek.transit.address` | the address is `http` | the connection to the key service is not encrypted |

@@ -61,3 +61,4 @@ under the same data keys as the credentials, and the script did not touch destin
 
 - 2026-11-25: proposed with sprint 12.3.
 - 2026-11-26: accepted by the maintainer after review.
+- 2026-12-01: sprint 8.1 adds a step after a restore, 4.4a, that deletes the generation of the counter store, and the case R1 of the drill; the drill record is issued again ([ADR 0078](0078-the-shared-counter-store.md)).

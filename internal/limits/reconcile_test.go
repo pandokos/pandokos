@@ -31,7 +31,7 @@ func newRecEnv(t *testing.T) *recEnv {
 	e.m = newMemoryWith(t, clk, e.sink)
 	e.led = &fakeLedger{model: e.model, clk: clk}
 	rec, err := NewReconciler(ReconcilerOptions{
-		Store: e.m, Ledger: e.led, Horizon: testHorizon, Interval: testInterval, Logger: quietLogger(), Now: clk.now,
+		Store: Local(e.m), Ledger: e.led, Horizon: testHorizon, Interval: testInterval, Logger: quietLogger(), Now: clk.now,
 		Pending: func() (time.Time, bool) { return e.pending, !e.pending.IsZero() },
 	})
 	if err != nil {
@@ -443,7 +443,7 @@ func TestReconcilerTwoZones(t *testing.T) {
 	model := &refModel{}
 	m := newMemoryWith(t, clk, nil)
 	led := &fakeLedger{model: model, clk: clk}
-	rec, err := NewReconciler(ReconcilerOptions{Store: m, Ledger: led, Horizon: testHorizon, Interval: testInterval, Logger: quietLogger(), Now: clk.now})
+	rec, err := NewReconciler(ReconcilerOptions{Store: Local(m), Ledger: led, Horizon: testHorizon, Interval: testInterval, Logger: quietLogger(), Now: clk.now})
 	if err != nil {
 		t.Fatalf("the reconciler takes no calendar (sprint 5.3): %v", err)
 	}
@@ -540,7 +540,7 @@ func TestReconcilerCounterCreatedMidFold(t *testing.T) {
 	model := &refModel{}
 	m := newMemoryWith(t, clk, nil)
 	led := &fakeLedger{model: model, clk: clk}
-	rec, err := NewReconciler(ReconcilerOptions{Store: m, Ledger: led, Horizon: testHorizon, Interval: testInterval, Logger: quietLogger(), Now: clk.now})
+	rec, err := NewReconciler(ReconcilerOptions{Store: Local(m), Ledger: led, Horizon: testHorizon, Interval: testInterval, Logger: quietLogger(), Now: clk.now})
 	if err != nil {
 		t.Fatal(err)
 	}

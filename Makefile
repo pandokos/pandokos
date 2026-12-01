@@ -14,8 +14,10 @@ FUZZTIME ?= 30s
 
 # Loads local/testdb/env (written by make db-up) unless the variable is already set.
 DBENV = set -a; if [ -z "$$PANDOKOS_TEST_DATABASE_URL" ] && [ -f local/testdb/env ]; then . ./local/testdb/env; fi; set +a;
+# Loads local/testvalkey/env (written by make valkey-up) unless the variable is already set.
+VKENV = set -a; if [ -z "$$PANDOKOS_TEST_VALKEY_ADDR" ] && [ -f local/testvalkey/env ]; then . ./local/testvalkey/env; fi; set +a;
 
-.PHONY: help build test test-sdk test-sdk-python sdk-python-env test-sdk-ts test-compose test-container test-browser fuzz bench fmt fmt-check vet lint tidy vuln image check clean db-up db-down idp-up idp-down test-idp transit-up transit-down test-transit test-nodb previous-binary test-upgrade test-drill migrations-sum generate generate-check secrets
+.PHONY: help build test test-sdk test-sdk-python sdk-python-env test-sdk-ts test-compose test-container test-browser fuzz bench fmt fmt-check vet lint tidy vuln image check clean db-up db-down valkey-up valkey-down test-sentinel idp-up idp-down test-idp transit-up transit-down test-transit test-nodb previous-binary test-upgrade test-drill migrations-sum generate generate-check secrets
 
 help: ## Show the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/'
@@ -24,13 +26,13 @@ build: ## Build bin/pandokos
 	CGO_ENABLED=0 go build -trimpath -ldflags '$(LDFLAGS)' -o bin/pandokos ./cmd/pandokos
 
 test: ## All tests of the root module, with the race detector (needs make db-up)
-	@$(DBENV) go test -race -count=1 -timeout 30m ./...
+	@$(DBENV) $(VKENV) go test -race -count=1 -timeout 30m ./...
 
 test-nodb: ## The same without the tests that need PostgreSQL (local use only, refused in CI)
-	PANDOKOS_TEST_NO_DATABASE=1 PANDOKOS_TEST_NO_POOLER=1 PANDOKOS_TEST_NO_DATABASE_TLS=1 go test -race -count=1 ./...
+	PANDOKOS_TEST_NO_DATABASE=1 PANDOKOS_TEST_NO_POOLER=1 PANDOKOS_TEST_NO_DATABASE_TLS=1 PANDOKOS_TEST_NO_VALKEY=1 go test -race -count=1 ./...
 
 test-sdk: ## Official SDK suite (nested module, release toolchain; needs make db-up)
-	@$(DBENV) cd test/sdk && GOTOOLCHAIN=go$(RELEASE_GO) go test -race -count=1 ./...
+	@$(DBENV) $(VKENV) cd test/sdk && GOTOOLCHAIN=go$(RELEASE_GO) go test -race -count=1 ./...
 
 test-sdk-python: ## Python SDK suite (needs python3.13 and the locked packages: make sdk-python-env)
 	cd test/sdk && PANDOKOS_SDK_PYTHON=$(CURDIR)/local/sdk-venv/bin/python GOTOOLCHAIN=go$(RELEASE_GO) \
@@ -45,20 +47,29 @@ test-sdk-ts: ## TypeScript SDK suite (needs node 22: npm ci runs first)
 	cd test/sdk && PANDOKOS_SDK_NODE=$$(command -v node) GOTOOLCHAIN=go$(RELEASE_GO) \
 		go test -tags sdkexternal -count=1 -run '^TestTypeScriptSDK$$' ./...
 
-test-compose: ## The Compose quick-start against a built image: make image first
-	PANDOKOS_TEST_IMAGE=$(IMAGE) go test -tags compose -count=1 -timeout 25m ./test/compose/
+test-compose: ## The Compose quick-start (not the replicas reference, which CI runs on its own) against a built image: make image first
+	PANDOKOS_TEST_IMAGE=$(IMAGE) go test -tags compose -count=1 -timeout 25m -skip '^TestReplicas' ./test/compose/
 
 test-container: ## Tests against a built image: make image and make db-up first
 	@$(DBENV) PANDOKOS_TEST_IMAGE=$(IMAGE) go test -tags container -count=1 ./test/container/
 
 test-browser: ## Browser tests with headless Chrome against the binary: make build and make db-up first (fails without Chrome)
-	@$(DBENV) go test -tags browser -count=1 ./test/browser/...
+	@$(DBENV) $(VKENV) go test -tags browser -count=1 ./test/browser/...
 
 db-up: ## Start the test PostgreSQL and PgBouncer (Docker; PANDOKOS_TEST_PG=18 for PostgreSQL 18)
 	sh test/db/up.sh
 
 db-down: ## Stop them and discard the data
 	docker compose -f test/db/compose.yaml down -v
+
+valkey-up: ## Start the test Valkey (Docker; PANDOKOS_TEST_VALKEY=8 for the floor, Valkey 8)
+	sh test/valkey/up.sh
+
+valkey-down: ## Stop it and discard the data
+	sh test/valkey/down.sh
+
+test-sentinel: ## Discovery and failover of the counter store through Sentinel: starts and destroys its own Compose project (needs Docker)
+	go test -tags sentinel -count=1 -timeout 20m ./test/valkey/...
 
 idp-up: ## Start Keycloak, Ory Hydra and Authentik for the issuer tests (Docker)
 	sh test/idp/up.sh
@@ -87,7 +98,7 @@ previous-binary: ## Build the previous release named by test/upgrade/PREVIOUS in
 	cd ../.. && rm -rf previous/src
 
 test-upgrade: ## Upgrade from the previous release, with traffic (needs make db-up and make previous-binary)
-	@$(DBENV) go test -tags upgrade -count=1 -timeout 20m ./test/upgrade/...
+	@$(DBENV) $(VKENV) go test -tags upgrade -count=1 -timeout 20m ./test/upgrade/...
 
 test-drill: ## The restore drill: starts and destroys its own PostgreSQL and key service (needs Docker)
 	go test -tags drill -count=1 -timeout 30m -parallel 4 ./test/drill/...
@@ -127,6 +138,7 @@ fuzz: ## Run each fuzz target for FUZZTIME
 	go test ./internal/oidc/ -run '^$$' -fuzz '^FuzzGroups$$' -fuzztime $(FUZZTIME)
 	go test ./internal/authz/ -run '^$$' -fuzz '^FuzzEffective$$' -fuzztime $(FUZZTIME)
 	go test ./internal/vault/ -run '^$$' -fuzz '^FuzzTransitAnswer$$' -fuzztime $(FUZZTIME)
+	go test ./internal/limits/ -run '^$$' -fuzz '^FuzzDecodeStoreReply$$' -fuzztime $(FUZZTIME)
 	go test ./internal/jwks/ -run '^$$' -fuzz '^FuzzParseKeySet$$' -fuzztime $(FUZZTIME)
 	go test ./internal/jwks/ -run '^$$' -fuzz '^FuzzMetadata$$' -fuzztime $(FUZZTIME)
 	go test ./internal/oidc/ -run '^$$' -fuzz '^FuzzProviderAnswers$$' -fuzztime $(FUZZTIME)
@@ -141,9 +153,9 @@ fuzz: ## Run each fuzz target for FUZZTIME
 	go test ./internal/family/openai/ -run '^$$' -fuzz '^FuzzInboundCredential$$' -fuzztime $(FUZZTIME)
 	go test ./internal/family/anthropic/ -run '^$$' -fuzz '^FuzzInboundCredential$$' -fuzztime $(FUZZTIME)
 
-bench: ## Usage reader, limits, gateway metrics and event-trigger benchmarks (the last needs make db-up)
+bench: ## Usage reader, limits, gateway metrics and event-trigger benchmarks (the last needs make db-up, the limits make valkey-up)
 	go test ./internal/family/openai/ -run '^$$' -bench . -benchmem
-	go test ./internal/limits/ -run '^$$' -bench . -benchmem
+	@$(VKENV) go test ./internal/limits/ -run '^$$' -bench . -benchmem
 	go test ./internal/resolver/ -run '^$$' -bench . -benchmem
 	go test ./internal/gateway/ -run '^$$' -bench BenchmarkRequestWithMetrics -benchmem
 	go test ./internal/ledger/ -run '^$$' -bench BenchmarkLedgerBatchOutbox -benchmem

@@ -36,6 +36,7 @@ flowchart LR
     gw -- 4 --> kek[KEK provider]
     gw -- 5 --> provider[Provider]
     gw -- 8 --> otel[OTLP collector]
+    gw -- 9 --> counters[(Counter store)]
     idp[Identity provider] -- 6 --> gw
     infra[Infrastructure operator] -. 7 .-> gw
     infra -. 7 .-> db
@@ -118,6 +119,18 @@ flowchart LR
    name no tenant, caller, key, request or trace ([telemetry guide](../operations/telemetry.md),
    [ADR 0040](../adr/0040-traces.md), [ADR 0062](../adr/0062-metrics-instruments-attributes-cardinality-and-scrape.md)); what each destination receives is listed in
    [data flows](../reference/data-flows.md).
+9. **Instance to counter store.** With `limits.store.kind: valkey` every instance reaches one Valkey that holds the
+   counters of limits ([replicas guide](../operations/replicas.md), [ADR 0078](../adr/0078-the-shared-counter-store.md)). The
+   store is a component **inside the installation's trust boundary**, like PostgreSQL: it holds identifiers and
+   amounts (tenant, service account, key, provider and model identifiers, a metric, a currency code, counts, token
+   counts, costs and times; a reservation record holds the request ID), never a name, a model name, content, a
+   credential or key material. Whoever can write to it can lift or exhaust a tenant's limits; whoever can read it
+   sees which tenants are active and how much they spend. The controls: TLS with the chain and the name verified by
+   default, authentication required (`serve` refuses `kind: valkey` without a password file), an ACL user limited to
+   the key prefix and to the commands of the scripts, `maxmemory-policy noeviction`, a network that the load balancer
+   and the outside do not reach, constant script text with every value passed as an argument, and a lifetime on
+   every key. PostgreSQL and the ledger stay the truth: what the store loses is rebuilt (period counters) or starts
+   empty (rate windows and slots, stated).
 
 | ID | Boundary | Controls | Code | Proof |
 |---|---|---|---|---|
@@ -129,6 +142,7 @@ flowchart LR
 | TB-6 | Identity provider (workloads and people) | Issuers scoped; keys fetched through the guard; a tenant issuer's change is a grant; the people's provider is one configured issuer and its tokens are dropped. Residuals: a shared issuer is separated by audience alone; a token cannot be revoked; a platform administrator can repoint a platform-level issuer (accepted 2026-11-23) | `internal/authn/tokens.go`, `internal/jwks/fetch.go`, `internal/oidc/flow.go` | `authn.TestTokenPrincipalTenantBound`, `isolation.TestPlatformIssuerVisibility`, `admin.TestNoEscalationCredentials`, `admin.TestIssuerAudit`, `oidc.TestTokensAreDropped`, `oidc.TestMetadata` |
 | TB-7 | Infrastructure operator | Not a control but the statement of what is not protected. What reduces it: a bounded lifetime of plaintext and a key held outside the database. Residual: out of scope (issue #33) | `internal/vault/opener.go`, `internal/vault/unwrapcache.go` | `vault.TestOpenerCache`, `vault.TestUnwrapCache`, `e2e.TestBackupBeforeDeletionYieldsNothing` |
 | TB-8 | Gateway to trace and metrics collector | One operator URL, through the guard; closed attribute lists | `internal/telemetry/traces.go`, `internal/telemetry/metrics.go` | `telemetry.TestExport`, `telemetry.TestCollectorNeverBlocks`, `telemetry.TestAttributesAreClosed`, `e2e.TestMetricsHoldNoTenantData`, `e2e.TestNoContentAnywhere` |
+| TB-9 | Instance to counter store | TLS verified and a password required; an ACL limited to the key prefix and the commands of the scripts; scripts are constant, values travel as arguments; `noeviction`; the store on a network of its own; identifiers and numbers only | `internal/valkey/valkey.go`, `internal/limits/shared.go`, `deploy/compose/replicas/valkey/valkey.conf` | `limits.TestSharedACL`, `limits.TestSharedCanary`, `repo.TestLuaScripts`, `repo.TestStoreLayering`, `repo.TestReplicasCompose` |
 
 **The capability check** (`getCapability`, [ADR 0043](../adr/0043-tenant-capability-check-and-usage-list.md))
 runs in the administration plane and reads only catalogue state and credential metadata
@@ -254,6 +268,11 @@ key and a key that is not exportable, which Pandokos requires by default, and th
 | TM-58 | A provider, or whoever answers in its place, sends an answer made to crash or exhaust the gateway | Readers are bounded and fail soft; usage is read from a copy and never decides the answer | `internal/family/openai/stream.go`, `internal/family/anthropic/stream.go`, `internal/family/sse` | `openai.TestStreamReaderBounded`, `anthropic.TestStreamReaderBounds`, `gateway.TestReaderFailsSoft`, `openai.FuzzStreamReader`, `anthropic.FuzzAnthropicStreamReader`, `sse.FuzzFraming` |
 | TM-59 | The key service, an identity provider or the price source answers with crafted data | Answers are bounded in size, error bodies are never parsed, error texts are fixed, and keys that do not fit are skipped; each parser has a fuzz target (see Parsers that read from the network) | `internal/vault/transit_client.go`, `internal/jwks/keys.go`, `internal/oidc/flow.go` | `vault.TestTransitErrorClasses`, `jwks.TestLimits`, `oidc.TestCodeExchange`, `vault.FuzzTransitAnswer`, `jwks.FuzzParseKeySet`, `oidc.FuzzProviderAnswers` |
 | TM-60 | A published image or its tag is replaced after the release, or the pipeline publishes something other than what it checked | The digest is what is signed, attested, scanned and verified, and verification is by digest, by the pipeline before it publishes and by the operator in the guide | `.github/workflows/release.yml`, `docs/operations/container.md` | `repo.TestReleaseWorkflowShape`, `repo.TestReleaseVerifiesWhatItPublishes` |
+| TM-61 | An attacker on the internal network reaches the counter store, to read it, to write it or to lift or exhaust a tenant's limits | The connection uses TLS with the chain and the name verified by default; a password is required and read from a file; an ACL user may touch the key prefix and the commands of the scripts only (`+role` added with Sentinel); the store is on a network that neither the load balancer nor the outside reaches. Residual: whoever holds the password and the network can set any counter; the ledger and the hourly rebase restore the period counters, rate windows and slots are not recoverable | `internal/valkey/valkey.go`, `deploy/compose/replicas/valkey/valkey.conf`, `deploy/compose/replicas/setup.sh` | `limits.TestSharedACL`, `repo.TestReplicasCompose`, `valkey.TestSentinelDiscovery` |
+| TM-62 | The counter store reveals more than it should to someone who can read it | Keys carry identifiers and a period start, values are counts, token counts, costs and times, a reservation record holds the request ID: no name, no model name, no content, no credential, no key material, no request body. A scan of the key space for canary values finds none. Residual: it shows which tenants are active and how much they spend, which is inside the installation's trust boundary | `internal/limits/shared_keys.go`, `internal/limits/shared_wire.go` | `limits.TestSharedCanary`, `limits.TestStoreKeys`, `compose.TestReplicasCanary` |
+| TM-63 | A value a caller controls becomes script text in the counter store, or a reply from the store is made to crash an instance | The scripts are constant embedded files and every key and value travels in `KEYS` and `ARGV`; a contract violation is an error reply, never retried; the decoders of replies are fuzzed and never panic or return a negative amount | `internal/limits/lua/reserve.lua`, `internal/limits/shared_wire.go` | `repo.TestLuaScripts`, `limits.FuzzDecodeStoreReply`, `limits.TestDecodeReplies` |
+| TM-64 | The counter store fills, evicts counters in silence, or is made to refuse writes | Every key has a lifetime and the number of keys of a tenant is bounded by its limits and the minutes between the cut and now; `maxmemory-policy noeviction` makes exhaustion an error (the failure policy of `limits.on_store_failure` then applies) instead of a silent reset, and any other policy is a warning at first contact; scripts are bounded, so none blocks the server for long | `deploy/compose/replicas/valkey/valkey.conf`, `internal/limits/shared.go` | `limits.TestSharedExpiry`, `gateway.TestStoreFailure`, `repo.TestReplicasCompose` |
+| TM-65 | The counter store is used to lift limits: counters are set low, deleted, or a stale store is put back after a restore | Period counters follow the ledger: a generation that changed reloads them from the ledger and an hourly rebase corrects any divergence; a backup does not hold the store and the restore procedure deletes the generation. Rate windows and slots are not recoverable and the bound is stated (up to twice the rate and the concurrency in the minute of a loss). Residual: whoever writes the store can lift those for a minute | `internal/limits/shared.go`, `internal/limits/shared_period.go` | `limits.TestSharedGeneration`, `limits.TestSharedEqualsLedger`, `resolver.TestStoreRestartedEmpty` |
 
 ## Parsers that read from the network
 
@@ -270,6 +289,7 @@ key and a key that is not exportable, which Pandokos requires by default, and th
 | Provider answer, usage object | `openai.ReadUsage`, `anthropic` (usage reader), `family.FlattenUsage` | `openai.FuzzReadUsage`, `anthropic.FuzzAnthropicReadUsage`, `family.FuzzFlattenUsage` |
 | Provider stream | `openai` and `anthropic` stream readers, `sse` framing | `openai.FuzzStreamReader`, `openai.FuzzResponsesStreamReader`, `anthropic.FuzzAnthropicStreamReader`, `sse.FuzzFraming` |
 | Key service answers (encrypt, decrypt, describe, identify, lookup, renew, login) | `vault` (`decodeEnvelope`, `transitCiphertext`, `transitUnquote`, `transitDecode` and the grant and description types) | `vault.FuzzTransitAnswer` |
+| Replies of the counter store (the answer of every script, the member information) | `limits` (the decoders of the store's replies) | `limits.FuzzDecodeStoreReply` |
 | Key set of an issuer | `jwks.parseKeySet` | `jwks.FuzzParseKeySet` |
 | Discovery document of an issuer | `jwks` (the decoding of `discover` and `fetchMetadata`) | `jwks.FuzzMetadata` |
 | Token endpoint answer and ID token claims of the people's provider | `oidc` (the decoding of `redeem`; `stringClaim`, `audienceCount`, `readGroups`) | `oidc.FuzzProviderAnswers`, `oidc.FuzzGroups` |

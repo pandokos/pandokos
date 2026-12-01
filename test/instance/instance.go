@@ -244,6 +244,19 @@ func (p *Process) Stop(tb testing.TB) (code int) {
 	return p.code
 }
 
+// Kill sends SIGKILL and waits for the exit: a crash, with nothing flushed and nothing given back. The
+// process's logs are scanned for canaries as for Stop.
+func (p *Process) Kill(tb testing.TB) {
+	tb.Helper()
+	_ = p.cmd.Process.Kill()
+	select {
+	case <-p.exited:
+	case <-time.After(30 * time.Second):
+		tb.Fatal("the process did not exit within 30 s of SIGKILL")
+	}
+	p.scan(tb)
+}
+
 // CLI runs an API command of the binary against the administration listener of the process with
 // the key file of an administrator.
 func (p *Process) CLI(tb testing.TB, keyFile string, args ...string) (int, string, string) {

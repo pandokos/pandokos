@@ -163,6 +163,12 @@ password:
 | `pandokos serve` | gateway, admin and worker. Never the owner's: the process that serves requests cannot change the schema |
 | `pandokos migrate`, `pandokos migrate status` | the owner's only |
 
+**With several instances** every instance opens its own pools: the server sees *N* times
+`max_connections` of each role, so a worker pool of 5 across three instances is 15 connections, and the gateway and
+administration pools 30 each. Size `max_connections` of PostgreSQL (or of the pooler) for *N* times the sum of the
+three pools, plus what `migrate` and the command line use ([replicas guide](replicas.md)). The reads of the ledger
+for period counters use the worker pool of whichever instance loads the tenant.
+
 TLS towards the database is on by default and verified: the certificate chain and the host name
 (`verify-full`). `database.tls.ca_file` names the authorities to trust, else the system roots are
 used. There is no mode that encrypts without verifying. `disable` is for a database on the same

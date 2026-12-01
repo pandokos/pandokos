@@ -26,6 +26,39 @@ jobs:
           go-version-file: .go-version
       - run: make fuzz FUZZTIME=3m
 
+  shared-schedules:
+    # The property tests of the shared counter store (T-1161) with every schedule Memory runs: a pull request
+    # runs fewer of them (a round trip to Valkey for each operation), see sprint 8.1, section 13.
+    if: github.repository == 'pandokos/pandokos'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        # One leg for each property, each with its own Valkey: about three hours for all of them in one run.
+        property: [PropertyRequests, PropertyTokens, PropertyConservation, MemoryRace, PropertyPeriods, PropertyReconcile, CurrencyChangeNeverFrees, ZoneChangeNeverFrees]
+    name: shared schedules (${{ matrix.property }})
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: .go-version
+      - name: Start Valkey
+        run: |
+          sh test/valkey/up.sh
+          echo "::add-mask::$(cat local/testvalkey/password)"
+          echo "::add-mask::$(cat local/testvalkey/admin_password)"
+          cat local/testvalkey/env >> "$GITHUB_ENV"
+      - name: Every schedule on the shared store
+        run: go test -count=1 -timeout 330m -run '^TestSharedProperties$/^${{ matrix.property }}$' ./internal/limits/
+        env:
+          PANDOKOS_TEST_FULL_SCHEDULES: "1"
+      - name: Valkey logs
+        if: failure()
+        run: docker compose -f test/valkey/compose.yaml logs --no-color --tail 200
+
   vuln:
     if: github.repository == 'pandokos/pandokos'
     runs-on: ubuntu-24.04

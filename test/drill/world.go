@@ -47,6 +47,9 @@ type Options struct {
 	GracePeriod string // tenant_deletion.grace_period, "0s" by default
 	LedgerRows  int    // the figure case: ledger rows written by SQL before B1 (0: none)
 	AuditRows   int    // the figure case: audit rows made by administration calls before B1 (0: none)
+	// Counters makes every instance of the world keep its counters in the test Valkey, under a prefix of the
+	// case (sprint 8.1, T-1214); the counter store is not backed up and keeps its data through the disaster.
+	Counters bool
 }
 
 // Tenant is what a world keeps of a tenant of the drill.
@@ -129,6 +132,9 @@ type RestoreSpec struct {
 	On       string // Target (default) or TargetNext
 	Keys     KeyCase
 	Reading  string // K2: "current" (the current key as key_file) or "old" (the old key as key_file)
+	// CounterStep, when set, runs step 4.4a of the guide: after the keys (4.4) and the checks of the database,
+	// before the instance starts (4.5).
+	CounterStep func()
 }
 
 // World is the world of one case: the Compose project, the installation on the source server, four
@@ -152,6 +158,7 @@ type World struct {
 	zone           string
 	logins         map[string]login
 	srcAddr        string
+	valkeyAddr     string // the counter store of the case (Options.Counters)
 	platform       string // the key file of the platform key
 	proc           *instance.Process
 	conf           keyConf // what the source's serve reads to reach its key

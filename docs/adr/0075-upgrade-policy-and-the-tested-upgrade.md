@@ -61,3 +61,4 @@ not known. "Upgrades work" was a sentence.
   the logical dump and restore of the drill as the way to move an existing installation
   ([Compose guide](../operations/compose.md#moving-an-installation-from-postgresql-16-to-18)).
 - 2026-11-26: accepted by the maintainer after review.
+- 2026-12-01: sprint 8.1 reopens point 5 for one minor: instances of one minor may run together, a minor upgrade stays stop, migrate, start, and the rule for rolling minors is written ([ADR 0079](0079-replicas-behind-a-load-balancer.md)).

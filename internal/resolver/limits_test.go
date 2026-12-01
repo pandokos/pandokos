@@ -728,8 +728,9 @@ func TestLimitsAdapterPeriods(t *testing.T) {
 					t.Errorf("the day counter %v %v: it exists and must count the request", c, ok)
 				}
 			case "month":
-				if ok {
-					t.Errorf("the month counter exists although it could not be loaded")
+				// On the first day of a month the month starts at the cut, so it needs no load either.
+				if firstOfMonth := l.Period.Start.Equal(real.Calendar.Of(limits.PerDay, now).Start); ok != firstOfMonth {
+					t.Errorf("the month counter exists: %v, want %v (it could not be loaded, unless the month starts at the cut)", ok, firstOfMonth)
 				}
 			}
 		}

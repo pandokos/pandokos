@@ -6,7 +6,7 @@ Every metric Pandokos exports, with its OpenTelemetry name, kind, unit, attribut
 
 The metrics follow the OpenTelemetry semantic conventions **1.41.0**, pinned by the import path `go.opentelemetry.io/otel/semconv/v1.41.0` and by the schema URL of the meter. Version 1.41.0 is the last that the Go semantic-convention packages ship with the GenAI conventions, which are in Development: names, units and attributes of `gen_ai.client.operation.duration`, `gen_ai.client.operation.time_to_first_chunk`, `gen_ai.client.token.usage` and `http.server.request.duration` come from that package. A change of version is a change of the import path and a line in the release notes. The instruments of the `pandokos.` namespace are the product's own.
 
-The set is closed: 51 instruments, no others, and this page is checked against the code by a test. The `Id` column is the number the guide and the dashboards use.
+The set is closed: 71 instruments, no others, and this page is checked against the code by a test. The `Id` column is the number the guide and the dashboards use.
 
 ## Instruments
 
@@ -42,12 +42,12 @@ Kinds: `H` histogram, `C` counter, `G` gauge, `OC` counter read at collection. A
 | `pandokos.authz.grants_refused` | M26 | OC | `{request}` | none | `pandokos_authz_grants_refused_total` | Read at collection: grants the authorization refused (the line `grant refused`). |
 | `pandokos.support_actions.opened` | M27 | OC | `{action}` | none | `pandokos_support_actions_opened_total` | Read at collection: support actions opened. |
 | `pandokos.support_actions.ended` | M28 | OC | `{action}` | `pandokos.support.cause` | `pandokos_support_actions_ended_total` | Read at collection: support actions ended, closed by the platform or ended by the tenant. |
-| `pandokos.limits.reservations` | M29 | G | `{reservation}` | none | `pandokos_limits_reservations` | Read at collection: reservations outstanding in memory. |
-| `pandokos.limits.counters` | M30 | G | `{counter}` | none | `pandokos_limits_counters` | Read at collection: counters held in memory. |
-| `pandokos.limits.reservations_expired` | M31 | OC | `{reservation}` | none | `pandokos_limits_reservations_expired_total` | Read at collection: reservations that expired without being settled. It must stay at zero. |
+| `pandokos.limits.reservations` | M29 | G | `{reservation}` | none | `pandokos_limits_reservations` | Read at collection: reservations outstanding in this instance. With the shared counter store, what this instance holds locally (the settles deferred during an outage and the reservations of its degraded mode), not what the store holds. |
+| `pandokos.limits.counters` | M30 | G | `{counter}` | none | `pandokos_limits_counters` | Read at collection: counters held by this instance. With the shared counter store, what this instance holds locally (the counters of its degraded mode), not what the store holds. |
+| `pandokos.limits.reservations_expired` | M31 | OC | `{reservation}` | none | `pandokos_limits_reservations_expired_total` | Read at collection: reservations that expired without being settled. With `limits.store.kind: memory` it must stay at zero; with the shared store an expiry is the normal result of a crashed instance, and growth with no instance crashed is the signal. |
 | `pandokos.limits.reconciliations` | M32 | OC | `{run}` | `pandokos.result` | `pandokos_limits_reconciliations_total` | Read at collection: reconciliation runs, one per tenant reconciled. |
 | `pandokos.limits.reconciliation.last_duration` | M33 | G | `s` | none | `pandokos_limits_reconciliation_last_duration_seconds` | Read at collection: the duration of the last reconciliation tick. |
-| `pandokos.limits.cut_lag` | M34 | G | `s` | none | `pandokos_limits_cut_lag_seconds` | Read at collection: the time since the last cut of the reconciler; a value that keeps growing is an alert. |
+| `pandokos.limits.cut_lag` | M34 | G | `s` | none | `pandokos_limits_cut_lag_seconds` | Read at collection: the time since the last cut of the reconciler; a value that keeps growing is an alert. With the shared store the cut follows the live instances, so a crashed instance shows here: it can reach twice the horizon before it is forgotten. |
 | `pandokos.limits.events` | M35 | OC | `{event}` | `pandokos.result` | `pandokos_limits_events_total` | Read at collection: limit events recorded, dropped (the queue was full) or failed (the insert failed). |
 | `pandokos.limits.rule_loads` | M36 | OC | `{load}` | `pandokos.result` | `pandokos_limits_rule_loads_total` | Read at collection: loads of the limit rules. |
 | `pandokos.limits.admitted_unpriced` | M37 | OC | `{request}` | none | `pandokos_limits_admitted_unpriced_total` | Read at collection: requests admitted with an unknown estimated cost under `limits.on_unknown_price: allow`. |
@@ -76,6 +76,15 @@ Kinds: `H` histogram, `C` counter, `G` gauge, `OC` counter read at collection. A
 | `pandokos.vault.provider.request.duration` | M60 | H | `s` | `pandokos.kek.operation` | `pandokos_vault_provider_request_duration_seconds` | The time of one request that was sent to the key service. |
 | `pandokos.vault.provider.up` | M61 | G | `{provider}` | none | `pandokos_vault_provider_up` | Read at collection: 1 while requests are sent to the key service, 0 while the refusal is in force. |
 | `pandokos.vault.provider.token.ttl` | M62 | G | `s` | none | `pandokos_vault_provider_token_ttl_seconds` | Read at collection: what is left of the lifetime of the token of the key service; absent for a token without a lifetime. |
+| `pandokos.limits.store.calls` | M63 | C | `{call}` | `pandokos.store.operation`, `pandokos.result` | `pandokos_limits_store_calls_total` | Recorded as it happens, with `limits.store.kind: valkey` only: each call to the counter store that was sent, by operation and result. A call that the open breaker refused is not sent and not counted. |
+| `pandokos.limits.store.duration` | M64 | H | `s` | `pandokos.store.operation` | `pandokos_limits_store_duration_seconds` | Recorded as it happens: the time of each call to the counter store, the answer included, by operation. |
+| `pandokos.limits.store.degraded` | M65 | G | `1` | none | `pandokos_limits_store_degraded_ratio` | Read at collection: 1 while the breaker towards the counter store is open and no request waits for it, else 0. |
+| `pandokos.limits.store.mode_changes` | M66 | C | `{change}` | `pandokos.store.mode` | `pandokos_limits_store_mode_changes_total` | Recorded as it happens: each change of the mode towards the counter store, by the mode entered. At most one in two seconds. |
+| `pandokos.limits.store.generation_changes` | M67 | C | `{change}` | none | `pandokos_limits_store_generation_changes_total` | Recorded as it happens: each time this instance found that the counter store had lost its data (the line `counter store restarted`). |
+| `pandokos.limits.store.members` | M68 | G | `{instance}` | none | `pandokos_limits_store_members` | Read at collection: the live instances seen at the last heartbeat, this one included. |
+| `pandokos.limits.store.clock_skew` | M69 | G | `s` | none | `pandokos_limits_store_clock_skew_seconds` | Read at collection: this instance's clock minus the counter store's, as the last heartbeat estimated it; the error is at most half that heartbeat's round trip. Above 2 seconds the instance warns; at 60 seconds or more it is not ready. Each of the two decisions changes only when the whole interval, estimate plus or minus half the round trip, is on one side of its threshold; otherwise it stays as it was (on first contact: no warning, ready). |
+| `pandokos.limits.store.deferred` | M70 | C | `{settle}` | `pandokos.result` | `pandokos_limits_store_deferred_total` | Recorded as it happens: settles and releases deferred during an outage, sent at recovery or dropped (the queue was full, or the reservation had expired). |
+| `pandokos.installation.settings_mismatch` | M71 | G | `{setting}` | none | `pandokos_installation_settings_mismatch` | Read at collection: the installation settings that differ from another live instance of the same counter store; 0 when they agree. |
 
 `target_info` (the resource of the process as labels, value 1) is added by the scrape endpoint and by the OTLP receiver of Prometheus.
 
@@ -86,7 +95,7 @@ The metrics named `gen_ai.*` and `http.server.*` are the conventional ones. Toke
 Both ways out give the same names, so one dashboard serves both. The rule (rule R) is the translation that Prometheus applies to OTLP metrics with `translation_strategy: UnderscoreEscapingWithSuffixes`:
 
 - Characters outside `[a-zA-Z0-9_:]` in a name or an attribute key become `_` (`gen_ai.request.model` is `gen_ai_request_model`).
-- The unit `s` adds `_seconds`; a unit in braces (`{token}`, `{request}`) and the unit `1` add nothing; the suffix is not added when the name already ends with it.
+- The unit `s` adds `_seconds`; a unit in braces (`{token}`, `{request}`) adds nothing, and the unit `1` adds `_ratio` on a gauge and nothing otherwise; the suffix is not added when the name already ends with it.
 - Counters end in `_total`.
 - Histograms are exposed as `_bucket`, `_sum` and `_count`.
 
@@ -96,6 +105,7 @@ Both ways out give the same names, so one dashboard serves both. The rule (rule 
 |---|---|---|
 | Durations | `http.server.request.duration`, `gen_ai.client.operation.duration`, `gen_ai.client.operation.time_to_first_chunk` | 0.01, 0.02, 0.04, 0.08, 0.16, 0.32, 0.64, 1.28, 2.56, 5.12, 10.24, 20.48, 40.96, 81.92 (seconds) |
 | Token counts | `gen_ai.client.token.usage` | 1, 4, 16, 64, 256, 1024, 4096, 16384, 65536, 262144, 1048576, 4194304, 16777216, 67108864 |
+| Counter store durations | `pandokos.limits.store.duration` | 0.0005, 0.001, 0.002, 0.004, 0.008, 0.016, 0.032, 0.064, 0.128, 0.256, 0.512, 1.024, 2.048 (seconds) |
 | Ratios | `pandokos.limits.estimate_ratio` | 0.1, 0.25, 0.5, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 2, 4 |
 
 The duration of the HTTP server uses the boundaries of the GenAI durations, not those of the HTTP conventions, which end at 10 seconds where an inference call can last a minute.
@@ -133,7 +143,9 @@ The duration of the HTTP server uses the boundaries of the GenAI durations, not 
 | `pandokos.kek.state` | `active`, `retiring`, `retired` |
 | `pandokos.kek.operation` | `wrap`, `unwrap`, `describe`, `identify`, `lookup`, `renew`, `login` |
 | `pandokos.kek.outcome` | `ok`, `unavailable`, `denied`, `not_found`, `rejected`, `refused` |
-| `pandokos.result` | `written`, `rejected`, `lost` (ledger); `ok`, `blocked`, `timeout`, `status`, `too_large`, `invalid_document`, `issuer_mismatch`, `no_usable_key`, `network` (issuer fetches); `ok`, `failed`, `locked`, `disabled`, `unavailable`, `refused` (sign-in); `ok`, `failed` (reconciliations and rule loads); `recorded`, `dropped`, `failed` (limit events); `written`, `skipped`, `failed` (unlimited traffic); `ok`, `failed` (usage rollup passes, retention runs, deletion steps and re-wraps); `complete`, `aborted` (exports) |
+| `pandokos.result` | `written`, `rejected`, `lost` (ledger); `ok`, `blocked`, `timeout`, `status`, `too_large`, `invalid_document`, `issuer_mismatch`, `no_usable_key`, `network` (issuer fetches); `ok`, `failed`, `locked`, `disabled`, `unavailable`, `refused` (sign-in); `ok`, `failed` (reconciliations and rule loads); `recorded`, `dropped`, `failed` (limit events); `written`, `skipped`, `failed` (unlimited traffic); `ok`, `failed` (usage rollup passes, retention runs, deletion steps and re-wraps); `complete`, `aborted` (exports); `ok`, `timeout`, `unavailable`, `error` (calls to the counter store); `sent`, `dropped` (deferred settles) |
+| `pandokos.store.operation` | `reserve`, `settle`, `release`, `load`, `fold`, `rebase`, `heartbeat`, `sweep` |
+| `pandokos.store.mode` | `shared`, `unreachable` |
 | `pandokos.ledger.state` | `in_use`, `queued` |
 | `pandokos.egress.reason` | `not_tcp`, `unparsable`, `forbidden_address`, `private_address`, `scheme`, `user_info` |
 | `pandokos.listener` | `inference`, `admin` |

@@ -1,0 +1,77 @@
+# Traefik for the replicas reference (sprint 8.1): the dynamic configuration. The numbers refer to the
+# requirements of docs/operations/load-balancer.md. Traefik has no least-connections strategy: p2c (two servers
+# drawn at random, the one with fewer active connections wins) is the closest (1). Never add anything that pins
+# a client to a replica (9), nor a strategy that weighs the time to first byte (1).
+http:
+  routers:
+    inference:
+      entryPoints: [inference]
+      rule: "PathPrefix(`/`)"
+      service: replicas
+      middlewares: [retry]
+      tls: {}
+    admin:
+      entryPoints: [admin]
+      rule: "PathPrefix(`/`)"
+      service: admin
+      middlewares: [retry]
+      tls: {}
+
+  middlewares:
+    # 5: a request is issued again only when the replica could not be contacted.
+    retry:
+      retry:
+        attempts: 2
+        initialInterval: 100ms
+
+  services:
+    replicas:
+      loadBalancer:
+        strategy: p2c
+        serversTransport: replicas
+        passHostHeader: true
+        # 3: a negative interval flushes after every write.
+        responseForwarding:
+          flushInterval: -1ms
+        # 2: the replica's own readiness, over TLS.
+        healthCheck:
+          path: /readyz
+          scheme: https
+          interval: 2s
+          timeout: 1s
+        servers:
+          - url: "https://pandokos-1:8080"
+          - url: "https://pandokos-2:8080"
+          - url: "https://pandokos-3:8080"
+    admin:
+      loadBalancer:
+        strategy: p2c
+        serversTransport: replicas
+        passHostHeader: true
+        responseForwarding:
+          flushInterval: -1ms
+        healthCheck:
+          path: /readyz
+          scheme: https
+          interval: 2s
+          timeout: 1s
+        servers:
+          - url: "https://pandokos-1:8081"
+          - url: "https://pandokos-2:8081"
+          - url: "https://pandokos-3:8081"
+
+  serversTransports:
+    # The replicas' certificate is verified against the installation's CA, for the name "pandokos".
+    replicas:
+      serverName: pandokos
+      rootCAs:
+        - /run/secrets/tls_cert
+      forwardingTimeouts:
+        dialTimeout: 5s
+        responseHeaderTimeout: 630s
+        idleConnTimeout: 90s
+
+tls:
+  certificates:
+    - certFile: /run/secrets/tls_cert
+      keyFile: /run/secrets/tls_key

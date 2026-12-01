@@ -34,7 +34,7 @@ what makes "any patch" in section 2 true.
 
 ## 4. The procedure of a minor upgrade
 
-Upgrades are **stop, migrate, start**: there is no window in which two versions run together. The installation
+A minor upgrade is **stop, migrate, start** (instances of one minor may run together, section 5): there is no window in which two minors run together. The installation
 does not serve between the stop and the start. On the machine of the test (one instance, a local database, small
 data) the interval from the signal to the old instance to the readiness of the new one, with the migration of
 v0.2.0 to v0.3.0 in between, was **1.0 s** (stop 0.6 s, `migrate` 0.1 s, start 0.4 s): labelled indicative, it
@@ -77,8 +77,27 @@ old code, against a schema it does not know). Stop it. Started again it refuses 
 newer than this binary`. A new binary started on a schema that is not yet migrated refuses with `run "pandokos
 migrate"`. Neither version ever serves a schema it was not built for.
 
-Rolling upgrades, with two versions serving at once, need a compatibility rule for migrations and more than one
-instance; they are decided with the work on replicas.
+### Versions that may run together
+
+With several instances ([replicas guide](replicas.md), [ADR 0079](../adr/0079-replicas-behind-a-load-balancer.md)):
+
+1. **Instances of one minor may run together**, whatever their patches. A patch release has no migration (section 3)
+   and, from v0.4, it does not change the **counter layout** (the layout version in the key prefix of the counter
+   store) or the contract of a script of the counter store either. So a restart instance by instance, and a patch
+   upgrade instance by instance, are supported with replicas: nothing is dropped but what a load balancer retries
+   by its own rule. A test runs a rolling restart with traffic.
+2. **A minor upgrade stays stop, migrate, start** in v0.4: the previous release refuses a schema newer than its own,
+   and it has no shared counter store, so its instances would count alone beside the new ones. The upgrade to v0.4
+   of an installation that will run several instances is: stop the instance, migrate, set the `limits.store.*` keys
+   and `shutdown.readiness_delay` identically on every instance, start them all. A test runs that path from the
+   pinned previous release and checks that the counters of the new instances equal the ledger of the old one.
+3. **The rule a rolling minor upgrade will need.** A migration of minor N+1 must leave the schema usable by the
+   binaries of minor N: add, never rename or drop, in the same minor. A binary accepts the schema versions of its
+   own minor and of the next. A minor that changes the counter layout uses a new layout version in the prefix, and
+   during such an upgrade each version counts in its own keys: limits are approximate by a factor of two at most
+   until the old instances are gone, and period counters reload from the ledger. This is the rule, written so that
+   later migrations can be judged against it. **The mechanism** (the binary's acceptance of the next schema, a
+   compatibility test of every migration, the traffic test turned into a rolling one) is sprint 8.2 of the plan.
 
 ## 6. Going back
 

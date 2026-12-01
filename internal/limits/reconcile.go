@@ -19,17 +19,26 @@ const (
 	rebaseEvery     = time.Hour
 	ensureTimeout   = 5 * time.Second
 	foldAttempts    = 4 // reads of the pieces before a fold that keeps meeting new counters gives up until the next tick
+	loadAttempts    = 4 // reads of the ledger before a load whose cut keeps being passed by folds gives up (the request retries)
 )
 
 var errFoldRaced = errors.New("limits: counters kept appearing inside the pieces of the fold")
 
+// errCutMoved is the answer of an Install whose cut is behind the tenant's cut in the store (another instance
+// folded since the cut was read, or the instance chose one of its own): nothing was installed, and the load reads
+// the ledger again up to the cut in force.
+var errCutMoved = errors.New("limits: the tenant's cut moved past the cut of the load")
+
 // ReconcilerOptions configure a Reconciler.
 type ReconcilerOptions struct {
-	Store  *Memory
+	Store  PeriodStore
 	Ledger Ledger
 	// Pending returns the start time of the oldest usage record handed to the ledger writer and
 	// not yet committed; false when there is none.
-	Pending  func() (time.Time, bool)
+	Pending func() (time.Time, bool)
+	// MinSafe returns the earliest safe point of the other instances that share the store; false when
+	// there is none (or the store is not shared). The cut never passes it (sprint 8.1, section 5.9).
+	MinSafe  func() (time.Time, bool)
 	Horizon  time.Duration
 	Interval time.Duration
 	Logger   *slog.Logger
@@ -113,6 +122,11 @@ func (r *Reconciler) cut(now time.Time) time.Time {
 			c = p
 		}
 	}
+	if r.o.MinSafe != nil {
+		if p, ok := r.o.MinSafe(); ok && p.Before(c) {
+			c = p
+		}
+	}
 	return c.Truncate(time.Minute)
 }
 
@@ -126,7 +140,11 @@ func earlier(a, b time.Time) time.Time {
 // Ensure makes sure the period counters of ls are loaded. When there is nothing to load it
 // takes no lock of its own.
 func (r *Reconciler) Ensure(ctx context.Context, t tenant.ID, ls []Limit) error {
-	if len(r.o.Store.NeedsLoad(ls)) == 0 {
+	needs, err := r.o.Store.NeedsLoad(ctx, ls)
+	if err != nil {
+		return err
+	}
+	if len(needs) == 0 {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, ensureTimeout)
@@ -136,12 +154,29 @@ func (r *Reconciler) Ensure(ctx context.Context, t tenant.ID, ls []Limit) error 
 		return err
 	}
 	defer unlock()
-	missing := r.o.Store.NeedsLoad(ls)
+	for attempt := 0; ; attempt++ {
+		err := r.load(ctx, t, ls)
+		if !errors.Is(err, errCutMoved) || attempt+1 >= loadAttempts {
+			return err
+		}
+	}
+}
+
+// load reads the ledger for the period counters of ls that need it, up to the tenant's cut, and installs them
+// with that cut; errCutMoved when the store's cut of the tenant passed it meanwhile (nothing was installed).
+func (r *Reconciler) load(ctx context.Context, t tenant.ID, ls []Limit) error {
+	missing, err := r.o.Store.NeedsLoad(ctx, ls)
+	if err != nil {
+		return err
+	}
 	if len(missing) == 0 {
 		return nil
 	}
 	now := r.o.Now()
-	cut, has := r.o.Store.Cut(t)
+	cut, has, err := r.o.Store.Cut(ctx, t)
+	if err != nil {
+		return err
+	}
 	if !has {
 		cut = r.cut(now)
 	}
@@ -164,7 +199,9 @@ next:
 		loads[i].Rows = rows
 	}
 	// Nothing was changed until every query succeeded; the cut and the counters appear together.
-	r.o.Store.Install(t, cut, loads)
+	if err := r.o.Store.Install(ctx, t, cut, loads); err != nil {
+		return err
+	}
 	r.mu.Lock()
 	if _, ok := r.rebased[t]; !ok {
 		r.rebased[t] = now
@@ -191,7 +228,21 @@ func (r *Reconciler) Run(ctx context.Context) {
 func (r *Reconciler) Tick(ctx context.Context) {
 	began := r.o.Now()
 	defer func() { r.lastDuration.Store(int64(r.o.Now().Sub(began))) }()
-	tenants := r.o.Store.PeriodTenants()
+	if b, ok := r.o.Store.(beater); ok {
+		// The members' safe points are those of the last heartbeat: refresh them, so that the cut of this pass
+		// is not held back by a member that has since moved on (a failure leaves the last ones, which are older).
+		if err := b.Beat(ctx); err != nil && ctx.Err() == nil {
+			r.o.Logger.Warn("limit reconciliation could not refresh the members", slog.String("error_class", errorClass(err)))
+		}
+	}
+	tenants, err := r.o.Store.PeriodTenants(ctx)
+	if err != nil {
+		if ctx.Err() == nil {
+			r.failed.Add(1)
+			r.o.Logger.Warn("limit reconciliation failed", slog.String("error_class", errorClass(err)))
+		}
+		return
+	}
 	r.forget(tenants)
 	for _, t := range tenants {
 		if ctx.Err() != nil {
@@ -201,7 +252,7 @@ func (r *Reconciler) Tick(ctx context.Context) {
 		switch {
 		case err == nil:
 			r.ok.Add(1)
-			if cut, ok := r.o.Store.Cut(t); ok && cut.UnixNano() > r.lastCut.Load() {
+			if cut, ok, err := r.o.Store.Cut(ctx, t); err == nil && ok && cut.UnixNano() > r.lastCut.Load() {
 				r.lastCut.Store(cut.UnixNano())
 			}
 		case ctx.Err() == nil:
@@ -249,7 +300,10 @@ func (r *Reconciler) reconcile(ctx context.Context, t tenant.ID) error {
 		return err
 	}
 	defer unlock()
-	cut, ok := r.o.Store.Cut(t)
+	cut, ok, err := r.o.Store.Cut(ctx, t)
+	if err != nil {
+		return err
+	}
 	if !ok {
 		return nil
 	}
@@ -262,8 +316,11 @@ func (r *Reconciler) reconcile(ctx context.Context, t tenant.ID) error {
 		folded := false
 		for attempt := 0; attempt < foldAttempts && !folded; attempt++ {
 			var pieces []Piece
-			points := r.cutPoints(t, cut, next)
-			for from := cut; from.Before(next); {
+			start, points, err := r.cutPoints(ctx, t, cut, next)
+			if err != nil {
+				return err
+			}
+			for from := start; from.Before(next); {
 				to := next
 				if len(points) > 0 {
 					to, points = points[0], points[1:]
@@ -275,12 +332,34 @@ func (r *Reconciler) reconcile(ctx context.Context, t tenant.ID) error {
 				pieces = append(pieces, Piece{From: from, To: to, Rows: rows})
 				from = to
 			}
-			folded = r.o.Store.Fold(t, pieces, next)
+			folded, err = r.o.Store.Fold(ctx, t, pieces, next)
+			if err != nil {
+				return err
+			}
+			if !folded {
+				// Another instance may have moved the cut since it was read: the pieces start where it is now.
+				c, ok, err := r.o.Store.Cut(ctx, t)
+				if err != nil {
+					return err
+				}
+				if ok && c.After(cut) {
+					cut = c
+				}
+			}
 		}
 		if !folded {
 			return errFoldRaced
 		}
+		// The cut the store holds now: next when this instance folded, or when another did, whatever that one
+		// reached (an instance that did not get the lease folded nothing). A rebase reads the ledger up to it.
+		c, ok, err := r.o.Store.Cut(ctx, t)
+		if err != nil {
+			return err
+		}
 		cut = next
+		if ok {
+			cut = c
+		}
 	}
 	r.mu.Lock()
 	last, seen := r.rebased[t]
@@ -293,7 +372,11 @@ func (r *Reconciler) reconcile(ctx context.Context, t tenant.ID) error {
 		return nil
 	}
 	// A period that ended before the cut is read up to its end, not up to the cut.
-	for _, p := range r.o.Store.Periods(t) {
+	periods, err := r.o.Store.Periods(ctx, t)
+	if err != nil {
+		return err
+	}
+	for _, p := range periods {
 		end := earlier(cut, p.End)
 		if !end.After(p.Start) {
 			continue
@@ -302,7 +385,9 @@ func (r *Reconciler) reconcile(ctx context.Context, t tenant.ID) error {
 		if err != nil {
 			return err
 		}
-		r.o.Store.Rebase(t, p, rows)
+		if err := r.o.Store.Rebase(ctx, t, p, rows); err != nil {
+			return err
+		}
 	}
 	r.mu.Lock()
 	r.rebased[t] = now
@@ -310,19 +395,42 @@ func (r *Reconciler) reconcile(ctx context.Context, t tenant.ID) error {
 	return nil
 }
 
-// cutPoints returns, ascending and without duplicates, the starts and ends of the periods the store
-// holds for t that lie strictly inside (from, to).
-func (r *Reconciler) cutPoints(t tenant.ID, from, to time.Time) []time.Time {
+// cutPoints returns where the pieces start and the points they are cut at. They start at from, the tenant's
+// cut, or at the cut of a counter behind it (one created at the cut in force while another instance folded
+// the tenant: it is brought forward from its own cut). The points are, ascending and without duplicates, the
+// starts and ends of the periods the store holds for t, the cuts of its counters that differ from the
+// tenant's, and the tenant's cut itself when the pieces start before it, that lie strictly inside (start, to).
+func (r *Reconciler) cutPoints(ctx context.Context, t tenant.ID, from, to time.Time) (time.Time, []time.Time, error) {
+	periods, err := r.o.Store.Periods(ctx, t)
+	if err != nil {
+		return time.Time{}, nil, err
+	}
+	cuts, err := r.o.Store.CutPoints(ctx, t)
+	if err != nil {
+		return time.Time{}, nil, err
+	}
+	start := from
+	for _, x := range cuts {
+		start = earlier(start, x)
+	}
 	var pts []time.Time
-	for _, p := range r.o.Store.Periods(t) {
+	if start.Before(from) && from.Before(to) {
+		pts = append(pts, from) // the counters at the tenant's cut take the pieces from there on
+	}
+	for _, p := range periods {
 		for _, x := range [2]time.Time{p.Start, p.End} {
-			if x.After(from) && x.Before(to) {
+			if x.After(start) && x.Before(to) {
 				pts = append(pts, x)
 			}
 		}
 	}
+	for _, x := range cuts {
+		if x.After(start) && x.Before(to) {
+			pts = append(pts, x)
+		}
+	}
 	slices.SortFunc(pts, func(a, b time.Time) int { return a.Compare(b) })
-	return slices.CompactFunc(pts, func(a, b time.Time) bool { return a.Equal(b) })
+	return start, slices.CompactFunc(pts, func(a, b time.Time) bool { return a.Equal(b) }), nil
 }
 
 // errorClass names the kind of an error without its text.
@@ -330,7 +438,7 @@ func errorClass(err error) string {
 	switch {
 	case errors.Is(err, context.DeadlineExceeded):
 		return "timeout"
-	case store.IsUnavailable(err):
+	case store.IsUnavailable(err), storeFailure(err):
 		return "unavailable"
 	case store.SQLState(err) != "":
 		return "database"

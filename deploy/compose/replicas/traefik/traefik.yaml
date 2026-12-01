@@ -1,0 +1,40 @@
+# Traefik for the replicas reference (sprint 8.1): the static configuration. The numbers refer to the
+# requirements of docs/operations/load-balancer.md. No dashboard, no API, no access log, no Docker provider.
+entryPoints:
+  inference:
+    address: ":8080"
+    transport:
+      # 4: never shorter than the product's own limits (40 s to read a request, 10 m 30 s to answer one).
+      respondingTimeouts:
+        readTimeout: 40s
+        writeTimeout: 630s
+        idleTimeout: 630s
+      # 7: the entry point stops accepting after 5 s and lets the requests in flight finish for 45 s.
+      lifeCycle:
+        requestAcceptGraceTimeout: 5s
+        graceTimeOut: 45s
+  # 8: the administration API, on the address of the load balancer on the internal network management
+  # (compose.traefik.yaml gives it that address).
+  admin:
+    address: "172.31.242.10:8081"
+    transport:
+      respondingTimeouts:
+        readTimeout: 40s
+        writeTimeout: 630s
+        idleTimeout: 630s
+      lifeCycle:
+        requestAcceptGraceTimeout: 5s
+        graceTimeOut: 45s
+
+providers:
+  file:
+    filename: /etc/traefik/dynamic.yaml
+    watch: false
+
+log:
+  level: INFO
+  format: json
+
+global:
+  checkNewVersion: false
+  sendAnonymousUsage: false

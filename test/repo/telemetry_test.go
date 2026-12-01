@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -93,8 +94,8 @@ func TestMetricsReference(t *testing.T) {
 		t.Error("docs/reference/metrics.md does not state the pinned version 1.41.0")
 	}
 	catalogue := telemetry.Catalogue()
-	if len(catalogue) != 62 {
-		t.Fatalf("telemetry.Catalogue() has %d instruments, want the 62 of the design (the seven of sprint 6.4 and the four of sprint 12.1 included)", len(catalogue))
+	if len(catalogue) != 71 {
+		t.Fatalf("telemetry.Catalogue() has %d instruments, want the 71 of the design (the seven of sprint 6.4, the four of sprint 12.1 and the nine of sprint 8.1 included)", len(catalogue))
 	}
 	rows := metricsRows(t)
 	names := map[string]bool{}
@@ -364,9 +365,46 @@ func TestLogReference(t *testing.T) {
 		"event relay ready", "event relay failing", "event relay recovered", "event deliveries failing", "event retention applied", "event retention failing",
 		// Sprint 12.1: the seven lines of the key service.
 		"key provider ready", "key provider configuration weak", "key provider unavailable", "key provider recovered", "key provider token expiring",
-		"key provider authentication failing", "key provider no longer needed"} {
+		"key provider authentication failing", "key provider no longer needed",
+		// Sprint 8.1, section 5.19: the nine lines of the counter store.
+		"counter store ready", "counter store unreachable", "counter store reachable", "counter store restarted", "counter store may evict keys",
+		"clock differs from the counter store", "limit reservations expired", "limit settles dropped", "installation settings differ"} {
 		if _, ok := rows[msg]; !ok {
 			t.Errorf("docs/reference/logs.md has no row for %q", msg)
+		}
+	}
+
+	// Sprint 8.1: the fields of the new lines, as the table of section 5.19 gives them, and a call that writes each;
+	// "limits ready" gains the field store.
+	for msg, fields := range map[string][]string{
+		"counter store ready": {"topology", "tls", "members"}, "counter store unreachable": {"error_class", "on_store_failure"},
+		"counter store reachable": {"outage_ms", "deferred"}, "counter store restarted": nil, "counter store may evict keys": {"policy"},
+		"clock differs from the counter store": {"skew_ms"}, "limit reservations expired": {"count"}, "limit settles dropped": {"count"},
+		"installation settings differ": {"keys", "members"}, "limits ready": {"store"},
+	} {
+		row, ok := rows[msg]
+		if !ok {
+			t.Errorf("docs/reference/logs.md has no row for %q", msg)
+			continue
+		}
+		for _, f := range fields {
+			if !row.fields[f] {
+				t.Errorf("the row of %q does not list the field %q", msg, f)
+			}
+		}
+		written := false
+		for _, c := range calls {
+			if c.message == msg {
+				written = true
+				for _, f := range fields {
+					if !slices.Contains(c.keys, f) && !slices.Contains(attrsKeys[c.file], f) {
+						t.Errorf("%s:%d: the line %q does not carry the field %q", c.file, c.line, msg, f)
+					}
+				}
+			}
+		}
+		if !written {
+			t.Errorf("no log call in cmd/ or internal/ writes %q", msg)
 		}
 	}
 

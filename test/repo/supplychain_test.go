@@ -145,6 +145,13 @@ func TestEverythingPinned(t *testing.T) {
 		if n < 10 {
 			t.Errorf("%d images in %d Compose files: the test would prove nothing", n, len(images))
 		}
+		// Sprint 8.1: the new Compose files are among them, with images in each.
+		for _, f := range []string{"deploy/compose/replicas/compose.yaml", "deploy/compose/replicas/compose.haproxy.yaml", "deploy/compose/replicas/compose.traefik.yaml",
+			"test/valkey/compose.yaml", "test/valkey/compose.sentinel.yaml"} {
+			if len(images[f]) == 0 {
+				t.Errorf("%s has no image of its own among the Compose files of the repository", f)
+			}
+		}
 	})
 
 	t.Run("Dockerfiles", func(t *testing.T) {
@@ -276,6 +283,9 @@ func TestDependabotCoverage(t *testing.T) {
 			}
 		}
 	}
+	// Sprint 8.1: the new Compose directories have an entry, named here so that dropping a file does not drop the entry.
+	need[[2]string{"docker-compose", "/deploy/compose/replicas"}] = "the replicas reference (sprint 8.1)"
+	need[[2]string{"docker-compose", "/test/valkey"}] = "the test Valkey and the Sentinel topology (sprint 8.1)"
 	var missing []string
 	for key, why := range need {
 		if !entries[key] {

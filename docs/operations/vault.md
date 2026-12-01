@@ -182,6 +182,12 @@ secret opens as before.
    as `key_file`; restart it with the new configuration.
 3. Continue with steps 3 to 6 above.
 
+Step 0 (every instance holds the new key as an unwrap key before any wraps with it) is run on three instances behind
+a load balancer, restarted one by one under traffic, by the replicas suite (`TestKeyRotationStepZero`, T-1192): at no
+moment does a credential fail to open. While the instances differ, the settings check of the counter store warns
+`installation settings differ` naming the `vault.kek.*` keys; it is expected and ends when the last instance has
+restarted ([replicas guide](replicas.md#3-configuration)).
+
 **What to watch.** `key rotation complete` (info, once per retired version); `key rewrap failing` (warn,
 at most once a minute, with the `cause`: a tenant whose data key does not unwrap keeps the old version
 `retiring` and the others go on); `pandokos kek-version list` for the states and `erasures_pending`;

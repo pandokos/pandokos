@@ -81,3 +81,4 @@ guarantees that are hard to state and test.
 
 - 2026-11: sprint 5.1 fixes the pipeline step, the estimate, the window and the bound, which names input and output ([ADR 0048](0048-reserve-and-settle.md)), and the rules ([ADR 0049](0049-limit-rules.md)); quotas, budgets and the behaviour of a failing store follow in 5.2.
 - 2026-11-18: sprint 5.2 implements periods, budgets, the rebuild of counters from the ledger and the failing store ([ADR 0050](0050-quotas-and-budgets-periods-attribution-currencies.md), [ADR 0051](0051-period-counters-and-the-ledger.md)).
+- 2026-12-01: sprint 8.1 implements the Valkey counters and the failing store as a shared store, with `refuse` and `allow` as point 14 of [ADR 0078](0078-the-shared-counter-store.md), which amends "When the counter store is unreachable".

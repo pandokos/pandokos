@@ -169,11 +169,21 @@ Every identifier of the [security model](security-model.md) has one row. The sta
 | TM-58 | proved | new row |
 | TM-59 | test added | new row; fuzz targets added |
 | TM-60 | fixed | new row; F-12, F-14 |
+| TB-9 | test added | new row, sprint 8.1: the counter store of replicas; written with the sprint's design, not part of this review; the release review of v0.4.0 covers it |
+| TM-61 | test added | new row, sprint 8.1: the network, TLS, authentication, the ACL; as TB-9 |
+| TM-62 | test added | new row, sprint 8.1: what the store reveals; as TB-9 |
+| TM-63 | test added | new row, sprint 8.1: script injection and crafted replies; as TB-9 |
+| TM-64 | test added | new row, sprint 8.1: a store that fills; as TB-9 |
+| TM-65 | test added | new row, sprint 8.1: a store used to lift limits; as TB-9 |
 
 Of the 8 boundaries, 7 were proved or stated and one (TB-4) carries a decision, the refusal of an exportable key.
 Of the 57 threats as the model stood: 49 were proved, 2 had their wording corrected (TM-04, TM-20), 2 had a control
 without a test (TM-44, TM-49) and 4 were gaps (TM-39 and TM-40 by one finding, TM-41, TM-51). TM-58 to TM-60 are
 new rows.
+
+TB-9 and TM-61 to TM-65 were added by sprint 8.1 (the shared counter store) after this review closed. They have rows
+above so that the record stays in step with the model, with the status of the tests that hold them; they were not
+reviewed here. The review of the release that ships the store covers them ([upgrade guide](../operations/upgrade.md#9-what-is-checked-at-every-release)).
 
 ## Residual exposures
 

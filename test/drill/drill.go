@@ -39,9 +39,13 @@ const (
 	Step42 Step = "4.2" // the database
 	Step43 Step = "4.3" // the schema
 	Step44 Step = "4.4" // the key files
-	Step45 Step = "4.5" // start serve
-	Step46 Step = "4.6" // the checks
-	Step47 Step = "4.7" // rotate nothing until they pass
+	// Step44a is the step the guide gains in sprint 8.1 (section 5.21): the generation key of the counter store is
+	// deleted before serve starts, which makes every instance reload its counters from the restored ledger at its
+	// first request. The guide carries it under the anchor <a id="step-4-4a"></a>, between 4.4 and 4.5.
+	Step44a Step = "4.4a"
+	Step45  Step = "4.5" // start serve
+	Step46  Step = "4.6" // the checks
+	Step47  Step = "4.7" // rotate nothing until they pass
 
 	Step5a Step = "5.a" // request again the deletions completed after the backup
 	Step5b Step = "5.b" // the platform's events list the deletions too
@@ -78,8 +82,11 @@ const (
 	Cmd42 = `psql -U postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE <database> OWNER pandokos_owner" -c "REVOKE ALL ON DATABASE <database> FROM PUBLIC" -c "GRANT CONNECT ON DATABASE <database> TO pandokos_gateway, pandokos_admin, pandokos_worker"` + "\n" +
 		`pg_restore -U postgres -d <database> --exit-on-error /backup/pandokos.dump`
 	Cmd43 = `pandokos migrate status`
-	Cmd45 = `pandokos serve`
-	Cmd46 = "pandokos audit export --tenant <tenant ID> --to-seq <seq kept with the head> --out tenant.ndjson\n" +
+	// Cmd44a is the command of step 4.4a. The password is not on the command line: the operator gives it in
+	// VALKEYCLI_AUTH, which valkey-cli reads.
+	Cmd44a = `valkey-cli --tls --cacert <CA file> -h <host> -p <port> --user <user> DEL <prefix>:1:gen`
+	Cmd45  = `pandokos serve`
+	Cmd46  = "pandokos audit export --tenant <tenant ID> --to-seq <seq kept with the head> --out tenant.ndjson\n" +
 		"pandokos audit verify --tenant <tenant ID> --file tenant.ndjson --expect-head <hash kept outside>\n" +
 		"pandokos platform-audit export --to-seq <seq kept with the head> --out platform.ndjson\n" +
 		`pandokos platform-audit verify --file platform.ndjson --expect-head <hash kept outside>`
@@ -108,7 +115,7 @@ const (
 type Project struct {
 	Name    string
 	Backup  string // the directory mounted in the servers as /backup: the case's t.TempDir
-	Secrets string // the directory with postgres_password (the superuser's, generated)
+	Secrets string // the directory with postgres_password (the superuser's, generated) and what the counter store needs
 	File    string
 	Env     []string
 }
@@ -132,6 +139,7 @@ func NewProject(tb testing.TB) *Project {
 	if err := os.WriteFile(filepath.Join(p.Secrets, "postgres_password"), []byte(randomHex(tb, 16)), 0o644); err != nil { //nolint:gosec // read by the server's user in its container; a generated, case-local value
 		tb.Fatal(err)
 	}
+	p.writeValkeyFiles(tb)
 	p.File = filepath.Join(repoRoot(tb), "test", "drill", "compose.yaml")
 	p.Env = []string{"PANDOKOS_DRILL_BACKUP=" + p.Backup, "PANDOKOS_DRILL_SECRETS=" + p.Secrets}
 	tb.Cleanup(func() {

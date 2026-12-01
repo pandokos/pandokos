@@ -1,0 +1,63 @@
+# The Valkey server of the test suite: TLS only, an ACL, no persistence. Started by test/valkey/up.sh.
+# Not for any other use.
+name: pandokos-testvalkey
+
+services:
+  valkey:
+    image: valkey/valkey:9-alpine@sha256:3ad5a213cb1bc2fd4a113c89b6248a88655a6bf1dda69519d04e03cd3e3d2742
+    entrypoint:
+      - sh
+      - -c
+      - |
+        set -eu
+        mkdir -p /run/pandokos-tls
+        install -o valkey -g valkey -m 0644 /tls/server.pem /run/pandokos-tls/server.pem
+        install -o valkey -g valkey -m 0644 /tls/ca.pem /run/pandokos-tls/ca.pem
+        install -o valkey -g valkey -m 0600 /tls/server.key /run/pandokos-tls/server.key
+        exec docker-entrypoint.sh "$$@"
+      - --
+    command:
+      - valkey-server
+      - --tls-port
+      - "6379"
+      - --port
+      - "0"
+      - --tls-cert-file
+      - /run/pandokos-tls/server.pem
+      - --tls-key-file
+      - /run/pandokos-tls/server.key
+      - --tls-ca-cert-file
+      - /run/pandokos-tls/ca.pem
+      - --tls-auth-clients
+      - "no"
+      - --aclfile
+      - /etc/valkey/users.acl
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+      - --maxmemory-policy
+      - noeviction
+    volumes:
+      - ../../local/testvalkey/tls:/tls:ro
+      - ../../local/testvalkey/users.acl:/etc/valkey/users.acl:ro
+    secrets:
+      - valkey_admin_password
+    tmpfs:
+      - /data
+    ports:
+      - "127.0.0.1:56379:6379"
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          REDISCLI_AUTH="$$(cat /run/secrets/valkey_admin_password)"
+          valkey-cli --tls --cacert /tls/ca.pem -h 127.0.0.1 --user test-admin --no-auth-warning ping
+          | grep -q PONG
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
+secrets:
+  valkey_admin_password:
+    file: ../../local/testvalkey/admin_password

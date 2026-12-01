@@ -1,0 +1,93 @@
+# The Sentinel topology of the sentinel suite (package sentinel, build tag sentinel): a primary, one
+# replica and three Sentinels with a quorum of two. Started and destroyed by the suite itself under a
+# project name of its own (pandokos-sentinel-<random>), never by make valkey-up.
+#
+# The suite generates, in a temporary directory, ca.pem, server.pem, server.key, password and
+# sentinel_password, and passes the directory and five free loopback ports in PANDOKOS_SENTINEL_DIR and
+# PANDOKOS_SENTINEL_PORT_*. Every service listens on its own port (TLS only, no plain port) on 127.0.0.1 and
+# announces that address, so the addresses the Sentinels hand out are reachable from the test as well as
+# from the other services: for that the services share the host's network namespace (a bridge network
+# would give each one an address the test cannot reach). Each service writes its own configuration and the
+# ACL file at start from the two password files; no password is part of this file or of a command line.
+x-valkey: &valkey
+  image: valkey/valkey:9-alpine@sha256:3ad5a213cb1bc2fd4a113c89b6248a88655a6bf1dda69519d04e03cd3e3d2742
+  network_mode: host
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  volumes:
+    - ${PANDOKOS_SENTINEL_DIR:?the directory of the suite}:/s:ro
+  stop_grace_period: 1s
+
+x-server-start: &server-start |
+  set -eu
+  umask 077
+  pw=$$(cat /s/password); spw=$$(cat /s/sentinel_password)
+  {
+    echo "user default off"
+    echo "user pandokos on >$$pw ~sentinel:* &* -@all +@read +@write +@scripting +@connection +@keyspace +time +info +hello +role"
+    echo "user replicator on >$$spw ~* &* +@all"
+  } > /tmp/users.acl
+  {
+    echo "bind 127.0.0.1"; echo "port 0"; echo "tls-port $$PORT"
+    echo "tls-cert-file /s/server.pem"; echo "tls-key-file /s/server.key"; echo "tls-ca-cert-file /s/ca.pem"
+    echo "tls-auth-clients no"; echo "tls-replication yes"
+    echo "aclfile /tmp/users.acl"; echo "masteruser replicator"; echo "masterauth $$spw"
+    echo "save \"\""; echo "appendonly no"; echo "maxmemory-policy noeviction"
+    echo "replica-announce-ip 127.0.0.1"; echo "replica-announce-port $$PORT"
+    echo "dir /tmp"
+    [ -z "$${REPLICAOF:-}" ] || echo "replicaof 127.0.0.1 $$REPLICAOF"
+  } > /tmp/valkey.conf
+  exec valkey-server /tmp/valkey.conf
+
+x-sentinel-start: &sentinel-start |
+  set -eu
+  umask 077
+  spw=$$(cat /s/sentinel_password)
+  {
+    echo "bind 127.0.0.1"; echo "port 0"; echo "tls-port $$PORT"
+    echo "tls-cert-file /s/server.pem"; echo "tls-key-file /s/server.key"; echo "tls-ca-cert-file /s/ca.pem"
+    echo "tls-auth-clients no"; echo "tls-replication yes"
+    echo "dir /tmp"
+    echo "requirepass $$spw"
+    echo "sentinel announce-ip 127.0.0.1"; echo "sentinel announce-port $$PORT"
+    echo "sentinel monitor pandokos 127.0.0.1 $$PRIMARY 2"
+    echo "sentinel auth-user pandokos replicator"; echo "sentinel auth-pass pandokos $$spw"
+    echo "sentinel sentinel-user default"; echo "sentinel sentinel-pass $$spw"
+    echo "sentinel down-after-milliseconds pandokos 2000"
+    echo "sentinel failover-timeout pandokos 10000"
+    echo "sentinel parallel-syncs pandokos 1"
+  } > /tmp/sentinel.conf
+  exec valkey-server /tmp/sentinel.conf --sentinel
+
+services:
+  primary:
+    <<: *valkey
+    environment:
+      PORT: ${PANDOKOS_SENTINEL_PORT_PRIMARY:?port}
+    command: ["sh", "-c", *server-start]
+  replica:
+    <<: *valkey
+    environment:
+      PORT: ${PANDOKOS_SENTINEL_PORT_REPLICA:?port}
+      REPLICAOF: ${PANDOKOS_SENTINEL_PORT_PRIMARY:?port}
+    command: ["sh", "-c", *server-start]
+    depends_on: [primary]
+  sentinel-1: &sentinel
+    <<: *valkey
+    environment:
+      PORT: ${PANDOKOS_SENTINEL_PORT_SENTINEL_1:?port}
+      PRIMARY: ${PANDOKOS_SENTINEL_PORT_PRIMARY:?port}
+    command: ["sh", "-c", *sentinel-start]
+    depends_on: [primary, replica]
+  sentinel-2:
+    <<: *sentinel
+    environment:
+      PORT: ${PANDOKOS_SENTINEL_PORT_SENTINEL_2:?port}
+      PRIMARY: ${PANDOKOS_SENTINEL_PORT_PRIMARY:?port}
+  sentinel-3:
+    <<: *sentinel
+    environment:
+      PORT: ${PANDOKOS_SENTINEL_PORT_SENTINEL_3:?port}
+      PRIMARY: ${PANDOKOS_SENTINEL_PORT_PRIMARY:?port}

@@ -33,6 +33,12 @@ const (
 	nameEstimate      = "pandokos.limits.estimate_ratio"
 	nameEventDuration = "pandokos.events.delivery.duration"
 	nameKeyDuration   = "pandokos.vault.provider.request.duration"
+
+	nameStoreCalls      = "pandokos.limits.store.calls"
+	nameStoreDuration   = "pandokos.limits.store.duration"
+	nameStoreModes      = "pandokos.limits.store.mode_changes"
+	nameStoreGeneration = "pandokos.limits.store.generation_changes"
+	nameStoreDeferred   = "pandokos.limits.store.deferred"
 )
 
 // Attribute lists shared by several instruments.
@@ -125,6 +131,16 @@ var catalogue = []InstrumentSpec{
 	spec(nameKeyDuration, "H", "s", "The time of one request that was sent to the key service, by operation.", AttrKEKOperation),
 	spec("pandokos.vault.provider.up", "G", "{provider}", "1 while requests are sent to the key service, 0 while the refusal is in force."),
 	spec("pandokos.vault.provider.token.ttl", "G", "s", "What is left of the lifetime of the key service token; absent for a token without a lifetime."),
+
+	spec(nameStoreCalls, "C", "{call}", "Calls to the counter store, by operation and result.", AttrStoreOperation, "pandokos.result"),
+	spec(nameStoreDuration, "H", "s", "The time of one call to the counter store, the answer included, by operation.", AttrStoreOperation),
+	spec("pandokos.limits.store.degraded", "G", "1", "1 while the breaker towards the counter store is open: no request waits for it."),
+	spec(nameStoreModes, "C", "{change}", "Changes of the mode towards the counter store, by the mode entered.", AttrStoreMode),
+	spec(nameStoreGeneration, "C", "{change}", "Times the counter store was found to have lost its data."),
+	spec("pandokos.limits.store.members", "G", "{instance}", "Live instances seen at the last heartbeat."),
+	spec("pandokos.limits.store.clock_skew", "G", "s", "This instance's clock minus the counter store's, as the last heartbeat estimated it, within half its round trip."),
+	spec(nameStoreDeferred, "C", "{settle}", "Settles and releases deferred during an outage, by result: sent at recovery, dropped.", "pandokos.result"),
+	spec("pandokos.installation.settings_mismatch", "G", "{setting}", "Installation settings that differ from another live instance."),
 }
 
 // Catalogue returns the instrument catalogue: the table of the metrics reference.
@@ -212,5 +228,6 @@ func views() []sdkmetric.View {
 		hist(nameEstimate, ratioBounds),
 		hist(nameEventDuration, durationBounds),
 		hist(nameKeyDuration, durationBounds),
+		hist(nameStoreDuration, storeBounds),
 	}
 }

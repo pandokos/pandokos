@@ -3,7 +3,7 @@
 How to back Pandokos up, including its keys, and how to restore it (OPS-10). The procedure on this page is
 executed step by step by an automated drill against PostgreSQL servers and a key service that it starts and
 destroys; the steps carry the identifiers the drill uses, and the page and the drill change together (section
-7, [the record](restore-drill-2026-11.md)). It follows from the vault ([vault guide](vault.md)), the audit
+7, [the record](restore-drill-2026-12.md)). It follows from the vault ([vault guide](vault.md)), the audit
 chains ([audit guide](audit.md)) and the deletion of tenants ([deletion guide](tenant-deletion.md)); the
 erasure rule for backups is [ADR 0068](../adr/0068-key-encryption-key-versions-rotation-and-erasure-in-backups.md).
 
@@ -51,6 +51,9 @@ nothing without the database. Keeping them apart is the point.
 
 - **Caches** (principals, credentials, data keys, catalogue, issuer keys): rebuilt from the database.
 - **Limit counters**: rebuilt from the ledger at start ([ADR 0051](../adr/0051-period-counters-and-the-ledger.md)).
+  With the shared counter store (Valkey, [replicas guide](replicas.md)) the counters are **not backed up either**:
+  PostgreSQL is the truth and the store can be empty at any moment. After a restore, however, a store that kept
+  its data describes a ledger that no longer exists, so it has one step to take: [4.4a](#step-4-4a).
 - **The ledger's memory buffer**: records still in memory when a process dies are lost with it
   ([usage guide](usage.md#8-shutdown)); the backup holds what was committed.
 - **Sessions**, if you accept that people sign in again (they are in the database, so a backup holds them
@@ -154,6 +157,20 @@ credentials (the service itself restored first, section 6). `serve` activates th
   `key_file`.
 
 See "The four cases of the key" for a key you no longer have.
+
+<a id="step-4-4a"></a>
+**4.4a The counter store (only with `limits.store.kind: valkey`).** The counters in the store count requests that
+the restored ledger may have lost, so they are too high (the safe direction) until the hourly rebase. Delete the
+generation before the instances start: each instance then reloads its counters from the restored ledger at its
+first request. Give the password in `VALKEYCLI_AUTH`, which `valkey-cli` reads, not on the command line; the
+prefix is `limits.store.valkey.key_prefix` (`pandokos` by default), and the user needs `+del` on it.
+
+```sh
+valkey-cli --tls --cacert <CA file> -h <host> -p <port> --user <user> DEL <prefix>:1:gen
+```
+
+An answer of `0` means the generation did not exist (the store was empty or restarted: nothing to do). With `limits.store.kind: memory` there is nothing to
+do.
 
 <a id="step-4-5"></a>
 **4.5 Start.**
@@ -334,11 +351,11 @@ credentials of tenants deleted before the rotation recoverable. See
 ## 7. Drills
 
 The procedure of sections 1 to 6 is run by a suite (`make test-drill`, needs Docker only): a logical and a
-physical restore into an empty server, the restore after a loss with both audit chains verified, a restore on a
+physical restore into an empty server, a restore with a counter store that kept its data (with and without step 4.4a), the restore after a loss with both audit chains verified, a restore on a
 later PostgreSQL major, the four cases of the key with a key file and with an OpenBao key service, a deletion
 replayed after a restore, and the recovery after a lost key with destinations. Every step of this page that
 carries an identifier is a step of the suite, and a test of the repository holds the two equal. The
-[record of the drill](restore-drill-2026-11.md) says what was drilled, what was found, what cannot be recovered
+[record of the drill](restore-drill-2026-12.md) (the case R1 is the counter store; the [earlier record](restore-drill-2026-11.md) stays) says what was drilled, what was found, what cannot be recovered
 and what must be entered again, with the figures of one run. Repeat the drill, with a new dated record, when the
 procedure changes, when a migration changes a table the vault or the chains use, and on every release candidate.
 

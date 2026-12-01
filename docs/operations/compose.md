@@ -4,7 +4,7 @@ A reference deployment of Pandokos with Docker Compose: one instance and Postgre
 TLS, on one host. It is the shortest way to see a streamed call to OpenAI and to Anthropic go through
 Pandokos with a tenant's own key, and to read the usage record it leaves. It is **not** a production
 deployment: one instance, no backups of the key-encryption key, a self-signed certificate and one host
-(requirement OPS-02; the Kubernetes and multi-instance topologies come later).
+(requirement OPS-02). A second reference with three replicas and a shared counter store is [described below](#three-replicas-behind-a-load-balancer); the Kubernetes topology comes later.
 
 The files are in `deploy/compose/`:
 
@@ -159,7 +159,7 @@ docker compose -f compose.yaml -f observability/compose.yaml up -d --wait
 | Hardening | `read_only`, `cap_drop: [ALL]`, `no-new-privileges`, the image's user (65532); secrets are files under `/run/secrets`, never environment values |
 | State | the volumes `pgdata` (the database, mounted at `/var/lib/postgresql` as the PostgreSQL 18 image wants) and `cli` (the home of the image user, where the CLI writes keys) |
 | Order | `migrate` after PostgreSQL is healthy; `pandokos` after `migrate` finished successfully |
-| Stop | `stop_grace_period: 45s`: the drain of 30 s plus the flush of the usage ledger |
+| Stop | `stop_grace_period: 45s`: the drain of 30 s plus the flush of the usage ledger (50 s in the replicas reference, which adds the readiness delay) |
 
 The secret files are mode 0444 in a directory of mode 0700, because the containers run as other users
 (`postgres` 70, `pandokos` 65532) and read them through bind mounts. The vault therefore logs the
@@ -188,6 +188,52 @@ expected `configuration warning` about the permissions of `vault.kek.local.key_f
 
 Compose, PostgreSQL and the images are pinned or updated by Dependabot; the Compose reference is
 exercised by CI (`go test -tags compose ./test/compose/`, which needs `PANDOKOS_TEST_IMAGE`).
+
+## Three replicas behind a load balancer
+
+`deploy/compose/replicas/` is a second reference beside this one, which stays the quick start: PostgreSQL 18,
+Valkey 9 as the counter store, `migrate`, three identical instances `pandokos-1` to `pandokos-3` from one YAML
+anchor (one image, one environment, the same secrets) and one of two overlays for the load balancer. It is the
+shape of [running several instances](replicas.md), and the requirements on the load balancer are in the
+[load balancer guide](load-balancer.md). It is not a production deployment either: one host, one Valkey with no
+persistence and a self-signed certificate.
+
+**It needs an image of v0.4 or of main.** The default image, `ghcr.io/pandokos/pandokos:0.3`, is v0.3.0, which
+only warns of the variables it does not know: `PANDOKOS_LIMITS_STORE_*` and `PANDOKOS_SHUTDOWN_READINESS_DELAY` are
+ignored and every instance would count on its own, in silence. Until 0.4 is published, build the image from main
+(`make image`, which makes `pandokos:dev`) and start the reference with `PANDOKOS_IMAGE=pandokos:dev`.
+
+| File | Role |
+|---|---|
+| `compose.yaml` | `postgres`, `valkey`, `migrate` (runs once) and the three instances |
+| `compose.haproxy.yaml` | the load balancer `lb`: HAProxy `3.4.9-alpine`, pinned by digest, `balance leastconn` |
+| `compose.traefik.yaml` | the load balancer `lb`: Traefik `v3.8.0`, pinned by digest, `strategy: p2c` |
+| `haproxy/haproxy.cfg`, `traefik/traefik.yaml`, `traefik/dynamic.yaml` | the load balancers' configuration, with the number of each requirement of the guide beside the line that meets it |
+| `valkey/valkey.conf` | TLS only, the ACL file, `maxmemory-policy noeviction`, no persistence |
+| `setup.sh` | what `../setup.sh` creates, plus the counter store's password and its ACL file; never overwrites a file |
+
+```sh
+cd deploy/compose/replicas
+./setup.sh
+docker compose -f compose.yaml -f compose.haproxy.yaml up -d --wait     # or compose.traefik.yaml
+```
+
+| Service | Network | What it is |
+|---|---|---|
+| `lb` | `edge`, `management`, `backend` | The load balancer. The inference entry point is published on `127.0.0.1:8080`; the administration entry point is on the internal `management` network only, at `172.31.242.10:8081`, and is not published |
+| `pandokos-1` to `-3` | `backend`, `database`, `counters`, `egress` | The instances. None publishes a port. `listeners.admin.trusted_proxies` names the `backend` network, so the load balancer's `X-Forwarded-For` is believed |
+| `valkey` | `counters` | The counter store, which nothing but the instances reaches: not the load balancer, not the outside |
+| `postgres`, `migrate` | `database` | As in the first reference |
+
+The instances are given `limits.store.kind: valkey`, the store's address, its user and password file, and
+`shutdown.readiness_delay: 5s`. **Stop grace** is `50s` for the instances and for the load balancer: 5 s of
+readiness delay, the 30 s drain and the flush of the ledger, with margin. Stop one instance at a time with
+`docker compose stop pandokos-1` and nothing in flight is dropped: it is taken out by its failed `/readyz`, finishes
+what it has, flushes and leaves.
+
+Using the reference as the base of an installation: replace the certificate, set the image, give the counter store
+a persistent volume if you want one (harmless), and read the guide for what to change when the store is highly
+available.
 
 ## Upgrading
 

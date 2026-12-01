@@ -69,6 +69,7 @@ func Load(src Source) (*Config, []Warning, error) {
 	default:
 		problems = append(problems, loadSecrets(cfg, src.Purpose)...)
 		problems = append(problems, loadDatabaseSecrets(cfg, src.Purpose)...)
+		problems = append(problems, loadStoreSecrets(cfg, src.Purpose)...)
 	}
 
 	if src.Purpose == PurposeServe && cfg.Auth.OIDC.Enabled {
@@ -84,7 +85,7 @@ func Load(src Source) (*Config, []Warning, error) {
 // limitsWarnings warns that requests are admitted when their counters cannot be verified.
 func limitsWarnings(c *Config) []Warning {
 	if c.Limits.OnStoreFailure == "allow" {
-		return []Warning{{Key: "limits.on_store_failure", Message: "requests are admitted when their quota and budget counters cannot be verified: a quota or budget can be exceeded while the counters are unavailable"}}
+		return []Warning{{Key: "limits.on_store_failure", Message: "requests are admitted when their quota and budget counters cannot be verified, because the ledger or the counter store is unavailable: a quota or budget can be exceeded while they are"}}
 	}
 	return nil
 }
@@ -97,6 +98,7 @@ func warnings(cfg *Config, env map[string]string, known map[string]bool, src Sou
 		ws = append(ws, otelEnvironmentWarnings(cfg, src.Environ)...)
 		ws = append(ws, tokenWarnings(cfg)...)
 		ws = append(ws, limitsWarnings(cfg)...)
+		ws = append(ws, storeWarnings(cfg)...)
 		ws = append(ws, retentionWarnings(cfg)...)
 	}
 	var unknown []string

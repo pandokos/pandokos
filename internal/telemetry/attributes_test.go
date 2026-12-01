@@ -136,11 +136,15 @@ func closedValue(instrument, key, value string, catalogue map[string]bool) bool 
 		return in(value, telemetry.KeyOperations)
 	case "pandokos.kek.outcome":
 		return in(value, telemetry.KeyOutcomes)
+	case "pandokos.store.operation":
+		return in(value, telemetry.StoreOperations)
+	case "pandokos.store.mode":
+		return in(value, telemetry.StoreModes)
 	case "pandokos.telemetry.signal":
 		return in(value, []string{"traces", "metrics"})
 	case "pandokos.result":
 		return in(value, []string{"ok", "failed", "locked", "disabled", "unavailable", "refused", "written", "rejected", "lost", "recorded", "dropped", "skipped",
-			"blocked", "timeout", "status", "too_large", "invalid_document", "issuer_mismatch", "no_usable_key", "network", "complete", "aborted"})
+			"blocked", "timeout", "status", "too_large", "invalid_document", "issuer_mismatch", "no_usable_key", "network", "complete", "aborted", "error", "sent"})
 	}
 	return false
 }
@@ -208,6 +212,20 @@ func TestAttributesAreClosed(t *testing.T) {
 	est := chatRequest("model-b")
 	est.Estimate = &telemetry.EstimateObservation{ReservedTokens: 10, SettledTokens: 5, ReservedCost: 1, SettledCost: 1, CostComparable: true}
 	table = append(table, est)
+
+	// Sprint 8.1: the counter store's instruments with every value of their closed lists.
+	for _, op := range telemetry.StoreOperations {
+		for _, res := range telemetry.StoreResults {
+			r.m.ObserveStoreCall(op, res, time.Millisecond)
+		}
+	}
+	for _, to := range telemetry.StoreModes {
+		r.m.ObserveStoreMode(to)
+	}
+	for _, res := range telemetry.StoreDeferredResults {
+		r.m.ObserveStoreDeferred(res)
+	}
+	r.m.ObserveStoreGeneration()
 
 	snap := r.observe(table...)
 	catalogue := map[string]bool{"acme": true, "model-a": true, "model-b": true, "cred-0007": true}

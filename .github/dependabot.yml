@@ -21,6 +21,11 @@ updates:
     schedule:
       interval: weekly
   - package-ecosystem: docker-compose
+    # The Valkey servers of the test suite (the current major and the floor).
+    directory: /test/valkey
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker-compose
     # The PostgreSQL servers of the test database, of the identity provider suite and of the restore drill
     # share their digests (test/repo): one entry and one group, so that a new digest reaches all of them in
     # one pull request. Their floor is PostgreSQL 16 (ADR 0075): a new major is a decision, not an update;
@@ -48,6 +53,11 @@ updates:
       interval: weekly
   - package-ecosystem: docker-compose
     directory: /deploy/compose
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker-compose
+    # The Compose reference with three replicas: PostgreSQL, Valkey, HAProxy and Traefik, each pinned by digest.
+    directory: /deploy/compose/replicas
     schedule:
       interval: weekly
   - package-ecosystem: docker-compose

@@ -1,0 +1,178 @@
+# Pandokos reference deployment with three replicas and a shared counter store (sprint 8.1): PostgreSQL 18,
+# Valkey 9, the migration job, pandokos-1 to pandokos-3 from one anchor and, from one of the two overlays,
+# the load balancer. Prepare with ./setup.sh, then
+#   docker compose -f compose.yaml -f compose.haproxy.yaml up -d --wait
+#   docker compose -f compose.yaml -f compose.traefik.yaml up -d --wait
+# The shared counter store needs an image of v0.4 or of main: the published 0.3 image ignores the
+# PANDOKOS_LIMITS_STORE_* variables (v0.3.0 only warns of unknown ones) and counts per instance. Until 0.4 is
+# published build one (make image) and run with PANDOKOS_IMAGE=pandokos:dev.
+# Guides: docs/operations/replicas.md, docs/operations/load-balancer.md. The single-instance reference stays in
+# ../compose.yaml.
+name: pandokos-replicas
+
+x-database: &database
+  PANDOKOS_DATABASE_ADDRESS: postgres:5432
+  PANDOKOS_DATABASE_NAME: pandokos
+  PANDOKOS_DATABASE_TLS_MODE: verify-full
+  PANDOKOS_DATABASE_TLS_CA_FILE: /run/secrets/tls_cert
+
+x-pandokos: &pandokos
+  image: ${PANDOKOS_IMAGE:-ghcr.io/pandokos/pandokos:0.3}
+  command: [serve]
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  # The readiness delay (5 s), the drain (30 s) and the ledger flush (10 s) of the defaults, with margin.
+  stop_grace_period: 50s
+  environment:
+    <<: *database
+    PANDOKOS_LISTENERS_INFERENCE_ADDRESS: 0.0.0.0:8080
+    PANDOKOS_LISTENERS_INFERENCE_TLS_CERT_FILE: /run/secrets/tls_cert
+    PANDOKOS_LISTENERS_INFERENCE_TLS_KEY_FILE: /run/secrets/tls_key
+    PANDOKOS_LISTENERS_ADMIN_ADDRESS: 0.0.0.0:8081
+    PANDOKOS_LISTENERS_ADMIN_TLS_CERT_FILE: /run/secrets/tls_cert
+    PANDOKOS_LISTENERS_ADMIN_TLS_KEY_FILE: /run/secrets/tls_key
+    # The load balancer reaches the replicas from the network backend: its X-Forwarded-For is believed.
+    PANDOKOS_LISTENERS_ADMIN_TRUSTED_PROXIES: 172.31.241.0/24
+    PANDOKOS_DATABASE_GATEWAY_USER: pandokos_gateway
+    PANDOKOS_DATABASE_GATEWAY_PASSWORD_FILE: /run/secrets/db_gateway
+    PANDOKOS_DATABASE_ADMIN_USER: pandokos_admin
+    PANDOKOS_DATABASE_ADMIN_PASSWORD_FILE: /run/secrets/db_admin
+    PANDOKOS_DATABASE_WORKER_USER: pandokos_worker
+    PANDOKOS_DATABASE_WORKER_PASSWORD_FILE: /run/secrets/db_worker
+    PANDOKOS_VAULT_KEK_LOCAL_KEY_FILE: /run/secrets/pandokos_kek
+    PANDOKOS_LIMITS_STORE_KIND: valkey
+    PANDOKOS_LIMITS_STORE_VALKEY_ADDRESSES: valkey:6379
+    PANDOKOS_LIMITS_STORE_VALKEY_USERNAME: pandokos
+    PANDOKOS_LIMITS_STORE_VALKEY_PASSWORD_FILE: /run/secrets/valkey_password
+    PANDOKOS_LIMITS_STORE_VALKEY_TLS_CA_FILE: /run/secrets/tls_cert
+    # /readyz answers 503 for 5 s before the listeners stop: longer than the load balancers need (two checks of 2 s).
+    PANDOKOS_SHUTDOWN_READINESS_DELAY: 5s
+    PANDOKOS_CLI_SERVER: https://localhost:8081
+    PANDOKOS_CLI_CA_FILE: /run/secrets/tls_cert
+  secrets: [db_gateway, db_admin, db_worker, pandokos_kek, tls_cert, tls_key, valkey_password]
+  volumes:
+    - keys:/home/nonroot
+  networks: [backend, database, counters, egress]
+  depends_on:
+    migrate: {condition: service_completed_successfully}
+    valkey: {condition: service_healthy}
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+    entrypoint:
+      - sh
+      - -c
+      - |
+        set -eu
+        mkdir -p /run/pandokos-tls
+        install -o postgres -g postgres -m 0644 /run/secrets/tls_cert /run/pandokos-tls/server.pem
+        install -o postgres -g postgres -m 0600 /run/secrets/tls_key /run/pandokos-tls/server.key
+        exec docker-entrypoint.sh "$$@"
+      - --
+    command: [postgres, -c, ssl=on, -c, ssl_cert_file=/run/pandokos-tls/server.pem, -c, ssl_key_file=/run/pandokos-tls/server.key]
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_superuser
+    secrets: [db_superuser, db_owner, db_gateway, db_admin, db_worker, tls_cert, tls_key]
+    volumes:
+      # PostgreSQL 18 images keep the cluster in /var/lib/postgresql/18/docker: mount the parent, not data.
+      - pgdata:/var/lib/postgresql
+      - ../initdb:/docker-entrypoint-initdb.d:ro
+      - ../../postgres/roles.sql:/pandokos/roles.sql:ro
+    networks: [database]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  # The counter store: one primary, TLS only, an ACL user for Pandokos limited to the prefix and to the commands
+  # of the scripts, no persistence and no eviction (D-25). On the network counters, which nothing else reaches.
+  valkey:
+    image: valkey/valkey:9-alpine@sha256:3ad5a213cb1bc2fd4a113c89b6248a88655a6bf1dda69519d04e03cd3e3d2742
+    # Not started as root: the image's entrypoint would change the owner of /data, which cap_drop forbids.
+    user: valkey
+    command: [valkey-server, /etc/valkey/valkey.conf]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    secrets: [tls_cert, tls_key, valkey_acl, valkey_password]
+    volumes:
+      - ./valkey/valkey.conf:/etc/valkey/valkey.conf:ro
+    tmpfs:
+      - /data:uid=999,gid=1000
+    networks: [counters]
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          REDISCLI_AUTH="$$(cat /run/secrets/valkey_password)"
+          valkey-cli --tls --cacert /run/secrets/tls_cert -h 127.0.0.1 --user pandokos --no-auth-warning ping
+          | grep -q PONG
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  migrate:
+    image: ${PANDOKOS_IMAGE:-ghcr.io/pandokos/pandokos:0.3}
+    command: [migrate]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      <<: *database
+      PANDOKOS_DATABASE_OWNER_USER: pandokos_owner
+      PANDOKOS_DATABASE_OWNER_PASSWORD_FILE: /run/secrets/db_owner
+    secrets: [db_owner, tls_cert]
+    networks: [database]
+    depends_on:
+      postgres: {condition: service_healthy}
+    restart: "no"
+
+  # Three identical replicas: nothing but the name differs. None publishes a port: the load balancer does.
+  pandokos-1:
+    <<: *pandokos
+  pandokos-2:
+    <<: *pandokos
+  pandokos-3:
+    <<: *pandokos
+
+secrets:
+  db_superuser: {file: ./secrets/db_superuser}
+  db_owner: {file: ./secrets/db_owner}
+  db_gateway: {file: ./secrets/db_gateway}
+  db_admin: {file: ./secrets/db_admin}
+  db_worker: {file: ./secrets/db_worker}
+  pandokos_kek: {file: ./secrets/pandokos_kek}
+  tls_cert: {file: ./secrets/tls_cert}
+  tls_key: {file: ./secrets/tls_key}
+  valkey_password: {file: ./secrets/valkey_password}
+  valkey_acl: {file: ./secrets/valkey_acl}
+
+volumes:
+  pgdata: {}
+  # The home of the replicas, shared: the command line's key files are the same on each of them.
+  keys: {}
+
+networks:
+  # The load balancer's published inference entry point.
+  edge: {}
+  # The load balancer's administration entry point: internal, nothing is published from it.
+  management:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.31.242.0/24
+  # Load balancer to replicas. Its subnet is fixed because listeners.admin.trusted_proxies names it.
+  backend:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.31.241.0/24
+  database: {internal: true}
+  counters: {internal: true}
+  egress: {}

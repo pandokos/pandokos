@@ -144,7 +144,7 @@ func (p *curProp) request() {
 	q.end, q.endAt, q.endSeq, q.commitAt, q.resolveAt = refSettled, q.start, p.model.tick(), q.start, q.start
 	for _, l := range ls {
 		p.seen[fmt.Sprintf("%s/%s/%s/%s/%d", l.Subject, l.ID, l.Metric, l.Currency, l.Period.Start.Unix())] = l
-		c, ok := p.m.Counted(l)
+		c, ok := countedOf(p.t, p.m, l)
 		whole := p.model.sum(l, func(*refReq) bool { return true })
 		if !ok || c.N != whole.N || c.Cost.String() != whole.Cost.String() {
 			p.fail("request #%d: the counter of %s in %s %v holds %d / %s (present %v), the whole period holds %d / %s", q.id, l.Metric, l.Currency, l.Period, c.N, c.Cost, ok, whole.N, whole.Cost)
@@ -190,13 +190,17 @@ func (p *curProp) run(ops int) {
 // new one's; no budget stops applying inside one of its periods.
 func TestCurrencyChangeNeverFrees(t *testing.T) {
 	t.Parallel()
+	currencyChangeNeverFrees(t, memoryFactory, max(1, schedules()/40))
+}
+
+func currencyChangeNeverFrees(t *testing.T, f storeFactory, schedules int) {
 	seed := seedOf(t)
 	bases := []time.Time{
 		at(2026, 1, 31, 20, 0, 0), at(2026, 2, 28, 22, 0, 0), at(2026, 3, 28, 22, 0, 0), at(2026, 10, 24, 22, 0, 0),
 		at(2026, 12, 31, 22, 30, 0), at(2028, 2, 28, 23, 0, 0), at(2026, 6, 28, 10, 0, 0), at(2026, 4, 4, 12, 0, 0),
 	}
 	changes, admitted, switched := 0, 0, 0
-	for n := range max(1, schedules()/40) {
+	for n := range schedules {
 		rng := rngOf(seed, n)
 		intn := func(k int) int { return rng.IntN(k) }
 		clk := newClock()
@@ -210,7 +214,9 @@ func TestCurrencyChangeNeverFrees(t *testing.T) {
 		p := &curProp{zoneProp: zp, rules: curRules()}
 		p.cur = zoneRow{cur: curNames[intn(len(curNames))]}
 		p.name = fmt.Sprintf("seed %d schedule %d (start zone %s, start currency %s)", seed, n, startZone, p.cur.cur)
-		p.m, _ = newMemory(t, clk)
+		var stop func()
+		p.m, stop = f(t, clk)
+		t.Cleanup(stop)
 		led := &fakeLedger{model: p.model, clk: clk}
 		var err error
 		p.rec, err = NewReconciler(ReconcilerOptions{Store: p.m, Ledger: led, Horizon: testHorizon, Interval: testInterval, Logger: quietLogger(), Now: clk.now})
@@ -235,7 +241,7 @@ func TestCurrencyChangeNeverFrees(t *testing.T) {
 				p.fail("period %s: spent %d above the limit %d (bound %d)", key, spent, l.Max, bound)
 			}
 		}
-		if got := p.m.Outstanding(); got != 0 {
+		if got := outstandingOf(p.t, p.m); got != 0 {
 			p.fail("%d reservations outstanding", got)
 		}
 		_ = strings.Join

@@ -130,6 +130,9 @@ type Reservation struct {
 	Amounts Amounts
 	At      time.Time // admission time: the second the amounts are attributed to
 	Expires time.Time
+	// Degraded is set by a Fallback that took the reservation from this instance's own counters while the
+	// shared counter store was unreachable (sprint 8.1, section 5.12): the admission is unverified.
+	Degraded bool
 }
 
 // Refusal says why a reservation was not taken.
