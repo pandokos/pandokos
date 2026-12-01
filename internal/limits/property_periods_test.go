@@ -542,7 +542,11 @@ func propertyReconcile(t *testing.T, f storeFactory, schedules int) {
 			last.fail("no counter was left to compare in any schedule")
 		}
 	}()
-	for n := range schedules { // the odd ones restart just after a boundary
+	// Only about one schedule in ten leaves a counter that can be compared (the others end in a period nothing
+	// counts in): a run goes on, up to a cap, until one counter was compared, so that a short run never passes
+	// or fails on the draw of its few schedules.
+	const most = 200
+	for n := 0; n < schedules || (totalCompared == 0 && n < most); n++ { // the odd ones restart just after a boundary
 		p := newProp(t, f, seed, n, true)
 		last = p
 		if n%2 == 1 {
