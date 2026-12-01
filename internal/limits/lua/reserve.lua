@@ -216,7 +216,6 @@ if now_s * 1000 > now then
   now = now_s * 1000
 end
 
--- window_count: the sum of the seconds still counted (those after now_s - 61), dropping the ones that left.
 -- put writes a pair into the fields f (whole) and fr (remainder) of the hash k; a zero is no field (as in settle).
 local function put(k, f, fr, a, r)
   if a ~= 0 or r ~= 0 then
@@ -231,6 +230,7 @@ local function put(k, f, fr, a, r)
   end
 end
 
+-- window_count: the sum of the seconds still counted (those after now_s - 61), dropping the ones that left.
 local function window_count(k)
   local flat = redis.call('HGETALL', k)
   local total = 0

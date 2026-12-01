@@ -91,9 +91,9 @@ that every property test describes.
     the interval plus up to one minute, because the cut is rounded down to the minute (18 m 30 s with the defaults;
     the design first said the horizon plus the interval, 17 m 30 s). Settles and releases that failed for
     unavailability are queued (at most 10,000, each until its reservation's expiry) and sent when the breaker
-    closes, safe late and twice; they carry no local count and are not the pushing that is excluded. After an
-    outage or a restart of the store the first use of each stale connection can fail once, a few requests per
-    instance. This reconciles ADR 0012 (per-instance counters) with ADR 0051 point 5 (admission without the limits
+    closes, safe late and twice; they carry no local count and are not the pushing that is excluded. The
+    client keeps one pipelined connection: after an outage or a restart of the store it reconnects once and
+    enforces at once, with no stale connection that fails on first use. This reconciles ADR 0012 (per-instance counters) with ADR 0051 point 5 (admission without the limits
     that could not be verified): per-instance counters where the instance has a basis, unverified where it has none.
     (D-12, D-13)
 15. **Versions.** Valkey 8.0 or later is supported; the tests and the reference run 9, one CI leg runs 8. The scripts

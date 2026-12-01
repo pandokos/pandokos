@@ -417,8 +417,8 @@ func TestStoreRestartedEmpty(t *testing.T) {
 func TestStoreRecoveryNoDoubleCount(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, rigOpts{failure: "allow", rules: []limits.Rule{perDay}, n: 3, timeo: 200 * time.Millisecond})
-	// Healthy: 30 requests, made together so that every connection of the store's client is in use when the
-	// outage cuts them.
+	// Healthy: 30 requests, made together so that the one pipelined connection of the store's client has calls
+	// in flight when the outage cuts it.
 	var wg sync.WaitGroup
 	var refused atomic.Int32
 	for i := range 30 {

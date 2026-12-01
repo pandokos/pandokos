@@ -180,7 +180,8 @@ T-1170 counts the commands.
 
 - **Topologies** (maintainer decision 1). A single primary, or a primary found through Sentinel by
   the client (`limits.store.valkey.sentinel.master_name` set: `addresses` are then the Sentinels).
-  Valkey Cluster is not supported in v0.4. Only the primary is ever read or written.
+  Valkey Cluster is not supported in v0.4. Only the primary is ever read or written. The client keeps
+  one pipelined connection (`PipelineMultiplex -1`), see the revision of 2026-12-01 in §13.
 - **Server.** Valkey 8.0 or later; the tests and the reference run 9 (pinned by digest), one CI leg
   runs 8 (O-2). The scripts use only commands that Redis 6.2 has, so that "any server speaking the
   Redis protocol" (ADR 0012) stays plausible, but only Valkey is tested and supported.
@@ -466,7 +467,8 @@ func (s *Shared) Stats() SharedStats                 // calls and durations by o
 - **Fold.** `Fold(t, pieces, cut)` takes the lease (`foldbegin`; held by another: `done` true,
   nothing to do), computes each counter's delta from the pieces with `amtOfSum`, exactly as
   `Memory.Fold`, sends `foldapply` in chunks, then `foldend`. It answers `done` false, changing
-  nothing more, when a counter has a period boundary or a cut strictly inside a piece: the
+  nothing more, when a counter has a period boundary, a cut strictly inside a piece, or a cut before the
+  first piece (the reconciler reads again from the earliest counter cut): the
   reconciler reads again with those points (`cutPoints` now adds `CutPoints`). The existing retry
   loop (`foldAttempts`) is unchanged.
 - **Events** (thresholds, exhausted). The store holds no mark. After a settle the instance compares
@@ -550,6 +552,9 @@ A reservation of a crashed instance is never settled. It expires on its own (mai
 
 `limits.on_store_failure` keeps its two values and its meaning (maintainer decision 2). What is new
 is a store that can be unreachable, slow, or back.
+
+The client holds a single pipelined connection to the primary, so a failed connection is replaced once and
+every call that follows enforces at once; no timeout is set on the client, §13 says who bounds what.
 
 **Timeout and breaker** (D-12). Reserve, settle and release wait at most
 `limits.store.valkey.timeout` (default 100 ms). A breaker per process keeps the mode from changing
@@ -1325,3 +1330,12 @@ is behind the tenant's cut forward from its own cut instead of deleting it, and 
 the earliest of the tenant's cut and the cuts of its counters (§5.10). (2) `settle` of a record of another generation
 answers `[3]` and now also frees that record's concurrency slots and the record itself; windows and period counters are
 untouched (§5.4, §5.12). The exception to "a script that answers anything but 0 has changed nothing" is stated in §5.4.
+
+**Revision, 2026-12-01: one pipelined connection, and who bounds what.** The client keeps a single pipelined connection
+to the primary (`PipelineMultiplex -1`) instead of a pool: after an outage or a restart of the store it reconnects once and
+no stale connection fails on first use. The client carries no request timeout of its own (it would cap every call at
+`limits.store.valkey.timeout`); each call is bounded by `Shared`: the request path (reserve, settle, release) by
+`limits.store.valkey.timeout` (100 ms by default); the background calls (the sweep, loads, folds, heartbeats) by
+max(1 s, 10 x timeout); and the first contact, and the first heartbeat after a failed one, which have to dial (TLS and
+AUTH included), by max(that wait, `limits.store.valkey.connect_timeout`) (2 s by default). No decision of the
+maintainer is changed.
