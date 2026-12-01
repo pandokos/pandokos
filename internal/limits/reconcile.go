@@ -316,11 +316,11 @@ func (r *Reconciler) reconcile(ctx context.Context, t tenant.ID) error {
 		folded := false
 		for attempt := 0; attempt < foldAttempts && !folded; attempt++ {
 			var pieces []Piece
-			points, err := r.cutPoints(ctx, t, cut, next)
+			start, points, err := r.cutPoints(ctx, t, cut, next)
 			if err != nil {
 				return err
 			}
-			for from := cut; from.Before(next); {
+			for from := start; from.Before(next); {
 				to := next
 				if len(points) > 0 {
 					to, points = points[0], points[1:]
@@ -395,33 +395,42 @@ func (r *Reconciler) reconcile(ctx context.Context, t tenant.ID) error {
 	return nil
 }
 
-// cutPoints returns, ascending and without duplicates, the starts and ends of the periods the store
-// holds for t, and the cuts of its counters that differ from the tenant's, that lie strictly inside
-// (from, to).
-func (r *Reconciler) cutPoints(ctx context.Context, t tenant.ID, from, to time.Time) ([]time.Time, error) {
+// cutPoints returns where the pieces start and the points they are cut at. They start at from, the tenant's
+// cut, or at the cut of a counter behind it (one created at the cut in force while another instance folded
+// the tenant: it is brought forward from its own cut). The points are, ascending and without duplicates, the
+// starts and ends of the periods the store holds for t, the cuts of its counters that differ from the
+// tenant's, and the tenant's cut itself when the pieces start before it, that lie strictly inside (start, to).
+func (r *Reconciler) cutPoints(ctx context.Context, t tenant.ID, from, to time.Time) (time.Time, []time.Time, error) {
 	periods, err := r.o.Store.Periods(ctx, t)
 	if err != nil {
-		return nil, err
+		return time.Time{}, nil, err
+	}
+	cuts, err := r.o.Store.CutPoints(ctx, t)
+	if err != nil {
+		return time.Time{}, nil, err
+	}
+	start := from
+	for _, x := range cuts {
+		start = earlier(start, x)
 	}
 	var pts []time.Time
+	if start.Before(from) && from.Before(to) {
+		pts = append(pts, from) // the counters at the tenant's cut take the pieces from there on
+	}
 	for _, p := range periods {
 		for _, x := range [2]time.Time{p.Start, p.End} {
-			if x.After(from) && x.Before(to) {
+			if x.After(start) && x.Before(to) {
 				pts = append(pts, x)
 			}
 		}
 	}
-	cuts, err := r.o.Store.CutPoints(ctx, t)
-	if err != nil {
-		return nil, err
-	}
 	for _, x := range cuts {
-		if x.After(from) && x.Before(to) {
+		if x.After(start) && x.Before(to) {
 			pts = append(pts, x)
 		}
 	}
 	slices.SortFunc(pts, func(a, b time.Time) int { return a.Compare(b) })
-	return slices.CompactFunc(pts, func(a, b time.Time) bool { return a.Equal(b) }), nil
+	return start, slices.CompactFunc(pts, func(a, b time.Time) bool { return a.Equal(b) }), nil
 }
 
 // errorClass names the kind of an error without its text.

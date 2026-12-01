@@ -1,6 +1,6 @@
 -- foldapply.lua: sprint 8.1, section 5.4.
 --
--- Needs the caller's lease and the epoch given. Per counter, only if its cut equals the cut expected and is before the new cut: b += delta, the fields l:, lr:, r: and rr: of minutes before the new cut are deleted, c = the new cut (compare-and-set: a second fold of the same interval changes nothing). A counter whose cut is before the cut of the tenant's state missed an interval nobody can give it: it is deleted, and loaded again from the ledger at the next request.
+-- Needs the caller's lease and the epoch given. Per counter, only if its cut equals the cut expected and is before the new cut: b += delta, the fields l:, lr:, r: and rr: of minutes before the new cut are deleted, c = the new cut (compare-and-set: a second fold of the same interval changes nothing). A counter whose cut is behind the tenant's (one created while another instance folded the tenant) is folded like any other, from its own cut: the caller computed its delta from pieces that start there. No counter is deleted: its live minutes count requests in flight.
 --
 -- KEYS: KEYS[1] is always the generation key P:gen; every key the script touches is passed in, no key name is built here.
 --   after gen: m, lk, up to 64 period counters
@@ -53,8 +53,7 @@ redis.call('PEXPIRE', lk, FOLD_LEASE)
 local cur = redis.call('GET', gen)
 local sv = redis.call('HMGET', st, 'g', 'e', 'c')
 local live = cur ~= false and sv[1] == cur and sv[2] == epoch
-local state_cut = tonumber(sv[3])
-if live and state_cut == nil then
+if live and tonumber(sv[3]) == nil then
   return redis.error_reply('PKERR state')
 end
 local newminute = math.floor(newcut / 60)
@@ -79,15 +78,7 @@ for i = 1, n do
     if c == nil then
       return redis.error_reply('PKERR counter')
     end
-    if c < state_cut then
-      -- Behind the tenant's cut: the interval between is in nobody's hands. Dropped, it is loaded again.
-      local pos = string.find(k, '}:p:', 1, true)
-      if pos == nil then
-        return redis.error_reply('PKERR key')
-      end
-      redis.call('DEL', k)
-      redis.call('HDEL', st, table.concat({'x:', string.sub(k, pos + 4)}))
-    elseif c ~= want or newcut <= c then
+    if c ~= want or newcut <= c then
       status = 4
     else
       local ba, br = cadd(tonumber(h['b']) or 0, tonumber(h['br']) or 0, da, dr)

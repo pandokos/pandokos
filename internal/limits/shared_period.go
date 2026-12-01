@@ -463,7 +463,10 @@ func (s *Shared) endFold(ctx context.Context, t tenant.ID, cut time.Time) (time.
 // pieces that start at or after its own cut, only if its cut is still the one they were computed from (the
 // script compares and sets in one step), so an interval is never counted twice whatever happens to leases,
 // clocks and processes. It answers done false, changing nothing more, when a counter has a period boundary or
-// a cut strictly inside a piece: the reconciler reads again with those points.
+// a cut strictly inside a piece, or a cut before the first piece: the reconciler reads again with those points,
+// from the earliest cut. A counter behind the tenant's cut (created at the cut in force while another instance
+// folded the tenant) is brought to the new cut from its own cut, never dropped: its live minutes count requests
+// in flight.
 func (s *Shared) Fold(ctx context.Context, t tenant.ID, pieces []Piece, cut time.Time) (bool, error) {
 	b, skip, err := s.beginFold(ctx, t)
 	if err != nil {
@@ -524,6 +527,11 @@ func (s *Shared) foldLocked(ctx context.Context, t tenant.ID, b foldBeginResult,
 		}
 		if c.cut >= cutS {
 			continue // already there: another fold of this interval was interrupted after it
+		}
+		if len(pieces) == 0 || c.cut < pieces[0].From.Unix() {
+			// The counter is behind the first piece (it was created at the tenant's cut while another fold moved
+			// it): the pieces do not cover its interval. The reconciler reads again from the earliest counter cut.
+			return false, nil
 		}
 		var delta amt
 		for _, pi := range pieces {
