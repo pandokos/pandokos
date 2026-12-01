@@ -21,8 +21,17 @@ func (nullEvents) Offer(limits.Event) bool { return true }
 // timeout 100 ms, connect timeout 2 s), towards the address addr of the test Valkey.
 func serveCounterStore(t *testing.T, srv *valkeytest.Server, addr string) *counterStore {
 	t.Helper()
+	return serveCounterStoreTimeout(t, srv, addr, 0)
+}
+
+// serveCounterStoreTimeout is serveCounterStore with the request timeout set (zero: the default).
+func serveCounterStoreTimeout(t *testing.T, srv *valkeytest.Server, addr string, timeout time.Duration) *counterStore {
+	t.Helper()
 	cfg := config.Defaults()
 	v := &cfg.Limits.Store.Valkey
+	if timeout > 0 {
+		v.Timeout = config.Duration(timeout)
+	}
 	v.Addresses = []string{addr}
 	v.Username = srv.Options().Username
 	v.Password = srv.Options().Password
@@ -89,5 +98,34 @@ func TestCounterStoreFirstContactBoundedByConnectTimeout(t *testing.T) {
 	}
 	if cs.shared.Stats().Unreachable {
 		t.Fatalf("a first contact of %v, within connect_timeout (%v), opened the breaker", took, cs.connect)
+	}
+}
+
+// TestCounterStoreSilentStoreOpensBreakerAtStartup: a store that accepts the connection and never answers
+// opens the breaker after the one attempt of connectOnce, bounded by connect_timeout: the heartbeat's own
+// deadline expires the call, so it is a failure (a log, a metric), not a caller that gave up (section 5.13).
+// The second case has a request timeout whose background wait (10 x 500 ms) exceeds connect_timeout.
+func TestCounterStoreSilentStoreOpensBreakerAtStartup(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		timeout time.Duration
+	}{{"default timeout", 0}, {"timeout 500ms", 500 * time.Millisecond}} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := valkeytest.New(t)
+			proxy := valkeytest.NewProxy(t, srv.Addr())
+			cs := serveCounterStoreTimeout(t, srv, proxy.Addr(), tc.timeout)
+			proxy.Set(valkeytest.Delay(30 * time.Second))
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			start := time.Now()
+			cs.connectOnce(ctx)
+			took := time.Since(start)
+			if !cs.shared.Stats().Unreachable {
+				t.Fatalf("a silent store left the breaker closed after %v", took)
+			}
+			if took < cs.connect-200*time.Millisecond || took > cs.connect+time.Second {
+				t.Fatalf("the attempt took %v, want about connect_timeout (%v)", took, cs.connect)
+			}
+		})
 	}
 }
