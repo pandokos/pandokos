@@ -830,6 +830,29 @@ missing only if the database could not be written from the first unlimited reque
 day. After a restart the first unlimited request of each tenant costs one call that inserts nothing.
 Seeing the row for a tenant you meant to limit is the signal to write a rule.
 
+## 17. The cost of the shared store
+
+With `limits.store.kind: valkey` a request that has limits costs two round trips to the counter store, one for
+reserve and one for settle (a request no rule applies to costs none, and no PostgreSQL access is added). Both are
+one script call, bounded by `limits.store.valkey.timeout` (100 ms by default). The benchmark
+`BenchmarkSharedReserveSettle` (`make bench`, with `make valkey-up`) measures a reserve and a settle of nine limits
+against the test Valkey 9.2.1 over TLS on the same host (4 cores, 15 GB, Go 1.26; indicative: a real network adds its
+round trips):
+
+| Case | Time for a reserve and a settle | Allocations |
+|---|---|---|
+| Nine limits of rates, concurrency and tokens, sequential | 0.70 ms | 205 |
+| The same, parallel, one tenant | 0.27 ms | 204 |
+| The same, parallel, 64 tenants | 0.32 ms | 204 |
+| Nine limits of which six are period limits (two are budgets), sequential | 0.72 ms | 407 |
+| The same, parallel | 0.39 ms | 409 |
+
+The server's `SLOWLOG` stayed empty (its threshold is 10 ms): every script is bounded, at most 61 fields per window,
+the live minutes of one counter, 64 counters per fold chunk and 256 entries per sweep. The allocations are the
+client's and the decoding of the reply; the reduction of the cost of the budget path (earlier measured at about 105
+allocations in memory) is not planned. Requests per second with replicas, and the memory of the store at scale, are
+for the scale work of epic 10; the sizing rule of thumb is in the [replicas guide](replicas.md#2-the-counter-store).
+
 ## 16. What is not there yet
 
 | Missing | Sprint |

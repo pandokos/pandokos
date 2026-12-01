@@ -53,8 +53,7 @@ tested and supported.
 - Persistence is your choice, and **correctness never depends on it**. The reference runs with no persistence
   (`save ""`, `appendonly no`): nothing is lost that the ledger does not rebuild, and a restart from an old file
   is a case the product handles (section 6). Turning persistence on is harmless.
-- The store is on a network that only the instances reach. It holds identifiers and numbers (section 2, "What
-  Valkey holds") and, whoever can write to it, can lift or exhaust a tenant's limits.
+- The store is on a network that only the instances reach. It holds identifiers and numbers (below) and, whoever can write to it, can lift or exhaust a tenant's limits.
 
 **What Valkey holds.** Keys carry tenant, service account, key or mapping, provider and model *identifiers*, a
 metric, a currency code and a period start; values are counts, token counts, costs and times. No name, no model
@@ -85,20 +84,21 @@ themselves are given a password with `limits.store.valkey.sentinel.password_file
 between installations: their counters would be added together.
 
 **Sizing.** Every key has a lifetime and a tenant's state expires an hour after its last use, so memory follows
-the tenants that are active, not the tenants that exist. A rule of thumb for one active tenant:
+the tenants that are active, not the tenants that exist. Measured with `MEMORY USAGE` on Valkey 9.2.1, a rule of
+thumb for one active tenant:
 
 ```
-bytes ≈ 600 × (concurrency + window counters) + 2,400 × (period counters) + 1,000 × (reservations in flight)
+bytes ≈ 500 + 130 × (rate windows) + 800 × (period counters) + 660 × (reservations in flight)
 ```
 
-where a period counter holds about 40 fields (the minutes between the cut and now), the cut being at most
-17 m 30 s (18 m 30 s) behind. A tenant with the nine limits of the benchmark (three concurrency and window
-counters, six period counters) needs about 20 KB. **The figure of the benchmark**
-(`BenchmarkSharedReserveSettle`, in `make bench`, one Valkey on the same host over TLS): see the
-[limits guide](limits.md#17-the-cost-of-the-shared-store). The server's `SLOWLOG GET` stays empty: every script is
-bounded (at most 61 fields per window, the live minutes of one counter, 64 counters per fold chunk, 256 entries
-per sweep). Scale figures, requests per second with replicas and memory at scale, are the scale work of epic 10;
-set `maxmemory` with headroom and watch `used_memory`.
+A period counter holds the minutes between the cut and now, up to about 20 with the defaults, two fields each, about
+800 bytes; a window about 130 bytes; a concurrency set 70 bytes a slot; a reservation in flight about 660 bytes (its
+record, its slot and its entry in the expiry index). A tenant with a concurrency limit, two rate windows and six
+period counters (the nine limits of the benchmark) and 20 requests in flight held 18.7 KB; with 5 requests in flight
+it is about 9 KB, so 10,000 active tenants need about 90 MB. Set `maxmemory` with headroom, watch `used_memory`, and
+remember that `noeviction` turns exhaustion into errors, which `limits.on_store_failure` then decides. The cost of a
+call, and the empty `SLOWLOG` of the benchmark, are in the [limits guide](limits.md#17-the-cost-of-the-shared-store).
+Scale figures (requests per second with replicas, memory at scale) are the scale work of epic 10.
 
 ## 3. Configuration
 
