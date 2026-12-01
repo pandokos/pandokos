@@ -282,6 +282,22 @@ func (c *Scope) RevokeToken(tok string) {
 	}
 }
 
+// RenewToken extends a renewable token that expires by its lifetime from now, capped by its maximum, as
+// renew-self does: the token an operator keeps alive until the process that is given it starts.
+func (c *Scope) RenewToken(tok string) {
+	c.s.mu.Lock()
+	defer c.s.mu.Unlock()
+	t := c.s.tokens[tok]
+	if t == nil || !t.renewable || t.expires.IsZero() || t.revoked {
+		return
+	}
+	exp := c.s.now().Add(t.ttl)
+	if t.max > 0 && exp.After(t.created.Add(t.max)) {
+		exp = t.created.Add(t.max)
+	}
+	t.expires = exp
+}
+
 // RoleOptions describe an AppRole and the tokens its login gives (renewable, with the paths of
 // the least-privilege policy for Mount and Key, or Paths).
 type RoleOptions struct {
