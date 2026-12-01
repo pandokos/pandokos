@@ -35,6 +35,10 @@ jobs:
           # Built with the Go of setup-go: the released binary of v2.5.0 is built with Go 1.25 and
           # refuses a module whose floor is Go 1.26.
           install-mode: goinstall
+          # The analysis cache restored from an earlier run of the same key made staticcheck report
+          # SA5011 after t.Fatal in packages the change did not touch (a different set on each run);
+          # the whole analysis takes about two minutes, so it runs without the cache.
+          skip-cache: true
 
   generate:
     runs-on: ubuntu-24.04
