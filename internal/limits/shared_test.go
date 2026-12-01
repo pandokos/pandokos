@@ -136,6 +136,13 @@ func TestSharedMatchesMemory(t *testing.T) {
 			}
 		}
 		for step := range ops {
+			if step%100 == 0 {
+				// A schedule can last longer than the generation's 15 s on a loaded machine: it is renewed as a
+				// running instance would.
+				if err := ss.(*Shared).Beat(ctx); err != nil {
+					failf("heartbeat: %v", err)
+				}
+			}
 			switch k := rng.IntN(100); {
 			case k < 50:
 				ls := limitSet(rng.IntN(2))
