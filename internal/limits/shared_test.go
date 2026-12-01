@@ -796,3 +796,35 @@ func TestSharedACL(t *testing.T) {
 		t.Error("FLUSHALL was allowed to the scoped user")
 	}
 }
+
+// TestSharedWarnsOfEviction: the first contact reads maxmemory_policy from INFO memory, which the ACL of the
+// guide grants (CONFIG GET it does not), and warns when the store may evict keys (sprint 8.1, section 5.2).
+func TestSharedWarnsOfEviction(t *testing.T) {
+	ctx := context.Background()
+	srv := valkeytest.New(t)
+	admin := srv.Admin(t)
+	prev, err := admin.Do(ctx, "CONFIG", "GET", "maxmemory-policy")
+	if err != nil || len(prev.Array) < 2 {
+		t.Fatalf("cannot read the policy of the test Valkey: %v", err)
+	}
+	if _, err := admin.Do(ctx, "CONFIG", "SET", "maxmemory-policy", "allkeys-lru"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = admin.Do(context.Background(), "CONFIG", "SET", "maxmemory-policy", prev.Array[1].Str) })
+
+	c := srv.ScopedClient(t)
+	if _, err := c.Do(ctx, "CONFIG", "GET", "maxmemory-policy"); err == nil {
+		t.Fatal("the scoped user may read the configuration: the test does not stand for the ACL of the guide")
+	}
+	l, logs := newLogger()
+	s, err := NewShared(SharedOptions{Conn: scripterOf(c), Prefix: srv.Prefix() + ":1", Instance: "evict", Logger: l, Horizon: testHorizon, Timeout: 2 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Beat(ctx); err != nil {
+		t.Fatalf("heartbeat as the scoped user: %v", err)
+	}
+	if out := logs.String(); !strings.Contains(out, "counter store may evict keys") || !strings.Contains(out, "allkeys-lru") {
+		t.Errorf("no eviction warning with the policy allkeys-lru as the ACL user:\n%s", out)
+	}
+}
