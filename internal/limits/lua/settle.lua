@@ -1,6 +1,6 @@
 -- settle.lua: sprint 8.1, section 5.4.
 --
--- Deletes the record, then Memory.finish: the estimate comes from the record, not from the caller. Idempotent by reservation ID: a record that is not there, or that was taken in another generation of the store, answers 3 and changes nothing.
+-- Deletes the record, then Memory.finish: the estimate comes from the record, not from the caller. Idempotent by reservation ID: a record that is not there answers 3 and changes nothing. A record taken in another generation of the store answers 3 too and leaves windows and period counters alone (what it counted was lost with that generation, and the ledger holds the request), but the request has ended: its entries in the concurrency sets and in exp, and the record, are removed.
 --
 -- KEYS: KEYS[1] is always the generation key P:gen; every key the script touches is passed in, no key name is built here.
 --   after gen: exp, m, record, one key per limit
@@ -51,12 +51,20 @@ local cur = redis.call('GET', gen)
 if not cur then
   cur = ''
 end
-if fields[5] ~= '' and fields[5] ~= cur then
-  return {3}
-end
 local desc = cjson.decode(fields[4])
 if #desc ~= n then
   return redis.error_reply('PKERR shape')
+end
+if fields[5] ~= '' and fields[5] ~= cur then
+  -- The request has ended all the same: its slots are freed now, not at the reservation's expiry.
+  for i = 1, n do
+    if desc[i].t == 'g' then
+      redis.call('ZREM', KEYS[4 + i], member)
+    end
+  end
+  redis.call('DEL', rec)
+  redis.call('ZREM', exp, member)
+  return {3}
 end
 local admitted = tonumber(fields[1])
 local minute = tonumber(fields[2])
