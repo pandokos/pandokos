@@ -113,7 +113,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `schema_version` | integer | The number of migrations applied. |
 | `setting` | string | A weak setting of the transit key: `exportable`, `plaintext_backup`, `deletion_allowed`, `auto_rotate` or `root_token`. |
 | `shape` | string | The shape of a claim. |
-| `skew_ms` | integer | This instance's clock minus the counter store's, in milliseconds. |
+| `skew_ms` | integer | This instance's clock minus the counter store's at the last heartbeat, in milliseconds (error within half its round trip). |
 | `skipped` | integer | Entries skipped. |
 | `source` | string | The source of a price import: embedded or remote. |
 | `sqlstate` | string | The five-character SQLSTATE of a database error. |
@@ -434,7 +434,7 @@ The heartbeat to the counter store succeeded after one that failed.
 Level: warn
 Fields: `skew_ms`
 
-This instance's clock differs from the counter store's by more than 2 seconds (at most one line a minute). At 60 seconds or more the instance is not ready, because it would put requests in the wrong minute. Set the clock (NTP).
+`skew_ms` is the last heartbeat's estimate of this instance's clock minus the counter store's; its error is within half the heartbeat's round trip. The warning turns on when the estimate's whole interval is beyond 2 seconds and off when it is within 2 seconds; a heartbeat whose interval straddles 2 seconds keeps the previous state, and the line (at most one a minute) is written while the warning is on, so `skew_ms` can be below 2000. With a store whose heartbeats persistently take more than 4 seconds the warning cannot clear: it logs once a minute with a small `skew_ms` until a quick heartbeat clears it. An estimate above 2 seconds that straddles on first contact does not log. See [replicas.md](../operations/replicas.md) section 7. At 60 seconds or more the instance is not ready, because it would put requests in the wrong minute. Set the clock (NTP).
 
 ### `limit reservations expired`
 

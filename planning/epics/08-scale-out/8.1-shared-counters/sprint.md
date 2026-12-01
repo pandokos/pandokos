@@ -823,7 +823,7 @@ or a value of a setting):
 | `counter store reachable` | info | `outage_ms`, `deferred` | It closed |
 | `counter store restarted` | warn | none | The generation changed |
 | `counter store may evict keys` | warn | `policy` | At first contact (or the first heartbeat after it that INFO memory answers), a policy other than `noeviction` |
-| `clock differs from the counter store` | warn | `skew_ms` | Above 2 s, at most once a minute |
+| `clock differs from the counter store` | warn | `skew_ms` (last heartbeat's estimate, error within half its round trip) | While the warning is on by the interval rule (on if \|e\|−u > 2 s, off if \|e\|+u ≤ 2 s, else unchanged; so `skew_ms` can be below 2000 and, with heartbeats persistently over 4 s, the warning cannot clear), at most once a minute; not on a first contact that straddles |
 | `limit reservations expired` | warn | `count` | A sweep released reservations |
 | `limit settles dropped` | warn | `count` | Deferred settles were dropped |
 | `installation settings differ` | warn | `keys` (names), `members` | §5.14 |
