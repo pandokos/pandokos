@@ -26,8 +26,9 @@ type SharedOptions struct {
 	// Timeout is the wait of reserve, settle and release; background calls get max(1 s, 10 x Timeout).
 	Timeout time.Duration
 	// ConnectTimeout bounds the first contact: every heartbeat until one has succeeded, which may have to dial
-	// (dial, TLS, AUTH and the script together). Every later heartbeat and probe waits the background wait.
-	// Zero: the background wait alone.
+	// (dial, TLS, AUTH and the script together). After a success, a heartbeat that follows a failed one or runs
+	// while the breaker is open (it may have to dial again) waits max(background wait, ConnectTimeout); one whose
+	// predecessor succeeded waits the background wait. Zero: the background wait alone.
 	ConnectTimeout time.Duration
 	// Info is the version and the settings fingerprint, published with the heartbeat.
 	Info string
@@ -84,6 +85,7 @@ type Shared struct {
 	members   atomic.Int64 // live members at the last heartbeat
 	skew      atomic.Int64 // the instance's clock minus the server's, in ns, at the last heartbeat
 	everBeat  atomic.Bool  // a heartbeat has succeeded, once
+	beatLost  atomic.Bool  // the last heartbeat failed by timeout or connection: the next may have to dial again
 	heartbeat atomic.Int32 // 0 before the first heartbeat, 1 when the last succeeded, 2 when it failed
 
 	mu         sync.Mutex
@@ -318,12 +320,13 @@ func (s *Shared) onMode(f func(open bool, outage time.Duration)) {
 }
 
 // heartbeatEvery is how often Run sends the heartbeat and sweeps (sprint 8.1, section 5.7); while the breaker
-// is open Run probes with a heartbeat once a second instead (each probe waits the background wait, so against a
-// store that accepts but does not answer the probes are slower).
+// is open Run probes with a heartbeat at most once a second instead. A probe waits what beatWait says (the
+// first contact connect_timeout, a probe after a failure max(background wait, connect_timeout)), so against a
+// store that accepts but does not answer each probe takes that long and the probes are slower than one a second.
 const heartbeatEvery = 5 * time.Second
 
 // Run sends the heartbeat and sweeps expired reservations every 5 s until ctx is done; while the breaker is open
-// it sends the heartbeat as a probe, once a second (bounded by the background wait of each probe).
+// it sends the heartbeat as a probe, at most once a second, each bounded by the wait of beatWait.
 func (s *Shared) Run(ctx context.Context) {
 	tk := time.NewTicker(time.Second)
 	defer tk.Stop()
@@ -411,13 +414,20 @@ func (s *Shared) safePoint() time.Time {
 // skewWarning is the skew above which the heartbeat warns (at most once a minute).
 const skewWarning = 2 * time.Second
 
-// beatWait is the wait of a heartbeat: connect_timeout while no heartbeat has ever succeeded on this Shared
-// (the first contact, which may have to dial, TLS and AUTH included; the Beats before Run's first one and the
-// reconciler's in that state too), otherwise a background call's, max(1 s, 10 x timeout). Shared owns the
-// deadline, so its expiry is a heartbeat failure: a log, a metric, the breaker open.
+// beatWait is the wait of a heartbeat (sprint 8.1, section 5.12). While no heartbeat has ever succeeded on
+// this Shared it is the first contact, which may have to dial (TLS and AUTH included): connect_timeout, which
+// Beat makes the deadline of the whole first contact. After a success, a heartbeat that follows a failed one,
+// or runs while the breaker is open (it may have to dial again), waits max(background wait, connect_timeout):
+// bounded by the background wait alone, a store that takes longer to connect than that would never be reached
+// again. A heartbeat whose predecessor succeeded waits the background wait, max(1 s, 10 x timeout), so that a
+// store that stops answering opens the breaker as fast as ever. Shared owns the deadline, so its expiry is a
+// heartbeat failure: a log, a metric, the breaker open.
 func (s *Shared) beatWait() time.Duration {
-	if !s.everBeat.Load() && s.o.ConnectTimeout > 0 {
+	switch {
+	case !s.everBeat.Load() && s.o.ConnectTimeout > 0:
 		return s.o.ConnectTimeout
+	case s.beatLost.Load() || s.br.state() == breakerOpen:
+		return max(s.background(), s.o.ConnectTimeout)
 	}
 	return s.background()
 }
@@ -432,8 +442,12 @@ func (s *Shared) Beat(ctx context.Context) error {
 		return s.o.Conn.Run(ctx, s.scripts["beat"], keys, args)
 	})
 	if err != nil {
+		if ctx.Err() == nil && storeFailure(err) {
+			s.beatLost.Store(true)
+		}
 		return err
 	}
+	s.beatLost.Store(false)
 	b, err := decodeBeat(rep)
 	if err != nil {
 		return err
