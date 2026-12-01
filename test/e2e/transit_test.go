@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -35,6 +36,31 @@ func newTransitWorld(t *testing.T, setup vaulttest.TransitSetup) *transitWorld {
 	t.Helper()
 	s := transittest.New(t)
 	return &transitWorld{s: s, f: vaulttest.Transit(t, s, setup)}
+}
+
+// keepAlive renews the token of the files every 250 ms until the function it returns is called, or the test
+// ends; it does nothing for an AppRole, whose tokens a process obtains itself.
+func (w *transitWorld) keepAlive(t *testing.T) (stop func()) {
+	if w.f.Method != "token" {
+		return func() {}
+	}
+	done, finished := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(finished)
+		tick := time.NewTicker(250 * time.Millisecond)
+		defer tick.Stop()
+		for {
+			w.s.Namespace(w.f.Namespace).RenewToken(w.f.Token)
+			select {
+			case <-done:
+				return
+			case <-tick.C:
+			}
+		}
+	}()
+	stop = sync.OnceFunc(func() { close(done); <-finished })
+	t.Cleanup(stop)
+	return stop
 }
 
 // conf is the vault.kek.transit.* of a process that reaches the double.
@@ -732,6 +758,17 @@ func promValue(scrape, metric string, labels ...string) (float64, bool) {
 	return 0, false
 }
 
+// promSum is the sum of the values of every series of metric that carries all the labels; ok is false when
+// there is none.
+func promSum(scrape, metric string, labels ...string) (sum float64, ok bool) {
+	for _, line := range strings.Split(scrape, "\n") {
+		if v, found := promValue(line, metric, labels...); found {
+			sum, ok = sum+v, true
+		}
+	}
+	return sum, ok
+}
+
 // tokensSeen returns the tokens the double received.
 func tokensSeen(s *transittest.Server) []string {
 	seen := map[string]bool{}
@@ -964,7 +1001,13 @@ func TestTransitTokenLifetime(t *testing.T) {
 			up := fakeprovider.New(t)
 			d := freshDB(t)
 			w := newTransitWorld(t, setup)
+			// A token file is read at start and cannot be obtained again: on a loaded machine the start can take
+			// most of a 3 s lifetime, and a token adopted with less than a second left expires before its first
+			// renewal. The token is kept alive, as by its operator, until the process has started; from then on
+			// only the process renews it.
+			stopKeeping := w.keepAlive(t)
 			p := startBinary(t, transitOptions(d, up, w, withEnv("PANDOKOS_CACHE_CREDENTIAL_TTL=1s", "PANDOKOS_CACHE_DATA_KEY_TTL=1s")))
+			stopKeeping()
 			boot := p.bootstrap(t)
 			var ts []lifeTenant
 			for i := 0; i < 3; i++ {
@@ -1049,10 +1092,12 @@ func TestTransitTelemetry(t *testing.T) {
 	// on the request that began it).
 	callsWork(t, p, a, b)
 	_, scrape = p.scrapeAs(t, "GET", adminKey)
-	if v, ok := promValue(scrape, "pandokos_vault_provider_requests_total", `pandokos_kek_outcome="unavailable"`); !ok || v < 5 {
+	// The five failures are of any operation: an unwrap reads the description first when it is older than
+	// 10 s, so the outage can fail describes as well as unwraps. Every operation's series is summed.
+	if v, ok := promSum(scrape, "pandokos_vault_provider_requests_total", `pandokos_kek_outcome="unavailable"`); !ok || v < 5 {
 		t.Errorf("unavailable outcomes: %v, %v, want at least 5", v, ok)
 	}
-	if v, ok := promValue(scrape, "pandokos_vault_provider_requests_total", `pandokos_kek_outcome="refused"`); !ok || v < 1 {
+	if v, ok := promSum(scrape, "pandokos_vault_provider_requests_total", `pandokos_kek_outcome="refused"`); !ok || v < 1 {
 		t.Errorf("refused outcomes: %v, %v", v, ok)
 	}
 	w.s.Start()

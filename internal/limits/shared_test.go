@@ -125,14 +125,37 @@ func TestSharedMatchesMemory(t *testing.T) {
 			}
 			return uniq
 		}
+		// Memory drops a period counter that nothing touched for an hour (idlePeriodCounter) and loads it again
+		// from the ledger at its next use; the store keeps it while its tenant's state is in use. The test has no
+		// ledger: held is what Memory's counters counted at the last step, and reload is what the ledger holds
+		// of a counter Memory dropped (every reservation of it had ended), which its next load reads.
+		held, reload := map[counterKey]Amount{}, map[counterKey]Amount{}
 		ensure := func(ls []Limit) {
 			for _, st := range []PeriodStore{ms, ss} {
 				miss, err := st.NeedsLoad(ctx, ls)
 				if err != nil {
 					failf("needs load: %v", err)
 				}
+				cut := clk.now().Add(-time.Hour).Truncate(time.Minute)
+				if st == ms {
+					miss = slices.DeleteFunc(miss, func(l Limit) bool {
+						a, ok := reload[keyOf(l)]
+						if !ok {
+							return false
+						}
+						delete(reload, keyOf(l))
+						row := UsageGroup{Requests: a.N} // Minute 0: before the cut
+						if l.Metric == TokensPerDay {
+							row = UsageGroup{Tokens: a.N}
+						}
+						if err := st.Install(ctx, l.Tenant, cut, []PeriodLoad{{Period: l.Period, Limits: []Limit{l}, Rows: []UsageGroup{row}}}); err != nil {
+							failf("install: %v", err)
+						}
+						return true
+					})
+				}
 				if len(miss) > 0 {
-					installEmpty(t, st, ls[0].Tenant, miss, clk.now().Add(-time.Hour).Truncate(time.Minute))
+					installEmpty(t, st, ls[0].Tenant, miss, cut)
 				}
 			}
 		}
@@ -232,6 +255,18 @@ func TestSharedMatchesMemory(t *testing.T) {
 					cs, oks, err := ss.Counted(ctx, l)
 					if err != nil {
 						failf("counted: %v", err)
+					}
+					k := keyOf(l)
+					if prev, had := held[k]; had && !okm && oks {
+						reload[k] = prev // dropped by this step's sweep
+					}
+					delete(held, k)
+					if okm {
+						held[k] = cm
+					}
+					if a, dropped := reload[k]; dropped && !okm {
+						// Memory loads it again at its next use; until then the store counts what the ledger holds.
+						cm, okm = a, true
 					}
 					if okm != oks || (okm && cm.N != cs.N) {
 						failf("counted %s: memory %v %v, shared %v %v", l.Metric, cm.N, okm, cs.N, oks)
