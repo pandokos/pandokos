@@ -318,59 +318,165 @@ func TestFirstContactBeatOutOfTime(t *testing.T) {
 	}
 }
 
-// TestSlowBeatDoesNotMeasureSkew: a beat that had to dial reads the server's time at the end of a long round
-// trip, so it cannot bound the skew. With the server's clock equal to the instance's, a first contact and a
-// probe after a failure that each take 6 s write no warning and leave the gauge at its previous value; a
-// beat that is quick measures again.
-func TestSlowBeatDoesNotMeasureSkew(t *testing.T) {
-	t.Parallel()
-	c := &ctxScripter{}
-	s, logs := newWaitShared(t, c, 300*time.Millisecond, 30*time.Second)
-	var mu sync.Mutex
-	clk := time.Unix(1_800_000_000, 0)
-	s.now = func() time.Time { mu.Lock(); defer mu.Unlock(); return clk }
-	// The server answers with its time read at the end of a call that took d: the same clock as the instance's.
-	beat := func(d time.Duration) func(context.Context) (Reply, error) {
-		return func(context.Context) (Reply, error) {
-			mu.Lock()
-			defer mu.Unlock()
-			clk = clk.Add(d)
-			return replyOf(0, "gen", 0, clk.UnixMilli(), 1, 0, 1), nil
-		}
-	}
-	check := func(what string) {
-		t.Helper()
-		if got := s.Stats().ClockSkew; got != 0 {
-			t.Errorf("%s: skew gauge %v, want 0 (the previous value)", what, got)
-		}
-		if strings.Contains(logs.String(), "clock differs from the counter store") {
-			t.Errorf("%s: spurious clock warning:\n%s", what, logs.String())
-		}
-	}
-	c.setBeat(beat(6 * time.Second))
-	if err := s.Beat(context.Background()); err != nil {
+// skewRig is a Shared on a fake clock with a Fallback over it, whose heartbeats take a set time and answer a
+// set server time, for the rule of the clock skew (sprint 8.1, section 5.6).
+type skewRig struct {
+	t    *testing.T
+	c    *ctxScripter
+	s    *Shared
+	fb   *Fallback
+	logs *logBuffer
+	mu   sync.Mutex
+	clk  time.Time
+}
+
+func newSkewRig(t *testing.T) *skewRig {
+	t.Helper()
+	r := &skewRig{t: t, c: &ctxScripter{}, clk: time.Unix(1_800_000_000, 0)}
+	r.s, r.logs = newWaitShared(t, r.c, 300*time.Millisecond, 30*time.Second)
+	r.s.now = func() time.Time { r.mu.Lock(); defer r.mu.Unlock(); return r.clk }
+	fb, err := NewFallback(FallbackOptions{Shared: r.s, Logger: quietLogger(), Now: r.s.now, Horizon: testHorizon, Allow: true})
+	if err != nil {
 		t.Fatal(err)
 	}
-	check("slow first contact")
-	c.setBeat(failNow)
-	if err := s.Beat(context.Background()); err == nil {
+	r.fb = fb
+	return r
+}
+
+// beat sends one successful heartbeat that takes d and whose server time makes the estimate e: the server's
+// time is taken to be read half way through the call, so the true skew may be anywhere in e plus or minus d/2.
+func (r *skewRig) beat(d, e time.Duration) {
+	r.t.Helper()
+	r.c.setBeat(func(context.Context) (Reply, error) {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		start := r.clk
+		r.clk = r.clk.Add(d)
+		return replyOf(0, "gen", 0, start.Add(d/2).Add(-e).UnixMilli(), 1, 0, 1), nil
+	})
+	if err := r.s.Beat(context.Background()); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+// atEnd is the estimate of a beat of d against a server whose clock is off ahead of the instance's and that
+// reads its time at the end of the call, as one that had to dial does.
+func atEnd(d, off time.Duration) time.Duration { return -d/2 - off }
+
+func (r *skewRig) warned() bool {
+	return strings.Contains(r.logs.String(), "clock differs from the counter store")
+}
+
+func (r *skewRig) ready() bool { return r.fb.Ready(context.Background()) == nil }
+
+func (r *skewRig) gauge(what string, want time.Duration) {
+	r.t.Helper()
+	if got := r.s.Stats().ClockSkew; got != want {
+		r.t.Errorf("%s: skew gauge %v, want the estimate %v", what, got, want)
+	}
+}
+
+// TestSlowBeatEqualClocks: a beat that had to dial reads the server's time at the end of a long round trip.
+// With the server's clock equal to the instance's, a first contact and a probe after a failure that each take
+// 6 s give an estimate of -3 s whose uncertainty, 3 s, covers both sides of the 2 s threshold: no warning,
+// ready, and the gauge shows the estimate. A quick beat then measures precisely.
+func TestSlowBeatEqualClocks(t *testing.T) {
+	t.Parallel()
+	r := newSkewRig(t)
+	r.beat(6*time.Second, atEnd(6*time.Second, 0))
+	r.gauge("slow first contact", -3*time.Second)
+	if r.warned() || !r.ready() {
+		t.Errorf("slow first contact with equal clocks: warned %v, ready %v; want no warning, ready:\n%s", r.warned(), r.ready(), r.logs.String())
+	}
+	r.c.setBeat(failNow)
+	if err := r.s.Beat(context.Background()); err == nil {
 		t.Fatal("a failing beat succeeded")
 	}
-	c.setBeat(beat(6 * time.Second))
-	if err := s.Beat(context.Background()); err != nil {
-		t.Fatal(err)
+	r.beat(6*time.Second, atEnd(6*time.Second, 0))
+	r.gauge("slow probe", -3*time.Second)
+	if r.warned() || !r.ready() {
+		t.Errorf("slow probe with equal clocks: warned %v, ready %v; want no warning, ready:\n%s", r.warned(), r.ready(), r.logs.String())
 	}
-	check("slow probe")
-	// A quick beat measures: the server is 10 s behind.
-	c.setBeat(func(context.Context) (Reply, error) {
-		mu.Lock()
-		defer mu.Unlock()
-		return replyOf(0, "gen", 0, clk.Add(-10*time.Second).UnixMilli(), 1, 0, 1), nil
-	})
-	if err := s.Beat(context.Background()); err != nil {
-		t.Fatal(err)
+	r.beat(0, 10*time.Second)
+	r.gauge("quick beat", 10*time.Second)
+}
+
+// TestSlowBeatFarClock: a slow first contact with a server 5 minutes ahead is beyond both thresholds whatever
+// the true skew within the round trip: a warning and not ready.
+func TestSlowBeatFarClock(t *testing.T) {
+	t.Parallel()
+	r := newSkewRig(t)
+	e := atEnd(6*time.Second, 5*time.Minute)
+	r.beat(6*time.Second, e)
+	r.gauge("slow first contact", e)
+	if !r.warned() {
+		t.Errorf("a slow first contact 5 min off wrote no warning:\n%s", r.logs.String())
 	}
-	if got := s.Stats().ClockSkew; got != 10*time.Second {
-		t.Errorf("quick beat: skew %v, want 10s", got)
+	if r.ready() {
+		t.Error("a slow first contact 5 min off left the instance ready")
+	}
+}
+
+// TestPersistentSlowBeats: against a store that always takes 5 s to answer, an instance 5 minutes off is not
+// ready at every beat, and ready again once its clock is fixed, without any quick beat.
+func TestPersistentSlowBeats(t *testing.T) {
+	t.Parallel()
+	r := newSkewRig(t)
+	d := 5 * time.Second
+	for i := range 3 {
+		r.beat(d, atEnd(d, 5*time.Minute))
+		if r.ready() {
+			t.Fatalf("beat %d of 5 s, 5 min off: ready", i)
+		}
+	}
+	for i := range 3 {
+		r.beat(d, atEnd(d, 0))
+		r.gauge("slow beat after the fix", -d/2)
+		if !r.ready() {
+			t.Fatalf("beat %d of 5 s after the clock was fixed: not ready", i)
+		}
+	}
+}
+
+// TestStraddlingBeatKeepsDecision: a beat whose interval, estimate plus or minus half the round trip, covers a
+// threshold keeps the previous decision for it; one wholly on a side decides.
+func TestStraddlingBeatKeepsDecision(t *testing.T) {
+	t.Parallel()
+	r := newSkewRig(t)
+	r.beat(0, 61*time.Second)
+	if r.ready() {
+		t.Fatal("a quick beat 61 s off: ready")
+	}
+	r.beat(6*time.Second, 60*time.Second) // 57 s to 63 s
+	r.gauge("straddling beat", 60*time.Second)
+	if r.ready() {
+		t.Error("a straddling beat made ready an instance that was not")
+	}
+	r.beat(6*time.Second, 56*time.Second) // 53 s to 59 s: within for certain
+	if !r.ready() {
+		t.Error("a beat wholly within 60 s left the instance not ready")
+	}
+	r.beat(6*time.Second, -60*time.Second) // -63 s to -57 s
+	if !r.ready() {
+		t.Error("a straddling beat made not ready an instance that was ready")
+	}
+	r.beat(2*time.Second, -62*time.Second) // -63 s to -61 s: beyond for certain
+	if r.ready() {
+		t.Error("a beat wholly beyond 60 s left the instance ready")
+	}
+}
+
+// TestStraddlingBeatWarning: the warning follows the same rule with its 2 s threshold.
+func TestStraddlingBeatWarning(t *testing.T) {
+	t.Parallel()
+	r := newSkewRig(t)
+	r.beat(0, time.Second)
+	r.beat(2*time.Second, 2*time.Second) // 1 s to 3 s
+	if r.warned() {
+		t.Errorf("a straddling beat after a precise 1 s warned:\n%s", r.logs.String())
+	}
+	r.beat(2*time.Second, 3500*time.Millisecond) // 2.5 s to 4.5 s: beyond for certain
+	if !r.warned() {
+		t.Error("a beat wholly beyond 2 s did not warn")
 	}
 }
