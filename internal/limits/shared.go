@@ -474,12 +474,16 @@ func (s *Shared) Beat(ctx context.Context) error {
 // that are evicted are counters that are lost (sprint 8.1, section 5.2).
 func (s *Shared) firstContact(ctx context.Context, members int) {
 	s.o.Logger.Info("counter store ready", "topology", s.o.Topology, "tls", s.o.TLS, "members", members)
-	r, err := s.doOp(ctx, "heartbeat", "CONFIG", "GET", "maxmemory-policy")
-	if err != nil || r.Kind != ReplyArray || len(r.Array) < 2 || r.Array[1].Kind != ReplyString {
-		return // a user that may not read the configuration: nothing is said
+	// INFO memory, which the ACL of the guide grants; CONFIG GET it does not.
+	r, err := s.doOp(ctx, "heartbeat", "INFO", "memory")
+	if err != nil || r.Kind != ReplyString {
+		return // nothing is said when the store does not answer
 	}
-	if p := r.Array[1].Str; p != "noeviction" && len(p) <= 32 && !strings.ContainsFunc(p, func(c rune) bool { return c != '-' && (c < 'a' || c > 'z') }) {
-		s.o.Logger.Warn("counter store may evict keys", "policy", p)
+	for line := range strings.Lines(r.Str) {
+		p, ok := strings.CutPrefix(strings.TrimSpace(line), "maxmemory_policy:")
+		if ok && p != "noeviction" && len(p) <= 32 && !strings.ContainsFunc(p, func(c rune) bool { return c != '-' && c != '_' && (c < 'a' || c > 'z') }) {
+			s.o.Logger.Warn("counter store may evict keys", "policy", p)
+		}
 	}
 }
 
