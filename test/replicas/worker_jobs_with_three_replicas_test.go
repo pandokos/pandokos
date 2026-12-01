@@ -21,7 +21,7 @@ import (
 func TestWorkerJobsWithThreeReplicas(t *testing.T) {
 	t.Parallel()
 	w := New(t)
-	w.Boot("PANDOKOS_REPORTS_ROLLUP_INTERVAL=10s", "PANDOKOS_TENANT_DELETION_INTERVAL=10s", "PANDOKOS_EVENTS_RETENTION_INTERVAL=10s")
+	w.Boot("PANDOKOS_REPORTS_ROLLUP_INTERVAL=10s", "PANDOKOS_TENANT_DELETION_INTERVAL=10s", "PANDOKOS_TENANT_DELETION_GRACE_PERIOD=0s", "PANDOKOS_EVENTS_RETENTION_INTERVAL=10s")
 	tn, doomed := w.AddTenant("jobs"), w.AddTenant("doomed")
 
 	t.Run("the rollup equals the ledger", func(t *testing.T) {
@@ -57,8 +57,8 @@ func TestWorkerJobsWithThreeReplicas(t *testing.T) {
 		t.Cleanup(srv.Close)
 		_, port, _ := net.SplitHostPort(ln.Addr().String())
 		w.CLI(0, tn.Admin, "event-destination", "create", "--tenant", tn.ID, "--url", "http://localhost:"+port+"/hook", "jobs-destination")
-		// An event: a key of the tenant is made and revoked.
-		w.CLI(0, tn.Admin, "service-account", "create", "--tenant", tn.ID, "--role", "inference", "evented")
+		// An event is one per call: a call after the destination exists.
+		w.MustDo(0, tn, fakeprovider.ModelBasic)
 		testutil.Eventually(t, 90*time.Second, "a delivery", func() bool { mu.Lock(); defer mu.Unlock(); return len(bodies) > 0 })
 		time.Sleep(30 * time.Second) // three relays, several passes
 		mu.Lock()

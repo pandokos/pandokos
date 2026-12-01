@@ -17,9 +17,12 @@ func differs(w *World, i int) bool {
 func TestInstallationSettingsCheck(t *testing.T) {
 	t.Parallel()
 	w := New(t)
-	w.Boot()
+	// The counter store's address is an installation key; the proxies that give every replica its own
+	// address are for the tests of an outage, so here all three reach the store directly.
+	direct := "PANDOKOS_LIMITS_STORE_VALKEY_ADDRESSES=" + w.Valkey.Addr()
+	w.Boot(direct)
 	// An instance key that differs (the log level, a cache lifetime): not a difference that matters.
-	w.Start(2, CommonEnv("PANDOKOS_LOG_LEVEL=debug", "PANDOKOS_CACHE_PRINCIPAL_TTL=20s")...)
+	w.Start(2, CommonEnv(direct, "PANDOKOS_LOG_LEVEL=debug", "PANDOKOS_CACHE_PRINCIPAL_TTL=20s")...)
 	time.Sleep(15 * time.Second) // three heartbeats
 	for i := range Count {
 		if differs(w, i) {
@@ -30,7 +33,7 @@ func TestInstallationSettingsCheck(t *testing.T) {
 		}
 	}
 	// An installation key that differs.
-	w.Start(2, CommonEnv("PANDOKOS_LIMITS_TIME_ZONE=Europe/Rome")...)
+	w.Start(2, CommonEnv(direct, "PANDOKOS_LIMITS_TIME_ZONE=Europe/Rome")...)
 	for i := range Count {
 		testutil.Eventually(t, 40*time.Second, "the warning on replica "+string(rune('0'+i)), func() bool { return differs(w, i) })
 		lines := completeLines(w.Replica(i).Stdout.String(), "installation settings differ")
@@ -41,9 +44,10 @@ func TestInstallationSettingsCheck(t *testing.T) {
 			v, ok := w.Gauge(i, "pandokos_installation_settings_mismatch")
 			return ok && v >= 1
 		})
-		out := w.Replica(i).Stdout.String()
-		if strings.Contains(out, "Europe/Rome") {
-			t.Errorf("replica %d logged the value of a setting", i)
+		// The warning names the key, never a value (a replica's own start-up line "limits ready" reports its own
+		// zone: that is a different line).
+		if w := grepLines(w.Replica(i).Stdout.String(), "installation settings differ"); strings.Contains(w, "Europe/Rome") {
+			t.Errorf("replica %d logged the value of a setting: %s", i, w)
 		}
 	}
 }
@@ -61,4 +65,14 @@ func anyStrings(v any) []string {
 		out = strings.Split(x, ",")
 	}
 	return out
+}
+
+func grepLines(s, sub string) string {
+	var out []string
+	for _, l := range strings.Split(s, "\n") {
+		if strings.Contains(l, sub) {
+			out = append(out, l)
+		}
+	}
+	return strings.Join(out, "\n")
 }
