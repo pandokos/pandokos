@@ -129,3 +129,25 @@ func TestCounterStoreSilentStoreOpensBreakerAtStartup(t *testing.T) {
 		})
 	}
 }
+
+// TestCounterStoreSlowStoreFirstContactBoundedByConnectTimeout: a store that answers, but so slowly that the
+// first heartbeat (dial, TLS, AUTH and the script) takes ~4.5 s, is cut at connect_timeout even when the
+// background wait (10 x 500 ms = 5 s) is longer: the one attempt of connectOnce is bounded by connect_timeout
+// and its expiry opens the breaker (section 5.13).
+func TestCounterStoreSlowStoreFirstContactBoundedByConnectTimeout(t *testing.T) {
+	srv := valkeytest.New(t)
+	proxy := valkeytest.NewProxy(t, srv.Addr())
+	cs := serveCounterStoreTimeout(t, srv, proxy.Addr(), 500*time.Millisecond)
+	proxy.Set(valkeytest.Delay(500 * time.Millisecond))
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	start := time.Now()
+	cs.connectOnce(ctx)
+	took := time.Since(start)
+	if took < cs.connect-200*time.Millisecond || took > cs.connect+time.Second {
+		t.Fatalf("the attempt took %v, want about connect_timeout (%v)", took, cs.connect)
+	}
+	if !cs.shared.Stats().Unreachable {
+		t.Fatalf("a first contact cut at connect_timeout (%v) left the breaker closed", took)
+	}
+}
