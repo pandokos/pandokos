@@ -66,3 +66,11 @@ description = "Synthetic signing secret of the declarative fake"
 paths = ['''^internal/declare/fake_test\.go$''']
 regexTarget = "line"
 regexes = ['''^const canarySigningSecret = "whsec_c3ludGhldGljLWNhbmFyeS1zaWduaW5nLXNlY3JldC0wMDAx="$''']
+
+# False positive: the generic rule reads the synthetic idempotency key of a replicas test as a key
+# (commit 8048243, already in history). Only that file and that statement are allowed.
+[[allowlists]]
+description = "Synthetic idempotency key of the replicas test"
+paths = ['''^test/replicas/replicas_are_stateless_test\.go$''']
+regexTarget = "line"
+regexes = ['''^\s*req\.Header\.Set\("Idempotency-Key", "replicas-idem-0001"\)$''']
