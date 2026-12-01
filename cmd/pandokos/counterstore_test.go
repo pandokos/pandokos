@@ -1,0 +1,71 @@
+package main
+
+import (
+	"context"
+	"log/slog"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/pandokos/pandokos/internal/config"
+	"github.com/pandokos/pandokos/internal/limits"
+	"github.com/pandokos/pandokos/test/valkeytest"
+)
+
+// nullEvents drops the events: the test looks at the store, not at the ledger.
+type nullEvents struct{}
+
+func (nullEvents) Offer(limits.Event) bool { return true }
+
+// serveCounterStore builds the counter store the way serve does, from the default configuration (request
+// timeout 100 ms, connect timeout 5 s), towards the address addr of the test Valkey.
+func serveCounterStore(t *testing.T, srv *valkeytest.Server, addr string) *counterStore {
+	t.Helper()
+	cfg := config.Defaults()
+	v := &cfg.Limits.Store.Valkey
+	v.Addresses = []string{addr}
+	v.Username = srv.Options().Username
+	v.Password = srv.Options().Password
+	v.TLS.Mode, v.TLS.CAFile = "verify-full", os.Getenv(valkeytest.EnvCAFile)
+	v.KeyPrefix = srv.Prefix()
+	cfg.Limits.OnStoreFailure = "refuse"
+	cs, err := newCounterStore(counterStoreOptions{
+		Config: cfg, Logger: slog.New(slog.DiscardHandler), Events: nullEvents{}, Instance: "t-slow",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(cs.client.Close)
+	return cs
+}
+
+// TestCounterStoreSlowBackgroundCalls: with the production wiring the request timeout (100 ms) bounds the
+// requests only. The first contact is bounded by connect_timeout and a heartbeat by max(1 s, 10 x timeout):
+// one that the network delays by ~300 ms leaves the breaker closed (sprint 8.1, sections 5.8 and 5.13).
+func TestCounterStoreSlowBackgroundCalls(t *testing.T) {
+	srv := valkeytest.New(t)
+	proxy := valkeytest.NewProxy(t, srv.Addr())
+	cs := serveCounterStore(t, srv, proxy.Addr())
+
+	// A slow connection (dial, TLS, AUTH: several round trips) is bounded by connect_timeout.
+	proxy.Set(valkeytest.Delay(60 * time.Millisecond))
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	cs.connectOnce(ctx)
+	if cs.shared.Stats().Unreachable {
+		t.Fatal("a connection that took longer than the request timeout opened the breaker")
+	}
+
+	// A heartbeat whose every round trip takes ~150 ms (a chunk of 75 ms each way), well over the request timeout.
+	proxy.Set(valkeytest.Delay(75 * time.Millisecond))
+	start := time.Now()
+	if err := cs.shared.Beat(ctx); err != nil {
+		t.Fatalf("a heartbeat of %v failed: %v", time.Since(start), err)
+	}
+	if time.Since(start) < 150*time.Millisecond {
+		t.Fatalf("the proxy did not delay the heartbeat (%v)", time.Since(start))
+	}
+	if cs.shared.Stats().Unreachable {
+		t.Fatal("a heartbeat slower than the request timeout opened the breaker")
+	}
+}
