@@ -72,9 +72,13 @@ func TestStoreOutageAcrossReplicas(t *testing.T) {
 		for i := range Count {
 			testutil.Eventually(t, 60*time.Second, "ready again", func() bool { return readyz(w, i) == http.StatusOK })
 		}
-		if r := w.MustDo(0, limited, fakeprovider.ModelBasic); r.Status != http.StatusOK && r.Status != http.StatusTooManyRequests {
-			t.Errorf("after recovery: %d", r.Status)
-		}
+		// The first use of a connection that went stale in the outage can fail once (docs/reference/
+		// failure-behaviour.md, "Back after an outage"): a few requests, not a continuing failure.
+		last := 0
+		testutil.Eventually(t, 15*time.Second, "requests with limits to be served again after recovery", func() bool {
+			last = w.MustDo(0, limited, fakeprovider.ModelBasic).Status
+			return last == http.StatusOK || last == http.StatusTooManyRequests
+		})
 	})
 
 	t.Run("allow", func(t *testing.T) {

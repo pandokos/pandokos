@@ -82,11 +82,18 @@ func TestLimitsAsOneInstance(t *testing.T) {
 			admitted = r.Status == http.StatusOK
 			return admitted
 		})
-		again := w.Stream(pick(), conc.Key, fakeprovider.ModelGatedStream)
-		sent[conc]++
-		if again.StatusCode != http.StatusOK {
-			t.Fatalf("the slot that was free was not taken: %d", again.StatusCode)
-		}
+		// The probe's own slot is given back when its request ends, just after its answer: the slot that was
+		// free is taken by the first stream that finds it.
+		var again *http.Response
+		testutil.Eventually(t, 5*time.Second, "the slot that was free to be taken", func() bool {
+			again = w.Stream(pick(), conc.Key, fakeprovider.ModelGatedStream)
+			sent[conc]++
+			if again.StatusCode == http.StatusOK {
+				return true
+			}
+			_ = again.Body.Close()
+			return false
+		})
 		if r := w.MustDo(pick(), conc, fakeprovider.ModelBasic); r.Status != http.StatusTooManyRequests {
 			t.Errorf("when one ended, exactly one more was admitted; the next got %d, want 429", r.Status)
 		}
