@@ -656,7 +656,9 @@ ADR 0077 gave every key a scope and left enforcement to this sprint (maintainer 
 if cheap). It is cheap with the member registry:
 
 - `config.Fingerprint(c *Config) map[string]string`: for every key of scope `installation`, the
-  first 16 hexadecimal characters of SHA-256 over the key name and its effective value. Values of
+  16 hexadecimal characters of the 64-bit FNV-1a hash (`hash/fnv`, not cryptographic: an equality
+  check, not the protection of a secret) over the key name, a NUL byte and its effective value (§13).
+  Only keys of scope `installation` are read, decided on the name before the value is read; values of
   secrets are never read (their keys are file paths, and paths of secrets are `instance`). The
   member info holds one digest of the whole map and the map itself (a few kilobytes).
 - At start, and at any heartbeat whose answer shows that the members do not all have one digest, the
@@ -1357,5 +1359,14 @@ the background wait, so the breaker opens as fast as before. Shared owns every o
 expiry of a beat is a heartbeat failure (a log, a metric, the breaker open). Against a store that accepts but does
 not answer, each probe takes up to max(background wait, `connect_timeout`), so the probes are at most one a second
 and slower then. No decision of the maintainer is changed.
+
+**Revision, 2026-12-01: the settings fingerprint is a non-cryptographic hash, and reads only installation keys.** §5.14 first
+said SHA-256. The fingerprint is an equality check between instances; installation values are not secret (they are
+published in the store), so a cryptographic hash protects nothing and made static analysis report configuration values
+(through the whole configuration walked by reflection, the password file paths among them) as sensitive data reaching a
+weak hash. `Fingerprint` and `FingerprintDigest` now use FNV-1a 64 (`hash/fnv`), keeping 16 hexadecimal characters, the
+key name, NUL and value input and the length-prefixed digest input; and the walk decides on the key name before it reads
+a value, so a key that is not of scope `installation`, a `password_file` key and a secret are never read. No decision of
+the maintainer is changed.
 
 **Revision, 2026-12-01: the skew is an interval.** The server reads its time somewhere within the heartbeat's call (a heartbeat that had to dial, near the end), so the estimate, taken at the middle of the round trip, is within half the round trip of the true skew. Every successful heartbeat sets the gauge to the estimate. Each threshold (the warning at 2 s, not ready at 60 s) is decided on the interval: wholly beyond it, warn / not ready; wholly within it, clear; straddling it, the previous decision stays, and on first contact, with none, straddling counts as within (no warning, ready). A slow heartbeat is not skipped: against a store that always answers in seconds an instance minutes off is still taken out, and brought back once its clock is fixed. No decision of the maintainer is changed.

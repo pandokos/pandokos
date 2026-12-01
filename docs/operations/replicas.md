@@ -125,7 +125,7 @@ password file, the TLS files and the timeouts are `instance`. Give every replica
 reference does.
 
 **The settings check.** Instances publish with their heartbeat a fingerprint of their `installation` settings
-(a digest per key, never a value). At start and whenever the members do not all agree, an instance compares the
+(a short non-cryptographic hash per key, never a value). At start and whenever the members do not all agree, an instance compares the
 others' fingerprints with its own and logs once per set of differences the warning `installation settings differ`
 with the **names** of the keys and the number of instances that differ; the gauge
 `pandokos.installation.settings_mismatch` is the number of keys. It **warns and does not refuse**: a rolling change

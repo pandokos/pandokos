@@ -43,7 +43,7 @@ versions may run together. There is no roles key yet; separate processes are the
 6. **The worker's jobs** are declared safe with several instances in the inventory of point 1, each by a lock, a
    lease, a unique key or an idempotent step, each with a test. (D-17)
 7. **The agreement on `installation` settings** is checked through the member registry of the counter store: each
-   instance publishes a fingerprint of its `installation` keys (never a value), and a difference is the warning
+   instance publishes a fingerprint of its `installation` keys (a 64-bit FNV-1a hash per key, never a value), and a difference is the warning
    `installation settings differ` with the names of the keys and the gauge `pandokos.installation.settings_mismatch`.
    It warns and does not refuse, because a rolling change of an installation setting, such as the step 0 of a key
    rotation, makes instances differ for minutes by design. It sees only instances that reach the same store with the

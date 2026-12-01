@@ -1,6 +1,7 @@
 package config
 
 import (
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -344,4 +345,57 @@ func TestInstallationFingerprint(t *testing.T) {
 			t.Error("different maps give one digest")
 		}
 	})
+}
+
+// setPasswordFiles sets every string field whose key ends in password_file to value and returns how many.
+func setPasswordFiles(v reflect.Value, value string) int {
+	for v.Kind() == reflect.Pointer {
+		if v.IsNil() {
+			return 0
+		}
+		v = v.Elem()
+	}
+	if v.Kind() != reflect.Struct {
+		return 0
+	}
+	n := 0
+	for i := range v.NumField() {
+		tag, _, _ := strings.Cut(v.Type().Field(i).Tag.Get("yaml"), ",")
+		fv := v.Field(i)
+		switch {
+		case !v.Type().Field(i).IsExported():
+		case strings.HasSuffix(tag, "password_file") && fv.Kind() == reflect.String:
+			fv.SetString(value)
+			n++
+		case fv.Kind() == reflect.Struct || fv.Kind() == reflect.Pointer:
+			n += setPasswordFiles(fv, value)
+		}
+	}
+	return n
+}
+
+// TestFingerprintIgnoresPasswordFiles: configurations that differ only in their password_file keys have one
+// fingerprint, and the values the walk collects hold no key that is not an installation key.
+func TestFingerprintIgnoresPasswordFiles(t *testing.T) {
+	t.Parallel()
+	a, b := Defaults(), Defaults()
+	if n := setPasswordFiles(reflect.ValueOf(a), "/run/a/password"); n == 0 {
+		t.Fatal("no password_file field found")
+	}
+	setPasswordFiles(reflect.ValueOf(b), "/run/b/password")
+	if !reflect.DeepEqual(Fingerprint(a), Fingerprint(b)) {
+		t.Error("the fingerprint depends on a password_file key")
+	}
+	values := flatten(reflect.ValueOf(a), "", map[string]string{})
+	if len(values) == 0 {
+		t.Fatal("flatten collected nothing")
+	}
+	for name, v := range values {
+		if scopeOf(name) != ScopeInstallation || strings.HasSuffix(name, "password_file") {
+			t.Errorf("flatten read %s, which is not an installation key", name)
+		}
+		if strings.Contains(v, "/run/a/password") {
+			t.Errorf("flatten holds a password file path under %s", name)
+		}
+	}
 }
