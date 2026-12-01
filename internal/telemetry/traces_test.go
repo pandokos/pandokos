@@ -242,23 +242,26 @@ func TestCollectorNeverBlocks(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			tr, logs := newTraces(t, setup(t), nil)
 			tracer := tr.Provider().Tracer(scopeName)
-			// A round on a loaded machine can lose its time to the scheduler (580 ms against 120 ms
-			// idle, with the suites of other packages running alongside): up to three rounds are
-			// made and the best is kept. An ending that waits on the exporter waits in every round.
-			var best time.Duration
-			for round := 0; round < 3 && (round == 0 || best > 500*time.Millisecond); round++ {
-				began := time.Now()
-				for i := 0; i < 10_000; i++ {
-					_, s := tracer.Start(context.Background(), "synthetic")
-					s.End()
+			// The bound is relative to the same work against a healthy collector, measured in the same
+			// rounds: a loaded machine slows both alike (580 ms against 120 ms idle with the suites of
+			// other packages alongside), while an ending that waits on the exporter waits seconds, or for
+			// ever when the collector is stalled. Up to three rounds; the best of each is kept.
+			healthy, _ := newTraces(t, otlptest.New(t).URL(), nil)
+			baseline := healthy.Provider().Tracer(scopeName)
+			var best, base time.Duration
+			bound := func() time.Duration { return 3*base + 100*time.Millisecond }
+			for round := 0; round < 3 && (round == 0 || best > bound()); round++ {
+				if took := endSpans(baseline); round == 0 || took < base {
+					base = took
 				}
-				if took := time.Since(began); round == 0 || took < best {
+				if took := endSpans(tracer); round == 0 || took < best {
 					best = took
 				}
 			}
-			if best > 500*time.Millisecond {
-				t.Errorf("ending 10 000 spans took %s at best of three rounds, the bound is 500 ms", best)
+			if best > bound() || best > 5*time.Second {
+				t.Errorf("ending 10 000 spans took %s at best of three rounds, against %s with a healthy collector (the bound is %s)", best, base, bound())
 			}
+			shutdown(t, healthy)
 			ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
 			defer cancel()
 			sbegan := time.Now()
@@ -296,6 +299,16 @@ func TestCollectorNeverBlocks(t *testing.T) {
 		shutdown(t, tr)
 		testutil.Eventually(t, 5*time.Second, "`trace export failing`", func() bool { return len(logs.Find(t, "trace export failing")) >= 1 })
 	})
+}
+
+// endSpans starts and ends 10 000 spans with tracer and returns how long it took.
+func endSpans(tracer trace.Tracer) time.Duration {
+	began := time.Now()
+	for i := 0; i < 10_000; i++ {
+		_, s := tracer.Start(context.Background(), "synthetic")
+		s.End()
+	}
+	return time.Since(began)
 }
 
 // TestEnvironment is T-501: no OTEL_* variable configures Pandokos, except that
