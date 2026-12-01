@@ -151,3 +151,45 @@ func TestCounterStoreSlowStoreFirstContactBoundedByConnectTimeout(t *testing.T) 
 		t.Fatalf("a first contact cut at connect_timeout (%v) left the breaker closed", took)
 	}
 }
+
+// TestCounterStoreReconnectsSlowerThanBackgroundWait: after a first contact that succeeded, a network cut and
+// then a link so slow that connecting again (dial, TLS, AUTH and the script) takes longer than the background
+// wait (1 s) but less than connect_timeout (2 s): the probes that follow a failed heartbeat wait
+// connect_timeout, so one of them connects and the breaker closes again within seconds (sprint 8.1, section
+// 5.12). A probe bounded by the background wait would cancel its own dial, every second, for ever.
+func TestCounterStoreReconnectsSlowerThanBackgroundWait(t *testing.T) {
+	srv := valkeytest.New(t)
+	proxy := valkeytest.NewProxy(t, srv.Addr())
+	cs := serveCounterStore(t, srv, proxy.Addr())
+
+	proxy.Set(valkeytest.Delay(220 * time.Millisecond))
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	cs.connectOnce(ctx)
+	if cs.shared.Stats().Unreachable {
+		t.Fatal("the first contact over a slow link within connect_timeout opened the breaker")
+	}
+
+	rctx, stop := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() { defer close(done); cs.shared.Run(rctx) }()
+	defer func() { stop(); <-done }()
+
+	proxy.Set(valkeytest.Cut)
+	waitFor(t, 15*time.Second, "the breaker to open after the cut", func() bool { return cs.shared.Stats().Unreachable })
+
+	proxy.Set(valkeytest.Delay(220 * time.Millisecond))
+	waitFor(t, 15*time.Second, "the breaker to close again over the slow link", func() bool { return !cs.shared.Stats().Unreachable })
+}
+
+// waitFor polls cond every 50 ms until it holds, and fails the test after d.
+func waitFor(t *testing.T, d time.Duration, what string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(d)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatalf("waited %v for %s", d, what)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
