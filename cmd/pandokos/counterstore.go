@@ -81,7 +81,7 @@ func newCounterStore(o counterStoreOptions) (*counterStore, error) {
 	obs := &storeObserver{}
 	shared, err := limits.NewShared(limits.SharedOptions{
 		Conn: limitsadapter.Scripter(client), Prefix: v.KeyPrefix + ":1", Instance: o.Instance,
-		Logger: o.Logger, Events: o.Events, Horizon: o.Horizon, Timeout: time.Duration(v.Timeout),
+		Logger: o.Logger, Events: o.Events, Horizon: o.Horizon, Timeout: time.Duration(v.Timeout), ConnectTimeout: time.Duration(v.ConnectTimeout),
 		Info:    limits.EncodeMemberInfo(buildinfo.Version, config.FingerprintDigest(fingerprint), fingerprint),
 		Pending: o.Pending, Observer: obs, OnStoreFailure: o.Config.Limits.OnStoreFailure,
 		Topology: topology, TLS: tlsConfig != nil,

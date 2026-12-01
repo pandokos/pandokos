@@ -25,6 +25,10 @@ type SharedOptions struct {
 	Horizon  time.Duration
 	// Timeout is the wait of reserve, settle and release; background calls get max(1 s, 10 x Timeout).
 	Timeout time.Duration
+	// ConnectTimeout bounds the heartbeat that has to dial (the first contact, and the first one after a failed
+	// heartbeat): dial, TLS, AUTH and the script together get max(background wait, ConnectTimeout). Zero: the
+	// background wait alone.
+	ConnectTimeout time.Duration
 	// Info is the version and the settings fingerprint, published with the heartbeat.
 	Info string
 	// Pending returns the start of the ledger writer's oldest pending record.
@@ -405,13 +409,22 @@ func (s *Shared) safePoint() time.Time {
 // skewWarning is the skew above which the heartbeat warns (at most once a minute).
 const skewWarning = 2 * time.Second
 
+// beatWait is the wait of a heartbeat: a background call's, or connect_timeout when the connection may have to
+// be made (the first contact, or after a heartbeat that failed).
+func (s *Shared) beatWait() time.Duration {
+	if s.heartbeat.Load() != 1 {
+		return max(s.background(), s.o.ConnectTimeout)
+	}
+	return s.background()
+}
+
 // Beat sends one heartbeat now: the generation, this instance's safe point and info, and the members' safe
 // points (MinSafe). Run sends one every 5 s; the reconciler's pass sends one just before it.
 func (s *Shared) Beat(ctx context.Context) error {
 	sent := s.clock()
 	keys := []string{s.keys.gen(), s.keys.memSeen(), s.keys.memSafe(), s.keys.memInfo()}
 	args := []string{s.clockArg(), s.o.Instance, strconv.FormatInt(s.safePoint().Unix(), 10), s.o.Info, strconv.FormatInt(s.o.Horizon.Milliseconds(), 10)}
-	rep, err := s.call(ctx, s.background(), true, "heartbeat", "beat", func(ctx context.Context) (Reply, error) {
+	rep, err := s.call(ctx, s.beatWait(), true, "heartbeat", "beat", func(ctx context.Context) (Reply, error) {
 		return s.o.Conn.Run(ctx, s.scripts["beat"], keys, args)
 	})
 	if err != nil {
