@@ -43,9 +43,6 @@ func CommonEnv(extra ...string) []string {
 		"PANDOKOS_TELEMETRY_METRICS_PROMETHEUS=true",
 		"PANDOKOS_LIMITS_DEFAULT_OUTPUT_TOKENS=100",
 		"PANDOKOS_EVENTS_WEBHOOK_PRIVATE_HOSTS=localhost",
-		// The default of 100 ms is a latency bound, not a property under test here: three replicas, the store
-		// and the database share a loaded test machine, and a call that times out is refused with a 503.
-		"PANDOKOS_LIMITS_STORE_VALKEY_TIMEOUT=2s",
 	}, extra...)
 }
 
