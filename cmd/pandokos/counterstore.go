@@ -65,7 +65,10 @@ func newCounterStore(o counterStoreOptions) (*counterStore, error) {
 	client, err := valkey.New(valkey.Options{
 		Addresses: v.Addresses, SentinelMaster: v.Sentinel.MasterName, Username: v.Username,
 		Password: v.Password, SentinelPassword: v.SentinelPassword, TLS: tlsConfig,
-		Timeout: time.Duration(v.Timeout), ConnectTimeout: time.Duration(v.ConnectTimeout), Logger: o.Logger,
+		// No Timeout: the client must not cap every call at the request timeout. Shared bounds each call (the
+		// request path by limits.store.valkey.timeout, the background calls by max(1 s, 10 x timeout), the first
+		// contact by connect_timeout) and the dial by the connect timeout of the dialer.
+		ConnectTimeout: time.Duration(v.ConnectTimeout), Logger: o.Logger,
 	})
 	if err != nil {
 		return nil, err
