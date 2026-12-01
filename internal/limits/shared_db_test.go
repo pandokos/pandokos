@@ -326,6 +326,13 @@ func TestSharedInstallRace(t *testing.T) {
 	ctx := context.Background()
 	utcCal := mustCal(t, "UTC")
 	for round := range 12 {
+		// The rounds can outlast the generation's 15 s of real time on a loaded machine: it is renewed as the
+		// running instances' heartbeats would (every 5 s), before the round holds instance 0's cut back.
+		for _, in := range w.inst {
+			if err := in.sh.Beat(ctx); err != nil {
+				t.Fatalf("round %d: heartbeat of instance %d: %v", round, in.idx, err)
+			}
+		}
 		tn := modelTenant{id: w.d.SeedTenant(t, "race-"+strconv.Itoa(round)), cal: limits.TenantCalendar{Current: utcCal}}
 		now := w.now()
 		var rows []dbtest.UsageRow
