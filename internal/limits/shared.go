@@ -468,22 +468,28 @@ func (s *Shared) Beat(ctx context.Context) error {
 		return err
 	}
 	s.everBeat.Store(true)
-	// The server's time was read about half a round trip after the call began.
+	// The server's time was read about half a round trip after the call began, if the call did not have to
+	// dial: a beat that dialled (first contact, a probe after a failure) reads it at the end, so a long round
+	// trip does not bound the estimate. When half of it exceeds the warning threshold the beat measures
+	// nothing: the gauge, the warning and the readiness decision keep the previous value until the next
+	// heartbeat, which is quick again.
 	received := s.clock()
-	skew := sent.Add(received.Sub(sent) / 2).Sub(b.server)
-	s.skew.Store(int64(skew))
-	s.members.Store(int64(b.members))
-	if skew.Abs() > skewWarning {
-		s.mu.Lock()
-		warn := received.Sub(s.skewWarned) >= time.Minute
-		if warn {
-			s.skewWarned = received
-		}
-		s.mu.Unlock()
-		if warn {
-			s.o.Logger.Warn("clock differs from the counter store", "skew_ms", skew.Milliseconds())
+	if rtt := received.Sub(sent); rtt/2 <= skewWarning {
+		skew := sent.Add(rtt / 2).Sub(b.server)
+		s.skew.Store(int64(skew))
+		if skew.Abs() > skewWarning {
+			s.mu.Lock()
+			warn := received.Sub(s.skewWarned) >= time.Minute
+			if warn {
+				s.skewWarned = received
+			}
+			s.mu.Unlock()
+			if warn {
+				s.o.Logger.Warn("clock differs from the counter store", "skew_ms", skew.Milliseconds())
+			}
 		}
 	}
+	s.members.Store(int64(b.members))
 	s.mu.Lock()
 	s.minSafe, s.digests = b.minSafe, b.digests
 	// A different generation, or one the store created while this instance already counted on counters it

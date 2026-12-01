@@ -369,7 +369,8 @@ Valkey's scripts compute in doubles, exact for integers below 2^53.
   place where the instances' clocks matter; the two minutes of margin in the horizon are the
   tolerance.
 - **Skew is measured, not assumed.** Every heartbeat compares the instance's clock with the
-  server's (half the round trip subtracted): the gauge `pandokos.limits.store.clock_skew`; above 2 s
+  server's (half the round trip subtracted; a heartbeat whose round trip is longer than 4 s, which may have
+  dialled, measures nothing and the previous value stays): the gauge `pandokos.limits.store.clock_skew`; above 2 s
   the warning `clock differs from the counter store` (at most once a minute); at 60 s or more, half
   the margin, the readiness check `counter-store` fails with the store reachable, so the load
   balancer stops using an instance that would put requests in the wrong minute (D-9, O-9).
@@ -1353,3 +1354,5 @@ the background wait, so the breaker opens as fast as before. Shared owns every o
 expiry of a beat is a heartbeat failure (a log, a metric, the breaker open). Against a store that accepts but does
 not answer, each probe takes up to max(background wait, `connect_timeout`), so the probes are at most one a second
 and slower then. No decision of the maintainer is changed.
+
+**Revision, 2026-12-01: a slow heartbeat does not measure the skew.** A heartbeat that had to dial reads the server's time at the end of the call, so its half-round-trip estimate is wrong by about half the dial time. When half the round trip exceeds the 2 s warning threshold (a round trip over 4 s), the heartbeat leaves the skew gauge, the warning and the readiness decision at their previous values; the next heartbeat measures.
