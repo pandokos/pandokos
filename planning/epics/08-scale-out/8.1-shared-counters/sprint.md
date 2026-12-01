@@ -560,7 +560,7 @@ every call that follows enforces at once; no timeout is set on the client, §13 
 `limits.store.valkey.timeout` (default 100 ms). A breaker per process keeps the mode from changing
 per request: it **opens** after 5 consecutive calls that failed by timeout or connection (not by a
 refusal or a script status), or when a heartbeat fails; while open no request waits for Valkey;
-a probe (`beat`) runs every second; it **closes** after 3 consecutive probes that succeeded and at
+a probe (`beat`) runs every second (each waits at most max(1 s, 10 x timeout)); it **closes** after 3 consecutive probes that succeeded and at
 least 2 s open. Each change is one log line (`counter store unreachable`, error;
 `counter store reachable`, info, with the length of the outage) and one increment of
 `pandokos.limits.store.mode_changes`; `pandokos.limits.store.degraded` is 1 while open.
@@ -1336,8 +1336,7 @@ to the primary (`PipelineMultiplex -1`) instead of a pool: after an outage or a 
 no stale connection fails on first use. The client carries no request timeout of its own (it would cap every call at
 `limits.store.valkey.timeout`); each call is bounded by `Shared`: the request path (reserve, settle, release) by
 `limits.store.valkey.timeout` (100 ms by default); the background calls (the sweep, loads, folds, heartbeats) by
-max(1 s, 10 x timeout); and every heartbeat until one succeeds (the first contact, and the probes after a failed
-heartbeat), which may have to dial (TLS and AUTH included), by max(that wait,
-`limits.store.valkey.connect_timeout`) (2 s by default). With a store that accepts but does not answer, each such
-probe holds the Run loop up to that wait, so probes are then not one per second. No decision of the maintainer is
-changed.
+max(1 s, 10 x timeout), except that the first contact, until a heartbeat has succeeded once, waits
+`limits.store.valkey.connect_timeout` (2 s by default) since it may have to dial (TLS and AUTH included); every later
+heartbeat and probe waits max(1 s, 10 x timeout). Shared owns the deadline, so its expiry is a heartbeat failure. No
+decision of the maintainer is changed.

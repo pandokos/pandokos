@@ -29,7 +29,7 @@ Through the pooler for every statement; one direct connection for change notific
 With `limits.store.kind: valkey` the counters of limits are in a store that every instance reaches
 ([replicas guide](../operations/replicas.md)). PostgreSQL stays the truth; the store can be unreachable, slow, back, or
 empty. The loop that keeps an instance's view of the store (`shared.Run`: the heartbeat, the probe once a second
-while the breaker is open, the sweep of expired reservations and the deferred settles) runs in every instance;
+while the breaker is open (each bounded by the background wait), the sweep of expired reservations and the deferred settles) runs in every instance;
 with `limits.on_store_failure: allow` `fallback.Run` wraps it and adds the sweep of the instance's own counters.
 Reserve, settle and release wait at most `limits.store.valkey.timeout` (100 ms); a breaker per process opens after
 five consecutive failures by timeout or connection, or a failed heartbeat, and closes after three successful probes
