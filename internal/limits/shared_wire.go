@@ -291,6 +291,9 @@ func decodeReserve(r Reply, ls []Limit) (reserveResult, error) {
 	switch st {
 	case statusDone:
 		out.at, out.expires = d.ms(), d.ms()
+		if d.err == nil && out.expires.Before(out.at) {
+			d.fail("a reservation that expires before it starts")
+		}
 		out.counted = d.counted(ls)
 	case statusRefused:
 		out.at = d.ms()
