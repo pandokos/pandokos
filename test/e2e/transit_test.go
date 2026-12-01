@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -35,6 +36,31 @@ func newTransitWorld(t *testing.T, setup vaulttest.TransitSetup) *transitWorld {
 	t.Helper()
 	s := transittest.New(t)
 	return &transitWorld{s: s, f: vaulttest.Transit(t, s, setup)}
+}
+
+// keepAlive renews the token of the files every 250 ms until the function it returns is called, or the test
+// ends; it does nothing for an AppRole, whose tokens a process obtains itself.
+func (w *transitWorld) keepAlive(t *testing.T) (stop func()) {
+	if w.f.Method != "token" {
+		return func() {}
+	}
+	done, finished := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(finished)
+		tick := time.NewTicker(250 * time.Millisecond)
+		defer tick.Stop()
+		for {
+			w.s.Namespace(w.f.Namespace).RenewToken(w.f.Token)
+			select {
+			case <-done:
+				return
+			case <-tick.C:
+			}
+		}
+	}()
+	stop = sync.OnceFunc(func() { close(done); <-finished })
+	t.Cleanup(stop)
+	return stop
 }
 
 // conf is the vault.kek.transit.* of a process that reaches the double.
@@ -964,7 +990,13 @@ func TestTransitTokenLifetime(t *testing.T) {
 			up := fakeprovider.New(t)
 			d := freshDB(t)
 			w := newTransitWorld(t, setup)
+			// A token file is read at start and cannot be obtained again: on a loaded machine the start can take
+			// most of a 3 s lifetime, and a token adopted with less than a second left expires before its first
+			// renewal. The token is kept alive, as by its operator, until the process has started; from then on
+			// only the process renews it.
+			stopKeeping := w.keepAlive(t)
 			p := startBinary(t, transitOptions(d, up, w, withEnv("PANDOKOS_CACHE_CREDENTIAL_TTL=1s", "PANDOKOS_CACHE_DATA_KEY_TTL=1s")))
+			stopKeeping()
 			boot := p.bootstrap(t)
 			var ts []lifeTenant
 			for i := 0; i < 3; i++ {
