@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -749,6 +750,81 @@ func TestSharedGeneration(t *testing.T) {
 			t.Error("the generation outlived 15 s of silence")
 		}
 	})
+}
+
+// TestSharedGenerationLapseFreesSlot (T-1168): when the generation lapsed with the data kept, a settle of a
+// reservation taken in the earlier generation is still "not outstanding" and leaves what it counted in windows
+// and period counters alone (the ledger holds the request), but the request has ended: its concurrency slot,
+// its record and its entry in the expiry set are freed then, not at the reservation's expiry.
+func TestSharedGenerationLapseFreesSlot(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	a := tid(1)
+	clk := newClock()
+	srv := valkeytest.New(t)
+	s := sharedOn(t, srv, clk, "a")
+	day := dayOf(clk.now())
+	conc := lim(a, SubjectTenant, "", ConcurrentRequests, 1)
+	win := lim(a, SubjectTenant, "", RequestsPerMinute, 1)
+	per := perLimit(a, SubjectTenant, "", RequestsPerDay, 100, day)
+	installEmpty(t, s, a, []Limit{per}, clk.now().Add(-time.Hour).Truncate(time.Minute))
+	for _, mode := range []string{"settle", "release"} {
+		t.Run(mode, func(t *testing.T) {
+			res, ref, err := s.Reserve(ctx, periodReq("held-"+mode, clk.now(), 11*time.Minute, 0, pricing.Cost{}, conc, win, per))
+			if err != nil || ref != nil {
+				t.Fatalf("reserve: refusal %v, error %v", ref, err)
+			}
+			before, err := s.do(ctx, "HGETALL", s.keys.limitKey(per))
+			if err != nil {
+				t.Fatal(err)
+			}
+			srv.DropGeneration(t) // nobody renewed it for 15 s; the data is still there
+			if err := s.Beat(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if mode == "settle" {
+				err = s.Settle(ctx, res, Amounts{})
+			} else {
+				err = s.Release(ctx, res)
+			}
+			if !errors.Is(err, ErrNotOutstanding) {
+				t.Errorf("%s after the lapse: %v, want ErrNotOutstanding", mode, err)
+			}
+			if _, ref, err := s.Reserve(ctx, periodReq("next-"+mode, clk.now(), time.Minute, 0, pricing.Cost{}, conc)); err != nil || ref != nil {
+				t.Errorf("the next request on the concurrency limit: refusal %v, error %v; the slot of the request that ended is still taken", ref, err)
+			}
+			if rec, err := s.do(ctx, "EXISTS", s.keys.record(a, res.ID)); err != nil || rec.Int != 0 {
+				t.Errorf("the record of the request that ended is still there (%v, %v)", rec.Int, err)
+			}
+			if exp, err := s.do(ctx, "ZSCORE", s.keys.exp(), s.keys.entry(a, res.ID)); err != nil || exp.Kind != ReplyNil {
+				t.Errorf("the request that ended is still in the expiry set (%v, %v)", exp, err)
+			}
+			if _, ref, err := s.Reserve(ctx, periodReq("window-"+mode, clk.now(), time.Minute, 0, pricing.Cost{}, win)); err != nil || ref == nil {
+				t.Errorf("the request window after the lapse: refusal %v, error %v; want it still counting the request (left alone)", ref, err)
+			}
+			after, err := s.do(ctx, "HGETALL", s.keys.limitKey(per))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !maps.Equal(hashOf(before), hashOf(after)) {
+				t.Errorf("the period counter changed: %v, then %v", hashOf(before), hashOf(after))
+			}
+			srv.Wipe(t) // the next mode starts from an empty store
+			if err := s.Beat(ctx); err != nil {
+				t.Fatal(err)
+			}
+			installEmpty(t, s, a, []Limit{per}, clk.now().Add(-time.Hour).Truncate(time.Minute))
+		})
+	}
+}
+
+// hashOf turns the reply of HGETALL into a map.
+func hashOf(r Reply) map[string]string {
+	h := map[string]string{}
+	for i := 0; i+1 < len(r.Array); i += 2 {
+		h[r.Array[i].Str] = r.Array[i+1].Str
+	}
+	return h
 }
 
 // TestSharedACL is T-1171: every script and every read runs as a user that has the commands of the guide
