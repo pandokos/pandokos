@@ -235,19 +235,20 @@ func TestCounterStoreFirstContactWithinConnectTimeout(t *testing.T) {
 	defer cancel()
 	// Another member, whose settings differ (its address): the first contact reads the members' settings too.
 	serveCounterStoreEdit(t, srv, srv.Addr(), "t-other", func(*config.LimitsStoreValkey) {}).connectOnce(ctx)
-	// The beat crosses the proxy at once and succeeds (a fraction of the 1.8 s of connect_timeout whatever the
+	// The beat crosses the proxy at once and succeeds (a fraction of the 1.2 s of connect_timeout whatever the
 	// load). Once the members are counted the link slows to 3 s a chunk: INFO memory and the members' settings
 	// then each wait the background wait (1 s) and, together with the beat, would run over connect_timeout
-	// when each had a wait of its own; under the one deadline the attempt ends at connect_timeout.
+	// when each had a wait of its own (2 s at least); under the one deadline the attempt ends at connect_timeout.
+	// The bound below leaves half a second for a loaded machine and still stays under the 2 s of the old code.
 	// "counter store ready" is written by the beat's goroutine after the beat succeeded and before the reads.
 	slow := slog.New(onMessage{Handler: slog.NewTextHandler(io.Discard, nil), msg: "counter store ready", f: func() { proxy.Set(valkeytest.Delay(3 * time.Second)) }})
 	cs := serveCounterStoreLog(t, srv, proxy.Addr(), "t-slow", func(v *config.LimitsStoreValkey) {
-		v.ConnectTimeout = config.Duration(1800 * time.Millisecond)
+		v.ConnectTimeout = config.Duration(1200 * time.Millisecond)
 	}, slow)
 	start := time.Now()
 	cs.connectOnce(ctx)
 	took := time.Since(start)
-	if took < cs.connect-200*time.Millisecond || took > cs.connect+100*time.Millisecond {
+	if took < cs.connect-200*time.Millisecond || took > cs.connect+500*time.Millisecond {
 		t.Fatalf("the attempt took %v, want about connect_timeout (%v)", took, cs.connect)
 	}
 	if cs.shared.Stats().Unreachable {
