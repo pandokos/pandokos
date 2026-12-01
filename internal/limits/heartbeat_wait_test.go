@@ -317,3 +317,60 @@ func TestFirstContactBeatOutOfTime(t *testing.T) {
 		t.Errorf("a failed first contact went on with its reads:\n%s", logs.String())
 	}
 }
+
+// TestSlowBeatDoesNotMeasureSkew: a beat that had to dial reads the server's time at the end of a long round
+// trip, so it cannot bound the skew. With the server's clock equal to the instance's, a first contact and a
+// probe after a failure that each take 6 s write no warning and leave the gauge at its previous value; a
+// beat that is quick measures again.
+func TestSlowBeatDoesNotMeasureSkew(t *testing.T) {
+	t.Parallel()
+	c := &ctxScripter{}
+	s, logs := newWaitShared(t, c, 300*time.Millisecond, 30*time.Second)
+	var mu sync.Mutex
+	clk := time.Unix(1_800_000_000, 0)
+	s.now = func() time.Time { mu.Lock(); defer mu.Unlock(); return clk }
+	// The server answers with its time read at the end of a call that took d: the same clock as the instance's.
+	beat := func(d time.Duration) func(context.Context) (Reply, error) {
+		return func(context.Context) (Reply, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			clk = clk.Add(d)
+			return replyOf(0, "gen", 0, clk.UnixMilli(), 1, 0, 1), nil
+		}
+	}
+	check := func(what string) {
+		t.Helper()
+		if got := s.Stats().ClockSkew; got != 0 {
+			t.Errorf("%s: skew gauge %v, want 0 (the previous value)", what, got)
+		}
+		if strings.Contains(logs.String(), "clock differs from the counter store") {
+			t.Errorf("%s: spurious clock warning:\n%s", what, logs.String())
+		}
+	}
+	c.setBeat(beat(6 * time.Second))
+	if err := s.Beat(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	check("slow first contact")
+	c.setBeat(failNow)
+	if err := s.Beat(context.Background()); err == nil {
+		t.Fatal("a failing beat succeeded")
+	}
+	c.setBeat(beat(6 * time.Second))
+	if err := s.Beat(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	check("slow probe")
+	// A quick beat measures: the server is 10 s behind.
+	c.setBeat(func(context.Context) (Reply, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		return replyOf(0, "gen", 0, clk.Add(-10*time.Second).UnixMilli(), 1, 0, 1), nil
+	})
+	if err := s.Beat(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Stats().ClockSkew; got != 10*time.Second {
+		t.Errorf("quick beat: skew %v, want 10s", got)
+	}
+}
