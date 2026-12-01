@@ -27,11 +27,19 @@ func serveCounterStore(t *testing.T, srv *valkeytest.Server, addr string) *count
 // serveCounterStoreTimeout is serveCounterStore with the request timeout set (zero: the default).
 func serveCounterStoreTimeout(t *testing.T, srv *valkeytest.Server, addr string, timeout time.Duration) *counterStore {
 	t.Helper()
+	return serveCounterStoreEdit(t, srv, addr, "t-slow", func(v *config.LimitsStoreValkey) {
+		if timeout > 0 {
+			v.Timeout = config.Duration(timeout)
+		}
+	})
+}
+
+// serveCounterStoreEdit is serveCounterStore for the instance given, with the settings of the store edited by edit.
+func serveCounterStoreEdit(t *testing.T, srv *valkeytest.Server, addr, instance string, edit func(v *config.LimitsStoreValkey)) *counterStore {
+	t.Helper()
 	cfg := config.Defaults()
 	v := &cfg.Limits.Store.Valkey
-	if timeout > 0 {
-		v.Timeout = config.Duration(timeout)
-	}
+	edit(v)
 	v.Addresses = []string{addr}
 	v.Username = srv.Options().Username
 	v.Password = srv.Options().Password
@@ -39,7 +47,7 @@ func serveCounterStoreTimeout(t *testing.T, srv *valkeytest.Server, addr string,
 	v.KeyPrefix = srv.Prefix()
 	cfg.Limits.OnStoreFailure = "refuse"
 	cs, err := newCounterStore(counterStoreOptions{
-		Config: cfg, Logger: slog.New(slog.DiscardHandler), Events: nullEvents{}, Instance: "t-slow",
+		Config: cfg, Logger: slog.New(slog.DiscardHandler), Events: nullEvents{}, Instance: instance,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -191,5 +199,34 @@ func waitFor(t *testing.T, d time.Duration, what string, cond func() bool) {
 			t.Fatalf("waited %v for %s", d, what)
 		}
 		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// TestCounterStoreFirstContactWithinConnectTimeout: over a link slow enough that the beat (dial, TLS, AUTH and
+// the script) and the reads that follow it (INFO memory, the members' settings) take longer together than
+// connect_timeout, the one attempt of connectOnce still returns within about connect_timeout (sprint 8.1,
+// section 5.13), with the beat succeeded and the breaker closed: the reads that ran out of time are sent again
+// with a later heartbeat.
+func TestCounterStoreFirstContactWithinConnectTimeout(t *testing.T) {
+	srv := valkeytest.New(t)
+	proxy := valkeytest.NewProxy(t, srv.Addr())
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	// Another member, whose settings differ (its address): the first contact reads the members' settings too.
+	serveCounterStoreEdit(t, srv, srv.Addr(), "t-other", func(*config.LimitsStoreValkey) {}).connectOnce(ctx)
+	// The beat takes six to eight chunks of the delay (4.1 to 5.4 s), INFO memory and HGETALL two each (2.7 s):
+	// together at least 6.8 s, over a connect_timeout of 6 s that the beat alone stays within.
+	cs := serveCounterStoreEdit(t, srv, proxy.Addr(), "t-slow", func(v *config.LimitsStoreValkey) {
+		v.ConnectTimeout = config.Duration(6 * time.Second)
+	})
+	proxy.Set(valkeytest.Delay(680 * time.Millisecond))
+	start := time.Now()
+	cs.connectOnce(ctx)
+	took := time.Since(start)
+	if took > cs.connect+150*time.Millisecond {
+		t.Fatalf("the attempt took %v, want at most about connect_timeout (%v)", took, cs.connect)
+	}
+	if cs.shared.Stats().Unreachable {
+		t.Fatalf("a first contact whose beat succeeded within connect_timeout (%v) opened the breaker", took)
 	}
 }

@@ -2,6 +2,7 @@ package limits
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -193,5 +194,126 @@ func TestHeartbeatWaitConnectShorter(t *testing.T) {
 	c.setBeat(beatAfter(1200*time.Millisecond, 1, 1))
 	if took, err := timedBeat(s); err != nil {
 		t.Fatalf("a probe of 1.2 s after a failure, within the background wait (1.5 s), failed after %v: %v", took, err)
+	}
+}
+
+// blockUntilDone is a command that never answers: it fails when the context of the call ends.
+func blockUntilDone(ctx context.Context, _ []string) (Reply, error) {
+	<-ctx.Done()
+	return Reply{}, ctx.Err()
+}
+
+// callResults records the results the observer is told of, by operation.
+type callResults struct {
+	mu  sync.Mutex
+	got []string
+}
+
+func (r *callResults) StoreCall(op, result string, _ time.Duration) {
+	r.mu.Lock()
+	r.got = append(r.got, op+"/"+result)
+	r.mu.Unlock()
+}
+func (r *callResults) StoreMode(string)     {}
+func (r *callResults) StoreGeneration()     {}
+func (r *callResults) StoreDeferred(string) {}
+
+func (r *callResults) all() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]string(nil), r.got...)
+}
+
+// TestFirstContactOneDeadline: the whole first contact (the beat script and the reads that follow it, INFO
+// memory and the members' settings) runs under one deadline, connect_timeout, however long the background wait
+// (sprint 8.1, section 5.13): serve listens within about connect_timeout of starting the attempt. The beat
+// succeeded, so the store answered: the reads that ran out of time are not failures of the store, they are
+// sent again with the next heartbeat, and the warnings they carry are written then.
+func TestFirstContactOneDeadline(t *testing.T) {
+	t.Parallel()
+	c := &ctxScripter{}
+	obs := &callResults{}
+	l, logs := newLogger()
+	s, err := NewShared(SharedOptions{
+		Conn: c, Prefix: "pk:1", Instance: "i1", Logger: l, Horizon: testHorizon, Observer: obs,
+		Timeout: 300 * time.Millisecond, ConnectTimeout: 400 * time.Millisecond, // background wait 3 s
+		Info: EncodeMemberInfo("v1", "d1", map[string]string{"limits.on_store_failure": "refuse"}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Two members publish different settings: the first contact reads them (HGETALL) after INFO memory.
+	c.setBeat(beatAfter(150*time.Millisecond, 2, 2))
+	c.setDo(blockUntilDone)
+	took, err := timedBeat(s)
+	if err != nil {
+		t.Fatalf("a first contact whose beat succeeded failed after %v: %v", took, err)
+	}
+	if took > 400*time.Millisecond+200*time.Millisecond {
+		t.Fatalf("the first contact took %v, want at most about connect_timeout (400 ms)", took)
+	}
+	if s.Stats().Unreachable {
+		t.Fatal("a first contact whose beat succeeded opened the breaker")
+	}
+	if !strings.Contains(logs.String(), "counter store ready") {
+		t.Errorf("no \"counter store ready\" after a beat that succeeded:\n%s", logs.String())
+	}
+	for _, r := range obs.all() {
+		if r != "heartbeat/ok" {
+			t.Errorf("a read cut by the deadline of the first contact was counted as %s", r)
+		}
+	}
+
+	// The store answers the reads now: the next heartbeat sends them again and writes their warnings.
+	other := EncodeMemberInfo("v1", "d2", map[string]string{"limits.on_store_failure": "allow"})
+	c.setBeat(beatAfter(0, 2, 2))
+	c.setDo(func(_ context.Context, cmd []string) (Reply, error) {
+		switch cmd[0] {
+		case "INFO":
+			return Reply{Kind: ReplyString, Str: "# Memory\r\nmaxmemory_policy:allkeys-lru\r\n"}, nil
+		case "HGETALL":
+			return replyOf("i1", EncodeMemberInfo("v1", "d1", map[string]string{"limits.on_store_failure": "refuse"}), "i2", other), nil
+		}
+		return Reply{}, nil
+	})
+	if _, err := timedBeat(s); err != nil {
+		t.Fatal(err)
+	}
+	out := logs.String()
+	if !strings.Contains(out, "counter store may evict keys") {
+		t.Errorf("INFO memory was not read again after the first contact ran out of time:\n%s", out)
+	}
+	if !strings.Contains(out, "installation settings differ") {
+		t.Errorf("the members' settings were not read again after the first contact ran out of time:\n%s", out)
+	}
+	if strings.Count(out, "counter store ready") != 1 {
+		t.Errorf("\"counter store ready\" was written %d times, want once:\n%s", strings.Count(out, "counter store ready"), out)
+	}
+	// INFO memory answered: it is not sent again.
+	n := c.count("INFO")
+	if _, err := timedBeat(s); err != nil {
+		t.Fatal(err)
+	}
+	if c.count("INFO") != n {
+		t.Errorf("INFO memory was sent again after it answered")
+	}
+}
+
+// TestFirstContactBeatOutOfTime: a beat that alone takes longer than connect_timeout is a failed first contact,
+// and nothing follows it.
+func TestFirstContactBeatOutOfTime(t *testing.T) {
+	t.Parallel()
+	c := &ctxScripter{}
+	s, logs := newWaitShared(t, c, 300*time.Millisecond, 400*time.Millisecond)
+	c.setBeat(beatAfter(time.Second, 2, 2))
+	took, err := timedBeat(s)
+	if err == nil || took > 400*time.Millisecond+200*time.Millisecond {
+		t.Fatalf("a beat of 1 s: err %v after %v, want a failure after about connect_timeout (400 ms)", err, took)
+	}
+	if !s.Stats().Unreachable {
+		t.Fatal("a first contact cut at connect_timeout left the breaker closed")
+	}
+	if c.count("INFO") != 0 || c.count("HGETALL") != 0 || strings.Contains(logs.String(), "counter store ready") {
+		t.Errorf("a failed first contact went on with its reads:\n%s", logs.String())
 	}
 }
