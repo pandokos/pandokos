@@ -164,6 +164,7 @@ func TestSupportAction(t *testing.T) {
 		}
 		if platformRow == nil {
 			t.Fatal("the platform's log has no support_action.open")
+			return
 		}
 		for name, r := range map[string]dbtest.AuditRow{"tenant": tenantRow, "platform": *platformRow} {
 			if r.ActorType != "platform" || r.ActorID != "pabcdefghijklmnop" || r.ResourceType != "support_action" || r.ResourceID != action ||
