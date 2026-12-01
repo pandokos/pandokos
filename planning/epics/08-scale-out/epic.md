@@ -1,7 +1,7 @@
 ---
 id: EPIC-8
 title: Scale-out and deployment
-status: todo
+status: in-progress
 release: v0.4, v1.0 (sprint 8.3)
 depends_on: [EPIC-12]
 ---

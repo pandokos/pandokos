@@ -3,7 +3,7 @@ id: SPRINT-8.1
 title: Shared counters
 epic: EPIC-8
 release: v0.4
-status: in-progress
+status: done
 design: draft 2026-11-30
 ---
 
