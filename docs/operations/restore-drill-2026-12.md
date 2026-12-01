@@ -11,7 +11,7 @@ and the suite one more case, R1. The earlier record stays as it was written; eve
 
 ## What was drilled
 
-- **Tree:** the suite of the branch of sprint 8.1 at commit `175232f` (`test/drill`), run on 2026-12-01.
+- **Tree:** the suite of the branch of sprint 8.1 at commit `5804cfd` (`test/drill`), run on 2026-12-01.
   **Command:** `PANDOKOS_DRILL_REPORT=<absolute path> make test-drill` with the default sizes
   (`go test -tags drill -count=1 -timeout 30m -parallel 4 ./test/drill/...`).
 - **Versions:** the binary of the tree (`dev`); PostgreSQL 16.16 (`postgres:16-alpine`, pinned by digest) for the
@@ -39,7 +39,7 @@ and the suite one more case, R1. The earlier record stays as it was written; eve
 |---|---|---|
 | L1, logical restore | TestRestoreLogical | Steps 4.1 to 4.7 on an empty server; the schema-only dumps equal (findings G-9, G-10); `migrate status` exits 0 |
 | P1, base backup with WAL to the end of the archive | TestRestorePhysical | The archive holds the deletion; roles and the passwords of the login users came with the backup; every assertion above |
-| R1, a restore with a counter store that kept its data (logical and physical) | TestRestoreWithCounterStore | The source admits requests after the backup, so that the store counts what the restored ledger lost. Without step 4.4a the counter exceeds the restored ledger until the hourly rebase (observed and recorded, finding G-11); with the step, the deletion of `<prefix>:1:gen` before `serve`, the counter at the first request equals the restored ledger plus that request, and the quota refuses at the count the ledger gives |
+| R1, a restore with a counter store that kept its data (logical and physical) | TestRestoreWithCounterStore | The source admits requests after the backup, so that the store counts what the restored ledger lost. Without step 4.4a the counter exceeds the restored ledger until the hourly rebase (observed and recorded, finding G-11); with the step, the deletion of `<prefix>:1:gen` between 4.4 and 4.5, run by the suite before the instance starts (`RestoreSpec.CounterStep`), the counter at the first request equals the restored ledger plus that request, and the quota refuses at the count the ledger gives |
 | P2, base backup to the restore point of B1 | TestRestorePhysical | The same, with the older key kept; a server of another major refuses the base backup with PostgreSQL's own message |
 | K1, the backup and its key | TestKeyCasesFile | Everything works, nothing entered again |
 | K2, a backup older than a rotation, the old key kept | TestKeyCasesFile | Both readings of the guide executed (finding G-5); every credential opens |
@@ -119,7 +119,7 @@ Each finding says what was observed; the guide carries the corrected procedure a
   by 7, until the hourly rebase corrects it. Too high is the safe direction (a quota refuses early), but it is wrong
   for an hour. Decision (ADR 0078): the counter store is not backed up, and step 4.4a deletes the generation key
   before `serve`, which makes every instance reload from the restored ledger at its first request. Observed with the
-  step: the counter equals the restored ledger plus the request made since the restore, in both forms. The step is a
+  step, run between 4.4 and 4.5 so that the instance never starts on the old generation: the counter equals the restored ledger plus the request made since the restore, in both forms. The step is a
   single `valkey-cli ... DEL <prefix>:1:gen` with the password in `VALKEYCLI_AUTH`, and takes about 0.1 s. Tests:
   TestRestoreWithCounterStore.
 - **A later major.** PostgreSQL 18.7 refuses a base backup of major 16 (`database files are incompatible with
@@ -148,16 +148,16 @@ OIDC client secret, the key service's token) are the operator's and are in no ba
 These figures are indicative: one machine (4 cores, 15 GB), Docker 29.9, one node, small data, no pooler, a local disk. The scale of a
 real installation is for the work of epic 10.
 
-- The whole suite, all cases, four at a time: **4 min 37 s** of wall time (the suite's own time, 277 s). An earlier
-  run of the same tree took 5 min 11 s and wrote no report because the path of the report was relative to the
-  package; the figures here are those of the run that wrote it.
+- The whole suite, all cases, four at a time: **7 min 34 s** of wall time (454 s, 23 cases passed), on a machine that was
+  also running other test suites at the time; the run before the correction of step 4.4a took 4 min 37 s on an
+  idle one.
 - A case: installing the world about 5 s, a rotation about 1 s, a deletion about 15 s (the settling wait of the
   worker is ended by the test, the grace period is not touched), a dump of the small world about 0.5 s, its
   restore about 1 s, `serve` ready about 0.5 s.
 - The figure case: four tenants, 100,108 ledger records (100,000 written by SQL in this case only) and 10,042 audit
   rows (made through the product, so the chains are real). The backup steps took 2.0 to 4.9 s, the restore 7.2 s,
   the verification of the first chain of that size 0.6 s, the dump is about 29 MB.
-- Case R1: the step 4.4a about 0.1 s; a whole case (two restores, one without the step and one with it) about 30 s.
+- Case R1: the step 4.4a about 0.2 s; a whole case (two restores, one without the step and one with it) about 30 s.
 - The key service cases take 60 to 95 s each, dominated by the deletion and the second server.
 
 ## Not drilled
