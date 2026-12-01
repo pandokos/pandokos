@@ -707,13 +707,32 @@ func convertReply(r valkey.Reply) Reply {
 	return out
 }
 
-// sharedSchedules is the number of schedules of a property test on the shared store: each operation is a
-// round trip, so fewer than for Memory, from the same seeds.
+// EnvFullSchedules, set to 1, makes the property tests on the shared store run every schedule that Memory runs
+// (T-1161): the scheduled workflow sets it. Without it each operation is a round trip to Valkey, so a run
+// takes fewer schedules from the same seeds (sprint 8.1, section 13).
+const EnvFullSchedules = "PANDOKOS_TEST_FULL_SCHEDULES"
+
+func fullSchedules() bool { return os.Getenv(EnvFullSchedules) == "1" }
+
+// sharedSchedules is the number of schedules of a property test on the shared store: every schedule of Memory
+// with EnvFullSchedules, otherwise fewer, from the same seeds.
 func sharedSchedules() int {
-	if testing.Short() {
+	switch {
+	case fullSchedules():
+		return schedules()
+	case testing.Short():
 		return 10
 	}
 	return 60
+}
+
+// sharedRaceOps is the number of operations of each worker of the race test on the shared store (300 for
+// Memory).
+func sharedRaceOps() int {
+	if fullSchedules() {
+		return 300
+	}
+	return 40
 }
 
 var counterRegistry sync.Map // PeriodStore -> func() int

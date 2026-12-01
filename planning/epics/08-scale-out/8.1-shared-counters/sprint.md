@@ -1306,3 +1306,12 @@ with the defaults. The wording of §5.7 and §5.12 is corrected above, the guide
 [failure reference](../../../../docs/reference/failure-behaviour.md)) and ADR 0078 state the corrected bound, and the
 tests wait for the corrected bound (T-1182 waits two minutes after recovery). No decision of the maintainer is
 changed.
+
+**Revision, 2026-12-01: the Shared twins of T-1161 run fewer schedules than Memory on a pull request.** T-1161 reads
+"every property schedule of `Memory`". Each operation of a schedule on `Shared` is a round trip to Valkey (and one
+script), so the twins take 60 schedules (10 with `-short`) against Memory's 2000 (200), and the race test 40
+operations a worker against 300, from the same seeds: sixty schedules take about five minutes on the test machine,
+2000 would take close to three hours, too long for the job that runs on every change. The full counts run in the
+scheduled workflow (`shared-schedules`, nightly, one leg for each property so that each finishes within the job's
+limit) with `PANDOKOS_TEST_FULL_SCHEDULES=1`; the variable is also the way to run them locally. The assertions are
+the same in both. No decision of the maintainer is changed.
