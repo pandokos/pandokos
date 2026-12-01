@@ -6,7 +6,7 @@ one of the [architecture overview](../architecture/overview.md#9-failure-behavio
 verify that a request is allowed, or cannot open the credential, it does not forward it.** Failing closed is
 the default; the exceptions are named and configured (`limits.on_store_failure`).
 
-A repository test (T-R80) keeps this page true: every dependency and every job of the worker has a row, and
+Section 1a is the counter store and section 6a is the inventory of the worker's jobs with several instances ([replicas guide](../operations/replicas.md)). A repository test (T-R80) keeps this page true: every dependency and every job of the worker has a row, and
 every test, log line, instrument and configuration key a row cites exists. Failure injection for every
 dependency as a suite, and published figures, are sprint 10.1; the restore is drilled ([record](../operations/restore-drill-2026-11.md)). Log lines are in
 the [log reference](logs.md), instruments in the [metrics reference](metrics.md).
@@ -23,6 +23,39 @@ Through the pooler for every statement; one direct connection for change notific
 | PostgreSQL: notification connection | None: it carries invalidations only | The caches are not emptied on a loss: their lifetimes bound the staleness (`cache.principal_ttl`, `cache.credential_ttl`, `cache.data_key_ttl`) | `cache listener disconnected`, `cache invalidation unavailable` | none | The connection is retried; `cache listener connected` | `TestRevocationBoundWithoutNotifications` |
 | PostgreSQL: schema not at the binary's version | `serve` does not start | Nothing | `startup failed` | none | `pandokos migrate`, then start | `TestServeRefusesUnmigratedDatabase` |
 | PostgreSQL: limit counters and rules | A counter that cannot be loaded from the ledger: `503 unavailable` by default, or the request is admitted without the limits that could not be verified (`limits.on_store_failure: allow`); a loaded counter keeps counting | Nothing is recorded as spent that was not | `limit rules unavailable`, `limit counters unavailable` | `pandokos.limits.rule_loads` | When the ledger can be read again | `TestStoreFailure`, `TestLimiterFailures` |
+
+## 1a. The counter store
+
+With `limits.store.kind: valkey` the counters of limits are in a store that every instance reaches
+([replicas guide](../operations/replicas.md)). PostgreSQL stays the truth; the store can be unreachable, slow, back, or
+empty. The loop that keeps an instance's view of the store (`shared.Run`: the heartbeat, the probe once a second
+while the breaker is open, the sweep of expired reservations and the deferred settles) runs in every instance;
+with `limits.on_store_failure: allow` `fallback.Run` wraps it and adds the sweep of the instance's own counters.
+Reserve, settle and release wait at most `limits.store.valkey.timeout` (100 ms); a breaker per process opens after
+five consecutive failures by timeout or connection, or a failed heartbeat, and closes after three successful probes
+and at least two seconds; while it is open no request waits for the store. The readiness check `counter-store`
+fails while it is open under `refuse`, and in both behaviours at a clock skew of 60 s or more. With
+`limits.store.kind: memory` none of the lines and instruments below exists.
+
+| Situation | `refuse` (the default) | `allow` | Log line | Instrument | Recovers | Test |
+|---|---|---|---|---|---|---|
+| Unreachable before reserve | `503 unavailable` with `Retry-After` for a request that has limits, at once once the breaker is open; a request no rule applies to is served; the instance is not ready | Per-instance counters seeded with the last value read from the store; a period limit with no value is not verified; every admission is `unverified`; the instance stays ready | `counter store unreachable`, `counter store heartbeat failed`, `limit counters unavailable` | `pandokos.limits.store.degraded`, `pandokos.limits.store.mode_changes`, `pandokos.limits.store.calls` | Three successful probes: `counter store reachable`. Nothing counted locally is pushed to the store | `TestStoreDownBeforeReserve`, `TestStoreOutageAcrossReplicas` |
+| Unreachable between reserve and settle | The settle or release goes to a queue of at most 10,000 entries, kept until the reservation's expiry, and is sent at recovery; settle is idempotent by reservation ID | The same | `counter store reachable` (with `deferred`), `limit settles dropped`, `limit settle failed` | `pandokos.limits.store.deferred` | The slot is free at recovery, not at its expiry; an entry that expired is dropped and counted, and the reservation expires by itself | `TestStoreDownBeforeSettle`, `TestDeferredSettles` |
+| Slow | The call ends at the timeout; a reserve whose answer was lost queues a release of its ID; then as unreachable | The same, then degraded | `counter store unreachable` | `pandokos.limits.store.calls` (result `timeout`), `pandokos.limits.store.duration` | As unreachable | `TestStoreSlow`, `TestBreaker` |
+| Restarted empty, or the generation lost | Period counters reload from the ledger at the tenant's next request; rate windows and slots start empty: up to twice the rate in the minute of the loss, up to twice the concurrency until the requests in flight end | The same | `counter store restarted` | `pandokos.limits.store.generation_changes` | The next request of each tenant; windows are right again after 61 s, slots after one reservation lifetime | `TestStoreRestartedEmpty`, `TestSharedGeneration` |
+| Back after an outage | Enforces at once. **The first use of each connection that went stale can fail once** (a `503` for a request that has limits): a few requests per instance, not a continuing failure | Shared again, no double count. The first use of a stale connection can fail once and is then admitted unverified from the local counters, folded later: a few requests per instance. The shared period counters miss what was admitted during the outage for at most the horizon plus the interval plus up to one minute (the cut is a whole minute): 18 m 30 s with the defaults | `counter store reachable` | `pandokos.limits.store.mode_changes`, `pandokos.limits.cut_lag` | After that bound every counter equals the ledger | `TestStoreRecoveryNoDoubleCount` |
+| Flapping | At most one change of mode per two seconds | The same | `counter store unreachable`, `counter store reachable` | `pandokos.limits.store.mode_changes` | When it stays up | `TestStoreFlapping` |
+| Sentinel failover | As unreachable for the time of the failover, then as restarted, or nothing lost | The same | `counter store unreachable`, `counter store restarted` | `pandokos.limits.store.degraded`, `pandokos.limits.store.generation_changes` | The client finds the new primary | `TestSentinelFailover`, `TestSentinelFailoverWithLoss` |
+| An instance dies with reservations | Its slots expire on their own; a sweeper under a lease gives the estimates of windows and period counters back; the cut is held back for at most one horizon after its last heartbeat, then it is forgotten | The same | `limit reservations expired` | `pandokos.limits.reservations_expired`, `pandokos.limits.cut_lag` | The sweep, within seconds; the cut after one horizon | `TestSharedExpiry`, `TestSharedCutHeldByMember`, `TestReplicaCrash` |
+| Instances disagree on an installation setting | Nothing: the warning does not refuse | The same | `installation settings differ` | `pandokos.installation.settings_mismatch` | The settings are made equal | `TestInstallationSettingsCheck` |
+| Clock of an instance far from the store's | Warns above 2 s; at 60 s the instance is not ready | The same | `clock differs from the counter store` | `pandokos.limits.store.clock_skew` | The clock is set | `TestSharedServerClock` |
+
+The gauges `pandokos.limits.reservations` and `pandokos.limits.counters` report, with the shared store, what this
+instance holds locally (the deferred queue and the counters of the degraded mode), not what the store holds.
+`pandokos.limits.reservations_expired` must stay at zero only with `kind: memory`: with the shared store an expiry is
+the normal result of a crash, and the line `limit reservations expired` is the one to alert on when it grows with no
+crash. A change of mode at start-up is the same: `serve` does not exit when the store is unreachable, the breaker
+starts open.
 
 ## 2. The key file and its versions
 
@@ -101,7 +134,7 @@ others; each is tried again at its next tick.
 | Partitions | Nothing: a missing partition is a warning, and the default partition takes the rows | Nothing; rows in the default partition stay until retention | `usage partitions not ensured`, `usage records in the default partition` | none | The keeper tries again; `usage partitions created` | `TestServeContinuesWhenPartitionsFail`, `TestPartitioner` |
 | Rollup | Nothing wrong: reports and limit counters read the exact way, slower | The rollup lags; it is derived and can be rebuilt | `usage rollup failing` | `pandokos.reports.rollup.lag`, `pandokos.reports.rollups` | The next pass that succeeds (`usage rollup recovered`) | `TestRollupTenantLoop`, `TestRollupAtomicAndConcurrent` |
 | Retention | Nothing | Nothing is removed until the job succeeds; with both keys `0` nothing is ever removed | `retention failing` | `pandokos.retention.runs`, `pandokos.retention.removed` | The next run | `TestRetentionJob`, `TestRetentionEndToEnd` |
-| Limit reconciler | Counters keep counting in memory; a counter that cannot be rebuilt is refused or admitted by `limits.on_store_failure` | Reservations that expire are counted | `limit reconciliation failed`, `limit reservation expired` | `pandokos.limits.reconciliations`, `pandokos.limits.cut_lag` | The next tick | `TestReconciler` |
+| Limit reconciler | Counters keep counting; a counter that cannot be rebuilt is refused or admitted by `limits.on_store_failure`; with several instances the fold is one per tenant and interval under a lease, and the cut is the minimum of the live instances' safe points (section 6a) | Reservations that expire are counted | `limit reconciliation failed`, `limit reservation expired` | `pandokos.limits.reconciliations`, `pandokos.limits.cut_lag` | The next tick | `TestReconciler`, `TestSharedFoldOnce` |
 | Event writer (limit events) | None | An event is dropped when its queue is full and counted; the limit itself is enforced | `limit event not recorded`, `limit events not recorded` | `pandokos.limits.events` | The next event | `TestEventWriter`, `TestEventWriterStats` |
 | Event relay | Nothing | Nothing: events are rows of the log, and a round that failed changed no cursor; a secret that cannot be opened (key file or key service) consumes no attempt | `event relay ready`, `event relay failing`, `event relay recovered` | `pandokos.events.relay.passes` | The next pass | `TestRelayTwoWorkers`, `TestEventsAndDeletion`, `TestRelayUnwrapCache` |
 | Worker crash in a delivery | Nothing | The events of the round that the receiver may or may not have received; the lease expires (at least 60 s) and the next claim delivers them again, so the receiver sees a repeat with the same event ID (at least once) and misses none | none | `pandokos.events.deliveries` | The lease expiry; the receiver ignores the repeated ID | `TestRelayCrashMidDelivery`, `TestEventsExactlyOncePerCall` |
@@ -122,8 +155,8 @@ what makes `N` instances leave the rows one instance leaves.
 | Usage rollup | A state row per tenant is locked for the pass | `TestRollupAtomicAndConcurrent` |
 | Retention (usage, audit) | Deletes by range inside definer functions that lock the chain's anchor; a second run finds nothing | `TestRetentionTwoInstances` |
 | Tenant deletion | The `tenant_deletion` row is locked for each step; a step is idempotent | `TestDeleterTwoInstances`, `TestDeleterCrashResume` |
-| Re-wrap | The data keys are locked `FOR UPDATE` per tenant; a re-wrapped key no longer matches | `TestRewrapTwoInstances` |
-| Event relay | Leases per destination, `SKIP LOCKED`, the cursor moved in the delivery's transaction | `TestRelayTwoWorkers`, `TestRelayCrashMidDelivery` |
+| Re-wrap | The data keys are locked `FOR UPDATE` per tenant; a re-wrapped key no longer matches; each instance asks the key service for itself | `TestRewrapTwoInstances`, `TestRewrapAcrossProviders` |
+| Event relay | Leases per destination, `SKIP LOCKED`, the cursor moved in the delivery's transaction; each instance opens the signing secrets through its own cache of keys from the key service | `TestRelayTwoWorkers`, `TestRelayCrashMidDelivery`, `TestRelayUnwrapCache` |
 | Event retention | Deletes by age; a second run finds nothing | `TestJanitorTwoInstances` |
 | Price refresh | The import takes a transaction advisory lock and, under it, repeats the test that skips a run: at start, an import of the same digest or a newer file or remote import exists; at a refresh, a remote import younger than half the interval exists. The test before the download is only a shortcut | `TestRefreshTwoInstances` |
 | Purge of sessions | Deletes by expiry; a second run finds nothing | `TestPurgeTwoInstances` |

@@ -83,6 +83,8 @@ A record is *proposed* until the maintainer accepts it, by merging its pull requ
 | [0075](0075-upgrade-policy-and-the-tested-upgrade.md) | Upgrade policy and the tested upgrade | accepted |
 | [0076](0076-the-restore-drill-its-record-and-recovery-after-a-lost-key.md) | The restore drill, its record, and recovery after a lost key | accepted |
 | [0077](0077-an-instance-defined-by-configuration-alone.md) | An instance defined by configuration alone | accepted |
+| [0078](0078-the-shared-counter-store.md) | The shared counter store | proposed |
+| [0079](0079-replicas-behind-a-load-balancer.md) | Replicas behind a load balancer | proposed |
 
 ## Questions from SOW 0.1 and where they were decided
 
@@ -100,10 +102,10 @@ A record is *proposed* until the maintainer accepts it, by merging its pull requ
 | 11, 12. Provider APIs and degree of transparency | 0009 |
 | 13. Token extraction, streaming | 0010 |
 | 14. Price list source and versioning | 0011 |
-| 15. Budget reservation under concurrency | 0012 |
+| 15. Budget reservation under concurrency | 0012, 0078 |
 | 16. Audit retention and immutability | 0013 |
 | 17, 18. Events for external systems | 0014, 0070, 0071, 0072 |
-| 19. Kubernetes topologies and silos | 0016 |
+| 19. Kubernetes topologies and silos | 0016, 0079 (replicas behind a load balancer; Kubernetes is sprint 8.2) |
 | 20. Service-level objectives | Targets in requirement GW-17; validated in epic 10 |
-| 21. Backup, recovery, cryptographic erasure | 0008, 0073, 0075, 0076, data model; the restore is drilled ([record](../operations/restore-drill-2026-11.md)) |
+| 21. Backup, recovery, cryptographic erasure | 0008, 0073, 0075, 0076, data model; the restore is drilled ([record](../operations/restore-drill-2026-12.md)) |
 | 22. Trust boundaries and threats | [Security model](../architecture/security-model.md), [review record](../architecture/threat-model-review-2026-11.md), 0074 |

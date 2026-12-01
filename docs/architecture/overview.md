@@ -44,7 +44,7 @@ flowchart LR
     idp[Identity provider<br/>OIDC, JWKS]
     prov[Model providers]
     pg[(PostgreSQL)]
-    vk[(Valkey<br/>optional)]
+    vk[(Valkey<br/>counter store, with several instances)]
     kms[KEK provider<br/>file or transit key service]
     otel[OTLP collector]
     evt[Event receiver<br/>for example billing]
@@ -246,7 +246,7 @@ A client that disconnects cancels the upstream request; the reservation is settl
 usage was observed.
 
 **Latency budget.** With warm caches, steps 2 to 6 involve no network round trip in a
-single-instance installation and one round trip to Valkey in a multi-instance one. The ledger
+single-instance installation (`limits.store.kind: memory`) and one round trip to Valkey in a multi-instance one, which is what the reserve of a request with limits costs; no PostgreSQL access is added. The ledger
 write happens after the response has been delivered.
 
 ## 6. Data stores
@@ -254,7 +254,7 @@ write happens after the response has been delivered.
 | Store | Required | Holds | Notes |
 |---|---|---|---|
 | PostgreSQL 16+ | always | Everything durable: tenants, identities, roles, catalogue, encrypted credentials, limits, usage ledger, audit log, outbox | System of record. Row-level security on every tenant table ([ADR 0004](../adr/0004-postgresql-and-rls.md)) |
-| Valkey (Redis protocol) | with more than one gateway instance | Rate-limit windows, budget reservations (planned, epic 8: counters are in process today) | Never the source of truth: counters are rebuilt from the ledger ([ADR 0012](../adr/0012-limits-and-budget-reservation.md)) |
+| Valkey 8 or later | with more than one instance (`limits.store.kind: valkey`) | The counters of limits: rate windows, concurrency slots, period counters, reservations in flight, the list of live instances. Identifiers and numbers only | Never the source of truth: it can lose everything and the period counters are rebuilt from the ledger ([ADR 0012](../adr/0012-limits-and-budget-reservation.md), [ADR 0078](../adr/0078-the-shared-counter-store.md), [replicas guide](../operations/replicas.md)) |
 | KEK provider | always | The key-encryption key | A local key file by default; an OpenBao or HashiCorp Vault transit key optionally ([external key guide](../operations/external-key.md)); cloud key services: issue #75 |
 | Process memory | — | Caches of principals, catalogue, data keys, decrypted credentials | Bounded lifetime; see below |
 
@@ -311,9 +311,13 @@ flowchart LR
 | Topology | Compose | Kubernetes | Adds |
 |---|---|---|---|
 | Single instance | yes | yes | nothing |
-| Pool with replicas | yes | yes | Valkey, a load balancer |
+| Pool with replicas | yes ([reference](../operations/compose.md#three-replicas-behind-a-load-balancer)) | sprint 8.2 | Valkey, a load balancer ([guide](../operations/load-balancer.md), [ADR 0079](../adr/0079-replicas-behind-a-load-balancer.md)) |
 | Silo cell for one tenant | yes, static | yes | a second installation pinned to the tenant |
 | Bridge (pool and silo cells) | yes, static | yes | routing by host name at the edge |
+
+In the pool with replicas of sprint 8.1 the instances are identical and each runs every role (the diagram shows the
+roles split, which is sprint 8.2): the load balancer sends to any of them, the counters are in the shared store, and the
+worker's jobs are safe with several instances ([failure reference](../reference/failure-behaviour.md#6a-the-jobs-of-the-worker-with-several-instances)).
 
 A **cell** is a complete installation: gateway instances, database, key-encryption key
 ([ADR 0016](../adr/0016-cells-pool-silo-bridge.md)). A silo cell is configured with the one tenant
@@ -330,7 +334,7 @@ test that hold each row.
 | Dependency down | Inference | Administration |
 |---|---|---|
 | PostgreSQL | Continues from caches until they expire, then refuses; the caches are not emptied when the notification connection is lost, so the bound is their lifetimes. Usage records wait in a bounded memory buffer whose slots are taken at admission: when it is full, `/readyz` fails and new authenticated requests are refused with 503, and those are the only ones without a record | Unavailable |
-| Valkey | Refuses by default. Configurable to continue with per-instance counters | Unaffected |
+| Valkey (the counter store) | Refuses requests that have limits by default, and the instance is not ready. Configurable to continue with per-instance counters, every admission marked unverified; a request no rule applies to is served | Unaffected |
 | The usage ledger, when a counter of a day or month has to be loaded | Refuses with 503 by default, or admits without the limits that could not be verified (`limits.on_store_failure`); a counter already loaded keeps counting | Unaffected |
 | KEK provider | Continues while data keys are cached, then refuses (`503` with `Retry-After: 5`). A key service is asked once per call with a deadline of 2 s, and after repeated failures is refused for 5 s at a time; a restart waits for it, listening on nothing, and readiness does not depend on it once started | Credential writes fail; the rest is unaffected |
 | Identity provider | Tokens verify while the keys are cached, up to 6 h after the last fetch; then a call with a token is answered 503, never 401. Virtual keys unaffected | Sign-in through the IdP is unavailable. Open sessions, local accounts and keys are unaffected |
@@ -345,7 +349,7 @@ test that hold each row.
 | Language | Go, current stable release | [0002](../adr/0002-implementation-language-go.md) |
 | HTTP server and proxy | Standard library `net/http` and `httputil.ReverseProxy` | [0002](../adr/0002-implementation-language-go.md), [0018](../adr/0018-supply-chain.md) |
 | Database | PostgreSQL 16+, `pgx` driver, SQL in files compiled with `sqlc`, migrations embedded in the binary | [0004](../adr/0004-postgresql-and-rls.md) |
-| Counters | In process for one instance, with the periods rebuilt from the ledger; Valkey for several | [0012](../adr/0012-limits-and-budget-reservation.md), [0050](../adr/0050-quotas-and-budgets-periods-attribution-currencies.md), [0051](../adr/0051-period-counters-and-the-ledger.md) |
+| Counters | In process for one instance, with the periods rebuilt from the ledger; Valkey for several (`limits.store.kind`) | [0012](../adr/0012-limits-and-budget-reservation.md), [0050](../adr/0050-quotas-and-budgets-periods-attribution-currencies.md), [0051](../adr/0051-period-counters-and-the-ledger.md) |
 | Cryptography | Go standard library: AES-256-GCM, HKDF, SHA-256 | [0008](../adr/0008-vault-envelope-encryption.md) |
 | Tokens | OIDC discovery and JWKS fetched through the egress guard; compact JWS and JWK by `go-jose` v4, claims checked by Pandokos | [0005](../adr/0005-data-plane-authentication.md), [0045](../adr/0045-trusted-token-issuers.md), [0046](../adr/0046-issuer-key-retrieval-and-caching.md) |
 | People sign-in | External OIDC or local accounts (Argon2id), server-side sessions | [0006](../adr/0006-human-authentication-external-oidc.md), [0022](../adr/0022-local-accounts-and-sessions.md) |
@@ -377,7 +381,7 @@ internal/
   catalog/               providers, endpoints, models, access rule, gateway cache, price importer, remote fetch
   pricing/               exact decimals, price versions, cost of a usage; pricing/genaiprices reads the price dataset (embedded snapshot)
   vault/                 envelope encryption, key providers, sealer, opener, validator
-  limits/                rules, their cache, counters in memory (Valkey with epic 8)
+  limits/                rules, their cache, counters in memory or in the shared store (Valkey)
   usage/  ledger/        the usage record; its writer, admission and partition keeper
   audit/                 append-only writer and reader of the audit log
   outbox/                event relay and destinations

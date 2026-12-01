@@ -399,7 +399,7 @@ What a change of generation costs, stated in the guide:
 |---|---|---|
 | Rate windows | Start empty | A tenant can be admitted up to twice its rate in the minute of the loss |
 | Concurrency | Starts empty; requests in flight are not counted | Up to twice the limit until those requests end |
-| Period counters | Reloaded: `base` from the ledger before the new cut, live minutes from the ledger after it | Requests in flight at the loss are missing until the cut passes them: at most horizon + interval (17 m 30 s with the defaults), then exact |
+| Period counters | Reloaded: `base` from the ledger before the new cut, live minutes from the ledger after it | Requests in flight at the loss are missing until the cut passes them: at most horizon + interval + 1 minute (18 m 30 s with the defaults; the cut is rounded down to the minute, §13), then exact |
 | Reservations in flight | Their settle answers "not outstanding" and changes nothing | No double count: the ledger adds them at the fold |
 
 A generation change is the warning `counter store restarted` and the counter
@@ -581,7 +581,7 @@ a `Memory` created at the moment of opening):
 - **On recovery nothing is pushed.** The local counters are dropped once their reservations have
   ended (a reservation settles in the store that took it). What the instance admitted during the
   outage is in the ledger and reaches `base` when the cut passes it. **The undercount window**: for
-  at most horizon + interval after a request of the outage started (17 m 30 s with the defaults) the
+  at most horizon + interval + 1 minute (the cut is rounded down to the minute, so the bound is up to one minute longer than the horizon and the interval: 18 m 30 s with the defaults; §13) after a request of the outage started the
   shared period counters do not contain it, so a quota or budget can be exceeded by at most what
   was admitted during the outage and not yet folded. Rate windows and slots are right again 61 s
   and one reservation lifetime after recovery.
@@ -1295,3 +1295,14 @@ on its own clock) instead of a bare watermark plus a global `now − horizon`: t
 minimum the decision names, and it also holds when two instances have different timeouts.
 Decision 5 for Traefik is `p2c`, with the statement that it is not least-connections (§5.16).
 Decision 6 is included (§5.14).
+
+**Revision, 2026-12-01: the undercount window is one minute longer than §5.7 and §5.12 first said.** The design bounded
+the time a request of an outage (or of a loss of the store) is missing from the shared period counters by the horizon
+plus the interval, 17 m 30 s with the defaults. The reconciler's cut is truncated to the minute
+(`Reconciler.cut`, §5.9), so a request is passed by the cut at the first fold after `start + horizon`, rounded up
+to the next whole minute: the real bound is the horizon plus the interval **plus up to one minute**, 18 m 30 s
+with the defaults. The wording of §5.7 and §5.12 is corrected above, the guides
+([replicas](../../../../docs/operations/replicas.md), [limits](../../../../docs/operations/limits.md),
+[failure reference](../../../../docs/reference/failure-behaviour.md)) and ADR 0078 state the corrected bound, and the
+tests wait for the corrected bound (T-1182 waits two minutes after recovery). No decision of the maintainer is
+changed.

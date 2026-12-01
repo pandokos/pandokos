@@ -43,3 +43,7 @@ it multiplies the operational surface of the simplest installation and creates v
 
 **A single role doing everything on one port.** Simplest, but the administration API would be
 exposed wherever inference is, and least privilege inside the database would be impossible.
+
+## History
+
+- 2026-12-01: sprint 8.1 runs identical instances, each with every role, behind a load balancer, with an inventory of the worker's jobs held by a test ([ADR 0079](0079-replicas-behind-a-load-balancer.md)); separate processes for each role are sprint 8.2.

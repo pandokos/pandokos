@@ -261,8 +261,13 @@ Signals worth an alert:
 
 | Metric | Alert when |
 |---|---|
-| `pandokos_limits_reservations_expired_total` (M31) | above zero: a reservation expired unsettled, a bug to report |
-| `pandokos_limits_cut_lag_seconds` (M34) | it keeps growing: the reconciler does not run |
+| `pandokos_limits_reservations_expired_total` (M31) | above zero with `limits.store.kind: memory`: a reservation expired unsettled, a bug to report; with the shared store, growing with no instance crashed |
+| `pandokos_limits_cut_lag_seconds` (M34) | it keeps growing: the reconciler does not run, or (with the shared counter store) an instance that crashed holds the cut back |
+| `pandokos_limits_store_degraded_ratio` (M65) | it is 1: this instance cannot reach the counter store; with `allow` its admissions are `unverified` (absent with `limits.store.kind: memory`) |
+| `pandokos_limits_store_mode_changes_total` (M66) | it grows: the counter store flaps |
+| `pandokos_limits_store_generation_changes_total` (M67) | above zero: the counter store lost its data |
+| `pandokos_limits_store_clock_skew_seconds` (M69) | beyond 2 seconds: the clock differs from the store's; at 60 the instance is not ready |
+| `pandokos_installation_settings_mismatch` (M71) | above zero: instances disagree on an `installation` setting |
 | `pandokos_ledger_records_total{pandokos_result="lost"}` (M12) | above zero: usage records were lost |
 | `pandokos_ledger_admission_refused_total` (M13) | above zero: the ledger buffer was full and requests were refused |
 | `pandokos_egress_blocked_total` (M16) | it grows: a provider endpoint or issuer resolves to a refused address |

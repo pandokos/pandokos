@@ -31,11 +31,25 @@ Requirements: LIM-10, OPS-03, OPS-14.
 Exit: three replicas under load enforce one tenant's limits as one instance would; a revocation
 reaches all replicas within the bound.
 
+Delivered by [sprint 8.1](8.1-shared-counters/sprint.md): the shared counter store
+([ADR 0078](../../../docs/adr/0078-the-shared-counter-store.md)), the Compose reference with three
+replicas behind HAProxy or Traefik and the requirements on any load balancer
+([ADR 0079](../../../docs/adr/0079-replicas-behind-a-load-balancer.md)), the guides
+([replicas](../../../docs/operations/replicas.md), [load balancer](../../../docs/operations/load-balancer.md)).
+Valkey Cluster stays unsupported; a rolling minor upgrade is 8.2.
+
 ### 8.2 Kubernetes and split roles
 
 - Gateway, admin and worker as separate processes with their own database credentials.
 - Helm chart: configuration, secrets, probes, rolling updates, migration job, network policies.
 - Upgrade test: rolling from the previous release with traffic.
+- Handed over by 8.1: the mechanism of rolling minor upgrades (the binary's acceptance of the next schema, the
+  compatibility test of every migration, the traffic test turned into the rolling one; the rule is written in the
+  [upgrade guide](../../../docs/operations/upgrade.md#versions-that-may-run-together)); which role loads period
+  counters from the ledger (a gateway without the worker role cannot read it), which folds and sweeps; the chart
+  carries `limits.store.*` and `shutdown.readiness_delay`, with the requirements of the
+  [load balancer guide](../../../docs/operations/load-balancer.md) as the ingress's; the member information gains
+  the role.
 
 Requirements: OPS-04, OPS-05 (separate).
 

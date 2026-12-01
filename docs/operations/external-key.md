@@ -234,7 +234,7 @@ configured, even for unwrapping only, is started under the same rule. Remove the
 `transit` keys at the last step, or earlier when the exportable key is no longer configured.
 
 Moving to the service on one instance is steps 1 to 3. With several instances do step 0 first and every
-instance together. A move from one transit service to another is not possible directly: one provider of each
+instance together (step 0 is tested with three instances restarted one by one under traffic, `TestKeyRotationStepZero`, T-1192; while they differ, `installation settings differ` is logged and is expected: [replicas guide](replicas.md#3-configuration)). A move from one transit service to another is not possible directly: one provider of each
 name is configured, so it goes through a key file.
 
 ## 6. Moving back

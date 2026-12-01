@@ -48,7 +48,9 @@ logged or sent to the browser. Passwords of local accounts reach no other system
 
 ## Limits
 
-Limits add no outbound connection. The counters are in the memory of each instance, and the rules are read from the database, which the gateway already uses. Nothing of a request, a header or a credential is passed to the limiter: it sees tenant, service account and key identifiers, metric names and token counts ([limits guide](../operations/limits.md)).
+With `limits.store.kind: memory` (the default) limits add no outbound connection. The counters are in the memory of each instance, and the rules are read from the database, which the gateway already uses. Nothing of a request, a header or a credential is passed to the limiter: it sees tenant, service account and key identifiers, metric names and token counts ([limits guide](../operations/limits.md)).
+
+With `limits.store.kind: valkey` each instance also connects to the counter store the operator configured (`limits.store.valkey.addresses`, or the Sentinels), over TLS verified by default and with a password from a file; no other address is ever connected. The counter store receives **identifiers and amounts only**: tenant, service account, key or mapping, provider and model identifiers, the metric, a currency code, period starts, the request ID of a reservation, counts, token counts, costs and times, and the instance's ID, its version, its clock and a digest per `installation` setting (never a value) in the member registry. It never receives a name, a model name, a prompt, a response, a header, a credential, key material or a metadata value ([replicas guide](../operations/replicas.md#2-the-counter-store)).
 
 ## The collector
 

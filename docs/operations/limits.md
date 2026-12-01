@@ -14,11 +14,13 @@ scope, the time zone of a tenant, the currency check of budgets, `limit_state`; 
 the amendments of 0049, 0050 and 0052 again): the active currency of a tenant, one rule per currency,
 and the usage details that the log no longer carries.
 
-> **Limits are per gateway instance until the Valkey store exists.** Each instance counts alone, in
-> memory: with *N* instances a limit admits up to *N* times its value. A restart empties the rate
-> windows and the concurrency gauge; the counters of days and months are rebuilt from the usage
-> ledger ([section 11](#11-counters-and-the-ledger)). **With no rule nothing is limited**: nothing is
-> seeded. Rules are written through the administration API or the CLI
+> **Where the counters live decides what several instances guarantee.** With `limits.store.kind: valkey`
+> every instance counts in one shared store and a tenant's limits are the tenant's, as one instance would
+> enforce them ([replicas guide](replicas.md)). With `limits.store.kind: memory`, the default, the counters
+> are in the memory of each instance: with *N* instances a limit admits up to *N* times its value. A
+> restart empties the rate windows and the concurrency gauge; the counters of days and months are rebuilt
+> from the usage ledger ([section 11](#11-counters-and-the-ledger)). **With no rule nothing is limited**:
+> nothing is seeded. Rules are written through the administration API or the CLI
 > ([section 13](#13-managing-rules)).
 
 ## 1. What is counted
@@ -114,7 +116,7 @@ pandokos limit create --tenant acme --metric tokens_per_minute --limit 250000 --
 ```
 
 Leave a margin for what the tier also counts that Pandokos does not (other users of the same account,
-other instances: limits are per instance, [section 10](#10-what-is-strict-bounded-and-best-effort)), and
+other installations: with the shared store the instances of one installation count together, with the memory store each counts alone, [section 10](#10-what-is-strict-bounded-and-best-effort)), and
 for the estimate of a request being only an estimate. A tier on requests, or on a daily spend, takes
 the same recipe with `requests_per_minute` or a budget (`cost_per_day`).
 
@@ -529,7 +531,7 @@ live as long as usage (`retention.usage_months`), not as long as events.
 | Requests per day or month | strict on what the counter sees |
 | Tokens per minute, day or month; cost per day or month | strict on reserved amounts; bounded on actual ones (the bound below) |
 | Any period limit, right after a rule is created, or with records that never reached the ledger | best effort for the cases of the table below |
-| Any limit with several instances | per instance (until epic 8) |
+| Any limit with several instances | as one instance would with `limits.store.kind: valkey` and the store reachable ([replicas guide](replicas.md#4-what-limits-guarantee-with-several-instances)); per instance with `memory` |
 | Thresholds and events | recorded once per rule and period; best effort across a crash at the end of a period |
 
 What a counter holds, and so what it guarantees, depends on the situation
@@ -539,9 +541,11 @@ What a counter holds, and so what it guarantees, depends on the situation
 |---|---|
 | Steady state, one instance | Exactly what was reserved and settled: the bound below |
 | After a restart | The ledger, from the first request of each tenant. Requests of the previous process whose record was not written are not counted |
-| A rule created in the middle of a period | The ledger at creation; requests in flight at that moment enter when the cut passes them, at most the horizon plus the interval later (17 m 30 s with the defaults) |
+| A rule created in the middle of a period | The ledger at creation; requests in flight at that moment enter when the cut passes them, at most the horizon plus the interval, plus up to a minute because the cut is a whole minute, later (18 m 30 s with the defaults) |
 | Any discrepancy between memory and ledger | Gone one horizon and one interval after the request started; anything else within the hour (rebase) |
-| Several instances | Each sees the others' usage through the ledger, the horizon plus the interval late. Not a supported configuration for limits until epic 8 |
+| Several instances, shared store | One set of counters, as in the steady state of one instance; the cut is the minimum of the safe points of the live instances, so a record an instance has not committed is never passed ([replicas guide](replicas.md#4-what-limits-guarantee-with-several-instances)) |
+| Several instances, `kind: memory` | Each counts alone and sees the others' usage through the ledger, the horizon plus the interval late. Not a supported configuration for several instances |
+| The shared store lost its data, or an instance served without it (`allow`) | The period counters reload from the ledger; what was admitted unverified reaches them when the cut passes it, at most the horizon plus the interval plus a minute later ([replicas guide](replicas.md#5-when-the-store-fails)) |
 
 **The bound.** For the rates, take any interval of 60 seconds; for a period, the period. Let *s* be
 the last admission in it and *L* the limit. The amount that the requests admitted in the interval
@@ -583,9 +587,10 @@ A changed rule applies to the counts already held: counters are not reset.
 
 ## 11. Counters and the ledger
 
-The rate windows and the concurrency gauge live in memory only. The counter of a day or a month is
+The rate windows and the concurrency gauge live in memory only (with the shared store, in the counter store,
+and are empty after a restart of it). The counter of a day or a month is
 made of two parts: `base`, what the usage ledger holds for the requests of the period that started
-before the tenant's **cut**, and `live`, what this instance reserved and settled since, by minute of
+before the tenant's **cut**, and `live`, what the instances reserved and settled since, by minute of
 request start. PostgreSQL is the source of truth (ADR 0012); the counter follows the ledger.
 
 - **When a counter is loaded.** On the first request of a tenant that needs a period counter, not
@@ -601,13 +606,16 @@ request start. PostgreSQL is the source of truth (ADR 0012); the counter follows
 - **The interval.** Every `limits.reconcile_interval` (default 5 minutes, 10 seconds to 1 hour) the
   worker folds the requests that the cut has passed into `base`, replacing what the instance counted
   by what the ledger holds, and once an hour it recomputes `base` from the ledger. Neither counts a
-  request twice: a request lives in memory until the cut passes its minute, and then in the ledger.
+  request twice: a request lives in the counter until the cut passes its minute, and then in the ledger. With
+  the shared store a fold adds an interval to a counter only if the counter is still at the cut the interval
+  was computed from, so two instances never count one interval twice.
 - **What this means.** After a restart the counters equal the ledger. A discrepancy (a record the
   database rejected, lost at a crash, or written by another process) disappears one horizon plus one
-  interval after the request started (17 m 30 s with the defaults), and anything else within the
-  hour. Records that never reach the ledger are not counted. The counters read the ledger with the
+  interval after the request started, plus up to a minute because the cut is a whole minute (18 m 30 s
+  with the defaults), and anything else within the hour. Records that never reach the ledger are not counted. The counters read the ledger with the
   worker role in the tenant's session; the gateway role reads no usage record. A gateway process
-  without the worker role cannot load period counters and needs the shared store of epic 8.
+  without the worker role cannot load period counters: every instance of the replicas reference has every role
+  and loads; which role loads is decided with the separate roles of sprint 8.2.
 - A zone that is changed, or a rule created in the middle of a period, changes the boundaries or the
   set of counters; the table in section 10 says what the counter holds.
 
@@ -626,6 +634,13 @@ returns an error:
   unknown is not forwarded.
 - A failed load is not cached; the next request tries again. A fold or rebase that fails changes
   nothing and is retried at the next interval (`limit reconciliation failed`, warn).
+- **With the shared store** (`limits.store.kind: valkey`) the same two values apply to a store that cannot be
+  reached: `refuse` answers `503 unavailable` to requests that have limits and takes the instance out of
+  readiness; `allow` counts on per-instance counters seeded with the last value read from the store, admits
+  unverified what it has no value for, and pushes nothing back on recovery. The bounds (the factor *N*, the
+  undercount window of 18 m 30 s with the defaults, the first failures after recovery) are in the
+  [replicas guide](replicas.md#5-when-the-store-fails) and the rows in the
+  [failure reference](../reference/failure-behaviour.md#1a-the-counter-store).
 - What `allow` admits is in the ledger, so the counters include it once they can be read again.
   `allow` trades the guarantee of a quota or budget during an outage for availability: a quota or
   budget can be exceeded while the counters are unavailable.
@@ -819,9 +834,9 @@ Seeing the row for a tenant you meant to limit is the signal to write a rule.
 
 | Missing | Sprint |
 |---|---|
-| Counters shared by several instances, kept in Valkey and rebuilt from the ledger | epic 8 |
+| A cheaper path for the budgets of the shared store, and figures at scale (requests per second with replicas, memory per active tenant) | epic 10 |
 | Limit metrics for dashboards | 6.1 |
 | A "used against limit" report, and a usage rollup that makes the ledger reads cheap | 6.2 |
-| A cheaper path for budgets: a request with budget limits makes about 105 allocations per reserve and settle, against 4 for rate limits (measured by benchmark T-622; sprint 5.3 did not change the count); revisited with the 6.1 metrics and epic 8 | 6.1, epic 8 |
+| A cheaper path for budgets: a request with budget limits makes about 105 allocations per reserve and settle, against 4 for rate limits (measured by benchmark T-622; sprint 5.3 did not change the count); measured with the shared store in sprint 8.1 ([section 17](#17-the-cost-of-the-shared-store)); the reduction is not planned | 8.1, 10.1 |
 
 Tenant price lists, listed here before, were delivered in sprint 5.4 (section 5). Platform aggregates per tenant are not planned: usage is the tenant's ([usage guide](usage.md), section 10).

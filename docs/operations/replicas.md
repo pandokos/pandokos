@@ -1,0 +1,319 @@
+# Running several instances
+
+This page is for an operator who runs more than one instance of Pandokos behind a load balancer: what the
+instances share and what each keeps, the counter store (Valkey) they share for limits, how to configure it,
+what limits then guarantee, what happens when the store fails or loses its data, clocks, restarts, and how to
+move from one instance to several. It applies from sprint 8.1 ([ADR 0078](../adr/0078-the-shared-counter-store.md),
+[ADR 0079](../adr/0079-replicas-behind-a-load-balancer.md)). The load balancer is the
+[next page](load-balancer.md); the Compose reference that puts both together is in
+`deploy/compose/replicas` ([Compose guide](compose.md#three-replicas-behind-a-load-balancer)).
+
+Instances are **identical**: each runs every role (inference, administration and the worker's jobs) from the
+same image and the same installation settings. Separate processes for each role, and the Kubernetes chart, are
+sprint 8.2 of the plan. Valkey Cluster is not supported.
+
+## 1. What several instances share, and what each keeps
+
+| | Shared | Kept by each instance |
+|---|---|---|
+| **PostgreSQL** | Everything that is the installation's: tenants, keys, rules, credentials (sealed), the usage ledger, the audit logs, the events, the migrations. It is the source of truth; every guide says so | Its connections (the pools of [database guide](database.md): with *N* instances the server sees *N* times the pools) |
+| **Valkey** (the counter store) | The counters of limits: the rate windows, the concurrency slots, the period counters of days and months, the reservations in flight, the list of live instances | What it last read from Valkey, while the store is away and `limits.on_store_failure` is `allow` (section 5); the queue of settles to send when it is back |
+| **Caches** | Nothing: the caches of keys, principals, credentials, data keys, the catalogue and limit rules are per instance. Every instance hears every PostgreSQL notification, and the lifetimes of the caches bound the staleness, so a key revoked through one instance is refused by all of them within the bound of [ADR 0030](../adr/0030-keys-format-storage-lookup.md) (`cache.principal_ttl`, at most 60 s; normally under one second) | Its caches |
+| **The ledger buffer** | The ledger table | The buffer of usage records: a request has one record, written by the instance that served it; rows are inserted and never updated |
+| **The listeners** | The address the load balancer sends to | The inference and administration listeners, with the certificate each presents |
+| **The worker's jobs** | Each job is safe with *N* instances, by a lock, a lease, a unique key or an idempotent step; the inventory is [section 6a of the failure reference](../reference/failure-behaviour.md#6a-the-jobs-of-the-worker-with-several-instances), and a test holds it equal to the code | Each job runs in every instance |
+
+No request needs a second request to reach the same instance: sessions are not sticky and a test shows none needs
+to be ([load balancer guide](load-balancer.md#the-ten-requirements)).
+
+## 2. The counter store
+
+Counters live in **Valkey**, which every instance reaches. PostgreSQL stays the truth: Valkey can lose all it
+holds at any moment (section 6) and the instances notice, rebuild what the ledger can rebuild, and start empty
+what it cannot. Reserve is one round trip to Valkey and settle is one; the request path gains no access to
+PostgreSQL.
+
+**Topologies.** A single primary, or a primary found through Sentinel: with
+`limits.store.valkey.sentinel.master_name` set, `limits.store.valkey.addresses` are the Sentinels. Only the primary
+is read or written. Valkey Cluster is not supported in v0.4; the keys of a tenant share a hash tag, so a later
+Cluster would not need a new layout, but the installation-wide keys (the generation, the member registry, the
+expiry index, the leases) are not laid out for shards. With a single primary, the store is a single point of
+failure of every request that has limits (section 5); Sentinel is documented here and tested in CI, and the
+reference does not ship it.
+
+**Versions.** Valkey 8.0 or later. CI runs the suites on 9 (the reference pins 9) and one leg on 8. The scripts use
+only commands that Redis 6.2 has, so a server that speaks the protocol is expected to work, but only Valkey is
+tested and supported.
+
+**Settings the store relies on.**
+
+- `maxmemory-policy noeviction`. A store that evicts keys resets a counter in silence; with `noeviction` a full
+  store refuses the write instead, and `limits.on_store_failure` decides what the request gets. Any other policy
+  is the warning `counter store may evict keys` at first contact.
+- Persistence is your choice, and **correctness never depends on it**. The reference runs with no persistence
+  (`save ""`, `appendonly no`): nothing is lost that the ledger does not rebuild, and a restart from an old file
+  is a case the product handles (section 6). Turning persistence on is harmless.
+- The store is on a network that only the instances reach. It holds identifiers and numbers (section 2, "What
+  Valkey holds") and, whoever can write to it, can lift or exhaust a tenant's limits.
+
+**What Valkey holds.** Keys carry tenant, service account, key or mapping, provider and model *identifiers*, a
+metric, a currency code and a period start; values are counts, token counts, costs and times. No name, no model
+name, no content, no credential, no key material and no request body. A reservation record holds the request ID.
+Whoever can read the store sees which tenants are active and how much they spend: it is inside the installation's
+trust boundary like PostgreSQL ([security model](../architecture/security-model.md)).
+
+**TLS and authentication.** TLS is on and verified by default (`limits.store.valkey.tls.mode: verify-full`:
+certificate chain and name; `disable` is an acknowledged alternative, as for the database). The certificate of the
+store must name the host each address in `limits.store.valkey.addresses` gives; `limits.store.valkey.tls.ca_file`
+holds the authorities to trust. Authentication is required: `serve` refuses `kind: valkey` without
+`limits.store.valkey.password_file`. The password is read from a file and is never in the configuration dump, a log
+line or an error.
+
+**The ACL.** Give Pandokos an ACL user that can touch the keys of its prefix and only the commands the scripts use.
+The reference's `setup.sh` writes this user (the password's SHA-256 in the ACL file, never the password):
+
+```
+ACL SETUSER pandokos on '#<sha256 of the password>' '~pandokos:*' resetchannels -@all +evalsha +eval +script|load +time +info +ping +hello +auth +client|setinfo +client|setname +get +exists +ttl +pttl +set +del +unlink +expire +pexpire +pexpireat +hget +hmget +hgetall +hset +hdel +hlen +hincrby +zadd +zrem +zcard +zrange +zrangebyscore +zremrangebyscore +zscore +sadd +srem +scard +smembers +sismember
+```
+
+`~pandokos:*` is the key pattern of the default `limits.store.valkey.key_prefix`; change both together. The default
+user is turned off (`user default off`). **With Sentinel add `+role`**: the client asks the primary for its role
+during the handshake that follows a failover, and a user without `+role` is refused there. The Sentinels
+themselves are given a password with `limits.store.valkey.sentinel.password_file`, when they have one.
+
+**Two installations on one Valkey** need two prefixes (`limits.store.valkey.key_prefix`). Never share a prefix
+between installations: their counters would be added together.
+
+**Sizing.** Every key has a lifetime and a tenant's state expires an hour after its last use, so memory follows
+the tenants that are active, not the tenants that exist. A rule of thumb for one active tenant:
+
+```
+bytes ≈ 600 × (concurrency + window counters) + 2,400 × (period counters) + 1,000 × (reservations in flight)
+```
+
+where a period counter holds about 40 fields (the minutes between the cut and now), the cut being at most
+17 m 30 s (18 m 30 s) behind. A tenant with the nine limits of the benchmark (three concurrency and window
+counters, six period counters) needs about 20 KB. **The figure of the benchmark**
+(`BenchmarkSharedReserveSettle`, in `make bench`, one Valkey on the same host over TLS): see the
+[limits guide](limits.md#17-the-cost-of-the-shared-store). The server's `SLOWLOG GET` stays empty: every script is
+bounded (at most 61 fields per window, the live minutes of one counter, 64 counters per fold chunk, 256 entries
+per sweep). Scale figures, requests per second with replicas and memory at scale, are the scale work of epic 10;
+set `maxmemory` with headroom and watch `used_memory`.
+
+## 3. Configuration
+
+The keys are in the [configuration reference](configuration.md#keys); the three that decide whether an
+installation has a shared store are:
+
+| Key | Meaning |
+|---|---|
+| `limits.store.kind` | `memory` (the default: this process, as before) or `valkey` (shared). With several instances, **only `valkey` counts as one**; with `memory` each instance counts alone (section 4) |
+| `limits.store.valkey.addresses` and `limits.store.valkey.password_file` | Required with `kind: valkey`; `serve` refuses to start without them |
+| `shutdown.readiness_delay` | After a signal `/readyz` answers 503 for this long before the listeners stop, so that a load balancer stops sending new requests first (section 8). The reference sets `5s`; the default `0s` changes nothing for one instance |
+
+**Instance and installation settings.** Every key has a scope ([ADR 0077](../adr/0077-an-instance-defined-by-configuration-alone.md)):
+`installation` keys must be equal on every instance, `instance` keys may differ. `limits.store.kind`,
+`limits.store.valkey.addresses`, `limits.store.valkey.username`, `limits.store.valkey.sentinel.master_name`,
+`limits.store.valkey.key_prefix` and the rest of the `limits.*` keys that shape counters are `installation`; the
+password file, the TLS files and the timeouts are `instance`. Give every replica one environment block, as the
+reference does.
+
+**The settings check.** Instances publish with their heartbeat a fingerprint of their `installation` settings
+(a digest per key, never a value). At start and whenever the members do not all agree, an instance compares the
+others' fingerprints with its own and logs once per set of differences the warning `installation settings differ`
+with the **names** of the keys and the number of instances that differ; the gauge
+`pandokos.installation.settings_mismatch` is the number of keys. It **warns and does not refuse**: a rolling change
+of an installation setting, such as the step 0 of a key rotation, makes instances differ for minutes by design.
+Alert on the gauge staying above zero. The check sees only instances that reach the same Valkey with the same
+prefix: an instance left on `kind: memory` is invisible to it.
+
+A key under `limits.store.valkey.` set with `kind: memory` is a warning at start, not an error. The warning of
+`limits.on_store_failure: allow` names both causes, the ledger and the counter store.
+
+## 4. What limits guarantee with several instances
+
+With `limits.store.kind: valkey` a tenant's limits are the tenant's, **as one instance would** enforce them,
+whichever instances take the requests:
+
+| Limit | With replicas and a reachable store |
+|---|---|
+| Requests per minute | A limit of 60 admits 60 requests in a minute across the instances, in any order; the same sequence against one instance admits the same count |
+| Concurrent requests | A limit of 4 holds 4 requests in flight across the installation; when one ends, one more is admitted |
+| Tokens per minute | As [ADR 0048](../adr/0048-reserve-and-settle.md): strict on reserved amounts, bounded on actual ones |
+| Requests per day or month, quotas | Strict with respect to reservations at every moment: a quota of *Q* requests admits exactly *Q* |
+| Tokens and cost per day or month, budgets | Strict on reserved amounts; after reconciliation every period counter equals what the ledger holds, to the last digit of the cost |
+| Thresholds and events | One row per rule, period, kind and percentage, whichever instance noticed |
+| Tenants | Isolated: every key carries its tenant, and what exhausts one tenant leaves another untouched |
+
+**How instances agree on the ledger.** The worker's reconciliation of period counters (the *fold*) moves the cut,
+up to which the ledger and the counter agree, forward. With several instances the cut is the minimum of the safe
+points that every live instance publishes with its heartbeat, so a record that an instance has not yet committed is
+never passed. A fold adds an interval to a counter only if the counter is still at the cut the interval was computed
+from (compare-and-set in the script), so two instances can never count the same interval twice, and a lease per
+tenant avoids the duplicate work. The bound of [section 10 of the limits guide](limits.md#10-what-is-strict-bounded-and-best-effort)
+is therefore the same as for one instance, and is proven with three instances.
+
+**With `limits.store.kind: memory`** (the default) each instance counts alone, in its own memory: with *N* instances
+a limit admits up to *N* times its value, and the period counters of one instance see the others' usage only
+through the ledger, the horizon plus the interval late. That is not a supported configuration for several
+instances. Run `kind: valkey`.
+
+## 5. When the store fails
+
+`limits.on_store_failure` keeps its two values and its meaning ([limits guide, section 12](limits.md#12-when-counters-cannot-be-verified)).
+What is new is a store that can be unreachable, slow or back.
+
+**Timeout and breaker.** Reserve, settle and release wait at most `limits.store.valkey.timeout` (default 100 ms).
+A breaker per process keeps the mode from changing per request: it **opens** after 5 consecutive calls that failed
+by timeout or connection (not by a refusal or a script status), or when a heartbeat fails; while open no request
+waits for Valkey. A probe runs every second; the breaker **closes** after 3 consecutive successful probes and at
+least 2 s open. Each change is one log line (`counter store unreachable`, `counter store reachable` with the length
+of the outage) and one increment of `pandokos.limits.store.mode_changes`; `pandokos.limits.store.degraded` is 1
+while the breaker is open. `serve` does not exit when Valkey is unreachable at start: the breaker starts open
+and the rules below apply.
+
+**`refuse`** (the default). A request that has limits is refused with `503 unavailable` and `Retry-After`; nothing is
+forwarded. A request no rule applies to is served: it never touched the store. The readiness check `counter-store`
+fails while the breaker is open, so the load balancer moves traffic to instances that still reach Valkey; when
+every instance is cut off, callers with limits get the 503 from the product.
+
+**`allow`.** The instance degrades to its own counters:
+
+- Rate windows and concurrency start empty in the instance. With *N* instances a tenant can be admitted up to *N*
+  times its rate and *N* times its concurrency while the outage lasts (**the factor N**).
+- A period counter starts from the last value this instance read from Valkey for it (at most 100,000 counters, the
+  least recently used dropped), and counts on from there alone.
+- A period limit for which this instance has no value (a tenant or a limit it has not served in this generation) is
+  **not verified**: the request is admitted without it ([ADR 0051](../adr/0051-period-counters-and-the-ledger.md)
+  point 5), with the line `limit counters unavailable`.
+- Every admission in this mode has `limit_state: unverified` in its usage record and in the request line, and
+  counts in the metric of unverified admissions.
+- The instance stays ready: it serves by design, and the gauge and the log tell. Limit **rules** still come from
+  PostgreSQL and always refuse when they cannot be read.
+- **On recovery nothing is pushed**: the local counters are dropped once their reservations have ended. What the
+  instance admitted during the outage is in the ledger and reaches the shared counters when the cut passes it.
+
+**The undercount window.** After an outage under `allow`, the shared period counters do not contain what was
+admitted during the outage until the cut passes it. The cut is the safe point, rounded down to the minute, and a
+fold runs every `limits.reconcile_interval`, so a request that started during the outage is missing from the shared
+counters for at most **the horizon, plus the interval, plus up to one minute for the rounding**: 18 m 30 s with the
+defaults (the horizon is `limits.request_body_read_timeout` + `limits.max_request_duration` + 2 minutes, 12 m 30 s;
+the interval 5 minutes). In that time a quota or a budget can be exceeded by at most what the instances admitted
+during the outage and had not yet folded. Rate windows and slots are right again 61 s, and one reservation
+lifetime, after recovery.
+
+**Between reserve and settle** (both behaviours). A settle or release that fails because the store cannot be
+reached is not lost: it goes to a queue in the instance (at most 10,000, each kept until its reservation's expiry)
+and is sent when the breaker closes; settle is idempotent by reservation ID, so sending late or twice is safe.
+Without it a blip of a second would leave every slot in flight taken for the whole reservation lifetime. An entry
+dropped is counted (`pandokos.limits.store.deferred`) and, once per recovery, logged (`limit settles dropped`).
+
+**What to expect after the store comes back.** The client keeps connections open. After an outage or a restart of
+Valkey the first use of each connection that went stale can fail once: under `refuse` that request is a `503`,
+under `allow` it is admitted unverified from the instance's own counters and folded later, within the bounds above.
+It is a few requests per instance, not a continuing failure; the breaker and the probes bring the instance back
+as soon as a call succeeds.
+
+**What to alert on.**
+
+| Signal | Meaning |
+|---|---|
+| `pandokos.limits.store.degraded` at 1 | An instance cannot reach the store; with `allow` its admissions are `unverified` |
+| `pandokos.limits.store.mode_changes` growing | The store flaps |
+| `pandokos.limits.store.calls` with `result` other than `ok` | The store is slow or failing |
+| `pandokos.limits.store.generation_changes` | The store lost its data (section 6) |
+| `pandokos.limits.store.clock_skew` | A clock differs from the store's (section 7) |
+| `pandokos.limits.reservations_expired` growing with no instance crashed | Reservations are expiring unsettled |
+| `pandokos.installation.settings_mismatch` above 0 | Instances disagree on an `installation` setting |
+| `pandokos.limits.cut_lag` growing | The reconciler is held back, by a crashed instance or a stuck writer |
+
+The rows of each failure, with the test that holds each, are in [section 1a of the failure reference](../reference/failure-behaviour.md#1a-the-counter-store).
+
+## 6. When the store loses its data
+
+Correctness must not depend on what Valkey kept. A **generation** (a random token with a lifetime of 15 s that every
+instance renews every 5 s) tells the instances: it disappears, and a new one appears, when the server restarted
+empty, when it restarted from a snapshot older than 15 s, when a replica promoted by a failover had fallen more than
+15 s behind, and when nothing renewed it for 15 s. A restart from a file less than 15 s old, or a failover that lost
+less, keeps the generation. A change is the warning `counter store restarted` and one increment of
+`pandokos.limits.store.generation_changes` per instance.
+
+| Kind | After a loss | Bound |
+|---|---|---|
+| Rate windows | Start empty | A tenant can be admitted up to twice its rate in the minute of the loss |
+| Concurrency | Starts empty; requests in flight are not counted | Up to twice the limit until those requests end |
+| Period counters | Reloaded from the ledger at the tenant's next request | Requests in flight at the loss are missing until the cut passes them: at most the horizon plus the interval plus the minute of rounding (18 m 30 s with the defaults), then exact |
+| Reservations in flight | Their settle answers "not outstanding" and changes nothing | No double count: the ledger adds them at the fold |
+
+Eviction, or a single key lost, is covered by the same rules: a missing period counter whose period began before the
+cut is loaded; one that began after is born empty and receives the ledger's figures at the next folds; a missing
+window or slot set starts empty.
+
+**After a restore of PostgreSQL** the counters in Valkey describe a ledger that no longer exists. Delete the
+generation before the instances start ([backup guide, step 4.4a](backup-and-restore.md#step-4-4a)): every instance
+then reloads from the restored ledger at its first request. The counter store is not backed up.
+
+## 7. Clocks
+
+- **Windows, slots and expiries use Valkey's clock**: three instances with three clocks share one window, and time
+  never goes back in a window.
+- **The minute and the period of a request use the instance's clock**: the request's start is what the usage record
+  carries, and the counter must agree with the ledger. This is the one place where the instances' clocks matter; the
+  two minutes of margin in the horizon are the tolerance.
+- **Skew is measured**: every heartbeat compares the instance's clock with the store's, and
+  `pandokos.limits.store.clock_skew` shows it. Above 2 s the warning `clock differs from the counter store` (at most
+  once a minute). At 60 s or more, half the margin, the readiness check `counter-store` fails whatever
+  `limits.on_store_failure` says, so that the load balancer stops using an instance that would put requests in the
+  wrong minute. Run NTP on every instance and on the store.
+
+## 8. Restarting, stopping, a crashed instance
+
+- **Stop.** On a termination signal `/readyz` answers 503 and, for `shutdown.readiness_delay`, the listener keeps
+  accepting, so that a load balancer that has not yet seen the failed check does not send a new connection to a
+  closed port; then the listener closes and the drain starts (`shutdown.drain_timeout`, 30 s), the ledger is flushed
+  and the instance leaves the member registry (`leave`) holding nothing back. Set the delay above the load balancer's
+  time to notice (two checks of 2 s: the reference sets `5s`). The stop grace of a container is the sum: 50 s in the
+  reference.
+- **Restart one instance at a time.** Instances of one minor may run together (section 9), so a restart or a patch
+  upgrade instance by instance is supported; nothing is dropped but what a load balancer retries by its own rule
+  (requests whose connection could not be opened).
+- **A crashed instance.** Its reservations are never settled. A slot of concurrency expires on its own. For windows
+  and period counters a **sweeper**, run by whichever instance holds a lease, gives the estimates back every few
+  seconds, logging `limit reservations expired` with a count; late sweeping only keeps an estimate counted for
+  longer, the safe direction. Alert on that line growing with no instance crashed. The crashed instance holds the
+  cut back for at most one horizon after its last heartbeat (`pandokos.limits.cut_lag` shows it and can reach
+  twice the horizon), then is forgotten; the records still in its memory died with it.
+- **An instance cut off but serving** (`allow`) is forgotten after the same time, while its records keep arriving in
+  the ledger. They are folded correctly as long as each is committed before the cut passes its start, which the
+  horizon guarantees for a writer that is not stuck; a record committed later is added by the hourly rebase.
+
+## 9. Moving from one instance to several
+
+Instances of **one minor** may run together, whatever their patches: a patch release has no migration and does not
+change the counter layout or a script's contract. A **minor upgrade stays stop, migrate, start**
+([upgrade guide, section 5](upgrade.md#versions-that-may-run-together)).
+
+To move an existing installation with one instance to several:
+
+1. Take a backup ([backup guide](backup-and-restore.md)); stop the instance; run `pandokos migrate`.
+2. Provide the counter store: a Valkey with the settings of section 2, an ACL user and a password file.
+3. Set, identically on every instance, `limits.store.kind: valkey`, `limits.store.valkey.addresses`, the username
+   and `limits.store.valkey.password_file` (and the TLS file), and on each `shutdown.readiness_delay` above the
+   load balancer's time to notice.
+4. Start the instances, put the load balancer in front ([load balancer guide](load-balancer.md)).
+
+The counters reload from the ledger at each tenant's first request; nothing is carried over from memory. Rate
+windows and concurrency start empty, as after any restart.
+
+## 10. What is not supported
+
+- **Valkey Cluster.** A single primary, or a primary behind Sentinel.
+- **Instances of different minors at once.** The rule a rolling minor upgrade will need is written
+  ([upgrade guide](upgrade.md#versions-that-may-run-together)); its mechanism is sprint 8.2.
+- **`kind: memory` with several instances** counts per instance (section 4).
+- **Separate processes for gateway, administration and worker**, per-role database credentials, and Kubernetes
+  charts: sprint 8.2.
+- **A load balancer that buffers, pins clients to an instance or resends a request that reached a replica**
+  ([load balancer guide](load-balancer.md)).
+- **Pushing what a degraded instance counted back into Valkey**: never; it is in the ledger.
+- **A Valkey deployment guide** (replication, Sentinel operation): Valkey's documentation.

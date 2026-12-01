@@ -227,8 +227,8 @@ SOW 0.1; *new* marks requirements added in this revision.
 | LIM-07 | Concurrent requests cannot overshoot a budget without bound: capacity is reserved from an estimate before forwarding and settled afterwards. The maximum overshoot is documented | M | R2 | RATE-09 |
 | LIM-08 | The treatment of failed, cancelled, refused and usage-less requests is defined and documented | M | R2 | RATE-10 |
 | LIM-09 | A limit rejection returns HTTP 429 with a stable code, `Retry-After` and remaining-allowance headers, and is distinguishable from a provider's own 429 | M | R2 | RATE-12, new |
-| LIM-10 | Limits stay consistent when several instances serve the same tenant | M | R4 | RATE-15 |
-| LIM-11 | Behaviour when the counter store is unavailable is configurable; the default is to refuse | M | R2 | NFR-PERF-05 |
+| LIM-10 | Limits stay consistent when several instances serve the same tenant | M | R4; tested (sprint 8.1) | RATE-15 |
+| LIM-11 | Behaviour when the counter store is unavailable is configurable; the default is to refuse | M | R2; extended to the shared store (sprint 8.1) | NFR-PERF-05 |
 | LIM-12 | The documentation states which limits are strict and which are best effort, and how reservations, resets and missing prices are handled | M | R2 | §11.3 |
 | LIM-13 | Threshold and exhaustion events can be delivered to external systems (EVT-03, EVT-04) | S | R3 | RATE-13 |
 
@@ -328,7 +328,7 @@ by digest and the nightly scans of the same ADR.
 |---|---|---|---|---|
 | OPS-01 | Pandokos ships as one multi-architecture container image that runs without an orchestrator. PostgreSQL is the only mandatory dependency | M | R1 | DEP-03, NFR-MAINT-03 |
 | OPS-02 | A supported Docker Compose setup runs a single instance with PostgreSQL | M | R1 | DEP-01 |
-| OPS-03 | A supported Docker Compose setup runs several replicas behind a load balancer | S | R4 | DEP-01 |
+| OPS-03 | A supported Docker Compose setup runs several replicas behind a load balancer | S | R4; tested (sprint 8.1) | DEP-01 |
 | OPS-04 | A supported Kubernetes deployment covers configuration, secrets, probes and rolling updates | S | R4 | DEP-02 |
 | OPS-05 | Gateway, administration and background work can run in one process or separately. The API contract does not depend on the topology | M | R1 (one process), R4 (separate) | DEP-05 |
 | OPS-06 | Isolation tiers: *pool* (shared cell, the default), *silo* (a cell that serves exactly one tenant and refuses any other), *bridge* (a platform with both). The API contract is the same in every tier | S | R5 | §5.3 |
@@ -339,7 +339,7 @@ by digest and the nightly scans of the same ADR.
 | OPS-11 | Behaviour on failure of each dependency is defined. If authorization or the credential cannot be verified the request is not forwarded | M | R2 | NFR-PERF-05, NFR-AV-01, NFR-AV-02 |
 | OPS-12 | On shutdown, in-flight streams are drained up to a configurable deadline | M | R1 | new |
 | OPS-13 | Releases follow semantic versioning with upgrade notes, and upgrading from the previous minor version is supported (the policy: [upgrade guide](../operations/upgrade.md); the path is tested on every pull request) | S | R3 | NFR-MAINT-05 |
-| OPS-14 | Several instances scale horizontally with consistent authentication, limits, usage and revocation | M | R4 | NFR-PERF-04 |
+| OPS-14 | Several instances scale horizontally with consistent authentication, limits, usage and revocation | M | R4; tested (sprint 8.1) | NFR-PERF-04 |
 
 ### 5.15 Privacy
 
