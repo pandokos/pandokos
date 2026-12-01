@@ -906,13 +906,20 @@ func TestServeReadinessFollowsDatabase(t *testing.T) { // T-162
 	if status("/healthz") != 200 {
 		t.Error("liveness must not depend on the database")
 	}
-	found := false
-	for _, l := range completeLines(p.stdout, "readiness check failed") {
-		if c, _ := l["check"].(string); strings.HasPrefix(c, "database-") {
-			found = true
+	// The process writes the line before it answers 503, but the line reaches the test through the
+	// pipe of its standard output, which can be read after the answer: wait for it.
+	found := func() bool {
+		for _, l := range completeLines(p.stdout, "readiness check failed") {
+			if c, _ := l["check"].(string); strings.HasPrefix(c, "database-") {
+				return true
+			}
 		}
+		return false
 	}
-	if !found {
+	for deadline := time.Now().Add(5 * time.Second); !found() && time.Now().Before(deadline); {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if !found() {
 		t.Errorf("no readiness check failed line for a database check: %s", p.stdout.String())
 	}
 	d.SetAcceptingConnections(t, true)
