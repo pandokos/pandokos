@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"io"
 	"log/slog"
 	"os"
 	"testing"
@@ -37,6 +38,26 @@ func serveCounterStoreTimeout(t *testing.T, srv *valkeytest.Server, addr string,
 // serveCounterStoreEdit is serveCounterStore for the instance given, with the settings of the store edited by edit.
 func serveCounterStoreEdit(t *testing.T, srv *valkeytest.Server, addr, instance string, edit func(v *config.LimitsStoreValkey)) *counterStore {
 	t.Helper()
+	return serveCounterStoreLog(t, srv, addr, instance, edit, slog.New(slog.DiscardHandler))
+}
+
+// onMessage is a log handler that runs f, on the logging goroutine, for each record with the message msg.
+type onMessage struct {
+	slog.Handler
+	msg string
+	f   func()
+}
+
+func (h onMessage) Handle(ctx context.Context, r slog.Record) error {
+	if r.Message == h.msg {
+		h.f()
+	}
+	return h.Handler.Handle(ctx, r)
+}
+
+// serveCounterStoreLog is serveCounterStoreEdit with the given logger.
+func serveCounterStoreLog(t *testing.T, srv *valkeytest.Server, addr, instance string, edit func(v *config.LimitsStoreValkey), logger *slog.Logger) *counterStore {
+	t.Helper()
 	cfg := config.Defaults()
 	v := &cfg.Limits.Store.Valkey
 	edit(v)
@@ -47,7 +68,7 @@ func serveCounterStoreEdit(t *testing.T, srv *valkeytest.Server, addr, instance 
 	v.KeyPrefix = srv.Prefix()
 	cfg.Limits.OnStoreFailure = "refuse"
 	cs, err := newCounterStore(counterStoreOptions{
-		Config: cfg, Logger: slog.New(slog.DiscardHandler), Events: nullEvents{}, Instance: instance,
+		Config: cfg, Logger: logger, Events: nullEvents{}, Instance: instance,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -214,17 +235,20 @@ func TestCounterStoreFirstContactWithinConnectTimeout(t *testing.T) {
 	defer cancel()
 	// Another member, whose settings differ (its address): the first contact reads the members' settings too.
 	serveCounterStoreEdit(t, srv, srv.Addr(), "t-other", func(*config.LimitsStoreValkey) {}).connectOnce(ctx)
-	// The beat takes six to eight chunks of the delay (4.1 to 5.4 s), INFO memory and HGETALL two each (2.7 s):
-	// together at least 6.8 s, over a connect_timeout of 6 s that the beat alone stays within.
-	cs := serveCounterStoreEdit(t, srv, proxy.Addr(), "t-slow", func(v *config.LimitsStoreValkey) {
-		v.ConnectTimeout = config.Duration(6 * time.Second)
-	})
-	proxy.Set(valkeytest.Delay(680 * time.Millisecond))
+	// The beat crosses the proxy at once and succeeds (a fraction of the 1.8 s of connect_timeout whatever the
+	// load). Once the members are counted the link slows to 3 s a chunk: INFO memory and the members' settings
+	// then each wait the background wait (1 s) and, together with the beat, would run over connect_timeout
+	// when each had a wait of its own; under the one deadline the attempt ends at connect_timeout.
+	// "counter store ready" is written by the beat's goroutine after the beat succeeded and before the reads.
+	slow := slog.New(onMessage{Handler: slog.NewTextHandler(io.Discard, nil), msg: "counter store ready", f: func() { proxy.Set(valkeytest.Delay(3 * time.Second)) }})
+	cs := serveCounterStoreLog(t, srv, proxy.Addr(), "t-slow", func(v *config.LimitsStoreValkey) {
+		v.ConnectTimeout = config.Duration(1800 * time.Millisecond)
+	}, slow)
 	start := time.Now()
 	cs.connectOnce(ctx)
 	took := time.Since(start)
-	if took > cs.connect+150*time.Millisecond {
-		t.Fatalf("the attempt took %v, want at most about connect_timeout (%v)", took, cs.connect)
+	if took < cs.connect-200*time.Millisecond || took > cs.connect+100*time.Millisecond {
+		t.Fatalf("the attempt took %v, want about connect_timeout (%v)", took, cs.connect)
 	}
 	if cs.shared.Stats().Unreachable {
 		t.Fatalf("a first contact whose beat succeeded within connect_timeout (%v) opened the breaker", took)
