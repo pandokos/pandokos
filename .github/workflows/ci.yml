@@ -64,6 +64,11 @@ jobs:
             go-version: ""
             go-version-file: .go-version
             postgres: "18"
+          # The release toolchain on Valkey 8, the floor of the counter store; the others run 9.
+          - name: valkey8
+            go-version: ""
+            go-version-file: .go-version
+            valkey: "8"
     name: test (${{ matrix.name }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -80,11 +85,22 @@ jobs:
           sh test/db/up.sh
           echo "::add-mask::$(cat local/testdb/postgres_password)"
           cat local/testdb/env >> "$GITHUB_ENV"
+      - name: Start Valkey
+        env:
+          PANDOKOS_TEST_VALKEY: ${{ matrix.valkey }}
+        run: |
+          sh test/valkey/up.sh
+          echo "::add-mask::$(cat local/testvalkey/password)"
+          echo "::add-mask::$(cat local/testvalkey/admin_password)"
+          cat local/testvalkey/env >> "$GITHUB_ENV"
       - run: go build ./...
       - run: go test -race -count=1 -timeout 30m ./...
       - name: Database logs
         if: failure()
         run: docker compose -f test/db/compose.yaml logs --no-color --tail 200
+      - name: Valkey logs
+        if: failure()
+        run: docker compose -f test/valkey/compose.yaml logs --no-color --tail 200
 
   sdk:
     runs-on: ubuntu-24.04
@@ -101,12 +117,48 @@ jobs:
           sh test/db/up.sh
           echo "::add-mask::$(cat local/testdb/postgres_password)"
           cat local/testdb/env >> "$GITHUB_ENV"
+      - name: Start Valkey
+        run: |
+          sh test/valkey/up.sh
+          echo "::add-mask::$(cat local/testvalkey/password)"
+          echo "::add-mask::$(cat local/testvalkey/admin_password)"
+          cat local/testvalkey/env >> "$GITHUB_ENV"
       - run: go vet ./...
         working-directory: test/sdk
       - run: go mod tidy -diff
         working-directory: test/sdk
       - run: go test -race -count=1 -timeout 30m ./...
         working-directory: test/sdk
+      - name: Database logs
+        if: failure()
+        run: docker compose -f test/db/compose.yaml logs --no-color --tail 200
+      - name: Valkey logs
+        if: failure()
+        run: docker compose -f test/valkey/compose.yaml logs --no-color --tail 200
+
+  sentinel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: .go-version
+      - name: Start PostgreSQL and PgBouncer
+        run: |
+          sh test/db/up.sh
+          echo "::add-mask::$(cat local/testdb/postgres_password)"
+          cat local/testdb/env >> "$GITHUB_ENV"
+      - name: Discovery and failover of the counter store
+        run: make test-sentinel
+      - name: Sentinel project logs
+        if: failure()
+        run: |
+          for p in $(docker compose ls --all --format json | python3 -c 'import json,sys; print(" ".join(x["Name"] for x in json.load(sys.stdin) if x["Name"].startswith("pandokos-sentinel-")))'); do
+            docker compose -p "$p" logs --no-color --tail 200
+          done
       - name: Database logs
         if: failure()
         run: docker compose -f test/db/compose.yaml logs --no-color --tail 200
@@ -191,6 +243,12 @@ jobs:
           sh test/db/up.sh
           echo "::add-mask::$(cat local/testdb/postgres_password)"
           cat local/testdb/env >> "$GITHUB_ENV"
+      - name: Start Valkey
+        run: |
+          sh test/valkey/up.sh
+          echo "::add-mask::$(cat local/testvalkey/password)"
+          echo "::add-mask::$(cat local/testvalkey/admin_password)"
+          cat local/testvalkey/env >> "$GITHUB_ENV"
       - name: Build the previous release
         run: make previous-binary
       - name: Upgrade tests
@@ -198,6 +256,9 @@ jobs:
       - name: Database logs
         if: failure()
         run: docker compose -f test/db/compose.yaml logs --no-color --tail 200
+      - name: Valkey logs
+        if: failure()
+        run: docker compose -f test/valkey/compose.yaml logs --no-color --tail 200
 
   drill:
     runs-on: ubuntu-24.04
@@ -236,6 +297,12 @@ jobs:
           sh test/db/up.sh
           echo "::add-mask::$(cat local/testdb/postgres_password)"
           cat local/testdb/env >> "$GITHUB_ENV"
+      - name: Start Valkey
+        run: |
+          sh test/valkey/up.sh
+          echo "::add-mask::$(cat local/testvalkey/password)"
+          echo "::add-mask::$(cat local/testvalkey/admin_password)"
+          cat local/testvalkey/env >> "$GITHUB_ENV"
       - run: make build
       # Chrome is on the runner image; the tests fail, they do not skip, without it.
       - run: google-chrome --version
@@ -243,6 +310,9 @@ jobs:
       - name: Database logs
         if: failure()
         run: docker compose -f test/db/compose.yaml logs --no-color --tail 200
+      - name: Valkey logs
+        if: failure()
+        run: docker compose -f test/valkey/compose.yaml logs --no-color --tail 200
 
   sdk-python:
     runs-on: ubuntu-24.04
@@ -353,6 +423,12 @@ jobs:
           sh test/db/up.sh
           echo "::add-mask::$(cat local/testdb/postgres_password)"
           cat local/testdb/env >> "$GITHUB_ENV"
+      - name: Start Valkey
+        run: |
+          sh test/valkey/up.sh
+          echo "::add-mask::$(cat local/testvalkey/password)"
+          echo "::add-mask::$(cat local/testvalkey/admin_password)"
+          cat local/testvalkey/env >> "$GITHUB_ENV"
       - name: Container tests
         run: go test -tags container -count=1 ./test/container/
         env:
@@ -361,9 +437,16 @@ jobs:
         run: go test -tags compose -count=1 -timeout 25m ./test/compose/
         env:
           PANDOKOS_TEST_IMAGE: pandokos:ci
+      - name: Compose replicas
+        run: go test -tags compose -count=1 -timeout 30m -run 'TestReplicas' ./test/compose/
+        env:
+          PANDOKOS_TEST_IMAGE: pandokos:ci
       - name: Database logs
         if: failure()
         run: docker compose -f test/db/compose.yaml logs --no-color --tail 200
+      - name: Valkey logs
+        if: failure()
+        run: docker compose -f test/valkey/compose.yaml logs --no-color --tail 200
       - name: SBOM
         uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
         with:
