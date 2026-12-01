@@ -99,6 +99,7 @@ type Shared struct {
 	noState    map[tenant.ID]struct{}  // tenants the last reserve found without a state: Cut says so without asking
 	skewWarned time.Time               // the last warning about the clock
 	contacted  bool                    // the first heartbeat succeeded: "counter store ready" was written
+	policyRead bool                    // INFO memory answered (or is being read): the eviction policy is known
 	checked    bool                    // the settings of the members were compared once
 	differing  string                  // the difference set last warned about; "" when there is none
 	cutSeen    map[tenant.ID]int64     // the cut of a tenant this instance last read or reached (Unix s): a rebase is made on it
@@ -434,11 +435,24 @@ func (s *Shared) beatWait() time.Duration {
 
 // Beat sends one heartbeat now: the generation, this instance's safe point and info, and the members' safe
 // points (MinSafe). Run sends one every 5 s; the reconciler's pass sends one just before it.
+//
+// The first contact (no heartbeat has succeeded yet) is one attempt under one deadline, connect_timeout (sprint
+// 8.1, section 5.13): the beat script and the reads that follow it (INFO memory, the members' settings). The
+// beat's own expiry is a heartbeat failure. A beat that succeeded is a success whatever its reads do: a read
+// that runs out of the deadline was not answered in time by a store that did answer the beat, so it is not
+// counted as a failure of the store, and it is sent again with the next heartbeat.
 func (s *Shared) Beat(ctx context.Context) error {
 	sent := s.clock()
+	wait := s.beatWait()
+	reads := ctx // the context of the reads that follow the beat
+	if !s.everBeat.Load() {
+		var cancel context.CancelFunc
+		reads, cancel = context.WithTimeout(ctx, wait)
+		defer cancel()
+	}
 	keys := []string{s.keys.gen(), s.keys.memSeen(), s.keys.memSafe(), s.keys.memInfo()}
 	args := []string{s.clockArg(), s.o.Instance, strconv.FormatInt(s.safePoint().Unix(), 10), s.o.Info, strconv.FormatInt(s.o.Horizon.Milliseconds(), 10)}
-	rep, err := s.call(ctx, s.beatWait(), true, "heartbeat", "beat", func(ctx context.Context) (Reply, error) {
+	rep, err := s.call(ctx, wait, true, "heartbeat", "beat", func(ctx context.Context) (Reply, error) {
 		return s.o.Conn.Run(ctx, s.scripts["beat"], keys, args)
 	})
 	if err != nil {
@@ -483,6 +497,8 @@ func (s *Shared) Beat(ctx context.Context) error {
 	}
 	first := !s.contacted
 	s.contacted = true
+	readPolicy := !s.policyRead
+	s.policyRead = true // claimed: a concurrent heartbeat does not read it too
 	recheck := s.selfKnown && (!s.checked || b.digests > 1 || s.differing != "")
 	s.checked = true
 	s.mu.Unlock()
@@ -494,22 +510,32 @@ func (s *Shared) Beat(ctx context.Context) error {
 		s.o.Logger.Warn("counter store restarted")
 	}
 	if first {
-		s.firstContact(ctx, b.members)
+		s.o.Logger.Info("counter store ready", "topology", s.o.Topology, "tls", s.o.TLS, "members", b.members)
+	}
+	if readPolicy {
+		s.checkEviction(reads)
 	}
 	if recheck {
-		s.checkSettings(ctx, b.digests)
+		s.checkSettings(reads, b.digests)
 	}
 	return nil
 }
 
-// firstContact writes the line that says the store was reached, and warns when it may evict keys: counters
-// that are evicted are counters that are lost (sprint 8.1, section 5.2).
-func (s *Shared) firstContact(ctx context.Context, members int) {
-	s.o.Logger.Info("counter store ready", "topology", s.o.Topology, "tls", s.o.TLS, "members", members)
+// checkEviction reads the eviction policy once the store was reached, and warns when it may evict keys: counters
+// that are evicted are counters that are lost (sprint 8.1, section 5.2). A read that the store did not answer
+// (a timeout, a connection, an open breaker, the deadline of the first contact) is made again with the next
+// heartbeat; any answer, an error reply included, ends it.
+func (s *Shared) checkEviction(ctx context.Context) {
 	// INFO memory, which the ACL of the guide grants; CONFIG GET it does not.
 	r, err := s.doOp(ctx, "heartbeat", "INFO", "memory")
+	if err != nil && (storeFailure(err) || ctx.Err() != nil) {
+		s.mu.Lock()
+		s.policyRead = false
+		s.mu.Unlock()
+		return
+	}
 	if err != nil || r.Kind != ReplyString {
-		return // nothing is said when the store does not answer
+		return // nothing is said when the store does not tell
 	}
 	for line := range strings.Lines(r.Str) {
 		p, ok := strings.CutPrefix(strings.TrimSpace(line), "maxmemory_policy:")
@@ -522,6 +548,7 @@ func (s *Shared) firstContact(ctx context.Context, members int) {
 // checkSettings compares the installation settings the other members published with this instance's own
 // (sprint 8.1, section 5.14). It warns, once for each difference set, with the names of the keys and the
 // number of members that differ, never a value; the gauge is the number of keys. It never refuses anything.
+// A read that is not answered leaves things as they were: while the digests differ, every heartbeat reads again.
 func (s *Shared) checkSettings(ctx context.Context, digests int) {
 	var names []string
 	differ := 0
