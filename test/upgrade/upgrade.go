@@ -89,6 +89,9 @@ type Procedure struct {
 	Env      []string // the configuration, as environment: the same for both versions
 	Canaries *instance.Canaries
 
+	// OnStop, when set, runs in its own goroutine at the moment the signal goes to the old process.
+	OnStop func()
+
 	Steps     []StepRecord
 	StopSent  time.Time // when SIGTERM went to the old process
 	NewReady  time.Time // when the new process was ready
@@ -148,6 +151,9 @@ func (p *Procedure) Stop(tb testing.TB, old *instance.Process) {
 	tb.Helper()
 	p.step("stop", func() {
 		p.StopSent = time.Now()
+		if p.OnStop != nil {
+			go p.OnStop()
+		}
 		p.OldExited = old.Stop(tb)
 	})
 }
@@ -189,6 +195,9 @@ func (p *Procedure) Replace(tb testing.TB, old *instance.Process) *instance.Proc
 	proc := p.Start(tb)
 	p.step("stop", func() {
 		p.StopSent = time.Now()
+		if p.OnStop != nil {
+			go p.OnStop()
+		}
 		p.OldExited = old.Stop(tb)
 	})
 	return proc

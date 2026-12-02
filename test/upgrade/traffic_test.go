@@ -47,8 +47,21 @@ func runUpgrade(t *testing.T) *upgraded {
 	u := &upgraded{w: w, cross: schemaCrossing(t)}
 	u.proc = &Procedure{Old: w.inst.Bin, New: newBin, DB: w.db, Env: w.env, Canaries: w.inst.Canaries}
 
+	// Tenant c's streams are gated at the provider: they stay in flight until the test lets them go, a moment after
+	// the signal, so that streams are in flight at the signal whatever the speed of the machine (the timed model's
+	// streams last 400 ms, shorter than the time the test takes to notice one).
+	clients := w.clients()
+	for i := range clients {
+		if clients[i].Tenant == "c" {
+			clients[i].Slow = fakeprovider.ModelGatedStream
+		}
+	}
+	u.proc.OnStop = func() {
+		time.Sleep(time.Second) // the signal is delivered and the drain has begun
+		w.up.Release()
+	}
 	tr := traffic.NewTraffic(w.url)
-	tr.Start(w.clients()...)
+	tr.Start(clients...)
 	u.started = time.Now()
 
 	// The previous release serves for a while: tenant b reaches its early quota, streams are in flight.
@@ -68,8 +81,10 @@ func runUpgrade(t *testing.T) *upgraded {
 	u.proc.Check(t)
 	u.dump = u.proc.Backup(t)
 
-	// SIGTERM while a stream is in flight at the provider.
-	testutil.Eventually(t, 30*time.Second, "a call in flight at the provider", func() bool { return w.up.InFlight() > 0 })
+	// SIGTERM while a stream is in flight at the provider: tenant c's gated stream, held until the signal.
+	testutil.Eventually(t, 30*time.Second, "a stream in flight at the provider", func() bool {
+		return w.up.InFlight() > 0
+	})
 	// The procedure follows the pair (section 5.9): stop, migrate, start when the real pair cannot roll (the pin
 	// has no mechanism, or a migration above it declares its own version), the rolling procedure when it can.
 	u.rolling = len(pairs(t)) > 1

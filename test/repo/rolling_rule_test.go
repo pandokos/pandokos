@@ -27,10 +27,25 @@ func pinSchemaVersion(t *testing.T) int {
 		}
 		return n
 	}
-	cmd := exec.Command("git", "ls-tree", "-r", "--name-only", m[1], "internal/store/migrations/sql")
-	cmd.Dir = root(t)
-	if out, err := cmd.Output(); err == nil && count(strings.Split(string(out), "\n")) > 0 {
-		return count(strings.Split(string(out), "\n"))
+	tree := func() int {
+		cmd := exec.Command("git", "ls-tree", "-r", "--name-only", m[1], "internal/store/migrations/sql")
+		cmd.Dir = root(t)
+		if out, err := cmd.Output(); err == nil {
+			return count(strings.Split(string(out), "\n"))
+		}
+		return 0
+	}
+	if n := tree(); n > 0 {
+		return n
+	}
+	// A shallow checkout (CI) does not hold the commit: fetch it, as make previous-binary does.
+	fetch := exec.Command("git", "fetch", "--quiet", "--depth=1", "origin", m[1])
+	fetch.Dir = root(t)
+	if out, err := fetch.CombinedOutput(); err != nil {
+		t.Logf("git fetch of the pin's commit: %v\n%s", err, out)
+	}
+	if n := tree(); n > 0 {
+		return n
 	}
 	files, _ := filepath.Glob(filepath.Join(root(t), "local", "previous", "src", "internal", "store", "migrations", "sql", "*.sql"))
 	if len(files) > 0 {

@@ -140,9 +140,9 @@ func newWorld(t *testing.T) *world {
 	w.proc.Ready(t)
 	w.setInference(w.proc.Inference)
 
-	// The catalogue: the fake provider is the endpoint of openai, with the two models the traffic uses.
+	// The catalogue: the fake provider is the endpoint of openai, with the models the traffic uses.
 	w.cli(w.admin, "endpoint", "update", "--base-url", w.up.URL(), "--private", "openai", "default")
-	for _, model := range []string{fakeprovider.ModelBasic, fakeprovider.ModelTimed} {
+	for _, model := range []string{fakeprovider.ModelBasic, fakeprovider.ModelTimed, fakeprovider.ModelGatedStream} {
 		w.cli(w.admin, "model", "create", "--availability", "all", "openai/"+model)
 	}
 	for _, name := range []string{"a", "b", "c"} {

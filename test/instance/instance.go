@@ -112,9 +112,31 @@ func NextIncompatible(tb testing.TB) Binary {
 	return built2(tb, "next-incompatible", "make next-binary NEXT=incompatible")
 }
 
+var nextBuild sync.Mutex
+
+// built2 returns the build of local/<dir>; when it is absent it makes it (target, one process at a time), so
+// that no job has to remember to: the build is this tree plus one migration and takes a few seconds.
 func built2(tb testing.TB, dir, target string) Binary {
 	tb.Helper()
-	path := filepath.Join(testutil.RepoRoot(tb), "local", dir, "pandokos")
+	root := testutil.RepoRoot(tb)
+	path := filepath.Join(root, "local", dir, "pandokos")
+	// One builder at a time across the test processes of "go test ./...": the others wait and find it made.
+	nextBuild.Lock()
+	defer nextBuild.Unlock()
+	_ = os.MkdirAll(filepath.Join(root, "local"), 0o750)
+	if lock, lerr := os.OpenFile(filepath.Join(root, "local", ".next-build.lock"), os.O_CREATE|os.O_RDWR, 0o600); lerr == nil {
+		defer lock.Close()
+		if syscall.Flock(int(lock.Fd()), syscall.LOCK_EX) == nil {
+			defer func() { _ = syscall.Flock(int(lock.Fd()), syscall.LOCK_UN) }()
+		}
+	}
+	if _, err := os.Stat(path); err != nil {
+		cmd := exec.Command("sh", "-c", target)
+		cmd.Dir = root
+		if out, berr := cmd.CombinedOutput(); berr != nil {
+			tb.Fatalf("the %s build is not made (%v) and %s failed: %v\n%s", dir, err, target, berr, out)
+		}
+	}
 	if _, err := os.Stat(path); err != nil {
 		tb.Fatalf("the %s build is not made (%v): run %s", dir, err, target)
 	}
