@@ -4,13 +4,16 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"log/slog"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -51,6 +54,9 @@ type Options struct {
 	// would have required (Authenticator, Catalogue, Credentials, Recorder, Tracer, Admin, Egress) is then
 	// optional.
 	NoInference, NoAdmin bool
+	// CallerClosesHealth leaves the health listener open when Serve returns: the caller flushes, then calls
+	// CloseHealth (the health listener closes last, sprint 8.2, section 5.3). False: Serve closes it.
+	CallerClosesHealth bool
 	// HealthMetricsHandler serves GET /metrics on the health listener (Config.Listeners.Health), behind its
 	// bearer token; nil: that path answers 404. The listener itself exists when Listeners.Health.Address is set.
 	HealthMetricsHandler http.Handler
@@ -81,7 +87,13 @@ type Server struct {
 
 	metrics     http.Handler          // the scrape handler; nil: no route
 	metricsAuth gateway.Authenticator // authenticates a scrape
-	inf, adm    *listener
+	inf, adm    *listener             // nil for a role the process does not have
+	hlt         *listener             // nil while listeners.health.address is empty
+
+	healthMetrics http.Handler // GET /metrics on the health listener
+	healthToken   *[sha256.Size]byte
+	callerCloses  bool
+	listening     bool
 
 	baseCtx    context.Context
 	cancelBase context.CancelCauseFunc
@@ -95,26 +107,63 @@ func New(o Options) (*Server, error) {
 		return nil, errors.New("server: Config is required")
 	case o.Logger == nil:
 		return nil, errors.New("server: Logger is required")
-	case o.Authenticator == nil:
+	case !o.NoInference && o.Authenticator == nil:
 		return nil, errors.New("server: Authenticator is required")
-	case o.Admin == nil:
+	case !o.NoAdmin && o.Admin == nil:
 		return nil, errors.New("server: Admin is required")
-	case o.Catalogue == nil:
+	case !o.NoInference && o.Catalogue == nil:
 		return nil, errors.New("server: Catalogue is required")
-	case o.Credentials == nil:
+	case !o.NoInference && o.Credentials == nil:
 		return nil, errors.New("server: Credentials is required")
-	case o.Egress == nil:
+	case !o.NoInference && o.Egress == nil:
 		return nil, errors.New("server: Egress is required")
-	case o.Recorder == nil:
+	case !o.NoInference && o.Recorder == nil:
 		return nil, errors.New("server: Recorder is required")
-	case o.Tracer == nil:
+	case !o.NoInference && o.Tracer == nil:
 		return nil, errors.New("server: Tracer is required")
-	case o.MetricsHandler != nil && o.MetricsAuth == nil:
+	case !o.NoAdmin && o.MetricsHandler != nil && o.MetricsAuth == nil:
 		return nil, errors.New("server: MetricsAuth is required with MetricsHandler")
 	}
 	cfg, logger := o.Config, o.Logger
-	s := &Server{cfg: cfg, logger: logger, health: health.New(logger), admin: o.Admin, egress: o.Egress, metrics: o.MetricsHandler, metricsAuth: o.MetricsAuth}
+	s := &Server{cfg: cfg, logger: logger, health: health.New(logger), admin: o.Admin, egress: o.Egress, metrics: o.MetricsHandler, metricsAuth: o.MetricsAuth, callerCloses: o.CallerClosesHealth}
 	s.healthH = s.health.Handler()
+	s.baseCtx, s.cancelBase = context.WithCancelCause(context.Background())
+	errLog := slog.NewLogLogger(logger.Handler(), slog.LevelWarn)
+	base := func(net.Listener) context.Context { return s.baseCtx }
+	if !o.NoInference {
+		if err := s.newInference(o, errLog, base); err != nil {
+			return nil, err
+		}
+	}
+	if !o.NoAdmin {
+		s.newAdmin(errLog, base)
+	}
+	if cfg.Listeners.Health.Address != "" {
+		s.hlt = s.newHealthListener(errLog)
+		if t := cfg.Listeners.Health.MetricsToken; !t.IsZero() {
+			sum := sha256.Sum256([]byte(t.Reveal()))
+			s.healthToken = &sum
+			s.healthMetrics = o.HealthMetricsHandler
+		}
+	}
+	for _, x := range []*listener{s.inf, s.adm} {
+		if x == nil {
+			continue
+		}
+		if c := x.tls.Certificate; c != nil {
+			min := uint16(tls.VersionTLS12)
+			if x.tls.MinVersion == "TLS1.3" {
+				min = tls.VersionTLS13
+			}
+			x.srv.TLSConfig = &tls.Config{Certificates: []tls.Certificate{*c}, MinVersion: min} //nolint:gosec // min is TLS 1.2 or 1.3
+		}
+	}
+	return s, nil
+}
+
+// newInference builds the gateway and the inference listener.
+func (s *Server) newInference(o Options, errLog *log.Logger, base func(net.Listener) context.Context) error {
+	cfg, logger := o.Config, o.Logger
 	gw, err := gateway.New(gateway.Options{
 		Logger:                 logger,
 		Authenticator:          o.Authenticator,
@@ -136,13 +185,10 @@ func New(o Options) (*Server, error) {
 		Metrics:                o.Metrics,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("server: %w", err)
+		return fmt.Errorf("server: %w", err)
 	}
 	s.gw = gw
-	s.baseCtx, s.cancelBase = context.WithCancelCause(context.Background())
-	errLog := slog.NewLogLogger(logger.Handler(), slog.LevelWarn)
-	base := func(net.Listener) context.Context { return s.baseCtx }
-	l, a := cfg.Listeners.Inference, cfg.Listeners.Admin
+	l := cfg.Listeners.Inference
 	s.inf = &listener{name: "inference", tls: &cfg.Listeners.Inference.TLS, srv: &http.Server{
 		Handler:           http.HandlerFunc(s.route),
 		ReadHeaderTimeout: time.Duration(l.ReadHeaderTimeout),
@@ -151,7 +197,13 @@ func New(o Options) (*Server, error) {
 		ErrorLog:          errLog,
 		BaseContext:       base,
 	}}
-	s.adm = &listener{name: "admin", tls: &cfg.Listeners.Admin.TLS, srv: &http.Server{
+	return nil
+}
+
+// newAdmin builds the administration listener.
+func (s *Server) newAdmin(errLog *log.Logger, base func(net.Listener) context.Context) {
+	a := s.cfg.Listeners.Admin
+	s.adm = &listener{name: "admin", tls: &s.cfg.Listeners.Admin.TLS, srv: &http.Server{
 		Handler:           http.HandlerFunc(s.routeAdmin),
 		ReadHeaderTimeout: time.Duration(a.ReadHeaderTimeout),
 		ReadTimeout:       30 * time.Second,
@@ -161,57 +213,49 @@ func New(o Options) (*Server, error) {
 		ErrorLog:          errLog,
 		BaseContext:       base,
 	}}
-	for _, x := range []*listener{s.inf, s.adm} {
-		if c := x.tls.Certificate; c != nil {
-			min := uint16(tls.VersionTLS12)
-			if x.tls.MinVersion == "TLS1.3" {
-				min = tls.VersionTLS13
-			}
-			x.srv.TLSConfig = &tls.Config{Certificates: []tls.Certificate{*c}, MinVersion: min} //nolint:gosec // min is TLS 1.2 or 1.3
-		}
-	}
-	return s, nil
 }
 
 // Health returns the health state, so that callers can add checks before Serve.
 func (s *Server) Health() *health.State { return s.health }
 
-// Listen binds the inference listener and then the admin listener. If the second fails the first
-// is closed. After it returns, InferenceAddr and AdminAddr are valid.
+// Listen binds the listeners the process has: inference, then administration, then health. If one fails the
+// ones already bound are closed. After it returns, InferenceAddr, AdminAddr and HealthAddr are valid.
 func (s *Server) Listen() error {
+	var bound []*listener
 	for _, x := range []struct {
 		l    *listener
 		addr string
-	}{{s.inf, s.cfg.Listeners.Inference.Address}, {s.adm, s.cfg.Listeners.Admin.Address}} {
+	}{{s.inf, s.cfg.Listeners.Inference.Address}, {s.adm, s.cfg.Listeners.Admin.Address}, {s.hlt, s.cfg.Listeners.Health.Address}} {
+		if x.l == nil {
+			continue
+		}
 		ln, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", x.addr)
 		if err != nil {
-			if s.inf.ln != nil && x.l == s.adm {
-				_ = s.inf.ln.Close()
-				s.inf.ln = nil
+			for _, b := range bound {
+				_ = b.ln.Close()
+				b.ln = nil
 			}
 			return fmt.Errorf("listen on the %s address: %w", x.l.name, err)
 		}
 		x.l.ln = ln
-		s.logger.Info("listening", "listener", x.l.name, "address", ln.Addr().String(), "tls", x.l.tls.Certificate != nil)
+		bound = append(bound, x.l)
+		s.logger.Info("listening", "listener", x.l.name, "address", ln.Addr().String(), "tls", x.l.tls != nil && x.l.tls.Certificate != nil)
 	}
+	s.listening = true
 	return nil
 }
 
 // InferenceAddr returns the bound address of the inference listener.
 func (s *Server) InferenceAddr() net.Addr {
-	if s.inf.ln == nil {
+	if s.inf == nil || s.inf.ln == nil {
 		return nil
 	}
 	return s.inf.ln.Addr()
 }
 
-// HealthAddr returns the bound address of the health listener (sprint 8.2, section 5.3); nil while it is off.
-// Part C of sprint 8.2 fills this in.
-func (s *Server) HealthAddr() net.Addr { return nil }
-
 // AdminAddr returns the bound address of the admin listener.
 func (s *Server) AdminAddr() net.Addr {
-	if s.adm.ln == nil {
+	if s.adm == nil || s.adm.ln == nil {
 		return nil
 	}
 	return s.adm.ln.Addr()
@@ -363,33 +407,58 @@ func logMethod(m string) string {
 	return "OTHER"
 }
 
-// Serve serves both listeners until ctx is done, then shuts down: readiness goes down, in-flight
-// requests drain up to the configured deadline, and what remains is cancelled. It returns nil
-// after a shutdown caused by ctx, and an error if either server fails for another reason.
+// Serve serves the listeners until ctx is done, then shuts down: readiness goes down, in-flight
+// requests drain up to the configured deadline, and what remains is cancelled. A process without a traffic
+// listener waits for ctx. The health listener closes last (CloseHealth, when the caller flushes after Serve).
+// It returns nil after a shutdown caused by ctx, and an error if a server fails for another reason.
 func (s *Server) Serve(ctx context.Context) error {
-	if s.inf.ln == nil || s.adm.ln == nil {
+	if !s.listening {
 		return errors.New("server: Serve called before Listen")
 	}
 	s.health.SetStarted()
-	errc := make(chan error, 2)
+	traffic := make([]*listener, 0, 2)
+	for _, l := range []*listener{s.inf, s.adm} {
+		if l != nil {
+			traffic = append(traffic, l)
+		}
+	}
+	all := traffic
+	if s.hlt != nil {
+		all = append(slices.Clone(traffic), s.hlt)
+	}
+	type ended struct {
+		l   *listener
+		err error
+	}
+	errc := make(chan ended, len(all))
 	serveOne := func(l *listener) {
 		if l.srv.TLSConfig != nil {
-			errc <- l.srv.ServeTLS(l.ln, "", "")
+			errc <- ended{l, l.srv.ServeTLS(l.ln, "", "")}
 			return
 		}
-		errc <- l.srv.Serve(l.ln)
+		errc <- ended{l, l.srv.Serve(l.ln)}
 	}
-	go serveOne(s.inf)
-	go serveOne(s.adm)
+	for _, l := range all {
+		go serveOne(l)
+	}
 
 	var failure error
-	remaining := 2
-	select {
-	case err := <-errc:
+	// remaining counts the servers whose end Serve waits for: the health listener's only when Serve closes it.
+	remaining := len(all)
+	if s.callerCloses && s.hlt != nil {
 		remaining--
-		if err != nil && !errors.Is(err, http.ErrServerClosed) {
-			failure = fmt.Errorf("serve: %w", err)
+	}
+	note := func(e ended) {
+		if e.l != s.hlt || !s.callerCloses {
+			remaining--
 		}
+		if e.err != nil && !errors.Is(e.err, http.ErrServerClosed) && failure == nil {
+			failure = fmt.Errorf("serve: %w", e.err)
+		}
+	}
+	select {
+	case e := <-errc:
+		note(e)
 	case <-ctx.Done():
 	}
 
@@ -404,12 +473,9 @@ func (s *Server) Serve(ctx context.Context) error {
 		t := time.NewTimer(delay)
 		select {
 		case <-t.C:
-		case err := <-errc:
+		case e := <-errc:
 			t.Stop()
-			remaining--
-			if err != nil && !errors.Is(err, http.ErrServerClosed) && failure == nil {
-				failure = fmt.Errorf("serve: %w", err)
-			}
+			note(e)
 		}
 	}
 
@@ -417,7 +483,7 @@ func (s *Server) Serve(ctx context.Context) error {
 	defer cancel()
 	var forced atomic.Bool
 	var wg sync.WaitGroup
-	for _, l := range []*listener{s.inf, s.adm} {
+	for _, l := range traffic {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -429,8 +495,9 @@ func (s *Server) Serve(ctx context.Context) error {
 	wg.Wait()
 	if forced.Load() {
 		s.cancelBase(gateway.ErrShutdown)
-		_ = s.inf.srv.Close()
-		_ = s.adm.srv.Close()
+		for _, l := range traffic {
+			_ = l.srv.Close()
+		}
 		// Close does not wait for handlers: a cancelled handler still records its request, and
 		// the ledger is closed after Serve returns, so wait for them (bounded).
 		for deadline := time.Now().Add(handlerWait); s.handlers.Load() > 0 && time.Now().Before(deadline); {
@@ -439,12 +506,15 @@ func (s *Server) Serve(ctx context.Context) error {
 	} else {
 		s.cancelBase(nil)
 	}
-	for ; remaining > 0; remaining-- {
-		if err := <-errc; err != nil && !errors.Is(err, http.ErrServerClosed) && failure == nil {
-			failure = fmt.Errorf("serve: %w", err)
-		}
+	if !s.callerCloses {
+		s.CloseHealth()
 	}
-	s.egress.CloseIdleConnections()
+	for remaining > 0 {
+		note(<-errc)
+	}
+	if s.egress != nil {
+		s.egress.CloseIdleConnections()
+	}
 
 	level := slog.LevelInfo
 	if forced.Load() {
