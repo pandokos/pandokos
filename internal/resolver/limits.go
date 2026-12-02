@@ -179,6 +179,12 @@ func errorClass(err error) string {
 		return "canceled"
 	case errors.Is(err, limits.ErrNotLoaded):
 		return "not_loaded"
+	case errors.Is(err, limits.ErrNoWorker):
+		return "no_worker"
+	case errors.Is(err, limits.ErrLoadTimeout):
+		return "load_timeout"
+	case errors.Is(err, limits.ErrLoadQueueFull):
+		return "load_queue_full"
 	case errors.Is(err, limits.ErrStoreUnavailable):
 		return "store"
 	}

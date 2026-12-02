@@ -11,9 +11,9 @@ import (
 //go:embed lua/*.lua
 var luaFiles embed.FS
 
-// ScriptNames are the nine scripts, in the order of the table of section 5.4.
+// ScriptNames are the ten scripts, in the order of the table of section 5.4 and loadreq (sprint 8.2, section 5.6).
 func ScriptNames() []string {
-	return []string{"reserve", "settle", "install", "foldbegin", "foldapply", "foldend", "rebase", "beat", "leave"}
+	return []string{"reserve", "settle", "install", "foldbegin", "foldapply", "foldend", "rebase", "beat", "leave", "loadreq"}
 }
 
 // ScriptSource returns the text of the script called name, or false when there is none.

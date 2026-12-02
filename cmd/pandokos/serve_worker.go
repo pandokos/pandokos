@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/pandokos/pandokos/internal/buildinfo"
@@ -11,6 +12,7 @@ import (
 	"github.com/pandokos/pandokos/internal/limits"
 	"github.com/pandokos/pandokos/internal/outbox"
 	"github.com/pandokos/pandokos/internal/reports"
+	"github.com/pandokos/pandokos/internal/valkey/limitsadapter"
 	"github.com/pandokos/pandokos/internal/vault"
 )
 
@@ -25,6 +27,7 @@ type workerParts struct {
 	eventRelay   *outbox.Relay
 	eventJanitor *outbox.Janitor
 	refresher    *catalog.Refresher // nil while pricing.refresh.enabled is false
+	loadServer   *limits.LoadServer // nil with limits.store.kind memory
 }
 
 // setupWorker builds the worker's components. It runs after the counter store, which the reconciler reads.
@@ -38,7 +41,10 @@ func (p *process) setupWorker() error {
 		Interval: time.Duration(cfg.Limits.ReconcileInterval), Logger: logger,
 	}
 	if p.counters != nil {
-		reconcilerOpts.Store, reconcilerOpts.MinSafe = p.counters.fallback, p.counters.shared.MinSafe
+		reconcilerOpts.Store, reconcilerOpts.MinSafe = limits.PeriodStore(p.counters.shared), p.counters.shared.MinSafe
+		if p.counters.fallback != nil {
+			reconcilerOpts.Store = p.counters.fallback
+		}
 	}
 	var err error
 	if p.reconciler, err = limits.NewReconciler(reconcilerOpts); err != nil {
@@ -74,6 +80,17 @@ func (p *process) setupWorker() error {
 			DB: db, Logger: logger, URL: cfg.Pricing.Refresh.ParsedURL.String(),
 			Interval: time.Duration(cfg.Pricing.Refresh.Interval), FirstDelay: refreshStartDelay(p.environ),
 			Fetch: p.fetchPrices,
+		}
+	}
+	if p.counters != nil {
+		popper, ok := limitsadapter.Scripter(p.counters.client).(limits.BlockingPopper)
+		if !ok {
+			return errors.New("the adapter of the counter store cannot pop a list")
+		}
+		if w.loadServer, err = limits.NewLoadServer(limits.LoadServerOptions{
+			Store: p.counters.shared, Queue: popper, Reconciler: p.reconciler, Logger: logger, Observe: p.counters.observer.LoadServed,
+		}); err != nil {
+			return err
 		}
 	}
 	p.sources.Events = eventsSource(w.eventRelay, w.eventJanitor)
@@ -114,6 +131,9 @@ func (p *process) startWorker() {
 	logger.Info("tenant deletion ready", "grace_period", time.Duration(cfg.TenantDeletion.GracePeriod).String(), "interval", time.Duration(cfg.TenantDeletion.Interval).String())
 	p.run(jobWorker, "Tenant deletion", w.deleter.Run)
 	p.run(jobWorker, "Limit reconciler", p.reconciler.Run)
+	if w.loadServer != nil {
+		p.run(jobWorker, "Counter load server", w.loadServer.Run)
+	}
 	if w.refresher != nil {
 		p.run(jobWorker, "Price refresh", w.refresher.Run)
 	}

@@ -111,10 +111,17 @@ func (p *process) finishGateway() error {
 		limitsOpts.Reconciler = p.reconciler
 	}
 	if p.counters != nil {
-		// The reconciler loads into the shared store through the fallback, which serves from this instance's own
-		// counters, with what it last read, while the store is unreachable and the policy allows it.
+		// The loader loads into the shared store through the fallback, which serves from this instance's own
+		// counters, with what it last read, while the store is unreachable and the policy allows it. With the
+		// worker role it is the reconciler; without, it asks a worker through the counter store (section 5.6).
 		if p.reconciler != nil {
 			p.counters.fallback.SetReconciler(p.reconciler)
+		} else {
+			remote, err := limits.NewRemote(limits.RemoteOptions{Store: p.counters.shared, Logger: logger, Observe: p.counters.observer.LoadWait})
+			if err != nil {
+				return err
+			}
+			p.counters.fallback.SetReconciler(remote)
 		}
 		limitsOpts.Reconciler, limitsOpts.Degraded = p.counters.fallback, p.counters.fallback.Degraded
 	}

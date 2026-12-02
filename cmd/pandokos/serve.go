@@ -296,7 +296,10 @@ func (p *process) serve(ctx context.Context) int {
 		srv.Health().AddCheck("ledger", p.gw.writer.Ready)
 	}
 	if p.counters != nil {
-		srv.Health().AddCheck("counter-store", p.counters.fallback.Ready)
+		srv.Health().AddCheck("counter-store", p.counters.ready())
+		if gate := p.loaderGate(); gate != nil {
+			srv.Health().AddCheck("counter-loader", gate)
+		}
 		// One attempt (the first heartbeat and its reads), bounded by connect_timeout as a whole, before anything
 		// listens: an unreachable store does not stop the start, the breaker is open and the rules of
 		// limits.on_store_failure apply (sprint 8.1, section 5.13).
@@ -506,12 +509,15 @@ func (p *process) setupCounters() error {
 	}
 	counters, err := newCounterStore(counterStoreOptions{
 		Config: cfg, Logger: p.logger, Events: p.eventSink, Horizon: p.horizon,
-		Pending: p.pending, Instance: telemetry.InstanceID(p.resource),
+		Pending: p.pending, Instance: telemetry.InstanceID(p.resource), Roles: p.roles,
 	})
 	if err != nil {
 		return err
 	}
-	p.counters, p.limitsStore = counters, counters.fallback
+	p.counters = counters
+	if counters.fallback != nil {
+		p.limitsStore = counters.fallback
+	}
 	return nil
 }
 
@@ -523,6 +529,7 @@ func (p *process) registerSources() {
 	if p.counters != nil {
 		s.Store = p.counters.source()
 	}
+	s.Schema = p.schemaSource()
 	if p.tp != nil {
 		s.KeyProvider = keyProviderSource(p.tp)
 	}

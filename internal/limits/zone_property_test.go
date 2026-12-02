@@ -260,6 +260,7 @@ func zoneChangeNeverFrees(t *testing.T, f storeFactory, schedules int) {
 		p.m, stop = f(t, clk)
 		t.Cleanup(stop)
 		led := &fakeLedger{model: p.model, clk: clk}
+		bindLedger(p.m, led, nil) // the worker side of a store pair reads the ledger of the fixture
 		var err error
 		p.rec, err = NewReconciler(ReconcilerOptions{Store: p.m, Ledger: led, Horizon: testHorizon, Interval: testInterval, Logger: quietLogger(), Now: clk.now})
 		if err != nil {

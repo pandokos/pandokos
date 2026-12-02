@@ -82,6 +82,7 @@ const (
 	statusStale          = 4 // a compare-and-set did not match
 	statusBeforeCut      = 5 // the request starts before the cut
 	statusLeaseHeld      = 6 // the lease is held by another instance
+	statusQueueFull      = 7 // the queue of load requests is full (loadreq)
 )
 
 // Local adapts the in-process counters to PeriodStore: no call fails, and no counter has a cut of its own.

@@ -112,7 +112,7 @@ line or an error.
 The reference's `setup.sh` writes this user (the password's SHA-256 in the ACL file, never the password):
 
 ```
-ACL SETUSER pandokos on '#<sha256 of the password>' '~pandokos:*' resetchannels -@all +evalsha +eval +script|load +time +info +ping +hello +auth +client|setinfo +client|setname +get +exists +ttl +pttl +set +del +unlink +expire +pexpire +pexpireat +hget +hmget +hgetall +hset +hdel +hlen +hincrby +zadd +zrem +zcard +zrange +zrangebyscore +zremrangebyscore +zscore +sadd +srem +scard +smembers +sismember
+ACL SETUSER pandokos on '#<sha256 of the password>' '~pandokos:*' resetchannels -@all +evalsha +eval +script|load +time +info +ping +hello +auth +client|setinfo +client|setname +get +exists +ttl +pttl +set +del +unlink +expire +pexpire +pexpireat +hget +hmget +hgetall +hset +hdel +hlen +hincrby +zadd +zrem +zcard +zrange +zrangebyscore +zremrangebyscore +zscore +sadd +srem +scard +smembers +sismember +rpush +lpop +blpop +llen
 ```
 
 `~pandokos:*` is the key pattern of the default `limits.store.valkey.key_prefix`; change both together. The default

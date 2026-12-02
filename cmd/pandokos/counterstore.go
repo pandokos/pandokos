@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -25,7 +26,7 @@ import (
 type counterStore struct {
 	client   *valkey.Client
 	shared   *limits.Shared
-	fallback *limits.Fallback
+	fallback *limits.Fallback // nil in a process without the gateway role
 	observer *storeObserver
 	connect  time.Duration
 }
@@ -41,6 +42,13 @@ var _ limits.StoreObserver = (*storeObserver)(nil)
 func (o *storeObserver) StoreCall(operation, result string, d time.Duration) {
 	o.m.Load().ObserveStoreCall(operation, result, d)
 }
+
+// LoadWait and LoadServed record the load across processes (M72, M73).
+func (o *storeObserver) LoadWait(result string, d time.Duration) {
+	o.m.Load().ObserveLoadWait(result, d)
+}
+func (o *storeObserver) LoadServed(result string) { o.m.Load().ObserveLoadServed(result) }
+
 func (o *storeObserver) StoreMode(to string)         { o.m.Load().ObserveStoreMode(to) }
 func (o *storeObserver) StoreGeneration()            { o.m.Load().ObserveStoreGeneration() }
 func (o *storeObserver) StoreDeferred(result string) { o.m.Load().ObserveStoreDeferred(result) }
@@ -53,6 +61,7 @@ type counterStoreOptions struct {
 	Horizon  time.Duration
 	Pending  func() (time.Time, bool)
 	Instance string // the resource's service.instance.id
+	Roles    config.Roles
 }
 
 // newCounterStore builds the client, the shared store and the fallback. It does not dial: the first call does.
@@ -82,6 +91,7 @@ func newCounterStore(o counterStoreOptions) (*counterStore, error) {
 	obs := &storeObserver{}
 	shared, err := limits.NewShared(limits.SharedOptions{
 		Conn: limitsadapter.Scripter(client), Prefix: v.KeyPrefix + ":1", Instance: o.Instance,
+		Roles:  roleLetters(o.Config, o.Roles),
 		Logger: o.Logger, Events: o.Events, Horizon: o.Horizon, Timeout: time.Duration(v.Timeout), ConnectTimeout: time.Duration(v.ConnectTimeout),
 		Info:    limits.EncodeMemberInfo(buildinfo.Version, config.FingerprintDigest(fingerprint), fingerprint),
 		Pending: o.Pending, Observer: obs, OnStoreFailure: o.Config.Limits.OnStoreFailure,
@@ -91,14 +101,32 @@ func newCounterStore(o counterStoreOptions) (*counterStore, error) {
 		client.Close()
 		return nil, err
 	}
-	fallback, err := limits.NewFallback(limits.FallbackOptions{
+	cs := &counterStore{client: client, shared: shared, observer: obs, connect: time.Duration(v.ConnectTimeout)}
+	if !o.Roles.Has(config.RoleGateway) {
+		// A worker alone serves no request: it has no per-instance counters to fall back on, and with the store
+		// unreachable its loops wait (sprint 8.2, section 5.6).
+		return cs, nil
+	}
+	cs.fallback, err = limits.NewFallback(limits.FallbackOptions{
 		Shared: shared, Logger: o.Logger, Events: o.Events, Horizon: o.Horizon, Allow: o.Config.Limits.OnStoreFailure == "allow",
 	})
 	if err != nil {
 		client.Close()
 		return nil, err
 	}
-	return &counterStore{client: client, shared: shared, fallback: fallback, observer: obs, connect: time.Duration(v.ConnectTimeout)}, nil
+	return cs, nil
+}
+
+// roleLetters are the roles of the process as the member registry of the counter store knows them.
+func roleLetters(_ *config.Config, r config.Roles) string {
+	s := ""
+	if r.Has(config.RoleGateway) {
+		s += "g"
+	}
+	if r.Has(config.RoleWorker) {
+		s += "w"
+	}
+	return s
 }
 
 // connectOnce makes the one attempt that serve makes before it listens, bounded by connect_timeout: the first
@@ -120,11 +148,11 @@ func (c *counterStore) leave(ctx context.Context) {
 	c.client.Close()
 }
 
-// source is the instruments of the store that are read at collection (M65, M68, M69, M71).
+// source is the instruments of the store that are read at collection (M65, M68, M69, M71, M74).
 func (c *counterStore) source() func() telemetry.StoreStats {
 	return func() telemetry.StoreStats {
 		st := c.shared.Stats()
-		return telemetry.StoreStats{Degraded: st.Unreachable, Members: int64(st.Members), ClockSkew: st.ClockSkew, SettingsMismatch: int64(st.SettingsMismatch)}
+		return telemetry.StoreStats{Degraded: st.Unreachable, Members: int64(st.Members), ClockSkew: st.ClockSkew, SettingsMismatch: int64(st.SettingsMismatch), Workers: int64(c.shared.Workers())}
 	}
 }
 
@@ -150,4 +178,45 @@ func valkeyTLS(v config.LimitsStoreValkey) (*tls.Config, error) {
 		return c, nil
 	}
 	return nil, errors.New("counter store: the TLS mode must be verify-full or disable")
+}
+
+// ready is the readiness check "counter-store": the fallback's, or, in a process that has none, the store's.
+func (c *counterStore) ready() func(context.Context) error {
+	if c.fallback != nil {
+		return c.fallback.Ready
+	}
+	return c.shared.Ready
+}
+
+// loaderGate is the check "counter-loader" (sprint 8.2, section 5.4): a gateway without the worker role, whose
+// policy is refuse, is not ready until it has seen a worker; once it has, the check holds. It is a gate at
+// start, not a standing condition: a worker outage must not take the inference API from the tenants it does not
+// concern. Waiting writes "waiting for a worker" every 30 s. Nil when the process needs no gate: it has the
+// worker role, or the policy is allow, which admits what it cannot load.
+func (p *process) loaderGate() func(context.Context) error {
+	if p.counters == nil || !p.roles.Has(config.RoleGateway) || p.roles.Has(config.RoleWorker) || p.cfg.Limits.OnStoreFailure != "refuse" {
+		return nil
+	}
+	var (
+		mu     sync.Mutex
+		seen   bool
+		logged time.Time
+	)
+	began := time.Now()
+	return func(context.Context) error {
+		mu.Lock()
+		defer mu.Unlock()
+		if seen {
+			return nil
+		}
+		if p.counters.shared.Workers() > 0 {
+			seen = true
+			return nil
+		}
+		if now := time.Now(); logged.IsZero() || now.Sub(logged) >= 30*time.Second {
+			logged = now
+			p.logger.Warn("waiting for a worker", "waited_seconds", int64(now.Sub(began).Seconds()))
+		}
+		return errors.New("no worker has been seen yet")
+	}
 }

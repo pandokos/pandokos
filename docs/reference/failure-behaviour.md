@@ -165,6 +165,7 @@ its roles (`serve --role`); a process without the flag has the three roles and s
 | Unlimited-traffic audit | gateway | One row per tenant and day by a unique key | `TestUnlimitedAuditorTwoInstances` |
 | Limit events | gateway | One row per rule, period, kind and percent by a unique key | `TestSharedEvents` |
 | Limit reconciler | worker | Loading leaves an existing counter alone and never installs behind the tenant's cut; the fold and the rebase are compare-and-set per counter, under a lease per tenant | `TestSharedInstallRace`, `TestSharedFoldOnce`, `TestSharedRebase` |
+| Counter load server | worker | Serves the requests of the load queue: a request served twice (two workers, or the gateway's second push) leaves an existing counter alone; an expired or malformed request is dropped | `TestLoadServerTwoWorkers`, `TestLoadServerDrops` |
 | Sweep of expired reservations | worker | A lease; settling is idempotent by reservation ID | `TestSharedExpiry` |
 | In-process counters (`limits.store.kind: memory`): sweep | gateway | Per instance by design: the counters live in the process that reserved them | `TestExpiry` |
 | Counter store: heartbeat and member registry | gateway, worker | Each connected process registers itself; the registry holds one row per instance, expired by age | `TestHeartbeatWait`, `TestMembersAPI` |
