@@ -56,6 +56,24 @@ func (c *Canaries) Scan(tb testing.TB, source string, outputs ...[]byte) {
 	}
 }
 
+// Has reports whether any registered secret is in any of the outputs. It fails nothing: a caller that must not
+// write an output (a log file) withholds it instead.
+func (c *Canaries) Has(outputs ...[]byte) bool {
+	if c == nil {
+		return false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, out := range outputs {
+		for _, s := range c.secrets {
+			if len(s) > 0 && bytes.Contains(out, s) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // Scanned is the number of outputs scanned so far: a test that must prove its outputs were
 // registered compares it with what it expects.
 func (c *Canaries) Scanned() int {

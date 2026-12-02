@@ -3,15 +3,19 @@
 package kind
 
 import (
+	"fmt"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
+
+var probes atomic.Int64
 
 // reachable runs a throwaway pod of the image in the namespace and reports whether a TCP connection to
 // host:port opens within three seconds.
 func (s *site) reachable(namespace, image, host, port string) bool {
 	s.t.Helper()
-	out := s.c.Kubectl("run", "probe", "-n", namespace, "--rm", "-i", "--restart=Never", "--quiet", "--image="+image, "--image-pull-policy=IfNotPresent",
+	out := s.c.Kubectl("run", fmt.Sprintf("probe-%d", probes.Add(1)), "-n", namespace, "--rm", "-i", "--restart=Never", "--quiet", "--image="+image, "--image-pull-policy=IfNotPresent",
 		"--command", "--", "bash", "-c", "if timeout 3 bash -c 'exec 3<>/dev/tcp/"+host+"/"+port+"'; then echo open; else echo closed; fi")
 	return strings.Contains(out, "open") && !strings.Contains(out, "closed")
 }

@@ -14,13 +14,14 @@ import (
 
 // TestChartRollingUpgradeWithTraffic is T-1280: traffic through the ingress with streams, helm upgrade to the
 // next image: the job migrates under traffic and the Deployments roll; no call is partial, a server error,
-// draining or unanswered; the old pods logged the schema ahead; a quota admits exactly its value.
+// draining or unanswered; the old pods logged the schema ahead (their logs are followed from before the upgrade,
+// the pods being gone when it returns); a quota admits exactly its value. Streams are those of the timed model,
+// as in T-1263.
 func TestChartRollingUpgradeWithTraffic(t *testing.T) {
 	s := newSite(t)
 	values := s.values("split", inferenceValues)
 	s.install(values)
 	s.initAndCatalogue(release + "-admin")
-	s.slowStreams()
 	free, quota := s.tenant("free"), s.tenant("quota")
 	const admitted = 12
 	s.cli(quota.Admin, "limit", "create", "--tenant", quota.ID, "--metric", "requests_per_day", "--limit", fmt.Sprint(admitted))
@@ -28,8 +29,8 @@ func TestChartRollingUpgradeWithTraffic(t *testing.T) {
 
 	tr := s.traffic()
 	tr.Start(
-		traffic.Client{Tenant: "free", Key: free.Key, Model: fakeprovider.ModelBasic, Clients: 4, Think: 100 * time.Millisecond},
-		traffic.Client{Tenant: "quota", Key: quota.Key, Model: fakeprovider.ModelBasic, Clients: 1, Think: time.Second},
+		traffic.Client{Tenant: "free", Key: free.Key, Model: fakeprovider.ModelBasic, Slow: fakeprovider.ModelTimed, Clients: 4, Think: 100 * time.Millisecond},
+		traffic.Client{Tenant: "quota", Key: quota.Key, Model: fakeprovider.ModelBasic, Slow: fakeprovider.ModelTimed, Clients: 1, Think: time.Second},
 	)
 	WaitFor(t, 90*time.Second, "complete calls before the upgrade", func() bool { return completes(tr.Outcomes()) >= 20 })
 

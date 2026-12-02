@@ -3,8 +3,10 @@
 package kind
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -14,6 +16,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -47,22 +50,38 @@ type site struct {
 	adminURL string
 	chart    string
 	secrets  []string // every secret value made here, for the canary scans
+
+	followMu sync.Mutex
+	followed bytes.Buffer // the logs of every pod of the release as they were written, including pods since replaced
 }
 
 func (s *site) canary(v string) { s.canaries.Add(v); s.secrets = append(s.secrets, v) }
 
-// hostGateway is the address of the host as the pods see it: the gateway of the Docker network of the node.
+// hostGateway is the address of the host as the pods see it: the gateway of the IPv4 entry of the Docker network
+// of the node; an entry without a Gateway gives the first host address of its subnet.
 func hostGateway(t *testing.T) string {
 	t.Helper()
-	out, err := exec.Command("docker", "network", "inspect", "kind", "-f", "{{(index .IPAM.Config 0).Gateway}}").Output()
+	out, err := exec.Command("docker", "network", "inspect", "kind", "-f", "{{json .IPAM.Config}}").Output()
 	if err != nil {
 		t.Fatalf("docker network inspect kind: %v", err)
 	}
-	gw := strings.TrimSpace(string(out))
-	if net.ParseIP(gw) == nil {
-		t.Fatalf("the gateway of the kind network is %q", gw)
+	var cfg []struct{ Subnet, Gateway string }
+	if err := json.Unmarshal(out, &cfg); err != nil {
+		t.Fatalf("the IPAM config of the kind network is not JSON: %v\n%s", err, out)
 	}
-	return gw
+	for _, e := range cfg {
+		if ip := net.ParseIP(e.Gateway); ip != nil && ip.To4() != nil {
+			return e.Gateway
+		}
+	}
+	for _, e := range cfg {
+		if _, n, err := net.ParseCIDR(e.Subnet); err == nil && n.IP.To4() != nil {
+			ip := n.IP.To4()
+			return net.IPv4(ip[0], ip[1], ip[2], ip[3]+1).String()
+		}
+	}
+	t.Fatalf("the kind network has no IPv4 gateway or subnet; IPAM config: %s", out)
+	return ""
 }
 
 // newSite makes a cluster, the prerequisites, the ingress controller and the secrets of the chart, and
@@ -72,11 +91,13 @@ func newSite(t *testing.T) *site {
 	c := New(t)
 	ns := c.Namespace(t)
 	s := &site{t: t, c: c, ns: ns, canaries: &instance.Canaries{}, chart: filepath.Join(testutil.RepoRoot(t), "deploy", "helm", "pandokos")}
+	c.Canaries = s.canaries
 	s.svc = c.Prerequisites(t, ns)
 	for _, p := range s.svc.Passwords {
 		s.canary(p)
 	}
 	c.Ingress(t)
+	s.followLogs()
 	s.fake = fakeprovider.NewOn(t, "0.0.0.0:0")
 	s.bin = instance.Build(t).WithCanaries(s.canaries)
 
@@ -235,7 +256,9 @@ func (s *site) initAndCatalogue(adminDeploy string) {
 	s.platform = file
 	s.adminURL = s.forward(s.ns, "svc/"+release+"-admin", 8081)
 	s.cli(s.platform, "endpoint", "update", "--base-url", fmt.Sprintf("http://%s:%d", hostGateway(s.t), s.fake.Port()), "--private", "openai", "default")
-	s.cli(s.platform, "model", "create", "--availability", "all", "openai/"+fakeprovider.ModelBasic)
+	for _, m := range []string{fakeprovider.ModelBasic, fakeprovider.ModelTimed} {
+		s.cli(s.platform, "model", "create", "--availability", "all", "openai/"+m)
+	}
 }
 
 // cli runs a command of the command line of this tree against the administration Service.
@@ -259,7 +282,19 @@ func (s *site) tenant(name string) *fixture.Tenant {
 // of the URL: the Host header and the TLS server name carry the routing.
 func (s *site) ingressClient() (*http.Client, string) {
 	s.t.Helper()
-	addr := s.forward("traefik", "svc/traefik", 80)
+	// The controller publishes port 80 on the node (hostPort): the node's address on the kind network is the way in.
+	// Where that address is not reachable from here, a port-forward to the Service is.
+	addr := ""
+	if ip := s.c.NodeAddress(); ip != "" {
+		if cn, err := net.DialTimeout("tcp", ip+":80", 3*time.Second); err == nil {
+			_ = cn.Close()
+			addr = ip + ":80"
+		}
+	}
+	if addr == "" {
+		s.t.Log("the node's published port 80 is not reachable from here: the ingress controller is reached by port-forward")
+		addr = s.forward("traefik", "svc/traefik", 80)
+	}
 	tr := &http.Transport{
 		DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
 			return (&net.Dialer{}).DialContext(ctx, network, addr)
@@ -278,11 +313,63 @@ func (s *site) traffic() *traffic.Traffic {
 	return tr
 }
 
-// logs returns the logs of every pod of the namespace (every container, previous ones too).
+// logs returns the logs of every pod of the release: those followed from the pod's start, so that the pods a
+// rolling upgrade replaced are in them, and those of the pods that exist now (every container).
 func (s *site) logs() []byte {
 	s.t.Helper()
 	out, _ := s.c.run("", "kubectl", "logs", "-n", s.ns, "--all-containers", "--prefix", "--ignore-errors", "--tail=-1", "-l", "app.kubernetes.io/instance="+release)
-	return []byte(out)
+	s.followMu.Lock()
+	defer s.followMu.Unlock()
+	return append(bytes.Clone(s.followed.Bytes()), out...)
+}
+
+// followLogs follows (kubectl logs -f) every pod of the release from the moment it runs until it ends, for the
+// whole test: a pod that a rolling upgrade replaces is gone when the upgrade returns, and its logs are what
+// tells that it saw the schema ahead.
+func (s *site) followLogs() {
+	ctx, cancel := context.WithCancel(context.Background())
+	var wg sync.WaitGroup
+	s.t.Cleanup(func() { cancel(); wg.Wait() })
+	started := map[string]bool{}
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for {
+			out, _ := s.c.run("", "kubectl", "get", "pods", "-n", s.ns, "-l", "app.kubernetes.io/instance="+release,
+				"-o", `jsonpath={range .items[*]}{.metadata.name}={.status.phase}{"\n"}{end}`)
+			for _, l := range strings.Fields(out) {
+				name, phase, _ := strings.Cut(l, "=")
+				if started[name] || phase == "Pending" || phase == "" {
+					continue
+				}
+				started[name] = true
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					cmd := exec.CommandContext(ctx, filepath.Join(s.c.Tools, "kubectl"), "logs", "-f", "-n", s.ns, name, "--all-containers", "--prefix", "--tail=-1")
+					cmd.Env = append(os.Environ(), "KUBECONFIG="+s.c.Kubeconfig)
+					cmd.Stdout = &lockedWriter{mu: &s.followMu, w: &s.followed}
+					_ = cmd.Run()
+				}()
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(500 * time.Millisecond):
+			}
+		}
+	}()
+}
+
+type lockedWriter struct {
+	mu *sync.Mutex
+	w  *bytes.Buffer
+}
+
+func (l *lockedWriter) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.w.Write(p)
 }
 
 // inferenceValues puts the inference API behind the ingress. The Service's annotation tells Traefik to speak
@@ -349,6 +436,10 @@ func (s *site) smoke(deploys []string, gateway, admin string, withWorker bool) *
 	s.t.Helper()
 	s.initAndCatalogue(admin)
 	tn := s.tenant("a")
+	if withWorker {
+		// A period limit makes the gateway ask a worker to load its counters: the worker's job is the evidence.
+		s.cli(tn.Admin, "limit", "create", "--tenant", tn.ID, "--metric", "requests_per_day", "--limit", "1000000")
+	}
 	cl, base := s.ingressClient()
 	call := func(stream bool) {
 		body := `{"model":"fake-basic","messages":[{"role":"user","content":"call"}]}`
@@ -388,6 +479,12 @@ func (s *site) smoke(deploys []string, gateway, admin string, withWorker bool) *
 		if !regexp.MustCompile(`(?m)^pandokos_limits_workers(\{[^}]*\})? [1-9]`).MatchString(m) {
 			s.t.Errorf("the gateway sees no worker (pandokos_limits_workers):\n%s", grepLines(m, "limits_workers"))
 		}
+		// A worker's job: it served the load request the period limit caused.
+		var wm string
+		WaitFor(s.t, 30*time.Second, "the worker to have served a counter load", func() bool {
+			wm = s.scrape(release + "-worker")
+			return regexp.MustCompile(`(?m)^pandokos_limits_load_served_total(\{[^}]*\})? [1-9]`).MatchString(wm)
+		})
 	}
 	return tn
 }
@@ -400,26 +497,6 @@ func grepLines(text, sub string) string {
 		}
 	}
 	return strings.Join(out, "\n")
-}
-
-// slowStreams makes every stream of the fake provider last: an event every 400 ms, so a stream of the basic
-// answer lasts several seconds. It runs until the test ends.
-func (s *site) slowStreams() {
-	s.fake.GateEachEvent()
-	done := make(chan struct{})
-	s.t.Cleanup(func() { close(done) })
-	go func() {
-		tick := time.NewTicker(400 * time.Millisecond)
-		defer tick.Stop()
-		for {
-			select {
-			case <-done:
-				return
-			case <-tick.C:
-				s.fake.Advance()
-			}
-		}
-	}()
 }
 
 // pods returns the names of the pods of the namespace that carry the selector.

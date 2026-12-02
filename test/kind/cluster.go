@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pandokos/pandokos/test/instance"
 	"github.com/pandokos/pandokos/test/testcert"
 	"github.com/pandokos/pandokos/test/testutil"
 )
@@ -72,6 +73,8 @@ type Cluster struct {
 	Tools      string // local/tools
 	dir        string
 	namespaces []string
+	// Canaries, when set, is what the collected logs are scanned for: a log that holds one is withheld.
+	Canaries *instance.Canaries
 }
 
 func randHex(tb testing.TB, n int) string {
@@ -167,7 +170,8 @@ func (c *Cluster) Namespace(tb testing.TB) string {
 
 // collectLogs writes `kubectl logs` of every container of every pod of the test's namespaces, and the
 // events, into PANDOKOS_TEST_KIND_LOGS (the directory CI uploads) when it is set, else into the test's
-// directory. The logs are scanned for canaries by the suite that owns them.
+// directory. Each file is scanned for the canaries first and withheld, with a note that says so, when it holds
+// one: what CI prints afterwards has been scanned.
 func (c *Cluster) collectLogs() {
 	dir := os.Getenv("PANDOKOS_TEST_KIND_LOGS")
 	if dir == "" {
@@ -181,11 +185,19 @@ func (c *Cluster) collectLogs() {
 		}
 		for _, p := range strings.Fields(pods) {
 			out, _ := c.run("", "kubectl", "logs", "-n", ns, p, "--all-containers", "--prefix", "--tail=-1")
-			_ = os.WriteFile(filepath.Join(dir, ns+"-"+strings.ReplaceAll(p, "/", "-")+".log"), []byte(out), 0o600)
+			c.write(filepath.Join(dir, ns+"-"+strings.ReplaceAll(p, "/", "-")+".log"), out)
 		}
 		ev, _ := c.run("", "kubectl", "get", "events", "-n", ns)
-		_ = os.WriteFile(filepath.Join(dir, ns+"-events.txt"), []byte(ev), 0o600)
+		c.write(filepath.Join(dir, ns+"-events.txt"), ev)
 	}
+}
+
+// write stores a collected output, or says that it was withheld when it holds a canary.
+func (c *Cluster) write(file, text string) {
+	if c.Canaries.Has([]byte(text)) {
+		text = "withheld: this output holds a canary (a value the suite made secret); the test that scans it fails\n"
+	}
+	_ = os.WriteFile(file, []byte(text), 0o600)
 }
 
 var reImage = regexp.MustCompile(`(?m)^\s*image:\s*(\S+)`)
@@ -280,12 +292,44 @@ func (c *Cluster) Prerequisites(tb testing.TB, ns string) *Services {
 	c.Kubectl("create", "secret", "generic", s.ValkeyCASecret, "-n", ns, "--from-file=ca.crt="+vCA)
 	vpw := newPassword()
 	c.secret(ns, s.ValkeySecret, map[string]string{"password": vpw})
-	acl := fmt.Sprintf("user default off\nuser %s on #%s ~* resetchannels -@all +@all\n", s.ValkeyUser, sha256Hex(vpw))
+	acl := fmt.Sprintf("user default off\nuser %s on #%s ~* resetchannels -@all %s\n", s.ValkeyUser, sha256Hex(vpw), valkeyCommands(tb))
 	c.secret(ns, "valkey-acl", map[string]string{"users.acl": acl})
 	c.KubectlStdin(valkeyManifest(ComposeImage(tb, "test/valkey/compose.yaml")), "apply", "-n", ns, "-f", "-")
 	c.waitReady(ns, "valkey")
 	s.ValkeyAddress = "valkey." + ns + ".svc:6379"
 	return s
+}
+
+var reACLCommands = regexp.MustCompile(`(?m)^\s*'(\+evalsha [^']*)'`)
+
+// valkeyCommands is the command list of the user of the test server (test/valkey/up.sh), read from the script:
+// the cluster's Valkey runs with the documented ACL and no second copy of it exists.
+func valkeyCommands(tb testing.TB) string {
+	tb.Helper()
+	b, err := os.ReadFile(filepath.Join(testutil.RepoRoot(tb), "test", "valkey", "up.sh"))
+	if err != nil {
+		tb.Fatal(err)
+	}
+	m := reACLCommands.FindSubmatch(b)
+	if m == nil {
+		tb.Fatal("test/valkey/up.sh has no command list for the user of the test server")
+	}
+	return string(m[1])
+}
+
+// NodeAddress is the IPv4 address of the cluster's node on the kind Docker network: the ingress controller's
+// hostPort 80 is published there. "" when it cannot be found.
+func (c *Cluster) NodeAddress() string {
+	out, err := exec.Command("docker", "inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}", c.Name+"-control-plane").Output()
+	if err != nil {
+		return ""
+	}
+	for _, f := range strings.Fields(string(out)) {
+		if ip := net.ParseIP(f); ip != nil && ip.To4() != nil {
+			return f
+		}
+	}
+	return ""
 }
 
 // Ingress applies the ingress controller of the suite, test/kind/ingress/ (Traefik with the image the Compose
