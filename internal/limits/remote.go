@@ -67,7 +67,7 @@ func NewRemote(o RemoteOptions) (*Remote, error) {
 // Ensure makes sure the period counters of ls are loaded, by asking a worker. Nothing to load: it returns at
 // once. No live worker: ErrNoWorker at once. Otherwise one request of a tenant is in flight at a time in this
 // process; the others of the tenant wait for it and, when their own counters are still missing, ask in turn.
-func (r *Remote) Ensure(ctx context.Context, t tenant.ID, ls []Limit) error {
+func (r *Remote) Ensure(ctx context.Context, t tenant.ID, ls []Limit) (rerr error) {
 	began := time.Now()
 	result := "loaded"
 	defer func() {
@@ -84,6 +84,14 @@ func (r *Remote) Ensure(ctx context.Context, t tenant.ID, ls []Limit) error {
 		result = "" // nothing was asked of a worker
 		return nil
 	}
+	asked := needs
+	defer func() {
+		// A load that failed leaves the counters missing: the caller drops those period limits for its request
+		// (Missing) and enforces the rest, and asks no second time.
+		if rerr != nil {
+			r.o.Store.markMissing(asked)
+		}
+	}()
 	for {
 		f, leader := r.join(t)
 		if leader {

@@ -792,6 +792,23 @@ func (s *Shared) noteMissing(ls []Limit, idx []int) {
 	}
 }
 
+// markMissing remembers the period counters of ls as not loaded after a load for them failed, so that Missing
+// returns them and the request goes on without those limits only (sprint 8.2, section 5.6 point 4).
+func (s *Shared) markMissing(ls []Limit) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.missing) > maxMissing {
+		clear(s.missing)
+	}
+	for _, l := range ls {
+		if isPeriod(l.Metric) {
+			k := keyOf(l)
+			s.missing[k] = struct{}{}
+			delete(s.loaded, k)
+		}
+	}
+}
+
 // noteLoaded remembers that the store holds the period counters of ls: a reservation was just counted in them.
 func (s *Shared) noteLoaded(ls []Limit) {
 	period := false

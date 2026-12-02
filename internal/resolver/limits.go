@@ -258,6 +258,7 @@ func (l *Limits) reserve(ctx context.Context, p authz.Principal, e gateway.Limit
 	}
 
 	unverified := false
+	ensureFailed := false
 	hasPeriod := false
 	for _, x := range ls {
 		if _, ok := x.Metric.Period(); ok {
@@ -272,6 +273,7 @@ func (l *Limits) reserve(ctx context.Context, p authz.Principal, e gateway.Limit
 			}
 			l.unavailable(p.TenantID, err)
 			unverified = true
+			ensureFailed = true
 			if ms, ok := l.store.(missingStore); ok {
 				ls = without(ls, ms.Missing(ls))
 			}
@@ -294,9 +296,18 @@ func (l *Limits) reserve(ctx context.Context, p authz.Principal, e gateway.Limit
 	}
 	res, ref, err := l.store.Reserve(ctx, req)
 	if errors.Is(err, limits.ErrNotLoaded) && hasPeriod && l.ensurer != nil && ctx.Err() == nil {
-		// A sweep dropped the counter or the cut between the load and the reservation: load it
-		// again, once, before the failure policy applies.
-		if err = l.ensurer.Ensure(ctx, p.TenantID, ls); err == nil {
+		if ensureFailed {
+			// The load already failed for this request and is not asked a second time: the reply named the
+			// counters still missing; the request goes on without those period limits only.
+			if ms, ok := l.store.(missingStore); ok {
+				if rest := without(ls, ms.Missing(ls)); len(rest) > 0 && len(rest) < len(ls) {
+					req.Limits = rest
+					res, ref, err = l.store.Reserve(ctx, req)
+				}
+			}
+		} else if err = l.ensurer.Ensure(ctx, p.TenantID, ls); err == nil {
+			// A sweep dropped the counter or the cut between the load and the reservation: load it
+			// again, once, before the failure policy applies.
 			res, ref, err = l.store.Reserve(ctx, req)
 		}
 	}
