@@ -1,6 +1,6 @@
 # 0078. The shared counter store
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-01
 
 **Amends** [ADR 0012](0012-limits-and-budget-reservation.md) ("When the counter store is unreachable": the two behaviours
@@ -139,3 +139,4 @@ that every property test describes.
 
 - 2026-12-01: proposed with sprint 8.1.
 - 2026-12-01: point 15 follows [ADR 0080](0080-supported-majors-of-postgresql-and-valkey.md): Valkey 8 (the floor) to 9 (the latest) is supported; the leg on 8 is `test (valkey-floor)`.
+- 2026-12-02: accepted by the maintainer after review.

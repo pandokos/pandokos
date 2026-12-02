@@ -1,6 +1,6 @@
 # 0080. Supported majors of PostgreSQL and Valkey
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-01
 
 **Amends** [ADR 0075](0075-upgrade-policy-and-the-tested-upgrade.md) (point 8: "PostgreSQL 16 or later" now says
@@ -83,3 +83,4 @@ to a directory and a dependency, so one file cannot hold a floor that must not m
 - 2026-12-02: point 6 pins every image by its exact version tag and digest instead of its major tag and digest;
   point 9 added: a pull request that changes the file of a major runs the suite on that major before the merge
   (jobs `changed-majors` and `majors` of `ci.yml`).
+- 2026-12-02: accepted by the maintainer after review.

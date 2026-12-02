@@ -1,6 +1,6 @@
 # 0079. Replicas behind a load balancer
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-01
 
 **Amends** [ADR 0075](0075-upgrade-policy-and-the-tested-upgrade.md) (point 5: "no two versions at once" now allows
@@ -83,3 +83,4 @@ versions may run together. There is no roles key yet; separate processes are the
 ## History
 
 - 2026-12-01: proposed with sprint 8.1.
+- 2026-12-02: accepted by the maintainer after review.

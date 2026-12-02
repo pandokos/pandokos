@@ -83,9 +83,9 @@ A record is *proposed* until the maintainer accepts it, by merging its pull requ
 | [0075](0075-upgrade-policy-and-the-tested-upgrade.md) | Upgrade policy and the tested upgrade | accepted |
 | [0076](0076-the-restore-drill-its-record-and-recovery-after-a-lost-key.md) | The restore drill, its record, and recovery after a lost key | accepted |
 | [0077](0077-an-instance-defined-by-configuration-alone.md) | An instance defined by configuration alone | accepted |
-| [0078](0078-the-shared-counter-store.md) | The shared counter store | proposed |
-| [0079](0079-replicas-behind-a-load-balancer.md) | Replicas behind a load balancer | proposed |
-| [0080](0080-supported-majors-of-postgresql-and-valkey.md) | Supported majors of PostgreSQL and Valkey | proposed |
+| [0078](0078-the-shared-counter-store.md) | The shared counter store | accepted |
+| [0079](0079-replicas-behind-a-load-balancer.md) | Replicas behind a load balancer | accepted |
+| [0080](0080-supported-majors-of-postgresql-and-valkey.md) | Supported majors of PostgreSQL and Valkey | accepted |
 
 ## Questions from SOW 0.1 and where they were decided
 
