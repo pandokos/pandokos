@@ -494,6 +494,8 @@ type PandokosSchemaMigration struct {
 	AppliedAt       time.Time
 	AppliedBy       string
 	PandokosVersion string
+	// Lowest schema version of a binary that may run on a schema including this migration; NULL: none older
+	CompatibleFrom *int32
 }
 
 type PandokosServiceAccount struct {
