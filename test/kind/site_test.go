@@ -239,7 +239,7 @@ func (s *site) forward(namespace, target string, port int) string {
 }
 
 // initAndCatalogue runs init by exec in a pod of the administration role, records the platform key and makes
-// the catalogue (the fake provider on the host as the endpoint of openai, one model).
+// the catalogue (the fake provider on the host as the endpoint of openai, the basic, timed and gated-stream models).
 func (s *site) initAndCatalogue(adminDeploy string) {
 	s.t.Helper()
 	out := s.c.Kubectl("exec", "-n", s.ns, "deploy/"+adminDeploy, "--", "/pandokos", "init")
@@ -256,7 +256,7 @@ func (s *site) initAndCatalogue(adminDeploy string) {
 	s.platform = file
 	s.adminURL = s.forward(s.ns, "svc/"+release+"-admin", 8081)
 	s.cli(s.platform, "endpoint", "update", "--base-url", fmt.Sprintf("http://%s:%d", hostGateway(s.t), s.fake.Port()), "--private", "openai", "default")
-	for _, m := range []string{fakeprovider.ModelBasic, fakeprovider.ModelTimed} {
+	for _, m := range []string{fakeprovider.ModelBasic, fakeprovider.ModelTimed, fakeprovider.ModelGatedStream} {
 		s.cli(s.platform, "model", "create", "--availability", "all", "openai/"+m)
 	}
 }
