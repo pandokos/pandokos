@@ -253,7 +253,6 @@ const emptyFallback = " or on() vector(0)"
 // reason. Every other panel query, without its `or on() vector(0)` fallback, must return a real
 // series. A metric listed here that does answer fails the test, so the list cannot go stale.
 var noDataInTest = map[string]string{
-	"pandokos_sessions_open":      "the gauge is set by the purge round of the sessions, which runs every 5 minutes (with a minute of jitter) and has no configuration key to shorten it",
 	"pandokos_jwks_fetches_total": "an issuer key fetch needs a trusted issuer, and the reference stack has no identity provider to serve a JWKS document over HTTPS",
 }
 
