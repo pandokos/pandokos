@@ -36,7 +36,7 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "pandokos.selectorLabels" (dict "root" . "component" "migrate") | nindent 8 }}
+        {{- include "pandokos.jobSelectorLabels" . | nindent 8 }}
         app.kubernetes.io/version: {{ include "pandokos.version" . | quote }}
     spec:
       restartPolicy: Never

@@ -39,7 +39,8 @@ func TestChartNetworkPolicy(t *testing.T) {
   inferenceFrom:
     - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: traefik}}
   egress:
-    database: [{ipBlock: {cidr: 10.0.0.0/8}}]
+    database: [{to: [{ipBlock: {cidr: 10.0.0.0/8}}], ports: [5432]}]
+    counterStore: [{to: [{ipBlock: {cidr: 10.0.0.0/8}}], ports: [6379]}]
 `))
 	adminHost := release + "-admin." + s.ns + ".svc"
 	inferenceHost := release + "-inference." + s.ns + ".svc"

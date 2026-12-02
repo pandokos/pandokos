@@ -107,3 +107,13 @@ fsGroup: 65532
 seccompProfile:
   type: RuntimeDefault
 {{- end -}}
+
+{{/*
+The labels of the migration job's pod and the selector of its policy. The pod does not carry the instance label of
+the Deployments' pods: a job that failed is kept for its log, and "the pods of the release" are the serving ones.
+*/}}
+{{- define "pandokos.jobSelectorLabels" -}}
+app.kubernetes.io/name: pandokos
+app.kubernetes.io/component: migrate
+pandokos.io/release: {{ .Release.Name }}
+{{- end -}}

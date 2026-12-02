@@ -99,7 +99,7 @@ metadata:
 spec:
   podSelector:
     matchLabels:
-      {{- include "pandokos.selectorLabels" (dict "root" . "component" "migrate") | nindent 6 }}
+      {{- include "pandokos.jobSelectorLabels" . | nindent 6 }}
   policyTypes: [Ingress, Egress]
   egress:
     {{- if $eg.dns }}

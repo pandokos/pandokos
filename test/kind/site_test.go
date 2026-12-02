@@ -135,13 +135,18 @@ config:
   database:
     address: %[11]s
     name: %[12]s
+    gateway: {user: %[15]s}
+    admin: {user: %[16]s}
+    worker: {user: %[17]s}
+    owner: {user: %[18]s}
   limits:
     store:
       kind: valkey
-      valkey: {addresses: "%[13]s"}
+      valkey: {addresses: ["%[13]s"], username: %[19]s}
 %[14]s`, topology, imageRepo(s.t, "PANDOKOS_TEST_IMAGE"), imageTag(s.t, "PANDOKOS_TEST_IMAGE"),
 		s.svc.DatabaseSecrets["gateway"], s.svc.DatabaseSecrets["admin"], s.svc.DatabaseSecrets["worker"], s.svc.DatabaseSecrets["owner"],
-		s.svc.DatabaseCASecret, s.svc.ValkeySecret, s.svc.ValkeyCASecret, s.svc.DatabaseAddress, s.svc.DatabaseName, s.svc.ValkeyAddress, extra)
+		s.svc.DatabaseCASecret, s.svc.ValkeySecret, s.svc.ValkeyCASecret, s.svc.DatabaseAddress, s.svc.DatabaseName, s.svc.ValkeyAddress, extra,
+		s.svc.DatabaseUsers["gateway"], s.svc.DatabaseUsers["admin"], s.svc.DatabaseUsers["worker"], s.svc.DatabaseUsers["owner"], s.svc.ValkeyUser)
 	file := filepath.Join(s.t.TempDir(), "values.yaml")
 	if err := os.WriteFile(file, []byte(v), 0o600); err != nil {
 		s.t.Fatal(err)
@@ -216,7 +221,7 @@ func (s *site) forward(namespace, target string, port int) string {
 // the catalogue (the fake provider on the host as the endpoint of openai, one model).
 func (s *site) initAndCatalogue(adminDeploy string) {
 	s.t.Helper()
-	out := s.c.Kubectl("exec", "-n", s.ns, "deploy/"+adminDeploy, "--", "pandokos", "init")
+	out := s.c.Kubectl("exec", "-n", s.ns, "deploy/"+adminDeploy, "--", "/pandokos", "init")
 	fields := strings.Fields(strings.TrimSpace(out))
 	if len(fields) == 0 {
 		s.t.Fatal("init printed no key")
@@ -280,7 +285,13 @@ func (s *site) logs() []byte {
 	return []byte(out)
 }
 
-const inferenceValues = `ingress:
+// inferenceValues puts the inference API behind the ingress. The Service's annotation tells Traefik to speak
+// TLS to the pods (reference/routing-configuration/kubernetes/ingress.md, "On Service").
+const inferenceValues = `service:
+  inference:
+    annotations:
+      traefik.ingress.kubernetes.io/service.serversscheme: https
+ingress:
   inference:
     enabled: true
     className: traefik

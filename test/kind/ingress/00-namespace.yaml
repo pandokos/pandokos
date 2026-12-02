@@ -1,0 +1,11 @@
+# The ingress controller of the cluster suite (sprint 8.2): Traefik, the image the Compose reference pins
+# (deploy/compose/replicas/compose.traefik.yaml), with the settings of its column of the table of
+# docs/operations/load-balancer.md. Option names come from the documentation of the tag v3.8.0:
+#   static options:   reference/install-configuration/entrypoints.md (transport.respondingTimeouts, transport.lifeCycle,
+#                     http.middlewares), reference/install-configuration/configuration-options.md (serversTransport),
+#                     reference/install-configuration/providers/kubernetes/kubernetes-ingress.md (ingressClass)
+#   Ingress and Service annotations: reference/routing-configuration/kubernetes/ingress.md
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: traefik

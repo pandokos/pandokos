@@ -296,8 +296,25 @@ func (c *Cluster) Ingress(tb testing.TB) {
 	if _, err := os.Stat(dir); err != nil {
 		tb.Fatalf("test/kind/ingress is missing (%v): the ingress controller's manifests are part D3 of the sprint", err)
 	}
-	c.Kubectl("apply", "-f", dir)
-	c.Kubectl("rollout", "status", "deployment/traefik", "-n", "traefik", "--timeout=240s")
+	// The image is the one the Compose reference of the load balancers pins: the manifest holds a %s for it.
+	image := ComposeImage(tb, "deploy/compose/replicas/compose.traefik.yaml")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		tb.Fatal(err)
+	}
+	var docs []string
+	for _, e := range entries {
+		if e.IsDir() || filepath.Ext(e.Name()) != ".yaml" {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		if err != nil {
+			tb.Fatal(err)
+		}
+		docs = append(docs, strings.ReplaceAll(string(b), "%s", image))
+	}
+	c.KubectlStdin(strings.Join(docs, "\n---\n"), "apply", "-f", "-")
+	c.Kubectl("rollout", "status", "daemonset/traefik", "-n", "traefik", "--timeout=240s")
 }
 
 // WaitFor polls cond every second until it is true or the time is out.
