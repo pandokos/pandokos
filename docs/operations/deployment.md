@@ -52,7 +52,7 @@ The commands are in [Running the container image](container.md#starting-it).
 **When.** You want to see a call go through Pandokos in minutes, or to run a small installation on one host and have
 the database, the secrets and the certificate made for you. It is the quick start of the [README](../../README.md).
 
-**What it gives.** `deploy/compose` starts PostgreSQL 18 and one Pandokos instance, both with TLS, from one
+**What it gives.** `deploy/compose` starts PostgreSQL 19 and one Pandokos instance, both with TLS, from one
 `docker compose up`. `setup.sh` creates the passwords, the key-encryption key and a self-signed certificate;
 `quickstart.sh` goes as far as a tenant, an OpenAI credential and a virtual key. There is no backup of the key, one
 host and a certificate nobody else trusts: it shows how Pandokos behaves, it is not an installation to keep.
@@ -75,7 +75,7 @@ The steps after it, the usage records, the observability overlay and the upgrade
 several processes, or to see what the limits guarantee when instances share them. Choose it when you need the shape of
 a larger installation; with one instance it only adds parts.
 
-**What it gives.** `deploy/compose/replicas` starts PostgreSQL 18, Valkey 9 as the counter store, `migrate`, three
+**What it gives.** `deploy/compose/replicas` starts PostgreSQL 19, Valkey 9 as the counter store, `migrate`, three
 identical instances and one of two load balancers, HAProxy or Traefik, whose configuration meets the ten requirements of
 the [load balancer guide](load-balancer.md). The instances share the counters of limits through Valkey, so a limit holds
 for the installation and not for each instance; PostgreSQL stays the source of truth, and Valkey can lose what it

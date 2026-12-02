@@ -57,8 +57,8 @@ to a directory and a dependency, so one file cannot hold a floor that must not m
 ## Consequences
 
 - PostgreSQL 19 is tested on every change from now; 17, never run before, runs every night.
-- The reference deployments stay on PostgreSQL 18 and Valkey 9 for now; by point 7 their move to PostgreSQL 19 is
-  for the next minor release (v0.4.0), with a guide, like the move from 16 to 18 in v0.3.0.
+- The reference deployments stayed on PostgreSQL 18 and Valkey 9 until v0.4.0; by point 7 their move to
+  PostgreSQL 19 is for that minor release, with a guide, like the move from 16 to 18 in v0.3.0 (see the history).
 - The pull request that brings a new major to the latest file also adds the directory of the major it replaces,
   its Dependabot entry and its value in the nightly matrix; the repository test fails until it does.
 - The nightly suite costs eight runs of the suite a night (four PostgreSQL majors by two Valkey majors).
@@ -84,3 +84,5 @@ to a directory and a dependency, so one file cannot hold a floor that must not m
   point 9 added: a pull request that changes the file of a major runs the suite on that major before the merge
   (jobs `changed-majors` and `majors` of `ci.yml`).
 - 2026-12-02: accepted by the maintainer after review.
+- 2026-12-02: the reference deployments move to PostgreSQL 19 for v0.4.0 (point 7), with the guide in the Compose
+  guide; the Valkey of the replicas reference was already 9.

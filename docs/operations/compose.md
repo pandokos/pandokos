@@ -1,6 +1,6 @@
 # Docker Compose reference
 
-A reference deployment of Pandokos with Docker Compose: one instance and PostgreSQL 18, both with
+A reference deployment of Pandokos with Docker Compose: one instance and PostgreSQL 19, both with
 TLS, on one host. It is the shortest way to see a streamed call to OpenAI and to Anthropic go through
 Pandokos with a tenant's own key, and to read the usage record it leaves. It is **not** a production
 deployment: one instance, no backups of the key-encryption key, a self-signed certificate and one host
@@ -155,10 +155,10 @@ docker compose -f compose.yaml -f observability/compose.yaml up -d --wait
 | Concern | Choice |
 |---|---|
 | Listeners | `0.0.0.0:8080` (inference) and `0.0.0.0:8081` (administration) inside the container, both with TLS from the generated certificate, published on `127.0.0.1` only. Do not set `allow_plaintext` |
-| Database | PostgreSQL 18, pinned by digest, on a network marked `internal` (no route out, not published); TLS on and `database.tls.mode: verify-full` with the generated certificate as the authority |
+| Database | PostgreSQL 19, pinned by digest, on a network marked `internal` (no route out, not published); TLS on and `database.tls.mode: verify-full` with the generated certificate as the authority |
 | Egress | `pandokos` is also on a second, ordinary network, to reach the providers; `migrate` and PostgreSQL are not |
 | Hardening | `read_only`, `cap_drop: [ALL]`, `no-new-privileges`, the image's user (65532); secrets are files under `/run/secrets`, never environment values |
-| State | the volumes `pgdata` (the database, mounted at `/var/lib/postgresql` as the PostgreSQL 18 image wants) and `cli` (the home of the image user, where the CLI writes keys) |
+| State | the volumes `pgdata` (the database, mounted at `/var/lib/postgresql` as the PostgreSQL 18 and 19 images want) and `cli` (the home of the image user, where the CLI writes keys) |
 | Order | `migrate` after PostgreSQL is healthy; `pandokos` after `migrate` finished successfully |
 | Stop | `stop_grace_period: 45s`: the drain of 30 s plus the flush of the usage ledger (50 s in the replicas reference, which adds the readiness delay) |
 
@@ -176,7 +176,7 @@ expected `configuration warning` about the permissions of `vault.kek.local.key_f
   credentials in it. Keep the key apart from the database backup ([vault guide](vault.md)): the
   database without the key cannot be read, and the key without the database is useless. Losing the key
   loses every stored credential.
-- **Upgrade.** From an installation that runs PostgreSQL 16, first [move the database to 18](#moving-an-installation-from-postgresql-16-to-18). Use the new image (`PANDOKOS_IMAGE`) and run `docker compose up -d --wait`: `migrate`
+- **Upgrade.** This reference runs PostgreSQL 19 from v0.4.0. An installation made with an earlier one runs 18 (or 16), and its database must be moved first, before `docker compose up`: [from 18 to 19](#moving-an-installation-from-postgresql-18-to-19), [from 16](#moving-an-installation-from-postgresql-16-to-18). Use the new image (`PANDOKOS_IMAGE`) and run `docker compose up -d --wait`: `migrate`
   runs first and `pandokos` starts after it.
 - **Stop.** `docker compose stop` drains requests and writes the ledger; `docker compose start` resumes.
 - **Remove everything.** `docker compose down -v` removes the containers and the volumes: the
@@ -188,14 +188,14 @@ expected `configuration warning` about the permissions of `vault.kek.local.key_f
   guide](external-key.md).
 
 Compose, PostgreSQL and the images are pinned (PostgreSQL and Valkey by their exact version tag and digest, such as
-`postgres:18.7-alpine@sha256:...`) and updated by Dependabot, except a new major of PostgreSQL or
+`postgres:19.0-alpine@sha256:...`) and updated by Dependabot, except a new major of PostgreSQL or
 Valkey: the reference moves to one by a decision, at a minor release and with a guide to move the data
-([ADR 0080](../adr/0080-supported-majors-of-postgresql-and-valkey.md)). The suite already runs on PostgreSQL 19; the
-move of this reference to 19 is planned. The Compose reference is exercised by CI (`go test -tags compose ./test/compose/`, which needs `PANDOKOS_TEST_IMAGE`).
+([ADR 0080](../adr/0080-supported-majors-of-postgresql-and-valkey.md)). The reference runs the latest major the suite
+runs, PostgreSQL 19 and Valkey 9 since v0.4.0; a repository test holds the image to that of `test/db/latest`. The Compose reference is exercised by CI (`go test -tags compose ./test/compose/`, which needs `PANDOKOS_TEST_IMAGE`).
 
 ## Three replicas behind a load balancer
 
-`deploy/compose/replicas/` is a second reference beside this one, which stays the quick start: PostgreSQL 18,
+`deploy/compose/replicas/` is a second reference beside this one, which stays the quick start: PostgreSQL 19,
 Valkey 9 as the counter store, `migrate`, three identical instances `pandokos-1` to `pandokos-3` from one YAML
 anchor (one image, one environment, the same secrets) and one of two overlays for the load balancer. It is the
 shape of [running several instances](replicas.md), and the requirements on the load balancer are in the
@@ -243,15 +243,134 @@ available.
 
 An installation moves to a newer version by stop, migrate, start: back up, `docker compose stop`, run `migrate` of the new image once, `docker compose up -d`. The procedure, the supported upgrades, the measured interval and the way back are in the [upgrade guide](upgrade.md).
 
+## Moving an installation from PostgreSQL 18 to 19
+
+The reference deployment runs PostgreSQL 19 from v0.4.0 (v0.3 ran 18). PostgreSQL 18 stays supported by Pandokos
+([database guide](database.md)): the move is only for this reference deployment. An installation that runs
+PostgreSQL 16 follows [its own section](#moving-an-installation-from-postgresql-16-to-18), which now ends on 19.
+
+> **Warning.** Do not pull the new `compose.yaml` and run `docker compose up` on an installation that has a
+> `pgdata` volume made by PostgreSQL 18. The data directory of one major version cannot be opened by another: the 19
+> image finds the cluster of 18 under `/var/lib/postgresql/18/docker`, refuses to start (the log of `postgres` says
+> so) and `docker compose up --wait` fails. Nothing is lost, because nothing is written; put the old file back and
+> the installation starts as it was. Do the steps below instead, in order, **with the old `compose.yaml` still in
+> place until step 4**.
+
+It is a logical dump with the 18 server and a restore into a new 19 server, as in the move from 16: the restore of a
+dump into a later major is the case the restore drill runs and verifies, with both audit chains
+(`TestRestoreOnLaterMajor`, [drill record](restore-drill-2026-12.md); a physical backup cannot be restored on
+another major). The commands run in `deploy/compose`, and the dump and restore follow the
+[backup and restore guide](backup-and-restore.md) (steps 1.a, 4.2 and 4.6). Expect an interval without service
+that grows with the size of the database. The three-replica reference (`deploy/compose/replicas`) has the same
+volume and the same database service: run the same steps there, with `-f compose.yaml -f compose.haproxy.yaml` (or
+the Traefik file) after `docker compose`, and `pandokos-1` to `pandokos-3` where the steps say `pandokos`; the
+counter store is not touched.
+
+1. **Keep the audit heads.** While the installation runs, record the head of every tenant's chain and of the
+   platform's, with their `seq` (the commands of the [audit guide](audit.md#7-anchoring-the-head-elsewhere)):
+
+   ```sh
+   docker compose exec -e PANDOKOS_CLI_KEY_FILE=/home/nonroot/bootstrap.key pandokos /pandokos platform-audit head -o json
+   docker compose exec -e PANDOKOS_CLI_KEY_FILE=/home/nonroot/demo-admin.key pandokos /pandokos audit head --tenant <tenant ID> -o json
+   ```
+
+   Also keep `secrets/` (it is not touched by the move; `pandokos_kek` is still the key of the credentials) and
+   note the version of the Pandokos image.
+2. **Stop Pandokos and dump with the 18 server**, which keeps running:
+
+   ```sh
+   docker compose stop pandokos
+   docker compose exec -T postgres pg_dump -U postgres -d pandokos -Fc > pandokos-pg18.dump
+   docker compose exec -T postgres pg_restore -U postgres --list < pandokos-pg18.dump > /dev/null
+   ls -l pandokos-pg18.dump
+   ```
+
+   The dump is made by the superuser, in the custom format, as in step 1.a of the backup guide; the second command
+   reads it back as a check. Copy it off the host.
+3. **Keep the 18 volume as the way back, and free its name.** Stop everything, copy the volume `pandokos_pgdata`
+   (`docker volume ls` lists it) into a volume of another name with the PostgreSQL image already in the old file,
+   then remove the original, so that the new server starts on an empty one:
+
+   ```sh
+   docker compose down
+   docker volume create pandokos_pgdata_pg18
+   docker compose run --rm --no-deps --user root --entrypoint cp -v pandokos_pgdata_pg18:/to postgres \
+     -a /var/lib/postgresql/. /to/
+   docker volume rm pandokos_pgdata
+   ```
+
+   `docker compose down` does not remove volumes; the `cli` volume (the CLI's keys) stays, and so does
+   `pandokos_pgdata_pg18`, which you delete yourself when you no longer need the way back
+   (`docker volume rm pandokos_pgdata_pg18`).
+4. **Take the new files** (the new `compose.yaml` and, with it, the new image of Pandokos if you move to this
+   release at the same time; the migration of an upgrade is a separate, later step: [upgrade guide](upgrade.md)),
+   and start only the new database:
+
+   ```sh
+   docker compose up -d --wait postgres
+   ```
+
+   It creates a new, empty volume, and `initdb/10-pandokos.sh` runs once on it: the privilege roles with the
+   passwords of `secrets/`, and the empty database `pandokos` with its grants (the work of steps 4.1 and 4.2 of the
+   backup guide).
+5. **Restore** the dump into that database, stopping at the first error. Do not use `--data-only`,
+   `--disable-triggers`, `--no-owner` or `--no-acl` (step 4.2 of the backup guide says why):
+
+   ```sh
+   docker compose exec -T postgres pg_restore -U postgres -d pandokos --exit-on-error < pandokos-pg18.dump
+   ```
+
+6. **Start Pandokos.** The schema comes back as it was, so `migrate` has nothing to apply when the image is the same
+   (it prints `schema is at version N`):
+
+   ```sh
+   docker compose up -d --wait
+   ```
+
+7. **Verify** as step 4.6 of the backup guide does: `curl --cacert secrets/tls_cert https://localhost:8080/readyz`
+   answers 200; `docker compose logs pandokos` has `vault ready` with the `kek_version` you had; and the chains
+   verify against the heads of step 1:
+
+   ```sh
+   docker compose exec -e PANDOKOS_CLI_KEY_FILE=/home/nonroot/demo-admin.key pandokos \
+     /pandokos audit export --tenant <tenant ID> --to-seq <seq kept with the head> --out /home/nonroot/tenant.ndjson
+   docker compose exec -e PANDOKOS_CLI_KEY_FILE=/home/nonroot/demo-admin.key pandokos \
+     /pandokos audit verify --tenant <tenant ID> --file /home/nonroot/tenant.ndjson --expect-head <hash kept outside>
+   docker compose exec -e PANDOKOS_CLI_KEY_FILE=/home/nonroot/bootstrap.key pandokos \
+     /pandokos platform-audit export --to-seq <seq kept with the head> --out /home/nonroot/platform.ndjson
+   docker compose exec -e PANDOKOS_CLI_KEY_FILE=/home/nonroot/bootstrap.key pandokos \
+     /pandokos platform-audit verify --file /home/nonroot/platform.ndjson --expect-head <hash kept outside>
+   ```
+
+   Then a call with a tenant's key reaches the provider and `pdk usage list` shows the records of before the move.
+   When all of it is right, and not before, you may delete `pandokos_pgdata_pg18` and the dump.
+
+**Going back** while the 18 volume is kept: stop and remove the containers (`docker compose down`), remove the 19
+volume (`docker volume rm pandokos_pgdata`), put the **old** `compose.yaml` back and copy the kept volume into a
+new `pandokos_pgdata`, then start:
+
+```sh
+docker compose run --rm --no-deps --user root --entrypoint cp -v pandokos_pgdata_pg18:/from:ro postgres \
+  -a /from/. /var/lib/postgresql/
+docker compose up -d --wait
+```
+
+(`docker compose run` creates `pandokos_pgdata` itself, from the old file's volume; do not create it by hand.) The
+installation is then as it was at step 2: what Pandokos wrote after the move is not in the old volume, and a dump of
+a 19 server does not restore into an 18 one. So go back soon, or not at all. Without the old volume, restore the
+dump of step 2 into a new 18 server (the old file, step 4 and step 5).
+
 ## Moving an installation from PostgreSQL 16 to 18
 
-Releases before v0.3.0 ran the reference deployment on PostgreSQL 16; this one runs it on 18. PostgreSQL 16 stays
-supported by Pandokos (the minimum is 16, [database guide](database.md)): the move is only for this reference
-deployment.
+Releases before v0.3.0 ran the reference deployment on PostgreSQL 16; v0.3 runs it on 18 and v0.4 on 19.
+PostgreSQL 16 stays supported by Pandokos (the minimum is 16, [database guide](database.md)): the move is only for
+this reference deployment. **From 16 you can go to 19 directly**, without passing through 18: take the new files
+in step 4 of this section (they now start 19) and use the dump of step 2 unchanged; the dump of a 16 server restores
+into 19 as it does into 18, the steps and the checks are the same, and the old volume you keep is the 16 one.
 
 > **Warning.** Do not pull the new `compose.yaml` and run `docker compose up` on an installation that has a
 > `pgdata` volume made by PostgreSQL 16. The data directory of one major version cannot be opened by another, and
-> the 18 image mounts the volume one level up (`/var/lib/postgresql`, not `/var/lib/postgresql/data`): it finds
+> the 18 and 19 images mount the volume one level up (`/var/lib/postgresql`, not `/var/lib/postgresql/data`): it finds
 > the old data there, refuses to start (the log of `postgres` says so), and `docker compose up --wait` fails. Nothing is lost, because nothing is written; put
 > the old file back and the installation starts as it was. Do the steps below instead, in order, **with the
 > old `compose.yaml` still in place until step 4**.
@@ -338,5 +457,5 @@ that grows with the size of the database.
 
    Then a call with a tenant's key reaches the provider and `pdk usage list` shows the records of before the move.
 
-**Going back** is the same with the old file: remove the 18 server and its volume, put the old `compose.yaml` back
+**Going back** is the same with the old file: remove the new server and its volume, put the old `compose.yaml` back
 and restore the dump into a 16 server the same way (the dump of a 16 server restores into 16).

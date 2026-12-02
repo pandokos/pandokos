@@ -82,7 +82,7 @@ With a key service, three rules keep every backup you hold recoverable:
 
 Restore into an **empty** server: no role of Pandokos, no database. A physical restore needs a server of the
 **same major version** as the one that made the base backup (PostgreSQL refuses another with `database files
-are incompatible with server`); a logical restore may go to a later major (the drill restored into PostgreSQL 18
+are incompatible with server`); a logical restore may go to a later major (the drill restores into PostgreSQL 19
 and verified both chains).
 
 <a id="step-4-1"></a>
