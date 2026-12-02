@@ -140,6 +140,10 @@ func closedValue(instrument, key, value string, catalogue map[string]bool) bool 
 		return in(value, telemetry.StoreOperations)
 	case "pandokos.store.mode":
 		return in(value, telemetry.StoreModes)
+	case "pandokos.load.result":
+		return in(value, telemetry.LoadWaitResults) || in(value, telemetry.LoadServedResults)
+	case "pandokos.database.role":
+		return in(value, telemetry.DatabaseRoles)
 	case "pandokos.telemetry.signal":
 		return in(value, []string{"traces", "metrics"})
 	case "pandokos.result":

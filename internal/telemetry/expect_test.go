@@ -89,6 +89,11 @@ var wantCatalogue = []want{
 	{"M69", "pandokos.limits.store.clock_skew", "G", "s", nil, "pandokos_limits_store_clock_skew_seconds"},
 	{"M70", "pandokos.limits.store.deferred", "C", "{settle}", []string{"pandokos.result"}, "pandokos_limits_store_deferred_total"},
 	{"M71", "pandokos.installation.settings_mismatch", "G", "{setting}", nil, "pandokos_installation_settings_mismatch"},
+	// Sprint 8.2, section 5.8: the load across processes and the schema ahead.
+	{"M72", "pandokos.limits.load.duration", "H", "s", []string{"pandokos.load.result"}, "pandokos_limits_load_duration_seconds"},
+	{"M73", "pandokos.limits.load.served", "C", "{request}", []string{"pandokos.load.result"}, "pandokos_limits_load_served_total"},
+	{"M74", "pandokos.limits.workers", "G", "{worker}", nil, "pandokos_limits_workers"},
+	{"M75", "pandokos.database.schema.versions_ahead", "G", "{version}", []string{"pandokos.database.role"}, "pandokos_database_schema_versions_ahead"},
 }
 
 // wantByName indexes wantCatalogue.
@@ -243,8 +248,9 @@ func fullSources() telemetry.Sources {
 			}
 		},
 		Store: func() telemetry.StoreStats {
-			return telemetry.StoreStats{Degraded: true, Members: 3, ClockSkew: 1500 * time.Millisecond, SettingsMismatch: 2}
+			return telemetry.StoreStats{Degraded: true, Members: 3, ClockSkew: 1500 * time.Millisecond, SettingsMismatch: 2, Workers: 1}
 		},
+		Schema: func() telemetry.SchemaStats { return telemetry.SchemaStats{Ahead: map[string]int64{"gateway": 0}} },
 	}
 }
 

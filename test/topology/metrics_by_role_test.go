@@ -17,7 +17,7 @@ import (
 func TestMetricsByRole(t *testing.T) {
 	t.Parallel()
 	path, token := tokenFile(t, "metrics")
-	env := []string{tokenEnv(path), "PANDOKOS_EVENTS_RETENTION_INTERVAL=5s", "PANDOKOS_REPORTS_ROLLUP_INTERVAL=5s"}
+	env := []string{tokenEnv(path), "PANDOKOS_EVENTS_RETENTION_INTERVAL=10s", "PANDOKOS_REPORTS_ROLLUP_INTERVAL=10s"}
 	w := New(t)
 	adm := w.Start("admin", env...)
 	w.Catalogue()

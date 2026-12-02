@@ -143,6 +143,7 @@ const purgeEvery = 5 * time.Minute
 // runPurge deletes what has expired, as the admin role, until ctx ends. A failure is logged with its
 // class only and tried again at the next tick.
 func (p *people) runPurge(ctx context.Context, logger *slog.Logger) {
+	p.countOpen(ctx, logger) // the gauge reads from the start, not after the first wait
 	for {
 		wait := purgeEvery + time.Duration(rand.Int64N(int64(time.Minute))) - 30*time.Second //nolint:gosec // jitter, not a secret
 		select {
@@ -170,6 +171,11 @@ func (p *people) purgeOnce(ctx context.Context, logger *slog.Logger) {
 		}
 		cancel()
 	}
+	p.countOpen(ctx, logger)
+}
+
+// countOpen counts the sessions open, for the metric.
+func (p *people) countOpen(ctx context.Context, logger *slog.Logger) {
 	cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	n, err := p.sessions.CountOpen(cctx)

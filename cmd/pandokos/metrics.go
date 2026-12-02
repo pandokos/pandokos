@@ -129,6 +129,13 @@ func (c *counterStore) view(m *limits.Memory) limitsView {
 			expired:      func() int64 { return m.Stats().Expired },
 		}
 	}
+	if c.fallback == nil { // a worker alone holds no counters of its own
+		return limitsView{
+			reservations: func() int64 { return 0 },
+			counters:     func() int64 { return 0 },
+			expired:      func() int64 { return c.shared.Stats().Expired },
+		}
+	}
 	return limitsView{
 		reservations: func() int64 { st := c.fallback.Stats(); return int64(st.LocalHeld + st.Deferred) },
 		counters:     func() int64 { return int64(c.fallback.Stats().LocalCounters) },
@@ -182,15 +189,22 @@ func reportsSource(r *reports.Rollup, t *reports.Retention, j *outbox.Janitor, h
 			RetentionRuns:    map[string]int64{"ok": max(ts.Runs-ts.Failed, 0), "failed": ts.Failed},
 			Exports:          map[telemetry.ExportKey]int64{},
 		}
-		for _, kind := range telemetry.RetentionKinds {
-			out.RetentionRemoved[kind] = ts.Removed[kind]
+		if r == nil && t == nil {
+			// An admin process alone: its rollup and its retention are the worker's, and not exported here.
+			out.NoWorker, out.Rollups, out.RetentionRemoved, out.RetentionRuns = true, nil, nil, nil
+		} else {
+			for _, kind := range telemetry.RetentionKinds {
+				out.RetentionRemoved[kind] = ts.Removed[kind]
+			}
+			js := statsIf(j != nil, j.Stats)
+			out.RetentionRemoved[telemetry.RetentionOutboxEvent] = int64(js.Events)     //nolint:gosec // a count
+			out.RetentionRemoved[telemetry.RetentionLimitEvent] = int64(js.LimitEvents) //nolint:gosec // a count
 		}
-		js := statsIf(j != nil, j.Stats)
-		out.RetentionRemoved[telemetry.RetentionOutboxEvent] = int64(js.Events)     //nolint:gosec // a count
-		out.RetentionRemoved[telemetry.RetentionLimitEvent] = int64(js.LimitEvents) //nolint:gosec // a count
-		for _, kind := range telemetry.ExportKinds {
-			out.Exports[telemetry.ExportKey{Kind: kind, Result: "complete"}] = es.ExportsComplete[kind]
-			out.Exports[telemetry.ExportKey{Kind: kind, Result: "aborted"}] = es.ExportsAborted[kind]
+		if h != nil { // the exports are the administration handler's: a process without the admin role has none
+			for _, kind := range telemetry.ExportKinds {
+				out.Exports[telemetry.ExportKey{Kind: kind, Result: "complete"}] = es.ExportsComplete[kind]
+				out.Exports[telemetry.ExportKey{Kind: kind, Result: "aborted"}] = es.ExportsAborted[kind]
+			}
 		}
 		return out
 	}
@@ -228,5 +242,17 @@ func eventsSource(r *outbox.Relay, j *outbox.Janitor) func() telemetry.EventsSta
 			out.Deliveries[o] = int64(rs.Deliveries[outbox.Outcome(o)]) //nolint:gosec // a count
 		}
 		return out
+	}
+}
+
+// schemaSource is M75: for each database role the process holds a connection for, the schema versions the
+// database has beyond the binary's. A database that is not ahead reads 0.
+func (p *process) schemaSource() func() telemetry.SchemaStats {
+	return func() telemetry.SchemaStats {
+		ahead := make(map[string]int64, len(p.pools))
+		for _, db := range p.pools {
+			ahead[string(db.Role())] = p.schemaAhead.Load()
+		}
+		return telemetry.SchemaStats{Ahead: ahead}
 	}
 }

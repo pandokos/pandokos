@@ -6,7 +6,7 @@ Every metric Pandokos exports, with its OpenTelemetry name, kind, unit, attribut
 
 The metrics follow the OpenTelemetry semantic conventions **1.41.0**, pinned by the import path `go.opentelemetry.io/otel/semconv/v1.41.0` and by the schema URL of the meter. Version 1.41.0 is the last that the Go semantic-convention packages ship with the GenAI conventions, which are in Development: names, units and attributes of `gen_ai.client.operation.duration`, `gen_ai.client.operation.time_to_first_chunk`, `gen_ai.client.token.usage` and `http.server.request.duration` come from that package. A change of version is a change of the import path and a line in the release notes. The instruments of the `pandokos.` namespace are the product's own.
 
-The set is closed: 71 instruments, no others, and this page is checked against the code by a test. The `Id` column is the number the guide and the dashboards use.
+The set is closed: 75 instruments, no others, and this page is checked against the code by a test. The `Id` column is the number the guide and the dashboards use.
 
 ## Instruments
 
@@ -85,6 +85,10 @@ Kinds: `H` histogram, `C` counter, `G` gauge, `OC` counter read at collection. A
 | `pandokos.limits.store.clock_skew` | M69 | G | `s` | none | `pandokos_limits_store_clock_skew_seconds` | Read at collection: this instance's clock minus the counter store's, as the last heartbeat estimated it; the error is at most half that heartbeat's round trip. Above 2 seconds the instance warns; at 60 seconds or more it is not ready. Each of the two decisions changes only when the whole interval, estimate plus or minus half the round trip, is on one side of its threshold; otherwise it stays as it was (on first contact: no warning, ready). |
 | `pandokos.limits.store.deferred` | M70 | C | `{settle}` | `pandokos.result` | `pandokos_limits_store_deferred_total` | Recorded as it happens: settles and releases deferred during an outage, sent at recovery or dropped (the queue was full, or the reservation had expired). |
 | `pandokos.installation.settings_mismatch` | M71 | G | `{setting}` | none | `pandokos_installation_settings_mismatch` | Read at collection: the installation settings that differ from another live instance of the same counter store; 0 when they agree. |
+| `pandokos.limits.load.duration` | M72 | H | `s` | `pandokos.load.result` | `pandokos_limits_load_duration_seconds` | Recorded as it happens, by a gateway without the worker role only: the wait of a request for a worker to load period counters through the counter store, by how it ended. A request that needs no load records nothing. |
+| `pandokos.limits.load.served` | M73 | C | `{request}` | `pandokos.load.result` | `pandokos_limits_load_served_total` | Recorded as it happens, by a process with the worker role and `limits.store.kind: valkey`: each request taken from the queue of load requests, by how it ended. |
+| `pandokos.limits.workers` | M74 | G | `{worker}` | none | `pandokos_limits_workers` | Read at collection, by every process that uses the counter store: the live workers seen at the last heartbeat, a worker that sees itself included. 0 while no worker is running (the line `no worker is running`). |
+| `pandokos.database.schema.versions_ahead` | M75 | G | `{version}` | `pandokos.database.role` | `pandokos_database_schema_versions_ahead` | Read at collection, by every role: the schema versions the database has beyond the binary's, by the role of the connection; 0 when the database is not ahead. |
 
 `target_info` (the resource of the process as labels, value 1) is added by the scrape endpoint and by the OTLP receiver of Prometheus.
 
@@ -106,6 +110,7 @@ Both ways out give the same names, so one dashboard serves both. The rule (rule 
 | Durations | `http.server.request.duration`, `gen_ai.client.operation.duration`, `gen_ai.client.operation.time_to_first_chunk` | 0.01, 0.02, 0.04, 0.08, 0.16, 0.32, 0.64, 1.28, 2.56, 5.12, 10.24, 20.48, 40.96, 81.92 (seconds) |
 | Token counts | `gen_ai.client.token.usage` | 1, 4, 16, 64, 256, 1024, 4096, 16384, 65536, 262144, 1048576, 4194304, 16777216, 67108864 |
 | Counter store durations | `pandokos.limits.store.duration` | 0.0005, 0.001, 0.002, 0.004, 0.008, 0.016, 0.032, 0.064, 0.128, 0.256, 0.512, 1.024, 2.048 (seconds) |
+| Load waits | `pandokos.limits.load.duration` | 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5 (seconds) |
 | Ratios | `pandokos.limits.estimate_ratio` | 0.1, 0.25, 0.5, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 2, 4 |
 
 The duration of the HTTP server uses the boundaries of the GenAI durations, not those of the HTTP conventions, which end at 10 seconds where an inference call can last a minute.
@@ -146,6 +151,8 @@ The duration of the HTTP server uses the boundaries of the GenAI durations, not 
 | `pandokos.result` | `written`, `rejected`, `lost` (ledger); `ok`, `blocked`, `timeout`, `status`, `too_large`, `invalid_document`, `issuer_mismatch`, `no_usable_key`, `network` (issuer fetches); `ok`, `failed`, `locked`, `disabled`, `unavailable`, `refused` (sign-in); `ok`, `failed` (reconciliations and rule loads); `recorded`, `dropped`, `failed` (limit events); `written`, `skipped`, `failed` (unlimited traffic); `ok`, `failed` (usage rollup passes, retention runs, deletion steps and re-wraps); `complete`, `aborted` (exports); `ok`, `timeout`, `unavailable`, `error` (calls to the counter store); `sent`, `dropped` (deferred settles) |
 | `pandokos.store.operation` | `reserve`, `settle`, `release`, `load`, `fold`, `rebase`, `heartbeat`, `sweep` |
 | `pandokos.store.mode` | `shared`, `unreachable` |
+| `pandokos.load.result` | `loaded`, `no_worker`, `timeout`, `queue_full`, `error` (the wait of a gateway, M72); `loaded`, `expired`, `malformed`, `error` (the service of a worker, M73) |
+| `pandokos.database.role` | `gateway`, `admin`, `worker` |
 | `pandokos.ledger.state` | `in_use`, `queued` |
 | `pandokos.egress.reason` | `not_tcp`, `unparsable`, `forbidden_address`, `private_address`, `scheme`, `user_info` |
 | `pandokos.listener` | `inference`, `admin` |

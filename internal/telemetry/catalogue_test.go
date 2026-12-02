@@ -41,6 +41,8 @@ func exercise(t *testing.T, r *rig) {
 	r.m.ObserveStoreMode("unreachable")
 	r.m.ObserveStoreGeneration()
 	r.m.ObserveStoreDeferred("sent")
+	r.m.ObserveLoadWait("loaded", 3*time.Millisecond)
+	r.m.ObserveLoadServed("loaded")
 }
 
 // exerciseRequests is a table of observations that touches every pushed instrument.
@@ -131,7 +133,7 @@ func TestInstrumentCatalogue(t *testing.T) {
 		snap := r.observe(chatRequest("model-a"))
 		for _, w := range wantCatalogue {
 			id := w.ID
-			sourced := len(id) == 3 && (id >= "M12" && id <= "M38" || id >= "M42" && id <= "M59" || id == "M61" || id == "M62" || id == "M65" || id == "M68" || id == "M69" || id == "M71") // M12 to M38, M42 to M59, M61, M62, M65, M68, M69 and M71; M39 to M41, M60, M63, M64, M66, M67 and M70 are pushed
+			sourced := len(id) == 3 && (id >= "M12" && id <= "M38" || id >= "M42" && id <= "M59" || id == "M61" || id == "M62" || id == "M65" || id == "M68" || id == "M69" || id == "M71" || id == "M74" || id == "M75") // M12 to M38, M42 to M59, M61, M62, M65, M68, M69, M71, M74 and M75; M39 to M41, M60, M63, M64, M66, M67, M70, M72 and M73 are pushed
 			if sourced {
 				if _, ok := snap.Series[w.Name]; ok {
 					t.Errorf("%s (%s) is exported although its source is nil", id, w.Name)

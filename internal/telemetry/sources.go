@@ -219,7 +219,9 @@ func registerSources(k *maker, o MetricsOptions) {
 			for _, result := range sortedKeys(r.Rollups) {
 				ob.ObserveInt64(rollups, r.Rollups[result], attr("pandokos.result", result))
 			}
-			ob.ObserveFloat64(lag, r.RollupLag.Seconds())
+			if !r.NoWorker {
+				ob.ObserveFloat64(lag, r.RollupLag.Seconds())
+			}
 			for _, kind := range sortedKeys(r.RetentionRemoved) {
 				ob.ObserveInt64(removed, r.RetentionRemoved[kind], attr(AttrRetentionKind, kind))
 			}
@@ -304,6 +306,7 @@ func registerSources(k *maker, o MetricsOptions) {
 		members := k.int64ObservableGauge("pandokos.limits.store.members")
 		skew := k.float64ObservableGauge("pandokos.limits.store.clock_skew")
 		mismatch := k.int64ObservableGauge("pandokos.installation.settings_mismatch")
+		workers := k.int64ObservableGauge("pandokos.limits.workers")
 		register(func(_ context.Context, ob metric.Observer) error {
 			st := s.Store()
 			var d int64
@@ -314,8 +317,20 @@ func registerSources(k *maker, o MetricsOptions) {
 			ob.ObserveInt64(members, st.Members)
 			ob.ObserveFloat64(skew, st.ClockSkew.Seconds())
 			ob.ObserveInt64(mismatch, st.SettingsMismatch)
+			ob.ObserveInt64(workers, st.Workers)
 			return nil
-		}, degraded, members, skew, mismatch)
+		}, degraded, members, skew, mismatch, workers)
+	}
+
+	if s.Schema != nil {
+		ahead := k.int64ObservableGauge("pandokos.database.schema.versions_ahead")
+		register(func(_ context.Context, ob metric.Observer) error {
+			st := s.Schema()
+			for _, role := range sortedKeys(st.Ahead) {
+				ob.ObserveInt64(ahead, st.Ahead[role], attr(AttrDatabaseRole, valueOf(DatabaseRoles, role)))
+			}
+			return nil
+		}, ahead)
 	}
 
 	if s.Resolver != nil {

@@ -38,7 +38,10 @@ var (
 	reUUID    = regexp.MustCompile(`[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}`)
 	reInstant = regexp.MustCompile(`\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})`)
 	reKey     = regexp.MustCompile(`pdk_[A-Za-z0-9_]+`)
-	reKeyID   = regexp.MustCompile(`\bt[a-z2-7]{16}\b`)
+	reKeyID   = regexp.MustCompile(`\b[tp][a-z2-7]{16}\b`)
+	reKEKID   = regexp.MustCompile(`\blocal-[0-9a-f]{16}\b`)
+	reSecret  = regexp.MustCompile(`whsec_[A-Za-z0-9+/=_-]+`)
+	rePort    = regexp.MustCompile(`(localhost|127\.0\.0\.1):\d+`)
 	reHash    = regexp.MustCompile(`\b[0-9a-f]{64}\b`)
 	reReqID   = regexp.MustCompile(`\b[0-9a-f]{32}\b`)
 )
@@ -51,6 +54,9 @@ func normalizeString(s string) string {
 	s = reKey.ReplaceAllString(s, "<key>")
 	s = reHash.ReplaceAllString(s, "<hash>")
 	s = reReqID.ReplaceAllString(s, "<request-id>")
+	s = reSecret.ReplaceAllString(s, "<secret>")
+	s = rePort.ReplaceAllString(s, "$1:<port>")
+	s = reKEKID.ReplaceAllString(s, "<kek-id>")
 	return reKeyID.ReplaceAllString(s, "<key-id>")
 }
 
@@ -59,6 +65,10 @@ func normalizeValue(v any) any {
 	case map[string]any: // encoding/json writes the keys of a map sorted
 		out := make(map[string]any, len(x))
 		for k, e := range x {
+			if _, num := e.(float64); num && strings.HasSuffix(k, "_ms") { // a duration differs between runs
+				out[k] = "<ms>"
+				continue
+			}
 			out[normalizeString(k)] = normalizeValue(e)
 		}
 		return out

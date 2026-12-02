@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/pandokos/pandokos/internal/authn"
@@ -66,6 +67,7 @@ type process struct {
 	counters                     *counterStore  // the shared store; nil with kind memory or without gateway and worker
 	limitsStore                  limits.Store   // what the gateway reserves against
 	reconciler                   *limits.Reconciler
+	schemaAhead                  atomic.Int64 // the schema versions the database has beyond the binary's (M75); 0 until a binary accepts a newer schema
 	gw                           *gatewayParts
 	adm                          *adminParts
 	wk                           *workerParts

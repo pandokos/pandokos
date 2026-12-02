@@ -32,6 +32,9 @@ GET /v1/tenants/{tenant} inference
 POST /v1/tenants/{tenant}/members admin {"account":"local","username":"contract.member","roles":["tenant-viewer"]}
 POST /v1/auth/sign-in - {"username":"{admin_user}","password":"{admin_password}"}
 POST /v1/auth/sign-in - {"username":"{admin_user}","password":"wrong"}
+# --- an event destination before the usage it will be told of (a destination starts at the end of the stream of its tenant)
+POST /v1/tenants/{tenant}/event-destinations admin {"name":"contract-hook","url":"{hook}"}
+GET /v1/tenants/{tenant}/event-destinations admin
 # --- rules, and inference through them
 POST /v1/tenants/{tenant}/limits admin {"metric":"requests_per_day","limit":3}
 GET /v1/tenants/{tenant}/limits admin
@@ -54,9 +57,7 @@ GET /v1/tenants/{tenant}/audit-events admin
 GET /v1/tenants/{tenant}/audit-head admin
 GET /v1/platform-audit-head platform
 GET /v1/platform-audit-events platform
-# --- an event destination, and the rest of the tenant's life
-POST /v1/tenants/{tenant}/event-destinations admin {"name":"contract-hook","url":"{hook}"}
-GET /v1/tenants/{tenant}/event-destinations admin
+# --- the rest of the tenant's life
 POST /v1/tenants/{tenant}/service-accounts admin {"name":"second","role":"inference"}
 POST /v1/tenants/{tenant}/limits admin {"metric":"nonsense","limit":1}
 POST /v1/tenants/{tenant}/limits admin {"metric":"requests_per_minute","limit":0}

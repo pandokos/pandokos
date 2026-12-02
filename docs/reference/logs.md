@@ -141,8 +141,9 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `usage_reader` | string | failed when the reader of the answer gave up. |
 | `usage_records` | integer | Usage records removed by a retention run, in total over the installation. |
 | `version` | string | The build version. |
+| `waited_seconds` | integer | How long a gateway has waited for its first worker, in seconds. |
 | `warning` | string | The text of a configuration warning; never a value. |
-| `workers` | integer | Destinations the event relay delivers to at once. |
+| `workers` | integer | Destinations the event relay delivers to at once (event relay), or the live workers a gateway sees (the lines about workers). |
 
 ## Telemetry
 
@@ -478,6 +479,36 @@ Level: warn
 Fields: `keys`, `members`
 
 Another live instance of the same counter store has other values for installation settings, which are the same for every instance. `keys` names the settings (never their values) and `members` is how many instances differ. During a rolling change of a setting this is expected for a few minutes; otherwise make the settings equal. The instance does not refuse to serve.
+
+Only the keys both members publish are compared: an instance of another minor version publishes a different set, and a rolling upgrade does not raise this line for a setting one side does not know.
+
+### `counter load request dropped`
+
+Level: warn
+Fields: `reason`
+
+A worker took a request to load period counters from the queue of the counter store and did not serve it: `expired` (its deadline, on the store's clock, had passed: the gateway gave up and answered the request already) or `malformed` (it is not a request this version writes). At most one line a minute for each reason. A few of the first are normal after a restart; a steady stream of `malformed` means something other than a gateway writes to the queue.
+
+### `no worker is running`
+
+Level: warn
+Fields: `workers`
+
+On a gateway: the last heartbeat found no live worker (a member with the worker role that beat within 15 seconds). Requests whose counters are in the store are served as before; a request that needs its period counters loaded is refused with 503 (`refuse`) or admitted `unverified` (`allow`) until a worker returns. Written once; `worker seen` follows the return. Start a worker.
+
+### `waiting for a worker`
+
+Level: warn
+Fields: `waited_seconds`
+
+A gateway with `limits.on_store_failure: refuse` and without the worker role is not ready until it has seen a worker: this is the wait, written every 30 seconds. Once a worker was seen the gate does not close again if the worker stops.
+
+### `worker seen`
+
+Level: info
+Fields: `workers`
+
+On a gateway: a live worker is there again after `no worker is running`; `workers` is how many.
 
 ### `no user with a platform role exists`
 
