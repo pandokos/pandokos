@@ -52,6 +52,38 @@ and one leg on 8 on every change, every major every night, and a major in each p
 only commands that Redis 6.2 has, so a server that speaks the protocol is expected to work, but only Valkey is
 tested and supported.
 
+**The reference runs the latest.** `deploy/compose/replicas` runs PostgreSQL 19 and Valkey 9 (9.2.1), the latest majors
+the tests run, as the single-instance reference does. A replicas installation started from `main` before v0.4.0 may
+still run PostgreSQL 18: move its database with the
+[procedure of the Compose guide](compose.md#moving-an-installation-from-postgresql-18-to-19) before you pull the new
+file (it applies to this reference too, with the file names of its section).
+
+**Moving the counter store from Valkey 8 to 9.** The counters are not the truth (section 1): what Valkey loses is
+rebuilt from the ledger, and the cost is the one of section 6. So the simplest move is to replace the image and start
+it again, which is what the reference's Valkey needs (it keeps no data). Valkey 8 was never the reference's, so this
+is for an installation that runs its own Valkey 8.
+
+1. Choose a quiet moment. Instances that keep running see the store go away, which is section 5: with
+   `on_store_failure: refuse` (the default) a request that has limits is refused with `503` and the readiness check
+   `counter-store` fails until the new server answers; with `allow` the instances count alone and mark their
+   admissions `unverified` for the outage, which is short for a restart. Stopping the instances first
+   (`docker compose stop pandokos-1 pandokos-2 pandokos-3`) avoids both; with a load balancer in front, the callers
+   then get its error instead.
+2. Replace the image (in the reference, the `valkey` line of `compose.yaml`) and start the store:
+   `docker compose -f compose.yaml -f compose.haproxy.yaml up -d valkey`, then the instances (`up -d --wait`).
+3. What happens next is section 6: a store that started empty has no generation, so each instance logs `counter
+   store restarted` once and `pandokos.limits.store.generation_changes` rises by one per instance. Rate windows and
+   concurrency start empty (a tenant can be admitted up to twice its rate in that minute); the period counters are
+   reloaded from the ledger at each tenant's next request, and a request in flight at the stop is missing from them
+   for at most 18 m 30 s with the defaults, then they are exact.
+
+**To keep the data**, when your Valkey persists (RDB or AOF): Valkey 9 loads the files a Valkey 8 wrote (checked
+with 8.1.12 and 9.2.1: the 9 server read the 8 server's AOF and RDB on the same volume and returned the key). Stop
+Valkey 8 so that it saves, start 9 on the same volume and the instances find their counters; the generation survives
+when the file is less than 15 s old, as at any restart (section 6). For a primary with replicas, or with Sentinel,
+follow Valkey's own upgrade procedure (replicas first, then a failover) and read the failover rows of section 6. Valkey does
+not promise that 8 reads files that 9 wrote, so keep a copy of the files before the move if you want a way back.
+
 **Settings the store relies on.**
 
 - `maxmemory-policy noeviction`. A store that evicts keys resets a counter in silence; with `noeviction` a full

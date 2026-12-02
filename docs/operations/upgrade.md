@@ -121,9 +121,11 @@ The minimum is PostgreSQL 16, and every major from 16 to the latest stable, 19, 
 every change, and on 17 and 18 every night and in each pull request that updates them. A move to a later major is the database's own procedure; the audit
 chains stay verifiable across it (the drill restores a dump of 16 into the latest major and verifies both; the
 [drill record](restore-drill-2026-12.md) names the majors it ran on). The Compose reference deployment runs
-PostgreSQL 18 from v0.3.0; an installation made before moves its database with the
-[procedure of the Compose guide](compose.md#moving-an-installation-from-postgresql-16-to-18). The reference moves to
-a new major by a decision, at a minor release and with such a guide; its move to 19 is planned.
+PostgreSQL 19 from v0.4.0 (18 in v0.3, 16 before). **An installation made with an earlier reference must move its
+database before `docker compose up` with the new files**: from 18, the
+[procedure of the Compose guide](compose.md#moving-an-installation-from-postgresql-18-to-19); from 16, the
+[procedure from 16](compose.md#moving-an-installation-from-postgresql-16-to-18), which goes straight to 19. The
+reference moves to a new major by a decision, at a minor release and with such a guide.
 
 ## 9. What is checked at every release
 
