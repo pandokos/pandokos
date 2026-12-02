@@ -18,12 +18,13 @@ import (
 // the pods being gone when it returns); a quota admits exactly its value. The streams of the timed model last
 // 400 ms and may all end before a pod is told to stop, so one more client calls the gated model, as in
 // TestUpgradeWithTraffic (CI item C of test/upgrade): its stream is held at the provider, in flight when helm
-// upgrade starts, and released once the first old gateway pod is terminating, the readiness delay and 2 s later,
+// upgrade starts (the chart is installed with one gateway replica, so that the old pod holding it is the one that
+// terminates; with two, Traefik would put it on either), and released once the first old gateway pod is terminating, the readiness delay and 2 s later,
 // inside the drain deadline: that stream must end whole (the exit criterion: no stream that ends within the
 // drain deadline is dropped).
 func TestChartRollingUpgradeWithTraffic(t *testing.T) {
 	s := newSite(t)
-	values := s.values("split", inferenceValues+"shutdown:\n  readinessDelay: "+readinessDelay.String()+"\n")
+	values := s.values("split", inferenceValues+"gateway: {replicas: 1}\nshutdown:\n  readinessDelay: "+readinessDelay.String()+"\n")
 	s.install(values)
 	s.initAndCatalogue(release + "-admin")
 	free, quota := s.tenant("free"), s.tenant("quota")
@@ -47,6 +48,7 @@ func TestChartRollingUpgradeWithTraffic(t *testing.T) {
 
 	WaitFor(t, 30*time.Second, "a stream in flight at the provider", func() bool { return s.fake.InFlight() > 0 })
 	oldGateways := s.pods(gatewaySelector)
+	launched := time.Now()
 
 	type upgraded struct {
 		out string
@@ -87,8 +89,13 @@ func TestChartRollingUpgradeWithTraffic(t *testing.T) {
 
 	var okQuota, gatedWhole int
 	for _, o := range outcomes {
-		if o.Tenant == "gated" && o.Kind == traffic.Stream && o.Class == traffic.Complete && o.Started.Before(released) && o.Ended.After(released) {
-			gatedWhole++
+		if o.Tenant == "gated" && o.Kind == traffic.Stream && o.Started.Before(launched) {
+			// Held at the provider when helm upgrade was launched: in flight on the one old gateway pod.
+			if o.Class != traffic.Complete {
+				t.Errorf("gated stream %s, in flight when the upgrade was launched, ended %s (status %d, error %q)", o.ID, o.Class, o.Status, o.Error)
+			} else if o.Ended.After(released) {
+				gatedWhole++
+			}
 		}
 		switch o.Class {
 		case traffic.Partial, traffic.ServerError, traffic.Draining, traffic.NoAnswer, traffic.Other:
