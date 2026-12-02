@@ -253,8 +253,8 @@ write happens after the response has been delivered.
 
 | Store | Required | Holds | Notes |
 |---|---|---|---|
-| PostgreSQL 16+ | always | Everything durable: tenants, identities, roles, catalogue, encrypted credentials, limits, usage ledger, audit log, outbox | System of record. Row-level security on every tenant table ([ADR 0004](../adr/0004-postgresql-and-rls.md)) |
-| Valkey 8 or later | with more than one instance (`limits.store.kind: valkey`) | The counters of limits: rate windows, concurrency slots, period counters, reservations in flight, the list of live instances. Identifiers and numbers only | Never the source of truth: it can lose everything and the period counters are rebuilt from the ledger ([ADR 0012](../adr/0012-limits-and-budget-reservation.md), [ADR 0078](../adr/0078-the-shared-counter-store.md), [replicas guide](../operations/replicas.md)) |
+| PostgreSQL 16 to 19 | always | Everything durable: tenants, identities, roles, catalogue, encrypted credentials, limits, usage ledger, audit log, outbox | System of record. Row-level security on every tenant table ([ADR 0004](../adr/0004-postgresql-and-rls.md)); the supported majors: [ADR 0080](../adr/0080-supported-majors-of-postgresql-and-valkey.md) |
+| Valkey 8 to 9 | with more than one instance (`limits.store.kind: valkey`) | The counters of limits: rate windows, concurrency slots, period counters, reservations in flight, the list of live instances. Identifiers and numbers only | Never the source of truth: it can lose everything and the period counters are rebuilt from the ledger ([ADR 0012](../adr/0012-limits-and-budget-reservation.md), [ADR 0078](../adr/0078-the-shared-counter-store.md), [replicas guide](../operations/replicas.md)) |
 | KEK provider | always | The key-encryption key | A local key file by default; an OpenBao or HashiCorp Vault transit key optionally ([external key guide](../operations/external-key.md)); cloud key services: issue #75 |
 | Process memory | — | Caches of principals, catalogue, data keys, decrypted credentials | Bounded lifetime; see below |
 

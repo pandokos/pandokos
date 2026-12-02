@@ -116,15 +116,20 @@ and the administration API (`/v1`). A document written by the previous minor is 
 
 ## 8. PostgreSQL
 
-The minimum is PostgreSQL 16, and CI runs the whole suite on 16 and on 18. A move to a later major is the
-database's own procedure; the audit chains stay verifiable across it (the drill restored a dump into PostgreSQL 18
-and verified both), and the [drill record](restore-drill-2026-11.md) names the majors it ran on. The Compose
-reference deployment runs PostgreSQL 18 from v0.3.0; an installation made before moves its database with the
-[procedure of the Compose guide](compose.md#moving-an-installation-from-postgresql-16-to-18).
+The minimum is PostgreSQL 16, and every major from 16 to the latest stable, 19, is supported
+([ADR 0080](../adr/0080-supported-majors-of-postgresql-and-valkey.md)): CI runs the whole suite on 16 and on 19 on
+every change, and on 17 and 18 every night. A move to a later major is the database's own procedure; the audit
+chains stay verifiable across it (the drill restores a dump of 16 into the latest major and verifies both; the
+[drill record](restore-drill-2026-12.md) names the majors it ran on). The Compose reference deployment runs
+PostgreSQL 18 from v0.3.0; an installation made before moves its database with the
+[procedure of the Compose guide](compose.md#moving-an-installation-from-postgresql-16-to-18). The reference moves to
+a new major by a decision, at a minor release and with such a guide; its move to 19 is planned.
 
 ## 9. What is checked at every release
 
-- The `upgrade` and `drill` jobs are green on the commit of the release.
+- The `upgrade` and `drill` jobs are green on the commit of the release, and the last nightly `suite` is green on
+  every supported major of PostgreSQL and Valkey (or a major is excluded by a decision,
+  [ADR 0080](../adr/0080-supported-majors-of-postgresql-and-valkey.md)).
 - The threat model was reviewed and a record file exists for the release
   (`docs/architecture/threat-model-review-YYYY-MM.md`, short when nothing changed).
 - The release page links that record and the drill record in force, and says when the drill record is the
