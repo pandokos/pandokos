@@ -70,8 +70,10 @@ func pairs(tb testing.TB) []pair {
 }
 
 // jobEnv shortens the intervals of the jobs so that each runs within a test.
-var jobEnv = []string{"PANDOKOS_REPORTS_ROLLUP_INTERVAL=5s", "PANDOKOS_TENANT_DELETION_INTERVAL=5s", "PANDOKOS_EVENTS_RETENTION_INTERVAL=5s",
-	"PANDOKOS_LIMITS_RECONCILE_INTERVAL=5s"}
+// The shortest the configuration accepts is 10s for each of the three jobs, and the event relay has an
+// interval of its own; there is no interval for the retention of events.
+var jobEnv = []string{"PANDOKOS_REPORTS_ROLLUP_INTERVAL=10s", "PANDOKOS_TENANT_DELETION_INTERVAL=10s", "PANDOKOS_EVENTS_RELAY_INTERVAL=100ms",
+	"PANDOKOS_LIMITS_RECONCILE_INTERVAL=10s"}
 
 // hook starts a destination of events and returns its URL and how many events it received.
 func hook(tb testing.TB) (url string, received func() int) {
