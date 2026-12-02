@@ -46,7 +46,9 @@ expiry index, the leases) are not laid out for shards. With a single primary, th
 failure of every request that has limits (section 5); Sentinel is documented here and tested in CI, and the
 reference does not ship it.
 
-**Versions.** Valkey 8.0 or later. CI runs the suites on 9 (the reference pins 9) and one leg on 8. The scripts use
+**Versions.** Valkey 8.0 to 9: every major from the floor, 8, to the latest stable that the tests run
+([ADR 0080](../adr/0080-supported-majors-of-postgresql-and-valkey.md)). CI runs the suites on 9 (the reference pins 9)
+and one leg on 8 on every change, and every major every night. The scripts use
 only commands that Redis 6.2 has, so a server that speaks the protocol is expected to work, but only Valkey is
 tested and supported.
 

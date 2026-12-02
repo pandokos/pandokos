@@ -956,7 +956,7 @@ func TestWorkerInventory(t *testing.T) {
 // ---- the test infrastructure ------------------------------------------------------------------------
 
 // TestValkeyTestInfra is T-R109: test/valkey pins its images; the Makefile has valkey-up, valkey-down and
-// test-sentinel; ci.yml starts Valkey where section 7 says, has the leg valkey8 and the job sentinel without
+// test-sentinel; ci.yml starts Valkey where section 7 says, has the leg valkey-floor (ADR 0080) and the job sentinel without
 // continue-on-error; the gate refuses the opt-out in CI.
 func TestValkeyTestInfra(t *testing.T) {
 	t.Run("the images of test/valkey are pinned", func(t *testing.T) {
@@ -1001,8 +1001,8 @@ func TestValkeyTestInfra(t *testing.T) {
 			}
 		}
 		testJob := jobBlock(t, "ci.yml", ci, "test")
-		if !regexp.MustCompile(`(?s)name:\s*valkey8.*?valkey:\s*"?8"?`).MatchString(testJob) || !strings.Contains(testJob, "PANDOKOS_TEST_VALKEY: ${{ matrix.valkey }}") {
-			t.Error("the job test has no leg valkey8 with valkey: \"8\" given to the step as PANDOKOS_TEST_VALKEY")
+		if !regexp.MustCompile(`(?s)name:\s*valkey-floor\s.*?valkey:\s*floor\s`).MatchString(testJob) || !strings.Contains(testJob, "PANDOKOS_TEST_VALKEY: ${{ matrix.valkey }}") {
+			t.Error("the job test has no leg valkey-floor with valkey: floor given to the step as PANDOKOS_TEST_VALKEY")
 		}
 		if !hasJob(ci, "sentinel") {
 			t.Fatal("ci.yml has no job sentinel")

@@ -85,6 +85,7 @@ A record is *proposed* until the maintainer accepts it, by merging its pull requ
 | [0077](0077-an-instance-defined-by-configuration-alone.md) | An instance defined by configuration alone | accepted |
 | [0078](0078-the-shared-counter-store.md) | The shared counter store | proposed |
 | [0079](0079-replicas-behind-a-load-balancer.md) | Replicas behind a load balancer | proposed |
+| [0080](0080-supported-majors-of-postgresql-and-valkey.md) | Supported majors of PostgreSQL and Valkey | proposed |
 
 ## Questions from SOW 0.1 and where they were decided
 

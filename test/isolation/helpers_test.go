@@ -23,8 +23,9 @@ const (
 )
 
 // deleteRefused reports whether code is the SQLSTATE of a delete that an ON DELETE RESTRICT foreign key
-// refuses: PostgreSQL 16 and 17 raise foreign_key_violation (23503) and PostgreSQL 18 raises
-// restrict_violation (23001) for it. The tests run on both (job "test (pg18)").
+// refuses: PostgreSQL 16 and 17 raise foreign_key_violation (23503) and PostgreSQL 18 and later raise
+// restrict_violation (23001) for it. The tests run on every supported major (ADR 0080: the floor and the
+// latest on every change, the others every night).
 func deleteRefused(code string) bool { return code == foreignKey || code == restrictViolation }
 
 var runtimeRoles = []string{"gateway", "admin", "worker"}

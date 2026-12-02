@@ -1,5 +1,7 @@
 #!/bin/sh
-# Starts the test Valkey (9, or 8 with PANDOKOS_TEST_VALKEY=8) and writes local/testvalkey/env.
+# Starts the test Valkey and writes local/testvalkey/env. PANDOKOS_TEST_VALKEY picks the major (ADR 0080):
+# latest (the default, test/valkey/compose.yaml alone), floor (test/valkey/floor/compose.yaml over it) or the
+# number of an intermediate major that has a directory test/valkey/valkeyN.
 # The passwords are generated here and never leave the git-ignored directory local/.
 set -eu
 cd "$(dirname "$0")/../.."
@@ -25,10 +27,17 @@ pwhash() { printf '%s' "$(cat "$dir/$1")" | sha256sum | cut -d' ' -f1; }
     printf 'user test-admin on #%s ~* &* +@all\n' "$(pwhash admin_password)"
 } > "$dir/users.acl")
 files="-f test/valkey/compose.yaml"
-case "${PANDOKOS_TEST_VALKEY:-9}" in
-    9) ;;
-    8) files="$files -f test/valkey/compose.valkey8.yaml" ;;
-    *) echo "up.sh: PANDOKOS_TEST_VALKEY must be 8 or 9" >&2; exit 2 ;;
+case "${PANDOKOS_TEST_VALKEY:-latest}" in
+    latest) ;;
+    floor) files="$files -f test/valkey/floor/compose.yaml" ;;
+    *[!0-9]*) echo "up.sh: PANDOKOS_TEST_VALKEY must be latest, floor or an intermediate major (test/valkey/valkeyN)" >&2; exit 2 ;;
+    *)
+        if [ ! -f "test/valkey/valkey$PANDOKOS_TEST_VALKEY/compose.yaml" ]; then
+            echo "up.sh: PANDOKOS_TEST_VALKEY=$PANDOKOS_TEST_VALKEY: no test/valkey/valkey$PANDOKOS_TEST_VALKEY/compose.yaml (latest, floor or an intermediate major)" >&2
+            exit 2
+        fi
+        files="$files -f test/valkey/valkey$PANDOKOS_TEST_VALKEY/compose.yaml"
+        ;;
 esac
 # shellcheck disable=SC2086
 docker compose $files up -d --force-recreate --wait

@@ -20,17 +20,28 @@ updates:
     directory: /test/transit
     schedule:
       interval: weekly
+  # The servers of the tests follow the supported majors (ADR 0080): Dependabot reads each major from a
+  # directory of its own, because an ignore rule applies to a whole directory. The latest major's directory has
+  # no ignore rule, so its pull request for a new major is how that major enters the tests; the floor's and the
+  # intermediates' directories ignore new majors (patch and digest updates still come).
   - package-ecosystem: docker-compose
-    # The Valkey servers of the test suite (the current major and the floor).
+    # The latest Valkey: the test server and the Sentinel topology.
     directory: /test/valkey
     schedule:
       interval: weekly
   - package-ecosystem: docker-compose
-    # The PostgreSQL servers of the test database, of the identity provider suite and of the restore drill
-    # share their digests (test/repo): one entry and one group, so that a new digest reaches all of them in
-    # one pull request. Their floor is PostgreSQL 16 (ADR 0075): a new major is a decision, not an update;
-    # patch and digest updates still come. The later major (18) of test/db/compose.pg18.yaml and of the
-    # drill is in the same group.
+    # The floor of Valkey, over test/valkey/compose.yaml.
+    directory: /test/valkey/floor
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: valkey/valkey
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: docker-compose
+    # The floor of PostgreSQL (16): the test database, the identity provider suite and the restore drill's
+    # source and target share their digests (test/repo), so one entry and one group bring a new digest to all
+    # of them in one pull request. The floor moves by a decision (ADR 0080), not by an update. The drill's
+    # later major extends test/db/latest and has no pin here.
     directories:
       - /test/db
       - /test/idp
@@ -43,6 +54,21 @@ updates:
     groups:
       postgres:
         patterns: ["postgres"]
+  - package-ecosystem: docker-compose
+    # The intermediate majors of PostgreSQL, each over test/db/compose.yaml and run every night.
+    directories:
+      - /test/db/pg17
+      - /test/db/pg18
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: docker-compose
+    # The latest major of PostgreSQL, over test/db/compose.yaml; the restore drill's later major extends it.
+    directory: /test/db/latest
+    schedule:
+      interval: weekly
   - package-ecosystem: pip
     directory: /test/sdk/python
     schedule:
@@ -51,15 +77,28 @@ updates:
     directory: /test/sdk/ts
     schedule:
       interval: weekly
+  # The reference deployments move to a new major of PostgreSQL or Valkey by a decision, at a minor release and
+  # with a guide to move the data (ADR 0080), not by an update: a data directory of one major does not open
+  # on another.
   - package-ecosystem: docker-compose
     directory: /deploy/compose
     schedule:
       interval: weekly
+    ignore:
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
+      - dependency-name: valkey/valkey
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: docker-compose
     # The Compose reference with three replicas: PostgreSQL, Valkey, HAProxy and Traefik, each pinned by digest.
     directory: /deploy/compose/replicas
     schedule:
       interval: weekly
+    ignore:
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
+      - dependency-name: valkey/valkey
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: docker-compose
     directory: /deploy/compose/observability
     schedule:

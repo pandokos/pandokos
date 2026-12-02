@@ -138,3 +138,4 @@ that every property test describes.
 ## History
 
 - 2026-12-01: proposed with sprint 8.1.
+- 2026-12-01: point 15 follows [ADR 0080](0080-supported-majors-of-postgresql-and-valkey.md): Valkey 8 (the floor) to 9 (the latest) is supported; the leg on 8 is `test (valkey-floor)`.

@@ -6,7 +6,8 @@ behind a connection pooler.
 
 ## 1. Requirements
 
-- PostgreSQL 16 or later. One database.
+- PostgreSQL 16 or later, up to the latest major the tests run: 16 to 19
+  ([ADR 0080](../adr/0080-supported-majors-of-postgresql-and-valkey.md)). One database.
 - Nothing else: no extension, no second service.
 - Recommended: one PostgreSQL cluster per Pandokos installation. The four privilege roles below
   are cluster-wide, so two installations in one cluster share their names. If that cannot be

@@ -56,13 +56,13 @@ test-container: ## Tests against a built image: make image and make db-up first
 test-browser: ## Browser tests with headless Chrome against the binary: make build and make db-up first (fails without Chrome)
 	@$(DBENV) $(VKENV) go test -tags browser -count=1 ./test/browser/...
 
-db-up: ## Start the test PostgreSQL and PgBouncer (Docker; PANDOKOS_TEST_PG=18 for PostgreSQL 18)
+db-up: ## Start the test PostgreSQL and PgBouncer (Docker; the floor, or PANDOKOS_TEST_PG=latest, 17 or 18)
 	sh test/db/up.sh
 
 db-down: ## Stop them and discard the data
 	docker compose -f test/db/compose.yaml down -v
 
-valkey-up: ## Start the test Valkey (Docker; PANDOKOS_TEST_VALKEY=8 for the floor, Valkey 8)
+valkey-up: ## Start the test Valkey (Docker; the latest, or PANDOKOS_TEST_VALKEY=floor)
 	sh test/valkey/up.sh
 
 valkey-down: ## Stop it and discard the data
