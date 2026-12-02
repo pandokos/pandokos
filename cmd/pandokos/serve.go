@@ -85,6 +85,7 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, envi
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	file := fs.String("config", "", "configuration file")
+	roleArg := addRoleFlag(fs)
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -96,7 +97,7 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, envi
 		path = config.FileFromEnviron(environ)
 	}
 
-	cfg, warnings, err := config.Load(config.Source{File: path, Environ: environ})
+	cfg, warnings, err := config.Load(config.Source{File: path, Environ: environ, Roles: roleArg.roles})
 	if err != nil {
 		boot := telemetry.NewLogger(stdout, "info")
 		var ve *config.ValidationError

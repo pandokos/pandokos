@@ -248,6 +248,19 @@ required and read:
 So the owner's password file needs to exist only where `migrate` runs, and `serve` never has the
 credential that can change the schema. Every format rule below applies to both purposes.
 
+`serve --role LIST` and `config check --role LIST` (a comma-separated list of `gateway`, `admin` and `worker`; the
+flag may be repeated; without it the process has the three roles) narrow what `serve` requires. The keys of a role
+the process does not run are still parsed and range-checked, so a mistake shows in every process, but only the
+secrets of its roles are required and read:
+
+| Secret | Required and read with |
+|---|---|
+| `database.gateway.password_file`, `database.admin.password_file`, `database.worker.password_file` | the role of the same name |
+| `listeners.inference.tls.cert_file` and `key_file` | `gateway` |
+| `listeners.admin.tls.cert_file` and `key_file`, `auth.oidc.client_secret_file` | `admin` |
+| `limits.store.valkey.password_file` and the Sentinel's | `gateway` or `worker` (with `limits.store.kind: valkey`) |
+| the key-encryption key, `vault.kek.transit.*`, `telemetry.otlp.headers_file` | any role |
+
 ## Secret files
 
 There is no key that holds a secret value: a key such as `vault.kek.local.key: ...` is an unknown key and
@@ -345,6 +358,8 @@ All problems are reported together, not only the first. Each is attached to a ke
 | `events.webhook.private_hosts` | at most 32 lower-case DNS names, no address literal, no wildcard, no port; lower-cased by the loader |
 | `retention.usage_months` | 0, or 2 to 120 |
 | `retention.audit_months` | 0, or 1 to 1200 |
+| V1: `limits.store.kind` of a process with `gateway` and without `worker` | must be `valkey`: `a gateway without the worker role needs the shared counter store` |
+| V4: `listeners.health.metrics_token_file` | when set, a readable file whose content, trimmed, is at least 32 bytes; a problem names the key and never the content |
 | `tokens.jwks.max_stale` | at least twice `tokens.jwks.refresh_interval`, at most 72h |
 
 ## Warnings
@@ -386,10 +401,14 @@ No configuration key has `port` as its last segment or a segment that starts wit
 none of them can collide. Every other unknown `PANDOKOS_` variable still produces the warning.
 `PANDOKOS_CONFIG` is the file path.
 
+Two warnings depend on the roles: V2, `limits.store.kind` is `memory` in a process with `worker` and without
+`gateway` (`this worker reconciles no counters`), and V3, `listeners.health.address` is empty in a process with
+neither `gateway` nor `admin` (`this process has no listener and cannot be probed`).
+
 ## Checking a configuration
 
 ```
-pandokos config check [--config FILE] [--for serve|migrate]
+pandokos config check [--config FILE] [--for serve|migrate|init] [--role LIST]
 ```
 
 It loads and validates the configuration exactly as the command named by `--for` does (`serve` by

@@ -22,7 +22,7 @@ import (
 var hostName = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?$`)
 var reCurrencyCode = regexp.MustCompile(`^[A-Z]{3}$`)
 
-func validate(c *Config, purpose Purpose) []Problem {
+func validate(c *Config, purpose Purpose, roles Roles) []Problem {
 	var ps []Problem
 	add := func(key, msg string) { ps = append(ps, Problem{Key: key, Message: msg}) }
 
@@ -36,11 +36,17 @@ func validate(c *Config, purpose Purpose) []Problem {
 		add("listeners.inference.address", msg)
 	}
 	ps = append(ps, validateAdmin(c)...)
+	if c.Listeners.Health.Address != "" {
+		if msg := checkAddress(c.Listeners.Health.Address); msg != "" {
+			ps = append(ps, Problem{Key: "listeners.health.address", Message: msg})
+		}
+	}
 	for _, l := range []struct {
 		name string
 		tls  *ListenerTLS
-	}{{"inference", &c.Listeners.Inference.TLS}, {"admin", &c.Listeners.Admin.TLS}} {
-		ps = append(ps, validateTLS(l.name, l.tls, purpose == PurposeServe)...)
+		role Role
+	}{{"inference", &c.Listeners.Inference.TLS, RoleGateway}, {"admin", &c.Listeners.Admin.TLS, RoleAdmin}} {
+		ps = append(ps, validateTLS(l.name, l.tls, purpose == PurposeServe && roles.Has(l.role))...)
 	}
 
 	for _, d := range []struct {
@@ -107,7 +113,10 @@ func validate(c *Config, purpose Purpose) []Problem {
 	}
 
 	ps = append(ps, validateLimits(c)...)
-	ps = append(ps, validateStore(c, purpose)...)
+	ps = append(ps, validateStore(c, purpose, roles)...)
+	if purpose == PurposeServe {
+		ps = append(ps, validateRoles(c, roles)...)
+	}
 	if d := time.Duration(c.Shutdown.ReadinessDelay); d < 0 || d > time.Minute {
 		add("shutdown.readiness_delay", "must be between 0s and 60s")
 	}
@@ -115,6 +124,48 @@ func validate(c *Config, purpose Purpose) []Problem {
 	ps = append(ps, validateDatabase(c)...)
 
 	return ps
+}
+
+// validateRoles applies V1 of sprint 8.2, section 5.2: what a process of these roles cannot do without.
+func validateRoles(c *Config, roles Roles) []Problem {
+	var ps []Problem
+	if roles.Has(RoleGateway) && !roles.Has(RoleWorker) && c.Limits.Store.Kind == "memory" {
+		ps = append(ps, Problem{Key: "limits.store.kind", Message: "a gateway without the worker role needs the shared counter store"})
+	}
+	return ps
+}
+
+// rolesWarnings is V2 and V3 of sprint 8.2, section 5.2.
+func rolesWarnings(c *Config, roles Roles) []Warning {
+	var ws []Warning
+	if roles.Has(RoleWorker) && !roles.Has(RoleGateway) && c.Limits.Store.Kind == "memory" {
+		ws = append(ws, Warning{Key: "limits.store.kind", Message: "this worker reconciles no counters"})
+	}
+	if !roles.Has(RoleGateway) && !roles.Has(RoleAdmin) && c.Listeners.Health.Address == "" {
+		ws = append(ws, Warning{Key: "listeners.health.address", Message: "this process has no listener and cannot be probed"})
+	}
+	return ws
+}
+
+// minHealthTokenBytes is the shortest bearer token of the health listener's /metrics (V4).
+const minHealthTokenBytes = 32
+
+// loadHealthToken reads the bearer token of the health listener's /metrics (V4). No message quotes content.
+func loadHealthToken(c *Config) []Problem {
+	const key = "listeners.health.metrics_token_file"
+	h := &c.Listeners.Health
+	if h.MetricsTokenFile == "" {
+		return nil
+	}
+	s, err := secret.ReadFile(h.MetricsTokenFile)
+	if err != nil {
+		return []Problem{{Key: key, Message: err.Error()}}
+	}
+	if len(s.Reveal()) < minHealthTokenBytes {
+		return []Problem{{Key: key, Message: "the token must be at least 32 bytes"}}
+	}
+	h.MetricsToken = s
+	return nil
 }
 
 // validateLimits checks the keys of quotas and budgets (sprint 5.2, section 5.14) and parses the
@@ -159,7 +210,7 @@ var reKeyPrefix = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 // limits.store.valkey are checked for what they are whatever the kind, so that a typo is found before
 // the kind is switched; what makes the store usable (an address, a password file) is required of a
 // process that serves.
-func validateStore(c *Config, purpose Purpose) []Problem {
+func validateStore(c *Config, purpose Purpose, roles Roles) []Problem {
 	var ps []Problem
 	add := func(key, msg string) { ps = append(ps, Problem{Key: key, Message: msg}) }
 	s := &c.Limits.Store
@@ -189,7 +240,7 @@ func validateStore(c *Config, purpose Purpose) []Problem {
 			break
 		}
 	}
-	if s.Kind != "valkey" || purpose != PurposeServe {
+	if s.Kind != "valkey" || purpose != PurposeServe || !roles.usesStore() {
 		return ps
 	}
 	if len(v.Addresses) == 0 {
@@ -206,9 +257,9 @@ func validateStore(c *Config, purpose Purpose) []Problem {
 
 // loadStoreSecrets reads the password of the counter store, and of its Sentinels, from their files.
 // A problem names the key and the reason the file could not be read, never a content.
-func loadStoreSecrets(c *Config, purpose Purpose) []Problem {
+func loadStoreSecrets(c *Config, purpose Purpose, roles Roles) []Problem {
 	s := &c.Limits.Store
-	if purpose != PurposeServe || s.Kind != "valkey" {
+	if purpose != PurposeServe || s.Kind != "valkey" || !roles.usesStore() {
 		return nil
 	}
 	var ps []Problem
@@ -492,7 +543,7 @@ func checkCAFile(path string) string {
 // loadDatabaseSecrets reads the password files the purpose needs: the three runtime passwords
 // for serve, the owner's for migrate. A file that the purpose does not need is not read and
 // need not exist.
-func loadDatabaseSecrets(c *Config, purpose Purpose) []Problem {
+func loadDatabaseSecrets(c *Config, purpose Purpose, roles Roles) []Problem {
 	var ps []Problem
 	read := func(key, path string) secret.Secret {
 		if path == "" {
@@ -515,9 +566,15 @@ func loadDatabaseSecrets(c *Config, purpose Purpose) []Problem {
 		d.Admin.Password = read("database.admin.password_file", d.Admin.PasswordFile)
 		return ps
 	}
-	d.Gateway.Password = read("database.gateway.password_file", d.Gateway.PasswordFile)
-	d.Admin.Password = read("database.admin.password_file", d.Admin.PasswordFile)
-	d.Worker.Password = read("database.worker.password_file", d.Worker.PasswordFile)
+	if roles.Has(RoleGateway) {
+		d.Gateway.Password = read("database.gateway.password_file", d.Gateway.PasswordFile)
+	}
+	if roles.Has(RoleAdmin) {
+		d.Admin.Password = read("database.admin.password_file", d.Admin.PasswordFile)
+	}
+	if roles.Has(RoleWorker) {
+		d.Worker.Password = read("database.worker.password_file", d.Worker.PasswordFile)
+	}
 	return ps
 }
 

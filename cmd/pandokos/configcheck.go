@@ -19,6 +19,7 @@ func runConfig(args []string, stdout, stderr io.Writer, environ []string) int {
 	fs.SetOutput(stderr)
 	file := fs.String("config", "", "configuration file")
 	purposeName := fs.String("for", "serve", "which command the configuration is for: serve, migrate or init")
+	roles := addRoleFlag(fs)
 	if err := fs.Parse(args[1:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -42,7 +43,7 @@ func runConfig(args []string, stdout, stderr io.Writer, environ []string) int {
 	if path == "" {
 		path = config.FileFromEnviron(environ)
 	}
-	_, warnings, err := config.Load(config.Source{File: path, Environ: environ, Purpose: purpose})
+	_, warnings, err := config.Load(config.Source{File: path, Environ: environ, Purpose: purpose, Roles: roles.roles})
 	if err != nil {
 		var ve *config.ValidationError
 		if errors.As(err, &ve) {
