@@ -257,6 +257,8 @@ var wantKeys = []string{
 	"listeners.admin.tls.min_version",
 	"listeners.admin.allow_plaintext",
 	"listeners.admin.trusted_proxies",
+	"listeners.health.address",
+	"listeners.health.metrics_token_file",
 	"limits.max_request_body_bytes",
 	"limits.request_body_read_timeout",
 	"limits.max_request_duration",
@@ -399,7 +401,7 @@ var wantKeys = []string{
 }
 
 var wantDefaultText = []string{"info", "0.0.0.0:8080", "10s", "120s", "65536", "", "", "TLS1.2",
-	"127.0.0.1:8081", "10s", "120s", "65536", "", "", "TLS1.2", "false", "",
+	"127.0.0.1:8081", "10s", "120s", "65536", "", "", "TLS1.2", "false", "", "", "",
 	"10485760", "30s", "10m", "4096", "UTC", "refuse", "refuse", "5m",
 	"memory", "", "", "", "", "", "verify-full", "", "pandokos", "100ms", "2s",
 	"10s", "", "", "30s", "0s", "30s", "30s", "5m", "30s", "30s",

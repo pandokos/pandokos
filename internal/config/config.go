@@ -157,8 +157,18 @@ type Log struct {
 
 // Listeners configures the listeners.
 type Listeners struct {
-	Inference Listener      `yaml:"inference"`
-	Admin     AdminListener `yaml:"admin"`
+	Inference Listener       `yaml:"inference"`
+	Admin     AdminListener  `yaml:"admin"`
+	Health    HealthListener `yaml:"health"`
+}
+
+// HealthListener configures the health listener of a process (sprint 8.2, section 5.3): plain HTTP, for
+// the platform that starts and watches the process, off while Address is empty.
+type HealthListener struct {
+	Address string `yaml:"address"`
+	// MetricsTokenFile holds the bearer token of GET /metrics on this listener; without it that path answers 404.
+	MetricsTokenFile string        `yaml:"metrics_token_file"`
+	MetricsToken     secret.Secret `yaml:"-"` // filled by Load when the purpose is serve and MetricsTokenFile is set
 }
 
 // Listener configures one HTTP listener.
@@ -427,6 +437,8 @@ type Source struct {
 	File    string   // "" means no file
 	Environ []string // "NAME=value" pairs, as os.Environ()
 	Purpose Purpose  // which secrets are required and read
+	// Roles are the roles of the process that loads the configuration; the zero value is all three.
+	Roles Roles
 }
 
 // Warning is a condition that does not prevent start.

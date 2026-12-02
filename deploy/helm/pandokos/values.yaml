@@ -1,0 +1,280 @@
+# Default values of the Pandokos chart (sprint 8.2, section 5.10).
+#
+# The chart creates no Secret: every secret below is the name of a Secret you created, mounted read-only as a
+# file, and each pod mounts only the secrets of its role.
+
+# The image. A digest wins over a tag; the tag defaults to the chart's appVersion.
+image:
+  # Image repository.
+  repository: ghcr.io/pandokos/pandokos
+  # Image tag; empty means the chart's appVersion.
+  tag: ""
+  # Image digest (sha256:...); when set it is used instead of the tag.
+  digest: ""
+  # Kubernetes image pull policy.
+  pullPolicy: IfNotPresent
+
+# Secrets that hold registry credentials, as a list of {name: <secret>}.
+imagePullSecrets: []
+
+# split: three Deployments (gateway, admin, worker). single: one Deployment of identical processes with every
+# role, as the replicas reference of the load-balancer guide.
+topology: split
+
+# The scheduling fields below are the same for gateway, admin, worker and single.
+gateway:
+  # Number of gateway pods.
+  replicas: 2
+  # Container resources (requests and limits), as Kubernetes writes them.
+  resources: {}
+  # Annotations added to the pods.
+  podAnnotations: {}
+  # Labels added to the pods.
+  podLabels: {}
+  # Node selector of the pods.
+  nodeSelector: {}
+  # Tolerations of the pods.
+  tolerations: []
+  # Affinity of the pods. Never use a session affinity: no request needs one.
+  affinity: {}
+  # Topology spread constraints of the pods.
+  topologySpreadConstraints: []
+  # Extra volumes, for what the configuration points at (a CA bundle, for example).
+  extraVolumes: []
+  # Where the extra volumes are mounted in the container.
+  extraVolumeMounts: []
+admin:
+  # Number of administration pods.
+  replicas: 1
+  resources: {}
+  podAnnotations: {}
+  podLabels: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  topologySpreadConstraints: []
+  extraVolumes: []
+  extraVolumeMounts: []
+worker:
+  # Number of worker pods. Two keep background work from waiting on a reschedule.
+  replicas: 1
+  resources: {}
+  podAnnotations: {}
+  podLabels: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  topologySpreadConstraints: []
+  extraVolumes: []
+  extraVolumeMounts: []
+single:
+  # Number of pods with topology: single.
+  replicas: 2
+  resources: {}
+  podAnnotations: {}
+  podLabels: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  topologySpreadConstraints: []
+  extraVolumes: []
+  extraVolumeMounts: []
+
+# The Pandokos configuration file, as YAML. Pandokos validates it, the chart does not. The keys the chart
+# manages (every *_file key it mounts, the three listener addresses, shutdown.readiness_delay) are refused.
+config: {}
+
+database:
+  # The password of each database role: a Secret and the key inside it. Required.
+  passwords:
+    gateway:
+      # Name of the Secret.
+      secret: ""
+      # Key of the password in the Secret.
+      key: password
+    admin:
+      secret: ""
+      key: password
+    worker:
+      secret: ""
+      key: password
+    # The owner's password is mounted in the migration job only.
+    owner:
+      secret: ""
+      key: password
+  # The CA that signs the database's certificate: a Secret or a ConfigMap (one of the two), and the key inside.
+  ca:
+    secret: ""
+    configMap: ""
+    key: ca.crt
+
+# The key-encryption key. Choose local or transit through config (vault.kek.provider).
+kek:
+  local:
+    # Secret that holds the key.
+    secret: ""
+    # Key of the key-encryption key in the Secret.
+    key: kek
+    # Older versions that may still unwrap, as a list of {secret: <name>, key: <key>}.
+    unwrapKeys: []
+  transit:
+    # The token the key service gave this installation.
+    token:
+      secret: ""
+      key: token
+    # Or an AppRole.
+    approle:
+      roleId:
+        secret: ""
+        key: role-id
+      secretId:
+        secret: ""
+        key: secret-id
+    # The CA that signs the key service's certificate.
+    ca:
+      secret: ""
+      key: ca.crt
+  # For one role (gateway, admin or worker): the same fields as above, replacing the common ones for that
+  # role, so that each role holds its own token.
+  perRole: {}
+
+# The counter store (Valkey). Required for a gateway without the worker role.
+counterStore:
+  password:
+    secret: ""
+    key: password
+  sentinelPassword:
+    secret: ""
+    key: password
+  ca:
+    secret: ""
+    key: ca.crt
+
+# Native TLS of the two listeners: a Secret of type kubernetes.io/tls each. Empty: TLS ends before the pod.
+tls:
+  inference:
+    secret: ""
+  admin:
+    secret: ""
+
+auth:
+  # The client secret of the OpenID Connect provider.
+  oidcClientSecret:
+    secret: ""
+    key: client-secret
+
+telemetry:
+  # File with the headers the OTLP exporter sends (a Secret).
+  otlpHeaders:
+    secret: ""
+    key: headers
+  # The bearer token that opens GET /metrics on the health listener (a Secret, at least 32 bytes).
+  scrapeToken:
+    secret: ""
+    key: token
+  serviceMonitor:
+    # Render a ServiceMonitor (needs the Prometheus Operator's CRD).
+    enabled: false
+    # Scrape interval.
+    interval: 30s
+    # Labels of the ServiceMonitor, for the Prometheus that selects by label.
+    labels: {}
+
+service:
+  inference:
+    # Service type of the inference Service.
+    type: ClusterIP
+    # Service port.
+    port: 8080
+    # Service annotations.
+    annotations: {}
+  admin:
+    type: ClusterIP
+    port: 8081
+    annotations: {}
+
+# Two independent Ingress objects, off by default. The controller's own settings (no buffering, long timeouts)
+# are passed as annotations.
+ingress:
+  inference:
+    # Render the Ingress.
+    enabled: false
+    # Ingress class.
+    className: ""
+    # Ingress annotations.
+    annotations: {}
+    # Hosts, as a list of {host: <name>, paths: [{path: <path>, pathType: <type>}]}.
+    hosts: []
+    # TLS, as a list of {secretName: <secret>, hosts: [<name>]}.
+    tls: []
+  admin:
+    enabled: false
+    className: ""
+    annotations: {}
+    hosts: []
+    tls: []
+
+# The migration job, a Helm hook.
+migration:
+  # Run the job on install and upgrade.
+  enabled: true
+  # On upgrade, refuse a migration that cannot roll while the old pods serve (exit 3, nothing is changed).
+  rollingOnly: true
+  # Time the job may run.
+  activeDeadlineSeconds: 600
+  # Container resources of the job.
+  resources: {}
+
+shutdown:
+  # How long a pod answers /readyz with 503 before it stops accepting; the endpoint's removal needs this time.
+  readinessDelay: 10s
+
+startup:
+  # How long a pod may take to start (the wait on the key service); sets the startup probe's failure threshold.
+  allowanceSeconds: 150
+
+networkPolicy:
+  # Render the network policies. A CNI that enforces them is the operator's.
+  enabled: true
+  # Who may reach port 8080, as a list of NetworkPolicyPeer (the ingress controller's namespace and pods).
+  inferenceFrom: []
+  # Who may reach port 8081.
+  adminFrom: []
+  # Who may reach the health port, for /metrics.
+  metricsFrom: []
+  # Egress. database, counterStore, keyService and collector are each a list of {to: [peers], ports: [...]}.
+  egress:
+    database: []
+    counterStore: []
+    keyService: []
+    collector: []
+    # Allow DNS.
+    dns: true
+    internet:
+      # Allow port 443 to the internet, per role (providers, issuer keys, webhooks, prices).
+      gateway: true
+      admin: true
+      worker: true
+      # Ranges the internet rule excludes.
+      except:
+        - 10.0.0.0/8
+        - 172.16.0.0/12
+        - 192.168.0.0/16
+        - 169.254.0.0/16
+    # Extra egress rules per role, in the form of the NetworkPolicy's own.
+    extra:
+      gateway: []
+      admin: []
+      worker: []
+
+podDisruptionBudget:
+  # Render a budget (maxUnavailable: 1) for each component with more than one replica.
+  enabled: true
+
+serviceAccount:
+  # Create the service account (no token is mounted in any pod).
+  create: true
+  # Name; empty means the release name.
+  name: ""
+  # Service account annotations.
+  annotations: {}

@@ -20,6 +20,7 @@ import (
 	"github.com/pandokos/pandokos/internal/valkey/limitsadapter"
 	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/fakeprovider"
+	"github.com/pandokos/pandokos/test/fixture"
 	"github.com/pandokos/pandokos/test/instance"
 	"github.com/pandokos/pandokos/test/valkeytest"
 )
@@ -42,7 +43,7 @@ type World struct {
 	Inst     *instance.Installation
 
 	mu      sync.Mutex // guards procs for the tests that read them while another goroutine restarts a replica
-	creds   []string   // the provider credentials of the tenants made so far
+	tenants *fixture.Tenants
 	proxies [Count]*valkeytest.Proxy
 	procs   [Count]*instance.Process
 	client  *http.Client
@@ -62,6 +63,9 @@ func New(tb testing.TB) *World {
 		w.proxies[i] = valkeytest.NewProxy(tb, w.Valkey.Addr())
 	}
 	w.Inst = instance.NewInstallation(bin, w.env(w.DB, 0))
+	w.tenants = &fixture.Tenants{TB: tb, Prefix: "replicas-", Canaries: w.Inst.Canaries, Provider: w.Provider,
+		PlatformKey: func() string { return w.Inst.PlatformKey },
+		CLI:         func(keyFile string, args ...string) string { return w.CLI(0, keyFile, args...) }}
 	w.AdminUser = "replicas.admin"
 	keyFile := filepath.Join(tb.TempDir(), "platform.key")
 	code, out, errs := w.Inst.Run(tb, nil, "init", "--admin-username", w.AdminUser, "--key-out", keyFile)

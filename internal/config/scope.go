@@ -51,6 +51,8 @@ var scopes = map[string]string{
 	"limits.store.valkey.tls.ca_file":            ScopeInstance, // how this process reaches the store
 	"limits.store.valkey.tls.mode":               ScopeInstance, // as limits.store.valkey.tls.ca_file
 	"listeners.":                                 ScopeInstance,
+	"listeners.health.address":                   ScopeInstance, // the shape of one process: it listens where its pod does
+	"listeners.health.metrics_token_file":        ScopeInstance, // a path to a secret, rolled instance by instance
 	"log.":                                       ScopeInstance,
 	"pricing.":                                   ScopeInstallation,
 	"reports.":                                   ScopeInstallation, // a job of the worker, as tenant_deletion.interval

@@ -1,0 +1,24 @@
+# Chart test values: the counter store is found through Sentinel.
+database:
+  passwords:
+    gateway: {secret: pandokos-db-gateway, key: password}
+    admin: {secret: pandokos-db-admin, key: password}
+    worker: {secret: pandokos-db-worker, key: password}
+    owner: {secret: pandokos-db-owner, key: password}
+kek:
+  local: {secret: pandokos-kek, key: kek}
+counterStore:
+  password: {secret: pandokos-valkey, key: password}
+  sentinelPassword: {secret: pandokos-sentinel, key: password}
+  ca: {secret: pandokos-valkey-ca, key: ca.crt}
+tls:
+  inference: {secret: pandokos-tls-inference}
+  admin: {secret: pandokos-tls-admin}
+config:
+  database: {address: postgres.example.internal:5432, name: pandokos}
+  limits:
+    store:
+      kind: valkey
+      valkey:
+        addresses: "sentinel-0.example.internal:26379,sentinel-1.example.internal:26379,sentinel-2.example.internal:26379"
+        sentinel: {master_name: pandokos}

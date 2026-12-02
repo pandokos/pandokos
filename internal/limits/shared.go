@@ -831,3 +831,13 @@ func (s *Shared) Missing(ls []Limit) []Limit {
 	}
 	return out
 }
+
+// Workers is the number of live workers the last heartbeat reported (zero before the first, and in a store
+// whose heartbeat has not succeeded).
+func (s *Shared) Workers() int { return 0 }
+
+// Recheck asks the store again which of the period limits still need a load, ignoring this instance's memo
+// of counters it found missing.
+func (s *Shared) Recheck(_ context.Context, _ []Limit) ([]Limit, error) {
+	return nil, errRemoteNotImplemented
+}

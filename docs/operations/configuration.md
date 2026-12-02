@@ -46,6 +46,8 @@ replaced by `_`.
 | `listeners.admin.tls.min_version` | `PANDOKOS_LISTENERS_ADMIN_TLS_MIN_VERSION` | `TLS1.2`, `TLS1.3` | `TLS1.2` | Lowest protocol version accepted | `instance` |
 | `listeners.admin.allow_plaintext` | `PANDOKOS_LISTENERS_ADMIN_ALLOW_PLAINTEXT` | boolean | `false` | Acknowledges that the administration API is served without TLS on an address that is not loopback, because TLS ends in front of it | `instance` |
 | `listeners.admin.trusted_proxies` | `PANDOKOS_LISTENERS_ADMIN_TRUSTED_PROXIES` | list | none | CIDR prefixes, separated by commas in the environment, of the proxies in front of the administration listener whose X-Forwarded-For is believed | `instance` |
+| `listeners.health.address` | `PANDOKOS_LISTENERS_HEALTH_ADDRESS` | `host:port` | none | Listen address of the health listener, plain HTTP, for the platform that starts and watches the process: `/healthz`, `/readyz` and, with a token file, `/metrics`. Empty turns it off | `instance` |
+| `listeners.health.metrics_token_file` | `PANDOKOS_LISTENERS_HEALTH_METRICS_TOKEN_FILE` | path | none | File with the bearer token of `GET /metrics` on the health listener. Without it that path answers 404 | `instance` |
 | `limits.max_request_body_bytes` | `PANDOKOS_LIMITS_MAX_REQUEST_BODY_BYTES` | integer | `10485760` | Larger bodies get 413 `request_too_large` | `installation` |
 | `limits.request_body_read_timeout` | `PANDOKOS_LIMITS_REQUEST_BODY_READ_TIMEOUT` | duration | `30s` | Time allowed to read the request body | `instance` |
 | `limits.max_request_duration` | `PANDOKOS_LIMITS_MAX_REQUEST_DURATION` | duration | `10m` | Total time for one proxied request, stream included, measured from the end of the body read | `instance` |

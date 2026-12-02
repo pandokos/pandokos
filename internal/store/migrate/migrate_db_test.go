@@ -217,7 +217,7 @@ func TestMismatchRefused(t *testing.T) {
 			if _, err := migrate.ReadStatus(ctx(t), conn, ms); !errors.Is(err, c.want) {
 				t.Errorf("ReadStatus: %v", err)
 			}
-			if err := migrate.Check(ctx(t), conn, ms); !errors.Is(err, c.want) {
+			if _, err := migrate.Check(ctx(t), conn, ms); !errors.Is(err, c.want) {
 				t.Errorf("Check: %v", err)
 			}
 			// A longer binary must not apply anything on top of a bad ledger. (With an extra ledger
@@ -331,7 +331,7 @@ func TestStatus(t *testing.T) {
 	if len(st.Applied) != 0 || len(st.Pending) != len(ms) || st.Version != 0 || st.Want != len(ms) {
 		t.Fatalf("empty database: %+v", st)
 	}
-	if err := migrate.Check(ctx(t), conn, ms); !errors.Is(err, migrate.ErrNoSchema) || !strings.Contains(err.Error(), `run "pandokos migrate"`) {
+	if _, err := migrate.Check(ctx(t), conn, ms); !errors.Is(err, migrate.ErrNoSchema) || !strings.Contains(err.Error(), `run "pandokos migrate"`) {
 		t.Errorf("Check on an empty database: %v", err)
 	}
 
@@ -350,11 +350,11 @@ func TestStatus(t *testing.T) {
 			t.Errorf("applied row %+v", a)
 		}
 	}
-	if err := migrate.Check(ctx(t), conn, ms); err != nil {
+	if _, err := migrate.Check(ctx(t), conn, ms); err != nil {
 		t.Errorf("Check on a migrated database: %v", err)
 	}
 	longer := withExtra(t, "SELECT 1")
-	err = migrate.Check(ctx(t), conn, longer)
+	_, err = migrate.Check(ctx(t), conn, longer)
 	if !errors.Is(err, migrate.ErrSchemaOlder) {
 		t.Fatalf("Check with a longer binary: %v", err)
 	}

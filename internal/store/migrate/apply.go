@@ -49,25 +49,26 @@ func ReadStatus(ctx context.Context, q Querier, ms []Migration) (Status, error) 
 	return Status{Applied: applied, Pending: pending, Version: len(applied), Want: len(ms)}, nil
 }
 
-// Check returns nil only when the ledger equals ms exactly: same versions, names, checksums.
+// Check returns a nil error only when the ledger equals ms exactly: same versions, names, checksums.
 // Otherwise ErrNoSchema, ErrSchemaOlder, ErrSchemaNewer, ErrChecksum or ErrLedger, wrapped with
-// the detail of sprint 1.2, section 5.8.
-func Check(ctx context.Context, q Querier, ms []Migration) error {
+// the detail of sprint 1.2, section 5.8. ahead is the number of schema versions the database has beyond
+// the binary's; it is always zero until a newer schema can be accepted (sprint 8.2, section 5.9).
+func Check(ctx context.Context, q Querier, ms []Migration) (ahead int, err error) {
 	exists, applied, err := readLedger(ctx, q)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if !exists {
-		return fmt.Errorf("%w; run \"pandokos migrate\"", ErrNoSchema)
+		return 0, fmt.Errorf("%w; run \"pandokos migrate\"", ErrNoSchema)
 	}
 	pending, err := compare(applied, ms)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if len(pending) > 0 {
-		return fmt.Errorf("%w: schema version %d, this binary needs version %d; run \"pandokos migrate\"", ErrSchemaOlder, len(applied), len(ms))
+		return 0, fmt.Errorf("%w: schema version %d, this binary needs version %d; run \"pandokos migrate\"", ErrSchemaOlder, len(applied), len(ms))
 	}
-	return nil
+	return 0, nil
 }
 
 // preflight checks the server and the roles before any migration runs.

@@ -6,6 +6,7 @@ package limitsadapter
 import (
 	"context"
 	"sync"
+	"time"
 
 	"github.com/pandokos/pandokos/internal/limits"
 	"github.com/pandokos/pandokos/internal/valkey"
@@ -37,6 +38,13 @@ func (s *scripter) Do(ctx context.Context, cmd ...string) (limits.Reply, error) 
 	r, err := s.c.Do(ctx, cmd...)
 	return convert(r), err
 }
+
+// BlockingPop makes the adapter a limits.BlockingPopper: the worker's load server waits on the queue with it.
+func (s *scripter) BlockingPop(ctx context.Context, key string, wait time.Duration) (string, bool, error) {
+	return s.c.BlockingPop(ctx, key, wait)
+}
+
+var _ limits.BlockingPopper = (*scripter)(nil)
 
 func convert(r valkey.Reply) limits.Reply {
 	out := limits.Reply{Int: r.Int, Str: r.Str}

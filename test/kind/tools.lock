@@ -1,0 +1,21 @@
+# Tools of the chart and cluster suites. Format: name=version, name.sha256.<arch>=<hex>.
+# Every value is the output of a command of the sprint 8.2 plan (A2), never typed by hand.
+# Move a pin only together with the guide, the chart's kubeVersion and ADR 0083 (TestSupportedKubernetes).
+helm=v4.3.2
+helm.sha256.amd64=d1c0278d46beab79582d7e50f5b3dc206944ba8e577cde618513fd07daa53983
+helm.sha256.arm64=df31cb61680ef728f82c770e5280dd565617bee6b039d37e85c677288be4bbb0
+helm3=v3.22.1
+helm3.sha256.amd64=896cf63684a42a723d61c980369d6e588330927deb13676ca0d85006dd6da0ea
+helm3.sha256.arm64=4c29e286b279d170fa048ddfc3e4e83dcd069ca9c52102766ba672d7149e694d
+kind=v0.33.0
+kind.sha256.amd64=aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d
+kind.sha256.arm64=20022bee6cfcd5086cb7234d218e3454e6090022f2a8f55d1fa7fcf42c3867a2
+kubectl=v1.37.3
+kubectl.sha256.amd64=9a1b55af2795b25dd288dbef62387db9b5530087ab918d28c6ad067f2e3cb07c
+kubectl.sha256.arm64=da160b41491cc5c5e575d78bb665810fb900f70fad666d834094b24ec56d304f
+kubeconform=v0.8.0
+kubeconform.sha256.amd64=9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883
+kubeconform.sha256.arm64=1f53fc8e81258197a35e8603054162a5af1de8c5af13746c71ab680d9534ed87
+# Node images by the registry's index digest for the tag (not compared with the kind release notes, which could not be read).
+node.oldest=kindest/node:v1.35.8@sha256:07b2536e30b803ed61d1677a79df6115f798ce64c80f9e22f6ed45afd09323c0
+node.newest=kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5

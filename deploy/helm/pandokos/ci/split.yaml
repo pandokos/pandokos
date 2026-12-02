@@ -1,0 +1,25 @@
+# Chart test values: split topology (the default), the minimum an installation needs.
+# Secret names are placeholders of the shape a canary scan looks for, never values.
+database:
+  passwords:
+    gateway: {secret: pandokos-db-gateway, key: password}
+    admin: {secret: pandokos-db-admin, key: password}
+    worker: {secret: pandokos-db-worker, key: password}
+    owner: {secret: pandokos-db-owner, key: password}
+  ca: {secret: pandokos-db-ca, key: ca.crt}
+kek:
+  local: {secret: pandokos-kek, key: kek}
+counterStore:
+  password: {secret: pandokos-valkey, key: password}
+  ca: {secret: pandokos-valkey-ca, key: ca.crt}
+tls:
+  inference: {secret: pandokos-tls-inference}
+  admin: {secret: pandokos-tls-admin}
+telemetry:
+  scrapeToken: {secret: pandokos-scrape, key: token}
+config:
+  database: {address: postgres.example.internal:5432, name: pandokos}
+  limits:
+    store:
+      kind: valkey
+      valkey: {addresses: "valkey.example.internal:6379"}

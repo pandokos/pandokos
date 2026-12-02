@@ -1,0 +1,10 @@
+# Patterns to ignore when building packages.
+.git/
+.gitignore
+*.swp
+*.bak
+*.tmp
+*.orig
+*~
+# The values files of the chart's own tests are not part of the chart.
+ci/

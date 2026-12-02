@@ -69,7 +69,8 @@ func (db *DB) check(ctx context.Context) error {
 	case owned > 0:
 		return fmt.Errorf("user %q owns objects in schema pandokos; a runtime role must own nothing", user)
 	}
-	return migrate.Check(ctx, conn, db.migrations)
+	_, err = migrate.Check(ctx, conn, db.migrations)
+	return err
 }
 
 // Ready is the readiness check: the database answers and the schema still matches the binary.

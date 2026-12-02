@@ -144,6 +144,10 @@ var keyTable = []keyDef{
 		setBool(func(c *Config) *bool { return &c.Listeners.Admin.AllowPlaintext })),
 	serveDef("listeners.admin.trusted_proxies", "list", "", "CIDR prefixes, separated by commas in the environment, of the proxies in front of the administration listener whose X-Forwarded-For is believed",
 		func(c *Config, v string) error { c.Listeners.Admin.TrustedProxies = listValue(v); return nil }),
+	def("listeners.health.address", "host:port", "", "Listen address of the health listener (plain HTTP: /healthz, /readyz and, with a token file, /metrics); empty turns it off",
+		setString(func(c *Config) *string { return &c.Listeners.Health.Address })),
+	def("listeners.health.metrics_token_file", "path", "", "File with the bearer token of GET /metrics on the health listener; without it that path answers 404",
+		setString(func(c *Config) *string { return &c.Listeners.Health.MetricsTokenFile })),
 	def("limits.max_request_body_bytes", "integer", "10485760", "Larger bodies get 413 request_too_large",
 		func(c *Config, v string) error {
 			n, err := parseInt64(v)

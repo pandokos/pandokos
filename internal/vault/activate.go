@@ -104,3 +104,12 @@ func ProvidersInUse(ctx context.Context, db *store.DB) (map[string]bool, error) 
 	}
 	return out, nil
 }
+
+// Verify is the start of a process that does not activate (sprint 8.2, section 5.7): it probes the provider
+// and checks, on the process's own pool, that the provider holds every active or retiring version. state is
+// "not-attempted" (a process without the admin role, the version is known to the database) or "pending" (the
+// version is not known to the database yet: activation is the admin's and may not have happened). A replaced
+// version is ErrKeyReplaced in every role.
+func Verify(_ context.Context, _ *store.DB, _ KeyProvider) (version, state string, err error) {
+	return "", "", errors.New("vault: Verify is not implemented")
+}

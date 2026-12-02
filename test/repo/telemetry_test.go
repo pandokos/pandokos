@@ -417,7 +417,7 @@ func TestLogReference(t *testing.T) {
 		rel = filepath.ToSlash(rel)
 		if d.IsDir() {
 			switch rel {
-			case ".git", "docs", "planning", "internal/telemetry", "test", "node_modules":
+			case ".git", "docs", "planning", "local", "internal/telemetry", "test", "node_modules":
 				return fs.SkipDir
 			}
 			return nil

@@ -22,6 +22,7 @@ import (
 	"github.com/pandokos/pandokos/test/fakeprovider"
 	"github.com/pandokos/pandokos/test/instance"
 	"github.com/pandokos/pandokos/test/testutil"
+	"github.com/pandokos/pandokos/test/traffic"
 )
 
 // The world of the upgrade tests is made by the previous binary's own commands, and no SQL writes it
@@ -285,11 +286,11 @@ func (w *world) url() string {
 
 // clients are the closed-loop callers of the three tenants: plain calls and streaming calls that
 // last long enough to be in flight when the signal comes.
-func (w *world) clients() []Client {
-	var out []Client
+func (w *world) clients() []traffic.Client {
+	var out []traffic.Client
 	for _, n := range []string{"a", "b", "c"} {
 		tn := w.tenants[n]
-		out = append(out, Client{Tenant: n, Key: tn.InferenceKey, Model: fakeprovider.ModelBasic, Slow: fakeprovider.ModelTimed, Clients: 2, Think: 40 * time.Millisecond})
+		out = append(out, traffic.Client{Tenant: n, Key: tn.InferenceKey, Model: fakeprovider.ModelBasic, Slow: fakeprovider.ModelTimed, Clients: 2, Think: 40 * time.Millisecond})
 	}
 	return out
 }

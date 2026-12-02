@@ -45,6 +45,15 @@ type Options struct {
 	// administration API's (404). MetricsAuth authenticates the scrape and is required with it.
 	MetricsHandler http.Handler
 	MetricsAuth    gateway.Authenticator
+
+	// NoInference and NoAdmin leave out the inference and the administration listener of a process that has
+	// not that role (sprint 8.2, section 5.1). The zero values keep both, as before; what a left-out listener
+	// would have required (Authenticator, Catalogue, Credentials, Recorder, Tracer, Admin, Egress) is then
+	// optional.
+	NoInference, NoAdmin bool
+	// HealthMetricsHandler serves GET /metrics on the health listener (Config.Listeners.Health), behind its
+	// bearer token; nil: that path answers 404. The listener itself exists when Listeners.Health.Address is set.
+	HealthMetricsHandler http.Handler
 }
 
 // listener is one HTTP listener with its server.

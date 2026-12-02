@@ -569,3 +569,54 @@ func decodeMemberInfo(s string) (memberInfo, error) {
 	}
 	return out, nil
 }
+
+// ---- the load request (sprint 8.2, section 5.6) ----
+
+// Caps of one load request.
+const (
+	maxLoadRequestBytes    = 16 << 10
+	maxLoadRequestCounters = 64
+)
+
+// loadCounter is one counter of a load request: its identifier inside the tenant's keys and the end of its
+// period, in Unix seconds.
+type loadCounter struct {
+	ID        string `json:"k"`
+	PeriodEnd int64  `json:"e"`
+}
+
+// loadRequest is what a gateway pushes on the queue and a worker pops: identifiers and two instants.
+type loadRequest struct {
+	Version  int           `json:"v"`
+	Tenant   string        `json:"t"`
+	Deadline int64         `json:"d"` // Unix ms on the store's clock
+	Counters []loadCounter `json:"c"`
+}
+
+// encodeLoadRequest writes the request as JSON.
+func encodeLoadRequest(loadRequest) ([]byte, error) { return nil, errRemoteNotImplemented }
+
+// decodeLoadRequest reads a request, strictly: unknown fields, another version, a tenant that is not a UUID,
+// a counter ID that counterID cannot have produced and the two caps are errors.
+func decodeLoadRequest([]byte) (loadRequest, error) { return loadRequest{}, errRemoteNotImplemented }
+
+// splitLoadRequests cuts the counters of one tenant into requests of at most maxLoadRequestCounters.
+func splitLoadRequests(_ string, _ int64, _ []loadCounter) []loadRequest {
+	return nil
+}
+
+// parseCounterID is the inverse of counterID: subject kind and ID, provider and model IDs, metric, currency
+// and period start. The tenant is not a field of the identifier; the key it returns has none.
+func parseCounterID(string) (counterKey, error) { return counterKey{}, errRemoteNotImplemented }
+
+// The declarations of this section are filled in by sprint 8.2, part C; until then nothing calls them.
+var (
+	_ = encodeLoadRequest
+	_ = decodeLoadRequest
+	_ = splitLoadRequests
+	_ = parseCounterID
+	_ = maxLoadRequestBytes
+	_ = maxLoadRequestCounters
+	_ loadRequest
+	_ loadCounter
+)
