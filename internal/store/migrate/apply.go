@@ -2,6 +2,7 @@ package migrate
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -20,13 +21,18 @@ func readLedger(ctx context.Context, q Querier) (exists bool, rows []Applied, er
 	if !exists {
 		return false, nil, nil
 	}
-	r, err := q.Query(ctx, "SELECT version, name, checksum, applied_at FROM pandokos.schema_migration ORDER BY version")
+	// to_jsonb and not the column: the ledger of a schema at version 17 has no compatible_from.
+	r, err := q.Query(ctx, "SELECT m.version, m.name, m.checksum, m.applied_at, (pg_catalog.to_jsonb(m) ->> 'compatible_from')::integer FROM pandokos.schema_migration m ORDER BY m.version")
 	if err != nil {
 		return false, nil, fmt.Errorf("read the migration ledger: %w", err)
 	}
 	rows, err = pgx.CollectRows(r, func(row pgx.CollectableRow) (Applied, error) {
 		var a Applied
-		err := row.Scan(&a.Version, &a.Name, &a.Checksum, &a.AppliedAt)
+		var k *int
+		err := row.Scan(&a.Version, &a.Name, &a.Checksum, &a.AppliedAt, &k)
+		if k != nil {
+			a.CompatibleFrom = *k
+		}
 		return a, err
 	})
 	if err != nil {
@@ -36,23 +42,25 @@ func readLedger(ctx context.Context, q Querier) (exists bool, rows []Applied, er
 }
 
 // ReadStatus reads the ledger and compares it with ms. It fails with ErrSchemaNewer,
-// ErrChecksum or ErrLedger when the ledger is not a prefix of ms.
+// ErrChecksum or ErrLedger when the ledger is not a prefix of ms; a newer schema that allows this binary
+// (section 5.9) is accepted and Ahead says by how much.
 func ReadStatus(ctx context.Context, q Querier, ms []Migration) (Status, error) {
 	_, applied, err := readLedger(ctx, q)
 	if err != nil {
 		return Status{}, err
 	}
-	pending, err := compare(applied, ms)
+	pending, ahead, err := compareAccepting(applied, ms)
 	if err != nil {
 		return Status{}, err
 	}
-	return Status{Applied: applied, Pending: pending, Version: len(applied), Want: len(ms)}, nil
+	return Status{Applied: applied, Pending: pending, Version: len(applied), Want: len(ms), Ahead: ahead}, nil
 }
 
 // Check returns a nil error only when the ledger equals ms exactly: same versions, names, checksums.
 // Otherwise ErrNoSchema, ErrSchemaOlder, ErrSchemaNewer, ErrChecksum or ErrLedger, wrapped with
-// the detail of sprint 1.2, section 5.8. ahead is the number of schema versions the database has beyond
-// the binary's; it is always zero until a newer schema can be accepted (sprint 8.2, section 5.9).
+// the detail of sprint 1.2, section 5.8. A schema newer than the binary's is accepted when every migration
+// beyond it declares that this binary may run on it (sprint 8.2, section 5.9); ahead is the number of schema
+// versions the database has beyond the binary's, zero otherwise. Apply stays strict.
 func Check(ctx context.Context, q Querier, ms []Migration) (ahead int, err error) {
 	exists, applied, err := readLedger(ctx, q)
 	if err != nil {
@@ -61,14 +69,14 @@ func Check(ctx context.Context, q Querier, ms []Migration) (ahead int, err error
 	if !exists {
 		return 0, fmt.Errorf("%w; run \"pandokos migrate\"", ErrNoSchema)
 	}
-	pending, err := compare(applied, ms)
+	pending, ahead, err := compareAccepting(applied, ms)
 	if err != nil {
 		return 0, err
 	}
 	if len(pending) > 0 {
 		return 0, fmt.Errorf("%w: schema version %d, this binary needs version %d; run \"pandokos migrate\"", ErrSchemaOlder, len(applied), len(ms))
 	}
-	return 0, nil
+	return ahead, nil
 }
 
 // preflight checks the server and the roles before any migration runs.
@@ -121,8 +129,39 @@ func preflight(ctx context.Context, q Querier, owner string, runtime []string) e
 	return nil
 }
 
-// Apply applies the pending migrations of ms. pandokosVersion is recorded in the ledger.
+// Options are the choices of one run of ApplyWith.
+type Options struct {
+	// RollingOnly applies nothing when a pending migration does not allow the binaries that run on the
+	// schema now: it needs a binary of its own schema version or later (sprint 8.2, section 5.9).
+	RollingOnly bool
+}
+
+// ErrNotRolling is the cause of a *NotRollingError.
+var ErrNotRolling = errors.New("a pending migration does not run alongside binaries of the current schema")
+
+// NotRollingError is what a run with RollingOnly returns, with nothing applied, for the first pending
+// migration whose compatible-from is above the schema version of the database.
+type NotRollingError struct {
+	Migration      Migration
+	CompatibleFrom int // the header's value; the migration's own version when it has none
+	SchemaVersion  int // the schema version of the database
+}
+
+func (e *NotRollingError) Error() string {
+	return fmt.Sprintf("%v: migration %s declares compatible-from %d and the schema is at version %d", ErrNotRolling, e.Migration.ID(), e.CompatibleFrom, e.SchemaVersion)
+}
+
+// Is makes errors.Is(err, ErrNotRolling) true.
+func (e *NotRollingError) Is(target error) bool { return target == ErrNotRolling }
+
+// Apply applies the pending migrations of ms. pandokosVersion is recorded in the ledger. It is strict: a
+// ledger with a row the binary does not have is ErrSchemaNewer however it was written.
 func Apply(ctx context.Context, conn *pgx.Conn, ms []Migration, pandokosVersion string) (Result, error) {
+	return ApplyWith(ctx, conn, ms, pandokosVersion, Options{})
+}
+
+// ApplyWith is Apply with options.
+func ApplyWith(ctx context.Context, conn *pgx.Conn, ms []Migration, pandokosVersion string, o Options) (Result, error) {
 	if err := preflight(ctx, conn, OwnerRole, RuntimeRoles); err != nil {
 		return Result{}, err
 	}
@@ -135,6 +174,17 @@ func Apply(ctx context.Context, conn *pgx.Conn, ms []Migration, pandokosVersion 
 		return Result{}, err
 	}
 	res := Result{Version: len(applied)}
+	if o.RollingOnly && len(applied) > 0 {
+		for _, m := range pending {
+			k := m.CompatibleFrom
+			if k == 0 {
+				k = m.Version
+			}
+			if k > len(applied) {
+				return res, &NotRollingError{Migration: m, CompatibleFrom: k, SchemaVersion: len(applied)}
+			}
+		}
+	}
 	for _, m := range pending {
 		did, err := applyOne(ctx, conn, m, pandokosVersion)
 		if err != nil {
@@ -187,8 +237,14 @@ func applyOne(ctx context.Context, conn *pgx.Conn, m Migration, pandokosVersion 
 	if _, err := tx.Exec(ctx, m.SQL); err != nil {
 		return false, err
 	}
-	if _, err := tx.Exec(ctx, "INSERT INTO pandokos.schema_migration (version, name, checksum, pandokos_version) VALUES ($1, $2, $3, $4)",
-		m.Version, m.Name, m.Checksum, pandokosVersion); err != nil {
+	if m.Version >= headerFrom {
+		_, err = tx.Exec(ctx, "INSERT INTO pandokos.schema_migration (version, name, checksum, pandokos_version, compatible_from) VALUES ($1, $2, $3, $4, NULLIF($5, 0))",
+			m.Version, m.Name, m.Checksum, pandokosVersion, m.CompatibleFrom)
+	} else {
+		_, err = tx.Exec(ctx, "INSERT INTO pandokos.schema_migration (version, name, checksum, pandokos_version) VALUES ($1, $2, $3, $4)",
+			m.Version, m.Name, m.Checksum, pandokosVersion)
+	}
+	if err != nil {
 		return false, err
 	}
 	return true, tx.Commit(ctx)

@@ -69,19 +69,50 @@ func (db *DB) check(ctx context.Context) error {
 	case owned > 0:
 		return fmt.Errorf("user %q owns objects in schema pandokos; a runtime role must own nothing", user)
 	}
-	_, err = migrate.Check(ctx, conn, db.migrations)
+	ahead, err := migrate.Check(ctx, conn, db.migrations)
+	if err == nil {
+		db.setAhead(ahead)
+	}
 	return err
 }
 
-// Ready is the readiness check: the database answers and the schema still matches the binary.
+// Ready is the readiness check: the database answers and the schema still matches the binary: the ledger is the
+// binary's, or longer by migrations that all declare that this binary may run on them (sprint 8.2, section 5.9).
+// The ledger is read in full only when its length changes.
 func (db *DB) Ready(ctx context.Context) error {
 	var n, highest int64
 	if err := db.pool.QueryRow(ctx, "SELECT count(*), COALESCE(max(version), 0) FROM pandokos.schema_migration").Scan(&n, &highest); err != nil {
 		return fmt.Errorf("database (%s): %w", db.role, err)
 	}
 	want := int64(len(db.migrations))
-	if n != want || highest != want {
-		return fmt.Errorf("database (%s): the schema changed: version %d, this binary needs version %d", db.role, highest, want)
+	if n == want && highest == want {
+		db.setAhead(0)
+		return nil
+	}
+	if n != highest || n < want {
+		db.setAhead(0)
+		return db.schemaChanged(highest, want)
+	}
+	db.readyMu.Lock()
+	defer db.readyMu.Unlock()
+	if db.readyN == n {
+		if !db.readyOK {
+			return db.schemaChanged(highest, want)
+		}
+		return nil
+	}
+	ahead, err := migrate.Check(ctx, db.pool, db.migrations)
+	if err != nil && ctx.Err() != nil {
+		return fmt.Errorf("database (%s): %w", db.role, err)
+	}
+	db.readyN, db.readyOK = n, err == nil
+	db.setAhead(ahead)
+	if err != nil {
+		return db.schemaChanged(highest, want)
 	}
 	return nil
+}
+
+func (db *DB) schemaChanged(highest, want int64) error {
+	return fmt.Errorf("database (%s): the schema changed: version %d, this binary needs version %d", db.role, highest, want)
 }

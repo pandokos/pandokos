@@ -158,6 +158,9 @@ func TestUpgrade0017(t *testing.T) {
 	})
 
 	t.Run("a new record has its event, and the other tables behave as at 0016", func(t *testing.T) {
+		// The store of the test is the binary's, whose schema is the tree's latest: 0018 only adds a column
+		// to the ledger, so this part of the test runs on the schema as the tree has it.
+		d.MigrateTo(t, len(embeddedMigrations(t)))
 		d.SeedUsageRecords(t, a, 2)
 		got := d.OutboxEvents(t, a)
 		if len(got) != 2 || got[0].Seq != 1 || got[1].Seq != 2 || got[0].Type != "io.pandokos.usage.recorded.v1" {

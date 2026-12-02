@@ -26,11 +26,13 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `audited` | boolean | Whether the failure was recorded in the audit log. |
 | `auth_method` | string | How Pandokos authenticates to the key service: `token` or `approle`. |
 | `batch_size` | integer | Events read for one destination in one round. |
+| `binary_schema_version` | integer | The schema version this binary was built for: the number of its migrations. |
 | `cache` | string | The cache that was flushed. |
 | `cause` | string | The class of a failure of the vault (`kek_unavailable`, a key-encryption key version the configuration does not provide; `kek_provider_unavailable`, a key service that cannot answer now; `data_key_unwrap`; `kek_replaced`), or the step of the event relay that failed. |
 | `check` | string | The name of a readiness check. |
 | `class` | string | The class of a failed fetch. |
 | `commit` | string | The build commit. |
+| `compatible_from` | integer | The lowest schema version a binary may have been built for and still run on a schema that includes the migration; the migration's own version when it allows only the binaries that embed it. |
 | `config` | object | The configuration of an OpenTelemetry provider, as the SDK reports it; no value of a secret. |
 | `constraint` | string | The name of the database constraint a record broke. |
 | `count` | integer | The number of occurrences since the last line. |
@@ -77,6 +79,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `limit_state` | string | How the limits treated the request: not_evaluated, unlimited, limited or unverified. |
 | `limits_unverified` | boolean | True when a matching limit could not be evaluated. |
 | `listener` | string | The listener: inference, admin or health. |
+| `migration` | string | The migration a line is about, as its file name without extension (`0019_next_probe`). |
 | `max_attempts` | integer | Attempts to deliver an event before it is parked as a dead letter. |
 | `members` | integer | The live instances that share the counter store, or, on `installation settings differ`, the instances whose installation settings differ from this one. |
 | `method` | string | The HTTP method, or OTHER outside the usual set. |
@@ -111,7 +114,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `route` | string | The route of the request, as a template; "unmatched" when no route matched. |
 | `rule` | string | The text of a group rule that was skipped. |
 | `schemaURL` | string | The schema URL of an OpenTelemetry scope. |
-| `schema_version` | integer | The number of migrations applied. |
+| `schema_version` | integer | The number of migrations applied in the database. |
 | `setting` | string | A weak setting of the transit key: `exportable`, `plaintext_backup`, `deletion_allowed`, `auto_rotate` or `root_token`. |
 | `shape` | string | The shape of a claim. |
 | `skew_ms` | integer | This instance's clock minus the counter store's at the last heartbeat, in milliseconds (error within half its round trip). |
@@ -509,6 +512,20 @@ Level: info
 Fields: `workers`
 
 On a gateway: a live worker is there again after `no worker is running`; `workers` is how many.
+
+### `schema ahead of this binary`
+
+Level: warn
+Fields: `role`, `schema_version`, `binary_schema_version`
+
+A process found the database schema newer than the binary's, at start or while it runs (it looks at the ledger every few seconds and at each readiness probe), and accepted it, because every migration beyond the binary's declares (`compatible-from`) that a binary of this schema version may run on it. This is what a rolling upgrade looks like from an old pod: the new version's migration ran while this one still serves. `/readyz` stays 200, and the gauge `pandokos.database.schema.versions_ahead` shows how many versions the schema is ahead. A schema whose migration does not allow this binary is refused instead (`the database schema is newer than this binary`). Needs no action; replace the instance with the new version.
+
+### `migration refused`
+
+Level: error
+Fields: `migration`, `compatible_from`, `schema_version`, `error`
+
+`pandokos migrate --rolling-only` applied nothing and exited with status 3: the first pending migration, `migration`, declares that it needs a binary built for `compatible_from` or a later schema, and the database is at `schema_version`. Binaries of the current schema cannot run beside it, so the upgrade cannot roll: stop the instances, run `pandokos migrate` without the flag, start the new version.
 
 ### `no user with a platform role exists`
 

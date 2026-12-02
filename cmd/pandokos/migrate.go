@@ -14,7 +14,9 @@ import (
 	"github.com/pandokos/pandokos/internal/buildinfo"
 	"github.com/pandokos/pandokos/internal/config"
 	"github.com/pandokos/pandokos/internal/store"
+	"github.com/pandokos/pandokos/internal/store/migrate"
 	"github.com/pandokos/pandokos/internal/store/migrations"
+	"github.com/pandokos/pandokos/internal/telemetry"
 )
 
 func runMigrate(ctx context.Context, args []string, stdout, stderr io.Writer, environ []string) int {
@@ -25,10 +27,15 @@ func runMigrate(ctx context.Context, args []string, stdout, stderr io.Writer, en
 	fs := flag.NewFlagSet("migrate", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	file := fs.String("config", "", "configuration file")
+	rollingOnly := fs.Bool("rolling-only", false, "apply nothing unless every pending migration allows the binaries that run on the schema now; exit 3 otherwise")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
+		return 2
+	}
+	if status && *rollingOnly {
+		fmt.Fprintln(stderr, "pandokos: --rolling-only applies to migrate, not to migrate status")
 		return 2
 	}
 	if fs.NArg() > 0 {
@@ -90,9 +97,15 @@ func runMigrate(ctx context.Context, args []string, stdout, stderr io.Writer, en
 		return 0
 	}
 
-	res, err := store.Migrate(sigCtx, opts, ms, buildinfo.Version)
+	res, err := store.MigrateWith(sigCtx, opts, ms, buildinfo.Version, migrate.Options{RollingOnly: *rollingOnly})
 	for _, m := range res.Applied {
 		fmt.Fprintf(stdout, "applied %s\n", m.ID())
+	}
+	var nr *migrate.NotRollingError
+	if errors.As(err, &nr) {
+		telemetry.NewLogger(stderr, cfg.Log.Level).Error("migration refused", "migration", nr.Migration.ID(),
+			"compatible_from", nr.CompatibleFrom, "schema_version", nr.SchemaVersion, "error", nr.Error())
+		return 3
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)

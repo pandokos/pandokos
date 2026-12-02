@@ -251,7 +251,7 @@ func (p *process) schemaSource() func() telemetry.SchemaStats {
 	return func() telemetry.SchemaStats {
 		ahead := make(map[string]int64, len(p.pools))
 		for _, db := range p.pools {
-			ahead[string(db.Role())] = p.schemaAhead.Load()
+			ahead[string(db.Role())] = int64(db.SchemaAhead())
 		}
 		return telemetry.SchemaStats{Ahead: ahead}
 	}

@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"errors"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -42,6 +44,10 @@ type Options struct {
 	Role       Role
 	MaxConns   int
 	Migrations []migrate.Migration // what the schema must match; required
+	// OnSchemaAhead, when set, is called each time Check or Ready finds the database further ahead of the
+	// binary's schema than it last was (and not at all when it is not ahead): ahead is how many versions, binary
+	// the binary's own. The store has no logger; the process logs "schema ahead of this binary" from here.
+	OnSchemaAhead func(ahead, binary int)
 }
 
 // DB is the database as seen by one process role. It does not expose its pool: WithTenant,
@@ -50,6 +56,25 @@ type DB struct {
 	pool       *pgxpool.Pool
 	role       Role
 	migrations []migrate.Migration
+
+	// ahead is the schema versions the database has beyond the binary's, as the last check or readiness
+	// probe saw them (sprint 8.2, section 5.9); readyMu guards the memory of Ready.
+	ahead   atomic.Int64
+	onAhead func(ahead, binary int)
+	readyMu sync.Mutex
+	readyN  int64 // the ledger length Ready last judged, and what it found
+	readyOK bool
+}
+
+// SchemaAhead returns how many schema versions the database had beyond this binary's at the last Check or
+// Ready: zero when it is not ahead (the source of the gauge pandokos.database.schema.versions_ahead).
+func (db *DB) SchemaAhead() int { return int(db.ahead.Load()) }
+
+// setAhead records what a check found and tells the process when the schema is further ahead than it was.
+func (db *DB) setAhead(ahead int) {
+	if prev := db.ahead.Swap(int64(ahead)); ahead > 0 && int64(ahead) != prev && db.onAhead != nil {
+		db.onAhead(ahead, len(db.migrations))
+	}
 }
 
 func validate(o Options) error {
@@ -94,7 +119,7 @@ func Open(o Options) (*DB, error) {
 	if err != nil {
 		return nil, errors.New("store: cannot create the pool")
 	}
-	return &DB{pool: pool, role: o.Role, migrations: o.Migrations}, nil
+	return &DB{pool: pool, role: o.Role, migrations: o.Migrations, onAhead: o.OnSchemaAhead}, nil
 }
 
 // Role returns the process role of the pool.

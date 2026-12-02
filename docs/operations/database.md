@@ -180,7 +180,7 @@ host or on a private container network; it warns when the host is not a loopback
 The schema is created by SQL files embedded in the binary, applied by an explicit command.
 
 ```
-pandokos migrate [--config FILE]
+pandokos migrate [--config FILE] [--rolling-only]
 pandokos migrate status [--config FILE]
 ```
 
@@ -195,10 +195,22 @@ older than PostgreSQL 16, a privilege role is missing or privileged, or the user
 <time>` or `<NNNN>_<name>  pending`, then `schema is at version <N>; this binary needs version
 <M>`. It exits 0 when the schema matches the binary and 1 otherwise.
 
+`pandokos migrate --rolling-only` is the form an upgrade that keeps the old instances serving uses. When the
+schema exists and a pending migration declares that it needs a binary of its own schema version (see below), it
+applies nothing, logs `migration refused` naming that migration, and exits **3**; otherwise it behaves as
+`migrate`. An absent schema is migrated.
+
 Rules to know:
 
 - Upgrades are **stop, migrate, start** (the [upgrade guide](upgrade.md) has the procedure, the supported upgrades and the way back). A binary refuses a schema that is older or newer than the
   one it was built for, so there is no window in which two versions run together.
+- A migration file declares, on its first line (from `0018` on), `-- pandokos:compatible-from <K>`: the lowest
+  schema version a binary may have been built for and still run on a database that has the migration. `K` equal
+  to the migration's own version means only binaries that embed it (stop, migrate, start); a lower `K` is a
+  promise that binaries from schema `K` on keep working, and the schema lint (rule L-24) holds the migration to
+  it: no drop, rename, type change, `SET NOT NULL`, new `CHECK`, `UNIQUE`, `FOREIGN KEY` or trigger on an
+  existing table, no `REVOKE`, no change of a function's signature, no `DELETE`, `UPDATE` or `TRUNCATE` of
+  existing rows. The ledger records the value in `schema_migration.compatible_from`.
 - Migrations are forward-only. There are no down migrations: a mistake is corrected by a new
   release, or by a restore. A migration that has been released is never edited, and a ledger row
   that differs from the binary stops both `migrate` and `serve`.
@@ -236,14 +248,14 @@ prefixed `database (<role>): `, where `<role>` is `gateway`, `admin` or `worker`
 | `user "<u>" owns objects in schema pandokos; a runtime role must own nothing` | Objects must belong to `pandokos_owner`; run `migrate` as the owner |
 | `the database has no Pandokos schema; run "pandokos migrate"` | Run `pandokos migrate` |
 | `the database schema is older than this binary: schema version <k>, this binary needs version <n>; run "pandokos migrate"` | Run `pandokos migrate` |
-| `the database schema is newer than this binary: schema version <k>, this binary knows version <n>; upgrade Pandokos` | Run the binary that matches the schema |
+| `the database schema is newer than this binary: schema version <k>, this binary knows version <n>; upgrade Pandokos` | A migration beyond the binary's does not declare that this binary may run on it: run the binary that matches the schema. When every one does, the process starts, logs `schema ahead of this binary` and is not refused |
 | `a migration recorded in the database differs from this binary: <NNNN>_<name>` | The database was migrated by a different build; restore, or run the matching release |
 | `the migration ledger is inconsistent: <detail>` | The ledger table was edited; restore it |
 | `vault: the database holds data keys wrapped by key-encryption key version <v> which this configuration does not provide; see docs/operations/vault.md` | The key file is not the one that wrapped the data keys; mount the right file, or follow the loss procedure in the [vault guide](vault.md) |
 
 **Readiness.** `/readyz` has one check per role (`database-gateway`, `database-admin`,
 `database-worker`). Each reads the migration ledger and fails when the database does not answer
-or when the schema no longer matches the binary. An instance whose database goes away, or is
+or when the schema no longer matches the binary; a schema newer than the binary's still matches when every migration beyond it declares that this binary may run on it, and the check is made again when the ledger grows. An instance whose database goes away, or is
 migrated under it, turns not-ready and recovers on its own when the database is back and matching.
 `/healthz` does not depend on the database.
 

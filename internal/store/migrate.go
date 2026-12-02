@@ -30,12 +30,17 @@ func closeConn(ctx context.Context, conn *pgx.Conn) {
 
 // Migrate connects as the owner user of o and applies the pending migrations of ms.
 func Migrate(ctx context.Context, o ConnOptions, ms []migrate.Migration, pandokosVersion string) (migrate.Result, error) {
+	return MigrateWith(ctx, o, ms, pandokosVersion, migrate.Options{})
+}
+
+// MigrateWith is Migrate with the options of migrate.ApplyWith.
+func MigrateWith(ctx context.Context, o ConnOptions, ms []migrate.Migration, pandokosVersion string, opts migrate.Options) (migrate.Result, error) {
 	conn, err := connectOwner(ctx, o)
 	if err != nil {
 		return migrate.Result{}, err
 	}
 	defer closeConn(ctx, conn)
-	return migrate.Apply(ctx, conn, ms, pandokosVersion)
+	return migrate.ApplyWith(ctx, conn, ms, pandokosVersion, opts)
 }
 
 // MigrationStatus connects as the owner user of o and reports the state of the schema.

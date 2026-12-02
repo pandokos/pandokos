@@ -328,6 +328,7 @@ func (p *process) serve(ctx context.Context) int {
 	background, stopBackground := context.WithCancel(jobsParent)
 	defer stopBackground()
 	p.bind(background, context.WithoutCancel(ctx))
+	p.run(jobEvery, "Schema watch", p.watchSchema)
 	p.survivesSignal("Ledger writer", "Limit events", "Unlimited-traffic audit")
 	defer p.stopSurvivors()
 	if p.tp != nil {
@@ -429,6 +430,10 @@ func (p *process) openPools(ctx context.Context) error {
 		db, err := store.Open(store.Options{
 			Conn: connOptions(cfg, r.c.User, r.c.Password), Role: r.role,
 			MaxConns: r.c.MaxConnections, Migrations: ms,
+			// A newer schema that declares this binary may run on it (section 5.9): a roll-out is under way.
+			OnSchemaAhead: func(ahead, binary int) {
+				p.logger.Warn("schema ahead of this binary", "role", string(r.role), "schema_version", binary+ahead, "binary_schema_version", binary)
+			},
 		})
 		if err != nil {
 			return err
@@ -441,7 +446,7 @@ func (p *process) openPools(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		p.logger.Info("database ready", "role", string(r.role), "schema_version", len(ms))
+		p.logger.Info("database ready", "role", string(r.role), "schema_version", len(ms)+db.SchemaAhead())
 	}
 	return nil
 }
@@ -579,4 +584,27 @@ func refreshStartDelay(environ []string) time.Duration {
 		}
 	}
 	return time.Minute
+}
+
+// schemaWatchEvery is how often a process looks at the ledger by itself; the readiness probe does it too, but a
+// process whose health listener nobody probes must still see a schema that moves ahead of it (section 5.9).
+const schemaWatchEvery = 5 * time.Second
+
+// watchSchema runs each pool's readiness check until ctx ends: it is what logs "schema ahead of this binary"
+// in a process that was running when a compatible migration was applied.
+func (p *process) watchSchema(ctx context.Context) {
+	t := time.NewTicker(schemaWatchEvery)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			for _, db := range p.pools {
+				qctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+				_ = db.Ready(qctx) // the verdict is /readyz's; the side effect is the line and the gauge
+				cancel()
+			}
+		}
+	}
 }

@@ -56,7 +56,7 @@ func withExtra(t *testing.T) []migrate.Migration {
 		}
 		fsys["sql/"+e.Name()] = &fstest.MapFile{Data: b}
 	}
-	fsys[fmt.Sprintf("sql/%04d_extra.sql", len(entries)+1)] = &fstest.MapFile{Data: []byte("SELECT 1")}
+	fsys[fmt.Sprintf("sql/%04d_extra.sql", len(entries)+1)] = &fstest.MapFile{Data: []byte(fmt.Sprintf("-- pandokos:compatible-from %d\nSELECT 1", len(entries)+1))}
 	ms, err := migrate.Load(fsys, "sql")
 	if err != nil {
 		t.Fatal(err)

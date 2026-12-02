@@ -903,7 +903,274 @@ func lintSettingPolicies(ctx context.Context, conn *pgx.Conn, add func(rule, obj
 // NULL or DROP DEFAULT, an ADD COLUMN NOT NULL without DEFAULT, a new CHECK, UNIQUE, FOREIGN KEY or trigger on an
 // existing table, a REVOKE, a CREATE OR REPLACE FUNCTION with another signature, and a DELETE, UPDATE or
 // TRUNCATE of the rows of an existing table. earlier is the SQL of the migrations before this one, in order. It
-// reads text, not a database. (A stub: the rule is written in part C of the sprint.)
-func LintRollingMigration(_, _ int, _ string, _ []string) []Finding {
-	return nil
+// reads text, not a database.
+func LintRollingMigration(version, compatibleFrom int, sql string, earlier []string) []Finding {
+	if compatibleFrom >= version {
+		return nil
+	}
+	stmts := splitStatements(sql)
+	created := map[string]bool{} // the names this migration creates: its own objects may be changed freely
+	for _, st := range stmts {
+		if m := reCreateObject.FindStringSubmatch(st); m != nil {
+			created[normName(m[2])] = true
+		}
+	}
+	var out []Finding
+	for _, st := range stmts {
+		if why := rollingProblem(st, created, earlier); why != "" {
+			out = append(out, Finding{Rule: "L-24", Object: fmt.Sprintf("migration %04d", version),
+				Detail: fmt.Sprintf("declares compatible-from %d but %s: %s", compatibleFrom, why, firstWords(st))})
+		}
+	}
+	return out
 }
+
+var (
+	reCreateObject = regexp.MustCompile(`(?is)^CREATE\s+(?:OR\s+REPLACE\s+)?(?:UNLOGGED\s+|TEMP(?:ORARY)?\s+|MATERIALIZED\s+|UNIQUE\s+)*(TABLE|VIEW|INDEX|FUNCTION|TYPE|SEQUENCE)\s+(?:IF\s+NOT\s+EXISTS\s+)?([^\s(]+)`)
+	reDrop         = regexp.MustCompile(`(?is)^DROP\s+(TABLE|VIEW|MATERIALIZED\s+VIEW|INDEX|FUNCTION|PROCEDURE|TYPE|DOMAIN|SEQUENCE|POLICY|TRIGGER|RULE|SCHEMA|EXTENSION)\s+(?:IF\s+EXISTS\s+)?(\S+?)(?:\s+ON\s+(\S+))?(?:\s|\(|;|$)`)
+	reAlterTable   = regexp.MustCompile(`(?is)^ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(\S+)\s+(.*)$`)
+	reTrigger      = regexp.MustCompile(`(?is)^CREATE\s+(?:OR\s+REPLACE\s+)?(?:CONSTRAINT\s+)?TRIGGER\s+\S+.*?\sON\s+(\S+)`)
+	reFunction     = regexp.MustCompile(`(?is)^CREATE\s+OR\s+REPLACE\s+FUNCTION\s+(\S+?)\s*\((.*?)\)\s*(?:RETURNS|AS|LANGUAGE|$)`)
+	reRows         = regexp.MustCompile(`(?is)^(?:DELETE\s+FROM\s+(?:ONLY\s+)?|UPDATE\s+(?:ONLY\s+)?|TRUNCATE\s+(?:TABLE\s+)?(?:ONLY\s+)?)(\S+)`)
+)
+
+// normName lowercases a possibly qualified, possibly quoted name and drops the schema and any argument list.
+func normName(n string) string {
+	n = strings.TrimSuffix(strings.TrimSpace(n), ";")
+	if i := strings.IndexByte(n, '('); i >= 0 {
+		n = n[:i]
+	}
+	n = strings.ToLower(strings.ReplaceAll(n, `"`, ""))
+	return strings.TrimPrefix(n, schema+".")
+}
+
+func firstWords(st string) string {
+	st = strings.Join(strings.Fields(st), " ")
+	if len(st) > 80 {
+		st = st[:80] + "..."
+	}
+	return st
+}
+
+// rollingProblem says why a statement of a migration that claims to roll is not allowed, or "".
+func rollingProblem(st string, created map[string]bool, earlier []string) string {
+	st = strings.Join(strings.Fields(st), " ")
+	up := strings.ToUpper(st)
+	switch {
+	case strings.HasPrefix(up, "REVOKE "):
+		return "it revokes a privilege"
+	case strings.HasPrefix(up, "DROP "):
+		m := reDrop.FindStringSubmatch(st + " ")
+		if m == nil {
+			return "it drops an object"
+		}
+		target := normName(m[2])
+		if m[3] != "" { // a policy or trigger: the table it is on
+			target = normName(m[3])
+		}
+		if created[target] {
+			return ""
+		}
+		return "it drops " + strings.ToLower(m[1]) + " " + normName(m[2])
+	case reTrigger.MatchString(st):
+		if created[normName(reTrigger.FindStringSubmatch(st)[1])] {
+			return ""
+		}
+		return "it adds a trigger to an existing table"
+	case strings.HasPrefix(up, "CREATE OR REPLACE FUNCTION"):
+		m := reFunction.FindStringSubmatch(st)
+		if m == nil {
+			return "it replaces a function the lint cannot read"
+		}
+		name, args := normName(m[1]), normArgs(m[2])
+		known, same := false, false
+		re := regexp.MustCompile(`(?is)CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+(\S+?)\s*\((.*?)\)\s*(?:RETURNS|AS|LANGUAGE|\z)`)
+		for _, e := range earlier {
+			for _, em := range re.FindAllStringSubmatch(stripComments(e), -1) {
+				if normName(em[1]) == name {
+					known = true
+					same = same || normArgs(em[2]) == args
+				}
+			}
+		}
+		if known && !same {
+			return "it replaces " + name + " with another signature"
+		}
+		return ""
+	}
+	if m := reRows.FindStringSubmatch(st); m != nil {
+		if created[normName(m[1])] {
+			return ""
+		}
+		return "it changes or removes rows of an existing table"
+	}
+	if m := reAlterTable.FindStringSubmatch(st); m != nil {
+		if created[normName(m[1])] {
+			return ""
+		}
+		for _, action := range splitTopLevel(m[2], ',') {
+			if why := alterProblem(strings.Join(strings.Fields(action), " ")); why != "" {
+				return why
+			}
+		}
+	}
+	return ""
+}
+
+var (
+	reAlterType  = regexp.MustCompile(`(?i)^ALTER (?:COLUMN )?\S+ (?:SET DATA )?TYPE\b`)
+	reInlineRule = regexp.MustCompile(`(?i)\b(CHECK|UNIQUE|REFERENCES|PRIMARY KEY)\b`)
+)
+
+// alterProblem judges one action of an ALTER TABLE of an existing table.
+func alterProblem(a string) string {
+	up := strings.ToUpper(a)
+	switch {
+	case strings.HasPrefix(up, "RENAME "):
+		return "it renames"
+	case strings.HasPrefix(up, "DROP "):
+		if strings.Contains(up, " NOT NULL") && strings.HasPrefix(up, "DROP NOT NULL") {
+			return ""
+		}
+		return "it drops a column, constraint or default"
+	case strings.Contains(up, " DROP DEFAULT"):
+		return "it drops a default"
+	case reAlterType.MatchString(a):
+		return "it changes the type of a column"
+	case strings.Contains(up, " SET NOT NULL"):
+		return "it sets NOT NULL on a column"
+	case strings.HasPrefix(up, "ADD COLUMN ") || (strings.HasPrefix(up, "ADD ") && !strings.HasPrefix(up, "ADD CONSTRAINT") && !strings.HasPrefix(up, "ADD CHECK") && !strings.HasPrefix(up, "ADD UNIQUE") && !strings.HasPrefix(up, "ADD FOREIGN") && !strings.HasPrefix(up, "ADD PRIMARY")):
+		if strings.Contains(up, "NOT NULL") && !strings.Contains(up, "DEFAULT") {
+			return "it adds a NOT NULL column without a default"
+		}
+		if reInlineRule.MatchString(a) {
+			return "it adds a column with a CHECK, UNIQUE, PRIMARY KEY or REFERENCES constraint"
+		}
+	case strings.HasPrefix(up, "ADD "):
+		if reInlineRule.MatchString(a) || strings.Contains(up, "FOREIGN KEY") {
+			return "it adds a CHECK, UNIQUE, PRIMARY KEY or FOREIGN KEY constraint"
+		}
+	}
+	return ""
+}
+
+// normArgs makes the argument list of a function comparable: lower case, one space, the schema and the
+// defaults dropped.
+func normArgs(a string) string {
+	var out []string
+	for _, p := range splitTopLevel(a, ',') {
+		p = strings.ToLower(strings.Join(strings.Fields(p), " "))
+		if i := strings.Index(p, " default "); i >= 0 {
+			p = p[:i]
+		}
+		if i := strings.Index(p, " = "); i >= 0 {
+			p = p[:i]
+		}
+		out = append(out, strings.ReplaceAll(p, schema+".", ""))
+	}
+	return strings.Join(out, ",")
+}
+
+// splitTopLevel splits s at sep outside parentheses and quotes.
+func splitTopLevel(s string, sep byte) []string {
+	var out []string
+	depth, start := 0, 0
+	var quote byte
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			}
+		case c == '\'' || c == '"':
+			quote = c
+		case c == '(':
+			depth++
+		case c == ')':
+			depth--
+		case c == sep && depth == 0:
+			out = append(out, s[start:i])
+			start = i + 1
+		}
+	}
+	return append(out, s[start:])
+}
+
+// stripComments removes -- and /* */ comments outside strings.
+func stripComments(sql string) string {
+	var b strings.Builder
+	for i := 0; i < len(sql); i++ {
+		switch {
+		case sql[i] == '\'':
+			j := i + 1
+			for j < len(sql) && (sql[j] != '\'' || (j+1 < len(sql) && sql[j+1] == '\'')) {
+				if sql[j] == '\'' {
+					j++
+				}
+				j++
+			}
+			if j >= len(sql) {
+				j = len(sql) - 1
+			}
+			b.WriteString(sql[i : j+1])
+			i = j
+		case strings.HasPrefix(sql[i:], "--"):
+			for i < len(sql) && sql[i] != '\n' {
+				i++
+			}
+			b.WriteByte('\n')
+		case strings.HasPrefix(sql[i:], "/*"):
+			end := strings.Index(sql[i+2:], "*/")
+			if end < 0 {
+				return b.String()
+			}
+			i += end + 3
+			b.WriteByte(' ')
+		default:
+			b.WriteByte(sql[i])
+		}
+	}
+	return b.String()
+}
+
+// splitStatements splits migration text at semicolons outside strings and dollar quotes, comments removed.
+// A dollar-quoted body (a function) stays whole inside its statement.
+func splitStatements(sql string) []string {
+	sql = stripComments(sql)
+	var out []string
+	start := 0
+	for i := 0; i < len(sql); i++ {
+		switch sql[i] {
+		case '\'':
+			for i++; i < len(sql); i++ {
+				if sql[i] == '\'' {
+					if i+1 < len(sql) && sql[i+1] == '\'' {
+						i++
+						continue
+					}
+					break
+				}
+			}
+		case '$':
+			if m := reDollar.FindString(sql[i:]); m != "" {
+				if end := strings.Index(sql[i+len(m):], m); end >= 0 {
+					i += len(m) + end + len(m) - 1
+				} else {
+					i = len(sql)
+				}
+			}
+		case ';':
+			if st := strings.TrimSpace(sql[start:i]); st != "" {
+				out = append(out, st)
+			}
+			start = i + 1
+		}
+	}
+	if st := strings.TrimSpace(sql[start:]); st != "" {
+		out = append(out, st)
+	}
+	return out
+}
+
+var reDollar = regexp.MustCompile(`^\$[A-Za-z_]*\$`)
