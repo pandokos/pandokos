@@ -186,7 +186,8 @@ expected `configuration warning` about the permissions of `vault.kek.local.key_f
   run, set the `vault.kek.transit.*` settings and mount the token files; the steps are in the [external key
   guide](external-key.md).
 
-Compose, PostgreSQL and the images are pinned or updated by Dependabot, except a new major of PostgreSQL or
+Compose, PostgreSQL and the images are pinned (PostgreSQL and Valkey by their exact version tag and digest, such as
+`postgres:18.7-alpine@sha256:...`) and updated by Dependabot, except a new major of PostgreSQL or
 Valkey: the reference moves to one by a decision, at a minor release and with a guide to move the data
 ([ADR 0080](../adr/0080-supported-majors-of-postgresql-and-valkey.md)). The suite already runs on PostgreSQL 19; the
 move of this reference to 19 is planned. The Compose reference is exercised by CI (`go test -tags compose ./test/compose/`, which needs `PANDOKOS_TEST_IMAGE`).

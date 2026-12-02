@@ -34,8 +34,10 @@ to a directory and a dependency, so one file cannot hold a floor that must not m
 6. **One file per major, one Dependabot rule per file.** The test servers are a base file and one overlay per
    major, each in a directory of its own: `test/db/compose.yaml` (the floor), `test/db/pgN/compose.yaml` (each
    intermediate), `test/db/latest/compose.yaml`; `test/valkey/compose.yaml` (the latest) and
-   `test/valkey/floor/compose.yaml`. The floor's and the intermediates' directories ignore new majors (patch and
-   digest updates still come); the latest's has no ignore rule. `PANDOKOS_TEST_PG` and `PANDOKOS_TEST_VALKEY`
+   `test/valkey/floor/compose.yaml`. Each pins its image by the exact version tag and the digest of that version
+   (`postgres:17.12-alpine@sha256:...`, `valkey/valkey:8.1.12-alpine@sha256:...`), never by a major tag alone, so
+   that an update names the version it brings. The floor's and the intermediates' directories ignore new majors
+   (minor, patch and digest updates still come); the latest's has no ignore rule. `PANDOKOS_TEST_PG` and `PANDOKOS_TEST_VALKEY`
    (`floor`, `latest` or the number of an intermediate) pick the overlay in `up.sh`. A repository test
    (`TestSupportedMajors`) holds the files, `up.sh`, the CI legs, the nightly matrix and Dependabot to this record.
 7. **The reference Compose deployments change major by a decision**: Dependabot ignores the new majors of
@@ -44,6 +46,13 @@ to a directory and a dependency, so one file cannot hold a floor that must not m
 8. **The restore drill restores from the floor into the latest**: its source and target run the floor, and its
    later major extends the service of `test/db/latest/compose.yaml`, so that it moves with the latest without a pin
    of its own.
+9. **Every minor or patch update of a supported major arrives from Dependabot with its exact version tag and is
+   tested on that major in its own pull request, before the merge; the nightly suite remains the safety net.** The
+   job `changed-majors` of `ci.yml` lists, from the files the pull request changes against its base
+   (`test/changed-majors.sh`), the majors whose file of point 6 changed, and the job `majors` runs the steps of the
+   job `test` on each of them, with the default of the other product (PostgreSQL's floor, Valkey's latest); with
+   no such file it is skipped. `TestSupportedMajors` checks that the file of every major maps to the value of
+   `up.sh` that starts it.
 
 ## Consequences
 
@@ -53,6 +62,8 @@ to a directory and a dependency, so one file cannot hold a floor that must not m
 - The pull request that brings a new major to the latest file also adds the directory of the major it replaces,
   its Dependabot entry and its value in the nightly matrix; the repository test fails until it does.
 - The nightly suite costs eight runs of the suite a night (four PostgreSQL majors by two Valkey majors).
+- A pull request that changes the file of a major costs one more run of the suite for each such major (point 9);
+  a Dependabot update of an intermediate major is no longer merged untested.
 
 ## Alternatives considered
 
@@ -69,3 +80,6 @@ to a directory and a dependency, so one file cannot hold a floor that must not m
 ## History
 
 - 2026-12-01: proposed.
+- 2026-12-02: point 6 pins every image by its exact version tag and digest instead of its major tag and digest;
+  point 9 added: a pull request that changes the file of a major runs the suite on that major before the merge
+  (jobs `changed-majors` and `majors` of `ci.yml`).
