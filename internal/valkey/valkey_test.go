@@ -307,24 +307,33 @@ func TestClientOptions(t *testing.T) {
 		o := base(sentinel.addr())
 		o.SentinelMaster = "pandokos-primary"
 		o.SentinelPassword = secret.New("sentinel-password-canary")
-		if r, err := ping(t, o); err != nil || r.Str != "PONG" {
-			t.Fatalf("through a Sentinel: %v %v", r, err)
+		c, err := New(o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		// A command of ours that the library never sends by itself: it must reach the primary the Sentinel
+		// named and never the Sentinel. (PING cannot tell them apart: the library writes PINGs to a Sentinel
+		// on its own, after each subscription change and to keep the connection alive.)
+		const probe = "sentinel-probe-5c1e"
+		if _, err := c.Do(ctx, "ECHO", probe); err != nil {
+			t.Fatalf("through a Sentinel: %v", err)
 		}
 		found := false
-		for _, c := range sentinel.saw("SENTINEL") {
-			if len(c) > 2 && strings.EqualFold(c[1], "GET-MASTER-ADDR-BY-NAME") && c[2] == "pandokos-primary" {
+		for _, cmd := range sentinel.saw("SENTINEL") {
+			if len(cmd) > 2 && strings.EqualFold(cmd[1], "GET-MASTER-ADDR-BY-NAME") && cmd[2] == "pandokos-primary" {
 				found = true
 			}
 		}
 		if !found {
 			t.Errorf("the Sentinel was never asked for the master %q: %v", "pandokos-primary", sentinel.commands())
 		}
-		if len(primary.saw("PING")) == 0 {
+		if len(primary.saw("ECHO")) == 0 {
 			t.Error("the command did not reach the primary the Sentinel named")
 		}
-		// The library itself writes one PING after each UNSUBSCRIBE and SUBSCRIBE it sends to a Sentinel (a protocol
-		// workaround); any other PING is a command of ours.
-		if len(sentinel.saw("PING")) > len(sentinel.saw("UNSUBSCRIBE"))+len(sentinel.saw("SUBSCRIBE")) {
+		if len(sentinel.saw("ECHO")) != 0 {
 			t.Errorf("a command was sent to the Sentinel itself: %v", sentinel.commands())
 		}
 	})
