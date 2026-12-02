@@ -1,7 +1,8 @@
 # The scenario of T-1243: the same calls, in order, against one process and against gateway, admin and worker
 # processes. One call a line: METHOD PATH KEY [JSON BODY]. KEY is platform, admin, inference or - (none).
 # {tenant}, {sa}, {keyid}, {cred}, {admin_user}, {admin_password} and {hook} are given by the test;
-# "WAIT 1s" lets the ledger and the relay catch up before what reads them.
+# "WAIT 1s" lets the ledger and the relay catch up before what reads them; a WAIT is the pause before the next
+# call, and the test sets cache.principal_ttl to 2s, so a WAIT of 3s outlasts what the gateway has cached.
 # --- the platform
 GET /v1/me platform
 GET /v1/permissions platform
@@ -63,6 +64,7 @@ POST /v1/tenants/{tenant}/limits admin {"metric":"nonsense","limit":1}
 POST /v1/tenants/{tenant}/limits admin {"metric":"requests_per_minute","limit":0}
 # --- a revocation and what it does to the next call
 POST /v1/tenants/{tenant}/virtual-keys/{keyid}/revoke admin {"reason":"contract"}
+WAIT 3s
 POST /openai/v1/chat/completions inference {"model":"fake-basic","messages":[{"role":"user","content":"nine"}]}
 GET /v1/tenants/{tenant}/virtual-keys/{keyid} admin
 POST /v1/tenants/{tenant}/suspend platform {"reason":"contract"}

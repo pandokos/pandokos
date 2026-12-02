@@ -16,14 +16,14 @@ import (
 )
 
 // parseScript reads testdata/contract.script: one call a line, "METHOD PATH KEY [JSON]", "WAIT d" between
-// the segments; the placeholders are replaced by vars.
-func parseScript(tb testing.TB, vars map[string]string) []Script {
+// the segments (the pause before each segment is the duration given); the placeholders are replaced by vars.
+func parseScript(tb testing.TB, vars map[string]string) (segs []Script, waits []time.Duration) {
 	tb.Helper()
 	b, err := os.ReadFile("testdata/contract.script")
 	if err != nil {
 		tb.Fatal(err)
 	}
-	var segs []Script
+	waits = []time.Duration{0}
 	var cur Script
 	for _, line := range strings.Split(string(b), "\n") {
 		line = strings.TrimSpace(line)
@@ -34,7 +34,12 @@ func parseScript(tb testing.TB, vars map[string]string) []Script {
 			line = strings.ReplaceAll(line, "{"+k+"}", v)
 		}
 		if strings.HasPrefix(line, "WAIT ") {
+			d, err := time.ParseDuration(strings.TrimSpace(strings.TrimPrefix(line, "WAIT ")))
+			if err != nil {
+				tb.Fatalf("the script line %q: %v", line, err)
+			}
 			segs, cur = append(segs, cur), nil
+			waits = append(waits, d)
 			continue
 		}
 		f := strings.SplitN(line, " ", 4)
@@ -54,7 +59,7 @@ func parseScript(tb testing.TB, vars map[string]string) []Script {
 		}
 		cur = append(cur, c)
 	}
-	return append(segs, cur)
+	return append(segs, cur), waits
 }
 
 // webhook starts a destination of events and returns its URL and the number of bodies it received.
@@ -80,7 +85,9 @@ func webhook(tb testing.TB) (url string, received func() int) {
 	return "http://localhost:" + port + "/hook", func() int { mu.Lock(); defer mu.Unlock(); return n }
 }
 
-var jobEnv = []string{"PANDOKOS_REPORTS_ROLLUP_INTERVAL=10s", "PANDOKOS_TENANT_DELETION_INTERVAL=10s", "PANDOKOS_TENANT_DELETION_GRACE_PERIOD=0s", "PANDOKOS_EVENTS_RETENTION_INTERVAL=10s"}
+// The principal cache of the gateway lives 2 s (the minimum of the key is 1 s), so a WAIT of 3 s after a
+// revocation is past the bound of ADR 0030 whatever the topology and the load.
+var jobEnv = []string{"PANDOKOS_CACHE_PRINCIPAL_TTL=2s", "PANDOKOS_REPORTS_ROLLUP_INTERVAL=10s", "PANDOKOS_TENANT_DELETION_INTERVAL=10s", "PANDOKOS_TENANT_DELETION_GRACE_PERIOD=0s", "PANDOKOS_EVENTS_RETENTION_INTERVAL=10s"}
 
 // runContract runs the script against a world built by build and returns the transcript and the events the
 // destination received.
@@ -91,12 +98,12 @@ func runContract(t *testing.T, build func(w *World)) (Transcript, int) {
 	tn := w.AddTenant("contract")
 	hook, received := webhook(t)
 	keys := map[string]string{"platform": fileValue(t, w.Inst.PlatformKey), "admin": fileValue(t, tn.Admin), "inference": tn.Key}
-	segs := parseScript(t, map[string]string{"tenant": tn.ID, "sa": tn.SA, "keyid": tn.KeyID, "cred": tn.CredentialID,
+	segs, waits := parseScript(t, map[string]string{"tenant": tn.ID, "sa": tn.SA, "keyid": tn.KeyID, "cred": tn.CredentialID,
 		"month": time.Now().UTC().Format("2006-01"), "admin_user": w.AdminUser, "admin_password": w.AdminPassword, "hook": hook})
 	var out Transcript
 	for i, s := range segs {
 		if i > 0 {
-			time.Sleep(time.Second)
+			time.Sleep(waits[i])
 		}
 		out = append(out, w.Run(s, keys)...)
 	}
