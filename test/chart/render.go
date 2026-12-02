@@ -34,7 +34,8 @@ type Options struct {
 	Set []string
 	// Upgrade renders as helm upgrade does (--is-upgrade).
 	Upgrade bool
-	// Helm is the binary of local/tools: "helm" (Helm 4, the default) or "helm3".
+	// Helm is the binary of local/tools: "helm" (Helm 4) or "helm3"; empty means the PANDOKOS_CHART_HELM
+	// environment variable, else "helm". make chart-lint runs every render test with each.
 	Helm string
 	// Release is the release name; "pandokos" by default.
 	Release string
@@ -71,6 +72,9 @@ func valuesPath(tb testing.TB, v string) string {
 func template(tb testing.TB, o Options) ([]byte, error) {
 	tb.Helper()
 	helm := o.Helm
+	if helm == "" {
+		helm = os.Getenv("PANDOKOS_CHART_HELM")
+	}
 	if helm == "" {
 		helm = "helm"
 	}
