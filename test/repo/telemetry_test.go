@@ -94,8 +94,8 @@ func TestMetricsReference(t *testing.T) {
 		t.Error("docs/reference/metrics.md does not state the pinned version 1.41.0")
 	}
 	catalogue := telemetry.Catalogue()
-	if len(catalogue) != 71 {
-		t.Fatalf("telemetry.Catalogue() has %d instruments, want the 71 of the design (the seven of sprint 6.4, the four of sprint 12.1 and the nine of sprint 8.1 included)", len(catalogue))
+	if len(catalogue) != 75 {
+		t.Fatalf("telemetry.Catalogue() has %d instruments, want the 75 of the design (the seven of sprint 6.4, the four of sprint 12.1, the nine of sprint 8.1 and M72 to M75 of sprint 8.2 included)", len(catalogue))
 	}
 	rows := metricsRows(t)
 	names := map[string]bool{}
@@ -301,6 +301,25 @@ func TestLogReference(t *testing.T) {
 	rows, glossary := logReference(t)
 	if len(calls) < 50 || len(rows) < 50 || len(glossary) < 30 {
 		t.Fatalf("%d log calls, %d rows, %d fields of the glossary: a reference is missing or empty", len(calls), len(rows), len(glossary))
+	}
+
+	// Sprint 8.2 (section 5.8): the lines of the separate roles are rows of the reference and are logged by the code.
+	logged := map[string]bool{}
+	for _, c := range calls {
+		logged[c.message] = true
+	}
+	for _, msg := range []string{"waiting for a worker", "no worker is running", "worker seen", "counter load request dropped", "schema ahead of this binary", "migration refused"} {
+		if _, ok := rows[msg]; !ok {
+			t.Errorf("docs/reference/logs.md has no row for %q (sprint 8.2, section 5.8)", msg)
+		}
+		if !logged[msg] {
+			t.Errorf("no code logs %q (sprint 8.2, section 5.8)", msg)
+		}
+	}
+	for _, k := range []string{"roles", "waited_seconds", "workers", "reason", "role", "schema_version", "binary_schema_version", "compatible_from", "migration"} {
+		if !glossary[k] {
+			t.Errorf("the glossary of docs/reference/logs.md has no field %q (sprint 8.2)", k)
+		}
 	}
 
 	forbidden := map[string]bool{}

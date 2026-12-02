@@ -33,6 +33,7 @@ type upgraded struct {
 	started  time.Time // when the traffic started
 	migrated time.Time // when migrate finished
 	cross    crossing  // the schema step of this upgrade, derived (schema_test.go)
+	rolling  bool      // the procedure was the rolling one (section 5.9), not stop, migrate, start
 }
 
 // runUpgrade is the exit scenario of sprint 12.3 (5.9): the world on the previous release, traffic on
@@ -69,10 +70,20 @@ func runUpgrade(t *testing.T) *upgraded {
 
 	// SIGTERM while a stream is in flight at the provider.
 	testutil.Eventually(t, 30*time.Second, "a call in flight at the provider", func() bool { return w.up.InFlight() > 0 })
-	u.proc.Stop(t, w.proc)
-	u.migrate = u.proc.Migrate(t)
-	u.migrated = time.Now()
-	u.newProc = u.proc.Start(t)
+	// The procedure follows the pair (section 5.9): stop, migrate, start when the real pair cannot roll (the pin
+	// has no mechanism, or a migration above it declares its own version), the rolling procedure when it can.
+	u.rolling = len(pairs(t)) > 1
+	t.Logf("the procedure is %s", map[bool]string{false: "stop, migrate, start", true: "rolling (migrate --rolling-only, then start the new, stop the old)"}[u.rolling])
+	if u.rolling {
+		u.migrate = u.proc.MigrateRolling(t)
+		u.migrated = time.Now()
+		u.newProc = u.proc.Replace(t, w.proc)
+	} else {
+		u.proc.Stop(t, w.proc)
+		u.migrate = u.proc.Migrate(t)
+		u.migrated = time.Now()
+		u.newProc = u.proc.Start(t)
+	}
 	w.setInference(u.newProc.Inference)
 
 	// The new release serves until tenant a's late quota is reached.

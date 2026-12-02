@@ -20,6 +20,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -126,6 +127,22 @@ func built2(tb testing.TB, dir, target string) Binary {
 		b.Version = m[1]
 	}
 	return b
+}
+
+var reNeeds = regexp.MustCompile(`this binary needs version (\d+)`)
+
+// NeededSchema is the schema version the binary says it needs: "migrate status" on an empty database (the one
+// env points at) exits 1 and says "this binary needs version N". Moved here from test/upgrade so that the
+// repository tests can ask it too (sprint 8.2, T-R114).
+func NeededSchema(tb testing.TB, bin Binary, env []string) int {
+	tb.Helper()
+	code, out, errs := bin.Run(tb, env, "migrate", "status")
+	m := reNeeds.FindStringSubmatch(out + errs)
+	if code == 0 || m == nil {
+		tb.Fatalf("migrate status on an empty database exits %d and does not say which version the binary needs:\n%s%s", code, out, errs)
+	}
+	v, _ := strconv.Atoi(m[1])
+	return v
 }
 
 var reVersion = regexp.MustCompile(`^pandokos (\S+) \(commit `)

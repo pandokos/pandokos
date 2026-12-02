@@ -1,0 +1,70 @@
+# The scenario of T-1243: the same calls, in order, against one process and against gateway, admin and worker
+# processes. One call a line: METHOD PATH KEY [JSON BODY]. KEY is platform, admin, inference or - (none).
+# {tenant}, {sa}, {keyid}, {cred}, {admin_user}, {admin_password} and {hook} are given by the test;
+# "WAIT 1s" lets the ledger and the relay catch up before what reads them.
+# --- the platform
+GET /v1/me platform
+GET /v1/permissions platform
+GET /v1/roles platform
+GET /v1/auth/methods -
+GET /v1/tenants platform
+GET /v1/platform-keys platform
+GET /v1/providers platform
+GET /v1/models platform
+GET /v1/kek-versions platform
+GET /v1/platform-limits platform
+# --- the tenant
+GET /v1/tenants/{tenant} platform
+GET /v1/tenants/{tenant} admin
+GET /v1/tenants/{tenant}/service-accounts admin
+GET /v1/tenants/{tenant}/service-accounts/{sa} admin
+GET /v1/tenants/{tenant}/virtual-keys admin
+GET /v1/tenants/{tenant}/virtual-keys/{keyid} admin
+GET /v1/tenants/{tenant}/credentials admin
+GET /v1/tenants/{tenant}/credentials/{cred} admin
+GET /v1/tenants/{tenant}/models admin
+GET /v1/tenants/{tenant}/capability admin
+GET /v1/tenants/{tenant}/members admin
+GET /v1/tenants/{tenant}/roles admin
+GET /v1/tenants/{tenant}/time-zone admin
+GET /v1/tenants/{tenant}/active-currency admin
+GET /v1/tenants/{tenant} inference
+POST /v1/tenants/{tenant}/members admin {"account":"local","username":"contract.member","roles":["tenant-viewer"]}
+POST /v1/auth/sign-in - {"username":"{admin_user}","password":"{admin_password}"}
+POST /v1/auth/sign-in - {"username":"{admin_user}","password":"wrong"}
+# --- rules, and inference through them
+POST /v1/tenants/{tenant}/limits admin {"metric":"requests_per_day","limit":3}
+GET /v1/tenants/{tenant}/limits admin
+POST /openai/v1/chat/completions inference {"model":"fake-basic","messages":[{"role":"user","content":"one"}]}
+POST /openai/v1/chat/completions inference {"model":"fake-basic","messages":[{"role":"user","content":"two"}]}
+POST /openai/v1/chat/completions inference {"model":"fake-basic","stream":true,"stream_options":{"include_usage":true},"messages":[{"role":"user","content":"three"}]}
+POST /openai/v1/chat/completions inference {"model":"fake-basic","messages":[{"role":"user","content":"four"}]}
+POST /openai/v1/chat/completions inference {"model":"fake-basic","messages":[{"role":"user","content":"five"}]}
+POST /openai/v1/chat/completions inference {"model":"unknown-model","messages":[{"role":"user","content":"six"}]}
+POST /openai/v1/chat/completions - {"model":"fake-basic","messages":[{"role":"user","content":"seven"}]}
+POST /openai/v1/chat/completions admin {"model":"fake-basic","messages":[{"role":"user","content":"eight"}]}
+GET /openai/v1/models inference
+WAIT 1s
+GET /v1/tenants/{tenant}/limits admin
+GET /v1/tenants/{tenant}/usage-records admin
+GET /v1/tenants/{tenant}/usage-records?limit_state=limited admin
+GET /v1/tenants/{tenant}/usage-report?month={month} admin
+GET /v1/tenants/{tenant}/limit-events admin
+GET /v1/tenants/{tenant}/audit-events admin
+GET /v1/tenants/{tenant}/audit-head admin
+GET /v1/platform-audit-head platform
+GET /v1/platform-audit-events platform
+# --- an event destination, and the rest of the tenant's life
+POST /v1/tenants/{tenant}/event-destinations admin {"name":"contract-hook","url":"{hook}"}
+GET /v1/tenants/{tenant}/event-destinations admin
+POST /v1/tenants/{tenant}/service-accounts admin {"name":"second","role":"inference"}
+POST /v1/tenants/{tenant}/limits admin {"metric":"nonsense","limit":1}
+POST /v1/tenants/{tenant}/limits admin {"metric":"requests_per_minute","limit":0}
+# --- a revocation and what it does to the next call
+POST /v1/tenants/{tenant}/virtual-keys/{keyid}/revoke admin {"reason":"contract"}
+POST /openai/v1/chat/completions inference {"model":"fake-basic","messages":[{"role":"user","content":"nine"}]}
+GET /v1/tenants/{tenant}/virtual-keys/{keyid} admin
+POST /v1/tenants/{tenant}/suspend platform {"reason":"contract"}
+GET /v1/tenants/{tenant} platform
+POST /v1/tenants/{tenant}/reactivate platform {"reason":"contract"}
+GET /v1/nothing-here platform

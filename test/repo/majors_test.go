@@ -259,6 +259,21 @@ func TestSupportedMajors(t *testing.T) {
 	ci := workflowJobs(t, ".github/workflows/ci.yml")
 	nightly := workflowJobs(t, ".github/workflows/scheduled.yml")
 
+	// Sprint 8.2: the jobs of the chart and the cluster suite do not take part in the legs of the supported majors:
+	// they select neither major (the cluster runs the latest, ADR 0083).
+	for _, job := range []string{"chart", "kind"} {
+		j := jobText(read(t, ".github/workflows/ci.yml"), job)
+		if j == "" {
+			t.Errorf("ci.yml has no job %s", job)
+			continue
+		}
+		for _, v := range []string{"PANDOKOS_TEST_PG", "PANDOKOS_TEST_VALKEY"} {
+			if strings.Contains(j, v) {
+				t.Errorf("the job %s of ci.yml names %s", job, v)
+			}
+		}
+	}
+
 	for _, p := range products {
 		t.Run(p.name, func(t *testing.T) {
 			floor := serviceMajor(t, p.floorFile, p.service, p.image)

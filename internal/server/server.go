@@ -205,6 +205,10 @@ func (s *Server) InferenceAddr() net.Addr {
 	return s.inf.ln.Addr()
 }
 
+// HealthAddr returns the bound address of the health listener (sprint 8.2, section 5.3); nil while it is off.
+// Part C of sprint 8.2 fills this in.
+func (s *Server) HealthAddr() net.Addr { return nil }
+
 // AdminAddr returns the bound address of the admin listener.
 func (s *Server) AdminAddr() net.Addr {
 	if s.adm.ln == nil {

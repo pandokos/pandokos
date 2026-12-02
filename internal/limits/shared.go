@@ -20,9 +20,12 @@ type SharedOptions struct {
 	Conn     Scripter // required
 	Prefix   string   // "pandokos:1"
 	Instance string   // the process's service.instance.id
-	Logger   *slog.Logger
-	Events   EventSink
-	Horizon  time.Duration
+	// Roles are the roles of the process as letters: "g" (gateway), "w" (worker), "gw"; empty is "gw", a process
+	// with every role that reads the ledger and is read by the others (sprint 8.2, section 5.6). Not used yet.
+	Roles   string
+	Logger  *slog.Logger
+	Events  EventSink
+	Horizon time.Duration
 	// Timeout is the wait of reserve, settle and release; background calls get max(1 s, 10 x Timeout).
 	Timeout time.Duration
 	// ConnectTimeout bounds the first contact: every heartbeat until one has succeeded, which may have to dial

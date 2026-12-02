@@ -5,7 +5,6 @@ package upgrade
 import (
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -39,8 +38,6 @@ func (c crossing) String() string {
 	return "schema " + strconv.Itoa(c.Previous) + " to " + strconv.Itoa(c.This) + " (" + strings.Join(c.Crossed, ", ") + ")"
 }
 
-var reNeeds = regexp.MustCompile(`this binary needs version (\d+)`)
-
 // treeMigrations is the ids of the migrations of this tree, in order, read from the migration files
 // (0017_events.sql is the migration 0017_events, version 17).
 func treeMigrations(tb testing.TB) []string {
@@ -70,18 +67,10 @@ func migrationVersion(tb testing.TB, id string) int {
 	return v
 }
 
-// neededVersion is the schema version a binary says it needs: migrate status on an empty database
-// exits 1 and says "this binary needs version N".
+// neededVersion is the schema version a binary says it needs (see instance.NeededSchema).
 func neededVersion(tb testing.TB, bin instance.Binary) int {
 	tb.Helper()
-	d := dbtest.New(tb) // empty
-	code, out, errs := bin.Run(tb, d.Env(tb), "migrate", "status")
-	m := reNeeds.FindStringSubmatch(out + errs)
-	if code == 0 || m == nil {
-		tb.Fatalf("migrate status on an empty database exits %d and does not say which version the binary needs:\n%s%s", code, out, errs)
-	}
-	v, _ := strconv.Atoi(m[1])
-	return v
+	return instance.NeededSchema(tb, bin, dbtest.New(tb).Env(tb)) // an empty database
 }
 
 // schemaCrossing derives the crossing of the upgrade from the previous binary to this tree: the

@@ -895,3 +895,15 @@ func lintSettingPolicies(ctx context.Context, conn *pgx.Conn, add func(rule, obj
 	}
 	return rows.Err()
 }
+
+// LintRollingMigration is rule L-24 of sprint 8.2, section 5.9: the findings of one migration of the given
+// version that declares compatible-from K (compatibleFrom). A migration with K equal to its version declares
+// that the upgrade does not roll and has no findings. With a lower K, the statements that an older binary may
+// not survive are findings: a DROP of what an earlier migration created, a RENAME, an ALTER COLUMN TYPE, SET NOT
+// NULL or DROP DEFAULT, an ADD COLUMN NOT NULL without DEFAULT, a new CHECK, UNIQUE, FOREIGN KEY or trigger on an
+// existing table, a REVOKE, a CREATE OR REPLACE FUNCTION with another signature, and a DELETE, UPDATE or
+// TRUNCATE of the rows of an existing table. earlier is the SQL of the migrations before this one, in order. It
+// reads text, not a database. (A stub: the rule is written in part C of the sprint.)
+func LintRollingMigration(_, _ int, _ string, _ []string) []Finding {
+	return nil
+}

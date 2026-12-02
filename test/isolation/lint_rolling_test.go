@@ -1,0 +1,151 @@
+package isolation
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/pandokos/pandokos/internal/store/migrate"
+	"github.com/pandokos/pandokos/internal/store/migrations"
+	"github.com/pandokos/pandokos/test/testutil"
+)
+
+// earlierSQL is what the migrations before the one under test created.
+var earlierSQL = []string{`
+CREATE TABLE pandokos.widget (id uuid NOT NULL, tenant_id uuid NOT NULL, label text, size integer, CONSTRAINT widget_pkey PRIMARY KEY (tenant_id, id));
+CREATE INDEX widget_label_idx ON pandokos.widget (label);
+CREATE VIEW pandokos.widget_names AS SELECT label FROM pandokos.widget;
+CREATE TYPE pandokos.widget_kind AS ENUM ('a', 'b');
+CREATE FUNCTION pandokos.widget_count(p integer) RETURNS integer LANGUAGE sql AS $$ SELECT 1 $$;
+CREATE POLICY widget_isolation ON pandokos.widget USING (true);
+`}
+
+// TestLintRollingMigration is T-1260: rule L-24. Each forbidden class is found in a migration that declares
+// compatibility with an older schema and ignored in one that declares its own version; what is allowed passes,
+// the probe of the next-schema build among it.
+func TestLintRollingMigration(t *testing.T) {
+	t.Parallel()
+	const version = 19
+	forbidden := map[string]string{
+		"drop table":                        `DROP TABLE pandokos.widget;`,
+		"drop column":                       `ALTER TABLE pandokos.widget DROP COLUMN label;`,
+		"drop function":                     `DROP FUNCTION pandokos.widget_count(integer);`,
+		"drop view":                         `DROP VIEW pandokos.widget_names;`,
+		"drop policy":                       `DROP POLICY widget_isolation ON pandokos.widget;`,
+		"drop type":                         `DROP TYPE pandokos.widget_kind;`,
+		"drop constraint":                   `ALTER TABLE pandokos.widget DROP CONSTRAINT widget_pkey;`,
+		"drop index":                        `DROP INDEX pandokos.widget_label_idx;`,
+		"rename table":                      `ALTER TABLE pandokos.widget RENAME TO gadget;`,
+		"rename column":                     `ALTER TABLE pandokos.widget RENAME COLUMN label TO title;`,
+		"alter column type":                 `ALTER TABLE pandokos.widget ALTER COLUMN size TYPE bigint;`,
+		"set not null":                      `ALTER TABLE pandokos.widget ALTER COLUMN label SET NOT NULL;`,
+		"drop default":                      `ALTER TABLE pandokos.widget ALTER COLUMN size DROP DEFAULT;`,
+		"add column not null":               `ALTER TABLE pandokos.widget ADD COLUMN weight integer NOT NULL;`,
+		"new check":                         `ALTER TABLE pandokos.widget ADD CONSTRAINT widget_size_check CHECK (size > 0);`,
+		"new unique":                        `ALTER TABLE pandokos.widget ADD CONSTRAINT widget_label_key UNIQUE (label);`,
+		"new foreign key":                   `ALTER TABLE pandokos.widget ADD CONSTRAINT widget_fk FOREIGN KEY (tenant_id) REFERENCES pandokos.tenant (id);`,
+		"new trigger":                       `CREATE TRIGGER widget_t BEFORE INSERT ON pandokos.widget FOR EACH ROW EXECUTE FUNCTION pandokos.widget_trigger();`,
+		"revoke":                            `REVOKE SELECT ON pandokos.widget FROM pandokos_gateway;`,
+		"replace a function, new signature": `CREATE OR REPLACE FUNCTION pandokos.widget_count(p integer, q integer) RETURNS integer LANGUAGE sql AS $$ SELECT 2 $$;`,
+		"delete rows":                       `DELETE FROM pandokos.widget WHERE size = 0;`,
+		"update rows":                       `UPDATE pandokos.widget SET size = 0;`,
+		"truncate":                          `TRUNCATE pandokos.widget;`,
+	}
+	allowed := map[string]string{
+		"add a nullable column":              `ALTER TABLE pandokos.widget ADD COLUMN note text;`,
+		"add a column not null with default": `ALTER TABLE pandokos.widget ADD COLUMN weight integer NOT NULL DEFAULT 0;`,
+		"a new table with its constraints": `CREATE TABLE pandokos.gizmo (id uuid NOT NULL, n integer CHECK (n > 0), CONSTRAINT gizmo_pkey PRIMARY KEY (id), CONSTRAINT gizmo_u UNIQUE (n));
+			ALTER TABLE pandokos.gizmo ENABLE ROW LEVEL SECURITY;
+			CREATE POLICY gizmo_isolation ON pandokos.gizmo USING (true);
+			CREATE TRIGGER gizmo_t BEFORE INSERT ON pandokos.gizmo FOR EACH STATEMENT EXECUTE FUNCTION pandokos.widget_trigger();`,
+		"a new index":                           `CREATE INDEX widget_size_idx ON pandokos.widget (size);`,
+		"a grant":                               `GRANT SELECT ON pandokos.widget TO pandokos_admin;`,
+		"a new function":                        `CREATE FUNCTION pandokos.gadget_count() RETURNS integer LANGUAGE sql AS $$ SELECT 1 $$;`,
+		"replace a function, same signature":    `CREATE OR REPLACE FUNCTION pandokos.widget_count(p integer) RETURNS integer LANGUAGE sql AS $$ SELECT 3 $$;`,
+		"drop what this migration created":      `CREATE TABLE pandokos.temp (i integer); DROP TABLE pandokos.temp;`,
+		"drop a column of a table created here": `CREATE TABLE pandokos.temp2 (i integer, j integer); ALTER TABLE pandokos.temp2 DROP COLUMN j;`,
+		"rows of a table created here":          `CREATE TABLE pandokos.temp3 (i integer); INSERT INTO pandokos.temp3 VALUES (1); DELETE FROM pandokos.temp3;`,
+		"a comment and an insert":               `COMMENT ON TABLE pandokos.widget IS 'x'; INSERT INTO pandokos.widget_names_log VALUES (1);`,
+	}
+	lint := func(k int, sql string) []Finding {
+		return LintRollingMigration(version, k, "-- pandokos:compatible-from "+fmt.Sprint(k)+"\n"+sql, earlierSQL)
+	}
+	for name, sql := range forbidden {
+		t.Run("found: "+name, func(t *testing.T) {
+			t.Parallel()
+			fs := lint(version-1, sql)
+			if len(fs) == 0 {
+				t.Fatalf("%q declares compatibility with schema %d and no finding was made", sql, version-1)
+			}
+			for _, f := range fs {
+				if f.Rule != "L-24" {
+					t.Errorf("finding %+v is of rule %q, want L-24", f, f.Rule)
+				}
+			}
+		})
+		t.Run("ignored when the migration does not roll: "+name, func(t *testing.T) {
+			t.Parallel()
+			if fs := lint(version, sql); len(fs) != 0 {
+				t.Errorf("a migration that declares its own version has findings: %+v", fs)
+			}
+		})
+	}
+	for name, sql := range allowed {
+		t.Run("passes: "+name, func(t *testing.T) {
+			t.Parallel()
+			if fs := lint(version-1, sql); len(fs) != 0 {
+				t.Errorf("%q: %+v", sql, fs)
+			}
+		})
+	}
+	t.Run("a statement is found among others, and each is named", func(t *testing.T) {
+		t.Parallel()
+		fs := lint(version-1, `ALTER TABLE pandokos.widget ADD COLUMN note text; DROP TABLE pandokos.widget; REVOKE ALL ON pandokos.widget FROM pandokos_worker;`)
+		if len(fs) != 2 {
+			t.Errorf("%d findings, want 2 (the drop and the revoke): %+v", len(fs), fs)
+		}
+	})
+	t.Run("the probe of the next-schema build passes", func(t *testing.T) {
+		t.Parallel()
+		b, err := os.ReadFile(filepath.Join(testutil.RepoRoot(t), "test", "upgrade", "next", "probe.sql"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fs := lint(version-1, string(b)); len(fs) != 0 {
+			t.Errorf("the probe has findings: %+v", fs)
+		}
+		if !strings.Contains(string(b), "ADD COLUMN") {
+			t.Error("the probe does not touch an existing table")
+		}
+	})
+	t.Run("every real migration from 0018 on passes", func(t *testing.T) {
+		t.Parallel()
+		ms := embedded(t)
+		if len(ms) < 18 {
+			t.Fatalf("the tree has %d migrations: 0018 is missing", len(ms))
+		}
+		var earlier []string
+		for _, m := range ms {
+			if m.Version >= 18 {
+				if m.CompatibleFrom == 0 {
+					t.Errorf("%s has no header", m.ID())
+				}
+				if fs := LintRollingMigration(m.Version, m.CompatibleFrom, m.SQL, earlier); len(fs) != 0 {
+					t.Errorf("%s: %+v", m.ID(), fs)
+				}
+			}
+			earlier = append(earlier, m.SQL)
+		}
+	})
+}
+
+func embedded(t *testing.T) []migrate.Migration {
+	t.Helper()
+	ms, err := migrations.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ms
+}

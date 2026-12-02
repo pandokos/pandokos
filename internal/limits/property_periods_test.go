@@ -91,6 +91,7 @@ func newProp(t *testing.T, f storeFactory, seed uint64, n int, withReconciler bo
 	p.m, stop = f(t, clk)
 	t.Cleanup(stop)
 	p.led = &fakeLedger{model: p.model, clk: clk}
+	bindLedger(p.m, p.led, p.pending) // the worker side of a store pair reads the ledger of the fixture
 	v := func(lo, hi int) int64 { return int64(lo + rng.IntN(hi-lo+1)) }
 	p.specs = []ruleSpec{
 		{id: "r1", subject: SubjectTenant, metric: RequestsPerDay, max: v(3, 15)},

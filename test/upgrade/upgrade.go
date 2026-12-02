@@ -166,6 +166,34 @@ func (p *Procedure) Migrate(tb testing.TB) string {
 	return out
 }
 
+// MigrateRolling runs "pandokos migrate --rolling-only" with the new binary while the old instances serve
+// (sprint 8.2, section 5.9) and returns its standard output; it must exit 0, which says that every pending
+// migration allows the schema the old instances run on.
+func (p *Procedure) MigrateRolling(tb testing.TB) string {
+	tb.Helper()
+	var out string
+	p.step("migrate", func() {
+		code, stdout, errs := p.New.WithCanaries(p.Canaries).Run(tb, p.Env, "migrate", "--rolling-only")
+		if code != 0 {
+			tb.Fatalf("migrate --rolling-only exited %d\nstdout: %s\nstderr: %s", code, stdout, errs)
+		}
+		out = stdout
+	})
+	return out
+}
+
+// Replace is one step of the rolling procedure: start the new binary on the same configuration, wait for its
+// readiness, then stop the old process (it drains). It returns the new process.
+func (p *Procedure) Replace(tb testing.TB, old *instance.Process) *instance.Process {
+	tb.Helper()
+	proc := p.Start(tb)
+	p.step("stop", func() {
+		p.StopSent = time.Now()
+		p.OldExited = old.Stop(tb)
+	})
+	return proc
+}
+
 // Start starts the new binary on the same configuration and waits for its readiness.
 func (p *Procedure) Start(tb testing.TB) *instance.Process {
 	tb.Helper()

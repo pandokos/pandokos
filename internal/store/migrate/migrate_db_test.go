@@ -56,7 +56,8 @@ func withExtra(t *testing.T, extra ...string) []migrate.Migration {
 		n++
 	}
 	for i, sql := range extra {
-		fsys[fmt.Sprintf("sql/%04d_extra.sql", n+i+1)] = &fstest.MapFile{Data: []byte(sql)}
+		// From 0018 on every file declares its compatibility (sprint 8.2): an extra one declares its own version.
+		fsys[fmt.Sprintf("sql/%04d_extra.sql", n+i+1)] = &fstest.MapFile{Data: []byte(fmt.Sprintf("-- pandokos:compatible-from %d\n%s", n+i+1, sql))}
 	}
 	ms, err := migrate.Load(fsys, "sql")
 	if err != nil {

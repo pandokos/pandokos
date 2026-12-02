@@ -40,8 +40,8 @@ type Options struct {
 	Release string
 }
 
-// ChartDir is the directory of the chart.
-func ChartDir(tb testing.TB) string {
+// Dir is the directory of the chart.
+func Dir(tb testing.TB) string {
 	tb.Helper()
 	return filepath.Join(testutil.RepoRoot(tb), "deploy", "helm", "pandokos")
 }
@@ -64,7 +64,7 @@ func valuesPath(tb testing.TB, v string) string {
 	if v == "" || filepath.IsAbs(v) || filepath.Dir(v) != "." {
 		return v
 	}
-	return filepath.Join(ChartDir(tb), "ci", v)
+	return filepath.Join(Dir(tb), "ci", v)
 }
 
 // template runs helm template and returns its output and error.
@@ -78,7 +78,7 @@ func template(tb testing.TB, o Options) ([]byte, error) {
 	if release == "" {
 		release = "pandokos"
 	}
-	args := []string{"template", release, ChartDir(tb), "--namespace", "pandokos"}
+	args := []string{"template", release, Dir(tb), "--namespace", "pandokos"}
 	if v := valuesPath(tb, o.Values); v != "" {
 		args = append(args, "-f", v)
 	}

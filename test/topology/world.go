@@ -74,7 +74,13 @@ type World struct {
 // No process runs yet.
 func New(tb testing.TB) *World {
 	tb.Helper()
-	bin := instance.Build(tb)
+	return NewWith(tb, instance.Build(tb))
+}
+
+// NewWith is New for the binary bin: the suites of the rolling upgrade run an older build of the product, and
+// a newer one for the migration, on one installation.
+func NewWith(tb testing.TB, bin instance.Binary) *World {
+	tb.Helper()
 	w := &World{tb: tb, dir: tb.TempDir(), client: &http.Client{Timeout: 30 * time.Second}}
 	w.DB = dbtest.NewMigrated(tb)
 	w.Valkey = valkeytest.New(tb)
@@ -144,8 +150,15 @@ func (w *World) env(roles map[string]bool, extra []string) []string {
 // extra environment variables (KEY=value) after CommonEnv, and waits until it is ready.
 func (w *World) Start(roles string, extra ...string) *instance.Process {
 	w.tb.Helper()
+	return w.StartBin(w.Inst.Bin, roles, extra...)
+}
+
+// StartBin is Start for the binary bin: a rolling upgrade replaces the processes of an installation one by one
+// with another build, on the same configuration.
+func (w *World) StartBin(bin instance.Binary, roles string, extra ...string) *instance.Process {
+	w.tb.Helper()
 	set := parseRoles(w.tb, roles)
-	p := w.Inst.Bin.Serve(w.tb, w.env(set, append(CommonEnv(), extra...)), "--role", roles)
+	p := bin.WithCanaries(w.Inst.Canaries).Serve(w.tb, w.env(set, append(CommonEnv(), extra...)), "--role", roles)
 	p.Ready(w.tb)
 	w.mu.Lock()
 	w.procs = append(w.procs, &entry{roles: set, p: p})

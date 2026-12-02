@@ -250,6 +250,8 @@ func (s *Server) Keys(tb testing.TB) map[string]string {
 			v, err = c.Do(ctx, "ZRANGE", k, "0", "-1", "WITHSCORES")
 		case "set":
 			v, err = c.Do(ctx, "SMEMBERS", k)
+		case "list":
+			v, err = c.Do(ctx, "LRANGE", k, "0", "-1") // the load queue of sprint 8.2
 		case "none":
 			continue // expired between the scan and the read
 		default:
@@ -287,6 +289,12 @@ func dump(typ string, r valkey.Reply) string {
 		}
 		slices.Sort(m)
 		return strings.Join(m, " ")
+	case "list":
+		m := make([]string, 0, len(r.Array))
+		for _, x := range r.Array {
+			m = append(m, flat(x))
+		}
+		return strings.Join(m, " ") // in queue order
 	case "zset":
 		if len(r.Array) > 0 && r.Array[0].Kind == valkey.KindArray {
 			// RESP3 answers WITHSCORES with [member, score] pairs.

@@ -855,6 +855,8 @@ func TestMigrateCommand(t *testing.T) { // T-160
 	testutil.AssertAbsent(t, "migrate output", out+errs, d.Passwords()...)
 }
 
+// The newer schema of the second case has no compatible_from (NULL: only binaries that embed it), so the refusal is
+// the one of before the rolling mechanism (sprint 8.2, section 5.9): the row is the next version after the ledger.
 func TestServeRefusesUnmigratedDatabase(t *testing.T) { // T-161
 	t.Parallel()
 	d := dbtest.New(t)
@@ -872,7 +874,7 @@ func TestServeRefusesUnmigratedDatabase(t *testing.T) { // T-161
 	}
 
 	d.Migrate(t)
-	if _, err := d.Super(t).Exec(context.Background(), "INSERT INTO pandokos.schema_migration (version, name, checksum, pandokos_version) VALUES (18, 'future', repeat('0', 64), 'x')"); err != nil {
+	if _, err := d.Super(t).Exec(context.Background(), "INSERT INTO pandokos.schema_migration (version, name, checksum, pandokos_version) SELECT max(version) + 1, 'future', repeat('0', 64), 'x' FROM pandokos.schema_migration"); err != nil {
 		t.Fatal(err)
 	}
 	code, out, errs = runBinary(t, serveEnv(t, d), "serve", "--config", writeConfig(t, "info"))
