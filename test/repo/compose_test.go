@@ -43,9 +43,17 @@ func TestComposeReference(t *testing.T) {
 		}
 	}
 
-	t.Run("the PostgreSQL image is 18 and has a digest", func(t *testing.T) {
-		if !regexp.MustCompile(`^postgres:18[\w.-]*@sha256:[0-9a-f]{64}$`).MatchString(doc.Services["postgres"].Image) {
-			t.Errorf("image %q", doc.Services["postgres"].Image)
+	t.Run("the PostgreSQL image is the test database's latest, with its digest", func(t *testing.T) {
+		// ADR 0080: the reference deployments run the latest tested major, the very image of test/db/latest.
+		latest := serviceMajor(t, "test/db/latest/compose.yaml", "postgres", "postgres")
+		if got := doc.Services["postgres"].Image; got != latest.Image {
+			t.Errorf("image %q, want %q (test/db/latest/compose.yaml)", got, latest.Image)
+		}
+	})
+	t.Run("the replicas reference runs the same PostgreSQL image", func(t *testing.T) {
+		latest := serviceMajor(t, "test/db/latest/compose.yaml", "postgres", "postgres")
+		if got := serviceMajor(t, "deploy/compose/replicas/compose.yaml", "postgres", "postgres").Image; got != latest.Image {
+			t.Errorf("image %q, want %q (test/db/latest/compose.yaml)", got, latest.Image)
 		}
 	})
 	t.Run("every published port is on the host loopback and PostgreSQL publishes none", func(t *testing.T) {
