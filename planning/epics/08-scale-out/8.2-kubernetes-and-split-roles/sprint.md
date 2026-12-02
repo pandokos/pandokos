@@ -1068,3 +1068,22 @@ template of this design; the time the new jobs take.
    pair runs by itself when the pin moves to v0.4. One thing differs from the wording: the roadmap's release
    after v0.4.0 is v1.0.0, so "v0.4 → v0.5" is "v0.4 → the next release line", and the mechanism never
    computes a release number (O-5).
+
+### Deviations of the implementation from the plan
+
+1. **One cluster per test.** The cluster suite (plan B2, section 7) shares one cluster; the implementation makes one
+   kind cluster per test (six creations), so the job ceiling is 75 minutes (R-15 assumed 20). The suite had never
+   run when this was decided and restructuring it blind is riskier than the cost in time; the ceiling and the
+   structure are to be revisited after the first runs.
+2. **The way in to the ingress.** Traffic reaches the controller on the node's published port 80 (the node
+   container's IPv4 address on the kind network, Traefik's `hostPort`). Where that address cannot be reached from
+   the runner the suite falls back to `kubectl port-forward` to the controller's Service and says so in its log;
+   the administration Service and `/metrics` are reached by port-forward in any case.
+3. **The Valkey of the cluster** runs with the ACL of `test/valkey/up.sh`, whose command list the suite reads from
+   that script (no second copy), and not with `+@all`.
+4. **The log level of `schema ahead of this binary`** is info, as section 5.8 says: a normal rolling upgrade must
+   not make every old pod warn.
+5. **A worker's stop.** A process with no traffic listener does not wait for `shutdown.readiness_delay` (section 5.4:
+   a worker has no drain); the chart's worker grace period is `ledger.shutdown_flush_timeout` + 21 s (the flush,
+   the 10 s its jobs may take, one second to leave the members, 10 s of margin), 31 s with the defaults, where the
+   plan said 30 s.

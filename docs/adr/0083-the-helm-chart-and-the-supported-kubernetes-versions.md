@@ -81,4 +81,4 @@ already made the choices of timeouts, secrets as files and the load balancer's r
 
 ## History
 
-- 2026-12-02: proposed with sprint 8.2; to be accepted by the maintainer after review.
+- 2026-12-02: proposed with sprint 8.2.

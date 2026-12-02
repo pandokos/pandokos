@@ -167,7 +167,9 @@ things do not come back. The migrations stay applied: the schema is not rolled b
 finds nothing to do. And rows that the new version wrote into columns or tables the old version does not read stay
 where they are, unread by the old version until the new one returns. A change that the old version must not meet
 is not a rolling one: restore, as above. On Kubernetes, `helm rollback` runs no migration job for the old revision
-and rolls the Deployments back ([Kubernetes guide](kubernetes.md#9-upgrading)).
+and rolls the Deployments back ([Kubernetes guide](kubernetes.md#9-upgrading)). A `helm upgrade` to the old image
+(a GitOps revert) does run the job, with the old binary, whose `migrate` is strict: it exits 1 on the longer ledger and
+the upgrade fails at the hook; pass `--set migration.enabled=false` for that upgrade.
 
 ## 7. Formats that leave the installation
 

@@ -80,4 +80,4 @@ minor" cannot be computed. Only one release (v0.3) exists and it has none of thi
 
 ## History
 
-- 2026-12-02: proposed with sprint 8.2; to be accepted by the maintainer after review.
+- 2026-12-02: proposed with sprint 8.2.
