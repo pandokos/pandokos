@@ -50,6 +50,7 @@ type site struct {
 	adminURL string
 	chart    string
 	secrets  []string // every secret value made here, for the canary scans
+	tenants  *fixture.Tenants
 
 	followMu sync.Mutex
 	followed bytes.Buffer // the logs of every pod of the release as they were written, including pods since replaced
@@ -161,6 +162,8 @@ telemetry:
 migration:
   activeDeadlineSeconds: 240
 config:
+  telemetry:
+    metrics: {prometheus: true} # /metrics of the health listener exists only with the metrics handler on
   database:
     address: %[11]s
     name: %[12]s
@@ -283,11 +286,15 @@ func (s *site) cli(keyFile string, args ...string) string {
 	return out
 }
 
+// tenant makes a tenant. One Tenants serves the whole site: it gives the fake provider every credential made so
+// far each time (Accept replaces the set), so a second Tenants would make the first tenant's calls 401.
 func (s *site) tenant(name string) *fixture.Tenant {
 	s.t.Helper()
-	ts := &fixture.Tenants{TB: s.t, Prefix: "kind-", Canaries: s.canaries, Provider: s.fake,
-		PlatformKey: func() string { return s.platform }, CLI: s.cli}
-	return ts.Add(name)
+	if s.tenants == nil {
+		s.tenants = &fixture.Tenants{TB: s.t, Prefix: "kind-", Canaries: s.canaries, Provider: s.fake,
+			PlatformKey: func() string { return s.platform }, CLI: s.cli}
+	}
+	return s.tenants.Add(name)
 }
 
 // ingressClient is an HTTP client that reaches the ingress controller through a port-forward whatever the host
