@@ -6,7 +6,7 @@
 services:
   source:
     profiles: [source]
-    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    image: postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
     command:
       - postgres
       - -c
@@ -34,7 +34,7 @@ services:
 
   target:
     profiles: [target]
-    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    image: postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
     # With PANDOKOS_DRILL_HOLD_TARGET set the server does not start until the suite has written
     # /backup/target.go: the physical case unpacks a base backup into the data directory first.
     entrypoint:
@@ -133,7 +133,7 @@ services:
   # It is not a PostgreSQL server: the disaster of a case does not remove it, which is the case.
   valkey:
     profiles: [counters]
-    image: valkey/valkey:9-alpine@sha256:3ad5a213cb1bc2fd4a113c89b6248a88655a6bf1dda69519d04e03cd3e3d2742
+    image: valkey/valkey:9.2.1-alpine@sha256:3ad5a213cb1bc2fd4a113c89b6248a88655a6bf1dda69519d04e03cd3e3d2742
     entrypoint:
       - sh
       - -c

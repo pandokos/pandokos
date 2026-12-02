@@ -48,7 +48,7 @@ reference does not ship it.
 
 **Versions.** Valkey 8.0 to 9: every major from the floor, 8, to the latest stable that the tests run
 ([ADR 0080](../adr/0080-supported-majors-of-postgresql-and-valkey.md)). CI runs the suites on 9 (the reference pins 9)
-and one leg on 8 on every change, and every major every night. The scripts use
+and one leg on 8 on every change, every major every night, and a major in each pull request that updates it. The scripts use
 only commands that Redis 6.2 has, so a server that speaks the protocol is expected to work, but only Valkey is
 tested and supported.
 

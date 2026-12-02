@@ -23,7 +23,9 @@ updates:
   # The servers of the tests follow the supported majors (ADR 0080): Dependabot reads each major from a
   # directory of its own, because an ignore rule applies to a whole directory. The latest major's directory has
   # no ignore rule, so its pull request for a new major is how that major enters the tests; the floor's and the
-  # intermediates' directories ignore new majors (patch and digest updates still come).
+  # intermediates' directories ignore new majors (minor, patch and digest updates still come). Each image is
+  # pinned by its exact version tag and digest (postgres:17.12-alpine@sha256:...), so an update reads as the
+  # version it brings; the job majors of ci.yml runs the suite on each major whose file the pull request changes.
   - package-ecosystem: docker-compose
     # The latest Valkey: the test server and the Sentinel topology.
     directory: /test/valkey

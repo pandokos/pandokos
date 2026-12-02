@@ -118,7 +118,7 @@ and the administration API (`/v1`). A document written by the previous minor is 
 
 The minimum is PostgreSQL 16, and every major from 16 to the latest stable, 19, is supported
 ([ADR 0080](../adr/0080-supported-majors-of-postgresql-and-valkey.md)): CI runs the whole suite on 16 and on 19 on
-every change, and on 17 and 18 every night. A move to a later major is the database's own procedure; the audit
+every change, and on 17 and 18 every night and in each pull request that updates them. A move to a later major is the database's own procedure; the audit
 chains stay verifiable across it (the drill restores a dump of 16 into the latest major and verifies both; the
 [drill record](restore-drill-2026-12.md) names the majors it ran on). The Compose reference deployment runs
 PostgreSQL 18 from v0.3.0; an installation made before moves its database with the

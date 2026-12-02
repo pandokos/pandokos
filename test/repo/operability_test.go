@@ -794,7 +794,7 @@ func TestDrillComposePins(t *testing.T) {
 	// The later major extends the test database's latest (ADR 0080, TestSupportedMajors): its pinned image is
 	// a later major than the source's.
 	next := image("test/db/latest/compose.yaml", "postgres")
-	if !regexp.MustCompile(`^postgres:\d+-alpine@sha256:[0-9a-f]{64}$`).MatchString(next) || next == want["source"] {
+	if !regexp.MustCompile(`^postgres:\d+\.\d+(\.\d+)?-alpine@sha256:[0-9a-f]{64}$`).MatchString(next) || next == want["source"] {
 		t.Errorf("target-next extends %q, want a pinned image of a later major than the source's", next)
 	}
 	if compose.Services["target-next"].Image != "" {

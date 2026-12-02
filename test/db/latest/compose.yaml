@@ -5,7 +5,7 @@
 # a new major of PostgreSQL enters the tests; the major it replaces gets a directory pgN of its own.
 services:
   postgres:
-    image: postgres:19-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f
+    image: postgres:19.0-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f
     # From 18 the image keeps its data in a versioned directory under /var/lib/postgresql (19: /var/lib/postgresql/19/docker).
     tmpfs: !override
       - /var/lib/postgresql

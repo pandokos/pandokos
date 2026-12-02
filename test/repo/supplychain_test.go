@@ -129,8 +129,29 @@ var (
 // TestEverythingPinned is T-R93: every image of every Compose file of the repository and every FROM
 // of every Dockerfile is name:tag@sha256:<64 hex>, except the two variables of the Pandokos image;
 // every go run and go install of a module in a workflow or the Makefile names an exact version; no
-// workflow uses @latest, @main or @master anywhere.
+// workflow uses @latest, @main or @master anywhere. The PostgreSQL and Valkey servers carry the exact version
+// as their tag (ADR 0080), not a major that moves: a new patch arrives as a new version, not only a new digest.
 func TestEverythingPinned(t *testing.T) {
+	t.Run("PostgreSQL and Valkey by their exact version", func(t *testing.T) {
+		exact := regexp.MustCompile(`^(postgres|valkey/valkey):` + exactAlpineTag)
+		n := 0
+		for file, list := range composeImages(t) {
+			for _, img := range list {
+				if strings.HasPrefix(img, "postgres:") || strings.HasPrefix(img, "valkey/valkey:") {
+					n++
+					if !exact.MatchString(img) {
+						t.Errorf("%s: the image %q is not <name>:<major>.<minor>[.<patch>]-alpine@sha256:<digest>", file, img)
+					}
+				}
+			}
+		}
+		// The test database and its majors, the drill, the identity providers, Valkey and its Sentinel
+		// topology, both reference deployments.
+		if n < 12 {
+			t.Errorf("%d PostgreSQL and Valkey images: the test would prove nothing", n)
+		}
+	})
+
 	t.Run("Compose images", func(t *testing.T) {
 		images := composeImages(t)
 		n := 0

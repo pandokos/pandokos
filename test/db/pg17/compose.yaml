@@ -1,6 +1,7 @@
 # An intermediate major of the test database (ADR 0080): PostgreSQL 17, over test/db/compose.yaml, started by
 # PANDOKOS_TEST_PG=17 make db-up and by the nightly job "suite" of .github/workflows/scheduled.yml. Dependabot
-# brings its patch and digest updates and never a new major (.github/dependabot.yml).
+# brings its minor and patch updates by their exact version tag and never a new major (.github/dependabot.yml);
+# the job "majors" of CI runs the suite on it in a pull request that changes this file.
 services:
   postgres:
-    image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    image: postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
