@@ -3,7 +3,7 @@ id: SPRINT-8.2
 title: Kubernetes and split roles
 epic: EPIC-8
 release: v0.4
-status: in-progress
+status: done
 design: draft 2026-12-02
 ---
 
