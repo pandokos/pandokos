@@ -113,7 +113,11 @@ func newSite(t *testing.T) *site {
 	for _, h := range hosts {
 		dns = append(dns, h, h+"."+ns, h+"."+ns+".svc")
 	}
-	ca, cert, key := testcert.Files(t, dns, nil)
+	// The certificate of both listeners names every way the suite (and the cluster) reaches them: the Service
+	// and ingress names, and the loopback address of the kubectl port-forward the command line goes through
+	// (https://127.0.0.1:<port>), which verifies the certificate against that address, never skipped.
+	dns = append(dns, "localhost")
+	ca, cert, key := testcert.Files(t, dns, []net.IP{net.IPv4(127, 0, 0, 1), net.IPv6loopback})
 	s.caFile = ca
 	for _, name := range []string{"pandokos-tls-inference", "pandokos-tls-admin"} {
 		c.Kubectl("create", "secret", "tls", name, "-n", ns, "--cert="+cert, "--key="+key)
@@ -126,6 +130,11 @@ func newSite(t *testing.T) *site {
 // file. The configuration reaches the pods as the chart's config value, never as a Secret.
 func (s *site) values(topology string, extra string) string {
 	s.t.Helper()
+	// The policies are off unless the extra lines set them: a key given twice is not a valid values file.
+	policy := "networkPolicy:\n  enabled: false"
+	if strings.Contains(extra, "\nnetworkPolicy:") || strings.HasPrefix(extra, "networkPolicy:") {
+		policy = "# networkPolicy: set below"
+	}
 	v := fmt.Sprintf(`topology: %[1]s
 image:
   repository: %[2]s
@@ -148,8 +157,7 @@ tls:
   admin: {secret: pandokos-tls-admin}
 telemetry:
   scrapeToken: {secret: pandokos-scrape, key: token}
-networkPolicy:
-  enabled: false
+%[20]s
 migration:
   activeDeadlineSeconds: 240
 config:
@@ -167,7 +175,7 @@ config:
 %[14]s`, topology, imageRepo(s.t, "PANDOKOS_TEST_IMAGE"), imageTag(s.t, "PANDOKOS_TEST_IMAGE"),
 		s.svc.DatabaseSecrets["gateway"], s.svc.DatabaseSecrets["admin"], s.svc.DatabaseSecrets["worker"], s.svc.DatabaseSecrets["owner"],
 		s.svc.DatabaseCASecret, s.svc.ValkeySecret, s.svc.ValkeyCASecret, s.svc.DatabaseAddress, s.svc.DatabaseName, s.svc.ValkeyAddress, extra,
-		s.svc.DatabaseUsers["gateway"], s.svc.DatabaseUsers["admin"], s.svc.DatabaseUsers["worker"], s.svc.DatabaseUsers["owner"], s.svc.ValkeyUser)
+		s.svc.DatabaseUsers["gateway"], s.svc.DatabaseUsers["admin"], s.svc.DatabaseUsers["worker"], s.svc.DatabaseUsers["owner"], s.svc.ValkeyUser, policy)
 	file := filepath.Join(s.t.TempDir(), "values.yaml")
 	if err := os.WriteFile(file, []byte(v), 0o600); err != nil {
 		s.t.Fatal(err)
@@ -400,7 +408,7 @@ func (s *site) scrape(deploy string) string {
 		if auth != "" {
 			req.Header.Set("Authorization", "Bearer "+auth)
 		}
-		resp, err := http.DefaultClient.Do(req)
+		resp, err := (&http.Client{Timeout: 20 * time.Second}).Do(req)
 		if err != nil {
 			s.t.Fatal(err)
 		}

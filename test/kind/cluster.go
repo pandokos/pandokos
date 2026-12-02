@@ -99,10 +99,11 @@ func New(tb testing.TB) *Cluster {
 		}
 	}
 	c.Kubeconfig = filepath.Join(c.dir, "kubeconfig")
-	tb.Cleanup(c.collectLogs)
+	// Cleanups run last in, first out: the cluster is deleted after its logs are collected.
 	tb.Cleanup(func() {
 		_, _ = c.run("", "kind", "delete", "cluster", "--name", c.Name, "--kubeconfig", c.Kubeconfig)
 	})
+	tb.Cleanup(c.collectLogs)
 	if out, err := c.run("", "kind", "create", "cluster", "--name", c.Name, "--image", NodeImage(tb),
 		"--kubeconfig", c.Kubeconfig, "--wait", "180s"); err != nil {
 		tb.Fatalf("kind create cluster: %v\n%s", err, out)
@@ -358,6 +359,7 @@ func (c *Cluster) Ingress(tb testing.TB) {
 		docs = append(docs, strings.ReplaceAll(string(b), "%s", image))
 	}
 	c.KubectlStdin(strings.Join(docs, "\n---\n"), "apply", "-f", "-")
+	c.namespaces = append(c.namespaces, "traefik") // its logs and events are collected too
 	c.Kubectl("rollout", "status", "daemonset/traefik", "-n", "traefik", "--timeout=240s")
 }
 

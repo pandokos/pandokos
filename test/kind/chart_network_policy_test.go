@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 var probes atomic.Int64
@@ -15,8 +16,15 @@ var probes atomic.Int64
 // host:port opens within three seconds.
 func (s *site) reachable(namespace, image, host, port string) bool {
 	s.t.Helper()
-	out := s.c.Kubectl("run", fmt.Sprintf("probe-%d", probes.Add(1)), "-n", namespace, "--rm", "-i", "--restart=Never", "--quiet", "--image="+image, "--image-pull-policy=IfNotPresent",
-		"--command", "--", "bash", "-c", "if timeout 3 bash -c 'exec 3<>/dev/tcp/"+host+"/"+port+"'; then echo open; else echo closed; fi")
+	name := fmt.Sprintf("probe-%d", probes.Add(1))
+	// A new namespace has no default ServiceAccount for a moment, and a pod cannot be created without it.
+	WaitFor(s.t, 30*time.Second, "the default ServiceAccount of "+namespace, func() bool {
+		_, err := s.c.run("", "kubectl", "get", "serviceaccount", "default", "-n", namespace)
+		return err == nil
+	})
+	// The image is the Alpine one of the database: busybox sh and nc, no bash.
+	out := s.c.Kubectl("run", name, "-n", namespace, "--rm", "-i", "--restart=Never", "--quiet", "--image="+image, "--image-pull-policy=IfNotPresent",
+		"--command", "--", "sh", "-c", "if nc -w 3 "+host+" "+port+" </dev/null >/dev/null 2>&1; then echo open; else echo closed; fi")
 	return strings.Contains(out, "open") && !strings.Contains(out, "closed")
 }
 
@@ -26,7 +34,7 @@ func (s *site) reachable(namespace, image, host, port string) bool {
 // namespace); else it is recorded as not run.
 func TestChartNetworkPolicy(t *testing.T) {
 	s := newSite(t)
-	image := ComposeImage(t, "test/db/latest/compose.yaml") // an image with bash, already on the node
+	image := ComposeImage(t, "test/db/latest/compose.yaml") // Alpine (sh, nc), already on the node
 	s.c.Kubectl("create", "namespace", "outsider")
 	s.c.Kubectl("create", "namespace", "other-ingress")
 
