@@ -1,6 +1,8 @@
 package store_test
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -65,5 +67,35 @@ func TestReadyOnNewerSchema(t *testing.T) {
 			}
 			testutil.Eventually(t, 10*time.Second, "Ready after the ledger is as the binary expects", func() bool { return db.Ready(ctx(t)) == nil })
 		})
+	}
+}
+
+// TestReadyDoesNotRememberATransientFailure: a failure to read the ledger when Ready first judges a longer ledger
+// is returned and not memoised as "the schema changed"; the next probe judges again.
+func TestReadyDoesNotRememberATransientFailure(t *testing.T) {
+	t.Parallel()
+	d := dbtest.NewMigrated(t)
+	db := d.Open(t, store.RoleGateway)
+	n := len(realSet(t))
+	if _, err := d.Super(t).Exec(ctx(t), fmt.Sprintf(`INSERT INTO pandokos.schema_migration (version, name, checksum, pandokos_version, compatible_from)
+		VALUES (%d, 'later', repeat('1', 64), 'next', %d)`, n+1, n)); err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	db.SetLedgerCheck(func(context.Context) (int, error) {
+		calls++
+		if calls == 1 {
+			return 0, errors.New("connection reset by peer")
+		}
+		return 1, nil
+	})
+	if err := db.Ready(ctx(t)); err == nil || strings.Contains(err.Error(), "the schema changed") {
+		t.Fatalf("Ready on a transient failure of the ledger read: %v, want that failure, not a verdict on the schema", err)
+	}
+	if err := db.Ready(ctx(t)); err != nil {
+		t.Fatalf("Ready on the next probe: %v, want the compatible ledger to be judged again and accepted", err)
+	}
+	if calls != 2 {
+		t.Errorf("the ledger was judged %d times, want 2: the failure must not be remembered", calls)
 	}
 }

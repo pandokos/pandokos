@@ -203,7 +203,9 @@ The gateway and the administration listeners keep their own `/healthz` and `/rea
 shell, and `shutdown.readinessDelay` (10 s here, where the Compose reference uses 5) is the same wait inside the
 process: `/readyz` answers 503 while the listeners keep accepting, so the removal of the endpoint, which travels from the
 kubelet through the API server to the ingress controller with no bound the chart controls, happens before the listeners
-stop. Worker: `maxSurge: 1`, `maxUnavailable: 1`, grace 30 s; it has no drain.
+stop. Worker: `maxSurge: 1`, `maxUnavailable: 1`, grace `ledger.shutdown_flush_timeout` + 21 s (31 s with the defaults); it has no
+drain and no readiness delay (`/readyz` answers 503 at once and it has no traffic to keep accepting): it leaves the
+store within 10 s of the signal.
 
 **Metrics and the scrape token.** `telemetry.scrapeToken` names a Secret whose key holds a token of at least 32 bytes.
 `GET /metrics` on 8082 needs `Authorization: Bearer <token>` and answers 404 when no token is set and 401 with a wrong
@@ -331,6 +333,12 @@ job (the hooks are `pre-install` and `pre-upgrade`). Inside a rolling window tha
 binary accepts the schema it already accepted. What it does not undo is in the [upgrade guide](upgrade.md#6-going-back):
 the migrations stay applied, and rows the new version wrote in columns the old one does not read stay unread by it.
 Past a migration that did not roll, going back is a restore of the backup, as the upgrade guide says.
+
+**Going back with `helm upgrade` (a GitOps revert).** An upgrade to the old image runs the migration job with the
+**old** binary, whose `migrate` is strict: it finds a ledger longer than its own, exits 1 and the upgrade fails at the
+hook, changing no pod. Turn the job off for that upgrade, `helm upgrade pandokos ./deploy/helm/pandokos -n pandokos -f
+values.yaml --set migration.enabled=false --wait` (the same values with the old image), or use `helm rollback`, which runs
+no job. `migrate` itself stays strict: an old binary never migrates a schema newer than its own.
 
 **A changed ConfigMap or Secret.** A change of the values that changes `R-config` rolls every Deployment (a
 `checksum/config` annotation changes). A change of a **Secret** does not: restart the pods that must read it,

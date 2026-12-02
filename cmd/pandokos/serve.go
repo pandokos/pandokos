@@ -432,7 +432,7 @@ func (p *process) openPools(ctx context.Context) error {
 			MaxConns: r.c.MaxConnections, Migrations: ms,
 			// A newer schema that declares this binary may run on it (section 5.9): a roll-out is under way.
 			OnSchemaAhead: func(ahead, binary int) {
-				p.logger.Warn("schema ahead of this binary", "role", string(r.role), "schema_version", binary+ahead, "binary_schema_version", binary)
+				p.logger.Info("schema ahead of this binary", "role", string(r.role), "schema_version", binary+ahead, "binary_schema_version", binary)
 			},
 		})
 		if err != nil {

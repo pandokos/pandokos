@@ -206,13 +206,14 @@ func TestHealthMetricsToken(t *testing.T) {
 }
 
 // TestServeWithoutTrafficListeners is T-1222: with no inference and no administration listener Serve waits for
-// the signal; /readyz answers 503 at once when it comes; the health listener closes last.
+// the signal; /readyz answers 503 at once when it comes and stays 503; Serve does not wait for the readiness delay
+// (there is no traffic to keep accepting), and the health listener closes last, when the caller closes it.
 func TestServeWithoutTrafficListeners(t *testing.T) {
 	const delay = 1200 * time.Millisecond
 	srv, _, logs, cancel, done, _ := startServerOpts(t,
 		func(c *config.Config) { withHealth(c); c.Shutdown.ReadinessDelay = config.Duration(delay) },
 		func(o *Options, _ *fakeprovider.Server) {
-			o.NoInference, o.NoAdmin = true, true
+			o.NoInference, o.NoAdmin, o.CallerClosesHealth = true, true, true
 			o.Authenticator, o.Catalogue, o.Credentials, o.Recorder, o.Tracer, o.Admin, o.Egress = nil, nil, nil, nil, nil, nil, nil
 		})
 	h := srv.HealthAddr()
@@ -253,20 +254,25 @@ func TestServeWithoutTrafficListeners(t *testing.T) {
 		t.Errorf("/healthz during the stop = %d %v, want 200", code, err)
 	}
 	select {
-	case <-done:
-		t.Error("Serve returned before the delay ran out")
-	default:
-	}
-	select {
 	case err := <-done:
 		if err != nil {
 			t.Errorf("Serve returned %v", err)
 		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("Serve did not return")
+		if took := time.Since(signalled); took > delay/2 {
+			t.Errorf("Serve returned %v after the signal, want well before the readiness delay of %v: no traffic listener to keep accepting", took, delay)
+		}
+	case <-time.After(delay):
+		t.Fatalf("Serve did not return within the readiness delay of %v: a process without a traffic listener waits for nothing", delay)
 	}
+	if code, err := tryCall(h, "/readyz"); err != nil || code != 503 {
+		t.Errorf("/readyz after Serve returned = %d %v, want 503 until the caller closes the health listener", code, err)
+	}
+	if _, err := tryCall(h, "/healthz"); err != nil {
+		t.Errorf("the health listener closed with Serve: %v", err)
+	}
+	srv.CloseHealth()
 	if _, err := tryCall(h, "/healthz"); err == nil {
-		t.Error("the health listener is open after Serve returned")
+		t.Error("the health listener is open after CloseHealth")
 	}
 	if len(logs.Find(t, "shutdown complete")) != 1 {
 		t.Errorf("shutdown complete: %v", logs.Find(t, "shutdown complete"))

@@ -84,8 +84,8 @@ func TestProbesAndRollout(t *testing.T) {
 		if n, ok := num(w.Doc, "spec", "strategy", "rollingUpdate", "maxUnavailable"); !ok || n != 1 {
 			t.Errorf("worker: maxUnavailable %v, want 1", at(w.Doc, "spec", "strategy", "rollingUpdate", "maxUnavailable"))
 		}
-		if n, _ := num(podSpec(w), "terminationGracePeriodSeconds"); n != 30 {
-			t.Errorf("worker: terminationGracePeriodSeconds %d, want 30", n)
+		if n, _ := num(podSpec(w), "terminationGracePeriodSeconds"); n != 31 {
+			t.Errorf("worker: terminationGracePeriodSeconds %d, want 31 (flush 10 + jobs 10 + leave 1 + 10)", n)
 		}
 	})
 

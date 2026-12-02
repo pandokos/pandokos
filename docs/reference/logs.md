@@ -515,7 +515,7 @@ On a gateway: a live worker is there again after `no worker is running`; `worker
 
 ### `schema ahead of this binary`
 
-Level: warn
+Level: info
 Fields: `role`, `schema_version`, `binary_schema_version`
 
 A process found the database schema newer than the binary's, at start or while it runs (it looks at the ledger every few seconds and at each readiness probe), and accepted it, because every migration beyond the binary's declares (`compatible-from`) that a binary of this schema version may run on it. This is what a rolling upgrade looks like from an old pod: the new version's migration ran while this one still serves. `/readyz` stays 200, and the gauge `pandokos.database.schema.versions_ahead` shows how many versions the schema is ahead. A schema whose migration does not allow this binary is refused instead (`the database schema is newer than this binary`). Needs no action; replace the instance with the new version.

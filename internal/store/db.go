@@ -64,6 +64,8 @@ type DB struct {
 	readyMu sync.Mutex
 	readyN  int64 // the ledger length Ready last judged, and what it found
 	readyOK bool
+	// ledgerCheck judges a longer ledger; nil: migrate.Check on the pool. A test replaces it.
+	ledgerCheck func(ctx context.Context) (int, error)
 }
 
 // SchemaAhead returns how many schema versions the database had beyond this binary's at the last Check or

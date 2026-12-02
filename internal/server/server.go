@@ -468,8 +468,10 @@ func (s *Server) Serve(ctx context.Context) error {
 	s.health.SetDraining()
 	// shutdown.readiness_delay: /readyz already answers 503 and the listeners keep accepting, so that a load
 	// balancer that has not yet seen the failed check does not send new connections to a closed port (a second
-	// signal ends the process before this is over: the signal handler of serve restores the default).
-	if delay := time.Duration(s.cfg.Shutdown.ReadinessDelay); delay > 0 && failure == nil {
+	// signal ends the process before this is over: the signal handler of serve restores the default). A process
+	// with no traffic listener (a worker) has no connection to keep accepting: it does not wait, and /readyz
+	// stays 503 until the health listener closes.
+	if delay := time.Duration(s.cfg.Shutdown.ReadinessDelay); delay > 0 && failure == nil && len(traffic) > 0 {
 		t := time.NewTimer(delay)
 		select {
 		case <-t.C:

@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/pandokos/pandokos/internal/store/migrate"
@@ -101,8 +102,14 @@ func (db *DB) Ready(ctx context.Context) error {
 		}
 		return nil
 	}
-	ahead, err := migrate.Check(ctx, db.pool, db.migrations)
-	if err != nil && ctx.Err() != nil {
+	check := db.ledgerCheck
+	if check == nil {
+		check = func(ctx context.Context) (int, error) { return migrate.Check(ctx, db.pool, db.migrations) }
+	}
+	ahead, err := check(ctx)
+	if err != nil && !isVerdict(err) {
+		// A failure to read the ledger (a dropped connection, a timeout) says nothing of the schema: it is
+		// returned as it is and not remembered, so that the next probe judges again.
 		return fmt.Errorf("database (%s): %w", db.role, err)
 	}
 	db.readyN, db.readyOK = n, err == nil
@@ -111,6 +118,11 @@ func (db *DB) Ready(ctx context.Context) error {
 		return db.schemaChanged(highest, want)
 	}
 	return nil
+}
+
+// isVerdict reports whether err is the migrator's judgement of the ledger, and not a failure to read it.
+func isVerdict(err error) bool {
+	return errors.Is(err, migrate.ErrSchemaNewer) || errors.Is(err, migrate.ErrChecksum) || errors.Is(err, migrate.ErrLedger)
 }
 
 func (db *DB) schemaChanged(highest, want int64) error {

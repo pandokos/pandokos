@@ -3,6 +3,7 @@ package topology
 import (
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -22,7 +23,9 @@ func TestSplitStop(t *testing.T) {
 	w := New(t)
 	adm := w.Start("admin", env...)
 	w.Catalogue()
-	wk := w.Start("worker", env...)
+	// A worker has no traffic to wait for: the readiness delay, here longer than the 10 s a worker may take, must
+	// not hold it (section 5.4).
+	wk := w.Start("worker", append(slices.Clone(env), "PANDOKOS_SHUTDOWN_READINESS_DELAY=12s")...)
 	gw := w.Start("gateway", env...)
 	tn := w.AddTenant("stop")
 	for range 20 {
@@ -35,8 +38,8 @@ func TestSplitStop(t *testing.T) {
 		if code != 0 {
 			t.Errorf("the worker exited %d", code)
 		}
-		if took := time.Since(start); took > 10*time.Second {
-			t.Errorf("the worker took %v to stop, want within 10 s", took)
+		if took := time.Since(start); took > 8*time.Second {
+			t.Errorf("the worker took %v to stop with a readiness delay of 12 s, want well within 10 s", took)
 		}
 		for _, l := range fixture.CompleteLines(wk.Stdout.String(), "shutdown complete") {
 			if l["forced"] == true {
@@ -44,7 +47,7 @@ func TestSplitStop(t *testing.T) {
 			}
 		}
 		// Gone from the registry: the gateway counts no live worker within a heartbeat or two.
-		testutil.Eventually(t, 20*time.Second, "the gateway to count no worker", func() bool {
+		testutil.Eventually(t, 10*time.Second, "the gateway to count no worker", func() bool {
 			v, ok := gauge(metrics(t, gw, token), "pandokos_limits_workers")
 			return ok && v == 0
 		})

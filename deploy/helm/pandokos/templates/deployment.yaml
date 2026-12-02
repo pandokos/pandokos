@@ -58,7 +58,9 @@ spec:
       securityContext:
         {{- include "pandokos.podSecurityContext" $ | nindent 8 }}
       {{- if eq $name "worker" }}
-      terminationGracePeriodSeconds: 30
+      # No readiness delay and no drain: the ledger's flush, the 10 s the jobs may take, one second to leave the
+      # members and 10 s of margin.
+      terminationGracePeriodSeconds: {{ add $flush 21 }}
       {{- else }}
       # The readiness delay, the drain, the ledger's flush and 10 s of margin.
       terminationGracePeriodSeconds: {{ add $delay $drain $flush 10 }}
