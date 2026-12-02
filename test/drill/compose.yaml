@@ -66,10 +66,15 @@ services:
       timeout: 3s
       retries: 120
 
-  # The later major of the restore on a newer PostgreSQL (the leg of sprint 6.2's R-6).
+  # The later major of the restore on a newer PostgreSQL (the leg of sprint 6.2's R-6): the latest stable major
+  # of the tests (ADR 0080). Its image, and the data directory that image wants on tmpfs, come from the test
+  # database's file for that major, so that the drill restores from the floor into the latest without a pin of
+  # its own: the Dependabot pull request that moves test/db/latest moves this server too.
   target-next:
     profiles: [target-next]
-    image: postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+    extends:
+      file: ../db/latest/compose.yaml
+      service: postgres
     # Held like target when PANDOKOS_DRILL_HOLD_TARGET is set: the case that gives it a base backup of
     # the other major unpacks it into the data directory first.
     entrypoint:
@@ -91,8 +96,6 @@ services:
     volumes:
       - ${PANDOKOS_DRILL_BACKUP:?started by the drill suite}:/backup
       - ../../deploy:/work/deploy:ro
-    tmpfs:
-      - /var/lib/postgresql
     ports:
       - "127.0.0.1::5432"
     healthcheck:

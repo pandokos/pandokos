@@ -147,7 +147,9 @@ func TestEverythingPinned(t *testing.T) {
 		}
 		// Sprint 8.1: the new Compose files are among them, with images in each.
 		for _, f := range []string{"deploy/compose/replicas/compose.yaml", "deploy/compose/replicas/compose.haproxy.yaml", "deploy/compose/replicas/compose.traefik.yaml",
-			"test/valkey/compose.yaml", "test/valkey/compose.sentinel.yaml"} {
+			"test/valkey/compose.yaml", "test/valkey/compose.sentinel.yaml",
+			// The supported majors (ADR 0080): each has an image of its own.
+			"test/valkey/floor/compose.yaml", "test/db/latest/compose.yaml", "test/db/pg17/compose.yaml", "test/db/pg18/compose.yaml"} {
 			if len(images[f]) == 0 {
 				t.Errorf("%s has no image of its own among the Compose files of the repository", f)
 			}
@@ -586,9 +588,9 @@ func TestUnpinnedFroms(t *testing.T) {
 }
 
 // TestDependabotPostgresGroup: the PostgreSQL servers of the test database, of the identity provider
-// suite and of the restore drill share their digests (TestDrillComposePins, TestTestDatabaseLaterMajor),
-// so one entry of dependabot.yml covers the three directories, groups the postgres image in one pull
-// request and ignores its new majors (the floor is 16, ADR 0075).
+// suite and of the restore drill share their digests (TestDrillComposePins), so one entry of
+// dependabot.yml covers the three directories, groups the postgres image in one pull request and ignores
+// its new majors (the floor is 16, ADR 0075 and ADR 0080; the other majors: TestSupportedMajors).
 func TestDependabotPostgresGroup(t *testing.T) {
 	var d struct {
 		Updates []struct {

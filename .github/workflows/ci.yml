@@ -63,16 +63,17 @@ jobs:
           - name: release
             go-version: ""
             go-version-file: .go-version
-          # The release toolchain on PostgreSQL 18, the later major of the restore drill; the others run the floor, 16.
-          - name: pg18
+          # Supported majors (ADR 0080): every change runs the floor and the latest of PostgreSQL and of Valkey;
+          # the majors in between run every night (job suite of scheduled.yml). The legs above run PostgreSQL's
+          # floor and Valkey's latest; these two run the release toolchain on the other end of each.
+          - name: pg-latest
             go-version: ""
             go-version-file: .go-version
-            postgres: "18"
-          # The release toolchain on Valkey 8, the floor of the counter store; the others run 9.
-          - name: valkey8
+            postgres: latest
+          - name: valkey-floor
             go-version: ""
             go-version-file: .go-version
-            valkey: "8"
+            valkey: floor
     name: test (${{ matrix.name }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
