@@ -107,6 +107,73 @@ jobs:
         if: failure()
         run: docker compose -f test/valkey/compose.yaml logs --no-color --tail 200
 
+  changed-majors:
+    # The supported majors of PostgreSQL and Valkey whose Compose file this change touches (ADR 0080): a minor
+    # or patch update of a major (a Dependabot pull request on test/db/pgN, for one) runs the suite on that
+    # major before the merge, in the job majors, not only in the nightly suite after it. The base is the pull
+    # request's base, or the commit before a push; a tag (workflow_call from release.yml) has none.
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.majors.outputs.matrix }}
+      any: ${{ steps.majors.outputs.any }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Majors whose files changed
+        id: majors
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          sh test/changed-majors.sh "$BASE" HEAD > "$RUNNER_TEMP/majors"
+          cat "$RUNNER_TEMP/majors"
+          cat "$RUNNER_TEMP/majors" >> "$GITHUB_OUTPUT"
+
+  majors:
+    # The steps of the job test on each major that changed; skipped when none did.
+    needs: changed-majors
+    if: needs.changed-majors.outputs.any == 'true'
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.changed-majors.outputs.matrix) }}
+    name: majors (postgres ${{ matrix.postgres }}, valkey ${{ matrix.valkey }})
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: .go-version
+      - name: Start PostgreSQL and PgBouncer
+        env:
+          PANDOKOS_TEST_PG: ${{ matrix.postgres }}
+        run: |
+          sh test/db/up.sh
+          echo "::add-mask::$(cat local/testdb/postgres_password)"
+          cat local/testdb/env >> "$GITHUB_ENV"
+      - name: Start Valkey
+        env:
+          PANDOKOS_TEST_VALKEY: ${{ matrix.valkey }}
+        run: |
+          sh test/valkey/up.sh
+          echo "::add-mask::$(cat local/testvalkey/password)"
+          echo "::add-mask::$(cat local/testvalkey/admin_password)"
+          cat local/testvalkey/env >> "$GITHUB_ENV"
+      - name: Server versions
+        run: |
+          docker compose -f test/db/compose.yaml exec -T postgres postgres --version
+          docker compose -f test/valkey/compose.yaml exec -T valkey valkey-server --version
+      - run: go build ./...
+      - run: go test -race -count=1 -timeout 30m ./...
+      - name: Database logs
+        if: failure()
+        run: docker compose -f test/db/compose.yaml logs --no-color --tail 200
+      - name: Valkey logs
+        if: failure()
+        run: docker compose -f test/valkey/compose.yaml logs --no-color --tail 200
+
   sdk:
     runs-on: ubuntu-24.04
     steps:

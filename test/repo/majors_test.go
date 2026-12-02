@@ -1,7 +1,9 @@
 package repo
 
 import (
+	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -16,7 +18,8 @@ import (
 // is supported; the floor and the latest run on every change (the job test of ci.yml), the majors in between
 // every night (the job suite of scheduled.yml). Each major has a Compose file of its own over the test
 // server's, in a directory of its own, so that Dependabot can bring a new major to the latest and never to
-// the others.
+// the others. A pull request that changes the file of a major runs the suite on that major (the jobs
+// changed-majors and majors of ci.yml) before the merge.
 
 // majorImage is the image of a service in a Compose file, with its major parsed from the tag.
 type majorImage struct {
@@ -117,19 +120,75 @@ func dependabotIgnoresMajor(t *testing.T, dir, dependency string) (ignored, foun
 
 // workflowJob is the part of a job of a workflow that the tests below read.
 type workflowJob struct {
-	If       string `yaml:"if"`
+	If       string            `yaml:"if"`
+	Needs    any               `yaml:"needs"`
+	Outputs  map[string]string `yaml:"outputs"`
 	Strategy struct {
-		Matrix struct {
-			Postgres []string            `yaml:"postgres"`
-			Valkey   []string            `yaml:"valkey"`
-			Include  []map[string]string `yaml:"include"`
-		} `yaml:"matrix"`
+		Matrix workflowMatrix `yaml:"matrix"`
 	} `yaml:"strategy"`
 	Steps []struct {
+		ID   string            `yaml:"id"`
+		Uses string            `yaml:"uses"`
 		Run  string            `yaml:"run"`
 		Env  map[string]string `yaml:"env"`
 		With map[string]string `yaml:"with"`
 	} `yaml:"steps"`
+}
+
+// workflowMatrix is a strategy.matrix: lists of values and include, or one expression (Expr) that yields it.
+type workflowMatrix struct {
+	Expr     string
+	Postgres []string
+	Valkey   []string
+	Include  []map[string]string
+}
+
+func (m *workflowMatrix) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind == yaml.ScalarNode {
+		m.Expr = n.Value
+		return nil
+	}
+	var v struct {
+		Postgres []string            `yaml:"postgres"`
+		Valkey   []string            `yaml:"valkey"`
+		Include  []map[string]string `yaml:"include"`
+	}
+	if err := n.Decode(&v); err != nil {
+		return err
+	}
+	m.Postgres, m.Valkey, m.Include = v.Postgres, v.Valkey, v.Include
+	return nil
+}
+
+// changedMajors runs test/changed-majors.sh on a list of changed files and returns its matrix and its any.
+func changedMajors(t *testing.T, files ...string) (include []map[string]string, anyMajor string) {
+	t.Helper()
+	cmd := exec.Command("sh", "test/changed-majors.sh", "-")
+	cmd.Dir = root(t)
+	cmd.Stdin = strings.NewReader(strings.Join(files, "\n") + "\n")
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("test/changed-majors.sh on %v: %v", files, err)
+	}
+	var matrix string
+	for _, l := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		k, v, _ := strings.Cut(l, "=")
+		switch k {
+		case "matrix":
+			matrix = v
+		case "any":
+			anyMajor = v
+		default:
+			t.Fatalf("test/changed-majors.sh printed %q, want only matrix= and any=", l)
+		}
+	}
+	var m struct {
+		Include []map[string]string `json:"include"`
+	}
+	if err := json.Unmarshal([]byte(matrix), &m); err != nil {
+		t.Fatalf("test/changed-majors.sh printed the matrix %q: %v", matrix, err)
+	}
+	return m.Include, anyMajor
 }
 
 func workflowJobs(t *testing.T, file string) map[string]workflowJob {
@@ -170,6 +229,7 @@ func TestSupportedMajors(t *testing.T) {
 		name, image, service    string
 		base, dir, prefix, upSh string
 		variable, matrixKey     string
+		otherKey, otherDefault  string // the other product's key in a matrix and the default of its up.sh
 		floorFile, latestFile   string
 		defaultIsFloor          bool
 		ciLeg                   string
@@ -179,14 +239,14 @@ func TestSupportedMajors(t *testing.T) {
 		{
 			name: "PostgreSQL", image: "postgres", service: "postgres",
 			base: "test/db/compose.yaml", dir: "test/db", prefix: "pg", upSh: "test/db/up.sh",
-			variable: "PANDOKOS_TEST_PG", matrixKey: "postgres",
+			variable: "PANDOKOS_TEST_PG", matrixKey: "postgres", otherKey: "valkey", otherDefault: "latest",
 			floorFile: "test/db/compose.yaml", latestFile: "test/db/latest/compose.yaml",
 			defaultIsFloor: true, ciLeg: "pg-latest", versionedDataFrom: 18,
 		},
 		{
 			name: "Valkey", image: "valkey/valkey", service: "valkey",
 			base: "test/valkey/compose.yaml", dir: "test/valkey", prefix: "valkey", upSh: "test/valkey/up.sh",
-			variable: "PANDOKOS_TEST_VALKEY", matrixKey: "valkey",
+			variable: "PANDOKOS_TEST_VALKEY", matrixKey: "valkey", otherKey: "postgres", otherDefault: "floor",
 			floorFile: "test/valkey/floor/compose.yaml", latestFile: "test/valkey/compose.yaml",
 			defaultIsFloor: false, ciLeg: "valkey-floor",
 		},
@@ -286,6 +346,33 @@ func TestSupportedMajors(t *testing.T) {
 				}
 			})
 
+			t.Run("a change to the file of a major runs that major before the merge", func(t *testing.T) {
+				// Every Compose file under the product's directory is the file of a major: the base file and
+				// one overlay per directory. Each must map to the value of up.sh that starts that major.
+				want := map[string]string{p.floorFile: "floor", p.latestFile: "latest"}
+				for _, n := range mids {
+					want[p.dir+"/"+p.prefix+strconv.Itoa(n)+"/compose.yaml"] = strconv.Itoa(n)
+				}
+				entries, err := os.ReadDir(filepath.Join(root(t), p.dir))
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, e := range entries {
+					f := p.dir + "/" + e.Name() + "/compose.yaml"
+					if _, err := os.Stat(filepath.Join(root(t), f)); e.IsDir() && err == nil {
+						if _, ok := want[f]; !ok {
+							t.Errorf("%s is not the file of a supported major", f)
+						}
+					}
+				}
+				for f, value := range want {
+					include, anyMajor := changedMajors(t, "README.md", f)
+					if anyMajor != "true" || len(include) != 1 || include[0][p.matrixKey] != value || include[0][p.otherKey] != p.otherDefault {
+						t.Errorf("a change to %s gives any=%s and the matrix %v, want one entry %s %q with %s %q", f, anyMajor, include, p.matrixKey, value, p.otherKey, p.otherDefault)
+					}
+				}
+			})
+
 			t.Run("the nightly suite runs every major", func(t *testing.T) {
 				job, ok := nightly["suite"]
 				if !ok {
@@ -346,6 +433,56 @@ func TestSupportedMajors(t *testing.T) {
 		}
 		if !setup {
 			t.Error("the job suite does not use the release toolchain (.go-version)")
+		}
+	})
+
+	t.Run("the job majors of ci.yml runs the majors whose files changed", func(t *testing.T) {
+		if include, anyMajor := changedMajors(t, "README.md", "test/db/up.sh", "test/valkey/compose.sentinel.yaml"); len(include) != 0 || anyMajor != "false" {
+			t.Errorf("a change to no file of a major gives any=%s and the matrix %v, want false and no entry", anyMajor, include)
+		}
+		if include, _ := changedMajors(t, "test/db/compose.yaml", "test/valkey/compose.yaml", "test/db/pg17/compose.yaml"); len(include) != 2 {
+			t.Errorf("the floor of PostgreSQL, the latest Valkey and PostgreSQL 17 give the matrix %v, want two entries (floor with latest once, 17)", include)
+		}
+		detect, ok := ci["changed-majors"]
+		if !ok {
+			t.Fatal("ci.yml has no job changed-majors")
+		}
+		history, script := false, false
+		for _, s := range detect.Steps {
+			history = history || (strings.HasPrefix(s.Uses, "actions/checkout@") && s.With["fetch-depth"] == "0")
+			script = script || (s.ID == "majors" && strings.Contains(s.Run, "sh test/changed-majors.sh \"$BASE\" HEAD") &&
+				strings.Contains(s.Run, "$GITHUB_OUTPUT") && s.Env["BASE"] == "${{ github.event.pull_request.base.sha || github.event.before }}")
+		}
+		if !history || !script {
+			t.Errorf("the job changed-majors: checkout with the whole history %v, step majors that runs test/changed-majors.sh on the base %v", history, script)
+		}
+		for _, o := range []string{"matrix", "any"} {
+			if got := detect.Outputs[o]; got != "${{ steps.majors.outputs."+o+" }}" {
+				t.Errorf("the job changed-majors has the output %s %q", o, got)
+			}
+		}
+		job, ok := ci["majors"]
+		if !ok {
+			t.Fatal("ci.yml has no job majors")
+		}
+		if job.Needs != "changed-majors" || job.If != "needs.changed-majors.outputs.any == 'true'" ||
+			job.Strategy.Matrix.Expr != "${{ fromJSON(needs.changed-majors.outputs.matrix) }}" {
+			t.Errorf("the job majors: needs %v, if %q, matrix %q; want the matrix of changed-majors, skipped when it is empty", job.Needs, job.If, job.Strategy.Matrix.Expr)
+		}
+		if !startsWith(job, "test/db/up.sh", "PANDOKOS_TEST_PG", "${{ matrix.postgres }}") || !startsWith(job, "test/valkey/up.sh", "PANDOKOS_TEST_VALKEY", "${{ matrix.valkey }}") {
+			t.Error("the job majors does not start PostgreSQL and Valkey on the majors of its matrix")
+		}
+		for _, c := range []string{"go build ./...", "go test -race -count=1 -timeout 30m ./..."} {
+			if !runs(ci["test"], c) || !runs(job, c) {
+				t.Errorf("the jobs test and majors of ci.yml do not both run %q", c)
+			}
+		}
+		setup := false
+		for _, s := range job.Steps {
+			setup = setup || s.With["go-version-file"] == ".go-version"
+		}
+		if !setup {
+			t.Error("the job majors does not use the release toolchain (.go-version)")
 		}
 	})
 
