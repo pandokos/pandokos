@@ -91,7 +91,8 @@ type Options struct {
 		// instant of a change and gives the capability check the periods of the tenant. Required.
 		Zones *limits.Zones
 		// Ledger reads the usage of the current periods for the capability check; cmd/pandokos
-		// builds it (T-R43). Required.
+		// builds it (T-R43) over the admin role's pool, which holds SELECT on usage_record, in
+		// every topology. Required.
 		Ledger limits.Ledger
 	}
 }

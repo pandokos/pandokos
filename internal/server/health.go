@@ -35,15 +35,7 @@ func (s *Server) routeHealth(w http.ResponseWriter, r *http.Request) {
 	p := r.URL.Path
 	switch {
 	case (p == "/healthz" || p == "/readyz") && (r.Method == http.MethodGet || r.Method == http.MethodHead):
-		start := time.Now()
-		rec := &statusRecorder{ResponseWriter: w}
-		s.healthH.ServeHTTP(rec, r)
-		s.logger.Debug("health request",
-			"request_id", gateway.NewRequestID(),
-			"method", r.Method,
-			"operation", p[1:],
-			"status", rec.code,
-			"duration_ms", time.Since(start).Milliseconds())
+		s.healthH.ServeHTTP(w, r)
 	case p == "/metrics" && r.Method == http.MethodGet && s.healthMetrics != nil && s.healthToken != nil:
 		s.healthScrape(w, r)
 	default:

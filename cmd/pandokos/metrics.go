@@ -136,9 +136,20 @@ func (c *counterStore) view(m *limits.Memory) limitsView {
 	}
 }
 
+// statsIf is f() when ok, and the zero value otherwise: the source of a component that a role does not have.
+func statsIf[T any](ok bool, f func() T) T {
+	var zero T
+	if !ok {
+		return zero
+	}
+	return f()
+}
+
+// limitsSource reads the counters of this process and the components of the limits: the reconciler (worker),
+// the writer of events and the cache of rules (gateway). A component the process does not have is nil.
 func limitsSource(v limitsView, r *limits.Reconciler, e *limits.EventWriter, c *limits.RuleCache) func() telemetry.LimitsStats {
 	return func() telemetry.LimitsStats {
-		rs, es, cs := r.Stats(), e.Stats(), c.Stats()
+		rs, es, cs := statsIf(r != nil, r.Stats), statsIf(e != nil, e.Stats), statsIf(c != nil, c.Stats)
 		return telemetry.LimitsStats{
 			Reservations: v.reservations(), Counters: v.counters(), ReservationsExpired: v.expired(),
 			Reconciliations:   map[string]int64{"ok": rs.OK, "failed": rs.Failed},
@@ -163,7 +174,7 @@ func resolverSource(l *resolver.Limits, u *resolver.UnlimitedAuditor) func() tel
 // (M42 to M46): the counters of the whole installation, never of a tenant.
 func reportsSource(r *reports.Rollup, t *reports.Retention, j *outbox.Janitor, h *admin.Handler) func() telemetry.ReportsStats {
 	return func() telemetry.ReportsStats {
-		rs, ts, es := r.Stats(), t.Stats(), h.Stats()
+		rs, ts, es := statsIf(r != nil, r.Stats), statsIf(t != nil, t.Stats), statsIf(h != nil, h.Stats)
 		out := telemetry.ReportsStats{
 			Rollups:          map[string]int64{"ok": rs.OK, "failed": rs.Failed},
 			RollupLag:        rs.Lag,
@@ -174,7 +185,7 @@ func reportsSource(r *reports.Rollup, t *reports.Retention, j *outbox.Janitor, h
 		for _, kind := range telemetry.RetentionKinds {
 			out.RetentionRemoved[kind] = ts.Removed[kind]
 		}
-		js := j.Stats()
+		js := statsIf(j != nil, j.Stats)
 		out.RetentionRemoved[telemetry.RetentionOutboxEvent] = int64(js.Events)     //nolint:gosec // a count
 		out.RetentionRemoved[telemetry.RetentionLimitEvent] = int64(js.LimitEvents) //nolint:gosec // a count
 		for _, kind := range telemetry.ExportKinds {

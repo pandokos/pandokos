@@ -4,14 +4,13 @@ import (
 	"context"
 	"errors"
 	"flag"
-	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"os"
 	"os/signal"
 	"runtime"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -24,12 +23,9 @@ import (
 	"github.com/pandokos/pandokos/internal/config"
 	"github.com/pandokos/pandokos/internal/jwks"
 	"github.com/pandokos/pandokos/internal/ledger"
-	"github.com/pandokos/pandokos/internal/lifecycle"
 	"github.com/pandokos/pandokos/internal/limits"
 	"github.com/pandokos/pandokos/internal/outbox"
-	"github.com/pandokos/pandokos/internal/pricing/genaiprices"
 	"github.com/pandokos/pandokos/internal/reports"
-	"github.com/pandokos/pandokos/internal/resolver"
 	"github.com/pandokos/pandokos/internal/server"
 	"github.com/pandokos/pandokos/internal/store"
 	"github.com/pandokos/pandokos/internal/store/migrations"
@@ -112,55 +108,38 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, envi
 	}
 
 	logger := telemetry.NewLogger(stdout, cfg.Log.Level)
-	logger.Info("starting", "version", buildinfo.Version, "commit", buildinfo.Commit, "go_version", runtime.Version())
+	roles := roleArg.roles
+	logger.Info("starting", "version", buildinfo.Version, "commit", buildinfo.Commit, "go_version", runtime.Version(), "roles", roles.String())
 	for _, w := range warnings {
 		logger.Warn("configuration warning", "key", w.Key, "warning", w.Message)
 	}
 
-	ms, err := migrations.Load()
-	if err != nil {
-		logger.Error("startup failed", "error", err.Error())
-		return 1
-	}
-	var dbs []*store.DB
-	defer func() {
-		for _, db := range dbs {
-			db.Close()
-		}
-	}()
-	for _, r := range []struct {
-		role store.Role
-		c    config.DatabaseRole
-	}{
-		{store.RoleGateway, cfg.Database.Gateway},
-		{store.RoleAdmin, cfg.Database.Admin},
-		{store.RoleWorker, cfg.Database.Worker},
-	} {
-		db, err := store.Open(store.Options{
-			Conn: connOptions(cfg, r.c.User, r.c.Password), Role: r.role,
-			MaxConns: r.c.MaxConnections, Migrations: ms,
-		})
-		if err != nil {
-			logger.Error("startup failed", "error", err.Error())
-			return 1
-		}
-		dbs = append(dbs, db)
-		cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-		err = db.Check(cctx)
-		cancel()
-		if err != nil {
-			logger.Error("startup failed", "error", err.Error())
-			return 1
-		}
-		logger.Info("database ready", "role", string(r.role), "schema_version", len(ms))
-	}
+	p := newProcess(roles)
+	p.cfg, p.logger, p.environ = cfg, logger, environ
+	defer p.closePools()
+	return p.serve(ctx)
+}
 
-	gatewayDB, adminDB, workerDB := dbs[0], dbs[1], dbs[2]
+// fail logs the reason the process did not start and gives the exit code.
+func (p *process) fail(err error) int {
+	p.logger.Error("startup failed", "error", err.Error())
+	return 1
+}
+
+// serve is the one sequence of every set of roles (sprint 8.2, section 5.4): the pools of the roles, the egress
+// guard, the key providers and the vault's start, the components of each role, the counter store's first
+// contact, the listeners, the jobs; then, on the signal, the stop. A step that concerns one role is that role's
+// file; a step that concerns two is here.
+func (p *process) serve(ctx context.Context) int {
+	cfg, logger, roles := p.cfg, p.logger, p.roles
+	if err := p.openPools(ctx); err != nil {
+		return p.fail(err)
+	}
 	guard, err := newGuard(cfg)
 	if err != nil {
-		logger.Error("startup failed", "error", err.Error())
-		return 1
+		return p.fail(err)
 	}
+	p.guard = guard
 	defer guard.CloseIdleConnections()
 	var keyMetrics atomic.Pointer[telemetry.Metrics]
 	providers, err := buildKeyProviders(cfg, guard, logger, func(op string, d time.Duration) {
@@ -169,18 +148,16 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, envi
 		}
 	})
 	if err != nil {
-		logger.Error("startup failed", "error", err.Error())
-		return 1
+		return p.fail(err)
 	}
-	kp, tp := providers.Provider, providers.Transit
+	p.kp, p.tp = providers.Provider, providers.Transit
 	// Nothing listens before the key service answers (sprint 12.1, section 5.10).
 	kekVersion, kekActivation, err := startVault(ctx, startVaultOptions{
-		Transit: tp, Provider: kp, Admin: adminDB, Worker: workerDB, Logger: logger,
+		Transit: p.tp, Provider: p.kp, Gateway: p.gatewayDB, Admin: p.adminDB, Worker: p.workerDB, Logger: logger,
 		StartTimeout: time.Duration(cfg.Vault.KEK.Transit.StartTimeout),
 	})
 	if err != nil {
-		logger.Error("startup failed", "error", err.Error())
-		return 1
+		return p.fail(err)
 	}
 	unwrapVersions := 0
 	if providers.Local != nil {
@@ -189,297 +166,86 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, envi
 			unwrapVersions--
 		}
 	}
-	if tp != nil && cfg.Vault.KEK.Provider == "local" {
-		unwrapVersions += tp.Info().Newest - tp.Info().Oldest + 1
+	if p.tp != nil && cfg.Vault.KEK.Provider == "local" {
+		unwrapVersions += p.tp.Info().Newest - p.tp.Info().Oldest + 1
 	}
-	logger.Info("vault ready", "kek_provider", kp.Name(), "kek_version", kekVersion, "kek_activation", kekActivation,
+	logger.Info("vault ready", "kek_provider", p.kp.Name(), "kek_version", kekVersion, "kek_activation", kekActivation,
 		"kek_unwrap_versions", unwrapVersions, "kek_unwrap_provider", providers.UnwrapOnly)
 	if providers.UnwrapOnly != "" {
 		pctx, pcancel := context.WithTimeout(ctx, 30*time.Second)
-		inUse, perr := vault.ProvidersInUse(pctx, adminDB)
+		inUse, perr := vault.ProvidersInUse(pctx, p.firstDB())
 		pcancel()
 		if perr == nil && !inUse[providers.UnwrapOnly] {
 			logger.Info("key provider no longer needed", "kek_provider", providers.UnwrapOnly)
 		}
 	}
-	sealer, err := vault.NewSealer(kp)
-	if err != nil {
-		logger.Error("startup failed", "error", err.Error())
-		return 1
-	}
-	opener, err := vault.NewOpener(vault.OpenerOptions{
-		DB: gatewayDB, Provider: kp, Logger: logger,
-		CredentialTTL: time.Duration(cfg.Cache.CredentialTTL), DataKeyTTL: time.Duration(cfg.Cache.DataKeyTTL),
-	})
-	if err != nil {
-		logger.Error("startup failed", "error", err.Error())
-		return 1
-	}
-	var keyCache *jwks.Cache
-	gatewayAuthOpts := authn.Options{DB: gatewayDB, Logger: logger, Kinds: []authn.Kind{authn.KindTenant}, CacheTTL: time.Duration(cfg.Cache.PrincipalTTL)}
-	if cfg.Tokens.Enabled {
-		// Keys of token issuers are fetched here and nowhere else, through the egress guard.
-		keys, err := jwks.New(jwks.Options{
-			Transport:          guard.Transport,
-			PrivateHosts:       cfg.Tokens.PrivateHosts,
-			FetchTimeout:       time.Duration(cfg.Tokens.JWKS.FetchTimeout),
-			RefreshInterval:    time.Duration(cfg.Tokens.JWKS.RefreshInterval),
-			MinRefetchInterval: time.Duration(cfg.Tokens.JWKS.MinRefetchInterval),
-			MaxStale:           time.Duration(cfg.Tokens.JWKS.MaxStale),
-			Logger:             logger,
-		})
-		if err != nil {
-			logger.Error("startup failed", "error", err.Error())
-			return 1
-		}
-		keyCache = keys
-		gatewayAuthOpts.Kinds = append(gatewayAuthOpts.Kinds, authn.KindToken)
-		gatewayAuthOpts.Tokens = authn.TokenOptions{
-			Keys: keys, MaxBytes: cfg.Tokens.MaxTokenBytes,
-			ClockSkew: time.Duration(cfg.Tokens.ClockSkew), MaxLifetime: time.Duration(cfg.Tokens.MaxLifetime),
-		}
-	}
-	gatewayAuth, err := authn.New(gatewayAuthOpts)
-	if err != nil {
-		logger.Error("startup failed", "error", err.Error())
-		return 1
-	}
-	adminAuthOpts := authn.Options{DB: adminDB, Logger: logger, Kinds: []authn.Kind{authn.KindTenant, authn.KindPlatform}}
-	if cfg.Tokens.Enabled && cfg.Tokens.AdminListener {
-		// The key cache is the gateway's; the administration listener keeps no principal cache.
-		adminAuthOpts.Kinds = append(adminAuthOpts.Kinds, authn.KindToken)
-		adminAuthOpts.Tokens = gatewayAuthOpts.Tokens
-	}
-	adminAuth, err := authn.New(adminAuthOpts)
-	if err != nil {
-		logger.Error("startup failed", "error", err.Error())
-		return 1
-	}
-	catalogCache, err := catalog.NewCache(catalog.CacheOptions{DB: gatewayDB, Logger: logger, TTL: time.Duration(cfg.Cache.CatalogTTL), DefaultCurrency: cfg.Pricing.DefaultCurrency})
-	if err != nil {
-		logger.Error("startup failed", "error", err.Error())
-		return 1
-	}
-	zones, err := limits.NewZones(cfg.Limits.Location)
-	if err != nil {
-		logger.Error("startup failed", "error", err.Error())
-		return 1
-	}
-	ruleCache, err := limits.NewRuleCache(limits.RuleCacheOptions{DB: gatewayDB, Logger: logger, TTL: time.Duration(cfg.Cache.LimitsTTL), Zones: zones, DefaultCurrency: cfg.Pricing.DefaultCurrency})
-	if err != nil {
-		logger.Error("startup failed", "error", err.Error())
-		return 1
-	}
-	events, err := limits.NewEventWriter(limits.EventWriterOptions{DB: gatewayDB, Logger: logger})
-	if err != nil {
-		logger.Error("startup failed", "error", err.Error())
-		return 1
+	if p.zones, err = limits.NewZones(cfg.Limits.Location); err != nil {
+		return p.fail(err)
 	}
 	// The horizon is longer than any request lives from its start to the hand-over of its record.
-	horizon := time.Duration(cfg.Limits.RequestBodyReadTimeout) + time.Duration(cfg.Limits.MaxRequestDuration) + 2*time.Minute
-	// The counters live in this process, or, with limits.store.kind valkey, in the store every instance shares.
-	var memory *limits.Memory
-	if cfg.Limits.Store.Kind != "valkey" {
-		memory, err = limits.NewMemory(limits.MemoryOptions{Logger: logger, Events: events, Horizon: horizon})
-		if err != nil {
-			logger.Error("startup failed", "error", err.Error())
-			return 1
-		}
-	}
-	listenConn := connOptions(cfg, cfg.Database.Gateway.User, cfg.Database.Gateway.Password)
-	listenConn.Host, listenConn.Port = cfg.Database.DirectHost, cfg.Database.DirectPort
-	listener, err := store.NewListener(store.ListenerOptions{
-		Conn: listenConn, Role: store.RoleGateway, Logger: logger, Direct: cfg.Database.DirectAddress != "",
-		OnNotify: func(p string) {
-			gatewayAuth.Invalidate(p)
-			opener.Invalidate(p)
-			catalogCache.Invalidate(p)
-			ruleCache.Invalidate(p)
-		},
-		OnReset: func() { gatewayAuth.Flush(); opener.Flush(); catalogCache.Flush(); ruleCache.Flush() },
-	})
-	if err != nil {
-		logger.Error("startup failed", "error", err.Error())
-		return 1
-	}
-	fetchPrices := func(ctx context.Context, u string) ([]byte, error) {
+	p.horizon = time.Duration(cfg.Limits.RequestBodyReadTimeout) + time.Duration(cfg.Limits.MaxRequestDuration) + 2*time.Minute
+	p.fetchPrices = func(ctx context.Context, u string) ([]byte, error) {
 		return catalog.Fetch(ctx, u, catalog.FetchOptions{Transport: guard.Transport(false)})
 	}
-	refresh := admin.RefreshOptions{}
-	if cfg.Pricing.Refresh.Enabled {
-		refresh = admin.RefreshOptions{Enabled: true, URL: cfg.Pricing.Refresh.ParsedURL.String(), Fetch: fetchPrices}
+	if err := p.setupTokens(); err != nil {
+		return p.fail(err)
 	}
-	grace := time.Duration(cfg.TenantDeletion.GracePeriod)
-	adminOpts := admin.Options{
-		TenantDeletionGrace: &grace,
-		Logger:              logger, DB: adminDB, Authenticator: adminAuth, Sealer: sealer,
-		Validator: vault.NewValidator(guard.Transport(false), guard.Transport(true), 10*time.Second),
-		Snapshot:  genaiprices.Snapshot(),
-		Refresh:   refresh,
+	// One resource for every signal of this process (one service.instance.id), with the roles it has.
+	attrs := maps.Clone(cfg.Telemetry.ResourceAttributes)
+	if attrs == nil {
+		attrs = map[string]string{}
 	}
-	adminOpts.Limits.Zones, adminOpts.Limits.OnUnknownPrice = zones, cfg.Limits.OnUnknownPrice
-	adminOpts.DefaultCurrency = cfg.Pricing.DefaultCurrency
-	adminOpts.Support.Enabled, adminOpts.Support.MaxDuration = cfg.Support.Enabled, time.Duration(cfg.Support.MaxDuration)
-	adminOpts.Limits.Ledger = limits.NewLedger(workerDB)
-	adminOpts.Events.Source, adminOpts.Events.PrivateHosts = cfg.Events.Source, cfg.Events.Webhook.PrivateHosts
-	people, err := newPeople(cfg, adminDB)
+	attrs["pandokos.process.roles"] = roles.String()
+	p.resource, err = telemetry.NewResource(attrs, buildinfo.Version)
 	if err != nil {
-		logger.Error("startup failed", "error", err.Error())
-		return 1
+		return p.fail(err)
 	}
-	adminOpts.Sessions, adminOpts.Accounts, adminOpts.Idempotency = people.sessions, people.accounts, people.idempotency
-	adminOpts.Origin, adminOpts.Auth = adminOrigin(cfg), adminAuthOptions(cfg)
-	if adminOpts.OIDC, adminOpts.Auth.GroupRules, err = newOIDC(cfg, guard, logger); err != nil {
-		logger.Error("startup failed", "error", err.Error())
-		return 1
+	if roles.Has(config.RoleGateway) {
+		if err := p.setupGateway(); err != nil {
+			return p.fail(err)
+		}
 	}
-	adminHandler, err := admin.New(adminOpts)
-	if err != nil {
-		logger.Error("startup failed", "error", err.Error())
-		return 1
-	}
-	// One resource for every signal of this process (one service.instance.id).
-	resource, err := telemetry.NewResource(cfg.Telemetry.ResourceAttributes, buildinfo.Version)
-	if err != nil {
-		logger.Error("startup failed", "error", err.Error())
-		return 1
+	if roles.Has(config.RoleAdmin) {
+		if err := p.setupAdmin(); err != nil {
+			return p.fail(err)
+		}
 	}
 	// Traces: the collector's headers are secrets, revealed here and nowhere else.
 	tracesOpts := telemetry.TracesOptions{
 		Endpoint:    cfg.Telemetry.OTLP.ParsedEndpoint,
 		Timeout:     time.Duration(cfg.Telemetry.OTLP.Timeout),
 		SampleRatio: cfg.Telemetry.Traces.SampleRatio,
-		Resource:    resource,
+		Resource:    p.resource,
 		Logger:      logger,
 	}
 	if cfg.Telemetry.OTLP.ParsedEndpoint != nil {
 		tracesOpts.Transport = guard.Transport(true)
-		tracesOpts.Headers = make(map[string]string, len(cfg.Telemetry.OTLP.Headers))
-		for name, v := range cfg.Telemetry.OTLP.Headers {
-			tracesOpts.Headers[name] = v.Reveal()
-		}
+		tracesOpts.Headers = collectorHeaders(cfg)
 	}
 	traces, err := telemetry.NewTraces(tracesOpts)
 	if err != nil {
-		logger.Error("startup failed", "error", err.Error())
-		return 1
+		return p.fail(err)
 	}
-	writer, err := ledger.New(ledger.Options{
-		DB: gatewayDB, Logger: logger, BufferSize: cfg.Ledger.BufferSize, BatchSize: cfg.Ledger.BatchSize,
-		FlushInterval: time.Duration(cfg.Ledger.FlushInterval),
-	})
-	if err != nil {
-		logger.Error("startup failed", "error", err.Error())
-		return 1
+	if err := p.setupCounters(); err != nil {
+		return p.fail(err)
 	}
-	reconcilerOpts := limits.ReconcilerOptions{
-		Store: limits.Local(memory), Ledger: limits.NewLedger(workerDB),
-		Pending: writer.OldestPendingStart, Horizon: horizon,
-		Interval: time.Duration(cfg.Limits.ReconcileInterval), Logger: logger,
+	if p.counters != nil {
+		defer p.counters.client.Close() // a second Close after leave is harmless
 	}
-	var counters *counterStore
-	var limitsStore limits.Store = memory
-	if cfg.Limits.Store.Kind == "valkey" {
-		counters, err = newCounterStore(counterStoreOptions{
-			Config: cfg, Logger: logger, Events: events, Horizon: horizon,
-			Pending: writer.OldestPendingStart, Instance: telemetry.InstanceID(resource),
-		})
-		if err != nil {
-			logger.Error("startup failed", "error", err.Error())
-			return 1
+	if roles.Has(config.RoleWorker) {
+		if err := p.setupWorker(); err != nil {
+			return p.fail(err)
 		}
-		defer counters.client.Close() // a second Close after leave is harmless
-		reconcilerOpts.Store, reconcilerOpts.MinSafe = counters.fallback, counters.shared.MinSafe
-		limitsStore = counters.fallback
 	}
-	reconciler, err := limits.NewReconciler(reconcilerOpts)
-	if err != nil {
-		logger.Error("startup failed", "error", err.Error())
-		return 1
-	}
-	unlimited := resolver.NewUnlimitedAuditor(gatewayDB, logger, nil)
-	limitsOpts := resolver.LimitsOptions{
-		Rules: ruleCache, Store: limitsStore, Logger: logger,
-		TTL:            time.Duration(cfg.Limits.MaxRequestDuration) + time.Minute,
-		Reconciler:     reconciler,
-		Unlimited:      unlimited,
-		OnUnknownPrice: cfg.Limits.OnUnknownPrice, OnStoreFailure: cfg.Limits.OnStoreFailure,
-	}
-	if counters != nil {
-		// The reconciler loads into the shared store through the fallback, which serves from this instance's own
-		// counters, with what it last read, while the store is unreachable and the policy allows it.
-		counters.fallback.SetReconciler(reconciler)
-		limitsOpts.Reconciler, limitsOpts.Degraded = counters.fallback, counters.fallback.Degraded
-	}
-	limitsPort, err := resolver.NewLimits(limitsOpts)
-	if err != nil {
-		logger.Error("startup failed", "error", err.Error())
-		return 1
-	}
-	logger.Info("limits ready", "time_zone", cfg.Limits.TimeZone,
-		"on_unknown_price", cfg.Limits.OnUnknownPrice, "on_store_failure", cfg.Limits.OnStoreFailure,
-		"store", cfg.Limits.Store.Kind)
-	partitioner := &ledger.Partitioner{DB: workerDB, Logger: logger}
-	rollup := &reports.Rollup{DB: workerDB, Interval: time.Duration(cfg.Reports.RollupInterval), Logger: logger}
-	rewrapper := &vault.Rewrapper{DB: workerDB, Provider: kp, Logger: logger}
-	deleter := &lifecycle.Deleter{DB: workerDB, Interval: time.Duration(cfg.TenantDeletion.Interval), Logger: logger}
-	retention := &reports.Retention{DB: workerDB, UsageMonths: cfg.Retention.UsageMonths, AuditMonths: cfg.Retention.AuditMonths, Logger: logger}
-	relayProvider := kp
-	if tp != nil {
-		// The relay opens the same secrets again and again: through a cache of unwrapped keys.
-		cache, err := vault.NewUnwrapCache(kp, time.Duration(cfg.Cache.DataKeyTTL), nil)
-		if err != nil {
-			logger.Error("startup failed", "error", err.Error())
-			return 1
+	if roles.Has(config.RoleGateway) {
+		if err := p.finishGateway(); err != nil {
+			return p.fail(err)
 		}
-		relayProvider = cache
 	}
-	eventRelay := &outbox.Relay{
-		DB: workerDB, Provider: relayProvider, Source: cfg.Events.Source,
-		Deliverer: &outbox.Deliverer{
-			Transport: guard.Transport, PrivateHosts: cfg.Events.Webhook.PrivateHosts,
-			Timeout: time.Duration(cfg.Events.Delivery.Timeout), UserAgent: "pandokos/" + buildinfo.Version,
-		},
-		Interval: time.Duration(cfg.Events.Relay.Interval), Workers: cfg.Events.Relay.Workers, BatchSize: cfg.Events.Relay.BatchSize,
-		MaxAttempts: cfg.Events.Delivery.MaxAttempts, BackoffMax: time.Duration(cfg.Events.Delivery.BackoffMax),
-		Logger: logger,
-	}
-	eventJanitor := &outbox.Janitor{DB: workerDB, Retention: time.Duration(cfg.Events.Retention), UsageMonths: cfg.Retention.UsageMonths, Logger: logger}
-	// Ensure bounds itself. A failure is a warning: the keeper retries, and rows whose month has
-	// no partition land in the default one.
-	if err := ensurePartitions(ctx, partitioner); err != nil {
-		partitioner.Warn(err)
-	}
-	// Metrics: the sources read the components' snapshots at each collection. The collector's
-	// headers are secrets, revealed here and nowhere else.
-	sources := telemetry.Sources{
-		Ledger: ledgerSource(writer), LedgerLimit: cfg.Ledger.BufferSize,
-		Egress: egressSource(guard),
-		Authn: map[string]func() telemetry.AuthnStats{
-			"inference": authnSource(gatewayAuth), "admin": authnSource(adminAuth),
-		},
-		SignIn:      signInSource(people.accounts, adminHandler),
-		Sessions:    people.sessionsOpen,
-		Hashes:      hashSource(people.hasher),
-		Idempotency: idempotencySource(people.idempotency),
-		Admin:       adminSource(adminHandler),
-		Limits:      limitsSource(counters.view(memory), reconciler, events, ruleCache),
-		Resolver:    resolverSource(limitsPort, unlimited),
-		Reports:     reportsSource(rollup, retention, eventJanitor, adminHandler),
-		Events:      eventsSource(eventRelay, eventJanitor),
-		Lifecycle:   lifecycleSource(deleter, rewrapper),
-	}
-	if counters != nil {
-		sources.Store = counters.source()
-	}
-	if tp != nil {
-		sources.KeyProvider = keyProviderSource(tp)
-	}
-	if keyCache != nil {
-		sources.JWKS = jwksSource(keyCache)
-	}
+	p.registerSources()
+	// Metrics: the sources read the components' snapshots at each collection.
 	metricsOpts := telemetry.MetricsOptions{
-		Resource:       resource,
+		Resource:       p.resource,
 		Endpoint:       cfg.Telemetry.OTLP.ParsedEndpoint,
 		OTLP:           cfg.Telemetry.Metrics.OTLP,
 		Timeout:        time.Duration(cfg.Telemetry.OTLP.Timeout),
@@ -487,125 +253,100 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, envi
 		Prometheus:     cfg.Telemetry.Metrics.Prometheus,
 		ServiceVersion: buildinfo.Version,
 		Logger:         logger,
-		Sources:        sources,
+		Sources:        p.sources,
 	}
 	if cfg.Telemetry.OTLP.ParsedEndpoint != nil {
 		metricsOpts.Transport = guard.Transport(true)
-		metricsOpts.Headers = make(map[string]string, len(cfg.Telemetry.OTLP.Headers))
-		for name, v := range cfg.Telemetry.OTLP.Headers {
-			metricsOpts.Headers[name] = v.Reveal()
-		}
+		metricsOpts.Headers = collectorHeaders(cfg)
 	}
 	metrics, err := telemetry.NewMetrics(metricsOpts)
 	if err != nil {
-		logger.Error("startup failed", "error", err.Error())
-		return 1
+		return p.fail(err)
 	}
-	eventRelay.OnDelivery = metrics.ObserveEventDelivery
+	if p.wk != nil {
+		p.wk.eventRelay.OnDelivery = metrics.ObserveEventDelivery
+	}
 	keyMetrics.Store(metrics)
-	if counters != nil {
-		counters.observer.m.Store(metrics)
+	if p.counters != nil {
+		p.counters.observer.m.Store(metrics)
 	}
-	srv, err := server.New(server.Options{
-		Config: cfg, Logger: logger, Authenticator: gatewayAuth, Admin: adminHandler,
-		Catalogue:   resolver.NewCatalogue(catalogCache, logger),
-		Credentials: resolver.NewCredentials(opener),
-		Failures:    resolver.NewFailureAuditor(gatewayDB, logger, nil),
-		Egress:      guard,
-		Recorder:    writer,
-		Tracer:      traces.Provider(),
-		Limits:      limitsPort,
-		Metrics:     gatewayMetrics{metrics}, MetricsHandler: metrics.Handler(), MetricsAuth: adminAuth,
-	})
+
+	so := server.Options{
+		Config: cfg, Logger: logger,
+		NoInference: !roles.Has(config.RoleGateway), NoAdmin: !roles.Has(config.RoleAdmin),
+		HealthMetricsHandler: metrics.Handler(),
+		// The health listener closes last: after the flush below (sprint 8.2, section 5.3).
+		CallerClosesHealth: true,
+	}
+	if p.gw != nil {
+		p.gatewayOptions(&so, metrics, traces.Provider())
+	}
+	if p.adm != nil {
+		so.Admin = p.adm.handler
+		so.MetricsHandler, so.MetricsAuth = metrics.Handler(), p.adm.auth
+	}
+	srv, err := server.New(so)
 	if err != nil {
-		logger.Error("startup failed", "error", err.Error())
-		return 1
+		return p.fail(err)
 	}
-	for _, db := range dbs {
+	for _, db := range p.pools {
 		srv.Health().AddCheck("database-"+string(db.Role()), db.Ready)
 	}
-	srv.Health().AddCheck("ledger", writer.Ready)
-	if counters != nil {
-		srv.Health().AddCheck("counter-store", counters.fallback.Ready)
+	if p.gw != nil {
+		srv.Health().AddCheck("ledger", p.gw.writer.Ready)
+	}
+	if p.counters != nil {
+		srv.Health().AddCheck("counter-store", p.counters.fallback.Ready)
 		// One attempt (the first heartbeat and its reads), bounded by connect_timeout as a whole, before anything
 		// listens: an unreachable store does not stop the start, the breaker is open and the rules of
 		// limits.on_store_failure apply (sprint 8.1, section 5.13).
-		counters.connectOnce(ctx)
+		p.counters.connectOnce(ctx)
 	}
-	if cfg.Pricing.ImportAtStart {
-		ictx, icancel := context.WithTimeout(ctx, 60*time.Second)
-		catalog.ImportAtStart(ictx, workerDB, logger)
-		icancel()
+	if p.wk != nil {
+		p.prepareWorker(ctx)
+		p.importPrices(ctx)
 	}
 	if err := srv.Listen(); err != nil {
-		logger.Error("startup failed", "error", err.Error())
-		return 1
+		return p.fail(err)
 	}
-
-	warnNoAdministrator(ctx, logger, cfg, adminDB)
-	background, stopBackground := context.WithCancel(ctx)
-	var wg sync.WaitGroup
-	defer func() { stopBackground(); wg.Wait() }()
-	wg.Add(12)
-	if tp != nil {
-		wg.Add(1)
-		go func() { defer wg.Done(); tp.Run(background) }()
-	}
-	go func() { defer wg.Done(); people.runPurge(background, logger) }()
-	go func() { defer wg.Done(); listener.Run(background) }()
-	go func() { defer wg.Done(); warnBootstrap(background, logger, adminDB) }()
-	go func() { defer wg.Done(); partitioner.Run(background) }()
-	go func() { defer wg.Done(); rollup.Run(background) }()
-	go func() { defer wg.Done(); retention.Run(background) }()
-	go func() { defer wg.Done(); rewrapper.Run(background) }()
-	logger.Info("event relay ready", "interval", time.Duration(cfg.Events.Relay.Interval).String(), "workers", cfg.Events.Relay.Workers,
-		"batch_size", cfg.Events.Relay.BatchSize, "max_attempts", cfg.Events.Delivery.MaxAttempts, "retention", time.Duration(cfg.Events.Retention).String())
-	go func() { defer wg.Done(); eventRelay.Run(background) }()
-	go func() { defer wg.Done(); eventJanitor.Run(background) }()
-	logger.Info("tenant deletion ready", "grace_period", time.Duration(cfg.TenantDeletion.GracePeriod).String(), "interval", time.Duration(cfg.TenantDeletion.Interval).String())
-	go func() { defer wg.Done(); deleter.Run(background) }()
-	if counters != nil {
-		wg.Add(1) // wg.Add(12) above counts one goroutine for the counters, whichever store they live in
-		go func() { defer wg.Done(); counters.shared.Run(background) }()
-		go func() { defer wg.Done(); counters.fallback.Run(background) }()
-	} else {
-		go func() { defer wg.Done(); memory.Run(background) }()
-	}
-	go func() { defer wg.Done(); reconciler.Run(background) }()
-	// The writer is not stopped by the signal: it runs until Close has returned.
-	writerCtx, stopWriter := context.WithCancel(context.WithoutCancel(ctx))
-	var writerDone sync.WaitGroup
-	writerDone.Add(1)
-	go func() { defer writerDone.Done(); writer.Run(writerCtx) }()
-	defer func() { stopWriter(); writerDone.Wait() }()
-	// The event writer likewise runs until the flush has stopped it, so that Close finds the queue.
-	eventsCtx, stopEvents := context.WithCancel(context.WithoutCancel(ctx))
-	var eventsDone sync.WaitGroup
-	eventsDone.Add(1)
-	go func() { defer eventsDone.Done(); events.Run(eventsCtx) }()
-	defer func() { stopEvents(); eventsDone.Wait() }()
-	// The unlimited-traffic recorder runs with the background context and is closed with the event writer.
-	unlimitedCtx, stopUnlimited := context.WithCancel(context.WithoutCancel(ctx))
-	var unlimitedDone sync.WaitGroup
-	unlimitedDone.Add(1)
-	go func() { defer unlimitedDone.Done(); unlimited.Run(unlimitedCtx) }()
-	defer func() { stopUnlimited(); unlimitedDone.Wait() }()
-	if cfg.Pricing.Refresh.Enabled {
-		refresher := &catalog.Refresher{
-			DB: workerDB, Logger: logger, URL: cfg.Pricing.Refresh.ParsedURL.String(),
-			Interval: time.Duration(cfg.Pricing.Refresh.Interval), FirstDelay: refreshStartDelay(environ),
-			Fetch: fetchPrices,
-		}
-		wg.Add(1)
-		go func() { defer wg.Done(); refresher.Run(background) }()
-	}
+	defer srv.CloseHealth()
 
 	sigCtx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	go func() {
-		<-sigCtx.Done()
-		stop() // a second signal terminates the process with the Go default behaviour
-	}()
+	// A second signal terminates the process with the Go default behaviour.
+	context.AfterFunc(sigCtx, stop)
+
+	// The jobs stop with the process, except those the flush needs, which stop after it. A process with no
+	// traffic listener has nothing to drain: its jobs end with the signal (section 5.4).
+	jobsParent := ctx
+	if !roles.Has(config.RoleGateway) && !roles.Has(config.RoleAdmin) {
+		jobsParent = sigCtx
+	}
+	background, stopBackground := context.WithCancel(jobsParent)
+	defer stopBackground()
+	p.bind(background, context.WithoutCancel(ctx))
+	p.survivesSignal("Ledger writer", "Limit events", "Unlimited-traffic audit")
+	defer p.stopSurvivors()
+	if p.tp != nil {
+		p.run(jobEvery, "Key service token renewal", p.tp.Run)
+	}
+	if p.adm != nil {
+		p.startAdmin(ctx)
+	}
+	if p.gw != nil {
+		p.startGateway()
+	}
+	if p.wk != nil {
+		p.startWorker()
+	}
+	if p.counters != nil {
+		if roles.Has(config.RoleGateway) {
+			p.run(jobGateway, "Counter store heartbeat", p.counters.shared.Run)
+		} else {
+			p.run(jobWorker, "Counter store heartbeat", p.counters.shared.Run)
+		}
+	}
+
 	serveErr := srv.Serve(sigCtx)
 
 	// Every handler has recorded: write what is queued and flush the spans, together, within
@@ -613,39 +354,209 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, envi
 	flushDeadline := time.Now().Add(time.Duration(cfg.Ledger.ShutdownFlushTimeout))
 	flushCtx, flushCancel := context.WithDeadline(context.WithoutCancel(ctx), flushDeadline)
 	var unwritten int
-	var flush sync.WaitGroup
-	flush.Add(3)
-	go func() { defer flush.Done(); unwritten = writer.Close(flushCtx) }()
-	go func() { defer flush.Done(); _ = traces.Shutdown(flushCtx) }()
-	go func() { defer flush.Done(); _ = metrics.Shutdown(flushCtx) }()
-	flush.Wait()
-	// Then the limit events, with what is left of the flush deadline (at least one second).
-	left := max(time.Until(flushDeadline), time.Second)
-	eventsFlush, eventsCancel := context.WithTimeout(context.WithoutCancel(ctx), left)
-	stopEvents()
-	eventsDone.Wait()
-	if n := events.Close(eventsFlush); n > 0 {
-		logger.Warn("limit events not recorded", "unwritten", n)
+	steps := []func(){
+		func() { _ = traces.Shutdown(flushCtx) },
+		func() { _ = metrics.Shutdown(flushCtx) },
 	}
-	stopUnlimited()
-	unlimitedDone.Wait()
-	unlimited.Close(eventsFlush)
-	eventsCancel()
+	if p.gw != nil {
+		steps = append(steps, func() { unwritten = p.gw.writer.Close(flushCtx) })
+	}
+	p.parallel(steps...)
+	if p.gw != nil {
+		// Then the limit events, with what is left of the flush deadline (at least one second).
+		p.flushGateway(ctx, flushDeadline)
+	}
 	flushCancel()
-	logger.Info("ledger flushed", "unwritten", unwritten)
-	if counters != nil {
-		// The loops of the counter store stop first, or a heartbeat would register this instance again; then the
-		// instance leaves the members, with one second (the member lifetime removes one that could not).
-		stopBackground()
-		wg.Wait()
-		counters.leave(ctx)
+	if p.gw != nil {
+		logger.Info("ledger flushed", "unwritten", unwritten)
+	}
+	// The loops stop first, or a heartbeat would register this instance again; then the instance leaves the
+	// members, with one second (the member lifetime removes one that could not). A process that only runs jobs
+	// leaves within 10 seconds: what has not returned by then is left behind, and said so.
+	stopBackground()
+	if !roles.Has(config.RoleGateway) && !roles.Has(config.RoleAdmin) {
+		if !p.waitFor(workerStopTimeout) {
+			logger.Warn("shutdown complete", "forced", true, "duration_ms", workerStopTimeout.Milliseconds())
+		}
+	} else {
+		p.waitJobs()
+	}
+	if p.counters != nil {
+		p.counters.leave(ctx)
 	}
 
 	if serveErr != nil {
-		logger.Error("startup failed", "error", fmt.Sprint(serveErr))
-		return 1
+		return p.fail(serveErr)
 	}
 	return 0
+}
+
+// workerStopTimeout is how long a process with no traffic listener waits for its jobs after the signal.
+const workerStopTimeout = 10 * time.Second
+
+// collectorHeaders reveals the headers of the collector: the one place they are read.
+func collectorHeaders(cfg *config.Config) map[string]string {
+	h := make(map[string]string, len(cfg.Telemetry.OTLP.Headers))
+	for name, v := range cfg.Telemetry.OTLP.Headers {
+		h[name] = v.Reveal()
+	}
+	return h
+}
+
+// openPools opens the pool of each role of the process, in the order gateway, admin, worker, and checks each.
+func (p *process) openPools(ctx context.Context) error {
+	cfg := p.cfg
+	ms, err := migrations.Load()
+	if err != nil {
+		return err
+	}
+	for _, r := range []struct {
+		role store.Role
+		r    config.Role
+		c    config.DatabaseRole
+		dst  **store.DB
+	}{
+		{store.RoleGateway, config.RoleGateway, cfg.Database.Gateway, &p.gatewayDB},
+		{store.RoleAdmin, config.RoleAdmin, cfg.Database.Admin, &p.adminDB},
+		{store.RoleWorker, config.RoleWorker, cfg.Database.Worker, &p.workerDB},
+	} {
+		if !p.roles.Has(r.r) {
+			continue
+		}
+		db, err := store.Open(store.Options{
+			Conn: connOptions(cfg, r.c.User, r.c.Password), Role: r.role,
+			MaxConns: r.c.MaxConnections, Migrations: ms,
+		})
+		if err != nil {
+			return err
+		}
+		p.pools = append(p.pools, db)
+		*r.dst = db
+		cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		err = db.Check(cctx)
+		cancel()
+		if err != nil {
+			return err
+		}
+		p.logger.Info("database ready", "role", string(r.role), "schema_version", len(ms))
+	}
+	return nil
+}
+
+// closePools closes the pools that were opened.
+func (p *process) closePools() {
+	for _, db := range p.pools {
+		db.Close()
+	}
+}
+
+// firstDB is a pool for what any role may read: the admin's, else the worker's, else the gateway's.
+func (p *process) firstDB() *store.DB {
+	for _, db := range []*store.DB{p.adminDB, p.workerDB, p.gatewayDB} {
+		if db != nil {
+			return db
+		}
+	}
+	return nil
+}
+
+// setupTokens builds the cache of issuer keys for the roles that authenticate tokens: the gateway always, the
+// administration listener when tokens.admin_listener is set. With both roles it is one cache.
+func (p *process) setupTokens() error {
+	cfg := p.cfg
+	adminTokens := p.roles.Has(config.RoleAdmin) && cfg.Tokens.AdminListener
+	if !cfg.Tokens.Enabled || (!p.roles.Has(config.RoleGateway) && !adminTokens) {
+		return nil
+	}
+	// Keys of token issuers are fetched here and nowhere else, through the egress guard.
+	keys, err := jwks.New(jwks.Options{
+		Transport:          p.guard.Transport,
+		PrivateHosts:       cfg.Tokens.PrivateHosts,
+		FetchTimeout:       time.Duration(cfg.Tokens.JWKS.FetchTimeout),
+		RefreshInterval:    time.Duration(cfg.Tokens.JWKS.RefreshInterval),
+		MinRefetchInterval: time.Duration(cfg.Tokens.JWKS.MinRefetchInterval),
+		MaxStale:           time.Duration(cfg.Tokens.JWKS.MaxStale),
+		Logger:             p.logger,
+	})
+	if err != nil {
+		return err
+	}
+	p.keyCache = keys
+	p.tokens = authn.TokenOptions{
+		Keys: keys, MaxBytes: cfg.Tokens.MaxTokenBytes,
+		ClockSkew: time.Duration(cfg.Tokens.ClockSkew), MaxLifetime: time.Duration(cfg.Tokens.MaxLifetime),
+	}
+	return nil
+}
+
+// setupCounters builds the counters a request is held against: in this process, or, with limits.store.kind
+// valkey, in the store every instance shares. Only the roles that use them (gateway, worker) have them.
+func (p *process) setupCounters() error {
+	cfg := p.cfg
+	if !p.roles.Has(config.RoleGateway) && !p.roles.Has(config.RoleWorker) {
+		return nil
+	}
+	if cfg.Limits.Store.Kind != "valkey" {
+		memory, err := limits.NewMemory(limits.MemoryOptions{Logger: p.logger, Events: p.eventSink, Horizon: p.horizon})
+		if err != nil {
+			return err
+		}
+		p.memory, p.limitsStore = memory, memory
+		return nil
+	}
+	counters, err := newCounterStore(counterStoreOptions{
+		Config: cfg, Logger: p.logger, Events: p.eventSink, Horizon: p.horizon,
+		Pending: p.pending, Instance: telemetry.InstanceID(p.resource),
+	})
+	if err != nil {
+		return err
+	}
+	p.counters, p.limitsStore = counters, counters.fallback
+	return nil
+}
+
+// registerSources registers the metric sources that belong to no one role, or to two: the roles' own were
+// registered by their files. A source of a role the process does not have stays nil, and telemetry omits it.
+func (p *process) registerSources() {
+	s := &p.sources
+	s.Egress = egressSource(p.guard)
+	if p.counters != nil {
+		s.Store = p.counters.source()
+	}
+	if p.tp != nil {
+		s.KeyProvider = keyProviderSource(p.tp)
+	}
+	if p.keyCache != nil {
+		s.JWKS = jwksSource(p.keyCache)
+	}
+	var rules *limits.RuleCache
+	var events *limits.EventWriter
+	if p.gw != nil {
+		rules, events = p.gw.rules, p.gw.events
+	}
+	if p.gw != nil || p.wk != nil {
+		s.Limits = limitsSource(p.counters.view(p.memory), p.reconciler, events, rules)
+	}
+	var rollup *reports.Rollup
+	var retention *reports.Retention
+	var janitor *outbox.Janitor
+	if p.wk != nil {
+		rollup, retention, janitor = p.wk.rollup, p.wk.retention, p.wk.eventJanitor
+	}
+	var handler *admin.Handler
+	if p.adm != nil {
+		handler = p.adm.handler
+	}
+	if p.wk != nil || p.adm != nil {
+		s.Reports = reportsSource(rollup, retention, janitor, handler)
+	}
+}
+
+// stopSurvivors stops the jobs that outlive the signal, last started first.
+func (p *process) stopSurvivors() {
+	for _, n := range []string{"Unlimited-traffic audit", "Limit events", "Ledger writer"} {
+		p.stop(n)
+	}
 }
 
 // refreshStartDelay is the wait before the first price refresh: one minute, or the value of the

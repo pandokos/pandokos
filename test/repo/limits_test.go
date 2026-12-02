@@ -315,8 +315,14 @@ func TestLimitsBoundaries(t *testing.T) {
 			t.Error("cmd/pandokos does not build the ledger reader (limits.NewLedger)")
 		}
 		for _, c := range inMain {
-			if !strings.Contains(strings.ToLower(c), "worker") {
-				t.Errorf("%s: the reader is not given the worker pool", c)
+			// The worker's reconciler reads on the worker pool; the capability check of the administration API
+			// reads on the admin pool, which holds SELECT on usage_record (sprint 8.2, D-4).
+			pool := "worker"
+			if strings.HasPrefix(c, "cmd/pandokos/serve_admin.go") {
+				pool = "admin"
+			}
+			if !strings.Contains(strings.ToLower(c), pool) {
+				t.Errorf("%s: the reader is not given the %s pool", c, pool)
 			}
 		}
 	})

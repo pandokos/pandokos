@@ -80,7 +80,7 @@ func webhook(tb testing.TB) (url string, received func() int) {
 	return "http://localhost:" + port + "/hook", func() int { mu.Lock(); defer mu.Unlock(); return n }
 }
 
-var jobEnv = []string{"PANDOKOS_REPORTS_ROLLUP_INTERVAL=10s", "PANDOKOS_TENANT_DELETION_INTERVAL=10s", "PANDOKOS_EVENTS_RETENTION_INTERVAL=10s"}
+var jobEnv = []string{"PANDOKOS_REPORTS_ROLLUP_INTERVAL=10s", "PANDOKOS_TENANT_DELETION_INTERVAL=10s", "PANDOKOS_TENANT_DELETION_GRACE_PERIOD=0s", "PANDOKOS_EVENTS_RETENTION_INTERVAL=10s"}
 
 // runContract runs the script against a world built by build and returns the transcript and the events the
 // destination received.

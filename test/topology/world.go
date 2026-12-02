@@ -129,20 +129,32 @@ func parseRoles(tb testing.TB, s string) map[string]bool {
 // roles it does not have pointed at paths that do not exist, then a health listener.
 func (w *World) env(roles map[string]bool, extra []string) []string {
 	absent := func(name string) string { return filepath.Join(w.dir, "absent", name) }
-	env := append([]string(nil), w.Inst.Env...)
+	var set []string // the variables this function sets: the installation's own values of them are dropped
 	for _, r := range []string{"gateway", "admin", "worker"} {
 		if !roles[r] {
-			env = append(env, "PANDOKOS_DATABASE_"+strings.ToUpper(r)+"_PASSWORD_FILE="+absent("db_"+r))
+			set = append(set, "PANDOKOS_DATABASE_"+strings.ToUpper(r)+"_PASSWORD_FILE="+absent("db_"+r))
 		}
 	}
-	env = append(env, "PANDOKOS_DATABASE_OWNER_PASSWORD_FILE="+absent("db_owner"))
+	set = append(set, "PANDOKOS_DATABASE_OWNER_PASSWORD_FILE="+absent("db_owner"))
 	if !roles["gateway"] && !roles["worker"] {
-		env = append(env, "PANDOKOS_LIMITS_STORE_VALKEY_PASSWORD_FILE="+absent("valkey"))
+		set = append(set, "PANDOKOS_LIMITS_STORE_VALKEY_PASSWORD_FILE="+absent("valkey"))
 	}
 	if !roles["gateway"] {
-		env = append(env, "PANDOKOS_LISTENERS_INFERENCE_TLS_CERT_FILE=", "PANDOKOS_LISTENERS_INFERENCE_TLS_KEY_FILE=")
+		set = append(set, "PANDOKOS_LISTENERS_INFERENCE_TLS_CERT_FILE=", "PANDOKOS_LISTENERS_INFERENCE_TLS_KEY_FILE=")
 	}
-	env = append(env, "PANDOKOS_LISTENERS_HEALTH_ADDRESS=127.0.0.1:0")
+	set = append(set, "PANDOKOS_LISTENERS_HEALTH_ADDRESS=127.0.0.1:0")
+	overridden := map[string]bool{}
+	for _, e := range set {
+		name, _, _ := strings.Cut(e, "=")
+		overridden[name] = true
+	}
+	var env []string
+	for _, e := range w.Inst.Env {
+		if name, _, _ := strings.Cut(e, "="); !overridden[name] {
+			env = append(env, e)
+		}
+	}
+	env = append(env, set...)
 	return append(env, extra...)
 }
 

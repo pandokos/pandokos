@@ -62,7 +62,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `interval` | string | The configured time between two ticks of a job, as a duration. |
 | `invalid_reason` | string | Why the request was invalid, as a closed word. |
 | `issuer` | string | The issuer URL of a token issuer, in the lines of the key fetch. |
-| `kek_activation` | string | What the start did to the key-encryption key versions: `activated` or `unchanged`. |
+| `kek_activation` | string | What the start did to the key-encryption key versions: `activated` or `unchanged` with the admin role; `not-attempted` or `pending` (the version is not known to the database yet) without it. |
 | `kek_provider` | string | The key provider of the vault. |
 | `kek_unwrap_provider` | string | The key provider that only unwraps, `local` or `transit`; empty when there is none. |
 | `kek_unwrap_versions` | integer | The number of replaced key versions this process can still unwrap. |
@@ -76,7 +76,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `limit_events` | integer | Limit events removed by a pass of the event janitor, in total over the installation. |
 | `limit_state` | string | How the limits treated the request: not_evaluated, unlimited, limited or unverified. |
 | `limits_unverified` | boolean | True when a matching limit could not be evaluated. |
-| `listener` | string | The listener: inference or admin. |
+| `listener` | string | The listener: inference, admin or health. |
 | `max_attempts` | integer | Attempts to deliver an event before it is parked as a dead letter. |
 | `members` | integer | The live instances that share the counter store, or, on `installation settings differ`, the instances whose installation settings differ from this one. |
 | `method` | string | The HTTP method, or OTHER outside the usual set. |
@@ -107,6 +107,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `retention` | string | How long events are kept, as a duration. |
 | `rewrapped` | integer | Data keys this process re-wrapped under the active key version before it retired the replaced one. |
 | `role` | string | The database role of the pool. |
+| `roles` | string | The roles of this process, `gateway,admin,worker` or a subset, in that order. |
 | `route` | string | The route of the request, as a template; "unmatched" when no route matched. |
 | `rule` | string | The text of a group rule that was skipped. |
 | `schemaURL` | string | The schema URL of an OpenTelemetry scope. |
@@ -502,9 +503,9 @@ The count of open sessions, read for the metric `pandokos.sessions.open`, failed
 ### `starting`
 
 Level: info
-Fields: `version`, `commit`, `go_version`
+Fields: `version`, `commit`, `go_version`, `roles`
 
-The server began to start, with its version, commit and Go version.
+The server began to start, with its version, commit and Go version, and the roles of this process: `gateway,admin,worker` or a subset, in that order (`serve --role`).
 
 ### `startup failed`
 
@@ -518,7 +519,7 @@ The server could not start; the text of the error holds nothing of a secret. The
 Level: info
 Fields: `kek_provider`, `kek_version`, `kek_activation`, `kek_unwrap_versions`, `kek_unwrap_provider`
 
-The vault is ready with the key provider and the active version of the key-encryption key shown; `kek_activation` says whether the start activated that version or found it already active, `kek_unwrap_versions` how many replaced versions this process can still unwrap and `kek_unwrap_provider` the provider that only unwraps, empty when there is none.
+The vault is ready with the key provider and the active version of the key-encryption key shown; `kek_activation` says whether the start activated that version or found it already active (`activated`, `unchanged`), or, in a process without the admin role, that activation is not its own (`not-attempted`) or has not happened yet (`pending`), `kek_unwrap_versions` how many replaced versions this process can still unwrap and `kek_unwrap_provider` the provider that only unwraps, empty when there is none.
 
 ## Key provider
 
@@ -863,7 +864,7 @@ A message of the Go HTTP server (a bad handshake or a malformed request, for exa
 Level: info
 Fields: `listener`, `address`, `tls`
 
-A listener is bound to its address, with or without TLS.
+A listener is bound to its address, with or without TLS. A process logs one line for each listener its roles have: `inference`, `admin`, and `health` when `listeners.health.address` is set.
 
 ### `shutdown complete`
 

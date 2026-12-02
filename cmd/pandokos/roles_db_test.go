@@ -122,6 +122,12 @@ func TestProcessOpensOnlyItsPools(t *testing.T) {
 					extra["PANDOKOS_DATABASE_"+strings.ToUpper(other)+"_PASSWORD_FILE"] = wrongPassword(t)
 				}
 			}
+			// The fixture keeps its own pool of the admin user (the seeds, the activation of the test key version):
+			// only connections opened after this point are the process's.
+			var started time.Time
+			if err := d.Super(t).QueryRow(context.Background(), `SELECT clock_timestamp()`).Scan(&started); err != nil {
+				t.Fatal(err)
+			}
 			p := serveRole(t, roleEnv(t, d, extra), role)
 			want := map[string][]string{"gateway": {"inference", "health"}, "admin": {"admin", "health"}, "worker": {"health"}}[role]
 			p.listening(t, want...)
@@ -130,8 +136,8 @@ func TestProcessOpensOnlyItsPools(t *testing.T) {
 
 			users := map[string]bool{}
 			rows, err := d.Super(t).Query(context.Background(),
-				`SELECT DISTINCT usename::text FROM pg_stat_activity WHERE datname = $1 AND usename = ANY($2)`,
-				d.Name, []string{d.User("gateway"), d.User("admin"), d.User("worker"), d.User("owner")})
+				`SELECT DISTINCT usename::text FROM pg_stat_activity WHERE datname = $1 AND usename = ANY($2) AND backend_start >= $3`,
+				d.Name, []string{d.User("gateway"), d.User("admin"), d.User("worker"), d.User("owner")}, started)
 			if err != nil {
 				t.Fatal(err)
 			}

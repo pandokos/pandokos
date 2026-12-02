@@ -146,25 +146,29 @@ others; each is tried again at its next tick.
 
 ## 6a. The jobs of the worker with several instances
 
-Identical replicas each run every role; there is no roles key. Every goroutine `serve` starts is a row here, with
-what makes `N` instances leave the rows one instance leaves.
+Every goroutine `serve` starts is registered with `process.run(role, name, fn)` and is a row here, with the role
+that starts it and what makes `N` instances leave the rows one instance leaves. A process starts exactly the jobs of
+its roles (`serve --role`); a process without the flag has the three roles and starts them all.
 
-| Job | With several instances | Test |
-|---|---|---|
-| Ledger writer | One buffer per instance; rows are inserted, never updated; a request has one record, written by the instance that served it | `TestShutdownRecordsEverything`, `TestLimitsAsOneInstance` |
-| Partitions | The function takes a transaction advisory lock and creates a partition only if it does not exist | `TestPartitionerTwoInstances` |
-| Usage rollup | A state row per tenant is locked for the pass | `TestRollupAtomicAndConcurrent` |
-| Retention (usage, audit) | Deletes by range inside definer functions that lock the chain's anchor; a second run finds nothing | `TestRetentionTwoInstances` |
-| Tenant deletion | The `tenant_deletion` row is locked for each step; a step is idempotent | `TestDeleterTwoInstances`, `TestDeleterCrashResume` |
-| Re-wrap | The data keys are locked `FOR UPDATE` per tenant; a re-wrapped key no longer matches; each instance asks the key service for itself | `TestRewrapTwoInstances`, `TestRewrapAcrossProviders` |
-| Event relay | Leases per destination, `SKIP LOCKED`, the cursor moved in the delivery's transaction; each instance opens the signing secrets through its own cache of keys from the key service | `TestRelayTwoWorkers`, `TestRelayCrashMidDelivery`, `TestRelayUnwrapCache` |
-| Event retention | Deletes by age; a second run finds nothing | `TestJanitorTwoInstances` |
-| Price refresh | The import takes a transaction advisory lock and, under it, repeats the test that skips a run: at start, an import of the same digest or a newer file or remote import exists; at a refresh, a remote import younger than half the interval exists. The test before the download is only a shortcut | `TestRefreshTwoInstances` |
-| Purge of sessions | Deletes by expiry; a second run finds nothing | `TestPurgeTwoInstances` |
-| Unlimited-traffic audit | One row per tenant and day by a unique key | `TestUnlimitedAuditorTwoInstances` |
-| Limit events | One row per rule, period, kind and percent by a unique key | `TestSharedEvents` |
-| Limit reconciler | Loading leaves an existing counter alone and never installs behind the tenant's cut; the fold and the rebase are compare-and-set per counter, under a lease per tenant | `TestSharedInstallRace`, `TestSharedFoldOnce`, `TestSharedRebase` |
-| Sweep of expired reservations | A lease; settling is idempotent by reservation ID | `TestSharedExpiry` |
-| Notification listener | Per instance by design: each hears every notification | `TestRevocationAcrossReplicas`, `TestCacheInvalidationAcrossReplicas` |
-| Key service token renewal | Per instance: each holds its own token | none needed (each instance holds its own token) |
-| Bootstrap-key warning | Read-only; each instance logs | none needed (stated) |
+| Job | Role | With several instances | Test |
+|---|---|---|---|
+| Ledger writer | gateway | One buffer per instance; rows are inserted, never updated; a request has one record, written by the instance that served it | `TestShutdownRecordsEverything`, `TestLimitsAsOneInstance` |
+| Partitions | worker | The function takes a transaction advisory lock and creates a partition only if it does not exist | `TestPartitionerTwoInstances` |
+| Usage rollup | worker | A state row per tenant is locked for the pass | `TestRollupAtomicAndConcurrent` |
+| Retention (usage, audit) | worker | Deletes by range inside definer functions that lock the chain's anchor; a second run finds nothing | `TestRetentionTwoInstances` |
+| Tenant deletion | worker | The `tenant_deletion` row is locked for each step; a step is idempotent | `TestDeleterTwoInstances`, `TestDeleterCrashResume` |
+| Re-wrap | worker | The data keys are locked `FOR UPDATE` per tenant; a re-wrapped key no longer matches; each instance asks the key service for itself | `TestRewrapTwoInstances`, `TestRewrapAcrossProviders` |
+| Event relay | worker | Leases per destination, `SKIP LOCKED`, the cursor moved in the delivery's transaction; each instance opens the signing secrets through its own cache of keys from the key service | `TestRelayTwoWorkers`, `TestRelayCrashMidDelivery`, `TestRelayUnwrapCache` |
+| Event retention | worker | Deletes by age; a second run finds nothing | `TestJanitorTwoInstances` |
+| Price refresh | worker | The import takes a transaction advisory lock and, under it, repeats the test that skips a run: at start, an import of the same digest or a newer file or remote import exists; at a refresh, a remote import younger than half the interval exists. The test before the download is only a shortcut | `TestRefreshTwoInstances` |
+| Purge of sessions | admin | Deletes by expiry; a second run finds nothing | `TestPurgeTwoInstances` |
+| Unlimited-traffic audit | gateway | One row per tenant and day by a unique key | `TestUnlimitedAuditorTwoInstances` |
+| Limit events | gateway | One row per rule, period, kind and percent by a unique key | `TestSharedEvents` |
+| Limit reconciler | worker | Loading leaves an existing counter alone and never installs behind the tenant's cut; the fold and the rebase are compare-and-set per counter, under a lease per tenant | `TestSharedInstallRace`, `TestSharedFoldOnce`, `TestSharedRebase` |
+| Sweep of expired reservations | worker | A lease; settling is idempotent by reservation ID | `TestSharedExpiry` |
+| In-process counters (`limits.store.kind: memory`): sweep | gateway | Per instance by design: the counters live in the process that reserved them | `TestExpiry` |
+| Counter store: heartbeat and member registry | gateway, worker | Each connected process registers itself; the registry holds one row per instance, expired by age | `TestHeartbeatWait`, `TestMembersAPI` |
+| Counter store fallback: deferred settles, per-instance counters when degraded | gateway | Per instance by design: it holds what this instance could not settle | `TestFallbackAllow` |
+| Notification listener | gateway | Per instance by design: each hears every notification | `TestRevocationAcrossReplicas`, `TestCacheInvalidationAcrossReplicas` |
+| Key service token renewal | every role | Per instance: each holds its own token | none needed (each instance holds its own token) |
+| Bootstrap-key warning | admin | Read-only; each instance logs | none needed (stated) |
