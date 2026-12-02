@@ -1,6 +1,7 @@
 # The floor of the counter store (ADR 0080): the test server of test/valkey/compose.yaml on Valkey 8, started
 # by PANDOKOS_TEST_VALKEY=floor make valkey-up and by the job "test (valkey-floor)" of CI on every change.
-# Dependabot brings its patch and digest updates and never a new major (.github/dependabot.yml).
+# Dependabot brings its minor and patch updates by their exact version tag and never a new major
+# (.github/dependabot.yml).
 services:
   valkey:
-    image: valkey/valkey:8-alpine@sha256:9971099af41c36e887aabdfe22b80c0fe45df949163dfc9cb434febc57cfc3fc
+    image: valkey/valkey:8.1.12-alpine@sha256:9971099af41c36e887aabdfe22b80c0fe45df949163dfc9cb434febc57cfc3fc

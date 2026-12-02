@@ -18,18 +18,23 @@ import (
 // is supported; the floor and the latest run on every change (the job test of ci.yml), the majors in between
 // every night (the job suite of scheduled.yml). Each major has a Compose file of its own over the test
 // server's, in a directory of its own, so that Dependabot can bring a new major to the latest and never to
-// the others. A pull request that changes the file of a major runs the suite on that major (the jobs
-// changed-majors and majors of ci.yml) before the merge.
+// the others. Each pins its exact version tag and digest, and a pull request that changes the file of a major
+// runs the suite on that major (the jobs changed-majors and majors of ci.yml) before the merge.
 
 // majorImage is the image of a service in a Compose file, with its major parsed from the tag.
 type majorImage struct {
-	Image string
-	Major int
-	Tmpfs []string
+	Image   string
+	Version string // the exact version of the tag, major.minor[.patch]
+	Major   int
+	Tmpfs   []string
 }
 
+// exactAlpineTag is the tag of a server of the tests and of the reference deployments: the exact version the
+// digest is, so that an update reads as a version in its pull request and not only as a new digest.
+const exactAlpineTag = `((\d+)\.\d+(?:\.\d+)?)-alpine@sha256:[0-9a-f]{64}$`
+
 // serviceMajor reads the image of a service of a Compose file and its major. The image must be
-// <name>:<major>-alpine (or <name>:<major>) pinned by digest.
+// <name>:<major>.<minor>[.<patch>]-alpine pinned by digest.
 func serviceMajor(t *testing.T, file, service, name string) majorImage {
 	t.Helper()
 	var doc struct {
@@ -45,12 +50,12 @@ func serviceMajor(t *testing.T, file, service, name string) majorImage {
 	if !ok {
 		t.Fatalf("%s has no service %s", file, service)
 	}
-	m := regexp.MustCompile(`^` + regexp.QuoteMeta(name) + `:(\d+)(-alpine)?@sha256:[0-9a-f]{64}$`).FindStringSubmatch(s.Image)
+	m := regexp.MustCompile(`^` + regexp.QuoteMeta(name) + `:` + exactAlpineTag).FindStringSubmatch(s.Image)
 	if m == nil {
-		t.Fatalf("%s: the image of %s is %q, want %s:<major>-alpine pinned by digest", file, service, s.Image, name)
+		t.Fatalf("%s: the image of %s is %q, want %s:<major>.<minor>[.<patch>]-alpine (the exact version) pinned by digest", file, service, s.Image, name)
 	}
-	n, _ := strconv.Atoi(m[1])
-	return majorImage{Image: s.Image, Major: n, Tmpfs: s.Tmpfs}
+	n, _ := strconv.Atoi(m[2])
+	return majorImage{Image: s.Image, Version: m[1], Major: n, Tmpfs: s.Tmpfs}
 }
 
 // intermediates returns the majors of the directories <dir>/<prefix>N that hold a compose.yaml.
