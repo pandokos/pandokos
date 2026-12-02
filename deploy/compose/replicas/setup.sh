@@ -31,7 +31,7 @@ if [ ! -e "$dir/valkey_acl" ]; then
   hash=$(printf '%s' "$(cat "$dir/valkey_password")" | openssl dgst -sha256 | sed 's/^.* //')
   {
     echo "user default off"
-    echo "user pandokos on #$hash ~pandokos:* resetchannels -@all +evalsha +eval +script|load +time +info +ping +hello +auth +client|setinfo +client|setname +get +exists +ttl +pttl +set +del +unlink +expire +pexpire +pexpireat +hget +hmget +hgetall +hset +hdel +hlen +hincrby +zadd +zrem +zcard +zrange +zrangebyscore +zremrangebyscore +zscore +sadd +srem +scard +smembers +sismember"
+    echo "user pandokos on #$hash ~pandokos:* resetchannels -@all +evalsha +eval +script|load +time +info +ping +hello +auth +client|setinfo +client|setname +get +exists +ttl +pttl +set +del +unlink +expire +pexpire +pexpireat +hget +hmget +hgetall +hset +hdel +hlen +hincrby +zadd +zrem +zcard +zrange +zrangebyscore +zremrangebyscore +zscore +sadd +srem +scard +smembers +sismember +rpush +lpop +blpop +llen"
   } > "$dir/valkey_acl"
 fi
 # The containers run as other users (postgres 70, valkey 999, pandokos 65532, the load balancers) and read the

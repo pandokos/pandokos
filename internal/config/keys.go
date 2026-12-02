@@ -144,6 +144,10 @@ var keyTable = []keyDef{
 		setBool(func(c *Config) *bool { return &c.Listeners.Admin.AllowPlaintext })),
 	serveDef("listeners.admin.trusted_proxies", "list", "", "CIDR prefixes, separated by commas in the environment, of the proxies in front of the administration listener whose X-Forwarded-For is believed",
 		func(c *Config, v string) error { c.Listeners.Admin.TrustedProxies = listValue(v); return nil }),
+	def("listeners.health.address", "host:port", "", "Listen address of the health listener (plain HTTP: /healthz, /readyz and, with a token file, /metrics); empty turns it off",
+		setString(func(c *Config) *string { return &c.Listeners.Health.Address })),
+	def("listeners.health.metrics_token_file", "path", "", "File with the bearer token of GET /metrics on the health listener; without it that path answers 404",
+		setString(func(c *Config) *string { return &c.Listeners.Health.MetricsTokenFile })),
 	def("limits.max_request_body_bytes", "integer", "10485760", "Larger bodies get 413 request_too_large",
 		func(c *Config, v string) error {
 			n, err := parseInt64(v)
@@ -339,7 +343,7 @@ var keyTable = []keyDef{
 		setBool(func(c *Config) *bool { return &c.Telemetry.Metrics.OTLP })),
 	serveDef("telemetry.metrics.export_interval", "duration", "60s", "Time between two OTLP metric exports; 5s to 10m, and at least telemetry.otlp.timeout",
 		setDuration(func(c *Config) *Duration { return &c.Telemetry.Metrics.ExportInterval })),
-	serveDef("telemetry.metrics.prometheus", "boolean", "false", "Serve GET /metrics on the administration listener, for a platform key holding metrics:read",
+	serveDef("telemetry.metrics.prometheus", "boolean", "false", "Serve GET /metrics: on the administration listener, for a platform key holding metrics:read, and on the health listener, with the bearer token of listeners.health.metrics_token_file",
 		setBool(func(c *Config) *bool { return &c.Telemetry.Metrics.Prometheus })),
 	serveDef("telemetry.resource.attributes", "list", "", "Resource attributes of the traces: key=value pairs separated by commas, at most 32",
 		setString(func(c *Config) *string { return &c.Telemetry.Resource.Attributes })),

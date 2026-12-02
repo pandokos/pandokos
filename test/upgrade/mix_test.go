@@ -35,6 +35,11 @@ import (
 // is the opposite one: the schemas are the same, so nothing refuses. The new binary starts against the
 // schema of the previous release; migrate is a no-op; the previous instance, left running through it,
 // stays ready and keeps serving, and started again afterwards it starts.
+//
+// Sprint 8.2: the pin of v0.3.0 needs schema 17 and has no header, ledger column or acceptance rule of section
+// 5.9, so for this pair the case above (a newer schema is refused, whatever the migration) is that of a binary
+// without the mechanism, and the test says so; where the pin has the mechanism, TestOldBinaryOnNewSchema
+// (T-1262) states the other case.
 func TestVersionsDoNotMix(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
@@ -43,6 +48,9 @@ func TestVersionsDoNotMix(t *testing.T) {
 	c := w.tenants["c"]
 	cross := schemaCrossing(t)
 	t.Logf("the upgrade crosses %s", cross)
+	if len(pairs(t)) == 1 {
+		t.Logf("the pinned release has no mechanism for a newer schema (it needs schema %d and reads no compatibility header): a newer schema is refused whatever the migration", cross.Previous)
+	}
 
 	do := func(method, url string, hdr http.Header, body string) (int, string) {
 		req, err := http.NewRequest(method, url, strings.NewReader(body))

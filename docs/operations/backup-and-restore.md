@@ -209,6 +209,11 @@ Then:
 
 ## 5. After a restore
 
+With separate roles ([Kubernetes guide](kubernetes.md)) the steps below are unchanged. The counter store is not
+restored (section 2); a **worker must be running** after the restore, because it loads the period counters of every
+tenant from the restored ledger for the gateways that do not run the worker role (a gateway without a worker is not
+ready at start until it has seen one), and the folds that put the counters right only run there.
+
 <a id="step-5-a"></a>
 **5.a Request again the deletions completed after the backup.** A restored backup brings deleted tenants
 back, with their state of that time, and takes the platform's log back with it (the completion records too).

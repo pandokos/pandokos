@@ -1,7 +1,9 @@
 package limits
 
 import (
+	"bytes"
 	"context"
+	"reflect"
 	"testing"
 	"time"
 
@@ -88,5 +90,42 @@ func FuzzDecodeStoreReply(f *testing.F) {
 		_ = s.Release(ctx, held)
 		_, _, _ = s.Counted(ctx, ls[2])
 		_ = s.Missing(ls)
+	})
+}
+
+// FuzzDecodeLoadRequest is T-1231: the load request is read from the counter store, which anyone who can write
+// to it can fill. The decoder never panics, and what decodes encodes back to the same request.
+func FuzzDecodeLoadRequest(f *testing.F) {
+	valid, err := encodeLoadRequest(validLoadRequest(2))
+	if err != nil {
+		valid = nil // the stub: the check below fails the test
+	}
+	f.Add(valid)
+	f.Add([]byte(`{"v":1,"t":"` + tid(1).String() + `","d":1,"c":[{"k":"t||||rd||5","e":6}]}`))
+	f.Add([]byte(`{"v":1,"t":"` + tid(1).String() + `","d":1,"c":[{"k":"?t|%7C|||td||5","e":6}]}`))
+	f.Add([]byte(`{"v":2}`))
+	f.Add([]byte(`{"v":1,"t":"x","d":1,"c":[]}`))
+	f.Add([]byte(`{"v":1,"t":"` + tid(1).String() + `","d":1,"c":[{"k":"t||||td||5","e":6}],"x":1}`))
+	f.Add([]byte(`null`))
+	f.Add([]byte(``))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		req, err := decodeLoadRequest(data)
+		if bytes.Equal(data, valid) && err != nil {
+			t.Fatalf("a request the encoder wrote does not decode: %v", err)
+		}
+		if err != nil {
+			return
+		}
+		if len(req.Counters) > maxLoadRequestCounters || len(data) > maxLoadRequestBytes {
+			t.Fatalf("a request past the caps decoded: %d counters, %d bytes", len(req.Counters), len(data))
+		}
+		enc, err := encodeLoadRequest(req)
+		if err != nil {
+			t.Fatalf("a request that decoded does not encode: %v", err)
+		}
+		again, err := decodeLoadRequest(enc)
+		if err != nil || !reflect.DeepEqual(again, req) {
+			t.Fatalf("what decodes does not encode back to the same request: %+v, %v", again, err)
+		}
 	})
 }

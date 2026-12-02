@@ -810,3 +810,142 @@ func countedOf(tb testing.TB, s PeriodStore, l Limit) (Amount, bool) {
 	}
 	return a, ok
 }
+
+// ---- the store pair of sprint 8.2: a gateway with a Remote, a worker with a LoadServer ----
+
+// BlockingPop makes the test scripter a BlockingPopper, as the adapter of cmd/pandokos is.
+func (s *testScripter) BlockingPop(ctx context.Context, key string, wait time.Duration) (string, bool, error) {
+	return s.c.BlockingPop(ctx, key, wait)
+}
+
+// splitStore is the PeriodStore of an installation with separate roles: what a request meets (reserve, settle,
+// the counters) is the gateway's store, and a load of its period counters goes through the counter store to the
+// LoadServer of the worker's; the fold, the rebase, the sweep and the index of tenants are the worker's. The
+// property schedules run against it unchanged.
+type splitStore struct {
+	*Shared // the gateway's store
+	wk      *Shared
+	remote  *Remote
+	clk     *clock
+	popper  BlockingPopper
+
+	mu     sync.Mutex
+	cancel context.CancelFunc
+	done   chan struct{}
+}
+
+// bindLedger gives the worker its ledger, once the fixture has one, and starts the LoadServer.
+func (s *splitStore) bindLedger(l Ledger, pending func() (time.Time, bool)) {
+	rec, err := NewReconciler(ReconcilerOptions{Store: s.wk, Ledger: l, Pending: pending, Horizon: testHorizon, Interval: testInterval,
+		Logger: quietLogger(), Now: s.clk.now})
+	if err != nil {
+		panic(err)
+	}
+	ls, err := NewLoadServer(LoadServerOptions{Store: s.wk, Queue: s.popper, Reconciler: rec, Logger: quietLogger(), Now: s.clk.now})
+	if err != nil {
+		panic(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	s.mu.Lock()
+	s.cancel, s.done = cancel, make(chan struct{})
+	done := s.done
+	s.mu.Unlock()
+	go func() { defer close(done); ls.Run(ctx) }()
+}
+
+func (s *splitStore) stop() {
+	s.mu.Lock()
+	cancel, done := s.cancel, s.done
+	s.mu.Unlock()
+	if cancel != nil {
+		cancel()
+		<-done
+	}
+}
+
+// Beat sends the heartbeat of both stores: the worker's first, so that the gateway sees it.
+func (s *splitStore) Beat(ctx context.Context) error {
+	if err := s.wk.Beat(ctx); err != nil {
+		return err
+	}
+	return s.Shared.Beat(ctx)
+}
+
+// NeedsLoad asks a worker to load what the request needs and then says what still is missing.
+func (s *splitStore) NeedsLoad(ctx context.Context, ls []Limit) ([]Limit, error) {
+	if len(ls) > 0 {
+		if err := s.Beat(ctx); err != nil {
+			return nil, err
+		}
+		if err := s.remote.Ensure(ctx, ls[0].Tenant, ls); err != nil {
+			return nil, err
+		}
+	}
+	return s.Shared.NeedsLoad(ctx, ls)
+}
+
+func (s *splitStore) Cut(ctx context.Context, t tenant.ID) (time.Time, bool, error) {
+	return s.wk.Cut(ctx, t)
+}
+
+func (s *splitStore) Install(ctx context.Context, t tenant.ID, cut time.Time, loads []PeriodLoad) error {
+	return s.wk.Install(ctx, t, cut, loads)
+}
+
+func (s *splitStore) Fold(ctx context.Context, t tenant.ID, pieces []Piece, cut time.Time) (bool, error) {
+	return s.wk.Fold(ctx, t, pieces, cut)
+}
+
+func (s *splitStore) Rebase(ctx context.Context, t tenant.ID, p Period, rows []UsageGroup) error {
+	return s.wk.Rebase(ctx, t, p, rows)
+}
+
+func (s *splitStore) PeriodTenants(ctx context.Context) ([]tenant.ID, error) {
+	return s.wk.PeriodTenants(ctx)
+}
+
+func (s *splitStore) Periods(ctx context.Context, t tenant.ID) ([]Period, error) {
+	return s.wk.Periods(ctx, t)
+}
+
+func (s *splitStore) CutPoints(ctx context.Context, t tenant.ID) ([]time.Time, error) {
+	return s.wk.CutPoints(ctx, t)
+}
+
+func (s *splitStore) Sweep(ctx context.Context, now time.Time) (int, error) {
+	return s.wk.Sweep(ctx, now)
+}
+
+// bindLedger gives a store whose worker side needs the ledger of the fixture that ledger; other stores have no
+// use for it.
+func bindLedger(s PeriodStore, l Ledger, pending func() (time.Time, bool)) {
+	if b, ok := s.(interface {
+		bindLedger(Ledger, func() (time.Time, bool))
+	}); ok {
+		b.bindLedger(l, pending)
+	}
+}
+
+// splitFactory returns the pair on a prefix of its own on the test Valkey; the clock of the schedule is the
+// clock of both stores and of the server (the override of the scripts).
+func splitFactory(t *testing.T, clk *clock) (PeriodStore, func()) {
+	t.Helper()
+	srv := valkeytest.New(t)
+	n := sharedInstances.Add(1)
+	gw, _, stopG := newSharedOn(t, srv, clk, fmt.Sprintf("g%d", n), func(o *SharedOptions) { o.Roles = "g" })
+	wk, _, stopW := newSharedOn(t, srv, clk, fmt.Sprintf("w%d", n), func(o *SharedOptions) { o.Roles = "w" })
+	remote, err := NewRemote(RemoteOptions{Store: gw, Logger: quietLogger()})
+	if err != nil {
+		stopW()
+		stopG()
+		t.Fatalf("NewRemote: %v", err)
+	}
+	c, err := valkey.New(srv.Options())
+	if err != nil {
+		t.Fatalf("a client of the test Valkey: %v", err)
+	}
+	popper, _ := scripterOf(c).(BlockingPopper)
+	s := &splitStore{Shared: gw, wk: wk, remote: remote, clk: clk, popper: popper}
+	registerCounters(s, func() int { return liveCounters(t, srv, clk.now()) })
+	return s, func() { s.stop(); c.Close(); stopW(); stopG() }
+}

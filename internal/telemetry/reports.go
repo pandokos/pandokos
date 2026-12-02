@@ -44,6 +44,9 @@ type ReportsStats struct {
 	RetentionRemoved map[string]int64 // by kind, one of RetentionKinds
 	RetentionRuns    map[string]int64 // by result: ok, failed
 	Exports          map[ExportKey]int64
+	// NoWorker is true in a process without the worker role: it has no rollup and no retention, so M42 to M45 are
+	// not exported there (sprint 8.2, section 5.8). M46 comes from the admin handler and is empty without it.
+	NoWorker bool
 }
 
 // ExportKey is the key of ReportsStats.Exports: the kind (one of ExportKinds) and the result

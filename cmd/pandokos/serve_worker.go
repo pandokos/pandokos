@@ -1,0 +1,140 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/pandokos/pandokos/internal/buildinfo"
+	"github.com/pandokos/pandokos/internal/catalog"
+	"github.com/pandokos/pandokos/internal/ledger"
+	"github.com/pandokos/pandokos/internal/lifecycle"
+	"github.com/pandokos/pandokos/internal/limits"
+	"github.com/pandokos/pandokos/internal/outbox"
+	"github.com/pandokos/pandokos/internal/reports"
+	"github.com/pandokos/pandokos/internal/valkey/limitsadapter"
+	"github.com/pandokos/pandokos/internal/vault"
+)
+
+// workerParts are the components of the worker role: the jobs that keep the installation's rows in order. A
+// worker has no listener. Everything here uses the worker role's database pool.
+type workerParts struct {
+	partitioner  *ledger.Partitioner
+	rollup       *reports.Rollup
+	rewrapper    *vault.Rewrapper
+	deleter      *lifecycle.Deleter
+	retention    *reports.Retention
+	eventRelay   *outbox.Relay
+	eventJanitor *outbox.Janitor
+	refresher    *catalog.Refresher // nil while pricing.refresh.enabled is false
+	loadServer   *limits.LoadServer // nil with limits.store.kind memory
+}
+
+// setupWorker builds the worker's components. It runs after the counter store, which the reconciler reads.
+func (p *process) setupWorker() error {
+	cfg, logger, db := p.cfg, p.logger, p.workerDB
+	w := &workerParts{}
+	p.wk = w
+	reconcilerOpts := limits.ReconcilerOptions{
+		Store: limits.Local(p.memory), Ledger: limits.NewLedger(db),
+		Pending: p.pending, Horizon: p.horizon,
+		Interval: time.Duration(cfg.Limits.ReconcileInterval), Logger: logger,
+	}
+	if p.counters != nil {
+		reconcilerOpts.Store, reconcilerOpts.MinSafe = limits.PeriodStore(p.counters.shared), p.counters.shared.MinSafe
+		if p.counters.fallback != nil {
+			reconcilerOpts.Store = p.counters.fallback
+		}
+	}
+	var err error
+	if p.reconciler, err = limits.NewReconciler(reconcilerOpts); err != nil {
+		return err
+	}
+	w.partitioner = &ledger.Partitioner{DB: db, Logger: logger}
+	w.rollup = &reports.Rollup{DB: db, Interval: time.Duration(cfg.Reports.RollupInterval), Logger: logger}
+	w.rewrapper = &vault.Rewrapper{DB: db, Provider: p.kp, Logger: logger}
+	w.deleter = &lifecycle.Deleter{DB: db, Interval: time.Duration(cfg.TenantDeletion.Interval), Logger: logger}
+	w.retention = &reports.Retention{DB: db, UsageMonths: cfg.Retention.UsageMonths, AuditMonths: cfg.Retention.AuditMonths, Logger: logger}
+	relayProvider := p.kp
+	if p.tp != nil {
+		// The relay opens the same secrets again and again: through a cache of unwrapped keys.
+		cache, err := vault.NewUnwrapCache(p.kp, time.Duration(cfg.Cache.DataKeyTTL), nil)
+		if err != nil {
+			return err
+		}
+		relayProvider = cache
+	}
+	w.eventRelay = &outbox.Relay{
+		DB: db, Provider: relayProvider, Source: cfg.Events.Source,
+		Deliverer: &outbox.Deliverer{
+			Transport: p.guard.Transport, PrivateHosts: cfg.Events.Webhook.PrivateHosts,
+			Timeout: time.Duration(cfg.Events.Delivery.Timeout), UserAgent: "pandokos/" + buildinfo.Version,
+		},
+		Interval: time.Duration(cfg.Events.Relay.Interval), Workers: cfg.Events.Relay.Workers, BatchSize: cfg.Events.Relay.BatchSize,
+		MaxAttempts: cfg.Events.Delivery.MaxAttempts, BackoffMax: time.Duration(cfg.Events.Delivery.BackoffMax),
+		Logger: logger,
+	}
+	w.eventJanitor = &outbox.Janitor{DB: db, Retention: time.Duration(cfg.Events.Retention), UsageMonths: cfg.Retention.UsageMonths, Logger: logger}
+	if cfg.Pricing.Refresh.Enabled {
+		w.refresher = &catalog.Refresher{
+			DB: db, Logger: logger, URL: cfg.Pricing.Refresh.ParsedURL.String(),
+			Interval: time.Duration(cfg.Pricing.Refresh.Interval), FirstDelay: refreshStartDelay(p.environ),
+			Fetch: p.fetchPrices,
+		}
+	}
+	if p.counters != nil {
+		popper, ok := limitsadapter.Scripter(p.counters.client).(limits.BlockingPopper)
+		if !ok {
+			return errors.New("the adapter of the counter store cannot pop a list")
+		}
+		if w.loadServer, err = limits.NewLoadServer(limits.LoadServerOptions{
+			Store: p.counters.shared, Queue: popper, Reconciler: p.reconciler, Logger: logger, Observe: p.counters.observer.LoadServed,
+		}); err != nil {
+			return err
+		}
+	}
+	p.sources.Events = eventsSource(w.eventRelay, w.eventJanitor)
+	p.sources.Lifecycle = lifecycleSource(w.deleter, w.rewrapper)
+	return nil
+}
+
+// prepareWorker does what the worker does before the process listens: the partitions, and the price import.
+// A failure to create the partitions is a warning: the keeper retries, and rows whose month has no partition
+// land in the default one.
+func (p *process) prepareWorker(ctx context.Context) {
+	if err := ensurePartitions(ctx, p.wk.partitioner); err != nil {
+		p.wk.partitioner.Warn(err)
+	}
+}
+
+// importPrices is the import at start (pricing.import_at_start).
+func (p *process) importPrices(ctx context.Context) {
+	if !p.cfg.Pricing.ImportAtStart {
+		return
+	}
+	ictx, icancel := context.WithTimeout(ctx, 60*time.Second)
+	catalog.ImportAtStart(ictx, p.workerDB, p.logger)
+	icancel()
+}
+
+// startWorker starts the jobs of the worker role.
+func (p *process) startWorker() {
+	w, cfg, logger := p.wk, p.cfg, p.logger
+	p.run(jobWorker, "Partitions", w.partitioner.Run)
+	p.run(jobWorker, "Usage rollup", w.rollup.Run)
+	p.run(jobWorker, "Retention", w.retention.Run)
+	p.run(jobWorker, "Re-wrap", w.rewrapper.Run)
+	logger.Info("event relay ready", "interval", time.Duration(cfg.Events.Relay.Interval).String(), "workers", cfg.Events.Relay.Workers,
+		"batch_size", cfg.Events.Relay.BatchSize, "max_attempts", cfg.Events.Delivery.MaxAttempts, "retention", time.Duration(cfg.Events.Retention).String())
+	p.run(jobWorker, "Event relay", w.eventRelay.Run)
+	p.run(jobWorker, "Event retention", w.eventJanitor.Run)
+	logger.Info("tenant deletion ready", "grace_period", time.Duration(cfg.TenantDeletion.GracePeriod).String(), "interval", time.Duration(cfg.TenantDeletion.Interval).String())
+	p.run(jobWorker, "Tenant deletion", w.deleter.Run)
+	p.run(jobWorker, "Limit reconciler", p.reconciler.Run)
+	if w.loadServer != nil {
+		p.run(jobWorker, "Counter load server", w.loadServer.Run)
+	}
+	if w.refresher != nil {
+		p.run(jobWorker, "Price refresh", w.refresher.Run)
+	}
+}

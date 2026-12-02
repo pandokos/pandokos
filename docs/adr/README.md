@@ -86,6 +86,9 @@ A record is *proposed* until the maintainer accepts it, by merging its pull requ
 | [0078](0078-the-shared-counter-store.md) | The shared counter store | accepted |
 | [0079](0079-replicas-behind-a-load-balancer.md) | Replicas behind a load balancer | accepted |
 | [0080](0080-supported-majors-of-postgresql-and-valkey.md) | Supported majors of PostgreSQL and Valkey | accepted |
+| [0081](0081-separate-roles-what-each-process-opens-the-role-of-every-job-the-worker-loads-the-counters.md) | Separate roles: what each process opens, the role of every job, the worker loads the counters | proposed |
+| [0082](0082-rolling-minor-upgrades-the-mechanism.md) | Rolling minor upgrades: the mechanism | proposed |
+| [0083](0083-the-helm-chart-and-the-supported-kubernetes-versions.md) | The Helm chart and the supported Kubernetes versions | proposed |
 
 ## Questions from SOW 0.1 and where they were decided
 
@@ -106,7 +109,7 @@ A record is *proposed* until the maintainer accepts it, by merging its pull requ
 | 15. Budget reservation under concurrency | 0012, 0078 |
 | 16. Audit retention and immutability | 0013 |
 | 17, 18. Events for external systems | 0014, 0070, 0071, 0072 |
-| 19. Kubernetes topologies and silos | 0016, 0079 (replicas behind a load balancer; Kubernetes is sprint 8.2) |
+| 19. Kubernetes topologies and silos | 0016, 0079 (replicas behind a load balancer), 0081, 0082, 0083 (separate roles, the rolling upgrade, the Helm chart) |
 | 20. Service-level objectives | Targets in requirement GW-17; validated in epic 10 |
 | 21. Backup, recovery, cryptographic erasure | 0008, 0073, 0075, 0076, data model; the restore is drilled ([record](../operations/restore-drill-2026-12.md)) |
 | 22. Trust boundaries and threats | [Security model](../architecture/security-model.md), [review record](../architecture/threat-model-review-2026-11.md), 0074 |

@@ -17,12 +17,13 @@ import (
 
 // startVaultOptions are what the start sequence of the vault (section 5.10 of sprint 12.1) needs.
 type startVaultOptions struct {
-	Transit       *vault.TransitProvider // started first; nil when no transit provider is configured
-	Provider      vault.KeyProvider      // what activates and wraps: the provider or a router
-	Admin, Worker *store.DB
-	Logger        *slog.Logger
-	StartTimeout  time.Duration // vault.kek.transit.start_timeout; 0 waits without limit
-	Now           func() time.Time
+	Transit  *vault.TransitProvider // started first; nil when no transit provider is configured
+	Provider vault.KeyProvider      // what activates and wraps: the provider or a router
+	// The pools of the roles the process has (nil for a role it does not run), sprint 8.2, section 5.7.
+	Gateway, Admin, Worker *store.DB
+	Logger                 *slog.Logger
+	StartTimeout           time.Duration // vault.kek.transit.start_timeout; 0 waits without limit
+	Now                    func() time.Time
 	// Sleep waits d, or returns the error of ctx when it ends first; the tests replace it.
 	Sleep func(ctx context.Context, d time.Duration) error
 }
@@ -94,7 +95,28 @@ func startAttempt(ctx context.Context, o startVaultOptions) (version, activation
 	}
 	actx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	return vault.Activate(actx, o.Admin, o.Worker, o.Provider)
+	if o.Admin != nil && o.Worker != nil {
+		return vault.Activate(actx, o.Admin, o.Worker, o.Provider)
+	}
+	// One process does what its roles hold the grants for: the probe and the check on the pool it has, the
+	// retirement with the worker's, the activation with the admin's.
+	own := o.Admin
+	if own == nil {
+		own = o.Worker
+	}
+	if own == nil {
+		own = o.Gateway
+	}
+	if o.Worker != nil {
+		version, activation, err = vault.VerifyAndRetire(actx, own, o.Worker, o.Provider)
+	} else {
+		version, activation, err = vault.Verify(actx, own, o.Provider)
+	}
+	if err != nil || o.Admin == nil {
+		return version, activation, err
+	}
+	activation, err = vault.ActivateVersion(actx, o.Admin, o.Provider, version)
+	return version, activation, err
 }
 
 // sleepContext waits d, or returns the error of ctx when it ends first.

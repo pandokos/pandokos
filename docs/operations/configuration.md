@@ -46,6 +46,8 @@ replaced by `_`.
 | `listeners.admin.tls.min_version` | `PANDOKOS_LISTENERS_ADMIN_TLS_MIN_VERSION` | `TLS1.2`, `TLS1.3` | `TLS1.2` | Lowest protocol version accepted | `instance` |
 | `listeners.admin.allow_plaintext` | `PANDOKOS_LISTENERS_ADMIN_ALLOW_PLAINTEXT` | boolean | `false` | Acknowledges that the administration API is served without TLS on an address that is not loopback, because TLS ends in front of it | `instance` |
 | `listeners.admin.trusted_proxies` | `PANDOKOS_LISTENERS_ADMIN_TRUSTED_PROXIES` | list | none | CIDR prefixes, separated by commas in the environment, of the proxies in front of the administration listener whose X-Forwarded-For is believed | `instance` |
+| `listeners.health.address` | `PANDOKOS_LISTENERS_HEALTH_ADDRESS` | `host:port` | none | Listen address of the health listener, plain HTTP, for the platform that starts and watches the process: `/healthz`, `/readyz` and, with a token file, `/metrics`. Empty turns it off | `instance` |
+| `listeners.health.metrics_token_file` | `PANDOKOS_LISTENERS_HEALTH_METRICS_TOKEN_FILE` | path | none | File with the bearer token of `GET /metrics` on the health listener. Without it that path answers 404 | `instance` |
 | `limits.max_request_body_bytes` | `PANDOKOS_LIMITS_MAX_REQUEST_BODY_BYTES` | integer | `10485760` | Larger bodies get 413 `request_too_large` | `installation` |
 | `limits.request_body_read_timeout` | `PANDOKOS_LIMITS_REQUEST_BODY_READ_TIMEOUT` | duration | `30s` | Time allowed to read the request body | `instance` |
 | `limits.max_request_duration` | `PANDOKOS_LIMITS_MAX_REQUEST_DURATION` | duration | `10m` | Total time for one proxied request, stream included, measured from the end of the body read | `instance` |
@@ -184,7 +186,7 @@ replaced by `_`.
 | `telemetry.resource.attributes` | `PANDOKOS_TELEMETRY_RESOURCE_ATTRIBUTES` | list | none | Resource attributes of the traces and the metrics: `key=value` pairs separated by commas, in YAML and in the environment | `instance` |
 | `telemetry.metrics.otlp` | `PANDOKOS_TELEMETRY_METRICS_OTLP` | boolean | `true` | Export metrics over OTLP to `telemetry.otlp.endpoint` (`/v1/metrics` is appended), when that is set | `instance` |
 | `telemetry.metrics.export_interval` | `PANDOKOS_TELEMETRY_METRICS_EXPORT_INTERVAL` | duration | `60s` | Time between two OTLP metric exports (5s to 10m) | `instance` |
-| `telemetry.metrics.prometheus` | `PANDOKOS_TELEMETRY_METRICS_PROMETHEUS` | boolean | `false` | Serve `GET /metrics` on the administration listener, for a platform key holding `metrics:read` | `instance` |
+| `telemetry.metrics.prometheus` | `PANDOKOS_TELEMETRY_METRICS_PROMETHEUS` | boolean | `false` | Serve `GET /metrics`: on the administration listener, for a platform key holding `metrics:read`, and on the health listener, with the bearer token of `listeners.health.metrics_token_file` | `instance` |
 
 Durations are strings in Go syntax (`"30s"`, `"10m"`); a YAML number is rejected for a duration.
 Sizes are integers in bytes.
@@ -245,6 +247,19 @@ required and read:
 
 So the owner's password file needs to exist only where `migrate` runs, and `serve` never has the
 credential that can change the schema. Every format rule below applies to both purposes.
+
+`serve --role LIST` and `config check --role LIST` (a comma-separated list of `gateway`, `admin` and `worker`; the
+flag may be repeated; without it the process has the three roles) narrow what `serve` requires. The keys of a role
+the process does not run are still parsed and range-checked, so a mistake shows in every process, but only the
+secrets of its roles are required and read:
+
+| Secret | Required and read with |
+|---|---|
+| `database.gateway.password_file`, `database.admin.password_file`, `database.worker.password_file` | the role of the same name |
+| `listeners.inference.tls.cert_file` and `key_file` | `gateway` |
+| `listeners.admin.tls.cert_file` and `key_file`, `auth.oidc.client_secret_file` | `admin` |
+| `limits.store.valkey.password_file` and the Sentinel's | `gateway` or `worker` (with `limits.store.kind: valkey`) |
+| the key-encryption key, `vault.kek.transit.*`, `telemetry.otlp.headers_file` | any role |
 
 ## Secret files
 
@@ -343,6 +358,8 @@ All problems are reported together, not only the first. Each is attached to a ke
 | `events.webhook.private_hosts` | at most 32 lower-case DNS names, no address literal, no wildcard, no port; lower-cased by the loader |
 | `retention.usage_months` | 0, or 2 to 120 |
 | `retention.audit_months` | 0, or 1 to 1200 |
+| V1: `limits.store.kind` of a process with `gateway` and without `worker` | must be `valkey`: `a gateway without the worker role needs the shared counter store` |
+| V4: `listeners.health.metrics_token_file` | when set, a readable file whose content, trimmed, is at least 32 bytes; a problem names the key and never the content |
 | `tokens.jwks.max_stale` | at least twice `tokens.jwks.refresh_interval`, at most 72h |
 
 ## Warnings
@@ -384,10 +401,14 @@ No configuration key has `port` as its last segment or a segment that starts wit
 none of them can collide. Every other unknown `PANDOKOS_` variable still produces the warning.
 `PANDOKOS_CONFIG` is the file path.
 
+Two warnings depend on the roles: V2, `limits.store.kind` is `memory` in a process with `worker` and without
+`gateway` (`this worker reconciles no counters`), and V3, `listeners.health.address` is empty in a process with
+neither `gateway` nor `admin` (`this process has no listener and cannot be probed`).
+
 ## Checking a configuration
 
 ```
-pandokos config check [--config FILE] [--for serve|migrate]
+pandokos config check [--config FILE] [--for serve|migrate|init] [--role LIST]
 ```
 
 It loads and validates the configuration exactly as the command named by `--for` does (`serve` by

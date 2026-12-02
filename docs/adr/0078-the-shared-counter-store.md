@@ -140,3 +140,4 @@ that every property test describes.
 - 2026-12-01: proposed with sprint 8.1.
 - 2026-12-01: point 15 follows [ADR 0080](0080-supported-majors-of-postgresql-and-valkey.md): Valkey 8 (the floor) to 9 (the latest) is supported; the leg on 8 is `test (valkey-floor)`.
 - 2026-12-02: accepted by the maintainer after review.
+- 2026-12-02: amended by sprint 8.2 ([ADR 0081](0081-separate-roles-what-each-process-opens-the-role-of-every-job-the-worker-loads-the-counters.md)): the worker role loads the period counters, folds and sweeps; the scripts are ten (`loadreq` is new), the member registry holds the role, an index of tenants replaces the tenants an instance served, and a gateway without the worker role asks through a queue in the store.

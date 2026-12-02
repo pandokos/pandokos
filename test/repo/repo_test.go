@@ -434,6 +434,19 @@ func TestCIRunsDatabaseSuite(t *testing.T) {
 			t.Errorf("job %s does not run test/valkey/up.sh", job)
 		}
 	}
+	// Sprint 8.2 (section 7): the chart and kind jobs have their own services (the cluster's PostgreSQL and Valkey)
+	// and start neither the test database nor the test Valkey.
+	for _, job := range []string{"chart", "kind"} {
+		if jobs[job] == "" {
+			t.Errorf("ci.yml has no job %s", job)
+			continue
+		}
+		for _, forbidden := range []string{"test/db/up.sh", "test/valkey/up.sh", "PANDOKOS_TEST_PG", "PANDOKOS_TEST_VALKEY"} {
+			if strings.Contains(jobs[job], forbidden) {
+				t.Errorf("job %s starts or selects the test services (%s): the cluster suite has its own", job, forbidden)
+			}
+		}
+	}
 	if strings.Contains(text, "PANDOKOS_TEST_NO_VALKEY") {
 		t.Error("ci.yml mentions PANDOKOS_TEST_NO_VALKEY: Valkey tests cannot be skipped in CI")
 	}

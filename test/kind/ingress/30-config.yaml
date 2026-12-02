@@ -1,0 +1,62 @@
+# The numbers refer to the ten requirements of docs/operations/load-balancer.md.
+#
+# Not set here, because the Kubernetes Ingress provider has no option for it: the balancing strategy (1: the
+# provider balances by weighted round robin over the ready endpoints; p2c needs a custom resource) and the
+# flush interval (3: the provider flushes at once the responses that are server-sent events or have no length,
+# which is what the product's streams are). The health check (2) is the readiness probe of the pods: the
+# provider sends only to ready endpoints, from the EndpointSlices.
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: traefik, namespace: traefik}
+data:
+  traefik.yaml: |
+    entryPoints:
+      web:
+        address: ":8000"
+        transport:
+          # 4: never shorter than the product's own limits (40 s to read a request, 10 m 30 s to answer one).
+          respondingTimeouts:
+            readTimeout: 40s
+            writeTimeout: 630s
+            idleTimeout: 630s
+          # 7: the entry point stops accepting after 5 s and lets the requests in flight finish for 45 s.
+          lifeCycle:
+            requestAcceptGraceTimeout: 5s
+            graceTimeOut: 45s
+        http:
+          # 5: a request is issued again only when the replica could not be contacted (the middleware is in
+          # dynamic.yaml, which the file provider reads).
+          middlewares: [retry@file]
+      ping:
+        address: ":8081"
+    ping:
+      entryPoint: ping
+    serversTransport:
+      # The backends speak TLS (the Service's annotation traefik.ingress.kubernetes.io/service.serversscheme).
+      # The provider connects to pod addresses, which no certificate names: the throwaway cluster of the suite
+      # skips the verification, as the documentation of the Ingress provider says to when the pods' addresses
+      # are not in the certificate.
+      insecureSkipVerify: true
+      forwardingTimeouts:
+        dialTimeout: 5s
+        responseHeaderTimeout: 630s
+        idleConnTimeout: 90s
+    providers:
+      kubernetesIngress:
+        ingressClass: traefik
+      file:
+        filename: /etc/traefik/dynamic.yaml
+        watch: false
+    log:
+      level: INFO
+      format: json
+    global:
+      checkNewVersion: false
+      sendAnonymousUsage: false
+  dynamic.yaml: |
+    http:
+      middlewares:
+        retry:
+          retry:
+            attempts: 2
+            initialInterval: 100ms

@@ -6,14 +6,14 @@ PostgreSQL, and is configured with the same [configuration reference](configurat
 instances run, where they run and what is put in front of them. Pandokos is not ready for production yet (see the
 [README](../../README.md)): every configuration below is for a trial, an evaluation or a pilot.
 
-| | [1. One container](#1-a-single-container) | [2. Docker Compose, one instance](#2-docker-compose-one-instance) | [3. Docker Compose, several instances](#3-docker-compose-several-instances-behind-a-load-balancer) |
-|---|---|---|---|
-| **Instances** | 1 | 1 | 3 in the reference, as many as you add |
-| **Limits** | Counted by the instance | Counted by the instance | Shared by all instances in Valkey (v0.4 or main) |
-| **What you operate** | The container, PostgreSQL, the key-encryption key, the certificates | The same, with the Compose files that create them for you | The same, plus a load balancer (HAProxy or Traefik) and Valkey |
-| **Where state lives** | PostgreSQL; the key-encryption key in a file you keep, or in a key service | PostgreSQL in a volume; the key in `deploy/compose/secrets` | PostgreSQL for everything that is the installation's; Valkey for the limit counters, which it may lose |
-| **For** | Your own platform, an existing database, a first look at the image | The quickest first call, a demonstration, a development host | Trying scale-out and rolling restarts, the shape of a larger installation |
-| **Guide** | [Container](container.md) | [Compose](compose.md) | [Several instances](replicas.md), [load balancer](load-balancer.md) |
+| | [1. One container](#1-a-single-container) | [2. Docker Compose, one instance](#2-docker-compose-one-instance) | [3. Docker Compose, several instances](#3-docker-compose-several-instances-behind-a-load-balancer) | [4. Kubernetes](#4-kubernetes) |
+|---|---|---|---|---|
+| **Instances** | 1 | 1 | 3 in the reference, as many as you add | 3 in the reference, as many as you add | Per role: two gateways, one administration process and one worker by default, as many as you set |
+| **Limits** | Counted by the instance | Counted by the instance | Shared by all instances in Valkey (v0.4 or main) | Shared by all instances in Valkey (v0.4 or main) | Shared in Valkey; a worker loads the period counters from the ledger |
+| **What you operate** | The container, PostgreSQL, the key-encryption key, the certificates | The same, with the Compose files that create them for you | The same, plus a load balancer (HAProxy or Traefik) and Valkey | The same, plus a load balancer (HAProxy or Traefik) and Valkey | The same, plus a cluster, an ingress controller, the Secrets and the Helm chart; PostgreSQL and Valkey stay outside it |
+| **Where state lives** | PostgreSQL; the key-encryption key in a file you keep, or in a key service | PostgreSQL in a volume; the key in `deploy/compose/secrets` | PostgreSQL for everything that is the installation's; Valkey for the limit counters, which it may lose | PostgreSQL for everything that is the installation's; Valkey for the limit counters, which it may lose | The same, with the secrets in Kubernetes Secrets you create |
+| **For** | Your own platform, an existing database, a first look at the image | The quickest first call, a demonstration, a development host | Trying scale-out and rolling restarts, the shape of a larger installation | Trying scale-out and rolling restarts, the shape of a larger installation | An installation on a cluster, with separate processes for the three roles and rolling updates |
+| **Guide** | [Container](container.md) | [Compose](compose.md) | [Several instances](replicas.md), [load balancer](load-balancer.md) | [Several instances](replicas.md), [load balancer](load-balancer.md) | [Kubernetes](kubernetes.md) |
 
 Whatever you choose, read the [database guide](database.md) for the roles and the schema, the
 [vault guide](vault.md) for the key-encryption key (keep a copy of it apart from the database backups), and the
@@ -96,7 +96,24 @@ move from one instance to several are in the [guide to several instances](replic
 [guide](load-balancer.md). The reference is one host and one Valkey without persistence: use it to learn the shape, then
 carry the requirements to your own platform.
 
-## 4. For developers: build and run from source
+## 4. Kubernetes
+
+**When.** You run a cluster and want the controller, not an operator with a script, to roll the instances, and you
+want the three roles (gateway, administration, worker) as separate processes with their own database credentials,
+or the identical replicas of the previous section as one Deployment.
+
+**What it gives.** The Helm chart in `deploy/helm/pandokos` renders the Deployments, the Services, optional Ingress
+objects, the migration job, network policies, disruption budgets and, on request, a ServiceMonitor. It creates no
+Secret: every secret is one you created and named in the values, and each pod mounts only the secrets of its role.
+`topology: split` (the default) runs `serve --role gateway`, `serve --role admin` and `serve --role worker` as three
+Deployments; `topology: single` runs `serve` with every role, as in the previous configuration.
+
+**What you need.** Kubernetes 1.35, 1.36 or 1.37, Helm 3 or 4, PostgreSQL 16 to 19 and Valkey 8 or 9 outside the
+chart, an ingress controller that meets the [ten requirements](load-balancer.md#1-the-ten-requirements), and the
+Secrets of the [Kubernetes guide](kubernetes.md#3-secrets). The chart is not published in a registry yet: install it
+from a checkout of the repository. Everything else is in the [Kubernetes guide](kubernetes.md).
+
+## 5. For developers: build and run from source
 
 This section is for **development and evaluation**: reading the code, changing it, or running it against a throwaway
 database. It is not a supported way to deploy Pandokos. Releases publish the container image only, not binaries for a

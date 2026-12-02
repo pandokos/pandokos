@@ -12,6 +12,7 @@ import (
 
 	"github.com/pandokos/pandokos/test/instance"
 	"github.com/pandokos/pandokos/test/testutil"
+	"github.com/pandokos/pandokos/test/traffic"
 	"github.com/pandokos/pandokos/test/valkeytest"
 )
 
@@ -38,14 +39,14 @@ func TestUpgradeToReplicas(t *testing.T) {
 		}
 		return "http://" + addrs[int(next.Add(1))%len(addrs)]
 	}
-	tr := NewTraffic(url)
+	tr := traffic.NewTraffic(url)
 	tr.Start(w.clients()...)
 	started := time.Now()
 
 	testutil.Eventually(t, 60*time.Second, "the previous release to refuse b's quota", func() bool {
 		var refusedB int
 		for _, o := range tr.Outcomes() {
-			if o.Class == Quota && o.Tenant == "b" {
+			if o.Class == traffic.Quota && o.Tenant == "b" {
 				refusedB++
 			}
 		}
@@ -71,22 +72,22 @@ func TestUpgradeToReplicas(t *testing.T) {
 
 	testutil.Eventually(t, 120*time.Second, "tenant a's quota to be reached on the replicas", func() bool {
 		for _, o := range tr.Outcomes() {
-			if o.Tenant == "a" && o.Class == Quota && o.Started.After(proc.NewReady) {
+			if o.Tenant == "a" && o.Class == traffic.Quota && o.Started.After(proc.NewReady) {
 				return true
 			}
 		}
 		return false
 	})
 	time.Sleep(500 * time.Millisecond)
-	outcomes := Correlate(tr.Stop(), w.up)
+	outcomes := traffic.Correlate(tr.Stop(), w.up)
 
 	t.Run("every call ended in an acceptable way", func(t *testing.T) {
-		counts := map[Class]int{}
+		counts := map[traffic.Class]int{}
 		for _, o := range outcomes {
 			counts[o.Class]++
 			switch o.Class {
-			case Complete, Quota:
-			case NoAnswer, Draining:
+			case traffic.Complete, traffic.Quota:
+			case traffic.NoAnswer, traffic.Draining:
 				if o.Ended.Before(proc.StopSent) || o.Started.After(proc.NewReady) {
 					t.Errorf("a call of tenant %s (%s) got no answer (%s) at %v, outside the interval without service", o.Tenant, o.Kind, o.Error, o.Started.Sub(started))
 				}
@@ -94,7 +95,7 @@ func TestUpgradeToReplicas(t *testing.T) {
 				t.Errorf("a call of tenant %s (%s) ended as %s (status %d, %s)", o.Tenant, o.Kind, o.Class, o.Status, o.Error)
 			}
 		}
-		if counts[Complete] == 0 || counts[Quota] == 0 {
+		if counts[traffic.Complete] == 0 || counts[traffic.Quota] == 0 {
 			t.Errorf("the outcomes are %v: the test did not exercise answers and refusals", counts)
 		}
 	})
@@ -108,9 +109,9 @@ func TestUpgradeToReplicas(t *testing.T) {
 					continue
 				}
 				switch {
-				case o.Class == Complete:
+				case o.Class == traffic.Complete:
 					admitted++
-				case o.Class == Quota && !o.Started.Before(proc.NewReady):
+				case o.Class == traffic.Quota && !o.Started.Before(proc.NewReady):
 					refusedAfter++
 				}
 			}

@@ -23,7 +23,7 @@ pwhash() { printf '%s' "$(cat "$dir/$1")" | sha256sum | cut -d' ' -f1; }
 (umask 022 && {
     printf 'user default off\n'
     printf 'user pandokos on #%s ~* resetchannels -@all %s\n' "$(pwhash password)" \
-        '+evalsha +eval +script|load +time +info +ping +hello +auth +client|setinfo +client|setname +get +exists +ttl +pttl +set +del +unlink +expire +pexpire +pexpireat +hget +hmget +hgetall +hset +hdel +hlen +hincrby +zadd +zrem +zcard +zrange +zrangebyscore +zremrangebyscore +zscore +sadd +srem +scard +smembers +sismember'
+        '+evalsha +eval +script|load +time +info +ping +hello +auth +client|setinfo +client|setname +get +exists +ttl +pttl +set +del +unlink +expire +pexpire +pexpireat +hget +hmget +hgetall +hset +hdel +hlen +hincrby +zadd +zrem +zcard +zrange +zrangebyscore +zremrangebyscore +zscore +sadd +srem +scard +smembers +sismember +rpush +lpop +blpop +llen'
     printf 'user test-admin on #%s ~* &* +@all\n' "$(pwhash admin_password)"
 } > "$dir/users.acl")
 files="-f test/valkey/compose.yaml"

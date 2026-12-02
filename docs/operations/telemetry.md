@@ -165,7 +165,7 @@ queued beyond the next export. At shutdown the metrics are flushed under the dea
 
 With `telemetry.metrics.prometheus: true`, `GET /metrics` on the administration listener answers in
 the Prometheus text format (version 0.0.4), with the same names as the OTLP path, so that one dashboard
-serves both. It is off by default, and then the path gets the administration API's 404. It is not
+serves both. On the health listener it is served with the bearer token of `listeners.health.metrics_token_file` (the chart sets both). It is off by default, and then the path gets the administration API's 404. It is not
 served on the inference listener, and it is not part of the OpenAPI document. `HEAD` is served as
 `GET`; other methods get 405.
 
@@ -199,6 +199,20 @@ scrape_configs:
     static_configs:
       - targets: ["pandokos.example.net:8081"]
 ```
+
+**On separate processes: the health listener.** A process that has no administration listener (a worker, or a
+gateway run with `--role gateway`) has no `/metrics` there. `listeners.health.address` opens a plain-HTTP listener for
+the platform that starts and watches the process, and with `listeners.health.metrics_token_file` (a file with a
+bearer token of at least 32 bytes) it serves `GET /metrics` on it, with the same text and the same names. The token
+opens `/metrics` and nothing else, so it is the narrow credential for a scraper that the platform key above is not:
+the request must carry `Authorization: Bearer <token>`; without a token file the path answers 404, and a wrong or
+missing token gets `401` with `WWW-Authenticate: Bearer` and the line `authentication failed` (`listener: "health"`).
+The listener is plain HTTP and the token travels in clear: bind it to a private network and allow the scraper only
+(the chart's network policies do, [Kubernetes guide](kubernetes.md#6-probes-the-health-listener-and-the-scrape-token)).
+The administration listener's `/metrics` is unchanged. Each process exports the metric sources of its roles only,
+and every signal carries the resource attribute `pandokos.process.roles` (`gateway,admin,worker` or a subset), so a
+dashboard can tell the processes apart; a process with every role exports exactly the series of before. The four
+instruments of separate roles (M72 to M75) are in the [metrics reference](../reference/metrics.md).
 
 Pandokos writes the format itself, without a Prometheus library: one `# HELP` and `# TYPE` per family,
 counters ending in `_total`, histograms as `_bucket`, `_sum` and `_count`, and `target_info` for the

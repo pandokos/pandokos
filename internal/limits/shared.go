@@ -20,9 +20,13 @@ type SharedOptions struct {
 	Conn     Scripter // required
 	Prefix   string   // "pandokos:1"
 	Instance string   // the process's service.instance.id
-	Logger   *slog.Logger
-	Events   EventSink
-	Horizon  time.Duration
+	// Roles are the roles of the process as letters: "g" (gateway), "w" (worker), "gw"; empty is "gw", a process
+	// with the roles that serve requests and read the ledger (sprint 8.2, section 5.6). The heartbeat publishes
+	// them; only a process with "w" sweeps, and only one with "w" is counted as a worker.
+	Roles   string
+	Logger  *slog.Logger
+	Events  EventSink
+	Horizon time.Duration
 	// Timeout is the wait of reserve, settle and release; background calls get max(1 s, 10 x Timeout).
 	Timeout time.Duration
 	// ConnectTimeout bounds the first contact: every heartbeat until one has succeeded, which may have to dial
@@ -79,6 +83,11 @@ type Shared struct {
 	deferredLen func() int   // how many settles wait for the store (set by the Fallback), for the line at recovery
 	selfInfo    memberInfo   // this instance's own member info, when o.Info has the layout of EncodeMemberInfo
 	selfKnown   bool
+	roles       string       // the roles of the process as the heartbeat publishes them: g, w or gw
+	worker      bool         // the process has the worker role
+	gatewayRole bool         // the process has the gateway role
+	workers     atomic.Int64 // live workers at the last heartbeat
+	workerSeen  atomic.Int32 // 0 before the first heartbeat, 1 when the last saw a worker, 2 when it saw none
 	mismatch    atomic.Int64 // installation settings that differ from another live instance
 
 	expired   atomic.Int64
@@ -97,7 +106,6 @@ type Shared struct {
 	missing    map[counterKey]struct{} // period counters the store said were not loaded
 	loaded     map[counterKey]struct{} // period counters this instance knows the store holds, in this generation
 	offered    map[offerKey]struct{}   // the events this instance offered: not offered again
-	touched    map[tenant.ID]struct{}  // tenants a period limit was served for and the store holds a state of: those this instance folds
 	noState    map[tenant.ID]struct{}  // tenants the last reserve found without a state: Cut says so without asking
 	skewWarned time.Time               // the last warning about the clock
 	skewOff    bool                    // the skew is above the warning threshold: the heartbeat warns
@@ -142,14 +150,19 @@ func NewShared(o SharedOptions) (*Shared, error) {
 	case o.Instance == "":
 		return nil, errors.New("limits: the shared store needs an instance ID")
 	}
+	roles, err := normalizeRoles(o.Roles)
+	if err != nil {
+		return nil, err
+	}
+	o.Roles = roles
 	if o.Horizon <= 0 {
 		o.Horizon = 12*time.Minute + 30*time.Second
 	}
 	if o.Timeout <= 0 {
 		o.Timeout = 100 * time.Millisecond
 	}
-	s := &Shared{o: o, keys: keyspace{prefix: o.Prefix}, scripts: map[string]Script{}, missing: map[counterKey]struct{}{},
-		loaded: map[counterKey]struct{}{}, offered: map[offerKey]struct{}{}, touched: map[tenant.ID]struct{}{}, noState: map[tenant.ID]struct{}{}, cutSeen: map[tenant.ID]int64{}}
+	s := &Shared{o: o, roles: roles, worker: strings.Contains(roles, "w"), gatewayRole: strings.Contains(roles, "g"), keys: keyspace{prefix: o.Prefix}, scripts: map[string]Script{}, missing: map[counterKey]struct{}{},
+		loaded: map[counterKey]struct{}{}, offered: map[offerKey]struct{}{}, noState: map[tenant.ID]struct{}{}, cutSeen: map[tenant.ID]int64{}}
 	for _, name := range ScriptNames() {
 		body, ok := ScriptSource(name)
 		if !ok {
@@ -329,7 +342,7 @@ func (s *Shared) onMode(f func(open bool, outage time.Duration)) {
 // store that accepts but does not answer each probe takes that long and the probes are slower than one a second.
 const heartbeatEvery = 5 * time.Second
 
-// Run sends the heartbeat and sweeps expired reservations every 5 s until ctx is done; while the breaker is open
+// Run sends the heartbeat every 5 s, and sweeps expired reservations when the process has the worker role, until ctx is done; while the breaker is open
 // it sends the heartbeat as a probe, at most once a second, each bounded by the wait of beatWait.
 func (s *Shared) Run(ctx context.Context) {
 	tk := time.NewTicker(time.Second)
@@ -346,7 +359,7 @@ func (s *Shared) Run(ctx context.Context) {
 			if ctx.Err() != nil {
 				return
 			}
-			if s.br.allow() {
+			if s.worker && s.br.allow() {
 				if _, err := s.Sweep(ctx, s.serverNow()); err != nil && ctx.Err() == nil && !errors.Is(err, ErrStoreUnavailable) {
 					s.o.Logger.Warn("limit reservations could not be swept", "error_class", sharedClass(err))
 				}
@@ -382,13 +395,42 @@ func (s *Shared) beatOnce(ctx context.Context) {
 }
 
 // serverNow is the server's clock where the instance cannot read it: the override of the tests, else the
-// instance's own (the sweep tolerates a skew of seconds; the heartbeat measures it).
+// instance's own clock corrected by the skew the last heartbeat estimated (within half its round trip). The
+// deadline of a load request is compared on this clock, by the gateway that writes it and the worker that reads it.
 func (s *Shared) serverNow() time.Time {
 	if s.serverClock != nil {
 		return s.serverClock()
 	}
+	if s.everBeat.Load() {
+		return s.clock().Add(-time.Duration(s.skew.Load()))
+	}
 	return s.clock()
 }
+
+// pushLoad puts a load request on the queue of the workers (the script loadreq). ErrLoadQueueFull when the
+// queue holds loadQueueMax requests.
+func (s *Shared) pushLoad(ctx context.Context, raw []byte) error {
+	rep, err := s.runWithin(ctx, s.background(), "loadreq", []string{s.keys.loadQueue()},
+		[]string{string(raw), strconv.Itoa(loadQueueMax), strconv.FormatInt(loadQueueLife.Milliseconds(), 10)})
+	if err != nil {
+		return err
+	}
+	full, err := decodeLoadPush(rep)
+	if err != nil {
+		return err
+	}
+	if full {
+		return ErrLoadQueueFull
+	}
+	return nil
+}
+
+// The queue of load requests holds at most loadQueueMax requests, and the list lives loadQueueLife after the
+// last push (sprint 8.2, section 5.6).
+const (
+	loadQueueMax  = 1024
+	loadQueueLife = time.Minute
+)
 
 // sharedClass is the class of an error of the store for a log line: never the text of the error.
 func sharedClass(err error) string {
@@ -454,8 +496,8 @@ func (s *Shared) Beat(ctx context.Context) error {
 		reads, cancel = context.WithTimeout(ctx, wait)
 		defer cancel()
 	}
-	keys := []string{s.keys.gen(), s.keys.memSeen(), s.keys.memSafe(), s.keys.memInfo()}
-	args := []string{s.clockArg(), s.o.Instance, strconv.FormatInt(s.safePoint().Unix(), 10), s.o.Info, strconv.FormatInt(s.o.Horizon.Milliseconds(), 10)}
+	keys := []string{s.keys.gen(), s.keys.memSeen(), s.keys.memSafe(), s.keys.memInfo(), s.keys.memRole()}
+	args := []string{s.clockArg(), s.o.Instance, strconv.FormatInt(s.safePoint().Unix(), 10), s.o.Info, strconv.FormatInt(s.o.Horizon.Milliseconds(), 10), s.roles}
 	rep, err := s.call(ctx, wait, true, "heartbeat", "beat", func(ctx context.Context) (Reply, error) {
 		return s.o.Conn.Run(ctx, s.scripts["beat"], keys, args)
 	})
@@ -503,6 +545,7 @@ func (s *Shared) Beat(ctx context.Context) error {
 		s.o.Logger.Warn("clock differs from the counter store", "skew_ms", skew.Milliseconds())
 	}
 	s.members.Store(int64(b.members))
+	s.noteWorkers(b.workers)
 	s.mu.Lock()
 	s.minSafe, s.digests = b.minSafe, b.digests
 	// A different generation, or one the store created while this instance already counted on counters it
@@ -567,7 +610,8 @@ func (s *Shared) checkEviction(ctx context.Context) {
 
 // checkSettings compares the installation settings the other members published with this instance's own
 // (sprint 8.1, section 5.14). It warns, once for each difference set, with the names of the keys and the
-// number of members that differ, never a value; the gauge is the number of keys. It never refuses anything.
+// number of members that differ, never a value; the gauge is the number of keys. Only the keys both members
+// publish are compared. It never refuses anything.
 // A read that is not answered leaves things as they were: while the digests differ, every heartbeat reads again.
 func (s *Shared) checkSettings(ctx context.Context, digests int) {
 	var names []string
@@ -586,14 +630,11 @@ func (s *Shared) checkSettings(ctx context.Context, digests int) {
 			if err != nil {
 				continue // another layout: nothing to compare
 			}
+			// Only the keys both members publish are compared: a member of another minor version publishes a
+			// different set, and a rolling upgrade must not warn for a key one side does not know (sprint 8.2, D-10).
 			diff := false
 			for k, v := range s.selfInfo.fingerprint {
-				if other.fingerprint[k] != v {
-					set[k], diff = struct{}{}, true
-				}
-			}
-			for k := range other.fingerprint {
-				if _, ok := s.selfInfo.fingerprint[k]; !ok {
+				if ov, ok := other.fingerprint[k]; ok && ov != v {
 					set[k], diff = struct{}{}, true
 				}
 			}
@@ -619,7 +660,7 @@ func (s *Shared) checkSettings(ctx context.Context, digests int) {
 
 // Leave removes this instance from the members, at shutdown, after the ledger is flushed.
 func (s *Shared) Leave(ctx context.Context) error {
-	keys := []string{s.keys.gen(), s.keys.memSeen(), s.keys.memSafe(), s.keys.memInfo()}
+	keys := []string{s.keys.gen(), s.keys.memSeen(), s.keys.memSafe(), s.keys.memInfo(), s.keys.memRole()}
 	args := []string{s.clockArg(), s.o.Instance}
 	rep, err := s.call(ctx, s.background(), true, "heartbeat", "leave", func(ctx context.Context) (Reply, error) {
 		return s.o.Conn.Run(ctx, s.scripts["leave"], keys, args)
@@ -628,6 +669,15 @@ func (s *Shared) Leave(ctx context.Context) error {
 		return err
 	}
 	return decodeLeave(rep)
+}
+
+// Ready is the check of a process that has the store without a Fallback (a worker alone): it fails at a clock
+// skew of 60 s or more, as the Fallback's does.
+func (s *Shared) Ready(context.Context) error {
+	if s.skewFar.Load() {
+		return errors.New("the clock differs from the counter store's by a minute or more")
+	}
+	return nil
 }
 
 // Stats returns the counters.
@@ -702,7 +752,6 @@ func (s *Shared) reserve(ctx context.Context, r Request) (Reservation, *Refusal,
 		res.At, res.Expires = out.at, out.expires
 		return res, nil, out.counted, nil
 	case statusRefused:
-		s.touch(res.Limits)
 		l := res.Limits[out.first]
 		s.offerExhausted(res.Limits, out)
 		return Reservation{}, &Refusal{Limit: l, Remaining: out.remaining, RetryAfter: out.retry, Reset: out.reset, OverLimit: out.over}, nil, nil
@@ -743,6 +792,23 @@ func (s *Shared) noteMissing(ls []Limit, idx []int) {
 	}
 }
 
+// markMissing remembers the period counters of ls as not loaded after a load for them failed, so that Missing
+// returns them and the request goes on without those limits only (sprint 8.2, section 5.6 point 4).
+func (s *Shared) markMissing(ls []Limit) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.missing) > maxMissing {
+		clear(s.missing)
+	}
+	for _, l := range ls {
+		if isPeriod(l.Metric) {
+			k := keyOf(l)
+			s.missing[k] = struct{}{}
+			delete(s.loaded, k)
+		}
+	}
+}
+
 // noteLoaded remembers that the store holds the period counters of ls: a reservation was just counted in them.
 func (s *Shared) noteLoaded(ls []Limit) {
 	period := false
@@ -764,7 +830,6 @@ func (s *Shared) noteLoaded(ls []Limit) {
 			s.loaded[k] = struct{}{}
 		}
 	}
-	s.touchLocked(ls[0].Tenant)
 }
 
 // Settle replaces the reservation by actual and frees the slot.
@@ -830,4 +895,81 @@ func (s *Shared) Missing(ls []Limit) []Limit {
 		}
 	}
 	return out
+}
+
+// Workers is the number of live workers the last heartbeat reported: the members whose roles have the worker
+// role and that beat within three heartbeats, the caller included. Zero before the first heartbeat, and while
+// the last heartbeat Run sent has failed.
+func (s *Shared) Workers() int {
+	if s.heartbeat.Load() == 2 {
+		return 0
+	}
+	return int(s.workers.Load())
+}
+
+// normalizeRoles returns the letters of the roles in the order the store publishes them, "gw" for none.
+func normalizeRoles(r string) (string, error) {
+	if r == "" {
+		return "gw", nil
+	}
+	var g, w bool
+	for _, c := range r {
+		switch c {
+		case 'g':
+			g = true
+		case 'w':
+			w = true
+		default:
+			return "", fmt.Errorf("limits: the roles of the shared store are g, w or gw, not %q", r)
+		}
+	}
+	switch {
+	case g && w:
+		return "gw", nil
+	case g:
+		return "g", nil
+	}
+	return "w", nil
+}
+
+// noteWorkers records the workers the heartbeat counted and, on a gateway, writes the line at each change:
+// once when none is running, once when one is seen again (sprint 8.2, section 5.6).
+func (s *Shared) noteWorkers(n int) {
+	s.workers.Store(int64(n))
+	if !s.gatewayRole || s.worker {
+		return
+	}
+	next := int32(1)
+	if n == 0 {
+		next = 2
+	}
+	prev := s.workerSeen.Swap(next)
+	switch {
+	case next == 2 && prev != 2:
+		s.o.Logger.Warn("no worker is running", "workers", 0)
+	case next == 1 && prev == 2:
+		s.o.Logger.Info("worker seen", "workers", n)
+	}
+}
+
+// Recheck asks the store again which of the period limits still need a load, ignoring this instance's memo
+// of the counters it found missing: a worker may have installed them since.
+func (s *Shared) Recheck(ctx context.Context, ls []Limit) ([]Limit, error) {
+	s.mu.Lock()
+	for _, l := range ls {
+		delete(s.missing, keyOf(l))
+	}
+	s.mu.Unlock()
+	return s.NeedsLoad(ctx, ls)
+}
+
+// forgetLoaded drops what this instance remembers of the counters of ls being loaded, so that the next
+// NeedsLoad asks the store: a worker serving a request does not trust its own memory of what it installed, which
+// the store may have lost (a state that expired) without the worker being told.
+func (s *Shared) forgetLoaded(ls []Limit) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, l := range ls {
+		delete(s.loaded, keyOf(l))
+	}
 }

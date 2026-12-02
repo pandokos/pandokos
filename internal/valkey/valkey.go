@@ -189,6 +189,44 @@ func (c *Client) Do(ctx context.Context, cmd ...string) (Reply, error) {
 	return convert(&m), nil
 }
 
+// BlockingPop removes and returns the head of the list at key (BLPOP), waiting up to wait for one. ok is
+// false when the wait ended with the list empty. The library sends a blocking command on a connection of
+// its own pool, so the pipelined connection of Run and Do is never held by it. The deadline is the wait
+// plus Options.Timeout, or the context's if that is earlier.
+func (c *Client) BlockingPop(ctx context.Context, key string, wait time.Duration) (value string, ok bool, err error) {
+	if wait < 0 {
+		wait = 0
+	}
+	if c.opts.Timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, wait+c.opts.Timeout)
+		defer cancel()
+	}
+	lib, err := c.get(ctx)
+	if err != nil {
+		return "", false, err
+	}
+	m, err := lib.Do(ctx, lib.B().Blpop().Key(key).Timeout(wait.Seconds()).Build()).ToMessage()
+	if libvalkey.IsValkeyNil(err) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, wrap("blocking pop", err)
+	}
+	if m.IsNil() {
+		return "", false, nil
+	}
+	a, err := m.ToArray()
+	if err != nil || len(a) != 2 {
+		return "", false, wrap("blocking pop", errors.New("unexpected reply"))
+	}
+	v, err := a[1].ToString()
+	if err != nil {
+		return "", false, wrap("blocking pop", err)
+	}
+	return v, true, nil
+}
+
 func convert(m *libvalkey.ValkeyMessage) Reply {
 	switch {
 	case m.IsNil():

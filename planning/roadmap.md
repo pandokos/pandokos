@@ -86,7 +86,7 @@ flowchart LR
 | | **v0.4.0 — Scale-out and providers** | | |
 | **8** | **[Scale-out and deployment](epics/08-scale-out/epic.md)** | | |
 | 8.1 | Shared counters | Valkey counter store; replicas behind a load balancer in Compose (HAProxy and Traefik); consistency tests; [replicas guide](../docs/operations/replicas.md) | done |
-| 8.2 | Kubernetes and split roles | Helm chart; gateway, admin and worker as separate deployments; the mechanism of rolling minor upgrades and the rolling traffic test; which role loads period counters from the ledger and which folds and sweeps | |
+| 8.2 | Kubernetes and split roles | Helm chart; gateway, admin and worker as separate deployments; the mechanism of rolling minor upgrades and the rolling traffic test; which role loads period counters from the ledger and which folds and sweeps; [Kubernetes guide](../docs/operations/kubernetes.md) | done |
 | **9** | **[More providers](epics/09-more-providers/epic.md)** | | |
 | 9.1 | Gemini | The Gemini family and the unified OpenAI-compatible endpoint | |
 | 9.2 | Azure OpenAI | The Azure variant and tenant-supplied endpoints under host patterns | |

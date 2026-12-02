@@ -1,0 +1,51 @@
+# One Traefik on each node, on the host's port 80 (the cluster has one node; the suite reaches it through the
+# Service).
+apiVersion: apps/v1
+kind: DaemonSet
+metadata: {name: traefik, namespace: traefik}
+spec:
+  selector: {matchLabels: {app: traefik}}
+  updateStrategy: {type: RollingUpdate, rollingUpdate: {maxUnavailable: 1}}
+  template:
+    metadata: {labels: {app: traefik}}
+    spec:
+      serviceAccountName: traefik
+      # 7: the grace period covers the accept grace (5 s) and the drain (45 s).
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      tolerations:
+        - {key: node-role.kubernetes.io/control-plane, operator: Exists, effect: NoSchedule}
+      containers:
+        - name: traefik
+          image: "%s" # Cluster.Ingress puts the image the Compose reference pins
+          args: [--configFile=/etc/traefik/traefik.yaml]
+          ports:
+            - {name: web, containerPort: 8000, hostPort: 80}
+            - {name: ping, containerPort: 8081}
+          readinessProbe:
+            httpGet: {path: /ping, port: ping}
+            periodSeconds: 2
+          livenessProbe:
+            httpGet: {path: /ping, port: ping}
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: config, mountPath: /etc/traefik, readOnly: true}
+      volumes:
+        - name: config
+          configMap: {name: traefik}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: traefik, namespace: traefik}
+spec:
+  selector: {app: traefik}
+  ports:
+    - {name: web, port: 80, targetPort: web}

@@ -6,7 +6,7 @@ one of the [architecture overview](../architecture/overview.md#9-failure-behavio
 verify that a request is allowed, or cannot open the credential, it does not forward it.** Failing closed is
 the default; the exceptions are named and configured (`limits.on_store_failure`).
 
-Section 1a is the counter store and section 6a is the inventory of the worker's jobs with several instances ([replicas guide](../operations/replicas.md)). A repository test (T-R80) keeps this page true: every dependency and every job of the worker has a row, and
+Section 1a is the counter store, section 6a is the inventory of the worker's jobs with several instances and section 5b is what happens when a role is not running ([replicas guide](../operations/replicas.md#11-roles)). A repository test (T-R80) keeps this page true: every dependency and every job of the worker has a row, and
 every test, log line, instrument and configuration key a row cites exists. Failure injection for every
 dependency as a suite, and published figures, are sprint 10.1; the restore is drilled ([record](../operations/restore-drill-2026-11.md)). Log lines are in
 the [log reference](logs.md), instruments in the [metrics reference](metrics.md).
@@ -124,6 +124,30 @@ Token keys of a registered issuer, and the sign-in of people through OpenID Conn
 |---|---|---|---|---|---|---|
 | Event destination | Nothing: no request waits for a destination, and a failing one delays no other destination | Events wait in the log, in order, while the receiver is down (nothing is lost within `events.retention`); an event that failed `events.delivery.max_attempts` times is parked as a dead letter and the next one is tried; beyond the retention an undelivered event is removed and counted | `event deliveries failing` | `pandokos.events.deliveries`, `pandokos.events.dead_letters`, `pandokos.events.expired`, `pandokos.events.lag`, `pandokos.events.destinations` | The receiver answers again: the queue flows at its cursor; dead letters are replayed (`replayEventDeadLetters`), a destination is rewound | `TestEventsReceiverDown`, `TestRelayCrashMidDelivery` |
 
+## 5b. Separate roles
+
+With `serve --role` ([replicas guide](../operations/replicas.md#11-roles), [ADR 0081](../adr/0081-separate-roles-what-each-process-opens-the-role-of-every-job-the-worker-loads-the-counters.md))
+each role is a process of its own and can be missing while the others run. A process with every role does not have
+these rows: its worker is its own. The rows say what the **other** roles do, in the order of the roles.
+
+| Part | The caller gets | Kept or lost | Log line | Instrument | Recovers | Test |
+|---|---|---|---|---|---|---|
+| Gateway not running | The inference API is gone; the administration API and the worker are unaffected | Nothing is lost that was acknowledged; a request in flight at a crash is not recorded (section 6, ledger writer) | none from the missing process | `pandokos.limits.workers` is unaffected | A new process; a gateway needs a worker only at start (below) | `TestSplitStop`, `TestSplitProcessesServe` |
+| Administration not running | The administration API and the console are gone; the inference API serves with the caches it holds and the keys it already accepted (a key revoked meanwhile is refused from the next notification, which the gateway hears from the database) | Sessions are not purged; the bootstrap-key warning is not logged; no key version is activated | none from the missing process | none | A new process: the purge catches up, an activation happens at its start | `TestJobsRunInTheirProcess`, `TestAdminOwnKeyCache` |
+| Worker not running: counters in the store | Exactly as before: reserve and settle need no worker | Nothing | none | `pandokos.limits.workers` at 0 | A worker joins | `TestNoWorkerRunning` |
+| Worker not running: a request that needs a load | `refuse`: 503 `unavailable` at once (in under 200 ms) once the last heartbeat has reported no live worker, after up to 5 s while one still seems to run; `allow`: admitted `unverified` without the period limits that could not be loaded, rate and concurrency enforced | Nothing: the request is not forwarded under `refuse`; under `allow` it is in the ledger | `no worker is running` (once), `limit counters unavailable` (the class of the failure is no_worker or load_timeout) | `pandokos.limits.workers`, `pandokos.limits.load.duration` | A worker joins: `worker seen`; the next request loads | `TestNoWorkerRunning`, `TestRemoteEnsureNoWorker`, `TestRemoteEnsureTimeout`, `TestLimitsWithoutWorker` |
+| Worker not running: folds, rebases, sweeps | Nothing | Counters keep counting reservations and settles and are not corrected against the ledger; expired reservations of a crashed gateway are not returned (counters too high, the safe direction); every active counter keeps one more live minute per minute | none | none | The first worker that runs folds every tenant of the index | `TestNoWorkerRunning`, `TestPeriodTenantIndex` |
+| Worker not running: its other jobs | Nothing: rollups, retention, deletions, re-wraps, event deliveries and the price refresh wait | Events stay in the log and are delivered when a worker returns | as in section 6 | as in section 6 | A worker returns | `TestJobsRunInTheirProcess` |
+| No worker at the start of a gateway under `refuse` | The gateway is not ready: `/readyz` answers 503 with the check `counter-loader` and the process logs `waiting for a worker` every 30 s; with `allow` it is ready at once. Once a worker has been seen the gate never closes again | Nothing | `waiting for a worker` | none | A worker joins | `TestGatewayWaitsForWorker` |
+| Worker running, counter store unreachable | The rows of section 1a apply; a worker waits (it has no fallback) and loads nothing until the store answers | Nothing | as in section 1a | as in section 1a | The store answers | `TestFallbackAllow` |
+| Load queue full | `refuse`: 503 `unavailable`; `allow`: unverified (the request is not pushed) | Nothing | `limit counters unavailable` (the class of the failure is load_queue_full) | `pandokos.limits.load.duration` (`queue_full`) | The workers drain the queue | `TestLoadQueue` |
+| A schema ahead of the binary | Nothing: a process whose binary the migrations allow stays ready | Nothing | `schema ahead of this binary` | `pandokos.database.schema.versions_ahead` | The process is replaced by the new binary; a migration that does not allow the binary makes its `/readyz` answer 503 | `TestRollingUpgradeWithTraffic`, `TestAcceptNewerSchema`, `TestIncompatibleNextIsRefused` |
+
+Tests that need processes of their own (T-1243 to T-1253 for the roles, T-1262 to T-1264 for the schema) run in
+`test/topology` and `test/upgrade`; a Kubernetes cluster runs the chart's rolling upgrade and its refusal of an upgrade
+that cannot roll (T-1280, T-1281). The log lines are in the [log reference](logs.md), the instruments in the
+[metrics reference](metrics.md).
+
 ## 6. The jobs of the worker
 
 Each job runs in the worker role, per tenant in the tenant's own session; a failing tenant does not stop the
@@ -146,25 +170,31 @@ others; each is tried again at its next tick.
 
 ## 6a. The jobs of the worker with several instances
 
-Identical replicas each run every role; there is no roles key. Every goroutine `serve` starts is a row here, with
-what makes `N` instances leave the rows one instance leaves.
+Every goroutine `serve` starts is registered with `process.run(role, name, fn)` and is a row here, with the role
+that starts it and what makes `N` instances leave the rows one instance leaves. A process starts exactly the jobs of
+its roles (`serve --role`); a process without the flag has the three roles and starts them all.
 
-| Job | With several instances | Test |
-|---|---|---|
-| Ledger writer | One buffer per instance; rows are inserted, never updated; a request has one record, written by the instance that served it | `TestShutdownRecordsEverything`, `TestLimitsAsOneInstance` |
-| Partitions | The function takes a transaction advisory lock and creates a partition only if it does not exist | `TestPartitionerTwoInstances` |
-| Usage rollup | A state row per tenant is locked for the pass | `TestRollupAtomicAndConcurrent` |
-| Retention (usage, audit) | Deletes by range inside definer functions that lock the chain's anchor; a second run finds nothing | `TestRetentionTwoInstances` |
-| Tenant deletion | The `tenant_deletion` row is locked for each step; a step is idempotent | `TestDeleterTwoInstances`, `TestDeleterCrashResume` |
-| Re-wrap | The data keys are locked `FOR UPDATE` per tenant; a re-wrapped key no longer matches; each instance asks the key service for itself | `TestRewrapTwoInstances`, `TestRewrapAcrossProviders` |
-| Event relay | Leases per destination, `SKIP LOCKED`, the cursor moved in the delivery's transaction; each instance opens the signing secrets through its own cache of keys from the key service | `TestRelayTwoWorkers`, `TestRelayCrashMidDelivery`, `TestRelayUnwrapCache` |
-| Event retention | Deletes by age; a second run finds nothing | `TestJanitorTwoInstances` |
-| Price refresh | The import takes a transaction advisory lock and, under it, repeats the test that skips a run: at start, an import of the same digest or a newer file or remote import exists; at a refresh, a remote import younger than half the interval exists. The test before the download is only a shortcut | `TestRefreshTwoInstances` |
-| Purge of sessions | Deletes by expiry; a second run finds nothing | `TestPurgeTwoInstances` |
-| Unlimited-traffic audit | One row per tenant and day by a unique key | `TestUnlimitedAuditorTwoInstances` |
-| Limit events | One row per rule, period, kind and percent by a unique key | `TestSharedEvents` |
-| Limit reconciler | Loading leaves an existing counter alone and never installs behind the tenant's cut; the fold and the rebase are compare-and-set per counter, under a lease per tenant | `TestSharedInstallRace`, `TestSharedFoldOnce`, `TestSharedRebase` |
-| Sweep of expired reservations | A lease; settling is idempotent by reservation ID | `TestSharedExpiry` |
-| Notification listener | Per instance by design: each hears every notification | `TestRevocationAcrossReplicas`, `TestCacheInvalidationAcrossReplicas` |
-| Key service token renewal | Per instance: each holds its own token | none needed (each instance holds its own token) |
-| Bootstrap-key warning | Read-only; each instance logs | none needed (stated) |
+| Job | Role | With several instances | Test |
+|---|---|---|---|
+| Ledger writer | gateway | One buffer per instance; rows are inserted, never updated; a request has one record, written by the instance that served it | `TestShutdownRecordsEverything`, `TestLimitsAsOneInstance` |
+| Partitions | worker | The function takes a transaction advisory lock and creates a partition only if it does not exist | `TestPartitionerTwoInstances` |
+| Usage rollup | worker | A state row per tenant is locked for the pass | `TestRollupAtomicAndConcurrent` |
+| Retention (usage, audit) | worker | Deletes by range inside definer functions that lock the chain's anchor; a second run finds nothing | `TestRetentionTwoInstances` |
+| Tenant deletion | worker | The `tenant_deletion` row is locked for each step; a step is idempotent | `TestDeleterTwoInstances`, `TestDeleterCrashResume` |
+| Re-wrap | worker | The data keys are locked `FOR UPDATE` per tenant; a re-wrapped key no longer matches; each instance asks the key service for itself | `TestRewrapTwoInstances`, `TestRewrapAcrossProviders` |
+| Event relay | worker | Leases per destination, `SKIP LOCKED`, the cursor moved in the delivery's transaction; each instance opens the signing secrets through its own cache of keys from the key service | `TestRelayTwoWorkers`, `TestRelayCrashMidDelivery`, `TestRelayUnwrapCache` |
+| Event retention | worker | Deletes by age; a second run finds nothing | `TestJanitorTwoInstances` |
+| Price refresh | worker | The import takes a transaction advisory lock and, under it, repeats the test that skips a run: at start, an import of the same digest or a newer file or remote import exists; at a refresh, a remote import younger than half the interval exists. The test before the download is only a shortcut | `TestRefreshTwoInstances` |
+| Purge of sessions | admin | Deletes by expiry; a second run finds nothing | `TestPurgeTwoInstances` |
+| Unlimited-traffic audit | gateway | One row per tenant and day by a unique key | `TestUnlimitedAuditorTwoInstances` |
+| Limit events | gateway | One row per rule, period, kind and percent by a unique key | `TestSharedEvents` |
+| Limit reconciler | worker | Loading leaves an existing counter alone and never installs behind the tenant's cut; the fold and the rebase are compare-and-set per counter, under a lease per tenant | `TestSharedInstallRace`, `TestSharedFoldOnce`, `TestSharedRebase` |
+| Counter load server | worker | Serves the requests of the load queue: a request served twice (two workers, or the gateway's second push) leaves an existing counter alone; an expired or malformed request is dropped | `TestLoadServerTwoWorkers`, `TestLoadServerDrops` |
+| Sweep of expired reservations | worker | A lease; settling is idempotent by reservation ID | `TestSharedExpiry` |
+| In-process counters (`limits.store.kind: memory`): sweep | gateway | Per instance by design: the counters live in the process that reserved them | `TestExpiry` |
+| Counter store: heartbeat and member registry | gateway, worker | Each connected process registers itself; the registry holds one row per instance, expired by age | `TestHeartbeatWait`, `TestMembersAPI` |
+| Counter store fallback: deferred settles, per-instance counters when degraded | gateway | Per instance by design: it holds what this instance could not settle | `TestFallbackAllow` |
+| Notification listener | gateway | Per instance by design: each hears every notification | `TestRevocationAcrossReplicas`, `TestCacheInvalidationAcrossReplicas` |
+| Key service token renewal | every role | Per instance: each holds its own token | none needed (each instance holds its own token) |
+| Schema watch | every role | Per instance: each looks at the ledger by itself, every 5 seconds | `TestRollingUpgradeWithTraffic` |
+| Bootstrap-key warning | admin | Read-only; each instance logs | none needed (stated) |

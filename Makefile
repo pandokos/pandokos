@@ -17,7 +17,7 @@ DBENV = set -a; if [ -z "$$PANDOKOS_TEST_DATABASE_URL" ] && [ -f local/testdb/en
 # Loads local/testvalkey/env (written by make valkey-up) unless the variable is already set.
 VKENV = set -a; if [ -z "$$PANDOKOS_TEST_VALKEY_ADDR" ] && [ -f local/testvalkey/env ]; then . ./local/testvalkey/env; fi; set +a;
 
-.PHONY: help build test test-sdk test-sdk-python sdk-python-env test-sdk-ts test-compose test-container test-browser fuzz bench fmt fmt-check vet lint tidy vuln image check clean db-up db-down valkey-up valkey-down test-sentinel idp-up idp-down test-idp transit-up transit-down test-transit test-nodb previous-binary test-upgrade test-drill migrations-sum generate generate-check secrets
+.PHONY: help build test test-sdk test-sdk-python sdk-python-env test-sdk-ts test-compose test-container test-browser fuzz bench fmt fmt-check vet lint tidy vuln image check clean db-up db-down valkey-up valkey-down test-sentinel idp-up idp-down test-idp transit-up transit-down test-transit test-nodb previous-binary test-upgrade test-drill chart-tools chart-lint test-kind next-binary next-image migrations-sum generate generate-check secrets
 
 help: ## Show the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/'
@@ -100,6 +100,38 @@ previous-binary: ## Build the previous release named by test/upgrade/PREVIOUS in
 test-upgrade: ## Upgrade from the previous release, with traffic (needs make db-up and make previous-binary)
 	@$(DBENV) $(VKENV) go test -tags upgrade -count=1 -timeout 20m ./test/upgrade/...
 
+chart-tools: ## Download the chart and cluster tools pinned in test/kind/tools.lock into local/tools (checksums verified)
+	sh test/kind/tools.sh
+
+chart-lint: ## Render and lint tests of the Helm chart with Helm 4 and with Helm 3 (needs make chart-tools)
+	PATH="$(CURDIR)/local/tools:$$PATH" PANDOKOS_CHART_HELM=helm go test -tags chart -count=1 ./test/chart/...
+	PATH="$(CURDIR)/local/tools:$$PATH" PANDOKOS_CHART_HELM=helm3 go test -tags chart -count=1 ./test/chart/...
+
+test-kind: ## Cluster suite on kind (K8S=oldest|newest, default newest): needs make chart-tools and the PANDOKOS_TEST_IMAGE* images (make image next-image)
+	PATH="$(CURDIR)/local/tools:$$PATH" PANDOKOS_TEST_K8S=$(or $(K8S),newest) go test -tags kind -count=1 -timeout 60m ./test/kind/...
+
+next-binary: ## Build this tree plus one synthetic migration into local/next/pandokos (NEXT=incompatible: local/next-incompatible)
+	@set -eu; \
+	case "$(or $(NEXT),compatible)" in \
+	  compatible) dir=local/next; bump=0; rm -rf local/next/src local/next/pandokos ;; \
+	  incompatible) dir=local/next-incompatible; bump=1; rm -rf local/next-incompatible/src local/next-incompatible/pandokos ;; \
+	  *) echo "NEXT must be compatible or incompatible"; exit 1 ;; \
+	esac; \
+	mkdir -p "$$dir/src"; \
+	cp -r cmd internal go.mod go.sum Dockerfile "$$dir/src/"; \
+	sqld="$$dir/src/internal/store/migrations/sql"; \
+	n=$$(ls "$$sqld" | sed -n 's/^\([0-9][0-9]*\)_.*/\1/p' | sort -n | tail -1 | sed 's/^0*//'); \
+	next=$$(printf '%04d' $$((n + 1))); from=$$((n + bump)); \
+	{ printf -- '-- pandokos:compatible-from %s\n' "$$from"; cat test/upgrade/next/probe.sql; } > "$$sqld/$${next}_next_probe.sql"; \
+	( cd "$$sqld" && for f in *.sql; do printf '%s %s\n' "$$f" "$$(sha256sum "$$f" | cut -d' ' -f1)"; done > ../migrations.sum ); \
+	( cd "$$dir/src" && CGO_ENABLED=0 go build -trimpath \
+	  -ldflags "-s -w -buildid= -X $(PKG)/internal/buildinfo.Version=next -X $(PKG)/internal/buildinfo.Commit=$(COMMIT)" \
+	  -o ../pandokos ./cmd/pandokos )
+
+next-image: ## Build the images of the two next-schema builds (after make next-binary and make next-binary NEXT=incompatible)
+	docker build --build-arg VERSION=next -t pandokos:ci-next local/next/src
+	docker build --build-arg VERSION=next -t pandokos:ci-next-incompatible local/next-incompatible/src
+
 test-drill: ## The restore drill: starts and destroys its own PostgreSQL and key service (needs Docker)
 	go test -tags drill -count=1 -timeout 30m -parallel 4 ./test/drill/...
 
@@ -139,6 +171,7 @@ fuzz: ## Run each fuzz target for FUZZTIME
 	go test ./internal/authz/ -run '^$$' -fuzz '^FuzzEffective$$' -fuzztime $(FUZZTIME)
 	go test ./internal/vault/ -run '^$$' -fuzz '^FuzzTransitAnswer$$' -fuzztime $(FUZZTIME)
 	go test ./internal/limits/ -run '^$$' -fuzz '^FuzzDecodeStoreReply$$' -fuzztime $(FUZZTIME)
+	go test ./internal/limits/ -run '^$$' -fuzz '^FuzzDecodeLoadRequest$$' -fuzztime $(FUZZTIME)
 	go test ./internal/jwks/ -run '^$$' -fuzz '^FuzzParseKeySet$$' -fuzztime $(FUZZTIME)
 	go test ./internal/jwks/ -run '^$$' -fuzz '^FuzzMetadata$$' -fuzztime $(FUZZTIME)
 	go test ./internal/oidc/ -run '^$$' -fuzz '^FuzzProviderAnswers$$' -fuzztime $(FUZZTIME)

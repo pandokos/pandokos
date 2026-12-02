@@ -2,7 +2,7 @@
 
 How a Pandokos installation moves to a newer version, what is promised, and what is checked before every
 release (OPS-13). Decisions: [ADR 0075](../adr/0075-upgrade-policy-and-the-tested-upgrade.md), with
-[ADR 0026](../adr/0026-schema-migrations.md).
+[ADR 0026](../adr/0026-schema-migrations.md), and [ADR 0082](../adr/0082-rolling-minor-upgrades-the-mechanism.md) for the rolling upgrade.
 
 ## 1. Versions
 
@@ -34,8 +34,9 @@ what makes "any patch" in section 2 true.
 
 ## 4. The procedure of a minor upgrade
 
-A minor upgrade is **stop, migrate, start** (instances of one minor may run together, section 5): there is no window in which two minors run together. The installation
-does not serve between the stop and the start. On the machine of the test (one instance, a local database, small
+A minor upgrade is **stop, migrate, start** unless the release says it rolls (the rolling procedure follows this one;
+the upgrade from v0.3 to v0.4 is stop, migrate, start; instances of one minor may run together, section 5): there is no window in which two minors run together, and
+the installation does not serve between the stop and the start. On the machine of the test (one instance, a local database, small
 data) the interval from the signal to the old instance to the readiness of the new one, with the migration of
 v0.2.0 to v0.3.0 in between, was **1.0 s** (stop 0.6 s, `migrate` 0.1 s, start 0.4 s): labelled indicative, it
 grows with the number of migrations and with the size of what they rewrite.
@@ -68,36 +69,88 @@ grows with the number of migrations and with the size of what they rewrite.
 A Compose installation does the same with `docker compose stop`, a one-off `migrate` container and
 `docker compose up -d` ([container guide](container.md)).
 
+### The rolling procedure
+
+When the release page says that the upgrade rolls (every migration it adds declares that the previous minor's binary
+keeps working, section 5), the installation keeps serving throughout. It needs several instances and a load balancer
+that stops sending to an instance whose `/readyz` fails ([load balancer guide](load-balancer.md)), or a cluster
+([Kubernetes guide](kubernetes.md#9-upgrading)).
+
+1. Steps 1 to 3 above: read, back up, check the configuration with the new binary.
+2. **Migrate while the old instances serve**, with the new binary and the flag that makes the command safe for that:
+   `pandokos migrate --rolling-only`. It applies the pending migrations only if every one of them allows the schema
+   the database has now. Otherwise it applies nothing, logs `migration refused` naming the migration, and exits
+   **3**: this upgrade does not roll, and you stop the instances as in the procedure above. The old instances log
+   `schema ahead of this binary` and stay ready.
+3. **Replace the instances one at a time**: start a new one, wait until its `/readyz` answers 200, stop an old one
+   (it drains). On Kubernetes the Deployments' rolling update does this.
+4. Step 7 above.
+
+The counter layout is shared by the two versions during the roll-out (a minor that changes it says so, section 5), so
+limits hold across it; a test holds that a quota admits exactly its value while the processes are replaced.
+
 ## 5. If you forget to stop an instance
 
-An instance of the old version that is still running when `migrate` runs does not break, but it cannot keep up:
-its `/readyz` turns `503` with the check `not_ready` and a log line that says the schema changed, `/healthz` stays
-`200`, and calls that its caches can still answer are answered (it keeps serving what it already holds, with the
-old code, against a schema it does not know). Stop it. Started again it refuses with `the database schema is
-newer than this binary`. A new binary started on a schema that is not yet migrated refuses with `run "pandokos
-migrate"`. Neither version ever serves a schema it was not built for.
+An instance of the old version that is still running when `migrate` runs does not break, but what it does depends
+on what the migration declares (below). When the migration does **not** allow the old binary, the instance cannot
+keep up: its `/readyz` turns `503` with the check `not_ready` and a log line that says the schema changed,
+`/healthz` stays `200`, and calls that its caches can still answer are answered (it keeps serving what it already
+holds, with the old code, against a schema it does not know). Stop it. Started again it refuses with `the database
+schema is newer than this binary`. A new binary started on a schema that is not yet migrated refuses with `run
+"pandokos migrate"`. No binary ever migrates a schema newer than its own, and none serves a schema its own
+migrations do not allow.
 
 ### Versions that may run together
 
-With several instances ([replicas guide](replicas.md), [ADR 0079](../adr/0079-replicas-behind-a-load-balancer.md)):
+With several instances ([replicas guide](replicas.md), [ADR 0079](../adr/0079-replicas-behind-a-load-balancer.md),
+[ADR 0082](../adr/0082-rolling-minor-upgrades-the-mechanism.md)):
 
 1. **Instances of one minor may run together**, whatever their patches. A patch release has no migration (section 3)
    and, from v0.4, it does not change the **counter layout** (the layout version in the key prefix of the counter
    store) or the contract of a script of the counter store either. So a restart instance by instance, and a patch
    upgrade instance by instance, are supported with replicas: nothing is dropped but what a load balancer retries
    by its own rule. A test runs a rolling restart with traffic.
-2. **A minor upgrade stays stop, migrate, start** in v0.4: the previous release refuses a schema newer than its own,
-   and it has no shared counter store, so its instances would count alone beside the new ones. The upgrade to v0.4
-   of an installation that will run several instances is: stop the instance, migrate, set the `limits.store.*` keys
-   and `shutdown.readiness_delay` identically on every instance, start them all. A test runs that path from the
-   pinned previous release and checks that the counters of the new instances equal the ledger of the old one.
-3. **The rule a rolling minor upgrade will need.** A migration of minor N+1 must leave the schema usable by the
-   binaries of minor N: add, never rename or drop, in the same minor. A binary accepts the schema versions of its
-   own minor and of the next. A minor that changes the counter layout uses a new layout version in the prefix, and
-   during such an upgrade each version counts in its own keys: limits are approximate by a factor of two at most
-   until the old instances are gone, and period counters reload from the ledger. This is the rule, written so that
-   later migrations can be judged against it. **The mechanism** (the binary's acceptance of the next schema, a
-   compatibility test of every migration, the traffic test turned into a rolling one) is sprint 8.2 of the plan.
+2. **The upgrade from v0.3 to v0.4 is stop, migrate, start**: v0.3 refuses a schema newer than its own, and it has no
+   shared counter store, so its instances would count alone beside the new ones. The upgrade to v0.4 of an
+   installation that will run several instances is: stop the instance, migrate, set the `limits.store.*` keys and
+   `shutdown.readiness_delay` identically on every instance, start them all. A test runs that path from the pinned
+   previous release and checks that the counters of the new instances equal the ledger of the old one.
+3. **From v0.4 on, a minor may roll, and the migrations say so.** The rule: a migration that a minor adds must leave
+   the schema usable by the binaries of the previous minor: add, never rename or drop, in the same minor. The
+   mechanism holds it:
+   - **The header.** From migration `0018` on, the first line of a migration file is
+     `-- pandokos:compatible-from <K>`: the lowest schema version a binary may have been built for and still run
+     on a database that has this migration. `K` equal to the migration's own version means only binaries that
+     embed it run on it: that upgrade does not roll. A lower `K` promises that binaries built for schema `K` up to
+     the one before keep working. The migrator records it in the ledger (`schema_migration.compatible_from`, added
+     by migration `0018`; earlier rows are `NULL` and mean "none older"). A migration without the header, or with a
+     `K` outside 1 to its version, fails to load.
+   - **Acceptance.** A binary that finds the database schema newer than its own continues, logs `schema ahead of
+     this binary` (with its own schema version and the database's) and sets the gauge
+     `pandokos_database_schema_versions_ahead`, when every migration beyond its own declares `K` at most its own
+     schema version. One that does not declare it is refused as before (`the database schema is newer than this
+     binary`). `/readyz` applies the same rule each time the ledger grows: an instance stays ready when a
+     compatible migration is applied under it and turns not ready when an incompatible one is. `migrate` itself is
+     strict: a binary never migrates a schema newer than its own.
+   - **`migrate --rolling-only`.** It applies nothing and exits **3** (`migration refused`) when the schema exists
+     and any pending migration has a `K` above the schema version the database has now. The Helm chart runs it on
+     `helm upgrade`, so an upgrade that cannot roll stops before any pod changes.
+   - **How a release says whether it rolls.** Its page has a line for it (the release test reads the headers): an
+     upgrade rolls when every migration it adds declares a `K` below its own version, and does not when one
+     declares its own.
+   - **How a migration is held to its header.** Lint rule L-24 rejects, in a migration with a `K` below its version,
+     the statements an older binary cannot survive (a drop or rename of what an earlier migration created, a type
+     change, `SET NOT NULL`, a new constraint or trigger on an existing table, a `REVOKE`, a changed function
+     signature, a `DELETE`, `UPDATE` or `TRUNCATE` of existing rows), and a test runs the older binary as gateway,
+     administration and worker on the newer schema with traffic and fails on any error. Until the pinned previous
+     release has the mechanism (v0.3 does not), the tests run on a pair built from this tree: the binary against a
+     copy of the tree with one more migration, one that declares the current version and one that declares its own.
+   - **A minor policy.** A repository test holds that a `K` is either the migration's own version or at least the
+     schema version of the release pinned in `test/upgrade/PREVIOUS`: a minor promises one release back.
+
+   A minor that changes the counter layout uses a new layout version in the prefix, and during such an upgrade each
+   version counts in its own keys: limits are approximate by a factor of two at most until the old instances are
+   gone, and period counters reload from the ledger.
 
 ## 6. Going back
 
@@ -107,6 +160,16 @@ guide](backup-and-restore.md)). What was written after the upgrade is lost, as i
 runs this path: a dump taken before `migrate`, restored into an empty database, is served by the old release with
 every credential opening, while the upgraded database is untouched. Going back **within** a minor (a patch) is
 putting the previous binary back.
+
+Going back **inside a rolling window** is a roll-out of the old image, with no restore: the old binary accepts the
+schema it already accepted (`schema ahead of this binary`), and the test of the rolling upgrade ends with it. Two
+things do not come back. The migrations stay applied: the schema is not rolled back, and a later `migrate --rolling-only`
+finds nothing to do. And rows that the new version wrote into columns or tables the old version does not read stay
+where they are, unread by the old version until the new one returns. A change that the old version must not meet
+is not a rolling one: restore, as above. On Kubernetes, `helm rollback` runs no migration job for the old revision
+and rolls the Deployments back ([Kubernetes guide](kubernetes.md#9-upgrading)). A `helm upgrade` to the old image
+(a GitOps revert) does run the job, with the old binary, whose `migrate` is strict: it exits 1 on the longer ledger and
+the upgrade fails at the hook; pass `--set migration.enabled=false` for that upgrade.
 
 ## 7. Formats that leave the installation
 
@@ -136,5 +199,10 @@ reference moves to a new major by a decision, at a minor release and with such a
   (`docs/architecture/threat-model-review-YYYY-MM.md`, short when nothing changed).
 - The release page links that record and the drill record in force, and says when the drill record is the
   previous one.
+- The upgrade tests are green: `TestUpgradeWithTraffic` (stop, migrate, start from the pinned release, or the rolling
+  procedure when the pinned release has the mechanism), `TestOldBinaryOnNewSchema`, `TestRollingUpgradeWithTraffic` and
+  `TestIncompatibleNextIsRefused` on the pair built from the tree (and on the real pair when it exists), and, on a
+  cluster, the rolling upgrade of the chart under traffic and its refusal of an upgrade that cannot roll
+  ([Kubernetes guide](kubernetes.md#9-upgrading)).
 - After a minor is released, `test/upgrade/PREVIOUS` moves to it in the first pull request on `main`, and after
   each of its patch releases to that patch ([CONTRIBUTING](../../CONTRIBUTING.md#releasing)).

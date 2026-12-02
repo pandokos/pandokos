@@ -26,11 +26,13 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `audited` | boolean | Whether the failure was recorded in the audit log. |
 | `auth_method` | string | How Pandokos authenticates to the key service: `token` or `approle`. |
 | `batch_size` | integer | Events read for one destination in one round. |
+| `binary_schema_version` | integer | The schema version this binary was built for: the number of its migrations. |
 | `cache` | string | The cache that was flushed. |
 | `cause` | string | The class of a failure of the vault (`kek_unavailable`, a key-encryption key version the configuration does not provide; `kek_provider_unavailable`, a key service that cannot answer now; `data_key_unwrap`; `kek_replaced`), or the step of the event relay that failed. |
 | `check` | string | The name of a readiness check. |
 | `class` | string | The class of a failed fetch. |
 | `commit` | string | The build commit. |
+| `compatible_from` | integer | The lowest schema version a binary may have been built for and still run on a schema that includes the migration; the migration's own version when it allows only the binaries that embed it. |
 | `config` | object | The configuration of an OpenTelemetry provider, as the SDK reports it; no value of a secret. |
 | `constraint` | string | The name of the database constraint a record broke. |
 | `count` | integer | The number of occurrences since the last line. |
@@ -62,7 +64,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `interval` | string | The configured time between two ticks of a job, as a duration. |
 | `invalid_reason` | string | Why the request was invalid, as a closed word. |
 | `issuer` | string | The issuer URL of a token issuer, in the lines of the key fetch. |
-| `kek_activation` | string | What the start did to the key-encryption key versions: `activated` or `unchanged`. |
+| `kek_activation` | string | What the start did to the key-encryption key versions: `activated` or `unchanged` with the admin role; `not-attempted` or `pending` (the version is not known to the database yet) without it. |
 | `kek_provider` | string | The key provider of the vault. |
 | `kek_unwrap_provider` | string | The key provider that only unwraps, `local` or `transit`; empty when there is none. |
 | `kek_unwrap_versions` | integer | The number of replaced key versions this process can still unwrap. |
@@ -76,7 +78,8 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `limit_events` | integer | Limit events removed by a pass of the event janitor, in total over the installation. |
 | `limit_state` | string | How the limits treated the request: not_evaluated, unlimited, limited or unverified. |
 | `limits_unverified` | boolean | True when a matching limit could not be evaluated. |
-| `listener` | string | The listener: inference or admin. |
+| `listener` | string | The listener: inference, admin or health. |
+| `migration` | string | The migration a line is about, as its file name without extension (`0019_next_probe`). |
 | `max_attempts` | integer | Attempts to deliver an event before it is parked as a dead letter. |
 | `members` | integer | The live instances that share the counter store, or, on `installation settings differ`, the instances whose installation settings differ from this one. |
 | `method` | string | The HTTP method, or OTHER outside the usual set. |
@@ -107,10 +110,11 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `retention` | string | How long events are kept, as a duration. |
 | `rewrapped` | integer | Data keys this process re-wrapped under the active key version before it retired the replaced one. |
 | `role` | string | The database role of the pool. |
+| `roles` | string | The roles of this process, `gateway,admin,worker` or a subset, in that order. |
 | `route` | string | The route of the request, as a template; "unmatched" when no route matched. |
 | `rule` | string | The text of a group rule that was skipped. |
 | `schemaURL` | string | The schema URL of an OpenTelemetry scope. |
-| `schema_version` | integer | The number of migrations applied. |
+| `schema_version` | integer | The number of migrations applied in the database. |
 | `setting` | string | A weak setting of the transit key: `exportable`, `plaintext_backup`, `deletion_allowed`, `auto_rotate` or `root_token`. |
 | `shape` | string | The shape of a claim. |
 | `skew_ms` | integer | This instance's clock minus the counter store's at the last heartbeat, in milliseconds (error within half its round trip). |
@@ -140,8 +144,9 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `usage_reader` | string | failed when the reader of the answer gave up. |
 | `usage_records` | integer | Usage records removed by a retention run, in total over the installation. |
 | `version` | string | The build version. |
+| `waited_seconds` | integer | How long a gateway has waited for its first worker, in seconds. |
 | `warning` | string | The text of a configuration warning; never a value. |
-| `workers` | integer | Destinations the event relay delivers to at once. |
+| `workers` | integer | Destinations the event relay delivers to at once (event relay), or the live workers a gateway sees (the lines about workers). |
 
 ## Telemetry
 
@@ -478,6 +483,50 @@ Fields: `keys`, `members`
 
 Another live instance of the same counter store has other values for installation settings, which are the same for every instance. `keys` names the settings (never their values) and `members` is how many instances differ. During a rolling change of a setting this is expected for a few minutes; otherwise make the settings equal. The instance does not refuse to serve.
 
+Only the keys both members publish are compared: an instance of another minor version publishes a different set, and a rolling upgrade does not raise this line for a setting one side does not know.
+
+### `counter load request dropped`
+
+Level: warn
+Fields: `reason`
+
+A worker took a request to load period counters from the queue of the counter store and did not serve it: `expired` (its deadline, on the store's clock, had passed: the gateway gave up and answered the request already) or `malformed` (it is not a request this version writes). At most one line a minute for each reason. A few of the first are normal after a restart; a steady stream of `malformed` means something other than a gateway writes to the queue.
+
+### `no worker is running`
+
+Level: warn
+Fields: `workers`
+
+On a gateway: the last heartbeat found no live worker (a member with the worker role that beat within 15 seconds). Requests whose counters are in the store are served as before; a request that needs its period counters loaded is refused with 503 (`refuse`) or admitted `unverified` (`allow`) until a worker returns. Written once; `worker seen` follows the return. Start a worker.
+
+### `waiting for a worker`
+
+Level: warn
+Fields: `waited_seconds`
+
+A gateway with `limits.on_store_failure: refuse` and without the worker role is not ready until it has seen a worker: this is the wait, written every 30 seconds. Once a worker was seen the gate does not close again if the worker stops.
+
+### `worker seen`
+
+Level: info
+Fields: `workers`
+
+On a gateway: a live worker is there again after `no worker is running`; `workers` is how many.
+
+### `schema ahead of this binary`
+
+Level: info
+Fields: `role`, `schema_version`, `binary_schema_version`
+
+A process found the database schema newer than the binary's, at start or while it runs (it looks at the ledger every few seconds and at each readiness probe), and accepted it, because every migration beyond the binary's declares (`compatible-from`) that a binary of this schema version may run on it. This is what a rolling upgrade looks like from an old pod: the new version's migration ran while this one still serves. `/readyz` stays 200, and the gauge `pandokos.database.schema.versions_ahead` shows how many versions the schema is ahead. A schema whose migration does not allow this binary is refused instead (`the database schema is newer than this binary`). Needs no action; replace the instance with the new version.
+
+### `migration refused`
+
+Level: error
+Fields: `migration`, `compatible_from`, `schema_version`, `error`
+
+`pandokos migrate --rolling-only` applied nothing and exited with status 3: the first pending migration, `migration`, declares that it needs a binary built for `compatible_from` or a later schema, and the database is at `schema_version`. Binaries of the current schema cannot run beside it, so the upgrade cannot roll: stop the instances, run `pandokos migrate` without the flag, start the new version.
+
 ### `no user with a platform role exists`
 
 Level: warn
@@ -502,9 +551,9 @@ The count of open sessions, read for the metric `pandokos.sessions.open`, failed
 ### `starting`
 
 Level: info
-Fields: `version`, `commit`, `go_version`
+Fields: `version`, `commit`, `go_version`, `roles`
 
-The server began to start, with its version, commit and Go version.
+The server began to start, with its version, commit and Go version, and the roles of this process: `gateway,admin,worker` or a subset, in that order (`serve --role`).
 
 ### `startup failed`
 
@@ -518,7 +567,7 @@ The server could not start; the text of the error holds nothing of a secret. The
 Level: info
 Fields: `kek_provider`, `kek_version`, `kek_activation`, `kek_unwrap_versions`, `kek_unwrap_provider`
 
-The vault is ready with the key provider and the active version of the key-encryption key shown; `kek_activation` says whether the start activated that version or found it already active, `kek_unwrap_versions` how many replaced versions this process can still unwrap and `kek_unwrap_provider` the provider that only unwraps, empty when there is none.
+The vault is ready with the key provider and the active version of the key-encryption key shown; `kek_activation` says whether the start activated that version or found it already active (`activated`, `unchanged`), or, in a process without the admin role, that activation is not its own (`not-attempted`) or has not happened yet (`pending`), `kek_unwrap_versions` how many replaced versions this process can still unwrap and `kek_unwrap_provider` the provider that only unwraps, empty when there is none.
 
 ## Key provider
 
@@ -863,7 +912,7 @@ A message of the Go HTTP server (a bad handshake or a malformed request, for exa
 Level: info
 Fields: `listener`, `address`, `tls`
 
-A listener is bound to its address, with or without TLS.
+A listener is bound to its address, with or without TLS. A process logs one line for each listener its roles have: `inference`, `admin`, and `health` when `listeners.health.address` is set.
 
 ### `shutdown complete`
 

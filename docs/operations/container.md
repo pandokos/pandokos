@@ -18,7 +18,7 @@ is not built yet is in [Limits of this pre-release](#limits-of-this-pre-release)
   and no package manager.
 - Runs as user `65532:65532`. The process writes nothing to disk, so the root file system can be
   read-only and all capabilities can be dropped.
-- `ENTRYPOINT ["/pandokos"]`, `CMD ["serve"]`, `EXPOSE 8080`.
+- `ENTRYPOINT ["/pandokos"]`, `CMD ["serve"]`, `EXPOSE 8080 8081 8082`: the inference API, the administration API and the health listener.
 
 ## Starting it
 
@@ -91,11 +91,21 @@ prints the bootstrap key once; the API commands read the key from a mounted file
 (`PANDOKOS_CLI_KEY_FILE`). To expose the API, set `PANDOKOS_LISTENERS_ADMIN_ADDRESS=0.0.0.0:8081`
 and either TLS (`listeners.admin.tls.cert_file` and `key_file`, see [TLS](tls.md)) or, when TLS
 ends in front of it, `PANDOKOS_LISTENERS_ADMIN_ALLOW_PLAINTEXT=true`. The image declares
-`EXPOSE 8080 8081`. TLS towards the database is on by default
+`EXPOSE 8080 8081 8082`; the image only documents the ports, and nothing listens on 8082 until
+`listeners.health.address` is set (see below). TLS towards the database is on by default
 (`database.tls.mode`); see the database guide to turn it off for a database on a private network.
 
 The secret files must be readable by user 65532. All settings are described in the
 [configuration reference](configuration.md); `docker run <image> version` prints the version.
+
+## The health listener
+
+`listeners.health.address` (for example `0.0.0.0:8082`; empty by default, which turns it off) opens a
+third listener in plain HTTP for the platform that starts and watches the process: `GET /healthz`,
+`GET /readyz` and, when `listeners.health.metrics_token_file` names a file with a bearer token,
+`GET /metrics`. It is meant for an orchestrator's probes and for a metrics scraper on a private network:
+publish the port to them and to nobody else. The Compose references leave it off; the Helm chart turns it
+on for every pod.
 
 ## Endpoints
 

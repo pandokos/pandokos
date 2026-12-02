@@ -39,6 +39,8 @@ const (
 	nameStoreModes      = "pandokos.limits.store.mode_changes"
 	nameStoreGeneration = "pandokos.limits.store.generation_changes"
 	nameStoreDeferred   = "pandokos.limits.store.deferred"
+	nameLoadDuration    = "pandokos.limits.load.duration"
+	nameLoadServed      = "pandokos.limits.load.served"
 )
 
 // Attribute lists shared by several instruments.
@@ -141,6 +143,11 @@ var catalogue = []InstrumentSpec{
 	spec("pandokos.limits.store.clock_skew", "G", "s", "This instance's clock minus the counter store's, as the last heartbeat estimated it, within half its round trip."),
 	spec(nameStoreDeferred, "C", "{settle}", "Settles and releases deferred during an outage, by result: sent at recovery, dropped.", "pandokos.result"),
 	spec("pandokos.installation.settings_mismatch", "G", "{setting}", "Installation settings that differ from another live instance."),
+
+	spec(nameLoadDuration, "H", "s", "The wait of a gateway without the worker role for a worker to load period counters, by result.", AttrLoadResult),
+	spec(nameLoadServed, "C", "{request}", "Load requests a worker took from the queue, by result.", AttrLoadResult),
+	spec("pandokos.limits.workers", "G", "{worker}", "Live workers seen at the last heartbeat."),
+	spec("pandokos.database.schema.versions_ahead", "G", "{version}", "Schema versions the database has beyond the binary's, by the role of the connection.", AttrDatabaseRole),
 }
 
 // Catalogue returns the instrument catalogue: the table of the metrics reference.
@@ -229,5 +236,6 @@ func views() []sdkmetric.View {
 		hist(nameEventDuration, durationBounds),
 		hist(nameKeyDuration, durationBounds),
 		hist(nameStoreDuration, storeBounds),
+		hist(nameLoadDuration, loadBounds),
 	}
 }

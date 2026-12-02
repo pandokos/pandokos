@@ -62,18 +62,21 @@ func Load(src Source) (*Config, []Warning, error) {
 		}
 	}
 
-	problems = append(problems, validate(cfg, src.Purpose)...)
+	problems = append(problems, validate(cfg, src.Purpose, src.Roles)...)
 	switch src.Purpose {
 	case PurposeMigrate, PurposeInit:
-		problems = append(problems, loadDatabaseSecrets(cfg, src.Purpose)...)
+		problems = append(problems, loadDatabaseSecrets(cfg, src.Purpose, src.Roles)...)
 	default:
 		problems = append(problems, loadSecrets(cfg, src.Purpose)...)
-		problems = append(problems, loadDatabaseSecrets(cfg, src.Purpose)...)
-		problems = append(problems, loadStoreSecrets(cfg, src.Purpose)...)
+		problems = append(problems, loadDatabaseSecrets(cfg, src.Purpose, src.Roles)...)
+		problems = append(problems, loadStoreSecrets(cfg, src.Purpose, src.Roles)...)
 	}
 
-	if src.Purpose == PurposeServe && cfg.Auth.OIDC.Enabled {
+	if src.Purpose == PurposeServe && cfg.Auth.OIDC.Enabled && src.Roles.Has(RoleAdmin) {
 		problems = append(problems, loadOIDCSecret(cfg)...)
+	}
+	if src.Purpose == PurposeServe {
+		problems = append(problems, loadHealthToken(cfg)...)
 	}
 
 	if len(problems) > 0 {
@@ -99,6 +102,7 @@ func warnings(cfg *Config, env map[string]string, known map[string]bool, src Sou
 		ws = append(ws, tokenWarnings(cfg)...)
 		ws = append(ws, limitsWarnings(cfg)...)
 		ws = append(ws, storeWarnings(cfg)...)
+		ws = append(ws, rolesWarnings(cfg, src.Roles)...)
 		ws = append(ws, retentionWarnings(cfg)...)
 	}
 	var unknown []string

@@ -1,0 +1,35 @@
+# Chart test values: the key service holds the key-encryption key, with a token for each role.
+database:
+  passwords:
+    gateway: {secret: pandokos-db-gateway, key: password}
+    admin: {secret: pandokos-db-admin, key: password}
+    worker: {secret: pandokos-db-worker, key: password}
+    owner: {secret: pandokos-db-owner, key: password}
+kek:
+  transit:
+    ca: {secret: pandokos-transit-ca, key: ca.crt}
+  perRole:
+    gateway:
+      transit: {token: {secret: pandokos-transit-gateway, key: token}}
+    admin:
+      transit: {token: {secret: pandokos-transit-admin, key: token}}
+    worker:
+      transit: {token: {secret: pandokos-transit-worker, key: token}}
+counterStore:
+  password: {secret: pandokos-valkey, key: password}
+tls:
+  inference: {secret: pandokos-tls-inference}
+  admin: {secret: pandokos-tls-admin}
+config:
+  database: {address: postgres.example.internal:5432, name: pandokos}
+  vault:
+    kek:
+      provider: transit
+      transit:
+        address: https://transit.example.internal:8200
+        key_name: pandokos
+        auth: {method: token}
+  limits:
+    store:
+      kind: valkey
+      valkey: {addresses: ["valkey.example.internal:6379"]}

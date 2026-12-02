@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -136,23 +135,52 @@ func stripLua(src string) string {
 	return strings.Join(out, "\n")
 }
 
-// TestLuaScripts is T-R105: nine scripts; each header states the contract of section 5.4 and the status
+// TestLuaScripts is T-R105: ten scripts (loadreq is the tenth; beat, leave, install and foldbegin change); each header states the contract of section 5.4 and the status
 // codes equal the Go constants; no key literal and no key built in a script; no script text built in Go; the
 // clock override is set in test files only; the property-test files have no branch on the store.
 func TestLuaScripts(t *testing.T) {
 	names := limits.ScriptNames()
-	t.Run("nine scripts", func(t *testing.T) {
-		if len(names) != 9 {
-			t.Fatalf("ScriptNames lists %d scripts, want 9: %v", len(names), names)
+	t.Run("ten scripts", func(t *testing.T) {
+		if len(names) != 10 {
+			t.Fatalf("ScriptNames lists %d scripts, want 10: %v", len(names), names)
 		}
 		files, _ := filepath.Glob(filepath.Join(root(t), "internal", "limits", "lua", "*.lua"))
-		if len(files) != 9 {
-			t.Errorf("internal/limits/lua holds %d files, want 9", len(files))
+		if len(files) != 10 {
+			t.Errorf("internal/limits/lua holds %d files, want 10", len(files))
 		}
 		for _, n := range names {
 			src, ok := limits.ScriptSource(n)
 			if !ok || strings.TrimSpace(src) == "" {
 				t.Errorf("the script %q is not embedded", n)
+			}
+		}
+	})
+
+	t.Run("the changed contracts (section 5.6)", func(t *testing.T) {
+		want := map[string][]string{
+			"loadreq":   {"KEYS[1]", "queue", "ARGV[1]", "ARGV[2]", "ARGV[3]"},
+			"beat":      {"KEYS[5]", "ARGV[6]", "workers"},
+			"leave":     {"role"},
+			"install":   {"KEYS[3]", "ARGV[5]"},
+			"foldbegin": {"index"},
+		}
+		for n, subs := range want {
+			src, ok := limits.ScriptSource(n)
+			if !ok {
+				t.Errorf("the script %q is not embedded", n)
+				continue
+			}
+			header := ""
+			for _, line := range strings.Split(src, "\n") {
+				if !strings.HasPrefix(line, "--") {
+					break
+				}
+				header += line + "\n"
+			}
+			for _, sub := range subs {
+				if !strings.Contains(strings.ToLower(header), strings.ToLower(sub)) {
+					t.Errorf("%s.lua: the header does not state %q", n, sub)
+				}
 			}
 		}
 	})
@@ -436,6 +464,24 @@ func TestReplicasCompose(t *testing.T) {
 		files[f] = yamlNode(t, replicasDir+"/"+f)
 	}
 	base := files["compose.yaml"]
+
+	t.Run("the store's user may use the list commands of the load queue (sprint 8.2)", func(t *testing.T) {
+		for _, f := range []string{replicasDir + "/setup.sh", "test/valkey/up.sh", "docs/operations/replicas.md"} {
+			text := read(t, f)
+			i := strings.Index(text, "+evalsha")
+			if i < 0 {
+				t.Errorf("%s has no ACL line", f)
+				continue
+			}
+			end := strings.IndexAny(text[i:], "\n\"")
+			acl := text[i : i+end]
+			for _, c := range []string{"+rpush", "+lpop", "+blpop", "+llen"} {
+				if !regexp.MustCompile(`(^|\s)` + regexp.QuoteMeta(c) + `(\s|$|')`).MatchString(acl) {
+					t.Errorf("%s: the ACL of the store's user lacks %s: %s", f, c, acl)
+				}
+			}
+		}
+	})
 
 	t.Run("images are pinned and covered by Dependabot", func(t *testing.T) {
 		for f := range files {
@@ -841,45 +887,72 @@ func cellIndex(cells []string, cell string) int {
 
 // ---- the worker's jobs ------------------------------------------------------------------------------
 
-// jobRows maps what serve.go starts, by the identifier it starts it through, to the first cell of its row in the
-// inventory of the failure reference (section 5.15 of the design of sprint 8.1).
-var jobRows = map[string]string{
-	"tp":            "Key service token renewal",
-	"people":        "Purge of sessions",
-	"listener":      "Notification listener",
-	"warnBootstrap": "Bootstrap-key warning",
-	"partitioner":   "Partitions",
-	"rollup":        "Usage rollup",
-	"retention":     "Retention",
-	"rewrapper":     "Re-wrap",
-	"eventRelay":    "Event relay",
-	"eventJanitor":  "Event retention",
-	"deleter":       "Tenant deletion|Deletion",
-	"memory":        "Limit reconciler|Sweep of expired reservations",
-	"shared":        "Limit reconciler|Sweep of expired reservations", // limits.store.kind valkey: the heartbeat and the sweep
-	"fallback":      "Limit reconciler|Sweep of expired reservations", // limits.store.kind valkey: the sweep of the instance's own counters
-	"reconciler":    "Limit reconciler",
-	"writer":        "Ledger writer",
-	"events":        "Limit events|Event writer",
-	"unlimited":     "Unlimited-traffic audit",
-	"refresher":     "Price refresh",
+// registration is one call of process.run in cmd/pandokos: the role and the name of a job (sprint 8.2, section 5.5).
+type registration struct{ role, name, file string }
+
+// registrations reads the calls of the method run with a role constant and a string name from the non-test files
+// of cmd/pandokos. Nothing else may start a goroutine there: a "go" statement outside process.go is returned in
+// stray.
+func registrations(t *testing.T) (regs []registration, stray []string) {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(root(t), "cmd", "pandokos", "*.go"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("cmd/pandokos: %v", err)
+	}
+	roleOf := map[string]string{"jobGateway": "gateway", "jobAdmin": "admin", "jobWorker": "worker", "jobEvery": "every"}
+	fset := token.NewFileSet()
+	for _, f := range files {
+		base := filepath.Base(f)
+		if strings.HasSuffix(base, "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(fset, f, nil, 0)
+		if err != nil {
+			t.Fatalf("%s: %v", base, err)
+		}
+		ast.Inspect(file, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.GoStmt:
+				if base != "process.go" {
+					stray = append(stray, base+":"+strconv.Itoa(fset.Position(x.Pos()).Line))
+				}
+			case *ast.CallExpr:
+				sel, ok := x.Fun.(*ast.SelectorExpr)
+				if !ok || sel.Sel.Name != "run" || len(x.Args) != 3 {
+					return true
+				}
+				role, ok1 := x.Args[0].(*ast.Ident)
+				name, ok2 := x.Args[1].(*ast.BasicLit)
+				if !ok1 || !ok2 || name.Kind != token.STRING {
+					return true
+				}
+				if r, ok := roleOf[role.Name]; ok {
+					nm, _ := strconv.Unquote(name.Value)
+					regs = append(regs, registration{r, nm, base})
+				}
+			}
+			return true
+		})
+	}
+	return regs, stray
 }
 
-// TestWorkerInventory is T-R108: every goroutine started by serve.go between warnNoAdministrator and srv.Serve
-// is a row of the inventory of the failure reference, with the column "With several instances" filled and a
-// test that exists.
+// normalise lower-cases a job name and turns every run of non-letters into one space.
+func normalise(s string) string {
+	return strings.TrimSpace(regexp.MustCompile(`[^a-z0-9]+`).ReplaceAllString(strings.ToLower(s), " "))
+}
+
+// TestWorkerInventory is T-R108 (sprint 8.2 changes it): every job a process starts is registered with
+// process.run(role, name, fn) in cmd/pandokos and nothing else starts a goroutine there; each registration is a
+// row of the inventory of the failure reference whose column Role holds its role, with the column "With several
+// instances" filled and a test that exists.
 func TestWorkerInventory(t *testing.T) {
-	src := read(t, "cmd/pandokos/serve.go")
-	i, j := strings.Index(src, "warnNoAdministrator(ctx, logger, cfg, adminDB)"), strings.Index(src, "srv.Serve(sigCtx)")
-	if i < 0 || j < i {
-		t.Fatal("cmd/pandokos/serve.go has no span between warnNoAdministrator and srv.Serve")
+	regs, stray := registrations(t)
+	if len(regs) < 12 {
+		t.Fatalf("read %d registrations of process.run in cmd/pandokos: %v", len(regs), regs)
 	}
-	started := map[string]bool{}
-	for _, m := range regexp.MustCompile(`go func\(\)\s*\{[^\n]*?;\s*(?:_ = )?(\w+)(?:\.(?:Run|run\w*)|\()`).FindAllStringSubmatch(src[i:j], -1) {
-		started[m[1]] = true
-	}
-	if len(started) < 12 {
-		t.Fatalf("read %d goroutines from serve.go: %v", len(started), started)
+	for _, s := range stray {
+		t.Errorf("%s starts a goroutine outside process.run", s)
 	}
 	// The inventory: the rows of the table of the failure reference whose header has "With several instances".
 	doc := read(t, "docs/reference/failure-behaviour.md")
@@ -905,37 +978,57 @@ func TestWorkerInventory(t *testing.T) {
 	if header == nil {
 		t.Fatal("no table of failure-behaviour.md has the column \"With several instances\"")
 	}
-	several, testCol := cellIndex(header, "With several instances"), cellIndex(header, "Test")
+	several, testCol, roleCol := cellIndex(header, "With several instances"), cellIndex(header, "Test"), cellIndex(header, "Role")
 	if testCol < 0 {
 		t.Fatalf("the inventory has no column \"Test\": %v", header)
+	}
+	if roleCol < 0 {
+		t.Fatalf("the inventory has no column \"Role\": %v", header)
 	}
 	tests := testFunctions(t)
 	have := map[string]bool{}
 	for k := range tests {
 		have[k[strings.Index(k, ".")+1:]] = true
 	}
-	var names []string
-	for id := range started {
-		names = append(names, id)
-	}
-	sort.Strings(names)
-	for _, id := range names {
-		pattern, ok := jobRows[id]
-		if !ok {
-			t.Errorf("serve.go starts %s, which the inventory test does not know: add it to the inventory and to jobRows", id)
+	roleWords := map[string]bool{"gateway": true, "admin": true, "worker": true, "every": true}
+	for _, r := range rows {
+		if len(r.cells) <= max(several, testCol, roleCol) {
 			continue
 		}
-		re := regexp.MustCompile(`(?i)` + pattern)
+		c := strings.ToLower(r.cells[roleCol])
+		ok := false
+		for w := range roleWords {
+			if strings.Contains(c, w) {
+				ok = true
+			}
+		}
+		if !ok {
+			t.Errorf("%s: the column Role is %q, want gateway, admin, worker or every role", r.cells[0], r.cells[roleCol])
+		}
+	}
+	for _, g := range regs {
 		var found *row
 		for k := range rows {
-			if len(rows[k].cells) > max(several, testCol) && re.MatchString(rows[k].cells[0]) {
+			if len(rows[k].cells) <= max(several, testCol, roleCol) {
+				continue
+			}
+			cell, want := normalise(rows[k].cells[0]), normalise(g.name)
+			if want != "" && (strings.Contains(cell, want) || strings.Contains(want, cell)) {
 				found = &rows[k]
 				break
 			}
 		}
 		if found == nil {
-			t.Errorf("serve.go starts %s: the inventory of the failure reference has no row matching %q", id, pattern)
+			t.Errorf("%s registers the job %q (%s): the inventory of the failure reference has no row for it", g.file, g.name, g.role)
 			continue
+		}
+		roleCell := strings.ToLower(found.cells[roleCol])
+		if g.role == "every" {
+			if !strings.Contains(roleCell, "every") && !strings.Contains(roleCell, "all") {
+				t.Errorf("%s: registered for every role, the column Role says %q", found.cells[0], found.cells[roleCol])
+			}
+		} else if !strings.Contains(roleCell, g.role) && !strings.Contains(roleCell, "every") {
+			t.Errorf("%s: registered for the %s role, the column Role says %q", found.cells[0], g.role, found.cells[roleCol])
 		}
 		if strings.TrimSpace(found.cells[several]) == "" {
 			t.Errorf("%s: the column \"With several instances\" is empty", found.cells[0])

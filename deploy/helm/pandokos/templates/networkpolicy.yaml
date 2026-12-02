@@ -1,0 +1,117 @@
+{{- /*
+Network policies, one for each component and one for the job (section 5.10). An empty "from" list allows
+nobody; what the operator does not list is not reachable.
+*/ -}}
+{{- if .Values.networkPolicy.enabled }}
+{{- $np := .Values.networkPolicy -}}
+{{- $eg := $np.egress -}}
+{{- range $c := include "pandokos.components" . | fromYamlArray }}
+{{- $n := $c.name }}
+{{- $isGateway := or (eq $n "gateway") (eq $n "single") -}}
+{{- $isAdmin := or (eq $n "admin") (eq $n "single") -}}
+{{- $counter := or (eq $n "gateway") (eq $n "worker") (eq $n "single") }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "pandokos.deploymentName" (dict "root" $ "component" $n) }}
+  labels:
+    {{- include "pandokos.componentLabels" (dict "root" $ "component" $n) | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "pandokos.selectorLabels" (dict "root" $ "component" $n) | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    {{- if and $isGateway $np.inferenceFrom }}
+    - from:
+        {{- toYaml $np.inferenceFrom | nindent 8 }}
+      ports:
+        - {port: 8080, protocol: TCP}
+    {{- end }}
+    {{- if and $isAdmin $np.adminFrom }}
+    - from:
+        {{- toYaml $np.adminFrom | nindent 8 }}
+      ports:
+        - {port: 8081, protocol: TCP}
+    {{- end }}
+    {{- if $np.metricsFrom }}
+    - from:
+        {{- toYaml $np.metricsFrom | nindent 8 }}
+      ports:
+        - {port: 8082, protocol: TCP}
+    {{- end }}
+  egress:
+    {{- if $eg.dns }}
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+    {{- end }}
+    {{- include "pandokos.npRules" $eg.database | nindent 4 }}
+    {{- if $counter }}
+    {{- include "pandokos.npRules" $eg.counterStore | nindent 4 }}
+    {{- end }}
+    {{- include "pandokos.npRules" $eg.keyService | nindent 4 }}
+    {{- include "pandokos.npRules" $eg.collector | nindent 4 }}
+    {{- $internet := false }}
+    {{- if eq $n "single" }}
+    {{- $internet = or $eg.internet.gateway $eg.internet.admin $eg.internet.worker }}
+    {{- else }}
+    {{- $internet = get $eg.internet $n }}
+    {{- end }}
+    {{- if $internet }}
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            {{- with $eg.internet.except }}
+            except:
+              {{- toYaml . | nindent 14 }}
+            {{- end }}
+      ports:
+        - {port: 443, protocol: TCP}
+    {{- end }}
+    {{- if eq $n "single" }}
+    {{- range $r := list "gateway" "admin" "worker" }}
+    {{- include "pandokos.npRules" (get $eg.extra $r) | nindent 4 }}
+    {{- end }}
+    {{- else }}
+    {{- include "pandokos.npRules" (get $eg.extra $n) | nindent 4 }}
+    {{- end }}
+{{- end }}
+{{- if .Values.migration.enabled }}
+---
+# The job's policy is a hook, like the job: on the first install the policies of the release do not exist yet.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "pandokos.componentName" (dict "root" . "component" "migrate") }}
+  labels:
+    {{- include "pandokos.componentLabels" (dict "root" . "component" "migrate") | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-10"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "pandokos.jobSelectorLabels" . | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  egress:
+    {{- if $eg.dns }}
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+    {{- end }}
+    {{- include "pandokos.npRules" $eg.database | nindent 4 }}
+{{- end }}
+{{- end }}

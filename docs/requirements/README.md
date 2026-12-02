@@ -329,8 +329,8 @@ by digest and the nightly scans of the same ADR.
 | OPS-01 | Pandokos ships as one multi-architecture container image that runs without an orchestrator. PostgreSQL is the only mandatory dependency | M | R1 | DEP-03, NFR-MAINT-03 |
 | OPS-02 | A supported Docker Compose setup runs a single instance with PostgreSQL | M | R1 | DEP-01 |
 | OPS-03 | A supported Docker Compose setup runs several replicas behind a load balancer | S | R4; tested (sprint 8.1) | DEP-01 |
-| OPS-04 | A supported Kubernetes deployment covers configuration, secrets, probes and rolling updates | S | R4 | DEP-02 |
-| OPS-05 | Gateway, administration and background work can run in one process or separately. The API contract does not depend on the topology | M | R1 (one process), R4 (separate) | DEP-05 |
+| OPS-04 | A supported Kubernetes deployment covers configuration, secrets, probes and rolling updates | S | R4; tested (sprint 8.2) | DEP-02 |
+| OPS-05 | Gateway, administration and background work can run in one process or separately. The API contract does not depend on the topology | M | R1 (one process), R4 (separate); tested (sprint 8.2) | DEP-05 |
 | OPS-06 | Isolation tiers: *pool* (shared cell, the default), *silo* (a cell that serves exactly one tenant and refuses any other), *bridge* (a platform with both). The API contract is the same in every tier | S | R5 | §5.3 |
 | OPS-07 | Moving a tenant between pool and silo is a documented operator procedure | C | R5 | §5.3 |
 | OPS-08 | Static settings come from a file and environment variables; secrets are referenced as files. Dynamic settings live in the database and are managed through the API | M | R1 | NFR-MAINT-02 |

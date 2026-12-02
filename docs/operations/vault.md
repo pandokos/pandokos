@@ -171,6 +171,18 @@ secret opens as before.
    choice also keeps the credentials of tenants deleted before the rotation recoverable from those
    backups ([backup and restore guide](backup-and-restore.md), "The four cases of the key").
 
+**Separate processes.** With `serve --role` the steps are the same and the same configuration reaches every process,
+but each role does its part of the start ([ADR 0081](../adr/0081-separate-roles-what-each-process-opens-the-role-of-every-job-the-worker-loads-the-counters.md)):
+every role checks that its provider holds every active or retiring version; **activation** of the configured version
+is the administration role's (it holds the grant); **retirement** of a version that wraps no data key, at the start, and
+the re-wrapping are the worker's. A process without the administration role that is started with a version the
+database does not know yet is accepted (`vault ready` shows `kek_activation: pending`) because the activation may not
+have happened; with the version known it shows `not-attempted`. A replaced version is still a refusal to start in every
+role, so step 0 below is not optional. The re-wrapper stops while its provider's version is not the active one, so a
+worker started before the administration process has activated does no harm. Every role holds the key-encryption key:
+separating processes does not make "the administration plane cannot decrypt" true, because sealing a credential unwraps
+the tenant's data key.
+
 **Several instances.** Every instance must hold the new key before any instance wraps with it:
 
 1. Generate the new key and give it to every instance as an unwrap key (`unwrap_key_files`); restart them

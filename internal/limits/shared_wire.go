@@ -1,16 +1,20 @@
 package limits
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/pandokos/pandokos/internal/pricing"
+	"github.com/pandokos/pandokos/internal/tenant"
 )
 
 // maxWire is the largest integer the store's scripts handle exactly (they compute in doubles): 2^53 - 1.
@@ -163,7 +167,7 @@ func newReader(script string, r Reply) (*replyReader, int, error) {
 	if d.err != nil {
 		return nil, 0, d.err
 	}
-	if st < statusDone || st > statusLeaseHeld {
+	if st < statusDone || st > statusQueueFull {
 		return nil, 0, malformed(script, "unknown status")
 	}
 	return d, int(st), nil
@@ -480,9 +484,10 @@ type beatResult struct {
 	members    int
 	minSafe    time.Time // zero when no other member has a safe point
 	digests    int       // how many different settings digests the members have
+	workers    int       // the live workers, the caller included when it is one
 }
 
-// decodeBeat decodes [0, generation, created, server_ms, members, min_safe, digests].
+// decodeBeat decodes [0, generation, created, server_ms, members, min_safe, digests, workers].
 func decodeBeat(r Reply) (beatResult, error) {
 	d, st, err := newReader("beat", r)
 	if err != nil {
@@ -508,6 +513,9 @@ func decodeBeat(r Reply) (beatResult, error) {
 		out.minSafe = time.Unix(s, 0)
 	}
 	out.digests = int(d.nonneg())
+	if d.left() > 0 { // a reply of a script of before sprint 8.2, as the stand-ins of the older tests give, has no count
+		out.workers = int(d.nonneg())
+	}
 	if err := d.end(); err != nil {
 		return beatResult{}, err
 	}
@@ -568,4 +576,169 @@ func decodeMemberInfo(s string) (memberInfo, error) {
 		}
 	}
 	return out, nil
+}
+
+// ---- the load request (sprint 8.2, section 5.6) ----
+
+// Caps of one load request.
+const (
+	maxLoadRequestBytes    = 16 << 10
+	maxLoadRequestCounters = 64
+)
+
+// loadCounter is one counter of a load request: its identifier inside the tenant's keys and the end of its
+// period, in Unix seconds.
+type loadCounter struct {
+	ID        string `json:"k"`
+	PeriodEnd int64  `json:"e"`
+}
+
+// loadRequest is what a gateway pushes on the queue and a worker pops: identifiers and two instants.
+type loadRequest struct {
+	Version  int           `json:"v"`
+	Tenant   string        `json:"t"`
+	Deadline int64         `json:"d"` // Unix ms on the store's clock
+	Counters []loadCounter `json:"c"`
+}
+
+// errLoadRequest is what the decoder says of a request that is not one: the worker drops it.
+var errLoadRequest = errors.New("limits: malformed load request")
+
+func badLoadRequest(why string) error { return fmt.Errorf("%w: %s", errLoadRequest, why) }
+
+// check says whether the request is one a gateway could have written: the version, a tenant in its canonical
+// form, one to maxLoadRequestCounters counters, each an identifier counterID can have produced for a period
+// metric, with an end after its start.
+func (r loadRequest) check() error {
+	if r.Version != 1 {
+		return badLoadRequest("another version")
+	}
+	if id, err := tenant.ParseID(r.Tenant); err != nil || id.String() != r.Tenant {
+		return badLoadRequest("the tenant is not an ID")
+	}
+	if len(r.Counters) == 0 || len(r.Counters) > maxLoadRequestCounters {
+		return badLoadRequest("the number of counters")
+	}
+	for _, c := range r.Counters {
+		k, err := parseCounterID(c.ID)
+		if err != nil || !isPeriod(k.metric) {
+			return badLoadRequest("a counter that is not a period counter")
+		}
+		if c.PeriodEnd <= k.periodStart {
+			return badLoadRequest("a period that ends before it starts")
+		}
+	}
+	return nil
+}
+
+// encodeLoadRequest writes the request as JSON, at most maxLoadRequestBytes.
+func encodeLoadRequest(r loadRequest) ([]byte, error) {
+	if err := r.check(); err != nil {
+		return nil, err
+	}
+	b, err := json.Marshal(r)
+	if err != nil {
+		return nil, err
+	}
+	if len(b) > maxLoadRequestBytes {
+		return nil, badLoadRequest("too long")
+	}
+	return b, nil
+}
+
+// decodeLoadRequest reads a request, strictly: unknown fields, another version, a tenant that is not a UUID,
+// a counter ID that counterID cannot have produced and the two caps are errors.
+func decodeLoadRequest(b []byte) (loadRequest, error) {
+	if len(b) > maxLoadRequestBytes {
+		return loadRequest{}, badLoadRequest("too long")
+	}
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	var r loadRequest
+	if err := dec.Decode(&r); err != nil {
+		return loadRequest{}, badLoadRequest("not a request")
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return loadRequest{}, badLoadRequest("data after the request")
+	}
+	if err := r.check(); err != nil {
+		return loadRequest{}, err
+	}
+	return r, nil
+}
+
+// splitLoadRequests cuts the counters of one tenant into requests of at most maxLoadRequestCounters, and of a
+// length that fits maxLoadRequestBytes.
+func splitLoadRequests(tenantID string, deadline int64, cs []loadCounter) []loadRequest {
+	var out []loadRequest
+	cur := loadRequest{Version: 1, Tenant: tenantID, Deadline: deadline}
+	size := 0
+	for _, c := range cs {
+		cb, _ := json.Marshal(c)
+		if len(cur.Counters) > 0 && (len(cur.Counters) == maxLoadRequestCounters || size+len(cb)+1 > maxLoadRequestBytes-128) {
+			out = append(out, cur)
+			cur = loadRequest{Version: 1, Tenant: tenantID, Deadline: deadline}
+			size = 0
+		}
+		cur.Counters = append(cur.Counters, c)
+		size += len(cb) + 1
+	}
+	if len(cur.Counters) > 0 {
+		out = append(out, cur)
+	}
+	return out
+}
+
+// parseCounterID is the inverse of counterID: subject kind and ID, provider and model IDs, metric, currency
+// and period start. The tenant is not a field of the identifier; the key it returns has none. It accepts only
+// what counterID can have produced: escapes in their canonical form, a period start in decimal without sign or
+// leading zero, no start on a rate metric.
+func parseCounterID(id string) (counterKey, error) {
+	f := strings.Split(id, "|")
+	if len(f) != 6 && len(f) != 7 {
+		return counterKey{}, errors.New("limits: a counter ID of the wrong number of fields")
+	}
+	var k counterKey
+	found := false
+	for kind, code := range subjectCodes {
+		if code == f[0] {
+			k.kind, found = kind, true
+		}
+	}
+	m, ok := codeMetrics[f[4]]
+	if !found || !ok {
+		return counterKey{}, errors.New("limits: a counter ID with an unknown subject or metric")
+	}
+	k.metric = m
+	if isPeriod(m) != (len(f) == 7) {
+		return counterKey{}, errors.New("limits: a period start where there is none, or none where there is one")
+	}
+	for i, dst := range map[int]*string{1: &k.id, 2: &k.provider, 3: &k.model, 5: &k.currency} {
+		v, ok := unescapeField(f[i])
+		if !ok || escapeField(v) != f[i] {
+			return counterKey{}, errors.New("limits: a counter ID with an escape counterID does not write")
+		}
+		*dst = v
+	}
+	if len(f) == 7 {
+		n, err := strconv.ParseInt(f[6], 10, 64)
+		if err != nil || n < 0 || strconv.FormatInt(n, 10) != f[6] {
+			return counterKey{}, errors.New("limits: a counter ID with a period start that is not a number")
+		}
+		k.periodStart = n
+	}
+	return k, nil
+}
+
+// decodeLoadPush decodes the answer of loadreq, [0, length] or [7, length]: queueFull is true for the second.
+func decodeLoadPush(r Reply) (queueFull bool, err error) {
+	d, st, err := newReader("loadreq", r)
+	if err != nil {
+		return false, err
+	}
+	if st != statusDone && st != statusQueueFull {
+		return false, malformed("loadreq", "a status the script does not answer")
+	}
+	d.nonneg()
+	return st == statusQueueFull, d.end()
 }

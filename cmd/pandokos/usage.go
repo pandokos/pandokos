@@ -3,8 +3,12 @@ package main
 const usage = `Usage: pandokos <command> [flags]
 
 Commands:
-  serve [--config FILE]            Start the server
+  serve [--config FILE] [--role LIST]
+                                   Start the server; roles: gateway, admin, worker (default all)
   migrate [--config FILE]          Apply pending schema migrations, then exit
+  migrate --rolling-only [--config FILE]
+                                   As migrate, but apply nothing and exit 3 when a pending migration cannot
+                                   roll: it needs a binary of its own schema version
   migrate status [--config FILE]   Show applied and pending migrations, then exit
   init [--config FILE] [--ttl DURATION] [--description TEXT] [--key-out FILE] [--recover] [--admin-username NAME] [--password-out FILE]
                                    Issue the bootstrap platform key, then exit; with
@@ -67,7 +71,7 @@ Commands:
   kek generate --out FILE          Write a new key-encryption key to a new file (mode 0600)
   kek check [--config FILE]        Check the key provider of the configuration: the provider that
                                    wraps, its version, the versions the key service unwraps; writes nothing
-  config check [--config FILE] [--for serve|migrate|init]
+  config check [--config FILE] [--for serve|migrate|init] [--role LIST]
                                    Load and validate the configuration, then exit
   version                          Print the version
   help                             Print this text

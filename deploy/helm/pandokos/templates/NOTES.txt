@@ -1,0 +1,13 @@
+Pandokos {{ include "pandokos.version" . }} is installed as {{ .Release.Name }} ({{ .Values.topology }} topology).
+
+The chart created no Secret: the ones it mounts are the ones you named in the values.
+
+The two Services:
+  {{ include "pandokos.componentName" (dict "root" . "component" "inference") }}  port {{ .Values.service.inference.port }}  the inference API
+  {{ include "pandokos.componentName" (dict "root" . "component" "admin") }}  port {{ .Values.service.admin.port }}  the administration API and the console
+
+First installation: create the owner of the administration API and print its key once, on your terminal:
+
+  kubectl --namespace {{ .Release.Namespace }} exec deploy/{{ if eq .Values.topology "single" }}{{ include "pandokos.fullname" . }}{{ else }}{{ include "pandokos.componentName" (dict "root" . "component" "admin") }}{{ end }} -- /pandokos init
+
+A change of a Secret does not roll the pods: kubectl --namespace {{ .Release.Namespace }} rollout restart deployment -l app.kubernetes.io/instance={{ .Release.Name }}

@@ -47,3 +47,4 @@ exposed wherever inference is, and least privilege inside the database would be 
 ## History
 
 - 2026-12-01: sprint 8.1 runs identical instances, each with every role, behind a load balancer, with an inventory of the worker's jobs held by a test ([ADR 0079](0079-replicas-behind-a-load-balancer.md)); separate processes for each role are sprint 8.2.
+- 2026-12-02: the flag exists: `serve --role` and `config check --role` give a process one role or several ([ADR 0081](0081-separate-roles-what-each-process-opens-the-role-of-every-job-the-worker-loads-the-counters.md), sprint 8.2); there is still no key for it.

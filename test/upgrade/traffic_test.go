@@ -17,6 +17,7 @@ import (
 	"github.com/pandokos/pandokos/test/fakeprovider"
 	"github.com/pandokos/pandokos/test/instance"
 	"github.com/pandokos/pandokos/test/testutil"
+	"github.com/pandokos/pandokos/test/traffic"
 )
 
 // upgraded is what the upgrade of a world leaves for the assertions: the outcomes of the traffic, the
@@ -25,13 +26,14 @@ type upgraded struct {
 	w        *world
 	proc     *Procedure
 	newProc  *instance.Process
-	outcomes []Outcome
+	outcomes []traffic.Outcome
 	migrate  string // the output of migrate
 	dump     string // the dump taken before migrate
-	inFlight []Outcome
+	inFlight []traffic.Outcome
 	started  time.Time // when the traffic started
 	migrated time.Time // when migrate finished
 	cross    crossing  // the schema step of this upgrade, derived (schema_test.go)
+	rolling  bool      // the procedure was the rolling one (section 5.9), not stop, migrate, start
 }
 
 // runUpgrade is the exit scenario of sprint 12.3 (5.9): the world on the previous release, traffic on
@@ -45,18 +47,31 @@ func runUpgrade(t *testing.T) *upgraded {
 	u := &upgraded{w: w, cross: schemaCrossing(t)}
 	u.proc = &Procedure{Old: w.inst.Bin, New: newBin, DB: w.db, Env: w.env, Canaries: w.inst.Canaries}
 
-	tr := NewTraffic(w.url)
-	tr.Start(w.clients()...)
+	// Tenant c's streams are gated at the provider: they stay in flight until the test lets them go, a moment after
+	// the signal, so that streams are in flight at the signal whatever the speed of the machine (the timed model's
+	// streams last 400 ms, shorter than the time the test takes to notice one).
+	clients := w.clients()
+	for i := range clients {
+		if clients[i].Tenant == "c" {
+			clients[i].Slow = fakeprovider.ModelGatedStream
+		}
+	}
+	u.proc.OnStop = func() {
+		time.Sleep(time.Second) // the signal is delivered and the drain has begun
+		w.up.Release()
+	}
+	tr := traffic.NewTraffic(w.url)
+	tr.Start(clients...)
 	u.started = time.Now()
 
 	// The previous release serves for a while: tenant b reaches its early quota, streams are in flight.
 	testutil.Eventually(t, 60*time.Second, "the previous release to serve complete calls and refuse b's quota", func() bool {
 		var complete, refusedB int
 		for _, o := range tr.Outcomes() {
-			if o.Class == Complete {
+			if o.Class == traffic.Complete {
 				complete++
 			}
-			if o.Class == Quota && o.Tenant == "b" {
+			if o.Class == traffic.Quota && o.Tenant == "b" {
 				refusedB++
 			}
 		}
@@ -66,25 +81,37 @@ func runUpgrade(t *testing.T) *upgraded {
 	u.proc.Check(t)
 	u.dump = u.proc.Backup(t)
 
-	// SIGTERM while a stream is in flight at the provider.
-	testutil.Eventually(t, 30*time.Second, "a call in flight at the provider", func() bool { return w.up.InFlight() > 0 })
-	u.proc.Stop(t, w.proc)
-	u.migrate = u.proc.Migrate(t)
-	u.migrated = time.Now()
-	u.newProc = u.proc.Start(t)
+	// SIGTERM while a stream is in flight at the provider: tenant c's gated stream, held until the signal.
+	testutil.Eventually(t, 30*time.Second, "a stream in flight at the provider", func() bool {
+		return w.up.InFlight() > 0
+	})
+	// The procedure follows the pair (section 5.9): stop, migrate, start when the real pair cannot roll (the pin
+	// has no mechanism, or a migration above it declares its own version), the rolling procedure when it can.
+	u.rolling = len(pairs(t)) > 1
+	t.Logf("the procedure is %s", map[bool]string{false: "stop, migrate, start", true: "rolling (migrate --rolling-only, then start the new, stop the old)"}[u.rolling])
+	if u.rolling {
+		u.migrate = u.proc.MigrateRolling(t)
+		u.migrated = time.Now()
+		u.newProc = u.proc.Replace(t, w.proc)
+	} else {
+		u.proc.Stop(t, w.proc)
+		u.migrate = u.proc.Migrate(t)
+		u.migrated = time.Now()
+		u.newProc = u.proc.Start(t)
+	}
 	w.setInference(u.newProc.Inference)
 
 	// The new release serves until tenant a's late quota is reached.
 	testutil.Eventually(t, 90*time.Second, "tenant a's quota to be reached on the new release", func() bool {
 		for _, o := range tr.Outcomes() {
-			if o.Tenant == "a" && o.Class == Quota && o.Started.After(u.proc.NewReady) {
+			if o.Tenant == "a" && o.Class == traffic.Quota && o.Started.After(u.proc.NewReady) {
 				return true
 			}
 		}
 		return false
 	})
 	time.Sleep(500 * time.Millisecond)
-	u.outcomes = Correlate(tr.Stop(), w.up)
+	u.outcomes = traffic.Correlate(tr.Stop(), w.up)
 	for _, o := range u.outcomes {
 		if o.Started.Before(u.proc.StopSent) && o.Ended.After(u.proc.StopSent) && o.Status == http.StatusOK {
 			u.inFlight = append(u.inFlight, o)
@@ -143,12 +170,12 @@ func TestUpgradeWithTraffic(t *testing.T) {
 	})
 
 	t.Run("every call ended in an acceptable way", func(t *testing.T) {
-		counts := map[Class]int{}
+		counts := map[traffic.Class]int{}
 		for _, o := range u.outcomes {
 			counts[o.Class]++
 			switch o.Class {
-			case Complete, Quota:
-			case NoAnswer, Draining:
+			case traffic.Complete, traffic.Quota:
+			case traffic.NoAnswer, traffic.Draining:
 				// Only between the SIGTERM and the readiness of the new instance.
 				if o.Ended.Before(u.proc.StopSent) || o.Started.After(u.proc.NewReady) {
 					t.Errorf("a call of tenant %s (%s) got no answer (%s) at %v, outside [%v, %v]", o.Tenant, o.Kind, o.Error, o.Started.Sub(u.started),
@@ -158,15 +185,15 @@ func TestUpgradeWithTraffic(t *testing.T) {
 				t.Errorf("a call of tenant %s (%s) ended as %s (status %d, %s)", o.Tenant, o.Kind, o.Class, o.Status, o.Error)
 			}
 		}
-		if counts[Complete] == 0 || counts[Quota] == 0 {
+		if counts[traffic.Complete] == 0 || counts[traffic.Quota] == 0 {
 			t.Errorf("the outcomes are %v: the test did not exercise answers and refusals", counts)
 		}
 		// Every call that was answered was answered with its own tenant's credential, never another's.
 		for _, o := range u.outcomes {
-			if o.Class != Complete {
+			if o.Class != traffic.Complete {
 				continue
 			}
-			if want := Fingerprint(w.tenants[o.Tenant].Credential); o.CredentialSeen != want {
+			if want := traffic.Fingerprint(w.tenants[o.Tenant].Credential); o.CredentialSeen != want {
 				t.Errorf("a call of tenant %s reached the provider with credential %q, want this tenant's (%s)", o.Tenant, o.CredentialSeen, want)
 			}
 		}
@@ -178,10 +205,10 @@ func TestUpgradeWithTraffic(t *testing.T) {
 		}
 		var streams int
 		for _, o := range u.inFlight {
-			if o.Kind == Stream {
+			if o.Kind == traffic.Stream {
 				streams++
 			}
-			if o.Class != Complete {
+			if o.Class != traffic.Complete {
 				t.Errorf("a call in flight at SIGTERM (%s, tenant %s) ended as %s", o.Kind, o.Tenant, o.Class)
 			}
 		}
@@ -193,7 +220,7 @@ func TestUpgradeWithTraffic(t *testing.T) {
 	t.Run("one usage record for every complete answer, none lost at the stop", func(t *testing.T) {
 		complete := map[string]int{}
 		for _, o := range u.outcomes {
-			if o.Class == Complete {
+			if o.Class == traffic.Complete {
 				complete[o.Tenant]++
 			}
 		}
@@ -210,15 +237,15 @@ func TestUpgradeWithTraffic(t *testing.T) {
 		for _, name := range []string{"a", "b"} {
 			tn := w.tenants[name]
 			var admitted int
-			var before, after []Outcome
+			var before, after []traffic.Outcome
 			for _, o := range u.outcomes {
 				if o.Tenant != name {
 					continue
 				}
 				switch o.Class {
-				case Complete:
+				case traffic.Complete:
 					admitted++
-				case Quota:
+				case traffic.Quota:
 					if o.Started.Before(u.proc.StopSent) {
 						before = append(before, o)
 					} else {

@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "pandokos.componentName" (dict "root" . "component" "config") }}
+  labels:
+    {{- include "pandokos.labels" . | nindent 4 }}
+data:
+  config.yaml: |
+    {{- include "pandokos.config" (dict "root" . "roles" (include "pandokos.roles" . | fromYamlArray)) | nindent 4 }}

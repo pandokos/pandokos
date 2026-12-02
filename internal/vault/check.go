@@ -38,28 +38,20 @@ func Check(ctx context.Context, db *store.DB, p KeyProvider) (version string, er
 
 // checkVersions is the part of Check that reads the database, after Probe.
 func checkVersions(ctx context.Context, db *store.DB, p KeyProvider, version string) (string, error) {
-	var err error
-	var rows []queries.ListKEKVersionsRow
-	err = db.Platform(ctx, func(c context.Context, tx store.Tx) error {
-		var err error
-		rows, err = queries.New(tx).ListKEKVersions(c)
-		return err
-	})
+	version, _, err := checkVersionsKnown(ctx, db, p, version)
+	return version, err
+}
+
+// checkVersionsKnown is checkVersions that also says whether the database knows the configured version.
+func checkVersionsKnown(ctx context.Context, db *store.DB, p KeyProvider, version string) (string, bool, error) {
+	rows, err := listVersions(ctx, db)
 	if err != nil {
-		return "", fmt.Errorf("vault: cannot read the key versions: %w", err)
+		return "", false, err
 	}
 	// The configured version itself was replaced (retiring or retired): that is the cause to name,
 	// with the version that replaced it, whatever else the configuration lacks.
-	active := ""
-	for _, r := range rows {
-		if r.State == stateActive {
-			active = r.ID
-		}
-	}
-	for _, r := range rows {
-		if r.ID == version && r.State != stateActive {
-			return "", &replacedError{configured: version, active: active}
-		}
+	if err := replacedIn(rows, version); err != nil {
+		return "", false, err
 	}
 	for _, r := range rows {
 		if r.State == stateRetired {
@@ -70,16 +62,55 @@ func checkVersions(ctx context.Context, db *store.DB, p KeyProvider, version str
 			owner = po.ProviderOf(r.ID)
 		}
 		if r.Provider != owner {
-			return "", fmt.Errorf("the database holds data keys wrapped by key-encryption key version %s which this configuration does not provide; see docs/operations/vault.md", r.ID)
+			return "", false, fmt.Errorf("the database holds data keys wrapped by key-encryption key version %s which this configuration does not provide; see docs/operations/vault.md", r.ID)
 		}
 		if err := p.Available(ctx, r.ID); err != nil {
 			if errors.Is(err, ErrProviderUnavailable) {
-				return "", fmt.Errorf("vault: cannot tell whether key-encryption key version %s is available: %w", r.ID, err)
+				return "", false, fmt.Errorf("vault: cannot tell whether key-encryption key version %s is available: %w", r.ID, err)
 			}
-			return "", fmt.Errorf("the database holds data keys wrapped by key-encryption key version %s which this configuration does not provide; see docs/operations/vault.md", r.ID)
+			return "", false, fmt.Errorf("the database holds data keys wrapped by key-encryption key version %s which this configuration does not provide; see docs/operations/vault.md", r.ID)
 		}
 	}
-	return version, nil
+	known := false
+	for _, r := range rows {
+		known = known || r.ID == version
+	}
+	return version, known, nil
+}
+
+// listVersions reads the key versions of the database.
+func listVersions(ctx context.Context, db *store.DB) ([]queries.ListKEKVersionsRow, error) {
+	var rows []queries.ListKEKVersionsRow
+	read := func(c context.Context, tx store.Tx) error {
+		var err error
+		rows, err = queries.New(tx).ListKEKVersions(c)
+		return err
+	}
+	// kek_version is readable by the three roles and holds no tenant's rows; the gateway has no platform scope.
+	run := db.Platform
+	if db.Role() == store.RoleGateway {
+		run = db.Unscoped
+	}
+	if err := run(ctx, read); err != nil {
+		return nil, fmt.Errorf("vault: cannot read the key versions: %w", err)
+	}
+	return rows, nil
+}
+
+// replacedIn is the error of a configured version that the database holds as retiring or retired.
+func replacedIn(rows []queries.ListKEKVersionsRow, version string) error {
+	active := ""
+	for _, r := range rows {
+		if r.State == stateActive {
+			active = r.ID
+		}
+	}
+	for _, r := range rows {
+		if r.ID == version && r.State != stateActive {
+			return &replacedError{configured: version, active: active}
+		}
+	}
+	return nil
 }
 
 // ProbeAll is Probe of p, and of every transit provider that p holds besides the one that wraps

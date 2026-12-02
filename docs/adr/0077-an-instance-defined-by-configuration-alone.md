@@ -46,3 +46,4 @@ carry issuers, mappings or destinations.
 - 2026-11-25: proposed with sprint 12.3.
 - 2026-11-26: accepted by the maintainer after review.
 - 2026-12-01: sprint 8.1 checks the scope between instances: the instances of one counter store compare their `installation` settings, with a warning and a gauge and no refusal ([ADR 0079](0079-replicas-behind-a-load-balancer.md)).
+- 2026-12-02: the settings check compares only the keys both members publish, so that a rolling minor upgrade raises no warning for a key one side does not know; it stays a warning (sprint 8.2, [ADR 0081](0081-separate-roles-what-each-process-opens-the-role-of-every-job-the-worker-loads-the-counters.md)).

@@ -86,6 +86,14 @@ database credentials. The roles share code but not privileges: each uses its own
 (see the [data model](data-model.md#database-roles)), so the gateway cannot change the catalogue
 and the admin API cannot append usage.
 
+In a cluster the roles are separate processes by default: [the Helm chart](../operations/kubernetes.md) runs the
+gateway, the administration role and the worker as three Deployments, each with the pools, secrets and listeners of
+its role only (the gateway reads no ledger and holds no grant on people or the audit log; the worker has no listener
+except a health listener; the administration role is not a member of the counter store). A gateway without the
+worker role asks a worker, through a list in the counter store, to load the period counters from the ledger
+([ADR 0081](../adr/0081-separate-roles-what-each-process-opens-the-role-of-every-job-the-worker-loads-the-counters.md)).
+What separation does not give is a key the administration role cannot use: every role holds the key-encryption key.
+
 The two planes never share a listener. The inference port is meant for callers; the admin port is
 meant for a private network.
 
@@ -297,26 +305,28 @@ flowchart LR
         lb[Load balancer] --> g1[gateway]
         lb --> g2[gateway]
         lb --> g3[gateway]
-        ad[admin + worker]
+        ad[admin] ~~~ wk[worker]
         g1 --- pdb[(PostgreSQL)]
         g2 --- pdb
         g3 --- pdb
         ad --- pdb
+        wk --- pdb
         g1 -.- pvk[(Valkey)]
         g2 -.- pvk
         g3 -.- pvk
+        wk -.- pvk
     end
 ```
 
 | Topology | Compose | Kubernetes | Adds |
 |---|---|---|---|
 | Single instance | yes | yes | nothing |
-| Pool with replicas | yes ([reference](../operations/compose.md#three-replicas-behind-a-load-balancer)) | sprint 8.2 | Valkey, a load balancer ([guide](../operations/load-balancer.md), [ADR 0079](../adr/0079-replicas-behind-a-load-balancer.md)) |
+| Pool with replicas | yes ([reference](../operations/compose.md#three-replicas-behind-a-load-balancer)) | yes ([Helm chart](../operations/kubernetes.md)), identical replicas or one Deployment per role | Valkey, a load balancer ([guide](../operations/load-balancer.md), [ADR 0079](../adr/0079-replicas-behind-a-load-balancer.md)) |
 | Silo cell for one tenant | yes, static | yes | a second installation pinned to the tenant |
 | Bridge (pool and silo cells) | yes, static | yes | routing by host name at the edge |
 
-In the pool with replicas of sprint 8.1 the instances are identical and each runs every role (the diagram shows the
-roles split, which is sprint 8.2): the load balancer sends to any of them, the counters are in the shared store, and the
+In the pool with replicas of sprint 8.1 the instances are identical and each runs every role; the diagram shows the roles
+split, as the chart's default topology runs them (sprint 8.2, [replicas guide](../operations/replicas.md#11-roles)): the load balancer sends to any of them, the counters are in the shared store, and the
 worker's jobs are safe with several instances ([failure reference](../reference/failure-behaviour.md#6a-the-jobs-of-the-worker-with-several-instances)).
 
 A **cell** is a complete installation: gateway instances, database, key-encryption key

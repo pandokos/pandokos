@@ -20,6 +20,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -97,6 +98,75 @@ func Previous(tb testing.TB) Binary {
 	return b
 }
 
+// Next returns the next-schema build of this tree made by "make next-binary" (local/next/pandokos): the same
+// code with one more, compatible migration. It fails, never skips, when the file is absent.
+func Next(tb testing.TB) Binary {
+	tb.Helper()
+	return built2(tb, "next", "make next-binary")
+}
+
+// NextIncompatible returns the build made by "make next-binary NEXT=incompatible"
+// (local/next-incompatible/pandokos): one more migration that declares no compatibility with this tree.
+func NextIncompatible(tb testing.TB) Binary {
+	tb.Helper()
+	return built2(tb, "next-incompatible", "make next-binary NEXT=incompatible")
+}
+
+var nextBuild sync.Mutex
+
+// built2 returns the build of local/<dir>; when it is absent it makes it (target, one process at a time), so
+// that no job has to remember to: the build is this tree plus one migration and takes a few seconds.
+func built2(tb testing.TB, dir, target string) Binary {
+	tb.Helper()
+	root := testutil.RepoRoot(tb)
+	path := filepath.Join(root, "local", dir, "pandokos")
+	// One builder at a time across the test processes of "go test ./...": the others wait and find it made.
+	nextBuild.Lock()
+	defer nextBuild.Unlock()
+	_ = os.MkdirAll(filepath.Join(root, "local"), 0o750)
+	if lock, lerr := os.OpenFile(filepath.Join(root, "local", ".next-build.lock"), os.O_CREATE|os.O_RDWR, 0o600); lerr == nil {
+		defer lock.Close()
+		if syscall.Flock(int(lock.Fd()), syscall.LOCK_EX) == nil {
+			defer func() { _ = syscall.Flock(int(lock.Fd()), syscall.LOCK_UN) }()
+		}
+	}
+	if _, err := os.Stat(path); err != nil {
+		cmd := exec.Command("sh", "-c", target)
+		cmd.Dir = root
+		if out, berr := cmd.CombinedOutput(); berr != nil {
+			tb.Fatalf("the %s build is not made (%v) and %s failed: %v\n%s", dir, err, target, berr, out)
+		}
+	}
+	if _, err := os.Stat(path); err != nil {
+		tb.Fatalf("the %s build is not made (%v): run %s", dir, err, target)
+	}
+	b := Binary{Path: path}
+	code, out, errs := b.Run(tb, nil, "version")
+	if code != 0 {
+		tb.Fatalf("the %s binary's version command exited %d: %s", dir, code, errs)
+	}
+	if m := reVersion.FindStringSubmatch(out); m != nil {
+		b.Version = m[1]
+	}
+	return b
+}
+
+var reNeeds = regexp.MustCompile(`this binary needs version (\d+)`)
+
+// NeededSchema is the schema version the binary says it needs: "migrate status" on an empty database (the one
+// env points at) exits 1 and says "this binary needs version N". Moved here from test/upgrade so that the
+// repository tests can ask it too (sprint 8.2, T-R114).
+func NeededSchema(tb testing.TB, bin Binary, env []string) int {
+	tb.Helper()
+	code, out, errs := bin.Run(tb, env, "migrate", "status")
+	m := reNeeds.FindStringSubmatch(out + errs)
+	if code == 0 || m == nil {
+		tb.Fatalf("migrate status on an empty database exits %d and does not say which version the binary needs:\n%s%s", code, out, errs)
+	}
+	v, _ := strconv.Atoi(m[1])
+	return v
+}
+
 var reVersion = regexp.MustCompile(`^pandokos (\S+) \(commit `)
 
 // WithCanaries returns the binary with its outputs scanned by c.
@@ -140,11 +210,14 @@ func firstWord(args []string) string {
 type Process struct {
 	Bin              Binary
 	Inference, Admin string // listen addresses, read from the log
+	Health           string // the address of the health listener, read from its listening line; "" when it has none
 	Scheme           string // "http" unless the caller sets "https" and Client
 	Client           *http.Client
 	CAFile           string // given to the command line as PANDOKOS_CLI_CA_FILE when set
 
 	Stdout, Stderr testutil.LogBuffer
+	roles          roleSet // what the arguments asked for
+	health         bool    // the environment gives the process a health listener
 	cmd            *exec.Cmd
 	exited         chan struct{}
 	code           int
@@ -154,10 +227,16 @@ type Process struct {
 // and exactly the environment env. The process is killed when the test ends if it still runs.
 func (b Binary) Serve(tb testing.TB, env []string, args ...string) *Process {
 	tb.Helper()
-	p := &Process{Bin: b, Scheme: "http", Client: &http.Client{Timeout: 10 * time.Second}, exited: make(chan struct{})}
+	p := &Process{Bin: b, Scheme: "http", Client: &http.Client{Timeout: 10 * time.Second}, exited: make(chan struct{}),
+		roles: rolesOf(args)}
 	full := append([]string{"PANDOKOS_LISTENERS_INFERENCE_ADDRESS=127.0.0.1:0", "PANDOKOS_LISTENERS_ADMIN_ADDRESS=127.0.0.1:0"}, env...)
 	p.cmd = exec.Command(b.Path, append([]string{"serve"}, args...)...)
 	p.cmd.Env = append([]string{"PATH=" + os.Getenv("PATH")}, full...)
+	for _, e := range full {
+		if v, ok := strings.CutPrefix(e, "PANDOKOS_LISTENERS_HEALTH_ADDRESS="); ok {
+			p.health = v != ""
+		}
+	}
 	p.cmd.Stdout, p.cmd.Stderr = &p.Stdout, &p.Stderr
 	if err := p.cmd.Start(); err != nil {
 		tb.Fatal(err)
@@ -190,8 +269,9 @@ func (p *Process) scan(tb testing.TB) {
 	p.Bin.Canaries.Scan(tb, "log of pandokos serve", []byte(p.Stdout.String()), []byte(p.Stderr.String()))
 }
 
-// Ready waits for the listening log lines and for /readyz of both listeners to answer 200.
-// A complete line is read: a trailing fragment is never parsed.
+// Ready waits, for 30 s at most, for the listening line of each listener the process has (inference with
+// the gateway role, admin with the admin role, health when the environment gives it an address) and for
+// /readyz of each of them to answer 200. A complete line is read: a trailing fragment is never parsed.
 func (p *Process) Ready(tb testing.TB) {
 	tb.Helper()
 	testutil.Eventually(tb, 30*time.Second, "the listening log lines", func() bool {
@@ -202,11 +282,16 @@ func (p *Process) Ready(tb testing.TB) {
 				p.Inference = addr
 			case "admin":
 				p.Admin = addr
+			case "health":
+				p.Health = addr
 			}
 		}
-		return p.Inference != "" && p.Admin != ""
+		return (!p.roles.gateway || p.Inference != "") && (!p.roles.admin || p.Admin != "") && (!p.health || p.Health != "")
 	})
-	for _, addr := range []string{p.Inference, p.Admin} {
+	for _, addr := range []string{p.Inference, p.Admin, p.Health} {
+		if addr == "" {
+			continue
+		}
 		testutil.Eventually(tb, 30*time.Second, "readiness of "+addr, func() bool {
 			resp, err := p.Client.Get(p.Scheme + "://" + addr + "/readyz")
 			if err != nil {
@@ -216,6 +301,40 @@ func (p *Process) Ready(tb testing.TB) {
 			return resp.StatusCode == http.StatusOK
 		})
 	}
+}
+
+// roleSet is the roles asked for by the arguments of serve.
+type roleSet struct{ gateway, admin, worker bool }
+
+// rolesOf reads every --role of args (a comma-separated list, repeated or not); without one, all three.
+func rolesOf(args []string) roleSet {
+	var vals []string
+	for i := 0; i < len(args); i++ {
+		switch {
+		case args[i] == "--role" && i+1 < len(args):
+			vals = append(vals, args[i+1])
+			i++
+		case strings.HasPrefix(args[i], "--role="):
+			vals = append(vals, strings.TrimPrefix(args[i], "--role="))
+		}
+	}
+	if len(vals) == 0 {
+		return roleSet{true, true, true}
+	}
+	var r roleSet
+	for _, v := range vals {
+		for _, name := range strings.Split(v, ",") {
+			switch strings.TrimSpace(name) {
+			case "gateway":
+				r.gateway = true
+			case "admin":
+				r.admin = true
+			case "worker":
+				r.worker = true
+			}
+		}
+	}
+	return r
 }
 
 // Exited is closed when the process has exited.

@@ -32,6 +32,10 @@ type Migration struct {
 	Name     string // "init" for 0001_init.sql
 	SQL      string // the file content
 	Checksum string // lower-case hexadecimal SHA-256 of the file bytes
+	// CompatibleFrom is the header "-- pandokos:compatible-from K" of the file: the lowest schema version a
+	// binary may have been built for and still run on a schema that includes it. Zero: no header (sprint 8.2,
+	// section 5.9; parsed from migration 0018 on).
+	CompatibleFrom int
 }
 
 // ID returns the file name without extension: "0001_init".
@@ -58,6 +62,8 @@ type Applied struct {
 	Name      string
 	Checksum  string
 	AppliedAt time.Time
+	// CompatibleFrom is the ledger's column of migration 0018; zero when NULL (sprint 8.2, section 5.9).
+	CompatibleFrom int
 }
 
 // Status compares the ledger with the migrations of the binary.
@@ -66,6 +72,7 @@ type Status struct {
 	Pending []Migration // migrations of the binary that are not in the ledger
 	Version int         // highest applied version, 0 when none
 	Want    int         // highest version of the binary
+	Ahead   int         // versions applied beyond the binary's, accepted by the rule of section 5.9
 }
 
 // Result is what one call of Apply did.
