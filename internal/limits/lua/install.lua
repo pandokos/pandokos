@@ -1,15 +1,16 @@
--- install.lua: sprint 8.1, section 5.4.
+-- install.lua: sprint 8.1, section 5.4; the index of tenants to fold, sprint 8.2, section 5.6.
 --
--- Creates the tenant's state when it is absent or of another generation (a new epoch, the cut given, s = now); creates each counter that is absent or of another epoch with the base, the cut and the live minutes given; leaves an existing one alone. A cut given behind the cut of an existing state would make counters that the next fold drops with their live minutes (the ledger rows were read up to a cut the tenant has passed): the script then creates nothing and answers 4 with the cut in force, and the caller reads the ledger again up to it. The state is listed in its own hash (x:<counter ID> = period start and end). When the store has no generation yet, install creates it as beat does.
+-- Creates the tenant's state when it is absent or of another generation (a new epoch, the cut given, s = now); creates each counter that is absent or of another epoch with the base, the cut and the live minutes given; leaves an existing one alone. A cut given behind the cut of an existing state would make counters that the next fold drops with their live minutes (the ledger rows were read up to a cut the tenant has passed): the script then creates nothing and answers 4 with the cut in force, and the caller reads the ledger again up to it. The state is listed in its own hash (x:<counter ID> = period start and end). When the store has no generation yet, install creates it as beat does. On success it adds the tenant to the index of tenants to fold (pt, a sorted set scored with the store's time in seconds), where every worker finds it.
 --
 -- KEYS: KEYS[1] is always the generation key P:gen; every key the script touches is passed in, no key name is built here.
---   after gen: m, the period counters to create, in the order of their arguments
+--   after gen: KEYS[2] m, KEYS[3] pt (the index of tenants to fold), then the period counters to create, in the order of their arguments
 -- ARGV:
 --   ARGV[1] clock override in ms, empty in production
 --   ARGV[2] instance ID (it seeds a new generation)
 --   ARGV[3] the cut, Unix s (a whole minute): the instant the ledger rows were read up to
 --   ARGV[4] number of counters
---   ARGV[5...] per counter: counter ID, period start, period end (Unix s), base (micro, or the count), base rem, the number k of live minutes, then k triples: minute, amount (micro, or the count), rem
+--   ARGV[5] the tenant ID, the member of the index
+--   ARGV[6...] per counter: counter ID, period start, period end (Unix s), base (micro, or the count), base rem, the number k of live minutes, then k triples: minute, amount (micro, or the count), rem
 -- Answers (an array whose first element is the status):
 --   [0, cut_in_force, epoch, created...]  the cut and epoch of the state; created: the positions, from zero, of the counters it created
 --   [4, cut_in_force, epoch]  the cut given is behind the state's and a counter would have been created: nothing was changed
@@ -23,9 +24,10 @@ local PERIOD_GRACE = 86400000
 
 local gen = KEYS[1]
 local st = KEYS[2]
+local pt = KEYS[3]
 
 local n = tonumber(ARGV[4])
-if n == nil or n < 0 or n % 1 ~= 0 or #KEYS ~= 2 + n then
+if n == nil or n < 0 or n % 1 ~= 0 or #KEYS ~= 3 + n or ARGV[5] == nil or ARGV[5] == '' then
   return redis.error_reply('PKERR shape')
 end
 local cut = tonumber(ARGV[3])
@@ -61,7 +63,7 @@ if sv[1] == cur and tonumber(sv[2]) ~= nil and tonumber(sv[3]) ~= nil then
     -- The rows were read up to a cut the tenant has passed: a counter made from them would be behind the tenant's
     -- cut, and the next fold would drop it with its live minutes. Nothing is created; the caller reads again.
     for i = 1, n do
-      if redis.call('HGET', KEYS[2 + i], 'e') ~= tostring(epoch) then
+      if redis.call('HGET', KEYS[3 + i], 'e') ~= tostring(epoch) then
         return {4, state_cut, epoch}
       end
     end
@@ -75,9 +77,9 @@ end
 redis.call('PEXPIRE', st, STATE_LIFETIME)
 
 local out = {0, state_cut, epoch}
-local at = 5
+local at = 6
 for i = 1, n do
-  local k = KEYS[2 + i]
+  local k = KEYS[3 + i]
   local id = ARGV[at]
   local ps, pe = tonumber(ARGV[at + 1]), tonumber(ARGV[at + 2])
   local ba, br = tonumber(ARGV[at + 3]), tonumber(ARGV[at + 4])
@@ -119,4 +121,5 @@ for i = 1, n do
     out[#out + 1] = i - 1
   end
 end
+redis.call('ZADD', pt, now_s, ARGV[5])
 return out

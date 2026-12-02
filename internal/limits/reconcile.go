@@ -210,6 +210,11 @@ next:
 	return nil
 }
 
+// foldLeaser is a store whose fold lease the reconciler takes before it reads the ledger (the shared store).
+type foldLeaser interface {
+	leaseFold(ctx context.Context, t tenant.ID) (release func(), proceed bool, err error)
+}
+
 // Run folds and rebases every Interval until ctx is done.
 func (r *Reconciler) Run(ctx context.Context) {
 	tk := time.NewTicker(r.o.Interval)
@@ -300,6 +305,13 @@ func (r *Reconciler) reconcile(ctx context.Context, t tenant.ID) error {
 		return err
 	}
 	defer unlock()
+	if l, ok := r.o.Store.(foldLeaser); ok {
+		release, proceed, err := l.leaseFold(ctx, t)
+		if err != nil || !proceed {
+			return err // held by another worker: it folds this interval; or the tenant has no state
+		}
+		defer release()
+	}
 	cut, ok, err := r.o.Store.Cut(ctx, t)
 	if err != nil {
 		return err

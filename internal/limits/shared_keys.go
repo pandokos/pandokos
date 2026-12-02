@@ -16,8 +16,14 @@ func (k keyspace) gen() string       { return k.prefix + ":gen" }
 func (k keyspace) memSeen() string   { return k.prefix + ":mem:seen" }
 func (k keyspace) memSafe() string   { return k.prefix + ":mem:safe" }
 func (k keyspace) memInfo() string   { return k.prefix + ":mem:info" }
+func (k keyspace) memRole() string   { return k.prefix + ":mem:role" }
 func (k keyspace) exp() string       { return k.prefix + ":exp" }
 func (k keyspace) sweepLock() string { return k.prefix + ":lk:sweep" }
+
+// periodTenants is the index of tenants to fold: a sorted set of tenant IDs scored with the time of their last
+// install; loadQueue is the list of load requests (sprint 8.2, section 5.6).
+func (k keyspace) periodTenants() string { return k.prefix + ":pt" }
+func (k keyspace) loadQueue() string     { return k.prefix + ":lq" }
 
 func (k keyspace) tag(t tenant.ID) string { return k.prefix + ":{" + t.String() + "}" }
 

@@ -156,10 +156,10 @@ func (s *Shared) Install(ctx context.Context, t tenant.ID, cut time.Time, loads 
 			cs = append(cs, counter{l, base, mins})
 		}
 	}
-	keys := make([]string, 0, 2+len(cs))
-	keys = append(keys, s.keys.gen(), s.keys.state(t))
-	args := make([]string, 0, 4+7*len(cs))
-	args = append(args, s.clockArg(), s.o.Instance, strconv.FormatInt(cut.Unix(), 10), strconv.Itoa(len(cs)))
+	keys := make([]string, 0, 3+len(cs))
+	keys = append(keys, s.keys.gen(), s.keys.state(t), s.keys.periodTenants())
+	args := make([]string, 0, 5+7*len(cs))
+	args = append(args, s.clockArg(), s.o.Instance, strconv.FormatInt(cut.Unix(), 10), strconv.Itoa(len(cs)), t.String())
 	for _, c := range cs {
 		l := c.l
 		keys = append(keys, s.keys.limitKey(l))
@@ -437,8 +437,8 @@ func (s *Shared) foldCounters(ctx context.Context, t tenant.ID, v stateView) ([]
 // beginFold takes the tenant's lease. held is true when another instance has it; none when the tenant has no
 // state in this generation: either way there is nothing for this instance to do.
 func (s *Shared) beginFold(ctx context.Context, t tenant.ID) (b foldBeginResult, skip bool, err error) {
-	rep, err := s.runWithin(ctx, s.background(), "foldbegin", []string{s.keys.gen(), s.keys.state(t), s.keys.lease(t)},
-		[]string{s.clockArg(), s.o.Instance, strconv.FormatInt(foldLease.Milliseconds(), 10)})
+	rep, err := s.runWithin(ctx, s.background(), "foldbegin", []string{s.keys.gen(), s.keys.state(t), s.keys.lease(t), s.keys.periodTenants()},
+		[]string{s.clockArg(), s.o.Instance, strconv.FormatInt(foldLease.Milliseconds(), 10), t.String()})
 	if err != nil {
 		return foldBeginResult{}, false, err
 	}
@@ -447,6 +447,26 @@ func (s *Shared) beginFold(ctx context.Context, t tenant.ID) (b foldBeginResult,
 		return foldBeginResult{}, false, err
 	}
 	return b, b.status != statusDone, nil
+}
+
+// leaseFold takes the fold lease of the tenant before the ledger is read, so that of the workers that meet the
+// same tenant in the same interval one reads the ledger and the others make one round trip (sprint 8.2, section
+// 5.6). proceed is false when another worker holds the lease, or when the tenant has no state of this
+// generation, in which case the script has removed it from the index. release gives the lease back; the fold
+// that follows renews it, and a lease that was lost or already given back is left alone by the script.
+func (s *Shared) leaseFold(ctx context.Context, t tenant.ID) (release func(), proceed bool, err error) {
+	if !s.worker { // a store without the worker role never folds; whoever folds for it takes the lease in Fold
+		return func() {}, true, nil
+	}
+	b, skip, err := s.beginFold(ctx, t)
+	if err != nil || skip {
+		return nil, false, err
+	}
+	return func() {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+		defer cancel()
+		_, _ = s.endFold(ctx, t, b.cut) // the lease expires by itself when this fails
+	}, true, nil
 }
 
 // endFold moves the tenant's cut to cut (it never goes back) and gives the lease back.

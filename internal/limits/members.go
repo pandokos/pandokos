@@ -2,7 +2,7 @@ package limits
 
 import (
 	"context"
-	"slices"
+	"strconv"
 	"time"
 
 	"github.com/pandokos/pandokos/internal/tenant"
@@ -16,43 +16,44 @@ func (s *Shared) MinSafe() (time.Time, bool) {
 	return s.minSafe, !s.minSafe.IsZero()
 }
 
-// PeriodTenants returns the tenants this instance served a period limit for and whose state the store still
-// holds: an instance folds what it serves, and a tenant nobody serves needs no fold (section 5.8). A tenant
-// leaves the set when the store says it has no state of this generation (the state expires an hour after the
-// last use, as a tenant idle for an hour leaves Memory); a reserve brings it back.
-func (s *Shared) PeriodTenants(context.Context) ([]tenant.ID, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	out := make([]tenant.ID, 0, len(s.touched))
-	for t := range s.touched {
-		out = append(out, t)
+// periodTenantsPage is how many tenants of the index one read returns.
+const periodTenantsPage = 1000
+
+// PeriodTenants returns the tenants of the index of tenants to fold, which every install adds to (sprint 8.2,
+// section 5.6): a worker folds every tenant that has period counters, whichever process loaded them. A tenant
+// leaves the index when a fold finds that the store holds no state of it (the state expires an hour after the
+// last use, as a tenant idle for an hour leaves Memory); a load brings it back. The index is read in pages.
+func (s *Shared) PeriodTenants(ctx context.Context) ([]tenant.ID, error) {
+	var out []tenant.ID
+	for from := 0; ; from += periodTenantsPage {
+		r, err := s.doOp(ctx, "load", "ZRANGE", s.keys.periodTenants(), strconv.Itoa(from), strconv.Itoa(from+periodTenantsPage-1))
+		if err != nil {
+			return nil, err
+		}
+		if r.Kind != ReplyArray {
+			return nil, malformed("period tenants", "not an array")
+		}
+		for _, m := range r.Array {
+			if m.Kind != ReplyString {
+				return nil, malformed("period tenants", "a member that is not text")
+			}
+			t, err := tenant.ParseID(m.Str)
+			if err != nil {
+				continue // not a tenant ID: nobody here wrote it
+			}
+			out = append(out, t)
+		}
+		if len(r.Array) < periodTenantsPage {
+			return out, nil
+		}
 	}
-	return out, nil
 }
 
 // forgetTenant drops a tenant the store holds no state for.
 func (s *Shared) forgetTenant(t tenant.ID) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	delete(s.touched, t)
 	delete(s.cutSeen, t)
-}
-
-// touch remembers that a request with period limits was served for the tenant of ls, admitted or refused: an
-// instance folds the tenants it serves, and a tenant whose limit is exhausted is served all the same.
-func (s *Shared) touch(ls []Limit) {
-	if len(ls) == 0 || !slices.ContainsFunc(ls, func(l Limit) bool { return isPeriod(l.Metric) }) {
-		return
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.touchLocked(ls[0].Tenant)
-}
-
-func (s *Shared) touchLocked(t tenant.ID) {
-	if _, known := s.touched[t]; known || len(s.touched) < maxLoaded {
-		s.touched[t] = struct{}{}
-	}
 }
 
 // noteCut remembers the cut of a tenant this instance read or reached, in Unix seconds: the cut a rebase is

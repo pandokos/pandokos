@@ -551,7 +551,12 @@ func (f *Fallback) Rebase(ctx context.Context, t tenant.ID, p Period, rows []Usa
 	return f.sh.Rebase(ctx, t, p, rows)
 }
 
-// PeriodTenants returns the tenants this instance folds.
+// leaseFold takes the fold lease of the tenant before the reconciler reads the ledger: the shared store's.
+func (f *Fallback) leaseFold(ctx context.Context, t tenant.ID) (func(), bool, error) {
+	return f.sh.leaseFold(ctx, t)
+}
+
+// PeriodTenants returns the tenants of the index of tenants to fold.
 func (f *Fallback) PeriodTenants(ctx context.Context) ([]tenant.ID, error) {
 	return f.sh.PeriodTenants(ctx)
 }
