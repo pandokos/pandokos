@@ -5,6 +5,7 @@ TLS, on one host. It is the shortest way to see a streamed call to OpenAI and to
 Pandokos with a tenant's own key, and to read the usage record it leaves. It is **not** a production
 deployment: one instance, no backups of the key-encryption key, a self-signed certificate and one host
 (requirement OPS-02). A second reference with three replicas and a shared counter store is [described below](#three-replicas-behind-a-load-balancer); the Kubernetes topology comes later.
+[Deploying Pandokos](deployment.md) compares this with a single container and with building from source.
 
 The files are in `deploy/compose/`:
 

@@ -7,7 +7,7 @@ stored sealed in the database under a key-encryption key ([gateway guide](gatewa
 [vault guide](vault.md)). Both listeners can serve TLS ([TLS guide](tls.md)). The image needs a
 PostgreSQL 16 or later database (16 to 19 are supported and tested), and nothing else: see the [database guide](database.md) to prepare it. What
 is not built yet is in [Limits of this pre-release](#limits-of-this-pre-release); the
-[Compose reference](compose.md) is the quickest first trial.
+[Compose reference](compose.md) is the quickest first trial, and [Deploying Pandokos](deployment.md) compares the configurations.
 
 ## The image
 
