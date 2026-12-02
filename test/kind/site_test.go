@@ -183,6 +183,8 @@ config:
 	return file
 }
 
+var reInitKey = regexp.MustCompile(`(?m)^key:[ \t]+(\S+)[ \t]*$`)
+
 var reImageRef = regexp.MustCompile(`^(.+):([^:/]+)$`)
 
 func imageRepo(t *testing.T, env string) string { t.Helper(); return splitImage(t, env)[0] }
@@ -251,11 +253,13 @@ func (s *site) forward(namespace, target string, port int) string {
 func (s *site) initAndCatalogue(adminDeploy string) {
 	s.t.Helper()
 	out := s.c.Kubectl("exec", "-n", s.ns, "deploy/"+adminDeploy, "--", "/pandokos", "init")
-	fields := strings.Fields(strings.TrimSpace(out))
-	if len(fields) == 0 {
-		s.t.Fatal("init printed no key")
+	// init prints "key:     <key>" on its standard output, then warnings and hints on its standard error, which
+	// the output here includes: the labelled line is the key, never the last word.
+	m := reInitKey.FindStringSubmatch(out)
+	if m == nil {
+		s.t.Fatal("init printed no \"key:\" line") // the output is not shown: it may hold the key
 	}
-	key := fields[len(fields)-1]
+	key := m[1]
 	s.canary(key)
 	file := filepath.Join(s.t.TempDir(), "platform.key")
 	if err := os.WriteFile(file, []byte(key+"\n"), 0o600); err != nil {

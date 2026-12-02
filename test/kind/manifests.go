@@ -37,7 +37,8 @@ spec:
               valueFrom: {secretKeyRef: {name: pg-superuser, key: password}}
           ports: [{containerPort: 5432}]
           readinessProbe:
-            exec: {command: [pg_isready, -U, postgres, -d, pandokos]}
+            # TCP, not the socket: the entrypoint's temporary server for initdb listens on the socket only and then stops.
+            exec: {command: [pg_isready, -h, 127.0.0.1, -U, postgres, -d, pandokos]}
             periodSeconds: 2
           volumeMounts:
             - {name: tls, mountPath: /tls, readOnly: true}
