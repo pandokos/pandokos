@@ -103,13 +103,17 @@ the job. Returns the YAML of the file.
 {{- if not (has "migrate" .roles) -}}
 {{- $managed = mergeOverwrite $managed (dict "listeners" (dict "inference" (dict "address" "0.0.0.0:8080") "admin" (dict "address" "0.0.0.0:8081") "health" (dict "address" "0.0.0.0:8082"))) -}}
 {{- end -}}
-{{- /* Two defaults the chart derives; the user's config wins over both. */ -}}
+{{- /* Defaults the chart derives; the user's config wins over all of them. */ -}}
 {{- $derived := dict -}}
 {{- if and $v.ingress.admin.enabled $v.ingress.admin.hosts -}}
 {{- $derived = mergeOverwrite $derived (dict "auth" (dict "public_origin" (printf "https://%s" (first $v.ingress.admin.hosts).host))) -}}
 {{- end -}}
 {{- if and (not $v.tls.admin.secret) (not (has "migrate" .roles)) -}}
 {{- $derived = mergeOverwrite $derived (dict "listeners" (dict "admin" (dict "allow_plaintext" true))) -}}
+{{- end -}}
+{{- /* A scrape token without the Prometheus handler would make /metrics of the health listener answer 404. */ -}}
+{{- if and $v.telemetry.scrapeToken.secret (not (has "migrate" .roles)) -}}
+{{- $derived = mergeOverwrite $derived (dict "telemetry" (dict "metrics" (dict "prometheus" true))) -}}
 {{- end -}}
 {{- toYaml (mergeOverwrite (dict) $derived (deepCopy $v.config) $managed) -}}
 {{- end -}}

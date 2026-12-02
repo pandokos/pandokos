@@ -165,7 +165,7 @@ queued beyond the next export. At shutdown the metrics are flushed under the dea
 
 With `telemetry.metrics.prometheus: true`, `GET /metrics` on the administration listener answers in
 the Prometheus text format (version 0.0.4), with the same names as the OTLP path, so that one dashboard
-serves both. It is off by default, and then the path gets the administration API's 404. It is not
+serves both. On the health listener it is served with the bearer token of `listeners.health.metrics_token_file` (the chart sets both). It is off by default, and then the path gets the administration API's 404. It is not
 served on the inference listener, and it is not part of the OpenAPI document. `HEAD` is served as
 `GET`; other methods get 405.
 

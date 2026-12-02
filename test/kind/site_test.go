@@ -162,8 +162,6 @@ telemetry:
 migration:
   activeDeadlineSeconds: 240
 config:
-  telemetry:
-    metrics: {prometheus: true} # /metrics of the health listener exists only with the metrics handler on
   database:
     address: %[11]s
     name: %[12]s

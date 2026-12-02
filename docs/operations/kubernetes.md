@@ -208,7 +208,7 @@ drain and no readiness delay (`/readyz` answers 503 at once and it has no traffi
 store within 10 s of the signal.
 
 **Metrics and the scrape token.** `telemetry.scrapeToken` names a Secret whose key holds a token of at least 32 bytes.
-`GET /metrics` on 8082 needs `Authorization: Bearer <token>` and answers 404 when no token is set and 401 with a wrong
+The chart sets `telemetry.metrics.prometheus: true` whenever a token is named (a `config.telemetry.metrics.prometheus` of your own wins), because without it the path answers 404 whatever the token. `GET /metrics` on 8082 needs `Authorization: Bearer <token>` and answers 404 when no token is set and 401 with a wrong
 one; the token opens nothing else ([telemetry guide](telemetry.md#10-the-scrape-endpoint)). It travels in clear inside
 the cluster: the network policy allows only the peers of `networkPolicy.metricsFrom` to reach port 8082. With
 `telemetry.serviceMonitor.enabled: true` (and the Prometheus Operator's definitions installed) the chart renders a

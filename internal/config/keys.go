@@ -343,7 +343,7 @@ var keyTable = []keyDef{
 		setBool(func(c *Config) *bool { return &c.Telemetry.Metrics.OTLP })),
 	serveDef("telemetry.metrics.export_interval", "duration", "60s", "Time between two OTLP metric exports; 5s to 10m, and at least telemetry.otlp.timeout",
 		setDuration(func(c *Config) *Duration { return &c.Telemetry.Metrics.ExportInterval })),
-	serveDef("telemetry.metrics.prometheus", "boolean", "false", "Serve GET /metrics on the administration listener, for a platform key holding metrics:read",
+	serveDef("telemetry.metrics.prometheus", "boolean", "false", "Serve GET /metrics: on the administration listener, for a platform key holding metrics:read, and on the health listener, with the bearer token of listeners.health.metrics_token_file",
 		setBool(func(c *Config) *bool { return &c.Telemetry.Metrics.Prometheus })),
 	serveDef("telemetry.resource.attributes", "list", "", "Resource attributes of the traces: key=value pairs separated by commas, at most 32",
 		setString(func(c *Config) *string { return &c.Telemetry.Resource.Attributes })),

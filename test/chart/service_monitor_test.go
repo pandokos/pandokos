@@ -2,7 +2,11 @@
 
 package chart
 
-import "testing"
+import (
+	"testing"
+
+	"go.yaml.in/yaml/v3"
+)
 
 // TestServiceMonitor is T-1277: off by default; on, it scrapes the health port with the scrape token's Secret,
 // at the interval and with the labels of the values.
@@ -42,6 +46,39 @@ func TestServiceMonitor(t *testing.T) {
 	t.Run("on without a token Secret fails", func(t *testing.T) {
 		if err := RenderErr(t, "split.yaml", "telemetry.serviceMonitor.enabled=true", "telemetry.scrapeToken.secret="); err == nil {
 			t.Fatal("no error")
+		}
+	})
+}
+
+// TestScrapeTokenTurnsOnTheMetricsHandler: a scrape token without telemetry.metrics.prometheus leaves /metrics of
+// the health listener answering 404, so the chart sets the key for the pods that get the token (not the
+// migration job's configuration); a value of the user's own wins.
+func TestScrapeTokenTurnsOnTheMetricsHandler(t *testing.T) {
+	t.Parallel()
+	prom := func(objs []Object, cm string) any {
+		var doc map[string]any
+		if err := yaml.Unmarshal([]byte(str(find(t, objs, "ConfigMap", cm).Doc, "data", "config.yaml")), &doc); err != nil {
+			t.Fatal(err)
+		}
+		return at(doc, "telemetry", "metrics", "prometheus")
+	}
+	t.Run("with the token", func(t *testing.T) {
+		objs := Render(t, "split.yaml")
+		if got := prom(objs, "pandokos-config"); got != true {
+			t.Errorf("telemetry.metrics.prometheus = %v, want true", got)
+		}
+		if got := prom(objs, "pandokos-migrate-config"); got != nil {
+			t.Errorf("the migration job's configuration sets telemetry.metrics.prometheus = %v", got)
+		}
+	})
+	t.Run("without the token", func(t *testing.T) {
+		if got := prom(Render(t, "split.yaml", "telemetry.scrapeToken.secret="), "pandokos-config"); got != nil {
+			t.Errorf("telemetry.metrics.prometheus = %v without a token, want unset", got)
+		}
+	})
+	t.Run("the user's value wins", func(t *testing.T) {
+		if got := prom(Render(t, "split.yaml", "config.telemetry.metrics.prometheus=false"), "pandokos-config"); got != false {
+			t.Errorf("telemetry.metrics.prometheus = %v, want the user's false", got)
 		}
 	})
 }
