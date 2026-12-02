@@ -43,4 +43,4 @@ config:
   limits:
     store:
       kind: valkey
-      valkey: {addresses: "valkey.example.internal:6379"}
+      valkey: {addresses: ["valkey.example.internal:6379"]}

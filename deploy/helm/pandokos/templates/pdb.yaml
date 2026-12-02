@@ -1,0 +1,19 @@
+{{- /* A budget for each component with more than one replica. */ -}}
+{{- if .Values.podDisruptionBudget.enabled }}
+{{- range $c := include "pandokos.components" . | fromYamlArray }}
+{{- if gt (int $c.replicas) 1 }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "pandokos.deploymentName" (dict "root" $ "component" $c.name) }}
+  labels:
+    {{- include "pandokos.componentLabels" (dict "root" $ "component" $c.name) | nindent 4 }}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      {{- include "pandokos.selectorLabels" (dict "root" $ "component" $c.name) | nindent 6 }}
+{{- end }}
+{{- end }}
+{{- end }}

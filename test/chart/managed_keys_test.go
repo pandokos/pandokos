@@ -16,7 +16,7 @@ var managedKeys = []string{
 	"database.gateway.password_file", "database.admin.password_file", "database.worker.password_file", "database.owner.password_file",
 	"database.tls.ca_file",
 	"vault.kek.local.key_file", "vault.kek.local.unwrap_key_files",
-	"vault.kek.transit.token_file", "vault.kek.transit.approle.role_id_file", "vault.kek.transit.approle.secret_id_file", "vault.kek.transit.ca_file",
+	"vault.kek.transit.auth.token_file", "vault.kek.transit.auth.approle.role_id_file", "vault.kek.transit.auth.approle.secret_id_file", "vault.kek.transit.tls.ca_file",
 	"limits.store.valkey.password_file", "limits.store.valkey.sentinel.password_file", "limits.store.valkey.tls.ca_file",
 	"listeners.inference.tls.cert_file", "listeners.inference.tls.key_file", "listeners.admin.tls.cert_file", "listeners.admin.tls.key_file",
 	"auth.oidc.client_secret_file", "telemetry.otlp.headers_file", "listeners.health.metrics_token_file",

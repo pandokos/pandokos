@@ -20,5 +20,5 @@ config:
     store:
       kind: valkey
       valkey:
-        addresses: "sentinel-0.example.internal:26379,sentinel-1.example.internal:26379,sentinel-2.example.internal:26379"
+        addresses: [sentinel-0.example.internal:26379, sentinel-1.example.internal:26379, sentinel-2.example.internal:26379]
         sentinel: {master_name: pandokos}

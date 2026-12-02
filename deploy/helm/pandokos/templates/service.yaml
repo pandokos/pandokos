@@ -1,0 +1,50 @@
+{{- /* Two Services, ClusterIP by default, no session affinity; none for the worker or for the health port. */ -}}
+{{- $target := ternary "single" "" (eq .Values.topology "single") -}}
+{{- range $s := list (dict "name" "inference" "component" "gateway" "port" "inference") (dict "name" "admin" "component" "admin" "port" "admin") }}
+{{- $comp := ternary "single" $s.component (eq $.Values.topology "single") }}
+{{- $cfg := get $.Values.service $s.name }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "pandokos.componentName" (dict "root" $ "component" $s.name) }}
+  labels:
+    {{- include "pandokos.componentLabels" (dict "root" $ "component" $s.name) | nindent 4 }}
+  {{- with $cfg.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ $cfg.type }}
+  sessionAffinity: None
+  selector:
+    {{- include "pandokos.selectorLabels" (dict "root" $ "component" $comp) | nindent 4 }}
+  ports:
+    - name: {{ $s.name }}
+      port: {{ $cfg.port }}
+      targetPort: {{ $s.port }}
+      protocol: TCP
+{{- end }}
+{{- if .Values.telemetry.serviceMonitor.enabled }}
+---
+# The ServiceMonitor finds its targets through a Service: this one exists only with it, and reaches the health
+# port of every pod. Who may reach that port is networkPolicy.metricsFrom.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "pandokos.componentName" (dict "root" . "component" "metrics") }}
+  labels:
+    {{- include "pandokos.componentLabels" (dict "root" . "component" "metrics") | nindent 4 }}
+spec:
+  type: ClusterIP
+  clusterIP: None
+  sessionAffinity: None
+  selector:
+    app.kubernetes.io/name: pandokos
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  ports:
+    - name: health
+      port: 8082
+      targetPort: health
+      protocol: TCP
+{{- end }}

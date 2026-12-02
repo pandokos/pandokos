@@ -48,3 +48,62 @@ app.kubernetes.io/component: {{ .component }}
 {{- default "default" .Values.serviceAccount.name -}}
 {{- end -}}
 {{- end -}}
+
+{{/* The roles whose references the shared configuration names: the three, or "single". */}}
+{{- define "pandokos.roles" -}}
+{{- if eq .Values.topology "single" -}}
+- single
+{{- else -}}
+- gateway
+- admin
+- worker
+{{- end -}}
+{{- end -}}
+
+{{/* The components of the topology, as a YAML list of {name, role, replicas}. */}}
+{{- define "pandokos.components" -}}
+{{- if eq .Values.topology "single" -}}
+- {name: single, replicas: {{ .Values.single.replicas }}}
+{{- else -}}
+- {name: gateway, replicas: {{ .Values.gateway.replicas }}}
+- {name: admin, replicas: {{ .Values.admin.replicas }}}
+- {name: worker, replicas: {{ .Values.worker.replicas }}}
+{{- end -}}
+{{- end -}}
+
+{{/* The name of the Deployment of a component: the release name itself for "single". */}}
+{{- define "pandokos.deploymentName" -}}
+{{- if eq .component "single" -}}{{ include "pandokos.fullname" .root }}{{- else -}}{{ include "pandokos.componentName" . }}{{- end -}}
+{{- end -}}
+
+{{/* The image reference: the digest wins over the tag, which defaults to the app version. */}}
+{{- define "pandokos.image" -}}
+{{- if .Values.image.digest -}}
+{{ .Values.image.repository }}@{{ .Values.image.digest }}
+{{- else -}}
+{{ .Values.image.repository }}:{{ default .Chart.AppVersion .Values.image.tag }}
+{{- end -}}
+{{- end -}}
+
+{{/* The security context of every container: nothing weaker is configurable. */}}
+{{- define "pandokos.containerSecurityContext" -}}
+runAsNonRoot: true
+runAsUser: 65532
+runAsGroup: 65532
+readOnlyRootFilesystem: true
+allowPrivilegeEscalation: false
+capabilities:
+  drop: [ALL]
+seccompProfile:
+  type: RuntimeDefault
+{{- end -}}
+
+{{/* The security context of every pod; fsGroup lets the process read the secrets, mounted 0440. */}}
+{{- define "pandokos.podSecurityContext" -}}
+runAsNonRoot: true
+runAsUser: 65532
+runAsGroup: 65532
+fsGroup: 65532
+seccompProfile:
+  type: RuntimeDefault
+{{- end -}}

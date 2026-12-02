@@ -28,7 +28,8 @@ config:
       transit:
         address: https://transit.example.internal:8200
         key_name: pandokos
+        auth: {method: token}
   limits:
     store:
       kind: valkey
-      valkey: {addresses: "valkey.example.internal:6379"}
+      valkey: {addresses: ["valkey.example.internal:6379"]}

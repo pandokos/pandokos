@@ -1,0 +1,23 @@
+{{- if .Values.telemetry.serviceMonitor.enabled }}
+{{- $token := required "telemetry.scrapeToken.secret is required with telemetry.serviceMonitor.enabled" .Values.telemetry.scrapeToken.secret }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "pandokos.fullname" . }}
+  labels:
+    {{- include "pandokos.labels" . | nindent 4 }}
+    {{- with .Values.telemetry.serviceMonitor.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "pandokos.selectorLabels" (dict "root" . "component" "metrics") | nindent 6 }}
+  endpoints:
+    - port: health
+      path: /metrics
+      interval: {{ .Values.telemetry.serviceMonitor.interval }}
+      bearerTokenSecret:
+        name: {{ $token | quote }}
+        key: {{ .Values.telemetry.scrapeToken.key | quote }}
+{{- end }}

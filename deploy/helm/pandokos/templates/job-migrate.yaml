@@ -1,0 +1,80 @@
+{{- /*
+The migration job and its own copy of the configuration, both hooks: the release's ConfigMap does not exist
+before the first install. The ConfigMap and the policy have a lower weight, so that they exist first; the
+owner's password is mounted here and in no other pod.
+*/ -}}
+{{- if .Values.migration.enabled }}
+{{- $name := include "pandokos.componentName" (dict "root" . "component" "migrate") }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-config
+  labels:
+    {{- include "pandokos.componentLabels" (dict "root" . "component" "migrate") | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-5"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+data:
+  config.yaml: |
+    {{- include "pandokos.config" (dict "root" . "roles" (list "migrate")) | nindent 4 }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "pandokos.componentLabels" (dict "root" . "component" "migrate") | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: {{ .Values.migration.activeDeadlineSeconds }}
+  template:
+    metadata:
+      labels:
+        {{- include "pandokos.selectorLabels" (dict "root" . "component" "migrate") | nindent 8 }}
+        app.kubernetes.io/version: {{ include "pandokos.version" . | quote }}
+    spec:
+      restartPolicy: Never
+      # The release's service account does not exist yet on the first install: the job uses the default one,
+      # without its token.
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- include "pandokos.podSecurityContext" . | nindent 8 }}
+      containers:
+        - name: migrate
+          image: {{ include "pandokos.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - migrate
+            {{- if and .Release.IsUpgrade .Values.migration.rollingOnly }}
+            - --rolling-only
+            {{- end }}
+          env:
+            - name: PANDOKOS_CONFIG
+              value: /etc/pandokos/config.yaml
+          {{- with .Values.migration.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          securityContext:
+            {{- include "pandokos.containerSecurityContext" . | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/pandokos
+              readOnly: true
+            {{- include "pandokos.secretMounts" (dict "root" . "role" "migrate") | nindent 12 }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ $name }}-config
+        {{- include "pandokos.secretVolumes" (dict "root" . "role" "migrate") | nindent 8 }}
+{{- end }}
