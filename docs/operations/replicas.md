@@ -8,9 +8,10 @@ move from one instance to several. It applies from sprint 8.1 ([ADR 0078](../adr
 [next page](load-balancer.md); the Compose reference that puts both together is in
 `deploy/compose/replicas` ([Compose guide](compose.md#three-replicas-behind-a-load-balancer)).
 
-Instances are **identical**: each runs every role (inference, administration and the worker's jobs) from the
-same image and the same installation settings. Separate processes for each role, and the Kubernetes chart, are
-sprint 8.2 of the plan. Valkey Cluster is not supported.
+Instances are **identical** or **separate by role**. Without `--role` a process runs every role (inference,
+administration and the worker's jobs); `serve --role gateway`, `--role admin` and `--role worker` run one role each,
+from the same image and the same configuration ([section 11](#11-roles), [Kubernetes guide](kubernetes.md)). Valkey
+Cluster is not supported.
 
 ## 1. What several instances share, and what each keeps
 
@@ -355,12 +356,63 @@ windows and concurrency start empty, as after any restart.
 ## 10. What is not supported
 
 - **Valkey Cluster.** A single primary, or a primary behind Sentinel.
-- **Instances of different minors at once.** The rule a rolling minor upgrade will need is written
-  ([upgrade guide](upgrade.md#versions-that-may-run-together)); its mechanism is sprint 8.2.
+- **Instances of different minors at once**, unless the newer schema declares that the older binary may run on it
+  ([upgrade guide](upgrade.md#versions-that-may-run-together)): from v0.4 on a release says whether its upgrade
+  rolls, and the migrator refuses a rolling upgrade that cannot (`migrate --rolling-only`, exit 3).
 - **`kind: memory` with several instances** counts per instance (section 4).
-- **Separate processes for gateway, administration and worker**, per-role database credentials, and Kubernetes
-  charts: sprint 8.2.
+- **A gateway without a worker, with `limits.store.kind: memory`**: a gateway that does not run the worker role needs
+  the shared store (`a gateway without the worker role needs the shared counter store`).
 - **A load balancer that buffers, pins clients to an instance or resends a request that reached a replica**
   ([load balancer guide](load-balancer.md)).
 - **Pushing what a degraded instance counted back into Valkey**: never; it is in the ledger.
 - **A Valkey deployment guide** (replication, Sentinel operation): Valkey's documentation.
+
+## 11. Roles
+
+`serve --role LIST` (a comma-separated list of `gateway`, `admin` and `worker`; the flag may be repeated; without it
+the process has all three, and behaves as in the sections above) gives a process one role or several
+([ADR 0081](../adr/0081-separate-roles-what-each-process-opens-the-role-of-every-job-the-worker-loads-the-counters.md)).
+There is no key for it: a role is the shape of a process, given where the process is started, and **one
+configuration serves every process** of an installation. A process opens only what its roles need: the database pool
+and password of each of its roles, the listeners of its roles, and the secret files of its roles (the table in the
+[configuration reference](configuration.md#purposes)); the keys of the other roles are still range-checked, so a mistake
+shows in every process.
+
+| | gateway | admin | worker |
+|---|---|---|---|
+| Listener | inference | administration | none (the health listener only) |
+| Counter store | reserve, settle, heartbeat, load requests | not connected | heartbeat, loads, fold, rebase, sweep |
+| Reads the ledger | never | for the administration API (limit usage, capability check, reports), with its own grant | for the counters, and its jobs |
+
+**Who loads, folds and sweeps.** Only a process with the worker role reads the ledger for period counters. A
+gateway that has the worker role (a process with every role) loads them itself, as before. A gateway without it
+puts a request on a list in the counter store (`P:lq` under the installation's prefix) and asks again every few
+milliseconds until a worker has loaded the counters or **5 s** have passed; the request names a tenant, counter
+identifiers and period ends, no amount and no secret. A worker takes requests with a blocking pop, serves at most
+four at a time, and installs what the ledger says; a request served twice is harmless. The fold, the rebase and the
+sweep of expired reservations run in every worker, for **every tenant of an index the store keeps** (not only the
+tenants that worker served), under the lease of each tenant, so several workers share the work. With one process
+holding every role the index and the lease are the same code, and the other replicas find the lease taken. The
+ACL of the store's user gains four commands for this (`rpush`, `lpop`, `blpop`, `llen`: [section 2](#2-the-counter-store)).
+
+**When there is no worker.** Limits whose counters are in the store are enforced as before: reserve and settle need
+no worker. A request that needs a load fails at once once the last heartbeat has reported no live worker (a member
+with the worker role that beat in the last 15 s), and up to 20 s after the last worker's last heartbeat it waits the 5
+s and fails: with `refuse`, `503 unavailable`; with `allow`, it is admitted `unverified` without the period limits that
+could not be loaded (rate and concurrency are enforced either way). Folds and rebases stop, so counters are not
+corrected against the ledger until a worker returns, and expired reservations of a crashed gateway are not returned
+(counters too high, the safe direction). Running gateways stay ready. The gauge `pandokos_limits_workers` is 0, and the
+log line `no worker is running` is written once. Rows and tests: [failure reference](../reference/failure-behaviour.md#5b-separate-roles).
+
+**Start.** A gateway without the worker role, under `limits.on_store_failure: refuse`, is not ready until it has seen a
+worker once (the check `counter-loader`, logged as `waiting for a worker` every 30 s); after that a worker's outage
+does not take the gateway out of readiness, because it would empty the inference Service for tenants it does not
+concern. With `allow` the gateway is ready at once.
+
+**The settings check** sees gateways and workers, the processes that connect to the counter store. An administration
+process does not connect to it, so it is not a member and does not appear in the check or in the registry. The check
+compares only the keys both members publish, so a rolling upgrade between two minors raises no warning for a setting
+one side does not know.
+
+**Sizes.** Run at least one worker. Two or more share the folds; they are not needed for capacity of the loads, which are
+bounded to four at a time per worker.

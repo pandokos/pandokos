@@ -84,3 +84,4 @@ versions may run together. There is no roles key yet; separate processes are the
 
 - 2026-12-01: proposed with sprint 8.1.
 - 2026-12-02: accepted by the maintainer after review.
+- 2026-12-02: amended by sprint 8.2 ([ADR 0081](0081-separate-roles-what-each-process-opens-the-role-of-every-job-the-worker-loads-the-counters.md), [ADR 0082](0082-rolling-minor-upgrades-the-mechanism.md)): the inventory of jobs has a role, and the rule of point 8 has a mechanism: "the next minor" is a newer schema that declares this binary's version.

@@ -641,6 +641,18 @@ returns an error:
   undercount window of 18 m 30 s with the defaults) are in the
   [replicas guide](replicas.md#5-when-the-store-fails) and the rows in the
   [failure reference](../reference/failure-behaviour.md#1a-the-counter-store).
+- **With separate roles** a gateway that does not run the worker role never reads the ledger: it asks a worker to
+  load the period counters through the counter store and waits up to 5 s ([replicas guide](replicas.md#11-roles)).
+  The request fails in one of three classes, which the warning `limit counters unavailable` carries as
+  `error_class`: `no_worker` (no live worker was reported by the last heartbeat; the request fails at once, in
+  under 200 ms), `load_timeout` (a worker did not serve it in 5 s) and `load_queue_full` (the queue of requests holds
+  1024; the request is not pushed). `refuse` answers `503 unavailable` with `Retry-After: 5`; `allow` admits the
+  request `unverified`, without the period limits that could not be loaded, with the rate and concurrency limits
+  enforced. A tenant that has rate or concurrency limits only is never affected, and neither is one whose counters
+  are loaded. The user of the counter store needs `rpush`, `lpop`, `blpop` and `llen` for the queue. The
+  instruments are `pandokos.limits.load.duration`, `pandokos.limits.load.served` and `pandokos.limits.workers`
+  ([metrics reference](../reference/metrics.md)); while no worker runs, nothing is folded or rebased and every counter
+  keeps counting reservations and settles, uncorrected, until one returns.
 - What `allow` admits is in the ledger, so the counters include it once they can be read again.
   `allow` trades the guarantee of a quota or budget during an outage for availability: a quota or
   budget can be exceeded while the counters are unavailable.

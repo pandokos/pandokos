@@ -264,7 +264,7 @@ func (s *site) ingressClient() (*http.Client, string) {
 		DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
 			return (&net.Dialer{}).DialContext(ctx, network, addr)
 		},
-		TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, //nolint:gosec // the ingress of a throwaway cluster; the pods' certificates are checked by the controller's transport
+		TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, //nolint:gosec // the ingress of a throwaway cluster; the controller does not verify the pods' certificates either (serversTransport insecureSkipVerify)
 	}
 	return &http.Client{Transport: tr, Timeout: 40 * time.Second}, "http://" + inferenceHT
 }

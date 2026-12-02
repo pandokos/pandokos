@@ -56,6 +56,14 @@ Requirements: OPS-04, OPS-05 (separate).
 Exit: the chart installs a working system on a test cluster; a rolling upgrade drops no stream
 that ends within the drain deadline.
 
+Delivered by [sprint 8.2](8.2-kubernetes-and-split-roles/sprint.md): `serve --role` and the health listener, with
+each process opening only what its roles need, and the worker loading the period counters, folding and sweeping
+([ADR 0081](../../../docs/adr/0081-separate-roles-what-each-process-opens-the-role-of-every-job-the-worker-loads-the-counters.md));
+the mechanism of rolling minor upgrades, `compatible_from`, `migrate --rolling-only` and the rolling traffic test
+([ADR 0082](../../../docs/adr/0082-rolling-minor-upgrades-the-mechanism.md)); the Helm chart and the supported
+Kubernetes versions 1.35 to 1.37 ([ADR 0083](../../../docs/adr/0083-the-helm-chart-and-the-supported-kubernetes-versions.md),
+[Kubernetes guide](../../../docs/operations/kubernetes.md)). The chart is not published in this sprint.
+
 ### 8.3 Cells and mutual TLS — part of v1.0
 
 - Pinned cell: refuses any tenant but its own at start-up and on every request.
