@@ -175,7 +175,7 @@ func TestChartFiles(t *testing.T) {
 			got = append(got, filepath.Base(f))
 		}
 		sort.Strings(got)
-		want := []string{"ingress.yaml", "no-policies.yaml", "single.yaml", "split.yaml", "transit.yaml", "valkey-sentinel.yaml"}
+		want := []string{"ingress.yaml", "mtls.yaml", "no-policies.yaml", "silo.yaml", "single.yaml", "split.yaml", "transit.yaml", "valkey-sentinel.yaml"}
 		if strings.Join(got, ",") != strings.Join(want, ",") {
 			t.Errorf("ci/ holds %v, want %v", got, want)
 		}
