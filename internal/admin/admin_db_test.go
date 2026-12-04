@@ -109,6 +109,9 @@ type world struct {
 	// A scheduled price version of the tenant's own price lists (sprint 5.4), seeded as superuser.
 	tenantPrice string
 	destination string // an event destination of the tenant (sprint 6.4), with a placeholder secret
+
+	// A certificate scope of the tenant, its pattern and a mapping under it (sprint 8.3), seeded as superuser.
+	certScope, certPattern, certMapping string
 }
 
 func newWorld(t *testing.T, name string) *world {
@@ -159,6 +162,8 @@ func (w *world) fill(t *testing.T, name string) {
 	w.limitRule = w.api.SeedLimitRule(t, w.tenant.ID)
 	w.platformLimit = w.api.SeedPlatformLimit(t, w.tenant.ID)
 	w.destination = w.api.SeedEventDestination(t, w.tenant.ID)
+	w.certScope, w.certPattern = w.api.SeedCertificateScope(t, w.tenant.ID)
+	w.certMapping = w.api.SeedCertificateMapping(t, w.tenant.ID, w.certScope, w.certPattern, w.sa.ID)
 	tid, err := tenant.ParseID(w.tenant.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -170,7 +175,8 @@ func (w *world) params() apitest.Params {
 	return apitest.Params{Tenant: w.tenant.ID, ServiceAccount: w.sa.ID, VirtualKey: w.key.Key.ID, PlatformKey: w.platformK.Key.ID, Credential: w.cred.ID,
 		Provider: w.cat.Provider.Name, Endpoint: w.cat.Endpoint.Name, Model: w.cat.All.ID, PriceVersion: w.pv.ID, PriceImport: w.imp,
 		TokenIssuer: w.tokenIssuer, SubjectMapping: w.mapping, PlatformIssuer: w.platformIssuer,
-		LimitRule: w.limitRule, PlatformLimit: w.platformLimit, TenantPrice: w.tenantPrice, Destination: w.destination}
+		LimitRule: w.limitRule, PlatformLimit: w.platformLimit, TenantPrice: w.tenantPrice, Destination: w.destination,
+		CertificateScope: w.certScope, CertificateScopePattern: w.certPattern, CertificateMapping: w.certMapping}
 }
 
 // call makes the valid call of op with the key.

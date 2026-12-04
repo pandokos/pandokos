@@ -331,8 +331,8 @@ func TestEffective(t *testing.T) {
 		want []string
 	}{
 		{"union of roles", sa(id(1), tenant.StateActive, []string{RoleInference, RoleTenantAdmin}, nil),
-			[]string{AuditRead, CredentialDelete, CredentialRead, CredentialRotate, CredentialUse, CredentialWrite, EventRead, EventDestinationDelete, EventDestinationRead, EventDestinationWrite, IdentityRead, LimitDelete, LimitRead, LimitWrite, MemberRead, MemberWrite, ModelInvoke,
-				CertificateMappingDelete, CertificateMappingRead, CertificateMappingWrite, ModelRead, ModelRestrict, PriceListDelete, PriceListRead, PriceListWrite, RoleDelete, RoleRead, RoleWrite, ServiceAccountRead, ServiceAccountWrite, SubjectMappingDelete, SubjectMappingRead, SubjectMappingWrite,
+			[]string{AuditRead, CertificateMappingDelete, CertificateMappingRead, CertificateMappingWrite, CredentialDelete, CredentialRead, CredentialRotate, CredentialUse, CredentialWrite, EventRead, EventDestinationDelete, EventDestinationRead, EventDestinationWrite, IdentityRead, LimitDelete, LimitRead, LimitWrite, MemberRead, MemberWrite, ModelInvoke,
+				ModelRead, ModelRestrict, PriceListDelete, PriceListRead, PriceListWrite, RoleDelete, RoleRead, RoleWrite, ServiceAccountRead, ServiceAccountWrite, SubjectMappingDelete, SubjectMappingRead, SubjectMappingWrite,
 				SupportActionRead, TenantSettingWrite,
 				TokenIssuerDelete, TokenIssuerRead, TokenIssuerWrite, UsageRead, VirtualKeyRead, VirtualKeyRevoke, VirtualKeyWrite}},
 		{"scopes intersect", sa(id(1), tenant.StateActive, []string{RoleTenantAdmin}, []string{VirtualKeyRead, "tenant:read", ModelInvoke}),

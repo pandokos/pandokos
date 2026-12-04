@@ -333,6 +333,8 @@ commands that return a generated password print it once on standard output, or w
 | `price-list lists`, `list`, `get`, `set`, `delete`, `currency get`, `currency set` | `listPriceLists`, `listPriceListVersions`, `getPriceListVersion`, `createPriceListVersion`, `deletePriceListVersion`, `getActiveCurrency`, `setActiveCurrency` |
 | `token-issuer list`, `create`, `get`, `update`, `delete`, `platform` | `listTokenIssuers`, `createTokenIssuer`, `getTokenIssuer`, `updateTokenIssuer`, `deleteTokenIssuer`, `listTenantPlatformIssuers` |
 | `subject-mapping list`, `create`, `get`, `delete` | `listSubjectMappings`, `createSubjectMapping`, `getSubjectMapping`, `deleteSubjectMapping` |
+| `certificate-scope list`, `create`, `get`, `update`, `delete` (platform; `create --tenant T --kind uri\|dns --pattern P [--description D] [--disabled]`, `update ID [--enable\|--disable] [--description D]`) | `listCertificateScopes`, `createCertificateScope`, `getCertificateScope`, `updateCertificateScope`, `deleteCertificateScope` |
+| `certificate-mapping list`, `create`, `get`, `delete`, `scopes` (with `--tenant`; `create --scope ID --identity I --service-account SA [--description D]`; `scopes` lists the tenant's own scopes) | `listCertificateMappings`, `createCertificateMapping`, `getCertificateMapping`, `deleteCertificateMapping`, `listTenantCertificateScopes` |
 | `platform-issuer list`, `create`, `get`, `update`, `delete`, `tenants`, `add-tenant`, `remove-tenant` | `listPlatformIssuers`, `createPlatformIssuer`, `getPlatformIssuer`, `updatePlatformIssuer`, `deletePlatformIssuer`, `listPlatformIssuerTenants`, `putPlatformIssuerTenant`, `deletePlatformIssuerTenant` |
 | `platform-user list`, `create`, `get`, `update`, `disable`, `enable`, `reset-password` (`--reason` required), `unlock`, `revoke-sessions` | `listUsers`, `createUser`, `getUser`, `updateUser`, `disableUser`, `enableUser`, `resetUserPassword`, `unlockUser`, `revokeUserSessions` |
 | `member list`, `add`, `get`, `update`, `remove`, `disable`, `enable`, `reset-password` (`--reason` required), `unlock`, `revoke-sessions` (with `--tenant`) | `listMembers`, `createMember`, `getMember`, `updateMember`, `deleteMember`, `disableMember`, `enableMember`, `resetMemberPassword`, `unlockMember`, `revokeMemberSessions` |
@@ -397,6 +399,11 @@ tenants ([tokens guide](../operations/tokens.md)). The operations are:
 | `listTenantPlatformIssuers` | `GET /v1/tenants/{tenant}/platform-issuers` | `token_issuer:read` |
 | `listSubjectMappings`, `createSubjectMapping` | `GET`, `POST /v1/tenants/{tenant}/subject-mappings` | `subject_mapping:read`, `subject_mapping:write` |
 | `getSubjectMapping`, `deleteSubjectMapping` | `GET`, `DELETE .../subject-mappings/{mapping}` | `subject_mapping:read`, `subject_mapping:delete` |
+| `listCertificateScopes`, `createCertificateScope` | `GET`, `POST /v1/certificate-scopes` | `certificate_scope:read`, `certificate_scope:write` |
+| `getCertificateScope`, `updateCertificateScope`, `deleteCertificateScope` | `GET`, `PATCH`, `DELETE /v1/certificate-scopes/{scope}` | `certificate_scope:read`, `certificate_scope:write`, `certificate_scope:delete` |
+| `listTenantCertificateScopes` | `GET /v1/tenants/{tenant}/certificate-scopes` | `certificate_mapping:read` |
+| `listCertificateMappings`, `createCertificateMapping` | `GET`, `POST /v1/tenants/{tenant}/certificate-mappings` | `certificate_mapping:read`, `certificate_mapping:write` |
+| `getCertificateMapping`, `deleteCertificateMapping` | `GET`, `DELETE .../certificate-mappings/{mapping}` | `certificate_mapping:read`, `certificate_mapping:delete` |
 | `listPlatformIssuers`, `createPlatformIssuer` | `GET`, `POST /v1/platform-issuers` | `platform_issuer:read`, `platform_issuer:write` |
 | `getPlatformIssuer`, `updatePlatformIssuer`, `deletePlatformIssuer` | `GET`, `PATCH`, `DELETE /v1/platform-issuers/{issuer}` | `platform_issuer:read`, `platform_issuer:write`, `platform_issuer:delete` |
 | `listPlatformIssuerTenants` | `GET /v1/platform-issuers/{issuer}/tenants` | `platform_issuer:read` |

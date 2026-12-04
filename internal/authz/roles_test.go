@@ -89,7 +89,7 @@ func TestCatalogueAdditions(t *testing.T) {
 			t.Errorf("%s has the resource %s, which a support action or the platform must never reach", p.Name, resourceOf(p.Name))
 		}
 	}
-	if got := TenantPermissions(); len(got) != 39 || !sort.StringsAreSorted(got) {
+	if got := TenantPermissions(); len(got) != 42 || !sort.StringsAreSorted(got) {
 		t.Errorf("TenantPermissions: %d names, sorted %v", len(got), sort.StringsAreSorted(got))
 	}
 }
@@ -207,7 +207,7 @@ func TestBuiltinRolesGolden(t *testing.T) {
 		}
 	}
 	sort.Strings(readOnly)
-	if !reflect.DeepEqual(golden[RoleReadOnly].permissions, readOnly) || len(readOnly) != 15 {
+	if !reflect.DeepEqual(golden[RoleReadOnly].permissions, readOnly) || len(readOnly) != 16 {
 		t.Errorf("read-only (golden) is %v, want every tenant permission that ends in :read and identity:read (%v)", golden[RoleReadOnly].permissions, readOnly)
 	}
 	for _, g := range []string{RoleOwner, RoleTenantAdmin, RoleReadOnly} {

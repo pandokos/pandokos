@@ -378,7 +378,8 @@ func (l Limit) MarshalYAML() (any, error) {
 }
 
 // CertificateScope is a client certificate scope the platform gives a tenant (sprint 8.3, section 5.12).
-// Natural key: kind and pattern. Not exported or applied yet.
+// Natural key: kind and pattern. The tenant is by name; a scope is created and its description and state are
+// updated, never deleted.
 type CertificateScope struct {
 	Tenant      string `yaml:"tenant"` // a name
 	Kind        string `yaml:"kind"`   // "uri" or "dns"
@@ -394,7 +395,7 @@ type CertificateScopeRef struct {
 }
 
 // CertificateMapping maps a certificate identity inside a scope to a service account of the tenant. Natural key:
-// the scope's pattern and the identity. Not exported or applied yet.
+// the scope's kind and pattern and the identity. A mapping has no update.
 type CertificateMapping struct {
 	Scope          CertificateScopeRef `yaml:"scope"`
 	Identity       string              `yaml:"identity"`

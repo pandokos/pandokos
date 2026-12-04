@@ -25,6 +25,8 @@ var exportKinds = []exportKind{
 	{"token_issuer", "listTokenIssuers", true},
 	{"subject_mapping", "listSubjectMappings", true},
 	{"platform_issuer", "listTenantPlatformIssuers", true},
+	{"certificate_scope", "listTenantCertificateScopes", true},
+	{"certificate_mapping", "listCertificateMappings", true},
 	{"limit", "listLimits", true},
 	{"platform_limit", "listTenantPlatformLimits", true},
 	{"limit_event", "listLimitEvents", true},

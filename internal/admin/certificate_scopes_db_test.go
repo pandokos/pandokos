@@ -9,6 +9,7 @@ import (
 
 	"github.com/pandokos/pandokos/internal/adminapi"
 	"github.com/pandokos/pandokos/internal/authz"
+	"github.com/pandokos/pandokos/test/apitest"
 	"github.com/pandokos/pandokos/test/dbtest"
 )
 
@@ -288,10 +289,14 @@ func TestCertificateScopes(t *testing.T) {
 	})
 
 	t.Run("idempotency: a replay answers as the first call and creates one scope", func(t *testing.T) {
-		body := map[string]any{"tenant_id": w.a.ID, "kind": "dns", "pattern": ".idem.example"}
+		// The world of this file has no idempotency store; this API has it.
+		api := apitest.NewPeople(t, apitest.PeopleConfig{})
+		plat := api.PlatformKey()
+		ten, _ := api.Tenant(t, "idem-scope")
+		body := map[string]any{"tenant_id": ten.ID, "kind": "dns", "pattern": ".idem.example"}
 		h := http.Header{"Idempotency-Key": {"scope-idem-1"}}
-		first := w.api.Do(t, "POST", base, w.plat, body, h)
-		second := w.api.Do(t, "POST", base, w.plat, body, h)
+		first := api.Do(t, "POST", base, plat, body, h)
+		second := api.Do(t, "POST", base, plat, body, h)
 		if first.Status != 201 || second.Status != 201 || second.Header.Get("Idempotency-Replayed") == "" {
 			t.Fatalf("first %d, second %d (replayed %q)", first.Status, second.Status, second.Header.Get("Idempotency-Replayed"))
 		}
@@ -302,7 +307,7 @@ func TestCertificateScopes(t *testing.T) {
 			t.Errorf("the replay differs: %+v / %+v", a, b)
 		}
 		n := 0
-		for _, it := range decodeInto[scopeList](t, w.do(t, w.plat, "GET", base+"?tenant="+w.a.ID, nil), 200).Items {
+		for _, it := range decodeInto[scopeList](t, api.Do(t, "GET", base+"?tenant="+ten.ID, plat, nil, nil), 200).Items {
 			if it.Pattern == ".idem.example" {
 				n++
 			}
@@ -311,7 +316,7 @@ func TestCertificateScopes(t *testing.T) {
 			t.Errorf("%d scopes created, want 1", n)
 		}
 		// The same key with another body is refused, not replayed.
-		other := w.api.Do(t, "POST", base, w.plat, map[string]any{"tenant_id": w.a.ID, "kind": "dns", "pattern": ".idem2.example"}, h)
+		other := api.Do(t, "POST", base, plat, map[string]any{"tenant_id": ten.ID, "kind": "dns", "pattern": ".idem2.example"}, h)
 		if other.Status == 201 {
 			t.Errorf("the key was reused for another body: %d %s", other.Status, other.Body)
 		}

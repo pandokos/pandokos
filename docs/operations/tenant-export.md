@@ -40,6 +40,7 @@ mode 0600.
 | `virtual_keys.ndjson` | keys, metadata only | `listVirtualKeys` |
 | `credentials.ndjson` | provider credentials, metadata only (fingerprint, hint; never the secret) | `listCredentials` |
 | `token_issuers.ndjson`, `subject_mappings.ndjson`, `platform_issuers.ndjson` | registrations, mappings, and the platform-level issuers that list the tenant | `listTokenIssuers`, `listSubjectMappings`, `listTenantPlatformIssuers` |
+| `certificate_scopes.ndjson`, `certificate_mappings.ndjson` | the certificate scopes the platform gave the tenant (the tenant reads its own and no other), and the mappings of certificate identities to its service accounts | `listTenantCertificateScopes`, `listCertificateMappings` |
 | `limits.ndjson`, `platform_limits.ndjson`, `limit_events.ndjson` | rules, the ceilings that apply, limit events | `listLimits`, `listTenantPlatformLimits`, `listLimitEvents` |
 | `price_list_versions.ndjson` | every version of every price list with its rates | `listPriceListVersions` |
 | `members.ndjson`, `roles.ndjson`, `support_actions.ndjson` | members with their roles, custom roles, support actions | `listMembers`, `listRoles`, `listSupportActions` |

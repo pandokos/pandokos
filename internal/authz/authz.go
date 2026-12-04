@@ -185,6 +185,12 @@ var catalogue = []Permission{
 	{PlatformEventRead, ScopePlatform, "Exporting the platform's events", false, false},
 	{TenantDelete, ScopePlatform, "Requesting and cancelling the deletion of a tenant, with a reason", false, false},
 	{KEKRead, ScopePlatform, "Reading the versions of the key-encryption key and their state", false, false},
+	{CertificateScopeRead, ScopePlatform, "Reading and listing the client certificate scopes: which certificate identities belong to which tenant", false, false},
+	{CertificateScopeWrite, ScopePlatform, "Creating a client certificate scope; enabling and disabling it", false, false},
+	{CertificateScopeDelete, ScopePlatform, "Deleting a client certificate scope that has no mappings", false, false},
+	{CertificateMappingRead, ScopeTenant, "Reading and listing the tenant's certificate mappings and the certificate scopes that belong to the tenant", false, false},
+	{CertificateMappingWrite, ScopeTenant, "Letting a certificate identity of a scope of the tenant act as a service account, with all its roles", false, false},
+	{CertificateMappingDelete, ScopeTenant, "Deleting a certificate mapping", false, false},
 }
 
 // Catalogue returns the permissions, in a fixed order.

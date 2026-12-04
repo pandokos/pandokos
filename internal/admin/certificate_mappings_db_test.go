@@ -127,7 +127,7 @@ func TestCertificateMappings(t *testing.T) {
 				"list":   {"GET", pathA, nil, "certificate_mapping:read"},
 				"get":    {"GET", pathA + "/" + m.ID, nil, "certificate_mapping:read"},
 				"create": {"POST", pathA, map[string]any{"scope_id": scopeA.ID, "identity": "spiffe://map.example/a/" + role, "service_account_id": w.saA.ID}, "certificate_mapping:write"},
-				"delete": {"DELETE", pathA + "/" + m.ID + "-x", nil, "certificate_mapping:delete"},
+				"delete": {"DELETE", pathA + "/0192f0f0-0000-7000-8000-0000000000ff", nil, "certificate_mapping:delete"},
 			} {
 				got := c.Do(t, op.method, op.path, op.body, nil)
 				holds := false
