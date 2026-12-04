@@ -209,6 +209,11 @@ type ListenerTLS struct {
 	// ClientCAs holds the authorities of ClientCAFile, filled by Load when the purpose is serve (sprint 8.3,
 	// section 5.9); nil: the listener requests no client certificate.
 	ClientCAs *x509.CertPool `yaml:"-"`
+	// ClientCANotAfter is the earliest expiry among the authorities of ClientCAs (zero: none), for the
+	// warning of the start.
+	ClientCANotAfter time.Time `yaml:"-"`
+	// ClientCACount is the number of authorities of ClientCAs.
+	ClientCACount int `yaml:"-"`
 }
 
 // Cache configures the caches of the gateway.

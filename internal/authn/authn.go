@@ -77,6 +77,12 @@ type Authenticator struct {
 	regs       *lookupCache[registration]
 	principals *lookupCache[principalEntry]
 
+	// The caches of the certificate path (section 5.10): the scope that covers an identity, and the principal
+	// of a mapping; nil without a cache lifetime or without KindCertificate.
+	certScopes      *lookupCache[scopeEntry]
+	certPrincipals  *lookupCache[certificatePrincipal]
+	certMaxLifetime time.Duration
+
 	pin          tenant.Pin
 	onPinRefusal func(guard string)
 
@@ -101,6 +107,9 @@ func New(o Options) (*Authenticator, error) {
 		if k == KindPlatform && o.DB.Role() != store.RoleAdmin {
 			return nil, errors.New("authn: platform keys need the pool of the admin role")
 		}
+		if k == KindCertificate && o.DB.Role() != store.RoleGateway {
+			return nil, errors.New("authn: certificates need the pool of the gateway role")
+		}
 		if k == KindToken {
 			if err := checkTokens(o); err != nil {
 				return nil, err
@@ -109,11 +118,16 @@ func New(o Options) (*Authenticator, error) {
 		}
 		a.kinds[k] = true
 	}
+	a.certMaxLifetime = o.CertificateMaxLifetime
 	if o.CacheTTL > 0 {
 		a.cache = newCache(a.now, o.CacheTTL, o.Logger)
 		if a.kinds[KindToken] {
 			a.regs = newLookupCache[registration]("registration", a.now, o.CacheTTL, o.Logger)
 			a.principals = newLookupCache[principalEntry]("token principal", a.now, o.CacheTTL, o.Logger)
+		}
+		if a.kinds[KindCertificate] {
+			a.certScopes = newLookupCache[scopeEntry]("certificate scope", a.now, o.CacheTTL, o.Logger)
+			a.certPrincipals = newLookupCache[certificatePrincipal]("certificate principal", a.now, o.CacheTTL, o.Logger)
 		}
 	}
 	return a, nil
@@ -310,6 +324,8 @@ func (a *Authenticator) Invalidate(payload string) {
 	}
 	a.regs.invalidate(payload)
 	a.principals.invalidate(payload)
+	a.certScopes.invalidate(payload)
+	a.certPrincipals.invalidate(payload)
 }
 
 // Flush empties the caches.
@@ -319,4 +335,6 @@ func (a *Authenticator) Flush() {
 	}
 	a.regs.flush("reset")
 	a.principals.flush("reset")
+	a.certScopes.flush("reset")
+	a.certPrincipals.flush("reset")
 }

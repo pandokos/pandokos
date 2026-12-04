@@ -25,6 +25,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `audit_months` | integer | The configured retention of the audit logs, in months; 0 keeps them. |
 | `audited` | boolean | Whether the failure was recorded in the audit log. |
 | `auth_method` | string | How Pandokos authenticates to the key service: `token` or `approle`. |
+| `authorities` | integer | How many certificate authorities the bundle of client certificates holds. |
 | `batch_size` | integer | Events read for one destination in one round. |
 | `binary_schema_version` | integer | The schema version this binary was built for: the number of its migrations. |
 | `cache` | string | The cache that was flushed. |
@@ -218,7 +219,7 @@ One line for each request of the administration listener: at info for the API, a
 Level: warn
 Fields: `listener`, `request_id`, `reason`, `audited`
 
-A request to the administration listener presented a credential that did not authenticate; `reason` is a closed word. Many in a row mean a client with a wrong or expired credential, or a guessing attempt.
+A request to the administration or the inference listener presented a credential that did not authenticate: a key, a token or a client certificate. `reason` is a closed word and never names the credential, the tenant or the identity of a certificate; the identity of a refused certificate is written in the tenant's audit log only. Many in a row mean a client with a wrong or expired credential, or a guessing attempt.
 
 ### `authentication failure not recorded`
 
@@ -383,6 +384,13 @@ Level: info
 Fields: `tier`, `cell`
 
 Written once at start by every process, after the schema check: `silo` when `tenancy.pinned_tenant` is set, `pool` when it is not; `cell` is `tenancy.cell_name`, empty when none is set. Needs no action; it lets an operator see which tier a process thinks it is.
+
+### `client certificates accepted`
+
+Level: info
+Fields: `listener`, `authorities`
+
+Written once at start by a process with the gateway role when `listeners.inference.tls.client_ca_file` is set: the inference listener asks callers for a client certificate (it does not require one) and `authorities` is how many authorities the bundle holds. Needs no action; it lets an operator see that mutual TLS is on. The authorities are read at start: a change of the bundle needs a restart.
 
 ### `pinned cell holds other tenants`
 

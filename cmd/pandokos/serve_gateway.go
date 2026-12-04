@@ -52,6 +52,11 @@ func (p *process) setupGateway() error {
 		authOpts.Kinds = append(authOpts.Kinds, authn.KindToken)
 		authOpts.Tokens = p.tokens
 	}
+	if t := cfg.Listeners.Inference.TLS; t.ClientCAs != nil {
+		authOpts.Kinds = append(authOpts.Kinds, authn.KindCertificate)
+		authOpts.CertificateMaxLifetime = time.Duration(t.ClientMaxLifetime)
+		logger.Info("client certificates accepted", "listener", "inference", "authorities", t.ClientCACount)
+	}
 	if g.auth, err = authn.New(authOpts); err != nil {
 		return err
 	}
