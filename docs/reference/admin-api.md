@@ -78,6 +78,7 @@ Errors are RFC 9457 problems (`application/problem+json`) with a fixed sentence 
 | `escalation_refused` | 403 | the operation would give, or take, a permission the caller does not hold ([roles guide](../operations/roles.md#4-the-rule-against-escalation)) |
 | `support_disabled` | 403 | `openSupportAction` while `support.enabled` is false |
 | `role_in_use` | 409 | `deleteRole` for a custom role that a member or a service account still holds |
+| `cell_pinned` | 409 | `createTenant` on a cell pinned to one tenant (`tenancy.pinned_tenant`) |
 | `idempotency_key_reused` | 422 | the `Idempotency-Key` was used with another request |
 | `idempotency_in_progress` | 409 | the first request with the key is still running (`Retry-After`) |
 | `idempotency_response_lost` | 409 | the first request succeeded and its response was not kept |

@@ -98,7 +98,8 @@ paths:
       summary: Create a tenant with its first administrator
       description: >-
         Creates the tenant, a service account with the role tenant-admin and one virtual key for
-        it, and activates the tenant, in one transaction. The key is returned once.
+        it, and activates the tenant, in one transaction. The key is returned once. A cell pinned to one
+        tenant (tenancy.pinned_tenant) creates none: 409 with the code cell_pinned.
       x-pandokos-permission: tenant:write
       requestBody:
         required: true
@@ -5267,6 +5268,7 @@ components:
         - escalation_refused
         - support_disabled
         - role_in_use
+        - cell_pinned
     Problem:
       type: object
       description: RFC 9457 problem details with the members code, request_id and errors.

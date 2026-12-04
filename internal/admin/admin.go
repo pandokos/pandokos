@@ -70,8 +70,8 @@ type Options struct {
 	// TenantDeletionGrace is tenant_deletion.grace_period: the time between a request for the
 	// deletion of a tenant and its start; 168 hours when nil.
 	TenantDeletionGrace *time.Duration
-	// Pin is the tenant a silo cell serves; the zero value is a pool cell (sprint 8.3, section 5.1). Not
-	// enforced yet.
+	// Pin is the tenant a silo cell serves; the zero value is a pool cell (sprint 8.3, section 5.1): the
+	// routes of another tenant answer 404 and createTenant 409 cell_pinned.
 	Pin tenant.Pin
 	// OnPinRefusal, when set, is called with the guard ("admin" for a route of another tenant, "create" for
 	// createTenant) each time the pin refuses a request.
@@ -157,6 +157,10 @@ type server struct {
 	idempotency *idem.Store
 	origin      OriginOptions
 	authOpts    AuthOptions
+	// pin and onPinRefusal are Options.Pin and Options.OnPinRefusal.
+	pin          tenant.Pin
+	onPinRefusal func(guard string)
+
 	// deletionGrace is Options.TenantDeletionGrace.
 	deletionGrace time.Duration
 	// events is Options.Events.
@@ -251,6 +255,7 @@ func New(o Options) (*Handler, error) {
 	if s.deletionGrace = defaultDeletionGrace; o.TenantDeletionGrace != nil {
 		s.deletionGrace = *o.TenantDeletionGrace
 	}
+	s.pin, s.onPinRefusal = o.Pin, o.OnPinRefusal
 	s.limiter = newFailureLimiter(s.now)
 	api := adminapi.NewHandler(s, adminapi.Hooks{Before: s.before, Error: s.fail, MaxBodyBytes: maxBodyBytes})
 	return &Handler{s: s, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -407,6 +412,9 @@ func (s *server) beforeKey(ctx context.Context, r *http.Request, op *adminapi.Op
 		}
 		return ctx, err
 	}
+	if s.pinnedAway(params) {
+		return ctx, errNotFound
+	}
 	if perm, ok := authz.Lookup(op.Permission); ok && perm.Scope == authz.ScopeTenant && p.Kind == authz.KindPlatform {
 		// The one place where a platform key has nothing to do in a tenant: unless it has an open
 		// support action there (section 5.6). A path that names no tenant keeps its old answer.
@@ -424,6 +432,23 @@ func (s *server) beforeKey(ctx context.Context, r *http.Request, op *adminapi.Op
 	return s.decide(ctx, p, op, params)
 }
 
+// pinnedAway reports whether a request names, in its path, a tenant that the pin of a silo cell does not
+// allow, and counts the refusal (guard "admin"). It is asked before anything is looked up in that tenant, for
+// every kind of principal: the answer is the one for a tenant that does not exist.
+func (s *server) pinnedAway(params map[string]string) bool {
+	if !s.pin.Pinned() {
+		return false
+	}
+	id, err := tenant.ParseID(params["tenant"])
+	if err != nil || s.pin.Allows(id) {
+		return false
+	}
+	if s.onPinRefusal != nil {
+		s.onPinRefusal("admin")
+	}
+	return true
+}
+
 // decide applies authz.Decide to a principal for the operation.
 func (s *server) decide(ctx context.Context, p authz.Principal, op *adminapi.Operation, params map[string]string) (context.Context, error) {
 	target := authz.Target{}
@@ -434,6 +459,13 @@ func (s *server) decide(ctx context.Context, p authz.Principal, op *adminapi.Ope
 	}
 	switch authz.Decide(p, op.Permission, target) {
 	case authz.Allow:
+		if op.ID == "createTenant" && s.pin.Pinned() {
+			// The pin comes before the validation of the body: a silo serves one tenant, whatever is asked.
+			if s.onPinRefusal != nil {
+				s.onPinRefusal("create")
+			}
+			return ctx, errCellPinned
+		}
 	case authz.DenyNotFound:
 		return ctx, errNotFound
 	case authz.DenyTenantState:
@@ -473,6 +505,9 @@ func (s *server) beforeSession(ctx context.Context, r *http.Request, op *adminap
 	}
 	if user.MustChange && !mustChangeAllowed[op.ID] {
 		return ctx, errMustChange
+	}
+	if s.pinnedAway(params) {
+		return ctx, errNotFound
 	}
 	p := authz.Principal{Kind: authz.KindUser, ID: user.ID, Name: user.Username, SessionID: sess.ID, MustChangePassword: user.MustChange}
 	if p.Name == "" {
@@ -632,6 +667,8 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, _ *adminapi.Operat
 		code = adminapi.ProblemCodeSupportDisabled
 	case errors.Is(err, errRoleInUse):
 		code = adminapi.ProblemCodeRoleInUse
+	case errors.Is(err, errCellPinned):
+		code = adminapi.ProblemCodeCellPinned
 	case errors.Is(err, errNotFound):
 		code = adminapi.ProblemCodeNotFound
 	case errors.Is(err, errConflict):

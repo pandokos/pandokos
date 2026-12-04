@@ -148,7 +148,9 @@ func TestPinnedCellAdministration(t *testing.T) {
 				}
 			}
 		}
-		sa := api.Do(t, "POST", "/v1/tenants/"+a.ID+"/service-accounts", plat, map[string]any{"name": "worker", "roles": []string{"inference"}}, nil)
+		// A platform key holds no tenant permission without a support action (also in a pool cell): the tenant's own
+		// administrator creates the service account.
+		sa := api.Do(t, "POST", "/v1/tenants/"+a.ID+"/service-accounts", ka, map[string]any{"name": "worker", "roles": []string{"inference"}}, nil)
 		if sa.Status != 201 {
 			t.Errorf("creating a service account in the pinned tenant: %d %s", sa.Status, sa.Body)
 		}
