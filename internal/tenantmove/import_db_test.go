@@ -92,8 +92,10 @@ func TestImportPreflight(t *testing.T) {
 			dst.w.DB.SuperExecReplica(t, "the tenant", `INSERT INTO pandokos.tenant (id, name, state) VALUES ($1::uuid, 'elsewhere', 'suspended')`, tn.ID)
 		}},
 		{name: "a dependency that conflicts", want: "provider", rewrap: true, setup: func(t *testing.T, dst *cell, _ string) {
-			// The same name as the bundle's provider, another identifier.
-			dst.w.DB.SuperExecReplica(t, "provider", `INSERT INTO pandokos.provider (id, name, api_family) VALUES (pandokos.uuid_v7(), 'openai', 'openai')`)
+			// The migrations seed the provider openai, and the cells of the tests share its identifier: here it has
+			// the identifier of the bundle's provider and another name (a conflict of the same kind as the name
+			// with another identifier, which a name that is unique could not be inserted for).
+			dst.w.DB.SuperExecReplica(t, "provider", `UPDATE pandokos.provider SET name = 'openai-renamed' WHERE name = 'openai'`)
 		}},
 		{name: "a user that exists", want: "user", rewrap: true, setup: func(t *testing.T, dst *cell, _ string) {
 			var name string
@@ -187,9 +189,27 @@ func TestImportIsVerbatim(t *testing.T) {
 			continue
 		case "audit_event", "audit_chain", "outbox_event", "outbox_stream":
 			continue // the move's own row: compared below
+		case "local_account", "user_identity", "membership", "membership_role":
+			continue // not scoped by a tenant_id (or holding a user of the platform): compared below
 		}
 		if after[table] != d {
 			t.Errorf("table %s differs between the source and the destination", table)
+		}
+	}
+	// The tables of the users have no tenant_id (the cell's own accounts are in them too), and the platform's
+	// user of the fixture does not exist at the destination, so its membership is dropped (T-1310): what is
+	// compared is the rows of the tenant's own users, and of the memberships the users that arrived.
+	own := `SELECT COALESCE(md5(string_agg(row_to_json(x)::text, E'\n' ORDER BY row_to_json(x)::text)), '') FROM pandokos.%s x WHERE x.%s IN (SELECT id FROM pandokos.app_user WHERE tenant_id = $1::uuid)`
+	for _, tc := range [][2]string{{"local_account", "user_id"}, {"membership", "user_id"}, {"membership_role", "user_id"}, {"membership_directory", "user_id"}} {
+		digest := func(c *cell) string {
+			var d string
+			if err := c.w.DB.Super(t).QueryRow(context.Background(), fmt.Sprintf(own, tc[0], tc[1]), tn.ID).Scan(&d); err != nil {
+				t.Fatal(err)
+			}
+			return d
+		}
+		if digest(src) != digest(dst) || digest(src) == "" {
+			t.Errorf("table %s: the rows of the tenant's users differ between the source and the destination", tc[0])
 		}
 	}
 	// The copy made no event and no audit row of its own: the destination's rows are the source's, plus
@@ -201,8 +221,8 @@ func TestImportIsVerbatim(t *testing.T) {
 	if len(auditAfter) != len(auditBefore)+1 || auditAfter[len(auditAfter)-1].Action != "tenant.move_in" {
 		t.Errorf("the destination's log has %d rows (the source's %d): want the same and one tenant.move_in", len(auditAfter), len(auditBefore))
 	}
-	for _, dir := range []string{"virtual_key_directory", "issuer_directory", "membership_directory", "event_destination_directory"} {
-		if src.w.DB.Count(t, fmt.Sprintf(`SELECT count(*)::int FROM pandokos.%s`, dir)) != dst.w.DB.Count(t, fmt.Sprintf(`SELECT count(*)::int FROM pandokos.%s`, dir)) {
+	for _, dir := range []string{"virtual_key_directory", "issuer_directory", "event_destination_directory"} {
+		if src.w.DB.Count(t, fmt.Sprintf(`SELECT count(*)::int FROM pandokos.%s WHERE tenant_id = $1::uuid`, dir), tn.ID) != dst.w.DB.Count(t, fmt.Sprintf(`SELECT count(*)::int FROM pandokos.%s WHERE tenant_id = $1::uuid`, dir), tn.ID) {
 			t.Errorf("the directory %s differs from the source's", dir)
 		}
 	}
@@ -331,8 +351,8 @@ func TestImportWithoutSecrets(t *testing.T) {
 		}
 	}
 	var a, b string
-	_ = src.w.DB.Super(t).QueryRow(context.Background(), `SELECT encode(secret_hash, 'hex') FROM pandokos.virtual_key WHERE tenant_id = $1::uuid AND id = $2`, tn.ID, tn.KeyID).Scan(&a)
-	_ = dst.w.DB.Super(t).QueryRow(context.Background(), `SELECT encode(secret_hash, 'hex') FROM pandokos.virtual_key WHERE tenant_id = $1::uuid AND id = $2`, tn.ID, tn.KeyID).Scan(&b)
+	_ = src.w.DB.Super(t).QueryRow(context.Background(), `SELECT encode(secret_hash, 'hex') FROM pandokos.virtual_key WHERE tenant_id = $1::uuid AND key_id = $2`, tn.ID, tn.KeyID).Scan(&a)
+	_ = dst.w.DB.Super(t).QueryRow(context.Background(), `SELECT encode(secret_hash, 'hex') FROM pandokos.virtual_key WHERE tenant_id = $1::uuid AND key_id = $2`, tn.ID, tn.KeyID).Scan(&b)
 	if a == "" || a != b {
 		t.Error("the virtual key of the tenant did not arrive as it was")
 	}
@@ -432,6 +452,6 @@ func copySuper(t *testing.T, from, to *cell, table string) {
 	}
 	rows.Close()
 	for _, d := range docs {
-		to.w.DB.SuperExecReplica(t, "copy "+table, fmt.Sprintf(`INSERT INTO pandokos.%s SELECT * FROM jsonb_populate_record(NULL::pandokos.%s, $1::jsonb)`, table, table), d)
+		to.w.DB.SuperExecReplica(t, "copy "+table, fmt.Sprintf(`INSERT INTO pandokos.%s SELECT * FROM jsonb_populate_record(NULL::pandokos.%s, $1::jsonb) ON CONFLICT (id) DO NOTHING`, table, table), d)
 	}
 }
