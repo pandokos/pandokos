@@ -4,6 +4,7 @@ import (
 	"github.com/pandokos/pandokos/internal/config"
 	"github.com/pandokos/pandokos/internal/store"
 	"github.com/pandokos/pandokos/internal/tenant"
+	"github.com/pandokos/pandokos/internal/vault"
 )
 
 // Target is the cell a command works on: the direct database address with the transfer user (never a
@@ -72,6 +73,9 @@ type ImportOptions struct {
 	WithoutSecrets bool
 	Version        string
 	Hooks          *Hooks
+	// Provider is the destination's key provider. When it is set, the preflight unwraps every data key of
+	// the bundle with it; the command sets it from the configuration.
+	Provider vault.KeyProvider
 }
 
 // ImportReport is what Import did.

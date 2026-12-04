@@ -2,7 +2,8 @@
 // exports a tenant's rows into a bundle, re-wraps its data keys from one key-encryption key to another,
 // imports the bundle into the destination cell, verifies it and releases the tenant at the source.
 //
-// Every SQL statement of the package is a string constant in inventory.go (ADR 0085). This is the
-// scaffolding of the sprint: the types and the entry points exist, and every entry point answers
-// ErrNotImplemented until the sprint implements it.
+// Every SQL statement of the package is a string constant in inventory.go (ADR 0085): what varies reaches a
+// statement as a bound parameter or through the tenant setting of the transaction, never as text put into it.
+// The tool connects as a transfer user that the operator's database administrator creates for the move, and
+// the import and the release turn the triggers off for their own transaction only.
 package tenantmove

@@ -2,12 +2,6 @@ package tenantmove
 
 import "context"
 
-// Export copies a suspended tenant's rows into a bundle (section 5.6). Not implemented yet.
-func Export(ctx context.Context, o ExportOptions) (*ExportReport, error) {
-	_, _ = ctx, o
-	return nil, ErrNotImplemented
-}
-
 // Rewrap moves the data keys of a bundle from the source's key-encryption key to the destination's. Not
 // implemented yet.
 func Rewrap(ctx context.Context, o RewrapOptions) (*RewrapReport, error) {

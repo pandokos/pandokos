@@ -144,6 +144,12 @@ func TestInventoryCoversSchema(t *testing.T) {
 		if tb.Class == tenantmove.ClassRebuilt || tb.Class == tenantmove.ClassExcluded || tb.Count == "" {
 			continue
 		}
+		if tb.Name == "user_identity" {
+			// A federated user has no tenant of its own (app_user_federated_is_platform): the users a tenant
+			// manages are local, so no fixture can hold an identity of the tenant. The table stays in the
+			// inventory, with the filter the design gives it, and holds no row.
+			continue
+		}
 		var n int64
 		tx, err := d.Super(t).Begin(ctx)
 		if err != nil {

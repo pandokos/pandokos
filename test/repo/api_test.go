@@ -215,6 +215,9 @@ func f(c C, id string) { c.Run(ctx, "a" + id) }`,
 						if !ok || !sqlMethods[sel.Sel.Name] || len(call.Args) < 2 {
 							return true
 						}
+						if strings.HasPrefix(rel, "internal/tenantmove/") {
+							return true // the one named exception (sprint 8.3, D-9): its statements are the constants of inventory.go, which T-R119 holds
+						}
 						if !strings.HasPrefix(rel, "internal/store/") {
 							t.Errorf("%s: %s is called outside internal/store", rel, sel.Sel.Name)
 							return true

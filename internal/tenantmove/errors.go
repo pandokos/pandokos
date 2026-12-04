@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// ErrNotImplemented is returned by every entry point of the scaffolding.
+// ErrNotImplemented is returned by the entry points that are not written yet.
 var ErrNotImplemented = errors.New("tenantmove: not implemented")
 
 // Refusal is a preflight that stopped a command before anything was written: the tool exits with code 3
