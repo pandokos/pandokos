@@ -5,9 +5,10 @@ The certificate and the authorities are files the harness makes; the scripts hol
 """
 
 import os
+import ssl
 
 import anthropic
-import httpx
+import httpx2 as httpx  # the SDKs of the locked set are built on httpx2
 import openai
 import pytest
 
@@ -23,7 +24,11 @@ MESSAGES = [{"role": "user", "content": CANARY_PROMPT}]
 
 
 def http(cert=None):
-    return httpx.Client(verify=CA, cert=cert, timeout=20)
+    # The authorities and the client certificate go into one context: the client does not combine verify=<file> with cert=.
+    ctx = ssl.create_default_context(cafile=CA)
+    if cert:
+        ctx.load_cert_chain(certfile=cert[0], keyfile=cert[1])
+    return httpx.Client(verify=ctx, timeout=20)
 
 
 def oai(api_key, cert=None):
