@@ -67,12 +67,18 @@ func TestAuditContinuity(t *testing.T) {
 		}
 		return ""
 	}
+	// The export row was written before the re-wrap and carries the digest of the manifest as exported, which the
+	// manifest keeps as data_keys.source_sha256; the rows of the two moves carry the digest of the re-wrapped one.
+	want := map[string]string{"tenant.export_for_move": sum, "tenant.move_out": sum, "tenant.move_in": sum}
+	if m.DataKeys.SourceSHA256 != "" {
+		want["tenant.export_for_move"] = m.DataKeys.SourceSHA256
+	}
 	for what, raw := range map[string]string{"tenant.export_for_move": digest(src, "tenant.export_for_move"),
 		"tenant.move_out": digest(src, "tenant.move_out"), "tenant.move_in": digest(dst, "tenant.move_in")} {
 		if raw == "" {
 			t.Errorf("the platform's log has no %s row", what)
-		} else if !strings.Contains(raw, sum) {
-			t.Errorf("the %s row does not carry the manifest digest %s: %s", what, sum, raw)
+		} else if !strings.Contains(raw, want[what]) {
+			t.Errorf("the %s row does not carry the manifest digest %s: %s", what, want[what], raw)
 		}
 	}
 	if res, _ := dst.w.DB.VerifyAuditChain(t, "platform"); len(res.Breaks) != 0 {
@@ -111,6 +117,9 @@ func TestRelease(t *testing.T) {
 	bystander := src.w.DB.PopulatedTenant(t)
 	dir := moved(t, src, dst, tn)
 	otherBefore := src.w.DB.TableDigests(t, bystander)
+	const ownRows = `SELECT (SELECT count(*) FROM pandokos.tenant WHERE id = $1::uuid)
+		+ (SELECT count(*) FROM pandokos.local_account l JOIN pandokos.app_user u ON u.id = l.user_id WHERE u.tenant_id = $1::uuid)::int`
+	bystanderRows := src.w.DB.Count(t, ownRows, bystander.String())
 
 	refused := func(t *testing.T, what, bundle, confirm string) {
 		t.Helper()
@@ -176,8 +185,19 @@ func TestRelease(t *testing.T) {
 	if c := src.w.DB.Count(t, `SELECT count(*)::int FROM pandokos.tenant WHERE id = $1::uuid`, tn.ID); c != 0 {
 		t.Error("the tenant row remains")
 	}
-	if !reflect.DeepEqual(otherBefore, src.w.DB.TableDigests(t, bystander)) {
+	// The digests of the tables without a tenant_id column are those of the whole table, which holds the
+	// released tenant's rows too (and, for the platform's log, the row of the release): for those tables what
+	// is compared is the bystander's own rows, through the tenant.
+	after := src.w.DB.TableDigests(t, bystander)
+	for _, table := range []string{"platform_audit_event", "platform_audit_chain", "tenant", "local_account", "user_session"} {
+		delete(after, table)
+		delete(otherBefore, table)
+	}
+	if !reflect.DeepEqual(otherBefore, after) {
 		t.Error("release changed another tenant")
+	}
+	if n := src.w.DB.Count(t, ownRows, bystander.String()); n != bystanderRows || n == 0 {
+		t.Errorf("the bystander's tenant and local accounts: %d rows, want the %d it had", n, bystanderRows)
 	}
 	if src.w.DB.Count(t, `SELECT count(*)::int FROM pandokos.provider`) == 0 || src.w.DB.Count(t, `SELECT count(*)::int FROM pandokos.model`) == 0 {
 		t.Error("release removed dependencies")

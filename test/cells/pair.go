@@ -1,6 +1,7 @@
 package cells
 
 import (
+	"context"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -59,6 +60,44 @@ func NewPair(tb testing.TB) *Pair {
 	p.Pool.Start("gateway,admin,worker")
 	p.Pool.Catalogue()
 	return p
+}
+
+// ShareCatalogue gives the silo the pool's catalogue with its identifiers: the endpoint of the provider and
+// the models. The cells of a pair share the identifiers of the platform's catalogue (a dependency of a bundle
+// is inserted when it is absent and refused when the cell has the same name under another identifier), so a
+// test that needs models at the silo before a move copies them instead of making them again.
+func (p *Pair) ShareCatalogue() { p.tb.Helper(); p.shareCatalogue(true) }
+
+// shareCatalogue copies the pool's default endpoint (the silo's own would call the provider on the internet)
+// and, with models, the pool's models to the silo's database, by identifier.
+func (p *Pair) shareCatalogue(models bool) {
+	p.tb.Helper()
+	docs := func(table string) []string {
+		rows, err := p.Pool.DB.Super(p.tb).Query(context.Background(), `SELECT to_jsonb(x)::text FROM pandokos.`+table+` x`)
+		if err != nil {
+			p.tb.Fatal(err)
+		}
+		defer rows.Close()
+		var out []string
+		for rows.Next() {
+			var d string
+			if err := rows.Scan(&d); err != nil {
+				p.tb.Fatal(err)
+			}
+			out = append(out, d)
+		}
+		return out
+	}
+	for _, d := range docs("provider_endpoint") {
+		p.Silo.DB.SuperExecReplica(p.tb, "share the endpoint", `INSERT INTO pandokos.provider_endpoint SELECT * FROM jsonb_populate_record(NULL::pandokos.provider_endpoint, $1::jsonb)
+			ON CONFLICT (id) DO UPDATE SET base_url = EXCLUDED.base_url, private = EXCLUDED.private`, d)
+	}
+	if !models {
+		return
+	}
+	for _, d := range docs("model") {
+		p.Silo.DB.SuperExecReplica(p.tb, "share the models", `INSERT INTO pandokos.model SELECT * FROM jsonb_populate_record(NULL::pandokos.model, $1::jsonb) ON CONFLICT (id) DO NOTHING`, d)
+	}
 }
 
 // StartSilo starts one process with every role in the silo, pinned to the tenant (a zero ID starts the silo

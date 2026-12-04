@@ -24,7 +24,7 @@ func TestSiloRejectsAnotherTenantsCredential(t *testing.T) {
 	p := NewPair(t)
 	// A is made in the silo unpinned, then the silo restarts pinned to it.
 	first := p.StartSilo(tenant.ID{})
-	p.Silo.Catalogue()
+	p.ShareCatalogue()
 	a := p.Silo.AddTenant("alpha")
 	p.Silo.Stop(first)
 	silo := p.StartSilo(a.UUID)
@@ -41,7 +41,7 @@ func TestSiloRejectsAnotherTenantsCredential(t *testing.T) {
 
 	before := p.Silo.DB.Count(t, `SELECT count(*)::int FROM pandokos.audit_event WHERE tenant_id = $1::uuid`, b.ID)
 	usageBefore := p.Silo.DB.Count(t, `SELECT count(*)::int FROM pandokos.usage_record WHERE tenant_id = $1::uuid`, b.ID)
-	p.Pool.CLI(p.Pool.Inst.PlatformKey, "tenant", "reactivate", b.ID)
+	p.Pool.CLI(p.Pool.Inst.PlatformKey, "tenant", "reactivate", "--reason", "move", b.ID)
 	p.Silo.DB.SuperExecReplica(t, "make the imported tenant active", "UPDATE pandokos.tenant SET state = 'active' WHERE id = $1::uuid", b.ID)
 
 	for i := 0; i < 3; i++ {
@@ -162,11 +162,18 @@ func moveOut(t *testing.T, p *Pair, tn *topology.Tenant, from, to *topology.Worl
 	t.Helper()
 	pk := p.Pool.Inst.PlatformKey
 	from.CLI(from.Inst.PlatformKey, "tenant", "suspend", "--reason", "move", tn.ID)
+	waitLedger()            // the guide's order: the ledger's flush before the export
+	p.shareCatalogue(false) // the silo's own endpoint would call the provider on the internet
 	res := Move(t, from, to, tn.ID, opts...)
 	to.DB.SuperExecReplica(t, "resume", "UPDATE pandokos.tenant SET state = 'active' WHERE id = $1::uuid", tn.ID)
 	_ = pk
 	return res
 }
+
+// waitLedger waits for the ledger of the cell to write what is in memory: a usage record lands about 100 ms
+// after its response (ledger.flush_interval is 50 ms), and the guide tells the operator to wait for it
+// before exporting.
+func waitLedger() { time.Sleep(500 * time.Millisecond) }
 
 // TestMovePoolToSilo is T-1312 (the exit criterion that a moved tenant keeps its identifiers, configuration,
 // history and credentials): a tenant with keys, a credential, a rule, a destination, usage over three months
@@ -180,6 +187,7 @@ func TestMovePoolToSilo(t *testing.T) {
 	if code, _ := chat(t, p, PoolHost, tn.Key); code != http.StatusOK {
 		t.Fatalf("before the move: status %d", code)
 	}
+	waitLedger()
 	before := report(t, p, PoolHost, tn)
 	calls := len(p.Provider.Requests())
 
@@ -188,6 +196,8 @@ func TestMovePoolToSilo(t *testing.T) {
 	p.StartSilo(tn.UUID, jobEnv...)
 	p.SetRoute(PoolHost, p.Silo)
 
+	// The report is taken before the first call to the silo: that call is usage of the silo's own.
+	after := report(t, p, PoolHost, tn)
 	if code, body := chat(t, p, PoolHost, tn.Key); code != http.StatusOK {
 		t.Fatalf("the same virtual key after the move: status %d\n%s", code, body)
 	}
@@ -197,7 +207,6 @@ func TestMovePoolToSilo(t *testing.T) {
 	if last := p.Provider.Requests(); !strings.Contains(last[len(last)-1].Header.Get("Authorization"), tn.Credential) {
 		t.Error("the provider was not called with the tenant's credential")
 	}
-	after := report(t, p, PoolHost, tn)
 	for k := range before {
 		if k == "usage" || k == "limits" || k == "keys" || k == "audit" {
 			if k == "audit" {
