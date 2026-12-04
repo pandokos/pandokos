@@ -93,7 +93,7 @@ func TestBridgeEdgeConfig(t *testing.T) {
 	cert, _ := os.ReadFile(certFile)
 	key, _ := os.ReadFile(keyFile)
 	pemFile := filepath.Join(t.TempDir(), "edge.pem")
-	if err := os.WriteFile(pemFile, append(cert, key...), 0o600); err != nil {
+	if err := os.WriteFile(pemFile, append(cert, key...), 0o644); err != nil { // #nosec G306 -- a key made for this test; the image runs as an unprivileged user that must read it
 		t.Fatal(err)
 	}
 
@@ -112,7 +112,7 @@ func TestBridgeEdgeConfig(t *testing.T) {
 
 	t.Run("haproxy -c accepts the reference as it is", func(t *testing.T) {
 		args := append([]string{"run", "--rm"}, mounts(filepath.Join(bridge, "haproxy.cfg"), filepath.Join(bridge, "hosts.map"))...)
-		args = append(args, image, "haproxy", "-c", "-f", "/usr/local/etc/haproxy/haproxy.cfg")
+		args = append(args, image, "haproxy", "-c", "-V", "-f", "/usr/local/etc/haproxy/haproxy.cfg")
 		out, errs, err := run(t, ".", "", 2*time.Minute, "docker", args...)
 		if err != nil || !strings.Contains(out+errs, "Configuration file is valid") {
 			t.Fatalf("haproxy -c: %v\n%s\n%s", err, out, errs)
@@ -175,7 +175,7 @@ func TestBridgeEdgeConfig(t *testing.T) {
 		})
 		dir := t.TempDir()
 		cfgFile := filepath.Join(dir, "haproxy.cfg")
-		if err := os.WriteFile(cfgFile, []byte(cfg), 0o600); err != nil {
+		if err := os.WriteFile(cfgFile, []byte(cfg), 0o644); err != nil { // #nosec G306 -- the unprivileged user of the image reads it
 			t.Fatal(err)
 		}
 		name := "pandokos-bridge-" + fmt.Sprint(time.Now().UnixNano())
