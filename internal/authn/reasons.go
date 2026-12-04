@@ -29,10 +29,13 @@ const (
 	ReasonSubjectNotMapped       = "subject_not_mapped"
 )
 
-// The reasons added by sprint 8.3: the pin of a silo cell (ReasonTenantNotPinned) and client
-// certificates. They join Reasons, and so the documented list, when the sprint implements them.
+// ReasonTenantNotPinned is the reason of a principal of a tenant a pinned cell does not serve (sprint 8.3,
+// section 5.1).
+const ReasonTenantNotPinned = "tenant_not_pinned"
+
+// The reasons of client certificates (sprint 8.3). They join Reasons, and so the documented list, when the
+// certificate path is implemented.
 const (
-	ReasonTenantNotPinned       = "tenant_not_pinned"
 	ReasonCertificateExpired    = "certificate_expired"
 	ReasonAmbiguousIdentity     = "ambiguous_identity"
 	ReasonIdentityNotAcceptable = "identity_not_acceptable"
@@ -67,4 +70,5 @@ var Reasons = []string{
 	ReasonAmbiguousAudience,
 	ReasonTenantNotListed,
 	ReasonSubjectNotMapped,
+	ReasonTenantNotPinned,
 }

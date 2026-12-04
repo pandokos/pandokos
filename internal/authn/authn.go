@@ -56,8 +56,8 @@ type Options struct {
 	CacheTTL time.Duration // 0: no cache
 	Now      func() time.Time
 	Tokens   TokenOptions // used when Kinds has KindToken
-	// Pin is the tenant a silo cell serves; the zero value is a pool cell (sprint 8.3, section 5.1). Not
-	// enforced yet.
+	// Pin is the tenant a silo cell serves; the zero value is a pool cell (sprint 8.3, section 5.1). A principal
+	// of another tenant is refused as ReasonTenantNotPinned.
 	Pin tenant.Pin
 	// OnPinRefusal, when set, is called with the guard ("authn") each time the pin refuses a principal.
 	OnPinRefusal func(guard string)
@@ -77,6 +77,9 @@ type Authenticator struct {
 	regs       *lookupCache[registration]
 	principals *lookupCache[principalEntry]
 
+	pin          tenant.Pin
+	onPinRefusal func(guard string)
+
 	attempts *sync.Map // Attempt -> *atomic.Int64; a pointer, the Authenticator is copied by some callers
 }
 
@@ -90,7 +93,7 @@ func New(o Options) (*Authenticator, error) {
 	case len(o.Kinds) == 0:
 		return nil, errors.New("authn: at least one kind is required")
 	}
-	a := &Authenticator{db: o.DB, kinds: map[Kind]bool{}, now: o.Now, attempts: new(sync.Map)}
+	a := &Authenticator{db: o.DB, kinds: map[Kind]bool{}, now: o.Now, attempts: new(sync.Map), pin: o.Pin, onPinRefusal: o.OnPinRefusal}
 	if a.now == nil {
 		a.now = time.Now
 	}
@@ -116,6 +119,23 @@ func New(o Options) (*Authenticator, error) {
 	return a, nil
 }
 
+// notPinned is the refusal of a principal of a tenant this cell is not pinned to: a Failure with no tenant, so
+// that the failure recorder writes nothing in that tenant's audit log. It counts the refusal.
+func (a *Authenticator) notPinned() error {
+	if a.onPinRefusal != nil {
+		a.onPinRefusal("authn")
+	}
+	return &Failure{Reason: ReasonTenantNotPinned}
+}
+
+// allows reports whether the pin lets the tenant id through; a refusal is the error to return.
+func (a *Authenticator) allows(id tenant.ID) error {
+	if a.pin.Allows(id) {
+		return nil
+	}
+	return a.notPinned()
+}
+
 func unavailable(err error) error {
 	return fmt.Errorf("%w: %s", authz.ErrUnavailable, store.SQLState(err))
 }
@@ -124,6 +144,11 @@ func unavailable(err error) error {
 // that cannot answer is authz.ErrUnavailable. Each call is counted once, by kind, result and reason.
 func (a *Authenticator) Authenticate(ctx context.Context, presented string) (authz.Principal, error) {
 	p, kind, err := a.authenticate(ctx, presented)
+	if err == nil && !p.TenantID.IsZero() {
+		if perr := a.allows(p.TenantID); perr != nil {
+			p, err = authz.Principal{}, perr
+		}
+	}
 	a.count(kind, err)
 	return p, err
 }
@@ -200,6 +225,9 @@ func (a *Authenticator) virtual(ctx context.Context, keyID string, hash [32]byte
 				a.cache.putNegativeAt(keyID, start)
 			}
 			return authz.Principal{}, &Failure{Reason: ReasonUnknownKey, KeyID: keyID}
+		}
+		if err := a.allows(tid); err != nil {
+			return authz.Principal{}, err
 		}
 		var row queries.GetKeyPrincipalRow
 		err = a.db.WithTenant(ctx, tid, func(ctx context.Context, tx store.Tx) error {
