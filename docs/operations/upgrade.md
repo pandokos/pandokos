@@ -148,6 +148,12 @@ With several instances ([replicas guide](replicas.md), [ADR 0079](../adr/0079-re
    - **A minor policy.** A repository test holds that a `K` is either the migration's own version or at least the
      schema version of the release pinned in `test/upgrade/PREVIOUS`: a minor promises one release back.
 
+4. **Migration `0019` (sprint 8.3) rolls.** It adds two tables and their functions, declares `compatible-from 18` and
+   changes nothing that a binary of the previous minor reads, so v1.0 can roll over it ([database
+   guide](database.md#22-migration-0019-cells-and-certificates)). A cell pinned to a tenant and a listener with client
+   certificates are settings of the new binary: set them on every instance of a cell at once (`tenancy.*` are
+   installation settings).
+
    A minor that changes the counter layout uses a new layout version in the prefix, and during such an upgrade each
    version counts in its own keys: limits are approximate by a factor of two at most until the old instances are
    gone, and period counters reload from the ledger.

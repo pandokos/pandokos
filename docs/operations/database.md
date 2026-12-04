@@ -921,3 +921,29 @@ guards exist to refuse it.
 create a first data key, since the admin role no longer holds `INSERT` on `kek_version`. The new binary
 registers the key it starts with as the active version (`kek_activation: activated` in `vault ready` on a
 database that had none, `unchanged` on one whose last registered version it holds).
+
+## 22. Migration 0019: cells and certificates
+
+Migration `0019` (sprint 8.3) is **additive and rolls**: it declares `compatible-from 18`, so a binary built for schema
+18 keeps running on it ([upgrade guide](upgrade.md)). It adds:
+
+- **`certificate_scope`** (global, forced row-level security, explicit policies like `platform_issuer_tenant`): the
+  platform's statement that a range of certificate identities belongs to a tenant. The admin role reads it, inserts
+  `tenant_id, kind, pattern, description, enabled` and updates `description` and `enabled`; the gateway role reads it.
+  A trigger refuses a change of kind, pattern or tenant and a new scope that overlaps another.
+- **`certificate_mapping`** (tenant-scoped): an identity of a scope acting as a service account. The admin role reads,
+  inserts and deletes; the gateway role reads. A trigger holds that the identity lies in a scope of the same tenant.
+- **Functions.** `certificate_scope_lookup(kind, identity)` and `record_certificate_auth_failure(...)`
+  (`SECURITY DEFINER`, executable by the gateway role only, with the settings of every definer function off),
+  `certificate_pattern_covers` (executable by the gateway and admin roles), `cell_other_tenants(pin)` (the count a
+  pinned cell asks at start and every minute; executable by the three runtime roles) and
+  `ensure_usage_partitions_range` (the import of a moved tenant creates the monthly partitions its rows need).
+- **The erasure** of a tenant removes its scopes and mappings in the same steps as its other configuration.
+
+No runtime role gains a grant, a policy or a setting for the move of a tenant, and none for the pin. The **transfer
+user** of [`pandokos tenant-move`](tenant-move.md) is created by you, not by a migration: a login that is a member of
+`pandokos_owner` with `BYPASSRLS`, and `GRANT SET ON PARAMETER session_replication_role` to it, for the length of a move.
+Privilege roles are cluster-wide: a role created for a move in one cell's cluster exists for every database of the
+cluster, so create it with a name of its own and drop it (the `REVOKE` first) when the move is over. Two cells in one
+PostgreSQL cluster also share `pandokos_gateway`, `pandokos_admin`, `pandokos_worker` and `pandokos_owner`
+([cells guide](cells.md#4-how-a-silo-gets-its-tenant)).

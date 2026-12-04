@@ -59,3 +59,4 @@ covers configuration only; neither is the whole of what a tenant may read.
 
 - 2026-11-23: proposed with sprint 6.3.
 - 2026-11-23: accepted by the maintainer after review.
+- 2026-12-04: changed by [ADR 0085](0085-moving-a-tenant-between-cells.md), sprint 8.3: the tenant export stays non-importable; the move of a tenant uses a different, operator-only bundle.

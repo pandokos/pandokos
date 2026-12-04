@@ -9,6 +9,11 @@ global and nothing of another tenant, and the platform reads no usage while doin
 [ADR 0068](../adr/0068-key-encryption-key-versions-rotation-and-erasure-in-backups.md); the key side is in
 the [vault guide](vault.md).
 
+**What it is not.** Deletion ends a tenant: its secrets are destroyed and its ledger is kept pseudonymized. It is not
+the **move** of a tenant to another cell, which keeps everything and removes the source's rows only after the
+destination proved it holds a copy ([move guide](tenant-move.md)); a tenant being deleted is not moved. A silo does not
+start with the kept records of a deleted tenant in its database ([cells guide](cells.md#3-at-start-and-while-running)).
+
 ## 1. The procedure
 
 1. **Announce it** to the tenant. A suspended tenant reads nothing (TEN-10), so what the tenant wants to

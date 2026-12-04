@@ -330,9 +330,21 @@ split, as the chart's default topology runs them (sprint 8.2, [replicas guide](.
 worker's jobs are safe with several instances ([failure reference](../reference/failure-behaviour.md#6a-the-jobs-of-the-worker-with-several-instances)).
 
 A **cell** is a complete installation: gateway instances, database, key-encryption key
-([ADR 0016](../adr/0016-cells-pool-silo-bridge.md)). A silo cell is configured with the one tenant
-it may serve and refuses everything else. In a bridge platform an edge proxy sends each tenant's
-host name to its cell. Pandokos does not create or scale cells; the operator's tooling does.
+([ADR 0016](../adr/0016-cells-pool-silo-bridge.md), [ADR 0084](../adr/0084-the-pin-of-a-silo-cell-and-the-bridge.md)).
+A silo cell is configured with the ID of the one tenant it may serve (`tenancy.pinned_tenant`) and refuses everything
+else in four places: the store that opens every tenant transaction, authentication, the administration decision and
+`createTenant`; a database that holds another tenant stops it from starting and turns a running cell not ready. In a
+bridge platform an edge proxy sends each tenant's host name to its cell and decides by host name only
+([cells guide](../operations/cells.md)). A tenant moves between cells with an operator's tool that copies its rows
+verbatim, re-wraps its data keys from one key-encryption key to the other and proves the copy before the source is
+released ([ADR 0085](../adr/0085-moving-a-tenant-between-cells.md), [move guide](../operations/tenant-move.md)).
+Pandokos does not create or scale cells; the operator's tooling does.
+
+**Authentication in a cell.** The inference listener accepts, behind the same principal, a virtual key, a token of a
+trusted issuer and, when `listeners.inference.tls.client_ca_file` is set, a client certificate whose identity a
+platform scope gives to one tenant and a tenant mapping gives to one service account. An explicit credential always
+wins, and no header is read as a certificate ([mutual TLS guide](../operations/mutual-tls.md),
+[ADR 0086](../adr/0086-mutual-tls-authorities-certificate-scopes-and-mappings.md)).
 
 ## 9. Failure behaviour
 

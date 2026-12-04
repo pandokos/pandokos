@@ -15,6 +15,11 @@ instances run, where they run and what is put in front of them. Pandokos is not 
 | **For** | Your own platform, an existing database, a first look at the image | The quickest first call, a demonstration, a development host | Trying scale-out and rolling restarts, the shape of a larger installation | Trying scale-out and rolling restarts, the shape of a larger installation | An installation on a cluster, with separate processes for the three roles and rolling updates |
 | **Guide** | [Container](container.md) | [Compose](compose.md) | [Several instances](replicas.md), [load balancer](load-balancer.md) | [Several instances](replicas.md), [load balancer](load-balancer.md) | [Kubernetes](kubernetes.md) |
 
+**Cells.** Any of the configurations is a *cell*, and a platform can run several: one pool for many tenants and a
+*silo* for a tenant that needs a database, a key and a load of its own, with an edge that routes each tenant's host to
+its cell. The [cells guide](cells.md) says how; moving a tenant between cells is the [move guide](tenant-move.md);
+callers that authenticate with a client certificate are in the [mutual TLS guide](mutual-tls.md).
+
 Whatever you choose, read the [database guide](database.md) for the roles and the schema, the
 [vault guide](vault.md) for the key-encryption key (keep a copy of it apart from the database backups), and the
 [backup and restore guide](backup-and-restore.md) before the installation holds anything you want to keep.

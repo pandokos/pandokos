@@ -486,6 +486,16 @@ their provider, which is how a version is routed to the provider that owns it
 ([ADR 0033](../adr/0033-vault-formats-and-key-identifiers.md),
 [ADR 0073](../adr/0073-the-transit-key-provider.md)).
 
+## Cells and certificates (sprint 8.3)
+
+`certificate_scope` is a global table that describes tenants (forced row-level security, explicit policies like
+`platform_issuer_tenant`): the platform's statement that a range of certificate identities belongs to a tenant, with
+scopes that cannot overlap. `certificate_mapping` is tenant-scoped: an identity inside one of the tenant's scopes acts
+as one of its service accounts. A pinned cell asks the database for `cell_other_tenants(pin)`, which counts every tenant
+but the pinned one in any state; a move of a tenant copies the inventory of `internal/tenantmove` (records, state,
+dependencies; the directories are rebuilt and the cell's own tables stay), see the [move guide](../operations/tenant-move.md)
+and [ADR 0085](../adr/0085-moving-a-tenant-between-cells.md).
+
 ## Testing isolation
 
 The isolation suite (TEN-07) runs against a real PostgreSQL in CI and has three layers:

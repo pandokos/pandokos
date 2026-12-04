@@ -9,14 +9,22 @@ Both listeners can serve TLS themselves, or run behind a proxy that terminates i
 | `listeners.inference.tls.cert_file`, `listeners.admin.tls.cert_file` | PEM file with the server certificate and any intermediate certificates |
 | `listeners.inference.tls.key_file`, `listeners.admin.tls.key_file` | PEM file with the private key |
 | `listeners.inference.tls.min_version`, `listeners.admin.tls.min_version` | `TLS1.2` (default) or `TLS1.3` |
-| `listeners.inference.tls.client_ca_file`, `listeners.inference.tls.client_max_lifetime` | the authorities of client certificates and the longest validity of one, on the inference listener only; accepted and not used yet |
+| `listeners.inference.tls.client_ca_file`, `listeners.inference.tls.client_max_lifetime` | the authorities of client certificates and the longest validity of one, on the inference listener only ([mutual TLS guide](mutual-tls.md)) |
 | `listeners.admin.allow_plaintext` | acknowledges plain HTTP on a non-loopback address of the administration API, because TLS ends in front of it |
 
 Set both files of a listener to turn TLS on; setting one without the other is an error. At start
 `serve` checks that the files are readable, form a pair and are valid now, and warns 14 days before
 the certificate expires. Certificates are read once, at start: a renewed certificate needs a
-restart. No client certificate is requested and the cipher suites are those of the Go standard
-library.
+restart. The cipher suites are those of the Go standard library.
+
+**Client certificates** (the inference listener only). With `listeners.inference.tls.client_ca_file` the listener
+asks callers for a client certificate and does not require one; a certificate that does not chain to the bundle, or
+lacks the client-authentication usage, fails the handshake. The bundle is a PEM file with one or more authorities,
+read when `serve` starts, like the listener's own certificate: **a change needs a restart** (a rolling one), and
+`serve` refuses a file that cannot be read, holds no authority or holds one that is not valid. It warns 14 days
+before an authority expires. The administration and health listeners never ask for a certificate. TLS must end at
+Pandokos for a certificate to count: see the [mutual TLS guide](mutual-tls.md) for passthrough, identities and
+mappings.
 
 The administration API listens on `127.0.0.1:8081` by default. It refuses a non-loopback address
 without TLS unless `listeners.admin.allow_plaintext` is true, which warns that keys travel in clear

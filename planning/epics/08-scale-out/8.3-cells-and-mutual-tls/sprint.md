@@ -1257,3 +1257,50 @@ T-R116.
 | O-16 | The visible catalogue moves as dependencies; platform prices stay behind |
 | O-17 | No limits or model lists per certificate mapping |
 | O-18 | The pin by tenant ID; a new silo tenant is created before the pin is set |
+
+### Deviations of the implementation from the plan
+
+1. **Part A.** The configuration keys are real from the scaffolding (`tenancy.*`, `listeners.inference.tls.client_*`);
+   the config tests and two guides said "accepted and not used yet" until part E rewrote them. `cells.NewPair(tb)` is
+   the name of the pair constructor (not `Pair`); it starts the pool with its catalogue for every role and
+   `StartSilo(pinned, extra...)` starts an unpinned silo for a zero ID. `Move` of `test/cells` does not suspend, resume or
+   route: the caller does, through the API. `World.ConfigFile()` writes the generated YAML. `dbtest.Passwords()` includes
+   the move users. The new authentication reasons were constants only in part A and were added to `Reasons` by the
+   certificate steps.
+2. **Migration `0019` in C4, not C9.** The full text of section 5.11, including section 3 (the erasure functions) and the
+   certificate tables, was added with the pin (C4) together with its sqlc output and `migrations.sum`; C9 built on it.
+   Lint rule L-24 accepts a `REVOKE` on an object the same migration creates. After any new migration `make next-binary`
+   and `NEXT=incompatible make next-binary` must be regenerated before `TestRollingOnly`.
+3. **The pin in administration.** The check is in `beforeKey` and `beforeSession` for any path with a `{tenant}`
+   parameter (not only in `decide`), so that the `404` precedes every tenant-scoped handler; a debug line
+   `cell pin check failed` was added to the log reference for a count that could not be made.
+4. **`internal/tenantmove` and the repository rules.** The `depguard` configuration allows pgx there; the rule "no SQL
+   outside the store" and the events test skip the package and `inventory.go`; `T-R10` allows it (ADR 0085). The package
+   adds `vault.BuildProviders(ProviderSettings)`, `UnwrapDataKey`, `RewrapDataKey`, `DataKey.OpenSecret`,
+   `store.ConnectDirect` and `test/cells` `Pair.ShareCatalogue`. The dependency set of a move is every model and provider
+   the tenant sees, and a same-name, different-ID row refuses the import. `FuzzReadManifest` and `FuzzCopyText` are in
+   the Makefile and the parser table of the security model besides `FuzzCertificateIdentity`.
+5. **Tests changed minimally.** `TestCertificateScopeOverlap`: the case "longer then suffix" expected `.api.sfr.example`
+   to overlap the exact `api.sfr.example`, which contradicts the rule that a bare domain is not under its own suffix; the
+   case follows the design. The e2e tests expect schema 19. `TestChartFiles` lists the two new values files of `ci/`
+   (`mtls.yaml`, `silo.yaml`), and `ciFiles` of the chart tests gained `mtls.yaml`. The bridge test (T-1295) mounts files
+   with mode 0644 (the HAProxy image runs as an unprivileged user that cannot read a 0600 file of the test's directory) and
+   runs `haproxy -c -V`, because HAProxy 3.4 prints "Configuration file is valid" only with `-V`.
+6. **Certificate commands** are in `internal/cli/certificates.go`; `certificate-mapping scopes` lists the tenant's own
+   scopes (a tenant reads them through `listTenantCertificateScopes`).
+7. **The chart.** The value schema closes `config.tenancy` (two keys, with a pattern for the ID and for the name), which the
+   plan did not say but T-1336 needs ("an unknown tenancy key" must fail); a future key of `tenancy` must be added to the
+   schema. The chart is version 0.5.0 and its `appVersion` is not changed (the release process sets it).
+8. **D3 changed nothing.** The cluster sub-step (T-1337) was written with the tests in part B and the fuzz targets were
+   added to the Makefile in the steps that created them; the compose and kind legs of `ci.yml` already run the new
+   tests, so the workflow is untouched.
+9. **The L-15 flake.** The role lint of `test/isolation` reported the transient `pandokos_transfer_<random>` logins that
+   the move suites make members of `pandokos_owner` while other packages ran on the same cluster. L-15 now skips a member
+   of `pandokos_owner` named `pandokos_transfer_%`; a runtime role, or a member of any other role, is still a finding. No
+   new lint case was added: a membership is cluster-wide, so a test that creates one would disturb the packages running
+   beside it.
+10. **The `Tenancy` struct** moved from `internal/config/tenancy.go` to `config.go`, because `TestCellsGuide` reads
+    `config.go` for the yaml tags of the keys it names.
+11. **Documents.** The review record of the threat model has rows for TB-11 and TM-71 to TM-80 as "test added", as 8.2 did
+    for its rows (the release review covers them). The three sentences for the v1.0 release notes are kept at the end of `docs/releases/v0.4.0-draft.md`, because a test allows one draft page. The ADRs are `proposed`; the
+    sprint's status is left to the orchestrator.

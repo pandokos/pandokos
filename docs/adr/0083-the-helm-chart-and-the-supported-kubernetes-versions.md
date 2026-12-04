@@ -82,3 +82,4 @@ already made the choices of timeouts, secrets as files and the load balancer's r
 ## History
 
 - 2026-12-02: proposed with sprint 8.2.
+- 2026-12-04: sprint 8.3: `tls.inference.clientCA` mounts the authorities of client certificates; `ci/silo.yaml` is a cell as a release; the chart is version 0.5.0 ([ADR 0084](0084-the-pin-of-a-silo-cell-and-the-bridge.md), [ADR 0086](0086-mutual-tls-authorities-certificate-scopes-and-mappings.md)).

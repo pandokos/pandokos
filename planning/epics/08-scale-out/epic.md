@@ -76,6 +76,16 @@ Requirements: OPS-06, OPS-07, IAM-15.
 Exit: a silo cell rejects a valid credential of another tenant; a tenant moved from pool to silo
 keeps its identifiers, configuration and usage history.
 
+Delivered by [sprint 8.3](8.3-cells-and-mutual-tls/sprint.md): the pin of a silo cell at four places, with a start
+check and a running one ([ADR 0084](../../../docs/adr/0084-the-pin-of-a-silo-cell-and-the-bridge.md), [cells
+guide](../../../docs/operations/cells.md)) and a reference edge for the bridge; the `tenant-move` tool, with an
+offline re-wrap of the data keys ([ADR 0085](../../../docs/adr/0085-moving-a-tenant-between-cells.md), [move
+guide](../../../docs/operations/tenant-move.md)); client certificates on the inference listener, mapped to service
+accounts through scopes and mappings ([ADR 0086](../../../docs/adr/0086-mutual-tls-authorities-certificate-scopes-and-mappings.md),
+[mutual TLS guide](../../../docs/operations/mutual-tls.md)). The epic's risk is answered: the offline step is checked
+twice (when the bundle is written and again by the import, which opens every sealed value in memory), and re-entry by
+the tenant (`import --without-secrets`) stays the documented fallback, not the procedure, because it loses identifiers.
+
 ## Risks
 
 - Moving credentials between cells with different keys needs an offline step. If it proves
