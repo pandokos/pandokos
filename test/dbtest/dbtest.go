@@ -35,12 +35,14 @@ type shared struct {
 	users     map[string]string
 	passwords map[string]string
 	extra     []string // logins created by CreateLogin
-	root      testing.TB
-	kekFile   string // made by the first call of Env, for the life of the database
-	mu        sync.Mutex
-	helper    *pgx.Conn // the connection of Count, made by its first call
-	adminDB   *store.DB // the admin pool of the people seeds, made by the first of them
-	workerDB  *store.DB // the worker pool of the deletion helpers, made by the first of them
+	// moveSecrets are the passwords of the users of TransferUser and PlainOwnerMember.
+	moveSecrets []string
+	root        testing.TB
+	kekFile     string // made by the first call of Env, for the life of the database
+	mu          sync.Mutex
+	helper      *pgx.Conn // the connection of Count, made by its first call
+	adminDB     *store.DB // the admin pool of the people seeds, made by the first of them
+	workerDB    *store.DB // the worker pool of the deletion helpers, made by the first of them
 }
 
 // Database is one test database with its four login users.
@@ -279,13 +281,16 @@ func (d *Database) User(role string) string {
 	return u
 }
 
-// Passwords returns the four passwords, for assertions that they never appear in an output.
+// Passwords returns the four passwords, then those of the users of TransferUser and PlainOwnerMember made
+// so far, for assertions that they never appear in an output.
 func (d *Database) Passwords() []string {
 	var out []string
 	for _, r := range roleNames {
 		out = append(out, d.s.passwords[r])
 	}
-	return out
+	d.s.mu.Lock()
+	defer d.s.mu.Unlock()
+	return append(out, d.s.moveSecrets...)
 }
 
 func (d *Database) options(user, password string) store.ConnOptions {

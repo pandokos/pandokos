@@ -94,3 +94,7 @@ func ErrorMessage(err error) string {
 	}
 	return ""
 }
+
+// ErrTenantNotPinned is returned when a cell pinned to one tenant is asked to open a transaction for
+// another (sprint 8.3, section 5.1). Not returned yet.
+var ErrTenantNotPinned = errors.New("store: the tenant is not the one this cell is pinned to")

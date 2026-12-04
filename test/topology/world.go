@@ -63,10 +63,11 @@ type World struct {
 	Inst     *instance.Installation
 	Tenants  *fixture.Tenants
 
-	dir    string
-	mu     sync.Mutex
-	procs  []*entry
-	client *http.Client
+	dir        string
+	configFile string // made by ConfigFile
+	mu         sync.Mutex
+	procs      []*entry
+	client     *http.Client
 }
 
 // New builds the binary (once per test binary), creates a migrated database and a fake provider and takes a
@@ -81,10 +82,19 @@ func New(tb testing.TB) *World {
 // a newer one for the migration, on one installation.
 func NewWith(tb testing.TB, bin instance.Binary) *World {
 	tb.Helper()
+	return NewSharing(tb, bin, nil)
+}
+
+// NewSharing is NewWith for a World that uses the fake provider p, which the caller made and which another
+// World may share: the cells of a pair (sprint 8.3) call one provider. A nil p makes a provider of its own.
+func NewSharing(tb testing.TB, bin instance.Binary, p *fakeprovider.Server) *World {
+	tb.Helper()
 	w := &World{tb: tb, dir: tb.TempDir(), client: &http.Client{Timeout: 30 * time.Second}}
 	w.DB = dbtest.NewMigrated(tb)
 	w.Valkey = valkeytest.New(tb)
-	w.Provider = fakeprovider.New(tb)
+	if w.Provider = p; p == nil {
+		w.Provider = fakeprovider.New(tb)
+	}
 	w.Inst = instance.NewInstallation(bin, append(w.DB.Env(tb), w.Valkey.Env(w.Valkey.Addr())...))
 	w.AdminUser = "topology.admin"
 	keyFile := filepath.Join(w.dir, "platform.key")

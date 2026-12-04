@@ -11,6 +11,7 @@ import (
 
 	"github.com/pandokos/pandokos/internal/secret"
 	"github.com/pandokos/pandokos/internal/store/migrate"
+	"github.com/pandokos/pandokos/internal/tenant"
 )
 
 // Role is a process role. Each has its own database user and privileges.
@@ -48,6 +49,11 @@ type Options struct {
 	// binary's schema than it last was (and not at all when it is not ahead): ahead is how many versions, binary
 	// the binary's own. The store has no logger; the process logs "schema ahead of this binary" from here.
 	OnSchemaAhead func(ahead, binary int)
+	// Pin is the tenant a silo cell serves; the zero value is a pool cell (sprint 8.3, section 5.1). Not
+	// enforced yet.
+	Pin tenant.Pin
+	// OnPinRefusal, when set, is called with the guard ("store") each time the pin refuses a tenant.
+	OnPinRefusal func(guard string)
 }
 
 // DB is the database as seen by one process role. It does not expose its pool: WithTenant,

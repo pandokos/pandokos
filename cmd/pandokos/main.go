@@ -37,6 +37,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, environ [
 		"audit", "platform-audit", "metadata-keys", "export", "apply", "kek-version", "tenant-export",
 		"event-destination", "event", "platform-event":
 		return runClient(ctx, args, stdout, stderr, environ)
+	case "tenant-move", "certificate-scope", "certificate-mapping":
+		return runNotImplemented(args[0], stderr)
 	case "user":
 		return runUser(ctx, args[1:], stdout, stderr, environ)
 	case "kek":

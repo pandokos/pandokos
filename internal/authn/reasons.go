@@ -29,6 +29,19 @@ const (
 	ReasonSubjectNotMapped       = "subject_not_mapped"
 )
 
+// The reasons added by sprint 8.3: the pin of a silo cell (ReasonTenantNotPinned) and client
+// certificates. They join Reasons, and so the documented list, when the sprint implements them.
+const (
+	ReasonTenantNotPinned       = "tenant_not_pinned"
+	ReasonCertificateExpired    = "certificate_expired"
+	ReasonAmbiguousIdentity     = "ambiguous_identity"
+	ReasonIdentityNotAcceptable = "identity_not_acceptable"
+	ReasonNoIdentity            = "no_identity"
+	ReasonScopeUnknown          = "scope_unknown"
+	ReasonIdentityNotMapped     = "identity_not_mapped"
+	ReasonNoCertificate         = "no_certificate"
+)
+
 // Reasons lists every failure reason, in a fixed order.
 var Reasons = []string{
 	ReasonMalformed,

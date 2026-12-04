@@ -13,6 +13,7 @@ import (
 	"encoding/pem"
 	"math/big"
 	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"testing"
@@ -148,4 +149,108 @@ func Files(tb testing.TB, dns []string, ips []net.IP) (caFile, certFile, keyFile
 		tb.Fatal(err)
 	}
 	return caFile, certFile, keyFile
+}
+
+// ClientOption changes the client certificate IssueClient makes.
+type ClientOption func(*clientSpec)
+
+type clientSpec struct {
+	notBefore, notAfter time.Time
+	noClientAuth        bool
+	commonName          string
+}
+
+// WithValidity sets the validity of the client certificate; the default is from one minute ago for one hour.
+func WithValidity(notBefore, notAfter time.Time) ClientOption {
+	return func(s *clientSpec) { s.notBefore, s.notAfter = notBefore, notAfter }
+}
+
+// WithoutClientAuth makes a certificate that is valid for servers only: its extended key usage lacks
+// client authentication, so a server that verifies a client against it refuses it.
+func WithoutClientAuth() ClientOption { return func(s *clientSpec) { s.noClientAuth = true } }
+
+// WithCommonName sets the subject's common name (an identity is never taken from it).
+func WithCommonName(cn string) ClientOption { return func(s *clientSpec) { s.commonName = cn } }
+
+// IssueClient returns a client certificate and its key, as PEM, with the given URI and DNS names as subject
+// alternative names. The extended key usage is client authentication unless WithoutClientAuth says
+// otherwise. A URI that does not parse is an error.
+func (c *CA) IssueClient(uris []string, dns []string, opts ...ClientOption) (certPEM, keyPEM []byte, err error) {
+	now := time.Now()
+	spec := clientSpec{notBefore: now.Add(-time.Minute), notAfter: now.Add(time.Hour), commonName: "pandokos test client"}
+	for _, o := range opts {
+		o(&spec)
+	}
+	var us []*url.URL
+	for _, s := range uris {
+		u, err := url.Parse(s)
+		if err != nil {
+			return nil, nil, err
+		}
+		us = append(us, u)
+	}
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return nil, nil, err
+	}
+	sn, err := serial()
+	if err != nil {
+		return nil, nil, err
+	}
+	eku := x509.ExtKeyUsageClientAuth
+	if spec.noClientAuth {
+		eku = x509.ExtKeyUsageServerAuth
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber: sn,
+		Subject:      pkix.Name{CommonName: spec.commonName},
+		NotBefore:    spec.notBefore,
+		NotAfter:     spec.notAfter,
+		KeyUsage:     x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:  []x509.ExtKeyUsage{eku},
+		URIs:         us,
+		DNSNames:     dns,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, c.cert, &key.PublicKey, c.key)
+	if err != nil {
+		return nil, nil, err
+	}
+	keyDER, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		return nil, nil, err
+	}
+	certPEM = pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	keyPEM = pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER})
+	return certPEM, keyPEM, nil
+}
+
+// Bundle returns the PEM of this authority followed by the PEM of each of the others: the file a server
+// reads as its client authorities.
+func (c *CA) Bundle(others ...*CA) []byte {
+	out := c.CertPEM()
+	for _, o := range others {
+		out = append(out, o.CertPEM()...)
+	}
+	return out
+}
+
+// ClientFiles issues a client certificate as IssueClient does and writes client.pem and client.key (both
+// mode 0600) into tb.TempDir().
+func ClientFiles(tb testing.TB, ca *CA, uris, dns []string, opts ...ClientOption) (certFile, keyFile string) {
+	tb.Helper()
+	certPEM, keyPEM, err := ca.IssueClient(uris, dns, opts...)
+	if err != nil {
+		tb.Fatal(err)
+	}
+	dir := tb.TempDir()
+	certFile, keyFile = filepath.Join(dir, "client.pem"), filepath.Join(dir, "client.key")
+	for path, data := range map[string][]byte{certFile: certPEM, keyFile: keyPEM} {
+		if err := os.WriteFile(path, data, 0o600); err != nil {
+			tb.Fatal(err)
+		}
+		if err := os.Chmod(path, 0o600); err != nil {
+			tb.Fatal(err)
+		}
+	}
+	return certFile, keyFile
 }

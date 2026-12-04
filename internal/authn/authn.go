@@ -56,6 +56,9 @@ type Options struct {
 	CacheTTL time.Duration // 0: no cache
 	Now      func() time.Time
 	Tokens   TokenOptions // used when Kinds has KindToken
+	// Pin is the tenant a silo cell serves; the zero value is a pool cell (sprint 8.3, section 5.1). Not
+	// enforced yet.
+	Pin tenant.Pin
 }
 
 // Authenticator turns a presented key into a principal.
