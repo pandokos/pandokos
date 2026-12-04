@@ -329,6 +329,7 @@ key and a key that is not exportable, which Pandokos requires by default, and th
 | Audit export read by `pandokos audit verify` | `auditchain.Canonical` | `auditchain.FuzzCanonical` |
 | Roles and grants (data of the database, reached by the API) | `authz` (`Effective`) | `authz.FuzzEffective` |
 | Manifest of a tenant's move bundle (a file the operator carries between cells, not network input; kept) | `tenantmove.ReadManifest` | `tenantmove.FuzzReadManifest` |
+| A row of a move bundle's file (text of the bulk copy format, not network input; kept) | `tenantmove.decodeField` | `tenantmove.FuzzCopyText` |
 | Stored password hash (not network input; kept) | `password.parse` (reached through the hasher's verification) | `password.FuzzParsePHC` |
 
 Not fuzzed, with the reason: a provider's error body and a webhook receiver's answer (never parsed: passed through or discarded); the answer of a credential validation (the status only); the trace context (parsed by the OpenTelemetry propagator after authentication and never used in a decision); the declarative file and the configuration (a local file of the operator, bounded by `declare.checkNode`); multipart bodies (no route accepts one).

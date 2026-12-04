@@ -2,13 +2,6 @@ package tenantmove
 
 import "context"
 
-// Rewrap moves the data keys of a bundle from the source's key-encryption key to the destination's. Not
-// implemented yet.
-func Rewrap(ctx context.Context, o RewrapOptions) (*RewrapReport, error) {
-	_, _ = ctx, o
-	return nil, ErrNotImplemented
-}
-
 // Import writes a bundle into the destination cell in one transaction that proves itself. Not
 // implemented yet.
 func Import(ctx context.Context, o ImportOptions) (*ImportReport, error) {

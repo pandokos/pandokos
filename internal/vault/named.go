@@ -123,3 +123,21 @@ func OpenNamed(ctx context.Context, tx store.Tx, p KeyProvider, id tenant.ID, ki
 	defer clear(plain)
 	return secret.New(string(plain)), nil
 }
+
+// OpenSecret opens a secret that SealNamed sealed, with this data key and no database: the tool that
+// moves a tenant between two cells checks with it that a bundle's secrets still open. Every failure is
+// ErrUndecryptable; the result is the caller's to clear.
+func (k *DataKey) OpenSecret(kind SecretKind, objectID string, sealed []byte) ([]byte, error) {
+	aad, err := namedAAD(k.tenant, kind, objectID, k.version)
+	if err != nil {
+		return nil, err
+	}
+	if len(sealed) < 1 || sealed[0] != sealFormat {
+		return nil, ErrUndecryptable
+	}
+	out, err := k.enc.Open(nil, nil, sealed[1:], aad)
+	if err != nil {
+		return nil, ErrUndecryptable
+	}
+	return out, nil
+}
