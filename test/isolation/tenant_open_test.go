@@ -30,6 +30,7 @@ func constraintOf(err error) string {
 // the guard on them is a row trigger (D-5).
 var tenantOpenGlobals = map[string]bool{
 	"app_user": true, "model_tenant_grant": true, "platform_issuer_tenant": true, "platform_limit_rule": true, "support_action": true,
+	"certificate_scope": true, // sprint 8.3
 }
 
 // insertableTables lists, from the catalogue, the tables (partitions excluded) on which the role has
@@ -143,7 +144,7 @@ func TestTenantOpenGuard(t *testing.T) {
 	}
 	sort.Strings(names)
 	for _, must := range []string{"service_account", "virtual_key", "audit_event", "usage_record", "limit_event", "idempotency_key", "tenant_data_key",
-		"provider_credential", "app_user", "model_tenant_grant", "platform_issuer_tenant", "platform_limit_rule", "support_action"} {
+		"provider_credential", "app_user", "model_tenant_grant", "platform_issuer_tenant", "platform_limit_rule", "support_action", "certificate_scope", "certificate_mapping"} {
 		if !tested[must] {
 			t.Errorf("the catalogue shows no runtime INSERT grant on %s; tested: %v", must, names)
 		}
@@ -285,6 +286,12 @@ var definerCalls = map[string]definerCall{
 	"outbox_relay_claim":      {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.outbox_relay_claim('0192f0f0-5555-7000-8000-000000000004'::uuid, 60, 10) r`, platform: true},
 	"outbox_relay_state":      {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.outbox_relay_state() r`, platform: true},
 	"tenant_outbox_retention": {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.tenant_outbox_retention(168, 0, 100) r`},
+	// Sprint 8.3: the lookup of a certificate identity's scope reads and writes nothing; the record of a
+	// refused certificate writes an audit row of the session's tenant; the count of other tenants a pinned
+	// cell asks for reads the tenant table under the erasure setting it sets itself and returns a number.
+	"certificate_scope_lookup":        {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.certificate_scope_lookup('uri', 'spiffe://closed.example.test/a') r`},
+	"record_certificate_auth_failure": {sql: `SELECT pandokos.record_certificate_auth_failure('0192f0f0-5555-7000-8000-000000000005'::uuid, 'identity_not_mapped', 'spiffe://closed.example.test/a', '0123456789abcdef0123456789abcdef'), $1::uuid, $2::uuid, $3, $4`, refused: true},
+	"cell_other_tenants":              {sql: `SELECT pandokos.cell_other_tenants($1::uuid), $2::uuid, $3, $4`},
 }
 
 // TestTenantOpenDefinerFunctions is the part of T-977 about the definer functions: a runtime role

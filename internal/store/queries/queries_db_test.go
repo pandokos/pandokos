@@ -516,7 +516,10 @@ func TestEveryStatement(t *testing.T) {
 		// Sprint 6.4: the destinations, the claim of the relay, dead letters, retention and the exports.
 		outboxStatements(c, t, d, admin, tid, called)
 
-		// The 301 statements, and nothing was prepared on the server.
+		// Sprint 8.3: certificate scopes and mappings.
+		certificateStatements(c, t, admin, gateway, tid, ten.ID, sa.ID, called)
+
+		// The 314 statements, and nothing was prepared on the server.
 		var names []string
 		typ := reflect.TypeOf(&queries.Queries{})
 		for i := 0; i < typ.NumMethod(); i++ {
@@ -525,8 +528,8 @@ func TestEveryStatement(t *testing.T) {
 			}
 		}
 		sort.Strings(names)
-		if len(names) != 301 {
-			t.Errorf("the generated package has %d statements, want 301: %v", len(names), names)
+		if len(names) != 314 {
+			t.Errorf("the generated package has %d statements, want 314: %v", len(names), names)
 		}
 		for _, name := range names {
 			if !called[name] {

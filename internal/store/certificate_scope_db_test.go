@@ -54,7 +54,10 @@ func TestCertificateScopeOverlap(t *testing.T) {
 		{"longer then prefix", []step{{a, "uri", "spiffe://rev/ns/x", true}, {a, "uri", "spiffe://rev/ns/", false}, {a, "uri", "spiffe://rev/", false}}},
 		{"prefix across tenants", []step{{a, "uri", "spiffe://pxt/ns/", true}, {b, "uri", "spiffe://pxt/ns/app", false}, {b, "uri", "spiffe://pxt/", false}}},
 		{"suffix then longer", []step{{a, "dns", ".suf.example", true}, {a, "dns", "api.suf.example", false}, {a, "dns", ".x.suf.example", false}}},
-		{"longer then suffix", []step{{a, "dns", "api.sfr.example", true}, {a, "dns", ".sfr.example", false}, {a, "dns", ".api.sfr.example", false}}},
+		{"longer then suffix", []step{{a, "dns", "api.sfr.example", true}, {a, "dns", ".sfr.example", false},
+			// The bare domain is not under its own suffix (section 5.11, "a bare domain is not under its own suffix"):
+			// ".api.sfr.example" covers the names below api.sfr.example, not api.sfr.example, so it overlaps nothing.
+			{a, "dns", ".api.sfr.example", true}}},
 		{"suffix across tenants", []step{{a, "dns", ".sxt.example", true}, {b, "dns", "api.sxt.example", false}}},
 		{"an exact URI does not cover a longer one", []step{{a, "uri", "spiffe://ex/b", true}, {b, "uri", "spiffe://ex/bc", true}, {b, "uri", "spiffe://ex/b/c", true}}},
 		{"a bare domain is not under its own suffix", []step{{a, "dns", ".bare.example", true}, {b, "dns", "bare.example", true}}},

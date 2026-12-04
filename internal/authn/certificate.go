@@ -16,15 +16,8 @@ const KindCertificate Kind = 'c'
 // for authentication by its client certificate.
 const CertificatePlaceholder = "client-certificate"
 
-// errNotImplemented marks the parts of sprint 8.3 that are scaffolding only.
+// errNotImplemented marks the part of sprint 8.3 that is not wired yet.
 var errNotImplemented = errors.New("authn: not implemented")
-
-// CertificateIdentity returns the identity of a client certificate and its kind ("uri" or "dns"). Not
-// implemented yet.
-func CertificateIdentity(leaf *x509.Certificate) (kind, identity string, err error) {
-	_ = leaf
-	return "", "", errNotImplemented
-}
 
 // AuthenticateCertificate turns the verified leaf certificate of a connection into a principal. A refusal
 // is a *Failure. Not implemented yet.

@@ -33,8 +33,8 @@ const (
 // section 5.1).
 const ReasonTenantNotPinned = "tenant_not_pinned"
 
-// The reasons of client certificates (sprint 8.3). They join Reasons, and so the documented list, when the
-// certificate path is implemented.
+// The reasons of client certificates (sprint 8.3, section 5.10). ReasonLifetimeTooLong, above, is also the
+// reason of a certificate valid for longer than listeners.inference.tls.client_max_lifetime.
 const (
 	ReasonCertificateExpired    = "certificate_expired"
 	ReasonAmbiguousIdentity     = "ambiguous_identity"
@@ -71,4 +71,11 @@ var Reasons = []string{
 	ReasonTenantNotListed,
 	ReasonSubjectNotMapped,
 	ReasonTenantNotPinned,
+	ReasonCertificateExpired,
+	ReasonAmbiguousIdentity,
+	ReasonIdentityNotAcceptable,
+	ReasonNoIdentity,
+	ReasonScopeUnknown,
+	ReasonIdentityNotMapped,
+	ReasonNoCertificate,
 }

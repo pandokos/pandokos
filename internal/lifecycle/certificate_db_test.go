@@ -58,12 +58,15 @@ func TestErasureRemovesCertificateRows(t *testing.T) {
 		}
 	}
 	for table, dg := range d.TableDigests(t, kept) {
-		if keptBefore[table] != dg && table != "tenant_deletion" && table != "platform_audit_event" && table != "platform_audit_chain" && table != "platform_outbox_event" && table != "kek_version" {
+		if keptBefore[table] != dg && table != "tenant_deletion" && table != "platform_audit_event" && table != "platform_audit_chain" && table != "platform_outbox_event" && table != "kek_version" &&
+			// Tables without a tenant column that hold the deleted tenant's people, the tenant's own row and the
+			// platform's event sequence: the erasure changes them (as test/isolation's erasure test exempts them).
+			table != "local_account" && table != "user_session" && table != "user_identity" && table != "tenant" && table != "platform_outbox_stream" {
 			t.Errorf("the erasure of another tenant changed %s of the kept one", table)
 		}
 	}
 	// The record of the deletion says there was nothing left.
-	if got := d.Count(t, `SELECT count(*)::int FROM pandokos.platform_audit_event WHERE action = 'tenant.delete_complete' AND resource_id = $1 AND (detail -> 'residue') = '{}'::jsonb`, gone.String()); got != 1 {
+	if got := d.Count(t, `SELECT count(*)::int FROM pandokos.platform_audit_event WHERE action = 'tenant.delete_complete' AND resource_id = $1 AND (detail -> 'residue') = '0'::jsonb`, gone.String()); got != 1 {
 		t.Errorf("the completion record of the deletion shows a residue (%d records with none)", got)
 	}
 }
