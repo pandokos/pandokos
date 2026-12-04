@@ -6,7 +6,7 @@ Every metric Pandokos exports, with its OpenTelemetry name, kind, unit, attribut
 
 The metrics follow the OpenTelemetry semantic conventions **1.41.0**, pinned by the import path `go.opentelemetry.io/otel/semconv/v1.41.0` and by the schema URL of the meter. Version 1.41.0 is the last that the Go semantic-convention packages ship with the GenAI conventions, which are in Development: names, units and attributes of `gen_ai.client.operation.duration`, `gen_ai.client.operation.time_to_first_chunk`, `gen_ai.client.token.usage` and `http.server.request.duration` come from that package. A change of version is a change of the import path and a line in the release notes. The instruments of the `pandokos.` namespace are the product's own.
 
-The set is closed: 75 instruments, no others, and this page is checked against the code by a test. The `Id` column is the number the guide and the dashboards use.
+The set is closed: 77 instruments, no others, and this page is checked against the code by a test. The `Id` column is the number the guide and the dashboards use.
 
 ## Instruments
 
@@ -89,6 +89,8 @@ Kinds: `H` histogram, `C` counter, `G` gauge, `OC` counter read at collection. A
 | `pandokos.limits.load.served` | M73 | C | `{request}` | `pandokos.load.result` | `pandokos_limits_load_served_total` | Recorded as it happens, by a process with the worker role and `limits.store.kind: valkey`: each request taken from the queue of load requests, by how it ended. |
 | `pandokos.limits.workers` | M74 | G | `{worker}` | none | `pandokos_limits_workers` | Read at collection, by every process that uses the counter store: the live workers seen at the last heartbeat, a worker that sees itself included. 0 while no worker is running (the line `no worker is running`). |
 | `pandokos.database.schema.versions_ahead` | M75 | G | `{version}` | `pandokos.database.role` | `pandokos_database_schema_versions_ahead` | Read at collection, by every role: the schema versions the database has beyond the binary's, by the role of the connection; 0 when the database is not ahead. |
+| `pandokos.cell.refusals` | M76 | C | `{refusal}` | `pandokos.cell.guard` | `pandokos_cell_refusals_total` | Recorded as it happens, by every role: each tenant the pin of a silo cell refused, by the place of the pin that refused it (`store`, `authn`, `admin` or `create`). Always zero in a pool cell. |
+| `pandokos.cell.other_tenants` | M77 | G | `{tenant}` | none | `pandokos_cell_other_tenants` | Read at collection, by a process of a silo cell: the tenants the database holds besides the pinned one, in any state, at the last run of the job `cell-pin-check`. Absent in a pool cell and before the first count; above 0 the cell is not ready. |
 
 `target_info` (the resource of the process as labels, value 1) is added by the scrape endpoint and by the OTLP receiver of Prometheus.
 
@@ -153,6 +155,7 @@ The duration of the HTTP server uses the boundaries of the GenAI durations, not 
 | `pandokos.store.mode` | `shared`, `unreachable` |
 | `pandokos.load.result` | `loaded`, `no_worker`, `timeout`, `queue_full`, `error` (the wait of a gateway, M72); `loaded`, `expired`, `malformed`, `error` (the service of a worker, M73) |
 | `pandokos.database.role` | `gateway`, `admin`, `worker` |
+| `pandokos.cell.guard` | `store`, `authn`, `admin`, `create` |
 | `pandokos.ledger.state` | `in_use`, `queued` |
 | `pandokos.egress.reason` | `not_tcp`, `unparsable`, `forbidden_address`, `private_address`, `scheme`, `user_info` |
 | `pandokos.listener` | `inference`, `admin` |

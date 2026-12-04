@@ -28,6 +28,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `batch_size` | integer | Events read for one destination in one round. |
 | `binary_schema_version` | integer | The schema version this binary was built for: the number of its migrations. |
 | `cache` | string | The cache that was flushed. |
+| `cell` | string | The name of the cell (`tenancy.cell_name`); empty when the cell has none. |
 | `cause` | string | The class of a failure of the vault (`kek_unavailable`, a key-encryption key version the configuration does not provide; `kek_provider_unavailable`, a key service that cannot answer now; `data_key_unwrap`; `kek_replaced`), or the step of the event relay that failed. |
 | `check` | string | The name of a readiness check. |
 | `class` | string | The class of a failed fetch. |
@@ -57,6 +58,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `failures` | integer | Failures counted since the last line. |
 | `forced` | boolean | Whether the shutdown had to cut open requests short. |
 | `go_version` | string | The Go version of the build. |
+| `guard` | string | The place of the pin of a silo cell that refused a tenant: `store`, `authn`, `admin` or `create`. |
 | `grace_period` | string | The configured time between the request of a tenant deletion and its start, as a duration. |
 | `hint` | string | What to do. |
 | `import_id` | string | The ID of a price import. |
@@ -91,6 +93,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `on_store_failure` | string | The setting limits.on_store_failure. |
 | `on_unknown_price` | string | The setting limits.on_unknown_price. |
 | `operation` | string | The operation of the administration API, or of the gateway route. |
+| `other_tenants` | integer | How many tenants the database holds besides the one the cell is pinned to, in any state. |
 | `outage_ms` | integer | How long the counter store was unreachable, in milliseconds. |
 | `outage_seconds` | integer | The seconds the key service did not answer. |
 | `outcome` | string | How the request ended: ok, pandokos_error, client_error, client_cancelled, shutdown_aborted, timeout or upstream_aborted. A caller that goes away after the answer was written completely does not make a request client_cancelled. |
@@ -128,6 +131,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `stream` | boolean | Whether the request asked for a stream. |
 | `support` | boolean | True when the request ran under a support action. |
 | `target` | string | What a purge round was purging. |
+| `tier` | string | The tier of the cell: `silo` when it is pinned to one tenant, `pool` otherwise. |
 | `time` | string | The time of the line, UTC, RFC 3339. |
 | `time_zone` | string | The time zone of the limits. |
 | `tls` | boolean | Whether the listener serves TLS, or the connection to the counter store uses it. |
@@ -365,6 +369,34 @@ Level: info
 Fields: `role`, `schema_version`
 
 The server connected to the database with the role named and found the schema version shown.
+
+### `cell pin check failed`
+
+Level: debug
+Fields: `error`
+
+One run of the job `cell-pin-check` could not count the tenants of the database (the database did not answer). The last verdict stays: a cell that was ready stays ready, one that was not ready stays not ready. The next run tries again.
+
+### `cell tier`
+
+Level: info
+Fields: `tier`, `cell`
+
+Written once at start by every process, after the schema check: `silo` when `tenancy.pinned_tenant` is set, `pool` when it is not; `cell` is `tenancy.cell_name`, empty when none is set. Needs no action; it lets an operator see which tier a process thinks it is.
+
+### `pinned cell holds other tenants`
+
+Level: error
+Fields: `other_tenants`
+
+A cell pinned to one tenant found, in its database, other tenants besides the pinned one, in any state (the kept records of a deleted tenant included): `other_tenants` is how many. At start the process exits with code 1 before it listens; while it runs the line is written at each run of the job `cell-pin-check` (every 60 seconds) and `/readyz` answers 503 until the count is zero again. The tenant is refused anyway by the pin; the line says that the cell is not a silo any more. Find out how another tenant reached this database (a restored backup of a pool, an import into the wrong cell) and remove it or unpin the cell; the line never names the tenant.
+
+### `tenant refused by the cell pin`
+
+Level: warn
+Fields: `guard`
+
+The pin of a silo cell refused a request or a step of a job that concerned another tenant. `guard` says where: `store` (a transaction for another tenant was not opened: a job, or any code path), `authn` (a credential of another tenant), `admin` (a route of another tenant on the administration listener), `create` (a tenant was to be created). At most one line a minute for each guard; the metric `pandokos.cell.refusals` counts every refusal. A steady stream of `store` means another tenant is in the database (see `pinned cell holds other tenants`); `authn` and `admin` mean a caller is sent to the wrong cell: check the edge that routes by host name.
 
 ### `ledger flushed`
 

@@ -84,6 +84,12 @@ func TestPinnedStartRefusesOtherTenants(t *testing.T) {
 		w := topology.New(t)
 		a := w.DB.SeedTenant(t, "pinned")
 		for _, r := range roles {
+			if r == "gateway" {
+				// A gateway alone is not ready, pinned or not: it waits for a worker to load period counters
+				// (sprint 8.2). The worker of the cell runs beside it.
+				wk := w.Start("worker", pinEnv(a)...)
+				defer w.Stop(wk)
+			}
 			p := w.Start(r, pinEnv(a)...)
 			tier := lines("cell tier", p.Stdout.String())
 			if len(tier) != 1 || tier[0]["tier"] != "silo" || tier[0]["cell"] != "silo" || tier[0]["level"] != "INFO" {

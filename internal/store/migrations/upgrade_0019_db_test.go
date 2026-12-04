@@ -22,7 +22,13 @@ func TestUpgrade0019(t *testing.T) {
 	super := d.Super(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	a := d.PopulatedTenant(t)
+	// PopulatedTenant reads through a store pool, which checks the schema against this binary's (19): a database
+	// that stands at 18 on purpose is filled by the superuser seeds that do not.
+	a := d.SeedTenant(t, "up19-a")
+	sa := d.SeedServiceAccount(t, a, "up19-sa")
+	d.SeedVirtualKey(t, a, sa)
+	ti := d.SeedTrustedIssuer(t, a, "up19-ti")
+	d.SeedSubjectMapping(t, a, ti, false, sa, "up19-subject")
 	b := d.SeedTenant(t, "up19-b")
 
 	scalar := func(q string, args ...any) string {
@@ -64,7 +70,7 @@ func TestUpgrade0019(t *testing.T) {
 	if got := scalar(`SELECT coalesce(compatible_from::text, 'NULL') FROM pandokos.schema_migration WHERE version = 19`); got != "18" {
 		t.Errorf("row 19 holds compatible_from %s, want 18", got)
 	}
-	if got := scalar(`SELECT name FROM pandokos.schema_migration WHERE version = 19`); !strings.HasPrefix(got, "0019_cells_mutual_tls") {
+	if got := scalar(`SELECT name FROM pandokos.schema_migration WHERE version = 19`); got != "cells_mutual_tls" {
 		t.Errorf("row 19 is %q", got)
 	}
 	for table, dg := range d.TableDigests(t, a) {

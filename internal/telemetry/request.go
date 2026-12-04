@@ -264,6 +264,7 @@ type instruments struct {
 	storeDur                                        metric.Float64Histogram
 	loadDur                                         metric.Float64Histogram
 	loadServed                                      metric.Int64Counter
+	cellRefusals                                    metric.Int64Counter
 
 	mu   sync.RWMutex
 	sets map[setKey]metric.MeasurementOption // the options of the attribute sets seen, kept boxed once
@@ -296,6 +297,7 @@ func newInstruments(k *maker) *instruments {
 	in.storeDeferred = k.int64Counter(nameStoreDeferred)
 	in.loadDur = k.float64Histogram(nameLoadDuration)
 	in.loadServed = k.int64Counter(nameLoadServed)
+	in.cellRefusals = k.int64Counter(nameCellRefusals)
 	return in
 }
 

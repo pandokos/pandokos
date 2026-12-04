@@ -94,8 +94,8 @@ func TestMetricsReference(t *testing.T) {
 		t.Error("docs/reference/metrics.md does not state the pinned version 1.41.0")
 	}
 	catalogue := telemetry.Catalogue()
-	if len(catalogue) != 75 {
-		t.Fatalf("telemetry.Catalogue() has %d instruments, want the 75 of the design (the seven of sprint 6.4, the four of sprint 12.1, the nine of sprint 8.1 and M72 to M75 of sprint 8.2 included)", len(catalogue))
+	if len(catalogue) != 77 {
+		t.Fatalf("telemetry.Catalogue() has %d instruments, want the 77 of the design (the seven of sprint 6.4, the four of sprint 12.1, the nine of sprint 8.1, M72 to M75 of sprint 8.2 and M76 and M77 of sprint 8.3 included)", len(catalogue))
 	}
 	rows := metricsRows(t)
 	names := map[string]bool{}

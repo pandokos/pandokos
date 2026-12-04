@@ -931,6 +931,7 @@ var (
 	reAlterTable   = regexp.MustCompile(`(?is)^ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(\S+)\s+(.*)$`)
 	reTrigger      = regexp.MustCompile(`(?is)^CREATE\s+(?:OR\s+REPLACE\s+)?(?:CONSTRAINT\s+)?TRIGGER\s+\S+.*?\sON\s+(\S+)`)
 	reFunction     = regexp.MustCompile(`(?is)^CREATE\s+OR\s+REPLACE\s+FUNCTION\s+(\S+?)\s*\((.*?)\)\s*(?:RETURNS|AS|LANGUAGE|$)`)
+	reRevokeObject = regexp.MustCompile(`(?is)^REVOKE\s+.*?\sON\s+(?:TABLE\s+|FUNCTION\s+)?(\S+?)(?:\(|\s)`)
 	reRows         = regexp.MustCompile(`(?is)^(?:DELETE\s+FROM\s+(?:ONLY\s+)?|UPDATE\s+(?:ONLY\s+)?|TRUNCATE\s+(?:TABLE\s+)?(?:ONLY\s+)?)(\S+)`)
 )
 
@@ -958,6 +959,11 @@ func rollingProblem(st string, created map[string]bool, earlier []string) string
 	up := strings.ToUpper(st)
 	switch {
 	case strings.HasPrefix(up, "REVOKE "):
+		// A privilege of an object this migration creates (the default grant of EXECUTE to PUBLIC on a new
+		// function) was never held by an older binary: the migration may take it back (sprint 8.3).
+		if m := reRevokeObject.FindStringSubmatch(st); m != nil && created[normName(m[1])] {
+			return ""
+		}
 		return "it revokes a privilege"
 	case strings.HasPrefix(up, "DROP "):
 		m := reDrop.FindStringSubmatch(st + " ")

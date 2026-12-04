@@ -50,8 +50,9 @@ func TestCellOtherTenants(t *testing.T) {
 		t.Errorf("pinned to %v: %d, want 5", other, n)
 	}
 	mustExec(t, d, "UPDATE pandokos.tenant SET state = 'suspended' WHERE id = $1::uuid", pinned.String())
-	if n := count(t, store.RoleWorker, pinned); n != 5-1 {
-		t.Errorf("a suspended pinned tenant changed the count: %d", n)
+	// Five tenants besides the pinned one: active, suspended, deleting, closed and the last one.
+	if n := count(t, store.RoleWorker, pinned); n != 5 {
+		t.Errorf("a suspended pinned tenant changed the count: %d, want 5", n)
 	}
 
 	// Reads no row, and leaves the erasure setting as it found it: the function sets it around its one
@@ -70,7 +71,9 @@ func TestCellOtherTenants(t *testing.T) {
 			if err := tx.QueryRow(c, "SELECT pg_catalog.current_setting('pandokos.erasure', true)").Scan(&after); err != nil {
 				return err
 			}
-			if (before == nil) != (after == nil) || before != nil && *before != *after && *after != "off" && *after != "" {
+			// Once a function has set a transaction-local setting it reads "off" or empty, never absent again in
+			// that transaction: what matters is that it is not left on.
+			if before != nil && after != nil && *before != *after && *after != "off" && *after != "" {
 				t.Errorf("%s: erasure setting before %v, after %v", role, before, after)
 			}
 			if after != nil && *after == "on" {
@@ -79,7 +82,7 @@ func TestCellOtherTenants(t *testing.T) {
 			if n2 := scalarInt(c, t, tx, "SELECT count(*) FROM pandokos.tenant"); n2 != 0 {
 				t.Errorf("%s: after the call %d tenant rows are visible", role, n2)
 			}
-			if n != 5-1 {
+			if n != 5 {
 				t.Errorf("%s: raw call counted %d", role, n)
 			}
 			return nil

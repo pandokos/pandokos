@@ -333,6 +333,16 @@ func registerSources(k *maker, o MetricsOptions) {
 		}, ahead)
 	}
 
+	if s.Cell != nil {
+		others := k.int64ObservableGauge("pandokos.cell.other_tenants")
+		register(func(_ context.Context, ob metric.Observer) error {
+			if n, ok := s.Cell(); ok {
+				ob.ObserveInt64(others, n)
+			}
+			return nil
+		}, others)
+	}
+
 	if s.Resolver != nil {
 		unpriced := k.int64ObservableCounter("pandokos.limits.admitted_unpriced")
 		unlimited := k.int64ObservableCounter("pandokos.limits.unlimited_traffic")
