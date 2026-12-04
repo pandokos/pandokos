@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 
@@ -84,4 +85,32 @@ func (w *World) TryAdmin() *instance.Process {
 		return ps[0]
 	}
 	return nil
+}
+
+// CellCheckIntervalEnv is the test-only variable that shortens the interval of the job cell-pin-check (60 s
+// in production), as PANDOKOS_TEST_REFRESH_DELAY shortens the first price refresh: "1s".
+const CellCheckIntervalEnv = "PANDOKOS_TEST_CELL_CHECK_INTERVAL"
+
+// Refused is the outcome of a process that was started and was expected to refuse: its exit code and what it
+// wrote.
+type Refused struct {
+	Code           int
+	Stdout, Stderr string
+	Exited         bool // false: the process was still running after the wait and was killed
+}
+
+// StartRefused starts a process with the roles and the extra environment that is expected to exit by itself
+// (a refusal at start-up) and waits up to 30 s for it; a process that is still running is killed and
+// reported with Exited false, so that a test of a refusal never hangs when the refusal is not built.
+func (w *World) StartRefused(roles string, extra ...string) Refused {
+	w.tb.Helper()
+	set := parseRoles(w.tb, roles)
+	p := w.Inst.Bin.WithCanaries(w.Inst.Canaries).Serve(w.tb, w.env(set, append(CommonEnv(), extra...)), "--role", roles)
+	select {
+	case <-p.Exited():
+		return Refused{Code: p.Code(), Stdout: p.Stdout.String(), Stderr: p.Stderr.String(), Exited: true}
+	case <-time.After(30 * time.Second):
+		p.Kill(w.tb)
+		return Refused{Code: p.Code(), Stdout: p.Stdout.String(), Stderr: p.Stderr.String()}
+	}
 }

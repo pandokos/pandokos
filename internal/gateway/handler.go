@@ -3,6 +3,7 @@ package gateway
 import (
 	"bytes"
 	"context"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
@@ -39,6 +40,13 @@ var ErrShutdown = errors.New("forced shutdown")
 // authz.ErrUnauthenticated or authz.ErrUnavailable.
 type Authenticator interface {
 	Authenticate(ctx context.Context, presented string) (authz.Principal, error)
+}
+
+// CertificateAuthenticator is what an Authenticator that accepts client certificates also implements (sprint
+// 8.3, section 5.10): the gateway hands it the leaf certificate of the TLS connection it terminated, when no
+// key or token is presented. The type is the contract the tests hold; nothing calls it yet.
+type CertificateAuthenticator interface {
+	AuthenticateCertificate(ctx context.Context, leaf *x509.Certificate) (authz.Principal, error)
 }
 
 // Options configures a Handler. The gateway receives plain values, not the configuration.

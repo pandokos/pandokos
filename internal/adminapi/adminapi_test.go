@@ -1608,8 +1608,8 @@ func TestRouterAndClient(t *testing.T) {
 			in := adminapi.ExportPlatformEventsInput{After: 4, Limit: 50, Type: []adminapi.PlatformEventType{adminapi.PlatformEventTypeIoPandokosTenantDeletedV1}}
 			add("exportPlatformEvents", in, readAll("exportPlatformEvents", func() (*adminapi.StreamBody, error) { return c.ExportPlatformEvents(ctx, in) }))
 		}
-		if len(adminapi.Operations) != 179 {
-			t.Fatalf("%d operations, want 179 (the 167 before sprint 6.4 and its twelve)", len(adminapi.Operations))
+		if len(adminapi.Operations) != 189 {
+			t.Fatalf("%d operations, want 189 (the 167 before sprint 6.4, its twelve and the ten of sprint 8.3)", len(adminapi.Operations))
 		}
 		for _, op := range adminapi.Operations {
 			tc, ok := calls[op.ID]

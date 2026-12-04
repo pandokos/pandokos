@@ -96,10 +96,16 @@ func TestCatalogue(t *testing.T) {
 		{"platform_event:read", ScopePlatform},
 		{"tenant:delete", ScopePlatform},
 		{"kek:read", ScopePlatform},
+		{"certificate_scope:read", ScopePlatform},
+		{"certificate_scope:write", ScopePlatform},
+		{"certificate_scope:delete", ScopePlatform},
+		{"certificate_mapping:read", ScopeTenant},
+		{"certificate_mapping:write", ScopeTenant},
+		{"certificate_mapping:delete", ScopeTenant},
 	}
 	got := Catalogue()
-	if len(got) != 67 {
-		t.Fatalf("%d permissions, want 67 (the 62 before sprint 6.4 and its five)", len(got))
+	if len(got) != 73 {
+		t.Fatalf("%d permissions, want 73 (the 67 before sprint 8.3 and its six)", len(got))
 	}
 	re := regexp.MustCompile(`^[a-z_]+:[a-z_]+$`)
 	seen := map[string]bool{}
@@ -133,6 +139,8 @@ func TestCatalogue(t *testing.T) {
 		"TenantCredentialRead": TenantCredentialRead, "TenantCredentialRevoke": TenantCredentialRevoke,
 		"CatalogRead": CatalogRead, "CatalogWrite": CatalogWrite, "CatalogPrice": CatalogPrice,
 		"ModelRead": ModelRead, "ModelRestrict": ModelRestrict, "UsageRead": UsageRead,
+		"CertificateScopeRead": CertificateScopeRead, "CertificateScopeWrite": CertificateScopeWrite, "CertificateScopeDelete": CertificateScopeDelete,
+		"CertificateMappingRead": CertificateMappingRead, "CertificateMappingWrite": CertificateMappingWrite, "CertificateMappingDelete": CertificateMappingDelete,
 	} {
 		if _, ok := Lookup(c); !ok {
 			t.Errorf("constant %s = %q is not in the catalogue", name, c)
@@ -147,13 +155,15 @@ func TestRoles(t *testing.T) {
 	platform := []string{IdentityRead, TenantRead, TenantWrite, TenantSuspend, PlatformKeyRead, PlatformKeyWrite, PlatformKeyRevoke,
 		TenantCredentialRead, TenantCredentialRevoke, CatalogRead, CatalogWrite, CatalogPrice, MetricsRead,
 		PlatformIssuerRead, PlatformIssuerWrite, PlatformIssuerDelete, PlatformLimitRead, PlatformLimitWrite, PlatformLimitDelete, UserRead, UserWrite,
-		TenantSupportOpen, TenantSupportRead, PlatformAuditRead, TenantDelete, KEKRead, PlatformEventRead}
+		TenantSupportOpen, TenantSupportRead, PlatformAuditRead, TenantDelete, KEKRead, PlatformEventRead,
+		CertificateScopeRead, CertificateScopeWrite, CertificateScopeDelete}
 	tenantAll := []string{IdentityRead, ServiceAccountRead, ServiceAccountWrite, MemberRead, MemberWrite, VirtualKeyRead, VirtualKeyWrite, VirtualKeyRevoke, ModelInvoke,
 		CredentialRead, CredentialWrite, CredentialRotate, CredentialDelete, CredentialUse, ModelRead, ModelRestrict, UsageRead,
 		TokenIssuerRead, TokenIssuerWrite, TokenIssuerDelete, SubjectMappingRead, SubjectMappingWrite, SubjectMappingDelete, LimitRead, LimitWrite, LimitDelete,
 		PriceListRead, PriceListWrite, PriceListDelete,
 		RoleRead, RoleWrite, RoleDelete, SupportActionRead, TenantSettingWrite, AuditRead,
-		EventDestinationRead, EventDestinationWrite, EventDestinationDelete, EventRead}
+		EventDestinationRead, EventDestinationWrite, EventDestinationDelete, EventRead,
+		CertificateMappingRead, CertificateMappingWrite, CertificateMappingDelete}
 	want := []struct {
 		name  string
 		scope Scope
@@ -322,7 +332,7 @@ func TestEffective(t *testing.T) {
 	}{
 		{"union of roles", sa(id(1), tenant.StateActive, []string{RoleInference, RoleTenantAdmin}, nil),
 			[]string{AuditRead, CredentialDelete, CredentialRead, CredentialRotate, CredentialUse, CredentialWrite, EventRead, EventDestinationDelete, EventDestinationRead, EventDestinationWrite, IdentityRead, LimitDelete, LimitRead, LimitWrite, MemberRead, MemberWrite, ModelInvoke,
-				ModelRead, ModelRestrict, PriceListDelete, PriceListRead, PriceListWrite, RoleDelete, RoleRead, RoleWrite, ServiceAccountRead, ServiceAccountWrite, SubjectMappingDelete, SubjectMappingRead, SubjectMappingWrite,
+				CertificateMappingDelete, CertificateMappingRead, CertificateMappingWrite, ModelRead, ModelRestrict, PriceListDelete, PriceListRead, PriceListWrite, RoleDelete, RoleRead, RoleWrite, ServiceAccountRead, ServiceAccountWrite, SubjectMappingDelete, SubjectMappingRead, SubjectMappingWrite,
 				SupportActionRead, TenantSettingWrite,
 				TokenIssuerDelete, TokenIssuerRead, TokenIssuerWrite, UsageRead, VirtualKeyRead, VirtualKeyRevoke, VirtualKeyWrite}},
 		{"scopes intersect", sa(id(1), tenant.StateActive, []string{RoleTenantAdmin}, []string{VirtualKeyRead, "tenant:read", ModelInvoke}),
@@ -330,7 +340,7 @@ func TestEffective(t *testing.T) {
 		{"unknown role", sa(id(1), tenant.StateActive, []string{"ghost"}, nil), nil},
 		{"role of the other kind", sa(id(1), tenant.StateActive, []string{RolePlatformAdmin}, nil), nil},
 		{"platform role on a platform principal", Principal{Kind: KindPlatform, Roles: []string{RolePlatformAdmin, RoleInference}},
-			[]string{CatalogPrice, CatalogRead, CatalogWrite, IdentityRead, KEKRead, MetricsRead, PlatformAuditRead, PlatformEventRead, PlatformIssuerDelete, PlatformIssuerRead, PlatformIssuerWrite, PlatformKeyRead, PlatformKeyRevoke, PlatformKeyWrite, PlatformLimitDelete, PlatformLimitRead, PlatformLimitWrite, TenantDelete, TenantRead, TenantSuspend, TenantWrite, TenantCredentialRead, TenantCredentialRevoke, TenantSupportOpen, TenantSupportRead, UserRead, UserWrite}},
+			[]string{CatalogPrice, CatalogRead, CatalogWrite, CertificateScopeDelete, CertificateScopeRead, CertificateScopeWrite, IdentityRead, KEKRead, MetricsRead, PlatformAuditRead, PlatformEventRead, PlatformIssuerDelete, PlatformIssuerRead, PlatformIssuerWrite, PlatformKeyRead, PlatformKeyRevoke, PlatformKeyWrite, PlatformLimitDelete, PlatformLimitRead, PlatformLimitWrite, TenantDelete, TenantRead, TenantSuspend, TenantWrite, TenantCredentialRead, TenantCredentialRevoke, TenantSupportOpen, TenantSupportRead, UserRead, UserWrite}},
 		{"nil scopes are no restriction", sa(id(1), tenant.StateActive, []string{RoleInference}, nil), []string{CredentialUse, ModelInvoke}},
 		{"empty scopes are a restriction to nothing", sa(id(1), tenant.StateActive, []string{RoleInference}, []string{}), nil},
 		{"duplicate roles", sa(id(1), tenant.StateActive, []string{RoleInference, RoleInference}, nil), []string{CredentialUse, ModelInvoke}},

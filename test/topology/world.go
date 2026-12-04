@@ -62,6 +62,9 @@ type World struct {
 	Provider *fakeprovider.Server
 	Inst     *instance.Installation
 	Tenants  *fixture.Tenants
+	// ProcessClient, when set, is the HTTP client of the processes started after it is set (a gateway with a
+	// TLS inference listener needs a client that can speak to it while it is made ready).
+	ProcessClient *http.Client
 
 	dir        string
 	configFile string // made by ConfigFile
@@ -181,6 +184,9 @@ func (w *World) StartBin(bin instance.Binary, roles string, extra ...string) *in
 	w.tb.Helper()
 	set := parseRoles(w.tb, roles)
 	p := bin.WithCanaries(w.Inst.Canaries).Serve(w.tb, w.env(set, append(CommonEnv(), extra...)), "--role", roles)
+	if w.ProcessClient != nil {
+		p.Client = w.ProcessClient
+	}
 	p.Ready(w.tb)
 	w.mu.Lock()
 	w.procs = append(w.procs, &entry{roles: set, p: p})

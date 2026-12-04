@@ -29,6 +29,8 @@ var listKinds = map[string]string{
 	"service_account": "listServiceAccounts", "virtual_key": "listVirtualKeys", "credential": "listCredentials", "token_issuer": "listTokenIssuers",
 	"subject_mapping": "listSubjectMappings", "platform_issuer": "listTenantPlatformIssuers", "limit": "listLimits", "platform_limit": "listTenantPlatformLimits",
 	"limit_event": "listLimitEvents", "price_list_version": "listPriceListVersions", "member": "listMembers", "role": "listRoles", "support_action": "listSupportActions",
+	// Sprint 8.3: the two kinds of client certificates.
+	"certificate_scope": "listTenantCertificateScopes", "certificate_mapping": "listCertificateMappings",
 }
 
 // fakeAPI answers the reads of an export from canned data, as the administration API would: pages of

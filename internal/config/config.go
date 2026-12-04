@@ -206,6 +206,9 @@ type ListenerTLS struct {
 	ClientMaxLifetime Duration `yaml:"client_max_lifetime"`
 
 	Certificate *tls.Certificate `yaml:"-"` // filled by Load when the purpose is serve and both files are set
+	// ClientCAs holds the authorities of ClientCAFile, filled by Load when the purpose is serve (sprint 8.3,
+	// section 5.9); nil: the listener requests no client certificate.
+	ClientCAs *x509.CertPool `yaml:"-"`
 }
 
 // Cache configures the caches of the gateway.

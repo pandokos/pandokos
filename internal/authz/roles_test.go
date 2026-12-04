@@ -54,8 +54,8 @@ func TestCatalogueAdditions(t *testing.T) {
 			support = append(support, p)
 		}
 	}
-	if count[ScopeTenant] != 39 || count[ScopePlatform] != 26 || count[ScopeSelf] != 2 || len(Catalogue()) != 67 {
-		t.Errorf("scopes %v (%d permissions), want 39 tenant, 26 platform, 2 self (67)", count, len(Catalogue()))
+	if count[ScopeTenant] != 42 || count[ScopePlatform] != 29 || count[ScopeSelf] != 2 || len(Catalogue()) != 73 {
+		t.Errorf("scopes %v (%d permissions), want 42 tenant, 29 platform, 2 self (73)", count, len(Catalogue()))
 	}
 	wantInTenant := []string{"tenant_credential:read", "tenant_credential:revoke", "tenant_support:open", "tenant_support:read"}
 	if got := names(inTenant); !reflect.DeepEqual(got, wantInTenant) {
@@ -249,9 +249,9 @@ func TestEffectiveGranted(t *testing.T) {
 		{"granted counts for a member", Principal{Kind: KindUser, TenantID: a, TenantState: tenant.StateActive, Roles: []string{RoleUsageViewer, "custom"}, Granted: []string{RoleRead}},
 			[]string{EventRead, IdentityRead, LimitRead, ModelRead, PriceListRead, RoleRead, SessionSelf, UsageRead}},
 		{"granted does not count for a platform principal", Principal{Kind: KindPlatform, Roles: []string{RolePlatformAuditor}, Granted: []string{MemberRead, RoleRead}},
-			[]string{CatalogRead, IdentityRead, KEKRead, MetricsRead, PlatformAuditRead, PlatformEventRead, PlatformIssuerRead, PlatformKeyRead, PlatformLimitRead, TenantRead, TenantSupportRead, UserRead}},
+			[]string{CatalogRead, CertificateScopeRead, IdentityRead, KEKRead, MetricsRead, PlatformAuditRead, PlatformEventRead, PlatformIssuerRead, PlatformKeyRead, PlatformLimitRead, TenantRead, TenantSupportRead, UserRead}},
 		{"granted does not count for a platform user", Principal{Kind: KindUser, Roles: []string{RolePlatformAuditor}, Granted: []string{MemberRead}},
-			[]string{CatalogRead, IdentityRead, KEKRead, MetricsRead, PlatformAuditRead, PlatformEventRead, PlatformIssuerRead, PlatformKeyRead, PlatformLimitRead, SessionSelf, TenantRead, TenantSupportRead, UserRead}},
+			[]string{CatalogRead, CertificateScopeRead, IdentityRead, KEKRead, MetricsRead, PlatformAuditRead, PlatformEventRead, PlatformIssuerRead, PlatformKeyRead, PlatformLimitRead, SessionSelf, TenantRead, TenantSupportRead, UserRead}},
 		{"a principal without tenant roles gets nothing from granted", Principal{Kind: KindServiceAccount, TenantID: a, Roles: nil, Granted: []string{MemberRead}}, nil},
 		{"an unknown name, a platform and a self permission are dropped", Principal{Kind: KindServiceAccount, TenantID: a, Roles: []string{RoleInference},
 			Granted: []string{"ghost:thing", TenantRead, IdentityRead, SessionSelf, "not-a-permission", MemberRead}},

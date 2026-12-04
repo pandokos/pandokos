@@ -1,0 +1,106 @@
+package store_test
+
+import (
+	"context"
+	"testing"
+
+	"github.com/pandokos/pandokos/internal/store"
+	"github.com/pandokos/pandokos/internal/tenant"
+	"github.com/pandokos/pandokos/test/dbtest"
+)
+
+// TestCellOtherTenants is T-1287: the count includes tenants in every state but the pinned one, each runtime
+// role may call it and reads no row of the tenant table, and the erasure setting is what it was before.
+func TestCellOtherTenants(t *testing.T) {
+	t.Parallel()
+	dbtest.Need0019(t)
+	d := dbtest.NewMigrated(t)
+	pinned := d.SeedTenant(t, "pinned")
+	count := func(t *testing.T, role store.Role, id tenant.ID) int64 {
+		t.Helper()
+		n, err := d.Open(t, role).CellOtherTenants(ctx(t), id)
+		if err != nil {
+			t.Fatalf("%s: CellOtherTenants: %v", role, err)
+		}
+		return n
+	}
+	for _, role := range []store.Role{store.RoleGateway, store.RoleAdmin, store.RoleWorker} {
+		if n := count(t, role, pinned); n != 0 {
+			t.Errorf("%s: only the pinned tenant: %d, want 0", role, n)
+		}
+	}
+
+	active := d.SeedTenant(t, "other-active")
+	suspended := d.SeedTenant(t, "other-suspended")
+	mustExec(t, d, "UPDATE pandokos.tenant SET state = 'suspended' WHERE id = $1::uuid", suspended.String())
+	deleting := d.SeedTenant(t, "other-deleting")
+	d.BeginDeletion(t, deleting)
+	closed := d.SeedTenant(t, "other-closed")
+	d.CompleteDeletion(t, closed)
+	_ = active
+
+	for _, role := range []store.Role{store.RoleGateway, store.RoleAdmin, store.RoleWorker} {
+		if n := count(t, role, pinned); n != 4 {
+			t.Errorf("%s: active, suspended, deleting and closed: %d, want 4", role, n)
+		}
+	}
+	// The pinned tenant is not counted whatever its state, and another pin counts the first as other.
+	other := d.SeedTenant(t, "yet-another")
+	if n := count(t, store.RoleWorker, other); n != 5 {
+		t.Errorf("pinned to %v: %d, want 5", other, n)
+	}
+	mustExec(t, d, "UPDATE pandokos.tenant SET state = 'suspended' WHERE id = $1::uuid", pinned.String())
+	if n := count(t, store.RoleWorker, pinned); n != 5-1 {
+		t.Errorf("a suspended pinned tenant changed the count: %d", n)
+	}
+
+	// Reads no row, and leaves the erasure setting as it found it: the function sets it around its one
+	// statement, inside its own definer scope, and not beyond it.
+	for _, role := range []store.Role{store.RoleGateway, store.RoleAdmin, store.RoleWorker} {
+		db := d.Open(t, role)
+		err := db.Unscoped(ctx(t), func(c context.Context, tx store.Tx) error {
+			var before, after *string
+			if err := tx.QueryRow(c, "SELECT pg_catalog.current_setting('pandokos.erasure', true)").Scan(&before); err != nil {
+				return err
+			}
+			var n int64
+			if err := tx.QueryRow(c, "SELECT pandokos.cell_other_tenants($1::uuid)", pinned.String()).Scan(&n); err != nil {
+				return err
+			}
+			if err := tx.QueryRow(c, "SELECT pg_catalog.current_setting('pandokos.erasure', true)").Scan(&after); err != nil {
+				return err
+			}
+			if (before == nil) != (after == nil) || before != nil && *before != *after && *after != "off" && *after != "" {
+				t.Errorf("%s: erasure setting before %v, after %v", role, before, after)
+			}
+			if after != nil && *after == "on" {
+				t.Errorf("%s: the erasure setting is left on", role)
+			}
+			if n2 := scalarInt(c, t, tx, "SELECT count(*) FROM pandokos.tenant"); n2 != 0 {
+				t.Errorf("%s: after the call %d tenant rows are visible", role, n2)
+			}
+			if n != 5-1 {
+				t.Errorf("%s: raw call counted %d", role, n)
+			}
+			return nil
+		})
+		if err != nil {
+			t.Errorf("%s: %v", role, err)
+		}
+	}
+	// A null pin is refused by the function itself.
+	err := d.Open(t, store.RoleGateway).Unscoped(ctx(t), func(c context.Context, tx store.Tx) error {
+		var n int64
+		return tx.QueryRow(c, "SELECT pandokos.cell_other_tenants(NULL::uuid)").Scan(&n)
+	})
+	if err == nil {
+		t.Error("cell_other_tenants(NULL) was accepted")
+	}
+}
+
+func mustExec(t *testing.T, d *dbtest.Database, sql string, args ...any) {
+	t.Helper()
+	if _, err := d.Super(t).Exec(ctx(t), sql, args...); err != nil {
+		t.Fatalf("%s: %v", sql, err)
+	}
+}

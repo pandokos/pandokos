@@ -75,6 +75,13 @@ const (
 	PlatformIssuerWrite  = "platform_issuer:write"
 	PlatformIssuerDelete = "platform_issuer:delete"
 
+	CertificateScopeRead     = "certificate_scope:read"
+	CertificateScopeWrite    = "certificate_scope:write"
+	CertificateScopeDelete   = "certificate_scope:delete"
+	CertificateMappingRead   = "certificate_mapping:read"
+	CertificateMappingWrite  = "certificate_mapping:write"
+	CertificateMappingDelete = "certificate_mapping:delete"
+
 	LimitRead           = "limit:read"
 	LimitWrite          = "limit:write"
 	LimitDelete         = "limit:delete"

@@ -69,6 +69,7 @@ func DefaultSpec() Spec {
 			"platform_outbox_stream":      {Reason: "the sequence of the platform's event log; written by the functions that append events; no runtime role has any privilege on it"},
 			"platform_outbox_event":       {Reason: "the platform's events (tenant deletion, key versions); read by the admin role in platform scope, never changed and not removed; protected by its own policies", Restricted: true},
 			"tenant_closed":               {Reason: "the tenants that take no new row; a session reads its own tenant's row, the platform scope all; written by the erasure function", Restricted: true},
+			"certificate_scope":           {Reason: "which certificate identities belong to a tenant, for the lookup function and the tenant's own reads; the gateway and a tenant's session see their own rows, the platform scope all of them; protected by its own policies", Restricted: true},
 			"membership_directory":        {Reason: "which tenants a user is a member of, for the lookup function; no runtime role has any privilege on it"},
 		},
 		Grants: map[string]map[string][]string{
@@ -239,6 +240,19 @@ func DefaultSpec() Spec {
 				"pandokos_gateway": {"SELECT"},
 				"pandokos_admin":   {"INSERT(category,price_version_id,rate,threshold)", "SELECT"},
 				"pandokos_worker":  {"INSERT(category,price_version_id,rate,threshold)", "SELECT"},
+			},
+			"certificate_scope": {
+				"pandokos_gateway": {"SELECT"},
+				"pandokos_admin": {
+					"DELETE",
+					"INSERT(description,enabled,kind,pattern,tenant_id)",
+					"SELECT",
+					"UPDATE(description,enabled)",
+				},
+			},
+			"certificate_mapping": {
+				"pandokos_gateway": {"SELECT"},
+				"pandokos_admin":   {"DELETE", "INSERT(description,identity,scope_id,service_account_id,tenant_id)", "SELECT"},
 			},
 			"trusted_issuer": {
 				"pandokos_gateway": {"SELECT"},
@@ -423,6 +437,16 @@ INSERT INTO pandokos.subject_mapping (tenant_id, trusted_issuer_id, subject, ser
 SELECT $1::uuid, ti.id, 'sub-' || substr(md5(random()::text), 1, 12), sa.id FROM sa, ti RETURNING id::text`,
 				Update: `subject = 'changed'`,
 			},
+			"certificate_mapping": {
+				Insert: `WITH n AS (SELECT substr(md5(random()::text), 1, 12) AS x),
+     sa AS (INSERT INTO pandokos.service_account (tenant_id, name)
+            VALUES ($1::uuid, 'sa-' || substr(md5(random()::text), 1, 12)) RETURNING id),
+     sc AS (INSERT INTO pandokos.certificate_scope (tenant_id, kind, pattern)
+            SELECT $1::uuid, 'uri', 'spiffe://' || n.x || '.example.test/ns/' FROM n RETURNING id)
+INSERT INTO pandokos.certificate_mapping (tenant_id, scope_id, identity, service_account_id)
+SELECT $1::uuid, sc.id, 'spiffe://' || n.x || '.example.test/ns/a/sa/b', sa.id FROM sa, sc, n RETURNING id::text`,
+				Update: `description = 'changed'`,
+			},
 			"tenant_model_restriction": {
 				Insert: `INSERT INTO pandokos.tenant_model_restriction (tenant_id, models) VALUES ($1::uuid, ARRAY['openai/gpt-4o']) RETURNING id::text`,
 				Update: `models = ARRAY['openai/gpt-4o-mini']`,
@@ -500,7 +524,8 @@ SELECT r.price_version_id::text FROM r`,
 			"membership_guard", "membership_directory_sync", "user_tenants", "platform_role_assignment_guard", "platform_user_lookup",
 			"kek_activate", "kek_retire", "tenant_deletion_holds", "tenant_erasure_step", "deleted_tenant_retention",
 			"usage_record_outbox", "limit_event_outbox", "tenant_deletion_outbox", "kek_version_outbox", "event_destination_directory_sync",
-			"outbox_relay_claim", "outbox_relay_state", "tenant_outbox_retention"},
+			"outbox_relay_claim", "outbox_relay_state", "tenant_outbox_retention",
+			"certificate_scope_lookup", "record_certificate_auth_failure", "cell_other_tenants"},
 		Views:      []string{"provider_credential_metadata"},
 		AppendOnly: []string{"audit_event", "platform_audit_event", "price_import", "usage_record", "limit_event", "outbox_event", "platform_outbox_event"},
 	}

@@ -2,6 +2,7 @@ package migrations_test
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -75,13 +76,21 @@ func TestUpgrade0018(t *testing.T) {
 	// A second run, by the migrator, applies nothing and changes nothing.
 	conn := d.Connect(t, "owner")
 	res, err := migrate.Apply(ctx, conn, embeddedMigrations(t), "v-test")
-	if err != nil || len(res.Applied) != 0 {
-		t.Fatalf("a second run: %+v %v, want nothing applied", res, err)
+	// Sprint 8.3 changes this: the database stands at 18 on purpose, so the migrator applies the migrations
+	// after 18 and no other one; a second run after that applies nothing.
+	if err != nil {
+		t.Fatalf("a second run: %+v %v", res, err)
 	}
-	if got := grants(); got != beforeGrants {
+	for _, v := range res.Applied {
+		if v.Version <= 18 {
+			t.Fatalf("a second run applied %+v: nothing up to 18 may be applied again", v)
+		}
+	}
+	later := len(res.Applied)
+	if got := grants(); later == 0 && got != beforeGrants {
 		t.Errorf("the privileges changed on the second run")
 	}
-	if got := scalar(`SELECT count(*)::text FROM pandokos.schema_migration`); got != "18" {
-		t.Errorf("the ledger has %s rows after the second run, want 18", got)
+	if got := scalar(`SELECT count(*)::text FROM pandokos.schema_migration`); got != strconv.Itoa(18+later) {
+		t.Errorf("the ledger has %s rows after the second run, want %d", got, 18+later)
 	}
 }

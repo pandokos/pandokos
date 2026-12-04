@@ -59,6 +59,11 @@ type Options struct {
 	// Pin is the tenant a silo cell serves; the zero value is a pool cell (sprint 8.3, section 5.1). Not
 	// enforced yet.
 	Pin tenant.Pin
+	// OnPinRefusal, when set, is called with the guard ("authn") each time the pin refuses a principal.
+	OnPinRefusal func(guard string)
+	// CertificateMaxLifetime is listeners.inference.tls.client_max_lifetime: the longest validity a client
+	// certificate may have; 0: no bound (section 5.9).
+	CertificateMaxLifetime time.Duration
 }
 
 // Authenticator turns a presented key into a principal.

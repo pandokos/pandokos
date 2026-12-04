@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/pandokos/pandokos/internal/store/migrations"
 )
 
 // The users of the move of a tenant (sprint 8.3, section 5.4). They are members of pandokos_owner like the
@@ -90,4 +92,19 @@ func (d *Database) moveUser(tb testing.TB, transfer bool) (user, passwordFile st
 		tb.Fatal(err)
 	}
 	return user, passwordFile
+}
+
+// Need0019 fails the test, naming the reason, while the migrations the binary embeds stop at schema 18: the
+// tests of the tables of certificate scopes and mappings, of cell_other_tenants and of
+// ensure_usage_partitions_range (sprint 8.3, section 5.11) need migration 0019, and a missing file must be
+// the reason they fail, not an obscure SQL error.
+func Need0019(tb testing.TB) {
+	tb.Helper()
+	ms, err := migrations.Load()
+	if err != nil {
+		tb.Fatal(err)
+	}
+	if n := len(ms); n < 19 {
+		tb.Fatalf("schema %d: migration 0019_cells_mutual_tls.sql is not there yet", n)
+	}
 }

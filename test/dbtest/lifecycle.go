@@ -108,8 +108,19 @@ func (d *Database) superExec(tb testing.TB, what, sql string, args ...any) {
 // its audit log two sealed rows.
 func (d *Database) PopulatedTenant(tb testing.TB) tenant.ID {
 	tb.Helper()
+	tid := d.SeedTenant(tb, "pop-"+seedSuffix(tb))
+	d.PopulateTenant(tb, tid, true)
+	return tid
+}
+
+// PopulateTenant gives an existing tenant what PopulatedTenant gives a new one: a row in every table of its
+// description, under names of its own. withSecrets false leaves out the data key, the credential and the event
+// destination, which hold placeholders of sealed secrets: the tenant has real ones, made by the product, and
+// the dead letter is made for the destination it has (none, when it has none). The sprint 8.3 suites use it on a tenant of a World, so that
+// what moves holds a row in every table of the inventory.
+func (d *Database) PopulateTenant(tb testing.TB, tid tenant.ID, withSecrets bool) {
+	tb.Helper()
 	sfx := seedSuffix(tb)
-	tid := d.SeedTenant(tb, "pop-"+sfx)
 	id := tid.String()
 
 	// Catalogue entries (global, shared by every populated tenant of the database).
@@ -139,13 +150,25 @@ func (d *Database) PopulatedTenant(tb testing.TB) tenant.ID {
 	d.Member(tb, tid, pm.ID, []string{"tenant-viewer"})
 	d.CustomRole(tb, tid, "role-"+sfx, "member:read")
 	// Secrets (group B).
-	d.superExec(tb, "populate: data key", `INSERT INTO pandokos.tenant_data_key (tenant_id, kek_version, wrapped_key)
-		SELECT $1::uuid, v.id, decode(repeat('00', 61), 'hex') FROM pandokos.kek_version v WHERE v.state = 'active'`, id)
-	d.superExec(tb, "populate: credential", `INSERT INTO pandokos.provider_credential (tenant_id, provider, label, key_version, secret, fingerprint)
-		VALUES ($1::uuid, 'openai', 'c-' || $2, 1, decode(repeat('00', 61), 'hex'), md5($2))`, id, sfx)
+	if withSecrets {
+		d.superExec(tb, "populate: data key", `INSERT INTO pandokos.tenant_data_key (tenant_id, kek_version, wrapped_key)
+			SELECT $1::uuid, v.id, decode(repeat('00', 61), 'hex') FROM pandokos.kek_version v WHERE v.state = 'active'`, id)
+	}
+	if withSecrets {
+		d.superExec(tb, "populate: credential", `INSERT INTO pandokos.provider_credential (tenant_id, provider, label, key_version, secret, fingerprint)
+			VALUES ($1::uuid, 'openai', 'c-' || $2, 1, decode(repeat('00', 61), 'hex'), md5($2))`, id, sfx)
+	}
 
 	// Configuration (group C).
 	d.SeedPlatformLimit(tb, &tid, "requests_per_minute", 500)
+	if d.Count(tb, `SELECT count(*)::int FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+		WHERE n.nspname = 'pandokos' AND c.relname = 'certificate_scope'`) == 1 { // schema 19 (sprint 8.3)
+		d.superExec(tb, "populate: certificate scope", `INSERT INTO pandokos.certificate_scope (tenant_id, kind, pattern, description)
+			VALUES ($1::uuid, 'uri', 'spiffe://pop-' || $2 || '.example.test/ns/', 'populate')`, id, sfx)
+		d.superExec(tb, "populate: certificate mapping", `INSERT INTO pandokos.certificate_mapping (tenant_id, scope_id, identity, service_account_id)
+			SELECT $1::uuid, s.id, 'spiffe://pop-' || $2 || '.example.test/ns/a/sa/b', $3::uuid
+			  FROM pandokos.certificate_scope s WHERE s.tenant_id = $1::uuid`, id, sfx, sa)
+	}
 	d.superExec(tb, "populate: model grant", `INSERT INTO pandokos.model_tenant_grant (model_id, tenant_id) SELECT m.id, $1::uuid FROM pandokos.model m WHERE m.name = 'pop-model'`, id)
 	d.superExec(tb, "populate: model restriction", `INSERT INTO pandokos.tenant_model_restriction (tenant_id, models) VALUES ($1::uuid, ARRAY['pop-provider/pop-model'])`, id)
 	d.superExec(tb, "populate: metadata policy", `INSERT INTO pandokos.metadata_key_policy (tenant_id, keys) VALUES ($1::uuid, ARRAY['team'])`, id)
@@ -167,14 +190,15 @@ func (d *Database) PopulatedTenant(tb testing.TB) tenant.ID {
 	// the head of the log and has no work (the claim of the relay leaves it alone). Its sealed secret
 	// is a placeholder, as the credential's: no test of a deletion opens it. A dead letter of it; the
 	// directory row is the trigger's.
-	d.superExec(tb, "populate: event destination", `INSERT INTO pandokos.event_destination (tenant_id, name, url, secret, secret_key_version)
-		VALUES ($1::uuid, 'hook-' || $2, 'https://hooks.example.test/in', decode(repeat('00', 61), 'hex'), 1)`, id, sfx)
+	if withSecrets {
+		d.superExec(tb, "populate: event destination", `INSERT INTO pandokos.event_destination (tenant_id, name, url, secret, secret_key_version)
+			VALUES ($1::uuid, 'hook-' || $2, 'https://hooks.example.test/in', decode(repeat('00', 61), 'hex'), 1)`, id, sfx)
+	}
 	d.superExec(tb, "populate: dead letter", `INSERT INTO pandokos.outbox_dead_letter (tenant_id, destination_id, seq, event_id, type, attempts, reason, status)
 		SELECT $1::uuid, d.id, 1, pandokos.uuid_v7(), 'io.pandokos.usage.recorded.v1', 10, 'status', 500
 		  FROM pandokos.event_destination d WHERE d.tenant_id = $1::uuid`, id)
 	d.SealedRow(tb, tid, now.Add(-2*time.Hour), "populate.first")
 	d.SealedRow(tb, tid, now.Add(-time.Hour), "populate.second")
-	return tid
 }
 
 // TableDigests returns, for every table of the schema pandokos (partitions excluded), the md5 of

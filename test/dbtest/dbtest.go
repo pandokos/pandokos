@@ -312,6 +312,25 @@ func (d *Database) Open(tb testing.TB, role store.Role) *store.DB {
 	return d.OpenSized(tb, role, 4)
 }
 
+// OpenPinned is Open for a cell pinned to one tenant (sprint 8.3, section 5.1): the store carries the pin and
+// calls onRefusal (when not nil) with the guard each time it refuses another tenant.
+func (d *Database) OpenPinned(tb testing.TB, role store.Role, pin tenant.Pin, onRefusal func(guard string)) *store.DB {
+	tb.Helper()
+	db, err := store.Open(store.Options{
+		Conn: d.ConnOptions(string(role)), Role: role, MaxConns: 4, Migrations: embedded(tb), Pin: pin, OnPinRefusal: onRefusal,
+	})
+	if err != nil {
+		tb.Fatal(err)
+	}
+	tb.Cleanup(db.Close)
+	ctx, cancel := ctx30()
+	defer cancel()
+	if err := db.Check(ctx); err != nil {
+		tb.Fatalf("check: %v", err)
+	}
+	return db
+}
+
 // OpenSized is Open with a pool of at most maxConns connections.
 func (d *Database) OpenSized(tb testing.TB, role store.Role, maxConns int) *store.DB {
 	tb.Helper()

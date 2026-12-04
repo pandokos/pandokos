@@ -26,6 +26,9 @@ type ExportOptions struct {
 	Tenant  tenant.ID
 	OutDir  string // the bundle directory; written as OutDir.partial and renamed
 	Version string // the product version written in the manifest
+	// AfterTable is a test hook, never set by the command: it is called after each table has been copied,
+	// inside the snapshot, so that a test can commit a write the snapshot must not see.
+	AfterTable func(table string)
 }
 
 // ExportReport is what Export did.
@@ -53,12 +56,22 @@ type RewrapReport struct {
 	SecretsChecked int    `json:"secrets_checked"`
 }
 
+// Hooks are test hooks of Import: a nil member does nothing. They are never set by the command.
+type Hooks struct {
+	// AfterTable is called inside the import's transaction after the table has been copied; an error it
+	// returns fails the import at that point, so that a test proves that nothing is left behind.
+	AfterTable func(table string) error
+	// BeforeVerify is called after the last table and before the comparison with the manifest.
+	BeforeVerify func() error
+}
+
 // ImportOptions are the options of Import.
 type ImportOptions struct {
 	Target
 	BundleDir      string
 	WithoutSecrets bool
 	Version        string
+	Hooks          *Hooks
 }
 
 // ImportReport is what Import did.

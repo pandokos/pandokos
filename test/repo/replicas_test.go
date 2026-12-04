@@ -951,6 +951,20 @@ func TestWorkerInventory(t *testing.T) {
 	if len(regs) < 12 {
 		t.Fatalf("read %d registrations of process.run in cmd/pandokos: %v", len(regs), regs)
 	}
+	// Sprint 8.3 changes the inventory: cell-pin-check runs in every role (a pinned cell checks that it holds no
+	// other tenant whatever it serves) and the loop below then demands its row and its test.
+	pin := false
+	for _, g := range regs {
+		if g.name == "cell-pin-check" {
+			pin = true
+			if g.role != "every" {
+				t.Errorf("%s registers cell-pin-check for the %s role, want every role", g.file, g.role)
+			}
+		}
+	}
+	if !pin {
+		t.Error("no process.run registers the job cell-pin-check (sprint 8.3, role every)")
+	}
 	for _, s := range stray {
 		t.Errorf("%s starts a goroutine outside process.run", s)
 	}

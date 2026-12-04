@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -520,4 +521,22 @@ func grepLines(text, sub string) string {
 func (s *site) pods(selector string) []string {
 	s.t.Helper()
 	return strings.Fields(s.c.Kubectl("get", "pods", "-n", s.ns, "-l", selector, "-o", "jsonpath={.items[*].metadata.name}"))
+}
+
+// ingressTransportTo is a transport that verifies the server certificate of the cluster's test authority and dials
+// addr whatever the host of the URL.
+func (s *site) ingressTransportTo(addr string) *http.Transport {
+	s.t.Helper()
+	pem, err := os.ReadFile(s.caFile)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	roots := x509.NewCertPool()
+	roots.AppendCertsFromPEM(pem)
+	return &http.Transport{
+		DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, network, addr)
+		},
+		TLSClientConfig: &tls.Config{RootCAs: roots, ServerName: "localhost"},
+	}
 }

@@ -70,6 +70,12 @@ type Options struct {
 	// TenantDeletionGrace is tenant_deletion.grace_period: the time between a request for the
 	// deletion of a tenant and its start; 168 hours when nil.
 	TenantDeletionGrace *time.Duration
+	// Pin is the tenant a silo cell serves; the zero value is a pool cell (sprint 8.3, section 5.1). Not
+	// enforced yet.
+	Pin tenant.Pin
+	// OnPinRefusal, when set, is called with the guard ("admin" for a route of another tenant, "create" for
+	// createTenant) each time the pin refuses a request.
+	OnPinRefusal func(guard string)
 	// Support is the configuration of support actions (sprint 4.3): support.enabled and
 	// support.max_duration.
 	Support struct {

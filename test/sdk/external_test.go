@@ -55,6 +55,9 @@ type external struct {
 	// limitedKeys are the keys of sprint 5.2 (T-689, T-690), by the suffix of the environment
 	// variable that carries them: one key per family and code, each with a rule of subject key.
 	limitedKeys map[string]string
+	// mtls is the server of sprint 8.3 (T-1325): a TLS inference listener that requests client certificates,
+	// over the same fake provider.
+	mtls *mtlsServer
 }
 
 // limitedKeySpecs are the four keys of the SDK suites: a family and a rule that refuses the second
@@ -101,7 +104,7 @@ func startExternal(t *testing.T) *external {
 		map[string]string{"openai": "openai", "anthropic": "anthropic", "compat": "openai"}, targets,
 		map[string]string{"openai": fixtures.CanaryProviderKey, "anthropic": fixtures.CanaryProviderKey, "compat": fixtures.CanaryProviderKey},
 		lim, principals)
-	e := &external{baseURL: "http://" + addr, up: up, rec: rec, limitedKeys: limitedKeys}
+	e := &external{baseURL: "http://" + addr, up: up, rec: rec, limitedKeys: limitedKeys, mtls: startMTLS(t, up)}
 	ctl := httptest.NewServer(e.control())
 	t.Cleanup(ctl.Close)
 	e.controlURL = ctl.URL
@@ -183,7 +186,9 @@ func (e *external) suiteEnv() []string {
 		name, _, _ := strings.Cut(kv, "=")
 		switch strings.ToUpper(name) {
 		case "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "PANDOKOS_BASE_URL", "PANDOKOS_KEY", "PANDOKOS_CONTROL_URL",
-			"PANDOKOS_KEY_RATE_OPENAI", "PANDOKOS_KEY_RATE_ANTHROPIC", "PANDOKOS_KEY_QUOTA_OPENAI", "PANDOKOS_KEY_QUOTA_ANTHROPIC":
+			"PANDOKOS_KEY_RATE_OPENAI", "PANDOKOS_KEY_RATE_ANTHROPIC", "PANDOKOS_KEY_QUOTA_OPENAI", "PANDOKOS_KEY_QUOTA_ANTHROPIC",
+			"PANDOKOS_MTLS_BASE_URL", "PANDOKOS_MTLS_CA_FILE", "PANDOKOS_MTLS_CERT_FILE", "PANDOKOS_MTLS_KEY_FILE",
+			"PANDOKOS_MTLS_STRANGER_CERT_FILE", "PANDOKOS_MTLS_STRANGER_KEY_FILE":
 			continue
 		}
 		env = append(env, kv)
@@ -191,6 +196,10 @@ func (e *external) suiteEnv() []string {
 	for suffix, key := range e.limitedKeys {
 		env = append(env, "PANDOKOS_KEY_"+suffix+"="+key)
 	}
+	env = append(env,
+		"PANDOKOS_MTLS_BASE_URL="+e.mtls.baseURL, "PANDOKOS_MTLS_CA_FILE="+e.mtls.caFile,
+		"PANDOKOS_MTLS_CERT_FILE="+e.mtls.certFile, "PANDOKOS_MTLS_KEY_FILE="+e.mtls.keyFile,
+		"PANDOKOS_MTLS_STRANGER_CERT_FILE="+e.mtls.strangerCert, "PANDOKOS_MTLS_STRANGER_KEY_FILE="+e.mtls.strangerKey)
 	return append(env,
 		"PANDOKOS_BASE_URL="+e.baseURL,
 		"PANDOKOS_KEY="+testKey,

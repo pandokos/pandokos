@@ -1,0 +1,211 @@
+package tenantmove_test
+
+import (
+	"context"
+	"encoding/hex"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/pandokos/pandokos/internal/tenant"
+	"github.com/pandokos/pandokos/internal/tenantmove"
+	"github.com/pandokos/pandokos/test/dbtest"
+	"github.com/pandokos/pandokos/test/topology"
+)
+
+// TestAuditContinuity is T-1308: the moved chain verifies from its anchor at the destination; tenant.move_in is
+// the row after the moved head, at head plus one, over the moved head; the three rows of the platform's logs
+// (export, move in, move out) carry one digest, the manifest's; a head saved before the move still verifies.
+func TestAuditContinuity(t *testing.T) {
+	src, dst := newCell(t), newCell(t)
+	tn := src.tenant(t, "chain")
+	_, headSrc := src.w.DB.VerifyAuditChain(t, "tenant:"+tn.ID)
+	dir := moved(t, src, dst, tn)
+	m, sum, err := tenantmove.ReadManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.AuditHead.Seq != headSrc.Seq || m.AuditHead.Hash != hex.EncodeToString(headSrc.Hash) {
+		t.Errorf("the manifest's head %+v is not the source's (%d)", m.AuditHead, headSrc.Seq)
+	}
+	res, head := dst.w.DB.VerifyAuditChain(t, "tenant:"+tn.ID)
+	if len(res.Breaks) != 0 || res.LinkUnverified {
+		t.Errorf("the moved chain does not verify at the destination: %+v", res)
+	}
+	if head.Seq != headSrc.Seq+1 {
+		t.Errorf("the head at the destination is %d, want the source's %d plus the move row", head.Seq, headSrc.Seq)
+	}
+	// The row is the next of the moved chain, over its head.
+	var action, prev string
+	if err := dst.w.DB.Super(t).QueryRow(context.Background(), `SELECT action, encode(prev_hash, 'hex') FROM pandokos.audit_event WHERE tenant_id = $1::uuid AND seq = $2`,
+		tn.ID, headSrc.Seq+1).Scan(&action, &prev); err != nil {
+		t.Fatal(err)
+	}
+	if action != "tenant.move_in" || prev != m.AuditHead.Hash {
+		t.Errorf("row %d is %s over %s, want tenant.move_in over the moved head %s", headSrc.Seq+1, action, prev, m.AuditHead.Hash)
+	}
+	// A head saved before the move: its row is in the destination's chain, with the same hash.
+	var saved string
+	if err := dst.w.DB.Super(t).QueryRow(context.Background(), `SELECT encode(hash, 'hex') FROM pandokos.audit_event WHERE tenant_id = $1::uuid AND seq = $2`,
+		tn.ID, headSrc.Seq).Scan(&saved); err != nil {
+		t.Fatal(err)
+	}
+	if saved != m.AuditHead.Hash {
+		t.Errorf("the row of the saved head has the hash %s at the destination, want %s", saved, m.AuditHead.Hash)
+	}
+
+	// Release at the source: the third row. The digest is the same in the three.
+	src.release(t, dir, tn)
+	digest := func(c *cell, action string) string {
+		for _, r := range c.w.DB.PlatformAuditRows(t) {
+			if r.Action == action {
+				return r.Raw
+			}
+		}
+		return ""
+	}
+	for what, raw := range map[string]string{"tenant.export_for_move": digest(src, "tenant.export_for_move"),
+		"tenant.move_out": digest(src, "tenant.move_out"), "tenant.move_in": digest(dst, "tenant.move_in")} {
+		if raw == "" {
+			t.Errorf("the platform's log has no %s row", what)
+		} else if !strings.Contains(raw, sum) {
+			t.Errorf("the %s row does not carry the manifest digest %s: %s", what, sum, raw)
+		}
+	}
+	if res, _ := dst.w.DB.VerifyAuditChain(t, "platform"); len(res.Breaks) != 0 {
+		t.Errorf("the platform's chain at the destination breaks: %+v", res.Breaks)
+	}
+}
+
+// release releases the tenant at the cell, as the last step of a move.
+func (c *cell) release(t *testing.T, dir string, tn *topology.Tenant) {
+	t.Helper()
+	if _, err := c.releaseOf(t, dir, tn.Name); err != nil {
+		t.Fatalf("release: %v", err)
+	}
+}
+
+// exportDestination exports the tenant at the destination cell after the move, to bring it back (the
+// destination's tenant is suspended as the source's was).
+func (c *cell) exportDestination(t *testing.T, dst *cell, tn *topology.Tenant) string {
+	t.Helper()
+	return dst.exportTo(t, tn)
+}
+
+// releaseOf runs release with the options.
+func (c *cell) releaseOf(t *testing.T, dir, confirm string) (*tenantmove.ReleaseReport, error) {
+	t.Helper()
+	return tenantmove.Release(context.Background(), tenantmove.ReleaseOptions{Target: c.target("source", tenant.Pin{}), BundleDir: dir, Confirm: confirm})
+}
+
+// TestRelease is T-1309: release is refused without a receipt, with the receipt of another manifest, for a
+// tenant that was resumed, for a record that changed since the export, and with a wrong name; the audit rows
+// after the head are saved as the tail; after it no row of any table names the tenant, other tenants and the
+// dependencies are untouched, and the tenant can be imported there again.
+func TestRelease(t *testing.T) {
+	src, dst := newCell(t), newCell(t)
+	tn := src.tenant(t, "released")
+	bystander := src.w.DB.PopulatedTenant(t)
+	dir := moved(t, src, dst, tn)
+	otherBefore := src.w.DB.TableDigests(t, bystander)
+
+	refused := func(t *testing.T, what, bundle, confirm string) {
+		t.Helper()
+		before := src.w.DB.TableDigests(t, tn.UUID)
+		_, err := src.releaseOf(t, bundle, confirm)
+		if err == nil {
+			t.Fatalf("%s: release succeeded", what)
+		}
+		if !reflect.DeepEqual(before, src.w.DB.TableDigests(t, tn.UUID)) {
+			t.Errorf("%s: a refused release changed the source", what)
+		}
+	}
+	t.Run("without a receipt", func(t *testing.T) {
+		bare := copyDir(t, dir)
+		if err := os.Remove(filepath.Join(bare, "receipt.json")); err != nil {
+			t.Fatal(err)
+		}
+		refused(t, "no receipt", bare, tn.Name)
+	})
+	t.Run("with the receipt of another manifest", func(t *testing.T) {
+		other := copyDir(t, dir)
+		b, _ := os.ReadFile(filepath.Join(other, "receipt.json"))
+		forged := strings.Replace(string(b), `"manifest_sha256": "`, `"manifest_sha256": "0`, 1)
+		forged = strings.Replace(forged, `"manifest_sha256":"`, `"manifest_sha256":"0`, 1)
+		if forged == string(b) {
+			t.Fatal("the receipt has no manifest_sha256")
+		}
+		if err := os.WriteFile(filepath.Join(other, "receipt.json"), []byte(forged), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		refused(t, "another manifest's receipt", other, tn.Name)
+	})
+	t.Run("with a wrong name", func(t *testing.T) { refused(t, "a wrong name", dir, tn.Name+"x") })
+	t.Run("a record changed since the export", func(t *testing.T) {
+		src.w.DB.SeedUsageRecords(t, tn.UUID, 1)
+		refused(t, "a usage record written after the export", dir, tn.Name)
+		src.w.DB.SuperExecReplica(t, "undo", `DELETE FROM pandokos.usage_record WHERE tenant_id = $1::uuid AND id = (SELECT id FROM pandokos.usage_record WHERE tenant_id = $1::uuid ORDER BY recorded_at DESC LIMIT 1)`, tn.ID)
+	})
+	t.Run("a tenant that was resumed", func(t *testing.T) {
+		src.w.DB.SuperExecReplica(t, "resume", `UPDATE pandokos.tenant SET state = 'active' WHERE id = $1::uuid`, tn.ID)
+		refused(t, "a resumed tenant", dir, tn.Name)
+		src.w.DB.SuperExecReplica(t, "suspend", `UPDATE pandokos.tenant SET state = 'suspended' WHERE id = $1::uuid`, tn.ID)
+	})
+
+	// A refused credential of the suspended tenant still writes a row after the head.
+	src.w.DB.SealedRow(t, tn.UUID, time.Now().UTC(), "auth.failure")
+	rep, err := src.releaseOf(t, dir, tn.Name)
+	if err != nil {
+		t.Fatalf("release: %v", err)
+	}
+	if rep.TailRows != 1 {
+		t.Errorf("the tail has %d rows, want the 1 written after the head", rep.TailRows)
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, "tail", "audit_event.copy")); err != nil || !strings.Contains(string(b), "auth.failure") {
+		t.Errorf("the tail was not saved: %v", err)
+	}
+	for table, n := range tenantTables(t, src) {
+		if c := src.w.DB.Count(t, `SELECT count(*)::int FROM pandokos.`+table+` WHERE tenant_id = $1::uuid`, tn.ID); c != 0 {
+			t.Errorf("%s still holds %d rows of the tenant", table, c)
+		}
+		_ = n
+	}
+	if c := src.w.DB.Count(t, `SELECT count(*)::int FROM pandokos.tenant WHERE id = $1::uuid`, tn.ID); c != 0 {
+		t.Error("the tenant row remains")
+	}
+	if !reflect.DeepEqual(otherBefore, src.w.DB.TableDigests(t, bystander)) {
+		t.Error("release changed another tenant")
+	}
+	if src.w.DB.Count(t, `SELECT count(*)::int FROM pandokos.provider`) == 0 || src.w.DB.Count(t, `SELECT count(*)::int FROM pandokos.model`) == 0 {
+		t.Error("release removed dependencies")
+	}
+	// Moved, not deleted: it can come back.
+	back := src.exportDestination(t, dst, tn)
+	src.rewrapTo(t, dst, back)
+	if _, err := src.importFrom(t, back, false); err != nil {
+		t.Fatalf("importing the tenant again at the source: %v", err)
+	}
+	_ = dbtest.Need0019
+}
+
+// tenantTables are the tables of the schema that have a tenant_id column.
+func tenantTables(t *testing.T, c *cell) map[string]bool {
+	t.Helper()
+	rows, err := c.w.DB.Super(t).Query(context.Background(), `SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+		JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'tenant_id' AND NOT a.attisdropped
+		WHERE n.nspname = 'pandokos' AND c.relkind IN ('r','p') AND NOT c.relispartition`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var n string
+		_ = rows.Scan(&n)
+		out[n] = true
+	}
+	return out
+}
