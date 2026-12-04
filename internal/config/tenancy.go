@@ -1,8 +1,13 @@
 package config
 
+import (
+	"regexp"
+
+	"github.com/pandokos/pandokos/internal/tenant"
+)
+
 // Tenancy configures the tier of the cell (sprint 8.3, section 5.1): the one tenant it serves and its
-// name. Both are read by serve, config check and tenant-move. The keys are parsed and not validated or
-// used yet.
+// name. Both are read by serve, config check and tenant-move.
 type Tenancy struct {
 	PinnedTenant string `yaml:"pinned_tenant"`
 	CellName     string `yaml:"cell_name"`
@@ -22,4 +27,34 @@ func tenancyKeys() []keyDef {
 		serveDef("listeners.inference.tls.client_max_lifetime", "duration", "0", "Longest validity a client certificate may have; 0: no bound, otherwise 1m to 8760h",
 			setDuration(func(c *Config) *Duration { return &c.Listeners.Inference.TLS.ClientMaxLifetime })),
 	}
+}
+
+var reCellName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+
+// validateTenancy applies the rules of section 5.1: the pin is the canonical text of a non-zero tenant ID and
+// the cell name is a DNS label. No message quotes a value.
+func validateTenancy(c *Config) []Problem {
+	var ps []Problem
+	if v := c.Tenancy.PinnedTenant; v != "" {
+		if _, err := tenant.ParseID(v); err != nil {
+			ps = append(ps, Problem{Key: "tenancy.pinned_tenant", Message: "must be empty or the ID of a tenant: a lower-case UUID with hyphens"})
+		}
+	}
+	if v := c.Tenancy.CellName; v != "" && !reCellName.MatchString(v) {
+		ps = append(ps, Problem{Key: "tenancy.cell_name", Message: "must be empty or a name of 1 to 63 characters: lower-case letters, digits and hyphens, starting and ending with a letter or digit"})
+	}
+	return ps
+}
+
+// Pin returns the pin the configuration describes: the zero Pin (a pool cell) when tenancy.pinned_tenant is
+// empty. The value is validated by Load; an invalid one reads as a pool cell only on a Config not made by Load.
+func (c *Config) Pin() tenant.Pin {
+	if c.Tenancy.PinnedTenant == "" {
+		return tenant.Pin{}
+	}
+	id, err := tenant.ParseID(c.Tenancy.PinnedTenant)
+	if err != nil {
+		return tenant.Pin{}
+	}
+	return tenant.PinTo(id)
 }

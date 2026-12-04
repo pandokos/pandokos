@@ -62,8 +62,13 @@ func TestPinnedTransactions(t *testing.T) {
 			}
 			reset()
 			err = db.WithTenant(ctx(t), a, func(c context.Context, tx store.Tx) error {
-				if n := scalarInt(c, t, tx, "SELECT count(*) FROM pandokos.service_account"); n != 2 {
-					t.Errorf("the pinned tenant sees %d service accounts, want 2", n)
+				// The worker role has no privilege on service_account: it reads its own tenant row instead.
+				table, want := "pandokos.service_account", 2
+				if role == store.RoleWorker {
+					table, want = "pandokos.tenant", 1
+				}
+				if n := scalarInt(c, t, tx, "SELECT count(*) FROM "+table); n != want {
+					t.Errorf("the pinned tenant sees %d rows of %s, want %d", n, table, want)
 				}
 				return nil
 			})

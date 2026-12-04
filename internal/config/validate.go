@@ -122,6 +122,7 @@ func validate(c *Config, purpose Purpose, roles Roles) []Problem {
 	}
 	ps = append(ps, validateAuth(c)...)
 	ps = append(ps, validateDatabase(c)...)
+	ps = append(ps, validateTenancy(c)...)
 
 	return ps
 }

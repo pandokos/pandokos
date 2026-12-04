@@ -49,8 +49,8 @@ type Options struct {
 	// binary's schema than it last was (and not at all when it is not ahead): ahead is how many versions, binary
 	// the binary's own. The store has no logger; the process logs "schema ahead of this binary" from here.
 	OnSchemaAhead func(ahead, binary int)
-	// Pin is the tenant a silo cell serves; the zero value is a pool cell (sprint 8.3, section 5.1). Not
-	// enforced yet.
+	// Pin is the tenant a silo cell serves; the zero value is a pool cell (sprint 8.3, section 5.1). Every
+	// transaction for a tenant checks it first.
 	Pin tenant.Pin
 	// OnPinRefusal, when set, is called with the guard ("store") each time the pin refuses a tenant.
 	OnPinRefusal func(guard string)
@@ -72,6 +72,9 @@ type DB struct {
 	readyOK bool
 	// ledgerCheck judges a longer ledger; nil: migrate.Check on the pool. A test replaces it.
 	ledgerCheck func(ctx context.Context) (int, error)
+
+	pin          tenant.Pin
+	onPinRefusal func(guard string)
 }
 
 // SchemaAhead returns how many schema versions the database had beyond this binary's at the last Check or
@@ -127,7 +130,25 @@ func Open(o Options) (*DB, error) {
 	if err != nil {
 		return nil, errors.New("store: cannot create the pool")
 	}
-	return &DB{pool: pool, role: o.Role, migrations: o.Migrations, onAhead: o.OnSchemaAhead}, nil
+	return &DB{pool: pool, role: o.Role, migrations: o.Migrations, onAhead: o.OnSchemaAhead, pin: o.Pin, onPinRefusal: o.OnPinRefusal}, nil
+}
+
+// Pin returns the pin the pool was opened with; the zero Pin for a pool cell.
+func (db *DB) Pin() tenant.Pin { return db.pin }
+
+// checkPin returns ErrTenantNotPinned, and counts the refusal, when the cell is pinned to another tenant.
+func (db *DB) checkPin(id tenant.ID) error {
+	return checkPin(db.pin, db.onPinRefusal, id)
+}
+
+func checkPin(pin tenant.Pin, refused func(string), id tenant.ID) error {
+	if pin.Allows(id) {
+		return nil
+	}
+	if refused != nil {
+		refused("store")
+	}
+	return ErrTenantNotPinned
 }
 
 // Role returns the process role of the pool.

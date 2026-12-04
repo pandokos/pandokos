@@ -429,7 +429,7 @@ func (p *process) openPools(ctx context.Context) error {
 		}
 		db, err := store.Open(store.Options{
 			Conn: connOptions(cfg, r.c.User, r.c.Password), Role: r.role,
-			MaxConns: r.c.MaxConnections, Migrations: ms,
+			MaxConns: r.c.MaxConnections, Migrations: ms, Pin: cfg.Pin(),
 			// A newer schema that declares this binary may run on it (section 5.9): a roll-out is under way.
 			OnSchemaAhead: func(ahead, binary int) {
 				p.logger.Info("schema ahead of this binary", "role", string(r.role), "schema_version", binary+ahead, "binary_schema_version", binary)
