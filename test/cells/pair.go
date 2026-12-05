@@ -2,6 +2,8 @@ package cells
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -38,6 +40,7 @@ type Pair struct {
 	tb     testing.TB
 	mu     sync.Mutex
 	routes map[string]*topology.World
+	roots  map[*topology.World]*x509.CertPool // cells whose inference listener has TLS: the edge speaks https to them
 }
 
 // NewPair builds the binary once, makes the two worlds (migrated and initialised, nothing running), starts
@@ -49,7 +52,7 @@ func NewPair(tb testing.TB) *Pair {
 	tb.Helper()
 	provider := fakeprovider.New(tb)
 	bin := instance.Build(tb)
-	p := &Pair{tb: tb, Provider: provider, routes: map[string]*topology.World{}}
+	p := &Pair{tb: tb, Provider: provider, routes: map[string]*topology.World{}, roots: map[*topology.World]*x509.CertPool{}}
 	p.Pool = topology.NewSharing(tb, bin, provider)
 	p.Silo = topology.NewSharing(tb, bin, provider)
 	p.Pool.Inst.Canaries.Add(fixture.ReadTrim(p.Silo.DB.KEKFile(tb)))
@@ -119,6 +122,17 @@ func (p *Pair) SetRoute(host string, w *topology.World) {
 	p.routes[host] = w
 }
 
+// UseInferenceTLS tells the pair that the inference listener of the cell w has TLS with a certificate of the
+// authority in roots: the edge speaks https to it from now on, and the processes of w started after this call
+// are waited for with a client that does. The edge never presents a client certificate: a test that needs one
+// connects to the process itself.
+func (p *Pair) UseInferenceTLS(w *topology.World, roots *x509.CertPool) {
+	p.mu.Lock()
+	p.roots[w] = roots
+	p.mu.Unlock()
+	w.ProcessClient = topology.NewSchemeClient(&tls.Config{RootCAs: roots})
+}
+
 // Route returns the cell host goes to, nil when the edge does not know the host.
 func (p *Pair) Route(host string) *topology.World {
 	p.mu.Lock()
@@ -165,7 +179,15 @@ func (p *Pair) serveEdge(rw http.ResponseWriter, r *http.Request) {
 		}
 		addr = adm.Admin
 	}
-	proxy := httputil.NewSingleHostReverseProxy(&url.URL{Scheme: "http", Host: addr})
+	target := &url.URL{Scheme: "http", Host: addr}
+	p.mu.Lock()
+	roots := p.roots[w]
+	p.mu.Unlock()
+	proxy := httputil.NewSingleHostReverseProxy(target)
+	if roots != nil && isInference(r.URL.Path) {
+		target.Scheme = "https"
+		proxy.Transport = &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots}}
+	}
 	proxy.FlushInterval = -1 // no buffering, as ADR 0079 asks of the load balancer
 	proxy.ServeHTTP(rw, r)
 }
