@@ -8,9 +8,12 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/base64"
 	"encoding/pem"
+	"errors"
 	"math/big"
 	"net"
 	"net/url"
@@ -253,4 +256,52 @@ func ClientFiles(tb testing.TB, ca *CA, uris, dns []string, opts ...ClientOption
 		}
 	}
 	return certFile, keyFile
+}
+
+// IssueIntermediate returns an authority signed by c (a certificate authority with a path length of
+// zero), for the chain cases of the tests: it signs client certificates but no further authority.
+func (c *CA) IssueIntermediate() (*CA, error) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return nil, err
+	}
+	sn, err := serial()
+	if err != nil {
+		return nil, err
+	}
+	notAfter := time.Now().Add(time.Hour)
+	if c.cert.NotAfter.Before(notAfter) {
+		notAfter = c.cert.NotAfter
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber:          sn,
+		Subject:               pkix.Name{CommonName: "pandokos test intermediate CA"},
+		NotBefore:             time.Now().Add(-time.Minute),
+		NotAfter:              notAfter,
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+		MaxPathLen:            0,
+		MaxPathLenZero:        true,
+		KeyUsage:              x509.KeyUsageCertSign,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, c.cert, &key.PublicKey, c.key)
+	if err != nil {
+		return nil, err
+	}
+	cert, err := x509.ParseCertificate(der)
+	if err != nil {
+		return nil, err
+	}
+	return &CA{cert: cert, der: der, key: key}, nil
+}
+
+// Thumbprint returns the x5t#S256 value of the first certificate of certPEM: the unpadded base64url of the
+// SHA-256 of its DER encoding (RFC 8705, section 3.1).
+func Thumbprint(certPEM []byte) (string, error) {
+	block, _ := pem.Decode(certPEM)
+	if block == nil || block.Type != "CERTIFICATE" {
+		return "", errors.New("testcert: no certificate in the PEM")
+	}
+	sum := sha256.Sum256(block.Bytes)
+	return base64.RawURLEncoding.EncodeToString(sum[:]), nil
 }

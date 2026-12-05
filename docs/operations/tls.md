@@ -10,6 +10,7 @@ Both listeners can serve TLS themselves, or run behind a proxy that terminates i
 | `listeners.inference.tls.key_file`, `listeners.admin.tls.key_file` | PEM file with the private key |
 | `listeners.inference.tls.min_version`, `listeners.admin.tls.min_version` | `TLS1.2` (default) or `TLS1.3` |
 | `listeners.inference.tls.client_ca_file`, `listeners.inference.tls.client_max_lifetime` | the authorities of client certificates and the longest validity of one, on the inference listener only ([mutual TLS guide](mutual-tls.md)) |
+| `listeners.inference.tls.request_client_certificate` | the inference listener requests a client certificate; accepted and not used yet |
 | `listeners.admin.allow_plaintext` | acknowledges plain HTTP on a non-loopback address of the administration API, because TLS ends in front of it |
 
 Set both files of a listener to turn TLS on; setting one without the other is an error. At start

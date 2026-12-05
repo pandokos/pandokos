@@ -19,6 +19,8 @@ func tenancyKeys() []keyDef {
 			setString(func(c *Config) *string { return &c.Listeners.Inference.TLS.ClientCAFile })),
 		serveDef("listeners.inference.tls.client_max_lifetime", "duration", "0", "Longest validity a client certificate may have; 0: no bound, otherwise 1m to 8760h",
 			setDuration(func(c *Config) *Duration { return &c.Listeners.Inference.TLS.ClientMaxLifetime })),
+		serveDef("listeners.inference.tls.request_client_certificate", "boolean", "false", "The inference listener requests a client certificate, for the tokens that are bound to one; accepted and not used yet (sprint 8.4)",
+			setBool(func(c *Config) *bool { return &c.Listeners.Inference.TLS.RequestClientCertificate })),
 	}
 }
 

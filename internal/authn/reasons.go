@@ -45,6 +45,15 @@ const (
 	ReasonNoCertificate         = "no_certificate"
 )
 
+// The reasons of the binding of a token to a client certificate (sprint 8.4, section 5.6). They join Reasons,
+// and the six reasons of the certificate credential of sprint 8.3 leave it, when the binding is implemented.
+const (
+	ReasonCertificateBindingRequired = "certificate_binding_required"
+	ReasonCertificateMissing         = "certificate_missing"
+	ReasonCertificateMismatch        = "certificate_mismatch"
+	ReasonCertificateUntrusted       = "certificate_untrusted"
+)
+
 // Reasons lists every failure reason, in a fixed order.
 var Reasons = []string{
 	ReasonMalformed,

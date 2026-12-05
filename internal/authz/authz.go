@@ -233,6 +233,9 @@ type Principal struct {
 	IssuerID string
 	// Subject is the verified subject of that token; empty for a key.
 	Subject string
+	// CertificateBound is true when the token of the request was bound to the client certificate of the
+	// connection and that certificate was verified (sprint 8.4); false for any other credential.
+	CertificateBound bool
 	// SessionID is the session of a user's request; empty for any other credential.
 	SessionID string
 	// MustChangePassword is true for a session whose account has to change its password first.

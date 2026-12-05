@@ -3,6 +3,7 @@ package authn
 import (
 	"context"
 	"crypto/subtle"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -165,6 +166,13 @@ func (a *Authenticator) Authenticate(ctx context.Context, presented string) (aut
 	}
 	a.count(kind, err)
 	return p, err
+}
+
+// AuthenticateOn is Authenticate for a request that arrived on a TLS connection whose client certificates, leaf
+// first and unverified, are peer (nil without TLS or without a certificate; sprint 8.4, section 5.5).
+// Scaffolding: peer is not read yet.
+func (a *Authenticator) AuthenticateOn(ctx context.Context, presented string, _ []*x509.Certificate) (authz.Principal, error) {
+	return a.Authenticate(ctx, presented)
 }
 
 func (a *Authenticator) authenticate(ctx context.Context, presented string) (authz.Principal, string, error) {

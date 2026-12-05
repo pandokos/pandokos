@@ -1,12 +1,15 @@
 package testcert_test
 
 import (
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/pem"
 	"net"
 	"os"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -169,5 +172,67 @@ func TestClientFilesWritesTheKeyPrivately(t *testing.T) {
 	}
 	if _, err := tls.LoadX509KeyPair(certFile, keyFile); err != nil {
 		t.Errorf("the pair does not load: %v", err)
+	}
+}
+
+func TestIssueIntermediateChains(t *testing.T) {
+	root, err := testcert.NewCA(time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mid, err := root.IssueIntermediate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	certPEM, _, err := mid.IssueClient(nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leafBlock, _ := pem.Decode(certPEM)
+	leaf, err := x509.ParseCertificate(leafBlock.Bytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	midBlock, _ := pem.Decode(mid.CertPEM())
+	midCert, err := x509.ParseCertificate(midBlock.Bytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !midCert.IsCA || midCert.MaxPathLen != 0 || !midCert.MaxPathLenZero {
+		t.Fatal("the intermediate is not an authority with a path length of zero")
+	}
+	roots, inters := x509.NewCertPool(), x509.NewCertPool()
+	roots.AppendCertsFromPEM(root.CertPEM())
+	inters.AddCert(midCert)
+	opts := x509.VerifyOptions{Roots: roots, Intermediates: inters, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}}
+	if _, err := leaf.Verify(opts); err != nil {
+		t.Fatalf("the chain does not verify: %v", err)
+	}
+	opts.Intermediates = x509.NewCertPool()
+	if _, err := leaf.Verify(opts); err == nil {
+		t.Fatal("the leaf verified without its intermediate")
+	}
+}
+
+func TestThumbprint(t *testing.T) {
+	ca, err := testcert.NewCA(time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	certPEM, _, err := ca.IssueClient(nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := testcert.Thumbprint(certPEM)
+	if err != nil {
+		t.Fatal(err)
+	}
+	block, _ := pem.Decode(certPEM)
+	sum := sha256.Sum256(block.Bytes)
+	if want := base64.RawURLEncoding.EncodeToString(sum[:]); got != want || len(got) != 43 || strings.ContainsAny(got, "=+/") {
+		t.Fatalf("thumbprint %q, want %q (43 characters, unpadded base64url)", got, want)
+	}
+	if _, err := testcert.Thumbprint([]byte("not a certificate")); err == nil {
+		t.Fatal("a value that is not PEM has a thumbprint")
 	}
 }
