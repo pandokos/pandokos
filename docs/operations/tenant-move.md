@@ -135,6 +135,12 @@ are removed by `release`, and the tenant continues elsewhere).
 
    The comparison of the import, alone: exit 0 when the cell's copy is the bundle, 1 with a line for each
    difference. It holds at the destination until the tenant is resumed, and at the source until it is released.
+
+   If an import committed and the write of `receipt.json` failed (the command exits 1 and says so), run `verify` at the
+   destination with the same bundle, before the tenant is resumed: when the bundle has no receipt, the cell holds the
+   `tenant.move_in` row of this manifest and the comparison passes, `verify` writes the receipt again (marked
+   `"recreated": true`; its row counts are the manifest's and its version is that of the binary that wrote it), and
+   `release` works. It writes nothing at the source, nor when the cell's copy differs from the bundle.
 5. **Release**, at the source, once the destination serves the tenant:
 
    ```

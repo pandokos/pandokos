@@ -106,6 +106,10 @@ type Receipt struct {
 	AuditHead      AuditHead        `json:"audit_head"`
 	Dropped        map[string]int   `json:"dropped,omitempty"`
 	WithoutSecrets bool             `json:"without_secrets,omitempty"`
+	// Recreated is true for a receipt that verify wrote again from the destination's own rows, after the
+	// import committed and its receipt was not written: the rows are the bundle's, the numbers of rows are
+	// the manifest's, and the version is the one of the binary that wrote it.
+	Recreated bool `json:"recreated,omitempty"`
 }
 
 // ReceiptCell names the cell that imported a bundle.

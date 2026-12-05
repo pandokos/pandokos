@@ -397,6 +397,12 @@ const (
 	sqlPlatformAudit = "INSERT INTO pandokos.platform_audit_event (actor_type, actor_id, actor_name, key_id, action, resource_type," +
 		" resource_id, outcome, request_id, reason, detail)" +
 		" VALUES ('host', '', 'tenant-move', '', $1, 'tenant', $2, 'success', '', '', $3::text::jsonb)"
+	// The row tenant.move_in of the tenant's log that names a manifest, and the chain's anchor: what a receipt
+	// that was lost is written again from.
+	sqlMoveIn = "SELECT e.seq, encode(e.hash, 'hex'), e.occurred_at, COALESCE(e.detail->>'destination_cell', ''), COALESCE(e.detail->>'without_secrets', 'false')," +
+		" (SELECT c.anchor_seq FROM pandokos.audit_chain c WHERE c." + byTenant + ")" +
+		" FROM pandokos.audit_event e WHERE e." + byTenant + " AND e.action = 'tenant.move_in' AND e.detail->>'manifest_sha256' = $1" +
+		" ORDER BY e.seq DESC LIMIT 1"
 	sqlTenantAudit = "INSERT INTO pandokos.audit_event (tenant_id, actor_type, actor_id, actor_name, key_id, action, resource_type," +
 		" resource_id, outcome, request_id, reason, detail)" +
 		" VALUES ($1::uuid, 'host', '', 'tenant-move', '', $2, 'tenant', $3, 'success', '', '', $4::text::jsonb)"

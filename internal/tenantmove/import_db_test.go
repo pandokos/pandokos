@@ -455,3 +455,73 @@ func copySuper(t *testing.T, from, to *cell, table string) {
 		to.w.DB.SuperExecReplica(t, "copy "+table, fmt.Sprintf(`INSERT INTO pandokos.%s SELECT * FROM jsonb_populate_record(NULL::pandokos.%s, $1::jsonb) ON CONFLICT (id) DO NOTHING`, table, table), d)
 	}
 }
+
+// TestVerifyWritesALostReceipt is the recovery of a receipt that was not written (the import committed and the
+// write of receipt.json failed): verify, at the destination, writes it again when the cell holds a tenant.move_in
+// row of this manifest and the comparison passes, so that release is possible without SQL. It writes nothing at
+// the source (no such row), nor when the copy differs from the bundle.
+func TestVerifyWritesALostReceipt(t *testing.T) {
+	src, dst := newCell(t), newCell(t)
+	tn := src.tenant(t, "lost-receipt")
+	dir := moved(t, src, dst, tn)
+	_, sum, err := tenantmove.ReadManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept, err := tenantmove.ReadReceipt(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	receipt := filepath.Join(dir, "receipt.json")
+	if err := os.Remove(receipt); err != nil {
+		t.Fatal(err)
+	}
+	lost := copyDir(t, dir) // for the case of a copy that differs, below
+	verify := func(c *cell, name, bundle string) *tenantmove.VerifyReport {
+		t.Helper()
+		rep, err := tenantmove.Verify(context.Background(), tenantmove.VerifyOptions{Target: c.target(name, tenant.Pin{}), BundleDir: bundle, Version: "test"})
+		if err != nil {
+			t.Fatalf("verify: %v", err)
+		}
+		return rep
+	}
+
+	if _, err := src.releaseOf(t, dir, tn.Name); err == nil {
+		t.Fatal("release without a receipt succeeded")
+	}
+	// At the source the copy equals the bundle, and no row says it was imported there: no receipt.
+	if rep := verify(src, "source", dir); len(rep.Differences) != 0 || rep.ReceiptWritten {
+		t.Errorf("verify at the source: %+v", rep)
+	}
+	if _, err := os.Stat(receipt); err == nil {
+		t.Fatal("verify at the source wrote a receipt")
+	}
+
+	rep := verify(dst, "destination", dir)
+	if len(rep.Differences) != 0 || !rep.ReceiptWritten {
+		t.Fatalf("verify at the destination: %+v", rep)
+	}
+	got, err := tenantmove.ReadReceipt(dir)
+	if err != nil {
+		t.Fatalf("the receipt written again is not valid: %v", err)
+	}
+	if got.ManifestSHA256 != sum || got.Destination.CellName != "destination" || !got.Recreated ||
+		got.AuditHead.Seq != kept.AuditHead.Seq || got.AuditHead.Hash != kept.AuditHead.Hash {
+		t.Errorf("the receipt written again is %+v, the one lost was %+v", got, kept)
+	}
+	if st, err := os.Stat(receipt); err != nil || st.Mode().Perm() != 0o600 {
+		t.Errorf("the receipt: %v, %v; want mode 0600", st, err)
+	}
+	if _, err := src.releaseOf(t, dir, tn.Name); err != nil {
+		t.Fatalf("release with the receipt written again: %v", err)
+	}
+
+	// A copy that is not the bundle's: the comparison fails and no receipt is written.
+	dst.w.DB.SuperExecReplica(t, "change a limit rule", `DELETE FROM pandokos.limit_rule WHERE tenant_id = $1::uuid`, tn.ID)
+	if rep := verify(dst, "destination", lost); len(rep.Differences) == 0 || rep.ReceiptWritten {
+		t.Errorf("verify of a changed copy: %+v", rep)
+	}
+	if _, err := os.Stat(filepath.Join(lost, "receipt.json")); err == nil {
+		t.Error("a receipt was written for a copy that is not the bundle's")
+	}
+}

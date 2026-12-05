@@ -162,7 +162,7 @@ func runTenantMove(ctx context.Context, args []string, stdout, stderr io.Writer,
 			}
 			report, err = tenantmove.Import(ctx, opts)
 		case "verify":
-			report, err = tenantmove.Verify(ctx, tenantmove.VerifyOptions{Target: target, BundleDir: f.bundle})
+			report, err = tenantmove.Verify(ctx, tenantmove.VerifyOptions{Target: target, BundleDir: f.bundle, Version: buildinfo.Version})
 		case "release":
 			report, err = tenantmove.Release(ctx, tenantmove.ReleaseOptions{Target: target, BundleDir: f.bundle, Confirm: f.confirm, DiscardPlatformEvents: f.discard})
 		}
@@ -287,6 +287,9 @@ func printMoveReport(sub string, report any, output string, stdout, stderr io.Wr
 		}
 		for _, d := range r.Differences {
 			fmt.Fprintf(stdout, "differs: %s\n", d)
+		}
+		if r.ReceiptWritten {
+			fmt.Fprintln(stdout, "receipt written again: the bundle had none and this cell holds the move_in row of its manifest")
 		}
 		tables(r.Tables)
 	case *tenantmove.ReleaseReport:

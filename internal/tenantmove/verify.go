@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"strconv"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -294,7 +295,7 @@ func compareBundle(ctx context.Context, tx pgx.Tx, dir string, m *Manifest, mode
 // alone, in one REPEATABLE READ READ ONLY transaction. It is true at the destination until the tenant is
 // resumed and at the source until it is released.
 func Verify(ctx context.Context, o VerifyOptions) (*VerifyReport, error) {
-	m, _, err := ReadManifest(o.BundleDir)
+	m, sum, err := ReadManifest(o.BundleDir)
 	if err != nil {
 		return nil, err
 	}
@@ -329,11 +330,66 @@ func Verify(ctx context.Context, o VerifyOptions) (*VerifyReport, error) {
 		return nil, err
 	}
 	mode := compareMode{withoutSecrets: importedWithoutSecrets(o.BundleDir)}
+	// A bundle with no receipt: when this cell holds the tenant.move_in row of this manifest the import
+	// committed and its receipt was lost, and the comparison passing is the proof that it can be written again.
+	var lost *Receipt
+	if _, err := ReadReceipt(o.BundleDir); errors.Is(err, os.ErrNotExist) {
+		if lost, err = lostReceipt(ctx, tx, o, m, sum); err != nil {
+			return nil, err
+		}
+		if lost != nil {
+			mode.withoutSecrets = lost.WithoutSecrets
+		}
+	}
 	c, err := compareBundle(ctx, tx, o.BundleDir, m, mode)
 	if err != nil {
 		return nil, err
 	}
-	return &VerifyReport{Tables: c.counts, Differences: c.diffs}, nil
+	rep := &VerifyReport{Tables: c.counts, Differences: c.diffs}
+	if lost != nil && len(c.diffs) == 0 {
+		if err := writeReceipt(o.BundleDir, lost); err != nil {
+			return nil, fmt.Errorf("the receipt could not be written again: %w", err)
+		}
+		rep.ReceiptWritten = true
+	}
+	return rep, nil
+}
+
+// lostReceipt rebuilds the receipt of an import from the destination's own rows: the tenant.move_in row of the
+// tenant's log that names the manifest, the head of the chain at that row and the manifest's row counts. It
+// returns nil when the cell holds no such row (the bundle was not imported here).
+func lostReceipt(ctx context.Context, tx pgx.Tx, o VerifyOptions, m *Manifest, sum string) (*Receipt, error) {
+	var (
+		r                  = &Receipt{ManifestSHA256: sum, Rows: map[string]int64{}, Recreated: true}
+		hash, cell, secret string
+		anchor             *int64
+	)
+	err := tx.QueryRow(ctx, sqlMoveIn, sum).Scan(&r.AuditHead.Seq, &hash, &r.ImportedAt, &cell, &secret, &anchor)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return nil, nil
+	case err != nil:
+		return nil, fmt.Errorf("cannot read the move_in row: %w", err)
+	}
+	r.AuditHead.Hash = hash
+	if anchor != nil {
+		r.AuditHead.AnchorSeq = *anchor
+	}
+	r.ImportedAt = r.ImportedAt.UTC().Truncate(time.Second)
+	r.Destination = ReceiptCell{CellName: cell, PandokosVersion: o.Version}
+	r.WithoutSecrets = secret == "true"
+	for _, t := range Inventory {
+		if t.Class != ClassRecord && t.Class != ClassState {
+			continue
+		}
+		if r.WithoutSecrets && withoutSecretsSkips[t.Name] {
+			continue
+		}
+		if f, ok := m.file(t.Name); ok {
+			r.Rows[t.Name] = f.Rows
+		}
+	}
+	return r, nil
 }
 
 // importedWithoutSecrets says whether the bundle's receipt records an import without secrets.

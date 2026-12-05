@@ -91,12 +91,16 @@ type ImportReport struct {
 type VerifyOptions struct {
 	Target
 	BundleDir string
+	Version   string // the version of this binary, for a receipt that verify writes again
 }
 
 // VerifyReport is what Verify found: Differences is empty when the cell's copy is the bundle.
 type VerifyReport struct {
 	Tables      []TableCount `json:"tables"`
 	Differences []string     `json:"differences,omitempty"`
+	// ReceiptWritten is true when the bundle had no receipt, the cell holds the tenant.move_in row of this
+	// manifest and the comparison passed: verify wrote receipt.json again.
+	ReceiptWritten bool `json:"receipt_written,omitempty"`
 }
 
 // ReleaseOptions are the options of Release.

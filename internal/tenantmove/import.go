@@ -236,7 +236,7 @@ func Import(ctx context.Context, o ImportOptions) (*ImportReport, error) {
 	}
 	if err := writeReceipt(o.BundleDir, &Receipt{ManifestSHA256: sum, Destination: ReceiptCell{CellName: o.CellName, PandokosVersion: o.Version},
 		ImportedAt: time.Now().UTC().Truncate(time.Second), Rows: rows, AuditHead: rep.AuditHead, Dropped: rep.Dropped, WithoutSecrets: o.WithoutSecrets}); err != nil {
-		return rep, fmt.Errorf("the tenant was imported, but the receipt was not written: %w", err)
+		return rep, fmt.Errorf("the tenant was imported, but the receipt was not written (run tenant-move verify with this bundle before the tenant is resumed: it writes the receipt again): %w", err)
 	}
 	return rep, nil
 }
