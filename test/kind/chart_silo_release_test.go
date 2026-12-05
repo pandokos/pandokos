@@ -41,7 +41,9 @@ func TestChartSiloRelease(t *testing.T) {
 	s.c.secret(s.ns, "pandokos-kek-acme", map[string]string{"kek": kek})
 
 	values := s.values("split", inferenceValues)
-	out, err := s.c.Helm("install", siloRelease, s.chart, "-n", s.ns, "-f", values, "-f", s.chart+"/ci/silo.yaml",
+	// ci/silo.yaml first: its secret names and addresses are placeholders, which the site's values replace;
+	// what is the silo's own comes from the flags below.
+	out, err := s.c.Helm("install", siloRelease, s.chart, "-n", s.ns, "-f", s.chart+"/ci/silo.yaml", "-f", values,
 		"--set", "config.database.name="+database,
 		"--set", "config.limits.store.valkey.key_prefix=silo-acme",
 		"--set", "config.tenancy.pinned_tenant="+tn.ID,
