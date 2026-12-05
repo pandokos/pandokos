@@ -370,8 +370,11 @@ func TestStoreRestartedEmpty(t *testing.T) {
 		day := periodRule("r-day", limits.RequestsPerDay, 7, "", "", "")
 		r := newRig(t, rigOpts{failure: failure, rules: []limits.Rule{rate, slot, day}, ttl: time.Hour})
 		now := time.Now()
-		for i := range 5 { // five requests of the day are in the ledger
-			r.d.SeedUsage(t, r.tn, dbtest.UsageRow{StartedAt: now.Add(-time.Duration(i+1) * time.Minute), PrincipalID: rigSA1, KeyID: "key-1", InputTokens: 1})
+		// Five requests of the day are in the ledger: all after the start of the day (UTC, the zone of the rig),
+		// also in the first minutes after midnight, when "five minutes ago" is the day before.
+		sinceMidnight := now.Sub(now.UTC().Truncate(24 * time.Hour))
+		for i := range 5 {
+			r.d.SeedUsage(t, r.tn, dbtest.UsageRow{StartedAt: now.Add(-min(time.Duration(i+1)*time.Minute, sinceMidnight*time.Duration(i+1)/6)), PrincipalID: rigSA1, KeyID: "key-1", InputTokens: 1})
 		}
 		first, ref, _, err := r.reserve(0, "first")
 		if err != nil || ref != nil {
