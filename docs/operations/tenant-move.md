@@ -26,7 +26,8 @@ are removed by `release`, and the tenant continues elsewhere).
 - **Two cells, at the same version and the same schema.** The manifest carries the migration ledger of the source
   and the import refuses a ledger that differs in any row: upgrade the older cell first. The cells of a pair
   also share the catalogue's identifiers (providers, endpoints and models that the tenant uses have the same IDs
-  in both).
+  in both): two installations whose catalogues were each seeded on their own cannot exchange tenants, because the
+  import refuses a dependency with the same name under another ID.
 - **Direct access** to both databases: the address of PostgreSQL itself (`database.direct_address` when
   `database.address` is a pooler).
 - **Both key-encryption keys reachable from one host** for the length of `rewrap`: with local keys, the two key

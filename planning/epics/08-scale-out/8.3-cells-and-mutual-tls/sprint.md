@@ -1264,7 +1264,9 @@ T-R116.
    the config tests and two guides said "accepted and not used yet" until part E rewrote them. `cells.NewPair(tb)` is
    the name of the pair constructor (not `Pair`); it starts the pool with its catalogue for every role and
    `StartSilo(pinned, extra...)` starts an unpinned silo for a zero ID. `Move` of `test/cells` does not suspend, resume or
-   route: the caller does, through the API. `World.ConfigFile()` writes the generated YAML. `dbtest.Passwords()` includes
+   route: the caller does, with `tenant suspend` and `tenant reactivate` (the cell's API through the CLI), once a process
+   of the cell runs; the one exception is T-1293, where the imported tenant is made active by SQL because the pinned
+   silo's administration refuses another tenant's routes, and that is the point of the test. `World.ConfigFile()` writes the generated YAML. `dbtest.Passwords()` includes
    the move users. The new authentication reasons were constants only in part A and were added to `Reasons` by the
    certificate steps.
 2. **Migration `0019` in C4, not C9.** The full text of section 5.11, including section 3 (the erasure functions) and the
@@ -1302,7 +1304,7 @@ T-R116.
 10. **The `Tenancy` struct** moved from `internal/config/tenancy.go` to `config.go`, because `TestCellsGuide` reads
     `config.go` for the yaml tags of the keys it names.
 11. **Documents.** The review record of the threat model has rows for TB-11 and TM-71 to TM-80 as "test added", as 8.2 did
-    for its rows (the release review covers them). The three sentences for the v1.0 release notes are kept at the end of `docs/releases/v0.4.0-draft.md`, because a test allows one draft page. The ADRs are `proposed`; the
+    for its rows (the release review covers them). The four sentences for the v1.0 release notes are kept at the end of `docs/releases/v0.4.0-draft.md`, because a test allows one draft page. The ADRs are `proposed`; the
     sprint's status is left to the orchestrator.
 12. **Part F: three test faults found by the full run under load** (no product change). The M77 instrument test changed
     the flag its source reads while the metrics reader called the source from its own goroutine (a data race under
@@ -1312,3 +1314,29 @@ T-R116.
     `limits.store.valkey.timeout` to 1 s, and the store-outage tests still set their own. The restarted-store test of
     `internal/resolver` seeded its ledger rows "five minutes ago", which is the day before in the first minutes after
     midnight UTC; the rows are now inside the current day.
+13. **Review round 1: the rows of the move carry the digest as exported.** The re-wrap rewrites the manifest, so
+    `tenant.export_for_move` carried the digest before it and `tenant.move_in` / `tenant.move_out` the digest after it.
+    The two moves' rows (the tenant's `move_in` too) now carry `source_manifest_sha256`, the digest of the manifest as
+    exported (`data_keys.source_sha256` after a re-wrap, the manifest's own digest otherwise), and T-1308 asserts it
+    equals the export row's. ADR 0085, `audit.md` and `tenant-move.md` say so.
+14. **Review round 1: release and the platform's events.** A foreign key forces `release` to delete the
+    `platform_outbox_event` rows that name the tenant, which leaves holes in an append-only log. The platform has no
+    consumer cursors (its events are pulled with `exportEvents`), so the planned refusal "while a destination's cursor is
+    behind" cannot be written; the conservative form is used instead: `release` exits 3 with the count and the sequence
+    range while any such row exists, unless `--discard-platform-events` is given; the rows are saved in
+    `bundle/tail/platform_outbox_event.copy` and `tenant.move_out` records the count. Declared in ADR 0085 and
+    `tenant-move.md` (the contradictory sentence of the inventory table is corrected). Tested in T-1309.
+15. **Review round 1: a lost receipt.** `verify` writes `receipt.json` again (`"recreated": true`) when the bundle has none,
+    the cell holds the `tenant.move_in` row of the manifest's digest and the comparison passes; the row counts are the
+    manifest's, the version is that of the binary that wrote it. The import's error names the command. Documented in
+    `tenant-move.md`; tested by `TestVerifyWritesALostReceipt`.
+16. **Review round 1: notices.** Import and release also send `pandokos_cache` `issuers` (always, not only when the bundle
+    holds issuers or certificate scopes: it only drops a cache), so that a source gateway stops serving a released
+    tenant's scope at once. Tested by `TestMoveNotifiesTheCaches`.
+17. **Review round 1: tests.** T-1293 now has a client authority, a TLS inference listener and a token issuer on both cells
+    of the pair (`Pair.UseInferenceTLS`; the edge speaks https to such a cell and never presents a certificate); it shows
+    that the pool serves B's key, token and certificate, requires `401` for all three at the silo, `401` for B's
+    administrator key, `503` on every listener within the check interval, and `200` for A's key. T-1312 reactivates with
+    the API, releases at the pool and takes the delivery count after the move. T-1332 uses caches of 60 s and a bound of
+    5 s (the refusal comes in milliseconds, so only the notification explains it). `NewSchemeClient` moved from a test
+    file of `test/topology` to a file of the package.
