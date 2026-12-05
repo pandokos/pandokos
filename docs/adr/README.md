@@ -91,7 +91,8 @@ A record is *proposed* until the maintainer accepts it, by merging its pull requ
 | [0083](0083-the-helm-chart-and-the-supported-kubernetes-versions.md) | The Helm chart and the supported Kubernetes versions | proposed |
 | [0084](0084-the-pin-of-a-silo-cell-and-the-bridge.md) | The pin of a silo cell, and the bridge | proposed |
 | [0085](0085-moving-a-tenant-between-cells.md) | Moving a tenant between cells | proposed |
-| [0086](0086-mutual-tls-authorities-certificate-scopes-and-mappings.md) | Mutual TLS: authorities, certificate scopes and mappings | proposed |
+| [0086](0086-mutual-tls-authorities-and-identity-mapping.md) | Mutual TLS: authorities, certificate scopes and mappings | superseded by 0087 |
+| [0087](0087-certificate-bound-tokens-and-certificate-authorities-per-issuer.md) | Certificate-bound tokens and certificate authorities per issuer | proposed |
 
 ## Questions from SOW 0.1 and where they were decided
 
@@ -102,7 +103,7 @@ A record is *proposed* until the maintainer accepts it, by merging its pull requ
 | 3. Redis or another system for counters | 0012 |
 | 4. Vault architecture and key management | 0008, 0073 |
 | 5. Separation of control and data plane | 0003 |
-| 6, 7. Service-account authentication, mTLS, JWT, SPIFFE, DPoP | 0005, 0086 |
+| 6, 7. Service-account authentication, mTLS, JWT, SPIFFE, DPoP | 0005, 0087 (0086 superseded) |
 | 8. Federated identity, tenants and roles | 0006, 0022, 0056, 0057, 0058 |
 | 9. RBAC model and granularity | 0007, 0060, 0061 |
 | 10. What the platform admin can do with credentials | 0007, 0008 |

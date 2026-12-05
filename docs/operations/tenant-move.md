@@ -118,8 +118,7 @@ are removed by `release`, and the tenant continues elsewhere).
    ```
 
    A preflight collects every reason the import cannot proceed (the ledger differs, the cell is pinned to
-   another tenant, the name or the ID exists, a dependency conflicts, a user exists, a certificate scope
-   overlaps, a key ID or issuer is taken, the data keys are wrapped by a key this cell does not hold) and exits
+   another tenant, the name or the ID exists, a dependency conflicts, a user exists, a key ID or issuer is taken, the data keys are wrapped by a key this cell does not hold) and exits
    3 with one reason per line before anything is written. Then, in one transaction with the triggers off for
    it alone, the missing dependencies are inserted, every file is copied, the four directories are rebuilt,
    and the cell's rows are exported again and compared with the manifest: **a difference rolls the whole
@@ -195,9 +194,7 @@ removes in the reverse.
 | `role_assignment` | `record` | copied as it is |
 | `provider_credential` | `record` | sealed under the data keys; with `--without-secrets` it arrives revoked, without its secret |
 | `virtual_key` | `record` | the hash of a key is copied: a key keeps working |
-| `trusted_issuer` | `record` | copied as it is |
-| `certificate_scope` | `record` | copied as it is |
-| `certificate_mapping` | `record` | copied as it is |
+| `trusted_issuer` | `record` | copied as it is, with its flag and authorities |
 | `platform_issuer_tenant` | `record` | copied as it is |
 | `subject_mapping` | `record` | copied as it is |
 | `limit_rule` | `record` | copied as it is |
@@ -226,7 +223,7 @@ removes in the reverse.
 | `provider` | `dependency` | inserted when absent; an identifier or a name that exists with another meaning refuses the import |
 | `provider_endpoint` | `dependency` | as `provider` |
 | `model` | `dependency` | every model the tenant can see, so that limit rules and the ledger keep their meaning |
-| `platform_issuer` | `dependency` | the platform issuers that list the tenant |
+| `platform_issuer` | `dependency` | the platform issuers that list the tenant; one that exists at the destination must agree with the bundle, including its flag and authorities |
 | `virtual_key_directory` | `rebuilt` | rebuilt from the copied keys |
 | `issuer_directory` | `rebuilt` | rebuilt from the copied issuers |
 | `membership_directory` | `rebuilt` | rebuilt from the copied memberships |

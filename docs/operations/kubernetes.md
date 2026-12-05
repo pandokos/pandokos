@@ -74,7 +74,6 @@ chart, and `helm template` fails with `config.<key> is set by the chart` when yo
 | `kek.local` (`secret`, `key`; `unwrapKeys` for replaced versions) or `kek.transit` (token, or AppRole's role ID and secret ID, and a CA) | the key file, or the token files | every role; `kek.perRole.<role>` replaces the common one for a role |
 | `counterStore.password`, `.sentinelPassword`, `.ca` | `password`, `ca.crt` | gateway, worker (and `single`) |
 | `tls.inference`, `tls.admin` | `tls.crt`, `tls.key` (a `kubernetes.io/tls` Secret) | gateway, admin |
-| `tls.inference.clientCA` (`secret` or `configMap`, `key`) | `ca.crt` unless `key` says otherwise: the PEM bundle of the authorities of client certificates | gateway (and `single`) only; needs `tls.inference.secret` |
 | `auth.oidcClientSecret` | `client-secret` | admin |
 | `telemetry.otlpHeaders` | `headers` | every role |
 | `telemetry.scrapeToken` | `token` | every role (it is the health listener's token) |
@@ -266,15 +265,16 @@ derives `auth.public_origin` from the first host of the administration Ingress w
 and keys travel in clear between the ingress and the pod: the [TLS guide](tls.md) says what that costs. Set
 `tls.admin.secret` to serve TLS from the pod.
 
-**Client certificates.** `tls.inference.clientCA.secret` or `.configMap` (exactly one) and `.key` (default `ca.crt`)
-mount the authority bundle read-only next to the listener's own certificate in the gateway pods (and the `single`
-pod, and no other) and set `listeners.inference.tls.client_ca_file`, a key the chart manages. The value schema
-refuses it without `tls.inference.secret`: the handshake must end at the pod, so a certificate cannot pass an
-ingress that ends TLS. The bundle is read at start, so a change of the Secret is a rolling restart like the
-listener's certificate (section 9). A passthrough route is controller-specific (an annotation, an `IngressRouteTCP`, a
-Gateway API `TLSRoute`) or a `Service` of type `LoadBalancer` that sends the TCP connection to the pods: the latter
-needs nothing but `service.inference.type: LoadBalancer`, and the cloud's balancer passes TLS through. The chart's
-Ingress objects stay L7. See the [mutual TLS guide](mutual-tls.md). `ci/mtls.yaml` is the example.
+**Certificate-bound tokens.** `tls.inference.requestClientCertificate: true` sets
+`listeners.inference.tls.request_client_certificate`, a key the chart manages, in the gateway pods (and the `single`
+pod): the listener asks callers for a client certificate and requires none. The certificate authorities are not chart
+values and mount nothing: they are data, registered with each token issuer through the API
+([certificate-bound tokens guide](certificate-bound-tokens.md)). The value schema refuses `true` without
+`tls.inference.secret`: the handshake must end at the pod, so a certificate cannot pass an ingress that ends TLS. A
+passthrough route is controller-specific (an annotation, an `IngressRouteTCP`, a Gateway API `TLSRoute`) or a
+`Service` of type `LoadBalancer` that sends the TCP connection to the pods: the latter needs nothing but
+`service.inference.type: LoadBalancer`, and the cloud's balancer passes TLS through. The chart's Ingress objects stay
+L7. `ci/bound-tokens.yaml` is the example. A change of the value is a rolling restart.
 
 ## 8. Network policies
 

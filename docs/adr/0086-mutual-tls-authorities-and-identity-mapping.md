@@ -1,6 +1,6 @@
 # 0086. Mutual TLS: authorities, certificate scopes and mappings
 
-- Status: proposed
+- Status: superseded by [0087](0087-certificate-bound-tokens-and-certificate-authorities-per-issuer.md)
 - Date: 2026-12-04
 
 Builds on [ADR 0045](0045-trusted-token-issuers.md) (the model the certificate tables follow) and
@@ -65,3 +65,4 @@ certificate (a service mesh) must not change who a key holder is.
 ## History
 
 - 2026-12-04: proposed with sprint 8.3.
+- 2026-12-05: superseded by [ADR 0087](0087-certificate-bound-tokens-and-certificate-authorities-per-issuer.md) (sprint 8.4): a client certificate is never a credential; tokens are bound to it instead.

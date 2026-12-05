@@ -9,8 +9,7 @@ Both listeners can serve TLS themselves, or run behind a proxy that terminates i
 | `listeners.inference.tls.cert_file`, `listeners.admin.tls.cert_file` | PEM file with the server certificate and any intermediate certificates |
 | `listeners.inference.tls.key_file`, `listeners.admin.tls.key_file` | PEM file with the private key |
 | `listeners.inference.tls.min_version`, `listeners.admin.tls.min_version` | `TLS1.2` (default) or `TLS1.3` |
-| `listeners.inference.tls.client_ca_file`, `listeners.inference.tls.client_max_lifetime` | the authorities of client certificates and the longest validity of one, on the inference listener only ([mutual TLS guide](mutual-tls.md)) |
-| `listeners.inference.tls.request_client_certificate` | the inference listener requests a client certificate; accepted and not used yet |
+| `listeners.inference.tls.request_client_certificate` | the inference listener requests a client certificate, for the tokens that are bound to one ([certificate-bound tokens guide](certificate-bound-tokens.md)); needs `cert_file` and `key_file` |
 | `listeners.admin.allow_plaintext` | acknowledges plain HTTP on a non-loopback address of the administration API, because TLS ends in front of it |
 
 Set both files of a listener to turn TLS on; setting one without the other is an error. At start
@@ -18,14 +17,14 @@ Set both files of a listener to turn TLS on; setting one without the other is an
 the certificate expires. Certificates are read once, at start: a renewed certificate needs a
 restart. The cipher suites are those of the Go standard library.
 
-**Client certificates** (the inference listener only). With `listeners.inference.tls.client_ca_file` the listener
-asks callers for a client certificate and does not require one; a certificate that does not chain to the bundle, or
-lacks the client-authentication usage, fails the handshake. The bundle is a PEM file with one or more authorities,
-read when `serve` starts, like the listener's own certificate: **a change needs a restart** (a rolling one), and
-`serve` refuses a file that cannot be read, holds no authority or holds one that is not valid. It warns 14 days
-before an authority expires. The administration and health listeners never ask for a certificate. TLS must end at
-Pandokos for a certificate to count: see the [mutual TLS guide](mutual-tls.md) for passthrough, identities and
-mappings.
+**Client certificates** (the inference listener only). With `listeners.inference.tls.request_client_certificate` the
+listener asks callers for a client certificate and requires none: a caller without one connects as before. The
+handshake proves only that the caller holds the private key; nothing about the certificate is trusted at that point,
+and a certificate never authenticates anyone. It is read afterwards, from the connection, for a token that is bound to
+a certificate, and verified then against the certificate authorities of that token's issuer
+([certificate-bound tokens guide](certificate-bound-tokens.md)). The setting needs the listener's own certificate and
+key, and is read at start: a change is a rolling restart. The administration and health listeners never ask for a
+certificate. TLS must end at Pandokos for a certificate to count.
 
 The administration API listens on `127.0.0.1:8081` by default. It refuses a non-loopback address
 without TLS unless `listeners.admin.allow_plaintext` is true, which warns that keys travel in clear

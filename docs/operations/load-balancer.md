@@ -116,15 +116,15 @@ matters for your traffic, use HAProxy.
   response), access logs that record headers or bodies, a dashboard or an API of the load balancer on a published
   port, the Docker socket given to the load balancer.
 
-### Passthrough, for client certificates
+### Passthrough, for certificate-bound tokens
 
 A load balancer that **ends** TLS cannot carry a client certificate: the gateway would see the balancer's own
-connection, and no header is read as a certificate. For callers that authenticate with a certificate
-([mutual TLS guide](mutual-tls.md)) put a balancer in front that passes TLS through, layer 4 (TCP), or a proxy in
+connection, and no header is read as a certificate. For callers whose tokens are bound to a certificate
+([certificate-bound tokens guide](certificate-bound-tokens.md)) put a balancer in front that passes TLS through, layer 4 (TCP), or a proxy in
 TCP mode that routes by the server name of the TLS hello and does not end TLS. The ten requirements hold, with two
 restated: the health check uses the health listener (`/readyz` on 8082, no certificate is needed there), and the idle
-and stream timeouts are the TCP layer's. Do **not** map the certificate a terminating proxy presents to a service
-account: that would make every caller behind the proxy the same one. A platform that wants both runs two entry points
+and stream timeouts are the TCP layer's. The certificate a terminating proxy presents is the proxy's, never a caller's: no token is bound to it, and
+no request that needs a certificate can pass through it. A platform that wants both runs two entry points
 onto the same gateways, one that ends TLS and a passthrough entry on a second host; the reference edge in
 `deploy/compose/bridge` has both frontends ([cells guide](cells.md#5-the-bridge)).
 

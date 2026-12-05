@@ -102,9 +102,9 @@ operator names, as a transfer user, and writes a directory, the bundle, on the o
 wrapped data keys and a manifest of digests. The bundle is the tenant's data at rest and is handled like a backup
 ([move guide](../operations/tenant-move.md), [ADR 0085](../adr/0085-moving-a-tenant-between-cells.md)); the re-wrap
 reads both key-encryption keys on one host and writes nothing in clear. Its output and the audit rows it writes name no
-secret. A client certificate is read from the TLS connection of the inference listener and its identity is kept in the
-tenant's audit log and in the administration API only, never in a log line, a metric or a span
-([mutual TLS guide](../operations/mutual-tls.md)).
+secret. A client certificate is read from the TLS connection of the inference listener, only to check the token that is bound
+to it, and nothing of it (thumbprint, name, authority) is kept in a log line, a metric, a span, an audit row or the
+ledger, which records only whether the token was bound ([certificate-bound tokens guide](../operations/certificate-bound-tokens.md)).
 
 ## The log
 

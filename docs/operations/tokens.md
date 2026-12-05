@@ -9,10 +9,12 @@ refusal. It applies from sprint 4.1 ([ADR 0045](../adr/0045-trusted-token-issuer
 listener; since sprint 4.2 they are accepted on the administration listener too, but only when
 the operator sets `tokens.admin_listener` (section 8 and the [sign-in guide](sign-in.md), section 11).
 
-A **third mechanism** exists for workloads that run with a certificate and want no bearer credential at all: a client
-certificate on the inference listener, mapped to a service account ([mutual TLS guide](mutual-tls.md)). It is the
-sender-constrained one: a copy of the request is worth nothing without the private key. A request that carries a key or
-a token is authenticated by it alone; the certificate never changes who the caller is.
+A token can also be **bound to the client certificate** of the workload that holds it (RFC 8705): the identity provider
+puts the certificate's thumbprint in the token, and Pandokos accepts the token only on a connection that proves
+possession of that certificate. That makes the token sender-constrained: a stolen copy is worth nothing without the
+private key. The certificate is never a credential on its own and never changes who the caller is; it is checked after
+everything else, only for a token that is bound or whose registration requires binding. See
+[certificate-bound tokens](certificate-bound-tokens.md). Virtual keys are never bound.
 
 ## 1. Tokens or keys
 
@@ -229,6 +231,7 @@ a tenant is known, in the audit log (section 10).
 | 12 | Platform-level: the tenant claim is a non-empty string of at most 255 characters without control characters, and designates a listed tenant | `tenant_claim_missing`, `tenant_not_listed` |
 | 13 | The registration still exists for the tenant (a tenant-bound one) or lists it (a platform-level one), and a mapping exists for the subject | `unknown_issuer`, `tenant_not_listed`, `subject_not_mapped` |
 | 14 | The service account is active and within its validity dates | `service_account_disabled`, `service_account_not_valid` |
+| 15 | Certificate binding, last, so that every failure names the tenant and the subject. The `cnf` claim: absent, or an object without `x5t#S256`, is an unbound token, accepted unless the registration requires binding; an object whose `x5t#S256` is not 43 characters of unpadded base64url that decode to 32 bytes, or a `cnf` that is not an object, is refused. A bound token needs a client certificate on the connection, whose SHA-256 thumbprint equals `x5t#S256`, which is valid now, and which chains to one of the registration's certificate authorities for client authentication | `certificate_binding_required`, `certificate_missing`, `certificate_mismatch`, `certificate_expired`, `certificate_untrusted`; `malformed` for a `cnf` that cannot be read |
 
 The signature is checked on every request; no token, and no digest of one, is stored. Nothing read from
 a token is logged, audited or cached before the signature has been verified, except that `iss` and
@@ -323,6 +326,10 @@ provider cannot be reached. Raise `max_stale` only if you accept that.
 | `tokens.jwks.max_stale` | `6h` | use of a key set after its last successful fetch |
 | `tokens.admin_listener` | `false` | accept tokens on the administration listener too, as service accounts only; needs `tokens.enabled` |
 
+The key that lets certificate-bound tokens be accepted is `listeners.inference.tls.request_client_certificate` (default
+`false`): the inference listener then asks callers for a client certificate and requires none. It needs the listener's
+own certificate and key. See [certificate-bound tokens](certificate-bound-tokens.md).
+
 Bounds and the warnings are in the [configuration reference](configuration.md). Without a
 registration nothing is accepted and nothing is fetched, so the default `true` costs nothing.
 
@@ -338,8 +345,9 @@ See also the [revocation table](keys.md#how-fast-a-revocation-takes-effect).
 | One token is to be revoked before `exp` | not possible: there is no revocation list. Delete the mapping, or wait |
 
 A token is a bearer credential: whoever holds it can use it until `exp` (SEC-02). Serve the listener
-with TLS, ask the provider for short lifetimes, and use `tokens.max_lifetime` to refuse long ones.
-Sender-constrained tokens (mutual TLS, DPoP) are not built.
+with TLS, ask the provider for short lifetimes, and use `tokens.max_lifetime` to refuse long ones. A token bound to a
+client certificate is the sender-constrained alternative ([certificate-bound tokens](certificate-bound-tokens.md)); DPoP
+is not built.
 
 ## 10. Logs, audit and usage
 
@@ -359,7 +367,12 @@ Sender-constrained tokens (mutual TLS, DPoP) are not built.
   mapping or a registration also writes one `limit.delete` row per limit rule that named the mapping
   (section 13).
 - A successful call is recorded with `principal_kind` `token`, `principal_id` the service account and
-  `key_id` the ID of the mapping ([usage guide](usage.md)); the `request` log line carries `issuer_id`.
+  `key_id` the ID of the mapping ([usage guide](usage.md)), and `certificate_bound` (`true` or `false`); the `request`
+  log line carries `issuer_id`.
+- A failure of step 15 is audited like the others, with the registration and the subject; no thumbprint, name or
+  authority of a certificate is in the log, the audit row, a metric or a trace. The metric
+  `pandokos.authn.attempts` carries `pandokos.authn.binding` (`certificate` or `none`) on accepted tokens, so that the
+  share of unbound tokens can be seen before a registration is made to require binding.
 
 ## 11. What is not there
 
@@ -372,7 +385,9 @@ A subject mapping can be the subject of a limit rule, named by its ID, like a vi
 - A token that acts as a user: on the administration listener (`tokens.admin_listener`, off by default) a token
   maps to a service account with its roles and never to a user or a platform principal; people sign in with a
   session ([sign-in guide](sign-in.md)).
-- A check of a registration or a token from the API; metrics for token authentication.
+- A check of a registration or a token from the API.
+- Sender-constrained tokens other than certificate-bound ones (DPoP), and the binding of virtual keys
+  ([certificate-bound tokens](certificate-bound-tokens.md), section 9).
 
 ## 12. Troubleshooting
 
@@ -397,6 +412,7 @@ Find the `reason` in the log line `authentication failed` (or in the audit log, 
 | `subject_not_mapped` | the tenant has no mapping for this subject. Create one |
 | `tenant_not_pinned` | the cell is pinned to one tenant (see the cells guide) and the token is of another: send it to the cell of its tenant |
 | `service_account_disabled`, `service_account_not_valid` | the mapped service account is disabled or outside its validity dates |
+| `certificate_binding_required`, `certificate_missing`, `certificate_mismatch`, `certificate_expired`, `certificate_untrusted` | the binding of the token to a client certificate failed; see the [guide](certificate-bound-tokens.md#8-troubleshooting) |
 | 503 `unavailable` | the issuer's keys cannot be obtained, or the database cannot answer; see the log line `issuer keys not fetched` and its `class` (`blocked` for a private host that is not in `tokens.private_hosts`) |
 
 ## 13. Deleting a registration

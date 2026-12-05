@@ -47,18 +47,18 @@ func parseRequire(pairs []string) (map[string]string, error) {
 // registrationFlags are the members that registrations of both kinds are written with.
 type registrationFlags struct {
 	name, issuer, audience, jwksURI, subjectClaim, tenantClaim, description string
-	algorithms, require, clientCAFiles                                      multi
+	algorithms, require, authorityFiles                                     multi
 	noRequire, disabled, enable, disable                                    bool
-	requireBinding, noRequireBinding, noClientCA                            bool
+	requireBinding, noRequireBinding, noAuthorities                         bool
 }
 
 // authorities reads the files of --client-ca-file into one bundle; none given is "" and false.
 func (r *registrationFlags) authorities() (string, bool, error) {
-	if len(r.clientCAFiles) == 0 {
+	if len(r.authorityFiles) == 0 {
 		return "", false, nil
 	}
 	var b strings.Builder
-	for _, f := range r.clientCAFiles {
+	for _, f := range r.authorityFiles {
 		data, err := os.ReadFile(f) //nolint:gosec // the operator names the file
 		if err != nil {
 			return "", false, usagef("--client-ca-file: cannot read %s", f)
@@ -82,13 +82,13 @@ func (r *registrationFlags) register(fs *flag.FlagSet, platform, create bool) {
 	}
 	fs.Var(&r.require, "require", "CLAIM=VALUE a token must carry (repeatable)")
 	fs.StringVar(&r.description, "description", "", "description")
-	fs.Var(&r.clientCAFiles, "client-ca-file", "PEM file of client certificate authorities (repeatable; the files together are the bundle)")
+	fs.Var(&r.authorityFiles, "client-ca-file", "PEM file of client certificate authorities (repeatable; the files together are the bundle)")
 	fs.BoolVar(&r.requireBinding, "require-certificate-binding", false, "refuse tokens that are not bound to a client certificate")
 	if create {
 		fs.BoolVar(&r.disabled, "disabled", false, "register the issuer disabled")
 		return
 	}
-	fs.BoolVar(&r.noClientCA, "no-client-ca", false, "empty the bundle of client certificate authorities")
+	fs.BoolVar(&r.noAuthorities, "no-client-ca", false, "empty the bundle of client certificate authorities")
 	fs.BoolVar(&r.noRequireBinding, "no-require-certificate-binding", false, "accept tokens that are not bound to a client certificate")
 	fs.BoolVar(&r.noRequire, "no-require", false, "remove every required claim")
 	fs.BoolVar(&r.enable, "enable", false, "enable the registration")
@@ -148,7 +148,7 @@ func (r *registrationFlags) updateBody(fs *flag.FlagSet, platform bool) (adminap
 	case r.disable:
 		b.Enabled = adminapi.Some(false)
 	}
-	if r.noClientCA && len(r.clientCAFiles) > 0 {
+	if r.noAuthorities && len(r.authorityFiles) > 0 {
 		return b, tenantClaim, usagef("--no-client-ca and --client-ca-file cannot be used together")
 	}
 	if r.requireBinding && r.noRequireBinding {
@@ -159,7 +159,7 @@ func (r *registrationFlags) updateBody(fs *flag.FlagSet, platform bool) (adminap
 		return b, tenantClaim, err
 	case given:
 		b.ClientCertificateAuthorities = adminapi.Some(bundle)
-	case r.noClientCA:
+	case r.noAuthorities:
 		b.ClientCertificateAuthorities = adminapi.Some("")
 	}
 	switch {

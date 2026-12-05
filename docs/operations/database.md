@@ -922,23 +922,16 @@ create a first data key, since the admin role no longer holds `INSERT` on `kek_v
 registers the key it starts with as the active version (`kek_activation: activated` in `vault ready` on a
 database that had none, `unchanged` on one whose last registered version it holds).
 
-## 22. Migration 0019: cells and certificates
+## 22. Migration 0019: cells
 
-Migration `0019` (sprint 8.3) is **additive and rolls**: it declares `compatible-from 18`, so a binary built for schema
-18 keeps running on it ([upgrade guide](upgrade.md)). It adds:
+Migration `0019` (sprint 8.3) declares `compatible-from 18`. It adds:
 
-- **`certificate_scope`** (global, forced row-level security, explicit policies like `platform_issuer_tenant`): the
-  platform's statement that a range of certificate identities belongs to a tenant. The admin role reads it, inserts
-  `tenant_id, kind, pattern, description, enabled` and updates `description` and `enabled`; the gateway role reads it.
-  A trigger refuses a change of kind, pattern or tenant and a new scope that overlaps another.
-- **`certificate_mapping`** (tenant-scoped): an identity of a scope acting as a service account. The admin role reads,
-  inserts and deletes; the gateway role reads. A trigger holds that the identity lies in a scope of the same tenant.
-- **Functions.** `certificate_scope_lookup(kind, identity)` and `record_certificate_auth_failure(...)`
-  (`SECURITY DEFINER`, executable by the gateway role only, with the settings of every definer function off),
-  `certificate_pattern_covers` (executable by the gateway and admin roles), `cell_other_tenants(pin)` (the count a
-  pinned cell asks at start and every minute; executable by the three runtime roles) and
-  `ensure_usage_partitions_range` (the import of a moved tenant creates the monthly partitions its rows need).
-- **The erasure** of a tenant removes its scopes and mappings in the same steps as its other configuration.
+- **Functions.** `cell_other_tenants(pin)` (the count a pinned cell asks at start and every minute; executable by the
+  three runtime roles) and `ensure_usage_partitions_range` (the import of a moved tenant creates the monthly partitions
+  its rows need).
+- Two tables and the functions around them for client certificates used as a credential. Sprint 8.4 removed that
+  feature ([ADR 0087](../adr/0087-certificate-bound-tokens-and-certificate-authorities-per-issuer.md)) and migration
+  `0020` drops them (section 23). No release was built for schema 19.
 
 No runtime role gains a grant, a policy or a setting for the move of a tenant, and none for the pin. The **transfer
 user** of [`pandokos tenant-move`](tenant-move.md) is created by you, not by a migration: a login that is a member of
@@ -947,3 +940,24 @@ Privilege roles are cluster-wide: a role created for a move in one cell's cluste
 cluster, so create it with a name of its own and drop it (the `REVOKE` first) when the move is over. Two cells in one
 PostgreSQL cluster also share `pandokos_gateway`, `pandokos_admin`, `pandokos_worker` and `pandokos_owner`
 ([cells guide](cells.md#4-how-a-silo-gets-its-tenant)).
+
+## 23. Migration 0020: certificate-bound tokens
+
+Migration `0020` (sprint 8.4) declares `compatible-from 20`: it is **not additive**, because it drops what `0019` created,
+so only binaries that embed it run on it. That costs nothing: no released binary was built for schema 18 or 19 (v0.3.0
+cannot roll onto any newer schema, so no upgrade path loses anything), and the tables it drops were empty in every
+installation that never ran a development build. It:
+
+- **Drops** the two tables of client certificates used as a credential and the five functions around them, and replaces
+  the two functions of the erasure of a tenant (`tenant_residue`, `tenant_erasure_access`) with the bodies they had
+  before, so that the erasure no longer names the tables.
+- **Adds to `trusted_issuer` and to `platform_issuer`** the two members of certificate-bound tokens:
+  `require_certificate_binding` (boolean, default false) and `client_certificate_authorities` (text, the PEM bundle of
+  the certificate authorities whose client certificates a token's certificate must chain to, empty by default). Table
+  constraints hold that the bundle is at most 65536 bytes and made of certificate blocks only, and that a registration
+  that requires binding has at least one authority. The admin role gets `INSERT` and `UPDATE` on the two columns; the
+  gateway role reads them with the rest of the row. No new table, policy, trigger or setting.
+- **Adds to `usage_record`** the nullable boolean `certificate_bound` (`true` or `false` for a request authenticated by a
+  token, `NULL` otherwise); the gateway role may insert it. Rollups and reports do not read it.
+
+See the [certificate-bound tokens guide](certificate-bound-tokens.md).

@@ -3,7 +3,7 @@
 A **cell** is one installation of Pandokos: its processes, its PostgreSQL database, its counter store and its
 key-encryption key. This guide is about the two tiers a cell can have, the key that makes a cell a silo, and the
 bridge that sends each tenant's callers to the cell that holds the tenant. Moving a tenant from one cell to another
-is [its own guide](tenant-move.md); client certificates are in the [mutual TLS guide](mutual-tls.md). The decisions
+is [its own guide](tenant-move.md); tokens bound to client certificates are in the [certificate-bound tokens guide](certificate-bound-tokens.md). The decisions
 are [ADR 0084](../adr/0084-the-pin-of-a-silo-cell-and-the-bridge.md) and
 [ADR 0085](../adr/0085-moving-a-tenant-between-cells.md).
 
@@ -35,7 +35,7 @@ places, the first being the guarantee and the other three making the refusal an 
 | Guard | Where | What a caller sees |
 |---|---|---|
 | `store` | The type every tenant transaction goes through, below every caller: the request pipeline, the administration listener and every job of the worker | Nothing the caller can name: the code that asked gets an error it does not expect (a `500`, a failed step of a job, an error line) |
-| `authn` | Authentication, after any mechanism (a key, a token, a certificate) has produced a principal of a tenant | At the inference listener `401`, in the family's `unauthenticated` error, exactly as for a key that does not exist. At the administration listener `unauthenticated`. The reason, `tenant_not_pinned`, is in the logs and the metrics, never in the answer, and nothing is written in the other tenant's audit log |
+| `authn` | Authentication, after any mechanism (a key or a token) has produced a principal of a tenant | At the inference listener `401`, in the family's `unauthenticated` error, exactly as for a key that does not exist. At the administration listener `unauthenticated`. The reason, `tenant_not_pinned`, is in the logs and the metrics, never in the answer, and nothing is written in the other tenant's audit log |
 | `admin` | The administration server, for every tenant-scoped route whose path names another tenant, for every principal | `404`, as for a tenant that does not exist |
 | `create` | `createTenant` | `409` with the problem code `cell_pinned`, before anything is created |
 
@@ -109,7 +109,7 @@ identical API in every tier; the rest is an edge the platform operates.
    cannot be routed on (a virtual key is opaque; a token would have to be trusted before it is verified). Routing
    by a header that the caller sets is not offered either: an unmodified provider SDK cannot send one.
 3. **Each cell behind the edge as the [load balancer guide](load-balancer.md) requires**: no buffering, the
-   timeouts, the readiness probe. With mutual TLS the edge passes TLS through to the cell by server name (see
+   timeouts, the readiness probe. For certificate-bound tokens the edge passes TLS through to the cell by server name (see
    section 6).
 4. **A wrong route fails closed.** A credential presented to a cell that does not hold its tenant is unknown there:
    `401`. Nothing tells the caller which cell would have accepted it.
@@ -130,7 +130,7 @@ it (`haproxy -c`) and that a host of the map reaches its backend, any other host
   backend the map names, to `pool` when the host is not listed. Keys and tokens go this way.
 - The frontend `passthrough` is in TCP mode: it reads the server name of the TLS hello and sends the connection,
   untouched, to the backend of that name with the suffix `-tls`. The handshake is with the cell's gateway, which is
-  why client certificates can use it.
+  why certificate-bound tokens can use it.
 - No certificate or key is in the directory: the configuration names the path of one file that you mount.
 
 The same edge can run with DNS only. A cell is reached at `acme.cells.example.internal` as the `server` lines say;
@@ -145,14 +145,15 @@ the suspended tenant answers as a suspended tenant does; after it they reach the
 routing for the tenant's old callers as long as they use it: a key that reaches the pool after the move is unknown
 there (`401`), because the tenant has left.
 
-## 6. Client certificates through a bridge
+## 6. Certificate-bound tokens through a bridge
 
-TLS must end at Pandokos for a client certificate to count. A proxy that ends TLS and opens its own connection
-presents its own certificate to the cell, and a mapping for that certificate would make every caller the proxy: the
-[mutual TLS guide](mutual-tls.md) says not to map it. For certificates, the edge passes the TLS connection
-through by server name, as the `passthrough` frontend of the reference does, or the callers reach the cell
-directly. A platform that wants an L7 entry for keys and a passthrough entry for certificates runs both onto the
-same cells, the second on a host of its own.
+TLS must end at Pandokos for a client certificate to count: a certificate-bound token is checked against the
+certificate of the connection the cell ended, and a proxy that ends TLS and opens its own connection presents its own
+certificate, so every bound token would be refused as `certificate_missing` or `certificate_mismatch`
+([certificate-bound tokens guide](certificate-bound-tokens.md#2-before-you-start)). For bound tokens, the edge passes
+the TLS connection through by server name, as the `passthrough` frontend of the reference does, or the callers reach
+the cell directly. A platform that wants an L7 entry for keys and unbound tokens and a passthrough entry for bound
+tokens runs both onto the same cells, the second on a host of its own.
 
 ## 7. Checking it
 

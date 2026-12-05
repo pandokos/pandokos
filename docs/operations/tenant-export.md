@@ -44,12 +44,11 @@ mode 0600.
 | `service_accounts.ndjson` | service accounts with their roles | `listServiceAccounts` |
 | `virtual_keys.ndjson` | keys, metadata only | `listVirtualKeys` |
 | `credentials.ndjson` | provider credentials, metadata only (fingerprint, hint; never the secret) | `listCredentials` |
-| `token_issuers.ndjson`, `subject_mappings.ndjson`, `platform_issuers.ndjson` | registrations, mappings, and the platform-level issuers that list the tenant | `listTokenIssuers`, `listSubjectMappings`, `listTenantPlatformIssuers` |
-| `certificate_scopes.ndjson`, `certificate_mappings.ndjson` | the certificate scopes the platform gave the tenant (the tenant reads its own and no other), and the mappings of certificate identities to its service accounts | `listTenantCertificateScopes`, `listCertificateMappings` |
+| `token_issuers.ndjson`, `subject_mappings.ndjson`, `platform_issuers.ndjson` | registrations (with `require_certificate_binding` and the certificate authorities, which are public certificates), mappings, and the platform-level issuers that list the tenant (with the flag only: the tenant does not read their authorities) | `listTokenIssuers`, `listSubjectMappings`, `listTenantPlatformIssuers` |
 | `limits.ndjson`, `platform_limits.ndjson`, `limit_events.ndjson` | rules, the ceilings that apply, limit events | `listLimits`, `listTenantPlatformLimits`, `listLimitEvents` |
 | `price_list_versions.ndjson` | every version of every price list with its rates | `listPriceListVersions` |
 | `members.ndjson`, `roles.ndjson`, `support_actions.ndjson` | members with their roles, custom roles, support actions | `listMembers`, `listRoles`, `listSupportActions` |
-| `usage_records.ndjson` | the ledger, oldest first | `exportUsageRecords`, in windows of 31 days from `--usage-from` (default 60 months ago) to the time of the export |
+| `usage_records.ndjson` | the ledger, oldest first (`certificate_bound` is absent for a request that was not authenticated by a token) | `exportUsageRecords`, in windows of 31 days from `--usage-from` (default 60 months ago) to the time of the export |
 | `audit_events.ndjson` | the audit log from its anchor to the head named in the manifest | `getAuditHead`, `exportAuditEvents` |
 
 The manifest's `files[].sha256` is the SHA-256 of the file as written and `records` its number of lines,
