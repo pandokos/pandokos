@@ -12,7 +12,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -23,41 +22,10 @@ import (
 
 const certIdentity = "spiffe://cluster.example.test/ns/payments/sa/checkout"
 
-// schemeClient speaks https with a client certificate to a host that answers TLS and plain http to the others
-// (the administration and health listeners of a process whose inference listener has TLS). It decides once
-// per host.
-type schemeClient struct {
-	tlsT, plainT *http.Transport
-	mu           sync.Mutex
-	scheme       map[string]string
-}
-
-func (c *schemeClient) RoundTrip(r *http.Request) (*http.Response, error) {
-	c.mu.Lock()
-	sc, ok := c.scheme[r.URL.Host]
-	c.mu.Unlock()
-	if !ok {
-		conn, err := tls.DialWithDialer(&net.Dialer{Timeout: 5 * time.Second}, "tcp", r.URL.Host, c.tlsT.TLSClientConfig)
-		sc = "http"
-		if err == nil {
-			_ = conn.Close()
-			sc = "https"
-		}
-		c.mu.Lock()
-		c.scheme[r.URL.Host] = sc
-		c.mu.Unlock()
-	}
-	r = r.Clone(r.Context())
-	r.URL.Scheme = sc
-	if sc == "https" {
-		return c.tlsT.RoundTrip(r)
-	}
-	return c.plainT.RoundTrip(r)
-}
-
 // TestCertificateRevocationAcrossProcesses is T-1332: a client certificate that two gateways serve stops being
-// served by both within the bound of ADR 0030 (the cache lifetimes; 3 s here, plus 1 s) when its mapping is
-// deleted, or when its scope is disabled, through the administration process.
+// served by both within the bound of ADR 0030 (the cache lifetimes, 60 s here; the notification makes it a few seconds) when its mapping is
+// deleted, or when its scope is disabled, through the administration process. The caches live 60 s, so only
+// the notification to the other processes can explain a refusal within 5 s: expiry cannot.
 func TestCertificateRevocationAcrossProcesses(t *testing.T) {
 	t.Parallel()
 	for _, how := range []string{"mapping deleted", "scope disabled"} {
@@ -84,12 +52,9 @@ func TestCertificateRevocationAcrossProcesses(t *testing.T) {
 			roots := x509.NewCertPool()
 			pem, _ := os.ReadFile(serverCA)
 			roots.AppendCertsFromPEM(pem)
-			sc := &schemeClient{scheme: map[string]string{},
-				tlsT:   &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, Certificates: []tls.Certificate{pair}}},
-				plainT: &http.Transport{}}
-			client := &http.Client{Timeout: 20 * time.Second, Transport: sc}
+			client := NewSchemeClient(&tls.Config{RootCAs: roots, Certificates: []tls.Certificate{pair}})
 
-			env := []string{"PANDOKOS_CACHE_PRINCIPAL_TTL=3s", "PANDOKOS_CACHE_CREDENTIAL_TTL=3s", "PANDOKOS_CACHE_CATALOG_TTL=3s", "PANDOKOS_CACHE_LIMITS_TTL=3s"}
+			env := []string{"PANDOKOS_CACHE_PRINCIPAL_TTL=60s", "PANDOKOS_CACHE_CREDENTIAL_TTL=60s", "PANDOKOS_CACHE_CATALOG_TTL=60s", "PANDOKOS_CACHE_LIMITS_TTL=60s"}
 			w := New(t)
 			w.ProcessClient = client
 			w.Start("admin", env...)
@@ -177,14 +142,14 @@ func TestCertificateRevocationAcrossProcesses(t *testing.T) {
 						}
 						break
 					}
-					if time.Since(start) > 10*time.Second {
-						t.Fatalf("gateway %d still serves the certificate after 10 s (%s)", i, how)
+					if time.Since(start) > 15*time.Second {
+						t.Fatalf("gateway %d still serves the certificate after 15 s (%s)", i, how)
 					}
 					time.Sleep(50 * time.Millisecond)
 				}
 				t.Logf("%s: refused on gateway %d after %v", how, i, took)
-				if took > 4*time.Second {
-					t.Errorf("gateway %d refused after %v, want within 4 s", i, took)
+				if took > 5*time.Second {
+					t.Errorf("gateway %d refused after %v, want within 5 s", i, took)
 				}
 			}
 		})
