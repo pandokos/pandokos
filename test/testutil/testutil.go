@@ -208,7 +208,7 @@ func StaticAuthenticator(principals map[string]authz.Principal) *Static {
 }
 
 // Authenticate implements gateway.Authenticator.
-func (s *Static) Authenticate(_ context.Context, presented string) (authz.Principal, error) {
+func (s *Static) Authenticate(_ context.Context, presented string, _ []*x509.Certificate) (authz.Principal, error) {
 	if p, ok := s.principals[presented]; ok {
 		return p, nil
 	}

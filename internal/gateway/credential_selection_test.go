@@ -30,7 +30,7 @@ type certAuth struct {
 	leaves    []*x509.Certificate
 }
 
-func (c *certAuth) Authenticate(_ context.Context, presented string) (authz.Principal, error) {
+func (c *certAuth) Authenticate(_ context.Context, presented string, _ []*x509.Certificate) (authz.Principal, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.keys = append(c.keys, presented)

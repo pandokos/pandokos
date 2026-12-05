@@ -293,7 +293,7 @@ func (p *process) serve(ctx context.Context) int {
 	}
 	if p.adm != nil {
 		so.Admin = p.adm.handler
-		so.MetricsHandler, so.MetricsAuth = metrics.Handler(), p.adm.auth
+		so.MetricsHandler, so.MetricsAuth = metrics.Handler(), gatewayAuth{p.adm.auth}
 	}
 	srv, err := server.New(so)
 	if err != nil {

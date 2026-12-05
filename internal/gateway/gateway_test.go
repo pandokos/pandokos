@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/x509"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -848,7 +849,9 @@ type fixedAuth struct {
 	err error
 }
 
-func (f fixedAuth) Authenticate(context.Context, string) (authz.Principal, error) { return f.p, f.err }
+func (f fixedAuth) Authenticate(context.Context, string, []*x509.Certificate) (authz.Principal, error) {
+	return f.p, f.err
+}
 
 // reasoned is an authentication failure that says why, as authn.Failure does.
 type reasoned struct{ reason, keyID, tenantID string }
@@ -1013,7 +1016,7 @@ func TestAuthorization(t *testing.T) {
 
 type countingAuth struct{ n *int }
 
-func (c countingAuth) Authenticate(context.Context, string) (authz.Principal, error) {
+func (c countingAuth) Authenticate(context.Context, string, []*x509.Certificate) (authz.Principal, error) {
 	*c.n++
 	return authz.Principal{}, authz.ErrUnauthenticated
 }

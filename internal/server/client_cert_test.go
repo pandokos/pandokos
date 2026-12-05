@@ -28,8 +28,8 @@ type leafAuth struct {
 	p      authz.Principal
 }
 
-func (a *leafAuth) Authenticate(ctx context.Context, presented string) (authz.Principal, error) {
-	return a.inner.Authenticate(ctx, presented)
+func (a *leafAuth) Authenticate(ctx context.Context, presented string, peer []*x509.Certificate) (authz.Principal, error) {
+	return a.inner.Authenticate(ctx, presented, peer)
 }
 
 func (a *leafAuth) AuthenticateCertificate(_ context.Context, leaf *x509.Certificate) (authz.Principal, error) {

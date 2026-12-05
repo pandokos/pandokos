@@ -63,7 +63,7 @@ func TestCustomRoleInvokes(t *testing.T) {
 	}
 	caller, invokeOnly, useOnly := keyOf("caller"), keyOf("invoke-only"), keyOf("use-only")
 
-	h := newHarness(t, func(o *gateway.Options) { o.Authenticator = auth })
+	h := newHarness(t, func(o *gateway.Options) { o.Authenticator = onAuth{auth} })
 	ask := func(key string) (int, string, string) {
 		t.Helper()
 		resp, err := h.request(ctx5(t), t, http.MethodPost, route, chat("fake-basic", false), http.Header{"Authorization": {"Bearer " + key}, "Content-Type": {"application/json"}})

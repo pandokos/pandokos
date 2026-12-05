@@ -42,7 +42,11 @@ type Record struct {
 	RequestID, TraceID string    // TraceID "" when the request has none
 
 	PrincipalKind, PrincipalID, KeyID string // "service_account" or "token", the service account ID, the virtual key or mapping ID
-	CredentialID                      string // "" until step 8 passed
+	// CertificateBound says whether the token of the request was bound to the client certificate of its
+	// connection (sprint 8.4, section 5.7): set for principal_kind token, nil for any other kind. Scaffolding:
+	// the gateway does not set it yet.
+	CertificateBound *bool
+	CredentialID     string // "" until step 8 passed
 
 	Provider, APIFamily, Operation          string
 	Endpoint, Model, ModelID, UpstreamModel string // "" until step 7 passed

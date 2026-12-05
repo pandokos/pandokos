@@ -1,6 +1,8 @@
 package isolation
 
 import (
+	"context"
+	"crypto/x509"
 	"encoding/json"
 	"math/rand"
 	"net/http"
@@ -590,7 +592,7 @@ func inferenceHandler(t *testing.T, w *apiWorld) (*httptest.Server, *testutil.Me
 	rec := &testutil.MemoryRecorder{}
 	h, err := gateway.New(gateway.Options{
 		DefaultOutputTokens: 4096,
-		Logger:              logger, Authenticator: auth,
+		Logger:              logger, Authenticator: gatewayAuth{auth},
 		Catalogue:     testutil.StaticCatalogue(map[string]string{"openai": "openai"}, map[string]gateway.Target{"openai/fake-basic": testutil.TargetFor(up, "openai", "fake-basic")}),
 		Credentials:   testutil.StaticCredentials(map[string]string{"openai": fixtures.CanaryProviderKey}),
 		Families:      map[string]family.Adapter{"openai": openai.Adapter()},
@@ -983,4 +985,12 @@ func apiOperations() []adminapi.Operation {
 		}
 	}
 	return ops
+}
+
+// gatewayAuth adapts the authenticator to the gateway's, which takes the client certificates of the connection
+// (sprint 8.4, section 5.5); these requests come with none.
+type gatewayAuth struct{ *authn.Authenticator }
+
+func (a gatewayAuth) Authenticate(ctx context.Context, presented string, peer []*x509.Certificate) (authz.Principal, error) {
+	return a.AuthenticateOn(ctx, presented, peer)
 }

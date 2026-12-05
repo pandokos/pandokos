@@ -432,6 +432,25 @@ func TestImportDependencies(t *testing.T) {
 			t.Error("rows were written")
 		}
 	})
+	t.Run("a platform registration that differs in a column of sprint 8.4 is refused", func(t *testing.T) {
+		dbtest.Need0020(t)
+		dst := newCell(t)
+		dir := copyDir(t, pristine)
+		dst.rewrapTo(t, src, dir)
+		// The destination holds the registration of the bundle (same identifier, same name), and it differs in
+		// the flag the bundle does not carry: an import that compared only the identifier and the name would
+		// leave the destination with a registration that does not bind tokens as the source's did.
+		copySuper(t, src, dst, "platform_issuer")
+		dst.w.DB.SuperExecReplica(t, "flag", `UPDATE pandokos.platform_issuer SET require_certificate_binding = NOT require_certificate_binding`)
+		_, err := dst.importFrom(t, dir, false)
+		r := refusal(t, err)
+		if !strings.Contains(joined(r), "platform_issuer") {
+			t.Errorf("the refusal %q does not name the registration", joined(r))
+		}
+		if holds(t, dst, tn) != 0 {
+			t.Error("rows were written")
+		}
+	})
 }
 
 // copySuper copies the whole table of the source cell to the destination as the superuser, with its IDs.

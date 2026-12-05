@@ -43,7 +43,9 @@ var ErrShutdown = errors.New("forced shutdown")
 // Authenticator turns the presented credential into a principal. It returns an error that wraps
 // authz.ErrUnauthenticated or authz.ErrUnavailable.
 type Authenticator interface {
-	Authenticate(ctx context.Context, presented string) (authz.Principal, error)
+	// peer is the client certificates of the TLS connection Pandokos ended for this request, leaf first and
+	// unverified; nil without TLS or without a certificate (sprint 8.4, section 5.5).
+	Authenticate(ctx context.Context, presented string, peer []*x509.Certificate) (authz.Principal, error)
 }
 
 // CertificateAuthenticator is what an Authenticator that accepts client certificates also implements (sprint
@@ -506,7 +508,7 @@ func (h *Handler) verify(r *http.Request, st *reqState) (authz.Principal, error)
 		if !ok {
 			return authz.Principal{}, &refusal{reason: "malformed"}
 		}
-		return h.auth.Authenticate(r.Context(), cred)
+		return h.auth.Authenticate(r.Context(), cred, nil) // scaffolding of sprint 8.4: the peer is passed in part C
 	}
 	if !ok && (r.Header.Get("Authorization") != "" || r.Header.Get("X-Api-Key") != "") {
 		return authz.Principal{}, &refusal{reason: "malformed"}

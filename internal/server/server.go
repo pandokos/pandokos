@@ -360,7 +360,7 @@ func (s *Server) scrape(w http.ResponseWriter, r *http.Request) {
 		problem(rec, id, http.StatusUnauthorized, "unauthenticated", "Unauthenticated")
 		return
 	}
-	p, err := s.metricsAuth.Authenticate(r.Context(), token)
+	p, err := s.metricsAuth.Authenticate(r.Context(), token, nil)
 	switch {
 	case errors.Is(err, authz.ErrUnavailable):
 		rec.Header().Set("Retry-After", "5")

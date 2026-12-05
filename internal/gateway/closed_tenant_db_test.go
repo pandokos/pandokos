@@ -63,7 +63,7 @@ func TestInferenceRefusesAClosedTenant(t *testing.T) {
 		return key.Reveal()
 	}
 	before, after := keyOf(), keyOf()
-	h := newHarness(t, func(o *gateway.Options) { o.Authenticator = auth; o.Recorder = catalogueFree{w} })
+	h := newHarness(t, func(o *gateway.Options) { o.Authenticator = onAuth{auth}; o.Recorder = catalogueFree{w} })
 	ask := func(key string) (int, string) {
 		t.Helper()
 		resp, err := h.request(ctx5(t), t, http.MethodPost, route, chat("fake-basic", false), http.Header{"Authorization": {"Bearer " + key}, "Content-Type": {"application/json"}})
