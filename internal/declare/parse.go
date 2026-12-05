@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/pandokos/pandokos/internal/certbundle"
+
 	"go.yaml.in/yaml/v3"
 )
 
@@ -262,6 +264,9 @@ func (d *Document) Validate(target Target) error {
 		if err := once("platform issuer", i.Name); err != nil {
 			return err
 		}
+		if err := checkBinding("platform issuer", i.Name, i.RequireCertificateBinding, i.ClientCertificateAuthorities); err != nil {
+			return err
+		}
 		for _, t := range i.Tenants {
 			if t.Tenant == "" {
 				return invalidf("a tenant of platform issuer %s has no name", i.Name)
@@ -276,6 +281,9 @@ func (d *Document) Validate(target Target) error {
 			return invalidf("a token issuer needs name, issuer and audience")
 		}
 		if err := once("token issuer", i.Name); err != nil {
+			return err
+		}
+		if err := checkBinding("token issuer", i.Name, i.RequireCertificateBinding, i.ClientCertificateAuthorities); err != nil {
 			return err
 		}
 	}
@@ -339,4 +347,30 @@ func (l Limit) tenantRef() string {
 // limitKey is the natural key of a limit rule: its subject (or tenant), provider, model, metric and currency.
 func limitKey(subject string, l Limit) string {
 	return strings.Join([]string{subject, l.Provider, l.Model, l.Metric, l.Currency}, "|")
+}
+
+// checkBinding applies what a document can know of the two members of a registration: the shape of the bundle
+// and the rule that the flag needs an authority when both are written. The certificates themselves are judged
+// by the API.
+func checkBinding(kind, name string, require *bool, bundle *string) error {
+	if bundle != nil {
+		if _, rule := certbundle.Split(*bundle); rule != "" {
+			return invalidf("the client certificate authorities of %s %s are not a PEM bundle of at most %d certificates", kind, name, certbundle.MaxCertificates)
+		}
+	}
+	if require != nil && *require && bundle != nil && !hasCertificates(*bundle) {
+		return invalidf("%s %s requires certificate binding and has no client certificate authority", kind, name)
+	}
+	return nil
+}
+
+func hasCertificates(bundle string) bool {
+	ders, _ := certbundle.Split(bundle)
+	return len(ders) > 0
+}
+
+// canonicalBundle is the stored form of a bundle that passed checkBinding.
+func canonicalBundle(bundle string) string {
+	ders, _ := certbundle.Split(bundle)
+	return certbundle.Canonical(ders)
 }

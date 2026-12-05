@@ -50,7 +50,7 @@ func (s *server) ListPlatformIssuers(ctx context.Context, in adminapi.ListPlatfo
 // CreatePlatformIssuer: Register a platform-level token issuer
 func (s *server) CreatePlatformIssuer(ctx context.Context, in adminapi.CreatePlatformIssuerInput) (*adminapi.PlatformIssuer, error) {
 	v := platformCreateValues(in.Body)
-	if err := patchOfCreate(v).validate(); err != nil {
+	if err := v.checked(); err != nil {
 		return nil, err
 	}
 	var out adminapi.PlatformIssuer
@@ -58,6 +58,7 @@ func (s *server) CreatePlatformIssuer(ctx context.Context, in adminapi.CreatePla
 		row, err := q.CreatePlatformIssuer(ctx, queries.CreatePlatformIssuerParams{
 			Name: v.Name, Description: v.Description, Issuer: v.Issuer, Audience: v.Audience, JwksUri: v.JwksURI, Algorithms: v.Algorithms,
 			SubjectClaim: v.SubjectClaim, TenantClaim: v.TenantClaim, RequiredClaims: claimsText(v.RequiredClaims), Enabled: v.Enabled,
+			RequireCertificateBinding: v.RequireBinding, ClientCertificateAuthorities: v.Authorities,
 		})
 		if err != nil {
 			return err
@@ -106,6 +107,9 @@ func (s *server) UpdatePlatformIssuer(ctx context.Context, in adminapi.UpdatePla
 		if err != nil {
 			return err
 		}
+		if err := bindingRule(patch.resultingBinding(piRow(cur).values())); err != nil {
+			return err
+		}
 		change, detail := patch.diff(piRow(cur).values())
 		if detail == nil {
 			out = piRow(cur).out()
@@ -115,6 +119,7 @@ func (s *server) UpdatePlatformIssuer(ctx context.Context, in adminapi.UpdatePla
 			ID: cur.ID, Name: change.Name, Description: change.Description, Issuer: change.Issuer, Audience: change.Audience, JwksUri: change.JwksURI,
 			Algorithms: derefStrings(change.Algorithms), SubjectClaim: change.SubjectClaim, TenantClaim: change.TenantClaim,
 			RequiredClaims: claimsPtr(change.RequiredClaims), Enabled: change.Enabled,
+			RequireCertificateBinding: change.RequireBinding, ClientCertificateAuthorities: change.Authorities,
 		})
 		if err != nil {
 			return err

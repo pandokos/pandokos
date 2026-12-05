@@ -2,6 +2,7 @@ package cli
 
 import (
 	"flag"
+	"os"
 	"strings"
 
 	"github.com/pandokos/pandokos/internal/adminapi"
@@ -46,8 +47,26 @@ func parseRequire(pairs []string) (map[string]string, error) {
 // registrationFlags are the members that registrations of both kinds are written with.
 type registrationFlags struct {
 	name, issuer, audience, jwksURI, subjectClaim, tenantClaim, description string
-	algorithms, require                                                     multi
+	algorithms, require, clientCAFiles                                      multi
 	noRequire, disabled, enable, disable                                    bool
+	requireBinding, noRequireBinding, noClientCA                            bool
+}
+
+// authorities reads the files of --client-ca-file into one bundle; none given is "" and false.
+func (r *registrationFlags) authorities() (string, bool, error) {
+	if len(r.clientCAFiles) == 0 {
+		return "", false, nil
+	}
+	var b strings.Builder
+	for _, f := range r.clientCAFiles {
+		data, err := os.ReadFile(f) //nolint:gosec // the operator names the file
+		if err != nil {
+			return "", false, usagef("--client-ca-file: cannot read %s", f)
+		}
+		b.Write(data)
+		b.WriteString("\n")
+	}
+	return b.String(), true, nil
 }
 
 // register registers the flags of a creation (create) or of an update.
@@ -63,10 +82,14 @@ func (r *registrationFlags) register(fs *flag.FlagSet, platform, create bool) {
 	}
 	fs.Var(&r.require, "require", "CLAIM=VALUE a token must carry (repeatable)")
 	fs.StringVar(&r.description, "description", "", "description")
+	fs.Var(&r.clientCAFiles, "client-ca-file", "PEM file of client certificate authorities (repeatable; the files together are the bundle)")
+	fs.BoolVar(&r.requireBinding, "require-certificate-binding", false, "refuse tokens that are not bound to a client certificate")
 	if create {
 		fs.BoolVar(&r.disabled, "disabled", false, "register the issuer disabled")
 		return
 	}
+	fs.BoolVar(&r.noClientCA, "no-client-ca", false, "empty the bundle of client certificate authorities")
+	fs.BoolVar(&r.noRequireBinding, "no-require-certificate-binding", false, "accept tokens that are not bound to a client certificate")
 	fs.BoolVar(&r.noRequire, "no-require", false, "remove every required claim")
 	fs.BoolVar(&r.enable, "enable", false, "enable the registration")
 	fs.BoolVar(&r.disable, "disable", false, "disable the registration")
@@ -125,9 +148,30 @@ func (r *registrationFlags) updateBody(fs *flag.FlagSet, platform bool) (adminap
 	case r.disable:
 		b.Enabled = adminapi.Some(false)
 	}
+	if r.noClientCA && len(r.clientCAFiles) > 0 {
+		return b, tenantClaim, usagef("--no-client-ca and --client-ca-file cannot be used together")
+	}
+	if r.requireBinding && r.noRequireBinding {
+		return b, tenantClaim, usagef("--require-certificate-binding and --no-require-certificate-binding cannot be used together")
+	}
+	switch bundle, given, err := r.authorities(); {
+	case err != nil:
+		return b, tenantClaim, err
+	case given:
+		b.ClientCertificateAuthorities = adminapi.Some(bundle)
+	case r.noClientCA:
+		b.ClientCertificateAuthorities = adminapi.Some("")
+	}
+	switch {
+	case r.requireBinding:
+		b.RequireCertificateBinding = adminapi.Some(true)
+	case r.noRequireBinding:
+		b.RequireCertificateBinding = adminapi.Some(false)
+	}
 	empty := adminapi.TokenIssuerUpdate{}
 	if b.Name == empty.Name && b.Description == empty.Description && b.Issuer == empty.Issuer && b.Audience == empty.Audience && b.JwksUri == empty.JwksUri &&
-		b.SubjectClaim == empty.SubjectClaim && !b.Algorithms.Set && !b.RequiredClaims.Set && !b.Enabled.Set && !tenantClaim.Set {
+		b.SubjectClaim == empty.SubjectClaim && !b.Algorithms.Set && !b.RequiredClaims.Set && !b.Enabled.Set && !tenantClaim.Set &&
+		!b.RequireCertificateBinding.Set && !b.ClientCertificateAuthorities.Set {
 		return b, tenantClaim, usagef("an update needs at least one flag")
 	}
 	return b, tenantClaim, nil
@@ -173,6 +217,10 @@ var issuerCommands = []command{
 		if err != nil {
 			return err
 		}
+		bundle, _, err := r.authorities()
+		if err != nil {
+			return err
+		}
 		if err := a.connect(); err != nil {
 			return err
 		}
@@ -182,7 +230,8 @@ var issuerCommands = []command{
 		}
 		out, err := a.client.CreateTokenIssuer(a.ctx, adminapi.CreateTokenIssuerInput{Tenant: tid, Body: adminapi.TokenIssuerCreate{
 			Name: r.name, Description: r.description, Issuer: r.issuer, Audience: r.audience, JwksUri: r.jwksURI, Algorithms: r.algorithms,
-			SubjectClaim: r.subjectClaim, RequiredClaims: claims, Enabled: !r.disabled}})
+			SubjectClaim: r.subjectClaim, RequiredClaims: claims, Enabled: !r.disabled,
+			RequireCertificateBinding: r.requireBinding, ClientCertificateAuthorities: bundle}})
 		if err != nil {
 			return err
 		}
@@ -410,12 +459,17 @@ var issuerCommands = []command{
 		if err != nil {
 			return err
 		}
+		bundle, _, err := r.authorities()
+		if err != nil {
+			return err
+		}
 		if err := a.connect(); err != nil {
 			return err
 		}
 		out, err := a.client.CreatePlatformIssuer(a.ctx, adminapi.CreatePlatformIssuerInput{Body: adminapi.PlatformIssuerCreate{
 			Name: r.name, Description: r.description, Issuer: r.issuer, Audience: r.audience, JwksUri: r.jwksURI, Algorithms: r.algorithms,
-			SubjectClaim: r.subjectClaim, TenantClaim: r.tenantClaim, RequiredClaims: claims, Enabled: !r.disabled}})
+			SubjectClaim: r.subjectClaim, TenantClaim: r.tenantClaim, RequiredClaims: claims, Enabled: !r.disabled,
+			RequireCertificateBinding: r.requireBinding, ClientCertificateAuthorities: bundle}})
 		if err != nil {
 			return err
 		}
@@ -451,7 +505,8 @@ var issuerCommands = []command{
 		}
 		out, err := a.client.UpdatePlatformIssuer(a.ctx, adminapi.UpdatePlatformIssuerInput{Issuer: pos[0], Body: adminapi.PlatformIssuerUpdate{
 			Name: b.Name, Description: b.Description, Issuer: b.Issuer, Audience: b.Audience, JwksUri: b.JwksUri, Algorithms: b.Algorithms,
-			SubjectClaim: b.SubjectClaim, TenantClaim: tenantClaim, RequiredClaims: b.RequiredClaims, Enabled: b.Enabled}})
+			SubjectClaim: b.SubjectClaim, TenantClaim: tenantClaim, RequiredClaims: b.RequiredClaims, Enabled: b.Enabled,
+			RequireCertificateBinding: b.RequireCertificateBinding, ClientCertificateAuthorities: b.ClientCertificateAuthorities}})
 		if err != nil {
 			return err
 		}

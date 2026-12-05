@@ -5899,11 +5899,28 @@ components:
       type: string
       description: tenant for a registration of the tenant, platform for a platform-level one.
       enum: [tenant, platform]
+    ClientCertificateAuthorities:
+      type: string
+      description: >-
+        PEM bundle of at most 65536 bytes with zero to eight certificate authorities. The client certificate of a certificate-bound token
+        (RFC 8705) of this registration must chain to one of them; an empty bundle trusts none. Each block is one
+        X.509 certificate of an authority; nothing but CERTIFICATE blocks is accepted. Returned in a canonical
+        form.
+    ClientCertificateAuthorityInfo:
+      type: object
+      additionalProperties: false
+      required: [subject, sha256, not_before, not_after]
+      properties:
+        subject: {type: string, description: The subject of the authority, as a distinguished name.}
+        sha256: {type: string, pattern: '^[0-9a-f]{64}$', description: 'SHA-256 of the certificate in DER, hexadecimal.'}
+        not_before: {type: string, format: date-time}
+        not_after: {type: string, format: date-time}
     TokenIssuer:
       type: object
       additionalProperties: false
       required: [id, tenant_id, name, description, issuer, audience, jwks_uri, algorithms, subject_claim,
-                 required_claims, enabled, created_at, updated_at]
+                 required_claims, enabled, require_certificate_binding, client_certificate_authorities,
+                 client_certificate_authority_info, created_at, updated_at]
       properties:
         id: {$ref: '#/components/schemas/ID'}
         tenant_id: {$ref: '#/components/schemas/ID'}
@@ -5934,6 +5951,15 @@ components:
           description: Claim name to the string the claim must equal, or contain when it is an array of strings.
           additionalProperties: {type: string, minLength: 1, maxLength: 255}
         enabled: {type: boolean}
+        require_certificate_binding:
+          type: boolean
+          description: A token of this registration without a certificate binding (cnf.x5t#S256) is refused.
+        client_certificate_authorities: {$ref: '#/components/schemas/ClientCertificateAuthorities'}
+        client_certificate_authority_info:
+          type: array
+          maxItems: 8
+          description: The authorities of the bundle, in its order. Read-only.
+          items: {$ref: '#/components/schemas/ClientCertificateAuthorityInfo'}
         created_at: {type: string, format: date-time}
         updated_at: {type: string, format: date-time}
     TokenIssuerCreate:
@@ -5950,6 +5976,8 @@ components:
         subject_claim: {$ref: '#/components/schemas/ClaimName', x-pandokos-not-empty: true}
         required_claims: {type: object, maxProperties: 16, additionalProperties: {type: string, minLength: 1, maxLength: 255}}
         enabled: {type: boolean, default: true, description: A disabled registration refuses every token. Omitted means true.}
+        require_certificate_binding: {type: boolean, default: false, description: 'Refuse tokens without a certificate binding; needs at least one client certificate authority. Omitted means false.'}
+        client_certificate_authorities: {$ref: '#/components/schemas/ClientCertificateAuthorities'}
     TokenIssuerUpdate:
       type: object
       additionalProperties: false
@@ -5963,11 +5991,14 @@ components:
         subject_claim: {$ref: '#/components/schemas/ClaimName'}
         required_claims: {type: object, maxProperties: 16, additionalProperties: {type: string, minLength: 1, maxLength: 255}}
         enabled: {type: boolean}
+        require_certificate_binding: {type: boolean}
+        client_certificate_authorities: {$ref: '#/components/schemas/ClientCertificateAuthorities'}
     PlatformIssuer:
       type: object
       additionalProperties: false
       required: [id, name, description, issuer, audience, jwks_uri, algorithms, subject_claim, tenant_claim,
-                 required_claims, tenant_count, enabled, created_at, updated_at]
+                 required_claims, tenant_count, enabled, require_certificate_binding, client_certificate_authorities,
+                 client_certificate_authority_info, created_at, updated_at]
       properties:
         id: {$ref: '#/components/schemas/ID'}
         name: {$ref: '#/components/schemas/Name'}
@@ -5999,6 +6030,15 @@ components:
           additionalProperties: {type: string, minLength: 1, maxLength: 255}
         tenant_count: {type: integer, minimum: 0, description: Number of tenants in the list.}
         enabled: {type: boolean}
+        require_certificate_binding:
+          type: boolean
+          description: A token of this registration without a certificate binding (cnf.x5t#S256) is refused.
+        client_certificate_authorities: {$ref: '#/components/schemas/ClientCertificateAuthorities'}
+        client_certificate_authority_info:
+          type: array
+          maxItems: 8
+          description: The authorities of the bundle, in its order. Read-only.
+          items: {$ref: '#/components/schemas/ClientCertificateAuthorityInfo'}
         created_at: {type: string, format: date-time}
         updated_at: {type: string, format: date-time}
     PlatformIssuerCreate:
@@ -6016,6 +6056,8 @@ components:
         tenant_claim: {$ref: '#/components/schemas/ClaimName'}
         required_claims: {type: object, maxProperties: 16, additionalProperties: {type: string, minLength: 1, maxLength: 255}}
         enabled: {type: boolean, default: true, description: A disabled registration refuses every token. Omitted means true.}
+        require_certificate_binding: {type: boolean, default: false, description: 'Refuse tokens without a certificate binding; needs at least one client certificate authority. Omitted means false.'}
+        client_certificate_authorities: {$ref: '#/components/schemas/ClientCertificateAuthorities'}
     PlatformIssuerUpdate:
       type: object
       additionalProperties: false
@@ -6030,6 +6072,8 @@ components:
         tenant_claim: {$ref: '#/components/schemas/ClaimName'}
         required_claims: {type: object, maxProperties: 16, additionalProperties: {type: string, minLength: 1, maxLength: 255}}
         enabled: {type: boolean}
+        require_certificate_binding: {type: boolean}
+        client_certificate_authorities: {$ref: '#/components/schemas/ClientCertificateAuthorities'}
     PlatformIssuerTenant:
       type: object
       additionalProperties: false
@@ -6054,7 +6098,8 @@ components:
       type: object
       additionalProperties: false
       description: What a tenant sees of a platform-level registration that lists it.
-      required: [id, name, description, issuer, audience, subject_claim, tenant_claim, claim_value, enabled]
+      required: [id, name, description, issuer, audience, subject_claim, tenant_claim, claim_value, enabled,
+                 require_certificate_binding]
       properties:
         id: {$ref: '#/components/schemas/ID'}
         name: {$ref: '#/components/schemas/Name'}
@@ -6065,6 +6110,7 @@ components:
         tenant_claim: {$ref: '#/components/schemas/ClaimName'}
         claim_value: {type: string, description: The claim value that designates this tenant.}
         enabled: {type: boolean}
+        require_certificate_binding: {type: boolean, description: 'Tokens of this registration without a certificate binding are refused.'}
     IssuerRef:
       type: object
       additionalProperties: false

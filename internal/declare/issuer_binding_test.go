@@ -122,7 +122,7 @@ func TestIssuerBindingMembers(t *testing.T) {
 				if err != nil {
 					t.Fatalf("the exported document does not parse: %v", err)
 				}
-				if got := actions(diff(t, state(true, two), k.target, back)); len(got) != 0 {
+				if got := changesOf(diff(t, state(true, two), k.target, back)); len(got) != 0 {
 					t.Errorf("an exported document plans %v", got)
 				}
 				none, err := declare.Export(ctx(t), state(false, "").client(), k.target)
@@ -147,7 +147,7 @@ func TestIssuerBindingMembers(t *testing.T) {
 					{"the bundle emptied", state(false, two), "    client_certificate_authorities: \"\"\n", []string{"client_certificate_authorities"}},
 				} {
 					p := diff(t, c.from, k.target, k.doc(t, c.body))
-					got := actions(p)
+					got := changesOf(p)
 					if len(got) != 1 || !strings.HasPrefix(got[0], "update "+k.resource) {
 						t.Errorf("%s: the plan %v, want one update of %s", c.what, got, k.resource)
 						continue
@@ -178,7 +178,7 @@ func TestIssuerBindingMembers(t *testing.T) {
 				for name, spelling := range map[string]string{"CRLF": crlf, "blank lines": spaced} {
 					raw, _ := json.Marshal(spelling)
 					text := "    client_certificate_authorities: " + string(raw) + "\n"
-					if got := actions(diff(t, state(false, two), k.target, k.doc(t, text))); len(got) != 0 {
+					if got := changesOf(diff(t, state(false, two), k.target, k.doc(t, text))); len(got) != 0 {
 						t.Errorf("%s: the plan %v, want none (the plan compares canonical forms)", name, got)
 					}
 				}
@@ -186,11 +186,11 @@ func TestIssuerBindingMembers(t *testing.T) {
 
 			t.Run("omitted means not managed", func(t *testing.T) {
 				f := state(true, two)
-				if got := actions(diff(t, f, k.target, k.doc(t, ""))); len(got) != 0 {
+				if got := changesOf(diff(t, f, k.target, k.doc(t, ""))); len(got) != 0 {
 					t.Errorf("a document without the members plans %v against a registration that has them", got)
 				}
 				// one member omitted, the other managed
-				if got := actions(diff(t, f, k.target, k.doc(t, "    require_certificate_binding: true\n"))); len(got) != 0 {
+				if got := changesOf(diff(t, f, k.target, k.doc(t, "    require_certificate_binding: true\n"))); len(got) != 0 {
 					t.Errorf("the flag as it is, the bundle omitted: %v", got)
 				}
 			})
@@ -262,4 +262,16 @@ func marshalHeader(target declare.Target) []byte {
 		return []byte("pandokos: v1\nkind: platform\nplatform_issuers:\n  - name: shared-idp\n    issuer: https://shared.example.test\n    audience: pandokos\n    tenant_claim: org\n")
 	}
 	return []byte("pandokos: v1\nkind: tenant\ntoken_issuers:\n  - name: corp-idp\n    issuer: https://idp.example.test\n    audience: pandokos-acme\n")
+}
+
+// changesOf is the actions of a plan without the lines for what the state holds and the small document leaves
+// out: those say nothing about the two members.
+func changesOf(p declare.Plan) []string {
+	var out []string
+	for _, a := range actions(p) {
+		if !strings.HasPrefix(a, "not in document") {
+			out = append(out, a)
+		}
+	}
+	return out
 }

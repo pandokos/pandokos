@@ -125,6 +125,39 @@
       "pattern": "^[A-Za-z0-9_.:/-]{1,64}$",
       "type": "string"
     },
+    "ClientCertificateAuthorities": {
+      "description": "PEM bundle of at most 65536 bytes with zero to eight certificate authorities. The client certificate of a certificate-bound token (RFC 8705) of this registration must chain to one of them; an empty bundle trusts none. Each block is one X.509 certificate of an authority; nothing but CERTIFICATE blocks is accepted. Returned in a canonical form.",
+      "type": "string"
+    },
+    "ClientCertificateAuthorityInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "not_after": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "not_before": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "sha256": {
+          "description": "SHA-256 of the certificate in DER, hexadecimal.",
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "subject": {
+          "description": "The subject of the authority",
+          "type": "string"
+        }
+      },
+      "required": [
+        "subject",
+        "sha256",
+        "not_before",
+        "not_after"
+      ],
+      "type": "object"
+    },
     "Credential": {
       "additionalProperties": false,
       "properties": {
@@ -1059,6 +1092,10 @@
         "name": {
           "$ref": "#/$defs/Name"
         },
+        "require_certificate_binding": {
+          "description": "Tokens of this registration without a certificate binding are refused.",
+          "type": "boolean"
+        },
         "subject_claim": {
           "$ref": "#/$defs/ClaimName"
         },
@@ -1075,7 +1112,8 @@
         "subject_claim",
         "tenant_claim",
         "claim_value",
-        "enabled"
+        "enabled",
+        "require_certificate_binding"
       ],
       "type": "object"
     },
@@ -1284,6 +1322,17 @@
           "minLength": 1,
           "type": "string"
         },
+        "client_certificate_authorities": {
+          "$ref": "#/$defs/ClientCertificateAuthorities"
+        },
+        "client_certificate_authority_info": {
+          "description": "The authorities of the bundle, in its order. Read-only.",
+          "items": {
+            "$ref": "#/$defs/ClientCertificateAuthorityInfo"
+          },
+          "maxItems": 8,
+          "type": "array"
+        },
         "created_at": {
           "format": "date-time",
           "type": "string"
@@ -1308,6 +1357,10 @@
         },
         "name": {
           "$ref": "#/$defs/Name"
+        },
+        "require_certificate_binding": {
+          "description": "A token of this registration without a certificate binding (cnf.x5t#S256) is refused.",
+          "type": "boolean"
         },
         "required_claims": {
           "additionalProperties": {
@@ -1342,6 +1395,9 @@
         "subject_claim",
         "required_claims",
         "enabled",
+        "require_certificate_binding",
+        "client_certificate_authorities",
+        "client_certificate_authority_info",
         "created_at",
         "updated_at"
       ],

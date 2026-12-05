@@ -96,7 +96,7 @@ func (s *server) ListTokenIssuers(ctx context.Context, in adminapi.ListTokenIssu
 // CreateTokenIssuer: Register a trusted token issuer
 func (s *server) CreateTokenIssuer(ctx context.Context, in adminapi.CreateTokenIssuerInput) (*adminapi.TokenIssuer, error) {
 	v := tokenCreateValues(in.Body)
-	if err := patchOfCreate(v).validate(); err != nil {
+	if err := v.checked(); err != nil {
 		return nil, err
 	}
 	var out adminapi.TokenIssuer
@@ -104,6 +104,7 @@ func (s *server) CreateTokenIssuer(ctx context.Context, in adminapi.CreateTokenI
 		row, err := q.CreateTrustedIssuer(ctx, queries.CreateTrustedIssuerParams{
 			TenantID: tid.String(), Name: v.Name, Description: v.Description, Issuer: v.Issuer, Audience: v.Audience, JwksUri: v.JwksURI,
 			Algorithms: v.Algorithms, SubjectClaim: v.SubjectClaim, RequiredClaims: claimsText(v.RequiredClaims), Enabled: v.Enabled,
+			RequireCertificateBinding: v.RequireBinding, ClientCertificateAuthorities: v.Authorities,
 		})
 		if err != nil {
 			return err
@@ -152,6 +153,9 @@ func (s *server) UpdateTokenIssuer(ctx context.Context, in adminapi.UpdateTokenI
 		if err != nil {
 			return err
 		}
+		if err := bindingRule(patch.resultingBinding(tiRow(cur).values())); err != nil {
+			return err
+		}
 		change, detail := patch.diff(tiRow(cur).values())
 		if detail == nil {
 			out = tiRow(cur).out()
@@ -165,6 +169,7 @@ func (s *server) UpdateTokenIssuer(ctx context.Context, in adminapi.UpdateTokenI
 		row, err := q.UpdateTrustedIssuer(ctx, queries.UpdateTrustedIssuerParams{
 			ID: cur.ID, Name: change.Name, Description: change.Description, Issuer: change.Issuer, Audience: change.Audience, JwksUri: change.JwksURI,
 			Algorithms: derefStrings(change.Algorithms), SubjectClaim: change.SubjectClaim, RequiredClaims: claimsPtr(change.RequiredClaims), Enabled: change.Enabled,
+			RequireCertificateBinding: change.RequireBinding, ClientCertificateAuthorities: change.Authorities,
 		})
 		if err != nil {
 			return err

@@ -176,6 +176,10 @@ type PlatformIssuer struct {
 	RequiredClaims *map[string]string `yaml:"required_claims,omitempty"`
 	Enabled        *bool              `yaml:"enabled,omitempty"`
 	Tenants        []IssuerTenant     `yaml:"tenants,omitempty"`
+	// RequireCertificateBinding and ClientCertificateAuthorities are the two members of sprint 8.4: omitted is
+	// not managed, an empty bundle empties it; the plan compares the canonical forms.
+	RequireCertificateBinding    *bool   `yaml:"require_certificate_binding,omitempty"`
+	ClientCertificateAuthorities *string `yaml:"client_certificate_authorities,omitempty"`
 }
 
 // IssuerTenant lists a tenant, by name, on a platform-level issuer. Natural key: tenant.
@@ -196,6 +200,9 @@ type TokenIssuer struct {
 	SubjectClaim   string             `yaml:"subject_claim,omitempty"`
 	RequiredClaims *map[string]string `yaml:"required_claims,omitempty"`
 	Enabled        *bool              `yaml:"enabled,omitempty"`
+	// See PlatformIssuer.
+	RequireCertificateBinding    *bool   `yaml:"require_certificate_binding,omitempty"`
+	ClientCertificateAuthorities *string `yaml:"client_certificate_authorities,omitempty"`
 }
 
 // SubjectMapping maps the subject of a token of an issuer to a service account of the tenant.

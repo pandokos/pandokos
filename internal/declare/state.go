@@ -386,7 +386,8 @@ func (s *tenantState) document() *Document {
 	slices.SortFunc(d.PriceLists, func(a, b PriceList) int { return cmp.Compare(a.Currency, b.Currency) })
 	for _, i := range s.tokenIssuers {
 		d.TokenIssuers = append(d.TokenIssuers, TokenIssuer{Name: i.Name, Description: i.Description, Issuer: i.Issuer, Audience: i.Audience, JWKSURI: ptr(i.JwksUri),
-			Algorithms: nonEmptyStrings(sorted(i.Algorithms)), SubjectClaim: i.SubjectClaim, RequiredClaims: ptr(nonNilClaims(i.RequiredClaims)), Enabled: ptr(i.Enabled)})
+			Algorithms: nonEmptyStrings(sorted(i.Algorithms)), SubjectClaim: i.SubjectClaim, RequiredClaims: ptr(nonNilClaims(i.RequiredClaims)), Enabled: ptr(i.Enabled),
+			RequireCertificateBinding: bindingFlag(i.RequireCertificateBinding, i.ClientCertificateAuthorities), ClientCertificateAuthorities: bindingBundle(i.RequireCertificateBinding, i.ClientCertificateAuthorities)})
 	}
 	slices.SortFunc(d.TokenIssuers, func(a, b TokenIssuer) int { return cmp.Compare(a.Name, b.Name) })
 	for _, m := range s.mappings {
@@ -616,7 +617,8 @@ func (s *platformState) document() *Document {
 	slices.SortFunc(d.Tenants, func(a, b PlatformTenant) int { return cmp.Compare(a.Name, b.Name) })
 	for _, i := range s.issuers {
 		pi := PlatformIssuer{Name: i.Name, Description: i.Description, Issuer: i.Issuer, Audience: i.Audience, JWKSURI: ptr(i.JwksUri), Algorithms: nonEmptyStrings(sorted(i.Algorithms)),
-			SubjectClaim: i.SubjectClaim, TenantClaim: i.TenantClaim, RequiredClaims: ptr(nonNilClaims(i.RequiredClaims)), Enabled: ptr(i.Enabled)}
+			SubjectClaim: i.SubjectClaim, TenantClaim: i.TenantClaim, RequiredClaims: ptr(nonNilClaims(i.RequiredClaims)), Enabled: ptr(i.Enabled),
+			RequireCertificateBinding: bindingFlag(i.RequireCertificateBinding, i.ClientCertificateAuthorities), ClientCertificateAuthorities: bindingBundle(i.RequireCertificateBinding, i.ClientCertificateAuthorities)}
 		for _, t := range s.listed[i.ID] {
 			it := IssuerTenant{Tenant: t.TenantName}
 			if t.ClaimValue != t.TenantID {
@@ -665,4 +667,20 @@ func (d *Document) YAML() ([]byte, error) {
 		b.WriteString("# " + strings.ReplaceAll(n, "\n", " ") + "\n")
 	}
 	return b.Bytes(), nil
+}
+
+// An export writes the two members of a registration only when it uses them: a registration that does not
+// require binding and has no authority exports neither (omitted is not managed, and plans nothing).
+func bindingFlag(require bool, bundle string) *bool {
+	if !require && bundle == "" {
+		return nil
+	}
+	return ptr(require)
+}
+
+func bindingBundle(require bool, bundle string) *string {
+	if !require && bundle == "" {
+		return nil
+	}
+	return ptr(bundle)
 }

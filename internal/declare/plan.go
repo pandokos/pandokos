@@ -515,7 +515,8 @@ func (p *planner) platformIssuers(st *platformState, doc *Document, tenantByName
 		if !ok {
 			p.create(res, func(ctx context.Context, c *adminapi.Client) error {
 				made, err := c.CreatePlatformIssuer(ctx, adminapi.CreatePlatformIssuerInput{Body: adminapi.PlatformIssuerCreate{Name: d.Name, Description: d.Description, Issuer: d.Issuer,
-					Audience: d.Audience, JwksUri: deref(d.JWKSURI), Algorithms: d.Algorithms, SubjectClaim: d.SubjectClaim, TenantClaim: d.TenantClaim, RequiredClaims: deref(d.RequiredClaims), Enabled: deref(d.Enabled)}})
+					Audience: d.Audience, JwksUri: deref(d.JWKSURI), Algorithms: d.Algorithms, SubjectClaim: d.SubjectClaim, TenantClaim: d.TenantClaim, RequiredClaims: deref(d.RequiredClaims), Enabled: deref(d.Enabled),
+					RequireCertificateBinding: deref(d.RequireCertificateBinding), ClientCertificateAuthorities: canonicalDeref(d.ClientCertificateAuthorities)}})
 				if err != nil {
 					return err
 				}
@@ -560,6 +561,14 @@ func (p *planner) platformIssuers(st *platformState, doc *Document, tenantByName
 			if d.Enabled != nil && *d.Enabled != cur.Enabled {
 				body.Enabled = adminapi.Some(*d.Enabled)
 				changed = append(changed, "enabled")
+			}
+			if d.RequireCertificateBinding != nil && *d.RequireCertificateBinding != cur.RequireCertificateBinding {
+				body.RequireCertificateBinding = adminapi.Some(*d.RequireCertificateBinding)
+				changed = append(changed, "require_certificate_binding")
+			}
+			if d.ClientCertificateAuthorities != nil && canonicalBundle(*d.ClientCertificateAuthorities) != cur.ClientCertificateAuthorities {
+				body.ClientCertificateAuthorities = adminapi.Some(canonicalBundle(*d.ClientCertificateAuthorities))
+				changed = append(changed, "client_certificate_authorities")
 			}
 			if len(changed) > 0 {
 				id := cur.ID
@@ -985,7 +994,8 @@ func (p *planner) tokenIssuers(st *tenantState, id string, doc *Document) {
 		if !ok {
 			p.create(res, func(ctx context.Context, c *adminapi.Client) error {
 				made, err := c.CreateTokenIssuer(ctx, adminapi.CreateTokenIssuerInput{Tenant: id, Body: adminapi.TokenIssuerCreate{Name: d.Name, Description: d.Description, Issuer: d.Issuer,
-					Audience: d.Audience, JwksUri: deref(d.JWKSURI), Algorithms: d.Algorithms, SubjectClaim: d.SubjectClaim, RequiredClaims: deref(d.RequiredClaims), Enabled: deref(d.Enabled)}})
+					Audience: d.Audience, JwksUri: deref(d.JWKSURI), Algorithms: d.Algorithms, SubjectClaim: d.SubjectClaim, RequiredClaims: deref(d.RequiredClaims), Enabled: deref(d.Enabled),
+					RequireCertificateBinding: deref(d.RequireCertificateBinding), ClientCertificateAuthorities: canonicalDeref(d.ClientCertificateAuthorities)}})
 				if err != nil {
 					return err
 				}
@@ -1027,6 +1037,14 @@ func (p *planner) tokenIssuers(st *tenantState, id string, doc *Document) {
 		if d.Enabled != nil && *d.Enabled != cur.Enabled {
 			body.Enabled = adminapi.Some(*d.Enabled)
 			changed = append(changed, "enabled")
+		}
+		if d.RequireCertificateBinding != nil && *d.RequireCertificateBinding != cur.RequireCertificateBinding {
+			body.RequireCertificateBinding = adminapi.Some(*d.RequireCertificateBinding)
+			changed = append(changed, "require_certificate_binding")
+		}
+		if d.ClientCertificateAuthorities != nil && canonicalBundle(*d.ClientCertificateAuthorities) != cur.ClientCertificateAuthorities {
+			body.ClientCertificateAuthorities = adminapi.Some(canonicalBundle(*d.ClientCertificateAuthorities))
+			changed = append(changed, "client_certificate_authorities")
 		}
 		if len(changed) > 0 {
 			iid := cur.ID
@@ -1277,3 +1295,11 @@ func deref[T any](p *T) T {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// canonicalDeref is the canonical bundle of an optional one, "" when absent.
+func canonicalDeref(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return canonicalBundle(*p)
+}
