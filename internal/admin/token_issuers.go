@@ -5,6 +5,7 @@ import (
 
 	"github.com/pandokos/pandokos/internal/adminapi"
 	"github.com/pandokos/pandokos/internal/audit"
+	"github.com/pandokos/pandokos/internal/authn"
 	"github.com/pandokos/pandokos/internal/authz"
 	"github.com/pandokos/pandokos/internal/store"
 	"github.com/pandokos/pandokos/internal/store/queries"
@@ -161,7 +162,7 @@ func (s *server) UpdateTokenIssuer(ctx context.Context, in adminapi.UpdateTokenI
 			out = tiRow(cur).out()
 			return nil
 		}
-		if changesTrust(change) {
+		if changesTrust(change, tiRow(cur).values()) {
 			if err := s.guardMappedAccounts(ctx, q, tid, cur.ID); err != nil {
 				return err
 			}
@@ -188,11 +189,31 @@ func (s *server) UpdateTokenIssuer(ctx context.Context, in adminapi.UpdateTokenI
 
 // changesTrust reports whether a change of a trusted issuer decides which tokens it accepts: the
 // issuer, the audience, the key set, the algorithms, the subject claim and the required claims, or
-// enabling it. Whoever controls these controls the tokens that act as the mapped service accounts,
-// so the change is a grant (sprint 4.3, section 5.4). Name, description and disabling are not.
-func changesTrust(c issuerPatch) bool {
+// enabling it, and the certificate binding: turning the requirement off, or adding an authority that the
+// stored bundle does not hold. Whoever controls these controls the tokens that act as the mapped service
+// accounts, so the change is a grant (sprint 4.3, section 5.4). Name, description, disabling, requiring the
+// binding and removing authorities only tighten, and are not. cur is the stored row; c is the diff.
+func changesTrust(c issuerPatch, cur issuerValues) bool {
 	return c.Issuer != nil || c.Audience != nil || c.JwksURI != nil || c.Algorithms != nil ||
-		c.SubjectClaim != nil || c.RequiredClaims != nil || (c.Enabled != nil && *c.Enabled)
+		c.SubjectClaim != nil || c.RequiredClaims != nil || (c.Enabled != nil && *c.Enabled) ||
+		(c.RequireBinding != nil && !*c.RequireBinding) ||
+		(c.Authorities != nil && addsAuthority(cur.Authorities, *c.Authorities))
+}
+
+// addsAuthority reports whether the new bundle holds a certificate that the old one does not, by DER.
+func addsAuthority(oldBundle, newBundle string) bool {
+	have := map[string]bool{}
+	old, _ := authn.LoadAuthorities(oldBundle)
+	for _, c := range old {
+		have[string(c.Raw)] = true
+	}
+	added, _ := authn.LoadAuthorities(newBundle)
+	for _, c := range added {
+		if !have[string(c.Raw)] {
+			return true
+		}
+	}
+	return false
 }
 
 // guardMappedAccounts applies the guard to the service accounts that subjects of the trusted issuer

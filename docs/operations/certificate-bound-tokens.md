@@ -103,6 +103,8 @@ The permission is the issuer's own write permission (`token_issuer:write`, or `p
 permission. A change of either member is audited as `token_issuer.update` or `platform_issuer.update` with the member
 names and the SHA-256 fingerprints of the authorities, and takes effect within `cache.principal_ttl`.
 
+Loosening the binding (`require_certificate_binding` set to `false`) or adding an authority to a tenant-bound issuer is a trust change like the others: the caller must hold the permissions of the service accounts mapped to the issuer. Requiring the binding and removing authorities are not.
+
 ## 4. What is checked on each request
 
 A token is validated as in [the tokens guide](tokens.md#4-what-is-checked-in-order), steps 1 to 14. Binding is step 15,

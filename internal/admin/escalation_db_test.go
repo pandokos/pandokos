@@ -380,6 +380,41 @@ func TestNoEscalationCredentials(t *testing.T) {
 			t.Errorf("enabling an issuer mapped to a weaker account: %d %s", r.Status, r.Body)
 		}
 	})
+	t.Run("updateTokenIssuer certificate binding", func(t *testing.T) {
+		im := g.issuerManager(t)
+		caA, caB := newCA(t, 24*time.Hour), newCA(t, 24*time.Hour)
+		issuer := w.api.SeedTokenIssuer(t, w.tenant.ID)
+		w.api.SeedSubjectMapping(t, w.tenant.ID, issuer, g.strongSA)
+		path := w.tp("/token-issuers/" + issuer)
+		// The owner holds everything: it sets the bound state the weaker caller then changes.
+		if r := w.owner.Do(t, "PATCH", path, map[string]any{"require_certificate_binding": true, "client_certificate_authorities": caA}, nil); r.Status != 200 {
+			t.Fatalf("binding the issuer: %d %s", r.Status, r.Body)
+		}
+		// Loosening: the requirement off, or an authority added.
+		escalation(t, "turning off the binding of an issuer mapped to a stronger account", im.Do(t, "PATCH", path, map[string]any{"require_certificate_binding": false}, nil))
+		escalation(t, "adding an authority to an issuer mapped to a stronger account", im.Do(t, "PATCH", path, map[string]any{"client_certificate_authorities": caA + caB}, nil))
+		escalation(t, "replacing the authority of an issuer mapped to a stronger account", im.Do(t, "PATCH", path, map[string]any{"client_certificate_authorities": caB}, nil))
+		// Tightening: nothing is accepted that was not.
+		if r := w.owner.Do(t, "PATCH", path, map[string]any{"client_certificate_authorities": caA + caB}, nil); r.Status != 200 {
+			t.Fatalf("two authorities: %d %s", r.Status, r.Body)
+		}
+		if r := im.Do(t, "PATCH", path, map[string]any{"client_certificate_authorities": caA}, nil); r.Status != 200 {
+			t.Errorf("removing an authority of an issuer mapped to a stronger account: %d %s", r.Status, r.Body)
+		}
+		if r := w.owner.Do(t, "PATCH", path, map[string]any{"require_certificate_binding": false, "client_certificate_authorities": ""}, nil); r.Status != 200 {
+			t.Fatalf("unbinding: %d %s", r.Status, r.Body)
+		}
+		if r := im.Do(t, "PATCH", path, map[string]any{"require_certificate_binding": true, "client_certificate_authorities": caA}, nil); r.Status == 200 {
+			// Adding an authority is a grant even together with requiring the binding.
+			t.Errorf("binding with a new authority on an issuer mapped to a stronger account was allowed")
+		}
+		if r := w.owner.Do(t, "PATCH", path, map[string]any{"client_certificate_authorities": caA}, nil); r.Status != 200 {
+			t.Fatalf("one authority: %d %s", r.Status, r.Body)
+		}
+		if r := im.Do(t, "PATCH", path, map[string]any{"require_certificate_binding": true}, nil); r.Status != 200 {
+			t.Errorf("requiring the binding of an issuer mapped to a stronger account: %d %s", r.Status, r.Body)
+		}
+	})
 	t.Run("the containment operations work on a stronger identity", func(t *testing.T) {
 		issuer := w.api.SeedTokenIssuer(t, w.tenant.ID)
 		mapping := w.api.SeedSubjectMapping(t, w.tenant.ID, issuer, g.strongSA)
