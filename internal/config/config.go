@@ -59,6 +59,8 @@ type Config struct {
 	Events      Events      `yaml:"events"`
 
 	TenantDeletion TenantDeletion `yaml:"tenant_deletion"`
+
+	Tenancy Tenancy `yaml:"tenancy"`
 }
 
 // Reports configures the usage rollup that the worker keeps (ADR 0064). Only serve reads and
@@ -198,8 +200,20 @@ type ListenerTLS struct {
 	CertFile   string `yaml:"cert_file"`
 	KeyFile    string `yaml:"key_file"`
 	MinVersion string `yaml:"min_version"`
+	// ClientCAFile and ClientMaxLifetime are read on the inference listener only (sprint 8.3, section
+	// 5.9): the authorities of client certificates and the longest validity such a certificate may have.
+	ClientCAFile      string   `yaml:"client_ca_file"`
+	ClientMaxLifetime Duration `yaml:"client_max_lifetime"`
 
 	Certificate *tls.Certificate `yaml:"-"` // filled by Load when the purpose is serve and both files are set
+	// ClientCAs holds the authorities of ClientCAFile, filled by Load when the purpose is serve (sprint 8.3,
+	// section 5.9); nil: the listener requests no client certificate.
+	ClientCAs *x509.CertPool `yaml:"-"`
+	// ClientCANotAfter is the earliest expiry among the authorities of ClientCAs (zero: none), for the
+	// warning of the start.
+	ClientCANotAfter time.Time `yaml:"-"`
+	// ClientCACount is the number of authorities of ClientCAs.
+	ClientCACount int `yaml:"-"`
 }
 
 // Cache configures the caches of the gateway.
@@ -558,4 +572,11 @@ func Defaults() *Config {
 			Owner:          DatabaseOwner{User: "pandokos_owner"},
 		},
 	}
+}
+
+// Tenancy configures the tier of the cell (sprint 8.3, section 5.1): the one tenant it serves and its
+// name. Both are read by serve, config check and tenant-move.
+type Tenancy struct {
+	PinnedTenant string `yaml:"pinned_tenant"`
+	CellName     string `yaml:"cell_name"`
 }

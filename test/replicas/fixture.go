@@ -43,6 +43,10 @@ func CommonEnv(extra ...string) []string {
 		"PANDOKOS_SHUTDOWN_DRAIN_TIMEOUT=10s",
 		"PANDOKOS_TELEMETRY_METRICS_PROMETHEUS=true",
 		"PANDOKOS_LIMITS_DEFAULT_OUTPUT_TOKENS=100",
+		// A reservation that waits more than this for the counter store is refused (on_store_failure refuse)
+		// and answers 503: 1 s, not the 100 ms of the default, so that a host loaded by other suites does not
+		// fail the tests that are not about the store; the tests that are set their own wait after this.
+		"PANDOKOS_LIMITS_STORE_VALKEY_TIMEOUT=1s",
 		"PANDOKOS_EVENTS_WEBHOOK_PRIVATE_HOSTS=localhost",
 	}, extra...)
 }

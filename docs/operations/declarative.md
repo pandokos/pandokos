@@ -29,6 +29,7 @@ computed states). Rates and amounts are decimal strings and are never converted.
 | | `price_overrides` | `provider`, `model`, `valid_from` | `note`, `currency`, `rates` |
 | | `platform_limits` | `tenant` (a name, or `default`), `provider`, `model`, `metric`, `currency` | `limit` or `amount`, `enforce`, `thresholds` |
 | | `platform_issuers` | `name` | `description`, `issuer`, `audience`, `jwks_uri`, `algorithms`, `subject_claim`, `tenant_claim`, `required_claims`, `enabled`, `tenants` (each `tenant`, a name, and `claim_value`) |
+| | `certificate_scopes` | `kind` (`uri` or `dns`), `pattern` | `tenant` (a name; a scope of another tenant is a `conflict`), `description`, `enabled`. A scope is created and its description and state updated; its tenant, kind and pattern never change |
 | | `tenants` | `name` | `external_reference`. This section **never creates a tenant**: a name that does not exist is a `conflict`, and the reference is the one member the platform sets |
 | `tenant` | `settings` | none | `time_zone`, `active_currency`, `metadata_keys` |
 | | `model_restriction` | none | `models` (`provider/model` references) |
@@ -39,6 +40,7 @@ computed states). Rates and amounts are decimal strings and are never converted.
 | | `price_lists[].versions` | `provider`, `model`, `valid_from` | `note`, `rates` (`category`, `threshold`, `rate`) |
 | | `token_issuers` | `name` | `description`, `issuer`, `audience`, `jwks_uri`, `algorithms`, `subject_claim`, `required_claims`, `enabled` |
 | | `subject_mappings` | `issuer` (`scope`, `name`), `subject` | `service_account` (a name), `description` |
+| | `certificate_mappings` | `scope` (`kind`, `pattern`), `identity` | `service_account` (a name), `description`. A mapping is created, never changed: a different service account or description is a `conflict`; the scope is the one the platform gave the tenant, and the identity must be covered by it |
 | | `event_destinations` | `name` | `description`, `url`, `event_types`, `enabled` |
 
 In `limits` the `subject` is `tenant`, `service_account: <name>`, `key: <key ID>` (the public key ID) or a
@@ -52,7 +54,7 @@ A document may hold only the sections it cares about; a section that is absent m
 **What is never in a document, and never exported:** a secret, a key, a credential, a person (member,
 user, session), a usage figure, an ID that is not portable. The signing secret of a destination is one of
 those: a document that holds a `secret` or a `signing_secret` is refused (exit 2). Platform-level issuers with
-their tenants, tenant token issuers, subject mappings, destinations and the external reference of a tenant are
+their tenants, tenant token issuers, subject mappings, certificate scopes (the platform's) and certificate mappings (the tenant's), destinations and the external reference of a tenant are
 in the document; members, credentials and keys never will be. `apply` never creates a tenant, never deletes and
 never rotates a secret.
 

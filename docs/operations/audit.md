@@ -127,6 +127,20 @@ deletes rows through a function of the database that alone sets the switch `appe
 ([database guide](database.md#20-grants-of-migration-0015)). Removal is for good: export and keep the
 log first when it must be kept. The setting is installation-wide, not per tenant.
 
+## 6b. A tenant that moved between cells
+
+When a tenant is [moved](tenant-move.md) the tenant's chain is copied as it is: its hash covers the tenant and the row,
+not the installation, so a head you kept before the move still verifies after it, from the same anchor. The first row
+written at the destination is `tenant.move_in`, the next link of the chain. Each platform log is its own and is not
+moved; it records its side with the manifest digest and the cell names: `tenant.export_for_move` and `tenant.move_out`
+at the source, `tenant.move_in` at the destination. The re-wrap of the data keys rewrites the manifest and so changes
+its digest, so the rows of the two moves carry both: `manifest_sha256`, the manifest they read, and
+`source_manifest_sha256`, the manifest as it was exported, which is the `manifest_sha256` of `tenant.export_for_move`.
+Match the logs of the two cells by `source_manifest_sha256` (`tenant.move_in` writes it in the tenant's own log too). After the release the source holds no row of the tenant's log; the
+rows it wrote after the export are in the bundle's `tail`. Certificate mappings and the failures of a certificate that
+reached a tenant are in the tenant's log too (`certificate_mapping.create`, `certificate_mapping.delete`, `auth.failure`
+on `certificate_scope`), and the scopes in the platform's log ([mutual TLS guide](mutual-tls.md)).
+
 ## 7. Anchoring the head elsewhere
 
 The chain is held in the database it protects. Whoever can write the tables can recompute every hash and

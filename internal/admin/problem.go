@@ -49,6 +49,9 @@ var problems = map[adminapi.ProblemCode]problemSpec{
 	adminapi.ProblemCodeEscalationRefused: {403, "Escalation refused", "The credential may not give or take a permission it does not hold."},
 	adminapi.ProblemCodeSupportDisabled:   {403, "Support actions disabled", "Support actions are switched off."},
 	adminapi.ProblemCodeRoleInUse:         {409, "Role in use", "The role is still assigned."},
+
+	// Sprint 8.3, section 5.1: a cell pinned to one tenant creates no other.
+	adminapi.ProblemCodeCellPinned: {409, "Cell pinned", "Refused: this cell serves one tenant."},
 }
 
 // The errors of the handlers and of the hooks; the Error hook turns each into a problem.
@@ -64,6 +67,9 @@ var (
 	errEscalation      = errors.New("admin: escalation refused")
 	errSupportDisabled = errors.New("admin: support actions are disabled")
 	errRoleInUse       = errors.New("admin: the role is in use")
+
+	// errCellPinned is createTenant on a cell pinned to one tenant (sprint 8.3).
+	errCellPinned = errors.New("admin: this cell serves one tenant")
 
 	// The errors of the hook for sessions (sprint 4.2, sections 5.3 and 5.7).
 	errCSRF           = errors.New("admin: request rejected as forged")

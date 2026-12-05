@@ -11,7 +11,7 @@ import (
 )
 
 // ciFiles are the values files of deploy/helm/pandokos/ci.
-var ciFiles = []string{"split.yaml", "single.yaml", "ingress.yaml", "transit.yaml", "valkey-sentinel.yaml", "no-policies.yaml"}
+var ciFiles = []string{"split.yaml", "single.yaml", "ingress.yaml", "transit.yaml", "valkey-sentinel.yaml", "no-policies.yaml", "silo.yaml", "mtls.yaml"}
 
 // find returns the object of the kind and name; it fails the test when there is none.
 func find(tb testing.TB, objs []Object, kind, name string) Object {

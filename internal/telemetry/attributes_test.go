@@ -101,7 +101,9 @@ func closedValue(instrument, key, value string, catalogue map[string]bool) bool 
 	case "pandokos.listener":
 		return in(value, []string{"inference", "admin"})
 	case "pandokos.authn.kind":
-		return in(value, []string{"key", "token", "unknown"})
+		return in(value, []string{"key", "token", "certificate", "unknown"})
+	case "pandokos.cell.guard":
+		return in(value, telemetry.CellGuards)
 	case "pandokos.authn.result":
 		return in(value, []string{"ok", "failed", "unavailable"})
 	case "pandokos.jwks.document":
@@ -230,6 +232,9 @@ func TestAttributesAreClosed(t *testing.T) {
 		r.m.ObserveStoreDeferred(res)
 	}
 	r.m.ObserveStoreGeneration()
+	for _, g := range telemetry.CellGuards {
+		r.m.ObserveCellRefusal(g)
+	}
 
 	snap := r.observe(table...)
 	catalogue := map[string]bool{"acme": true, "model-a": true, "model-b": true, "cred-0007": true}

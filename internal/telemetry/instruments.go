@@ -41,6 +41,7 @@ const (
 	nameStoreDeferred   = "pandokos.limits.store.deferred"
 	nameLoadDuration    = "pandokos.limits.load.duration"
 	nameLoadServed      = "pandokos.limits.load.served"
+	nameCellRefusals    = "pandokos.cell.refusals"
 )
 
 // Attribute lists shared by several instruments.
@@ -148,6 +149,9 @@ var catalogue = []InstrumentSpec{
 	spec(nameLoadServed, "C", "{request}", "Load requests a worker took from the queue, by result.", AttrLoadResult),
 	spec("pandokos.limits.workers", "G", "{worker}", "Live workers seen at the last heartbeat."),
 	spec("pandokos.database.schema.versions_ahead", "G", "{version}", "Schema versions the database has beyond the binary's, by the role of the connection.", AttrDatabaseRole),
+
+	spec(nameCellRefusals, "C", "{refusal}", "Tenants refused by the pin of a silo cell, by the place of the pin that refused them.", AttrCellGuard),
+	spec("pandokos.cell.other_tenants", "G", "{tenant}", "Tenants the database holds besides the one this cell is pinned to, at the last run of the check."),
 }
 
 // Catalogue returns the instrument catalogue: the table of the metrics reference.

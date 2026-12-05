@@ -56,6 +56,14 @@ type Options struct {
 	CacheTTL time.Duration // 0: no cache
 	Now      func() time.Time
 	Tokens   TokenOptions // used when Kinds has KindToken
+	// Pin is the tenant a silo cell serves; the zero value is a pool cell (sprint 8.3, section 5.1). A principal
+	// of another tenant is refused as ReasonTenantNotPinned.
+	Pin tenant.Pin
+	// OnPinRefusal, when set, is called with the guard ("authn") each time the pin refuses a principal.
+	OnPinRefusal func(guard string)
+	// CertificateMaxLifetime is listeners.inference.tls.client_max_lifetime: the longest validity a client
+	// certificate may have; 0: no bound (section 5.9).
+	CertificateMaxLifetime time.Duration
 }
 
 // Authenticator turns a presented key into a principal.
@@ -68,6 +76,15 @@ type Authenticator struct {
 	// The caches of the token path (section 5.6); nil without a cache lifetime.
 	regs       *lookupCache[registration]
 	principals *lookupCache[principalEntry]
+
+	// The caches of the certificate path (section 5.10): the scope that covers an identity, and the principal
+	// of a mapping; nil without a cache lifetime or without KindCertificate.
+	certScopes      *lookupCache[scopeEntry]
+	certPrincipals  *lookupCache[certificatePrincipal]
+	certMaxLifetime time.Duration
+
+	pin          tenant.Pin
+	onPinRefusal func(guard string)
 
 	attempts *sync.Map // Attempt -> *atomic.Int64; a pointer, the Authenticator is copied by some callers
 }
@@ -82,13 +99,16 @@ func New(o Options) (*Authenticator, error) {
 	case len(o.Kinds) == 0:
 		return nil, errors.New("authn: at least one kind is required")
 	}
-	a := &Authenticator{db: o.DB, kinds: map[Kind]bool{}, now: o.Now, attempts: new(sync.Map)}
+	a := &Authenticator{db: o.DB, kinds: map[Kind]bool{}, now: o.Now, attempts: new(sync.Map), pin: o.Pin, onPinRefusal: o.OnPinRefusal}
 	if a.now == nil {
 		a.now = time.Now
 	}
 	for _, k := range o.Kinds {
 		if k == KindPlatform && o.DB.Role() != store.RoleAdmin {
 			return nil, errors.New("authn: platform keys need the pool of the admin role")
+		}
+		if k == KindCertificate && o.DB.Role() != store.RoleGateway {
+			return nil, errors.New("authn: certificates need the pool of the gateway role")
 		}
 		if k == KindToken {
 			if err := checkTokens(o); err != nil {
@@ -98,14 +118,36 @@ func New(o Options) (*Authenticator, error) {
 		}
 		a.kinds[k] = true
 	}
+	a.certMaxLifetime = o.CertificateMaxLifetime
 	if o.CacheTTL > 0 {
 		a.cache = newCache(a.now, o.CacheTTL, o.Logger)
 		if a.kinds[KindToken] {
 			a.regs = newLookupCache[registration]("registration", a.now, o.CacheTTL, o.Logger)
 			a.principals = newLookupCache[principalEntry]("token principal", a.now, o.CacheTTL, o.Logger)
 		}
+		if a.kinds[KindCertificate] {
+			a.certScopes = newLookupCache[scopeEntry]("certificate scope", a.now, o.CacheTTL, o.Logger)
+			a.certPrincipals = newLookupCache[certificatePrincipal]("certificate principal", a.now, o.CacheTTL, o.Logger)
+		}
 	}
 	return a, nil
+}
+
+// notPinned is the refusal of a principal of a tenant this cell is not pinned to: a Failure with no tenant, so
+// that the failure recorder writes nothing in that tenant's audit log. It counts the refusal.
+func (a *Authenticator) notPinned() error {
+	if a.onPinRefusal != nil {
+		a.onPinRefusal("authn")
+	}
+	return &Failure{Reason: ReasonTenantNotPinned}
+}
+
+// allows reports whether the pin lets the tenant id through; a refusal is the error to return.
+func (a *Authenticator) allows(id tenant.ID) error {
+	if a.pin.Allows(id) {
+		return nil
+	}
+	return a.notPinned()
 }
 
 func unavailable(err error) error {
@@ -116,6 +158,11 @@ func unavailable(err error) error {
 // that cannot answer is authz.ErrUnavailable. Each call is counted once, by kind, result and reason.
 func (a *Authenticator) Authenticate(ctx context.Context, presented string) (authz.Principal, error) {
 	p, kind, err := a.authenticate(ctx, presented)
+	if err == nil && !p.TenantID.IsZero() {
+		if perr := a.allows(p.TenantID); perr != nil {
+			p, err = authz.Principal{}, perr
+		}
+	}
 	a.count(kind, err)
 	return p, err
 }
@@ -192,6 +239,9 @@ func (a *Authenticator) virtual(ctx context.Context, keyID string, hash [32]byte
 				a.cache.putNegativeAt(keyID, start)
 			}
 			return authz.Principal{}, &Failure{Reason: ReasonUnknownKey, KeyID: keyID}
+		}
+		if err := a.allows(tid); err != nil {
+			return authz.Principal{}, err
 		}
 		var row queries.GetKeyPrincipalRow
 		err = a.db.WithTenant(ctx, tid, func(ctx context.Context, tx store.Tx) error {
@@ -274,6 +324,8 @@ func (a *Authenticator) Invalidate(payload string) {
 	}
 	a.regs.invalidate(payload)
 	a.principals.invalidate(payload)
+	a.certScopes.invalidate(payload)
+	a.certPrincipals.invalidate(payload)
 }
 
 // Flush empties the caches.
@@ -283,4 +335,6 @@ func (a *Authenticator) Flush() {
 	}
 	a.regs.flush("reset")
 	a.principals.flush("reset")
+	a.certScopes.flush("reset")
+	a.certPrincipals.flush("reset")
 }

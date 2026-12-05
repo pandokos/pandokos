@@ -154,6 +154,13 @@ counterStore:
 tls:
   inference:
     secret: ""
+    # The authorities whose client certificates the inference listener accepts: a Secret or a ConfigMap (one of the
+    # two) in the namespace, and the key inside. Needs tls.inference.secret: the handshake must end at the pod.
+    # The file is read at start; changing it is a rolling restart.
+    clientCA:
+      secret: ""
+      configMap: ""
+      key: ca.crt
   admin:
     secret: ""
 

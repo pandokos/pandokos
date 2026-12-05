@@ -74,6 +74,7 @@ chart, and `helm template` fails with `config.<key> is set by the chart` when yo
 | `kek.local` (`secret`, `key`; `unwrapKeys` for replaced versions) or `kek.transit` (token, or AppRole's role ID and secret ID, and a CA) | the key file, or the token files | every role; `kek.perRole.<role>` replaces the common one for a role |
 | `counterStore.password`, `.sentinelPassword`, `.ca` | `password`, `ca.crt` | gateway, worker (and `single`) |
 | `tls.inference`, `tls.admin` | `tls.crt`, `tls.key` (a `kubernetes.io/tls` Secret) | gateway, admin |
+| `tls.inference.clientCA` (`secret` or `configMap`, `key`) | `ca.crt` unless `key` says otherwise: the PEM bundle of the authorities of client certificates | gateway (and `single`) only; needs `tls.inference.secret` |
 | `auth.oidcClientSecret` | `client-secret` | admin |
 | `telemetry.otlpHeaders` | `headers` | every role |
 | `telemetry.scrapeToken` | `token` | every role (it is the health listener's token) |
@@ -265,6 +266,16 @@ derives `auth.public_origin` from the first host of the administration Ingress w
 and keys travel in clear between the ingress and the pod: the [TLS guide](tls.md) says what that costs. Set
 `tls.admin.secret` to serve TLS from the pod.
 
+**Client certificates.** `tls.inference.clientCA.secret` or `.configMap` (exactly one) and `.key` (default `ca.crt`)
+mount the authority bundle read-only next to the listener's own certificate in the gateway pods (and the `single`
+pod, and no other) and set `listeners.inference.tls.client_ca_file`, a key the chart manages. The value schema
+refuses it without `tls.inference.secret`: the handshake must end at the pod, so a certificate cannot pass an
+ingress that ends TLS. The bundle is read at start, so a change of the Secret is a rolling restart like the
+listener's certificate (section 9). A passthrough route is controller-specific (an annotation, an `IngressRouteTCP`, a
+Gateway API `TLSRoute`) or a `Service` of type `LoadBalancer` that sends the TCP connection to the pods: the latter
+needs nothing but `service.inference.type: LoadBalancer`, and the cloud's balancer passes TLS through. The chart's
+Ingress objects stay L7. See the [mutual TLS guide](mutual-tls.md). `ci/mtls.yaml` is the example.
+
 ## 8. Network policies
 
 On by default (`networkPolicy.enabled`). A **CNI that enforces NetworkPolicy is yours**; a cluster that does not enforce
@@ -377,3 +388,20 @@ CI and a developer.
 Every value of the lock is the output of a command, never typed by hand. To move a pin, run the commands of the script's
 header and replace the version and its checksums together, then update this guide, the chart's `kubeVersion` and ADR 0083
 for a change of minor; `TestSupportedKubernetes` and `TestKindInfra` fail until they agree.
+
+## 12. A cell is a release
+
+A [cell](cells.md) is one release of the chart with its own PostgreSQL database, its own counter-store prefix and its
+own key-encryption key. A **silo** is a release whose values set `config.tenancy.pinned_tenant` to the tenant's ID
+(and, if you wish, `config.tenancy.cell_name`); both keys pass through like any other `config` key, and the value
+schema refuses a pin that is not a tenant ID and any unknown key of `tenancy`. `ci/silo.yaml` is the example: the
+database `pandokos_acme`, `limits.store.valkey.key_prefix: pandokos-acme`, the key-encryption key Secret
+`pandokos-kek-acme`, and a placeholder tenant ID that you replace. A pool is the release without the pin.
+
+Install each cell in its own namespace, with its own Secrets, and give each release its own hosts (the
+[bridge](cells.md#5-the-bridge) routes them). The chart renders nothing else for a silo: the same Deployments, Services
+and policies. PostgreSQL privilege roles are cluster-wide, so two releases that use one PostgreSQL cluster share
+those roles and their passwords; a silo that must be separate in the database too has a cluster of its own. A tenant
+arrives in a silo by a [move](tenant-move.md), run with the commands of the image against the two databases, or by
+creating it in the unpinned release first and then setting the pin (see the cells guide, section 4). Until the tenant
+is there the pinned release is ready and empty.

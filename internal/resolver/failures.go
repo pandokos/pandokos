@@ -86,7 +86,11 @@ func (a *FailureAuditor) Record(ctx context.Context, f gateway.AuthFailure) bool
 		return false
 	}
 	key := f.KeyID + "\x00" + f.Reason
-	if f.IssuerID != "" {
+	certificate := f.IssuerScope == "certificate"
+	switch {
+	case certificate:
+		key = "certificate\x00" + f.IssuerID + "\x00" + f.Subject + "\x00" + f.Reason
+	case f.IssuerID != "":
 		key = "token\x00" + f.IssuerID + "\x00" + f.Subject + "\x00" + f.Reason
 	}
 	if !a.allow(key) {
@@ -95,6 +99,9 @@ func (a *FailureAuditor) Record(ctx context.Context, f gateway.AuthFailure) bool
 	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), recordTimeout)
 	defer cancel()
 	err = a.db.WithTenant(wctx, tid, func(ctx context.Context, tx store.Tx) error {
+		if certificate {
+			return audit.RecordCertificateAuthFailure(ctx, tx, f.IssuerID, f.Reason, f.Subject, f.RequestID)
+		}
 		if f.IssuerID != "" {
 			return audit.RecordTokenAuthFailure(ctx, tx, f.IssuerScope, f.IssuerID, f.Reason, f.Subject, f.RequestID)
 		}

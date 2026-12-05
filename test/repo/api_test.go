@@ -215,6 +215,9 @@ func f(c C, id string) { c.Run(ctx, "a" + id) }`,
 						if !ok || !sqlMethods[sel.Sel.Name] || len(call.Args) < 2 {
 							return true
 						}
+						if strings.HasPrefix(rel, "internal/tenantmove/") {
+							return true // the one named exception (sprint 8.3, D-9): its statements are the constants of inventory.go, which T-R119 holds
+						}
 						if !strings.HasPrefix(rel, "internal/store/") {
 							t.Errorf("%s: %s is called outside internal/store", rel, sel.Sel.Name)
 							return true
@@ -649,8 +652,8 @@ func TestOpenAPIDocument(t *testing.T) {
 	}
 	// Sprint 2.2: 64 operations (66 with the two of sprint 3.3), and money is never a JSON number: no schema of the document has a
 	// number type, and a rate is a string with a pattern.
-	if n != 179 {
-		t.Errorf("the document has %d operations, want 179 (35, the 29 of sprint 2.2, the 2 of sprint 3.3, the 18 of sprint 4.1, the 12 of sprint 5.2, the 2 of sprint 5.3, the 7 of sprint 5.4, the 27 of sprint 4.2, the 16 of sprint 4.3, the 12 of sprint 6.2, the 7 of sprint 6.3 and the 12 of sprint 6.4)", n)
+	if n != 189 {
+		t.Errorf("the document has %d operations, want 189 (35, the 29 of sprint 2.2, the 2 of sprint 3.3, the 18 of sprint 4.1, the 12 of sprint 5.2, the 2 of sprint 5.3, the 7 of sprint 5.4, the 27 of sprint 4.2, the 16 of sprint 4.3, the 12 of sprint 6.2, the 7 of sprint 6.3 and the 12 of sprint 6.4 and the 10 of sprint 8.3)", n)
 	}
 	if regexp.MustCompile(`(?m)type:\s*(number|\[[^\]]*number)`).MatchString(raw) || regexp.MustCompile(`format:\s*(float|double)`).MatchString(raw) {
 		t.Error("the document uses a floating-point type: prices travel as decimal strings")

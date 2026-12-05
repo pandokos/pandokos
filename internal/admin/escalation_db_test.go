@@ -110,8 +110,16 @@ func newGrantWorld(t *testing.T) *grantWorld {
 	t.Helper()
 	w := newRW(t)
 	g := &grantWorld{rw: w, strongRole: "strong", spareRole: "strong-spare", weakRole: "weak"}
-	w.role(t, "identity-manager", authz.RoleRead, authz.RoleWrite, authz.RoleDelete, authz.ServiceAccountRead, authz.ServiceAccountWrite, authz.MemberRead, authz.MemberWrite,
-		authz.VirtualKeyRead, authz.VirtualKeyWrite, authz.VirtualKeyRevoke, authz.SubjectMappingRead, authz.SubjectMappingWrite, authz.SubjectMappingDelete)
+	managerPerms := []string{authz.RoleRead, authz.RoleWrite, authz.RoleDelete, authz.ServiceAccountRead, authz.ServiceAccountWrite, authz.MemberRead, authz.MemberWrite,
+		authz.VirtualKeyRead, authz.VirtualKeyWrite, authz.VirtualKeyRevoke, authz.SubjectMappingRead, authz.SubjectMappingWrite, authz.SubjectMappingDelete}
+	// Sprint 8.3: the manager of identities also manages the certificate mappings; until the catalogue has them
+	// the role is what it was, and the test of the closed surface fails on the operations it lacks.
+	for _, p := range []string{authz.CertificateMappingRead, authz.CertificateMappingWrite, authz.CertificateMappingDelete} {
+		if _, ok := authz.Lookup(p); ok {
+			managerPerms = append(managerPerms, p)
+		}
+	}
+	w.role(t, "identity-manager", managerPerms...)
 	w.role(t, g.strongRole, authz.RoleRead, authz.UsageRead)
 	w.role(t, g.spareRole, authz.RoleRead, authz.UsageRead)
 	w.role(t, g.weakRole, authz.RoleRead)
@@ -452,6 +460,13 @@ func TestGrantSurfaceIsClosed(t *testing.T) {
 		"createSubjectMapping": func() *apitest.Response {
 			return k.Do(t, "POST", w.tp("/subject-mappings"), map[string]any{"issuer": map[string]any{"scope": "tenant", "id": w.api.SeedTokenIssuer(t, w.tenant.ID)},
 				"subject": apitest.UniqueName("s"), "service_account_id": g.strongSA}, nil)
+		},
+		// Sprint 8.3: a mapping of a certificate identity to a stronger service account is the same escalation as a
+		// subject mapping, and refused the same way.
+		"createCertificateMapping": func() *apitest.Response {
+			scope, pattern := w.api.SeedCertificateScope(t, w.tenant.ID)
+			return k.Do(t, "POST", w.tp("/certificate-mappings"), map[string]any{"scope_id": scope,
+				"identity": pattern + "sa/" + apitest.UniqueName("c"), "service_account_id": g.strongSA}, nil)
 		},
 		"resetMemberPassword": func() *apitest.Response {
 			return k.Do(t, "POST", w.tp("/members/"+g.strongMember+"/reset-password"), map[string]any{"reason": "t"}, nil)

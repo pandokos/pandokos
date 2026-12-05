@@ -44,6 +44,8 @@ Commands:
   platform-audit list|head|export|verify
   token-issuer list|create|get|update|delete|platform
   subject-mapping list|create|get|delete
+  certificate-scope list|create|get|update|delete
+  certificate-mapping list|create|get|delete|scopes
   platform-issuer list|create|get|update|delete|tenants|add-tenant|remove-tenant
   limit list|create|get|update|delete|platform|events|usage
   platform-limit list|create|get|update|delete
@@ -66,6 +68,9 @@ Commands:
   tenant-export --tenant ID --out DIR [--usage-from T]
                                    Write the tenant's own data to a new directory, through the API
   tenant-export schema             Print the JSON Schema of the export (needs no server)
+  tenant-move export|rewrap|import|verify|release
+                                   Move a suspended tenant to another cell: a bundle directory, then its
+                                   removal at the source; "pandokos tenant-move help" lists the flags
   import-prices [--config FILE] (--file FILE | --embedded) [--dry-run]
                                    Import a price dataset from a file or the embedded snapshot, then exit
   kek generate --out FILE          Write a new key-encryption key to a new file (mode 0600)

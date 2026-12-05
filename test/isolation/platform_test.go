@@ -160,6 +160,12 @@ func TestPlatformSeesNoTenantUsage(t *testing.T) {
 				"outbox_relay_claim":               "TABLE(tenant_id uuid, destination_id uuid)",
 				"outbox_relay_state":               "record",
 				"tenant_outbox_retention":          "record",
+				// Sprint 8.3: the lookup of the scope of a certificate identity (a scope and its tenant, for an
+				// exact identity), the record of a refused certificate and the count of other tenants a pinned
+				// cell asks at start.
+				"certificate_scope_lookup":        "TABLE(scope_id uuid, tenant_id uuid)",
+				"record_certificate_auth_failure": "void",
+				"cell_other_tenants":              "bigint",
 			}
 			got := map[string]string{}
 			for rows.Next() {

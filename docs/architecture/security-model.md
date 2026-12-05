@@ -6,7 +6,9 @@
   [ADR 0018](../adr/0018-supply-chain.md),
   [ADR 0056](../adr/0056-users-memberships-and-sessions-as-principals.md) to
   [ADR 0059](../adr/0059-idempotency-keys.md),
-  [ADR 0074](../adr/0074-threat-model-review-and-continuous-fuzzing.md)
+  [ADR 0074](../adr/0074-threat-model-review-and-continuous-fuzzing.md),
+  [ADR 0084](../adr/0084-the-pin-of-a-silo-cell-and-the-bridge.md) to
+  [ADR 0086](../adr/0086-mutual-tls-authorities-certificate-scopes-and-mappings.md)
 - Identifiers: every boundary (`TB-n`), statement outside the list (`TS-n`) and threat (`TM-nn`)
   has a permanent identifier. Each row names the code that implements its control and the tests
   that fail when the control is removed; the repository test `TestThreatModelTraceability` keeps
@@ -38,6 +40,7 @@ flowchart LR
     gw -- 8 --> otel[OTLP collector]
     gw -- 9 --> counters[(Counter store)]
     platform[Kubelet and scraper] -- 10 --> health[Health listener]
+    workload[Workload with a certificate] -- 11 --> gw
     idp[Identity provider] -- 6 --> gw
     infra[Infrastructure operator] -. 7 .-> gw
     infra -. 7 .-> db
@@ -45,7 +48,10 @@ flowchart LR
 ```
 
 1. **Caller to gateway.** Untrusted. Everything the caller sends is input: path, headers, body,
-   metadata, trace context. Only a verified credential establishes identity and tenant.
+   metadata, trace context. Only a verified credential establishes identity and tenant. A silo cell
+   ([cells guide](../operations/cells.md)) adds a second statement that no credential changes: it opens
+   transactions for one tenant only, and refuses any other at four places (the store, authentication, the
+   administration decision and `createTenant`).
 2. **Administrator to admin API.** People hold a session, obtained through the identity
    provider or a local account: a server-side session in a cookie that scripts cannot read, read from
    the database at every request, accepted on this listener only ([sign-in guide](../operations/sign-in.md),
@@ -140,6 +146,18 @@ flowchart LR
     travels in clear, so the listener is bound to a private address and, in the chart, reachable only by the peers
     `networkPolicy.metricsFrom` names ([ADR 0081](../adr/0081-separate-roles-what-each-process-opens-the-role-of-every-job-the-worker-loads-the-counters.md),
     [Kubernetes guide](../operations/kubernetes.md#6-probes-the-health-listener-and-the-scrape-token)).
+11. **Workload to the inference listener, with a client certificate.** With
+    `listeners.inference.tls.client_ca_file` the inference listener asks callers for a client certificate and does
+    not require one. A certificate that does not chain to the configured authorities, or lacks the client-auth
+    usage, fails the **handshake**: no handler, no log of a request and no tenant is involved. A verified
+    certificate authenticates a request only when the request carries no credential or the literal
+    `client-certificate` (an explicit key or token always wins and is never combined with the certificate), only
+    through a certificate scope the platform gave a tenant and a mapping that tenant made, and the validity is checked
+    at every request. The certificate is taken from the TLS connection the gateway terminated: **no header is read
+    as a certificate**, so a proxy that ends TLS cannot carry one ([mutual TLS guide](../operations/mutual-tls.md),
+    [ADR 0086](../adr/0086-mutual-tls-authorities-certificate-scopes-and-mappings.md)). Residuals: there is no
+    revocation list (short lifetimes, instant controls on mappings and scopes, an optional maximum lifetime); whoever
+    writes the authority file decides who can authenticate at all, which is why it is configuration and not data.
 
 | ID | Boundary | Controls | Code | Proof |
 |---|---|---|---|---|
@@ -153,6 +171,7 @@ flowchart LR
 | TB-8 | Gateway to trace and metrics collector | One operator URL, through the guard; closed attribute lists | `internal/telemetry/traces.go`, `internal/telemetry/metrics.go` | `telemetry.TestExport`, `telemetry.TestCollectorNeverBlocks`, `telemetry.TestAttributesAreClosed`, `e2e.TestMetricsHoldNoTenantData`, `e2e.TestNoContentAnywhere` |
 | TB-9 | Instance to counter store | TLS verified and a password required; an ACL limited to the key prefix and the commands of the scripts; scripts are constant, values travel as arguments; `noeviction`; the store on a network of its own; identifiers and numbers only | `internal/valkey/valkey.go`, `internal/limits/shared.go`, `deploy/compose/replicas/valkey/valkey.conf` | `limits.TestSharedACL`, `limits.TestSharedCanary`, `repo.TestLuaScripts`, `repo.TestStoreLayering`, `repo.TestReplicasCompose` |
 | TB-10 | Platform to health listener | A third listener, plain HTTP, for the kubelet and a scraper: `/healthz` and `/readyz` answer without a credential and carry no data; `/metrics` answers only with the bearer token of `listeners.health.metrics_token_file` (compared in constant time, 404 without a token file, 401 otherwise), a credential that opens nothing else. It is off unless its address is set, binds where the operator says, and the chart's network policy lets only the scraper reach it. Residual: the token travels in clear inside the cluster, on a network the policy limits | `internal/server/health.go`, `internal/config/load.go` | `server.TestHealthListener`, `server.TestHealthMetricsToken`, `config.TestHealthListenerKeys`, `topology.TestSplitCanary` |
+| TB-11 | Workload to inference listener (client certificate) | Verified at the handshake against the configured authorities with the client-auth usage; an unknown authority never reaches a handler. The certificate is read from the connection Pandokos terminated, never from a header. It authenticates only a request without a credential or with the literal `client-certificate`, through a platform scope and a tenant mapping, and its validity is checked at every request. Residual: no revocation list (short lifetimes, mappings and scopes as instant controls, `client_max_lifetime`); the authority file is platform configuration | `internal/server/server.go`, `internal/authn/certificate.go`, `internal/gateway/handler.go` | `server.TestClientCertificateHandshake`, `authn.TestCertificateAuthentication`, `gateway.TestCredentialSelection` |
 
 **The capability check** (`getCapability`, [ADR 0043](../adr/0043-tenant-capability-check-and-usage-list.md))
 runs in the administration plane and reads only catalogue state and credential metadata
@@ -229,7 +248,7 @@ key and a key that is not exportable, which Pandokos requires by default, and th
 | TM-01 | A caller claims another tenant | The tenant derives only from the credential (TEN-02). Tenant headers and parameters are ignored | `internal/authn/authn.go` | `authn.TestTenantComesFromTheKey`, `isolation.TestCallerCannotNameTheTenant` |
 | TM-02 | A bug omits a tenant filter | Forced row-level security under non-owner roles (TEN-04, TEN-05). The isolation suite (TEN-07) | `internal/store/migrations`, `internal/store` | `isolation.TestSchemaLint`, `isolation.TestCrossTenantNegative`, `isolation.TestOwnerIsSubjectToPolicies` |
 | TM-03 | A stolen virtual key | Keys are scoped, can expire, carry limits, are revocable within a bound, and have a detectable format so scanners find leaks (IAM-03 to 05) | `internal/authn` | `authn.TestAuthenticate`, `authn.TestRevocationBoundWithoutNotifications`, `authn.TestRevocationByNotification`, `authn.TestParseRejects`, `repo.TestSecretScanning` |
-| TM-04 | A stolen bearer token | The token is accepted only if it verifies against the registration's keys with an allowed asymmetric algorithm, its exact issuer and audience, a lifetime of at most `tokens.max_lifetime` (24 h by default) and a mapped subject; `exp` is required and the signature is checked on every request. It can be replayed until `exp`, and one token cannot be revoked: delete the mapping. Mutual TLS (IAM-15, IAM-16) would bind a token to its sender and is not built | `internal/authn/token.go` | `authn.TestTokenClaims`, `authn.TestSignatureOnEveryRequest`, `e2e.TestTokenRevocation` |
+| TM-04 | A stolen bearer token | The token is accepted only if it verifies against the registration's keys with an allowed asymmetric algorithm, its exact issuer and audience, a lifetime of at most `tokens.max_lifetime` (24 h by default) and a mapped subject; `exp` is required and the signature is checked on every request. It can be replayed until `exp`, and one token cannot be revoked: delete the mapping. Mutual TLS (IAM-15) is built and is the sender-constrained path: a workload that authenticates with its client certificate presents no bearer credential that a copy of the request could replay; binding a token to the certificate (IAM-16) is not built | `internal/authn/token.go` | `authn.TestTokenClaims`, `authn.TestSignatureOnEveryRequest`, `e2e.TestTokenRevocation` |
 | TM-05 | A tenant registers the issuer another tenant uses | The pair (issuer, audience) is unique in the installation; a token selects its registration by that pair, so another tenant's registration with another audience never receives it. The tenant is never chosen among candidates: a token that matches two registrations is refused. The guide requires an audience that names the installation and the tenant whenever an issuer is shared, and to stop workloads before deleting a registration; the residual case is in boundary 6 | `internal/authn/tokens.go` | `authn.TestIssuerSelection`, `store.TestIssuerSchema`, `isolation.TestIssuerTables` |
 | TM-06 | A token of another relying party, or a forged algorithm or key (`none`, HMAC keyed with the public key, `jwk`, `jku`, a `kid` of another source) | The audience is mandatory and compared exactly; the algorithm is on an allow-list of ten asymmetric algorithms before any key is looked up, and the library is given exactly that one; keys come only from the registration's source, and a key is used only if its type and size fit the algorithm | `internal/authn/token.go`, `internal/jwks/keys.go` | `authn.TestTokenAlgorithmAttacks`, `jwks.TestKeySelection`, `repo.TestJOSEImports` |
 | TM-07 | A tenant administrator makes the gateway fetch an internal address through `issuer` or `jwks_uri` | `https` only through the egress guard; internal addresses unreachable unless the operator lists the host; a fixed method, no redirect, 5 s, 64 KiB and 256 KiB limits, at most one fetch per source per 10 s; nothing of the answer observable except whether tokens verify | `internal/jwks/fetch.go` | `e2e.TestTokenSSRF`, `jwks.TestLimits`, `jwks.TestTransportClass`, `jwks.TestRefreshAndRefetch` |
@@ -296,6 +315,16 @@ key and a key that is not exportable, which Pandokos requires by default, and th
 | TM-68 | A binary runs on a schema it was not built for | A binary accepts a newer schema only when every migration beyond its own records `compatible_from` at most its own schema version; the migration ledger is written by the owner role alone, so only whoever owns the schema can make an old binary accept it; `migrate` itself never applies a schema newer than its own, and `--rolling-only` refuses a migration that does not allow the schema in place | `internal/store/migrate/migrate.go`, `cmd/pandokos/migrate.go` | `migrate.TestAcceptNewerSchema`, `store.TestReadyOnNewerSchema`, `upgrade.TestIncompatibleNextIsRefused` |
 | TM-69 | The chart leaks a secret through the cluster: a values file, a release object, a pod's token or another role's secrets | The chart renders no Secret and the values hold names and keys, never contents; each pod mounts only the secrets of its role, read-only, mode 0440; no service account token is mounted; every container runs as a non-root user with a read-only root file system and no capability | `deploy/helm/pandokos/templates/_secrets.tpl`, `deploy/helm/pandokos/values.schema.json` | `chart.TestRenderedObjects`, `chart.TestMountsByRole`, `chart.TestSecurityContext`, `chart.TestManagedKeys` |
 | TM-70 | The password of the schema's owner is reachable from a running process | Only the pod of the migration job mounts it, and the job has its own ConfigMap, a network policy that allows DNS and the database only, and `backoffLimit: 0`; the three runtime pods never hold it | `deploy/helm/pandokos/templates/job-migrate.yaml`, `deploy/helm/pandokos/templates/_secrets.tpl` | `chart.TestMigrationHook`, `chart.TestMountsByRole`, `chart.TestNetworkPolicies` |
+| TM-71 | A tenant claims the certificate identity of another tenant's workload | Identities belong to tenants through certificate scopes that only the platform writes; scopes cannot overlap (the database refuses an overlap); a mapping must lie in a scope of its own tenant and is exact; creating one is subject to the rule against escalation | `internal/store/migrations/sql/0019_cells_mutual_tls.sql`, `internal/admin/certificates.go` | `store.TestCertificateScopeOverlap`, `admin.TestCertificateMappings` |
+| TM-72 | A caller forges a forwarded-certificate header | No header is read as a certificate, with or without a proxy, and none is forwarded to a provider; the certificate is the one of the TLS connection the gateway ended | `internal/gateway/handler.go`, `internal/authn/certificate.go` | `gateway.TestCredentialSelection` |
+| TM-73 | An ambient certificate (a mesh) plus a wrong or stolen key changes who the caller is | An explicit credential is the only one evaluated: a wrong key is refused whatever the certificate says, and the certificate is never a fallback | `internal/gateway/handler.go`, `internal/authn/certificate.go` | `gateway.TestCredentialSelection` |
+| TM-74 | A valid credential of another tenant reaches a silo (a wrong import, a restored backup, a token issuer that asserts another tenant) | The pin at four places (store, authentication, administration decision, `createTenant`); start is refused when the database holds another tenant in any state; a running cell turns not ready while it does | `internal/store/cells.go`, `internal/authn/authn.go`, `cmd/pandokos/cellpin.go` | `main.TestPinnedStartRefusesOtherTenants`, `main.TestPinCheckWhileRunning`, `cells.TestSiloRejectsAnotherTenantsCredential` |
+| TM-75 | A bundle of a move is stolen | No clear secret in it; credentials need a key-encryption key; handled as a backup; the tool never prints its content | `internal/tenantmove/export.go`, `internal/tenantmove/bundle.go` | `tenantmove.TestExportHoldsOnlyTheTenant`, `cells.TestMoveCanary` |
+| TM-76 | The transfer user is misused or left behind | Not a Pandokos role; no stored password (a file named by a flag); every command checks its three properties and refuses; the guide's last step drops it; every command writes an audit row in the platform's log | `internal/tenantmove/export.go`, `cmd/pandokos/tenantmove.go` | `tenantmove.TestExportRefusals`, `main.TestTenantMoveCommand` |
+| TM-77 | `release` destroys a tenant that did not arrive | Needs the import's receipt for this manifest, a still-suspended tenant, record files that still equal the cell's rows and the tenant's name; every table with a tenant column is counted to zero or the transaction rolls back | `internal/tenantmove/release.go` | `tenantmove.TestRelease` |
+| TM-78 | The re-wrap host sees two key-encryption keys and clear data keys | An offline step with no database and no network listener; keys read from the two configurations only; nothing clear is written; a canary scan | `internal/tenantmove/rewrap.go` | `tenantmove.TestRewrap` |
+| TM-79 | An old bundle is imported again, or into the wrong cell | A tenant ID or name that exists is refused; a cell pinned to another tenant is refused; the ledger of both cells must be equal; every reason is reported before anything is written | `internal/tenantmove/import.go` | `tenantmove.TestImportPreflight` |
+| TM-80 | A certificate outlives its workload | Its validity is checked at every request; the mapping, the service account and the scope are instant controls (within `cache.principal_ttl`); an optional maximum lifetime refuses long-lived certificates | `internal/authn/certificate.go`, `internal/admin/certificates.go` | `authn.TestCertificateAuthentication`, `topology.TestCertificateRevocationAcrossProcesses` |
 
 ## Parsers that read from the network
 
@@ -328,6 +357,9 @@ key and a key that is not exportable, which Pandokos requires by default, and th
 | Address a name resolved to | `egress.Classify` | `egress.FuzzClassify` |
 | Audit export read by `pandokos audit verify` | `auditchain.Canonical` | `auditchain.FuzzCanonical` |
 | Roles and grants (data of the database, reached by the API) | `authz` (`Effective`) | `authz.FuzzEffective` |
+| Manifest of a tenant's move bundle (a file the operator carries between cells, not network input; kept) | `tenantmove.ReadManifest` | `tenantmove.FuzzReadManifest` |
+| Names of a client certificate (verified at the handshake, then read for the identity) | `authn.CertificateIdentity` | `authn.FuzzCertificateIdentity` |
+| A row of a move bundle's file (text of the bulk copy format, not network input; kept) | `tenantmove.decodeField` | `tenantmove.FuzzCopyText` |
 | Stored password hash (not network input; kept) | `password.parse` (reached through the hasher's verification) | `password.FuzzParsePHC` |
 
 Not fuzzed, with the reason: a provider's error body and a webhook receiver's answer (never parsed: passed through or discarded); the answer of a credential validation (the status only); the trace context (parsed by the OpenTelemetry propagator after authentication and never used in a decision); the declarative file and the configuration (a local file of the operator, bounded by `declare.checkNode`); multipart bodies (no route accepts one).
@@ -338,8 +370,10 @@ A virtual key is a bearer credential (SEC-02): whoever holds it can use it. It i
 by TLS on the listener or in front of it. A captured key can be replayed until it expires or is
 revoked, within the bound of the principal cache ([ADR 0030](../adr/0030-keys-format-storage-lookup.md)).
 There is no nonce and no request signature. Scopes, the tenant's model list and limits bound what a
-replay can do. Sender-constrained mechanisms, which would make a captured key useless to anyone else,
-are IAM-15 and IAM-16 and are not built yet.
+replay can do. The sender-constrained mechanism, which makes a captured request useless to anyone else, is
+mutual TLS (IAM-15, built in sprint 8.3): the certificate path is **sender-constrained** because the proof is the
+private key of the connection and not a value in the request. Binding a token to the certificate (IAM-16) is not
+built.
 
 A token of a trusted issuer is a bearer credential too, valid until its `exp`. TLS on the listener, the short lifetimes the identity provider issues, and `tokens.max_lifetime` (24 hours by default, any longer token is refused) bound the exposure; the signature is checked on every request, so there is no cache of tokens to outlive one. A single token cannot be revoked; deleting its subject mapping or disabling its registration stops the subject within `cache.principal_ttl`. A refusal before the signature check is slightly faster than one after it; this reveals at most that an issuer and audience pair is registered, which a tenant administrator already learns from a conflict.
 

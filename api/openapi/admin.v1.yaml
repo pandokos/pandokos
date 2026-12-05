@@ -42,6 +42,10 @@ tags:
   - name: token-issuers
   - name: subject-mappings
   - name: platform-issuers
+  - name: certificate-scopes
+    description: Which client certificate identities belong to which tenant (the platform), and the tenant's read of its own scopes
+  - name: certificate-mappings
+    description: Which service account a client certificate identity acts as, inside a scope of the tenant
   - name: limits
   - name: roles
     description: The permission catalogue, the built-in roles and the custom roles of a tenant
@@ -98,7 +102,8 @@ paths:
       summary: Create a tenant with its first administrator
       description: >-
         Creates the tenant, a service account with the role tenant-admin and one virtual key for
-        it, and activates the tenant, in one transaction. The key is returned once.
+        it, and activates the tenant, in one transaction. The key is returned once. A cell pinned to one
+        tenant (tenancy.pinned_tenant) creates none: 409 with the code cell_pinned.
       x-pandokos-permission: tenant:write
       requestBody:
         required: true
@@ -2125,6 +2130,110 @@ paths:
         "404": {$ref: '#/components/responses/NotFound'}
         "500": {$ref: '#/components/responses/Internal'}
         "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/tenants/{tenant}/certificate-scopes:
+    parameters:
+      - {$ref: '#/components/parameters/Tenant'}
+    get:
+      operationId: listTenantCertificateScopes
+      tags: [certificate-scopes]
+      summary: List the client certificate scopes of a tenant
+      description: >-
+        The scopes the platform gave the tenant, read-only: a tenant maps identities inside them and cannot make,
+        change or delete one.
+      x-pandokos-permission: certificate_mapping:read
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Sort'}
+      responses:
+        "200": {$ref: '#/components/responses/CertificateScopeList'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/tenants/{tenant}/certificate-mappings:
+    parameters:
+      - {$ref: '#/components/parameters/Tenant'}
+    get:
+      operationId: listCertificateMappings
+      tags: [certificate-mappings]
+      summary: List the certificate mappings of a tenant
+      x-pandokos-permission: certificate_mapping:read
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Sort'}
+        - {name: scope, in: query, description: Only the mappings of the scope with this ID., schema: {$ref: '#/components/schemas/ID'}}
+        - {name: service_account, in: query, description: Only the mappings to the service account with this ID., schema: {$ref: '#/components/schemas/ID'}}
+        - {name: identity, in: query, description: Only the mappings of exactly this identity., schema: {$ref: '#/components/schemas/CertificateIdentity'}}
+      responses:
+        "200": {$ref: '#/components/responses/CertificateMappingList'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    post:
+      operationId: createCertificateMapping
+      tags: [certificate-mappings]
+      summary: Let a certificate identity act as a service account
+      description: >-
+        The identity acts with all the roles of the service account. It must lie in the scope: outside it the
+        request is invalid. A scope or a service account of another tenant is not found. Refused with
+        escalation_refused when it would give a permission the caller does not hold.
+      x-pandokos-permission: certificate_mapping:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CertificateMappingCreate'}
+      parameters:
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      responses:
+        "201": {$ref: '#/components/responses/CertificateMappingCreated'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "422": {$ref: '#/components/responses/IdempotencyKeyReused'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/tenants/{tenant}/certificate-mappings/{mapping}:
+    parameters:
+      - {$ref: '#/components/parameters/Tenant'}
+      - {$ref: '#/components/parameters/CertificateMapping'}
+    get:
+      operationId: getCertificateMapping
+      tags: [certificate-mappings]
+      summary: Read a certificate mapping
+      x-pandokos-permission: certificate_mapping:read
+      responses:
+        "200": {$ref: '#/components/responses/CertificateMapping'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    delete:
+      operationId: deleteCertificateMapping
+      tags: [certificate-mappings]
+      summary: Delete a certificate mapping
+      description: >-
+        The identity stops authenticating when the caches of the gateways expire, as a deleted key does.
+      x-pandokos-permission: certificate_mapping:delete
+      responses:
+        "204": {$ref: '#/components/responses/Deleted'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
   /v1/tenants/{tenant}/limits:
     parameters:
       - {$ref: '#/components/parameters/Tenant'}
@@ -2641,6 +2750,105 @@ paths:
         "401": {$ref: '#/components/responses/Unauthenticated'}
         "403": {$ref: '#/components/responses/Forbidden'}
         "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/certificate-scopes:
+    get:
+      operationId: listCertificateScopes
+      tags: [certificate-scopes]
+      summary: List the client certificate scopes
+      x-pandokos-permission: certificate_scope:read
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Sort'}
+        - {name: tenant, in: query, description: Only the scopes of the tenant with this ID., schema: {$ref: '#/components/schemas/ID'}}
+      responses:
+        "200": {$ref: '#/components/responses/CertificateScopeList'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    post:
+      operationId: createCertificateScope
+      tags: [certificate-scopes]
+      summary: Give a tenant a set of client certificate identities
+      description: >-
+        A scope is one exact identity, every URI under a prefix that ends in "/", or every DNS name under a suffix
+        that starts with ".". No two scopes overlap, whatever their tenants: an overlap is a conflict. Kind, pattern and
+        tenant never change.
+      x-pandokos-permission: certificate_scope:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CertificateScopeCreate'}
+      parameters:
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      responses:
+        "201": {$ref: '#/components/responses/CertificateScopeCreated'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "422": {$ref: '#/components/responses/IdempotencyKeyReused'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/certificate-scopes/{scope}:
+    parameters:
+      - {$ref: '#/components/parameters/CertificateScope'}
+    get:
+      operationId: getCertificateScope
+      tags: [certificate-scopes]
+      summary: Read a client certificate scope
+      x-pandokos-permission: certificate_scope:read
+      responses:
+        "200": {$ref: '#/components/responses/CertificateScope'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    patch:
+      operationId: updateCertificateScope
+      tags: [certificate-scopes]
+      summary: Change the description of a client certificate scope, or disable or enable it
+      description: >-
+        A disabled scope authenticates nothing; its mappings stay. Members that are absent are left as they are.
+      x-pandokos-permission: certificate_scope:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CertificateScopeUpdate'}
+      responses:
+        "200": {$ref: '#/components/responses/CertificateScope'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    delete:
+      operationId: deleteCertificateScope
+      tags: [certificate-scopes]
+      summary: Delete a client certificate scope that has no mappings
+      description: >-
+        A scope that still has mappings is a conflict.
+      x-pandokos-permission: certificate_scope:delete
+      responses:
+        "204": {$ref: '#/components/responses/Deleted'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
         "500": {$ref: '#/components/responses/Internal'}
         "503": {$ref: '#/components/responses/Unavailable'}
   /v1/auth/methods:
@@ -3879,6 +4087,18 @@ components:
       required: true
       description: ID of a platform-level token issuer.
       schema: {$ref: '#/components/schemas/ID'}
+    CertificateScope:
+      name: scope
+      in: path
+      required: true
+      description: ID of a client certificate scope.
+      schema: {$ref: '#/components/schemas/ID'}
+    CertificateMapping:
+      name: mapping
+      in: path
+      required: true
+      description: ID of a certificate mapping.
+      schema: {$ref: '#/components/schemas/ID'}
     LimitRule:
       name: rule
       in: path
@@ -4456,6 +4676,36 @@ components:
       content:
         application/json:
           schema: {$ref: '#/components/schemas/PlatformIssuerTenantList'}
+    CertificateScope:
+      description: The client certificate scope.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/CertificateScope'}
+    CertificateScopeCreated:
+      description: The new client certificate scope.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/CertificateScope'}
+    CertificateScopeList:
+      description: One page of client certificate scopes.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/CertificateScopeList'}
+    CertificateMapping:
+      description: The certificate mapping.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/CertificateMapping'}
+    CertificateMappingCreated:
+      description: The new certificate mapping.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/CertificateMapping'}
+    CertificateMappingList:
+      description: One page of certificate mappings.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/CertificateMappingList'}
     TenantTimeZone:
       description: The time zone of the tenant.
       content:
@@ -5267,6 +5517,7 @@ components:
         - escalation_refused
         - support_disabled
         - role_in_use
+        - cell_pinned
     Problem:
       type: object
       description: RFC 9457 problem details with the members code, request_id and errors.
@@ -6119,6 +6370,89 @@ components:
         items:
           type: array
           items: {$ref: '#/components/schemas/SubjectMapping'}
+        next_cursor: {type: string, description: Absent on the last page.}
+    CertificateIdentity:
+      type: string
+      description: The identity of a client certificate, normalised as the gateway reads it - a URI with scheme and host in lower case, or a DNS name in lower case.
+      minLength: 1
+      maxLength: 2048
+    CertificateScope:
+      type: object
+      additionalProperties: false
+      required: [id, tenant_id, kind, pattern, description, enabled, created_at, updated_at]
+      properties:
+        id: {$ref: '#/components/schemas/ID'}
+        tenant_id: {$ref: '#/components/schemas/ID'}
+        kind: {$ref: '#/components/schemas/CertificateKind'}
+        pattern: {type: string, minLength: 1, maxLength: 2048}
+        description: {type: string, maxLength: 200}
+        enabled: {type: boolean}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    CertificateKind:
+      type: string
+      description: uri - a URI name of the certificate; dns - a DNS name of the certificate.
+      enum: [uri, dns]
+    CertificateScopeCreate:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, kind, pattern]
+      properties:
+        tenant_id: {$ref: '#/components/schemas/ID'}
+        kind: {$ref: '#/components/schemas/CertificateKind'}
+        pattern:
+          type: string
+          minLength: 1
+          maxLength: 2048
+          description: >-
+            An exact identity; for kind uri a prefix that ends in "/" covers every URI under it; for kind dns a suffix that
+            starts with "." covers every name under it. Lower case, no space, no wildcard, no port, query or fragment.
+        description: {type: string, maxLength: 200}
+        enabled: {type: boolean, default: true}
+    CertificateScopeUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        description: {type: string, maxLength: 200}
+        enabled: {type: boolean}
+    CertificateScopeList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/CertificateScope'}
+        next_cursor: {type: string, description: Absent on the last page.}
+    CertificateMapping:
+      type: object
+      additionalProperties: false
+      required: [id, scope_id, identity, service_account_id, description, created_at, updated_at]
+      properties:
+        id: {$ref: '#/components/schemas/ID'}
+        scope_id: {$ref: '#/components/schemas/ID'}
+        identity: {$ref: '#/components/schemas/CertificateIdentity'}
+        service_account_id: {$ref: '#/components/schemas/ID'}
+        description: {type: string, maxLength: 200}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    CertificateMappingCreate:
+      type: object
+      additionalProperties: false
+      required: [scope_id, identity, service_account_id]
+      properties:
+        scope_id: {$ref: '#/components/schemas/ID'}
+        identity: {$ref: '#/components/schemas/CertificateIdentity'}
+        service_account_id: {$ref: '#/components/schemas/ID'}
+        description: {type: string, maxLength: 200}
+    CertificateMappingList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/CertificateMapping'}
         next_cursor: {type: string, description: Absent on the last page.}
     PlatformIssuerList:
       type: object

@@ -47,10 +47,15 @@ func (p *process) setupGateway() error {
 		return err
 	}
 	g.opener = opener
-	authOpts := authn.Options{DB: db, Logger: logger, Kinds: []authn.Kind{authn.KindTenant}, CacheTTL: time.Duration(cfg.Cache.PrincipalTTL)}
+	authOpts := authn.Options{DB: db, Logger: logger, Kinds: []authn.Kind{authn.KindTenant}, CacheTTL: time.Duration(cfg.Cache.PrincipalTTL), Pin: cfg.Pin(), OnPinRefusal: p.cell.refused}
 	if cfg.Tokens.Enabled {
 		authOpts.Kinds = append(authOpts.Kinds, authn.KindToken)
 		authOpts.Tokens = p.tokens
+	}
+	if t := cfg.Listeners.Inference.TLS; t.ClientCAs != nil {
+		authOpts.Kinds = append(authOpts.Kinds, authn.KindCertificate)
+		authOpts.CertificateMaxLifetime = time.Duration(t.ClientMaxLifetime)
+		logger.Info("client certificates accepted", "listener", "inference", "authorities", t.ClientCACount)
 	}
 	if g.auth, err = authn.New(authOpts); err != nil {
 		return err

@@ -42,17 +42,21 @@ type Document struct {
 	// never creates a tenant.
 	Tenants         []PlatformTenant `yaml:"tenants,omitempty"`
 	PlatformIssuers []PlatformIssuer `yaml:"platform_issuers,omitempty"`
+	// CertificateScopes are the client certificate scopes of the platform (sprint 8.3, section 5.12).
+	CertificateScopes []CertificateScope `yaml:"certificate_scopes,omitempty"`
 
 	// Kind tenant.
-	Settings          *Settings          `yaml:"settings,omitempty"`
-	ModelRestriction  *Restriction       `yaml:"model_restriction,omitempty"`
-	Roles             []Role             `yaml:"roles,omitempty"`
-	ServiceAccounts   []ServiceAccount   `yaml:"service_accounts,omitempty"`
-	Limits            []Limit            `yaml:"limits,omitempty"`
-	PriceLists        []PriceList        `yaml:"price_lists,omitempty"`
-	TokenIssuers      []TokenIssuer      `yaml:"token_issuers,omitempty"`
-	SubjectMappings   []SubjectMapping   `yaml:"subject_mappings,omitempty"`
-	EventDestinations []EventDestination `yaml:"event_destinations,omitempty"`
+	Settings         *Settings        `yaml:"settings,omitempty"`
+	ModelRestriction *Restriction     `yaml:"model_restriction,omitempty"`
+	Roles            []Role           `yaml:"roles,omitempty"`
+	ServiceAccounts  []ServiceAccount `yaml:"service_accounts,omitempty"`
+	Limits           []Limit          `yaml:"limits,omitempty"`
+	PriceLists       []PriceList      `yaml:"price_lists,omitempty"`
+	TokenIssuers     []TokenIssuer    `yaml:"token_issuers,omitempty"`
+	SubjectMappings  []SubjectMapping `yaml:"subject_mappings,omitempty"`
+	// CertificateMappings are the tenant's mappings of a certificate identity to a service account (sprint 8.3).
+	CertificateMappings []CertificateMapping `yaml:"certificate_mappings,omitempty"`
+	EventDestinations   []EventDestination   `yaml:"event_destinations,omitempty"`
 
 	// LeftOut lists what an export could not express (a rule on a subject mapping); the command
 	// line writes it as comment lines at the end. It is not part of the YAML mapping.
@@ -371,4 +375,30 @@ func (l Limit) MarshalYAML() (any, error) {
 		o.Subject = l.Subject
 	}
 	return o, nil
+}
+
+// CertificateScope is a client certificate scope the platform gives a tenant (sprint 8.3, section 5.12).
+// Natural key: kind and pattern. The tenant is by name; a scope is created and its description and state are
+// updated, never deleted.
+type CertificateScope struct {
+	Tenant      string `yaml:"tenant"` // a name
+	Kind        string `yaml:"kind"`   // "uri" or "dns"
+	Pattern     string `yaml:"pattern"`
+	Description string `yaml:"description,omitempty"`
+	Enabled     *bool  `yaml:"enabled,omitempty"`
+}
+
+// CertificateScopeRef names a scope by its natural key.
+type CertificateScopeRef struct {
+	Kind    string `yaml:"kind"`
+	Pattern string `yaml:"pattern"`
+}
+
+// CertificateMapping maps a certificate identity inside a scope to a service account of the tenant. Natural key:
+// the scope's kind and pattern and the identity. A mapping has no update.
+type CertificateMapping struct {
+	Scope          CertificateScopeRef `yaml:"scope"`
+	Identity       string              `yaml:"identity"`
+	ServiceAccount string              `yaml:"service_account"` // a name
+	Description    string              `yaml:"description,omitempty"`
 }

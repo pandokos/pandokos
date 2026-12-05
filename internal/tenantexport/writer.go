@@ -39,6 +39,7 @@ var listOperation = map[string]string{
 	"token_issuer": "listTokenIssuers", "subject_mapping": "listSubjectMappings", "platform_issuer": "listTenantPlatformIssuers",
 	"limit": "listLimits", "platform_limit": "listTenantPlatformLimits", "limit_event": "listLimitEvents",
 	"price_list_version": "listPriceListVersions", "member": "listMembers", "role": "listRoles", "support_action": "listSupportActions",
+	"certificate_scope": "listTenantCertificateScopes", "certificate_mapping": "listCertificateMappings",
 }
 
 // settingsOperations are the four reads of settings.json, in the order of its members.

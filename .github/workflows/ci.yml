@@ -282,6 +282,12 @@ jobs:
           sh test/db/up.sh
           echo "::add-mask::$(cat local/testdb/postgres_password)"
           cat local/testdb/env >> "$GITHUB_ENV"
+      - name: Start Valkey
+        run: |
+          sh test/valkey/up.sh
+          echo "::add-mask::$(cat local/testvalkey/password)"
+          echo "::add-mask::$(cat local/testvalkey/admin_password)"
+          cat local/testvalkey/env >> "$GITHUB_ENV"
       - name: Start the key service
         run: |
           make transit-up VENDOR=${{ matrix.vendor }}

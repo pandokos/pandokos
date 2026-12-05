@@ -24,3 +24,4 @@ Hand-written query functions; a query builder (it builds strings).
 ## History
 
 - 2026-11-18: recorded as accepted by the maintainer.
+- 2026-12-04: changed by [ADR 0085](0085-moving-a-tenant-between-cells.md), sprint 8.3: the bulk `COPY` statements of `internal/tenantmove` are string constants outside sqlc, which cannot model them.

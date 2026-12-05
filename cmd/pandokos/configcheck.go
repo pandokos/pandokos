@@ -43,7 +43,7 @@ func runConfig(args []string, stdout, stderr io.Writer, environ []string) int {
 	if path == "" {
 		path = config.FileFromEnviron(environ)
 	}
-	_, warnings, err := config.Load(config.Source{File: path, Environ: environ, Purpose: purpose, Roles: roles.roles})
+	cfg, warnings, err := config.Load(config.Source{File: path, Environ: environ, Purpose: purpose, Roles: roles.roles})
 	if err != nil {
 		var ve *config.ValidationError
 		if errors.As(err, &ve) {
@@ -59,5 +59,6 @@ func runConfig(args []string, stdout, stderr io.Writer, environ []string) int {
 		fmt.Fprintf(stderr, "warning: %s: %s\n", w.Key, w.Message)
 	}
 	fmt.Fprintln(stdout, "configuration OK")
+	printTier(stdout, cfg)
 	return 0
 }

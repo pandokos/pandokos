@@ -1,0 +1,5 @@
+# The map of a bridge: one "host backend" pair a line. The host is the name a caller uses (the Host header, or the
+# server name of the TLS hello); the backend is a backend of haproxy.cfg. A host that is not here goes to the pool.
+# Comments start with #. The names are examples: use the names of your own domain.
+acme.llm.example.test silo-acme
+acme.admin.llm.example.test silo-acme

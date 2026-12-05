@@ -97,11 +97,26 @@ func Normalize(body []byte) any {
 // Run sends each call of the script and records what came back. keys maps a Call's Key to the bearer value.
 func (w *World) Run(s Script, keys map[string]string) Transcript {
 	w.tb.Helper()
+	return w.run(s, keys, "", "")
+}
+
+// RunVia is Run through an edge: every call goes to the base URL edge with the Host header host, whatever its
+// path, and the edge decides which cell and which listener answers (sprint 8.3, section 5.3). The World is
+// only the owner of the HTTP client and of the test.
+func (w *World) RunVia(edge, host string, s Script, keys map[string]string) Transcript {
+	w.tb.Helper()
+	return w.run(s, keys, edge, host)
+}
+
+func (w *World) run(s Script, keys map[string]string, edge, host string) Transcript {
+	w.tb.Helper()
 	var out Transcript
 	gw := 0
 	for _, c := range s {
 		var base string
-		if strings.HasPrefix(c.Path, "/openai/") || strings.HasPrefix(c.Path, "/anthropic/") {
+		if edge != "" {
+			base = edge
+		} else if strings.HasPrefix(c.Path, "/openai/") || strings.HasPrefix(c.Path, "/anthropic/") {
 			gws := w.Gateways()
 			if len(gws) == 0 {
 				w.tb.Fatal("no process with the gateway role is running")
@@ -124,6 +139,9 @@ func (w *World) Run(s Script, keys map[string]string) Transcript {
 		req, err := http.NewRequest(c.Method, base+c.Path, rd)
 		if err != nil {
 			w.tb.Fatal(err)
+		}
+		if host != "" {
+			req.Host = host
 		}
 		if rd != nil {
 			req.Header.Set("Content-Type", "application/json")

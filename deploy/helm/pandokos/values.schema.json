@@ -234,7 +234,23 @@
       "additionalProperties": false
     },
     "config": {
-      "type": "object"
+      "type": "object",
+      "properties": {
+        "tenancy": {
+          "type": "object",
+          "properties": {
+            "pinned_tenant": {
+              "type": "string",
+              "pattern": "^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?$"
+            },
+            "cell_name": {
+              "type": "string",
+              "pattern": "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)?$"
+            }
+          },
+          "additionalProperties": false
+        }
+      }
     },
     "database": {
       "type": "object",
@@ -652,9 +668,80 @@
           "properties": {
             "secret": {
               "type": "string"
+            },
+            "clientCA": {
+              "type": "object",
+              "properties": {
+                "secret": {
+                  "type": "string"
+                },
+                "configMap": {
+                  "type": "string"
+                },
+                "key": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]*$"
+                }
+              },
+              "additionalProperties": false,
+              "not": {
+                "properties": {
+                  "secret": {
+                    "minLength": 1
+                  },
+                  "configMap": {
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "secret",
+                  "configMap"
+                ]
+              }
             }
           },
-          "additionalProperties": false
+          "additionalProperties": false,
+          "if": {
+            "properties": {
+              "clientCA": {
+                "anyOf": [
+                  {
+                    "properties": {
+                      "secret": {
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "secret"
+                    ]
+                  },
+                  {
+                    "properties": {
+                      "configMap": {
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "configMap"
+                    ]
+                  }
+                ]
+              }
+            },
+            "required": [
+              "clientCA"
+            ]
+          },
+          "then": {
+            "properties": {
+              "secret": {
+                "minLength": 1
+              }
+            },
+            "required": [
+              "secret"
+            ]
+          }
         },
         "admin": {
           "type": "object",

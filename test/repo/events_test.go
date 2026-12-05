@@ -89,6 +89,9 @@ func TestEventsOffTheRequestPath(t *testing.T) {
 			if strings.HasPrefix(rel, "internal/store/migrations/") || strings.HasPrefix(rel, "internal/store/queries/") {
 				continue
 			}
+			if rel == "internal/tenantmove/inventory.go" {
+				continue // the one named exception (sprint 8.3, D-9): release removes the log of events of the moved tenant with its other rows; T-R119 holds that these statements are constants of this file
+			}
 			if m := write.FindString(read(t, rel)); m != "" {
 				t.Errorf("%s holds SQL that writes the log of events (%q)", rel, strings.Join(strings.Fields(m), " "))
 			}

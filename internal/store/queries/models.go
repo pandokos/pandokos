@@ -49,6 +49,28 @@ type PandokosAuditEvent struct {
 	Hash            []byte
 }
 
+type PandokosCertificateMapping struct {
+	TenantID         string
+	ID               string
+	ScopeID          string
+	Identity         string
+	ServiceAccountID string
+	Description      string
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+}
+
+type PandokosCertificateScope struct {
+	ID          string
+	TenantID    string
+	Kind        string
+	Pattern     string
+	Description string
+	Enabled     bool
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
 type PandokosEventDestination struct {
 	TenantID                 string
 	ID                       string

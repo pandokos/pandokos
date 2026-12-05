@@ -181,6 +181,17 @@ Every identifier of the [security model](security-model.md) has one row. The sta
 | TM-68 | test added | new row, sprint 8.2: a binary on a newer schema; as TB-10 |
 | TM-69 | test added | new row, sprint 8.2: the chart leaks a secret; as TB-10 |
 | TM-70 | test added | new row, sprint 8.2: the owner's password; as TB-10 |
+| TB-11 | test added | new row, sprint 8.3: a client certificate at the inference listener; written with the sprint's design, not part of this review; the release review of v1.0 covers it |
+| TM-71 | test added | new row, sprint 8.3: a tenant claims another's certificate identity; as TB-11 |
+| TM-72 | test added | new row, sprint 8.3: a forged forwarded-certificate header; as TB-11 |
+| TM-73 | test added | new row, sprint 8.3: an ambient certificate with a wrong key; as TB-11 |
+| TM-74 | test added | new row, sprint 8.3: a credential of another tenant at a silo; as TB-11 |
+| TM-75 | test added | new row, sprint 8.3: a stolen bundle of a move; as TB-11 |
+| TM-76 | test added | new row, sprint 8.3: the transfer user; as TB-11 |
+| TM-77 | test added | new row, sprint 8.3: a release that destroys a tenant that did not arrive; as TB-11 |
+| TM-78 | test added | new row, sprint 8.3: the re-wrap host; as TB-11 |
+| TM-79 | test added | new row, sprint 8.3: an old bundle imported again or into the wrong cell; as TB-11 |
+| TM-80 | test added | new row, sprint 8.3: a certificate that outlives its workload; as TB-11 |
 
 Of the 8 boundaries, 7 were proved or stated and one (TB-4) carries a decision, the refusal of an exportable key.
 Of the 57 threats as the model stood: 49 were proved, 2 had their wording corrected (TM-04, TM-20), 2 had a control
@@ -191,6 +202,9 @@ TB-10 and TM-66 to TM-70 were added by sprint 8.2 (separate roles, the health li
 a newer schema, the chart) in the same way: written with the sprint's design, not reviewed here, covered by the review
 of the release that ships them. Finding F-20 is answered for the health listener (TB-10: a token that opens
 `/metrics` only); on the administration listener it stays as it was.
+
+TB-11 and TM-71 to TM-80 were added by sprint 8.3 (cells and mutual TLS) in the same way: written with the sprint's design, not
+reviewed here, covered by the review of the release that ships them.
 
 TB-9 and TM-61 to TM-65 were added by sprint 8.1 (the shared counter store) after this review closed. They have rows
 above so that the record stays in step with the model, with the status of the tests that hold them; they were not

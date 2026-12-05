@@ -94,7 +94,7 @@ flowchart LR
 | **10** | **[Hardening](epics/10-hardening/epic.md)** | | |
 | 10.1 | Performance and resilience | Load tests against the targets; failure injection for every dependency; published figures | |
 | 10.2 | Independent security assessment | Independent assessment and fixes; authentication-strength checks | |
-| 8.3 | Cells and mutual TLS | Pinned silo cell; bridge routing guide; tenant move procedure; client certificates | |
+| 8.3 | Cells and mutual TLS | Pinned silo cell; bridge routing guide; tenant move procedure; client certificates; [cells guide](../docs/operations/cells.md), [move guide](../docs/operations/tenant-move.md), [mutual TLS guide](../docs/operations/mutual-tls.md) | done |
 | 10.3 | Documentation and 1.0 | Complete documentation, release | |
 
 ## After 1.0

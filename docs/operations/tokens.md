@@ -9,6 +9,11 @@ refusal. It applies from sprint 4.1 ([ADR 0045](../adr/0045-trusted-token-issuer
 listener; since sprint 4.2 they are accepted on the administration listener too, but only when
 the operator sets `tokens.admin_listener` (section 8 and the [sign-in guide](sign-in.md), section 11).
 
+A **third mechanism** exists for workloads that run with a certificate and want no bearer credential at all: a client
+certificate on the inference listener, mapped to a service account ([mutual TLS guide](mutual-tls.md)). It is the
+sender-constrained one: a copy of the request is worth nothing without the private key. A request that carries a key or
+a token is authenticated by it alone; the certificate never changes who the caller is.
+
 ## 1. Tokens or keys
 
 | | Virtual key | Token of a trusted issuer |
@@ -390,6 +395,7 @@ Find the `reason` in the log line `authentication failed` (or in the audit log, 
 | `tenant_claim_missing` | platform-level: the tenant claim is absent, not a string, empty or holds control characters |
 | `tenant_not_listed` | the claim value designates no tenant of the list. Use the listed `claim_value`, not the tenant name |
 | `subject_not_mapped` | the tenant has no mapping for this subject. Create one |
+| `tenant_not_pinned` | the cell is pinned to one tenant (see the cells guide) and the token is of another: send it to the cell of its tenant |
 | `service_account_disabled`, `service_account_not_valid` | the mapped service account is disabled or outside its validity dates |
 | 503 `unavailable` | the issuer's keys cannot be obtained, or the database cannot answer; see the log line `issuer keys not fetched` and its `class` (`blocked` for a private host that is not in `tokens.private_hosts`) |
 

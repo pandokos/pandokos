@@ -46,6 +46,7 @@ type process struct {
 	// What every role of serve shares (sprint 8.2, section 5.4); the parts of a role the process does not have
 	// are nil: its pool, its components (gw, adm, wk), and what only it would use.
 	cfg                          *config.Config
+	cell                         *cellPin
 	logger                       *slog.Logger
 	environ                      []string
 	gatewayDB, adminDB, workerDB *store.DB

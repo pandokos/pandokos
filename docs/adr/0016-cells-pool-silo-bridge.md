@@ -56,3 +56,7 @@ plane the most privileged component. Out of scope.
 
 **A database or schema per tenant inside one installation.** See
 [ADR 0004](0004-postgresql-and-rls.md).
+
+## History
+
+- 2026-12-04: changed by [ADR 0084](0084-the-pin-of-a-silo-cell-and-the-bridge.md) and [ADR 0085](0085-moving-a-tenant-between-cells.md), sprint 8.3: the pin is enforced at four places, the bridge is host routing at an edge the platform runs, and the documented export and import procedure is the `tenant-move` tool.

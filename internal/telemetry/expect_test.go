@@ -94,6 +94,9 @@ var wantCatalogue = []want{
 	{"M73", "pandokos.limits.load.served", "C", "{request}", []string{"pandokos.load.result"}, "pandokos_limits_load_served_total"},
 	{"M74", "pandokos.limits.workers", "G", "{worker}", nil, "pandokos_limits_workers"},
 	{"M75", "pandokos.database.schema.versions_ahead", "G", "{version}", []string{"pandokos.database.role"}, "pandokos_database_schema_versions_ahead"},
+	// Sprint 8.3, section 5.2: the pin of a silo cell.
+	{"M76", "pandokos.cell.refusals", "C", "{refusal}", []string{"pandokos.cell.guard"}, "pandokos_cell_refusals_total"},
+	{"M77", "pandokos.cell.other_tenants", "G", "{tenant}", nil, "pandokos_cell_other_tenants"},
 }
 
 // wantByName indexes wantCatalogue.
@@ -251,6 +254,7 @@ func fullSources() telemetry.Sources {
 			return telemetry.StoreStats{Degraded: true, Members: 3, ClockSkew: 1500 * time.Millisecond, SettingsMismatch: 2, Workers: 1}
 		},
 		Schema: func() telemetry.SchemaStats { return telemetry.SchemaStats{Ahead: map[string]int64{"gateway": 0}} },
+		Cell:   func() (int64, bool) { return 2, true },
 	}
 }
 

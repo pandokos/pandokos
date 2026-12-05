@@ -58,6 +58,9 @@ type Sources struct {
 	KeyProvider func() KeyProviderStats // the transit key provider (M59, M61, M62; M60 is recorded by ObserveKeyProviderRequest)
 	Store       func() StoreStats       // the shared counter store (M65, M68, M69, M71, M74; the rest is recorded as it happens); nil with limits.store.kind memory
 	Schema      func() SchemaStats      // the schema versions the database has beyond the binary's (M75)
+	// Cell is M77: the last count of "cell-pin-check" of a silo cell; ok is false in a pool cell and before the
+	// first count, and the instrument is then left out (sprint 8.3, section 5.2).
+	Cell func() (otherTenants int64, ok bool)
 }
 
 // InstrumentSpec describes one instrument of the catalogue (the table of the metrics reference).

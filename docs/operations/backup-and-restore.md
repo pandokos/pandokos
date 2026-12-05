@@ -207,6 +207,17 @@ Then:
 <a id="step-4-7"></a>
 **4.7 Rotate nothing** until the checks pass.
 
+## 4b. Cells, and the bundle of a move
+
+- **A restored pool backup does not start as a silo.** A cell pinned to a tenant counts the tenants of its database
+  (every state, the kept records of deleted tenants included) and refuses to start when it finds another one
+  (`pinned cell holds other tenants`): restore a pool backup into a cell without the pin, or restore the silo's own
+  backup. A silo has backups of its own, with its own key-encryption key.
+- **A bundle is not a backup.** The directory `pandokos tenant-move export` writes is one tenant's rows at one moment,
+  made to be imported once, by the same version, into a cell at the same schema. It holds the tenant's data and the
+  wrapped data keys, so it is handled like a backup (a directory only the operator reads) and destroyed when the move is
+  over; it is not kept as a way back and it cannot restore an installation ([move guide](tenant-move.md)).
+
 ## 5. After a restore
 
 With separate roles ([Kubernetes guide](kubernetes.md)) the steps below are unchanged. The counter store is not

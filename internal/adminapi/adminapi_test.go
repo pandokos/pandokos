@@ -384,6 +384,46 @@ func (f *fake) ListTenantPlatformIssuers(_ context.Context, in adminapi.ListTena
 	f.rec("listTenantPlatformIssuers", in)
 	return &adminapi.TenantPlatformIssuerList{}, nil
 }
+func (f *fake) ListCertificateScopes(_ context.Context, in adminapi.ListCertificateScopesInput) (*adminapi.CertificateScopeList, error) {
+	f.rec("listCertificateScopes", in)
+	return &adminapi.CertificateScopeList{}, nil
+}
+func (f *fake) CreateCertificateScope(_ context.Context, in adminapi.CreateCertificateScopeInput) (*adminapi.CertificateScope, error) {
+	f.rec("createCertificateScope", in)
+	return &adminapi.CertificateScope{}, nil
+}
+func (f *fake) GetCertificateScope(_ context.Context, in adminapi.GetCertificateScopeInput) (*adminapi.CertificateScope, error) {
+	f.rec("getCertificateScope", in)
+	return &adminapi.CertificateScope{}, nil
+}
+func (f *fake) UpdateCertificateScope(_ context.Context, in adminapi.UpdateCertificateScopeInput) (*adminapi.CertificateScope, error) {
+	f.rec("updateCertificateScope", in)
+	return &adminapi.CertificateScope{}, nil
+}
+func (f *fake) DeleteCertificateScope(_ context.Context, in adminapi.DeleteCertificateScopeInput) (*adminapi.NoContent, error) {
+	f.rec("deleteCertificateScope", in)
+	return &adminapi.NoContent{}, nil
+}
+func (f *fake) ListTenantCertificateScopes(_ context.Context, in adminapi.ListTenantCertificateScopesInput) (*adminapi.CertificateScopeList, error) {
+	f.rec("listTenantCertificateScopes", in)
+	return &adminapi.CertificateScopeList{}, nil
+}
+func (f *fake) ListCertificateMappings(_ context.Context, in adminapi.ListCertificateMappingsInput) (*adminapi.CertificateMappingList, error) {
+	f.rec("listCertificateMappings", in)
+	return &adminapi.CertificateMappingList{}, nil
+}
+func (f *fake) CreateCertificateMapping(_ context.Context, in adminapi.CreateCertificateMappingInput) (*adminapi.CertificateMapping, error) {
+	f.rec("createCertificateMapping", in)
+	return &adminapi.CertificateMapping{}, nil
+}
+func (f *fake) GetCertificateMapping(_ context.Context, in adminapi.GetCertificateMappingInput) (*adminapi.CertificateMapping, error) {
+	f.rec("getCertificateMapping", in)
+	return &adminapi.CertificateMapping{}, nil
+}
+func (f *fake) DeleteCertificateMapping(_ context.Context, in adminapi.DeleteCertificateMappingInput) (*adminapi.NoContent, error) {
+	f.rec("deleteCertificateMapping", in)
+	return &adminapi.NoContent{}, nil
+}
 func (f *fake) ListSubjectMappings(_ context.Context, in adminapi.ListSubjectMappingsInput) (*adminapi.SubjectMappingList, error) {
 	f.rec("listSubjectMappings", in)
 	return &adminapi.SubjectMappingList{}, nil
@@ -1608,8 +1648,48 @@ func TestRouterAndClient(t *testing.T) {
 			in := adminapi.ExportPlatformEventsInput{After: 4, Limit: 50, Type: []adminapi.PlatformEventType{adminapi.PlatformEventTypeIoPandokosTenantDeletedV1}}
 			add("exportPlatformEvents", in, readAll("exportPlatformEvents", func() (*adminapi.StreamBody, error) { return c.ExportPlatformEvents(ctx, in) }))
 		}
-		if len(adminapi.Operations) != 179 {
-			t.Fatalf("%d operations, want 179 (the 167 before sprint 6.4 and its twelve)", len(adminapi.Operations))
+		{
+			in := adminapi.ListCertificateScopesInput{Limit: 2, Sort: adminapi.SortMinusCreatedAt, Tenant: tid}
+			add("listCertificateScopes", in, func() error { _, err := c.ListCertificateScopes(ctx, in); return err })
+		}
+		{
+			in := adminapi.CreateCertificateScopeInput{IdempotencyKey: "idem-3", Body: adminapi.CertificateScopeCreate{TenantID: tid, Kind: adminapi.CertificateKindUri, Pattern: "spiffe://x.example/ns/", Description: "d", Enabled: true}}
+			add("createCertificateScope", in, func() error { _, err := c.CreateCertificateScope(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetCertificateScopeInput{Scope: cid}
+			add("getCertificateScope", in, func() error { _, err := c.GetCertificateScope(ctx, in); return err })
+		}
+		{
+			in := adminapi.UpdateCertificateScopeInput{Scope: cid, Body: adminapi.CertificateScopeUpdate{Description: adminapi.Some("d"), Enabled: adminapi.Some(false)}}
+			add("updateCertificateScope", in, func() error { _, err := c.UpdateCertificateScope(ctx, in); return err })
+		}
+		{
+			in := adminapi.DeleteCertificateScopeInput{Scope: cid}
+			add("deleteCertificateScope", in, func() error { _, err := c.DeleteCertificateScope(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListTenantCertificateScopesInput{Tenant: tid, Limit: 2, Sort: adminapi.SortCreatedAt}
+			add("listTenantCertificateScopes", in, func() error { _, err := c.ListTenantCertificateScopes(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListCertificateMappingsInput{Tenant: tid, Limit: 2, Sort: adminapi.SortCreatedAt, Scope: cid, ServiceAccount: sid, Identity: "spiffe://x.example/ns/a"}
+			add("listCertificateMappings", in, func() error { _, err := c.ListCertificateMappings(ctx, in); return err })
+		}
+		{
+			in := adminapi.CreateCertificateMappingInput{Tenant: tid, IdempotencyKey: "idem-4", Body: adminapi.CertificateMappingCreate{ScopeID: cid, Identity: "spiffe://x.example/ns/a", ServiceAccountID: sid, Description: "d"}}
+			add("createCertificateMapping", in, func() error { _, err := c.CreateCertificateMapping(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetCertificateMappingInput{Tenant: tid, Mapping: cid}
+			add("getCertificateMapping", in, func() error { _, err := c.GetCertificateMapping(ctx, in); return err })
+		}
+		{
+			in := adminapi.DeleteCertificateMappingInput{Tenant: tid, Mapping: cid}
+			add("deleteCertificateMapping", in, func() error { _, err := c.DeleteCertificateMapping(ctx, in); return err })
+		}
+		if len(adminapi.Operations) != 189 {
+			t.Fatalf("%d operations, want 189 (the 167 before sprint 6.4, its twelve and the ten of sprint 8.3)", len(adminapi.Operations))
 		}
 		for _, op := range adminapi.Operations {
 			tc, ok := calls[op.ID]

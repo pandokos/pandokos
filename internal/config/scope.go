@@ -25,45 +25,47 @@ const (
 // by instance, through a file mounted differently on each), the role names are the installation's.
 // The table is sorted by name; TestKeyScope holds the assignment.
 var scopes = map[string]string{
-	"auth.":                                      ScopeInstallation,
-	"cache.":                                     ScopeInstance,
-	"database.":                                  ScopeInstallation,
-	"database.admin.max_connections":             ScopeInstance, // a pool size: the shape of one process
-	"database.admin.password_file":               ScopeInstance, // a path to a secret, rolled instance by instance
-	"database.connect_timeout":                   ScopeInstance, // a timeout of one process
-	"database.gateway.max_connections":           ScopeInstance, // a pool size
-	"database.gateway.password_file":             ScopeInstance, // as database.admin.password_file
-	"database.owner.password_file":               ScopeInstance, // as database.admin.password_file
-	"database.tls.ca_file":                       ScopeInstance, // how this process reaches the database, not what it reads there
-	"database.tls.mode":                          ScopeInstance, // as database.tls.ca_file
-	"database.worker.max_connections":            ScopeInstance, // a pool size
-	"database.worker.password_file":              ScopeInstance, // as database.admin.password_file
-	"events.":                                    ScopeInstallation,
-	"idempotency.":                               ScopeInstallation,
-	"ledger.":                                    ScopeInstance, // the buffering of one process, as a pool size
-	"limits.":                                    ScopeInstallation,
-	"limits.max_request_duration":                ScopeInstance, // a timeout of one process
-	"limits.request_body_read_timeout":           ScopeInstance, // a timeout of one process
-	"limits.store.valkey.connect_timeout":        ScopeInstance, // a timeout of one process
-	"limits.store.valkey.password_file":          ScopeInstance, // a path to a secret, rolled instance by instance
-	"limits.store.valkey.sentinel.password_file": ScopeInstance, // as limits.store.valkey.password_file
-	"limits.store.valkey.timeout":                ScopeInstance, // a timeout of one process
-	"limits.store.valkey.tls.ca_file":            ScopeInstance, // how this process reaches the store
-	"limits.store.valkey.tls.mode":               ScopeInstance, // as limits.store.valkey.tls.ca_file
-	"listeners.":                                 ScopeInstance,
-	"listeners.health.address":                   ScopeInstance, // the shape of one process: it listens where its pod does
-	"listeners.health.metrics_token_file":        ScopeInstance, // a path to a secret, rolled instance by instance
-	"log.":                                       ScopeInstance,
-	"pricing.":                                   ScopeInstallation,
-	"reports.":                                   ScopeInstallation, // a job of the worker, as tenant_deletion.interval
-	"retention.":                                 ScopeInstallation,
-	"shutdown.":                                  ScopeInstance,
-	"support.":                                   ScopeInstallation,
-	"telemetry.":                                 ScopeInstance,
-	"tenant_deletion.":                           ScopeInstallation,
-	"tokens.":                                    ScopeInstallation,
-	"upstream.":                                  ScopeInstance, // the network path of one process to the providers
-	"vault.":                                     ScopeInstallation,
+	"auth.":                                       ScopeInstallation,
+	"cache.":                                      ScopeInstance,
+	"database.":                                   ScopeInstallation,
+	"database.admin.max_connections":              ScopeInstance, // a pool size: the shape of one process
+	"database.admin.password_file":                ScopeInstance, // a path to a secret, rolled instance by instance
+	"database.connect_timeout":                    ScopeInstance, // a timeout of one process
+	"database.gateway.max_connections":            ScopeInstance, // a pool size
+	"database.gateway.password_file":              ScopeInstance, // as database.admin.password_file
+	"database.owner.password_file":                ScopeInstance, // as database.admin.password_file
+	"database.tls.ca_file":                        ScopeInstance, // how this process reaches the database, not what it reads there
+	"database.tls.mode":                           ScopeInstance, // as database.tls.ca_file
+	"database.worker.max_connections":             ScopeInstance, // a pool size
+	"database.worker.password_file":               ScopeInstance, // as database.admin.password_file
+	"events.":                                     ScopeInstallation,
+	"idempotency.":                                ScopeInstallation,
+	"ledger.":                                     ScopeInstance, // the buffering of one process, as a pool size
+	"limits.":                                     ScopeInstallation,
+	"limits.max_request_duration":                 ScopeInstance, // a timeout of one process
+	"limits.request_body_read_timeout":            ScopeInstance, // a timeout of one process
+	"limits.store.valkey.connect_timeout":         ScopeInstance, // a timeout of one process
+	"limits.store.valkey.password_file":           ScopeInstance, // a path to a secret, rolled instance by instance
+	"limits.store.valkey.sentinel.password_file":  ScopeInstance, // as limits.store.valkey.password_file
+	"limits.store.valkey.timeout":                 ScopeInstance, // a timeout of one process
+	"limits.store.valkey.tls.ca_file":             ScopeInstance, // how this process reaches the store
+	"limits.store.valkey.tls.mode":                ScopeInstance, // as limits.store.valkey.tls.ca_file
+	"listeners.":                                  ScopeInstance,
+	"listeners.health.address":                    ScopeInstance,     // the shape of one process: it listens where its pod does
+	"listeners.health.metrics_token_file":         ScopeInstance,     // a path to a secret, rolled instance by instance
+	"listeners.inference.tls.client_max_lifetime": ScopeInstallation, // a request is decided by it
+	"log.":             ScopeInstance,
+	"pricing.":         ScopeInstallation,
+	"reports.":         ScopeInstallation, // a job of the worker, as tenant_deletion.interval
+	"retention.":       ScopeInstallation,
+	"shutdown.":        ScopeInstance,
+	"support.":         ScopeInstallation,
+	"telemetry.":       ScopeInstance,
+	"tenancy.":         ScopeInstallation,
+	"tenant_deletion.": ScopeInstallation,
+	"tokens.":          ScopeInstallation,
+	"upstream.":        ScopeInstance, // the network path of one process to the providers
+	"vault.":           ScopeInstallation,
 }
 
 // scopeOf returns the scope of the key called name.

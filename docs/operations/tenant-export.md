@@ -5,6 +5,11 @@ with a manifest, described by a published JSON Schema (TEN-12). The export is th
 its way out before a deletion ([deletion guide](tenant-deletion.md)). Decision:
 [ADR 0069](../adr/0069-tenant-data-export.md).
 
+**What it is not.** This is the tenant's own copy of what it may read: it holds no secret, no key's hash and no
+password hash, and it cannot be imported into another installation. It is not the **move** of a tenant between cells,
+which keeps the identifiers, the keys and the audit chain and is an operator's tool
+([move guide](tenant-move.md), [ADR 0085](../adr/0085-moving-a-tenant-between-cells.md)).
+
 ## 1. Who runs it
 
 The tenant runs it, with a key or a session that holds **every read permission** of the tenant (the
@@ -40,6 +45,7 @@ mode 0600.
 | `virtual_keys.ndjson` | keys, metadata only | `listVirtualKeys` |
 | `credentials.ndjson` | provider credentials, metadata only (fingerprint, hint; never the secret) | `listCredentials` |
 | `token_issuers.ndjson`, `subject_mappings.ndjson`, `platform_issuers.ndjson` | registrations, mappings, and the platform-level issuers that list the tenant | `listTokenIssuers`, `listSubjectMappings`, `listTenantPlatformIssuers` |
+| `certificate_scopes.ndjson`, `certificate_mappings.ndjson` | the certificate scopes the platform gave the tenant (the tenant reads its own and no other), and the mappings of certificate identities to its service accounts | `listTenantCertificateScopes`, `listCertificateMappings` |
 | `limits.ndjson`, `platform_limits.ndjson`, `limit_events.ndjson` | rules, the ceilings that apply, limit events | `listLimits`, `listTenantPlatformLimits`, `listLimitEvents` |
 | `price_list_versions.ndjson` | every version of every price list with its rates | `listPriceListVersions` |
 | `members.ndjson`, `roles.ndjson`, `support_actions.ndjson` | members with their roles, custom roles, support actions | `listMembers`, `listRoles`, `listSupportActions` |

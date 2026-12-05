@@ -28,6 +28,10 @@ type Tx interface {
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+
+	// pinCheck is the pin of the pool the transaction belongs to, so that InTenant can refuse another tenant.
+	// Unexported: only this package makes a Tx.
+	pinCheck(id tenant.ID) error
 }
 
 // The errors of the transaction helpers.
@@ -41,7 +45,13 @@ var (
 
 type setting struct{ name, value string }
 
-type tx struct{ t pgx.Tx }
+type tx struct {
+	t       pgx.Tx
+	pin     tenant.Pin
+	refused func(guard string)
+}
+
+func (x tx) pinCheck(id tenant.ID) error { return checkPin(x.pin, x.refused, id) }
 
 func (x tx) Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
 	return x.t.Exec(ctx, sql, args...)
@@ -61,6 +71,9 @@ func (db *DB) WithTenant(ctx context.Context, id tenant.ID, fn func(ctx context.
 	if id.IsZero() {
 		return ErrNoTenant
 	}
+	if err := db.checkPin(id); err != nil {
+		return err
+	}
 	return db.inTx(ctx, []setting{{settingTenant, id.String()}}, fn)
 }
 
@@ -74,7 +87,9 @@ func (db *DB) Platform(ctx context.Context, fn func(ctx context.Context, tx Tx) 
 }
 
 func (db *DB) inTx(ctx context.Context, settings []setting, fn func(ctx context.Context, tx Tx) error) (err error) {
-	return db.run(ctx, settings, func(ctx context.Context, t pgx.Tx) error { return fn(ctx, tx{t}) })
+	return db.run(ctx, settings, func(ctx context.Context, t pgx.Tx) error {
+		return fn(ctx, tx{t: t, pin: db.pin, refused: db.onPinRefusal})
+	})
 }
 
 func (db *DB) run(ctx context.Context, settings []setting, fn func(ctx context.Context, t pgx.Tx) error) (err error) {
@@ -129,6 +144,9 @@ func (db *DB) Provision(ctx context.Context, fn func(ctx context.Context, tx Tx,
 			if id.IsZero() {
 				return ErrNoTenant
 			}
+			if err := db.checkPin(id); err != nil {
+				return err
+			}
 			if bound {
 				return errors.New("store: bind was already called")
 			}
@@ -138,7 +156,7 @@ func (db *DB) Provision(ctx context.Context, fn func(ctx context.Context, tx Tx,
 			}
 			return nil
 		}
-		return fn(ctx, tx{t}, bind)
+		return fn(ctx, tx{t: t, pin: db.pin, refused: db.onPinRefusal}, bind)
 	})
 }
 
@@ -150,6 +168,9 @@ func (db *DB) ActInTenant(ctx context.Context, id tenant.ID, fn func(ctx context
 	}
 	if id.IsZero() {
 		return ErrNoTenant
+	}
+	if err := db.checkPin(id); err != nil {
+		return err
 	}
 	return db.inTx(ctx, []setting{{settingScope, scopePlatform}, {settingTenant, id.String()}}, fn)
 }
@@ -164,6 +185,9 @@ func (db *DB) ActInTenant(ctx context.Context, id tenant.ID, fn func(ctx context
 func InTenant(ctx context.Context, t Tx, id tenant.ID, fn func(ctx context.Context) error) (err error) {
 	if id.IsZero() {
 		return ErrNoTenant
+	}
+	if err := t.pinCheck(id); err != nil {
+		return err
 	}
 	var scope, prev string
 	if err := t.QueryRow(ctx, "SELECT COALESCE(pg_catalog.current_setting($1, true), ''), COALESCE(pg_catalog.current_setting($2, true), '')",

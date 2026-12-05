@@ -37,6 +37,7 @@ limits.store.valkey.sentinel.password_file: counterStore.sentinelPassword
 limits.store.valkey.tls.ca_file: counterStore.ca
 listeners.inference.tls.cert_file: tls.inference
 listeners.inference.tls.key_file: tls.inference
+listeners.inference.tls.client_ca_file: tls.inference.clientCA
 listeners.admin.tls.cert_file: tls.admin
 listeners.admin.tls.key_file: tls.admin
 auth.oidc.client_secret_file: auth.oidcClientSecret

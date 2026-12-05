@@ -126,6 +126,9 @@ func (a *Authenticator) loadRegistration(ctx context.Context, d queries.LookupIs
 		if err != nil {
 			return registration{}, unavailable(err)
 		}
+		if err := a.allows(tid); err != nil {
+			return registration{}, err
+		}
 		var row queries.GetTrustedIssuerForAuthRow
 		err = a.db.WithTenant(ctx, tid, func(ctx context.Context, tx store.Tx) error {
 			var err error
@@ -199,6 +202,9 @@ func (a *Authenticator) tokenPrincipal(ctx context.Context, r registration, v ve
 				a.principals.putNegativeAt(key, ReasonTenantNotListed, "", start)
 				return authz.Principal{}, fail(ReasonTenantNotListed, tenant.ID{})
 			}
+		}
+		if err := a.allows(tid); err != nil {
+			return authz.Principal{}, err
 		}
 		err := a.db.WithTenant(ctx, tid, func(ctx context.Context, tx store.Tx) error {
 			var err error

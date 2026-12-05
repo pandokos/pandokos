@@ -132,8 +132,17 @@ func (p *process) fail(err error) int {
 // file; a step that concerns two is here.
 func (p *process) serve(ctx context.Context) int {
 	cfg, logger, roles := p.cfg, p.logger, p.roles
+	p.cell = newCellPin(cfg, logger, p.environ)
 	if err := p.openPools(ctx); err != nil {
 		return p.fail(err)
+	}
+	// A pinned cell that holds another tenant does not start (sprint 8.3, section 5.2): after the schema check,
+	// before anything listens or runs.
+	switch ok, err := p.cell.start(ctx, p.firstDB()); {
+	case err != nil:
+		return p.fail(err)
+	case !ok:
+		return 1
 	}
 	guard, err := newGuard(cfg)
 	if err != nil {
@@ -267,6 +276,7 @@ func (p *process) serve(ctx context.Context) int {
 		p.wk.eventRelay.OnDelivery = metrics.ObserveEventDelivery
 	}
 	keyMetrics.Store(metrics)
+	p.cell.metrics.Store(metrics)
 	if p.counters != nil {
 		p.counters.observer.m.Store(metrics)
 	}
@@ -291,6 +301,9 @@ func (p *process) serve(ctx context.Context) int {
 	}
 	for _, db := range p.pools {
 		srv.Health().AddCheck("database-"+string(db.Role()), db.Ready)
+	}
+	if p.cell.pinned() {
+		srv.Health().AddCheck("cell", p.cell.ready)
 	}
 	if p.gw != nil {
 		srv.Health().AddCheck("ledger", p.gw.writer.Ready)
@@ -329,6 +342,9 @@ func (p *process) serve(ctx context.Context) int {
 	defer stopBackground()
 	p.bind(background, context.WithoutCancel(ctx))
 	p.run(jobEvery, "Schema watch", p.watchSchema)
+	if p.cell.pinned() {
+		p.run(jobEvery, "cell-pin-check", p.cell.run(p.firstDB()))
+	}
 	p.survivesSignal("Ledger writer", "Limit events", "Unlimited-traffic audit")
 	defer p.stopSurvivors()
 	if p.tp != nil {
@@ -429,7 +445,7 @@ func (p *process) openPools(ctx context.Context) error {
 		}
 		db, err := store.Open(store.Options{
 			Conn: connOptions(cfg, r.c.User, r.c.Password), Role: r.role,
-			MaxConns: r.c.MaxConnections, Migrations: ms,
+			MaxConns: r.c.MaxConnections, Migrations: ms, Pin: cfg.Pin(), OnPinRefusal: p.cell.refused,
 			// A newer schema that declares this binary may run on it (section 5.9): a roll-out is under way.
 			OnSchemaAhead: func(ahead, binary int) {
 				p.logger.Info("schema ahead of this binary", "role", string(r.role), "schema_version", binary+ahead, "binary_schema_version", binary)
@@ -535,6 +551,7 @@ func (p *process) registerSources() {
 		s.Store = p.counters.source()
 	}
 	s.Schema = p.schemaSource()
+	s.Cell = p.cell.source()
 	if p.tp != nil {
 		s.KeyProvider = keyProviderSource(p.tp)
 	}

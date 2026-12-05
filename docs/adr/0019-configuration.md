@@ -59,3 +59,4 @@ protect the database itself.
 - 2026-11-24: sprint 12.1: thirteen keys `vault.kek.transit.*`; the secrets of the key service (token, role ID, secret ID) are paths to files ([ADR 0073](0073-the-transit-key-provider.md)).
 - 2026-11-25: sprint 12.2: the fourteenth key of the block, `vault.kek.transit.allow_exportable_key` (default `false`); an exportable key of the key service is refused unless it is set ([ADR 0074](0074-threat-model-review-and-continuous-fuzzing.md)).
 - 2026-11-25: sprint 12.3: every key has a scope, `instance` or `installation` ([ADR 0077](0077-an-instance-defined-by-configuration-alone.md)).
+- 2026-12-04: sprint 8.3: `tenancy.pinned_tenant`, `tenancy.cell_name`, `listeners.inference.tls.client_ca_file` and `listeners.inference.tls.client_max_lifetime` ([ADR 0084](0084-the-pin-of-a-silo-cell-and-the-bridge.md), [ADR 0086](0086-mutual-tls-authorities-certificate-scopes-and-mappings.md)).

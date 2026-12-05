@@ -53,6 +53,9 @@ type side struct {
 
 	// The event destination of sprint 6.4, seeded as superuser with a placeholder secret.
 	destination string
+
+	// The certificate scope and mapping of sprint 8.3, seeded as superuser (empty before migration 0019).
+	certScope, certScopePattern, certMapping string
 }
 
 type apiWorld struct {
@@ -94,6 +97,8 @@ func newSide(t *testing.T, api *apitest.API, name string) side {
 	s.limitRule = api.SeedLimitRule(t, s.tenant.ID)
 	s.platformLimit = api.SeedPlatformLimit(t, s.tenant.ID)
 	s.destination = api.SeedEventDestination(t, s.tenant.ID)
+	s.certScope, s.certScopePattern = api.SeedCertificateScope(t, s.tenant.ID)
+	s.certMapping = api.SeedCertificateMapping(t, s.tenant.ID, s.certScope, s.certScopePattern, s.sa.ID)
 	return s
 }
 
@@ -139,7 +144,8 @@ func (s side) params() apitest.Params {
 	return apitest.Params{Tenant: s.tenant.ID, ServiceAccount: s.sa.ID, VirtualKey: s.key.Key.ID, PlatformKey: "pabcdefghijklmnop", Credential: s.cred.ID,
 		Provider: s.provider, Endpoint: s.endpoint, Model: s.model, PriceVersion: s.priceVersion, PriceImport: s.priceImport,
 		TokenIssuer: s.tokenIssuer, SubjectMapping: s.mapping, PlatformIssuer: s.platformIssuer,
-		LimitRule: s.limitRule, PlatformLimit: s.platformLimit, TenantPrice: s.tenantPrice, Destination: s.destination}
+		LimitRule: s.limitRule, PlatformLimit: s.platformLimit, TenantPrice: s.tenantPrice, Destination: s.destination,
+		CertificateScope: s.certScope, CertificateScopePattern: s.certScopePattern, CertificateMapping: s.certMapping}
 }
 
 // seedTenantPrice seeds a scheduled version of the side's price list for the model of everybody, with a
@@ -188,6 +194,10 @@ func (w *apiWorld) fresh(t *testing.T, s side, op adminapi.Operation) apitest.Pa
 		if strings.Contains(op.Path, "{mapping}") {
 			p.SubjectMapping = w.api.SeedSubjectMapping(t, s.tenant.ID, p.TokenIssuer, s.sa.ID)
 		}
+	}
+	// The operations of sprint 8.3 that delete a certificate mapping get one of their own, in the side's scope.
+	if strings.Contains(op.Path, "/certificate-mappings/{mapping}") {
+		p.CertificateMapping = w.api.SeedCertificateMapping(t, s.tenant.ID, s.certScope, s.certScopePattern, s.sa.ID)
 	}
 	if strings.HasPrefix(op.Path, "/v1/platform-issuers") && strings.Contains(op.Path, "{issuer}") {
 		p.PlatformIssuer = w.api.SeedPlatformIssuer(t)
@@ -284,6 +294,14 @@ var platformAndSelf = map[string]string{
 	"getDeletedTenantAuditHead":      "platform",
 	"exportDeletedTenantAuditEvents": "platform",
 	"listKEKVersions":                "platform",
+
+	// Sprint 8.3: the certificate scopes belong to the platform; the tenant's operations on mappings and on its own
+	// scopes are governed by certificate_mapping permissions.
+	"listCertificateScopes":  "platform",
+	"createCertificateScope": "platform",
+	"getCertificateScope":    "platform",
+	"updateCertificateScope": "platform",
+	"deleteCertificateScope": "platform",
 
 	"listPlatformAuditEvents":   "platform",
 	"getPlatformAuditHead":      "platform",
@@ -385,7 +403,8 @@ func TestCrossTenantIndistinguishable(t *testing.T) {
 			missing := apitest.Params{Tenant: randomUUID(t, w), ServiceAccount: randomUUID(t, w), VirtualKey: randomKeyID(t), PlatformKey: "pabcdefghijklmnoq", Credential: randomUUID(t, w),
 				Provider: "synthetic-missing", Endpoint: "ep-missing", Model: randomUUID(t, w), PriceVersion: randomUUID(t, w), PriceImport: randomUUID(t, w),
 				TokenIssuer: randomUUID(t, w), SubjectMapping: randomUUID(t, w), PlatformIssuer: randomUUID(t, w),
-				LimitRule: randomUUID(t, w), PlatformLimit: randomUUID(t, w), TenantPrice: randomUUID(t, w), Destination: randomUUID(t, w)}
+				LimitRule: randomUUID(t, w), PlatformLimit: randomUUID(t, w), TenantPrice: randomUUID(t, w), Destination: randomUUID(t, w),
+				CertificateScope: randomUUID(t, w), CertificateMapping: randomUUID(t, w)}
 			cr, cm := apitest.CallFor(t, op, real), apitest.CallFor(t, op, missing)
 			if op.ID == "createTenant" {
 				cm.Body = cr.Body
@@ -416,8 +435,10 @@ func TestCrossTenantIndistinguishable(t *testing.T) {
 			real.Tenant, missing.Tenant = w.b.tenant.ID, randomUUID(t, w)
 			real.ServiceAccount, real.VirtualKey, real.Credential = w.b.sa.ID, w.b.key.Key.ID, w.b.cred.ID
 			real.TokenIssuer, real.SubjectMapping, real.LimitRule, real.TenantPrice, real.Destination = w.b.tokenIssuer, w.b.mapping, w.b.limitRule, w.b.tenantPrice, w.b.destination
+			real.CertificateScope, real.CertificateScopePattern, real.CertificateMapping = w.b.certScope, w.b.certScopePattern, w.b.certMapping
 			missing.ServiceAccount, missing.VirtualKey, missing.Credential = randomUUID(t, w), randomKeyID(t), randomUUID(t, w)
 			missing.TokenIssuer, missing.SubjectMapping, missing.LimitRule, missing.TenantPrice, missing.Destination = randomUUID(t, w), randomUUID(t, w), randomUUID(t, w), randomUUID(t, w), randomUUID(t, w)
+			missing.CertificateScope, missing.CertificateMapping = randomUUID(t, w), randomUUID(t, w)
 			cr, cm := apitest.CallFor(t, op, real), apitest.CallFor(t, op, missing)
 			r1 := w.api.Do(t, cr.Method, cr.Path, w.a.adminKey, cr.Body, nil)
 			r2 := w.api.Do(t, cm.Method, cm.Path, w.a.adminKey, cm.Body, nil)
@@ -440,8 +461,10 @@ func TestCrossTenantIndistinguishable(t *testing.T) {
 			real, missing := w.a.params(), w.a.params()
 			real.ServiceAccount, real.VirtualKey, real.Credential = w.b.sa.ID, w.b.key.Key.ID, w.b.cred.ID
 			real.TokenIssuer, real.SubjectMapping, real.LimitRule, real.TenantPrice, real.Destination = w.b.tokenIssuer, w.b.mapping, w.b.limitRule, w.b.tenantPrice, w.b.destination
+			real.CertificateScope, real.CertificateScopePattern, real.CertificateMapping = w.b.certScope, w.b.certScopePattern, w.b.certMapping
 			missing.ServiceAccount, missing.VirtualKey, missing.Credential = randomUUID(t, w), randomKeyID(t), randomUUID(t, w)
 			missing.TokenIssuer, missing.SubjectMapping, missing.LimitRule, missing.TenantPrice, missing.Destination = randomUUID(t, w), randomUUID(t, w), randomUUID(t, w), randomUUID(t, w), randomUUID(t, w)
+			missing.CertificateScope, missing.CertificateMapping = randomUUID(t, w), randomUUID(t, w)
 			cr, cm := apitest.CallFor(t, op, real), apitest.CallFor(t, op, missing)
 			r1 := w.api.Do(t, cr.Method, cr.Path, w.a.adminKey, cr.Body, nil)
 			r2 := w.api.Do(t, cm.Method, cm.Path, w.a.adminKey, cm.Body, nil)
@@ -626,14 +649,15 @@ func TestKeyOfOneTenantCannotAddressAnother(t *testing.T) {
 		p := w.a.params()
 		p.Tenant, p.ServiceAccount, p.VirtualKey, p.Credential = w.b.tenant.ID, w.b.sa.ID, w.b.key.Key.ID, w.b.cred.ID
 		p.TokenIssuer, p.SubjectMapping, p.LimitRule, p.TenantPrice = w.b.tokenIssuer, w.b.mapping, w.b.limitRule, w.b.tenantPrice
+		p.CertificateScope, p.CertificateScopePattern, p.CertificateMapping = w.b.certScope, w.b.certScopePattern, w.b.certMapping
 		other := apitest.CallFor(t, op, p)
 		if r := w.api.Do(t, other.Method, other.Path, w.a.adminKey, other.Body, nil); r.Status != 404 {
 			t.Errorf("%s in B: status %d\n%s", op.ID, r.Status, r.Body)
 		}
 		n++
 	}
-	if n != 92 {
-		t.Errorf("%d tenant operations, want 92 (24, the two of sprint 3.3, the ten of sprint 4.1, the seven of sprint 5.2, the two of sprint 5.3, the seven of sprint 5.4, the ten of sprint 4.2, the ten of sprint 4.3, the nine of sprint 6.2 and the eleven of sprint 6.4)", n)
+	if n != 97 {
+		t.Errorf("%d tenant operations, want 97 (24, the two of sprint 3.3, the ten of sprint 4.1, the seven of sprint 5.2, the two of sprint 5.3, the seven of sprint 5.4, the ten of sprint 4.2, the ten of sprint 4.3, the nine of sprint 6.2, the eleven of sprint 6.4 and the five of sprint 8.3)", n)
 	}
 	if _, err := c.GetTenant(ctx(t), adminapi.GetTenantInput{Tenant: w.b.tenant.ID}); err == nil {
 		t.Error("a tenant key read a tenant")
@@ -667,6 +691,7 @@ func TestPlatformKeyHasNoTenantPermission(t *testing.T) {
 		real, missing := w.a.params(), w.a.params()
 		missing.Tenant, missing.ServiceAccount, missing.VirtualKey, missing.Credential = randomUUID(t, w), randomUUID(t, w), randomKeyID(t), randomUUID(t, w)
 		missing.TokenIssuer, missing.SubjectMapping, missing.TenantPrice = randomUUID(t, w), randomUUID(t, w), randomUUID(t, w)
+		missing.CertificateScope, missing.CertificateMapping = randomUUID(t, w), randomUUID(t, w)
 		cr, cm := apitest.CallFor(t, op, real), apitest.CallFor(t, op, missing)
 		r1 := w.api.Do(t, cr.Method, cr.Path, w.api.PlatformKey(), cr.Body, nil)
 		r2 := w.api.Do(t, cm.Method, cm.Path, w.api.PlatformKey(), cm.Body, nil)

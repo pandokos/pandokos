@@ -537,10 +537,17 @@ func lintRoles(ctx context.Context, conn *pgx.Conn, add func(rule, object, forma
 		return err
 	}
 
+	// No role of the product is a member of another. The one exception is the transfer user of a move of a tenant
+	// (sprint 8.3, section 5.4): the database administrator makes it a member of pandokos_owner for the time of a
+	// move, and the test suites do the same under the name "pandokos_transfer_<random>" while other packages run on
+	// the same cluster. Only a member of pandokos_owner with that prefix is skipped: a runtime role, or a member
+	// of any other role, is still a finding.
 	rows, err = conn.Query(ctx, `SELECT pg_catalog.pg_get_userbyid(m.roleid)::text, pg_catalog.pg_get_userbyid(m.member)::text
   FROM pg_catalog.pg_auth_members m
  WHERE pg_catalog.pg_get_userbyid(m.roleid) LIKE 'pandokos\_%'
-   AND pg_catalog.pg_get_userbyid(m.member) LIKE 'pandokos\_%'`)
+   AND pg_catalog.pg_get_userbyid(m.member) LIKE 'pandokos\_%'
+   AND NOT (pg_catalog.pg_get_userbyid(m.roleid) = 'pandokos_owner'
+            AND pg_catalog.pg_get_userbyid(m.member) LIKE 'pandokos\_transfer\_%')`)
 	if err != nil {
 		return err
 	}
@@ -931,6 +938,7 @@ var (
 	reAlterTable   = regexp.MustCompile(`(?is)^ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(\S+)\s+(.*)$`)
 	reTrigger      = regexp.MustCompile(`(?is)^CREATE\s+(?:OR\s+REPLACE\s+)?(?:CONSTRAINT\s+)?TRIGGER\s+\S+.*?\sON\s+(\S+)`)
 	reFunction     = regexp.MustCompile(`(?is)^CREATE\s+OR\s+REPLACE\s+FUNCTION\s+(\S+?)\s*\((.*?)\)\s*(?:RETURNS|AS|LANGUAGE|$)`)
+	reRevokeObject = regexp.MustCompile(`(?is)^REVOKE\s+.*?\sON\s+(?:TABLE\s+|FUNCTION\s+)?(\S+?)(?:\(|\s)`)
 	reRows         = regexp.MustCompile(`(?is)^(?:DELETE\s+FROM\s+(?:ONLY\s+)?|UPDATE\s+(?:ONLY\s+)?|TRUNCATE\s+(?:TABLE\s+)?(?:ONLY\s+)?)(\S+)`)
 )
 
@@ -958,6 +966,11 @@ func rollingProblem(st string, created map[string]bool, earlier []string) string
 	up := strings.ToUpper(st)
 	switch {
 	case strings.HasPrefix(up, "REVOKE "):
+		// A privilege of an object this migration creates (the default grant of EXECUTE to PUBLIC on a new
+		// function) was never held by an older binary: the migration may take it back (sprint 8.3).
+		if m := reRevokeObject.FindStringSubmatch(st); m != nil && created[normName(m[1])] {
+			return ""
+		}
 		return "it revokes a privilege"
 	case strings.HasPrefix(up, "DROP "):
 		m := reDrop.FindStringSubmatch(st + " ")

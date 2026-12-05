@@ -1,0 +1,120 @@
+package tenantmove
+
+import (
+	"github.com/pandokos/pandokos/internal/config"
+	"github.com/pandokos/pandokos/internal/store"
+	"github.com/pandokos/pandokos/internal/tenant"
+	"github.com/pandokos/pandokos/internal/vault"
+)
+
+// Target is the cell a command works on: the direct database address with the transfer user (never a
+// runtime role), the cell's name and its pin.
+type Target struct {
+	Conn     store.ConnOptions
+	CellName string
+	Pin      tenant.Pin
+}
+
+// TableCount is a number of rows of a table.
+type TableCount struct {
+	Table string `json:"table"`
+	Rows  int64  `json:"rows"`
+}
+
+// ExportOptions are the options of Export.
+type ExportOptions struct {
+	Target
+	Tenant  tenant.ID
+	OutDir  string // the bundle directory; written as OutDir.partial and renamed
+	Version string // the product version written in the manifest
+	// AfterTable is a test hook, never set by the command: it is called after each table has been copied,
+	// inside the snapshot, so that a test can commit a write the snapshot must not see.
+	AfterTable func(table string)
+}
+
+// ExportReport is what Export did.
+type ExportReport struct {
+	ManifestSHA256 string       `json:"manifest_sha256"`
+	Tables         []TableCount `json:"tables"`
+	AuditHead      AuditHead    `json:"audit_head"`
+}
+
+// RewrapOptions are the options of Rewrap: the two configurations, of which only the vault.kek keys are
+// read. It needs no database.
+type RewrapOptions struct {
+	From      *config.Config
+	To        *config.Config
+	FromCell  string
+	ToCell    string
+	BundleDir string
+}
+
+// RewrapReport is what Rewrap did.
+type RewrapReport struct {
+	Changed        bool   `json:"changed"` // false when the bundle was already re-wrapped for the destination
+	ManifestSHA256 string `json:"manifest_sha256"`
+	DataKeys       int    `json:"data_keys"`
+	SecretsChecked int    `json:"secrets_checked"`
+}
+
+// Hooks are test hooks of Import: a nil member does nothing. They are never set by the command.
+type Hooks struct {
+	// AfterTable is called inside the import's transaction after the table has been copied; an error it
+	// returns fails the import at that point, so that a test proves that nothing is left behind.
+	AfterTable func(table string) error
+	// BeforeVerify is called after the last table and before the comparison with the manifest.
+	BeforeVerify func() error
+}
+
+// ImportOptions are the options of Import.
+type ImportOptions struct {
+	Target
+	BundleDir      string
+	WithoutSecrets bool
+	Version        string
+	Hooks          *Hooks
+	// Provider is the destination's key provider. When it is set, the preflight unwraps every data key of
+	// the bundle with it; the command sets it from the configuration.
+	Provider vault.KeyProvider
+}
+
+// ImportReport is what Import did.
+type ImportReport struct {
+	ManifestSHA256 string         `json:"manifest_sha256"`
+	Tables         []TableCount   `json:"tables"`
+	Dropped        map[string]int `json:"dropped,omitempty"`
+	LeftBehind     []string       `json:"left_behind,omitempty"` // with WithoutSecrets
+	AuditHead      AuditHead      `json:"audit_head"`
+}
+
+// VerifyOptions are the options of Verify.
+type VerifyOptions struct {
+	Target
+	BundleDir string
+	Version   string // the version of this binary, for a receipt that verify writes again
+}
+
+// VerifyReport is what Verify found: Differences is empty when the cell's copy is the bundle.
+type VerifyReport struct {
+	Tables      []TableCount `json:"tables"`
+	Differences []string     `json:"differences,omitempty"`
+	// ReceiptWritten is true when the bundle had no receipt, the cell holds the tenant.move_in row of this
+	// manifest and the comparison passed: verify wrote receipt.json again.
+	ReceiptWritten bool `json:"receipt_written,omitempty"`
+}
+
+// ReleaseOptions are the options of Release.
+type ReleaseOptions struct {
+	Target
+	BundleDir             string
+	Confirm               string // the tenant's name
+	DiscardPlatformEvents bool
+}
+
+// ReleaseReport is what Release did.
+type ReleaseReport struct {
+	Removed        []TableCount `json:"removed"`
+	TailRows       int64        `json:"tail_rows"` // audit rows after the manifest's head, saved in DIR/tail
+	TailSaved      string       `json:"tail_saved,omitempty"`
+	PlatformEvents int64        `json:"platform_events,omitempty"`
+}
