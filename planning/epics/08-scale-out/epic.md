@@ -86,6 +86,24 @@ accounts through scopes and mappings ([ADR 0086](../../../docs/adr/0086-mutual-t
 twice (when the bundle is written and again by the import, which opens every sealed value in memory), and re-entry by
 the tenant (`import --without-secrets`) stays the documented fallback, not the procedure, because it loses identifiers.
 
+### 8.4 Certificate-bound tokens
+
+- The certificate as a credential of sprint 8.3 is removed: certificate scopes and mappings, their operations,
+  commands and permissions, the installation-wide authority bundle (migration `0020`).
+- Tokens of trusted issuers bound to the caller's client certificate (RFC 8705, `cnf.x5t#S256`): the inference
+  listener requests a certificate, the handshake proves possession of its key, and the chain is verified against
+  the certificate authorities of the token's own issuer.
+- Each trusted issuer gains its client certificate authorities and a flag that refuses unbound tokens.
+- Verified end to end with Keycloak; Ory Hydra and authentik stay supported without binding.
+
+Requirements: IAM-15 (rewritten: a certificate is never a credential on its own), IAM-16.
+
+Exit: a bound token is accepted with its certificate and refused without it, with another certificate, or with
+a certificate of an authority its issuer does not name; an issuer that requires binding refuses an unbound token;
+nothing of the certificate credential remains outside the history.
+
+Design: [sprint 8.4](8.4-certificate-bound-tokens/sprint.md).
+
 ## Risks
 
 - Moving credentials between cells with different keys needs an offline step. If it proves
