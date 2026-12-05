@@ -3,7 +3,7 @@ id: SPRINT-8.3
 title: Cells and mutual TLS
 epic: EPIC-8
 release: v1.0
-status: in-progress
+status: done
 design: draft 2026-12-04
 ---
 
