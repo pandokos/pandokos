@@ -152,6 +152,14 @@ are removed by `release`, and the tenant continues elsewhere).
    `tenant.move_out` is written in the platform's log. Dependencies, prices and every other tenant are left
    as they are.
 
+   The platform's events that name the tenant (`tenant.deletion_requested`, `tenant.deletion_cancelled`, a key
+   activation) are removed with it, because their foreign key leaves no choice, and the platform's event log is
+   append-only: its sequence numbers keep a hole where they were. The log is pulled (`exportEvents`) and the cell
+   cannot know that every consumer has read them, so a release that would remove any exits 3 and says how many
+   and which sequence numbers. Read them, then run the release again with `--discard-platform-events`: the rows are
+   saved in `bundle/tail/platform_outbox_event.copy` first, and `tenant.move_out` records how many were discarded.
+   A tenant that never had a deletion requested or a key activated has none.
+
 ## 5. Exit codes and output
 
 | Code | Meaning |
@@ -231,7 +239,7 @@ removes in the reverse.
 | `platform_audit_chain` | `excluded` | each cell has its own platform log; `tenant.export_for_move`, `tenant.move_in` and `tenant.move_out` record the move in it |
 | `platform_audit_event` | `excluded` | as `platform_audit_chain` |
 | `platform_outbox_stream` | `excluded` | the platform's own |
-| `platform_outbox_event` | `excluded` | the platform's events about the tenant stay with the cell that wrote them; removed at the source by `release` |
+| `platform_outbox_event` | `excluded` | the platform's events about the tenant are the source platform's and are not copied; a foreign key forces `release` to remove them, so it refuses until you pass `--discard-platform-events` (section 4), and then saves them in `bundle/tail` |
 
 Rows are copied with their identifiers and times: the audit chain, which names the tenant and not the
 installation, still verifies from the same anchor. A dependency with the same name and another identifier is a

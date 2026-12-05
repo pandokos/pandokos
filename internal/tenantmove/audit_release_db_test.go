@@ -147,6 +147,11 @@ func TestRelease(t *testing.T) {
 	src, dst := newCell(t), newCell(t)
 	tn := src.tenant(t, "released")
 	bystander := src.w.DB.PopulatedTenant(t)
+	// A platform event that names the tenant, made before the bystander's digests are taken: the stream's
+	// counter is a table of the whole platform.
+	if _, err := src.w.DB.Super(t).Exec(context.Background(), `SELECT pandokos.platform_outbox_append('io.pandokos.tenant.deletion_cancelled.v1', $1::uuid, $1::text, '{}'::jsonb)`, tn.ID); err != nil {
+		t.Fatal(err)
+	}
 	dir := moved(t, src, dst, tn)
 	otherBefore := src.w.DB.TableDigests(t, bystander)
 	const ownRows = `SELECT (SELECT count(*) FROM pandokos.tenant WHERE id = $1::uuid)
@@ -196,11 +201,36 @@ func TestRelease(t *testing.T) {
 		src.w.DB.SuperExecReplica(t, "suspend", `UPDATE pandokos.tenant SET state = 'suspended' WHERE id = $1::uuid`, tn.ID)
 	})
 
+	// A platform event that names the tenant (the platform's log is pulled, and no cursor says that a consumer
+	// has read it): release refuses, and says what to do; with the flag it removes the rows, which a foreign
+	// key forces, and saves them in the bundle.
+	t.Run("a platform event a consumer may not have read", func(t *testing.T) {
+		_, err := src.releaseOf(t, dir, tn.Name)
+		r := refusal(t, err)
+		if got := joined(r); !strings.Contains(got, "platform event") || !strings.Contains(got, "--discard-platform-events") {
+			t.Errorf("the refusal does not name the platform events and the flag: %s", got)
+		}
+		if n := src.w.DB.Count(t, `SELECT count(*)::int FROM pandokos.platform_outbox_event WHERE tenant_id = $1::uuid`, tn.ID); n != 1 {
+			t.Errorf("a refused release left %d platform events, want the 1 it found", n)
+		}
+		refused(t, "a platform event", dir, tn.Name)
+	})
+
 	// A refused credential of the suspended tenant still writes a row after the head.
 	src.w.DB.SealedRow(t, tn.UUID, time.Now().UTC(), "auth.failure")
-	rep, err := src.releaseOf(t, dir, tn.Name)
+	rep, err := tenantmove.Release(context.Background(), tenantmove.ReleaseOptions{Target: src.target("source", tenant.Pin{}), BundleDir: dir,
+		Confirm: tn.Name, DiscardPlatformEvents: true})
 	if err != nil {
 		t.Fatalf("release: %v", err)
+	}
+	if rep.PlatformEvents != 1 {
+		t.Errorf("the release reports %d platform events removed, want 1", rep.PlatformEvents)
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, "tail", "platform_outbox_event.copy")); err != nil || !strings.Contains(string(b), "deletion_cancelled") {
+		t.Errorf("the platform events were not saved before they were removed: %v", err)
+	}
+	if n := src.w.DB.Count(t, `SELECT count(*)::int FROM pandokos.platform_outbox_event WHERE tenant_id = $1::uuid`, tn.ID); n != 0 {
+		t.Errorf("%d platform events of the tenant remain", n)
 	}
 	if rep.TailRows != 1 {
 		t.Errorf("the tail has %d rows, want the 1 written after the head", rep.TailRows)

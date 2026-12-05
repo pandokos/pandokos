@@ -32,7 +32,7 @@ const tenantMoveUsage = `usage:
   pandokos tenant-move rewrap  --config FILE --from-config FILE --bundle DIR [-o json]
   pandokos tenant-move import  --config FILE --user USER --password-file FILE --bundle DIR [--without-secrets] [-o json]
   pandokos tenant-move verify  --config FILE --user USER --password-file FILE --bundle DIR [-o json]
-  pandokos tenant-move release --config FILE --user USER --password-file FILE --bundle DIR --confirm NAME [-o json]
+  pandokos tenant-move release --config FILE --user USER --password-file FILE --bundle DIR --confirm NAME [--discard-platform-events] [-o json]
 `
 
 // moveFlags are the flags of the five subcommands; each subcommand declares the ones it takes.
@@ -46,6 +46,7 @@ type moveFlags struct {
 	out          string
 	bundle       string
 	confirm      string
+	discard      bool
 	output       string
 	noSecrets    bool
 }
@@ -85,6 +86,7 @@ func runTenantMove(ctx context.Context, args []string, stdout, stderr io.Writer,
 		database()
 		f.fs.StringVar(&f.bundle, "bundle", "", "the bundle directory")
 		f.fs.StringVar(&f.confirm, "confirm", "", "the name of the tenant, to confirm the release")
+		f.fs.BoolVar(&f.discard, "discard-platform-events", false, "remove the platform's events that name the tenant (they are saved in the bundle first)")
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, tenantMoveUsage)
 		return moveDone
@@ -162,7 +164,7 @@ func runTenantMove(ctx context.Context, args []string, stdout, stderr io.Writer,
 		case "verify":
 			report, err = tenantmove.Verify(ctx, tenantmove.VerifyOptions{Target: target, BundleDir: f.bundle})
 		case "release":
-			report, err = tenantmove.Release(ctx, tenantmove.ReleaseOptions{Target: target, BundleDir: f.bundle, Confirm: f.confirm})
+			report, err = tenantmove.Release(ctx, tenantmove.ReleaseOptions{Target: target, BundleDir: f.bundle, Confirm: f.confirm, DiscardPlatformEvents: f.discard})
 		}
 	}
 	if err != nil {

@@ -113,6 +113,22 @@ func Release(ctx context.Context, o ReleaseOptions) (*ReleaseReport, error) {
 		rep.TailSaved = path
 	}
 
+	// The platform's events that name the tenant are removed with it (their foreign key forces it, and an
+	// append-only log has a hole where they were); the operator accepted that with the flag, and the rows are
+	// saved first.
+	var events bytes.Buffer
+	if rep.PlatformEvents, err = copyOut(ctx, tx, &events, sqlPlatformEventsTail); err != nil {
+		return nil, fmt.Errorf("platform events: %w", err)
+	}
+	if rep.PlatformEvents > 0 {
+		if err := os.MkdirAll(filepath.Join(o.BundleDir, tailDir), 0o700); err != nil {
+			return nil, fmt.Errorf("cannot save the platform's events: %w", err)
+		}
+		if err := writeFileAtomic(filepath.Join(o.BundleDir, tailDir, "platform_outbox_event.copy"), events.Bytes()); err != nil {
+			return nil, err
+		}
+	}
+
 	if _, err := tx.Exec(ctx, sqlSetReplica); err != nil {
 		return nil, fmt.Errorf("cannot turn the triggers off for the transaction: %w", err)
 	}
@@ -140,7 +156,7 @@ func Release(ctx context.Context, o ReleaseOptions) (*ReleaseReport, error) {
 		removed[c.Table] = c.Rows
 	}
 	detail, err := jsonText(map[string]any{"manifest_sha256": sum, "source_manifest_sha256": m.sourceDigest(sum), "source_cell": o.CellName, "destination_cell": receipt.Destination.CellName,
-		"removed": removed, "tail_rows": rep.TailRows})
+		"removed": removed, "tail_rows": rep.TailRows, "platform_events_discarded": rep.PlatformEvents})
 	if err != nil {
 		return nil, err
 	}
@@ -172,6 +188,17 @@ func releasePreflight(ctx context.Context, tx pgx.Tx, o ReleaseOptions, m *Manif
 	}
 	if o.Confirm != name {
 		reasons = append(reasons, "--confirm must be the tenant's name")
+	}
+	if !o.DiscardPlatformEvents {
+		var n, first, last int64
+		if err := tx.QueryRow(ctx, sqlPlatformEvents).Scan(&n, &first, &last); err != nil {
+			return nil, fmt.Errorf("cannot read the platform's events: %w", err)
+		}
+		if n > 0 {
+			reasons = append(reasons, fmt.Sprintf("%d platform events name the tenant (sequence %d to %d): the platform's events are pulled and this tool cannot "+
+				"know that every consumer has read them, and a release removes them from this cell; read them (exportEvents) and run the release "+
+				"again with --discard-platform-events", n, first, last))
+		}
 	}
 	for _, c := range []struct{ sql, what string }{{sqlTenantDeletion, "the tenant is being deleted"}, {sqlTenantClosed, "the tenant is closed"}} {
 		var n int

@@ -102,13 +102,15 @@ type VerifyReport struct {
 // ReleaseOptions are the options of Release.
 type ReleaseOptions struct {
 	Target
-	BundleDir string
-	Confirm   string // the tenant's name
+	BundleDir             string
+	Confirm               string // the tenant's name
+	DiscardPlatformEvents bool
 }
 
 // ReleaseReport is what Release did.
 type ReleaseReport struct {
-	Removed   []TableCount `json:"removed"`
-	TailRows  int64        `json:"tail_rows"` // audit rows after the manifest's head, saved in DIR/tail
-	TailSaved string       `json:"tail_saved,omitempty"`
+	Removed        []TableCount `json:"removed"`
+	TailRows       int64        `json:"tail_rows"` // audit rows after the manifest's head, saved in DIR/tail
+	TailSaved      string       `json:"tail_saved,omitempty"`
+	PlatformEvents int64        `json:"platform_events,omitempty"`
 }

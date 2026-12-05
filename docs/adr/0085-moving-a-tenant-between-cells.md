@@ -39,7 +39,10 @@ an offline step.
 5. **`release` removes every row of the tenant at the source**, guarded by the receipt, the digests, a still-suspended
    tenant and the tenant's name, and counts every table with a tenant column to zero. The tenant moved; kept records at
    the source would be a second copy of its ledger. This is the one named exception to "no Go code deletes a tenant's
-   rows" (amends ADR 0067 point 5).
+   rows" (amends ADR 0067 point 5). The platform's events that name the tenant are removed with it (a foreign key
+   forces it) although the platform's event log is append-only and pulled by consumers the cell cannot see: `release`
+   refuses while any exists unless `--discard-platform-events` says the operator has read them, saves them in the
+   bundle's `tail` and records the count in `tenant.move_out`.
 6. **Credentials cross two keys by an offline re-wrap of the data keys.** A key-encryption key wraps only data keys;
    everything else is sealed under a data key with associated data that names no cell. Re-entry
    (`import --without-secrets`) is the fallback, because it loses identifiers.

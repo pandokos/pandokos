@@ -342,7 +342,10 @@ const (
 	// set_config), and the tail after it, which release saves.
 	sqlAuditPrefix = "COPY (SELECT * FROM pandokos.audit_event WHERE " + byTenant +
 		" AND seq <= (SELECT current_setting('pandokos_move.head')::bigint) ORDER BY tenant_id, seq) TO STDOUT"
-	sqlAuditTail = "COPY (SELECT * FROM pandokos.audit_event WHERE " + byTenant +
+	// The platform's events that name the tenant: how many and the range of their sequence numbers; and their rows.
+	sqlPlatformEvents     = "SELECT count(*), COALESCE(min(seq), 0), COALESCE(max(seq), 0) FROM pandokos.platform_outbox_event WHERE " + byTenant
+	sqlPlatformEventsTail = "COPY (SELECT * FROM pandokos.platform_outbox_event WHERE " + byTenant + " ORDER BY seq) TO STDOUT"
+	sqlAuditTail          = "COPY (SELECT * FROM pandokos.audit_event WHERE " + byTenant +
 		" AND seq > (SELECT current_setting('pandokos_move.head')::bigint) ORDER BY tenant_id, seq) TO STDOUT"
 
 	// The preflight of the import: what the destination already holds.
