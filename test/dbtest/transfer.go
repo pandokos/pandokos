@@ -95,7 +95,7 @@ func (d *Database) moveUser(tb testing.TB, transfer bool) (user, passwordFile st
 }
 
 // Need0019 fails the test, naming the reason, while the migrations the binary embeds stop at schema 18: the
-// tests of the tables of certificate scopes and mappings, of cell_other_tenants and of
+// tests of cell_other_tenants and of
 // ensure_usage_partitions_range (sprint 8.3, section 5.11) need migration 0019, and a missing file must be
 // the reason they fail, not an obscure SQL error.
 func Need0019(tb testing.TB) {

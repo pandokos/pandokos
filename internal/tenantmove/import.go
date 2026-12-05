@@ -319,7 +319,7 @@ func importPreflight(ctx context.Context, conn *pgx.Conn, o ImportOptions, m *Ma
 	if n > 0 {
 		p.refuse("the name is taken: another tenant of this cell has the name %s", m.TenantName)
 	}
-	for _, step := range []func() error{p.dependencies, p.users, p.scopes, p.issuers, p.keysAndDestinations} {
+	for _, step := range []func() error{p.dependencies, p.users, p.issuers, p.keysAndDestinations} {
 		if err := step(); err != nil {
 			return nil, nil, err
 		}
@@ -431,8 +431,13 @@ func (p *preflight) dependencies() error {
 			func(g []string, r bundleRow) bool {
 				return g[0] == r["id"] && g[1] == r["provider_id"] && g[2] == r["name"] && g[3] == r["upstream_id"]
 			}, func(r bundleRow) string { return r["name"] }},
+		// A registration of the cell is the bundle's only when its identifier, its name and what decides how a token
+		// is bound to a client certificate agree: an import that left the cell with a registration that binds
+		// tokens differently from the source's would change who is let in.
 		{"platform_issuer", sqlIssuerClash, func(r bundleRow) []any { return []any{r["id"], r["name"]} },
-			func(g []string, r bundleRow) bool { return g[0] == r["id"] && g[1] == r["name"] }, func(r bundleRow) string { return r["name"] }},
+			func(g []string, r bundleRow) bool {
+				return g[0] == r["id"] && g[1] == r["name"] && g[2] == r["require_certificate_binding"] && g[3] == r["client_certificate_authorities"]
+			}, func(r bundleRow) string { return r["name"] }},
 	}
 	for _, c := range checks {
 		lines, rs, err := p.table(c.table)
@@ -555,24 +560,6 @@ func (p *preflight) users() error {
 	return nil
 }
 
-// scopes refuses a certificate scope that overlaps one of the cell.
-func (p *preflight) scopes() error {
-	_, ss, err := p.table("certificate_scope")
-	if err != nil {
-		return err
-	}
-	for _, r := range ss {
-		n, err := p.count(sqlScopeOverlap, r["kind"], r["pattern"])
-		if err != nil {
-			return err
-		}
-		if n > 0 {
-			p.refuse("certificate scope %s overlaps a certificate scope of this cell", r["pattern"])
-		}
-	}
-	return nil
-}
-
 // issuers refuses an (issuer, audience) of the tenant that is already in the cell's directory, and a claim
 // value of a platform issuer that another tenant holds.
 func (p *preflight) issuers() error {
@@ -685,7 +672,7 @@ func dependenciesThere(ctx context.Context, tx pgx.Tx, dir string) error {
 		{"provider", sqlProviderThere, []string{"id", "name"}},
 		{"provider_endpoint", sqlEndpointThere, []string{"id", "provider_id", "name"}},
 		{"model", sqlModelThere, []string{"id", "provider_id", "name", "upstream_id"}},
-		{"platform_issuer", sqlIssuerThere, []string{"id", "name"}},
+		{"platform_issuer", sqlIssuerThere, []string{"id", "name", "require_certificate_binding", "client_certificate_authorities"}},
 	} {
 		cols, err := columns(ctx, tx, d.table)
 		if err != nil {

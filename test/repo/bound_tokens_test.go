@@ -37,7 +37,7 @@ var namesThatAssertTheirAbsence = map[string]bool{
 }
 
 // TestNoCertificateCredential is T-R122: outside the frozen history (docs/history, planning/, ADR 0086, the two
-// migrations 0019 and 0020, the release notes) and the files of the tests that say the names are gone, no file
+// migrations 0019 and 0020 and the test of 0019, the release notes) and the files of the tests that say the names are gone, no file
 // holds a name of the certificate as a credential; docs/operations/mutual-tls.md does not exist and nothing links
 // to it.
 func TestNoCertificateCredential(t *testing.T) {
@@ -49,6 +49,8 @@ func TestNoCertificateCredential(t *testing.T) {
 			strings.HasPrefix(rel, "docs/adr/0086-"):
 			return true
 		case strings.HasPrefix(rel, "internal/store/migrations/sql/0019_"), strings.HasPrefix(rel, "internal/store/migrations/sql/0020_"):
+			return true
+		case rel == "internal/store/migrations/upgrade_0019_db_test.go": // the test of migration 0019, which creates the tables
 			return true
 		}
 		return namesThatAssertTheirAbsence[rel]

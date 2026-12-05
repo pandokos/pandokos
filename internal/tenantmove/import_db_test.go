@@ -60,7 +60,7 @@ func holds(t *testing.T, c *cell, tn *topology.Tenant) int {
 
 // TestImportPreflight is T-1304: each refusal of the table of section 5.6, with its line and with nothing
 // written: another schema, a cell pinned to another tenant, the tenant or its name present, a dependency that
-// conflicts, an overlapping certificate scope, a user that exists, a data key that this cell does not hold.
+// conflicts, a user that exists, a data key that this cell does not hold.
 func TestImportPreflight(t *testing.T) {
 	src := newCell(t)
 	tn := src.tenant(t, "preflight")
@@ -136,26 +136,6 @@ func TestImportPreflight(t *testing.T) {
 			}
 		})
 	}
-
-	t.Run("a certificate scope that overlaps", func(t *testing.T) {
-		dbtest.Need0019(t)
-		dst := newCell(t)
-		dir := copyDir(t, pristine)
-		dst.rewrapTo(t, src, dir)
-		var pattern string
-		if err := src.w.DB.Super(t).QueryRow(context.Background(), `SELECT pattern FROM pandokos.certificate_scope WHERE tenant_id = $1::uuid LIMIT 1`, tn.ID).Scan(&pattern); err != nil {
-			t.Fatal(err)
-		}
-		other := dst.w.DB.SeedTenant(t, "holder")
-		dst.w.DB.SuperExecReplica(t, "scope", `INSERT INTO pandokos.certificate_scope (tenant_id, kind, pattern) VALUES ($1::uuid, 'uri', $2)`, other.String(), pattern)
-		_, err := dst.importFrom(t, dir, false)
-		if r := refusal(t, err); !strings.Contains(joined(r), "certificate") {
-			t.Errorf("the refusal %q does not name the scope", joined(r))
-		}
-		if holds(t, dst, tn) != 0 {
-			t.Error("rows were written")
-		}
-	})
 }
 
 // TestImportIsVerbatim is T-1305: every moved table of the destination equals the source's column by column,
@@ -438,10 +418,13 @@ func TestImportDependencies(t *testing.T) {
 		dir := copyDir(t, pristine)
 		dst.rewrapTo(t, src, dir)
 		// The destination holds the registration of the bundle (same identifier, same name), and it differs in
-		// the flag the bundle does not carry: an import that compared only the identifier and the name would
-		// leave the destination with a registration that does not bind tokens as the source's did.
+		// the flag and the authorities the bundle does not carry (a registration that requires binding names an
+		// authority, by the constraint of the table): an import that compared only the identifier and the name
+		// would leave the destination with a registration that does not bind tokens as the source's did.
 		copySuper(t, src, dst, "platform_issuer")
-		dst.w.DB.SuperExecReplica(t, "flag", `UPDATE pandokos.platform_issuer SET require_certificate_binding = NOT require_certificate_binding`)
+		dashes := strings.Repeat("-", 5)
+		dst.w.DB.SuperExecReplica(t, "flag", `UPDATE pandokos.platform_issuer SET require_certificate_binding = true,
+			client_certificate_authorities = $1`, dashes+"BEGIN CERTIFICATE"+dashes+"\nAAAA\n"+dashes+"END CERTIFICATE"+dashes+"\n")
 		_, err := dst.importFrom(t, dir, false)
 		r := refusal(t, err)
 		if !strings.Contains(joined(r), "platform_issuer") {

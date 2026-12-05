@@ -183,8 +183,7 @@ func (p *process) flushGateway(ctx context.Context, deadline time.Time) {
 }
 
 // gatewayAuth adapts the authenticator to the gateway's: the certificates of the connection go to
-// AuthenticateOn (sprint 8.4, section 5.5). The methods of the certificate credential of sprint 8.3 are
-// promoted from the embedded authenticator until they are removed.
+// AuthenticateOn (sprint 8.4, section 5.5).
 type gatewayAuth struct{ *authn.Authenticator }
 
 // Authenticate implements gateway.Authenticator.

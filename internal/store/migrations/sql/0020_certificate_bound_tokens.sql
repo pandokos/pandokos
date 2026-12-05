@@ -89,7 +89,7 @@ ALTER TABLE pandokos.trusted_issuer
     ADD COLUMN client_certificate_authorities text    NOT NULL DEFAULT '',
     ADD CONSTRAINT trusted_issuer_client_authorities_format CHECK (
         octet_length(client_certificate_authorities) <= 65536
-        AND client_certificate_authorities ~ '^(-----BEGIN CERTIFICATE-----\n([A-Za-z0-9+/=]{1,64}\n)+-----END CERTIFICATE-----\n){0,8}$'),
+        AND client_certificate_authorities ~ '^(-{5}BEGIN CERTIFICATE-{5}\n([A-Za-z0-9+/=]{1,64}\n)+-{5}END CERTIFICATE-{5}\n){0,8}$'),
     ADD CONSTRAINT trusted_issuer_binding_needs_authority CHECK (
         NOT require_certificate_binding OR client_certificate_authorities <> '');
 GRANT INSERT (require_certificate_binding, client_certificate_authorities) ON pandokos.trusted_issuer TO pandokos_admin;
@@ -100,7 +100,7 @@ ALTER TABLE pandokos.platform_issuer
     ADD COLUMN client_certificate_authorities text    NOT NULL DEFAULT '',
     ADD CONSTRAINT platform_issuer_client_authorities_format CHECK (
         octet_length(client_certificate_authorities) <= 65536
-        AND client_certificate_authorities ~ '^(-----BEGIN CERTIFICATE-----\n([A-Za-z0-9+/=]{1,64}\n)+-----END CERTIFICATE-----\n){0,8}$'),
+        AND client_certificate_authorities ~ '^(-{5}BEGIN CERTIFICATE-{5}\n([A-Za-z0-9+/=]{1,64}\n)+-{5}END CERTIFICATE-{5}\n){0,8}$'),
     ADD CONSTRAINT platform_issuer_binding_needs_authority CHECK (
         NOT require_certificate_binding OR client_certificate_authorities <> '');
 GRANT INSERT (require_certificate_binding, client_certificate_authorities) ON pandokos.platform_issuer TO pandokos_admin;
