@@ -8,6 +8,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/pandokos/pandokos/test/fixture"
+	"github.com/pandokos/pandokos/test/testutil"
 )
 
 // siloRelease is the name of the second release of TestChartSiloRelease.
@@ -36,7 +39,7 @@ func TestChartSiloRelease(t *testing.T) {
 		"GRANT CONNECT ON DATABASE "+database+" TO pandokos_gateway, pandokos_admin, pandokos_worker;\n")
 
 	// The key-encryption key of the cell: its own Secret, never the pool's.
-	kek := "silo-kek-" + randHex(t, 16)
+	kek := fixture.ReadTrim(testutil.WriteKEK(t))
 	s.canary(kek)
 	s.c.secret(s.ns, "pandokos-kek-acme", map[string]string{"kek": kek})
 
