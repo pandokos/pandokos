@@ -139,7 +139,7 @@ func Release(ctx context.Context, o ReleaseOptions) (*ReleaseReport, error) {
 	for _, c := range rep.Removed {
 		removed[c.Table] = c.Rows
 	}
-	detail, err := jsonText(map[string]any{"manifest_sha256": sum, "source_cell": o.CellName, "destination_cell": receipt.Destination.CellName,
+	detail, err := jsonText(map[string]any{"manifest_sha256": sum, "source_manifest_sha256": m.sourceDigest(sum), "source_cell": o.CellName, "destination_cell": receipt.Destination.CellName,
 		"removed": removed, "tail_rows": rep.TailRows})
 	if err != nil {
 		return nil, err

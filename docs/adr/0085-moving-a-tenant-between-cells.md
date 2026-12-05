@@ -44,7 +44,9 @@ an offline step.
    everything else is sealed under a data key with associated data that names no cell. Re-entry
    (`import --without-secrets`) is the fallback, because it loses identifiers.
 7. **The tenant's audit chain moves verbatim and continues with `tenant.move_in`; each platform chain records its side**
-   with the manifest digest. The hash names the tenant, not the installation.
+   with the manifest digest. The hash names the tenant, not the installation. The re-wrap changes the manifest and its
+   digest, so `tenant.move_in` and `tenant.move_out` also carry `source_manifest_sha256`, the digest of the manifest as
+   exported (the one `tenant.export_for_move` carries): the three rows, and the two cells' logs, are matched by it.
 8. **The tenant is suspended from before the export until after the import; the export is one snapshot.** A consistent
    copy without change capture; an outage the size of the ledger is the price.
 9. **The bundle is a directory of `COPY` text with a manifest of digests, not encrypted by the tool.** It is inspectable,

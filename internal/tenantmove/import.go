@@ -192,7 +192,8 @@ func Import(ctx context.Context, o ImportOptions) (*ImportReport, error) {
 	if _, err := tx.Exec(ctx, sqlSetOrigin); err != nil {
 		return nil, fmt.Errorf("cannot turn the triggers back on: %w", err)
 	}
-	detail := map[string]any{"manifest_sha256": sum, "source_cell": m.Source.CellName, "destination_cell": o.CellName, "without_secrets": o.WithoutSecrets}
+	detail := map[string]any{"manifest_sha256": sum, "source_manifest_sha256": m.sourceDigest(sum), "source_cell": m.Source.CellName,
+		"destination_cell": o.CellName, "without_secrets": o.WithoutSecrets}
 	b, err := jsonText(detail)
 	if err != nil {
 		return nil, err
@@ -204,7 +205,7 @@ func Import(ctx context.Context, o ImportOptions) (*ImportReport, error) {
 	for _, c := range rep.Tables {
 		counts[c.Table] = c.Rows
 	}
-	platform := map[string]any{"manifest_sha256": sum, "source_cell": m.Source.CellName, "destination_cell": o.CellName,
+	platform := map[string]any{"manifest_sha256": sum, "source_manifest_sha256": m.sourceDigest(sum), "source_cell": m.Source.CellName, "destination_cell": o.CellName,
 		"without_secrets": o.WithoutSecrets, "rows": counts, "dropped": rep.Dropped}
 	pb, err := jsonText(platform)
 	if err != nil {

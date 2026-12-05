@@ -67,6 +67,16 @@ type DataKeys struct {
 	SourceSHA256 string        `json:"source_sha256,omitempty"`
 }
 
+// sourceDigest is the digest of the manifest as the source exported it, the one the row tenant.export_for_move
+// of the source's platform log carries: the manifest's own digest when nothing re-wrapped it, the one the
+// re-wrap kept as data_keys.source_sha256 when it did. sum is the digest of the manifest as read.
+func (m *Manifest) sourceDigest(sum string) string {
+	if m.DataKeys.SourceSHA256 != "" {
+		return m.DataKeys.SourceSHA256
+	}
+	return sum
+}
+
 // UsageRange is the first and the last month (YYYY-MM) of the tenant's usage records.
 type UsageRange struct {
 	FirstMonth string `json:"first_month"`

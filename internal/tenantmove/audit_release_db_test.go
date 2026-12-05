@@ -3,6 +3,7 @@ package tenantmove_test
 import (
 	"context"
 	"encoding/hex"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -68,18 +69,49 @@ func TestAuditContinuity(t *testing.T) {
 		return ""
 	}
 	// The export row was written before the re-wrap and carries the digest of the manifest as exported, which the
-	// manifest keeps as data_keys.source_sha256; the rows of the two moves carry the digest of the re-wrapped one.
-	want := map[string]string{"tenant.export_for_move": sum, "tenant.move_out": sum, "tenant.move_in": sum}
+	// manifest keeps as data_keys.source_sha256 (or the manifest's own digest when nothing was re-wrapped). The
+	// rows of the two moves carry the digest of the manifest they read, and, as source_manifest_sha256, the
+	// digest the export row carries: the two cells' logs are matched by it.
+	exported := sum
 	if m.DataKeys.SourceSHA256 != "" {
-		want["tenant.export_for_move"] = m.DataKeys.SourceSHA256
+		exported = m.DataKeys.SourceSHA256
 	}
-	for what, raw := range map[string]string{"tenant.export_for_move": digest(src, "tenant.export_for_move"),
-		"tenant.move_out": digest(src, "tenant.move_out"), "tenant.move_in": digest(dst, "tenant.move_in")} {
-		if raw == "" {
-			t.Errorf("the platform's log has no %s row", what)
-		} else if !strings.Contains(raw, want[what]) {
-			t.Errorf("the %s row does not carry the manifest digest %s: %s", what, want[what], raw)
+	detail := func(c *cell, action string) map[string]any {
+		var row struct {
+			Detail map[string]any `json:"detail"`
 		}
+		raw := digest(c, action)
+		if raw == "" {
+			t.Errorf("the platform's log has no %s row", action)
+			return nil
+		}
+		if err := json.Unmarshal([]byte(raw), &row); err != nil {
+			t.Fatal(err)
+		}
+		return row.Detail
+	}
+	if got := detail(src, "tenant.export_for_move")["manifest_sha256"]; got != exported {
+		t.Errorf("tenant.export_for_move carries the manifest digest %v, want %s", got, exported)
+	}
+	for _, r := range []struct {
+		c      *cell
+		action string
+	}{{src, "tenant.move_out"}, {dst, "tenant.move_in"}} {
+		d := detail(r.c, r.action)
+		if d["manifest_sha256"] != sum {
+			t.Errorf("%s carries the manifest digest %v, want %s", r.action, d["manifest_sha256"], sum)
+		}
+		if d["source_manifest_sha256"] != exported {
+			t.Errorf("%s carries source_manifest_sha256 %v, want the digest of the export row, %s", r.action, d["source_manifest_sha256"], exported)
+		}
+	}
+	// The row of the tenant's own log at the destination names it too.
+	var inTenant string
+	if err := dst.w.DB.Super(t).QueryRow(context.Background(), `SELECT detail->>'source_manifest_sha256' FROM pandokos.audit_event WHERE tenant_id = $1::uuid AND action = 'tenant.move_in'`, tn.ID).Scan(&inTenant); err != nil {
+		t.Fatal(err)
+	}
+	if inTenant != exported {
+		t.Errorf("the tenant's move_in row carries source_manifest_sha256 %q, want %s", inTenant, exported)
 	}
 	if res, _ := dst.w.DB.VerifyAuditChain(t, "platform"); len(res.Breaks) != 0 {
 		t.Errorf("the platform's chain at the destination breaks: %+v", res.Breaks)

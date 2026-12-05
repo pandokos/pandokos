@@ -281,7 +281,10 @@ The tenant's own chain moves verbatim: its hash covers the tenant and the row, n
 kept before the move still verifies after it. The first row written at the destination, `tenant.move_in`, is the
 next link of the chain. Each platform keeps its own log and records its side, with the manifest's digest and the
 cell names (`tenancy.cell_name`), so that the two logs can be matched: `tenant.export_for_move` and
-`tenant.move_out` at the source, `tenant.move_in` at the destination. [Audit guide](audit.md).
+`tenant.move_out` at the source, `tenant.move_in` at the destination. The re-wrap of the data keys rewrites the
+manifest, so `manifest_sha256` is not the same in the export row as in the two others; `source_manifest_sha256`
+(in `tenant.move_in` and `tenant.move_out`) is the digest of the manifest as exported, equal to the
+`manifest_sha256` of `tenant.export_for_move`: match the logs of the two cells by it. [Audit guide](audit.md).
 
 ## 10. Going back, and when something fails
 
