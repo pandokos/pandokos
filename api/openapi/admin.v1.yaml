@@ -4693,6 +4693,7 @@ components:
           items: {$ref: '#/components/schemas/MetadataEntry'}
         metadata_dropped: {type: integer}
         limit_state: {type: string, description: 'limited, unlimited, unverified or not_evaluated; empty for a record written before the field existed.'}
+        certificate_bound: {type: [boolean, "null"], description: 'For a request authenticated by a token: whether the token was bound to the client certificate of its connection (RFC 8705). Absent, never null, for any other request.'}
     UsageRecordList:
       type: object
       additionalProperties: false

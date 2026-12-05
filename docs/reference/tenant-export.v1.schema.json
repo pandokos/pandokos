@@ -1431,6 +1431,13 @@
         "cache_write_tokens": {
           "type": "integer"
         },
+        "certificate_bound": {
+          "description": "For a request authenticated by a token: whether the token was bound to the client certificate of its connection (RFC 8705). Absent, never null, for any other request.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "cost": {
           "description": "Decimal amount in currency; null unless cost_status is known. Informational under BYOK.",
           "type": [
