@@ -12,10 +12,10 @@ import (
 )
 
 // TestCellAndCertificateInstruments is T-1334: M76 counts the refusals of the pin by guard and nothing else; M77 is
-// the last count of other tenants of a silo cell and is absent where there is no count (a pool cell); the
-// authentication instruments carry the value certificate, with the reasons of the certificate path, and no
-// attribute of any of them names a tenant, an identity or a cell; and the reference lists the two instruments and
-// the new values.
+// the last count of other tenants of a silo cell and is absent where there is no count (a pool cell); no
+// attribute of either names a tenant, an identity or a cell; and the reference lists the two instruments and the
+// reason tenant_not_pinned. (The values of the authentication instrument for a client certificate are those of
+// sprint 8.4, held by TestBindingInTheReference.)
 func TestCellAndCertificateInstruments(t *testing.T) {
 	t.Run("M76 counts the refusals by guard", func(t *testing.T) {
 		r := newRig(t, nil)
@@ -58,29 +58,6 @@ func TestCellAndCertificateInstruments(t *testing.T) {
 		}
 	})
 
-	t.Run("the authentication instrument carries certificate and its reasons", func(t *testing.T) {
-		r := newRig(t, func(o *telemetry.MetricsOptions) {
-			o.Sources = telemetry.Sources{Authn: map[string]func() telemetry.AuthnStats{"inference": func() telemetry.AuthnStats {
-				return telemetry.AuthnStats{Attempts: map[telemetry.AuthnKey]int64{
-					{Kind: "certificate", Result: "ok"}:                                    4,
-					{Kind: "certificate", Result: "failed", Reason: "no_certificate"}:      2,
-					{Kind: "certificate", Result: "failed", Reason: "identity_not_mapped"}: 1,
-					{Kind: "certificate", Result: "failed", Reason: "scope_unknown"}:       1,
-				}}
-			}}}
-		})
-		snap := r.collect()
-		expectValue(t, snap, "pandokos.authn.attempts", 4, "pandokos.listener", "inference", "pandokos.authn.kind", "certificate", "pandokos.authn.result", "ok")
-		expectValue(t, snap, "pandokos.authn.attempts", 2, "pandokos.authn.kind", "certificate", "pandokos.authn.reason", "no_certificate")
-		for _, p := range snap.points(t, "pandokos.authn.attempts") {
-			for k, v := range p.Attrs {
-				if !closedValue("pandokos.authn.attempts", k, v, nil) {
-					t.Errorf("the attribute %s=%s is not a closed value of the reference", k, v)
-				}
-			}
-		}
-	})
-
 	t.Run("no attribute names a tenant, an identity or a cell", func(t *testing.T) {
 		r := newRig(t, withFullSources)
 		r.m.ObserveCellRefusal("create")
@@ -110,12 +87,12 @@ func TestCellAndCertificateInstruments(t *testing.T) {
 			t.Fatal(err)
 		}
 		text := string(raw)
-		for _, want := range []string{"| `pandokos.cell.guard` | `store`, `authn`, `admin`, `create` |", "| `pandokos.authn.kind` | `key`, `token`, `certificate`, `unknown` |"} {
+		for _, want := range []string{"| `pandokos.cell.guard` | `store`, `authn`, `admin`, `create` |"} {
 			if !strings.Contains(text, want) {
 				t.Errorf("the attribute table of the reference lacks the row %s", want)
 			}
 		}
-		for _, reason := range []string{"no_certificate", "identity_not_mapped", "scope_unknown", "tenant_not_pinned"} {
+		for _, reason := range []string{"tenant_not_pinned"} {
 			if !strings.Contains(text, "`"+reason+"`") {
 				t.Errorf("the authn reason %s is not in the reference", reason)
 			}

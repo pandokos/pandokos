@@ -4,7 +4,6 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
-	"encoding/pem"
 	"io"
 	"net"
 	"net/url"
@@ -462,7 +461,6 @@ func validateTLS(name string, t *ListenerTLS, load bool) []Problem {
 	if t.MinVersion != minTLS12 && t.MinVersion != minTLS13 {
 		add("min_version", "must be TLS1.2 or TLS1.3")
 	}
-	ps = append(ps, validateClientAuth(name, t, load)...)
 	switch {
 	case t.CertFile != "" && t.KeyFile == "":
 		add("key_file", "must be set when "+pre+"cert_file is set")
@@ -505,95 +503,6 @@ func validateTLS(name string, t *ListenerTLS, load bool) []Problem {
 		t.Certificate = &pair
 	}
 	return ps
-}
-
-// The bounds of listeners.inference.tls.client_max_lifetime (section 5.9): none, or between a minute and a year.
-const (
-	minClientLifetime = time.Minute
-	maxClientLifetime = 8760 * time.Hour
-)
-
-// validateClientAuth applies the rules of section 5.9 to the keys of client certificates: they belong to
-// the inference listener, which then needs its own certificate and key; the bundle is read by a process that
-// serves the listener, must hold at least one certificate and only authorities valid now. No message holds
-// the content of the file.
-func validateClientAuth(name string, t *ListenerTLS, load bool) []Problem {
-	var ps []Problem
-	pre := "listeners." + name + ".tls."
-	add := func(key, msg string) { ps = append(ps, Problem{Key: pre + key, Message: msg}) }
-	if name != "inference" {
-		if t.ClientCAFile != "" {
-			add("client_ca_file", "is accepted on listeners.inference only: the administration listener asks for no client certificate")
-		}
-		if t.ClientMaxLifetime != 0 {
-			add("client_max_lifetime", "is accepted on listeners.inference only")
-		}
-		return ps
-	}
-	if d := time.Duration(t.ClientMaxLifetime); d != 0 && (d < minClientLifetime || d > maxClientLifetime) {
-		add("client_max_lifetime", "must be 0 or between 1m and 8760h")
-	}
-	if t.ClientCAFile == "" {
-		return ps
-	}
-	if t.CertFile == "" || t.KeyFile == "" {
-		add("client_ca_file", "needs "+pre+"cert_file and "+pre+"key_file: client certificates are asked for on a TLS listener")
-		return ps
-	}
-	if !load {
-		return ps
-	}
-	data, msg := readLimited(t.ClientCAFile)
-	if msg != "" {
-		add("client_ca_file", msg)
-		return ps
-	}
-	pool, count, notAfter, msg := parseAuthorities(data, time.Now())
-	if msg != "" {
-		add("client_ca_file", msg)
-		return ps
-	}
-	t.ClientCAs, t.ClientCACount, t.ClientCANotAfter = pool, count, notAfter
-	return ps
-}
-
-// parseAuthorities reads the PEM certificates of a bundle of client authorities: at least one, each a
-// certificate authority (IsCA) valid at now. It returns the pool and the earliest NotAfter, or a message that
-// says which condition failed and quotes nothing of the file.
-func parseAuthorities(data []byte, now time.Time) (*x509.CertPool, int, time.Time, string) {
-	pool := x509.NewCertPool()
-	var first time.Time
-	n := 0
-	for rest := data; ; {
-		var block *pem.Block
-		block, rest = pem.Decode(rest)
-		if block == nil {
-			break
-		}
-		if block.Type != "CERTIFICATE" {
-			continue
-		}
-		n++
-		c, err := x509.ParseCertificate(block.Bytes)
-		switch {
-		case err != nil:
-			return nil, 0, time.Time{}, "certificate " + strconv.Itoa(n) + " of the file cannot be parsed"
-		case !c.IsCA:
-			return nil, 0, time.Time{}, "certificate " + strconv.Itoa(n) + " of the file is not a certificate authority"
-		case now.Before(c.NotBefore):
-			return nil, 0, time.Time{}, "certificate " + strconv.Itoa(n) + " of the file is not valid before " + c.NotBefore.UTC().Format(time.RFC3339)
-		case !now.Before(c.NotAfter):
-			return nil, 0, time.Time{}, "certificate " + strconv.Itoa(n) + " of the file expired on " + c.NotAfter.UTC().Format(time.RFC3339)
-		}
-		pool.AddCert(c)
-		if first.IsZero() || c.NotAfter.Before(first) {
-			first = c.NotAfter
-		}
-	}
-	if n == 0 {
-		return nil, 0, time.Time{}, "the file contains no PEM certificate"
-	}
-	return pool, n, first, ""
 }
 
 // readLimited reads a file of at most maxCAFileBytes; the message never holds file content.
@@ -715,9 +624,6 @@ func listenerAndURLWarnings(c *Config) []Warning {
 		if l.tls.Certificate != nil && l.tls.Certificate.Leaf != nil && time.Until(l.tls.Certificate.Leaf.NotAfter) < 14*24*time.Hour {
 			ws = append(ws, Warning{Key: "listeners." + l.name + ".tls.cert_file", Message: "the certificate expires on " + l.tls.Certificate.Leaf.NotAfter.UTC().Format(time.RFC3339)})
 		}
-	}
-	if t := c.Listeners.Inference.TLS; t.ClientCAs != nil && !t.ClientCANotAfter.IsZero() && time.Until(t.ClientCANotAfter) < 14*24*time.Hour {
-		ws = append(ws, Warning{Key: "listeners.inference.tls.client_ca_file", Message: "client certificate authority expires soon: on " + t.ClientCANotAfter.UTC().Format(time.RFC3339) + "; add its successor to the bundle and restart"})
 	}
 	if c.Database.TLS.Mode == "disable" && c.Database.Host != "" && !isLoopback(c.Database.Host) {
 		ws = append(ws, Warning{Key: "database.tls.mode", Message: "the database connection is not encrypted"})

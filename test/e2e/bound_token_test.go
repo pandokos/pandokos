@@ -459,3 +459,12 @@ func TestBoundTokenWithTheKeyOff(t *testing.T) {
 		}
 	}
 }
+
+// firstKeyLine is the first line of the body of a PEM block: a line of the private key that no output may hold.
+func firstKeyLine(pem []byte) string {
+	lines := strings.Split(strings.TrimSpace(string(pem)), "\n")
+	if len(lines) < 3 {
+		return string(pem)
+	}
+	return lines[1]
+}

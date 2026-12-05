@@ -32,10 +32,6 @@ import (
 // verified.
 const unavailableRetryAfter = "5"
 
-// certificatePlaceholder is the literal a caller puts where an SDK insists on a key, to ask for the client
-// certificate of its connection (authn.CertificatePlaceholder; the gateway does not import authn).
-const certificatePlaceholder = "client-certificate"
-
 // ErrShutdown is the cancellation cause of the base context of a server whose drain deadline
 // passed. The gateway reports requests cancelled this way as shutdown_aborted.
 var ErrShutdown = errors.New("forced shutdown")
@@ -46,13 +42,6 @@ type Authenticator interface {
 	// peer is the client certificates of the TLS connection Pandokos ended for this request, leaf first and
 	// unverified; nil without TLS or without a certificate (sprint 8.4, section 5.5).
 	Authenticate(ctx context.Context, presented string, peer []*x509.Certificate) (authz.Principal, error)
-}
-
-// CertificateAuthenticator is what an Authenticator that accepts client certificates also implements (sprint
-// 8.3, section 5.10): the gateway hands it the leaf certificate of the TLS connection it terminated, when no
-// key or token is presented. The type is the contract the tests hold; nothing calls it yet.
-type CertificateAuthenticator interface {
-	AuthenticateCertificate(ctx context.Context, leaf *x509.Certificate) (authz.Principal, error)
 }
 
 // Options configures a Handler. The gateway receives plain values, not the configuration.
@@ -478,49 +467,15 @@ func (f *refusal) Error() string         { return "gateway: " + f.reason }
 func (f *refusal) Unwrap() error         { return authz.ErrUnauthenticated }
 func (f *refusal) Detail() failureDetail { return failureDetail{Reason: f.reason} }
 
-// certificateAcceptor is implemented by an authenticator that can say whether it accepts client certificates;
-// one that does not say is taken to accept them when it can authenticate them.
-type certificateAcceptor interface{ AcceptsCertificates() bool }
-
-// verifiedLeaf returns the leaf certificate of the connection this request arrived on, when Pandokos
-// terminated the TLS connection and verified the chain at the handshake; nil otherwise. It is the only place a
-// certificate is taken from: no header is read as one (sprint 8.3, D-22).
-func verifiedLeaf(r *http.Request) *x509.Certificate {
-	if r.TLS == nil || len(r.TLS.VerifiedChains) == 0 || len(r.TLS.PeerCertificates) == 0 {
-		return nil
-	}
-	return r.TLS.PeerCertificates[0]
-}
-
-// verify turns the request's credential into a principal by the table of section 5.10. A key or a token is
-// authenticated alone, and a wrong one is refused whether or not a certificate came with it: the certificate
-// is never a fallback. With no credential, or the literal client-certificate where the family carries one, the
-// verified certificate of the connection authenticates; with no certificate the request is refused. A header
-// that holds something the family does not accept as a credential is an explicit credential that fails, not
-// an absence.
+// verify turns the request's credential into a principal: the credential the family carries (a key or a
+// token), or a refusal as malformed when the request carries none the family accepts. A client certificate is
+// never a credential of its own: it will only bind a token (sprint 8.4, section 5.5).
 func (h *Handler) verify(r *http.Request, st *reqState) (authz.Principal, error) {
 	cred, ok := st.adapter.InboundCredential(r.Header)
-	certs, canCert := h.auth.(CertificateAuthenticator)
-	if acc, has := h.auth.(certificateAcceptor); canCert && has && !acc.AcceptsCertificates() {
-		canCert = false
-	}
-	if !canCert || (ok && cred != certificatePlaceholder) {
-		if !ok {
-			return authz.Principal{}, &refusal{reason: "malformed"}
-		}
-		return h.auth.Authenticate(r.Context(), cred, nil) // scaffolding of sprint 8.4: the peer is passed in part C
-	}
-	if !ok && (r.Header.Get("Authorization") != "" || r.Header.Get("X-Api-Key") != "") {
+	if !ok {
 		return authz.Principal{}, &refusal{reason: "malformed"}
 	}
-	leaf := verifiedLeaf(r)
-	switch {
-	case leaf != nil:
-		return certs.AuthenticateCertificate(r.Context(), leaf)
-	case ok:
-		return authz.Principal{}, &refusal{reason: "no_certificate"}
-	}
-	return authz.Principal{}, &refusal{reason: "malformed"}
+	return h.auth.Authenticate(r.Context(), cred, nil) // scaffolding of sprint 8.4: the peer is passed in part C
 }
 
 // authenticate runs steps 3 and 4: the credential, then the decision. It answers and returns

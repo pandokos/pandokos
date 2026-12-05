@@ -8,17 +8,13 @@ import (
 
 func init() { keyTable = append(keyTable, tenancyKeys()...) }
 
-// tenancyKeys returns the keys of sprint 8.3: the pin of a cell and mutual TLS on the inference listener.
+// tenancyKeys returns the keys of sprint 8.3: the pin of a cell, and sprint 8.4: the request of a client certificate.
 func tenancyKeys() []keyDef {
 	return []keyDef{
 		def("tenancy.pinned_tenant", "tenant ID", "", "The one tenant this cell serves; empty: a pool cell",
 			setString(func(c *Config) *string { return &c.Tenancy.PinnedTenant })),
 		def("tenancy.cell_name", "name", "", "A name for the cell, written in the start line, in the manifest of a move and in the audit rows of a move",
 			setString(func(c *Config) *string { return &c.Tenancy.CellName })),
-		serveDef("listeners.inference.tls.client_ca_file", "path", "", "PEM bundle of the certificate authorities whose client certificates the inference listener accepts; set: mutual TLS is on; needs cert_file and key_file",
-			setString(func(c *Config) *string { return &c.Listeners.Inference.TLS.ClientCAFile })),
-		serveDef("listeners.inference.tls.client_max_lifetime", "duration", "0", "Longest validity a client certificate may have; 0: no bound, otherwise 1m to 8760h",
-			setDuration(func(c *Config) *Duration { return &c.Listeners.Inference.TLS.ClientMaxLifetime })),
 		serveDef("listeners.inference.tls.request_client_certificate", "boolean", "false", "The inference listener requests a client certificate, for the tokens that are bound to one; accepted and not used yet (sprint 8.4)",
 			setBool(func(c *Config) *bool { return &c.Listeners.Inference.TLS.RequestClientCertificate })),
 	}
