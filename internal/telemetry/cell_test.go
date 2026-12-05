@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/pandokos/pandokos/internal/telemetry"
@@ -40,13 +41,14 @@ func TestCellAndCertificateInstruments(t *testing.T) {
 	})
 
 	t.Run("M77 is the last count, and absent without one", func(t *testing.T) {
-		count, ok := int64(3), true
+		var ok atomic.Bool // the periodic reader calls the source from its own goroutine
+		ok.Store(true)
 		r := newRig(t, func(o *telemetry.MetricsOptions) {
-			o.Sources = telemetry.Sources{Cell: func() (int64, bool) { return count, ok }}
+			o.Sources = telemetry.Sources{Cell: func() (int64, bool) { return 3, ok.Load() }}
 		})
 		snap := r.collect()
 		expectValue(t, snap, "pandokos.cell.other_tenants", 3)
-		ok = false // a pool cell, or a silo before its first check
+		ok.Store(false) // a pool cell, or a silo before its first check
 		if _, found := r.collect().Series["pandokos.cell.other_tenants"]; found {
 			t.Error("M77 is exported although there is no count")
 		}

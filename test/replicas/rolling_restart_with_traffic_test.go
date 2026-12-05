@@ -18,7 +18,10 @@ import (
 func TestRollingRestartWithTraffic(t *testing.T) {
 	t.Parallel()
 	w := New(t)
-	env := []string{"PANDOKOS_SHUTDOWN_READINESS_DELAY=2s"}
+	// The wait for the counter store is 1 s here, not the 100 ms of the default: a reservation that waits longer is
+	// refused (on_store_failure refuse) and answers 503, which on a host loaded by other suites is not what this
+	// test is about.
+	env := []string{"PANDOKOS_SHUTDOWN_READINESS_DELAY=2s", "PANDOKOS_LIMITS_STORE_VALKEY_TIMEOUT=1s"}
 	w.Boot(env...)
 	limited, free := w.AddTenant("rolling-limited"), w.AddTenant("rolling-free")
 	const perMinute = 120
