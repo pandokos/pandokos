@@ -200,8 +200,9 @@ type ListenerTLS struct {
 	CertFile   string `yaml:"cert_file"`
 	KeyFile    string `yaml:"key_file"`
 	MinVersion string `yaml:"min_version"`
-	// RequestClientCertificate makes the inference listener request a client certificate (sprint 8.4, section
-	// 5.4). Scaffolding: accepted and not used yet.
+	// RequestClientCertificate makes the inference listener request a client certificate during the TLS
+	// handshake, without requiring one and without verifying its chain (sprint 8.4, section 5.4): the tokens
+	// that are bound to a certificate (RFC 8705) need it. Not accepted on the administration listener.
 	RequestClientCertificate bool `yaml:"request_client_certificate"`
 
 	Certificate *tls.Certificate `yaml:"-"` // filled by Load when the purpose is serve and both files are set

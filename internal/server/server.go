@@ -156,6 +156,14 @@ func New(o Options) (*Server, error) {
 				min = tls.VersionTLS13
 			}
 			x.srv.TLSConfig = &tls.Config{Certificates: []tls.Certificate{*c}, MinVersion: min} //nolint:gosec // min is TLS 1.2 or 1.3
+			if x == s.inf && x.tls.RequestClientCertificate {
+				// The client is asked for a certificate and need not send one. There is no ClientCAs: the
+				// handshake proves possession of the key of whatever is sent and verifies no chain, because
+				// the authorities are those of the token's issuer, known only when a request is read
+				// (sprint 8.4, section 5.4). The administration listener never asks.
+				x.srv.TLSConfig.ClientAuth = tls.RequestClientCert
+				s.logger.Info("client certificates requested", "listener", x.name)
+			}
 		}
 	}
 	return s, nil

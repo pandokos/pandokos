@@ -461,6 +461,14 @@ func validateTLS(name string, t *ListenerTLS, load bool) []Problem {
 	if t.MinVersion != minTLS12 && t.MinVersion != minTLS13 {
 		add("min_version", "must be TLS1.2 or TLS1.3")
 	}
+	if t.RequestClientCertificate {
+		switch {
+		case name != "inference":
+			add("request_client_certificate", "is accepted on the inference listener only: the administration listener never asks for a client certificate")
+		case t.CertFile == "" || t.KeyFile == "":
+			add("request_client_certificate", "needs "+pre+"cert_file and "+pre+"key_file: a client certificate is requested during a TLS handshake that Pandokos ends")
+		}
+	}
 	switch {
 	case t.CertFile != "" && t.KeyFile == "":
 		add("key_file", "must be set when "+pre+"cert_file is set")
