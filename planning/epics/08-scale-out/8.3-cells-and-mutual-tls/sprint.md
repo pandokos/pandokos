@@ -1304,3 +1304,11 @@ T-R116.
 11. **Documents.** The review record of the threat model has rows for TB-11 and TM-71 to TM-80 as "test added", as 8.2 did
     for its rows (the release review covers them). The three sentences for the v1.0 release notes are kept at the end of `docs/releases/v0.4.0-draft.md`, because a test allows one draft page. The ADRs are `proposed`; the
     sprint's status is left to the orchestrator.
+12. **Part F: three test faults found by the full run under load** (no product change). The M77 instrument test changed
+    the flag its source reads while the metrics reader called the source from its own goroutine (a data race under
+    `-race`; the flag is atomic now). `test/replicas` ran with the default 100 ms wait for the counter store, so on a host
+    loaded by the other suites a reservation was refused with 503 (`TestRollingRestartWithTraffic`, which fails the same
+    way on the design baseline 712e7d9, and `TestLimitsAsOneInstance`); the common environment of the package sets
+    `limits.store.valkey.timeout` to 1 s, and the store-outage tests still set their own. The restarted-store test of
+    `internal/resolver` seeded its ledger rows "five minutes ago", which is the day before in the first minutes after
+    midnight UTC; the rows are now inside the current day.
