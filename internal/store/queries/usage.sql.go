@@ -37,7 +37,7 @@ INSERT INTO pandokos.usage_record (tenant_id, id, started_at, request_id, trace_
                                    provider_usage, estimated_input_tokens, estimated_output_tokens, cost_status,
                                    cost_reason, cost, currency, price_version_id, cost_fallbacks, metadata,
                                    metadata_dropped, limit_state,
-                                   price_source)
+                                   price_source, certificate_bound)
 SELECT pandokos.current_tenant_id(), r.id, r.started_at, r.request_id, r.trace_id, r.principal_kind, r.principal_id,
        r.key_id, r.credential_id, r.provider, r.api_family, r.operation, r.endpoint, r.model, r.model_id,
        r.upstream_model, r.stream, r.outcome, r.error_code, r.upstream_status, r.ttfb_ms, r.duration_ms,
@@ -45,7 +45,7 @@ SELECT pandokos.current_tenant_id(), r.id, r.started_at, r.request_id, r.trace_i
        r.cache_read_tokens, r.cache_write_tokens, r.reasoning_tokens, r.other_units, r.provider_usage,
        r.estimated_input_tokens, r.estimated_output_tokens, r.cost_status, r.cost_reason, r.cost, r.currency,
        r.price_version_id, COALESCE(r.cost_fallbacks, '{}'::text[]), r.metadata, r.metadata_dropped,
-       r.limit_state, r.price_source
+       r.limit_state, r.price_source, r.certificate_bound
   FROM jsonb_to_recordset($1::text::jsonb) AS r(
        id uuid, started_at timestamptz, request_id text, trace_id text, principal_kind text, principal_id text,
        key_id text, credential_id uuid, provider text, api_family text, operation text, endpoint text,
@@ -55,7 +55,7 @@ SELECT pandokos.current_tenant_id(), r.id, r.started_at, r.request_id, r.trace_i
        cache_write_tokens bigint, reasoning_tokens bigint, other_units jsonb, provider_usage jsonb,
        estimated_input_tokens bigint, estimated_output_tokens bigint, cost_status text, cost_reason text,
        cost numeric, currency text, price_version_id uuid, cost_fallbacks text[], metadata jsonb,
-       metadata_dropped integer, limit_state text, price_source text)
+       metadata_dropped integer, limit_state text, price_source text, certificate_bound boolean)
 ON CONFLICT DO NOTHING
 `
 
@@ -78,7 +78,8 @@ SELECT u.id, u.started_at, u.request_id, u.trace_id, u.principal_kind, u.princip
        u.reasoning_tokens, u.other_units, u.provider_usage, u.estimated_input_tokens, u.estimated_output_tokens,
        u.cost_status, u.cost_reason, u.cost, u.currency, u.price_version_id, u.cost_fallbacks, u.metadata,
        u.metadata_dropped, COALESCE(u.limit_state, '')::text AS limit_state,
-       COALESCE(u.price_source, CASE WHEN u.price_version_id IS NOT NULL THEN 'catalogue' END, '')::text AS price_source
+       COALESCE(u.price_source, CASE WHEN u.price_version_id IS NOT NULL THEN 'catalogue' END, '')::text AS price_source,
+       u.certificate_bound
   FROM pandokos.usage_record u
  WHERE u.started_at >= $1::timestamptz
    AND u.started_at <  $2::timestamptz
@@ -146,6 +147,7 @@ type ListUsageRecordsRow struct {
 	MetadataDropped       int32
 	LimitState            string
 	PriceSource           string
+	CertificateBound      *bool
 }
 
 func (q *Queries) ListUsageRecords(ctx context.Context, arg ListUsageRecordsParams) ([]ListUsageRecordsRow, error) {
@@ -211,6 +213,7 @@ func (q *Queries) ListUsageRecords(ctx context.Context, arg ListUsageRecordsPara
 			&i.MetadataDropped,
 			&i.LimitState,
 			&i.PriceSource,
+			&i.CertificateBound,
 		); err != nil {
 			return nil, err
 		}

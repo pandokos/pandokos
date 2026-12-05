@@ -133,7 +133,8 @@ SELECT u.id, u.started_at, u.request_id, u.trace_id, u.principal_kind, u.princip
        u.reasoning_tokens, u.other_units, u.provider_usage, u.estimated_input_tokens, u.estimated_output_tokens,
        u.cost_status, u.cost_reason, u.cost, u.currency, u.price_version_id, u.cost_fallbacks, u.metadata,
        u.metadata_dropped, COALESCE(u.limit_state, '')::text AS limit_state,
-       COALESCE(u.price_source, CASE WHEN u.price_version_id IS NOT NULL THEN 'catalogue' END, '')::text AS price_source
+       COALESCE(u.price_source, CASE WHEN u.price_version_id IS NOT NULL THEN 'catalogue' END, '')::text AS price_source,
+       u.certificate_bound
   FROM pandokos.usage_record u
  WHERE u.started_at >= sqlc.arg(from_at)::timestamptz
    AND u.started_at <  sqlc.arg(to_at)::timestamptz
