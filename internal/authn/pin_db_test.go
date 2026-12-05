@@ -16,7 +16,7 @@ import (
 )
 
 // TestPinRefusesOtherTenant is T-1288: on a cell pinned to A, a key, a token (of a tenant issuer and of a
-// platform issuer) and a certificate of tenant B are refused as tenant_not_pinned with no tenant, so that
+// platform issuer) of tenant B are refused as tenant_not_pinned with no tenant, so that
 // nothing is written in B's audit log; the store's own guard is never reached (it would be a 500); the
 // refusal is counted (M76, guard authn). A's own credentials, and a platform key, pass.
 func TestPinRefusesOtherTenant(t *testing.T) {
@@ -35,7 +35,7 @@ func TestPinRefusesOtherTenant(t *testing.T) {
 	logs := &testutil.LogBuffer{}
 	auth, err := authn.New(authn.Options{
 		DB: db, Logger: telemetry.NewLogger(logs, "debug"), Now: clk.now, Pin: pin,
-		Kinds:        []authn.Kind{authn.KindTenant, authn.KindToken, authn.KindCertificate},
+		Kinds:        []authn.Kind{authn.KindTenant, authn.KindToken},
 		Tokens:       authn.TokenOptions{Keys: newIDPKeys(idp), MaxBytes: 8192, ClockSkew: time.Minute, MaxLifetime: 24 * time.Hour},
 		OnPinRefusal: func(g string) { mu.Lock(); authnRefusals = append(authnRefusals, g); mu.Unlock() },
 	})
@@ -95,19 +95,6 @@ func TestPinRefusesOtherTenant(t *testing.T) {
 		notPinned(t, "a platform issuer that asserts another tenant", err)
 	})
 
-	t.Run("certificates", func(t *testing.T) {
-		ca := newCA(t)
-		scopeA := newScope(t, d, a.tenant, "uri", "spiffe://pin.test/a/")
-		scopeB := newScope(t, d, b.tenant, "uri", "spiffe://pin.test/b/")
-		newMapping(t, d, a.tenant, scopeA, "spiffe://pin.test/a/w", a.sa)
-		newMapping(t, d, b.tenant, scopeB, "spiffe://pin.test/b/w", b.sa)
-		if p, err := auth.AuthenticateCertificate(ctx(t), leaf(t, ca, []string{"spiffe://pin.test/a/w"}, nil)); err != nil || p.TenantID != a.tenant {
-			t.Fatalf("the pinned tenant's certificate: %+v, %v", p, err)
-		}
-		_, err := auth.AuthenticateCertificate(ctx(t), leaf(t, ca, []string{"spiffe://pin.test/b/w"}, nil))
-		notPinned(t, "another tenant's certificate", err)
-	})
-
 	t.Run("a platform key is not a tenant", func(t *testing.T) {
 		adb := d.OpenPinned(t, store.RoleAdmin, pin, nil)
 		pa, err := authn.New(authn.Options{DB: adb, Logger: telemetry.NewLogger(logs, "debug"), Kinds: []authn.Kind{authn.KindPlatform}, Pin: pin})
@@ -122,8 +109,8 @@ func TestPinRefusesOtherTenant(t *testing.T) {
 	})
 
 	t.Run("what was refused is counted, and written nowhere", func(t *testing.T) {
-		if got := counted() - before; got != 4 {
-			t.Errorf("OnPinRefusal calls with guard authn: %d, want 4 (key, tenant token, platform token, certificate)", got)
+		if got := counted() - before; got != 3 {
+			t.Errorf("OnPinRefusal calls with guard authn: %d, want 3 (key, tenant token, platform token)", got)
 		}
 		mu.Lock()
 		defer mu.Unlock()
@@ -147,11 +134,8 @@ func TestPinRefusesOtherTenant(t *testing.T) {
 				n += v
 			}
 		}
-		if n != 4 {
-			t.Errorf("the attempts counted with the reason tenant_not_pinned: %d, want 4 (%v)", n, st)
-		}
-		if _, ok := st[authn.Attempt{Kind: "certificate", Result: "failed", Reason: authn.ReasonTenantNotPinned}]; !ok {
-			t.Errorf("no attempt of kind certificate: %v", st)
+		if n != 3 {
+			t.Errorf("the attempts counted with the reason tenant_not_pinned: %d, want 3 (%v)", n, st)
 		}
 	})
 }

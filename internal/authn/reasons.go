@@ -33,20 +33,12 @@ const (
 // section 5.1).
 const ReasonTenantNotPinned = "tenant_not_pinned"
 
-// The reasons of client certificates (sprint 8.3, section 5.10). ReasonLifetimeTooLong, above, is also the
-// reason of a certificate valid for longer than listeners.inference.tls.client_max_lifetime.
-const (
-	ReasonCertificateExpired    = "certificate_expired"
-	ReasonAmbiguousIdentity     = "ambiguous_identity"
-	ReasonIdentityNotAcceptable = "identity_not_acceptable"
-	ReasonNoIdentity            = "no_identity"
-	ReasonScopeUnknown          = "scope_unknown"
-	ReasonIdentityNotMapped     = "identity_not_mapped"
-	ReasonNoCertificate         = "no_certificate"
-)
+// ReasonCertificateExpired is the reason of a client certificate outside its validity at the time of the request
+// (sprint 8.4, section 5.6).
+const ReasonCertificateExpired = "certificate_expired"
 
-// The reasons of the binding of a token to a client certificate (sprint 8.4, section 5.6). They join Reasons,
-// and the six reasons of the certificate credential of sprint 8.3 leave it, when the binding is implemented.
+// The reasons of the binding of a token to a client certificate (sprint 8.4, section 5.6). They join Reasons
+// when the binding is implemented.
 const (
 	ReasonCertificateBindingRequired = "certificate_binding_required"
 	ReasonCertificateMissing         = "certificate_missing"
@@ -81,10 +73,4 @@ var Reasons = []string{
 	ReasonSubjectNotMapped,
 	ReasonTenantNotPinned,
 	ReasonCertificateExpired,
-	ReasonAmbiguousIdentity,
-	ReasonIdentityNotAcceptable,
-	ReasonNoIdentity,
-	ReasonScopeUnknown,
-	ReasonIdentityNotMapped,
-	ReasonNoCertificate,
 }
