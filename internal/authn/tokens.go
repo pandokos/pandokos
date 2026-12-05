@@ -3,6 +3,7 @@ package authn
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -37,7 +38,7 @@ type principalEntry struct {
 // token authenticates a credential of the shape of a JWT (section 5.1): the registration is
 // selected by the unverified issuer and audiences, the token is validated against it, and only
 // then the tenant, the subject mapping and the service account are read.
-func (a *Authenticator) token(ctx context.Context, presented string) (authz.Principal, error) {
+func (a *Authenticator) token(ctx context.Context, presented string, peer []*x509.Certificate) (authz.Principal, error) {
 	alg, kid, iss, aud, err := peek(presented)
 	if err != nil {
 		return authz.Principal{}, err
@@ -50,7 +51,15 @@ func (a *Authenticator) token(ctx context.Context, presented string) (authz.Prin
 	if err != nil {
 		return authz.Principal{}, err
 	}
-	return a.tokenPrincipal(ctx, reg, v)
+	p, err := a.tokenPrincipal(ctx, reg, v)
+	if err != nil {
+		return authz.Principal{}, err
+	}
+	// 15: the binding of the token to the certificate of the connection, last (section 5.5).
+	if p.CertificateBound, err = a.binding(reg, v, peer, p.TenantID); err != nil {
+		return authz.Principal{}, err
+	}
+	return p, nil
 }
 
 // selectionKey is the key of the registration cache for an issuer and a sorted list of audiences.
@@ -119,7 +128,7 @@ func (a *Authenticator) selectRegistration(ctx context.Context, iss string, aud 
 func (a *Authenticator) loadRegistration(ctx context.Context, d queries.LookupIssuersRow) (registration, error) {
 	gone := &Failure{Reason: ReasonUnknownIssuer}
 	var r registration
-	var claims string
+	var claims, bundle string
 	switch d.Scope {
 	case "tenant":
 		tid, err := tenant.ParseID(d.TenantID)
@@ -142,7 +151,8 @@ func (a *Authenticator) loadRegistration(ctx context.Context, d queries.LookupIs
 			return registration{}, unavailable(err)
 		}
 		r = registration{Scope: "tenant", ID: row.ID, TenantID: tid, Issuer: row.Issuer, Audience: row.Audience, JWKSURI: row.JwksUri,
-			Algorithms: row.Algorithms, SubjectClaim: row.SubjectClaim, Enabled: row.Enabled}
+			Algorithms: row.Algorithms, SubjectClaim: row.SubjectClaim, Enabled: row.Enabled, RequireBinding: row.RequireCertificateBinding}
+		bundle = row.ClientCertificateAuthorities
 		claims = row.RequiredClaims
 	case "platform":
 		var row queries.GetPlatformIssuerForAuthRow
@@ -158,13 +168,27 @@ func (a *Authenticator) loadRegistration(ctx context.Context, d queries.LookupIs
 			return registration{}, unavailable(err)
 		}
 		r = registration{Scope: "platform", ID: row.ID, Issuer: row.Issuer, Audience: row.Audience, JWKSURI: row.JwksUri,
-			Algorithms: row.Algorithms, SubjectClaim: row.SubjectClaim, TenantClaim: row.TenantClaim, Enabled: row.Enabled}
+			Algorithms: row.Algorithms, SubjectClaim: row.SubjectClaim, TenantClaim: row.TenantClaim, Enabled: row.Enabled, RequireBinding: row.RequireCertificateBinding}
+		bundle = row.ClientCertificateAuthorities
 		claims = row.RequiredClaims
 	default:
 		return registration{}, unavailable(errors.New("unknown registration scope"))
 	}
 	if err := json.Unmarshal([]byte(claims), &r.RequiredClaims); err != nil {
 		return registration{}, unavailable(err)
+	}
+	// The pool of the registration's client certificate authorities. A stored bundle that does not parse cannot
+	// come through the API: the registration is unavailable, for bound and unbound tokens alike, and the pool is
+	// nil for an empty bundle (never the system's).
+	certs, err := LoadAuthorities(bundle)
+	if err != nil {
+		return registration{}, unavailable(errors.New("stored client certificate authorities do not parse"))
+	}
+	if len(certs) > 0 {
+		r.authorities = x509.NewCertPool()
+		for _, c := range certs {
+			r.authorities.AddCert(c)
+		}
 	}
 	return r, nil
 }

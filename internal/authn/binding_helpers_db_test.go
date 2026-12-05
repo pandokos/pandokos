@@ -104,8 +104,11 @@ type boundWorld struct {
 	d        *dbtest.Database
 	f        fixture
 	platform bool
-	n        atomic.Int64
 }
+
+// bindSeq numbers the audiences of every world of the process: an issuer and audience pair is unique in the
+// database, and a tenant-bound and a platform-level world share the database.
+var bindSeq atomic.Int64
 
 func newBoundWorld(t *testing.T, r *tokenRig, d *dbtest.Database, platform bool) *boundWorld {
 	t.Helper()
@@ -120,7 +123,7 @@ func newBoundWorld(t *testing.T, r *tokenRig, d *dbtest.Database, platform bool)
 // reg registers the fake issuer with a fresh audience and the binding members, and maps the subject.
 func (w *boundWorld) reg(t *testing.T, require bool, authorities string) (aud, issuerID string) {
 	t.Helper()
-	aud = "pandokos-bind-" + strconv.FormatInt(w.n.Add(1), 10)
+	aud = "pandokos-bind-" + strconv.FormatInt(bindSeq.Add(1), 10)
 	if w.platform {
 		issuerID = newPlatformIssuer(t, w.d, w.r.idp, aud, "org", map[tenant.ID]string{w.f.tenant: "org-" + aud})
 	} else {

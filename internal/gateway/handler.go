@@ -469,13 +469,19 @@ func (f *refusal) Detail() failureDetail { return failureDetail{Reason: f.reason
 
 // verify turns the request's credential into a principal: the credential the family carries (a key or a
 // token), or a refusal as malformed when the request carries none the family accepts. A client certificate is
-// never a credential of its own: it will only bind a token (sprint 8.4, section 5.5).
+// never a credential of its own: it only binds a token (sprint 8.4, section 5.5). What the TLS connection Pandokos
+// ended holds is handed over as it is, unverified, and nothing else is done with it; a header that claims to
+// carry a certificate is an ordinary header.
 func (h *Handler) verify(r *http.Request, st *reqState) (authz.Principal, error) {
 	cred, ok := st.adapter.InboundCredential(r.Header)
 	if !ok {
 		return authz.Principal{}, &refusal{reason: "malformed"}
 	}
-	return h.auth.Authenticate(r.Context(), cred, nil) // scaffolding of sprint 8.4: the peer is passed in part C
+	var peer []*x509.Certificate
+	if r.TLS != nil {
+		peer = r.TLS.PeerCertificates
+	}
+	return h.auth.Authenticate(r.Context(), cred, peer)
 }
 
 // authenticate runs steps 3 and 4: the credential, then the decision. It answers and returns

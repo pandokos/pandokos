@@ -33,16 +33,13 @@ const (
 // section 5.1).
 const ReasonTenantNotPinned = "tenant_not_pinned"
 
-// ReasonCertificateExpired is the reason of a client certificate outside its validity at the time of the request
-// (sprint 8.4, section 5.6).
-const ReasonCertificateExpired = "certificate_expired"
-
-// The reasons of the binding of a token to a client certificate (sprint 8.4, section 5.6). They join Reasons
-// when the binding is implemented.
+// The reasons of the binding of a token to a client certificate (sprint 8.4, section 5.6). certificate_expired is
+// the certificate of the connection outside its validity at the time of the request.
 const (
 	ReasonCertificateBindingRequired = "certificate_binding_required"
 	ReasonCertificateMissing         = "certificate_missing"
 	ReasonCertificateMismatch        = "certificate_mismatch"
+	ReasonCertificateExpired         = "certificate_expired"
 	ReasonCertificateUntrusted       = "certificate_untrusted"
 )
 
@@ -72,5 +69,9 @@ var Reasons = []string{
 	ReasonTenantNotListed,
 	ReasonSubjectNotMapped,
 	ReasonTenantNotPinned,
+	ReasonCertificateBindingRequired,
+	ReasonCertificateMissing,
+	ReasonCertificateMismatch,
 	ReasonCertificateExpired,
+	ReasonCertificateUntrusted,
 }

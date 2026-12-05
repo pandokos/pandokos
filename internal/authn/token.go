@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -51,10 +52,19 @@ type registration struct {
 	SubjectClaim, TenantClaim string
 	RequiredClaims            map[string]string
 	Enabled                   bool
+	// RequireBinding refuses a token without cnf.x5t#S256; authorities is the pool of the registration's client
+	// certificate authorities, nil for an empty bundle (sprint 8.4, section 5.5).
+	RequireBinding bool
+	authorities    *x509.CertPool
 }
 
-// verified is what a valid token yields.
-type verified struct{ Subject, TenantClaimValue string }
+// verified is what a valid token yields. Bound says that the token carries cnf.x5t#S256, Thumbprint (its
+// 43 characters of unpadded base64url, as received: the token path keeps no member that holds bytes of a digest).
+type verified struct {
+	Subject, TenantClaimValue string
+	Thumbprint                string
+	Bound                     bool
+}
 
 const (
 	maxAudiences  = 16  // entries of aud that are looked at
@@ -358,12 +368,20 @@ func (a *Authenticator) validate(ctx context.Context, presented, alg, kid string
 			return verified{}, fail(ReasonRequiredClaimMissing)
 		}
 	}
+	// The confirmation claim: after the required claims and before the subject (section 5.5).
+	thumbprint, bound, ok := confirmation(claims)
+	if !ok {
+		return verified{}, fail(ReasonMalformed)
+	}
 	// 11: the subject.
 	subject, ok := claimString(claims, r.SubjectClaim)
 	if !ok || strings.ContainsFunc(subject, unicode.IsControl) {
 		return verified{}, fail(ReasonSubjectMissing)
 	}
-	v := verified{Subject: subject}
+	v := verified{Subject: subject, Bound: bound}
+	if bound {
+		v.Thumbprint = base64.RawURLEncoding.EncodeToString(thumbprint[:])
+	}
 	// 12: the tenant claim of a platform-level registration.
 	if r.Scope == "platform" {
 		if v.TenantClaimValue, ok = claimString(claims, r.TenantClaim); !ok || strings.ContainsFunc(v.TenantClaimValue, unicode.IsControl) {

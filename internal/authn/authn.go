@@ -141,28 +141,28 @@ func unavailable(err error) error {
 // Authenticate verifies presented and returns the principal. A refusal is a *Failure; a database
 // that cannot answer is authz.ErrUnavailable. Each call is counted once, by kind, result and reason.
 func (a *Authenticator) Authenticate(ctx context.Context, presented string) (authz.Principal, error) {
-	p, kind, err := a.authenticate(ctx, presented)
+	return a.AuthenticateOn(ctx, presented, nil)
+}
+
+// AuthenticateOn is Authenticate for a request that arrived on a TLS connection whose client certificates, leaf
+// first and unverified, are peer (nil without TLS or without a certificate; sprint 8.4, section 5.5). Only a
+// token reads it: a virtual key ignores it.
+func (a *Authenticator) AuthenticateOn(ctx context.Context, presented string, peer []*x509.Certificate) (authz.Principal, error) {
+	p, kind, err := a.authenticate(ctx, presented, peer)
 	if err == nil && !p.TenantID.IsZero() {
 		if perr := a.allows(p.TenantID); perr != nil {
 			p, err = authz.Principal{}, perr
 		}
 	}
-	a.count(kind, err)
+	a.count(kind, p, err)
 	return p, err
 }
 
-// AuthenticateOn is Authenticate for a request that arrived on a TLS connection whose client certificates, leaf
-// first and unverified, are peer (nil without TLS or without a certificate; sprint 8.4, section 5.5).
-// Scaffolding: peer is not read yet.
-func (a *Authenticator) AuthenticateOn(ctx context.Context, presented string, _ []*x509.Certificate) (authz.Principal, error) {
-	return a.Authenticate(ctx, presented)
-}
-
-func (a *Authenticator) authenticate(ctx context.Context, presented string) (authz.Principal, string, error) {
+func (a *Authenticator) authenticate(ctx context.Context, presented string, peer []*x509.Certificate) (authz.Principal, string, error) {
 	// A value that starts with pdk_ is a key and never a token; any other value of the shape of a
 	// compact JWT is a token when tokens are accepted (section 5.2).
 	if a.kinds[KindToken] && looksLikeToken(presented, a.tok.MaxBytes) {
-		p, err := a.token(ctx, presented)
+		p, err := a.token(ctx, presented, peer)
 		return p, "token", err
 	}
 	keyID, kind, hash, err := Parse(presented)

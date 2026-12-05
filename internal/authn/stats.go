@@ -19,7 +19,7 @@ type Stats struct {
 	Attempts map[Attempt]int64
 }
 
-func (a *Authenticator) count(kind string, err error) {
+func (a *Authenticator) count(kind string, p authz.Principal, err error) {
 	if a.attempts == nil {
 		return
 	}
@@ -27,6 +27,12 @@ func (a *Authenticator) count(kind string, err error) {
 	var f *Failure
 	switch {
 	case err == nil:
+		if kind == "token" {
+			k.Binding = "none"
+			if p.CertificateBound {
+				k.Binding = "certificate"
+			}
+		}
 	case errors.Is(err, authz.ErrUnavailable):
 		k.Result = "unavailable"
 	case errors.As(err, &f):
