@@ -35,7 +35,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, environ [
 		"token-issuer", "subject-mapping", "platform-issuer", "limit", "platform-limit", "price-list",
 		"platform-user", "member", "permission", "role", "tenant-support", "support-action",
 		"audit", "platform-audit", "metadata-keys", "export", "apply", "kek-version", "tenant-export",
-		"event-destination", "event", "platform-event", "certificate-scope", "certificate-mapping":
+		"event-destination", "event", "platform-event":
 		return runClient(ctx, args, stdout, stderr, environ)
 	case "tenant-move":
 		return runTenantMove(ctx, args[1:], stdout, stderr, environ)

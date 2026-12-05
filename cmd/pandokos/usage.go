@@ -44,8 +44,6 @@ Commands:
   platform-audit list|head|export|verify
   token-issuer list|create|get|update|delete|platform
   subject-mapping list|create|get|delete
-  certificate-scope list|create|get|update|delete
-  certificate-mapping list|create|get|delete|scopes
   platform-issuer list|create|get|update|delete|tenants|add-tenant|remove-tenant
   limit list|create|get|update|delete|platform|events|usage
   platform-limit list|create|get|update|delete

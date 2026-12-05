@@ -37,9 +37,6 @@ type Params struct {
 	Role           string // {role}, a custom role name; NoRole when empty
 	SupportAction  string // {action}; NoUser when empty (a well-formed identifier that no row has)
 	Destination    string // {destination} of an event destination; NoUser when empty
-	// Sprint 8.3: a certificate scope ({scope}), its pattern (the prefix of the identity of a new mapping) and a
-	// certificate mapping ({mapping} of the certificate-mappings paths); NoUser when empty.
-	CertificateScope, CertificateScopePattern, CertificateMapping string
 }
 
 // NoRole is the {role} of a call whose Params name none: a well-formed name that no role has.
@@ -165,18 +162,6 @@ func CallFor(tb testing.TB, op adminapi.Operation, p Params) Call {
 		body = map[string]any{"issuer": map[string]any{"scope": "tenant", "id": p.TokenIssuer}, "subject": UniqueName("subject"), "service_account_id": p.ServiceAccount}
 	case "putPlatformIssuerTenant":
 		body = map[string]any{}
-	case "listCertificateScopes", "getCertificateScope", "deleteCertificateScope", "listTenantCertificateScopes", "listCertificateMappings",
-		"getCertificateMapping", "deleteCertificateMapping":
-	case "createCertificateScope":
-		body = map[string]any{"tenant_id": p.Tenant, "kind": "uri", "pattern": "spiffe://created-" + strconv.FormatInt(unique.Add(1), 10) + ".example.test/ns/"}
-	case "updateCertificateScope":
-		body = map[string]any{"description": "changed by a test"}
-	case "createCertificateMapping":
-		prefix := p.CertificateScopePattern
-		if prefix == "" {
-			prefix = "spiffe://none.example.test/"
-		}
-		body = map[string]any{"scope_id": orDefault(p.CertificateScope, NoUser), "identity": prefix + "sa/" + UniqueName("workload"), "service_account_id": p.ServiceAccount}
 	case "listLimits", "getLimit", "deleteLimit", "listTenantPlatformLimits", "listLimitEvents",
 		"listPlatformLimits", "getPlatformLimit", "deletePlatformLimit":
 	case "createLimit", "createPlatformLimit":
@@ -244,10 +229,6 @@ func CallFor(tb testing.TB, op adminapi.Operation, p Params) Call {
 	path = strings.ReplaceAll(path, "{price_version}", p.PriceVersion)
 	path = strings.ReplaceAll(path, "{price}", p.TenantPrice)
 	path = strings.ReplaceAll(path, "{price_import}", p.PriceImport)
-	if strings.Contains(op.Path, "/certificate-mappings/") {
-		path = strings.ReplaceAll(path, "{mapping}", orDefault(p.CertificateMapping, NoUser))
-	}
-	path = strings.ReplaceAll(path, "{scope}", orDefault(p.CertificateScope, NoUser))
 	path = strings.ReplaceAll(path, "{mapping}", p.SubjectMapping)
 	path = strings.ReplaceAll(path, "{user}", orDefault(p.User, NoUser))
 	path = strings.ReplaceAll(path, "{session}", orDefault(p.Session, NoUser))

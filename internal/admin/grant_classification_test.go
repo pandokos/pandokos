@@ -7,21 +7,6 @@ package admin_test
 // operation is added here by the one who writes it, and the test fails until it is.
 func grantClassification() map[string]kind {
 	return map[string]kind{
-		// Sprint 8.3: a certificate scope is a platform fact (which names an authority's certificates may
-		// carry for a tenant) and confers no permission by itself; a mapping lets a certificate identity
-		// act as a service account with all its roles, so creating one confers (under the escalation
-		// rule of subject mappings) and deleting one removes. Deleting a scope that has mappings is
-		// refused, so it is containment.
-		"listCertificateScopes":       grantNone,
-		"createCertificateScope":      grantNone,
-		"getCertificateScope":         grantNone,
-		"updateCertificateScope":      grantNone,
-		"deleteCertificateScope":      grantContains,
-		"listTenantCertificateScopes": grantNone,
-		"listCertificateMappings":     grantNone,
-		"createCertificateMapping":    grantConfers,
-		"getCertificateMapping":       grantNone,
-		"deleteCertificateMapping":    grantContains,
 		// Sprint 6.4: the twelve operations of events confer and remove no permission. A destination
 		// is a way out for the tenant's data, a permission of its own (event_destination:write)
 		// that the table of roles gives; nothing of the destinations gives another permission.
