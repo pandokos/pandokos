@@ -407,6 +407,9 @@ const (
 		" resource_id, outcome, request_id, reason, detail)" +
 		" VALUES ($1::uuid, 'host', '', 'tenant-move', '', $2, 'tenant', $3, 'success', '', '', $4::text::jsonb)"
 	sqlNotifyTenant = "SELECT pg_notify('pandokos_cache', 'tenant:' || $1::text)"
+	// The cached scopes of the token issuers and of the platform issuers: the tenant's issuers arrive with an
+	// import and go with a release, and the notice of the tenant alone does not drop them.
+	sqlNotifyIssuers = "SELECT pg_notify('pandokos_cache', 'issuers')"
 
 	// The tables that have a tenant_id column, from the catalogue: release counts every one of them.
 	sqlTenantIDTables = "SELECT c.relname::text FROM pg_catalog.pg_class c" +

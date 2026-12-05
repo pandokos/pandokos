@@ -291,3 +291,48 @@ func tenantTables(t *testing.T, c *cell) map[string]bool {
 	}
 	return out
 }
+
+// TestMoveNotifiesTheCaches is the notification of the processes of a cell: the import and the release each send
+// the tenant's own notice and the one that drops the cached scopes of the token issuers and of the platform
+// issuers (a source gateway keeps a released tenant's scope up to the principal lifetime otherwise, and a
+// destination one does not know the imported tenant's issuers).
+func TestMoveNotifiesTheCaches(t *testing.T) {
+	src, dst := newCell(t), newCell(t)
+	tn := src.tenant(t, "notified")
+	listen := func(c *cell) (got func() []string) {
+		conn := c.w.DB.Super(t)
+		if _, err := conn.Exec(context.Background(), "LISTEN pandokos_cache"); err != nil {
+			t.Fatal(err)
+		}
+		return func() []string {
+			var out []string
+			for {
+				ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+				n, err := conn.WaitForNotification(ctx)
+				cancel()
+				if err != nil {
+					return out
+				}
+				out = append(out, n.Payload)
+			}
+		}
+	}
+	has := func(got []string, want string) bool {
+		for _, g := range got {
+			if g == want {
+				return true
+			}
+		}
+		return false
+	}
+	atDst, atSrc := listen(dst), listen(src)
+	dir := moved(t, src, dst, tn)
+	if got := atDst(); !has(got, "tenant:"+tn.ID) || !has(got, "issuers") {
+		t.Errorf("the import notified %v, want the tenant and issuers", got)
+	}
+	atSrc() // what the export and the rewrap sent, if anything
+	src.release(t, dir, tn)
+	if got := atSrc(); !has(got, "tenant:"+tn.ID) || !has(got, "issuers") {
+		t.Errorf("the release notified %v, want the tenant and issuers", got)
+	}
+}

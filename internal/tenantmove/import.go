@@ -217,6 +217,9 @@ func Import(ctx context.Context, o ImportOptions) (*ImportReport, error) {
 	if _, err := tx.Exec(ctx, sqlNotifyTenant, id.String()); err != nil {
 		return nil, fmt.Errorf("cannot tell the cell's processes: %w", err)
 	}
+	if _, err := tx.Exec(ctx, sqlNotifyIssuers); err != nil {
+		return nil, fmt.Errorf("cannot tell the cell's processes: %w", err)
+	}
 	var hash []byte
 	if err := tx.QueryRow(ctx, sqlAuditHead).Scan(&rep.AuditHead.Seq, &hash, &rep.AuditHead.AnchorSeq); err != nil {
 		return nil, fmt.Errorf("cannot read the head of the chain: %w", err)

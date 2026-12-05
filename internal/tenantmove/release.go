@@ -166,6 +166,9 @@ func Release(ctx context.Context, o ReleaseOptions) (*ReleaseReport, error) {
 	if _, err := tx.Exec(ctx, sqlNotifyTenant, id.String()); err != nil {
 		return nil, fmt.Errorf("cannot tell the cell's processes: %w", err)
 	}
+	if _, err := tx.Exec(ctx, sqlNotifyIssuers); err != nil {
+		return nil, fmt.Errorf("cannot tell the cell's processes: %w", err)
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, fmt.Errorf("the release was not committed: %w", err)
 	}
