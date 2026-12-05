@@ -17,6 +17,22 @@ docker compose -p pandokos-testidp down -v --remove-orphans >/dev/null 2>&1 || t
 go run ./test/testcert/cmd/testcert -dir "$dir/tls" -dns localhost -ip 127.0.0.1 -days 30
 chmod 0644 "$dir/tls/server.key"
 
+# Two client authorities and the client certificates of the binding tests (sprint 8.4): authority one signs
+# bound-a, bound-b and workload-x509, authority two signs bound-x. Keycloak trusts both to authenticate
+# clients; the tests register one with Pandokos. The authorities' certificates are public (the container reads
+# them), the client keys stay 0600. Existing files are kept, so a second run changes nothing a test holds.
+(umask 022 && mkdir -p "$dir/clients")
+if [ ! -f "$dir/clients/one-ca.pem" ]; then
+    go run ./test/testcert/cmd/testclient -dir "$dir/clients" -ca one -client bound-a,bound-b,workload-x509 -days 30
+fi
+if [ ! -f "$dir/clients/two-ca.pem" ]; then
+    go run ./test/testcert/cmd/testclient -dir "$dir/clients" -ca two -client bound-x -days 30
+fi
+cat "$dir/clients/one-ca.pem" "$dir/clients/two-ca.pem" > "$dir/clients/client-cas.pem"
+chmod 0644 "$dir/clients/one-ca.pem" "$dir/clients/two-ca.pem" "$dir/clients/client-cas.pem"
+# The subject of authority one as Keycloak prints it (RFC 2253), for the client that authenticates by certificate.
+ca_one_subject=$(openssl x509 -in "$dir/clients/one-ca.pem" -noout -subject -nameopt RFC2253 | sed 's/^subject=//; s/^ *//')
+
 secret() { od -An -N24 -tx1 /dev/urandom | tr -d ' \n'; }
 
 # Keep what an earlier run generated (so that a second run changes nothing a test run holds).
@@ -29,6 +45,7 @@ fi
 : "${PANDOKOS_TEST_IDP_KEYCLOAK_SECRET_B:=$(secret)}"
 : "${PANDOKOS_TEST_IDP_KEYCLOAK_SECRET_C:=$(secret)}"
 : "${PANDOKOS_TEST_IDP_KEYCLOAK_SECRET_OTHER:=$(secret)}"
+: "${PANDOKOS_TEST_IDP_KEYCLOAK_SECRET_BOUND:=$(secret)}"
 : "${PANDOKOS_TEST_IDP_KEYCLOAK_PEOPLE_SECRET:=$(secret)}"
 : "${PANDOKOS_TEST_IDP_KEYCLOAK_ALICE_PASSWORD:=$(secret)}"
 : "${PANDOKOS_TEST_IDP_KEYCLOAK_BOB_PASSWORD:=$(secret)}"
@@ -73,6 +90,8 @@ export PANDOKOS_TEST_IDP_AUTHENTIK_SECRET_UNMAPPED PANDOKOS_TEST_IDP_AUTHENTIK_C
     -e "s/@SECRET_B@/$PANDOKOS_TEST_IDP_KEYCLOAK_SECRET_B/" \
     -e "s/@SECRET_C@/$PANDOKOS_TEST_IDP_KEYCLOAK_SECRET_C/" \
     -e "s/@SECRET_OTHER@/$PANDOKOS_TEST_IDP_KEYCLOAK_SECRET_OTHER/" \
+    -e "s/@SECRET_BOUND@/$PANDOKOS_TEST_IDP_KEYCLOAK_SECRET_BOUND/" \
+    -e "s/@CA_ONE_SUBJECT@/$ca_one_subject/" \
     -e "s/@PEOPLE_SECRET@/$PANDOKOS_TEST_IDP_KEYCLOAK_PEOPLE_SECRET/" \
     -e "s/@ALICE_PASSWORD@/$PANDOKOS_TEST_IDP_KEYCLOAK_ALICE_PASSWORD/" \
     -e "s/@BOB_PASSWORD@/$PANDOKOS_TEST_IDP_KEYCLOAK_BOB_PASSWORD/" \
@@ -166,6 +185,10 @@ hydra_client unmapped-workload "$PANDOKOS_TEST_IDP_HYDRA_SECRET_UNMAPPED"
     printf 'PANDOKOS_TEST_IDP_KEYCLOAK_SECRET_C=%s\n' "$PANDOKOS_TEST_IDP_KEYCLOAK_SECRET_C"
     printf 'PANDOKOS_TEST_IDP_KEYCLOAK_CLIENT_OTHER=workload-other\n'
     printf 'PANDOKOS_TEST_IDP_KEYCLOAK_SECRET_OTHER=%s\n' "$PANDOKOS_TEST_IDP_KEYCLOAK_SECRET_OTHER"
+    printf 'PANDOKOS_TEST_IDP_CLIENTS_DIR=%s/%s\n' "$(pwd)" "$dir/clients"
+    printf 'PANDOKOS_TEST_IDP_KEYCLOAK_CLIENT_BOUND=workload-bound\n'
+    printf 'PANDOKOS_TEST_IDP_KEYCLOAK_SECRET_BOUND=%s\n' "$PANDOKOS_TEST_IDP_KEYCLOAK_SECRET_BOUND"
+    printf 'PANDOKOS_TEST_IDP_KEYCLOAK_CLIENT_X509=workload-x509\n'
     printf 'PANDOKOS_TEST_IDP_ORIGIN=%s\n' "$PANDOKOS_TEST_IDP_ORIGIN"
     printf 'PANDOKOS_TEST_IDP_KEYCLOAK_PEOPLE_CLIENT=pandokos-admin\n'
     printf 'PANDOKOS_TEST_IDP_KEYCLOAK_PEOPLE_SECRET=%s\n' "$PANDOKOS_TEST_IDP_KEYCLOAK_PEOPLE_SECRET"

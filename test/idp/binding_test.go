@@ -184,7 +184,7 @@ func (g *boundGateway) refusedFor(tn tenant, reason string) bool {
 	}
 	audited := false
 	for _, r := range g.d.FailureRows(g.t, id) {
-		audited = audited || r.Reason == reason
+		audited = audited || r.Detail["reason"] == reason
 	}
 	return logged && audited
 }
@@ -221,7 +221,9 @@ func TestKeycloakCertificateBoundToken(t *testing.T) {
 	g := startBound(t)
 	tn := g.tenant("kc-bound")
 	bound, x509Client := os.Getenv("PANDOKOS_TEST_IDP_KEYCLOAK_CLIENT_BOUND"), os.Getenv("PANDOKOS_TEST_IDP_KEYCLOAK_CLIENT_X509")
-	g.registerKeycloak(tn, "keycloak-bound", []string{authorityFile("one")}, true, bound, x509Client)
+	// workload-a is mapped too: Keycloak never issues a token to a client that binds without a certificate
+	// (invalid_request), so the unbound token of the last case below comes from a client that does not bind.
+	g.registerKeycloak(tn, "keycloak-bound", []string{authorityFile("one")}, true, bound, x509Client, "workload-a")
 	boundA, boundB, boundX, x509c := loadClient(t, "bound-a"), loadClient(t, "bound-b"), loadClient(t, "bound-x"), loadClient(t, "workload-x509")
 	secret := os.Getenv("PANDOKOS_TEST_IDP_KEYCLOAK_SECRET_BOUND")
 
@@ -248,7 +250,7 @@ func TestKeycloakCertificateBoundToken(t *testing.T) {
 		{"the same token with another certificate of the same authority", "certificate_mismatch", tok, boundB},
 		{"the same token without a certificate", "certificate_missing", tok, nil},
 		{"a token of bound-x presented with bound-x (authority two)", "certificate_untrusted", keycloakBoundToken(t, bound, secret, boundX), boundX},
-		{"a token obtained without a certificate", "certificate_binding_required", keycloakBoundToken(t, bound, secret, nil), boundA},
+		{"an unbound token of the same issuer", "certificate_binding_required", keycloakToken(t, "PANDOKOS_TEST_IDP_KEYCLOAK_CLIENT_A", "PANDOKOS_TEST_IDP_KEYCLOAK_SECRET_A"), boundA},
 	} {
 		if s := g.callWith(c.token, c.cert); s != 401 {
 			t.Errorf("%s: %d, want 401", c.name, s)

@@ -73,7 +73,7 @@ var required = []string{
 // the binary the tests run.
 func TestMain(m *testing.M) {
 	os.Exit(func() int {
-		for _, k := range required {
+		for _, k := range append(append([]string{}, required...), boundSettings...) {
 			if env[k] = os.Getenv(k); env[k] == "" {
 				fmt.Fprintf(os.Stderr, "idp: %s is not set: run \"make idp-up\" and \"make test-idp\" (tests behind the tag idp never skip)\n", k)
 				return 1
