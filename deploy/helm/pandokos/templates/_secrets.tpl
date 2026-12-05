@@ -80,16 +80,6 @@ where cfg is the configuration key that names the file and list marks a key that
 {{- if and (or $all (eq $role "gateway")) $v.tls.inference.secret -}}
 {{- $out = append $out (dict "vol" "tls-inference" "kind" "secret" "name" $v.tls.inference.secret "files" (list (dict "key" "tls.crt" "cfg" "listeners.inference.tls.cert_file") (dict "key" "tls.key" "cfg" "listeners.inference.tls.key_file"))) -}}
 {{- end -}}
-{{- /* The authorities that sign client certificates: the inference listener only (sprint 8.3, section 5.13). */ -}}
-{{- if and (or $all (eq $role "gateway")) $v.tls.inference.secret -}}
-{{- with $v.tls.inference.clientCA -}}
-{{- if .secret -}}
-{{- $out = append $out (dict "vol" "tls-inference-client-ca" "kind" "secret" "name" .secret "files" (list (dict "key" .key "cfg" "listeners.inference.tls.client_ca_file"))) -}}
-{{- else if .configMap -}}
-{{- $out = append $out (dict "vol" "tls-inference-client-ca" "kind" "configMap" "name" .configMap "files" (list (dict "key" .key "cfg" "listeners.inference.tls.client_ca_file"))) -}}
-{{- end -}}
-{{- end -}}
-{{- end -}}
 {{- if and (or $all (eq $role "admin")) $v.tls.admin.secret -}}
 {{- $out = append $out (dict "vol" "tls-admin" "kind" "secret" "name" $v.tls.admin.secret "files" (list (dict "key" "tls.crt" "cfg" "listeners.admin.tls.cert_file") (dict "key" "tls.key" "cfg" "listeners.admin.tls.key_file"))) -}}
 {{- end -}}

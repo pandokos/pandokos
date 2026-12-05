@@ -37,7 +37,7 @@ limits.store.valkey.sentinel.password_file: counterStore.sentinelPassword
 limits.store.valkey.tls.ca_file: counterStore.ca
 listeners.inference.tls.cert_file: tls.inference
 listeners.inference.tls.key_file: tls.inference
-listeners.inference.tls.client_ca_file: tls.inference.clientCA
+listeners.inference.tls.request_client_certificate: tls.inference.requestClientCertificate
 listeners.admin.tls.cert_file: tls.admin
 listeners.admin.tls.key_file: tls.admin
 auth.oidc.client_secret_file: auth.oidcClientSecret
@@ -108,6 +108,10 @@ the job. Returns the YAML of the file.
 {{- $derived := dict -}}
 {{- if and $v.ingress.admin.enabled $v.ingress.admin.hosts -}}
 {{- $derived = mergeOverwrite $derived (dict "auth" (dict "public_origin" (printf "https://%s" (first $v.ingress.admin.hosts).host))) -}}
+{{- end -}}
+{{- /* Certificate-bound tokens (sprint 8.4): the handshake only asks for a certificate; the gateway never lists the authorities. */ -}}
+{{- if and $v.tls.inference.requestClientCertificate (not (has "migrate" .roles)) -}}
+{{- $managed = mergeOverwrite $managed (dict "listeners" (dict "inference" (dict "tls" (dict "request_client_certificate" true)))) -}}
 {{- end -}}
 {{- if and (not $v.tls.admin.secret) (not (has "migrate" .roles)) -}}
 {{- $derived = mergeOverwrite $derived (dict "listeners" (dict "admin" (dict "allow_plaintext" true))) -}}
