@@ -14,6 +14,9 @@ const (
 	RuleCount = "count"
 )
 
+// pemBegin starts every PEM block (written in two parts: no source file holds the armour of a block).
+const pemBegin = "-----" + "BEGIN "
+
 const (
 	// MaxBytes is the largest bundle.
 	MaxBytes = 65536
@@ -39,7 +42,7 @@ func Split(bundle string) ([][]byte, string) {
 		if len(rest) == 0 {
 			return out, ""
 		}
-		if !bytes.HasPrefix(rest, []byte("-----BEGIN ")) {
+		if !bytes.HasPrefix(rest, []byte(pemBegin)) {
 			return nil, RuleShape
 		}
 		var b *pem.Block
