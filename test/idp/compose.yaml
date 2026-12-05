@@ -16,8 +16,13 @@ services:
       - --https-port=${PANDOKOS_IDP_KEYCLOAK_PORT:?run test/idp/up.sh}
       - --hostname=https://localhost:${PANDOKOS_IDP_KEYCLOAK_PORT}
       - --import-realm
+      # Sprint 8.4: ask for a client certificate (never require one) and trust the two test authorities, so that
+      # clients can bind their tokens (RFC 8705) and authenticate by certificate.
+      - --https-client-auth=request
+      - --https-trust-store-file=/clients/client-cas.pem
     volumes:
       - ../../local/idp/tls:/tls:ro
+      - ../../local/idp/clients:/clients:ro
       - ../../local/idp/keycloak-realm.json:/opt/keycloak/data/import/pandokos.json:ro
     ports:
       - "127.0.0.1:${PANDOKOS_IDP_KEYCLOAK_PORT}:${PANDOKOS_IDP_KEYCLOAK_PORT}"

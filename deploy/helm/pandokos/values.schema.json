@@ -669,67 +669,19 @@
             "secret": {
               "type": "string"
             },
-            "clientCA": {
-              "type": "object",
-              "properties": {
-                "secret": {
-                  "type": "string"
-                },
-                "configMap": {
-                  "type": "string"
-                },
-                "key": {
-                  "type": "string",
-                  "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]*$"
-                }
-              },
-              "additionalProperties": false,
-              "not": {
-                "properties": {
-                  "secret": {
-                    "minLength": 1
-                  },
-                  "configMap": {
-                    "minLength": 1
-                  }
-                },
-                "required": [
-                  "secret",
-                  "configMap"
-                ]
-              }
+            "requestClientCertificate": {
+              "type": "boolean"
             }
           },
           "additionalProperties": false,
           "if": {
             "properties": {
-              "clientCA": {
-                "anyOf": [
-                  {
-                    "properties": {
-                      "secret": {
-                        "minLength": 1
-                      }
-                    },
-                    "required": [
-                      "secret"
-                    ]
-                  },
-                  {
-                    "properties": {
-                      "configMap": {
-                        "minLength": 1
-                      }
-                    },
-                    "required": [
-                      "configMap"
-                    ]
-                  }
-                ]
+              "requestClientCertificate": {
+                "const": true
               }
             },
             "required": [
-              "clientCA"
+              "requestClientCertificate"
             ]
           },
           "then": {

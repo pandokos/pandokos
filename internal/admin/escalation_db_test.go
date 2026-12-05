@@ -112,13 +112,6 @@ func newGrantWorld(t *testing.T) *grantWorld {
 	g := &grantWorld{rw: w, strongRole: "strong", spareRole: "strong-spare", weakRole: "weak"}
 	managerPerms := []string{authz.RoleRead, authz.RoleWrite, authz.RoleDelete, authz.ServiceAccountRead, authz.ServiceAccountWrite, authz.MemberRead, authz.MemberWrite,
 		authz.VirtualKeyRead, authz.VirtualKeyWrite, authz.VirtualKeyRevoke, authz.SubjectMappingRead, authz.SubjectMappingWrite, authz.SubjectMappingDelete}
-	// Sprint 8.3: the manager of identities also manages the certificate mappings; until the catalogue has them
-	// the role is what it was, and the test of the closed surface fails on the operations it lacks.
-	for _, p := range []string{authz.CertificateMappingRead, authz.CertificateMappingWrite, authz.CertificateMappingDelete} {
-		if _, ok := authz.Lookup(p); ok {
-			managerPerms = append(managerPerms, p)
-		}
-	}
 	w.role(t, "identity-manager", managerPerms...)
 	w.role(t, g.strongRole, authz.RoleRead, authz.UsageRead)
 	w.role(t, g.spareRole, authz.RoleRead, authz.UsageRead)
@@ -387,6 +380,41 @@ func TestNoEscalationCredentials(t *testing.T) {
 			t.Errorf("enabling an issuer mapped to a weaker account: %d %s", r.Status, r.Body)
 		}
 	})
+	t.Run("updateTokenIssuer certificate binding", func(t *testing.T) {
+		im := g.issuerManager(t)
+		caA, caB := newCA(t, 24*time.Hour), newCA(t, 24*time.Hour)
+		issuer := w.api.SeedTokenIssuer(t, w.tenant.ID)
+		w.api.SeedSubjectMapping(t, w.tenant.ID, issuer, g.strongSA)
+		path := w.tp("/token-issuers/" + issuer)
+		// The owner holds everything: it sets the bound state the weaker caller then changes.
+		if r := w.owner.Do(t, "PATCH", path, map[string]any{"require_certificate_binding": true, "client_certificate_authorities": caA}, nil); r.Status != 200 {
+			t.Fatalf("binding the issuer: %d %s", r.Status, r.Body)
+		}
+		// Loosening: the requirement off, or an authority added.
+		escalation(t, "turning off the binding of an issuer mapped to a stronger account", im.Do(t, "PATCH", path, map[string]any{"require_certificate_binding": false}, nil))
+		escalation(t, "adding an authority to an issuer mapped to a stronger account", im.Do(t, "PATCH", path, map[string]any{"client_certificate_authorities": caA + caB}, nil))
+		escalation(t, "replacing the authority of an issuer mapped to a stronger account", im.Do(t, "PATCH", path, map[string]any{"client_certificate_authorities": caB}, nil))
+		// Tightening: nothing is accepted that was not.
+		if r := w.owner.Do(t, "PATCH", path, map[string]any{"client_certificate_authorities": caA + caB}, nil); r.Status != 200 {
+			t.Fatalf("two authorities: %d %s", r.Status, r.Body)
+		}
+		if r := im.Do(t, "PATCH", path, map[string]any{"client_certificate_authorities": caA}, nil); r.Status != 200 {
+			t.Errorf("removing an authority of an issuer mapped to a stronger account: %d %s", r.Status, r.Body)
+		}
+		if r := w.owner.Do(t, "PATCH", path, map[string]any{"require_certificate_binding": false, "client_certificate_authorities": ""}, nil); r.Status != 200 {
+			t.Fatalf("unbinding: %d %s", r.Status, r.Body)
+		}
+		if r := im.Do(t, "PATCH", path, map[string]any{"require_certificate_binding": true, "client_certificate_authorities": caA}, nil); r.Status == 200 {
+			// Adding an authority is a grant even together with requiring the binding.
+			t.Errorf("binding with a new authority on an issuer mapped to a stronger account was allowed")
+		}
+		if r := w.owner.Do(t, "PATCH", path, map[string]any{"client_certificate_authorities": caA}, nil); r.Status != 200 {
+			t.Fatalf("one authority: %d %s", r.Status, r.Body)
+		}
+		if r := im.Do(t, "PATCH", path, map[string]any{"require_certificate_binding": true}, nil); r.Status != 200 {
+			t.Errorf("requiring the binding of an issuer mapped to a stronger account: %d %s", r.Status, r.Body)
+		}
+	})
 	t.Run("the containment operations work on a stronger identity", func(t *testing.T) {
 		issuer := w.api.SeedTokenIssuer(t, w.tenant.ID)
 		mapping := w.api.SeedSubjectMapping(t, w.tenant.ID, issuer, g.strongSA)
@@ -460,13 +488,6 @@ func TestGrantSurfaceIsClosed(t *testing.T) {
 		"createSubjectMapping": func() *apitest.Response {
 			return k.Do(t, "POST", w.tp("/subject-mappings"), map[string]any{"issuer": map[string]any{"scope": "tenant", "id": w.api.SeedTokenIssuer(t, w.tenant.ID)},
 				"subject": apitest.UniqueName("s"), "service_account_id": g.strongSA}, nil)
-		},
-		// Sprint 8.3: a mapping of a certificate identity to a stronger service account is the same escalation as a
-		// subject mapping, and refused the same way.
-		"createCertificateMapping": func() *apitest.Response {
-			scope, pattern := w.api.SeedCertificateScope(t, w.tenant.ID)
-			return k.Do(t, "POST", w.tp("/certificate-mappings"), map[string]any{"scope_id": scope,
-				"identity": pattern + "sa/" + apitest.UniqueName("c"), "service_account_id": g.strongSA}, nil)
 		},
 		"resetMemberPassword": func() *apitest.Response {
 			return k.Do(t, "POST", w.tp("/members/"+g.strongMember+"/reset-password"), map[string]any{"reason": "t"}, nil)

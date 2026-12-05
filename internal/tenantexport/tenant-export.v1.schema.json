@@ -120,108 +120,43 @@
       ],
       "type": "object"
     },
-    "CertificateIdentity": {
-      "description": "The identity of a client certificate, normalised as the gateway reads it - a URI with scheme and host in lower case, or a DNS name in lower case.",
-      "maxLength": 2048,
-      "minLength": 1,
-      "type": "string"
-    },
-    "CertificateKind": {
-      "description": "uri - a URI name of the certificate; dns - a DNS name of the certificate.",
-      "enum": [
-        "uri",
-        "dns"
-      ],
-      "type": "string"
-    },
-    "CertificateMapping": {
-      "additionalProperties": false,
-      "properties": {
-        "created_at": {
-          "format": "date-time",
-          "type": "string"
-        },
-        "description": {
-          "maxLength": 200,
-          "type": "string"
-        },
-        "id": {
-          "$ref": "#/$defs/ID"
-        },
-        "identity": {
-          "$ref": "#/$defs/CertificateIdentity"
-        },
-        "scope_id": {
-          "$ref": "#/$defs/ID"
-        },
-        "service_account_id": {
-          "$ref": "#/$defs/ID"
-        },
-        "updated_at": {
-          "format": "date-time",
-          "type": "string"
-        }
-      },
-      "required": [
-        "id",
-        "scope_id",
-        "identity",
-        "service_account_id",
-        "description",
-        "created_at",
-        "updated_at"
-      ],
-      "type": "object"
-    },
-    "CertificateScope": {
-      "additionalProperties": false,
-      "properties": {
-        "created_at": {
-          "format": "date-time",
-          "type": "string"
-        },
-        "description": {
-          "maxLength": 200,
-          "type": "string"
-        },
-        "enabled": {
-          "type": "boolean"
-        },
-        "id": {
-          "$ref": "#/$defs/ID"
-        },
-        "kind": {
-          "$ref": "#/$defs/CertificateKind"
-        },
-        "pattern": {
-          "maxLength": 2048,
-          "minLength": 1,
-          "type": "string"
-        },
-        "tenant_id": {
-          "$ref": "#/$defs/ID"
-        },
-        "updated_at": {
-          "format": "date-time",
-          "type": "string"
-        }
-      },
-      "required": [
-        "id",
-        "tenant_id",
-        "kind",
-        "pattern",
-        "description",
-        "enabled",
-        "created_at",
-        "updated_at"
-      ],
-      "type": "object"
-    },
     "ClaimName": {
       "description": "A top-level member of the token's payload.",
       "pattern": "^[A-Za-z0-9_.:/-]{1,64}$",
       "type": "string"
+    },
+    "ClientCertificateAuthorities": {
+      "description": "PEM bundle of at most 65536 bytes with zero to eight certificate authorities. The client certificate of a certificate-bound token (RFC 8705) of this registration must chain to one of them; an empty bundle trusts none. Each block is one X.509 certificate of an authority; nothing but CERTIFICATE blocks is accepted. Returned in a canonical form.",
+      "type": "string"
+    },
+    "ClientCertificateAuthorityInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "not_after": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "not_before": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "sha256": {
+          "description": "SHA-256 of the certificate in DER, hexadecimal.",
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "subject": {
+          "description": "The subject of the authority",
+          "type": "string"
+        }
+      },
+      "required": [
+        "subject",
+        "sha256",
+        "not_before",
+        "not_after"
+      ],
+      "type": "object"
     },
     "Credential": {
       "additionalProperties": false,
@@ -1157,6 +1092,10 @@
         "name": {
           "$ref": "#/$defs/Name"
         },
+        "require_certificate_binding": {
+          "description": "Tokens of this registration without a certificate binding are refused.",
+          "type": "boolean"
+        },
         "subject_claim": {
           "$ref": "#/$defs/ClaimName"
         },
@@ -1173,7 +1112,8 @@
         "subject_claim",
         "tenant_claim",
         "claim_value",
-        "enabled"
+        "enabled",
+        "require_certificate_binding"
       ],
       "type": "object"
     },
@@ -1382,6 +1322,17 @@
           "minLength": 1,
           "type": "string"
         },
+        "client_certificate_authorities": {
+          "$ref": "#/$defs/ClientCertificateAuthorities"
+        },
+        "client_certificate_authority_info": {
+          "description": "The authorities of the bundle, in its order. Read-only.",
+          "items": {
+            "$ref": "#/$defs/ClientCertificateAuthorityInfo"
+          },
+          "maxItems": 8,
+          "type": "array"
+        },
         "created_at": {
           "format": "date-time",
           "type": "string"
@@ -1406,6 +1357,10 @@
         },
         "name": {
           "$ref": "#/$defs/Name"
+        },
+        "require_certificate_binding": {
+          "description": "A token of this registration without a certificate binding (cnf.x5t#S256) is refused.",
+          "type": "boolean"
         },
         "required_claims": {
           "additionalProperties": {
@@ -1440,6 +1395,9 @@
         "subject_claim",
         "required_claims",
         "enabled",
+        "require_certificate_binding",
+        "client_certificate_authorities",
+        "client_certificate_authority_info",
         "created_at",
         "updated_at"
       ],
@@ -1472,6 +1430,13 @@
         },
         "cache_write_tokens": {
           "type": "integer"
+        },
+        "certificate_bound": {
+          "description": "For a request authenticated by a token: whether the token was bound to the client certificate of its connection (RFC 8705). Absent, never null, for any other request.",
+          "type": [
+            "boolean",
+            "null"
+          ]
         },
         "cost": {
           "description": "Decimal amount in currency; null unless cost_status is known. Informational under BYOK.",
@@ -1752,12 +1717,6 @@
     "audit_event": {
       "$ref": "#/$defs/AuditEvent"
     },
-    "certificate_mapping": {
-      "$ref": "#/$defs/CertificateMapping"
-    },
-    "certificate_scope": {
-      "$ref": "#/$defs/CertificateScope"
-    },
     "credential": {
       "$ref": "#/$defs/Credential"
     },
@@ -1868,8 +1827,6 @@
               "token_issuer",
               "subject_mapping",
               "platform_issuer",
-              "certificate_scope",
-              "certificate_mapping",
               "limit",
               "platform_limit",
               "limit_event",

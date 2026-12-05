@@ -26,8 +26,6 @@ var Kinds = []Kind{
 	{"token_issuer", "token_issuers.ndjson", "token_issuer"},
 	{"subject_mapping", "subject_mappings.ndjson", "subject_mapping"},
 	{"platform_issuer", "platform_issuers.ndjson", "platform_issuer"},
-	{"certificate_scope", "certificate_scopes.ndjson", "certificate_scope"},
-	{"certificate_mapping", "certificate_mappings.ndjson", "certificate_mapping"},
 	{"limit", "limits.ndjson", "limit"},
 	{"platform_limit", "platform_limits.ndjson", "platform_limit"},
 	{"limit_event", "limit_events.ndjson", "limit_event"},

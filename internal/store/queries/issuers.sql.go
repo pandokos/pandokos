@@ -40,47 +40,55 @@ const createPlatformIssuer = `-- name: CreatePlatformIssuer :one
 
 WITH i AS (
     INSERT INTO pandokos.platform_issuer (name, description, issuer, audience, jwks_uri, algorithms, subject_claim,
-                                          tenant_claim, required_claims, enabled)
+                                          tenant_claim, required_claims, enabled,
+                                          require_certificate_binding, client_certificate_authorities)
     VALUES ($1::text, $2::text, $3::text, $4::text,
             $5::text, $6::text[], $7::text,
-            $8::text, $9::jsonb, $10::boolean)
+            $8::text, $9::jsonb, $10::boolean,
+            $11::boolean, $12::text)
     RETURNING id, name, description, issuer, audience, jwks_uri, algorithms, subject_claim, tenant_claim,
-              required_claims, enabled, created_at, updated_at
+              required_claims, enabled, require_certificate_binding, client_certificate_authorities,
+              created_at, updated_at
 )
 SELECT i.id, i.name, i.description, i.issuer, i.audience, i.jwks_uri, i.algorithms, i.subject_claim, i.tenant_claim,
-       i.required_claims, i.enabled, i.created_at, i.updated_at,
+       i.required_claims, i.enabled, i.require_certificate_binding, i.client_certificate_authorities,
+       i.created_at, i.updated_at,
        0::integer AS tenant_count
   FROM i
 `
 
 type CreatePlatformIssuerParams struct {
-	Name           string
-	Description    string
-	Issuer         string
-	Audience       string
-	JwksUri        string
-	Algorithms     []string
-	SubjectClaim   string
-	TenantClaim    string
-	RequiredClaims string
-	Enabled        bool
+	Name                         string
+	Description                  string
+	Issuer                       string
+	Audience                     string
+	JwksUri                      string
+	Algorithms                   []string
+	SubjectClaim                 string
+	TenantClaim                  string
+	RequiredClaims               string
+	Enabled                      bool
+	RequireCertificateBinding    bool
+	ClientCertificateAuthorities string
 }
 
 type CreatePlatformIssuerRow struct {
-	ID             string
-	Name           string
-	Description    string
-	Issuer         string
-	Audience       string
-	JwksUri        string
-	Algorithms     []string
-	SubjectClaim   string
-	TenantClaim    string
-	RequiredClaims string
-	Enabled        bool
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
-	TenantCount    int32
+	ID                           string
+	Name                         string
+	Description                  string
+	Issuer                       string
+	Audience                     string
+	JwksUri                      string
+	Algorithms                   []string
+	SubjectClaim                 string
+	TenantClaim                  string
+	RequiredClaims               string
+	Enabled                      bool
+	RequireCertificateBinding    bool
+	ClientCertificateAuthorities string
+	CreatedAt                    time.Time
+	UpdatedAt                    time.Time
+	TenantCount                  int32
 }
 
 // Platform-level registrations. Platform session.
@@ -96,6 +104,8 @@ func (q *Queries) CreatePlatformIssuer(ctx context.Context, arg CreatePlatformIs
 		arg.TenantClaim,
 		arg.RequiredClaims,
 		arg.Enabled,
+		arg.RequireCertificateBinding,
+		arg.ClientCertificateAuthorities,
 	)
 	var i CreatePlatformIssuerRow
 	err := row.Scan(
@@ -110,6 +120,8 @@ func (q *Queries) CreatePlatformIssuer(ctx context.Context, arg CreatePlatformIs
 		&i.TenantClaim,
 		&i.RequiredClaims,
 		&i.Enabled,
+		&i.RequireCertificateBinding,
+		&i.ClientCertificateAuthorities,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.TenantCount,
@@ -189,41 +201,47 @@ func (q *Queries) CreateSubjectMapping(ctx context.Context, arg CreateSubjectMap
 const createTrustedIssuer = `-- name: CreateTrustedIssuer :one
 
 INSERT INTO pandokos.trusted_issuer (tenant_id, name, description, issuer, audience, jwks_uri, algorithms,
-                                     subject_claim, required_claims, enabled)
+                                     subject_claim, required_claims, enabled,
+                                     require_certificate_binding, client_certificate_authorities)
 VALUES ($1::uuid, $2::text, $3::text, $4::text,
         $5::text, $6::text, $7::text[],
-        $8::text, $9::jsonb, $10::boolean)
+        $8::text, $9::jsonb, $10::boolean,
+        $11::boolean, $12::text)
 RETURNING id, tenant_id, name, description, issuer, audience, jwks_uri, algorithms, subject_claim, required_claims,
-          enabled, created_at, updated_at
+          enabled, require_certificate_binding, client_certificate_authorities, created_at, updated_at
 `
 
 type CreateTrustedIssuerParams struct {
-	TenantID       string
-	Name           string
-	Description    string
-	Issuer         string
-	Audience       string
-	JwksUri        string
-	Algorithms     []string
-	SubjectClaim   string
-	RequiredClaims string
-	Enabled        bool
+	TenantID                     string
+	Name                         string
+	Description                  string
+	Issuer                       string
+	Audience                     string
+	JwksUri                      string
+	Algorithms                   []string
+	SubjectClaim                 string
+	RequiredClaims               string
+	Enabled                      bool
+	RequireCertificateBinding    bool
+	ClientCertificateAuthorities string
 }
 
 type CreateTrustedIssuerRow struct {
-	ID             string
-	TenantID       string
-	Name           string
-	Description    string
-	Issuer         string
-	Audience       string
-	JwksUri        string
-	Algorithms     []string
-	SubjectClaim   string
-	RequiredClaims string
-	Enabled        bool
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	ID                           string
+	TenantID                     string
+	Name                         string
+	Description                  string
+	Issuer                       string
+	Audience                     string
+	JwksUri                      string
+	Algorithms                   []string
+	SubjectClaim                 string
+	RequiredClaims               string
+	Enabled                      bool
+	RequireCertificateBinding    bool
+	ClientCertificateAuthorities string
+	CreatedAt                    time.Time
+	UpdatedAt                    time.Time
 }
 
 // Tenant-bound registrations. Tenant session.
@@ -239,6 +257,8 @@ func (q *Queries) CreateTrustedIssuer(ctx context.Context, arg CreateTrustedIssu
 		arg.SubjectClaim,
 		arg.RequiredClaims,
 		arg.Enabled,
+		arg.RequireCertificateBinding,
+		arg.ClientCertificateAuthorities,
 	)
 	var i CreateTrustedIssuerRow
 	err := row.Scan(
@@ -253,6 +273,8 @@ func (q *Queries) CreateTrustedIssuer(ctx context.Context, arg CreateTrustedIssu
 		&i.SubjectClaim,
 		&i.RequiredClaims,
 		&i.Enabled,
+		&i.RequireCertificateBinding,
+		&i.ClientCertificateAuthorities,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -264,29 +286,33 @@ WITH i AS (
     DELETE FROM pandokos.platform_issuer
      WHERE id = $1::uuid
     RETURNING id, name, description, issuer, audience, jwks_uri, algorithms, subject_claim, tenant_claim,
-              required_claims, enabled, created_at, updated_at
+              required_claims, enabled, require_certificate_binding, client_certificate_authorities,
+              created_at, updated_at
 )
 SELECT i.id, i.name, i.description, i.issuer, i.audience, i.jwks_uri, i.algorithms, i.subject_claim, i.tenant_claim,
-       i.required_claims, i.enabled, i.created_at, i.updated_at,
+       i.required_claims, i.enabled, i.require_certificate_binding, i.client_certificate_authorities,
+       i.created_at, i.updated_at,
        (SELECT count(*) FROM pandokos.platform_issuer_tenant l WHERE l.issuer_id = i.id)::integer AS tenant_count
   FROM i
 `
 
 type DeletePlatformIssuerRow struct {
-	ID             string
-	Name           string
-	Description    string
-	Issuer         string
-	Audience       string
-	JwksUri        string
-	Algorithms     []string
-	SubjectClaim   string
-	TenantClaim    string
-	RequiredClaims string
-	Enabled        bool
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
-	TenantCount    int32
+	ID                           string
+	Name                         string
+	Description                  string
+	Issuer                       string
+	Audience                     string
+	JwksUri                      string
+	Algorithms                   []string
+	SubjectClaim                 string
+	TenantClaim                  string
+	RequiredClaims               string
+	Enabled                      bool
+	RequireCertificateBinding    bool
+	ClientCertificateAuthorities string
+	CreatedAt                    time.Time
+	UpdatedAt                    time.Time
+	TenantCount                  int32
 }
 
 func (q *Queries) DeletePlatformIssuer(ctx context.Context, id string) (DeletePlatformIssuerRow, error) {
@@ -304,6 +330,8 @@ func (q *Queries) DeletePlatformIssuer(ctx context.Context, id string) (DeletePl
 		&i.TenantClaim,
 		&i.RequiredClaims,
 		&i.Enabled,
+		&i.RequireCertificateBinding,
+		&i.ClientCertificateAuthorities,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.TenantCount,
@@ -400,23 +428,25 @@ const deleteTrustedIssuer = `-- name: DeleteTrustedIssuer :one
 DELETE FROM pandokos.trusted_issuer
  WHERE id = $1::uuid
 RETURNING id, tenant_id, name, description, issuer, audience, jwks_uri, algorithms, subject_claim, required_claims,
-          enabled, created_at, updated_at
+          enabled, require_certificate_binding, client_certificate_authorities, created_at, updated_at
 `
 
 type DeleteTrustedIssuerRow struct {
-	ID             string
-	TenantID       string
-	Name           string
-	Description    string
-	Issuer         string
-	Audience       string
-	JwksUri        string
-	Algorithms     []string
-	SubjectClaim   string
-	RequiredClaims string
-	Enabled        bool
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	ID                           string
+	TenantID                     string
+	Name                         string
+	Description                  string
+	Issuer                       string
+	Audience                     string
+	JwksUri                      string
+	Algorithms                   []string
+	SubjectClaim                 string
+	RequiredClaims               string
+	Enabled                      bool
+	RequireCertificateBinding    bool
+	ClientCertificateAuthorities string
+	CreatedAt                    time.Time
+	UpdatedAt                    time.Time
 }
 
 func (q *Queries) DeleteTrustedIssuer(ctx context.Context, id string) (DeleteTrustedIssuerRow, error) {
@@ -434,6 +464,8 @@ func (q *Queries) DeleteTrustedIssuer(ctx context.Context, id string) (DeleteTru
 		&i.SubjectClaim,
 		&i.RequiredClaims,
 		&i.Enabled,
+		&i.RequireCertificateBinding,
+		&i.ClientCertificateAuthorities,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -442,27 +474,30 @@ func (q *Queries) DeleteTrustedIssuer(ctx context.Context, id string) (DeleteTru
 
 const getPlatformIssuer = `-- name: GetPlatformIssuer :one
 SELECT i.id, i.name, i.description, i.issuer, i.audience, i.jwks_uri, i.algorithms, i.subject_claim, i.tenant_claim,
-       i.required_claims, i.enabled, i.created_at, i.updated_at,
+       i.required_claims, i.enabled, i.require_certificate_binding, i.client_certificate_authorities,
+       i.created_at, i.updated_at,
        (SELECT count(*) FROM pandokos.platform_issuer_tenant l WHERE l.issuer_id = i.id)::integer AS tenant_count
   FROM pandokos.platform_issuer i
  WHERE i.id = $1::uuid
 `
 
 type GetPlatformIssuerRow struct {
-	ID             string
-	Name           string
-	Description    string
-	Issuer         string
-	Audience       string
-	JwksUri        string
-	Algorithms     []string
-	SubjectClaim   string
-	TenantClaim    string
-	RequiredClaims string
-	Enabled        bool
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
-	TenantCount    int32
+	ID                           string
+	Name                         string
+	Description                  string
+	Issuer                       string
+	Audience                     string
+	JwksUri                      string
+	Algorithms                   []string
+	SubjectClaim                 string
+	TenantClaim                  string
+	RequiredClaims               string
+	Enabled                      bool
+	RequireCertificateBinding    bool
+	ClientCertificateAuthorities string
+	CreatedAt                    time.Time
+	UpdatedAt                    time.Time
+	TenantCount                  int32
 }
 
 func (q *Queries) GetPlatformIssuer(ctx context.Context, id string) (GetPlatformIssuerRow, error) {
@@ -480,6 +515,8 @@ func (q *Queries) GetPlatformIssuer(ctx context.Context, id string) (GetPlatform
 		&i.TenantClaim,
 		&i.RequiredClaims,
 		&i.Enabled,
+		&i.RequireCertificateBinding,
+		&i.ClientCertificateAuthorities,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.TenantCount,
@@ -488,21 +525,24 @@ func (q *Queries) GetPlatformIssuer(ctx context.Context, id string) (GetPlatform
 }
 
 const getPlatformIssuerForAuth = `-- name: GetPlatformIssuerForAuth :one
-SELECT i.id, i.issuer, i.audience, i.jwks_uri, i.algorithms, i.subject_claim, i.tenant_claim, i.required_claims, i.enabled
+SELECT i.id, i.issuer, i.audience, i.jwks_uri, i.algorithms, i.subject_claim, i.tenant_claim, i.required_claims, i.enabled,
+       i.require_certificate_binding, i.client_certificate_authorities
   FROM pandokos.platform_issuer i
  WHERE i.id = $1::uuid
 `
 
 type GetPlatformIssuerForAuthRow struct {
-	ID             string
-	Issuer         string
-	Audience       string
-	JwksUri        string
-	Algorithms     []string
-	SubjectClaim   string
-	TenantClaim    string
-	RequiredClaims string
-	Enabled        bool
+	ID                           string
+	Issuer                       string
+	Audience                     string
+	JwksUri                      string
+	Algorithms                   []string
+	SubjectClaim                 string
+	TenantClaim                  string
+	RequiredClaims               string
+	Enabled                      bool
+	RequireCertificateBinding    bool
+	ClientCertificateAuthorities string
 }
 
 func (q *Queries) GetPlatformIssuerForAuth(ctx context.Context, id string) (GetPlatformIssuerForAuthRow, error) {
@@ -518,6 +558,8 @@ func (q *Queries) GetPlatformIssuerForAuth(ctx context.Context, id string) (GetP
 		&i.TenantClaim,
 		&i.RequiredClaims,
 		&i.Enabled,
+		&i.RequireCertificateBinding,
+		&i.ClientCertificateAuthorities,
 	)
 	return i, err
 }
@@ -567,22 +609,24 @@ func (q *Queries) GetSubjectMapping(ctx context.Context, id string) (GetSubjectM
 }
 
 const getTenantPlatformIssuer = `-- name: GetTenantPlatformIssuer :one
-SELECT i.id, i.name, i.description, i.issuer, i.audience, i.subject_claim, i.tenant_claim, l.claim_value, i.enabled
+SELECT i.id, i.name, i.description, i.issuer, i.audience, i.subject_claim, i.tenant_claim, l.claim_value, i.enabled,
+       i.require_certificate_binding
   FROM pandokos.platform_issuer i
   JOIN pandokos.platform_issuer_tenant l ON l.issuer_id = i.id
  WHERE i.id = $1::uuid
 `
 
 type GetTenantPlatformIssuerRow struct {
-	ID           string
-	Name         string
-	Description  string
-	Issuer       string
-	Audience     string
-	SubjectClaim string
-	TenantClaim  string
-	ClaimValue   string
-	Enabled      bool
+	ID                        string
+	Name                      string
+	Description               string
+	Issuer                    string
+	Audience                  string
+	SubjectClaim              string
+	TenantClaim               string
+	ClaimValue                string
+	Enabled                   bool
+	RequireCertificateBinding bool
 }
 
 func (q *Queries) GetTenantPlatformIssuer(ctx context.Context, id string) (GetTenantPlatformIssuerRow, error) {
@@ -598,6 +642,7 @@ func (q *Queries) GetTenantPlatformIssuer(ctx context.Context, id string) (GetTe
 		&i.TenantClaim,
 		&i.ClaimValue,
 		&i.Enabled,
+		&i.RequireCertificateBinding,
 	)
 	return i, err
 }
@@ -680,25 +725,28 @@ func (q *Queries) GetTokenPrincipal(ctx context.Context, arg GetTokenPrincipalPa
 
 const getTrustedIssuer = `-- name: GetTrustedIssuer :one
 SELECT i.id, i.tenant_id, i.name, i.description, i.issuer, i.audience, i.jwks_uri, i.algorithms, i.subject_claim,
-       i.required_claims, i.enabled, i.created_at, i.updated_at
+       i.required_claims, i.enabled, i.require_certificate_binding, i.client_certificate_authorities,
+       i.created_at, i.updated_at
   FROM pandokos.trusted_issuer i
  WHERE i.id = $1::uuid
 `
 
 type GetTrustedIssuerRow struct {
-	ID             string
-	TenantID       string
-	Name           string
-	Description    string
-	Issuer         string
-	Audience       string
-	JwksUri        string
-	Algorithms     []string
-	SubjectClaim   string
-	RequiredClaims string
-	Enabled        bool
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	ID                           string
+	TenantID                     string
+	Name                         string
+	Description                  string
+	Issuer                       string
+	Audience                     string
+	JwksUri                      string
+	Algorithms                   []string
+	SubjectClaim                 string
+	RequiredClaims               string
+	Enabled                      bool
+	RequireCertificateBinding    bool
+	ClientCertificateAuthorities string
+	CreatedAt                    time.Time
+	UpdatedAt                    time.Time
 }
 
 func (q *Queries) GetTrustedIssuer(ctx context.Context, id string) (GetTrustedIssuerRow, error) {
@@ -716,6 +764,8 @@ func (q *Queries) GetTrustedIssuer(ctx context.Context, id string) (GetTrustedIs
 		&i.SubjectClaim,
 		&i.RequiredClaims,
 		&i.Enabled,
+		&i.RequireCertificateBinding,
+		&i.ClientCertificateAuthorities,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -723,21 +773,24 @@ func (q *Queries) GetTrustedIssuer(ctx context.Context, id string) (GetTrustedIs
 }
 
 const getTrustedIssuerForAuth = `-- name: GetTrustedIssuerForAuth :one
-SELECT i.id, i.tenant_id, i.issuer, i.audience, i.jwks_uri, i.algorithms, i.subject_claim, i.required_claims, i.enabled
+SELECT i.id, i.tenant_id, i.issuer, i.audience, i.jwks_uri, i.algorithms, i.subject_claim, i.required_claims, i.enabled,
+       i.require_certificate_binding, i.client_certificate_authorities
   FROM pandokos.trusted_issuer i
  WHERE i.id = $1::uuid
 `
 
 type GetTrustedIssuerForAuthRow struct {
-	ID             string
-	TenantID       string
-	Issuer         string
-	Audience       string
-	JwksUri        string
-	Algorithms     []string
-	SubjectClaim   string
-	RequiredClaims string
-	Enabled        bool
+	ID                           string
+	TenantID                     string
+	Issuer                       string
+	Audience                     string
+	JwksUri                      string
+	Algorithms                   []string
+	SubjectClaim                 string
+	RequiredClaims               string
+	Enabled                      bool
+	RequireCertificateBinding    bool
+	ClientCertificateAuthorities string
 }
 
 func (q *Queries) GetTrustedIssuerForAuth(ctx context.Context, id string) (GetTrustedIssuerForAuthRow, error) {
@@ -753,6 +806,8 @@ func (q *Queries) GetTrustedIssuerForAuth(ctx context.Context, id string) (GetTr
 		&i.SubjectClaim,
 		&i.RequiredClaims,
 		&i.Enabled,
+		&i.RequireCertificateBinding,
+		&i.ClientCertificateAuthorities,
 	)
 	return i, err
 }
@@ -872,7 +927,8 @@ func (q *Queries) ListPlatformIssuerTenants(ctx context.Context, arg ListPlatfor
 
 const listPlatformIssuers = `-- name: ListPlatformIssuers :many
 SELECT i.id, i.name, i.description, i.issuer, i.audience, i.jwks_uri, i.algorithms, i.subject_claim, i.tenant_claim,
-       i.required_claims, i.enabled, i.created_at, i.updated_at,
+       i.required_claims, i.enabled, i.require_certificate_binding, i.client_certificate_authorities,
+       i.created_at, i.updated_at,
        (SELECT count(*) FROM pandokos.platform_issuer_tenant l WHERE l.issuer_id = i.id)::integer AS tenant_count
   FROM pandokos.platform_issuer i
  WHERE ($1::text = '' OR i.name = $1::text)
@@ -903,20 +959,22 @@ type ListPlatformIssuersParams struct {
 }
 
 type ListPlatformIssuersRow struct {
-	ID             string
-	Name           string
-	Description    string
-	Issuer         string
-	Audience       string
-	JwksUri        string
-	Algorithms     []string
-	SubjectClaim   string
-	TenantClaim    string
-	RequiredClaims string
-	Enabled        bool
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
-	TenantCount    int32
+	ID                           string
+	Name                         string
+	Description                  string
+	Issuer                       string
+	Audience                     string
+	JwksUri                      string
+	Algorithms                   []string
+	SubjectClaim                 string
+	TenantClaim                  string
+	RequiredClaims               string
+	Enabled                      bool
+	RequireCertificateBinding    bool
+	ClientCertificateAuthorities string
+	CreatedAt                    time.Time
+	UpdatedAt                    time.Time
+	TenantCount                  int32
 }
 
 func (q *Queries) ListPlatformIssuers(ctx context.Context, arg ListPlatformIssuersParams) ([]ListPlatformIssuersRow, error) {
@@ -948,6 +1006,8 @@ func (q *Queries) ListPlatformIssuers(ctx context.Context, arg ListPlatformIssue
 			&i.TenantClaim,
 			&i.RequiredClaims,
 			&i.Enabled,
+			&i.RequireCertificateBinding,
+			&i.ClientCertificateAuthorities,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.TenantCount,
@@ -1049,7 +1109,8 @@ func (q *Queries) ListSubjectMappings(ctx context.Context, arg ListSubjectMappin
 
 const listTenantPlatformIssuers = `-- name: ListTenantPlatformIssuers :many
 
-SELECT i.id, i.name, i.description, i.issuer, i.audience, i.subject_claim, i.tenant_claim, l.claim_value, i.enabled
+SELECT i.id, i.name, i.description, i.issuer, i.audience, i.subject_claim, i.tenant_claim, l.claim_value, i.enabled,
+       i.require_certificate_binding
   FROM pandokos.platform_issuer i
   JOIN pandokos.platform_issuer_tenant l ON l.issuer_id = i.id
  WHERE (NOT $1::boolean OR CASE $2::text
@@ -1069,15 +1130,16 @@ type ListTenantPlatformIssuersParams struct {
 }
 
 type ListTenantPlatformIssuersRow struct {
-	ID           string
-	Name         string
-	Description  string
-	Issuer       string
-	Audience     string
-	SubjectClaim string
-	TenantClaim  string
-	ClaimValue   string
-	Enabled      bool
+	ID                        string
+	Name                      string
+	Description               string
+	Issuer                    string
+	Audience                  string
+	SubjectClaim              string
+	TenantClaim               string
+	ClaimValue                string
+	Enabled                   bool
+	RequireCertificateBinding bool
 }
 
 // Platform-level registrations as a tenant sees them. Tenant session: the policy of
@@ -1107,6 +1169,7 @@ func (q *Queries) ListTenantPlatformIssuers(ctx context.Context, arg ListTenantP
 			&i.TenantClaim,
 			&i.ClaimValue,
 			&i.Enabled,
+			&i.RequireCertificateBinding,
 		); err != nil {
 			return nil, err
 		}
@@ -1120,7 +1183,8 @@ func (q *Queries) ListTenantPlatformIssuers(ctx context.Context, arg ListTenantP
 
 const listTrustedIssuers = `-- name: ListTrustedIssuers :many
 SELECT i.id, i.tenant_id, i.name, i.description, i.issuer, i.audience, i.jwks_uri, i.algorithms, i.subject_claim,
-       i.required_claims, i.enabled, i.created_at, i.updated_at
+       i.required_claims, i.enabled, i.require_certificate_binding, i.client_certificate_authorities,
+       i.created_at, i.updated_at
   FROM pandokos.trusted_issuer i
  WHERE ($1::text = '' OR i.name = $1::text)
    AND ($2::text = '' OR i.enabled = ($2::text = 'true'))
@@ -1150,19 +1214,21 @@ type ListTrustedIssuersParams struct {
 }
 
 type ListTrustedIssuersRow struct {
-	ID             string
-	TenantID       string
-	Name           string
-	Description    string
-	Issuer         string
-	Audience       string
-	JwksUri        string
-	Algorithms     []string
-	SubjectClaim   string
-	RequiredClaims string
-	Enabled        bool
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	ID                           string
+	TenantID                     string
+	Name                         string
+	Description                  string
+	Issuer                       string
+	Audience                     string
+	JwksUri                      string
+	Algorithms                   []string
+	SubjectClaim                 string
+	RequiredClaims               string
+	Enabled                      bool
+	RequireCertificateBinding    bool
+	ClientCertificateAuthorities string
+	CreatedAt                    time.Time
+	UpdatedAt                    time.Time
 }
 
 func (q *Queries) ListTrustedIssuers(ctx context.Context, arg ListTrustedIssuersParams) ([]ListTrustedIssuersRow, error) {
@@ -1194,6 +1260,8 @@ func (q *Queries) ListTrustedIssuers(ctx context.Context, arg ListTrustedIssuers
 			&i.SubjectClaim,
 			&i.RequiredClaims,
 			&i.Enabled,
+			&i.RequireCertificateBinding,
+			&i.ClientCertificateAuthorities,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -1384,46 +1452,54 @@ WITH i AS (
            subject_claim   = COALESCE($7::text, subject_claim),
            tenant_claim    = COALESCE($8::text, tenant_claim),
            required_claims = COALESCE($9::text::jsonb, required_claims),
-           enabled         = COALESCE($10::boolean, enabled)
-     WHERE id = $11::uuid
+           enabled         = COALESCE($10::boolean, enabled),
+           require_certificate_binding    = COALESCE($11::boolean, require_certificate_binding),
+           client_certificate_authorities = COALESCE($12::text, client_certificate_authorities)
+     WHERE id = $13::uuid
     RETURNING id, name, description, issuer, audience, jwks_uri, algorithms, subject_claim, tenant_claim,
-              required_claims, enabled, created_at, updated_at
+              required_claims, enabled, require_certificate_binding, client_certificate_authorities,
+              created_at, updated_at
 )
 SELECT i.id, i.name, i.description, i.issuer, i.audience, i.jwks_uri, i.algorithms, i.subject_claim, i.tenant_claim,
-       i.required_claims, i.enabled, i.created_at, i.updated_at,
+       i.required_claims, i.enabled, i.require_certificate_binding, i.client_certificate_authorities,
+       i.created_at, i.updated_at,
        (SELECT count(*) FROM pandokos.platform_issuer_tenant l WHERE l.issuer_id = i.id)::integer AS tenant_count
   FROM i
 `
 
 type UpdatePlatformIssuerParams struct {
-	Name           *string
-	Description    *string
-	Issuer         *string
-	Audience       *string
-	JwksUri        *string
-	Algorithms     []string
-	SubjectClaim   *string
-	TenantClaim    *string
-	RequiredClaims *string
-	Enabled        *bool
-	ID             string
+	Name                         *string
+	Description                  *string
+	Issuer                       *string
+	Audience                     *string
+	JwksUri                      *string
+	Algorithms                   []string
+	SubjectClaim                 *string
+	TenantClaim                  *string
+	RequiredClaims               *string
+	Enabled                      *bool
+	RequireCertificateBinding    *bool
+	ClientCertificateAuthorities *string
+	ID                           string
 }
 
 type UpdatePlatformIssuerRow struct {
-	ID             string
-	Name           string
-	Description    string
-	Issuer         string
-	Audience       string
-	JwksUri        string
-	Algorithms     []string
-	SubjectClaim   string
-	TenantClaim    string
-	RequiredClaims string
-	Enabled        bool
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
-	TenantCount    int32
+	ID                           string
+	Name                         string
+	Description                  string
+	Issuer                       string
+	Audience                     string
+	JwksUri                      string
+	Algorithms                   []string
+	SubjectClaim                 string
+	TenantClaim                  string
+	RequiredClaims               string
+	Enabled                      bool
+	RequireCertificateBinding    bool
+	ClientCertificateAuthorities string
+	CreatedAt                    time.Time
+	UpdatedAt                    time.Time
+	TenantCount                  int32
 }
 
 func (q *Queries) UpdatePlatformIssuer(ctx context.Context, arg UpdatePlatformIssuerParams) (UpdatePlatformIssuerRow, error) {
@@ -1438,6 +1514,8 @@ func (q *Queries) UpdatePlatformIssuer(ctx context.Context, arg UpdatePlatformIs
 		arg.TenantClaim,
 		arg.RequiredClaims,
 		arg.Enabled,
+		arg.RequireCertificateBinding,
+		arg.ClientCertificateAuthorities,
 		arg.ID,
 	)
 	var i UpdatePlatformIssuerRow
@@ -1453,6 +1531,8 @@ func (q *Queries) UpdatePlatformIssuer(ctx context.Context, arg UpdatePlatformIs
 		&i.TenantClaim,
 		&i.RequiredClaims,
 		&i.Enabled,
+		&i.RequireCertificateBinding,
+		&i.ClientCertificateAuthorities,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.TenantCount,
@@ -1470,39 +1550,45 @@ UPDATE pandokos.trusted_issuer
        algorithms      = COALESCE($6::text[], algorithms),
        subject_claim   = COALESCE($7::text, subject_claim),
        required_claims = COALESCE($8::text::jsonb, required_claims),
-       enabled         = COALESCE($9::boolean, enabled)
- WHERE id = $10::uuid
+       enabled         = COALESCE($9::boolean, enabled),
+       require_certificate_binding    = COALESCE($10::boolean, require_certificate_binding),
+       client_certificate_authorities = COALESCE($11::text, client_certificate_authorities)
+ WHERE id = $12::uuid
 RETURNING id, tenant_id, name, description, issuer, audience, jwks_uri, algorithms, subject_claim, required_claims,
-          enabled, created_at, updated_at
+          enabled, require_certificate_binding, client_certificate_authorities, created_at, updated_at
 `
 
 type UpdateTrustedIssuerParams struct {
-	Name           *string
-	Description    *string
-	Issuer         *string
-	Audience       *string
-	JwksUri        *string
-	Algorithms     []string
-	SubjectClaim   *string
-	RequiredClaims *string
-	Enabled        *bool
-	ID             string
+	Name                         *string
+	Description                  *string
+	Issuer                       *string
+	Audience                     *string
+	JwksUri                      *string
+	Algorithms                   []string
+	SubjectClaim                 *string
+	RequiredClaims               *string
+	Enabled                      *bool
+	RequireCertificateBinding    *bool
+	ClientCertificateAuthorities *string
+	ID                           string
 }
 
 type UpdateTrustedIssuerRow struct {
-	ID             string
-	TenantID       string
-	Name           string
-	Description    string
-	Issuer         string
-	Audience       string
-	JwksUri        string
-	Algorithms     []string
-	SubjectClaim   string
-	RequiredClaims string
-	Enabled        bool
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	ID                           string
+	TenantID                     string
+	Name                         string
+	Description                  string
+	Issuer                       string
+	Audience                     string
+	JwksUri                      string
+	Algorithms                   []string
+	SubjectClaim                 string
+	RequiredClaims               string
+	Enabled                      bool
+	RequireCertificateBinding    bool
+	ClientCertificateAuthorities string
+	CreatedAt                    time.Time
+	UpdatedAt                    time.Time
 }
 
 func (q *Queries) UpdateTrustedIssuer(ctx context.Context, arg UpdateTrustedIssuerParams) (UpdateTrustedIssuerRow, error) {
@@ -1516,6 +1602,8 @@ func (q *Queries) UpdateTrustedIssuer(ctx context.Context, arg UpdateTrustedIssu
 		arg.SubjectClaim,
 		arg.RequiredClaims,
 		arg.Enabled,
+		arg.RequireCertificateBinding,
+		arg.ClientCertificateAuthorities,
 		arg.ID,
 	)
 	var i UpdateTrustedIssuerRow
@@ -1531,6 +1619,8 @@ func (q *Queries) UpdateTrustedIssuer(ctx context.Context, arg UpdateTrustedIssu
 		&i.SubjectClaim,
 		&i.RequiredClaims,
 		&i.Enabled,
+		&i.RequireCertificateBinding,
+		&i.ClientCertificateAuthorities,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)

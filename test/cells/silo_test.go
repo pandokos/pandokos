@@ -3,12 +3,9 @@ package cells
 import (
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/json"
-	"io"
 	"net"
 	"net/http"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -25,33 +22,23 @@ import (
 // TestSiloRejectsAnotherTenantsCredential is T-1293, the exit criterion "a silo cell rejects a valid
 // credential of another tenant": tenant B is brought into the silo's database by an import run without the
 // pin (the tool takes no pin of the running process); the silo, started pinned to A before it, answers B's
-// valid key, B's valid token and B's valid client certificate with 401 and writes nothing for B: no audit
+// valid key and B's valid token with 401 and writes nothing for B: no audit
 // row, no usage record. A's key still works, and the cell turns not ready, as a cell that holds another
 // tenant must (section 5.2).
 //
 // The same credentials are accepted at the pool before the move, so the refusal at the silo is the pin and
-// nothing else: the token of B's registration of the issuer and the certificate of B's mapping.
+// nothing else: the token of B's registration of the issuer.
 func TestSiloRejectsAnotherTenantsCredential(t *testing.T) {
 	p := NewPair(t)
 	idp := fakeidp.Start(t, fakeidp.Options{})
-	clientCA, err := testcert.NewCA(time.Hour)
-	if err != nil {
-		t.Fatal(err)
-	}
-	caFile := filepath.Join(t.TempDir(), "client-ca.pem")
-	if err := os.WriteFile(caFile, clientCA.CertPEM(), 0o600); err != nil {
-		t.Fatal(err)
-	}
 	serverCA, serverCert, serverKey := testcert.Files(t, []string{"localhost"}, []net.IP{net.ParseIP("127.0.0.1")})
 	roots := x509.NewCertPool()
 	if pem, err := os.ReadFile(serverCA); err != nil || !roots.AppendCertsFromPEM(pem) {
 		t.Fatalf("the server authority: %v", err)
 	}
-	// Both cells accept the fake issuer's tokens and client certificates of the authority, on a TLS inference
-	// listener; the edge speaks https to them.
+	// Both cells accept the fake issuer's tokens, on a TLS inference listener; the edge speaks https to them.
 	env := append(jobEnv, "PANDOKOS_UPSTREAM_TLS_CA_FILE="+idp.CAFile(),
-		"PANDOKOS_LISTENERS_INFERENCE_TLS_CERT_FILE="+serverCert, "PANDOKOS_LISTENERS_INFERENCE_TLS_KEY_FILE="+serverKey,
-		"PANDOKOS_LISTENERS_INFERENCE_TLS_CLIENT_CA_FILE="+caFile)
+		"PANDOKOS_LISTENERS_INFERENCE_TLS_CERT_FILE="+serverCert, "PANDOKOS_LISTENERS_INFERENCE_TLS_KEY_FILE="+serverKey)
 	p.UseInferenceTLS(p.Pool, roots)
 	p.UseInferenceTLS(p.Silo, roots)
 	p.Pool.Stop(p.Pool.Admin())
@@ -66,49 +53,12 @@ func TestSiloRejectsAnotherTenantsCredential(t *testing.T) {
 	b := p.Pool.AddTenant("bravo")
 	p.accept(a, b)
 
-	// B's token and certificate, registered at the pool, through the tool of the cell and its API.
-	const audience, subject, identity = "pandokos-cells", "workload-b", "spiffe://cluster.example.test/ns/payments/sa/checkout"
+	// B's token, registered at the pool, through the tool of the cell and its API.
+	const audience, subject = "pandokos-cells", "workload-b"
 	out := p.Pool.CLI(b.Admin, "token-issuer", "create", "--tenant", b.ID, "--name", "idp", "--issuer", idp.Issuer(), "--audience", audience)
 	issuer := reUUID.FindString(out)
 	p.Pool.CLI(b.Admin, "subject-mapping", "create", "--tenant", b.ID, "--issuer", issuer, "--subject", subject, "--service-account", b.SA)
 	token := idp.Sign("ES256", idp.Standard(subject, audience, 10*time.Minute).With("iss", idp.Issuer()))
-	platform := secret(p.Pool.Inst.PlatformKey)
-	code, body := api(t, p, PoolHost, http.MethodPost, "/v1/certificate-scopes", platform,
-		map[string]any{"tenant_id": b.ID, "kind": "uri", "pattern": "spiffe://cluster.example.test/ns/payments/"})
-	var scope map[string]any
-	_ = json.Unmarshal(body, &scope)
-	if code != http.StatusCreated {
-		t.Fatalf("certificate scope: %d %s", code, body)
-	}
-	if code, body := api(t, p, PoolHost, http.MethodPost, "/v1/tenants/"+b.ID+"/certificate-mappings", secret(b.Admin),
-		map[string]any{"scope_id": scope["id"], "identity": identity, "service_account_id": b.SA}); code != http.StatusCreated {
-		t.Fatalf("certificate mapping: %d %s", code, body)
-	}
-	certPEM, keyPEM, err := clientCA.IssueClient([]string{identity}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	p.Pool.Inst.Canaries.Add(string(keyPEM))
-	pair, err := tls.X509KeyPair(certPEM, keyPEM)
-	if err != nil {
-		t.Fatal(err)
-	}
-	withCert := topology.NewSchemeClient(&tls.Config{RootCAs: roots, Certificates: []tls.Certificate{pair}})
-	certChat := func(w *topology.World) int {
-		t.Helper()
-		gws := w.Gateways()
-		req, _ := http.NewRequest(http.MethodPost, "https://"+gws[0].Inference+openaiPath, strings.NewReader(
-			`{"model":"`+topology.Models[0]+`","messages":[{"role":"user","content":"hello"}]}`))
-		req.Header.Set("Content-Type", "application/json")
-		resp, err := withCert.Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer resp.Body.Close()
-		_, _ = io.Copy(io.Discard, resp.Body)
-		return resp.StatusCode
-	}
-
 	if code, body := chat(t, p, SiloHost, a.Key); code != http.StatusOK {
 		t.Fatalf("the pinned tenant's own key: status %d\n%s", code, body)
 	}
@@ -118,9 +68,6 @@ func TestSiloRejectsAnotherTenantsCredential(t *testing.T) {
 	}
 	if code, body := chat(t, p, PoolHost, token); code != http.StatusOK {
 		t.Fatalf("B's token at the pool: status %d\n%s", code, body)
-	}
-	if code := certChat(p.Pool); code != http.StatusOK {
-		t.Fatalf("B's certificate at the pool: status %d", code)
 	}
 
 	// B arrives as an import does: through the tool, which is not pinned. The silo's process runs on.
@@ -157,9 +104,6 @@ func TestSiloRejectsAnotherTenantsCredential(t *testing.T) {
 	}
 	if code, body := chat(t, p, SiloHost, token); code != http.StatusUnauthorized {
 		t.Fatalf("B's valid token at the silo: status %d, want 401\n%s", code, body)
-	}
-	if code := certChat(p.Silo); code != http.StatusUnauthorized {
-		t.Fatalf("B's valid certificate at the silo: status %d, want 401", code)
 	}
 	if code, body := api(t, p, SiloHost, http.MethodGet, "/v1/tenants/"+b.ID, secret(b.Admin), nil); code != http.StatusUnauthorized {
 		t.Errorf("B's administrator key at the silo: status %d, want 401\n%s", code, body)

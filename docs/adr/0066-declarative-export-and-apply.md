@@ -42,4 +42,5 @@ authorization.
 - 2026-11-23: accepted by the maintainer after review.
 - 2026-11-23: sprint 6.4 keeps event destinations and the external reference out of `export` and `apply`; they join in sprint 12.3 ([ADR 0072](0072-event-types-the-envelope-the-external-reference-and-platform-events.md)).
 - 2026-11-25: sprint 12.3 delivers point 3 and adds destinations and the external reference ([ADR 0077](0077-an-instance-defined-by-configuration-alone.md)).
-- 2026-12-04: sprint 8.3 adds certificate scopes (the platform's) and certificate mappings (the tenant's) to `export` and `apply` ([ADR 0086](0086-mutual-tls-authorities-certificate-scopes-and-mappings.md)).
+- 2026-12-04: sprint 8.3 adds certificate scopes (the platform's) and certificate mappings (the tenant's) to `export` and `apply` ([ADR 0086](0086-mutual-tls-authorities-and-identity-mapping.md)).
+- 2026-12-05: sprint 8.4 removes those two kinds and adds two members to the issuers, written only when used: `require_certificate_binding` and `client_certificate_authorities` ([ADR 0087](0087-certificate-bound-tokens-and-certificate-authorities-per-issuer.md)).

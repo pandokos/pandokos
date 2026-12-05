@@ -2,7 +2,7 @@
 id: EPIC-8
 title: Scale-out and deployment
 status: in-progress
-release: v0.4, v1.0 (sprint 8.3)
+release: v0.4
 depends_on: [EPIC-12]
 ---
 
@@ -15,7 +15,7 @@ a cell to a tenant.
 
 ## Decisions it implements
 
-ADR 0012 (Valkey store), 0003 (separate roles), 0016, 0005 (mutual TLS).
+ADR 0012 (Valkey store), 0003 (separate roles), 0016, 0005 (mutual TLS), 0087 (certificate-bound tokens).
 
 ## Sprints
 
@@ -64,14 +64,13 @@ the mechanism of rolling minor upgrades, `compatible_from`, `migrate --rolling-o
 Kubernetes versions 1.35 to 1.37 ([ADR 0083](../../../docs/adr/0083-the-helm-chart-and-the-supported-kubernetes-versions.md),
 [Kubernetes guide](../../../docs/operations/kubernetes.md)). The chart is not published in this sprint.
 
-### 8.3 Cells and mutual TLS — part of v1.0
+### 8.3 Cells and mutual TLS
 
 - Pinned cell: refuses any tenant but its own at start-up and on every request.
 - Bridge guide: routing tenants to cells at the edge.
 - Procedure and tooling to move a tenant between cells.
-- Client-certificate authentication mapped to service accounts, including SPIFFE IDs.
 
-Requirements: OPS-06, OPS-07, IAM-15.
+Requirements: OPS-06, OPS-07.
 
 Exit: a silo cell rejects a valid credential of another tenant; a tenant moved from pool to silo
 keeps its identifiers, configuration and usage history.
@@ -81,10 +80,36 @@ check and a running one ([ADR 0084](../../../docs/adr/0084-the-pin-of-a-silo-cel
 guide](../../../docs/operations/cells.md)) and a reference edge for the bridge; the `tenant-move` tool, with an
 offline re-wrap of the data keys ([ADR 0085](../../../docs/adr/0085-moving-a-tenant-between-cells.md), [move
 guide](../../../docs/operations/tenant-move.md)); client certificates on the inference listener, mapped to service
-accounts through scopes and mappings ([ADR 0086](../../../docs/adr/0086-mutual-tls-authorities-certificate-scopes-and-mappings.md),
-[mutual TLS guide](../../../docs/operations/mutual-tls.md)). The epic's risk is answered: the offline step is checked
+accounts through scopes and mappings ([ADR 0086](../../../docs/adr/0086-mutual-tls-authorities-and-identity-mapping.md); removed by sprint 8.4). The epic's risk is answered: the offline step is checked
 twice (when the bundle is written and again by the import, which opens every sealed value in memory), and re-entry by
 the tenant (`import --without-secrets`) stays the documented fallback, not the procedure, because it loses identifiers.
+
+### 8.4 Certificate-bound tokens
+
+- The certificate as a credential of sprint 8.3 is removed: certificate scopes and mappings, their operations,
+  commands and permissions, the installation-wide authority bundle (migration `0020`).
+- Tokens of trusted issuers bound to the caller's client certificate (RFC 8705, `cnf.x5t#S256`): the inference
+  listener requests a certificate, the handshake proves possession of its key, and the chain is verified against
+  the certificate authorities of the token's own issuer.
+- Each trusted issuer gains its client certificate authorities and a flag that refuses unbound tokens.
+- Verified end to end with Keycloak; Ory Hydra and authentik stay supported without binding.
+
+Requirements: IAM-15 (rewritten: a certificate is never a credential on its own), IAM-16.
+
+Exit: a bound token is accepted with its certificate and refused without it, with another certificate, or with
+a certificate of an authority its issuer does not name; an issuer that requires binding refuses an unbound token;
+nothing of the certificate credential remains outside the history.
+
+Design: [sprint 8.4](8.4-certificate-bound-tokens/sprint.md).
+
+Delivered by [sprint 8.4](8.4-certificate-bound-tokens/sprint.md): the certificate credential of sprint 8.3 is gone
+(two tables, the ten operations, six permissions, the literal `client-certificate` and the precedence rule), and a
+token of a trusted issuer can be bound to the caller's client certificate (RFC 8705): each registration has the flag
+that refuses unbound tokens and its own certificate authorities, the chain is verified against those only, on every
+request, and the listener only requests the certificate (`listeners.inference.tls.request_client_certificate`, chart
+0.6.0). Verified end to end with Keycloak 26.8.2; Ory Hydra and authentik do not advertise binding and stay supported
+without it ([ADR 0087](../../../docs/adr/0087-certificate-bound-tokens-and-certificate-authorities-per-issuer.md),
+[guide](../../../docs/operations/certificate-bound-tokens.md)).
 
 ## Risks
 

@@ -106,7 +106,7 @@ func (s *tokenSetup) token(alg, sub string, mutate ...func(fakeidp.Claims) fakei
 func (s *tokenSetup) gateway(t *testing.T, mutate func(*gateway.Options)) *harness {
 	t.Helper()
 	return newFamilies(t, func(o *gateway.Options) {
-		o.Authenticator = s.auth
+		o.Authenticator = onAuth{s.auth}
 		if mutate != nil {
 			mutate(o)
 		}
@@ -167,7 +167,7 @@ func TestTokenAuthentication(t *testing.T) {
 
 	t.Run("the forwarded request holds no inbound credential", func(t *testing.T) {
 		up := fakeprovider.New(t)
-		fh := newFamiliesWith(t, up, testutil.TestGuard(t), func(o *gateway.Options) { o.Authenticator = s.auth })
+		fh := newFamiliesWith(t, up, testutil.TestGuard(t), func(o *gateway.Options) { o.Authenticator = onAuth{s.auth} })
 		for name, c := range map[string]struct {
 			path string
 			body []byte
@@ -306,7 +306,7 @@ func TestTokenAuthentication(t *testing.T) {
 
 	t.Run("keys that cannot be obtained are a 503 with Retry-After, never a 401", func(t *testing.T) {
 		up := fakeprovider.New(t)
-		fh := newFamiliesWith(t, up, testutil.TestGuard(t), func(o *gateway.Options) { o.Authenticator = s.auth })
+		fh := newFamiliesWith(t, up, testutil.TestGuard(t), func(o *gateway.Options) { o.Authenticator = onAuth{s.auth} })
 		s.keys.down.Store(true)
 		defer s.keys.down.Store(false)
 		for name, c := range map[string]struct {
@@ -677,7 +677,7 @@ func TestTokenCanary(t *testing.T) {
 	}
 	auditor := resolver.NewFailureAuditor(s.d.Open(t, store.RoleGateway), telemetry.NewLogger(logs, "debug"), nil)
 	h := newFamiliesWith(t, up, testutil.TestGuard(t), func(o *gateway.Options) {
-		o.Authenticator, o.Failures, o.Logger = gwAuth, auditor, telemetry.NewLogger(logs, "debug")
+		o.Authenticator, o.Failures, o.Logger = onAuth{gwAuth}, auditor, telemetry.NewLogger(logs, "debug")
 	})
 	h.logs = logs
 	other := fakeidp.Start(t, fakeidp.Options{})

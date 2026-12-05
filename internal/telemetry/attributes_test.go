@@ -101,7 +101,7 @@ func closedValue(instrument, key, value string, catalogue map[string]bool) bool 
 	case "pandokos.listener":
 		return in(value, []string{"inference", "admin"})
 	case "pandokos.authn.kind":
-		return in(value, []string{"key", "token", "certificate", "unknown"})
+		return in(value, []string{"key", "token", "unknown"})
 	case "pandokos.cell.guard":
 		return in(value, telemetry.CellGuards)
 	case "pandokos.authn.result":

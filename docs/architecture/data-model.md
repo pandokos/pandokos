@@ -486,12 +486,15 @@ their provider, which is how a version is routed to the provider that owns it
 ([ADR 0033](../adr/0033-vault-formats-and-key-identifiers.md),
 [ADR 0073](../adr/0073-the-transit-key-provider.md)).
 
-## Cells and certificates (sprint 8.3)
+## Cells and certificate-bound tokens (sprints 8.3 and 8.4)
 
-`certificate_scope` is a global table that describes tenants (forced row-level security, explicit policies like
-`platform_issuer_tenant`): the platform's statement that a range of certificate identities belongs to a tenant, with
-scopes that cannot overlap. `certificate_mapping` is tenant-scoped: an identity inside one of the tenant's scopes acts
-as one of its service accounts. A pinned cell asks the database for `cell_other_tenants(pin)`, which counts every tenant
+A registration of a token issuer, in either table, carries two members of certificate-bound tokens (migration `0020`):
+`require_certificate_binding` (boolean) and `client_certificate_authorities` (the PEM bundle of the authorities its
+tokens' client certificates must chain to, empty by default; a registration that requires binding has at least one).
+They are columns of `trusted_issuer` and `platform_issuer`, so the tables keep their policies and no table is added.
+`usage_record.certificate_bound` is a nullable boolean: whether the token that authenticated the request was bound.
+Client certificates are not stored anywhere ([ADR 0087](../adr/0087-certificate-bound-tokens-and-certificate-authorities-per-issuer.md)).
+A pinned cell asks the database for `cell_other_tenants(pin)`, which counts every tenant
 but the pinned one in any state; a move of a tenant copies the inventory of `internal/tenantmove` (records, state,
 dependencies; the directories are rebuilt and the cell's own tables stay), see the [move guide](../operations/tenant-move.md)
 and [ADR 0085](../adr/0085-moving-a-tenant-between-cells.md).

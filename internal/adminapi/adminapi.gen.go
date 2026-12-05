@@ -28,33 +28,34 @@ var (
 	re3  = regexp.MustCompile("^[a-z][a-z0-9-]{0,62}$")
 	re4  = regexp.MustCompile("^[a-z_]+:[a-z_]+$")
 	re5  = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$")
-	re6  = regexp.MustCompile("^1\\.0$")
-	re7  = regexp.MustCompile("^[0-9]+$")
-	re8  = regexp.MustCompile("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
-	re9  = regexp.MustCompile("^https?://[^/?#@\\s]+(/[^?#\\s]*)?$")
-	re10 = regexp.MustCompile("^[a-z0-9][a-z0-9-]{0,62}$")
-	re11 = regexp.MustCompile("^([a-z0-9][a-z0-9-]{0,62})?$")
-	re12 = regexp.MustCompile("^(0|[1-9][0-9]{0,9})(\\.[0-9]{1,6})?$")
-	re13 = regexp.MustCompile("^[a-z0-9][a-z0-9._@+-]{1,62}[a-z0-9]$")
-	re14 = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,31}$")
-	re15 = regexp.MustCompile("^[a-z][a-z0-9-]{0,62}/[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$")
-	re16 = regexp.MustCompile("^[!-~]+$")
-	re17 = regexp.MustCompile("^(text|vision|audio|tools|reasoning|embeddings|structured_output|streaming)$")
-	re18 = regexp.MustCompile("^https://[^\\s?#@]+$")
-	re19 = regexp.MustCompile("^(RS256|RS384|RS512|PS256|PS384|PS512|ES256|ES384|ES512|EdDSA)$")
-	re20 = regexp.MustCompile("^[A-Za-z0-9_.:/-]{1,64}$")
-	re21 = regexp.MustCompile("^p[a-z2-7]{16}$")
-	re22 = regexp.MustCompile("^(0|[1-9][0-9]{0,6})(\\.[0-9]{1,12})?$")
-	re23 = regexp.MustCompile("^[a-z0-9][a-z0-9_.-]{0,62}$")
-	re24 = regexp.MustCompile("^([a-z0-9][a-z0-9_.-]{0,62})?$")
-	re25 = regexp.MustCompile("^([A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,31}){0,2})?$")
-	re26 = regexp.MustCompile("^[^\\x00-\\x1f\\x7f]*$")
-	re27 = regexp.MustCompile("^t[a-z2-7]{16}$")
-	re28 = regexp.MustCompile("^[a-z_]+\\.([a-z_]+)?$")
-	re29 = regexp.MustCompile("^[a-z_]{1,64}$")
-	re30 = regexp.MustCompile("^[A-Za-z0-9_-]{1,64}$")
-	re31 = regexp.MustCompile("^[0-9a-f]{32}$")
-	re32 = regexp.MustCompile("^(provider|model|caller|key)(,(provider|model|caller|key)){0,3}$")
+	re6  = regexp.MustCompile("^[0-9a-f]{64}$")
+	re7  = regexp.MustCompile("^1\\.0$")
+	re8  = regexp.MustCompile("^[0-9]+$")
+	re9  = regexp.MustCompile("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
+	re10 = regexp.MustCompile("^https?://[^/?#@\\s]+(/[^?#\\s]*)?$")
+	re11 = regexp.MustCompile("^[a-z0-9][a-z0-9-]{0,62}$")
+	re12 = regexp.MustCompile("^([a-z0-9][a-z0-9-]{0,62})?$")
+	re13 = regexp.MustCompile("^(0|[1-9][0-9]{0,9})(\\.[0-9]{1,6})?$")
+	re14 = regexp.MustCompile("^[a-z0-9][a-z0-9._@+-]{1,62}[a-z0-9]$")
+	re15 = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,31}$")
+	re16 = regexp.MustCompile("^[a-z][a-z0-9-]{0,62}/[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$")
+	re17 = regexp.MustCompile("^[!-~]+$")
+	re18 = regexp.MustCompile("^(text|vision|audio|tools|reasoning|embeddings|structured_output|streaming)$")
+	re19 = regexp.MustCompile("^https://[^\\s?#@]+$")
+	re20 = regexp.MustCompile("^(RS256|RS384|RS512|PS256|PS384|PS512|ES256|ES384|ES512|EdDSA)$")
+	re21 = regexp.MustCompile("^[A-Za-z0-9_.:/-]{1,64}$")
+	re22 = regexp.MustCompile("^p[a-z2-7]{16}$")
+	re23 = regexp.MustCompile("^(0|[1-9][0-9]{0,6})(\\.[0-9]{1,12})?$")
+	re24 = regexp.MustCompile("^[a-z0-9][a-z0-9_.-]{0,62}$")
+	re25 = regexp.MustCompile("^([a-z0-9][a-z0-9_.-]{0,62})?$")
+	re26 = regexp.MustCompile("^([A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,31}){0,2})?$")
+	re27 = regexp.MustCompile("^[^\\x00-\\x1f\\x7f]*$")
+	re28 = regexp.MustCompile("^t[a-z2-7]{16}$")
+	re29 = regexp.MustCompile("^[a-z_]+\\.([a-z_]+)?$")
+	re30 = regexp.MustCompile("^[a-z_]{1,64}$")
+	re31 = regexp.MustCompile("^[A-Za-z0-9_-]{1,64}$")
+	re32 = regexp.MustCompile("^[0-9a-f]{32}$")
+	re33 = regexp.MustCompile("^(provider|model|caller|key)(,(provider|model|caller|key)){0,3}$")
 )
 
 // ActiveCurrency is a schema of the administration API.
@@ -425,234 +426,25 @@ func (v *CapabilityChecks) Validate() []FieldError {
 	return errs
 }
 
-// CertificateKind: uri - a URI name of the certificate; dns - a DNS name of the certificate.
-type CertificateKind string
-
-// Values of CertificateKind.
-const (
-	CertificateKindUri CertificateKind = "uri"
-	CertificateKindDns CertificateKind = "dns"
-)
-
-// Valid reports whether v is a value of the enumeration.
-func (v CertificateKind) Valid() bool {
-	switch v {
-	case CertificateKindUri, CertificateKindDns:
-		return true
-	}
-	return false
+// ClientCertificateAuthorityInfo is a schema of the administration API.
+type ClientCertificateAuthorityInfo struct {
+	// The subject of the authority
+	Subject string `json:"subject"`
+	// SHA-256 of the certificate in DER, hexadecimal.
+	Sha256    string    `json:"sha256"`
+	NotBefore time.Time `json:"not_before"`
+	NotAfter  time.Time `json:"not_after"`
 }
 
-// CertificateMapping is a schema of the administration API.
-type CertificateMapping struct {
-	ID               string    `json:"id"`
-	ScopeID          string    `json:"scope_id"`
-	Identity         string    `json:"identity"`
-	ServiceAccountID string    `json:"service_account_id"`
-	Description      string    `json:"description"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
-}
+var requiredClientCertificateAuthorityInfo = []string{"subject", "sha256", "not_before", "not_after"}
 
-var requiredCertificateMapping = []string{"id", "scope_id", "identity", "service_account_id", "description", "created_at", "updated_at"}
-
-var nestedCertificateMapping []nestedSpec
+var nestedClientCertificateAuthorityInfo []nestedSpec
 
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
-func (v *CertificateMapping) Validate() []FieldError {
+func (v *ClientCertificateAuthorityInfo) Validate() []FieldError {
 	var errs []FieldError
-	if !re2.MatchString(v.ID) {
-		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
-	}
-	if !re2.MatchString(v.ScopeID) {
-		errs = append(errs, FieldError{Field: "scope_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
-	}
-	if runeCount(v.Identity) < 1 {
-		errs = append(errs, FieldError{Field: "identity", Message: "length must be at least 1"})
-	}
-	if runeCount(v.Identity) > 2048 {
-		errs = append(errs, FieldError{Field: "identity", Message: "length must be at most 2048"})
-	}
-	if !re2.MatchString(v.ServiceAccountID) {
-		errs = append(errs, FieldError{Field: "service_account_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
-	}
-	if runeCount(v.Description) > 200 {
-		errs = append(errs, FieldError{Field: "description", Message: "length must be at most 200"})
-	}
-	return errs
-}
-
-// CertificateMappingCreate is a schema of the administration API.
-type CertificateMappingCreate struct {
-	ScopeID          string `json:"scope_id"`
-	Identity         string `json:"identity"`
-	ServiceAccountID string `json:"service_account_id"`
-	Description      string `json:"description,omitempty"`
-}
-
-var requiredCertificateMappingCreate = []string{"scope_id", "identity", "service_account_id"}
-
-var nestedCertificateMappingCreate []nestedSpec
-
-// Validate returns the rules of the document that v breaks. A message never repeats a value.
-func (v *CertificateMappingCreate) Validate() []FieldError {
-	var errs []FieldError
-	if !re2.MatchString(v.ScopeID) {
-		errs = append(errs, FieldError{Field: "scope_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
-	}
-	if runeCount(v.Identity) < 1 {
-		errs = append(errs, FieldError{Field: "identity", Message: "length must be at least 1"})
-	}
-	if runeCount(v.Identity) > 2048 {
-		errs = append(errs, FieldError{Field: "identity", Message: "length must be at most 2048"})
-	}
-	if !re2.MatchString(v.ServiceAccountID) {
-		errs = append(errs, FieldError{Field: "service_account_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
-	}
-	if runeCount(v.Description) > 200 {
-		errs = append(errs, FieldError{Field: "description", Message: "length must be at most 200"})
-	}
-	return errs
-}
-
-// CertificateMappingList is a schema of the administration API.
-type CertificateMappingList struct {
-	Items []CertificateMapping `json:"items"`
-	// Absent on the last page.
-	NextCursor string `json:"next_cursor,omitempty"`
-}
-
-var requiredCertificateMappingList = []string{"items"}
-
-var nestedCertificateMappingList = []nestedSpec{{Name: "items", Many: true, Required: requiredCertificateMapping, Nested: nestedCertificateMapping}}
-
-// Validate returns the rules of the document that v breaks. A message never repeats a value.
-func (v *CertificateMappingList) Validate() []FieldError {
-	var errs []FieldError
-	for i := range v.Items {
-		for _, e := range v.Items[i].Validate() {
-			errs = append(errs, FieldError{Field: "items[" + strconv.Itoa(i) + "]." + e.Field, Message: e.Message})
-		}
-	}
-	return errs
-}
-
-// CertificateScope is a schema of the administration API.
-type CertificateScope struct {
-	ID          string          `json:"id"`
-	TenantID    string          `json:"tenant_id"`
-	Kind        CertificateKind `json:"kind"`
-	Pattern     string          `json:"pattern"`
-	Description string          `json:"description"`
-	Enabled     bool            `json:"enabled"`
-	CreatedAt   time.Time       `json:"created_at"`
-	UpdatedAt   time.Time       `json:"updated_at"`
-}
-
-var requiredCertificateScope = []string{"id", "tenant_id", "kind", "pattern", "description", "enabled", "created_at", "updated_at"}
-
-var nestedCertificateScope []nestedSpec
-
-// Validate returns the rules of the document that v breaks. A message never repeats a value.
-func (v *CertificateScope) Validate() []FieldError {
-	var errs []FieldError
-	if !re2.MatchString(v.ID) {
-		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
-	}
-	if !re2.MatchString(v.TenantID) {
-		errs = append(errs, FieldError{Field: "tenant_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
-	}
-	if !v.Kind.Valid() {
-		errs = append(errs, FieldError{Field: "kind", Message: "must be one of uri, dns"})
-	}
-	if runeCount(v.Pattern) < 1 {
-		errs = append(errs, FieldError{Field: "pattern", Message: "length must be at least 1"})
-	}
-	if runeCount(v.Pattern) > 2048 {
-		errs = append(errs, FieldError{Field: "pattern", Message: "length must be at most 2048"})
-	}
-	if runeCount(v.Description) > 200 {
-		errs = append(errs, FieldError{Field: "description", Message: "length must be at most 200"})
-	}
-	return errs
-}
-
-// CertificateScopeCreate is a schema of the administration API.
-type CertificateScopeCreate struct {
-	TenantID string          `json:"tenant_id"`
-	Kind     CertificateKind `json:"kind"`
-	// An exact identity; for kind uri a prefix that ends in "/" covers every URI under it; for kind dns a suffix that starts with "." covers every name under it. Lower case, no space, no wildcard, no port, query or fragment.
-	Pattern     string `json:"pattern"`
-	Description string `json:"description,omitempty"`
-	Enabled     bool   `json:"enabled"`
-}
-
-var requiredCertificateScopeCreate = []string{"tenant_id", "kind", "pattern"}
-
-var nestedCertificateScopeCreate []nestedSpec
-
-// Validate returns the rules of the document that v breaks. A message never repeats a value.
-func (v *CertificateScopeCreate) Validate() []FieldError {
-	var errs []FieldError
-	if !re2.MatchString(v.TenantID) {
-		errs = append(errs, FieldError{Field: "tenant_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
-	}
-	if !v.Kind.Valid() {
-		errs = append(errs, FieldError{Field: "kind", Message: "must be one of uri, dns"})
-	}
-	if runeCount(v.Pattern) < 1 {
-		errs = append(errs, FieldError{Field: "pattern", Message: "length must be at least 1"})
-	}
-	if runeCount(v.Pattern) > 2048 {
-		errs = append(errs, FieldError{Field: "pattern", Message: "length must be at most 2048"})
-	}
-	if runeCount(v.Description) > 200 {
-		errs = append(errs, FieldError{Field: "description", Message: "length must be at most 200"})
-	}
-	return errs
-}
-
-// CertificateScopeList is a schema of the administration API.
-type CertificateScopeList struct {
-	Items []CertificateScope `json:"items"`
-	// Absent on the last page.
-	NextCursor string `json:"next_cursor,omitempty"`
-}
-
-var requiredCertificateScopeList = []string{"items"}
-
-var nestedCertificateScopeList = []nestedSpec{{Name: "items", Many: true, Required: requiredCertificateScope, Nested: nestedCertificateScope}}
-
-// Validate returns the rules of the document that v breaks. A message never repeats a value.
-func (v *CertificateScopeList) Validate() []FieldError {
-	var errs []FieldError
-	for i := range v.Items {
-		for _, e := range v.Items[i].Validate() {
-			errs = append(errs, FieldError{Field: "items[" + strconv.Itoa(i) + "]." + e.Field, Message: e.Message})
-		}
-	}
-	return errs
-}
-
-// CertificateScopeUpdate is a schema of the administration API.
-type CertificateScopeUpdate struct {
-	Description Optional[string] `json:"description,omitzero"`
-	Enabled     Optional[bool]   `json:"enabled,omitzero"`
-}
-
-var requiredCertificateScopeUpdate = []string{}
-
-var nestedCertificateScopeUpdate []nestedSpec
-
-// Validate returns the rules of the document that v breaks. A message never repeats a value.
-func (v *CertificateScopeUpdate) Validate() []FieldError {
-	var errs []FieldError
-	if v.Description.Set {
-		if runeCount(v.Description.Value) > 200 {
-			errs = append(errs, FieldError{Field: "description", Message: "length must be at most 200"})
-		}
-	}
-	if v.Enabled.Set {
+	if !re6.MatchString(v.Sha256) {
+		errs = append(errs, FieldError{Field: "sha256", Message: "must match ^[0-9a-f]{64}$"})
 	}
 	return errs
 }
@@ -679,10 +471,10 @@ var nestedCloudEvent []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *CloudEvent) Validate() []FieldError {
 	var errs []FieldError
-	if !re6.MatchString(v.Specversion) {
+	if !re7.MatchString(v.Specversion) {
 		errs = append(errs, FieldError{Field: "specversion", Message: "must match ^1\\.0$"})
 	}
-	if v.Sequence != "" && !re7.MatchString(v.Sequence) {
+	if v.Sequence != "" && !re8.MatchString(v.Sequence) {
 		errs = append(errs, FieldError{Field: "sequence", Message: "must match ^[0-9]+$"})
 	}
 	return errs
@@ -732,7 +524,7 @@ func (v *Credential) Validate() []FieldError {
 	if !re3.MatchString(v.Provider) {
 		errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 	}
-	if !re8.MatchString(v.Label) {
+	if !re9.MatchString(v.Label) {
 		errs = append(errs, FieldError{Field: "label", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if !v.Owner.Valid() {
@@ -807,7 +599,7 @@ func (v *CredentialCreate) Validate() []FieldError {
 	if !re3.MatchString(v.Provider) {
 		errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 	}
-	if !re8.MatchString(v.Label) {
+	if !re9.MatchString(v.Label) {
 		errs = append(errs, FieldError{Field: "label", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if runeCount(v.Secret) < 8 {
@@ -920,7 +712,7 @@ var nestedCredentialUpdate []nestedSpec
 func (v *CredentialUpdate) Validate() []FieldError {
 	var errs []FieldError
 	if v.Label.Set {
-		if !re8.MatchString(v.Label.Value) {
+		if !re9.MatchString(v.Label.Value) {
 			errs = append(errs, FieldError{Field: "label", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 		}
 	}
@@ -1004,7 +796,7 @@ func (v *Endpoint) Validate() []FieldError {
 	if !re3.MatchString(v.Provider) {
 		errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 	}
-	if !re8.MatchString(v.Name) {
+	if !re9.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	return errs
@@ -1027,10 +819,10 @@ var nestedEndpointCreate []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *EndpointCreate) Validate() []FieldError {
 	var errs []FieldError
-	if !re8.MatchString(v.Name) {
+	if !re9.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
-	if !re9.MatchString(v.BaseURL) {
+	if !re10.MatchString(v.BaseURL) {
 		errs = append(errs, FieldError{Field: "base_url", Message: "must match ^https?://[^/?#@\\s]+(/[^?#\\s]*)?$"})
 	}
 	if runeCount(v.BaseURL) < 8 {
@@ -1039,7 +831,7 @@ func (v *EndpointCreate) Validate() []FieldError {
 	if runeCount(v.BaseURL) > 2048 {
 		errs = append(errs, FieldError{Field: "base_url", Message: "length must be at most 2048"})
 	}
-	if v.Region != "" && !re10.MatchString(v.Region) {
+	if v.Region != "" && !re11.MatchString(v.Region) {
 		errs = append(errs, FieldError{Field: "region", Message: "must match ^[a-z0-9][a-z0-9-]{0,62}$"})
 	}
 	if runeCount(v.Description) > 500 {
@@ -1089,7 +881,7 @@ var nestedEndpointUpdate []nestedSpec
 func (v *EndpointUpdate) Validate() []FieldError {
 	var errs []FieldError
 	if v.BaseURL.Set {
-		if !re9.MatchString(v.BaseURL.Value) {
+		if !re10.MatchString(v.BaseURL.Value) {
 			errs = append(errs, FieldError{Field: "base_url", Message: "must match ^https?://[^/?#@\\s]+(/[^?#\\s]*)?$"})
 		}
 		if runeCount(v.BaseURL.Value) < 8 {
@@ -1100,7 +892,7 @@ func (v *EndpointUpdate) Validate() []FieldError {
 		}
 	}
 	if v.Region.Set {
-		if !re11.MatchString(v.Region.Value) {
+		if !re12.MatchString(v.Region.Value) {
 			errs = append(errs, FieldError{Field: "region", Message: "must match ^([a-z0-9][a-z0-9-]{0,62})?$"})
 		}
 	}
@@ -1317,7 +1109,7 @@ func (v *EventDestination) Validate() []FieldError {
 	if !re2.MatchString(v.TenantID) {
 		errs = append(errs, FieldError{Field: "tenant_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re8.MatchString(v.Name) {
+	if !re9.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if runeCount(v.URL) < 9 {
@@ -1358,7 +1150,7 @@ var nestedEventDestinationCreate []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *EventDestinationCreate) Validate() []FieldError {
 	var errs []FieldError
-	if !re8.MatchString(v.Name) {
+	if !re9.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if runeCount(v.Description) > 500 {
@@ -1528,7 +1320,7 @@ var nestedEventDestinationUpdate []nestedSpec
 func (v *EventDestinationUpdate) Validate() []FieldError {
 	var errs []FieldError
 	if v.Name.Set {
-		if !re8.MatchString(v.Name.Value) {
+		if !re9.MatchString(v.Name.Value) {
 			errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 		}
 	}
@@ -1688,7 +1480,7 @@ func (v *IssuerRef) Validate() []FieldError {
 	if !re2.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if v.Name != "" && !re8.MatchString(v.Name) {
+	if v.Name != "" && !re9.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	return errs
@@ -2026,7 +1818,7 @@ func (v *LimitRuleCreate) Validate() []FieldError {
 	if v.Limit > 1000000000000 {
 		errs = append(errs, FieldError{Field: "limit", Message: "must be at most 1000000000000"})
 	}
-	if v.Amount != "" && !re12.MatchString(v.Amount) {
+	if v.Amount != "" && !re13.MatchString(v.Amount) {
 		errs = append(errs, FieldError{Field: "amount", Message: "must match ^(0|[1-9][0-9]{0,9})(\\.[0-9]{1,6})?$"})
 	}
 	if v.Currency != "" && !re1.MatchString(v.Currency) {
@@ -2119,7 +1911,7 @@ func (v *LimitRuleUpdate) Validate() []FieldError {
 		}
 	}
 	if v.Amount.Set {
-		if !re12.MatchString(v.Amount.Value) {
+		if !re13.MatchString(v.Amount.Value) {
 			errs = append(errs, FieldError{Field: "amount", Message: "must match ^(0|[1-9][0-9]{0,9})(\\.[0-9]{1,6})?$"})
 		}
 	}
@@ -2330,7 +2122,7 @@ func (v *Member) Validate() []FieldError {
 	if !v.SignIn.Valid() {
 		errs = append(errs, FieldError{Field: "sign_in", Message: "must be one of local, oidc"})
 	}
-	if v.Username != "" && !re13.MatchString(v.Username) {
+	if v.Username != "" && !re14.MatchString(v.Username) {
 		errs = append(errs, FieldError{Field: "username", Message: "must match ^[a-z0-9][a-z0-9._@+-]{1,62}[a-z0-9]$"})
 	}
 	if runeCount(v.DisplayName) > 200 {
@@ -2394,7 +2186,7 @@ func (v *MemberCreate) Validate() []FieldError {
 	if !v.Account.Valid() {
 		errs = append(errs, FieldError{Field: "account", Message: "must be one of new, existing"})
 	}
-	if v.Username != "" && !re13.MatchString(v.Username) {
+	if v.Username != "" && !re14.MatchString(v.Username) {
 		errs = append(errs, FieldError{Field: "username", Message: "must match ^[a-z0-9][a-z0-9._@+-]{1,62}[a-z0-9]$"})
 	}
 	if v.UserID != "" && !re2.MatchString(v.UserID) {
@@ -2584,7 +2376,7 @@ func (v *MetadataKeysSet) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "keys", Message: "must have at most 64 items"})
 	}
 	for _, item := range v.Keys {
-		if !re14.MatchString(item) {
+		if !re15.MatchString(item) {
 			errs = append(errs, FieldError{Field: "keys", Message: "must match ^[a-z0-9][a-z0-9_-]{0,31}$"})
 		}
 	}
@@ -2636,7 +2428,7 @@ func (v *Model) Validate() []FieldError {
 	if !re5.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
 	}
-	if !re15.MatchString(v.Ref) {
+	if !re16.MatchString(v.Ref) {
 		errs = append(errs, FieldError{Field: "ref", Message: "must match ^[a-z][a-z0-9-]{0,62}/[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
 	}
 	if !v.Status.Valid() {
@@ -2694,7 +2486,7 @@ func (v *ModelCreate) Validate() []FieldError {
 	if !re5.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
 	}
-	if v.UpstreamID != "" && !re16.MatchString(v.UpstreamID) {
+	if v.UpstreamID != "" && !re17.MatchString(v.UpstreamID) {
 		errs = append(errs, FieldError{Field: "upstream_id", Message: "must match ^[!-~]+$"})
 	}
 	if runeCount(v.UpstreamID) > 256 {
@@ -2719,7 +2511,7 @@ func (v *ModelCreate) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "capabilities", Message: "must not repeat an item"})
 	}
 	for _, item := range v.Capabilities {
-		if !re17.MatchString(item) {
+		if !re18.MatchString(item) {
 			errs = append(errs, FieldError{Field: "capabilities", Message: "must match ^(text|vision|audio|tools|reasoning|embeddings|structured_output|streaming)$"})
 		}
 	}
@@ -2765,7 +2557,7 @@ func (v *ModelGrant) Validate() []FieldError {
 	if !re2.MatchString(v.TenantID) {
 		errs = append(errs, FieldError{Field: "tenant_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re8.MatchString(v.TenantName) {
+	if !re9.MatchString(v.TenantName) {
 		errs = append(errs, FieldError{Field: "tenant_name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	return errs
@@ -2831,7 +2623,7 @@ var nestedModelRestriction []nestedSpec
 func (v *ModelRestriction) Validate() []FieldError {
 	var errs []FieldError
 	for _, item := range v.Models {
-		if !re15.MatchString(item) {
+		if !re16.MatchString(item) {
 			errs = append(errs, FieldError{Field: "models", Message: "must match ^[a-z][a-z0-9-]{0,62}/[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
 		}
 	}
@@ -2857,7 +2649,7 @@ func (v *ModelRestrictionSet) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "models", Message: "must not repeat an item"})
 	}
 	for _, item := range v.Models {
-		if !re15.MatchString(item) {
+		if !re16.MatchString(item) {
 			errs = append(errs, FieldError{Field: "models", Message: "must match ^[a-z][a-z0-9-]{0,62}/[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
 		}
 	}
@@ -2907,7 +2699,7 @@ var nestedModelUpdate []nestedSpec
 func (v *ModelUpdate) Validate() []FieldError {
 	var errs []FieldError
 	if v.UpstreamID.Set {
-		if !re16.MatchString(v.UpstreamID.Value) {
+		if !re17.MatchString(v.UpstreamID.Value) {
 			errs = append(errs, FieldError{Field: "upstream_id", Message: "must match ^[!-~]+$"})
 		}
 		if runeCount(v.UpstreamID.Value) > 256 {
@@ -2942,7 +2734,7 @@ func (v *ModelUpdate) Validate() []FieldError {
 			errs = append(errs, FieldError{Field: "capabilities", Message: "must not repeat an item"})
 		}
 		for _, item := range v.Capabilities.Value {
-			if !re17.MatchString(item) {
+			if !re18.MatchString(item) {
 				errs = append(errs, FieldError{Field: "capabilities", Message: "must match ^(text|vision|audio|tools|reasoning|embeddings|structured_output|streaming)$"})
 			}
 		}
@@ -3167,15 +2959,20 @@ type PlatformIssuer struct {
 	// Claim name to the string the claim must equal, or contain when it is an array of strings.
 	RequiredClaims map[string]string `json:"required_claims"`
 	// Number of tenants in the list.
-	TenantCount int       `json:"tenant_count"`
-	Enabled     bool      `json:"enabled"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	TenantCount int  `json:"tenant_count"`
+	Enabled     bool `json:"enabled"`
+	// A token of this registration without a certificate binding (cnf.x5t#S256) is refused.
+	RequireCertificateBinding    bool   `json:"require_certificate_binding"`
+	ClientCertificateAuthorities string `json:"client_certificate_authorities"`
+	// The authorities of the bundle, in its order. Read-only.
+	ClientCertificateAuthorityInfo []ClientCertificateAuthorityInfo `json:"client_certificate_authority_info"`
+	CreatedAt                      time.Time                        `json:"created_at"`
+	UpdatedAt                      time.Time                        `json:"updated_at"`
 }
 
-var requiredPlatformIssuer = []string{"id", "name", "description", "issuer", "audience", "jwks_uri", "algorithms", "subject_claim", "tenant_claim", "required_claims", "tenant_count", "enabled", "created_at", "updated_at"}
+var requiredPlatformIssuer = []string{"id", "name", "description", "issuer", "audience", "jwks_uri", "algorithms", "subject_claim", "tenant_claim", "required_claims", "tenant_count", "enabled", "require_certificate_binding", "client_certificate_authorities", "client_certificate_authority_info", "created_at", "updated_at"}
 
-var nestedPlatformIssuer []nestedSpec
+var nestedPlatformIssuer = []nestedSpec{{Name: "client_certificate_authority_info", Many: true, Required: requiredClientCertificateAuthorityInfo, Nested: nestedClientCertificateAuthorityInfo}}
 
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *PlatformIssuer) Validate() []FieldError {
@@ -3183,13 +2980,13 @@ func (v *PlatformIssuer) Validate() []FieldError {
 	if !re2.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re8.MatchString(v.Name) {
+	if !re9.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if runeCount(v.Description) > 200 {
 		errs = append(errs, FieldError{Field: "description", Message: "length must be at most 200"})
 	}
-	if !re18.MatchString(v.Issuer) {
+	if !re19.MatchString(v.Issuer) {
 		errs = append(errs, FieldError{Field: "issuer", Message: "must match ^https://[^\\s?#@]+$"})
 	}
 	if runeCount(v.Issuer) > 255 {
@@ -3214,14 +3011,14 @@ func (v *PlatformIssuer) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "algorithms", Message: "must not repeat an item"})
 	}
 	for _, item := range v.Algorithms {
-		if !re19.MatchString(item) {
+		if !re20.MatchString(item) {
 			errs = append(errs, FieldError{Field: "algorithms", Message: "must match ^(RS256|RS384|RS512|PS256|PS384|PS512|ES256|ES384|ES512|EdDSA)$"})
 		}
 	}
-	if !re20.MatchString(v.SubjectClaim) {
+	if !re21.MatchString(v.SubjectClaim) {
 		errs = append(errs, FieldError{Field: "subject_claim", Message: "must match ^[A-Za-z0-9_.:/-]{1,64}$"})
 	}
-	if !re20.MatchString(v.TenantClaim) {
+	if !re21.MatchString(v.TenantClaim) {
 		errs = append(errs, FieldError{Field: "tenant_claim", Message: "must match ^[A-Za-z0-9_.:/-]{1,64}$"})
 	}
 	if len(v.RequiredClaims) > 16 {
@@ -3237,6 +3034,14 @@ func (v *PlatformIssuer) Validate() []FieldError {
 	}
 	if v.TenantCount < 0 {
 		errs = append(errs, FieldError{Field: "tenant_count", Message: "must be at least 0"})
+	}
+	if len(v.ClientCertificateAuthorityInfo) > 8 {
+		errs = append(errs, FieldError{Field: "client_certificate_authority_info", Message: "must have at most 8 items"})
+	}
+	for i := range v.ClientCertificateAuthorityInfo {
+		for _, e := range v.ClientCertificateAuthorityInfo[i].Validate() {
+			errs = append(errs, FieldError{Field: "client_certificate_authority_info[" + strconv.Itoa(i) + "]." + e.Field, Message: e.Message})
+		}
 	}
 	return errs
 }
@@ -3254,6 +3059,9 @@ type PlatformIssuerCreate struct {
 	RequiredClaims map[string]string `json:"required_claims,omitempty"`
 	// A disabled registration refuses every token. Omitted means true.
 	Enabled bool `json:"enabled"`
+	// Refuse tokens without a certificate binding; needs at least one client certificate authority. Omitted means false.
+	RequireCertificateBinding    bool   `json:"require_certificate_binding,omitempty"`
+	ClientCertificateAuthorities string `json:"client_certificate_authorities,omitempty"`
 }
 
 var requiredPlatformIssuerCreate = []string{"name", "issuer", "audience", "tenant_claim"}
@@ -3266,13 +3074,13 @@ func (*PlatformIssuerCreate) sentEmpty() []string { return []string{"subject_cla
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *PlatformIssuerCreate) Validate() []FieldError {
 	var errs []FieldError
-	if !re8.MatchString(v.Name) {
+	if !re9.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if runeCount(v.Description) > 200 {
 		errs = append(errs, FieldError{Field: "description", Message: "length must be at most 200"})
 	}
-	if !re18.MatchString(v.Issuer) {
+	if !re19.MatchString(v.Issuer) {
 		errs = append(errs, FieldError{Field: "issuer", Message: "must match ^https://[^\\s?#@]+$"})
 	}
 	if runeCount(v.Issuer) > 255 {
@@ -3297,14 +3105,14 @@ func (v *PlatformIssuerCreate) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "algorithms", Message: "must not repeat an item"})
 	}
 	for _, item := range v.Algorithms {
-		if !re19.MatchString(item) {
+		if !re20.MatchString(item) {
 			errs = append(errs, FieldError{Field: "algorithms", Message: "must match ^(RS256|RS384|RS512|PS256|PS384|PS512|ES256|ES384|ES512|EdDSA)$"})
 		}
 	}
-	if v.SubjectClaim != "" && !re20.MatchString(v.SubjectClaim) {
+	if v.SubjectClaim != "" && !re21.MatchString(v.SubjectClaim) {
 		errs = append(errs, FieldError{Field: "subject_claim", Message: "must match ^[A-Za-z0-9_.:/-]{1,64}$"})
 	}
-	if !re20.MatchString(v.TenantClaim) {
+	if !re21.MatchString(v.TenantClaim) {
 		errs = append(errs, FieldError{Field: "tenant_claim", Message: "must match ^[A-Za-z0-9_.:/-]{1,64}$"})
 	}
 	if len(v.RequiredClaims) > 16 {
@@ -3365,7 +3173,7 @@ func (v *PlatformIssuerTenant) Validate() []FieldError {
 	if !re2.MatchString(v.TenantID) {
 		errs = append(errs, FieldError{Field: "tenant_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re8.MatchString(v.TenantName) {
+	if !re9.MatchString(v.TenantName) {
 		errs = append(errs, FieldError{Field: "tenant_name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if runeCount(v.ClaimValue) < 1 {
@@ -3426,16 +3234,18 @@ func (v *PlatformIssuerTenantPut) Validate() []FieldError {
 
 // PlatformIssuerUpdate is a schema of the administration API.
 type PlatformIssuerUpdate struct {
-	Name           Optional[string]            `json:"name,omitzero"`
-	Description    Optional[string]            `json:"description,omitzero"`
-	Issuer         Optional[string]            `json:"issuer,omitzero"`
-	Audience       Optional[string]            `json:"audience,omitzero"`
-	JwksUri        Optional[string]            `json:"jwks_uri,omitzero"`
-	Algorithms     Optional[[]string]          `json:"algorithms,omitzero"`
-	SubjectClaim   Optional[string]            `json:"subject_claim,omitzero"`
-	TenantClaim    Optional[string]            `json:"tenant_claim,omitzero"`
-	RequiredClaims Optional[map[string]string] `json:"required_claims,omitzero"`
-	Enabled        Optional[bool]              `json:"enabled,omitzero"`
+	Name                         Optional[string]            `json:"name,omitzero"`
+	Description                  Optional[string]            `json:"description,omitzero"`
+	Issuer                       Optional[string]            `json:"issuer,omitzero"`
+	Audience                     Optional[string]            `json:"audience,omitzero"`
+	JwksUri                      Optional[string]            `json:"jwks_uri,omitzero"`
+	Algorithms                   Optional[[]string]          `json:"algorithms,omitzero"`
+	SubjectClaim                 Optional[string]            `json:"subject_claim,omitzero"`
+	TenantClaim                  Optional[string]            `json:"tenant_claim,omitzero"`
+	RequiredClaims               Optional[map[string]string] `json:"required_claims,omitzero"`
+	Enabled                      Optional[bool]              `json:"enabled,omitzero"`
+	RequireCertificateBinding    Optional[bool]              `json:"require_certificate_binding,omitzero"`
+	ClientCertificateAuthorities Optional[string]            `json:"client_certificate_authorities,omitzero"`
 }
 
 var requiredPlatformIssuerUpdate = []string{}
@@ -3446,7 +3256,7 @@ var nestedPlatformIssuerUpdate []nestedSpec
 func (v *PlatformIssuerUpdate) Validate() []FieldError {
 	var errs []FieldError
 	if v.Name.Set {
-		if !re8.MatchString(v.Name.Value) {
+		if !re9.MatchString(v.Name.Value) {
 			errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 		}
 	}
@@ -3456,7 +3266,7 @@ func (v *PlatformIssuerUpdate) Validate() []FieldError {
 		}
 	}
 	if v.Issuer.Set {
-		if !re18.MatchString(v.Issuer.Value) {
+		if !re19.MatchString(v.Issuer.Value) {
 			errs = append(errs, FieldError{Field: "issuer", Message: "must match ^https://[^\\s?#@]+$"})
 		}
 		if runeCount(v.Issuer.Value) > 255 {
@@ -3487,18 +3297,18 @@ func (v *PlatformIssuerUpdate) Validate() []FieldError {
 			errs = append(errs, FieldError{Field: "algorithms", Message: "must not repeat an item"})
 		}
 		for _, item := range v.Algorithms.Value {
-			if !re19.MatchString(item) {
+			if !re20.MatchString(item) {
 				errs = append(errs, FieldError{Field: "algorithms", Message: "must match ^(RS256|RS384|RS512|PS256|PS384|PS512|ES256|ES384|ES512|EdDSA)$"})
 			}
 		}
 	}
 	if v.SubjectClaim.Set {
-		if !re20.MatchString(v.SubjectClaim.Value) {
+		if !re21.MatchString(v.SubjectClaim.Value) {
 			errs = append(errs, FieldError{Field: "subject_claim", Message: "must match ^[A-Za-z0-9_.:/-]{1,64}$"})
 		}
 	}
 	if v.TenantClaim.Set {
-		if !re20.MatchString(v.TenantClaim.Value) {
+		if !re21.MatchString(v.TenantClaim.Value) {
 			errs = append(errs, FieldError{Field: "tenant_claim", Message: "must match ^[A-Za-z0-9_.:/-]{1,64}$"})
 		}
 	}
@@ -3516,6 +3326,10 @@ func (v *PlatformIssuerUpdate) Validate() []FieldError {
 		}
 	}
 	if v.Enabled.Set {
+	}
+	if v.RequireCertificateBinding.Set {
+	}
+	if v.ClientCertificateAuthorities.Set {
 	}
 	return errs
 }
@@ -3539,7 +3353,7 @@ var nestedPlatformKey []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *PlatformKey) Validate() []FieldError {
 	var errs []FieldError
-	if !re21.MatchString(v.ID) {
+	if !re22.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^p[a-z2-7]{16}$"})
 	}
 	if !v.State.Valid() {
@@ -3713,7 +3527,7 @@ func (v *PlatformLimitRuleCreate) Validate() []FieldError {
 	if v.Limit > 1000000000000 {
 		errs = append(errs, FieldError{Field: "limit", Message: "must be at most 1000000000000"})
 	}
-	if v.Amount != "" && !re12.MatchString(v.Amount) {
+	if v.Amount != "" && !re13.MatchString(v.Amount) {
 		errs = append(errs, FieldError{Field: "amount", Message: "must match ^(0|[1-9][0-9]{0,9})(\\.[0-9]{1,6})?$"})
 	}
 	if v.Currency != "" && !re1.MatchString(v.Currency) {
@@ -4013,7 +3827,7 @@ func (v *PriceRate) Validate() []FieldError {
 	if v.Threshold > 100000000 {
 		errs = append(errs, FieldError{Field: "threshold", Message: "must be at most 100000000"})
 	}
-	if !re22.MatchString(v.Rate) {
+	if !re23.MatchString(v.Rate) {
 		errs = append(errs, FieldError{Field: "rate", Message: "must match ^(0|[1-9][0-9]{0,6})(\\.[0-9]{1,12})?$"})
 	}
 	return errs
@@ -4259,7 +4073,7 @@ func (v *ProviderCreate) Validate() []FieldError {
 	if runeCount(v.Description) > 500 {
 		errs = append(errs, FieldError{Field: "description", Message: "length must be at most 500"})
 	}
-	if v.DatasetProvider != "" && !re23.MatchString(v.DatasetProvider) {
+	if v.DatasetProvider != "" && !re24.MatchString(v.DatasetProvider) {
 		errs = append(errs, FieldError{Field: "dataset_provider", Message: "must match ^[a-z0-9][a-z0-9_.-]{0,62}$"})
 	}
 	if v.StreamUsageOption != "" && !v.StreamUsageOption.Valid() {
@@ -4320,7 +4134,7 @@ func (v *ProviderUpdate) Validate() []FieldError {
 	if v.Enabled.Set {
 	}
 	if v.DatasetProvider.Set {
-		if !re24.MatchString(v.DatasetProvider.Value) {
+		if !re25.MatchString(v.DatasetProvider.Value) {
 			errs = append(errs, FieldError{Field: "dataset_provider", Message: "must match ^([a-z0-9][a-z0-9_.-]{0,62})?$"})
 		}
 	}
@@ -4625,7 +4439,7 @@ func (v *ServiceAccount) Validate() []FieldError {
 	if !re2.MatchString(v.TenantID) {
 		errs = append(errs, FieldError{Field: "tenant_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re8.MatchString(v.Name) {
+	if !re9.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if !v.State.Valid() {
@@ -4651,7 +4465,7 @@ var nestedServiceAccountCreate []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *ServiceAccountCreate) Validate() []FieldError {
 	var errs []FieldError
-	if !re8.MatchString(v.Name) {
+	if !re9.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if runeCount(v.Description) > 500 {
@@ -4728,7 +4542,7 @@ var nestedServiceAccountUpdate []nestedSpec
 func (v *ServiceAccountUpdate) Validate() []FieldError {
 	var errs []FieldError
 	if v.Name.Set {
-		if !re8.MatchString(v.Name.Value) {
+		if !re9.MatchString(v.Name.Value) {
 			errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 		}
 	}
@@ -4827,7 +4641,7 @@ func (v *SessionUser) Validate() []FieldError {
 	if !v.SignIn.Valid() {
 		errs = append(errs, FieldError{Field: "sign_in", Message: "must be one of local, oidc"})
 	}
-	if v.Username != "" && !re13.MatchString(v.Username) {
+	if v.Username != "" && !re14.MatchString(v.Username) {
 		errs = append(errs, FieldError{Field: "username", Message: "must match ^[a-z0-9][a-z0-9._@+-]{1,62}[a-z0-9]$"})
 	}
 	if runeCount(v.DisplayName) > 200 {
@@ -4986,7 +4800,7 @@ func (v *SubjectMapping) Validate() []FieldError {
 	if !re2.MatchString(v.ServiceAccountID) {
 		errs = append(errs, FieldError{Field: "service_account_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re8.MatchString(v.ServiceAccountName) {
+	if !re9.MatchString(v.ServiceAccountName) {
 		errs = append(errs, FieldError{Field: "service_account_name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if runeCount(v.Description) > 200 {
@@ -5341,13 +5155,13 @@ func (v *Tenant) Validate() []FieldError {
 	if !re2.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re8.MatchString(v.Name) {
+	if !re9.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if !v.State.Valid() {
 		errs = append(errs, FieldError{Field: "state", Message: "must be one of provisioning, active, suspended, deleting, deleted"})
 	}
-	if !re25.MatchString(v.TimeZone) {
+	if !re26.MatchString(v.TimeZone) {
 		errs = append(errs, FieldError{Field: "time_zone", Message: "must match ^([A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,31}){0,2})?$"})
 	}
 	if runeCount(v.TimeZone) > 64 {
@@ -5356,7 +5170,7 @@ func (v *Tenant) Validate() []FieldError {
 	if !re0.MatchString(v.ActiveCurrency) {
 		errs = append(errs, FieldError{Field: "active_currency", Message: "must match ^([A-Z]{3})?$"})
 	}
-	if !re26.MatchString(v.ExternalReference) {
+	if !re27.MatchString(v.ExternalReference) {
 		errs = append(errs, FieldError{Field: "external_reference", Message: "must match ^[^\\x00-\\x1f\\x7f]*$"})
 	}
 	if runeCount(v.ExternalReference) > 255 {
@@ -5384,22 +5198,22 @@ var nestedTenantCreate []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *TenantCreate) Validate() []FieldError {
 	var errs []FieldError
-	if !re8.MatchString(v.Name) {
+	if !re9.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if runeCount(v.DisplayName) > 200 {
 		errs = append(errs, FieldError{Field: "display_name", Message: "length must be at most 200"})
 	}
-	if v.TimeZone != "" && !re25.MatchString(v.TimeZone) {
+	if v.TimeZone != "" && !re26.MatchString(v.TimeZone) {
 		errs = append(errs, FieldError{Field: "time_zone", Message: "must match ^([A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,31}){0,2})?$"})
 	}
 	if runeCount(v.TimeZone) > 64 {
 		errs = append(errs, FieldError{Field: "time_zone", Message: "length must be at most 64"})
 	}
-	if v.AdminServiceAccountName != "" && !re8.MatchString(v.AdminServiceAccountName) {
+	if v.AdminServiceAccountName != "" && !re9.MatchString(v.AdminServiceAccountName) {
 		errs = append(errs, FieldError{Field: "admin_service_account_name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
-	if v.ExternalReference != "" && !re26.MatchString(v.ExternalReference) {
+	if v.ExternalReference != "" && !re27.MatchString(v.ExternalReference) {
 		errs = append(errs, FieldError{Field: "external_reference", Message: "must match ^[^\\x00-\\x1f\\x7f]*$"})
 	}
 	if runeCount(v.ExternalReference) > 255 {
@@ -5473,7 +5287,7 @@ func (v *TenantDeletion) Validate() []FieldError {
 	if !re2.MatchString(v.TenantID) {
 		errs = append(errs, FieldError{Field: "tenant_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re26.MatchString(v.ExternalReference) {
+	if !re27.MatchString(v.ExternalReference) {
 		errs = append(errs, FieldError{Field: "external_reference", Message: "must match ^[^\\x00-\\x1f\\x7f]*$"})
 	}
 	if runeCount(v.ExternalReference) > 255 {
@@ -5582,7 +5396,7 @@ func (v *TenantDeletionRequest) Validate() []FieldError {
 	if runeCount(v.Reason) > 500 {
 		errs = append(errs, FieldError{Field: "reason", Message: "length must be at most 500"})
 	}
-	if !re8.MatchString(v.ConfirmName) {
+	if !re9.MatchString(v.ConfirmName) {
 		errs = append(errs, FieldError{Field: "confirm_name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	return errs
@@ -5760,9 +5574,11 @@ type TenantPlatformIssuer struct {
 	// The claim value that designates this tenant.
 	ClaimValue string `json:"claim_value"`
 	Enabled    bool   `json:"enabled"`
+	// Tokens of this registration without a certificate binding are refused.
+	RequireCertificateBinding bool `json:"require_certificate_binding"`
 }
 
-var requiredTenantPlatformIssuer = []string{"id", "name", "description", "issuer", "audience", "subject_claim", "tenant_claim", "claim_value", "enabled"}
+var requiredTenantPlatformIssuer = []string{"id", "name", "description", "issuer", "audience", "subject_claim", "tenant_claim", "claim_value", "enabled", "require_certificate_binding"}
 
 var nestedTenantPlatformIssuer []nestedSpec
 
@@ -5772,19 +5588,19 @@ func (v *TenantPlatformIssuer) Validate() []FieldError {
 	if !re2.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re8.MatchString(v.Name) {
+	if !re9.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
-	if !re18.MatchString(v.Issuer) {
+	if !re19.MatchString(v.Issuer) {
 		errs = append(errs, FieldError{Field: "issuer", Message: "must match ^https://[^\\s?#@]+$"})
 	}
 	if runeCount(v.Issuer) > 255 {
 		errs = append(errs, FieldError{Field: "issuer", Message: "length must be at most 255"})
 	}
-	if !re20.MatchString(v.SubjectClaim) {
+	if !re21.MatchString(v.SubjectClaim) {
 		errs = append(errs, FieldError{Field: "subject_claim", Message: "must match ^[A-Za-z0-9_.:/-]{1,64}$"})
 	}
-	if !re20.MatchString(v.TenantClaim) {
+	if !re21.MatchString(v.TenantClaim) {
 		errs = append(errs, FieldError{Field: "tenant_claim", Message: "must match ^[A-Za-z0-9_.:/-]{1,64}$"})
 	}
 	return errs
@@ -6087,7 +5903,7 @@ func (v *TenantRef) Validate() []FieldError {
 	if !re2.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re8.MatchString(v.Name) {
+	if !re9.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if !v.State.Valid() {
@@ -6133,7 +5949,7 @@ var nestedTenantTimeZone []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *TenantTimeZone) Validate() []FieldError {
 	var errs []FieldError
-	if !re25.MatchString(v.TimeZone) {
+	if !re26.MatchString(v.TimeZone) {
 		errs = append(errs, FieldError{Field: "time_zone", Message: "must match ^([A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,31}){0,2})?$"})
 	}
 	if runeCount(v.TimeZone) > 64 {
@@ -6154,7 +5970,7 @@ var nestedTenantTimeZoneSet []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *TenantTimeZoneSet) Validate() []FieldError {
 	var errs []FieldError
-	if !re25.MatchString(v.TimeZone) {
+	if !re26.MatchString(v.TimeZone) {
 		errs = append(errs, FieldError{Field: "time_zone", Message: "must match ^([A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,31}){0,2})?$"})
 	}
 	if runeCount(v.TimeZone) > 64 {
@@ -6179,7 +5995,7 @@ var nestedTenantUpdate []nestedSpec
 func (v *TenantUpdate) Validate() []FieldError {
 	var errs []FieldError
 	if v.Name.Set {
-		if !re8.MatchString(v.Name.Value) {
+		if !re9.MatchString(v.Name.Value) {
 			errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 		}
 	}
@@ -6189,7 +6005,7 @@ func (v *TenantUpdate) Validate() []FieldError {
 		}
 	}
 	if v.TimeZone.Set {
-		if !re25.MatchString(v.TimeZone.Value) {
+		if !re26.MatchString(v.TimeZone.Value) {
 			errs = append(errs, FieldError{Field: "time_zone", Message: "must match ^([A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,31}){0,2})?$"})
 		}
 		if runeCount(v.TimeZone.Value) > 64 {
@@ -6197,7 +6013,7 @@ func (v *TenantUpdate) Validate() []FieldError {
 		}
 	}
 	if v.ExternalReference.Set {
-		if !re26.MatchString(v.ExternalReference.Value) {
+		if !re27.MatchString(v.ExternalReference.Value) {
 			errs = append(errs, FieldError{Field: "external_reference", Message: "must match ^[^\\x00-\\x1f\\x7f]*$"})
 		}
 		if runeCount(v.ExternalReference.Value) > 255 {
@@ -6223,13 +6039,18 @@ type TokenIssuer struct {
 	// Claim name to the string the claim must equal, or contain when it is an array of strings.
 	RequiredClaims map[string]string `json:"required_claims"`
 	Enabled        bool              `json:"enabled"`
-	CreatedAt      time.Time         `json:"created_at"`
-	UpdatedAt      time.Time         `json:"updated_at"`
+	// A token of this registration without a certificate binding (cnf.x5t#S256) is refused.
+	RequireCertificateBinding    bool   `json:"require_certificate_binding"`
+	ClientCertificateAuthorities string `json:"client_certificate_authorities"`
+	// The authorities of the bundle, in its order. Read-only.
+	ClientCertificateAuthorityInfo []ClientCertificateAuthorityInfo `json:"client_certificate_authority_info"`
+	CreatedAt                      time.Time                        `json:"created_at"`
+	UpdatedAt                      time.Time                        `json:"updated_at"`
 }
 
-var requiredTokenIssuer = []string{"id", "tenant_id", "name", "description", "issuer", "audience", "jwks_uri", "algorithms", "subject_claim", "required_claims", "enabled", "created_at", "updated_at"}
+var requiredTokenIssuer = []string{"id", "tenant_id", "name", "description", "issuer", "audience", "jwks_uri", "algorithms", "subject_claim", "required_claims", "enabled", "require_certificate_binding", "client_certificate_authorities", "client_certificate_authority_info", "created_at", "updated_at"}
 
-var nestedTokenIssuer []nestedSpec
+var nestedTokenIssuer = []nestedSpec{{Name: "client_certificate_authority_info", Many: true, Required: requiredClientCertificateAuthorityInfo, Nested: nestedClientCertificateAuthorityInfo}}
 
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *TokenIssuer) Validate() []FieldError {
@@ -6240,13 +6061,13 @@ func (v *TokenIssuer) Validate() []FieldError {
 	if !re2.MatchString(v.TenantID) {
 		errs = append(errs, FieldError{Field: "tenant_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re8.MatchString(v.Name) {
+	if !re9.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if runeCount(v.Description) > 200 {
 		errs = append(errs, FieldError{Field: "description", Message: "length must be at most 200"})
 	}
-	if !re18.MatchString(v.Issuer) {
+	if !re19.MatchString(v.Issuer) {
 		errs = append(errs, FieldError{Field: "issuer", Message: "must match ^https://[^\\s?#@]+$"})
 	}
 	if runeCount(v.Issuer) > 255 {
@@ -6271,11 +6092,11 @@ func (v *TokenIssuer) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "algorithms", Message: "must not repeat an item"})
 	}
 	for _, item := range v.Algorithms {
-		if !re19.MatchString(item) {
+		if !re20.MatchString(item) {
 			errs = append(errs, FieldError{Field: "algorithms", Message: "must match ^(RS256|RS384|RS512|PS256|PS384|PS512|ES256|ES384|ES512|EdDSA)$"})
 		}
 	}
-	if !re20.MatchString(v.SubjectClaim) {
+	if !re21.MatchString(v.SubjectClaim) {
 		errs = append(errs, FieldError{Field: "subject_claim", Message: "must match ^[A-Za-z0-9_.:/-]{1,64}$"})
 	}
 	if len(v.RequiredClaims) > 16 {
@@ -6287,6 +6108,14 @@ func (v *TokenIssuer) Validate() []FieldError {
 		}
 		if runeCount(item) > 255 {
 			errs = append(errs, FieldError{Field: "required_claims", Message: "length must be at most 255"})
+		}
+	}
+	if len(v.ClientCertificateAuthorityInfo) > 8 {
+		errs = append(errs, FieldError{Field: "client_certificate_authority_info", Message: "must have at most 8 items"})
+	}
+	for i := range v.ClientCertificateAuthorityInfo {
+		for _, e := range v.ClientCertificateAuthorityInfo[i].Validate() {
+			errs = append(errs, FieldError{Field: "client_certificate_authority_info[" + strconv.Itoa(i) + "]." + e.Field, Message: e.Message})
 		}
 	}
 	return errs
@@ -6304,6 +6133,9 @@ type TokenIssuerCreate struct {
 	RequiredClaims map[string]string `json:"required_claims,omitempty"`
 	// A disabled registration refuses every token. Omitted means true.
 	Enabled bool `json:"enabled"`
+	// Refuse tokens without a certificate binding; needs at least one client certificate authority. Omitted means false.
+	RequireCertificateBinding    bool   `json:"require_certificate_binding,omitempty"`
+	ClientCertificateAuthorities string `json:"client_certificate_authorities,omitempty"`
 }
 
 var requiredTokenIssuerCreate = []string{"name", "issuer", "audience"}
@@ -6316,13 +6148,13 @@ func (*TokenIssuerCreate) sentEmpty() []string { return []string{"subject_claim"
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *TokenIssuerCreate) Validate() []FieldError {
 	var errs []FieldError
-	if !re8.MatchString(v.Name) {
+	if !re9.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if runeCount(v.Description) > 200 {
 		errs = append(errs, FieldError{Field: "description", Message: "length must be at most 200"})
 	}
-	if !re18.MatchString(v.Issuer) {
+	if !re19.MatchString(v.Issuer) {
 		errs = append(errs, FieldError{Field: "issuer", Message: "must match ^https://[^\\s?#@]+$"})
 	}
 	if runeCount(v.Issuer) > 255 {
@@ -6347,11 +6179,11 @@ func (v *TokenIssuerCreate) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "algorithms", Message: "must not repeat an item"})
 	}
 	for _, item := range v.Algorithms {
-		if !re19.MatchString(item) {
+		if !re20.MatchString(item) {
 			errs = append(errs, FieldError{Field: "algorithms", Message: "must match ^(RS256|RS384|RS512|PS256|PS384|PS512|ES256|ES384|ES512|EdDSA)$"})
 		}
 	}
-	if v.SubjectClaim != "" && !re20.MatchString(v.SubjectClaim) {
+	if v.SubjectClaim != "" && !re21.MatchString(v.SubjectClaim) {
 		errs = append(errs, FieldError{Field: "subject_claim", Message: "must match ^[A-Za-z0-9_.:/-]{1,64}$"})
 	}
 	if len(v.RequiredClaims) > 16 {
@@ -6392,15 +6224,17 @@ func (v *TokenIssuerList) Validate() []FieldError {
 
 // TokenIssuerUpdate is a schema of the administration API.
 type TokenIssuerUpdate struct {
-	Name           Optional[string]            `json:"name,omitzero"`
-	Description    Optional[string]            `json:"description,omitzero"`
-	Issuer         Optional[string]            `json:"issuer,omitzero"`
-	Audience       Optional[string]            `json:"audience,omitzero"`
-	JwksUri        Optional[string]            `json:"jwks_uri,omitzero"`
-	Algorithms     Optional[[]string]          `json:"algorithms,omitzero"`
-	SubjectClaim   Optional[string]            `json:"subject_claim,omitzero"`
-	RequiredClaims Optional[map[string]string] `json:"required_claims,omitzero"`
-	Enabled        Optional[bool]              `json:"enabled,omitzero"`
+	Name                         Optional[string]            `json:"name,omitzero"`
+	Description                  Optional[string]            `json:"description,omitzero"`
+	Issuer                       Optional[string]            `json:"issuer,omitzero"`
+	Audience                     Optional[string]            `json:"audience,omitzero"`
+	JwksUri                      Optional[string]            `json:"jwks_uri,omitzero"`
+	Algorithms                   Optional[[]string]          `json:"algorithms,omitzero"`
+	SubjectClaim                 Optional[string]            `json:"subject_claim,omitzero"`
+	RequiredClaims               Optional[map[string]string] `json:"required_claims,omitzero"`
+	Enabled                      Optional[bool]              `json:"enabled,omitzero"`
+	RequireCertificateBinding    Optional[bool]              `json:"require_certificate_binding,omitzero"`
+	ClientCertificateAuthorities Optional[string]            `json:"client_certificate_authorities,omitzero"`
 }
 
 var requiredTokenIssuerUpdate = []string{}
@@ -6411,7 +6245,7 @@ var nestedTokenIssuerUpdate []nestedSpec
 func (v *TokenIssuerUpdate) Validate() []FieldError {
 	var errs []FieldError
 	if v.Name.Set {
-		if !re8.MatchString(v.Name.Value) {
+		if !re9.MatchString(v.Name.Value) {
 			errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 		}
 	}
@@ -6421,7 +6255,7 @@ func (v *TokenIssuerUpdate) Validate() []FieldError {
 		}
 	}
 	if v.Issuer.Set {
-		if !re18.MatchString(v.Issuer.Value) {
+		if !re19.MatchString(v.Issuer.Value) {
 			errs = append(errs, FieldError{Field: "issuer", Message: "must match ^https://[^\\s?#@]+$"})
 		}
 		if runeCount(v.Issuer.Value) > 255 {
@@ -6452,13 +6286,13 @@ func (v *TokenIssuerUpdate) Validate() []FieldError {
 			errs = append(errs, FieldError{Field: "algorithms", Message: "must not repeat an item"})
 		}
 		for _, item := range v.Algorithms.Value {
-			if !re19.MatchString(item) {
+			if !re20.MatchString(item) {
 				errs = append(errs, FieldError{Field: "algorithms", Message: "must match ^(RS256|RS384|RS512|PS256|PS384|PS512|ES256|ES384|ES512|EdDSA)$"})
 			}
 		}
 	}
 	if v.SubjectClaim.Set {
-		if !re20.MatchString(v.SubjectClaim.Value) {
+		if !re21.MatchString(v.SubjectClaim.Value) {
 			errs = append(errs, FieldError{Field: "subject_claim", Message: "must match ^[A-Za-z0-9_.:/-]{1,64}$"})
 		}
 	}
@@ -6476,6 +6310,10 @@ func (v *TokenIssuerUpdate) Validate() []FieldError {
 		}
 	}
 	if v.Enabled.Set {
+	}
+	if v.RequireCertificateBinding.Set {
+	}
+	if v.ClientCertificateAuthorities.Set {
 	}
 	return errs
 }
@@ -6558,6 +6396,8 @@ type UsageRecord struct {
 	MetadataDropped int             `json:"metadata_dropped"`
 	// limited, unlimited, unverified or not_evaluated; empty for a record written before the field existed.
 	LimitState string `json:"limit_state"`
+	// For a request authenticated by a token: whether the token was bound to the client certificate of its connection (RFC 8705). Absent, never null, for any other request.
+	CertificateBound Nullable[bool] `json:"certificate_bound,omitzero"`
 }
 
 var requiredUsageRecord = []string{"id", "request_id", "trace_id", "started_at", "duration_ms", "principal_kind", "principal_id", "key_id", "credential_id", "provider", "api_family", "operation", "endpoint", "model", "model_id", "upstream_model", "stream", "outcome", "error_code", "upstream_status", "ttfb_ms", "request_bytes", "response_bytes", "input_source", "output_source", "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "reasoning_tokens", "estimated_input_tokens", "estimated_output_tokens", "other_units", "provider_usage", "cost_status", "cost_reason", "currency", "price_version_id", "price_source", "cost_fallbacks", "metadata", "metadata_dropped", "limit_state"}
@@ -6723,7 +6563,7 @@ func (v *User) Validate() []FieldError {
 	if !v.SignIn.Valid() {
 		errs = append(errs, FieldError{Field: "sign_in", Message: "must be one of local, oidc"})
 	}
-	if v.Username != "" && !re13.MatchString(v.Username) {
+	if v.Username != "" && !re14.MatchString(v.Username) {
 		errs = append(errs, FieldError{Field: "username", Message: "must match ^[a-z0-9][a-z0-9._@+-]{1,62}[a-z0-9]$"})
 	}
 	if runeCount(v.DisplayName) > 200 {
@@ -6763,7 +6603,7 @@ func (v *UserCreate) Validate() []FieldError {
 	if !v.SignIn.Valid() {
 		errs = append(errs, FieldError{Field: "sign_in", Message: "must be one of local, oidc"})
 	}
-	if v.Username != "" && !re13.MatchString(v.Username) {
+	if v.Username != "" && !re14.MatchString(v.Username) {
 		errs = append(errs, FieldError{Field: "username", Message: "must match ^[a-z0-9][a-z0-9._@+-]{1,62}[a-z0-9]$"})
 	}
 	if v.Subject != "" && runeCount(v.Subject) < 1 {
@@ -6935,7 +6775,7 @@ var nestedVirtualKey []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *VirtualKey) Validate() []FieldError {
 	var errs []FieldError
-	if !re27.MatchString(v.ID) {
+	if !re28.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^t[a-z2-7]{16}$"})
 	}
 	if !re2.MatchString(v.TenantID) {
@@ -6948,7 +6788,7 @@ func (v *VirtualKey) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "credential_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
 	for _, item := range v.Models {
-		if !re15.MatchString(item) {
+		if !re16.MatchString(item) {
 			errs = append(errs, FieldError{Field: "models", Message: "must match ^[a-z][a-z0-9-]{0,62}/[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
 		}
 	}
@@ -6994,7 +6834,7 @@ func (v *VirtualKeyCreate) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "models", Message: "must not repeat an item"})
 	}
 	for _, item := range v.Models {
-		if !re15.MatchString(item) {
+		if !re16.MatchString(item) {
 			errs = append(errs, FieldError{Field: "models", Message: "must match ^[a-z][a-z0-9-]{0,62}/[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
 		}
 	}
@@ -7067,11 +6907,6 @@ var Operations = []Operation{
 	{ID: "deleteOwnSession", Method: "DELETE", Path: "/v1/auth/sessions/{session}", Permission: "session:self", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "session", Pattern: re2}}},
 	{ID: "signIn", Method: "POST", Path: "/v1/auth/sign-in", Permission: "", Public: true, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{}},
 	{ID: "signOut", Method: "POST", Path: "/v1/auth/sign-out", Permission: "session:self", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
-	{ID: "listCertificateScopes", Method: "GET", Path: "/v1/certificate-scopes", Permission: "certificate_scope:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
-	{ID: "createCertificateScope", Method: "POST", Path: "/v1/certificate-scopes", Permission: "certificate_scope:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
-	{ID: "getCertificateScope", Method: "GET", Path: "/v1/certificate-scopes/{scope}", Permission: "certificate_scope:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "scope", Pattern: re2}}},
-	{ID: "updateCertificateScope", Method: "PATCH", Path: "/v1/certificate-scopes/{scope}", Permission: "certificate_scope:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "scope", Pattern: re2}}},
-	{ID: "deleteCertificateScope", Method: "DELETE", Path: "/v1/certificate-scopes/{scope}", Permission: "certificate_scope:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 204, HasBody: false, PathParams: []PathParam{{Name: "scope", Pattern: re2}}},
 	{ID: "listKEKVersions", Method: "GET", Path: "/v1/kek-versions", Permission: "kek:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "getMe", Method: "GET", Path: "/v1/me", Permission: "identity:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "listModels", Method: "GET", Path: "/v1/models", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
@@ -7101,8 +6936,8 @@ var Operations = []Operation{
 	{ID: "deletePlatformIssuerTenant", Method: "DELETE", Path: "/v1/platform-issuers/{issuer}/tenants/{tenant}", Permission: "platform_issuer:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "issuer", Pattern: re2}, {Name: "tenant", Pattern: re2}}},
 	{ID: "listPlatformKeys", Method: "GET", Path: "/v1/platform-keys", Permission: "platform_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "createPlatformKey", Method: "POST", Path: "/v1/platform-keys", Permission: "platform_key:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
-	{ID: "getPlatformKey", Method: "GET", Path: "/v1/platform-keys/{key}", Permission: "platform_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "key", Pattern: re21}}},
-	{ID: "revokePlatformKey", Method: "POST", Path: "/v1/platform-keys/{key}/revoke", Permission: "platform_key:revoke", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "key", Pattern: re21}}},
+	{ID: "getPlatformKey", Method: "GET", Path: "/v1/platform-keys/{key}", Permission: "platform_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "key", Pattern: re22}}},
+	{ID: "revokePlatformKey", Method: "POST", Path: "/v1/platform-keys/{key}/revoke", Permission: "platform_key:revoke", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "key", Pattern: re22}}},
 	{ID: "listPlatformLimits", Method: "GET", Path: "/v1/platform-limits", Permission: "platform_limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "createPlatformLimit", Method: "POST", Path: "/v1/platform-limits", Permission: "platform_limit:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
 	{ID: "getPlatformLimit", Method: "GET", Path: "/v1/platform-limits/{rule}", Permission: "platform_limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "rule", Pattern: re2}}},
@@ -7118,9 +6953,9 @@ var Operations = []Operation{
 	{ID: "deleteProvider", Method: "DELETE", Path: "/v1/providers/{provider}", Permission: "catalog:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "provider", Pattern: re3}}},
 	{ID: "listEndpoints", Method: "GET", Path: "/v1/providers/{provider}/endpoints", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "provider", Pattern: re3}}},
 	{ID: "createEndpoint", Method: "POST", Path: "/v1/providers/{provider}/endpoints", Permission: "catalog:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "provider", Pattern: re3}}},
-	{ID: "getEndpoint", Method: "GET", Path: "/v1/providers/{provider}/endpoints/{endpoint}", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "provider", Pattern: re3}, {Name: "endpoint", Pattern: re8}}},
-	{ID: "updateEndpoint", Method: "PATCH", Path: "/v1/providers/{provider}/endpoints/{endpoint}", Permission: "catalog:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "provider", Pattern: re3}, {Name: "endpoint", Pattern: re8}}},
-	{ID: "deleteEndpoint", Method: "DELETE", Path: "/v1/providers/{provider}/endpoints/{endpoint}", Permission: "catalog:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "provider", Pattern: re3}, {Name: "endpoint", Pattern: re8}}},
+	{ID: "getEndpoint", Method: "GET", Path: "/v1/providers/{provider}/endpoints/{endpoint}", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "provider", Pattern: re3}, {Name: "endpoint", Pattern: re9}}},
+	{ID: "updateEndpoint", Method: "PATCH", Path: "/v1/providers/{provider}/endpoints/{endpoint}", Permission: "catalog:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "provider", Pattern: re3}, {Name: "endpoint", Pattern: re9}}},
+	{ID: "deleteEndpoint", Method: "DELETE", Path: "/v1/providers/{provider}/endpoints/{endpoint}", Permission: "catalog:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "provider", Pattern: re3}, {Name: "endpoint", Pattern: re9}}},
 	{ID: "listBuiltinRoles", Method: "GET", Path: "/v1/roles", Permission: "identity:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "listTenantCredentials", Method: "GET", Path: "/v1/tenant-credentials/{tenant}", Permission: "tenant_credential:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "getTenantCredential", Method: "GET", Path: "/v1/tenant-credentials/{tenant}/{credential}", Permission: "tenant_credential:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
@@ -7141,11 +6976,6 @@ var Operations = []Operation{
 	{ID: "exportAuditEvents", Method: "GET", Path: "/v1/tenants/{tenant}/audit-events/export", Permission: "audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "getAuditHead", Method: "GET", Path: "/v1/tenants/{tenant}/audit-head", Permission: "audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "getCapability", Method: "GET", Path: "/v1/tenants/{tenant}/capability", Permission: "model:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "listCertificateMappings", Method: "GET", Path: "/v1/tenants/{tenant}/certificate-mappings", Permission: "certificate_mapping:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "createCertificateMapping", Method: "POST", Path: "/v1/tenants/{tenant}/certificate-mappings", Permission: "certificate_mapping:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getCertificateMapping", Method: "GET", Path: "/v1/tenants/{tenant}/certificate-mappings/{mapping}", Permission: "certificate_mapping:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "mapping", Pattern: re2}}},
-	{ID: "deleteCertificateMapping", Method: "DELETE", Path: "/v1/tenants/{tenant}/certificate-mappings/{mapping}", Permission: "certificate_mapping:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 204, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "mapping", Pattern: re2}}},
-	{ID: "listTenantCertificateScopes", Method: "GET", Path: "/v1/tenants/{tenant}/certificate-scopes", Permission: "certificate_mapping:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "listCredentials", Method: "GET", Path: "/v1/tenants/{tenant}/credentials", Permission: "credential:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "createCredential", Method: "POST", Path: "/v1/tenants/{tenant}/credentials", Permission: "credential:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "getCredential", Method: "GET", Path: "/v1/tenants/{tenant}/credentials/{credential}", Permission: "credential:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
@@ -7237,8 +7067,8 @@ var Operations = []Operation{
 	{ID: "getUsageReport", Method: "GET", Path: "/v1/tenants/{tenant}/usage-report", Permission: "usage:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "listVirtualKeys", Method: "GET", Path: "/v1/tenants/{tenant}/virtual-keys", Permission: "virtual_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "createVirtualKey", Method: "POST", Path: "/v1/tenants/{tenant}/virtual-keys", Permission: "virtual_key:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getVirtualKey", Method: "GET", Path: "/v1/tenants/{tenant}/virtual-keys/{key}", Permission: "virtual_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "key", Pattern: re27}}},
-	{ID: "revokeVirtualKey", Method: "POST", Path: "/v1/tenants/{tenant}/virtual-keys/{key}/revoke", Permission: "virtual_key:revoke", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "key", Pattern: re27}}},
+	{ID: "getVirtualKey", Method: "GET", Path: "/v1/tenants/{tenant}/virtual-keys/{key}", Permission: "virtual_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "key", Pattern: re28}}},
+	{ID: "revokeVirtualKey", Method: "POST", Path: "/v1/tenants/{tenant}/virtual-keys/{key}/revoke", Permission: "virtual_key:revoke", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "key", Pattern: re28}}},
 	{ID: "listUsers", Method: "GET", Path: "/v1/users", Permission: "user:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "createUser", Method: "POST", Path: "/v1/users", Permission: "user:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
 	{ID: "getUser", Method: "GET", Path: "/v1/users/{user}", Permission: "user:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "user", Pattern: re2}}},
@@ -7287,36 +7117,6 @@ type SignInInput struct {
 
 // SignOutInput is the input of signOut.
 type SignOutInput struct {
-}
-
-// ListCertificateScopesInput is the input of listCertificateScopes.
-type ListCertificateScopesInput struct {
-	Limit  int    // query; the zero value means absent
-	Cursor string // query; the zero value means absent
-	Sort   Sort   // query; the zero value means absent
-	Tenant string // query; the zero value means absent
-}
-
-// CreateCertificateScopeInput is the input of createCertificateScope.
-type CreateCertificateScopeInput struct {
-	IdempotencyKey string // header Idempotency-Key; checked by the hook, not by the router
-	Body           CertificateScopeCreate
-}
-
-// GetCertificateScopeInput is the input of getCertificateScope.
-type GetCertificateScopeInput struct {
-	Scope string // path
-}
-
-// UpdateCertificateScopeInput is the input of updateCertificateScope.
-type UpdateCertificateScopeInput struct {
-	Scope string // path
-	Body  CertificateScopeUpdate
-}
-
-// DeleteCertificateScopeInput is the input of deleteCertificateScope.
-type DeleteCertificateScopeInput struct {
-	Scope string // path
 }
 
 // ListKEKVersionsInput is the input of listKEKVersions.
@@ -7769,44 +7569,6 @@ type GetCapabilityInput struct {
 	Tenant   string // path
 	Provider string // query; the zero value means absent
 	Model    string // query; the zero value means absent
-}
-
-// ListCertificateMappingsInput is the input of listCertificateMappings.
-type ListCertificateMappingsInput struct {
-	Tenant         string // path
-	Limit          int    // query; the zero value means absent
-	Cursor         string // query; the zero value means absent
-	Sort           Sort   // query; the zero value means absent
-	Scope          string // query; the zero value means absent
-	ServiceAccount string // query; the zero value means absent
-	Identity       string // query; the zero value means absent
-}
-
-// CreateCertificateMappingInput is the input of createCertificateMapping.
-type CreateCertificateMappingInput struct {
-	Tenant         string // path
-	IdempotencyKey string // header Idempotency-Key; checked by the hook, not by the router
-	Body           CertificateMappingCreate
-}
-
-// GetCertificateMappingInput is the input of getCertificateMapping.
-type GetCertificateMappingInput struct {
-	Tenant  string // path
-	Mapping string // path
-}
-
-// DeleteCertificateMappingInput is the input of deleteCertificateMapping.
-type DeleteCertificateMappingInput struct {
-	Tenant  string // path
-	Mapping string // path
-}
-
-// ListTenantCertificateScopesInput is the input of listTenantCertificateScopes.
-type ListTenantCertificateScopesInput struct {
-	Tenant string // path
-	Limit  int    // query; the zero value means absent
-	Cursor string // query; the zero value means absent
-	Sort   Sort   // query; the zero value means absent
 }
 
 // ListCredentialsInput is the input of listCredentials.
@@ -8539,16 +8301,6 @@ type Server interface {
 	SignIn(ctx context.Context, in SignInInput) (*Session, error)
 	// SignOut: POST /v1/auth/sign-out. Sign out
 	SignOut(ctx context.Context, in SignOutInput) (*SignedOut, error)
-	// ListCertificateScopes: GET /v1/certificate-scopes. List the client certificate scopes
-	ListCertificateScopes(ctx context.Context, in ListCertificateScopesInput) (*CertificateScopeList, error)
-	// CreateCertificateScope: POST /v1/certificate-scopes. Give a tenant a set of client certificate identities
-	CreateCertificateScope(ctx context.Context, in CreateCertificateScopeInput) (*CertificateScope, error)
-	// GetCertificateScope: GET /v1/certificate-scopes/{scope}. Read a client certificate scope
-	GetCertificateScope(ctx context.Context, in GetCertificateScopeInput) (*CertificateScope, error)
-	// UpdateCertificateScope: PATCH /v1/certificate-scopes/{scope}. Change the description of a client certificate scope, or disable or enable it
-	UpdateCertificateScope(ctx context.Context, in UpdateCertificateScopeInput) (*CertificateScope, error)
-	// DeleteCertificateScope: DELETE /v1/certificate-scopes/{scope}. Delete a client certificate scope that has no mappings
-	DeleteCertificateScope(ctx context.Context, in DeleteCertificateScopeInput) (*NoContent, error)
 	// ListKEKVersions: GET /v1/kek-versions. List the versions of the key-encryption key
 	ListKEKVersions(ctx context.Context, in ListKEKVersionsInput) (*KEKVersionList, error)
 	// GetMe: GET /v1/me. Who the caller is and what it may do
@@ -8687,16 +8439,6 @@ type Server interface {
 	GetAuditHead(ctx context.Context, in GetAuditHeadInput) (*AuditHead, error)
 	// GetCapability: GET /v1/tenants/{tenant}/capability. Say whether the tenant can call a provider and model now
 	GetCapability(ctx context.Context, in GetCapabilityInput) (*Capability, error)
-	// ListCertificateMappings: GET /v1/tenants/{tenant}/certificate-mappings. List the certificate mappings of a tenant
-	ListCertificateMappings(ctx context.Context, in ListCertificateMappingsInput) (*CertificateMappingList, error)
-	// CreateCertificateMapping: POST /v1/tenants/{tenant}/certificate-mappings. Let a certificate identity act as a service account
-	CreateCertificateMapping(ctx context.Context, in CreateCertificateMappingInput) (*CertificateMapping, error)
-	// GetCertificateMapping: GET /v1/tenants/{tenant}/certificate-mappings/{mapping}. Read a certificate mapping
-	GetCertificateMapping(ctx context.Context, in GetCertificateMappingInput) (*CertificateMapping, error)
-	// DeleteCertificateMapping: DELETE /v1/tenants/{tenant}/certificate-mappings/{mapping}. Delete a certificate mapping
-	DeleteCertificateMapping(ctx context.Context, in DeleteCertificateMappingInput) (*NoContent, error)
-	// ListTenantCertificateScopes: GET /v1/tenants/{tenant}/certificate-scopes. List the client certificate scopes of a tenant
-	ListTenantCertificateScopes(ctx context.Context, in ListTenantCertificateScopesInput) (*CertificateScopeList, error)
 	// ListCredentials: GET /v1/tenants/{tenant}/credentials. List the provider credentials of a tenant (metadata)
 	ListCredentials(ctx context.Context, in ListCredentialsInput) (*CredentialList, error)
 	// CreateCredential: POST /v1/tenants/{tenant}/credentials. Register a provider credential
@@ -9066,137 +8808,6 @@ func (h *handler) serve(op *Operation, w http.ResponseWriter, r *http.Request, p
 			return
 		}
 		writeJSON(w, 200, out)
-	case "listCertificateScopes":
-		var in ListCertificateScopesInput
-		q, err := parseQuery(r, "limit", "cursor", "sort", "tenant")
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		var errs []FieldError
-		in.Limit = 50
-		if v, ok := q["limit"]; ok {
-			n, err := strconv.Atoi(v)
-			if err != nil {
-				errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
-			} else {
-				in.Limit = n
-			}
-		}
-		if in.Limit < 1 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
-		}
-		if in.Limit > 200 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
-		}
-		if v, ok := q["cursor"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
-			}
-			in.Cursor = v
-		}
-		if in.Cursor != "" && runeCount(in.Cursor) < 1 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
-		}
-		if runeCount(in.Cursor) > 512 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
-		}
-		in.Sort = Sort("created_at")
-		if v, ok := q["sort"]; ok {
-			in.Sort = Sort(v)
-		}
-		if in.Sort != "" && !in.Sort.Valid() {
-			errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at"})
-		}
-		if v, ok := q["tenant"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "tenant", Message: "must not be empty"})
-			}
-			in.Tenant = v
-		}
-		if in.Tenant != "" && !re2.MatchString(in.Tenant) {
-			errs = append(errs, FieldError{Field: "tenant", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
-		}
-		if len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ListCertificateScopes(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "createCertificateScope":
-		var in CreateCertificateScopeInput
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		in.IdempotencyKey = r.Header.Get("Idempotency-Key")
-		in.Body.Enabled = true
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredCertificateScopeCreate, nestedCertificateScopeCreate, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.CreateCertificateScope(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 201, out)
-	case "getCertificateScope":
-		var in GetCertificateScopeInput
-		in.Scope = params["scope"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.GetCertificateScope(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "updateCertificateScope":
-		var in UpdateCertificateScopeInput
-		in.Scope = params["scope"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredCertificateScopeUpdate, nestedCertificateScopeUpdate, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.UpdateCertificateScope(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "deleteCertificateScope":
-		var in DeleteCertificateScopeInput
-		in.Scope = params["scope"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.DeleteCertificateScope(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		_ = out
-		writeNoContent(w)
 	case "listKEKVersions":
 		var in ListKEKVersionsInput
 		if _, err := parseQuery(r); err != nil {
@@ -9637,7 +9248,7 @@ func (h *handler) serve(op *Operation, w http.ResponseWriter, r *http.Request, p
 			}
 			in.Action = v
 		}
-		if in.Action != "" && !re28.MatchString(in.Action) {
+		if in.Action != "" && !re29.MatchString(in.Action) {
 			errs = append(errs, FieldError{Field: "action", Message: "must match ^[a-z_]+\\.([a-z_]+)?$"})
 		}
 		if v, ok := q["resource_type"]; ok {
@@ -9646,7 +9257,7 @@ func (h *handler) serve(op *Operation, w http.ResponseWriter, r *http.Request, p
 			}
 			in.ResourceType = v
 		}
-		if in.ResourceType != "" && !re29.MatchString(in.ResourceType) {
+		if in.ResourceType != "" && !re30.MatchString(in.ResourceType) {
 			errs = append(errs, FieldError{Field: "resource_type", Message: "must match ^[a-z_]{1,64}$"})
 		}
 		if v, ok := q["resource_id"]; ok {
@@ -9673,7 +9284,7 @@ func (h *handler) serve(op *Operation, w http.ResponseWriter, r *http.Request, p
 			}
 			in.ActorID = v
 		}
-		if in.ActorID != "" && !re30.MatchString(in.ActorID) {
+		if in.ActorID != "" && !re31.MatchString(in.ActorID) {
 			errs = append(errs, FieldError{Field: "actor_id", Message: "must match ^[A-Za-z0-9_-]{1,64}$"})
 		}
 		if v, ok := q["outcome"]; ok {
@@ -9688,7 +9299,7 @@ func (h *handler) serve(op *Operation, w http.ResponseWriter, r *http.Request, p
 			}
 			in.RequestID = v
 		}
-		if in.RequestID != "" && !re31.MatchString(in.RequestID) {
+		if in.RequestID != "" && !re32.MatchString(in.RequestID) {
 			errs = append(errs, FieldError{Field: "request_id", Message: "must match ^[0-9a-f]{32}$"})
 		}
 		if len(errs) > 0 {
@@ -9859,7 +9470,7 @@ func (h *handler) serve(op *Operation, w http.ResponseWriter, r *http.Request, p
 			}
 			in.Name = v
 		}
-		if in.Name != "" && !re8.MatchString(in.Name) {
+		if in.Name != "" && !re9.MatchString(in.Name) {
 			errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 		}
 		if v, ok := q["enabled"]; ok {
@@ -10970,7 +10581,7 @@ func (h *handler) serve(op *Operation, w http.ResponseWriter, r *http.Request, p
 			}
 			in.Name = v
 		}
-		if in.Name != "" && !re8.MatchString(in.Name) {
+		if in.Name != "" && !re9.MatchString(in.Name) {
 			errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 		}
 		if len(errs) > 0 {
@@ -11138,7 +10749,7 @@ func (h *handler) serve(op *Operation, w http.ResponseWriter, r *http.Request, p
 			}
 			in.Action = v
 		}
-		if in.Action != "" && !re28.MatchString(in.Action) {
+		if in.Action != "" && !re29.MatchString(in.Action) {
 			errs = append(errs, FieldError{Field: "action", Message: "must match ^[a-z_]+\\.([a-z_]+)?$"})
 		}
 		if v, ok := q["resource_type"]; ok {
@@ -11147,7 +10758,7 @@ func (h *handler) serve(op *Operation, w http.ResponseWriter, r *http.Request, p
 			}
 			in.ResourceType = v
 		}
-		if in.ResourceType != "" && !re29.MatchString(in.ResourceType) {
+		if in.ResourceType != "" && !re30.MatchString(in.ResourceType) {
 			errs = append(errs, FieldError{Field: "resource_type", Message: "must match ^[a-z_]{1,64}$"})
 		}
 		if v, ok := q["resource_id"]; ok {
@@ -11174,7 +10785,7 @@ func (h *handler) serve(op *Operation, w http.ResponseWriter, r *http.Request, p
 			}
 			in.ActorID = v
 		}
-		if in.ActorID != "" && !re30.MatchString(in.ActorID) {
+		if in.ActorID != "" && !re31.MatchString(in.ActorID) {
 			errs = append(errs, FieldError{Field: "actor_id", Message: "must match ^[A-Za-z0-9_-]{1,64}$"})
 		}
 		if v, ok := q["outcome"]; ok {
@@ -11189,7 +10800,7 @@ func (h *handler) serve(op *Operation, w http.ResponseWriter, r *http.Request, p
 			}
 			in.RequestID = v
 		}
-		if in.RequestID != "" && !re31.MatchString(in.RequestID) {
+		if in.RequestID != "" && !re32.MatchString(in.RequestID) {
 			errs = append(errs, FieldError{Field: "request_id", Message: "must match ^[0-9a-f]{32}$"})
 		}
 		if v, ok := q["support_action_id"]; ok {
@@ -11297,193 +10908,6 @@ func (h *handler) serve(op *Operation, w http.ResponseWriter, r *http.Request, p
 			return
 		}
 		out, err := h.server.GetCapability(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "listCertificateMappings":
-		var in ListCertificateMappingsInput
-		in.Tenant = params["tenant"]
-		q, err := parseQuery(r, "limit", "cursor", "sort", "scope", "service_account", "identity")
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		var errs []FieldError
-		in.Limit = 50
-		if v, ok := q["limit"]; ok {
-			n, err := strconv.Atoi(v)
-			if err != nil {
-				errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
-			} else {
-				in.Limit = n
-			}
-		}
-		if in.Limit < 1 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
-		}
-		if in.Limit > 200 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
-		}
-		if v, ok := q["cursor"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
-			}
-			in.Cursor = v
-		}
-		if in.Cursor != "" && runeCount(in.Cursor) < 1 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
-		}
-		if runeCount(in.Cursor) > 512 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
-		}
-		in.Sort = Sort("created_at")
-		if v, ok := q["sort"]; ok {
-			in.Sort = Sort(v)
-		}
-		if in.Sort != "" && !in.Sort.Valid() {
-			errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at"})
-		}
-		if v, ok := q["scope"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "scope", Message: "must not be empty"})
-			}
-			in.Scope = v
-		}
-		if in.Scope != "" && !re2.MatchString(in.Scope) {
-			errs = append(errs, FieldError{Field: "scope", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
-		}
-		if v, ok := q["service_account"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "service_account", Message: "must not be empty"})
-			}
-			in.ServiceAccount = v
-		}
-		if in.ServiceAccount != "" && !re2.MatchString(in.ServiceAccount) {
-			errs = append(errs, FieldError{Field: "service_account", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
-		}
-		if v, ok := q["identity"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "identity", Message: "must not be empty"})
-			}
-			in.Identity = v
-		}
-		if in.Identity != "" && runeCount(in.Identity) < 1 {
-			errs = append(errs, FieldError{Field: "identity", Message: "length must be at least 1"})
-		}
-		if runeCount(in.Identity) > 2048 {
-			errs = append(errs, FieldError{Field: "identity", Message: "length must be at most 2048"})
-		}
-		if len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ListCertificateMappings(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "createCertificateMapping":
-		var in CreateCertificateMappingInput
-		in.Tenant = params["tenant"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		in.IdempotencyKey = r.Header.Get("Idempotency-Key")
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredCertificateMappingCreate, nestedCertificateMappingCreate, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.CreateCertificateMapping(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 201, out)
-	case "getCertificateMapping":
-		var in GetCertificateMappingInput
-		in.Tenant = params["tenant"]
-		in.Mapping = params["mapping"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.GetCertificateMapping(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "deleteCertificateMapping":
-		var in DeleteCertificateMappingInput
-		in.Tenant = params["tenant"]
-		in.Mapping = params["mapping"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.DeleteCertificateMapping(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		_ = out
-		writeNoContent(w)
-	case "listTenantCertificateScopes":
-		var in ListTenantCertificateScopesInput
-		in.Tenant = params["tenant"]
-		q, err := parseQuery(r, "limit", "cursor", "sort")
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		var errs []FieldError
-		in.Limit = 50
-		if v, ok := q["limit"]; ok {
-			n, err := strconv.Atoi(v)
-			if err != nil {
-				errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
-			} else {
-				in.Limit = n
-			}
-		}
-		if in.Limit < 1 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
-		}
-		if in.Limit > 200 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
-		}
-		if v, ok := q["cursor"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
-			}
-			in.Cursor = v
-		}
-		if in.Cursor != "" && runeCount(in.Cursor) < 1 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
-		}
-		if runeCount(in.Cursor) > 512 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
-		}
-		in.Sort = Sort("created_at")
-		if v, ok := q["sort"]; ok {
-			in.Sort = Sort(v)
-		}
-		if in.Sort != "" && !in.Sort.Valid() {
-			errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at"})
-		}
-		if len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ListTenantCertificateScopes(r.Context(), in)
 		if err != nil {
 			h.fail(w, r, op, err)
 			return
@@ -12455,7 +11879,7 @@ func (h *handler) serve(op *Operation, w http.ResponseWriter, r *http.Request, p
 			}
 			in.Username = v
 		}
-		if in.Username != "" && !re13.MatchString(in.Username) {
+		if in.Username != "" && !re14.MatchString(in.Username) {
 			errs = append(errs, FieldError{Field: "username", Message: "must match ^[a-z0-9][a-z0-9._@+-]{1,62}[a-z0-9]$"})
 		}
 		if len(errs) > 0 {
@@ -13314,7 +12738,7 @@ func (h *handler) serve(op *Operation, w http.ResponseWriter, r *http.Request, p
 			}
 			in.Name = v
 		}
-		if in.Name != "" && !re8.MatchString(in.Name) {
+		if in.Name != "" && !re9.MatchString(in.Name) {
 			errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 		}
 		if len(errs) > 0 {
@@ -13765,7 +13189,7 @@ func (h *handler) serve(op *Operation, w http.ResponseWriter, r *http.Request, p
 			}
 			in.Name = v
 		}
-		if in.Name != "" && !re8.MatchString(in.Name) {
+		if in.Name != "" && !re9.MatchString(in.Name) {
 			errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 		}
 		if v, ok := q["enabled"]; ok {
@@ -14035,7 +13459,7 @@ func (h *handler) serve(op *Operation, w http.ResponseWriter, r *http.Request, p
 			}
 			in.GroupBy = v
 		}
-		if in.GroupBy != "" && !re32.MatchString(in.GroupBy) {
+		if in.GroupBy != "" && !re33.MatchString(in.GroupBy) {
 			errs = append(errs, FieldError{Field: "group_by", Message: "must match ^(provider|model|caller|key)(,(provider|model|caller|key)){0,3}$"})
 		}
 		if v, ok := q["provider"]; ok {
@@ -14246,7 +13670,7 @@ func (h *handler) serve(op *Operation, w http.ResponseWriter, r *http.Request, p
 			}
 			in.Username = v
 		}
-		if in.Username != "" && !re13.MatchString(in.Username) {
+		if in.Username != "" && !re14.MatchString(in.Username) {
 			errs = append(errs, FieldError{Field: "username", Message: "must match ^[a-z0-9][a-z0-9._@+-]{1,62}[a-z0-9]$"})
 		}
 		if len(errs) > 0 {
@@ -14513,72 +13937,6 @@ func (c *Client) SignOut(ctx context.Context, in SignOutInput) (*SignedOut, erro
 	q := url.Values{}
 	var out SignedOut
 	if err := c.do(ctx, "POST", "/v1/auth/sign-out", q, nil, 200, &out, nil); err != nil {
-		return nil, err
-	}
-	return &out, nil
-}
-
-// ListCertificateScopes calls GET /v1/certificate-scopes. List the client certificate scopes
-func (c *Client) ListCertificateScopes(ctx context.Context, in ListCertificateScopesInput) (*CertificateScopeList, error) {
-	q := url.Values{}
-	if in.Limit != 0 {
-		q.Set("limit", strconv.Itoa(in.Limit))
-	}
-	if in.Cursor != "" {
-		q.Set("cursor", string(in.Cursor))
-	}
-	if in.Sort != "" {
-		q.Set("sort", string(in.Sort))
-	}
-	if in.Tenant != "" {
-		q.Set("tenant", string(in.Tenant))
-	}
-	var out CertificateScopeList
-	if err := c.do(ctx, "GET", "/v1/certificate-scopes", q, nil, 200, &out, nil); err != nil {
-		return nil, err
-	}
-	return &out, nil
-}
-
-// CreateCertificateScope calls POST /v1/certificate-scopes. Give a tenant a set of client certificate identities
-func (c *Client) CreateCertificateScope(ctx context.Context, in CreateCertificateScopeInput) (*CertificateScope, error) {
-	q := url.Values{}
-	var hdr map[string]string
-	if in.IdempotencyKey != "" {
-		hdr = map[string]string{"Idempotency-Key": in.IdempotencyKey}
-	}
-	var out CertificateScope
-	if err := c.do(ctx, "POST", "/v1/certificate-scopes", q, &in.Body, 201, &out, hdr); err != nil {
-		return nil, err
-	}
-	return &out, nil
-}
-
-// GetCertificateScope calls GET /v1/certificate-scopes/{scope}. Read a client certificate scope
-func (c *Client) GetCertificateScope(ctx context.Context, in GetCertificateScopeInput) (*CertificateScope, error) {
-	q := url.Values{}
-	var out CertificateScope
-	if err := c.do(ctx, "GET", "/v1/certificate-scopes/"+url.PathEscape(in.Scope)+"", q, nil, 200, &out, nil); err != nil {
-		return nil, err
-	}
-	return &out, nil
-}
-
-// UpdateCertificateScope calls PATCH /v1/certificate-scopes/{scope}. Change the description of a client certificate scope, or disable or enable it
-func (c *Client) UpdateCertificateScope(ctx context.Context, in UpdateCertificateScopeInput) (*CertificateScope, error) {
-	q := url.Values{}
-	var out CertificateScope
-	if err := c.do(ctx, "PATCH", "/v1/certificate-scopes/"+url.PathEscape(in.Scope)+"", q, &in.Body, 200, &out, nil); err != nil {
-		return nil, err
-	}
-	return &out, nil
-}
-
-// DeleteCertificateScope calls DELETE /v1/certificate-scopes/{scope}. Delete a client certificate scope that has no mappings
-func (c *Client) DeleteCertificateScope(ctx context.Context, in DeleteCertificateScopeInput) (*NoContent, error) {
-	q := url.Values{}
-	var out NoContent
-	if err := c.do(ctx, "DELETE", "/v1/certificate-scopes/"+url.PathEscape(in.Scope)+"", q, nil, 204, &out, nil); err != nil {
 		return nil, err
 	}
 	return &out, nil
@@ -15549,87 +14907,6 @@ func (c *Client) GetCapability(ctx context.Context, in GetCapabilityInput) (*Cap
 	}
 	var out Capability
 	if err := c.do(ctx, "GET", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/capability", q, nil, 200, &out, nil); err != nil {
-		return nil, err
-	}
-	return &out, nil
-}
-
-// ListCertificateMappings calls GET /v1/tenants/{tenant}/certificate-mappings. List the certificate mappings of a tenant
-func (c *Client) ListCertificateMappings(ctx context.Context, in ListCertificateMappingsInput) (*CertificateMappingList, error) {
-	q := url.Values{}
-	if in.Limit != 0 {
-		q.Set("limit", strconv.Itoa(in.Limit))
-	}
-	if in.Cursor != "" {
-		q.Set("cursor", string(in.Cursor))
-	}
-	if in.Sort != "" {
-		q.Set("sort", string(in.Sort))
-	}
-	if in.Scope != "" {
-		q.Set("scope", string(in.Scope))
-	}
-	if in.ServiceAccount != "" {
-		q.Set("service_account", string(in.ServiceAccount))
-	}
-	if in.Identity != "" {
-		q.Set("identity", string(in.Identity))
-	}
-	var out CertificateMappingList
-	if err := c.do(ctx, "GET", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/certificate-mappings", q, nil, 200, &out, nil); err != nil {
-		return nil, err
-	}
-	return &out, nil
-}
-
-// CreateCertificateMapping calls POST /v1/tenants/{tenant}/certificate-mappings. Let a certificate identity act as a service account
-func (c *Client) CreateCertificateMapping(ctx context.Context, in CreateCertificateMappingInput) (*CertificateMapping, error) {
-	q := url.Values{}
-	var hdr map[string]string
-	if in.IdempotencyKey != "" {
-		hdr = map[string]string{"Idempotency-Key": in.IdempotencyKey}
-	}
-	var out CertificateMapping
-	if err := c.do(ctx, "POST", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/certificate-mappings", q, &in.Body, 201, &out, hdr); err != nil {
-		return nil, err
-	}
-	return &out, nil
-}
-
-// GetCertificateMapping calls GET /v1/tenants/{tenant}/certificate-mappings/{mapping}. Read a certificate mapping
-func (c *Client) GetCertificateMapping(ctx context.Context, in GetCertificateMappingInput) (*CertificateMapping, error) {
-	q := url.Values{}
-	var out CertificateMapping
-	if err := c.do(ctx, "GET", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/certificate-mappings/"+url.PathEscape(in.Mapping)+"", q, nil, 200, &out, nil); err != nil {
-		return nil, err
-	}
-	return &out, nil
-}
-
-// DeleteCertificateMapping calls DELETE /v1/tenants/{tenant}/certificate-mappings/{mapping}. Delete a certificate mapping
-func (c *Client) DeleteCertificateMapping(ctx context.Context, in DeleteCertificateMappingInput) (*NoContent, error) {
-	q := url.Values{}
-	var out NoContent
-	if err := c.do(ctx, "DELETE", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/certificate-mappings/"+url.PathEscape(in.Mapping)+"", q, nil, 204, &out, nil); err != nil {
-		return nil, err
-	}
-	return &out, nil
-}
-
-// ListTenantCertificateScopes calls GET /v1/tenants/{tenant}/certificate-scopes. List the client certificate scopes of a tenant
-func (c *Client) ListTenantCertificateScopes(ctx context.Context, in ListTenantCertificateScopesInput) (*CertificateScopeList, error) {
-	q := url.Values{}
-	if in.Limit != 0 {
-		q.Set("limit", strconv.Itoa(in.Limit))
-	}
-	if in.Cursor != "" {
-		q.Set("cursor", string(in.Cursor))
-	}
-	if in.Sort != "" {
-		q.Set("sort", string(in.Sort))
-	}
-	var out CertificateScopeList
-	if err := c.do(ctx, "GET", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/certificate-scopes", q, nil, 200, &out, nil); err != nil {
 		return nil, err
 	}
 	return &out, nil

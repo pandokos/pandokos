@@ -57,6 +57,12 @@ func (c Claims) With(name string, value any) Claims {
 	return out
 }
 
+// WithConfirmation returns a copy of c with the confirmation claim of RFC 8705: cnf is an object whose member
+// x5t#S256 is thumbprint (the unpadded base64url of the SHA-256 of a client certificate; testcert.Thumbprint).
+func (c Claims) WithConfirmation(thumbprint string) Claims {
+	return c.With("cnf", map[string]any{"x5t#S256": thumbprint})
+}
+
 // Without returns a copy of c without the members.
 func (c Claims) Without(names ...string) Claims {
 	out := Claims{}

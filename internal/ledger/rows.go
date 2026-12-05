@@ -13,6 +13,7 @@ type row struct {
 	RequestID             string            `json:"request_id"`
 	TraceID               string            `json:"trace_id"`
 	PrincipalKind         string            `json:"principal_kind"`
+	CertificateBound      *bool             `json:"certificate_bound"`
 	PrincipalID           string            `json:"principal_id"`
 	KeyID                 string            `json:"key_id"`
 	CredentialID          *string           `json:"credential_id"`
@@ -78,7 +79,7 @@ func rowOf(r *usage.Record) row {
 		ID:        r.ID,
 		StartedAt: r.StartedAt.UTC().Format("2006-01-02T15:04:05.000000Z07:00"),
 		RequestID: r.RequestID, TraceID: r.TraceID,
-		PrincipalKind: r.PrincipalKind, PrincipalID: r.PrincipalID, KeyID: r.KeyID,
+		PrincipalKind: r.PrincipalKind, PrincipalID: r.PrincipalID, KeyID: r.KeyID, CertificateBound: r.CertificateBound,
 		CredentialID: strOrNil(r.CredentialID),
 		Provider:     r.Provider, APIFamily: r.APIFamily, Operation: r.Operation,
 		Endpoint: r.Endpoint, Model: r.Model, ModelID: strOrNil(r.ModelID), UpstreamModel: r.UpstreamModel,

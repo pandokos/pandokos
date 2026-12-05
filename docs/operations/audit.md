@@ -137,9 +137,10 @@ at the source, `tenant.move_in` at the destination. The re-wrap of the data keys
 its digest, so the rows of the two moves carry both: `manifest_sha256`, the manifest they read, and
 `source_manifest_sha256`, the manifest as it was exported, which is the `manifest_sha256` of `tenant.export_for_move`.
 Match the logs of the two cells by `source_manifest_sha256` (`tenant.move_in` writes it in the tenant's own log too). After the release the source holds no row of the tenant's log; the
-rows it wrote after the export are in the bundle's `tail`. Certificate mappings and the failures of a certificate that
-reached a tenant are in the tenant's log too (`certificate_mapping.create`, `certificate_mapping.delete`, `auth.failure`
-on `certificate_scope`), and the scopes in the platform's log ([mutual TLS guide](mutual-tls.md)).
+rows it wrote after the export are in the bundle's `tail`. The failures of a certificate-bound token (`auth.failure` on `token_issuer`, with the
+reason, the listener and the subject, never anything of the certificate) are in the tenant's log, and a change of the
+flag or of the authorities of an issuer is in the log of its owner: `token_issuer.update` with the member names and the
+SHA-256 fingerprints of the authorities ([certificate-bound tokens guide](certificate-bound-tokens.md)).
 
 ## 7. Anchoring the head elsewhere
 

@@ -92,28 +92,39 @@ func principalKind(p *authz.Principal) string {
 	return "service_account"
 }
 
+// certificateBound is the certificate_bound of the usage record: whether the token of the request was bound to
+// the certificate of its connection, for a request authenticated by a token; nil for a key.
+func certificateBound(p *authz.Principal) *bool {
+	if p.IssuerID == "" {
+		return nil
+	}
+	bound := p.CertificateBound
+	return &bound
+}
+
 // recordOf builds the usage record of an admitted request: what was measured, never content.
 func (h *Handler) recordOf(st *reqState, logOutcome string) usage.Record {
 	p := st.principal
 	r := usage.Record{
-		ID:            st.recordID,
-		TenantID:      p.TenantID,
-		StartedAt:     st.start.UTC(),
-		RequestID:     st.id,
-		TraceID:       st.traceID,
-		PrincipalKind: principalKind(p),
-		PrincipalID:   p.ID,
-		KeyID:         p.KeyID,
-		Provider:      st.provider,
-		APIFamily:     st.family,
-		Operation:     st.op.Name,
-		Outcome:       outcomeOf(st, logOutcome),
-		ErrorCode:     string(st.errCode),
-		InputSource:   usage.SourceNone,
-		OutputSource:  usage.SourceNone,
-		CostStatus:    "none",
-		LimitState:    string(st.limitState),
-		Metadata:      st.metadata,
+		ID:               st.recordID,
+		TenantID:         p.TenantID,
+		StartedAt:        st.start.UTC(),
+		RequestID:        st.id,
+		TraceID:          st.traceID,
+		PrincipalKind:    principalKind(p),
+		PrincipalID:      p.ID,
+		KeyID:            p.KeyID,
+		CertificateBound: certificateBound(p),
+		Provider:         st.provider,
+		APIFamily:        st.family,
+		Operation:        st.op.Name,
+		Outcome:          outcomeOf(st, logOutcome),
+		ErrorCode:        string(st.errCode),
+		InputSource:      usage.SourceNone,
+		OutputSource:     usage.SourceNone,
+		CostStatus:       "none",
+		LimitState:       string(st.limitState),
+		Metadata:         st.metadata,
 
 		MetadataDropped: st.metadataDropped,
 	}
@@ -204,7 +215,7 @@ func (st *reqState) minimalRecord() usage.Record {
 	}
 	return usage.Record{
 		ID: id, TenantID: p.TenantID, StartedAt: st.start.UTC(), RequestID: st.id, TraceID: st.traceID,
-		PrincipalKind: principalKind(p), PrincipalID: p.ID, KeyID: p.KeyID,
+		PrincipalKind: principalKind(p), PrincipalID: p.ID, KeyID: p.KeyID, CertificateBound: certificateBound(p),
 		Provider: st.provider, APIFamily: st.family, Operation: st.op.Name,
 		Outcome: usage.OutcomeInternalError, ErrorCode: string(family.CodeInternal),
 		InputSource: usage.SourceNone, OutputSource: usage.SourceNone, CostStatus: "none",

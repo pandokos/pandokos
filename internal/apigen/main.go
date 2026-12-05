@@ -357,8 +357,8 @@ func (g *generator) fieldOf(s *schema, required bool) (field, error) {
 		return field{}, err
 	}
 	f := field{s: t, nullable: t.Type.Nullable}
-	if f.nullable && (name != "" || t.Type.Name != "string") {
-		return f, errors.New(`only an inline string can be nullable`)
+	if f.nullable && (name != "" || (t.Type.Name != "string" && t.Type.Name != "boolean")) {
+		return f, errors.New(`only an inline string or boolean can be nullable`)
 	}
 	switch {
 	case t.Type.Name == "object" && t.RawJSON:
@@ -404,6 +404,9 @@ func (g *generator) fieldOf(s *schema, required bool) (field, error) {
 		f.kind, f.goType = "int", "int"
 	case t.Type.Name == "boolean":
 		f.kind, f.goType = "bool", "bool"
+		if f.nullable {
+			f.goType = "Nullable[bool]" // a response leaves it out when it has no value (usage_record.certificate_bound)
+		}
 	case t.Type.Name == "array":
 		it, itName, err := g.resolve(t.Items)
 		if err != nil {

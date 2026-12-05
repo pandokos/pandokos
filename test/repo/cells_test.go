@@ -244,23 +244,29 @@ func TestBridgeReference(t *testing.T) {
 	}
 }
 
-// proofsOfSprint83 are the rows of the security model that sprint 8.3 adds and, for each, the tests of this sprint
-// that the row's Proof must include.
-var proofsOfSprint83 = map[string][]string{
-	"TB-11": {"server.TestClientCertificateHandshake"},
-	"TM-71": {"store.TestCertificateScopeOverlap", "admin.TestCertificateMappings"},
-	"TM-72": {"gateway.TestCredentialSelection"},
-	"TM-73": {"gateway.TestCredentialSelection"},
+// proofsOfSprint84 are the rows of the security model that sprints 8.3 and 8.4 add or rewrite and, for each, the
+// tests that the row's Proof must include (sprint 8.4 changes the proofs of TB-11, TM-71 to TM-73 and TM-80 and adds
+// TM-81 to TM-85).
+var proofsOfSprint84 = map[string][]string{
+	"TB-11": {"server.TestClientCertificateRequested", "gateway.TestPeerCertificates"},
+	"TM-71": {"authn.TestTokenBinding"},
+	"TM-72": {"gateway.TestPeerCertificates"},
+	"TM-73": {"gateway.TestPeerCertificates"},
 	"TM-74": {"main.TestPinnedStartRefusesOtherTenants", "main.TestPinCheckWhileRunning", "cells.TestSiloRejectsAnotherTenantsCredential"},
 	"TM-75": {"tenantmove.TestExportHoldsOnlyTheTenant", "cells.TestMoveCanary"},
 	"TM-76": {"tenantmove.TestExportRefusals", "main.TestTenantMoveCommand"},
 	"TM-77": {"tenantmove.TestRelease"},
 	"TM-78": {"tenantmove.TestRewrap"},
 	"TM-79": {"tenantmove.TestImportPreflight"},
-	"TM-80": {"authn.TestCertificateAuthentication", "topology.TestCertificateRevocationAcrossProcesses"},
+	"TM-80": {"authn.TestTokenBinding"},
+	"TM-81": {"authn.TestTokenBinding", "authn.TestBoundTokenWithoutConnection", "e2e.TestCertificateBoundToken"},
+	"TM-82": {"authn.TestConfirmationClaim", "authn.TestTokenBinding"},
+	"TM-83": {"idp.TestKeycloakCertificateBoundToken"},
+	"TM-84": {"authn.TestVerifyClientCertificate"},
+	"TM-85": {"admin.TestIssuerCertificateBinding"},
 }
 
-// TestThreatModelRows is T-R120 (sprint 8.3): the security model has TB-11 and TM-71 to TM-80, each with code and
+// TestThreatModelRows is T-R120 (sprint 8.3, changed by sprint 8.4): the security model has TB-11 and TM-71 to TM-85, each with code and
 // tests that exist (T-R89 checks all rows; this one checks that these are there and rest on the tests of the
 // sprint), and says in prose that the certificate path is the sender-constrained one.
 func TestThreatModelRows(t *testing.T) {
@@ -272,7 +278,7 @@ func TestThreatModelRows(t *testing.T) {
 		}
 	}
 	tests := testFunctions(t)
-	for id, want := range proofsOfSprint83 {
+	for id, want := range proofsOfSprint84 {
 		r, ok := rows[id]
 		if !ok {
 			t.Errorf("the security model has no row %s", id)

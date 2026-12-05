@@ -158,6 +158,8 @@ wait for it to be enabled again.
   through the platform administrator's hands; the tenant can issue a new key and revoke it, and
   both acts are in its audit log.
 - A bearer key that is seen can be replayed until it is revoked or expires. Serve both listeners
-  with TLS, or terminate TLS in front of them ([TLS](tls.md)).
+  with TLS, or terminate TLS in front of them ([TLS](tls.md)). A key is a bearer credential and is never bound to a
+  certificate: the sender-constrained mechanism is a token bound to a client certificate
+  ([certificate-bound tokens](certificate-bound-tokens.md)).
 - Platform administrators have no permission inside a tenant. A tenant that loses its last
   `tenant-admin` key is recovered by a platform administrator under a support action ([roles guide](roles.md#7-recovering-a-tenant-that-lost-its-administrators)).

@@ -4,7 +4,7 @@
 - Requirements: [docs/requirements](../docs/requirements/README.md) · Architecture:
   [docs/architecture](../docs/architecture/overview.md)
 
-Ten epics, thirty sprints, five releases. Epic numbers are identifiers, not an order, and
+Ten epics, thirty-one sprints, five releases. Epic numbers are identifiers, not an order, and
 numbers 7 and 11 are not used. Sprints are ordered; an epic can start when the epics it depends on
 are done, unless noted.
 
@@ -18,8 +18,8 @@ A release is the tag `vMAJOR.MINOR.PATCH` on the commit of `main` that met its a
 | **v0.1.0** | Core BYOK | 1, 2, 3 and sprint 4.1 | 9 | 9 done |
 | **v0.2.0** | Governance | 5, rest of 4, and 6 without sprint 6.4 | 9 | 9 done |
 | **v0.3.0** | Ready to operate | sprint 6.4, 12 | 4 | 4 done |
-| **v0.4.0** | Scale-out and providers | 8 without sprint 8.3, 9 | 4 | |
-| **v1.0.0** | Hardening | 10, sprint 8.3 | 4 | |
+| **v0.4.0** | Scale-out and providers | 8, 9 | 6 | |
+| **v1.0.0** | Hardening | 10 | 3 | |
 
 ```mermaid
 flowchart LR
@@ -42,7 +42,6 @@ flowchart LR
     E8 --> V04((v0.4.0))
     E9 --> V04
     V04 --> E10[10 Hardening]
-    V04 -. sprint 8.3 .-> V10
     E10 --> V10((v1.0.0))
 ```
 
@@ -87,6 +86,8 @@ flowchart LR
 | **8** | **[Scale-out and deployment](epics/08-scale-out/epic.md)** | | |
 | 8.1 | Shared counters | Valkey counter store; replicas behind a load balancer in Compose (HAProxy and Traefik); consistency tests; [replicas guide](../docs/operations/replicas.md) | done |
 | 8.2 | Kubernetes and split roles | Helm chart; gateway, admin and worker as separate deployments; the mechanism of rolling minor upgrades and the rolling traffic test; which role loads period counters from the ledger and which folds and sweeps; [Kubernetes guide](../docs/operations/kubernetes.md) | done |
+| 8.3 | Cells and mutual TLS | Pinned silo cell; bridge routing guide; tenant move procedure; [cells guide](../docs/operations/cells.md), [move guide](../docs/operations/tenant-move.md) | done |
+| 8.4 | Certificate-bound tokens | Tokens of trusted issuers bound to the caller's client certificate (RFC 8705), with certificate authorities per issuer; the certificate credential of 8.3 removed; [guide](../docs/operations/certificate-bound-tokens.md) | done |
 | **9** | **[More providers](epics/09-more-providers/epic.md)** | | |
 | 9.1 | Gemini | The Gemini family and the unified OpenAI-compatible endpoint | |
 | 9.2 | Azure OpenAI | The Azure variant and tenant-supplied endpoints under host patterns | |
@@ -94,16 +95,14 @@ flowchart LR
 | **10** | **[Hardening](epics/10-hardening/epic.md)** | | |
 | 10.1 | Performance and resilience | Load tests against the targets; failure injection for every dependency; published figures | |
 | 10.2 | Independent security assessment | Independent assessment and fixes; authentication-strength checks | |
-| 8.3 | Cells and mutual TLS | Pinned silo cell; bridge routing guide; tenant move procedure; client certificates; [cells guide](../docs/operations/cells.md), [move guide](../docs/operations/tenant-move.md), [mutual TLS guide](../docs/operations/mutual-tls.md) | done |
 | 10.3 | Documentation and 1.0 | Complete documentation, release | |
 
 ## After 1.0
 
 Not planned in detail: Bedrock, Vertex AI and Cohere; batch and file endpoints; identity providers
-configured per tenant for interactive sign-in; a Kubernetes operator for cells; certificate-bound
-tokens; sealing credentials with public keys; limit rules scoped to a pinned provider credential
-(issue #32); time-boxed budget exceptions (issue #31); limits and usage per end user from a verified
-token claim (issue #36).
+configured per tenant for interactive sign-in; a Kubernetes operator for cells; sealing credentials
+with public keys; limit rules scoped to a pinned provider credential (issue #32); time-boxed budget
+exceptions (issue #31); limits and usage per end user from a verified token claim (issue #36).
 
 ## What can change this plan
 

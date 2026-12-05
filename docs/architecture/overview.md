@@ -129,8 +129,9 @@ flowchart TB
 ```
 
 - **authn** turns a credential into a *principal*: tenant, identity, roles, scopes, constraints.
-  Three mechanisms produce the same principal: virtual keys, tokens from trusted issuers, and
-  (later) client certificates ([ADR 0005](../adr/0005-data-plane-authentication.md)). The
+  Two mechanisms produce the same principal: virtual keys and tokens from trusted issuers, and a token can be
+  bound to the client certificate of its connection ([ADR 0005](../adr/0005-data-plane-authentication.md),
+  [ADR 0087](../adr/0087-certificate-bound-tokens-and-certificate-authorities-per-issuer.md)). The
   **administration plane** has four authenticators: platform and virtual keys, tokens of trusted
   issuers when `tokens.admin_listener` is on (service accounts only), and, for people, the session
   cookie (`internal/session`, `internal/account`, `internal/oidc`; the principal of a session is built
@@ -340,11 +341,12 @@ verbatim, re-wraps its data keys from one key-encryption key to the other and pr
 released ([ADR 0085](../adr/0085-moving-a-tenant-between-cells.md), [move guide](../operations/tenant-move.md)).
 Pandokos does not create or scale cells; the operator's tooling does.
 
-**Authentication in a cell.** The inference listener accepts, behind the same principal, a virtual key, a token of a
-trusted issuer and, when `listeners.inference.tls.client_ca_file` is set, a client certificate whose identity a
-platform scope gives to one tenant and a tenant mapping gives to one service account. An explicit credential always
-wins, and no header is read as a certificate ([mutual TLS guide](../operations/mutual-tls.md),
-[ADR 0086](../adr/0086-mutual-tls-authorities-certificate-scopes-and-mappings.md)).
+**Authentication in a cell.** The inference listener accepts, behind the same principal, a virtual key or a token of a
+trusted issuer. When `listeners.inference.tls.request_client_certificate` is set it also asks for a client
+certificate, which is never a credential: it is checked only for a token bound to it, against the authorities of
+that token's issuer, and no header is read as a certificate ([certificate-bound tokens
+guide](../operations/certificate-bound-tokens.md),
+[ADR 0087](../adr/0087-certificate-bound-tokens-and-certificate-authorities-per-issuer.md)).
 
 ## 9. Failure behaviour
 

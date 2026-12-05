@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
@@ -276,9 +277,9 @@ type orderAuth struct {
 	n     atomic.Int64
 }
 
-func (a *orderAuth) Authenticate(ctx context.Context, presented string) (authz.Principal, error) {
+func (a *orderAuth) Authenticate(ctx context.Context, presented string, peer []*x509.Certificate) (authz.Principal, error) {
 	a.n.Add(1)
-	return a.inner.Authenticate(ctx, presented)
+	return a.inner.Authenticate(ctx, presented, peer)
 }
 
 // TestPipelineOrder is T-426: a refusal at a step stops every later step.

@@ -30,7 +30,7 @@ Kinds: `H` histogram, `C` counter, `G` gauge, `OC` counter read at collection. A
 | `pandokos.ledger.buffer.usage` | M14 | G | `{record}` | `pandokos.ledger.state` | `pandokos_ledger_buffer_usage` | Read at collection: slots of the buffer in use and queued. |
 | `pandokos.ledger.buffer.limit` | M15 | G | `{record}` | none | `pandokos_ledger_buffer_limit` | Read at collection: the size of the buffer (`ledger.buffer_size`). |
 | `pandokos.egress.blocked` | M16 | OC | `{connection}` | `pandokos.egress.reason` | `pandokos_egress_blocked_total` | Read at collection: connections and URLs the egress guard refused. |
-| `pandokos.authn.attempts` | M17 | OC | `{attempt}` | `pandokos.listener`, `pandokos.authn.kind`, `pandokos.authn.result`, `pandokos.authn.reason`? | `pandokos_authn_attempts_total` | Read at collection: authentication attempts by listener, credential kind, result and failure reason. |
+| `pandokos.authn.attempts` | M17 | OC | `{attempt}` | `pandokos.listener`, `pandokos.authn.kind`, `pandokos.authn.result`, `pandokos.authn.reason`?, `pandokos.authn.binding`? | `pandokos_authn_attempts_total` | Read at collection: authentication attempts by listener, credential kind, result and failure reason; an accepted token also carries `pandokos.authn.binding`, whether it was bound to a client certificate (`certificate`) or not (`none`), so that the share of unbound tokens can be read before a registration is made to require binding. Nothing else about a certificate is exported. |
 | `pandokos.jwks.fetches` | M18 | OC | `{fetch}` | `pandokos.jwks.document`, `pandokos.result` | `pandokos_jwks_fetches_total` | Read at collection: fetches of the keys and the metadata of token issuers. `ok` or a failure class. |
 | `pandokos.jwks.sources` | M19 | G | `{source}` | `pandokos.jwks.state` | `pandokos_jwks_sources` | Read at collection: issuer key sources by state. |
 | `pandokos.jwks.staleness` | M20 | G | `s` | none | `pandokos_jwks_staleness_seconds` | Read at collection: the age of the oldest last success among stale sources; 0 when none is stale. |
@@ -159,9 +159,10 @@ The duration of the HTTP server uses the boundaries of the GenAI durations, not 
 | `pandokos.ledger.state` | `in_use`, `queued` |
 | `pandokos.egress.reason` | `not_tcp`, `unparsable`, `forbidden_address`, `private_address`, `scheme`, `user_info` |
 | `pandokos.listener` | `inference`, `admin` |
-| `pandokos.authn.kind` | `key`, `token`, `certificate`, `unknown` |
+| `pandokos.authn.kind` | `key`, `token`, `unknown` |
 | `pandokos.authn.result` | `ok`, `failed`, `unavailable` |
-| `pandokos.authn.reason` | `malformed`, `kind_not_accepted`, `unknown_key`, `wrong_secret`, `revoked`, `expired`, `service_account_disabled`, `service_account_not_valid`, `algorithm_not_allowed`, `unknown_signing_key`, `bad_signature`, `issuer_mismatch`, `wrong_audience`, `not_yet_valid`, `lifetime_too_long`, `issuer_disabled`, `required_claim_missing`, `subject_missing`, `tenant_claim_missing`, `unknown_issuer`, `ambiguous_audience`, `tenant_not_listed`, `subject_not_mapped`, `tenant_not_pinned`, `certificate_expired`, `ambiguous_identity`, `identity_not_acceptable`, `no_identity`, `scope_unknown`, `identity_not_mapped`, `no_certificate` |
+| `pandokos.authn.binding` | `certificate`, `none` |
+| `pandokos.authn.reason` | `malformed`, `kind_not_accepted`, `unknown_key`, `wrong_secret`, `revoked`, `expired`, `service_account_disabled`, `service_account_not_valid`, `algorithm_not_allowed`, `unknown_signing_key`, `bad_signature`, `issuer_mismatch`, `wrong_audience`, `not_yet_valid`, `lifetime_too_long`, `issuer_disabled`, `required_claim_missing`, `subject_missing`, `tenant_claim_missing`, `unknown_issuer`, `ambiguous_audience`, `tenant_not_listed`, `subject_not_mapped`, `tenant_not_pinned`, `certificate_binding_required`, `certificate_missing`, `certificate_mismatch`, `certificate_expired`, `certificate_untrusted` |
 | `pandokos.jwks.document` | `keys`, `metadata` |
 | `pandokos.jwks.state` | `fresh`, `stale`, `missing` |
 | `pandokos.signin.method` | `password`, `oidc` |

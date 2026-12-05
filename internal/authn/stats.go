@@ -9,15 +9,17 @@ import (
 
 // Attempt is what a call of Authenticate is counted by: the kind of credential (key, token, or
 // unknown for a value that is neither), the result (ok, failed, unavailable) and, for a failure,
-// its reason (one of Reasons). It holds no key, tenant, issuer or subject.
-type Attempt struct{ Kind, Result, Reason string }
+// its reason (one of Reasons). Binding is set on the attempts of a token that succeeded: "certificate" for a token
+// bound to a client certificate, "none" for one that is not (sprint 8.4, section 5.7). It holds no key, tenant,
+// issuer, subject or certificate.
+type Attempt struct{ Kind, Result, Reason, Binding string }
 
 // Stats is a snapshot of the counters of an Authenticator.
 type Stats struct {
 	Attempts map[Attempt]int64
 }
 
-func (a *Authenticator) count(kind string, err error) {
+func (a *Authenticator) count(kind string, p authz.Principal, err error) {
 	if a.attempts == nil {
 		return
 	}
@@ -25,6 +27,12 @@ func (a *Authenticator) count(kind string, err error) {
 	var f *Failure
 	switch {
 	case err == nil:
+		if kind == "token" {
+			k.Binding = "none"
+			if p.CertificateBound {
+				k.Binding = "certificate"
+			}
+		}
 	case errors.Is(err, authz.ErrUnavailable):
 		k.Result = "unavailable"
 	case errors.As(err, &f):

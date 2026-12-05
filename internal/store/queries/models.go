@@ -49,28 +49,6 @@ type PandokosAuditEvent struct {
 	Hash            []byte
 }
 
-type PandokosCertificateMapping struct {
-	TenantID         string
-	ID               string
-	ScopeID          string
-	Identity         string
-	ServiceAccountID string
-	Description      string
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
-}
-
-type PandokosCertificateScope struct {
-	ID          string
-	TenantID    string
-	Kind        string
-	Pattern     string
-	Description string
-	Enabled     bool
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-}
-
 type PandokosEventDestination struct {
 	TenantID                 string
 	ID                       string
@@ -318,19 +296,21 @@ type PandokosPlatformAuditEvent struct {
 }
 
 type PandokosPlatformIssuer struct {
-	ID             string
-	Name           string
-	Description    string
-	Issuer         string
-	Audience       string
-	JwksUri        string
-	Algorithms     []string
-	SubjectClaim   string
-	TenantClaim    string
-	RequiredClaims string
-	Enabled        bool
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	ID                           string
+	Name                         string
+	Description                  string
+	Issuer                       string
+	Audience                     string
+	JwksUri                      string
+	Algorithms                   []string
+	SubjectClaim                 string
+	TenantClaim                  string
+	RequiredClaims               string
+	Enabled                      bool
+	CreatedAt                    time.Time
+	UpdatedAt                    time.Time
+	RequireCertificateBinding    bool
+	ClientCertificateAuthorities string
 }
 
 type PandokosPlatformIssuerTenant struct {
@@ -667,19 +647,21 @@ type PandokosTenantRole struct {
 }
 
 type PandokosTrustedIssuer struct {
-	TenantID       string
-	ID             string
-	Name           string
-	Description    string
-	Issuer         string
-	Audience       string
-	JwksUri        string
-	Algorithms     []string
-	SubjectClaim   string
-	RequiredClaims string
-	Enabled        bool
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	TenantID                     string
+	ID                           string
+	Name                         string
+	Description                  string
+	Issuer                       string
+	Audience                     string
+	JwksUri                      string
+	Algorithms                   []string
+	SubjectClaim                 string
+	RequiredClaims               string
+	Enabled                      bool
+	CreatedAt                    time.Time
+	UpdatedAt                    time.Time
+	RequireCertificateBinding    bool
+	ClientCertificateAuthorities string
 }
 
 type PandokosUsageRecord struct {
@@ -729,6 +711,7 @@ type PandokosUsageRecord struct {
 	MetadataDropped       int32
 	LimitState            *string
 	PriceSource           *string
+	CertificateBound      *bool
 }
 
 type PandokosUsageRecordDefault struct {

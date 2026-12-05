@@ -82,6 +82,63 @@
       ]
     },
     {
+      "clientId": "workload-bound",
+      "name": "workload-bound",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "@SECRET_BOUND@",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "fullScopeAllowed": false,
+      "attributes": {"tls.client.certificate.bound.access.tokens": "true"},
+      "protocolMappers": [
+        {
+          "name": "organisation",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "config": {"claim.name": "pandokos_org", "claim.value": "org-a", "jsonType.label": "String", "access.token.claim": "true", "id.token.claim": "false", "userinfo.token.claim": "false"}
+        },
+        {
+          "name": "audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {"included.custom.audience": "https://pandokos.test/llm", "access.token.claim": "true", "id.token.claim": "false"}
+        }
+      ]
+    },
+    {
+      "clientId": "workload-x509",
+      "name": "workload-x509",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-x509",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "fullScopeAllowed": false,
+      "attributes": {"tls.client.certificate.bound.access.tokens": "true", "x509.subjectdn": "CN=workload-x509", "x509.casubjectdn": "@CA_ONE_SUBJECT@", "x509.allow.regex.pattern.comparison": "false"},
+      "protocolMappers": [
+        {
+          "name": "organisation",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "config": {"claim.name": "pandokos_org", "claim.value": "org-a", "jsonType.label": "String", "access.token.claim": "true", "id.token.claim": "false", "userinfo.token.claim": "false"}
+        },
+        {
+          "name": "audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {"included.custom.audience": "https://pandokos.test/llm", "access.token.claim": "true", "id.token.claim": "false"}
+        }
+      ]
+    },
+    {
       "clientId": "workload-b",
       "name": "workload-b",
       "enabled": true,

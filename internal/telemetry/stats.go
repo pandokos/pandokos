@@ -24,7 +24,7 @@ type AuthnStats struct {
 }
 
 // AuthnKey is the key of AuthnStats.Attempts.
-type AuthnKey struct{ Kind, Result, Reason string }
+type AuthnKey struct{ Kind, Result, Reason, Binding string }
 
 // JWKSStats is the cache of token-issuer keys.
 type JWKSStats struct {

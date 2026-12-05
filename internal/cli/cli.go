@@ -325,6 +325,9 @@ func fields(v any) []pair {
 		if err := dec.Decode(&raw); err != nil {
 			break
 		}
+		if kt.(string) == "client_certificate_authorities" || kt.(string) == "client_certificate_authority_info" {
+			continue // a bundle is not a value for a line or a cell: printResource describes each authority
+		}
 		out = append(out, pair{kt.(string), scalar(raw)})
 	}
 	return out
@@ -370,6 +373,16 @@ func (a *app) printResource(v any) error {
 	}
 	for _, p := range fields(v) {
 		fmt.Fprintf(a.stdout, "%s: %s\n", p.k, p.v)
+	}
+	var info []adminapi.ClientCertificateAuthorityInfo
+	switch r := v.(type) {
+	case *adminapi.TokenIssuer:
+		info = r.ClientCertificateAuthorityInfo
+	case *adminapi.PlatformIssuer:
+		info = r.ClientCertificateAuthorityInfo
+	}
+	for _, i := range info { // one line per authority: who, which certificate, until when
+		fmt.Fprintf(a.stdout, "client_certificate_authority: %s sha256=%s not_after=%s\n", i.Subject, i.Sha256, i.NotAfter.UTC().Format(time.RFC3339))
 	}
 	return nil
 }

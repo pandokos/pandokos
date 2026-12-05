@@ -401,8 +401,7 @@ var wantKeys = []string{
 	"events.webhook.private_hosts",
 	"tenancy.pinned_tenant",
 	"tenancy.cell_name",
-	"listeners.inference.tls.client_ca_file",
-	"listeners.inference.tls.client_max_lifetime",
+	"listeners.inference.tls.request_client_certificate",
 }
 
 var wantDefaultText = []string{"info", "0.0.0.0:8080", "10s", "120s", "65536", "", "", "TLS1.2",
@@ -478,10 +477,10 @@ func TestKeysTable(t *testing.T) {
 	leafKeys(reflect.TypeOf(Config{}), "", &fromStruct)
 	// The table lists tenant_deletion with the other serve keys of the jobs; the structure ends with it.
 	sortedStruct, sortedWant := append([]string(nil), fromStruct...), append([]string(nil), wantKeys...)
-	// The client certificate keys live in ListenerTLS, which the administration listener shares, and are keys
-	// of the inference listener only (sprint 8.3, section 5.9).
+	// The key to request a client certificate lives in ListenerTLS, which the administration listener shares, and
+	// is a key of the inference listener only (sprint 8.4, section 5.4).
 	sortedStruct = slices.DeleteFunc(sortedStruct, func(n string) bool {
-		return n == "listeners.admin.tls.client_ca_file" || n == "listeners.admin.tls.client_max_lifetime"
+		return n == "listeners.admin.tls.request_client_certificate"
 	})
 	sort.Strings(sortedStruct)
 	sort.Strings(sortedWant)
@@ -1800,7 +1799,7 @@ func TestKeyScope(t *testing.T) {
 
 	// May differ between two instances of one installation.
 	want(ScopeInstance, func(n string) bool {
-		return strings.HasPrefix(n, "listeners.") && n != "listeners.inference.tls.client_max_lifetime"
+		return strings.HasPrefix(n, "listeners.") && n != "listeners.inference.tls.request_client_certificate"
 	}, 15, "the listeners and their TLS files")
 	want(ScopeInstance, named("log.level"), 1, "the log level")
 	want(ScopeInstance, prefix("cache."), 5, "the cache lifetimes")

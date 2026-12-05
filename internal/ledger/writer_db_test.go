@@ -113,8 +113,16 @@ func expectedRow(r usage.Record) map[string]any {
 		"estimated_input_tokens": num(estIn, r.Estimated.InputTokens), "estimated_output_tokens": num(estOut, r.Estimated.OutputTokens),
 		"cost_status": r.CostStatus, "cost_reason": reason, "currency": nilIf(r.Cost.Currency), "price_version_id": nilIf(r.Cost.VersionID), "price_source": nilIf(r.Cost.Source),
 		"cost_fallbacks": fallbacks, "metadata": stringMap(r.Metadata), "metadata_dropped": float64(r.MetadataDropped),
-		"limit_state": nilIf(r.LimitState),
+		"limit_state": nilIf(r.LimitState), "certificate_bound": boolOrNil(r.CertificateBound),
 	}
+}
+
+// boolOrNil is the value of an optional boolean as a row holds it: NULL when absent.
+func boolOrNil(b *bool) any {
+	if b == nil {
+		return nil
+	}
+	return *b
 }
 
 type storedRow struct {

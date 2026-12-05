@@ -16,12 +16,14 @@ SELECT l.scope::text AS scope, COALESCE(l.tenant_id::text, '')::text AS tenant_i
   FROM pandokos.issuer_lookup(sqlc.arg(issuer)::text, sqlc.arg(audiences)::text[]) l;
 
 -- name: GetTrustedIssuerForAuth :one
-SELECT i.id, i.tenant_id, i.issuer, i.audience, i.jwks_uri, i.algorithms, i.subject_claim, i.required_claims, i.enabled
+SELECT i.id, i.tenant_id, i.issuer, i.audience, i.jwks_uri, i.algorithms, i.subject_claim, i.required_claims, i.enabled,
+       i.require_certificate_binding, i.client_certificate_authorities
   FROM pandokos.trusted_issuer i
  WHERE i.id = sqlc.arg(id)::uuid;
 
 -- name: GetPlatformIssuerForAuth :one
-SELECT i.id, i.issuer, i.audience, i.jwks_uri, i.algorithms, i.subject_claim, i.tenant_claim, i.required_claims, i.enabled
+SELECT i.id, i.issuer, i.audience, i.jwks_uri, i.algorithms, i.subject_claim, i.tenant_claim, i.required_claims, i.enabled,
+       i.require_certificate_binding, i.client_certificate_authorities
   FROM pandokos.platform_issuer i
  WHERE i.id = sqlc.arg(id)::uuid;
 
@@ -70,16 +72,19 @@ SELECT pandokos.record_token_auth_failure(sqlc.arg(scope)::text, sqlc.arg(issuer
 
 -- name: CreateTrustedIssuer :one
 INSERT INTO pandokos.trusted_issuer (tenant_id, name, description, issuer, audience, jwks_uri, algorithms,
-                                     subject_claim, required_claims, enabled)
+                                     subject_claim, required_claims, enabled,
+                                     require_certificate_binding, client_certificate_authorities)
 VALUES (sqlc.arg(tenant_id)::uuid, sqlc.arg(name)::text, sqlc.arg(description)::text, sqlc.arg(issuer)::text,
         sqlc.arg(audience)::text, sqlc.arg(jwks_uri)::text, sqlc.arg(algorithms)::text[],
-        sqlc.arg(subject_claim)::text, sqlc.arg(required_claims)::jsonb, sqlc.arg(enabled)::boolean)
+        sqlc.arg(subject_claim)::text, sqlc.arg(required_claims)::jsonb, sqlc.arg(enabled)::boolean,
+        sqlc.arg(require_certificate_binding)::boolean, sqlc.arg(client_certificate_authorities)::text)
 RETURNING id, tenant_id, name, description, issuer, audience, jwks_uri, algorithms, subject_claim, required_claims,
-          enabled, created_at, updated_at;
+          enabled, require_certificate_binding, client_certificate_authorities, created_at, updated_at;
 
 -- name: GetTrustedIssuer :one
 SELECT i.id, i.tenant_id, i.name, i.description, i.issuer, i.audience, i.jwks_uri, i.algorithms, i.subject_claim,
-       i.required_claims, i.enabled, i.created_at, i.updated_at
+       i.required_claims, i.enabled, i.require_certificate_binding, i.client_certificate_authorities,
+       i.created_at, i.updated_at
   FROM pandokos.trusted_issuer i
  WHERE i.id = sqlc.arg(id)::uuid;
 
@@ -91,7 +96,8 @@ SELECT i.id
 
 -- name: ListTrustedIssuers :many
 SELECT i.id, i.tenant_id, i.name, i.description, i.issuer, i.audience, i.jwks_uri, i.algorithms, i.subject_claim,
-       i.required_claims, i.enabled, i.created_at, i.updated_at
+       i.required_claims, i.enabled, i.require_certificate_binding, i.client_certificate_authorities,
+       i.created_at, i.updated_at
   FROM pandokos.trusted_issuer i
  WHERE (sqlc.arg(name)::text = '' OR i.name = sqlc.arg(name)::text)
    AND (sqlc.arg(enabled)::text = '' OR i.enabled = (sqlc.arg(enabled)::text = 'true'))
@@ -119,16 +125,18 @@ UPDATE pandokos.trusted_issuer
        algorithms      = COALESCE(sqlc.narg(algorithms)::text[], algorithms),
        subject_claim   = COALESCE(sqlc.narg(subject_claim)::text, subject_claim),
        required_claims = COALESCE(sqlc.narg(required_claims)::text::jsonb, required_claims),
-       enabled         = COALESCE(sqlc.narg(enabled)::boolean, enabled)
+       enabled         = COALESCE(sqlc.narg(enabled)::boolean, enabled),
+       require_certificate_binding    = COALESCE(sqlc.narg(require_certificate_binding)::boolean, require_certificate_binding),
+       client_certificate_authorities = COALESCE(sqlc.narg(client_certificate_authorities)::text, client_certificate_authorities)
  WHERE id = sqlc.arg(id)::uuid
 RETURNING id, tenant_id, name, description, issuer, audience, jwks_uri, algorithms, subject_claim, required_claims,
-          enabled, created_at, updated_at;
+          enabled, require_certificate_binding, client_certificate_authorities, created_at, updated_at;
 
 -- name: DeleteTrustedIssuer :one
 DELETE FROM pandokos.trusted_issuer
  WHERE id = sqlc.arg(id)::uuid
 RETURNING id, tenant_id, name, description, issuer, audience, jwks_uri, algorithms, subject_claim, required_claims,
-          enabled, created_at, updated_at;
+          enabled, require_certificate_binding, client_certificate_authorities, created_at, updated_at;
 
 -- name: CountSubjectMappingsOfIssuer :one
 SELECT count(*)::bigint AS mappings
@@ -230,7 +238,8 @@ SELECT m.id, m.tenant_id,
 -- claim value.
 
 -- name: ListTenantPlatformIssuers :many
-SELECT i.id, i.name, i.description, i.issuer, i.audience, i.subject_claim, i.tenant_claim, l.claim_value, i.enabled
+SELECT i.id, i.name, i.description, i.issuer, i.audience, i.subject_claim, i.tenant_claim, l.claim_value, i.enabled,
+       i.require_certificate_binding
   FROM pandokos.platform_issuer i
   JOIN pandokos.platform_issuer_tenant l ON l.issuer_id = i.id
  WHERE (NOT sqlc.arg(after)::boolean OR CASE sqlc.arg(sort)::text
@@ -242,7 +251,8 @@ SELECT i.id, i.name, i.description, i.issuer, i.audience, i.subject_claim, i.ten
  LIMIT sqlc.arg(page_size)::integer;
 
 -- name: GetTenantPlatformIssuer :one
-SELECT i.id, i.name, i.description, i.issuer, i.audience, i.subject_claim, i.tenant_claim, l.claim_value, i.enabled
+SELECT i.id, i.name, i.description, i.issuer, i.audience, i.subject_claim, i.tenant_claim, l.claim_value, i.enabled,
+       i.require_certificate_binding
   FROM pandokos.platform_issuer i
   JOIN pandokos.platform_issuer_tenant l ON l.issuer_id = i.id
  WHERE i.id = sqlc.arg(id)::uuid;
@@ -252,21 +262,26 @@ SELECT i.id, i.name, i.description, i.issuer, i.audience, i.subject_claim, i.ten
 -- name: CreatePlatformIssuer :one
 WITH i AS (
     INSERT INTO pandokos.platform_issuer (name, description, issuer, audience, jwks_uri, algorithms, subject_claim,
-                                          tenant_claim, required_claims, enabled)
+                                          tenant_claim, required_claims, enabled,
+                                          require_certificate_binding, client_certificate_authorities)
     VALUES (sqlc.arg(name)::text, sqlc.arg(description)::text, sqlc.arg(issuer)::text, sqlc.arg(audience)::text,
             sqlc.arg(jwks_uri)::text, sqlc.arg(algorithms)::text[], sqlc.arg(subject_claim)::text,
-            sqlc.arg(tenant_claim)::text, sqlc.arg(required_claims)::jsonb, sqlc.arg(enabled)::boolean)
+            sqlc.arg(tenant_claim)::text, sqlc.arg(required_claims)::jsonb, sqlc.arg(enabled)::boolean,
+            sqlc.arg(require_certificate_binding)::boolean, sqlc.arg(client_certificate_authorities)::text)
     RETURNING id, name, description, issuer, audience, jwks_uri, algorithms, subject_claim, tenant_claim,
-              required_claims, enabled, created_at, updated_at
+              required_claims, enabled, require_certificate_binding, client_certificate_authorities,
+              created_at, updated_at
 )
 SELECT i.id, i.name, i.description, i.issuer, i.audience, i.jwks_uri, i.algorithms, i.subject_claim, i.tenant_claim,
-       i.required_claims, i.enabled, i.created_at, i.updated_at,
+       i.required_claims, i.enabled, i.require_certificate_binding, i.client_certificate_authorities,
+       i.created_at, i.updated_at,
        0::integer AS tenant_count
   FROM i;
 
 -- name: GetPlatformIssuer :one
 SELECT i.id, i.name, i.description, i.issuer, i.audience, i.jwks_uri, i.algorithms, i.subject_claim, i.tenant_claim,
-       i.required_claims, i.enabled, i.created_at, i.updated_at,
+       i.required_claims, i.enabled, i.require_certificate_binding, i.client_certificate_authorities,
+       i.created_at, i.updated_at,
        (SELECT count(*) FROM pandokos.platform_issuer_tenant l WHERE l.issuer_id = i.id)::integer AS tenant_count
   FROM pandokos.platform_issuer i
  WHERE i.id = sqlc.arg(id)::uuid;
@@ -279,7 +294,8 @@ SELECT i.id
 
 -- name: ListPlatformIssuers :many
 SELECT i.id, i.name, i.description, i.issuer, i.audience, i.jwks_uri, i.algorithms, i.subject_claim, i.tenant_claim,
-       i.required_claims, i.enabled, i.created_at, i.updated_at,
+       i.required_claims, i.enabled, i.require_certificate_binding, i.client_certificate_authorities,
+       i.created_at, i.updated_at,
        (SELECT count(*) FROM pandokos.platform_issuer_tenant l WHERE l.issuer_id = i.id)::integer AS tenant_count
   FROM pandokos.platform_issuer i
  WHERE (sqlc.arg(name)::text = '' OR i.name = sqlc.arg(name)::text)
@@ -310,13 +326,17 @@ WITH i AS (
            subject_claim   = COALESCE(sqlc.narg(subject_claim)::text, subject_claim),
            tenant_claim    = COALESCE(sqlc.narg(tenant_claim)::text, tenant_claim),
            required_claims = COALESCE(sqlc.narg(required_claims)::text::jsonb, required_claims),
-           enabled         = COALESCE(sqlc.narg(enabled)::boolean, enabled)
+           enabled         = COALESCE(sqlc.narg(enabled)::boolean, enabled),
+           require_certificate_binding    = COALESCE(sqlc.narg(require_certificate_binding)::boolean, require_certificate_binding),
+           client_certificate_authorities = COALESCE(sqlc.narg(client_certificate_authorities)::text, client_certificate_authorities)
      WHERE id = sqlc.arg(id)::uuid
     RETURNING id, name, description, issuer, audience, jwks_uri, algorithms, subject_claim, tenant_claim,
-              required_claims, enabled, created_at, updated_at
+              required_claims, enabled, require_certificate_binding, client_certificate_authorities,
+              created_at, updated_at
 )
 SELECT i.id, i.name, i.description, i.issuer, i.audience, i.jwks_uri, i.algorithms, i.subject_claim, i.tenant_claim,
-       i.required_claims, i.enabled, i.created_at, i.updated_at,
+       i.required_claims, i.enabled, i.require_certificate_binding, i.client_certificate_authorities,
+       i.created_at, i.updated_at,
        (SELECT count(*) FROM pandokos.platform_issuer_tenant l WHERE l.issuer_id = i.id)::integer AS tenant_count
   FROM i;
 
@@ -325,10 +345,12 @@ WITH i AS (
     DELETE FROM pandokos.platform_issuer
      WHERE id = sqlc.arg(id)::uuid
     RETURNING id, name, description, issuer, audience, jwks_uri, algorithms, subject_claim, tenant_claim,
-              required_claims, enabled, created_at, updated_at
+              required_claims, enabled, require_certificate_binding, client_certificate_authorities,
+              created_at, updated_at
 )
 SELECT i.id, i.name, i.description, i.issuer, i.audience, i.jwks_uri, i.algorithms, i.subject_claim, i.tenant_claim,
-       i.required_claims, i.enabled, i.created_at, i.updated_at,
+       i.required_claims, i.enabled, i.require_certificate_binding, i.client_certificate_authorities,
+       i.created_at, i.updated_at,
        (SELECT count(*) FROM pandokos.platform_issuer_tenant l WHERE l.issuer_id = i.id)::integer AS tenant_count
   FROM i;
 

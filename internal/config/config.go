@@ -200,20 +200,12 @@ type ListenerTLS struct {
 	CertFile   string `yaml:"cert_file"`
 	KeyFile    string `yaml:"key_file"`
 	MinVersion string `yaml:"min_version"`
-	// ClientCAFile and ClientMaxLifetime are read on the inference listener only (sprint 8.3, section
-	// 5.9): the authorities of client certificates and the longest validity such a certificate may have.
-	ClientCAFile      string   `yaml:"client_ca_file"`
-	ClientMaxLifetime Duration `yaml:"client_max_lifetime"`
+	// RequestClientCertificate makes the inference listener request a client certificate during the TLS
+	// handshake, without requiring one and without verifying its chain (sprint 8.4, section 5.4): the tokens
+	// that are bound to a certificate (RFC 8705) need it. Not accepted on the administration listener.
+	RequestClientCertificate bool `yaml:"request_client_certificate"`
 
 	Certificate *tls.Certificate `yaml:"-"` // filled by Load when the purpose is serve and both files are set
-	// ClientCAs holds the authorities of ClientCAFile, filled by Load when the purpose is serve (sprint 8.3,
-	// section 5.9); nil: the listener requests no client certificate.
-	ClientCAs *x509.CertPool `yaml:"-"`
-	// ClientCANotAfter is the earliest expiry among the authorities of ClientCAs (zero: none), for the
-	// warning of the start.
-	ClientCANotAfter time.Time `yaml:"-"`
-	// ClientCACount is the number of authorities of ClientCAs.
-	ClientCACount int `yaml:"-"`
 }
 
 // Cache configures the caches of the gateway.

@@ -62,6 +62,17 @@ func Load(src Source) (*Config, []Warning, error) {
 		}
 	}
 
+	// The administration listener never asks for a client certificate: its key is not a configuration key, but a
+	// value set for it is read so that validation names it (sprint 8.4, section 5.4).
+	const adminRequestKey = "listeners.admin.tls.request_client_certificate"
+	adminRequestEnv := "PANDOKOS_" + strings.ToUpper(strings.ReplaceAll(adminRequestKey, ".", "_"))
+	known[adminRequestEnv] = true
+	if v, ok := env[adminRequestEnv]; ok {
+		if err := setBool(func(c *Config) *bool { return &c.Listeners.Admin.TLS.RequestClientCertificate })(cfg, v); err != nil {
+			problems = append(problems, Problem{Key: adminRequestKey, Message: err.Error()})
+		}
+	}
+
 	problems = append(problems, validate(cfg, src.Purpose, src.Roles)...)
 	switch src.Purpose {
 	case PurposeMigrate, PurposeInit:

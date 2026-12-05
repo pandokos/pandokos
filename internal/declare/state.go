@@ -134,8 +134,6 @@ type tenantState struct {
 	platformIssuers []adminapi.TenantPlatformIssuer // the platform-level issuers that list the tenant
 	mappings        []adminapi.SubjectMapping
 	destinations    []adminapi.EventDestination
-	certScopes      []adminapi.CertificateScope // the scopes the platform gave the tenant (read-only for it)
-	certMappings    []adminapi.CertificateMapping
 }
 
 func readTenant(ctx context.Context, c *adminapi.Client, id string) (*tenantState, error) {
@@ -213,24 +211,6 @@ func readTenant(ctx context.Context, c *adminapi.Client, id string) (*tenantStat
 	}); err != nil {
 		return nil, err
 	}
-	if s.certScopes, err = drain(func(cur string) ([]adminapi.CertificateScope, string, error) {
-		l, err := c.ListTenantCertificateScopes(ctx, adminapi.ListTenantCertificateScopesInput{Tenant: id, Cursor: cur})
-		if err != nil {
-			return nil, "", err
-		}
-		return l.Items, l.NextCursor, nil
-	}); err != nil {
-		return nil, err
-	}
-	if s.certMappings, err = drain(func(cur string) ([]adminapi.CertificateMapping, string, error) {
-		l, err := c.ListCertificateMappings(ctx, adminapi.ListCertificateMappingsInput{Tenant: id, Cursor: cur})
-		if err != nil {
-			return nil, "", err
-		}
-		return l.Items, l.NextCursor, nil
-	}); err != nil {
-		return nil, err
-	}
 	tz, err := soft(c.GetTenantTimeZone(ctx, adminapi.GetTenantTimeZoneInput{Tenant: id}))
 	if err != nil {
 		return nil, err
@@ -292,26 +272,6 @@ func (s *tenantState) serviceAccountName(m adminapi.SubjectMapping) (string, boo
 	}
 	for _, a := range s.serviceAccounts {
 		if a.ID == m.ServiceAccountID {
-			return a.Name, true
-		}
-	}
-	return "", false
-}
-
-// certScope is the scope of the tenant with the ID.
-func (s *tenantState) certScope(id string) (adminapi.CertificateScope, bool) {
-	for _, c := range s.certScopes {
-		if c.ID == id {
-			return c, true
-		}
-	}
-	return adminapi.CertificateScope{}, false
-}
-
-// serviceAccountByID is the name of the service account with the ID.
-func (s *tenantState) serviceAccountByID(id string) (string, bool) {
-	for _, a := range s.serviceAccounts {
-		if a.ID == id {
 			return a.Name, true
 		}
 	}
@@ -426,7 +386,8 @@ func (s *tenantState) document() *Document {
 	slices.SortFunc(d.PriceLists, func(a, b PriceList) int { return cmp.Compare(a.Currency, b.Currency) })
 	for _, i := range s.tokenIssuers {
 		d.TokenIssuers = append(d.TokenIssuers, TokenIssuer{Name: i.Name, Description: i.Description, Issuer: i.Issuer, Audience: i.Audience, JWKSURI: ptr(i.JwksUri),
-			Algorithms: nonEmptyStrings(sorted(i.Algorithms)), SubjectClaim: i.SubjectClaim, RequiredClaims: ptr(nonNilClaims(i.RequiredClaims)), Enabled: ptr(i.Enabled)})
+			Algorithms: nonEmptyStrings(sorted(i.Algorithms)), SubjectClaim: i.SubjectClaim, RequiredClaims: ptr(nonNilClaims(i.RequiredClaims)), Enabled: ptr(i.Enabled),
+			RequireCertificateBinding: bindingFlag(i.RequireCertificateBinding, i.ClientCertificateAuthorities), ClientCertificateAuthorities: bindingBundle(i.RequireCertificateBinding, i.ClientCertificateAuthorities)})
 	}
 	slices.SortFunc(d.TokenIssuers, func(a, b TokenIssuer) int { return cmp.Compare(a.Name, b.Name) })
 	for _, m := range s.mappings {
@@ -440,19 +401,6 @@ func (s *tenantState) document() *Document {
 	}
 	slices.SortFunc(d.SubjectMappings, func(a, b SubjectMapping) int {
 		return cmp.Or(cmp.Compare(a.Issuer.Scope, b.Issuer.Scope), cmp.Compare(a.Issuer.Name, b.Issuer.Name), cmp.Compare(a.Subject, b.Subject))
-	})
-	for _, m := range s.certMappings {
-		scope, okScope := s.certScope(m.ScopeID)
-		sa, okSA := s.serviceAccountByID(m.ServiceAccountID)
-		if !okScope || !okSA {
-			d.LeftOut = append(d.LeftOut, "a certificate mapping whose scope or service account is not known is not in the document")
-			continue
-		}
-		d.CertificateMappings = append(d.CertificateMappings, CertificateMapping{Scope: CertificateScopeRef{Kind: string(scope.Kind), Pattern: scope.Pattern},
-			Identity: m.Identity, ServiceAccount: sa, Description: m.Description})
-	}
-	slices.SortFunc(d.CertificateMappings, func(a, b CertificateMapping) int {
-		return cmp.Or(cmp.Compare(a.Scope.Kind, b.Scope.Kind), cmp.Compare(a.Scope.Pattern, b.Scope.Pattern), cmp.Compare(a.Identity, b.Identity))
 	})
 	for _, e := range s.destinations {
 		types := make([]string, len(e.EventTypes))
@@ -492,7 +440,6 @@ type platformState struct {
 	tenants   []adminapi.Tenant
 	issuers   []adminapi.PlatformIssuer
 	listed    map[string][]adminapi.PlatformIssuerTenant // the tenants of an issuer, by issuer ID
-	scopes    []adminapi.CertificateScope
 }
 
 // readPlatform reads the platform. Grants and overrides are read for the models that can have
@@ -593,15 +540,6 @@ func readPlatform(ctx context.Context, c *adminapi.Client, want map[string]bool)
 	}); err != nil {
 		return nil, err
 	}
-	if s.scopes, err = drain(func(cur string) ([]adminapi.CertificateScope, string, error) {
-		l, err := c.ListCertificateScopes(ctx, adminapi.ListCertificateScopesInput{Cursor: cur})
-		if err != nil {
-			return nil, "", err
-		}
-		return l.Items, l.NextCursor, nil
-	}); err != nil {
-		return nil, err
-	}
 	for _, i := range s.issuers {
 		id := i.ID
 		ts, err := drain(func(cur string) ([]adminapi.PlatformIssuerTenant, string, error) {
@@ -679,7 +617,8 @@ func (s *platformState) document() *Document {
 	slices.SortFunc(d.Tenants, func(a, b PlatformTenant) int { return cmp.Compare(a.Name, b.Name) })
 	for _, i := range s.issuers {
 		pi := PlatformIssuer{Name: i.Name, Description: i.Description, Issuer: i.Issuer, Audience: i.Audience, JWKSURI: ptr(i.JwksUri), Algorithms: nonEmptyStrings(sorted(i.Algorithms)),
-			SubjectClaim: i.SubjectClaim, TenantClaim: i.TenantClaim, RequiredClaims: ptr(nonNilClaims(i.RequiredClaims)), Enabled: ptr(i.Enabled)}
+			SubjectClaim: i.SubjectClaim, TenantClaim: i.TenantClaim, RequiredClaims: ptr(nonNilClaims(i.RequiredClaims)), Enabled: ptr(i.Enabled),
+			RequireCertificateBinding: bindingFlag(i.RequireCertificateBinding, i.ClientCertificateAuthorities), ClientCertificateAuthorities: bindingBundle(i.RequireCertificateBinding, i.ClientCertificateAuthorities)}
 		for _, t := range s.listed[i.ID] {
 			it := IssuerTenant{Tenant: t.TenantName}
 			if t.ClaimValue != t.TenantID {
@@ -691,17 +630,6 @@ func (s *platformState) document() *Document {
 		d.PlatformIssuers = append(d.PlatformIssuers, pi)
 	}
 	slices.SortFunc(d.PlatformIssuers, func(a, b PlatformIssuer) int { return cmp.Compare(a.Name, b.Name) })
-	for _, c := range s.scopes {
-		name, ok := s.tenantName(c.TenantID)
-		if !ok {
-			d.LeftOut = append(d.LeftOut, "a certificate scope of a tenant that is not listed is not in the document")
-			continue
-		}
-		d.CertificateScopes = append(d.CertificateScopes, CertificateScope{Tenant: name, Kind: string(c.Kind), Pattern: c.Pattern, Description: c.Description, Enabled: ptr(c.Enabled)})
-	}
-	slices.SortFunc(d.CertificateScopes, func(a, b CertificateScope) int {
-		return cmp.Or(cmp.Compare(a.Tenant, b.Tenant), cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.Pattern, b.Pattern))
-	})
 	slices.Sort(d.LeftOut)
 	return d
 }
@@ -739,4 +667,20 @@ func (d *Document) YAML() ([]byte, error) {
 		b.WriteString("# " + strings.ReplaceAll(n, "\n", " ") + "\n")
 	}
 	return b.Bytes(), nil
+}
+
+// An export writes the two members of a registration only when it uses them: a registration that does not
+// require binding and has no authority exports neither (omitted is not managed, and plans nothing).
+func bindingFlag(require bool, bundle string) *bool {
+	if !require && bundle == "" {
+		return nil
+	}
+	return ptr(require)
+}
+
+func bindingBundle(require bool, bundle string) *string {
+	if !require && bundle == "" {
+		return nil
+	}
+	return ptr(bundle)
 }

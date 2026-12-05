@@ -226,7 +226,7 @@ func TestThreatModelTraceability(t *testing.T) {
 	boundaries, statements, threats, text := modelIdentifiers(t)
 	consecutive(t, "boundaries", "TB-", 1, 11, boundaries)
 	consecutive(t, "statements", "TS-", 1, 3, statements)
-	consecutive(t, "threats", "TM-", 2, 80, threats)
+	consecutive(t, "threats", "TM-", 2, 85, threats)
 
 	tests := testFunctions(t)
 	check := func(kind string, rows [][]string) {

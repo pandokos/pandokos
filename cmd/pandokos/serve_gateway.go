@@ -2,11 +2,13 @@ package main
 
 import (
 	"context"
+	"crypto/x509"
 	"time"
 
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/pandokos/pandokos/internal/authn"
+	"github.com/pandokos/pandokos/internal/authz"
 	"github.com/pandokos/pandokos/internal/catalog"
 	"github.com/pandokos/pandokos/internal/ledger"
 	"github.com/pandokos/pandokos/internal/limits"
@@ -51,11 +53,6 @@ func (p *process) setupGateway() error {
 	if cfg.Tokens.Enabled {
 		authOpts.Kinds = append(authOpts.Kinds, authn.KindToken)
 		authOpts.Tokens = p.tokens
-	}
-	if t := cfg.Listeners.Inference.TLS; t.ClientCAs != nil {
-		authOpts.Kinds = append(authOpts.Kinds, authn.KindCertificate)
-		authOpts.CertificateMaxLifetime = time.Duration(t.ClientMaxLifetime)
-		logger.Info("client certificates accepted", "listener", "inference", "authorities", t.ClientCACount)
 	}
 	if g.auth, err = authn.New(authOpts); err != nil {
 		return err
@@ -144,7 +141,7 @@ func (p *process) finishGateway() error {
 // gatewayOptions fills the parts of the server's options that the inference listener needs.
 func (p *process) gatewayOptions(o *server.Options, m *telemetry.Metrics, tracer trace.TracerProvider) {
 	g := p.gw
-	o.Authenticator = g.auth
+	o.Authenticator = gatewayAuth{g.auth}
 	o.Catalogue = resolver.NewCatalogue(g.catalog, p.logger)
 	o.Credentials = resolver.NewCredentials(g.opener)
 	o.Failures = resolver.NewFailureAuditor(p.gatewayDB, p.logger, nil)
@@ -183,4 +180,13 @@ func (p *process) flushGateway(ctx context.Context, deadline time.Time) {
 	}
 	p.stop("Unlimited-traffic audit")
 	p.gw.unlimited.Close(flushCtx)
+}
+
+// gatewayAuth adapts the authenticator to the gateway's: the certificates of the connection go to
+// AuthenticateOn (sprint 8.4, section 5.5).
+type gatewayAuth struct{ *authn.Authenticator }
+
+// Authenticate implements gateway.Authenticator.
+func (a gatewayAuth) Authenticate(ctx context.Context, presented string, peer []*x509.Certificate) (authz.Principal, error) {
+	return a.AuthenticateOn(ctx, presented, peer)
 }

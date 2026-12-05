@@ -492,68 +492,7 @@ func (p *planner) platform(ctx context.Context, c *adminapi.Client, doc *Documen
 	}
 
 	p.platformIssuers(st, doc, tenantByName)
-	p.certificateScopes(st, doc, tenantByName)
 	return nil
-}
-
-// certificateScopes plans the certificate scopes of the platform, by kind and pattern. A scope that is absent is
-// created for the tenant it names; its description and state are updated; its tenant, kind and pattern cannot
-// change, so the same pattern for another tenant is a conflict. Nothing is deleted.
-func (p *planner) certificateScopes(st *platformState, doc *Document, tenantByName map[string]adminapi.Tenant) {
-	have := map[string]adminapi.CertificateScope{}
-	for _, c := range st.scopes {
-		have[string(c.Kind)+" "+c.Pattern] = c
-	}
-	docs := slices.Clone(doc.CertificateScopes)
-	slices.SortFunc(docs, func(a, b CertificateScope) int {
-		return cmp.Or(cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.Pattern, b.Pattern))
-	})
-	seen := map[string]bool{}
-	for _, d := range docs {
-		key := d.Kind + " " + d.Pattern
-		seen[key] = true
-		res := "certificate_scope " + d.Tenant + " " + d.Kind + " " + d.Pattern
-		tenant, exists := tenantByName[d.Tenant]
-		cur, ok := have[key]
-		switch {
-		case !exists:
-			p.conflict(res, "the tenant does not exist")
-		case !ok:
-			enabled := d.Enabled == nil || *d.Enabled
-			p.create(res, func(ctx context.Context, c *adminapi.Client) error {
-				_, err := c.CreateCertificateScope(ctx, adminapi.CreateCertificateScopeInput{Body: adminapi.CertificateScopeCreate{
-					TenantID: tenant.ID, Kind: adminapi.CertificateKind(d.Kind), Pattern: d.Pattern, Description: d.Description, Enabled: enabled}})
-				return err
-			})
-		case cur.TenantID != tenant.ID:
-			p.conflict(res, "the scope belongs to another tenant and cannot be changed")
-		default:
-			var body adminapi.CertificateScopeUpdate
-			var changed []string
-			if d.Description != "" && d.Description != cur.Description {
-				body.Description = adminapi.Some(d.Description)
-				changed = append(changed, "description")
-			}
-			if d.Enabled != nil && *d.Enabled != cur.Enabled {
-				body.Enabled = adminapi.Some(*d.Enabled)
-				changed = append(changed, "enabled")
-			}
-			if len(changed) > 0 {
-				id := cur.ID
-				p.update(res, join(changed), func(ctx context.Context, c *adminapi.Client) error {
-					_, err := c.UpdateCertificateScope(ctx, adminapi.UpdateCertificateScopeInput{Scope: id, Body: body})
-					return err
-				})
-			}
-		}
-	}
-	for _, k := range sortedKeys(have) {
-		if !seen[k] {
-			c := have[k]
-			name, _ := st.tenantName(c.TenantID)
-			p.notInDocument("certificate_scope " + name + " " + k)
-		}
-	}
 }
 
 // platformIssuers plans the platform-level issuers and the tenants they list. Nothing is deleted:
@@ -576,7 +515,8 @@ func (p *planner) platformIssuers(st *platformState, doc *Document, tenantByName
 		if !ok {
 			p.create(res, func(ctx context.Context, c *adminapi.Client) error {
 				made, err := c.CreatePlatformIssuer(ctx, adminapi.CreatePlatformIssuerInput{Body: adminapi.PlatformIssuerCreate{Name: d.Name, Description: d.Description, Issuer: d.Issuer,
-					Audience: d.Audience, JwksUri: deref(d.JWKSURI), Algorithms: d.Algorithms, SubjectClaim: d.SubjectClaim, TenantClaim: d.TenantClaim, RequiredClaims: deref(d.RequiredClaims), Enabled: deref(d.Enabled)}})
+					Audience: d.Audience, JwksUri: deref(d.JWKSURI), Algorithms: d.Algorithms, SubjectClaim: d.SubjectClaim, TenantClaim: d.TenantClaim, RequiredClaims: deref(d.RequiredClaims), Enabled: deref(d.Enabled),
+					RequireCertificateBinding: deref(d.RequireCertificateBinding), ClientCertificateAuthorities: canonicalDeref(d.ClientCertificateAuthorities)}})
 				if err != nil {
 					return err
 				}
@@ -621,6 +561,14 @@ func (p *planner) platformIssuers(st *platformState, doc *Document, tenantByName
 			if d.Enabled != nil && *d.Enabled != cur.Enabled {
 				body.Enabled = adminapi.Some(*d.Enabled)
 				changed = append(changed, "enabled")
+			}
+			if d.RequireCertificateBinding != nil && *d.RequireCertificateBinding != cur.RequireCertificateBinding {
+				body.RequireCertificateBinding = adminapi.Some(*d.RequireCertificateBinding)
+				changed = append(changed, "require_certificate_binding")
+			}
+			if d.ClientCertificateAuthorities != nil && canonicalBundle(*d.ClientCertificateAuthorities) != cur.ClientCertificateAuthorities {
+				body.ClientCertificateAuthorities = adminapi.Some(canonicalBundle(*d.ClientCertificateAuthorities))
+				changed = append(changed, "client_certificate_authorities")
 			}
 			if len(changed) > 0 {
 				id := cur.ID
@@ -1025,72 +973,7 @@ func (p *planner) tenant(ctx context.Context, c *adminapi.Client, id string, doc
 	}
 
 	p.eventDestinations(st, id, doc)
-	p.certificateMappings(st, id, doc, sas)
 	return nil
-}
-
-// certificateMappings plans the certificate mappings of a tenant, by the kind and pattern of the scope and the
-// identity. A mapping has no update: another service account or description is a conflict, and so is a scope the
-// platform did not give the tenant or a service account that does not exist.
-func (p *planner) certificateMappings(st *tenantState, id string, doc *Document, sas []ServiceAccount) {
-	type held struct {
-		m     adminapi.CertificateMapping
-		sa    string
-		scope CertificateScopeRef
-	}
-	have := map[string]held{}
-	for _, m := range st.certMappings {
-		scope, ok := st.certScope(m.ScopeID)
-		if !ok {
-			continue
-		}
-		sa, _ := st.serviceAccountByID(m.ServiceAccountID)
-		ref := CertificateScopeRef{Kind: string(scope.Kind), Pattern: scope.Pattern}
-		have[ref.Kind+" "+ref.Pattern+" "+m.Identity] = held{m, sa, ref}
-	}
-	scopeID := map[string]string{}
-	for _, c := range st.certScopes {
-		scopeID[string(c.Kind)+" "+c.Pattern] = c.ID
-	}
-	docs := slices.Clone(doc.CertificateMappings)
-	slices.SortFunc(docs, func(a, b CertificateMapping) int {
-		return cmp.Or(cmp.Compare(a.Scope.Kind, b.Scope.Kind), cmp.Compare(a.Scope.Pattern, b.Scope.Pattern), cmp.Compare(a.Identity, b.Identity))
-	})
-	inDoc := map[string]bool{}
-	for _, d := range docs {
-		key := d.Scope.Kind + " " + d.Scope.Pattern + " " + d.Identity
-		inDoc[key] = true
-		res := "certificate_mapping " + key
-		if cur, ok := have[key]; ok {
-			if d.ServiceAccount != cur.sa || (d.Description != "" && d.Description != cur.m.Description) {
-				p.conflict(res, "a mapping cannot be changed: its service account and description are fixed when it is created")
-			}
-			continue
-		}
-		sid, known := scopeID[d.Scope.Kind+" "+d.Scope.Pattern]
-		if !known {
-			p.conflict(res, "the scope does not exist or was not given to this tenant")
-			continue
-		}
-		if _, known := p.refs.serviceAccount[d.ServiceAccount]; !known && !inSAs(sas, d.ServiceAccount) {
-			p.conflict(res, "the service account does not exist")
-			continue
-		}
-		p.create(res, func(ctx context.Context, c *adminapi.Client) error {
-			said := p.refs.serviceAccount[d.ServiceAccount]
-			if said == "" {
-				return errors.New("the service account has no ID")
-			}
-			_, err := c.CreateCertificateMapping(ctx, adminapi.CreateCertificateMappingInput{Tenant: id, Body: adminapi.CertificateMappingCreate{
-				ScopeID: sid, Identity: d.Identity, ServiceAccountID: said, Description: d.Description}})
-			return err
-		})
-	}
-	for _, k := range sortedKeys(have) {
-		if !inDoc[k] {
-			p.notInDocument("certificate_mapping " + k)
-		}
-	}
 }
 
 // tokenIssuers plans the token issuers of a tenant: created, updated member by member, never deleted.
@@ -1111,7 +994,8 @@ func (p *planner) tokenIssuers(st *tenantState, id string, doc *Document) {
 		if !ok {
 			p.create(res, func(ctx context.Context, c *adminapi.Client) error {
 				made, err := c.CreateTokenIssuer(ctx, adminapi.CreateTokenIssuerInput{Tenant: id, Body: adminapi.TokenIssuerCreate{Name: d.Name, Description: d.Description, Issuer: d.Issuer,
-					Audience: d.Audience, JwksUri: deref(d.JWKSURI), Algorithms: d.Algorithms, SubjectClaim: d.SubjectClaim, RequiredClaims: deref(d.RequiredClaims), Enabled: deref(d.Enabled)}})
+					Audience: d.Audience, JwksUri: deref(d.JWKSURI), Algorithms: d.Algorithms, SubjectClaim: d.SubjectClaim, RequiredClaims: deref(d.RequiredClaims), Enabled: deref(d.Enabled),
+					RequireCertificateBinding: deref(d.RequireCertificateBinding), ClientCertificateAuthorities: canonicalDeref(d.ClientCertificateAuthorities)}})
 				if err != nil {
 					return err
 				}
@@ -1153,6 +1037,14 @@ func (p *planner) tokenIssuers(st *tenantState, id string, doc *Document) {
 		if d.Enabled != nil && *d.Enabled != cur.Enabled {
 			body.Enabled = adminapi.Some(*d.Enabled)
 			changed = append(changed, "enabled")
+		}
+		if d.RequireCertificateBinding != nil && *d.RequireCertificateBinding != cur.RequireCertificateBinding {
+			body.RequireCertificateBinding = adminapi.Some(*d.RequireCertificateBinding)
+			changed = append(changed, "require_certificate_binding")
+		}
+		if d.ClientCertificateAuthorities != nil && canonicalBundle(*d.ClientCertificateAuthorities) != cur.ClientCertificateAuthorities {
+			body.ClientCertificateAuthorities = adminapi.Some(canonicalBundle(*d.ClientCertificateAuthorities))
+			changed = append(changed, "client_certificate_authorities")
 		}
 		if len(changed) > 0 {
 			iid := cur.ID
@@ -1403,3 +1295,11 @@ func deref[T any](p *T) T {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// canonicalDeref is the canonical bundle of an optional one, "" when absent.
+func canonicalDeref(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return canonicalBundle(*p)
+}

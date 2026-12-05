@@ -92,8 +92,9 @@ func registerSources(k *maker, o MetricsOptions) {
 					continue
 				}
 				for key, n := range fn().Attempts {
+					// Binding is set only on an accepted token: certificate or none (empty attributes are left out).
 					ob.ObserveInt64(attempts, n, attr("pandokos.listener", listener, "pandokos.authn.kind", key.Kind,
-						"pandokos.authn.result", key.Result, "pandokos.authn.reason", key.Reason))
+						"pandokos.authn.result", key.Result, "pandokos.authn.reason", key.Reason, "pandokos.authn.binding", key.Binding))
 				}
 			}
 			return nil

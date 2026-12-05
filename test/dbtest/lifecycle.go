@@ -161,14 +161,6 @@ func (d *Database) PopulateTenant(tb testing.TB, tid tenant.ID, withSecrets bool
 
 	// Configuration (group C).
 	d.SeedPlatformLimit(tb, &tid, "requests_per_minute", 500)
-	if d.Count(tb, `SELECT count(*)::int FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-		WHERE n.nspname = 'pandokos' AND c.relname = 'certificate_scope'`) == 1 { // schema 19 (sprint 8.3)
-		d.superExec(tb, "populate: certificate scope", `INSERT INTO pandokos.certificate_scope (tenant_id, kind, pattern, description)
-			VALUES ($1::uuid, 'uri', 'spiffe://pop-' || $2 || '.example.test/ns/', 'populate')`, id, sfx)
-		d.superExec(tb, "populate: certificate mapping", `INSERT INTO pandokos.certificate_mapping (tenant_id, scope_id, identity, service_account_id)
-			SELECT $1::uuid, s.id, 'spiffe://pop-' || $2 || '.example.test/ns/a/sa/b', $3::uuid
-			  FROM pandokos.certificate_scope s WHERE s.tenant_id = $1::uuid`, id, sfx, sa)
-	}
 	d.superExec(tb, "populate: model grant", `INSERT INTO pandokos.model_tenant_grant (model_id, tenant_id) SELECT m.id, $1::uuid FROM pandokos.model m WHERE m.name = 'pop-model'`, id)
 	d.superExec(tb, "populate: model restriction", `INSERT INTO pandokos.tenant_model_restriction (tenant_id, models) VALUES ($1::uuid, ARRAY['pop-provider/pop-model'])`, id)
 	d.superExec(tb, "populate: metadata policy", `INSERT INTO pandokos.metadata_key_policy (tenant_id, keys) VALUES ($1::uuid, ARRAY['team'])`, id)

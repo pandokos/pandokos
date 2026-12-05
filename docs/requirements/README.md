@@ -88,8 +88,8 @@ Requirements are assigned to the release that first delivers them.
 | **R1 — v0.1** | Core BYOK | Run one container with PostgreSQL, create tenants and virtual keys, store BYOK credentials, call OpenAI and Anthropic through stock SDKs with streaming, and read a usage record with cost for every call |
 | **R2 — v0.2** | Governance | Enforce rate limits and budgets, sign in to the administration API with a local account or an external IdP, manage roles, read reports, delete a tenant cleanly |
 | **R3 — v0.3** | Ready to operate | Deliver usage events to an external system, keep the key-encryption key in an external service, rely on a reviewed threat model, a tested restore and a stated upgrade policy |
-| **R4 — v0.4** | Scale-out and providers | Run several replicas, deploy on Kubernetes, add Gemini and Azure OpenAI |
-| **R5 — v1.0** | Hardening | Rely on an independent security assessment and measured performance, dedicate a cell to a tenant, authenticate callers with mutual TLS |
+| **R4 — v0.4** | Scale-out and providers | Run several replicas, deploy on Kubernetes, add Gemini and Azure OpenAI, dedicate a cell to a tenant, bind tokens to client certificates |
+| **R5 — v1.0** | Hardening | Rely on an independent security assessment and measured performance |
 
 Priority: **M** must, **S** should, **C** could. The *Source* column traces each requirement to
 SOW 0.1; *new* marks requirements added in this revision.
@@ -131,8 +131,8 @@ SOW 0.1; *new* marks requirements added in this revision.
 | IAM-12 | Groups or roles asserted by the IdP can be mapped to Pandokos roles by explicit, optional rules | S | R2 | AUTH-H-07 |
 | IAM-13 | An installation without an IdP is fully usable: automation and the CLI use admin-scoped virtual keys, people use local accounts | M | R1 (keys), R2 (accounts) | AUTH-H-08 |
 | IAM-14 | The first platform admin is created by an explicit initialization command: an expiring admin key and, from R2, a local account whose generated password must be changed at first sign-in. There are no default credentials. Pandokos warns while the bootstrap key is still active | M | R1 | SEC-CP-03, SEC-CP-04 |
-| IAM-15 | Callers can authenticate with mutual TLS; the certificate identity (including a SPIFFE ID) maps to a service account | S | R5 | AUTH-S-04 |
-| IAM-16 | Access tokens can be bound to the client certificate (RFC 8705) | C | later | AUTH-S-03 |
+| IAM-15 | The inference listener can request a client certificate and verify it against the certificate authorities registered on a trusted issuer. A certificate is never a credential on its own: it binds tokens (IAM-16) | S | R4 | AUTH-S-04 |
+| IAM-16 | Access tokens of a trusted issuer can be bound to the client certificate (RFC 8705): a bound token is accepted only on a connection that proved possession of that certificate, and a registration can require binding | S | R4 | AUTH-S-03 |
 | IAM-17 | Sensitive administrative operations can require a minimum authentication strength or freshness asserted by the IdP | C | R5 | AUTH-H-09 |
 | IAM-18 | Pandokos keeps local accounts, a username and a password, so that people can sign in without an IdP. Accounts are created by an administrator. The mechanism is on by default and can be switched off when an IdP is configured | M | R2 | AUTH-H-08 |
 | IAM-19 | Passwords are stored only as a memory-hard salted hash. A minimum length applies. A generated or reset password must be changed at the next sign-in. A password is reset by an administrator or from the host CLI; there is no self-registration and no recovery by email | M | R2 | new |
@@ -306,7 +306,7 @@ export remain the record. The requirement keeps its text.
 | ID | Requirement | Pri | Rel | Source |
 |---|---|---|---|---|
 | SEC-01 | Every listener can serve TLS natively or run behind a terminating proxy. Certificates of upstream providers are always verified | M | R1 | SEC-DP-01 |
-| SEC-02 | The replay exposure of each authentication mechanism is documented. Bearer credentials rely on TLS and short lifetimes; sender-constrained options are IAM-15 and IAM-16 | M | R1 | SEC-DP-03 |
+| SEC-02 | The replay exposure of each authentication mechanism is documented. Bearer credentials rely on TLS and short lifetimes; the sender-constrained option is IAM-16 | M | R1 | SEC-DP-03 |
 | SEC-03 | Error messages reveal no secrets, internal configuration or data of other tenants | M | R1 | SEC-DP-08 |
 | SEC-04 | Defaults are secure. At start-up Pandokos validates its configuration and refuses or warns about weak settings | M | R1 | SEC-SC-08 |
 | SEC-05 | A threat model is maintained with the architecture and states the trust boundaries, including what an infrastructure operator with access to hosts, database, backups and keys can do | M | R1 (initial), R3 (reviewed) | SEC-SC-01, §7.4 |
@@ -331,8 +331,8 @@ by digest and the nightly scans of the same ADR.
 | OPS-03 | A supported Docker Compose setup runs several replicas behind a load balancer | S | R4; tested (sprint 8.1) | DEP-01 |
 | OPS-04 | A supported Kubernetes deployment covers configuration, secrets, probes and rolling updates | S | R4; tested (sprint 8.2) | DEP-02 |
 | OPS-05 | Gateway, administration and background work can run in one process or separately. The API contract does not depend on the topology | M | R1 (one process), R4 (separate); tested (sprint 8.2) | DEP-05 |
-| OPS-06 | Isolation tiers: *pool* (shared cell, the default), *silo* (a cell that serves exactly one tenant and refuses any other), *bridge* (a platform with both). The API contract is the same in every tier | S | R5 | §5.3 |
-| OPS-07 | Moving a tenant between pool and silo is a documented operator procedure | C | R5 | §5.3 |
+| OPS-06 | Isolation tiers: *pool* (shared cell, the default), *silo* (a cell that serves exactly one tenant and refuses any other), *bridge* (a platform with both). The API contract is the same in every tier | S | R4 | §5.3 |
+| OPS-07 | Moving a tenant between pool and silo is a documented operator procedure | C | R4 | §5.3 |
 | OPS-08 | Static settings come from a file and environment variables; secrets are referenced as files. Dynamic settings live in the database and are managed through the API | M | R1 | NFR-MAINT-02 |
 | OPS-09 | Schema migrations are versioned and run by an explicit command. An instance refuses to start against a schema it does not match | M | R1 | DB-03, NFR-MAINT-05 |
 | OPS-10 | Backup and restore, including keys, are documented, and a restore is tested | M | R2 (documented), R3 (tested); tested (sprint 12.3) | NFR-AV-05 |
@@ -365,7 +365,7 @@ by digest and the nightly scans of the same ADR.
 | UC-10 | A platform admin inspects the credential metadata of a tenant | R1 | AZ-08, VLT-04 |
 | UC-11 | A platform admin deletes a tenant | R2 | TEN-11, VLT-11 |
 | UC-13 | Usage is delivered to an external system, for example a billing system | R3 | EVT-01 to 04 |
-| UC-14 | An operator dedicates a cell to a tenant | R5 | OPS-06, OPS-07 |
+| UC-14 | An operator dedicates a cell to a tenant | R4 | OPS-06, OPS-07 |
 | UC-15 | With no IdP, a platform admin signs in with a local account, creates a tenant and a local account for its administrator | R2 | IAM-18 to 22 |
 | UC-16 | A user with a limited role (for example usage viewer) signs in and is told exactly the permissions of that role | R2 | AZ-11 |
 
@@ -398,11 +398,11 @@ reviewed against the code; a restore drill succeeds; the upgrade policy is in fo
 upgrade from v0.2 is tested.
 
 **R4 — v0.4.** Three replicas enforce one tenant's limits consistently; the Helm chart installs a
-working system; Gemini and Azure OpenAI pass the compatibility suite.
+working system; Gemini and Azure OpenAI pass the compatibility suite; a silo cell refuses every
+tenant but its own; a certificate-bound token is refused without its certificate.
 
 **R5 — v1.0.** Published performance figures meet the targets or the targets are revised; the
-independent security assessment has no open high-severity finding; a silo cell refuses every
-tenant but its own; a caller authenticates with a client certificate.
+independent security assessment has no open high-severity finding.
 
 ## 8. Reference integration scenario
 
@@ -438,7 +438,7 @@ privacy; SSRF protections under proxy and security. Each is now stated once.
 | SOW 0.1 | Now | Why |
 |---|---|---|
 | Optional local authentication for users (AUTH-H-08) | Kept and made precise: minimal local accounts, valid for the administration API only (IAM-18 to IAM-22), with no self-registration, recovery by email or MFA | Without an IdP people still need a way to sign in. The stated limits keep the feature short of an identity provider |
-| DPoP, HTTP message signatures, token exchange inside the proxy (§6.4) | Not implemented. Token exchange happens at the IdP and Pandokos validates the resulting token | Sender-constrained tokens are covered by mutual TLS (IAM-15, IAM-16); the others add protocol surface with no caller that needs them |
+| DPoP, HTTP message signatures, token exchange inside the proxy (§6.4) | Not implemented. Token exchange happens at the IdP and Pandokos validates the resulting token | Sender-constrained tokens are covered by certificate-bound tokens (IAM-16); the others add protocol surface with no caller that needs them |
 | SCIM provisioning | Out of scope | Users are provisioned on first mapped sign-in or through the API |
 | Rate limits per role (§11.1) | Removed | Limits attach to tenant, key, provider and model; roles are an authorization concept |
 | Telemetry failure may block inference (NFR-AV-03) | Removed: it never blocks (OBS-05) | Telemetry is not an accounting source, so nothing is lost that justifies an outage |
@@ -463,7 +463,7 @@ Pool, silo and bridge became deployment tiers built on cells (OPS-06). Platform 
 ## 10. Standards
 
 OpenID Connect Core 1.0; OAuth 2.0 (RFC 6749, 6750), security best current practice (RFC 9700),
-PKCE (RFC 7636), JWT access tokens (RFC 9068), mutual TLS (RFC 8705); SPIFFE for workload
+PKCE (RFC 7636), JWT access tokens (RFC 9068), mutual TLS client authentication and certificate-bound access tokens (RFC 8705); SPIFFE for workload
 identity; problem details for HTTP APIs (RFC 9457); CloudEvents 1.0; OpenTelemetry, OTLP, W3C
 Trace Context and the OpenTelemetry GenAI semantic conventions; OWASP ASVS and API Security Top
 10; NIST SSDF; SLSA; SBOM in SPDX or CycloneDX.

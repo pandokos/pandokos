@@ -18,7 +18,7 @@ instances run, where they run and what is put in front of them. Pandokos is not 
 **Cells.** Any of the configurations is a *cell*, and a platform can run several: one pool for many tenants and a
 *silo* for a tenant that needs a database, a key and a load of its own, with an edge that routes each tenant's host to
 its cell. The [cells guide](cells.md) says how; moving a tenant between cells is the [move guide](tenant-move.md);
-callers that authenticate with a client certificate are in the [mutual TLS guide](mutual-tls.md).
+tokens bound to the callers' client certificates are in the [certificate-bound tokens guide](certificate-bound-tokens.md).
 
 Whatever you choose, read the [database guide](database.md) for the roles and the schema, the
 [vault guide](vault.md) for the key-encryption key (keep a copy of it apart from the database backups), and the

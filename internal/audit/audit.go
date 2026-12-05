@@ -192,13 +192,3 @@ func RecordTokenAuthFailure(ctx context.Context, tx store.Tx, scope, issuerID, r
 		Scope: scope, IssuerID: issuerID, Reason: reason, Subject: subject, RequestID: requestID,
 	})
 }
-
-// RecordCertificateAuthFailure writes the refusal of a client certificate of the inference listener to the
-// audit log of the tenant whose session tx is, through the one function the gateway role may execute. scopeID
-// is the certificate scope that covers the identity, reason a lower-case word, identity the normalised identity
-// of the verified certificate and requestID the 32-hex request ID. It is given no certificate and no header.
-func RecordCertificateAuthFailure(ctx context.Context, tx store.Tx, scopeID, reason, identity, requestID string) error {
-	return queries.New(tx).RecordCertificateAuthFailure(ctx, queries.RecordCertificateAuthFailureParams{
-		ScopeID: scopeID, Reason: reason, Identity: identity, RequestID: requestID,
-	})
-}

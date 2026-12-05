@@ -112,9 +112,6 @@ func TestWritesRefusedForAClosedTenant(t *testing.T) {
 		"createPlatformLimit": func(id string) *apitest.Response {
 			return plat.Do(t, "POST", "/v1/platform-limits", map[string]any{"tenant": id, "metric": "requests_per_day", "limit": 1000, "enforce": true}, nil)
 		},
-		"createCertificateScope": func(id string) *apitest.Response {
-			return plat.Do(t, "POST", "/v1/certificate-scopes", map[string]any{"tenant_id": id, "kind": "dns", "pattern": ".closed-" + id[:8] + ".example.test"}, nil)
-		},
 		"openSupportAction": func(id string) *apitest.Response {
 			return plat.Do(t, "POST", "/v1/tenant-support/"+id+"/actions", map[string]any{"reason": apitest.Reason("open"), "permissions": []string{authz.MemberRead}}, nil)
 		},
@@ -154,7 +151,6 @@ func TestWritesRefusedForAClosedTenant(t *testing.T) {
 		return api.DB.Count(t, `SELECT (SELECT count(*) FROM pandokos.model_tenant_grant WHERE tenant_id = $1::uuid)
 			+ (SELECT count(*) FROM pandokos.platform_issuer_tenant WHERE tenant_id = $1::uuid)
 			+ (SELECT count(*) FROM pandokos.platform_limit_rule WHERE tenant_id = $1::uuid)
-			+ (SELECT count(*) FROM pandokos.certificate_scope WHERE tenant_id = $1::uuid)
 			+ (SELECT count(*) FROM pandokos.support_action WHERE tenant_id = $1::uuid)`, id)
 	}
 	for name, tn := range map[string]string{"deleting": deleting.ID, "deleted": deleted.ID} {

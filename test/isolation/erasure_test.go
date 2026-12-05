@@ -29,7 +29,7 @@ var erasureGroups = map[string][]string{
 	"access": {"limit_rule", "subject_mapping", "trusted_issuer", "issuer_directory", "platform_issuer_tenant", "virtual_key",
 		"virtual_key_directory", "role_assignment", "idempotency_key", "support_action", "membership_role", "membership",
 		"membership_directory", "user_session", "local_account", "user_identity", "app_user", "service_account", "tenant_role",
-		"outbox_dead_letter", "event_destination", "event_destination_directory", "certificate_mapping", "certificate_scope"},
+		"outbox_dead_letter", "event_destination", "event_destination_directory"},
 	"secrets": {"tenant_data_key", "provider_credential"},
 	"configuration": {"platform_limit_rule", "model_tenant_grant", "tenant_model_restriction", "metadata_key_policy", "tenant_price_rate", "tenant_price_version", "limit_event", "usage_rollup", "usage_rollup_state",
 		"outbox_event", "outbox_stream"},
@@ -231,7 +231,7 @@ func TestTenantErasureSteps(t *testing.T) {
 	}
 	for _, tbl := range []string{"limit_rule", "subject_mapping", "trusted_issuer", "platform_issuer_tenant", "virtual_key", "role_assignment", "idempotency_key", "support_action",
 		"membership_role", "membership", "app_user", "service_account", "tenant_role", "tenant_data_key", "provider_credential", "platform_limit_rule", "model_tenant_grant",
-		"tenant_model_restriction", "metadata_key_policy", "tenant_price_version", "event_destination", "certificate_mapping", "certificate_scope"} {
+		"tenant_model_restriction", "metadata_key_policy", "tenant_price_version", "event_destination"} {
 		if removed[tbl] < 1 {
 			t.Errorf("the completion record counts %d rows removed from %s, want at least 1", removed[tbl], tbl)
 		}

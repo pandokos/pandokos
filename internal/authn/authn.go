@@ -3,6 +3,7 @@ package authn
 import (
 	"context"
 	"crypto/subtle"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -61,9 +62,6 @@ type Options struct {
 	Pin tenant.Pin
 	// OnPinRefusal, when set, is called with the guard ("authn") each time the pin refuses a principal.
 	OnPinRefusal func(guard string)
-	// CertificateMaxLifetime is listeners.inference.tls.client_max_lifetime: the longest validity a client
-	// certificate may have; 0: no bound (section 5.9).
-	CertificateMaxLifetime time.Duration
 }
 
 // Authenticator turns a presented key into a principal.
@@ -76,12 +74,6 @@ type Authenticator struct {
 	// The caches of the token path (section 5.6); nil without a cache lifetime.
 	regs       *lookupCache[registration]
 	principals *lookupCache[principalEntry]
-
-	// The caches of the certificate path (section 5.10): the scope that covers an identity, and the principal
-	// of a mapping; nil without a cache lifetime or without KindCertificate.
-	certScopes      *lookupCache[scopeEntry]
-	certPrincipals  *lookupCache[certificatePrincipal]
-	certMaxLifetime time.Duration
 
 	pin          tenant.Pin
 	onPinRefusal func(guard string)
@@ -107,9 +99,6 @@ func New(o Options) (*Authenticator, error) {
 		if k == KindPlatform && o.DB.Role() != store.RoleAdmin {
 			return nil, errors.New("authn: platform keys need the pool of the admin role")
 		}
-		if k == KindCertificate && o.DB.Role() != store.RoleGateway {
-			return nil, errors.New("authn: certificates need the pool of the gateway role")
-		}
 		if k == KindToken {
 			if err := checkTokens(o); err != nil {
 				return nil, err
@@ -118,16 +107,11 @@ func New(o Options) (*Authenticator, error) {
 		}
 		a.kinds[k] = true
 	}
-	a.certMaxLifetime = o.CertificateMaxLifetime
 	if o.CacheTTL > 0 {
 		a.cache = newCache(a.now, o.CacheTTL, o.Logger)
 		if a.kinds[KindToken] {
 			a.regs = newLookupCache[registration]("registration", a.now, o.CacheTTL, o.Logger)
 			a.principals = newLookupCache[principalEntry]("token principal", a.now, o.CacheTTL, o.Logger)
-		}
-		if a.kinds[KindCertificate] {
-			a.certScopes = newLookupCache[scopeEntry]("certificate scope", a.now, o.CacheTTL, o.Logger)
-			a.certPrincipals = newLookupCache[certificatePrincipal]("certificate principal", a.now, o.CacheTTL, o.Logger)
 		}
 	}
 	return a, nil
@@ -157,21 +141,28 @@ func unavailable(err error) error {
 // Authenticate verifies presented and returns the principal. A refusal is a *Failure; a database
 // that cannot answer is authz.ErrUnavailable. Each call is counted once, by kind, result and reason.
 func (a *Authenticator) Authenticate(ctx context.Context, presented string) (authz.Principal, error) {
-	p, kind, err := a.authenticate(ctx, presented)
+	return a.AuthenticateOn(ctx, presented, nil)
+}
+
+// AuthenticateOn is Authenticate for a request that arrived on a TLS connection whose client certificates, leaf
+// first and unverified, are peer (nil without TLS or without a certificate; sprint 8.4, section 5.5). Only a
+// token reads it: a virtual key ignores it.
+func (a *Authenticator) AuthenticateOn(ctx context.Context, presented string, peer []*x509.Certificate) (authz.Principal, error) {
+	p, kind, err := a.authenticate(ctx, presented, peer)
 	if err == nil && !p.TenantID.IsZero() {
 		if perr := a.allows(p.TenantID); perr != nil {
 			p, err = authz.Principal{}, perr
 		}
 	}
-	a.count(kind, err)
+	a.count(kind, p, err)
 	return p, err
 }
 
-func (a *Authenticator) authenticate(ctx context.Context, presented string) (authz.Principal, string, error) {
+func (a *Authenticator) authenticate(ctx context.Context, presented string, peer []*x509.Certificate) (authz.Principal, string, error) {
 	// A value that starts with pdk_ is a key and never a token; any other value of the shape of a
 	// compact JWT is a token when tokens are accepted (section 5.2).
 	if a.kinds[KindToken] && looksLikeToken(presented, a.tok.MaxBytes) {
-		p, err := a.token(ctx, presented)
+		p, err := a.token(ctx, presented, peer)
 		return p, "token", err
 	}
 	keyID, kind, hash, err := Parse(presented)
@@ -324,8 +315,6 @@ func (a *Authenticator) Invalidate(payload string) {
 	}
 	a.regs.invalidate(payload)
 	a.principals.invalidate(payload)
-	a.certScopes.invalidate(payload)
-	a.certPrincipals.invalidate(payload)
 }
 
 // Flush empties the caches.
@@ -335,6 +324,4 @@ func (a *Authenticator) Flush() {
 	}
 	a.regs.flush("reset")
 	a.principals.flush("reset")
-	a.certScopes.flush("reset")
-	a.certPrincipals.flush("reset")
 }

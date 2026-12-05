@@ -156,13 +156,13 @@ func New(o Options) (*Server, error) {
 				min = tls.VersionTLS13
 			}
 			x.srv.TLSConfig = &tls.Config{Certificates: []tls.Certificate{*c}, MinVersion: min} //nolint:gosec // min is TLS 1.2 or 1.3
-			// Client certificates are asked for on the inference listener only, and are optional: a caller
-			// with a key or a token connects as before, and one that presents a certificate must present one
-			// that chains to the authorities, with the client-authentication usage, or the handshake fails
-			// (sprint 8.3, section 5.9). The administration and health listeners never ask.
-			if x == s.inf && x.tls.ClientCAs != nil {
-				x.srv.TLSConfig.ClientCAs = x.tls.ClientCAs
-				x.srv.TLSConfig.ClientAuth = tls.VerifyClientCertIfGiven
+			if x == s.inf && x.tls.RequestClientCertificate {
+				// The client is asked for a certificate and need not send one. There is no ClientCAs: the
+				// handshake proves possession of the key of whatever is sent and verifies no chain, because
+				// the authorities are those of the token's issuer, known only when a request is read
+				// (sprint 8.4, section 5.4). The administration listener never asks.
+				x.srv.TLSConfig.ClientAuth = tls.RequestClientCert
+				s.logger.Info("client certificates requested", "listener", x.name)
 			}
 		}
 	}
@@ -360,7 +360,7 @@ func (s *Server) scrape(w http.ResponseWriter, r *http.Request) {
 		problem(rec, id, http.StatusUnauthorized, "unauthenticated", "Unauthenticated")
 		return
 	}
-	p, err := s.metricsAuth.Authenticate(r.Context(), token)
+	p, err := s.metricsAuth.Authenticate(r.Context(), token, nil)
 	switch {
 	case errors.Is(err, authz.ErrUnavailable):
 		rec.Header().Set("Retry-After", "5")

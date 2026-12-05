@@ -93,7 +93,14 @@ func TestUpgrade0019(t *testing.T) {
 	}
 
 	conn := d.Connect(t, "owner")
-	res, err := migrate.Apply(ctx, conn, embeddedMigrations(t), "v-test")
+	// Only migrations up to 19: 0020 (which drops these tables) is embedded now and is tested by TestUpgrade0020.
+	var upTo19 []migrate.Migration
+	for _, m := range embeddedMigrations(t) {
+		if m.Version <= 19 {
+			upTo19 = append(upTo19, m)
+		}
+	}
+	res, err := migrate.Apply(ctx, conn, upTo19, "v-test")
 	if err != nil || len(res.Applied) != 0 {
 		t.Fatalf("a second run: %+v %v, want nothing applied", res, err)
 	}

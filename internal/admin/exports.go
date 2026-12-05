@@ -246,6 +246,12 @@ func usageCSVRow(r adminapi.UsageRecord, idx []int) []string {
 			out = append(out, strconv.FormatBool(x))
 		case time.Time:
 			out = append(out, x.UTC().Format(time.RFC3339Nano))
+		case adminapi.Nullable[bool]:
+			if x.Set && !x.Null {
+				out = append(out, strconv.FormatBool(x.Value))
+			} else {
+				out = append(out, "")
+			}
 		case adminapi.Nullable[string]:
 			if x.Set && !x.Null {
 				out = append(out, x.Value)

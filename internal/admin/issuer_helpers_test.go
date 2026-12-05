@@ -30,7 +30,7 @@ type iw struct {
 
 func newIW(t *testing.T) *iw {
 	t.Helper()
-	w := &iw{api: apitest.New(t)}
+	w := &iw{api: apitest.NewPeople(t, apitest.PeopleConfig{})}
 	w.plat = w.api.PlatformKey()
 	w.a, w.ka = w.api.Tenant(t, "issuers-a")
 	w.b, w.kb = w.api.Tenant(t, "issuers-b")

@@ -94,16 +94,6 @@ var Inventory = []Table{
 		Import: "COPY pandokos.trusted_issuer FROM STDIN",
 		Delete: "DELETE FROM pandokos.trusted_issuer WHERE " + byTenant,
 		Count:  "SELECT count(*) FROM pandokos.trusted_issuer WHERE " + byTenant},
-	{Name: "certificate_scope", Class: ClassRecord,
-		Export: "COPY (SELECT * FROM pandokos.certificate_scope WHERE " + byTenant + " ORDER BY id) TO STDOUT",
-		Import: "COPY pandokos.certificate_scope FROM STDIN",
-		Delete: "DELETE FROM pandokos.certificate_scope WHERE " + byTenant,
-		Count:  "SELECT count(*) FROM pandokos.certificate_scope WHERE " + byTenant},
-	{Name: "certificate_mapping", Class: ClassRecord,
-		Export: "COPY (SELECT * FROM pandokos.certificate_mapping WHERE " + byTenant + " ORDER BY tenant_id, id) TO STDOUT",
-		Import: "COPY pandokos.certificate_mapping FROM STDIN",
-		Delete: "DELETE FROM pandokos.certificate_mapping WHERE " + byTenant,
-		Count:  "SELECT count(*) FROM pandokos.certificate_mapping WHERE " + byTenant},
 	{Name: "platform_issuer_tenant", Class: ClassRecord,
 		Export: "COPY (SELECT * FROM pandokos.platform_issuer_tenant WHERE " + byTenant + " ORDER BY issuer_id, tenant_id) TO STDOUT",
 		Import: "COPY pandokos.platform_issuer_tenant FROM STDIN",
@@ -354,11 +344,10 @@ const (
 		" WHERE id = $1::uuid OR (provider_id = $2::uuid AND name = $3)"
 	sqlModelClash = "SELECT id::text, provider_id::text, name, upstream_id FROM pandokos.model" +
 		" WHERE id = $1::uuid OR (provider_id = $2::uuid AND (name = $3 OR upstream_id = $4))"
-	sqlIssuerClash    = "SELECT id::text, name FROM pandokos.platform_issuer WHERE id = $1::uuid OR name = $2"
-	sqlDirectoryClash = "SELECT issuer_id::text, scope FROM pandokos.issuer_directory WHERE issuer = $1 AND audience = $2"
-	sqlDirectoryCount = "SELECT count(*) FROM pandokos.issuer_directory WHERE issuer = $1 AND audience = $2"
-	sqlScopeOverlap   = "SELECT count(*) FROM pandokos.certificate_scope s WHERE s.kind = $1" +
-		" AND (pandokos.certificate_pattern_covers(s.kind, s.pattern, $2) OR pandokos.certificate_pattern_covers(s.kind, $2, s.pattern))"
+	sqlIssuerClash = "SELECT id::text, name, CASE WHEN require_certificate_binding THEN 't' ELSE 'f' END, client_certificate_authorities" +
+		" FROM pandokos.platform_issuer WHERE id = $1::uuid OR name = $2"
+	sqlDirectoryClash   = "SELECT issuer_id::text, scope FROM pandokos.issuer_directory WHERE issuer = $1 AND audience = $2"
+	sqlDirectoryCount   = "SELECT count(*) FROM pandokos.issuer_directory WHERE issuer = $1 AND audience = $2"
 	sqlIssuerClaimClash = "SELECT count(*) FROM pandokos.platform_issuer_tenant WHERE issuer_id = $1::uuid AND claim_value = $2 AND tenant_id <> $3::uuid"
 	sqlKeyIDClash       = "SELECT count(*) FROM pandokos.virtual_key_directory WHERE key_id = $1"
 	sqlUserByID         = "SELECT count(*) FROM pandokos.app_user WHERE id = $1::uuid"
@@ -370,7 +359,8 @@ const (
 	sqlProviderThere = "SELECT count(*) FROM pandokos.provider WHERE id = $1::uuid AND name = $2"
 	sqlEndpointThere = "SELECT count(*) FROM pandokos.provider_endpoint WHERE id = $1::uuid AND provider_id = $2::uuid AND name = $3"
 	sqlModelThere    = "SELECT count(*) FROM pandokos.model WHERE id = $1::uuid AND provider_id = $2::uuid AND name = $3 AND upstream_id = $4"
-	sqlIssuerThere   = "SELECT count(*) FROM pandokos.platform_issuer WHERE id = $1::uuid AND name = $2"
+	sqlIssuerThere   = "SELECT count(*) FROM pandokos.platform_issuer WHERE id = $1::uuid AND name = $2" +
+		" AND require_certificate_binding = ($3 = 't') AND client_certificate_authorities = $4"
 
 	// The directories of the tenant are rebuilt from its rows, in the meaning of the triggers that keep
 	// them; the directory row of a platform issuer that was inserted with the dependencies is made by the

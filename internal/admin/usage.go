@@ -158,6 +158,9 @@ func usageRecordOut(r queries.ListUsageRecordsRow) adminapi.UsageRecord {
 	if r.UpstreamStatus != nil {
 		o.UpstreamStatus = int(*r.UpstreamStatus)
 	}
+	if r.CertificateBound != nil {
+		o.CertificateBound = adminapi.Value(*r.CertificateBound)
+	}
 	if r.CostStatus == "known" && r.Cost != nil {
 		o.Cost = adminapi.Value(*r.Cost)
 	}

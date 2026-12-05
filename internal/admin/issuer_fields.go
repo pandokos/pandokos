@@ -1,7 +1,11 @@
 package admin
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/url"
 	"reflect"
 	"regexp"
@@ -10,6 +14,7 @@ import (
 	"unicode"
 
 	"github.com/pandokos/pandokos/internal/adminapi"
+	"github.com/pandokos/pandokos/internal/authn"
 	"github.com/pandokos/pandokos/internal/store"
 )
 
@@ -86,6 +91,9 @@ type issuerValues struct {
 	Algorithms                                                              []string
 	RequiredClaims                                                          map[string]string
 	Enabled                                                                 bool
+	// RequireBinding and Authorities (the canonical bundle) are the two members of sprint 8.4, section 5.3.
+	RequireBinding bool
+	Authorities    string
 }
 
 // issuerPatch is the members of an update that were sent; nil is not sent.
@@ -94,6 +102,8 @@ type issuerPatch struct {
 	Algorithms                                                              *[]string
 	RequiredClaims                                                          *map[string]string
 	Enabled                                                                 *bool
+	RequireBinding                                                          *bool
+	Authorities                                                             *string
 }
 
 func some[T any](o adminapi.Optional[T]) *T {
@@ -106,19 +116,87 @@ func some[T any](o adminapi.Optional[T]) *T {
 
 func patchOfToken(b adminapi.TokenIssuerUpdate) issuerPatch {
 	return issuerPatch{Name: some(b.Name), Description: some(b.Description), Issuer: some(b.Issuer), Audience: some(b.Audience), JwksURI: some(b.JwksUri),
-		SubjectClaim: some(b.SubjectClaim), Algorithms: some(b.Algorithms), RequiredClaims: some(b.RequiredClaims), Enabled: some(b.Enabled)}
+		SubjectClaim: some(b.SubjectClaim), Algorithms: some(b.Algorithms), RequiredClaims: some(b.RequiredClaims), Enabled: some(b.Enabled),
+		RequireBinding: some(b.RequireCertificateBinding), Authorities: some(b.ClientCertificateAuthorities)}
 }
 
 func patchOfPlatform(b adminapi.PlatformIssuerUpdate) issuerPatch {
 	p := patchOfToken(adminapi.TokenIssuerUpdate{Name: b.Name, Description: b.Description, Issuer: b.Issuer, Audience: b.Audience, JwksUri: b.JwksUri,
-		SubjectClaim: b.SubjectClaim, Algorithms: b.Algorithms, RequiredClaims: b.RequiredClaims, Enabled: b.Enabled})
+		SubjectClaim: b.SubjectClaim, Algorithms: b.Algorithms, RequiredClaims: b.RequiredClaims, Enabled: b.Enabled,
+		RequireCertificateBinding: b.RequireCertificateBinding, ClientCertificateAuthorities: b.ClientCertificateAuthorities})
 	p.TenantClaim = some(b.TenantClaim)
 	return p
 }
 
-// validate applies the rules to the members that are present. What the document of the API
-// already enforces (lengths, patterns, the list of algorithms) is not repeated.
-func (p issuerPatch) validate() error {
+// authorityError maps the refusal of authn.ParseAuthorities to the message of section 5.3; a message never
+// repeats the value.
+func authorityError(err error) error {
+	var ae *authn.AuthorityError
+	if !errors.As(err, &ae) {
+		return invalid("client_certificate_authorities", "must be a PEM bundle of certificates and nothing else")
+	}
+	const field = "client_certificate_authorities"
+	switch ae.Rule {
+	case authn.RuleCount:
+		return invalid(field, "must hold at most 8 certificates")
+	case authn.RuleParse:
+		return invalid(field, fmt.Sprintf("certificate %d does not parse", ae.Index))
+	case authn.RuleAuthority:
+		return invalid(field, fmt.Sprintf("certificate %d is not a certificate authority", ae.Index))
+	case authn.RuleKey:
+		return invalid(field, fmt.Sprintf("certificate %d has a key that is not accepted", ae.Index))
+	case authn.RuleExpired:
+		return invalid(field, fmt.Sprintf("certificate %d has expired", ae.Index))
+	case authn.RuleDuplicate:
+		return invalid(field, fmt.Sprintf("certificate %d is a duplicate", ae.Index))
+	}
+	return invalid(field, "must be a PEM bundle of certificates and nothing else")
+}
+
+// bindingRule is the rule of the flag on the row as it will be: it needs an authority.
+func bindingRule(require bool, authorities string) error {
+	if require && authorities == "" {
+		return invalid("require_certificate_binding", "needs at least one client certificate authority")
+	}
+	return nil
+}
+
+// fingerprints are the SHA-256 of the authorities of a stored bundle, hexadecimal, in order: what the audit rows
+// hold of it, never the PEM.
+func fingerprints(bundle string) []string {
+	out := []string{}
+	certs, _ := authn.LoadAuthorities(bundle)
+	for _, c := range certs {
+		sum := sha256.Sum256(c.Raw)
+		out = append(out, hex.EncodeToString(sum[:]))
+	}
+	return out
+}
+
+// authorityInfo describes the authorities of a stored bundle, in order.
+func authorityInfo(bundle string) []adminapi.ClientCertificateAuthorityInfo {
+	out := []adminapi.ClientCertificateAuthorityInfo{}
+	certs, _ := authn.LoadAuthorities(bundle)
+	for _, c := range certs {
+		sum := sha256.Sum256(c.Raw)
+		out = append(out, adminapi.ClientCertificateAuthorityInfo{Subject: c.Subject.String(), Sha256: hex.EncodeToString(sum[:]),
+			NotBefore: c.NotBefore.UTC(), NotAfter: c.NotAfter.UTC()})
+	}
+	return out
+}
+
+// validate applies the rules to the members that are present, and replaces a sent bundle by its canonical
+// form. What the document of the API already enforces (lengths, patterns, the list of algorithms) is not
+// repeated. The rule of the flag against the bundle is applied by the caller on the resulting row.
+func (p *issuerPatch) validate() error {
+	if p.Authorities != nil {
+		certs, err := authn.ParseAuthorities(*p.Authorities)
+		if err != nil {
+			return authorityError(err)
+		}
+		canon := authn.CanonicalAuthorities(certs)
+		p.Authorities = &canon
+	}
 	if p.Description != nil && hasControl(*p.Description) {
 		return invalid("description", "must not contain control characters")
 	}
@@ -158,9 +236,20 @@ func (p issuerPatch) validate() error {
 
 // patchOfCreate is the creation of a registration as a full patch, with the defaults of
 // section 5.3 for what was not sent.
+// checked validates the values of a creation and puts the bundle in its canonical form.
+func (v *issuerValues) checked() error {
+	p := patchOfCreate(*v)
+	if err := p.validate(); err != nil {
+		return err
+	}
+	v.Authorities = *p.Authorities
+	return bindingRule(v.RequireBinding, v.Authorities)
+}
+
 func patchOfCreate(v issuerValues) issuerPatch {
 	p := issuerPatch{Name: &v.Name, Description: &v.Description, Issuer: &v.Issuer, Audience: &v.Audience, JwksURI: &v.JwksURI,
-		SubjectClaim: &v.SubjectClaim, Algorithms: &v.Algorithms, RequiredClaims: &v.RequiredClaims, Enabled: &v.Enabled}
+		SubjectClaim: &v.SubjectClaim, Algorithms: &v.Algorithms, RequiredClaims: &v.RequiredClaims, Enabled: &v.Enabled,
+		RequireBinding: &v.RequireBinding, Authorities: &v.Authorities}
 	if v.TenantClaim != "" {
 		p.TenantClaim = &v.TenantClaim
 	}
@@ -182,19 +271,22 @@ func withDefaults(v issuerValues) issuerValues {
 
 func tokenCreateValues(b adminapi.TokenIssuerCreate) issuerValues {
 	return withDefaults(issuerValues{Name: b.Name, Description: b.Description, Issuer: b.Issuer, Audience: b.Audience, JwksURI: b.JwksUri,
-		SubjectClaim: b.SubjectClaim, Algorithms: b.Algorithms, RequiredClaims: b.RequiredClaims, Enabled: b.Enabled})
+		SubjectClaim: b.SubjectClaim, Algorithms: b.Algorithms, RequiredClaims: b.RequiredClaims, Enabled: b.Enabled,
+		RequireBinding: b.RequireCertificateBinding, Authorities: b.ClientCertificateAuthorities})
 }
 
 func platformCreateValues(b adminapi.PlatformIssuerCreate) issuerValues {
 	return withDefaults(issuerValues{Name: b.Name, Description: b.Description, Issuer: b.Issuer, Audience: b.Audience, JwksURI: b.JwksUri,
-		SubjectClaim: b.SubjectClaim, TenantClaim: b.TenantClaim, Algorithms: b.Algorithms, RequiredClaims: b.RequiredClaims, Enabled: b.Enabled})
+		SubjectClaim: b.SubjectClaim, TenantClaim: b.TenantClaim, Algorithms: b.Algorithms, RequiredClaims: b.RequiredClaims, Enabled: b.Enabled,
+		RequireBinding: b.RequireCertificateBinding, Authorities: b.ClientCertificateAuthorities})
 }
 
 // createDetail is what the audit row of a creation holds: every member of the registration, none
 // of which is secret.
 func (v issuerValues) createDetail() map[string]any {
 	d := map[string]any{"name": v.Name, "description": v.Description, "issuer": v.Issuer, "audience": v.Audience, "jwks_uri": v.JwksURI,
-		"algorithms": v.Algorithms, "subject_claim": v.SubjectClaim, "required_claims": v.RequiredClaims, "enabled": v.Enabled}
+		"algorithms": v.Algorithms, "subject_claim": v.SubjectClaim, "required_claims": v.RequiredClaims, "enabled": v.Enabled,
+		"require_certificate_binding": v.RequireBinding, "client_certificate_authorities": fingerprints(v.Authorities)}
 	if v.TenantClaim != "" {
 		d["tenant_claim"] = v.TenantClaim
 	}
@@ -236,6 +328,16 @@ func (p issuerPatch) diff(cur issuerValues) (issuerPatch, map[string]any) {
 		out.Enabled = p.Enabled
 		detail["enabled"] = *p.Enabled
 		changed = append(changed, "enabled")
+	}
+	if p.RequireBinding != nil && *p.RequireBinding != cur.RequireBinding {
+		out.RequireBinding = p.RequireBinding
+		detail["require_certificate_binding"] = *p.RequireBinding
+		changed = append(changed, "require_certificate_binding")
+	}
+	if p.Authorities != nil && *p.Authorities != cur.Authorities {
+		out.Authorities = p.Authorities
+		detail["client_certificate_authorities"] = fingerprints(*p.Authorities)
+		changed = append(changed, "client_certificate_authorities")
 	}
 	if len(changed) == 0 {
 		return out, nil
@@ -309,4 +411,16 @@ func mapIssuerError(err error) error {
 		}
 	}
 	return err
+}
+
+// resultingBinding is the registration as an update leaves it: what was sent over what is stored.
+func (p issuerPatch) resultingBinding(cur issuerValues) (bool, string) {
+	require, authorities := cur.RequireBinding, cur.Authorities
+	if p.RequireBinding != nil {
+		require = *p.RequireBinding
+	}
+	if p.Authorities != nil {
+		authorities = *p.Authorities
+	}
+	return require, authorities
 }

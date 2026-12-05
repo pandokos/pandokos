@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/pandokos/pandokos/internal/certbundle"
+
 	"go.yaml.in/yaml/v3"
 )
 
@@ -129,8 +131,7 @@ func (d *Document) Validate(target Target) error {
 	if d.Kind == KindPlatform {
 		for name, present := range map[string]bool{"settings": d.Settings != nil, "model_restriction": d.ModelRestriction != nil, "roles": len(d.Roles) > 0,
 			"service_accounts": len(d.ServiceAccounts) > 0, "limits": len(d.Limits) > 0, "price_lists": len(d.PriceLists) > 0,
-			"token_issuers": len(d.TokenIssuers) > 0, "subject_mappings": len(d.SubjectMappings) > 0, "event_destinations": len(d.EventDestinations) > 0,
-			"certificate_mappings": len(d.CertificateMappings) > 0} {
+			"token_issuers": len(d.TokenIssuers) > 0, "subject_mappings": len(d.SubjectMappings) > 0, "event_destinations": len(d.EventDestinations) > 0} {
 			if present {
 				return invalidf("the section %s belongs to a document of kind tenant", name)
 			}
@@ -138,7 +139,7 @@ func (d *Document) Validate(target Target) error {
 	} else {
 		for name, present := range map[string]bool{"providers": len(d.Providers) > 0, "models": len(d.Models) > 0, "model_grants": len(d.ModelGrants) > 0,
 			"price_overrides": len(d.PriceOverrides) > 0, "platform_limits": len(d.PlatformLimits) > 0,
-			"tenants": len(d.Tenants) > 0, "platform_issuers": len(d.PlatformIssuers) > 0, "certificate_scopes": len(d.CertificateScopes) > 0} {
+			"tenants": len(d.Tenants) > 0, "platform_issuers": len(d.PlatformIssuers) > 0} {
 			if present {
 				return invalidf("the section %s belongs to a document of kind platform", name)
 			}
@@ -263,6 +264,9 @@ func (d *Document) Validate(target Target) error {
 		if err := once("platform issuer", i.Name); err != nil {
 			return err
 		}
+		if err := checkBinding("platform issuer", i.Name, i.RequireCertificateBinding, i.ClientCertificateAuthorities); err != nil {
+			return err
+		}
 		for _, t := range i.Tenants {
 			if t.Tenant == "" {
 				return invalidf("a tenant of platform issuer %s has no name", i.Name)
@@ -279,6 +283,9 @@ func (d *Document) Validate(target Target) error {
 		if err := once("token issuer", i.Name); err != nil {
 			return err
 		}
+		if err := checkBinding("token issuer", i.Name, i.RequireCertificateBinding, i.ClientCertificateAuthorities); err != nil {
+			return err
+		}
 	}
 	for _, m := range d.SubjectMappings {
 		switch {
@@ -288,30 +295,6 @@ func (d *Document) Validate(target Target) error {
 			return invalidf("a subject mapping needs the scope and name of its issuer, a subject and a service account")
 		}
 		if err := once("subject mapping", m.Issuer.Scope+"/"+m.Issuer.Name+"/"+m.Subject); err != nil {
-			return err
-		}
-	}
-	for _, c := range d.CertificateScopes {
-		switch {
-		case c.Kind != CertificateKindURI && c.Kind != CertificateKindDNS:
-			return invalidf("the kind of a certificate scope is uri or dns")
-		case c.Tenant == "" || c.Pattern == "":
-			return invalidf("a certificate scope needs a tenant, a kind and a pattern")
-		}
-		if err := once("certificate scope", c.Kind+" "+c.Pattern); err != nil {
-			return err
-		}
-	}
-	for _, m := range d.CertificateMappings {
-		switch {
-		case m.Scope.Kind != CertificateKindURI && m.Scope.Kind != CertificateKindDNS:
-			return invalidf("the kind of the scope of a certificate mapping is uri or dns")
-		case m.Scope.Pattern == "" || m.Identity == "" || m.ServiceAccount == "":
-			return invalidf("a certificate mapping needs the kind and pattern of its scope, an identity and a service account")
-		case !CertificateCovers(m.Scope.Kind, m.Scope.Pattern, m.Identity):
-			return invalidf("the identity of a certificate mapping must be covered by its scope")
-		}
-		if err := once("certificate mapping", m.Scope.Kind+" "+m.Scope.Pattern+" "+m.Identity); err != nil {
 			return err
 		}
 	}
@@ -366,23 +349,28 @@ func limitKey(subject string, l Limit) string {
 	return strings.Join([]string{subject, l.Provider, l.Model, l.Metric, l.Currency}, "|")
 }
 
-// The kinds of a certificate scope.
-const (
-	CertificateKindURI = "uri"
-	CertificateKindDNS = "dns"
-)
-
-// CertificateCovers reports whether a scope covers an identity, as the database does: the same text; for a URI
-// scope a pattern that ends in "/" and is a prefix of it; for a DNS scope a pattern that starts with "." and is a
-// suffix of it.
-func CertificateCovers(kind, pattern, identity string) bool {
-	switch {
-	case pattern == identity:
-		return true
-	case kind == CertificateKindURI:
-		return strings.HasSuffix(pattern, "/") && strings.HasPrefix(identity, pattern)
-	case kind == CertificateKindDNS:
-		return strings.HasPrefix(pattern, ".") && strings.HasSuffix(identity, pattern)
+// checkBinding applies what a document can know of the two members of a registration: the shape of the bundle
+// and the rule that the flag needs an authority when both are written. The certificates themselves are judged
+// by the API.
+func checkBinding(kind, name string, require *bool, bundle *string) error {
+	if bundle != nil {
+		if _, rule := certbundle.Split(*bundle); rule != "" {
+			return invalidf("the client certificate authorities of %s %s are not a PEM bundle of at most %d certificates", kind, name, certbundle.MaxCertificates)
+		}
 	}
-	return false
+	if require != nil && *require && bundle != nil && !hasCertificates(*bundle) {
+		return invalidf("%s %s requires certificate binding and has no client certificate authority", kind, name)
+	}
+	return nil
+}
+
+func hasCertificates(bundle string) bool {
+	ders, _ := certbundle.Split(bundle)
+	return len(ders) > 0
+}
+
+// canonicalBundle is the stored form of a bundle that passed checkBinding.
+func canonicalBundle(bundle string) string {
+	ders, _ := certbundle.Split(bundle)
+	return certbundle.Canonical(ders)
 }

@@ -134,13 +134,15 @@ func (r tiRow) out() adminapi.TokenIssuer {
 	return adminapi.TokenIssuer{
 		ID: r.ID, TenantID: r.TenantID, Name: r.Name, Description: r.Description, Issuer: r.Issuer, Audience: r.Audience,
 		JwksUri: r.JwksUri, Algorithms: nonNil(r.Algorithms), SubjectClaim: r.SubjectClaim, RequiredClaims: claimsOut(r.RequiredClaims),
-		Enabled: r.Enabled, CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(),
+		Enabled: r.Enabled, RequireCertificateBinding: r.RequireCertificateBinding, ClientCertificateAuthorities: r.ClientCertificateAuthorities,
+		ClientCertificateAuthorityInfo: authorityInfo(r.ClientCertificateAuthorities), CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(),
 	}
 }
 
 func (r tiRow) values() issuerValues {
 	return issuerValues{Name: r.Name, Description: r.Description, Issuer: r.Issuer, Audience: r.Audience, JwksURI: r.JwksUri,
-		Algorithms: nonNil(r.Algorithms), SubjectClaim: r.SubjectClaim, RequiredClaims: claimsOut(r.RequiredClaims), Enabled: r.Enabled}
+		Algorithms: nonNil(r.Algorithms), SubjectClaim: r.SubjectClaim, RequiredClaims: claimsOut(r.RequiredClaims), Enabled: r.Enabled,
+		RequireBinding: r.RequireCertificateBinding, Authorities: r.ClientCertificateAuthorities}
 }
 
 // piRow is a platform-level registration as the statements of issuers.sql return it.
@@ -150,13 +152,16 @@ func (r piRow) out() adminapi.PlatformIssuer {
 	return adminapi.PlatformIssuer{
 		ID: r.ID, Name: r.Name, Description: r.Description, Issuer: r.Issuer, Audience: r.Audience, JwksUri: r.JwksUri,
 		Algorithms: nonNil(r.Algorithms), SubjectClaim: r.SubjectClaim, TenantClaim: r.TenantClaim, RequiredClaims: claimsOut(r.RequiredClaims),
-		TenantCount: int(r.TenantCount), Enabled: r.Enabled, CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(),
+		TenantCount: int(r.TenantCount), Enabled: r.Enabled, RequireCertificateBinding: r.RequireCertificateBinding,
+		ClientCertificateAuthorities: r.ClientCertificateAuthorities, ClientCertificateAuthorityInfo: authorityInfo(r.ClientCertificateAuthorities),
+		CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(),
 	}
 }
 
 func (r piRow) values() issuerValues {
 	return issuerValues{Name: r.Name, Description: r.Description, Issuer: r.Issuer, Audience: r.Audience, JwksURI: r.JwksUri,
-		Algorithms: nonNil(r.Algorithms), SubjectClaim: r.SubjectClaim, TenantClaim: r.TenantClaim, RequiredClaims: claimsOut(r.RequiredClaims), Enabled: r.Enabled}
+		Algorithms: nonNil(r.Algorithms), SubjectClaim: r.SubjectClaim, TenantClaim: r.TenantClaim, RequiredClaims: claimsOut(r.RequiredClaims), Enabled: r.Enabled,
+		RequireBinding: r.RequireCertificateBinding, Authorities: r.ClientCertificateAuthorities}
 }
 
 // mappingRow is a subject mapping with the scope, ID and name of its registration.
@@ -179,7 +184,8 @@ func (r mappingRow) detail() map[string]any {
 
 func tenantPlatformIssuerOut(r queries.GetTenantPlatformIssuerRow) adminapi.TenantPlatformIssuer {
 	return adminapi.TenantPlatformIssuer{ID: r.ID, Name: r.Name, Description: r.Description, Issuer: r.Issuer, Audience: r.Audience,
-		SubjectClaim: r.SubjectClaim, TenantClaim: r.TenantClaim, ClaimValue: r.ClaimValue, Enabled: r.Enabled}
+		SubjectClaim: r.SubjectClaim, TenantClaim: r.TenantClaim, ClaimValue: r.ClaimValue, Enabled: r.Enabled,
+		RequireCertificateBinding: r.RequireCertificateBinding}
 }
 
 func issuerTenantOut(r queries.ListPlatformIssuerTenantsRow) adminapi.PlatformIssuerTenant {

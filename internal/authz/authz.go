@@ -75,13 +75,6 @@ const (
 	PlatformIssuerWrite  = "platform_issuer:write"
 	PlatformIssuerDelete = "platform_issuer:delete"
 
-	CertificateScopeRead     = "certificate_scope:read"
-	CertificateScopeWrite    = "certificate_scope:write"
-	CertificateScopeDelete   = "certificate_scope:delete"
-	CertificateMappingRead   = "certificate_mapping:read"
-	CertificateMappingWrite  = "certificate_mapping:write"
-	CertificateMappingDelete = "certificate_mapping:delete"
-
 	LimitRead           = "limit:read"
 	LimitWrite          = "limit:write"
 	LimitDelete         = "limit:delete"
@@ -185,12 +178,6 @@ var catalogue = []Permission{
 	{PlatformEventRead, ScopePlatform, "Exporting the platform's events", false, false},
 	{TenantDelete, ScopePlatform, "Requesting and cancelling the deletion of a tenant, with a reason", false, false},
 	{KEKRead, ScopePlatform, "Reading the versions of the key-encryption key and their state", false, false},
-	{CertificateScopeRead, ScopePlatform, "Reading and listing the client certificate scopes: which certificate identities belong to which tenant", false, false},
-	{CertificateScopeWrite, ScopePlatform, "Creating a client certificate scope; enabling and disabling it", false, false},
-	{CertificateScopeDelete, ScopePlatform, "Deleting a client certificate scope that has no mappings", false, false},
-	{CertificateMappingRead, ScopeTenant, "Reading and listing the tenant's certificate mappings and the certificate scopes that belong to the tenant", false, false},
-	{CertificateMappingWrite, ScopeTenant, "Letting a certificate identity of a scope of the tenant act as a service account, with all its roles", false, false},
-	{CertificateMappingDelete, ScopeTenant, "Deleting a certificate mapping", false, false},
 }
 
 // Catalogue returns the permissions, in a fixed order.
@@ -233,6 +220,9 @@ type Principal struct {
 	IssuerID string
 	// Subject is the verified subject of that token; empty for a key.
 	Subject string
+	// CertificateBound is true when the token of the request was bound to the client certificate of the
+	// connection and that certificate was verified (sprint 8.4); false for any other credential.
+	CertificateBound bool
 	// SessionID is the session of a user's request; empty for any other credential.
 	SessionID string
 	// MustChangePassword is true for a session whose account has to change its password first.

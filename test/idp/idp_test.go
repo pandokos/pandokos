@@ -73,7 +73,7 @@ var required = []string{
 // the binary the tests run.
 func TestMain(m *testing.M) {
 	os.Exit(func() int {
-		for _, k := range required {
+		for _, k := range append(append([]string{}, required...), boundSettings...) {
 			if env[k] = os.Getenv(k); env[k] == "" {
 				fmt.Fprintf(os.Stderr, "idp: %s is not set: run \"make idp-up\" and \"make test-idp\" (tests behind the tag idp never skip)\n", k)
 				return 1
@@ -303,7 +303,16 @@ func start(t *testing.T, d *dbtest.Database, up *fakeprovider.Server, extra ...s
 		}
 		return g.addr != "" && g.admin != ""
 	})
+	// An inference listener with its own certificate (sprint 8.4) is probed through the administration listener only:
+	// the probe below speaks plain HTTP.
+	tlsInference := false
+	for _, e := range extra {
+		tlsInference = tlsInference || strings.HasPrefix(e, "PANDOKOS_LISTENERS_INFERENCE_TLS_CERT_FILE=")
+	}
 	for _, a := range []string{g.addr, g.admin} {
+		if tlsInference && a == g.addr {
+			continue
+		}
 		testutil.Eventually(t, 10*time.Second, "readiness of "+a, func() bool {
 			resp, err := http.Get("http://" + a + "/readyz") //nolint:noctx // a loopback probe of the process under test
 			if err != nil {
