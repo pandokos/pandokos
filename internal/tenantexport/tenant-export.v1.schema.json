@@ -120,104 +120,6 @@
       ],
       "type": "object"
     },
-    "CertificateIdentity": {
-      "description": "The identity of a client certificate, normalised as the gateway reads it - a URI with scheme and host in lower case, or a DNS name in lower case.",
-      "maxLength": 2048,
-      "minLength": 1,
-      "type": "string"
-    },
-    "CertificateKind": {
-      "description": "uri - a URI name of the certificate; dns - a DNS name of the certificate.",
-      "enum": [
-        "uri",
-        "dns"
-      ],
-      "type": "string"
-    },
-    "CertificateMapping": {
-      "additionalProperties": false,
-      "properties": {
-        "created_at": {
-          "format": "date-time",
-          "type": "string"
-        },
-        "description": {
-          "maxLength": 200,
-          "type": "string"
-        },
-        "id": {
-          "$ref": "#/$defs/ID"
-        },
-        "identity": {
-          "$ref": "#/$defs/CertificateIdentity"
-        },
-        "scope_id": {
-          "$ref": "#/$defs/ID"
-        },
-        "service_account_id": {
-          "$ref": "#/$defs/ID"
-        },
-        "updated_at": {
-          "format": "date-time",
-          "type": "string"
-        }
-      },
-      "required": [
-        "id",
-        "scope_id",
-        "identity",
-        "service_account_id",
-        "description",
-        "created_at",
-        "updated_at"
-      ],
-      "type": "object"
-    },
-    "CertificateScope": {
-      "additionalProperties": false,
-      "properties": {
-        "created_at": {
-          "format": "date-time",
-          "type": "string"
-        },
-        "description": {
-          "maxLength": 200,
-          "type": "string"
-        },
-        "enabled": {
-          "type": "boolean"
-        },
-        "id": {
-          "$ref": "#/$defs/ID"
-        },
-        "kind": {
-          "$ref": "#/$defs/CertificateKind"
-        },
-        "pattern": {
-          "maxLength": 2048,
-          "minLength": 1,
-          "type": "string"
-        },
-        "tenant_id": {
-          "$ref": "#/$defs/ID"
-        },
-        "updated_at": {
-          "format": "date-time",
-          "type": "string"
-        }
-      },
-      "required": [
-        "id",
-        "tenant_id",
-        "kind",
-        "pattern",
-        "description",
-        "enabled",
-        "created_at",
-        "updated_at"
-      ],
-      "type": "object"
-    },
     "ClaimName": {
       "description": "A top-level member of the token's payload.",
       "pattern": "^[A-Za-z0-9_.:/-]{1,64}$",
@@ -1752,12 +1654,6 @@
     "audit_event": {
       "$ref": "#/$defs/AuditEvent"
     },
-    "certificate_mapping": {
-      "$ref": "#/$defs/CertificateMapping"
-    },
-    "certificate_scope": {
-      "$ref": "#/$defs/CertificateScope"
-    },
     "credential": {
       "$ref": "#/$defs/Credential"
     },
@@ -1868,8 +1764,6 @@
               "token_issuer",
               "subject_mapping",
               "platform_issuer",
-              "certificate_scope",
-              "certificate_mapping",
               "limit",
               "platform_limit",
               "limit_event",
