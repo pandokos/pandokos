@@ -25,8 +25,9 @@ help: ## Show the targets
 build: ## Build bin/pandokos
 	CGO_ENABLED=0 go build -trimpath -ldflags '$(LDFLAGS)' -o bin/pandokos ./cmd/pandokos
 
-test: ## All tests of the root module, with the race detector (needs make db-up)
-	@$(DBENV) $(VKENV) go test -race -count=1 -timeout 30m ./...
+test: ## All tests of the root module, with the race detector (needs make db-up); internal/limits on its own, as in CI
+	@$(DBENV) $(VKENV) go test -race -count=1 -timeout 30m $$(go list ./... | grep -vx github.com/pandokos/pandokos/internal/limits)
+	@$(DBENV) $(VKENV) go test -race -count=1 -timeout 45m ./internal/limits/
 
 test-nodb: ## The same without the tests that need PostgreSQL (local use only, refused in CI)
 	PANDOKOS_TEST_NO_DATABASE=1 PANDOKOS_TEST_NO_POOLER=1 PANDOKOS_TEST_NO_DATABASE_TLS=1 PANDOKOS_TEST_NO_VALKEY=1 go test -race -count=1 ./...

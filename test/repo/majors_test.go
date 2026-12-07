@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"sort"
 	"strconv"
@@ -216,6 +217,13 @@ func startsWith(job workflowJob, script, variable, value string) bool {
 	}
 	return false
 }
+
+// goTestCore is the command of the jobs test, majors and suite: every package but internal/limits, which
+// goTestLimits runs on its own (its property tests alone take from 12 to 30 minutes with the race detector).
+const (
+	goTestCore   = "go test -race -count=1 -timeout 30m $(go list ./... | grep -vx github.com/pandokos/pandokos/internal/limits)"
+	goTestLimits = "go test -race -count=1 -timeout 45m ./internal/limits/"
+)
 
 // runs reports whether a step of the job runs exactly the command.
 func runs(job workflowJob, command string) bool {
@@ -442,7 +450,7 @@ func TestSupportedMajors(t *testing.T) {
 		if job.If != "github.repository == 'pandokos/pandokos'" {
 			t.Errorf("the job suite runs on forks: if %q", job.If)
 		}
-		for _, c := range []string{"go build ./...", "go test -race -count=1 -timeout 30m ./..."} {
+		for _, c := range []string{"go build ./...", goTestCore} {
 			if !runs(ci["test"], c) || !runs(job, c) {
 				t.Errorf("the jobs test of ci.yml and suite of scheduled.yml do not both run %q", c)
 			}
@@ -492,10 +500,13 @@ func TestSupportedMajors(t *testing.T) {
 		if !startsWith(job, "test/db/up.sh", "PANDOKOS_TEST_PG", "${{ matrix.postgres }}") || !startsWith(job, "test/valkey/up.sh", "PANDOKOS_TEST_VALKEY", "${{ matrix.valkey }}") {
 			t.Error("the job majors does not start PostgreSQL and Valkey on the majors of its matrix")
 		}
-		for _, c := range []string{"go build ./...", "go test -race -count=1 -timeout 30m ./..."} {
+		for _, c := range []string{"go build ./...", goTestCore} {
 			if !runs(ci["test"], c) || !runs(job, c) {
 				t.Errorf("the jobs test and majors of ci.yml do not both run %q", c)
 			}
+		}
+		if !runs(ci["limits"], goTestLimits) || !runs(job, goTestLimits) {
+			t.Errorf("the jobs limits and majors of ci.yml do not both run %q", goTestLimits)
 		}
 		setup := false
 		for _, s := range job.Steps {
@@ -503,6 +514,32 @@ func TestSupportedMajors(t *testing.T) {
 		}
 		if !setup {
 			t.Error("the job majors does not use the release toolchain (.go-version)")
+		}
+	})
+
+	t.Run("internal/limits runs in jobs of its own, on the same legs", func(t *testing.T) {
+		for _, pair := range []struct {
+			file, main, own string
+			jobs            map[string]workflowJob
+		}{
+			{"ci.yml", "test", "limits", ci},
+			{"scheduled.yml", "suite", "suite-limits", nightly},
+		} {
+			main, own := pair.jobs[pair.main], pair.jobs[pair.own]
+			if !reflect.DeepEqual(main.Strategy.Matrix, own.Strategy.Matrix) || main.If != own.If {
+				t.Errorf("%s: the job %s does not run on the matrix of the job %s (if %q, %q)", pair.file, pair.own, pair.main, own.If, main.If)
+			}
+			if !runs(main, goTestCore) || runs(main, goTestLimits) || !runs(own, goTestLimits) || runs(own, goTestCore) {
+				t.Errorf("%s: the job %s must run %q alone and the job %s %q", pair.file, pair.main, goTestCore, pair.own, goTestLimits)
+			}
+			for _, st := range [][3]string{
+				{"test/db/up.sh", "PANDOKOS_TEST_PG", "${{ matrix.postgres }}"},
+				{"test/valkey/up.sh", "PANDOKOS_TEST_VALKEY", "${{ matrix.valkey }}"},
+			} {
+				if startsWith(main, st[0], st[1], st[2]) != startsWith(own, st[0], st[1], st[2]) {
+					t.Errorf("%s: the jobs %s and %s do not start %s alike", pair.file, pair.main, pair.own, st[0])
+				}
+			}
 		}
 	})
 

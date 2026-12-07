@@ -85,12 +85,12 @@ func TestTokenBinding(t *testing.T) {
 				t.Run("an unbound token of a registration that does not require binding", func(t *testing.T) {
 					aud, _ := w.reg(t, false, "")
 					accepted(t, "no certificate", w.token(aud, "workload-1", nil), nil, false)
-					c := issueClient(t, ca)
+					c := issueClient(t, r.clk, ca)
 					accepted(t, "a certificate on the connection that the token does not mention", w.token(aud, "workload-1", nil), c.peer(), false)
 				})
 				t.Run("an unbound token of a registration that requires binding", func(t *testing.T) {
 					aud, _ := w.reg(t, true, bundleOf(ca))
-					c := issueClient(t, ca)
+					c := issueClient(t, r.clk, ca)
 					refused(t, "no certificate", w.token(aud, "workload-1", nil), nil, authn.ReasonCertificateBindingRequired, &c)
 					refused(t, "a good certificate on the connection", w.token(aud, "workload-1", nil), c.peer(), authn.ReasonCertificateBindingRequired, &c)
 				})
@@ -119,14 +119,14 @@ func TestTokenBinding(t *testing.T) {
 				})
 
 				t.Run("a bound token", func(t *testing.T) {
-					good := issueClient(t, ca)
-					sibling := issueClient(t, ca)
-					stranger := issueClient(t, other)
-					now := time.Now()
-					expired := issueClient(t, ca, testcert.WithValidity(now.Add(-2*time.Hour), now.Add(-time.Hour)))
-					notYet := issueClient(t, ca, testcert.WithValidity(now.Add(time.Hour), now.Add(2*time.Hour)))
-					strangerExpired := issueClient(t, other, testcert.WithValidity(now.Add(-2*time.Hour), now.Add(-time.Hour)))
-					noClientUsage := issueClient(t, ca, testcert.WithoutClientAuth())
+					good := issueClient(t, r.clk, ca)
+					sibling := issueClient(t, r.clk, ca)
+					stranger := issueClient(t, r.clk, other)
+					now := r.clk.now()
+					expired := issueClient(t, r.clk, ca, testcert.WithValidity(now.Add(-2*time.Hour), now.Add(-time.Hour)))
+					notYet := issueClient(t, r.clk, ca, testcert.WithValidity(now.Add(time.Hour), now.Add(2*time.Hour)))
+					strangerExpired := issueClient(t, r.clk, other, testcert.WithValidity(now.Add(-2*time.Hour), now.Add(-time.Hour)))
+					noClientUsage := issueClient(t, r.clk, ca, testcert.WithoutClientAuth())
 
 					aud, _ := w.reg(t, false, bundleOf(ca))
 					accepted(t, "the right certificate", w.token(aud, "workload-1", &good), good.peer(), true)
@@ -143,11 +143,11 @@ func TestTokenBinding(t *testing.T) {
 					accepted(t, "the leaf with an unrelated certificate behind it", w.token(aud, "workload-1", &good), good.peer(stranger.leaf), true)
 				})
 				t.Run("the intermediate comes with the leaf", func(t *testing.T) {
-					inter, err := ca.IssueIntermediate()
+					inter, err := ca.IssueIntermediateAt(r.clk.now())
 					if err != nil {
 						t.Fatal(err)
 					}
-					c := issueClient(t, inter)
+					c := issueClient(t, r.clk, inter)
 					interPEM := parseClient(t, inter.CertPEM())
 					aud, _ := w.reg(t, false, bundleOf(ca))
 					accepted(t, "the chain sent", w.token(aud, "workload-1", &c), c.peer(interPEM.leaf), true)
@@ -157,36 +157,36 @@ func TestTokenBinding(t *testing.T) {
 				})
 				t.Run("a registration with no authority trusts nothing", func(t *testing.T) {
 					aud, _ := w.reg(t, false, "")
-					c := issueClient(t, ca)
+					c := issueClient(t, r.clk, ca)
 					refused(t, "a bound token", w.token(aud, "workload-1", &c), c.peer(), authn.ReasonCertificateUntrusted, &c)
 				})
 				t.Run("the authorities of another registration are no help (TM-71)", func(t *testing.T) {
 					audA, _ := w.reg(t, false, bundleOf(ca))
 					audB, _ := w.reg(t, false, bundleOf(other))
-					forB := issueClient(t, other)
+					forB := issueClient(t, r.clk, other)
 					accepted(t, "B's own authority on B", w.token(audB, "workload-1", &forB), forB.peer(), true)
 					refused(t, "B's authority on A: a matching certificate", w.token(audA, "workload-1", &forB), forB.peer(), authn.ReasonCertificateUntrusted, &forB)
 					// a tenant of another kind registering the same authority does not change that either
-					forA := issueClient(t, ca)
+					forA := issueClient(t, r.clk, ca)
 					refused(t, "A's authority on B", w.token(audB, "workload-1", &forA), forA.peer(), authn.ReasonCertificateUntrusted, &forA)
 				})
 				t.Run("two authorities during a rotation", func(t *testing.T) {
 					aud, _ := w.reg(t, true, bundleOf(ca, other))
-					a, b := issueClient(t, ca), issueClient(t, other)
+					a, b := issueClient(t, r.clk, ca), issueClient(t, r.clk, other)
 					accepted(t, "the first", w.token(aud, "workload-1", &a), a.peer(), true)
 					accepted(t, "the second", w.token(aud, "workload-1", &b), b.peer(), true)
 				})
 				t.Run("a bound token is verified whether or not the flag is set", func(t *testing.T) {
 					for _, flag := range []bool{false, true} {
 						aud, _ := w.reg(t, flag, bundleOf(ca))
-						c := issueClient(t, ca)
+						c := issueClient(t, r.clk, ca)
 						accepted(t, "flag "+map[bool]string{false: "off", true: "on"}[flag], w.token(aud, "workload-1", &c), c.peer(), true)
 						refused(t, "flag "+map[bool]string{false: "off", true: "on"}[flag]+", no certificate", w.token(aud, "workload-1", &c), nil, authn.ReasonCertificateMissing, &c)
 					}
 				})
 				t.Run("an unmapped subject with a wrong certificate is subject_not_mapped", func(t *testing.T) {
 					aud, _ := w.reg(t, true, bundleOf(ca))
-					c := issueClient(t, other)
+					c := issueClient(t, r.clk, other)
 					_, err := r.auth.AuthenticateOn(ctx(t), w.token(aud, "stranger", &c), c.peer())
 					_ = failed(t, "an unmapped subject", err, "subject_not_mapped")
 					_, err = r.auth.AuthenticateOn(ctx(t), w.token(aud, "stranger", nil), nil)
@@ -216,7 +216,7 @@ func TestTokenBinding(t *testing.T) {
 				})
 				t.Run("validity at the time of the request on a kept connection", func(t *testing.T) {
 					aud, _ := w.reg(t, false, bundleOf(ca))
-					c := issueClient(t, ca) // valid for an hour
+					c := issueClient(t, r.clk, ca) // valid for an hour
 					peer := c.peer()
 					accepted(t, "now", w.token(aud, "workload-1", &c), peer, true)
 					r.clk.advance(30 * time.Minute)
@@ -227,7 +227,7 @@ func TestTokenBinding(t *testing.T) {
 				})
 				t.Run("a key with any certificate authenticates as without", func(t *testing.T) {
 					key, keyID := w.f.key(t, nil, nil, "")
-					c := issueClient(t, other)
+					c := issueClient(t, r.clk, other)
 					without, err := r.auth.AuthenticateOn(ctx(t), key, nil)
 					if err != nil {
 						t.Fatal(err)
@@ -247,7 +247,7 @@ func TestTokenBinding(t *testing.T) {
 				})
 				t.Run("the outcome is counted: bound or not", func(t *testing.T) {
 					aud, _ := w.reg(t, false, bundleOf(ca))
-					c := issueClient(t, ca)
+					c := issueClient(t, r.clk, ca)
 					bound := authn.Attempt{Kind: "token", Result: "ok", Binding: "certificate"}
 					none := authn.Attempt{Kind: "token", Result: "ok", Binding: "none"}
 					b0, n0 := r.auth.Stats().Attempts[bound], r.auth.Stats().Attempts[none]
@@ -285,7 +285,7 @@ func TestBindingIsNotCached(t *testing.T) {
 	for _, platform := range []bool{false, true} {
 		w := newBoundWorld(t, r, d, platform)
 		aud, _ := w.reg(t, false, bundleOf(ca))
-		c := issueClient(t, ca)
+		c := issueClient(t, r.clk, ca)
 		tok := w.token(aud, "workload-1", &c)
 		for i := 0; i < 2; i++ {
 			if p, err := r.auth.AuthenticateOn(ctx(t), tok, c.peer()); err != nil || !p.CertificateBound {
@@ -294,7 +294,7 @@ func TestBindingIsNotCached(t *testing.T) {
 		}
 		_, err := r.auth.AuthenticateOn(ctx(t), tok, nil)
 		_ = failed(t, "the same token without the certificate, cache warm", err, authn.ReasonCertificateMissing)
-		other := issueClient(t, ca)
+		other := issueClient(t, r.clk, ca)
 		_, err = r.auth.AuthenticateOn(ctx(t), tok, other.peer())
 		_ = failed(t, "the same token with another certificate, cache warm", err, authn.ReasonCertificateMismatch)
 	}
@@ -388,7 +388,7 @@ func TestBindingFollowsTheRegistration(t *testing.T) {
 				return strings.Contains(logs.String(), `"msg":"cache listener connected"`)
 			})
 			ca, other := newAuthority(t), newAuthority(t)
-			c, o := issueClient(t, ca), issueClient(t, other)
+			c, o := issueClient(t, r.clk, ca), issueClient(t, r.clk, other)
 
 			try := func(_ string, tok string, peer []*x509.Certificate) error {
 				_, err := r.auth.AuthenticateOn(ctx(t), tok, peer)
@@ -476,7 +476,7 @@ func TestBindingFollowsTheRegistration(t *testing.T) {
 			w := newBoundWorld(t, r, d, platform)
 			// It satisfies the column's shape and is not a certificate: it cannot be written through the API.
 			aud, _ := w.reg(t, false, "----"+"-BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n")
-			c := issueClient(t, newAuthority(t))
+			c := issueClient(t, r.clk, newAuthority(t))
 			for what, tok := range map[string]string{"a bound token": w.token(aud, "workload-1", &c), "an unbound token": w.token(aud, "workload-1", nil)} {
 				p, err := r.auth.AuthenticateOn(ctx(t), tok, c.peer())
 				if err == nil {
@@ -500,7 +500,7 @@ func TestBoundTokenWithoutConnection(t *testing.T) {
 	d := dbtest.NewMigrated(t)
 	r := newTokenRig(t, d, 0)
 	ca := newAuthority(t)
-	c := issueClient(t, ca)
+	c := issueClient(t, r.clk, ca)
 	admin := d.Open(t, store.RoleAdmin)
 	auth, err := authn.New(authn.Options{
 		DB: admin, Logger: newLogger(&testutil.LogBuffer{}), Kinds: []authn.Kind{authn.KindTenant, authn.KindPlatform, authn.KindToken}, Now: r.clk.now,

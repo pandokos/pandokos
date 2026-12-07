@@ -39,9 +39,13 @@ type clientCert struct {
 	thumbprint string
 }
 
-func issueClient(t testing.TB, ca *testcert.CA, opts ...testcert.ClientOption) clientCert {
+// issueClient issues a client certificate valid, by default, from a minute before the rig's clock for an hour.
+// The rig's clock does not follow the real one, so a certificate of real time would not yet be valid for it
+// once the test has run for more than a minute.
+func issueClient(t testing.TB, clk *stepClock, ca *testcert.CA, opts ...testcert.ClientOption) clientCert {
 	t.Helper()
-	opts = append([]testcert.ClientOption{testcert.WithCommonName("bound-canary-cn")}, opts...)
+	now := clk.now()
+	opts = append([]testcert.ClientOption{testcert.WithCommonName("bound-canary-cn"), testcert.WithValidity(now.Add(-time.Minute), now.Add(time.Hour))}, opts...)
 	certPEM, _, err := ca.IssueClient([]string{"spiffe://canary.example/bound/workload"}, nil, opts...)
 	if err != nil {
 		t.Fatal(err)
