@@ -276,13 +276,13 @@ func (p *prop) admit() {
 	p.admitting = q
 	p.pend = append(p.pend[:i], p.pend[i+1:]...)
 	if p.clk.now().Sub(q.start) > 60*time.Second {
-		q.end = refReleased
+		p.model.update(func() { q.end = refReleased })
 		p.logf("#%d dropped: pending for more than a minute", q.id)
 		return
 	}
 	ls := p.limitsFor(q)
 	if err := p.ensure(ls); err != nil {
-		q.end = refReleased
+		p.model.update(func() { q.end = refReleased })
 		p.logf("#%d not admitted: ensure: %v", q.id, err)
 		return
 	}
@@ -302,11 +302,12 @@ func (p *prop) admit() {
 		if !p.laggy && ref.Limit.Metric != want.Metric {
 			p.fail("#%d refused by %s, the reference names %s", q.id, ref.Limit.Metric, want.Metric)
 		}
-		q.end = refReleased
+		p.model.update(func() { q.end = refReleased })
 		p.logf("#%d refused by %s", q.id, ref.Limit.Metric)
 		return
 	}
-	q.admitted, q.admit, q.admitSeq, q.res, q.limits = true, p.clk.now(), p.model.tick(), res, ls
+	seq := p.model.tick()
+	p.model.update(func() { q.admitted, q.admit, q.admitSeq, q.res, q.limits = true, p.clk.now(), seq, res, ls })
 	p.open = append(p.open, q)
 	for _, l := range ls {
 		p.seen[fmt.Sprintf("%s/%s/%s/%s/%s/%s/%d", l.Subject, l.ID, l.ProviderID, l.ModelID, l.Metric, l.Currency, l.Period.Start.Unix())] = l
@@ -326,12 +327,13 @@ func (p *prop) endReq() {
 
 func (p *prop) endOne(q *refReq, release bool) {
 	now := p.clk.now()
-	q.endAt, q.endSeq = now, p.model.tick()
+	seq := p.model.tick()
+	p.model.update(func() { q.endAt, q.endSeq = now, seq })
 	if release {
 		if err := p.m.Release(context.Background(), q.res); err != nil {
 			p.fail("release #%d: %v", q.id, err)
 		}
-		q.end = refReleased
+		p.model.update(func() { q.end = refReleased })
 		p.logf("#%d released", q.id)
 		return
 	}
@@ -340,10 +342,11 @@ func (p *prop) endOne(q *refReq, release bool) {
 	if p.allowAbove {
 		hi, hc = 2*q.estTokens+1, 2*q.estCost+1
 	}
-	q.actTokens, q.actCost = p.rng.Int64N(hi), p.rng.Int64N(hc)
+	actTokens, actCost := p.rng.Int64N(hi), p.rng.Int64N(hc)
 	if p.rng.IntN(10) == 0 {
-		q.actCost = -1
+		actCost = -1
 	}
+	p.model.update(func() { q.actTokens, q.actCost = actTokens, actCost })
 	cost := pricing.Cost{}
 	if q.actCost >= 0 {
 		cost = known(refCurrency, micro(q.actCost))
@@ -351,18 +354,19 @@ func (p *prop) endOne(q *refReq, release bool) {
 	if err := p.m.Settle(context.Background(), q.res, Amounts{Tokens: q.actTokens, Cost: cost}); err != nil {
 		p.fail("settle #%d: %v", q.id, err)
 	}
-	q.end = refSettled
+	delay, lost := time.Duration(0), false
 	if p.laggy {
-		delay := time.Duration(p.rng.IntN(60)) * time.Second
-		q.resolveAt = now.Add(delay)
-		if p.rng.IntN(12) == 0 {
-			q.lost = true // rejected by the database, or lost: it leaves the queue and never reaches the ledger
+		delay = time.Duration(p.rng.IntN(60)) * time.Second
+		lost = p.rng.IntN(12) == 0 // rejected by the database, or lost: it leaves the queue and never reaches the ledger
+	}
+	p.model.update(func() {
+		q.end, q.resolveAt = refSettled, now.Add(delay)
+		if lost {
+			q.lost = true
 		} else {
 			q.commitAt = now.Add(delay)
 		}
-	} else {
-		q.commitAt, q.resolveAt = now, now
-	}
+	})
 	p.logf("#%d settled with %d tokens, %d micro", q.id, q.actTokens, q.actCost)
 }
 

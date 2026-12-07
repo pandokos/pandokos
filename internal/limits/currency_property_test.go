@@ -132,16 +132,21 @@ func (p *curProp) request() {
 		p.fail("request #%d at %s in %s: refused = %v, the whole-period reference says %v (first limit without room: %+v)", q.id, q.start, q.cur, ref != nil, refuse, want)
 	}
 	if ref != nil {
-		q.end = refReleased
+		p.model.update(func() { q.end = refReleased })
 		p.logf("#%d refused by %s", q.id, ref.Limit.Metric)
 		return
 	}
-	q.admitted, q.admit, q.admitSeq, q.res, q.limits = true, q.start, p.model.tick(), res, ls
-	q.actTokens, q.actCost = int64(rnd(int(q.estTokens)+1)), int64(rnd(int(q.estCost)+1))
+	admitSeq := p.model.tick()
+	actTokens, actCost := int64(rnd(int(q.estTokens)+1)), int64(rnd(int(q.estCost)+1))
+	p.model.update(func() {
+		q.admitted, q.admit, q.admitSeq, q.res, q.limits = true, q.start, admitSeq, res, ls
+		q.actTokens, q.actCost = actTokens, actCost
+	})
 	if err := p.m.Settle(context.Background(), res, Amounts{Tokens: q.actTokens, Cost: known(q.cur, micro(q.actCost))}); err != nil {
 		p.fail("settle: %v", err)
 	}
-	q.end, q.endAt, q.endSeq, q.commitAt, q.resolveAt = refSettled, q.start, p.model.tick(), q.start, q.start
+	seq := p.model.tick()
+	p.model.update(func() { q.end, q.endAt, q.endSeq, q.commitAt, q.resolveAt = refSettled, q.start, seq, q.start, q.start })
 	for _, l := range ls {
 		p.seen[fmt.Sprintf("%s/%s/%s/%s/%d", l.Subject, l.ID, l.Metric, l.Currency, l.Period.Start.Unix())] = l
 		c, ok := countedOf(p.t, p.m, l)

@@ -260,7 +260,11 @@ func ClientFiles(tb testing.TB, ca *CA, uris, dns []string, opts ...ClientOption
 
 // IssueIntermediate returns an authority signed by c (a certificate authority with a path length of
 // zero), for the chain cases of the tests: it signs client certificates but no further authority.
-func (c *CA) IssueIntermediate() (*CA, error) {
+func (c *CA) IssueIntermediate() (*CA, error) { return c.IssueIntermediateAt(time.Now()) }
+
+// IssueIntermediateAt is IssueIntermediate with its validity counted from now (from a minute before it, for an
+// hour): for a test whose clock is not the real one.
+func (c *CA) IssueIntermediateAt(now time.Time) (*CA, error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return nil, err
@@ -269,14 +273,14 @@ func (c *CA) IssueIntermediate() (*CA, error) {
 	if err != nil {
 		return nil, err
 	}
-	notAfter := time.Now().Add(time.Hour)
+	notAfter := now.Add(time.Hour)
 	if c.cert.NotAfter.Before(notAfter) {
 		notAfter = c.cert.NotAfter
 	}
 	tmpl := &x509.Certificate{
 		SerialNumber:          sn,
 		Subject:               pkix.Name{CommonName: "pandokos test intermediate CA"},
-		NotBefore:             time.Now().Add(-time.Minute),
+		NotBefore:             now.Add(-time.Minute),
 		NotAfter:              notAfter,
 		IsCA:                  true,
 		BasicConstraintsValid: true,

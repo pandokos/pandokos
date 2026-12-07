@@ -446,6 +446,15 @@ func (r *refModel) tick() int {
 	return r.seq
 }
 
+// update changes requests of the model under its lock: the LoadServer of a split store reads them (the
+// ledger, the pending records) from its own goroutine, and the shared store gives no happens-before edge.
+// f must not call another method of the model.
+func (r *refModel) update(f func()) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	f()
+}
+
 func (r *refModel) add(q *refReq) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
