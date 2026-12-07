@@ -101,7 +101,56 @@ jobs:
           docker compose -f test/db/compose.yaml exec -T postgres postgres --version
           docker compose -f test/valkey/compose.yaml exec -T valkey valkey-server --version
       - run: go build ./...
-      - run: go test -race -count=1 -timeout 30m ./...
+      # internal/limits runs in the job suite-limits, as in ci.yml.
+      - run: go test -race -count=1 -timeout 30m $(go list ./... | grep -vx github.com/pandokos/pandokos/internal/limits)
+      - name: Database logs
+        if: failure()
+        run: docker compose -f test/db/compose.yaml logs --no-color --tail 200
+      - name: Valkey logs
+        if: failure()
+        run: docker compose -f test/valkey/compose.yaml logs --no-color --tail 200
+
+  suite-limits:
+    # The tests of internal/limits on the matrix of the job suite, on their own (the job limits of ci.yml).
+    if: github.repository == 'pandokos/pandokos'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # The values of PANDOKOS_TEST_PG and PANDOKOS_TEST_VALKEY (test/db/up.sh, test/valkey/up.sh): floor,
+        # latest, and one number for each directory test/db/pgN or test/valkey/valkeyN.
+        postgres: [floor, "17", "18", latest]
+        valkey: [floor, latest]
+    name: suite-limits (postgres ${{ matrix.postgres }}, valkey ${{ matrix.valkey }})
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: .go-version
+      - name: Start PostgreSQL and PgBouncer
+        env:
+          PANDOKOS_TEST_PG: ${{ matrix.postgres }}
+        run: |
+          sh test/db/up.sh
+          echo "::add-mask::$(cat local/testdb/postgres_password)"
+          cat local/testdb/env >> "$GITHUB_ENV"
+      - name: Start Valkey
+        env:
+          PANDOKOS_TEST_VALKEY: ${{ matrix.valkey }}
+        run: |
+          sh test/valkey/up.sh
+          echo "::add-mask::$(cat local/testvalkey/password)"
+          echo "::add-mask::$(cat local/testvalkey/admin_password)"
+          cat local/testvalkey/env >> "$GITHUB_ENV"
+      - name: Server versions
+        run: |
+          docker compose -f test/db/compose.yaml exec -T postgres postgres --version
+          docker compose -f test/valkey/compose.yaml exec -T valkey valkey-server --version
+      - run: go build ./...
+      - run: go test -race -count=1 -timeout 45m ./internal/limits/
       - name: Database logs
         if: failure()
         run: docker compose -f test/db/compose.yaml logs --no-color --tail 200

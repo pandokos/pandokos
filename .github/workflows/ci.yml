@@ -99,7 +99,64 @@ jobs:
           echo "::add-mask::$(cat local/testvalkey/admin_password)"
           cat local/testvalkey/env >> "$GITHUB_ENV"
       - run: go build ./...
-      - run: go test -race -count=1 -timeout 30m ./...
+      # internal/limits runs in the job limits: its property tests take from 12 to 30 minutes with the race
+      # detector, and next to the other packages they pushed the run past the timeout.
+      - run: go test -race -count=1 -timeout 30m $(go list ./... | grep -vx github.com/pandokos/pandokos/internal/limits)
+      - name: Database logs
+        if: failure()
+        run: docker compose -f test/db/compose.yaml logs --no-color --tail 200
+      - name: Valkey logs
+        if: failure()
+        run: docker compose -f test/valkey/compose.yaml logs --no-color --tail 200
+
+  limits:
+    # The tests of internal/limits, on the legs of the job test, on their own: alone on the runner, and with a
+    # timeout of their own.
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: floor
+            go-version: "1.26.11"
+            go-version-file: ""
+          - name: release
+            go-version: ""
+            go-version-file: .go-version
+          - name: pg-latest
+            go-version: ""
+            go-version-file: .go-version
+            postgres: latest
+          - name: valkey-floor
+            go-version: ""
+            go-version-file: .go-version
+            valkey: floor
+    name: limits (${{ matrix.name }})
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ matrix.go-version }}
+          go-version-file: ${{ matrix.go-version-file }}
+      - name: Start PostgreSQL and PgBouncer
+        env:
+          PANDOKOS_TEST_PG: ${{ matrix.postgres }}
+        run: |
+          sh test/db/up.sh
+          echo "::add-mask::$(cat local/testdb/postgres_password)"
+          cat local/testdb/env >> "$GITHUB_ENV"
+      - name: Start Valkey
+        env:
+          PANDOKOS_TEST_VALKEY: ${{ matrix.valkey }}
+        run: |
+          sh test/valkey/up.sh
+          echo "::add-mask::$(cat local/testvalkey/password)"
+          echo "::add-mask::$(cat local/testvalkey/admin_password)"
+          cat local/testvalkey/env >> "$GITHUB_ENV"
+      - run: go build ./...
+      - run: go test -race -count=1 -timeout 45m ./internal/limits/
       - name: Database logs
         if: failure()
         run: docker compose -f test/db/compose.yaml logs --no-color --tail 200
@@ -166,7 +223,8 @@ jobs:
           docker compose -f test/db/compose.yaml exec -T postgres postgres --version
           docker compose -f test/valkey/compose.yaml exec -T valkey valkey-server --version
       - run: go build ./...
-      - run: go test -race -count=1 -timeout 30m ./...
+      - run: go test -race -count=1 -timeout 30m $(go list ./... | grep -vx github.com/pandokos/pandokos/internal/limits)
+      - run: go test -race -count=1 -timeout 45m ./internal/limits/
       - name: Database logs
         if: failure()
         run: docker compose -f test/db/compose.yaml logs --no-color --tail 200
