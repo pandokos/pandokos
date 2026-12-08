@@ -134,8 +134,6 @@ func TestExportRefusals(t *testing.T) {
 	})
 }
 
-func quoteIdent(s string) string { return `"` + strings.ReplaceAll(s, `"`, `""`) + `"` }
-
 // TestExportIsOneSnapshot is T-1300: a write that commits while the export runs is in no file; the files, the
 // counts of the manifest and the head of the audit chain agree with each other.
 func TestExportIsOneSnapshot(t *testing.T) {
