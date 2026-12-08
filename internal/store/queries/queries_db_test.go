@@ -98,6 +98,7 @@ func TestEveryStatement(t *testing.T) {
 			}
 			ten = act
 			// A second tenant, so that lists have something to order.
+			time.Sleep(3 * time.Millisecond) // the order of identifiers is the order of milliseconds (uuid_v7, 1.2 R-12)
 			second, err := q.CreateTenant(c, queries.CreateTenantParams{Name: "aaa-first", DisplayName: ""})
 			if err != nil {
 				return err
@@ -155,6 +156,7 @@ func TestEveryStatement(t *testing.T) {
 			if sa.State != "active" || sa.Description != "a bot, ünï" || sa.TenantID != ten.ID {
 				t.Errorf("CreateServiceAccount: %+v", sa)
 			}
+			time.Sleep(3 * time.Millisecond) // the order of identifiers is the order of milliseconds (uuid_v7, 1.2 R-12)
 			if sa2, err = q.CreateServiceAccount(c, queries.CreateServiceAccountParams{TenantID: ten.ID, Name: "bare"}); err != nil {
 				return err
 			}
@@ -251,6 +253,7 @@ func TestEveryStatement(t *testing.T) {
 				t.Errorf("CreateVirtualKey (scoped): %+v", scoped)
 			}
 			equalTime(t, "expires_at", scoped.ExpiresAt, &expires)
+			time.Sleep(3 * time.Millisecond) // the order of identifiers is the order of milliseconds (uuid_v7, 1.2 R-12)
 			if unscoped, err = q.CreateVirtualKey(c, queries.CreateVirtualKeyParams{TenantID: ten.ID, ServiceAccountID: sa.ID, KeyID: keyUnscoped,
 				SecretHash: hash, Scoped: false}); err != nil {
 				return err
