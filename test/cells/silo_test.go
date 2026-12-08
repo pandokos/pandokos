@@ -163,7 +163,8 @@ func TestSameContractInEveryTier(t *testing.T) {
 	for i := 0; i < last; i++ {
 		a, b := pool[i], silo[i]
 		if a.Status != b.Status || a.Code != b.Code || !equalShape(a.Shape, b.Shape) {
-			t.Errorf("call %d (%s %s) differs: pool %d %s, silo %d %s", i, a.Method, a.Path, a.Status, a.Code, b.Status, b.Code)
+			t.Errorf("call %d (%s %s) differs: pool %d %s, silo %d %s\npool: %s\nsilo: %s", i, a.Method, a.Path, a.Status, a.Code, b.Status, b.Code,
+				toJSON(a.Shape), toJSON(b.Shape))
 		}
 	}
 	if pool[last].Status != http.StatusCreated {
