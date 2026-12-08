@@ -52,12 +52,7 @@ func TestExportRefusals(t *testing.T) {
 		onlyBypass := d.CreateLogin(t, "bypass", "NOSUPERUSER BYPASSRLS", "pandokos_owner")
 		onlyParam := d.CreateLogin(t, "param", "NOSUPERUSER NOBYPASSRLS", "pandokos_owner")
 		user := onlyParam.User
-		if _, err := d.Super(t).Exec(context.Background(), `GRANT SET ON PARAMETER session_replication_role TO `+quoteIdent(user)); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() {
-			_, _ = d.Super(t).Exec(context.Background(), `REVOKE SET ON PARAMETER session_replication_role FROM `+quoteIdent(user))
-		})
+		d.ReplicationRolePrivilege(t, user)
 		for name, tc := range map[string]struct {
 			conn  func() tenantmove.Target
 			wants []string
@@ -138,8 +133,6 @@ func TestExportRefusals(t *testing.T) {
 		}
 	})
 }
-
-func quoteIdent(s string) string { return `"` + strings.ReplaceAll(s, `"`, `""`) + `"` }
 
 // TestExportIsOneSnapshot is T-1300: a write that commits while the export runs is in no file; the files, the
 // counts of the manifest and the head of the audit chain agree with each other.

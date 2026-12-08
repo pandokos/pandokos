@@ -1,6 +1,7 @@
 package dbtest
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -69,7 +70,7 @@ func (d *Database) moveUser(tb testing.TB, transfer bool) (user, passwordFile st
 			return
 		}
 		defer func() { _ = conn.Close(c) }()
-		if _, err := conn.Exec(c, "REVOKE SET ON PARAMETER session_replication_role FROM "+ident(user)); err != nil {
+		if err := parameterPrivilege(c, conn, false, user); err != nil {
 			tb.Logf("cleanup: revoke: %v", err)
 		}
 		if _, err := conn.Exec(c, "DROP ROLE IF EXISTS "+ident(user)); err != nil {
@@ -77,7 +78,7 @@ func (d *Database) moveUser(tb testing.TB, transfer bool) (user, passwordFile st
 		}
 	})
 	if transfer {
-		if _, err := admin.Exec(ctx, "GRANT SET ON PARAMETER session_replication_role TO "+ident(user)); err != nil {
+		if err := parameterPrivilege(ctx, admin, true, user); err != nil {
 			tb.Fatalf("granting the parameter privilege: %v", err)
 		}
 	}
@@ -92,6 +93,59 @@ func (d *Database) moveUser(tb testing.TB, transfer bool) (user, passwordFile st
 		tb.Fatal(err)
 	}
 	return user, passwordFile
+}
+
+// ReplicationRolePrivilege grants the user the privilege to SET session_replication_role, as the database
+// administrator does for a move, and revokes it at cleanup (a role that holds it cannot be dropped).
+func (d *Database) ReplicationRolePrivilege(tb testing.TB, user string) {
+	tb.Helper()
+	ctx, cancel := ctx30()
+	defer cancel()
+	admin, err := pgx.ConnectConfig(ctx, d.s.admin)
+	if err != nil {
+		tb.Fatalf("cannot reach the test database: %v", err)
+	}
+	defer func() { _ = admin.Close(ctx) }()
+	tb.Cleanup(func() {
+		c, cancel := ctx30()
+		defer cancel()
+		conn, err := pgx.ConnectConfig(c, d.s.admin)
+		if err != nil {
+			tb.Logf("cleanup: parameter privilege: %v", err)
+			return
+		}
+		defer func() { _ = conn.Close(c) }()
+		if err := parameterPrivilege(c, conn, false, user); err != nil {
+			tb.Logf("cleanup: revoke: %v", err)
+		}
+	})
+	if err := parameterPrivilege(ctx, admin, true, user); err != nil {
+		tb.Fatalf("granting the parameter privilege: %v", err)
+	}
+}
+
+// parameterLock is the key of the advisory lock that serializes the grants and revocations of
+// session_replication_role.
+const parameterLock = 0x70646b5f70616361 // "pdk_paca"
+
+// parameterPrivilege grants or revokes SET ON PARAMETER session_replication_role, one at a time across every
+// test process of the cluster. The privileges of a parameter are one row of pg_parameter_acl, a catalog shared
+// by the whole cluster, and PostgreSQL updates it without a lock: two tests that grant or revoke at the same
+// moment, in any database, fail with "tuple concurrently updated" or "tuple concurrently deleted" (the
+// revocation of the last holder deletes the row). conn is a connection to the maintenance database, which every
+// test process uses, so that the advisory lock is the same for all of them.
+func parameterPrivilege(ctx context.Context, conn *pgx.Conn, grant bool, user string) error {
+	stmt := "REVOKE SET ON PARAMETER session_replication_role FROM " + ident(user)
+	if grant {
+		stmt = "GRANT SET ON PARAMETER session_replication_role TO " + ident(user)
+	}
+	return pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", int64(parameterLock)); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, stmt)
+		return err
+	})
 }
 
 // Need0019 fails the test, naming the reason, while the migrations the binary embeds stop at schema 18: the

@@ -153,8 +153,13 @@ func (w *World) run(s Script, keys map[string]string, edge, host string) Transcr
 		if err != nil {
 			w.tb.Fatalf("%s %s: %v", c.Method, c.Path, err)
 		}
-		b, _ := io.ReadAll(resp.Body)
+		b, err := io.ReadAll(resp.Body)
 		resp.Body.Close()
+		if err != nil {
+			// A body cut short is a failure of the transport, not a different answer: say so, instead of
+			// leaving a truncated shape for the comparison.
+			w.tb.Fatalf("%s %s: status %d, reading the body: %v (%d bytes read)", c.Method, c.Path, resp.StatusCode, err, len(b))
+		}
 		e := Entry{Method: c.Method, Path: normalizeString(c.Path), Status: resp.StatusCode}
 		if len(b) > 0 {
 			e.Shape = Normalize(b)
