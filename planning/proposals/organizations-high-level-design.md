@@ -42,6 +42,9 @@ The organization is that level: **platform → organization → tenant**.
 | M-12 | **There are no tenant issuers.** Token issuers are registered by the organization. The administrators of a tenant create the tenant's service accounts and map identities of the organization's issuers onto them, for what the tenant "buys" from the organization |
 | M-13 | **No tenant claim.** A token selects its tenant through its subject mapping; one identity of an issuer is mapped at most once |
 | M-14 | The platform issuer is kept, for the platform's own programs: its tokens map to service accounts of the platform. Binding to a client certificate is optional (as for organizations); the documentation states the risk and recommends binding for sensitive production environments, supported today by Keycloak only |
+| M-15 | **A tenant never changes organization.** It is created in an organization and stays there until it is deleted |
+| M-16 | **One key-encryption key per organization from v0.5.0**, held by the platform: it wraps the data keys of the organization's tenants. A key-encryption key held by the customer in its own key service comes after 1.0 |
+| M-17 | The move between cells moves an organization: `tenant-move` becomes `organization-move` |
 
 ## 3. The model
 
@@ -50,8 +53,8 @@ The organization is that level: **platform → organization → tenant**.
   currency (see O-5). It owns tenants, users, service accounts, token issuers, ceilings on its
   tenants, an audit log and an event stream.
 - **Tenant.** Unchanged in what it is: the unit of isolation of data, secrets, limits and usage, and
-  the only place where models are called. It gains one attribute: its organization. Only the platform
-  moves a tenant to another organization.
+  the only place where models are called. It gains one attribute: its organization. A tenant is created
+  in an organization and stays there until it is deleted (M-15).
 - **Platform.** The installation. It owns the catalogue, the prices, the key-encryption key, the
   organizations and the ceilings on organizations. It does not administer tenants in day to day work:
   it does so through the organization, or through a support action.
@@ -84,7 +87,7 @@ granted to the organization. Everything is **administration**: an organization n
 
 | Area | Organization | Stays with the platform |
 |---|---|---|
-| Tenants | Create (up to its maximum), rename, suspend, reactivate, request and cancel deletion | A tenant suspended by the platform is not reactivated by the organization; moving a tenant to another organization |
+| Tenants | Create (up to its maximum), rename, suspend, reactivate, request and cancel deletion | A tenant suspended by the platform is not reactivated by the organization |
 | Service accounts and keys | Organization service accounts and their keys, for automation | Platform service accounts and platform keys |
 | Tenant credentials | Read metadata, disable and revoke with a reason | — |
 | Support actions | Open, read and close in its tenants, audited in the tenant | Same, on any tenant |
@@ -285,18 +288,29 @@ ADR 0054 says usage is the tenant's and no one else reads it. A new ADR amends i
 - **Events.** An organization event stream through the outbox to a signed webhook of the
   organization: tenant created, suspended, deleted; an organization ceiling reached or exhausted; the
   platform ceiling on the organization reached or exhausted. Permission `organization_event:read`.
-- **Encryption: is an organization key-encryption key worth it?** Today the hierarchy is one
+- **Encryption: one key-encryption key per organization (M-16).** Today the hierarchy is one
   key-encryption key per installation (local file or external transit service) wrapping one data key
-  per tenant. A key per organization would buy two things: cryptographic separation between customers
-  inside one cell, and a key the customer holds in its own key service and can withdraw
-  (customer-managed keys). It costs key selection per organization on the hot path, rotation and
-  retirement per organization, an availability dependency on each customer's key service, and a
-  re-wrap whenever a tenant changes organization or cell.
+  per tenant. From v0.5.0 it has three levels, all held by the platform:
 
-  **Proposal: not in 1.0.** Cryptographic separation is already available: an organization that needs
-  it gets a dedicated cell, with its own key-encryption key (section 10). Customer-managed keys go to
-  "after 1.0". The data model keeps them possible: the data key row already names the key version that
-  wrapped it, and nothing here ties that version to the installation.
+  | Level | Key | Held where |
+  |---|---|---|
+  | Installation | The key-encryption key of today (`vault.kek.*`) | Local file or transit service, as today |
+  | Organization | **Organization key-encryption key**, created with the organization | With the transit provider: a key of its own in the transit service, one per organization. With the local provider: random bytes stored in the database, wrapped by the installation key |
+  | Tenant | Data key, as today | In the database, now wrapped by the key of the tenant's organization |
+
+  - **Cryptographic separation between customers** inside one cell: no key opens the data keys of two
+    organizations.
+  - **Cryptographic erasure of a whole organization.** Deleting an organization destroys its key: the
+    data keys of all its tenants become unreadable at once in the database, and in backups once the
+    key is destroyed in the transit service (or, with the local provider, once the installation key
+    version that wrapped it is retired, as ADR 0068 already does for tenants).
+  - **Rotation per organization**, with the re-wrap of its tenants' data keys, next to the rotation of
+    the installation key, which re-wraps the organization keys only.
+  - **Cost:** the gateway opens the organization key once and caches it like the data keys; key
+    versions, the rewrap job, the restore drill and the move gain one level.
+  - **Customer-managed keys** (the organization points to its own key service and can withdraw the
+    key) come after 1.0. The three-level hierarchy is what makes them possible: only the place where
+    the organization key is held changes.
 
 ## 10. Deployment: organizations and cells
 
@@ -321,13 +335,14 @@ Pandokos already has cells, the pin, the bridge and the move (sprints 8.2 and 8.
    themselves and separated by row-level security. A cell pinned to a tenant today becomes a cell
    pinned to that tenant's organization (which holds that one tenant): same guarantee (O-1).
 3. **A pool cell holds many organizations.**
-4. **No silos inside silos.** A tenant that needs a cell of its own, apart from the rest of its
-   organization, is moved to an organization of its own, which the platform pins. The original
-   organization no longer governs it.
-5. **The move moves an organization.** `tenant-move` becomes the move of an organization with all its
-   tenants in one operation, with the same guarantees: suspended source, digests, audit chains carried
-   verbatim, release behind a receipt. Moving a tenant between organizations of the same cell is an
-   ordinary platform operation of the administration API.
+4. **A cell belongs to whole organizations; no silos inside silos.** A tenant never leaves its
+   organization (M-15), so it never leaves its organization's cell. A customer that wants one tenant
+   isolated in a cell of its own opens a separate organization, which the platform pins, and creates
+   the tenant there.
+5. **The move moves an organization (M-17).** `tenant-move` becomes `organization-move`: the
+   organization with all its tenants and its key-encryption key, in one operation, with the same
+   guarantees: suspended source, digests, audit chains carried verbatim, release behind a receipt.
+   `tenant-move` stays the name in v0.4.0, where it is released.
 
 ### Scaling
 
@@ -349,6 +364,7 @@ Pandokos already has cells, the pin, the bridge and the move (sprints 8.2 and 8.
 | What exists | What the upgrade does |
 |---|---|
 | A tenant | An organization with the tenant's name and display name is created and the tenant is linked to it (M-2) |
+| A tenant's data key | Re-wrapped by the key-encryption key of the tenant's new organization, created by the upgrade (M-16); done by the worker's rewrap job, as a rotation is |
 | A model grant to a tenant | A grant to the tenant's organization and a grant from the organization to the tenant (M-8) |
 | A platform ceiling for a tenant; the platform default | The platform ceiling of the tenant's organization; the default for organizations (section 7) |
 | A tenant issuer | An issuer of the tenant's organization, same mappings (section 6.4) |
@@ -383,10 +399,10 @@ assessment must cover the organization level.
 
 | # | Sprint | Outcome |
 |---|---|---|
-| 13.1 | Organization model and isolation | The organization entity and the upgrade that gives every tenant one; the organization scope in the database and in authorization, with isolation tests; organization roles; the organization's audit log; the platform manages organizations; an organization creates, suspends and deletes its tenants within its maximum |
+| 13.1 | Organization model and isolation | The organization entity and the upgrade that gives every tenant one; the organization scope in the database and in authorization, with isolation tests; organization roles; the organization's audit log; the organization's key-encryption key, with rotation, erasure and the rewrap of existing data keys; the platform manages organizations; an organization creates, suspends and deletes its tenants within its maximum |
 | 13.2 | Identity | Users per level and sign-in that names the organization; a sign-in provider per organization (first to cut); service accounts of the platform and of the organization, with keys and tokens; organization issuers, the end of tenant issuers and of the tenant claim, the platform issuer for platform programs; the administration listener requests a client certificate for bound tokens; support actions and tenant credentials at the organization scope; the IdP rig on the new model |
 | 13.3 | Governance | Model grants in cascade; ceilings of the platform on organizations and of organizations on tenants, with the per-organization counter; usage totals for the organization and the ADR that amends ADR 0054; organization events |
-| 13.4 | Organizations and cells | The pin of a cell to an organization; the move of an organization; the bridge guide by organization; optional autoscaler values in the chart; removal of what 13.1–13.3 deprecated |
+| 13.4 | Organizations and cells | The pin of a cell to an organization; `organization-move`; the bridge guide by organization; optional autoscaler values in the chart; removal of what 13.1–13.3 deprecated |
 
 The riskiest sprint is first: a wrong isolation model would surface in 13.1. Every sprint is high risk
 in the sense of the sprint process (authorization, isolation or migration of existing data). 13.2 is
@@ -404,7 +420,7 @@ endpoints (CAT-03) keep their descriptions and move out of the release table.
 
 ### After 1.0 (additions)
 
-Customer-managed key-encryption key per organization; price list of the organization; provider
+Key-encryption key of the organization held by the customer in its own key service; price list of the organization; provider
 credentials of the organization; a control plane above cells (an organization across cells, a unified
 view); tenant-level silos inside an organization.
 
