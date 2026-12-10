@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -230,8 +231,53 @@ func invert(lists map[string][]string) map[string]string {
 
 // GoPackages returns the sorted repository-relative directories of the Go packages under internal and cmd.
 func GoPackages(root string) ([]string, error) {
-	_ = root
-	return nil, errNotImplemented
+	var pkgs []string
+	for _, top := range []string{"internal", "cmd"} {
+		err := filepath.WalkDir(filepath.Join(root, top), func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if !d.IsDir() {
+				return nil
+			}
+			if name := d.Name(); path != filepath.Join(root, top) && (name == "testdata" || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_")) {
+				return filepath.SkipDir
+			}
+			files, err := goFiles(path)
+			if err != nil {
+				return err
+			}
+			if len(files) > 0 {
+				rel, err := filepath.Rel(root, path)
+				if err != nil {
+					return err
+				}
+				pkgs = append(pkgs, filepath.ToSlash(rel))
+			}
+			return nil
+		})
+		if err != nil {
+			return nil, fmt.Errorf("ownership: walk %s: %w", top, err)
+		}
+	}
+	sort.Strings(pkgs)
+	return pkgs, nil
+}
+
+// goFiles returns the names of the non-test Go files of a directory.
+func goFiles(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	var files []string
+	for _, e := range entries {
+		n := e.Name()
+		if !e.IsDir() && strings.HasSuffix(n, ".go") && !strings.HasSuffix(n, "_test.go") {
+			files = append(files, n)
+		}
+	}
+	return files, nil
 }
 
 // Imports returns the in-repository imports of the non-test files of each package, as directories.
@@ -240,10 +286,43 @@ func Imports(root string, pkgs []string) (map[string][]string, error) {
 	return nil, errNotImplemented
 }
 
+var (
+	createTableRE = regexp.MustCompile(`(?i)CREATE\s+(?:UNLOGGED\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?pandokos\.([a-z_][a-z0-9_]*)`)
+	dropTableRE   = regexp.MustCompile(`(?i)DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?pandokos\.([a-z_][a-z0-9_]*)`)
+	sqlCommentRE  = regexp.MustCompile(`--[^\n]*`)
+)
+
 // MigrationTables returns the tables the migrations leave in the schema pandokos: created minus dropped.
 func MigrationTables(root string) ([]string, error) {
-	_ = root
-	return nil, errNotImplemented
+	dir := filepath.Join(root, "internal", "store", "migrations", "sql")
+	entries, err := os.ReadDir(dir) // sorted by file name
+	if err != nil {
+		return nil, fmt.Errorf("ownership: %w", err)
+	}
+	tables := map[string]bool{}
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".sql") {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		if err != nil {
+			return nil, fmt.Errorf("ownership: %w", err)
+		}
+		for _, stmt := range strings.Split(sqlCommentRE.ReplaceAllString(string(b), ""), ";") {
+			for _, m := range createTableRE.FindAllStringSubmatch(stmt, -1) {
+				tables[m[1]] = true
+			}
+			for _, m := range dropTableRE.FindAllStringSubmatch(stmt, -1) {
+				delete(tables, m[1])
+			}
+		}
+	}
+	out := make([]string, 0, len(tables))
+	for t := range tables {
+		out = append(out, t)
+	}
+	sort.Strings(out)
+	return out, nil
 }
 
 // Violations applies the import rule of ADR 0088 to the owners and imports, sorted by From, then To.
