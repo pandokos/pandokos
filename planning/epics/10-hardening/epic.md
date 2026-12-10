@@ -71,7 +71,8 @@ Requirements: SEC-09, IAM-17; SEC-05 (reviewed again, the two modules included).
   restored and upgraded.
 - Complete documentation: installation, operations, security, API reference, integration guide.
 - The presentation of Pandokos in the README and the documentation index is rewritten for 1.0: the
-  security boundary, the kernel and its three modules (proposal §3.1).
+  security boundary, the kernel and its three modules (proposal §3.1). A first draft, to be reviewed, is
+  [attached to this epic](readme-presentation-draft.md).
 - Removal of what v0.5 deprecated (`tenancy.pinned_tenant`, platform issuers that map into several
   organizations, identities mapped in several tenants), with the upgrade notes.
 - Release 1.0.
