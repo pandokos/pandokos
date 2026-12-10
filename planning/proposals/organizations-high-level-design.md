@@ -7,7 +7,7 @@ date: 2026-12-10
 # Organizations: high-level design and roadmap proposal
 
 This is a proposal, not a frozen design. It states what an organization is, what changes in the
-product, how the roadmap to 1.0 is reorganized, and which points the maintainer still has to decide
+product, how the roadmap to 1.0 is reorganized, and how the maintainer decided the open points
 (section 13). Sprint designs follow the usual lifecycle once the proposal is accepted.
 
 ## 1. Why
@@ -45,6 +45,8 @@ The organization is that level: **platform → organization → tenant**.
 | M-15 | **A tenant never changes organization.** It is created in an organization and stays there until it is deleted |
 | M-16 | **One key-encryption key per organization from v0.5.0**, held by the platform: it wraps the data keys of the organization's tenants. A key-encryption key held by the customer in its own key service comes after 1.0 |
 | M-17 | The move between cells moves an organization: `tenant-move` becomes `organization-move` |
+| M-18 | **The platform reads the totals of each organization** (requests, tokens and costs per model and period), never the detail per tenant: each level reads the totals of the level directly below it, never the detail of the levels further down |
+| M-19 | **The platform creates organizations, each with its first administrator; only the organization creates its tenants** |
 
 ## 3. The model
 
@@ -87,7 +89,7 @@ granted to the organization. Everything is **administration**: an organization n
 
 | Area | Organization | Stays with the platform |
 |---|---|---|
-| Tenants | Create (up to its maximum), rename, suspend, reactivate, request and cancel deletion | A tenant suspended by the platform is not reactivated by the organization |
+| Tenants | Create (up to its maximum; only the organization creates tenants, M-19), rename, suspend, reactivate, request and cancel deletion | Suspension and deletion as emergency controls; a tenant suspended by the platform is not reactivated by the organization |
 | Service accounts and keys | Organization service accounts and their keys, for automation | Platform service accounts and platform keys |
 | Tenant credentials | Read metadata, disable and revoke with a reason | — |
 | Support actions | Open, read and close in its tenants, audited in the tenant | Same, on any tenant |
@@ -95,7 +97,7 @@ granted to the organization. Everything is **administration**: an organization n
 | Limits | Ceilings on its tenants | Ceilings on organizations (section 7) |
 | Users | The users of the organization | Platform administrators |
 | Catalogue | Read what was granted to it; grant those models to its tenants | Providers, endpoints, models, prices |
-| Usage | Totals of its tenants (section 8) | Nothing, as today (ADR 0054) |
+| Usage | Totals of its tenants (section 8) | Totals of each organization, never per tenant (section 8) |
 | Audit | Its own audit log | The platform's audit log |
 | Events | Its own events | The platform's events |
 | Metrics, key-encryption key | — | Installation only |
@@ -125,6 +127,7 @@ A new permission scope, `organization`, next to `platform`, `tenant` and `self` 
 Platform permissions after the change:
 
 - **New:** `organization:write`, `organization:suspend`, `organization:delete` (platform scope);
+  `platform_usage:read` (totals per organization, M-18);
   `platform_service_account:read` / `:write`; `platform_subject_mapping:*` (identities of the
   platform issuer onto platform service accounts). `platform_limit:*` now means ceilings on
   organizations.
@@ -133,9 +136,9 @@ Platform permissions after the change:
   `platform_audit:read`, `platform_event:read`, `metrics:read`, `kek:read`, `user:*` (platform
   administrators only), `tenant:read`, `tenant:suspend`, `tenant:delete`, `tenant_credential:*`,
   `tenant_support:*` (the platform keeps the emergency controls on any tenant).
-- **Changed:** `tenant:write` no longer creates a tenant by itself: a tenant is created in an
-  organization. The platform creates the organization, with its first administrator, and may create
-  tenants in it (O-8).
+- **Removed:** `tenant:write`. The platform creates an organization with its first administrator (a
+  person or a service account with a key); from there only the organization creates and renames its
+  tenants (M-19).
 
 Tenant permissions after the change:
 
@@ -263,20 +266,26 @@ enforced on the real total.
   currency are reported separately and never converted. Request and token ceilings have no such
   problem.
 
-## 8. Usage totals for the organization (M-4)
+## 8. Usage totals (M-4, M-18)
 
-ADR 0054 says usage is the tenant's and no one else reads it. A new ADR amends it for one reader:
-**the organization reads totals of its tenants; the platform still reads nothing.**
+ADR 0054 says usage is the tenant's and no one else reads it. A new ADR amends it with one rule:
+**each level reads the totals of the level directly below it, never the detail of the levels further
+down.**
 
-- **What:** per tenant, provider, model, currency and period (hour or day): request count, the token
-  sums and the cost. Source: the usage rollup that already exists per tenant.
-- **What not:** single usage records, principals, keys, caller metadata, limit events of the tenant's
-  own rules, tenant price lists. The detail stays the tenant's.
-- **How:** a definer function that returns aggregates only, for tenants of the calling organization;
-  a report route and an export. The tenant reads which organization it belongs to and that the
-  organization reads totals.
-- **Costs** are computed at the price the tenant's ledger used (catalogue or the tenant's own list). A
-  price list of the organization is after 1.0 (M-9).
+| Reader | Reads | Never reads |
+|---|---|---|
+| **Organization** | Per tenant of its own, provider, model, currency and period (hour or day): requests, token sums, cost | Single usage records, principals, keys, caller metadata, limit events of the tenant's own rules, tenant price lists |
+| **Platform** | Per organization, provider, model, currency and period: requests, token sums, cost. Enough to bill the customer, check its ceilings and plan capacity | Anything per tenant; anything the organization does not read either |
+
+- **Source:** the usage rollup that already exists per tenant, summed by definer functions that return
+  aggregates only: for the tenants of the calling organization, or per organization for the platform.
+  A report route and an export at each level (`organization_usage:read`, `platform_usage:read`).
+- **Transparency:** the tenant reads which organization it belongs to and that the organization reads
+  its totals; the organization reads that the platform reads the organization's totals.
+- **Costs** are computed at the price the tenant's ledger used (catalogue or the tenant's own list).
+  Totals never merge currencies. A price list of the organization is after 1.0 (M-9).
+- Operational telemetry is unchanged: metrics, logs and traces still carry no cost or token count per
+  tenant or per organization (ADR 0054 point 3, ADR 0055).
 
 ## 9. Audit, events and encryption
 
@@ -399,9 +408,9 @@ assessment must cover the organization level.
 
 | # | Sprint | Outcome |
 |---|---|---|
-| 13.1 | Organization model and isolation | The organization entity and the upgrade that gives every tenant one; the organization scope in the database and in authorization, with isolation tests; organization roles; the organization's audit log; the organization's key-encryption key, with rotation, erasure and the rewrap of existing data keys; the platform manages organizations; an organization creates, suspends and deletes its tenants within its maximum |
+| 13.1 | Organization model and isolation | The organization entity and the upgrade that gives every tenant one; the platform creates organizations with their first administrator and only organizations create tenants; declarative documents split by level (the platform's, each organization's); the organization scope in the database and in authorization, with isolation tests; organization roles; the organization's audit log; the organization's key-encryption key, with rotation, erasure and the rewrap of existing data keys; the platform manages organizations; an organization creates, suspends and deletes its tenants within its maximum |
 | 13.2 | Identity | Users per level and sign-in that names the organization; a sign-in provider per organization (first to cut); service accounts of the platform and of the organization, with keys and tokens; organization issuers, the end of tenant issuers and of the tenant claim, the platform issuer for platform programs; the administration listener requests a client certificate for bound tokens; support actions and tenant credentials at the organization scope; the IdP rig on the new model |
-| 13.3 | Governance | Model grants in cascade; ceilings of the platform on organizations and of organizations on tenants, with the per-organization counter; usage totals for the organization and the ADR that amends ADR 0054; organization events |
+| 13.3 | Governance | Model grants in cascade; ceilings of the platform on organizations and of organizations on tenants, with the per-organization counter; usage totals for the organization and for the platform, and the ADR that amends ADR 0054; organization events |
 | 13.4 | Organizations and cells | The pin of a cell to an organization; `organization-move`; the bridge guide by organization; optional autoscaler values in the chart; removal of what 13.1–13.3 deprecated |
 
 The riskiest sprint is first: a wrong isolation model would surface in 13.1. Every sprint is high risk
@@ -432,15 +441,15 @@ service accounts, the release of CAT-02 tier 2, CAT-03, CAT-07, GW-15, the out-o
 acceptance criteria of v0.4.0, v0.5.0 and v1.0.0); the draft release notes. Decision records are
 written by the sprints.
 
-## 13. Open points for the maintainer
+## 13. Decisions on the open points (2026-12-10)
 
-| # | Question | Proposal |
+| # | Question | Decision |
 |---|---|---|
-| O-1 | `tenancy.pinned_tenant` is merged but not released. Release v0.4.0 with it and replace it in v0.5.0, or hold it back? | Release v0.4.0 as it is. v0.5.0 introduces `pinned_organization` and accepts `pinned_tenant` for that one minor, read as "the organization of this tenant", with a warning; v1.0.0 removes it |
-| O-2 | A platform issuer of today whose identities map into tenants that, after the upgrade, are in different organizations cannot become one organization issuer, because the pair (issuer, audience) is unique | Keep it working and deprecated in v0.5.x; a command converts it once its tenants are in one organization, or the operator gives each organization its own audience; refused in v1.0.0 |
-| O-3 | Sign-in provider per organization: in 1.0? | Yes, in 13.2, first item to cut. Without it, organization users are local accounts only |
-| O-4 | A platform-managed user that today is a member of tenants: after the upgrade those tenants are in different organizations | The user is split: one organization user per organization it had memberships in, with the same credentials at the time of the upgrade and its memberships there; a platform account remains only if it holds a platform role. Federated users keep working through the platform provider until their organization registers its own (O-3) |
-| O-5 | The currency of cost ceilings and cost totals of an organization | One billing currency per organization; other currencies reported separately, never converted |
-| O-6 | Does the platform read the usage of an organization, now that it sets ceilings on it? | No: ADR 0054 stays as it is for the platform, which knows the ceilings it set and their refusals in its events, not the totals |
-| O-7 | Tenant-managed users stay next to organization users? | Yes, unchanged: a tenant administrator keeps managing the people of one tenant without organization rights |
-| O-8 | May the platform still create a tenant in an organization and set its first administrator? | Yes: the platform needs it to bootstrap a customer and for declarative installations |
+| O-1 | `tenancy.pinned_tenant` is merged but not released | **Accepted.** Release v0.4.0 as it is. v0.5.0 introduces `pinned_organization` and accepts `pinned_tenant` for that one minor, read as "the organization of this tenant", with a warning; v1.0.0 removes it |
+| O-2 | A platform issuer of today whose identities map into tenants that, after the upgrade, are in different organizations cannot become one organization issuer, because the pair (issuer, audience) is unique | **Accepted.** Kept working and deprecated in v0.5.x; a command converts it once its tenants are in one organization, or the operator gives each organization its own audience; refused in v1.0.0 |
+| O-3 | Sign-in provider per organization: in 1.0? | **Accepted.** Yes, in 13.2, first item to cut. Without it, organization users are local accounts only |
+| O-4 | A platform-managed user that today is a member of tenants that, after the upgrade, are in different organizations | **Accepted.** The user is split: one organization user per organization it had memberships in, with the same credentials at the time of the upgrade and its memberships there; a platform account remains only if it holds a platform role. Federated users keep working through the platform provider until their organization registers its own (O-3) |
+| O-5 | The currency of cost ceilings and cost totals of an organization | **Accepted.** One billing currency per organization; other currencies reported separately, never converted |
+| O-6 | Does the platform read the usage of an organization? | **Changed: yes, the totals per organization, never per tenant** (M-18, section 8) |
+| O-7 | Tenant-managed users stay next to organization users? | **Accepted.** Yes, unchanged: a tenant administrator keeps managing the people of one tenant without organization rights |
+| O-8 | May the platform create a tenant in an organization? | **Changed: no.** The platform creates organizations with their first administrator; only the organization creates its tenants (M-19). A single-customer installation creates its one organization first. The upgrade is not affected: the organizations of existing tenants are created by the migration |
