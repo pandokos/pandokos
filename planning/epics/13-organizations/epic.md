@@ -3,7 +3,7 @@ id: EPIC-13
 title: Organizations
 status: todo
 release: v0.5
-depends_on: [EPIC-8]
+depends_on: [EPIC-8, EPIC-14]
 ---
 
 # Epic 13 — Organizations
@@ -19,6 +19,14 @@ upgrade, with no change of behaviour.
 The design is the accepted
 [organizations proposal](../../proposals/organizations-high-level-design.md); section numbers below refer
 to it.
+
+The epic is built inside the kernel boundary of [epic 14](../14-kernel-boundary/epic.md), which comes
+first in the same release ([kernel and modules proposal](../../proposals/kernel-and-modules-high-level-design.md),
+section 11.2). Its content does not change, but where it goes does: the organization level, its tables,
+its scope in authorization, its identities, its key-encryption key, its audit log and its events are
+kernel features from the start; model grants in cascade, ceilings and the per-organization counter, and
+usage totals per organization are `llm-gateway` features that use them. Its migrations follow the
+owners of epic 14.
 
 ## Decisions it implements
 
@@ -121,6 +129,6 @@ data keys), the upgrade test of the previous minor included.
   sign-in provider per organization is the first thing to cut: without it organization users are local
   accounts only.
 - **Deprecations.** `tenancy.pinned_tenant` (O-1) and the platform issuers that cannot become one
-  organization issuer (O-2) keep working with a warning in v0.5.x and are refused in v1.0.0; an identity
+  organization issuer (O-2) keep working with a warning in v0.5.x to v0.7.x and are refused in v1.0.0; an identity
   mapped in several tenants breaks "one identity, one account" and must be separated by the operator
   before then. The removal is part of epic 10's release, so that it is not forgotten.

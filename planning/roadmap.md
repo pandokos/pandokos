@@ -1,14 +1,18 @@
 # Roadmap
 
-- Baseline: 2026-12-10 (previous baselines 2026-11-16 and, the first, 2026-11-11)
+- Baseline: 2026-12-10, with the organizations plan and, from the same day, the kernel and modules plan
+  (previous baselines 2026-11-16 and, the first, 2026-11-11)
 - Requirements: [docs/requirements](../docs/requirements/README.md) · Architecture:
   [docs/architecture](../docs/architecture/overview.md)
 
-Eleven epics, thirty-five sprints, six releases; epic 9 is not scheduled. Epic numbers are
+Fourteen epics, forty-five sprints, eight releases; epic 9 is not scheduled. Epic numbers are
 identifiers, not an order, and numbers 7 and 11 are not used. Sprints are ordered; an epic can start
-when the epics it depends on are done, unless noted. The organization level (epic 13) and the order of
-the releases to 1.0 come from the accepted
-[organizations proposal](proposals/organizations-high-level-design.md).
+when the epics it depends on are done, unless noted. The organization level (epic 13) comes from the
+accepted [organizations proposal](proposals/organizations-high-level-design.md); the kernel boundary
+(epic 14), the two new modules `credential-broker` (epic 15) and `pseudonymization` (epic 16), and the
+order of the releases to 1.0 come from the accepted
+[kernel and modules proposal](proposals/kernel-and-modules-high-level-design.md) (section 11). The
+2026-12-10 baseline includes both.
 
 ## Releases
 
@@ -21,8 +25,10 @@ A release is the tag `vMAJOR.MINOR.PATCH` on the commit of `main` that met its a
 | **v0.2.0** | Governance | 5, rest of 4, and 6 without sprint 6.4 | 9 | 9 done |
 | **v0.3.0** | Ready to operate | sprint 6.4, 12 | 4 | 4 done |
 | **v0.4.0** | Scale-out | 8 | 4 | 4 done, ready to tag |
-| **v0.5.0** | Organizations | 13 | 4 | |
-| **v1.0.0** | Hardening | 10 | 3 | |
+| **v0.5.0** | Kernel and organizations | 14, then 13 | 7 | |
+| **v0.6.0** | Credential broker | 15 | 3 | |
+| **v0.7.0** | Pseudonymization | 16 | 4 | |
+| **v1.0.0** | Hardening | 10, extended to the three modules | 3 | re-estimated when epic 16 is designed |
 | Unscheduled | More providers | 9 | 2 | no target date |
 
 ```mermaid
@@ -43,9 +49,14 @@ flowchart LR
     E12 --> V03
     V03 --> E8[8 Scale-out]
     E8 --> V04((v0.4.0))
-    V04 --> E13[13 Organizations]
+    V04 --> E14[14 Kernel boundary]
+    E14 --> E13[13 Organizations]
     E13 --> V05((v0.5.0))
-    V05 --> E10[10 Hardening]
+    V05 --> E15[15 Credential broker]
+    E15 --> V06((v0.6.0))
+    V06 --> E16[16 Pseudonymization]
+    E16 --> V07((v0.7.0))
+    V07 --> E10[10 Hardening]
     E10 --> V10((v1.0.0))
 ```
 
@@ -92,17 +103,32 @@ flowchart LR
 | 8.2 | Kubernetes and split roles | Helm chart; gateway, admin and worker as separate deployments; the mechanism of rolling minor upgrades and the rolling traffic test; which role loads period counters from the ledger and which folds and sweeps; [Kubernetes guide](../docs/operations/kubernetes.md) | done |
 | 8.3 | Cells and mutual TLS | Pinned silo cell; bridge routing guide; tenant move procedure; [cells guide](../docs/operations/cells.md), [move guide](../docs/operations/tenant-move.md) | done |
 | 8.4 | Certificate-bound tokens | Tokens of trusted issuers bound to the caller's client certificate (RFC 8705), with certificate authorities per issuer; the certificate credential of 8.3 removed; [guide](../docs/operations/certificate-bound-tokens.md) | done |
-| | **v0.5.0 — Organizations** | | |
+| | **v0.5.0 — Kernel and organizations** | | |
+| **14** | **[Kernel boundary](epics/14-kernel-boundary/epic.md)** | | |
+| 14.1 | Inventory and rule | The decision record of the kernel and modules design; the ownership map of packages and tables; the import test and the linter rule, with today's violations listed as known exceptions | |
+| 14.2 | The move | Packages moved to `internal/kernel/…` and `internal/modules/llmgateway/…`; `vault` split into the kernel's keys and sealed-value library and the provider credentials of `llm-gateway`; `resolver` moved into `llm-gateway`; no behaviour change; fewer known exceptions | |
+| 14.3 | The contract | The module interface and the composition root; `admin` split into kernel and `llm-gateway` handlers; declarative export, tenant export, deletion and move driven by the list of modules; encrypt, decrypt and keyed fingerprint per key domain; permissions declared by the module; migrations per owner; no known exceptions left; the README names the gateway as the first module on a security kernel | |
 | **13** | **[Organizations](epics/13-organizations/epic.md)** | | |
 | 13.1 | Organization model and isolation | The organization entity and the upgrade that gives every tenant one; the platform creates organizations with their first administrator and only organizations create tenants; declarative documents split by level; the organization scope in the database and in authorization, with isolation tests; organization roles; the organization's audit log; the organization's key-encryption key, with rotation, erasure and the rewrap of existing data keys; an organization creates, suspends and deletes its tenants within its maximum | |
 | 13.2 | Identity | Users per level and sign-in that names the organization; a sign-in provider per organization (first to cut); service accounts of the platform and of the organization, with keys and tokens; organization issuers, the end of tenant issuers and of the tenant claim, the platform issuer for platform programs; the administration listener requests a client certificate for bound tokens; support actions and tenant credentials at the organization scope; the identity provider rig on the new model | |
 | 13.3 | Governance | Model grants in cascade; ceilings of the platform on organizations and of organizations on tenants, with the per-organization counter; usage totals for the organization and for the platform, and the decision record that amends ADR 0054; organization events | |
 | 13.4 | Organizations and cells | The pin of a cell to an organization; `organization-move`; the bridge guide by organization; optional autoscaler values in the chart; removal of what 13.1 to 13.3 deprecated | |
+| | **v0.6.0 — Credential broker** | | |
+| **15** | **[Credential broker](epics/15-credential-broker/epic.md)** | | |
+| 15.1 | Connections | The `credential-broker` module and its tables; connections (address, presentation scheme) and their credentials sealed in the broker's key domain; administration API, permissions, declarative kinds, audit | |
+| 15.2 | The brokered call | The call listener: authenticate, authorize the connection, inject the credential, send through the egress guard, answer; errors and timeouts; metrics without secrets | |
+| 15.3 | Lifecycle and proof | Export, deletion and move of a tenant's connections; organization and cell behaviour; end-to-end tests against real HTTP services; operator and user documentation | |
+| | **v0.7.0 — Pseudonymization** | | |
+| **16** | **[Pseudonymization](epics/16-pseudonymization/epic.md)** | | |
+| 16.1 | The token vault | The `pseudonymization` module and its token vault: random short tokens, blind index, values encrypted; the direct protect and restore API; the restore permission; retention and erasure of a person's entries; audit without personal values | |
+| 16.2 | Detection and rules | The tenant's rules: kinds of personal data, patterns, term lists, scope by service account and model; detection in free text | |
+| 16.3 | Inside the gateway | The `Pseudonymizer` port of `llm-gateway` and its adapter; requests protected and answers restored through the vault with one query per request, streaming included, for every provider family | |
+| 16.4 | Lifecycle and proof | Export, deletion and move; tests with provider SDKs and with streaming; documentation of what detection does and does not catch | |
 | | **v1.0.0 — Hardening** | | |
-| **10** | **[Hardening](epics/10-hardening/epic.md)** | | |
+| **10** | **[Hardening](epics/10-hardening/epic.md)** | Extended to `credential-broker` and `pseudonymization`; the sprint count is re-estimated when epic 16 is designed | |
 | 10.1 | Performance and resilience | Load tests against the targets, the organization level included; failure injection for every dependency; published figures | |
-| 10.2 | Independent security assessment | Independent assessment, covering the organization scope, and fixes; authentication-strength checks | |
-| 10.3 | Documentation and 1.0 | Complete documentation, release | |
+| 10.2 | Independent security assessment | Independent assessment, covering the organization scope and the two new modules, and fixes; the threat model and the fuzzing targets extended to `credential-broker` and `pseudonymization`; authentication-strength checks | |
+| 10.3 | Documentation and 1.0 | The restore drill and the upgrade test repeated, the two new modules included; complete documentation; the presentation of Pandokos in the README and the documentation index rewritten for 1.0 (the security boundary, the kernel and its three modules); release | |
 
 ## Unscheduled
 
@@ -124,7 +150,13 @@ token claim (issue #36). From the organizations proposal: the key-encryption key
 held by the customer in its own key service; a price list of the organization, to resell to its
 tenants; provider credentials of the organization; a control plane above cells (an organization
 across cells, a unified view); silos of single tenants inside an organization; a tenant issuer
-delegated by the organization.
+delegated by the organization. From the kernel and modules proposal (section 11.6), only when a
+concrete need appears: counters, limits and credentials of the organization or the platform for the
+credential broker, and credentials that renew themselves (OAuth client credentials); statistical
+detection of names and addresses for pseudonymization; a public, versioned kernel API and workload
+identity, for the first module run out of process; data-key generation (mode B) for a module that
+encrypts large data; a database schema and role per module, if a module is run or audited
+separately.
 
 ## What can change this plan
 
@@ -133,10 +165,22 @@ delegated by the organization.
 - **Sprint 1.2 tested the isolation model** with connection pooling and three roles. It held.
 - The first integrator needs v0.1.0 plus a spend cap. Epic 5 therefore opens v0.2.0; if the need
   becomes urgent it can be released on its own before the rest of the release.
+- **The kernel boundary comes before organizations on purpose**: epic 13 changes precisely the
+  packages that epic 14 reorganizes (authentication, authorization, administration, keys, limits,
+  usage), so organizations are written once, in the right place. After each sprint of epic 14 the
+  product works and could be released, and installations see no difference: no API, configuration
+  key, Helm value, stored data format or migration history changes.
+- **The credential broker comes before pseudonymization** (the maintainer's decision P-1). Its base
+  function is credential injection with credentials owned by the tenant, and nothing more: the smallest
+  second module that proves the module contract. Pseudonymization is the riskier epic: `llm-gateway`
+  uses it through a port, and its design must settle streaming answers, tokens altered by the model
+  and the limits of detection before 16.1 starts.
 - **Organizations come before hardening on purpose**: the load tests, the failure injection and the
   independent security assessment of epic 10 must cover the organization level. Every sprint of epic 13
   is high risk (authorization, isolation, migration of existing data), and isolation is first so that a
   wrong model surfaces in 13.1. Sprint 13.2 is the largest and may be split in two (people; programs and
-  issuers); its sign-in provider per organization is the first item to cut.
+  issuers); its sign-in provider per organization is the first item to cut. The same holds for the two
+  new modules: the assessment, the threat model, the fuzzing, the restore drill and the upgrade test of
+  epic 10 cover them, which is why its sprint count is re-estimated when epic 16 is designed.
 - Whoever runs Pandokos for others holds their provider keys. That is why the external
   key-encryption key, the threat model review and the restore drill come before scale-out.
