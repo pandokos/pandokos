@@ -215,10 +215,10 @@ epic 8, TM-46 and TM-47 had their wording corrected and TM-60 was fixed.
 
 ## Residual exposures
 
-The residual exposures of the model, with the date the maintainer accepted each. The November list holds, with one
-restatement (limits per instance); the exposures that epic 8 brings are listed after it, accepted where ADR 0078
-(accepted on 2026-12-02) or the ADRs of epic 8 accepted on 2026-12-10 (F-32) state them, and **proposed, not
-accepted** where the maintainer has not decided.
+The residual exposures of the model, with the date the maintainer accepted each. The November list holds, with two
+restatements (limits per instance; the certificate binding of a platform-level issuer); the exposures that epic 8 brings are listed after it, accepted where ADR 0078
+(accepted on 2026-12-02) or the ADRs of epic 8 accepted on 2026-12-10 (F-32) state them, and on 2026-12-10 where the
+maintainer accepted them with the review.
 
 | Exposure | Where | Accepted by the maintainer |
 |---|---|---|
@@ -226,7 +226,7 @@ accepted** where the maintainer has not decided.
 | Whoever holds the key service's token and the database unwraps every data key while the token lives | TB-4, TM-24 | 2026-11-24 (O-8) |
 | A shared issuer is separated between tenants by the audience alone | TB-6 | 2026-11-23, restated 2026-11-24 |
 | A token cannot be revoked before it expires | TB-6, TM-04 | 2026-11-23, restated 2026-11-24 |
-| A platform administrator can repoint a platform-level issuer, or loosen its certificate binding, and act as the service accounts mapped to it | TB-6, TM-85 | 2026-11-23, restated 2026-11-24 (the binding is the same case: proposed to be restated) |
+| A platform administrator can repoint a platform-level issuer, or loosen its certificate binding, and act as the service accounts mapped to it | TB-6, TM-85 | 2026-11-23, restated 2026-11-24, restated 2026-12-10 to include the certificate binding |
 | Confidentiality of a tenant's data against whoever runs the hosts, the database or the backups (issue #33) | TB-7 | 2026-11-24 (O-8) |
 | The Pandokos image of the Compose references follows a moving minor tag (F-18) | TS-3 | 2026-11-24 (O-8) |
 | A known username can be locked out for the lock duration | TM-09 | 2026-11-24 (O-8) |
@@ -239,7 +239,7 @@ accepted** where the maintainer has not decided.
 | The database owner role can rewrite an audit chain; the chain shows it | TM-50 | 2026-11-24 (O-8) |
 | The SBOM on the release page is an unsigned copy (F-19) | TM-60 | 2026-11-24 (O-8) |
 | A fuzz crash shows its stack trace in a public log before it is fixed (F-21) | process | 2026-11-24 (O-4, O-8) |
-| The counter store shows which tenants are active and how much they spend, to whoever can read it | TM-62 | proposed, not accepted |
+| The counter store shows which tenants are active and how much they spend, to whoever can read it | TM-62 | 2026-12-10 |
 | The health listener's scrape token travels in clear inside the cluster | TB-10 | 2026-12-10 (ADR 0081) |
 | Whoever writes the counter store can make a worker do a bounded read of the ledger | TM-66, TM-67 | 2026-12-10 (ADR 0081) |
 | Every role holds the key-encryption key; the gateway and the worker share the store's credential | TM-87 | 2026-12-10 (ADR 0081) |
