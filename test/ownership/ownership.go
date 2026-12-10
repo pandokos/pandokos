@@ -5,12 +5,15 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"go/parser"
+	"go/token"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -52,8 +55,6 @@ type Exception struct {
 // Violation is an import that breaks the rule of ADR 0088. Via is the shell package through which
 // From reaches To, empty when From imports To directly.
 type Violation struct{ From, To, Via, Rule string }
-
-var errNotImplemented = errors.New("not implemented")
 
 const (
 	ownerKernel = "kernel"
@@ -282,8 +283,40 @@ func goFiles(dir string) ([]string, error) {
 
 // Imports returns the in-repository imports of the non-test files of each package, as directories.
 func Imports(root string, pkgs []string) (map[string][]string, error) {
-	_, _ = root, pkgs
-	return nil, errNotImplemented
+	prefix := ModulePath + "/"
+	out := make(map[string][]string, len(pkgs))
+	for _, pkg := range pkgs {
+		dir := filepath.Join(root, filepath.FromSlash(pkg))
+		files, err := goFiles(dir)
+		if err != nil {
+			return nil, fmt.Errorf("ownership: %w", err)
+		}
+		seen := map[string]bool{}
+		fset := token.NewFileSet()
+		for _, name := range files {
+			f, err := parser.ParseFile(fset, filepath.Join(dir, name), nil, parser.ImportsOnly)
+			if err != nil {
+				return nil, fmt.Errorf("ownership: %w", err)
+			}
+			for _, spec := range f.Imports {
+				path, err := strconv.Unquote(spec.Path.Value)
+				if err != nil || !strings.HasPrefix(path, prefix) {
+					continue
+				}
+				rest := strings.TrimPrefix(path, prefix)
+				if strings.HasPrefix(rest, "internal/") || strings.HasPrefix(rest, "cmd/") {
+					seen[rest] = true
+				}
+			}
+		}
+		list := make([]string, 0, len(seen))
+		for p := range seen {
+			list = append(list, p)
+		}
+		sort.Strings(list)
+		out[pkg] = list
+	}
+	return out, nil
 }
 
 var (
@@ -325,8 +358,84 @@ func MigrationTables(root string) ([]string, error) {
 	return out, nil
 }
 
+const (
+	ruleKernelImportsModule = "kernel imports a module"
+	ruleModuleImportsModule = "module imports another module"
+	ruleModuleImportsMarked = "module imports a kernel package marked internal"
+)
+
 // Violations applies the import rule of ADR 0088 to the owners and imports, sorted by From, then To.
+// The shell is transparent: the packages reached through a chain of shell packages count as imported by From.
 func Violations(owners map[string]string, imports map[string][]string) []Violation {
-	_, _ = owners, imports
-	return nil
+	var out []Violation
+	for from, a := range owners {
+		if a == ownerShell {
+			continue
+		}
+		found := map[string]Violation{}
+		report := func(to, via string) {
+			if _, ok := found[to]; ok {
+				return
+			}
+			if rule := ruleFor(a, owners[to], to); rule != "" {
+				found[to] = Violation{From: from, To: to, Via: via, Rule: rule}
+			}
+		}
+		// Direct imports first, so that a direct violation wins over one through the shell.
+		var shells []string
+		for _, to := range imports[from] {
+			switch owner, ok := owners[to]; {
+			case !ok:
+			case owner == ownerShell:
+				shells = append(shells, to)
+			default:
+				report(to, "")
+			}
+		}
+		visited := map[string]bool{}
+		var walk func(shell, via string)
+		walk = func(shell, via string) {
+			if visited[shell] {
+				return
+			}
+			visited[shell] = true
+			for _, to := range imports[shell] {
+				switch owner, ok := owners[to]; {
+				case !ok:
+				case owner == ownerShell:
+					walk(to, via)
+				default:
+					report(to, via)
+				}
+			}
+		}
+		for _, sh := range shells {
+			walk(sh, sh)
+		}
+		for _, v := range found {
+			out = append(out, v)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].From != out[j].From {
+			return out[i].From < out[j].From
+		}
+		return out[i].To < out[j].To
+	})
+	return out
+}
+
+// ruleFor returns the rule that an import from an owner a to a package b of owner b breaks, or "".
+func ruleFor(a, b, to string) string {
+	switch {
+	case a == ownerKernel && b != ownerKernel:
+		return ruleKernelImportsModule
+	case a != ownerKernel && b == ownerKernel:
+		if strings.Contains("/"+strings.TrimPrefix(to, "internal/")+"/", "/internal/") {
+			return ruleModuleImportsMarked
+		}
+	case a != ownerKernel && b != ownerKernel && a != b:
+		return ruleModuleImportsModule
+	}
+	return ""
 }
