@@ -427,6 +427,16 @@ test/                    isolation suite, SDK compatibility suite, fixtures
 docs/operations/         configuration reference, running and verifying the container image
 ```
 
+**Kernel, modules and runtime shell.** The packages fall into three areas. The *kernel* holds tenancy, identity,
+authorization, keys, the audit log, events, the egress guard and the lifecycle of a tenant's data. A *module* is a
+vertical: `llm-gateway` today, others later. The *runtime shell* starts the binary, reads configuration, serves, and
+assembles the rest; `cmd/pandokos` is its composition root. Today the packages still sit in the flat tree above; sprint
+14.2 moves the kernel to `internal/kernel/` and the gateway to `internal/modules/llmgateway/`. Every package and every
+table has one owner in [`ownership.yaml`](ownership.yaml), checked against the tree and the migrations. The import rule:
+the kernel never imports a module, and a module never imports another module or a kernel package marked internal; the
+shell is no way around it. The imports that break it today are listed as known exceptions in the same file, a list that
+only shrinks. See [ADR 0088](../adr/0088-kernel-modules-and-runtime-shell-the-import-rule-and-the-ownership-map.md).
+
 Everything under `internal/` is private: the only public contracts are the HTTP APIs, the
 configuration file and the event format.
 

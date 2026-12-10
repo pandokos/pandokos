@@ -93,6 +93,7 @@ A record is *proposed* until the maintainer accepts it, by merging its pull requ
 | [0085](0085-moving-a-tenant-between-cells.md) | Moving a tenant between cells | accepted |
 | [0086](0086-mutual-tls-authorities-and-identity-mapping.md) | Mutual TLS: authorities, certificate scopes and mappings | superseded by 0087 |
 | [0087](0087-certificate-bound-tokens-and-certificate-authorities-per-issuer.md) | Certificate-bound tokens and certificate authorities per issuer | accepted |
+| [0088](0088-kernel-modules-and-runtime-shell-the-import-rule-and-the-ownership-map.md) | Kernel, modules and runtime shell; the import rule and the ownership map | proposed |
 
 ## Questions from SOW 0.1 and where they were decided
 

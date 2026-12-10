@@ -64,9 +64,9 @@ Requirements: KRN-01, KRN-02, KRN-03 (with known exceptions), KRN-04 (the map), 
   `llm-gateway`. The rule that only one package uses the encryption libraries moves with the key
   machinery (section 5.3, P-8).
 - `resolver`, the adapter of the gateway's ports, moved into `llm-gateway`.
-- No behaviour change: the existing suites pass unchanged; fewer known exceptions.
+- No behaviour change: the existing suites pass unchanged; `vault` leaves the mixed packages.
 
-Requirements: KRN-01, KRN-03 (fewer exceptions), KRN-08 (the library), KRN-10.
+Requirements: KRN-01, KRN-03 (the moved tree under the linter), KRN-08 (the library), KRN-10.
 
 ### 14.3 The contract
 
