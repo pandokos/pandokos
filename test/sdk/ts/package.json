@@ -6,6 +6,6 @@
   "scripts": { "test": "node --test --test-concurrency=1" },
   "devDependencies": {
     "@anthropic-ai/sdk": "1.17.0",
-    "openai": "7.65.0"
+    "openai": "7.71.0"
   }
 }
