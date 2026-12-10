@@ -55,7 +55,7 @@ func pinSchemaVersion(t *testing.T) int {
 	return 0
 }
 
-// TestRollingRule is T-R114: every migration from 18 has the header; K is its own version or at least the
+// TestRollingRule is T-R114: every migration from 18 has the header; for one after the pin, K is its own version or at least the
 // pin's schema version; each has its upgrade test; the upgrade guide's section 5 states the mechanism; the release
 // notes of v0.4.0 say whether the upgrade rolls.
 func TestRollingRule(t *testing.T) {
@@ -94,7 +94,8 @@ func TestRollingRule(t *testing.T) {
 		if k < 1 || k > version {
 			t.Errorf("%s: K %d is outside 1 to %d", name, k, version)
 		}
-		if k != version && k < pin {
+		// A migration released with the pin or before it was held to the promise when it was new.
+		if version > pin && k != version && k < pin {
 			t.Errorf("%s: K %d is neither the migration's own version %d nor at least the pin's schema version %d: a minor promises one release back", name, k, version, pin)
 		}
 		up := filepath.Join(root(t), "internal", "store", "migrations", "upgrade_"+name[:4]+"_db_test.go")
