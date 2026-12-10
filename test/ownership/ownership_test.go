@@ -193,7 +193,7 @@ func TestCheck(t *testing.T) {
 			m.Modules = append(m.Modules, Module{Name: "Bad_Name", Package: "badname"})
 		}, []string{"Bad_Name"}},
 		{"package is not the name without hyphens", func(m *Map) {
-			m.Modules = append(m.Modules, Module{Name: "cred-broker", Package: "credbroker"})
+			m.Modules = append(m.Modules, Module{Name: "cred-broker", Package: "broker"})
 		}, []string{"cred-broker"}},
 		{"duplicate module name", func(m *Map) {
 			m.Modules = append(m.Modules, Module{Name: "llm-gateway", Package: "llmgateway2"})
