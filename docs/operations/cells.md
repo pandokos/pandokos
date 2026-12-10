@@ -124,17 +124,26 @@ routes of tenants the cell does not hold (`404`).
 [`deploy/compose/bridge/hosts.map`](../../deploy/compose/bridge/hosts.map) and its
 [`deploy/compose/bridge/README.md`](../../deploy/compose/bridge/README.md). It is written for the HAProxy image the
 [replicas reference](load-balancer.md#2-the-reference) already pins, and the compose suite checks that image accepts
-it (`haproxy -c`) and that a host of the map reaches its backend, any other host the pool.
+it (`haproxy -c`) and that, in each frontend, a host of the map reaches its backend, any other host the pool.
 
 - The frontend `https` ends TLS, reads the `Host` header, looks it up in `hosts.map` and sends the request to the
-  backend the map names, to `pool` when the host is not listed. Keys and tokens go this way.
+  backend the map names, to `pool` when the host is not listed. Keys and tokens go this way. The hop to the cell is
+  TLS again, as from the [replicas reference](load-balancer.md#4-behind-tls-and-the-entry-points) to its instances:
+  the edge connects to the cell's load balancer on 8080 and verifies its certificate with the cells' certificate
+  authority and the cell's name (`ssl verify required ca-file ... verifyhost ... sni ...`), and the readiness check
+  goes the same way. The requests carry keys, tokens and prompts; do not run this hop in plaintext.
 - The frontend `passthrough` is in TCP mode: it reads the server name of the TLS hello and sends the connection,
-  untouched, to the backend of that name with the suffix `-tls`. The handshake is with the cell's gateway, which is
-  why certificate-bound tokens can use it.
-- No certificate or key is in the directory: the configuration names the path of one file that you mount.
+  untouched, to the backend of that name with the suffix `-tls`. Those backends name a port of their own at the
+  cell, 9443: a TCP entry of the cell's load balancer that sends the connection to the gateways' inference listener,
+  which asks for client certificates. The handshake is with the cell's gateway, which is why certificate-bound tokens
+  can use it (section 6); the port of the `https` backends would not do, because TLS ends at the cell's load balancer
+  there.
+- No certificate or key is in the directory: the configuration names the paths of two files that you mount, the
+  edge's certificate with its key and the certificate authority of the cells' certificates.
 
 The same edge can run with DNS only. A cell is reached at `acme.cells.example.internal` as the `server` lines say;
-adapt the names, the certificate and the map to your domain, and add a backend for each cell.
+adapt the names (the cell's certificate must hold the name the lines verify), the certificates and the map to your
+domain, and add a backend and its `-tls` twin for each cell.
 
 ### The cut-over of a tenant
 
@@ -153,7 +162,9 @@ certificate, so every bound token would be refused as `certificate_missing` or `
 ([certificate-bound tokens guide](certificate-bound-tokens.md#2-before-you-start)). For bound tokens, the edge passes
 the TLS connection through by server name, as the `passthrough` frontend of the reference does, or the callers reach
 the cell directly. A platform that wants an L7 entry for keys and unbound tokens and a passthrough entry for bound
-tokens runs both onto the same cells, the second on a host of its own.
+tokens runs both onto the same cells, the second on a host of its own at the edge and on a port of its own at the
+cell: the cell's entry for it passes TLS through to the gateways as well, and the gateways' inference listener asks
+for client certificates (`listeners.inference.tls.request_client_certificate`).
 
 ## 7. Checking it
 
