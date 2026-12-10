@@ -2,7 +2,7 @@
 id: EPIC-9
 title: More providers
 status: todo
-release: v0.4
+release: unscheduled
 depends_on: [EPIC-3]
 ---
 
@@ -11,7 +11,11 @@ depends_on: [EPIC-3]
 ## Outcome
 
 Gemini and Azure OpenAI are supported natively, and a unified OpenAI-compatible endpoint routes by
-model. This epic depends only on the gateway and can be brought forward if an adopter needs it.
+model. This epic depends only on the gateway and can be scheduled when an adopter needs it.
+
+Taken out of the plan to 1.0 on 2026-12-10 by the maintainer, with no target date
+([organizations proposal](../../proposals/organizations-high-level-design.md), M-1); its content is
+unchanged.
 
 ## Decisions it implements
 
