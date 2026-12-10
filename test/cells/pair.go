@@ -189,5 +189,12 @@ func (p *Pair) serveEdge(rw http.ResponseWriter, r *http.Request) {
 		proxy.Transport = &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots}}
 	}
 	proxy.FlushInterval = -1 // no buffering, as ADR 0079 asks of the load balancer
+	// The proxy's transport reads r.Body in its write loop, and its last read (the check that nothing
+	// follows Content-Length) can come after the cell's response headers. Without full duplex the server
+	// closes r.Body when the proxy writes those headers; that read then fails, the transport closes the
+	// upstream connection in the middle of the copy and the client's response is cut short (an
+	// intermittent unexpected EOF on the streamed chat completion). Full duplex leaves r.Body to the
+	// proxy. The edge is HTTP/1, where enabling it cannot fail.
+	_ = http.NewResponseController(rw).EnableFullDuplex()
 	proxy.ServeHTTP(rw, r)
 }
