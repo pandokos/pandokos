@@ -2,7 +2,7 @@
 
 - Date: 2026-12-10
 - Reviewed commit: `444743d382eff483de0f73ca4248173e2edaa588`
-- Closing commit: `6fb78e7e13b6ad8a76fdd0143edc5b55c15a3da1`
+- Closing commit: `9bbf90db57b9fbd2c25892530dd8ee57e93fa8dd`
 - Reviewed by: the maintainers, by reading each control of the rows that epic 8 added or changed and opening each test named as its proof, for the review of release v0.4.0; no independent reviewer. The independent assessment is sprint 10.2 and takes this record and the [November record](threat-model-review-2026-11.md) as its map.
 - Risk: high. Epic 8 adds five boundaries to the model (a shared counter store, a health listener, a client certificate at the inference listener, an edge in front of cells, a bundle carried between cells). A flaw in one of them is found by an attacker and not by a test that nobody wrote; the reviewers share the blind spots of the authors; and the suites that need containers or a cluster (compose, kind, identity providers, upgrade, the drill) were read, not run, for this record.
 
@@ -13,8 +13,8 @@ the pin of a silo, the bridge and the move of a tenant; sprint 8.4, certificate-
 the range. It states the status of every identifier of the model, the findings F-22 to F-32 with their decisions, the
 residual exposures, the supply chain as checked, the restore drill in force and what was not reviewed.
 
-The "Closing commit" is the commit of the last code change of this review (the separate fix of the health listener);
-the review's own commit, which adds this file, follows it. The field is updated to the merge commit when the
+The "Closing commit" is the commit of the last code change of this review (the fix of the bridge reference, F-31,
+made after the maintainer's decisions of 2026-12-10); the review's own commits come before and after it. The field is updated to the merge commit when the
 release pull request is merged.
 
 ## Method
@@ -84,9 +84,9 @@ confirms it, or decides otherwise, before the release is tagged, and the "Accept
 | F-27 | fixed | `server.TestHealthListenerLimits` | - | - | The health listener (TB-10) set a header timeout and a header size but no idle timeout, and no read timeout: `net/http` then keeps an idle keep-alive connection open for ever, so whoever can reach the listener could hold connections without limit. It now has the idle timeout of the other listeners' default, 120 s, a constant like its other limits. Low: the listener is bound where the operator says and, in the chart, reachable only by the scraper |
 | F-28 | wording | The row TM-85 of the security model | - | - | TM-85 named the audit of an issuer's binding members and not the escalation guard: on a tenant's issuer, clearing `require_certificate_binding` or adding an authority is a grant that needs what the mapped service accounts can do (`escalation_refused`), and removing an authority or requiring the binding is not (`admin.TestNoEscalationCredentials`, subtest "updateTokenIssuer certificate binding"). A platform-level issuer is not guarded, which is the residual of TB-6 accepted on 2026-11-23. Low |
 | F-29 | fixed | `chart.TestImageByDigest`, and the paragraph "Run by digest" of section 4 of the Kubernetes guide | - | - | The chart names the image by the tag of its `appVersion` unless `image.digest` is set, and the Kubernetes guide never mentioned the digest, while the container guide says to run by digest in production (TM-60). The guide now says to verify the release's digest and set it; the test shows the digest wins over the tag in every Deployment and in the migration job. Low |
-| F-30 | deferred | The rows TB-13 and TM-86 of the security model; `tenantmove.TestBundleFileDigests` | sprint 10.2 (proposed) | - | The manifest of a move bundle is not authenticated. Every command checks the files against the manifest's digests, but whoever can write the bundle between `export` and `import` can change a file and its digest together; `import` then commits what the bundle says, including platform rows the destination lacks (a provider, an endpoint, a model, a platform-level issuer). `release` finds a changed record file only afterwards, when it compares the record files with the source's rows; a change to a state table (webhook destinations, the outbox's streams and dead letters, the roll-ups) or to a dependency is found by nothing. The digest of the manifest is written in the source's platform log, but `import` takes no expected digest, and the source digest a re-wrapped manifest carries is a field of that manifest. The integrity of the bundle rests on the operator's custody ("treat it as a backup", tenant-move guide section 8). Proposed: `import` requires the digest of the manifest as exported (from the export's output or the source's log), and `rewrap` keeps the exported manifest beside the new one, so that every file but the data keys is checked against what the source wrote; or the export authenticates the manifest with a key the two cells share. Medium |
-| F-31 | maintainer action | The row TB-12 of the security model | - | - | The bridge reference (`deploy/compose/bridge/haproxy.cfg`) ends TLS in its `https` frontend and sends the requests to the cells in plain HTTP (`server … :8080` without `ssl`), with every key, token and content in them; its comment says that a cell "may serve TLS itself: add ssl verify required ca-file", while the replicas reference re-encrypts by default. Its `-tls` passthrough backends point at the same port 8080, so one of the two halves cannot work against one cell as written. It is a reference to read, not a deployment. Proposed for the maintainer before v0.4.0 is tagged: the `server` lines of the `https` backends re-encrypt with `ssl verify required ca-file … sni`, the `-tls` backends name a port of their own, and the stub backends of `compose.TestBridgeEdgeConfig` serve TLS. Medium |
-| F-32 | maintainer action | The status lines of ADR 0081, 0083, 0084, 0085 and 0087 | - | - | Five decisions of the release are still `proposed` at the reviewed commit: 0081 (separate roles), 0083 (supported Kubernetes versions), 0084 (the pin of a silo cell and the bridge), 0085 (moving a tenant) and 0087 (certificate-bound tokens); ADR 0078 (the counter store) was accepted by the maintainer on 2026-12-02. The residual exposures of TB-10 to TB-13 and TM-66 to TM-87 rest on them. Proposed: the maintainer accepts or amends them before the release, as for ADR 0078. Low (process) |
+| F-30 | deferred | The rows TB-13 and TM-86 of the security model; `tenantmove.TestBundleFileDigests` | sprint 10.2 | - | The manifest of a move bundle is not authenticated. Every command checks the files against the manifest's digests, but whoever can write the bundle between `export` and `import` can change a file and its digest together; `import` then commits what the bundle says, including platform rows the destination lacks (a provider, an endpoint, a model, a platform-level issuer). `release` finds a changed record file only afterwards, when it compares the record files with the source's rows; a change to a state table (webhook destinations, the outbox's streams and dead letters, the roll-ups) or to a dependency is found by nothing. The digest of the manifest is written in the source's platform log, but `import` takes no expected digest, and the source digest a re-wrapped manifest carries is a field of that manifest. The integrity of the bundle rests on the operator's custody ("treat it as a backup", tenant-move guide section 8). Proposed: `import` requires the digest of the manifest as exported (from the export's output or the source's log), and `rewrap` keeps the exported manifest beside the new one, so that every file but the data keys is checked against what the source wrote; or the export authenticates the manifest with a key the two cells share. Medium |
+| F-31 | fixed | The row TB-12 of the security model; `compose.TestBridgeEdgeConfig` | - | - | The bridge reference (`deploy/compose/bridge/haproxy.cfg`) ends TLS in its `https` frontend and sends the requests to the cells in plain HTTP (`server … :8080` without `ssl`), with every key, token and content in them; its comment says that a cell "may serve TLS itself: add ssl verify required ca-file", while the replicas reference re-encrypts by default. Its `-tls` passthrough backends point at the same port 8080, so one of the two halves cannot work against one cell as written. It is a reference to read, not a deployment. Proposed for the maintainer before v0.4.0 is tagged: the `server` lines of the `https` backends re-encrypt with `ssl verify required ca-file … sni`, the `-tls` backends name a port of their own, and the stub backends of `compose.TestBridgeEdgeConfig` serve TLS. **Fixed before v0.4.0 was tagged:** the `server` lines of the `https` backends re-encrypt to the cell's load balancer and verify its certificate with the cells' certificate authority (`/usr/local/etc/haproxy/certs/cells-ca.pem`, mounted, never committed) and the cell's name (`ssl verify required ca-file … verifyhost … sni …`), and the readiness check goes over TLS the same way (`check-ssl check-sni`), as the replicas reference does to its instances; the `-tls` passthrough backends name a port of their own on the cell (9443), a TCP entry that sends the connection untouched to the gateways' inference listener. `compose.TestBridgeEdgeConfig`, run for this record, checks the reference with `haproxy -c` and runs both frontends against stub cells that serve TLS: the `https` hop is verified TLS, a cell with a certificate of another authority is refused, and the `-tls` backends see the caller's client certificate. The bridge README and the cells guide say so. Medium |
+| F-32 | maintainer action | The status lines of ADR 0081, 0083, 0084, 0085 and 0087 | - | - | Five decisions of the release are still `proposed` at the reviewed commit: 0081 (separate roles), 0083 (supported Kubernetes versions), 0084 (the pin of a silo cell and the bridge), 0085 (moving a tenant) and 0087 (certificate-bound tokens); ADR 0078 (the counter store) was accepted by the maintainer on 2026-12-02. The residual exposures of TB-10 to TB-13 and TM-66 to TM-87 rest on them. Proposed: the maintainer accepts or amends them before the release, as for ADR 0078. **Done on 2026-12-10:** the maintainer accepted ADRs 0081 to 0085 and 0087 for v0.4.0 (0082, the mechanism of rolling minor upgrades, was proposed too and is accepted with them), and the residual exposures that rest on them are accepted below. Low (process) |
 
 Observations that are not findings:
 
@@ -113,10 +113,10 @@ Every identifier of the [security model](security-model.md) has one row. The sta
 | TB-7 | proved; residual accepted | out of scope (issue #33); a data key's load is now a single flight, still under `vault.TestOpenerCache` |
 | TB-8 | proved | the new instruments (counter store, cells) carry closed attributes and no tenant |
 | TB-9 | test added | F-25: `main.TestValkeyTLS`; F-26: the warning for `disable`; the other proofs opened and kept |
-| TB-10 | fixed | F-27: the idle timeout; the residual (the token in clear, on a network the policy limits) rests on ADR 0081, proposed (F-32) |
-| TB-11 | proved | proofs opened and kept; the residuals (no revocation list, TM-83) rest on ADR 0087, proposed (F-32) |
-| TB-12 | proved | new row: the edge to a cell; residuals: the edge reads what it ends, and F-31 |
-| TB-13 | test added | new row: the move bundle; `tenantmove.TestBundleFileDigests`; residual F-30, proposed for sprint 10.2 |
+| TB-10 | fixed | F-27: the idle timeout; the residual (the token in clear, on a network the policy limits) rests on ADR 0081, accepted on 2026-12-10 (F-32) |
+| TB-11 | proved | proofs opened and kept; the residuals (no revocation list, TM-83) rest on ADR 0087, accepted on 2026-12-10 (F-32) |
+| TB-12 | proved | new row: the edge to a cell; residual: the edge reads what it ends; F-31 fixed |
+| TB-13 | test added | new row: the move bundle; `tenantmove.TestBundleFileDigests`; residual F-30, deferred to sprint 10.2 |
 | TS-1 | proved |  |
 | TS-2 | proved |  |
 | TS-3 | proved; residual accepted | F-18: the Compose reference follows a moving minor tag |
@@ -186,7 +186,7 @@ Every identifier of the [security model](security-model.md) has one row. The sta
 | TM-64 | test added | F-23, F-24: wording corrected; three proofs replaced or added |
 | TM-65 | proved; residual accepted | rate windows and slots start empty after a loss: ADR 0078, accepted 2026-12-02 |
 | TM-66 | proved |  |
-| TM-67 | proved | residual (whoever writes the store makes a worker do a bounded read) rests on ADR 0081, proposed (F-32) |
+| TM-67 | proved | residual (whoever writes the store makes a worker do a bounded read) rests on ADR 0081, accepted on 2026-12-10 (F-32) |
 | TM-68 | proved |  |
 | TM-69 | proved |  |
 | TM-70 | proved |  |
@@ -202,11 +202,11 @@ Every identifier of the [security model](security-model.md) has one row. The sta
 | TM-80 | proved |  |
 | TM-81 | proved |  |
 | TM-82 | proved |  |
-| TM-83 | proved | the residual (an identity provider binds to whatever its trust store accepts) rests on ADR 0087, proposed (F-32) |
+| TM-83 | proved | the residual (an identity provider binds to whatever its trust store accepts) rests on ADR 0087, accepted on 2026-12-10 (F-32) |
 | TM-84 | proved |  |
 | TM-85 | proved (wording corrected) | F-28: the escalation guard named, with its proof |
 | TM-86 | test added | new row: an altered bundle; `tenantmove.TestBundleFileDigests`; residual F-30 |
-| TM-87 | proved | new row: one role's process and another role's credentials; residuals (the key-encryption key in every role, the counter store's credential shared by gateway and worker) rest on ADR 0081, proposed (F-32) |
+| TM-87 | proved | new row: one role's process and another role's credentials; residuals (the key-encryption key in every role, the counter store's credential shared by gateway and worker) rest on ADR 0081, accepted on 2026-12-10 (F-32) |
 
 Of the 28 identifiers that epic 8 added with the sprints' designs (TB-9 to TB-11, TM-61 to TM-85): 23 were proved as
 written, 1 had its wording corrected (TM-85), 3 had a control without a test (TB-9, TM-61, and TM-64, whose wording was
@@ -217,8 +217,8 @@ epic 8, TM-46 and TM-47 had their wording corrected and TM-60 was fixed.
 
 The residual exposures of the model, with the date the maintainer accepted each. The November list holds, with one
 restatement (limits per instance); the exposures that epic 8 brings are listed after it, accepted where ADR 0078
-(accepted on 2026-12-02) states them and **proposed, not accepted** where they rest on a decision that is still
-proposed (F-32) or on a finding of this review.
+(accepted on 2026-12-02) or the ADRs of epic 8 accepted on 2026-12-10 (F-32) state them, and **proposed, not
+accepted** where the maintainer has not decided.
 
 | Exposure | Where | Accepted by the maintainer |
 |---|---|---|
@@ -240,13 +240,12 @@ proposed (F-32) or on a finding of this review.
 | The SBOM on the release page is an unsigned copy (F-19) | TM-60 | 2026-11-24 (O-8) |
 | A fuzz crash shows its stack trace in a public log before it is fixed (F-21) | process | 2026-11-24 (O-4, O-8) |
 | The counter store shows which tenants are active and how much they spend, to whoever can read it | TM-62 | proposed, not accepted |
-| The health listener's scrape token travels in clear inside the cluster | TB-10 | proposed, not accepted (ADR 0081, F-32) |
-| Whoever writes the counter store can make a worker do a bounded read of the ledger | TM-66, TM-67 | proposed, not accepted (ADR 0081, F-32) |
-| Every role holds the key-encryption key; the gateway and the worker share the store's credential | TM-87 | proposed, not accepted (ADR 0081, F-32) |
-| No revocation list for client certificates; an identity provider binds a token to whatever certificate its trust store accepts | TB-11, TM-83 | proposed, not accepted (ADR 0087, F-32) |
-| An edge that ends TLS reads every credential and content it carries | TB-12 | proposed, not accepted (ADR 0084, F-32) |
-| The bridge reference sends requests to the cells in plain HTTP (F-31) | TB-12 | proposed, not accepted: maintainer action before the release |
-| The manifest of a move bundle is not authenticated; its integrity between `export` and `import` is the operator's custody (F-30) | TB-13, TM-86 | proposed, not accepted: deferred to sprint 10.2 if the maintainer agrees |
+| The health listener's scrape token travels in clear inside the cluster | TB-10 | 2026-12-10 (ADR 0081) |
+| Whoever writes the counter store can make a worker do a bounded read of the ledger | TM-66, TM-67 | 2026-12-10 (ADR 0081) |
+| Every role holds the key-encryption key; the gateway and the worker share the store's credential | TM-87 | 2026-12-10 (ADR 0081) |
+| No revocation list for client certificates; an identity provider binds a token to whatever certificate its trust store accepts | TB-11, TM-83 | 2026-12-10 (ADR 0087) |
+| An edge that ends TLS reads every credential and content it carries | TB-12 | 2026-12-10 (ADR 0084) |
+| The manifest of a move bundle is not authenticated; its integrity between `export` and `import` is the operator's custody (F-30) | TB-13, TM-86 | 2026-12-10, until sprint 10.2 (F-30 deferred) |
 
 Carried forward, not accepted here: forbidding every link-local address for every class (O-3) and a fuzzing service
 that reports privately (O-4) are for the assessment of sprint 10.2, as in November.
