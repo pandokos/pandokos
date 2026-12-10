@@ -1,6 +1,6 @@
 ---
 title: Organizations — high-level design and roadmap proposal
-status: proposal
+status: accepted
 date: 2026-12-10
 ---
 

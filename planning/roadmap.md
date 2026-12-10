@@ -1,12 +1,14 @@
 # Roadmap
 
-- Baseline: 2026-11-16 (first baseline 2026-11-11)
+- Baseline: 2026-12-10 (previous baselines 2026-11-16 and, the first, 2026-11-11)
 - Requirements: [docs/requirements](../docs/requirements/README.md) · Architecture:
   [docs/architecture](../docs/architecture/overview.md)
 
-Ten epics, thirty-one sprints, five releases. Epic numbers are identifiers, not an order, and
-numbers 7 and 11 are not used. Sprints are ordered; an epic can start when the epics it depends on
-are done, unless noted.
+Eleven epics, thirty-five sprints, six releases; epic 9 is not scheduled. Epic numbers are
+identifiers, not an order, and numbers 7 and 11 are not used. Sprints are ordered; an epic can start
+when the epics it depends on are done, unless noted. The organization level (epic 13) and the order of
+the releases to 1.0 come from the accepted
+[organizations proposal](proposals/organizations-high-level-design.md).
 
 ## Releases
 
@@ -18,8 +20,10 @@ A release is the tag `vMAJOR.MINOR.PATCH` on the commit of `main` that met its a
 | **v0.1.0** | Core BYOK | 1, 2, 3 and sprint 4.1 | 9 | 9 done |
 | **v0.2.0** | Governance | 5, rest of 4, and 6 without sprint 6.4 | 9 | 9 done |
 | **v0.3.0** | Ready to operate | sprint 6.4, 12 | 4 | 4 done |
-| **v0.4.0** | Scale-out and providers | 8, 9 | 6 | |
+| **v0.4.0** | Scale-out | 8 | 4 | 4 done, ready to tag |
+| **v0.5.0** | Organizations | 13 | 4 | |
 | **v1.0.0** | Hardening | 10 | 3 | |
+| Unscheduled | More providers | 9 | 2 | no target date |
 
 ```mermaid
 flowchart LR
@@ -38,10 +42,10 @@ flowchart LR
     S64 --> V03((v0.3.0))
     E12 --> V03
     V03 --> E8[8 Scale-out]
-    V03 --> E9[9 More providers]
     E8 --> V04((v0.4.0))
-    E9 --> V04
-    V04 --> E10[10 Hardening]
+    V04 --> E13[13 Organizations]
+    E13 --> V05((v0.5.0))
+    V05 --> E10[10 Hardening]
     E10 --> V10((v1.0.0))
 ```
 
@@ -82,27 +86,45 @@ flowchart LR
 | 12.1 | External key-encryption key | The key-encryption key held by an external service over a transit API; none on the Pandokos hosts | done |
 | 12.2 | Threat model review and fuzzing | The threat model checked against the code as built; fuzzing of the network parsers in CI | done |
 | 12.3 | Restore drill and upgrade policy | A restore from backups, including loss of the key-encryption key; upgrade policy and tested upgrade; an instance defined by configuration alone; [drill record](../docs/operations/restore-drill-2026-11.md) | done |
-| | **v0.4.0 — Scale-out and providers** | | |
+| | **v0.4.0 — Scale-out** | | |
 | **8** | **[Scale-out and deployment](epics/08-scale-out/epic.md)** | | |
 | 8.1 | Shared counters | Valkey counter store; replicas behind a load balancer in Compose (HAProxy and Traefik); consistency tests; [replicas guide](../docs/operations/replicas.md) | done |
 | 8.2 | Kubernetes and split roles | Helm chart; gateway, admin and worker as separate deployments; the mechanism of rolling minor upgrades and the rolling traffic test; which role loads period counters from the ledger and which folds and sweeps; [Kubernetes guide](../docs/operations/kubernetes.md) | done |
 | 8.3 | Cells and mutual TLS | Pinned silo cell; bridge routing guide; tenant move procedure; [cells guide](../docs/operations/cells.md), [move guide](../docs/operations/tenant-move.md) | done |
 | 8.4 | Certificate-bound tokens | Tokens of trusted issuers bound to the caller's client certificate (RFC 8705), with certificate authorities per issuer; the certificate credential of 8.3 removed; [guide](../docs/operations/certificate-bound-tokens.md) | done |
-| **9** | **[More providers](epics/09-more-providers/epic.md)** | | |
-| 9.1 | Gemini | The Gemini family and the unified OpenAI-compatible endpoint | |
-| 9.2 | Azure OpenAI | The Azure variant and tenant-supplied endpoints under host patterns | |
+| | **v0.5.0 — Organizations** | | |
+| **13** | **[Organizations](epics/13-organizations/epic.md)** | | |
+| 13.1 | Organization model and isolation | The organization entity and the upgrade that gives every tenant one; the platform creates organizations with their first administrator and only organizations create tenants; declarative documents split by level; the organization scope in the database and in authorization, with isolation tests; organization roles; the organization's audit log; the organization's key-encryption key, with rotation, erasure and the rewrap of existing data keys; an organization creates, suspends and deletes its tenants within its maximum | |
+| 13.2 | Identity | Users per level and sign-in that names the organization; a sign-in provider per organization (first to cut); service accounts of the platform and of the organization, with keys and tokens; organization issuers, the end of tenant issuers and of the tenant claim, the platform issuer for platform programs; the administration listener requests a client certificate for bound tokens; support actions and tenant credentials at the organization scope; the identity provider rig on the new model | |
+| 13.3 | Governance | Model grants in cascade; ceilings of the platform on organizations and of organizations on tenants, with the per-organization counter; usage totals for the organization and for the platform, and the decision record that amends ADR 0054; organization events | |
+| 13.4 | Organizations and cells | The pin of a cell to an organization; `organization-move`; the bridge guide by organization; optional autoscaler values in the chart; removal of what 13.1 to 13.3 deprecated | |
 | | **v1.0.0 — Hardening** | | |
 | **10** | **[Hardening](epics/10-hardening/epic.md)** | | |
-| 10.1 | Performance and resilience | Load tests against the targets; failure injection for every dependency; published figures | |
-| 10.2 | Independent security assessment | Independent assessment and fixes; authentication-strength checks | |
+| 10.1 | Performance and resilience | Load tests against the targets, the organization level included; failure injection for every dependency; published figures | |
+| 10.2 | Independent security assessment | Independent assessment, covering the organization scope, and fixes; authentication-strength checks | |
 | 10.3 | Documentation and 1.0 | Complete documentation, release | |
+
+## Unscheduled
+
+**[Epic 9, More providers](epics/09-more-providers/epic.md)** was taken out of the plan to 1.0 on
+2026-12-10 by the maintainer and has no target date. It keeps its description and can be scheduled
+again when an adopter needs it.
+
+| # | Sprint | Outcome |
+|---|---|---|
+| 9.1 | Gemini | The Gemini family and the unified OpenAI-compatible endpoint |
+| 9.2 | Azure OpenAI | The Azure variant and tenant-supplied endpoints under host patterns |
 
 ## After 1.0
 
-Not planned in detail: Bedrock, Vertex AI and Cohere; batch and file endpoints; identity providers
-configured per tenant for interactive sign-in; a Kubernetes operator for cells; sealing credentials
-with public keys; limit rules scoped to a pinned provider credential (issue #32); time-boxed budget
-exceptions (issue #31); limits and usage per end user from a verified token claim (issue #36).
+Not planned in detail: Bedrock, Vertex AI and Cohere; batch and file endpoints; a Kubernetes operator
+for cells; sealing credentials with public keys; limit rules scoped to a pinned provider credential
+(issue #32); time-boxed budget exceptions (issue #31); limits and usage per end user from a verified
+token claim (issue #36). From the organizations proposal: the key-encryption key of an organization
+held by the customer in its own key service; a price list of the organization, to resell to its
+tenants; provider credentials of the organization; a control plane above cells (an organization
+across cells, a unified view); silos of single tenants inside an organization; a tenant issuer
+delegated by the organization.
 
 ## What can change this plan
 
@@ -111,5 +133,10 @@ exceptions (issue #31); limits and usage per end user from a verified token clai
 - **Sprint 1.2 tested the isolation model** with connection pooling and three roles. It held.
 - The first integrator needs v0.1.0 plus a spend cap. Epic 5 therefore opens v0.2.0; if the need
   becomes urgent it can be released on its own before the rest of the release.
+- **Organizations come before hardening on purpose**: the load tests, the failure injection and the
+  independent security assessment of epic 10 must cover the organization level. Every sprint of epic 13
+  is high risk (authorization, isolation, migration of existing data), and isolation is first so that a
+  wrong model surfaces in 13.1. Sprint 13.2 is the largest and may be split in two (people; programs and
+  issuers); its sign-in provider per organization is the first item to cut.
 - Whoever runs Pandokos for others holds their provider keys. That is why the external
   key-encryption key, the threat model review and the restore drill come before scale-out.
