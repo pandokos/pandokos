@@ -50,6 +50,12 @@ Requirements: GW-17, OPS-11 (tested), both at the organization level too.
   forbidden for every class of endpoint, instead of listing metadata addresses one by one; the signature of the
   release tag, if the workflow does not verify it by then; and, with the pending-password gap below, the open
   items of the record.
+- Carried forward from the review of December 2026 (F-30, [record](../../../docs/architecture/threat-model-review-2026-12.md)):
+  the manifest of a tenant-move bundle is authenticated. `import` requires the digest of the manifest as
+  exported (from the export's output or the source's platform log), and `rewrap` keeps the exported manifest
+  beside the new one, so that every file but the data keys is checked against what the source wrote; or the
+  export authenticates the manifest with a key the two cells share. Until then the integrity of a bundle
+  between `export` and `import` is the operator's custody.
 - The scope of the assessment includes `credential-broker` (connections, presentation schemes, the egress
   of tenant-chosen addresses) and `pseudonymization` (the token vault, the restore permission, detection,
   restoration of streamed answers), and the kernel boundary itself (the import rule, key domains).
