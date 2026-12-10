@@ -85,6 +85,8 @@ services:
       AUTHENTIK_LISTEN__HTTP: 0.0.0.0:9000
       AUTHENTIK_LISTEN__HTTPS: 0.0.0.0:9443
       AUTHENTIK_LISTEN__METRICS: 0.0.0.0:9300
+      # Required from 2026.11: the server refuses to start without the URL it is reached at.
+      AUTHENTIK_WEB__BASE_URL: https://localhost:${PANDOKOS_IDP_AUTHENTIK_PORT}
       AUTHENTIK_DISABLE_UPDATE_CHECK: "true"
       AUTHENTIK_DISABLE_STARTUP_ANALYTICS: "true"
       AUTHENTIK_ERROR_REPORTING__ENABLED: "false"
