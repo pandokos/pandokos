@@ -9,7 +9,7 @@ instances run, where they run and what is put in front of them. Pandokos is not 
 | | [1. One container](#1-a-single-container) | [2. Docker Compose, one instance](#2-docker-compose-one-instance) | [3. Docker Compose, several instances](#3-docker-compose-several-instances-behind-a-load-balancer) | [4. Kubernetes](#4-kubernetes) |
 |---|---|---|---|---|
 | **Instances** | 1 | 1 | 3 in the reference, as many as you add | 3 in the reference, as many as you add | Per role: two gateways, one administration process and one worker by default, as many as you set |
-| **Limits** | Counted by the instance | Counted by the instance | Shared by all instances in Valkey (v0.4 or main) | Shared by all instances in Valkey (v0.4 or main) | Shared in Valkey; a worker loads the period counters from the ledger |
+| **Limits** | Counted by the instance | Counted by the instance | Shared by all instances in Valkey (from v0.4) | Shared by all instances in Valkey (from v0.4) | Shared in Valkey; a worker loads the period counters from the ledger |
 | **What you operate** | The container, PostgreSQL, the key-encryption key, the certificates | The same, with the Compose files that create them for you | The same, plus a load balancer (HAProxy or Traefik) and Valkey | The same, plus a load balancer (HAProxy or Traefik) and Valkey | The same, plus a cluster, an ingress controller, the Secrets and the Helm chart; PostgreSQL and Valkey stay outside it |
 | **Where state lives** | PostgreSQL; the key-encryption key in a file you keep, or in a key service | PostgreSQL in a volume; the key in `deploy/compose/secrets` | PostgreSQL for everything that is the installation's; Valkey for the limit counters, which it may lose | PostgreSQL for everything that is the installation's; Valkey for the limit counters, which it may lose | The same, with the secrets in Kubernetes Secrets you create |
 | **For** | Your own platform, an existing database, a first look at the image | The quickest first call, a demonstration, a development host | Trying scale-out and rolling restarts, the shape of a larger installation | Trying scale-out and rolling restarts, the shape of a larger installation | An installation on a cluster, with separate processes for the three roles and rolling updates |
@@ -86,14 +86,14 @@ the [load balancer guide](load-balancer.md). The instances share the counters of
 for the installation and not for each instance; PostgreSQL stays the source of truth, and Valkey can lose what it
 holds ([several instances](replicas.md)).
 
-**It needs the image of v0.4 or of main.** The image of v0.3 counts per instance and ignores the settings of the store
-without saying so. Until 0.4 is published, build the image with `make image` and start the reference with
-`PANDOKOS_IMAGE=pandokos:dev` ([Compose guide](compose.md#three-replicas-behind-a-load-balancer)).
+**It needs the image of v0.4 or later**, which is the reference's default (`ghcr.io/pandokos/pandokos:0.4`). The image
+of v0.3 counts per instance and ignores the settings of the store without saying so
+([Compose guide](compose.md#three-replicas-behind-a-load-balancer)).
 
 ```sh
 cd deploy/compose/replicas
 ./setup.sh
-PANDOKOS_IMAGE=pandokos:dev docker compose -f compose.yaml -f compose.haproxy.yaml up -d --wait   # or compose.traefik.yaml
+docker compose -f compose.yaml -f compose.haproxy.yaml up -d --wait   # or compose.traefik.yaml
 ```
 
 What the instances share and keep, how the counter store is configured, what limits guarantee when it fails and how to

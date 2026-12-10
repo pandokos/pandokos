@@ -24,7 +24,7 @@ A release is the tag `vMAJOR.MINOR.PATCH` on the commit of `main` that met its a
 | **v0.1.0** | Core BYOK | 1, 2, 3 and sprint 4.1 | 9 | 9 done |
 | **v0.2.0** | Governance | 5, rest of 4, and 6 without sprint 6.4 | 9 | 9 done |
 | **v0.3.0** | Ready to operate | sprint 6.4, 12 | 4 | 4 done |
-| **v0.4.0** | Scale-out | 8 | 4 | 4 done, ready to tag |
+| **v0.4.0** | Scale-out | 8 | 4 | 4 done |
 | **v0.5.0** | Kernel and organizations | 14, then 13 | 7 | |
 | **v0.6.0** | Credential broker | 15 | 3 | |
 | **v0.7.0** | Pseudonymization | 16 | 4 | |

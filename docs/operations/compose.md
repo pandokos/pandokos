@@ -20,9 +20,9 @@ The files are in `deploy/compose/`:
 ## Prerequisites
 
 - Docker with Compose v2, and `openssl` on the host.
-- The Pandokos image. The default `ghcr.io/pandokos/pandokos:0.3` follows the latest patch release of the minor version
-  (today `v0.3.0`): the release workflow moves `0.3` and `latest` at every release that is not a
-  pre-release. The reference follows the minor tag on purpose, so that a first trial gets the patches; production pins the digest printed on the release page (`PANDOKOS_IMAGE=ghcr.io/pandokos/pandokos@sha256:<digest>`, after the verification of the [container guide](container.md#verifying-a-release)). To run exactly one release by its tag, set `PANDOKOS_IMAGE=ghcr.io/pandokos/pandokos:0.3.0`. To run your own
+- The Pandokos image. The default `ghcr.io/pandokos/pandokos:0.4` follows the latest patch release of the minor version
+  (today `v0.4.0`): the release workflow moves `0.4` and `latest` at every release that is not a
+  pre-release. The reference follows the minor tag on purpose, so that a first trial gets the patches; production pins the digest printed on the release page (`PANDOKOS_IMAGE=ghcr.io/pandokos/pandokos@sha256:<digest>`, after the verification of the [container guide](container.md#verifying-a-release)). To run exactly one release by its tag, set `PANDOKOS_IMAGE=ghcr.io/pandokos/pandokos:0.4.0`. To run your own
   build instead, build it with `make image` in the repository and prefix the `docker compose` commands
   with `PANDOKOS_IMAGE=pandokos:dev`.
 - A provider key for each provider you want to call (OpenAI, Anthropic).
@@ -202,10 +202,9 @@ shape of [running several instances](replicas.md), and the requirements on the l
 [load balancer guide](load-balancer.md). It is not a production deployment either: one host, one Valkey with no
 persistence and a self-signed certificate.
 
-**It needs an image of v0.4 or of main.** The default image, `ghcr.io/pandokos/pandokos:0.3`, is v0.3.0, which
-only warns of the variables it does not know: `PANDOKOS_LIMITS_STORE_*` and `PANDOKOS_SHUTDOWN_READINESS_DELAY` are
-ignored and every instance would count on its own, in silence. Until 0.4 is published, build the image from main
-(`make image`, which makes `pandokos:dev`) and start the reference with `PANDOKOS_IMAGE=pandokos:dev`.
+**It needs an image of v0.4 or later**, which the default `ghcr.io/pandokos/pandokos:0.4` is. An image of v0.3
+only warns of the variables it does not know: `PANDOKOS_LIMITS_STORE_*` and `PANDOKOS_SHUTDOWN_READINESS_DELAY` would be
+ignored and every instance would count on its own, in silence.
 
 | File | Role |
 |---|---|
@@ -362,7 +361,7 @@ dump of step 2 into a new 18 server (the old file, step 4 and step 5).
 
 ## Moving an installation from PostgreSQL 16 to 18
 
-Releases before v0.3.0 ran the reference deployment on PostgreSQL 16; v0.3 runs it on 18 and v0.4 on 19.
+Releases before v0.3.0 ran the reference deployment on PostgreSQL 16; v0.3 ran it on 18, and v0.4 runs it on 19.
 PostgreSQL 16 stays supported by Pandokos (the minimum is 16, [database guide](database.md)): the move is only for
 this reference deployment. **From 16 you can go to 19 directly**, without passing through 18: take the new files
 in step 4 of this section (they now start 19) and use the dump of step 2 unchanged; the dump of a 16 server restores
