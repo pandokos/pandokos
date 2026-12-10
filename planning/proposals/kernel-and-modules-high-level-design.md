@@ -370,7 +370,7 @@ it.
 ```
 
 The dotted arrow is the only link between modules: the `llm-gateway` uses the pseudonymization
-service through a port of its own, connected by the composition root (section 9.3). Modules never
+service through a port of its own, connected by the composition root (section 9.4). Modules never
 import each other and never read each other's tables.
 
 ## 4. The draft, point by point
@@ -744,7 +744,7 @@ its provider keys: that would add a dependency for no benefit.
   a different token in another tenant. The token is computed with a keyed fingerprint (HMAC) in the
   module's key domain; the original value is kept encrypted in another key domain, so that it can
   be restored. Restoring needs a specific permission.
-- **A service for `llm-gateway`**, through its port (section 9.3): pseudonymize a request before it
+- **A service for `llm-gateway`**, through its port (section 9.4): pseudonymize a request before it
   leaves, restore the answer when it comes back.
 
 **The rules belong to the tenant.** The tenant admin chooses which kinds of personal data are
@@ -780,7 +780,62 @@ application ◀── "Dear mario.rossi@example.com, about IT60X0542811101000000
 - **Usage and audit.** Counts of protected values per tenant; no personal value ever in logs,
   metrics or audit records.
 
-### 9.3 Decision K-11 — two modules, one optional dependency
+### 9.3 Decision K-12 — where the personal data and the tokens are kept
+
+**The short answer.** Personal data is **never stored in plaintext**. The table that links each
+token to its original value belongs to the `pseudonymization` module (rule K-5: the module that
+needs the data owns it), and the original value in it is encrypted in the module's own key domain.
+The kernel holds no personal data: it only lends its keys (encrypt, decrypt, keyed fingerprint),
+exactly as it does for the provider credentials of `llm-gateway`.
+
+Why not in the kernel, as for the sealed-secret store of decision P-8? The sealed-secret store is
+shared because two modules (`llm-gateway` and `credential-broker`) need the same mechanism for
+their credentials. The link between tokens and personal values is needed by one module only; any
+other module that wants it goes through the `pseudonymization` port, never to its table.
+
+**Two uses, two answers.** The two faces of the service (section 9.2) have different needs.
+
+*Through `llm-gateway`: nothing is stored.* When a request arrives, it contains the personal values
+itself. The module computes the tokens, keeps the pairs "token → value" **in memory for the
+duration of that one call**, sends the protected request, restores the answer with that in-memory
+list, and forgets it when the call ends. Nothing is written to the database. A conversation with
+many turns still works: the application sends the whole history again at every turn (with the
+values restored), and because a value always gives the same token within the tenant (keyed
+fingerprint), the model sees the same tokens turn after turn.
+
+*Direct service: a token vault.* A program that asks for a token today and asks for the value back
+next week, perhaps from another program, needs the link to be kept. It is kept in a table of the
+module, for example:
+
+| Column | Content |
+|---|---|
+| tenant | the tenant (row-level security, as every tenant table) |
+| token | the token, computed as a keyed fingerprint of the value in the domain (`pseudonymization`, tokens) |
+| kind | the kind of personal data (e-mail, IBAN, …) |
+| value | the original value, **encrypted** in the domain (`pseudonymization`, values), bound by AAD to tenant, token and key version |
+| key version, created, last used | for rotation and retention |
+
+This is called a **token vault**. The alternative, **vaultless tokenization**, makes the token an
+encryption of the value itself, so nothing needs storing; it was not chosen, for two reasons:
+
+- the token would be as long as the value plus some forty characters, and long tokens are exactly
+  what a model is likely to alter;
+- the GDPR gives a person the right to have their data erased. With a vault, erasing one person
+  means deleting their rows: their tokens become impossible to restore, for everybody, at once.
+  With vaultless tokens, the only way to make one token irreversible is to change the key, which
+  breaks the tokens of everyone else in the tenant.
+
+**Retention and erasure.** The tenant admin sets how long unused entries are kept; the worker
+deletes them after that. An entry can be deleted on request (erasure of a person). Deleting a
+tenant destroys its data key and with it every encrypted value (crypto-shredding), backups
+included.
+
+**Who can read.** Turning a token back into a value through the direct service needs a dedicated
+permission; every such restoration is in the audit log, with the token and never the value. The
+in-memory restoration inside `llm-gateway` is not a separate permission: it is part of the call the
+caller was already allowed to make, and it only gives back values that the caller itself sent.
+
+### 9.4 Decision K-11 — two modules, one optional dependency (accepted, P-6)
 
 **The question.** Pseudonymization could be built *inside* `llm-gateway` (one larger module), or as
 a **separate module** that `llm-gateway` uses.
@@ -867,9 +922,9 @@ organizations are written once, in the right place.
 
 | Sprint | What it does |
 |---|---|
-| 16.1 Tokens | The module and its tables; tokens by keyed fingerprint, original values encrypted; the direct protect and restore API; the restore permission; audit without personal values. |
+| 16.1 Tokens | The module and its token vault; tokens by keyed fingerprint, original values encrypted; the direct protect and restore API; the restore permission; retention and erasure of a person's entries; audit without personal values. |
 | 16.2 Detection and rules | The tenant's rules: kinds of personal data, patterns, term lists, scope by service account and model; detection in free text. |
-| 16.3 Inside the gateway | The `Pseudonymizer` port of `llm-gateway` and its adapter; protect requests and restore answers, streaming included, for every provider family. |
+| 16.3 Inside the gateway | The `Pseudonymizer` port of `llm-gateway` and its adapter; protect requests and restore answers with the in-memory list of the call (nothing stored), streaming included, for every provider family. |
 | 16.4 Lifecycle and proof | Export, deletion and move; tests with provider SDKs and with streaming; documentation of what detection does and does not catch. |
 
 ### 11.5 v1.0 — Hardening
@@ -909,12 +964,18 @@ use the new modules sees no difference.
 The maintainer also set: the base function of the broker is credential injection only; the
 pseudonymization of model calls protects the request and restores the answer, with rules set by the
 tenant; the choice between one larger module and two modules was delegated to this document
-(section 9.3).
+(section 9.4).
+
+Then, after the second version of this document:
+
+| # | Question | Answer |
+|---|---|---|
+| P-6 | Pseudonymization inside `llm-gateway`, or a separate module used through a port? | A separate module with an optional dependency (K-11, section 9.4) |
+| P-7 | Module names | `llm-gateway`, `credential-broker`, `pseudonymization`; Go packages `llmgateway`, `credentialbroker`, `pseudonymization` (section 5.3) |
+| P-8 | The sealed-secret store with its cache becomes a kernel service shared by `llm-gateway` and `credential-broker` | Yes (sections 5.3, 9.1) |
 
 ### 12.2 To confirm
 
 | # | Question | Proposal |
 |---|---|---|
-| P-6 | Pseudonymization inside `llm-gateway`, or a separate module used through a port? | A separate module with an optional dependency (K-11, section 9.3) |
-| P-7 | Module names | `llm-gateway`, `credential-broker`, `pseudonymization`; Go packages `llmgateway`, `credentialbroker`, `pseudonymization` (section 5.3) |
-| P-8 | The sealed-secret store with its cache becomes a kernel service shared by `llm-gateway` and `credential-broker` | Yes (section 5.3, 9.1) |
+| P-9 | Where are personal values and tokens kept? | Never in plaintext. Through `llm-gateway`: only in memory for the duration of one call. Direct service: a token vault owned by the `pseudonymization` module, values encrypted in its key domain, with retention and erasure per person (K-12, section 9.3) |
