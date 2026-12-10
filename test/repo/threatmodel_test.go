@@ -133,7 +133,7 @@ func testFunctions(t *testing.T) map[string][]string {
 
 const (
 	modelFile      = "docs/architecture/security-model.md"
-	reviewedCommit = "96cb793c0359b339c4c98785c29a0776e2dada0f" // the commit the review of sprint 12.2 read
+	reviewedCommit = "444743d382eff483de0f73ca4248173e2edaa588" // the commit the review of release v0.4.0 (December 2026) read
 )
 
 // newestReview returns the path of the newest review record (the lexically greatest file name of
@@ -224,9 +224,9 @@ var proofRE = regexp.MustCompile(`^[a-z][a-z0-9]*\.(Test|Fuzz)[A-Za-z0-9_]*$`)
 // function that exists and a fuzz target that exists; the status line links the newest record.
 func TestThreatModelTraceability(t *testing.T) {
 	boundaries, statements, threats, text := modelIdentifiers(t)
-	consecutive(t, "boundaries", "TB-", 1, 11, boundaries)
+	consecutive(t, "boundaries", "TB-", 1, 13, boundaries)
 	consecutive(t, "statements", "TS-", 1, 3, statements)
-	consecutive(t, "threats", "TM-", 2, 85, threats)
+	consecutive(t, "threats", "TM-", 2, 87, threats)
 
 	tests := testFunctions(t)
 	check := func(kind string, rows [][]string) {
@@ -274,9 +274,9 @@ func TestThreatModelTraceability(t *testing.T) {
 			}
 		}
 		newest := filepath.Base(newestReview(t))
-		re := regexp.MustCompile(`^- Status: reviewed against the code on \d{4}-\d{2}-\d{2} \(sprint 12\.2\)`)
+		re := regexp.MustCompile(`^- Status: reviewed against the code on \d{4}-\d{2}-\d{2} \((sprint \d+\.\d+|release v\d+\.\d+\.\d+)\)`)
 		if !re.MatchString(status) {
-			t.Errorf("the status line is %q: want \"- Status: reviewed against the code on <date> (sprint 12.2): [review record](...)\"", status)
+			t.Errorf("the status line is %q: want \"- Status: reviewed against the code on <date> (sprint N.N or release vX.Y.Z): [review record](...)\"", status)
 		}
 		if !strings.Contains(status, "]("+newest+")") {
 			t.Errorf("the status line does not link the newest record %s: %q", newest, status)
@@ -568,10 +568,42 @@ func TestThreatModelReview(t *testing.T) {
 				}
 			}
 		}
-		for n := 1; n <= 21; n++ {
+		// Findings are numbered across records: the newest record's run on, with no hole, from the last
+		// finding of the record before it, so that an F- identifier names one finding of one review.
+		first := lastFinding(t) + 1
+		for n := first; n < first+len(seen); n++ {
 			if id := "F-" + strconv.Itoa(n); !seen[id] {
-				t.Errorf("the record has no row for %s", id)
+				t.Errorf("the record has no row for %s: its findings run from F-%d with no hole", id, first)
 			}
 		}
 	})
+}
+
+// lastFinding returns the greatest F- number of the review record before the newest one, or 0 when the
+// newest is the first.
+func lastFinding(t *testing.T) int {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(root(t), "docs", "architecture", "threat-model-review-*.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sort.Strings(files)
+	if len(files) < 2 {
+		return 0
+	}
+	b, err := os.ReadFile(files[len(files)-2])
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, rows := tableOf(string(b), "Finding", "Decision")
+	last := 0
+	for _, r := range rows {
+		if n, err := strconv.Atoi(strings.TrimPrefix(r[0], "F-")); err == nil && n > last {
+			last = n
+		}
+	}
+	if last == 0 {
+		t.Fatalf("%s has no finding F-n", files[len(files)-2])
+	}
+	return last
 }

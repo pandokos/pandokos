@@ -384,6 +384,7 @@ they do not prevent start.
 | `listeners.admin.allow_plaintext` | true while TLS is configured or the host is loopback | has no effect |
 | `listeners.<l>.tls.cert_file` | the certificate expires in less than 14 days | the certificate expires on `<date>` |
 | `database.tls.mode` | the mode is `disable` and the host of `database.address` is not a loopback address or `localhost` | the database connection is not encrypted |
+| `limits.store.valkey.tls.mode` | the mode is `disable`, `limits.store.kind` is `valkey`, the process has the gateway or worker role, and the host of an address in `limits.store.valkey.addresses` is not a loopback address or `localhost` (`serve` only) | the connection to the counter store is not encrypted |
 | `limits.store.valkey.*` | a key under it is set while `limits.store.kind` is `memory` | is set but unused: the counters live in this process; set `limits.store.kind` to `valkey` to use it |
 | `limits.on_store_failure` | `allow` | requests are admitted when their quota and budget counters cannot be verified, because the ledger or the counter store is unavailable |
 | `vault.kek.local.key_file` | the file grants any permission to other users (mode `& 0007`) | the file can be accessed by other users; restrict it to the service user (chmod 600) |

@@ -742,7 +742,7 @@ func TestReplicasCompose(t *testing.T) {
 // TestReplicaDocuments is T-R107: the two new guides exist with the sections of plan E; the limits guide no
 // longer says each instance counts alone; the failure reference has section 1a with tests that exist; the
 // upgrade guide states section 5.20 (TestUpgradePolicy holds the words); the requirements page marks the three
-// requirements; the threat model has the store's rows and the fuzz row; the draft release notes have the
+// requirements; the threat model has the store's rows and the fuzz row; the release notes of v0.4.0 have the
 // upgrade note.
 func TestReplicaDocuments(t *testing.T) {
 	t.Run("the replicas guide", func(t *testing.T) {
@@ -860,17 +860,17 @@ func TestReplicaDocuments(t *testing.T) {
 		}
 	})
 
-	t.Run("the draft release notes", func(t *testing.T) {
-		doc := read(t, "docs/releases/v0.4.0-draft.md")
+	t.Run("the release notes", func(t *testing.T) {
+		doc := read(t, "docs/releases/v0.4.0.md")
 		for _, w := range []string{"limits.store.kind", "shutdown.readiness_delay", "stop, migrate, start", "replicas"} {
 			if !strings.Contains(doc, w) {
-				t.Errorf("the draft release notes do not mention %q", w)
+				t.Errorf("the release notes of v0.4.0 do not mention %q", w)
 			}
 		}
 		i := strings.Index(doc, "## Upgrade notes")
 		j := strings.Index(doc[i+3:], "\n## ")
 		if i < 0 || !strings.Contains(doc[i:i+3+max(j, 0)], "counter store") {
-			t.Error("the upgrade notes of the draft do not carry the counter store")
+			t.Error("the upgrade notes of v0.4.0 do not carry the counter store")
 		}
 	})
 }

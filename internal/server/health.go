@@ -12,9 +12,11 @@ import (
 	"github.com/pandokos/pandokos/internal/gateway"
 )
 
-// The health listener's limits (sprint 8.2, section 5.3): constants, not configuration.
+// The health listener's limits (sprint 8.2, section 5.3): constants, not configuration. The idle timeout is
+// the default of the other listeners: without one, an idle keep-alive connection is held for ever.
 const (
 	healthReadHeaderTimeout = 10 * time.Second
+	healthIdleTimeout       = 120 * time.Second
 	healthMaxHeaderBytes    = 8 << 10
 	healthCloseTimeout      = 5 * time.Second
 )
@@ -24,6 +26,7 @@ func (s *Server) newHealthListener(errLog *log.Logger) *listener {
 	return &listener{name: "health", tls: nil, srv: &http.Server{
 		Handler:           http.HandlerFunc(s.routeHealth),
 		ReadHeaderTimeout: healthReadHeaderTimeout,
+		IdleTimeout:       healthIdleTimeout,
 		MaxHeaderBytes:    healthMaxHeaderBytes,
 		ErrorLog:          errLog,
 	}}

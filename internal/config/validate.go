@@ -282,8 +282,17 @@ func loadStoreSecrets(c *Config, purpose Purpose, roles Roles) []Problem {
 	return ps
 }
 
-// storeWarnings warns about a key of the Valkey store that is set while the counters live in the process.
-func storeWarnings(c *Config) []Warning {
+// storeWarnings warns about a key of the Valkey store that is set while the counters live in the process,
+// and, for a process that connects to the store, about a connection without TLS to an address that is not
+// loopback, as for the database.
+func storeWarnings(c *Config, roles Roles) []Warning {
+	if v := c.Limits.Store.Valkey; c.Limits.Store.Kind == "valkey" && roles.usesStore() && v.TLS.Mode == "disable" {
+		for _, a := range v.Addresses {
+			if host, _, err := net.SplitHostPort(a); err == nil && !isLoopback(host) {
+				return []Warning{{Key: "limits.store.valkey.tls.mode", Message: "the connection to the counter store is not encrypted"}}
+			}
+		}
+	}
 	if c.Limits.Store.Kind != "memory" {
 		return nil
 	}

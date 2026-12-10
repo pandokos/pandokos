@@ -126,6 +126,24 @@ func TestHealthListener(t *testing.T) {
 	}
 }
 
+// TestHealthListenerLimits is the proof of TB-10 that the threat model review of December 2026 added: the health
+// listener bounds the wait for headers, their size and the idle time of a keep-alive connection. net/http holds
+// an idle connection for ever when IdleTimeout and ReadTimeout are both zero.
+func TestHealthListenerLimits(t *testing.T) {
+	t.Parallel()
+	l := (&Server{}).newHealthListener(nil)
+	if l.tls != nil {
+		t.Error("the health listener has TLS")
+	}
+	srv := l.srv
+	if srv.ReadHeaderTimeout != 10*time.Second || srv.MaxHeaderBytes != 8<<10 {
+		t.Errorf("header timeout %v, header bytes %d: want 10s and 8 KiB", srv.ReadHeaderTimeout, srv.MaxHeaderBytes)
+	}
+	if srv.IdleTimeout <= 0 || srv.IdleTimeout > 120*time.Second {
+		t.Errorf("idle timeout %v: want a bound of at most 120s (ReadTimeout %v)", srv.IdleTimeout, srv.ReadTimeout)
+	}
+}
+
 const scrapeToken = "scrape-token-0123456789abcdef0123456789abcdef"
 
 // TestHealthMetricsToken is T-1221: without a token file /metrics is 404; with none or a wrong token 401 and the

@@ -3,9 +3,8 @@
 # the load balancer. Prepare with ./setup.sh, then
 #   docker compose -f compose.yaml -f compose.haproxy.yaml up -d --wait
 #   docker compose -f compose.yaml -f compose.traefik.yaml up -d --wait
-# The shared counter store needs an image of v0.4 or of main: the published 0.3 image ignores the
-# PANDOKOS_LIMITS_STORE_* variables (v0.3.0 only warns of unknown ones) and counts per instance. Until 0.4 is
-# published build one (make image) and run with PANDOKOS_IMAGE=pandokos:dev.
+# The shared counter store needs an image of v0.4 or later, the default 0.4: the image of v0.3 ignores the
+# PANDOKOS_LIMITS_STORE_* variables (it only warns of unknown ones) and counts per instance.
 # Guides: docs/operations/replicas.md, docs/operations/load-balancer.md. The single-instance reference stays in
 # ../compose.yaml.
 name: pandokos-replicas
@@ -17,7 +16,7 @@ x-database: &database
   PANDOKOS_DATABASE_TLS_CA_FILE: /run/secrets/tls_cert
 
 x-pandokos: &pandokos
-  image: ${PANDOKOS_IMAGE:-ghcr.io/pandokos/pandokos:0.3}
+  image: ${PANDOKOS_IMAGE:-ghcr.io/pandokos/pandokos:0.4}
   command: [serve]
   read_only: true
   cap_drop: [ALL]
@@ -119,7 +118,7 @@ services:
     restart: unless-stopped
 
   migrate:
-    image: ${PANDOKOS_IMAGE:-ghcr.io/pandokos/pandokos:0.3}
+    image: ${PANDOKOS_IMAGE:-ghcr.io/pandokos/pandokos:0.4}
     command: [migrate]
     read_only: true
     cap_drop: [ALL]

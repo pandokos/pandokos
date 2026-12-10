@@ -83,6 +83,47 @@ func recoverStore(t *testing.T, s *Shared, f *fakeScripter, clk *clock, h func(f
 	}
 }
 
+// classedError is an error of the client of the store with its class, as internal/valkey returns it.
+type classedError struct{ msg, class string }
+
+func (e classedError) Error() string { return e.msg }
+func (e classedError) Class() string { return e.class }
+
+// TestFallbackStoreFull is the proof of TM-64 that the threat model review of December 2026 added. A store
+// that is full under maxmemory-policy noeviction answers a write with an error reply (OOM), which the client
+// classes "other": the store answered, so it is not a failure to reach it. With either value of
+// limits.on_store_failure the request is refused with an error (the gateway answers 503) and nothing is admitted
+// unverified; the breaker stays closed, and the instance does not fall back on its own counters.
+func TestFallbackStoreFull(t *testing.T) {
+	t.Parallel()
+	for _, allow := range []bool{true, false} {
+		t.Run(map[bool]string{true: "allow", false: "refuse"}[allow], func(t *testing.T) {
+			clk := newClock()
+			fb, s, f, _ := newFallback(t, clk, allow)
+			f.setHandle(func(fakeCall) (Reply, error) {
+				return Reply{}, classedError{msg: "OOM command not allowed when used memory > 'maxmemory'.", class: "other"}
+			})
+			a := tid(1)
+			ls := []Limit{lim(a, SubjectTenant, "", RequestsPerMinute, 100), lim(a, SubjectTenant, "", ConcurrentRequests, 10)}
+			for i := range 8 { // more than the five failures that would open the breaker
+				res, ref, err := fb.Reserve(context.Background(), periodReq("full-"+strconv.Itoa(i), clk.now(), time.Minute, 0, noCost(), ls...))
+				if err == nil || ref != nil || res.ID != "" || res.Degraded {
+					t.Fatalf("request %d on a full store: reservation %q (degraded %v), refusal %v, error %v: want an error and nothing admitted", i, res.ID, res.Degraded, ref, err)
+				}
+				if storeFailure(err) {
+					t.Fatalf("request %d: a full store was taken for a store that cannot be reached: %v", i, err)
+				}
+			}
+			if s.br.state() != breakerClosed {
+				t.Error("the breaker opened on the answers of a full store")
+			}
+			if n := len(f.named("reserve")); n != 8 {
+				t.Errorf("%d reserve calls reached the store, want 8: each request asks it", n)
+			}
+		})
+	}
+}
+
 // TestFallbackAllow is T-1153: section 5.12 with allow and a failing fake. Windows and slots start empty;
 // a period counter starts from the last value read; a limit with no value is missing; a reservation settles
 // where it was taken; on recovery the local store is dropped and nothing is written to the shared one.

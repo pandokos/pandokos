@@ -1,6 +1,6 @@
 # 0087. Certificate-bound tokens and certificate authorities per issuer
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-05
 
 **Supersedes** [ADR 0086](0086-mutual-tls-authorities-and-identity-mapping.md). **Refines**
@@ -143,3 +143,4 @@ parser and a replay cache; the workloads that want sender-constrained tokens alr
 ## History
 
 - 2026-12-05: proposed with sprint 8.4.
+- 2026-12-10: accepted by the maintainer after review, for release v0.4.0.

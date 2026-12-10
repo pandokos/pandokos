@@ -17,6 +17,7 @@ import (
 	"github.com/pandokos/pandokos/test/fakeprovider"
 	"github.com/pandokos/pandokos/test/fixture"
 	"github.com/pandokos/pandokos/test/instance"
+	"github.com/pandokos/pandokos/test/testutil"
 	"github.com/pandokos/pandokos/test/topology"
 )
 
@@ -189,5 +190,6 @@ func (p *Pair) serveEdge(rw http.ResponseWriter, r *http.Request) {
 		proxy.Transport = &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots}}
 	}
 	proxy.FlushInterval = -1 // no buffering, as ADR 0079 asks of the load balancer
-	proxy.ServeHTTP(rw, r)
+	// The proxy owns the request body: see testutil.FullDuplex.
+	testutil.FullDuplex(proxy).ServeHTTP(rw, r)
 }

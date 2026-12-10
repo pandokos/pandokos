@@ -81,7 +81,7 @@ func startFront(t *testing.T, up *fakeprovider.Server) *front {
 		t.Fatal(err)
 	}
 	f := &front{caFile: ca}
-	f.Server = httptest.NewUnstartedServer(httputil.NewSingleHostReverseProxy(target))
+	f.Server = httptest.NewUnstartedServer(testutil.FullDuplex(httputil.NewSingleHostReverseProxy(target)))
 	f.TLS = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
 	f.Config.ConnState = func(_ net.Conn, st http.ConnState) {
 		if st == http.StateNew {

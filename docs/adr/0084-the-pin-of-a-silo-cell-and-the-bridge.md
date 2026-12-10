@@ -1,6 +1,6 @@
 # 0084. The pin of a silo cell, and the bridge
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-04
 
 Builds on [ADR 0016](0016-cells-pool-silo-bridge.md). **Amends** ADR 0016 (what "refuses" means: four places; the bridge
@@ -67,3 +67,4 @@ a secret at a router that cannot verify it.
 ## History
 
 - 2026-12-04: proposed with sprint 8.3.
+- 2026-12-10: accepted by the maintainer after review, for release v0.4.0.

@@ -112,7 +112,7 @@ func warnings(cfg *Config, env map[string]string, known map[string]bool, src Sou
 		ws = append(ws, otelEnvironmentWarnings(cfg, src.Environ)...)
 		ws = append(ws, tokenWarnings(cfg)...)
 		ws = append(ws, limitsWarnings(cfg)...)
-		ws = append(ws, storeWarnings(cfg)...)
+		ws = append(ws, storeWarnings(cfg, src.Roles)...)
 		ws = append(ws, rolesWarnings(cfg, src.Roles)...)
 		ws = append(ws, retentionWarnings(cfg)...)
 	}

@@ -148,7 +148,7 @@ func startWorld(t *testing.T) *world {
 		rw.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = rw.Write(index)
 	})
-	mux.Handle("/v1/", proxy)
+	mux.Handle("/v1/", testutil.FullDuplex(proxy))
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = srv.Serve(proxyLn) }()
 	t.Cleanup(func() { _ = srv.Close() })

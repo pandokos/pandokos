@@ -56,8 +56,8 @@ func pinSchemaVersion(t *testing.T) int {
 }
 
 // TestRollingRule is T-R114: every migration from 18 has the header; K is its own version or at least the
-// pin's schema version; each has its upgrade test; the upgrade guide's section 5 states the mechanism; the draft
-// release notes say whether the upgrade rolls.
+// pin's schema version; each has its upgrade test; the upgrade guide's section 5 states the mechanism; the release
+// notes of v0.4.0 say whether the upgrade rolls.
 func TestRollingRule(t *testing.T) {
 	files, err := filepath.Glob(filepath.Join(root(t), "internal", "store", "migrations", "sql", "*.sql"))
 	if err != nil || len(files) < 17 {
@@ -117,7 +117,7 @@ func TestRollingRule(t *testing.T) {
 		}
 	}
 
-	notes := read(t, "docs/releases/v0.4.0-draft.md")
+	notes := read(t, "docs/releases/v0.4.0.md")
 	rolls := false
 	for _, l := range strings.Split(notes, "\n") {
 		low := strings.ToLower(l)
@@ -126,6 +126,6 @@ func TestRollingRule(t *testing.T) {
 		}
 	}
 	if !rolls {
-		t.Error("the draft release notes do not say, with v0.3 named, whether the upgrade rolls")
+		t.Error("the release notes of v0.4.0 do not say, with v0.3 named, whether the upgrade rolls")
 	}
 }

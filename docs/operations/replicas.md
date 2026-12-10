@@ -29,10 +29,9 @@ to be ([load balancer guide](load-balancer.md#the-ten-requirements)).
 
 ## 2. The counter store
 
-**The version.** Several instances with a shared store need v0.4 or main. v0.3.0 ignores the `PANDOKOS_LIMITS_STORE_*`
+**The version.** Several instances with a shared store need v0.4 or later. v0.3 ignores the `PANDOKOS_LIMITS_STORE_*`
 variables (it only warns of unknown ones) and counts per instance. The Compose reference in `deploy/compose/replicas/`
-therefore needs an image of v0.4 or of main until 0.4 is published: build one with `make image` and start the
-reference with `PANDOKOS_IMAGE=pandokos:dev`.
+runs the image `ghcr.io/pandokos/pandokos:0.4` by default.
 
 Counters live in **Valkey**, which every instance reaches. PostgreSQL stays the truth: Valkey can lose all it
 holds at any moment (section 6) and the instances notice, rebuild what the ledger can rebuild, and start empty
