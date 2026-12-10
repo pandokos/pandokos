@@ -1,6 +1,6 @@
 # 0085. Moving a tenant between cells
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-04
 
 Builds on [ADR 0084](0084-the-pin-of-a-silo-cell-and-the-bridge.md), [ADR 0008](0008-vault-envelope-encryption.md) and
@@ -84,3 +84,4 @@ data keys: the opposite of a silo.
 ## History
 
 - 2026-12-04: proposed with sprint 8.3.
+- 2026-12-10: accepted by the maintainer after review, for release v0.4.0.

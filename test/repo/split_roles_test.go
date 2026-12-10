@@ -21,9 +21,9 @@ func TestSplitRoleDocuments(t *testing.T) {
 			continue
 		}
 		adr := read(t, "docs/adr/"+filepath.Base(files[0]))
-		// The sprint proposes the ADRs; the maintainer accepts them after the review (plan E3).
-		if !regexp.MustCompile(`(?m)^- Status: proposed$`).MatchString(adr) {
-			t.Errorf("ADR %s has no status line %q", n, "- Status: proposed")
+		// The sprint proposed the ADRs; the maintainer accepted them after the review (plan E3), for v0.4.0.
+		if !regexp.MustCompile(`(?m)^- Status: accepted$`).MatchString(adr) {
+			t.Errorf("ADR %s has no status line %q", n, "- Status: accepted")
 		}
 		if !strings.Contains(read(t, "docs/adr/README.md"), n) {
 			t.Errorf("docs/adr/README.md does not list ADR %s", n)

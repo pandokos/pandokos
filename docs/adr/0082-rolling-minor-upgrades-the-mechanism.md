@@ -1,6 +1,6 @@
 # 0082. Rolling minor upgrades: the mechanism
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-02
 
 **Amends** [ADR 0026](0026-schema-migrations.md) (the migration ledger gains a column and a migration a header),
@@ -81,3 +81,4 @@ minor" cannot be computed. Only one release (v0.3) exists and it has none of thi
 ## History
 
 - 2026-12-02: proposed with sprint 8.2.
+- 2026-12-10: accepted by the maintainer after review, for release v0.4.0.

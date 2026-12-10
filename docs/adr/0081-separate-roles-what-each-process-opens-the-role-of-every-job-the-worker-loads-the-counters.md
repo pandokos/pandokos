@@ -1,6 +1,6 @@
 # 0081. Separate roles: what each process opens, the role of every job, the worker loads the counters
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-02
 
 **Amends** [ADR 0078](0078-the-shared-counter-store.md) (points 5, 10 and 12 and "Consequences": who loads, folds and
@@ -119,3 +119,4 @@ error code or migration (the migration of sprint 8.2 is ADR 0082's).
 ## History
 
 - 2026-12-02: proposed with sprint 8.2.
+- 2026-12-10: accepted by the maintainer after review, for release v0.4.0.

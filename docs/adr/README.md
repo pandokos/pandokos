@@ -86,13 +86,13 @@ A record is *proposed* until the maintainer accepts it, by merging its pull requ
 | [0078](0078-the-shared-counter-store.md) | The shared counter store | accepted |
 | [0079](0079-replicas-behind-a-load-balancer.md) | Replicas behind a load balancer | accepted |
 | [0080](0080-supported-majors-of-postgresql-and-valkey.md) | Supported majors of PostgreSQL and Valkey | accepted |
-| [0081](0081-separate-roles-what-each-process-opens-the-role-of-every-job-the-worker-loads-the-counters.md) | Separate roles: what each process opens, the role of every job, the worker loads the counters | proposed |
-| [0082](0082-rolling-minor-upgrades-the-mechanism.md) | Rolling minor upgrades: the mechanism | proposed |
-| [0083](0083-the-helm-chart-and-the-supported-kubernetes-versions.md) | The Helm chart and the supported Kubernetes versions | proposed |
-| [0084](0084-the-pin-of-a-silo-cell-and-the-bridge.md) | The pin of a silo cell, and the bridge | proposed |
-| [0085](0085-moving-a-tenant-between-cells.md) | Moving a tenant between cells | proposed |
+| [0081](0081-separate-roles-what-each-process-opens-the-role-of-every-job-the-worker-loads-the-counters.md) | Separate roles: what each process opens, the role of every job, the worker loads the counters | accepted |
+| [0082](0082-rolling-minor-upgrades-the-mechanism.md) | Rolling minor upgrades: the mechanism | accepted |
+| [0083](0083-the-helm-chart-and-the-supported-kubernetes-versions.md) | The Helm chart and the supported Kubernetes versions | accepted |
+| [0084](0084-the-pin-of-a-silo-cell-and-the-bridge.md) | The pin of a silo cell, and the bridge | accepted |
+| [0085](0085-moving-a-tenant-between-cells.md) | Moving a tenant between cells | accepted |
 | [0086](0086-mutual-tls-authorities-and-identity-mapping.md) | Mutual TLS: authorities, certificate scopes and mappings | superseded by 0087 |
-| [0087](0087-certificate-bound-tokens-and-certificate-authorities-per-issuer.md) | Certificate-bound tokens and certificate authorities per issuer | proposed |
+| [0087](0087-certificate-bound-tokens-and-certificate-authorities-per-issuer.md) | Certificate-bound tokens and certificate authorities per issuer | accepted |
 
 ## Questions from SOW 0.1 and where they were decided
 
