@@ -141,6 +141,15 @@ again when an adopter needs it.
 | 9.1 | Gemini | The Gemini family and the unified OpenAI-compatible endpoint |
 | 9.2 | Azure OpenAI | The Azure variant and tenant-supplied endpoints under host patterns |
 
+**The time and resources of continuous integration** were noted by the maintainer on 2026-12-10, to be
+planned before the CI grows further with epics 14 to 16. Measured at the release of v0.4.0: a pull request
+runs 34 checks; the tests of `internal/limits` alone take about 10 minutes on the release toolchain and
+about 20 on the floor one, under the race detector, and run on four legs; the `scheduled` workflow keeps
+some twenty runners busy for about two hours (fuzzing and the property tests of the shared counter store
+are the longest), and the daily run of 2026-12-10 started some fifteen hours after its cron time. The work
+starts from the duration of each job and test, then decides what runs on every pull request, what runs
+only when its files change, what moves to the nightly run, and where the race detector is needed.
+
 ## After 1.0
 
 Not planned in detail: Bedrock, Vertex AI and Cohere; batch and file endpoints; a Kubernetes operator
