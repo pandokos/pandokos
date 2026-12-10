@@ -193,3 +193,42 @@ func TestRenderedObjects(t *testing.T) {
 		}
 	})
 }
+
+// TestImageByDigest is the proof of the supply-chain note of the threat model review of December 2026: with
+// image.digest set, every container of every Deployment and of the migration job names the image by that digest
+// and by no tag; without it, by the tag of the chart's appVersion.
+func TestImageByDigest(t *testing.T) {
+	t.Parallel()
+	const digest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	appVersion := regexp.MustCompile(`(?m)^appVersion: "?([0-9.]+)"?$`).FindSubmatch(mustRead(t, filepath.Join(Dir(t), "Chart.yaml")))
+	if appVersion == nil {
+		t.Fatal("Chart.yaml has no appVersion")
+	}
+	images := func(objs []Object) []string {
+		var out []string
+		for _, kind := range []string{"Deployment", "Job"} {
+			for _, o := range of(objs, kind) {
+				for _, c := range containers(podSpec(o)) {
+					out = append(out, o.Name+" "+str(c, "image"))
+				}
+			}
+		}
+		return out
+	}
+	for _, values := range []string{"split.yaml", "single.yaml"} {
+		got := images(Render(t, values, "image.digest="+digest))
+		if len(got) < 2 {
+			t.Fatalf("%s: %d containers", values, len(got))
+		}
+		for _, g := range got {
+			if !strings.HasSuffix(g, " ghcr.io/pandokos/pandokos@"+digest) {
+				t.Errorf("%s with a digest: %s", values, g)
+			}
+		}
+		for _, g := range images(Render(t, values)) {
+			if !strings.HasSuffix(g, " ghcr.io/pandokos/pandokos:"+string(appVersion[1])) {
+				t.Errorf("%s without a digest: %s", values, g)
+			}
+		}
+	}
+}

@@ -136,6 +136,11 @@ commented in `values.yaml`. Then:
 helm install pandokos ./deploy/helm/pandokos --namespace pandokos --values values.yaml --wait --timeout 10m
 ```
 
+**Run by digest.** Without `image.digest` the chart names the image by the tag of its `appVersion`, and a tag can be
+moved. In production take the digest from the release page, verify it as the [container guide](container.md#verifying-a-release)
+says, and set it: `image: {digest: "sha256:<digest>"}`. The digest then wins over the tag in every pod and in the
+migration job.
+
 **The migration job.** Before anything else is created, Helm runs the job `R-migrate` (hook `pre-install`): `pandokos
 migrate` with the owner's password, which creates the schema. It has `backoffLimit: 0`, is deleted when it succeeds and
 before the next one, and its pod has its own network policy that allows the database and DNS only. A job that fails

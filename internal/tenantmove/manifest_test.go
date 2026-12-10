@@ -144,6 +144,67 @@ func TestManifest(t *testing.T) {
 	})
 }
 
+// TestBundleFileDigests is the proof of TM-86 that the threat model review of December 2026 added: checkFiles,
+// which import, verify, re-wrap and release run before anything else, refuses a bundle whose table file does not
+// have the digest the manifest gives it, lacks a file of the manifest, or holds a file the manifest does not
+// name. It holds the files to the manifest only: the manifest itself is not authenticated (TM-86).
+func TestBundleFileDigests(t *testing.T) {
+	t.Parallel()
+	bundle := func(t *testing.T) (string, *Manifest) {
+		t.Helper()
+		dir := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(dir, tablesDir), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		m := sampleManifest()
+		for i, f := range m.Files {
+			body := []byte(strings.Repeat(f.Table+"\trow\n", int(f.Rows)))
+			if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(f.File)), body, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			m.Files[i].SHA256 = sumHex(body)
+		}
+		return dir, m
+	}
+	dir, m := bundle(t)
+	if err := checkFiles(dir, m); err != nil {
+		t.Fatalf("an intact bundle: %v", err)
+	}
+	t.Run("a file changed", func(t *testing.T) {
+		dir, m := bundle(t)
+		path := filepath.Join(dir, "tables", "usage_record.copy")
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b[0] ^= 1
+		if err := os.WriteFile(path, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := checkFiles(dir, m); err == nil || !strings.Contains(err.Error(), "does not have the digest") {
+			t.Errorf("a changed file: %v", err)
+		}
+	})
+	t.Run("a file missing", func(t *testing.T) {
+		dir, m := bundle(t)
+		if err := os.Remove(filepath.Join(dir, "tables", "tenant.copy")); err != nil {
+			t.Fatal(err)
+		}
+		if err := checkFiles(dir, m); err == nil {
+			t.Error("a missing file was accepted")
+		}
+	})
+	t.Run("a file the manifest does not name", func(t *testing.T) {
+		dir, m := bundle(t)
+		if err := os.WriteFile(filepath.Join(dir, "tables", "membership.copy"), []byte("x\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := checkFiles(dir, m); err == nil || !strings.Contains(err.Error(), "is not in the manifest") {
+			t.Errorf("an extra file: %v", err)
+		}
+	})
+}
+
 // FuzzReadManifest is T-1298: ReadManifest never panics, and a manifest it accepts is written back by
 // WriteManifest and read again equal.
 func FuzzReadManifest(f *testing.F) {

@@ -386,6 +386,12 @@ func TestClientOptions(t *testing.T) {
 		if err == nil || Class(err) != ClassOther {
 			t.Errorf("another error reply: %v, class %q, want %q", err, Class(err), ClassOther)
 		}
+		// A full store under noeviction answers a write with OOM: the store answered, so it is not unavailable
+		// (TM-64; limits.TestFallbackStoreFull is what the counters do with it).
+		_, err = ping(t, failing("-OOM command not allowed when used memory > 'maxmemory'.\r\n"))
+		if err == nil || Class(err) != ClassOther {
+			t.Errorf("the error reply of a full store: %v, class %q, want %q", err, Class(err), ClassOther)
+		}
 		if Class(context.DeadlineExceeded) != ClassTimeout {
 			t.Errorf("class of a deadline: %q", Class(context.DeadlineExceeded))
 		}

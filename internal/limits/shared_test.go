@@ -935,6 +935,117 @@ func TestSharedACL(t *testing.T) {
 	}
 }
 
+// TestSharedKeysExpire is the proof of TM-64 that the threat model review of December 2026 added: after every
+// script has run (a heartbeat of a gateway and worker, an install, reserves of each kind of limit with one left
+// outstanding, a settle, a fold, a rebase, a sweep and a load request on the queue), every key of the prefix has
+// a lifetime but the two indexes of the installation, P:exp and P:pt, whose entries are removed by the scripts
+// (section 5.3 of sprint 8.1, section 5.6 of sprint 8.2): an entry of P:exp by the settle or the release of its
+// reservation (or the sweep), an entry of P:pt by the fold that finds the tenant's state gone. A key without
+// either would stay until the store is flushed: a store that fills.
+func TestSharedKeysExpire(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	srv := valkeytest.New(t)
+	c := srv.Client(t)
+	clk := newClock()
+	l, _ := newLogger()
+	s, err := NewShared(SharedOptions{Conn: scripterOf(c), Prefix: srv.Prefix() + ":1", Instance: "ttl", Roles: "gw", Logger: l, Horizon: testHorizon, Timeout: 2 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	SetSharedClocks(s, clk.now, clk.now)
+	if err := s.Beat(ctx); err != nil {
+		t.Fatalf("beat: %v", err)
+	}
+	a := tid(1)
+	day := dayOf(clk.now())
+	per := perLimit(a, SubjectTenant, "", RequestsPerDay, 100, day)
+	cost := costLimit(a, CostPerDay, "EUR", 5_000_000, day)
+	installEmpty(t, s, a, []Limit{per, cost}, clk.now().Add(-time.Hour).Truncate(time.Minute))
+	ls := []Limit{lim(a, SubjectTenant, "", ConcurrentRequests, 3), lim(a, SubjectTenant, "", RequestsPerMinute, 10), lim(a, SubjectTenant, "", TokensPerMinute, 1000), per, cost}
+	settled, ref, err := s.Reserve(ctx, periodReq("ttl-1", clk.now(), time.Minute, 10, known("EUR", micro(1000)), ls...))
+	if err != nil || ref != nil {
+		t.Fatalf("reserve: %v %v", ref, err)
+	}
+	outstanding, ref, err := s.Reserve(ctx, periodReq("ttl-2", clk.now(), time.Minute, 10, known("EUR", micro(1000)), ls...))
+	if err != nil || ref != nil {
+		t.Fatalf("reserve (left outstanding): %v %v", ref, err)
+	}
+	if err := s.Settle(ctx, settled, Amounts{Tokens: 5, Cost: known("EUR", micro(500))}); err != nil {
+		t.Fatalf("settle: %v", err)
+	}
+	cut := clk.now().Add(-time.Hour).Truncate(time.Minute)
+	if _, err := s.Fold(ctx, a, []Piece{{From: cut, To: cut.Add(time.Minute), Rows: []UsageGroup{{Requests: 1}}}}, cut.Add(time.Minute)); err != nil {
+		t.Fatalf("fold: %v", err)
+	}
+	if err := s.Rebase(ctx, a, day, []UsageGroup{{Requests: 2}}); err != nil {
+		t.Fatalf("rebase: %v", err)
+	}
+	if _, err := s.Sweep(ctx, clk.now()); err != nil {
+		t.Fatalf("sweep: %v", err)
+	}
+	raw, err := encodeLoadRequest(validLoadRequest(2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.pushLoad(ctx, raw); err != nil {
+		t.Fatalf("a load request: %v", err)
+	}
+
+	keys := srv.Keys(t)
+	if len(keys) < 6 {
+		t.Fatalf("%d keys in the prefix after every script: the test exercised too little", len(keys))
+	}
+	admin := srv.Admin(t)
+	indexes := map[string]bool{s.keys.exp(): true, s.keys.periodTenants(): true}
+	for k := range keys {
+		r, err := admin.Do(ctx, "PTTL", k)
+		if err != nil {
+			t.Fatalf("PTTL %s: %v", k, err)
+		}
+		switch {
+		case r.Int == -1 && indexes[k]:
+			// an index of the installation: its entries go, below
+		case r.Int == -1:
+			t.Errorf("the key %s has no lifetime", k)
+		case r.Int == -2:
+			// expired between the scan and the question: it had a lifetime
+		case r.Int <= 0:
+			t.Errorf("the key %s: PTTL %d", k, r.Int)
+		}
+	}
+	exists := func(k string) bool {
+		t.Helper()
+		r, err := admin.Do(ctx, "EXISTS", k)
+		if err != nil {
+			t.Fatalf("EXISTS %s: %v", k, err)
+		}
+		return r.Int == 1
+	}
+	for k := range indexes {
+		if !exists(k) {
+			t.Fatalf("the index %s does not exist: the test does not show that its entries go", k)
+		}
+	}
+	// The last reservation released, the expiry index is empty, and an empty sorted set is no key.
+	if err := s.Release(ctx, outstanding); err != nil {
+		t.Fatalf("release: %v", err)
+	}
+	if exists(s.keys.exp()) {
+		t.Errorf("%s still exists with no reservation outstanding", s.keys.exp())
+	}
+	// The tenant's state gone (its lifetime ended), the next fold removes the tenant from the index of tenants.
+	if _, err := admin.Do(ctx, "DEL", s.keys.state(a)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Fold(ctx, a, nil, clk.now().Truncate(time.Minute)); err != nil {
+		t.Fatalf("fold of a tenant without state: %v", err)
+	}
+	if exists(s.keys.periodTenants()) {
+		t.Errorf("%s still exists after the fold of the only tenant, whose state is gone", s.keys.periodTenants())
+	}
+}
+
 // TestSharedWarnsOfEviction: the first contact reads maxmemory_policy from INFO memory, which the ACL of the
 // guide grants (CONFIG GET it does not), and warns when the store may evict keys (sprint 8.1, section 5.2).
 func TestSharedWarnsOfEviction(t *testing.T) {
