@@ -1,0 +1,173 @@
+# The ownership map of Pandokos (ADR 0088).
+#
+# Every Go package under internal/ and cmd/ and every table of the schema pandokos has exactly one
+# owner: the kernel, a module (by its name in kebab case) or, for packages only, the runtime shell.
+# The import rule of ADR 0088 is checked on the owners written here. Lists are sorted.
+# Read by test/ownership; checked by T-1369 to T-1372 and T-R125 to T-R130 (sprint 14.1).
+
+modules:
+  - name: llm-gateway
+    package: llmgateway
+
+packages:
+  kernel:
+    - internal/account
+    - internal/admin
+    - internal/adminapi
+    - internal/audit
+    - internal/auditchain
+    - internal/authn
+    - internal/authz
+    - internal/certbundle
+    - internal/declare
+    - internal/egress
+    - internal/idem
+    - internal/jwks
+    - internal/lifecycle
+    - internal/oidc
+    - internal/outbox
+    - internal/outbox/schema
+    - internal/password
+    - internal/secret
+    - internal/session
+    - internal/store
+    - internal/store/migrate
+    - internal/store/migrations
+    - internal/store/queries
+    - internal/tenant
+    - internal/tenantexport
+    - internal/tenantmove
+    - internal/vault
+    - internal/vault/transittest
+  llm-gateway:
+    - internal/catalog
+    - internal/family
+    - internal/family/anthropic
+    - internal/family/openai
+    - internal/family/sse
+    - internal/gateway
+    - internal/ledger
+    - internal/limits
+    - internal/pricing
+    - internal/pricing/genaiprices
+    - internal/reports
+    - internal/resolver
+    - internal/usage
+    - internal/valkey/limitsadapter
+  shell:
+    - cmd/pandokos
+    - internal/apigen
+    - internal/buildinfo
+    - internal/cli
+    - internal/config
+    - internal/health
+    - internal/permdoc
+    - internal/requestid
+    - internal/server
+    - internal/telemetry
+    - internal/valkey
+
+tables:
+  kernel:
+    - app_user
+    - audit_chain
+    - audit_event
+    - event_destination
+    - event_destination_directory
+    - idempotency_key
+    - issuer_directory
+    - kek_version
+    - local_account
+    - membership
+    - membership_directory
+    - membership_role
+    - oidc_login
+    - outbox_dead_letter
+    - outbox_event
+    - outbox_stream
+    - platform_audit_chain
+    - platform_audit_event
+    - platform_issuer
+    - platform_issuer_tenant
+    - platform_key
+    - platform_outbox_event
+    - platform_outbox_stream
+    - platform_role_assignment
+    - role_assignment
+    - schema_migration
+    - service_account
+    - signin_throttle
+    - subject_mapping
+    - support_action
+    - tenant
+    - tenant_closed
+    - tenant_data_key
+    - tenant_deletion
+    - tenant_role
+    - trusted_issuer
+    - user_identity
+    - user_session
+    - virtual_key
+    - virtual_key_directory
+  llm-gateway:
+    - limit_event
+    - limit_rule
+    - metadata_key_policy
+    - model
+    - model_tenant_grant
+    - platform_limit_rule
+    - price_import
+    - price_rate
+    - price_version
+    - provider
+    - provider_credential
+    - provider_endpoint
+    - tenant_model_restriction
+    - tenant_price_rate
+    - tenant_price_version
+    - usage_record
+    - usage_record_default
+    - usage_rollup
+    - usage_rollup_state
+
+# Packages owned by one side that still hold code of the other, and the sprint in which it leaves.
+mixed:
+  - package: internal/admin
+    until: "14.3"
+    holds: the llm-gateway handlers (providers, endpoints, models, model access, prices, tenant price lists, limits, credentials, metadata keys, usage, reports)
+  - package: internal/authz
+    until: "14.3"
+    holds: the llm-gateway permissions of the permission catalogue
+  - package: internal/declare
+    until: "14.3"
+    holds: the llm-gateway kinds of the declarative export and apply
+  - package: internal/outbox/schema
+    until: "14.3"
+    holds: the schemas of the llm-gateway event types (limit.exhausted, limit.threshold_reached, usage.recorded)
+  - package: internal/store/queries
+    until: "14.3"
+    holds: the generated queries on llm-gateway tables
+  - package: internal/tenantexport
+    until: "14.3"
+    holds: the llm-gateway kinds of the tenant export
+  - package: internal/tenantmove
+    until: "14.3"
+    holds: the statements on llm-gateway tables in inventory.go
+  - package: internal/vault
+    until: "14.2"
+    holds: the provider credentials of llm-gateway (provider_credential, the validator against the provider)
+
+# Imports that break the rule of ADR 0088 today. The list only shrinks; 14.3 empties it.
+exceptions:
+  - from: internal/admin
+    to: internal/catalog
+    until: "14.3"
+    reason: the handlers of the catalogue, credentials, exports, usage and reports call it; they move to llm-gateway when admin is split
+  - from: internal/admin
+    to: internal/limits
+    until: "14.3"
+    reason: the handlers of limits, the active currency, the time zone, the capability check and reports use it; they move to llm-gateway when admin is split
+  - from: internal/admin
+    to: internal/pricing
+    until: "14.3"
+    reason: the handlers of prices, tenant price lists, budget currencies, platform limits, model access, capability and reports use it; they move to llm-gateway when admin is split
