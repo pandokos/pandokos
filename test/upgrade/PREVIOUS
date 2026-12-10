@@ -1,3 +1,3 @@
-version=v0.3.0
-commit=3043ce223e29b4caafc2f49fabebbb550172dfd5
-image=ghcr.io/pandokos/pandokos@sha256:9b045a6774e1d16bfa202e77c1dd2af530992c97f7468a187020d33a1f4ab113
+version=v0.4.0
+commit=dfd6e6ad86e63c53db140a07c1948d1f760390c6
+image=ghcr.io/pandokos/pandokos@sha256:250a16fe2cace8426a1d48abb46f44100d07f0e2abffe55c29428ff842fd5ed7
