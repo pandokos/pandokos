@@ -399,3 +399,43 @@ func TestFingerprintIgnoresPasswordFiles(t *testing.T) {
 		}
 	}
 }
+
+// TestStoreTLSWarning is the warning the threat model review of December 2026 added (TB-9): a process that
+// connects to the counter store with limits.store.valkey.tls.mode disable, to an address that is not loopback,
+// is warned that the connection is not encrypted, as for the database; loopback, verify-full and a process
+// without the gateway and worker roles are not.
+func TestStoreTLSWarning(t *testing.T) {
+	t.Parallel()
+	const key, want = "limits.store.valkey.tls.mode", "the connection to the counter store is not encrypted"
+	addresses, mode := envNamed(t, "limits.store.valkey.addresses"), envNamed(t, key)
+	warn := func(roles, addrs, tlsMode string) (string, bool) {
+		rs := roleSource(t)
+		rs.src.Roles = mustRoles(t, roles)
+		rs.src.Environ = setEnv(rs.src.Environ, addresses, addrs)
+		rs.src.Environ = setEnv(rs.src.Environ, mode, tlsMode)
+		_, ws, err := Load(rs.src)
+		if err != nil {
+			t.Fatalf("%s %s %s: %v", roles, addrs, tlsMode, err)
+		}
+		return warningFor(ws, key)
+	}
+	for _, c := range []struct{ roles, addrs string }{
+		{"gateway,admin,worker", "valkey.example.test:6379"},
+		{"gateway", "10.0.0.5:6379"},
+		{"worker", "127.0.0.1:6379,10.0.0.6:6379"},
+	} {
+		if m, ok := warn(c.roles, c.addrs, "disable"); !ok || m != want {
+			t.Errorf("disable, %s, %s: %q %v", c.roles, c.addrs, m, ok)
+		}
+	}
+	for _, c := range []struct{ roles, addrs, mode string }{
+		{"gateway,admin,worker", "127.0.0.1:6379", "disable"},
+		{"gateway,admin,worker", "[::1]:6379,localhost:6380", "disable"},
+		{"gateway,admin,worker", "valkey.example.test:6379", "verify-full"},
+		{"admin", "valkey.example.test:6379", "disable"},
+	} {
+		if m, ok := warn(c.roles, c.addrs, c.mode); ok {
+			t.Errorf("%s, %s, %s warned: %s", c.mode, c.roles, c.addrs, m)
+		}
+	}
+}
