@@ -64,7 +64,7 @@ services:
       retries: 30
 
   authentik-server:
-    image: ghcr.io/goauthentik/server:2026.8.7@sha256:1675a017c46ba7f4f15333aeafeeb64538c581673bcbcd36af872cdf7de4e7f7
+    image: ghcr.io/goauthentik/server:2026.11.0@sha256:2621c13c611ef730d1c8bbc807bd4d7e2e786738347352f1c9cc05dcbd005398
     command: server
     healthcheck: &authentik-health
       # The image's own check gives up after about 210 s, before up.sh's waits (and its log dump) do.
@@ -85,6 +85,8 @@ services:
       AUTHENTIK_LISTEN__HTTP: 0.0.0.0:9000
       AUTHENTIK_LISTEN__HTTPS: 0.0.0.0:9443
       AUTHENTIK_LISTEN__METRICS: 0.0.0.0:9300
+      # Required from 2026.11: the server refuses to start without the URL it is reached at.
+      AUTHENTIK_WEB__BASE_URL: https://localhost:${PANDOKOS_IDP_AUTHENTIK_PORT}
       AUTHENTIK_DISABLE_UPDATE_CHECK: "true"
       AUTHENTIK_DISABLE_STARTUP_ANALYTICS: "true"
       AUTHENTIK_ERROR_REPORTING__ENABLED: "false"
@@ -103,7 +105,7 @@ services:
       - "127.0.0.1:${PANDOKOS_IDP_AUTHENTIK_PORT}:9443"
 
   authentik-worker:
-    image: ghcr.io/goauthentik/server:2026.8.7@sha256:1675a017c46ba7f4f15333aeafeeb64538c581673bcbcd36af872cdf7de4e7f7
+    image: ghcr.io/goauthentik/server:2026.11.0@sha256:2621c13c611ef730d1c8bbc807bd4d7e2e786738347352f1c9cc05dcbd005398
     command: worker
     healthcheck: *authentik-health
     environment: *authentik-env
