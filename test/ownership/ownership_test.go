@@ -190,17 +190,17 @@ func TestCheck(t *testing.T) {
 		want   []string
 	}{
 		{"bad module name", func(m *Map) {
-			m.Modules = append(m.Modules, Module{Name: "Bad_Name", Package: "badname"})
-		}, []string{"Bad_Name"}},
+			m.Modules = append(m.Modules, Module{Name: "bad_name", Package: "bad_name"})
+		}, []string{"kebab case"}},
 		{"package is not the name without hyphens", func(m *Map) {
 			m.Modules = append(m.Modules, Module{Name: "cred-broker", Package: "broker"})
-		}, []string{"cred-broker"}},
+		}, []string{`module "cred-broker": package is "broker"`}},
 		{"duplicate module name", func(m *Map) {
-			m.Modules = append(m.Modules, Module{Name: "llm-gateway", Package: "llmgateway2"})
-		}, []string{"llm-gateway"}},
+			m.Modules = append(m.Modules, Module{Name: "llm-gateway", Package: "llmgateway"})
+		}, []string{`module name "llm-gateway" appears twice`}},
 		{"duplicate module package", func(m *Map) {
 			m.Modules = append(m.Modules, Module{Name: "llmgateway", Package: "llmgateway"})
-		}, []string{"llmgateway"}},
+		}, []string{`module package "llmgateway" appears twice`}},
 		{"unknown owner of a package", func(m *Map) {
 			m.Packages["ghost"] = []string{"internal/z"}
 		}, []string{"ghost"}},
@@ -268,6 +268,11 @@ func TestCheck(t *testing.T) {
 			if len(errs) == 0 {
 				t.Fatal("Check found no error")
 			}
+			if tc.name == "bad module name" || tc.name == "package is not the name without hyphens" || tc.name == "duplicate module package" {
+				if len(errs) != 1 {
+					t.Fatalf("Check: %d errors, want exactly one: %v", len(errs), errs)
+				}
+			}
 			for _, err := range errs {
 				for _, w := range tc.want {
 					if strings.Contains(err.Error(), w) {
@@ -295,6 +300,7 @@ CREATE TABLE pandokos.alpha (id int);
 create table if not exists pandokos.beta (id int);
 Create Table If Not Exists pandokos.gamma (id int);
 CREATE TABLE pandokos.doomed (id int);
+CREATE TABLE PANDOKOS.UpperCase (id int);
 CREATE TABLE pandokos.phoenix (id int);
 CREATE TABLE pandokos.usage_parent (id int) PARTITION BY RANGE (id);
 CREATE TABLE pandokos.usage_part PARTITION OF pandokos.usage_parent DEFAULT;
@@ -324,7 +330,7 @@ CREATE TABLE pandokos.phoenix (id int);
 		t.Fatalf("MigrationTables: %v", err)
 	}
 	sort.Strings(got)
-	want := []string{"alpha", "gamma", "phoenix", "usage_parent", "usage_part"}
+	want := []string{"alpha", "gamma", "phoenix", "uppercase", "usage_parent", "usage_part"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("MigrationTables = %v, want %v", got, want)
 	}

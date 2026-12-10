@@ -274,7 +274,7 @@ func goFiles(dir string) ([]string, error) {
 	var files []string
 	for _, e := range entries {
 		n := e.Name()
-		if !e.IsDir() && strings.HasSuffix(n, ".go") && !strings.HasSuffix(n, "_test.go") {
+		if !e.IsDir() && !strings.HasPrefix(n, "_") && !strings.HasPrefix(n, ".") && strings.HasSuffix(n, ".go") && !strings.HasSuffix(n, "_test.go") {
 			files = append(files, n)
 		}
 	}
@@ -343,10 +343,10 @@ func MigrationTables(root string) ([]string, error) {
 		}
 		for _, stmt := range strings.Split(sqlCommentRE.ReplaceAllString(string(b), ""), ";") {
 			for _, m := range createTableRE.FindAllStringSubmatch(stmt, -1) {
-				tables[m[1]] = true
+				tables[strings.ToLower(m[1])] = true
 			}
 			for _, m := range dropTableRE.FindAllStringSubmatch(stmt, -1) {
-				delete(tables, m[1])
+				delete(tables, strings.ToLower(m[1]))
 			}
 		}
 	}
