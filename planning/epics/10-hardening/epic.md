@@ -3,14 +3,17 @@ id: EPIC-10
 title: Hardening
 status: todo
 release: v1.0
-depends_on: [EPIC-8, EPIC-9]
+depends_on: [EPIC-8, EPIC-13]
 ---
 
 # Epic 10 — Hardening
 
 ## Outcome
 
-Version 1.0: measured, reviewed, recoverable, with a stable upgrade policy.
+Version 1.0: measured, reviewed, recoverable, with a stable upgrade policy. Hardening comes after the
+organizations of epic 13 on purpose: the load tests, the failure injection and the independent security
+assessment cover the organization level (the organization scope, the per-organization counters, the
+key-encryption key of each organization), and the release removes what epic 13 deprecated.
 
 ## Sprints
 
@@ -23,7 +26,7 @@ Version 1.0: measured, reviewed, recoverable, with a stable upgrade policy.
   and the provider; behaviour checked against the documented table.
 - Published benchmark method and figures.
 
-Requirements: GW-17, OPS-11 (tested).
+Requirements: GW-17, OPS-11 (tested), both at the organization level too.
 
 ### 10.2 Independent security assessment
 
@@ -49,11 +52,13 @@ Requirements: SEC-09, IAM-17.
 
 - The restore drill and the upgrade test of sprint 12.3, repeated on the release candidate.
 - Complete documentation: installation, operations, security, API reference, integration guide.
+- Removal of what v0.5 deprecated (`tenancy.pinned_tenant`, platform issuers that map into several
+  organizations, identities mapped in several tenants), with the upgrade notes.
 - Release 1.0.
 
-Requirements: OPS-10 (tested, repeated), OPS-13 (in force).
+Requirements: OPS-10 (tested, repeated), OPS-13 (in force), ORG-28 (removal).
 
-Exit for the epic: the acceptance criteria of R5 in the requirements.
+Exit for the epic: the acceptance criteria of R6 in the requirements.
 
 ## Risks
 
