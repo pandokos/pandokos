@@ -1,6 +1,6 @@
 ---
 title: Kernel and modules — high-level design and roadmap proposal
-status: proposal
+status: accepted
 date: 2026-12-10
 ---
 
@@ -20,11 +20,9 @@ cryptography and Go packaging. Section 1 is a glossary: every term used later is
 plain words. Sections 2 to 4 describe the situation today and the goal. Sections 5 to 10 explain the
 proposal one topic at a time; each decision says what it means, gives an example, names the
 alternatives and says why one was chosen. Section 11 is the roadmap. Section 12 records the
-maintainer's answers to the open points of the first version of this document and lists what is
-still to confirm.
+maintainer's answers to the open points raised while this document was written.
 
-This is a proposal, not a frozen design. Sprint designs follow the usual lifecycle once it is
-accepted.
+The proposal is accepted; it is not a frozen design. Sprint designs follow the usual lifecycle.
 
 ## 1. Glossary
 
@@ -163,7 +161,7 @@ does not remove the obligations.
 data.
 
 **Token (in pseudonymization).** The substitute of one personal value, for example
-`[EMAIL_7f3a9c]` in place of `mario.rossi@example.com`. Not to be confused with an access token.
+`[EMAIL_K7Q2]` in place of `mario.rossi@example.com`. Not to be confused with an access token.
 
 **Detection.** Finding personal data inside free text (a prompt, a document). It is done with rules
 the tenant chooses: patterns for well-formed data (e-mail, phone, IBAN, tax code, card numbers),
@@ -243,7 +241,17 @@ fingerprints.
 
 **HMAC.** A keyed fingerprint: from a key and a value it computes a fixed-length code. The same key
 and value always give the same code; without the key nobody can compute it or go back to the value.
-The pseudonymization service can use it to make tokens that are stable within a tenant.
+
+**Token vault.** A table that links each pseudonymization token to the personal value it replaces,
+so that the value can be found again later. It is the classic pattern of payment-card tokenization
+and of the privacy vaults built for language models.
+
+**Vaultless tokenization.** The alternative to a token vault: the token is the value itself,
+encrypted in a deterministic way, so nothing needs storing and the key turns it back.
+
+**Blind index.** A keyed fingerprint (HMAC) of a value stored next to its encrypted copy, so that
+the value can be searched for ("is this e-mail address already in the vault?") without being stored
+in plaintext. Without the key the fingerprint reveals nothing.
 
 **Key domain.** A term introduced by this document: one **separate use** of a tenant's keys. It is
 named by two words, the module that uses it and the purpose: (`llm-gateway`, provider credentials),
@@ -486,10 +494,12 @@ because Pandokos already writes user-visible names in kebab case.
 - `vault` does two jobs. One is the key machinery: the KEK providers (file and transit), the KEK
   versions, the wrapped data keys, the envelope format, the self-test. That is kernel. The other is
   the gateway's provider credentials: storing an OpenAI or Anthropic key, opening it with a cache,
-  checking it against the provider. The generic part of the second job — store a secret sealed in a
-  key domain, open it with a bounded cache — is exactly what the `credential-broker` needs too, so
-  it becomes a kernel service; what is specific to model providers (the validator, the provider
-  catalogue) stays in `llm-gateway`. The rule "only one package may use the encryption libraries"
+  checking it against the provider. The generic part of the second job — seal a value in a key
+  domain, open it with a bounded cache — is exactly what the `credential-broker` and the
+  pseudonymization vault need too, so it becomes a kernel **library** (code that every module calls).
+  The **tables** stay with the modules: provider credentials in `llm-gateway` as today, connection
+  credentials in `credential-broker`, the token vault in `pseudonymization`. What is specific to
+  model providers (the validator, the provider catalogue) stays in `llm-gateway`. The rule "only one package may use the encryption libraries"
   moves with the key machinery.
 - `admin` holds every administration handler. Tenants, organizations, accounts, roles, issuers,
   keys, audit, events and lifecycle are kernel; providers, models, prices, limits, credentials and
@@ -629,8 +639,8 @@ installation KEK (file or external key service)
 ### 7.2 Decision K-8 — key domains, one subkey each (accepted, P-3)
 
 **What it means.** Today there is one use of the tenant's keys: provider credentials. With the new
-modules there will be several: the broker's connection credentials, the keys that make
-pseudonymization tokens, the encrypted original values behind the tokens. A **key domain** is one of
+modules there will be several: the broker's connection credentials, the personal values kept in
+the pseudonymization vault, the blind index that finds them. A **key domain** is one of
 those uses, named by the module and the purpose. The kernel gives each domain its own subkey (same
 recipe as step 2 above, with a label such as `pandokos/credential-broker/v1/connection-credentials`)
 and puts the domain's label in the AAD.
@@ -683,7 +693,7 @@ In words: a module says who it is, which permissions and tables it brings, which
 publishes, which HTTP routes and background jobs it adds, and how its data of a tenant is exported,
 deleted and moved. In return it receives `Kernel`: the identity of the caller and its tenant and
 organization, the authorization check, encrypt, decrypt and keyed fingerprint per key domain, the
-sealed-secret store with its cache, the audit log, event publication, the egress guard, and
+sealed-value library with its cache, the audit log, event publication, the egress guard, and
 database transactions already scoped to the tenant.
 
 The composition root lists the modules and connects their ports:
@@ -729,7 +739,8 @@ themselves (OAuth client credentials).
 
 **Relation with `llm-gateway`.** The two modules do the same thing at the boundary — authenticate,
 authorize, open a credential, inject, send through the egress guard — for different destinations.
-What they share (sealed-secret store with cache, egress guard, the authenticated caller) is kernel;
+What they share (the sealed-value library with its cache, the egress guard, the authenticated
+caller) is kernel; each keeps its credentials in its own table;
 what differs (provider families, model catalogue, token counting on one side; connections and
 presentation schemes on the other) stays in each module. `llm-gateway` does not use the broker for
 its provider keys: that would add a dependency for no benefit.
@@ -739,11 +750,10 @@ its provider keys: that would add a dependency for no benefit.
 **What it does.** It has two faces.
 
 - **A direct service**, for any use: a tenant's program sends a personal value, or a text, and gets
-  back tokens in place of the personal data; an authorized program can ask to restore them. The same
-  value always gives the same token within the tenant (so data stays joinable across records) and
-  a different token in another tenant. The token is computed with a keyed fingerprint (HMAC) in the
-  module's key domain; the original value is kept encrypted in another key domain, so that it can
-  be restored. Restoring needs a specific permission.
+  back tokens in place of the personal data; an authorized program can ask to restore them, even
+  much later. The same value always gives the same token within the tenant (so data stays joinable
+  across records and across calls) and a different token in another tenant. The link between token
+  and value is kept in the module's token vault (section 9.3). Restoring needs a specific permission.
 - **A service for `llm-gateway`**, through its port (section 9.4): pseudonymize a request before it
   leaves, restore the answer when it comes back.
 
@@ -759,8 +769,8 @@ application ──▶ "Write to mario.rossi@example.com about IBAN IT60X05428111
                      │  llm-gateway: authenticate, authorize, limits
                      │  Pseudonymizer.Protect: detect and replace with the tenant's rules
                      ▼
-provider    ◀── "Write to [EMAIL_7f3a9c] about IBAN [IBAN_c41e02]"
-provider    ──▶ "Dear [EMAIL_7f3a9c], about [IBAN_c41e02] ..."
+provider    ◀── "Write to [EMAIL_K7Q2] about IBAN [IBAN_M3X9]"
+provider    ──▶ "Dear [EMAIL_K7Q2], about [IBAN_M3X9] ..."
                      │  Pseudonymizer.Restore: tokens back to values
                      ▼
 application ◀── "Dear mario.rossi@example.com, about IT60X0542811101000000123456 ..."
@@ -780,60 +790,76 @@ application ◀── "Dear mario.rossi@example.com, about IT60X0542811101000000
 - **Usage and audit.** Counts of protected values per tenant; no personal value ever in logs,
   metrics or audit records.
 
-### 9.3 Decision K-12 — where the personal data and the tokens are kept
+### 9.3 Decision K-12 — the token vault (accepted, P-9)
 
-**The short answer.** Personal data is **never stored in plaintext**. The table that links each
-token to its original value belongs to the `pseudonymization` module (rule K-5: the module that
-needs the data owns it), and the original value in it is encrypted in the module's own key domain.
-The kernel holds no personal data: it only lends its keys (encrypt, decrypt, keyed fingerprint),
-exactly as it does for the provider credentials of `llm-gateway`.
+**The question.** To restore personal data, something must remember which token stands for which
+value. Where is that kept, and for how long?
 
-Why not in the kernel, as for the sealed-secret store of decision P-8? The sealed-secret store is
-shared because two modules (`llm-gateway` and `credential-broker`) need the same mechanism for
-their credentials. The link between tokens and personal values is needed by one module only; any
-other module that wants it goes through the `pseudonymization` port, never to its table.
+**What the patterns offer.** Three families are in use:
 
-**Two uses, two answers.** The two faces of the service (section 9.2) have different needs.
+| | 1. Only for the call | 2. Vaultless | 3. Token vault |
+|---|---|---|---|
+| How it works | the list "token → value" lives in memory during one request | the token is the value encrypted deterministically; the key turns it back | a persistent table links token and value |
+| Where it is used | gateway plug-ins that keep the tokens in the state of the request | cloud de-identification services (deterministic and format-preserving encryption) | privacy vaults built for language models; payment-card tokenization |
+| Same token across calls | no | yes | yes |
+| Erasing one person | nothing is stored | impossible without changing the key, which breaks everybody's tokens | delete that person's rows |
+| Token length | short | long, or format-preserving | short, any format |
 
-*Through `llm-gateway`: nothing is stored.* When a request arrives, it contains the personal values
-itself. The module computes the tokens, keeps the pairs "token → value" **in memory for the
-duration of that one call**, sends the protected request, restores the answer with that in-memory
-list, and forgets it when the call ends. Nothing is written to the database. A conversation with
-many turns still works: the application sends the whole history again at every turn (with the
-values restored), and because a value always gives the same token within the tenant (keyed
-fingerprint), the model sees the same tokens turn after turn.
+**Why the token vault.** The first family breaks as soon as a conversation spans several calls and
+the application changes its history between them — for example when an agent compacts its context
+and drops old messages or old tool results: the same value can get another token, and the
+provider's prompt cache is lost. The second family cannot erase one person (a right the GDPR gives
+every person) and produces long tokens, which models tend to alter. The token vault gives the same
+short token to the same value in every call of the tenant, survives compaction and multi-agent
+work, keeps the prompt cache effective, and erases a person by deleting rows.
 
-*Direct service: a token vault.* A program that asks for a token today and asks for the value back
-next week, perhaps from another program, needs the link to be kept. It is kept in a table of the
-module, for example:
+**What is in the vault.** One table, owned by the `pseudonymization` module (rule K-5):
 
 | Column | Content |
 |---|---|
 | tenant | the tenant (row-level security, as every tenant table) |
-| token | the token, computed as a keyed fingerprint of the value in the domain (`pseudonymization`, tokens) |
+| token | random and short, for example `[EMAIL_K7Q2]`; unique within the tenant; **not** computed from the value |
 | kind | the kind of personal data (e-mail, IBAN, …) |
+| blind index | the keyed fingerprint (HMAC) of the value in the domain (`pseudonymization`, index), to find a value already in the vault |
 | value | the original value, **encrypted** in the domain (`pseudonymization`, values), bound by AAD to tenant, token and key version |
 | key version, created, last used | for rotation and retention |
 
-This is called a **token vault**. The alternative, **vaultless tokenization**, makes the token an
-encryption of the value itself, so nothing needs storing; it was not chosen, for two reasons:
+**Why the value is encrypted, not in plaintext.** Pandokos erases a tenant by destroying its data
+key (crypto-shredding, ADR 0067 and 0068): its data becomes unreadable everywhere, backups
+included, without hunting for copies. Personal values stored in plaintext would survive that: they
+would stay readable in every backup of the database. And Pandokos keeps the rule of ADR 0008 — a copy
+of the database holds nothing usable. Encryption costs little: it is the same kernel library used
+for credentials (P-8), in another key domain.
 
-- the token would be as long as the value plus some forty characters, and long tokens are exactly
-  what a model is likely to alter;
-- the GDPR gives a person the right to have their data erased. With a vault, erasing one person
-  means deleting their rows: their tokens become impossible to restore, for everybody, at once.
-  With vaultless tokens, the only way to make one token irreversible is to change the key, which
-  breaks the tokens of everyone else in the tenant.
+**Why the token is random and the lookup uses a blind index.** To give the same token to the same
+value, Pandokos must ask the vault "is this value already there?". An encrypted value cannot be
+searched, so the vault keeps beside it a keyed fingerprint of the value (the blind index) and
+searches that. The token itself is drawn at random: it says nothing about the value, even to
+someone holding the key. When a person's rows are deleted, the link is gone for good — nobody can
+find out which value a token stood for.
 
-**Retention and erasure.** The tenant admin sets how long unused entries are kept; the worker
-deletes them after that. An entry can be deleted on request (erasure of a person). Deleting a
-tenant destroys its data key and with it every encrypted value (crypto-shredding), backups
-included.
+**The flow through `llm-gateway`.** For each request, the module detects the personal values,
+computes their blind indexes, and in **one query** finds the tokens of the values already known and
+creates those that are new. It sends the protected request and restores the answer with the list it
+has just read. A few milliseconds, against the seconds of a model call.
 
-**Who can read.** Turning a token back into a value through the direct service needs a dedicated
-permission; every such restoration is in the audit log, with the token and never the value. The
-in-memory restoration inside `llm-gateway` is not a separate permission: it is part of the call the
-caller was already allowed to make, and it only gives back values that the caller itself sent.
+**What the provider sees.** The same token for the same person in every call of the tenant. It does
+not know who the person is, but it can tell it is the same one. That is the normal behaviour of a
+vault; the data remains pseudonymized data in the sense of the GDPR.
+
+**Retention and erasure.**
+- A person: their rows are deleted on request; their tokens can no longer be restored.
+- Unused entries: deleted by the worker after a period the tenant admin sets.
+- A tenant: its data key is destroyed, and every value with it, backups included.
+
+**Who can read.** Restoring a token through the direct service needs a dedicated permission, and
+every restoration is in the audit log, with the token and never the value. Restoring an answer
+inside `llm-gateway` is part of the call the caller was already allowed to make, and gives back
+only values of its own tenant.
+
+**Ownership.** The vault is a table of the `pseudonymization` module; the kernel lends only its
+keys and its sealed-value library — the same rule as P-8. Any other module that needs
+pseudonymization goes through the module's port, never to its table.
 
 ### 9.4 Decision K-11 — two modules, one optional dependency (accepted, P-6)
 
@@ -898,7 +924,7 @@ Three sprints. After each one the product works and could be released; users see
 | Sprint | What it does |
 |---|---|
 | 14.1 Inventory and rule | An ADR that records the decisions of this document. The ownership map of packages and tables. The import test and the linter rule, with today's violations listed as known exceptions. |
-| 14.2 The move | Packages moved to `internal/kernel/…` and `internal/modules/llmgateway/…` (mechanical: Go tooling rewrites the imports). `vault` split into kernel keys and sealed-secret store, and `llm-gateway` provider credentials. `resolver` moved into `llm-gateway`. No behaviour change. Fewer known exceptions. |
+| 14.2 The move | Packages moved to `internal/kernel/…` and `internal/modules/llmgateway/…` (mechanical: Go tooling rewrites the imports). `vault` split into kernel keys and sealed-value library, and `llm-gateway` provider credentials (table, validator). `resolver` moved into `llm-gateway`. No behaviour change. Fewer known exceptions. |
 | 14.3 The contract | The module interface and the composition root. `admin` split into kernel handlers and `llm-gateway` handlers. Declarative export, tenant export, deletion and move driven by the list of modules. Encrypt, decrypt and keyed fingerprint per key domain. Permissions declared by the module. Migrations per owner from here on. No known exceptions left. |
 
 Then **epic 13 — Organizations** (13.1 to 13.4), unchanged in content, built inside the kernel:
@@ -922,9 +948,9 @@ organizations are written once, in the right place.
 
 | Sprint | What it does |
 |---|---|
-| 16.1 Tokens | The module and its token vault; tokens by keyed fingerprint, original values encrypted; the direct protect and restore API; the restore permission; retention and erasure of a person's entries; audit without personal values. |
+| 16.1 The token vault | The module and its token vault: random tokens, blind index, values encrypted; the direct protect and restore API; the restore permission; retention and erasure of a person's entries; audit without personal values. |
 | 16.2 Detection and rules | The tenant's rules: kinds of personal data, patterns, term lists, scope by service account and model; detection in free text. |
-| 16.3 Inside the gateway | The `Pseudonymizer` port of `llm-gateway` and its adapter; protect requests and restore answers with the in-memory list of the call (nothing stored), streaming included, for every provider family. |
+| 16.3 Inside the gateway | The `Pseudonymizer` port of `llm-gateway` and its adapter; protect requests and restore answers through the vault with one query per request, streaming included, for every provider family. |
 | 16.4 Lifecycle and proof | Export, deletion and move; tests with provider SDKs and with streaming; documentation of what detection does and does not catch. |
 
 ### 11.5 v1.0 — Hardening
@@ -966,16 +992,11 @@ pseudonymization of model calls protects the request and restores the answer, wi
 tenant; the choice between one larger module and two modules was delegated to this document
 (section 9.4).
 
-Then, after the second version of this document:
+Then, after the second and third versions of this document:
 
 | # | Question | Answer |
 |---|---|---|
 | P-6 | Pseudonymization inside `llm-gateway`, or a separate module used through a port? | A separate module with an optional dependency (K-11, section 9.4) |
 | P-7 | Module names | `llm-gateway`, `credential-broker`, `pseudonymization`; Go packages `llmgateway`, `credentialbroker`, `pseudonymization` (section 5.3) |
-| P-8 | The sealed-secret store with its cache becomes a kernel service shared by `llm-gateway` and `credential-broker` | Yes (sections 5.3, 9.1) |
-
-### 12.2 To confirm
-
-| # | Question | Proposal |
-|---|---|---|
-| P-9 | Where are personal values and tokens kept? | Never in plaintext. Through `llm-gateway`: only in memory for the duration of one call. Direct service: a token vault owned by the `pseudonymization` module, values encrypted in its key domain, with retention and erasure per person (K-12, section 9.3) |
+| P-8 | Where do the modules' secrets live? | The kernel holds the keys and offers a sealed-value library with its cache; each module keeps its own data in its own tables (sections 5.3, 9.1). Reopened once: a first answer placed a shared credential store in the kernel; the criterion "the kernel holds keys, modules hold data" replaced it |
+| P-9 | Where are personal values and tokens kept? | In a token vault owned by the `pseudonymization` module: random short tokens, a blind index, values encrypted in the module's key domain; erasure per person, retention set by the tenant (K-12, section 9.3). Reopened twice: a first answer kept tokens only in memory for one call, which breaks when an application compacts its history between calls |
