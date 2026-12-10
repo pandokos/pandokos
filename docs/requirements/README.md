@@ -1,6 +1,6 @@
 # Pandokos — Product Requirements
 
-- Version: 0.4 (2026-12-10)
+- Version: 0.5 (2026-12-10)
 - Status: baseline for design and planning
 - Supersedes: the preliminary statement of work (SOW 0.1). Section 9 lists what changed and why.
 
@@ -15,8 +15,14 @@ Pandokos is a self-hostable, multi-tenant LLM proxy. It sits between calling app
 model providers and is the single place where callers are authenticated, the tenant of a request
 is established, the provider credential is chosen and injected, limits are enforced, and usage is
 measured. Tenants bring their own provider keys (BYOK). From v0.5 every tenant belongs to an **organization**, the
-customer of the platform that creates and administers its tenants. Success is not measured by the number of providers or features, but by whether the
-product is **a secure, verifiable, multi-tenant boundary between callers and LLM infrastructure**.
+customer of the platform that creates and administers its tenants, and the LLM proxy is the first module,
+`llm-gateway`, on a security **kernel** that tenancy, identity, authorization, keys, audit and the egress guard
+belong to. Two more modules use the same kernel: from v0.6 a **credential broker** (`credential-broker`) injects
+the tenant's credentials into calls to external APIs, and from v0.7 **pseudonymization** (`pseudonymization`)
+replaces the personal data the tenant chooses with tokens before a request leaves and restores it in the answer.
+Success is not measured by the number of providers or features, but by whether the
+product is **a secure, verifiable, multi-tenant boundary between callers and LLM infrastructure**, and,
+with the new modules, the other services outside the tenant's perimeter.
 
 ## 2. Principles
 
@@ -32,27 +38,33 @@ These are constraints on every requirement and every design decision.
    virtual keys for technical identities and minimal local accounts for signing in to its
    administration API.
    It never authenticates people on behalf of other systems.
-5. **Secrets are write-only.** A provider credential can be written, replaced and revoked, never
-   read back.
+5. **Secrets are write-only.** A provider credential, or from R6 the credential of a connection, can be
+   written, replaced and revoked, never read back.
 6. **Least privilege**, including for the platform administrator and for the product's own
    processes and database roles.
 7. **Auditable.** Sensitive operations and model calls leave verifiable evidence.
 8. **No content.** Prompts and completions are not stored, logged or exported. There is no
-   switch that turns this on.
+   switch that turns this on. From R7 the one exception is the personal values that pseudonymization
+   replaces with tokens: they are kept encrypted in its token vault, so that they can be restored, and
+   never logged or sent to telemetry (PSN-04, PSN-09).
 9. **Control plane and data plane are separate** concerns, with separate network exposure.
 10. **Operable anywhere.** A single container with PostgreSQL is a complete installation.
     Kubernetes is supported, never required.
 11. **Every call is measured and priced.** The price is an estimate; the provider's invoice is
     the authority.
 12. **Transparent proxy.** Provider APIs are forwarded as they are. Pandokos does not translate
-    between providers, retry, fall back or balance load on the caller's behalf.
+    between providers, retry, fall back or balance load on the caller's behalf. From R7 the only change
+    to the content of a request is the pseudonymization the tenant has enabled, undone in the answer
+    (PSN-06).
 
 ### Non-goals
 
 Pandokos is not, and must not grow into: an identity provider; an agent, workflow or conversation
 framework; a prompt manager or prompt store; a semantic cache; a content moderation or guardrail
-engine; a router that picks models, falls back or load-balances; a translator between provider
-APIs; a billing, invoicing or payment system; a model host; a general-purpose API gateway.
+engine (pseudonymization replaces the personal data that the tenant's rules recognise and judges nothing
+else); a router that picks models, falls back or load-balances; a translator between provider
+APIs; a billing, invoicing or payment system; a model host; a general-purpose API gateway (the credential
+broker injects a credential into calls to the connections a tenant defines, and nothing more).
 
 ## 3. Glossary and actors
 
@@ -77,10 +89,23 @@ APIs; a billing, invoicing or payment system; a model host; a general-purpose AP
 | Data plane | Receiving, authorizing, forwarding and measuring inference requests |
 | Vault | The function that stores and uses encrypted secrets |
 | Cell | A group of data-plane instances with their database. Pool cells are shared by many organizations; a silo cell serves one organization (until v0.4, one tenant) |
+| Kernel | The part of Pandokos that every module needs and that is about security and tenancy: organizations and tenants, identity and authentication, authorization, keys and encryption, the audit log, events, the egress guard, and the export, deletion and move of a tenant's data (from R5) |
+| Module | The code of one product built on the kernel. It uses the kernel's services, owns its own tables and never reimplements security. Modules are compiled into the one binary; their names are in kebab case, their Go packages one lower-case word |
+| `llm-gateway` | The module of the gateway between the tenant's applications and the model providers: providers, catalogue, prices, provider credentials, usage, limits, reports (Go package `llmgateway`) |
+| `credential-broker` | The module that calls external APIs on behalf of a tenant's programs with credentials that Pandokos injects (Go package `credentialbroker`, from R6) |
+| `pseudonymization` | The module that replaces personal data with tokens and restores it (Go package `pseudonymization`, from R7) |
+| Key domain | One separate use of a tenant's keys, named by the module and the purpose, for example (`credential-broker`, connection credentials). Each domain has its own subkey and its own associated-data label: data encrypted in one domain cannot be decrypted in another |
+| Credential injection | The caller sends its request without the secret and Pandokos adds the secret to the outgoing request; the secret never reaches the caller |
+| Connection | An external API defined by a tenant for the credential broker: its base address, how the credential is presented and the credential itself |
+| Pseudonymization | Replacing personal data with tokens so that it can no longer be attributed to a person without additional information kept separately and protected (GDPR, article 4(5)). Pseudonymized data is still personal data; it is not anonymization |
+| Token (pseudonymization) | The substitute of one personal value, for example `[EMAIL_K7Q2]`. Not an access token |
+| Token vault | The table of the `pseudonymization` module that links each token to the personal value it replaces, so that the value can be restored |
+| Blind index | A keyed fingerprint of a value, stored next to its encrypted copy, so that the value can be searched for without being stored in clear |
 
 Actors: platform admin, platform auditor; organization admin, organization auditor, organization billing; tenant owner, tenant admin,
 credential manager, usage viewer, auditor, developer; service accounts; and the external systems:
-provider, identity provider, event receiver (for example a billing system), telemetry collector.
+provider, identity provider, event receiver (for example a billing system), telemetry collector, and from R6
+the external API a connection points to.
 
 ## 4. Releases
 
@@ -92,8 +117,10 @@ Requirements are assigned to the release that first delivers them.
 | **R2 — v0.2** | Governance | Enforce rate limits and budgets, sign in to the administration API with a local account or an external IdP, manage roles, read reports, delete a tenant cleanly |
 | **R3 — v0.3** | Ready to operate | Deliver usage events to an external system, keep the key-encryption key in an external service, rely on a reviewed threat model, a tested restore and a stated upgrade policy |
 | **R4 — v0.4** | Scale-out | Run several replicas, deploy on Kubernetes, dedicate a cell to a tenant, bind tokens to client certificates |
-| **R5 — v0.5** | Organizations | Let a customer administer its own tenants: the platform creates an organization with its first administrator, and the organization creates its tenants, registers its token issuers, sets ceilings, reads usage totals and audits its own work; an organization has a key-encryption key of its own and lives in one cell |
-| **R6 — v1.0** | Hardening | Rely on an independent security assessment and measured performance, organization level included |
+| **R5 — v0.5** | Kernel and organizations | Let a customer administer its own tenants: the platform creates an organization with its first administrator, and the organization creates its tenants, registers its token issuers, sets ceilings, reads usage totals and audits its own work; an organization has a key-encryption key of its own and lives in one cell. Inside, the code is a security kernel with the gateway as its first module, `llm-gateway`, with no change for installations |
+| **R6 — v0.6** | Credential broker | Let a tenant's programs call external APIs through Pandokos without holding their credentials: the tenant defines connections, Pandokos injects the credential and sends the call only to the connection's address |
+| **R7 — v0.7** | Pseudonymization | Keep the personal data a tenant chooses from leaving in clear: replaced with tokens before a model call and restored in the answer, streaming included, or protected and restored directly through an API; a person's entries erased on request |
+| **R8 — v1.0** | Hardening | Rely on an independent security assessment and measured performance, organization level and the three modules included |
 
 **Unscheduled.** More providers (Gemini and Azure OpenAI as tier 2 of CAT-02, tenant-supplied endpoints in CAT-03,
 model aliases CAT-07 and the unified endpoint GW-15) were taken out of the plan to 1.0 on 2026-12-10 by the
@@ -141,7 +168,7 @@ SOW 0.1; *new* marks requirements added in this revision.
 | IAM-14 | The first platform admin is created by an explicit initialization command: an expiring admin key and, from R2, a local account whose generated password must be changed at first sign-in. There are no default credentials. Pandokos warns while the bootstrap key is still active | M | R1 | SEC-CP-03, SEC-CP-04 |
 | IAM-15 | The inference listener can request a client certificate and verify it against the certificate authorities registered on a trusted issuer. A certificate is never a credential on its own: it binds tokens (IAM-16) | S | R4 | AUTH-S-04 |
 | IAM-16 | Access tokens of a trusted issuer can be bound to the client certificate (RFC 8705): a bound token is accepted only on a connection that proved possession of that certificate, and a registration can require binding | S | R4 | AUTH-S-03 |
-| IAM-17 | Sensitive administrative operations can require a minimum authentication strength or freshness asserted by the IdP | C | R6 | AUTH-H-09 |
+| IAM-17 | Sensitive administrative operations can require a minimum authentication strength or freshness asserted by the IdP | C | R8 | AUTH-H-09 |
 | IAM-18 | Pandokos keeps local accounts, a username and a password, so that people can sign in without an IdP. Accounts are created by an administrator. The mechanism is on by default and can be switched off when an IdP is configured | M | R2 | AUTH-H-08 |
 | IAM-19 | Passwords are stored only as a memory-hard salted hash. A minimum length applies. A generated or reset password must be changed at the next sign-in. A password is reset by an administrator or from the host CLI; there is no self-registration and no recovery by email | M | R2 | new |
 | IAM-20 | Failed sign-ins are throttled per account and per source and are audited. The response does not reveal whether the username exists | M | R2 | AUD-01, new |
@@ -220,7 +247,7 @@ SOW 0.1; *new* marks requirements added in this revision.
 | GW-14 | Usage is extracted from streaming and non-streaming responses. Any change to a request needed for this is documented and invisible to the caller | M | R1 | PROXY-12 |
 | GW-15 | A unified OpenAI-compatible endpoint routes by model to any provider that itself offers an OpenAI-compatible API. Pandokos performs no semantic translation | S | unscheduled | API-03, PROXY-10 |
 | GW-16 | Request size, header size, duration and per-tenant concurrency are limited | M | R1 (size, duration), R2 (concurrency) | SEC-DP-06, RATE-14 |
-| GW-17 | Performance targets are stated, measured and published: latency added by the proxy, concurrent streams per instance, memory. Initial targets, to be validated: added latency p50 ≤ 5 ms and p99 ≤ 20 ms; 5,000 concurrent streams per instance | S | R6 | NFR-PERF-01 to 03 |
+| GW-17 | Performance targets are stated, measured and published: latency added by the proxy, concurrent streams per instance, memory. Initial targets, to be validated: added latency p50 ≤ 5 ms and p99 ≤ 20 ms; 5,000 concurrent streams per instance | S | R8 | NFR-PERF-01 to 03 |
 
 ### 5.7 Limits, quotas and budgets
 
@@ -321,13 +348,13 @@ export remain the record. The requirement keeps its text.
 | SEC-06 | The build produces a minimal, non-root image, with pinned dependencies, vulnerability scanning, an SBOM, and signed artefacts with verifiable provenance | M | R1 | SEC-SC-02 to 05 |
 | SEC-07 | A vulnerability disclosure policy and a response process exist | M | R1 | SEC-SC-06 |
 | SEC-08 | High-impact administrative operations require a reason | S | R2 | SEC-CP-02 |
-| SEC-09 | An independent security review takes place before 1.0 | S | R6 | §22 |
+| SEC-09 | An independent security review takes place before 1.0 | S | R8 | §22 |
 
 **Delivered (sprint 12.2).** SEC-05 is met as "reviewed" for R3: the [security model](../architecture/security-model.md)
 names code and proof for every boundary, statement and threat, a repository test holds it, and the first
 [review record](../architecture/threat-model-review-2026-11.md) states what the review found and what it did not
 cover ([ADR 0074](../adr/0074-threat-model-review-and-continuous-fuzzing.md)). The record was written by the
-authors of the code: SEC-09 (the independent review) stays with R6. SEC-06 gains the checks of the release
+authors of the code: SEC-09 (the independent review) stays with R8 (v1.0). SEC-06 gains the checks of the release
 by digest and the nightly scans of the same ADR.
 
 ### 5.14 Deployment and operations
@@ -388,11 +415,67 @@ by digest and the nightly scans of the same ADR.
 | ORG-25 | Each organization has a key-encryption key of its own, held by the platform, created with the organization and wrapping the data keys of its tenants; it is wrapped by the installation's key-encryption key or, with the transit provider, a key of its own in the transit service. No key opens the data keys of two organizations. Deleting an organization destroys its key. The key rotates per organization, with the re-wrap of its tenants' data keys, next to the rotation of the installation key. A key held by the customer in its own key service is not in scope before 1.0 | M | R5 | M-16, §9, VLT-09 to VLT-11 |
 | ORG-26 | An organization lives in exactly one cell and its tenants follow it. A silo cell is pinned to an organization and refuses any other; a pool cell holds many organizations. A cell belongs to whole organizations and a tenant never leaves its organization's cell: a tenant that needs a cell of its own is created in an organization of its own | S | R5 | §10, OPS-06 |
 | ORG-27 | The move between cells moves an organization with all its tenants and its key-encryption key, in one operation, with suspended source, digests, audit chains carried verbatim and release behind a receipt | C | R5 | M-17, OPS-07 |
-| ORG-28 | What the model deprecates keeps working for one minor with a warning and is refused from v1.0.0: the pin of a cell to a tenant, read as the organization of that tenant; a platform issuer whose identities map into tenants of different organizations; an identity mapped in several tenants | S | R5 (warning), R6 (removal) | O-1, O-2, §6.4 |
+| ORG-28 | What the model deprecates keeps working with a warning until v1.0.0 and is refused from v1.0.0: the pin of a cell to a tenant, read as the organization of that tenant; a platform issuer whose identities map into tenants of different organizations; an identity mapped in several tenants | S | R5 (warning), R8 (removal) | O-1, O-2, §6.4 |
 
 **Decisions.** The source column names the decisions of the [organizations design](../../planning/proposals/organizations-high-level-design.md)
 (M-n for the maintainer's decisions of section 2, O-n for the open points of section 13); the decision records are written by the
 sprints of epic 13. The usage totals amend [ADR 0054](../adr/0054-usage-data-is-the-tenants.md) by a new record.
+
+### 5.17 Kernel and modules
+
+| ID | Requirement | Pri | Rel | Source |
+|---|---|---|---|---|
+| KRN-01 | The code is divided into a kernel, modules and a runtime shell. The kernel holds what every module needs: tenancy at three levels, identity and authentication, authorization, keys and encryption, the audit log, events, the egress guard and the export, deletion and move of a tenant's data. Each module is one product (`llm-gateway`, `credential-broker`, `pseudonymization`) and reimplements none of these. Kernel and modules are compiled into one binary with one database; nothing is loaded at run time | M | R5 | K-1, K-2, §5.1, §5.2 |
+| KRN-02 | A module has a name in kebab case, used wherever a person or a tool sees it (configuration keys, Helm values, audit records, metric labels, key-domain labels, permission names, documentation), and a Go package of one lower-case word (`llmgateway`, `credentialbroker`, `pseudonymization`) | M | R5 | K-3, P-4, P-7, §5.3 |
+| KRN-03 | A module imports the kernel's public packages and its own, never another module and never a kernel package marked internal; the kernel never imports a module. A repository test and the linter check the rule on every build; the violations found when the rule is introduced are listed as known exceptions, and none is left at the end of R5 | M | R5 | K-4, §5.4 |
+| KRN-04 | Every table has exactly one owner, the kernel or one module, written in an ownership map that a test checks. Only the owner writes a table or changes its structure; other code asks the owner through its interface or reacts to its events. The organization tables belong to the kernel; the tables of each module to the module | M | R5 | K-5, §5.5 |
+| KRN-05 | A module that needs another never imports it and never reads its tables: it declares a port in its own code, the composition root connects the port to the other module, and the dependency is optional, with an implementation that does nothing when the other module is absent or not configured. Notifications that need no answer are events | M | R5 | K-6, K-11, P-6, §5.6 |
+| KRN-06 | A module is plugged in through one contract: its name, permissions, migrations, tables, event types, routes and jobs, and how a tenant's data is exported, deleted and moved. The administration routes, the declarative export and apply, the tenant export, the deletion and the move between cells walk the list of modules, so that adding a module changes none of them. The contract is internal and is not covered by the compatibility promise of 1.0 | M | R5 | K-10, P-2, §8, §10 |
+| KRN-07 | Each separate use of a tenant's keys is a key domain, named by the module and the purpose, with its own subkey derived from the tenant's data key and its own label in the associated data: a value encrypted in one domain cannot be decrypted in another, even in the same tenant. Destroying the tenant's data key erases every domain of every module. The provider credentials of `llm-gateway` keep today's labels, with no re-encryption | M | R5 | K-8, P-3, §7.2 |
+| KRN-08 | The kernel holds the keys and modules hold their data. A module asks the kernel to encrypt, decrypt or compute a keyed fingerprint in one of its key domains, and never receives a key (mode A only); the kernel offers a sealed-value library with a bounded cache for the secrets modules keep in their own tables. Only the kernel uses the encryption libraries | M | R5 | K-9, P-8, §5.3, §7.3 |
+| KRN-09 | Migrations 0001 to 0020 stay as the shared history. From the boundary onwards each owner has its own migrations; the kernel's are applied first, then each module's in the order of the composition root. An instance still refuses to start against a schema it does not match (OPS-09) | M | R5 | K-5, §5.5 |
+| KRN-10 | The boundary changes nothing that installations see: no API, configuration key, Helm value, stored data format or migration history. Upgrading from v0.4 is an ordinary minor upgrade (OPS-13) | M | R5 | §11.2, §11.7 |
+| KRN-11 | While modules run in the same process, a module has no identity of its own towards the kernel: its name is a label in key domains, audit records and permission names, not a credential. A module run in a separate process gets a workload identity, after 1.0 | M | R5 | K-7, §6 |
+
+### 5.18 Credential broker
+
+| ID | Requirement | Pri | Rel | Source |
+|---|---|---|---|---|
+| BRK-01 | A tenant defines connections to external APIs: a name unique in the tenant, the base address of the API and the presentation scheme of the credential (an API-key header, a bearer token, a user and password). The credentials are the tenant's; credentials of the organization or the platform are not in scope before 1.0 | M | R6 | §9.1, P-1 |
+| BRK-02 | The credential of a connection is written, replaced and revoked, never read back (principle 5). It is kept in the module's table, encrypted in the key domain (`credential-broker`, connection credentials), bound to its tenant, record and key version | M | R6 | §9.1, K-8, P-3, P-8 |
+| BRK-03 | A program calls through a connection with its own key or token and names the connection; the tenant derives from the credential (TEN-02). The call is refused unless its account holds the permission to use that connection. A connection of another tenant answers as one that does not exist (TEN-08). Service accounts of an organization or of the platform make no brokered call | M | R6 | §9.1, AZ-01, ORG-10 |
+| BRK-04 | The credential is opened only after the call is authenticated and authorized, for the time of the call plus a bounded cache lifetime, and injected into the outgoing request according to the connection's scheme. Inbound credentials are removed. The credential never reaches the caller, including through errors and echoed headers | M | R6 | §9.1, GW-08, VLT-06 |
+| BRK-05 | A brokered call goes only to the connection's address, through the egress guard: the caller cannot change host or base path, redirects are not followed, and private, loopback and link-local addresses are refused unless the connection is explicitly marked private, checked on the address actually dialled | M | R6 | §9.1, GW-05, GW-06 |
+| BRK-06 | What the external API answers is returned unchanged except for sensitive headers. Errors raised by Pandokos have a documented shape and a stable code. Timeouts are configurable and the caller's disconnect cancels the call | M | R6 | §11.3 |
+| BRK-07 | Every change to a connection or its credential is audited (AUD-01), and every brokered call is attributable to request, tenant, caller and connection. Metrics of brokered calls carry no secret and no tenant identifier as a label (OBS-07). Canary tests search every output for the credential (VLT-14) | M | R6 | §11.3, VLT-15 |
+| BRK-08 | Connections are managed through the administration API, with permissions declared by the module, and are a declarative kind without their secrets (CAT-10) | M | R6 | §11.3, K-10 |
+| BRK-09 | A tenant's connections are part of its export (without secrets), its deletion (the credentials erased with the tenant's data key) and the move of its organization between cells | M | R6 | §11.3, TEN-11, TEN-12, ORG-27 |
+
+**Scope.** The base function of the broker is credential injection with credentials owned by the tenant. Counters and
+limits per connection, credentials supplied by the organization or the platform, and credentials that renew themselves
+(OAuth client credentials) are later extensions, each a separate decision. `llm-gateway` does not use the broker for
+its provider keys.
+
+### 5.19 Pseudonymization
+
+| ID | Requirement | Pri | Rel | Source |
+|---|---|---|---|---|
+| PSN-01 | The `pseudonymization` module replaces the personal data a tenant chooses to protect with tokens and lets authorized code restore it. Pseudonymized data is still personal data (GDPR, article 4(5)); the module does not anonymize, and the documentation says so | M | R7 | §1.3, §9.2 |
+| PSN-02 | The rules belong to the tenant: the tenant admin chooses which kinds of personal data are protected (e-mail, phone, IBAN, tax code, card number, custom patterns, term lists) and for which of its service accounts and models. Without rules nothing is replaced. Rules are managed through the administration API and are a declarative kind, with audit | M | R7 | §9.2, §11.4 |
+| PSN-03 | Personal data is detected in free text with the tenant's rules: patterns for well-formed data and term lists. Statistical detection of names and addresses is not in R7 | M | R7 | §1.3, §9.2 |
+| PSN-04 | The link between tokens and values is kept in a token vault owned by the module, under row-level security. A token is random and short, unique within the tenant and not computed from the value; the same value gets the same token in every call of the tenant, and another token in another tenant. A value is found with a blind index, a keyed fingerprint in the domain (`pseudonymization`, index), and stored encrypted in the domain (`pseudonymization`, values), bound to tenant, token and key version | M | R7 | K-12, P-9, §9.3 |
+| PSN-05 | A direct API protects a value or a text and restores tokens, even much later. Restoring needs a permission of its own, gives back only values of the caller's tenant and leaves tokens it does not know untouched | M | R7 | §9.2, §9.3 |
+| PSN-06 | `llm-gateway` uses the module through a port of its own: the request is protected before it leaves and the answer restored when it comes back, with one vault query per request, for every provider family. Without the module, or for a tenant without rules, the gateway works as before. Restoring an answer is part of the call the caller was allowed to make | M | R7 | K-11, P-6, §9.3, §9.4 |
+| PSN-07 | Streaming answers are restored event by event (GW-03): only the characters that may be the start of a token are held back until the next event. Tokens have a format that a model can copy exactly; a token altered by the model or never issued is left untouched | M | R7 | §9.2 |
+| PSN-08 | A person's entries are deleted on request, after which their tokens can no longer be restored. Entries unused for a period the tenant admin sets are deleted by the worker. Deleting a tenant destroys its data key and with it every value, backups included (VLT-11) | M | R7 | §9.3 |
+| PSN-09 | No personal value appears in logs, traces, metrics, events, error messages or audit records; a restoration is audited with the token, never the value. Usage counts the protected values per tenant. Canary tests plant personal values and search every output for them | M | R7 | §9.2, §9.3, VLT-14 |
+| PSN-10 | A tenant's rules and token vault are part of its export, its deletion and the move of its organization between cells. The design of epic 16 settles in what form the export carries the vault's values | M | R7 | §11.4, TEN-11, TEN-12, ORG-27 |
+| PSN-11 | The documentation states the limits plainly: detection is not perfect, and data the rules do not recognise reaches the provider; the provider sees the same token for the same person in every call of the tenant; pseudonymization lowers the risk and does not guarantee the absence of personal data | M | R7 | §9.2, §9.3, PRV-02 |
+
+**Decisions.** The source column of sections 5.17 to 5.19 names the decisions of the
+[kernel and modules design](../../planning/proposals/kernel-and-modules-high-level-design.md) (K-n for the decisions of
+sections 5 to 9, P-n for the maintainer's answers of section 12) and its sections (§n); the decision records are
+written by the sprints of epics 14, 15 and 16.
 
 ## 6. Use cases
 
@@ -417,6 +500,11 @@ sprints of epic 13. The usage totals amend [ADR 0054](../adr/0054-usage-data-is-
 | UC-18 | An organization registers a token issuer, creates a tenant and maps a program of the issuer onto a service account of the tenant | R5 | ORG-05, ORG-12, ORG-13 |
 | UC-19 | An organization reads the totals of its tenants and the platform reads the totals of the organization | R5 | ORG-21, ORG-22 |
 | UC-20 | An operator pins a cell to an organization and moves the organization between cells | R5 | ORG-26, ORG-27 |
+| UC-21 | A tenant admin defines a connection to an external API and stores its credential | R6 | BRK-01, BRK-02, BRK-08 |
+| UC-22 | A program of the tenant calls the external API through the connection without holding its credential; a call to another address, or by an account without the permission, is refused | R6 | BRK-03 to BRK-07 |
+| UC-23 | A tenant admin sets pseudonymization rules; a service calls a model, streaming, and the personal data is replaced with tokens before the request leaves and restored in the answer | R7 | PSN-02, PSN-03, PSN-06, PSN-07 |
+| UC-24 | A program protects personal values through the direct API and, later, a program holding the restore permission restores them | R7 | PSN-04, PSN-05 |
+| UC-25 | A person asks to be erased: the tenant deletes that person's entries from the token vault and their tokens can no longer be restored | R7 | PSN-08 |
 
 ## 7. Acceptance per release
 
@@ -465,12 +553,31 @@ The organization reads usage totals per tenant, the platform per organization an
 tenant. The organization has its own audit log and events. The key of an organization rotates and,
 when the organization is deleted, is destroyed. A cell pinned to an organization refuses another,
 and an organization moves between cells with its tenants. The documentation states what is
-deprecated and when it is removed.
+deprecated and when it is removed. Inside, the import test passes with no known exception, every table
+has one owner, and the kernel's mechanisms (administration routes, declarative export, tenant export,
+deletion, move) serve `llm-gateway` through the module contract; the stored provider credentials of
+v0.4 decrypt as before.
 
-**R6 — v1.0.** Published performance figures meet the targets or the targets are revised, and the
-load tests and the failure injection cover the organization level; the independent security
-assessment covers the organization scope and has no open high-severity finding; what R5 deprecated
-is removed.
+**R6 — v0.6.** A tenant admin defines a connection and stores its credential, which no API returns. A
+program of the tenant calls the external API through the connection with its own key or token, and the
+call reaches the API with the credential injected; the program never sees it, including in errors. A
+program without the permission, a connection of another tenant and an address other than the
+connection's are refused. The credential is in no log, metric, trace or audit record. A tenant's
+connections are exported without secrets, erased with the tenant and moved with its organization.
+
+**R7 — v0.7.** With the tenant's rules, the personal values they recognise reach the provider as tokens,
+the same value with the same token in every call of the tenant, and the answer comes back with the
+original values, streaming included and with tokens split across events, through the official SDKs. A
+tenant without rules sees no change. The direct API protects and restores, and restoring without the
+permission is refused. A person's entries are erased on request and their tokens are no longer
+restored. No personal value is in any log, metric, trace, event or audit record. The documentation
+states what detection does not catch.
+
+**R8 — v1.0.** Published performance figures meet the targets or the targets are revised, and the
+load tests and the failure injection cover the organization level and the three modules; the
+independent security assessment covers the organization scope, `credential-broker` and
+`pseudonymization`, and has no open high-severity finding; the restore drill and the upgrade test
+include the data of the two new modules; what R5 deprecated is removed.
 
 ## 8. Reference integration scenario
 
@@ -531,7 +638,13 @@ answer to "what may this user do" (AZ-11), so that an interface can be built on 
 level above it (ORG-01 to ORG-28), reworks the identity requirements that assumed two levels (IAM-02, IAM-04, IAM-07,
 IAM-08, IAM-10), the limits, the usage and audit readers (LIM-04, USE-06, USE-07, AUD-05), the vault (VLT-09) and
 the cells (OPS-06, OPS-07), and moves more providers out of the plan to 1.0 (CAT-02 tier 2, CAT-03, CAT-07, GW-15:
-unscheduled). Hardening becomes R6.
+unscheduled). Hardening moves after organizations.
+
+**Kernel and modules.** The gateway was the whole product. Version 0.5 of this document makes it the first module,
+`llm-gateway`, on a security kernel (KRN-01 to KRN-11, R5 with the organizations), and adds two modules on the same
+kernel: the credential broker (BRK-01 to BRK-09, R6) and pseudonymization (PSN-01 to PSN-11, R7), with use cases
+UC-21 to UC-25. Principles 5, 8 and 12 and the non-goals state the two exceptions the new modules bring. Hardening
+becomes R8; IAM-17, GW-17, SEC-09 and the removal of ORG-28 move with it.
 
 **Rescoped.** The fifteen named providers became three tiers by API family (CAT-02): supporting
 the OpenAI wire protocol covers most of the list with one adapter. The unified OpenAI-compatible

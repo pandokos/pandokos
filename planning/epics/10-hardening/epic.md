@@ -3,7 +3,7 @@ id: EPIC-10
 title: Hardening
 status: todo
 release: v1.0
-depends_on: [EPIC-8, EPIC-13]
+depends_on: [EPIC-8, EPIC-13, EPIC-15, EPIC-16]
 ---
 
 # Epic 10 — Hardening
@@ -13,7 +13,14 @@ depends_on: [EPIC-8, EPIC-13]
 Version 1.0: measured, reviewed, recoverable, with a stable upgrade policy. Hardening comes after the
 organizations of epic 13 on purpose: the load tests, the failure injection and the independent security
 assessment cover the organization level (the organization scope, the per-organization counters, the
-key-encryption key of each organization), and the release removes what epic 13 deprecated.
+key-encryption key of each organization), and the release removes what epic 13 deprecated. It also
+comes after the two modules of epics 15 and 16 on purpose: the independent security assessment, the
+threat model, the fuzzing targets, the restore drill and the upgrade test cover `credential-broker` and
+`pseudonymization` as well as `llm-gateway` and the kernel
+([kernel and modules proposal](../../proposals/kernel-and-modules-high-level-design.md), section 11.5).
+
+The sprints below were planned before the two modules. Their number is re-estimated when epic 16 is
+designed; the content listed here is the minimum.
 
 ## Sprints
 
@@ -23,7 +30,10 @@ key-encryption key of each organization), and the release removes what epic 13 d
 - Measurement against the targets of GW-17: added latency, concurrent streams, memory. Profiling
   and fixes; revision of the targets where the evidence says so.
 - Failure injection for PostgreSQL, Valkey, the key provider, the identity provider, the collector
-  and the provider; behaviour checked against the documented table.
+  and the provider, and for the external API of a brokered call; behaviour checked against the
+  documented table.
+- The cost of pseudonymization in a model call (one vault query per request, the restoration of
+  streamed answers) measured with the rest.
 - Published benchmark method and figures.
 
 Requirements: GW-17, OPS-11 (tested), both at the organization level too.
@@ -40,25 +50,35 @@ Requirements: GW-17, OPS-11 (tested), both at the organization level too.
   forbidden for every class of endpoint, instead of listing metadata addresses one by one; the signature of the
   release tag, if the workflow does not verify it by then; and, with the pending-password gap below, the open
   items of the record.
+- The scope of the assessment includes `credential-broker` (connections, presentation schemes, the egress
+  of tenant-chosen addresses) and `pseudonymization` (the token vault, the restore permission, detection,
+  restoration of streamed answers), and the kernel boundary itself (the import rule, key domains).
+- The threat model extended to the two modules and reviewed against the code; fuzzing targets for the
+  brokered call (requests and presentation schemes) and for pseudonymization (detection, the restoration
+  of tokens split across stream events).
 - Optional check of authentication-strength claims on sensitive operations.
 - Carried forward from sprint 4.3: a membership or role gained while a platform-issued password
   (`resetUserPassword` or `createUser`) is still pending, until changed or expired, is not checked.
   Close it, for example by refusing or invalidating a pending platform-issued password when a
   membership or role is added.
 
-Requirements: SEC-09, IAM-17.
+Requirements: SEC-09, IAM-17; SEC-05 (reviewed again, the two modules included).
 
 ### 10.3 Documentation and 1.0
 
-- The restore drill and the upgrade test of sprint 12.3, repeated on the release candidate.
+- The restore drill and the upgrade test of sprint 12.3, repeated on the release candidate, with the data
+  of `credential-broker` and `pseudonymization` (connections and their credentials, the token vault)
+  restored and upgraded.
 - Complete documentation: installation, operations, security, API reference, integration guide.
+- The presentation of Pandokos in the README and the documentation index is rewritten for 1.0: the
+  security boundary, the kernel and its three modules (proposal §3.1).
 - Removal of what v0.5 deprecated (`tenancy.pinned_tenant`, platform issuers that map into several
   organizations, identities mapped in several tenants), with the upgrade notes.
 - Release 1.0.
 
 Requirements: OPS-10 (tested, repeated), OPS-13 (in force), ORG-28 (removal).
 
-Exit for the epic: the acceptance criteria of R6 in the requirements.
+Exit for the epic: the acceptance criteria of R8 in the requirements.
 
 ## Risks
 
