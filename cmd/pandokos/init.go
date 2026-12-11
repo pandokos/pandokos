@@ -12,13 +12,13 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/account"
-	"github.com/pandokos/pandokos/internal/admin"
 	"github.com/pandokos/pandokos/internal/config"
-	"github.com/pandokos/pandokos/internal/password"
-	"github.com/pandokos/pandokos/internal/secret"
-	"github.com/pandokos/pandokos/internal/store"
-	"github.com/pandokos/pandokos/internal/store/migrations"
+	"github.com/pandokos/pandokos/internal/kernel/account"
+	"github.com/pandokos/pandokos/internal/kernel/admin"
+	"github.com/pandokos/pandokos/internal/kernel/password"
+	"github.com/pandokos/pandokos/internal/kernel/secret"
+	"github.com/pandokos/pandokos/internal/kernel/store"
+	"github.com/pandokos/pandokos/internal/kernel/store/migrations"
 )
 
 // reUsername is the form of a username (the check of the table local_account).

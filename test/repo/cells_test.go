@@ -11,13 +11,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pandokos/pandokos/internal/tenantmove"
+	"github.com/pandokos/pandokos/internal/kernel/tenantmove"
 )
 
 const (
 	cellsGuide    = "docs/operations/cells.md"
 	moveGuide     = "docs/operations/tenant-move.md"
-	inventoryFile = "internal/tenantmove/inventory.go"
+	inventoryFile = "internal/kernel/tenantmove/inventory.go"
 	bridgeDir     = "deploy/compose/bridge"
 )
 
@@ -108,7 +108,7 @@ func TestCellsGuide(t *testing.T) {
 }
 
 // TestMoveGuideInventory is T-R118: the table of the move guide that says what moves, in the order of the import, is
-// the inventory of internal/tenantmove, table by table, class by class, and the guide says which tables are
+// the inventory of internal/kernel/tenantmove, table by table, class by class, and the guide says which tables are
 // rebuilt and which stay with the cell.
 func TestMoveGuideInventory(t *testing.T) {
 	guide := read(t, moveGuide)
@@ -117,7 +117,7 @@ func TestMoveGuideInventory(t *testing.T) {
 		t.Fatalf("%s has no table whose header starts with | Table | Class |", moveGuide)
 	}
 	if len(tenantmove.Inventory) == 0 {
-		t.Fatal("the inventory of internal/tenantmove is empty")
+		t.Fatal("the inventory of internal/kernel/tenantmove is empty")
 	}
 	if len(rows) != len(tenantmove.Inventory) {
 		t.Errorf("the guide's table has %d rows, the inventory %d tables", len(rows), len(tenantmove.Inventory))
@@ -140,13 +140,13 @@ func TestMoveGuideInventory(t *testing.T) {
 }
 
 // TestRowRemovalOnlyInTenantMove is T-R119 (sprint 8.3, D-9): outside the code sqlc generates, a Go string that holds
-// "DELETE FROM pandokos.", "COPY " or "session_replication_role" is a constant of internal/tenantmove/inventory.go
-// (or of the file that sets the session); internal/tenantmove imports no HTTP server package and only cmd/pandokos
+// "DELETE FROM pandokos.", "COPY " or "session_replication_role" is a constant of internal/kernel/tenantmove/inventory.go
+// (or of the file that sets the session); internal/kernel/tenantmove imports no HTTP server package and only cmd/pandokos
 // imports it.
 func TestRowRemovalOnlyInTenantMove(t *testing.T) {
 	banned := []string{"DELETE FROM pandokos.", "COPY ", "session_replication_role"}
 	for _, rel := range rootGoFiles(t) {
-		if strings.HasSuffix(rel, "_test.go") || strings.HasPrefix(rel, "internal/store/queries/") || strings.HasPrefix(rel, "test/") {
+		if strings.HasSuffix(rel, "_test.go") || strings.HasPrefix(rel, "internal/kernel/store/queries/") || strings.HasPrefix(rel, "test/") {
 			continue
 		}
 		file, err := parser.ParseFile(token.NewFileSet(), filepath.Join(root(t), rel), nil, parser.SkipObjectResolution)
@@ -185,8 +185,8 @@ func TestRowRemovalOnlyInTenantMove(t *testing.T) {
 		}
 	}
 
-	serverPackages := []string{`"net/http"`, `"github.com/pandokos/pandokos/internal/server"`, `"github.com/pandokos/pandokos/internal/admin"`,
-		`"github.com/pandokos/pandokos/internal/gateway"`, `"github.com/pandokos/pandokos/internal/adminapi"`}
+	serverPackages := []string{`"net/http"`, `"github.com/pandokos/pandokos/internal/server"`, `"github.com/pandokos/pandokos/internal/kernel/admin"`,
+		`"github.com/pandokos/pandokos/internal/modules/llmgateway/gateway"`, `"github.com/pandokos/pandokos/internal/kernel/adminapi"`}
 	for _, rel := range rootGoFiles(t) {
 		if strings.HasSuffix(rel, "_test.go") {
 			continue
@@ -196,15 +196,15 @@ func TestRowRemovalOnlyInTenantMove(t *testing.T) {
 			t.Fatal(err)
 		}
 		text := string(b)
-		if strings.HasPrefix(rel, "internal/tenantmove/") {
+		if strings.HasPrefix(rel, "internal/kernel/tenantmove/") {
 			for _, p := range serverPackages {
 				if strings.Contains(text, p) {
 					t.Errorf("%s imports %s: the move is a command line tool, not a server", rel, p)
 				}
 			}
 		}
-		if strings.Contains(text, `"github.com/pandokos/pandokos/internal/tenantmove"`) && !strings.HasPrefix(rel, "cmd/pandokos/") && !strings.HasPrefix(rel, "internal/tenantmove/") {
-			t.Errorf("%s imports internal/tenantmove: only cmd/pandokos may", rel)
+		if strings.Contains(text, `"github.com/pandokos/pandokos/internal/kernel/tenantmove"`) && !strings.HasPrefix(rel, "cmd/pandokos/") && !strings.HasPrefix(rel, "internal/kernel/tenantmove/") {
+			t.Errorf("%s imports internal/kernel/tenantmove: only cmd/pandokos may", rel)
 		}
 	}
 }

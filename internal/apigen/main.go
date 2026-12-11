@@ -1,9 +1,9 @@
-// Command apigen generates internal/adminapi from the OpenAPI document of the administration
+// Command apigen generates internal/kernel/adminapi from the OpenAPI document of the administration
 // API. It accepts a deliberate subset of OpenAPI 3.1 and fails on anything else, so that the
 // document cannot say something the generated code does not enforce. The output imports only
 // the standard library.
 //
-// Usage: go run ./internal/apigen -spec api/openapi/admin.v1.yaml -out internal/adminapi/adminapi.gen.go
+// Usage: go run ./internal/apigen -spec api/openapi/admin.v1.yaml -out internal/kernel/adminapi/adminapi.gen.go
 package main
 
 import (
@@ -205,7 +205,7 @@ type generator struct {
 
 func main() {
 	spec := flag.String("spec", "api/openapi/admin.v1.yaml", "OpenAPI document")
-	out := flag.String("out", "internal/adminapi/adminapi.gen.go", "output file")
+	out := flag.String("out", "internal/kernel/adminapi/adminapi.gen.go", "output file")
 	schemaOut := flag.String("export-schema", "", "also write the JSON Schema of the tenant data export to this file")
 	flag.Parse()
 	src, err := generate(*spec)

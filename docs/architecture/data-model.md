@@ -375,7 +375,7 @@ per chain, the previous hash and its own hash, under a lock of the chain's head 
 tenant, `platform_audit_chain`: last `seq` and `hash`, and the anchor). A row that is not inserted leaves
 the head as it was, so numbers are consecutive in commit order. The hash is SHA-256 over a length-prefixed
 canonical encoding of the row (version 1) and the digest of its detail; it is defined in SQL and in Go
-(`internal/auditchain`) and verified client-side by `pandokos audit verify`. Rows that existed before
+(`internal/kernel/auditchain`) and verified client-side by `pandokos audit verify`. Rows that existed before
 migration 0015 were sealed once by it. The admin role reads the logs (`audit:read`,
 `platform_audit:read`); the details of price actions are withheld, with their digest, from a reader
 without `price_list:read`.
@@ -499,7 +499,7 @@ They are columns of `trusted_issuer` and `platform_issuer`, so the tables keep t
 `usage_record.certificate_bound` is a nullable boolean: whether the token that authenticated the request was bound.
 Client certificates are not stored anywhere ([ADR 0087](../adr/0087-certificate-bound-tokens-and-certificate-authorities-per-issuer.md)).
 A pinned cell asks the database for `cell_other_tenants(pin)`, which counts every tenant
-but the pinned one in any state; a move of a tenant copies the inventory of `internal/tenantmove` (records, state,
+but the pinned one in any state; a move of a tenant copies the inventory of `internal/kernel/tenantmove` (records, state,
 dependencies; the directories are rebuilt and the cell's own tables stay), see the [move guide](../operations/tenant-move.md)
 and [ADR 0085](../adr/0085-moving-a-tenant-between-cells.md).
 

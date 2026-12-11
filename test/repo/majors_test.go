@@ -218,11 +218,11 @@ func startsWith(job workflowJob, script, variable, value string) bool {
 	return false
 }
 
-// goTestCore is the command of the jobs test, majors and suite: every package but internal/limits, which
+// goTestCore is the command of the jobs test, majors and suite: every package but internal/modules/llmgateway/limits, which
 // goTestLimits runs on its own (its property tests alone take from 12 to 30 minutes with the race detector).
 const (
-	goTestCore   = "go test -race -count=1 -timeout 30m $(go list ./... | grep -vx github.com/pandokos/pandokos/internal/limits)"
-	goTestLimits = "go test -race -count=1 -timeout 45m ./internal/limits/"
+	goTestCore   = "go test -race -count=1 -timeout 30m $(go list ./... | grep -vx github.com/pandokos/pandokos/internal/modules/llmgateway/limits)"
+	goTestLimits = "go test -race -count=1 -timeout 45m ./internal/modules/llmgateway/limits/"
 )
 
 // runs reports whether a step of the job runs exactly the command.
@@ -517,7 +517,7 @@ func TestSupportedMajors(t *testing.T) {
 		}
 	})
 
-	t.Run("internal/limits runs in jobs of its own, on the same legs", func(t *testing.T) {
+	t.Run("internal/modules/llmgateway/limits runs in jobs of its own, on the same legs", func(t *testing.T) {
 		for _, pair := range []struct {
 			file, main, own string
 			jobs            map[string]workflowJob

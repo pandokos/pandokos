@@ -11,8 +11,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/pandokos/pandokos/internal/store"
-	"github.com/pandokos/pandokos/internal/tenant"
+	"github.com/pandokos/pandokos/internal/kernel/store"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 )
 
 // The seeds below write the subjects and the catalogue entries that a limit rule names, as the

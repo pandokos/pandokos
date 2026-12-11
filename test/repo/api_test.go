@@ -16,10 +16,10 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/pandokos/pandokos/internal/adminapi"
-	"github.com/pandokos/pandokos/internal/authn"
-	"github.com/pandokos/pandokos/internal/authz"
 	"github.com/pandokos/pandokos/internal/config"
+	"github.com/pandokos/pandokos/internal/kernel/adminapi"
+	"github.com/pandokos/pandokos/internal/kernel/authn"
+	"github.com/pandokos/pandokos/internal/kernel/authz"
 )
 
 // sqlMethods are the methods whose second argument is SQL text.
@@ -30,9 +30,9 @@ var sqlMethods = map[string]bool{"Exec": true, "Query": true, "QueryRow": true, 
 type sqlException struct{ file, arg, reason string }
 
 var sqlExceptions = []sqlException{
-	{"internal/store/tx.go", "sql", "Tx passes the statement of its caller through; the call sites are checked, and only the store holds a Tx"},
-	{"internal/store/migrate/apply.go", "m.SQL", "the migrator executes the content of a migration file: a build input, not a built string"},
-	{"internal/store/migrate/apply.go", `"SET LOCAL ROLE " + pgx.Identifier{OwnerRole}.Sanitize()`, "a fixed role name, quoted as an identifier by the driver"},
+	{"internal/kernel/store/tx.go", "sql", "Tx passes the statement of its caller through; the call sites are checked, and only the store holds a Tx"},
+	{"internal/kernel/store/migrate/apply.go", "m.SQL", "the migrator executes the content of a migration file: a build input, not a built string"},
+	{"internal/kernel/store/migrate/apply.go", `"SET LOCAL ROLE " + pgx.Identifier{OwnerRole}.Sanitize()`, "a fixed role name, quoted as an identifier by the driver"},
 }
 
 // sqlViolations returns one message per call in src whose SQL argument is not a string literal
@@ -215,11 +215,11 @@ func f(c C, id string) { c.Run(ctx, "a" + id) }`,
 						if !ok || !sqlMethods[sel.Sel.Name] || len(call.Args) < 2 {
 							return true
 						}
-						if strings.HasPrefix(rel, "internal/tenantmove/") {
+						if strings.HasPrefix(rel, "internal/kernel/tenantmove/") {
 							return true // the one named exception (sprint 8.3, D-9): its statements are the constants of inventory.go, which T-R119 holds
 						}
-						if !strings.HasPrefix(rel, "internal/store/") {
-							t.Errorf("%s: %s is called outside internal/store", rel, sel.Sel.Name)
+						if !strings.HasPrefix(rel, "internal/kernel/store/") {
+							t.Errorf("%s: %s is called outside internal/kernel/store", rel, sel.Sel.Name)
 							return true
 						}
 						if literalSQL(call.Args[1], consts) {
@@ -270,27 +270,27 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 		// reaches neither the resolver that adapts the real ones nor the egress guard.
 		// Sprint 3.2 (T-R28): it sees the ledger as gateway.Recorder and takes a trace provider as a
 		// value: neither the ledger nor the telemetry package is below it.
-		"gateway": {"admin", "adminapi", "authn", "cli", "store", "vault", "catalog", "config", "server", "resolver", "egress", "ledger", "telemetry"},
+		"modules/llmgateway/gateway": {"kernel/admin", "kernel/adminapi", "kernel/authn", "cli", "kernel/store", "kernel/vault", "modules/llmgateway/catalog", "config", "server", "modules/llmgateway/resolver", "kernel/egress", "modules/llmgateway/ledger", "telemetry"},
 		// Sprint 3.2: the usage record is a leaf below the gateway and the ledger.
-		"usage":  {"admin", "adminapi", "authn", "authz", "cli", "config", "gateway", "server", "store", "vault", "catalog", "resolver", "egress", "ledger", "telemetry"},
-		"ledger": {"admin", "adminapi", "authn", "authz", "cli", "config", "gateway", "server", "vault", "catalog", "resolver", "egress", "telemetry"},
-		// internal/family itself (the leaf: Usage, error codes) is allowed: the catalogue prices
+		"modules/llmgateway/usage":  {"kernel/admin", "kernel/adminapi", "kernel/authn", "kernel/authz", "cli", "config", "modules/llmgateway/gateway", "server", "kernel/store", "kernel/vault", "modules/llmgateway/catalog", "modules/llmgateway/resolver", "kernel/egress", "modules/llmgateway/ledger", "telemetry"},
+		"modules/llmgateway/ledger": {"kernel/admin", "kernel/adminapi", "kernel/authn", "kernel/authz", "cli", "config", "modules/llmgateway/gateway", "server", "kernel/vault", "modules/llmgateway/catalog", "modules/llmgateway/resolver", "kernel/egress", "telemetry"},
+		// internal/modules/llmgateway/family itself (the leaf: Usage, error codes) is allowed: the catalogue prices
 		// usage (pricing.CostOf takes family.Usage) and the administration plane reaches the
 		// catalogue (sprint 2.2, C8). Its subpackages (the adapters) are not: see below.
-		"admin":    {"gateway", "server", "config"},
-		"cli":      {"store", "admin", "config"},
-		"authz":    {"store", "admin", "gateway", "config", "authn"},
-		"adminapi": {"store", "admin", "gateway", "authn", "authz", "config", "cli"},
+		"kernel/admin":    {"modules/llmgateway/gateway", "server", "config"},
+		"cli":             {"kernel/store", "kernel/admin", "config"},
+		"kernel/authz":    {"kernel/store", "kernel/admin", "modules/llmgateway/gateway", "config", "kernel/authn"},
+		"kernel/adminapi": {"kernel/store", "kernel/admin", "modules/llmgateway/gateway", "kernel/authn", "kernel/authz", "config", "cli"},
 		// T-R20: the vault is below the planes and knows neither of them, nor the server, the CLI
 		// or the configuration.
-		"vault": {"admin", "adminapi", "gateway", "family", "server", "cli", "config"},
-		// Sprint 2.2: internal/catalog may not reach admin, adminapi, gateway, server, cli, config
-		// or the vault; internal/gateway does not reach it until sprint 3.1 gives it an interface.
-		"catalog": {"admin", "adminapi", "gateway", "server", "cli", "config", "vault"},
+		"kernel/vault": {"kernel/admin", "kernel/adminapi", "modules/llmgateway/gateway", "modules/llmgateway/family", "server", "cli", "config"},
+		// Sprint 2.2: internal/modules/llmgateway/catalog may not reach admin, adminapi, gateway, server, cli, config
+		// or the vault; internal/modules/llmgateway/gateway does not reach it until sprint 3.1 gives it an interface.
+		"modules/llmgateway/catalog": {"kernel/admin", "kernel/adminapi", "modules/llmgateway/gateway", "server", "cli", "config", "kernel/vault"},
 		// Sprint 3.1: the egress guard and the resolver are below the server and the planes' entry
 		// points; the guard is a leaf (below), the resolver is wiring (also below).
-		"egress":   {"admin", "adminapi", "authn", "authz", "cli", "config", "gateway", "server", "store", "vault", "catalog", "family", "resolver"},
-		"resolver": {"admin", "adminapi", "cli", "config", "server"},
+		"kernel/egress":               {"kernel/admin", "kernel/adminapi", "kernel/authn", "kernel/authz", "cli", "config", "modules/llmgateway/gateway", "server", "kernel/store", "kernel/vault", "modules/llmgateway/catalog", "modules/llmgateway/family", "modules/llmgateway/resolver"},
+		"modules/llmgateway/resolver": {"kernel/admin", "kernel/adminapi", "cli", "config", "server"},
 	}
 	for pkg, banned := range rules {
 		deps := internalDeps(t, pkg)
@@ -302,30 +302,30 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 			}
 		}
 	}
-	// The administration plane may reach the leaf internal/family, never an adapter below it.
-	for _, d := range internalDeps(t, "admin") {
-		if strings.HasPrefix(d, mod+"family/") {
-			t.Errorf("internal/admin reaches the adapter %s", d)
+	// The administration plane may reach the leaf internal/modules/llmgateway/family, never an adapter below it.
+	for _, d := range internalDeps(t, "kernel/admin") {
+		if strings.HasPrefix(d, mod+"modules/llmgateway/family/") {
+			t.Errorf("internal/kernel/admin reaches the adapter %s", d)
 		}
 	}
 	// The generated client and router use the standard library only.
-	for _, d := range internalDeps(t, "adminapi") {
+	for _, d := range internalDeps(t, "kernel/adminapi") {
 		first, _, _ := strings.Cut(d, "/")
-		if strings.Contains(first, ".") && d != mod+"adminapi" {
-			t.Errorf("internal/adminapi reaches %s, which is not the standard library", d)
+		if strings.Contains(first, ".") && d != mod+"kernel/adminapi" {
+			t.Errorf("internal/kernel/adminapi reaches %s, which is not the standard library", d)
 		}
 	}
-	// The vault imports authz, secret, store, store/queries, tenant and the standard library, and
-	// nothing else of the product; internal/admin may import the vault.
+	// The vault imports secret, store, store/queries, tenant and the standard library, and
+	// nothing else of the product; internal/kernel/admin may import the vault.
 	t.Run("what the vault imports", func(t *testing.T) {
-		cmd := exec.Command("go", "list", "-f", `{{join .Imports "\n"}}`, "./internal/vault")
+		cmd := exec.Command("go", "list", "-f", `{{join .Imports "\n"}}`, "./internal/kernel/vault")
 		cmd.Dir = root(t)
 		out, err := cmd.Output()
 		if err != nil {
-			t.Fatalf("go list ./internal/vault: %v", err)
+			t.Fatalf("go list ./internal/kernel/vault: %v", err)
 		}
 		allowed := map[string]bool{}
-		for _, a := range []string{"authz", "secret", "store", "store/queries", "tenant"} {
+		for _, a := range []string{"kernel/secret", "kernel/store", "kernel/store/queries", "kernel/tenant"} {
 			allowed[mod+a] = true
 		}
 		n := 0
@@ -335,33 +335,33 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 			case strings.HasPrefix(imp, mod):
 				n++
 				if !allowed[imp] {
-					t.Errorf("internal/vault imports %s", imp)
+					t.Errorf("internal/kernel/vault imports %s", imp)
 				}
 			case strings.Contains(first, "."):
-				t.Errorf("internal/vault imports %s, which is not the standard library or the product", imp)
+				t.Errorf("internal/kernel/vault imports %s, which is not the standard library or the product", imp)
 			}
 		}
 		if n == 0 {
-			t.Error("internal/vault imports nothing of the product: the test would prove nothing")
+			t.Error("internal/kernel/vault imports nothing of the product: the test would prove nothing")
 		}
 		found := false
-		for _, d := range internalDeps(t, "admin") {
-			found = found || d == mod+"vault"
+		for _, d := range internalDeps(t, "kernel/admin") {
+			found = found || d == mod+"kernel/vault"
 		}
 		if !found {
-			t.Error("internal/admin does not reach internal/vault")
+			t.Error("internal/kernel/admin does not reach internal/kernel/vault")
 		}
 	})
-	// Sprint 2.2: what internal/catalog imports of the product, and that the administration plane uses it.
+	// Sprint 2.2: what internal/modules/llmgateway/catalog imports of the product, and that the administration plane uses it.
 	t.Run("what the catalogue imports", func(t *testing.T) {
-		cmd := exec.Command("go", "list", "-f", `{{join .Imports "\n"}}`, "./internal/catalog")
+		cmd := exec.Command("go", "list", "-f", `{{join .Imports "\n"}}`, "./internal/modules/llmgateway/catalog")
 		cmd.Dir = root(t)
 		out, err := cmd.Output()
 		if err != nil {
-			t.Fatalf("go list ./internal/catalog: %v", err)
+			t.Fatalf("go list ./internal/modules/llmgateway/catalog: %v", err)
 		}
 		allowed := map[string]bool{}
-		for _, a := range []string{"authz", "audit", "pricing", "pricing/genaiprices", "store", "store/queries", "tenant", "telemetry", "buildinfo"} {
+		for _, a := range []string{"kernel/authz", "kernel/audit", "modules/llmgateway/pricing", "modules/llmgateway/pricing/genaiprices", "kernel/store", "kernel/store/queries", "kernel/tenant", "telemetry", "buildinfo"} {
 			allowed[mod+a] = true
 		}
 		n := 0
@@ -371,48 +371,48 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 			case strings.HasPrefix(imp, mod):
 				n++
 				if !allowed[imp] {
-					t.Errorf("internal/catalog imports %s", imp)
+					t.Errorf("internal/modules/llmgateway/catalog imports %s", imp)
 				}
 			case strings.Contains(first, "."):
-				t.Errorf("internal/catalog imports %s, which is not the standard library or the product", imp)
+				t.Errorf("internal/modules/llmgateway/catalog imports %s, which is not the standard library or the product", imp)
 			}
 		}
 		if n == 0 {
-			t.Error("internal/catalog imports nothing of the product: the test would prove nothing")
+			t.Error("internal/modules/llmgateway/catalog imports nothing of the product: the test would prove nothing")
 		}
-		for _, want := range []string{"catalog", "pricing"} {
+		for _, want := range []string{"modules/llmgateway/catalog", "modules/llmgateway/pricing"} {
 			found := false
-			for _, d := range internalDeps(t, "admin") {
+			for _, d := range internalDeps(t, "kernel/admin") {
 				found = found || d == mod+want
 			}
 			if !found {
-				t.Errorf("internal/admin does not reach internal/%s", want)
+				t.Errorf("internal/kernel/admin does not reach internal/%s", want)
 			}
 		}
-		for _, d := range internalDeps(t, "gateway") {
-			if d == mod+"catalog" || d == mod+"pricing/genaiprices" {
-				t.Errorf("internal/gateway reaches %s", d)
+		for _, d := range internalDeps(t, "modules/llmgateway/gateway") {
+			if d == mod+"modules/llmgateway/catalog" || d == mod+"modules/llmgateway/pricing/genaiprices" {
+				t.Errorf("internal/modules/llmgateway/gateway reaches %s", d)
 			}
 		}
 	})
-	// Sprint 3.1 (T-R25): internal/egress imports the standard library only.
+	// Sprint 3.1 (T-R25): internal/kernel/egress imports the standard library only.
 	t.Run("what egress imports", func(t *testing.T) {
-		cmd := exec.Command("go", "list", "-f", `{{join .Imports "\n"}}`, "./internal/egress")
+		cmd := exec.Command("go", "list", "-f", `{{join .Imports "\n"}}`, "./internal/kernel/egress")
 		cmd.Dir = root(t)
 		out, err := cmd.Output()
 		if err != nil {
-			t.Fatalf("go list ./internal/egress: %v", err)
+			t.Fatalf("go list ./internal/kernel/egress: %v", err)
 		}
 		n := 0
 		for _, imp := range strings.Fields(string(out)) {
 			n++
 			first, _, _ := strings.Cut(imp, "/")
 			if strings.Contains(first, ".") {
-				t.Errorf("internal/egress imports %s, which is not the standard library", imp)
+				t.Errorf("internal/kernel/egress imports %s, which is not the standard library", imp)
 			}
 		}
 		if n == 0 {
-			t.Error("internal/egress imports nothing: the test would prove nothing")
+			t.Error("internal/kernel/egress imports nothing: the test would prove nothing")
 		}
 	})
 	// Sprint 3.1 (T-R25): the resolver is reached by cmd/pandokos only (and by tests).
@@ -431,24 +431,24 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 			}
 			pkg := fields[0]
 			for _, imp := range fields[1:] {
-				if imp != mod+"resolver" {
+				if imp != mod+"modules/llmgateway/resolver" {
 					continue
 				}
 				importers++
 				if pkg != "github.com/pandokos/pandokos/cmd/pandokos" {
-					t.Errorf("%s imports internal/resolver: only cmd/pandokos may", pkg)
+					t.Errorf("%s imports internal/modules/llmgateway/resolver: only cmd/pandokos may", pkg)
 				}
 			}
 		}
 		if importers != 1 {
-			t.Errorf("%d packages import internal/resolver, want exactly cmd/pandokos", importers)
+			t.Errorf("%d packages import internal/modules/llmgateway/resolver, want exactly cmd/pandokos", importers)
 		}
 	})
-	// internal/authz and internal/requestid know only the tenant package.
-	for _, pkg := range []string{"authz", "requestid"} {
+	// internal/kernel/authz and internal/requestid know only the tenant package.
+	for _, pkg := range []string{"kernel/authz", "requestid"} {
 		for _, d := range internalDeps(t, pkg) {
 			first, _, _ := strings.Cut(d, "/")
-			if strings.Contains(first, ".") && d != mod+pkg && d != mod+"tenant" {
+			if strings.Contains(first, ".") && d != mod+pkg && d != mod+"kernel/tenant" {
 				t.Errorf("internal/%s reaches %s", pkg, d)
 			}
 		}
@@ -785,7 +785,7 @@ func TestSecretScanning(t *testing.T) {
 	}
 }
 
-// TestCryptographyInOnePlace is T-R21: only internal/vault imports crypto/aes, crypto/cipher and
+// TestCryptographyInOnePlace is T-R21: only internal/kernel/vault imports crypto/aes, crypto/cipher and
 // crypto/hkdf, and no package imports a cryptography module that is not the standard library.
 func TestCryptographyInOnePlace(t *testing.T) {
 	only := map[string]bool{"crypto/aes": true, "crypto/cipher": true, "crypto/hkdf": true}
@@ -812,20 +812,20 @@ func TestCryptographyInOnePlace(t *testing.T) {
 			return err
 		}
 		files++
-		inVault := strings.HasPrefix(rel, "internal/vault/")
+		inVault := strings.HasPrefix(rel, "internal/kernel/vault/")
 		for _, imp := range f.Imports {
 			p := strings.Trim(imp.Path.Value, `"`)
 			if only[p] {
 				if inVault {
 					seen[p] = !strings.HasSuffix(rel, "_test.go") || seen[p] // the product, not its tests, must use it
 				} else {
-					t.Errorf("%s imports %s: sealing, unsealing and key derivation live in internal/vault only", rel, p)
+					t.Errorf("%s imports %s: sealing, unsealing and key derivation live in internal/kernel/vault only", rel, p)
 				}
 			}
 			first, _, _ := strings.Cut(p, "/")
 			if strings.Contains(first, ".") && strings.Contains(p, "crypto") {
-				// Sprint 4.2: Argon2id, in internal/password and nowhere else.
-				if p == "golang.org/x/crypto/argon2" && strings.HasPrefix(rel, "internal/password/") {
+				// Sprint 4.2: Argon2id, in internal/kernel/password and nowhere else.
+				if p == "golang.org/x/crypto/argon2" && strings.HasPrefix(rel, "internal/kernel/password/") {
 					continue
 				}
 				t.Errorf("%s imports %s: a cryptography module outside the standard library", rel, p)
@@ -841,7 +841,7 @@ func TestCryptographyInOnePlace(t *testing.T) {
 	}
 	for p := range only {
 		if !seen[p] {
-			t.Errorf("internal/vault does not import %s: the test would prove nothing", p)
+			t.Errorf("internal/kernel/vault does not import %s: the test would prove nothing", p)
 		}
 	}
 	// The module requires no cryptography module either.
@@ -854,7 +854,7 @@ func TestCryptographyInOnePlace(t *testing.T) {
 	lint := read(t, ".golangci.yml")
 	for p := range only {
 		if !strings.Contains(lint, "pkg: "+p) {
-			t.Errorf(".golangci.yml does not forbid %s outside internal/vault", p)
+			t.Errorf(".golangci.yml does not forbid %s outside internal/kernel/vault", p)
 		}
 	}
 }

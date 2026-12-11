@@ -11,11 +11,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/account"
 	"github.com/pandokos/pandokos/internal/config"
-	"github.com/pandokos/pandokos/internal/secret"
-	"github.com/pandokos/pandokos/internal/store"
-	"github.com/pandokos/pandokos/internal/store/migrations"
+	"github.com/pandokos/pandokos/internal/kernel/account"
+	"github.com/pandokos/pandokos/internal/kernel/secret"
+	"github.com/pandokos/pandokos/internal/kernel/store"
+	"github.com/pandokos/pandokos/internal/kernel/store/migrations"
 )
 
 const userUsage = "usage: pandokos user reset-password USERNAME [--config FILE] [--password-out FILE]\n" +

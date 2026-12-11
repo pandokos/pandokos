@@ -36,7 +36,7 @@ var reHeader = regexp.MustCompile(`^-- pandokos:compatible-from (\d+)$`)
 // compatibleFrom is the K of the header of the migration file with the id, 0 when it has none.
 func compatibleFrom(tb testing.TB, id string) int {
 	tb.Helper()
-	b, err := os.ReadFile(filepath.Join(testutil.RepoRoot(tb), "internal", "store", "migrations", "sql", id+".sql"))
+	b, err := os.ReadFile(filepath.Join(testutil.RepoRoot(tb), "internal", "kernel", "store", "migrations", "sql", id+".sql"))
 	if err != nil {
 		tb.Fatal(err)
 	}

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/adminapi"
+	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/test/fixtures"
 )
 

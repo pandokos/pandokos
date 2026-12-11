@@ -42,7 +42,7 @@ func (c crossing) String() string {
 // (0017_events.sql is the migration 0017_events, version 17).
 func treeMigrations(tb testing.TB) []string {
 	tb.Helper()
-	entries, err := os.ReadDir(filepath.Join(testutil.RepoRoot(tb), "internal", "store", "migrations", "sql"))
+	entries, err := os.ReadDir(filepath.Join(testutil.RepoRoot(tb), "internal", "kernel", "store", "migrations", "sql"))
 	if err != nil {
 		tb.Fatal(err)
 	}

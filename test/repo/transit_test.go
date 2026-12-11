@@ -26,9 +26,9 @@ func TestTransitClientDependencies(t *testing.T) {
 		}
 	}
 	var files []string
-	for _, f := range goFiles(t, "internal/vault") {
+	for _, f := range goFiles(t, "internal/kernel/vault") {
 		rel := relPath(t, f)
-		if strings.HasPrefix(rel, "internal/vault/transittest/") {
+		if strings.HasPrefix(rel, "internal/kernel/vault/transittest/") {
 			continue
 		}
 		base := filepath.Base(rel)
@@ -329,18 +329,18 @@ func TestTransitSuitePinned(t *testing.T) {
 
 // TestKeyServiceOneClient is T-R88: the key service is spoken to by one file set.
 func TestKeyServiceOneClient(t *testing.T) {
-	// The header and the paths of the transit API appear in internal/vault only.
+	// The header and the paths of the transit API appear in internal/kernel/vault only.
 	secrets := []string{"X-Vault-Token", "X-Vault-Request", "/encrypt/", "/decrypt/", "lookup-self", "renew-self", "sha2-256"}
 	fset := token.NewFileSet()
 	for _, file := range goFiles(t, "cmd", "internal") {
 		rel := relPath(t, file)
-		if strings.HasPrefix(rel, "internal/vault/") {
+		if strings.HasPrefix(rel, "internal/kernel/vault/") {
 			continue
 		}
 		src := read(t, rel)
 		for _, s := range secrets {
 			if strings.Contains(src, s) {
-				t.Errorf("%s holds %q: only internal/vault speaks the transit API", rel, s)
+				t.Errorf("%s holds %q: only internal/kernel/vault speaks the transit API", rel, s)
 			}
 		}
 		f := parseFile(t, fset, file)
@@ -357,7 +357,7 @@ func TestKeyServiceOneClient(t *testing.T) {
 			case name == "Wrap" && len(c.Args) == 3, name == "Unwrap" && len(c.Args) == 4:
 				if rel != "cmd/pandokos/kek.go" {
 					if _, ok := c.Fun.(*ast.SelectorExpr); ok {
-						t.Errorf("%s: %s wraps or unwraps with a key provider: internal/vault only, with cmd/pandokos/kek.go as the one exception", fset.Position(c.Pos()), rel)
+						t.Errorf("%s: %s wraps or unwraps with a key provider: internal/kernel/vault only, with cmd/pandokos/kek.go as the one exception", fset.Position(c.Pos()), rel)
 					}
 				}
 			}

@@ -47,9 +47,9 @@ func isStd(path string) bool {
 // TestImportsOfThisSprint is T-R35: the layering of the new packages, mirrored by the linter.
 func TestImportsOfThisSprint(t *testing.T) {
 	t.Run("family/sse imports the standard library only", func(t *testing.T) {
-		files := nonTestGoFiles(t, []string{"internal/family/sse"})
+		files := nonTestGoFiles(t, []string{"internal/modules/llmgateway/family/sse"})
 		if len(files) == 0 {
-			t.Fatal("no file in internal/family/sse")
+			t.Fatal("no file in internal/modules/llmgateway/family/sse")
 		}
 		for _, rel := range files {
 			paths, _, _ := importsAndNames(t, rel)
@@ -61,14 +61,14 @@ func TestImportsOfThisSprint(t *testing.T) {
 		}
 	})
 	t.Run("family/anthropic imports the standard library, family and family/sse", func(t *testing.T) {
-		files := nonTestGoFiles(t, []string{"internal/family/anthropic"})
+		files := nonTestGoFiles(t, []string{"internal/modules/llmgateway/family/anthropic"})
 		if len(files) < 7 {
-			t.Fatalf("%d files in internal/family/anthropic", len(files))
+			t.Fatalf("%d files in internal/modules/llmgateway/family/anthropic", len(files))
 		}
 		for _, rel := range files {
 			paths, _, _ := importsAndNames(t, rel)
 			for _, p := range paths {
-				if !isStd(p) && p != modulePath+"/internal/family" && p != modulePath+"/internal/family/sse" {
+				if !isStd(p) && p != modulePath+"/internal/modules/llmgateway/family" && p != modulePath+"/internal/modules/llmgateway/family/sse" {
 					t.Errorf("%s imports %s", rel, p)
 				}
 			}
@@ -76,13 +76,13 @@ func TestImportsOfThisSprint(t *testing.T) {
 	})
 	t.Run("the gateway imports family packages in families.go only", func(t *testing.T) {
 		families := 0
-		for _, rel := range nonTestGoFiles(t, []string{"internal/gateway"}) {
+		for _, rel := range nonTestGoFiles(t, []string{"internal/modules/llmgateway/gateway"}) {
 			paths, _, _ := importsAndNames(t, rel)
 			for _, p := range paths {
-				if strings.HasPrefix(p, modulePath+"/internal/family/") && filepath.Base(rel) != "families.go" {
+				if strings.HasPrefix(p, modulePath+"/internal/modules/llmgateway/family/") && filepath.Base(rel) != "families.go" {
 					t.Errorf("%s imports %s: the adapters are named in families.go only", rel, p)
 				}
-				if strings.HasPrefix(p, modulePath+"/internal/family/") {
+				if strings.HasPrefix(p, modulePath+"/internal/modules/llmgateway/family/") {
 					families++
 				}
 			}
@@ -91,15 +91,15 @@ func TestImportsOfThisSprint(t *testing.T) {
 			t.Errorf("families.go imports %d family packages, want openai and anthropic", families)
 		}
 	})
-	t.Run("internal/admin imports neither the gateway nor the resolver and never names vault.Opener", func(t *testing.T) {
-		files := nonTestGoFiles(t, []string{"internal/admin"})
+	t.Run("internal/kernel/admin imports neither the gateway nor the resolver and never names credentials.Opener", func(t *testing.T) {
+		files := nonTestGoFiles(t, []string{"internal/kernel/admin"})
 		if len(files) < 20 {
-			t.Fatalf("%d files in internal/admin", len(files))
+			t.Fatalf("%d files in internal/kernel/admin", len(files))
 		}
 		for _, rel := range files {
 			paths, names, _ := importsAndNames(t, rel)
 			for _, p := range paths {
-				if p == modulePath+"/internal/gateway" || p == modulePath+"/internal/resolver" {
+				if p == modulePath+"/internal/modules/llmgateway/gateway" || p == modulePath+"/internal/modules/llmgateway/resolver" {
 					t.Errorf("%s imports %s", rel, p)
 				}
 			}
@@ -110,8 +110,8 @@ func TestImportsOfThisSprint(t *testing.T) {
 			}
 			ast.Inspect(full, func(n ast.Node) bool {
 				if sel, ok := n.(*ast.SelectorExpr); ok {
-					if id, ok := sel.X.(*ast.Ident); ok && names[id.Name] == modulePath+"/internal/vault" && sel.Sel.Name == "Opener" {
-						t.Errorf("%s refers to vault.Opener: the admin plane never opens a credential", rel)
+					if id, ok := sel.X.(*ast.Ident); ok && names[id.Name] == modulePath+"/internal/modules/llmgateway/credentials" && (sel.Sel.Name == "Opener" || sel.Sel.Name == "NewOpener" || sel.Sel.Name == "OpenerOptions") {
+						t.Errorf("%s refers to credentials.%s: the admin plane never opens a credential", rel, sel.Sel.Name)
 					}
 				}
 				return true
@@ -120,12 +120,12 @@ func TestImportsOfThisSprint(t *testing.T) {
 	})
 }
 
-// TestJOSEImports is T-R36: the JOSE library of sprint 4.1 is imported only by internal/authn,
-// internal/jwks and test/fakeidp, only through its root package, and the root module requires it
+// TestJOSEImports is T-R36: the JOSE library of sprint 4.1 is imported only by internal/kernel/authn,
+// internal/kernel/jwks and test/fakeidp, only through its root package, and the root module requires it
 // directly, with nothing else new.
 func TestJOSEImports(t *testing.T) {
 	const jose = "github.com/go-jose/go-jose/v4"
-	allowed := []string{"internal/authn/", "internal/jwks/", "test/fakeidp/"}
+	allowed := []string{"internal/kernel/authn/", "internal/kernel/jwks/", "test/fakeidp/"}
 	importers := map[string]bool{}
 	err := filepath.WalkDir(root(t), func(path string, e fs.DirEntry, err error) error {
 		if err != nil {

@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/adminapi"
-	"github.com/pandokos/pandokos/internal/auditchain"
+	"github.com/pandokos/pandokos/internal/kernel/adminapi"
+	"github.com/pandokos/pandokos/internal/kernel/auditchain"
 )
 
 func init() {

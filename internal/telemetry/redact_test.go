@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pandokos/pandokos/internal/authn"
-	"github.com/pandokos/pandokos/internal/session"
+	"github.com/pandokos/pandokos/internal/kernel/authn"
+	"github.com/pandokos/pandokos/internal/kernel/session"
 	"github.com/pandokos/pandokos/internal/telemetry"
 	"github.com/pandokos/pandokos/test/fakeidp"
 	"github.com/pandokos/pandokos/test/testutil"

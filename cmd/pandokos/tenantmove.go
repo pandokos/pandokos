@@ -14,9 +14,9 @@ import (
 
 	"github.com/pandokos/pandokos/internal/buildinfo"
 	"github.com/pandokos/pandokos/internal/config"
-	"github.com/pandokos/pandokos/internal/secret"
-	"github.com/pandokos/pandokos/internal/tenant"
-	"github.com/pandokos/pandokos/internal/tenantmove"
+	"github.com/pandokos/pandokos/internal/kernel/secret"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/kernel/tenantmove"
 )
 
 // The exit codes of tenant-move (sprint 8.3, section 5.6).

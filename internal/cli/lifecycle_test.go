@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/adminapi"
-	"github.com/pandokos/pandokos/internal/auditchain"
-	"github.com/pandokos/pandokos/internal/tenantexport"
+	"github.com/pandokos/pandokos/internal/kernel/adminapi"
+	"github.com/pandokos/pandokos/internal/kernel/auditchain"
+	"github.com/pandokos/pandokos/internal/kernel/tenantexport"
 )
 
 func (f *fakeAPI) RequestTenantDeletion(_ context.Context, in adminapi.RequestTenantDeletionInput) (*adminapi.TenantDeletion, error) {

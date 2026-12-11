@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/password"
-	"github.com/pandokos/pandokos/internal/secret"
+	"github.com/pandokos/pandokos/internal/kernel/password"
+	"github.com/pandokos/pandokos/internal/kernel/secret"
 	"github.com/pandokos/pandokos/test/dbtest"
 )
 

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/limits"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/limits"
 	"github.com/pandokos/pandokos/test/fakeprovider"
 	"github.com/pandokos/pandokos/test/testutil"
 )

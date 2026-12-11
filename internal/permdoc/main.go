@@ -1,5 +1,5 @@
 // Command permdoc writes the generated part of docs/reference/permissions.md: the permission table
-// and the table of built-in roles, from the catalogue and the roles of internal/authz and from the
+// and the table of built-in roles, from the catalogue and the roles of internal/kernel/authz and from the
 // operations of the administration API (sprint 4.3). The part sits between two markers; text
 // outside them is written by hand.
 package main
@@ -14,8 +14,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/pandokos/pandokos/internal/adminapi"
-	"github.com/pandokos/pandokos/internal/authz"
+	"github.com/pandokos/pandokos/internal/kernel/adminapi"
+	"github.com/pandokos/pandokos/internal/kernel/authz"
 )
 
 const (

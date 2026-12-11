@@ -134,7 +134,7 @@ flowchart TB
   [ADR 0087](../adr/0087-certificate-bound-tokens-and-certificate-authorities-per-issuer.md)). The
   **administration plane** has four authenticators: platform and virtual keys, tokens of trusted
   issuers when `tokens.admin_listener` is on (service accounts only), and, for people, the session
-  cookie (`internal/session`, `internal/account`, `internal/oidc`; the principal of a session is built
+  cookie (`internal/kernel/session`, `internal/kernel/account`, `internal/kernel/oidc`; the principal of a session is built
   for each request from the permission and the tenant of the path,
   [ADR 0056](../adr/0056-users-memberships-and-sessions-as-principals.md)). The gateway uses none of
   the people's packages.
@@ -159,11 +159,11 @@ flowchart TB
   Periods follow each tenant's time zone, and cost is measured in the tenant's active currency with
   its own price list or the catalogue's ([ADR 0053](../adr/0053-tenant-price-lists-and-active-currency.md));
   usage, limit events and price lists are the tenant's alone ([ADR 0054](../adr/0054-usage-data-is-the-tenants.md)).
-- **resolver** (`internal/resolver`) maps the request to a provider endpoint and a credential, both
+- **resolver** (`internal/modules/llmgateway/resolver`) maps the request to a provider endpoint and a credential, both
   taken from the catalogue, never from the request, and records authentication failures
   ([ADR 0037](../adr/0037-request-pipeline-and-resolution.md)).
 - **forwarder** is a streaming reverse proxy with a fixed set of destinations.
-- **egress guard** (`internal/egress`) makes every outbound connection of the server: two transports
+- **egress guard** (`internal/kernel/egress`) makes every outbound connection of the server: two transports
   (public and private endpoints) that classify the address actually dialled, never follow redirects,
   verify certificates and use the configured proxy only
   ([ADR 0038](../adr/0038-egress-guard-upstream-tls-and-proxy.md)).
@@ -174,9 +174,9 @@ flowchart TB
   [ADR 0010](../adr/0010-usage-extraction.md)). As built: `openai` and `anthropic` ([ADR 0041](../adr/0041-anthropic-api-family.md)); a provider that speaks the `openai` wire is configuration ([ADR 0042](../adr/0042-openai-compatible-providers-and-stream-usage-option.md)). The administration API reads usage for the first time: the usage record list and the capability check ([ADR 0043](../adr/0043-tenant-capability-check-and-usage-list.md)).
 - **vault** encrypts and decrypts provider credentials
   ([ADR 0008](../adr/0008-vault-envelope-encryption.md)).
-- **usage** (`internal/usage`) is the record of one request, the identifier of a record and the
+- **usage** (`internal/modules/llmgateway/usage`) is the record of one request, the identifier of a record and the
   parsing of caller metadata; it holds no content ([ADR 0039](../adr/0039-usage-record-admission-and-ledger-writer.md)).
-- **ledger** (`internal/ledger`) admits requests by buffer slots, batches records per tenant into the
+- **ledger** (`internal/modules/llmgateway/ledger`) admits requests by buffer slots, batches records per tenant into the
   database and keeps the monthly partitions; **audit** appends audit records
   ([ADR 0013](../adr/0013-ledger-and-audit.md)). The gateway knows the ledger only through the
   `Recorder` interface; `cmd/pandokos` wires it.
@@ -388,33 +388,30 @@ test that hold each row.
 ## 11. Repository layout
 
 ```
-cmd/pandokos/            entry point and subcommands
+cmd/pandokos/            entry point and subcommands; the composition root
 internal/
-  buildinfo/             version and commit set at link time
-  secret/                a string type that cannot be printed, secret files
-  health/                liveness and readiness
-  server/                listeners, wiring, graceful shutdown
-  gateway/               request pipeline of the data plane
-  egress/  resolver/     outbound connections and their address checks; catalogue, vault and audit adapters of the gateway
-  family/                one package per API family: openai, anthropic, gemini
-  authn/  authz/         key format, token validation and authenticator with the principal caches; permission catalogue, roles, decision
-  jwks/                  discovery, retrieval and cache of the keys of trusted issuers
-  adminapi/  apigen/     generated administration API (types, router, client) and its generator
-  cli/  requestid/       API commands of the CLI; request ID shared by both listeners
-  tenant/  identity/     tenants, users, service accounts, keys, roles
-  catalog/               providers, endpoints, models, access rule, gateway cache, price importer, remote fetch
-  pricing/               exact decimals, price versions, cost of a usage; pricing/genaiprices reads the price dataset (embedded snapshot)
-  vault/                 envelope encryption, key providers, sealer, opener, validator
-  limits/                rules, their cache, counters in memory or in the shared store (Valkey)
-  usage/  ledger/        the usage record; its writer, admission and partition keeper
-  audit/                 append-only writer and reader of the audit log
-  outbox/                event relay and destinations
-  admin/                 administration API handlers (change and audit in one transaction)
-  worker/                background jobs
-  store/                 database access: pools per role, tenant transactions, migrator, embedded migrations
-  telemetry/  config/    traces and metrics over OTLP (OpenTelemetry SDK), the scrape format, the redacting log handler; settings
+  kernel/                the security kernel (ADR 0088)
+    tenant/  account/  session/  password/  oidc/      tenants; local accounts, sessions, passwords, interactive sign-in
+    authn/  authz/  jwks/                               key format, token validation, authenticator; permissions, roles, decision; issuer keys
+    vault/                                              key providers and versions, envelope encryption, sealer and unsealer
+    audit/  auditchain/  outbox/  idem/                 the audit log and its chain; events and destinations; idempotency keys
+    egress/  secret/                                    outbound connections and their address checks; a string type that cannot be printed
+    lifecycle/  tenantexport/  tenantmove/  declare/    deletion, export and move of a tenant's data; declarative export and apply
+    admin/  adminapi/                                   administration API handlers; generated types, router and client
+    store/                                              database access: pools per role, tenant transactions, migrator, migrations, queries
+  kernel/internal/certbundle/                           marked internal: usable by the kernel only
+  modules/
+    llmgateway/          the module llm-gateway
+      gateway/  resolver/                               request pipeline of the data plane; its catalogue, credential and audit adapters
+      family/                                           one package per API family: openai, anthropic
+      catalog/  pricing/                                providers, endpoints, models, price importer; exact decimals and price versions
+      credentials/                                      provider credentials: the opener with its cache, the validator
+      limits/  limitsadapter/                           rules, their cache, counters in memory or in the shared store; the adapter to it
+      usage/  ledger/  reports/                         the usage record; its writer; rollups and reports
+  server/  config/  cli/  telemetry/  health/           the runtime shell: listeners and wiring, settings, CLI, traces, metrics and logs
+  requestid/  buildinfo/  valkey/  apigen/  permdoc/    request ID; version set at link time; counter store client; the generators
 api/openapi/             administration API specification (admin.v1.yaml)
-sqlc.yaml                configuration of the SQL generator; queries in internal/store/queries/sql
+sqlc.yaml                configuration of the SQL generator; queries in internal/kernel/store/queries/sql
 deploy/compose/  deploy/helm/  deploy/postgres/   (postgres: the SQL that creates the privilege roles)
 docs/                    requirements, architecture, ADRs
 planning/                roadmap, epics, sprints
@@ -430,11 +427,13 @@ docs/operations/         configuration reference, running and verifying the cont
 **Kernel, modules and runtime shell.** The packages fall into three areas. The *kernel* holds tenancy, identity,
 authorization, keys, the audit log, events, the egress guard and the lifecycle of a tenant's data. A *module* is a
 vertical: `llm-gateway` today, others later. The *runtime shell* starts the binary, reads configuration, serves, and
-assembles the rest; `cmd/pandokos` is its composition root. Today the packages still sit in the flat tree above; sprint
-14.2 moves the kernel to `internal/kernel/` and the gateway to `internal/modules/llmgateway/`. Every package and every
+assembles the rest; `cmd/pandokos` is its composition root. The kernel is `internal/kernel/`, the gateway
+`internal/modules/llmgateway/`, the shell the rest of `internal/` and `cmd/pandokos`; a kernel package under
+`internal/kernel/internal/` is for the kernel only. Every package and every
 table has one owner in [`ownership.yaml`](ownership.yaml), checked against the tree and the migrations. The import rule:
 the kernel never imports a module, and a module never imports another module or a kernel package marked internal; the
-shell is no way around it. The imports that break it today are listed as known exceptions in the same file, a list that
+shell is no way around it. The four imports that still break it, all of the administration
+handlers, are listed as known exceptions in the same file, a list that
 only shrinks. See [ADR 0088](../adr/0088-kernel-modules-and-runtime-shell-the-import-rule-and-the-ownership-map.md).
 
 Everything under `internal/` is private: the only public contracts are the HTTP APIs, the

@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/adminapi"
-	"github.com/pandokos/pandokos/internal/auditchain"
+	"github.com/pandokos/pandokos/internal/kernel/adminapi"
+	"github.com/pandokos/pandokos/internal/kernel/auditchain"
 )
 
 // The twelve operations of sprint 6.2 on the fake: each records its input and returns the canned

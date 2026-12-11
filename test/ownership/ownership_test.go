@@ -290,7 +290,7 @@ func TestCheck(t *testing.T) {
 func TestMigrationTables(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
-	dir := filepath.Join(root, "internal", "store", "migrations", "sql")
+	dir := filepath.Join(root, "internal", "kernel", "store", "migrations", "sql")
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		t.Fatal(err)
 	}

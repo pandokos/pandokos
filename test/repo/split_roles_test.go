@@ -138,8 +138,8 @@ func TestSplitRoleDocuments(t *testing.T) {
 // gateway package (ADR 0003's import rule, extended to the wiring).
 func TestRoleWiringImports(t *testing.T) {
 	const mod = "github.com/pandokos/pandokos/internal/"
-	admin := []string{"admin", "adminapi", "reports", "declare", "tenantexport", "cli"}
-	gateway := []string{"gateway", "resolver", "family"}
+	admin := []string{"kernel/admin", "kernel/adminapi", "modules/llmgateway/reports", "kernel/declare", "kernel/tenantexport", "cli"}
+	gateway := []string{"modules/llmgateway/gateway", "modules/llmgateway/resolver", "modules/llmgateway/family"}
 	check := func(file string, banned []string) {
 		path := filepath.Join(root(t), "cmd", "pandokos", file)
 		f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.ImportsOnly)

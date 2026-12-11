@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pandokos/pandokos/internal/store/migrate"
-	"github.com/pandokos/pandokos/internal/store/migrations"
+	"github.com/pandokos/pandokos/internal/kernel/store/migrate"
+	"github.com/pandokos/pandokos/internal/kernel/store/migrations"
 	"github.com/pandokos/pandokos/test/testutil"
 )
 

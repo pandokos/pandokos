@@ -4,12 +4,13 @@ import (
 	"context"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/admin"
-	"github.com/pandokos/pandokos/internal/authn"
-	"github.com/pandokos/pandokos/internal/limits"
-	"github.com/pandokos/pandokos/internal/pricing/genaiprices"
+	"github.com/pandokos/pandokos/internal/kernel/admin"
+	"github.com/pandokos/pandokos/internal/kernel/authn"
+	"github.com/pandokos/pandokos/internal/kernel/vault"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/credentials"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/limits"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing/genaiprices"
 	"github.com/pandokos/pandokos/internal/telemetry"
-	"github.com/pandokos/pandokos/internal/vault"
 )
 
 // adminParts are the components of the administration role: its authenticator, the services of sign-in, and
@@ -48,7 +49,7 @@ func (p *process) setupAdmin() error {
 	opts := admin.Options{
 		TenantDeletionGrace: &grace,
 		Logger:              logger, DB: db, Authenticator: a.auth, Sealer: sealer,
-		Validator: vault.NewValidator(p.guard.Transport(false), p.guard.Transport(true), 10*time.Second),
+		Validator: credentials.NewValidator(p.guard.Transport(false), p.guard.Transport(true), 10*time.Second),
 		Snapshot:  genaiprices.Snapshot(),
 		Refresh:   refresh,
 		Pin:       cfg.Pin(), OnPinRefusal: p.cell.refused,

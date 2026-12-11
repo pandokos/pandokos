@@ -40,7 +40,7 @@ func TestNextBinary(t *testing.T) {
 			if got := instance.NeededSchema(t, bin, dbtest.New(t).Env(t)); got != tree+1 {
 				t.Errorf("the %s build needs schema %d, want %d (the tree's plus one)", c.name, got, tree+1)
 			}
-			file := filepath.Join(root, "local", c.dir, "src", "internal", "store", "migrations", "sql", fmt.Sprintf("%04d_next_probe.sql", tree+1))
+			file := filepath.Join(root, "local", c.dir, "src", "internal", "kernel", "store", "migrations", "sql", fmt.Sprintf("%04d_next_probe.sql", tree+1))
 			b, err := os.ReadFile(file)
 			if err != nil {
 				t.Fatalf("the probe of the %s build: %v", c.name, err)

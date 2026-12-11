@@ -14,9 +14,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pandokos/pandokos/internal/family"
-	"github.com/pandokos/pandokos/internal/family/anthropic"
-	"github.com/pandokos/pandokos/internal/gateway"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/family/anthropic"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/gateway"
 	"github.com/pandokos/pandokos/test/familycodes"
 )
 
@@ -53,13 +53,13 @@ func nonTestGoFiles(t *testing.T, dirs []string, skip ...string) []string {
 }
 
 // TestOutboundHTTPInOnePlace is the second half of T-R25 (sprint 3.1, section 4): outbound HTTP
-// exists in internal/egress only, and in internal/cli and internal/adminapi, the operator's
+// exists in internal/kernel/egress only, and in internal/cli and internal/kernel/adminapi, the operator's
 // client of the administration API. Nowhere in cmd/ or internal/ is a transport or a dialer built, the default
 // client or transport used, or verification switched off or a proxy read from the environment.
 func TestOutboundHTTPInOnePlace(t *testing.T) {
-	// internal/adminapi is the runtime of the generated client the CLI is built on ("the CLI's
+	// internal/kernel/adminapi is the runtime of the generated client the CLI is built on ("the CLI's
 	// client, untouched" in the plan): it is exempt with internal/cli.
-	files := nonTestGoFiles(t, []string{"cmd", "internal"}, "internal/egress", "internal/cli", "internal/adminapi")
+	files := nonTestGoFiles(t, []string{"cmd", "internal"}, "internal/kernel/egress", "internal/cli", "internal/kernel/adminapi")
 	if len(files) < 50 {
 		t.Fatalf("only %d files were scanned", len(files))
 	}
@@ -99,7 +99,7 @@ func TestOutboundHTTPInOnePlace(t *testing.T) {
 			case *ast.SelectorExpr:
 				if id, ok := x.X.(*ast.Ident); ok {
 					if banned := bannedSelectors[local[id.Name]]; banned[x.Sel.Name] {
-						t.Errorf("%s names %s.%s: outbound HTTP belongs to internal/egress", rel, id.Name, x.Sel.Name)
+						t.Errorf("%s names %s.%s: outbound HTTP belongs to internal/kernel/egress", rel, id.Name, x.Sel.Name)
 					}
 				}
 				if never[x.Sel.Name] {
@@ -108,7 +108,7 @@ func TestOutboundHTTPInOnePlace(t *testing.T) {
 			case *ast.CompositeLit:
 				if sel, ok := x.Type.(*ast.SelectorExpr); ok {
 					if id, ok := sel.X.(*ast.Ident); ok && bannedLiterals[local[id.Name]][sel.Sel.Name] {
-						t.Errorf("%s builds a %s.%s: outbound HTTP belongs to internal/egress", rel, id.Name, sel.Sel.Name)
+						t.Errorf("%s builds a %s.%s: outbound HTTP belongs to internal/kernel/egress", rel, id.Name, sel.Sel.Name)
 					}
 				}
 			case *ast.KeyValueExpr:

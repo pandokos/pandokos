@@ -11,7 +11,7 @@ import (
 
 const (
 	specPath = "../../api/openapi/admin.v1.yaml"
-	genPath  = "../adminapi/adminapi.gen.go"
+	genPath  = "../kernel/adminapi/adminapi.gen.go"
 )
 
 // TestGeneratedCodeIsCurrent is T-210: generating from the document gives exactly the committed
@@ -26,7 +26,7 @@ func TestGeneratedCodeIsCurrent(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(got, want) {
-		t.Fatal("internal/adminapi/adminapi.gen.go is not what the generator makes from api/openapi/admin.v1.yaml: run make generate")
+		t.Fatal("internal/kernel/adminapi/adminapi.gen.go is not what the generator makes from api/openapi/admin.v1.yaml: run make generate")
 	}
 }
 

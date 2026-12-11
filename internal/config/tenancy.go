@@ -3,7 +3,7 @@ package config
 import (
 	"regexp"
 
-	"github.com/pandokos/pandokos/internal/tenant"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 )
 
 func init() { keyTable = append(keyTable, tenancyKeys()...) }

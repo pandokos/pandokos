@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pandokos/pandokos/internal/adminapi"
-	"github.com/pandokos/pandokos/internal/authz"
+	"github.com/pandokos/pandokos/internal/kernel/adminapi"
+	"github.com/pandokos/pandokos/internal/kernel/authz"
 )
 
 // The nine operations with a required reason (sprint 4.3, section 5.8). The test sets the flag
@@ -337,7 +337,7 @@ type goldenRole struct {
 
 func readGolden(t *testing.T) map[string]goldenRole {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join("..", "authz", "testdata", "roles.golden"))
+	b, err := os.ReadFile(filepath.Join("..", "kernel", "authz", "testdata", "roles.golden"))
 	if err != nil {
 		t.Fatal(err)
 	}

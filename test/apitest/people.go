@@ -13,11 +13,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/account"
-	"github.com/pandokos/pandokos/internal/admin"
-	"github.com/pandokos/pandokos/internal/idem"
-	"github.com/pandokos/pandokos/internal/password"
-	"github.com/pandokos/pandokos/internal/session"
+	"github.com/pandokos/pandokos/internal/kernel/account"
+	"github.com/pandokos/pandokos/internal/kernel/admin"
+	"github.com/pandokos/pandokos/internal/kernel/idem"
+	"github.com/pandokos/pandokos/internal/kernel/password"
+	"github.com/pandokos/pandokos/internal/kernel/session"
 	"github.com/pandokos/pandokos/test/dbtest"
 )
 

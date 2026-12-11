@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/family"
-	"github.com/pandokos/pandokos/internal/pricing"
-	"github.com/pandokos/pandokos/internal/tenant"
-	"github.com/pandokos/pandokos/internal/usage"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/usage"
 )
 
 // RandomUUID returns a random version 4 UUID in canonical form.

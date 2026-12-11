@@ -4,8 +4,8 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/config"
-	"github.com/pandokos/pandokos/internal/secret"
-	"github.com/pandokos/pandokos/internal/store"
+	"github.com/pandokos/pandokos/internal/kernel/secret"
+	"github.com/pandokos/pandokos/internal/kernel/store"
 )
 
 // connOptions turns the database configuration into the plain values the store takes, for one

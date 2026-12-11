@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pandokos/pandokos/internal/adminapi"
+	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/test/testutil"
 )
 
-// GoldenRole is one line of internal/authz/testdata/roles.golden.
+// GoldenRole is one line of internal/kernel/authz/testdata/roles.golden.
 type GoldenRole struct {
 	Name        string
 	Scope       string // "tenant" or "platform"
@@ -24,7 +24,7 @@ type GoldenRole struct {
 // parsed here and nowhere else in a test of the routes: it is the matrix of the exit condition.
 func GoldenRoles(tb testing.TB) []GoldenRole {
 	tb.Helper()
-	f, err := os.Open(filepath.Join(testutil.RepoRoot(tb), "internal", "authz", "testdata", "roles.golden"))
+	f, err := os.Open(filepath.Join(testutil.RepoRoot(tb), "internal", "kernel", "authz", "testdata", "roles.golden"))
 	if err != nil {
 		tb.Fatal(err)
 	}

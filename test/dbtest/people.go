@@ -12,15 +12,15 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/pandokos/pandokos/internal/password"
-	"github.com/pandokos/pandokos/internal/secret"
-	"github.com/pandokos/pandokos/internal/store"
-	"github.com/pandokos/pandokos/internal/store/queries"
-	"github.com/pandokos/pandokos/internal/tenant"
+	"github.com/pandokos/pandokos/internal/kernel/password"
+	"github.com/pandokos/pandokos/internal/kernel/secret"
+	"github.com/pandokos/pandokos/internal/kernel/store"
+	"github.com/pandokos/pandokos/internal/kernel/store/queries"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 )
 
 // The seeds of people (sprint 4.2) insert rows as the admin role, through the statements of
-// internal/store/queries, with a hash that internal/password makes at the floor parameters
+// internal/kernel/store/queries, with a hash that internal/kernel/password makes at the floor parameters
 // (m=19456, t=2, p=1) so that a suite that signs in many times stays fast. Passwords are made
 // when the test runs; no password is written down.
 

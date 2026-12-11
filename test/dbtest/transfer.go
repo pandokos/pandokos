@@ -8,7 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/pandokos/pandokos/internal/store/migrations"
+	"github.com/pandokos/pandokos/internal/kernel/store/migrations"
 )
 
 // The users of the move of a tenant (sprint 8.3, section 5.4). They are members of pandokos_owner like the

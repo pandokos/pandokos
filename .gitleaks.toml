@@ -37,7 +37,7 @@ regexes = ['''^\s*synthetic-[a-z0-9-]*(\\x07)?[a-z0-9-]*(\\n)?\s*$''']
 description = "Package list of the people imports test"
 paths = ['''^test/repo/people_test\.go$''']
 regexTarget = "line"
-regexes = ['''^\s*forbidden := \[\]string\{"internal/gateway", "internal/resolver",''']
+regexes = ['''^\s*forbidden := \[\]string\{"internal/modules/llmgateway/gateway", "internal/modules/llmgateway/resolver",''']
 
 # False positive: the generic rule reads the synthetic hash argument of record_auth_failure in an
 # isolation test as a key (commit 8281057, already in history). Only that file and that call.
@@ -63,7 +63,8 @@ regexes = ['''`chacha20-poly1305` and for a derived key''']
 # test can prove it reaches the secret sink only (commit eae9526, already in history). Only that file and that constant.
 [[allowlists]]
 description = "Synthetic signing secret of the declarative fake"
-paths = ['''^internal/declare/fake_test\.go$''']
+# The path before sprint 14.2 stays too: the history is scanned and keeps the commits of the old path.
+paths = ['''^internal/(kernel/)?declare/fake_test\.go$''']
 regexTarget = "line"
 regexes = ['''^const canarySigningSecret = "whsec_c3ludGhldGljLWNhbmFyeS1zaWduaW5nLXNlY3JldC0wMDAx="$''']
 

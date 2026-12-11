@@ -1,7 +1,7 @@
 # Administration API
 
 The administration API is described by `api/openapi/admin.v1.yaml`, the source of truth, which is
-attached to every release. The Go package `internal/adminapi` (types, router, validation and
+attached to every release. The Go package `internal/kernel/adminapi` (types, router, validation and
 client) is generated from it by `make generate`; never edit a generated file.
 
 `info.version` of the document is the version of the release it is attached to. It is set by hand in

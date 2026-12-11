@@ -5,7 +5,7 @@ package chart
 import (
 	"testing"
 
-	"github.com/pandokos/pandokos/internal/tenant"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 )
 
 // TestSiloValues is T-1336 (sprint 8.3, section 5.13): ci/silo.yaml renders, passes helm lint --strict and the

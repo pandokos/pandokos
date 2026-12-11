@@ -4,8 +4,8 @@ import (
 	"flag"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/adminapi"
-	"github.com/pandokos/pandokos/internal/secret"
+	"github.com/pandokos/pandokos/internal/kernel/adminapi"
+	"github.com/pandokos/pandokos/internal/kernel/secret"
 )
 
 func init() { commands = append(commands, credentialCommands...) }

@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"testing"
 
-	"github.com/pandokos/pandokos/internal/family"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
 )
 
 func TestNew(t *testing.T) {

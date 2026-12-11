@@ -327,7 +327,7 @@ var (
 
 // MigrationTables returns the tables the migrations leave in the schema pandokos: created minus dropped.
 func MigrationTables(root string) ([]string, error) {
-	dir := filepath.Join(root, "internal", "store", "migrations", "sql")
+	dir := filepath.Join(root, "internal", "kernel", "store", "migrations", "sql")
 	entries, err := os.ReadDir(dir) // sorted by file name
 	if err != nil {
 		return nil, fmt.Errorf("ownership: %w", err)

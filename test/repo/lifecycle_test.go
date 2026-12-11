@@ -11,8 +11,8 @@ import (
 	"testing"
 
 	"github.com/pandokos/pandokos/internal/config"
+	"github.com/pandokos/pandokos/internal/kernel/tenantexport"
 	"github.com/pandokos/pandokos/internal/telemetry"
-	"github.com/pandokos/pandokos/internal/tenantexport"
 )
 
 // settingRef matches the name of the two settings of the erasure as a whole string (not the attribute
@@ -33,7 +33,7 @@ func TestErasureOnlyInTheDatabase(t *testing.T) {
 		}
 	}
 	var sqlFiles []string
-	for _, pattern := range []string{"internal/store/migrations/sql/*.sql", "internal/store/queries/sql/*.sql", "deploy/postgres/*.sql"} {
+	for _, pattern := range []string{"internal/kernel/store/migrations/sql/*.sql", "internal/kernel/store/queries/sql/*.sql", "deploy/postgres/*.sql"} {
 		m, err := filepath.Glob(filepath.Join(root(t), pattern))
 		if err != nil {
 			t.Fatal(err)
@@ -64,7 +64,7 @@ func TestErasureOnlyInTheDatabase(t *testing.T) {
 	allowed := map[string]bool{"ListOpenTenantDeletions": true, "CountTenantDeletions": true, "TenantErasureStep": true, "New": true}
 	fset := token.NewFileSet()
 	var seen []string
-	for _, file := range goFiles(t, "internal/lifecycle") {
+	for _, file := range goFiles(t, "internal/kernel/lifecycle") {
 		for _, lit := range regexp.MustCompile(`(?i)\b(insert into|update\s+pandokos|delete from|truncate|set_config|pandokos\.tenant_)`).FindAllString(read(t, relPath(t, file)), -1) {
 			t.Errorf("%s holds SQL (%q): the job calls the step function and nothing else", relPath(t, file), lit)
 		}
@@ -78,12 +78,12 @@ func TestErasureOnlyInTheDatabase(t *testing.T) {
 			case isStatementCall(c):
 				seen = append(seen, name)
 				if !allowed[name] {
-					t.Errorf("%s: internal/lifecycle runs %s: only ListOpenTenantDeletions, CountTenantDeletions and TenantErasureStep", fset.Position(c.Pos()), name)
+					t.Errorf("%s: internal/kernel/lifecycle runs %s: only ListOpenTenantDeletions, CountTenantDeletions and TenantErasureStep", fset.Position(c.Pos()), name)
 				}
 			case name == "Exec" || name == "Query" || name == "QueryRow" || name == "CopyFrom" || name == "SendBatch":
 				if sel, ok := c.Fun.(*ast.SelectorExpr); ok {
 					if id, ok := sel.X.(*ast.Ident); ok && id.Name != "q" && id.Name != "queries" {
-						t.Errorf("%s: internal/lifecycle calls %s.%s: a statement of its own", fset.Position(c.Pos()), id.Name, name)
+						t.Errorf("%s: internal/kernel/lifecycle calls %s.%s: a statement of its own", fset.Position(c.Pos()), id.Name, name)
 					}
 				}
 			}
@@ -93,18 +93,18 @@ func TestErasureOnlyInTheDatabase(t *testing.T) {
 	sort.Strings(seen)
 	for _, want := range []string{"ListOpenTenantDeletions", "CountTenantDeletions", "TenantErasureStep"} {
 		if !contains(seen, want) {
-			t.Errorf("internal/lifecycle does not call %s (calls %v)", want, seen)
+			t.Errorf("internal/kernel/lifecycle does not call %s (calls %v)", want, seen)
 		}
 	}
 	// The worker's statements of the deletion are not called anywhere else, and the statements of
 	// the kept log are read by the two handlers of the design only (T-R71 holds the rest).
 	for _, file := range goFiles(t, "cmd", "internal") {
 		rel := relPath(t, file)
-		if strings.HasPrefix(rel, "internal/store/queries/") || strings.HasPrefix(rel, "internal/lifecycle/") {
+		if strings.HasPrefix(rel, "internal/kernel/store/queries/") || strings.HasPrefix(rel, "internal/kernel/lifecycle/") {
 			continue
 		}
 		for _, stmt := range []string{"TenantErasureStep", "DeletedTenantRetention", "ListDeletedTenantsForWorker"} {
-			if strings.Contains(read(t, rel), "."+stmt+"(") && !strings.HasPrefix(rel, "internal/reports/") {
+			if strings.Contains(read(t, rel), "."+stmt+"(") && !strings.HasPrefix(rel, "internal/modules/llmgateway/reports/") {
 				t.Errorf("%s calls %s: only the deletion job and the retention job do", rel, stmt)
 			}
 		}
@@ -120,12 +120,12 @@ func contains(list []string, s string) bool {
 	return false
 }
 
-// TestKEKOneWriter is T-R78: only kek_activate and kek_retire write kek_version; only internal/vault
+// TestKEKOneWriter is T-R78: only kek_activate and kek_retire write kek_version; only internal/kernel/vault
 // wraps and unwraps with a key provider, with cmd/pandokos/kek.go (`kek generate` and `kek check`) as the one
 // exception; RegisterKEKVersion is gone.
 func TestKEKOneWriter(t *testing.T) {
 	writes := regexp.MustCompile(`(?i)(insert\s+into|update|delete\s+from)\s+pandokos\.kek_version\b`)
-	files, err := filepath.Glob(filepath.Join(root(t), "internal", "store", "queries", "sql", "*.sql"))
+	files, err := filepath.Glob(filepath.Join(root(t), "internal", "kernel", "store", "queries", "sql", "*.sql"))
 	if err != nil || len(files) == 0 {
 		t.Fatalf("the statements: %v", err)
 	}
@@ -140,17 +140,17 @@ func TestKEKOneWriter(t *testing.T) {
 			t.Errorf("%s names RegisterKEKVersion, which is gone", rel)
 		}
 	}
-	if strings.Contains(read(t, "internal/store/queries/sql/vault.sql"), "RegisterKEKVersion") {
+	if strings.Contains(read(t, "internal/kernel/store/queries/sql/vault.sql"), "RegisterKEKVersion") {
 		t.Error("vault.sql still holds RegisterKEKVersion")
 	}
-	// Wrap(ctx, plain, aad) and Unwrap(ctx, version, wrapped, aad) are called by internal/vault only.
+	// Wrap(ctx, plain, aad) and Unwrap(ctx, version, wrapped, aad) are called by internal/kernel/vault only.
 	fset := token.NewFileSet()
 	for _, file := range goFiles(t, "cmd", "internal") {
 		rel := relPath(t, file)
-		// internal/vault is the one user; `kek generate` makes one test wrap on the *LocalProvider it has just
+		// internal/kernel/vault is the one user; `kek generate` makes one test wrap on the *LocalProvider it has just
 		// built from a generated key, to learn its version (it holds no data and no interface value), and
 		// `kek check` (sprint 12.1) proves a provider's configuration with vault.Probe and the version it wraps under.
-		if strings.HasPrefix(rel, "internal/vault/") || rel == "cmd/pandokos/kek.go" {
+		if strings.HasPrefix(rel, "internal/kernel/vault/") || rel == "cmd/pandokos/kek.go" {
 			continue
 		}
 		f := parseFile(t, fset, file)
@@ -162,14 +162,14 @@ func TestKEKOneWriter(t *testing.T) {
 			switch name := calledName(c); {
 			case name == "Wrap" && len(c.Args) == 3, name == "Unwrap" && len(c.Args) == 4:
 				if sel, ok := c.Fun.(*ast.SelectorExpr); ok {
-					t.Errorf("%s: %s calls %s of a key provider: only internal/vault wraps and unwraps", fset.Position(c.Pos()), rel, sel.Sel.Name)
+					t.Errorf("%s: %s calls %s of a key provider: only internal/kernel/vault wraps and unwraps", fset.Position(c.Pos()), rel, sel.Sel.Name)
 				}
 			}
 			return true
 		})
 	}
 	// The admin and worker roles are the only ones that call the two functions: the statements exist once.
-	vault := read(t, "internal/store/queries/sql/vault.sql")
+	vault := read(t, "internal/kernel/store/queries/sql/vault.sql")
 	for _, name := range []string{"ActivateKEKVersion", "RetireKEKVersions"} {
 		if strings.Count(vault, "name: "+name+" ") != 1 {
 			t.Errorf("vault.sql does not hold %s exactly once", name)

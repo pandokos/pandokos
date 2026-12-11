@@ -8,14 +8,14 @@ import (
 	"sync"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/authn"
 	"github.com/pandokos/pandokos/internal/config"
-	"github.com/pandokos/pandokos/internal/egress"
-	"github.com/pandokos/pandokos/internal/jwks"
-	"github.com/pandokos/pandokos/internal/limits"
-	"github.com/pandokos/pandokos/internal/store"
+	"github.com/pandokos/pandokos/internal/kernel/authn"
+	"github.com/pandokos/pandokos/internal/kernel/egress"
+	"github.com/pandokos/pandokos/internal/kernel/jwks"
+	"github.com/pandokos/pandokos/internal/kernel/store"
+	"github.com/pandokos/pandokos/internal/kernel/vault"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/limits"
 	"github.com/pandokos/pandokos/internal/telemetry"
-	"github.com/pandokos/pandokos/internal/vault"
 )
 
 // jobRole is the role a job belongs to: one of the three, or every process (sprint 8.2, section 5.5).

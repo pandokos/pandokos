@@ -14,10 +14,10 @@ import (
 
 	"github.com/pandokos/pandokos/internal/buildinfo"
 	"github.com/pandokos/pandokos/internal/config"
-	"github.com/pandokos/pandokos/internal/limits"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/limits"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/limitsadapter"
 	"github.com/pandokos/pandokos/internal/telemetry"
 	"github.com/pandokos/pandokos/internal/valkey"
-	"github.com/pandokos/pandokos/internal/valkey/limitsadapter"
 )
 
 // counterStore is the shared counter store of an instance with limits.store.kind valkey (sprint 8.1): the

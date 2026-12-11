@@ -12,9 +12,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pandokos/pandokos/internal/admin"
-	"github.com/pandokos/pandokos/internal/adminapi"
-	"github.com/pandokos/pandokos/internal/authz"
+	"github.com/pandokos/pandokos/internal/kernel/admin"
+	"github.com/pandokos/pandokos/internal/kernel/adminapi"
+	"github.com/pandokos/pandokos/internal/kernel/authz"
 )
 
 func parseFile(t *testing.T, fset *token.FileSet, path string) *ast.File {
@@ -50,7 +50,7 @@ var tenantReportStatements = []string{"UsageReport", "ExportUsageRecords", "Roll
 
 // TestPlatformReadsNoTenantReports is T-R71 (ADR 0054): no function that runs in platform scope calls
 // a statement that reads a tenant's usage, audit log or metadata policy; a handler of a platform-scoped
-// operation calls none either; internal/reports opens platform scope for ListTenantsForWorker and
+// operation calls none either; internal/modules/llmgateway/reports opens platform scope for ListTenantsForWorker and
 // PlatformRetention only.
 func TestPlatformReadsNoTenantReports(t *testing.T) {
 	banned := map[string]bool{}
@@ -66,11 +66,11 @@ func TestPlatformReadsNoTenantReports(t *testing.T) {
 	}
 	for _, file := range goFiles(t, "cmd", "internal") {
 		rel := relPath(t, file)
-		if strings.HasPrefix(rel, "internal/store/queries/") {
+		if strings.HasPrefix(rel, "internal/kernel/store/queries/") {
 			continue // the generated statements
 		}
 		f := parseFile(t, fset, file)
-		inReports := strings.HasPrefix(rel, "internal/reports/")
+		inReports := strings.HasPrefix(rel, "internal/modules/llmgateway/reports/")
 		ast.Inspect(f, func(n ast.Node) bool {
 			call, ok := n.(*ast.CallExpr)
 			if !ok {
@@ -98,7 +98,7 @@ func TestPlatformReadsNoTenantReports(t *testing.T) {
 						return true
 					}
 					if inReports && isQueryCall(c) && cn != "New" { // queries.New(tx) builds the statements, it runs none
-						t.Errorf("%s: internal/reports runs %s in platform scope: only ListTenantsForWorker and PlatformRetention", fset.Position(c.Pos()), cn)
+						t.Errorf("%s: internal/modules/llmgateway/reports runs %s in platform scope: only ListTenantsForWorker and PlatformRetention", fset.Position(c.Pos()), cn)
 					}
 					return true
 				})
@@ -106,7 +106,7 @@ func TestPlatformReadsNoTenantReports(t *testing.T) {
 			return true
 		})
 		// A handler of a platform-scoped operation never reads a tenant's reports.
-		if strings.HasPrefix(rel, "internal/admin/") {
+		if strings.HasPrefix(rel, "internal/kernel/admin/") {
 			for _, decl := range f.Decls {
 				fn, ok := decl.(*ast.FuncDecl)
 				if !ok || fn.Recv == nil || !platformHandlers[fn.Name.Name] {
@@ -143,13 +143,13 @@ func isQueryCall(c *ast.CallExpr) bool {
 }
 
 // TestAuditChainOneDefinition is T-R72: the canonical encoding and the hash are written in Go only in
-// internal/auditchain and in SQL only in migration 0015; internal/auditchain imports no product
+// internal/kernel/auditchain and in SQL only in migration 0015; internal/kernel/auditchain imports no product
 // package.
 func TestAuditChainOneDefinition(t *testing.T) {
 	fset := token.NewFileSet()
 	for _, file := range goFiles(t, "cmd", "internal", "test") {
 		rel := relPath(t, file)
-		if strings.HasPrefix(rel, "internal/auditchain/") {
+		if strings.HasPrefix(rel, "internal/kernel/auditchain/") {
 			continue
 		}
 		b, err := os.ReadFile(file)
@@ -157,11 +157,11 @@ func TestAuditChainOneDefinition(t *testing.T) {
 			t.Fatal(err)
 		}
 		if strings.Contains(string(b), "pandokos-audit-v1") {
-			t.Errorf("%s holds the version tag of the canonical encoding: only internal/auditchain computes it", rel)
+			t.Errorf("%s holds the version tag of the canonical encoding: only internal/kernel/auditchain computes it", rel)
 		}
 		_ = fset
 	}
-	migrations, err := filepath.Glob(filepath.Join(root(t), "internal/store/migrations/sql/*.sql"))
+	migrations, err := filepath.Glob(filepath.Join(root(t), "internal/kernel/store/migrations/sql/*.sql"))
 	if err != nil || len(migrations) == 0 {
 		t.Fatalf("no migrations: %v", err)
 	}
@@ -181,12 +181,12 @@ func TestAuditChainOneDefinition(t *testing.T) {
 			t.Errorf("the SQL function %s is defined in %v, want migration 0015 only", fn, in)
 		}
 	}
-	for _, file := range goFiles(t, "internal/auditchain") {
+	for _, file := range goFiles(t, "internal/kernel/auditchain") {
 		f := parseFile(t, fset, file)
 		for _, imp := range f.Imports {
 			p, _ := strconv.Unquote(imp.Path.Value)
 			if strings.HasPrefix(p, productModule) {
-				t.Errorf("%s imports %s: internal/auditchain imports no product package", relPath(t, file), p)
+				t.Errorf("%s imports %s: internal/kernel/auditchain imports no product package", relPath(t, file), p)
 			}
 		}
 	}
@@ -261,7 +261,7 @@ func TestLedgerReaderFromLedgerOnlyInTests(t *testing.T) {
 	found := false
 	for _, file := range goFiles(t, "cmd", "internal", "test") {
 		rel := relPath(t, file)
-		if strings.HasPrefix(rel, "internal/store/queries/") {
+		if strings.HasPrefix(rel, "internal/kernel/store/queries/") {
 			continue // the generated definition
 		}
 		f := parseFile(t, fset, file)
@@ -273,24 +273,24 @@ func TestLedgerReaderFromLedgerOnlyInTests(t *testing.T) {
 		})
 	}
 	// It is called by a test, so that it is not dead.
-	tests, _ := filepath.Glob(filepath.Join(root(t), "internal/reports/*_test.go"))
+	tests, _ := filepath.Glob(filepath.Join(root(t), "internal/modules/llmgateway/reports/*_test.go"))
 	for _, f := range tests {
 		if b, err := os.ReadFile(f); err == nil && strings.Contains(string(b), "AggregateUsageForLimitsFromLedger") {
 			found = true
 		}
 	}
 	if !found {
-		t.Error("no test in internal/reports calls AggregateUsageForLimitsFromLedger")
+		t.Error("no test in internal/modules/llmgateway/reports calls AggregateUsageForLimitsFromLedger")
 	}
 }
 
-// TestPriceDetailActions is T-R75: every audit event of internal/admin whose detail holds a rate, an
+// TestPriceDetailActions is T-R75: every audit event of internal/kernel/admin whose detail holds a rate, an
 // amount of a price list, or the active currency is named in admin.PriceDetailActions, which is what
 // is withheld from a reader without price_list:read.
 func TestPriceDetailActions(t *testing.T) {
 	fset := token.NewFileSet()
 	seen := map[string]bool{}
-	for _, file := range goFiles(t, "internal/admin") {
+	for _, file := range goFiles(t, "internal/kernel/admin") {
 		f := parseFile(t, fset, file)
 		for _, decl := range f.Decls {
 			fn, ok := decl.(*ast.FuncDecl)
@@ -331,7 +331,7 @@ func TestPriceDetailActions(t *testing.T) {
 	for a := range admin.PriceDetailActions {
 		listed = append(listed, a)
 		if !seen[a] {
-			t.Errorf("admin.PriceDetailActions names %s, which no tenantEvent call of internal/admin writes", a)
+			t.Errorf("admin.PriceDetailActions names %s, which no tenantEvent call of internal/kernel/admin writes", a)
 		}
 	}
 	sort.Strings(listed)

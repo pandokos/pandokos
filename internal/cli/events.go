@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/adminapi"
-	"github.com/pandokos/pandokos/internal/outbox/schema"
+	"github.com/pandokos/pandokos/internal/kernel/adminapi"
+	"github.com/pandokos/pandokos/internal/kernel/outbox/schema"
 )
 
 func init() {

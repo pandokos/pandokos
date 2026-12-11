@@ -9,7 +9,7 @@ LDFLAGS := -s -w -buildid= -X $(PKG)/internal/buildinfo.Version=$(VERSION) -X $(
 GOVULNCHECK := golang.org/x/vuln/cmd/govulncheck@v1.9.0
 GITLEAKS := github.com/zricethezav/gitleaks/v8@v8.30.1
 SQLC := github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
-GENERATED := internal/adminapi internal/store/queries docs/reference/permissions.md docs/reference/tenant-export.v1.schema.json internal/tenantexport docs/reference/events
+GENERATED := internal/kernel/adminapi internal/kernel/store/queries docs/reference/permissions.md docs/reference/tenant-export.v1.schema.json internal/kernel/tenantexport docs/reference/events
 FUZZTIME ?= 30s
 
 # Loads local/testdb/env (written by make db-up) unless the variable is already set.
@@ -25,9 +25,9 @@ help: ## Show the targets
 build: ## Build bin/pandokos
 	CGO_ENABLED=0 go build -trimpath -ldflags '$(LDFLAGS)' -o bin/pandokos ./cmd/pandokos
 
-test: ## All tests of the root module, with the race detector (needs make db-up); internal/limits on its own, as in CI
-	@$(DBENV) $(VKENV) go test -race -count=1 -timeout 30m $$(go list ./... | grep -vx github.com/pandokos/pandokos/internal/limits)
-	@$(DBENV) $(VKENV) go test -race -count=1 -timeout 45m ./internal/limits/
+test: ## All tests of the root module, with the race detector (needs make db-up); internal/modules/llmgateway/limits on its own, as in CI
+	@$(DBENV) $(VKENV) go test -race -count=1 -timeout 30m $$(go list ./... | grep -vx github.com/pandokos/pandokos/internal/modules/llmgateway/limits)
+	@$(DBENV) $(VKENV) go test -race -count=1 -timeout 45m ./internal/modules/llmgateway/limits/
 
 test-nodb: ## The same without the tests that need PostgreSQL (local use only, refused in CI)
 	PANDOKOS_TEST_NO_DATABASE=1 PANDOKOS_TEST_NO_POOLER=1 PANDOKOS_TEST_NO_DATABASE_TLS=1 PANDOKOS_TEST_NO_VALKEY=1 go test -race -count=1 ./...
@@ -120,7 +120,7 @@ next-binary: ## Build this tree plus one synthetic migration into local/next/pan
 	esac; \
 	mkdir -p "$$dir/src"; \
 	cp -r cmd internal go.mod go.sum Dockerfile "$$dir/src/"; \
-	sqld="$$dir/src/internal/store/migrations/sql"; \
+	sqld="$$dir/src/internal/kernel/store/migrations/sql"; \
 	n=$$(ls "$$sqld" | sed -n 's/^\([0-9][0-9]*\)_.*/\1/p' | sort -n | tail -1 | sed 's/^0*//'); \
 	next=$$(printf '%04d' $$((n + 1))); from=$$((n + bump)); \
 	{ printf -- '-- pandokos:compatible-from %s\n' "$$from"; cat test/upgrade/next/probe.sql; } > "$$sqld/$${next}_next_probe.sql"; \
@@ -137,12 +137,12 @@ test-drill: ## The restore drill: starts and destroys its own PostgreSQL and key
 	go test -tags drill -count=1 -timeout 30m -parallel 4 ./test/drill/...
 
 migrations-sum: ## Rewrite the checksum file of the migrations
-	@cd internal/store/migrations/sql && for f in *.sql; do printf '%s %s\n' "$$f" "$$(sha256sum "$$f" | cut -d' ' -f1)"; done > ../migrations.sum
+	@cd internal/kernel/store/migrations/sql && for f in *.sql; do printf '%s %s\n' "$$f" "$$(sha256sum "$$f" | cut -d' ' -f1)"; done > ../migrations.sum
 
-generate: ## Regenerate internal/adminapi and the export schema (apigen), docs/reference/permissions.md (permdoc), docs/reference/events (the event schemas) and internal/store/queries (sqlc)
-	go run ./internal/apigen -spec api/openapi/admin.v1.yaml -out internal/adminapi/adminapi.gen.go -export-schema docs/reference/tenant-export.v1.schema.json
-	cp docs/reference/tenant-export.v1.schema.json internal/tenantexport/tenant-export.v1.schema.json
-	mkdir -p docs/reference/events && rm -f docs/reference/events/*.schema.json && cp internal/outbox/schema/*.schema.json docs/reference/events/
+generate: ## Regenerate internal/kernel/adminapi and the export schema (apigen), docs/reference/permissions.md (permdoc), docs/reference/events (the event schemas) and internal/kernel/store/queries (sqlc)
+	go run ./internal/apigen -spec api/openapi/admin.v1.yaml -out internal/kernel/adminapi/adminapi.gen.go -export-schema docs/reference/tenant-export.v1.schema.json
+	cp docs/reference/tenant-export.v1.schema.json internal/kernel/tenantexport/tenant-export.v1.schema.json
+	mkdir -p docs/reference/events && rm -f docs/reference/events/*.schema.json && cp internal/kernel/outbox/schema/*.schema.json docs/reference/events/
 	go run ./internal/permdoc -out docs/reference/permissions.md
 	CGO_ENABLED=0 GOTOOLCHAIN=go$(RELEASE_GO) go run $(SQLC) generate
 
@@ -150,53 +150,53 @@ generate-check: generate ## Fail if the generated code is not what is committed
 	@test -z "$$(git status --porcelain -- $(GENERATED))" || { git status --porcelain -- $(GENERATED); echo "generated code is not current: run make generate and commit the result"; exit 1; }
 
 fuzz: ## Run each fuzz target for FUZZTIME
-	go test ./internal/family/openai/ -run '^$$' -fuzz '^FuzzParseRequest$$' -fuzztime $(FUZZTIME)
-	go test ./internal/family/openai/ -run '^$$' -fuzz '^FuzzPrepareRequest$$' -fuzztime $(FUZZTIME)
-	go test ./internal/family/openai/ -run '^$$' -fuzz '^FuzzReadUsage$$' -fuzztime $(FUZZTIME)
-	go test ./internal/family/openai/ -run '^$$' -fuzz '^FuzzStreamReader$$' -fuzztime $(FUZZTIME)
-	go test ./internal/family/openai/ -run '^$$' -fuzz '^FuzzResponsesStreamReader$$' -fuzztime $(FUZZTIME)
-	go test ./internal/family/ -run '^$$' -fuzz '^FuzzFlattenUsage$$' -fuzztime $(FUZZTIME)
-	go test ./internal/usage/ -run '^$$' -fuzz '^FuzzParseMetadata$$' -fuzztime $(FUZZTIME)
-	go test ./internal/pricing/ -run '^$$' -fuzz '^FuzzParseDecimal$$' -fuzztime $(FUZZTIME)
-	go test ./internal/authn/ -run '^$$' -fuzz '^FuzzParse$$' -fuzztime $(FUZZTIME)
-	go test ./internal/authn/ -run '^$$' -fuzz '^FuzzParseToken$$' -fuzztime $(FUZZTIME)
-	go test ./internal/family/anthropic/ -run '^$$' -fuzz '^FuzzAnthropicStreamReader$$' -fuzztime $(FUZZTIME)
-	go test ./internal/family/anthropic/ -run '^$$' -fuzz '^FuzzAnthropicReadUsage$$' -fuzztime $(FUZZTIME)
-	go test ./internal/family/anthropic/ -run '^$$' -fuzz '^FuzzAnthropicParseRequest$$' -fuzztime $(FUZZTIME)
-	go test ./internal/family/sse/ -run '^$$' -fuzz '^FuzzFraming$$' -fuzztime $(FUZZTIME)
-	go test ./internal/family/openai/ -run '^$$' -fuzz '^FuzzOutputBound$$' -fuzztime $(FUZZTIME)
-	go test ./internal/family/anthropic/ -run '^$$' -fuzz '^FuzzOutputBound$$' -fuzztime $(FUZZTIME)
-	go test ./internal/password/ -run '^$$' -fuzz '^FuzzParsePHC$$' -fuzztime $(FUZZTIME)
-	go test ./internal/session/ -run '^$$' -fuzz '^FuzzParseToken$$' -fuzztime $(FUZZTIME)
-	go test ./internal/oidc/ -run '^$$' -fuzz '^FuzzGroups$$' -fuzztime $(FUZZTIME)
-	go test ./internal/authz/ -run '^$$' -fuzz '^FuzzEffective$$' -fuzztime $(FUZZTIME)
-	go test ./internal/vault/ -run '^$$' -fuzz '^FuzzTransitAnswer$$' -fuzztime $(FUZZTIME)
-	go test ./internal/limits/ -run '^$$' -fuzz '^FuzzDecodeStoreReply$$' -fuzztime $(FUZZTIME)
-	go test ./internal/limits/ -run '^$$' -fuzz '^FuzzDecodeLoadRequest$$' -fuzztime $(FUZZTIME)
-	go test ./internal/jwks/ -run '^$$' -fuzz '^FuzzParseKeySet$$' -fuzztime $(FUZZTIME)
-	go test ./internal/jwks/ -run '^$$' -fuzz '^FuzzMetadata$$' -fuzztime $(FUZZTIME)
-	go test ./internal/oidc/ -run '^$$' -fuzz '^FuzzProviderAnswers$$' -fuzztime $(FUZZTIME)
-	go test ./internal/pricing/genaiprices/ -run '^$$' -fuzz '^FuzzParse$$' -fuzztime $(FUZZTIME)
-	go test ./internal/admin/ -run '^$$' -fuzz '^FuzzDecodeCursor$$' -fuzztime $(FUZZTIME)
-	go test ./internal/adminapi/ -run '^$$' -fuzz '^FuzzDecodeBody$$' -fuzztime $(FUZZTIME)
-	go test ./internal/tenantmove/ -run '^$$' -fuzz '^FuzzReadManifest$$' -fuzztime $(FUZZTIME)
-	go test ./internal/tenantmove/ -run '^$$' -fuzz '^FuzzCopyText$$' -fuzztime $(FUZZTIME)
-	go test ./internal/authn/ -run '^$$' -fuzz '^FuzzConfirmationClaim$$' -fuzztime $(FUZZTIME)
-	go test ./internal/authn/ -run '^$$' -fuzz '^FuzzParseAuthorities$$' -fuzztime $(FUZZTIME)
-	go test ./internal/adminapi/ -run '^$$' -fuzz '^FuzzMatch$$' -fuzztime $(FUZZTIME)
-	go test ./internal/admin/ -run '^$$' -fuzz '^FuzzOrigin$$' -fuzztime $(FUZZTIME)
-	go test ./internal/outbox/ -run '^$$' -fuzz '^FuzzValidateURL$$' -fuzztime $(FUZZTIME)
-	go test ./internal/egress/ -run '^$$' -fuzz '^FuzzClassify$$' -fuzztime $(FUZZTIME)
-	go test ./internal/auditchain/ -run '^$$' -fuzz '^FuzzCanonical$$' -fuzztime $(FUZZTIME)
-	go test ./internal/family/openai/ -run '^$$' -fuzz '^FuzzInboundCredential$$' -fuzztime $(FUZZTIME)
-	go test ./internal/family/anthropic/ -run '^$$' -fuzz '^FuzzInboundCredential$$' -fuzztime $(FUZZTIME)
+	go test ./internal/modules/llmgateway/family/openai/ -run '^$$' -fuzz '^FuzzParseRequest$$' -fuzztime $(FUZZTIME)
+	go test ./internal/modules/llmgateway/family/openai/ -run '^$$' -fuzz '^FuzzPrepareRequest$$' -fuzztime $(FUZZTIME)
+	go test ./internal/modules/llmgateway/family/openai/ -run '^$$' -fuzz '^FuzzReadUsage$$' -fuzztime $(FUZZTIME)
+	go test ./internal/modules/llmgateway/family/openai/ -run '^$$' -fuzz '^FuzzStreamReader$$' -fuzztime $(FUZZTIME)
+	go test ./internal/modules/llmgateway/family/openai/ -run '^$$' -fuzz '^FuzzResponsesStreamReader$$' -fuzztime $(FUZZTIME)
+	go test ./internal/modules/llmgateway/family/ -run '^$$' -fuzz '^FuzzFlattenUsage$$' -fuzztime $(FUZZTIME)
+	go test ./internal/modules/llmgateway/usage/ -run '^$$' -fuzz '^FuzzParseMetadata$$' -fuzztime $(FUZZTIME)
+	go test ./internal/modules/llmgateway/pricing/ -run '^$$' -fuzz '^FuzzParseDecimal$$' -fuzztime $(FUZZTIME)
+	go test ./internal/kernel/authn/ -run '^$$' -fuzz '^FuzzParse$$' -fuzztime $(FUZZTIME)
+	go test ./internal/kernel/authn/ -run '^$$' -fuzz '^FuzzParseToken$$' -fuzztime $(FUZZTIME)
+	go test ./internal/modules/llmgateway/family/anthropic/ -run '^$$' -fuzz '^FuzzAnthropicStreamReader$$' -fuzztime $(FUZZTIME)
+	go test ./internal/modules/llmgateway/family/anthropic/ -run '^$$' -fuzz '^FuzzAnthropicReadUsage$$' -fuzztime $(FUZZTIME)
+	go test ./internal/modules/llmgateway/family/anthropic/ -run '^$$' -fuzz '^FuzzAnthropicParseRequest$$' -fuzztime $(FUZZTIME)
+	go test ./internal/modules/llmgateway/family/sse/ -run '^$$' -fuzz '^FuzzFraming$$' -fuzztime $(FUZZTIME)
+	go test ./internal/modules/llmgateway/family/openai/ -run '^$$' -fuzz '^FuzzOutputBound$$' -fuzztime $(FUZZTIME)
+	go test ./internal/modules/llmgateway/family/anthropic/ -run '^$$' -fuzz '^FuzzOutputBound$$' -fuzztime $(FUZZTIME)
+	go test ./internal/kernel/password/ -run '^$$' -fuzz '^FuzzParsePHC$$' -fuzztime $(FUZZTIME)
+	go test ./internal/kernel/session/ -run '^$$' -fuzz '^FuzzParseToken$$' -fuzztime $(FUZZTIME)
+	go test ./internal/kernel/oidc/ -run '^$$' -fuzz '^FuzzGroups$$' -fuzztime $(FUZZTIME)
+	go test ./internal/kernel/authz/ -run '^$$' -fuzz '^FuzzEffective$$' -fuzztime $(FUZZTIME)
+	go test ./internal/kernel/vault/ -run '^$$' -fuzz '^FuzzTransitAnswer$$' -fuzztime $(FUZZTIME)
+	go test ./internal/modules/llmgateway/limits/ -run '^$$' -fuzz '^FuzzDecodeStoreReply$$' -fuzztime $(FUZZTIME)
+	go test ./internal/modules/llmgateway/limits/ -run '^$$' -fuzz '^FuzzDecodeLoadRequest$$' -fuzztime $(FUZZTIME)
+	go test ./internal/kernel/jwks/ -run '^$$' -fuzz '^FuzzParseKeySet$$' -fuzztime $(FUZZTIME)
+	go test ./internal/kernel/jwks/ -run '^$$' -fuzz '^FuzzMetadata$$' -fuzztime $(FUZZTIME)
+	go test ./internal/kernel/oidc/ -run '^$$' -fuzz '^FuzzProviderAnswers$$' -fuzztime $(FUZZTIME)
+	go test ./internal/modules/llmgateway/pricing/genaiprices/ -run '^$$' -fuzz '^FuzzParse$$' -fuzztime $(FUZZTIME)
+	go test ./internal/kernel/admin/ -run '^$$' -fuzz '^FuzzDecodeCursor$$' -fuzztime $(FUZZTIME)
+	go test ./internal/kernel/adminapi/ -run '^$$' -fuzz '^FuzzDecodeBody$$' -fuzztime $(FUZZTIME)
+	go test ./internal/kernel/tenantmove/ -run '^$$' -fuzz '^FuzzReadManifest$$' -fuzztime $(FUZZTIME)
+	go test ./internal/kernel/tenantmove/ -run '^$$' -fuzz '^FuzzCopyText$$' -fuzztime $(FUZZTIME)
+	go test ./internal/kernel/authn/ -run '^$$' -fuzz '^FuzzConfirmationClaim$$' -fuzztime $(FUZZTIME)
+	go test ./internal/kernel/authn/ -run '^$$' -fuzz '^FuzzParseAuthorities$$' -fuzztime $(FUZZTIME)
+	go test ./internal/kernel/adminapi/ -run '^$$' -fuzz '^FuzzMatch$$' -fuzztime $(FUZZTIME)
+	go test ./internal/kernel/admin/ -run '^$$' -fuzz '^FuzzOrigin$$' -fuzztime $(FUZZTIME)
+	go test ./internal/kernel/outbox/ -run '^$$' -fuzz '^FuzzValidateURL$$' -fuzztime $(FUZZTIME)
+	go test ./internal/kernel/egress/ -run '^$$' -fuzz '^FuzzClassify$$' -fuzztime $(FUZZTIME)
+	go test ./internal/kernel/auditchain/ -run '^$$' -fuzz '^FuzzCanonical$$' -fuzztime $(FUZZTIME)
+	go test ./internal/modules/llmgateway/family/openai/ -run '^$$' -fuzz '^FuzzInboundCredential$$' -fuzztime $(FUZZTIME)
+	go test ./internal/modules/llmgateway/family/anthropic/ -run '^$$' -fuzz '^FuzzInboundCredential$$' -fuzztime $(FUZZTIME)
 
 bench: ## Usage reader, limits, gateway metrics and event-trigger benchmarks (the last needs make db-up, the limits make valkey-up)
-	go test ./internal/family/openai/ -run '^$$' -bench . -benchmem
-	@$(VKENV) go test ./internal/limits/ -run '^$$' -bench . -benchmem
-	go test ./internal/resolver/ -run '^$$' -bench . -benchmem
-	go test ./internal/gateway/ -run '^$$' -bench BenchmarkRequestWithMetrics -benchmem
-	go test ./internal/ledger/ -run '^$$' -bench BenchmarkLedgerBatchOutbox -benchmem
+	go test ./internal/modules/llmgateway/family/openai/ -run '^$$' -bench . -benchmem
+	@$(VKENV) go test ./internal/modules/llmgateway/limits/ -run '^$$' -bench . -benchmem
+	go test ./internal/modules/llmgateway/resolver/ -run '^$$' -bench . -benchmem
+	go test ./internal/modules/llmgateway/gateway/ -run '^$$' -bench BenchmarkRequestWithMetrics -benchmem
+	go test ./internal/modules/llmgateway/ledger/ -run '^$$' -bench BenchmarkLedgerBatchOutbox -benchmem
 
 fmt: ## Format the code
 	gofmt -w cmd internal test

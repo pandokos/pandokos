@@ -1,12 +1,12 @@
 version: "2"
 sql:
   - engine: postgresql
-    schema: internal/store/migrations/sql
-    queries: internal/store/queries/sql
+    schema: internal/kernel/store/migrations/sql
+    queries: internal/kernel/store/queries/sql
     gen:
       go:
         package: queries
-        out: internal/store/queries
+        out: internal/kernel/store/queries
         sql_package: pgx/v5
         emit_pointers_for_null_types: true
         emit_empty_slices: true

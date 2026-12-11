@@ -4,7 +4,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/adminapi"
+	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 )
 
 // requireReason refuses an empty reason for a command whose operation requires one (section 5.8):

@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/vault/transittest"
+	"github.com/pandokos/pandokos/internal/kernel/vault/transittest"
 )
 
 // doubleTarget is a Target on the double of the key service: the administrative paths of the

@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/admin"
-	"github.com/pandokos/pandokos/internal/egress"
-	"github.com/pandokos/pandokos/internal/jwks"
-	"github.com/pandokos/pandokos/internal/oidc"
-	"github.com/pandokos/pandokos/internal/secret"
+	"github.com/pandokos/pandokos/internal/kernel/admin"
+	"github.com/pandokos/pandokos/internal/kernel/egress"
+	"github.com/pandokos/pandokos/internal/kernel/jwks"
+	"github.com/pandokos/pandokos/internal/kernel/oidc"
+	"github.com/pandokos/pandokos/internal/kernel/secret"
 	"github.com/pandokos/pandokos/internal/telemetry"
 	"github.com/pandokos/pandokos/test/fakeidp"
 )

@@ -7,16 +7,16 @@ import (
 
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/pandokos/pandokos/internal/authn"
-	"github.com/pandokos/pandokos/internal/authz"
-	"github.com/pandokos/pandokos/internal/catalog"
-	"github.com/pandokos/pandokos/internal/ledger"
-	"github.com/pandokos/pandokos/internal/limits"
-	"github.com/pandokos/pandokos/internal/resolver"
+	"github.com/pandokos/pandokos/internal/kernel/authn"
+	"github.com/pandokos/pandokos/internal/kernel/authz"
+	"github.com/pandokos/pandokos/internal/kernel/store"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/catalog"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/credentials"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/ledger"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/limits"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/resolver"
 	"github.com/pandokos/pandokos/internal/server"
-	"github.com/pandokos/pandokos/internal/store"
 	"github.com/pandokos/pandokos/internal/telemetry"
-	"github.com/pandokos/pandokos/internal/vault"
 )
 
 // gatewayParts are the components of the gateway role: the inference listener's authentication, the four
@@ -24,7 +24,7 @@ import (
 // and the limits of a request. Everything here uses the gateway role's database pool.
 type gatewayParts struct {
 	auth      *authn.Authenticator
-	opener    *vault.Opener
+	opener    *credentials.Opener
 	catalog   *catalog.Cache
 	rules     *limits.RuleCache
 	events    *limits.EventWriter
@@ -41,7 +41,7 @@ func (p *process) setupGateway() error {
 	g := &gatewayParts{}
 	p.gw = g
 	var err error
-	opener, err := vault.NewOpener(vault.OpenerOptions{
+	opener, err := credentials.NewOpener(credentials.OpenerOptions{
 		DB: db, Provider: p.kp, Logger: logger,
 		CredentialTTL: time.Duration(cfg.Cache.CredentialTTL), DataKeyTTL: time.Duration(cfg.Cache.DataKeyTTL),
 	})

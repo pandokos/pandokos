@@ -1,0 +1,45 @@
+{
+  "comment": "Values sealed by the vault of v0.4.0 with a synthetic key (the public byte sequence 40..5f). Not a secret. Rewritten only by go test -run TestV04SealedValuesOpen -update at a commit whose internal/vault is v0.4.0's.",
+  "kek_file": "QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8=",
+  "kek_version": "local-e3b1845a211fbdd5",
+  "tenant": "00010203-0405-0607-0809-0a0b0c0d0e0f",
+  "data_key_version": 1,
+  "wrapped_dek": "01bad35858faaccaf7ae1dcdce8a83410f5efd9801751f6408f1d14ea820d121e5ced6bd822aa7848351daa679c3118c477256b24437ad1d814dbc83c1",
+  "credentials": [
+    {
+      "id": "10111213-1415-1617-1819-1a1b1c1d1e1f",
+      "provider": "openai",
+      "label": "long",
+      "plaintext": "synthetic-golden-credential-0001",
+      "sealed": "01a8861ce63249795cdfd803106b20d1f719a6efe519dfb35579b604297b49227621062d0e9febb7bc81c5a8c460e9aec6012a5e2c16c475e542062aee",
+      "fingerprint": "71c9d505370910191654ca1bd6dbf60e",
+      "hint": "0001"
+    },
+    {
+      "id": "10111213-1415-1617-1819-1a1b1c1d1e20",
+      "provider": "anthropic",
+      "label": "short",
+      "plaintext": "golden-short",
+      "sealed": "0152e9d7d6f70d93dc944fb1304a3d0b4ebbf0003d5391f4229d43a5f02971a23b4103a0c4c5201115",
+      "fingerprint": "9bcb4a25df212731d54a5e44790004d8",
+      "hint": ""
+    },
+    {
+      "id": "10111213-1415-1617-1819-1a1b1c1d1e21",
+      "provider": "openai",
+      "label": "unicode",
+      "plaintext": "synthetic-golden-crédential-ключ-0003",
+      "sealed": "01fd27ca37948703cd8dbfdeb7d77e902e9e4db91967534f1c80b448fb3f5b188b6e8b763064d48689967e0095b935460d936c2dd404851fa043742288bbb1d6d94c5db4936588",
+      "fingerprint": "e957049b5bc80de919966752769b5e1d",
+      "hint": "0003"
+    }
+  ],
+  "named": [
+    {
+      "kind": "pandokos/webhook-secret/v1",
+      "object": "30313233-3435-3637-3839-3a3b3c3d3e3f",
+      "plaintext": "synthetic-golden-webhook-secret-0001",
+      "sealed": "0106dc3b098f21d022b9f6ec4a52ea34164c62a7e3de32ebb05be1c1dfeacaa1d075fbc2e62116a3788cc22f2bc7de00fc6a0d601bb9606d4cdd3752900a09287d"
+    }
+  ]
+}

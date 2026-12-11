@@ -1,0 +1,2085 @@
+package adminapi_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"reflect"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/pandokos/pandokos/internal/kernel/adminapi"
+)
+
+const (
+	tid  = "0192f0f0-0000-7000-8000-000000000001"
+	sid  = "0192f0f0-0000-7000-8000-000000000002"
+	vk   = "tabcdefghijklmnop"
+	pk   = "pabcdefghijklmnop"
+	cid  = "0192f0f0-0000-7000-8000-000000000003"
+	mid  = "0192f0f0-0000-7000-8000-000000000004" // a model
+	pvid = "0192f0f0-0000-7000-8000-000000000005" // a price version, a price import
+	did  = "0192f0f0-0000-7000-8000-000000000006" // an event destination
+)
+
+// fake is an adminapi.Server that records the input of every call and answers with zero values.
+type fake struct {
+	adminapi.Server // every operation has a method below; the embedded interface only keeps the fake short to read
+	mu              sync.Mutex
+	got             map[string]any
+}
+
+func (f *fake) rec(id string, in any) { f.mu.Lock(); f.got[id] = in; f.mu.Unlock() }
+func (f *fake) last(id string) any    { f.mu.Lock(); defer f.mu.Unlock(); return f.got[id] }
+func (f *fake) reset()                { f.mu.Lock(); f.got = map[string]any{}; f.mu.Unlock() }
+
+func (f *fake) ListPermissions(_ context.Context, in adminapi.ListPermissionsInput) (*adminapi.PermissionList, error) {
+	f.rec("listPermissions", in)
+	return &adminapi.PermissionList{}, nil
+}
+func (f *fake) ListBuiltinRoles(_ context.Context, in adminapi.ListBuiltinRolesInput) (*adminapi.BuiltinRoleList, error) {
+	f.rec("listBuiltinRoles", in)
+	return &adminapi.BuiltinRoleList{}, nil
+}
+func (f *fake) ListRoles(_ context.Context, in adminapi.ListRolesInput) (*adminapi.RoleList, error) {
+	f.rec("listRoles", in)
+	return &adminapi.RoleList{}, nil
+}
+func (f *fake) CreateRole(_ context.Context, in adminapi.CreateRoleInput) (*adminapi.Role, error) {
+	f.rec("createRole", in)
+	return &adminapi.Role{}, nil
+}
+func (f *fake) GetRole(_ context.Context, in adminapi.GetRoleInput) (*adminapi.Role, error) {
+	f.rec("getRole", in)
+	return &adminapi.Role{}, nil
+}
+func (f *fake) UpdateRole(_ context.Context, in adminapi.UpdateRoleInput) (*adminapi.Role, error) {
+	f.rec("updateRole", in)
+	return &adminapi.Role{}, nil
+}
+func (f *fake) DeleteRole(_ context.Context, in adminapi.DeleteRoleInput) (*adminapi.NoContent, error) {
+	f.rec("deleteRole", in)
+	return &adminapi.NoContent{}, nil
+}
+func (f *fake) DeactivateRole(_ context.Context, in adminapi.DeactivateRoleInput) (*adminapi.Role, error) {
+	f.rec("deactivateRole", in)
+	return &adminapi.Role{}, nil
+}
+func (f *fake) ActivateRole(_ context.Context, in adminapi.ActivateRoleInput) (*adminapi.Role, error) {
+	f.rec("activateRole", in)
+	return &adminapi.Role{}, nil
+}
+func (f *fake) ListTenantSupportActions(_ context.Context, in adminapi.ListTenantSupportActionsInput) (*adminapi.SupportActionList, error) {
+	f.rec("listTenantSupportActions", in)
+	return &adminapi.SupportActionList{}, nil
+}
+func (f *fake) OpenSupportAction(_ context.Context, in adminapi.OpenSupportActionInput) (*adminapi.SupportAction, error) {
+	f.rec("openSupportAction", in)
+	return &adminapi.SupportAction{}, nil
+}
+func (f *fake) GetTenantSupportAction(_ context.Context, in adminapi.GetTenantSupportActionInput) (*adminapi.SupportAction, error) {
+	f.rec("getTenantSupportAction", in)
+	return &adminapi.SupportAction{}, nil
+}
+func (f *fake) CloseSupportAction(_ context.Context, in adminapi.CloseSupportActionInput) (*adminapi.SupportAction, error) {
+	f.rec("closeSupportAction", in)
+	return &adminapi.SupportAction{}, nil
+}
+func (f *fake) ListSupportActions(_ context.Context, in adminapi.ListSupportActionsInput) (*adminapi.SupportActionList, error) {
+	f.rec("listSupportActions", in)
+	return &adminapi.SupportActionList{}, nil
+}
+func (f *fake) GetSupportAction(_ context.Context, in adminapi.GetSupportActionInput) (*adminapi.SupportAction, error) {
+	f.rec("getSupportAction", in)
+	return &adminapi.SupportAction{}, nil
+}
+func (f *fake) EndSupportAction(_ context.Context, in adminapi.EndSupportActionInput) (*adminapi.SupportAction, error) {
+	f.rec("endSupportAction", in)
+	return &adminapi.SupportAction{}, nil
+}
+func (f *fake) GetAuthMethods(_ context.Context, in adminapi.GetAuthMethodsInput) (*adminapi.AuthMethods, error) {
+	f.rec("getAuthMethods", in)
+	return &adminapi.AuthMethods{}, nil
+}
+func (f *fake) CompleteOidcSignIn(_ context.Context, in adminapi.CompleteOidcSignInInput) (*adminapi.Redirect, error) {
+	f.rec("completeOidcSignIn", in)
+	return &adminapi.Redirect{Location: "/somewhere"}, nil
+}
+func (f *fake) StartOidcSignIn(_ context.Context, in adminapi.StartOidcSignInInput) (*adminapi.Redirect, error) {
+	f.rec("startOidcSignIn", in)
+	return &adminapi.Redirect{Location: "/somewhere"}, nil
+}
+func (f *fake) ChangePassword(_ context.Context, in adminapi.ChangePasswordInput) (*adminapi.Session, error) {
+	f.rec("changePassword", in)
+	return &adminapi.Session{}, nil
+}
+func (f *fake) ListOwnSessions(_ context.Context, in adminapi.ListOwnSessionsInput) (*adminapi.SessionList, error) {
+	f.rec("listOwnSessions", in)
+	return &adminapi.SessionList{}, nil
+}
+func (f *fake) DeleteOwnSession(_ context.Context, in adminapi.DeleteOwnSessionInput) (*adminapi.Session, error) {
+	f.rec("deleteOwnSession", in)
+	return &adminapi.Session{}, nil
+}
+func (f *fake) SignIn(_ context.Context, in adminapi.SignInInput) (*adminapi.Session, error) {
+	f.rec("signIn", in)
+	return &adminapi.Session{}, nil
+}
+func (f *fake) SignOut(_ context.Context, in adminapi.SignOutInput) (*adminapi.SignedOut, error) {
+	f.rec("signOut", in)
+	return &adminapi.SignedOut{}, nil
+}
+func (f *fake) ListMembers(_ context.Context, in adminapi.ListMembersInput) (*adminapi.MemberList, error) {
+	f.rec("listMembers", in)
+	return &adminapi.MemberList{}, nil
+}
+func (f *fake) CreateMember(_ context.Context, in adminapi.CreateMemberInput) (*adminapi.MemberCreated, error) {
+	f.rec("createMember", in)
+	return &adminapi.MemberCreated{}, nil
+}
+func (f *fake) GetMember(_ context.Context, in adminapi.GetMemberInput) (*adminapi.Member, error) {
+	f.rec("getMember", in)
+	return &adminapi.Member{}, nil
+}
+func (f *fake) UpdateMember(_ context.Context, in adminapi.UpdateMemberInput) (*adminapi.Member, error) {
+	f.rec("updateMember", in)
+	return &adminapi.Member{}, nil
+}
+func (f *fake) DeleteMember(_ context.Context, in adminapi.DeleteMemberInput) (*adminapi.Member, error) {
+	f.rec("deleteMember", in)
+	return &adminapi.Member{}, nil
+}
+func (f *fake) DisableMember(_ context.Context, in adminapi.DisableMemberInput) (*adminapi.Member, error) {
+	f.rec("disableMember", in)
+	return &adminapi.Member{}, nil
+}
+func (f *fake) EnableMember(_ context.Context, in adminapi.EnableMemberInput) (*adminapi.Member, error) {
+	f.rec("enableMember", in)
+	return &adminapi.Member{}, nil
+}
+func (f *fake) ResetMemberPassword(_ context.Context, in adminapi.ResetMemberPasswordInput) (*adminapi.PasswordReset, error) {
+	f.rec("resetMemberPassword", in)
+	return &adminapi.PasswordReset{}, nil
+}
+func (f *fake) RevokeMemberSessions(_ context.Context, in adminapi.RevokeMemberSessionsInput) (*adminapi.SessionsRevoked, error) {
+	f.rec("revokeMemberSessions", in)
+	return &adminapi.SessionsRevoked{}, nil
+}
+func (f *fake) UnlockMember(_ context.Context, in adminapi.UnlockMemberInput) (*adminapi.Member, error) {
+	f.rec("unlockMember", in)
+	return &adminapi.Member{}, nil
+}
+func (f *fake) ListUsers(_ context.Context, in adminapi.ListUsersInput) (*adminapi.UserList, error) {
+	f.rec("listUsers", in)
+	return &adminapi.UserList{}, nil
+}
+func (f *fake) CreateUser(_ context.Context, in adminapi.CreateUserInput) (*adminapi.UserCreated, error) {
+	f.rec("createUser", in)
+	return &adminapi.UserCreated{}, nil
+}
+func (f *fake) GetUser(_ context.Context, in adminapi.GetUserInput) (*adminapi.User, error) {
+	f.rec("getUser", in)
+	return &adminapi.User{}, nil
+}
+func (f *fake) UpdateUser(_ context.Context, in adminapi.UpdateUserInput) (*adminapi.User, error) {
+	f.rec("updateUser", in)
+	return &adminapi.User{}, nil
+}
+func (f *fake) DisableUser(_ context.Context, in adminapi.DisableUserInput) (*adminapi.User, error) {
+	f.rec("disableUser", in)
+	return &adminapi.User{}, nil
+}
+func (f *fake) EnableUser(_ context.Context, in adminapi.EnableUserInput) (*adminapi.User, error) {
+	f.rec("enableUser", in)
+	return &adminapi.User{}, nil
+}
+func (f *fake) ResetUserPassword(_ context.Context, in adminapi.ResetUserPasswordInput) (*adminapi.PasswordReset, error) {
+	f.rec("resetUserPassword", in)
+	return &adminapi.PasswordReset{}, nil
+}
+func (f *fake) RevokeUserSessions(_ context.Context, in adminapi.RevokeUserSessionsInput) (*adminapi.SessionsRevoked, error) {
+	f.rec("revokeUserSessions", in)
+	return &adminapi.SessionsRevoked{}, nil
+}
+func (f *fake) UnlockUser(_ context.Context, in adminapi.UnlockUserInput) (*adminapi.User, error) {
+	f.rec("unlockUser", in)
+	return &adminapi.User{}, nil
+}
+func (f *fake) GetMe(_ context.Context, in adminapi.GetMeInput) (*adminapi.Me, error) {
+	f.rec("getMe", in)
+	return &adminapi.Me{}, nil
+}
+func (f *fake) ListTenants(_ context.Context, in adminapi.ListTenantsInput) (*adminapi.TenantList, error) {
+	f.rec("listTenants", in)
+	return &adminapi.TenantList{}, nil
+}
+func (f *fake) CreateTenant(_ context.Context, in adminapi.CreateTenantInput) (*adminapi.TenantCreated, error) {
+	f.rec("createTenant", in)
+	return &adminapi.TenantCreated{}, nil
+}
+func (f *fake) GetTenant(_ context.Context, in adminapi.GetTenantInput) (*adminapi.Tenant, error) {
+	f.rec("getTenant", in)
+	return &adminapi.Tenant{}, nil
+}
+func (f *fake) UpdateTenant(_ context.Context, in adminapi.UpdateTenantInput) (*adminapi.Tenant, error) {
+	f.rec("updateTenant", in)
+	return &adminapi.Tenant{}, nil
+}
+func (f *fake) SuspendTenant(_ context.Context, in adminapi.SuspendTenantInput) (*adminapi.Tenant, error) {
+	f.rec("suspendTenant", in)
+	return &adminapi.Tenant{}, nil
+}
+func (f *fake) ReactivateTenant(_ context.Context, in adminapi.ReactivateTenantInput) (*adminapi.Tenant, error) {
+	f.rec("reactivateTenant", in)
+	return &adminapi.Tenant{}, nil
+}
+func (f *fake) ListServiceAccounts(_ context.Context, in adminapi.ListServiceAccountsInput) (*adminapi.ServiceAccountList, error) {
+	f.rec("listServiceAccounts", in)
+	return &adminapi.ServiceAccountList{}, nil
+}
+func (f *fake) CreateServiceAccount(_ context.Context, in adminapi.CreateServiceAccountInput) (*adminapi.ServiceAccount, error) {
+	f.rec("createServiceAccount", in)
+	return &adminapi.ServiceAccount{}, nil
+}
+func (f *fake) GetServiceAccount(_ context.Context, in adminapi.GetServiceAccountInput) (*adminapi.ServiceAccount, error) {
+	f.rec("getServiceAccount", in)
+	return &adminapi.ServiceAccount{}, nil
+}
+func (f *fake) UpdateServiceAccount(_ context.Context, in adminapi.UpdateServiceAccountInput) (*adminapi.ServiceAccount, error) {
+	f.rec("updateServiceAccount", in)
+	return &adminapi.ServiceAccount{}, nil
+}
+func (f *fake) DisableServiceAccount(_ context.Context, in adminapi.DisableServiceAccountInput) (*adminapi.ServiceAccount, error) {
+	f.rec("disableServiceAccount", in)
+	return &adminapi.ServiceAccount{}, nil
+}
+func (f *fake) EnableServiceAccount(_ context.Context, in adminapi.EnableServiceAccountInput) (*adminapi.ServiceAccount, error) {
+	f.rec("enableServiceAccount", in)
+	return &adminapi.ServiceAccount{}, nil
+}
+func (f *fake) ListVirtualKeys(_ context.Context, in adminapi.ListVirtualKeysInput) (*adminapi.VirtualKeyList, error) {
+	f.rec("listVirtualKeys", in)
+	return &adminapi.VirtualKeyList{}, nil
+}
+func (f *fake) CreateVirtualKey(_ context.Context, in adminapi.CreateVirtualKeyInput) (*adminapi.VirtualKeyCreated, error) {
+	f.rec("createVirtualKey", in)
+	return &adminapi.VirtualKeyCreated{}, nil
+}
+func (f *fake) GetVirtualKey(_ context.Context, in adminapi.GetVirtualKeyInput) (*adminapi.VirtualKey, error) {
+	f.rec("getVirtualKey", in)
+	return &adminapi.VirtualKey{}, nil
+}
+func (f *fake) RevokeVirtualKey(_ context.Context, in adminapi.RevokeVirtualKeyInput) (*adminapi.VirtualKey, error) {
+	f.rec("revokeVirtualKey", in)
+	return &adminapi.VirtualKey{}, nil
+}
+func (f *fake) ListPlatformKeys(_ context.Context, in adminapi.ListPlatformKeysInput) (*adminapi.PlatformKeyList, error) {
+	f.rec("listPlatformKeys", in)
+	return &adminapi.PlatformKeyList{}, nil
+}
+func (f *fake) CreatePlatformKey(_ context.Context, in adminapi.CreatePlatformKeyInput) (*adminapi.PlatformKeyCreated, error) {
+	f.rec("createPlatformKey", in)
+	return &adminapi.PlatformKeyCreated{}, nil
+}
+func (f *fake) GetPlatformKey(_ context.Context, in adminapi.GetPlatformKeyInput) (*adminapi.PlatformKey, error) {
+	f.rec("getPlatformKey", in)
+	return &adminapi.PlatformKey{}, nil
+}
+func (f *fake) RevokePlatformKey(_ context.Context, in adminapi.RevokePlatformKeyInput) (*adminapi.PlatformKey, error) {
+	f.rec("revokePlatformKey", in)
+	return &adminapi.PlatformKey{}, nil
+}
+func (f *fake) ListTenantCredentials(_ context.Context, in adminapi.ListTenantCredentialsInput) (*adminapi.CredentialList, error) {
+	f.rec("listTenantCredentials", in)
+	return &adminapi.CredentialList{}, nil
+}
+func (f *fake) GetTenantCredential(_ context.Context, in adminapi.GetTenantCredentialInput) (*adminapi.Credential, error) {
+	f.rec("getTenantCredential", in)
+	return &adminapi.Credential{}, nil
+}
+func (f *fake) DisableTenantCredential(_ context.Context, in adminapi.DisableTenantCredentialInput) (*adminapi.Credential, error) {
+	f.rec("disableTenantCredential", in)
+	return &adminapi.Credential{}, nil
+}
+func (f *fake) RevokeTenantCredential(_ context.Context, in adminapi.RevokeTenantCredentialInput) (*adminapi.Credential, error) {
+	f.rec("revokeTenantCredential", in)
+	return &adminapi.Credential{}, nil
+}
+func (f *fake) ListCredentials(_ context.Context, in adminapi.ListCredentialsInput) (*adminapi.CredentialList, error) {
+	f.rec("listCredentials", in)
+	return &adminapi.CredentialList{}, nil
+}
+func (f *fake) CreateCredential(_ context.Context, in adminapi.CreateCredentialInput) (*adminapi.Credential, error) {
+	f.rec("createCredential", in)
+	return &adminapi.Credential{}, nil
+}
+func (f *fake) GetCredential(_ context.Context, in adminapi.GetCredentialInput) (*adminapi.Credential, error) {
+	f.rec("getCredential", in)
+	return &adminapi.Credential{}, nil
+}
+func (f *fake) UpdateCredential(_ context.Context, in adminapi.UpdateCredentialInput) (*adminapi.Credential, error) {
+	f.rec("updateCredential", in)
+	return &adminapi.Credential{}, nil
+}
+func (f *fake) DeleteCredential(_ context.Context, in adminapi.DeleteCredentialInput) (*adminapi.Credential, error) {
+	f.rec("deleteCredential", in)
+	return &adminapi.Credential{}, nil
+}
+func (f *fake) DisableCredential(_ context.Context, in adminapi.DisableCredentialInput) (*adminapi.Credential, error) {
+	f.rec("disableCredential", in)
+	return &adminapi.Credential{}, nil
+}
+func (f *fake) EnableCredential(_ context.Context, in adminapi.EnableCredentialInput) (*adminapi.Credential, error) {
+	f.rec("enableCredential", in)
+	return &adminapi.Credential{}, nil
+}
+func (f *fake) RevokeCredential(_ context.Context, in adminapi.RevokeCredentialInput) (*adminapi.Credential, error) {
+	f.rec("revokeCredential", in)
+	return &adminapi.Credential{}, nil
+}
+func (f *fake) ReplaceCredentialSecret(_ context.Context, in adminapi.ReplaceCredentialSecretInput) (*adminapi.Credential, error) {
+	f.rec("replaceCredentialSecret", in)
+	return &adminapi.Credential{}, nil
+}
+func (f *fake) SetDefaultCredential(_ context.Context, in adminapi.SetDefaultCredentialInput) (*adminapi.Credential, error) {
+	f.rec("setDefaultCredential", in)
+	return &adminapi.Credential{}, nil
+}
+
+// CreatePriceOverride records its input: the body holds an array of objects (T-384).
+func (f *fake) CreatePriceOverride(_ context.Context, in adminapi.CreatePriceOverrideInput) (*adminapi.PriceVersion, error) {
+	f.rec("createPriceOverride", in)
+	return &adminapi.PriceVersion{}, nil
+}
+
+// The token issuer operations of sprint 4.1.
+func (f *fake) ListTokenIssuers(_ context.Context, in adminapi.ListTokenIssuersInput) (*adminapi.TokenIssuerList, error) {
+	f.rec("listTokenIssuers", in)
+	return &adminapi.TokenIssuerList{}, nil
+}
+func (f *fake) CreateTokenIssuer(_ context.Context, in adminapi.CreateTokenIssuerInput) (*adminapi.TokenIssuer, error) {
+	f.rec("createTokenIssuer", in)
+	return &adminapi.TokenIssuer{}, nil
+}
+func (f *fake) GetTokenIssuer(_ context.Context, in adminapi.GetTokenIssuerInput) (*adminapi.TokenIssuer, error) {
+	f.rec("getTokenIssuer", in)
+	return &adminapi.TokenIssuer{}, nil
+}
+func (f *fake) UpdateTokenIssuer(_ context.Context, in adminapi.UpdateTokenIssuerInput) (*adminapi.TokenIssuer, error) {
+	f.rec("updateTokenIssuer", in)
+	return &adminapi.TokenIssuer{}, nil
+}
+func (f *fake) DeleteTokenIssuer(_ context.Context, in adminapi.DeleteTokenIssuerInput) (*adminapi.TokenIssuer, error) {
+	f.rec("deleteTokenIssuer", in)
+	return &adminapi.TokenIssuer{}, nil
+}
+func (f *fake) ListTenantPlatformIssuers(_ context.Context, in adminapi.ListTenantPlatformIssuersInput) (*adminapi.TenantPlatformIssuerList, error) {
+	f.rec("listTenantPlatformIssuers", in)
+	return &adminapi.TenantPlatformIssuerList{}, nil
+}
+func (f *fake) ListSubjectMappings(_ context.Context, in adminapi.ListSubjectMappingsInput) (*adminapi.SubjectMappingList, error) {
+	f.rec("listSubjectMappings", in)
+	return &adminapi.SubjectMappingList{}, nil
+}
+func (f *fake) CreateSubjectMapping(_ context.Context, in adminapi.CreateSubjectMappingInput) (*adminapi.SubjectMapping, error) {
+	f.rec("createSubjectMapping", in)
+	return &adminapi.SubjectMapping{}, nil
+}
+func (f *fake) GetSubjectMapping(_ context.Context, in adminapi.GetSubjectMappingInput) (*adminapi.SubjectMapping, error) {
+	f.rec("getSubjectMapping", in)
+	return &adminapi.SubjectMapping{}, nil
+}
+func (f *fake) DeleteSubjectMapping(_ context.Context, in adminapi.DeleteSubjectMappingInput) (*adminapi.SubjectMapping, error) {
+	f.rec("deleteSubjectMapping", in)
+	return &adminapi.SubjectMapping{}, nil
+}
+func (f *fake) ListPlatformIssuers(_ context.Context, in adminapi.ListPlatformIssuersInput) (*adminapi.PlatformIssuerList, error) {
+	f.rec("listPlatformIssuers", in)
+	return &adminapi.PlatformIssuerList{}, nil
+}
+func (f *fake) CreatePlatformIssuer(_ context.Context, in adminapi.CreatePlatformIssuerInput) (*adminapi.PlatformIssuer, error) {
+	f.rec("createPlatformIssuer", in)
+	return &adminapi.PlatformIssuer{}, nil
+}
+func (f *fake) GetPlatformIssuer(_ context.Context, in adminapi.GetPlatformIssuerInput) (*adminapi.PlatformIssuer, error) {
+	f.rec("getPlatformIssuer", in)
+	return &adminapi.PlatformIssuer{}, nil
+}
+func (f *fake) UpdatePlatformIssuer(_ context.Context, in adminapi.UpdatePlatformIssuerInput) (*adminapi.PlatformIssuer, error) {
+	f.rec("updatePlatformIssuer", in)
+	return &adminapi.PlatformIssuer{}, nil
+}
+func (f *fake) DeletePlatformIssuer(_ context.Context, in adminapi.DeletePlatformIssuerInput) (*adminapi.PlatformIssuer, error) {
+	f.rec("deletePlatformIssuer", in)
+	return &adminapi.PlatformIssuer{}, nil
+}
+func (f *fake) ListPlatformIssuerTenants(_ context.Context, in adminapi.ListPlatformIssuerTenantsInput) (*adminapi.PlatformIssuerTenantList, error) {
+	f.rec("listPlatformIssuerTenants", in)
+	return &adminapi.PlatformIssuerTenantList{}, nil
+}
+func (f *fake) PutPlatformIssuerTenant(_ context.Context, in adminapi.PutPlatformIssuerTenantInput) (*adminapi.PlatformIssuerTenant, error) {
+	f.rec("putPlatformIssuerTenant", in)
+	return &adminapi.PlatformIssuerTenant{}, nil
+}
+func (f *fake) DeletePlatformIssuerTenant(_ context.Context, in adminapi.DeletePlatformIssuerTenantInput) (*adminapi.PlatformIssuerTenant, error) {
+	f.rec("deletePlatformIssuerTenant", in)
+	return &adminapi.PlatformIssuerTenant{}, nil
+}
+
+// The limit operations of sprint 5.2.
+func (f *fake) ListLimits(_ context.Context, in adminapi.ListLimitsInput) (*adminapi.LimitRuleList, error) {
+	f.rec("listLimits", in)
+	return &adminapi.LimitRuleList{}, nil
+}
+func (f *fake) CreateLimit(_ context.Context, in adminapi.CreateLimitInput) (*adminapi.LimitRule, error) {
+	f.rec("createLimit", in)
+	return &adminapi.LimitRule{}, nil
+}
+func (f *fake) GetLimit(_ context.Context, in adminapi.GetLimitInput) (*adminapi.LimitRule, error) {
+	f.rec("getLimit", in)
+	return &adminapi.LimitRule{}, nil
+}
+func (f *fake) UpdateLimit(_ context.Context, in adminapi.UpdateLimitInput) (*adminapi.LimitRule, error) {
+	f.rec("updateLimit", in)
+	return &adminapi.LimitRule{}, nil
+}
+func (f *fake) DeleteLimit(_ context.Context, in adminapi.DeleteLimitInput) (*adminapi.LimitRule, error) {
+	f.rec("deleteLimit", in)
+	return &adminapi.LimitRule{}, nil
+}
+func (f *fake) ListTenantPlatformLimits(_ context.Context, in adminapi.ListTenantPlatformLimitsInput) (*adminapi.TenantPlatformLimitRuleList, error) {
+	f.rec("listTenantPlatformLimits", in)
+	return &adminapi.TenantPlatformLimitRuleList{}, nil
+}
+func (f *fake) ListLimitEvents(_ context.Context, in adminapi.ListLimitEventsInput) (*adminapi.LimitEventList, error) {
+	f.rec("listLimitEvents", in)
+	return &adminapi.LimitEventList{}, nil
+}
+func (f *fake) GetTenantTimeZone(_ context.Context, in adminapi.GetTenantTimeZoneInput) (*adminapi.TenantTimeZone, error) {
+	f.rec("getTenantTimeZone", in)
+	return &adminapi.TenantTimeZone{}, nil
+}
+func (f *fake) SetTenantTimeZone(_ context.Context, in adminapi.SetTenantTimeZoneInput) (*adminapi.TenantTimeZone, error) {
+	f.rec("setTenantTimeZone", in)
+	return &adminapi.TenantTimeZone{}, nil
+}
+func (f *fake) GetActiveCurrency(_ context.Context, in adminapi.GetActiveCurrencyInput) (*adminapi.ActiveCurrency, error) {
+	f.rec("getActiveCurrency", in)
+	return &adminapi.ActiveCurrency{}, nil
+}
+func (f *fake) SetActiveCurrency(_ context.Context, in adminapi.SetActiveCurrencyInput) (*adminapi.ActiveCurrency, error) {
+	f.rec("setActiveCurrency", in)
+	return &adminapi.ActiveCurrency{}, nil
+}
+func (f *fake) ListPriceLists(_ context.Context, in adminapi.ListPriceListsInput) (*adminapi.TenantPriceListList, error) {
+	f.rec("listPriceLists", in)
+	return &adminapi.TenantPriceListList{}, nil
+}
+func (f *fake) ListPriceListVersions(_ context.Context, in adminapi.ListPriceListVersionsInput) (*adminapi.TenantPriceVersionList, error) {
+	f.rec("listPriceListVersions", in)
+	return &adminapi.TenantPriceVersionList{}, nil
+}
+func (f *fake) CreatePriceListVersion(_ context.Context, in adminapi.CreatePriceListVersionInput) (*adminapi.TenantPriceVersion, error) {
+	f.rec("createPriceListVersion", in)
+	return &adminapi.TenantPriceVersion{}, nil
+}
+func (f *fake) GetPriceListVersion(_ context.Context, in adminapi.GetPriceListVersionInput) (*adminapi.TenantPriceVersion, error) {
+	f.rec("getPriceListVersion", in)
+	return &adminapi.TenantPriceVersion{}, nil
+}
+func (f *fake) DeletePriceListVersion(_ context.Context, in adminapi.DeletePriceListVersionInput) (*adminapi.TenantPriceVersion, error) {
+	f.rec("deletePriceListVersion", in)
+	return &adminapi.TenantPriceVersion{}, nil
+}
+func (f *fake) ListPlatformLimits(_ context.Context, in adminapi.ListPlatformLimitsInput) (*adminapi.PlatformLimitRuleList, error) {
+	f.rec("listPlatformLimits", in)
+	return &adminapi.PlatformLimitRuleList{}, nil
+}
+func (f *fake) CreatePlatformLimit(_ context.Context, in adminapi.CreatePlatformLimitInput) (*adminapi.PlatformLimitRule, error) {
+	f.rec("createPlatformLimit", in)
+	return &adminapi.PlatformLimitRule{}, nil
+}
+func (f *fake) GetPlatformLimit(_ context.Context, in adminapi.GetPlatformLimitInput) (*adminapi.PlatformLimitRule, error) {
+	f.rec("getPlatformLimit", in)
+	return &adminapi.PlatformLimitRule{}, nil
+}
+func (f *fake) UpdatePlatformLimit(_ context.Context, in adminapi.UpdatePlatformLimitInput) (*adminapi.PlatformLimitRule, error) {
+	f.rec("updatePlatformLimit", in)
+	return &adminapi.PlatformLimitRule{}, nil
+}
+func (f *fake) DeletePlatformLimit(_ context.Context, in adminapi.DeletePlatformLimitInput) (*adminapi.PlatformLimitRule, error) {
+	f.rec("deletePlatformLimit", in)
+	return &adminapi.PlatformLimitRule{}, nil
+}
+
+// The catalogue operations of sprint 2.2 (the fake used to panic on them).
+func (f *fake) ListProviders(_ context.Context, in adminapi.ListProvidersInput) (*adminapi.ProviderList, error) {
+	f.rec("listProviders", in)
+	return &adminapi.ProviderList{}, nil
+}
+func (f *fake) CreateProvider(_ context.Context, in adminapi.CreateProviderInput) (*adminapi.Provider, error) {
+	f.rec("createProvider", in)
+	return &adminapi.Provider{}, nil
+}
+func (f *fake) GetProvider(_ context.Context, in adminapi.GetProviderInput) (*adminapi.Provider, error) {
+	f.rec("getProvider", in)
+	return &adminapi.Provider{}, nil
+}
+func (f *fake) UpdateProvider(_ context.Context, in adminapi.UpdateProviderInput) (*adminapi.Provider, error) {
+	f.rec("updateProvider", in)
+	return &adminapi.Provider{}, nil
+}
+func (f *fake) DeleteProvider(_ context.Context, in adminapi.DeleteProviderInput) (*adminapi.Provider, error) {
+	f.rec("deleteProvider", in)
+	return &adminapi.Provider{}, nil
+}
+func (f *fake) ListEndpoints(_ context.Context, in adminapi.ListEndpointsInput) (*adminapi.EndpointList, error) {
+	f.rec("listEndpoints", in)
+	return &adminapi.EndpointList{}, nil
+}
+func (f *fake) CreateEndpoint(_ context.Context, in adminapi.CreateEndpointInput) (*adminapi.Endpoint, error) {
+	f.rec("createEndpoint", in)
+	return &adminapi.Endpoint{}, nil
+}
+func (f *fake) GetEndpoint(_ context.Context, in adminapi.GetEndpointInput) (*adminapi.Endpoint, error) {
+	f.rec("getEndpoint", in)
+	return &adminapi.Endpoint{}, nil
+}
+func (f *fake) UpdateEndpoint(_ context.Context, in adminapi.UpdateEndpointInput) (*adminapi.Endpoint, error) {
+	f.rec("updateEndpoint", in)
+	return &adminapi.Endpoint{}, nil
+}
+func (f *fake) DeleteEndpoint(_ context.Context, in adminapi.DeleteEndpointInput) (*adminapi.Endpoint, error) {
+	f.rec("deleteEndpoint", in)
+	return &adminapi.Endpoint{}, nil
+}
+func (f *fake) ListModels(_ context.Context, in adminapi.ListModelsInput) (*adminapi.ModelList, error) {
+	f.rec("listModels", in)
+	return &adminapi.ModelList{}, nil
+}
+func (f *fake) CreateModel(_ context.Context, in adminapi.CreateModelInput) (*adminapi.Model, error) {
+	f.rec("createModel", in)
+	return &adminapi.Model{}, nil
+}
+func (f *fake) GetModel(_ context.Context, in adminapi.GetModelInput) (*adminapi.Model, error) {
+	f.rec("getModel", in)
+	return &adminapi.Model{}, nil
+}
+func (f *fake) UpdateModel(_ context.Context, in adminapi.UpdateModelInput) (*adminapi.Model, error) {
+	f.rec("updateModel", in)
+	return &adminapi.Model{}, nil
+}
+func (f *fake) DeleteModel(_ context.Context, in adminapi.DeleteModelInput) (*adminapi.Model, error) {
+	f.rec("deleteModel", in)
+	return &adminapi.Model{}, nil
+}
+func (f *fake) ClearPriceOverride(_ context.Context, in adminapi.ClearPriceOverrideInput) (*adminapi.Model, error) {
+	f.rec("clearPriceOverride", in)
+	return &adminapi.Model{}, nil
+}
+func (f *fake) ListModelGrants(_ context.Context, in adminapi.ListModelGrantsInput) (*adminapi.ModelGrantList, error) {
+	f.rec("listModelGrants", in)
+	return &adminapi.ModelGrantList{}, nil
+}
+func (f *fake) GrantModel(_ context.Context, in adminapi.GrantModelInput) (*adminapi.ModelGrant, error) {
+	f.rec("grantModel", in)
+	return &adminapi.ModelGrant{}, nil
+}
+func (f *fake) RevokeModelGrant(_ context.Context, in adminapi.RevokeModelGrantInput) (*adminapi.ModelGrant, error) {
+	f.rec("revokeModelGrant", in)
+	return &adminapi.ModelGrant{}, nil
+}
+func (f *fake) ListPriceVersions(_ context.Context, in adminapi.ListPriceVersionsInput) (*adminapi.PriceVersionList, error) {
+	f.rec("listPriceVersions", in)
+	return &adminapi.PriceVersionList{}, nil
+}
+func (f *fake) DeletePriceVersion(_ context.Context, in adminapi.DeletePriceVersionInput) (*adminapi.PriceVersion, error) {
+	f.rec("deletePriceVersion", in)
+	return &adminapi.PriceVersion{}, nil
+}
+func (f *fake) ListPriceImports(_ context.Context, in adminapi.ListPriceImportsInput) (*adminapi.PriceImportList, error) {
+	f.rec("listPriceImports", in)
+	return &adminapi.PriceImportList{}, nil
+}
+func (f *fake) RunPriceImport(_ context.Context, in adminapi.RunPriceImportInput) (*adminapi.PriceImport, error) {
+	f.rec("runPriceImport", in)
+	return &adminapi.PriceImport{}, nil
+}
+func (f *fake) GetPriceImport(_ context.Context, in adminapi.GetPriceImportInput) (*adminapi.PriceImport, error) {
+	f.rec("getPriceImport", in)
+	return &adminapi.PriceImport{}, nil
+}
+func (f *fake) GetModelRestriction(_ context.Context, in adminapi.GetModelRestrictionInput) (*adminapi.ModelRestriction, error) {
+	f.rec("getModelRestriction", in)
+	return &adminapi.ModelRestriction{}, nil
+}
+func (f *fake) SetModelRestriction(_ context.Context, in adminapi.SetModelRestrictionInput) (*adminapi.ModelRestriction, error) {
+	f.rec("setModelRestriction", in)
+	return &adminapi.ModelRestriction{}, nil
+}
+func (f *fake) ClearModelRestriction(_ context.Context, in adminapi.ClearModelRestrictionInput) (*adminapi.ModelRestriction, error) {
+	f.rec("clearModelRestriction", in)
+	return &adminapi.ModelRestriction{}, nil
+}
+func (f *fake) ListTenantModels(_ context.Context, in adminapi.ListTenantModelsInput) (*adminapi.TenantModelList, error) {
+	f.rec("listTenantModels", in)
+	return &adminapi.TenantModelList{}, nil
+}
+
+func (f *fake) GetCapability(_ context.Context, in adminapi.GetCapabilityInput) (*adminapi.Capability, error) {
+	f.rec("getCapability", in)
+	return &adminapi.Capability{}, nil
+}
+
+// The twelve operations of sprint 6.2. The exports answer with a small stream.
+func (f *fake) stream(id, contentType string) (*adminapi.Stream, error) {
+	return &adminapi.Stream{ContentType: contentType, Filename: id + ".ndjson", Write: func(_ context.Context, w io.Writer) error {
+		_, err := io.WriteString(w, `{"line":"`+id+`"}`+"\n")
+		return err
+	}}, nil
+}
+func (f *fake) GetUsageReport(_ context.Context, in adminapi.GetUsageReportInput) (*adminapi.UsageReport, error) {
+	f.rec("getUsageReport", in)
+	return &adminapi.UsageReport{}, nil
+}
+func (f *fake) ExportUsageRecords(_ context.Context, in adminapi.ExportUsageRecordsInput) (*adminapi.Stream, error) {
+	f.rec("exportUsageRecords", in)
+	return f.stream("exportUsageRecords", "application/x-ndjson")
+}
+func (f *fake) GetLimitUsage(_ context.Context, in adminapi.GetLimitUsageInput) (*adminapi.LimitUsage, error) {
+	f.rec("getLimitUsage", in)
+	return &adminapi.LimitUsage{}, nil
+}
+func (f *fake) ListAuditEvents(_ context.Context, in adminapi.ListAuditEventsInput) (*adminapi.AuditEventList, error) {
+	f.rec("listAuditEvents", in)
+	return &adminapi.AuditEventList{}, nil
+}
+func (f *fake) GetAuditHead(_ context.Context, in adminapi.GetAuditHeadInput) (*adminapi.AuditHead, error) {
+	f.rec("getAuditHead", in)
+	return &adminapi.AuditHead{}, nil
+}
+func (f *fake) ExportAuditEvents(_ context.Context, in adminapi.ExportAuditEventsInput) (*adminapi.Stream, error) {
+	f.rec("exportAuditEvents", in)
+	return f.stream("exportAuditEvents", "application/x-ndjson")
+}
+func (f *fake) ListPlatformAuditEvents(_ context.Context, in adminapi.ListPlatformAuditEventsInput) (*adminapi.AuditEventList, error) {
+	f.rec("listPlatformAuditEvents", in)
+	return &adminapi.AuditEventList{}, nil
+}
+func (f *fake) GetPlatformAuditHead(_ context.Context, in adminapi.GetPlatformAuditHeadInput) (*adminapi.AuditHead, error) {
+	f.rec("getPlatformAuditHead", in)
+	return &adminapi.AuditHead{}, nil
+}
+func (f *fake) ExportPlatformAuditEvents(_ context.Context, in adminapi.ExportPlatformAuditEventsInput) (*adminapi.Stream, error) {
+	f.rec("exportPlatformAuditEvents", in)
+	return f.stream("exportPlatformAuditEvents", "application/x-ndjson")
+}
+func (f *fake) RequestTenantDeletion(_ context.Context, in adminapi.RequestTenantDeletionInput) (*adminapi.TenantDeletion, error) {
+	f.rec("requestTenantDeletion", in)
+	return &adminapi.TenantDeletion{}, nil
+}
+func (f *fake) GetTenantDeletion(_ context.Context, in adminapi.GetTenantDeletionInput) (*adminapi.TenantDeletion, error) {
+	f.rec("getTenantDeletion", in)
+	return &adminapi.TenantDeletion{}, nil
+}
+func (f *fake) CancelTenantDeletion(_ context.Context, in adminapi.CancelTenantDeletionInput) (*adminapi.Tenant, error) {
+	f.rec("cancelTenantDeletion", in)
+	return &adminapi.Tenant{}, nil
+}
+func (f *fake) ListTenantDeletions(_ context.Context, in adminapi.ListTenantDeletionsInput) (*adminapi.TenantDeletionList, error) {
+	f.rec("listTenantDeletions", in)
+	return &adminapi.TenantDeletionList{}, nil
+}
+func (f *fake) GetDeletedTenantAuditHead(_ context.Context, in adminapi.GetDeletedTenantAuditHeadInput) (*adminapi.AuditHead, error) {
+	f.rec("getDeletedTenantAuditHead", in)
+	return &adminapi.AuditHead{}, nil
+}
+func (f *fake) ExportDeletedTenantAuditEvents(_ context.Context, in adminapi.ExportDeletedTenantAuditEventsInput) (*adminapi.Stream, error) {
+	f.rec("exportDeletedTenantAuditEvents", in)
+	return f.stream("exportDeletedTenantAuditEvents", "application/x-ndjson")
+}
+func (f *fake) ListKEKVersions(_ context.Context, in adminapi.ListKEKVersionsInput) (*adminapi.KEKVersionList, error) {
+	f.rec("listKEKVersions", in)
+	return &adminapi.KEKVersionList{Items: []adminapi.KEKVersion{}}, nil
+}
+
+// The twelve operations of sprint 6.4.
+func (f *fake) ListEventDestinations(_ context.Context, in adminapi.ListEventDestinationsInput) (*adminapi.EventDestinationList, error) {
+	f.rec("listEventDestinations", in)
+	return &adminapi.EventDestinationList{Items: []adminapi.EventDestination{}}, nil
+}
+func (f *fake) CreateEventDestination(_ context.Context, in adminapi.CreateEventDestinationInput) (*adminapi.EventDestinationCreated, error) {
+	f.rec("createEventDestination", in)
+	return &adminapi.EventDestinationCreated{}, nil
+}
+func (f *fake) GetEventDestination(_ context.Context, in adminapi.GetEventDestinationInput) (*adminapi.EventDestination, error) {
+	f.rec("getEventDestination", in)
+	return &adminapi.EventDestination{}, nil
+}
+func (f *fake) UpdateEventDestination(_ context.Context, in adminapi.UpdateEventDestinationInput) (*adminapi.EventDestination, error) {
+	f.rec("updateEventDestination", in)
+	return &adminapi.EventDestination{}, nil
+}
+func (f *fake) DeleteEventDestination(_ context.Context, in adminapi.DeleteEventDestinationInput) (*adminapi.NoContent, error) {
+	f.rec("deleteEventDestination", in)
+	return &adminapi.NoContent{}, nil
+}
+func (f *fake) ListEventDeadLetters(_ context.Context, in adminapi.ListEventDeadLettersInput) (*adminapi.EventDeadLetterList, error) {
+	f.rec("listEventDeadLetters", in)
+	return &adminapi.EventDeadLetterList{Items: []adminapi.EventDeadLetter{}}, nil
+}
+func (f *fake) ReplayEventDeadLetters(_ context.Context, in adminapi.ReplayEventDeadLettersInput) (*adminapi.EventDeadLetterReplayed, error) {
+	f.rec("replayEventDeadLetters", in)
+	return &adminapi.EventDeadLetterReplayed{}, nil
+}
+func (f *fake) RewindEventDestination(_ context.Context, in adminapi.RewindEventDestinationInput) (*adminapi.EventDestination, error) {
+	f.rec("rewindEventDestination", in)
+	return &adminapi.EventDestination{}, nil
+}
+func (f *fake) RotateEventDestinationSecret(_ context.Context, in adminapi.RotateEventDestinationSecretInput) (*adminapi.EventDestinationCreated, error) {
+	f.rec("rotateEventDestinationSecret", in)
+	return &adminapi.EventDestinationCreated{}, nil
+}
+func (f *fake) TestEventDestination(_ context.Context, in adminapi.TestEventDestinationInput) (*adminapi.EventDestinationTest, error) {
+	f.rec("testEventDestination", in)
+	return &adminapi.EventDestinationTest{}, nil
+}
+func (f *fake) ExportEvents(_ context.Context, in adminapi.ExportEventsInput) (*adminapi.Stream, error) {
+	f.rec("exportEvents", in)
+	return f.stream("exportEvents", "application/x-ndjson")
+}
+func (f *fake) ExportPlatformEvents(_ context.Context, in adminapi.ExportPlatformEventsInput) (*adminapi.Stream, error) {
+	f.rec("exportPlatformEvents", in)
+	return f.stream("exportPlatformEvents", "application/x-ndjson")
+}
+
+func (f *fake) GetMetadataKeys(_ context.Context, in adminapi.GetMetadataKeysInput) (*adminapi.MetadataKeys, error) {
+	f.rec("getMetadataKeys", in)
+	return &adminapi.MetadataKeys{Keys: []string{}}, nil
+}
+func (f *fake) SetMetadataKeys(_ context.Context, in adminapi.SetMetadataKeysInput) (*adminapi.MetadataKeys, error) {
+	f.rec("setMetadataKeys", in)
+	return &adminapi.MetadataKeys{Keys: in.Body.Keys}, nil
+}
+func (f *fake) ClearMetadataKeys(_ context.Context, in adminapi.ClearMetadataKeysInput) (*adminapi.MetadataKeys, error) {
+	f.rec("clearMetadataKeys", in)
+	return &adminapi.MetadataKeys{Keys: []string{}}, nil
+}
+func (f *fake) ListUsageRecords(_ context.Context, in adminapi.ListUsageRecordsInput) (*adminapi.UsageRecordList, error) {
+	f.rec("listUsageRecords", in)
+	return &adminapi.UsageRecordList{}, nil
+}
+
+var _ adminapi.Server = (*fake)(nil)
+
+// problemBody is what the test's Error hook writes: enough to see the code and the members.
+type problemBody struct {
+	Status int                   `json:"status"`
+	Code   string                `json:"code"`
+	Op     string                `json:"op"`
+	Errors []adminapi.FieldError `json:"errors"`
+}
+
+type rig struct {
+	f      *fake
+	srv    *httptest.Server
+	before func(ctx context.Context, r *http.Request, op *adminapi.Operation, params map[string]string) (context.Context, error)
+}
+
+func errorHook(w http.ResponseWriter, _ *http.Request, op *adminapi.Operation, err error) {
+	pb := problemBody{Status: 500}
+	if op != nil {
+		pb.Op = op.ID
+	}
+	var re *adminapi.RequestError
+	if errors.As(err, &re) {
+		pb.Status, pb.Code, pb.Errors = re.Status, string(re.Code), re.Fields
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(pb.Status)
+	_ = json.NewEncoder(w).Encode(pb)
+}
+
+func newRig(t *testing.T, maxBody int64) *rig {
+	t.Helper()
+	r := &rig{f: &fake{got: map[string]any{}}}
+	h := adminapi.NewHandler(r.f, adminapi.Hooks{
+		Before: func(ctx context.Context, req *http.Request, op *adminapi.Operation, params map[string]string) (context.Context, error) {
+			if r.before != nil {
+				return r.before(ctx, req, op, params)
+			}
+			return ctx, nil
+		},
+		Error:        errorHook,
+		MaxBodyBytes: maxBody,
+	})
+	r.srv = httptest.NewServer(h)
+	t.Cleanup(r.srv.Close)
+	return r
+}
+
+func (r *rig) client() *adminapi.Client {
+	return &adminapi.Client{BaseURL: r.srv.URL, HTTP: r.srv.Client(), Key: func() string { return "k" }}
+}
+
+func (r *rig) raw(t *testing.T, method, path, contentType, body string) (int, problemBody, string) {
+	t.Helper()
+	req, err := http.NewRequestWithContext(context.Background(), method, r.srv.URL+path, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+	resp, err := r.srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	b, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pb problemBody
+	_ = json.Unmarshal(b, &pb)
+	return resp.StatusCode, pb, string(b)
+}
+
+func at(h int) time.Time { return time.Date(2026, 11, 13, h, 4, 5, 0, time.UTC) }
+
+type call struct {
+	in any
+	do func() error
+}
+
+// TestRouterAndClient is T-212.
+func TestRouterAndClient(t *testing.T) {
+	t.Run("every operation round-trips", func(t *testing.T) {
+		r := newRig(t, 1<<20)
+		c := r.client()
+		ctx := context.Background()
+		future := at(9)
+		calls := map[string]call{}
+		add := func(id string, in any, do func() error) { calls[id] = call{in, do} }
+		{
+			in := adminapi.GetMeInput{}
+			add("getMe", in, func() error { _, err := c.GetMe(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListTenantsInput{Limit: 7, Cursor: "abc", Sort: adminapi.NamedSortMinusCreatedAt, State: adminapi.TenantStateActive, Name: "acme"}
+			add("listTenants", in, func() error { _, err := c.ListTenants(ctx, in); return err })
+		}
+		{
+			in := adminapi.CreateTenantInput{Body: adminapi.TenantCreate{Name: "acme", DisplayName: "Acme", AdminServiceAccountName: "root", AdminKeyExpiresAt: &future}}
+			add("createTenant", in, func() error { _, err := c.CreateTenant(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetTenantInput{Tenant: tid}
+			add("getTenant", in, func() error { _, err := c.GetTenant(ctx, in); return err })
+		}
+		{
+			in := adminapi.UpdateTenantInput{Tenant: tid, Body: adminapi.TenantUpdate{Name: adminapi.Some("acme2"), DisplayName: adminapi.Some("Acme 2")}}
+			add("updateTenant", in, func() error { _, err := c.UpdateTenant(ctx, in); return err })
+		}
+		{
+			in := adminapi.SuspendTenantInput{Tenant: tid, Body: adminapi.RequiredReason{Reason: "why"}}
+			add("suspendTenant", in, func() error { _, err := c.SuspendTenant(ctx, in); return err })
+		}
+		{
+			in := adminapi.ReactivateTenantInput{Tenant: tid, Body: adminapi.RequiredReason{Reason: "why"}}
+			add("reactivateTenant", in, func() error { _, err := c.ReactivateTenant(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListServiceAccountsInput{Tenant: tid, Limit: 3, Sort: adminapi.NamedSortName, State: adminapi.ServiceAccountStateDisabled, Name: "bot"}
+			add("listServiceAccounts", in, func() error { _, err := c.ListServiceAccounts(ctx, in); return err })
+		}
+		{
+			in := adminapi.CreateServiceAccountInput{Tenant: tid, Body: adminapi.ServiceAccountCreate{Name: "bot", Description: "d", ValidFrom: &future, Roles: []string{"inference"}}}
+			add("createServiceAccount", in, func() error { _, err := c.CreateServiceAccount(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetServiceAccountInput{Tenant: tid, ServiceAccount: sid}
+			add("getServiceAccount", in, func() error { _, err := c.GetServiceAccount(ctx, in); return err })
+		}
+		{
+			in := adminapi.UpdateServiceAccountInput{Tenant: tid, ServiceAccount: sid, Body: adminapi.ServiceAccountUpdate{
+				Name: adminapi.Some("bot2"), Description: adminapi.Some("d2"), ValidFrom: adminapi.Null[time.Time](), ValidUntil: adminapi.Value(future), Roles: adminapi.Some([]string{"inference"})}}
+			add("updateServiceAccount", in, func() error { _, err := c.UpdateServiceAccount(ctx, in); return err })
+		}
+		{
+			in := adminapi.DisableServiceAccountInput{Tenant: tid, ServiceAccount: sid, Body: adminapi.Reason{Reason: "why"}}
+			add("disableServiceAccount", in, func() error { _, err := c.DisableServiceAccount(ctx, in); return err })
+		}
+		{
+			in := adminapi.EnableServiceAccountInput{Tenant: tid, ServiceAccount: sid}
+			add("enableServiceAccount", in, func() error { _, err := c.EnableServiceAccount(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListVirtualKeysInput{Tenant: tid, Limit: 9, Sort: adminapi.SortMinusCreatedAt, State: adminapi.KeyStateRevoked, ServiceAccountID: sid}
+			add("listVirtualKeys", in, func() error { _, err := c.ListVirtualKeys(ctx, in); return err })
+		}
+		{
+			in := adminapi.CreateVirtualKeyInput{Tenant: tid, Body: adminapi.VirtualKeyCreate{ServiceAccountID: sid, Description: "d", CredentialID: cid, Scopes: []string{"model:invoke"}, ExpiresAt: &future}}
+			add("createVirtualKey", in, func() error { _, err := c.CreateVirtualKey(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetVirtualKeyInput{Tenant: tid, Key: vk}
+			add("getVirtualKey", in, func() error { _, err := c.GetVirtualKey(ctx, in); return err })
+		}
+		{
+			in := adminapi.RevokeVirtualKeyInput{Tenant: tid, Key: vk, Body: adminapi.Reason{Reason: "why"}}
+			add("revokeVirtualKey", in, func() error { _, err := c.RevokeVirtualKey(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListPlatformKeysInput{Limit: 2, Sort: adminapi.SortCreatedAt, State: adminapi.KeyStateActive}
+			add("listPlatformKeys", in, func() error { _, err := c.ListPlatformKeys(ctx, in); return err })
+		}
+		{
+			in := adminapi.CreatePlatformKeyInput{Body: adminapi.PlatformKeyCreate{Description: "d", ExpiresAt: &future}}
+			add("createPlatformKey", in, func() error { _, err := c.CreatePlatformKey(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetPlatformKeyInput{Key: pk}
+			add("getPlatformKey", in, func() error { _, err := c.GetPlatformKey(ctx, in); return err })
+		}
+		{
+			in := adminapi.RevokePlatformKeyInput{Key: pk, Body: adminapi.Reason{Reason: "why"}}
+			add("revokePlatformKey", in, func() error { _, err := c.RevokePlatformKey(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListCredentialsInput{Tenant: tid, Limit: 4, Cursor: "abc", Sort: adminapi.SortMinusCreatedAt, State: adminapi.CredentialStateDisabled, Provider: "openai"}
+			add("listCredentials", in, func() error { _, err := c.ListCredentials(ctx, in); return err })
+		}
+		{
+			in := adminapi.CreateCredentialInput{Tenant: tid, Body: adminapi.CredentialCreate{Provider: "openai", Label: "main", Secret: "synthetic-secret-1", Description: "d", ExpiresAt: &future, ValidateAtWrite: true}}
+			add("createCredential", in, func() error { _, err := c.CreateCredential(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetCredentialInput{Tenant: tid, Credential: cid}
+			add("getCredential", in, func() error { _, err := c.GetCredential(ctx, in); return err })
+		}
+		{
+			in := adminapi.UpdateCredentialInput{Tenant: tid, Credential: cid, Body: adminapi.CredentialUpdate{Label: adminapi.Some("other"), Description: adminapi.Some("d2"), ExpiresAt: adminapi.Null[time.Time]()}}
+			add("updateCredential", in, func() error { _, err := c.UpdateCredential(ctx, in); return err })
+		}
+		{
+			in := adminapi.DeleteCredentialInput{Tenant: tid, Credential: cid}
+			add("deleteCredential", in, func() error { _, err := c.DeleteCredential(ctx, in); return err })
+		}
+		{
+			in := adminapi.ReplaceCredentialSecretInput{Tenant: tid, Credential: cid, Body: adminapi.CredentialSecret{Secret: "synthetic-secret-2", ExpiresAt: &future, ValidateAtWrite: true}}
+			add("replaceCredentialSecret", in, func() error { _, err := c.ReplaceCredentialSecret(ctx, in); return err })
+		}
+		{
+			in := adminapi.DisableCredentialInput{Tenant: tid, Credential: cid, Body: adminapi.Reason{Reason: "why"}}
+			add("disableCredential", in, func() error { _, err := c.DisableCredential(ctx, in); return err })
+		}
+		{
+			in := adminapi.EnableCredentialInput{Tenant: tid, Credential: cid, Body: adminapi.Reason{Reason: "why"}}
+			add("enableCredential", in, func() error { _, err := c.EnableCredential(ctx, in); return err })
+		}
+		{
+			in := adminapi.SetDefaultCredentialInput{Tenant: tid, Credential: cid, Body: adminapi.Reason{Reason: "why"}}
+			add("setDefaultCredential", in, func() error { _, err := c.SetDefaultCredential(ctx, in); return err })
+		}
+		{
+			in := adminapi.RevokeCredentialInput{Tenant: tid, Credential: cid, Body: adminapi.Reason{Reason: "why"}}
+			add("revokeCredential", in, func() error { _, err := c.RevokeCredential(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListTenantCredentialsInput{Tenant: tid, Limit: 4, Sort: adminapi.SortCreatedAt, State: adminapi.CredentialStateRevoked, Provider: "anthropic"}
+			add("listTenantCredentials", in, func() error { _, err := c.ListTenantCredentials(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetTenantCredentialInput{Tenant: tid, Credential: cid}
+			add("getTenantCredential", in, func() error { _, err := c.GetTenantCredential(ctx, in); return err })
+		}
+		{
+			in := adminapi.DisableTenantCredentialInput{Tenant: tid, Credential: cid, Body: adminapi.RequiredReason{Reason: "why"}}
+			add("disableTenantCredential", in, func() error { _, err := c.DisableTenantCredential(ctx, in); return err })
+		}
+		{
+			in := adminapi.RevokeTenantCredentialInput{Tenant: tid, Credential: cid, Body: adminapi.RequiredReason{Reason: "why"}}
+			add("revokeTenantCredential", in, func() error { _, err := c.RevokeTenantCredential(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListProvidersInput{Limit: 5}
+			add("listProviders", in, func() error { _, err := c.ListProviders(ctx, in); return err })
+		}
+		{
+			in := adminapi.CreateProviderInput{Body: adminapi.ProviderCreate{Name: "acme", ApiFamily: adminapi.ApiFamilyAnthropic, DisplayName: "Acme", Description: "d", DatasetProvider: "acme"}}
+			add("createProvider", in, func() error { _, err := c.CreateProvider(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetProviderInput{Provider: "acme"}
+			add("getProvider", in, func() error { _, err := c.GetProvider(ctx, in); return err })
+		}
+		{
+			in := adminapi.UpdateProviderInput{Provider: "acme", Body: adminapi.ProviderUpdate{Enabled: adminapi.Some(false), Description: adminapi.Some("")}}
+			add("updateProvider", in, func() error { _, err := c.UpdateProvider(ctx, in); return err })
+		}
+		{
+			in := adminapi.DeleteProviderInput{Provider: "acme"}
+			add("deleteProvider", in, func() error { _, err := c.DeleteProvider(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListEndpointsInput{Provider: "acme", Limit: 2}
+			add("listEndpoints", in, func() error { _, err := c.ListEndpoints(ctx, in); return err })
+		}
+		{
+			in := adminapi.CreateEndpointInput{Provider: "acme", Body: adminapi.EndpointCreate{Name: "eu", BaseURL: "https://api.example.com/v1", Region: "eu", Private: true, IsDefault: true, Description: "d"}}
+			add("createEndpoint", in, func() error { _, err := c.CreateEndpoint(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetEndpointInput{Provider: "acme", Endpoint: "eu"}
+			add("getEndpoint", in, func() error { _, err := c.GetEndpoint(ctx, in); return err })
+		}
+		{
+			in := adminapi.UpdateEndpointInput{Provider: "acme", Endpoint: "eu", Body: adminapi.EndpointUpdate{IsDefault: adminapi.Some(true), Region: adminapi.Some(""), Private: adminapi.Some(false)}}
+			add("updateEndpoint", in, func() error { _, err := c.UpdateEndpoint(ctx, in); return err })
+		}
+		{
+			in := adminapi.DeleteEndpointInput{Provider: "acme", Endpoint: "eu"}
+			add("deleteEndpoint", in, func() error { _, err := c.DeleteEndpoint(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListModelsInput{Limit: 3, Sort: adminapi.SortMinusCreatedAt, Provider: "openai", Name: "gpt-4o", Status: adminapi.ModelStatusActive, Availability: adminapi.ModelAvailabilityAll}
+			add("listModels", in, func() error { _, err := c.ListModels(ctx, in); return err })
+		}
+		{
+			in := adminapi.CreateModelInput{Body: adminapi.ModelCreate{Provider: "openai", Name: "meta/m", UpstreamID: "u", DisplayName: "M", Description: "d", Status: adminapi.ModelStatusDeprecated, Availability: adminapi.ModelAvailabilitySelected, Capabilities: []string{"text", "tools"}, ContextWindow: 8192, MaxOutputTokens: 1024}}
+			add("createModel", in, func() error { _, err := c.CreateModel(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetModelInput{Model: mid}
+			add("getModel", in, func() error { _, err := c.GetModel(ctx, in); return err })
+		}
+		{
+			in := adminapi.UpdateModelInput{Model: mid, Body: adminapi.ModelUpdate{Capabilities: adminapi.Some([]string{}), ContextWindow: adminapi.Some(0), Status: adminapi.Some(adminapi.ModelStatusRetired), Description: adminapi.Some("")}}
+			add("updateModel", in, func() error { _, err := c.UpdateModel(ctx, in); return err })
+		}
+		{
+			in := adminapi.DeleteModelInput{Model: mid}
+			add("deleteModel", in, func() error { _, err := c.DeleteModel(ctx, in); return err })
+		}
+		{
+			in := adminapi.ClearPriceOverrideInput{Model: mid, Body: adminapi.Reason{Reason: "why"}}
+			add("clearPriceOverride", in, func() error { _, err := c.ClearPriceOverride(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListModelGrantsInput{Model: mid, Limit: 2}
+			add("listModelGrants", in, func() error { _, err := c.ListModelGrants(ctx, in); return err })
+		}
+		{
+			in := adminapi.GrantModelInput{Model: mid, Tenant: tid}
+			add("grantModel", in, func() error { _, err := c.GrantModel(ctx, in); return err })
+		}
+		{
+			in := adminapi.RevokeModelGrantInput{Model: mid, Tenant: tid}
+			add("revokeModelGrant", in, func() error { _, err := c.RevokeModelGrant(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListPriceVersionsInput{Model: mid, Limit: 2, At: "2026-11-14T12:00:00Z"}
+			add("listPriceVersions", in, func() error { _, err := c.ListPriceVersions(ctx, in); return err })
+		}
+		{
+			in := adminapi.DeletePriceVersionInput{Model: mid, PriceVersion: pvid}
+			add("deletePriceVersion", in, func() error { _, err := c.DeletePriceVersion(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListPriceImportsInput{Limit: 2}
+			add("listPriceImports", in, func() error { _, err := c.ListPriceImports(ctx, in); return err })
+		}
+		{
+			in := adminapi.RunPriceImportInput{Body: adminapi.PriceImportRun{Source: adminapi.PriceImportRunSourceRemote, DryRun: true}}
+			add("runPriceImport", in, func() error { _, err := c.RunPriceImport(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetPriceImportInput{PriceImport: pvid}
+			add("getPriceImport", in, func() error { _, err := c.GetPriceImport(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetModelRestrictionInput{Tenant: tid}
+			add("getModelRestriction", in, func() error { _, err := c.GetModelRestriction(ctx, in); return err })
+		}
+		{
+			in := adminapi.SetModelRestrictionInput{Tenant: tid, Body: adminapi.ModelRestrictionSet{Models: []string{"openai/gpt-4o", "ollama/meta/llama"}}}
+			add("setModelRestriction", in, func() error { _, err := c.SetModelRestriction(ctx, in); return err })
+		}
+		{
+			in := adminapi.ClearModelRestrictionInput{Tenant: tid}
+			add("clearModelRestriction", in, func() error { _, err := c.ClearModelRestriction(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListTenantModelsInput{Tenant: tid, Limit: 2}
+			add("listTenantModels", in, func() error { _, err := c.ListTenantModels(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetCapabilityInput{Tenant: tid, Provider: "openai", Model: "gpt-4o-mini"}
+			add("getCapability", in, func() error { _, err := c.GetCapability(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListUsageRecordsInput{Tenant: tid, Limit: 2, From: "2026-11-01T00:00:00Z", Provider: "openai"}
+			add("listUsageRecords", in, func() error { _, err := c.ListUsageRecords(ctx, in); return err })
+		}
+		{
+			in := adminapi.CreatePriceOverrideInput{Model: mid, Body: adminapi.PriceOverride{Currency: "EUR", ValidFrom: &future, Note: "n",
+				Rates: []adminapi.PriceRate{{Category: adminapi.PriceCategoryInput, Threshold: 0, Rate: "2.5"}, {Category: adminapi.PriceCategoryOutput, Threshold: 100000, Rate: "10.000000000001"}}}}
+			add("createPriceOverride", in, func() error { _, err := c.CreatePriceOverride(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListTokenIssuersInput{Tenant: tid, Limit: 3, Sort: adminapi.NamedSortMinusName, Name: "idp", Enabled: adminapi.EnabledFilterFalse}
+			add("listTokenIssuers", in, func() error { _, err := c.ListTokenIssuers(ctx, in); return err })
+		}
+		{
+			in := adminapi.CreateTokenIssuerInput{Tenant: tid, Body: adminapi.TokenIssuerCreate{Name: "idp", Issuer: "https://idp.example.com", Audience: "pandokos-acme", JwksUri: "https://idp.example.com/keys", Algorithms: []string{"ES256", "EdDSA"}, SubjectClaim: "azp", RequiredClaims: map[string]string{"tier": "gold"}, Enabled: true, Description: "d"}}
+			add("createTokenIssuer", in, func() error { _, err := c.CreateTokenIssuer(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetTokenIssuerInput{Tenant: tid, Issuer: sid}
+			add("getTokenIssuer", in, func() error { _, err := c.GetTokenIssuer(ctx, in); return err })
+		}
+		{
+			in := adminapi.UpdateTokenIssuerInput{Tenant: tid, Issuer: sid, Body: adminapi.TokenIssuerUpdate{Audience: adminapi.Some("other"), Algorithms: adminapi.Some([]string{"RS256"}), RequiredClaims: adminapi.Some(map[string]string{}), Enabled: adminapi.Some(false), Description: adminapi.Some("")}}
+			add("updateTokenIssuer", in, func() error { _, err := c.UpdateTokenIssuer(ctx, in); return err })
+		}
+		{
+			in := adminapi.DeleteTokenIssuerInput{Tenant: tid, Issuer: sid}
+			add("deleteTokenIssuer", in, func() error { _, err := c.DeleteTokenIssuer(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListTenantPlatformIssuersInput{Tenant: tid, Limit: 2, Sort: adminapi.SortMinusCreatedAt}
+			add("listTenantPlatformIssuers", in, func() error { _, err := c.ListTenantPlatformIssuers(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListSubjectMappingsInput{Tenant: tid, Limit: 2, Sort: adminapi.SortCreatedAt, Issuer: cid, ServiceAccount: sid, Subject: "spiffe://x/y"}
+			add("listSubjectMappings", in, func() error { _, err := c.ListSubjectMappings(ctx, in); return err })
+		}
+		{
+			in := adminapi.CreateSubjectMappingInput{Tenant: tid, Body: adminapi.SubjectMappingCreate{Issuer: adminapi.IssuerRef{Scope: adminapi.IssuerScopePlatform, ID: cid}, Subject: "workload", ServiceAccountID: sid, Description: "d"}}
+			add("createSubjectMapping", in, func() error { _, err := c.CreateSubjectMapping(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetSubjectMappingInput{Tenant: tid, Mapping: cid}
+			add("getSubjectMapping", in, func() error { _, err := c.GetSubjectMapping(ctx, in); return err })
+		}
+		{
+			in := adminapi.DeleteSubjectMappingInput{Tenant: tid, Mapping: cid}
+			add("deleteSubjectMapping", in, func() error { _, err := c.DeleteSubjectMapping(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListPlatformIssuersInput{Limit: 4, Sort: adminapi.NamedSortName, Name: "shared", Enabled: adminapi.EnabledFilterTrue}
+			add("listPlatformIssuers", in, func() error { _, err := c.ListPlatformIssuers(ctx, in); return err })
+		}
+		{
+			in := adminapi.CreatePlatformIssuerInput{Body: adminapi.PlatformIssuerCreate{Name: "shared", Issuer: "https://idp.example.com", Audience: "pandokos", TenantClaim: "org", Algorithms: []string{"PS256"}, Enabled: true}}
+			add("createPlatformIssuer", in, func() error { _, err := c.CreatePlatformIssuer(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetPlatformIssuerInput{Issuer: cid}
+			add("getPlatformIssuer", in, func() error { _, err := c.GetPlatformIssuer(ctx, in); return err })
+		}
+		{
+			in := adminapi.UpdatePlatformIssuerInput{Issuer: cid, Body: adminapi.PlatformIssuerUpdate{TenantClaim: adminapi.Some("org_id"), Enabled: adminapi.Some(true)}}
+			add("updatePlatformIssuer", in, func() error { _, err := c.UpdatePlatformIssuer(ctx, in); return err })
+		}
+		{
+			in := adminapi.DeletePlatformIssuerInput{Issuer: cid}
+			add("deletePlatformIssuer", in, func() error { _, err := c.DeletePlatformIssuer(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListPlatformIssuerTenantsInput{Issuer: cid, Limit: 2, Sort: adminapi.SortCreatedAt}
+			add("listPlatformIssuerTenants", in, func() error { _, err := c.ListPlatformIssuerTenants(ctx, in); return err })
+		}
+		{
+			in := adminapi.PutPlatformIssuerTenantInput{Issuer: cid, Tenant: tid, Body: adminapi.PlatformIssuerTenantPut{ClaimValue: "org-7"}}
+			add("putPlatformIssuerTenant", in, func() error { _, err := c.PutPlatformIssuerTenant(ctx, in); return err })
+		}
+		{
+			in := adminapi.DeletePlatformIssuerTenantInput{Issuer: cid, Tenant: tid}
+			add("deletePlatformIssuerTenant", in, func() error { _, err := c.DeletePlatformIssuerTenant(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListLimitsInput{Tenant: tid, Limit: 2, Cursor: "abc", Sort: adminapi.SortCreatedAt, SubjectKind: adminapi.LimitSubjectKindKey, SubjectID: "k1",
+				Metric: adminapi.LimitMetricRequestsPerDay, Provider: "openai", Model: "gpt-4o"}
+			add("listLimits", in, func() error { _, err := c.ListLimits(ctx, in); return err })
+		}
+		{
+			in := adminapi.CreateLimitInput{Tenant: tid, Body: adminapi.LimitRuleCreate{SubjectKind: adminapi.LimitSubjectKindTenant, Provider: "openai", Model: "gpt-4o",
+				Metric: adminapi.LimitMetricCostPerMonth, Amount: "250.5", Currency: "EUR", Enforce: false, Thresholds: []int{80, 100}}}
+			add("createLimit", in, func() error { _, err := c.CreateLimit(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetLimitInput{Tenant: tid, Rule: cid}
+			add("getLimit", in, func() error { _, err := c.GetLimit(ctx, in); return err })
+		}
+		{
+			in := adminapi.UpdateLimitInput{Tenant: tid, Rule: cid, Body: adminapi.LimitRuleUpdate{Limit: adminapi.Some(5), Enforce: adminapi.Some(true), Thresholds: adminapi.Some([]int{50})}}
+			add("updateLimit", in, func() error { _, err := c.UpdateLimit(ctx, in); return err })
+		}
+		{
+			in := adminapi.DeleteLimitInput{Tenant: tid, Rule: cid}
+			add("deleteLimit", in, func() error { _, err := c.DeleteLimit(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListTenantPlatformLimitsInput{Tenant: tid, Limit: 2, Cursor: "abc"}
+			add("listTenantPlatformLimits", in, func() error { _, err := c.ListTenantPlatformLimits(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListLimitEventsInput{Tenant: tid, Limit: 2, Cursor: "abc", Kind: adminapi.LimitEventKindExhausted, Rule: cid}
+			add("listLimitEvents", in, func() error { _, err := c.ListLimitEvents(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListPlatformLimitsInput{Limit: 2, Cursor: "abc", Sort: adminapi.SortMinusCreatedAt, AppliesTo: "default", Metric: adminapi.LimitMetricTokensPerDay}
+			add("listPlatformLimits", in, func() error { _, err := c.ListPlatformLimits(ctx, in); return err })
+		}
+		{
+			in := adminapi.CreatePlatformLimitInput{Body: adminapi.PlatformLimitRuleCreate{Tenant: tid, Metric: adminapi.LimitMetricRequestsPerMonth, Limit: 100, Enforce: true}}
+			add("createPlatformLimit", in, func() error { _, err := c.CreatePlatformLimit(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetPlatformLimitInput{Rule: cid}
+			add("getPlatformLimit", in, func() error { _, err := c.GetPlatformLimit(ctx, in); return err })
+		}
+		{
+			in := adminapi.UpdatePlatformLimitInput{Rule: cid, Body: adminapi.LimitRuleUpdate{Limit: adminapi.Some(7)}}
+			add("updatePlatformLimit", in, func() error { _, err := c.UpdatePlatformLimit(ctx, in); return err })
+		}
+		{
+			in := adminapi.DeletePlatformLimitInput{Rule: cid}
+			add("deletePlatformLimit", in, func() error { _, err := c.DeletePlatformLimit(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetTenantTimeZoneInput{Tenant: tid}
+			add("getTenantTimeZone", in, func() error { _, err := c.GetTenantTimeZone(ctx, in); return err })
+		}
+		{
+			in := adminapi.SetTenantTimeZoneInput{Tenant: tid, Body: adminapi.TenantTimeZoneSet{TimeZone: "Europe/Rome"}}
+			add("setTenantTimeZone", in, func() error { _, err := c.SetTenantTimeZone(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetActiveCurrencyInput{Tenant: tid}
+			add("getActiveCurrency", in, func() error { _, err := c.GetActiveCurrency(ctx, in); return err })
+		}
+		{
+			in := adminapi.SetActiveCurrencyInput{Tenant: tid, Body: adminapi.ActiveCurrencySet{Currency: "EUR"}}
+			add("setActiveCurrency", in, func() error { _, err := c.SetActiveCurrency(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListPriceListsInput{Tenant: tid}
+			add("listPriceLists", in, func() error { _, err := c.ListPriceLists(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListPriceListVersionsInput{Tenant: tid, Limit: 2, Cursor: "abc", Currency: "EUR", Provider: "openai", Model: "gpt-4o", At: "2026-11-14T12:00:00Z"}
+			add("listPriceListVersions", in, func() error { _, err := c.ListPriceListVersions(ctx, in); return err })
+		}
+		{
+			in := adminapi.CreatePriceListVersionInput{Tenant: tid, Body: adminapi.TenantPriceCreate{Provider: "openai", Model: "gpt-4o", Currency: "EUR",
+				Rates: []adminapi.PriceRate{{Category: "input", Rate: "1"}}}}
+			add("createPriceListVersion", in, func() error { _, err := c.CreatePriceListVersion(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetPriceListVersionInput{Tenant: tid, Price: cid}
+			add("getPriceListVersion", in, func() error { _, err := c.GetPriceListVersion(ctx, in); return err })
+		}
+		{
+			in := adminapi.DeletePriceListVersionInput{Tenant: tid, Price: cid}
+			add("deletePriceListVersion", in, func() error { _, err := c.DeletePriceListVersion(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetAuthMethodsInput{}
+			add("getAuthMethods", in, func() error { _, err := c.GetAuthMethods(ctx, in); return err })
+		}
+		{
+			in := adminapi.SignInInput{Body: adminapi.SignInRequest{Username: "ada", Password: "pw"}}
+			add("signIn", in, func() error { _, err := c.SignIn(ctx, in); return err })
+		}
+		{
+			in := adminapi.StartOidcSignInInput{}
+			add("startOidcSignIn", in, func() error { _, err := c.StartOidcSignIn(ctx, in); return err })
+		}
+		{
+			in := adminapi.CompleteOidcSignInInput{Code: "c", State: "s"}
+			add("completeOidcSignIn", in, func() error { _, err := c.CompleteOidcSignIn(ctx, in); return err })
+		}
+		{
+			in := adminapi.SignOutInput{}
+			add("signOut", in, func() error { _, err := c.SignOut(ctx, in); return err })
+		}
+		{
+			in := adminapi.ChangePasswordInput{Body: adminapi.PasswordChange{CurrentPassword: "a", NewPassword: "b"}}
+			add("changePassword", in, func() error { _, err := c.ChangePassword(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListOwnSessionsInput{}
+			add("listOwnSessions", in, func() error { _, err := c.ListOwnSessions(ctx, in); return err })
+		}
+		{
+			in := adminapi.DeleteOwnSessionInput{Session: sid}
+			add("deleteOwnSession", in, func() error { _, err := c.DeleteOwnSession(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListUsersInput{Limit: 4, Cursor: "abc", Sort: adminapi.UserSortUsername, State: adminapi.UserStateActive, Username: "ada"}
+			add("listUsers", in, func() error { _, err := c.ListUsers(ctx, in); return err })
+		}
+		{
+			in := adminapi.CreateUserInput{IdempotencyKey: "key-1", Body: adminapi.UserCreate{SignIn: adminapi.SignInMethodLocal, Username: "ada", PlatformRoles: []string{"platform-admin"}}}
+			add("createUser", in, func() error { _, err := c.CreateUser(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetUserInput{User: sid}
+			add("getUser", in, func() error { _, err := c.GetUser(ctx, in); return err })
+		}
+		{
+			in := adminapi.UpdateUserInput{User: sid, Body: adminapi.UserUpdate{DisplayName: adminapi.Some("Ada")}}
+			add("updateUser", in, func() error { _, err := c.UpdateUser(ctx, in); return err })
+		}
+		{
+			in := adminapi.DisableUserInput{User: sid, Body: adminapi.Reason{Reason: "why"}}
+			add("disableUser", in, func() error { _, err := c.DisableUser(ctx, in); return err })
+		}
+		{
+			in := adminapi.EnableUserInput{User: sid, Body: adminapi.Reason{Reason: "why"}}
+			add("enableUser", in, func() error { _, err := c.EnableUser(ctx, in); return err })
+		}
+		{
+			in := adminapi.UnlockUserInput{User: sid, Body: adminapi.Reason{Reason: "why"}}
+			add("unlockUser", in, func() error { _, err := c.UnlockUser(ctx, in); return err })
+		}
+		{
+			in := adminapi.ResetUserPasswordInput{User: sid, Body: adminapi.RequiredReason{Reason: "why"}}
+			add("resetUserPassword", in, func() error { _, err := c.ResetUserPassword(ctx, in); return err })
+		}
+		{
+			in := adminapi.RevokeUserSessionsInput{User: sid, Body: adminapi.Reason{Reason: "why"}}
+			add("revokeUserSessions", in, func() error { _, err := c.RevokeUserSessions(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListMembersInput{Tenant: tid, Limit: 4, Cursor: "abc", Sort: adminapi.SortMinusCreatedAt, Username: "ada"}
+			add("listMembers", in, func() error { _, err := c.ListMembers(ctx, in); return err })
+		}
+		{
+			in := adminapi.CreateMemberInput{Tenant: tid, IdempotencyKey: "key-2", Body: adminapi.MemberCreate{Account: adminapi.MemberAccountKindNew, Username: "ada", Roles: []string{"tenant-admin"}}}
+			add("createMember", in, func() error { _, err := c.CreateMember(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetMemberInput{Tenant: tid, User: sid}
+			add("getMember", in, func() error { _, err := c.GetMember(ctx, in); return err })
+		}
+		{
+			in := adminapi.UpdateMemberInput{Tenant: tid, User: sid, Body: adminapi.MemberUpdate{Roles: adminapi.Some([]string{"tenant-admin"})}}
+			add("updateMember", in, func() error { _, err := c.UpdateMember(ctx, in); return err })
+		}
+		{
+			in := adminapi.DeleteMemberInput{Tenant: tid, User: sid}
+			add("deleteMember", in, func() error { _, err := c.DeleteMember(ctx, in); return err })
+		}
+		{
+			in := adminapi.DisableMemberInput{Tenant: tid, User: sid, Body: adminapi.Reason{Reason: "why"}}
+			add("disableMember", in, func() error { _, err := c.DisableMember(ctx, in); return err })
+		}
+		{
+			in := adminapi.EnableMemberInput{Tenant: tid, User: sid, Body: adminapi.Reason{Reason: "why"}}
+			add("enableMember", in, func() error { _, err := c.EnableMember(ctx, in); return err })
+		}
+		{
+			in := adminapi.UnlockMemberInput{Tenant: tid, User: sid, Body: adminapi.Reason{Reason: "why"}}
+			add("unlockMember", in, func() error { _, err := c.UnlockMember(ctx, in); return err })
+		}
+		{
+			in := adminapi.ResetMemberPasswordInput{Tenant: tid, User: sid, Body: adminapi.RequiredReason{Reason: "why"}}
+			add("resetMemberPassword", in, func() error { _, err := c.ResetMemberPassword(ctx, in); return err })
+		}
+		{
+			in := adminapi.RevokeMemberSessionsInput{Tenant: tid, User: sid, Body: adminapi.Reason{Reason: "why"}}
+			add("revokeMemberSessions", in, func() error { _, err := c.RevokeMemberSessions(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListPermissionsInput{}
+			add("listPermissions", in, func() error { _, err := c.ListPermissions(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListBuiltinRolesInput{}
+			add("listBuiltinRoles", in, func() error { _, err := c.ListBuiltinRoles(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListRolesInput{Tenant: tid, Limit: 50, Sort: "created_at"}
+			add("listRoles", in, func() error { _, err := c.ListRoles(ctx, in); return err })
+		}
+		{
+			in := adminapi.CreateRoleInput{Tenant: tid, Body: adminapi.RoleCreate{Name: "reader", Permissions: []string{"member:read"}}}
+			add("createRole", in, func() error { _, err := c.CreateRole(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetRoleInput{Tenant: tid, Role: "reader"}
+			add("getRole", in, func() error { _, err := c.GetRole(ctx, in); return err })
+		}
+		{
+			in := adminapi.UpdateRoleInput{Tenant: tid, Role: "reader", Body: adminapi.RoleUpdate{Description: adminapi.Optional[string]{Set: true, Value: "d"}}}
+			add("updateRole", in, func() error { _, err := c.UpdateRole(ctx, in); return err })
+		}
+		{
+			in := adminapi.DeleteRoleInput{Tenant: tid, Role: "reader"}
+			add("deleteRole", in, func() error { _, err := c.DeleteRole(ctx, in); return err })
+		}
+		{
+			in := adminapi.DeactivateRoleInput{Tenant: tid, Role: "reader", Body: adminapi.RequiredReason{Reason: "why"}}
+			add("deactivateRole", in, func() error { _, err := c.DeactivateRole(ctx, in); return err })
+		}
+		{
+			in := adminapi.ActivateRoleInput{Tenant: tid, Role: "reader", Body: adminapi.RequiredReason{Reason: "why"}}
+			add("activateRole", in, func() error { _, err := c.ActivateRole(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListTenantSupportActionsInput{Tenant: tid, Limit: 50, Sort: "-opened_at"}
+			add("listTenantSupportActions", in, func() error { _, err := c.ListTenantSupportActions(ctx, in); return err })
+		}
+		{
+			in := adminapi.OpenSupportActionInput{Tenant: tid, Body: adminapi.SupportActionOpen{Reason: "why", Permissions: []string{"member:read"}}}
+			add("openSupportAction", in, func() error { _, err := c.OpenSupportAction(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetTenantSupportActionInput{Tenant: tid, Action: sid}
+			add("getTenantSupportAction", in, func() error { _, err := c.GetTenantSupportAction(ctx, in); return err })
+		}
+		{
+			in := adminapi.CloseSupportActionInput{Tenant: tid, Action: sid, Body: adminapi.Reason{Reason: "why"}}
+			add("closeSupportAction", in, func() error { _, err := c.CloseSupportAction(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListSupportActionsInput{Tenant: tid, Limit: 50, Sort: "-opened_at"}
+			add("listSupportActions", in, func() error { _, err := c.ListSupportActions(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetSupportActionInput{Tenant: tid, Action: sid}
+			add("getSupportAction", in, func() error { _, err := c.GetSupportAction(ctx, in); return err })
+		}
+		{
+			in := adminapi.EndSupportActionInput{Tenant: tid, Action: sid, Body: adminapi.Reason{Reason: "why"}}
+			add("endSupportAction", in, func() error { _, err := c.EndSupportAction(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetUsageReportInput{Tenant: tid, From: "2026-10-01", To: "2026-11-01", Period: adminapi.ReportPeriodDay, GroupBy: "model,key", Provider: "openai", Model: "gpt-4o"}
+			add("getUsageReport", in, func() error { _, err := c.GetUsageReport(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetLimitUsageInput{Tenant: tid, Rule: sid}
+			add("getLimitUsage", in, func() error { _, err := c.GetLimitUsage(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListAuditEventsInput{Tenant: tid, Limit: 2, From: "2026-11-01T00:00:00Z", Action: "member.", ActorType: adminapi.AuditActorTypeUser, Outcome: adminapi.AuditOutcomeSuccess, SupportActionID: sid}
+			add("listAuditEvents", in, func() error { _, err := c.ListAuditEvents(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetAuditHeadInput{Tenant: tid}
+			add("getAuditHead", in, func() error { _, err := c.GetAuditHead(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListPlatformAuditEventsInput{Limit: 2, ResourceType: "tenant", Outcome: adminapi.AuditOutcomeFailure}
+			add("listPlatformAuditEvents", in, func() error { _, err := c.ListPlatformAuditEvents(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetPlatformAuditHeadInput{}
+			add("getPlatformAuditHead", in, func() error { _, err := c.GetPlatformAuditHead(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetMetadataKeysInput{Tenant: tid}
+			add("getMetadataKeys", in, func() error { _, err := c.GetMetadataKeys(ctx, in); return err })
+		}
+		{
+			in := adminapi.SetMetadataKeysInput{Tenant: tid, Body: adminapi.MetadataKeysSet{Keys: []string{"team", "project"}}}
+			add("setMetadataKeys", in, func() error { _, err := c.SetMetadataKeys(ctx, in); return err })
+		}
+		{
+			in := adminapi.ClearMetadataKeysInput{Tenant: tid}
+			add("clearMetadataKeys", in, func() error { _, err := c.ClearMetadataKeys(ctx, in); return err })
+		}
+		// The three streamed answers: the body is read to its end and holds the line the fake wrote.
+		readAll := func(id string, open func() (*adminapi.StreamBody, error)) func() error {
+			return func() error {
+				b, err := open()
+				if err != nil {
+					return err
+				}
+				defer b.Body.Close()
+				got, err := io.ReadAll(b.Body)
+				if err != nil {
+					return err
+				}
+				if b.ContentType != "application/x-ndjson" || string(got) != `{"line":"`+id+`"}`+"\n" {
+					return fmt.Errorf("the stream of %s: %q %q", id, b.ContentType, got)
+				}
+				return nil
+			}
+		}
+		{
+			in := adminapi.ExportUsageRecordsInput{Tenant: tid, From: "2026-11-01T00:00:00Z", To: "2026-11-08T00:00:00Z", Provider: "openai", Format: adminapi.ExportFormatNdjson}
+			add("exportUsageRecords", in, readAll("exportUsageRecords", func() (*adminapi.StreamBody, error) { return c.ExportUsageRecords(ctx, in) }))
+		}
+		{
+			in := adminapi.ExportAuditEventsInput{Tenant: tid, FromSeq: 3, ToSeq: 9}
+			add("exportAuditEvents", in, readAll("exportAuditEvents", func() (*adminapi.StreamBody, error) { return c.ExportAuditEvents(ctx, in) }))
+		}
+		{
+			in := adminapi.ExportPlatformAuditEventsInput{FromSeq: 1}
+			add("exportPlatformAuditEvents", in, readAll("exportPlatformAuditEvents", func() (*adminapi.StreamBody, error) { return c.ExportPlatformAuditEvents(ctx, in) }))
+		}
+		{
+			in := adminapi.RequestTenantDeletionInput{Tenant: tid, Body: adminapi.TenantDeletionRequest{Reason: "why", ConfirmName: "acme"}}
+			add("requestTenantDeletion", in, func() error { _, err := c.RequestTenantDeletion(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetTenantDeletionInput{Tenant: tid}
+			add("getTenantDeletion", in, func() error { _, err := c.GetTenantDeletion(ctx, in); return err })
+		}
+		{
+			in := adminapi.CancelTenantDeletionInput{Tenant: tid, Body: adminapi.RequiredReason{Reason: "why"}}
+			add("cancelTenantDeletion", in, func() error { _, err := c.CancelTenantDeletion(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListTenantDeletionsInput{Limit: 2, State: adminapi.TenantDeletionStateCompleted}
+			add("listTenantDeletions", in, func() error { _, err := c.ListTenantDeletions(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetDeletedTenantAuditHeadInput{Tenant: tid}
+			add("getDeletedTenantAuditHead", in, func() error { _, err := c.GetDeletedTenantAuditHead(ctx, in); return err })
+		}
+		{
+			in := adminapi.ExportDeletedTenantAuditEventsInput{Tenant: tid, FromSeq: 2, ToSeq: 8}
+			add("exportDeletedTenantAuditEvents", in, readAll("exportDeletedTenantAuditEvents", func() (*adminapi.StreamBody, error) { return c.ExportDeletedTenantAuditEvents(ctx, in) }))
+		}
+		{
+			in := adminapi.ListKEKVersionsInput{}
+			add("listKEKVersions", in, func() error { _, err := c.ListKEKVersions(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListEventDestinationsInput{Tenant: tid, Limit: 2, Cursor: "abc"}
+			add("listEventDestinations", in, func() error { _, err := c.ListEventDestinations(ctx, in); return err })
+		}
+		{
+			in := adminapi.CreateEventDestinationInput{Tenant: tid, IdempotencyKey: "idem-1", Body: adminapi.EventDestinationCreate{Name: "billing", URL: "https://hooks.example.test/in", Enabled: true,
+				EventTypes: []adminapi.EventType{adminapi.EventTypeIoPandokosUsageRecordedV1}}}
+			add("createEventDestination", in, func() error { _, err := c.CreateEventDestination(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetEventDestinationInput{Tenant: tid, Destination: did}
+			add("getEventDestination", in, func() error { _, err := c.GetEventDestination(ctx, in); return err })
+		}
+		{
+			in := adminapi.UpdateEventDestinationInput{Tenant: tid, Destination: did, Body: adminapi.EventDestinationUpdate{Enabled: adminapi.Optional[bool]{Set: true, Value: false}}}
+			add("updateEventDestination", in, func() error { _, err := c.UpdateEventDestination(ctx, in); return err })
+		}
+		{
+			in := adminapi.DeleteEventDestinationInput{Tenant: tid, Destination: did}
+			add("deleteEventDestination", in, func() error { _, err := c.DeleteEventDestination(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListEventDeadLettersInput{Tenant: tid, Destination: did, Limit: 2, Cursor: "abc"}
+			add("listEventDeadLetters", in, func() error { _, err := c.ListEventDeadLetters(ctx, in); return err })
+		}
+		{
+			in := adminapi.ReplayEventDeadLettersInput{Tenant: tid, Destination: did, Body: adminapi.EventDeadLetterReplay{Seqs: []int{3, 5}}}
+			add("replayEventDeadLetters", in, func() error { _, err := c.ReplayEventDeadLetters(ctx, in); return err })
+		}
+		{
+			in := adminapi.RewindEventDestinationInput{Tenant: tid, Destination: did, Body: adminapi.EventDestinationRewind{After: adminapi.Optional[int]{Set: true, Value: 7}}}
+			add("rewindEventDestination", in, func() error { _, err := c.RewindEventDestination(ctx, in); return err })
+		}
+		{
+			in := adminapi.RotateEventDestinationSecretInput{Tenant: tid, Destination: did, IdempotencyKey: "idem-2", Body: adminapi.EventDestinationSecretRotate{PreviousValidForSeconds: adminapi.Optional[int]{Set: true, Value: 3600}}}
+			add("rotateEventDestinationSecret", in, func() error { _, err := c.RotateEventDestinationSecret(ctx, in); return err })
+		}
+		{
+			in := adminapi.TestEventDestinationInput{Tenant: tid, Destination: did}
+			add("testEventDestination", in, func() error { _, err := c.TestEventDestination(ctx, in); return err })
+		}
+		{
+			in := adminapi.ExportEventsInput{Tenant: tid, After: 4, Limit: 50, Type: []adminapi.EventType{adminapi.EventTypeIoPandokosUsageRecordedV1, adminapi.EventTypeIoPandokosLimitExhaustedV1}}
+			add("exportEvents", in, readAll("exportEvents", func() (*adminapi.StreamBody, error) { return c.ExportEvents(ctx, in) }))
+		}
+		{
+			in := adminapi.ExportPlatformEventsInput{After: 4, Limit: 50, Type: []adminapi.PlatformEventType{adminapi.PlatformEventTypeIoPandokosTenantDeletedV1}}
+			add("exportPlatformEvents", in, readAll("exportPlatformEvents", func() (*adminapi.StreamBody, error) { return c.ExportPlatformEvents(ctx, in) }))
+		}
+		if len(adminapi.Operations) != 179 {
+			t.Fatalf("%d operations, want 179 (the 167 before sprint 6.4 and its twelve)", len(adminapi.Operations))
+		}
+		for _, op := range adminapi.Operations {
+			tc, ok := calls[op.ID]
+			if !ok {
+				t.Errorf("the test has no call for operation %s", op.ID)
+				continue
+			}
+			r.f.reset()
+			if err := tc.do(); err != nil {
+				t.Errorf("%s: %v", op.ID, err)
+				continue
+			}
+			if got := r.f.last(op.ID); !reflect.DeepEqual(got, tc.in) {
+				t.Errorf("%s: the server received %+v, the client sent %+v", op.ID, got, tc.in)
+			}
+		}
+		for id := range calls {
+			found := false
+			for _, op := range adminapi.Operations {
+				found = found || op.ID == id
+			}
+			if !found {
+				t.Errorf("the test calls %s, which is not an operation", id)
+			}
+		}
+	})
+
+	t.Run("operations carry a permission and a status", func(t *testing.T) {
+		for _, op := range adminapi.Operations {
+			// Sprint 4.2: a public operation has no permission; a redirect answers 303.
+			if (op.Permission == "") != op.Public || (op.Status != 200 && op.Status != 201 && op.Status != 202 && op.Status != 204 && op.Status != 303) || !strings.HasPrefix(op.Path, "/v1/") {
+				t.Errorf("%+v", op)
+			}
+			// 202 for the one operation that asks for work (sprint 6.4: the test request).
+			if (op.Status == 202) != (op.ID == "testEventDestination") {
+				t.Errorf("%s: status %d", op.ID, op.Status)
+			}
+			// 201 for the operations that make a resource, and for the one that runs an import.
+			if (op.Status == 201) != (op.Method == "POST" && (strings.HasPrefix(op.ID, "create") || op.ID == "runPriceImport" || op.ID == "openSupportAction")) {
+				t.Errorf("%s: status %d", op.ID, op.Status)
+			}
+		}
+	})
+
+	t.Run("bad bodies are 400 with the member named and no value quoted", func(t *testing.T) {
+		r := newRig(t, 1<<20)
+		const canary = "canary-value-xyz"
+		cases := []struct {
+			name, body, field string
+		}{
+			{"unknown member", `{"name":"acme","` + canary + `":1}`, canary},
+			{"missing required member", `{}`, "name"},
+			{"null required member", `{"name":null}`, "name"},
+			{"wrong type", `{"name":5}`, "name"},
+			{"rule of the document", `{"name":"` + canary + `!"}`, "name"},
+			{"too long", `{"name":"acme","display_name":"` + strings.Repeat("x", 201) + `"}`, "display_name"},
+			{"second JSON value", `{"name":"acme"}{"name":"` + canary + `"}`, "body"},
+			{"array", `["` + canary + `"]`, "body"},
+			{"string", `"` + canary + `"`, "body"},
+			{"null", `null`, "body"},
+			{"not JSON", `{"name":` + canary, "body"},
+		}
+		for _, c := range cases {
+			status, pb, text := r.raw(t, "POST", "/v1/tenants", "application/json", c.body)
+			if status != 400 || pb.Code != "invalid_request" {
+				t.Errorf("%s: status %d, code %q: %s", c.name, status, pb.Code, text)
+				continue
+			}
+			named := false
+			for _, e := range pb.Errors {
+				named = named || e.Field == c.field
+			}
+			if !named {
+				t.Errorf("%s: the member %q is not named: %s", c.name, c.field, text)
+			}
+			if c.name != "unknown member" && strings.Contains(text, canary) {
+				t.Errorf("%s: the response quotes the value: %s", c.name, text)
+			}
+		}
+		if got := r.f.last("createTenant"); got != nil {
+			t.Errorf("the server was called with %+v", got)
+		}
+	})
+
+	t.Run("a required member of a nested object must be present", func(t *testing.T) {
+		r := newRig(t, 1<<20)
+		for name, c := range map[string]struct{ body, field string }{
+			"threshold absent":  {`{"currency":"USD","rates":[{"category":"input","rate":"1"}]}`, "rates[0].threshold"},
+			"second rate empty": {`{"currency":"USD","rates":[{"category":"input","threshold":0,"rate":"1"},{"category":"output","threshold":0}]}`, "rates[1].rate"},
+			"rate null":         {`{"currency":"USD","rates":[{"category":"input","threshold":0,"rate":null}]}`, "rates[0].rate"},
+		} {
+			status, pb, text := r.raw(t, "POST", "/v1/models/0192f0f0-0000-7000-8000-000000000001/prices", "application/json", c.body)
+			named := false
+			for _, e := range pb.Errors {
+				named = named || e.Field == c.field
+			}
+			if status != 400 || !named {
+				t.Errorf("%s: status %d, %q not named: %s", name, status, c.field, text)
+			}
+		}
+		if got := r.f.last("createPriceOverride"); got != nil {
+			t.Errorf("the server was called with %+v", got)
+		}
+		status, _, text := r.raw(t, "POST", "/v1/models/0192f0f0-0000-7000-8000-000000000001/prices", "application/json",
+			`{"currency":"USD","rates":[{"category":"input","threshold":0,"rate":"1"}]}`)
+		if status != 201 {
+			t.Errorf("a complete rate: %d %s", status, text)
+		}
+	})
+
+	t.Run("bad queries are 400", func(t *testing.T) {
+		r := newRig(t, 1<<20)
+		const canary = "canary-value-xyz"
+		for name, q := range map[string]string{
+			"unknown parameter":  "?" + canary + "=1",
+			"repeated parameter": "?limit=1&limit=2",
+			"not an integer":     "?limit=" + canary,
+			"limit zero":         "?limit=0",
+			"limit too large":    "?limit=201",
+			"bad sort":           "?sort=" + canary,
+			"bad state":          "?state=" + canary,
+			"empty name":         "?name=",
+			"bad name":           "?name=" + url.QueryEscape("Not A Name!"),
+			"bad query string":   "?%zz",
+		} {
+			status, pb, text := r.raw(t, "GET", "/v1/tenants"+q, "", "")
+			if status != 400 || pb.Code != "invalid_request" || len(pb.Errors) == 0 {
+				t.Errorf("%s: status %d: %s", name, status, text)
+			}
+			if name != "unknown parameter" && strings.Contains(text, canary) {
+				t.Errorf("%s: the response quotes the value: %s", name, text)
+			}
+		}
+		if got := r.f.last("listTenants"); got != nil {
+			t.Errorf("the server was called with %+v", got)
+		}
+	})
+
+	t.Run("media type and size", func(t *testing.T) {
+		r := newRig(t, 64)
+		if status, pb, text := r.raw(t, "POST", "/v1/tenants", "text/plain", `{"name":"acme"}`); status != 415 || pb.Code != "unsupported_media_type" {
+			t.Errorf("text/plain: %d %s", status, text)
+		}
+		if status, pb, text := r.raw(t, "POST", "/v1/tenants", "", `{"name":"acme"}`); status != 415 || pb.Code != "unsupported_media_type" {
+			t.Errorf("no content type: %d %s", status, text)
+		}
+		big := `{"name":"acme","display_name":"` + strings.Repeat("x", 100) + `"}`
+		if status, pb, text := r.raw(t, "POST", "/v1/tenants", "application/json", big); status != 413 || pb.Code != "request_too_large" {
+			t.Errorf("over the limit: %d %s", status, text)
+		}
+		if status, _, text := r.raw(t, "POST", "/v1/tenants", "application/json; charset=utf-8", `{"name":"acme"}`); status != 201 {
+			t.Errorf("a charset parameter must be accepted: %d %s", status, text)
+		}
+	})
+
+	t.Run("paths that are no route", func(t *testing.T) {
+		r := newRig(t, 1<<20)
+		for _, p := range []string{
+			"/v1/tenants/", "/v1/tenants//suspend", "/v1/tenants/not-a-uuid", "/v1/tenants/" + strings.ToUpper(tid),
+			"/v1/tenants/" + tid + "/", "/v1/tenants/" + tid + "/service-accounts/not-a-uuid",
+			"/v1/tenants/" + tid + "/virtual-keys/" + pk, "/v1/platform-keys/" + vk, "/v1/platform-keys/" + pk + "/", "/v1", "/", "/v2/tenants", "v1/tenants",
+		} {
+			if op, _ := adminapi.Match("GET", p); op != nil {
+				t.Errorf("Match(GET, %s) = %s", p, op.ID)
+			}
+			if strings.HasPrefix(p, "/") {
+				status, pb, text := r.raw(t, "GET", p, "", "")
+				if status != 404 || pb.Code != "not_found" || pb.Op != "" {
+					t.Errorf("GET %s: %d %s", p, status, text)
+				}
+			}
+		}
+		if status, _, text := r.raw(t, "DELETE", "/v1/tenants/"+tid, "", ""); status != 404 {
+			t.Errorf("DELETE: %d %s", status, text)
+		}
+		op, params := adminapi.Match("GET", "/v1/tenants/"+tid+"/virtual-keys/"+vk)
+		if op == nil || op.ID != "getVirtualKey" || params["tenant"] != tid || params["key"] != vk {
+			t.Errorf("Match = %v %v", op, params)
+		}
+	})
+
+	t.Run("an optional body may be empty", func(t *testing.T) {
+		r := newRig(t, 1<<20)
+		status, _, text := r.raw(t, "POST", "/v1/tenants/"+tid+"/service-accounts/"+sid+"/disable", "", "")
+		if status != 200 {
+			t.Fatalf("%d %s", status, text)
+		}
+		if got := r.f.last("disableServiceAccount"); !reflect.DeepEqual(got, adminapi.DisableServiceAccountInput{Tenant: tid, ServiceAccount: sid}) {
+			t.Errorf("got %+v", got)
+		}
+		if status, _, text := r.raw(t, "POST", "/v1/tenants", "", ""); status != 400 {
+			t.Errorf("a required body may not be empty: %d %s", status, text)
+		}
+	})
+
+	t.Run("nullable distinguishes absent, null and a value", func(t *testing.T) {
+		r := newRig(t, 1<<20)
+		path := "/v1/tenants/" + tid + "/service-accounts/" + sid
+		get := func(body string) adminapi.ServiceAccountUpdate {
+			t.Helper()
+			if status, _, text := r.raw(t, "PATCH", path, "application/json", body); status != 200 {
+				t.Fatalf("%s: %d %s", body, status, text)
+			}
+			return r.f.last("updateServiceAccount").(adminapi.UpdateServiceAccountInput).Body
+		}
+		if b := get(`{"name":"bot"}`); b.ValidFrom.Set || b.ValidUntil.Set {
+			t.Errorf("absent: %+v", b)
+		}
+		if b := get(`{"valid_until":null}`); !b.ValidUntil.Set || !b.ValidUntil.Null || b.ValidFrom.Set {
+			t.Errorf("null: %+v", b)
+		}
+		if b := get(`{"valid_from":"2026-11-13T09:04:05Z"}`); !b.ValidFrom.Set || b.ValidFrom.Null || !b.ValidFrom.Value.Equal(at(9)) {
+			t.Errorf("value: %+v", b)
+		}
+		if status, _, _ := r.raw(t, "PATCH", path, "application/json", `{"valid_from":"tomorrow"}`); status != 400 {
+			t.Errorf("a bad date: %d", status)
+		}
+		out, err := json.Marshal(adminapi.ServiceAccountUpdate{ValidUntil: adminapi.Null[time.Time]()})
+		if err != nil || string(out) != `{"valid_until":null}` {
+			t.Errorf("Marshal = %s, %v", out, err)
+		}
+		out, err = json.Marshal(adminapi.ServiceAccountUpdate{})
+		if err != nil || string(out) != `{}` {
+			t.Errorf("Marshal of an empty update = %s, %v", out, err)
+		}
+	})
+
+	t.Run("defaults of limit and sort", func(t *testing.T) {
+		r := newRig(t, 1<<20)
+		if status, _, text := r.raw(t, "GET", "/v1/tenants", "", ""); status != 200 {
+			t.Fatalf("%d %s", status, text)
+		}
+		want := adminapi.ListTenantsInput{Limit: 50, Sort: adminapi.NamedSortCreatedAt}
+		if got := r.f.last("listTenants"); !reflect.DeepEqual(got, want) {
+			t.Errorf("tenants: got %+v, want %+v", got, want)
+		}
+		if status, _, _ := r.raw(t, "GET", "/v1/platform-keys", "", ""); status != 200 {
+			t.Fatal(status)
+		}
+		if got := r.f.last("listPlatformKeys"); !reflect.DeepEqual(got, adminapi.ListPlatformKeysInput{Limit: 50, Sort: adminapi.SortCreatedAt}) {
+			t.Errorf("platform keys: %+v", got)
+		}
+	})
+
+	t.Run("Before runs before the body is read", func(t *testing.T) {
+		f := &fake{got: map[string]any{}}
+		var seen *adminapi.Operation
+		var params map[string]string
+		denied := errors.New("denied")
+		h := adminapi.NewHandler(f, adminapi.Hooks{
+			Before: func(ctx context.Context, _ *http.Request, op *adminapi.Operation, p map[string]string) (context.Context, error) {
+				seen, params = op, p
+				return ctx, denied
+			},
+			Error: func(w http.ResponseWriter, _ *http.Request, _ *adminapi.Operation, err error) {
+				if !errors.Is(err, denied) {
+					t.Errorf("the Error hook got %v", err)
+				}
+				w.WriteHeader(http.StatusForbidden)
+			},
+			MaxBodyBytes: 1 << 20,
+		})
+		body := &countingReader{r: strings.NewReader(`{"name":"acme"}`)}
+		req := httptest.NewRequest("POST", "/v1/tenants", body)
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusForbidden || body.reads != 0 {
+			t.Errorf("status %d, body read %d times", rec.Code, body.reads)
+		}
+		if seen == nil || seen.ID != "createTenant" || len(params) != 0 {
+			t.Errorf("Before saw %v %v", seen, params)
+		}
+		if got := f.last("createTenant"); got != nil {
+			t.Error("the server was called")
+		}
+		// A bad query does not preempt authentication either.
+		rec = httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest("GET", "/v1/tenants?bogus=1", nil))
+		if rec.Code != http.StatusForbidden {
+			t.Errorf("a bad query with a denied caller: %d", rec.Code)
+		}
+	})
+
+	t.Run("the context of Before reaches the server", func(t *testing.T) {
+		type key struct{}
+		var got any
+		srv := &ctxServer{fake: &fake{got: map[string]any{}}, seen: &got, key: key{}}
+		h := adminapi.NewHandler(srv, adminapi.Hooks{
+			Before: func(ctx context.Context, _ *http.Request, _ *adminapi.Operation, _ map[string]string) (context.Context, error) {
+				return context.WithValue(ctx, key{}, "principal"), nil
+			},
+			Error:        func(w http.ResponseWriter, _ *http.Request, _ *adminapi.Operation, _ error) { w.WriteHeader(500) },
+			MaxBodyBytes: 1024,
+		})
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest("GET", "/v1/me", nil))
+		if rec.Code != 200 || got != "principal" {
+			t.Errorf("status %d, context value %v", rec.Code, got)
+		}
+		if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
+			t.Errorf("Content-Type %q", ct)
+		}
+		if cc := rec.Header().Get("Cache-Control"); cc != "no-store" {
+			t.Errorf("Cache-Control %q", cc)
+		}
+	})
+
+	t.Run("NewHandler needs every hook", func(t *testing.T) {
+		defer func() {
+			if recover() == nil {
+				t.Error("NewHandler accepted missing hooks")
+			}
+		}()
+		adminapi.NewHandler(&fake{}, adminapi.Hooks{})
+	})
+
+	t.Run("the client returns problems", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/problem+json")
+			w.WriteHeader(404)
+			_, _ = w.Write([]byte(`{"type":"urn:pandokos:problem:not_found","title":"Not found","status":404,"code":"not_found","detail":"The resource does not exist.","request_id":"abc"}`))
+		}))
+		defer srv.Close()
+		c := &adminapi.Client{BaseURL: srv.URL, Key: func() string { return "k" }}
+		_, err := c.GetTenant(context.Background(), adminapi.GetTenantInput{Tenant: tid})
+		var pe *adminapi.ProblemError
+		if !errors.As(err, &pe) || pe.Problem.Code != adminapi.ProblemCodeNotFound || pe.Problem.RequestID != "abc" {
+			t.Fatalf("err = %v", err)
+		}
+		if !strings.Contains(err.Error(), "not_found") || !strings.Contains(err.Error(), "abc") {
+			t.Errorf("Error() = %q", err.Error())
+		}
+		// A server that is not there: the URL (which may carry a host name) is not repeated.
+		srv.Close()
+		_, err = c.GetTenant(context.Background(), adminapi.GetTenantInput{Tenant: tid})
+		if err == nil || strings.Contains(err.Error(), srv.URL) {
+			t.Errorf("unreachable: %v", err)
+		}
+	})
+}
+
+type countingReader struct {
+	r     io.Reader
+	reads int
+}
+
+func (c *countingReader) Read(p []byte) (int, error) { c.reads++; return c.r.Read(p) }
+
+type ctxServer struct {
+	*fake
+	seen *any
+	key  any
+}
+
+func (s *ctxServer) GetMe(ctx context.Context, in adminapi.GetMeInput) (*adminapi.Me, error) {
+	*s.seen = ctx.Value(s.key)
+	return s.fake.GetMe(ctx, in)
+}
+
+// TestOptionalMembers is part of T-384: an update body tells an absent member from an empty one,
+// through the generated client and router.
+func TestOptionalMembers(t *testing.T) {
+	r := newRig(t, 1<<20)
+	c := r.client()
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name string
+		body adminapi.CredentialUpdate
+		wire string
+	}{
+		{"absent", adminapi.CredentialUpdate{Label: adminapi.Some("main")}, `{"label":"main"}`},
+		{"empty", adminapi.CredentialUpdate{Description: adminapi.Some("")}, `{"description":""}`},
+		{"empty with a label", adminapi.CredentialUpdate{Label: adminapi.Some("main"), Description: adminapi.Some("")}, `{"label":"main","description":""}`},
+		{"a value", adminapi.CredentialUpdate{Description: adminapi.Some("d")}, `{"description":"d"}`},
+	} {
+		b, err := json.Marshal(&tc.body)
+		if err != nil || string(b) != tc.wire {
+			t.Errorf("%s: marshals to %s, %v; want %s", tc.name, b, err, tc.wire)
+		}
+		r.f.reset()
+		in := adminapi.UpdateCredentialInput{Tenant: tid, Credential: cid, Body: tc.body}
+		if _, err := c.UpdateCredential(ctx, in); err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if got := r.f.last("updateCredential"); !reflect.DeepEqual(got, in) {
+			t.Errorf("%s: the server received %+v, the client sent %+v", tc.name, got, in)
+		}
+	}
+}
+
+// TestOptionalNullAndValidation is part of T-384: null is refused for an optional member, and a
+// member is validated only when it is present.
+func TestOptionalNullAndValidation(t *testing.T) {
+	r := newRig(t, 1<<20)
+	path := "/v1/tenants/" + tid + "/credentials/" + cid
+	for _, tc := range []struct {
+		name, body string
+		status     int
+		field, msg string
+	}{
+		{"null", `{"description":null}`, 400, "description", "must not be null"},
+		{"too long when present", `{"description":"` + strings.Repeat("x", 501) + `"}`, 400, "description", "length must be at most 500"},
+		{"empty label when present", `{"label":""}`, 400, "label", ""},
+		{"absent members are not checked", `{}`, 200, "", ""},
+		{"empty description is valid", `{"description":""}`, 200, "", ""},
+	} {
+		status, pb, text := r.raw(t, "PATCH", path, "application/json", tc.body)
+		if status != tc.status {
+			t.Errorf("%s: status %d, want %d: %s", tc.name, status, tc.status, text)
+			continue
+		}
+		if tc.field == "" {
+			continue
+		}
+		found := false
+		for _, e := range pb.Errors {
+			found = found || (e.Field == tc.field && (tc.msg == "" || e.Message == tc.msg))
+		}
+		if !found {
+			t.Errorf("%s: errors %+v do not name %s (%q)", tc.name, pb.Errors, tc.field, tc.msg)
+		}
+	}
+}
+
+// TestNestedRequestObjects is part of T-384: a body with an array of objects is decoded and every
+// item is validated, with the item named in the field (rates[1].rate).
+func TestNestedRequestObjects(t *testing.T) {
+	good := adminapi.PriceOverride{Currency: "USD", Rates: []adminapi.PriceRate{
+		{Category: adminapi.PriceCategoryInput, Rate: "2.5"},
+		{Category: adminapi.PriceCategoryOutput, Threshold: 200000, Rate: "10"},
+	}}
+	if errs := good.Validate(); len(errs) != 0 {
+		t.Fatalf("a valid body: %+v", errs)
+	}
+	bad := adminapi.PriceOverride{Currency: "usd", Rates: []adminapi.PriceRate{
+		{Category: adminapi.PriceCategoryInput, Rate: "2.5"},
+		{Category: adminapi.PriceCategoryOutput, Rate: "1e3"},
+		{Category: "bogus", Rate: "1"},
+	}}
+	want := map[string]bool{"currency": true, "rates[1].rate": true, "rates[2].category": true}
+	got := map[string]bool{}
+	for _, e := range bad.Validate() {
+		got[e.Field] = true
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("fields %v, want %v", got, want)
+	}
+	if errs := (&adminapi.PriceOverride{Currency: "USD", Rates: []adminapi.PriceRate{}}).Validate(); len(errs) != 1 || errs[0].Field != "rates" {
+		t.Errorf("an empty list of rates: %+v", errs)
+	}
+	long := adminapi.PriceOverride{Currency: "USD", Rates: make([]adminapi.PriceRate, 65)}
+	for i := range long.Rates {
+		long.Rates[i] = adminapi.PriceRate{Category: adminapi.PriceCategoryInput, Rate: "1"}
+	}
+	if errs := long.Validate(); len(errs) != 1 || errs[0].Field != "rates" {
+		t.Errorf("65 rates: %+v", errs)
+	}
+	// Through the router and the client: the nested object round-trips.
+	r := newRig(t, 1<<20)
+	in := adminapi.CreatePriceOverrideInput{Model: tid, Body: good}
+	if _, err := r.client().CreatePriceOverride(context.Background(), in); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.f.last("createPriceOverride"); !reflect.DeepEqual(got, in) {
+		t.Errorf("the server received %+v, the client sent %+v", got, in)
+	}
+	status, pb, text := r.raw(t, "POST", "/v1/models/"+tid+"/prices", "application/json",
+		`{"currency":"USD","rates":[{"category":"input","threshold":0,"rate":"1"},{"category":"input","threshold":0,"rate":"x"}]}`)
+	if status != 400 || len(pb.Errors) != 1 || pb.Errors[0].Field != "rates[1].rate" {
+		t.Errorf("a bad nested member: %d %s", status, text)
+	}
+}
