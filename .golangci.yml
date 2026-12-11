@@ -264,6 +264,24 @@ linters:
             - "!$test"
           allow:
             - $gostd
+        kernel-never-imports-a-module:
+          list-mode: lax
+          files:
+            - "**/internal/kernel/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/pandokos/pandokos/internal/modules
+              desc: the kernel never imports a module (ADR 0088)
+        llm-gateway-imports-no-other-module:
+          list-mode: lax
+          files:
+            - "**/internal/modules/llmgateway/**"
+            - "!$test"
+          allow:
+            - github.com/pandokos/pandokos/internal/modules/llmgateway
+          deny:
+            - pkg: github.com/pandokos/pandokos/internal/modules
+              desc: a module never imports another module; declare a port (ADR 0088)
         authz-is-a-leaf:
           list-mode: strict
           files:

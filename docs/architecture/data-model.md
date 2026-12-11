@@ -6,6 +6,10 @@
 Table and column names here are indicative. The exact schema is written with the sprint that
 introduces each table; the rules on this page are binding.
 
+Each table has one owner, the kernel or the module `llm-gateway`, written in [`ownership.yaml`](ownership.yaml) and
+checked against the migrations and the schema ([ADR 0088](../adr/0088-kernel-modules-and-runtime-shell-the-import-rule-and-the-ownership-map.md)).
+A new table is added there in the same change as its migration.
+
 ## Entities
 
 ```mermaid

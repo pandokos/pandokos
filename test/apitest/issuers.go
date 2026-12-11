@@ -98,10 +98,19 @@ func (a *API) SeedExtraLimitRule(tb testing.TB, tenantID string) string {
 	return id
 }
 
-// seedCurrency is a currency code that is unique in the process.
+// seedCurrency is a currency code that is unique in the process and is none of the real codes the
+// tests name: the counter is shared with every other seed, and a run that reached EUR gave a test's
+// platform limit the currency the test then made active.
 func seedCurrency() string {
-	n := int(unique.Add(1))
-	return string([]byte{byte('A' + n/676%26), byte('A' + n/26%26), byte('A' + n%26)})
+	for {
+		n := int(unique.Add(1))
+		code := string([]byte{byte('A' + n/676%26), byte('A' + n/26%26), byte('A' + n%26)})
+		switch code {
+		case "CHF", "EUR", "GBP", "USD":
+			continue
+		}
+		return code
+	}
 }
 
 // SeedPlatformLimit inserts a platform limit rule for the tenant, as superuser, and returns its ID;
