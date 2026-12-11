@@ -74,3 +74,9 @@ description = "Synthetic idempotency key of the replicas test"
 paths = ['''^test/replicas/replicas_are_stateless_test\.go$''']
 regexTarget = "line"
 regexes = ['''^\s*req\.Header\.Set\("Idempotency-Key", "replicas-idem-0001"\)$''']
+
+# The fixture of values sealed by v0.4 (sprint 14.2): hexadecimal sealed values read as a key by the generic rule.
+# Only that file is allowed.
+[[allowlists]]
+description = "Synthetic values sealed with a published byte sequence (sprint 14.2)"
+paths = ['''^test/fixtures/vault/v0\.4-sealed\.json$''']
