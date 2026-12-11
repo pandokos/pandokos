@@ -92,8 +92,16 @@ func replace(t *testing.T, w *topology.World, newer instance.Binary, old *instan
 func TestRollingUpgradeWithTraffic(t *testing.T) {
 	for _, p := range pairs(t) {
 		t.Run(p.name, func(t *testing.T) {
-			env := append([]string{"PANDOKOS_SHUTDOWN_READINESS_DELAY=3s", "PANDOKOS_SHUTDOWN_DRAIN_TIMEOUT=25s"}, jobEnv...)
+			// The quota is one of requests per day: a zone in which it is mid-day keeps the start of the day, and
+			// a fresh counter, out of the test whatever the hour at which it runs (zoneNoMidnight).
+			zone := zoneNoMidnight(time.Now())
+			loc, err := time.LoadLocation(zone)
+			if err != nil {
+				t.Fatal(err)
+			}
+			env := append([]string{"PANDOKOS_SHUTDOWN_READINESS_DELAY=3s", "PANDOKOS_SHUTDOWN_DRAIN_TIMEOUT=25s", "PANDOKOS_LIMITS_TIME_ZONE=" + zone}, jobEnv...)
 			w := topology.NewWith(t, p.old(t))
+			w.Zone = loc
 			oldAdmin := w.Start("admin", env...)
 			w.Catalogue()
 			oldWorker := w.Start("worker", env...)
