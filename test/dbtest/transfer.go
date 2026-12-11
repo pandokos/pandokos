@@ -7,8 +7,6 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
-
-	"github.com/pandokos/pandokos/internal/kernel/store/migrations"
 )
 
 // The users of the move of a tenant (sprint 8.3, section 5.4). They are members of pandokos_owner like the
@@ -154,10 +152,7 @@ func parameterPrivilege(ctx context.Context, conn *pgx.Conn, grant bool, user st
 // the reason they fail, not an obscure SQL error.
 func Need0019(tb testing.TB) {
 	tb.Helper()
-	ms, err := migrations.Load()
-	if err != nil {
-		tb.Fatal(err)
-	}
+	ms := migrationsOf(tb, nil)
 	if n := len(ms); n < 19 {
 		tb.Fatalf("schema %d: migration 0019_cells_mutual_tls.sql is not there yet", n)
 	}
@@ -168,10 +163,7 @@ func Need0019(tb testing.TB) {
 // sprint 8.4 fail for the missing migration and not for an obscure SQL error.
 func Need0020(tb testing.TB) {
 	tb.Helper()
-	ms, err := migrations.Load()
-	if err != nil {
-		tb.Fatal(err)
-	}
+	ms := migrationsOf(tb, nil)
 	if n := len(ms); n < 20 {
 		tb.Fatalf("schema %d: migration 0020_certificate_bound_tokens.sql is not there yet", n)
 	}

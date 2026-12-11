@@ -25,6 +25,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/store/migrate"
 	"github.com/pandokos/pandokos/internal/kernel/store/migrations"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	gwmigrations "github.com/pandokos/pandokos/internal/modules/llmgateway/migrations"
 	"github.com/pandokos/pandokos/test/testutil"
 )
 
@@ -53,7 +54,7 @@ type Database struct {
 	Port int
 
 	s  *shared
-	ms []migrate.Migration // the migrations of the modules the database was made for; the kernel's when nil
+	ms []migrate.Migration // the kernel's migrations and those of the modules the database was made for
 }
 
 func randHex(tb testing.TB, n int) string {
@@ -189,14 +190,24 @@ type Module interface {
 // Option changes how a database is made.
 type Option func(*config)
 
-type config struct{ modules []Module }
+type config struct {
+	modules []Module
+	set     bool // WithModules was given: modules is the whole list, even when empty
+}
+
+// gatewayMigrations stands for the llm-gateway when no list is given, under the name of its module.
+type gatewayMigrations struct{}
+
+func (gatewayMigrations) Name() string      { return "llm-gateway" }
+func (gatewayMigrations) Migrations() fs.FS { return gwmigrations.FS() }
 
 // WithModules makes the database for a list of modules: the kernel's migrations and theirs, merged as
-// the binary merges them. The default list is the kernel's alone: the gateway has no migration of its
-// own. A list with a module that has migrations gets its own template database.
+// the binary merges them. Without the option the list is the one of the binary: the kernel's migrations and
+// the llm-gateway's (the gateway's directory is a leaf package, so this package needs not import the module).
+// A list with a module that has migrations gets its own template database.
 func WithModules[M Module](ms ...M) Option {
 	return func(c *config) {
-		c.modules = nil
+		c.modules, c.set = nil, true
 		for _, m := range ms {
 			c.modules = append(c.modules, m)
 		}
@@ -216,6 +227,9 @@ func migrationsOf(tb testing.TB, opts []Option) []migrate.Migration {
 	var c config
 	for _, o := range opts {
 		o(&c)
+	}
+	if !c.set {
+		c.modules = []Module{gatewayMigrations{}}
 	}
 	names := make([]string, len(c.modules))
 	owners := make([]migrations.Owner, len(c.modules))
