@@ -200,7 +200,6 @@ type contractStatement struct{ where, sql string }
 // tables; sqlc.yaml has one entry per owner with the same schema list, which names every migration
 // directory that holds a file; the generated models of the kernel hold no struct of a module's table.
 func TestStatementsPerOwner(t *testing.T) {
-	t.Skip("sprint 14.3 part C6")
 	m := contractMap(t)
 	owners := m.TableOwners()
 	pkgOwners := m.PackageOwners()
@@ -659,8 +658,8 @@ func TestAdminSplit(t *testing.T) {
 			}
 		}
 	}
-	if !contractSetIs(hooks, "CheckVirtualKey", "VirtualKeyDetail", "SubjectRemoved") {
-		t.Errorf("admin.Hooks has the fields %v, want CheckVirtualKey, VirtualKeyDetail and SubjectRemoved", hooks)
+	if !contractSetIs(hooks, "CheckVirtualKey", "VirtualKeyDetail", "SubjectRemoving", "SubjectRemoved") {
+		t.Errorf("admin.Hooks has the fields %v, want CheckVirtualKey, VirtualKeyDetail, SubjectRemoving and SubjectRemoved", hooks)
 	}
 	if !contractSetIs(zones, "Canonical", "NextChange") {
 		t.Errorf("admin.Zones has the methods %v, want Canonical and NextChange", zones)

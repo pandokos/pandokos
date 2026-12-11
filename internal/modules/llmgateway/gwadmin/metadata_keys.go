@@ -9,7 +9,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/audit"
 	"github.com/pandokos/pandokos/internal/kernel/store"
-	"github.com/pandokos/pandokos/internal/kernel/store/queries"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/queries"
 )
 
 // metadataKeysOut is the representation of a tenant's policy; updated is nil for no policy.

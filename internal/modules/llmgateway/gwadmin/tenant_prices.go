@@ -9,9 +9,10 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/audit"
 	"github.com/pandokos/pandokos/internal/kernel/store"
-	"github.com/pandokos/pandokos/internal/kernel/store/queries"
+	kqueries "github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/queries"
 )
 
 // Test seams (T-751): when set, createPriceListVersion calls afterTenantPriceInsert right after the
@@ -30,8 +31,9 @@ var maxTenantPriceVersions = 50_000
 // ListPriceLists lists the price lists of a tenant, one per currency.
 func (s *server) ListPriceLists(ctx context.Context, in adminapi.ListPriceListsInput) (*adminapi.TenantPriceListList, error) {
 	out := &adminapi.TenantPriceListList{Items: []adminapi.TenantPriceList{}}
-	err := s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, _ store.Tx, q *queries.Queries, _ tenant.ID) error {
-		inForce, err := s.inForceCurrency(ctx, q)
+	err := s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, tx store.Tx, kq *kqueries.Queries, _ tenant.ID) error {
+		q := queries.New(tx)
+		inForce, err := s.inForceCurrency(ctx, kq)
 		if err != nil {
 			return err
 		}
@@ -69,7 +71,8 @@ func (s *server) ListPriceListVersions(ctx context.Context, in adminapi.ListPric
 	}
 	limit, ask := admin.LimitOf(in.Limit)
 	var rows []queries.ListTenantPriceVersionsRow
-	err = s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, _ store.Tx, q *queries.Queries, _ tenant.ID) error {
+	err = s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, tx store.Tx, _ *kqueries.Queries, _ tenant.ID) error {
+		q := queries.New(tx)
 		var err error
 		rows, err = q.ListTenantPriceVersions(ctx, queries.ListTenantPriceVersionsParams{
 			Currency: in.Currency, Provider: in.Provider, Model: in.Model, At: at, After: after, AfterID: admin.AfterID(after, id), PageSize: ask,
@@ -121,7 +124,8 @@ func (s *server) CreatePriceListVersion(ctx context.Context, in adminapi.CreateP
 		kind = adminapi.TenantPriceKindPrice
 	}
 	var out adminapi.TenantPriceVersion
-	err := s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, tx store.Tx, q *queries.Queries, tid tenant.ID) error {
+	err := s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, tx store.Tx, _ *kqueries.Queries, tid tenant.ID) error {
+		q := queries.New(tx)
 		if err := q.LockTenantPrices(ctx); err != nil {
 			return err
 		}
@@ -229,7 +233,8 @@ func (s *server) GetPriceListVersion(ctx context.Context, in adminapi.GetPriceLi
 		return nil, err
 	}
 	var out adminapi.TenantPriceVersion
-	err := s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, _ store.Tx, q *queries.Queries, _ tenant.ID) error {
+	err := s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, tx store.Tx, _ *kqueries.Queries, _ tenant.ID) error {
+		q := queries.New(tx)
 		row, err := q.GetTenantPriceVersion(ctx, in.Price)
 		if err != nil {
 			return err
@@ -252,7 +257,8 @@ func (s *server) DeletePriceListVersion(ctx context.Context, in adminapi.DeleteP
 		return nil, err
 	}
 	var out adminapi.TenantPriceVersion
-	err := s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, tx store.Tx, q *queries.Queries, tid tenant.ID) error {
+	err := s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, tx store.Tx, _ *kqueries.Queries, tid tenant.ID) error {
+		q := queries.New(tx)
 		row, err := q.GetTenantPriceVersion(ctx, in.Price)
 		if err != nil {
 			return err

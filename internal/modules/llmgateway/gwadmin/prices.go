@@ -9,8 +9,9 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/audit"
 	"github.com/pandokos/pandokos/internal/kernel/store"
-	"github.com/pandokos/pandokos/internal/kernel/store/queries"
+	kqueries "github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/queries"
 )
 
 // ListPriceVersions lists the price versions of a model, newest first; with at, the one in force
@@ -36,7 +37,8 @@ func (s *server) ListPriceVersions(ctx context.Context, in adminapi.ListPriceVer
 	}
 	limit, ask := admin.LimitOf(in.Limit)
 	var rows []priceRow
-	err = s.InPlatform(ctx, func(ctx context.Context, _ store.Tx, q *queries.Queries) error {
+	err = s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, _ *kqueries.Queries) error {
+		q := queries.New(tx)
 		if _, err := q.GetModel(ctx, in.Model); err != nil {
 			if admin.IsNoRowsErr(err) {
 				return admin.ErrNotFound
@@ -104,7 +106,8 @@ func (s *server) CreatePriceOverride(ctx context.Context, in adminapi.CreatePric
 		validFrom = &u
 	}
 	var out adminapi.PriceVersion
-	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
+	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, _ *kqueries.Queries) error {
+		q := queries.New(tx)
 		lock, err := q.LockModel(ctx, in.Model)
 		if admin.IsNoRowsErr(err) {
 			return admin.ErrNotFound
@@ -176,7 +179,8 @@ func (s *server) CreatePriceOverride(ctx context.Context, in adminapi.CreatePric
 // DeletePriceVersion removes a version that has not started.
 func (s *server) DeletePriceVersion(ctx context.Context, in adminapi.DeletePriceVersionInput) (*adminapi.PriceVersion, error) {
 	var out adminapi.PriceVersion
-	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
+	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, _ *kqueries.Queries) error {
+		q := queries.New(tx)
 		m, err := q.GetModel(ctx, in.Model)
 		if admin.IsNoRowsErr(err) {
 			return admin.ErrNotFound
@@ -212,7 +216,8 @@ func (s *server) DeletePriceVersion(ctx context.Context, in adminapi.DeletePrice
 // import creates a version.
 func (s *server) ClearPriceOverride(ctx context.Context, in adminapi.ClearPriceOverrideInput) (*adminapi.Model, error) {
 	var out adminapi.Model
-	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
+	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, _ *kqueries.Queries) error {
+		q := queries.New(tx)
 		if _, err := q.LockModel(ctx, in.Model); err != nil {
 			if admin.IsNoRowsErr(err) {
 				return admin.ErrNotFound

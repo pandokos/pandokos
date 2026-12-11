@@ -7,8 +7,9 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/audit"
 	"github.com/pandokos/pandokos/internal/kernel/store"
-	"github.com/pandokos/pandokos/internal/kernel/store/queries"
+	kqueries "github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/catalog"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/queries"
 )
 
 // ListModels lists the models of the catalogue.
@@ -23,7 +24,8 @@ func (s *server) ListModels(ctx context.Context, in adminapi.ListModelsInput) (*
 	}
 	limit, ask := admin.LimitOf(in.Limit)
 	var rows []queries.ListModelsRow
-	err = s.InPlatform(ctx, func(ctx context.Context, _ store.Tx, q *queries.Queries) error {
+	err = s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, _ *kqueries.Queries) error {
+		q := queries.New(tx)
 		var err error
 		rows, err = q.ListModels(ctx, queries.ListModelsParams{
 			Provider: in.Provider, Name: in.Name, Status: string(in.Status), Availability: string(in.Availability),
@@ -48,7 +50,8 @@ func (s *server) ListModels(ctx context.Context, in adminapi.ListModelsInput) (*
 // GetModel reads a model.
 func (s *server) GetModel(ctx context.Context, in adminapi.GetModelInput) (*adminapi.Model, error) {
 	var row queries.GetModelRow
-	err := s.InPlatform(ctx, func(ctx context.Context, _ store.Tx, q *queries.Queries) error {
+	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, _ *kqueries.Queries) error {
+		q := queries.New(tx)
 		var err error
 		row, err = q.GetModel(ctx, in.Model)
 		return err
@@ -84,7 +87,8 @@ func (s *server) CreateModel(ctx context.Context, in adminapi.CreateModelInput) 
 		availability = string(adminapi.ModelAvailabilitySelected)
 	}
 	var out adminapi.Model
-	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
+	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, _ *kqueries.Queries) error {
+		q := queries.New(tx)
 		p, err := q.GetProvider(ctx, b.Provider)
 		if admin.IsNoRowsErr(err) {
 			return admin.Invalid("provider", "must name a provider of the catalogue")
@@ -124,7 +128,8 @@ func (s *server) UpdateModel(ctx context.Context, in adminapi.UpdateModelInput) 
 		}
 	}
 	var out adminapi.Model
-	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
+	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, _ *kqueries.Queries) error {
+		q := queries.New(tx)
 		if _, err := q.LockModel(ctx, in.Model); err != nil {
 			if admin.IsNoRowsErr(err) {
 				return admin.ErrNotFound
@@ -197,7 +202,8 @@ func (s *server) UpdateModel(ctx context.Context, in adminapi.UpdateModelInput) 
 // DeleteModel removes a model that has no price version; a priced model is retired instead.
 func (s *server) DeleteModel(ctx context.Context, in adminapi.DeleteModelInput) (*adminapi.Model, error) {
 	var out adminapi.Model
-	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
+	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, _ *kqueries.Queries) error {
+		q := queries.New(tx)
 		if _, err := q.LockModel(ctx, in.Model); err != nil {
 			if admin.IsNoRowsErr(err) {
 				return admin.ErrNotFound

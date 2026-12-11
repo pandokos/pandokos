@@ -183,7 +183,7 @@ func TestNoDecisionByRoleName(t *testing.T) {
 	for _, file := range goFiles(t, "internal", "cmd") {
 		rel, _ := filepath.Rel(root(t), file)
 		rel = filepath.ToSlash(rel)
-		if strings.HasPrefix(rel, "internal/kernel/authz/") || strings.HasPrefix(rel, "internal/kernel/adminapi/") || strings.HasPrefix(rel, "internal/kernel/store/queries/") {
+		if strings.HasPrefix(rel, "internal/kernel/authz/") || strings.HasPrefix(rel, "internal/kernel/adminapi/") || strings.HasPrefix(rel, "internal/kernel/store/queries/") || strings.HasPrefix(rel, "internal/modules/llmgateway/queries/") {
 			continue
 		}
 		f, err := parser.ParseFile(fset, file, nil, 0)

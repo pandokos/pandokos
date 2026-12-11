@@ -59,6 +59,7 @@ packages:
     - internal/modules/llmgateway/perm
     - internal/modules/llmgateway/pricing
     - internal/modules/llmgateway/pricing/genaiprices
+    - internal/modules/llmgateway/queries
     - internal/modules/llmgateway/reports
     - internal/modules/llmgateway/resolver
     - internal/modules/llmgateway/usage

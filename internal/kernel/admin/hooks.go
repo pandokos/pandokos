@@ -26,6 +26,10 @@ type Hooks struct {
 	CheckVirtualKey func(ctx context.Context, tx store.Tx, id tenant.ID, credentialID string, models []string) error
 	// VirtualKeyDetail adds to the detail of the audit record of a new key what the module knows about it.
 	VirtualKeyDetail func(ctx context.Context, tx store.Tx, detail map[string]any, models []string) error
+	// SubjectRemoving runs first in the transaction that revokes a virtual key or deletes a subject mapping or
+	// a token issuer, before the kernel reads or changes anything: a module takes there the locks that keep
+	// its own operations from creating something for the subject meanwhile, in the order they take them.
+	SubjectRemoving func(ctx context.Context, tx store.Tx) error
 	// SubjectRemoved runs in the transaction that revokes a virtual key or deletes a subject mapping or a
 	// token issuer; what it returns is merged into the detail of the audit record of the removal.
 	SubjectRemoved func(ctx context.Context, tx store.Tx, r SubjectRemoval) (detail map[string]any, err error)
@@ -76,6 +80,19 @@ func (s *server) virtualKeyDetail(ctx context.Context, tx store.Tx, detail map[s
 			continue
 		}
 		if err := h.VirtualKeyDetail(ctx, tx, detail, models); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// subjectRemoving lets every part take its locks before a subject is removed; the first error wins.
+func (s *server) subjectRemoving(ctx context.Context, tx store.Tx) error {
+	for _, h := range s.hooks {
+		if h.SubjectRemoving == nil {
+			continue
+		}
+		if err := h.SubjectRemoving(ctx, tx); err != nil {
 			return err
 		}
 	}

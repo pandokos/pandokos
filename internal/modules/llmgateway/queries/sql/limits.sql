@@ -31,33 +31,6 @@ SELECT r.id, (r.tenant_id IS NULL)::boolean AS is_default,
   LEFT JOIN pandokos.model m ON m.id = r.model_id
  ORDER BY r.tenant_id NULLS FIRST, r.id;
 
--- The time zone of the tenant of the session: the zone that is or will be in force, the one in
--- force until effective_from when a change is pending ('' is the default of the installation).
--- Gateway pool (with the rules), admin pool (capability check, time zone operations).
-
--- name: GetTenantTimeZone :one
-SELECT t.time_zone, t.time_zone_previous, t.time_zone_effective_from
-  FROM pandokos.tenant t
- WHERE t.id = pandokos.current_tenant_id();
-
--- Admin pool. The row is locked: two changes of the zone do not interleave. In a tenant session
--- the row is the tenant's own; in the platform scope the tenant is named. db_now is the time the
--- trigger of the table compares with: the instant of a change is computed from it.
-
--- name: LockTenantTimeZone :one
-SELECT t.id, t.time_zone, t.time_zone_previous, t.time_zone_effective_from, now()::timestamptz AS db_now
-  FROM pandokos.tenant t
- WHERE t.id = sqlc.arg(id)::uuid
-   FOR UPDATE;
-
--- name: SetTenantTimeZone :one
-UPDATE pandokos.tenant
-   SET time_zone                = sqlc.arg(time_zone)::text,
-       time_zone_previous       = sqlc.arg(time_zone_previous)::text,
-       time_zone_effective_from = sqlc.narg(time_zone_effective_from)::timestamptz
- WHERE id = sqlc.arg(id)::uuid
-RETURNING id, time_zone, time_zone_previous, time_zone_effective_from;
-
 -- Gateway pool, session of the tenant. A row that exists already is left alone: recording is
 -- idempotent per rule, period, kind and percentage.
 
@@ -154,21 +127,6 @@ SELECT pg_catalog.pg_advisory_xact_lock(
 
 -- name: CountLimitRules :one
 SELECT count(*)::bigint FROM pandokos.limit_rule;
-
--- The subject a creation names, as the identifier of its row: a service account by ID; for 'key'
--- a virtual key that is not revoked, by key ID, or a subject mapping by ID. All three are empty
--- for the tenant and for a subject that is not in this tenant.
-
--- name: ResolveLimitSubject :one
-SELECT COALESCE((SELECT s.id::text FROM pandokos.service_account s
-                  WHERE sqlc.arg(subject_kind)::text = 'service_account'
-                    AND s.id::text = sqlc.arg(subject_id)::text), '')::text AS service_account_id,
-       COALESCE((SELECT v.id::text FROM pandokos.virtual_key v
-                  WHERE sqlc.arg(subject_kind)::text = 'key' AND v.key_id = sqlc.arg(subject_id)::text
-                    AND v.revoked_at IS NULL), '')::text AS virtual_key_id,
-       COALESCE((SELECT sm.id::text FROM pandokos.subject_mapping sm
-                  WHERE sqlc.arg(subject_kind)::text = 'key'
-                    AND sm.id::text = sqlc.arg(subject_id)::text), '')::text AS subject_mapping_id;
 
 -- The scope a creation names, as identifiers. No row: no such provider. model_id is empty when
 -- model is empty or names no model of the provider. Tenant session or platform scope.
@@ -450,12 +408,3 @@ SELECT r.id, r.tenant_id,
   LEFT JOIN pandokos.provider p ON p.id = r.provider_id
   LEFT JOIN pandokos.model m ON m.id = r.model_id;
 
--- The rules of the subject mappings of a platform-level issuer, in every tenant, deleted with one
--- audit row each in the log of its tenant, before the issuer goes (platform session; the function
--- is a definer function, migration 0011). The actor is the platform principal of the request.
-
--- name: DeletePlatformIssuerLimitRules :one
-SELECT pandokos.delete_platform_issuer_limit_rules(sqlc.arg(issuer_id)::uuid,
-           (SELECT COALESCE(array_agg(t.id ORDER BY t.id), ARRAY[]::uuid[]) FROM pandokos.tenant t),
-           sqlc.arg(actor_id)::text, sqlc.arg(actor_name)::text, sqlc.arg(key_id)::text,
-           sqlc.arg(request_id)::text)::bigint AS rules;

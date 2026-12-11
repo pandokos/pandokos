@@ -3,7 +3,7 @@ package gwadmin
 import (
 	"github.com/pandokos/pandokos/internal/kernel/admin"
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
-	"github.com/pandokos/pandokos/internal/kernel/store/queries"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/queries"
 )
 
 // credRow is the metadata of a credential: every row shape that sqlc generates for the

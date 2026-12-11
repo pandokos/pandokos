@@ -133,7 +133,7 @@ func (s *server) GetSubjectMapping(ctx context.Context, in adminapi.GetSubjectMa
 func (s *server) DeleteSubjectMapping(ctx context.Context, in adminapi.DeleteSubjectMappingInput) (*adminapi.SubjectMapping, error) {
 	var out adminapi.SubjectMapping
 	err := s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, tx store.Tx, q *queries.Queries, tid tenant.ID) error {
-		if err := q.LockLimitRules(ctx); err != nil {
+		if err := s.subjectRemoving(ctx, tx); err != nil {
 			return err
 		}
 		removal := SubjectRemoval{Cause: CauseMappingDeleted, CauseID: in.Mapping, TenantID: tid}

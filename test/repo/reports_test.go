@@ -66,7 +66,7 @@ func TestPlatformReadsNoTenantReports(t *testing.T) {
 	}
 	for _, file := range goFiles(t, "cmd", "internal") {
 		rel := relPath(t, file)
-		if strings.HasPrefix(rel, "internal/kernel/store/queries/") {
+		if strings.HasPrefix(rel, "internal/kernel/store/queries/") || strings.HasPrefix(rel, "internal/modules/llmgateway/queries/") {
 			continue // the generated statements
 		}
 		f := parseFile(t, fset, file)
@@ -261,7 +261,7 @@ func TestLedgerReaderFromLedgerOnlyInTests(t *testing.T) {
 	found := false
 	for _, file := range goFiles(t, "cmd", "internal", "test") {
 		rel := relPath(t, file)
-		if strings.HasPrefix(rel, "internal/kernel/store/queries/") {
+		if strings.HasPrefix(rel, "internal/kernel/store/queries/") || strings.HasPrefix(rel, "internal/modules/llmgateway/queries/") {
 			continue // the generated definition
 		}
 		f := parseFile(t, fset, file)

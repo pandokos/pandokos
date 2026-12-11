@@ -7,16 +7,15 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/store"
-	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/queries"
 	"github.com/pandokos/pandokos/test/dbtest"
 )
 
 // reportStatements covers the statements of sprint 6.2 (T-323 extended): the usage rollup, the
-// report, the export, retention, the metadata key policy and the audit reads. The rollup is written
+// report, the export, retention and the metadata key policy. The rollup is written
 // by the worker role in the session of the tenant; the other tenant statements run as the admin
-// role; the two platform statements as the worker (retention, tenant identifiers) and the admin role
-// (the platform log).
+// role; the platform statement as the worker (retention).
 func reportStatements(c context.Context, t *testing.T, d *dbtest.Database, admin *store.DB, _ tenant.ID, called map[string]bool) {
 	t.Helper()
 	// A tenant of its own: the counts below are those of the rows seeded here.
@@ -29,8 +28,6 @@ func reportStatements(c context.Context, t *testing.T, d *dbtest.Database, admin
 		}
 	}
 	worker := d.Open(t, store.RoleWorker)
-	// before_seq is exclusive: the first page of a list asks for everything below the largest number.
-	const firstPage = int64(1<<63 - 1)
 	now := time.Now().UTC()
 
 	// Three ledger rows of the last two hours, one of them with a known cost.
@@ -128,73 +125,8 @@ func reportStatements(c context.Context, t *testing.T, d *dbtest.Database, admin
 		return nil
 	}))
 
-	// The audit reads: three rows of the tenant's log, written as the owner (sealed by the trigger).
-	for i := 0; i < 3; i++ {
-		if _, err := d.Super(t).Exec(c, `INSERT INTO pandokos.audit_event (tenant_id, actor_type, actor_name, action, resource_type, resource_id, outcome)
-			VALUES ($1::uuid, 'platform', 'statements', 'test.read', 'test', $2, 'success')`, tid.String(), string(rune('a'+i))); err != nil {
-			t.Fatal(err)
-		}
-	}
-	must("audit read statements", admin.WithTenant(c, tid, func(c context.Context, tx store.Tx) error {
-		q := queries.New(tx)
-		mark("GetAuditHead")
-		head, err := q.GetAuditHead(c)
-		if err != nil || head.Seq < 3 || len(head.Hash) != 32 || head.AnchorSeq != 1 || len(head.AnchorHash) != 32 {
-			t.Fatalf("GetAuditHead: %+v %v", head, err)
-		}
-		mark("ListAuditEvents")
-		list, err := q.ListAuditEvents(c, queries.ListAuditEventsParams{PageSize: 100, BeforeSeq: firstPage})
-		if err != nil || int64(len(list)) != head.Seq || list[0].Seq != head.Seq || list[len(list)-1].Seq != 1 {
-			t.Errorf("ListAuditEvents: %d rows, %v, want %d, newest first", len(list), err, head.Seq)
-		}
-		filtered, err := q.ListAuditEvents(c, queries.ListAuditEventsParams{PageSize: 100, BeforeSeq: firstPage, Action: "test.read", ResourceID: "b"})
-		if err != nil || len(filtered) != 1 {
-			t.Errorf("ListAuditEvents filtered: %d rows, %v, want 1", len(filtered), err)
-		}
-		page, err := q.ListAuditEvents(c, queries.ListAuditEventsParams{PageSize: 100, BeforeSeq: head.Seq})
-		if err != nil || len(page) != len(list)-1 {
-			t.Errorf("ListAuditEvents before the head: %d rows, %v", len(page), err)
-		}
-		mark("ExportAuditEvents")
-		exp, err := q.ExportAuditEvents(c, queries.ExportAuditEventsParams{AfterSeq: 0, ToSeq: head.Seq, PageSize: 2})
-		if err != nil || len(exp) != 2 || exp[0].Seq != 1 || exp[1].Seq != 2 {
-			t.Errorf("ExportAuditEvents: %d rows, %v, want seq 1 and 2", len(exp), err)
-		}
-		return nil
-	}))
-
-	// The platform: the log is read in platform scope by the admin role; the worker lists tenant
-	// identifiers and runs the retention of the platform.
-	must("platform statements", admin.Platform(c, func(c context.Context, tx store.Tx) error {
-		q := queries.New(tx)
-		mark("GetPlatformAuditHead")
-		head, err := q.GetPlatformAuditHead(c)
-		if err != nil || head.Seq < 1 || len(head.Hash) != 32 {
-			t.Fatalf("GetPlatformAuditHead: %+v %v", head, err)
-		}
-		mark("ListPlatformAuditEvents")
-		list, err := q.ListPlatformAuditEvents(c, queries.ListPlatformAuditEventsParams{PageSize: 1000, BeforeSeq: firstPage})
-		if err != nil || int64(len(list)) != head.Seq-head.AnchorSeq+1 || list[0].Seq != head.Seq {
-			t.Errorf("ListPlatformAuditEvents: %d rows, %v, head %+v", len(list), err, head)
-		}
-		mark("ExportPlatformAuditEvents")
-		exp, err := q.ExportPlatformAuditEvents(c, queries.ExportPlatformAuditEventsParams{AfterSeq: 0, ToSeq: head.Seq, PageSize: 1000})
-		if err != nil || len(exp) != len(list) || exp[0].Seq != head.AnchorSeq {
-			t.Errorf("ExportPlatformAuditEvents: %d rows, %v", len(exp), err)
-		}
-		return nil
-	}))
 	must("worker platform statements", worker.Platform(c, func(c context.Context, tx store.Tx) error {
 		q := queries.New(tx)
-		mark("ListTenantsForWorker")
-		ids, err := q.ListTenantsForWorker(c)
-		found := false
-		for _, id := range ids {
-			found = found || id == tid.String()
-		}
-		if err != nil || !found {
-			t.Errorf("ListTenantsForWorker: %v %v, want the tenant of the test among the identifiers", ids, err)
-		}
 		mark("PlatformRetention")
 		if r, err := q.PlatformRetention(c, queries.PlatformRetentionParams{UsageMonths: 0, AuditMonths: 0}); err != nil || r.PartitionsDropped != 0 || r.AuditRows != 0 {
 			t.Errorf("PlatformRetention(0, 0): %+v %v, want nothing removed", r, err)

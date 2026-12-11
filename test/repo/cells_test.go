@@ -151,7 +151,7 @@ func TestMoveGuideInventory(t *testing.T) {
 func TestRowRemovalOnlyInTenantMove(t *testing.T) {
 	banned := []string{"DELETE FROM pandokos.", "COPY ", "session_replication_role"}
 	for _, rel := range rootGoFiles(t) {
-		if strings.HasSuffix(rel, "_test.go") || strings.HasPrefix(rel, "internal/kernel/store/queries/") || strings.HasPrefix(rel, "test/") {
+		if strings.HasSuffix(rel, "_test.go") || strings.HasPrefix(rel, "internal/kernel/store/queries/") || strings.HasPrefix(rel, "internal/modules/llmgateway/queries/") || strings.HasPrefix(rel, "test/") {
 			continue
 		}
 		file, err := parser.ParseFile(token.NewFileSet(), filepath.Join(root(t), rel), nil, parser.SkipObjectResolution)

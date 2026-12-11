@@ -45,6 +45,7 @@ func TestLimitsImports(t *testing.T) {
 			modulePath + "/internal/modules/llmgateway/pricing": true,
 			modulePath + "/internal/kernel/store":               true,
 			modulePath + "/internal/kernel/store/queries":       true,
+			modulePath + "/internal/modules/llmgateway/queries": true,
 		}
 		for _, rel := range files {
 			paths, _, _ := importsAndNames(t, rel)

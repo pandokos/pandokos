@@ -190,34 +190,6 @@ func (q *Queries) GetMetadataKeyPolicy(ctx context.Context) (GetMetadataKeyPolic
 	return i, err
 }
 
-const listTenantsForWorker = `-- name: ListTenantsForWorker :many
-
-SELECT t.id FROM pandokos.tenant t WHERE t.state IN ('active', 'suspended') ORDER BY t.id
-`
-
-// Usage rollup, reports and exports (ADR 0064). Every statement runs in the session of one tenant,
-// except ListTenantsForWorker (platform scope, identifiers only) and PlatformRetention. The rollup
-// is written by the worker role only; the admin role reads it.
-func (q *Queries) ListTenantsForWorker(ctx context.Context) ([]string, error) {
-	rows, err := q.db.Query(ctx, listTenantsForWorker)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []string{}
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const lockUsageRollup = `-- name: LockUsageRollup :one
 INSERT INTO pandokos.usage_rollup_state AS s (tenant_id, watermark)
 VALUES (pandokos.current_tenant_id(),

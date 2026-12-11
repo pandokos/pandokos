@@ -7,8 +7,9 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/admin"
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
-	"github.com/pandokos/pandokos/internal/kernel/store/queries"
+	kqueries "github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/queries"
 )
 
 // budgetScope is the scope of a cost rule: a nil ProviderID is every model, a nil ModelID is every model of
@@ -72,12 +73,12 @@ func refuseCurrency(set []string, currency string) error {
 // the active and the pending currency of that tenant, read from its row in the platform transaction and
 // resolved with the default currency. Nothing of the tenant's price lists is read, and no tenant session
 // is opened (sprint 5.4, section 5.7, T-R52).
-func (s *server) platformBudgetScope(ctx context.Context, q *queries.Queries, providerID, modelID, tenantID *string) (budgetScope, error) {
+func (s *server) platformBudgetScope(ctx context.Context, kq *kqueries.Queries, providerID, modelID, tenantID *string) (budgetScope, error) {
 	sc := budgetScope{ProviderID: providerID, ModelID: modelID}
 	if tenantID == nil {
 		return sc, nil
 	}
-	row, err := q.GetTenant(ctx, *tenantID)
+	row, err := kq.GetTenant(ctx, *tenantID)
 	if admin.IsNoRowsErr(err) {
 		return budgetScope{}, admin.Invalid("tenant", noSuchRuleTenant)
 	}

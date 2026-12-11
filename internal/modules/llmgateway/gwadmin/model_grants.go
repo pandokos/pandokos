@@ -7,7 +7,8 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/audit"
 	"github.com/pandokos/pandokos/internal/kernel/store"
-	"github.com/pandokos/pandokos/internal/kernel/store/queries"
+	kqueries "github.com/pandokos/pandokos/internal/kernel/store/queries"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/queries"
 )
 
 func grantOut(r queries.GetModelGrantRow) adminapi.ModelGrant {
@@ -22,7 +23,8 @@ func (s *server) ListModelGrants(ctx context.Context, in adminapi.ListModelGrant
 	}
 	limit, ask := admin.LimitOf(in.Limit)
 	var rows []queries.ListModelGrantsRow
-	err = s.InPlatform(ctx, func(ctx context.Context, _ store.Tx, q *queries.Queries) error {
+	err = s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, _ *kqueries.Queries) error {
+		q := queries.New(tx)
 		if _, err := q.GetModel(ctx, in.Model); err != nil {
 			if admin.IsNoRowsErr(err) {
 				return admin.ErrNotFound
@@ -50,7 +52,8 @@ func (s *server) ListModelGrants(ctx context.Context, in adminapi.ListModelGrant
 // GrantModel grants a model to a tenant; granting twice changes nothing.
 func (s *server) GrantModel(ctx context.Context, in adminapi.GrantModelInput) (*adminapi.ModelGrant, error) {
 	var out adminapi.ModelGrant
-	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
+	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, kq *kqueries.Queries) error {
+		q := queries.New(tx)
 		m, err := q.GetModel(ctx, in.Model)
 		if admin.IsNoRowsErr(err) {
 			return admin.ErrNotFound
@@ -58,7 +61,7 @@ func (s *server) GrantModel(ctx context.Context, in adminapi.GrantModelInput) (*
 		if err != nil {
 			return err
 		}
-		if _, err := q.GetTenant(ctx, in.Tenant); err != nil {
+		if _, err := kq.GetTenant(ctx, in.Tenant); err != nil {
 			if admin.IsNoRowsErr(err) {
 				return admin.ErrNotFound
 			}
@@ -88,7 +91,8 @@ func (s *server) GrantModel(ctx context.Context, in adminapi.GrantModelInput) (*
 // RevokeModelGrant removes a grant and returns it as it was.
 func (s *server) RevokeModelGrant(ctx context.Context, in adminapi.RevokeModelGrantInput) (*adminapi.ModelGrant, error) {
 	var out adminapi.ModelGrant
-	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
+	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, _ *kqueries.Queries) error {
+		q := queries.New(tx)
 		m, err := q.GetModel(ctx, in.Model)
 		if admin.IsNoRowsErr(err) {
 			return admin.ErrNotFound

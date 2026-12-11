@@ -9,9 +9,10 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/admin"
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/store"
-	"github.com/pandokos/pandokos/internal/kernel/store/queries"
+	kqueries "github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/queries"
 )
 
 // Bounds of a rule (sprint 5.2, section 5.11): a count in requests or tokens, a budget in millionths
@@ -329,10 +330,10 @@ func limitRuleOut(r queries.GetLimitRuleRow) adminapi.LimitRule {
 		Thresholds: thresholdsOut(r.Thresholds), Active: true, CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC()}
 }
 
-// inForceCurrency is the active currency of the tenant whose session q runs in, resolved with the default
+// inForceCurrency is the active currency of the tenant whose session kq runs in, resolved with the default
 // currency, at the time of the read. A rule on a cost metric is active only in that currency.
-func (s *server) inForceCurrency(ctx context.Context, q *queries.Queries) (string, error) {
-	row, err := q.GetTenantActiveCurrency(ctx)
+func (s *server) inForceCurrency(ctx context.Context, kq *kqueries.Queries) (string, error) {
+	row, err := kq.GetTenantActiveCurrency(ctx)
 	if err != nil {
 		return "", err
 	}

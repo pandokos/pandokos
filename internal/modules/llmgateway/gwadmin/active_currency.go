@@ -10,9 +10,10 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/audit"
 	"github.com/pandokos/pandokos/internal/kernel/store"
-	"github.com/pandokos/pandokos/internal/kernel/store/queries"
+	kqueries "github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/limits"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/queries"
 )
 
 // afterActiveCurrencySet is a test seam (T-751): when set, setActiveCurrency calls it right after the
@@ -25,8 +26,8 @@ const maxInactiveLimits = 100
 // GetActiveCurrency reads the active currency of a tenant.
 func (s *server) GetActiveCurrency(ctx context.Context, in adminapi.GetActiveCurrencyInput) (*adminapi.ActiveCurrency, error) {
 	var out adminapi.ActiveCurrency
-	err := s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, _ store.Tx, q *queries.Queries, _ tenant.ID) error {
-		row, err := q.GetTenantActiveCurrency(ctx)
+	err := s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, _ store.Tx, kq *kqueries.Queries, _ tenant.ID) error {
+		row, err := kq.GetTenantActiveCurrency(ctx)
 		if err != nil {
 			return err
 		}
@@ -48,12 +49,13 @@ func (s *server) GetActiveCurrency(ctx context.Context, in adminapi.GetActiveCur
 func (s *server) SetActiveCurrency(ctx context.Context, in adminapi.SetActiveCurrencyInput) (*adminapi.ActiveCurrency, error) {
 	to := in.Body.Currency
 	var out adminapi.ActiveCurrency
-	err := s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, tx store.Tx, q *queries.Queries, tid tenant.ID) error {
+	err := s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, tx store.Tx, kq *kqueries.Queries, tid tenant.ID) error {
+		q := queries.New(tx)
 		zones := s.limits.Zones
 		if zones == nil {
 			return errors.New("admin: the active currency needs the zones of the installation")
 		}
-		cur, err := q.LockTenantActiveCurrency(ctx, tid.String())
+		cur, err := kq.LockTenantActiveCurrency(ctx, tid.String())
 		if err != nil {
 			return err
 		}
@@ -96,7 +98,7 @@ func (s *server) SetActiveCurrency(ctx context.Context, in adminapi.SetActiveCur
 			}
 		}
 		if write {
-			if _, err := q.SetTenantActiveCurrency(ctx, queries.SetTenantActiveCurrencyParams{ID: tid.String(), ActiveCurrency: next, ActiveCurrencyPrevious: prev, ActiveCurrencyEffectiveFrom: from}); err != nil {
+			if _, err := kq.SetTenantActiveCurrency(ctx, kqueries.SetTenantActiveCurrencyParams{ID: tid.String(), ActiveCurrency: next, ActiveCurrencyPrevious: prev, ActiveCurrencyEffectiveFrom: from}); err != nil {
 				return err
 			}
 			if afterActiveCurrencySet != nil {

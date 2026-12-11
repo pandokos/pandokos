@@ -8,8 +8,9 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/store"
-	"github.com/pandokos/pandokos/internal/kernel/store/queries"
+	kqueries "github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/queries"
 )
 
 const (
@@ -82,7 +83,7 @@ func (r *Rollup) Pass(ctx context.Context) error {
 	var ids []string
 	err := r.DB.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
 		var err error
-		ids, err = queries.New(tx).ListTenantsForWorker(ctx)
+		ids, err = kqueries.New(tx).ListTenantsForWorker(ctx)
 		return err
 	})
 	if err != nil {

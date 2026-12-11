@@ -288,7 +288,7 @@ func TestCapability(t *testing.T) {
 	t.Run("the handler calls no credential query but ListCredentials", func(t *testing.T) {
 		root := testutil.RepoRoot(t)
 		credQueries := map[string]bool{}
-		sqlText, err := os.ReadFile(filepath.Join(root, "internal/kernel/store/queries/sql/credentials.sql"))
+		sqlText, err := os.ReadFile(filepath.Join(root, "internal/modules/llmgateway/queries/sql/credentials.sql"))
 		if err != nil {
 			t.Fatal(err)
 		}

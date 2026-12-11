@@ -12,10 +12,11 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/audit"
 	"github.com/pandokos/pandokos/internal/kernel/secret"
 	"github.com/pandokos/pandokos/internal/kernel/store"
-	"github.com/pandokos/pandokos/internal/kernel/store/queries"
+	kqueries "github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/catalog"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/credentials"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/queries"
 )
 
 // Sprint 2.1, section 5.4: the credential operations of a tenant. The operations of the
@@ -139,7 +140,7 @@ func (s *server) inTenant(ctx context.Context, tid tenant.ID, platform bool, fn 
 	return s.db.WithTenant(ctx, tid, func(ctx context.Context, tx store.Tx) error {
 		q := queries.New(tx)
 		if platform {
-			if _, err := q.GetTenant(ctx, tid.String()); err != nil {
+			if _, err := kqueries.New(tx).GetTenant(ctx, tid.String()); err != nil {
 				if admin.IsNoRowsErr(err) {
 					return admin.ErrNotFound
 				}
@@ -593,7 +594,7 @@ func (s *server) DeleteCredential(ctx context.Context, in adminapi.DeleteCredent
 		if err != nil {
 			return err
 		}
-		usable, err := q.CountUsablePins(ctx, lock.ID)
+		usable, err := kqueries.New(tx).CountUsablePins(ctx, lock.ID)
 		if err != nil {
 			return err
 		}
@@ -609,7 +610,7 @@ func (s *server) DeleteCredential(ctx context.Context, in adminapi.DeleteCredent
 				return admin.ErrInvalidState
 			}
 		}
-		pins, err := countPins(ctx, q, lock.ID)
+		pins, err := countPins(ctx, kqueries.New(tx), lock.ID)
 		if err != nil {
 			return err
 		}
@@ -639,11 +640,11 @@ func (s *server) DeleteCredential(ctx context.Context, in adminapi.DeleteCredent
 // countPins counts the keys of the tenant pinned to a credential, whatever their state: the
 // ones that are revoked or expired lose the pin when the credential is deleted. It pages
 // through the keys of the tenant, which is rare enough for a deletion.
-func countPins(ctx context.Context, q *queries.Queries, credentialID string) (int, error) {
+func countPins(ctx context.Context, kq *kqueries.Queries, credentialID string) (int, error) {
 	const page = 200
 	n, after, afterID := 0, false, "00000000-0000-0000-0000-000000000000"
 	for {
-		rows, err := q.ListVirtualKeys(ctx, queries.ListVirtualKeysParams{
+		rows, err := kq.ListVirtualKeys(ctx, kqueries.ListVirtualKeysParams{
 			ServiceAccountID: "00000000-0000-0000-0000-000000000000", After: after, Sort: "created_at", AfterID: afterID, PageSize: page,
 		})
 		if err != nil {

@@ -9,10 +9,11 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/admin"
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/store"
-	"github.com/pandokos/pandokos/internal/kernel/store/queries"
+	kqueries "github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/catalog"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/limits"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/queries"
 )
 
 const (
@@ -23,12 +24,12 @@ const (
 
 // tenantCalendar loads the calendar of a tenant from its time zone columns, in the session that
 // holds them.
-func (s *server) tenantCalendar(ctx context.Context, q *queries.Queries) (limits.TenantCalendar, error) {
+func (s *server) tenantCalendar(ctx context.Context, kq *kqueries.Queries) (limits.TenantCalendar, error) {
 	zones := s.limits.Zones
 	if zones == nil {
 		return limits.TenantCalendar{}, errors.New("admin: reports need the zones of the installation")
 	}
-	tz, err := q.GetTenantTimeZone(ctx)
+	tz, err := kq.GetTenantTimeZone(ctx)
 	if err != nil {
 		return limits.TenantCalendar{}, err
 	}
@@ -113,7 +114,7 @@ func (s *server) GetUsageReport(ctx context.Context, in adminapi.GetUsageReportI
 	err = s.db.WithTenant(ctx, tid, func(ctx context.Context, tx store.Tx) error {
 		q := queries.New(tx)
 		var err error
-		if cal, err = s.tenantCalendar(ctx, q); err != nil {
+		if cal, err = s.tenantCalendar(ctx, kqueries.New(tx)); err != nil {
 			return err
 		}
 		from, to = cal.Of(limits.PerMonth, now).Start, now

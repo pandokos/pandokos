@@ -7,15 +7,15 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/audit"
 	"github.com/pandokos/pandokos/internal/kernel/store"
-	"github.com/pandokos/pandokos/internal/kernel/store/queries"
+	kqueries "github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 )
 
 // GetTenantTimeZone reads the time zone of a tenant.
 func (s *server) GetTenantTimeZone(ctx context.Context, in adminapi.GetTenantTimeZoneInput) (*adminapi.TenantTimeZone, error) {
 	var out adminapi.TenantTimeZone
-	err := s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, _ store.Tx, q *queries.Queries, _ tenant.ID) error {
-		row, err := q.GetTenantTimeZone(ctx)
+	err := s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, _ store.Tx, kq *kqueries.Queries, _ tenant.ID) error {
+		row, err := kq.GetTenantTimeZone(ctx)
 		if err != nil {
 			return err
 		}
@@ -37,8 +37,8 @@ func (s *server) SetTenantTimeZone(ctx context.Context, in adminapi.SetTenantTim
 		return nil, err
 	}
 	var out adminapi.TenantTimeZone
-	err := s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, tx store.Tx, q *queries.Queries, tid tenant.ID) error {
-		ch, err := s.SetTimeZone(ctx, q, tid.String(), in.Body.TimeZone)
+	err := s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, tx store.Tx, kq *kqueries.Queries, tid tenant.ID) error {
+		ch, err := s.SetTimeZone(ctx, kq, tid.String(), in.Body.TimeZone)
 		if err != nil {
 			return err
 		}

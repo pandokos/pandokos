@@ -35,7 +35,7 @@ func TestErasureOnlyInTheDatabase(t *testing.T) {
 		}
 	}
 	var sqlFiles []string
-	for _, pattern := range []string{"internal/kernel/store/migrations/sql/*.sql", "internal/kernel/store/queries/sql/*.sql", "deploy/postgres/*.sql"} {
+	for _, pattern := range []string{"internal/kernel/store/migrations/sql/*.sql", "internal/kernel/store/queries/sql/*.sql", "internal/modules/llmgateway/queries/sql/*.sql", "deploy/postgres/*.sql"} {
 		m, err := filepath.Glob(filepath.Join(root(t), pattern))
 		if err != nil {
 			t.Fatal(err)

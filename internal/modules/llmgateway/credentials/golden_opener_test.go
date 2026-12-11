@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/secret"
-	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/queries"
 	"github.com/pandokos/pandokos/internal/telemetry"
 )
 

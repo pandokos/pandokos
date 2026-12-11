@@ -45,21 +45,6 @@ func (q *Queries) CountOtherCredentials(ctx context.Context, arg CountOtherCrede
 	return n, err
 }
 
-const countUsablePins = `-- name: CountUsablePins :one
-SELECT count(*)::bigint AS n
-  FROM pandokos.virtual_key k
- WHERE k.credential_id = $1::uuid
-   AND k.revoked_at IS NULL
-   AND (k.expires_at IS NULL OR k.expires_at > now())
-`
-
-func (q *Queries) CountUsablePins(ctx context.Context, credentialID string) (int64, error) {
-	row := q.db.QueryRow(ctx, countUsablePins, credentialID)
-	var n int64
-	err := row.Scan(&n)
-	return n, err
-}
-
 const createCredential = `-- name: CreateCredential :one
 INSERT INTO pandokos.provider_credential (tenant_id, id, provider, label, description, is_default, key_version,
                                           secret, fingerprint, hint, expires_at, validated_at)

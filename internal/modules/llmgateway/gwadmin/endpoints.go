@@ -7,8 +7,9 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/audit"
 	"github.com/pandokos/pandokos/internal/kernel/store"
-	"github.com/pandokos/pandokos/internal/kernel/store/queries"
+	kqueries "github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/catalog"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/queries"
 )
 
 // errDefaultNeeded is the refusal of is_default false on the default endpoint.
@@ -22,7 +23,8 @@ func (s *server) ListEndpoints(ctx context.Context, in adminapi.ListEndpointsInp
 	}
 	limit, ask := admin.LimitOf(in.Limit)
 	var rows []queries.PandokosProviderEndpoint
-	err = s.InPlatform(ctx, func(ctx context.Context, _ store.Tx, q *queries.Queries) error {
+	err = s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, _ *kqueries.Queries) error {
+		q := queries.New(tx)
 		p, err := q.GetProvider(ctx, in.Provider)
 		if admin.IsNoRowsErr(err) {
 			return admin.ErrNotFound
@@ -70,7 +72,8 @@ func getEndpoint(ctx context.Context, q *queries.Queries, provider, name string,
 // GetEndpoint reads an endpoint.
 func (s *server) GetEndpoint(ctx context.Context, in adminapi.GetEndpointInput) (*adminapi.Endpoint, error) {
 	var out adminapi.Endpoint
-	err := s.InPlatform(ctx, func(ctx context.Context, _ store.Tx, q *queries.Queries) error {
+	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, _ *kqueries.Queries) error {
+		q := queries.New(tx)
 		_, e, err := getEndpoint(ctx, q, in.Provider, in.Endpoint, false)
 		out = endpointOut(in.Provider, e)
 		return err
@@ -89,7 +92,8 @@ func (s *server) CreateEndpoint(ctx context.Context, in adminapi.CreateEndpointI
 		return nil, refusal("base_url", err)
 	}
 	var out adminapi.Endpoint
-	err = s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
+	err = s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, _ *kqueries.Queries) error {
+		q := queries.New(tx)
 		p, err := q.GetProviderForUpdate(ctx, in.Provider)
 		if admin.IsNoRowsErr(err) {
 			return admin.ErrNotFound
@@ -123,7 +127,8 @@ func (s *server) CreateEndpoint(ctx context.Context, in adminapi.CreateEndpointI
 func (s *server) UpdateEndpoint(ctx context.Context, in adminapi.UpdateEndpointInput) (*adminapi.Endpoint, error) {
 	b := in.Body
 	var out adminapi.Endpoint
-	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
+	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, _ *kqueries.Queries) error {
+		q := queries.New(tx)
 		p, cur, err := getEndpoint(ctx, q, in.Provider, in.Endpoint, true)
 		if err != nil {
 			return err
@@ -202,7 +207,8 @@ func (s *server) UpdateEndpoint(ctx context.Context, in adminapi.UpdateEndpointI
 // DeleteEndpoint removes an endpoint; the default goes only when it is the provider's last one.
 func (s *server) DeleteEndpoint(ctx context.Context, in adminapi.DeleteEndpointInput) (*adminapi.Endpoint, error) {
 	var out adminapi.Endpoint
-	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
+	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, _ *kqueries.Queries) error {
+		q := queries.New(tx)
 		p, cur, err := getEndpoint(ctx, q, in.Provider, in.Endpoint, true)
 		if err != nil {
 			return err

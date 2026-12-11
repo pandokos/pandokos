@@ -101,6 +101,13 @@ SELECT (EXISTS (SELECT 1 FROM pandokos.tenant_price_version v
        AS has_list
 `
 
+// Tenant price lists and the active currency of a tenant (migration 0012). The versions of a
+// tenant in one currency are one list. Every statement on the two price tables runs in the
+// session of the tenant and names no tenant in a WHERE clause: the policies do (TEN-04), and no
+// policy shows a row to the platform scope. The statements on the tenant row address it by
+// pandokos.current_tenant_id() or, to lock and update it, by ID under its policies. Rates come back
+// as three parallel arrays ordered by category and threshold, and travel as decimal text.
+//
 // Whether a currency has a list the tenant of the session could be priced with: a price of its
 // own in that currency, or a catalogue price in it for a model the tenant can be given; in both
 // cases a version in force now or starting later.
@@ -124,36 +131,6 @@ func (q *Queries) DeleteTenantPriceVersion(ctx context.Context, id string) (int6
 		return 0, err
 	}
 	return result.RowsAffected(), nil
-}
-
-const getTenantActiveCurrency = `-- name: GetTenantActiveCurrency :one
-
-
-SELECT t.active_currency, t.active_currency_previous, t.active_currency_effective_from
-  FROM pandokos.tenant t
- WHERE t.id = pandokos.current_tenant_id()
-`
-
-type GetTenantActiveCurrencyRow struct {
-	ActiveCurrency              string
-	ActiveCurrencyPrevious      string
-	ActiveCurrencyEffectiveFrom *time.Time
-}
-
-// Tenant price lists and the active currency of a tenant (migration 0012). The versions of a
-// tenant in one currency are one list. Every statement on the two price tables runs in the
-// session of the tenant and names no tenant in a WHERE clause: the policies do (TEN-04), and no
-// policy shows a row to the platform scope. The statements on the tenant row address it by
-// pandokos.current_tenant_id() or, to lock and update it, by ID under its policies. Rates come back
-// as three parallel arrays ordered by category and threshold, and travel as decimal text.
-// The active currency of the tenant of the session: the currency that is or will be in force, the
-// one in force until effective_from when a change is pending (” is the default of the
-// installation). Gateway pool (with the tenant's prices, and with its limit rules), admin pool.
-func (q *Queries) GetTenantActiveCurrency(ctx context.Context) (GetTenantActiveCurrencyRow, error) {
-	row := q.db.QueryRow(ctx, getTenantActiveCurrency)
-	var i GetTenantActiveCurrencyRow
-	err := row.Scan(&i.ActiveCurrency, &i.ActiveCurrencyPrevious, &i.ActiveCurrencyEffectiveFrom)
-	return i, err
 }
 
 const getTenantPriceVersion = `-- name: GetTenantPriceVersion :one
@@ -466,45 +443,6 @@ func (q *Queries) LoadTenantPriceVersions(ctx context.Context, currencies []stri
 	return items, nil
 }
 
-const lockTenantActiveCurrency = `-- name: LockTenantActiveCurrency :one
-
-SELECT t.id, t.active_currency, t.active_currency_previous, t.active_currency_effective_from,
-       t.time_zone, t.time_zone_previous, t.time_zone_effective_from, now()::timestamptz AS db_now
-  FROM pandokos.tenant t
- WHERE t.id = $1::uuid
-   FOR UPDATE
-`
-
-type LockTenantActiveCurrencyRow struct {
-	ID                          string
-	ActiveCurrency              string
-	ActiveCurrencyPrevious      string
-	ActiveCurrencyEffectiveFrom *time.Time
-	TimeZone                    string
-	TimeZonePrevious            string
-	TimeZoneEffectiveFrom       *time.Time
-	DbNow                       time.Time
-}
-
-// Admin pool, session of the tenant. The row is locked: two changes do not interleave. db_now is
-// the time the trigger of the table compares with; the time zone columns give the calendar the
-// instant of a change is computed in.
-func (q *Queries) LockTenantActiveCurrency(ctx context.Context, id string) (LockTenantActiveCurrencyRow, error) {
-	row := q.db.QueryRow(ctx, lockTenantActiveCurrency, id)
-	var i LockTenantActiveCurrencyRow
-	err := row.Scan(
-		&i.ID,
-		&i.ActiveCurrency,
-		&i.ActiveCurrencyPrevious,
-		&i.ActiveCurrencyEffectiveFrom,
-		&i.TimeZone,
-		&i.TimeZonePrevious,
-		&i.TimeZoneEffectiveFrom,
-		&i.DbNow,
-	)
-	return i, err
-}
-
 const lockTenantPrices = `-- name: LockTenantPrices :exec
 
 SELECT pg_catalog.pg_advisory_xact_lock(
@@ -553,46 +491,6 @@ func (q *Queries) ResolveTenantPriceModel(ctx context.Context, arg ResolveTenant
 		&i.ProviderID,
 		&i.Provider,
 		&i.Name,
-	)
-	return i, err
-}
-
-const setTenantActiveCurrency = `-- name: SetTenantActiveCurrency :one
-UPDATE pandokos.tenant
-   SET active_currency                = $1::text,
-       active_currency_previous       = $2::text,
-       active_currency_effective_from = $3::timestamptz
- WHERE id = $4::uuid
-RETURNING id, active_currency, active_currency_previous, active_currency_effective_from
-`
-
-type SetTenantActiveCurrencyParams struct {
-	ActiveCurrency              string
-	ActiveCurrencyPrevious      string
-	ActiveCurrencyEffectiveFrom *time.Time
-	ID                          string
-}
-
-type SetTenantActiveCurrencyRow struct {
-	ID                          string
-	ActiveCurrency              string
-	ActiveCurrencyPrevious      string
-	ActiveCurrencyEffectiveFrom *time.Time
-}
-
-func (q *Queries) SetTenantActiveCurrency(ctx context.Context, arg SetTenantActiveCurrencyParams) (SetTenantActiveCurrencyRow, error) {
-	row := q.db.QueryRow(ctx, setTenantActiveCurrency,
-		arg.ActiveCurrency,
-		arg.ActiveCurrencyPrevious,
-		arg.ActiveCurrencyEffectiveFrom,
-		arg.ID,
-	)
-	var i SetTenantActiveCurrencyRow
-	err := row.Scan(
-		&i.ID,
-		&i.ActiveCurrency,
-		&i.ActiveCurrencyPrevious,
-		&i.ActiveCurrencyEffectiveFrom,
 	)
 	return i, err
 }

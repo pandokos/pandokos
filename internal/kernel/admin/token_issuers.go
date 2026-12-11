@@ -227,7 +227,7 @@ func derefStrings(p *[]string) []string {
 func (s *server) DeleteTokenIssuer(ctx context.Context, in adminapi.DeleteTokenIssuerInput) (*adminapi.TokenIssuer, error) {
 	var out adminapi.TokenIssuer
 	err := s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, tx store.Tx, q *queries.Queries, tid tenant.ID) error {
-		if err := q.LockLimitRules(ctx); err != nil {
+		if err := s.subjectRemoving(ctx, tx); err != nil {
 			return err
 		}
 		// The lock keeps a mapping from being added between the count and the deletion.

@@ -13,8 +13,8 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/admin"
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/store"
-	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/catalog"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/queries"
 )
 
 // ExportUsageRecords streams the usage records of a tenant in a window of at most 31 days, oldest

@@ -7,9 +7,10 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/audit"
 	"github.com/pandokos/pandokos/internal/kernel/store"
-	"github.com/pandokos/pandokos/internal/kernel/store/queries"
+	kqueries "github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/queries"
 )
 
 // The operations on the ceilings of the platform run in platform scope and their audit rows go to
@@ -53,7 +54,8 @@ func (s *server) ListPlatformLimits(ctx context.Context, in adminapi.ListPlatfor
 	}
 	limit, ask := admin.LimitOf(in.Limit)
 	var rows []queries.ListPlatformLimitRulesPageRow
-	err = s.InPlatform(ctx, func(ctx context.Context, _ store.Tx, q *queries.Queries) error {
+	err = s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, _ *kqueries.Queries) error {
+		q := queries.New(tx)
 		var err error
 		rows, err = q.ListPlatformLimitRulesPage(ctx, queries.ListPlatformLimitRulesPageParams{
 			AppliesTo: in.AppliesTo, Metric: string(in.Metric), After: after, Sort: sortBy, AfterID: admin.AfterID(after, id), PageSize: ask,
@@ -93,7 +95,8 @@ func (s *server) CreatePlatformLimit(ctx context.Context, in adminapi.CreatePlat
 		return nil, err
 	}
 	var out adminapi.PlatformLimitRule
-	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
+	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, kq *kqueries.Queries) error {
+		q := queries.New(tx)
 		var scope queries.ResolveLimitScopeRow
 		if b.Provider != "" {
 			var err error
@@ -108,7 +111,7 @@ func (s *server) CreatePlatformLimit(ctx context.Context, in adminapi.CreatePlat
 				return admin.Invalid("model", "must name a model of the provider")
 			}
 		}
-		bs, err := s.platformBudgetScope(ctx, q, admin.NilIfEmpty(scope.ProviderID), admin.NilIfEmpty(scope.ModelID), forTenant)
+		bs, err := s.platformBudgetScope(ctx, kq, admin.NilIfEmpty(scope.ProviderID), admin.NilIfEmpty(scope.ModelID), forTenant)
 		if err != nil {
 			return err
 		}
@@ -141,7 +144,8 @@ func (s *server) GetPlatformLimit(ctx context.Context, in adminapi.GetPlatformLi
 		return nil, err
 	}
 	var out adminapi.PlatformLimitRule
-	err := s.InPlatform(ctx, func(ctx context.Context, _ store.Tx, q *queries.Queries) error {
+	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, _ *kqueries.Queries) error {
+		q := queries.New(tx)
 		row, err := q.GetPlatformLimitRule(ctx, in.Rule)
 		if err != nil {
 			return err
@@ -168,7 +172,8 @@ func (s *server) UpdatePlatformLimit(ctx context.Context, in adminapi.UpdatePlat
 		return nil, err
 	}
 	var out adminapi.PlatformLimitRule
-	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
+	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, kq *kqueries.Queries) error {
+		q := queries.New(tx)
 		cur, err := q.LockPlatformLimitRule(ctx, in.Rule)
 		if err != nil {
 			return err
@@ -181,7 +186,7 @@ func (s *server) UpdatePlatformLimit(ctx context.Context, in adminapi.UpdatePlat
 			out = platformRuleOut(queries.GetPlatformLimitRuleRow(cur))
 			return nil
 		}
-		bs, err := s.platformBudgetScope(ctx, q, admin.NilIfEmpty(cur.ProviderID), admin.NilIfEmpty(cur.ModelID), cur.TenantID)
+		bs, err := s.platformBudgetScope(ctx, kq, admin.NilIfEmpty(cur.ProviderID), admin.NilIfEmpty(cur.ModelID), cur.TenantID)
 		if err != nil {
 			return err
 		}
@@ -213,7 +218,8 @@ func (s *server) DeletePlatformLimit(ctx context.Context, in adminapi.DeletePlat
 		return nil, err
 	}
 	var out adminapi.PlatformLimitRule
-	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
+	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, _ *kqueries.Queries) error {
+		q := queries.New(tx)
 		row, err := q.DeletePlatformLimitRule(ctx, in.Rule)
 		if err != nil {
 			return err

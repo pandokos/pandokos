@@ -19,8 +19,9 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/authn"
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/store"
-	"github.com/pandokos/pandokos/internal/kernel/store/queries"
+	kqueries "github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/queries"
 	"github.com/pandokos/pandokos/test/apitest"
 )
 
@@ -92,7 +93,7 @@ func auditWorld(t *testing.T) (w *pw, supportAction string) {
 	gw := w.api.DB.Open(t, store.RoleGateway)
 	for _, reason := range []string{"revoked", "unknown_key"} {
 		if err := gw.WithTenant(ctx(t), w.idA, func(c context.Context, tx store.Tx) error {
-			return queries.New(tx).RecordAuthFailure(c, queries.RecordAuthFailureParams{KeyID: "tabcdefghijklmnop", Reason: reason, RequestID: strings.Repeat("c", 32)})
+			return kqueries.New(tx).RecordAuthFailure(c, kqueries.RecordAuthFailureParams{KeyID: "tabcdefghijklmnop", Reason: reason, RequestID: strings.Repeat("c", 32)})
 		}); err != nil {
 			t.Fatal(err)
 		}

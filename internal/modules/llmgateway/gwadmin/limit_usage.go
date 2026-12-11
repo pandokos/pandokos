@@ -7,8 +7,9 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/admin"
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/store"
-	"github.com/pandokos/pandokos/internal/kernel/store/queries"
+	kqueries "github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/limits"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/queries"
 )
 
 // GetLimitUsage says what the ledger holds for a day or month rule in the period at now, through
@@ -29,7 +30,7 @@ func (s *server) GetLimitUsage(ctx context.Context, in adminapi.GetLimitUsageInp
 		if rule, err = q.GetLimitRule(ctx, in.Rule); err != nil {
 			return err
 		}
-		cal, err = s.tenantCalendar(ctx, q)
+		cal, err = s.tenantCalendar(ctx, kqueries.New(tx))
 		return err
 	})
 	if admin.IsNoRowsErr(err) {

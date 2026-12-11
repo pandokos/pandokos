@@ -1,10 +1,3 @@
--- Usage rollup, reports and exports (ADR 0064). Every statement runs in the session of one tenant,
--- except ListTenantsForWorker (platform scope, identifiers only) and PlatformRetention. The rollup
--- is written by the worker role only; the admin role reads it.
-
--- name: ListTenantsForWorker :many
-SELECT t.id FROM pandokos.tenant t WHERE t.state IN ('active', 'suspended') ORDER BY t.id;
-
 -- name: LockUsageRollup :one
 INSERT INTO pandokos.usage_rollup_state AS s (tenant_id, watermark)
 VALUES (pandokos.current_tenant_id(),
@@ -163,3 +156,6 @@ RETURNING p.keys, p.updated_at;
 
 -- name: ClearMetadataKeyPolicy :execrows
 DELETE FROM pandokos.metadata_key_policy;
+
+-- Usage rollup, reports and exports (ADR 0064). Every statement runs in the session of one tenant,
+-- except PlatformRetention. The rollup is written by the worker role only; the admin role reads it.

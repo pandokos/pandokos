@@ -196,8 +196,9 @@ func (s *server) RevokeVirtualKey(ctx context.Context, in adminapi.RevokeVirtual
 	var out adminapi.VirtualKey
 	err = s.db.WithTenant(ctx, tid, func(ctx context.Context, tx store.Tx) error {
 		q := queries.New(tx)
-		// The lock of createLimit: no rule is created for the key between its revocation and the commit.
-		if err := q.LockLimitRules(ctx); err != nil {
+		// A module takes the locks of its own creations first: nothing is created for the key between its
+		// revocation and the commit.
+		if err := s.subjectRemoving(ctx, tx); err != nil {
 			return err
 		}
 		n, err := q.RevokeVirtualKey(ctx, in.Key)

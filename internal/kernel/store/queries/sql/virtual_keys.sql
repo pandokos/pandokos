@@ -66,3 +66,10 @@ UPDATE pandokos.virtual_key
    SET revoked_at = now()
  WHERE key_id = sqlc.arg(key_id)::text
    AND revoked_at IS NULL;
+
+-- name: CountUsablePins :one
+SELECT count(*)::bigint AS n
+  FROM pandokos.virtual_key k
+ WHERE k.credential_id = sqlc.arg(credential_id)::uuid
+   AND k.revoked_at IS NULL
+   AND (k.expires_at IS NULL OR k.expires_at > now());

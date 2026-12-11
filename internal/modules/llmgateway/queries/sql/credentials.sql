@@ -98,13 +98,6 @@ SELECT count(*)::bigint AS n
    AND m.id <> sqlc.arg(id)::uuid
    AND m.state <> 'revoked';
 
--- name: CountUsablePins :one
-SELECT count(*)::bigint AS n
-  FROM pandokos.virtual_key k
- WHERE k.credential_id = sqlc.arg(credential_id)::uuid
-   AND k.revoked_at IS NULL
-   AND (k.expires_at IS NULL OR k.expires_at > now());
-
 -- name: DeleteCredential :execrows
 DELETE FROM pandokos.provider_credential
  WHERE id = sqlc.arg(id)::uuid;

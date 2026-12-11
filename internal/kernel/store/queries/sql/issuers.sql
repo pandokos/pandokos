@@ -398,3 +398,13 @@ WITH l AS (
 SELECT l.issuer_id, l.tenant_id, t.name AS tenant_name, l.claim_value, l.created_at
   FROM l
   JOIN pandokos.tenant t ON t.id = l.tenant_id;
+
+-- The rules of the subject mappings of a platform-level issuer, in every tenant, deleted with one
+-- audit row each in the log of its tenant, before the issuer goes (platform session; the function
+-- is a definer function, migration 0011). The actor is the platform principal of the request.
+
+-- name: DeletePlatformIssuerLimitRules :one
+SELECT pandokos.delete_platform_issuer_limit_rules(sqlc.arg(issuer_id)::uuid,
+           (SELECT COALESCE(array_agg(t.id ORDER BY t.id), ARRAY[]::uuid[]) FROM pandokos.tenant t),
+           sqlc.arg(actor_id)::text, sqlc.arg(actor_name)::text, sqlc.arg(key_id)::text,
+           sqlc.arg(request_id)::text)::bigint AS rules;

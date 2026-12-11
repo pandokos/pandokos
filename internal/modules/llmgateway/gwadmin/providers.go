@@ -7,8 +7,9 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/audit"
 	"github.com/pandokos/pandokos/internal/kernel/store"
-	"github.com/pandokos/pandokos/internal/kernel/store/queries"
+	kqueries "github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/catalog"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/queries"
 )
 
 // ListProviders lists the providers of the catalogue, by name.
@@ -19,7 +20,8 @@ func (s *server) ListProviders(ctx context.Context, in adminapi.ListProvidersInp
 	}
 	limit, ask := admin.LimitOf(in.Limit)
 	var rows []queries.PandokosProvider
-	err = s.InPlatform(ctx, func(ctx context.Context, _ store.Tx, q *queries.Queries) error {
+	err = s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, _ *kqueries.Queries) error {
+		q := queries.New(tx)
 		var err error
 		rows, err = q.ListProviders(ctx, queries.ListProvidersParams{After: after, AfterName: name, PageSize: ask})
 		return err
@@ -41,7 +43,8 @@ func (s *server) ListProviders(ctx context.Context, in adminapi.ListProvidersInp
 // GetProvider reads a provider.
 func (s *server) GetProvider(ctx context.Context, in adminapi.GetProviderInput) (*adminapi.Provider, error) {
 	var row queries.PandokosProvider
-	err := s.InPlatform(ctx, func(ctx context.Context, _ store.Tx, q *queries.Queries) error {
+	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, _ *kqueries.Queries) error {
+		q := queries.New(tx)
 		var err error
 		row, err = q.GetProvider(ctx, in.Provider)
 		return err
@@ -73,7 +76,8 @@ func (s *server) CreateProvider(ctx context.Context, in adminapi.CreateProviderI
 		return nil, errOmitAnthropic
 	}
 	var out adminapi.Provider
-	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
+	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, _ *kqueries.Queries) error {
+		q := queries.New(tx)
 		row, err := q.CreateProvider(ctx, queries.CreateProviderParams{
 			Name: b.Name, DisplayName: b.DisplayName, Description: b.Description, ApiFamily: string(b.ApiFamily), Enabled: true, DatasetProvider: b.DatasetProvider,
 			StreamUsageOption: string(option),
@@ -96,7 +100,8 @@ func (s *server) CreateProvider(ctx context.Context, in adminapi.CreateProviderI
 func (s *server) UpdateProvider(ctx context.Context, in adminapi.UpdateProviderInput) (*adminapi.Provider, error) {
 	b := in.Body
 	var out adminapi.Provider
-	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
+	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, _ *kqueries.Queries) error {
+		q := queries.New(tx)
 		cur, err := q.GetProvider(ctx, in.Provider)
 		if admin.IsNoRowsErr(err) {
 			return admin.ErrNotFound
@@ -149,7 +154,8 @@ func (s *server) UpdateProvider(ctx context.Context, in adminapi.UpdateProviderI
 // DeleteProvider removes a provider that nothing references.
 func (s *server) DeleteProvider(ctx context.Context, in adminapi.DeleteProviderInput) (*adminapi.Provider, error) {
 	var out adminapi.Provider
-	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
+	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, _ *kqueries.Queries) error {
+		q := queries.New(tx)
 		row, err := q.DeleteProvider(ctx, in.Provider)
 		if admin.IsNoRowsErr(err) {
 			return admin.ErrNotFound

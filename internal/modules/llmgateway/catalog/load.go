@@ -8,9 +8,10 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/store"
-	"github.com/pandokos/pandokos/internal/kernel/store/queries"
+	kqueries "github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/queries"
 )
 
 // LoadSnapshot reads the whole catalogue in one transaction with no scope: the catalogue tables
@@ -151,7 +152,7 @@ func LoadTenantAccess(ctx context.Context, db *store.DB, id tenant.ID, defaultCu
 				ta.MetadataKeys[k] = true
 			}
 		}
-		ac, err := q.GetTenantActiveCurrency(ctx)
+		ac, err := kqueries.New(tx).GetTenantActiveCurrency(ctx)
 		if err != nil {
 			return err
 		}

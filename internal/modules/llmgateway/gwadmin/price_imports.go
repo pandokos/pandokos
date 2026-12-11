@@ -11,8 +11,9 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/audit"
 	"github.com/pandokos/pandokos/internal/kernel/store"
-	"github.com/pandokos/pandokos/internal/kernel/store/queries"
+	kqueries "github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/catalog"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/queries"
 )
 
 // importOut is the representation of an import row; the report is added by the caller.
@@ -34,7 +35,8 @@ func (s *server) ListPriceImports(ctx context.Context, in adminapi.ListPriceImpo
 	}
 	limit, ask := admin.LimitOf(in.Limit)
 	var rows []queries.ListPriceImportsRow
-	err = s.InPlatform(ctx, func(ctx context.Context, _ store.Tx, q *queries.Queries) error {
+	err = s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, _ *kqueries.Queries) error {
+		q := queries.New(tx)
 		var err error
 		rows, err = q.ListPriceImports(ctx, queries.ListPriceImportsParams{After: after, AfterID: admin.AfterID(after, id), PageSize: ask})
 		return err
@@ -75,7 +77,8 @@ type storedReport struct {
 // GetPriceImport reads an import with its report.
 func (s *server) GetPriceImport(ctx context.Context, in adminapi.GetPriceImportInput) (*adminapi.PriceImport, error) {
 	var row queries.PandokosPriceImport
-	err := s.InPlatform(ctx, func(ctx context.Context, _ store.Tx, q *queries.Queries) error {
+	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, _ *kqueries.Queries) error {
+		q := queries.New(tx)
 		var err error
 		row, err = q.GetPriceImport(ctx, in.PriceImport)
 		return err
@@ -149,7 +152,8 @@ func (s *server) RunPriceImport(ctx context.Context, in adminapi.RunPriceImportI
 	}
 	if !b.DryRun {
 		var row queries.PandokosPriceImport
-		err := s.InPlatform(ctx, func(ctx context.Context, _ store.Tx, q *queries.Queries) error {
+		err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, _ *kqueries.Queries) error {
+			q := queries.New(tx)
 			var err error
 			row, err = q.GetPriceImport(ctx, rep.ImportID)
 			return err

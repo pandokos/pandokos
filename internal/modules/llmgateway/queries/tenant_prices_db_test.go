@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/store"
-	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/queries"
 	"github.com/pandokos/pandokos/test/dbtest"
 )
 
@@ -28,11 +28,6 @@ func priceListStatements(c context.Context, t *testing.T, d *dbtest.Database, ad
 	start := time.Now().Add(2 * time.Hour).UTC().Truncate(time.Second)
 
 	must("active currency on the gateway pool", gateway.WithTenant(c, tid, func(c context.Context, tx store.Tx) error {
-		called["GetTenantActiveCurrency"] = true
-		cur, err := queries.New(tx).GetTenantActiveCurrency(c)
-		if err != nil || cur.ActiveCurrency != "" || cur.ActiveCurrencyPrevious != "" || cur.ActiveCurrencyEffectiveFrom != nil {
-			t.Errorf("GetTenantActiveCurrency: %+v %v", cur, err)
-		}
 		called["LoadTenantPriceVersions"] = true
 		if rows, err := queries.New(tx).LoadTenantPriceVersions(c, []string{"EUR"}); err != nil || len(rows) != 0 {
 			t.Errorf("LoadTenantPriceVersions: %v %v", rows, err)
@@ -41,16 +36,6 @@ func priceListStatements(c context.Context, t *testing.T, d *dbtest.Database, ad
 	}))
 	must("price lists", admin.WithTenant(c, tid, func(c context.Context, tx store.Tx) error {
 		q := queries.New(tx)
-		called["LockTenantActiveCurrency"] = true
-		lock, err := q.LockTenantActiveCurrency(c, tid.String())
-		if err != nil || lock.ID != tid.String() || lock.DbNow.IsZero() {
-			t.Errorf("LockTenantActiveCurrency: %+v %v", lock, err)
-		}
-		called["SetTenantActiveCurrency"] = true
-		set, err := q.SetTenantActiveCurrency(c, queries.SetTenantActiveCurrencyParams{ID: tid.String()})
-		if err != nil || set.ActiveCurrency != "" || set.ActiveCurrencyEffectiveFrom != nil {
-			t.Errorf("SetTenantActiveCurrency: %+v %v", set, err)
-		}
 		called["LockTenantPrices"] = true
 		if err := q.LockTenantPrices(c); err != nil {
 			t.Errorf("LockTenantPrices: %v", err)

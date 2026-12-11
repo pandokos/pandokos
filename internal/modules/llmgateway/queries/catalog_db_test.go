@@ -9,8 +9,9 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/store"
-	"github.com/pandokos/pandokos/internal/kernel/store/queries"
+	kqueries "github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/queries"
 )
 
 // catalogStatements is the part of T-393 that covers the 45 statements of sprint 2.2 and the
@@ -511,29 +512,29 @@ func catalogStatements(c context.Context, t *testing.T, admin, gateway *store.DB
 
 		// The key statements carry the model list: a key with none, and one with an empty list.
 		list := []string{"openai/gpt-4o", "synthetic-393/meta/synthetic-slash"}
-		k, err := queries.New(tx).CreateVirtualKey(c, queries.CreateVirtualKeyParams{TenantID: tenantID, ServiceAccountID: serviceAccountID, KeyID: "tmodelkeyaaaaaaaa", SecretHash: hash, ModelsRestricted: true, Models: list})
+		k, err := kqueries.New(tx).CreateVirtualKey(c, kqueries.CreateVirtualKeyParams{TenantID: tenantID, ServiceAccountID: serviceAccountID, KeyID: "tmodelkeyaaaaaaaa", SecretHash: hash, ModelsRestricted: true, Models: list})
 		if err != nil || !k.ModelsRestricted || !reflect.DeepEqual(k.Models, list) {
 			t.Errorf("CreateVirtualKey with a model list: %+v %v", k, err)
 		}
-		empty, err := queries.New(tx).CreateVirtualKey(c, queries.CreateVirtualKeyParams{TenantID: tenantID, ServiceAccountID: serviceAccountID, KeyID: "temptykeyaaaaaaaa", SecretHash: hash, ModelsRestricted: true, Models: []string{}})
+		empty, err := kqueries.New(tx).CreateVirtualKey(c, kqueries.CreateVirtualKeyParams{TenantID: tenantID, ServiceAccountID: serviceAccountID, KeyID: "temptykeyaaaaaaaa", SecretHash: hash, ModelsRestricted: true, Models: []string{}})
 		if err != nil || !empty.ModelsRestricted || empty.Models == nil || len(empty.Models) != 0 {
 			t.Errorf("CreateVirtualKey with an empty model list: %+v %v (an empty list restricts to nothing)", empty, err)
 		}
-		none, err := queries.New(tx).CreateVirtualKey(c, queries.CreateVirtualKeyParams{TenantID: tenantID, ServiceAccountID: serviceAccountID, KeyID: "tfreekeyaaaaaaaaa", SecretHash: hash})
+		none, err := kqueries.New(tx).CreateVirtualKey(c, kqueries.CreateVirtualKeyParams{TenantID: tenantID, ServiceAccountID: serviceAccountID, KeyID: "tfreekeyaaaaaaaaa", SecretHash: hash})
 		if err != nil || none.ModelsRestricted || len(none.Models) != 0 {
 			t.Errorf("CreateVirtualKey without a model list: %+v %v", none, err)
 		}
-		if gk, err := queries.New(tx).GetVirtualKey(c, "tmodelkeyaaaaaaaa"); err != nil || !gk.ModelsRestricted || !reflect.DeepEqual(gk.Models, list) {
+		if gk, err := kqueries.New(tx).GetVirtualKey(c, "tmodelkeyaaaaaaaa"); err != nil || !gk.ModelsRestricted || !reflect.DeepEqual(gk.Models, list) {
 			t.Errorf("GetVirtualKey: %+v %v", gk.Models, err)
 		}
 		return nil
 	}))
 	must("the gateway reads the model list of a key", gateway.WithTenant(c, tid, func(c context.Context, tx store.Tx) error {
-		p, err := queries.New(tx).GetKeyPrincipal(c, "tmodelkeyaaaaaaaa")
+		p, err := kqueries.New(tx).GetKeyPrincipal(c, "tmodelkeyaaaaaaaa")
 		if err != nil || !p.ModelsRestricted || len(p.Models) != 2 {
 			t.Errorf("GetKeyPrincipal: %+v %v", p, err)
 		}
-		p, err = queries.New(tx).GetKeyPrincipal(c, "tfreekeyaaaaaaaaa")
+		p, err = kqueries.New(tx).GetKeyPrincipal(c, "tfreekeyaaaaaaaaa")
 		if err != nil || p.ModelsRestricted {
 			t.Errorf("GetKeyPrincipal of a key with no list: %+v %v", p, err)
 		}

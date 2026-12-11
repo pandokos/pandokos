@@ -7,8 +7,9 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/audit"
 	"github.com/pandokos/pandokos/internal/kernel/store"
-	"github.com/pandokos/pandokos/internal/kernel/store/queries"
+	kqueries "github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/queries"
 )
 
 // maxLimitRules is the number of limit rules a tenant may have (sprint 5.2, section 5.11); the tests
@@ -36,9 +37,10 @@ func (s *server) ListLimits(ctx context.Context, in adminapi.ListLimitsInput) (*
 	limit, ask := admin.LimitOf(in.Limit)
 	var rows []queries.ListLimitRulesPageRow
 	var inForce string
-	err = s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, _ store.Tx, q *queries.Queries, _ tenant.ID) error {
+	err = s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, tx store.Tx, kq *kqueries.Queries, _ tenant.ID) error {
+		q := queries.New(tx)
 		var err error
-		if inForce, err = s.inForceCurrency(ctx, q); err != nil {
+		if inForce, err = s.inForceCurrency(ctx, kq); err != nil {
 			return err
 		}
 		rows, err = q.ListLimitRulesPage(ctx, queries.ListLimitRulesPageParams{
@@ -85,7 +87,8 @@ func (s *server) CreateLimit(ctx context.Context, in adminapi.CreateLimitInput) 
 		return nil, err
 	}
 	var out adminapi.LimitRule
-	err := s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, tx store.Tx, q *queries.Queries, tid tenant.ID) error {
+	err := s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, tx store.Tx, kq *kqueries.Queries, tid tenant.ID) error {
+		q := queries.New(tx)
 		// The lock keeps two creations from passing the count together.
 		if err := q.LockLimitRules(ctx); err != nil {
 			return err
@@ -97,7 +100,7 @@ func (s *server) CreateLimit(ctx context.Context, in adminapi.CreateLimitInput) 
 		if n >= int64(maxLimitRules) {
 			return admin.ErrInvalidState
 		}
-		subj, err := q.ResolveLimitSubject(ctx, queries.ResolveLimitSubjectParams{SubjectKind: string(kind), SubjectID: b.SubjectID})
+		subj, err := kq.ResolveLimitSubject(ctx, kqueries.ResolveLimitSubjectParams{SubjectKind: string(kind), SubjectID: b.SubjectID})
 		if err != nil {
 			return err
 		}
@@ -147,7 +150,7 @@ func (s *server) CreateLimit(ctx context.Context, in adminapi.CreateLimitInput) 
 			return err
 		}
 		out = limitRuleOut(queries.GetLimitRuleRow(row))
-		if err := s.setActive(ctx, q, &out); err != nil {
+		if err := s.setActive(ctx, kq, &out); err != nil {
 			return err
 		}
 		detail := map[string]any{"subject_kind": row.SubjectKind, "subject_id": row.SubjectID, "provider": row.Provider, "model": row.Model}
@@ -168,13 +171,14 @@ func (s *server) GetLimit(ctx context.Context, in adminapi.GetLimitInput) (*admi
 		return nil, err
 	}
 	var out adminapi.LimitRule
-	err := s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, _ store.Tx, q *queries.Queries, _ tenant.ID) error {
+	err := s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, tx store.Tx, kq *kqueries.Queries, _ tenant.ID) error {
+		q := queries.New(tx)
 		row, err := q.GetLimitRule(ctx, in.Rule)
 		if err != nil {
 			return err
 		}
 		out = limitRuleOut(row)
-		return s.setActive(ctx, q, &out)
+		return s.setActive(ctx, kq, &out)
 	})
 	if admin.IsNoRowsErr(err) {
 		return nil, admin.ErrNotFound
@@ -195,7 +199,8 @@ func (s *server) UpdateLimit(ctx context.Context, in adminapi.UpdateLimitInput) 
 		return nil, err
 	}
 	var out adminapi.LimitRule
-	err := s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, tx store.Tx, q *queries.Queries, tid tenant.ID) error {
+	err := s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, tx store.Tx, kq *kqueries.Queries, tid tenant.ID) error {
+		q := queries.New(tx)
 		cur, err := q.LockLimitRule(ctx, in.Rule)
 		if err != nil {
 			return err
@@ -206,7 +211,7 @@ func (s *server) UpdateLimit(ctx context.Context, in adminapi.UpdateLimitInput) 
 		}
 		if detail == nil {
 			out = limitRuleOut(queries.GetLimitRuleRow(cur))
-			return s.setActive(ctx, q, &out)
+			return s.setActive(ctx, kq, &out)
 		}
 		if costMetric(adminapi.LimitMetric(cur.Metric)) {
 			set, err := tenantBudgetCurrencies(ctx, q, budgetScope{ProviderID: admin.NilIfEmpty(cur.ProviderID), ModelID: admin.NilIfEmpty(cur.ModelID)})
@@ -222,7 +227,7 @@ func (s *server) UpdateLimit(ctx context.Context, in adminapi.UpdateLimitInput) 
 			return err
 		}
 		out = limitRuleOut(queries.GetLimitRuleRow(row))
-		if err := s.setActive(ctx, q, &out); err != nil {
+		if err := s.setActive(ctx, kq, &out); err != nil {
 			return err
 		}
 		detail["subject_kind"], detail["subject_id"], detail["provider"], detail["model"], detail["metric"] =
@@ -246,13 +251,14 @@ func (s *server) DeleteLimit(ctx context.Context, in adminapi.DeleteLimitInput) 
 		return nil, err
 	}
 	var out adminapi.LimitRule
-	err := s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, tx store.Tx, q *queries.Queries, tid tenant.ID) error {
+	err := s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, tx store.Tx, kq *kqueries.Queries, tid tenant.ID) error {
+		q := queries.New(tx)
 		row, err := q.DeleteLimitRule(ctx, in.Rule)
 		if err != nil {
 			return err
 		}
 		out = limitRuleOut(queries.GetLimitRuleRow(row))
-		if err := s.setActive(ctx, q, &out); err != nil {
+		if err := s.setActive(ctx, kq, &out); err != nil {
 			return err
 		}
 		detail := map[string]any{"subject_kind": row.SubjectKind, "subject_id": row.SubjectID, "provider": row.Provider, "model": row.Model}
@@ -279,9 +285,10 @@ func (s *server) ListTenantPlatformLimits(ctx context.Context, in adminapi.ListT
 	limit, ask := admin.LimitOf(in.Limit)
 	var rows []queries.ListTenantPlatformLimitRulesRow
 	var inForce string
-	err = s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, _ store.Tx, q *queries.Queries, _ tenant.ID) error {
+	err = s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, tx store.Tx, kq *kqueries.Queries, _ tenant.ID) error {
+		q := queries.New(tx)
 		var err error
-		if inForce, err = s.inForceCurrency(ctx, q); err != nil {
+		if inForce, err = s.inForceCurrency(ctx, kq); err != nil {
 			return err
 		}
 		rows, err = q.ListTenantPlatformLimitRules(ctx, queries.ListTenantPlatformLimitRulesParams{After: after, AfterID: admin.AfterID(after, id), PageSize: ask})
@@ -321,7 +328,8 @@ func (s *server) ListLimitEvents(ctx context.Context, in adminapi.ListLimitEvent
 	}
 	limit, ask := admin.LimitOf(in.Limit)
 	var rows []queries.ListLimitEventsRow
-	err = s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, _ store.Tx, q *queries.Queries, _ tenant.ID) error {
+	err = s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, tx store.Tx, _ *kqueries.Queries, _ tenant.ID) error {
+		q := queries.New(tx)
 		var err error
 		rows, err = q.ListLimitEvents(ctx, queries.ListLimitEventsParams{Kind: string(in.Kind), RuleID: in.Rule, After: after, AfterID: admin.AfterID(after, id), PageSize: ask})
 		return err
@@ -348,9 +356,9 @@ func limitEventOut(r queries.ListLimitEventsRow) adminapi.LimitEvent {
 		Percent: int(r.Percent), Limit: l, Amount: amount, Observed: observedText(r.Observed), OccurredAt: r.OccurredAt.UTC()}
 }
 
-// setActive sets Active of a rule read or written in the session q runs in.
-func (s *server) setActive(ctx context.Context, q *queries.Queries, r *adminapi.LimitRule) error {
-	inForce, err := s.inForceCurrency(ctx, q)
+// setActive sets Active of a rule read or written in the session kq runs in.
+func (s *server) setActive(ctx context.Context, kq *kqueries.Queries, r *adminapi.LimitRule) error {
+	inForce, err := s.inForceCurrency(ctx, kq)
 	if err != nil {
 		return err
 	}

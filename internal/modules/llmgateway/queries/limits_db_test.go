@@ -11,8 +11,8 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/pandokos/pandokos/internal/kernel/store"
-	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/queries"
 )
 
 // limitStatements covers the two statements of sprint 5.1: the limit rules of a tenant and the
@@ -138,16 +138,6 @@ func quotaStatements(c context.Context, t *testing.T, admin, gateway *store.DB, 
 		var err error
 		if before, err = q.CountLimitRules(c); err != nil {
 			return err
-		}
-		called["ResolveLimitSubject"] = true
-		if r, err := q.ResolveLimitSubject(c, queries.ResolveLimitSubjectParams{SubjectKind: "tenant"}); err != nil || r != (queries.ResolveLimitSubjectRow{}) {
-			fail("the tenant subject: %+v %v", r, err)
-		}
-		if r, err := q.ResolveLimitSubject(c, queries.ResolveLimitSubjectParams{SubjectKind: "service_account", SubjectID: "0192f0f0-0000-7000-8000-000000000001"}); err != nil || r != (queries.ResolveLimitSubjectRow{}) {
-			fail("a missing service account: %+v %v", r, err)
-		}
-		if r, err := q.ResolveLimitSubject(c, queries.ResolveLimitSubjectParams{SubjectKind: "key", SubjectID: "tmissingkeyid00000"}); err != nil || r != (queries.ResolveLimitSubjectRow{}) {
-			fail("a missing key: %+v %v", r, err)
 		}
 		called["ResolveLimitScope"] = true
 		if _, err := q.ResolveLimitScope(c, queries.ResolveLimitScopeParams{Provider: "no-such-provider", Model: ""}); !errors.Is(err, store.ErrNoRows) {
@@ -293,21 +283,6 @@ func integrityStatements(c context.Context, t *testing.T, admin, gateway *store.
 	}
 	must("time zone and rules of a subject", admin.WithTenant(c, tid, func(c context.Context, tx store.Tx) error {
 		q := queries.New(tx)
-		called["GetTenantTimeZone"] = true
-		z, err := q.GetTenantTimeZone(c)
-		if err != nil || z.TimeZone != "" || z.TimeZonePrevious != "" || z.TimeZoneEffectiveFrom != nil {
-			t.Errorf("GetTenantTimeZone: %+v %v", z, err)
-		}
-		called["LockTenantTimeZone"] = true
-		lock, err := q.LockTenantTimeZone(c, tid.String())
-		if err != nil || lock.ID != tid.String() || lock.DbNow.IsZero() {
-			t.Errorf("LockTenantTimeZone: %+v %v", lock, err)
-		}
-		called["SetTenantTimeZone"] = true
-		set, err := q.SetTenantTimeZone(c, queries.SetTenantTimeZoneParams{ID: tid.String(), TimeZone: "", TimeZonePrevious: ""})
-		if err != nil || set.TimeZone != "" {
-			t.Errorf("SetTenantTimeZone: %+v %v", set, err)
-		}
 		called["DeleteLimitRulesOfSubject"] = true
 		gone, err := q.DeleteLimitRulesOfSubject(c, queries.DeleteLimitRulesOfSubjectParams{KeyID: "tnosuchkeyid000000"})
 		if err != nil || len(gone) != 0 {
@@ -316,15 +291,6 @@ func integrityStatements(c context.Context, t *testing.T, admin, gateway *store.
 		called["ListPriceCurrenciesForScope"] = true
 		if _, err := q.ListPriceCurrenciesForScope(c, queries.ListPriceCurrenciesForScopeParams{VisibleOnly: true}); err != nil {
 			t.Errorf("ListPriceCurrenciesForScope: %v", err)
-		}
-		return nil
-	}))
-	must("platform issuer rules", admin.Platform(c, func(c context.Context, tx store.Tx) error {
-		called["DeletePlatformIssuerLimitRules"] = true
-		n, err := queries.New(tx).DeletePlatformIssuerLimitRules(c, queries.DeletePlatformIssuerLimitRulesParams{
-			IssuerID: "0192f0f0-0000-7000-8000-0000000000ff", ActorID: "a", ActorName: "a", KeyID: "k", RequestID: strings.Repeat("0", 32)})
-		if err != nil || n != 0 {
-			t.Errorf("DeletePlatformIssuerLimitRules: %d %v", n, err)
 		}
 		return nil
 	}))

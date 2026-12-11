@@ -470,8 +470,8 @@ func TestVaultSplit(t *testing.T) {
 
 	cfiles, ctexts := parseDir(t, creds)
 	wantImports := []string{
-		"internal/kernel/authz", "internal/kernel/secret", "internal/kernel/store", "internal/kernel/store/queries",
-		"internal/kernel/tenant", "internal/kernel/vault", "internal/modules/llmgateway/perm",
+		"internal/kernel/authz", "internal/kernel/secret", "internal/kernel/store",
+		"internal/kernel/tenant", "internal/kernel/vault", "internal/modules/llmgateway/perm", "internal/modules/llmgateway/queries",
 	}
 	product := map[string]bool{}
 	forbiddenSel := map[string]bool{"GetDataKey": true, "CreateDataKey": true, "NewDataKey": true, "UnwrapDataKey": true, "RewrapDataKey": true, "DataAAD": true, "DataKey": true}

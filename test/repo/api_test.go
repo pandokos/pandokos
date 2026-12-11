@@ -363,7 +363,7 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 			t.Fatalf("go list ./internal/modules/llmgateway/catalog: %v", err)
 		}
 		allowed := map[string]bool{}
-		for _, a := range []string{"kernel/authz", "kernel/audit", "modules/llmgateway/pricing", "modules/llmgateway/pricing/genaiprices", "kernel/store", "kernel/store/queries", "kernel/tenant", "telemetry", "buildinfo"} {
+		for _, a := range []string{"kernel/authz", "kernel/audit", "modules/llmgateway/pricing", "modules/llmgateway/pricing/genaiprices", "kernel/store", "kernel/store/queries", "modules/llmgateway/queries", "kernel/tenant", "telemetry", "buildinfo"} {
 			allowed[mod+a] = true
 		}
 		n := 0

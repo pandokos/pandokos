@@ -7,6 +7,7 @@ package queries
 
 import (
 	"context"
+	"time"
 )
 
 const createTenant = `-- name: CreateTenant :one
@@ -84,6 +85,32 @@ func (q *Queries) GetTenant(ctx context.Context, id string) (PandokosTenant, err
 	return i, err
 }
 
+const getTenantActiveCurrency = `-- name: GetTenantActiveCurrency :one
+
+
+SELECT t.active_currency, t.active_currency_previous, t.active_currency_effective_from
+  FROM pandokos.tenant t
+ WHERE t.id = pandokos.current_tenant_id()
+`
+
+type GetTenantActiveCurrencyRow struct {
+	ActiveCurrency              string
+	ActiveCurrencyPrevious      string
+	ActiveCurrencyEffectiveFrom *time.Time
+}
+
+// The active currency of a tenant (migration 0012) is a column of its row: these statements are the
+// kernel's, and the gateway calls them here (sprint 14.3, section 5.13).
+// The active currency of the tenant of the session: the currency that is or will be in force, the
+// one in force until effective_from when a change is pending (” is the default of the
+// installation). Gateway pool (with the tenant's prices, and with its limit rules), admin pool.
+func (q *Queries) GetTenantActiveCurrency(ctx context.Context) (GetTenantActiveCurrencyRow, error) {
+	row := q.db.QueryRow(ctx, getTenantActiveCurrency)
+	var i GetTenantActiveCurrencyRow
+	err := row.Scan(&i.ActiveCurrency, &i.ActiveCurrencyPrevious, &i.ActiveCurrencyEffectiveFrom)
+	return i, err
+}
+
 const getTenantForUpdate = `-- name: GetTenantForUpdate :one
 SELECT id, name, display_name, state, created_at, updated_at, state_changed_at,
        time_zone, time_zone_previous, time_zone_effective_from,
@@ -112,6 +139,29 @@ func (q *Queries) GetTenantForUpdate(ctx context.Context, id string) (PandokosTe
 		&i.ActiveCurrencyEffectiveFrom,
 		&i.ExternalReference,
 	)
+	return i, err
+}
+
+const getTenantTimeZone = `-- name: GetTenantTimeZone :one
+
+SELECT t.time_zone, t.time_zone_previous, t.time_zone_effective_from
+  FROM pandokos.tenant t
+ WHERE t.id = pandokos.current_tenant_id()
+`
+
+type GetTenantTimeZoneRow struct {
+	TimeZone              string
+	TimeZonePrevious      string
+	TimeZoneEffectiveFrom *time.Time
+}
+
+// The time zone of the tenant of the session: the zone that is or will be in force, the one in
+// force until effective_from when a change is pending (” is the default of the installation).
+// Gateway pool (with the rules), admin pool (capability check, time zone operations).
+func (q *Queries) GetTenantTimeZone(ctx context.Context) (GetTenantTimeZoneRow, error) {
+	row := q.db.QueryRow(ctx, getTenantTimeZone)
+	var i GetTenantTimeZoneRow
+	err := row.Scan(&i.TimeZone, &i.TimeZonePrevious, &i.TimeZoneEffectiveFrom)
 	return i, err
 }
 
@@ -190,6 +240,177 @@ func (q *Queries) ListTenants(ctx context.Context, arg ListTenantsParams) ([]Pan
 	return items, nil
 }
 
+const listTenantsForWorker = `-- name: ListTenantsForWorker :many
+
+SELECT t.id FROM pandokos.tenant t WHERE t.state IN ('active', 'suspended') ORDER BY t.id
+`
+
+// The tenants a pass of the worker runs for: platform scope, identifiers only.
+func (q *Queries) ListTenantsForWorker(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, listTenantsForWorker)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockTenantActiveCurrency = `-- name: LockTenantActiveCurrency :one
+
+SELECT t.id, t.active_currency, t.active_currency_previous, t.active_currency_effective_from,
+       t.time_zone, t.time_zone_previous, t.time_zone_effective_from, now()::timestamptz AS db_now
+  FROM pandokos.tenant t
+ WHERE t.id = $1::uuid
+   FOR UPDATE
+`
+
+type LockTenantActiveCurrencyRow struct {
+	ID                          string
+	ActiveCurrency              string
+	ActiveCurrencyPrevious      string
+	ActiveCurrencyEffectiveFrom *time.Time
+	TimeZone                    string
+	TimeZonePrevious            string
+	TimeZoneEffectiveFrom       *time.Time
+	DbNow                       time.Time
+}
+
+// Admin pool, session of the tenant. The row is locked: two changes do not interleave. db_now is
+// the time the trigger of the table compares with; the time zone columns give the calendar the
+// instant of a change is computed in.
+func (q *Queries) LockTenantActiveCurrency(ctx context.Context, id string) (LockTenantActiveCurrencyRow, error) {
+	row := q.db.QueryRow(ctx, lockTenantActiveCurrency, id)
+	var i LockTenantActiveCurrencyRow
+	err := row.Scan(
+		&i.ID,
+		&i.ActiveCurrency,
+		&i.ActiveCurrencyPrevious,
+		&i.ActiveCurrencyEffectiveFrom,
+		&i.TimeZone,
+		&i.TimeZonePrevious,
+		&i.TimeZoneEffectiveFrom,
+		&i.DbNow,
+	)
+	return i, err
+}
+
+const lockTenantTimeZone = `-- name: LockTenantTimeZone :one
+
+SELECT t.id, t.time_zone, t.time_zone_previous, t.time_zone_effective_from, now()::timestamptz AS db_now
+  FROM pandokos.tenant t
+ WHERE t.id = $1::uuid
+   FOR UPDATE
+`
+
+type LockTenantTimeZoneRow struct {
+	ID                    string
+	TimeZone              string
+	TimeZonePrevious      string
+	TimeZoneEffectiveFrom *time.Time
+	DbNow                 time.Time
+}
+
+// Admin pool. The row is locked: two changes of the zone do not interleave. In a tenant session
+// the row is the tenant's own; in the platform scope the tenant is named. db_now is the time the
+// trigger of the table compares with: the instant of a change is computed from it.
+func (q *Queries) LockTenantTimeZone(ctx context.Context, id string) (LockTenantTimeZoneRow, error) {
+	row := q.db.QueryRow(ctx, lockTenantTimeZone, id)
+	var i LockTenantTimeZoneRow
+	err := row.Scan(
+		&i.ID,
+		&i.TimeZone,
+		&i.TimeZonePrevious,
+		&i.TimeZoneEffectiveFrom,
+		&i.DbNow,
+	)
+	return i, err
+}
+
+const resolveLimitSubject = `-- name: ResolveLimitSubject :one
+
+SELECT COALESCE((SELECT s.id::text FROM pandokos.service_account s
+                  WHERE $1::text = 'service_account'
+                    AND s.id::text = $2::text), '')::text AS service_account_id,
+       COALESCE((SELECT v.id::text FROM pandokos.virtual_key v
+                  WHERE $1::text = 'key' AND v.key_id = $2::text
+                    AND v.revoked_at IS NULL), '')::text AS virtual_key_id,
+       COALESCE((SELECT sm.id::text FROM pandokos.subject_mapping sm
+                  WHERE $1::text = 'key'
+                    AND sm.id::text = $2::text), '')::text AS subject_mapping_id
+`
+
+type ResolveLimitSubjectParams struct {
+	SubjectKind string
+	SubjectID   string
+}
+
+type ResolveLimitSubjectRow struct {
+	ServiceAccountID string
+	VirtualKeyID     string
+	SubjectMappingID string
+}
+
+// The subject a creation names, as the identifier of its row: a service account by ID; for 'key'
+// a virtual key that is not revoked, by key ID, or a subject mapping by ID. All three are empty
+// for the tenant and for a subject that is not in this tenant.
+func (q *Queries) ResolveLimitSubject(ctx context.Context, arg ResolveLimitSubjectParams) (ResolveLimitSubjectRow, error) {
+	row := q.db.QueryRow(ctx, resolveLimitSubject, arg.SubjectKind, arg.SubjectID)
+	var i ResolveLimitSubjectRow
+	err := row.Scan(&i.ServiceAccountID, &i.VirtualKeyID, &i.SubjectMappingID)
+	return i, err
+}
+
+const setTenantActiveCurrency = `-- name: SetTenantActiveCurrency :one
+UPDATE pandokos.tenant
+   SET active_currency                = $1::text,
+       active_currency_previous       = $2::text,
+       active_currency_effective_from = $3::timestamptz
+ WHERE id = $4::uuid
+RETURNING id, active_currency, active_currency_previous, active_currency_effective_from
+`
+
+type SetTenantActiveCurrencyParams struct {
+	ActiveCurrency              string
+	ActiveCurrencyPrevious      string
+	ActiveCurrencyEffectiveFrom *time.Time
+	ID                          string
+}
+
+type SetTenantActiveCurrencyRow struct {
+	ID                          string
+	ActiveCurrency              string
+	ActiveCurrencyPrevious      string
+	ActiveCurrencyEffectiveFrom *time.Time
+}
+
+func (q *Queries) SetTenantActiveCurrency(ctx context.Context, arg SetTenantActiveCurrencyParams) (SetTenantActiveCurrencyRow, error) {
+	row := q.db.QueryRow(ctx, setTenantActiveCurrency,
+		arg.ActiveCurrency,
+		arg.ActiveCurrencyPrevious,
+		arg.ActiveCurrencyEffectiveFrom,
+		arg.ID,
+	)
+	var i SetTenantActiveCurrencyRow
+	err := row.Scan(
+		&i.ID,
+		&i.ActiveCurrency,
+		&i.ActiveCurrencyPrevious,
+		&i.ActiveCurrencyEffectiveFrom,
+	)
+	return i, err
+}
+
 const setTenantState = `-- name: SetTenantState :one
 UPDATE pandokos.tenant
    SET state = $1::text
@@ -222,6 +443,46 @@ func (q *Queries) SetTenantState(ctx context.Context, arg SetTenantStateParams) 
 		&i.ActiveCurrencyPrevious,
 		&i.ActiveCurrencyEffectiveFrom,
 		&i.ExternalReference,
+	)
+	return i, err
+}
+
+const setTenantTimeZone = `-- name: SetTenantTimeZone :one
+UPDATE pandokos.tenant
+   SET time_zone                = $1::text,
+       time_zone_previous       = $2::text,
+       time_zone_effective_from = $3::timestamptz
+ WHERE id = $4::uuid
+RETURNING id, time_zone, time_zone_previous, time_zone_effective_from
+`
+
+type SetTenantTimeZoneParams struct {
+	TimeZone              string
+	TimeZonePrevious      string
+	TimeZoneEffectiveFrom *time.Time
+	ID                    string
+}
+
+type SetTenantTimeZoneRow struct {
+	ID                    string
+	TimeZone              string
+	TimeZonePrevious      string
+	TimeZoneEffectiveFrom *time.Time
+}
+
+func (q *Queries) SetTenantTimeZone(ctx context.Context, arg SetTenantTimeZoneParams) (SetTenantTimeZoneRow, error) {
+	row := q.db.QueryRow(ctx, setTenantTimeZone,
+		arg.TimeZone,
+		arg.TimeZonePrevious,
+		arg.TimeZoneEffectiveFrom,
+		arg.ID,
+	)
+	var i SetTenantTimeZoneRow
+	err := row.Scan(
+		&i.ID,
+		&i.TimeZone,
+		&i.TimeZonePrevious,
+		&i.TimeZoneEffectiveFrom,
 	)
 	return i, err
 }

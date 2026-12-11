@@ -15,12 +15,12 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/admin"
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/store"
-	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/catalog"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/credentials"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/limits"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/queries"
 )
 
 // Owner is the owner label of the operations of this package in the API document (x-pandokos-owner).
@@ -113,7 +113,7 @@ func New(o Options) (*Handlers, error) {
 }
 
 // Part is the part the llm-gateway registers with the administration API: its routes, with the errors of its
-// handlers mapped to their problem codes, and its three hooks.
+// handlers mapped to their problem codes, and its four hooks.
 func (h *Handlers) Part() admin.Part {
 	return admin.Part{
 		Owner:  Owner,
@@ -121,6 +121,7 @@ func (h *Handlers) Part() admin.Part {
 		Hooks: admin.Hooks{
 			CheckVirtualKey:  h.s.checkVirtualKey,
 			VirtualKeyDetail: h.s.virtualKeyDetail,
+			SubjectRemoving:  h.s.subjectRemoving,
 			SubjectRemoved:   h.s.subjectRemoved,
 		},
 	}
@@ -171,6 +172,12 @@ func (s *server) virtualKeyDetail(_ context.Context, _ store.Tx, detail map[stri
 		addRefs(detail, "models", models)
 	}
 	return nil
+}
+
+// subjectRemoving is admin.Hooks.SubjectRemoving: the lock of createLimit, taken at the point where the kernel
+// used to take it, so that no rule is created for the subject between its removal and the commit.
+func (s *server) subjectRemoving(ctx context.Context, tx store.Tx) error {
+	return queries.New(tx).LockLimitRules(ctx)
 }
 
 // subjectRemoved is admin.Hooks.SubjectRemoved: the limit rules of the subject go with it, each with its

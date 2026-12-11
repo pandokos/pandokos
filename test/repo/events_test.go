@@ -81,6 +81,8 @@ func TestEventsOffTheRequestPath(t *testing.T) {
 	if err != nil || len(sqlFiles) == 0 {
 		t.Fatalf("the statements of the product: %v", err)
 	}
+	moduleSQL, _ := filepath.Glob(filepath.Join(root(t), "internal/modules/llmgateway/queries/sql/*.sql"))
+	sqlFiles = append(sqlFiles, moduleSQL...)
 	for _, f := range sqlFiles {
 		if m := write.FindString(read(t, relPath(t, f))); m != "" {
 			t.Errorf("%s holds a statement that writes the log of events (%q): the database writes events, Go does not", relPath(t, f), strings.Join(strings.Fields(m), " "))
@@ -89,7 +91,7 @@ func TestEventsOffTheRequestPath(t *testing.T) {
 	for _, dir := range []string{"cmd", "internal"} {
 		for _, f := range goFiles(t, dir) {
 			rel := relPath(t, f)
-			if strings.HasPrefix(rel, "internal/kernel/store/migrations/") || strings.HasPrefix(rel, "internal/kernel/store/queries/") {
+			if strings.HasPrefix(rel, "internal/kernel/store/migrations/") || strings.HasPrefix(rel, "internal/kernel/store/queries/") || strings.HasPrefix(rel, "internal/modules/llmgateway/queries/") {
 				continue
 			}
 			if rel == "internal/kernel/tenantmove/inventory.go" {
