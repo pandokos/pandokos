@@ -111,18 +111,20 @@ chart-lint: ## Render and lint tests of the Helm chart with Helm 4 and with Helm
 test-kind: ## Cluster suite on kind (K8S=oldest|newest, default newest): needs make chart-tools and the PANDOKOS_TEST_IMAGE* images (make image next-image)
 	PATH="$(CURDIR)/local/tools:$$PATH" PANDOKOS_TEST_K8S=$(or $(K8S),newest) go test -tags kind -count=1 -timeout 60m ./test/kind/...
 
-next-binary: ## Build this tree plus one synthetic migration into local/next/pandokos (NEXT=incompatible: local/next-incompatible)
+next-binary: ## Build this tree plus one synthetic migration into local/next/pandokos (NEXT=incompatible: local/next-incompatible; NEXT=module: local/next-module, the migration in the gateway's directory)
 	@set -eu; \
+	owner=internal/kernel/store/migrations; \
 	case "$(or $(NEXT),compatible)" in \
 	  compatible) dir=local/next; bump=0; rm -rf local/next/src local/next/pandokos ;; \
 	  incompatible) dir=local/next-incompatible; bump=1; rm -rf local/next-incompatible/src local/next-incompatible/pandokos ;; \
-	  *) echo "NEXT must be compatible or incompatible"; exit 1 ;; \
+	  module) dir=local/next-module; bump=0; owner=internal/modules/llmgateway/migrations; rm -rf local/next-module/src local/next-module/pandokos ;; \
+	  *) echo "NEXT must be compatible, incompatible or module"; exit 1 ;; \
 	esac; \
 	mkdir -p "$$dir/src"; \
 	cp -r cmd internal go.mod go.sum Dockerfile "$$dir/src/"; \
-	sqld="$$dir/src/internal/kernel/store/migrations/sql"; \
-	n=$$(ls "$$sqld" | sed -n 's/^\([0-9][0-9]*\)_.*/\1/p' | sort -n | tail -1 | sed 's/^0*//'); \
+	n=$$(ls "$$dir"/src/internal/kernel/store/migrations/sql "$$dir"/src/internal/modules/*/migrations/sql 2>/dev/null | sed -n 's/^\([0-9][0-9]*\)_.*/\1/p' | sort -n | tail -1 | sed 's/^0*//'); \
 	next=$$(printf '%04d' $$((n + 1))); from=$$((n + bump)); \
+	sqld="$$dir/src/$$owner/sql"; mkdir -p "$$sqld"; \
 	{ printf -- '-- pandokos:compatible-from %s\n' "$$from"; cat test/upgrade/next/probe.sql; } > "$$sqld/$${next}_next_probe.sql"; \
 	( cd "$$sqld" && for f in *.sql; do printf '%s %s\n' "$$f" "$$(sha256sum "$$f" | cut -d' ' -f1)"; done > ../migrations.sum ); \
 	( cd "$$dir/src" && CGO_ENABLED=0 go build -trimpath \
@@ -136,8 +138,11 @@ next-image: ## Build the images of the two next-schema builds (after make next-b
 test-drill: ## The restore drill: starts and destroys its own PostgreSQL and key service (needs Docker)
 	go test -tags drill -count=1 -timeout 30m -parallel 4 ./test/drill/...
 
-migrations-sum: ## Rewrite the checksum file of the migrations
-	@cd internal/kernel/store/migrations/sql && for f in *.sql; do printf '%s %s\n' "$$f" "$$(sha256sum "$$f" | cut -d' ' -f1)"; done > ../migrations.sum
+migrations-sum: ## Rewrite the checksum file of each directory of migrations that holds SQL (the kernel's and each module's)
+	@for d in internal/kernel/store/migrations/sql internal/modules/*/migrations/sql; do \
+	  ls "$$d"/*.sql >/dev/null 2>&1 || continue; \
+	  ( cd "$$d" && for f in *.sql; do printf '%s %s\n' "$$f" "$$(sha256sum "$$f" | cut -d' ' -f1)"; done > ../migrations.sum ); \
+	done
 
 generate: ## Regenerate internal/kernel/adminapi and the export schema (apigen), docs/reference/permissions.md (permdoc), docs/reference/events (the event schemas) and internal/kernel/store/queries and internal/modules/llmgateway/queries (sqlc)
 	go run ./internal/apigen -spec api/openapi/admin.v1.yaml -out internal/kernel/adminapi/adminapi.gen.go -export-schema docs/reference/tenant-export.v1.schema.json

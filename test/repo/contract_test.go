@@ -376,7 +376,6 @@ func contractReadMigrations(t *testing.T, m *ownership.Map) []contractMigration 
 // the order of the list; above 0020 a kernel file names no module table and a module file creates, alters and
 // drops only its own; each directory with SQL has a migrations.sum that matches.
 func TestMigrationsPerOwner(t *testing.T) {
-	t.Skip("sprint 14.3 part C6")
 	m := contractMap(t)
 	owners := m.TableOwners()
 	files := contractReadMigrations(t, m)
@@ -775,7 +774,6 @@ func mixedFunctions(t *testing.T, m *ownership.Map, files []contractMigration, f
 // groups; no migration above 0020 creates or replaces a function that names tables of two owners, or adds to a
 // kernel table a column from a module's directory.
 func TestSharedHistory(t *testing.T) {
-	t.Skip("sprint 14.3 part C6")
 	m := contractMap(t)
 	files := contractReadMigrations(t, m)
 	if got := mixedFunctions(t, m, files, 1, 20); !slices.Equal(got, sharedFunctions) {

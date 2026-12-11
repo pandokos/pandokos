@@ -18,6 +18,7 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/gwdeclare"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/gwmove"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/limits"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/migrations"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 )
 
@@ -83,7 +84,7 @@ func New(o Options) module.Module { return &gateway{o: o} }
 
 func (*gateway) Name() string                     { return Name }
 func (*gateway) Permissions() []authz.Permission  { return perm.All() }
-func (*gateway) Migrations() fs.FS                { return nil }
+func (*gateway) Migrations() fs.FS                { return migrations.FS() }
 func (*gateway) Tables() []string                 { return append([]string(nil), tables...) }
 func (*gateway) EventTypes() []outbox.EventType   { return events.Types() }
 func (*gateway) Sections() []declare.Section      { return gwdeclare.Sections() }

@@ -56,6 +56,7 @@ packages:
     - internal/modules/llmgateway/ledger
     - internal/modules/llmgateway/limits
     - internal/modules/llmgateway/limitsadapter
+    - internal/modules/llmgateway/migrations
     - internal/modules/llmgateway/perm
     - internal/modules/llmgateway/pricing
     - internal/modules/llmgateway/pricing/genaiprices

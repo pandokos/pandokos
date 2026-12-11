@@ -335,3 +335,38 @@ CREATE TABLE pandokos.phoenix (id int);
 		t.Errorf("MigrationTables = %v, want %v", got, want)
 	}
 }
+
+// TestMigrationTablesOfAModule is part of T-1371: a table created in a module's directory of migrations is read
+// with the kernel's, after them, and MigrationFiles tells the owners apart.
+func TestMigrationTablesOfAModule(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	write := func(dir, name, sql string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Join(root, filepath.FromSlash(dir)), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, filepath.FromSlash(dir), name), []byte(sql), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("internal/kernel/store/migrations/sql", "0001_a.sql", "CREATE TABLE pandokos.alpha (id int);\nCREATE TABLE pandokos.beta (id int);")
+	write("internal/modules/probe/migrations/sql", "0002_b.sql", "CREATE TABLE pandokos.gamma (id int);\nDROP TABLE pandokos.beta;")
+	write("internal/modules/probe/migrations/sql", "README.md", "CREATE TABLE pandokos.not_sql (id int);")
+	write("internal/modules/empty/migrations/sql", "README.md", "no migration yet")
+	got, err := MigrationTables(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"alpha", "gamma"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("MigrationTables = %v, want %v", got, want)
+	}
+	files, err := MigrationFiles(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][]string{"kernel": {"0001_a.sql"}, "probe": {"0002_b.sql"}, "empty": {}}
+	if !reflect.DeepEqual(files, want) {
+		t.Errorf("MigrationFiles = %v, want %v", files, want)
+	}
+}
