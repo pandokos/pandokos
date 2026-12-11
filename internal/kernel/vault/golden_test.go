@@ -51,7 +51,7 @@ type goldenNamed struct {
 }
 
 const goldenComment = "Values sealed by the vault of v0.4.0 with a synthetic key (the public byte sequence 40..5f). Not a secret. " +
-	"Rewritten only by go test -run TestV04SealedValuesOpen -update at a commit whose internal/kernel/vault is v0.4.0's."
+	"Rewritten only by go test -run TestV04SealedValuesOpen -update at a commit whose internal/vault is v0.4.0's."
 
 // goldenSeq is the public byte sequence from, from+1, ... of n bytes.
 func goldenSeq(from, n int) []byte {
@@ -161,7 +161,7 @@ func mustGoldenHex(t *testing.T, what, s string) []byte {
 
 // TestV04SealedValuesOpen is T-1373: the values sealed by the vault of v0.4.0 open with the code
 // of every later commit, through the exported names of the package. With -update it rewrites the
-// fixture; that is done once, at a commit whose internal/kernel/vault is v0.4.0's.
+// fixture; that is done once, at a commit whose internal/vault is v0.4.0's.
 func TestV04SealedValuesOpen(t *testing.T) {
 	t.Parallel()
 	path := goldenPath(t)

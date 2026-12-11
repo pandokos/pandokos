@@ -3,7 +3,7 @@
 # Every Go package under internal/ and cmd/ and every table of the schema pandokos has exactly one
 # owner: the kernel, a module (by its name in kebab case) or, for packages only, the runtime shell.
 # The import rule of ADR 0088 is checked on the owners written here. Lists are sorted.
-# Read by test/ownership; checked by T-1369 to T-1372 and T-R125 to T-R130 (sprint 14.1).
+# Read by test/ownership; checked by T-1369 to T-1372 and T-R125 to T-R130 (sprint 14.1), T-R132 and T-R133 (sprint 14.2).
 
 modules:
   - name: llm-gateway

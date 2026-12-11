@@ -322,7 +322,7 @@ func TestCapability(t *testing.T) {
 		}
 		for _, im := range f.Imports {
 			path := strings.Trim(im.Path.Value, `"`)
-			if strings.HasSuffix(path, "/internal/kernel/vault") || strings.HasSuffix(path, "/internal/modules/llmgateway/gateway") || strings.HasSuffix(path, "/internal/modules/llmgateway/resolver") {
+			if strings.HasSuffix(path, "/internal/kernel/vault") || strings.HasSuffix(path, "/internal/modules/llmgateway/gateway") || strings.HasSuffix(path, "/internal/modules/llmgateway/resolver") || strings.HasSuffix(path, "/internal/modules/llmgateway/credentials") {
 				t.Errorf("capability.go imports %s", path)
 			}
 		}

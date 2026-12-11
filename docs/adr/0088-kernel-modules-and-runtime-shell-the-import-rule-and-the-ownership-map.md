@@ -52,8 +52,8 @@ package into the gateway, or from one vertical into another, would pass every ch
    for packages only, the shell. The shell owns no table. A table is a relation of kind table or partitioned table; a
    partition has the owner of its parent; views, functions, sequences and types are not listed, they move with their
    table. A package that holds code of two owners has one owner, the side that keeps its mechanism after the split,
-   and a `mixed` entry that says what leaves and in which sprint; `internal/adminapi` (one OpenAPI document) and
-   `internal/store/migrations` (the shared history) are not mixed, because they stay as they are. The map keeps exact
+   and a `mixed` entry that says what leaves and in which sprint; `internal/kernel/adminapi` (one OpenAPI document) and
+   `internal/kernel/store/migrations` (the shared history) are not mixed, because they stay as they are. The map keeps exact
    paths: a test keeps the tree and the owners equal: a package is under `internal/kernel/` exactly when the kernel
    owns it, under `internal/modules/<package>/` exactly when that module does. `metadata_key_policy`
    is owned by `llm-gateway`, unlike section 5.5 of the proposal: it is the gateway's policy of accepted request

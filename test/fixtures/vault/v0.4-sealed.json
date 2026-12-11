@@ -1,5 +1,5 @@
 {
-  "comment": "Values sealed by the vault of v0.4.0 with a synthetic key (the public byte sequence 40..5f). Not a secret. Rewritten only by go test -run TestV04SealedValuesOpen -update at a commit whose internal/kernel/vault is v0.4.0's.",
+  "comment": "Values sealed by the vault of v0.4.0 with a synthetic key (the public byte sequence 40..5f). Not a secret. Rewritten only by go test -run TestV04SealedValuesOpen -update at a commit whose internal/vault is v0.4.0's.",
   "kek_file": "QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8=",
   "kek_version": "local-e3b1845a211fbdd5",
   "tenant": "00010203-0405-0607-0809-0a0b0c0d0e0f",
