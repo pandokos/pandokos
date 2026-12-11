@@ -29,7 +29,7 @@ func ctx(t testing.TB) context.Context {
 
 func fixtureFile(t testing.TB, name string) []byte {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join("..", "..", "test", "fixtures", "prices", name))
+	b, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "test", "fixtures", "prices", name))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -39,7 +39,7 @@ func root(tb testing.TB) string {
 // (the constants whose name starts with Code), sorted.
 func All(tb testing.TB) []string {
 	tb.Helper()
-	file := filepath.Join(root(tb), "internal", "family", "family.go")
+	file := filepath.Join(root(tb), "internal", "modules", "llmgateway", "family", "family.go")
 	f, err := parser.ParseFile(token.NewFileSet(), file, nil, 0)
 	if err != nil {
 		tb.Fatal(err)

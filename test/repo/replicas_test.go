@@ -144,7 +144,7 @@ func TestLuaScripts(t *testing.T) {
 		if len(names) != 10 {
 			t.Fatalf("ScriptNames lists %d scripts, want 10: %v", len(names), names)
 		}
-		files, _ := filepath.Glob(filepath.Join(root(t), "internal", "limits", "lua", "*.lua"))
+		files, _ := filepath.Glob(filepath.Join(root(t), "internal", "modules", "llmgateway", "limits", "lua", "*.lua"))
 		if len(files) != 10 {
 			t.Errorf("internal/modules/llmgateway/limits/lua holds %d files, want 10", len(files))
 		}
@@ -187,7 +187,7 @@ func TestLuaScripts(t *testing.T) {
 
 	statusOfGo := map[string]int{}
 	t.Run("the status codes of the Go constants", func(t *testing.T) {
-		file, err := parser.ParseFile(token.NewFileSet(), filepath.Join(root(t), "internal", "limits", "store.go"), nil, 0)
+		file, err := parser.ParseFile(token.NewFileSet(), filepath.Join(root(t), "internal", "modules", "llmgateway", "limits", "store.go"), nil, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -342,7 +342,7 @@ func TestLuaScripts(t *testing.T) {
 	t.Run("the property tests have no branch on the store", func(t *testing.T) {
 		forbidden := map[string]bool{"Memory": true, "Shared": true, "NewMemory": true, "NewShared": true, "Local": true, "MemoryOptions": true, "SharedOptions": true, "Fallback": true}
 		for _, rel := range []string{"property_test.go", "property_periods_test.go", "currency_property_test.go", "zone_property_test.go"} {
-			path := filepath.Join(root(t), "internal", "limits", rel)
+			path := filepath.Join(root(t), "internal", "modules", "llmgateway", "limits", rel)
 			file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
 			if err != nil {
 				t.Fatal(err)

@@ -270,27 +270,27 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 		// reaches neither the resolver that adapts the real ones nor the egress guard.
 		// Sprint 3.2 (T-R28): it sees the ledger as gateway.Recorder and takes a trace provider as a
 		// value: neither the ledger nor the telemetry package is below it.
-		"gateway": {"kernel/admin", "kernel/adminapi", "kernel/authn", "cli", "kernel/store", "kernel/vault", "catalog", "config", "server", "resolver", "kernel/egress", "ledger", "telemetry"},
+		"modules/llmgateway/gateway": {"kernel/admin", "kernel/adminapi", "kernel/authn", "cli", "kernel/store", "kernel/vault", "modules/llmgateway/catalog", "config", "server", "modules/llmgateway/resolver", "kernel/egress", "modules/llmgateway/ledger", "telemetry"},
 		// Sprint 3.2: the usage record is a leaf below the gateway and the ledger.
-		"usage":  {"kernel/admin", "kernel/adminapi", "kernel/authn", "kernel/authz", "cli", "config", "gateway", "server", "kernel/store", "kernel/vault", "catalog", "resolver", "kernel/egress", "ledger", "telemetry"},
-		"ledger": {"kernel/admin", "kernel/adminapi", "kernel/authn", "kernel/authz", "cli", "config", "gateway", "server", "kernel/vault", "catalog", "resolver", "kernel/egress", "telemetry"},
+		"modules/llmgateway/usage":  {"kernel/admin", "kernel/adminapi", "kernel/authn", "kernel/authz", "cli", "config", "modules/llmgateway/gateway", "server", "kernel/store", "kernel/vault", "modules/llmgateway/catalog", "modules/llmgateway/resolver", "kernel/egress", "modules/llmgateway/ledger", "telemetry"},
+		"modules/llmgateway/ledger": {"kernel/admin", "kernel/adminapi", "kernel/authn", "kernel/authz", "cli", "config", "modules/llmgateway/gateway", "server", "kernel/vault", "modules/llmgateway/catalog", "modules/llmgateway/resolver", "kernel/egress", "telemetry"},
 		// internal/modules/llmgateway/family itself (the leaf: Usage, error codes) is allowed: the catalogue prices
 		// usage (pricing.CostOf takes family.Usage) and the administration plane reaches the
 		// catalogue (sprint 2.2, C8). Its subpackages (the adapters) are not: see below.
-		"kernel/admin":    {"gateway", "server", "config"},
+		"kernel/admin":    {"modules/llmgateway/gateway", "server", "config"},
 		"cli":             {"kernel/store", "kernel/admin", "config"},
-		"kernel/authz":    {"kernel/store", "kernel/admin", "gateway", "config", "kernel/authn"},
-		"kernel/adminapi": {"kernel/store", "kernel/admin", "gateway", "kernel/authn", "kernel/authz", "config", "cli"},
+		"kernel/authz":    {"kernel/store", "kernel/admin", "modules/llmgateway/gateway", "config", "kernel/authn"},
+		"kernel/adminapi": {"kernel/store", "kernel/admin", "modules/llmgateway/gateway", "kernel/authn", "kernel/authz", "config", "cli"},
 		// T-R20: the vault is below the planes and knows neither of them, nor the server, the CLI
 		// or the configuration.
-		"kernel/vault": {"kernel/admin", "kernel/adminapi", "gateway", "family", "server", "cli", "config"},
+		"kernel/vault": {"kernel/admin", "kernel/adminapi", "modules/llmgateway/gateway", "modules/llmgateway/family", "server", "cli", "config"},
 		// Sprint 2.2: internal/modules/llmgateway/catalog may not reach admin, adminapi, gateway, server, cli, config
 		// or the vault; internal/modules/llmgateway/gateway does not reach it until sprint 3.1 gives it an interface.
-		"catalog": {"kernel/admin", "kernel/adminapi", "gateway", "server", "cli", "config", "kernel/vault"},
+		"modules/llmgateway/catalog": {"kernel/admin", "kernel/adminapi", "modules/llmgateway/gateway", "server", "cli", "config", "kernel/vault"},
 		// Sprint 3.1: the egress guard and the resolver are below the server and the planes' entry
 		// points; the guard is a leaf (below), the resolver is wiring (also below).
-		"kernel/egress": {"kernel/admin", "kernel/adminapi", "kernel/authn", "kernel/authz", "cli", "config", "gateway", "server", "kernel/store", "kernel/vault", "catalog", "family", "resolver"},
-		"resolver":      {"kernel/admin", "kernel/adminapi", "cli", "config", "server"},
+		"kernel/egress":               {"kernel/admin", "kernel/adminapi", "kernel/authn", "kernel/authz", "cli", "config", "modules/llmgateway/gateway", "server", "kernel/store", "kernel/vault", "modules/llmgateway/catalog", "modules/llmgateway/family", "modules/llmgateway/resolver"},
+		"modules/llmgateway/resolver": {"kernel/admin", "kernel/adminapi", "cli", "config", "server"},
 	}
 	for pkg, banned := range rules {
 		deps := internalDeps(t, pkg)
@@ -304,7 +304,7 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 	}
 	// The administration plane may reach the leaf internal/modules/llmgateway/family, never an adapter below it.
 	for _, d := range internalDeps(t, "kernel/admin") {
-		if strings.HasPrefix(d, mod+"family/") {
+		if strings.HasPrefix(d, mod+"modules/llmgateway/family/") {
 			t.Errorf("internal/kernel/admin reaches the adapter %s", d)
 		}
 	}
@@ -361,7 +361,7 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 			t.Fatalf("go list ./internal/modules/llmgateway/catalog: %v", err)
 		}
 		allowed := map[string]bool{}
-		for _, a := range []string{"kernel/authz", "kernel/audit", "pricing", "pricing/genaiprices", "kernel/store", "kernel/store/queries", "kernel/tenant", "telemetry", "buildinfo"} {
+		for _, a := range []string{"kernel/authz", "kernel/audit", "modules/llmgateway/pricing", "modules/llmgateway/pricing/genaiprices", "kernel/store", "kernel/store/queries", "kernel/tenant", "telemetry", "buildinfo"} {
 			allowed[mod+a] = true
 		}
 		n := 0
@@ -380,7 +380,7 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 		if n == 0 {
 			t.Error("internal/modules/llmgateway/catalog imports nothing of the product: the test would prove nothing")
 		}
-		for _, want := range []string{"catalog", "pricing"} {
+		for _, want := range []string{"modules/llmgateway/catalog", "modules/llmgateway/pricing"} {
 			found := false
 			for _, d := range internalDeps(t, "kernel/admin") {
 				found = found || d == mod+want
@@ -389,8 +389,8 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 				t.Errorf("internal/kernel/admin does not reach internal/%s", want)
 			}
 		}
-		for _, d := range internalDeps(t, "gateway") {
-			if d == mod+"catalog" || d == mod+"pricing/genaiprices" {
+		for _, d := range internalDeps(t, "modules/llmgateway/gateway") {
+			if d == mod+"modules/llmgateway/catalog" || d == mod+"modules/llmgateway/pricing/genaiprices" {
 				t.Errorf("internal/modules/llmgateway/gateway reaches %s", d)
 			}
 		}
@@ -431,7 +431,7 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 			}
 			pkg := fields[0]
 			for _, imp := range fields[1:] {
-				if imp != mod+"resolver" {
+				if imp != mod+"modules/llmgateway/resolver" {
 					continue
 				}
 				importers++

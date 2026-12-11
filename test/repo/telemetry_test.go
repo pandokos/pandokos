@@ -65,7 +65,7 @@ func TestMetricsImports(t *testing.T) {
 			t.Errorf("internal/modules/llmgateway/gateway imports %s", imp)
 		}
 	}
-	for _, d := range internalDeps(t, "gateway") {
+	for _, d := range internalDeps(t, "modules/llmgateway/gateway") {
 		if d == productModule+"internal/telemetry" || strings.HasPrefix(d, "go.opentelemetry.io/otel/sdk/metric") || strings.HasPrefix(d, "go.opentelemetry.io/otel/metric") {
 			t.Errorf("internal/modules/llmgateway/gateway reaches %s", d)
 		}

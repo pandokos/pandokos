@@ -41,6 +41,7 @@ packages:
     - internal/kernel/vault/transittest
   llm-gateway:
     - internal/modules/llmgateway/catalog
+    - internal/modules/llmgateway/credentials
     - internal/modules/llmgateway/family
     - internal/modules/llmgateway/family/anthropic
     - internal/modules/llmgateway/family/openai
@@ -48,13 +49,12 @@ packages:
     - internal/modules/llmgateway/gateway
     - internal/modules/llmgateway/ledger
     - internal/modules/llmgateway/limits
-    - internal/modules/llmgateway/credentials
+    - internal/modules/llmgateway/limitsadapter
     - internal/modules/llmgateway/pricing
     - internal/modules/llmgateway/pricing/genaiprices
     - internal/modules/llmgateway/reports
     - internal/modules/llmgateway/resolver
     - internal/modules/llmgateway/usage
-    - internal/modules/llmgateway/limitsadapter
   shell:
     - cmd/pandokos
     - internal/apigen

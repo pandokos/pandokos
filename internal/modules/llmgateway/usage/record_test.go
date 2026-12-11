@@ -16,7 +16,7 @@ import (
 	"github.com/pandokos/pandokos/test/testutil"
 )
 
-const migrationFile = "../store/migrations/sql/0006_usage_ledger.sql"
+const migrationFile = "../../../kernel/store/migrations/sql/0006_usage_ledger.sql"
 
 // constraintNames reads the names of the constraints of usage_record from the migration.
 func constraintNames(t testing.TB) []string {

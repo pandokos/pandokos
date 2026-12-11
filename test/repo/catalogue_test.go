@@ -22,8 +22,8 @@ func TestPricingIsPure(t *testing.T) {
 	// The standard-library packages that reach outside the process.
 	banned := map[string]bool{"net": true, "net/http": true, "net/url": true, "os": true, "os/exec": true, "io/ioutil": true, "syscall": true, "database/sql": true, "plugin": true}
 	for pkg, allowed := range map[string][]string{
-		"pricing":             {"family"},
-		"pricing/genaiprices": {"family", "pricing"},
+		"modules/llmgateway/pricing":             {"modules/llmgateway/family"},
+		"modules/llmgateway/pricing/genaiprices": {"modules/llmgateway/family", "modules/llmgateway/pricing"},
 	} {
 		cmd := exec.Command("go", "list", "-f", `{{join .Imports "\n"}}`, "./internal/"+pkg)
 		cmd.Dir = root(t)

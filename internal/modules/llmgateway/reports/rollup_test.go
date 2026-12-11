@@ -286,7 +286,7 @@ func TestRollupDelayExceedsWriterTimeout(t *testing.T) {
 		}
 		return string(b)
 	}
-	sql := read("../store/queries/sql/reports.sql")
+	sql := read("../../../kernel/store/queries/sql/reports.sql")
 	m := regexp.MustCompile(`LEAST\(now\(\) - interval '(\d+) minute'`).FindStringSubmatch(sql)
 	if m == nil {
 		t.Fatal("RollUpUsage does not hold now() - interval 'N minute' in reports.sql")
@@ -299,7 +299,7 @@ func TestRollupDelayExceedsWriterTimeout(t *testing.T) {
 	}
 	seconds, _ := strconv.Atoi(w[1])
 	// The commit of a transaction is bounded by the restore timeout of the store, 5 s.
-	commit := regexp.MustCompile(`restoreTimeout\s*=\s*(\d+)\s*\*\s*time\.Second`).FindStringSubmatch(read("../store/tx.go"))
+	commit := regexp.MustCompile(`restoreTimeout\s*=\s*(\d+)\s*\*\s*time\.Second`).FindStringSubmatch(read("../../../kernel/store/tx.go"))
 	if commit == nil {
 		t.Fatal("internal/kernel/store/tx.go has no restoreTimeout in seconds")
 	}
@@ -312,7 +312,7 @@ func TestRollupDelayExceedsWriterTimeout(t *testing.T) {
 		t.Errorf("the delay is %v: ADR 0064 and the design say one minute", delay)
 	}
 	// The statement text that the generated code runs holds the same constant.
-	gen := read("../store/queries/reports.sql.go")
+	gen := read("../../../kernel/store/queries/reports.sql.go")
 	if !strings.Contains(gen, "now() - interval '1 minute'") {
 		t.Error("the generated RollUpUsage does not hold now() - interval '1 minute'")
 	}

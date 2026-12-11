@@ -94,7 +94,7 @@ func TestTelemetryImports(t *testing.T) {
 		if used == 0 {
 			t.Error("internal/modules/llmgateway/gateway imports no OpenTelemetry package: the test would prove nothing")
 		}
-		for _, d := range internalDeps(t, "gateway") {
+		for _, d := range internalDeps(t, "modules/llmgateway/gateway") {
 			if strings.HasPrefix(d, "go.opentelemetry.io/otel/sdk") || strings.HasPrefix(d, "go.opentelemetry.io/otel/exporters") {
 				t.Errorf("internal/modules/llmgateway/gateway reaches %s", d)
 			}
@@ -147,7 +147,7 @@ func TestTelemetryImports(t *testing.T) {
 		}
 	})
 	t.Run("the gateway does not reach the ledger or the telemetry package", func(t *testing.T) {
-		for _, d := range internalDeps(t, "gateway") {
+		for _, d := range internalDeps(t, "modules/llmgateway/gateway") {
 			if d == productModule+"internal/modules/llmgateway/ledger" || d == productModule+"internal/telemetry" {
 				t.Errorf("internal/modules/llmgateway/gateway reaches %s", d)
 			}

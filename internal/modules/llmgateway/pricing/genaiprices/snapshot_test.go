@@ -71,7 +71,7 @@ func TestSnapshot(t *testing.T) {
 	})
 
 	t.Run("every model of the migration seed is matched and priced", func(t *testing.T) {
-		sql, err := os.ReadFile("../../store/migrations/sql/0004_catalogue.sql")
+		sql, err := os.ReadFile("../../../../kernel/store/migrations/sql/0004_catalogue.sql")
 		if err != nil {
 			t.Fatal(err)
 		}
