@@ -182,6 +182,8 @@ linters:
               desc: the gateway receives round trippers through Options
             - pkg: github.com/pandokos/pandokos/internal/kernel/vault
               desc: the gateway sees credentials through gateway.Credentials
+            - pkg: github.com/pandokos/pandokos/internal/modules/llmgateway/credentials
+              desc: the gateway sees credentials through gateway.Credentials
             - pkg: github.com/pandokos/pandokos/internal/modules/llmgateway/catalog
               desc: the gateway sees the catalogue through gateway.Catalogue
             - pkg: github.com/pandokos/pandokos/internal/modules/llmgateway/ledger
@@ -268,6 +270,7 @@ linters:
           list-mode: lax
           files:
             - "**/internal/kernel/**"
+            - "!**/internal/kernel/admin/**" # the four known exceptions of ADR 0088, until 14.3
             - "!$test"
           deny:
             - pkg: github.com/pandokos/pandokos/internal/modules
@@ -324,6 +327,8 @@ linters:
               desc: the catalogue receives plain values
             - pkg: github.com/pandokos/pandokos/internal/kernel/vault
               desc: the catalogue holds no secret
+            - pkg: github.com/pandokos/pandokos/internal/modules/llmgateway/credentials
+              desc: the catalogue holds no secret
         cli-is-a-client:
           list-mode: strict
           files:
@@ -357,6 +362,23 @@ linters:
               desc: the vault does not know the CLI
             - pkg: github.com/pandokos/pandokos/internal/config
               desc: the vault receives plain values
+        credentials-is-below-the-planes:
+          list-mode: lax
+          files:
+            - "**/internal/modules/llmgateway/credentials/**"
+          deny:
+            - pkg: github.com/pandokos/pandokos/internal/kernel/admin
+              desc: the provider credentials are used by the planes and do not know them
+            - pkg: github.com/pandokos/pandokos/internal/kernel/adminapi
+              desc: the provider credentials are used by the planes and do not know them
+            - pkg: github.com/pandokos/pandokos/internal/modules/llmgateway/gateway
+              desc: the provider credentials are used by the planes and do not know them
+            - pkg: github.com/pandokos/pandokos/internal/server
+              desc: the provider credentials do not know the server
+            - pkg: github.com/pandokos/pandokos/internal/cli
+              desc: the provider credentials do not know the CLI
+            - pkg: github.com/pandokos/pandokos/internal/config
+              desc: the provider credentials receive plain values
         encryption-only-in-vault:
           list-mode: lax
           files:
