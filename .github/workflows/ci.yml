@@ -387,6 +387,8 @@ jobs:
           cat local/testvalkey/env >> "$GITHUB_ENV"
       - name: Build the previous release
         run: make previous-binary
+      - name: Order of the migrations added since the previous release
+        run: go test -count=1 -run 'TestMigrationsPerOwner' ./test/repo/
       - name: Build the next-schema binaries
         run: make next-binary && make next-binary NEXT=incompatible && make next-binary NEXT=module
       - name: Upgrade tests
