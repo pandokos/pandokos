@@ -161,9 +161,9 @@ func TestAuditChainOneDefinition(t *testing.T) {
 		}
 		_ = fset
 	}
-	migrations, err := filepath.Glob(filepath.Join(root(t), "internal/kernel/store/migrations/sql/*.sql"))
-	if err != nil || len(migrations) == 0 {
-		t.Fatalf("no migrations: %v", err)
+	migrations := migrationSQLFiles(t)
+	if len(migrations) == 0 {
+		t.Fatal("no migrations")
 	}
 	for _, fn := range []string{"audit_field", "audit_canonical", "audit_row_hash"} {
 		re := regexp.MustCompile(`(?i)CREATE\s+(OR\s+REPLACE\s+)?FUNCTION\s+pandokos\.` + fn + `\(`)

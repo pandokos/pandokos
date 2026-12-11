@@ -21,6 +21,10 @@ type hookLog struct {
 	removed   []admin.SubjectRemoval
 	failCheck bool
 	failGone  bool
+
+	removing     int                                          // calls of SubjectRemoving
+	failRemoving bool                                         // SubjectRemoving fails
+	whenRemoving func(ctx context.Context, tx store.Tx) error // looks at the transaction when SubjectRemoving runs
 }
 
 func (h *hookLog) part() admin.Part {
@@ -41,6 +45,20 @@ func (h *hookLog) part() admin.Part {
 			detail["probe_detail"] = "seen"
 			return nil
 		},
+		SubjectRemoving: func(ctx context.Context, tx store.Tx) error {
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			h.removing++
+			if h.whenRemoving != nil {
+				if err := h.whenRemoving(ctx, tx); err != nil {
+					return err
+				}
+			}
+			if h.failRemoving {
+				return errors.New("the removing hook failed")
+			}
+			return nil
+		},
 		SubjectRemoved: func(_ context.Context, _ store.Tx, r admin.SubjectRemoval) (map[string]any, error) {
 			h.mu.Lock()
 			defer h.mu.Unlock()
@@ -57,12 +75,15 @@ func (h *hookLog) reset() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.checked, h.detailed, h.removed, h.failCheck, h.failGone = nil, 0, nil, false, false
+	h.removing, h.failRemoving, h.whenRemoving = 0, false, nil
 }
 
 // TestAdminHooks is T-1389: with recording hooks in a second part, CheckVirtualKey and VirtualKeyDetail run
 // in the transaction of createVirtualKey (an error rolls the key back and is the response); SubjectRemoved
 // runs for a revoked key, a deleted mapping and a deleted token issuer with the identifiers and the cause,
-// its detail is in the audit record, and its error leaves the subject in place; with no hooks the three
+// its detail is in the audit record, and its error leaves the subject in place; SubjectRemoving runs first in
+// the same three transactions, while the subject is still in place, and its error leaves the subject in place
+// and keeps SubjectRemoved from running; with no hooks the three
 // operations succeed; an unknown zone is refused with the field error of v0.4.
 func TestAdminHooks(t *testing.T) {
 	t.Parallel()
@@ -120,6 +141,7 @@ func TestAdminHooks(t *testing.T) {
 			name, cause string
 			subject     func() (id, path string)
 			gone        func(id string) int
+			present     string // counts the subject by $1, as the subject stands before the operation changes it
 			resource    string
 		}{
 			{"a revoked key", "key_revoked", func() (string, string) {
@@ -127,20 +149,20 @@ func TestAdminHooks(t *testing.T) {
 				return k.Key.ID, "/v1/tenants/" + tid + "/virtual-keys/" + k.Key.ID + "/revoke"
 			}, func(id string) int {
 				return count(`SELECT count(*) FROM pandokos.virtual_key WHERE key_id = $1 AND revoked_at IS NULL`, id)
-			}, "virtual_key"},
+			}, `SELECT count(*) FROM pandokos.virtual_key WHERE key_id = $1 AND revoked_at IS NULL`, "virtual_key"},
 			{"a deleted mapping", "subject_mapping_deleted", func() (string, string) {
 				iss := w.api.SeedTokenIssuer(t, tid)
 				m := w.api.SeedSubjectMapping(t, tid, iss, w.sa.ID)
 				return m, "/v1/tenants/" + tid + "/subject-mappings/" + m
 			}, func(id string) int {
 				return count(`SELECT count(*) FROM pandokos.subject_mapping WHERE id = $1::uuid`, id)
-			}, "subject_mapping"},
+			}, `SELECT count(*) FROM pandokos.subject_mapping WHERE id = $1::uuid`, "subject_mapping"},
 			{"a deleted token issuer", "token_issuer_deleted", func() (string, string) {
 				iss := w.api.SeedTokenIssuer(t, tid)
 				return iss, "/v1/tenants/" + tid + "/token-issuers/" + iss
 			}, func(id string) int {
 				return count(`SELECT count(*) FROM pandokos.trusted_issuer WHERE id = $1::uuid`, id)
-			}, "token_issuer"},
+			}, `SELECT count(*) FROM pandokos.trusted_issuer WHERE id = $1::uuid`, "token_issuer"},
 		} {
 			t.Run(c.name, func(t *testing.T) {
 				do := func(path string) *apitest.Response {
@@ -149,12 +171,46 @@ func TestAdminHooks(t *testing.T) {
 					}
 					return w.api.Do(t, "DELETE", path, w.adminKey, nil, nil)
 				}
+				// SubjectRemoving fails: the subject stays, SubjectRemoved does not run, nothing is audited.
+				h.reset()
+				rid, rpath := c.subject()
+				h.reset()
+				h.failRemoving = true
+				seen := seenIDs(t, w.api)
+				if r := do(rpath); r.Status < 400 {
+					t.Fatalf("the removing hook failed and the response is %d", r.Status)
+				}
+				if c.gone(rid) == 0 {
+					t.Fatal("the subject was removed although SubjectRemoving failed")
+				}
+				if h.removing != 1 || len(h.removed) != 0 {
+					t.Fatalf("SubjectRemoving ran %d times and SubjectRemoved %+v, want once and never", h.removing, h.removed)
+				}
+				if rows := newRows(t, w.api, seen); len(rows) != 0 {
+					t.Fatalf("a refused removal wrote %+v", rows)
+				}
+				// SubjectRemoving runs once, before the subject is changed: in its own transaction the subject is still there.
+				h.reset()
+				var inPlace int
+				h.whenRemoving = func(ctx context.Context, tx store.Tx) error {
+					return tx.QueryRow(ctx, c.present, rid).Scan(&inPlace)
+				}
+				if r := do(rpath); r.Status != 200 {
+					t.Fatalf("status %d\n%s", r.Status, r.Body)
+				}
+				if h.removing != 1 || inPlace != 1 {
+					t.Fatalf("SubjectRemoving ran %d times and saw %d subjects, want once and the subject in place", h.removing, inPlace)
+				}
+				if c.gone(rid) != 0 {
+					t.Fatal("the subject is still there after the removal")
+				}
+
 				// The hook fails: the subject stays, nothing is audited.
 				h.reset() // before the subject: a key made here is checked by the hooks too
 				id, path := c.subject()
 				h.reset()
 				h.failGone = true
-				seen := seenIDs(t, w.api)
+				seen = seenIDs(t, w.api)
 				if r := do(path); r.Status < 400 {
 					t.Fatalf("the hook failed and the response is %d", r.Status)
 				}

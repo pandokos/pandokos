@@ -103,7 +103,7 @@ func TestEventsOffTheRequestPath(t *testing.T) {
 		}
 	}
 	// Only migration 0017 creates the triggers and functions that write the logs.
-	for _, f := range sqlFilesIn(t, "internal/kernel/store/migrations/sql") {
+	for _, f := range migrationSQLFiles(t) {
 		base := filepath.Base(f)
 		if strings.HasPrefix(base, "0017_") {
 			continue
@@ -112,15 +112,6 @@ func TestEventsOffTheRequestPath(t *testing.T) {
 			t.Errorf("%s writes the log of events (%q): only migration 0017 does", base, strings.Join(strings.Fields(m), " "))
 		}
 	}
-}
-
-func sqlFilesIn(t *testing.T, dir string) []string {
-	t.Helper()
-	files, err := filepath.Glob(filepath.Join(root(t), dir, "*.sql"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return files
 }
 
 // TestEventReference is T-R82: the types of the table check of migration 0017, of the schema
