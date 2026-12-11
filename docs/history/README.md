@@ -14,3 +14,4 @@ change afterwards.
 | 5 — Limits and budgets | v0.2 | 2026-11-19 | [epic-05-limits-and-budgets](epic-05-limits-and-budgets/README.md) |
 | 6 — Observability, reports and lifecycle | v0.2 (6.1–6.3), v0.3 (6.4) | 2026-11-23 | [epic-06-observability-reports-lifecycle](epic-06-observability-reports-lifecycle/README.md) |
 | 12 — Operability | v0.3 | 2026-11-25 | [epic-12-operability](epic-12-operability/README.md) |
+| 14 — Kernel boundary | v0.5 | 2026-12-11 | [epic-14-kernel-boundary](epic-14-kernel-boundary/README.md) |

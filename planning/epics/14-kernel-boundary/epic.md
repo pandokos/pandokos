@@ -1,7 +1,7 @@
 ---
 id: EPIC-14
 title: Kernel boundary
-status: in-progress
+status: done
 release: v0.5
 depends_on: [EPIC-8]
 ---
