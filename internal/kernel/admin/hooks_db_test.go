@@ -1,5 +1,3 @@
-//go:build contract
-
 package admin_test
 
 import (
@@ -128,7 +126,7 @@ func TestAdminHooks(t *testing.T) {
 				k := decodeInto[adminapi.VirtualKeyCreated](t, newKey(map[string]any{}), 201)
 				return k.Key.ID, "/v1/tenants/" + tid + "/virtual-keys/" + k.Key.ID + "/revoke"
 			}, func(id string) int {
-				return count(`SELECT count(*) FROM pandokos.virtual_key WHERE key_id = (SELECT key_id FROM pandokos.virtual_key WHERE id = $1::uuid) AND revoked_at IS NULL`, id)
+				return count(`SELECT count(*) FROM pandokos.virtual_key WHERE key_id = $1 AND revoked_at IS NULL`, id)
 			}, "virtual_key"},
 			{"a deleted mapping", "subject_mapping_deleted", func() (string, string) {
 				iss := w.api.SeedTokenIssuer(t, tid)
@@ -141,7 +139,7 @@ func TestAdminHooks(t *testing.T) {
 				iss := w.api.SeedTokenIssuer(t, tid)
 				return iss, "/v1/tenants/" + tid + "/token-issuers/" + iss
 			}, func(id string) int {
-				return count(`SELECT count(*) FROM pandokos.token_issuer WHERE id = $1::uuid`, id)
+				return count(`SELECT count(*) FROM pandokos.trusted_issuer WHERE id = $1::uuid`, id)
 			}, "token_issuer"},
 		} {
 			t.Run(c.name, func(t *testing.T) {
@@ -152,6 +150,7 @@ func TestAdminHooks(t *testing.T) {
 					return w.api.Do(t, "DELETE", path, w.adminKey, nil, nil)
 				}
 				// The hook fails: the subject stays, nothing is audited.
+				h.reset() // before the subject: a key made here is checked by the hooks too
 				id, path := c.subject()
 				h.reset()
 				h.failGone = true

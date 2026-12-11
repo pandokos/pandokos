@@ -50,6 +50,7 @@ packages:
     - internal/modules/llmgateway/family/openai
     - internal/modules/llmgateway/family/sse
     - internal/modules/llmgateway/gateway
+    - internal/modules/llmgateway/gwadmin
     - internal/modules/llmgateway/ledger
     - internal/modules/llmgateway/limits
     - internal/modules/llmgateway/limitsadapter
@@ -154,20 +155,4 @@ mixed:
     holds: the statements on llm-gateway tables in inventory.go
 
 # Imports that break the rule of ADR 0088 today. The list only shrinks; 14.3 empties it.
-exceptions:
-  - from: internal/kernel/admin
-    to: internal/modules/llmgateway/catalog
-    until: "14.3"
-    reason: the handlers of the catalogue, credentials, exports, usage and reports call it; they move to llm-gateway when admin is split
-  - from: internal/kernel/admin
-    to: internal/modules/llmgateway/limits
-    until: "14.3"
-    reason: the handlers of limits, the active currency, the time zone, the capability check and reports use it; they move to llm-gateway when admin is split
-  - from: internal/kernel/admin
-    to: internal/modules/llmgateway/pricing
-    until: "14.3"
-    reason: the handlers of prices, tenant price lists, budget currencies, platform limits, model access, capability and reports use it; they move to llm-gateway when admin is split
-  - from: internal/kernel/admin
-    to: internal/modules/llmgateway/credentials
-    until: "14.3"
-    reason: the credential handlers call the validator against the provider; they move to llm-gateway when admin is split
+exceptions: []

@@ -22,7 +22,7 @@ func eventExportLimit(n int) (int, error) {
 	case n == 0:
 		return defaultEventExport, nil
 	case n < 1 || n > 10000:
-		return 0, invalid("limit", "must be between 1 and 10000")
+		return 0, Invalid("limit", "must be between 1 and 10000")
 	}
 	return n, nil
 }
@@ -31,7 +31,7 @@ func eventExportLimit(n int) (int, error) {
 // CloudEvents document per line (section 5.10). A consumer keeps the sequence of the last line and
 // asks again with it.
 func (s *server) ExportEvents(ctx context.Context, in adminapi.ExportEventsInput) (*adminapi.Stream, error) {
-	tid, err := tenantID(in.Tenant)
+	tid, err := TenantID(in.Tenant)
 	if err != nil {
 		return nil, err
 	}
@@ -40,18 +40,18 @@ func (s *server) ExportEvents(ctx context.Context, in adminapi.ExportEventsInput
 		return nil, err
 	}
 	if in.After < 0 {
-		return nil, invalid("after", "must be at least 0")
+		return nil, Invalid("after", "must be at least 0")
 	}
 	types := make([]string, 0, len(in.Type))
 	for _, t := range in.Type {
 		if !t.Valid() {
-			return nil, invalid("type", "must name types of the tenant's events")
+			return nil, Invalid("type", "must name types of the tenant's events")
 		}
 		types = append(types, string(t))
 	}
 	after, remaining := int64(in.After), limit
 	page := func(ctx context.Context, buf *bytes.Buffer, _ bool) (bool, error) {
-		size := min(exportPage, remaining)
+		size := min(ExportPage, remaining)
 		var rows []queries.ListOutboxEventsAfterRow
 		var ref string
 		err := s.db.WithTenant(ctx, tid, func(ctx context.Context, tx store.Tx) error {
@@ -78,8 +78,8 @@ func (s *server) ExportEvents(ctx context.Context, in adminapi.ExportEventsInput
 		remaining -= len(rows)
 		return len(rows) == size && remaining > 0, nil
 	}
-	name := "events-" + in.Tenant + "-" + fileStamp(s.now()) + ".ndjson"
-	return s.stream(exportEvent, "application/x-ndjson", name, stateOf(ctx), page), nil
+	name := "events-" + in.Tenant + "-" + FileStamp(s.now()) + ".ndjson"
+	return s.Stream(exportEvent, "application/x-ndjson", name, RequestID(ctx), page), nil
 }
 
 // ExportPlatformEvents is ExportEvents over the platform's log: the deletions of tenants and the
@@ -91,18 +91,18 @@ func (s *server) ExportPlatformEvents(ctx context.Context, in adminapi.ExportPla
 		return nil, err
 	}
 	if in.After < 0 {
-		return nil, invalid("after", "must be at least 0")
+		return nil, Invalid("after", "must be at least 0")
 	}
 	types := make([]string, 0, len(in.Type))
 	for _, t := range in.Type {
 		if !t.Valid() {
-			return nil, invalid("type", "must name types of the platform's events")
+			return nil, Invalid("type", "must name types of the platform's events")
 		}
 		types = append(types, string(t))
 	}
 	after, remaining := int64(in.After), limit
 	page := func(ctx context.Context, buf *bytes.Buffer, _ bool) (bool, error) {
-		size := min(exportPage, remaining)
+		size := min(ExportPage, remaining)
 		var rows []queries.ListPlatformOutboxEventsAfterRow
 		err := s.db.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
 			var err error
@@ -129,10 +129,10 @@ func (s *server) ExportPlatformEvents(ctx context.Context, in adminapi.ExportPla
 		remaining -= len(rows)
 		return len(rows) == size && remaining > 0, nil
 	}
-	return s.stream(exportPlatformEvent, "application/x-ndjson", "platform-events-"+fileStamp(s.now())+".ndjson", stateOf(ctx), page), nil
+	return s.Stream(exportPlatformEvent, "application/x-ndjson", "platform-events-"+FileStamp(s.now())+".ndjson", RequestID(ctx), page), nil
 }
 
-// pageSize converts a page size, at most exportPage, to the statement's type.
+// pageSize converts a page size, at most ExportPage, to the statement's type.
 func pageSize(n int) int32 {
 	if n < 0 {
 		return 0

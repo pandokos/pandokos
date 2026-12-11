@@ -17,9 +17,9 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 )
 
-// principalOf returns the principal of the request. The router cannot call a handler without the
+// PrincipalOf returns the principal of the request. The router cannot call a handler without the
 // Before hook, so a missing principal is a programming error.
-func principalOf(ctx context.Context) authz.Principal {
+func PrincipalOf(ctx context.Context) authz.Principal {
 	p, ok := authz.FromContext(ctx)
 	if !ok {
 		panic("admin: a handler was called without a principal")
@@ -27,10 +27,11 @@ func principalOf(ctx context.Context) authz.Principal {
 	return p
 }
 
-func tenantID(s string) (tenant.ID, error) {
+// TenantID parses a tenant ID of a path, or returns the not-found error of the API.
+func TenantID(s string) (tenant.ID, error) {
 	id, err := tenant.ParseID(s)
 	if err != nil {
-		return tenant.ID{}, errNotFound
+		return tenant.ID{}, ErrNotFound
 	}
 	return id, nil
 }
@@ -38,10 +39,10 @@ func tenantID(s string) (tenant.ID, error) {
 // GetMe is built from the principal; for a key it reads nothing, for a user it reads the user's
 // tenants and its roles in each (section 5.3).
 func (s *server) GetMe(ctx context.Context, _ adminapi.GetMeInput) (*adminapi.Me, error) {
-	p := principalOf(ctx)
+	p := PrincipalOf(ctx)
 	m := &adminapi.Me{
 		PrincipalType: adminapi.PrincipalType(p.Kind), ID: p.ID, Name: p.Name, KeyID: p.KeyID, Bootstrap: p.Bootstrap,
-		Roles: nonNil(append([]string(nil), p.Roles...)), Permissions: nonNil(p.Effective()),
+		Roles: NonNil(append([]string(nil), p.Roles...)), Permissions: NonNil(p.Effective()),
 	}
 	if p.Kind == authz.KindServiceAccount {
 		m.Tenant = &adminapi.TenantRef{ID: p.TenantID.String(), Name: p.TenantName, State: adminapi.TenantState(p.TenantState)}
@@ -77,7 +78,7 @@ func (s *server) GetMe(ctx context.Context, _ adminapi.GetMeInput) (*adminapi.Me
 			return nil, err
 		}
 		mp, err := s.memberPrincipal(ctx, *st.user, *st.session, tid)
-		if errors.Is(err, errNotFound) {
+		if errors.Is(err, ErrNotFound) {
 			continue // removed since the first read
 		}
 		if err != nil {
@@ -85,9 +86,9 @@ func (s *server) GetMe(ctx context.Context, _ adminapi.GetMeInput) (*adminapi.Me
 		}
 		m.Memberships = append(m.Memberships, adminapi.Membership{
 			Tenant: adminapi.TenantRef{ID: tid.String(), Name: mp.TenantName, State: adminapi.TenantState(mp.TenantState)},
-			Roles:  nonNil(mp.Roles),
+			Roles:  NonNil(mp.Roles),
 			// What the hook enforces in this tenant: both are built by memberPrincipal.
-			Permissions: nonNil(mp.Effective()),
+			Permissions: NonNil(mp.Effective()),
 		})
 	}
 	sort.Slice(m.Memberships, func(i, j int) bool { return m.Memberships[i].Tenant.Name < m.Memberships[j].Tenant.Name })
@@ -127,7 +128,7 @@ func (s *server) openSupportActions(ctx context.Context, p authz.Principal) ([]a
 	for _, r := range rows {
 		out = append(out, adminapi.SupportGrant{
 			ID: r.ID, Tenant: adminapi.TenantRef{ID: r.TenantID, Name: r.TenantName, State: adminapi.TenantState(r.TenantState)},
-			Permissions: nonNil(r.Permissions), ExpiresAt: r.ExpiresAt.UTC(),
+			Permissions: NonNil(r.Permissions), ExpiresAt: r.ExpiresAt.UTC(),
 		})
 	}
 	return out, nil

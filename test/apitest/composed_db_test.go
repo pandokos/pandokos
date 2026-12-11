@@ -1,5 +1,3 @@
-//go:build contract
-
 package apitest_test
 
 import (
@@ -25,14 +23,31 @@ func TestComposedHandler(t *testing.T) {
 
 	t.Run("every operation has a route", func(t *testing.T) {
 		tn, _ := a.Tenant(t, "composed")
+		// Every parameter of a path is set to a value of its pattern: a malformed one is the same as an unknown
+		// resource (404), whatever the path routes to.
+		candidates := []string{"01a26585-fb92-7b66-88b4-da6927b72534", "tabcdefghijklmnop", "pabcdefghijklmnop", "a-name"}
 		for _, op := range adminapi.Operations {
 			if op.Public {
 				continue
 			}
 			call := apitest.CallFor(t, op, apitest.Params{Tenant: tn.ID})
-			r := a.Do(t, call.Method, call.Path, "", nil, nil)
+			path := op.Path
+			for _, pp := range op.PathParams {
+				v := ""
+				for _, c := range candidates {
+					if pp.Pattern.MatchString(c) {
+						v = c
+						break
+					}
+				}
+				if v == "" {
+					t.Fatalf("%s: no candidate value for {%s} (%s)", op.ID, pp.Name, pp.Pattern)
+				}
+				path = strings.ReplaceAll(path, "{"+pp.Name+"}", v)
+			}
+			r := a.Do(t, call.Method, path, "", nil, nil)
 			if r.Status != http.StatusUnauthorized {
-				t.Errorf("%s %s (%s, owner %s): status %d, want 401 from a matched operation", call.Method, call.Path, op.ID, op.Owner, r.Status)
+				t.Errorf("%s %s (%s, owner %s): status %d, want 401 from a matched operation", call.Method, path, op.ID, op.Owner, r.Status)
 			}
 		}
 	})

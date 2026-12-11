@@ -49,7 +49,7 @@ func (s *server) resolveRoles(ctx context.Context, q *queries.Queries, names []s
 	return out, nil
 }
 
-var errRoleNotAssignable = invalid("roles", "must name built-in tenant roles or active custom roles of the tenant")
+var errRoleNotAssignable = Invalid("roles", "must name built-in tenant roles or active custom roles of the tenant")
 
 // guardGrant is the rule against escalation (sprint 4.3, section 5.4): nobody gives, or takes over,
 // a permission they do not hold. Every set must be grantable by p; a refusal is logged with the

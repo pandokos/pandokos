@@ -330,8 +330,9 @@ func TestNoDeadLinterRule(t *testing.T) {
 		return r
 	}
 
-	if got := stringList(rule("kernel-never-imports-a-module")["files"]); !listHas(got, "!**/internal/kernel/admin/**") {
-		t.Errorf("kernel-never-imports-a-module: files = %v, want the exclusion !**/internal/kernel/admin/**", got)
+	// The four known exceptions of internal/kernel/admin ended with the split of part C4: the rule has no exclusion.
+	if got := stringList(rule("kernel-never-imports-a-module")["files"]); listHas(got, "!**/internal/kernel/admin/**") {
+		t.Errorf("kernel-never-imports-a-module: files = %v, want no exclusion of internal/kernel/admin: its exceptions are gone", got)
 	}
 
 	enc := rule("encryption-only-in-vault")

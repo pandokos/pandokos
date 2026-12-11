@@ -270,7 +270,6 @@ linters:
           list-mode: lax
           files:
             - "**/internal/kernel/**"
-            - "!**/internal/kernel/admin/**" # the four known exceptions of ADR 0088, until 14.3
             - "!$test"
           deny:
             - pkg: github.com/pandokos/pandokos/internal/modules

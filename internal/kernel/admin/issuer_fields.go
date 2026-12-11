@@ -54,31 +54,31 @@ func checkURL(field, v string, query bool, max int) error {
 		bad = err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Fragment != "" || u.Opaque != ""
 	}
 	if bad {
-		return invalid(field, msg)
+		return Invalid(field, msg)
 	}
 	return nil
 }
 
 func checkClaimName(field, v string) error {
 	if !claimNameRE.MatchString(v) || reservedClaims[v] {
-		return invalid(field, "must be a claim name of 1 to 64 characters of letters, digits and _ . : / -, other than iss, aud, exp, nbf and iat")
+		return Invalid(field, "must be a claim name of 1 to 64 characters of letters, digits and _ . : / -, other than iss, aud, exp, nbf and iat")
 	}
 	return nil
 }
 
 func checkClaims(claims map[string]string) error {
 	if len(claims) > 16 {
-		return invalid("required_claims", "must have at most 16 members")
+		return Invalid("required_claims", "must have at most 16 members")
 	}
 	for name, value := range claims {
 		if !claimNameRE.MatchString(name) || reservedClaims[name] {
-			return invalid("required_claims", "must name claims of 1 to 64 characters of letters, digits and _ . : / -, other than iss, aud, exp, nbf and iat")
+			return Invalid("required_claims", "must name claims of 1 to 64 characters of letters, digits and _ . : / -, other than iss, aud, exp, nbf and iat")
 		}
 		if hasControl(value) {
-			return invalid("required_claims", "must not contain control characters in a claim value")
+			return Invalid("required_claims", "must not contain control characters in a claim value")
 		}
 		if value == "" || len([]rune(value)) > 255 {
-			return invalid("required_claims", "must map each claim to a string of 1 to 255 characters")
+			return Invalid("required_claims", "must map each claim to a string of 1 to 255 characters")
 		}
 	}
 	return nil
@@ -133,30 +133,30 @@ func patchOfPlatform(b adminapi.PlatformIssuerUpdate) issuerPatch {
 func authorityError(err error) error {
 	var ae *authn.AuthorityError
 	if !errors.As(err, &ae) {
-		return invalid("client_certificate_authorities", "must be a PEM bundle of certificates and nothing else")
+		return Invalid("client_certificate_authorities", "must be a PEM bundle of certificates and nothing else")
 	}
 	const field = "client_certificate_authorities"
 	switch ae.Rule {
 	case authn.RuleCount:
-		return invalid(field, "must hold at most 8 certificates")
+		return Invalid(field, "must hold at most 8 certificates")
 	case authn.RuleParse:
-		return invalid(field, fmt.Sprintf("certificate %d does not parse", ae.Index))
+		return Invalid(field, fmt.Sprintf("certificate %d does not parse", ae.Index))
 	case authn.RuleAuthority:
-		return invalid(field, fmt.Sprintf("certificate %d is not a certificate authority", ae.Index))
+		return Invalid(field, fmt.Sprintf("certificate %d is not a certificate authority", ae.Index))
 	case authn.RuleKey:
-		return invalid(field, fmt.Sprintf("certificate %d has a key that is not accepted", ae.Index))
+		return Invalid(field, fmt.Sprintf("certificate %d has a key that is not accepted", ae.Index))
 	case authn.RuleExpired:
-		return invalid(field, fmt.Sprintf("certificate %d has expired", ae.Index))
+		return Invalid(field, fmt.Sprintf("certificate %d has expired", ae.Index))
 	case authn.RuleDuplicate:
-		return invalid(field, fmt.Sprintf("certificate %d is a duplicate", ae.Index))
+		return Invalid(field, fmt.Sprintf("certificate %d is a duplicate", ae.Index))
 	}
-	return invalid(field, "must be a PEM bundle of certificates and nothing else")
+	return Invalid(field, "must be a PEM bundle of certificates and nothing else")
 }
 
 // bindingRule is the rule of the flag on the row as it will be: it needs an authority.
 func bindingRule(require bool, authorities string) error {
 	if require && authorities == "" {
-		return invalid("require_certificate_binding", "needs at least one client certificate authority")
+		return Invalid("require_certificate_binding", "needs at least one client certificate authority")
 	}
 	return nil
 }
@@ -198,7 +198,7 @@ func (p *issuerPatch) validate() error {
 		p.Authorities = &canon
 	}
 	if p.Description != nil && hasControl(*p.Description) {
-		return invalid("description", "must not contain control characters")
+		return Invalid("description", "must not contain control characters")
 	}
 	if p.Issuer != nil {
 		if err := checkURL("issuer", *p.Issuer, false, maxIssuerBytes); err != nil {
@@ -211,7 +211,7 @@ func (p *issuerPatch) validate() error {
 		}
 	}
 	if p.Audience != nil && (hasControl(*p.Audience) || *p.Audience == "") {
-		return invalid("audience", "must be 1 to 255 characters without control characters")
+		return Invalid("audience", "must be 1 to 255 characters without control characters")
 	}
 	if p.SubjectClaim != nil {
 		if err := checkClaimName("subject_claim", *p.SubjectClaim); err != nil {
@@ -224,7 +224,7 @@ func (p *issuerPatch) validate() error {
 		}
 	}
 	if p.Algorithms != nil && len(*p.Algorithms) == 0 {
-		return invalid("algorithms", "must have at least 1 items")
+		return Invalid("algorithms", "must have at least 1 items")
 	}
 	if p.RequiredClaims != nil {
 		if err := checkClaims(*p.RequiredClaims); err != nil {
@@ -391,23 +391,23 @@ func mapIssuerError(err error) error {
 		switch name {
 		case "trusted_issuer_name_key", "platform_issuer_name_key", "issuer_directory_pkey", "subject_mapping_trusted_key",
 			"subject_mapping_platform_key", "platform_issuer_tenant_claim_value_key":
-			return errConflict
+			return ErrConflict
 		}
 	case "check":
 		for _, prefix := range []string{"trusted_issuer_", "platform_issuer_"} {
 			if rest, found := strings.CutPrefix(name, prefix); found {
 				if field, known := issuerConstraintFields[rest]; known {
-					return invalid(field, "is not accepted")
+					return Invalid(field, "is not accepted")
 				}
 			}
 		}
 		switch name {
 		case "platform_issuer_tenant_claim_value_format":
-			return invalid("claim_value", "is not accepted")
+			return Invalid("claim_value", "is not accepted")
 		case "subject_mapping_subject_format":
-			return invalid("subject", "is not accepted")
+			return Invalid("subject", "is not accepted")
 		case "subject_mapping_description_length":
-			return invalid("description", "is not accepted")
+			return Invalid("description", "is not accepted")
 		}
 	}
 	return err

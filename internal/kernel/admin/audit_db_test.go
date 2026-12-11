@@ -1017,7 +1017,7 @@ func TestCorrelation(t *testing.T) {
 func TestAuthenticationFailuresAreAudited(t *testing.T) {
 	t.Parallel()
 	now := time.Now()
-	freeze := func(o *admin.Options) { o.Now = func() time.Time { return now } }
+	freeze := apitest.WithBase(func(o *admin.BaseOptions) { o.Now = func() time.Time { return now } })
 	t.Run("one row per kind of failure", func(t *testing.T) {
 		f := newFixtures(t, freeze)
 		api := f.w.api

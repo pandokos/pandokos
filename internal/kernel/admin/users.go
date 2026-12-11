@@ -63,11 +63,11 @@ func mapPeopleConstraint(err error) error {
 	}
 	switch {
 	case kind == "unique" && (name == "local_account_username_key" || name == "user_identity_subject_key" || name == "membership_user_key"):
-		return errConflict
+		return ErrConflict
 	case kind == "check" && name == "app_user_display_name_format":
-		return invalid("display_name", "must have at most 200 characters and no control character")
+		return Invalid("display_name", "must have at most 200 characters and no control character")
 	case kind == "check" && name == "app_user_email_format":
-		return invalid("email", "must have at most 254 characters, no space and no control character")
+		return Invalid("email", "must have at most 254 characters, no space and no control character")
 	}
 	return err
 }
@@ -77,7 +77,7 @@ func mapPeopleConstraint(err error) error {
 func checkPlatformRoles(field string, roles []string) error {
 	for _, r := range roles {
 		if def, ok := authz.RoleByName(r); !ok || def.Scope != authz.ScopePlatform || !def.Members {
-			return invalid(field, "must name platform roles that users can hold")
+			return Invalid(field, "must name platform roles that users can hold")
 		}
 	}
 	return nil
@@ -107,14 +107,14 @@ func (s *server) platformUser(ctx context.Context, id string, fn func(ctx contex
 	return s.db.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
 		q := queries.New(tx)
 		lock, err := q.LockUser(ctx, id)
-		if isNoRowsErr(err) {
-			return errNotFound
+		if IsNoRowsErr(err) {
+			return ErrNotFound
 		}
 		if err != nil {
 			return err
 		}
 		if lock.TenantID != nil {
-			return errNotFound
+			return ErrNotFound
 		}
 		cur, err := q.GetUser(ctx, id)
 		if err != nil {
@@ -159,16 +159,16 @@ func (s *server) ListUsers(ctx context.Context, in adminapi.ListUsersInput) (*ad
 	if sortBy == "" {
 		sortBy = "created_at"
 	}
-	after, name, id, err := decodeCursor(in.Cursor, sortBy)
+	after, name, id, err := DecodeCursor(in.Cursor, sortBy)
 	if err != nil {
 		return nil, err
 	}
-	limit, ask := limitOf(in.Limit)
+	limit, ask := LimitOf(in.Limit)
 	var rows []queries.ListUsersRow
 	err = s.db.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
 		var err error
 		rows, err = queries.New(tx).ListUsers(ctx, queries.ListUsersParams{
-			State: string(in.State), Username: in.Username, After: after, Sort: sortBy, AfterID: afterID(after, id), AfterUsername: name, PageSize: ask,
+			State: string(in.State), Username: in.Username, After: after, Sort: sortBy, AfterID: AfterID(after, id), AfterUsername: name, PageSize: ask,
 		})
 		return err
 	})
@@ -178,7 +178,7 @@ func (s *server) ListUsers(ctx context.Context, in adminapi.ListUsersInput) (*ad
 	out := &adminapi.UserList{Items: []adminapi.User{}}
 	if len(rows) > limit {
 		last := rows[limit-1]
-		out.NextCursor = encodeCursor(sortBy, last.Username, last.ID)
+		out.NextCursor = EncodeCursor(sortBy, last.Username, last.ID)
 		rows = rows[:limit]
 	}
 	var names []string
@@ -203,8 +203,8 @@ func (s *server) GetUser(ctx context.Context, in adminapi.GetUserInput) (*admina
 		tenantID = row.TenantID
 		return err
 	})
-	if isNoRowsErr(err) || (err == nil && tenantID != nil) {
-		return nil, errNotFound
+	if IsNoRowsErr(err) || (err == nil && tenantID != nil) {
+		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, err
@@ -215,7 +215,7 @@ func (s *server) GetUser(ctx context.Context, in adminapi.GetUserInput) (*admina
 // CreateUser creates a user that the platform manages, with its roles.
 func (s *server) CreateUser(ctx context.Context, in adminapi.CreateUserInput) (*adminapi.UserCreated, error) {
 	b := in.Body
-	p := principalOf(ctx)
+	p := PrincipalOf(ctx)
 	st := stateOf(ctx)
 	if err := checkPlatformRoles("platform_roles", b.PlatformRoles); err != nil {
 		return nil, err
@@ -225,13 +225,13 @@ func (s *server) CreateUser(ctx context.Context, in adminapi.CreateUserInput) (*
 	switch b.SignIn {
 	case adminapi.SignInMethodLocal:
 		if b.Username == "" {
-			return nil, invalid("username", "is required for a local user")
+			return nil, Invalid("username", "is required for a local user")
 		}
 		if b.Subject != "" {
-			return nil, invalid("subject", "is for a user of the identity provider")
+			return nil, Invalid("subject", "is for a user of the identity provider")
 		}
 		if !s.authOpts.LocalEnabled {
-			return nil, invalidState("sign_in", "local accounts are switched off")
+			return nil, InvalidState("sign_in", "local accounts are switched off")
 		}
 		var err error
 		if gen, err = s.accounts.Generate(ctx); err != nil {
@@ -239,16 +239,16 @@ func (s *server) CreateUser(ctx context.Context, in adminapi.CreateUserInput) (*
 		}
 	default:
 		if b.Subject == "" {
-			return nil, invalid("subject", "is required for a user of the identity provider")
+			return nil, Invalid("subject", "is required for a user of the identity provider")
 		}
 		if b.Username != "" {
-			return nil, invalid("username", "is for a local user")
+			return nil, Invalid("username", "is for a local user")
 		}
 		if !reSubject.MatchString(b.Subject) {
-			return nil, invalid("subject", "must have 1 to 255 characters and no control character")
+			return nil, Invalid("subject", "must have 1 to 255 characters and no control character")
 		}
 		if s.oidc == nil {
-			return nil, invalidState("sign_in", "the identity provider is not configured")
+			return nil, InvalidState("sign_in", "the identity provider is not configured")
 		}
 		issuer = s.oidc.Issuer()
 	}
@@ -301,9 +301,9 @@ func (s *server) CreateUser(ctx context.Context, in adminapi.CreateUserInput) (*
 func (s *server) UpdateUser(ctx context.Context, in adminapi.UpdateUserInput) (*adminapi.User, error) {
 	b := in.Body
 	if !b.DisplayName.Set && !b.Email.Set && !b.PlatformRoles.Set {
-		return nil, invalid("body", "must change at least one member")
+		return nil, Invalid("body", "must change at least one member")
 	}
-	p := principalOf(ctx)
+	p := PrincipalOf(ctx)
 	st := stateOf(ctx)
 	if err := checkPlatformRoles("platform_roles", b.PlatformRoles.Value); err != nil {
 		return nil, err
@@ -313,11 +313,11 @@ func (s *server) UpdateUser(ctx context.Context, in adminapi.UpdateUserInput) (*
 		detail := map[string]any{}
 		if b.DisplayName.Set && b.DisplayName.Value != cur.DisplayName {
 			par.SetDisplayName, par.DisplayName = true, b.DisplayName.Value
-			detail["display_name"] = change(cur.DisplayName, b.DisplayName.Value)
+			detail["display_name"] = Change(cur.DisplayName, b.DisplayName.Value)
 		}
 		if b.Email.Set && b.Email.Value != cur.Email {
 			par.SetEmail, par.Email = true, b.Email.Value
-			detail["email"] = change(cur.Email, b.Email.Value)
+			detail["email"] = Change(cur.Email, b.Email.Value)
 		}
 		var added, removed []string
 		if b.PlatformRoles.Set {
@@ -328,7 +328,7 @@ func (s *server) UpdateUser(ctx context.Context, in adminapi.UpdateUserInput) (*
 				return err
 			}
 			if p.Kind == authz.KindUser && p.ID == cur.ID && len(want) == 0 && len(have) > 0 {
-				return invalidState("platform_roles", "a user cannot remove its own last platform role")
+				return InvalidState("platform_roles", "a user cannot remove its own last platform role")
 			}
 		}
 		if par.SetDisplayName || par.SetEmail {
@@ -380,11 +380,11 @@ func difference(a, b []string) []string {
 
 // setUserState disables or enables a user; disabling also ends its sessions. Repeating either changes nothing.
 func (s *server) setUserState(ctx context.Context, id, reason, to, action string) (*adminapi.User, error) {
-	p := principalOf(ctx)
+	p := PrincipalOf(ctx)
 	st := stateOf(ctx)
 	err := s.platformUser(ctx, id, func(ctx context.Context, tx store.Tx, q *queries.Queries, cur queries.GetUserRow) error {
 		if to == "disabled" && p.Kind == authz.KindUser && p.ID == cur.ID {
-			return invalidState("user", "a user cannot disable itself")
+			return InvalidState("user", "a user cannot disable itself")
 		}
 		if cur.State == to {
 			return nil
@@ -417,7 +417,7 @@ func (s *server) EnableUser(ctx context.Context, in adminapi.EnableUserInput) (*
 
 // ResetUserPassword gives a local user a generated password that must be changed.
 func (s *server) ResetUserPassword(ctx context.Context, in adminapi.ResetUserPasswordInput) (*adminapi.PasswordReset, error) {
-	p := principalOf(ctx)
+	p := PrincipalOf(ctx)
 	st := stateOf(ctx)
 	var out adminapi.PasswordReset
 	g, err := s.accounts.Generate(ctx) // hashed before the transaction, which holds the lock of the user
@@ -434,7 +434,7 @@ func (s *server) ResetUserPassword(ctx context.Context, in adminapi.ResetUserPas
 		}
 		pw, expires, err := s.accounts.ResetPassword(ctx, tx, cur.ID, g)
 		if errors.Is(err, account.ErrNotLocal) {
-			return invalidState("user", "has no password")
+			return InvalidState("user", "has no password")
 		}
 		if err != nil {
 			return err
@@ -471,7 +471,7 @@ func (s *server) guardMemberships(ctx context.Context, tx store.Tx, q *queries.Q
 			grant, err = q.GetMemberGrant(ctx, userID)
 			return err
 		})
-		if isNoRowsErr(err) {
+		if IsNoRowsErr(err) {
 			continue // no membership of this tenant after all
 		}
 		if err != nil {
@@ -487,7 +487,7 @@ func (s *server) guardMemberships(ctx context.Context, tx store.Tx, q *queries.Q
 
 // RevokeUserSessions ends every session of a user.
 func (s *server) RevokeUserSessions(ctx context.Context, in adminapi.RevokeUserSessionsInput) (*adminapi.SessionsRevoked, error) {
-	p := principalOf(ctx)
+	p := PrincipalOf(ctx)
 	st := stateOf(ctx)
 	var n int64
 	err := s.platformUser(ctx, in.User, func(ctx context.Context, tx store.Tx, q *queries.Queries, cur queries.GetUserRow) error {
@@ -505,11 +505,11 @@ func (s *server) RevokeUserSessions(ctx context.Context, in adminapi.RevokeUserS
 
 // UnlockUser removes the lock and the failure count of a local user's account.
 func (s *server) UnlockUser(ctx context.Context, in adminapi.UnlockUserInput) (*adminapi.User, error) {
-	p := principalOf(ctx)
+	p := PrincipalOf(ctx)
 	st := stateOf(ctx)
 	err := s.platformUser(ctx, in.User, func(ctx context.Context, tx store.Tx, _ *queries.Queries, cur queries.GetUserRow) error {
 		if cur.SignIn != "local" {
-			return invalidState("user", "has no password")
+			return InvalidState("user", "has no password")
 		}
 		if err := s.accounts.Unlock(ctx, tx, cur.Username); err != nil {
 			return err

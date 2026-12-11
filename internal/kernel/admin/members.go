@@ -27,8 +27,8 @@ func (s *server) memberResult(ctx context.Context, tid tenant.ID, userID string)
 		row, err = queries.New(tx).GetMember(ctx, userID)
 		return err
 	})
-	if isNoRowsErr(err) {
-		return nil, errNotFound
+	if IsNoRowsErr(err) {
+		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, err
@@ -55,15 +55,15 @@ func (s *server) member(ctx context.Context, tid tenant.ID, userID string, manag
 	return s.db.WithTenant(ctx, tid, func(ctx context.Context, tx store.Tx) error {
 		q := queries.New(tx)
 		cur, err := q.GetMember(ctx, userID)
-		if isNoRowsErr(err) {
-			return errNotFound
+		if IsNoRowsErr(err) {
+			return ErrNotFound
 		}
 		if err != nil {
 			return err
 		}
 		if managed {
 			if cur.ManagingTenantID == nil {
-				return invalidState("user", "is managed by the platform")
+				return InvalidState("user", "is managed by the platform")
 			}
 			if _, err := q.LockUser(ctx, userID); err != nil {
 				return err
@@ -75,7 +75,7 @@ func (s *server) member(ctx context.Context, tid tenant.ID, userID string, manag
 
 // ListMembers lists the members of a tenant.
 func (s *server) ListMembers(ctx context.Context, in adminapi.ListMembersInput) (*adminapi.MemberList, error) {
-	tid, err := tenantID(in.Tenant)
+	tid, err := TenantID(in.Tenant)
 	if err != nil {
 		return nil, err
 	}
@@ -83,15 +83,15 @@ func (s *server) ListMembers(ctx context.Context, in adminapi.ListMembersInput) 
 	if sortBy == "" {
 		sortBy = "created_at"
 	}
-	after, _, id, err := decodeCursor(in.Cursor, sortBy)
+	after, _, id, err := DecodeCursor(in.Cursor, sortBy)
 	if err != nil {
 		return nil, err
 	}
-	limit, ask := limitOf(in.Limit)
+	limit, ask := LimitOf(in.Limit)
 	var rows []queries.ListMembersRow
 	err = s.db.WithTenant(ctx, tid, func(ctx context.Context, tx store.Tx) error {
 		var err error
-		rows, err = queries.New(tx).ListMembers(ctx, queries.ListMembersParams{Username: in.Username, After: after, Sort: sortBy, AfterID: afterID(after, id), PageSize: ask})
+		rows, err = queries.New(tx).ListMembers(ctx, queries.ListMembersParams{Username: in.Username, After: after, Sort: sortBy, AfterID: AfterID(after, id), PageSize: ask})
 		return err
 	})
 	if err != nil {
@@ -99,7 +99,7 @@ func (s *server) ListMembers(ctx context.Context, in adminapi.ListMembersInput) 
 	}
 	out := &adminapi.MemberList{Items: []adminapi.Member{}}
 	if len(rows) > limit {
-		out.NextCursor = encodeCursor(sortBy, "", rows[limit-1].ID)
+		out.NextCursor = EncodeCursor(sortBy, "", rows[limit-1].ID)
 		rows = rows[:limit]
 	}
 	var names []string
@@ -120,7 +120,7 @@ func (s *server) ListMembers(ctx context.Context, in adminapi.ListMembersInput) 
 
 // GetMember reads a member of a tenant.
 func (s *server) GetMember(ctx context.Context, in adminapi.GetMemberInput) (*adminapi.Member, error) {
-	tid, err := tenantID(in.Tenant)
+	tid, err := TenantID(in.Tenant)
 	if err != nil {
 		return nil, err
 	}
@@ -130,37 +130,37 @@ func (s *server) GetMember(ctx context.Context, in adminapi.GetMemberInput) (*ad
 // CreateMember makes a user a member of the tenant: a new account that the tenant manages, or a user
 // that the platform manages.
 func (s *server) CreateMember(ctx context.Context, in adminapi.CreateMemberInput) (*adminapi.MemberCreated, error) {
-	tid, err := tenantID(in.Tenant)
+	tid, err := TenantID(in.Tenant)
 	if err != nil {
 		return nil, err
 	}
 	b := in.Body
-	p := principalOf(ctx)
+	p := PrincipalOf(ctx)
 	st := stateOf(ctx)
 	var gen account.Generated
 	switch b.Account {
 	case adminapi.MemberAccountKindNew:
 		if b.Username == "" {
-			return nil, invalid("username", "is required for a new account")
+			return nil, Invalid("username", "is required for a new account")
 		}
 		if b.UserID != "" {
-			return nil, invalid("user_id", "is for an existing account")
+			return nil, Invalid("user_id", "is for an existing account")
 		}
 		if !s.authOpts.LocalEnabled {
-			return nil, invalidState("account", "local accounts are switched off")
+			return nil, InvalidState("account", "local accounts are switched off")
 		}
 		if gen, err = s.accounts.Generate(ctx); err != nil {
 			return nil, err
 		}
 	default:
 		if (b.UserID == "") == (b.Username == "") {
-			return nil, invalid("user_id", "exactly one of user_id and username names an existing account")
+			return nil, Invalid("user_id", "exactly one of user_id and username names an existing account")
 		}
 		if b.DisplayName != "" {
-			return nil, invalid("display_name", "is for a new account")
+			return nil, Invalid("display_name", "is for a new account")
 		}
 		if b.Email != "" {
-			return nil, invalid("email", "is for a new account")
+			return nil, Invalid("email", "is for a new account")
 		}
 	}
 	var userID string
@@ -188,16 +188,16 @@ func (s *server) CreateMember(ctx context.Context, in adminapi.CreateMemberInput
 				return err
 			}
 		} else {
-			arg := queries.LookupPlatformUserParams{UserID: nilIfEmpty(b.UserID), Username: nilIfEmpty(b.Username)}
+			arg := queries.LookupPlatformUserParams{UserID: NilIfEmpty(b.UserID), Username: NilIfEmpty(b.Username)}
 			var err error
 			if userID, err = q.LookupPlatformUser(ctx, arg); err != nil {
 				return err
 			}
 			if userID == "" {
-				return errNotFound
+				return ErrNotFound
 			}
 			if p.SupportActionID != "" && p.Kind == authz.KindUser && userID == p.ID {
-				return invalidState("user_id", "a user cannot make itself a member of a tenant under its own support action")
+				return InvalidState("user_id", "a user cannot make itself a member of a tenant under its own support action")
 			}
 		}
 		if _, err := q.CreateMembership(ctx, queries.CreateMembershipParams{TenantID: tid.String(), UserID: userID, Source: "manual"}); err != nil {
@@ -222,15 +222,15 @@ func (s *server) CreateMember(ctx context.Context, in adminapi.CreateMemberInput
 
 // UpdateMember changes the roles of a member, and the attributes of a user that the tenant manages.
 func (s *server) UpdateMember(ctx context.Context, in adminapi.UpdateMemberInput) (*adminapi.Member, error) {
-	tid, err := tenantID(in.Tenant)
+	tid, err := TenantID(in.Tenant)
 	if err != nil {
 		return nil, err
 	}
 	b := in.Body
 	if !b.Roles.Set && !b.DisplayName.Set && !b.Email.Set {
-		return nil, invalid("body", "must change at least one member")
+		return nil, Invalid("body", "must change at least one member")
 	}
-	p := principalOf(ctx)
+	p := PrincipalOf(ctx)
 	st := stateOf(ctx)
 	err = s.member(ctx, tid, in.User, false, func(ctx context.Context, tx store.Tx, q *queries.Queries, cur queries.GetMemberRow) error {
 		if b.Roles.Set {
@@ -244,7 +244,7 @@ func (s *server) UpdateMember(ctx context.Context, in adminapi.UpdateMemberInput
 		}
 		attributes := b.DisplayName.Set || b.Email.Set
 		if attributes && cur.ManagingTenantID == nil {
-			return invalidState("user", "is managed by the platform: its attributes are not the tenant's to change")
+			return InvalidState("user", "is managed by the platform: its attributes are not the tenant's to change")
 		}
 		if attributes {
 			if _, err := q.LockUser(ctx, cur.UserID); err != nil {
@@ -254,11 +254,11 @@ func (s *server) UpdateMember(ctx context.Context, in adminapi.UpdateMemberInput
 			detail := map[string]any{}
 			if b.DisplayName.Set && b.DisplayName.Value != cur.DisplayName {
 				par.SetDisplayName, par.DisplayName = true, b.DisplayName.Value
-				detail["display_name"] = change(cur.DisplayName, b.DisplayName.Value)
+				detail["display_name"] = Change(cur.DisplayName, b.DisplayName.Value)
 			}
 			if b.Email.Set && b.Email.Value != cur.Email {
 				par.SetEmail, par.Email = true, b.Email.Value
-				detail["email"] = change(cur.Email, b.Email.Value)
+				detail["email"] = Change(cur.Email, b.Email.Value)
 			}
 			if len(detail) > 0 {
 				if _, err := q.UpdateUser(ctx, par); err != nil {
@@ -273,7 +273,7 @@ func (s *server) UpdateMember(ctx context.Context, in adminapi.UpdateMemberInput
 			return nil
 		}
 		want, have := sortedCopy(b.Roles.Value), sortedCopy(cur.Roles)
-		if sameStrings(want, have) {
+		if SameStrings(want, have) {
 			return nil
 		}
 		for _, r := range difference(want, have) {
@@ -286,7 +286,7 @@ func (s *server) UpdateMember(ctx context.Context, in adminapi.UpdateMemberInput
 				return err
 			}
 		}
-		return audit.RecordTenant(ctx, tx, tid, memberEvent(p, st.id, "member.update", cur.UserID, "", map[string]any{"roles": change(have, want), "source": "manual"}))
+		return audit.RecordTenant(ctx, tx, tid, memberEvent(p, st.id, "member.update", cur.UserID, "", map[string]any{"roles": Change(have, want), "source": "manual"}))
 	})
 	if err != nil {
 		return nil, mapPeopleConstraint(err)
@@ -297,16 +297,16 @@ func (s *server) UpdateMember(ctx context.Context, in adminapi.UpdateMemberInput
 // DeleteMember removes the membership and its roles; a user that the tenant manages has no other
 // place to act, so its account is disabled and its sessions end.
 func (s *server) DeleteMember(ctx context.Context, in adminapi.DeleteMemberInput) (*adminapi.Member, error) {
-	tid, err := tenantID(in.Tenant)
+	tid, err := TenantID(in.Tenant)
 	if err != nil {
 		return nil, err
 	}
-	p := principalOf(ctx)
+	p := PrincipalOf(ctx)
 	st := stateOf(ctx)
 	var out adminapi.Member
 	err = s.member(ctx, tid, in.User, false, func(ctx context.Context, tx store.Tx, q *queries.Queries, cur queries.GetMemberRow) error {
 		if p.Kind == authz.KindUser && p.ID == cur.UserID {
-			return invalidState("user", "a user cannot remove itself")
+			return InvalidState("user", "a user cannot remove itself")
 		}
 		if err := s.guardHeld(ctx, q, p, cur.Roles); err != nil {
 			return err
@@ -346,15 +346,15 @@ func (s *server) DeleteMember(ctx context.Context, in adminapi.DeleteMemberInput
 
 // setMemberState disables or enables a user that the tenant manages; disabling ends its sessions.
 func (s *server) setMemberState(ctx context.Context, tenantText, userID, reason, to, action string) (*adminapi.Member, error) {
-	tid, err := tenantID(tenantText)
+	tid, err := TenantID(tenantText)
 	if err != nil {
 		return nil, err
 	}
-	p := principalOf(ctx)
+	p := PrincipalOf(ctx)
 	st := stateOf(ctx)
 	err = s.member(ctx, tid, userID, true, func(ctx context.Context, tx store.Tx, q *queries.Queries, cur queries.GetMemberRow) error {
 		if to == "disabled" && p.Kind == authz.KindUser && p.ID == cur.UserID {
-			return invalidState("user", "a user cannot disable itself")
+			return InvalidState("user", "a user cannot disable itself")
 		}
 		if cur.State == to {
 			return nil
@@ -393,11 +393,11 @@ func (s *server) unlock(ctx context.Context, username string) error {
 
 // ResetMemberPassword gives a member that the tenant manages a generated password that must be changed.
 func (s *server) ResetMemberPassword(ctx context.Context, in adminapi.ResetMemberPasswordInput) (*adminapi.PasswordReset, error) {
-	tid, err := tenantID(in.Tenant)
+	tid, err := TenantID(in.Tenant)
 	if err != nil {
 		return nil, err
 	}
-	p := principalOf(ctx)
+	p := PrincipalOf(ctx)
 	st := stateOf(ctx)
 	var out adminapi.PasswordReset
 	var username string
@@ -416,7 +416,7 @@ func (s *server) ResetMemberPassword(ctx context.Context, in adminapi.ResetMembe
 		username = cur.Username
 		pw, expires, err := s.accounts.ResetPassword(ctx, tx, cur.UserID, g)
 		if errors.Is(err, account.ErrNotLocal) {
-			return invalidState("user", "has no password")
+			return InvalidState("user", "has no password")
 		}
 		if err != nil {
 			return err
@@ -437,11 +437,11 @@ func (s *server) ResetMemberPassword(ctx context.Context, in adminapi.ResetMembe
 
 // RevokeMemberSessions ends every session of a member that the tenant manages.
 func (s *server) RevokeMemberSessions(ctx context.Context, in adminapi.RevokeMemberSessionsInput) (*adminapi.SessionsRevoked, error) {
-	tid, err := tenantID(in.Tenant)
+	tid, err := TenantID(in.Tenant)
 	if err != nil {
 		return nil, err
 	}
-	p := principalOf(ctx)
+	p := PrincipalOf(ctx)
 	st := stateOf(ctx)
 	var n int64
 	err = s.member(ctx, tid, in.User, true, func(ctx context.Context, tx store.Tx, q *queries.Queries, cur queries.GetMemberRow) error {
@@ -459,16 +459,16 @@ func (s *server) RevokeMemberSessions(ctx context.Context, in adminapi.RevokeMem
 
 // UnlockMember removes the lock and the failure count of the account of a member that the tenant manages.
 func (s *server) UnlockMember(ctx context.Context, in adminapi.UnlockMemberInput) (*adminapi.Member, error) {
-	tid, err := tenantID(in.Tenant)
+	tid, err := TenantID(in.Tenant)
 	if err != nil {
 		return nil, err
 	}
-	p := principalOf(ctx)
+	p := PrincipalOf(ctx)
 	st := stateOf(ctx)
 	var username string
 	err = s.member(ctx, tid, in.User, true, func(ctx context.Context, tx store.Tx, _ *queries.Queries, cur queries.GetMemberRow) error {
 		if cur.SignIn != "local" {
-			return invalidState("user", "has no password")
+			return InvalidState("user", "has no password")
 		}
 		username = cur.Username
 		return audit.RecordTenant(ctx, tx, tid, memberEvent(p, st.id, "user.unlock", cur.UserID, in.Body.Reason, nil))

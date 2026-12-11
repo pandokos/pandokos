@@ -39,8 +39,8 @@ func (r deletionRow) out() adminapi.TenantDeletion {
 		TenantID: r.TenantID, State: adminapi.TenantDeletionState(r.State), Step: adminapi.TenantDeletionStep(r.Step), Reason: r.Reason,
 		RequestedBy:       adminapi.TenantDeletionRequester{Type: adminapi.TenantDeletionRequesterType(r.RequestedByType), ID: r.RequestedByID, Name: r.RequestedBy},
 		ExternalReference: r.ExternalReference, RequestID: r.RequestID, RequestedAt: r.RequestedAt.UTC(), NotBefore: r.NotBefore.UTC(), Passes: int(r.Passes),
-		Removed: json.RawMessage(r.Removed), KekVersions: nonNil(r.KekVersions),
-		BackupErasure: adminapi.TenantDeletionBackupErasure{State: adminapi.BackupErasureStateNotApplicable, PendingKekVersions: nonNil(r.Pending)},
+		Removed: json.RawMessage(r.Removed), KekVersions: NonNil(r.KekVersions),
+		BackupErasure: adminapi.TenantDeletionBackupErasure{State: adminapi.BackupErasureStateNotApplicable, PendingKekVersions: NonNil(r.Pending)},
 	}
 	if len(d.Removed) == 0 {
 		d.Removed = json.RawMessage(`{}`)
@@ -76,37 +76,37 @@ var secretsRan = map[string]bool{"configuration": true, "usage": true, "audit": 
 
 // RequestTenantDeletion suspends a tenant and schedules its deletion (§5.1).
 func (s *server) RequestTenantDeletion(ctx context.Context, in adminapi.RequestTenantDeletionInput) (*adminapi.TenantDeletion, error) {
-	if _, err := tenantID(in.Tenant); err != nil {
+	if _, err := TenantID(in.Tenant); err != nil {
 		return nil, err
 	}
 	if err := checkReasonText(in.Body.Reason); err != nil {
 		return nil, err
 	}
-	p := principalOf(ctx)
+	p := PrincipalOf(ctx)
 	st := stateOf(ctx)
 	grace := s.deletionGrace
 	var out adminapi.TenantDeletion
 	err := s.db.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
 		q := queries.New(tx)
 		cur, err := q.GetTenantForUpdate(ctx, in.Tenant)
-		if isNoRowsErr(err) {
-			return errNotFound
+		if IsNoRowsErr(err) {
+			return ErrNotFound
 		}
 		if err != nil {
 			return err
 		}
 		if cur.State != "active" && cur.State != "suspended" {
-			return errInvalidState
+			return ErrInvalidState
 		}
 		if in.Body.ConfirmName != cur.Name {
-			return invalid("confirm_name", "must be the name of the tenant")
+			return Invalid("confirm_name", "must be the name of the tenant")
 		}
 		existing, err := q.GetTenantDeletion(ctx, cur.ID)
 		if err == nil {
 			out = deletionOf(existing).out()
 			return nil
 		}
-		if !isNoRowsErr(err) {
+		if !IsNoRowsErr(err) {
 			return err
 		}
 		if cur.State == "active" {
@@ -142,13 +142,13 @@ func (s *server) RequestTenantDeletion(ctx context.Context, in adminapi.RequestT
 
 // CancelTenantDeletion removes a deletion that has not started; the tenant stays suspended.
 func (s *server) CancelTenantDeletion(ctx context.Context, in adminapi.CancelTenantDeletionInput) (*adminapi.Tenant, error) {
-	if _, err := tenantID(in.Tenant); err != nil {
+	if _, err := TenantID(in.Tenant); err != nil {
 		return nil, err
 	}
 	if err := checkReasonText(in.Body.Reason); err != nil {
 		return nil, err
 	}
-	p := principalOf(ctx)
+	p := PrincipalOf(ctx)
 	st := stateOf(ctx)
 	var out adminapi.Tenant
 	err := s.db.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
@@ -160,19 +160,19 @@ func (s *server) CancelTenantDeletion(ctx context.Context, in adminapi.CancelTen
 			return err
 		}
 		cur, err := q.GetTenantForUpdate(ctx, in.Tenant)
-		if isNoRowsErr(err) {
-			return errNotFound
+		if IsNoRowsErr(err) {
+			return ErrNotFound
 		}
 		if err != nil {
 			return err
 		}
 		if n == 0 {
 			if _, err := q.GetTenantDeletion(ctx, cur.ID); err == nil {
-				return errInvalidState
-			} else if !isNoRowsErr(err) {
+				return ErrInvalidState
+			} else if !IsNoRowsErr(err) {
 				return err
 			}
-			return errNotFound
+			return ErrNotFound
 		}
 		out = s.tenantOut(cur)
 		return audit.RecordPlatform(ctx, tx, audit.Event{Actor: audit.ActorOf(p), Action: "tenant.delete_cancel", ResourceType: "tenant", ResourceID: cur.ID,
@@ -186,7 +186,7 @@ func (s *server) CancelTenantDeletion(ctx context.Context, in adminapi.CancelTen
 
 // GetTenantDeletion reads the deletion of a tenant.
 func (s *server) GetTenantDeletion(ctx context.Context, in adminapi.GetTenantDeletionInput) (*adminapi.TenantDeletion, error) {
-	if _, err := tenantID(in.Tenant); err != nil {
+	if _, err := TenantID(in.Tenant); err != nil {
 		return nil, err
 	}
 	var row queries.GetTenantDeletionRow
@@ -195,8 +195,8 @@ func (s *server) GetTenantDeletion(ctx context.Context, in adminapi.GetTenantDel
 		row, err = queries.New(tx).GetTenantDeletion(ctx, in.Tenant)
 		return err
 	})
-	if isNoRowsErr(err) {
-		return nil, errNotFound
+	if IsNoRowsErr(err) {
+		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, err
@@ -211,16 +211,16 @@ func (s *server) ListTenantDeletions(ctx context.Context, in adminapi.ListTenant
 	filter := "state=" + string(in.State)
 	par := queries.ListTenantDeletionsParams{State: string(in.State)}
 	if in.Cursor != "" {
-		c, err := decodeFullCursor(in.Cursor, sortKey)
+		c, err := DecodeFullCursor(in.Cursor, sortKey)
 		at, terr := time.Parse(time.RFC3339Nano, c.N)
 		if err != nil || terr != nil || c.Q != filter {
-			return nil, invalid("cursor", "is not a cursor of this collection and sort")
+			return nil, Invalid("cursor", "is not a cursor of this collection and sort")
 		}
 		par.After, par.AfterAt, par.AfterID = true, at, c.I
 	} else {
 		par.AfterID = "00000000-0000-0000-0000-000000000000"
 	}
-	limit, ask := limitOf(in.Limit)
+	limit, ask := LimitOf(in.Limit)
 	par.PageSize = ask
 	var rows []queries.ListTenantDeletionsRow
 	err := s.db.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
@@ -235,7 +235,7 @@ func (s *server) ListTenantDeletions(ctx context.Context, in adminapi.ListTenant
 	for i, r := range rows {
 		if i == limit {
 			last := rows[limit-1]
-			out.NextCursor = encodeFullCursor(cursor{S: sortKey, N: last.RequestedAt.UTC().Format(time.RFC3339Nano), I: last.TenantID, Q: filter})
+			out.NextCursor = EncodeFullCursor(Cursor{S: sortKey, N: last.RequestedAt.UTC().Format(time.RFC3339Nano), I: last.TenantID, Q: filter})
 			break
 		}
 		out.Items = append(out.Items, deletionOf(queries.GetTenantDeletionRow(r)).out())
@@ -243,10 +243,10 @@ func (s *server) ListTenantDeletions(ctx context.Context, in adminapi.ListTenant
 	return out, nil
 }
 
-// requireDeleted answers errNotFound for a tenant that does not exist and errInvalidState for one
+// requireDeleted answers ErrNotFound for a tenant that does not exist and ErrInvalidState for one
 // that is not deleted.
 func (s *server) requireDeleted(ctx context.Context, id string) error {
-	if _, err := tenantID(id); err != nil {
+	if _, err := TenantID(id); err != nil {
 		return err
 	}
 	var state string
@@ -255,14 +255,14 @@ func (s *server) requireDeleted(ctx context.Context, id string) error {
 		state = t.State
 		return err
 	})
-	if isNoRowsErr(err) {
-		return errNotFound
+	if IsNoRowsErr(err) {
+		return ErrNotFound
 	}
 	if err != nil {
 		return err
 	}
 	if state != "deleted" {
-		return errInvalidState
+		return ErrInvalidState
 	}
 	return nil
 }

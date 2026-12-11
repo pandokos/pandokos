@@ -25,7 +25,7 @@ const (
 // anybody closing it reads as expired, and as closed by the expiry, at the time it ran out.
 func supportOut(r queries.PandokosSupportAction, now time.Time) adminapi.SupportAction {
 	out := adminapi.SupportAction{
-		ID: r.ID, TenantID: r.TenantID, Reason: r.Reason, Permissions: nonNil(r.Permissions),
+		ID: r.ID, TenantID: r.TenantID, Reason: r.Reason, Permissions: NonNil(r.Permissions),
 		Actor:    adminapi.SupportActionActor{Type: adminapi.SupportActionActorType(r.ActorType), ID: r.ActorID, Name: r.ActorName},
 		OpenedAt: r.OpenedAt.UTC(), ExpiresAt: r.ExpiresAt.UTC(), CloseReason: r.CloseReason,
 	}
@@ -58,14 +58,14 @@ func isOpen(r queries.PandokosSupportAction, now time.Time) bool {
 
 // supportListParams turns the query of a list into the parameters of the statement.
 func supportListParams(tid tenant.ID, state adminapi.SupportActionFilter, sortBy, cursor string, limit int32) (queries.ListSupportActionsParams, error) {
-	after, name, id, err := decodeCursor(cursor, sortBy)
+	after, name, id, err := DecodeCursor(cursor, sortBy)
 	if err != nil {
 		return queries.ListSupportActionsParams{}, err
 	}
-	par := queries.ListSupportActionsParams{TenantID: tid.String(), State: string(state), After: after, Sort: sortBy, AfterID: afterID(after, id), PageSize: limit}
+	par := queries.ListSupportActionsParams{TenantID: tid.String(), State: string(state), After: after, Sort: sortBy, AfterID: AfterID(after, id), PageSize: limit}
 	if after {
 		if par.AfterOpenedAt, err = time.Parse(time.RFC3339Nano, name); err != nil {
-			return par, invalid("cursor", "is not a cursor of this collection and sort")
+			return par, Invalid("cursor", "is not a cursor of this collection and sort")
 		}
 	}
 	return par, nil
@@ -77,7 +77,7 @@ func (s *server) supportList(rows []queries.PandokosSupportAction, limit int, so
 	for i, r := range rows {
 		if i == limit {
 			last := rows[limit-1]
-			out.NextCursor = encodeCursor(sortBy, last.OpenedAt.UTC().Format(time.RFC3339Nano), last.ID)
+			out.NextCursor = EncodeCursor(sortBy, last.OpenedAt.UTC().Format(time.RFC3339Nano), last.ID)
 			break
 		}
 		out.Items = append(out.Items, supportOut(r, now))
@@ -94,12 +94,12 @@ func supportSort(in adminapi.SupportActionSort) string {
 
 // ListTenantSupportActions lists the support actions of a tenant, for the platform.
 func (s *server) ListTenantSupportActions(ctx context.Context, in adminapi.ListTenantSupportActionsInput) (*adminapi.SupportActionList, error) {
-	tid, err := tenantID(in.Tenant)
+	tid, err := TenantID(in.Tenant)
 	if err != nil {
 		return nil, err
 	}
 	sortBy := supportSort(in.Sort)
-	limit, ask := limitOf(in.Limit)
+	limit, ask := LimitOf(in.Limit)
 	par, err := supportListParams(tid, in.State, sortBy, in.Cursor, ask)
 	if err != nil {
 		return nil, err
@@ -120,17 +120,17 @@ func (s *server) ListTenantSupportActions(ctx context.Context, in adminapi.ListT
 	return s.supportList(rows, limit, sortBy), nil
 }
 
-// notFoundOr is errNotFound when err is nil: the caller found no row and no failure.
+// notFoundOr is ErrNotFound when err is nil: the caller found no row and no failure.
 func notFoundOr(err error) error {
 	if err != nil {
 		return err
 	}
-	return errNotFound
+	return ErrNotFound
 }
 
 // GetTenantSupportAction reads a support action of a tenant, for the platform.
 func (s *server) GetTenantSupportAction(ctx context.Context, in adminapi.GetTenantSupportActionInput) (*adminapi.SupportAction, error) {
-	tid, err := tenantID(in.Tenant)
+	tid, err := TenantID(in.Tenant)
 	if err != nil {
 		return nil, err
 	}
@@ -144,8 +144,8 @@ func (s *server) GetTenantSupportAction(ctx context.Context, in adminapi.GetTena
 		row, err = q.GetSupportAction(ctx, queries.GetSupportActionParams{ID: in.Action, TenantID: tid.String()})
 		return err
 	})
-	if isNoRowsErr(err) {
-		return nil, errNotFound
+	if IsNoRowsErr(err) {
+		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, err
@@ -156,12 +156,12 @@ func (s *server) GetTenantSupportAction(ctx context.Context, in adminapi.GetTena
 
 // ListSupportActions lists the support actions of the tenant, for the tenant.
 func (s *server) ListSupportActions(ctx context.Context, in adminapi.ListSupportActionsInput) (*adminapi.SupportActionList, error) {
-	tid, err := tenantID(in.Tenant)
+	tid, err := TenantID(in.Tenant)
 	if err != nil {
 		return nil, err
 	}
 	sortBy := supportSort(in.Sort)
-	limit, ask := limitOf(in.Limit)
+	limit, ask := LimitOf(in.Limit)
 	par, err := supportListParams(tid, in.State, sortBy, in.Cursor, ask)
 	if err != nil {
 		return nil, err
@@ -180,7 +180,7 @@ func (s *server) ListSupportActions(ctx context.Context, in adminapi.ListSupport
 
 // GetSupportAction reads a support action of the tenant, for the tenant.
 func (s *server) GetSupportAction(ctx context.Context, in adminapi.GetSupportActionInput) (*adminapi.SupportAction, error) {
-	tid, err := tenantID(in.Tenant)
+	tid, err := TenantID(in.Tenant)
 	if err != nil {
 		return nil, err
 	}
@@ -190,8 +190,8 @@ func (s *server) GetSupportAction(ctx context.Context, in adminapi.GetSupportAct
 		row, err = queries.New(tx).GetSupportAction(ctx, queries.GetSupportActionParams{ID: in.Action, TenantID: tid.String()})
 		return err
 	})
-	if isNoRowsErr(err) {
-		return nil, errNotFound
+	if IsNoRowsErr(err) {
+		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, err
@@ -207,7 +207,7 @@ func (s *server) OpenSupportAction(ctx context.Context, in adminapi.OpenSupportA
 	if !s.support.enabled {
 		return nil, errSupportDisabled
 	}
-	tid, err := tenantID(in.Tenant)
+	tid, err := TenantID(in.Tenant)
 	if err != nil {
 		return nil, err
 	}
@@ -218,21 +218,21 @@ func (s *server) OpenSupportAction(ctx context.Context, in adminapi.OpenSupportA
 	allowed := authz.SupportPermissions()
 	for _, name := range b.Permissions {
 		if !slices.Contains(allowed, name) {
-			return nil, invalid("permissions", "names a permission that a support action cannot carry: "+name)
+			return nil, Invalid("permissions", "names a permission that a support action cannot carry: "+name)
 		}
 	}
 	perms := sortedCopy(b.Permissions)
 	seconds := int(s.support.maxDuration / time.Second)
 	if b.DurationSeconds != 0 {
 		if b.DurationSeconds < minSupportSeconds {
-			return nil, invalid("duration_seconds", "must be at least "+strconv.Itoa(minSupportSeconds))
+			return nil, Invalid("duration_seconds", "must be at least "+strconv.Itoa(minSupportSeconds))
 		}
 		if b.DurationSeconds > seconds {
-			return nil, invalid("duration_seconds", "must be at most "+strconv.Itoa(seconds))
+			return nil, Invalid("duration_seconds", "must be at most "+strconv.Itoa(seconds))
 		}
 		seconds = b.DurationSeconds
 	}
-	p := principalOf(ctx)
+	p := PrincipalOf(ctx)
 	st := stateOf(ctx)
 	actor := audit.ActorOf(p)
 	var out adminapi.SupportAction
@@ -262,7 +262,7 @@ func (s *server) OpenSupportAction(ctx context.Context, in adminapi.OpenSupportA
 			return err
 		}
 		out = supportOut(row, s.now())
-		detail := map[string]any{"permissions": perms, "expires_at": fmtTime(&row.ExpiresAt)}
+		detail := map[string]any{"permissions": perms, "expires_at": FmtTime(&row.ExpiresAt)}
 		if len(replaced) > 0 {
 			detail["replaces"] = replaced
 		}
@@ -280,7 +280,7 @@ func (s *server) OpenSupportAction(ctx context.Context, in adminapi.OpenSupportA
 // actor in the same tenant, committed meanwhile, to 409 conflict.
 func mapSupportConstraint(err error) error {
 	if kind, name, ok := store.ConstraintViolation(err); ok && kind == "unique" && name == "support_action_open_key" {
-		return errConflict
+		return ErrConflict
 	}
 	return err
 }
@@ -288,7 +288,7 @@ func mapSupportConstraint(err error) error {
 // CloseSupportAction closes a support action of a tenant, for the platform; closing an action that is
 // closed or has expired answers it unchanged.
 func (s *server) CloseSupportAction(ctx context.Context, in adminapi.CloseSupportActionInput) (*adminapi.SupportAction, error) {
-	tid, err := tenantID(in.Tenant)
+	tid, err := TenantID(in.Tenant)
 	if err != nil {
 		return nil, err
 	}
@@ -298,7 +298,7 @@ func (s *server) CloseSupportAction(ctx context.Context, in adminapi.CloseSuppor
 			return nil, err
 		}
 	}
-	p := principalOf(ctx)
+	p := PrincipalOf(ctx)
 	st := stateOf(ctx)
 	actor := audit.ActorOf(p)
 	var out adminapi.SupportAction
@@ -310,8 +310,8 @@ func (s *server) CloseSupportAction(ctx context.Context, in adminapi.CloseSuppor
 			return notFoundOr(err)
 		}
 		row, err := q.LockSupportAction(ctx, queries.LockSupportActionParams{ID: in.Action, TenantID: tid.String()})
-		if isNoRowsErr(err) {
-			return errNotFound
+		if IsNoRowsErr(err) {
+			return ErrNotFound
 		}
 		if err != nil {
 			return err
@@ -343,7 +343,7 @@ func (s *server) CloseSupportAction(ctx context.Context, in adminapi.CloseSuppor
 // EndSupportAction ends a support action of the platform in the tenant, for the tenant: the platform
 // asked to come in, and the tenant can say that it is enough.
 func (s *server) EndSupportAction(ctx context.Context, in adminapi.EndSupportActionInput) (*adminapi.SupportAction, error) {
-	tid, err := tenantID(in.Tenant)
+	tid, err := TenantID(in.Tenant)
 	if err != nil {
 		return nil, err
 	}
@@ -353,7 +353,7 @@ func (s *server) EndSupportAction(ctx context.Context, in adminapi.EndSupportAct
 			return nil, err
 		}
 	}
-	p := principalOf(ctx)
+	p := PrincipalOf(ctx)
 	st := stateOf(ctx)
 	var out adminapi.SupportAction
 	changed := false
@@ -361,8 +361,8 @@ func (s *server) EndSupportAction(ctx context.Context, in adminapi.EndSupportAct
 		q := queries.New(tx)
 		changed = false
 		row, err := q.LockSupportAction(ctx, queries.LockSupportActionParams{ID: in.Action, TenantID: tid.String()})
-		if isNoRowsErr(err) {
-			return errNotFound
+		if IsNoRowsErr(err) {
+			return ErrNotFound
 		}
 		if err != nil {
 			return err
@@ -407,7 +407,7 @@ func (s *server) supportPrincipal(ctx context.Context, p authz.Principal, tid te
 		row, err = queries.New(tx).GetOpenSupportAction(ctx, queries.GetOpenSupportActionParams{TenantID: tid.String(), ActorType: string(actor.Type), ActorID: actor.ID})
 		return err
 	})
-	if isNoRowsErr(err) {
+	if IsNoRowsErr(err) {
 		return p, false, nil
 	}
 	if err != nil {

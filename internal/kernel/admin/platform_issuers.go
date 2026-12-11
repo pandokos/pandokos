@@ -20,16 +20,16 @@ func (s *server) ListPlatformIssuers(ctx context.Context, in adminapi.ListPlatfo
 	if sortBy == "" {
 		sortBy = "created_at"
 	}
-	after, name, id, err := decodeCursor(in.Cursor, sortBy)
+	after, name, id, err := DecodeCursor(in.Cursor, sortBy)
 	if err != nil {
 		return nil, err
 	}
-	limit, ask := limitOf(in.Limit)
+	limit, ask := LimitOf(in.Limit)
 	var rows []queries.ListPlatformIssuersRow
-	err = s.inPlatform(ctx, func(ctx context.Context, _ store.Tx, q *queries.Queries) error {
+	err = s.InPlatform(ctx, func(ctx context.Context, _ store.Tx, q *queries.Queries) error {
 		var err error
 		rows, err = q.ListPlatformIssuers(ctx, queries.ListPlatformIssuersParams{
-			Name: in.Name, Enabled: string(in.Enabled), After: after, Sort: sortBy, AfterID: afterID(after, id), AfterName: name, PageSize: ask,
+			Name: in.Name, Enabled: string(in.Enabled), After: after, Sort: sortBy, AfterID: AfterID(after, id), AfterName: name, PageSize: ask,
 		})
 		return err
 	})
@@ -39,7 +39,7 @@ func (s *server) ListPlatformIssuers(ctx context.Context, in adminapi.ListPlatfo
 	out := &adminapi.PlatformIssuerList{Items: []adminapi.PlatformIssuer{}}
 	for i, r := range rows {
 		if i == limit {
-			out.NextCursor = encodeCursor(sortBy, rows[limit-1].Name, rows[limit-1].ID)
+			out.NextCursor = EncodeCursor(sortBy, rows[limit-1].Name, rows[limit-1].ID)
 			break
 		}
 		out.Items = append(out.Items, piRow(r).out())
@@ -54,7 +54,7 @@ func (s *server) CreatePlatformIssuer(ctx context.Context, in adminapi.CreatePla
 		return nil, err
 	}
 	var out adminapi.PlatformIssuer
-	err := s.inPlatform(ctx, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
+	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
 		row, err := q.CreatePlatformIssuer(ctx, queries.CreatePlatformIssuerParams{
 			Name: v.Name, Description: v.Description, Issuer: v.Issuer, Audience: v.Audience, JwksUri: v.JwksURI, Algorithms: v.Algorithms,
 			SubjectClaim: v.SubjectClaim, TenantClaim: v.TenantClaim, RequiredClaims: claimsText(v.RequiredClaims), Enabled: v.Enabled,
@@ -64,7 +64,7 @@ func (s *server) CreatePlatformIssuer(ctx context.Context, in adminapi.CreatePla
 			return err
 		}
 		out = piRow(row).out()
-		return audit.RecordPlatform(ctx, tx, s.platformEvent(ctx, "platform_issuer.create", "platform_issuer", row.ID, v.createDetail()))
+		return audit.RecordPlatform(ctx, tx, PlatformEvent(ctx, "platform_issuer.create", "platform_issuer", row.ID, v.createDetail()))
 	})
 	if err != nil {
 		return nil, mapIssuerError(err)
@@ -75,7 +75,7 @@ func (s *server) CreatePlatformIssuer(ctx context.Context, in adminapi.CreatePla
 // GetPlatformIssuer: Read a platform-level token issuer
 func (s *server) GetPlatformIssuer(ctx context.Context, in adminapi.GetPlatformIssuerInput) (*adminapi.PlatformIssuer, error) {
 	var out adminapi.PlatformIssuer
-	err := s.inPlatform(ctx, func(ctx context.Context, _ store.Tx, q *queries.Queries) error {
+	err := s.InPlatform(ctx, func(ctx context.Context, _ store.Tx, q *queries.Queries) error {
 		row, err := q.GetPlatformIssuer(ctx, in.Issuer)
 		if err != nil {
 			return err
@@ -83,8 +83,8 @@ func (s *server) GetPlatformIssuer(ctx context.Context, in adminapi.GetPlatformI
 		out = piRow(row).out()
 		return nil
 	})
-	if isNoRowsErr(err) {
-		return nil, errNotFound
+	if IsNoRowsErr(err) {
+		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, err
@@ -99,7 +99,7 @@ func (s *server) UpdatePlatformIssuer(ctx context.Context, in adminapi.UpdatePla
 		return nil, err
 	}
 	var out adminapi.PlatformIssuer
-	err := s.inPlatform(ctx, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
+	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
 		if _, err := q.LockPlatformIssuer(ctx, in.Issuer); err != nil {
 			return err
 		}
@@ -125,10 +125,10 @@ func (s *server) UpdatePlatformIssuer(ctx context.Context, in adminapi.UpdatePla
 			return err
 		}
 		out = piRow(row).out()
-		return audit.RecordPlatform(ctx, tx, s.platformEvent(ctx, "platform_issuer.update", "platform_issuer", cur.ID, detail))
+		return audit.RecordPlatform(ctx, tx, PlatformEvent(ctx, "platform_issuer.update", "platform_issuer", cur.ID, detail))
 	})
-	if isNoRowsErr(err) {
-		return nil, errNotFound
+	if IsNoRowsErr(err) {
+		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, mapIssuerError(err)
@@ -139,7 +139,7 @@ func (s *server) UpdatePlatformIssuer(ctx context.Context, in adminapi.UpdatePla
 // DeletePlatformIssuer: Delete a platform-level token issuer with its tenant list and subject mappings
 func (s *server) DeletePlatformIssuer(ctx context.Context, in adminapi.DeletePlatformIssuerInput) (*adminapi.PlatformIssuer, error) {
 	var out adminapi.PlatformIssuer
-	err := s.inPlatform(ctx, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
+	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
 		if _, err := q.LockPlatformIssuer(ctx, in.Issuer); err != nil {
 			return err
 		}
@@ -151,15 +151,15 @@ func (s *server) DeletePlatformIssuer(ctx context.Context, in adminapi.DeletePla
 		}
 		// The rules of the mappings are the tenants': a definer function deletes them tenant by
 		// tenant, each with its audit row in the log of its tenant, before the registration goes.
-		actor := audit.ActorOf(principalOf(ctx))
+		actor := audit.ActorOf(PrincipalOf(ctx))
 		rules, err := q.DeletePlatformIssuerLimitRules(ctx, queries.DeletePlatformIssuerLimitRulesParams{
 			IssuerID: in.Issuer, ActorID: actor.ID, ActorName: actor.Name, KeyID: actor.KeyID, RequestID: stateOf(ctx).id,
 		})
 		if err != nil {
 			return err
 		}
-		if afterRuleDeletion != nil {
-			if err := afterRuleDeletion(); err != nil {
+		if AfterRuleDeletion != nil {
+			if err := AfterRuleDeletion(); err != nil {
 				return err
 			}
 		}
@@ -168,11 +168,11 @@ func (s *server) DeletePlatformIssuer(ctx context.Context, in adminapi.DeletePla
 			return err
 		}
 		out = piRow(row).out()
-		return audit.RecordPlatform(ctx, tx, s.platformEvent(ctx, "platform_issuer.delete", "platform_issuer", row.ID,
+		return audit.RecordPlatform(ctx, tx, PlatformEvent(ctx, "platform_issuer.delete", "platform_issuer", row.ID,
 			map[string]any{"name": row.Name, "mappings_deleted": n, "limit_rules_deleted": rules}))
 	})
-	if isNoRowsErr(err) {
-		return nil, errNotFound
+	if IsNoRowsErr(err) {
+		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, err
@@ -186,30 +186,30 @@ func (s *server) ListPlatformIssuerTenants(ctx context.Context, in adminapi.List
 	if sortBy == "" {
 		sortBy = "created_at"
 	}
-	after, at, id, err := decodeCursor(in.Cursor, sortBy)
+	after, at, id, err := DecodeCursor(in.Cursor, sortBy)
 	if err != nil {
 		return nil, err
 	}
 	afterAt := time.Time{}
 	if after {
 		if afterAt, err = time.Parse(time.RFC3339Nano, at); err != nil {
-			return nil, invalid("cursor", "is not a cursor of this collection and sort")
+			return nil, Invalid("cursor", "is not a cursor of this collection and sort")
 		}
 	}
-	limit, ask := limitOf(in.Limit)
+	limit, ask := LimitOf(in.Limit)
 	var rows []queries.ListPlatformIssuerTenantsRow
-	err = s.inPlatform(ctx, func(ctx context.Context, _ store.Tx, q *queries.Queries) error {
+	err = s.InPlatform(ctx, func(ctx context.Context, _ store.Tx, q *queries.Queries) error {
 		if _, err := q.GetPlatformIssuer(ctx, in.Issuer); err != nil {
 			return err
 		}
 		var err error
 		rows, err = q.ListPlatformIssuerTenants(ctx, queries.ListPlatformIssuerTenantsParams{
-			IssuerID: in.Issuer, After: after, Sort: sortBy, AfterCreatedAt: afterAt, AfterID: afterID(after, id), PageSize: ask,
+			IssuerID: in.Issuer, After: after, Sort: sortBy, AfterCreatedAt: afterAt, AfterID: AfterID(after, id), PageSize: ask,
 		})
 		return err
 	})
-	if isNoRowsErr(err) {
-		return nil, errNotFound
+	if IsNoRowsErr(err) {
+		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, err
@@ -218,7 +218,7 @@ func (s *server) ListPlatformIssuerTenants(ctx context.Context, in adminapi.List
 	for i, r := range rows {
 		if i == limit {
 			last := rows[limit-1]
-			out.NextCursor = encodeCursor(sortBy, last.CreatedAt.UTC().Format(time.RFC3339Nano), last.TenantID)
+			out.NextCursor = EncodeCursor(sortBy, last.CreatedAt.UTC().Format(time.RFC3339Nano), last.TenantID)
 			break
 		}
 		out.Items = append(out.Items, issuerTenantOut(r))
@@ -229,10 +229,10 @@ func (s *server) ListPlatformIssuerTenants(ctx context.Context, in adminapi.List
 // PutPlatformIssuerTenant: Add a tenant to a platform-level token issuer, or change its claim value
 func (s *server) PutPlatformIssuerTenant(ctx context.Context, in adminapi.PutPlatformIssuerTenantInput) (*adminapi.PlatformIssuerTenant, error) {
 	if hasControl(in.Body.ClaimValue) {
-		return nil, invalid("claim_value", "must not contain control characters")
+		return nil, Invalid("claim_value", "must not contain control characters")
 	}
 	var out adminapi.PlatformIssuerTenant
-	err := s.inPlatform(ctx, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
+	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
 		if _, err := q.LockPlatformIssuer(ctx, in.Issuer); err != nil {
 			return err
 		}
@@ -252,11 +252,11 @@ func (s *server) PutPlatformIssuerTenant(ctx context.Context, in adminapi.PutPla
 		if row.PreviousClaimValue == row.ClaimValue {
 			return nil // already so: nothing changed, nothing to audit
 		}
-		return audit.RecordPlatform(ctx, tx, s.platformEvent(ctx, "platform_issuer.tenant_add", "platform_issuer", in.Issuer,
+		return audit.RecordPlatform(ctx, tx, PlatformEvent(ctx, "platform_issuer.tenant_add", "platform_issuer", in.Issuer,
 			map[string]any{"tenant_id": row.TenantID, "claim_value": row.ClaimValue}))
 	})
-	if isNoRowsErr(err) {
-		return nil, errNotFound
+	if IsNoRowsErr(err) {
+		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, mapIssuerError(err)
@@ -267,7 +267,7 @@ func (s *server) PutPlatformIssuerTenant(ctx context.Context, in adminapi.PutPla
 // DeletePlatformIssuerTenant: Remove a tenant from a platform-level token issuer
 func (s *server) DeletePlatformIssuerTenant(ctx context.Context, in adminapi.DeletePlatformIssuerTenantInput) (*adminapi.PlatformIssuerTenant, error) {
 	var out adminapi.PlatformIssuerTenant
-	err := s.inPlatform(ctx, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
+	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
 		if _, err := q.LockPlatformIssuer(ctx, in.Issuer); err != nil {
 			return err
 		}
@@ -276,11 +276,11 @@ func (s *server) DeletePlatformIssuerTenant(ctx context.Context, in adminapi.Del
 			return err
 		}
 		out = adminapi.PlatformIssuerTenant{IssuerID: row.IssuerID, TenantID: row.TenantID, TenantName: row.TenantName, ClaimValue: row.ClaimValue, CreatedAt: row.CreatedAt.UTC()}
-		return audit.RecordPlatform(ctx, tx, s.platformEvent(ctx, "platform_issuer.tenant_remove", "platform_issuer", in.Issuer,
+		return audit.RecordPlatform(ctx, tx, PlatformEvent(ctx, "platform_issuer.tenant_remove", "platform_issuer", in.Issuer,
 			map[string]any{"tenant_id": row.TenantID, "claim_value": row.ClaimValue}))
 	})
-	if isNoRowsErr(err) {
-		return nil, errNotFound
+	if IsNoRowsErr(err) {
+		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, err

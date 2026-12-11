@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/config"
+	"github.com/pandokos/pandokos/internal/kernel/admin"
 	"github.com/pandokos/pandokos/internal/kernel/authn"
 	"github.com/pandokos/pandokos/internal/kernel/egress"
 	"github.com/pandokos/pandokos/internal/kernel/jwks"
@@ -74,6 +75,7 @@ type process struct {
 
 	modules []module.Module // the modules of the binary, checked by serve
 	reg     *registrar      // what the modules registered
+	base    *admin.Base     // the kit of the administration API; nil without the admin role
 
 	mu       sync.Mutex
 	bound    bool            // bind was called

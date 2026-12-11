@@ -303,9 +303,11 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 		}
 	}
 	// The administration plane may reach the leaf internal/modules/llmgateway/family, never an adapter below it.
-	for _, d := range internalDeps(t, "kernel/admin") {
-		if strings.HasPrefix(d, mod+"modules/llmgateway/family/") {
-			t.Errorf("internal/kernel/admin reaches the adapter %s", d)
+	for _, pkg := range []string{"kernel/admin", "modules/llmgateway/gwadmin"} {
+		for _, d := range internalDeps(t, pkg) {
+			if strings.HasPrefix(d, mod+"modules/llmgateway/family/") {
+				t.Errorf("internal/%s reaches the adapter %s", pkg, d)
+			}
 		}
 	}
 	// The generated client and router use the standard library only.
@@ -352,7 +354,7 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 			t.Error("internal/kernel/admin does not reach internal/kernel/vault")
 		}
 	})
-	// Sprint 2.2: what internal/modules/llmgateway/catalog imports of the product, and that the administration plane uses it.
+	// Sprint 2.2: what internal/modules/llmgateway/catalog imports of the product, and that the gateway's half of the administration plane (gwadmin) uses it.
 	t.Run("what the catalogue imports", func(t *testing.T) {
 		cmd := exec.Command("go", "list", "-f", `{{join .Imports "\n"}}`, "./internal/modules/llmgateway/catalog")
 		cmd.Dir = root(t)
@@ -382,11 +384,11 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 		}
 		for _, want := range []string{"modules/llmgateway/catalog", "modules/llmgateway/pricing"} {
 			found := false
-			for _, d := range internalDeps(t, "kernel/admin") {
+			for _, d := range internalDeps(t, "modules/llmgateway/gwadmin") {
 				found = found || d == mod+want
 			}
 			if !found {
-				t.Errorf("internal/kernel/admin does not reach internal/%s", want)
+				t.Errorf("internal/modules/llmgateway/gwadmin does not reach internal/%s", want)
 			}
 		}
 		for _, d := range internalDeps(t, "modules/llmgateway/gateway") {

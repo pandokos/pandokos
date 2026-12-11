@@ -34,10 +34,10 @@ func TestPinnedCellAdministration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	api := apitest.NewOn(t, base.DB, func(o *admin.Options) {
+	api := apitest.NewOn(t, base.DB, apitest.WithBase(func(o *admin.BaseOptions) {
 		o.Pin = tenant.PinTo(id)
 		o.OnPinRefusal = func(g string) { mu.Lock(); guards = append(guards, g); mu.Unlock() }
-	})
+	}))
 	missing := "0192f0f0-0000-7000-8000-0000000000ff"
 	count := func(guard string) int {
 		mu.Lock()

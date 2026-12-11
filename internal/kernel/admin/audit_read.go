@@ -17,7 +17,7 @@ import (
 )
 
 // PriceDetailActions names the audit actions whose detail holds a price, a rate or the active
-// currency: the detail is withheld from a reader without price_list:read (ADR 0065). It is the one
+// currency: the detail is withheld from a reader without the permission BaseOptions.PriceDetailRead names (ADR 0065). It is the one
 // definition of what is withheld.
 var PriceDetailActions = map[string]bool{
 	"tenant_price.create":           true,
@@ -56,13 +56,10 @@ func auditEvent(r auditRow, canReadPrices bool) (adminapi.AuditEvent, error) {
 	return e, nil
 }
 
-// priceListRead is the gateway's permission price_list:read. A cross-call of the kernel into the module
-// (sprint 14.3, section 5.5): C4 resolves it.
-const priceListRead = "price_list:read" // C4
-
-// canReadPrices is whether the caller may see the details of price actions.
-func canReadPrices(ctx context.Context, target authz.Target) bool {
-	return authz.Decide(principalOf(ctx), priceListRead, target) == authz.Allow
+// canReadPrices is whether the caller may see the details of price actions: it holds the permission that
+// BaseOptions.PriceDetailRead names (the module that writes those actions declares it).
+func (s *Base) canReadPrices(ctx context.Context, target authz.Target) bool {
+	return authz.Decide(PrincipalOf(ctx), s.priceDetailRead, target) == authz.Allow
 }
 
 func auditHeadOut(seq int64, hash []byte, anchorSeq int64, anchorHash []byte) *adminapi.AuditHead {
@@ -111,17 +108,17 @@ type auditPage struct {
 func parseAuditPage(sortKey, rawCursor string, given auditFilters) (auditPage, error) {
 	p := auditPage{before: math.MaxInt64, filters: given}
 	if rawCursor != "" {
-		c, err := decodeFullCursor(rawCursor, sortKey)
+		c, err := DecodeFullCursor(rawCursor, sortKey)
 		if err != nil {
 			return p, err
 		}
 		seq, perr := strconv.ParseInt(c.N, 10, 64)
 		q, qerr := url.ParseQuery(c.Q)
 		if perr != nil || seq < 1 || qerr != nil {
-			return p, invalid("cursor", "is not a cursor of this collection and sort")
+			return p, Invalid("cursor", "is not a cursor of this collection and sort")
 		}
 		if given.values().Encode() != q.Encode() {
-			return p, invalid("cursor", "is not a cursor of this collection and sort")
+			return p, Invalid("cursor", "is not a cursor of this collection and sort")
 		}
 		p.before, p.filters = seq, auditFiltersOf(q)
 	}
@@ -142,20 +139,20 @@ func parseAuditPage(sortKey, rawCursor string, given auditFilters) (auditPage, e
 	if p.from != nil && p.to != nil && !p.from.Before(*p.to) {
 		errs = append(errs, &adminapi.FieldError{Field: "from", Message: "must be before to"})
 	}
-	if err := fieldsError(errs...); err != nil {
+	if err := FieldsError(errs...); err != nil {
 		return p, err
 	}
 	return p, nil
 }
 
 func nextAuditCursor(sortKey string, last auditRow, f auditFilters) string {
-	return encodeFullCursor(cursor{S: sortKey, N: strconv.FormatInt(last.Seq, 10), I: last.ID, Q: f.values().Encode()})
+	return EncodeFullCursor(Cursor{S: sortKey, N: strconv.FormatInt(last.Seq, 10), I: last.ID, Q: f.values().Encode()})
 }
 
 // ListAuditEvents lists the audit log of a tenant, newest first by sequence number. It runs in the
 // tenant's session, so the row policy returns only its rows.
 func (s *server) ListAuditEvents(ctx context.Context, in adminapi.ListAuditEventsInput) (*adminapi.AuditEventList, error) {
-	tid, err := tenantID(in.Tenant)
+	tid, err := TenantID(in.Tenant)
 	if err != nil {
 		return nil, err
 	}
@@ -166,7 +163,7 @@ func (s *server) ListAuditEvents(ctx context.Context, in adminapi.ListAuditEvent
 	if err != nil {
 		return nil, err
 	}
-	limit, ask := limitOf(in.Limit)
+	limit, ask := LimitOf(in.Limit)
 	f := pg.filters
 	var rows []queries.ListAuditEventsRow
 	err = s.db.WithTenant(ctx, tid, func(ctx context.Context, tx store.Tx) error {
@@ -181,7 +178,7 @@ func (s *server) ListAuditEvents(ctx context.Context, in adminapi.ListAuditEvent
 	if err != nil {
 		return nil, err
 	}
-	prices := canReadPrices(ctx, authz.Target{TenantID: tid})
+	prices := s.canReadPrices(ctx, authz.Target{TenantID: tid})
 	out := &adminapi.AuditEventList{Items: []adminapi.AuditEvent{}}
 	for i, r := range rows {
 		if i == limit {
@@ -201,7 +198,7 @@ func (s *server) ListAuditEvents(ctx context.Context, in adminapi.ListAuditEvent
 
 // GetAuditHead reads the head and the anchor of a tenant's chain.
 func (s *server) GetAuditHead(ctx context.Context, in adminapi.GetAuditHeadInput) (*adminapi.AuditHead, error) {
-	tid, err := tenantID(in.Tenant)
+	tid, err := TenantID(in.Tenant)
 	if err != nil {
 		return nil, err
 	}
@@ -211,7 +208,7 @@ func (s *server) GetAuditHead(ctx context.Context, in adminapi.GetAuditHeadInput
 		h, err = queries.New(tx).GetAuditHead(ctx)
 		return err
 	})
-	if isNoRowsErr(err) {
+	if IsNoRowsErr(err) {
 		return emptyHead(), nil
 	}
 	if err != nil {
@@ -229,10 +226,10 @@ func (s *server) ListPlatformAuditEvents(ctx context.Context, in adminapi.ListPl
 	if err != nil {
 		return nil, err
 	}
-	limit, ask := limitOf(in.Limit)
+	limit, ask := LimitOf(in.Limit)
 	f := pg.filters
 	var rows []queries.ListPlatformAuditEventsRow
-	err = s.inPlatform(ctx, func(ctx context.Context, _ store.Tx, q *queries.Queries) error {
+	err = s.InPlatform(ctx, func(ctx context.Context, _ store.Tx, q *queries.Queries) error {
 		var err error
 		rows, err = q.ListPlatformAuditEvents(ctx, queries.ListPlatformAuditEventsParams{
 			BeforeSeq: pg.before, FromAt: pg.from, ToAt: pg.to, Action: f.Action, ResourceType: f.ResourceType,
@@ -244,7 +241,7 @@ func (s *server) ListPlatformAuditEvents(ctx context.Context, in adminapi.ListPl
 	if err != nil {
 		return nil, err
 	}
-	prices := canReadPrices(ctx, authz.Target{})
+	prices := s.canReadPrices(ctx, authz.Target{})
 	out := &adminapi.AuditEventList{Items: []adminapi.AuditEvent{}}
 	for i, r := range rows {
 		if i == limit {
@@ -265,12 +262,12 @@ func (s *server) ListPlatformAuditEvents(ctx context.Context, in adminapi.ListPl
 // GetPlatformAuditHead reads the head and the anchor of the platform's chain.
 func (s *server) GetPlatformAuditHead(ctx context.Context, _ adminapi.GetPlatformAuditHeadInput) (*adminapi.AuditHead, error) {
 	var h queries.GetPlatformAuditHeadRow
-	err := s.inPlatform(ctx, func(ctx context.Context, _ store.Tx, q *queries.Queries) error {
+	err := s.InPlatform(ctx, func(ctx context.Context, _ store.Tx, q *queries.Queries) error {
 		var err error
 		h, err = q.GetPlatformAuditHead(ctx)
 		return err
 	})
-	if isNoRowsErr(err) {
+	if IsNoRowsErr(err) {
 		return emptyHead(), nil
 	}
 	if err != nil {

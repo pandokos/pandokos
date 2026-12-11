@@ -588,7 +588,6 @@ func contractMethods(t *testing.T, dir, typ string) []string {
 // OpenerOptions; gwadmin imports of the kernel only public packages; admin.Hooks has the three fields of §5.5
 // and admin.Zones the two methods (a fourth is a failing test, to be changed with a decision).
 func TestAdminSplit(t *testing.T) {
-	t.Skip("sprint 14.3 part C4")
 	ops, tagOwner, _ := operationsOfDocument(t)
 	want := map[string][]string{}
 	for id, op := range ops {

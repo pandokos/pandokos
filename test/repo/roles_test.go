@@ -257,7 +257,7 @@ func TestPlatformReadsNoTenantUsage(t *testing.T) {
 	stmts := usageStatements(t)
 	fset := token.NewFileSet()
 	body := map[string]*ast.FuncDecl{}
-	for _, file := range goFiles(t, "internal/kernel/admin") {
+	for _, file := range goFiles(t, "internal/kernel/admin", "internal/modules/llmgateway/gwadmin") {
 		f, err := parser.ParseFile(fset, file, nil, 0)
 		if err != nil {
 			t.Fatal(err)

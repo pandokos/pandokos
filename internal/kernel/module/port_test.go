@@ -75,8 +75,7 @@ func TestOptionalPort(t *testing.T) {
 	})
 	t.Run("the contract imports no module", func(t *testing.T) {
 		t.Parallel()
-		// "../admin" joins the list in part C4: until the gateway's handlers leave it, it imports the module's packages.
-		for _, dir := range []string{".", "../declare", "../tenantexport", "../tenantmove", "../lifecycle"} {
+		for _, dir := range []string{".", "../admin", "../declare", "../tenantexport", "../tenantmove", "../lifecycle"} {
 			pkgs, err := parser.ParseDir(token.NewFileSet(), dir, nil, parser.ImportsOnly)
 			if err != nil {
 				t.Fatal(err)

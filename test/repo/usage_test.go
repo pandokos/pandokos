@@ -435,7 +435,7 @@ func usageStatements(t *testing.T) map[string]bool {
 }
 
 // tenantOnly are the helpers that run a function in the session of a tenant.
-var tenantOnly = map[string]bool{"WithTenant": true, "inTenant": true, "inTenantPath": true}
+var tenantOnly = map[string]bool{"WithTenant": true, "inTenant": true, "inTenantPath": true, "InTenantPath": true}
 
 // TestUsageStaysWithTheTenant is T-R52: the statements that read usage_record, limit_event or a price
 // table of a tenant (found by their SQL) are called only inside WithTenant, inTenant or inTenantPath
@@ -505,7 +505,7 @@ func TestUsageStaysWithTheTenant(t *testing.T) {
 							}
 							_ = lit
 							tenantCtx = tenantCtx || tenantOnly[helper]
-							platformCtx = platformCtx || helper == "Platform" || helper == "inPlatform"
+							platformCtx = platformCtx || helper == "Platform" || helper == "inPlatform" || helper == "InPlatform"
 						}
 					}
 					if stmts[name] {
@@ -543,7 +543,7 @@ func TestUsageStaysWithTheTenant(t *testing.T) {
 
 	t.Run("no handler of a platform operation reaches one", func(t *testing.T) {
 		body := map[string]*ast.FuncDecl{}
-		for _, file := range goFiles(t, "internal/kernel/admin") {
+		for _, file := range goFiles(t, "internal/kernel/admin", "internal/modules/llmgateway/gwadmin") {
 			f, err := parser.ParseFile(fset, file, nil, 0)
 			if err != nil {
 				t.Fatal(err)

@@ -647,7 +647,7 @@ func TestResetPasswordOfAMemberOnOneConnection(t *testing.T) {
 	t.Parallel()
 	d := dbtest.NewMigrated(t)
 	one := d.OpenSized(t, store.RoleAdmin, 1)
-	api := apitest.NewPeopleOn(t, d, apitest.PeopleConfig{Admin: func(o *admin.Options) { o.DB = one }})
+	api := apitest.NewPeopleOn(t, d, apitest.PeopleConfig{Admin: apitest.WithBase(func(o *admin.BaseOptions) { o.DB = one })})
 	p := peopleOn(t, api)
 	w := &rw{people: p, owner: api.Owner(t, p.tenant.ID)}
 	w.role(t, "dormant", authz.RoleRead)

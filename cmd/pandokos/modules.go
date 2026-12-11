@@ -11,6 +11,10 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/store/migrate"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/gwadmin"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/limits"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing/genaiprices"
 )
 
 // modules returns the modules of the binary, in the order that fixes the order of their migrations. It is the
@@ -33,9 +37,25 @@ func loadMigrations() ([]migrate.Migration, error) {
 	return module.Migrations(modules(llmgateway.Options{}))
 }
 
+// moduleOptions are the llm-gateway's settings, read from the configuration and the components of the process.
+func (p *process) moduleOptions() llmgateway.Options {
+	cfg := p.cfg
+	o := llmgateway.Options{Snapshot: genaiprices.Snapshot(), OnUnknownPrice: cfg.Limits.OnUnknownPrice, Zones: p.zones}
+	if p.roles.Has(config.RoleAdmin) {
+		// The capability check reads the ledger with the admin role's own grant, in every topology (design D-4).
+		o.Ledger = limits.NewLedger(p.adminDB)
+	}
+	if cfg.Pricing.Refresh.Enabled {
+		o.Refresh = gwadmin.RefreshOptions{Enabled: true, URL: cfg.Pricing.Refresh.ParsedURL.String(), Fetch: p.fetchPrices}
+	}
+	return o
+}
+
 // registerModules calls Register on each module, in the order of the list, after the pools are open and the
 // key providers and the egress guard exist, and before the administration handler is built.
 func (p *process) registerModules() error {
+	// The list declared the same at start; this one has the settings that the components of the process give.
+	p.modules = modules(p.moduleOptions())
 	p.reg = newRegistrar(p)
 	k := module.Kernel{
 		Logger: p.logger, Now: time.Now, Keys: p.kp, Egress: p.guard,
@@ -56,11 +76,14 @@ func (p *process) registerModules() error {
 		}
 	}
 	if p.roles.Has(config.RoleAdmin) {
-		base, err := admin.NewBase(admin.BaseOptions{Logger: p.logger, DB: p.adminDB, Now: time.Now})
+		base, err := admin.NewBase(admin.BaseOptions{
+			Logger: p.logger, DB: p.adminDB, Now: time.Now, Pin: p.cfg.Pin(), OnPinRefusal: p.cell.refused,
+			DefaultCurrency: p.cfg.Pricing.DefaultCurrency, Zones: gwadmin.Zones(p.zones), PriceDetailRead: perm.PriceListRead,
+		})
 		if err != nil {
 			return err
 		}
-		k.Admin = base
+		p.base, k.Admin = base, base
 	}
 	for _, m := range p.modules {
 		if err := m.Register(k, p.reg); err != nil {

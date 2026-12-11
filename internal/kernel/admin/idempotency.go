@@ -47,7 +47,7 @@ func (s *server) beginIdempotent(ctx context.Context, r *http.Request, op *admin
 		return ctx, nil
 	}
 	if len(vals) != 1 || !validIdempotencyKey(vals[0]) {
-		return ctx, invalid("Idempotency-Key", "must be 1 to 128 printable ASCII characters")
+		return ctx, Invalid("Idempotency-Key", "must be 1 to 128 printable ASCII characters")
 	}
 	var body []byte
 	if r.Body != nil {
@@ -57,11 +57,11 @@ func (s *server) beginIdempotent(ctx context.Context, r *http.Request, op *admin
 			if errors.As(err, &tooLarge) {
 				return ctx, &adminapi.RequestError{Status: http.StatusRequestEntityTooLarge, Code: adminapi.ProblemCodeRequestTooLarge}
 			}
-			return ctx, invalid("body", "could not be read")
+			return ctx, Invalid("body", "could not be read")
 		}
 		r.Body = io.NopCloser(bytes.NewReader(body))
 	}
-	p := principalOf(ctx)
+	p := PrincipalOf(ctx)
 	scope := idem.Scope{PrincipalKind: "service_account", PrincipalID: p.ID}
 	switch p.Kind {
 	case authz.KindPlatform:
@@ -72,7 +72,7 @@ func (s *server) beginIdempotent(ctx context.Context, r *http.Request, op *admin
 	if perm, ok := authz.Lookup(op.Permission); ok && perm.Scope == authz.ScopeTenant {
 		tid, err := tenant.ParseID(params["tenant"])
 		if err != nil {
-			return ctx, errNotFound
+			return ctx, ErrNotFound
 		}
 		scope.TenantID = tid
 	}

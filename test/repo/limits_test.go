@@ -318,7 +318,7 @@ func TestLimitsBoundaries(t *testing.T) {
 			// The worker's reconciler reads on the worker pool; the capability check of the administration API
 			// reads on the admin pool, which holds SELECT on usage_record (sprint 8.2, D-4).
 			pool := "worker"
-			if strings.HasPrefix(c, "cmd/pandokos/serve_admin.go") {
+			if strings.HasPrefix(c, "cmd/pandokos/serve_admin.go") || strings.HasPrefix(c, "cmd/pandokos/modules.go") {
 				pool = "admin"
 			}
 			if !strings.Contains(strings.ToLower(c), pool) {

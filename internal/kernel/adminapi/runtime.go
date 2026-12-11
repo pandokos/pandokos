@@ -167,6 +167,23 @@ type Routes struct {
 	fns   map[string]routeFunc
 }
 
+// MapErrors returns the routes with every error of their servers passed through f before the error hook sees
+// it: an owner uses it to give its own errors the problems they have in the API. f returns err when it has
+// nothing to say about it.
+func (r Routes) MapErrors(f func(error) error) Routes {
+	out := Routes{owner: r.owner, fns: make(map[string]routeFunc, len(r.fns))}
+	for id, fn := range r.fns {
+		out.fns[id] = func(h *handler, op *Operation, w http.ResponseWriter, req *http.Request, params map[string]string) {
+			mapped := *h
+			mapped.hooks.Error = func(w http.ResponseWriter, r *http.Request, op *Operation, err error) {
+				h.hooks.Error(w, r, op, f(err))
+			}
+			fn(&mapped, op, w, req, params)
+		}
+	}
+	return out
+}
+
 // NewRouter returns the router of the administration API over the routes given. The API is one
 // document: it panics when an operation has no route or two, and says which. All three hooks are required.
 func NewRouter(h Hooks, routes ...Routes) http.Handler {

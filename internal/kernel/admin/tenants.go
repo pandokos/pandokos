@@ -19,16 +19,16 @@ func (s *server) ListTenants(ctx context.Context, in adminapi.ListTenantsInput) 
 	if sortBy == "" {
 		sortBy = "created_at"
 	}
-	after, name, id, err := decodeCursor(in.Cursor, sortBy)
+	after, name, id, err := DecodeCursor(in.Cursor, sortBy)
 	if err != nil {
 		return nil, err
 	}
-	limit, ask := limitOf(in.Limit)
+	limit, ask := LimitOf(in.Limit)
 	var rows []queries.PandokosTenant
 	err = s.db.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
 		var err error
 		rows, err = queries.New(tx).ListTenants(ctx, queries.ListTenantsParams{
-			State: string(in.State), Name: in.Name, After: after, Sort: sortBy, AfterID: afterID(after, id), AfterName: name, PageSize: ask,
+			State: string(in.State), Name: in.Name, After: after, Sort: sortBy, AfterID: AfterID(after, id), AfterName: name, PageSize: ask,
 		})
 		return err
 	})
@@ -39,7 +39,7 @@ func (s *server) ListTenants(ctx context.Context, in adminapi.ListTenantsInput) 
 	for i, r := range rows {
 		if i == limit {
 			last := rows[limit-1]
-			out.NextCursor = encodeCursor(sortBy, last.Name, last.ID)
+			out.NextCursor = EncodeCursor(sortBy, last.Name, last.ID)
 			break
 		}
 		out.Items = append(out.Items, s.tenantOut(r))
@@ -47,8 +47,8 @@ func (s *server) ListTenants(ctx context.Context, in adminapi.ListTenantsInput) 
 	return out, nil
 }
 
-// afterID returns a UUID the statement can cast when there is no cursor: the value is not used.
-func afterID(after bool, id string) string {
+// AfterID returns a UUID the statement can cast when there is no cursor: the value is not used.
+func AfterID(after bool, id string) string {
 	if after {
 		return id
 	}
@@ -63,8 +63,8 @@ func (s *server) GetTenant(ctx context.Context, in adminapi.GetTenantInput) (*ad
 		row, err = queries.New(tx).GetTenant(ctx, in.Tenant)
 		return err
 	})
-	if isNoRowsErr(err) {
-		return nil, errNotFound
+	if IsNoRowsErr(err) {
+		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, err
@@ -75,13 +75,13 @@ func (s *server) GetTenant(ctx context.Context, in adminapi.GetTenantInput) (*ad
 
 // CreateTenant creates a tenant with its first administrator, in one transaction.
 func (s *server) CreateTenant(ctx context.Context, in adminapi.CreateTenantInput) (*adminapi.TenantCreated, error) {
-	p := principalOf(ctx)
+	p := PrincipalOf(ctx)
 	st := stateOf(ctx)
 	b := in.Body
 	if b.AdminKeyExpiresAt != nil && !b.AdminKeyExpiresAt.After(s.now()) {
-		return nil, invalid("admin_key_expires_at", "must be in the future")
+		return nil, Invalid("admin_key_expires_at", "must be in the future")
 	}
-	if err := s.checkZone(b.TimeZone); err != nil {
+	if err := s.CheckZone(b.TimeZone); err != nil {
 		return nil, err
 	}
 	saName := b.AdminServiceAccountName
@@ -136,7 +136,7 @@ func (s *server) CreateTenant(ctx context.Context, in adminapi.CreateTenantInput
 			}
 			vkDetail := map[string]any{"service_account_id": sa.ID}
 			if exp != nil {
-				vkDetail["expires_at"] = fmtTime(exp)
+				vkDetail["expires_at"] = FmtTime(exp)
 			}
 			if err := audit.RecordTenant(ctx, tx, tid, audit.Event{Actor: actor, Action: "virtual_key.create", ResourceType: "virtual_key", ResourceID: keyID,
 				Outcome: "success", RequestID: st.id, Detail: vkDetail}); err != nil {
@@ -177,7 +177,7 @@ func (s *server) CreateTenant(ctx context.Context, in adminapi.CreateTenantInput
 				continue
 			}
 			if name == "tenant_name_key" {
-				return nil, errConflict
+				return nil, ErrConflict
 			}
 		}
 		if err != nil {
@@ -189,13 +189,13 @@ func (s *server) CreateTenant(ctx context.Context, in adminapi.CreateTenantInput
 
 // UpdateTenant changes the name, the display name and the time zone of a tenant.
 func (s *server) UpdateTenant(ctx context.Context, in adminapi.UpdateTenantInput) (*adminapi.Tenant, error) {
-	p := principalOf(ctx)
+	p := PrincipalOf(ctx)
 	st := stateOf(ctx)
 	if !in.Body.Name.Set && !in.Body.DisplayName.Set && !in.Body.TimeZone.Set && !in.Body.ExternalReference.Set {
-		return nil, invalid("body", "must change the name, the display name, the time zone or the external reference")
+		return nil, Invalid("body", "must change the name, the display name, the time zone or the external reference")
 	}
 	if in.Body.TimeZone.Set {
-		if err := s.checkZone(in.Body.TimeZone.Value); err != nil {
+		if err := s.CheckZone(in.Body.TimeZone.Value); err != nil {
 			return nil, err
 		}
 	}
@@ -203,29 +203,29 @@ func (s *server) UpdateTenant(ctx context.Context, in adminapi.UpdateTenantInput
 	err := s.db.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
 		q := queries.New(tx)
 		cur, err := q.GetTenantForUpdate(ctx, in.Tenant)
-		if isNoRowsErr(err) {
-			return errNotFound
+		if IsNoRowsErr(err) {
+			return ErrNotFound
 		}
 		if err != nil {
 			return err
 		}
 		if cur.State == "deleted" {
-			return errInvalidState
+			return ErrInvalidState
 		}
 		detail := map[string]any{}
 		par := queries.UpdateTenantParams{ID: cur.ID}
 		if in.Body.Name.Set && in.Body.Name.Value != cur.Name {
 			par.SetName, par.Name = true, in.Body.Name.Value
-			detail["name"] = change(cur.Name, in.Body.Name.Value)
+			detail["name"] = Change(cur.Name, in.Body.Name.Value)
 		}
 		if in.Body.DisplayName.Set && in.Body.DisplayName.Value != cur.DisplayName {
 			par.SetDisplayName, par.DisplayName = true, in.Body.DisplayName.Value
-			detail["display_name"] = change(cur.DisplayName, in.Body.DisplayName.Value)
+			detail["display_name"] = Change(cur.DisplayName, in.Body.DisplayName.Value)
 		}
 		if in.Body.ExternalReference.Set && in.Body.ExternalReference.Value != cur.ExternalReference {
 			v := in.Body.ExternalReference.Value
 			par.ExternalReference = &v
-			detail["external_reference"] = change(cur.ExternalReference, v)
+			detail["external_reference"] = Change(cur.ExternalReference, v)
 		}
 		upd := cur
 		if par.SetName || par.SetDisplayName || par.ExternalReference != nil {
@@ -234,13 +234,13 @@ func (s *server) UpdateTenant(ctx context.Context, in adminapi.UpdateTenantInput
 			}
 		}
 		if in.Body.TimeZone.Set {
-			ch, err := s.setTimeZone(ctx, q, cur.ID, in.Body.TimeZone.Value)
+			ch, err := s.SetTimeZone(ctx, q, cur.ID, in.Body.TimeZone.Value)
 			if err != nil {
 				return err
 			}
 			if ch.Changed {
-				detail["time_zone"] = change(ch.From, ch.To)
-				detail["time_zone_effective_from"] = fmtTime(ch.Effective)
+				detail["time_zone"] = Change(ch.From, ch.To)
+				detail["time_zone_effective_from"] = FmtTime(ch.Effective)
 				if upd, err = q.GetTenantForUpdate(ctx, cur.ID); err != nil {
 					return err
 				}
@@ -255,7 +255,7 @@ func (s *server) UpdateTenant(ctx context.Context, in adminapi.UpdateTenantInput
 			Outcome: "success", RequestID: st.id, Detail: detail})
 	})
 	if kind, _, ok := store.ConstraintViolation(err); ok && kind == "unique" {
-		return nil, errConflict
+		return nil, ErrConflict
 	}
 	if err != nil {
 		return nil, err
@@ -265,14 +265,14 @@ func (s *server) UpdateTenant(ctx context.Context, in adminapi.UpdateTenantInput
 
 // transition suspends or reactivates a tenant.
 func (s *server) transition(ctx context.Context, id, reason, from, to, action string) (*adminapi.Tenant, error) {
-	p := principalOf(ctx)
+	p := PrincipalOf(ctx)
 	st := stateOf(ctx)
 	var out adminapi.Tenant
 	err := s.db.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
 		q := queries.New(tx)
 		cur, err := q.GetTenantForUpdate(ctx, id)
-		if isNoRowsErr(err) {
-			return errNotFound
+		if IsNoRowsErr(err) {
+			return ErrNotFound
 		}
 		if err != nil {
 			return err
@@ -283,7 +283,7 @@ func (s *server) transition(ctx context.Context, id, reason, from, to, action st
 			return nil
 		case from:
 		default:
-			return errInvalidState
+			return ErrInvalidState
 		}
 		upd, err := q.SetTenantState(ctx, queries.SetTenantStateParams{ID: cur.ID, State: to})
 		if err != nil {

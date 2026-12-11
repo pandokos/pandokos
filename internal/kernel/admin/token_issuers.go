@@ -2,6 +2,7 @@ package admin
 
 import (
 	"context"
+	"maps"
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/audit"
@@ -12,22 +13,6 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 )
 
-// tenantEvent is the audit event of a successful change by the principal of the request in a
-// tenant's log.
-func tenantEvent(ctx context.Context, action, resourceType, resourceID string, detail map[string]any) audit.Event {
-	return audit.Event{Actor: audit.ActorOf(principalOf(ctx)), Action: action, ResourceType: resourceType, ResourceID: resourceID,
-		Outcome: "success", RequestID: stateOf(ctx).id, Detail: detail}
-}
-
-// inTenantPath runs fn in the session of the tenant named by a path, with the statements bound to it.
-func (s *server) inTenantPath(ctx context.Context, tenantText string, fn func(ctx context.Context, tx store.Tx, q *queries.Queries, tid tenant.ID) error) error {
-	tid, err := tenantID(tenantText)
-	if err != nil {
-		return err
-	}
-	return s.db.WithTenant(ctx, tid, func(ctx context.Context, tx store.Tx) error { return fn(ctx, tx, queries.New(tx), tid) })
-}
-
 // ListTenantPlatformIssuers: List the platform-level token issuers that list the tenant. The
 // session is the tenant's: the policy of the tenant list leaves only its own entries, so nothing of
 // the other tenants of a registration can be read.
@@ -36,15 +21,15 @@ func (s *server) ListTenantPlatformIssuers(ctx context.Context, in adminapi.List
 	if sortBy == "" {
 		sortBy = "created_at"
 	}
-	after, _, id, err := decodeCursor(in.Cursor, sortBy)
+	after, _, id, err := DecodeCursor(in.Cursor, sortBy)
 	if err != nil {
 		return nil, err
 	}
-	limit, ask := limitOf(in.Limit)
+	limit, ask := LimitOf(in.Limit)
 	var rows []queries.ListTenantPlatformIssuersRow
-	err = s.inTenantPath(ctx, in.Tenant, func(ctx context.Context, _ store.Tx, q *queries.Queries, _ tenant.ID) error {
+	err = s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, _ store.Tx, q *queries.Queries, _ tenant.ID) error {
 		var err error
-		rows, err = q.ListTenantPlatformIssuers(ctx, queries.ListTenantPlatformIssuersParams{After: after, Sort: sortBy, AfterID: afterID(after, id), PageSize: ask})
+		rows, err = q.ListTenantPlatformIssuers(ctx, queries.ListTenantPlatformIssuersParams{After: after, Sort: sortBy, AfterID: AfterID(after, id), PageSize: ask})
 		return err
 	})
 	if err != nil {
@@ -53,7 +38,7 @@ func (s *server) ListTenantPlatformIssuers(ctx context.Context, in adminapi.List
 	out := &adminapi.TenantPlatformIssuerList{Items: []adminapi.TenantPlatformIssuer{}}
 	for i, r := range rows {
 		if i == limit {
-			out.NextCursor = encodeCursor(sortBy, "", rows[limit-1].ID)
+			out.NextCursor = EncodeCursor(sortBy, "", rows[limit-1].ID)
 			break
 		}
 		out.Items = append(out.Items, tenantPlatformIssuerOut(queries.GetTenantPlatformIssuerRow(r)))
@@ -67,16 +52,16 @@ func (s *server) ListTokenIssuers(ctx context.Context, in adminapi.ListTokenIssu
 	if sortBy == "" {
 		sortBy = "created_at"
 	}
-	after, name, id, err := decodeCursor(in.Cursor, sortBy)
+	after, name, id, err := DecodeCursor(in.Cursor, sortBy)
 	if err != nil {
 		return nil, err
 	}
-	limit, ask := limitOf(in.Limit)
+	limit, ask := LimitOf(in.Limit)
 	var rows []queries.ListTrustedIssuersRow
-	err = s.inTenantPath(ctx, in.Tenant, func(ctx context.Context, _ store.Tx, q *queries.Queries, _ tenant.ID) error {
+	err = s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, _ store.Tx, q *queries.Queries, _ tenant.ID) error {
 		var err error
 		rows, err = q.ListTrustedIssuers(ctx, queries.ListTrustedIssuersParams{
-			Name: in.Name, Enabled: string(in.Enabled), After: after, Sort: sortBy, AfterID: afterID(after, id), AfterName: name, PageSize: ask,
+			Name: in.Name, Enabled: string(in.Enabled), After: after, Sort: sortBy, AfterID: AfterID(after, id), AfterName: name, PageSize: ask,
 		})
 		return err
 	})
@@ -86,7 +71,7 @@ func (s *server) ListTokenIssuers(ctx context.Context, in adminapi.ListTokenIssu
 	out := &adminapi.TokenIssuerList{Items: []adminapi.TokenIssuer{}}
 	for i, r := range rows {
 		if i == limit {
-			out.NextCursor = encodeCursor(sortBy, rows[limit-1].Name, rows[limit-1].ID)
+			out.NextCursor = EncodeCursor(sortBy, rows[limit-1].Name, rows[limit-1].ID)
 			break
 		}
 		out.Items = append(out.Items, tiRow(r).out())
@@ -101,7 +86,7 @@ func (s *server) CreateTokenIssuer(ctx context.Context, in adminapi.CreateTokenI
 		return nil, err
 	}
 	var out adminapi.TokenIssuer
-	err := s.inTenantPath(ctx, in.Tenant, func(ctx context.Context, tx store.Tx, q *queries.Queries, tid tenant.ID) error {
+	err := s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, tx store.Tx, q *queries.Queries, tid tenant.ID) error {
 		row, err := q.CreateTrustedIssuer(ctx, queries.CreateTrustedIssuerParams{
 			TenantID: tid.String(), Name: v.Name, Description: v.Description, Issuer: v.Issuer, Audience: v.Audience, JwksUri: v.JwksURI,
 			Algorithms: v.Algorithms, SubjectClaim: v.SubjectClaim, RequiredClaims: claimsText(v.RequiredClaims), Enabled: v.Enabled,
@@ -111,7 +96,7 @@ func (s *server) CreateTokenIssuer(ctx context.Context, in adminapi.CreateTokenI
 			return err
 		}
 		out = tiRow(row).out()
-		return audit.RecordTenant(ctx, tx, tid, tenantEvent(ctx, "token_issuer.create", "token_issuer", row.ID, v.createDetail()))
+		return audit.RecordTenant(ctx, tx, tid, TenantEvent(ctx, "token_issuer.create", "token_issuer", row.ID, v.createDetail()))
 	})
 	if err != nil {
 		return nil, mapIssuerError(err)
@@ -122,7 +107,7 @@ func (s *server) CreateTokenIssuer(ctx context.Context, in adminapi.CreateTokenI
 // GetTokenIssuer: Read a trusted token issuer
 func (s *server) GetTokenIssuer(ctx context.Context, in adminapi.GetTokenIssuerInput) (*adminapi.TokenIssuer, error) {
 	var out adminapi.TokenIssuer
-	err := s.inTenantPath(ctx, in.Tenant, func(ctx context.Context, _ store.Tx, q *queries.Queries, _ tenant.ID) error {
+	err := s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, _ store.Tx, q *queries.Queries, _ tenant.ID) error {
 		row, err := q.GetTrustedIssuer(ctx, in.Issuer)
 		if err != nil {
 			return err
@@ -130,8 +115,8 @@ func (s *server) GetTokenIssuer(ctx context.Context, in adminapi.GetTokenIssuerI
 		out = tiRow(row).out()
 		return nil
 	})
-	if isNoRowsErr(err) {
-		return nil, errNotFound
+	if IsNoRowsErr(err) {
+		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, err
@@ -146,7 +131,7 @@ func (s *server) UpdateTokenIssuer(ctx context.Context, in adminapi.UpdateTokenI
 		return nil, err
 	}
 	var out adminapi.TokenIssuer
-	err := s.inTenantPath(ctx, in.Tenant, func(ctx context.Context, tx store.Tx, q *queries.Queries, tid tenant.ID) error {
+	err := s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, tx store.Tx, q *queries.Queries, tid tenant.ID) error {
 		if _, err := q.LockTrustedIssuer(ctx, in.Issuer); err != nil {
 			return err
 		}
@@ -176,10 +161,10 @@ func (s *server) UpdateTokenIssuer(ctx context.Context, in adminapi.UpdateTokenI
 			return err
 		}
 		out = tiRow(row).out()
-		return audit.RecordTenant(ctx, tx, tid, tenantEvent(ctx, "token_issuer.update", "token_issuer", cur.ID, detail))
+		return audit.RecordTenant(ctx, tx, tid, TenantEvent(ctx, "token_issuer.update", "token_issuer", cur.ID, detail))
 	})
-	if isNoRowsErr(err) {
-		return nil, errNotFound
+	if IsNoRowsErr(err) {
+		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, mapIssuerError(err)
@@ -228,7 +213,7 @@ func (s *server) guardMappedAccounts(ctx context.Context, q *queries.Queries, ti
 	for _, r := range rows {
 		sets = append(sets, targetPrincipal(authz.KindServiceAccount, tid, r.Roles, r.Granted, nil).Effective())
 	}
-	return s.guardGrant(ctx, principalOf(ctx), sets...)
+	return s.guardGrant(ctx, PrincipalOf(ctx), sets...)
 }
 
 func derefStrings(p *[]string) []string {
@@ -241,7 +226,7 @@ func derefStrings(p *[]string) []string {
 // DeleteTokenIssuer: Delete a trusted token issuer with its subject mappings
 func (s *server) DeleteTokenIssuer(ctx context.Context, in adminapi.DeleteTokenIssuerInput) (*adminapi.TokenIssuer, error) {
 	var out adminapi.TokenIssuer
-	err := s.inTenantPath(ctx, in.Tenant, func(ctx context.Context, tx store.Tx, q *queries.Queries, tid tenant.ID) error {
+	err := s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, tx store.Tx, q *queries.Queries, tid tenant.ID) error {
 		if err := q.LockLimitRules(ctx); err != nil {
 			return err
 		}
@@ -253,7 +238,7 @@ func (s *server) DeleteTokenIssuer(ctx context.Context, in adminapi.DeleteTokenI
 		if err != nil {
 			return err
 		}
-		rules, err := deleteSubjectRules(ctx, tx, q, tid, subjectOfRules{issuerID: in.Issuer}, causeTokenIssuerDeleted, in.Issuer, "")
+		hooked, err := s.subjectRemoved(ctx, tx, SubjectRemoval{Cause: CauseTokenIssuerDeleted, CauseID: in.Issuer, TenantID: tid})
 		if err != nil {
 			return err
 		}
@@ -262,11 +247,12 @@ func (s *server) DeleteTokenIssuer(ctx context.Context, in adminapi.DeleteTokenI
 			return err
 		}
 		out = tiRow(row).out()
-		return audit.RecordTenant(ctx, tx, tid, tenantEvent(ctx, "token_issuer.delete", "token_issuer", row.ID,
-			map[string]any{"name": row.Name, "mappings_deleted": n, "limit_rules_deleted": rules}))
+		detail := map[string]any{"name": row.Name, "mappings_deleted": n}
+		maps.Copy(detail, hooked)
+		return audit.RecordTenant(ctx, tx, tid, TenantEvent(ctx, "token_issuer.delete", "token_issuer", row.ID, detail))
 	})
-	if isNoRowsErr(err) {
-		return nil, errNotFound
+	if IsNoRowsErr(err) {
+		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, err

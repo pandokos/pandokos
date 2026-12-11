@@ -18,7 +18,7 @@ import (
 // are made by encodeFullCursor with synthetic values.
 func FuzzDecodeCursor(f *testing.F) {
 	const id = "0192f3a4-5b6c-7d8e-9fa0-b1c2d3e4f506"
-	for _, c := range []cursor{
+	for _, c := range []Cursor{
 		{S: "name", N: "synthetic-name", I: id},
 		{S: "seq", N: "42", I: id, Q: "action=tenant.create&actor=synthetic"},
 		{S: "started_at", I: id, F: "2026-11-01T00:00:00Z", T: "2026-11-24T00:00:00Z", P: "openai", L: "limited"},
@@ -27,8 +27,8 @@ func FuzzDecodeCursor(f *testing.F) {
 		{S: "other", N: "x", I: id},
 		{S: "name", Q: strings.Repeat("q", 2049), I: id},
 	} {
-		f.Add(encodeFullCursor(c), c.S)
-		f.Add(encodeFullCursor(c), "name")
+		f.Add(EncodeFullCursor(c), c.S)
+		f.Add(EncodeFullCursor(c), "name")
 	}
 	for _, s := range []string{"", "!", "e30", "e30=", "bnVsbA", "W10", "eyJzIjoibmFtZSIsImkiOjd9", strings.Repeat("A", 4096)} {
 		f.Add(s, "name")
@@ -37,9 +37,9 @@ func FuzzDecodeCursor(f *testing.F) {
 		if len(raw) > 1<<20 || len(sort) > 1<<10 {
 			t.Skip()
 		}
-		c, err := decodeFullCursor(raw, sort)
+		c, err := DecodeFullCursor(raw, sort)
 		if err != nil {
-			if (c != cursor{}) {
+			if (c != Cursor{}) {
 				t.Fatalf("a cursor and an error: %+v, %v", c, err)
 			}
 			return
@@ -53,7 +53,7 @@ func FuzzDecodeCursor(f *testing.F) {
 		if _, err := tenant.ParseID(c.I); err != nil {
 			t.Fatalf("an accepted cursor whose ID does not parse: %q", c.I)
 		}
-		again, err := decodeFullCursor(encodeFullCursor(c), sort)
+		again, err := DecodeFullCursor(EncodeFullCursor(c), sort)
 		if err != nil || again != c {
 			t.Fatalf("the cursor does not survive an encoding: %+v, %+v, %v", c, again, err)
 		}
