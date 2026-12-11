@@ -641,8 +641,10 @@ build that the upgrade suite makes can put a synthetic one there.
 checksums do not change, and no migration is added. The rule of rolling upgrades (the header
 `pandokos:compatible-from K`, sprint 8.2) counts in schema versions, so the version stays one sequence
 across owners: the number in a file name is the schema version, whichever directory the file is in.
-`module.Migrations` loads each directory with `migrate.Load`, concatenates and sorts by version, and
-refuses: a version used twice (it names both files), a gap, a module file numbered 0020 or lower.
+`module.Migrations` reads each directory with `migrate.Read`, concatenates and sorts by version, and
+refuses: a version used twice (it names both files), a gap, a module file numbered 0020 or lower. The kernel's
+directory is read the same way, so a kernel file may follow a module's (the kernel's directory alone then has a
+gap); the checks are on the merged list.
 
 **"The kernel's first, then each module's in the order of the composition root" (K-5).** With one sequence
 the order of application is the order of the numbers, so the rule is a rule on the numbers: among the

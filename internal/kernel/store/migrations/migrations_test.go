@@ -1,9 +1,11 @@
 package migrations
 
 import (
+	"fmt"
 	"os"
 	"strings"
 	"testing"
+	"testing/fstest"
 )
 
 // TestEmbeddedMatchesSumFile is T-106.
@@ -108,4 +110,41 @@ func sumLines(t *testing.T, path string) [][2]string {
 		out = append(out, [2]string{f[0], f[1]})
 	}
 	return out
+}
+
+// kernelDir is a kernel file system with the shared history 0001 to 0020 and the given later files.
+func kernelDir(later ...string) fstest.MapFS {
+	body := &fstest.MapFile{Data: []byte("-- pandokos:compatible-from 1\nSELECT 1;\n")}
+	fsys := fstest.MapFS{}
+	for v := 1; v <= SharedHistory; v++ {
+		fsys[fmt.Sprintf("sql/%04d_h.sql", v)] = body
+	}
+	for _, n := range later {
+		fsys["sql/"+n] = body
+	}
+	return fsys
+}
+
+// TestMergeKernelFileAfterModuleFile is the case of T-1395 that the real kernel directory cannot show: a
+// release adds a kernel file above a module's, so the kernel's directory alone has a gap and the merged list
+// has none.
+func TestMergeKernelFileAfterModuleFile(t *testing.T) {
+	t.Parallel()
+	mod := fstest.MapFS{"0021_m.sql": {Data: []byte("-- pandokos:compatible-from 1\nSELECT 1;\n")}}
+	got, err := merge(kernelDir("0022_k.sql"), []Owner{{Name: "m", FS: mod}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 22 || got[20].Name != "m" || got[21].Name != "k" {
+		t.Fatalf("the merged list has %d migrations, the last two %q and %q: want 22, m and k", len(got), got[len(got)-2].Name, got[len(got)-1].Name)
+	}
+	if _, err := merge(kernelDir("0023_k.sql"), []Owner{{Name: "m", FS: mod}}); err == nil || !strings.Contains(err.Error(), "gap") {
+		t.Fatalf("a gap in the merged list: err = %v", err)
+	}
+	if _, err := merge(kernelDir("0021_k.sql"), []Owner{{Name: "m", FS: mod}}); err == nil || !strings.Contains(err.Error(), "version 21 is used by") {
+		t.Fatalf("a version used by a kernel file and a module file: err = %v", err)
+	}
+	if _, err := merge(kernelDir(), []Owner{{Name: "m", FS: fstest.MapFS{"0020_m.sql": mod["0021_m.sql"]}}}); err == nil || !strings.Contains(err.Error(), "shared history") {
+		t.Fatalf("a module file in the shared history: err = %v", err)
+	}
 }

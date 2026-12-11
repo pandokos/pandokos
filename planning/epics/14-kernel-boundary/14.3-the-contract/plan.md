@@ -135,7 +135,7 @@ shows nine skips.
 2. `Check`: the refusals of §5.1, each an error that starts with `module: ` and names the module and the
    item; T-1383 fixes the texts (write them in the test first, then here).
 3. `Migrations(ms)`: `migrations.Load()` for the kernel; for each module with a non-nil `Migrations()`,
-   `migrate.Load(fsys, ".")`; then the checks of §5.12. `migrate.Load` and `migrate.Migration` do not change.
+   `migrate.Read(fsys, ".")`; then the checks of §5.12. `migrate.Load` and `migrate.Migration` do not change.
    Add to `Migration` nothing; the owner of a file is known to the caller that needs it (T-R140 reads the
    directories).
 4. `internal/modules/llmgateway/` (`doc.go`, `module.go`): package `llmgateway`; `Options` (empty for now);
