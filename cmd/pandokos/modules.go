@@ -2,10 +2,12 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/pandokos/pandokos/internal/config"
 	"github.com/pandokos/pandokos/internal/kernel/admin"
+	"github.com/pandokos/pandokos/internal/kernel/lifecycle"
 	"github.com/pandokos/pandokos/internal/kernel/module"
 	"github.com/pandokos/pandokos/internal/kernel/outbox"
 	"github.com/pandokos/pandokos/internal/kernel/store"
@@ -39,6 +41,18 @@ func moveParts(ms []module.Module) []tenantmove.Part {
 	for _, m := range ms {
 		if part := m.Lifecycle().Move; part.Owner != "" {
 			out = append(out, part)
+		}
+	}
+	return out
+}
+
+// erasers returns the erasers that the modules bring to the deletion of a tenant, in the reverse order of the
+// list: a module's rows may point at the rows of those before it.
+func erasers(ms []module.Module) []lifecycle.Eraser {
+	var out []lifecycle.Eraser
+	for _, m := range slices.Backward(ms) {
+		if erase := m.Lifecycle().Erase; erase != nil {
+			out = append(out, lifecycle.Eraser{Owner: m.Name(), Erase: erase})
 		}
 	}
 	return out

@@ -53,7 +53,7 @@ func (p *process) setupWorker() error {
 	w.partitioner = &ledger.Partitioner{DB: db, Logger: logger}
 	w.rollup = &reports.Rollup{DB: db, Interval: time.Duration(cfg.Reports.RollupInterval), Logger: logger}
 	w.rewrapper = &vault.Rewrapper{DB: db, Provider: p.kp, Logger: logger}
-	w.deleter = &lifecycle.Deleter{DB: db, Interval: time.Duration(cfg.TenantDeletion.Interval), Logger: logger}
+	w.deleter = &lifecycle.Deleter{DB: db, Interval: time.Duration(cfg.TenantDeletion.Interval), Logger: logger, Erasers: erasers(p.modules)}
 	w.retention = &reports.Retention{DB: db, UsageMonths: cfg.Retention.UsageMonths, AuditMonths: cfg.Retention.AuditMonths, Logger: logger}
 	relayProvider := p.kp
 	if p.tp != nil {

@@ -1,9 +1,7 @@
-//go:build contract
-
 package lifecycle_test
 
 // Sprint 14.3, part B: T-1393 and T-1380. They build once part C1 adds the probe module and dbtest.WithModules
-// and part C5 adds lifecycle.Eraser and Deleter.Erasers; part C5 removes the build tag.
+// and part C5 adds lifecycle.Eraser and Deleter.Erasers.
 
 import (
 	"bufio"
@@ -392,8 +390,14 @@ func TestDeleterCallsTheModules(t *testing.T) {
 		withEraser := probe.New(probe.Options{Eraser: true})
 		d := dbtest.NewMigrated(t, dbtest.WithModules(llmgateway.New(llmgateway.Options{}), withEraser))
 		def := text(t, d, `SELECT pg_get_functiondef('pandokos.tenant_residue()'::regprocedure)`)
+		// The ledger of the gateway is kept, pseudonymized, by the usage steps of the erasure (its rows keep their
+		// tenant_id by design): it is neither residue nor erased.
+		pseudonymized := map[string]bool{"usage_record": true, "usage_record_default": true}
 		for _, m := range []module.Module{llmgateway.New(llmgateway.Options{}), withEraser} {
 			for _, table := range m.Tables() {
+				if pseudonymized[table] {
+					continue
+				}
 				has := d.Count(t, `SELECT count(*)::int FROM information_schema.columns WHERE table_schema = 'pandokos' AND table_name = $1 AND column_name = 'tenant_id'`, table)
 				if has == 0 {
 					continue
