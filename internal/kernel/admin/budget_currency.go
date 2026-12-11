@@ -7,7 +7,7 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/store/queries"
-	"github.com/pandokos/pandokos/internal/pricing"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing"
 )
 
 // budgetScope is the scope of a cost rule: a nil ProviderID is every model, a nil ModelID is every model of

@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/config"
-	"github.com/pandokos/pandokos/internal/limits"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/limits"
 	"github.com/pandokos/pandokos/test/valkeytest"
 )
 

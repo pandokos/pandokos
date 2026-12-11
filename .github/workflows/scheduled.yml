@@ -52,7 +52,7 @@ jobs:
           echo "::add-mask::$(cat local/testvalkey/admin_password)"
           cat local/testvalkey/env >> "$GITHUB_ENV"
       - name: Every schedule on the shared store
-        run: go test -count=1 -timeout 330m -run '^TestSharedProperties$/^${{ matrix.property }}$' ./internal/limits/
+        run: go test -count=1 -timeout 330m -run '^TestSharedProperties$/^${{ matrix.property }}$' ./internal/modules/llmgateway/limits/
         env:
           PANDOKOS_TEST_FULL_SCHEDULES: "1"
       - name: Valkey logs
@@ -101,8 +101,8 @@ jobs:
           docker compose -f test/db/compose.yaml exec -T postgres postgres --version
           docker compose -f test/valkey/compose.yaml exec -T valkey valkey-server --version
       - run: go build ./...
-      # internal/limits runs in the job suite-limits, as in ci.yml.
-      - run: go test -race -count=1 -timeout 30m $(go list ./... | grep -vx github.com/pandokos/pandokos/internal/limits)
+      # internal/modules/llmgateway/limits runs in the job suite-limits, as in ci.yml.
+      - run: go test -race -count=1 -timeout 30m $(go list ./... | grep -vx github.com/pandokos/pandokos/internal/modules/llmgateway/limits)
       - name: Database logs
         if: failure()
         run: docker compose -f test/db/compose.yaml logs --no-color --tail 200
@@ -111,7 +111,7 @@ jobs:
         run: docker compose -f test/valkey/compose.yaml logs --no-color --tail 200
 
   suite-limits:
-    # The tests of internal/limits on the matrix of the job suite, on their own (the job limits of ci.yml).
+    # The tests of internal/modules/llmgateway/limits on the matrix of the job suite, on their own (the job limits of ci.yml).
     if: github.repository == 'pandokos/pandokos'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -150,7 +150,7 @@ jobs:
           docker compose -f test/db/compose.yaml exec -T postgres postgres --version
           docker compose -f test/valkey/compose.yaml exec -T valkey valkey-server --version
       - run: go build ./...
-      - run: go test -race -count=1 -timeout 45m ./internal/limits/
+      - run: go test -race -count=1 -timeout 45m ./internal/modules/llmgateway/limits/
       - name: Database logs
         if: failure()
         run: docker compose -f test/db/compose.yaml logs --no-color --tail 200

@@ -40,21 +40,21 @@ packages:
     - internal/kernel/vault
     - internal/kernel/vault/transittest
   llm-gateway:
-    - internal/catalog
-    - internal/family
-    - internal/family/anthropic
-    - internal/family/openai
-    - internal/family/sse
-    - internal/gateway
-    - internal/ledger
-    - internal/limits
+    - internal/modules/llmgateway/catalog
+    - internal/modules/llmgateway/family
+    - internal/modules/llmgateway/family/anthropic
+    - internal/modules/llmgateway/family/openai
+    - internal/modules/llmgateway/family/sse
+    - internal/modules/llmgateway/gateway
+    - internal/modules/llmgateway/ledger
+    - internal/modules/llmgateway/limits
     - internal/modules/llmgateway/credentials
-    - internal/pricing
-    - internal/pricing/genaiprices
-    - internal/reports
-    - internal/resolver
-    - internal/usage
-    - internal/valkey/limitsadapter
+    - internal/modules/llmgateway/pricing
+    - internal/modules/llmgateway/pricing/genaiprices
+    - internal/modules/llmgateway/reports
+    - internal/modules/llmgateway/resolver
+    - internal/modules/llmgateway/usage
+    - internal/modules/llmgateway/limitsadapter
   shell:
     - cmd/pandokos
     - internal/apigen
@@ -158,15 +158,15 @@ mixed:
 # Imports that break the rule of ADR 0088 today. The list only shrinks; 14.3 empties it.
 exceptions:
   - from: internal/kernel/admin
-    to: internal/catalog
+    to: internal/modules/llmgateway/catalog
     until: "14.3"
     reason: the handlers of the catalogue, credentials, exports, usage and reports call it; they move to llm-gateway when admin is split
   - from: internal/kernel/admin
-    to: internal/limits
+    to: internal/modules/llmgateway/limits
     until: "14.3"
     reason: the handlers of limits, the active currency, the time zone, the capability check and reports use it; they move to llm-gateway when admin is split
   - from: internal/kernel/admin
-    to: internal/pricing
+    to: internal/modules/llmgateway/pricing
     until: "14.3"
     reason: the handlers of prices, tenant price lists, budget currencies, platform limits, model access, capability and reports use it; they move to llm-gateway when admin is split
   - from: internal/kernel/admin

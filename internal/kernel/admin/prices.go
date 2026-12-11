@@ -9,7 +9,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/audit"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/store/queries"
-	"github.com/pandokos/pandokos/internal/pricing"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing"
 )
 
 // ListPriceVersions lists the price versions of a model, newest first; with at, the one in force

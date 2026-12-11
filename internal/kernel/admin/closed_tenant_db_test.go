@@ -87,7 +87,7 @@ func bodyNamesTenant(t *testing.T) map[string]bool {
 // row from a platform operation (409 invalid_state, one error on the tenant, nothing written), and its
 // own principals are refused (403, then 401 once their keys are gone). The operations are those of
 // the specification that name a tenant in their path or in their body; the call of the inference
-// listener is TestInferenceRefusesAClosedTenant (internal/gateway).
+// listener is TestInferenceRefusesAClosedTenant (internal/modules/llmgateway/gateway).
 func TestWritesRefusedForAClosedTenant(t *testing.T) {
 	t.Parallel()
 	api := apitest.New(t)

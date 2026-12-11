@@ -14,8 +14,8 @@ import (
 	"github.com/pandokos/pandokos/internal/config"
 )
 
-// TestPricingIsPure is T-R23: internal/pricing and internal/pricing/genaiprices import the
-// standard library, internal/family and each other only (no store, no network, no files: the
+// TestPricingIsPure is T-R23: internal/modules/llmgateway/pricing and internal/modules/llmgateway/pricing/genaiprices import the
+// standard library, internal/modules/llmgateway/family and each other only (no store, no network, no files: the
 // snapshot is embedded), and no file of theirs but a test names float32 or float64.
 func TestPricingIsPure(t *testing.T) {
 	const mod = "github.com/pandokos/pandokos/internal/"
@@ -101,7 +101,7 @@ func TestPricingIsPure(t *testing.T) {
 // TestPriceSnapshot is T-R24: the embedded price list carries its licence and its provenance, and
 // the operations guide of the catalogue states what an operator must know about it.
 func TestPriceSnapshot(t *testing.T) {
-	dir := "internal/pricing/genaiprices/snapshot/"
+	dir := "internal/modules/llmgateway/pricing/genaiprices/snapshot/"
 	licence := read(t, dir+"LICENSE")
 	for _, w := range []string{"MIT License", "Pydantic", "Permission is hereby granted"} {
 		if !strings.Contains(licence, w) {
@@ -165,8 +165,8 @@ func goFiles(t *testing.T, dirs ...string) []string {
 	return out
 }
 
-// TestOnePriceDefinition is T-R51: pricing.VersionAt is called in internal/pricing only; in
-// internal/gateway the fields Target.Prices, Target.TenantPrices and Target.Currency are read by PriceList
+// TestOnePriceDefinition is T-R51: pricing.VersionAt is called in internal/modules/llmgateway/pricing only; in
+// internal/modules/llmgateway/gateway the fields Target.Prices, Target.TenantPrices and Target.Currency are read by PriceList
 // only (tests excepted). Without type information a selector .Currency counts when its operand is the
 // variable t, the receiver and the parameter name that Target has in the package.
 func TestOnePriceDefinition(t *testing.T) {
@@ -178,7 +178,7 @@ func TestOnePriceDefinition(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		inGateway := strings.HasPrefix(rel, "internal/gateway/")
+		inGateway := strings.HasPrefix(rel, "internal/modules/llmgateway/gateway/")
 		for _, decl := range f.Decls {
 			fn, isFn := decl.(*ast.FuncDecl)
 			ast.Inspect(decl, func(n ast.Node) bool {
@@ -186,8 +186,8 @@ func TestOnePriceDefinition(t *testing.T) {
 				if !ok {
 					return true
 				}
-				if id, ok := sel.X.(*ast.Ident); ok && id.Name == "pricing" && sel.Sel.Name == "VersionAt" && !strings.HasPrefix(rel, "internal/pricing/") {
-					t.Errorf("%s: pricing.VersionAt is called outside internal/pricing", fset.Position(sel.Pos()))
+				if id, ok := sel.X.(*ast.Ident); ok && id.Name == "pricing" && sel.Sel.Name == "VersionAt" && !strings.HasPrefix(rel, "internal/modules/llmgateway/pricing/") {
+					t.Errorf("%s: pricing.VersionAt is called outside internal/modules/llmgateway/pricing", fset.Position(sel.Pos()))
 				}
 				if inGateway && (!isFn || fn.Name.Name != "PriceList") {
 					x, isIdent := sel.X.(*ast.Ident)

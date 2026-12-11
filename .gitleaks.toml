@@ -37,7 +37,7 @@ regexes = ['''^\s*synthetic-[a-z0-9-]*(\\x07)?[a-z0-9-]*(\\n)?\s*$''']
 description = "Package list of the people imports test"
 paths = ['''^test/repo/people_test\.go$''']
 regexTarget = "line"
-regexes = ['''^\s*forbidden := \[\]string\{"internal/gateway", "internal/resolver",''']
+regexes = ['''^\s*forbidden := \[\]string\{"internal/modules/llmgateway/gateway", "internal/modules/llmgateway/resolver",''']
 
 # False positive: the generic rule reads the synthetic hash argument of record_auth_failure in an
 # isolation test as a key (commit 8281057, already in history). Only that file and that call.

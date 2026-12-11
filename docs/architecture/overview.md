@@ -159,7 +159,7 @@ flowchart TB
   Periods follow each tenant's time zone, and cost is measured in the tenant's active currency with
   its own price list or the catalogue's ([ADR 0053](../adr/0053-tenant-price-lists-and-active-currency.md));
   usage, limit events and price lists are the tenant's alone ([ADR 0054](../adr/0054-usage-data-is-the-tenants.md)).
-- **resolver** (`internal/resolver`) maps the request to a provider endpoint and a credential, both
+- **resolver** (`internal/modules/llmgateway/resolver`) maps the request to a provider endpoint and a credential, both
   taken from the catalogue, never from the request, and records authentication failures
   ([ADR 0037](../adr/0037-request-pipeline-and-resolution.md)).
 - **forwarder** is a streaming reverse proxy with a fixed set of destinations.
@@ -174,9 +174,9 @@ flowchart TB
   [ADR 0010](../adr/0010-usage-extraction.md)). As built: `openai` and `anthropic` ([ADR 0041](../adr/0041-anthropic-api-family.md)); a provider that speaks the `openai` wire is configuration ([ADR 0042](../adr/0042-openai-compatible-providers-and-stream-usage-option.md)). The administration API reads usage for the first time: the usage record list and the capability check ([ADR 0043](../adr/0043-tenant-capability-check-and-usage-list.md)).
 - **vault** encrypts and decrypts provider credentials
   ([ADR 0008](../adr/0008-vault-envelope-encryption.md)).
-- **usage** (`internal/usage`) is the record of one request, the identifier of a record and the
+- **usage** (`internal/modules/llmgateway/usage`) is the record of one request, the identifier of a record and the
   parsing of caller metadata; it holds no content ([ADR 0039](../adr/0039-usage-record-admission-and-ledger-writer.md)).
-- **ledger** (`internal/ledger`) admits requests by buffer slots, batches records per tenant into the
+- **ledger** (`internal/modules/llmgateway/ledger`) admits requests by buffer slots, batches records per tenant into the
   database and keeps the monthly partitions; **audit** appends audit records
   ([ADR 0013](../adr/0013-ledger-and-audit.md)). The gateway knows the ledger only through the
   `Recorder` interface; `cmd/pandokos` wires it.

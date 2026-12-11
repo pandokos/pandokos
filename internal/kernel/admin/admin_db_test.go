@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/catalog"
 	"github.com/pandokos/pandokos/internal/kernel/admin"
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/authn"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/catalog"
 	"github.com/pandokos/pandokos/test/apitest"
 	"github.com/pandokos/pandokos/test/testutil"
 )

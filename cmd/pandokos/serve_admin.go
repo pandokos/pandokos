@@ -7,9 +7,9 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/admin"
 	"github.com/pandokos/pandokos/internal/kernel/authn"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
-	"github.com/pandokos/pandokos/internal/limits"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/credentials"
-	"github.com/pandokos/pandokos/internal/pricing/genaiprices"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/limits"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing/genaiprices"
 	"github.com/pandokos/pandokos/internal/telemetry"
 )
 

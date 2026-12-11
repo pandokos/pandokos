@@ -7,14 +7,14 @@ import (
 
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/pandokos/pandokos/internal/catalog"
 	"github.com/pandokos/pandokos/internal/kernel/authn"
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/store"
-	"github.com/pandokos/pandokos/internal/ledger"
-	"github.com/pandokos/pandokos/internal/limits"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/catalog"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/credentials"
-	"github.com/pandokos/pandokos/internal/resolver"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/ledger"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/limits"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/resolver"
 	"github.com/pandokos/pandokos/internal/server"
 	"github.com/pandokos/pandokos/internal/telemetry"
 )

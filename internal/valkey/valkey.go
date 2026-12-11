@@ -1,5 +1,5 @@
 // Package valkey is the only package that imports the Valkey client library. It gives the counter
-// store of internal/limits what it needs (a script runner, a few plain reads, the classes of error)
+// store of internal/modules/llmgateway/limits what it needs (a script runner, a few plain reads, the classes of error)
 // and none of the library's types. Sprint 8.1, section 5.2.
 package valkey
 

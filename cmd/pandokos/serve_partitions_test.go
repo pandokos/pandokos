@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/ledger"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/ledger"
 	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/testutil"
 )

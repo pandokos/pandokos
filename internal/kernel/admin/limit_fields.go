@@ -10,7 +10,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
-	"github.com/pandokos/pandokos/internal/pricing"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing"
 )
 
 // afterRuleDeletion is a test seam (T-714): when set, the handlers that delete the rules of a

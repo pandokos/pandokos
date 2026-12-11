@@ -14,10 +14,10 @@ import (
 	"testing"
 
 	"github.com/pandokos/pandokos/internal/config"
-	"github.com/pandokos/pandokos/internal/gateway"
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/authz"
-	"github.com/pandokos/pandokos/internal/usage"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/gateway"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/usage"
 )
 
 const productModule = "github.com/pandokos/pandokos/"
@@ -43,9 +43,9 @@ func importsOf(t *testing.T) map[string][]string {
 
 // TestTelemetryImports is T-R28 (sprint 3.2, section 4): the OpenTelemetry SDK, the exporter, the
 // protobuf modules and logr are imported by internal/telemetry only; the gateway imports of
-// OpenTelemetry the API packages trace, attribute, codes and propagation; internal/usage imports
-// the standard library, tenant, family and pricing; internal/ledger imports usage, store,
-// store/queries and tenant, and cmd/pandokos alone imports it; internal/family is a leaf.
+// OpenTelemetry the API packages trace, attribute, codes and propagation; internal/modules/llmgateway/usage imports
+// the standard library, tenant, family and pricing; internal/modules/llmgateway/ledger imports usage, store,
+// store/queries and tenant, and cmd/pandokos alone imports it; internal/modules/llmgateway/family is a leaf.
 func TestTelemetryImports(t *testing.T) {
 	imports := importsOf(t)
 	// Sprint 6.1: the metric API and the semantic conventions join the packages only
@@ -83,20 +83,20 @@ func TestTelemetryImports(t *testing.T) {
 			allowed["go.opentelemetry.io/otel/"+a] = true
 		}
 		used := 0
-		for _, imp := range imports["internal/gateway"] {
+		for _, imp := range imports["internal/modules/llmgateway/gateway"] {
 			if strings.HasPrefix(imp, "go.opentelemetry.io/") {
 				used++
 				if !allowed[imp] {
-					t.Errorf("internal/gateway imports %s", imp)
+					t.Errorf("internal/modules/llmgateway/gateway imports %s", imp)
 				}
 			}
 		}
 		if used == 0 {
-			t.Error("internal/gateway imports no OpenTelemetry package: the test would prove nothing")
+			t.Error("internal/modules/llmgateway/gateway imports no OpenTelemetry package: the test would prove nothing")
 		}
 		for _, d := range internalDeps(t, "gateway") {
 			if strings.HasPrefix(d, "go.opentelemetry.io/otel/sdk") || strings.HasPrefix(d, "go.opentelemetry.io/otel/exporters") {
-				t.Errorf("internal/gateway reaches %s", d)
+				t.Errorf("internal/modules/llmgateway/gateway reaches %s", d)
 			}
 		}
 	})
@@ -125,38 +125,38 @@ func TestTelemetryImports(t *testing.T) {
 		}
 	}
 	t.Run("what usage imports", func(t *testing.T) {
-		only(t, "internal/usage", "internal/kernel/tenant", "internal/family", "internal/pricing")
+		only(t, "internal/modules/llmgateway/usage", "internal/kernel/tenant", "internal/modules/llmgateway/family", "internal/modules/llmgateway/pricing")
 	})
 	t.Run("what ledger imports", func(t *testing.T) {
-		only(t, "internal/ledger", "internal/usage", "internal/kernel/store", "internal/kernel/store/queries", "internal/kernel/tenant")
+		only(t, "internal/modules/llmgateway/ledger", "internal/modules/llmgateway/usage", "internal/kernel/store", "internal/kernel/store/queries", "internal/kernel/tenant")
 	})
 	t.Run("who imports the ledger", func(t *testing.T) {
 		importers := 0
 		for pkg, imps := range imports {
 			for _, imp := range imps {
-				if imp == productModule+"internal/ledger" {
+				if imp == productModule+"internal/modules/llmgateway/ledger" {
 					importers++
 					if pkg != "cmd/pandokos" {
-						t.Errorf("%s imports internal/ledger: only cmd/pandokos may", pkg)
+						t.Errorf("%s imports internal/modules/llmgateway/ledger: only cmd/pandokos may", pkg)
 					}
 				}
 			}
 		}
 		if importers != 1 {
-			t.Errorf("%d packages import internal/ledger, want exactly cmd/pandokos", importers)
+			t.Errorf("%d packages import internal/modules/llmgateway/ledger, want exactly cmd/pandokos", importers)
 		}
 	})
 	t.Run("the gateway does not reach the ledger or the telemetry package", func(t *testing.T) {
 		for _, d := range internalDeps(t, "gateway") {
-			if d == productModule+"internal/ledger" || d == productModule+"internal/telemetry" {
-				t.Errorf("internal/gateway reaches %s", d)
+			if d == productModule+"internal/modules/llmgateway/ledger" || d == productModule+"internal/telemetry" {
+				t.Errorf("internal/modules/llmgateway/gateway reaches %s", d)
 			}
 		}
 	})
-	t.Run("internal/family stays a leaf", func(t *testing.T) {
-		for _, imp := range imports["internal/family"] {
+	t.Run("internal/modules/llmgateway/family stays a leaf", func(t *testing.T) {
+		for _, imp := range imports["internal/modules/llmgateway/family"] {
 			if strings.HasPrefix(imp, productModule) {
-				t.Errorf("internal/family imports %s", imp)
+				t.Errorf("internal/modules/llmgateway/family imports %s", imp)
 			}
 		}
 	})
@@ -610,7 +610,7 @@ func TestUsageStaysWithTheTenant(t *testing.T) {
 		keys := map[string]bool{`"cost"`: true, `"currency"`: true, `"reserved_tokens"`: true, `"limit"`: true, `"limit_currency"`: true, `"price_currency"`: true, `"price_source"`: true,
 			`"tenant_id"`: true, `"service_account_id"`: true, `"key_id"`: true, `"credential_id"`: true, `"issuer_id"`: true, `"subject"`: true}
 		holders := map[string][]string{}
-		for _, file := range goFiles(t, "internal/gateway") {
+		for _, file := range goFiles(t, "internal/modules/llmgateway/gateway") {
 			f, err := parser.ParseFile(fset, file, nil, 0)
 			if err != nil {
 				t.Fatal(err)

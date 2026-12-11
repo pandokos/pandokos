@@ -1,4 +1,4 @@
-// Package familycodes lists the error codes of internal/family from its source, so that a test
+// Package familycodes lists the error codes of internal/modules/llmgateway/family from its source, so that a test
 // that sweeps "every code" ranges over the product's own list and fails on a code it does not
 // know. It imports nothing of the product, so that every package's tests may use it.
 package familycodes
@@ -35,7 +35,7 @@ func root(tb testing.TB) string {
 	}
 }
 
-// All returns the values of the constants of type ErrorCode declared in internal/family/family.go
+// All returns the values of the constants of type ErrorCode declared in internal/modules/llmgateway/family/family.go
 // (the constants whose name starts with Code), sorted.
 func All(tb testing.TB) []string {
 	tb.Helper()
@@ -70,7 +70,7 @@ func All(tb testing.TB) []string {
 	}
 	sort.Strings(out)
 	if len(out) == 0 {
-		tb.Fatal("no error code found in internal/family/family.go")
+		tb.Fatal("no error code found in internal/modules/llmgateway/family/family.go")
 	}
 	return out
 }

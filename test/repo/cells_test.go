@@ -186,7 +186,7 @@ func TestRowRemovalOnlyInTenantMove(t *testing.T) {
 	}
 
 	serverPackages := []string{`"net/http"`, `"github.com/pandokos/pandokos/internal/server"`, `"github.com/pandokos/pandokos/internal/kernel/admin"`,
-		`"github.com/pandokos/pandokos/internal/gateway"`, `"github.com/pandokos/pandokos/internal/kernel/adminapi"`}
+		`"github.com/pandokos/pandokos/internal/modules/llmgateway/gateway"`, `"github.com/pandokos/pandokos/internal/kernel/adminapi"`}
 	for _, rel := range rootGoFiles(t) {
 		if strings.HasSuffix(rel, "_test.go") {
 			continue

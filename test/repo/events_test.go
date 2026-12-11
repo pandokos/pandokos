@@ -59,7 +59,7 @@ func sameStrings(a, b []string) bool {
 // TestEventsOffTheRequestPath is T-R81: the packages of the request path do not import
 // internal/kernel/outbox, and no statement of the product writes the log of events: the database does.
 func TestEventsOffTheRequestPath(t *testing.T) {
-	for _, dir := range []string{"internal/gateway", "internal/ledger", "internal/limits", "internal/resolver"} {
+	for _, dir := range []string{"internal/modules/llmgateway/gateway", "internal/modules/llmgateway/ledger", "internal/modules/llmgateway/limits", "internal/modules/llmgateway/resolver"} {
 		files := nonTestGoFiles(t, []string{dir})
 		if len(files) == 0 {
 			t.Fatalf("no file in %s", dir)

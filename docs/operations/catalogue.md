@@ -161,7 +161,7 @@ the copyright line are kept beside the data). Pandokos reads the **v2 format**
 
 - **Embedded.** Every release carries the v2 file of a pinned upstream commit, byte for byte, with its
   licence and a `SOURCE` file (URL, commit, retrieval date, SHA-256), in
-  `internal/pricing/genaiprices/snapshot/`. This release embeds commit `5acfa1123141`, retrieved
+  `internal/modules/llmgateway/pricing/genaiprices/snapshot/`. This release embeds commit `5acfa1123141`, retrieved
   2026-11-14.
 - **What is imported.** The importer never creates models. For every model of a provider that has a
   `dataset_provider`, it looks for the first model of that provider in the dataset whose match clauses

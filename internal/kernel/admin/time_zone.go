@@ -10,7 +10,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
-	"github.com/pandokos/pandokos/internal/limits"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/limits"
 )
 
 // zoneInForce returns the zone name that is in force at now: the previous one while a change is

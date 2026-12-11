@@ -12,12 +12,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/catalog"
 	"github.com/pandokos/pandokos/internal/config"
 	"github.com/pandokos/pandokos/internal/kernel/audit"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/store/migrations"
-	"github.com/pandokos/pandokos/internal/pricing/genaiprices"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/catalog"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing/genaiprices"
 )
 
 // maxPriceFileBytes is the largest dataset file import-prices reads.

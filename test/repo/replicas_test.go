@@ -16,7 +16,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/pandokos/pandokos/internal/config"
-	"github.com/pandokos/pandokos/internal/limits"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/limits"
 )
 
 const valkeyLib = "github.com/valkey-io/valkey-go"
@@ -55,7 +55,7 @@ func rootGoFiles(t *testing.T) []string {
 }
 
 // TestStoreLayering is T-R104: only internal/valkey imports the client library; the non-test code of
-// internal/limits imports neither it nor internal/valkey; and go.mod has exactly one more direct requirement.
+// internal/modules/llmgateway/limits imports neither it nor internal/valkey; and go.mod has exactly one more direct requirement.
 func TestStoreLayering(t *testing.T) {
 	t.Run("only internal/valkey imports the client library", func(t *testing.T) {
 		n := 0
@@ -75,8 +75,8 @@ func TestStoreLayering(t *testing.T) {
 		}
 	})
 
-	t.Run("internal/limits imports neither the library nor internal/valkey", func(t *testing.T) {
-		files := nonTestGoFiles(t, []string{"internal/limits"})
+	t.Run("internal/modules/llmgateway/limits imports neither the library nor internal/valkey", func(t *testing.T) {
+		files := nonTestGoFiles(t, []string{"internal/modules/llmgateway/limits"})
 		for _, rel := range files {
 			paths, _, _ := importsAndNames(t, rel)
 			for _, p := range paths {
@@ -146,7 +146,7 @@ func TestLuaScripts(t *testing.T) {
 		}
 		files, _ := filepath.Glob(filepath.Join(root(t), "internal", "limits", "lua", "*.lua"))
 		if len(files) != 10 {
-			t.Errorf("internal/limits/lua holds %d files, want 10", len(files))
+			t.Errorf("internal/modules/llmgateway/limits/lua holds %d files, want 10", len(files))
 		}
 		for _, n := range names {
 			src, ok := limits.ScriptSource(n)
@@ -278,7 +278,7 @@ func TestLuaScripts(t *testing.T) {
 	})
 
 	t.Run("no script text built in Go", func(t *testing.T) {
-		for _, rel := range nonTestGoFiles(t, []string{"internal/limits", "internal/valkey", "cmd/pandokos"}) {
+		for _, rel := range nonTestGoFiles(t, []string{"internal/modules/llmgateway/limits", "internal/valkey", "cmd/pandokos"}) {
 			if strings.HasSuffix(rel, "scripts.go") {
 				continue
 			}
@@ -288,7 +288,7 @@ func TestLuaScripts(t *testing.T) {
 			}
 			for i, line := range strings.Split(string(b), "\n") {
 				if code, _, _ := strings.Cut(line, "//"); strings.Contains(code, "redis.call") || strings.Contains(code, "redis.error_reply") || strings.Contains(code, "KEYS[") {
-					t.Errorf("%s:%d: script text in Go: scripts are the embedded files of internal/limits/lua", rel, i+1)
+					t.Errorf("%s:%d: script text in Go: scripts are the embedded files of internal/modules/llmgateway/limits/lua", rel, i+1)
 				}
 			}
 			file, err := parser.ParseFile(token.NewFileSet(), filepath.Join(root(t), rel), nil, 0)
@@ -316,7 +316,7 @@ func TestLuaScripts(t *testing.T) {
 
 	t.Run("the clock override is set in test files only", func(t *testing.T) {
 		for _, rel := range rootGoFiles(t) {
-			if strings.HasSuffix(rel, "_test.go") || !strings.HasPrefix(rel, "internal/limits/") {
+			if strings.HasSuffix(rel, "_test.go") || !strings.HasPrefix(rel, "internal/modules/llmgateway/limits/") {
 				if !strings.HasSuffix(rel, "_test.go") {
 					if b, err := os.ReadFile(filepath.Join(root(t), rel)); err == nil && strings.Contains(string(b), "SetSharedClocks") {
 						t.Errorf("%s names SetSharedClocks: it exists in a _test.go file of package limits only", rel)
@@ -351,12 +351,12 @@ func TestLuaScripts(t *testing.T) {
 				switch x := n.(type) {
 				case *ast.Ident:
 					if forbidden[x.Name] {
-						t.Errorf("internal/limits/%s names %s: a property test takes a storeFactory and nothing else of the store", rel, x.Name)
+						t.Errorf("internal/modules/llmgateway/limits/%s names %s: a property test takes a storeFactory and nothing else of the store", rel, x.Name)
 					}
 				case *ast.TypeAssertExpr:
-					t.Errorf("internal/limits/%s has a type assertion: a property test does not look at what the store is", rel)
+					t.Errorf("internal/modules/llmgateway/limits/%s has a type assertion: a property test does not look at what the store is", rel)
 				case *ast.TypeSwitchStmt:
-					t.Errorf("internal/limits/%s has a type switch: a property test does not look at what the store is", rel)
+					t.Errorf("internal/modules/llmgateway/limits/%s has a type switch: a property test does not look at what the store is", rel)
 				}
 				return true
 			})

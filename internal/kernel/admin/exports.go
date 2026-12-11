@@ -12,11 +12,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/catalog"
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/store/queries"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/catalog"
 )
 
 // exportPage is the number of rows an export reads in one transaction (section 5.5).

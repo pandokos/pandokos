@@ -87,7 +87,7 @@ linters:
               desc: the store receives plain values through ConnOptions
             - pkg: github.com/pandokos/pandokos/internal/server
               desc: the store does not know the server
-            - pkg: github.com/pandokos/pandokos/internal/gateway
+            - pkg: github.com/pandokos/pandokos/internal/modules/llmgateway/gateway
               desc: the store does not know the gateway
         tenant-is-a-leaf:
           list-mode: lax
@@ -112,9 +112,9 @@ linters:
         family-is-a-leaf:
           list-mode: lax
           files:
-            - "**/internal/family/**"
+            - "**/internal/modules/llmgateway/family/**"
           deny:
-            - pkg: github.com/pandokos/pandokos/internal/gateway
+            - pkg: github.com/pandokos/pandokos/internal/modules/llmgateway/gateway
               desc: families do not know the gateway
             - pkg: github.com/pandokos/pandokos/internal/server
               desc: families do not know the server
@@ -123,45 +123,45 @@ linters:
         sse-is-a-leaf:
           list-mode: strict
           files:
-            - "**/internal/family/sse/**"
+            - "**/internal/modules/llmgateway/family/sse/**"
             - "!$test"
           allow:
             - $gostd
         anthropic-family:
           list-mode: strict
           files:
-            - "**/internal/family/anthropic/**"
+            - "**/internal/modules/llmgateway/family/anthropic/**"
             - "!$test"
           allow:
             - $gostd
-            - github.com/pandokos/pandokos/internal/family
-            - github.com/pandokos/pandokos/internal/family/sse
+            - github.com/pandokos/pandokos/internal/modules/llmgateway/family
+            - github.com/pandokos/pandokos/internal/modules/llmgateway/family/sse
         admin-never-opens:
           list-mode: lax
           files:
             - "**/internal/kernel/admin/**"
             - "!$test"
           deny:
-            - pkg: github.com/pandokos/pandokos/internal/gateway
+            - pkg: github.com/pandokos/pandokos/internal/modules/llmgateway/gateway
               desc: the administration plane never opens a credential
-            - pkg: github.com/pandokos/pandokos/internal/resolver
+            - pkg: github.com/pandokos/pandokos/internal/modules/llmgateway/resolver
               desc: the administration plane never opens a credential
         limits-is-below-the-planes:
           list-mode: lax
           files:
-            - "**/internal/limits/**"
+            - "**/internal/modules/llmgateway/limits/**"
             - "!$test"
           deny:
-            - pkg: github.com/pandokos/pandokos/internal/ledger
+            - pkg: github.com/pandokos/pandokos/internal/modules/llmgateway/ledger
               desc: the counters read the ledger through their own reader on the worker pool (ADR 0051)
             - pkg: github.com/pandokos/pandokos/internal/kernel/admin
               desc: the limiter is used by the planes and does not know them
-            - pkg: github.com/pandokos/pandokos/internal/gateway
+            - pkg: github.com/pandokos/pandokos/internal/modules/llmgateway/gateway
               desc: the limiter is used by the gateway through gateway.Limits and does not know it
         gateway-takes-plain-values:
           list-mode: lax
           files:
-            - "**/internal/gateway/**"
+            - "**/internal/modules/llmgateway/gateway/**"
             - "!$test"
           deny:
             - pkg: github.com/pandokos/pandokos/internal/server
@@ -176,19 +176,19 @@ linters:
               desc: the gateway does not know the CLI
             - pkg: github.com/pandokos/pandokos/internal/kernel/store
               desc: the gateway does not reach the database itself
-            - pkg: github.com/pandokos/pandokos/internal/resolver
+            - pkg: github.com/pandokos/pandokos/internal/modules/llmgateway/resolver
               desc: the gateway sees the catalogue and the vault through its own ports
             - pkg: github.com/pandokos/pandokos/internal/kernel/egress
               desc: the gateway receives round trippers through Options
             - pkg: github.com/pandokos/pandokos/internal/kernel/vault
               desc: the gateway sees credentials through gateway.Credentials
-            - pkg: github.com/pandokos/pandokos/internal/catalog
+            - pkg: github.com/pandokos/pandokos/internal/modules/llmgateway/catalog
               desc: the gateway sees the catalogue through gateway.Catalogue
-            - pkg: github.com/pandokos/pandokos/internal/ledger
+            - pkg: github.com/pandokos/pandokos/internal/modules/llmgateway/ledger
               desc: the gateway sees the ledger through gateway.Recorder
             - pkg: github.com/pandokos/pandokos/internal/telemetry
               desc: the gateway receives a trace provider through Options
-            - pkg: github.com/pandokos/pandokos/internal/limits
+            - pkg: github.com/pandokos/pandokos/internal/modules/llmgateway/limits
               desc: the gateway sees limits through gateway.Limits
         otel-sdk-in-telemetry:
           list-mode: lax
@@ -211,21 +211,21 @@ linters:
         usage-is-a-leaf:
           list-mode: strict
           files:
-            - "**/internal/usage/**"
+            - "**/internal/modules/llmgateway/usage/**"
             - "!$test"
           allow:
             - $gostd
             - github.com/pandokos/pandokos/internal/kernel/tenant
-            - github.com/pandokos/pandokos/internal/family
-            - github.com/pandokos/pandokos/internal/pricing
+            - github.com/pandokos/pandokos/internal/modules/llmgateway/family
+            - github.com/pandokos/pandokos/internal/modules/llmgateway/pricing
         ledger-is-wiring:
           list-mode: lax
           files:
             - "**/internal/**"
-            - "!**/internal/ledger/**"
+            - "!**/internal/modules/llmgateway/ledger/**"
             - "!$test"
           deny:
-            - pkg: github.com/pandokos/pandokos/internal/ledger
+            - pkg: github.com/pandokos/pandokos/internal/modules/llmgateway/ledger
               desc: only the command composes the ledger writer
         egress-is-a-leaf:
           list-mode: strict
@@ -238,10 +238,10 @@ linters:
           list-mode: lax
           files:
             - "**/internal/**"
-            - "!**/internal/resolver/**"
+            - "!**/internal/modules/llmgateway/resolver/**"
             - "!$test"
           deny:
-            - pkg: github.com/pandokos/pandokos/internal/resolver
+            - pkg: github.com/pandokos/pandokos/internal/modules/llmgateway/resolver
               desc: only the command composes the resolver (ADR 0037)
         admin-takes-plain-values:
           list-mode: lax
@@ -249,9 +249,9 @@ linters:
             - "**/internal/kernel/admin/**"
             - "!$test"
           deny:
-            - pkg: github.com/pandokos/pandokos/internal/gateway
+            - pkg: github.com/pandokos/pandokos/internal/modules/llmgateway/gateway
               desc: the planes do not import each other (ADR 0003)
-            - pkg: github.com/pandokos/pandokos/internal/family
+            - pkg: github.com/pandokos/pandokos/internal/modules/llmgateway/family
               desc: families belong to the data plane
             - pkg: github.com/pandokos/pandokos/internal/server
               desc: the handlers do not know the server
@@ -294,7 +294,7 @@ linters:
         pricing-is-pure:
           list-mode: lax
           files:
-            - "**/internal/pricing/**"
+            - "**/internal/modules/llmgateway/pricing/**"
             - "!$test"
           deny:
             - pkg: github.com/pandokos/pandokos/internal/kernel/store
@@ -308,13 +308,13 @@ linters:
         catalog-is-below-the-planes:
           list-mode: lax
           files:
-            - "**/internal/catalog/**"
+            - "**/internal/modules/llmgateway/catalog/**"
           deny:
             - pkg: github.com/pandokos/pandokos/internal/kernel/admin
               desc: the catalogue is used by the planes and does not know them
             - pkg: github.com/pandokos/pandokos/internal/kernel/adminapi
               desc: the catalogue is used by the planes and does not know them
-            - pkg: github.com/pandokos/pandokos/internal/gateway
+            - pkg: github.com/pandokos/pandokos/internal/modules/llmgateway/gateway
               desc: the catalogue is used by the planes and does not know them
             - pkg: github.com/pandokos/pandokos/internal/server
               desc: the catalogue does not know the server
@@ -347,9 +347,9 @@ linters:
               desc: the vault is used by the planes and does not know them
             - pkg: github.com/pandokos/pandokos/internal/kernel/adminapi
               desc: the vault is used by the planes and does not know them
-            - pkg: github.com/pandokos/pandokos/internal/gateway
+            - pkg: github.com/pandokos/pandokos/internal/modules/llmgateway/gateway
               desc: the vault is used by the planes and does not know them
-            - pkg: github.com/pandokos/pandokos/internal/family
+            - pkg: github.com/pandokos/pandokos/internal/modules/llmgateway/family
               desc: the vault is used by the planes and does not know them
             - pkg: github.com/pandokos/pandokos/internal/server
               desc: the vault does not know the server

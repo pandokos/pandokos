@@ -9,10 +9,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/pandokos/pandokos/internal/catalog"
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/catalog"
 	"github.com/pandokos/pandokos/test/apitest"
 )
 

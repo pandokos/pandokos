@@ -104,7 +104,7 @@ func TestErasureOnlyInTheDatabase(t *testing.T) {
 			continue
 		}
 		for _, stmt := range []string{"TenantErasureStep", "DeletedTenantRetention", "ListDeletedTenantsForWorker"} {
-			if strings.Contains(read(t, rel), "."+stmt+"(") && !strings.HasPrefix(rel, "internal/reports/") {
+			if strings.Contains(read(t, rel), "."+stmt+"(") && !strings.HasPrefix(rel, "internal/modules/llmgateway/reports/") {
 				t.Errorf("%s calls %s: only the deletion job and the retention job do", rel, stmt)
 			}
 		}

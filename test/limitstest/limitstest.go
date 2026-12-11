@@ -11,14 +11,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/gateway"
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
-	"github.com/pandokos/pandokos/internal/limits"
-	"github.com/pandokos/pandokos/internal/pricing"
-	"github.com/pandokos/pandokos/internal/resolver"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/gateway"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/limits"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/limitsadapter"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/resolver"
 	"github.com/pandokos/pandokos/internal/valkey"
-	"github.com/pandokos/pandokos/internal/valkey/limitsadapter"
 	"github.com/pandokos/pandokos/test/valkeytest"
 
 	_ "time/tzdata" // the zone of a test comes from the embedded database

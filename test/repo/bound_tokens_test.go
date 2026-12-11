@@ -24,16 +24,16 @@ var certificateCredentialNames = []string{
 // that they are gone (an unknown key, an unknown command, a column constraint, a literal that is an ordinary
 // malformed credential). Each is a test file; none is read by the product.
 var namesThatAssertTheirAbsence = map[string]bool{
-	"cmd/pandokos/issuer_binding_db_test.go":                   true,
-	"internal/config/request_client_certificate_test.go":       true,
-	"internal/kernel/declare/issuer_binding_test.go":           true,
-	"internal/gateway/peer_certificates_test.go":               true,
-	"internal/kernel/lifecycle/erasure_0020_db_test.go":        true,
-	"internal/kernel/store/migrations/upgrade_0020_db_test.go": true,
-	"internal/kernel/tenantexport/issuer_binding_test.go":      true,
-	"test/chart/request_client_certificate_test.go":            true,
-	"test/isolation/issuer_binding_test.go":                    true,
-	"test/repo/bound_tokens_test.go":                           true,
+	"cmd/pandokos/issuer_binding_db_test.go":                        true,
+	"internal/config/request_client_certificate_test.go":            true,
+	"internal/kernel/declare/issuer_binding_test.go":                true,
+	"internal/modules/llmgateway/gateway/peer_certificates_test.go": true,
+	"internal/kernel/lifecycle/erasure_0020_db_test.go":             true,
+	"internal/kernel/store/migrations/upgrade_0020_db_test.go":      true,
+	"internal/kernel/tenantexport/issuer_binding_test.go":           true,
+	"test/chart/request_client_certificate_test.go":                 true,
+	"test/isolation/issuer_binding_test.go":                         true,
+	"test/repo/bound_tokens_test.go":                                true,
 }
 
 // TestNoCertificateCredential is T-R122: outside the frozen history (docs/history, planning/, ADR 0086, the two

@@ -8,7 +8,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
-	"github.com/pandokos/pandokos/internal/pricing"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing"
 )
 
 // The operations on the ceilings of the platform run in platform scope and their audit rows go to

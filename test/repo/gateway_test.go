@@ -14,9 +14,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pandokos/pandokos/internal/family"
-	"github.com/pandokos/pandokos/internal/family/anthropic"
-	"github.com/pandokos/pandokos/internal/gateway"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/family/anthropic"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/gateway"
 	"github.com/pandokos/pandokos/test/familycodes"
 )
 

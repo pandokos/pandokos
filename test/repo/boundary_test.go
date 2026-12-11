@@ -160,9 +160,9 @@ func TestKnownExceptionsOnlyShrink(t *testing.T) {
 
 	// The exceptions and mixed packages of sprint 14.1, as changed by decision D-9 of sprint 14.2; a later sprint may only remove entries (ADR 0088, D-10).
 	exceptions := map[[3]string]bool{
-		{"internal/kernel/admin", "internal/catalog", "14.3"}:                        true,
-		{"internal/kernel/admin", "internal/limits", "14.3"}:                         true,
-		{"internal/kernel/admin", "internal/pricing", "14.3"}:                        true,
+		{"internal/kernel/admin", "internal/modules/llmgateway/catalog", "14.3"}:     true,
+		{"internal/kernel/admin", "internal/modules/llmgateway/limits", "14.3"}:      true,
+		{"internal/kernel/admin", "internal/modules/llmgateway/pricing", "14.3"}:     true,
 		{"internal/kernel/admin", "internal/modules/llmgateway/credentials", "14.3"}: true,
 	}
 	mixed := map[[2]string]bool{

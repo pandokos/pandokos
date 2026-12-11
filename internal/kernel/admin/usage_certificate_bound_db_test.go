@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/usage"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/usage"
 	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/testutil"
 )
 
-// TestUsageRecordCertificateBound is T-1348 (the API half; the column is tested in internal/ledger): the usage
+// TestUsageRecordCertificateBound is T-1348 (the API half; the column is tested in internal/modules/llmgateway/ledger): the usage
 // record shows certificate_bound as true or false for a token and leaves the member out for any other record, in
 // the list and in the export.
 func TestUsageRecordCertificateBound(t *testing.T) {

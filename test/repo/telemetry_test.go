@@ -60,14 +60,14 @@ func TestMetricsImports(t *testing.T) {
 	for _, a := range []string{"trace", "attribute", "codes", "propagation"} {
 		allowed["go.opentelemetry.io/otel/"+a] = true
 	}
-	for _, imp := range imports["internal/gateway"] {
+	for _, imp := range imports["internal/modules/llmgateway/gateway"] {
 		if strings.HasPrefix(imp, "go.opentelemetry.io/") && !allowed[imp] {
-			t.Errorf("internal/gateway imports %s", imp)
+			t.Errorf("internal/modules/llmgateway/gateway imports %s", imp)
 		}
 	}
 	for _, d := range internalDeps(t, "gateway") {
 		if d == productModule+"internal/telemetry" || strings.HasPrefix(d, "go.opentelemetry.io/otel/sdk/metric") || strings.HasPrefix(d, "go.opentelemetry.io/otel/metric") {
-			t.Errorf("internal/gateway reaches %s", d)
+			t.Errorf("internal/modules/llmgateway/gateway reaches %s", d)
 		}
 	}
 }

@@ -99,9 +99,9 @@ jobs:
           echo "::add-mask::$(cat local/testvalkey/admin_password)"
           cat local/testvalkey/env >> "$GITHUB_ENV"
       - run: go build ./...
-      # internal/limits runs in the job limits: its property tests take from 12 to 30 minutes with the race
+      # internal/modules/llmgateway/limits runs in the job limits: its property tests take from 12 to 30 minutes with the race
       # detector, and next to the other packages they pushed the run past the timeout.
-      - run: go test -race -count=1 -timeout 30m $(go list ./... | grep -vx github.com/pandokos/pandokos/internal/limits)
+      - run: go test -race -count=1 -timeout 30m $(go list ./... | grep -vx github.com/pandokos/pandokos/internal/modules/llmgateway/limits)
       - name: Database logs
         if: failure()
         run: docker compose -f test/db/compose.yaml logs --no-color --tail 200
@@ -110,7 +110,7 @@ jobs:
         run: docker compose -f test/valkey/compose.yaml logs --no-color --tail 200
 
   limits:
-    # The tests of internal/limits, on the legs of the job test, on their own: alone on the runner, and with a
+    # The tests of internal/modules/llmgateway/limits, on the legs of the job test, on their own: alone on the runner, and with a
     # timeout of their own.
     runs-on: ubuntu-24.04
     strategy:
@@ -156,7 +156,7 @@ jobs:
           echo "::add-mask::$(cat local/testvalkey/admin_password)"
           cat local/testvalkey/env >> "$GITHUB_ENV"
       - run: go build ./...
-      - run: go test -race -count=1 -timeout 45m ./internal/limits/
+      - run: go test -race -count=1 -timeout 45m ./internal/modules/llmgateway/limits/
       - name: Database logs
         if: failure()
         run: docker compose -f test/db/compose.yaml logs --no-color --tail 200
@@ -223,8 +223,8 @@ jobs:
           docker compose -f test/db/compose.yaml exec -T postgres postgres --version
           docker compose -f test/valkey/compose.yaml exec -T valkey valkey-server --version
       - run: go build ./...
-      - run: go test -race -count=1 -timeout 30m $(go list ./... | grep -vx github.com/pandokos/pandokos/internal/limits)
-      - run: go test -race -count=1 -timeout 45m ./internal/limits/
+      - run: go test -race -count=1 -timeout 30m $(go list ./... | grep -vx github.com/pandokos/pandokos/internal/modules/llmgateway/limits)
+      - run: go test -race -count=1 -timeout 45m ./internal/modules/llmgateway/limits/
       - name: Database logs
         if: failure()
         run: docker compose -f test/db/compose.yaml logs --no-color --tail 200

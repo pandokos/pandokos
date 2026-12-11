@@ -10,7 +10,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/audit"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/store/queries"
-	"github.com/pandokos/pandokos/internal/pricing"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing"
 )
 
 // errModelsNotVisible is the one refusal of a model reference that a tenant may not use. A

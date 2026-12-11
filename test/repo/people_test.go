@@ -134,7 +134,7 @@ func TestPeopleImports(t *testing.T) {
 		"kernel/oidc":     {"internal/kernel/admin", "cmd/pandokos"},
 		"kernel/idem":     {"internal/kernel/admin", "internal/kernel/audit", "cmd/pandokos"},
 	}
-	forbidden := []string{"internal/gateway", "internal/resolver", "internal/family", "internal/kernel/authn", "internal/kernel/jwks", "internal/limits", "internal/ledger", "internal/kernel/vault", "internal/cli"}
+	forbidden := []string{"internal/modules/llmgateway/gateway", "internal/modules/llmgateway/resolver", "internal/modules/llmgateway/family", "internal/kernel/authn", "internal/kernel/jwks", "internal/modules/llmgateway/limits", "internal/modules/llmgateway/ledger", "internal/kernel/vault", "internal/cli"}
 	used := map[string]bool{}
 	for rel, imports := range productFiles(t) {
 		dir := filepath.ToSlash(filepath.Dir(rel))
@@ -187,7 +187,7 @@ func TestPeopleImports(t *testing.T) {
 // TestGatewayReadsNoCookie is T-R55: no file of the gateway plane names a cookie.
 func TestGatewayReadsNoCookie(t *testing.T) {
 	re := regexp.MustCompile(`\bCookie\b|\bSetCookie\b|Set-Cookie|\bCookies\b|\bAddCookie\b`)
-	files := nonTestGoFiles(t, []string{"internal/gateway", "internal/resolver", "internal/family", "internal/kernel/authn"})
+	files := nonTestGoFiles(t, []string{"internal/modules/llmgateway/gateway", "internal/modules/llmgateway/resolver", "internal/modules/llmgateway/family", "internal/kernel/authn"})
 	if len(files) < 30 {
 		t.Fatalf("%d files of the gateway plane", len(files))
 	}

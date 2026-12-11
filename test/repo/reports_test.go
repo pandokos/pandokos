@@ -50,7 +50,7 @@ var tenantReportStatements = []string{"UsageReport", "ExportUsageRecords", "Roll
 
 // TestPlatformReadsNoTenantReports is T-R71 (ADR 0054): no function that runs in platform scope calls
 // a statement that reads a tenant's usage, audit log or metadata policy; a handler of a platform-scoped
-// operation calls none either; internal/reports opens platform scope for ListTenantsForWorker and
+// operation calls none either; internal/modules/llmgateway/reports opens platform scope for ListTenantsForWorker and
 // PlatformRetention only.
 func TestPlatformReadsNoTenantReports(t *testing.T) {
 	banned := map[string]bool{}
@@ -70,7 +70,7 @@ func TestPlatformReadsNoTenantReports(t *testing.T) {
 			continue // the generated statements
 		}
 		f := parseFile(t, fset, file)
-		inReports := strings.HasPrefix(rel, "internal/reports/")
+		inReports := strings.HasPrefix(rel, "internal/modules/llmgateway/reports/")
 		ast.Inspect(f, func(n ast.Node) bool {
 			call, ok := n.(*ast.CallExpr)
 			if !ok {
@@ -98,7 +98,7 @@ func TestPlatformReadsNoTenantReports(t *testing.T) {
 						return true
 					}
 					if inReports && isQueryCall(c) && cn != "New" { // queries.New(tx) builds the statements, it runs none
-						t.Errorf("%s: internal/reports runs %s in platform scope: only ListTenantsForWorker and PlatformRetention", fset.Position(c.Pos()), cn)
+						t.Errorf("%s: internal/modules/llmgateway/reports runs %s in platform scope: only ListTenantsForWorker and PlatformRetention", fset.Position(c.Pos()), cn)
 					}
 					return true
 				})
@@ -273,14 +273,14 @@ func TestLedgerReaderFromLedgerOnlyInTests(t *testing.T) {
 		})
 	}
 	// It is called by a test, so that it is not dead.
-	tests, _ := filepath.Glob(filepath.Join(root(t), "internal/reports/*_test.go"))
+	tests, _ := filepath.Glob(filepath.Join(root(t), "internal/modules/llmgateway/reports/*_test.go"))
 	for _, f := range tests {
 		if b, err := os.ReadFile(f); err == nil && strings.Contains(string(b), "AggregateUsageForLimitsFromLedger") {
 			found = true
 		}
 	}
 	if !found {
-		t.Error("no test in internal/reports calls AggregateUsageForLimitsFromLedger")
+		t.Error("no test in internal/modules/llmgateway/reports calls AggregateUsageForLimitsFromLedger")
 	}
 }
 

@@ -11,19 +11,19 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pandokos/pandokos/internal/family"
-	"github.com/pandokos/pandokos/internal/gateway"
-	"github.com/pandokos/pandokos/internal/limits"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/gateway"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/limits"
 )
 
 // TestLimitsImports is T-R40: the layering of sprint 5.1.
 func TestLimitsImports(t *testing.T) {
-	const limitsPath = modulePath + "/internal/limits"
+	const limitsPath = modulePath + "/internal/modules/llmgateway/limits"
 
-	t.Run("internal/gateway does not import internal/limits", func(t *testing.T) {
-		files := nonTestGoFiles(t, []string{"internal/gateway"})
+	t.Run("internal/modules/llmgateway/gateway does not import internal/modules/llmgateway/limits", func(t *testing.T) {
+		files := nonTestGoFiles(t, []string{"internal/modules/llmgateway/gateway"})
 		if len(files) == 0 {
-			t.Fatal("no file in internal/gateway")
+			t.Fatal("no file in internal/modules/llmgateway/gateway")
 		}
 		for _, rel := range files {
 			paths, _, _ := importsAndNames(t, rel)
@@ -35,16 +35,16 @@ func TestLimitsImports(t *testing.T) {
 		}
 	})
 
-	t.Run("internal/limits imports the standard library, tenant, pricing, store and the generated queries", func(t *testing.T) {
-		files := nonTestGoFiles(t, []string{"internal/limits"})
+	t.Run("internal/modules/llmgateway/limits imports the standard library, tenant, pricing, store and the generated queries", func(t *testing.T) {
+		files := nonTestGoFiles(t, []string{"internal/modules/llmgateway/limits"})
 		if len(files) < 5 {
-			t.Fatalf("%d files in internal/limits", len(files))
+			t.Fatalf("%d files in internal/modules/llmgateway/limits", len(files))
 		}
 		allowed := map[string]bool{
-			modulePath + "/internal/kernel/tenant":        true,
-			modulePath + "/internal/pricing":              true,
-			modulePath + "/internal/kernel/store":         true,
-			modulePath + "/internal/kernel/store/queries": true,
+			modulePath + "/internal/kernel/tenant":              true,
+			modulePath + "/internal/modules/llmgateway/pricing": true,
+			modulePath + "/internal/kernel/store":               true,
+			modulePath + "/internal/kernel/store/queries":       true,
 		}
 		for _, rel := range files {
 			paths, _, _ := importsAndNames(t, rel)
@@ -56,7 +56,7 @@ func TestLimitsImports(t *testing.T) {
 		}
 	})
 
-	t.Run("only cmd/pandokos, internal/limits and the tests under test/ name the in-process store", func(t *testing.T) {
+	t.Run("only cmd/pandokos, internal/modules/llmgateway/limits and the tests under test/ name the in-process store", func(t *testing.T) {
 		names := map[string]bool{"Memory": true, "NewMemory": true, "MemoryOptions": true}
 		checked := 0
 		err := filepath.WalkDir(root(t), func(path string, e fs.DirEntry, err error) error {
@@ -68,7 +68,7 @@ func TestLimitsImports(t *testing.T) {
 			if e.IsDir() {
 				switch {
 				case rel == ".git", rel == "local", strings.HasPrefix(rel, "node_modules"), strings.HasSuffix(rel, "/node_modules"),
-					rel == "internal/limits", rel == "test", rel == "cmd/pandokos":
+					rel == "internal/modules/llmgateway/limits", rel == "test", rel == "cmd/pandokos":
 					return fs.SkipDir
 				}
 				return nil
@@ -219,26 +219,26 @@ func TestLimitsGuideQuotas(t *testing.T) {
 	}
 }
 
-// TestLimitsBoundaries is T-R43 (sprint 5.2): internal/limits does not import internal/ledger or
+// TestLimitsBoundaries is T-R43 (sprint 5.2): internal/modules/llmgateway/limits does not import internal/modules/llmgateway/ledger or
 // internal/kernel/admin; only cmd/pandokos (and tests) give the reader the worker pool; internal/kernel/admin names
 // neither limits.Memory nor limits.Reconciler.
 func TestLimitsBoundaries(t *testing.T) {
-	t.Run("internal/limits does not import the ledger or the administration API", func(t *testing.T) {
-		files := nonTestGoFiles(t, []string{"internal/limits"})
+	t.Run("internal/modules/llmgateway/limits does not import the ledger or the administration API", func(t *testing.T) {
+		files := nonTestGoFiles(t, []string{"internal/modules/llmgateway/limits"})
 		if len(files) < 8 {
-			t.Fatalf("%d files in internal/limits", len(files))
+			t.Fatalf("%d files in internal/modules/llmgateway/limits", len(files))
 		}
 		for _, rel := range files {
 			paths, _, _ := importsAndNames(t, rel)
 			for _, p := range paths {
-				if p == modulePath+"/internal/ledger" || p == modulePath+"/internal/kernel/admin" || p == modulePath+"/internal/gateway" {
+				if p == modulePath+"/internal/modules/llmgateway/ledger" || p == modulePath+"/internal/kernel/admin" || p == modulePath+"/internal/modules/llmgateway/gateway" {
 					t.Errorf("%s imports %s", rel, p)
 				}
 			}
 		}
 	})
 
-	const limitsPath = modulePath + "/internal/limits"
+	const limitsPath = modulePath + "/internal/modules/llmgateway/limits"
 	// calls returns the calls of limits.<name> in a Go file, with the source of their first argument.
 	calls := func(t *testing.T, rel, name string) []string {
 		t.Helper()
@@ -416,9 +416,9 @@ func TestLimitStateConstants(t *testing.T) {
 // TestResolverImports is part of T-R43 (sprint 5.3): the resolver may use the audit package, as it
 // does for failures; it never imports the administration API.
 func TestResolverImports(t *testing.T) {
-	files := nonTestGoFiles(t, []string{"internal/resolver"})
+	files := nonTestGoFiles(t, []string{"internal/modules/llmgateway/resolver"})
 	if len(files) < 4 {
-		t.Fatalf("%d files in internal/resolver", len(files))
+		t.Fatalf("%d files in internal/modules/llmgateway/resolver", len(files))
 	}
 	for _, rel := range files {
 		paths, _, _ := importsAndNames(t, rel)

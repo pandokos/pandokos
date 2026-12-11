@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/buildinfo"
-	"github.com/pandokos/pandokos/internal/catalog"
 	"github.com/pandokos/pandokos/internal/config"
 	"github.com/pandokos/pandokos/internal/kernel/account"
 	"github.com/pandokos/pandokos/internal/kernel/admin"
@@ -26,9 +25,10 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/store/migrations"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
-	"github.com/pandokos/pandokos/internal/ledger"
-	"github.com/pandokos/pandokos/internal/limits"
-	"github.com/pandokos/pandokos/internal/reports"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/catalog"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/ledger"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/limits"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/reports"
 	"github.com/pandokos/pandokos/internal/server"
 	"github.com/pandokos/pandokos/internal/telemetry"
 )

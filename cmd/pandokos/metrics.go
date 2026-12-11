@@ -3,7 +3,6 @@ package main
 import (
 	"time"
 
-	"github.com/pandokos/pandokos/internal/gateway"
 	"github.com/pandokos/pandokos/internal/kernel/account"
 	"github.com/pandokos/pandokos/internal/kernel/admin"
 	"github.com/pandokos/pandokos/internal/kernel/authn"
@@ -14,10 +13,11 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/outbox"
 	"github.com/pandokos/pandokos/internal/kernel/password"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
-	"github.com/pandokos/pandokos/internal/ledger"
-	"github.com/pandokos/pandokos/internal/limits"
-	"github.com/pandokos/pandokos/internal/reports"
-	"github.com/pandokos/pandokos/internal/resolver"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/gateway"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/ledger"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/limits"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/reports"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/resolver"
 	"github.com/pandokos/pandokos/internal/telemetry"
 )
 

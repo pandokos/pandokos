@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/gateway"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/gateway"
 )
 
 // The health listener's limits (sprint 8.2, section 5.3): constants, not configuration. The idle timeout is

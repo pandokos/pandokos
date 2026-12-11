@@ -274,7 +274,7 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 		// Sprint 3.2: the usage record is a leaf below the gateway and the ledger.
 		"usage":  {"kernel/admin", "kernel/adminapi", "kernel/authn", "kernel/authz", "cli", "config", "gateway", "server", "kernel/store", "kernel/vault", "catalog", "resolver", "kernel/egress", "ledger", "telemetry"},
 		"ledger": {"kernel/admin", "kernel/adminapi", "kernel/authn", "kernel/authz", "cli", "config", "gateway", "server", "kernel/vault", "catalog", "resolver", "kernel/egress", "telemetry"},
-		// internal/family itself (the leaf: Usage, error codes) is allowed: the catalogue prices
+		// internal/modules/llmgateway/family itself (the leaf: Usage, error codes) is allowed: the catalogue prices
 		// usage (pricing.CostOf takes family.Usage) and the administration plane reaches the
 		// catalogue (sprint 2.2, C8). Its subpackages (the adapters) are not: see below.
 		"kernel/admin":    {"gateway", "server", "config"},
@@ -284,8 +284,8 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 		// T-R20: the vault is below the planes and knows neither of them, nor the server, the CLI
 		// or the configuration.
 		"kernel/vault": {"kernel/admin", "kernel/adminapi", "gateway", "family", "server", "cli", "config"},
-		// Sprint 2.2: internal/catalog may not reach admin, adminapi, gateway, server, cli, config
-		// or the vault; internal/gateway does not reach it until sprint 3.1 gives it an interface.
+		// Sprint 2.2: internal/modules/llmgateway/catalog may not reach admin, adminapi, gateway, server, cli, config
+		// or the vault; internal/modules/llmgateway/gateway does not reach it until sprint 3.1 gives it an interface.
 		"catalog": {"kernel/admin", "kernel/adminapi", "gateway", "server", "cli", "config", "kernel/vault"},
 		// Sprint 3.1: the egress guard and the resolver are below the server and the planes' entry
 		// points; the guard is a leaf (below), the resolver is wiring (also below).
@@ -302,7 +302,7 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 			}
 		}
 	}
-	// The administration plane may reach the leaf internal/family, never an adapter below it.
+	// The administration plane may reach the leaf internal/modules/llmgateway/family, never an adapter below it.
 	for _, d := range internalDeps(t, "kernel/admin") {
 		if strings.HasPrefix(d, mod+"family/") {
 			t.Errorf("internal/kernel/admin reaches the adapter %s", d)
@@ -352,13 +352,13 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 			t.Error("internal/kernel/admin does not reach internal/kernel/vault")
 		}
 	})
-	// Sprint 2.2: what internal/catalog imports of the product, and that the administration plane uses it.
+	// Sprint 2.2: what internal/modules/llmgateway/catalog imports of the product, and that the administration plane uses it.
 	t.Run("what the catalogue imports", func(t *testing.T) {
-		cmd := exec.Command("go", "list", "-f", `{{join .Imports "\n"}}`, "./internal/catalog")
+		cmd := exec.Command("go", "list", "-f", `{{join .Imports "\n"}}`, "./internal/modules/llmgateway/catalog")
 		cmd.Dir = root(t)
 		out, err := cmd.Output()
 		if err != nil {
-			t.Fatalf("go list ./internal/catalog: %v", err)
+			t.Fatalf("go list ./internal/modules/llmgateway/catalog: %v", err)
 		}
 		allowed := map[string]bool{}
 		for _, a := range []string{"kernel/authz", "kernel/audit", "pricing", "pricing/genaiprices", "kernel/store", "kernel/store/queries", "kernel/tenant", "telemetry", "buildinfo"} {
@@ -371,14 +371,14 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 			case strings.HasPrefix(imp, mod):
 				n++
 				if !allowed[imp] {
-					t.Errorf("internal/catalog imports %s", imp)
+					t.Errorf("internal/modules/llmgateway/catalog imports %s", imp)
 				}
 			case strings.Contains(first, "."):
-				t.Errorf("internal/catalog imports %s, which is not the standard library or the product", imp)
+				t.Errorf("internal/modules/llmgateway/catalog imports %s, which is not the standard library or the product", imp)
 			}
 		}
 		if n == 0 {
-			t.Error("internal/catalog imports nothing of the product: the test would prove nothing")
+			t.Error("internal/modules/llmgateway/catalog imports nothing of the product: the test would prove nothing")
 		}
 		for _, want := range []string{"catalog", "pricing"} {
 			found := false
@@ -391,7 +391,7 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 		}
 		for _, d := range internalDeps(t, "gateway") {
 			if d == mod+"catalog" || d == mod+"pricing/genaiprices" {
-				t.Errorf("internal/gateway reaches %s", d)
+				t.Errorf("internal/modules/llmgateway/gateway reaches %s", d)
 			}
 		}
 	})
@@ -436,12 +436,12 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 				}
 				importers++
 				if pkg != "github.com/pandokos/pandokos/cmd/pandokos" {
-					t.Errorf("%s imports internal/resolver: only cmd/pandokos may", pkg)
+					t.Errorf("%s imports internal/modules/llmgateway/resolver: only cmd/pandokos may", pkg)
 				}
 			}
 		}
 		if importers != 1 {
-			t.Errorf("%d packages import internal/resolver, want exactly cmd/pandokos", importers)
+			t.Errorf("%d packages import internal/modules/llmgateway/resolver, want exactly cmd/pandokos", importers)
 		}
 	})
 	// internal/kernel/authz and internal/requestid know only the tenant package.
