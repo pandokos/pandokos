@@ -76,7 +76,6 @@ func contractImports(f *ast.File) []string {
 // kernel-never-imports-a-module has no exclusion; no non-test file under internal/kernel imports a path under
 // internal/modules (read from the files, not from the map).
 func TestNoExceptionLeft(t *testing.T) {
-	t.Skip("sprint 14.3 part C7")
 	var raw map[string]any
 	if err := yaml.Unmarshal([]byte(read(t, "docs/architecture/ownership.yaml")), &raw); err != nil {
 		t.Fatal(err)

@@ -3,7 +3,8 @@
 # Every Go package under internal/ and cmd/ and every table of the schema pandokos has exactly one
 # owner: the kernel, a module (by its name in kebab case) or, for packages only, the runtime shell.
 # The import rule of ADR 0088 is checked on the owners written here. Lists are sorted.
-# Read by test/ownership; checked by T-1369 to T-1372 and T-R125 to T-R130 (sprint 14.1), T-R132 and T-R133 (sprint 14.2).
+# Read by test/ownership; checked by T-1369 to T-1372 and T-R125 to T-R130 (sprint 14.1), T-R132 and T-R133 (sprint 14.2),
+# T-R137 to T-R145 (sprint 14.3).
 
 modules:
   - name: llm-gateway
@@ -140,23 +141,7 @@ tables:
     - usage_rollup
     - usage_rollup_state
 
-# Packages owned by one side that still hold code of the other, and the sprint in which it leaves.
-mixed:
-  - package: internal/kernel/admin
-    until: "14.3"
-    holds: the llm-gateway handlers (providers, endpoints, models, model access, prices, tenant price lists, limits, credentials, metadata keys, usage, reports)
-  - package: internal/kernel/declare
-    until: "14.3"
-    holds: the llm-gateway kinds of the declarative export and apply
-  - package: internal/kernel/store/queries
-    until: "14.3"
-    holds: the generated queries on llm-gateway tables
-  - package: internal/kernel/tenantexport
-    until: "14.3"
-    holds: the llm-gateway kinds of the tenant export
-  - package: internal/kernel/tenantmove
-    until: "14.3"
-    holds: the statements on llm-gateway tables in inventory.go
-
-# Imports that break the rule of ADR 0088 today. The list only shrinks; 14.3 empties it.
+# Since sprint 14.3 both lists are empty and the keys stay, so that a later entry is visible as a change of
+# this file. An entry needs an amendment of ADR 0088.
+mixed: []
 exceptions: []

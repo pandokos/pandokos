@@ -1,4 +1,4 @@
-//go:build upgrade && contract
+//go:build upgrade
 
 package upgrade
 

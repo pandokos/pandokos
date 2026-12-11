@@ -366,6 +366,7 @@ func TestNoDeadLinterRule(t *testing.T) {
 		kernel + "admin":            planes,
 		kernel + "adminapi":         planes,
 		gateway + "gateway":         planes,
+		gateway + "gwadmin":         planes,
 		module + "/internal/server": "the provider credentials do not know the server",
 		module + "/internal/cli":    "the provider credentials do not know the CLI",
 		module + "/internal/config": "the provider credentials receive plain values",

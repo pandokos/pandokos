@@ -148,7 +148,7 @@ func (m *Map) Check() []error {
 			add("mixed: package %q is not in the map", x.Package)
 		}
 		if !validUntil(x.Until) {
-			add("mixed %q: until %q is not 14.2 or 14.3", x.Package, x.Until)
+			add("mixed %q: until %q is not accepted: an entry needs an amendment of ADR 0088", x.Package, x.Until)
 		}
 		if strings.TrimSpace(x.Holds) == "" {
 			add("mixed %q: holds is empty", x.Package)
@@ -165,7 +165,7 @@ func (m *Map) Check() []error {
 			add("exception %s: %q is a shell package, which has no rule", id, x.From)
 		}
 		if !validUntil(x.Until) {
-			add("exception %s: until %q is not 14.2 or 14.3", id, x.Until)
+			add("exception %s: until %q is not accepted: an entry needs an amendment of ADR 0088", id, x.Until)
 		}
 		if strings.TrimSpace(x.Reason) == "" {
 			add("exception %s: reason is empty", id)
@@ -200,7 +200,9 @@ func (m *Map) checkLists(add func(string, ...any), section string, lists map[str
 	return seen
 }
 
-func validUntil(s string) bool { return s == "14.2" || s == "14.3" }
+// validUntil accepts no sprint: since sprint 14.3 the lists of known exceptions and mixed packages are empty,
+// and an entry needs an amendment of ADR 0088.
+func validUntil(string) bool { return false }
 
 func sortedKeys(m map[string][]string) []string {
 	keys := make([]string, 0, len(m))

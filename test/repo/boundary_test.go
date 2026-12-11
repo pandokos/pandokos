@@ -152,28 +152,15 @@ func TestImportRule(t *testing.T) {
 	}
 }
 
-// TestKnownExceptionsOnlyShrink is T-R129: the exceptions and the mixed packages of the map are
-// subsets of those of sprint 14.1; a later sprint may remove entries, never add one.
+// TestKnownExceptionsOnlyShrink is T-R129: the exceptions and the mixed packages of the map are subsets
+// of the two literals below, which are empty since sprint 14.3 (ADR 0088, decision 5): an entry now needs an
+// amendment of that record, not an edit of the map.
 func TestKnownExceptionsOnlyShrink(t *testing.T) {
 	t.Parallel()
 	m := loadOwnership(t)
 
-	// The exceptions and mixed packages of sprint 14.1, as changed by decision D-9 of sprint 14.2; a later sprint may only remove entries (ADR 0088, D-10).
-	exceptions := map[[3]string]bool{
-		{"internal/kernel/admin", "internal/modules/llmgateway/catalog", "14.3"}:     true,
-		{"internal/kernel/admin", "internal/modules/llmgateway/limits", "14.3"}:      true,
-		{"internal/kernel/admin", "internal/modules/llmgateway/pricing", "14.3"}:     true,
-		{"internal/kernel/admin", "internal/modules/llmgateway/credentials", "14.3"}: true,
-	}
-	mixed := map[[2]string]bool{
-		{"internal/kernel/admin", "14.3"}:         true,
-		{"internal/kernel/authz", "14.3"}:         true,
-		{"internal/kernel/declare", "14.3"}:       true,
-		{"internal/kernel/outbox/schema", "14.3"}: true,
-		{"internal/kernel/store/queries", "14.3"}: true,
-		{"internal/kernel/tenantexport", "14.3"}:  true,
-		{"internal/kernel/tenantmove", "14.3"}:    true,
-	}
+	exceptions := map[[3]string]bool{}
+	mixed := map[[2]string]bool{}
 	for _, e := range m.Exceptions {
 		if !exceptions[[3]string{e.From, e.To, e.Until}] {
 			t.Errorf("exception %s -> %s (until %s) is not one of sprint 14.1: a new exception needs a decision, not an entry", e.From, e.To, e.Until)

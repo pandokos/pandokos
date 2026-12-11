@@ -148,6 +148,16 @@ linters:
               desc: the administration plane never opens a credential
             - pkg: github.com/pandokos/pandokos/internal/modules/llmgateway/resolver
               desc: the administration plane never opens a credential
+        gwadmin-never-opens:
+          list-mode: lax
+          files:
+            - "**/internal/modules/llmgateway/gwadmin/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/pandokos/pandokos/internal/modules/llmgateway/gateway
+              desc: the administration plane never opens a credential
+            - pkg: github.com/pandokos/pandokos/internal/modules/llmgateway/resolver
+              desc: the administration plane never opens a credential
         limits-is-below-the-planes:
           list-mode: lax
           files:
@@ -157,6 +167,8 @@ linters:
             - pkg: github.com/pandokos/pandokos/internal/modules/llmgateway/ledger
               desc: the counters read the ledger through their own reader on the worker pool (ADR 0051)
             - pkg: github.com/pandokos/pandokos/internal/kernel/admin
+              desc: the limiter is used by the planes and does not know them
+            - pkg: github.com/pandokos/pandokos/internal/modules/llmgateway/gwadmin
               desc: the limiter is used by the planes and does not know them
             - pkg: github.com/pandokos/pandokos/internal/modules/llmgateway/gateway
               desc: the limiter is used by the gateway through gateway.Limits and does not know it
@@ -171,6 +183,8 @@ linters:
             - pkg: github.com/pandokos/pandokos/internal/config
               desc: the gateway receives plain values through Options
             - pkg: github.com/pandokos/pandokos/internal/kernel/admin
+              desc: the planes do not import each other (ADR 0003)
+            - pkg: github.com/pandokos/pandokos/internal/modules/llmgateway/gwadmin
               desc: the planes do not import each other (ADR 0003)
             - pkg: github.com/pandokos/pandokos/internal/kernel/authn
               desc: the gateway sees authentication through gateway.Authenticator
@@ -286,6 +300,36 @@ linters:
           deny:
             - pkg: github.com/pandokos/pandokos/internal/modules
               desc: a module never imports another module; declare a port (ADR 0088)
+        perm-is-a-leaf:
+          list-mode: strict
+          files:
+            - "**/internal/modules/llmgateway/perm/**"
+            - "!$test"
+          allow:
+            - $gostd
+            - github.com/pandokos/pandokos/internal/kernel/authz
+          deny:
+            - pkg: github.com/pandokos/pandokos/internal
+              desc: the permissions of the gateway are declared to the kernel's catalogue and know nothing else
+        events-is-a-leaf:
+          list-mode: strict
+          files:
+            - "**/internal/modules/llmgateway/events/**"
+            - "!$test"
+          allow:
+            - $gostd
+            - github.com/pandokos/pandokos/internal/kernel/outbox
+          deny:
+            - pkg: github.com/pandokos/pandokos/internal
+              desc: "the event types of the gateway are data: the schemas and their names"
+        module-contract-is-kernel:
+          list-mode: lax
+          files:
+            - "**/internal/modules/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/pandokos/pandokos/internal/kernel/store/migrate
+              desc: a module gives its migration files to the kernel and never runs the migrator
         authz-is-a-leaf:
           list-mode: strict
           files:
@@ -315,6 +359,8 @@ linters:
             - "**/internal/modules/llmgateway/catalog/**"
           deny:
             - pkg: github.com/pandokos/pandokos/internal/kernel/admin
+              desc: the catalogue is used by the planes and does not know them
+            - pkg: github.com/pandokos/pandokos/internal/modules/llmgateway/gwadmin
               desc: the catalogue is used by the planes and does not know them
             - pkg: github.com/pandokos/pandokos/internal/kernel/adminapi
               desc: the catalogue is used by the planes and does not know them
@@ -368,6 +414,8 @@ linters:
             - "**/internal/modules/llmgateway/credentials/**"
           deny:
             - pkg: github.com/pandokos/pandokos/internal/kernel/admin
+              desc: the provider credentials are used by the planes and do not know them
+            - pkg: github.com/pandokos/pandokos/internal/modules/llmgateway/gwadmin
               desc: the provider credentials are used by the planes and do not know them
             - pkg: github.com/pandokos/pandokos/internal/kernel/adminapi
               desc: the provider credentials are used by the planes and do not know them
