@@ -3,7 +3,7 @@ id: SPRINT-14.3
 title: The contract
 epic: EPIC-14
 release: v0.5
-status: in-progress
+status: done
 design: draft 2026-12-11
 ---
 
