@@ -89,6 +89,26 @@ func TestProbesAndRollout(t *testing.T) {
 		}
 	})
 
+	t.Run("single topology: recreate when the counters live in the process", func(t *testing.T) {
+		// With the memory store an old and a new pod side by side would each count the limits alone.
+		strategy := func(o []Object) (string, any) {
+			d := deployments(o)["pandokos"]
+			return str(d.Doc, "spec", "strategy", "type"), at(d.Doc, "spec", "strategy", "rollingUpdate")
+		}
+		for _, set := range [][]string{
+			{"config.limits.store.kind=memory"},
+			{"config.limits=null"},
+		} {
+			typ, ru := strategy(Render(t, "single.yaml", append([]string{"single.replicas=1"}, set...)...))
+			if typ != "Recreate" || ru != nil {
+				t.Errorf("%v: strategy %q, rollingUpdate %v, want Recreate alone", set, typ, ru)
+			}
+		}
+		if typ, _ := strategy(Render(t, "single.yaml")); typ != "RollingUpdate" {
+			t.Errorf("single with the shared counter store: strategy %q, want RollingUpdate", typ)
+		}
+	})
+
 	t.Run("the grace period is computed from the values", func(t *testing.T) {
 		o := Render(t, "split.yaml", "shutdown.readinessDelay=20s", "config.shutdown.drain_timeout=45s", "config.ledger.shutdown_flush_timeout=15s")
 		if n, _ := num(podSpec(deployments(o)["pandokos-gateway"]), "terminationGracePeriodSeconds"); n != 20+45+15+10 {

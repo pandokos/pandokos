@@ -3,6 +3,9 @@
 {{- $delay := include "pandokos.seconds" .Values.shutdown.readinessDelay | int -}}
 {{- $drain := include "pandokos.seconds" (dig "shutdown" "drain_timeout" "30s" .Values.config) | int -}}
 {{- $flush := include "pandokos.seconds" (dig "ledger" "shutdown_flush_timeout" "10s" .Values.config) | int -}}
+{{- /* The counter store: memory unless limits.store.kind says otherwise (an empty key is the default too). */ -}}
+{{- $memory := true -}}
+{{- with .Values.config }}{{ with .limits }}{{ with .store }}{{ with .kind }}{{ $memory = eq . "memory" }}{{ end }}{{ end }}{{ end }}{{ end -}}
 {{- range $c := include "pandokos.components" . | fromYamlArray }}
 {{- $name := $c.name -}}
 {{- $role := $name -}}
@@ -17,7 +20,12 @@ metadata:
     {{- include "pandokos.componentLabels" (dict "root" $ "component" $name) | nindent 4 }}
 spec:
   replicas: {{ $comp.replicas }}
-  {{- if eq $name "worker" }}
+  {{- if and (eq $name "single") $memory }}
+  {{- /* The counters live in each process: an old and a new pod side by side would each count alone. */}}
+  minReadySeconds: 5
+  strategy:
+    type: Recreate
+  {{- else if eq $name "worker" }}
   strategy:
     type: RollingUpdate
     rollingUpdate:

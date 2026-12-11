@@ -2,8 +2,8 @@ apiVersion: v2
 name: pandokos
 description: Pandokos, the multi-tenant gateway for LLM providers, as gateway, administration and worker processes
 type: application
-version: 0.6.0
-appVersion: 0.4.0
+version: 0.6.1
+appVersion: 0.4.1
 kubeVersion: ">=1.35.0-0"
 home: https://github.com/pandokos/pandokos
 sources:
