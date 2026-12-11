@@ -1,5 +1,3 @@
-//go:build contract
-
 package repo
 
 import (
@@ -7,7 +5,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/module"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway"
@@ -21,8 +18,6 @@ type contractModule struct {
 }
 
 // contractModules is the list of the binary: a module is built with its zero options and nothing runs.
-// This file is the real one; contract_nomodules_test.go is the stand-in until the packages exist (part C1
-// removes the stand-in and this file's tag).
 func contractModules() []contractModule {
 	var out []contractModule
 	for _, m := range []module.Module{llmgateway.New(llmgateway.Options{})} {
@@ -42,15 +37,6 @@ func contractPermissionOwners() map[string]string {
 	out := map[string]string{}
 	for _, p := range authz.Catalogue() {
 		out[p.Name] = p.Owner
-	}
-	return out
-}
-
-// contractOperationOwners maps each operation of adminapi.Operations to its owner.
-func contractOperationOwners() map[string]string {
-	out := map[string]string{}
-	for _, op := range adminapi.Operations {
-		out[op.ID] = op.Owner
 	}
 	return out
 }

@@ -6,6 +6,12 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/outbox/schema"
 )
 
+// EventType is an event type with its JSON Schema (2020-12), as an owner declares it (sprint 14.3, D-5).
+type EventType struct {
+	Name   string
+	Schema []byte
+}
+
 // tenantTypes are the types of a tenant's log, the ones a destination can ask for.
 var tenantTypes = []string{
 	"io.pandokos.limit.exhausted.v1",

@@ -203,8 +203,10 @@ func TestRowRemovalOnlyInTenantMove(t *testing.T) {
 				}
 			}
 		}
-		if strings.Contains(text, `"github.com/pandokos/pandokos/internal/kernel/tenantmove"`) && !strings.HasPrefix(rel, "cmd/pandokos/") && !strings.HasPrefix(rel, "internal/kernel/tenantmove/") {
-			t.Errorf("%s imports internal/kernel/tenantmove: only cmd/pandokos may", rel)
+		if strings.Contains(text, `"github.com/pandokos/pandokos/internal/kernel/tenantmove"`) && !strings.HasPrefix(rel, "cmd/pandokos/") && !strings.HasPrefix(rel, "internal/kernel/tenantmove/") &&
+			// The contract names the move's part (sprint 14.3); the probe module of the tests fills it.
+			!strings.HasPrefix(rel, "internal/kernel/module/") && !strings.HasPrefix(rel, "test/probe/") {
+			t.Errorf("%s imports internal/kernel/tenantmove: only cmd/pandokos and the module contract may", rel)
 		}
 	}
 }

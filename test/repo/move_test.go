@@ -108,8 +108,8 @@ func TestTreeMatchesOwners(t *testing.T) {
 				t.Errorf("%s is owned by the shell and is under internal/kernel/ or internal/modules/", p)
 			}
 		default:
-			if want := "internal/modules/" + modPkg[owner] + "/"; !strings.HasPrefix(p, want) {
-				t.Errorf("%s is owned by the module %s and is not under %s", p, owner, want)
+			if want := "internal/modules/" + modPkg[owner]; p != want && !strings.HasPrefix(p, want+"/") {
+				t.Errorf("%s is owned by the module %s and is not under %s/", p, owner, want)
 			}
 		}
 		if inKernel && owner != "kernel" {

@@ -23,6 +23,15 @@ type Table struct {
 	Import string // COPY pandokos.<t> FROM STDIN
 	Delete string // DELETE ... WHERE <tenant filter>, used by release
 	Count  string // SELECT count(*) ..., the zero count of release and the fixture's row count
+	// Order is the place of the table in the import order, unique across owners (sprint 14.3, D-3).
+	Order int
+}
+
+// Part is what one owner brings to the move. Part C5 fills it with the rest of what a module's part does;
+// for now it names the owner and its tables.
+type Part struct {
+	Owner  string
+	Tables []Table
 }
 
 // The tenant filters. The tenant is the one the transaction set with set_config('app.tenant_id', $1, true):

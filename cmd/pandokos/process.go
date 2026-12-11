@@ -12,6 +12,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/authn"
 	"github.com/pandokos/pandokos/internal/kernel/egress"
 	"github.com/pandokos/pandokos/internal/kernel/jwks"
+	"github.com/pandokos/pandokos/internal/kernel/module"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/limits"
@@ -71,7 +72,11 @@ type process struct {
 	adm                          *adminParts
 	wk                           *workerParts
 
+	modules []module.Module // the modules of the binary, checked by serve
+	reg     *registrar      // what the modules registered
+
 	mu       sync.Mutex
+	bound    bool            // bind was called
 	ctx      context.Context // the context of the jobs that the signal ends
 	survive  context.Context // the context of the jobs that outlive it: never cancelled, only by stop
 	names    []string
@@ -94,6 +99,14 @@ func (p *process) bind(ctx, survive context.Context) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.ctx, p.survive = ctx, survive
+	p.bound = true
+}
+
+// isBound reports whether bind was called: from then on a job starts under the process's context.
+func (p *process) isBound() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.bound
 }
 
 // survives declares jobs that the signal does not end.

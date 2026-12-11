@@ -819,3 +819,6 @@ func (c *Client) doStream(ctx context.Context, path string, q url.Values, accept
 	}
 	return &StreamBody{ContentType: resp.Header.Get("Content-Type"), Body: resp.Body}, nil
 }
+
+// Routes are the operations one owner serves, by operation. Part C4 generates its fields.
+type Routes struct{}

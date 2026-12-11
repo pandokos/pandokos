@@ -15,26 +15,33 @@ var Schema []byte
 
 // Kind is one kind of record of the export: its name, the file it is written to and the entry of
 // the schema's $defs that a line of the file validates against.
-type Kind struct{ Name, File, Def string }
+type Kind struct {
+	Name, File, Def string
+	// Order is the place of the kind among the files of an export, unique across owners (sprint 14.3,
+	// D-3). Part C5 gives the kernel's kinds theirs and the module's kinds are checked by module.Check.
+	Order int
+	// List is the list operation whose pages are the file.
+	List string
+}
 
 // Kinds are the kinds of the export, in the order of the files (sprint 6.3, section 5.11).
 var Kinds = []Kind{
-	{"settings", "settings.json", "settings"},
-	{"service_account", "service_accounts.ndjson", "service_account"},
-	{"virtual_key", "virtual_keys.ndjson", "virtual_key"},
-	{"credential", "credentials.ndjson", "credential"},
-	{"token_issuer", "token_issuers.ndjson", "token_issuer"},
-	{"subject_mapping", "subject_mappings.ndjson", "subject_mapping"},
-	{"platform_issuer", "platform_issuers.ndjson", "platform_issuer"},
-	{"limit", "limits.ndjson", "limit"},
-	{"platform_limit", "platform_limits.ndjson", "platform_limit"},
-	{"limit_event", "limit_events.ndjson", "limit_event"},
-	{"price_list_version", "price_list_versions.ndjson", "price_list_version"},
-	{"member", "members.ndjson", "member"},
-	{"role", "roles.ndjson", "role"},
-	{"support_action", "support_actions.ndjson", "support_action"},
-	{"usage_record", "usage_records.ndjson", "usage_record"},
-	{"audit_event", "audit_events.ndjson", "audit_event"},
+	{Name: "settings", File: "settings.json", Def: "settings"},
+	{Name: "service_account", File: "service_accounts.ndjson", Def: "service_account"},
+	{Name: "virtual_key", File: "virtual_keys.ndjson", Def: "virtual_key"},
+	{Name: "credential", File: "credentials.ndjson", Def: "credential"},
+	{Name: "token_issuer", File: "token_issuers.ndjson", Def: "token_issuer"},
+	{Name: "subject_mapping", File: "subject_mappings.ndjson", Def: "subject_mapping"},
+	{Name: "platform_issuer", File: "platform_issuers.ndjson", Def: "platform_issuer"},
+	{Name: "limit", File: "limits.ndjson", Def: "limit"},
+	{Name: "platform_limit", File: "platform_limits.ndjson", Def: "platform_limit"},
+	{Name: "limit_event", File: "limit_events.ndjson", Def: "limit_event"},
+	{Name: "price_list_version", File: "price_list_versions.ndjson", Def: "price_list_version"},
+	{Name: "member", File: "members.ndjson", Def: "member"},
+	{Name: "role", File: "roles.ndjson", Def: "role"},
+	{Name: "support_action", File: "support_actions.ndjson", Def: "support_action"},
+	{Name: "usage_record", File: "usage_records.ndjson", Def: "usage_record"},
+	{Name: "audit_event", File: "audit_events.ndjson", Def: "audit_event"},
 }
 
 // Options are the choices of an export.

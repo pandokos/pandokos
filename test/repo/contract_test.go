@@ -130,7 +130,6 @@ func TestNoExceptionLeft(t *testing.T) {
 // called in non-test files by cmd/pandokos/modules.go, internal/apigen and internal/permdoc only; test/probe
 // is imported by test files only.
 func TestModuleMatchesTheMap(t *testing.T) {
-	t.Skip("sprint 14.3 part C1")
 	m := contractMap(t)
 	mods := contractModules()
 	if len(mods) != len(m.Modules) {

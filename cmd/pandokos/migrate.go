@@ -15,7 +15,6 @@ import (
 	"github.com/pandokos/pandokos/internal/config"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/store/migrate"
-	"github.com/pandokos/pandokos/internal/kernel/store/migrations"
 	"github.com/pandokos/pandokos/internal/telemetry"
 )
 
@@ -63,7 +62,7 @@ func runMigrate(ctx context.Context, args []string, stdout, stderr io.Writer, en
 	for _, w := range warnings {
 		fmt.Fprintf(stderr, "warning: %s: %s\n", w.Key, w.Message)
 	}
-	ms, err := migrations.Load()
+	ms, err := loadMigrations()
 	if err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return 1

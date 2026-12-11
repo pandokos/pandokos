@@ -28,19 +28,15 @@ import (
 const templateLockKey = 7240117
 
 var template struct {
-	mu   sync.Mutex
-	name string // set once the template exists in the cluster
+	mu    sync.Mutex
+	names map[string]bool // the templates known to exist in the cluster
 }
 
 // migratedTemplate returns the name of the template database, building it when it does not exist.
-func migratedTemplate(tb testing.TB, cfg *pgx.ConnConfig, rolesSQL string) string {
+func migratedTemplate(tb testing.TB, cfg *pgx.ConnConfig, rolesSQL string, ms []migrate.Migration) string {
 	tb.Helper()
 	template.mu.Lock()
 	defer template.mu.Unlock()
-	if template.name != "" {
-		return template.name
-	}
-	ms := embedded(tb)
 	sum := sha256.New()
 	sum.Write([]byte(rolesSQL))
 	for _, m := range ms {
@@ -48,6 +44,9 @@ func migratedTemplate(tb testing.TB, cfg *pgx.ConnConfig, rolesSQL string) strin
 		sum.Write([]byte(m.ID() + " " + m.Checksum))
 	}
 	name := "pdk_tpl_" + hex.EncodeToString(sum.Sum(nil))[:16]
+	if template.names[name] {
+		return name
+	}
 
 	// Building can wait for another process that builds it, then finds it done.
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
@@ -71,7 +70,10 @@ func migratedTemplate(tb testing.TB, cfg *pgx.ConnConfig, rolesSQL string) strin
 	if !exists {
 		buildTemplate(ctx, tb, conn, cfg, name, ms)
 	}
-	template.name = name
+	if template.names == nil {
+		template.names = map[string]bool{}
+	}
+	template.names[name] = true
 	return name
 }
 

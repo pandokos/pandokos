@@ -24,6 +24,7 @@ packages:
     - internal/kernel/internal/certbundle
     - internal/kernel/jwks
     - internal/kernel/lifecycle
+    - internal/kernel/module
     - internal/kernel/oidc
     - internal/kernel/outbox
     - internal/kernel/outbox/schema
@@ -40,6 +41,7 @@ packages:
     - internal/kernel/vault
     - internal/kernel/vault/transittest
   llm-gateway:
+    - internal/modules/llmgateway
     - internal/modules/llmgateway/catalog
     - internal/modules/llmgateway/credentials
     - internal/modules/llmgateway/family
@@ -50,6 +52,7 @@ packages:
     - internal/modules/llmgateway/ledger
     - internal/modules/llmgateway/limits
     - internal/modules/llmgateway/limitsadapter
+    - internal/modules/llmgateway/perm
     - internal/modules/llmgateway/pricing
     - internal/modules/llmgateway/pricing/genaiprices
     - internal/modules/llmgateway/reports

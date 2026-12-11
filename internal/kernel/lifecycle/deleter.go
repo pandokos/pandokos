@@ -37,6 +37,13 @@ type DeleterStats struct {
 	Open  map[string]int64    // open deletions by state: scheduled, running
 }
 
+// Eraser removes the rows of a tenant from the tables of one module that the erasure of the shared history
+// does not know (sprint 14.3, section 5.9). Part C5 gives the Deleter its list.
+type Eraser struct {
+	Owner string
+	Erase func(ctx context.Context, tx store.Tx, batch int) (left int64, err error)
+}
+
 // Deleter runs the open deletions (§5.7). It calls the erasure step function of the database in
 // the session of each tenant and nothing else: it holds no statement that writes a tenant's rows.
 type Deleter struct {
