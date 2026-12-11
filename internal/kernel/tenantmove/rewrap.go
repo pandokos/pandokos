@@ -273,7 +273,13 @@ func checkSecrets(ctx context.Context, dir string, to vault.KeyProvider, id tena
 		if p.CheckSecrets == nil {
 			continue
 		}
-		c, err := p.CheckSecrets(dir, open)
+		owned := func(d vault.Domain, version string) (*vault.DataKey, error) {
+			if d.Module() != p.Owner {
+				return nil, errForeignDomain
+			}
+			return open(d, version)
+		}
+		c, err := p.CheckSecrets(dir, owned)
 		if err != nil {
 			return 0, err
 		}
@@ -333,4 +339,6 @@ func checkSecrets(ctx context.Context, dir string, to vault.KeyProvider, id tena
 var (
 	errNoKeyVersion = errors.New("has no key version")
 	errUnknownKey   = errors.New("names a data key the bundle does not hold")
+	// errForeignDomain: a part opens in the domains of its own module only.
+	errForeignDomain = errors.New("asks for a key domain that is not the domain of its owner")
 )

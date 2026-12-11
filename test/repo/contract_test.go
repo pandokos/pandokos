@@ -675,15 +675,26 @@ func contractSetIs(set map[string]bool, names ...string) bool {
 }
 
 // TestKeysStayInTheKernel is T-R143: non-test files under internal/modules have no selector Wrap, Unwrap,
-// NewDataKey, UnwrapDataKey, RewrapDataKey, DataAAD, GetDataKey or CreateDataKey, no method call on a
+// NewDataKey, UnwrapDataKey, RewrapDataKey, DataAAD, GetDataKey, CreateDataKey, OpenNamed, SealNamed or
+// OpenSecret, no vault.NewDomain whose first argument is not the literal name of the module of the package
+// (a module has its own key domains only, never "kernel" or another module's), no method call on a
 // vault.KeyProvider value (they are the Wrap and Unwrap above), no type vault.DataKey except in the signature
 // and body of CheckSecrets of gwmove, and no import of store/migrate. The strings pandokos/vault/v1/,
 // pandokos/credential/v1 and pandokos/webhook-secret/v1 occur, in non-test Go files, in
 // internal/kernel/vault/domain.go and named.go only.
 func TestKeysStayInTheKernel(t *testing.T) {
-	forbidden := []string{"Wrap", "Unwrap", "NewDataKey", "UnwrapDataKey", "RewrapDataKey", "DataAAD", "GetDataKey", "CreateDataKey"}
+	forbidden := []string{"Wrap", "Unwrap", "NewDataKey", "UnwrapDataKey", "RewrapDataKey", "DataAAD", "GetDataKey", "CreateDataKey",
+		"OpenNamed", "SealNamed", "OpenSecret"} // the last three work in the kernel's own domains
+	names := map[string]string{} // the module of each package under internal/modules
+	for name, dir := range contractModuleDirs(contractMap(t)) {
+		names[strings.TrimPrefix(dir, "internal/modules/")] = name
+	}
 	for _, rel := range contractSources(t, "internal/modules") {
 		f := contractParse(t, rel, 0)
+		name := names[strings.Split(strings.TrimPrefix(rel, "internal/modules/"), "/")[0]]
+		if name == "" {
+			t.Errorf("%s is in no package of a module of the map", rel)
+		}
 		for _, p := range contractImports(f) {
 			if p == ownership.ModulePath+"/internal/kernel/store/migrate" {
 				t.Errorf("%s imports store/migrate: only the kernel applies migrations", rel)
@@ -700,6 +711,15 @@ func TestKeysStayInTheKernel(t *testing.T) {
 					if !inCheckSecrets && x.Name.Name == "CheckSecrets" && strings.HasPrefix(rel, "internal/modules/llmgateway/gwmove/") {
 						walk(x, true)
 						return false
+					}
+				case *ast.CallExpr:
+					// a module makes its own key domain only: the first argument of vault.NewDomain is the
+					// literal name of the module
+					if sel, ok := x.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "NewDomain" && len(x.Args) > 0 {
+						lit, _ := x.Args[0].(*ast.BasicLit)
+						if lit == nil || lit.Kind != token.STRING || lit.Value != strconv.Quote(name) {
+							t.Errorf("%s calls NewDomain with a first argument that is not the literal %q: a module has its own key domains only", rel, name)
+						}
 					}
 				case *ast.SelectorExpr:
 					if slices.Contains(forbidden, x.Sel.Name) {

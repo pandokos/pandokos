@@ -67,6 +67,9 @@ func NewDomain(module, purpose string) (Domain, error) {
 	}, nil
 }
 
+// Module returns the name of the module that owns the domain.
+func (d Domain) Module() string { return d.module }
+
 // String returns "<module>/<purpose>", for logs and errors: a label is not a secret.
 func (d Domain) String() string {
 	if d.zero() {
