@@ -414,6 +414,10 @@ type Hooks struct {
 	CheckVirtualKey func(ctx context.Context, tx store.Tx, id tenant.ID, credentialID string, models []string) error
 	// VirtualKeyDetail adds to the detail of the audit record of a new key what the module knows about it.
 	VirtualKeyDetail func(ctx context.Context, tx store.Tx, detail map[string]any, models []string) error
+	// SubjectRemoving runs first in the transaction that revokes a virtual key or deletes a subject mapping or
+	// a token issuer, before anything else is read or written: the gateway takes the lock of its limit rules
+	// there, so the lock order is that of v0.4.
+	SubjectRemoving func(ctx context.Context, tx store.Tx) error
 	// SubjectRemoved runs in the transaction that revokes a virtual key or deletes a subject mapping or a
 	// token issuer; what it returns is merged into the detail of the audit record of the removal.
 	SubjectRemoved func(ctx context.Context, tx store.Tx, r SubjectRemoval) (detail map[string]any, err error)
@@ -430,6 +434,7 @@ type Zones interface {
 |---|---|
 | `virtual_keys.go` → `GetCredential`, `checkVisibleRefs` | `Hooks.CheckVirtualKey` |
 | `virtual_keys.go` → `addRefs` | `Hooks.VirtualKeyDetail` |
+| `virtual_keys.go`, `subject_mappings.go`, `token_issuers.go` → `LockLimitRules` | `Hooks.SubjectRemoving` (added during the build, see "As built") |
 | `virtual_keys.go`, `subject_mappings.go`, `token_issuers.go` → `deleteSubjectRules` | `Hooks.SubjectRemoved`; the gateway returns `{"limit_rules_deleted": n}` and writes its `limit.delete` records |
 | `tenants.go`, `convert.go` → `checkZone`, `setTimeZone`, `tenantTimeZoneOut` (through `limits.Zones`) | the logic stays in the kernel (the columns are the tenant's) over `admin.Zones`; `limits.Zones` implements it; `Base.SetTimeZone` is in the kit for the gateway's two time-zone operations |
 | `platform_issuers.go` → the function `delete_platform_issuer_limit_rules` | unchanged: a function of the shared history, called by the kernel's statement (D-18) |
@@ -437,7 +442,7 @@ type Zones interface {
 `admin.Zones` is required by `NewBase` (as `Options.Limits.Zones` is today). The test seam
 `afterRuleDeletion` (T-714) moves to `gwadmin` with the code that calls it. A cross-call that the compiler
 finds and this table does not hold is resolved by the kit, by moving a helper to the side that uses it, or is
-raised; a sixth hook is a question to the maintainer, not an implementer's choice.
+raised; a fifth hook is a question to the maintainer, not an implementer's choice.
 
 `admin.New(o)` builds the kernel's server over `o.Base` and the handler with
 `adminapi.NewRouter(hooks, adminapi.KernelRoutes(s), parts[0].Routes, …)`. It refuses to start when an
@@ -748,7 +753,7 @@ Recorded in ADR 0088 (amendment of plan E1) unless the last column says otherwis
 | D-3 | A list that installations see in a fixed order keeps the order of v0.4: its items carry a number, unique across owners; fixtures written from the v0.4 code hold the order | The four lists mix owners today; "kernel first, then modules" would change the catalogue, the documents, the export and the bundle (KRN-10). One integer per item is the whole mechanism | 0088 |
 | D-4 | Permissions are declared at `init` by the package that defines them (`authz.Declare`); a permission names the built-in roles that hold it; the ten roles stay the kernel's | `authz` is consulted by package functions in twenty packages; a catalogue built at `init` needs no set-up in any binary or test, and is checked against the contract at start | 0088 |
 | D-5 | Event types are values (`outbox.EventType`) held by their owner; the kernel's functions take the list | The command line prints schemas without a database; the list comes from the modules | 0088 |
-| D-6 | `admin` is split by the owner of the operation; the kernel's package exports a kit; the kernel's own operations reach the gateway through three hooks and one port (`Zones`), all declared by the kernel; a module maps its own errors | The smallest surface that removes the four imports; hooks are named after what happens in the kernel, not after the gateway | 0088 |
+| D-6 | `admin` is split by the owner of the operation; the kernel's package exports a kit; the kernel's own operations reach the gateway through four hooks and one port (`Zones`), all declared by the kernel; a module maps its own errors | The smallest surface that removes the four imports; hooks are named after what happens in the kernel, not after the gateway | 0088 |
 | D-7 | The owner of an operation is the `x-pandokos-owner` of its one tag; the generator emits a server interface and routes per owner; `NewHandler` stays for tests | 26 lines instead of 179; a new operation cannot be left without an owner; clients ignore the extension | 0088; history on 0017 |
 | D-8 | A declarative document is a list of sections; format, order and texts are those of v0.4 | §5.3 of the proposal; byte equality is the acceptance test | 0088 |
 | D-9 | A kind of the tenant export says how it is read; the list comes from the modules | as D-8 | 0088 |
@@ -788,7 +793,7 @@ IDs continue from T-1377 and T-R136 (verified free, §12).
 | T-1386 | `TestEventTypesPerOwner` (`events_test`) | U | The names of the kernel's and the gateway's types together are the nine of v0.4 (`test/fixtures/v0.4/event-types.txt`); each schema is valid JSON whose `$id` or type constant names its type; `outbox.Schema` finds each and refuses a path | KRN-06 |
 | T-1387 | `TestRoutesPerOwner` (`adminapi_test`) | U | Every operation has an owner; `KernelRoutes` and `LlmGatewayRoutes` together hold every operation once; `NewRouter` panics for a missing and for a doubled operation and names it; a request for each operation reaches the server that owns it and no other; the responses of `NewRouter` over two servers and of `NewHandler` over their union are equal for the cases of the existing table | KRN-06 |
 | T-1388 | `TestComposedHandler` (`test/apitest`) | D | The handler built as `cmd/pandokos` builds it answers every operation of the document with something other than the problem `not_found` of an unknown route; `admin.New` with the gateway's part missing fails with an error that names the first operation without a route; with the probe's part and operation added to a copy of the routes it serves both | KRN-06 |
-| T-1389 | `TestAdminHooks` (`admin_test`) | D | With recording hooks in a second part: `CheckVirtualKey` and `VirtualKeyDetail` run in the transaction of `createVirtualKey` (an error rolls the key back and is the response); `SubjectRemoved` runs for a revoked key, a deleted mapping and a deleted token issuer with the identifiers and cause of §5.5, its detail is in the audit record, its error leaves the subject in place; with no hooks the three operations succeed. `Zones`: an unknown zone is refused with today's field error | KRN-06 |
+| T-1389 | `TestAdminHooks` (`admin_test`) | D | With recording hooks in a second part: `CheckVirtualKey` and `VirtualKeyDetail` run in the transaction of `createVirtualKey` (an error rolls the key back and is the response); `SubjectRemoving` runs first in each of the three removals; `SubjectRemoved` runs for a revoked key, a deleted mapping and a deleted token issuer with the identifiers and cause of §5.5, its detail is in the audit record, its error leaves the subject in place; with no hooks the three operations succeed. `Zones`: an unknown zone is refused with today's field error | KRN-06 |
 | T-1390 | `TestDeclareOfV04` (`declare_test`) | U | Over the fake of the existing tests, filled as plan A fills it: the exported YAML of a platform and of a tenant, and the lines of four plans (empty target, equal target, differing target, conflicting target) equal the files of `test/fixtures/v0.4/declare/`, byte for byte | KRN-10 |
 | T-1391 | `TestSections` (`declare_test`) | U | An unknown member is refused with the text of v0.4 (a literal); a key or an order declared twice is refused when the sections are assembled; with the probe's section added, its member is parsed, planned at its order, applied and exported, and no file of `declare` names it | KRN-06 |
 | T-1392 | `TestTenantExportOfV04` (`tenantexport_test`) | U | Over the fake of the existing tests with a fixed clock: the manifest (but `created_at`) and every file equal `test/fixtures/v0.4/tenant-export/`; the schema file is unchanged; with the probe's kind, its file is written at its order and listed | KRN-06, KRN-10 |
@@ -805,7 +810,7 @@ IDs continue from T-1377 and T-R136 (verified free, §12).
 | T-R139 | `TestStatementsPerOwner` | R | The four rules of §5.13 on the SQL files of both query directories and on the SQL string literals of non-test Go files of each owner; the read list is the literal of three tables; `sqlc.yaml` has one entry per owner with the same schema list, which names every migration directory that holds a file; the generated models of the kernel hold no struct of a module's table | KRN-04 |
 | T-R140 | `TestMigrationsPerOwner` | R | One directory per owner; versions unique and without gap across them; a module's files are above 0020; among the files above the highest version of the previous release (read from `local/previous/src` when present, else skipped with a message) the kernel's come first, then each module's in the order of the list; above 0020 a kernel file names no module table and a module file creates, alters and drops only its own; each directory with SQL has a `migrations.sum` that matches | KRN-09 |
 | T-R141 | `TestOperationOwners` | R | In the document: every tag has `x-pandokos-owner`, `kernel` or a module of the map; every operation has one tag; the owner of an operation's permission is the operation's owner; `adminapi.Operations` carry the same owners; 107 and 72. The extension is documented in `docs/reference/admin-api.md` | KRN-06 |
-| T-R142 | `TestAdminSplit` | R | The kernel's server type has a method for every operation of owner `kernel` and for no other; `gwadmin`'s for every `llm-gateway` one and no other; neither package names `Opener`, `NewOpener` or `OpenerOptions`; `gwadmin` imports of the kernel only public packages; `admin.Hooks` has the three fields of §5.5 and `admin.Zones` the two methods (a fourth is a failing test, to be changed with a decision) | KRN-03, KRN-06 |
+| T-R142 | `TestAdminSplit` | R | The kernel's server type has a method for every operation of owner `kernel` and for no other; `gwadmin`'s for every `llm-gateway` one and no other; neither package names `Opener`, `NewOpener` or `OpenerOptions`; `gwadmin` imports of the kernel only public packages; `admin.Hooks` has the four fields of §5.5 and `admin.Zones` the two methods (a fifth is a failing test, to be changed with a decision) | KRN-03, KRN-06 |
 | T-R143 | `TestKeysStayInTheKernel` | R | Non-test files under `internal/modules/`: no selector `Wrap`, `Unwrap`, `NewDataKey`, `UnwrapDataKey`, `RewrapDataKey`, `DataAAD`, `GetDataKey`, `CreateDataKey` on the kernel's packages, no method call on a `vault.KeyProvider` value, no type `vault.DataKey` except in the signature and body of the `CheckSecrets` function of `gwmove`; no import of `store/migrate`. The strings `pandokos/vault/v1/`, `pandokos/credential/v1` and `pandokos/webhook-secret/v1` occur, in non-test Go files, in `internal/kernel/vault/domain.go` and `named.go` only | KRN-08 |
 | T-R144 | `TestSharedHistory` | R | The functions that migrations 0001 to 0020 leave and whose body names `pandokos.<table>` of both owners are the eight of §5.13; the gateway's columns on kernel tables are the four groups; no migration above 0020 creates or replaces a function that names tables of two owners, or adds to a kernel table a column from a module's directory | KRN-04 |
 | T-R145 | `TestTheContractRecord` | R | ADR 0088 names sprint 14.3, K-5, K-6, K-8, K-9, K-10, KRN-04 to KRN-09, `internal/kernel/module`, key domains with the two domains of v0.4, the one sequence of versions, the closed lists of D-18, has no sentence that says exceptions or mixed packages remain, and a history line of this sprint; ADR 0008, 0033 and 0017 have their history line; the README names the security kernel and `llm-gateway` as the first module and links the proposal; the layout block of the overview (§11) names the directories of §4 | KRN-06 |
@@ -954,7 +959,7 @@ Not verified:
 | R-7 | The contract grows to fit one user and is wrong for the second | It is internal and expected to change (P-2); every mechanism is exercised by a probe module that is not the gateway; what has no second user yet is left out (D-20, D-21) |
 | R-8 | Registration at `init` hides a missing permission in a binary that does not link the gateway | `module.Check` at start; `permdoc` output is checked by `make generate-check`; T-1385 |
 | R-9 | The size: a part breaks the tree for the next agent | Each part ends with the commands of the plan green; parts are commits; C7 is the only one that removes the safety lists, and comes last |
-| R-10 | Hooks become the back door through which the kernel learns the gateway's concepts | Three hooks named after kernel events, one port; T-R142 fixes the set; a fourth needs a decision |
+| R-10 | Hooks become the back door through which the kernel learns the gateway's concepts | Four hooks named after kernel events, one port; T-R142 fixes the set; a fifth needs a decision |
 | R-11 | The move's offline secret check gives module code a `DataKey` | One function, one callback bound to a domain, named in T-R143; the alternative is a kernel that knows the gateway's table |
 
 ### Open points (raised to the maintainer)
@@ -988,3 +993,35 @@ Not verified:
 | O-10 | Confirmed: the package names `gwadmin`, `gwdeclare`, `gwmove`, `perm`, `events`, `queries` |
 
 Rule added by the maintainer on the same day: no committed file, fixture included, may hold a line that the gitleaks rules of the latest release tag report, and no allowlist entry is added for a fixture; `make secrets` and a scan with the configuration of the latest tag run before every push.
+
+## 13. As built
+
+What differs from the design above, as accepted during the sprint. The design text is kept as written; this
+section wins where they differ.
+
+- **Four admin hooks, not three (C6).** `Hooks.SubjectRemoving(ctx, tx)` runs first in key revoke, subject-mapping
+  delete and token-issuer delete, where `LockLimitRules` was called; the gateway takes the lock of its limit rules
+  there, so the lock order is that of v0.4. Without it the kernel would have named a statement of the gateway.
+  T-R142 pins four fields; ADR 0088 decision 13 says four.
+- **Two query directories and a migration directory per owner (C6).** Kernel statements are in
+  `internal/kernel/store/queries`, the gateway's in `internal/modules/llmgateway/queries` (301 statement texts
+  byte-identical: 192 and 109). Migrations 0001 to 0020 stay in the kernel's directory with an unchanged
+  `migrations.sum`; future gateway migrations go in `internal/modules/llmgateway/migrations/sql`, after
+  `make migrations-sum` and with the directory added to both schema lists of `sqlc.yaml`. `gwmove` and `gwdeclare`
+  keep literal SQL, which T-R139 scans.
+- **The lists of the map are empty (C7).** `mixed: []` and `exceptions: []`; a new entry needs an amendment of
+  ADR 0088. 63 packages (kernel 29, `llm-gateway` 23, shell 11).
+- **New linter rules (C7):** `gwadmin-never-opens`, `perm-is-a-leaf`, `events-is-a-leaf`,
+  `module-contract-is-kernel`; the gateway's rules that deny `kernel/admin` deny `gwadmin` too.
+- **`docs/reference/events.md`** names the second directory the schemas are copied from.
+- **The upgrade suite (D).** There is no module image: nothing uses one. T-R140's order check reads
+  `local/previous/schema-version`, written by `make previous-binary`, because the v0.4.0 source paths differ from
+  this tree and the checked-out source is deleted after the build. `make image` could not be run in the build
+  sandbox (TLS to the registry); the container suite passed with a scratch-built image.
+- **The usage tables.** `usage_record` and its partitions are gateway tables with `tenant_id` that no eraser
+  removes: their rows are pseudonymized and kept by design, as in v0.4.
+- **Weaker tests of part B, declared there:** T-1384 checks the "imports no module" rule on the kernel packages;
+  T-1388 omits the probe's part and operation added to a copy of the routes (operations are global); T-1394's probe
+  block is unit-level for the inventory order.
+- **T-R145 and `docs/history/`.** The test asked for a record of 14.3 under `docs/history/`, which this sprint
+  never touches: that record is written when the epic is closed, so the test checks the other records only.

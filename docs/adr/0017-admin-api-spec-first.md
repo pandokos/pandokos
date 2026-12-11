@@ -45,3 +45,7 @@ then follows the implementation instead of the other way round.
 
 **A graphical interface in the product.** A second toolchain and a second surface for every
 feature, for integrators who already have their own interface.
+
+## History
+
+- 2026-12-11: sprint 14.3 adds the extension `x-pandokos-owner` on every tag of the document: `kernel` or the name of the module that serves its operations; the document stays one ([ADR 0088](0088-kernel-modules-and-runtime-shell-the-import-rule-and-the-ownership-map.md)).

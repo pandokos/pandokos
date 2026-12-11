@@ -458,6 +458,20 @@ flowchart TB
   in two tenants cannot be compared. Formats and numbers: [ADR 0033](../adr/0033-vault-formats-and-key-identifiers.md).
 - One data key per tenant limits the effect of a leaked data key to one tenant and makes
   cryptographic erasure a single deletion.
+- A value is sealed in a **key domain**: a module and a purpose, with a label that goes into the subkeys and the
+  associated data ([ADR 0088](../adr/0088-kernel-modules-and-runtime-shell-the-import-rule-and-the-ownership-map.md),
+  decision 10). A sealer and an unsealer are bound to one domain, and a module asks the kernel to seal, open or
+  fingerprint in its domain and never receives a key. A value of one domain does not open in another. The two
+  domains in use share the encryption subkey and differ by the label of the associated data, as before key domains
+  existed:
+
+  | Domain | Encryption subkey | Fingerprint subkey | Label of the associated data |
+  |---|---|---|---|
+  | `llm-gateway/provider-credentials` | `pandokos/vault/v1/credential-encryption` | `pandokos/vault/v1/credential-fingerprint` | `pandokos/credential/v1` |
+  | `kernel/webhook-secret` | `pandokos/vault/v1/credential-encryption` | none | `pandokos/webhook-secret/v1` |
+
+  Every new domain has a subkey of its own. Deleting a tenant destroys its data key, so no domain of any module
+  opens for it afterwards.
 - Rotating the key-encryption key re-wraps the data keys; credentials are not touched. Versions have a state (`active`, `retiring`, `retired`), exactly one is active, and the database refuses a data key under any other.
 - Losing the key-encryption key makes every tenant credential unrecoverable. Tenants must then
   re-enter them. This is stated in the operations guide and is the reason the key has its own

@@ -10,6 +10,14 @@ Each table has one owner, the kernel or the module `llm-gateway`, written in [`o
 checked against the migrations and the schema ([ADR 0088](../adr/0088-kernel-modules-and-runtime-shell-the-import-rule-and-the-ownership-map.md)).
 A new table is added there in the same change as its migration.
 
+Migrations 0001 to 0020 are the shared history, in the kernel's directory. Each owner has its own directory from
+0021 (the kernel's, and `internal/modules/llmgateway/migrations/sql` for the gateway), but there is one ledger,
+`schema_migration`, and one sequence of versions: the number in a file name is the schema version, whichever
+directory holds the file. The shared history keeps what it always held, as two closed lists that no later migration
+may extend: the gateway's columns on kernel tables (`tenant.time_zone*`, `tenant.active_currency*`,
+`virtual_key.credential_id`, `virtual_key.models`) and eight functions that name tables of both owners (ADR 0088,
+decision 13).
+
 ## Entities
 
 ```mermaid
