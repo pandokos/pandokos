@@ -620,7 +620,7 @@ func TestOpenerWithTransit(t *testing.T) {
 	if _, _, err := vault.Activate(ctx(t), admin, worker, p); err != nil {
 		t.Fatal(err)
 	}
-	sealer, err := vault.NewSealer(p)
+	sealer, err := vault.NewSealer(p, gatewayDomain(t))
 	if err != nil {
 		t.Fatal(err)
 	}

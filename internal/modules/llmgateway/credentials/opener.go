@@ -148,6 +148,16 @@ type Opener struct {
 	epoch   uint64 // bumped by every invalidation, so a read that raced one is not cached
 }
 
+// domain is the key domain of the provider credentials: the one the gateway's credentials were sealed in
+// since v0.4.
+var domain = func() vault.Domain {
+	d, err := vault.NewDomain("llm-gateway", "provider-credentials")
+	if err != nil {
+		panic(err)
+	}
+	return d
+}()
+
 // NewOpener returns an Opener that reads through o.DB. It refuses a nil database, provider or
 // logger and lifetimes outside the bounds of section 5.9.
 func NewOpener(o OpenerOptions) (*Opener, error) {
@@ -157,7 +167,7 @@ func NewOpener(o OpenerOptions) (*Opener, error) {
 	if err := check(o); err != nil {
 		return nil, err
 	}
-	u, err := vault.NewUnsealer(vault.UnsealerOptions{DB: o.DB, Provider: o.Provider, Logger: o.Logger, Now: o.Now, DataKeyTTL: o.DataKeyTTL})
+	u, err := vault.NewUnsealer(vault.UnsealerOptions{Domain: domain, DB: o.DB, Provider: o.Provider, Logger: o.Logger, Now: o.Now, DataKeyTTL: o.DataKeyTTL})
 	if err != nil {
 		return nil, err
 	}
@@ -169,7 +179,7 @@ func newOpener(o OpenerOptions, src source, keys vault.DataKeySource) (*Opener, 
 	if err := check(o); err != nil {
 		return nil, err
 	}
-	u, err := vault.NewUnsealer(vault.UnsealerOptions{Source: keys, Provider: o.Provider, Logger: o.Logger, Now: o.Now, DataKeyTTL: o.DataKeyTTL})
+	u, err := vault.NewUnsealer(vault.UnsealerOptions{Domain: domain, Source: keys, Provider: o.Provider, Logger: o.Logger, Now: o.Now, DataKeyTTL: o.DataKeyTTL})
 	if err != nil {
 		return nil, err
 	}

@@ -48,7 +48,7 @@ func newFlightWorld(t *testing.T) *flightWorld {
 	cuid := ukCred(1)
 	sealed := w.seal(tid, cuid, "synthetic-secret")
 	gs := &gatedSource{ukSource: w.src, entered: make(chan struct{}), release: make(chan struct{})}
-	u, err := NewUnsealer(UnsealerOptions{Source: gs, Provider: w.prov, Logger: telemetry.NewLogger(w.logs, "debug"), Now: w.clk.now, DataKeyTTL: ukTTL})
+	u, err := NewUnsealer(UnsealerOptions{Domain: gatewayDomain(t), Source: gs, Provider: w.prov, Logger: telemetry.NewLogger(w.logs, "debug"), Now: w.clk.now, DataKeyTTL: ukTTL})
 	if err != nil {
 		t.Fatal(err)
 	}

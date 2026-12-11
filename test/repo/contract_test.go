@@ -689,7 +689,6 @@ func contractSetIs(set map[string]bool, names ...string) bool {
 // pandokos/credential/v1 and pandokos/webhook-secret/v1 occur, in non-test Go files, in
 // internal/kernel/vault/domain.go and named.go only.
 func TestKeysStayInTheKernel(t *testing.T) {
-	t.Skip("sprint 14.3 part C2")
 	forbidden := []string{"Wrap", "Unwrap", "NewDataKey", "UnwrapDataKey", "RewrapDataKey", "DataAAD", "GetDataKey", "CreateDataKey"}
 	for _, rel := range contractSources(t, "internal/modules") {
 		f := contractParse(t, rel, 0)

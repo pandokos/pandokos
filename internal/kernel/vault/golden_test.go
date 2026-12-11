@@ -100,7 +100,7 @@ func writeGolden(t *testing.T, path string) {
 		t.Fatal(err)
 	}
 	g.WrappedDataKey = hex.EncodeToString(wrapped)
-	dk, err := NewDataKey(raw, tid, g.DataKeyVersion)
+	dk, err := NewDataKey(raw, gatewayDomain(t), tid, g.DataKeyVersion)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ func writeGolden(t *testing.T, path string) {
 			t.Fatal(err)
 		}
 		c.Sealed = hex.EncodeToString(sealed)
-		c.Fingerprint = dk.Fingerprint(plain)
+		c.Fingerprint = fingerprintOf(t, dk, plain)
 		c.Hint = Hint(c.Plaintext)
 	}
 	for i := range g.Named {
@@ -191,7 +191,7 @@ func TestV04SealedValuesOpen(t *testing.T) {
 	if !bytes.Equal(raw, goldenSeq(0x20, 32)) {
 		t.Fatal("the data key is not the published sequence")
 	}
-	dk, err := NewDataKey(raw, tid, g.DataKeyVersion)
+	dk, err := NewDataKey(raw, gatewayDomain(t), tid, g.DataKeyVersion)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,11 +199,11 @@ func TestV04SealedValuesOpen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	otherDK, err := NewDataKey(raw, otherTenant, g.DataKeyVersion)
+	otherDK, err := NewDataKey(raw, gatewayDomain(t), otherTenant, g.DataKeyVersion)
 	if err != nil {
 		t.Fatal(err)
 	}
-	otherVersion, err := NewDataKey(raw, tid, g.DataKeyVersion+1)
+	otherVersion, err := NewDataKey(raw, gatewayDomain(t), tid, g.DataKeyVersion+1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,7 +219,7 @@ func TestV04SealedValuesOpen(t *testing.T) {
 			if string(plain) != c.Plaintext {
 				t.Errorf("opens to another value (%d bytes, want %d)", len(plain), len(c.Plaintext))
 			}
-			if got := dk.Fingerprint(plain); got != c.Fingerprint {
+			if got := fingerprintOf(t, dk, plain); got != c.Fingerprint {
 				t.Errorf("fingerprint %s, the fixture says %s", got, c.Fingerprint)
 			}
 			if got := Hint(string(plain)); got != c.Hint {
@@ -242,7 +242,15 @@ func TestV04SealedValuesOpen(t *testing.T) {
 
 	t.Run("named secret", func(t *testing.T) {
 		sealed := mustGoldenHex(t, "the sealed value", named.Sealed)
-		plain, err := dk.OpenSecret(SecretKind(named.Kind), named.Object, sealed)
+		wdk, err := NewDataKey(raw, mustDomain(t, "kernel", "webhook-secret"), tid, g.DataKeyVersion)
+		if err != nil {
+			t.Fatal(err)
+		}
+		otherWDK, err := NewDataKey(raw, mustDomain(t, "kernel", "webhook-secret"), otherTenant, g.DataKeyVersion)
+		if err != nil {
+			t.Fatal(err)
+		}
+		plain, err := wdk.OpenSecret(SecretKind(named.Kind), named.Object, sealed)
 		if err != nil {
 			t.Fatalf("does not open: %v", err)
 		}
@@ -252,13 +260,13 @@ func TestV04SealedValuesOpen(t *testing.T) {
 		if _, err := dk.Open(named.Object, sealed); !errors.Is(err, ErrUndecryptable) {
 			t.Errorf("opens as a credential: %v", err)
 		}
-		if _, err := dk.OpenSecret(SecretKind(named.Kind), g.Credentials[0].ID, sealed); !errors.Is(err, ErrUndecryptable) {
+		if _, err := wdk.OpenSecret(SecretKind(named.Kind), g.Credentials[0].ID, sealed); !errors.Is(err, ErrUndecryptable) {
 			t.Errorf("opens as another object: %v", err)
 		}
-		if _, err := dk.OpenSecret("pandokos/other/v1", named.Object, sealed); !errors.Is(err, ErrUndecryptable) {
+		if _, err := wdk.OpenSecret("pandokos/other/v1", named.Object, sealed); !errors.Is(err, ErrUndecryptable) {
 			t.Errorf("opens as another kind: %v", err)
 		}
-		if _, err := otherDK.OpenSecret(SecretKind(named.Kind), named.Object, sealed); !errors.Is(err, ErrUndecryptable) {
+		if _, err := otherWDK.OpenSecret(SecretKind(named.Kind), named.Object, sealed); !errors.Is(err, ErrUndecryptable) {
 			t.Errorf("opens under another tenant: %v", err)
 		}
 	})
@@ -285,7 +293,7 @@ func TestV04SealedValuesOpen(t *testing.T) {
 
 	t.Run("through the unsealer", func(t *testing.T) {
 		src := goldenSource{row: DataKeyRow{Version: g.DataKeyVersion, KEKVersion: g.KEKVersion, Wrapped: wrapped}}
-		u, err := NewUnsealer(UnsealerOptions{Source: src, Provider: prov, Logger: slog.New(slog.DiscardHandler), DataKeyTTL: time.Minute})
+		u, err := NewUnsealer(UnsealerOptions{Domain: gatewayDomain(t), Source: src, Provider: prov, Logger: slog.New(slog.DiscardHandler), DataKeyTTL: time.Minute})
 		if err != nil {
 			t.Fatalf("NewUnsealer: %v", err)
 		}

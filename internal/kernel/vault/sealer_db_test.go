@@ -52,7 +52,7 @@ func unwrapDataKey(t *testing.T, w *vworld, tid tenant.ID, version int32) *vault
 	if err != nil {
 		t.Fatalf("unwrap the data key: %v", err)
 	}
-	dk, err := vault.NewDataKey(raw, tid, version)
+	dk, err := vault.NewDataKey(raw, gatewayDomain(t), tid, version)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +173,7 @@ func TestSealerDB(t *testing.T) {
 			if err != nil || string(got) != plaintext {
 				t.Errorf("seal %d does not open with the stored data key: %v", i, err)
 			}
-			if s.Fingerprint != dk.Fingerprint([]byte(plaintext)) || s.Hint != vault.Hint(plaintext) {
+			if s.Fingerprint != fingerprintOf(t, dk, []byte(plaintext)) || s.Hint != vault.Hint(plaintext) {
 				t.Errorf("seal %d: fingerprint or hint differ from the ones of the data key", i)
 			}
 		}
@@ -268,7 +268,7 @@ func TestSealerDB(t *testing.T) {
 
 	t.Run("a failing provider is unavailable, not a half-written key", func(t *testing.T) {
 		bad := &failingProvider{KeyProvider: w.prov}
-		sealer, err := vault.NewSealer(bad)
+		sealer, err := vault.NewSealer(bad, gatewayDomain(t))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -376,7 +376,7 @@ func TestCheck(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		otherSealer, err := vault.NewSealer(other)
+		otherSealer, err := vault.NewSealer(other, gatewayDomain(t))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -457,7 +457,7 @@ func TestLostKeyRecovery(t *testing.T) {
 	w := newVWorld(t) // the provider "lost"
 	lostVersion := activeVersion(t, w.prov)
 	kept := vaulttest.NewKeyProvider(t)
-	keptSealer, err := vault.NewSealer(kept)
+	keptSealer, err := vault.NewSealer(kept, gatewayDomain(t))
 	if err != nil {
 		t.Fatal(err)
 	}

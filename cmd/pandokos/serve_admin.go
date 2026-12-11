@@ -37,7 +37,7 @@ func (p *process) setupAdmin() error {
 	if a.auth, err = authn.New(authOpts); err != nil {
 		return err
 	}
-	sealer, err := vault.NewSealer(p.kp)
+	sealer, err := vault.NewSealer(p.kp, credentialDomain)
 	if err != nil {
 		return err
 	}
@@ -90,3 +90,13 @@ func (p *process) startAdmin(ctx context.Context) {
 	p.run(jobAdmin, "Purge of sessions", func(ctx context.Context) { a.people.runPurge(ctx, p.logger) })
 	p.run(jobAdmin, "Bootstrap-key warning", func(ctx context.Context) { warnBootstrap(ctx, p.logger, p.adminDB) })
 }
+
+// credentialDomain is the key domain of the sealer of admin until C4 gives the gateway its own: provider
+// credentials. SealNamed takes the kernel's webhook domain inside.
+var credentialDomain = func() vault.Domain {
+	d, err := vault.NewDomain("llm-gateway", "provider-credentials")
+	if err != nil {
+		panic(err)
+	}
+	return d
+}()

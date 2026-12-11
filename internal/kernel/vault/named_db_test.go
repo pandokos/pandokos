@@ -152,7 +152,7 @@ func TestSealNamed(t *testing.T) {
 			}
 		}
 		// Sealing needs the key too: the same error, nothing sealed.
-		sealer, err := vault.NewSealer(unwrapDown{w.prov, vault.ErrUnwrap})
+		sealer, err := vault.NewSealer(unwrapDown{w.prov, vault.ErrUnwrap}, gatewayDomain(t))
 		if err != nil {
 			t.Fatal(err)
 		}

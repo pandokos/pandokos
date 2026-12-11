@@ -110,7 +110,11 @@ func NewWithServer(tb testing.TB, d *dbtest.Database, configure func(*http.Serve
 		tb.Fatal(err)
 	}
 	a.KeyProvider = vaulttest.ProviderFor(tb, d)
-	if a.Sealer, err = vault.NewSealer(a.KeyProvider); err != nil {
+	domain, err := vault.NewDomain("llm-gateway", "provider-credentials")
+	if err != nil {
+		tb.Fatal(err)
+	}
+	if a.Sealer, err = vault.NewSealer(a.KeyProvider, domain); err != nil {
 		tb.Fatal(err)
 	}
 	o := admin.Options{Logger: logger, DB: a.Admin, Authenticator: auth, Sealer: a.Sealer, Snapshot: genaiprices.Snapshot()}

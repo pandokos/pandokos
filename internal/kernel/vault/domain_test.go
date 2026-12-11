@@ -1,5 +1,3 @@
-//go:build contract
-
 package vault
 
 // Sprint 14.3, part B: the tests of key domains (T-1378, T-1379, T-1382). They fail to build until
@@ -530,4 +528,20 @@ func mustOpen(t *testing.T, u *Unsealer, tid tenant.ID, sealed []byte, want stri
 	if err != nil || got.Reveal() != want {
 		t.Fatalf("Unseal: %v", err)
 	}
+}
+
+// gatewayDomain is the domain of the provider credentials, the one the sealed values of v0.4 belong to.
+func gatewayDomain(t testing.TB) Domain {
+	t.Helper()
+	return mustDomain(t, "llm-gateway", "provider-credentials")
+}
+
+// fingerprintOf is dk.Fingerprint of a domain that has a fingerprint.
+func fingerprintOf(t testing.TB, dk *DataKey, plain []byte) string {
+	t.Helper()
+	fp, err := dk.Fingerprint(plain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fp
 }

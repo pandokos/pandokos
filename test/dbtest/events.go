@@ -132,7 +132,11 @@ func (d *Database) SeedEventDestinationNamed(tb testing.TB, id tenant.ID, name, 
 	if err != nil {
 		tb.Fatal(err)
 	}
-	sealer, err := vault.NewSealer(p)
+	domain, err := vault.NewDomain("kernel", "webhook-secret")
+	if err != nil {
+		tb.Fatal(err)
+	}
+	sealer, err := vault.NewSealer(p, domain)
 	if err != nil {
 		tb.Fatal(err)
 	}

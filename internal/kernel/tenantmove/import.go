@@ -653,7 +653,7 @@ func (p *preflight) dataKeys(ctx context.Context, o ImportOptions) error {
 			return nil
 		}
 		if o.Provider != nil {
-			if _, err := vault.UnwrapDataKey(ctx, o.Provider, p.id, k.version, k.kekVersion, k.wrapped); err != nil {
+			if _, err := vault.UnwrapDataKey(ctx, o.Provider, credentialDomain, p.id, k.version, k.kekVersion, k.wrapped); err != nil {
 				p.refuse("%s", wrongKey) // the reason is the refusal; the error says nothing more that is safe to show
 				return nil               //nolint:nilerr // a key that does not unwrap is a refusal of the import, not a failure of the command
 			}

@@ -146,7 +146,7 @@ func newUKWorld(t *testing.T) *ukWorld {
 	}
 	w := &ukWorld{t: t, prov: &ukProvider{KeyProvider: local}, src: newUKSource(),
 		clk: &ukClock{t: time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)}, logs: &bytes.Buffer{}, deks: map[tenant.ID][]byte{}}
-	w.u, err = NewUnsealer(UnsealerOptions{Source: w.src, Provider: w.prov, Logger: telemetry.NewLogger(w.logs, "debug"), Now: w.clk.now, DataKeyTTL: ukTTL})
+	w.u, err = NewUnsealer(UnsealerOptions{Domain: gatewayDomain(t), Source: w.src, Provider: w.prov, Logger: telemetry.NewLogger(w.logs, "debug"), Now: w.clk.now, DataKeyTTL: ukTTL})
 	if err != nil {
 		t.Fatalf("NewUnsealer: %v", err)
 	}
@@ -180,7 +180,7 @@ func (w *ukWorld) addTenant(tid tenant.ID) {
 
 func (w *ukWorld) seal(tid tenant.ID, credentialID, plaintext string) []byte {
 	w.t.Helper()
-	dk, err := NewDataKey(w.deks[tid], tid, 1)
+	dk, err := NewDataKey(w.deks[tid], gatewayDomain(w.t), tid, 1)
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -526,7 +526,7 @@ func TestUnsealer(t *testing.T) {
 		prov, _ := NewLocalProvider(key)
 		logger := telemetry.NewLogger(&bytes.Buffer{}, "debug")
 		src := newUKSource()
-		good := UnsealerOptions{Source: src, Provider: prov, Logger: logger, DataKeyTTL: time.Minute}
+		good := UnsealerOptions{Domain: gatewayDomain(t), Source: src, Provider: prov, Logger: logger, DataKeyTTL: time.Minute}
 		with := func(f func(o *UnsealerOptions)) UnsealerOptions { o := good; f(&o); return o }
 		for _, c := range []struct {
 			name string
@@ -560,7 +560,7 @@ func TestUnsealer(t *testing.T) {
 		w := newUKWorld(t)
 		w.addTenant(a)
 		sealed := w.seal(a, ukCred(1), "plaintext-one-0001")
-		u, err := NewUnsealer(UnsealerOptions{Source: w.src, Provider: w.prov, Logger: telemetry.NewLogger(w.logs, "debug"), DataKeyTTL: time.Minute})
+		u, err := NewUnsealer(UnsealerOptions{Domain: gatewayDomain(t), Source: w.src, Provider: w.prov, Logger: telemetry.NewLogger(w.logs, "debug"), DataKeyTTL: time.Minute})
 		if err != nil {
 			t.Fatal(err)
 		}

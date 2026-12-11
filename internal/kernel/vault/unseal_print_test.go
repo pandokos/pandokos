@@ -86,7 +86,7 @@ func TestUnsealPrintsNothing(t *testing.T) {
 	logger := telemetry.NewLogger(&logs, "debug")
 	newUnsealer := func(t *testing.T, src printSource, prov vault.KeyProvider) *vault.Unsealer {
 		t.Helper()
-		u, err := vault.NewUnsealer(vault.UnsealerOptions{Source: src, Provider: prov, Logger: logger, DataKeyTTL: time.Minute})
+		u, err := vault.NewUnsealer(vault.UnsealerOptions{Domain: gatewayDomain(t), Source: src, Provider: prov, Logger: logger, DataKeyTTL: time.Minute})
 		if err != nil {
 			t.Fatalf("NewUnsealer: %v", err)
 		}

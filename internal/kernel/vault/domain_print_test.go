@@ -1,5 +1,3 @@
-//go:build contract
-
 package vault_test
 
 // Sprint 14.3, part B: T-1381. It builds only once part C2 adds NewDomain and the domain of a data key and

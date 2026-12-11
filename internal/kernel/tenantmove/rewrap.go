@@ -17,6 +17,28 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/vault"
 )
 
+// credentialDomain is the key domain of the sealed provider credentials of a bundle (C5 moves this into the
+// gateway's part of the move).
+var credentialDomain = func() vault.Domain {
+	d, err := vault.NewDomain("llm-gateway", "provider-credentials")
+	if err != nil {
+		panic(err)
+	}
+	return d
+}()
+
+// webhookDomain is the key domain of the signing secrets of event destinations, a kernel table of a bundle.
+var webhookDomain = func() vault.Domain {
+	d, err := vault.NewDomain("kernel", "webhook-secret")
+	if err != nil {
+		panic(err)
+	}
+	return d
+}()
+
+// bundleKeys are the keys of one data key version of a bundle: one per key domain the bundle holds secrets of.
+type bundleKeys struct{ credential, webhook *vault.DataKey }
+
 // providersOf builds the key providers of a configuration as serve does, through vault.BuildProviders, and
 // starts the transit provider when there is one. Only the vault.kek keys of the configuration (and the upstream
 // settings the key service's transport shares) are read. The second result releases what was opened.
@@ -118,7 +140,7 @@ func Rewrap(ctx context.Context, o RewrapOptions) (*RewrapReport, error) {
 			if k.kekVersion != toVersion {
 				return nil, errors.New("the bundle says it was re-wrapped for this destination, but a data key is not wrapped under its key: export again")
 			}
-			if _, err := vault.UnwrapDataKey(ctx, to, id, k.version, k.kekVersion, k.wrapped); err != nil {
+			if _, err := vault.UnwrapDataKey(ctx, to, credentialDomain, id, k.version, k.kekVersion, k.wrapped); err != nil {
 				return nil, errors.New("a data key of the bundle does not unwrap with the destination's key")
 			}
 		}
@@ -132,18 +154,22 @@ func Rewrap(ctx context.Context, o RewrapOptions) (*RewrapReport, error) {
 	}
 	defer closeFrom()
 
-	keys := map[int32]*vault.DataKey{}
+	keys := map[int32]bundleKeys{}
 	newLines := make([][]byte, 0, len(lines))
 	for _, line := range lines {
 		k, err := parseDataKey(line, id)
 		if err != nil {
 			return nil, err
 		}
-		version, wrapped, dk, err := vault.RewrapDataKey(ctx, from, to, id, k.version, k.kekVersion, k.wrapped)
+		version, wrapped, dk, err := vault.RewrapDataKey(ctx, from, to, credentialDomain, id, k.version, k.kekVersion, k.wrapped)
 		if err != nil {
 			return nil, fmt.Errorf("a data key of the bundle cannot be re-wrapped: %w", err)
 		}
-		keys[k.version] = dk
+		wk, err := vault.UnwrapDataKey(ctx, to, webhookDomain, id, k.version, version, wrapped)
+		if err != nil {
+			return nil, errors.New("a re-wrapped data key does not unwrap in the webhook domain")
+		}
+		keys[k.version] = bundleKeys{credential: dk, webhook: wk}
 		k.fields[3] = encodeField([]byte(version), false)
 		k.fields[4] = encodeField(byteaText(wrapped), false)
 		newLines = append(newLines, joinRow(k.fields))
@@ -225,16 +251,16 @@ func parseDataKey(line []byte, id tenant.ID) (*dataKeyRow, error) {
 
 // checkSecrets opens every sealed credential and webhook secret of the bundle with the data keys, in
 // memory, and compares each credential's fingerprint. It returns how many secrets opened.
-func checkSecrets(dir string, keys map[int32]*vault.DataKey) (int, error) {
+func checkSecrets(dir string, keys map[int32]bundleKeys) (int, error) {
 	n := 0
-	open := func(version, kind string) (*vault.DataKey, error) {
+	open := func(version, kind string) (bundleKeys, error) {
 		v, err := strconv.ParseInt(version, 10, 32)
 		if err != nil {
-			return nil, fmt.Errorf("a sealed %s has no key version", kind)
+			return bundleKeys{}, fmt.Errorf("a sealed %s has no key version", kind)
 		}
-		dk := keys[int32(v)]
-		if dk == nil {
-			return nil, fmt.Errorf("a sealed %s names a data key the bundle does not hold", kind)
+		dk, ok := keys[int32(v)]
+		if !ok {
+			return bundleKeys{}, fmt.Errorf("a sealed %s names a data key the bundle does not hold", kind)
 		}
 		return dk, nil
 	}
@@ -271,16 +297,19 @@ func checkSecrets(dir string, keys map[int32]*vault.DataKey) (int, error) {
 		if err != nil {
 			return 0, err
 		}
-		dk, err := open(string(kv), "credential")
+		ks, err := open(string(kv), "credential")
 		if err != nil {
 			return 0, err
 		}
-		plain, err := dk.Open(string(credID), raw)
+		plain, err := ks.credential.Open(string(credID), raw)
 		if err != nil {
 			return 0, errors.New("a sealed credential of the bundle does not open with its data key")
 		}
-		got := dk.Fingerprint(plain)
+		got, ferr := ks.credential.Fingerprint(plain)
 		clear(plain)
+		if ferr != nil {
+			return 0, errors.New("a sealed credential of the bundle cannot be fingerprinted")
+		}
 		fp, _, err := decodeField(f[9])
 		if err != nil || !bytes.Equal([]byte(got), fp) {
 			return 0, errors.New("a sealed credential of the bundle does not match its fingerprint")
@@ -321,11 +350,11 @@ func checkSecrets(dir string, keys map[int32]*vault.DataKey) (int, error) {
 			if err != nil {
 				return 0, err
 			}
-			dk, err := open(string(kv), "webhook secret")
+			ks, err := open(string(kv), "webhook secret")
 			if err != nil {
 				return 0, err
 			}
-			plain, err := dk.OpenSecret(vault.KindWebhookSecret, string(destID), raw)
+			plain, err := ks.webhook.OpenSecret(vault.KindWebhookSecret, string(destID), raw)
 			if err != nil {
 				return 0, errors.New("a sealed webhook secret of the bundle does not open with its data key")
 			}

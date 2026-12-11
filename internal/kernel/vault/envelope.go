@@ -18,18 +18,19 @@ import (
 )
 
 const (
-	dataKeyLen          = 32
-	sealFormat          = 0x01
-	hkdfInfoEncryption  = "pandokos/vault/v1/credential-encryption"
-	hkdfInfoFingerprint = "pandokos/vault/v1/credential-fingerprint"
-	labelDataAAD        = "pandokos/dek/v1"
-	labelCredAAD        = "pandokos/credential/v1" //nolint:gosec // a format label, not a credential
-	fingerprintLen      = 16
-	hintMinChars        = 16
-	hintChars           = 4
+	dataKeyLen     = 32
+	sealFormat     = 0x01
+	labelDataAAD   = "pandokos/dek/v1"
+	fingerprintLen = 16
+	hintMinChars   = 16
+	hintChars      = 4
 )
 
-var errCredentialID = errors.New("vault: the credential id is not a canonical UUID")
+var (
+	errCredentialID  = errors.New("vault: the credential id is not a canonical UUID")
+	errNoDomain      = errors.New("vault: a key domain is required")
+	errNoFingerprint = errors.New("vault: the domain has no fingerprint")
+)
 
 // DataAAD returns the associated data bound to a wrapped data key: "pandokos/dek/v1", 0x00,
 // the 16 bytes of the tenant ID and the version as four big-endian bytes.
@@ -41,15 +42,16 @@ func DataAAD(id tenant.ID, version int32) []byte {
 	return binary.BigEndian.AppendUint32(b, uint32(version)) // #nosec G115 -- a bit pattern, fixed by the format
 }
 
-// credentialAAD returns the associated data bound to a sealed credential: "pandokos/credential/v1",
-// 0x00, tenant, credential and data key version. credentialID must be a canonical UUID.
-func credentialAAD(id tenant.ID, credentialID string, version int32) ([]byte, error) {
+// credentialAAD returns the associated data bound to a sealed value of the domain: its label, 0x00, tenant,
+// record and data key version. credentialID must be a canonical UUID.
+func (d Domain) credentialAAD(id tenant.ID, credentialID string, version int32) ([]byte, error) {
+	label := d.aadLabel
 	cid, err := tenant.ParseID(credentialID) // the same canonical form; the zero UUID is never an ID
 	if err != nil {
 		return nil, errCredentialID
 	}
-	b := make([]byte, 0, len(labelCredAAD)+1+16+16+4)
-	b = append(b, labelCredAAD...)
+	b := make([]byte, 0, len(label)+1+16+16+4)
+	b = append(b, label...)
 	b = append(b, 0)
 	b = append(b, id[:]...)
 	b = append(b, cid[:]...)
@@ -60,25 +62,31 @@ func credentialAAD(id tenant.ID, credentialID string, version int32) ([]byte, er
 // exported field and every formatting path prints [REDACTED].
 type DataKey struct {
 	enc     cipher.AEAD
-	fpKey   []byte
+	fpKey   []byte // nil when the domain has no fingerprint
+	domain  Domain
 	tenant  tenant.ID
 	version int32
 }
 
-// NewDataKey derives the subkeys of a data key of 32 bytes. It does not retain raw; the caller
+// NewDataKey derives the subkeys of a data key of 32 bytes for a domain. It does not retain raw; the caller
 // clears it.
-func NewDataKey(raw []byte, id tenant.ID, version int32) (*DataKey, error) {
+func NewDataKey(raw []byte, d Domain, id tenant.ID, version int32) (*DataKey, error) {
+	if d.zero() {
+		return nil, errNoDomain
+	}
 	if len(raw) != dataKeyLen {
 		return nil, errors.New("vault: a data key is 32 bytes")
 	}
-	enc, err := hkdf.Key(sha256.New, raw, nil, hkdfInfoEncryption, 32)
+	enc, err := hkdf.Key(sha256.New, raw, nil, d.encInfo, 32)
 	if err != nil {
 		return nil, fmt.Errorf("vault: key derivation: %w", err)
 	}
 	defer clear(enc)
-	fp, err := hkdf.Key(sha256.New, raw, nil, hkdfInfoFingerprint, 32)
-	if err != nil {
-		return nil, fmt.Errorf("vault: key derivation: %w", err)
+	var fp []byte
+	if d.fpInfo != "" {
+		if fp, err = hkdf.Key(sha256.New, raw, nil, d.fpInfo, 32); err != nil {
+			return nil, fmt.Errorf("vault: key derivation: %w", err)
+		}
 	}
 	blk, err := aes.NewCipher(enc)
 	if err != nil {
@@ -88,7 +96,7 @@ func NewDataKey(raw []byte, id tenant.ID, version int32) (*DataKey, error) {
 	if err != nil {
 		return nil, fmt.Errorf("vault: cipher: %w", err)
 	}
-	return &DataKey{enc: aead, fpKey: fp, tenant: id, version: version}, nil
+	return &DataKey{enc: aead, fpKey: fp, domain: d, tenant: id, version: version}, nil
 }
 
 // Seal encrypts plaintext for credentialID: 0x01, nonce, ciphertext, tag. An empty plaintext is
@@ -97,7 +105,7 @@ func (k *DataKey) Seal(credentialID string, plaintext []byte) ([]byte, error) {
 	if len(plaintext) == 0 {
 		return nil, errors.New("vault: nothing to seal")
 	}
-	aad, err := credentialAAD(k.tenant, credentialID, k.version)
+	aad, err := k.domain.credentialAAD(k.tenant, credentialID, k.version)
 	if err != nil {
 		return nil, err
 	}
@@ -109,7 +117,7 @@ func (k *DataKey) Seal(credentialID string, plaintext []byte) ([]byte, error) {
 // Open decrypts a sealed value of credentialID. Every failure is ErrUndecryptable. The result
 // is the caller's to clear.
 func (k *DataKey) Open(credentialID string, sealed []byte) ([]byte, error) {
-	aad, err := credentialAAD(k.tenant, credentialID, k.version)
+	aad, err := k.domain.credentialAAD(k.tenant, credentialID, k.version)
 	if err != nil {
 		return nil, err
 	}
@@ -124,11 +132,14 @@ func (k *DataKey) Open(credentialID string, sealed []byte) ([]byte, error) {
 }
 
 // Fingerprint returns the first 16 bytes of HMAC-SHA-256 of plaintext under the fingerprint
-// subkey, as 32 hexadecimal characters.
-func (k *DataKey) Fingerprint(plaintext []byte) string {
+// subkey, as 32 hexadecimal characters. A domain without a fingerprint subkey is an error.
+func (k *DataKey) Fingerprint(plaintext []byte) (string, error) {
+	if k.fpKey == nil {
+		return "", errNoFingerprint
+	}
 	m := hmac.New(sha256.New, k.fpKey)
 	m.Write(plaintext)
-	return hex.EncodeToString(m.Sum(nil)[:fingerprintLen])
+	return hex.EncodeToString(m.Sum(nil)[:fingerprintLen]), nil
 }
 
 // Hint returns the last four characters of a secret of 16 characters or more, and the empty

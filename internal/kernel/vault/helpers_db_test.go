@@ -46,7 +46,7 @@ func newVWorldOn(t *testing.T, d *dbtest.Database) *vworld {
 	t.Helper()
 	w := &vworld{d: d, admin: d.Open(t, store.RoleAdmin), gw: d.Open(t, store.RoleGateway), prov: vaulttest.ProviderFor(t, d)}
 	var err error
-	if w.sealer, err = vault.NewSealer(w.prov); err != nil {
+	if w.sealer, err = vault.NewSealer(w.prov, gatewayDomain(t)); err != nil {
 		t.Fatal(err)
 	}
 	return w
@@ -132,4 +132,24 @@ func listening(t *testing.T, opts store.ConnOptions, o *credentials.Opener, onRe
 	go func() { defer wg.Done(); l.Run(lctx) }()
 	t.Cleanup(func() { cancel(); wg.Wait() })
 	testutil.Eventually(t, within, "the cache listener", func() bool { return until(logs) })
+}
+
+// gatewayDomain is the domain of the provider credentials, the one the sealed values of v0.4 belong to.
+func gatewayDomain(t testing.TB) vault.Domain {
+	t.Helper()
+	d, err := vault.NewDomain("llm-gateway", "provider-credentials")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+// fingerprintOf is dk.Fingerprint of a domain that has a fingerprint.
+func fingerprintOf(t testing.TB, dk *vault.DataKey, plain []byte) string {
+	t.Helper()
+	fp, err := dk.Fingerprint(plain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fp
 }

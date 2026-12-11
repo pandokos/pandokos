@@ -50,7 +50,7 @@ func newVWorldOn(t *testing.T, d *dbtest.Database) *vworld {
 	t.Helper()
 	w := &vworld{d: d, admin: d.Open(t, store.RoleAdmin), gw: d.Open(t, store.RoleGateway), prov: vaulttest.ProviderFor(t, d)}
 	var err error
-	if w.sealer, err = vault.NewSealer(w.prov); err != nil {
+	if w.sealer, err = vault.NewSealer(w.prov, testDomain(t)); err != nil {
 		t.Fatal(err)
 	}
 	return w
@@ -146,4 +146,14 @@ func decimalList(b []byte) string {
 		parts[i] = strconv.Itoa(int(c))
 	}
 	return "[" + strings.Join(parts, " ") + "]"
+}
+
+// testDomain is the key domain of the sealers these tests build: provider credentials, as in v0.4.
+func testDomain(t testing.TB) vault.Domain {
+	t.Helper()
+	d, err := vault.NewDomain("llm-gateway", "provider-credentials")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
 }

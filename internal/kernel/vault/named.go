@@ -47,7 +47,7 @@ func namedAAD(id tenant.ID, kind SecretKind, objectID string, version int32) ([]
 // SealNamed seals plaintext under the data key of tenant id as the secret of kind and objectID. The
 // associated data is: kind, 0x00, the tenant (16 bytes), the object ID (16 bytes) and the version
 // of the data key (4 bytes, big endian). tx is a session of the tenant. The sealed secret has
-// neither fingerprint nor hint.
+// neither fingerprint nor hint. It seals in the kernel's webhook domain, whatever the domain of the sealer.
 func (s *Sealer) SealNamed(ctx context.Context, tx store.Tx, id tenant.ID, kind SecretKind, objectID string, plaintext secret.Secret) (Sealed, error) {
 	if _, err := namedAAD(id, kind, objectID, dataKeyVersion); err != nil {
 		return Sealed{}, err
@@ -68,7 +68,7 @@ func (s *Sealer) SealNamed(ctx context.Context, tx store.Tx, id tenant.ID, kind 
 		}
 	}
 	defer clear(raw)
-	dk, err := NewDataKey(raw, id, row.Version)
+	dk, err := NewDataKey(raw, kernelWebhookDomain, id, row.Version)
 	if err != nil {
 		return Sealed{}, err
 	}
@@ -109,7 +109,7 @@ func OpenNamed(ctx context.Context, tx store.Tx, p KeyProvider, id tenant.ID, ki
 		return secret.Secret{}, fmt.Errorf("%w: the key-encryption key is not available", ErrUnavailable)
 	}
 	defer clear(raw)
-	dk, err := NewDataKey(raw, id, row.Version)
+	dk, err := NewDataKey(raw, kernelWebhookDomain, id, row.Version)
 	if err != nil {
 		return secret.Secret{}, fmt.Errorf("%w: the data key is not usable", ErrUndecryptable)
 	}
@@ -126,8 +126,12 @@ func OpenNamed(ctx context.Context, tx store.Tx, p KeyProvider, id tenant.ID, ki
 
 // OpenSecret opens a secret that SealNamed sealed, with this data key and no database: the tool that
 // moves a tenant between two cells checks with it that a bundle's secrets still open. Every failure is
-// ErrUndecryptable; the result is the caller's to clear.
+// ErrUndecryptable, as is a key of another domain than the kernel's webhook domain; the result is the caller's
+// to clear.
 func (k *DataKey) OpenSecret(kind SecretKind, objectID string, sealed []byte) ([]byte, error) {
+	if k.domain != kernelWebhookDomain {
+		return nil, ErrUndecryptable
+	}
 	aad, err := namedAAD(k.tenant, kind, objectID, k.version)
 	if err != nil {
 		return nil, err
