@@ -95,6 +95,17 @@ type page struct {
 // renamed at the end). dir and dir.partial must not exist. A failure leaves dir.partial without a
 // manifest.
 func Write(ctx context.Context, c *adminapi.Client, tenant, dir string, opts Options) (Manifest, error) {
+	// v0.4 always wrote its sixteen files: a list that is empty, or lacks a kind of the kernel's, is a defect of
+	// the caller and is refused, not exported as a smaller bundle that looks whole.
+	have := map[string]bool{}
+	for _, k := range opts.Kinds {
+		have[k.Name] = true
+	}
+	for _, k := range Kinds {
+		if !have[k.Name] {
+			return Manifest{}, fmt.Errorf("tenantexport: the list of kinds lacks %s: the export would not be whole", k.Name)
+		}
+	}
 	now := time.Now
 	if opts.Now != nil {
 		now = opts.Now

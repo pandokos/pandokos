@@ -936,3 +936,20 @@ func TestConnectionAndSecrets(t *testing.T) {
 		}
 	})
 }
+
+// TestTenantExportFailsClosed: a binary whose list of export kinds is empty refuses the export; v0.4 always wrote
+// its sixteen files.
+func TestTenantExportFailsClosed(t *testing.T) {
+	r := newRig(t)
+	out := filepath.Join(t.TempDir(), "export")
+	var stdout, stderr bytes.Buffer
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	code := cli.Run(ctx, []string{"tenant-export", "--tenant", tid, "--out", out}, &stdout, &stderr, r.environ(), cli.Options{EventSchemas: eventSchemas()})
+	if code == 0 {
+		t.Fatalf("tenant-export with no kinds exited 0: %s", stdout.String())
+	}
+	if _, err := os.Lstat(out); err == nil {
+		t.Error("the export directory exists after the refusal")
+	}
+}

@@ -15,6 +15,11 @@ type Section struct {
 	Key   string // "providers"
 	Kind  string // KindPlatform or KindTenant
 	Order int    // its place among the members of an exported document, unique across owners (D-3)
+	// AnyKind says that the member also decodes in a document of the other kind, where Validate refuses it
+	// when it holds something and accepts it empty: the members v0.4 had, which were fields of one struct.
+	AnyKind bool
+	// ValidateOrder is the place of Validate among those of the other members when it is not Order (0 for Order).
+	ValidateOrder int
 	// New returns a pointer to the empty value the member decodes into, with known fields only. The value
 	// of a member of a Document is the pointed-to type: Get[[]Provider] for a New that returns *[]Provider.
 	New func() any

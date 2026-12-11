@@ -50,17 +50,12 @@ func (d *tdoc) doc() *declare.Document {
 		{"limits", d.Limits}, {"price_lists", d.PriceLists}, {"token_issuers", d.TokenIssuers}, {"subject_mappings", d.SubjectMappings},
 		{"event_destinations", d.EventDestinations},
 	} {
-		if d.Kind == declare.KindPlatform && !platformKeys[m.key] || d.Kind == declare.KindTenant && platformKeys[m.key] {
-			continue
-		}
 		if err := out.Set(m.key, m.v); err != nil {
 			panic(err)
 		}
 	}
 	return out
 }
-
-var platformKeys = map[string]bool{"providers": true, "models": true, "model_grants": true, "price_overrides": true, "platform_limits": true, "tenants": true, "platform_issuers": true}
 
 // Validate is Validate of the document of the typed members.
 func (d *tdoc) Validate(target declare.Target) error { return d.doc().Validate(target) }

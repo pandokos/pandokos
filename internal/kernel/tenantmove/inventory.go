@@ -50,9 +50,12 @@ type Part struct {
 	BeforeImport func(ctx context.Context, conn *pgx.Conn, m *Manifest) error
 	// Preflight adds the owner's refusals to the import's, and the rows of its dependencies the cell lacks.
 	Preflight func(ctx context.Context, p *Preflight) error
-	// AfterImport runs in the import's transaction after the comparison with the manifest, with the triggers
-	// still off.
+	// AfterImport writes in the import's transaction once the files are copied and the directories rebuilt,
+	// before the comparison with the manifest, with the triggers still off: the proof covers what it wrote.
 	AfterImport func(ctx context.Context, tx pgx.Tx, o ImportOptions, rep *ImportReport) error
+	// CheckImported reads, after the comparison, what the import must have left in the cell (the dependencies
+	// of the bundle); it writes nothing.
+	CheckImported func(ctx context.Context, tx pgx.Tx, o ImportOptions) error
 	// CheckSecrets opens, in memory, the sealed secrets of the owner's files in the bundle at dir and returns
 	// how many opened. open gives the data key of a key version in the domain asked for.
 	CheckSecrets func(dir string, open func(d vault.Domain, keyVersion string) (*vault.DataKey, error)) (int, error)

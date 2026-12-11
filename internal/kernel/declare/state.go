@@ -233,6 +233,12 @@ func sameClaims(a, b map[string]string) bool {
 // call that changes anything.
 func (d *Declarer) Export(ctx context.Context, c *adminapi.Client, target Target) (*Document, error) {
 	kind := target.kind()
+	// A declarer that lacks a section of the kernel would write a document that looks whole and is not.
+	for _, k := range KernelSections() {
+		if _, ok := d.byKey[[2]string{k.Kind, k.Key}]; !ok {
+			return nil, fmt.Errorf("declare: the declarer lacks the section %q of kind %q: the export would not be whole", k.Key, k.Kind)
+		}
+	}
 	st := &State{target: target.Tenant}
 	secs := d.of(kind)
 	for _, s := range secs {

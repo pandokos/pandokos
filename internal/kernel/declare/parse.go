@@ -7,6 +7,7 @@ import (
 	"io"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -58,6 +59,10 @@ var forbidden = map[string]bool{
 
 var reBackticked = regexp.MustCompile("`[^`]*`")
 
+// reTypePackage is the package of a member's type in a message of the decoder: the members of a module are
+// named as v0.4 named them (declare.Provider), whichever package holds their types (gwdeclare).
+var reTypePackage = regexp.MustCompile(`\b[a-z]*declare\.`)
+
 // Parse decodes a document: strict about members (an unknown one is an error), without anchors or
 // aliases, one document, at most MaxDocument bytes. It does not check the values (Validate does). The members
 // are those of the sections of the document's kind.
@@ -76,11 +81,21 @@ func (d *Declarer) Parse(data []byte) (*Document, error) {
 		return nil, err
 	}
 
-	// The members that can appear: those of the kind the document says. A document with no valid kind is
-	// refused by Validate, so it may carry the members of either.
+	// A root that is not a mapping is refused as v0.4's decoder refused it, before the struct made for the
+	// sections is built (its type has no name to give).
+	if n := root.Content[0]; n.Kind != yaml.MappingNode && n.ShortTag() != "!!null" {
+		what := n.ShortTag() + " into"
+		if n.Kind == yaml.ScalarNode {
+			what = n.ShortTag() + " a value into"
+		}
+		return nil, Invalidf("unmarshal errors:\n  line %d: cannot unmarshal %s declare.Document", n.Line, what)
+	}
+
+	// The members that can appear: those of the kind the document says, and the other kind's that v0.4 had (they
+	// decode, and Validate refuses one that holds something). A document with no valid kind is refused by
+	// Validate, so it may carry the members of either.
 	var kind string
-	if len(root.Content) > 0 && root.Content[0].Kind == yaml.MappingNode {
-		n := root.Content[0]
+	if n := root.Content[0]; n.Kind == yaml.MappingNode {
 		for i := 0; i+1 < len(n.Content); i += 2 {
 			if n.Content[i].Value == "kind" {
 				kind = n.Content[i+1].Value
@@ -88,15 +103,18 @@ func (d *Declarer) Parse(data []byte) (*Document, error) {
 		}
 	}
 	var secs []*Section
-	if kind == KindPlatform || kind == KindTenant {
-		secs = d.of(kind)
-	} else {
-		seen := map[string]bool{}
-		for i := range d.sections {
-			if s := &d.sections[i]; !seen[s.Key] {
-				seen[s.Key] = true
-				secs = append(secs, s)
+	seen := map[string]bool{}
+	for i := range d.sections {
+		s := &d.sections[i]
+		if (kind == KindPlatform || kind == KindTenant) && s.Kind != kind && !s.AnyKind {
+			continue
+		}
+		if !seen[s.Key] || s.Kind == kind {
+			if seen[s.Key] {
+				secs = slices.DeleteFunc(secs, func(o *Section) bool { return o.Key == s.Key })
 			}
+			seen[s.Key] = true
+			secs = append(secs, s)
 		}
 	}
 	// The document is decoded into a struct made for the sections it may hold, so that the strict decoder reports
@@ -113,18 +131,27 @@ func (d *Declarer) Parse(data []byte) (*Document, error) {
 	out := reflect.New(reflect.StructOf(fields))
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
-	if err := dec.Decode(out.Interface()); err != nil {
-		return nil, Invalidf("%s", scrub(err))
+	derr := dec.Decode(out.Interface())
+	var typeErr *yaml.TypeError
+	if derr != nil && !errors.As(derr, &typeErr) {
+		return nil, Invalidf("%s", scrub(derr))
 	}
-	var extra yaml.Node
-	if err := dec.Decode(&extra); err == nil {
-		return nil, Invalidf("a file holds one document")
+	if derr == nil {
+		var extra yaml.Node
+		if err := dec.Decode(&extra); err == nil {
+			return nil, Invalidf("a file holds one document")
+		}
 	}
 	v := out.Elem()
+	// The errors of the decoder and the members no section declares, in the order of the document, with the
+	// text of the decoder for a field its struct lacks.
+	var errs []string
+	if typeErr != nil {
+		for _, e := range typeErr.Errors {
+			errs = append(errs, scrub(errors.New(e)))
+		}
+	}
 	if rest := v.FieldByName("Rest").Interface().(map[string]yaml.Node); len(rest) > 0 {
-		// The members no section declares, one error each, in the order of the document and with the
-		// text of the decoder for a field its struct lacks.
-		var errs []string
 		if n := root.Content[0]; n.Kind == yaml.MappingNode {
 			for i := 0; i+1 < len(n.Content); i += 2 {
 				if k := n.Content[i]; k.Kind == yaml.ScalarNode {
@@ -134,6 +161,9 @@ func (d *Declarer) Parse(data []byte) (*Document, error) {
 				}
 			}
 		}
+	}
+	if len(errs) > 0 {
+		slices.SortStableFunc(errs, func(a, b string) int { return errLine(a) - errLine(b) })
 		return nil, Invalidf("unmarshal errors:\n  %s", strings.Join(errs, "\n  "))
 	}
 	doc := d.NewDocument("")
@@ -146,9 +176,20 @@ func (d *Declarer) Parse(data []byte) (*Document, error) {
 	return doc, nil
 }
 
+// errLine is the line a message of the decoder starts with ("line 4: ..."), 0 when it has none.
+func errLine(msg string) int {
+	var n int
+	if _, err := fmt.Sscanf(msg, "line %d:", &n); err != nil {
+		return 0
+	}
+	return n
+}
+
 // scrub is the message of a YAML error without the values it quotes.
+// The types of the members of a module are named as v0.4 named them (declare.Provider), whatever package holds them.
 func scrub(err error) string {
-	return strings.TrimSpace(strings.TrimPrefix(reBackticked.ReplaceAllString(err.Error(), "a value"), "yaml: "))
+	msg := reBackticked.ReplaceAllString(err.Error(), "a value")
+	return strings.TrimSpace(strings.TrimPrefix(reTypePackage.ReplaceAllString(msg, "declare."), "yaml: "))
 }
 
 func checkNode(n *yaml.Node) error {
@@ -187,7 +228,23 @@ func (d *Document) Validate(target Target) error {
 	case !target.Platform && d.Kind != KindTenant:
 		return Invalidf("the document is of kind %s, and --tenant needs a document of kind tenant", d.Kind)
 	}
-	for _, s := range d.decl.of(d.Kind) {
+	// A member of the other kind that v0.4 had is refused when it holds something; an empty one was accepted.
+	for _, s := range d.decl.sections {
+		if v, ok := d.members[s.Key]; ok && s.Kind != d.Kind && s.AnyKind && !empty(v) {
+			return Invalidf("the section %s belongs to a document of kind %s", s.Key, s.Kind)
+		}
+	}
+	// Each member is validated in the order of v0.4's validation, which is the order of the document but for the
+	// price lists, last.
+	secs := slices.Clone(d.decl.of(d.Kind))
+	rank := func(s *Section) int {
+		if s.ValidateOrder != 0 {
+			return s.ValidateOrder
+		}
+		return s.Order
+	}
+	slices.SortStableFunc(secs, func(a, b *Section) int { return rank(a) - rank(b) })
+	for _, s := range secs {
 		v, ok := d.members[s.Key]
 		if !ok || s.Validate == nil {
 			continue

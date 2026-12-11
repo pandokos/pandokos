@@ -338,6 +338,27 @@ func TestImportWithoutSecrets(t *testing.T) {
 	}
 }
 
+// TestImportWithoutSecretsIsProvedWithTheMask: the credentials are revoked before the comparison, as in v0.4, so the
+// proof covers the final state and needs the part's mask: with a part that leaves nothing out, the import of a bundle
+// without secrets finds the revoked credentials different from the bundle's and rolls back.
+func TestImportWithoutSecretsIsProvedWithTheMask(t *testing.T) {
+	src, dst := newCell(t), newCell(t)
+	tn := src.tenant(t, "nomask")
+	dir := src.exportTo(t, tn)
+	parts := moveParts()
+	for i := range parts {
+		parts[i].Masked = func(string, bool) []string { return nil }
+	}
+	_, err := tenantmove.Import(context.Background(), tenantmove.ImportOptions{Parts: parts, Target: dst.target("destination", tenant.Pin{}),
+		BundleDir: dir, WithoutSecrets: true, Version: "test"})
+	if err == nil || !strings.Contains(err.Error(), "not the bundle's") {
+		t.Fatalf("an import without secrets and without the mask gave %v, want the refusal of the comparison", err)
+	}
+	if n := dst.w.DB.Count(t, `SELECT count(*)::int FROM pandokos.tenant WHERE id = $1::uuid`, tn.ID); n != 0 {
+		t.Errorf("the tenant arrived although the proof failed")
+	}
+}
+
 // TestImportDependencies is T-1310: dependencies that the destination lacks are inserted with their IDs; equal
 // rows are left alone; a conflict is refused; a platform-managed user absent at the destination loses its
 // membership, and the report counts it.

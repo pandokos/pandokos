@@ -30,9 +30,17 @@ func (d *Declarer) NewDocument(kind string) *Document {
 }
 
 // Set puts a member into the document; an empty value removes it. It refuses a key that no section of the
-// kind declares and a value of another type than the section's.
+// kind declares (or of the other kind, for the members that v0.4 had) and a value of another type than the section's.
 func (d *Document) Set(key string, v any) error {
 	s, ok := d.decl.byKey[[2]string{d.Kind, key}]
+	if !ok {
+		// A member of the other kind that v0.4 had can be held (Validate refuses it when it holds something).
+		for _, kind := range []string{KindPlatform, KindTenant} {
+			if o, found := d.decl.byKey[[2]string{kind, key}]; found && o.AnyKind {
+				s, ok = o, true
+			}
+		}
+	}
 	if !ok {
 		return fmt.Errorf("declare: no section %q of kind %q", key, d.Kind)
 	}

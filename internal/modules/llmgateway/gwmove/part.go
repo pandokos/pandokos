@@ -68,15 +68,16 @@ const (
 // Part is the gateway's part of the move.
 func Part() tenantmove.Part {
 	return tenantmove.Part{
-		Owner:        Owner,
-		Tables:       append([]tenantmove.Table(nil), tables...),
-		Columns:      map[string][]string{"provider_credential": columnsCredential},
-		Manifest:     manifest,
-		BeforeImport: ensurePartitions,
-		Preflight:    preflight,
-		AfterImport:  afterImport,
-		CheckSecrets: CheckSecrets,
-		Masked:       masked,
+		Owner:         Owner,
+		Tables:        append([]tenantmove.Table(nil), tables...),
+		Columns:       map[string][]string{"provider_credential": columnsCredential},
+		Manifest:      manifest,
+		BeforeImport:  ensurePartitions,
+		Preflight:     preflight,
+		AfterImport:   revokeCredentials,
+		CheckImported: dependenciesThere,
+		CheckSecrets:  CheckSecrets,
+		Masked:        masked,
 	}
 }
 
@@ -137,9 +138,8 @@ func preflight(_ context.Context, p *tenantmove.Preflight) error {
 	return nil
 }
 
-// afterImport checks that the dependencies of the bundle are in the cell and, for an import without secrets,
-// revokes the credentials. The comparison leaves out the columns that changes.
-func afterImport(ctx context.Context, tx pgx.Tx, o tenantmove.ImportOptions, rep *tenantmove.ImportReport) error {
+// dependenciesThere checks that the dependencies of the bundle are in the cell once the import is proved.
+func dependenciesThere(ctx context.Context, tx pgx.Tx, o tenantmove.ImportOptions) error {
 	for _, d := range []struct {
 		table, sql string
 		cols       []string
@@ -152,13 +152,20 @@ func afterImport(ctx context.Context, tx pgx.Tx, o tenantmove.ImportOptions, rep
 			return err
 		}
 	}
-	if o.WithoutSecrets {
-		tag, err := tx.Exec(ctx, sqlRevokeCredentials)
-		if err != nil {
-			return fmt.Errorf("cannot revoke the credentials: %w", err)
-		}
-		rep.LeftBehind = append(rep.LeftBehind, fmt.Sprintf("provider_credential: %d credentials arrived revoked, with no secret: create them again", tag.RowsAffected()))
+	return nil
+}
+
+// revokeCredentials revokes the credentials of an import without secrets, before the comparison: it leaves out
+// the columns that changes (masked).
+func revokeCredentials(ctx context.Context, tx pgx.Tx, o tenantmove.ImportOptions, rep *tenantmove.ImportReport) error {
+	if !o.WithoutSecrets {
+		return nil
 	}
+	tag, err := tx.Exec(ctx, sqlRevokeCredentials)
+	if err != nil {
+		return fmt.Errorf("cannot revoke the credentials: %w", err)
+	}
+	rep.LeftBehind = append(rep.LeftBehind, fmt.Sprintf("provider_credential: %d credentials arrived revoked, with no secret: create them again", tag.RowsAffected()))
 	return nil
 }
 

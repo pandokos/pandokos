@@ -170,6 +170,17 @@ func Import(ctx context.Context, o ImportOptions) (*ImportReport, error) {
 		}
 	}
 
+	// What the parts write after the rows are copied (the gateway revokes the credentials of an import without
+	// secrets), before the proof, as v0.4 did: the comparison leaves out the columns that changes, by Part.Masked.
+	for _, p := range o.Parts {
+		if p.AfterImport == nil {
+			continue
+		}
+		if err := p.AfterImport(ctx, tx, o, rep); err != nil {
+			return nil, err
+		}
+	}
+
 	if o.Hooks != nil && o.Hooks.BeforeVerify != nil {
 		if err := o.Hooks.BeforeVerify(); err != nil {
 			return nil, fmt.Errorf("before the comparison: %w", err)
@@ -183,13 +194,12 @@ func Import(ctx context.Context, o ImportOptions) (*ImportReport, error) {
 	if len(cmp.diffs) > 0 {
 		return nil, fmt.Errorf("the imported rows are not the bundle's: %s", cmp.diffs[0])
 	}
-	// What the parts do once the rows are proved (the gateway checks its dependencies and revokes the
-	// credentials of an import without secrets: columns the comparison leaves out), then the kernel's own check.
+	// What the parts read once the rows are proved (the gateway's dependencies), then the kernel's own check.
 	for _, p := range o.Parts {
-		if p.AfterImport == nil {
+		if p.CheckImported == nil {
 			continue
 		}
-		if err := p.AfterImport(ctx, tx, o, rep); err != nil {
+		if err := p.CheckImported(ctx, tx, o); err != nil {
 			return nil, err
 		}
 	}

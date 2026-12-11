@@ -23,6 +23,8 @@ const (
 	orderModelRestriction = 20
 	orderLimits           = 50
 	orderPriceLists       = 60
+	// v0.4 validated the price lists last, after the kernel's destinations (90).
+	validatePriceListsOrder = 100
 
 	// Plan of a platform document: providers 10, endpoints 20, models 30, grants 40, price overrides 50,
 	// ceilings 60; the kernel's tenants (70) and platform issuers (80) follow.
@@ -45,32 +47,32 @@ const (
 // Sections are the members of a document that llm-gateway owns.
 func Sections() []declare.Section {
 	return []declare.Section{
-		{Key: "providers", Kind: declare.KindPlatform, Order: orderProviders, New: func() any { return new([]Provider) },
+		{Key: "providers", Kind: declare.KindPlatform, Order: orderProviders, AnyKind: true, New: func() any { return new([]Provider) },
 			Validate: validateProviders, Read: readProviders, Export: exportProviders,
 			Steps: []declare.Step{{Order: stepProviders, Plan: planProviders}, {Order: stepEndpoints, Plan: planEndpoints}}},
-		{Key: "models", Kind: declare.KindPlatform, Order: orderModels, New: func() any { return new([]Model) },
+		{Key: "models", Kind: declare.KindPlatform, Order: orderModels, AnyKind: true, New: func() any { return new([]Model) },
 			Validate: validateModels, Read: readModels, Export: exportModels,
 			Steps: []declare.Step{{Order: stepModels, Plan: planModels}}},
-		{Key: "model_grants", Kind: declare.KindPlatform, Order: orderGrants, New: func() any { return new([]ModelGrant) },
+		{Key: "model_grants", Kind: declare.KindPlatform, Order: orderGrants, AnyKind: true, New: func() any { return new([]ModelGrant) },
 			Validate: validateGrants, Read: readGrants, Export: exportGrants,
 			Steps: []declare.Step{{Order: stepGrants, Plan: planGrants}}},
-		{Key: "price_overrides", Kind: declare.KindPlatform, Order: orderPriceOverrides, New: func() any { return new([]PriceVersion) },
+		{Key: "price_overrides", Kind: declare.KindPlatform, Order: orderPriceOverrides, AnyKind: true, New: func() any { return new([]PriceVersion) },
 			Validate: validatePriceOverrides, Read: readOverrides, Export: exportOverrides,
 			Steps: []declare.Step{{Order: stepOverrides, Plan: planOverrides}}},
-		{Key: "platform_limits", Kind: declare.KindPlatform, Order: orderCeilings, New: func() any { return new([]Limit) },
+		{Key: "platform_limits", Kind: declare.KindPlatform, Order: orderCeilings, AnyKind: true, New: func() any { return new([]Limit) },
 			Validate: validateCeilings, Read: readCeilings, Export: exportCeilings,
 			Steps: []declare.Step{{Order: stepCeilings, Plan: planCeilings}}},
 
-		{Key: "settings", Kind: declare.KindTenant, Order: orderSettings, New: func() any { return new(*Settings) },
+		{Key: "settings", Kind: declare.KindTenant, Order: orderSettings, AnyKind: true, New: func() any { return new(*Settings) },
 			Read: readSettings, Export: exportSettings,
 			Steps: []declare.Step{{Order: stepSettings, Plan: planSettings}, {Order: stepCurrency, Plan: planCurrency}}},
-		{Key: "model_restriction", Kind: declare.KindTenant, Order: orderModelRestriction, New: func() any { return new(*Restriction) },
+		{Key: "model_restriction", Kind: declare.KindTenant, Order: orderModelRestriction, AnyKind: true, New: func() any { return new(*Restriction) },
 			Read: readRestriction, Export: exportRestriction,
 			Steps: []declare.Step{{Order: stepModelRestriction, Plan: planModelRestriction}}},
-		{Key: "limits", Kind: declare.KindTenant, Order: orderLimits, New: func() any { return new([]Limit) },
+		{Key: "limits", Kind: declare.KindTenant, Order: orderLimits, AnyKind: true, New: func() any { return new([]Limit) },
 			Validate: validateLimits, Read: readLimits, Export: exportLimits,
 			Steps: []declare.Step{{Order: stepLimits, Plan: planLimits}}},
-		{Key: "price_lists", Kind: declare.KindTenant, Order: orderPriceLists, New: func() any { return new([]PriceList) },
+		{Key: "price_lists", Kind: declare.KindTenant, Order: orderPriceLists, ValidateOrder: validatePriceListsOrder, AnyKind: true, New: func() any { return new([]PriceList) },
 			Validate: validatePriceLists, Read: readPrices, Export: exportPrices,
 			Steps: []declare.Step{{Order: stepPrices, Plan: planPrices}}},
 	}

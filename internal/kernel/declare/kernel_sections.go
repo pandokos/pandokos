@@ -41,19 +41,19 @@ const (
 // roles, the service accounts, the token issuers, the subject mappings and the event destinations.
 func KernelSections() []Section {
 	return []Section{
-		{Key: "tenants", Kind: KindPlatform, Order: orderPlatformTenants, New: func() any { return new([]PlatformTenant) },
+		{Key: "tenants", Kind: KindPlatform, Order: orderPlatformTenants, AnyKind: true, New: func() any { return new([]PlatformTenant) },
 			Validate: validateTenants, Read: readTenants, Export: exportTenants, Steps: []Step{{Order: stepPlatformTenants, Plan: planTenants}}},
-		{Key: "platform_issuers", Kind: KindPlatform, Order: orderPlatformIssuers, New: func() any { return new([]PlatformIssuer) },
+		{Key: "platform_issuers", Kind: KindPlatform, Order: orderPlatformIssuers, AnyKind: true, New: func() any { return new([]PlatformIssuer) },
 			Validate: validatePlatformIssuers, Read: readPlatformIssuers, Export: exportPlatformIssuers, Steps: []Step{{Order: stepPlatformIssuers, Plan: planPlatformIssuers}}},
-		{Key: "roles", Kind: KindTenant, Order: orderRoles, New: func() any { return new([]Role) },
+		{Key: "roles", Kind: KindTenant, Order: orderRoles, AnyKind: true, New: func() any { return new([]Role) },
 			Validate: validateRoles, Read: readRoles, Export: exportRoles, Steps: []Step{{Order: stepRoles, Plan: planRoles}}},
-		{Key: "service_accounts", Kind: KindTenant, Order: orderServiceAccounts, New: func() any { return new([]ServiceAccount) },
+		{Key: "service_accounts", Kind: KindTenant, Order: orderServiceAccounts, AnyKind: true, New: func() any { return new([]ServiceAccount) },
 			Validate: validateServiceAccounts, Read: readServiceAccounts, Export: exportServiceAccounts, Steps: []Step{{Order: stepServiceAccounts, Plan: planServiceAccounts}}},
-		{Key: "token_issuers", Kind: KindTenant, Order: orderTokenIssuers, New: func() any { return new([]TokenIssuer) },
+		{Key: "token_issuers", Kind: KindTenant, Order: orderTokenIssuers, AnyKind: true, New: func() any { return new([]TokenIssuer) },
 			Validate: validateTokenIssuers, Read: readTokenIssuers, Export: exportTokenIssuers, Steps: []Step{{Order: stepTokenIssuers, Plan: planTokenIssuers}}},
-		{Key: "subject_mappings", Kind: KindTenant, Order: orderSubjectMappings, New: func() any { return new([]SubjectMapping) },
+		{Key: "subject_mappings", Kind: KindTenant, Order: orderSubjectMappings, AnyKind: true, New: func() any { return new([]SubjectMapping) },
 			Validate: validateSubjectMappings, Read: readSubjectMappings, Export: exportSubjectMappings, Steps: []Step{{Order: stepSubjectMappings, Plan: planSubjectMappings}}},
-		{Key: "event_destinations", Kind: KindTenant, Order: orderDestinations, New: func() any { return new([]EventDestination) },
+		{Key: "event_destinations", Kind: KindTenant, Order: orderDestinations, AnyKind: true, New: func() any { return new([]EventDestination) },
 			Validate: validateDestinations, Read: readDestinations, Export: exportDestinations, Steps: []Step{{Order: stepDestinations, Plan: planDestinations}}},
 	}
 }
