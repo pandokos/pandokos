@@ -94,6 +94,3 @@ and 0017 (14.3). See the [ADR index](../../adr/README.md).
 ## Maintainer actions
 
 - Review and accept ADR 0088.
-- Re-enable the branch-protection rulesets that were disabled for the rewrite of `main`.
-- Delete the stale remote branch `deps-go-1.27.5` if it is still present.
-- Re-run the release jobs of v0.4.1 if that has not been done.
