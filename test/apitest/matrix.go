@@ -24,7 +24,7 @@ type GoldenRole struct {
 // parsed here and nowhere else in a test of the routes: it is the matrix of the exit condition.
 func GoldenRoles(tb testing.TB) []GoldenRole {
 	tb.Helper()
-	f, err := os.Open(filepath.Join(testutil.RepoRoot(tb), "internal", "authz", "testdata", "roles.golden"))
+	f, err := os.Open(filepath.Join(testutil.RepoRoot(tb), "internal", "kernel", "authz", "testdata", "roles.golden"))
 	if err != nil {
 		tb.Fatal(err)
 	}

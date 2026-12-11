@@ -11,7 +11,7 @@ import (
 
 const (
 	specPath = "../../api/openapi/admin.v1.yaml"
-	genPath  = "../adminapi/adminapi.gen.go"
+	genPath  = "../kernel/adminapi/adminapi.gen.go"
 )
 
 // TestGeneratedCodeIsCurrent is T-210: generating from the document gives exactly the committed

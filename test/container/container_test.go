@@ -291,7 +291,7 @@ func previousPin(t *testing.T) (version, commit, image string) {
 // the previous release.
 func migrationsAfter(t *testing.T, previous int) (ids []string, newest int) {
 	t.Helper()
-	entries, err := os.ReadDir(filepath.Join(testutil.RepoRoot(t), "internal", "store", "migrations", "sql"))
+	entries, err := os.ReadDir(filepath.Join(testutil.RepoRoot(t), "internal", "kernel", "store", "migrations", "sql"))
 	if err != nil {
 		t.Fatal(err)
 	}

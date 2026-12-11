@@ -128,11 +128,11 @@ func TestArgon2InOnePlace(t *testing.T) {
 func TestPeopleImports(t *testing.T) {
 	const mod = modulePath + "/internal/"
 	allowed := map[string][]string{
-		"password": {"internal/kernel/admin", "internal/kernel/account", "cmd/pandokos"},
-		"session":  {"internal/kernel/admin", "cmd/pandokos"},
-		"account":  {"internal/kernel/admin", "internal/kernel/session", "cmd/pandokos"},
-		"oidc":     {"internal/kernel/admin", "cmd/pandokos"},
-		"idem":     {"internal/kernel/admin", "internal/kernel/audit", "cmd/pandokos"},
+		"kernel/password": {"internal/kernel/admin", "internal/kernel/account", "cmd/pandokos"},
+		"kernel/session":  {"internal/kernel/admin", "cmd/pandokos"},
+		"kernel/account":  {"internal/kernel/admin", "internal/kernel/session", "cmd/pandokos"},
+		"kernel/oidc":     {"internal/kernel/admin", "cmd/pandokos"},
+		"kernel/idem":     {"internal/kernel/admin", "internal/kernel/audit", "cmd/pandokos"},
 	}
 	forbidden := []string{"internal/gateway", "internal/resolver", "internal/family", "internal/kernel/authn", "internal/kernel/jwks", "internal/limits", "internal/ledger", "internal/kernel/vault", "internal/cli"}
 	used := map[string]bool{}
@@ -144,6 +144,9 @@ func TestPeopleImports(t *testing.T) {
 				continue
 			}
 			name, _, _ = strings.Cut(name, "/")
+			if name == "kernel" {
+				name = "kernel/" + strings.Split(strings.TrimPrefix(p, mod), "/")[1]
+			}
 			list, people := allowed[name]
 			if !people {
 				continue

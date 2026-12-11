@@ -337,7 +337,7 @@ type goldenRole struct {
 
 func readGolden(t *testing.T) map[string]goldenRole {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join("..", "authz", "testdata", "roles.golden"))
+	b, err := os.ReadFile(filepath.Join("..", "kernel", "authz", "testdata", "roles.golden"))
 	if err != nil {
 		t.Fatal(err)
 	}

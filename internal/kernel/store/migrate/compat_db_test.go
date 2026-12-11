@@ -17,7 +17,7 @@ import (
 // compatible-from k.
 func extended(t *testing.T, ks ...int) []migrate.Migration {
 	t.Helper()
-	dir := filepath.Join(testutil.RepoRoot(t), "internal", "store", "migrations", "sql")
+	dir := filepath.Join(testutil.RepoRoot(t), "internal", "kernel", "store", "migrations", "sql")
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		t.Fatal(err)

@@ -18,10 +18,10 @@ packages:
     - internal/kernel/auditchain
     - internal/kernel/authn
     - internal/kernel/authz
-    - internal/kernel/internal/certbundle
     - internal/kernel/declare
     - internal/kernel/egress
     - internal/kernel/idem
+    - internal/kernel/internal/certbundle
     - internal/kernel/jwks
     - internal/kernel/lifecycle
     - internal/kernel/oidc

@@ -40,7 +40,7 @@ func realSet(t *testing.T) []migrate.Migration {
 // withExtra loads the embedded migrations from disk plus one synthetic file per extra SQL text.
 func withExtra(t *testing.T, extra ...string) []migrate.Migration {
 	t.Helper()
-	dir := filepath.Join(testutil.RepoRoot(t), "internal", "store", "migrations", "sql")
+	dir := filepath.Join(testutil.RepoRoot(t), "internal", "kernel", "store", "migrations", "sql")
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		t.Fatal(err)

@@ -16,7 +16,7 @@ import (
 // member tenant or tenant_id, through references and allOf.
 func bodyNamesTenant(t *testing.T) map[string]bool {
 	t.Helper()
-	raw, err := os.ReadFile("../../api/openapi/admin.v1.yaml")
+	raw, err := os.ReadFile("../../../api/openapi/admin.v1.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}

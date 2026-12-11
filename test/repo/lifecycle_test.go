@@ -125,7 +125,7 @@ func contains(list []string, s string) bool {
 // exception; RegisterKEKVersion is gone.
 func TestKEKOneWriter(t *testing.T) {
 	writes := regexp.MustCompile(`(?i)(insert\s+into|update|delete\s+from)\s+pandokos\.kek_version\b`)
-	files, err := filepath.Glob(filepath.Join(root(t), "internal", "store", "queries", "sql", "*.sql"))
+	files, err := filepath.Glob(filepath.Join(root(t), "internal", "kernel", "store", "queries", "sql", "*.sql"))
 	if err != nil || len(files) == 0 {
 		t.Fatalf("the statements: %v", err)
 	}

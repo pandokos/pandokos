@@ -132,12 +132,12 @@ func TestUpdateBodies(t *testing.T) {
 	}
 
 	t.Run("the sentinel and its machinery are gone", func(t *testing.T) {
-		root := filepath.Join("..", "..")
+		root := filepath.Join("..", "..", "..")
 		for file, words := range map[string][]string{
-			filepath.Join(root, "internal", "adminapi", "runtime.go"): {"EmptyDescription"},
-			filepath.Join(root, "internal", "admin", "helpers.go"):    {"peekUpdate", "descriptionGiven"},
-			filepath.Join(root, "internal", "cli", "commands.go"):     {"EmptyDescription", "patchWithoutRoles"},
-			filepath.Join(root, "internal", "cli", "credentials.go"):  {"EmptyDescription"},
+			filepath.Join(root, "internal", "kernel", "adminapi", "runtime.go"): {"EmptyDescription"},
+			filepath.Join(root, "internal", "kernel", "admin", "helpers.go"):    {"peekUpdate", "descriptionGiven"},
+			filepath.Join(root, "internal", "cli", "commands.go"):               {"EmptyDescription", "patchWithoutRoles"},
+			filepath.Join(root, "internal", "cli", "credentials.go"):            {"EmptyDescription"},
 		} {
 			b, err := os.ReadFile(file)
 			if err != nil {
@@ -149,7 +149,7 @@ func TestUpdateBodies(t *testing.T) {
 				}
 			}
 		}
-		entries, err := os.ReadDir(filepath.Join(root, "internal", "admin"))
+		entries, err := os.ReadDir(filepath.Join(root, "internal", "kernel", "admin"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -157,7 +157,7 @@ func TestUpdateBodies(t *testing.T) {
 			if strings.HasSuffix(e.Name(), "_test.go") || !strings.HasSuffix(e.Name(), ".go") {
 				continue
 			}
-			b, _ := os.ReadFile(filepath.Join(root, "internal", "admin", e.Name()))
+			b, _ := os.ReadFile(filepath.Join(root, "internal", "kernel", "admin", e.Name()))
 			for _, w := range []string{"peekUpdate", "descriptionGiven", "EmptyDescription"} {
 				if strings.Contains(string(b), w) {
 					t.Errorf("internal/kernel/admin/%s still mentions %s", e.Name(), w)

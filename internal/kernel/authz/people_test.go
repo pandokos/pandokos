@@ -215,7 +215,7 @@ func TestPeoplePermissions(t *testing.T) {
 
 // TestPermissionsReferenceListsPeople is the part of T-806 that reads the reference page.
 func TestPermissionsReferenceListsPeople(t *testing.T) {
-	b, err := os.ReadFile("../../docs/reference/permissions.md")
+	b, err := os.ReadFile("../../../docs/reference/permissions.md")
 	if err != nil {
 		t.Fatal(err)
 	}

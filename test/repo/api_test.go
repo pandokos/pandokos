@@ -270,27 +270,27 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 		// reaches neither the resolver that adapts the real ones nor the egress guard.
 		// Sprint 3.2 (T-R28): it sees the ledger as gateway.Recorder and takes a trace provider as a
 		// value: neither the ledger nor the telemetry package is below it.
-		"gateway": {"admin", "adminapi", "authn", "cli", "store", "vault", "catalog", "config", "server", "resolver", "egress", "ledger", "telemetry"},
+		"gateway": {"kernel/admin", "kernel/adminapi", "kernel/authn", "cli", "kernel/store", "kernel/vault", "catalog", "config", "server", "resolver", "kernel/egress", "ledger", "telemetry"},
 		// Sprint 3.2: the usage record is a leaf below the gateway and the ledger.
-		"usage":  {"admin", "adminapi", "authn", "authz", "cli", "config", "gateway", "server", "store", "vault", "catalog", "resolver", "egress", "ledger", "telemetry"},
-		"ledger": {"admin", "adminapi", "authn", "authz", "cli", "config", "gateway", "server", "vault", "catalog", "resolver", "egress", "telemetry"},
+		"usage":  {"kernel/admin", "kernel/adminapi", "kernel/authn", "kernel/authz", "cli", "config", "gateway", "server", "kernel/store", "kernel/vault", "catalog", "resolver", "kernel/egress", "ledger", "telemetry"},
+		"ledger": {"kernel/admin", "kernel/adminapi", "kernel/authn", "kernel/authz", "cli", "config", "gateway", "server", "kernel/vault", "catalog", "resolver", "kernel/egress", "telemetry"},
 		// internal/family itself (the leaf: Usage, error codes) is allowed: the catalogue prices
 		// usage (pricing.CostOf takes family.Usage) and the administration plane reaches the
 		// catalogue (sprint 2.2, C8). Its subpackages (the adapters) are not: see below.
-		"admin":    {"gateway", "server", "config"},
-		"cli":      {"store", "admin", "config"},
-		"authz":    {"store", "admin", "gateway", "config", "authn"},
-		"adminapi": {"store", "admin", "gateway", "authn", "authz", "config", "cli"},
+		"kernel/admin":    {"gateway", "server", "config"},
+		"cli":             {"kernel/store", "kernel/admin", "config"},
+		"kernel/authz":    {"kernel/store", "kernel/admin", "gateway", "config", "kernel/authn"},
+		"kernel/adminapi": {"kernel/store", "kernel/admin", "gateway", "kernel/authn", "kernel/authz", "config", "cli"},
 		// T-R20: the vault is below the planes and knows neither of them, nor the server, the CLI
 		// or the configuration.
-		"vault": {"admin", "adminapi", "gateway", "family", "server", "cli", "config"},
+		"kernel/vault": {"kernel/admin", "kernel/adminapi", "gateway", "family", "server", "cli", "config"},
 		// Sprint 2.2: internal/catalog may not reach admin, adminapi, gateway, server, cli, config
 		// or the vault; internal/gateway does not reach it until sprint 3.1 gives it an interface.
-		"catalog": {"admin", "adminapi", "gateway", "server", "cli", "config", "vault"},
+		"catalog": {"kernel/admin", "kernel/adminapi", "gateway", "server", "cli", "config", "kernel/vault"},
 		// Sprint 3.1: the egress guard and the resolver are below the server and the planes' entry
 		// points; the guard is a leaf (below), the resolver is wiring (also below).
-		"egress":   {"admin", "adminapi", "authn", "authz", "cli", "config", "gateway", "server", "store", "vault", "catalog", "family", "resolver"},
-		"resolver": {"admin", "adminapi", "cli", "config", "server"},
+		"kernel/egress": {"kernel/admin", "kernel/adminapi", "kernel/authn", "kernel/authz", "cli", "config", "gateway", "server", "kernel/store", "kernel/vault", "catalog", "family", "resolver"},
+		"resolver":      {"kernel/admin", "kernel/adminapi", "cli", "config", "server"},
 	}
 	for pkg, banned := range rules {
 		deps := internalDeps(t, pkg)
@@ -303,15 +303,15 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 		}
 	}
 	// The administration plane may reach the leaf internal/family, never an adapter below it.
-	for _, d := range internalDeps(t, "admin") {
+	for _, d := range internalDeps(t, "kernel/admin") {
 		if strings.HasPrefix(d, mod+"family/") {
 			t.Errorf("internal/kernel/admin reaches the adapter %s", d)
 		}
 	}
 	// The generated client and router use the standard library only.
-	for _, d := range internalDeps(t, "adminapi") {
+	for _, d := range internalDeps(t, "kernel/adminapi") {
 		first, _, _ := strings.Cut(d, "/")
-		if strings.Contains(first, ".") && d != mod+"adminapi" {
+		if strings.Contains(first, ".") && d != mod+"kernel/adminapi" {
 			t.Errorf("internal/kernel/adminapi reaches %s, which is not the standard library", d)
 		}
 	}
@@ -325,7 +325,7 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 			t.Fatalf("go list ./internal/kernel/vault: %v", err)
 		}
 		allowed := map[string]bool{}
-		for _, a := range []string{"secret", "store", "store/queries", "tenant"} {
+		for _, a := range []string{"kernel/secret", "kernel/store", "kernel/store/queries", "kernel/tenant"} {
 			allowed[mod+a] = true
 		}
 		n := 0
@@ -345,8 +345,8 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 			t.Error("internal/kernel/vault imports nothing of the product: the test would prove nothing")
 		}
 		found := false
-		for _, d := range internalDeps(t, "admin") {
-			found = found || d == mod+"vault"
+		for _, d := range internalDeps(t, "kernel/admin") {
+			found = found || d == mod+"kernel/vault"
 		}
 		if !found {
 			t.Error("internal/kernel/admin does not reach internal/kernel/vault")
@@ -361,7 +361,7 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 			t.Fatalf("go list ./internal/catalog: %v", err)
 		}
 		allowed := map[string]bool{}
-		for _, a := range []string{"authz", "audit", "pricing", "pricing/genaiprices", "store", "store/queries", "tenant", "telemetry", "buildinfo"} {
+		for _, a := range []string{"kernel/authz", "kernel/audit", "pricing", "pricing/genaiprices", "kernel/store", "kernel/store/queries", "kernel/tenant", "telemetry", "buildinfo"} {
 			allowed[mod+a] = true
 		}
 		n := 0
@@ -382,7 +382,7 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 		}
 		for _, want := range []string{"catalog", "pricing"} {
 			found := false
-			for _, d := range internalDeps(t, "admin") {
+			for _, d := range internalDeps(t, "kernel/admin") {
 				found = found || d == mod+want
 			}
 			if !found {
@@ -445,10 +445,10 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 		}
 	})
 	// internal/kernel/authz and internal/requestid know only the tenant package.
-	for _, pkg := range []string{"authz", "requestid"} {
+	for _, pkg := range []string{"kernel/authz", "requestid"} {
 		for _, d := range internalDeps(t, pkg) {
 			first, _, _ := strings.Cut(d, "/")
-			if strings.Contains(first, ".") && d != mod+pkg && d != mod+"tenant" {
+			if strings.Contains(first, ".") && d != mod+pkg && d != mod+"kernel/tenant" {
 				t.Errorf("internal/%s reaches %s", pkg, d)
 			}
 		}
