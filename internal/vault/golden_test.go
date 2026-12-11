@@ -2,13 +2,16 @@ package vault
 
 import (
 	"bytes"
+	"context"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/pandokos/pandokos/internal/secret"
 	"github.com/pandokos/pandokos/internal/tenant"
@@ -279,6 +282,41 @@ func TestV04SealedValuesOpen(t *testing.T) {
 			t.Errorf("a value sealed now does not open: %v", err)
 		}
 	})
+
+	t.Run("through the unsealer", func(t *testing.T) {
+		src := goldenSource{row: DataKeyRow{Version: g.DataKeyVersion, KEKVersion: g.KEKVersion, Wrapped: wrapped}}
+		u, err := NewUnsealer(UnsealerOptions{Source: src, Provider: prov, Logger: slog.New(slog.DiscardHandler), DataKeyTTL: time.Minute})
+		if err != nil {
+			t.Fatalf("NewUnsealer: %v", err)
+		}
+		for _, c := range g.Credentials {
+			sealed := mustGoldenHex(t, "the sealed value", c.Sealed)
+			got, err := u.Unseal(t.Context(), tid, c.ID, g.DataKeyVersion, sealed)
+			if err != nil {
+				t.Fatalf("%s: does not unseal: %v", c.Label, err)
+			}
+			if got.Reveal() != c.Plaintext {
+				t.Errorf("%s: unseals to another value (%d bytes, want %d)", c.Label, len(got.Reveal()), len(c.Plaintext))
+			}
+			var ue *UnsealError
+			_, err = u.Unseal(t.Context(), tid, named.Object, g.DataKeyVersion, sealed)
+			if !errors.Is(err, ErrUndecryptable) || !errors.As(err, &ue) || ue.Cause != "authentication" {
+				t.Errorf("%s: unseals under another credential ID: %v", c.Label, err)
+			}
+			_, err = u.Unseal(t.Context(), otherTenant, c.ID, g.DataKeyVersion, sealed)
+			if !errors.Is(err, ErrUndecryptable) || !errors.As(err, &ue) || ue.Cause != "data_key_unwrap" {
+				t.Errorf("%s: unseals under another tenant: %v", c.Label, err)
+			}
+		}
+	})
+}
+
+// goldenSource serves the one data key row of the fixture, whatever the tenant: another tenant's
+// associated data then does not unwrap it.
+type goldenSource struct{ row DataKeyRow }
+
+func (s goldenSource) DataKey(context.Context, tenant.ID, int32) (DataKeyRow, error) {
+	return s.row, nil
 }
 
 func indexOfGolden(g goldenFile, id string) int {
