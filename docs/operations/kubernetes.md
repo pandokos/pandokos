@@ -169,7 +169,7 @@ paths of `/run/pandokos/secrets` or use the dry run of the cluster: a pod that c
 |---|---|---|
 | Deployments | `R-gateway` (2 replicas), `R-admin` (1), `R-worker` (1) | `R` (2 replicas): every role in each |
 | Database credentials in a pod | One: the role's | The three runtime roles' |
-| Counter store | Required: the gateway has no worker role, so `limits.store.kind: valkey` (`a gateway without the worker role needs the shared counter store` otherwise) | Valkey for more than one replica, as in the [replicas guide](replicas.md) |
+| Counter store | Required: the gateway has no worker role, so `limits.store.kind: valkey` (`a gateway without the worker role needs the shared counter store` otherwise) | Valkey for more than one replica, as in the [replicas guide](replicas.md), and for an upgrade without an outage (with the memory store the Deployment is `Recreate`, section 6) |
 | Network policies | One per role | One |
 | Use it for | A cluster: scale the data plane alone, keep the administration API on its own, least privilege | The identical replicas of the previous guide, or one replica with the defaults |
 
@@ -210,7 +210,10 @@ process: `/readyz` answers 503 while the listeners keep accepting, so the remova
 kubelet through the API server to the ingress controller with no bound the chart controls, happens before the listeners
 stop. Worker: `maxSurge: 1`, `maxUnavailable: 1`, grace `ledger.shutdown_flush_timeout` + 21 s (31 s with the defaults); it has no
 drain and no readiness delay (`/readyz` answers 503 at once and it has no traffic to keep accepting): it leaves the
-store within 10 s of the signal.
+store within 10 s of the signal. `topology: single` rolls like the gateway with the shared counter store (`limits.store.kind: valkey`); with
+the memory store (the default) its strategy is `Recreate`: the old pods stop before the new ones start, because two
+processes side by side would each count the limits alone and admit up to twice a quota. Every change of the pods is
+then a short outage; use Valkey for one without.
 
 **Metrics and the scrape token.** `telemetry.scrapeToken` names a Secret whose key holds a token of at least 32 bytes.
 The chart sets `telemetry.metrics.prometheus: true` whenever a token is named (a `config.telemetry.metrics.prometheus` of your own wins), because without it the path answers 404 whatever the token. `GET /metrics` on 8082 needs `Authorization: Bearer <token>` and answers 404 when no token is set and 401 with a wrong

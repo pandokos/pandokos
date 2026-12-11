@@ -456,6 +456,11 @@ func TestBindingFollowsTheRegistration(t *testing.T) {
 				// the listener is not told: stop it by cancelling, then change the row
 				cancel()
 				<-done
+				// The notification of the registration may have dropped the entry before the listener stopped:
+				// fill the cache again now that nothing can drop it.
+				if err := try(aud, tok, c.peer()); err != nil {
+					t.Fatalf("before, the listener stopped: %v", err)
+				}
 				setBinding(t, d, platform, id, false, "")
 				if err := try(aud, tok, c.peer()); err != nil {
 					t.Fatalf("the cache was dropped without a notification: %v", err)
