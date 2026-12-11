@@ -1,5 +1,3 @@
-//go:build contract
-
 package repo
 
 import "github.com/pandokos/pandokos/internal/kernel/adminapi"

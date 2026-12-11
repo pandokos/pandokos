@@ -34,11 +34,15 @@ func TestGeneratedCodeIsCurrent(t *testing.T) {
 // it with one change.
 const minimal = `openapi: 3.1.0
 info: {title: test, version: 0.0.1}
+tags:
+  - name: things
+    x-pandokos-owner: kernel
 paths:
   /v1/things:
     get:
       operationId: listThings
       x-pandokos-permission: thing:read
+      tags: [things]
       responses:
         "200": {$ref: '#/components/responses/Things'}
         "400": {$ref: '#/components/responses/Err'}
@@ -51,6 +55,7 @@ paths:
     get:
       operationId: getThing
       x-pandokos-permission: thing:read
+      tags: [things]
       responses:
         "200": {$ref: '#/components/responses/Thing'}
         "404": {$ref: '#/components/responses/Err'}
@@ -128,6 +133,7 @@ func TestRejectsOutsideTheSubset(t *testing.T) {
 		return `    patch:
       operationId: updateThing
       x-pandokos-permission: thing:write
+      tags: [things]
       requestBody:
         required: true
         content:
@@ -140,6 +146,7 @@ func TestRejectsOutsideTheSubset(t *testing.T) {
 	postWithObjectBody := `    post:
       operationId: createThing
       x-pandokos-permission: thing:write
+      tags: [things]
       requestBody:
         required: true
         content:
@@ -150,7 +157,7 @@ func TestRejectsOutsideTheSubset(t *testing.T) {
 `
 	// Sprint 4.3: x-pandokos-reason: required. A POST that closes a thing, with the reason schema given.
 	withReason := func(marker, body, schema string) string {
-		op := "    post:\n      operationId: closeThing\n      x-pandokos-permission: thing:write\n" + marker + body +
+		op := "    post:\n      operationId: closeThing\n      x-pandokos-permission: thing:write\n      tags: [things]\n" + marker + body +
 			"      responses:\n        \"200\": {$ref: '#/components/responses/Thing'}\n"
 		doc := replaceOnce(t, minimal, "        \"404\": {$ref: '#/components/responses/Err'}\ncomponents:", "        \"404\": {$ref: '#/components/responses/Err'}\n"+op+"components:")
 		return replaceOnce(t, doc, "    ProblemCode:\n", schema+"    ProblemCode:\n")
@@ -248,6 +255,7 @@ func withSchemas(t *testing.T, schemas string) string {
 	ops := `    patch:
       operationId: updateThing
       x-pandokos-permission: thing:write
+      tags: [things]
       requestBody:
         required: true
         content:
@@ -258,6 +266,7 @@ func withSchemas(t *testing.T, schemas string) string {
     post:
       operationId: createThing
       x-pandokos-permission: thing:write
+      tags: [things]
       requestBody:
         required: true
         content:
@@ -447,7 +456,7 @@ func TestStreamedAnswers(t *testing.T) {
 	const (
 		ndjsonOnly = "    Export:\n      description: Lines.\n      content:\n        application/x-ndjson:\n          schema: {$ref: '#/components/schemas/Thing'}\n"
 		withCSV    = "    Export:\n      description: Lines.\n      content:\n        application/x-ndjson:\n          schema: {$ref: '#/components/schemas/Thing'}\n        text/csv:\n          schema: {type: string}\n"
-		path       = "  /v1/things/export:\n    get:\n      operationId: exportThings\n      x-pandokos-permission: thing:read\n" +
+		path       = "  /v1/things/export:\n    get:\n      operationId: exportThings\n      x-pandokos-permission: thing:read\n      tags: [things]\n" +
 			"      parameters:\n        - {name: from_seq, in: query, schema: {type: integer, minimum: 1}}\n        - {name: format, in: query, schema: {$ref: '#/components/schemas/ExportFormat'}}\n" +
 			"      responses:\n        \"200\": {$ref: '#/components/responses/Export'}\n        \"400\": {$ref: '#/components/responses/Err'}\n"
 		format = "    ExportFormat: {type: string, enum: [ndjson, csv], default: ndjson}\n"
@@ -532,4 +541,28 @@ func TestStreamedAnswers(t *testing.T) {
 			}
 		}
 	})
+}
+
+// TestRefusesWhatHasNoOwner is part of T-1387: a tag without x-pandokos-owner, an owner that is not in
+// kebab case, an operation with no tag, with two tags and with an undeclared tag are refused.
+func TestRefusesWhatHasNoOwner(t *testing.T) {
+	cases := []struct {
+		name string
+		doc  string
+		want string
+	}{
+		{"tag without an owner", replaceOnce(t, minimal, "    x-pandokos-owner: kernel\n", ""), "has no x-pandokos-owner"},
+		{"owner not in kebab case", replaceOnce(t, minimal, "x-pandokos-owner: kernel", "x-pandokos-owner: Llm_Gateway"), "kebab case"},
+		{"operation without a tag", replaceOnce(t, minimal, "      operationId: getThing\n      x-pandokos-permission: thing:read\n      tags: [things]\n", "      operationId: getThing\n      x-pandokos-permission: thing:read\n"), "none"},
+		{"operation with two tags", replaceOnce(t, minimal, "      operationId: getThing\n      x-pandokos-permission: thing:read\n      tags: [things]\n", "      operationId: getThing\n      x-pandokos-permission: thing:read\n      tags: [things, things]\n"), "has 2"},
+		{"undeclared tag", replaceOnce(t, minimal, "      operationId: getThing\n      x-pandokos-permission: thing:read\n      tags: [things]\n", "      operationId: getThing\n      x-pandokos-permission: thing:read\n      tags: [other]\n"), `"other" is not declared`},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := generate(writeSpec(t, c.doc))
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("generate said %v, want an error with %q", err, c.want)
+			}
+		})
+	}
 }

@@ -6899,185 +6899,185 @@ func (v *VirtualKeyList) Validate() []FieldError {
 
 // Operations lists every operation of the document, sorted by path and method.
 var Operations = []Operation{
-	{ID: "getAuthMethods", Method: "GET", Path: "/v1/auth/methods", Permission: "", Public: true, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
-	{ID: "completeOidcSignIn", Method: "GET", Path: "/v1/auth/oidc/callback", Permission: "", Public: true, Idempotent: false, ReasonRequired: false, Status: 303, HasBody: false, PathParams: []PathParam{}},
-	{ID: "startOidcSignIn", Method: "GET", Path: "/v1/auth/oidc/start", Permission: "", Public: true, Idempotent: false, ReasonRequired: false, Status: 303, HasBody: false, PathParams: []PathParam{}},
-	{ID: "changePassword", Method: "POST", Path: "/v1/auth/password", Permission: "session:self", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{}},
-	{ID: "listOwnSessions", Method: "GET", Path: "/v1/auth/sessions", Permission: "session:self", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
-	{ID: "deleteOwnSession", Method: "DELETE", Path: "/v1/auth/sessions/{session}", Permission: "session:self", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "session", Pattern: re2}}},
-	{ID: "signIn", Method: "POST", Path: "/v1/auth/sign-in", Permission: "", Public: true, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{}},
-	{ID: "signOut", Method: "POST", Path: "/v1/auth/sign-out", Permission: "session:self", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
-	{ID: "listKEKVersions", Method: "GET", Path: "/v1/kek-versions", Permission: "kek:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
-	{ID: "getMe", Method: "GET", Path: "/v1/me", Permission: "identity:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
-	{ID: "listModels", Method: "GET", Path: "/v1/models", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
-	{ID: "createModel", Method: "POST", Path: "/v1/models", Permission: "catalog:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
-	{ID: "getModel", Method: "GET", Path: "/v1/models/{model}", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "model", Pattern: re2}}},
-	{ID: "updateModel", Method: "PATCH", Path: "/v1/models/{model}", Permission: "catalog:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "model", Pattern: re2}}},
-	{ID: "deleteModel", Method: "DELETE", Path: "/v1/models/{model}", Permission: "catalog:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "model", Pattern: re2}}},
-	{ID: "clearPriceOverride", Method: "POST", Path: "/v1/models/{model}/clear-price-override", Permission: "catalog:price", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "model", Pattern: re2}}},
-	{ID: "listModelGrants", Method: "GET", Path: "/v1/models/{model}/grants", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "model", Pattern: re2}}},
-	{ID: "grantModel", Method: "PUT", Path: "/v1/models/{model}/grants/{tenant}", Permission: "catalog:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "model", Pattern: re2}, {Name: "tenant", Pattern: re2}}},
-	{ID: "revokeModelGrant", Method: "DELETE", Path: "/v1/models/{model}/grants/{tenant}", Permission: "catalog:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "model", Pattern: re2}, {Name: "tenant", Pattern: re2}}},
-	{ID: "listPriceVersions", Method: "GET", Path: "/v1/models/{model}/prices", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "model", Pattern: re2}}},
-	{ID: "createPriceOverride", Method: "POST", Path: "/v1/models/{model}/prices", Permission: "catalog:price", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "model", Pattern: re2}}},
-	{ID: "deletePriceVersion", Method: "DELETE", Path: "/v1/models/{model}/prices/{price_version}", Permission: "catalog:price", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "model", Pattern: re2}, {Name: "price_version", Pattern: re2}}},
-	{ID: "listPermissions", Method: "GET", Path: "/v1/permissions", Permission: "identity:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
-	{ID: "listPlatformAuditEvents", Method: "GET", Path: "/v1/platform-audit-events", Permission: "platform_audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
-	{ID: "exportPlatformAuditEvents", Method: "GET", Path: "/v1/platform-audit-events/export", Permission: "platform_audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
-	{ID: "getPlatformAuditHead", Method: "GET", Path: "/v1/platform-audit-head", Permission: "platform_audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
-	{ID: "exportPlatformEvents", Method: "GET", Path: "/v1/platform-events/export", Permission: "platform_event:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
-	{ID: "listPlatformIssuers", Method: "GET", Path: "/v1/platform-issuers", Permission: "platform_issuer:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
-	{ID: "createPlatformIssuer", Method: "POST", Path: "/v1/platform-issuers", Permission: "platform_issuer:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
-	{ID: "getPlatformIssuer", Method: "GET", Path: "/v1/platform-issuers/{issuer}", Permission: "platform_issuer:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "issuer", Pattern: re2}}},
-	{ID: "updatePlatformIssuer", Method: "PATCH", Path: "/v1/platform-issuers/{issuer}", Permission: "platform_issuer:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "issuer", Pattern: re2}}},
-	{ID: "deletePlatformIssuer", Method: "DELETE", Path: "/v1/platform-issuers/{issuer}", Permission: "platform_issuer:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "issuer", Pattern: re2}}},
-	{ID: "listPlatformIssuerTenants", Method: "GET", Path: "/v1/platform-issuers/{issuer}/tenants", Permission: "platform_issuer:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "issuer", Pattern: re2}}},
-	{ID: "putPlatformIssuerTenant", Method: "PUT", Path: "/v1/platform-issuers/{issuer}/tenants/{tenant}", Permission: "platform_issuer:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "issuer", Pattern: re2}, {Name: "tenant", Pattern: re2}}},
-	{ID: "deletePlatformIssuerTenant", Method: "DELETE", Path: "/v1/platform-issuers/{issuer}/tenants/{tenant}", Permission: "platform_issuer:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "issuer", Pattern: re2}, {Name: "tenant", Pattern: re2}}},
-	{ID: "listPlatformKeys", Method: "GET", Path: "/v1/platform-keys", Permission: "platform_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
-	{ID: "createPlatformKey", Method: "POST", Path: "/v1/platform-keys", Permission: "platform_key:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
-	{ID: "getPlatformKey", Method: "GET", Path: "/v1/platform-keys/{key}", Permission: "platform_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "key", Pattern: re22}}},
-	{ID: "revokePlatformKey", Method: "POST", Path: "/v1/platform-keys/{key}/revoke", Permission: "platform_key:revoke", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "key", Pattern: re22}}},
-	{ID: "listPlatformLimits", Method: "GET", Path: "/v1/platform-limits", Permission: "platform_limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
-	{ID: "createPlatformLimit", Method: "POST", Path: "/v1/platform-limits", Permission: "platform_limit:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
-	{ID: "getPlatformLimit", Method: "GET", Path: "/v1/platform-limits/{rule}", Permission: "platform_limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "rule", Pattern: re2}}},
-	{ID: "updatePlatformLimit", Method: "PATCH", Path: "/v1/platform-limits/{rule}", Permission: "platform_limit:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "rule", Pattern: re2}}},
-	{ID: "deletePlatformLimit", Method: "DELETE", Path: "/v1/platform-limits/{rule}", Permission: "platform_limit:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "rule", Pattern: re2}}},
-	{ID: "listPriceImports", Method: "GET", Path: "/v1/price-imports", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
-	{ID: "runPriceImport", Method: "POST", Path: "/v1/price-imports", Permission: "catalog:price", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
-	{ID: "getPriceImport", Method: "GET", Path: "/v1/price-imports/{price_import}", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "price_import", Pattern: re2}}},
-	{ID: "listProviders", Method: "GET", Path: "/v1/providers", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
-	{ID: "createProvider", Method: "POST", Path: "/v1/providers", Permission: "catalog:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
-	{ID: "getProvider", Method: "GET", Path: "/v1/providers/{provider}", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "provider", Pattern: re3}}},
-	{ID: "updateProvider", Method: "PATCH", Path: "/v1/providers/{provider}", Permission: "catalog:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "provider", Pattern: re3}}},
-	{ID: "deleteProvider", Method: "DELETE", Path: "/v1/providers/{provider}", Permission: "catalog:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "provider", Pattern: re3}}},
-	{ID: "listEndpoints", Method: "GET", Path: "/v1/providers/{provider}/endpoints", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "provider", Pattern: re3}}},
-	{ID: "createEndpoint", Method: "POST", Path: "/v1/providers/{provider}/endpoints", Permission: "catalog:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "provider", Pattern: re3}}},
-	{ID: "getEndpoint", Method: "GET", Path: "/v1/providers/{provider}/endpoints/{endpoint}", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "provider", Pattern: re3}, {Name: "endpoint", Pattern: re9}}},
-	{ID: "updateEndpoint", Method: "PATCH", Path: "/v1/providers/{provider}/endpoints/{endpoint}", Permission: "catalog:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "provider", Pattern: re3}, {Name: "endpoint", Pattern: re9}}},
-	{ID: "deleteEndpoint", Method: "DELETE", Path: "/v1/providers/{provider}/endpoints/{endpoint}", Permission: "catalog:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "provider", Pattern: re3}, {Name: "endpoint", Pattern: re9}}},
-	{ID: "listBuiltinRoles", Method: "GET", Path: "/v1/roles", Permission: "identity:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
-	{ID: "listTenantCredentials", Method: "GET", Path: "/v1/tenant-credentials/{tenant}", Permission: "tenant_credential:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getTenantCredential", Method: "GET", Path: "/v1/tenant-credentials/{tenant}/{credential}", Permission: "tenant_credential:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
-	{ID: "disableTenantCredential", Method: "POST", Path: "/v1/tenant-credentials/{tenant}/{credential}/disable", Permission: "tenant_credential:revoke", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
-	{ID: "revokeTenantCredential", Method: "POST", Path: "/v1/tenant-credentials/{tenant}/{credential}/revoke", Permission: "tenant_credential:revoke", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
-	{ID: "listTenantDeletions", Method: "GET", Path: "/v1/tenant-deletions", Permission: "tenant:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
-	{ID: "listTenantSupportActions", Method: "GET", Path: "/v1/tenant-support/{tenant}/actions", Permission: "tenant_support:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "openSupportAction", Method: "POST", Path: "/v1/tenant-support/{tenant}/actions", Permission: "tenant_support:open", Public: false, Idempotent: true, ReasonRequired: true, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getTenantSupportAction", Method: "GET", Path: "/v1/tenant-support/{tenant}/actions/{action}", Permission: "tenant_support:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "action", Pattern: re2}}},
-	{ID: "closeSupportAction", Method: "POST", Path: "/v1/tenant-support/{tenant}/actions/{action}/close", Permission: "tenant_support:open", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "action", Pattern: re2}}},
-	{ID: "listTenants", Method: "GET", Path: "/v1/tenants", Permission: "tenant:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
-	{ID: "createTenant", Method: "POST", Path: "/v1/tenants", Permission: "tenant:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
-	{ID: "getTenant", Method: "GET", Path: "/v1/tenants/{tenant}", Permission: "tenant:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "updateTenant", Method: "PATCH", Path: "/v1/tenants/{tenant}", Permission: "tenant:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getActiveCurrency", Method: "GET", Path: "/v1/tenants/{tenant}/active-currency", Permission: "price_list:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "setActiveCurrency", Method: "PUT", Path: "/v1/tenants/{tenant}/active-currency", Permission: "tenant_setting:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "listAuditEvents", Method: "GET", Path: "/v1/tenants/{tenant}/audit-events", Permission: "audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "exportAuditEvents", Method: "GET", Path: "/v1/tenants/{tenant}/audit-events/export", Permission: "audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getAuditHead", Method: "GET", Path: "/v1/tenants/{tenant}/audit-head", Permission: "audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getCapability", Method: "GET", Path: "/v1/tenants/{tenant}/capability", Permission: "model:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "listCredentials", Method: "GET", Path: "/v1/tenants/{tenant}/credentials", Permission: "credential:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "createCredential", Method: "POST", Path: "/v1/tenants/{tenant}/credentials", Permission: "credential:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getCredential", Method: "GET", Path: "/v1/tenants/{tenant}/credentials/{credential}", Permission: "credential:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
-	{ID: "updateCredential", Method: "PATCH", Path: "/v1/tenants/{tenant}/credentials/{credential}", Permission: "credential:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
-	{ID: "deleteCredential", Method: "DELETE", Path: "/v1/tenants/{tenant}/credentials/{credential}", Permission: "credential:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
-	{ID: "disableCredential", Method: "POST", Path: "/v1/tenants/{tenant}/credentials/{credential}/disable", Permission: "credential:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
-	{ID: "enableCredential", Method: "POST", Path: "/v1/tenants/{tenant}/credentials/{credential}/enable", Permission: "credential:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
-	{ID: "revokeCredential", Method: "POST", Path: "/v1/tenants/{tenant}/credentials/{credential}/revoke", Permission: "credential:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
-	{ID: "replaceCredentialSecret", Method: "PUT", Path: "/v1/tenants/{tenant}/credentials/{credential}/secret", Permission: "credential:rotate", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
-	{ID: "setDefaultCredential", Method: "POST", Path: "/v1/tenants/{tenant}/credentials/{credential}/set-default", Permission: "credential:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
-	{ID: "getTenantDeletion", Method: "GET", Path: "/v1/tenants/{tenant}/deletion", Permission: "tenant:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "requestTenantDeletion", Method: "POST", Path: "/v1/tenants/{tenant}/deletion", Permission: "tenant:delete", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "exportDeletedTenantAuditEvents", Method: "GET", Path: "/v1/tenants/{tenant}/deletion/audit-events/export", Permission: "platform_audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getDeletedTenantAuditHead", Method: "GET", Path: "/v1/tenants/{tenant}/deletion/audit-head", Permission: "platform_audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "cancelTenantDeletion", Method: "POST", Path: "/v1/tenants/{tenant}/deletion/cancel", Permission: "tenant:delete", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "listEventDestinations", Method: "GET", Path: "/v1/tenants/{tenant}/event-destinations", Permission: "event_destination:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "createEventDestination", Method: "POST", Path: "/v1/tenants/{tenant}/event-destinations", Permission: "event_destination:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getEventDestination", Method: "GET", Path: "/v1/tenants/{tenant}/event-destinations/{destination}", Permission: "event_destination:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "destination", Pattern: re2}}},
-	{ID: "updateEventDestination", Method: "PATCH", Path: "/v1/tenants/{tenant}/event-destinations/{destination}", Permission: "event_destination:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "destination", Pattern: re2}}},
-	{ID: "deleteEventDestination", Method: "DELETE", Path: "/v1/tenants/{tenant}/event-destinations/{destination}", Permission: "event_destination:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 204, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "destination", Pattern: re2}}},
-	{ID: "listEventDeadLetters", Method: "GET", Path: "/v1/tenants/{tenant}/event-destinations/{destination}/dead-letters", Permission: "event_destination:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "destination", Pattern: re2}}},
-	{ID: "replayEventDeadLetters", Method: "POST", Path: "/v1/tenants/{tenant}/event-destinations/{destination}/dead-letters/replay", Permission: "event_destination:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "destination", Pattern: re2}}},
-	{ID: "rewindEventDestination", Method: "POST", Path: "/v1/tenants/{tenant}/event-destinations/{destination}/rewind", Permission: "event_destination:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "destination", Pattern: re2}}},
-	{ID: "rotateEventDestinationSecret", Method: "POST", Path: "/v1/tenants/{tenant}/event-destinations/{destination}/rotate-secret", Permission: "event_destination:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "destination", Pattern: re2}}},
-	{ID: "testEventDestination", Method: "POST", Path: "/v1/tenants/{tenant}/event-destinations/{destination}/test", Permission: "event_destination:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 202, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "destination", Pattern: re2}}},
-	{ID: "exportEvents", Method: "GET", Path: "/v1/tenants/{tenant}/events/export", Permission: "event:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "listLimitEvents", Method: "GET", Path: "/v1/tenants/{tenant}/limit-events", Permission: "limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "listLimits", Method: "GET", Path: "/v1/tenants/{tenant}/limits", Permission: "limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "createLimit", Method: "POST", Path: "/v1/tenants/{tenant}/limits", Permission: "limit:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getLimit", Method: "GET", Path: "/v1/tenants/{tenant}/limits/{rule}", Permission: "limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "rule", Pattern: re2}}},
-	{ID: "updateLimit", Method: "PATCH", Path: "/v1/tenants/{tenant}/limits/{rule}", Permission: "limit:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "rule", Pattern: re2}}},
-	{ID: "deleteLimit", Method: "DELETE", Path: "/v1/tenants/{tenant}/limits/{rule}", Permission: "limit:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "rule", Pattern: re2}}},
-	{ID: "getLimitUsage", Method: "GET", Path: "/v1/tenants/{tenant}/limits/{rule}/usage", Permission: "usage:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "rule", Pattern: re2}}},
-	{ID: "listMembers", Method: "GET", Path: "/v1/tenants/{tenant}/members", Permission: "member:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "createMember", Method: "POST", Path: "/v1/tenants/{tenant}/members", Permission: "member:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getMember", Method: "GET", Path: "/v1/tenants/{tenant}/members/{user}", Permission: "member:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "user", Pattern: re2}}},
-	{ID: "updateMember", Method: "PATCH", Path: "/v1/tenants/{tenant}/members/{user}", Permission: "member:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "user", Pattern: re2}}},
-	{ID: "deleteMember", Method: "DELETE", Path: "/v1/tenants/{tenant}/members/{user}", Permission: "member:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "user", Pattern: re2}}},
-	{ID: "disableMember", Method: "POST", Path: "/v1/tenants/{tenant}/members/{user}/disable", Permission: "member:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "user", Pattern: re2}}},
-	{ID: "enableMember", Method: "POST", Path: "/v1/tenants/{tenant}/members/{user}/enable", Permission: "member:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "user", Pattern: re2}}},
-	{ID: "resetMemberPassword", Method: "POST", Path: "/v1/tenants/{tenant}/members/{user}/reset-password", Permission: "member:write", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "user", Pattern: re2}}},
-	{ID: "revokeMemberSessions", Method: "POST", Path: "/v1/tenants/{tenant}/members/{user}/revoke-sessions", Permission: "member:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "user", Pattern: re2}}},
-	{ID: "unlockMember", Method: "POST", Path: "/v1/tenants/{tenant}/members/{user}/unlock", Permission: "member:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "user", Pattern: re2}}},
-	{ID: "getMetadataKeys", Method: "GET", Path: "/v1/tenants/{tenant}/metadata-keys", Permission: "usage:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "setMetadataKeys", Method: "PUT", Path: "/v1/tenants/{tenant}/metadata-keys", Permission: "tenant_setting:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "clearMetadataKeys", Method: "DELETE", Path: "/v1/tenants/{tenant}/metadata-keys", Permission: "tenant_setting:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getModelRestriction", Method: "GET", Path: "/v1/tenants/{tenant}/model-restriction", Permission: "model:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "setModelRestriction", Method: "PUT", Path: "/v1/tenants/{tenant}/model-restriction", Permission: "model:restrict", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "clearModelRestriction", Method: "DELETE", Path: "/v1/tenants/{tenant}/model-restriction", Permission: "model:restrict", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "listTenantModels", Method: "GET", Path: "/v1/tenants/{tenant}/models", Permission: "model:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "listTenantPlatformIssuers", Method: "GET", Path: "/v1/tenants/{tenant}/platform-issuers", Permission: "token_issuer:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "listTenantPlatformLimits", Method: "GET", Path: "/v1/tenants/{tenant}/platform-limits", Permission: "limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "listPriceLists", Method: "GET", Path: "/v1/tenants/{tenant}/price-lists", Permission: "price_list:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "listPriceListVersions", Method: "GET", Path: "/v1/tenants/{tenant}/prices", Permission: "price_list:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "createPriceListVersion", Method: "POST", Path: "/v1/tenants/{tenant}/prices", Permission: "price_list:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getPriceListVersion", Method: "GET", Path: "/v1/tenants/{tenant}/prices/{price}", Permission: "price_list:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "price", Pattern: re2}}},
-	{ID: "deletePriceListVersion", Method: "DELETE", Path: "/v1/tenants/{tenant}/prices/{price}", Permission: "price_list:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "price", Pattern: re2}}},
-	{ID: "reactivateTenant", Method: "POST", Path: "/v1/tenants/{tenant}/reactivate", Permission: "tenant:suspend", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "listRoles", Method: "GET", Path: "/v1/tenants/{tenant}/roles", Permission: "role:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "createRole", Method: "POST", Path: "/v1/tenants/{tenant}/roles", Permission: "role:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getRole", Method: "GET", Path: "/v1/tenants/{tenant}/roles/{role}", Permission: "role:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "role", Pattern: re3}}},
-	{ID: "updateRole", Method: "PATCH", Path: "/v1/tenants/{tenant}/roles/{role}", Permission: "role:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "role", Pattern: re3}}},
-	{ID: "deleteRole", Method: "DELETE", Path: "/v1/tenants/{tenant}/roles/{role}", Permission: "role:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 204, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "role", Pattern: re3}}},
-	{ID: "activateRole", Method: "POST", Path: "/v1/tenants/{tenant}/roles/{role}/activate", Permission: "role:write", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "role", Pattern: re3}}},
-	{ID: "deactivateRole", Method: "POST", Path: "/v1/tenants/{tenant}/roles/{role}/deactivate", Permission: "role:write", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "role", Pattern: re3}}},
-	{ID: "listServiceAccounts", Method: "GET", Path: "/v1/tenants/{tenant}/service-accounts", Permission: "service_account:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "createServiceAccount", Method: "POST", Path: "/v1/tenants/{tenant}/service-accounts", Permission: "service_account:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getServiceAccount", Method: "GET", Path: "/v1/tenants/{tenant}/service-accounts/{service_account}", Permission: "service_account:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "service_account", Pattern: re2}}},
-	{ID: "updateServiceAccount", Method: "PATCH", Path: "/v1/tenants/{tenant}/service-accounts/{service_account}", Permission: "service_account:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "service_account", Pattern: re2}}},
-	{ID: "disableServiceAccount", Method: "POST", Path: "/v1/tenants/{tenant}/service-accounts/{service_account}/disable", Permission: "service_account:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "service_account", Pattern: re2}}},
-	{ID: "enableServiceAccount", Method: "POST", Path: "/v1/tenants/{tenant}/service-accounts/{service_account}/enable", Permission: "service_account:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "service_account", Pattern: re2}}},
-	{ID: "listSubjectMappings", Method: "GET", Path: "/v1/tenants/{tenant}/subject-mappings", Permission: "subject_mapping:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "createSubjectMapping", Method: "POST", Path: "/v1/tenants/{tenant}/subject-mappings", Permission: "subject_mapping:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getSubjectMapping", Method: "GET", Path: "/v1/tenants/{tenant}/subject-mappings/{mapping}", Permission: "subject_mapping:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "mapping", Pattern: re2}}},
-	{ID: "deleteSubjectMapping", Method: "DELETE", Path: "/v1/tenants/{tenant}/subject-mappings/{mapping}", Permission: "subject_mapping:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "mapping", Pattern: re2}}},
-	{ID: "listSupportActions", Method: "GET", Path: "/v1/tenants/{tenant}/support-actions", Permission: "support_action:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getSupportAction", Method: "GET", Path: "/v1/tenants/{tenant}/support-actions/{action}", Permission: "support_action:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "action", Pattern: re2}}},
-	{ID: "endSupportAction", Method: "POST", Path: "/v1/tenants/{tenant}/support-actions/{action}/end", Permission: "support_action:end", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "action", Pattern: re2}}},
-	{ID: "suspendTenant", Method: "POST", Path: "/v1/tenants/{tenant}/suspend", Permission: "tenant:suspend", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getTenantTimeZone", Method: "GET", Path: "/v1/tenants/{tenant}/time-zone", Permission: "limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "setTenantTimeZone", Method: "PUT", Path: "/v1/tenants/{tenant}/time-zone", Permission: "tenant_setting:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "listTokenIssuers", Method: "GET", Path: "/v1/tenants/{tenant}/token-issuers", Permission: "token_issuer:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "createTokenIssuer", Method: "POST", Path: "/v1/tenants/{tenant}/token-issuers", Permission: "token_issuer:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getTokenIssuer", Method: "GET", Path: "/v1/tenants/{tenant}/token-issuers/{issuer}", Permission: "token_issuer:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "issuer", Pattern: re2}}},
-	{ID: "updateTokenIssuer", Method: "PATCH", Path: "/v1/tenants/{tenant}/token-issuers/{issuer}", Permission: "token_issuer:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "issuer", Pattern: re2}}},
-	{ID: "deleteTokenIssuer", Method: "DELETE", Path: "/v1/tenants/{tenant}/token-issuers/{issuer}", Permission: "token_issuer:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "issuer", Pattern: re2}}},
-	{ID: "listUsageRecords", Method: "GET", Path: "/v1/tenants/{tenant}/usage-records", Permission: "usage:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "exportUsageRecords", Method: "GET", Path: "/v1/tenants/{tenant}/usage-records/export", Permission: "usage:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getUsageReport", Method: "GET", Path: "/v1/tenants/{tenant}/usage-report", Permission: "usage:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "listVirtualKeys", Method: "GET", Path: "/v1/tenants/{tenant}/virtual-keys", Permission: "virtual_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "createVirtualKey", Method: "POST", Path: "/v1/tenants/{tenant}/virtual-keys", Permission: "virtual_key:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getVirtualKey", Method: "GET", Path: "/v1/tenants/{tenant}/virtual-keys/{key}", Permission: "virtual_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "key", Pattern: re28}}},
-	{ID: "revokeVirtualKey", Method: "POST", Path: "/v1/tenants/{tenant}/virtual-keys/{key}/revoke", Permission: "virtual_key:revoke", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "key", Pattern: re28}}},
-	{ID: "listUsers", Method: "GET", Path: "/v1/users", Permission: "user:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
-	{ID: "createUser", Method: "POST", Path: "/v1/users", Permission: "user:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
-	{ID: "getUser", Method: "GET", Path: "/v1/users/{user}", Permission: "user:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "user", Pattern: re2}}},
-	{ID: "updateUser", Method: "PATCH", Path: "/v1/users/{user}", Permission: "user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "user", Pattern: re2}}},
-	{ID: "disableUser", Method: "POST", Path: "/v1/users/{user}/disable", Permission: "user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "user", Pattern: re2}}},
-	{ID: "enableUser", Method: "POST", Path: "/v1/users/{user}/enable", Permission: "user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "user", Pattern: re2}}},
-	{ID: "resetUserPassword", Method: "POST", Path: "/v1/users/{user}/reset-password", Permission: "user:write", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "user", Pattern: re2}}},
-	{ID: "revokeUserSessions", Method: "POST", Path: "/v1/users/{user}/revoke-sessions", Permission: "user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "user", Pattern: re2}}},
-	{ID: "unlockUser", Method: "POST", Path: "/v1/users/{user}/unlock", Permission: "user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "user", Pattern: re2}}},
+	{ID: "getAuthMethods", Owner: "kernel", Method: "GET", Path: "/v1/auth/methods", Permission: "", Public: true, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
+	{ID: "completeOidcSignIn", Owner: "kernel", Method: "GET", Path: "/v1/auth/oidc/callback", Permission: "", Public: true, Idempotent: false, ReasonRequired: false, Status: 303, HasBody: false, PathParams: []PathParam{}},
+	{ID: "startOidcSignIn", Owner: "kernel", Method: "GET", Path: "/v1/auth/oidc/start", Permission: "", Public: true, Idempotent: false, ReasonRequired: false, Status: 303, HasBody: false, PathParams: []PathParam{}},
+	{ID: "changePassword", Owner: "kernel", Method: "POST", Path: "/v1/auth/password", Permission: "session:self", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{}},
+	{ID: "listOwnSessions", Owner: "kernel", Method: "GET", Path: "/v1/auth/sessions", Permission: "session:self", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
+	{ID: "deleteOwnSession", Owner: "kernel", Method: "DELETE", Path: "/v1/auth/sessions/{session}", Permission: "session:self", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "session", Pattern: re2}}},
+	{ID: "signIn", Owner: "kernel", Method: "POST", Path: "/v1/auth/sign-in", Permission: "", Public: true, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{}},
+	{ID: "signOut", Owner: "kernel", Method: "POST", Path: "/v1/auth/sign-out", Permission: "session:self", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
+	{ID: "listKEKVersions", Owner: "kernel", Method: "GET", Path: "/v1/kek-versions", Permission: "kek:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
+	{ID: "getMe", Owner: "kernel", Method: "GET", Path: "/v1/me", Permission: "identity:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
+	{ID: "listModels", Owner: "llm-gateway", Method: "GET", Path: "/v1/models", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
+	{ID: "createModel", Owner: "llm-gateway", Method: "POST", Path: "/v1/models", Permission: "catalog:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
+	{ID: "getModel", Owner: "llm-gateway", Method: "GET", Path: "/v1/models/{model}", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "model", Pattern: re2}}},
+	{ID: "updateModel", Owner: "llm-gateway", Method: "PATCH", Path: "/v1/models/{model}", Permission: "catalog:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "model", Pattern: re2}}},
+	{ID: "deleteModel", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/models/{model}", Permission: "catalog:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "model", Pattern: re2}}},
+	{ID: "clearPriceOverride", Owner: "llm-gateway", Method: "POST", Path: "/v1/models/{model}/clear-price-override", Permission: "catalog:price", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "model", Pattern: re2}}},
+	{ID: "listModelGrants", Owner: "llm-gateway", Method: "GET", Path: "/v1/models/{model}/grants", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "model", Pattern: re2}}},
+	{ID: "grantModel", Owner: "llm-gateway", Method: "PUT", Path: "/v1/models/{model}/grants/{tenant}", Permission: "catalog:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "model", Pattern: re2}, {Name: "tenant", Pattern: re2}}},
+	{ID: "revokeModelGrant", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/models/{model}/grants/{tenant}", Permission: "catalog:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "model", Pattern: re2}, {Name: "tenant", Pattern: re2}}},
+	{ID: "listPriceVersions", Owner: "llm-gateway", Method: "GET", Path: "/v1/models/{model}/prices", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "model", Pattern: re2}}},
+	{ID: "createPriceOverride", Owner: "llm-gateway", Method: "POST", Path: "/v1/models/{model}/prices", Permission: "catalog:price", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "model", Pattern: re2}}},
+	{ID: "deletePriceVersion", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/models/{model}/prices/{price_version}", Permission: "catalog:price", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "model", Pattern: re2}, {Name: "price_version", Pattern: re2}}},
+	{ID: "listPermissions", Owner: "kernel", Method: "GET", Path: "/v1/permissions", Permission: "identity:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
+	{ID: "listPlatformAuditEvents", Owner: "kernel", Method: "GET", Path: "/v1/platform-audit-events", Permission: "platform_audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
+	{ID: "exportPlatformAuditEvents", Owner: "kernel", Method: "GET", Path: "/v1/platform-audit-events/export", Permission: "platform_audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
+	{ID: "getPlatformAuditHead", Owner: "kernel", Method: "GET", Path: "/v1/platform-audit-head", Permission: "platform_audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
+	{ID: "exportPlatformEvents", Owner: "kernel", Method: "GET", Path: "/v1/platform-events/export", Permission: "platform_event:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
+	{ID: "listPlatformIssuers", Owner: "kernel", Method: "GET", Path: "/v1/platform-issuers", Permission: "platform_issuer:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
+	{ID: "createPlatformIssuer", Owner: "kernel", Method: "POST", Path: "/v1/platform-issuers", Permission: "platform_issuer:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
+	{ID: "getPlatformIssuer", Owner: "kernel", Method: "GET", Path: "/v1/platform-issuers/{issuer}", Permission: "platform_issuer:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "issuer", Pattern: re2}}},
+	{ID: "updatePlatformIssuer", Owner: "kernel", Method: "PATCH", Path: "/v1/platform-issuers/{issuer}", Permission: "platform_issuer:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "issuer", Pattern: re2}}},
+	{ID: "deletePlatformIssuer", Owner: "kernel", Method: "DELETE", Path: "/v1/platform-issuers/{issuer}", Permission: "platform_issuer:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "issuer", Pattern: re2}}},
+	{ID: "listPlatformIssuerTenants", Owner: "kernel", Method: "GET", Path: "/v1/platform-issuers/{issuer}/tenants", Permission: "platform_issuer:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "issuer", Pattern: re2}}},
+	{ID: "putPlatformIssuerTenant", Owner: "kernel", Method: "PUT", Path: "/v1/platform-issuers/{issuer}/tenants/{tenant}", Permission: "platform_issuer:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "issuer", Pattern: re2}, {Name: "tenant", Pattern: re2}}},
+	{ID: "deletePlatformIssuerTenant", Owner: "kernel", Method: "DELETE", Path: "/v1/platform-issuers/{issuer}/tenants/{tenant}", Permission: "platform_issuer:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "issuer", Pattern: re2}, {Name: "tenant", Pattern: re2}}},
+	{ID: "listPlatformKeys", Owner: "kernel", Method: "GET", Path: "/v1/platform-keys", Permission: "platform_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
+	{ID: "createPlatformKey", Owner: "kernel", Method: "POST", Path: "/v1/platform-keys", Permission: "platform_key:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
+	{ID: "getPlatformKey", Owner: "kernel", Method: "GET", Path: "/v1/platform-keys/{key}", Permission: "platform_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "key", Pattern: re22}}},
+	{ID: "revokePlatformKey", Owner: "kernel", Method: "POST", Path: "/v1/platform-keys/{key}/revoke", Permission: "platform_key:revoke", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "key", Pattern: re22}}},
+	{ID: "listPlatformLimits", Owner: "llm-gateway", Method: "GET", Path: "/v1/platform-limits", Permission: "platform_limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
+	{ID: "createPlatformLimit", Owner: "llm-gateway", Method: "POST", Path: "/v1/platform-limits", Permission: "platform_limit:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
+	{ID: "getPlatformLimit", Owner: "llm-gateway", Method: "GET", Path: "/v1/platform-limits/{rule}", Permission: "platform_limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "rule", Pattern: re2}}},
+	{ID: "updatePlatformLimit", Owner: "llm-gateway", Method: "PATCH", Path: "/v1/platform-limits/{rule}", Permission: "platform_limit:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "rule", Pattern: re2}}},
+	{ID: "deletePlatformLimit", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/platform-limits/{rule}", Permission: "platform_limit:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "rule", Pattern: re2}}},
+	{ID: "listPriceImports", Owner: "llm-gateway", Method: "GET", Path: "/v1/price-imports", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
+	{ID: "runPriceImport", Owner: "llm-gateway", Method: "POST", Path: "/v1/price-imports", Permission: "catalog:price", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
+	{ID: "getPriceImport", Owner: "llm-gateway", Method: "GET", Path: "/v1/price-imports/{price_import}", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "price_import", Pattern: re2}}},
+	{ID: "listProviders", Owner: "llm-gateway", Method: "GET", Path: "/v1/providers", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
+	{ID: "createProvider", Owner: "llm-gateway", Method: "POST", Path: "/v1/providers", Permission: "catalog:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
+	{ID: "getProvider", Owner: "llm-gateway", Method: "GET", Path: "/v1/providers/{provider}", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "provider", Pattern: re3}}},
+	{ID: "updateProvider", Owner: "llm-gateway", Method: "PATCH", Path: "/v1/providers/{provider}", Permission: "catalog:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "provider", Pattern: re3}}},
+	{ID: "deleteProvider", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/providers/{provider}", Permission: "catalog:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "provider", Pattern: re3}}},
+	{ID: "listEndpoints", Owner: "llm-gateway", Method: "GET", Path: "/v1/providers/{provider}/endpoints", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "provider", Pattern: re3}}},
+	{ID: "createEndpoint", Owner: "llm-gateway", Method: "POST", Path: "/v1/providers/{provider}/endpoints", Permission: "catalog:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "provider", Pattern: re3}}},
+	{ID: "getEndpoint", Owner: "llm-gateway", Method: "GET", Path: "/v1/providers/{provider}/endpoints/{endpoint}", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "provider", Pattern: re3}, {Name: "endpoint", Pattern: re9}}},
+	{ID: "updateEndpoint", Owner: "llm-gateway", Method: "PATCH", Path: "/v1/providers/{provider}/endpoints/{endpoint}", Permission: "catalog:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "provider", Pattern: re3}, {Name: "endpoint", Pattern: re9}}},
+	{ID: "deleteEndpoint", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/providers/{provider}/endpoints/{endpoint}", Permission: "catalog:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "provider", Pattern: re3}, {Name: "endpoint", Pattern: re9}}},
+	{ID: "listBuiltinRoles", Owner: "kernel", Method: "GET", Path: "/v1/roles", Permission: "identity:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
+	{ID: "listTenantCredentials", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenant-credentials/{tenant}", Permission: "tenant_credential:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "getTenantCredential", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenant-credentials/{tenant}/{credential}", Permission: "tenant_credential:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
+	{ID: "disableTenantCredential", Owner: "llm-gateway", Method: "POST", Path: "/v1/tenant-credentials/{tenant}/{credential}/disable", Permission: "tenant_credential:revoke", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
+	{ID: "revokeTenantCredential", Owner: "llm-gateway", Method: "POST", Path: "/v1/tenant-credentials/{tenant}/{credential}/revoke", Permission: "tenant_credential:revoke", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
+	{ID: "listTenantDeletions", Owner: "kernel", Method: "GET", Path: "/v1/tenant-deletions", Permission: "tenant:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
+	{ID: "listTenantSupportActions", Owner: "kernel", Method: "GET", Path: "/v1/tenant-support/{tenant}/actions", Permission: "tenant_support:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "openSupportAction", Owner: "kernel", Method: "POST", Path: "/v1/tenant-support/{tenant}/actions", Permission: "tenant_support:open", Public: false, Idempotent: true, ReasonRequired: true, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "getTenantSupportAction", Owner: "kernel", Method: "GET", Path: "/v1/tenant-support/{tenant}/actions/{action}", Permission: "tenant_support:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "action", Pattern: re2}}},
+	{ID: "closeSupportAction", Owner: "kernel", Method: "POST", Path: "/v1/tenant-support/{tenant}/actions/{action}/close", Permission: "tenant_support:open", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "action", Pattern: re2}}},
+	{ID: "listTenants", Owner: "kernel", Method: "GET", Path: "/v1/tenants", Permission: "tenant:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
+	{ID: "createTenant", Owner: "kernel", Method: "POST", Path: "/v1/tenants", Permission: "tenant:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
+	{ID: "getTenant", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}", Permission: "tenant:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "updateTenant", Owner: "kernel", Method: "PATCH", Path: "/v1/tenants/{tenant}", Permission: "tenant:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "getActiveCurrency", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/active-currency", Permission: "price_list:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "setActiveCurrency", Owner: "llm-gateway", Method: "PUT", Path: "/v1/tenants/{tenant}/active-currency", Permission: "tenant_setting:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "listAuditEvents", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/audit-events", Permission: "audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "exportAuditEvents", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/audit-events/export", Permission: "audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "getAuditHead", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/audit-head", Permission: "audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "getCapability", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/capability", Permission: "model:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "listCredentials", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/credentials", Permission: "credential:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "createCredential", Owner: "llm-gateway", Method: "POST", Path: "/v1/tenants/{tenant}/credentials", Permission: "credential:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "getCredential", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/credentials/{credential}", Permission: "credential:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
+	{ID: "updateCredential", Owner: "llm-gateway", Method: "PATCH", Path: "/v1/tenants/{tenant}/credentials/{credential}", Permission: "credential:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
+	{ID: "deleteCredential", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/tenants/{tenant}/credentials/{credential}", Permission: "credential:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
+	{ID: "disableCredential", Owner: "llm-gateway", Method: "POST", Path: "/v1/tenants/{tenant}/credentials/{credential}/disable", Permission: "credential:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
+	{ID: "enableCredential", Owner: "llm-gateway", Method: "POST", Path: "/v1/tenants/{tenant}/credentials/{credential}/enable", Permission: "credential:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
+	{ID: "revokeCredential", Owner: "llm-gateway", Method: "POST", Path: "/v1/tenants/{tenant}/credentials/{credential}/revoke", Permission: "credential:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
+	{ID: "replaceCredentialSecret", Owner: "llm-gateway", Method: "PUT", Path: "/v1/tenants/{tenant}/credentials/{credential}/secret", Permission: "credential:rotate", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
+	{ID: "setDefaultCredential", Owner: "llm-gateway", Method: "POST", Path: "/v1/tenants/{tenant}/credentials/{credential}/set-default", Permission: "credential:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
+	{ID: "getTenantDeletion", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/deletion", Permission: "tenant:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "requestTenantDeletion", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/deletion", Permission: "tenant:delete", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "exportDeletedTenantAuditEvents", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/deletion/audit-events/export", Permission: "platform_audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "getDeletedTenantAuditHead", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/deletion/audit-head", Permission: "platform_audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "cancelTenantDeletion", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/deletion/cancel", Permission: "tenant:delete", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "listEventDestinations", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/event-destinations", Permission: "event_destination:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "createEventDestination", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/event-destinations", Permission: "event_destination:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "getEventDestination", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/event-destinations/{destination}", Permission: "event_destination:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "destination", Pattern: re2}}},
+	{ID: "updateEventDestination", Owner: "kernel", Method: "PATCH", Path: "/v1/tenants/{tenant}/event-destinations/{destination}", Permission: "event_destination:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "destination", Pattern: re2}}},
+	{ID: "deleteEventDestination", Owner: "kernel", Method: "DELETE", Path: "/v1/tenants/{tenant}/event-destinations/{destination}", Permission: "event_destination:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 204, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "destination", Pattern: re2}}},
+	{ID: "listEventDeadLetters", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/event-destinations/{destination}/dead-letters", Permission: "event_destination:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "destination", Pattern: re2}}},
+	{ID: "replayEventDeadLetters", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/event-destinations/{destination}/dead-letters/replay", Permission: "event_destination:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "destination", Pattern: re2}}},
+	{ID: "rewindEventDestination", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/event-destinations/{destination}/rewind", Permission: "event_destination:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "destination", Pattern: re2}}},
+	{ID: "rotateEventDestinationSecret", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/event-destinations/{destination}/rotate-secret", Permission: "event_destination:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "destination", Pattern: re2}}},
+	{ID: "testEventDestination", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/event-destinations/{destination}/test", Permission: "event_destination:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 202, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "destination", Pattern: re2}}},
+	{ID: "exportEvents", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/events/export", Permission: "event:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "listLimitEvents", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/limit-events", Permission: "limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "listLimits", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/limits", Permission: "limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "createLimit", Owner: "llm-gateway", Method: "POST", Path: "/v1/tenants/{tenant}/limits", Permission: "limit:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "getLimit", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/limits/{rule}", Permission: "limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "rule", Pattern: re2}}},
+	{ID: "updateLimit", Owner: "llm-gateway", Method: "PATCH", Path: "/v1/tenants/{tenant}/limits/{rule}", Permission: "limit:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "rule", Pattern: re2}}},
+	{ID: "deleteLimit", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/tenants/{tenant}/limits/{rule}", Permission: "limit:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "rule", Pattern: re2}}},
+	{ID: "getLimitUsage", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/limits/{rule}/usage", Permission: "usage:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "rule", Pattern: re2}}},
+	{ID: "listMembers", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/members", Permission: "member:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "createMember", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/members", Permission: "member:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "getMember", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/members/{user}", Permission: "member:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "user", Pattern: re2}}},
+	{ID: "updateMember", Owner: "kernel", Method: "PATCH", Path: "/v1/tenants/{tenant}/members/{user}", Permission: "member:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "user", Pattern: re2}}},
+	{ID: "deleteMember", Owner: "kernel", Method: "DELETE", Path: "/v1/tenants/{tenant}/members/{user}", Permission: "member:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "user", Pattern: re2}}},
+	{ID: "disableMember", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/members/{user}/disable", Permission: "member:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "user", Pattern: re2}}},
+	{ID: "enableMember", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/members/{user}/enable", Permission: "member:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "user", Pattern: re2}}},
+	{ID: "resetMemberPassword", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/members/{user}/reset-password", Permission: "member:write", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "user", Pattern: re2}}},
+	{ID: "revokeMemberSessions", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/members/{user}/revoke-sessions", Permission: "member:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "user", Pattern: re2}}},
+	{ID: "unlockMember", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/members/{user}/unlock", Permission: "member:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "user", Pattern: re2}}},
+	{ID: "getMetadataKeys", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/metadata-keys", Permission: "usage:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "setMetadataKeys", Owner: "llm-gateway", Method: "PUT", Path: "/v1/tenants/{tenant}/metadata-keys", Permission: "tenant_setting:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "clearMetadataKeys", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/tenants/{tenant}/metadata-keys", Permission: "tenant_setting:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "getModelRestriction", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/model-restriction", Permission: "model:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "setModelRestriction", Owner: "llm-gateway", Method: "PUT", Path: "/v1/tenants/{tenant}/model-restriction", Permission: "model:restrict", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "clearModelRestriction", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/tenants/{tenant}/model-restriction", Permission: "model:restrict", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "listTenantModels", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/models", Permission: "model:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "listTenantPlatformIssuers", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/platform-issuers", Permission: "token_issuer:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "listTenantPlatformLimits", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/platform-limits", Permission: "limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "listPriceLists", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/price-lists", Permission: "price_list:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "listPriceListVersions", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/prices", Permission: "price_list:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "createPriceListVersion", Owner: "llm-gateway", Method: "POST", Path: "/v1/tenants/{tenant}/prices", Permission: "price_list:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "getPriceListVersion", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/prices/{price}", Permission: "price_list:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "price", Pattern: re2}}},
+	{ID: "deletePriceListVersion", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/tenants/{tenant}/prices/{price}", Permission: "price_list:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "price", Pattern: re2}}},
+	{ID: "reactivateTenant", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/reactivate", Permission: "tenant:suspend", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "listRoles", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/roles", Permission: "role:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "createRole", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/roles", Permission: "role:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "getRole", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/roles/{role}", Permission: "role:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "role", Pattern: re3}}},
+	{ID: "updateRole", Owner: "kernel", Method: "PATCH", Path: "/v1/tenants/{tenant}/roles/{role}", Permission: "role:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "role", Pattern: re3}}},
+	{ID: "deleteRole", Owner: "kernel", Method: "DELETE", Path: "/v1/tenants/{tenant}/roles/{role}", Permission: "role:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 204, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "role", Pattern: re3}}},
+	{ID: "activateRole", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/roles/{role}/activate", Permission: "role:write", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "role", Pattern: re3}}},
+	{ID: "deactivateRole", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/roles/{role}/deactivate", Permission: "role:write", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "role", Pattern: re3}}},
+	{ID: "listServiceAccounts", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/service-accounts", Permission: "service_account:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "createServiceAccount", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/service-accounts", Permission: "service_account:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "getServiceAccount", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/service-accounts/{service_account}", Permission: "service_account:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "service_account", Pattern: re2}}},
+	{ID: "updateServiceAccount", Owner: "kernel", Method: "PATCH", Path: "/v1/tenants/{tenant}/service-accounts/{service_account}", Permission: "service_account:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "service_account", Pattern: re2}}},
+	{ID: "disableServiceAccount", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/service-accounts/{service_account}/disable", Permission: "service_account:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "service_account", Pattern: re2}}},
+	{ID: "enableServiceAccount", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/service-accounts/{service_account}/enable", Permission: "service_account:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "service_account", Pattern: re2}}},
+	{ID: "listSubjectMappings", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/subject-mappings", Permission: "subject_mapping:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "createSubjectMapping", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/subject-mappings", Permission: "subject_mapping:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "getSubjectMapping", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/subject-mappings/{mapping}", Permission: "subject_mapping:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "mapping", Pattern: re2}}},
+	{ID: "deleteSubjectMapping", Owner: "kernel", Method: "DELETE", Path: "/v1/tenants/{tenant}/subject-mappings/{mapping}", Permission: "subject_mapping:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "mapping", Pattern: re2}}},
+	{ID: "listSupportActions", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/support-actions", Permission: "support_action:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "getSupportAction", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/support-actions/{action}", Permission: "support_action:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "action", Pattern: re2}}},
+	{ID: "endSupportAction", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/support-actions/{action}/end", Permission: "support_action:end", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "action", Pattern: re2}}},
+	{ID: "suspendTenant", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/suspend", Permission: "tenant:suspend", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "getTenantTimeZone", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/time-zone", Permission: "limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "setTenantTimeZone", Owner: "llm-gateway", Method: "PUT", Path: "/v1/tenants/{tenant}/time-zone", Permission: "tenant_setting:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "listTokenIssuers", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/token-issuers", Permission: "token_issuer:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "createTokenIssuer", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/token-issuers", Permission: "token_issuer:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "getTokenIssuer", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/token-issuers/{issuer}", Permission: "token_issuer:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "issuer", Pattern: re2}}},
+	{ID: "updateTokenIssuer", Owner: "kernel", Method: "PATCH", Path: "/v1/tenants/{tenant}/token-issuers/{issuer}", Permission: "token_issuer:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "issuer", Pattern: re2}}},
+	{ID: "deleteTokenIssuer", Owner: "kernel", Method: "DELETE", Path: "/v1/tenants/{tenant}/token-issuers/{issuer}", Permission: "token_issuer:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "issuer", Pattern: re2}}},
+	{ID: "listUsageRecords", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/usage-records", Permission: "usage:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "exportUsageRecords", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/usage-records/export", Permission: "usage:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "getUsageReport", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/usage-report", Permission: "usage:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "listVirtualKeys", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/virtual-keys", Permission: "virtual_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "createVirtualKey", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/virtual-keys", Permission: "virtual_key:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "getVirtualKey", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/virtual-keys/{key}", Permission: "virtual_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "key", Pattern: re28}}},
+	{ID: "revokeVirtualKey", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/virtual-keys/{key}/revoke", Permission: "virtual_key:revoke", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "key", Pattern: re28}}},
+	{ID: "listUsers", Owner: "kernel", Method: "GET", Path: "/v1/users", Permission: "user:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
+	{ID: "createUser", Owner: "kernel", Method: "POST", Path: "/v1/users", Permission: "user:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
+	{ID: "getUser", Owner: "kernel", Method: "GET", Path: "/v1/users/{user}", Permission: "user:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "user", Pattern: re2}}},
+	{ID: "updateUser", Owner: "kernel", Method: "PATCH", Path: "/v1/users/{user}", Permission: "user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "user", Pattern: re2}}},
+	{ID: "disableUser", Owner: "kernel", Method: "POST", Path: "/v1/users/{user}/disable", Permission: "user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "user", Pattern: re2}}},
+	{ID: "enableUser", Owner: "kernel", Method: "POST", Path: "/v1/users/{user}/enable", Permission: "user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "user", Pattern: re2}}},
+	{ID: "resetUserPassword", Owner: "kernel", Method: "POST", Path: "/v1/users/{user}/reset-password", Permission: "user:write", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "user", Pattern: re2}}},
+	{ID: "revokeUserSessions", Owner: "kernel", Method: "POST", Path: "/v1/users/{user}/revoke-sessions", Permission: "user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "user", Pattern: re2}}},
+	{ID: "unlockUser", Owner: "kernel", Method: "POST", Path: "/v1/users/{user}/unlock", Permission: "user:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "user", Pattern: re2}}},
 }
 
 // GetAuthMethodsInput is the input of getAuthMethods.
@@ -8283,8 +8283,8 @@ type UnlockUserInput struct {
 	Body Reason
 }
 
-// Server is implemented by the handlers of the administration API: one method per operation.
-type Server interface {
+// KernelServer is implemented by the handlers of the operations that kernel owns: one method per operation.
+type KernelServer interface {
 	// GetAuthMethods: GET /v1/auth/methods. Which ways of signing in are on
 	GetAuthMethods(ctx context.Context, in GetAuthMethodsInput) (*AuthMethods, error)
 	// CompleteOidcSignIn: GET /v1/auth/oidc/callback. Finish the sign-in through the identity provider
@@ -8305,30 +8305,6 @@ type Server interface {
 	ListKEKVersions(ctx context.Context, in ListKEKVersionsInput) (*KEKVersionList, error)
 	// GetMe: GET /v1/me. Who the caller is and what it may do
 	GetMe(ctx context.Context, in GetMeInput) (*Me, error)
-	// ListModels: GET /v1/models. List the models of the catalogue
-	ListModels(ctx context.Context, in ListModelsInput) (*ModelList, error)
-	// CreateModel: POST /v1/models. Add a model
-	CreateModel(ctx context.Context, in CreateModelInput) (*Model, error)
-	// GetModel: GET /v1/models/{model}. Read a model
-	GetModel(ctx context.Context, in GetModelInput) (*Model, error)
-	// UpdateModel: PATCH /v1/models/{model}. Change a model
-	UpdateModel(ctx context.Context, in UpdateModelInput) (*Model, error)
-	// DeleteModel: DELETE /v1/models/{model}. Delete a model that has no price
-	DeleteModel(ctx context.Context, in DeleteModelInput) (*Model, error)
-	// ClearPriceOverride: POST /v1/models/{model}/clear-price-override. Let imports price the model again
-	ClearPriceOverride(ctx context.Context, in ClearPriceOverrideInput) (*Model, error)
-	// ListModelGrants: GET /v1/models/{model}/grants. List the tenants a model is granted to
-	ListModelGrants(ctx context.Context, in ListModelGrantsInput) (*ModelGrantList, error)
-	// GrantModel: PUT /v1/models/{model}/grants/{tenant}. Grant a model to a tenant
-	GrantModel(ctx context.Context, in GrantModelInput) (*ModelGrant, error)
-	// RevokeModelGrant: DELETE /v1/models/{model}/grants/{tenant}. Revoke the grant of a model to a tenant
-	RevokeModelGrant(ctx context.Context, in RevokeModelGrantInput) (*ModelGrant, error)
-	// ListPriceVersions: GET /v1/models/{model}/prices. List the price versions of a model, newest first
-	ListPriceVersions(ctx context.Context, in ListPriceVersionsInput) (*PriceVersionList, error)
-	// CreatePriceOverride: POST /v1/models/{model}/prices. Set an operator price for a model
-	CreatePriceOverride(ctx context.Context, in CreatePriceOverrideInput) (*PriceVersion, error)
-	// DeletePriceVersion: DELETE /v1/models/{model}/prices/{price_version}. Remove a price version that has not started
-	DeletePriceVersion(ctx context.Context, in DeletePriceVersionInput) (*PriceVersion, error)
 	// ListPermissions: GET /v1/permissions. The permission catalogue
 	ListPermissions(ctx context.Context, in ListPermissionsInput) (*PermissionList, error)
 	// ListPlatformAuditEvents: GET /v1/platform-audit-events. List the events of the platform's audit log, newest first
@@ -8363,52 +8339,8 @@ type Server interface {
 	GetPlatformKey(ctx context.Context, in GetPlatformKeyInput) (*PlatformKey, error)
 	// RevokePlatformKey: POST /v1/platform-keys/{key}/revoke. Revoke a platform key
 	RevokePlatformKey(ctx context.Context, in RevokePlatformKeyInput) (*PlatformKey, error)
-	// ListPlatformLimits: GET /v1/platform-limits. List the ceilings the platform sets for tenants
-	ListPlatformLimits(ctx context.Context, in ListPlatformLimitsInput) (*PlatformLimitRuleList, error)
-	// CreatePlatformLimit: POST /v1/platform-limits. Create a ceiling for every tenant or for one
-	CreatePlatformLimit(ctx context.Context, in CreatePlatformLimitInput) (*PlatformLimitRule, error)
-	// GetPlatformLimit: GET /v1/platform-limits/{rule}. Read a platform ceiling
-	GetPlatformLimit(ctx context.Context, in GetPlatformLimitInput) (*PlatformLimitRule, error)
-	// UpdatePlatformLimit: PATCH /v1/platform-limits/{rule}. Change the value, the enforcement or the thresholds of a platform ceiling
-	UpdatePlatformLimit(ctx context.Context, in UpdatePlatformLimitInput) (*PlatformLimitRule, error)
-	// DeletePlatformLimit: DELETE /v1/platform-limits/{rule}. Delete a platform ceiling
-	DeletePlatformLimit(ctx context.Context, in DeletePlatformLimitInput) (*PlatformLimitRule, error)
-	// ListPriceImports: GET /v1/price-imports. List price imports, newest first
-	ListPriceImports(ctx context.Context, in ListPriceImportsInput) (*PriceImportList, error)
-	// RunPriceImport: POST /v1/price-imports. Import prices now
-	RunPriceImport(ctx context.Context, in RunPriceImportInput) (*PriceImport, error)
-	// GetPriceImport: GET /v1/price-imports/{price_import}. Read a price import with its report
-	GetPriceImport(ctx context.Context, in GetPriceImportInput) (*PriceImport, error)
-	// ListProviders: GET /v1/providers. List the providers of the catalogue, by name
-	ListProviders(ctx context.Context, in ListProvidersInput) (*ProviderList, error)
-	// CreateProvider: POST /v1/providers. Add a provider
-	CreateProvider(ctx context.Context, in CreateProviderInput) (*Provider, error)
-	// GetProvider: GET /v1/providers/{provider}. Read a provider
-	GetProvider(ctx context.Context, in GetProviderInput) (*Provider, error)
-	// UpdateProvider: PATCH /v1/providers/{provider}. Change, enable or disable a provider
-	UpdateProvider(ctx context.Context, in UpdateProviderInput) (*Provider, error)
-	// DeleteProvider: DELETE /v1/providers/{provider}. Delete a provider that nothing references
-	DeleteProvider(ctx context.Context, in DeleteProviderInput) (*Provider, error)
-	// ListEndpoints: GET /v1/providers/{provider}/endpoints. List the endpoints of a provider, by name
-	ListEndpoints(ctx context.Context, in ListEndpointsInput) (*EndpointList, error)
-	// CreateEndpoint: POST /v1/providers/{provider}/endpoints. Add an endpoint to a provider
-	CreateEndpoint(ctx context.Context, in CreateEndpointInput) (*Endpoint, error)
-	// GetEndpoint: GET /v1/providers/{provider}/endpoints/{endpoint}. Read an endpoint
-	GetEndpoint(ctx context.Context, in GetEndpointInput) (*Endpoint, error)
-	// UpdateEndpoint: PATCH /v1/providers/{provider}/endpoints/{endpoint}. Change an endpoint or make it the default
-	UpdateEndpoint(ctx context.Context, in UpdateEndpointInput) (*Endpoint, error)
-	// DeleteEndpoint: DELETE /v1/providers/{provider}/endpoints/{endpoint}. Delete an endpoint
-	DeleteEndpoint(ctx context.Context, in DeleteEndpointInput) (*Endpoint, error)
 	// ListBuiltinRoles: GET /v1/roles. The built-in roles of tenants and of the platform
 	ListBuiltinRoles(ctx context.Context, in ListBuiltinRolesInput) (*BuiltinRoleList, error)
-	// ListTenantCredentials: GET /v1/tenant-credentials/{tenant}. List the credentials of a tenant as a platform administrator (metadata)
-	ListTenantCredentials(ctx context.Context, in ListTenantCredentialsInput) (*CredentialList, error)
-	// GetTenantCredential: GET /v1/tenant-credentials/{tenant}/{credential}. Read the metadata of a credential of a tenant as a platform administrator
-	GetTenantCredential(ctx context.Context, in GetTenantCredentialInput) (*Credential, error)
-	// DisableTenantCredential: POST /v1/tenant-credentials/{tenant}/{credential}/disable. Disable a credential of a tenant as a platform administrator
-	DisableTenantCredential(ctx context.Context, in DisableTenantCredentialInput) (*Credential, error)
-	// RevokeTenantCredential: POST /v1/tenant-credentials/{tenant}/{credential}/revoke. Revoke a credential of a tenant as a platform administrator
-	RevokeTenantCredential(ctx context.Context, in RevokeTenantCredentialInput) (*Credential, error)
 	// ListTenantDeletions: GET /v1/tenant-deletions. List the deletions of tenants, newest request first
 	ListTenantDeletions(ctx context.Context, in ListTenantDeletionsInput) (*TenantDeletionList, error)
 	// ListTenantSupportActions: GET /v1/tenant-support/{tenant}/actions. List the support actions of a tenant as a platform principal
@@ -8427,38 +8359,12 @@ type Server interface {
 	GetTenant(ctx context.Context, in GetTenantInput) (*Tenant, error)
 	// UpdateTenant: PATCH /v1/tenants/{tenant}. Change the name, the display name or the time zone of a tenant
 	UpdateTenant(ctx context.Context, in UpdateTenantInput) (*Tenant, error)
-	// GetActiveCurrency: GET /v1/tenants/{tenant}/active-currency. Read the currency every cost of the tenant is computed in
-	GetActiveCurrency(ctx context.Context, in GetActiveCurrencyInput) (*ActiveCurrency, error)
-	// SetActiveCurrency: PUT /v1/tenants/{tenant}/active-currency. Choose the currency every cost of the tenant is computed in
-	SetActiveCurrency(ctx context.Context, in SetActiveCurrencyInput) (*ActiveCurrency, error)
 	// ListAuditEvents: GET /v1/tenants/{tenant}/audit-events. List the events of the tenant's audit log, newest first
 	ListAuditEvents(ctx context.Context, in ListAuditEventsInput) (*AuditEventList, error)
 	// ExportAuditEvents: GET /v1/tenants/{tenant}/audit-events/export. Export the tenant's audit chain, oldest first, as NDJSON
 	ExportAuditEvents(ctx context.Context, in ExportAuditEventsInput) (*Stream, error)
 	// GetAuditHead: GET /v1/tenants/{tenant}/audit-head. Read the head and the anchor of the tenant's audit chain
 	GetAuditHead(ctx context.Context, in GetAuditHeadInput) (*AuditHead, error)
-	// GetCapability: GET /v1/tenants/{tenant}/capability. Say whether the tenant can call a provider and model now
-	GetCapability(ctx context.Context, in GetCapabilityInput) (*Capability, error)
-	// ListCredentials: GET /v1/tenants/{tenant}/credentials. List the provider credentials of a tenant (metadata)
-	ListCredentials(ctx context.Context, in ListCredentialsInput) (*CredentialList, error)
-	// CreateCredential: POST /v1/tenants/{tenant}/credentials. Register a provider credential
-	CreateCredential(ctx context.Context, in CreateCredentialInput) (*Credential, error)
-	// GetCredential: GET /v1/tenants/{tenant}/credentials/{credential}. Read the metadata of a credential
-	GetCredential(ctx context.Context, in GetCredentialInput) (*Credential, error)
-	// UpdateCredential: PATCH /v1/tenants/{tenant}/credentials/{credential}. Change the label, the description or the known expiry of a credential
-	UpdateCredential(ctx context.Context, in UpdateCredentialInput) (*Credential, error)
-	// DeleteCredential: DELETE /v1/tenants/{tenant}/credentials/{credential}. Delete a credential
-	DeleteCredential(ctx context.Context, in DeleteCredentialInput) (*Credential, error)
-	// DisableCredential: POST /v1/tenants/{tenant}/credentials/{credential}/disable. Disable a credential
-	DisableCredential(ctx context.Context, in DisableCredentialInput) (*Credential, error)
-	// EnableCredential: POST /v1/tenants/{tenant}/credentials/{credential}/enable. Enable a disabled credential
-	EnableCredential(ctx context.Context, in EnableCredentialInput) (*Credential, error)
-	// RevokeCredential: POST /v1/tenants/{tenant}/credentials/{credential}/revoke. Revoke a credential
-	RevokeCredential(ctx context.Context, in RevokeCredentialInput) (*Credential, error)
-	// ReplaceCredentialSecret: PUT /v1/tenants/{tenant}/credentials/{credential}/secret. Replace the secret of a credential
-	ReplaceCredentialSecret(ctx context.Context, in ReplaceCredentialSecretInput) (*Credential, error)
-	// SetDefaultCredential: POST /v1/tenants/{tenant}/credentials/{credential}/set-default. Make a credential the default of its provider
-	SetDefaultCredential(ctx context.Context, in SetDefaultCredentialInput) (*Credential, error)
 	// GetTenantDeletion: GET /v1/tenants/{tenant}/deletion. Read the deletion of a tenant
 	GetTenantDeletion(ctx context.Context, in GetTenantDeletionInput) (*TenantDeletion, error)
 	// RequestTenantDeletion: POST /v1/tenants/{tenant}/deletion. Request the deletion of a tenant
@@ -8491,20 +8397,6 @@ type Server interface {
 	TestEventDestination(ctx context.Context, in TestEventDestinationInput) (*EventDestinationTest, error)
 	// ExportEvents: GET /v1/tenants/{tenant}/events/export. Export the tenant's events after a sequence number, oldest first, as NDJSON
 	ExportEvents(ctx context.Context, in ExportEventsInput) (*Stream, error)
-	// ListLimitEvents: GET /v1/tenants/{tenant}/limit-events. List what the tenant's quotas and budgets recorded, newest first
-	ListLimitEvents(ctx context.Context, in ListLimitEventsInput) (*LimitEventList, error)
-	// ListLimits: GET /v1/tenants/{tenant}/limits. List the limit rules of a tenant
-	ListLimits(ctx context.Context, in ListLimitsInput) (*LimitRuleList, error)
-	// CreateLimit: POST /v1/tenants/{tenant}/limits. Create a limit rule of a tenant
-	CreateLimit(ctx context.Context, in CreateLimitInput) (*LimitRule, error)
-	// GetLimit: GET /v1/tenants/{tenant}/limits/{rule}. Read a limit rule
-	GetLimit(ctx context.Context, in GetLimitInput) (*LimitRule, error)
-	// UpdateLimit: PATCH /v1/tenants/{tenant}/limits/{rule}. Change the value, the enforcement or the thresholds of a limit rule
-	UpdateLimit(ctx context.Context, in UpdateLimitInput) (*LimitRule, error)
-	// DeleteLimit: DELETE /v1/tenants/{tenant}/limits/{rule}. Delete a limit rule
-	DeleteLimit(ctx context.Context, in DeleteLimitInput) (*LimitRule, error)
-	// GetLimitUsage: GET /v1/tenants/{tenant}/limits/{rule}/usage. Read how much of a daily or monthly limit rule is used in its current period
-	GetLimitUsage(ctx context.Context, in GetLimitUsageInput) (*LimitUsage, error)
 	// ListMembers: GET /v1/tenants/{tenant}/members. List the members of a tenant
 	ListMembers(ctx context.Context, in ListMembersInput) (*MemberList, error)
 	// CreateMember: POST /v1/tenants/{tenant}/members. Add a member to a tenant
@@ -8525,34 +8417,8 @@ type Server interface {
 	RevokeMemberSessions(ctx context.Context, in RevokeMemberSessionsInput) (*SessionsRevoked, error)
 	// UnlockMember: POST /v1/tenants/{tenant}/members/{user}/unlock. Unlock the sign-in of a member
 	UnlockMember(ctx context.Context, in UnlockMemberInput) (*Member, error)
-	// GetMetadataKeys: GET /v1/tenants/{tenant}/metadata-keys. Read the caller metadata keys the tenant accepts
-	GetMetadataKeys(ctx context.Context, in GetMetadataKeysInput) (*MetadataKeys, error)
-	// SetMetadataKeys: PUT /v1/tenants/{tenant}/metadata-keys. Accept only the caller metadata keys named
-	SetMetadataKeys(ctx context.Context, in SetMetadataKeysInput) (*MetadataKeys, error)
-	// ClearMetadataKeys: DELETE /v1/tenants/{tenant}/metadata-keys. Accept every caller metadata key again
-	ClearMetadataKeys(ctx context.Context, in ClearMetadataKeysInput) (*MetadataKeys, error)
-	// GetModelRestriction: GET /v1/tenants/{tenant}/model-restriction. Read the model restriction of the tenant
-	GetModelRestriction(ctx context.Context, in GetModelRestrictionInput) (*ModelRestriction, error)
-	// SetModelRestriction: PUT /v1/tenants/{tenant}/model-restriction. Restrict the tenant to the models named
-	SetModelRestriction(ctx context.Context, in SetModelRestrictionInput) (*ModelRestriction, error)
-	// ClearModelRestriction: DELETE /v1/tenants/{tenant}/model-restriction. Remove the model restriction of the tenant
-	ClearModelRestriction(ctx context.Context, in ClearModelRestrictionInput) (*ModelRestriction, error)
-	// ListTenantModels: GET /v1/tenants/{tenant}/models. List the models available to the tenant
-	ListTenantModels(ctx context.Context, in ListTenantModelsInput) (*TenantModelList, error)
 	// ListTenantPlatformIssuers: GET /v1/tenants/{tenant}/platform-issuers. List the platform-level token issuers that list the tenant
 	ListTenantPlatformIssuers(ctx context.Context, in ListTenantPlatformIssuersInput) (*TenantPlatformIssuerList, error)
-	// ListTenantPlatformLimits: GET /v1/tenants/{tenant}/platform-limits. List the ceilings the platform sets for a tenant
-	ListTenantPlatformLimits(ctx context.Context, in ListTenantPlatformLimitsInput) (*TenantPlatformLimitRuleList, error)
-	// ListPriceLists: GET /v1/tenants/{tenant}/price-lists. List the price lists of the tenant, one per currency
-	ListPriceLists(ctx context.Context, in ListPriceListsInput) (*TenantPriceListList, error)
-	// ListPriceListVersions: GET /v1/tenants/{tenant}/prices. List the price versions of the tenant's price lists, newest first
-	ListPriceListVersions(ctx context.Context, in ListPriceListVersionsInput) (*TenantPriceVersionList, error)
-	// CreatePriceListVersion: POST /v1/tenants/{tenant}/prices. Add a price version to one of the tenant's price lists
-	CreatePriceListVersion(ctx context.Context, in CreatePriceListVersionInput) (*TenantPriceVersion, error)
-	// GetPriceListVersion: GET /v1/tenants/{tenant}/prices/{price}. Read a price version of the tenant's price lists
-	GetPriceListVersion(ctx context.Context, in GetPriceListVersionInput) (*TenantPriceVersion, error)
-	// DeletePriceListVersion: DELETE /v1/tenants/{tenant}/prices/{price}. Remove a price version of the tenant's lists that has not started
-	DeletePriceListVersion(ctx context.Context, in DeletePriceListVersionInput) (*TenantPriceVersion, error)
 	// ReactivateTenant: POST /v1/tenants/{tenant}/reactivate. Reactivate a suspended tenant
 	ReactivateTenant(ctx context.Context, in ReactivateTenantInput) (*Tenant, error)
 	// ListRoles: GET /v1/tenants/{tenant}/roles. List the custom roles of a tenant
@@ -8597,10 +8463,6 @@ type Server interface {
 	EndSupportAction(ctx context.Context, in EndSupportActionInput) (*SupportAction, error)
 	// SuspendTenant: POST /v1/tenants/{tenant}/suspend. Suspend a tenant
 	SuspendTenant(ctx context.Context, in SuspendTenantInput) (*Tenant, error)
-	// GetTenantTimeZone: GET /v1/tenants/{tenant}/time-zone. Read the time zone in which the tenant's days and months start
-	GetTenantTimeZone(ctx context.Context, in GetTenantTimeZoneInput) (*TenantTimeZone, error)
-	// SetTenantTimeZone: PUT /v1/tenants/{tenant}/time-zone. Set the time zone in which the tenant's days and months start
-	SetTenantTimeZone(ctx context.Context, in SetTenantTimeZoneInput) (*TenantTimeZone, error)
 	// ListTokenIssuers: GET /v1/tenants/{tenant}/token-issuers. List the trusted token issuers of a tenant
 	ListTokenIssuers(ctx context.Context, in ListTokenIssuersInput) (*TokenIssuerList, error)
 	// CreateTokenIssuer: POST /v1/tenants/{tenant}/token-issuers. Register a trusted token issuer
@@ -8611,12 +8473,6 @@ type Server interface {
 	UpdateTokenIssuer(ctx context.Context, in UpdateTokenIssuerInput) (*TokenIssuer, error)
 	// DeleteTokenIssuer: DELETE /v1/tenants/{tenant}/token-issuers/{issuer}. Delete a trusted token issuer with its subject mappings
 	DeleteTokenIssuer(ctx context.Context, in DeleteTokenIssuerInput) (*TokenIssuer, error)
-	// ListUsageRecords: GET /v1/tenants/{tenant}/usage-records. List the tenant's usage records, newest first
-	ListUsageRecords(ctx context.Context, in ListUsageRecordsInput) (*UsageRecordList, error)
-	// ExportUsageRecords: GET /v1/tenants/{tenant}/usage-records/export. Export the tenant's usage records, oldest first, as NDJSON or CSV
-	ExportUsageRecords(ctx context.Context, in ExportUsageRecordsInput) (*Stream, error)
-	// GetUsageReport: GET /v1/tenants/{tenant}/usage-report. Report the tenant's usage by period, provider, model, caller and key
-	GetUsageReport(ctx context.Context, in GetUsageReportInput) (*UsageReport, error)
 	// ListVirtualKeys: GET /v1/tenants/{tenant}/virtual-keys. List the virtual keys of a tenant
 	ListVirtualKeys(ctx context.Context, in ListVirtualKeysInput) (*VirtualKeyList, error)
 	// CreateVirtualKey: POST /v1/tenants/{tenant}/virtual-keys. Issue a virtual key for a service account
@@ -8645,5208 +8501,5556 @@ type Server interface {
 	UnlockUser(ctx context.Context, in UnlockUserInput) (*User, error)
 }
 
+// LlmGatewayServer is implemented by the handlers of the operations that llm-gateway owns: one method per operation.
+type LlmGatewayServer interface {
+	// ListModels: GET /v1/models. List the models of the catalogue
+	ListModels(ctx context.Context, in ListModelsInput) (*ModelList, error)
+	// CreateModel: POST /v1/models. Add a model
+	CreateModel(ctx context.Context, in CreateModelInput) (*Model, error)
+	// GetModel: GET /v1/models/{model}. Read a model
+	GetModel(ctx context.Context, in GetModelInput) (*Model, error)
+	// UpdateModel: PATCH /v1/models/{model}. Change a model
+	UpdateModel(ctx context.Context, in UpdateModelInput) (*Model, error)
+	// DeleteModel: DELETE /v1/models/{model}. Delete a model that has no price
+	DeleteModel(ctx context.Context, in DeleteModelInput) (*Model, error)
+	// ClearPriceOverride: POST /v1/models/{model}/clear-price-override. Let imports price the model again
+	ClearPriceOverride(ctx context.Context, in ClearPriceOverrideInput) (*Model, error)
+	// ListModelGrants: GET /v1/models/{model}/grants. List the tenants a model is granted to
+	ListModelGrants(ctx context.Context, in ListModelGrantsInput) (*ModelGrantList, error)
+	// GrantModel: PUT /v1/models/{model}/grants/{tenant}. Grant a model to a tenant
+	GrantModel(ctx context.Context, in GrantModelInput) (*ModelGrant, error)
+	// RevokeModelGrant: DELETE /v1/models/{model}/grants/{tenant}. Revoke the grant of a model to a tenant
+	RevokeModelGrant(ctx context.Context, in RevokeModelGrantInput) (*ModelGrant, error)
+	// ListPriceVersions: GET /v1/models/{model}/prices. List the price versions of a model, newest first
+	ListPriceVersions(ctx context.Context, in ListPriceVersionsInput) (*PriceVersionList, error)
+	// CreatePriceOverride: POST /v1/models/{model}/prices. Set an operator price for a model
+	CreatePriceOverride(ctx context.Context, in CreatePriceOverrideInput) (*PriceVersion, error)
+	// DeletePriceVersion: DELETE /v1/models/{model}/prices/{price_version}. Remove a price version that has not started
+	DeletePriceVersion(ctx context.Context, in DeletePriceVersionInput) (*PriceVersion, error)
+	// ListPlatformLimits: GET /v1/platform-limits. List the ceilings the platform sets for tenants
+	ListPlatformLimits(ctx context.Context, in ListPlatformLimitsInput) (*PlatformLimitRuleList, error)
+	// CreatePlatformLimit: POST /v1/platform-limits. Create a ceiling for every tenant or for one
+	CreatePlatformLimit(ctx context.Context, in CreatePlatformLimitInput) (*PlatformLimitRule, error)
+	// GetPlatformLimit: GET /v1/platform-limits/{rule}. Read a platform ceiling
+	GetPlatformLimit(ctx context.Context, in GetPlatformLimitInput) (*PlatformLimitRule, error)
+	// UpdatePlatformLimit: PATCH /v1/platform-limits/{rule}. Change the value, the enforcement or the thresholds of a platform ceiling
+	UpdatePlatformLimit(ctx context.Context, in UpdatePlatformLimitInput) (*PlatformLimitRule, error)
+	// DeletePlatformLimit: DELETE /v1/platform-limits/{rule}. Delete a platform ceiling
+	DeletePlatformLimit(ctx context.Context, in DeletePlatformLimitInput) (*PlatformLimitRule, error)
+	// ListPriceImports: GET /v1/price-imports. List price imports, newest first
+	ListPriceImports(ctx context.Context, in ListPriceImportsInput) (*PriceImportList, error)
+	// RunPriceImport: POST /v1/price-imports. Import prices now
+	RunPriceImport(ctx context.Context, in RunPriceImportInput) (*PriceImport, error)
+	// GetPriceImport: GET /v1/price-imports/{price_import}. Read a price import with its report
+	GetPriceImport(ctx context.Context, in GetPriceImportInput) (*PriceImport, error)
+	// ListProviders: GET /v1/providers. List the providers of the catalogue, by name
+	ListProviders(ctx context.Context, in ListProvidersInput) (*ProviderList, error)
+	// CreateProvider: POST /v1/providers. Add a provider
+	CreateProvider(ctx context.Context, in CreateProviderInput) (*Provider, error)
+	// GetProvider: GET /v1/providers/{provider}. Read a provider
+	GetProvider(ctx context.Context, in GetProviderInput) (*Provider, error)
+	// UpdateProvider: PATCH /v1/providers/{provider}. Change, enable or disable a provider
+	UpdateProvider(ctx context.Context, in UpdateProviderInput) (*Provider, error)
+	// DeleteProvider: DELETE /v1/providers/{provider}. Delete a provider that nothing references
+	DeleteProvider(ctx context.Context, in DeleteProviderInput) (*Provider, error)
+	// ListEndpoints: GET /v1/providers/{provider}/endpoints. List the endpoints of a provider, by name
+	ListEndpoints(ctx context.Context, in ListEndpointsInput) (*EndpointList, error)
+	// CreateEndpoint: POST /v1/providers/{provider}/endpoints. Add an endpoint to a provider
+	CreateEndpoint(ctx context.Context, in CreateEndpointInput) (*Endpoint, error)
+	// GetEndpoint: GET /v1/providers/{provider}/endpoints/{endpoint}. Read an endpoint
+	GetEndpoint(ctx context.Context, in GetEndpointInput) (*Endpoint, error)
+	// UpdateEndpoint: PATCH /v1/providers/{provider}/endpoints/{endpoint}. Change an endpoint or make it the default
+	UpdateEndpoint(ctx context.Context, in UpdateEndpointInput) (*Endpoint, error)
+	// DeleteEndpoint: DELETE /v1/providers/{provider}/endpoints/{endpoint}. Delete an endpoint
+	DeleteEndpoint(ctx context.Context, in DeleteEndpointInput) (*Endpoint, error)
+	// ListTenantCredentials: GET /v1/tenant-credentials/{tenant}. List the credentials of a tenant as a platform administrator (metadata)
+	ListTenantCredentials(ctx context.Context, in ListTenantCredentialsInput) (*CredentialList, error)
+	// GetTenantCredential: GET /v1/tenant-credentials/{tenant}/{credential}. Read the metadata of a credential of a tenant as a platform administrator
+	GetTenantCredential(ctx context.Context, in GetTenantCredentialInput) (*Credential, error)
+	// DisableTenantCredential: POST /v1/tenant-credentials/{tenant}/{credential}/disable. Disable a credential of a tenant as a platform administrator
+	DisableTenantCredential(ctx context.Context, in DisableTenantCredentialInput) (*Credential, error)
+	// RevokeTenantCredential: POST /v1/tenant-credentials/{tenant}/{credential}/revoke. Revoke a credential of a tenant as a platform administrator
+	RevokeTenantCredential(ctx context.Context, in RevokeTenantCredentialInput) (*Credential, error)
+	// GetActiveCurrency: GET /v1/tenants/{tenant}/active-currency. Read the currency every cost of the tenant is computed in
+	GetActiveCurrency(ctx context.Context, in GetActiveCurrencyInput) (*ActiveCurrency, error)
+	// SetActiveCurrency: PUT /v1/tenants/{tenant}/active-currency. Choose the currency every cost of the tenant is computed in
+	SetActiveCurrency(ctx context.Context, in SetActiveCurrencyInput) (*ActiveCurrency, error)
+	// GetCapability: GET /v1/tenants/{tenant}/capability. Say whether the tenant can call a provider and model now
+	GetCapability(ctx context.Context, in GetCapabilityInput) (*Capability, error)
+	// ListCredentials: GET /v1/tenants/{tenant}/credentials. List the provider credentials of a tenant (metadata)
+	ListCredentials(ctx context.Context, in ListCredentialsInput) (*CredentialList, error)
+	// CreateCredential: POST /v1/tenants/{tenant}/credentials. Register a provider credential
+	CreateCredential(ctx context.Context, in CreateCredentialInput) (*Credential, error)
+	// GetCredential: GET /v1/tenants/{tenant}/credentials/{credential}. Read the metadata of a credential
+	GetCredential(ctx context.Context, in GetCredentialInput) (*Credential, error)
+	// UpdateCredential: PATCH /v1/tenants/{tenant}/credentials/{credential}. Change the label, the description or the known expiry of a credential
+	UpdateCredential(ctx context.Context, in UpdateCredentialInput) (*Credential, error)
+	// DeleteCredential: DELETE /v1/tenants/{tenant}/credentials/{credential}. Delete a credential
+	DeleteCredential(ctx context.Context, in DeleteCredentialInput) (*Credential, error)
+	// DisableCredential: POST /v1/tenants/{tenant}/credentials/{credential}/disable. Disable a credential
+	DisableCredential(ctx context.Context, in DisableCredentialInput) (*Credential, error)
+	// EnableCredential: POST /v1/tenants/{tenant}/credentials/{credential}/enable. Enable a disabled credential
+	EnableCredential(ctx context.Context, in EnableCredentialInput) (*Credential, error)
+	// RevokeCredential: POST /v1/tenants/{tenant}/credentials/{credential}/revoke. Revoke a credential
+	RevokeCredential(ctx context.Context, in RevokeCredentialInput) (*Credential, error)
+	// ReplaceCredentialSecret: PUT /v1/tenants/{tenant}/credentials/{credential}/secret. Replace the secret of a credential
+	ReplaceCredentialSecret(ctx context.Context, in ReplaceCredentialSecretInput) (*Credential, error)
+	// SetDefaultCredential: POST /v1/tenants/{tenant}/credentials/{credential}/set-default. Make a credential the default of its provider
+	SetDefaultCredential(ctx context.Context, in SetDefaultCredentialInput) (*Credential, error)
+	// ListLimitEvents: GET /v1/tenants/{tenant}/limit-events. List what the tenant's quotas and budgets recorded, newest first
+	ListLimitEvents(ctx context.Context, in ListLimitEventsInput) (*LimitEventList, error)
+	// ListLimits: GET /v1/tenants/{tenant}/limits. List the limit rules of a tenant
+	ListLimits(ctx context.Context, in ListLimitsInput) (*LimitRuleList, error)
+	// CreateLimit: POST /v1/tenants/{tenant}/limits. Create a limit rule of a tenant
+	CreateLimit(ctx context.Context, in CreateLimitInput) (*LimitRule, error)
+	// GetLimit: GET /v1/tenants/{tenant}/limits/{rule}. Read a limit rule
+	GetLimit(ctx context.Context, in GetLimitInput) (*LimitRule, error)
+	// UpdateLimit: PATCH /v1/tenants/{tenant}/limits/{rule}. Change the value, the enforcement or the thresholds of a limit rule
+	UpdateLimit(ctx context.Context, in UpdateLimitInput) (*LimitRule, error)
+	// DeleteLimit: DELETE /v1/tenants/{tenant}/limits/{rule}. Delete a limit rule
+	DeleteLimit(ctx context.Context, in DeleteLimitInput) (*LimitRule, error)
+	// GetLimitUsage: GET /v1/tenants/{tenant}/limits/{rule}/usage. Read how much of a daily or monthly limit rule is used in its current period
+	GetLimitUsage(ctx context.Context, in GetLimitUsageInput) (*LimitUsage, error)
+	// GetMetadataKeys: GET /v1/tenants/{tenant}/metadata-keys. Read the caller metadata keys the tenant accepts
+	GetMetadataKeys(ctx context.Context, in GetMetadataKeysInput) (*MetadataKeys, error)
+	// SetMetadataKeys: PUT /v1/tenants/{tenant}/metadata-keys. Accept only the caller metadata keys named
+	SetMetadataKeys(ctx context.Context, in SetMetadataKeysInput) (*MetadataKeys, error)
+	// ClearMetadataKeys: DELETE /v1/tenants/{tenant}/metadata-keys. Accept every caller metadata key again
+	ClearMetadataKeys(ctx context.Context, in ClearMetadataKeysInput) (*MetadataKeys, error)
+	// GetModelRestriction: GET /v1/tenants/{tenant}/model-restriction. Read the model restriction of the tenant
+	GetModelRestriction(ctx context.Context, in GetModelRestrictionInput) (*ModelRestriction, error)
+	// SetModelRestriction: PUT /v1/tenants/{tenant}/model-restriction. Restrict the tenant to the models named
+	SetModelRestriction(ctx context.Context, in SetModelRestrictionInput) (*ModelRestriction, error)
+	// ClearModelRestriction: DELETE /v1/tenants/{tenant}/model-restriction. Remove the model restriction of the tenant
+	ClearModelRestriction(ctx context.Context, in ClearModelRestrictionInput) (*ModelRestriction, error)
+	// ListTenantModels: GET /v1/tenants/{tenant}/models. List the models available to the tenant
+	ListTenantModels(ctx context.Context, in ListTenantModelsInput) (*TenantModelList, error)
+	// ListTenantPlatformLimits: GET /v1/tenants/{tenant}/platform-limits. List the ceilings the platform sets for a tenant
+	ListTenantPlatformLimits(ctx context.Context, in ListTenantPlatformLimitsInput) (*TenantPlatformLimitRuleList, error)
+	// ListPriceLists: GET /v1/tenants/{tenant}/price-lists. List the price lists of the tenant, one per currency
+	ListPriceLists(ctx context.Context, in ListPriceListsInput) (*TenantPriceListList, error)
+	// ListPriceListVersions: GET /v1/tenants/{tenant}/prices. List the price versions of the tenant's price lists, newest first
+	ListPriceListVersions(ctx context.Context, in ListPriceListVersionsInput) (*TenantPriceVersionList, error)
+	// CreatePriceListVersion: POST /v1/tenants/{tenant}/prices. Add a price version to one of the tenant's price lists
+	CreatePriceListVersion(ctx context.Context, in CreatePriceListVersionInput) (*TenantPriceVersion, error)
+	// GetPriceListVersion: GET /v1/tenants/{tenant}/prices/{price}. Read a price version of the tenant's price lists
+	GetPriceListVersion(ctx context.Context, in GetPriceListVersionInput) (*TenantPriceVersion, error)
+	// DeletePriceListVersion: DELETE /v1/tenants/{tenant}/prices/{price}. Remove a price version of the tenant's lists that has not started
+	DeletePriceListVersion(ctx context.Context, in DeletePriceListVersionInput) (*TenantPriceVersion, error)
+	// GetTenantTimeZone: GET /v1/tenants/{tenant}/time-zone. Read the time zone in which the tenant's days and months start
+	GetTenantTimeZone(ctx context.Context, in GetTenantTimeZoneInput) (*TenantTimeZone, error)
+	// SetTenantTimeZone: PUT /v1/tenants/{tenant}/time-zone. Set the time zone in which the tenant's days and months start
+	SetTenantTimeZone(ctx context.Context, in SetTenantTimeZoneInput) (*TenantTimeZone, error)
+	// ListUsageRecords: GET /v1/tenants/{tenant}/usage-records. List the tenant's usage records, newest first
+	ListUsageRecords(ctx context.Context, in ListUsageRecordsInput) (*UsageRecordList, error)
+	// ExportUsageRecords: GET /v1/tenants/{tenant}/usage-records/export. Export the tenant's usage records, oldest first, as NDJSON or CSV
+	ExportUsageRecords(ctx context.Context, in ExportUsageRecordsInput) (*Stream, error)
+	// GetUsageReport: GET /v1/tenants/{tenant}/usage-report. Report the tenant's usage by period, provider, model, caller and key
+	GetUsageReport(ctx context.Context, in GetUsageReportInput) (*UsageReport, error)
+}
+
+// Server is implemented by the handlers of the administration API: the servers of every owner.
+type Server interface {
+	KernelServer
+	LlmGatewayServer
+}
+
 // Redirect is the answer of an operation whose only success is a 303 with a Location header.
 type Redirect struct{ Location string }
 
 // NoContent is the answer of an operation whose only success is a 204 with no body.
 type NoContent struct{}
 
-func (h *handler) serve(op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
-	switch op.ID {
-	case "getAuthMethods":
-		var in GetAuthMethodsInput
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.GetAuthMethods(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "completeOidcSignIn":
-		var in CompleteOidcSignInInput
-		q, err := parseQueryLenient(r, "code", "state", "error", "iss")
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		var errs []FieldError
-		if v, ok := q["code"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "code", Message: "must not be empty"})
+// KernelRoutes returns the routes of the operations that kernel owns, over their server.
+func KernelRoutes(s KernelServer) Routes {
+	return Routes{owner: "kernel", fns: map[string]routeFunc{
+		"getAuthMethods": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetAuthMethodsInput
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
 			}
-			in.Code = v
-		}
-		if runeCount(in.Code) > 4096 {
-			errs = append(errs, FieldError{Field: "code", Message: "length must be at most 4096"})
-		}
-		if v, ok := q["state"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "state", Message: "must not be empty"})
-			}
-			in.State = v
-		}
-		if runeCount(in.State) > 4096 {
-			errs = append(errs, FieldError{Field: "state", Message: "length must be at most 4096"})
-		}
-		if v, ok := q["error"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "error", Message: "must not be empty"})
-			}
-			in.Error = v
-		}
-		if runeCount(in.Error) > 4096 {
-			errs = append(errs, FieldError{Field: "error", Message: "length must be at most 4096"})
-		}
-		if v, ok := q["iss"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "iss", Message: "must not be empty"})
-			}
-			in.Iss = v
-		}
-		if runeCount(in.Iss) > 4096 {
-			errs = append(errs, FieldError{Field: "iss", Message: "length must be at most 4096"})
-		}
-		if len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.CompleteOidcSignIn(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeRedirect(w, out)
-	case "startOidcSignIn":
-		var in StartOidcSignInInput
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.StartOidcSignIn(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeRedirect(w, out)
-	case "changePassword":
-		var in ChangePasswordInput
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredPasswordChange, nestedPasswordChange, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ChangePassword(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "listOwnSessions":
-		var in ListOwnSessionsInput
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.ListOwnSessions(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "deleteOwnSession":
-		var in DeleteOwnSessionInput
-		in.Session = params["session"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.DeleteOwnSession(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "signIn":
-		var in SignInInput
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredSignInRequest, nestedSignInRequest, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.SignIn(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "signOut":
-		var in SignOutInput
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.SignOut(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "listKEKVersions":
-		var in ListKEKVersionsInput
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.ListKEKVersions(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "getMe":
-		var in GetMeInput
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.GetMe(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "listModels":
-		var in ListModelsInput
-		q, err := parseQuery(r, "limit", "cursor", "sort", "provider", "name", "status", "availability")
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		var errs []FieldError
-		in.Limit = 50
-		if v, ok := q["limit"]; ok {
-			n, err := strconv.Atoi(v)
+			out, err := s.GetAuthMethods(r.Context(), in)
 			if err != nil {
-				errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
-			} else {
-				in.Limit = n
+				h.fail(w, r, op, err)
+				return
 			}
-		}
-		if in.Limit < 1 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
-		}
-		if in.Limit > 200 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
-		}
-		if v, ok := q["cursor"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
-			}
-			in.Cursor = v
-		}
-		if in.Cursor != "" && runeCount(in.Cursor) < 1 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
-		}
-		if runeCount(in.Cursor) > 512 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
-		}
-		in.Sort = Sort("created_at")
-		if v, ok := q["sort"]; ok {
-			in.Sort = Sort(v)
-		}
-		if in.Sort != "" && !in.Sort.Valid() {
-			errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at"})
-		}
-		if v, ok := q["provider"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "provider", Message: "must not be empty"})
-			}
-			in.Provider = v
-		}
-		if in.Provider != "" && !re3.MatchString(in.Provider) {
-			errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
-		}
-		if v, ok := q["name"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "name", Message: "must not be empty"})
-			}
-			in.Name = v
-		}
-		if in.Name != "" && !re5.MatchString(in.Name) {
-			errs = append(errs, FieldError{Field: "name", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
-		}
-		if v, ok := q["status"]; ok {
-			in.Status = ModelStatus(v)
-		}
-		if in.Status != "" && !in.Status.Valid() {
-			errs = append(errs, FieldError{Field: "status", Message: "must be one of active, deprecated, retired"})
-		}
-		if v, ok := q["availability"]; ok {
-			in.Availability = ModelAvailability(v)
-		}
-		if in.Availability != "" && !in.Availability.Valid() {
-			errs = append(errs, FieldError{Field: "availability", Message: "must be one of all, selected"})
-		}
-		if len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ListModels(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "createModel":
-		var in CreateModelInput
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		in.IdempotencyKey = r.Header.Get("Idempotency-Key")
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredModelCreate, nestedModelCreate, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.CreateModel(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 201, out)
-	case "getModel":
-		var in GetModelInput
-		in.Model = params["model"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.GetModel(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "updateModel":
-		var in UpdateModelInput
-		in.Model = params["model"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredModelUpdate, nestedModelUpdate, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.UpdateModel(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "deleteModel":
-		var in DeleteModelInput
-		in.Model = params["model"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.DeleteModel(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "clearPriceOverride":
-		var in ClearPriceOverrideInput
-		in.Model = params["model"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredReason, nestedReason, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ClearPriceOverride(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "listModelGrants":
-		var in ListModelGrantsInput
-		in.Model = params["model"]
-		q, err := parseQuery(r, "limit", "cursor")
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		var errs []FieldError
-		in.Limit = 50
-		if v, ok := q["limit"]; ok {
-			n, err := strconv.Atoi(v)
+			writeJSON(w, 200, out)
+		},
+		"completeOidcSignIn": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in CompleteOidcSignInInput
+			q, err := parseQueryLenient(r, "code", "state", "error", "iss")
 			if err != nil {
-				errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
-			} else {
-				in.Limit = n
+				h.fail(w, r, op, err)
+				return
 			}
-		}
-		if in.Limit < 1 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
-		}
-		if in.Limit > 200 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
-		}
-		if v, ok := q["cursor"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+			var errs []FieldError
+			if v, ok := q["code"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "code", Message: "must not be empty"})
+				}
+				in.Code = v
 			}
-			in.Cursor = v
-		}
-		if in.Cursor != "" && runeCount(in.Cursor) < 1 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
-		}
-		if runeCount(in.Cursor) > 512 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
-		}
-		if len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ListModelGrants(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "grantModel":
-		var in GrantModelInput
-		in.Model = params["model"]
-		in.Tenant = params["tenant"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.GrantModel(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "revokeModelGrant":
-		var in RevokeModelGrantInput
-		in.Model = params["model"]
-		in.Tenant = params["tenant"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.RevokeModelGrant(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "listPriceVersions":
-		var in ListPriceVersionsInput
-		in.Model = params["model"]
-		q, err := parseQuery(r, "limit", "cursor", "at")
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		var errs []FieldError
-		in.Limit = 50
-		if v, ok := q["limit"]; ok {
-			n, err := strconv.Atoi(v)
+			if runeCount(in.Code) > 4096 {
+				errs = append(errs, FieldError{Field: "code", Message: "length must be at most 4096"})
+			}
+			if v, ok := q["state"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "state", Message: "must not be empty"})
+				}
+				in.State = v
+			}
+			if runeCount(in.State) > 4096 {
+				errs = append(errs, FieldError{Field: "state", Message: "length must be at most 4096"})
+			}
+			if v, ok := q["error"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "error", Message: "must not be empty"})
+				}
+				in.Error = v
+			}
+			if runeCount(in.Error) > 4096 {
+				errs = append(errs, FieldError{Field: "error", Message: "length must be at most 4096"})
+			}
+			if v, ok := q["iss"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "iss", Message: "must not be empty"})
+				}
+				in.Iss = v
+			}
+			if runeCount(in.Iss) > 4096 {
+				errs = append(errs, FieldError{Field: "iss", Message: "length must be at most 4096"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.CompleteOidcSignIn(r.Context(), in)
 			if err != nil {
-				errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
-			} else {
-				in.Limit = n
+				h.fail(w, r, op, err)
+				return
 			}
-		}
-		if in.Limit < 1 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
-		}
-		if in.Limit > 200 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
-		}
-		if v, ok := q["cursor"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+			writeRedirect(w, out)
+		},
+		"startOidcSignIn": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in StartOidcSignInInput
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
 			}
-			in.Cursor = v
-		}
-		if in.Cursor != "" && runeCount(in.Cursor) < 1 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
-		}
-		if runeCount(in.Cursor) > 512 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
-		}
-		if v, ok := q["at"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "at", Message: "must not be empty"})
-			}
-			in.At = v
-		}
-		if in.At != "" && runeCount(in.At) < 1 {
-			errs = append(errs, FieldError{Field: "at", Message: "length must be at least 1"})
-		}
-		if runeCount(in.At) > 64 {
-			errs = append(errs, FieldError{Field: "at", Message: "length must be at most 64"})
-		}
-		if len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ListPriceVersions(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "createPriceOverride":
-		var in CreatePriceOverrideInput
-		in.Model = params["model"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		in.IdempotencyKey = r.Header.Get("Idempotency-Key")
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredPriceOverride, nestedPriceOverride, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.CreatePriceOverride(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 201, out)
-	case "deletePriceVersion":
-		var in DeletePriceVersionInput
-		in.Model = params["model"]
-		in.PriceVersion = params["price_version"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.DeletePriceVersion(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "listPermissions":
-		var in ListPermissionsInput
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.ListPermissions(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "listPlatformAuditEvents":
-		var in ListPlatformAuditEventsInput
-		q, err := parseQuery(r, "limit", "cursor", "from", "to", "action", "resource_type", "resource_id", "actor_type", "actor_id", "outcome", "request_id")
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		var errs []FieldError
-		in.Limit = 50
-		if v, ok := q["limit"]; ok {
-			n, err := strconv.Atoi(v)
+			out, err := s.StartOidcSignIn(r.Context(), in)
 			if err != nil {
-				errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
-			} else {
-				in.Limit = n
+				h.fail(w, r, op, err)
+				return
 			}
-		}
-		if in.Limit < 1 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
-		}
-		if in.Limit > 200 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
-		}
-		if v, ok := q["cursor"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+			writeRedirect(w, out)
+		},
+		"changePassword": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ChangePasswordInput
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
 			}
-			in.Cursor = v
-		}
-		if in.Cursor != "" && runeCount(in.Cursor) < 1 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
-		}
-		if runeCount(in.Cursor) > 512 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
-		}
-		if v, ok := q["from"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "from", Message: "must not be empty"})
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredPasswordChange, nestedPasswordChange, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
 			}
-			in.From = v
-		}
-		if in.From != "" && runeCount(in.From) < 1 {
-			errs = append(errs, FieldError{Field: "from", Message: "length must be at least 1"})
-		}
-		if runeCount(in.From) > 64 {
-			errs = append(errs, FieldError{Field: "from", Message: "length must be at most 64"})
-		}
-		if v, ok := q["to"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "to", Message: "must not be empty"})
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
 			}
-			in.To = v
-		}
-		if in.To != "" && runeCount(in.To) < 1 {
-			errs = append(errs, FieldError{Field: "to", Message: "length must be at least 1"})
-		}
-		if runeCount(in.To) > 64 {
-			errs = append(errs, FieldError{Field: "to", Message: "length must be at most 64"})
-		}
-		if v, ok := q["action"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "action", Message: "must not be empty"})
-			}
-			in.Action = v
-		}
-		if in.Action != "" && !re29.MatchString(in.Action) {
-			errs = append(errs, FieldError{Field: "action", Message: "must match ^[a-z_]+\\.([a-z_]+)?$"})
-		}
-		if v, ok := q["resource_type"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "resource_type", Message: "must not be empty"})
-			}
-			in.ResourceType = v
-		}
-		if in.ResourceType != "" && !re30.MatchString(in.ResourceType) {
-			errs = append(errs, FieldError{Field: "resource_type", Message: "must match ^[a-z_]{1,64}$"})
-		}
-		if v, ok := q["resource_id"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "resource_id", Message: "must not be empty"})
-			}
-			in.ResourceID = v
-		}
-		if in.ResourceID != "" && runeCount(in.ResourceID) < 1 {
-			errs = append(errs, FieldError{Field: "resource_id", Message: "length must be at least 1"})
-		}
-		if runeCount(in.ResourceID) > 128 {
-			errs = append(errs, FieldError{Field: "resource_id", Message: "length must be at most 128"})
-		}
-		if v, ok := q["actor_type"]; ok {
-			in.ActorType = AuditActorType(v)
-		}
-		if in.ActorType != "" && !in.ActorType.Valid() {
-			errs = append(errs, FieldError{Field: "actor_type", Message: "must be one of platform, service_account, user, anonymous, host"})
-		}
-		if v, ok := q["actor_id"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "actor_id", Message: "must not be empty"})
-			}
-			in.ActorID = v
-		}
-		if in.ActorID != "" && !re31.MatchString(in.ActorID) {
-			errs = append(errs, FieldError{Field: "actor_id", Message: "must match ^[A-Za-z0-9_-]{1,64}$"})
-		}
-		if v, ok := q["outcome"]; ok {
-			in.Outcome = AuditOutcome(v)
-		}
-		if in.Outcome != "" && !in.Outcome.Valid() {
-			errs = append(errs, FieldError{Field: "outcome", Message: "must be one of success, failure"})
-		}
-		if v, ok := q["request_id"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "request_id", Message: "must not be empty"})
-			}
-			in.RequestID = v
-		}
-		if in.RequestID != "" && !re32.MatchString(in.RequestID) {
-			errs = append(errs, FieldError{Field: "request_id", Message: "must match ^[0-9a-f]{32}$"})
-		}
-		if len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ListPlatformAuditEvents(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "exportPlatformAuditEvents":
-		var in ExportPlatformAuditEventsInput
-		q, err := parseQuery(r, "from_seq", "to_seq")
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		var errs []FieldError
-		if v, ok := q["from_seq"]; ok {
-			n, err := strconv.Atoi(v)
+			out, err := s.ChangePassword(r.Context(), in)
 			if err != nil {
-				errs = append(errs, FieldError{Field: "from_seq", Message: "must be an integer"})
-			} else {
-				in.FromSeq = n
+				h.fail(w, r, op, err)
+				return
 			}
-			if err == nil && in.FromSeq < 1 {
-				errs = append(errs, FieldError{Field: "from_seq", Message: "must be at least 1"})
+			writeJSON(w, 200, out)
+		},
+		"listOwnSessions": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListOwnSessionsInput
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
 			}
-		}
-		if v, ok := q["to_seq"]; ok {
-			n, err := strconv.Atoi(v)
+			out, err := s.ListOwnSessions(r.Context(), in)
 			if err != nil {
-				errs = append(errs, FieldError{Field: "to_seq", Message: "must be an integer"})
-			} else {
-				in.ToSeq = n
+				h.fail(w, r, op, err)
+				return
 			}
-			if err == nil && in.ToSeq < 1 {
-				errs = append(errs, FieldError{Field: "to_seq", Message: "must be at least 1"})
+			writeJSON(w, 200, out)
+		},
+		"deleteOwnSession": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in DeleteOwnSessionInput
+			in.Session = params["session"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
 			}
-		}
-		if len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ExportPlatformAuditEvents(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		h.writeStream(w, r, op, out)
-	case "getPlatformAuditHead":
-		var in GetPlatformAuditHeadInput
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.GetPlatformAuditHead(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "exportPlatformEvents":
-		var in ExportPlatformEventsInput
-		q, ql, err := parseQueryLists(r, []string{"type"}, "after", "limit")
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		_ = q
-		var errs []FieldError
-		in.After = 0
-		if v, ok := q["after"]; ok {
-			n, err := strconv.Atoi(v)
+			out, err := s.DeleteOwnSession(r.Context(), in)
 			if err != nil {
-				errs = append(errs, FieldError{Field: "after", Message: "must be an integer"})
-			} else {
-				in.After = n
+				h.fail(w, r, op, err)
+				return
 			}
-		}
-		if in.After < 0 {
-			errs = append(errs, FieldError{Field: "after", Message: "must be at least 0"})
-		}
-		in.Limit = 1000
-		if v, ok := q["limit"]; ok {
-			n, err := strconv.Atoi(v)
+			writeJSON(w, 200, out)
+		},
+		"signIn": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in SignInInput
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredSignInRequest, nestedSignInRequest, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.SignIn(r.Context(), in)
 			if err != nil {
-				errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
-			} else {
-				in.Limit = n
+				h.fail(w, r, op, err)
+				return
 			}
-		}
-		if in.Limit < 1 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
-		}
-		if in.Limit > 10000 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at most 10000"})
-		}
-		for _, v := range ql["type"] {
-			in.Type = append(in.Type, PlatformEventType(v))
-			if !PlatformEventType(v).Valid() {
-				errs = append(errs, FieldError{Field: "type", Message: "must be one of io.pandokos.tenant.deletion_requested.v1, io.pandokos.tenant.deletion_cancelled.v1, io.pandokos.tenant.deleted.v1, io.pandokos.kek.version_activated.v1, io.pandokos.kek.version_retired.v1"})
+			writeJSON(w, 200, out)
+		},
+		"signOut": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in SignOutInput
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
 			}
-		}
-		if len(in.Type) > 16 {
-			errs = append(errs, FieldError{Field: "type", Message: "must have at most 16 items"})
-		}
-		if !unique(in.Type) {
-			errs = append(errs, FieldError{Field: "type", Message: "must not repeat an item"})
-		}
-		if len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ExportPlatformEvents(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		h.writeStream(w, r, op, out)
-	case "listPlatformIssuers":
-		var in ListPlatformIssuersInput
-		q, err := parseQuery(r, "limit", "cursor", "sort", "name", "enabled")
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		var errs []FieldError
-		in.Limit = 50
-		if v, ok := q["limit"]; ok {
-			n, err := strconv.Atoi(v)
+			out, err := s.SignOut(r.Context(), in)
 			if err != nil {
-				errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
-			} else {
-				in.Limit = n
+				h.fail(w, r, op, err)
+				return
 			}
-		}
-		if in.Limit < 1 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
-		}
-		if in.Limit > 200 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
-		}
-		if v, ok := q["cursor"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+			writeJSON(w, 200, out)
+		},
+		"listKEKVersions": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListKEKVersionsInput
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
 			}
-			in.Cursor = v
-		}
-		if in.Cursor != "" && runeCount(in.Cursor) < 1 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
-		}
-		if runeCount(in.Cursor) > 512 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
-		}
-		in.Sort = NamedSort("created_at")
-		if v, ok := q["sort"]; ok {
-			in.Sort = NamedSort(v)
-		}
-		if in.Sort != "" && !in.Sort.Valid() {
-			errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at, name, -name"})
-		}
-		if v, ok := q["name"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "name", Message: "must not be empty"})
-			}
-			in.Name = v
-		}
-		if in.Name != "" && !re9.MatchString(in.Name) {
-			errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
-		}
-		if v, ok := q["enabled"]; ok {
-			in.Enabled = EnabledFilter(v)
-		}
-		if in.Enabled != "" && !in.Enabled.Valid() {
-			errs = append(errs, FieldError{Field: "enabled", Message: "must be one of true, false"})
-		}
-		if len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ListPlatformIssuers(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "createPlatformIssuer":
-		var in CreatePlatformIssuerInput
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		in.IdempotencyKey = r.Header.Get("Idempotency-Key")
-		in.Body.Enabled = true
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredPlatformIssuerCreate, nestedPlatformIssuerCreate, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.CreatePlatformIssuer(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 201, out)
-	case "getPlatformIssuer":
-		var in GetPlatformIssuerInput
-		in.Issuer = params["issuer"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.GetPlatformIssuer(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "updatePlatformIssuer":
-		var in UpdatePlatformIssuerInput
-		in.Issuer = params["issuer"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredPlatformIssuerUpdate, nestedPlatformIssuerUpdate, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.UpdatePlatformIssuer(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "deletePlatformIssuer":
-		var in DeletePlatformIssuerInput
-		in.Issuer = params["issuer"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.DeletePlatformIssuer(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "listPlatformIssuerTenants":
-		var in ListPlatformIssuerTenantsInput
-		in.Issuer = params["issuer"]
-		q, err := parseQuery(r, "limit", "cursor", "sort")
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		var errs []FieldError
-		in.Limit = 50
-		if v, ok := q["limit"]; ok {
-			n, err := strconv.Atoi(v)
+			out, err := s.ListKEKVersions(r.Context(), in)
 			if err != nil {
-				errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
-			} else {
-				in.Limit = n
+				h.fail(w, r, op, err)
+				return
 			}
-		}
-		if in.Limit < 1 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
-		}
-		if in.Limit > 200 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
-		}
-		if v, ok := q["cursor"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+			writeJSON(w, 200, out)
+		},
+		"getMe": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetMeInput
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
 			}
-			in.Cursor = v
-		}
-		if in.Cursor != "" && runeCount(in.Cursor) < 1 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
-		}
-		if runeCount(in.Cursor) > 512 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
-		}
-		in.Sort = Sort("created_at")
-		if v, ok := q["sort"]; ok {
-			in.Sort = Sort(v)
-		}
-		if in.Sort != "" && !in.Sort.Valid() {
-			errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at"})
-		}
-		if len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ListPlatformIssuerTenants(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "putPlatformIssuerTenant":
-		var in PutPlatformIssuerTenantInput
-		in.Issuer = params["issuer"]
-		in.Tenant = params["tenant"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredPlatformIssuerTenantPut, nestedPlatformIssuerTenantPut, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.PutPlatformIssuerTenant(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "deletePlatformIssuerTenant":
-		var in DeletePlatformIssuerTenantInput
-		in.Issuer = params["issuer"]
-		in.Tenant = params["tenant"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.DeletePlatformIssuerTenant(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "listPlatformKeys":
-		var in ListPlatformKeysInput
-		q, err := parseQuery(r, "limit", "cursor", "sort", "state")
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		var errs []FieldError
-		in.Limit = 50
-		if v, ok := q["limit"]; ok {
-			n, err := strconv.Atoi(v)
+			out, err := s.GetMe(r.Context(), in)
 			if err != nil {
-				errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
-			} else {
-				in.Limit = n
+				h.fail(w, r, op, err)
+				return
 			}
-		}
-		if in.Limit < 1 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
-		}
-		if in.Limit > 200 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
-		}
-		if v, ok := q["cursor"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+			writeJSON(w, 200, out)
+		},
+		"listPermissions": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListPermissionsInput
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
 			}
-			in.Cursor = v
-		}
-		if in.Cursor != "" && runeCount(in.Cursor) < 1 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
-		}
-		if runeCount(in.Cursor) > 512 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
-		}
-		in.Sort = Sort("created_at")
-		if v, ok := q["sort"]; ok {
-			in.Sort = Sort(v)
-		}
-		if in.Sort != "" && !in.Sort.Valid() {
-			errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at"})
-		}
-		if v, ok := q["state"]; ok {
-			in.State = KeyState(v)
-		}
-		if in.State != "" && !in.State.Valid() {
-			errs = append(errs, FieldError{Field: "state", Message: "must be one of active, expired, revoked"})
-		}
-		if len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ListPlatformKeys(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "createPlatformKey":
-		var in CreatePlatformKeyInput
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		in.IdempotencyKey = r.Header.Get("Idempotency-Key")
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredPlatformKeyCreate, nestedPlatformKeyCreate, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.CreatePlatformKey(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 201, out)
-	case "getPlatformKey":
-		var in GetPlatformKeyInput
-		in.Key = params["key"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.GetPlatformKey(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "revokePlatformKey":
-		var in RevokePlatformKeyInput
-		in.Key = params["key"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredReason, nestedReason, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.RevokePlatformKey(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "listPlatformLimits":
-		var in ListPlatformLimitsInput
-		q, err := parseQuery(r, "limit", "cursor", "sort", "applies_to", "metric")
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		var errs []FieldError
-		in.Limit = 50
-		if v, ok := q["limit"]; ok {
-			n, err := strconv.Atoi(v)
+			out, err := s.ListPermissions(r.Context(), in)
 			if err != nil {
-				errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
-			} else {
-				in.Limit = n
+				h.fail(w, r, op, err)
+				return
 			}
-		}
-		if in.Limit < 1 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
-		}
-		if in.Limit > 200 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
-		}
-		if v, ok := q["cursor"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
-			}
-			in.Cursor = v
-		}
-		if in.Cursor != "" && runeCount(in.Cursor) < 1 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
-		}
-		if runeCount(in.Cursor) > 512 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
-		}
-		in.Sort = Sort("created_at")
-		if v, ok := q["sort"]; ok {
-			in.Sort = Sort(v)
-		}
-		if in.Sort != "" && !in.Sort.Valid() {
-			errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at"})
-		}
-		if v, ok := q["applies_to"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "applies_to", Message: "must not be empty"})
-			}
-			in.AppliesTo = v
-		}
-		if in.AppliesTo != "" && runeCount(in.AppliesTo) < 1 {
-			errs = append(errs, FieldError{Field: "applies_to", Message: "length must be at least 1"})
-		}
-		if runeCount(in.AppliesTo) > 36 {
-			errs = append(errs, FieldError{Field: "applies_to", Message: "length must be at most 36"})
-		}
-		if v, ok := q["metric"]; ok {
-			in.Metric = LimitMetric(v)
-		}
-		if in.Metric != "" && !in.Metric.Valid() {
-			errs = append(errs, FieldError{Field: "metric", Message: "must be one of concurrent_requests, requests_per_minute, tokens_per_minute, requests_per_day, requests_per_month, tokens_per_day, tokens_per_month, cost_per_day, cost_per_month"})
-		}
-		if len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ListPlatformLimits(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "createPlatformLimit":
-		var in CreatePlatformLimitInput
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		in.IdempotencyKey = r.Header.Get("Idempotency-Key")
-		in.Body.Enforce = true
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredPlatformLimitRuleCreate, nestedPlatformLimitRuleCreate, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.CreatePlatformLimit(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 201, out)
-	case "getPlatformLimit":
-		var in GetPlatformLimitInput
-		in.Rule = params["rule"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.GetPlatformLimit(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "updatePlatformLimit":
-		var in UpdatePlatformLimitInput
-		in.Rule = params["rule"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredLimitRuleUpdate, nestedLimitRuleUpdate, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.UpdatePlatformLimit(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "deletePlatformLimit":
-		var in DeletePlatformLimitInput
-		in.Rule = params["rule"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.DeletePlatformLimit(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "listPriceImports":
-		var in ListPriceImportsInput
-		q, err := parseQuery(r, "limit", "cursor")
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		var errs []FieldError
-		in.Limit = 50
-		if v, ok := q["limit"]; ok {
-			n, err := strconv.Atoi(v)
+			writeJSON(w, 200, out)
+		},
+		"listPlatformAuditEvents": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListPlatformAuditEventsInput
+			q, err := parseQuery(r, "limit", "cursor", "from", "to", "action", "resource_type", "resource_id", "actor_type", "actor_id", "outcome", "request_id")
 			if err != nil {
-				errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
-			} else {
-				in.Limit = n
+				h.fail(w, r, op, err)
+				return
 			}
-		}
-		if in.Limit < 1 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
-		}
-		if in.Limit > 200 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
-		}
-		if v, ok := q["cursor"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
 			}
-			in.Cursor = v
-		}
-		if in.Cursor != "" && runeCount(in.Cursor) < 1 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
-		}
-		if runeCount(in.Cursor) > 512 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
-		}
-		if len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ListPriceImports(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "runPriceImport":
-		var in RunPriceImportInput
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		in.IdempotencyKey = r.Header.Get("Idempotency-Key")
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredPriceImportRun, nestedPriceImportRun, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.RunPriceImport(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 201, out)
-	case "getPriceImport":
-		var in GetPriceImportInput
-		in.PriceImport = params["price_import"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.GetPriceImport(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "listProviders":
-		var in ListProvidersInput
-		q, err := parseQuery(r, "limit", "cursor")
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		var errs []FieldError
-		in.Limit = 50
-		if v, ok := q["limit"]; ok {
-			n, err := strconv.Atoi(v)
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			if v, ok := q["from"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "from", Message: "must not be empty"})
+				}
+				in.From = v
+			}
+			if in.From != "" && runeCount(in.From) < 1 {
+				errs = append(errs, FieldError{Field: "from", Message: "length must be at least 1"})
+			}
+			if runeCount(in.From) > 64 {
+				errs = append(errs, FieldError{Field: "from", Message: "length must be at most 64"})
+			}
+			if v, ok := q["to"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "to", Message: "must not be empty"})
+				}
+				in.To = v
+			}
+			if in.To != "" && runeCount(in.To) < 1 {
+				errs = append(errs, FieldError{Field: "to", Message: "length must be at least 1"})
+			}
+			if runeCount(in.To) > 64 {
+				errs = append(errs, FieldError{Field: "to", Message: "length must be at most 64"})
+			}
+			if v, ok := q["action"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "action", Message: "must not be empty"})
+				}
+				in.Action = v
+			}
+			if in.Action != "" && !re29.MatchString(in.Action) {
+				errs = append(errs, FieldError{Field: "action", Message: "must match ^[a-z_]+\\.([a-z_]+)?$"})
+			}
+			if v, ok := q["resource_type"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "resource_type", Message: "must not be empty"})
+				}
+				in.ResourceType = v
+			}
+			if in.ResourceType != "" && !re30.MatchString(in.ResourceType) {
+				errs = append(errs, FieldError{Field: "resource_type", Message: "must match ^[a-z_]{1,64}$"})
+			}
+			if v, ok := q["resource_id"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "resource_id", Message: "must not be empty"})
+				}
+				in.ResourceID = v
+			}
+			if in.ResourceID != "" && runeCount(in.ResourceID) < 1 {
+				errs = append(errs, FieldError{Field: "resource_id", Message: "length must be at least 1"})
+			}
+			if runeCount(in.ResourceID) > 128 {
+				errs = append(errs, FieldError{Field: "resource_id", Message: "length must be at most 128"})
+			}
+			if v, ok := q["actor_type"]; ok {
+				in.ActorType = AuditActorType(v)
+			}
+			if in.ActorType != "" && !in.ActorType.Valid() {
+				errs = append(errs, FieldError{Field: "actor_type", Message: "must be one of platform, service_account, user, anonymous, host"})
+			}
+			if v, ok := q["actor_id"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "actor_id", Message: "must not be empty"})
+				}
+				in.ActorID = v
+			}
+			if in.ActorID != "" && !re31.MatchString(in.ActorID) {
+				errs = append(errs, FieldError{Field: "actor_id", Message: "must match ^[A-Za-z0-9_-]{1,64}$"})
+			}
+			if v, ok := q["outcome"]; ok {
+				in.Outcome = AuditOutcome(v)
+			}
+			if in.Outcome != "" && !in.Outcome.Valid() {
+				errs = append(errs, FieldError{Field: "outcome", Message: "must be one of success, failure"})
+			}
+			if v, ok := q["request_id"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "request_id", Message: "must not be empty"})
+				}
+				in.RequestID = v
+			}
+			if in.RequestID != "" && !re32.MatchString(in.RequestID) {
+				errs = append(errs, FieldError{Field: "request_id", Message: "must match ^[0-9a-f]{32}$"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListPlatformAuditEvents(r.Context(), in)
 			if err != nil {
-				errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
-			} else {
-				in.Limit = n
+				h.fail(w, r, op, err)
+				return
 			}
-		}
-		if in.Limit < 1 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
-		}
-		if in.Limit > 200 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
-		}
-		if v, ok := q["cursor"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
-			}
-			in.Cursor = v
-		}
-		if in.Cursor != "" && runeCount(in.Cursor) < 1 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
-		}
-		if runeCount(in.Cursor) > 512 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
-		}
-		if len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ListProviders(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "createProvider":
-		var in CreateProviderInput
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		in.IdempotencyKey = r.Header.Get("Idempotency-Key")
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredProviderCreate, nestedProviderCreate, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.CreateProvider(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 201, out)
-	case "getProvider":
-		var in GetProviderInput
-		in.Provider = params["provider"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.GetProvider(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "updateProvider":
-		var in UpdateProviderInput
-		in.Provider = params["provider"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredProviderUpdate, nestedProviderUpdate, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.UpdateProvider(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "deleteProvider":
-		var in DeleteProviderInput
-		in.Provider = params["provider"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.DeleteProvider(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "listEndpoints":
-		var in ListEndpointsInput
-		in.Provider = params["provider"]
-		q, err := parseQuery(r, "limit", "cursor")
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		var errs []FieldError
-		in.Limit = 50
-		if v, ok := q["limit"]; ok {
-			n, err := strconv.Atoi(v)
+			writeJSON(w, 200, out)
+		},
+		"exportPlatformAuditEvents": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ExportPlatformAuditEventsInput
+			q, err := parseQuery(r, "from_seq", "to_seq")
 			if err != nil {
-				errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
-			} else {
-				in.Limit = n
+				h.fail(w, r, op, err)
+				return
 			}
-		}
-		if in.Limit < 1 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
-		}
-		if in.Limit > 200 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
-		}
-		if v, ok := q["cursor"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+			var errs []FieldError
+			if v, ok := q["from_seq"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "from_seq", Message: "must be an integer"})
+				} else {
+					in.FromSeq = n
+				}
+				if err == nil && in.FromSeq < 1 {
+					errs = append(errs, FieldError{Field: "from_seq", Message: "must be at least 1"})
+				}
 			}
-			in.Cursor = v
-		}
-		if in.Cursor != "" && runeCount(in.Cursor) < 1 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
-		}
-		if runeCount(in.Cursor) > 512 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
-		}
-		if len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ListEndpoints(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "createEndpoint":
-		var in CreateEndpointInput
-		in.Provider = params["provider"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		in.IdempotencyKey = r.Header.Get("Idempotency-Key")
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredEndpointCreate, nestedEndpointCreate, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.CreateEndpoint(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 201, out)
-	case "getEndpoint":
-		var in GetEndpointInput
-		in.Provider = params["provider"]
-		in.Endpoint = params["endpoint"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.GetEndpoint(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "updateEndpoint":
-		var in UpdateEndpointInput
-		in.Provider = params["provider"]
-		in.Endpoint = params["endpoint"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredEndpointUpdate, nestedEndpointUpdate, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.UpdateEndpoint(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "deleteEndpoint":
-		var in DeleteEndpointInput
-		in.Provider = params["provider"]
-		in.Endpoint = params["endpoint"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.DeleteEndpoint(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "listBuiltinRoles":
-		var in ListBuiltinRolesInput
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.ListBuiltinRoles(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "listTenantCredentials":
-		var in ListTenantCredentialsInput
-		in.Tenant = params["tenant"]
-		q, err := parseQuery(r, "limit", "cursor", "sort", "state", "provider")
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		var errs []FieldError
-		in.Limit = 50
-		if v, ok := q["limit"]; ok {
-			n, err := strconv.Atoi(v)
+			if v, ok := q["to_seq"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "to_seq", Message: "must be an integer"})
+				} else {
+					in.ToSeq = n
+				}
+				if err == nil && in.ToSeq < 1 {
+					errs = append(errs, FieldError{Field: "to_seq", Message: "must be at least 1"})
+				}
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ExportPlatformAuditEvents(r.Context(), in)
 			if err != nil {
-				errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
-			} else {
-				in.Limit = n
+				h.fail(w, r, op, err)
+				return
 			}
-		}
-		if in.Limit < 1 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
-		}
-		if in.Limit > 200 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
-		}
-		if v, ok := q["cursor"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+			h.writeStream(w, r, op, out)
+		},
+		"getPlatformAuditHead": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetPlatformAuditHeadInput
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
 			}
-			in.Cursor = v
-		}
-		if in.Cursor != "" && runeCount(in.Cursor) < 1 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
-		}
-		if runeCount(in.Cursor) > 512 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
-		}
-		in.Sort = Sort("created_at")
-		if v, ok := q["sort"]; ok {
-			in.Sort = Sort(v)
-		}
-		if in.Sort != "" && !in.Sort.Valid() {
-			errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at"})
-		}
-		if v, ok := q["state"]; ok {
-			in.State = CredentialState(v)
-		}
-		if in.State != "" && !in.State.Valid() {
-			errs = append(errs, FieldError{Field: "state", Message: "must be one of active, disabled, revoked"})
-		}
-		if v, ok := q["provider"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "provider", Message: "must not be empty"})
-			}
-			in.Provider = v
-		}
-		if in.Provider != "" && !re3.MatchString(in.Provider) {
-			errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
-		}
-		if len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ListTenantCredentials(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "getTenantCredential":
-		var in GetTenantCredentialInput
-		in.Tenant = params["tenant"]
-		in.Credential = params["credential"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.GetTenantCredential(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "disableTenantCredential":
-		var in DisableTenantCredentialInput
-		in.Tenant = params["tenant"]
-		in.Credential = params["credential"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredRequiredReason, nestedRequiredReason, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := requireReason(in.Body.Reason); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.DisableTenantCredential(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "revokeTenantCredential":
-		var in RevokeTenantCredentialInput
-		in.Tenant = params["tenant"]
-		in.Credential = params["credential"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredRequiredReason, nestedRequiredReason, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := requireReason(in.Body.Reason); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.RevokeTenantCredential(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "listTenantDeletions":
-		var in ListTenantDeletionsInput
-		q, err := parseQuery(r, "limit", "cursor", "state")
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		var errs []FieldError
-		in.Limit = 50
-		if v, ok := q["limit"]; ok {
-			n, err := strconv.Atoi(v)
+			out, err := s.GetPlatformAuditHead(r.Context(), in)
 			if err != nil {
-				errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
-			} else {
-				in.Limit = n
+				h.fail(w, r, op, err)
+				return
 			}
-		}
-		if in.Limit < 1 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
-		}
-		if in.Limit > 200 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
-		}
-		if v, ok := q["cursor"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
-			}
-			in.Cursor = v
-		}
-		if in.Cursor != "" && runeCount(in.Cursor) < 1 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
-		}
-		if runeCount(in.Cursor) > 512 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
-		}
-		if v, ok := q["state"]; ok {
-			in.State = TenantDeletionState(v)
-		}
-		if in.State != "" && !in.State.Valid() {
-			errs = append(errs, FieldError{Field: "state", Message: "must be one of scheduled, running, completed"})
-		}
-		if len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ListTenantDeletions(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "listTenantSupportActions":
-		var in ListTenantSupportActionsInput
-		in.Tenant = params["tenant"]
-		q, err := parseQuery(r, "limit", "cursor", "sort", "state")
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		var errs []FieldError
-		in.Limit = 50
-		if v, ok := q["limit"]; ok {
-			n, err := strconv.Atoi(v)
+			writeJSON(w, 200, out)
+		},
+		"exportPlatformEvents": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ExportPlatformEventsInput
+			q, ql, err := parseQueryLists(r, []string{"type"}, "after", "limit")
 			if err != nil {
-				errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
-			} else {
-				in.Limit = n
+				h.fail(w, r, op, err)
+				return
 			}
-		}
-		if in.Limit < 1 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
-		}
-		if in.Limit > 200 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
-		}
-		if v, ok := q["cursor"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+			_ = q
+			var errs []FieldError
+			in.After = 0
+			if v, ok := q["after"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "after", Message: "must be an integer"})
+				} else {
+					in.After = n
+				}
 			}
-			in.Cursor = v
-		}
-		if in.Cursor != "" && runeCount(in.Cursor) < 1 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
-		}
-		if runeCount(in.Cursor) > 512 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
-		}
-		in.Sort = SupportActionSort("-opened_at")
-		if v, ok := q["sort"]; ok {
-			in.Sort = SupportActionSort(v)
-		}
-		if in.Sort != "" && !in.Sort.Valid() {
-			errs = append(errs, FieldError{Field: "sort", Message: "must be one of opened_at, -opened_at"})
-		}
-		if v, ok := q["state"]; ok {
-			in.State = SupportActionFilter(v)
-		}
-		if in.State != "" && !in.State.Valid() {
-			errs = append(errs, FieldError{Field: "state", Message: "must be one of open, closed"})
-		}
-		if len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ListTenantSupportActions(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "openSupportAction":
-		var in OpenSupportActionInput
-		in.Tenant = params["tenant"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		in.IdempotencyKey = r.Header.Get("Idempotency-Key")
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredSupportActionOpen, nestedSupportActionOpen, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := requireReason(in.Body.Reason); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.OpenSupportAction(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 201, out)
-	case "getTenantSupportAction":
-		var in GetTenantSupportActionInput
-		in.Tenant = params["tenant"]
-		in.Action = params["action"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.GetTenantSupportAction(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "closeSupportAction":
-		var in CloseSupportActionInput
-		in.Tenant = params["tenant"]
-		in.Action = params["action"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredReason, nestedReason, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.CloseSupportAction(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "listTenants":
-		var in ListTenantsInput
-		q, err := parseQuery(r, "limit", "cursor", "sort", "state", "name")
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		var errs []FieldError
-		in.Limit = 50
-		if v, ok := q["limit"]; ok {
-			n, err := strconv.Atoi(v)
+			if in.After < 0 {
+				errs = append(errs, FieldError{Field: "after", Message: "must be at least 0"})
+			}
+			in.Limit = 1000
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 10000 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 10000"})
+			}
+			for _, v := range ql["type"] {
+				in.Type = append(in.Type, PlatformEventType(v))
+				if !PlatformEventType(v).Valid() {
+					errs = append(errs, FieldError{Field: "type", Message: "must be one of io.pandokos.tenant.deletion_requested.v1, io.pandokos.tenant.deletion_cancelled.v1, io.pandokos.tenant.deleted.v1, io.pandokos.kek.version_activated.v1, io.pandokos.kek.version_retired.v1"})
+				}
+			}
+			if len(in.Type) > 16 {
+				errs = append(errs, FieldError{Field: "type", Message: "must have at most 16 items"})
+			}
+			if !unique(in.Type) {
+				errs = append(errs, FieldError{Field: "type", Message: "must not repeat an item"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ExportPlatformEvents(r.Context(), in)
 			if err != nil {
-				errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
-			} else {
-				in.Limit = n
+				h.fail(w, r, op, err)
+				return
 			}
-		}
-		if in.Limit < 1 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
-		}
-		if in.Limit > 200 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
-		}
-		if v, ok := q["cursor"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
-			}
-			in.Cursor = v
-		}
-		if in.Cursor != "" && runeCount(in.Cursor) < 1 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
-		}
-		if runeCount(in.Cursor) > 512 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
-		}
-		in.Sort = NamedSort("created_at")
-		if v, ok := q["sort"]; ok {
-			in.Sort = NamedSort(v)
-		}
-		if in.Sort != "" && !in.Sort.Valid() {
-			errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at, name, -name"})
-		}
-		if v, ok := q["state"]; ok {
-			in.State = TenantState(v)
-		}
-		if in.State != "" && !in.State.Valid() {
-			errs = append(errs, FieldError{Field: "state", Message: "must be one of provisioning, active, suspended, deleting, deleted"})
-		}
-		if v, ok := q["name"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "name", Message: "must not be empty"})
-			}
-			in.Name = v
-		}
-		if in.Name != "" && !re9.MatchString(in.Name) {
-			errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
-		}
-		if len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ListTenants(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "createTenant":
-		var in CreateTenantInput
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		in.IdempotencyKey = r.Header.Get("Idempotency-Key")
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredTenantCreate, nestedTenantCreate, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.CreateTenant(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 201, out)
-	case "getTenant":
-		var in GetTenantInput
-		in.Tenant = params["tenant"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.GetTenant(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "updateTenant":
-		var in UpdateTenantInput
-		in.Tenant = params["tenant"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredTenantUpdate, nestedTenantUpdate, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.UpdateTenant(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "getActiveCurrency":
-		var in GetActiveCurrencyInput
-		in.Tenant = params["tenant"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.GetActiveCurrency(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "setActiveCurrency":
-		var in SetActiveCurrencyInput
-		in.Tenant = params["tenant"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredActiveCurrencySet, nestedActiveCurrencySet, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.SetActiveCurrency(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "listAuditEvents":
-		var in ListAuditEventsInput
-		in.Tenant = params["tenant"]
-		q, err := parseQuery(r, "limit", "cursor", "from", "to", "action", "resource_type", "resource_id", "actor_type", "actor_id", "outcome", "request_id", "support_action_id")
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		var errs []FieldError
-		in.Limit = 50
-		if v, ok := q["limit"]; ok {
-			n, err := strconv.Atoi(v)
+			h.writeStream(w, r, op, out)
+		},
+		"listPlatformIssuers": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListPlatformIssuersInput
+			q, err := parseQuery(r, "limit", "cursor", "sort", "name", "enabled")
 			if err != nil {
-				errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
-			} else {
-				in.Limit = n
+				h.fail(w, r, op, err)
+				return
 			}
-		}
-		if in.Limit < 1 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
-		}
-		if in.Limit > 200 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
-		}
-		if v, ok := q["cursor"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
 			}
-			in.Cursor = v
-		}
-		if in.Cursor != "" && runeCount(in.Cursor) < 1 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
-		}
-		if runeCount(in.Cursor) > 512 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
-		}
-		if v, ok := q["from"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "from", Message: "must not be empty"})
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
 			}
-			in.From = v
-		}
-		if in.From != "" && runeCount(in.From) < 1 {
-			errs = append(errs, FieldError{Field: "from", Message: "length must be at least 1"})
-		}
-		if runeCount(in.From) > 64 {
-			errs = append(errs, FieldError{Field: "from", Message: "length must be at most 64"})
-		}
-		if v, ok := q["to"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "to", Message: "must not be empty"})
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
 			}
-			in.To = v
-		}
-		if in.To != "" && runeCount(in.To) < 1 {
-			errs = append(errs, FieldError{Field: "to", Message: "length must be at least 1"})
-		}
-		if runeCount(in.To) > 64 {
-			errs = append(errs, FieldError{Field: "to", Message: "length must be at most 64"})
-		}
-		if v, ok := q["action"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "action", Message: "must not be empty"})
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
 			}
-			in.Action = v
-		}
-		if in.Action != "" && !re29.MatchString(in.Action) {
-			errs = append(errs, FieldError{Field: "action", Message: "must match ^[a-z_]+\\.([a-z_]+)?$"})
-		}
-		if v, ok := q["resource_type"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "resource_type", Message: "must not be empty"})
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
 			}
-			in.ResourceType = v
-		}
-		if in.ResourceType != "" && !re30.MatchString(in.ResourceType) {
-			errs = append(errs, FieldError{Field: "resource_type", Message: "must match ^[a-z_]{1,64}$"})
-		}
-		if v, ok := q["resource_id"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "resource_id", Message: "must not be empty"})
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
 			}
-			in.ResourceID = v
-		}
-		if in.ResourceID != "" && runeCount(in.ResourceID) < 1 {
-			errs = append(errs, FieldError{Field: "resource_id", Message: "length must be at least 1"})
-		}
-		if runeCount(in.ResourceID) > 128 {
-			errs = append(errs, FieldError{Field: "resource_id", Message: "length must be at most 128"})
-		}
-		if v, ok := q["actor_type"]; ok {
-			in.ActorType = AuditActorType(v)
-		}
-		if in.ActorType != "" && !in.ActorType.Valid() {
-			errs = append(errs, FieldError{Field: "actor_type", Message: "must be one of platform, service_account, user, anonymous, host"})
-		}
-		if v, ok := q["actor_id"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "actor_id", Message: "must not be empty"})
+			in.Sort = NamedSort("created_at")
+			if v, ok := q["sort"]; ok {
+				in.Sort = NamedSort(v)
 			}
-			in.ActorID = v
-		}
-		if in.ActorID != "" && !re31.MatchString(in.ActorID) {
-			errs = append(errs, FieldError{Field: "actor_id", Message: "must match ^[A-Za-z0-9_-]{1,64}$"})
-		}
-		if v, ok := q["outcome"]; ok {
-			in.Outcome = AuditOutcome(v)
-		}
-		if in.Outcome != "" && !in.Outcome.Valid() {
-			errs = append(errs, FieldError{Field: "outcome", Message: "must be one of success, failure"})
-		}
-		if v, ok := q["request_id"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "request_id", Message: "must not be empty"})
+			if in.Sort != "" && !in.Sort.Valid() {
+				errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at, name, -name"})
 			}
-			in.RequestID = v
-		}
-		if in.RequestID != "" && !re32.MatchString(in.RequestID) {
-			errs = append(errs, FieldError{Field: "request_id", Message: "must match ^[0-9a-f]{32}$"})
-		}
-		if v, ok := q["support_action_id"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "support_action_id", Message: "must not be empty"})
+			if v, ok := q["name"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "name", Message: "must not be empty"})
+				}
+				in.Name = v
 			}
-			in.SupportActionID = v
-		}
-		if in.SupportActionID != "" && !re2.MatchString(in.SupportActionID) {
-			errs = append(errs, FieldError{Field: "support_action_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
-		}
-		if len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ListAuditEvents(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "exportAuditEvents":
-		var in ExportAuditEventsInput
-		in.Tenant = params["tenant"]
-		q, err := parseQuery(r, "from_seq", "to_seq")
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		var errs []FieldError
-		if v, ok := q["from_seq"]; ok {
-			n, err := strconv.Atoi(v)
+			if in.Name != "" && !re9.MatchString(in.Name) {
+				errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
+			}
+			if v, ok := q["enabled"]; ok {
+				in.Enabled = EnabledFilter(v)
+			}
+			if in.Enabled != "" && !in.Enabled.Valid() {
+				errs = append(errs, FieldError{Field: "enabled", Message: "must be one of true, false"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListPlatformIssuers(r.Context(), in)
 			if err != nil {
-				errs = append(errs, FieldError{Field: "from_seq", Message: "must be an integer"})
-			} else {
-				in.FromSeq = n
+				h.fail(w, r, op, err)
+				return
 			}
-			if err == nil && in.FromSeq < 1 {
-				errs = append(errs, FieldError{Field: "from_seq", Message: "must be at least 1"})
+			writeJSON(w, 200, out)
+		},
+		"createPlatformIssuer": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in CreatePlatformIssuerInput
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
 			}
-		}
-		if v, ok := q["to_seq"]; ok {
-			n, err := strconv.Atoi(v)
+			in.IdempotencyKey = r.Header.Get("Idempotency-Key")
+			in.Body.Enabled = true
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredPlatformIssuerCreate, nestedPlatformIssuerCreate, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.CreatePlatformIssuer(r.Context(), in)
 			if err != nil {
-				errs = append(errs, FieldError{Field: "to_seq", Message: "must be an integer"})
-			} else {
-				in.ToSeq = n
+				h.fail(w, r, op, err)
+				return
 			}
-			if err == nil && in.ToSeq < 1 {
-				errs = append(errs, FieldError{Field: "to_seq", Message: "must be at least 1"})
+			writeJSON(w, 201, out)
+		},
+		"getPlatformIssuer": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetPlatformIssuerInput
+			in.Issuer = params["issuer"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
 			}
-		}
-		if len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ExportAuditEvents(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		h.writeStream(w, r, op, out)
-	case "getAuditHead":
-		var in GetAuditHeadInput
-		in.Tenant = params["tenant"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.GetAuditHead(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "getCapability":
-		var in GetCapabilityInput
-		in.Tenant = params["tenant"]
-		q, err := parseQuery(r, "provider", "model")
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		var errs []FieldError
-		if v, ok := q["provider"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "provider", Message: "must not be empty"})
-			}
-			in.Provider = v
-		}
-		if in.Provider != "" && !re3.MatchString(in.Provider) {
-			errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
-		}
-		if v, ok := q["model"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "model", Message: "must not be empty"})
-			}
-			in.Model = v
-		}
-		if in.Model != "" && !re5.MatchString(in.Model) {
-			errs = append(errs, FieldError{Field: "model", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
-		}
-		if len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.GetCapability(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "listCredentials":
-		var in ListCredentialsInput
-		in.Tenant = params["tenant"]
-		q, err := parseQuery(r, "limit", "cursor", "sort", "state", "provider")
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		var errs []FieldError
-		in.Limit = 50
-		if v, ok := q["limit"]; ok {
-			n, err := strconv.Atoi(v)
+			out, err := s.GetPlatformIssuer(r.Context(), in)
 			if err != nil {
-				errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
-			} else {
-				in.Limit = n
+				h.fail(w, r, op, err)
+				return
 			}
-		}
-		if in.Limit < 1 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
-		}
-		if in.Limit > 200 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
-		}
-		if v, ok := q["cursor"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+			writeJSON(w, 200, out)
+		},
+		"updatePlatformIssuer": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in UpdatePlatformIssuerInput
+			in.Issuer = params["issuer"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
 			}
-			in.Cursor = v
-		}
-		if in.Cursor != "" && runeCount(in.Cursor) < 1 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
-		}
-		if runeCount(in.Cursor) > 512 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
-		}
-		in.Sort = Sort("created_at")
-		if v, ok := q["sort"]; ok {
-			in.Sort = Sort(v)
-		}
-		if in.Sort != "" && !in.Sort.Valid() {
-			errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at"})
-		}
-		if v, ok := q["state"]; ok {
-			in.State = CredentialState(v)
-		}
-		if in.State != "" && !in.State.Valid() {
-			errs = append(errs, FieldError{Field: "state", Message: "must be one of active, disabled, revoked"})
-		}
-		if v, ok := q["provider"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "provider", Message: "must not be empty"})
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredPlatformIssuerUpdate, nestedPlatformIssuerUpdate, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
 			}
-			in.Provider = v
-		}
-		if in.Provider != "" && !re3.MatchString(in.Provider) {
-			errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
-		}
-		if len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ListCredentials(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "createCredential":
-		var in CreateCredentialInput
-		in.Tenant = params["tenant"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		in.IdempotencyKey = r.Header.Get("Idempotency-Key")
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredCredentialCreate, nestedCredentialCreate, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.CreateCredential(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 201, out)
-	case "getCredential":
-		var in GetCredentialInput
-		in.Tenant = params["tenant"]
-		in.Credential = params["credential"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.GetCredential(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "updateCredential":
-		var in UpdateCredentialInput
-		in.Tenant = params["tenant"]
-		in.Credential = params["credential"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredCredentialUpdate, nestedCredentialUpdate, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.UpdateCredential(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "deleteCredential":
-		var in DeleteCredentialInput
-		in.Tenant = params["tenant"]
-		in.Credential = params["credential"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.DeleteCredential(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "disableCredential":
-		var in DisableCredentialInput
-		in.Tenant = params["tenant"]
-		in.Credential = params["credential"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredReason, nestedReason, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.DisableCredential(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "enableCredential":
-		var in EnableCredentialInput
-		in.Tenant = params["tenant"]
-		in.Credential = params["credential"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredReason, nestedReason, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.EnableCredential(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "revokeCredential":
-		var in RevokeCredentialInput
-		in.Tenant = params["tenant"]
-		in.Credential = params["credential"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredReason, nestedReason, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.RevokeCredential(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "replaceCredentialSecret":
-		var in ReplaceCredentialSecretInput
-		in.Tenant = params["tenant"]
-		in.Credential = params["credential"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredCredentialSecret, nestedCredentialSecret, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ReplaceCredentialSecret(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "setDefaultCredential":
-		var in SetDefaultCredentialInput
-		in.Tenant = params["tenant"]
-		in.Credential = params["credential"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredReason, nestedReason, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.SetDefaultCredential(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "getTenantDeletion":
-		var in GetTenantDeletionInput
-		in.Tenant = params["tenant"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.GetTenantDeletion(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "requestTenantDeletion":
-		var in RequestTenantDeletionInput
-		in.Tenant = params["tenant"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredTenantDeletionRequest, nestedTenantDeletionRequest, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := requireReason(in.Body.Reason); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.RequestTenantDeletion(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "exportDeletedTenantAuditEvents":
-		var in ExportDeletedTenantAuditEventsInput
-		in.Tenant = params["tenant"]
-		q, err := parseQuery(r, "from_seq", "to_seq")
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		var errs []FieldError
-		if v, ok := q["from_seq"]; ok {
-			n, err := strconv.Atoi(v)
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.UpdatePlatformIssuer(r.Context(), in)
 			if err != nil {
-				errs = append(errs, FieldError{Field: "from_seq", Message: "must be an integer"})
-			} else {
-				in.FromSeq = n
+				h.fail(w, r, op, err)
+				return
 			}
-			if err == nil && in.FromSeq < 1 {
-				errs = append(errs, FieldError{Field: "from_seq", Message: "must be at least 1"})
+			writeJSON(w, 200, out)
+		},
+		"deletePlatformIssuer": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in DeletePlatformIssuerInput
+			in.Issuer = params["issuer"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
 			}
-		}
-		if v, ok := q["to_seq"]; ok {
-			n, err := strconv.Atoi(v)
+			out, err := s.DeletePlatformIssuer(r.Context(), in)
 			if err != nil {
-				errs = append(errs, FieldError{Field: "to_seq", Message: "must be an integer"})
-			} else {
-				in.ToSeq = n
+				h.fail(w, r, op, err)
+				return
 			}
-			if err == nil && in.ToSeq < 1 {
-				errs = append(errs, FieldError{Field: "to_seq", Message: "must be at least 1"})
-			}
-		}
-		if len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ExportDeletedTenantAuditEvents(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		h.writeStream(w, r, op, out)
-	case "getDeletedTenantAuditHead":
-		var in GetDeletedTenantAuditHeadInput
-		in.Tenant = params["tenant"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.GetDeletedTenantAuditHead(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "cancelTenantDeletion":
-		var in CancelTenantDeletionInput
-		in.Tenant = params["tenant"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredRequiredReason, nestedRequiredReason, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := requireReason(in.Body.Reason); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.CancelTenantDeletion(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "listEventDestinations":
-		var in ListEventDestinationsInput
-		in.Tenant = params["tenant"]
-		q, err := parseQuery(r, "limit", "cursor")
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		var errs []FieldError
-		in.Limit = 50
-		if v, ok := q["limit"]; ok {
-			n, err := strconv.Atoi(v)
+			writeJSON(w, 200, out)
+		},
+		"listPlatformIssuerTenants": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListPlatformIssuerTenantsInput
+			in.Issuer = params["issuer"]
+			q, err := parseQuery(r, "limit", "cursor", "sort")
 			if err != nil {
-				errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
-			} else {
-				in.Limit = n
+				h.fail(w, r, op, err)
+				return
 			}
-		}
-		if in.Limit < 1 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
-		}
-		if in.Limit > 200 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
-		}
-		if v, ok := q["cursor"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
 			}
-			in.Cursor = v
-		}
-		if in.Cursor != "" && runeCount(in.Cursor) < 1 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
-		}
-		if runeCount(in.Cursor) > 512 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
-		}
-		if len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ListEventDestinations(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "createEventDestination":
-		var in CreateEventDestinationInput
-		in.Tenant = params["tenant"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		in.IdempotencyKey = r.Header.Get("Idempotency-Key")
-		in.Body.Enabled = true
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredEventDestinationCreate, nestedEventDestinationCreate, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.CreateEventDestination(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 201, out)
-	case "getEventDestination":
-		var in GetEventDestinationInput
-		in.Tenant = params["tenant"]
-		in.Destination = params["destination"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.GetEventDestination(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "updateEventDestination":
-		var in UpdateEventDestinationInput
-		in.Tenant = params["tenant"]
-		in.Destination = params["destination"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredEventDestinationUpdate, nestedEventDestinationUpdate, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.UpdateEventDestination(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "deleteEventDestination":
-		var in DeleteEventDestinationInput
-		in.Tenant = params["tenant"]
-		in.Destination = params["destination"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.DeleteEventDestination(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		_ = out
-		writeNoContent(w)
-	case "listEventDeadLetters":
-		var in ListEventDeadLettersInput
-		in.Tenant = params["tenant"]
-		in.Destination = params["destination"]
-		q, err := parseQuery(r, "limit", "cursor")
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		var errs []FieldError
-		in.Limit = 50
-		if v, ok := q["limit"]; ok {
-			n, err := strconv.Atoi(v)
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			in.Sort = Sort("created_at")
+			if v, ok := q["sort"]; ok {
+				in.Sort = Sort(v)
+			}
+			if in.Sort != "" && !in.Sort.Valid() {
+				errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListPlatformIssuerTenants(r.Context(), in)
 			if err != nil {
-				errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
-			} else {
-				in.Limit = n
+				h.fail(w, r, op, err)
+				return
 			}
-		}
-		if in.Limit < 1 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
-		}
-		if in.Limit > 200 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
-		}
-		if v, ok := q["cursor"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+			writeJSON(w, 200, out)
+		},
+		"putPlatformIssuerTenant": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in PutPlatformIssuerTenantInput
+			in.Issuer = params["issuer"]
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
 			}
-			in.Cursor = v
-		}
-		if in.Cursor != "" && runeCount(in.Cursor) < 1 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
-		}
-		if runeCount(in.Cursor) > 512 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
-		}
-		if len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ListEventDeadLetters(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "replayEventDeadLetters":
-		var in ReplayEventDeadLettersInput
-		in.Tenant = params["tenant"]
-		in.Destination = params["destination"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredEventDeadLetterReplay, nestedEventDeadLetterReplay, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ReplayEventDeadLetters(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "rewindEventDestination":
-		var in RewindEventDestinationInput
-		in.Tenant = params["tenant"]
-		in.Destination = params["destination"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredEventDestinationRewind, nestedEventDestinationRewind, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.RewindEventDestination(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "rotateEventDestinationSecret":
-		var in RotateEventDestinationSecretInput
-		in.Tenant = params["tenant"]
-		in.Destination = params["destination"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		in.IdempotencyKey = r.Header.Get("Idempotency-Key")
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredEventDestinationSecretRotate, nestedEventDestinationSecretRotate, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.RotateEventDestinationSecret(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "testEventDestination":
-		var in TestEventDestinationInput
-		in.Tenant = params["tenant"]
-		in.Destination = params["destination"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.TestEventDestination(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 202, out)
-	case "exportEvents":
-		var in ExportEventsInput
-		in.Tenant = params["tenant"]
-		q, ql, err := parseQueryLists(r, []string{"type"}, "after", "limit")
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		_ = q
-		var errs []FieldError
-		in.After = 0
-		if v, ok := q["after"]; ok {
-			n, err := strconv.Atoi(v)
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredPlatformIssuerTenantPut, nestedPlatformIssuerTenantPut, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.PutPlatformIssuerTenant(r.Context(), in)
 			if err != nil {
-				errs = append(errs, FieldError{Field: "after", Message: "must be an integer"})
-			} else {
-				in.After = n
+				h.fail(w, r, op, err)
+				return
 			}
-		}
-		if in.After < 0 {
-			errs = append(errs, FieldError{Field: "after", Message: "must be at least 0"})
-		}
-		in.Limit = 1000
-		if v, ok := q["limit"]; ok {
-			n, err := strconv.Atoi(v)
+			writeJSON(w, 200, out)
+		},
+		"deletePlatformIssuerTenant": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in DeletePlatformIssuerTenantInput
+			in.Issuer = params["issuer"]
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.DeletePlatformIssuerTenant(r.Context(), in)
 			if err != nil {
-				errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
-			} else {
-				in.Limit = n
+				h.fail(w, r, op, err)
+				return
 			}
-		}
-		if in.Limit < 1 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
-		}
-		if in.Limit > 10000 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at most 10000"})
-		}
-		for _, v := range ql["type"] {
-			in.Type = append(in.Type, EventType(v))
-			if !EventType(v).Valid() {
-				errs = append(errs, FieldError{Field: "type", Message: "must be one of io.pandokos.usage.recorded.v1, io.pandokos.limit.threshold_reached.v1, io.pandokos.limit.exhausted.v1"})
-			}
-		}
-		if len(in.Type) > 16 {
-			errs = append(errs, FieldError{Field: "type", Message: "must have at most 16 items"})
-		}
-		if !unique(in.Type) {
-			errs = append(errs, FieldError{Field: "type", Message: "must not repeat an item"})
-		}
-		if len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ExportEvents(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		h.writeStream(w, r, op, out)
-	case "listLimitEvents":
-		var in ListLimitEventsInput
-		in.Tenant = params["tenant"]
-		q, err := parseQuery(r, "limit", "cursor", "kind", "rule")
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		var errs []FieldError
-		in.Limit = 50
-		if v, ok := q["limit"]; ok {
-			n, err := strconv.Atoi(v)
+			writeJSON(w, 200, out)
+		},
+		"listPlatformKeys": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListPlatformKeysInput
+			q, err := parseQuery(r, "limit", "cursor", "sort", "state")
 			if err != nil {
-				errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
-			} else {
-				in.Limit = n
+				h.fail(w, r, op, err)
+				return
 			}
-		}
-		if in.Limit < 1 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
-		}
-		if in.Limit > 200 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
-		}
-		if v, ok := q["cursor"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
 			}
-			in.Cursor = v
-		}
-		if in.Cursor != "" && runeCount(in.Cursor) < 1 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
-		}
-		if runeCount(in.Cursor) > 512 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
-		}
-		if v, ok := q["kind"]; ok {
-			in.Kind = LimitEventKind(v)
-		}
-		if in.Kind != "" && !in.Kind.Valid() {
-			errs = append(errs, FieldError{Field: "kind", Message: "must be one of threshold_reached, exhausted"})
-		}
-		if v, ok := q["rule"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "rule", Message: "must not be empty"})
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
 			}
-			in.Rule = v
-		}
-		if in.Rule != "" && !re2.MatchString(in.Rule) {
-			errs = append(errs, FieldError{Field: "rule", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
-		}
-		if len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ListLimitEvents(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "listLimits":
-		var in ListLimitsInput
-		in.Tenant = params["tenant"]
-		q, err := parseQuery(r, "limit", "cursor", "sort", "subject_kind", "subject_id", "metric", "provider", "model")
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		var errs []FieldError
-		in.Limit = 50
-		if v, ok := q["limit"]; ok {
-			n, err := strconv.Atoi(v)
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			in.Sort = Sort("created_at")
+			if v, ok := q["sort"]; ok {
+				in.Sort = Sort(v)
+			}
+			if in.Sort != "" && !in.Sort.Valid() {
+				errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at"})
+			}
+			if v, ok := q["state"]; ok {
+				in.State = KeyState(v)
+			}
+			if in.State != "" && !in.State.Valid() {
+				errs = append(errs, FieldError{Field: "state", Message: "must be one of active, expired, revoked"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListPlatformKeys(r.Context(), in)
 			if err != nil {
-				errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
-			} else {
-				in.Limit = n
+				h.fail(w, r, op, err)
+				return
 			}
-		}
-		if in.Limit < 1 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
-		}
-		if in.Limit > 200 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
-		}
-		if v, ok := q["cursor"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+			writeJSON(w, 200, out)
+		},
+		"createPlatformKey": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in CreatePlatformKeyInput
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
 			}
-			in.Cursor = v
-		}
-		if in.Cursor != "" && runeCount(in.Cursor) < 1 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
-		}
-		if runeCount(in.Cursor) > 512 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
-		}
-		in.Sort = Sort("created_at")
-		if v, ok := q["sort"]; ok {
-			in.Sort = Sort(v)
-		}
-		if in.Sort != "" && !in.Sort.Valid() {
-			errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at"})
-		}
-		if v, ok := q["subject_kind"]; ok {
-			in.SubjectKind = LimitSubjectKind(v)
-		}
-		if in.SubjectKind != "" && !in.SubjectKind.Valid() {
-			errs = append(errs, FieldError{Field: "subject_kind", Message: "must be one of tenant, service_account, key"})
-		}
-		if v, ok := q["subject_id"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "subject_id", Message: "must not be empty"})
+			in.IdempotencyKey = r.Header.Get("Idempotency-Key")
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredPlatformKeyCreate, nestedPlatformKeyCreate, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
 			}
-			in.SubjectID = v
-		}
-		if in.SubjectID != "" && runeCount(in.SubjectID) < 1 {
-			errs = append(errs, FieldError{Field: "subject_id", Message: "length must be at least 1"})
-		}
-		if runeCount(in.SubjectID) > 64 {
-			errs = append(errs, FieldError{Field: "subject_id", Message: "length must be at most 64"})
-		}
-		if v, ok := q["metric"]; ok {
-			in.Metric = LimitMetric(v)
-		}
-		if in.Metric != "" && !in.Metric.Valid() {
-			errs = append(errs, FieldError{Field: "metric", Message: "must be one of concurrent_requests, requests_per_minute, tokens_per_minute, requests_per_day, requests_per_month, tokens_per_day, tokens_per_month, cost_per_day, cost_per_month"})
-		}
-		if v, ok := q["provider"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "provider", Message: "must not be empty"})
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
 			}
-			in.Provider = v
-		}
-		if in.Provider != "" && !re3.MatchString(in.Provider) {
-			errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
-		}
-		if v, ok := q["model"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "model", Message: "must not be empty"})
-			}
-			in.Model = v
-		}
-		if in.Model != "" && !re5.MatchString(in.Model) {
-			errs = append(errs, FieldError{Field: "model", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
-		}
-		if len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ListLimits(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "createLimit":
-		var in CreateLimitInput
-		in.Tenant = params["tenant"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		in.IdempotencyKey = r.Header.Get("Idempotency-Key")
-		in.Body.Enforce = true
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredLimitRuleCreate, nestedLimitRuleCreate, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.CreateLimit(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 201, out)
-	case "getLimit":
-		var in GetLimitInput
-		in.Tenant = params["tenant"]
-		in.Rule = params["rule"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.GetLimit(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "updateLimit":
-		var in UpdateLimitInput
-		in.Tenant = params["tenant"]
-		in.Rule = params["rule"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredLimitRuleUpdate, nestedLimitRuleUpdate, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.UpdateLimit(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "deleteLimit":
-		var in DeleteLimitInput
-		in.Tenant = params["tenant"]
-		in.Rule = params["rule"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.DeleteLimit(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "getLimitUsage":
-		var in GetLimitUsageInput
-		in.Tenant = params["tenant"]
-		in.Rule = params["rule"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.GetLimitUsage(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "listMembers":
-		var in ListMembersInput
-		in.Tenant = params["tenant"]
-		q, err := parseQuery(r, "limit", "cursor", "sort", "username")
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		var errs []FieldError
-		in.Limit = 50
-		if v, ok := q["limit"]; ok {
-			n, err := strconv.Atoi(v)
+			out, err := s.CreatePlatformKey(r.Context(), in)
 			if err != nil {
-				errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
-			} else {
-				in.Limit = n
+				h.fail(w, r, op, err)
+				return
 			}
-		}
-		if in.Limit < 1 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
-		}
-		if in.Limit > 200 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
-		}
-		if v, ok := q["cursor"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+			writeJSON(w, 201, out)
+		},
+		"getPlatformKey": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetPlatformKeyInput
+			in.Key = params["key"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
 			}
-			in.Cursor = v
-		}
-		if in.Cursor != "" && runeCount(in.Cursor) < 1 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
-		}
-		if runeCount(in.Cursor) > 512 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
-		}
-		in.Sort = Sort("created_at")
-		if v, ok := q["sort"]; ok {
-			in.Sort = Sort(v)
-		}
-		if in.Sort != "" && !in.Sort.Valid() {
-			errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at"})
-		}
-		if v, ok := q["username"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "username", Message: "must not be empty"})
-			}
-			in.Username = v
-		}
-		if in.Username != "" && !re14.MatchString(in.Username) {
-			errs = append(errs, FieldError{Field: "username", Message: "must match ^[a-z0-9][a-z0-9._@+-]{1,62}[a-z0-9]$"})
-		}
-		if len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ListMembers(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "createMember":
-		var in CreateMemberInput
-		in.Tenant = params["tenant"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		in.IdempotencyKey = r.Header.Get("Idempotency-Key")
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredMemberCreate, nestedMemberCreate, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.CreateMember(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 201, out)
-	case "getMember":
-		var in GetMemberInput
-		in.Tenant = params["tenant"]
-		in.User = params["user"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.GetMember(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "updateMember":
-		var in UpdateMemberInput
-		in.Tenant = params["tenant"]
-		in.User = params["user"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredMemberUpdate, nestedMemberUpdate, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.UpdateMember(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "deleteMember":
-		var in DeleteMemberInput
-		in.Tenant = params["tenant"]
-		in.User = params["user"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.DeleteMember(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "disableMember":
-		var in DisableMemberInput
-		in.Tenant = params["tenant"]
-		in.User = params["user"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredReason, nestedReason, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.DisableMember(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "enableMember":
-		var in EnableMemberInput
-		in.Tenant = params["tenant"]
-		in.User = params["user"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredReason, nestedReason, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.EnableMember(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "resetMemberPassword":
-		var in ResetMemberPasswordInput
-		in.Tenant = params["tenant"]
-		in.User = params["user"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredRequiredReason, nestedRequiredReason, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := requireReason(in.Body.Reason); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ResetMemberPassword(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "revokeMemberSessions":
-		var in RevokeMemberSessionsInput
-		in.Tenant = params["tenant"]
-		in.User = params["user"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredReason, nestedReason, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.RevokeMemberSessions(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "unlockMember":
-		var in UnlockMemberInput
-		in.Tenant = params["tenant"]
-		in.User = params["user"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredReason, nestedReason, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.UnlockMember(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "getMetadataKeys":
-		var in GetMetadataKeysInput
-		in.Tenant = params["tenant"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.GetMetadataKeys(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "setMetadataKeys":
-		var in SetMetadataKeysInput
-		in.Tenant = params["tenant"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredMetadataKeysSet, nestedMetadataKeysSet, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.SetMetadataKeys(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "clearMetadataKeys":
-		var in ClearMetadataKeysInput
-		in.Tenant = params["tenant"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.ClearMetadataKeys(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "getModelRestriction":
-		var in GetModelRestrictionInput
-		in.Tenant = params["tenant"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.GetModelRestriction(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "setModelRestriction":
-		var in SetModelRestrictionInput
-		in.Tenant = params["tenant"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredModelRestrictionSet, nestedModelRestrictionSet, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.SetModelRestriction(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "clearModelRestriction":
-		var in ClearModelRestrictionInput
-		in.Tenant = params["tenant"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.ClearModelRestriction(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "listTenantModels":
-		var in ListTenantModelsInput
-		in.Tenant = params["tenant"]
-		q, err := parseQuery(r, "limit", "cursor", "provider")
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		var errs []FieldError
-		in.Limit = 50
-		if v, ok := q["limit"]; ok {
-			n, err := strconv.Atoi(v)
+			out, err := s.GetPlatformKey(r.Context(), in)
 			if err != nil {
-				errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
-			} else {
-				in.Limit = n
+				h.fail(w, r, op, err)
+				return
 			}
-		}
-		if in.Limit < 1 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
-		}
-		if in.Limit > 200 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
-		}
-		if v, ok := q["cursor"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+			writeJSON(w, 200, out)
+		},
+		"revokePlatformKey": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in RevokePlatformKeyInput
+			in.Key = params["key"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
 			}
-			in.Cursor = v
-		}
-		if in.Cursor != "" && runeCount(in.Cursor) < 1 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
-		}
-		if runeCount(in.Cursor) > 512 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
-		}
-		if v, ok := q["provider"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "provider", Message: "must not be empty"})
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredReason, nestedReason, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
 			}
-			in.Provider = v
-		}
-		if in.Provider != "" && !re3.MatchString(in.Provider) {
-			errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
-		}
-		if len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ListTenantModels(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "listTenantPlatformIssuers":
-		var in ListTenantPlatformIssuersInput
-		in.Tenant = params["tenant"]
-		q, err := parseQuery(r, "limit", "cursor", "sort")
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		var errs []FieldError
-		in.Limit = 50
-		if v, ok := q["limit"]; ok {
-			n, err := strconv.Atoi(v)
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.RevokePlatformKey(r.Context(), in)
 			if err != nil {
-				errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
-			} else {
-				in.Limit = n
+				h.fail(w, r, op, err)
+				return
 			}
-		}
-		if in.Limit < 1 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
-		}
-		if in.Limit > 200 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
-		}
-		if v, ok := q["cursor"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+			writeJSON(w, 200, out)
+		},
+		"listBuiltinRoles": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListBuiltinRolesInput
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
 			}
-			in.Cursor = v
-		}
-		if in.Cursor != "" && runeCount(in.Cursor) < 1 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
-		}
-		if runeCount(in.Cursor) > 512 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
-		}
-		in.Sort = Sort("created_at")
-		if v, ok := q["sort"]; ok {
-			in.Sort = Sort(v)
-		}
-		if in.Sort != "" && !in.Sort.Valid() {
-			errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at"})
-		}
-		if len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ListTenantPlatformIssuers(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "listTenantPlatformLimits":
-		var in ListTenantPlatformLimitsInput
-		in.Tenant = params["tenant"]
-		q, err := parseQuery(r, "limit", "cursor")
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		var errs []FieldError
-		in.Limit = 50
-		if v, ok := q["limit"]; ok {
-			n, err := strconv.Atoi(v)
+			out, err := s.ListBuiltinRoles(r.Context(), in)
 			if err != nil {
-				errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
-			} else {
-				in.Limit = n
+				h.fail(w, r, op, err)
+				return
 			}
-		}
-		if in.Limit < 1 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
-		}
-		if in.Limit > 200 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
-		}
-		if v, ok := q["cursor"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
-			}
-			in.Cursor = v
-		}
-		if in.Cursor != "" && runeCount(in.Cursor) < 1 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
-		}
-		if runeCount(in.Cursor) > 512 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
-		}
-		if len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ListTenantPlatformLimits(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "listPriceLists":
-		var in ListPriceListsInput
-		in.Tenant = params["tenant"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.ListPriceLists(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "listPriceListVersions":
-		var in ListPriceListVersionsInput
-		in.Tenant = params["tenant"]
-		q, err := parseQuery(r, "limit", "cursor", "currency", "provider", "model", "at")
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		var errs []FieldError
-		in.Limit = 50
-		if v, ok := q["limit"]; ok {
-			n, err := strconv.Atoi(v)
+			writeJSON(w, 200, out)
+		},
+		"listTenantDeletions": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListTenantDeletionsInput
+			q, err := parseQuery(r, "limit", "cursor", "state")
 			if err != nil {
-				errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
-			} else {
-				in.Limit = n
+				h.fail(w, r, op, err)
+				return
 			}
-		}
-		if in.Limit < 1 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
-		}
-		if in.Limit > 200 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
-		}
-		if v, ok := q["cursor"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
 			}
-			in.Cursor = v
-		}
-		if in.Cursor != "" && runeCount(in.Cursor) < 1 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
-		}
-		if runeCount(in.Cursor) > 512 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
-		}
-		if v, ok := q["currency"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "currency", Message: "must not be empty"})
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
 			}
-			in.Currency = v
-		}
-		if in.Currency != "" && !re1.MatchString(in.Currency) {
-			errs = append(errs, FieldError{Field: "currency", Message: "must match ^[A-Z]{3}$"})
-		}
-		if v, ok := q["provider"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "provider", Message: "must not be empty"})
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
 			}
-			in.Provider = v
-		}
-		if in.Provider != "" && !re3.MatchString(in.Provider) {
-			errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
-		}
-		if v, ok := q["model"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "model", Message: "must not be empty"})
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
 			}
-			in.Model = v
-		}
-		if in.Model != "" && !re5.MatchString(in.Model) {
-			errs = append(errs, FieldError{Field: "model", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
-		}
-		if v, ok := q["at"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "at", Message: "must not be empty"})
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
 			}
-			in.At = v
-		}
-		if in.At != "" && runeCount(in.At) < 1 {
-			errs = append(errs, FieldError{Field: "at", Message: "length must be at least 1"})
-		}
-		if runeCount(in.At) > 64 {
-			errs = append(errs, FieldError{Field: "at", Message: "length must be at most 64"})
-		}
-		if len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ListPriceListVersions(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "createPriceListVersion":
-		var in CreatePriceListVersionInput
-		in.Tenant = params["tenant"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		in.IdempotencyKey = r.Header.Get("Idempotency-Key")
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredTenantPriceCreate, nestedTenantPriceCreate, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.CreatePriceListVersion(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 201, out)
-	case "getPriceListVersion":
-		var in GetPriceListVersionInput
-		in.Tenant = params["tenant"]
-		in.Price = params["price"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.GetPriceListVersion(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "deletePriceListVersion":
-		var in DeletePriceListVersionInput
-		in.Tenant = params["tenant"]
-		in.Price = params["price"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.DeletePriceListVersion(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "reactivateTenant":
-		var in ReactivateTenantInput
-		in.Tenant = params["tenant"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredRequiredReason, nestedRequiredReason, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := requireReason(in.Body.Reason); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ReactivateTenant(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "listRoles":
-		var in ListRolesInput
-		in.Tenant = params["tenant"]
-		q, err := parseQuery(r, "limit", "cursor", "sort", "state")
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		var errs []FieldError
-		in.Limit = 50
-		if v, ok := q["limit"]; ok {
-			n, err := strconv.Atoi(v)
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			if v, ok := q["state"]; ok {
+				in.State = TenantDeletionState(v)
+			}
+			if in.State != "" && !in.State.Valid() {
+				errs = append(errs, FieldError{Field: "state", Message: "must be one of scheduled, running, completed"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListTenantDeletions(r.Context(), in)
 			if err != nil {
-				errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
-			} else {
-				in.Limit = n
+				h.fail(w, r, op, err)
+				return
 			}
-		}
-		if in.Limit < 1 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
-		}
-		if in.Limit > 200 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
-		}
-		if v, ok := q["cursor"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
-			}
-			in.Cursor = v
-		}
-		if in.Cursor != "" && runeCount(in.Cursor) < 1 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
-		}
-		if runeCount(in.Cursor) > 512 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
-		}
-		in.Sort = NamedSort("created_at")
-		if v, ok := q["sort"]; ok {
-			in.Sort = NamedSort(v)
-		}
-		if in.Sort != "" && !in.Sort.Valid() {
-			errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at, name, -name"})
-		}
-		if v, ok := q["state"]; ok {
-			in.State = RoleState(v)
-		}
-		if in.State != "" && !in.State.Valid() {
-			errs = append(errs, FieldError{Field: "state", Message: "must be one of active, inactive"})
-		}
-		if len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ListRoles(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "createRole":
-		var in CreateRoleInput
-		in.Tenant = params["tenant"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		in.IdempotencyKey = r.Header.Get("Idempotency-Key")
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredRoleCreate, nestedRoleCreate, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.CreateRole(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 201, out)
-	case "getRole":
-		var in GetRoleInput
-		in.Tenant = params["tenant"]
-		in.Role = params["role"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.GetRole(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "updateRole":
-		var in UpdateRoleInput
-		in.Tenant = params["tenant"]
-		in.Role = params["role"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredRoleUpdate, nestedRoleUpdate, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.UpdateRole(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "deleteRole":
-		var in DeleteRoleInput
-		in.Tenant = params["tenant"]
-		in.Role = params["role"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.DeleteRole(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		_ = out
-		writeNoContent(w)
-	case "activateRole":
-		var in ActivateRoleInput
-		in.Tenant = params["tenant"]
-		in.Role = params["role"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredRequiredReason, nestedRequiredReason, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := requireReason(in.Body.Reason); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ActivateRole(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "deactivateRole":
-		var in DeactivateRoleInput
-		in.Tenant = params["tenant"]
-		in.Role = params["role"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredRequiredReason, nestedRequiredReason, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := requireReason(in.Body.Reason); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.DeactivateRole(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "listServiceAccounts":
-		var in ListServiceAccountsInput
-		in.Tenant = params["tenant"]
-		q, err := parseQuery(r, "limit", "cursor", "sort", "state", "name")
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		var errs []FieldError
-		in.Limit = 50
-		if v, ok := q["limit"]; ok {
-			n, err := strconv.Atoi(v)
+			writeJSON(w, 200, out)
+		},
+		"listTenantSupportActions": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListTenantSupportActionsInput
+			in.Tenant = params["tenant"]
+			q, err := parseQuery(r, "limit", "cursor", "sort", "state")
 			if err != nil {
-				errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
-			} else {
-				in.Limit = n
+				h.fail(w, r, op, err)
+				return
 			}
-		}
-		if in.Limit < 1 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
-		}
-		if in.Limit > 200 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
-		}
-		if v, ok := q["cursor"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
 			}
-			in.Cursor = v
-		}
-		if in.Cursor != "" && runeCount(in.Cursor) < 1 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
-		}
-		if runeCount(in.Cursor) > 512 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
-		}
-		in.Sort = NamedSort("created_at")
-		if v, ok := q["sort"]; ok {
-			in.Sort = NamedSort(v)
-		}
-		if in.Sort != "" && !in.Sort.Valid() {
-			errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at, name, -name"})
-		}
-		if v, ok := q["state"]; ok {
-			in.State = ServiceAccountState(v)
-		}
-		if in.State != "" && !in.State.Valid() {
-			errs = append(errs, FieldError{Field: "state", Message: "must be one of active, disabled"})
-		}
-		if v, ok := q["name"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "name", Message: "must not be empty"})
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
 			}
-			in.Name = v
-		}
-		if in.Name != "" && !re9.MatchString(in.Name) {
-			errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
-		}
-		if len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ListServiceAccounts(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "createServiceAccount":
-		var in CreateServiceAccountInput
-		in.Tenant = params["tenant"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		in.IdempotencyKey = r.Header.Get("Idempotency-Key")
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredServiceAccountCreate, nestedServiceAccountCreate, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.CreateServiceAccount(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 201, out)
-	case "getServiceAccount":
-		var in GetServiceAccountInput
-		in.Tenant = params["tenant"]
-		in.ServiceAccount = params["service_account"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.GetServiceAccount(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "updateServiceAccount":
-		var in UpdateServiceAccountInput
-		in.Tenant = params["tenant"]
-		in.ServiceAccount = params["service_account"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredServiceAccountUpdate, nestedServiceAccountUpdate, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.UpdateServiceAccount(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "disableServiceAccount":
-		var in DisableServiceAccountInput
-		in.Tenant = params["tenant"]
-		in.ServiceAccount = params["service_account"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredReason, nestedReason, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.DisableServiceAccount(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "enableServiceAccount":
-		var in EnableServiceAccountInput
-		in.Tenant = params["tenant"]
-		in.ServiceAccount = params["service_account"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredReason, nestedReason, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.EnableServiceAccount(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "listSubjectMappings":
-		var in ListSubjectMappingsInput
-		in.Tenant = params["tenant"]
-		q, err := parseQuery(r, "limit", "cursor", "sort", "issuer", "service_account", "subject")
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		var errs []FieldError
-		in.Limit = 50
-		if v, ok := q["limit"]; ok {
-			n, err := strconv.Atoi(v)
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			in.Sort = SupportActionSort("-opened_at")
+			if v, ok := q["sort"]; ok {
+				in.Sort = SupportActionSort(v)
+			}
+			if in.Sort != "" && !in.Sort.Valid() {
+				errs = append(errs, FieldError{Field: "sort", Message: "must be one of opened_at, -opened_at"})
+			}
+			if v, ok := q["state"]; ok {
+				in.State = SupportActionFilter(v)
+			}
+			if in.State != "" && !in.State.Valid() {
+				errs = append(errs, FieldError{Field: "state", Message: "must be one of open, closed"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListTenantSupportActions(r.Context(), in)
 			if err != nil {
-				errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
-			} else {
-				in.Limit = n
+				h.fail(w, r, op, err)
+				return
 			}
-		}
-		if in.Limit < 1 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
-		}
-		if in.Limit > 200 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
-		}
-		if v, ok := q["cursor"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+			writeJSON(w, 200, out)
+		},
+		"openSupportAction": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in OpenSupportActionInput
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
 			}
-			in.Cursor = v
-		}
-		if in.Cursor != "" && runeCount(in.Cursor) < 1 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
-		}
-		if runeCount(in.Cursor) > 512 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
-		}
-		in.Sort = Sort("created_at")
-		if v, ok := q["sort"]; ok {
-			in.Sort = Sort(v)
-		}
-		if in.Sort != "" && !in.Sort.Valid() {
-			errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at"})
-		}
-		if v, ok := q["issuer"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "issuer", Message: "must not be empty"})
+			in.IdempotencyKey = r.Header.Get("Idempotency-Key")
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredSupportActionOpen, nestedSupportActionOpen, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
 			}
-			in.Issuer = v
-		}
-		if in.Issuer != "" && !re2.MatchString(in.Issuer) {
-			errs = append(errs, FieldError{Field: "issuer", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
-		}
-		if v, ok := q["service_account"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "service_account", Message: "must not be empty"})
+			if err := requireReason(in.Body.Reason); err != nil {
+				h.fail(w, r, op, err)
+				return
 			}
-			in.ServiceAccount = v
-		}
-		if in.ServiceAccount != "" && !re2.MatchString(in.ServiceAccount) {
-			errs = append(errs, FieldError{Field: "service_account", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
-		}
-		if v, ok := q["subject"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "subject", Message: "must not be empty"})
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
 			}
-			in.Subject = v
-		}
-		if in.Subject != "" && runeCount(in.Subject) < 1 {
-			errs = append(errs, FieldError{Field: "subject", Message: "length must be at least 1"})
-		}
-		if runeCount(in.Subject) > 255 {
-			errs = append(errs, FieldError{Field: "subject", Message: "length must be at most 255"})
-		}
-		if len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ListSubjectMappings(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "createSubjectMapping":
-		var in CreateSubjectMappingInput
-		in.Tenant = params["tenant"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		in.IdempotencyKey = r.Header.Get("Idempotency-Key")
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredSubjectMappingCreate, nestedSubjectMappingCreate, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.CreateSubjectMapping(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 201, out)
-	case "getSubjectMapping":
-		var in GetSubjectMappingInput
-		in.Tenant = params["tenant"]
-		in.Mapping = params["mapping"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.GetSubjectMapping(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "deleteSubjectMapping":
-		var in DeleteSubjectMappingInput
-		in.Tenant = params["tenant"]
-		in.Mapping = params["mapping"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.DeleteSubjectMapping(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "listSupportActions":
-		var in ListSupportActionsInput
-		in.Tenant = params["tenant"]
-		q, err := parseQuery(r, "limit", "cursor", "sort", "state")
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		var errs []FieldError
-		in.Limit = 50
-		if v, ok := q["limit"]; ok {
-			n, err := strconv.Atoi(v)
+			out, err := s.OpenSupportAction(r.Context(), in)
 			if err != nil {
-				errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
-			} else {
-				in.Limit = n
+				h.fail(w, r, op, err)
+				return
 			}
-		}
-		if in.Limit < 1 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
-		}
-		if in.Limit > 200 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
-		}
-		if v, ok := q["cursor"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+			writeJSON(w, 201, out)
+		},
+		"getTenantSupportAction": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetTenantSupportActionInput
+			in.Tenant = params["tenant"]
+			in.Action = params["action"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
 			}
-			in.Cursor = v
-		}
-		if in.Cursor != "" && runeCount(in.Cursor) < 1 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
-		}
-		if runeCount(in.Cursor) > 512 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
-		}
-		in.Sort = SupportActionSort("-opened_at")
-		if v, ok := q["sort"]; ok {
-			in.Sort = SupportActionSort(v)
-		}
-		if in.Sort != "" && !in.Sort.Valid() {
-			errs = append(errs, FieldError{Field: "sort", Message: "must be one of opened_at, -opened_at"})
-		}
-		if v, ok := q["state"]; ok {
-			in.State = SupportActionFilter(v)
-		}
-		if in.State != "" && !in.State.Valid() {
-			errs = append(errs, FieldError{Field: "state", Message: "must be one of open, closed"})
-		}
-		if len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ListSupportActions(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "getSupportAction":
-		var in GetSupportActionInput
-		in.Tenant = params["tenant"]
-		in.Action = params["action"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.GetSupportAction(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "endSupportAction":
-		var in EndSupportActionInput
-		in.Tenant = params["tenant"]
-		in.Action = params["action"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredReason, nestedReason, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.EndSupportAction(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "suspendTenant":
-		var in SuspendTenantInput
-		in.Tenant = params["tenant"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredRequiredReason, nestedRequiredReason, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := requireReason(in.Body.Reason); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.SuspendTenant(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "getTenantTimeZone":
-		var in GetTenantTimeZoneInput
-		in.Tenant = params["tenant"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.GetTenantTimeZone(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "setTenantTimeZone":
-		var in SetTenantTimeZoneInput
-		in.Tenant = params["tenant"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredTenantTimeZoneSet, nestedTenantTimeZoneSet, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.SetTenantTimeZone(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "listTokenIssuers":
-		var in ListTokenIssuersInput
-		in.Tenant = params["tenant"]
-		q, err := parseQuery(r, "limit", "cursor", "sort", "name", "enabled")
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		var errs []FieldError
-		in.Limit = 50
-		if v, ok := q["limit"]; ok {
-			n, err := strconv.Atoi(v)
+			out, err := s.GetTenantSupportAction(r.Context(), in)
 			if err != nil {
-				errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
-			} else {
-				in.Limit = n
+				h.fail(w, r, op, err)
+				return
 			}
-		}
-		if in.Limit < 1 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
-		}
-		if in.Limit > 200 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
-		}
-		if v, ok := q["cursor"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+			writeJSON(w, 200, out)
+		},
+		"closeSupportAction": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in CloseSupportActionInput
+			in.Tenant = params["tenant"]
+			in.Action = params["action"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
 			}
-			in.Cursor = v
-		}
-		if in.Cursor != "" && runeCount(in.Cursor) < 1 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
-		}
-		if runeCount(in.Cursor) > 512 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
-		}
-		in.Sort = NamedSort("created_at")
-		if v, ok := q["sort"]; ok {
-			in.Sort = NamedSort(v)
-		}
-		if in.Sort != "" && !in.Sort.Valid() {
-			errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at, name, -name"})
-		}
-		if v, ok := q["name"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "name", Message: "must not be empty"})
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredReason, nestedReason, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
 			}
-			in.Name = v
-		}
-		if in.Name != "" && !re9.MatchString(in.Name) {
-			errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
-		}
-		if v, ok := q["enabled"]; ok {
-			in.Enabled = EnabledFilter(v)
-		}
-		if in.Enabled != "" && !in.Enabled.Valid() {
-			errs = append(errs, FieldError{Field: "enabled", Message: "must be one of true, false"})
-		}
-		if len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ListTokenIssuers(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "createTokenIssuer":
-		var in CreateTokenIssuerInput
-		in.Tenant = params["tenant"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		in.IdempotencyKey = r.Header.Get("Idempotency-Key")
-		in.Body.Enabled = true
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredTokenIssuerCreate, nestedTokenIssuerCreate, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.CreateTokenIssuer(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 201, out)
-	case "getTokenIssuer":
-		var in GetTokenIssuerInput
-		in.Tenant = params["tenant"]
-		in.Issuer = params["issuer"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.GetTokenIssuer(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "updateTokenIssuer":
-		var in UpdateTokenIssuerInput
-		in.Tenant = params["tenant"]
-		in.Issuer = params["issuer"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredTokenIssuerUpdate, nestedTokenIssuerUpdate, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.UpdateTokenIssuer(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "deleteTokenIssuer":
-		var in DeleteTokenIssuerInput
-		in.Tenant = params["tenant"]
-		in.Issuer = params["issuer"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.DeleteTokenIssuer(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "listUsageRecords":
-		var in ListUsageRecordsInput
-		in.Tenant = params["tenant"]
-		q, err := parseQuery(r, "limit", "cursor", "from", "to", "provider", "limit_state")
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		var errs []FieldError
-		in.Limit = 50
-		if v, ok := q["limit"]; ok {
-			n, err := strconv.Atoi(v)
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.CloseSupportAction(r.Context(), in)
 			if err != nil {
-				errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
-			} else {
-				in.Limit = n
+				h.fail(w, r, op, err)
+				return
 			}
-		}
-		if in.Limit < 1 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
-		}
-		if in.Limit > 200 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
-		}
-		if v, ok := q["cursor"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
-			}
-			in.Cursor = v
-		}
-		if in.Cursor != "" && runeCount(in.Cursor) < 1 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
-		}
-		if runeCount(in.Cursor) > 512 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
-		}
-		if v, ok := q["from"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "from", Message: "must not be empty"})
-			}
-			in.From = v
-		}
-		if runeCount(in.From) > 64 {
-			errs = append(errs, FieldError{Field: "from", Message: "length must be at most 64"})
-		}
-		if v, ok := q["to"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "to", Message: "must not be empty"})
-			}
-			in.To = v
-		}
-		if runeCount(in.To) > 64 {
-			errs = append(errs, FieldError{Field: "to", Message: "length must be at most 64"})
-		}
-		if v, ok := q["provider"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "provider", Message: "must not be empty"})
-			}
-			in.Provider = v
-		}
-		if in.Provider != "" && !re3.MatchString(in.Provider) {
-			errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
-		}
-		if v, ok := q["limit_state"]; ok {
-			in.LimitState = LimitState(v)
-		}
-		if in.LimitState != "" && !in.LimitState.Valid() {
-			errs = append(errs, FieldError{Field: "limit_state", Message: "must be one of limited, unlimited, unverified, not_evaluated"})
-		}
-		if len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ListUsageRecords(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "exportUsageRecords":
-		var in ExportUsageRecordsInput
-		in.Tenant = params["tenant"]
-		q, err := parseQuery(r, "from", "to", "provider", "format")
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		var errs []FieldError
-		if v, ok := q["from"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "from", Message: "must not be empty"})
-			}
-			in.From = v
-		}
-		if runeCount(in.From) > 64 {
-			errs = append(errs, FieldError{Field: "from", Message: "length must be at most 64"})
-		}
-		if v, ok := q["to"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "to", Message: "must not be empty"})
-			}
-			in.To = v
-		}
-		if runeCount(in.To) > 64 {
-			errs = append(errs, FieldError{Field: "to", Message: "length must be at most 64"})
-		}
-		if v, ok := q["provider"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "provider", Message: "must not be empty"})
-			}
-			in.Provider = v
-		}
-		if in.Provider != "" && !re3.MatchString(in.Provider) {
-			errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
-		}
-		in.Format = ExportFormat("ndjson")
-		if v, ok := q["format"]; ok {
-			in.Format = ExportFormat(v)
-		}
-		if in.Format != "" && !in.Format.Valid() {
-			errs = append(errs, FieldError{Field: "format", Message: "must be one of ndjson, csv"})
-		}
-		if len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ExportUsageRecords(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		h.writeStream(w, r, op, out)
-	case "getUsageReport":
-		var in GetUsageReportInput
-		in.Tenant = params["tenant"]
-		q, err := parseQuery(r, "from", "to", "period", "group_by", "provider", "model")
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		var errs []FieldError
-		if v, ok := q["from"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "from", Message: "must not be empty"})
-			}
-			in.From = v
-		}
-		if in.From != "" && runeCount(in.From) < 10 {
-			errs = append(errs, FieldError{Field: "from", Message: "length must be at least 10"})
-		}
-		if runeCount(in.From) > 64 {
-			errs = append(errs, FieldError{Field: "from", Message: "length must be at most 64"})
-		}
-		if v, ok := q["to"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "to", Message: "must not be empty"})
-			}
-			in.To = v
-		}
-		if in.To != "" && runeCount(in.To) < 10 {
-			errs = append(errs, FieldError{Field: "to", Message: "length must be at least 10"})
-		}
-		if runeCount(in.To) > 64 {
-			errs = append(errs, FieldError{Field: "to", Message: "length must be at most 64"})
-		}
-		in.Period = ReportPeriod("month")
-		if v, ok := q["period"]; ok {
-			in.Period = ReportPeriod(v)
-		}
-		if in.Period != "" && !in.Period.Valid() {
-			errs = append(errs, FieldError{Field: "period", Message: "must be one of day, month, total"})
-		}
-		if v, ok := q["group_by"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "group_by", Message: "must not be empty"})
-			}
-			in.GroupBy = v
-		}
-		if in.GroupBy != "" && !re33.MatchString(in.GroupBy) {
-			errs = append(errs, FieldError{Field: "group_by", Message: "must match ^(provider|model|caller|key)(,(provider|model|caller|key)){0,3}$"})
-		}
-		if v, ok := q["provider"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "provider", Message: "must not be empty"})
-			}
-			in.Provider = v
-		}
-		if in.Provider != "" && !re3.MatchString(in.Provider) {
-			errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
-		}
-		if v, ok := q["model"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "model", Message: "must not be empty"})
-			}
-			in.Model = v
-		}
-		if in.Model != "" && !re5.MatchString(in.Model) {
-			errs = append(errs, FieldError{Field: "model", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
-		}
-		if len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.GetUsageReport(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "listVirtualKeys":
-		var in ListVirtualKeysInput
-		in.Tenant = params["tenant"]
-		q, err := parseQuery(r, "limit", "cursor", "sort", "state", "service_account_id")
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		var errs []FieldError
-		in.Limit = 50
-		if v, ok := q["limit"]; ok {
-			n, err := strconv.Atoi(v)
+			writeJSON(w, 200, out)
+		},
+		"listTenants": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListTenantsInput
+			q, err := parseQuery(r, "limit", "cursor", "sort", "state", "name")
 			if err != nil {
-				errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
-			} else {
-				in.Limit = n
+				h.fail(w, r, op, err)
+				return
 			}
-		}
-		if in.Limit < 1 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
-		}
-		if in.Limit > 200 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
-		}
-		if v, ok := q["cursor"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
 			}
-			in.Cursor = v
-		}
-		if in.Cursor != "" && runeCount(in.Cursor) < 1 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
-		}
-		if runeCount(in.Cursor) > 512 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
-		}
-		in.Sort = Sort("created_at")
-		if v, ok := q["sort"]; ok {
-			in.Sort = Sort(v)
-		}
-		if in.Sort != "" && !in.Sort.Valid() {
-			errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at"})
-		}
-		if v, ok := q["state"]; ok {
-			in.State = KeyState(v)
-		}
-		if in.State != "" && !in.State.Valid() {
-			errs = append(errs, FieldError{Field: "state", Message: "must be one of active, expired, revoked"})
-		}
-		if v, ok := q["service_account_id"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "service_account_id", Message: "must not be empty"})
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
 			}
-			in.ServiceAccountID = v
-		}
-		if in.ServiceAccountID != "" && !re2.MatchString(in.ServiceAccountID) {
-			errs = append(errs, FieldError{Field: "service_account_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
-		}
-		if len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ListVirtualKeys(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "createVirtualKey":
-		var in CreateVirtualKeyInput
-		in.Tenant = params["tenant"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		in.IdempotencyKey = r.Header.Get("Idempotency-Key")
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredVirtualKeyCreate, nestedVirtualKeyCreate, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.CreateVirtualKey(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 201, out)
-	case "getVirtualKey":
-		var in GetVirtualKeyInput
-		in.Tenant = params["tenant"]
-		in.Key = params["key"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.GetVirtualKey(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "revokeVirtualKey":
-		var in RevokeVirtualKeyInput
-		in.Tenant = params["tenant"]
-		in.Key = params["key"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredReason, nestedReason, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.RevokeVirtualKey(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "listUsers":
-		var in ListUsersInput
-		q, err := parseQuery(r, "limit", "cursor", "sort", "state", "username")
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		var errs []FieldError
-		in.Limit = 50
-		if v, ok := q["limit"]; ok {
-			n, err := strconv.Atoi(v)
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			in.Sort = NamedSort("created_at")
+			if v, ok := q["sort"]; ok {
+				in.Sort = NamedSort(v)
+			}
+			if in.Sort != "" && !in.Sort.Valid() {
+				errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at, name, -name"})
+			}
+			if v, ok := q["state"]; ok {
+				in.State = TenantState(v)
+			}
+			if in.State != "" && !in.State.Valid() {
+				errs = append(errs, FieldError{Field: "state", Message: "must be one of provisioning, active, suspended, deleting, deleted"})
+			}
+			if v, ok := q["name"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "name", Message: "must not be empty"})
+				}
+				in.Name = v
+			}
+			if in.Name != "" && !re9.MatchString(in.Name) {
+				errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListTenants(r.Context(), in)
 			if err != nil {
-				errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
-			} else {
-				in.Limit = n
+				h.fail(w, r, op, err)
+				return
 			}
-		}
-		if in.Limit < 1 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
-		}
-		if in.Limit > 200 {
-			errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
-		}
-		if v, ok := q["cursor"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+			writeJSON(w, 200, out)
+		},
+		"createTenant": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in CreateTenantInput
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
 			}
-			in.Cursor = v
-		}
-		if in.Cursor != "" && runeCount(in.Cursor) < 1 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
-		}
-		if runeCount(in.Cursor) > 512 {
-			errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
-		}
-		in.Sort = UserSort("created_at")
-		if v, ok := q["sort"]; ok {
-			in.Sort = UserSort(v)
-		}
-		if in.Sort != "" && !in.Sort.Valid() {
-			errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at, username, -username"})
-		}
-		if v, ok := q["state"]; ok {
-			in.State = UserState(v)
-		}
-		if in.State != "" && !in.State.Valid() {
-			errs = append(errs, FieldError{Field: "state", Message: "must be one of active, disabled"})
-		}
-		if v, ok := q["username"]; ok {
-			if v == "" {
-				errs = append(errs, FieldError{Field: "username", Message: "must not be empty"})
+			in.IdempotencyKey = r.Header.Get("Idempotency-Key")
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredTenantCreate, nestedTenantCreate, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
 			}
-			in.Username = v
-		}
-		if in.Username != "" && !re14.MatchString(in.Username) {
-			errs = append(errs, FieldError{Field: "username", Message: "must match ^[a-z0-9][a-z0-9._@+-]{1,62}[a-z0-9]$"})
-		}
-		if len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ListUsers(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "createUser":
-		var in CreateUserInput
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		in.IdempotencyKey = r.Header.Get("Idempotency-Key")
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredUserCreate, nestedUserCreate, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.CreateUser(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 201, out)
-	case "getUser":
-		var in GetUserInput
-		in.User = params["user"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		out, err := h.server.GetUser(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "updateUser":
-		var in UpdateUserInput
-		in.User = params["user"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredUserUpdate, nestedUserUpdate, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.UpdateUser(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "disableUser":
-		var in DisableUserInput
-		in.User = params["user"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredReason, nestedReason, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.DisableUser(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "enableUser":
-		var in EnableUserInput
-		in.User = params["user"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredReason, nestedReason, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.EnableUser(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "resetUserPassword":
-		var in ResetUserPasswordInput
-		in.User = params["user"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredRequiredReason, nestedRequiredReason, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := requireReason(in.Body.Reason); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.ResetUserPassword(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "revokeUserSessions":
-		var in RevokeUserSessionsInput
-		in.User = params["user"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredReason, nestedReason, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.RevokeUserSessions(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
-	case "unlockUser":
-		var in UnlockUserInput
-		in.User = params["user"]
-		if _, err := parseQuery(r); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredReason, nestedReason, &in.Body); err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		if errs := in.Body.Validate(); len(errs) > 0 {
-			h.fail(w, r, op, invalid(errs))
-			return
-		}
-		out, err := h.server.UnlockUser(r.Context(), in)
-		if err != nil {
-			h.fail(w, r, op, err)
-			return
-		}
-		writeJSON(w, 200, out)
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.CreateTenant(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 201, out)
+		},
+		"getTenant": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetTenantInput
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetTenant(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"updateTenant": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in UpdateTenantInput
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredTenantUpdate, nestedTenantUpdate, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.UpdateTenant(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"listAuditEvents": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListAuditEventsInput
+			in.Tenant = params["tenant"]
+			q, err := parseQuery(r, "limit", "cursor", "from", "to", "action", "resource_type", "resource_id", "actor_type", "actor_id", "outcome", "request_id", "support_action_id")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			if v, ok := q["from"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "from", Message: "must not be empty"})
+				}
+				in.From = v
+			}
+			if in.From != "" && runeCount(in.From) < 1 {
+				errs = append(errs, FieldError{Field: "from", Message: "length must be at least 1"})
+			}
+			if runeCount(in.From) > 64 {
+				errs = append(errs, FieldError{Field: "from", Message: "length must be at most 64"})
+			}
+			if v, ok := q["to"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "to", Message: "must not be empty"})
+				}
+				in.To = v
+			}
+			if in.To != "" && runeCount(in.To) < 1 {
+				errs = append(errs, FieldError{Field: "to", Message: "length must be at least 1"})
+			}
+			if runeCount(in.To) > 64 {
+				errs = append(errs, FieldError{Field: "to", Message: "length must be at most 64"})
+			}
+			if v, ok := q["action"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "action", Message: "must not be empty"})
+				}
+				in.Action = v
+			}
+			if in.Action != "" && !re29.MatchString(in.Action) {
+				errs = append(errs, FieldError{Field: "action", Message: "must match ^[a-z_]+\\.([a-z_]+)?$"})
+			}
+			if v, ok := q["resource_type"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "resource_type", Message: "must not be empty"})
+				}
+				in.ResourceType = v
+			}
+			if in.ResourceType != "" && !re30.MatchString(in.ResourceType) {
+				errs = append(errs, FieldError{Field: "resource_type", Message: "must match ^[a-z_]{1,64}$"})
+			}
+			if v, ok := q["resource_id"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "resource_id", Message: "must not be empty"})
+				}
+				in.ResourceID = v
+			}
+			if in.ResourceID != "" && runeCount(in.ResourceID) < 1 {
+				errs = append(errs, FieldError{Field: "resource_id", Message: "length must be at least 1"})
+			}
+			if runeCount(in.ResourceID) > 128 {
+				errs = append(errs, FieldError{Field: "resource_id", Message: "length must be at most 128"})
+			}
+			if v, ok := q["actor_type"]; ok {
+				in.ActorType = AuditActorType(v)
+			}
+			if in.ActorType != "" && !in.ActorType.Valid() {
+				errs = append(errs, FieldError{Field: "actor_type", Message: "must be one of platform, service_account, user, anonymous, host"})
+			}
+			if v, ok := q["actor_id"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "actor_id", Message: "must not be empty"})
+				}
+				in.ActorID = v
+			}
+			if in.ActorID != "" && !re31.MatchString(in.ActorID) {
+				errs = append(errs, FieldError{Field: "actor_id", Message: "must match ^[A-Za-z0-9_-]{1,64}$"})
+			}
+			if v, ok := q["outcome"]; ok {
+				in.Outcome = AuditOutcome(v)
+			}
+			if in.Outcome != "" && !in.Outcome.Valid() {
+				errs = append(errs, FieldError{Field: "outcome", Message: "must be one of success, failure"})
+			}
+			if v, ok := q["request_id"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "request_id", Message: "must not be empty"})
+				}
+				in.RequestID = v
+			}
+			if in.RequestID != "" && !re32.MatchString(in.RequestID) {
+				errs = append(errs, FieldError{Field: "request_id", Message: "must match ^[0-9a-f]{32}$"})
+			}
+			if v, ok := q["support_action_id"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "support_action_id", Message: "must not be empty"})
+				}
+				in.SupportActionID = v
+			}
+			if in.SupportActionID != "" && !re2.MatchString(in.SupportActionID) {
+				errs = append(errs, FieldError{Field: "support_action_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListAuditEvents(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"exportAuditEvents": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ExportAuditEventsInput
+			in.Tenant = params["tenant"]
+			q, err := parseQuery(r, "from_seq", "to_seq")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			if v, ok := q["from_seq"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "from_seq", Message: "must be an integer"})
+				} else {
+					in.FromSeq = n
+				}
+				if err == nil && in.FromSeq < 1 {
+					errs = append(errs, FieldError{Field: "from_seq", Message: "must be at least 1"})
+				}
+			}
+			if v, ok := q["to_seq"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "to_seq", Message: "must be an integer"})
+				} else {
+					in.ToSeq = n
+				}
+				if err == nil && in.ToSeq < 1 {
+					errs = append(errs, FieldError{Field: "to_seq", Message: "must be at least 1"})
+				}
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ExportAuditEvents(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			h.writeStream(w, r, op, out)
+		},
+		"getAuditHead": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetAuditHeadInput
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetAuditHead(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"getTenantDeletion": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetTenantDeletionInput
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetTenantDeletion(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"requestTenantDeletion": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in RequestTenantDeletionInput
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredTenantDeletionRequest, nestedTenantDeletionRequest, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := requireReason(in.Body.Reason); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.RequestTenantDeletion(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"exportDeletedTenantAuditEvents": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ExportDeletedTenantAuditEventsInput
+			in.Tenant = params["tenant"]
+			q, err := parseQuery(r, "from_seq", "to_seq")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			if v, ok := q["from_seq"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "from_seq", Message: "must be an integer"})
+				} else {
+					in.FromSeq = n
+				}
+				if err == nil && in.FromSeq < 1 {
+					errs = append(errs, FieldError{Field: "from_seq", Message: "must be at least 1"})
+				}
+			}
+			if v, ok := q["to_seq"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "to_seq", Message: "must be an integer"})
+				} else {
+					in.ToSeq = n
+				}
+				if err == nil && in.ToSeq < 1 {
+					errs = append(errs, FieldError{Field: "to_seq", Message: "must be at least 1"})
+				}
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ExportDeletedTenantAuditEvents(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			h.writeStream(w, r, op, out)
+		},
+		"getDeletedTenantAuditHead": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetDeletedTenantAuditHeadInput
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetDeletedTenantAuditHead(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"cancelTenantDeletion": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in CancelTenantDeletionInput
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredRequiredReason, nestedRequiredReason, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := requireReason(in.Body.Reason); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.CancelTenantDeletion(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"listEventDestinations": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListEventDestinationsInput
+			in.Tenant = params["tenant"]
+			q, err := parseQuery(r, "limit", "cursor")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListEventDestinations(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"createEventDestination": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in CreateEventDestinationInput
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			in.IdempotencyKey = r.Header.Get("Idempotency-Key")
+			in.Body.Enabled = true
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredEventDestinationCreate, nestedEventDestinationCreate, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.CreateEventDestination(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 201, out)
+		},
+		"getEventDestination": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetEventDestinationInput
+			in.Tenant = params["tenant"]
+			in.Destination = params["destination"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetEventDestination(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"updateEventDestination": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in UpdateEventDestinationInput
+			in.Tenant = params["tenant"]
+			in.Destination = params["destination"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredEventDestinationUpdate, nestedEventDestinationUpdate, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.UpdateEventDestination(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"deleteEventDestination": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in DeleteEventDestinationInput
+			in.Tenant = params["tenant"]
+			in.Destination = params["destination"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.DeleteEventDestination(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			_ = out
+			writeNoContent(w)
+		},
+		"listEventDeadLetters": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListEventDeadLettersInput
+			in.Tenant = params["tenant"]
+			in.Destination = params["destination"]
+			q, err := parseQuery(r, "limit", "cursor")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListEventDeadLetters(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"replayEventDeadLetters": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ReplayEventDeadLettersInput
+			in.Tenant = params["tenant"]
+			in.Destination = params["destination"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredEventDeadLetterReplay, nestedEventDeadLetterReplay, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ReplayEventDeadLetters(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"rewindEventDestination": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in RewindEventDestinationInput
+			in.Tenant = params["tenant"]
+			in.Destination = params["destination"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredEventDestinationRewind, nestedEventDestinationRewind, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.RewindEventDestination(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"rotateEventDestinationSecret": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in RotateEventDestinationSecretInput
+			in.Tenant = params["tenant"]
+			in.Destination = params["destination"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			in.IdempotencyKey = r.Header.Get("Idempotency-Key")
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredEventDestinationSecretRotate, nestedEventDestinationSecretRotate, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.RotateEventDestinationSecret(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"testEventDestination": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in TestEventDestinationInput
+			in.Tenant = params["tenant"]
+			in.Destination = params["destination"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.TestEventDestination(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 202, out)
+		},
+		"exportEvents": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ExportEventsInput
+			in.Tenant = params["tenant"]
+			q, ql, err := parseQueryLists(r, []string{"type"}, "after", "limit")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			_ = q
+			var errs []FieldError
+			in.After = 0
+			if v, ok := q["after"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "after", Message: "must be an integer"})
+				} else {
+					in.After = n
+				}
+			}
+			if in.After < 0 {
+				errs = append(errs, FieldError{Field: "after", Message: "must be at least 0"})
+			}
+			in.Limit = 1000
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 10000 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 10000"})
+			}
+			for _, v := range ql["type"] {
+				in.Type = append(in.Type, EventType(v))
+				if !EventType(v).Valid() {
+					errs = append(errs, FieldError{Field: "type", Message: "must be one of io.pandokos.usage.recorded.v1, io.pandokos.limit.threshold_reached.v1, io.pandokos.limit.exhausted.v1"})
+				}
+			}
+			if len(in.Type) > 16 {
+				errs = append(errs, FieldError{Field: "type", Message: "must have at most 16 items"})
+			}
+			if !unique(in.Type) {
+				errs = append(errs, FieldError{Field: "type", Message: "must not repeat an item"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ExportEvents(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			h.writeStream(w, r, op, out)
+		},
+		"listMembers": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListMembersInput
+			in.Tenant = params["tenant"]
+			q, err := parseQuery(r, "limit", "cursor", "sort", "username")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			in.Sort = Sort("created_at")
+			if v, ok := q["sort"]; ok {
+				in.Sort = Sort(v)
+			}
+			if in.Sort != "" && !in.Sort.Valid() {
+				errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at"})
+			}
+			if v, ok := q["username"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "username", Message: "must not be empty"})
+				}
+				in.Username = v
+			}
+			if in.Username != "" && !re14.MatchString(in.Username) {
+				errs = append(errs, FieldError{Field: "username", Message: "must match ^[a-z0-9][a-z0-9._@+-]{1,62}[a-z0-9]$"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListMembers(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"createMember": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in CreateMemberInput
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			in.IdempotencyKey = r.Header.Get("Idempotency-Key")
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredMemberCreate, nestedMemberCreate, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.CreateMember(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 201, out)
+		},
+		"getMember": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetMemberInput
+			in.Tenant = params["tenant"]
+			in.User = params["user"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetMember(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"updateMember": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in UpdateMemberInput
+			in.Tenant = params["tenant"]
+			in.User = params["user"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredMemberUpdate, nestedMemberUpdate, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.UpdateMember(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"deleteMember": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in DeleteMemberInput
+			in.Tenant = params["tenant"]
+			in.User = params["user"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.DeleteMember(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"disableMember": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in DisableMemberInput
+			in.Tenant = params["tenant"]
+			in.User = params["user"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredReason, nestedReason, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.DisableMember(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"enableMember": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in EnableMemberInput
+			in.Tenant = params["tenant"]
+			in.User = params["user"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredReason, nestedReason, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.EnableMember(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"resetMemberPassword": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ResetMemberPasswordInput
+			in.Tenant = params["tenant"]
+			in.User = params["user"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredRequiredReason, nestedRequiredReason, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := requireReason(in.Body.Reason); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ResetMemberPassword(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"revokeMemberSessions": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in RevokeMemberSessionsInput
+			in.Tenant = params["tenant"]
+			in.User = params["user"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredReason, nestedReason, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.RevokeMemberSessions(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"unlockMember": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in UnlockMemberInput
+			in.Tenant = params["tenant"]
+			in.User = params["user"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredReason, nestedReason, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.UnlockMember(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"listTenantPlatformIssuers": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListTenantPlatformIssuersInput
+			in.Tenant = params["tenant"]
+			q, err := parseQuery(r, "limit", "cursor", "sort")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			in.Sort = Sort("created_at")
+			if v, ok := q["sort"]; ok {
+				in.Sort = Sort(v)
+			}
+			if in.Sort != "" && !in.Sort.Valid() {
+				errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListTenantPlatformIssuers(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"reactivateTenant": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ReactivateTenantInput
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredRequiredReason, nestedRequiredReason, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := requireReason(in.Body.Reason); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ReactivateTenant(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"listRoles": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListRolesInput
+			in.Tenant = params["tenant"]
+			q, err := parseQuery(r, "limit", "cursor", "sort", "state")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			in.Sort = NamedSort("created_at")
+			if v, ok := q["sort"]; ok {
+				in.Sort = NamedSort(v)
+			}
+			if in.Sort != "" && !in.Sort.Valid() {
+				errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at, name, -name"})
+			}
+			if v, ok := q["state"]; ok {
+				in.State = RoleState(v)
+			}
+			if in.State != "" && !in.State.Valid() {
+				errs = append(errs, FieldError{Field: "state", Message: "must be one of active, inactive"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListRoles(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"createRole": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in CreateRoleInput
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			in.IdempotencyKey = r.Header.Get("Idempotency-Key")
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredRoleCreate, nestedRoleCreate, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.CreateRole(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 201, out)
+		},
+		"getRole": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetRoleInput
+			in.Tenant = params["tenant"]
+			in.Role = params["role"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetRole(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"updateRole": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in UpdateRoleInput
+			in.Tenant = params["tenant"]
+			in.Role = params["role"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredRoleUpdate, nestedRoleUpdate, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.UpdateRole(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"deleteRole": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in DeleteRoleInput
+			in.Tenant = params["tenant"]
+			in.Role = params["role"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.DeleteRole(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			_ = out
+			writeNoContent(w)
+		},
+		"activateRole": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ActivateRoleInput
+			in.Tenant = params["tenant"]
+			in.Role = params["role"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredRequiredReason, nestedRequiredReason, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := requireReason(in.Body.Reason); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ActivateRole(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"deactivateRole": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in DeactivateRoleInput
+			in.Tenant = params["tenant"]
+			in.Role = params["role"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredRequiredReason, nestedRequiredReason, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := requireReason(in.Body.Reason); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.DeactivateRole(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"listServiceAccounts": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListServiceAccountsInput
+			in.Tenant = params["tenant"]
+			q, err := parseQuery(r, "limit", "cursor", "sort", "state", "name")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			in.Sort = NamedSort("created_at")
+			if v, ok := q["sort"]; ok {
+				in.Sort = NamedSort(v)
+			}
+			if in.Sort != "" && !in.Sort.Valid() {
+				errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at, name, -name"})
+			}
+			if v, ok := q["state"]; ok {
+				in.State = ServiceAccountState(v)
+			}
+			if in.State != "" && !in.State.Valid() {
+				errs = append(errs, FieldError{Field: "state", Message: "must be one of active, disabled"})
+			}
+			if v, ok := q["name"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "name", Message: "must not be empty"})
+				}
+				in.Name = v
+			}
+			if in.Name != "" && !re9.MatchString(in.Name) {
+				errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListServiceAccounts(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"createServiceAccount": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in CreateServiceAccountInput
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			in.IdempotencyKey = r.Header.Get("Idempotency-Key")
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredServiceAccountCreate, nestedServiceAccountCreate, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.CreateServiceAccount(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 201, out)
+		},
+		"getServiceAccount": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetServiceAccountInput
+			in.Tenant = params["tenant"]
+			in.ServiceAccount = params["service_account"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetServiceAccount(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"updateServiceAccount": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in UpdateServiceAccountInput
+			in.Tenant = params["tenant"]
+			in.ServiceAccount = params["service_account"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredServiceAccountUpdate, nestedServiceAccountUpdate, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.UpdateServiceAccount(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"disableServiceAccount": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in DisableServiceAccountInput
+			in.Tenant = params["tenant"]
+			in.ServiceAccount = params["service_account"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredReason, nestedReason, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.DisableServiceAccount(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"enableServiceAccount": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in EnableServiceAccountInput
+			in.Tenant = params["tenant"]
+			in.ServiceAccount = params["service_account"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredReason, nestedReason, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.EnableServiceAccount(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"listSubjectMappings": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListSubjectMappingsInput
+			in.Tenant = params["tenant"]
+			q, err := parseQuery(r, "limit", "cursor", "sort", "issuer", "service_account", "subject")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			in.Sort = Sort("created_at")
+			if v, ok := q["sort"]; ok {
+				in.Sort = Sort(v)
+			}
+			if in.Sort != "" && !in.Sort.Valid() {
+				errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at"})
+			}
+			if v, ok := q["issuer"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "issuer", Message: "must not be empty"})
+				}
+				in.Issuer = v
+			}
+			if in.Issuer != "" && !re2.MatchString(in.Issuer) {
+				errs = append(errs, FieldError{Field: "issuer", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
+			}
+			if v, ok := q["service_account"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "service_account", Message: "must not be empty"})
+				}
+				in.ServiceAccount = v
+			}
+			if in.ServiceAccount != "" && !re2.MatchString(in.ServiceAccount) {
+				errs = append(errs, FieldError{Field: "service_account", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
+			}
+			if v, ok := q["subject"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "subject", Message: "must not be empty"})
+				}
+				in.Subject = v
+			}
+			if in.Subject != "" && runeCount(in.Subject) < 1 {
+				errs = append(errs, FieldError{Field: "subject", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Subject) > 255 {
+				errs = append(errs, FieldError{Field: "subject", Message: "length must be at most 255"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListSubjectMappings(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"createSubjectMapping": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in CreateSubjectMappingInput
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			in.IdempotencyKey = r.Header.Get("Idempotency-Key")
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredSubjectMappingCreate, nestedSubjectMappingCreate, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.CreateSubjectMapping(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 201, out)
+		},
+		"getSubjectMapping": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetSubjectMappingInput
+			in.Tenant = params["tenant"]
+			in.Mapping = params["mapping"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetSubjectMapping(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"deleteSubjectMapping": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in DeleteSubjectMappingInput
+			in.Tenant = params["tenant"]
+			in.Mapping = params["mapping"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.DeleteSubjectMapping(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"listSupportActions": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListSupportActionsInput
+			in.Tenant = params["tenant"]
+			q, err := parseQuery(r, "limit", "cursor", "sort", "state")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			in.Sort = SupportActionSort("-opened_at")
+			if v, ok := q["sort"]; ok {
+				in.Sort = SupportActionSort(v)
+			}
+			if in.Sort != "" && !in.Sort.Valid() {
+				errs = append(errs, FieldError{Field: "sort", Message: "must be one of opened_at, -opened_at"})
+			}
+			if v, ok := q["state"]; ok {
+				in.State = SupportActionFilter(v)
+			}
+			if in.State != "" && !in.State.Valid() {
+				errs = append(errs, FieldError{Field: "state", Message: "must be one of open, closed"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListSupportActions(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"getSupportAction": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetSupportActionInput
+			in.Tenant = params["tenant"]
+			in.Action = params["action"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetSupportAction(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"endSupportAction": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in EndSupportActionInput
+			in.Tenant = params["tenant"]
+			in.Action = params["action"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredReason, nestedReason, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.EndSupportAction(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"suspendTenant": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in SuspendTenantInput
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredRequiredReason, nestedRequiredReason, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := requireReason(in.Body.Reason); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.SuspendTenant(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"listTokenIssuers": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListTokenIssuersInput
+			in.Tenant = params["tenant"]
+			q, err := parseQuery(r, "limit", "cursor", "sort", "name", "enabled")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			in.Sort = NamedSort("created_at")
+			if v, ok := q["sort"]; ok {
+				in.Sort = NamedSort(v)
+			}
+			if in.Sort != "" && !in.Sort.Valid() {
+				errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at, name, -name"})
+			}
+			if v, ok := q["name"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "name", Message: "must not be empty"})
+				}
+				in.Name = v
+			}
+			if in.Name != "" && !re9.MatchString(in.Name) {
+				errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
+			}
+			if v, ok := q["enabled"]; ok {
+				in.Enabled = EnabledFilter(v)
+			}
+			if in.Enabled != "" && !in.Enabled.Valid() {
+				errs = append(errs, FieldError{Field: "enabled", Message: "must be one of true, false"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListTokenIssuers(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"createTokenIssuer": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in CreateTokenIssuerInput
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			in.IdempotencyKey = r.Header.Get("Idempotency-Key")
+			in.Body.Enabled = true
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredTokenIssuerCreate, nestedTokenIssuerCreate, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.CreateTokenIssuer(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 201, out)
+		},
+		"getTokenIssuer": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetTokenIssuerInput
+			in.Tenant = params["tenant"]
+			in.Issuer = params["issuer"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetTokenIssuer(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"updateTokenIssuer": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in UpdateTokenIssuerInput
+			in.Tenant = params["tenant"]
+			in.Issuer = params["issuer"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredTokenIssuerUpdate, nestedTokenIssuerUpdate, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.UpdateTokenIssuer(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"deleteTokenIssuer": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in DeleteTokenIssuerInput
+			in.Tenant = params["tenant"]
+			in.Issuer = params["issuer"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.DeleteTokenIssuer(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"listVirtualKeys": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListVirtualKeysInput
+			in.Tenant = params["tenant"]
+			q, err := parseQuery(r, "limit", "cursor", "sort", "state", "service_account_id")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			in.Sort = Sort("created_at")
+			if v, ok := q["sort"]; ok {
+				in.Sort = Sort(v)
+			}
+			if in.Sort != "" && !in.Sort.Valid() {
+				errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at"})
+			}
+			if v, ok := q["state"]; ok {
+				in.State = KeyState(v)
+			}
+			if in.State != "" && !in.State.Valid() {
+				errs = append(errs, FieldError{Field: "state", Message: "must be one of active, expired, revoked"})
+			}
+			if v, ok := q["service_account_id"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "service_account_id", Message: "must not be empty"})
+				}
+				in.ServiceAccountID = v
+			}
+			if in.ServiceAccountID != "" && !re2.MatchString(in.ServiceAccountID) {
+				errs = append(errs, FieldError{Field: "service_account_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListVirtualKeys(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"createVirtualKey": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in CreateVirtualKeyInput
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			in.IdempotencyKey = r.Header.Get("Idempotency-Key")
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredVirtualKeyCreate, nestedVirtualKeyCreate, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.CreateVirtualKey(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 201, out)
+		},
+		"getVirtualKey": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetVirtualKeyInput
+			in.Tenant = params["tenant"]
+			in.Key = params["key"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetVirtualKey(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"revokeVirtualKey": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in RevokeVirtualKeyInput
+			in.Tenant = params["tenant"]
+			in.Key = params["key"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredReason, nestedReason, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.RevokeVirtualKey(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"listUsers": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListUsersInput
+			q, err := parseQuery(r, "limit", "cursor", "sort", "state", "username")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			in.Sort = UserSort("created_at")
+			if v, ok := q["sort"]; ok {
+				in.Sort = UserSort(v)
+			}
+			if in.Sort != "" && !in.Sort.Valid() {
+				errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at, username, -username"})
+			}
+			if v, ok := q["state"]; ok {
+				in.State = UserState(v)
+			}
+			if in.State != "" && !in.State.Valid() {
+				errs = append(errs, FieldError{Field: "state", Message: "must be one of active, disabled"})
+			}
+			if v, ok := q["username"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "username", Message: "must not be empty"})
+				}
+				in.Username = v
+			}
+			if in.Username != "" && !re14.MatchString(in.Username) {
+				errs = append(errs, FieldError{Field: "username", Message: "must match ^[a-z0-9][a-z0-9._@+-]{1,62}[a-z0-9]$"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListUsers(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"createUser": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in CreateUserInput
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			in.IdempotencyKey = r.Header.Get("Idempotency-Key")
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredUserCreate, nestedUserCreate, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.CreateUser(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 201, out)
+		},
+		"getUser": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetUserInput
+			in.User = params["user"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetUser(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"updateUser": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in UpdateUserInput
+			in.User = params["user"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredUserUpdate, nestedUserUpdate, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.UpdateUser(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"disableUser": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in DisableUserInput
+			in.User = params["user"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredReason, nestedReason, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.DisableUser(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"enableUser": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in EnableUserInput
+			in.User = params["user"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredReason, nestedReason, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.EnableUser(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"resetUserPassword": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ResetUserPasswordInput
+			in.User = params["user"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredRequiredReason, nestedRequiredReason, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := requireReason(in.Body.Reason); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ResetUserPassword(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"revokeUserSessions": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in RevokeUserSessionsInput
+			in.User = params["user"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredReason, nestedReason, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.RevokeUserSessions(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"unlockUser": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in UnlockUserInput
+			in.User = params["user"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredReason, nestedReason, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.UnlockUser(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+	}}
+}
+
+// LlmGatewayRoutes returns the routes of the operations that llm-gateway owns, over their server.
+func LlmGatewayRoutes(s LlmGatewayServer) Routes {
+	return Routes{owner: "llm-gateway", fns: map[string]routeFunc{
+		"listModels": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListModelsInput
+			q, err := parseQuery(r, "limit", "cursor", "sort", "provider", "name", "status", "availability")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			in.Sort = Sort("created_at")
+			if v, ok := q["sort"]; ok {
+				in.Sort = Sort(v)
+			}
+			if in.Sort != "" && !in.Sort.Valid() {
+				errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at"})
+			}
+			if v, ok := q["provider"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "provider", Message: "must not be empty"})
+				}
+				in.Provider = v
+			}
+			if in.Provider != "" && !re3.MatchString(in.Provider) {
+				errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
+			}
+			if v, ok := q["name"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "name", Message: "must not be empty"})
+				}
+				in.Name = v
+			}
+			if in.Name != "" && !re5.MatchString(in.Name) {
+				errs = append(errs, FieldError{Field: "name", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
+			}
+			if v, ok := q["status"]; ok {
+				in.Status = ModelStatus(v)
+			}
+			if in.Status != "" && !in.Status.Valid() {
+				errs = append(errs, FieldError{Field: "status", Message: "must be one of active, deprecated, retired"})
+			}
+			if v, ok := q["availability"]; ok {
+				in.Availability = ModelAvailability(v)
+			}
+			if in.Availability != "" && !in.Availability.Valid() {
+				errs = append(errs, FieldError{Field: "availability", Message: "must be one of all, selected"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListModels(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"createModel": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in CreateModelInput
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			in.IdempotencyKey = r.Header.Get("Idempotency-Key")
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredModelCreate, nestedModelCreate, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.CreateModel(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 201, out)
+		},
+		"getModel": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetModelInput
+			in.Model = params["model"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetModel(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"updateModel": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in UpdateModelInput
+			in.Model = params["model"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredModelUpdate, nestedModelUpdate, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.UpdateModel(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"deleteModel": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in DeleteModelInput
+			in.Model = params["model"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.DeleteModel(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"clearPriceOverride": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ClearPriceOverrideInput
+			in.Model = params["model"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredReason, nestedReason, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ClearPriceOverride(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"listModelGrants": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListModelGrantsInput
+			in.Model = params["model"]
+			q, err := parseQuery(r, "limit", "cursor")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListModelGrants(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"grantModel": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GrantModelInput
+			in.Model = params["model"]
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GrantModel(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"revokeModelGrant": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in RevokeModelGrantInput
+			in.Model = params["model"]
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.RevokeModelGrant(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"listPriceVersions": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListPriceVersionsInput
+			in.Model = params["model"]
+			q, err := parseQuery(r, "limit", "cursor", "at")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			if v, ok := q["at"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "at", Message: "must not be empty"})
+				}
+				in.At = v
+			}
+			if in.At != "" && runeCount(in.At) < 1 {
+				errs = append(errs, FieldError{Field: "at", Message: "length must be at least 1"})
+			}
+			if runeCount(in.At) > 64 {
+				errs = append(errs, FieldError{Field: "at", Message: "length must be at most 64"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListPriceVersions(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"createPriceOverride": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in CreatePriceOverrideInput
+			in.Model = params["model"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			in.IdempotencyKey = r.Header.Get("Idempotency-Key")
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredPriceOverride, nestedPriceOverride, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.CreatePriceOverride(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 201, out)
+		},
+		"deletePriceVersion": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in DeletePriceVersionInput
+			in.Model = params["model"]
+			in.PriceVersion = params["price_version"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.DeletePriceVersion(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"listPlatformLimits": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListPlatformLimitsInput
+			q, err := parseQuery(r, "limit", "cursor", "sort", "applies_to", "metric")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			in.Sort = Sort("created_at")
+			if v, ok := q["sort"]; ok {
+				in.Sort = Sort(v)
+			}
+			if in.Sort != "" && !in.Sort.Valid() {
+				errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at"})
+			}
+			if v, ok := q["applies_to"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "applies_to", Message: "must not be empty"})
+				}
+				in.AppliesTo = v
+			}
+			if in.AppliesTo != "" && runeCount(in.AppliesTo) < 1 {
+				errs = append(errs, FieldError{Field: "applies_to", Message: "length must be at least 1"})
+			}
+			if runeCount(in.AppliesTo) > 36 {
+				errs = append(errs, FieldError{Field: "applies_to", Message: "length must be at most 36"})
+			}
+			if v, ok := q["metric"]; ok {
+				in.Metric = LimitMetric(v)
+			}
+			if in.Metric != "" && !in.Metric.Valid() {
+				errs = append(errs, FieldError{Field: "metric", Message: "must be one of concurrent_requests, requests_per_minute, tokens_per_minute, requests_per_day, requests_per_month, tokens_per_day, tokens_per_month, cost_per_day, cost_per_month"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListPlatformLimits(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"createPlatformLimit": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in CreatePlatformLimitInput
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			in.IdempotencyKey = r.Header.Get("Idempotency-Key")
+			in.Body.Enforce = true
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredPlatformLimitRuleCreate, nestedPlatformLimitRuleCreate, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.CreatePlatformLimit(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 201, out)
+		},
+		"getPlatformLimit": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetPlatformLimitInput
+			in.Rule = params["rule"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetPlatformLimit(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"updatePlatformLimit": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in UpdatePlatformLimitInput
+			in.Rule = params["rule"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredLimitRuleUpdate, nestedLimitRuleUpdate, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.UpdatePlatformLimit(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"deletePlatformLimit": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in DeletePlatformLimitInput
+			in.Rule = params["rule"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.DeletePlatformLimit(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"listPriceImports": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListPriceImportsInput
+			q, err := parseQuery(r, "limit", "cursor")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListPriceImports(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"runPriceImport": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in RunPriceImportInput
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			in.IdempotencyKey = r.Header.Get("Idempotency-Key")
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredPriceImportRun, nestedPriceImportRun, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.RunPriceImport(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 201, out)
+		},
+		"getPriceImport": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetPriceImportInput
+			in.PriceImport = params["price_import"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetPriceImport(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"listProviders": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListProvidersInput
+			q, err := parseQuery(r, "limit", "cursor")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListProviders(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"createProvider": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in CreateProviderInput
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			in.IdempotencyKey = r.Header.Get("Idempotency-Key")
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredProviderCreate, nestedProviderCreate, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.CreateProvider(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 201, out)
+		},
+		"getProvider": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetProviderInput
+			in.Provider = params["provider"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetProvider(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"updateProvider": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in UpdateProviderInput
+			in.Provider = params["provider"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredProviderUpdate, nestedProviderUpdate, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.UpdateProvider(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"deleteProvider": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in DeleteProviderInput
+			in.Provider = params["provider"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.DeleteProvider(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"listEndpoints": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListEndpointsInput
+			in.Provider = params["provider"]
+			q, err := parseQuery(r, "limit", "cursor")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListEndpoints(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"createEndpoint": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in CreateEndpointInput
+			in.Provider = params["provider"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			in.IdempotencyKey = r.Header.Get("Idempotency-Key")
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredEndpointCreate, nestedEndpointCreate, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.CreateEndpoint(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 201, out)
+		},
+		"getEndpoint": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetEndpointInput
+			in.Provider = params["provider"]
+			in.Endpoint = params["endpoint"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetEndpoint(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"updateEndpoint": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in UpdateEndpointInput
+			in.Provider = params["provider"]
+			in.Endpoint = params["endpoint"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredEndpointUpdate, nestedEndpointUpdate, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.UpdateEndpoint(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"deleteEndpoint": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in DeleteEndpointInput
+			in.Provider = params["provider"]
+			in.Endpoint = params["endpoint"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.DeleteEndpoint(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"listTenantCredentials": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListTenantCredentialsInput
+			in.Tenant = params["tenant"]
+			q, err := parseQuery(r, "limit", "cursor", "sort", "state", "provider")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			in.Sort = Sort("created_at")
+			if v, ok := q["sort"]; ok {
+				in.Sort = Sort(v)
+			}
+			if in.Sort != "" && !in.Sort.Valid() {
+				errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at"})
+			}
+			if v, ok := q["state"]; ok {
+				in.State = CredentialState(v)
+			}
+			if in.State != "" && !in.State.Valid() {
+				errs = append(errs, FieldError{Field: "state", Message: "must be one of active, disabled, revoked"})
+			}
+			if v, ok := q["provider"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "provider", Message: "must not be empty"})
+				}
+				in.Provider = v
+			}
+			if in.Provider != "" && !re3.MatchString(in.Provider) {
+				errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListTenantCredentials(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"getTenantCredential": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetTenantCredentialInput
+			in.Tenant = params["tenant"]
+			in.Credential = params["credential"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetTenantCredential(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"disableTenantCredential": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in DisableTenantCredentialInput
+			in.Tenant = params["tenant"]
+			in.Credential = params["credential"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredRequiredReason, nestedRequiredReason, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := requireReason(in.Body.Reason); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.DisableTenantCredential(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"revokeTenantCredential": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in RevokeTenantCredentialInput
+			in.Tenant = params["tenant"]
+			in.Credential = params["credential"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredRequiredReason, nestedRequiredReason, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := requireReason(in.Body.Reason); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.RevokeTenantCredential(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"getActiveCurrency": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetActiveCurrencyInput
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetActiveCurrency(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"setActiveCurrency": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in SetActiveCurrencyInput
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredActiveCurrencySet, nestedActiveCurrencySet, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.SetActiveCurrency(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"getCapability": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetCapabilityInput
+			in.Tenant = params["tenant"]
+			q, err := parseQuery(r, "provider", "model")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			if v, ok := q["provider"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "provider", Message: "must not be empty"})
+				}
+				in.Provider = v
+			}
+			if in.Provider != "" && !re3.MatchString(in.Provider) {
+				errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
+			}
+			if v, ok := q["model"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "model", Message: "must not be empty"})
+				}
+				in.Model = v
+			}
+			if in.Model != "" && !re5.MatchString(in.Model) {
+				errs = append(errs, FieldError{Field: "model", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.GetCapability(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"listCredentials": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListCredentialsInput
+			in.Tenant = params["tenant"]
+			q, err := parseQuery(r, "limit", "cursor", "sort", "state", "provider")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			in.Sort = Sort("created_at")
+			if v, ok := q["sort"]; ok {
+				in.Sort = Sort(v)
+			}
+			if in.Sort != "" && !in.Sort.Valid() {
+				errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at"})
+			}
+			if v, ok := q["state"]; ok {
+				in.State = CredentialState(v)
+			}
+			if in.State != "" && !in.State.Valid() {
+				errs = append(errs, FieldError{Field: "state", Message: "must be one of active, disabled, revoked"})
+			}
+			if v, ok := q["provider"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "provider", Message: "must not be empty"})
+				}
+				in.Provider = v
+			}
+			if in.Provider != "" && !re3.MatchString(in.Provider) {
+				errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListCredentials(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"createCredential": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in CreateCredentialInput
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			in.IdempotencyKey = r.Header.Get("Idempotency-Key")
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredCredentialCreate, nestedCredentialCreate, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.CreateCredential(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 201, out)
+		},
+		"getCredential": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetCredentialInput
+			in.Tenant = params["tenant"]
+			in.Credential = params["credential"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetCredential(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"updateCredential": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in UpdateCredentialInput
+			in.Tenant = params["tenant"]
+			in.Credential = params["credential"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredCredentialUpdate, nestedCredentialUpdate, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.UpdateCredential(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"deleteCredential": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in DeleteCredentialInput
+			in.Tenant = params["tenant"]
+			in.Credential = params["credential"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.DeleteCredential(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"disableCredential": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in DisableCredentialInput
+			in.Tenant = params["tenant"]
+			in.Credential = params["credential"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredReason, nestedReason, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.DisableCredential(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"enableCredential": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in EnableCredentialInput
+			in.Tenant = params["tenant"]
+			in.Credential = params["credential"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredReason, nestedReason, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.EnableCredential(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"revokeCredential": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in RevokeCredentialInput
+			in.Tenant = params["tenant"]
+			in.Credential = params["credential"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredReason, nestedReason, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.RevokeCredential(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"replaceCredentialSecret": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ReplaceCredentialSecretInput
+			in.Tenant = params["tenant"]
+			in.Credential = params["credential"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredCredentialSecret, nestedCredentialSecret, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ReplaceCredentialSecret(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"setDefaultCredential": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in SetDefaultCredentialInput
+			in.Tenant = params["tenant"]
+			in.Credential = params["credential"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredReason, nestedReason, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.SetDefaultCredential(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"listLimitEvents": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListLimitEventsInput
+			in.Tenant = params["tenant"]
+			q, err := parseQuery(r, "limit", "cursor", "kind", "rule")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			if v, ok := q["kind"]; ok {
+				in.Kind = LimitEventKind(v)
+			}
+			if in.Kind != "" && !in.Kind.Valid() {
+				errs = append(errs, FieldError{Field: "kind", Message: "must be one of threshold_reached, exhausted"})
+			}
+			if v, ok := q["rule"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "rule", Message: "must not be empty"})
+				}
+				in.Rule = v
+			}
+			if in.Rule != "" && !re2.MatchString(in.Rule) {
+				errs = append(errs, FieldError{Field: "rule", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListLimitEvents(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"listLimits": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListLimitsInput
+			in.Tenant = params["tenant"]
+			q, err := parseQuery(r, "limit", "cursor", "sort", "subject_kind", "subject_id", "metric", "provider", "model")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			in.Sort = Sort("created_at")
+			if v, ok := q["sort"]; ok {
+				in.Sort = Sort(v)
+			}
+			if in.Sort != "" && !in.Sort.Valid() {
+				errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at"})
+			}
+			if v, ok := q["subject_kind"]; ok {
+				in.SubjectKind = LimitSubjectKind(v)
+			}
+			if in.SubjectKind != "" && !in.SubjectKind.Valid() {
+				errs = append(errs, FieldError{Field: "subject_kind", Message: "must be one of tenant, service_account, key"})
+			}
+			if v, ok := q["subject_id"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "subject_id", Message: "must not be empty"})
+				}
+				in.SubjectID = v
+			}
+			if in.SubjectID != "" && runeCount(in.SubjectID) < 1 {
+				errs = append(errs, FieldError{Field: "subject_id", Message: "length must be at least 1"})
+			}
+			if runeCount(in.SubjectID) > 64 {
+				errs = append(errs, FieldError{Field: "subject_id", Message: "length must be at most 64"})
+			}
+			if v, ok := q["metric"]; ok {
+				in.Metric = LimitMetric(v)
+			}
+			if in.Metric != "" && !in.Metric.Valid() {
+				errs = append(errs, FieldError{Field: "metric", Message: "must be one of concurrent_requests, requests_per_minute, tokens_per_minute, requests_per_day, requests_per_month, tokens_per_day, tokens_per_month, cost_per_day, cost_per_month"})
+			}
+			if v, ok := q["provider"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "provider", Message: "must not be empty"})
+				}
+				in.Provider = v
+			}
+			if in.Provider != "" && !re3.MatchString(in.Provider) {
+				errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
+			}
+			if v, ok := q["model"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "model", Message: "must not be empty"})
+				}
+				in.Model = v
+			}
+			if in.Model != "" && !re5.MatchString(in.Model) {
+				errs = append(errs, FieldError{Field: "model", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListLimits(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"createLimit": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in CreateLimitInput
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			in.IdempotencyKey = r.Header.Get("Idempotency-Key")
+			in.Body.Enforce = true
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredLimitRuleCreate, nestedLimitRuleCreate, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.CreateLimit(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 201, out)
+		},
+		"getLimit": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetLimitInput
+			in.Tenant = params["tenant"]
+			in.Rule = params["rule"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetLimit(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"updateLimit": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in UpdateLimitInput
+			in.Tenant = params["tenant"]
+			in.Rule = params["rule"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredLimitRuleUpdate, nestedLimitRuleUpdate, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.UpdateLimit(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"deleteLimit": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in DeleteLimitInput
+			in.Tenant = params["tenant"]
+			in.Rule = params["rule"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.DeleteLimit(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"getLimitUsage": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetLimitUsageInput
+			in.Tenant = params["tenant"]
+			in.Rule = params["rule"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetLimitUsage(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"getMetadataKeys": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetMetadataKeysInput
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetMetadataKeys(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"setMetadataKeys": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in SetMetadataKeysInput
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredMetadataKeysSet, nestedMetadataKeysSet, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.SetMetadataKeys(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"clearMetadataKeys": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ClearMetadataKeysInput
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.ClearMetadataKeys(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"getModelRestriction": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetModelRestrictionInput
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetModelRestriction(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"setModelRestriction": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in SetModelRestrictionInput
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredModelRestrictionSet, nestedModelRestrictionSet, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.SetModelRestriction(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"clearModelRestriction": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ClearModelRestrictionInput
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.ClearModelRestriction(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"listTenantModels": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListTenantModelsInput
+			in.Tenant = params["tenant"]
+			q, err := parseQuery(r, "limit", "cursor", "provider")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			if v, ok := q["provider"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "provider", Message: "must not be empty"})
+				}
+				in.Provider = v
+			}
+			if in.Provider != "" && !re3.MatchString(in.Provider) {
+				errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListTenantModels(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"listTenantPlatformLimits": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListTenantPlatformLimitsInput
+			in.Tenant = params["tenant"]
+			q, err := parseQuery(r, "limit", "cursor")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListTenantPlatformLimits(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"listPriceLists": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListPriceListsInput
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.ListPriceLists(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"listPriceListVersions": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListPriceListVersionsInput
+			in.Tenant = params["tenant"]
+			q, err := parseQuery(r, "limit", "cursor", "currency", "provider", "model", "at")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			if v, ok := q["currency"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "currency", Message: "must not be empty"})
+				}
+				in.Currency = v
+			}
+			if in.Currency != "" && !re1.MatchString(in.Currency) {
+				errs = append(errs, FieldError{Field: "currency", Message: "must match ^[A-Z]{3}$"})
+			}
+			if v, ok := q["provider"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "provider", Message: "must not be empty"})
+				}
+				in.Provider = v
+			}
+			if in.Provider != "" && !re3.MatchString(in.Provider) {
+				errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
+			}
+			if v, ok := q["model"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "model", Message: "must not be empty"})
+				}
+				in.Model = v
+			}
+			if in.Model != "" && !re5.MatchString(in.Model) {
+				errs = append(errs, FieldError{Field: "model", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
+			}
+			if v, ok := q["at"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "at", Message: "must not be empty"})
+				}
+				in.At = v
+			}
+			if in.At != "" && runeCount(in.At) < 1 {
+				errs = append(errs, FieldError{Field: "at", Message: "length must be at least 1"})
+			}
+			if runeCount(in.At) > 64 {
+				errs = append(errs, FieldError{Field: "at", Message: "length must be at most 64"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListPriceListVersions(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"createPriceListVersion": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in CreatePriceListVersionInput
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			in.IdempotencyKey = r.Header.Get("Idempotency-Key")
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredTenantPriceCreate, nestedTenantPriceCreate, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.CreatePriceListVersion(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 201, out)
+		},
+		"getPriceListVersion": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetPriceListVersionInput
+			in.Tenant = params["tenant"]
+			in.Price = params["price"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetPriceListVersion(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"deletePriceListVersion": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in DeletePriceListVersionInput
+			in.Tenant = params["tenant"]
+			in.Price = params["price"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.DeletePriceListVersion(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"getTenantTimeZone": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetTenantTimeZoneInput
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetTenantTimeZone(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"setTenantTimeZone": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in SetTenantTimeZoneInput
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredTenantTimeZoneSet, nestedTenantTimeZoneSet, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.SetTenantTimeZone(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"listUsageRecords": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListUsageRecordsInput
+			in.Tenant = params["tenant"]
+			q, err := parseQuery(r, "limit", "cursor", "from", "to", "provider", "limit_state")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			if v, ok := q["from"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "from", Message: "must not be empty"})
+				}
+				in.From = v
+			}
+			if runeCount(in.From) > 64 {
+				errs = append(errs, FieldError{Field: "from", Message: "length must be at most 64"})
+			}
+			if v, ok := q["to"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "to", Message: "must not be empty"})
+				}
+				in.To = v
+			}
+			if runeCount(in.To) > 64 {
+				errs = append(errs, FieldError{Field: "to", Message: "length must be at most 64"})
+			}
+			if v, ok := q["provider"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "provider", Message: "must not be empty"})
+				}
+				in.Provider = v
+			}
+			if in.Provider != "" && !re3.MatchString(in.Provider) {
+				errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
+			}
+			if v, ok := q["limit_state"]; ok {
+				in.LimitState = LimitState(v)
+			}
+			if in.LimitState != "" && !in.LimitState.Valid() {
+				errs = append(errs, FieldError{Field: "limit_state", Message: "must be one of limited, unlimited, unverified, not_evaluated"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListUsageRecords(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"exportUsageRecords": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ExportUsageRecordsInput
+			in.Tenant = params["tenant"]
+			q, err := parseQuery(r, "from", "to", "provider", "format")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			if v, ok := q["from"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "from", Message: "must not be empty"})
+				}
+				in.From = v
+			}
+			if runeCount(in.From) > 64 {
+				errs = append(errs, FieldError{Field: "from", Message: "length must be at most 64"})
+			}
+			if v, ok := q["to"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "to", Message: "must not be empty"})
+				}
+				in.To = v
+			}
+			if runeCount(in.To) > 64 {
+				errs = append(errs, FieldError{Field: "to", Message: "length must be at most 64"})
+			}
+			if v, ok := q["provider"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "provider", Message: "must not be empty"})
+				}
+				in.Provider = v
+			}
+			if in.Provider != "" && !re3.MatchString(in.Provider) {
+				errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
+			}
+			in.Format = ExportFormat("ndjson")
+			if v, ok := q["format"]; ok {
+				in.Format = ExportFormat(v)
+			}
+			if in.Format != "" && !in.Format.Valid() {
+				errs = append(errs, FieldError{Field: "format", Message: "must be one of ndjson, csv"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ExportUsageRecords(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			h.writeStream(w, r, op, out)
+		},
+		"getUsageReport": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetUsageReportInput
+			in.Tenant = params["tenant"]
+			q, err := parseQuery(r, "from", "to", "period", "group_by", "provider", "model")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			if v, ok := q["from"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "from", Message: "must not be empty"})
+				}
+				in.From = v
+			}
+			if in.From != "" && runeCount(in.From) < 10 {
+				errs = append(errs, FieldError{Field: "from", Message: "length must be at least 10"})
+			}
+			if runeCount(in.From) > 64 {
+				errs = append(errs, FieldError{Field: "from", Message: "length must be at most 64"})
+			}
+			if v, ok := q["to"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "to", Message: "must not be empty"})
+				}
+				in.To = v
+			}
+			if in.To != "" && runeCount(in.To) < 10 {
+				errs = append(errs, FieldError{Field: "to", Message: "length must be at least 10"})
+			}
+			if runeCount(in.To) > 64 {
+				errs = append(errs, FieldError{Field: "to", Message: "length must be at most 64"})
+			}
+			in.Period = ReportPeriod("month")
+			if v, ok := q["period"]; ok {
+				in.Period = ReportPeriod(v)
+			}
+			if in.Period != "" && !in.Period.Valid() {
+				errs = append(errs, FieldError{Field: "period", Message: "must be one of day, month, total"})
+			}
+			if v, ok := q["group_by"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "group_by", Message: "must not be empty"})
+				}
+				in.GroupBy = v
+			}
+			if in.GroupBy != "" && !re33.MatchString(in.GroupBy) {
+				errs = append(errs, FieldError{Field: "group_by", Message: "must match ^(provider|model|caller|key)(,(provider|model|caller|key)){0,3}$"})
+			}
+			if v, ok := q["provider"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "provider", Message: "must not be empty"})
+				}
+				in.Provider = v
+			}
+			if in.Provider != "" && !re3.MatchString(in.Provider) {
+				errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
+			}
+			if v, ok := q["model"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "model", Message: "must not be empty"})
+				}
+				in.Model = v
+			}
+			if in.Model != "" && !re5.MatchString(in.Model) {
+				errs = append(errs, FieldError{Field: "model", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.GetUsageReport(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+	}}
+}
+
+// allRoutes returns the routes of every owner over one server: NewHandler's.
+func allRoutes(s Server) []Routes {
+	return []Routes{
+		KernelRoutes(s),
+		LlmGatewayRoutes(s),
 	}
 }
 

@@ -288,7 +288,7 @@ has 179 operations.
 
 `internal/apigen` accepts a deliberate subset and fails on anything else: `openapi: 3.1.0`; path
 items with `get`, `post`, `patch`, `put`, `delete`; operations with a unique lower-camel-case
-`operationId` and a mandatory `x-pandokos-permission` (or `x-pandokos-public: true` with `security: []` for the four sign-in operations; a `303` response with a `Location` header as the only response of a public `GET`; the header parameter `IdempotencyKey`; `x-pandokos-lenient-query: true`; `headers` on responses are accepted and ignored); path parameters that are strings with a
+`operationId` and a mandatory `x-pandokos-permission` (or `x-pandokos-public: true` with `security: []` for the four sign-in operations; a `303` response with a `Location` header as the only response of a public `GET`; the header parameter `IdempotencyKey`; `x-pandokos-lenient-query: true`; `headers` on responses are accepted and ignored); exactly one tag per operation, and on every tag `x-pandokos-owner`, which is `kernel` or the name of the module (kebab case) that serves the operations of the tag; path parameters that are strings with a
 pattern, query parameters that are optional strings, enumerations or integers; flat JSON request
 bodies; exactly one 2xx response; every other response `application/problem+json` with the schema
 `Problem`; component objects with `additionalProperties: false`. A keyword it does not know is an

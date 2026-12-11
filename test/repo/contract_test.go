@@ -520,7 +520,6 @@ func operationsOfDocument(t *testing.T) (ops map[string]struct{ Tag, Permission 
 // adminapi.Operations carry the same owners; 107 and 72. The extension is documented in
 // docs/reference/admin-api.md.
 func TestOperationOwners(t *testing.T) {
-	t.Skip("sprint 14.3 part C4")
 	m := contractMap(t)
 	valid := map[string]bool{"kernel": true}
 	for _, mod := range m.Modules {
