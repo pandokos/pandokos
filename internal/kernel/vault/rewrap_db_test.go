@@ -77,7 +77,7 @@ func newRotWorld(t *testing.T, n int) *rotWorld {
 	k := vaulttest.Keys(t, 3)
 	d.UseKEK(t, k[0].Version)
 	p0 := vaulttest.Provider(t, k[0])
-	s0, err := vault.NewSealer(p0)
+	s0, err := vault.NewSealer(p0, gatewayDomain(t))
 	if err != nil {
 		t.Fatal(err)
 	}

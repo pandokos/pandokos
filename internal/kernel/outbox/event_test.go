@@ -136,35 +136,3 @@ func TestRenderOrder(t *testing.T) {
 		t.Errorf("the members are %v, want %v", keys, want)
 	}
 }
-
-// TestSchemas is part of T-1026 and T-R82: the types, and a schema for each of the nine.
-func TestSchemas(t *testing.T) {
-	if got, want := Types(), []string{"io.pandokos.limit.exhausted.v1", "io.pandokos.limit.threshold_reached.v1", "io.pandokos.usage.recorded.v1"}; !reflect.DeepEqual(got, want) {
-		t.Errorf("Types() = %v, want the three types of a tenant's log, sorted", got)
-	}
-	all := append(Types(), "io.pandokos.tenant.deletion_requested.v1", "io.pandokos.tenant.deletion_cancelled.v1", "io.pandokos.tenant.deleted.v1",
-		"io.pandokos.kek.version_activated.v1", "io.pandokos.kek.version_retired.v1", "io.pandokos.destination.test.v1")
-	for _, typ := range all {
-		b, ok := Schema(typ)
-		if !ok {
-			t.Errorf("no schema for %s", typ)
-			continue
-		}
-		var doc struct {
-			Schema     string `json:"$schema"`
-			Properties map[string]struct {
-				Const string `json:"const"`
-			} `json:"properties"`
-		}
-		if err := json.Unmarshal(b, &doc); err != nil {
-			t.Errorf("the schema of %s is not JSON: %v", typ, err)
-			continue
-		}
-		if doc.Schema != "https://json-schema.org/draft/2020-12/schema" || doc.Properties["type"].Const != typ || doc.Properties["specversion"].Const != "1.0" {
-			t.Errorf("the schema of %s: $schema %q, type const %q, specversion const %q", typ, doc.Schema, doc.Properties["type"].Const, doc.Properties["specversion"].Const)
-		}
-	}
-	if _, ok := Schema("io.pandokos.nothing.v1"); ok {
-		t.Error("a schema of a type that does not exist")
-	}
-}

@@ -3,9 +3,9 @@
 - Status: proposed
 - Date: 2026-12-10
 
-Records decisions K-1 to K-4 and K-7 and the maintainer's answers P-4 and P-7 of the accepted
-[kernel and modules proposal](../../planning/proposals/kernel-and-modules-high-level-design.md); requirements KRN-01, KRN-02, KRN-03,
-KRN-04 and KRN-11; sprints 14.1 and 14.2. To be amended by sprint 14.3.
+Records decisions K-1 to K-10 and the maintainer's answers P-2, P-3, P-4 and P-7 of the accepted
+[kernel and modules proposal](../../planning/proposals/kernel-and-modules-high-level-design.md); requirements KRN-01 to KRN-11 (KRN-01, KRN-02 and KRN-03 in sprints 14.1 and 14.2; KRN-03 to KRN-10 in sprint 14.3);
+sprints 14.1, 14.2 and 14.3.
 
 ## Context
 
@@ -52,8 +52,9 @@ package into the gateway, or from one vertical into another, would pass every ch
    for packages only, the shell. The shell owns no table. A table is a relation of kind table or partitioned table; a
    partition has the owner of its parent; views, functions, sequences and types are not listed, they move with their
    table. A package that holds code of two owners has one owner, the side that keeps its mechanism after the split,
-   and a `mixed` entry that says what leaves and in which sprint; `internal/kernel/adminapi` (one OpenAPI document) and
-   `internal/kernel/store/migrations` (the shared history) are not mixed, because they stay as they are. The map keeps exact
+   and a `mixed` entry that says what leaves and in which sprint; since sprint 14.3 no package is mixed.
+   `internal/kernel/adminapi` is one OpenAPI document, each tag labelled with its owner (`x-pandokos-owner`), and
+   `internal/kernel/store/migrations` holds the shared history (decision 13); neither is mixed. The map keeps exact
    paths: a test keeps the tree and the owners equal: a package is under `internal/kernel/` exactly when the kernel
    owns it, under `internal/modules/<package>/` exactly when that module does. `metadata_key_policy`
    is owned by `llm-gateway`, unlike section 5.5 of the proposal: it is the gateway's policy of accepted request
@@ -64,14 +65,17 @@ package into the gateway, or from one vertical into another, would pass every ch
    from a kernel or module package through a chain of shell packages are checked as if imported directly. Test files
    are outside the rule. The rule is checked on the owners of the map by a repository test, and by depguard rules on
    the moved tree (`internal/kernel/**`, `internal/modules/<package>/**`) that match the moved tree since sprint 14.2;
-   the kernel rule excludes `internal/kernel/admin` while its exceptions last. Imports
-   that break the rule today are listed in the map as known exceptions, each with the sprint that removes it; a test
-   fails on a violation that is not listed and on an exception that no longer occurs, and holds the lists so that they
-   can only shrink. Sprint 14.3 empties them. **Marked internal.** A
+   the kernel rule has no exclusion. The map has two lists, `mixed` and the known
+   exceptions to the import rule, and a test fails on an entry that no longer holds and holds the lists so that they can
+   only shrink. **The lists are empty since sprint 14.3**; an entry in either needs an amendment of this record. The
+   keys stay in the file so that a later entry shows as a change of it. **Marked internal.** A
    kernel package is marked when nothing outside the kernel needs it. The compiler lets only code under
-   `internal/kernel/` import it, which excludes the composition root, the shell and the test helpers; so today one
-   package is marked, `internal/kernel/internal/certbundle`, and the packages the composition root constructs (key
-   providers, migrator, handlers) are marked in sprint 14.3, when it calls a kernel constructor instead.
+   `internal/kernel/` import it, which excludes the composition root, the shell and the test helpers; so one
+   package is marked, `internal/kernel/internal/certbundle`. No further package is marked (D-14): the composition
+   root builds the key providers from the configuration and the test helpers build them and the migrator, and a Go
+   `internal` directory shuts both out; a kernel constructor that hides them would be a refactoring of
+   `cmd/pandokos` with no user. A repository test (T-R143) forbids the code of a module the names that would give
+   it a key or the migrator, which protects what the directory would.
 6. **No module identity in the process (K-7).** A module's name is a label (key domains, audit, permissions), never a
    credential. Workload identity comes with the first module run in a separate process, after 1.0.
 7. **Keys in the kernel, credentials in the module (P-8; KRN-08, KRN-10).** `internal/kernel/vault` holds the
@@ -81,18 +85,69 @@ package into the gateway, or from one vertical into another, would pass every ch
    linter rule moved with it). The provider credentials (the table `provider_credential`, the choice and the cache of
    the credential of a call, the validator against the provider) are `internal/modules/llmgateway/credentials`, which
    receives secrets and never a key. Formats, labels and associated data did not change; a fixture sealed by v0.4
-   opens (sprint 14.2, T-1373, T-1374). Key domains are sprint 14.3.
+   opens (sprint 14.2, T-1373, T-1374). The sealer and the unsealer are bound to a key domain (decision 10).
+
+8. **The module contract (K-10; KRN-06).** `internal/kernel/module` declares what a module is: its name, the
+   permissions, event types, tables, migrations, sections of the declarative documents, kinds of the tenant export,
+   the parts of the move between cells and of the administration API, its eraser and its jobs, and one `Register`
+   that receives the kernel's services. A module value is cheap and static, so the command line, the generators and
+   the tests can read it without a database. The contract is internal and is not promised by 1.0 (P-2). The
+   composition root still wires what needs the shell's configuration: the list of modules in
+   `cmd/pandokos/modules.go`, the inference listener and the gateway's existing jobs (D-20); only a new job uses
+   `Registrar.Job`. A function that changed owner kept its body.
+9. **Table ownership, statements and migrations per owner (K-5; KRN-04, KRN-09).** Migrations 0001 to 0020 stay in
+   `internal/kernel/store/migrations/sql/` as the shared history; the kernel's later ones go there. A module has
+   `internal/modules/<package>/migrations/sql/` with a `migrations.sum` of its own files. There is **one ledger and
+   one sequence** of versions: the number in a file name is the schema version, whichever directory holds the file,
+   and the merged list has no gap and no repeated number. "The kernel's first, then each module's in the order of
+   the composition root" is a rule on the numbers: among the migrations added since the previous release, the
+   kernel's have the lowest, then each module's. A kernel file names no table of a module, and a module's file
+   creates, alters or drops only tables the map gives to that module. Statements are generated per owner, in
+   `internal/kernel/store/queries` and `internal/modules/llmgateway/queries`: the kernel names no table of a module,
+   a module writes only its own tables, and it reads only its own and the kernel tables its rows point at (`tenant`,
+   `virtual_key`, `subject_mapping`; adding to this list is a decision). A statement that only calls a function
+   belongs to the owner of the package that calls it. The schema check (OPS-09) runs over the merged list.
+10. **Key domains and mode A (K-8, K-9, P-3; KRN-07, KRN-08).** A key domain is a module and a purpose, with a label
+    `pandokos/<module>/v1/<purpose>`; its encryption subkey is derived with the label and `/encryption`, its
+    fingerprint subkey with `/fingerprint`, and the associated data of a value are the label, the tenant, the record
+    and the data key version. A module asks the kernel to seal, open or fingerprint in its domain and never receives
+    a key (mode A only); every domain derives from the tenant's one data key, so destroying it erases every domain.
+    The two domains that exist since v0.2 keep their labels:
+
+    | Domain | Encryption subkey | Fingerprint subkey | Label of the associated data |
+    |---|---|---|---|
+    | `llm-gateway/provider-credentials` | `pandokos/vault/v1/credential-encryption` | `pandokos/vault/v1/credential-fingerprint` | `pandokos/credential/v1` |
+    | `kernel/webhook-secret` | `pandokos/vault/v1/credential-encryption` | none | `pandokos/webhook-secret/v1` |
+
+    Said plainly: **the two domains of v0.4 share one encryption subkey and differ by their label alone**, which is
+    the format of v0.2 to v0.4; changing it would re-encrypt every secret (KRN-10). A value of one domain does not
+    open in the other, and that is tested. Every new domain has a subkey of its own. A new domain cannot take a
+    module name that would make its label equal one of v0.4.
+11. **Ports (K-6; KRN-05).** A port is an interface declared by the consumer, with a null implementation in the
+    consumer, taken as an option; the provider builds an adapter and the composition root connects them. A module
+    never imports another module. The rule is fixed before the first port so that epic 16 does not choose it.
+12. **The order of declared lists (D-3).** The permission catalogue, the declarative documents, the tenant export
+    and the bundle of a move are lists that installations see in a fixed order, mixed across owners in v0.4. Each
+    item carries a number unique across owners, and the order is that of v0.4; fixtures written from the v0.4 code
+    hold it. A new item takes a number of its own.
+13. **The shared history (D-18).** Four groups of columns of the gateway on kernel tables (`tenant.time_zone*`,
+    `tenant.active_currency*`, `virtual_key.credential_id`, `virtual_key.models`) and the eight functions of
+    migrations 0001 to 0020 whose body names tables of both owners (`delete_platform_issuer_limit_rules`,
+    `deleted_tenant_retention`, `platform_retention`, `tenant_erasure_access`, `tenant_erasure_configuration`,
+    `tenant_erasure_secrets`, `tenant_outbox_retention`, `tenant_retention`) are kept as they are. They are two
+    closed lists that no later migration may extend (T-R144), and they are neither exceptions to the import rule
+    nor mixed packages. They are why "only the owner writes a table" is claimed for what is written from now on. The
+    administration API reaches the gateway from the kernel's own operations through four hooks (`CheckVirtualKey`,
+    `VirtualKeyDetail`, `SubjectRemoving`, `SubjectRemoved`) and one port (`Zones`); a fifth is a decision.
 
 ## Consequences
 
 - A new package or table needs an owner in the same pull request; a package or table without one, or listed twice,
   fails the tests. The map is a second place to edit when adding a package, which is cheap and checked.
 - A cross-owner import fails the build: through the repository test and, since the move, through the linter.
-- Four exceptions, all of `internal/kernel/admin` (towards `catalog`, `limits`, `pricing` and, since the split of
-  `vault`, `credentials`: the credential handlers call the validator) and seven mixed packages (`admin`, `authz`,
-  `declare`, `outbox/schema`, `store/queries`, `tenantexport`, `tenantmove`) are the remaining work of sprint 14.3.
-  The fourth exception was a dependency inside the mixed package `vault`; it is the one addition the list has had,
-  taken by decision in sprint 14.2.
+- No exception and no mixed package is left. What the shared history keeps is in decision 13.
+- The contract (decision 8) has one user. It is expected to change in epics 15 and 16, when the second and the third
+  module show what it lacks; it is internal and promised to nobody.
 - The boundary is against mistakes, not against malicious code inside the binary (K-7).
 
 ## Alternatives considered
@@ -120,6 +175,21 @@ the split of `admin`.
 **The whole opener in the kernel**, or **in the module with the data keys**: the first puts the gateway's choice of
 credential in the kernel, the second puts keys in a module.
 
+**A ledger per owner.** It needs a migration of the ledger and a second dimension in the rule of rolling upgrades,
+which counts schema versions (D-15).
+
+**A zero domain for the gateway**, with labels derived by the general rule. It would re-encrypt every credential.
+
+**One label per operation instead of per tag** for the owner of the administration API: 179 lines instead of 26.
+
+**An instance of the catalogue passed to every caller instead of `Declare`.** `authz` is consulted by package
+functions in twenty packages; a catalogue built at `init` needs no set-up.
+
+**Rewriting the erasure in Go**, to split the functions of the shared history. It needs a migration and puts the
+grace period of a deletion at risk.
+
+**Marking the key providers internal.** See decision 5 (D-14).
+
 **A separate PostgreSQL schema and role per module.** Section 5.5 of the proposal: kept for a module run in a
 separate process.
 
@@ -127,3 +197,4 @@ separate process.
 
 - 2026-12-10: proposed with sprint 14.1.
 - 2026-12-11: amended by sprint 14.2: the move, the package marked internal, the split of vault (decision 7), the fourth known exception.
+- 2026-12-11: amended by sprint 14.3: the module contract, key domains, migrations and statements per owner, ports; no exception and no mixed package left.

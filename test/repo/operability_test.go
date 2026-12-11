@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/pandokos/pandokos/internal/config"
 	"github.com/pandokos/pandokos/internal/kernel/declare"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/gwdeclare"
 )
 
 // The repository tests of sprint 12.3 (operability): what the process reads, the scopes of the
@@ -737,7 +739,7 @@ func TestDeclarativeDocuments(t *testing.T) {
 
 	t.Run("the example platform document parses", func(t *testing.T) {
 		b := []byte(read(t, "examples/declarative/platform.yaml"))
-		doc, err := declare.Parse(b)
+		doc, err := declare.New(slices.Concat(declare.KernelSections(), gwdeclare.Sections())).Parse(b)
 		if err != nil {
 			t.Fatalf("Parse: %v", err)
 		}
@@ -745,13 +747,25 @@ func TestDeclarativeDocuments(t *testing.T) {
 			t.Fatalf("Validate: %v", err)
 		}
 		var ceiling bool
-		for _, l := range doc.PlatformLimits {
+		platformLimits, err := declare.Get[[]gwdeclare.Limit](doc, "platform_limits")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, l := range platformLimits {
 			ceiling = ceiling || (l.Tenant == "default" && l.Metric == "concurrent_requests" && l.Limit == 256 && l.Enforce)
 		}
 		if !ceiling {
-			t.Errorf("the example has no default ceiling of 256 concurrent requests: %+v", doc.PlatformLimits)
+			t.Errorf("the example has no default ceiling of 256 concurrent requests: %+v", platformLimits)
 		}
-		if len(doc.Providers) == 0 || len(doc.Providers[0].Endpoints) == 0 || len(doc.Models) == 0 {
+		providers, err := declare.Get[[]gwdeclare.Provider](doc, "providers")
+		if err != nil {
+			t.Fatal(err)
+		}
+		models, err := declare.Get[[]gwdeclare.Model](doc, "models")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(providers) == 0 || len(providers[0].Endpoints) == 0 || len(models) == 0 {
 			t.Error("the example has no provider with an endpoint and a model")
 		}
 	})

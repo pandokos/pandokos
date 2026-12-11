@@ -9,6 +9,7 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/authz"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 	"github.com/pandokos/pandokos/test/apitest"
 )
 
@@ -170,12 +171,12 @@ func TestRolesTelemetry(t *testing.T) {
 	t.Parallel()
 	w := newSW(t)
 	var reasons, actions, roleNames []string
-	custom := w.role(t, apitest.UniqueName("telemetry-role"), authz.MemberRead, authz.RoleRead, authz.TenantSettingWrite)
+	custom := w.role(t, apitest.UniqueName("telemetry-role"), authz.MemberRead, authz.RoleRead, perm.TenantSettingWrite)
 	roleNames = append(roleNames, custom.Name)
 	// The calls of T-859.
 	reason := apitest.Reason("telemetry")
 	reasons = append(reasons, reason)
-	w.owner.Do(t, "PATCH", w.tp("/roles/"+custom.Name), map[string]any{"description": "d", "permissions": []string{authz.MemberRead, authz.RoleRead, authz.UsageRead}, "reason": reason}, nil)
+	w.owner.Do(t, "PATCH", w.tp("/roles/"+custom.Name), map[string]any{"description": "d", "permissions": []string{authz.MemberRead, authz.RoleRead, perm.UsageRead}, "reason": reason}, nil)
 	w.owner.Do(t, "GET", w.tp("/roles"), nil, nil)
 	w.owner.Do(t, "GET", w.tp("/roles/"+custom.Name), nil, nil)
 	deact := apitest.Reason("deactivate")

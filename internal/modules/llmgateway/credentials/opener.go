@@ -12,9 +12,10 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/secret"
 	"github.com/pandokos/pandokos/internal/kernel/store"
-	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/queries"
 )
 
 // The bound of the cache of opened credentials. A full map is emptied, as the principal cache of
@@ -148,6 +149,16 @@ type Opener struct {
 	epoch   uint64 // bumped by every invalidation, so a read that raced one is not cached
 }
 
+// domain is the key domain of the provider credentials: the one the gateway's credentials were sealed in
+// since v0.4.
+var domain = func() vault.Domain {
+	d, err := vault.NewDomain("llm-gateway", "provider-credentials")
+	if err != nil {
+		panic(err)
+	}
+	return d
+}()
+
 // NewOpener returns an Opener that reads through o.DB. It refuses a nil database, provider or
 // logger and lifetimes outside the bounds of section 5.9.
 func NewOpener(o OpenerOptions) (*Opener, error) {
@@ -157,7 +168,7 @@ func NewOpener(o OpenerOptions) (*Opener, error) {
 	if err := check(o); err != nil {
 		return nil, err
 	}
-	u, err := vault.NewUnsealer(vault.UnsealerOptions{DB: o.DB, Provider: o.Provider, Logger: o.Logger, Now: o.Now, DataKeyTTL: o.DataKeyTTL})
+	u, err := vault.NewUnsealer(vault.UnsealerOptions{Domain: domain, DB: o.DB, Provider: o.Provider, Logger: o.Logger, Now: o.Now, DataKeyTTL: o.DataKeyTTL})
 	if err != nil {
 		return nil, err
 	}
@@ -169,7 +180,7 @@ func newOpener(o OpenerOptions, src source, keys vault.DataKeySource) (*Opener, 
 	if err := check(o); err != nil {
 		return nil, err
 	}
-	u, err := vault.NewUnsealer(vault.UnsealerOptions{Source: keys, Provider: o.Provider, Logger: o.Logger, Now: o.Now, DataKeyTTL: o.DataKeyTTL})
+	u, err := vault.NewUnsealer(vault.UnsealerOptions{Domain: domain, Source: keys, Provider: o.Provider, Logger: o.Logger, Now: o.Now, DataKeyTTL: o.DataKeyTTL})
 	if err != nil {
 		return nil, err
 	}
@@ -208,7 +219,7 @@ func (o *Opener) Open(ctx context.Context, u Use) (Opened, error) {
 		return Opened{}, errors.New("vault: a request ID and a provider are required")
 	}
 	p := u.Principal
-	if authz.Decide(p, authz.CredentialUse, authz.Target{TenantID: p.TenantID}) != authz.Allow {
+	if authz.Decide(p, perm.CredentialUse, authz.Target{TenantID: p.TenantID}) != authz.Allow {
 		return Opened{}, ErrDenied
 	}
 	tid := p.TenantID

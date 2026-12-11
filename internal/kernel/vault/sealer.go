@@ -22,6 +22,7 @@ const dataKeyVersion int32 = 1
 // one call.
 type Sealer struct {
 	p KeyProvider
+	d Domain
 }
 
 // Sealed is what Seal returns: the sealed secret and the metadata derived from it. It prints
@@ -39,12 +40,15 @@ type Sealed struct {
 	KEKVersion string
 }
 
-// NewSealer returns a Sealer that wraps data keys with p.
-func NewSealer(p KeyProvider) (*Sealer, error) {
+// NewSealer returns a Sealer that wraps data keys with p and seals in the domain d.
+func NewSealer(p KeyProvider, d Domain) (*Sealer, error) {
 	if p == nil {
 		return nil, errors.New("vault: a sealer needs a key provider")
 	}
-	return &Sealer{p: p}, nil
+	if d.zero() {
+		return nil, errNoDomain
+	}
+	return &Sealer{p: p, d: d}, nil
 }
 
 // EnsureDataKey creates version 1 of the data key of tenant id if it is missing. tx is a
@@ -148,7 +152,7 @@ func (s *Sealer) Seal(ctx context.Context, tx store.Tx, id tenant.ID, credential
 		}
 	}
 	defer clear(raw)
-	dk, err := NewDataKey(raw, id, row.Version)
+	dk, err := NewDataKey(raw, s.d, id, row.Version)
 	if err != nil {
 		return Sealed{}, err
 	}
@@ -158,10 +162,14 @@ func (s *Sealer) Seal(ctx context.Context, tx store.Tx, id tenant.ID, credential
 	if err != nil {
 		return Sealed{}, err
 	}
+	fp, err := dk.Fingerprint(plain)
+	if err != nil {
+		return Sealed{}, err
+	}
 	return Sealed{
 		KeyVersion:     row.Version,
 		Secret:         sealed,
-		Fingerprint:    dk.Fingerprint(plain),
+		Fingerprint:    fp,
 		Hint:           Hint(plaintext.Reveal()),
 		DataKeyCreated: created,
 		KEKVersion:     row.KekVersion,

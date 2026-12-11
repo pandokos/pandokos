@@ -1,15 +1,16 @@
-package authz
+package authz_test
 
 import (
 	"os"
 	"strings"
 	"testing"
 
+	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 )
 
-func user(tid tenant.ID, state tenant.State, roles ...string) Principal {
-	p := Principal{Kind: KindUser, ID: "user", Name: "ada", SessionID: "session", TenantID: tid, Roles: roles}
+func user(tid tenant.ID, state tenant.State, roles ...string) authz.Principal {
+	p := authz.Principal{Kind: authz.KindUser, ID: "user", Name: "ada", SessionID: "session", TenantID: tid, Roles: roles}
 	if !tid.IsZero() {
 		p.TenantName, p.TenantState = "acme", state
 	}
@@ -28,100 +29,100 @@ func contains(list []string, s string) bool {
 // TestUserPrincipal is T-805: Decide for a user over the whole catalogue and the three scopes.
 func TestUserPrincipal(t *testing.T) {
 	a, b := id(1), id(2)
-	self := []string{IdentityRead, SessionSelf}
+	self := []string{authz.IdentityRead, authz.SessionSelf}
 
-	platformAdmin, _ := RoleByName(RolePlatformAdmin)
-	tenantAdmin, _ := RoleByName(RoleTenantAdmin)
+	platformAdmin, _ := authz.RoleByName(authz.RolePlatformAdmin)
+	tenantAdmin, _ := authz.RoleByName(authz.RoleTenantAdmin)
 
 	cases := []struct {
 		name string
-		p    Principal
+		p    authz.Principal
 		tid  tenant.ID // the tenant of the target, for a tenant permission
 		held []string  // what the principal holds
 	}{
-		{"platform administrator", user(tenant.ID{}, "", RolePlatformAdmin), tenant.ID{}, append(append([]string{}, platformAdmin.Permissions...), self...)},
+		{"platform administrator", user(tenant.ID{}, "", authz.RolePlatformAdmin), tenant.ID{}, append(append([]string{}, platformAdmin.Permissions...), self...)},
 		{"user without roles on the platform", user(tenant.ID{}, ""), tenant.ID{}, self},
-		{"tenant administrator", user(a, tenant.StateActive, RoleTenantAdmin), a, append(append([]string{}, tenantAdmin.Permissions...), self...)},
+		{"tenant administrator", user(a, tenant.StateActive, authz.RoleTenantAdmin), a, append(append([]string{}, tenantAdmin.Permissions...), self...)},
 		{"member without roles", user(a, tenant.StateActive), a, self},
-		{"role of the other scope on a platform user", user(tenant.ID{}, "", RoleTenantAdmin), tenant.ID{}, self},
-		{"role of the other scope on a member", user(a, tenant.StateActive, RolePlatformAdmin), a, self},
+		{"role of the other scope on a platform user", user(tenant.ID{}, "", authz.RoleTenantAdmin), tenant.ID{}, self},
+		{"role of the other scope on a member", user(a, tenant.StateActive, authz.RolePlatformAdmin), a, self},
 		{"unknown role", user(a, tenant.StateActive, "ghost"), a, self},
 	}
 	for _, c := range cases {
 		if got := c.p.Effective(); len(got) != len(dedupe(c.held)) {
 			t.Errorf("%s: Effective %v, want %v", c.name, got, dedupe(c.held))
 		}
-		for _, perm := range Catalogue() {
+		for _, perm := range authz.Catalogue() {
 			want := contains(c.held, perm.Name)
-			got := Decide(c.p, perm.Name, Target{TenantID: c.tid})
-			if perm.Scope == ScopeTenant && c.p.TenantID.IsZero() {
+			got := authz.Decide(c.p, perm.Name, authz.Target{TenantID: c.tid})
+			if perm.Scope == authz.ScopeTenant && c.p.TenantID.IsZero() {
 				// A user without a tenant holds no tenant permission: whatever the reason, not allowed.
-				if got == Allow {
+				if got == authz.Allow {
 					t.Errorf("%s: %s allowed to a principal without a tenant", c.name, perm.Name)
 				}
 				continue
 			}
-			if want && got != Allow {
+			if want && got != authz.Allow {
 				t.Errorf("%s: %s: decision %d, want Allow", c.name, perm.Name, got)
 			}
-			if !want && got == Allow {
+			if !want && got == authz.Allow {
 				t.Errorf("%s: %s: allowed", c.name, perm.Name)
 			}
 		}
 	}
 
 	// The tenant rule: another tenant's resources are not found, with or without the permission.
-	admin := user(a, tenant.StateActive, RoleTenantAdmin)
-	if got := Decide(admin, ServiceAccountRead, Target{TenantID: b}); got != DenyNotFound {
+	admin := user(a, tenant.StateActive, authz.RoleTenantAdmin)
+	if got := authz.Decide(admin, authz.ServiceAccountRead, authz.Target{TenantID: b}); got != authz.DenyNotFound {
 		t.Errorf("tenant administrator on another tenant: %d, want DenyNotFound", got)
 	}
-	if got := Decide(user(a, tenant.StateActive), ServiceAccountRead, Target{TenantID: b}); got != DenyNotFound {
+	if got := authz.Decide(user(a, tenant.StateActive), authz.ServiceAccountRead, authz.Target{TenantID: b}); got != authz.DenyNotFound {
 		t.Errorf("member without roles on another tenant: %d, want DenyNotFound", got)
 	}
-	if got := Decide(admin, MemberWrite, Target{}); got != Deny {
+	if got := authz.Decide(admin, authz.MemberWrite, authz.Target{}); got != authz.Deny {
 		t.Errorf("a tenant permission without a target: %d, want Deny", got)
 	}
 	// The state rule applies as to a service account.
 	for _, s := range []tenant.State{tenant.StateProvisioning, tenant.StateSuspended, tenant.StateDeleting, tenant.StateDeleted} {
-		if got := Decide(user(a, s, RoleTenantAdmin), MemberRead, Target{TenantID: a}); got != DenyTenantState {
+		if got := authz.Decide(user(a, s, authz.RoleTenantAdmin), authz.MemberRead, authz.Target{TenantID: a}); got != authz.DenyTenantState {
 			t.Errorf("tenant in state %s: %d, want DenyTenantState", s, got)
 		}
 	}
 	// The platform scope is not a tenant: a user with a tenant never holds a platform permission.
-	if got := Decide(user(a, tenant.StateActive, RolePlatformAdmin, RoleTenantAdmin), UserWrite, Target{}); got != Deny {
+	if got := authz.Decide(user(a, tenant.StateActive, authz.RolePlatformAdmin, authz.RoleTenantAdmin), authz.UserWrite, authz.Target{}); got != authz.Deny {
 		t.Errorf("platform permission for a member: %d, want Deny", got)
 	}
 	// A principal that is a user of kind user only: the Kind decides.
-	if got := Decide(Principal{Kind: Kind("user "), Roles: []string{RolePlatformAdmin}}, UserRead, Target{}); got == Allow {
+	if got := authz.Decide(authz.Principal{Kind: authz.Kind("user "), Roles: []string{authz.RolePlatformAdmin}}, authz.UserRead, authz.Target{}); got == authz.Allow {
 		t.Error("a made-up kind was allowed")
 	}
 
 	// session:self is refused for keys and tokens: they have no session.
-	for name, p := range map[string]Principal{
-		"platform key":    {Kind: KindPlatform, ID: "k", Roles: []string{RolePlatformAdmin}},
-		"service account": sa(a, tenant.StateActive, []string{RoleTenantAdmin, RoleInference}, nil),
-		"token":           {Kind: KindServiceAccount, ID: "sa", IssuerID: "issuer", Subject: "subject", TenantID: a, TenantState: tenant.StateActive, Roles: []string{RoleTenantAdmin}},
+	for name, p := range map[string]authz.Principal{
+		"platform key":    {Kind: authz.KindPlatform, ID: "k", Roles: []string{authz.RolePlatformAdmin}},
+		"service account": sa(a, tenant.StateActive, []string{authz.RoleTenantAdmin, authz.RoleInference}, nil),
+		"token":           {Kind: authz.KindServiceAccount, ID: "sa", IssuerID: "issuer", Subject: "subject", TenantID: a, TenantState: tenant.StateActive, Roles: []string{authz.RoleTenantAdmin}},
 	} {
-		if got := Decide(p, SessionSelf, Target{}); got != Deny {
+		if got := authz.Decide(p, authz.SessionSelf, authz.Target{}); got != authz.Deny {
 			t.Errorf("%s: session:self decided %d, want Deny", name, got)
 		}
-		if contains(p.Effective(), SessionSelf) {
+		if contains(p.Effective(), authz.SessionSelf) {
 			t.Errorf("%s: Effective holds session:self", name)
 		}
 	}
 
 	// Keys and tokens decide as before: the matrix of sprint 1.3 for service accounts and platform keys.
-	platform := Principal{Kind: KindPlatform, ID: "p", Roles: []string{RolePlatformAdmin}}
-	if Decide(platform, UserWrite, Target{}) != Allow || Decide(platform, MemberWrite, Target{TenantID: a}) != Deny {
+	platform := authz.Principal{Kind: authz.KindPlatform, ID: "p", Roles: []string{authz.RolePlatformAdmin}}
+	if authz.Decide(platform, authz.UserWrite, authz.Target{}) != authz.Allow || authz.Decide(platform, authz.MemberWrite, authz.Target{TenantID: a}) != authz.Deny {
 		t.Error("a platform key: user:write is allowed, member:write is not")
 	}
-	if Decide(sa(a, tenant.StateActive, []string{RoleTenantAdmin}, nil), MemberWrite, Target{TenantID: a}) != Allow {
+	if authz.Decide(sa(a, tenant.StateActive, []string{authz.RoleTenantAdmin}, nil), authz.MemberWrite, authz.Target{TenantID: a}) != authz.Allow {
 		t.Error("a service account with tenant-admin holds member:write")
 	}
-	if Decide(sa(a, tenant.StateActive, []string{RoleInference}, nil), MemberRead, Target{TenantID: a}) != Deny {
+	if authz.Decide(sa(a, tenant.StateActive, []string{authz.RoleInference}, nil), authz.MemberRead, authz.Target{TenantID: a}) != authz.Deny {
 		t.Error("a service account with inference holds member:read")
 	}
-	if got := Decide(sa(a, tenant.StateActive, []string{RoleTenantAdmin}, nil), UserRead, Target{}); got != Deny {
+	if got := authz.Decide(sa(a, tenant.StateActive, []string{authz.RoleTenantAdmin}, nil), authz.UserRead, authz.Target{}); got != authz.Deny {
 		t.Errorf("a service account holds user:read: %d", got)
 	}
 }
@@ -140,39 +141,39 @@ func dedupe(in []string) []string {
 
 // TestPeoplePermissions is T-806.
 func TestPeoplePermissions(t *testing.T) {
-	want := map[string]Scope{UserRead: ScopePlatform, UserWrite: ScopePlatform, MemberRead: ScopeTenant, MemberWrite: ScopeTenant, SessionSelf: ScopeSelf}
+	want := map[string]authz.Scope{authz.UserRead: authz.ScopePlatform, authz.UserWrite: authz.ScopePlatform, authz.MemberRead: authz.ScopeTenant, authz.MemberWrite: authz.ScopeTenant, authz.SessionSelf: authz.ScopeSelf}
 	for name, scope := range want {
-		p, ok := Lookup(name)
+		p, ok := authz.Lookup(name)
 		if !ok || p.Scope != scope || p.Description == "" {
 			t.Errorf("%s: %+v %v, want scope %s", name, p, ok, scope)
 		}
 	}
-	pa, _ := RoleByName(RolePlatformAdmin)
-	ta, _ := RoleByName(RoleTenantAdmin)
-	inf, _ := RoleByName(RoleInference)
-	if pa.Scope != ScopePlatform || ta.Scope != ScopeTenant || inf.Scope != ScopeTenant {
+	pa, _ := authz.RoleByName(authz.RolePlatformAdmin)
+	ta, _ := authz.RoleByName(authz.RoleTenantAdmin)
+	inf, _ := authz.RoleByName(authz.RoleInference)
+	if pa.Scope != authz.ScopePlatform || ta.Scope != authz.ScopeTenant || inf.Scope != authz.ScopeTenant {
 		t.Errorf("role scopes: %s %s %s", pa.Scope, ta.Scope, inf.Scope)
 	}
-	for _, perm := range []string{UserRead, UserWrite} {
+	for _, perm := range []string{authz.UserRead, authz.UserWrite} {
 		if !contains(pa.Permissions, perm) || contains(ta.Permissions, perm) || contains(inf.Permissions, perm) {
 			t.Errorf("%s: platform-admin only", perm)
 		}
 	}
-	for _, perm := range []string{MemberRead, MemberWrite} {
+	for _, perm := range []string{authz.MemberRead, authz.MemberWrite} {
 		if !contains(ta.Permissions, perm) || contains(pa.Permissions, perm) || contains(inf.Permissions, perm) {
 			t.Errorf("%s: tenant-admin only", perm)
 		}
 	}
-	if contains(pa.Permissions, SessionSelf) || contains(ta.Permissions, SessionSelf) {
+	if contains(pa.Permissions, authz.SessionSelf) || contains(ta.Permissions, authz.SessionSelf) {
 		t.Error("session:self belongs to no role: every user holds it")
 	}
 
 	a := id(1)
-	platform := Principal{Kind: KindPlatform, ID: "p", Roles: []string{RolePlatformAdmin}}
-	adminUser := user(tenant.ID{}, "", RolePlatformAdmin)
-	tenantAdmin := user(a, tenant.StateActive, RoleTenantAdmin)
-	saAdmin := sa(a, tenant.StateActive, []string{RoleTenantAdmin}, nil)
-	withoutOne := func(p Principal, perm string) Principal {
+	platform := authz.Principal{Kind: authz.KindPlatform, ID: "p", Roles: []string{authz.RolePlatformAdmin}}
+	adminUser := user(tenant.ID{}, "", authz.RolePlatformAdmin)
+	tenantAdmin := user(a, tenant.StateActive, authz.RoleTenantAdmin)
+	saAdmin := sa(a, tenant.StateActive, []string{authz.RoleTenantAdmin}, nil)
+	withoutOne := func(p authz.Principal, perm string) authz.Principal {
 		for _, e := range p.Effective() {
 			if e != perm {
 				p.Scopes = append(p.Scopes, e)
@@ -188,25 +189,25 @@ func TestPeoplePermissions(t *testing.T) {
 	// the permissions of a role is CanGrant's (T-850); whether a role can be assigned at all (it exists,
 	// has the scope, a person can hold it) is decided where it is assigned (T-866).
 	for name, c := range map[string]struct {
-		p    Principal
+		p    authz.Principal
 		role string
 		want bool
 	}{
-		"platform key grants platform-admin":              {platform, RolePlatformAdmin, true},
-		"platform administrator grants platform-admin":    {adminUser, RolePlatformAdmin, true},
-		"tenant administrator grants tenant-admin":        {tenantAdmin, RoleTenantAdmin, true},
-		"service account grants tenant-admin":             {saAdmin, RoleTenantAdmin, true},
-		"tenant administrator grants platform-admin":      {tenantAdmin, RolePlatformAdmin, false},
-		"platform key grants tenant-admin":                {platform, RoleTenantAdmin, false},
-		"platform key without user:write":                 {withoutOne(platform, UserWrite), RolePlatformAdmin, false},
-		"platform administrator without user:read":        {withoutOne(adminUser, UserRead), RolePlatformAdmin, false},
-		"platform administrator without tenant:suspend":   {withoutOne(adminUser, TenantSuspend), RolePlatformAdmin, false},
-		"tenant administrator without member:write":       {withoutOne(tenantAdmin, MemberWrite), RoleTenantAdmin, false},
-		"tenant administrator without virtual_key:revoke": {withoutOne(tenantAdmin, VirtualKeyRevoke), RoleTenantAdmin, false},
-		"a principal with no role":                        {user(a, tenant.StateActive), RoleTenantAdmin, false},
-		"a principal that is nobody":                      {Principal{}, RolePlatformAdmin, false},
+		"platform key grants platform-admin":              {platform, authz.RolePlatformAdmin, true},
+		"platform administrator grants platform-admin":    {adminUser, authz.RolePlatformAdmin, true},
+		"tenant administrator grants tenant-admin":        {tenantAdmin, authz.RoleTenantAdmin, true},
+		"service account grants tenant-admin":             {saAdmin, authz.RoleTenantAdmin, true},
+		"tenant administrator grants platform-admin":      {tenantAdmin, authz.RolePlatformAdmin, false},
+		"platform key grants tenant-admin":                {platform, authz.RoleTenantAdmin, false},
+		"platform key without user:write":                 {withoutOne(platform, authz.UserWrite), authz.RolePlatformAdmin, false},
+		"platform administrator without user:read":        {withoutOne(adminUser, authz.UserRead), authz.RolePlatformAdmin, false},
+		"platform administrator without tenant:suspend":   {withoutOne(adminUser, authz.TenantSuspend), authz.RolePlatformAdmin, false},
+		"tenant administrator without member:write":       {withoutOne(tenantAdmin, authz.MemberWrite), authz.RoleTenantAdmin, false},
+		"tenant administrator without virtual_key:revoke": {withoutOne(tenantAdmin, authz.VirtualKeyRevoke), authz.RoleTenantAdmin, false},
+		"a principal with no role":                        {user(a, tenant.StateActive), authz.RoleTenantAdmin, false},
+		"a principal that is nobody":                      {authz.Principal{}, authz.RolePlatformAdmin, false},
 	} {
-		role, _ := RoleByName(c.role)
+		role, _ := authz.RoleByName(c.role)
 		if got := c.p.CanGrant(role.Permissions); got != c.want {
 			t.Errorf("%s: CanGrant of %s = %v, want %v", name, c.role, got, c.want)
 		}
@@ -220,14 +221,14 @@ func TestPermissionsReferenceListsPeople(t *testing.T) {
 		t.Fatal(err)
 	}
 	doc := string(b)
-	for _, perm := range []string{UserRead, UserWrite, MemberRead, MemberWrite, SessionSelf} {
-		p, _ := Lookup(perm)
+	for _, perm := range []string{authz.UserRead, authz.UserWrite, authz.MemberRead, authz.MemberWrite, authz.SessionSelf} {
+		p, _ := authz.Lookup(perm)
 		row := "| `" + perm + "` | " + string(p.Scope) + " |"
 		if !strings.Contains(doc, row) {
 			t.Errorf("permissions.md has no row that starts %q", row)
 		}
 	}
-	if len(Catalogue()) != 67 {
-		t.Errorf("the catalogue holds %d permissions, want 67 (the 49 of sprint 4.2, the eight of sprint 4.3, metrics:read of sprint 6.1, the two audit permissions of sprint 6.2, the two of sprint 6.3 and the five of sprint 6.4)", len(Catalogue()))
+	if len(authz.Catalogue()) != 67 {
+		t.Errorf("the catalogue holds %d permissions, want 67 (the 49 of sprint 4.2, the eight of sprint 4.3, metrics:read of sprint 6.1, the two audit permissions of sprint 6.2, the two of sprint 6.3 and the five of sprint 6.4)", len(authz.Catalogue()))
 	}
 }

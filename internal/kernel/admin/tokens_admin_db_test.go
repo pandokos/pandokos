@@ -40,7 +40,7 @@ func newTokenWorld(t *testing.T, tokens bool) *tokenWorld {
 			kinds = append(kinds, authn.KindToken)
 			tok = authn.TokenOptions{Keys: keys, MaxBytes: 8192, ClockSkew: time.Minute, MaxLifetime: 24 * time.Hour}
 		}
-		a, err := authn.New(authn.Options{DB: o.DB, Logger: o.Logger, Kinds: kinds, Tokens: tok})
+		a, err := authn.New(authn.Options{DB: o.Base.DB(), Logger: o.Base.Logger(), Kinds: kinds, Tokens: tok})
 		if err != nil {
 			t.Fatalf("authn.New: %v", err)
 		}

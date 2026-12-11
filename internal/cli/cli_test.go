@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -19,6 +20,12 @@ import (
 
 	"github.com/pandokos/pandokos/internal/cli"
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
+	"github.com/pandokos/pandokos/internal/kernel/declare"
+	"github.com/pandokos/pandokos/internal/kernel/outbox/schema"
+	"github.com/pandokos/pandokos/internal/kernel/tenantexport"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/events"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/gwdeclare"
 	"github.com/pandokos/pandokos/test/testcert"
 	"github.com/pandokos/pandokos/test/testutil"
 )
@@ -304,8 +311,19 @@ func runWith(t *testing.T, environ []string, args ...string) (code int, stdout, 
 	var out, errb bytes.Buffer
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	code = cli.Run(ctx, args, &out, &errb, environ)
+	code = cli.Run(ctx, args, &out, &errb, environ, cli.Options{EventSchemas: eventSchemas(),
+		Sections:    slices.Concat(declare.KernelSections(), gwdeclare.Sections()),
+		ExportKinds: slices.Concat(tenantexport.Kinds, llmgateway.New(llmgateway.Options{}).ExportKinds())})
 	return code, out.String(), errb.String()
+}
+
+// eventSchemas are the schemas of the event types of the product: the kernel's and the gateway's.
+func eventSchemas() map[string][]byte {
+	out := map[string][]byte{}
+	for _, t := range slices.Concat(schema.Types(), events.Types()) {
+		out[t.Name] = t.Schema
+	}
+	return out
 }
 
 func mustRun(t *testing.T, r *rig, args ...string) (stdout, stderr string) {
@@ -917,4 +935,21 @@ func TestConnectionAndSecrets(t *testing.T) {
 			t.Errorf("a warning without the header: %q", errs)
 		}
 	})
+}
+
+// TestTenantExportFailsClosed: a binary whose list of export kinds is empty refuses the export; v0.4 always wrote
+// its sixteen files.
+func TestTenantExportFailsClosed(t *testing.T) {
+	r := newRig(t)
+	out := filepath.Join(t.TempDir(), "export")
+	var stdout, stderr bytes.Buffer
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	code := cli.Run(ctx, []string{"tenant-export", "--tenant", tid, "--out", out}, &stdout, &stderr, r.environ(), cli.Options{EventSchemas: eventSchemas()})
+	if code == 0 {
+		t.Fatalf("tenant-export with no kinds exited 0: %s", stdout.String())
+	}
+	if _, err := os.Lstat(out); err == nil {
+		t.Error("the export directory exists after the refusal")
+	}
 }

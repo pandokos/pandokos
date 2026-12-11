@@ -7,8 +7,9 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/store"
-	"github.com/pandokos/pandokos/internal/kernel/store/queries"
+	kqueries "github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/queries"
 )
 
 const (
@@ -107,7 +108,7 @@ func (r *Retention) Pass(ctx context.Context) error {
 	var ids []string
 	note(r.DB.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
 		var err error
-		ids, err = queries.New(tx).ListTenantsForWorker(ctx)
+		ids, err = kqueries.New(tx).ListTenantsForWorker(ctx)
 		return err
 	}))
 	for _, id := range ids {
@@ -142,7 +143,7 @@ func (r *Retention) Pass(ctx context.Context) error {
 	var gone []string
 	note(r.DB.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
 		var err error
-		gone, err = queries.New(tx).ListDeletedTenantsForWorker(ctx)
+		gone, err = kqueries.New(tx).ListDeletedTenantsForWorker(ctx)
 		return err
 	}))
 	for _, id := range gone {
@@ -153,10 +154,10 @@ func (r *Retention) Pass(ctx context.Context) error {
 		if err != nil {
 			continue
 		}
-		var res queries.DeletedTenantRetentionRow
+		var res kqueries.DeletedTenantRetentionRow
 		err = r.DB.WithTenant(ctx, tid, func(ctx context.Context, tx store.Tx) error {
 			var err error
-			res, err = queries.New(tx).DeletedTenantRetention(ctx, queries.DeletedTenantRetentionParams{
+			res, err = kqueries.New(tx).DeletedTenantRetention(ctx, kqueries.DeletedTenantRetentionParams{
 				UsageMonths: months(r.UsageMonths), AuditMonths: months(r.AuditMonths)})
 			return err
 		})

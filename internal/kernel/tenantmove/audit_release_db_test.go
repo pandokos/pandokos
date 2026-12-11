@@ -136,7 +136,7 @@ func (c *cell) exportDestination(t *testing.T, dst *cell, tn *topology.Tenant) s
 // releaseOf runs release with the options.
 func (c *cell) releaseOf(t *testing.T, dir, confirm string) (*tenantmove.ReleaseReport, error) {
 	t.Helper()
-	return tenantmove.Release(context.Background(), tenantmove.ReleaseOptions{Target: c.target("source", tenant.Pin{}), BundleDir: dir, Confirm: confirm})
+	return tenantmove.Release(context.Background(), tenantmove.ReleaseOptions{Parts: moveParts(), Target: c.target("source", tenant.Pin{}), BundleDir: dir, Confirm: confirm})
 }
 
 // TestRelease is T-1309: release is refused without a receipt, with the receipt of another manifest, for a
@@ -218,7 +218,7 @@ func TestRelease(t *testing.T) {
 
 	// A refused credential of the suspended tenant still writes a row after the head.
 	src.w.DB.SealedRow(t, tn.UUID, time.Now().UTC(), "auth.failure")
-	rep, err := tenantmove.Release(context.Background(), tenantmove.ReleaseOptions{Target: src.target("source", tenant.Pin{}), BundleDir: dir,
+	rep, err := tenantmove.Release(context.Background(), tenantmove.ReleaseOptions{Parts: moveParts(), Target: src.target("source", tenant.Pin{}), BundleDir: dir,
 		Confirm: tn.Name, DiscardPlatformEvents: true})
 	if err != nil {
 		t.Fatalf("release: %v", err)

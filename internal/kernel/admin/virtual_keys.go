@@ -2,6 +2,7 @@ package admin
 
 import (
 	"context"
+	"maps"
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/audit"
@@ -11,8 +12,10 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 )
 
-// errPinInvalid is the answer to a pin that names no usable credential of the tenant.
-var errPinInvalid = invalid("credential_id", "must name a credential of the tenant that is not revoked")
+// ErrPinInvalid is the answer to a pin that names no usable credential of the tenant.
+// ErrPinInvalid is the answer for a pin that names no credential the key may use: a module's hook returns it
+// too, and the kernel when the credential goes between the check and the insert.
+var ErrPinInvalid = Invalid("credential_id", "must name a credential of the tenant that is not revoked")
 
 func vkFromGet(r queries.GetVirtualKeyRow) vkRow {
 	return vkRow{r.KeyID, r.TenantID, r.ServiceAccountID, r.Description, r.Scopes, r.Scoped, r.ExpiresAt, r.RevokedAt, r.CreatedAt, r.State, r.CredentialID, r.Models, r.ModelsRestricted}
@@ -20,7 +23,7 @@ func vkFromGet(r queries.GetVirtualKeyRow) vkRow {
 
 // ListVirtualKeys lists the virtual keys of a tenant.
 func (s *server) ListVirtualKeys(ctx context.Context, in adminapi.ListVirtualKeysInput) (*adminapi.VirtualKeyList, error) {
-	tid, err := tenantID(in.Tenant)
+	tid, err := TenantID(in.Tenant)
 	if err != nil {
 		return nil, err
 	}
@@ -28,11 +31,11 @@ func (s *server) ListVirtualKeys(ctx context.Context, in adminapi.ListVirtualKey
 	if sortBy == "" {
 		sortBy = "created_at"
 	}
-	after, _, id, err := decodeCursor(in.Cursor, sortBy)
+	after, _, id, err := DecodeCursor(in.Cursor, sortBy)
 	if err != nil {
 		return nil, err
 	}
-	limit, ask := limitOf(in.Limit)
+	limit, ask := LimitOf(in.Limit)
 	saID := in.ServiceAccountID
 	if saID == "" {
 		saID = "00000000-0000-0000-0000-000000000000"
@@ -42,7 +45,7 @@ func (s *server) ListVirtualKeys(ctx context.Context, in adminapi.ListVirtualKey
 		var err error
 		rows, err = queries.New(tx).ListVirtualKeys(ctx, queries.ListVirtualKeysParams{
 			State: string(in.State), ByServiceAccount: in.ServiceAccountID != "", ServiceAccountID: saID,
-			After: after, Sort: sortBy, AfterID: afterID(after, id), PageSize: ask,
+			After: after, Sort: sortBy, AfterID: AfterID(after, id), PageSize: ask,
 		})
 		return err
 	})
@@ -52,7 +55,7 @@ func (s *server) ListVirtualKeys(ctx context.Context, in adminapi.ListVirtualKey
 	out := &adminapi.VirtualKeyList{Items: []adminapi.VirtualKey{}}
 	for i, r := range rows {
 		if i == limit {
-			out.NextCursor = encodeCursor(sortBy, "", rows[limit-1].ID)
+			out.NextCursor = EncodeCursor(sortBy, "", rows[limit-1].ID)
 			break
 		}
 		out.Items = append(out.Items, vkRow{r.KeyID, r.TenantID, r.ServiceAccountID, r.Description, r.Scopes, r.Scoped, r.ExpiresAt, r.RevokedAt, r.CreatedAt, r.State, r.CredentialID, r.Models, r.ModelsRestricted}.out())
@@ -62,7 +65,7 @@ func (s *server) ListVirtualKeys(ctx context.Context, in adminapi.ListVirtualKey
 
 // GetVirtualKey reads the metadata of a virtual key.
 func (s *server) GetVirtualKey(ctx context.Context, in adminapi.GetVirtualKeyInput) (*adminapi.VirtualKey, error) {
-	tid, err := tenantID(in.Tenant)
+	tid, err := TenantID(in.Tenant)
 	if err != nil {
 		return nil, err
 	}
@@ -72,8 +75,8 @@ func (s *server) GetVirtualKey(ctx context.Context, in adminapi.GetVirtualKeyInp
 		row, err = queries.New(tx).GetVirtualKey(ctx, in.Key)
 		return err
 	})
-	if isNoRowsErr(err) {
-		return nil, errNotFound
+	if IsNoRowsErr(err) {
+		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, err
@@ -84,20 +87,20 @@ func (s *server) GetVirtualKey(ctx context.Context, in adminapi.GetVirtualKeyInp
 
 // CreateVirtualKey issues a virtual key for a service account.
 func (s *server) CreateVirtualKey(ctx context.Context, in adminapi.CreateVirtualKeyInput) (*adminapi.VirtualKeyCreated, error) {
-	tid, err := tenantID(in.Tenant)
+	tid, err := TenantID(in.Tenant)
 	if err != nil {
 		return nil, err
 	}
 	b := in.Body
 	for _, sc := range b.Scopes {
 		if perm, ok := authz.Lookup(sc); !ok || perm.Scope == authz.ScopePlatform {
-			return nil, invalid("scopes", "must name permissions of tenants or of the caller")
+			return nil, Invalid("scopes", "must name permissions of tenants or of the caller")
 		}
 	}
 	if b.ExpiresAt != nil && !b.ExpiresAt.After(s.now()) {
-		return nil, invalid("expires_at", "must be in the future")
+		return nil, Invalid("expires_at", "must be in the future")
 	}
-	p := principalOf(ctx)
+	p := PrincipalOf(ctx)
 	st := stateOf(ctx)
 	var out adminapi.VirtualKeyCreated
 	for attempt := 0; ; attempt++ {
@@ -108,8 +111,8 @@ func (s *server) CreateVirtualKey(ctx context.Context, in adminapi.CreateVirtual
 		err = s.db.WithTenant(ctx, tid, func(ctx context.Context, tx store.Tx) error {
 			q := queries.New(tx)
 			if _, err := q.LockServiceAccount(ctx, b.ServiceAccountID); err != nil {
-				if isNoRowsErr(err) {
-					return invalid("service_account_id", "must name a service account of the tenant")
+				if IsNoRowsErr(err) {
+					return Invalid("service_account_id", "must name a service account of the tenant")
 				}
 				return err
 			}
@@ -127,25 +130,16 @@ func (s *server) CreateVirtualKey(ctx context.Context, in adminapi.CreateVirtual
 			}
 			var pin *string
 			if b.CredentialID != "" {
-				// The credential must be one of the tenant (the session sees no other) and not
-				// revoked; a missing one, one of another tenant and a revoked one are one answer.
-				c, err := q.GetCredential(ctx, b.CredentialID)
-				if err != nil && !isNoRowsErr(err) {
-					return err
-				}
-				if err != nil || c.State == "revoked" {
-					return errPinInvalid
-				}
 				pin = &b.CredentialID
 			}
-			if len(b.Models) > 0 {
-				if err := checkVisibleRefs(ctx, q, b.Models); err != nil {
-					return err
-				}
+			// What the key says about the module's resources (the pinned credential, the models) is
+			// checked by the parts, in this transaction.
+			if err := s.checkVirtualKey(ctx, tx, tid, b.CredentialID, b.Models); err != nil {
+				return err
 			}
 			row, err := q.CreateVirtualKey(ctx, queries.CreateVirtualKeyParams{
 				TenantID: tid.String(), ServiceAccountID: b.ServiceAccountID, KeyID: keyID, Description: b.Description, SecretHash: hash[:],
-				Scoped: len(b.Scopes) > 0, Scopes: b.Scopes, ExpiresAt: utcPtr(b.ExpiresAt), CredentialID: pin,
+				Scoped: len(b.Scopes) > 0, Scopes: b.Scopes, ExpiresAt: UTCPtr(b.ExpiresAt), CredentialID: pin,
 				Models: b.Models, ModelsRestricted: len(b.Models) > 0,
 			})
 			if err != nil {
@@ -156,13 +150,17 @@ func (s *server) CreateVirtualKey(ctx context.Context, in adminapi.CreateVirtual
 				detail["scopes"] = row.Scopes
 			}
 			if row.ExpiresAt != nil {
-				detail["expires_at"] = fmtTime(row.ExpiresAt)
+				detail["expires_at"] = FmtTime(row.ExpiresAt)
 			}
 			if row.CredentialID != nil {
 				detail["credential_id"] = *row.CredentialID
 			}
+			var models []string
 			if row.ModelsRestricted {
-				addRefs(detail, "models", row.Models)
+				models = row.Models
+			}
+			if err := s.virtualKeyDetail(ctx, tx, detail, models); err != nil {
+				return err
 			}
 			out = adminapi.VirtualKeyCreated{
 				Key:    vkRow{row.KeyID, row.TenantID, row.ServiceAccountID, row.Description, row.Scopes, row.Scoped, row.ExpiresAt, row.RevokedAt, row.CreatedAt, row.State, row.CredentialID, row.Models, row.ModelsRestricted}.out(),
@@ -177,7 +175,7 @@ func (s *server) CreateVirtualKey(ctx context.Context, in adminapi.CreateVirtual
 				continue
 			case kind == "foreign_key" && name == "virtual_key_credential_fkey":
 				// The credential was deleted between the check and the insert.
-				return nil, errPinInvalid
+				return nil, ErrPinInvalid
 			}
 		}
 		if err != nil {
@@ -189,17 +187,18 @@ func (s *server) CreateVirtualKey(ctx context.Context, in adminapi.CreateVirtual
 
 // RevokeVirtualKey revokes a virtual key; revoking a revoked key changes nothing.
 func (s *server) RevokeVirtualKey(ctx context.Context, in adminapi.RevokeVirtualKeyInput) (*adminapi.VirtualKey, error) {
-	tid, err := tenantID(in.Tenant)
+	tid, err := TenantID(in.Tenant)
 	if err != nil {
 		return nil, err
 	}
-	p := principalOf(ctx)
+	p := PrincipalOf(ctx)
 	st := stateOf(ctx)
 	var out adminapi.VirtualKey
 	err = s.db.WithTenant(ctx, tid, func(ctx context.Context, tx store.Tx) error {
 		q := queries.New(tx)
-		// The lock of createLimit: no rule is created for the key between its revocation and the commit.
-		if err := q.LockLimitRules(ctx); err != nil {
+		// A module takes the locks of its own creations first: nothing is created for the key between its
+		// revocation and the commit.
+		if err := s.subjectRemoving(ctx, tx); err != nil {
 			return err
 		}
 		n, err := q.RevokeVirtualKey(ctx, in.Key)
@@ -207,8 +206,8 @@ func (s *server) RevokeVirtualKey(ctx context.Context, in adminapi.RevokeVirtual
 			return err
 		}
 		row, err := q.GetVirtualKey(ctx, in.Key)
-		if isNoRowsErr(err) {
-			return errNotFound
+		if IsNoRowsErr(err) {
+			return ErrNotFound
 		}
 		if err != nil {
 			return err
@@ -217,13 +216,14 @@ func (s *server) RevokeVirtualKey(ctx context.Context, in adminapi.RevokeVirtual
 		if n == 0 {
 			return nil
 		}
-		rules, err := deleteSubjectRules(ctx, tx, q, tid, subjectOfRules{keyID: in.Key}, causeKeyRevoked, in.Key, in.Body.Reason)
+		hooked, err := s.subjectRemoved(ctx, tx, SubjectRemoval{Cause: CauseKeyRevoked, CauseID: in.Key, TenantID: tid, Reason: in.Body.Reason})
 		if err != nil {
 			return err
 		}
+		detail := map[string]any{"service_account_id": row.ServiceAccountID}
+		maps.Copy(detail, hooked)
 		return audit.RecordTenant(ctx, tx, tid, audit.Event{Actor: audit.ActorOf(p), Action: "virtual_key.revoke", ResourceType: "virtual_key",
-			ResourceID: in.Key, Outcome: "success", RequestID: st.id, Reason: in.Body.Reason,
-			Detail: map[string]any{"service_account_id": row.ServiceAccountID, "limit_rules_deleted": rules}})
+			ResourceID: in.Key, Outcome: "success", RequestID: st.id, Reason: in.Body.Reason, Detail: detail})
 	})
 	if err != nil {
 		return nil, err

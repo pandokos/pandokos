@@ -215,8 +215,8 @@ func f(c C, id string) { c.Run(ctx, "a" + id) }`,
 						if !ok || !sqlMethods[sel.Sel.Name] || len(call.Args) < 2 {
 							return true
 						}
-						if strings.HasPrefix(rel, "internal/kernel/tenantmove/") {
-							return true // the one named exception (sprint 8.3, D-9): its statements are the constants of inventory.go, which T-R119 holds
+						if strings.HasPrefix(rel, "internal/kernel/tenantmove/") || strings.HasPrefix(rel, "internal/modules/llmgateway/gwmove/") {
+							return true // the one named exception (sprint 8.3, D-9): its statements are the constants of inventory.go and of the gateway's part of it, which T-R119 holds
 						}
 						if !strings.HasPrefix(rel, "internal/kernel/store/") {
 							t.Errorf("%s: %s is called outside internal/kernel/store", rel, sel.Sel.Name)
@@ -303,9 +303,11 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 		}
 	}
 	// The administration plane may reach the leaf internal/modules/llmgateway/family, never an adapter below it.
-	for _, d := range internalDeps(t, "kernel/admin") {
-		if strings.HasPrefix(d, mod+"modules/llmgateway/family/") {
-			t.Errorf("internal/kernel/admin reaches the adapter %s", d)
+	for _, pkg := range []string{"kernel/admin", "modules/llmgateway/gwadmin"} {
+		for _, d := range internalDeps(t, pkg) {
+			if strings.HasPrefix(d, mod+"modules/llmgateway/family/") {
+				t.Errorf("internal/%s reaches the adapter %s", pkg, d)
+			}
 		}
 	}
 	// The generated client and router use the standard library only.
@@ -352,7 +354,7 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 			t.Error("internal/kernel/admin does not reach internal/kernel/vault")
 		}
 	})
-	// Sprint 2.2: what internal/modules/llmgateway/catalog imports of the product, and that the administration plane uses it.
+	// Sprint 2.2: what internal/modules/llmgateway/catalog imports of the product, and that the gateway's half of the administration plane (gwadmin) uses it.
 	t.Run("what the catalogue imports", func(t *testing.T) {
 		cmd := exec.Command("go", "list", "-f", `{{join .Imports "\n"}}`, "./internal/modules/llmgateway/catalog")
 		cmd.Dir = root(t)
@@ -361,7 +363,7 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 			t.Fatalf("go list ./internal/modules/llmgateway/catalog: %v", err)
 		}
 		allowed := map[string]bool{}
-		for _, a := range []string{"kernel/authz", "kernel/audit", "modules/llmgateway/pricing", "modules/llmgateway/pricing/genaiprices", "kernel/store", "kernel/store/queries", "kernel/tenant", "telemetry", "buildinfo"} {
+		for _, a := range []string{"kernel/authz", "kernel/audit", "modules/llmgateway/pricing", "modules/llmgateway/pricing/genaiprices", "kernel/store", "kernel/store/queries", "modules/llmgateway/queries", "kernel/tenant", "telemetry", "buildinfo"} {
 			allowed[mod+a] = true
 		}
 		n := 0
@@ -382,11 +384,11 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 		}
 		for _, want := range []string{"modules/llmgateway/catalog", "modules/llmgateway/pricing"} {
 			found := false
-			for _, d := range internalDeps(t, "kernel/admin") {
+			for _, d := range internalDeps(t, "modules/llmgateway/gwadmin") {
 				found = found || d == mod+want
 			}
 			if !found {
-				t.Errorf("internal/kernel/admin does not reach internal/%s", want)
+				t.Errorf("internal/modules/llmgateway/gwadmin does not reach internal/%s", want)
 			}
 		}
 		for _, d := range internalDeps(t, "modules/llmgateway/gateway") {

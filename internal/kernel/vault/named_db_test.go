@@ -152,7 +152,7 @@ func TestSealNamed(t *testing.T) {
 			}
 		}
 		// Sealing needs the key too: the same error, nothing sealed.
-		sealer, err := vault.NewSealer(unwrapDown{w.prov, vault.ErrUnwrap})
+		sealer, err := vault.NewSealer(unwrapDown{w.prov, vault.ErrUnwrap}, gatewayDomain(t))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -195,4 +195,118 @@ func TestSealNamed(t *testing.T) {
 			}
 		}
 	})
+}
+
+// TestNamedAPIKeepsToTheWebhookLabel: the named-secret API is the kernel's webhook domain only. The two domains of
+// v0.4 share the subkey and the layout, so the kind alone must not carry a provider credential through it, and a
+// sealer of another domain still seals named secrets in the webhook domain.
+func TestNamedAPIKeepsToTheWebhookLabel(t *testing.T) {
+	t.Parallel()
+	w := newVWorld(t)
+	a := w.d.SeedTenant(t, "named-label")
+	worker := w.d.Open(t, store.RoleWorker)
+	const credentialLabel = vault.SecretKind("pandokos/credential/v1")
+	const dest = "0192f0f0-7000-7000-8000-000000000001"
+	const plaintext = "whsec_CANARYsecretCANARYsecretCANARYsecret12="
+
+	t.Run("a credential does not open as a named secret", func(t *testing.T) {
+		credID := w.createCredential(t, w.sealer, a, "openai", "named-label-cred", plaintext)
+		var sealed []byte
+		var version int32
+		if err := w.d.Super(t).QueryRow(ctx(t), `SELECT secret, key_version FROM pandokos.provider_credential WHERE id = $1::uuid`, credID).Scan(&sealed, &version); err != nil {
+			t.Fatal(err)
+		}
+		err := worker.WithTenant(ctx(t), a, func(c context.Context, tx store.Tx) error {
+			got, err := vault.OpenNamed(c, tx, w.prov, a, credentialLabel, credID, version, sealed)
+			if err == nil || got.Reveal() != "" {
+				t.Errorf("OpenNamed opened a credential with the credential label (%v)", err)
+			}
+			if !errors.Is(err, vault.ErrUndecryptable) {
+				t.Errorf("OpenNamed: %v, want ErrUndecryptable", err)
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw := w.unwrapDataKey(t, a, version)
+		wk, err := vault.NewDataKey(raw, mustDomainOf(t, "kernel", "webhook-secret"), a, version)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := wk.OpenSecret(credentialLabel, credID, sealed); !errors.Is(err, vault.ErrUndecryptable) || got != nil {
+			t.Errorf("OpenSecret opened a credential with the credential label (%v)", err)
+		}
+	})
+
+	t.Run("SealNamed refuses the label of a credential", func(t *testing.T) {
+		err := w.admin.WithTenant(ctx(t), a, func(c context.Context, tx store.Tx) error {
+			_, err := w.sealer.SealNamed(c, tx, a, credentialLabel, dest, secret.New(plaintext))
+			return err
+		})
+		if err == nil {
+			t.Error("SealNamed sealed a value with the credential label")
+		}
+	})
+
+	t.Run("a sealer of another domain seals named secrets in the webhook domain", func(t *testing.T) {
+		d, err := vault.NewDomain("orbit", "ledger-notes")
+		if err != nil {
+			t.Fatal(err)
+		}
+		orbit, err := vault.NewSealer(w.prov, d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var sealed vault.Sealed
+		err = w.admin.WithTenant(ctx(t), a, func(c context.Context, tx store.Tx) error {
+			var err error
+			sealed, err = orbit.SealNamed(c, tx, a, vault.KindWebhookSecret, dest, secret.New(plaintext))
+			return err
+		})
+		if err != nil {
+			t.Fatalf("SealNamed: %v", err)
+		}
+		err = worker.WithTenant(ctx(t), a, func(c context.Context, tx store.Tx) error {
+			got, err := vault.OpenNamed(c, tx, w.prov, a, vault.KindWebhookSecret, dest, sealed.KeyVersion, sealed.Secret)
+			if err != nil || got.Reveal() != plaintext {
+				t.Errorf("OpenNamed: %v", err)
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		wk, err := vault.NewDataKey(w.unwrapDataKey(t, a, sealed.KeyVersion), mustDomainOf(t, "kernel", "webhook-secret"), a, sealed.KeyVersion)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := wk.OpenSecret(vault.KindWebhookSecret, dest, sealed.Secret); err != nil || string(got) != plaintext {
+			t.Errorf("a kernel/webhook-secret key does not open it: %v", err)
+		}
+	})
+}
+
+func mustDomainOf(t testing.TB, module, purpose string) vault.Domain {
+	t.Helper()
+	d, err := vault.NewDomain(module, purpose)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+// unwrapDataKey returns the clear data key of a tenant, read as the test database's owner.
+func (w *vworld) unwrapDataKey(t *testing.T, tid tenant.ID, version int32) []byte {
+	t.Helper()
+	var kek string
+	var wrapped []byte
+	if err := w.d.Super(t).QueryRow(ctx(t), `SELECT kek_version, wrapped_key FROM pandokos.tenant_data_key WHERE tenant_id = $1::uuid AND version = $2`, tid.String(), version).Scan(&kek, &wrapped); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := w.prov.Unwrap(ctx(t), kek, wrapped, vault.DataAAD(tid, version))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
 }

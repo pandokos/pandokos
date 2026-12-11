@@ -557,7 +557,7 @@ func TestRelayReplayAndRewind(t *testing.T) {
 func rotateWith(t *testing.T, d *dbtest.Database, tid tenant.ID, dest string, seconds int32) (newText string) {
 	t.Helper()
 	newText = dbtest.NewWebhookSecret(t)
-	sealer, err := vault.NewSealer(vaulttest.ProviderFor(t, d))
+	sealer, err := vault.NewSealer(vaulttest.ProviderFor(t, d), testDomain(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1029,4 +1029,14 @@ func TestRelaySlowRounds(t *testing.T) {
 			t.Errorf("%s received %d requests in the pass, want 1: a round queued behind slow ones sent nothing", p, n)
 		}
 	}
+}
+
+// testDomain is the key domain of the sealers these tests build: provider credentials, as in v0.4.
+func testDomain(t testing.TB) vault.Domain {
+	t.Helper()
+	d, err := vault.NewDomain("llm-gateway", "provider-credentials")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
 }

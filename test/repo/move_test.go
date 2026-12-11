@@ -108,8 +108,8 @@ func TestTreeMatchesOwners(t *testing.T) {
 				t.Errorf("%s is owned by the shell and is under internal/kernel/ or internal/modules/", p)
 			}
 		default:
-			if want := "internal/modules/" + modPkg[owner] + "/"; !strings.HasPrefix(p, want) {
-				t.Errorf("%s is owned by the module %s and is not under %s", p, owner, want)
+			if want := "internal/modules/" + modPkg[owner]; p != want && !strings.HasPrefix(p, want+"/") {
+				t.Errorf("%s is owned by the module %s and is not under %s/", p, owner, want)
 			}
 		}
 		if inKernel && owner != "kernel" {
@@ -330,8 +330,9 @@ func TestNoDeadLinterRule(t *testing.T) {
 		return r
 	}
 
-	if got := stringList(rule("kernel-never-imports-a-module")["files"]); !listHas(got, "!**/internal/kernel/admin/**") {
-		t.Errorf("kernel-never-imports-a-module: files = %v, want the exclusion !**/internal/kernel/admin/**", got)
+	// The four known exceptions of internal/kernel/admin ended with the split of part C4: the rule has no exclusion.
+	if got := stringList(rule("kernel-never-imports-a-module")["files"]); listHas(got, "!**/internal/kernel/admin/**") {
+		t.Errorf("kernel-never-imports-a-module: files = %v, want no exclusion of internal/kernel/admin: its exceptions are gone", got)
 	}
 
 	enc := rule("encryption-only-in-vault")
@@ -365,6 +366,7 @@ func TestNoDeadLinterRule(t *testing.T) {
 		kernel + "admin":            planes,
 		kernel + "adminapi":         planes,
 		gateway + "gateway":         planes,
+		gateway + "gwadmin":         planes,
 		module + "/internal/server": "the provider credentials do not know the server",
 		module + "/internal/cli":    "the provider credentials do not know the CLI",
 		module + "/internal/config": "the provider credentials receive plain values",
@@ -469,8 +471,8 @@ func TestVaultSplit(t *testing.T) {
 
 	cfiles, ctexts := parseDir(t, creds)
 	wantImports := []string{
-		"internal/kernel/authz", "internal/kernel/secret", "internal/kernel/store", "internal/kernel/store/queries",
-		"internal/kernel/tenant", "internal/kernel/vault",
+		"internal/kernel/authz", "internal/kernel/secret", "internal/kernel/store",
+		"internal/kernel/tenant", "internal/kernel/vault", "internal/modules/llmgateway/perm", "internal/modules/llmgateway/queries",
 	}
 	product := map[string]bool{}
 	forbiddenSel := map[string]bool{"GetDataKey": true, "CreateDataKey": true, "NewDataKey": true, "UnwrapDataKey": true, "RewrapDataKey": true, "DataAAD": true, "DataKey": true}

@@ -19,13 +19,14 @@ import (
 func TestGroupRulesWithRoles(t *testing.T) {
 	t.Parallel()
 	var captured admin.Options
+	var capturedBase admin.BaseOptions
 	mappings := []string{
 		"tenant:acme:usage-viewer=eng", "tenant:acme:team-lead=eng", "tenant:acme:gone-role=eng", "tenant:acme:sleeping=eng",
 		"platform:platform-auditor=admins",
 	}
 	// The tenant does not exist when the handler is built: its rules are checked at sign-in.
 	api, o := apitest.NewPeopleOIDC(t,
-		apitest.PeopleConfig{Admin: func(a *admin.Options) { captured = *a }},
+		apitest.PeopleConfig{Admin: func(a *admin.Options) { captured, capturedBase = *a, apitest.BaseOptionsOf(a) }},
 		apitest.OIDCConfig{Users: idpPeople, Mappings: mappings})
 	p := peopleOn(t, api)
 	d := p.d
@@ -113,7 +114,11 @@ func TestGroupRulesWithRoles(t *testing.T) {
 	// installation by deleting a role. It is skipped with a warning that names its position only.
 	var start strings.Builder
 	good := captured
-	good.Logger = slog.New(slog.NewJSONHandler(&start, nil))
+	capturedBase.Logger = slog.New(slog.NewJSONHandler(&start, nil))
+	var err error
+	if good.Base, err = admin.NewBase(capturedBase); err != nil {
+		t.Fatal(err)
+	}
 	good.Auth.GroupRules = o.Rules
 	if _, err := admin.New(good); err != nil {
 		t.Errorf("admin.New with the rules of the test, one of which names a custom role the tenant does not have: %v", err)

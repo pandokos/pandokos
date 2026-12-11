@@ -37,13 +37,28 @@ type DeleterStats struct {
 	Open  map[string]int64    // open deletions by state: scheduled, running
 }
 
+// Eraser removes the rows of a tenant from the tables of one module that the erasure of the shared history
+// does not know (sprint 14.3, section 5.9): the Erase of a module's Lifecycle, with the module's name.
+type Eraser struct {
+	Owner string
+	Erase func(ctx context.Context, tx store.Tx, batch int) (left int64, err error)
+}
+
+// errModuleResidue is the failure of the last step when a module still holds rows of the tenant: the
+// transaction is rolled back, the deletion stays at complete and the next pass tries again.
+var errModuleResidue = errors.New("lifecycle: a module still holds rows of the tenant")
+
 // Deleter runs the open deletions (§5.7). It calls the erasure step function of the database in
-// the session of each tenant and nothing else: it holds no statement that writes a tenant's rows.
+// the session of each tenant and, in the same transaction, the erasers of the modules: it holds no statement
+// that writes a tenant's rows, the statements are the modules'.
 type Deleter struct {
 	DB       *store.DB
 	Interval time.Duration
 	Logger   *slog.Logger
 	Now      func() time.Time
+	// Erasers are called, in this order, in the transaction of each call of the step function once the
+	// deletion has begun (section 5.9); the composition root lists the modules' in reverse order.
+	Erasers []Eraser
 
 	mu         sync.Mutex
 	steps      map[[2]string]int64
@@ -163,8 +178,10 @@ func (d *Deleter) tenant(ctx context.Context, row queries.ListOpenTenantDeletion
 		var next string
 		err := d.DB.WithTenant(ctx, id, func(ctx context.Context, tx store.Tx) error {
 			var err error
-			next, err = queries.New(tx).TenantErasureStep(ctx, Batch)
-			return err
+			if next, err = queries.New(tx).TenantErasureStep(ctx, Batch); err != nil {
+				return err
+			}
+			return d.erase(ctx, tx, next)
 		})
 		if err != nil {
 			if cerr := ctx.Err(); cerr != nil {
@@ -199,6 +216,31 @@ func (d *Deleter) tenant(ctx context.Context, row queries.ListOpenTenantDeletion
 			return ok, nil
 		}
 	}
+}
+
+// erase calls the erasers of the modules in the transaction of a call of the step function, after it answered
+// (section 5.9). While the deletion is scheduled nothing is called: it has not begun, and the grace period
+// protects the data. At any step the rows left are not looked at; at the last answer a module that still holds
+// rows fails the transaction, so that a deletion is never completed with rows of a module behind it.
+func (d *Deleter) erase(ctx context.Context, tx store.Tx, answer string) error {
+	if answer == answerScheduled {
+		return nil
+	}
+	residue := false
+	for _, e := range d.Erasers {
+		if e.Erase == nil {
+			continue
+		}
+		left, err := e.Erase(ctx, tx, Batch)
+		if err != nil {
+			return err
+		}
+		residue = residue || left > 0
+	}
+	if answer == answerDone && residue {
+		return errModuleResidue
+	}
+	return nil
 }
 
 // stepOf is the step a tenant's deletion is at: what the last answer said in this process, begin
@@ -287,6 +329,8 @@ func (d *Deleter) recovered() {
 // errorClass names a failure without its text: the text could hold data.
 func errorClass(err error) string {
 	switch {
+	case errors.Is(err, errModuleResidue):
+		return "module_residue"
 	case errors.Is(err, context.DeadlineExceeded):
 		return "timeout"
 	case store.IsUnavailable(err):

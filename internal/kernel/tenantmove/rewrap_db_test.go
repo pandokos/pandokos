@@ -87,7 +87,7 @@ func TestRewrap(t *testing.T) {
 		dir := src.exportTo(t, tn)
 		before := snapshot(t, dir)
 		third := newCell(t)
-		_, err := tenantmove.Rewrap(context.Background(), tenantmove.RewrapOptions{From: third.config(t), To: dst.config(t),
+		_, err := tenantmove.Rewrap(context.Background(), tenantmove.RewrapOptions{Parts: moveParts(), From: third.config(t), To: dst.config(t),
 			FromCell: "source", ToCell: "destination", BundleDir: dir})
 		if err == nil {
 			t.Fatal("a re-wrap with the wrong source key succeeded")
@@ -126,7 +126,7 @@ func TestRewrap(t *testing.T) {
 			t.Fatal(err)
 		}
 		before := snapshot(t, dir)
-		_, err = tenantmove.Rewrap(context.Background(), tenantmove.RewrapOptions{From: src.config(t), To: dst.config(t),
+		_, err = tenantmove.Rewrap(context.Background(), tenantmove.RewrapOptions{Parts: moveParts(), From: src.config(t), To: dst.config(t),
 			FromCell: "source", ToCell: "destination", BundleDir: dir})
 		if err == nil {
 			t.Fatal("a bundle whose secrets do not match their fingerprints was re-wrapped")
@@ -145,7 +145,7 @@ func TestRewrap(t *testing.T) {
 	if len(before) == 0 {
 		t.Fatal("the bundle has no data key")
 	}
-	rep, err := tenantmove.Rewrap(context.Background(), tenantmove.RewrapOptions{From: src.config(t), To: dst.config(t),
+	rep, err := tenantmove.Rewrap(context.Background(), tenantmove.RewrapOptions{Parts: moveParts(), From: src.config(t), To: dst.config(t),
 		FromCell: "source", ToCell: "destination", BundleDir: dir})
 	if err != nil {
 		t.Fatalf("rewrap: %v", err)
@@ -193,7 +193,7 @@ func TestRewrap(t *testing.T) {
 	}
 
 	files := snapshot(t, dir)
-	again, err := tenantmove.Rewrap(context.Background(), tenantmove.RewrapOptions{From: src.config(t), To: dst.config(t),
+	again, err := tenantmove.Rewrap(context.Background(), tenantmove.RewrapOptions{Parts: moveParts(), From: src.config(t), To: dst.config(t),
 		FromCell: "source", ToCell: "destination", BundleDir: dir})
 	if err != nil {
 		t.Fatalf("the second rewrap: %v", err)

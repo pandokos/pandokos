@@ -29,6 +29,8 @@ type Operation struct {
 	Method     string
 	Path       string // as in the document, with {name} segments
 	Permission string // x-pandokos-permission; empty for a public operation
+	// Owner is the x-pandokos-owner of the operation's tag: "kernel" or the name of a module.
+	Owner string
 	// Public marks an operation that needs no credential (x-pandokos-public): sign-in.
 	Public bool
 	// Idempotent marks an operation that takes the Idempotency-Key header (it answers 201).
@@ -151,16 +153,73 @@ type Hooks struct {
 }
 
 type handler struct {
-	server Server
+	routes map[string]routeFunc
 	hooks  Hooks
 }
 
-// NewHandler returns the router of the administration API. All three hooks are required.
+// routeFunc reads the request of one operation and calls the server that owns it.
+type routeFunc func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string)
+
+// Routes are the operations one owner serves: one function per operation, made by the generated
+// KernelRoutes and LlmGatewayRoutes over the owner's server.
+type Routes struct {
+	owner string
+	fns   map[string]routeFunc
+}
+
+// MapErrors returns the routes with every error of their servers passed through f before the error hook sees
+// it: an owner uses it to give its own errors the problems they have in the API. f returns err when it has
+// nothing to say about it.
+func (r Routes) MapErrors(f func(error) error) Routes {
+	out := Routes{owner: r.owner, fns: make(map[string]routeFunc, len(r.fns))}
+	for id, fn := range r.fns {
+		out.fns[id] = func(h *handler, op *Operation, w http.ResponseWriter, req *http.Request, params map[string]string) {
+			mapped := *h
+			mapped.hooks.Error = func(w http.ResponseWriter, r *http.Request, op *Operation, err error) {
+				h.hooks.Error(w, r, op, f(err))
+			}
+			fn(&mapped, op, w, req, params)
+		}
+	}
+	return out
+}
+
+// NewRouter returns the router of the administration API over the routes given. The API is one
+// document: it panics when an operation has no route or two, and says which. All three hooks are required.
+func NewRouter(h Hooks, routes ...Routes) http.Handler {
+	if h.Before == nil || h.Error == nil || h.MaxBodyBytes <= 0 {
+		panic("adminapi: NewRouter needs all Hooks")
+	}
+	merged := make(map[string]routeFunc, len(Operations))
+	owners := map[string]string{}
+	for _, r := range routes {
+		for i := range Operations {
+			op := &Operations[i]
+			fn, ok := r.fns[op.ID]
+			if !ok {
+				continue
+			}
+			if _, dup := merged[op.ID]; dup {
+				panic(fmt.Sprintf("adminapi: operation %s has two routes (%s and %s)", op.ID, owners[op.ID], r.owner))
+			}
+			merged[op.ID] = fn
+			owners[op.ID] = r.owner
+		}
+	}
+	for i := range Operations {
+		if _, ok := merged[Operations[i].ID]; !ok {
+			panic(fmt.Sprintf("adminapi: operation %s has no route (owner %s)", Operations[i].ID, Operations[i].Owner))
+		}
+	}
+	return &handler{routes: merged, hooks: h}
+}
+
+// NewHandler is NewRouter with the routes of every owner over one Server: for the tests and the fakes.
 func NewHandler(s Server, h Hooks) http.Handler {
-	if s == nil || h.Before == nil || h.Error == nil || h.MaxBodyBytes <= 0 {
+	if s == nil {
 		panic("adminapi: NewHandler needs a Server and all Hooks")
 	}
-	return &handler{server: s, hooks: h}
+	return NewRouter(h, allRoutes(s)...)
 }
 
 func (h *handler) fail(w http.ResponseWriter, r *http.Request, op *Operation, err error) {
@@ -211,7 +270,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, op, err)
 		return
 	}
-	h.serve(op, w, r.WithContext(ctx), params)
+	h.routes[op.ID](h, op, w, r.WithContext(ctx), params)
 }
 
 // parseQuery returns the query parameters. A parameter that the operation does not declare, or

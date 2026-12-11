@@ -6,10 +6,8 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/admin"
 	"github.com/pandokos/pandokos/internal/kernel/authn"
+	"github.com/pandokos/pandokos/internal/kernel/outbox"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
-	"github.com/pandokos/pandokos/internal/modules/llmgateway/credentials"
-	"github.com/pandokos/pandokos/internal/modules/llmgateway/limits"
-	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing/genaiprices"
 	"github.com/pandokos/pandokos/internal/telemetry"
 )
 
@@ -37,29 +35,19 @@ func (p *process) setupAdmin() error {
 	if a.auth, err = authn.New(authOpts); err != nil {
 		return err
 	}
-	sealer, err := vault.NewSealer(p.kp)
+	sealer, err := vault.NewSealer(p.kp, webhookDomain)
 	if err != nil {
 		return err
 	}
-	refresh := admin.RefreshOptions{}
-	if cfg.Pricing.Refresh.Enabled {
-		refresh = admin.RefreshOptions{Enabled: true, URL: cfg.Pricing.Refresh.ParsedURL.String(), Fetch: p.fetchPrices}
-	}
 	grace := time.Duration(cfg.TenantDeletion.GracePeriod)
 	opts := admin.Options{
+		Base: p.base, Parts: p.reg.parts(),
 		TenantDeletionGrace: &grace,
-		Logger:              logger, DB: db, Authenticator: a.auth, Sealer: sealer,
-		Validator: credentials.NewValidator(p.guard.Transport(false), p.guard.Transport(true), 10*time.Second),
-		Snapshot:  genaiprices.Snapshot(),
-		Refresh:   refresh,
-		Pin:       cfg.Pin(), OnPinRefusal: p.cell.refused,
+		Authenticator:       a.auth, Sealer: sealer,
 	}
-	opts.Limits.Zones, opts.Limits.OnUnknownPrice = p.zones, cfg.Limits.OnUnknownPrice
-	opts.DefaultCurrency = cfg.Pricing.DefaultCurrency
 	opts.Support.Enabled, opts.Support.MaxDuration = cfg.Support.Enabled, time.Duration(cfg.Support.MaxDuration)
-	// The capability check reads the ledger with the admin role's own grant, in every topology (design D-4).
-	opts.Limits.Ledger = limits.NewLedger(p.adminDB)
 	opts.Events.Source, opts.Events.PrivateHosts = cfg.Events.Source, cfg.Events.Webhook.PrivateHosts
+	opts.Events.Types = outbox.Types(moduleEventTypes(p.modules))
 	if a.people, err = newPeople(cfg, db); err != nil {
 		return err
 	}
@@ -90,3 +78,13 @@ func (p *process) startAdmin(ctx context.Context) {
 	p.run(jobAdmin, "Purge of sessions", func(ctx context.Context) { a.people.runPurge(ctx, p.logger) })
 	p.run(jobAdmin, "Bootstrap-key warning", func(ctx context.Context) { warnBootstrap(ctx, p.logger, p.adminDB) })
 }
+
+// webhookDomain is the key domain of the sealer of admin: the signing secrets of event destinations, a table of
+// the kernel. The credentials of the providers are sealed by the llm-gateway's own sealer.
+var webhookDomain = func() vault.Domain {
+	d, err := vault.NewDomain("kernel", "webhook-secret")
+	if err != nil {
+		panic(err)
+	}
+	return d
+}()

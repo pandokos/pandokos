@@ -96,10 +96,15 @@ func validMap() *Map {
 			"kernel":      {"t_a", "t_b"},
 			"llm-gateway": {"t_m"},
 		},
-		Mixed: []Mixed{{Package: "internal/a", Until: "14.3", Holds: "the handlers of the module"}},
-		Exceptions: []Exception{
-			{From: "internal/a", To: "internal/m", Until: "14.3", Reason: "the handlers call the module"},
-		},
+	}
+}
+
+// withEntries adds one mixed entry and one exception, as the map had them in sprints 14.1 to 14.3. Since
+// sprint 14.3 validUntil accepts no sprint, so Check refuses both.
+func withEntries(m *Map) {
+	m.Mixed = []Mixed{{Package: "internal/a", Until: "14.3", Holds: "the handlers of the module"}}
+	m.Exceptions = []Exception{
+		{From: "internal/a", To: "internal/m", Until: "14.3", Reason: "the handlers call the module"},
 	}
 }
 
@@ -120,15 +125,6 @@ tables:
     - t_b
   llm-gateway:
     - t_m
-mixed:
-  - package: internal/a
-    until: "14.3"
-    holds: the handlers of the module
-exceptions:
-  - from: internal/a
-    to: internal/m
-    until: "14.3"
-    reason: the handlers call the module
 `
 
 // writeMap writes content as docs/architecture/ownership.yaml of a temporary root and returns the root.
@@ -234,28 +230,42 @@ func TestCheck(t *testing.T) {
 		{"a bad table name", func(m *Map) {
 			m.Tables["kernel"] = []string{"1bad", "t_a", "t_b"}
 		}, []string{"1bad"}},
+		{"a mixed entry of sprint 14.3", func(m *Map) {
+			withEntries(m)
+		}, []string{"internal/a", "amendment of ADR 0088"}},
+		{"an exception of sprint 14.3", func(m *Map) {
+			withEntries(m)
+		}, []string{"internal/m", "amendment of ADR 0088"}},
 		{"a mixed entry names an unknown package", func(m *Map) {
+			withEntries(m)
 			m.Mixed = append(m.Mixed, Mixed{Package: "internal/ghost", Until: "14.3", Holds: "x"})
 		}, []string{"internal/ghost"}},
 		{"an exception names an unknown package as from", func(m *Map) {
+			withEntries(m)
 			m.Exceptions[0].From = "internal/ghost"
 		}, []string{"internal/ghost"}},
 		{"an exception names an unknown package as to", func(m *Map) {
+			withEntries(m)
 			m.Exceptions[0].To = "internal/ghost"
 		}, []string{"internal/ghost"}},
 		{"until of a mixed entry", func(m *Map) {
+			withEntries(m)
 			m.Mixed[0].Until = "14.4"
 		}, []string{"14.4"}},
 		{"until of an exception", func(m *Map) {
+			withEntries(m)
 			m.Exceptions[0].Until = "15.1"
 		}, []string{"15.1"}},
 		{"empty holds", func(m *Map) {
+			withEntries(m)
 			m.Mixed[0].Holds = ""
 		}, []string{"internal/a", "holds"}},
 		{"empty reason", func(m *Map) {
+			withEntries(m)
 			m.Exceptions[0].Reason = ""
 		}, []string{"internal/a", "internal/m", "reason"}},
 		{"an exception from a shell package", func(m *Map) {
+			withEntries(m)
 			m.Exceptions[0].From = "cmd/x"
 		}, []string{"cmd/x"}},
 	}
@@ -333,5 +343,40 @@ CREATE TABLE pandokos.phoenix (id int);
 	want := []string{"alpha", "gamma", "phoenix", "uppercase", "usage_parent", "usage_part"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("MigrationTables = %v, want %v", got, want)
+	}
+}
+
+// TestMigrationTablesOfAModule is part of T-1371: a table created in a module's directory of migrations is read
+// with the kernel's, after them, and MigrationFiles tells the owners apart.
+func TestMigrationTablesOfAModule(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	write := func(dir, name, sql string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Join(root, filepath.FromSlash(dir)), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, filepath.FromSlash(dir), name), []byte(sql), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("internal/kernel/store/migrations/sql", "0001_a.sql", "CREATE TABLE pandokos.alpha (id int);\nCREATE TABLE pandokos.beta (id int);")
+	write("internal/modules/probe/migrations/sql", "0002_b.sql", "CREATE TABLE pandokos.gamma (id int);\nDROP TABLE pandokos.beta;")
+	write("internal/modules/probe/migrations/sql", "README.md", "CREATE TABLE pandokos.not_sql (id int);")
+	write("internal/modules/empty/migrations/sql", "README.md", "no migration yet")
+	got, err := MigrationTables(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"alpha", "gamma"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("MigrationTables = %v, want %v", got, want)
+	}
+	files, err := MigrationFiles(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][]string{"kernel": {"0001_a.sql"}, "probe": {"0002_b.sql"}, "empty": {}}
+	if !reflect.DeepEqual(files, want) {
+		t.Errorf("MigrationFiles = %v, want %v", files, want)
 	}
 }

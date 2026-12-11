@@ -46,7 +46,7 @@ func (w *activationWorld) auditRows(t *testing.T) int {
 // sealer does when the first credential is written.
 func (w *activationWorld) dataKeyFor(t *testing.T, p vault.KeyProvider, name string) {
 	t.Helper()
-	s, err := vault.NewSealer(p)
+	s, err := vault.NewSealer(p, gatewayDomain(t))
 	if err != nil {
 		t.Fatal(err)
 	}

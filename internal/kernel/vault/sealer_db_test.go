@@ -15,10 +15,11 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/secret"
 	"github.com/pandokos/pandokos/internal/kernel/store"
-	"github.com/pandokos/pandokos/internal/kernel/store/queries"
+	kqueries "github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/credentials"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/queries"
 	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/fixtures"
 	"github.com/pandokos/pandokos/test/testutil"
@@ -39,10 +40,10 @@ func activeVersion(t *testing.T, p vault.KeyProvider) string {
 // table) and unwraps it with the provider, to check what the Sealer stored.
 func unwrapDataKey(t *testing.T, w *vworld, tid tenant.ID, version int32) *vault.DataKey {
 	t.Helper()
-	var row queries.GetDataKeyRow
+	var row kqueries.GetDataKeyRow
 	err := w.admin.WithTenant(ctx(t), tid, func(c context.Context, tx store.Tx) error {
 		var err error
-		row, err = queries.New(tx).GetDataKey(c, version)
+		row, err = kqueries.New(tx).GetDataKey(c, version)
 		return err
 	})
 	if err != nil {
@@ -52,7 +53,7 @@ func unwrapDataKey(t *testing.T, w *vworld, tid tenant.ID, version int32) *vault
 	if err != nil {
 		t.Fatalf("unwrap the data key: %v", err)
 	}
-	dk, err := vault.NewDataKey(raw, tid, version)
+	dk, err := vault.NewDataKey(raw, gatewayDomain(t), tid, version)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +78,7 @@ func TestSealerDB(t *testing.T) {
 	t.Run("EnsureDataKey inside Provision", func(t *testing.T) {
 		var tid tenant.ID
 		err := w.admin.Provision(ctx(t), func(c context.Context, tx store.Tx, bind func(context.Context, tenant.ID) error) error {
-			tn, err := queries.New(tx).CreateTenant(c, queries.CreateTenantParams{Name: "provisioned"})
+			tn, err := kqueries.New(tx).CreateTenant(c, kqueries.CreateTenantParams{Name: "provisioned"})
 			if err != nil {
 				return err
 			}
@@ -112,7 +113,7 @@ func TestSealerDB(t *testing.T) {
 		// A transaction that fails takes the key with it.
 		var failed tenant.ID
 		err = w.admin.Provision(ctx(t), func(c context.Context, tx store.Tx, bind func(context.Context, tenant.ID) error) error {
-			tn, err := queries.New(tx).CreateTenant(c, queries.CreateTenantParams{Name: "rolled-back"})
+			tn, err := kqueries.New(tx).CreateTenant(c, kqueries.CreateTenantParams{Name: "rolled-back"})
 			if err != nil {
 				return err
 			}
@@ -173,7 +174,7 @@ func TestSealerDB(t *testing.T) {
 			if err != nil || string(got) != plaintext {
 				t.Errorf("seal %d does not open with the stored data key: %v", i, err)
 			}
-			if s.Fingerprint != dk.Fingerprint([]byte(plaintext)) || s.Hint != vault.Hint(plaintext) {
+			if s.Fingerprint != fingerprintOf(t, dk, []byte(plaintext)) || s.Hint != vault.Hint(plaintext) {
 				t.Errorf("seal %d: fingerprint or hint differ from the ones of the data key", i)
 			}
 		}
@@ -268,7 +269,7 @@ func TestSealerDB(t *testing.T) {
 
 	t.Run("a failing provider is unavailable, not a half-written key", func(t *testing.T) {
 		bad := &failingProvider{KeyProvider: w.prov}
-		sealer, err := vault.NewSealer(bad)
+		sealer, err := vault.NewSealer(bad, gatewayDomain(t))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -376,7 +377,7 @@ func TestCheck(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		otherSealer, err := vault.NewSealer(other)
+		otherSealer, err := vault.NewSealer(other, gatewayDomain(t))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -457,7 +458,7 @@ func TestLostKeyRecovery(t *testing.T) {
 	w := newVWorld(t) // the provider "lost"
 	lostVersion := activeVersion(t, w.prov)
 	kept := vaulttest.NewKeyProvider(t)
-	keptSealer, err := vault.NewSealer(kept)
+	keptSealer, err := vault.NewSealer(kept, gatewayDomain(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -489,7 +490,7 @@ func TestLostKeyRecovery(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			_, err = queries.New(tx).CreateEventDestination(c, queries.CreateEventDestinationParams{ID: destID, Name: name, Url: "https://hooks.example.test/" + name,
+			_, err = kqueries.New(tx).CreateEventDestination(c, kqueries.CreateEventDestinationParams{ID: destID, Name: name, Url: "https://hooks.example.test/" + name,
 				EventTypes: []string{}, Enabled: true, Secret: sealed.Secret, SecretKeyVersion: sealed.KeyVersion})
 			return err
 		})

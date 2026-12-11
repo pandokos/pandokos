@@ -17,15 +17,15 @@ func (s *server) ListPlatformKeys(ctx context.Context, in adminapi.ListPlatformK
 	if sortBy == "" {
 		sortBy = "created_at"
 	}
-	after, _, id, err := decodeCursor(in.Cursor, sortBy)
+	after, _, id, err := DecodeCursor(in.Cursor, sortBy)
 	if err != nil {
 		return nil, err
 	}
-	limit, ask := limitOf(in.Limit)
+	limit, ask := LimitOf(in.Limit)
 	var rows []queries.ListPlatformKeysRow
 	err = s.db.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
 		var err error
-		rows, err = queries.New(tx).ListPlatformKeys(ctx, queries.ListPlatformKeysParams{State: string(in.State), After: after, Sort: sortBy, AfterID: afterID(after, id), PageSize: ask})
+		rows, err = queries.New(tx).ListPlatformKeys(ctx, queries.ListPlatformKeysParams{State: string(in.State), After: after, Sort: sortBy, AfterID: AfterID(after, id), PageSize: ask})
 		return err
 	})
 	if err != nil {
@@ -34,7 +34,7 @@ func (s *server) ListPlatformKeys(ctx context.Context, in adminapi.ListPlatformK
 	out := &adminapi.PlatformKeyList{Items: []adminapi.PlatformKey{}}
 	for i, r := range rows {
 		if i == limit {
-			out.NextCursor = encodeCursor(sortBy, "", rows[limit-1].ID)
+			out.NextCursor = EncodeCursor(sortBy, "", rows[limit-1].ID)
 			break
 		}
 		out.Items = append(out.Items, pkRow{r.KeyID, r.Description, r.Role, r.Bootstrap, r.ExpiresAt, r.RevokedAt, r.CreatedAt, r.State}.out())
@@ -50,8 +50,8 @@ func (s *server) GetPlatformKey(ctx context.Context, in adminapi.GetPlatformKeyI
 		row, err = queries.New(tx).GetPlatformKey(ctx, in.Key)
 		return err
 	})
-	if isNoRowsErr(err) {
-		return nil, errNotFound
+	if IsNoRowsErr(err) {
+		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, err
@@ -64,16 +64,16 @@ func (s *server) GetPlatformKey(ctx context.Context, in adminapi.GetPlatformKeyI
 func (s *server) CreatePlatformKey(ctx context.Context, in adminapi.CreatePlatformKeyInput) (*adminapi.PlatformKeyCreated, error) {
 	b := in.Body
 	if b.ExpiresAt != nil && !b.ExpiresAt.After(s.now()) {
-		return nil, invalid("expires_at", "must be in the future")
+		return nil, Invalid("expires_at", "must be in the future")
 	}
 	role := b.Role
 	if role == "" {
 		role = authz.RolePlatformAdmin
 	}
 	if def, ok := authz.RoleByName(role); !ok || def.Scope != authz.ScopePlatform {
-		return nil, invalid("role", "must name a platform role")
+		return nil, Invalid("role", "must name a platform role")
 	}
-	p := principalOf(ctx)
+	p := PrincipalOf(ctx)
 	st := stateOf(ctx)
 	var out adminapi.PlatformKeyCreated
 	for attempt := 0; ; attempt++ {
@@ -86,7 +86,7 @@ func (s *server) CreatePlatformKey(ctx context.Context, in adminapi.CreatePlatfo
 				return err
 			}
 			row, err := queries.New(tx).CreatePlatformKey(ctx, queries.CreatePlatformKeyParams{
-				KeyID: keyID, Description: b.Description, Role: role, SecretHash: hash[:], ExpiresAt: utcPtr(b.ExpiresAt),
+				KeyID: keyID, Description: b.Description, Role: role, SecretHash: hash[:], ExpiresAt: UTCPtr(b.ExpiresAt),
 			})
 			if err != nil {
 				return err
@@ -97,7 +97,7 @@ func (s *server) CreatePlatformKey(ctx context.Context, in adminapi.CreatePlatfo
 			}
 			detail := map[string]any{"description": row.Description}
 			if row.ExpiresAt != nil {
-				detail["expires_at"] = fmtTime(row.ExpiresAt)
+				detail["expires_at"] = FmtTime(row.ExpiresAt)
 			}
 			return audit.RecordPlatform(ctx, tx, audit.Event{Actor: audit.ActorOf(p), Action: "platform_key.create", ResourceType: "platform_key",
 				ResourceID: keyID, Outcome: "success", RequestID: st.id, Detail: detail})
@@ -114,7 +114,7 @@ func (s *server) CreatePlatformKey(ctx context.Context, in adminapi.CreatePlatfo
 
 // RevokePlatformKey revokes a platform key; revoking a revoked key changes nothing.
 func (s *server) RevokePlatformKey(ctx context.Context, in adminapi.RevokePlatformKeyInput) (*adminapi.PlatformKey, error) {
-	p := principalOf(ctx)
+	p := PrincipalOf(ctx)
 	st := stateOf(ctx)
 	var out adminapi.PlatformKey
 	err := s.db.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
@@ -124,8 +124,8 @@ func (s *server) RevokePlatformKey(ctx context.Context, in adminapi.RevokePlatfo
 			return err
 		}
 		row, err := q.GetPlatformKey(ctx, in.Key)
-		if isNoRowsErr(err) {
-			return errNotFound
+		if IsNoRowsErr(err) {
+			return ErrNotFound
 		}
 		if err != nil {
 			return err

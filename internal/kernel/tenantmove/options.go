@@ -24,6 +24,7 @@ type TableCount struct {
 // ExportOptions are the options of Export.
 type ExportOptions struct {
 	Target
+	Parts   []Part // what the modules bring to the move
 	Tenant  tenant.ID
 	OutDir  string // the bundle directory; written as OutDir.partial and renamed
 	Version string // the product version written in the manifest
@@ -42,6 +43,7 @@ type ExportReport struct {
 // RewrapOptions are the options of Rewrap: the two configurations, of which only the vault.kek keys are
 // read. It needs no database.
 type RewrapOptions struct {
+	Parts     []Part
 	From      *config.Config
 	To        *config.Config
 	FromCell  string
@@ -69,6 +71,7 @@ type Hooks struct {
 // ImportOptions are the options of Import.
 type ImportOptions struct {
 	Target
+	Parts          []Part
 	BundleDir      string
 	WithoutSecrets bool
 	Version        string
@@ -90,6 +93,7 @@ type ImportReport struct {
 // VerifyOptions are the options of Verify.
 type VerifyOptions struct {
 	Target
+	Parts     []Part
 	BundleDir string
 	Version   string // the version of this binary, for a receipt that verify writes again
 }
@@ -106,6 +110,7 @@ type VerifyReport struct {
 // ReleaseOptions are the options of Release.
 type ReleaseOptions struct {
 	Target
+	Parts                 []Part
 	BundleDir             string
 	Confirm               string // the tenant's name
 	DiscardPlatformEvents bool

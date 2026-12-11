@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pandokos/pandokos/internal/kernel/store/migrations"
 	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/fixture"
 	"github.com/pandokos/pandokos/test/instance"
@@ -28,7 +27,7 @@ func ledgerRows(t *testing.T, d *dbtest.Database) int {
 func TestRollingOnly(t *testing.T) {
 	t.Parallel()
 	tree := instance.Build(t)
-	ms, err := migrations.Load()
+	ms, err := loadMigrations() // the kernel's and the modules', as the binary under test merges them
 	if err != nil {
 		t.Fatal(err)
 	}

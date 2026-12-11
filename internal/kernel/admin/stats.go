@@ -25,7 +25,7 @@ type adminCounters struct {
 }
 
 // exportKinds are the kinds of export in the order of adminCounters.exports.
-var exportKinds = [6]string{exportUsage, exportAudit, exportPlatformAudit, exportDeletedTenantAudit, exportEvent, exportPlatformEvent}
+var exportKinds = [6]string{ExportUsage, exportAudit, exportPlatformAudit, exportDeletedTenantAudit, exportEvent, exportPlatformEvent}
 
 // exportDone counts an export that ended: complete or aborted.
 func (c *adminCounters) exportDone(kind string, complete bool) {

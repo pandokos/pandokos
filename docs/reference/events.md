@@ -91,8 +91,8 @@ A JSON Schema (draft 2020-12) of each type, **envelope included**, is published 
 | `io.pandokos.kek.version_retired.v1` | [`kek.version_retired.v1.schema.json`](events/kek.version_retired.v1.schema.json) |
 | `io.pandokos.destination.test.v1` | [`destination.test.v1.schema.json`](events/destination.test.v1.schema.json) |
 
-The files are the ones embedded in the binary: `make generate` copies `internal/kernel/outbox/schema/*.schema.json`
-here, and a repository test compares the two. `pandokos event schema` lists the types and
+The files are the ones embedded in the binary: `make generate` copies `internal/kernel/outbox/schema/*.schema.json` and
+`internal/modules/llmgateway/events/*.schema.json` here, and a repository test compares the two. `pandokos event schema` lists the types and
 `pandokos event schema <type>` prints a schema without a connection. No `dataschema` attribute is sent: the
 project publishes no URL for the schemas yet. The tests validate real events (a usage record written through the
 ledger, a limit event, a platform event) against them.

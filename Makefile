@@ -9,7 +9,7 @@ LDFLAGS := -s -w -buildid= -X $(PKG)/internal/buildinfo.Version=$(VERSION) -X $(
 GOVULNCHECK := golang.org/x/vuln/cmd/govulncheck@v1.9.0
 GITLEAKS := github.com/zricethezav/gitleaks/v8@v8.30.1
 SQLC := github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
-GENERATED := internal/kernel/adminapi internal/kernel/store/queries docs/reference/permissions.md docs/reference/tenant-export.v1.schema.json internal/kernel/tenantexport docs/reference/events
+GENERATED := internal/kernel/adminapi internal/kernel/store/queries internal/modules/llmgateway/queries docs/reference/permissions.md docs/reference/tenant-export.v1.schema.json internal/kernel/tenantexport docs/reference/events
 FUZZTIME ?= 30s
 
 # Loads local/testdb/env (written by make db-up) unless the variable is already set.
@@ -90,12 +90,13 @@ transit-down: ## Stop it and discard its data
 test-transit: ## Key service conformance and exit tests against the running service (needs make db-up and make transit-up)
 	@$(DBENV) set -a; . ./local/transit/env; set +a; go test -tags transit -count=1 -timeout 20m ./test/transit/...
 
-previous-binary: ## Build the previous release named by test/upgrade/PREVIOUS into local/previous (for make test-upgrade)
+previous-binary: ## Build the previous release named by test/upgrade/PREVIOUS into local/previous, with the version of its newest migration in local/previous/schema-version (for make test-upgrade and T-R140)
 	@set -eu; . ./test/upgrade/PREVIOUS; rm -rf local/previous; mkdir -p local/previous/src; \
 	git fetch --quiet origin "$$commit"; git archive "$$commit" | tar -x -C local/previous/src; \
 	cd local/previous/src && CGO_ENABLED=0 GOFLAGS=-mod=readonly go build -trimpath \
 	  -ldflags "-s -w -buildid= -X $(PKG)/internal/buildinfo.Version=$${version#v} -X $(PKG)/internal/buildinfo.Commit=$$commit" \
 	  -o ../pandokos ./cmd/pandokos; \
+	find internal -path '*/migrations/sql/*.sql' -printf '%f\n' | sed -n 's/^\([0-9][0-9]*\)_.*/\1/p' | sort -n | tail -1 | sed 's/^0*//' > ../schema-version; \
 	cd ../.. && rm -rf previous/src
 
 test-upgrade: ## Upgrade from the previous release, with traffic (needs make db-up and make previous-binary)
@@ -111,18 +112,20 @@ chart-lint: ## Render and lint tests of the Helm chart with Helm 4 and with Helm
 test-kind: ## Cluster suite on kind (K8S=oldest|newest, default newest): needs make chart-tools and the PANDOKOS_TEST_IMAGE* images (make image next-image)
 	PATH="$(CURDIR)/local/tools:$$PATH" PANDOKOS_TEST_K8S=$(or $(K8S),newest) go test -tags kind -count=1 -timeout 60m ./test/kind/...
 
-next-binary: ## Build this tree plus one synthetic migration into local/next/pandokos (NEXT=incompatible: local/next-incompatible)
+next-binary: ## Build this tree plus one synthetic migration into local/next/pandokos (NEXT=incompatible: local/next-incompatible; NEXT=module: local/next-module, the migration in the gateway's directory)
 	@set -eu; \
+	owner=internal/kernel/store/migrations; \
 	case "$(or $(NEXT),compatible)" in \
 	  compatible) dir=local/next; bump=0; rm -rf local/next/src local/next/pandokos ;; \
 	  incompatible) dir=local/next-incompatible; bump=1; rm -rf local/next-incompatible/src local/next-incompatible/pandokos ;; \
-	  *) echo "NEXT must be compatible or incompatible"; exit 1 ;; \
+	  module) dir=local/next-module; bump=0; owner=internal/modules/llmgateway/migrations; rm -rf local/next-module/src local/next-module/pandokos ;; \
+	  *) echo "NEXT must be compatible, incompatible or module"; exit 1 ;; \
 	esac; \
 	mkdir -p "$$dir/src"; \
 	cp -r cmd internal go.mod go.sum Dockerfile "$$dir/src/"; \
-	sqld="$$dir/src/internal/kernel/store/migrations/sql"; \
-	n=$$(ls "$$sqld" | sed -n 's/^\([0-9][0-9]*\)_.*/\1/p' | sort -n | tail -1 | sed 's/^0*//'); \
+	n=$$(ls "$$dir"/src/internal/kernel/store/migrations/sql "$$dir"/src/internal/modules/*/migrations/sql 2>/dev/null | sed -n 's/^\([0-9][0-9]*\)_.*/\1/p' | sort -n | tail -1 | sed 's/^0*//'); \
 	next=$$(printf '%04d' $$((n + 1))); from=$$((n + bump)); \
+	sqld="$$dir/src/$$owner/sql"; mkdir -p "$$sqld"; \
 	{ printf -- '-- pandokos:compatible-from %s\n' "$$from"; cat test/upgrade/next/probe.sql; } > "$$sqld/$${next}_next_probe.sql"; \
 	( cd "$$sqld" && for f in *.sql; do printf '%s %s\n' "$$f" "$$(sha256sum "$$f" | cut -d' ' -f1)"; done > ../migrations.sum ); \
 	( cd "$$dir/src" && CGO_ENABLED=0 go build -trimpath \
@@ -136,13 +139,16 @@ next-image: ## Build the images of the two next-schema builds (after make next-b
 test-drill: ## The restore drill: starts and destroys its own PostgreSQL and key service (needs Docker)
 	go test -tags drill -count=1 -timeout 30m -parallel 4 ./test/drill/...
 
-migrations-sum: ## Rewrite the checksum file of the migrations
-	@cd internal/kernel/store/migrations/sql && for f in *.sql; do printf '%s %s\n' "$$f" "$$(sha256sum "$$f" | cut -d' ' -f1)"; done > ../migrations.sum
+migrations-sum: ## Rewrite the checksum file of each directory of migrations that holds SQL (the kernel's and each module's)
+	@for d in internal/kernel/store/migrations/sql internal/modules/*/migrations/sql; do \
+	  ls "$$d"/*.sql >/dev/null 2>&1 || continue; \
+	  ( cd "$$d" && for f in *.sql; do printf '%s %s\n' "$$f" "$$(sha256sum "$$f" | cut -d' ' -f1)"; done > ../migrations.sum ); \
+	done
 
-generate: ## Regenerate internal/kernel/adminapi and the export schema (apigen), docs/reference/permissions.md (permdoc), docs/reference/events (the event schemas) and internal/kernel/store/queries (sqlc)
+generate: ## Regenerate internal/kernel/adminapi and the export schema (apigen), docs/reference/permissions.md (permdoc), docs/reference/events (the event schemas) and internal/kernel/store/queries and internal/modules/llmgateway/queries (sqlc)
 	go run ./internal/apigen -spec api/openapi/admin.v1.yaml -out internal/kernel/adminapi/adminapi.gen.go -export-schema docs/reference/tenant-export.v1.schema.json
 	cp docs/reference/tenant-export.v1.schema.json internal/kernel/tenantexport/tenant-export.v1.schema.json
-	mkdir -p docs/reference/events && rm -f docs/reference/events/*.schema.json && cp internal/kernel/outbox/schema/*.schema.json docs/reference/events/
+	mkdir -p docs/reference/events && rm -f docs/reference/events/*.schema.json && cp internal/kernel/outbox/schema/*.schema.json internal/modules/llmgateway/events/*.schema.json docs/reference/events/
 	go run ./internal/permdoc -out docs/reference/permissions.md
 	CGO_ENABLED=0 GOTOOLCHAIN=go$(RELEASE_GO) go run $(SQLC) generate
 

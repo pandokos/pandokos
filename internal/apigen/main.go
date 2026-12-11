@@ -925,16 +925,20 @@ var rePermission = regexp.MustCompile(`^[a-z_]+:[a-z_]+$`)
 
 func (g *generator) operations() error {
 	type opInfo struct {
-		id, method, path, permission, input, output, body string
-		status                                            int
-		bodyRequired                                      bool
-		pathParams, queryParams                           []param
-		doc                                               string
-		public, lenient, idempotent, reasonRequired       bool
-		csv                                               bool // a streamed answer that also has text/csv
+		id, method, path, permission, input, output, body, owner string
+		status                                                   int
+		bodyRequired                                             bool
+		pathParams, queryParams                                  []param
+		doc                                                      string
+		public, lenient, idempotent, reasonRequired              bool
+		csv                                                      bool // a streamed answer that also has text/csv
 	}
 	var ops []opInfo
 	seen := map[string]bool{}
+	tagOwner, err := g.tagOwners()
+	if err != nil {
+		return err
+	}
 	for _, path := range sortedKeys(g.doc.Paths) {
 		item := g.doc.Paths[path]
 		for _, m := range []struct {
@@ -965,7 +969,6 @@ func (g *generator) operations() error {
 			info := opInfo{id: op.OperationID, method: m.method, path: path, permission: op.Permission, doc: comment(op.Summary),
 				public: op.Public, lenient: op.LenientQuery}
 			info.input = goName(op.OperationID) + "Input"
-			var err error
 			if info.status, info.output, err = g.successBody(op); err != nil {
 				return fail(err)
 			}
@@ -1054,6 +1057,18 @@ func (g *generator) operations() error {
 				}
 				info.reasonRequired = true
 			}
+			switch len(op.Tags) {
+			case 0:
+				return fail(errors.New("an operation has exactly one tag, which names its owner: this one has none"))
+			case 1:
+				owner, ok := tagOwner[op.Tags[0]]
+				if !ok {
+					return fail(fmt.Errorf("tag %q is not declared in tags", op.Tags[0]))
+				}
+				info.owner = owner
+			default:
+				return fail(fmt.Errorf("an operation has exactly one tag, which names its owner: this one has %d", len(op.Tags)))
+			}
 			ops = append(ops, info)
 		}
 	}
@@ -1066,8 +1081,8 @@ func (g *generator) operations() error {
 		for _, p := range o.pathParams {
 			pp = append(pp, fmt.Sprintf("{Name: %q, Pattern: %s}", p.name, g.re(p.f.s.Pattern)))
 		}
-		g.p("{ID: %q, Method: %q, Path: %q, Permission: %q, Public: %t, Idempotent: %t, ReasonRequired: %t, Status: %d, HasBody: %t, PathParams: []PathParam{%s}},",
-			o.id, o.method, o.path, o.permission, o.public, o.idempotent, o.reasonRequired, o.status, o.body != "", strings.Join(pp, ", "))
+		g.p("{ID: %q, Owner: %q, Method: %q, Path: %q, Permission: %q, Public: %t, Idempotent: %t, ReasonRequired: %t, Status: %d, HasBody: %t, PathParams: []PathParam{%s}},",
+			o.id, o.owner, o.method, o.path, o.permission, o.public, o.idempotent, o.reasonRequired, o.status, o.body != "", strings.Join(pp, ", "))
 	}
 	g.p("}\n")
 
@@ -1090,12 +1105,28 @@ func (g *generator) operations() error {
 		g.p("}\n")
 	}
 
-	// Server interface.
-	g.p("// Server is implemented by the handlers of the administration API: one method per operation.")
-	g.p("type Server interface {")
+	// Server interfaces: one per owner, and Server as their union.
+	ownerSet := map[string]bool{}
 	for _, o := range ops {
-		g.p("// %s: %s %s. %s", goName(o.id), o.method, o.path, o.doc)
-		g.p("%s(ctx context.Context, in %s) (*%s, error)", goName(o.id), o.input, o.output)
+		ownerSet[o.owner] = true
+	}
+	owners := sortedOwners(ownerSet)
+	for _, owner := range owners {
+		g.p("// %s is implemented by the handlers of the operations that %s owns: one method per operation.", ownerServer(owner), owner)
+		g.p("type %s interface {", ownerServer(owner))
+		for _, o := range ops {
+			if o.owner != owner {
+				continue
+			}
+			g.p("// %s: %s %s. %s", goName(o.id), o.method, o.path, o.doc)
+			g.p("%s(ctx context.Context, in %s) (*%s, error)", goName(o.id), o.input, o.output)
+		}
+		g.p("}\n")
+	}
+	g.p("// Server is implemented by the handlers of the administration API: the servers of every owner.")
+	g.p("type Server interface {")
+	for _, owner := range owners {
+		g.p("%s", ownerServer(owner))
 	}
 	g.p("}\n")
 	g.p("// Redirect is the answer of an operation whose only success is a 303 with a Location header.")
@@ -1104,117 +1135,132 @@ func (g *generator) operations() error {
 	g.p("type NoContent struct{}\n")
 
 	// Dispatch.
-	g.p("func (h *handler) serve(op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {")
-	g.p("switch op.ID {")
-	for _, o := range ops {
-		g.p("case %q:", o.id)
-		g.p("var in %s", o.input)
-		for _, p := range o.pathParams {
-			g.p("in.%s = params[%q]", goName(p.name), p.name)
-		}
-		var names, lists []string
-		for _, p := range o.queryParams {
-			if p.f.kind == "enums" {
-				lists = append(lists, p.name)
+	for _, owner := range owners {
+		g.p("// %sRoutes returns the routes of the operations that %s owns, over their server.", ownerName(owner), owner)
+		g.p("func %sRoutes(s %s) Routes {", ownerName(owner), ownerServer(owner))
+		g.p("return Routes{owner: %q, fns: map[string]routeFunc{", owner)
+		for _, o := range ops {
+			if o.owner != owner {
 				continue
 			}
-			names = append(names, p.name)
-		}
-		parse := "parseQuery"
-		if o.lenient {
-			parse = "parseQueryLenient"
-		}
-		switch {
-		case len(lists) > 0:
-			g.p("q, ql, err := parseQueryLists(r, []string{%s}, %s)", quoteList(lists), quoteList(names))
-			g.p("if err != nil { h.fail(w, r, op, err); return }")
-			g.p("_ = q")
-		case len(names) == 0:
-			g.p("if _, err := %s(r); err != nil { h.fail(w, r, op, err); return }", parse)
-		default:
-			g.p("q, err := %s(r, %s)", parse, quoteList(names))
-			g.p("if err != nil { h.fail(w, r, op, err); return }")
-		}
-		if len(o.queryParams) > 0 {
-			g.p("var errs []FieldError")
-		}
-		for _, p := range o.queryParams {
-			fn, s := "in."+goName(p.name), p.f.s
-			switch p.f.kind {
-			case "enums":
-				// A repeated parameter: every value is a member of the enumeration.
-				item := strings.TrimPrefix(p.f.goType, "[]")
-				g.p("for _, v := range ql[%q] {", p.name)
-				g.p("%s = append(%s, %s(v))", fn, fn, item)
-				g.p("if !%s(v).Valid() { errs = append(errs, FieldError{Field: %q, Message: %q}) }", item, p.name, "must be one of "+strings.Join(p.f.item.Enum, ", "))
-				g.p("}")
-				if s.MaxItems != nil {
-					g.p("if len(%s) > %d { errs = append(errs, FieldError{Field: %q, Message: \"must have at most %d items\"}) }", fn, *s.MaxItems, p.name, *s.MaxItems)
-				}
-				if s.UniqueItems {
-					g.p("if !unique(%s) { errs = append(errs, FieldError{Field: %q, Message: \"must not repeat an item\"}) }", fn, p.name)
-				}
-				continue
-			case "int":
-				if s.Default != nil {
-					g.p("%s = %s", fn, *s.Default)
-				}
-				g.p("if v, ok := q[%q]; ok {", p.name)
-				g.p("n, err := strconv.Atoi(v)")
-				g.p("if err != nil { errs = append(errs, FieldError{Field: %q, Message: \"must be an integer\"}) } else { %s = n }", p.name, fn)
-				if s.Default == nil {
-					// Without a default the parameter is checked only when it is given, whatever its value.
-					var checks bytes.Buffer
-					g.check(&checks, fn, p.name, p.f, true)
-					g.buf.WriteString(strings.ReplaceAll(checks.String(), "if ", "if err == nil && "))
-					g.p("}")
+			g.p("%q: func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {", o.id)
+			g.p("var in %s", o.input)
+			for _, p := range o.pathParams {
+				g.p("in.%s = params[%q]", goName(p.name), p.name)
+			}
+			var names, lists []string
+			for _, p := range o.queryParams {
+				if p.f.kind == "enums" {
+					lists = append(lists, p.name)
 					continue
 				}
-				g.p("}")
-			case "enum":
-				if s.Default != nil {
-					g.p("%s = %s(%q)", fn, p.f.goType, *s.Default)
-				}
-				g.p("if v, ok := q[%q]; ok { %s = %s(v) }", p.name, fn, p.f.goType)
+				names = append(names, p.name)
+			}
+			parse := "parseQuery"
+			if o.lenient {
+				parse = "parseQueryLenient"
+			}
+			switch {
+			case len(lists) > 0:
+				g.p("q, ql, err := parseQueryLists(r, []string{%s}, %s)", quoteList(lists), quoteList(names))
+				g.p("if err != nil { h.fail(w, r, op, err); return }")
+				g.p("_ = q")
+			case len(names) == 0:
+				g.p("if _, err := %s(r); err != nil { h.fail(w, r, op, err); return }", parse)
 			default:
-				g.p("if v, ok := q[%q]; ok {", p.name)
-				g.p("if v == \"\" { errs = append(errs, FieldError{Field: %q, Message: \"must not be empty\"}) }", p.name)
-				g.p("%s = v", fn)
-				g.p("}")
+				g.p("q, err := %s(r, %s)", parse, quoteList(names))
+				g.p("if err != nil { h.fail(w, r, op, err); return }")
 			}
-			var checks bytes.Buffer
-			g.check(&checks, fn, p.name, p.f, p.f.kind == "int")
-			g.buf.Write(checks.Bytes())
-		}
-		if len(o.queryParams) > 0 {
-			g.p("if len(errs) > 0 { h.fail(w, r, op, invalid(errs)); return }")
-		}
-		if o.idempotent {
-			g.p("in.IdempotencyKey = r.Header.Get(\"Idempotency-Key\")")
-		}
-		if o.body != "" {
-			for _, fn := range g.trueByDefault[o.body] {
-				g.p("in.Body.%s = true", fn)
+			if len(o.queryParams) > 0 {
+				g.p("var errs []FieldError")
 			}
-			g.p("if err := decodeBody(r, h.hooks.MaxBodyBytes, %t, required%s, nested%s, &in.Body); err != nil { h.fail(w, r, op, err); return }", o.bodyRequired, o.body, o.body)
-			if o.reasonRequired {
-				g.p("if err := requireReason(in.Body.Reason); err != nil { h.fail(w, r, op, err); return }")
+			for _, p := range o.queryParams {
+				fn, s := "in."+goName(p.name), p.f.s
+				switch p.f.kind {
+				case "enums":
+					// A repeated parameter: every value is a member of the enumeration.
+					item := strings.TrimPrefix(p.f.goType, "[]")
+					g.p("for _, v := range ql[%q] {", p.name)
+					g.p("%s = append(%s, %s(v))", fn, fn, item)
+					g.p("if !%s(v).Valid() { errs = append(errs, FieldError{Field: %q, Message: %q}) }", item, p.name, "must be one of "+strings.Join(p.f.item.Enum, ", "))
+					g.p("}")
+					if s.MaxItems != nil {
+						g.p("if len(%s) > %d { errs = append(errs, FieldError{Field: %q, Message: \"must have at most %d items\"}) }", fn, *s.MaxItems, p.name, *s.MaxItems)
+					}
+					if s.UniqueItems {
+						g.p("if !unique(%s) { errs = append(errs, FieldError{Field: %q, Message: \"must not repeat an item\"}) }", fn, p.name)
+					}
+					continue
+				case "int":
+					if s.Default != nil {
+						g.p("%s = %s", fn, *s.Default)
+					}
+					g.p("if v, ok := q[%q]; ok {", p.name)
+					g.p("n, err := strconv.Atoi(v)")
+					g.p("if err != nil { errs = append(errs, FieldError{Field: %q, Message: \"must be an integer\"}) } else { %s = n }", p.name, fn)
+					if s.Default == nil {
+						// Without a default the parameter is checked only when it is given, whatever its value.
+						var checks bytes.Buffer
+						g.check(&checks, fn, p.name, p.f, true)
+						g.buf.WriteString(strings.ReplaceAll(checks.String(), "if ", "if err == nil && "))
+						g.p("}")
+						continue
+					}
+					g.p("}")
+				case "enum":
+					if s.Default != nil {
+						g.p("%s = %s(%q)", fn, p.f.goType, *s.Default)
+					}
+					g.p("if v, ok := q[%q]; ok { %s = %s(v) }", p.name, fn, p.f.goType)
+				default:
+					g.p("if v, ok := q[%q]; ok {", p.name)
+					g.p("if v == \"\" { errs = append(errs, FieldError{Field: %q, Message: \"must not be empty\"}) }", p.name)
+					g.p("%s = v", fn)
+					g.p("}")
+				}
+				var checks bytes.Buffer
+				g.check(&checks, fn, p.name, p.f, p.f.kind == "int")
+				g.buf.Write(checks.Bytes())
 			}
-			g.p("if errs := in.Body.Validate(); len(errs) > 0 { h.fail(w, r, op, invalid(errs)); return }")
+			if len(o.queryParams) > 0 {
+				g.p("if len(errs) > 0 { h.fail(w, r, op, invalid(errs)); return }")
+			}
+			if o.idempotent {
+				g.p("in.IdempotencyKey = r.Header.Get(\"Idempotency-Key\")")
+			}
+			if o.body != "" {
+				for _, fn := range g.trueByDefault[o.body] {
+					g.p("in.Body.%s = true", fn)
+				}
+				g.p("if err := decodeBody(r, h.hooks.MaxBodyBytes, %t, required%s, nested%s, &in.Body); err != nil { h.fail(w, r, op, err); return }", o.bodyRequired, o.body, o.body)
+				if o.reasonRequired {
+					g.p("if err := requireReason(in.Body.Reason); err != nil { h.fail(w, r, op, err); return }")
+				}
+				g.p("if errs := in.Body.Validate(); len(errs) > 0 { h.fail(w, r, op, invalid(errs)); return }")
+			}
+			g.p("out, err := s.%s(r.Context(), in)", goName(o.id))
+			g.p("if err != nil { h.fail(w, r, op, err); return }")
+			switch o.output {
+			case "Redirect":
+				g.p("writeRedirect(w, out)")
+			case "NoContent":
+				g.p("_ = out")
+				g.p("writeNoContent(w)")
+			case "Stream":
+				g.p("h.writeStream(w, r, op, out)")
+			default:
+				g.p("writeJSON(w, %d, out)", o.status)
+			}
+			g.p("},")
 		}
-		g.p("out, err := h.server.%s(r.Context(), in)", goName(o.id))
-		g.p("if err != nil { h.fail(w, r, op, err); return }")
-		switch o.output {
-		case "Redirect":
-			g.p("writeRedirect(w, out)")
-		case "NoContent":
-			g.p("_ = out")
-			g.p("writeNoContent(w)")
-		case "Stream":
-			g.p("h.writeStream(w, r, op, out)")
-		default:
-			g.p("writeJSON(w, %d, out)", o.status)
-		}
+		g.p("}}")
+		g.p("}\n")
+	}
+	g.p("// allRoutes returns the routes of every owner over one server: NewHandler's.")
+	g.p("func allRoutes(s Server) []Routes {")
+	g.p("return []Routes{")
+	for _, owner := range owners {
+		g.p("%sRoutes(s),", ownerName(owner))
 	}
 	g.p("}")
 	g.p("}\n")
@@ -1280,6 +1326,47 @@ func (g *generator) operations() error {
 		g.p("}\n")
 	}
 	return nil
+}
+
+// tagOwners reads the owner of every tag (x-pandokos-owner): the label that says which part of the
+// product serves the operations of the tag. A tag without it, or with an owner that is not in kebab
+// case, is refused; the owner "kernel" is the kernel's.
+func (g *generator) tagOwners() (map[string]string, error) {
+	out := map[string]string{}
+	for _, t := range g.doc.Tags {
+		name := t["name"]
+		owner, ok := t["x-pandokos-owner"]
+		switch {
+		case name == "":
+			return nil, errors.New("a tag has no name")
+		case !ok || owner == "":
+			return nil, fmt.Errorf("tag %q has no x-pandokos-owner", name)
+		case !regexp.MustCompile(`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`).MatchString(owner):
+			return nil, fmt.Errorf("tag %q: x-pandokos-owner %q is not kernel or a name in kebab case", name, owner)
+		}
+		out[name] = owner
+	}
+	return out, nil
+}
+
+// ownerName is the Go name of an owner: llm-gateway is LlmGateway.
+func ownerName(owner string) string { return goName(owner) }
+
+// ownerServer is the name of the interface of the operations of an owner.
+func ownerServer(owner string) string { return ownerName(owner) + "Server" }
+
+// sortedOwners returns the owners in the set: the kernel first, then the others by name.
+func sortedOwners(set map[string]bool) []string {
+	var out []string
+	if set["kernel"] {
+		out = append(out, "kernel")
+	}
+	for _, o := range sortedKeys(set) {
+		if o != "kernel" {
+			out = append(out, o)
+		}
+	}
+	return out
 }
 
 // streamsCSV reports whether the streamed answer of op also has text/csv.

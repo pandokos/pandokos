@@ -12,6 +12,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/pandokos/pandokos/internal/kernel/declare"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/gwdeclare"
 )
 
 var update = flag.Bool("update", false, "rewrite testdata/*.golden.yaml from the expected documents of the tests")
@@ -24,12 +25,12 @@ func ctx(t testing.TB) context.Context {
 }
 
 // marshal writes a document as the command does: two spaces of indentation.
-func marshal(t testing.TB, d *declare.Document) []byte {
+func marshal(t testing.TB, d any) []byte {
 	t.Helper()
 	var b bytes.Buffer
 	enc := yaml.NewEncoder(&b)
 	enc.SetIndent(2)
-	if err := enc.Encode(d); err != nil {
+	if err := enc.Encode(asDoc(d)); err != nil {
 		t.Fatal(err)
 	}
 	_ = enc.Close()
@@ -37,49 +38,49 @@ func marshal(t testing.TB, d *declare.Document) []byte {
 }
 
 // wantTenant is the document that tenant acme must export to.
-func wantTenant() *declare.Document {
-	return &declare.Document{
+func wantTenant() *tdoc {
+	return &tdoc{
 		Pandokos: declare.Version, Kind: declare.KindTenant,
-		Settings:         &declare.Settings{TimeZone: "Europe/Rome", ActiveCurrency: "EUR", MetadataKeys: &[]string{"project", "team"}},
-		ModelRestriction: &declare.Restriction{Models: []string{"openai/gpt-4o"}},
+		Settings:         &gwdeclare.Settings{TimeZone: "Europe/Rome", ActiveCurrency: "EUR", MetadataKeys: &[]string{"project", "team"}},
+		ModelRestriction: &gwdeclare.Restriction{Models: []string{"openai/gpt-4o"}},
 		Roles:            []declare.Role{{Name: "billing-readers", Description: "Reads usage and limits for billing", Permissions: []string{"limit:read", "usage:read"}}},
 		ServiceAccounts: []declare.ServiceAccount{
 			{Name: "billing", Description: "Billing exports", Roles: []string{"usage-viewer"}},
 			{Name: "reports", Roles: []string{"auditor", "usage-viewer"}},
 		},
-		Limits: []declare.Limit{
+		Limits: []gwdeclare.Limit{
 			{Subject: "key: " + keyID, Provider: "openai", Model: "gpt-4o", Metric: "requests_per_minute", Limit: 30, Enforce: true},
 			{Subject: "service_account: billing", Metric: "tokens_per_day", Limit: 50000},
 			{Subject: "tenant", Metric: "requests_per_day", Limit: 1000, Enforce: true, Thresholds: []int{80, 100}},
 		},
-		PriceLists: []declare.PriceList{{Currency: "EUR", Versions: []declare.PriceVersion{
-			{Provider: "openai", Model: "gpt-4o", ValidFrom: "2026-01-01T00:00:00Z", Note: "list price 2026", Rates: []declare.Rate{{Category: "input", Threshold: 0, Rate: "2.50"}, {Category: "output", Threshold: 0, Rate: "10.00"}}},
-			{Provider: "openai", Model: "gpt-4o", ValidFrom: "2026-06-01T00:00:00Z", Rates: []declare.Rate{{Category: "input", Threshold: 0, Rate: "2.80"}, {Category: "output", Threshold: 0, Rate: "11.00"}}},
+		PriceLists: []gwdeclare.PriceList{{Currency: "EUR", Versions: []gwdeclare.PriceVersion{
+			{Provider: "openai", Model: "gpt-4o", ValidFrom: "2026-01-01T00:00:00Z", Note: "list price 2026", Rates: []gwdeclare.Rate{{Category: "input", Threshold: 0, Rate: "2.50"}, {Category: "output", Threshold: 0, Rate: "10.00"}}},
+			{Provider: "openai", Model: "gpt-4o", ValidFrom: "2026-06-01T00:00:00Z", Rates: []gwdeclare.Rate{{Category: "input", Threshold: 0, Rate: "2.80"}, {Category: "output", Threshold: 0, Rate: "11.00"}}},
 		}}},
 	}
 }
 
 // wantPlatform is the document that the platform must export to.
-func wantPlatform() *declare.Document {
-	return &declare.Document{
+func wantPlatform() *tdoc {
+	return &tdoc{
 		Pandokos: declare.Version, Kind: declare.KindPlatform,
-		Providers: []declare.Provider{{Name: "openai", APIFamily: "openai", DisplayName: "OpenAI", DatasetProvider: "openai", StreamUsageOption: "add",
-			Endpoints: []declare.Endpoint{{Name: "default", BaseURL: "https://api.openai.com", IsDefault: true}}}},
-		Models: []declare.Model{
+		Providers: []gwdeclare.Provider{{Name: "openai", APIFamily: "openai", DisplayName: "OpenAI", DatasetProvider: "openai", StreamUsageOption: "add",
+			Endpoints: []gwdeclare.Endpoint{{Name: "default", BaseURL: "https://api.openai.com", IsDefault: true}}}},
+		Models: []gwdeclare.Model{
 			{Provider: "openai", Name: "gpt-4o", UpstreamID: "gpt-4o-2024-11-20", DisplayName: "GPT-4o", Status: "active", Availability: "selected", Capabilities: []string{"chat", "vision"}, ContextWindow: 128000, MaxOutputTokens: 16384},
 			{Provider: "openai", Name: "gpt-4o-mini", UpstreamID: "gpt-4o-mini", Status: "active", Availability: "all", Capabilities: []string{"chat"}, ContextWindow: 128000, MaxOutputTokens: 16384},
 		},
-		ModelGrants: []declare.ModelGrant{{Provider: "openai", Model: "gpt-4o", Tenant: "acme"}},
-		PriceOverrides: []declare.PriceVersion{{Provider: "openai", Model: "gpt-4o", ValidFrom: "2026-03-01T00:00:00Z", Note: "negotiated", Currency: "USD",
-			Rates: []declare.Rate{{Category: "input", Threshold: 0, Rate: "2.00"}, {Category: "output", Threshold: 0, Rate: "8.00"}}}},
-		PlatformLimits: []declare.Limit{
+		ModelGrants: []gwdeclare.ModelGrant{{Provider: "openai", Model: "gpt-4o", Tenant: "acme"}},
+		PriceOverrides: []gwdeclare.PriceVersion{{Provider: "openai", Model: "gpt-4o", ValidFrom: "2026-03-01T00:00:00Z", Note: "negotiated", Currency: "USD",
+			Rates: []gwdeclare.Rate{{Category: "input", Threshold: 0, Rate: "2.00"}, {Category: "output", Threshold: 0, Rate: "8.00"}}}},
+		PlatformLimits: []gwdeclare.Limit{
 			{Tenant: "acme", Provider: "openai", Metric: "tokens_per_day", Limit: 5000000, Enforce: true},
 			{Tenant: "default", Metric: "requests_per_minute", Limit: 600, Enforce: true},
 		},
 	}
 }
 
-func golden(t *testing.T, name string, want *declare.Document) string {
+func golden(t *testing.T, name string, want *tdoc) string {
 	t.Helper()
 	path := "testdata/" + name + ".golden.yaml"
 	if *update {
@@ -104,7 +105,7 @@ func TestExportDocument(t *testing.T) {
 		name    string
 		target  declare.Target
 		state   func() map[string]any
-		want    *declare.Document
+		want    *tdoc
 		leftOut int
 		banned  []string
 	}{
@@ -117,7 +118,7 @@ func TestExportDocument(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			wantYAML := golden(t, c.name, c.want)
 			f := newFake(t, c.state())
-			doc, err := declare.Export(ctx(t), f.client(), c.target)
+			doc, err := exportT(ctx(t), f.client(), c.target)
 			if err != nil {
 				t.Fatalf("Export: %v", err)
 			}
@@ -151,7 +152,7 @@ func TestExportDocument(t *testing.T) {
 				}
 			}
 			g := newFake(t, shuffled)
-			again, err := declare.Export(ctx(t), g.client(), c.target)
+			again, err := exportT(ctx(t), g.client(), c.target)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -172,7 +173,7 @@ func TestExportDocument(t *testing.T) {
 func TestExportIssuersAndMappings(t *testing.T) {
 	t.Run("platform issuers with their tenants by name", func(t *testing.T) {
 		f := newFake(t, platformStateFull())
-		doc, err := declare.Export(ctx(t), f.client(), declare.Target{Platform: true})
+		doc, err := exportT(ctx(t), f.client(), declare.Target{Platform: true})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -196,7 +197,7 @@ func TestExportIssuersAndMappings(t *testing.T) {
 
 	t.Run("token issuers and mappings of a tenant", func(t *testing.T) {
 		f := newFake(t, tenantStateFull())
-		doc, err := declare.Export(ctx(t), f.client(), declare.Target{Tenant: tidAcme})
+		doc, err := exportT(ctx(t), f.client(), declare.Target{Tenant: tidAcme})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -217,11 +218,11 @@ func TestExportIssuersAndMappings(t *testing.T) {
 
 	t.Run("a rule on a mapping is exported, with no comment line", func(t *testing.T) {
 		f := newFake(t, tenantStateFull())
-		doc, err := declare.Export(ctx(t), f.client(), declare.Target{Tenant: tidAcme})
+		doc, err := exportT(ctx(t), f.client(), declare.Target{Tenant: tidAcme})
 		if err != nil {
 			t.Fatal(err)
 		}
-		var found *declare.Limit
+		var found *gwdeclare.Limit
 		for i := range doc.Limits {
 			if doc.Limits[i].Mapping != nil {
 				found = &doc.Limits[i]
@@ -253,7 +254,7 @@ func TestExportIssuersAndMappings(t *testing.T) {
 			target declare.Target
 			state  func() map[string]any
 		}{{"tenant", declare.Target{Tenant: tidAcme}, tenantStateFull}, {"platform", declare.Target{Platform: true}, platformStateFull}} {
-			first, err := declare.Export(ctx(t), newFake(t, c.state()).client(), c.target)
+			first, err := exportT(ctx(t), newFake(t, c.state()).client(), c.target)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -263,7 +264,7 @@ func TestExportIssuersAndMappings(t *testing.T) {
 					shuffled[path] = reverse(l)
 				}
 			}
-			again, err := declare.Export(ctx(t), newFake(t, shuffled).client(), c.target)
+			again, err := exportT(ctx(t), newFake(t, shuffled).client(), c.target)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -280,7 +281,7 @@ func TestExportIssuersAndMappings(t *testing.T) {
 // that have an external reference.
 func TestExportExternalReference(t *testing.T) {
 	f := newFake(t, platformStateFull())
-	doc, err := declare.Export(ctx(t), f.client(), declare.Target{Platform: true})
+	doc, err := exportT(ctx(t), f.client(), declare.Target{Platform: true})
 	if err != nil {
 		t.Fatal(err)
 	}

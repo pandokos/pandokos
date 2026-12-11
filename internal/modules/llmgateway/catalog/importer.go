@@ -17,9 +17,9 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/audit"
 	"github.com/pandokos/pandokos/internal/kernel/store"
-	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing/genaiprices"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/queries"
 )
 
 // ErrDatasetInvalid is returned by Import when the data is not a price dataset this version can

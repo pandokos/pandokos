@@ -10,6 +10,21 @@ import (
 	"time"
 )
 
+const countUsablePins = `-- name: CountUsablePins :one
+SELECT count(*)::bigint AS n
+  FROM pandokos.virtual_key k
+ WHERE k.credential_id = $1::uuid
+   AND k.revoked_at IS NULL
+   AND (k.expires_at IS NULL OR k.expires_at > now())
+`
+
+func (q *Queries) CountUsablePins(ctx context.Context, credentialID string) (int64, error) {
+	row := q.db.QueryRow(ctx, countUsablePins, credentialID)
+	var n int64
+	err := row.Scan(&n)
+	return n, err
+}
+
 const createVirtualKey = `-- name: CreateVirtualKey :one
 INSERT INTO pandokos.virtual_key (tenant_id, service_account_id, key_id, description, secret_hash, scopes, expires_at, credential_id, models)
 VALUES ($1::uuid, $2::uuid, $3::text,

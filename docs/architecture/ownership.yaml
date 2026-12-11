@@ -3,7 +3,8 @@
 # Every Go package under internal/ and cmd/ and every table of the schema pandokos has exactly one
 # owner: the kernel, a module (by its name in kebab case) or, for packages only, the runtime shell.
 # The import rule of ADR 0088 is checked on the owners written here. Lists are sorted.
-# Read by test/ownership; checked by T-1369 to T-1372 and T-R125 to T-R130 (sprint 14.1), T-R132 and T-R133 (sprint 14.2).
+# Read by test/ownership; checked by T-1369 to T-1372 and T-R125 to T-R130 (sprint 14.1), T-R132 and T-R133 (sprint 14.2),
+# T-R137 to T-R145 (sprint 14.3).
 
 modules:
   - name: llm-gateway
@@ -24,6 +25,7 @@ packages:
     - internal/kernel/internal/certbundle
     - internal/kernel/jwks
     - internal/kernel/lifecycle
+    - internal/kernel/module
     - internal/kernel/oidc
     - internal/kernel/outbox
     - internal/kernel/outbox/schema
@@ -40,18 +42,26 @@ packages:
     - internal/kernel/vault
     - internal/kernel/vault/transittest
   llm-gateway:
+    - internal/modules/llmgateway
     - internal/modules/llmgateway/catalog
     - internal/modules/llmgateway/credentials
+    - internal/modules/llmgateway/events
     - internal/modules/llmgateway/family
     - internal/modules/llmgateway/family/anthropic
     - internal/modules/llmgateway/family/openai
     - internal/modules/llmgateway/family/sse
     - internal/modules/llmgateway/gateway
+    - internal/modules/llmgateway/gwadmin
+    - internal/modules/llmgateway/gwdeclare
+    - internal/modules/llmgateway/gwmove
     - internal/modules/llmgateway/ledger
     - internal/modules/llmgateway/limits
     - internal/modules/llmgateway/limitsadapter
+    - internal/modules/llmgateway/migrations
+    - internal/modules/llmgateway/perm
     - internal/modules/llmgateway/pricing
     - internal/modules/llmgateway/pricing/genaiprices
+    - internal/modules/llmgateway/queries
     - internal/modules/llmgateway/reports
     - internal/modules/llmgateway/resolver
     - internal/modules/llmgateway/usage
@@ -131,45 +141,7 @@ tables:
     - usage_rollup
     - usage_rollup_state
 
-# Packages owned by one side that still hold code of the other, and the sprint in which it leaves.
-mixed:
-  - package: internal/kernel/admin
-    until: "14.3"
-    holds: the llm-gateway handlers (providers, endpoints, models, model access, prices, tenant price lists, limits, credentials, metadata keys, usage, reports)
-  - package: internal/kernel/authz
-    until: "14.3"
-    holds: the llm-gateway permissions of the permission catalogue
-  - package: internal/kernel/declare
-    until: "14.3"
-    holds: the llm-gateway kinds of the declarative export and apply
-  - package: internal/kernel/outbox/schema
-    until: "14.3"
-    holds: the schemas of the llm-gateway event types (limit.exhausted, limit.threshold_reached, usage.recorded)
-  - package: internal/kernel/store/queries
-    until: "14.3"
-    holds: the generated queries on llm-gateway tables
-  - package: internal/kernel/tenantexport
-    until: "14.3"
-    holds: the llm-gateway kinds of the tenant export
-  - package: internal/kernel/tenantmove
-    until: "14.3"
-    holds: the statements on llm-gateway tables in inventory.go
-
-# Imports that break the rule of ADR 0088 today. The list only shrinks; 14.3 empties it.
-exceptions:
-  - from: internal/kernel/admin
-    to: internal/modules/llmgateway/catalog
-    until: "14.3"
-    reason: the handlers of the catalogue, credentials, exports, usage and reports call it; they move to llm-gateway when admin is split
-  - from: internal/kernel/admin
-    to: internal/modules/llmgateway/limits
-    until: "14.3"
-    reason: the handlers of limits, the active currency, the time zone, the capability check and reports use it; they move to llm-gateway when admin is split
-  - from: internal/kernel/admin
-    to: internal/modules/llmgateway/pricing
-    until: "14.3"
-    reason: the handlers of prices, tenant price lists, budget currencies, platform limits, model access, capability and reports use it; they move to llm-gateway when admin is split
-  - from: internal/kernel/admin
-    to: internal/modules/llmgateway/credentials
-    until: "14.3"
-    reason: the credential handlers call the validator against the provider; they move to llm-gateway when admin is split
+# Since sprint 14.3 both lists are empty and the keys stay, so that a later entry is visible as a change of
+# this file. An entry needs an amendment of ADR 0088.
+mixed: []
+exceptions: []

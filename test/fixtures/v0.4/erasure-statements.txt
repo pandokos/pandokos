@@ -1,0 +1,46 @@
+begin
+SELECT pg_catalog.set_config($1, $2, true)
+-- name: ListOpenTenantDeletions :many SELECT d.tenant_id, d.request_id, d.started_at FROM pandokos.tenant_deletion d WHERE d.state = 'running' OR (d.state = 'scheduled' AND d.not_before <= now()) ORDER BY d.not_before, d.tenant_id
+-- name: CountTenantDeletions :many SELECT d.state, count(*)::bigint AS n FROM pandokos.tenant_deletion d WHERE d.state <> 'completed' GROUP BY d.state
+commit
+begin
+SELECT pg_catalog.set_config($1, $2, true)
+-- name: TenantErasureStep :one SELECT pandokos.tenant_erasure_step($1::integer)::text AS next
+commit
+begin
+SELECT pg_catalog.set_config($1, $2, true)
+-- name: TenantErasureStep :one SELECT pandokos.tenant_erasure_step($1::integer)::text AS next
+commit
+begin
+SELECT pg_catalog.set_config($1, $2, true)
+-- name: TenantErasureStep :one SELECT pandokos.tenant_erasure_step($1::integer)::text AS next
+commit
+begin
+SELECT pg_catalog.set_config($1, $2, true)
+-- name: TenantErasureStep :one SELECT pandokos.tenant_erasure_step($1::integer)::text AS next
+commit
+begin
+SELECT pg_catalog.set_config($1, $2, true)
+-- name: TenantErasureStep :one SELECT pandokos.tenant_erasure_step($1::integer)::text AS next
+commit
+begin
+SELECT pg_catalog.set_config($1, $2, true)
+-- name: TenantErasureStep :one SELECT pandokos.tenant_erasure_step($1::integer)::text AS next
+commit
+begin
+SELECT pg_catalog.set_config($1, $2, true)
+-- name: TenantErasureStep :one SELECT pandokos.tenant_erasure_step($1::integer)::text AS next
+commit
+begin
+SELECT pg_catalog.set_config($1, $2, true)
+-- name: TenantErasureStep :one SELECT pandokos.tenant_erasure_step($1::integer)::text AS next
+commit
+begin
+SELECT pg_catalog.set_config($1, $2, true)
+-- name: ListOpenTenantDeletions :many SELECT d.tenant_id, d.request_id, d.started_at FROM pandokos.tenant_deletion d WHERE d.state = 'running' OR (d.state = 'scheduled' AND d.not_before <= now()) ORDER BY d.not_before, d.tenant_id
+-- name: CountTenantDeletions :many SELECT d.state, count(*)::bigint AS n FROM pandokos.tenant_deletion d WHERE d.state <> 'completed' GROUP BY d.state
+commit
+begin
+SELECT pg_catalog.set_config($1, $2, true)
+-- name: TenantErasureStep :one SELECT pandokos.tenant_erasure_step($1::integer)::text AS next
+commit

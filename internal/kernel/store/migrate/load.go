@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"path"
 	"regexp"
 	"sort"
 	"strconv"
@@ -54,8 +55,25 @@ var forbidden = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)\bSET\s+SESSION\s+AUTHORIZATION\b`),
 }
 
-// Load reads every *.sql file of dir in fsys, sorted by version. Every error names the file.
+// Load reads every *.sql file of dir in fsys, sorted by version, and requires the versions to be 1 to n
+// without gaps. Every error names the file.
 func Load(fsys fs.FS, dir string) ([]Migration, error) {
+	out, err := Read(fsys, dir)
+	if err != nil {
+		return nil, err
+	}
+	for i, m := range out {
+		if m.Version != i+1 {
+			return nil, fmt.Errorf("migration file %s: %w", m.ID()+".sql", errors.New("versions must be 1..n without gaps"))
+		}
+	}
+	return out, nil
+}
+
+// Read reads and checks every *.sql file of dir in fsys, sorted by version, like Load but without the
+// requirement that the versions start at 1 and have no gap: a module's directory holds the versions
+// that follow the kernel's, and module.Migrations checks the merged sequence.
+func Read(fsys fs.FS, dir string) ([]Migration, error) {
 	entries, err := fs.ReadDir(fsys, dir)
 	if err != nil {
 		return nil, fmt.Errorf("migrations: %w", err)
@@ -76,7 +94,7 @@ func Load(fsys fs.FS, dir string) ([]Migration, error) {
 			return nil, fmt.Errorf("migration file %s: version %d is also used by %s", name, version, other)
 		}
 		files[version] = name
-		b, err := fs.ReadFile(fsys, dir+"/"+name)
+		b, err := fs.ReadFile(fsys, path.Join(dir, name))
 		if err != nil {
 			return nil, fmt.Errorf("migration file %s: %w", name, err)
 		}
@@ -99,10 +117,5 @@ func Load(fsys fs.FS, dir string) ([]Migration, error) {
 		out = append(out, Migration{Version: version, Name: m[2], SQL: string(b), Checksum: hex.EncodeToString(sum[:]), CompatibleFrom: k})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Version < out[j].Version })
-	for i, m := range out {
-		if m.Version != i+1 {
-			return nil, fmt.Errorf("migration file %s: %w", m.ID()+".sql", errors.New("versions must be 1..n without gaps"))
-		}
-	}
 	return out, nil
 }

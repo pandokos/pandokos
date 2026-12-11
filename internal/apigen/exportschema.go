@@ -4,8 +4,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/pandokos/pandokos/internal/kernel/tenantexport"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway"
 )
 
 // exportKind is one kind of the tenant data export: the entry of $defs that a line of its file
@@ -16,24 +20,22 @@ type exportKind struct {
 	Items           bool
 }
 
-// exportKinds is the table of internal/kernel/tenantexport.Kinds, with the operation that reads each
-// kind. "settings" is not here: it is an object of the four settings reads (exportSettings).
-var exportKinds = []exportKind{
-	{"service_account", "listServiceAccounts", true},
-	{"virtual_key", "listVirtualKeys", true},
-	{"credential", "listCredentials", true},
-	{"token_issuer", "listTokenIssuers", true},
-	{"subject_mapping", "listSubjectMappings", true},
-	{"platform_issuer", "listTenantPlatformIssuers", true},
-	{"limit", "listLimits", true},
-	{"platform_limit", "listTenantPlatformLimits", true},
-	{"limit_event", "listLimitEvents", true},
-	{"price_list_version", "listPriceListVersions", true},
-	{"member", "listMembers", true},
-	{"role", "listRoles", true},
-	{"support_action", "listSupportActions", true},
-	{"usage_record", "exportUsageRecords", false},
-	{"audit_event", "exportAuditEvents", false},
+// exportKinds are the kinds of the product's export in the order of the files, from the lists of the
+// kernel and of the modules (built with zero options), with the operation that reads each kind. "settings"
+// has none: it is an object of the four settings reads (exportSettings).
+func exportKinds() (kinds []exportKind, names []any) {
+	all := slices.Concat(tenantexport.Kinds, llmgateway.New(llmgateway.Options{}).ExportKinds())
+	slices.SortFunc(all, func(a, b tenantexport.Kind) int { return a.Order - b.Order })
+	for _, k := range all {
+		names = append(names, k.Name)
+		switch {
+		case k.List != "":
+			kinds = append(kinds, exportKind{k.Name, k.List, true})
+		case k.Stream != "":
+			kinds = append(kinds, exportKind{k.Name, k.Stream, false})
+		}
+	}
+	return kinds, names
 }
 
 // exportSettings maps each member of settings.json to the operation whose answer it is.
@@ -78,7 +80,8 @@ func (g *generator) exportSchema() ([]byte, error) {
 		return "", fmt.Errorf("unknown operation %s", opID)
 	}
 
-	for _, k := range exportKinds {
+	kinds, kindNames := exportKinds()
+	for _, k := range kinds {
 		name, err := body(k.Operation)
 		if err != nil {
 			return nil, err
@@ -125,11 +128,6 @@ func (g *generator) exportSchema() ([]byte, error) {
 		}
 	}
 
-	var kindNames []any
-	for _, k := range exportKinds {
-		kindNames = append(kindNames, k.Name)
-	}
-	kindNames = append([]any{"settings"}, kindNames...)
 	root := map[string]any{
 		"$schema":     "https://json-schema.org/draft/2020-12/schema",
 		"$id":         "urn:pandokos:schema:tenant-export:v1",

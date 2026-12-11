@@ -17,6 +17,7 @@ import (
 	"github.com/pandokos/pandokos/internal/cli"
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/declare"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/gwdeclare"
 	"github.com/pandokos/pandokos/test/testutil"
 )
 
@@ -28,7 +29,7 @@ func runCLI(t *testing.T, f *fakeAPI, args ...string) (code int, stdout, stderr 
 	var out, errb bytes.Buffer
 	c, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	code = cli.Run(c, args, &out, &errb, environ)
+	code = cli.Run(c, args, &out, &errb, environ, cli.Options{Sections: allSections()})
 	return code, out.String(), errb.String()
 }
 
@@ -65,9 +66,9 @@ func has(lines []string, want string) bool {
 func TestApplyPlan(t *testing.T) {
 	tenant := declare.Target{Tenant: tidAcme}
 	platform := declare.Target{Platform: true}
-	plan := func(t *testing.T, f *fakeAPI, target declare.Target, doc *declare.Document) declare.Plan {
+	plan := func(t *testing.T, f *fakeAPI, target declare.Target, doc *tdoc) declare.Plan {
 		t.Helper()
-		p, err := declare.Diff(ctx(t), f.client(), target, doc)
+		p, err := diffT(ctx(t), f.client(), target, doc)
 		if err != nil {
 			t.Fatalf("Diff: %v", err)
 		}
@@ -144,12 +145,12 @@ func TestApplyPlan(t *testing.T) {
 		future := time.Now().UTC().Add(48 * time.Hour).Truncate(time.Second).Format(time.RFC3339)
 		versions := doc.PriceLists[0].Versions
 		changed := versions[1]
-		changed.Rates = []declare.Rate{{Category: "input", Threshold: 0, Rate: "9.99"}, {Category: "output", Threshold: 0, Rate: "11.00"}}
-		doc.PriceLists[0].Versions = []declare.PriceVersion{
+		changed.Rates = []gwdeclare.Rate{{Category: "input", Threshold: 0, Rate: "9.99"}, {Category: "output", Threshold: 0, Rate: "11.00"}}
+		doc.PriceLists[0].Versions = []gwdeclare.PriceVersion{
 			versions[0], // equal: nothing
 			changed,     // exists with other rates: a conflict
-			{Provider: "openai", Model: "gpt-4o", ValidFrom: future, Rates: []declare.Rate{{Category: "input", Threshold: 0, Rate: "3.00"}}},                 // absent, in the future: created
-			{Provider: "openai", Model: "gpt-4o", ValidFrom: "2025-01-01T00:00:00Z", Rates: []declare.Rate{{Category: "input", Threshold: 0, Rate: "1.00"}}}, // absent, in the past: skipped
+			{Provider: "openai", Model: "gpt-4o", ValidFrom: future, Rates: []gwdeclare.Rate{{Category: "input", Threshold: 0, Rate: "3.00"}}},                 // absent, in the future: created
+			{Provider: "openai", Model: "gpt-4o", ValidFrom: "2025-01-01T00:00:00Z", Rates: []gwdeclare.Rate{{Category: "input", Threshold: 0, Rate: "1.00"}}}, // absent, in the past: skipped
 		}
 		p := plan(t, f, tenant, doc)
 		got := actions(p)
@@ -175,8 +176,8 @@ func TestApplyPlan(t *testing.T) {
 		f := newFake(t, map[string]any{})
 		doc := wantTenant()
 		doc.PriceLists[0].Versions = doc.PriceLists[0].Versions[:0]
-		doc.PriceLists[0].Versions = []declare.PriceVersion{{Provider: "openai", Model: "gpt-4o", ValidFrom: time.Now().UTC().Add(72 * time.Hour).Truncate(time.Second).Format(time.RFC3339),
-			Rates: []declare.Rate{{Category: "input", Threshold: 0, Rate: "3.00"}}}}
+		doc.PriceLists[0].Versions = []gwdeclare.PriceVersion{{Provider: "openai", Model: "gpt-4o", ValidFrom: time.Now().UTC().Add(72 * time.Hour).Truncate(time.Second).Format(time.RFC3339),
+			Rates: []gwdeclare.Rate{{Category: "input", Threshold: 0, Rate: "3.00"}}}}
 		p := plan(t, f, tenant, doc)
 		if _, err := p.Apply(ctx(t), f.client()); err != nil {
 			t.Fatalf("Apply: %v", err)
@@ -344,11 +345,11 @@ func TestApplyOfExportIsNoOp(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFake(t, c.state())
-			doc, err := declare.Export(ctx(t), f.client(), c.target)
+			doc, err := exportT(ctx(t), f.client(), c.target)
 			if err != nil {
 				t.Fatalf("Export: %v", err)
 			}
-			p, err := declare.Diff(ctx(t), f.client(), c.target, doc)
+			p, err := diffT(ctx(t), f.client(), c.target, doc)
 			if err != nil {
 				t.Fatalf("Diff: %v", err)
 			}
@@ -442,8 +443,8 @@ func TestEmptyMetadataPolicy(t *testing.T) {
 		st["/v1/tenants/"+tidAcme+"/metadata-keys"] = adminapi.MetadataKeys{Restricted: true, Keys: []string{}}
 		return newFake(t, st)
 	}
-	withSettings := func(t *testing.T, settings string) *declare.Document {
-		doc, err := declare.Parse([]byte("pandokos: " + declare.Version + "\nkind: tenant\n" + settings))
+	withSettings := func(t *testing.T, settings string) *tdoc {
+		doc, err := parseT([]byte("pandokos: " + declare.Version + "\nkind: tenant\n" + settings))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -451,7 +452,7 @@ func TestEmptyMetadataPolicy(t *testing.T) {
 	}
 
 	t.Run("a restriction to no key is exported", func(t *testing.T) {
-		doc, err := declare.Export(ctx(t), emptyPolicy(t).client(), tenant)
+		doc, err := exportT(ctx(t), emptyPolicy(t).client(), tenant)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -462,7 +463,7 @@ func TestEmptyMetadataPolicy(t *testing.T) {
 
 	t.Run("a document that says [] sets the empty policy", func(t *testing.T) {
 		f := newFake(t, tenantState()) // restricted to project and team
-		p, err := declare.Diff(ctx(t), f.client(), tenant, withSettings(t, "settings:\n  metadata_keys: []\n"))
+		p, err := diffT(ctx(t), f.client(), tenant, withSettings(t, "settings:\n  metadata_keys: []\n"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -479,7 +480,7 @@ func TestEmptyMetadataPolicy(t *testing.T) {
 
 	t.Run("[] against an empty policy changes nothing", func(t *testing.T) {
 		f := emptyPolicy(t)
-		p, err := declare.Diff(ctx(t), f.client(), tenant, withSettings(t, "settings:\n  metadata_keys: []\n"))
+		p, err := diffT(ctx(t), f.client(), tenant, withSettings(t, "settings:\n  metadata_keys: []\n"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -490,7 +491,7 @@ func TestEmptyMetadataPolicy(t *testing.T) {
 
 	t.Run("a member that is absent leaves the policy alone", func(t *testing.T) {
 		f := emptyPolicy(t)
-		p, err := declare.Diff(ctx(t), f.client(), tenant, withSettings(t, "settings:\n  time_zone: Europe/Rome\n"))
+		p, err := diffT(ctx(t), f.client(), tenant, withSettings(t, "settings:\n  time_zone: Europe/Rome\n"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -502,9 +503,9 @@ func TestEmptyMetadataPolicy(t *testing.T) {
 
 // ---- sprint 12.3: issuers, mappings, destinations and the external reference
 
-func diff(t *testing.T, f *fakeAPI, target declare.Target, doc *declare.Document, opts ...declare.Options) declare.Plan {
+func diff(t *testing.T, f *fakeAPI, target declare.Target, doc *tdoc, opts ...declare.Options) declare.Plan {
 	t.Helper()
-	p, err := declare.Diff(ctx(t), f.client(), target, doc, opts...)
+	p, err := diffT(ctx(t), f.client(), target, doc, opts...)
 	if err != nil {
 		t.Fatalf("Diff: %v", err)
 	}
@@ -555,7 +556,7 @@ func TestPlanIssuers(t *testing.T) {
 		for _, c := range []struct {
 			target declare.Target
 			state  map[string]any
-			doc    *declare.Document
+			doc    *tdoc
 		}{{platform, platformStateFull(), wantPlatformFull()}, {tenant, tenantStateFull(), wantTenantFull()}} {
 			f := newFake(t, c.state)
 			if got := actions(diff(t, f, c.target, c.doc)); len(got) != 0 {
@@ -720,7 +721,7 @@ func TestPlanIssuers(t *testing.T) {
 		doc := wantTenantFull()
 		doc.TokenIssuers = nil
 		doc.SubjectMappings = doc.SubjectMappings[:1] // the mapping on corp-idp would be a conflict: leave it out
-		doc.Limits = []declare.Limit{doc.Limits[0], doc.Limits[2], doc.Limits[3]}
+		doc.Limits = []gwdeclare.Limit{doc.Limits[0], doc.Limits[2], doc.Limits[3]}
 		p := diff(t, f, tenant, doc)
 		if got := actions(p); !has(got, "not in document token_issuer corp-idp") {
 			t.Errorf("the plan: %v, want not in document token_issuer corp-idp", got)
@@ -823,8 +824,8 @@ func TestPlanSubjectMappings(t *testing.T) {
 		f := newFake(t, st)
 		doc := wantTenantFull()
 		doc.PriceLists = nil
-		doc.Limits = []declare.Limit{doc.Limits[1], doc.Limits[3]} // the rule on the mapping, and the rule on the tenant
-		doc.SubjectMappings = doc.SubjectMappings[1:]              // the tenant issuer's mapping only: the platform one is in the state's list
+		doc.Limits = []gwdeclare.Limit{doc.Limits[1], doc.Limits[3]} // the rule on the mapping, and the rule on the tenant
+		doc.SubjectMappings = doc.SubjectMappings[1:]                // the tenant issuer's mapping only: the platform one is in the state's list
 		p := diff(t, f, tenant, doc, declare.Options{SecretSink: func(string, []byte) error { return nil }})
 		if _, err := p.Apply(ctx(t), f.client()); err != nil {
 			t.Fatalf("Apply: %v", err)
@@ -874,7 +875,7 @@ func TestPlanSubjectMappings(t *testing.T) {
 // are updated; no secret, cursor or delivery state is in an export; the plan never rotates a secret.
 func TestPlanDestinations(t *testing.T) {
 	tenant := declare.Target{Tenant: tidAcme}
-	withNew := func() *declare.Document {
+	withNew := func() *tdoc {
 		doc := wantTenantFull()
 		doc.EventDestinations = append(doc.EventDestinations, declare.EventDestination{Name: "new-hook", URL: "https://new.example.test/events", EventTypes: ptr([]string{"io.pandokos.usage.recorded.v1"}), Enabled: ptr(true)})
 		return doc
@@ -1004,7 +1005,7 @@ func TestPlanDestinations(t *testing.T) {
 	})
 
 	t.Run("an export holds no secret, cursor or delivery state", func(t *testing.T) {
-		doc, err := declare.Export(ctx(t), newFake(t, tenantStateFull()).client(), tenant)
+		doc, err := exportT(ctx(t), newFake(t, tenantStateFull()).client(), tenant)
 		if err != nil {
 			t.Fatal(err)
 		}

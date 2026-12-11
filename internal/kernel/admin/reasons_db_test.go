@@ -13,6 +13,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 	"github.com/pandokos/pandokos/test/apitest"
 	"github.com/pandokos/pandokos/test/dbtest"
 )
@@ -313,7 +314,7 @@ func TestSettingSplit(t *testing.T) {
 		}
 		return who.Do(t, "PUT", w.tp("/active-currency"), map[string]any{"currency": ""}, nil)
 	}
-	for _, perms := range [][]string{{authz.LimitWrite}, {authz.PriceListWrite}, {authz.LimitWrite, authz.PriceListWrite, authz.LimitRead, authz.PriceListRead}} {
+	for _, perms := range [][]string{{perm.LimitWrite}, {perm.PriceListWrite}, {perm.LimitWrite, perm.PriceListWrite, perm.LimitRead, perm.PriceListRead}} {
 		who := w.api.AsRole(t, w.tenant.ID, w.api.CustomRole(t, w.tenant.ID, perms...))
 		if r := zone(who, "PUT"); !apitest.Refused(r) {
 			t.Errorf("setTenantTimeZone with %v: %d %s, want 403 forbidden", perms, r.Status, short(r))
@@ -322,7 +323,7 @@ func TestSettingSplit(t *testing.T) {
 			t.Errorf("setActiveCurrency with %v: %d %s, want 403 forbidden", perms, r.Status, short(r))
 		}
 	}
-	setter := w.api.AsRole(t, w.tenant.ID, w.api.CustomRole(t, w.tenant.ID, authz.TenantSettingWrite))
+	setter := w.api.AsRole(t, w.tenant.ID, w.api.CustomRole(t, w.tenant.ID, perm.TenantSettingWrite))
 	if r := zone(setter, "PUT"); r.Status != 200 {
 		t.Errorf("setTenantTimeZone with tenant_setting:write: %d %s", r.Status, short(r))
 	}
@@ -336,7 +337,7 @@ func TestSettingSplit(t *testing.T) {
 	if r := currency(setter, "GET"); !apitest.Refused(r) {
 		t.Errorf("getActiveCurrency with tenant_setting:write alone: %d", r.Status)
 	}
-	reader := w.api.AsRole(t, w.tenant.ID, w.api.CustomRole(t, w.tenant.ID, authz.LimitRead, authz.PriceListRead))
+	reader := w.api.AsRole(t, w.tenant.ID, w.api.CustomRole(t, w.tenant.ID, perm.LimitRead, perm.PriceListRead))
 	if r := zone(reader, "GET"); r.Status != 200 {
 		t.Errorf("getTenantTimeZone with limit:read: %d %s", r.Status, short(r))
 	}
@@ -359,14 +360,14 @@ func TestSettingSplit(t *testing.T) {
 		k := decode[adminapi.VirtualKeyCreated](t, w.owner.Do(t, "POST", w.tp("/virtual-keys"), map[string]any{"service_account_id": sa.ID, "scopes": scopes}, nil), 201)
 		return &apitest.Caller{API: w.api, Key: k.Secret}
 	}
-	old := scoped(authz.LimitWrite, authz.PriceListWrite)
+	old := scoped(perm.LimitWrite, perm.PriceListWrite)
 	if r := zone(old, "PUT"); !apitest.Refused(r) {
 		t.Errorf("a key scoped to limit:write sets the time zone: %d", r.Status)
 	}
 	if r := currency(old, "PUT"); !apitest.Refused(r) {
 		t.Errorf("a key scoped to price_list:write sets the active currency: %d", r.Status)
 	}
-	if r := zone(scoped(authz.TenantSettingWrite), "PUT"); r.Status != 200 {
+	if r := zone(scoped(perm.TenantSettingWrite), "PUT"); r.Status != 200 {
 		t.Errorf("a key scoped to tenant_setting:write sets the time zone: %d", r.Status)
 	}
 }

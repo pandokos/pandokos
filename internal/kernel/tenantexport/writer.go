@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -33,22 +34,8 @@ const (
 	DefaultUsageMonths = 60
 )
 
-// listOperation is the operation that lists each kind that is a plain page of items.
-var listOperation = map[string]string{
-	"service_account": "listServiceAccounts", "virtual_key": "listVirtualKeys", "credential": "listCredentials",
-	"token_issuer": "listTokenIssuers", "subject_mapping": "listSubjectMappings", "platform_issuer": "listTenantPlatformIssuers",
-	"limit": "listLimits", "platform_limit": "listTenantPlatformLimits", "limit_event": "listLimitEvents",
-	"price_list_version": "listPriceListVersions", "member": "listMembers", "role": "listRoles", "support_action": "listSupportActions",
-}
-
-// settingsOperations are the four reads of settings.json, in the order of its members.
-var settingsOperations = []struct{ Member, Operation string }{
-	{"time_zone", "getTenantTimeZone"}, {"currency", "getActiveCurrency"},
-	{"metadata_keys", "getMetadataKeys"}, {"model_restriction", "getModelRestriction"},
-}
-
-// readError says what an operation that failed was reading; a refusal names the permission.
-func readError(opID string, err error) error {
+// ReadError says what an operation that failed was reading; a refusal names the permission.
+func ReadError(opID string, err error) error {
 	var pe *adminapi.ProblemError
 	if errors.As(err, &pe) && pe.Problem.Status == http.StatusForbidden {
 		for _, op := range adminapi.Operations {
@@ -60,7 +47,8 @@ func readError(opID string, err error) error {
 	return fmt.Errorf("tenantexport: %s: %w", opID, err)
 }
 
-func pathOf(opID, tenant string) (string, error) {
+// PathOf is the path of an operation of a tenant.
+func PathOf(opID, tenant string) (string, error) {
 	for _, op := range adminapi.Operations {
 		if op.ID == opID {
 			return strings.ReplaceAll(op.Path, "{tenant}", url.PathEscape(tenant)), nil
@@ -69,14 +57,14 @@ func pathOf(opID, tenant string) (string, error) {
 	return "", fmt.Errorf("tenantexport: unknown operation %s", opID)
 }
 
-// file is a file being written: its hash and its lines are counted as it goes.
-type file struct {
+// File is a file being written: its hash and its lines are counted as it goes.
+type File struct {
 	f       *os.File
 	hash    hash.Hash
 	records int64
 }
 
-func (w *file) write(p []byte) error {
+func (w *File) write(p []byte) error {
 	if _, err := w.hash.Write(p); err != nil {
 		return err
 	}
@@ -84,8 +72,8 @@ func (w *file) write(p []byte) error {
 	return err
 }
 
-// line writes one compact JSON value and a newline.
-func (w *file) line(raw []byte) error {
+// Line writes one compact JSON value and a newline.
+func (w *File) Line(raw []byte) error {
 	var b bytes.Buffer
 	if err := json.Compact(&b, raw); err != nil {
 		return fmt.Errorf("the answer is not JSON: %w", err)
@@ -107,6 +95,17 @@ type page struct {
 // renamed at the end). dir and dir.partial must not exist. A failure leaves dir.partial without a
 // manifest.
 func Write(ctx context.Context, c *adminapi.Client, tenant, dir string, opts Options) (Manifest, error) {
+	// v0.4 always wrote its sixteen files: a list that is empty, or lacks a kind of the kernel's, is a defect of
+	// the caller and is refused, not exported as a smaller bundle that looks whole.
+	have := map[string]bool{}
+	for _, k := range opts.Kinds {
+		have[k.Name] = true
+	}
+	for _, k := range Kinds {
+		if !have[k.Name] {
+			return Manifest{}, fmt.Errorf("tenantexport: the list of kinds lacks %s: the export would not be whole", k.Name)
+		}
+	}
 	now := time.Now
 	if opts.Now != nil {
 		now = opts.Now
@@ -131,13 +130,15 @@ func Write(ctx context.Context, c *adminapi.Client, tenant, dir string, opts Opt
 
 	m := Manifest{Format: ManifestFormat, Version: ManifestVersion, TenantID: tenant, CreatedAt: created, PandokosVersion: opts.PandokosVersion,
 		UsageFrom: usageFrom, UsageTo: created}
-	for _, k := range Kinds {
-		f, err := os.OpenFile(filepath.Join(partial, k.File), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // the name is a constant of Kinds
+	kinds := slices.Clone(opts.Kinds)
+	slices.SortStableFunc(kinds, func(a, b Kind) int { return a.Order - b.Order })
+	for _, k := range kinds {
+		f, err := os.OpenFile(filepath.Join(partial, k.File), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // the name is a constant of a kind
 		if err != nil {
 			return Manifest{}, fmt.Errorf("tenantexport: %w", err)
 		}
-		w := &file{f: f, hash: sha256.New()}
-		err = writeKind(ctx, c, tenant, k, w, &m, usageFrom, created)
+		w := &File{f: f, hash: sha256.New()}
+		err = writeKind(ctx, c, tenant, k, w, &m, Window{From: usageFrom, To: created})
 		if cerr := w.f.Sync(); err == nil {
 			err = cerr
 		}
@@ -163,20 +164,15 @@ func Write(ctx context.Context, c *adminapi.Client, tenant, dir string, opts Opt
 	return m, nil
 }
 
-func writeKind(ctx context.Context, c *adminapi.Client, tenant string, k Kind, w *file, m *Manifest, usageFrom, usageTo time.Time) error {
-	switch k.Name {
-	case "settings":
-		return writeSettings(ctx, c, tenant, w)
-	case "usage_record":
-		return writeUsage(ctx, c, tenant, w, usageFrom, usageTo)
-	case "audit_event":
-		return writeAudit(ctx, c, tenant, w, m)
+func writeKind(ctx context.Context, c *adminapi.Client, tenant string, k Kind, w *File, m *Manifest, win Window) error {
+	if k.Write != nil {
+		return k.Write(ctx, c, tenant, w, m, win)
 	}
-	opID := listOperation[k.Name]
+	opID := k.List
 	if opID == "" {
 		return fmt.Errorf("tenantexport: no operation reads the kind %s", k.Name)
 	}
-	path, err := pathOf(opID, tenant)
+	path, err := PathOf(opID, tenant)
 	if err != nil {
 		return err
 	}
@@ -188,14 +184,14 @@ func writeKind(ctx context.Context, c *adminapi.Client, tenant string, k Kind, w
 		}
 		raw, err := c.GetRaw(ctx, path, q)
 		if err != nil {
-			return readError(opID, err)
+			return ReadError(opID, err)
 		}
 		var p page
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return fmt.Errorf("tenantexport: %s: %w", opID, err)
 		}
 		for _, item := range p.Items {
-			if err := w.line(item); err != nil {
+			if err := w.Line(item); err != nil {
 				return fmt.Errorf("tenantexport: %s: %w", opID, err)
 			}
 		}
@@ -206,33 +202,8 @@ func writeKind(ctx context.Context, c *adminapi.Client, tenant string, k Kind, w
 	}
 }
 
-// writeSettings writes the one object of the four settings reads.
-func writeSettings(ctx context.Context, c *adminapi.Client, tenant string, w *file) error {
-	var b bytes.Buffer
-	b.WriteByte('{')
-	for i, s := range settingsOperations {
-		path, err := pathOf(s.Operation, tenant)
-		if err != nil {
-			return err
-		}
-		raw, err := c.GetRaw(ctx, path, nil)
-		if err != nil {
-			return readError(s.Operation, err)
-		}
-		if i > 0 {
-			b.WriteByte(',')
-		}
-		fmt.Fprintf(&b, "%q:", s.Member)
-		if err := json.Compact(&b, raw); err != nil {
-			return fmt.Errorf("tenantexport: %s: %w", s.Operation, err)
-		}
-	}
-	b.WriteByte('}')
-	return w.line(b.Bytes())
-}
-
-// copyLines copies the lines of a stream to the file; a body that ends early is an error.
-func copyLines(body *adminapi.StreamBody, w *file, opID string) error {
+// CopyLines copies the lines of a stream to the file; a body that ends early is an error.
+func CopyLines(body *adminapi.StreamBody, w *File, opID string) error {
 	defer body.Body.Close()
 	r := bufio.NewReaderSize(body.Body, 64<<10)
 	for {
@@ -241,7 +212,7 @@ func copyLines(body *adminapi.StreamBody, w *file, opID string) error {
 			if err == io.EOF {
 				return fmt.Errorf("tenantexport: %s: the transfer ended in the middle of a line", opID)
 			}
-			if werr := w.line(line); werr != nil {
+			if werr := w.Line(line); werr != nil {
 				return fmt.Errorf("tenantexport: %s: %w", opID, werr)
 			}
 		}
@@ -254,35 +225,16 @@ func copyLines(body *adminapi.StreamBody, w *file, opID string) error {
 	}
 }
 
-// writeUsage reads the ledger oldest first in windows of at most 31 days.
-func writeUsage(ctx context.Context, c *adminapi.Client, tenant string, w *file, from, to time.Time) error {
-	for start := from; start.Before(to); {
-		end := start.Add(UsageWindow)
-		if end.After(to) {
-			end = to
-		}
-		body, err := c.ExportUsageRecords(ctx, adminapi.ExportUsageRecordsInput{Tenant: tenant, From: start.Format(time.RFC3339), To: end.Format(time.RFC3339)})
-		if err != nil {
-			return readError("exportUsageRecords", err)
-		}
-		if err := copyLines(body, w, "exportUsageRecords"); err != nil {
-			return err
-		}
-		start = end
-	}
-	return nil
-}
-
 // writeAudit reads the head, then the log up to it, and records the head in the manifest.
-func writeAudit(ctx context.Context, c *adminapi.Client, tenant string, w *file, m *Manifest) error {
+func writeAudit(ctx context.Context, c *adminapi.Client, tenant string, w *File, m *Manifest, _ Window) error {
 	head, err := c.GetAuditHead(ctx, adminapi.GetAuditHeadInput{Tenant: tenant})
 	if err != nil {
-		return readError("getAuditHead", err)
+		return ReadError("getAuditHead", err)
 	}
 	m.AuditHead = ManifestAuditHead{Seq: int64(head.Seq), Hash: head.Hash, AnchorSeq: int64(head.AnchorSeq)}
 	body, err := c.ExportAuditEvents(ctx, adminapi.ExportAuditEventsInput{Tenant: tenant, ToSeq: head.Seq})
 	if err != nil {
-		return readError("exportAuditEvents", err)
+		return ReadError("exportAuditEvents", err)
 	}
-	return copyLines(body, w, "exportAuditEvents")
+	return CopyLines(body, w, "exportAuditEvents")
 }

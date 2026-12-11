@@ -16,16 +16,9 @@ func utc(t *time.Time) *time.Time {
 	return &u
 }
 
-func nonNil(s []string) []string {
-	if s == nil {
-		return []string{}
-	}
-	return s
-}
-
 func (s *server) tenantOut(r queries.PandokosTenant) adminapi.Tenant {
-	z := s.tenantTimeZoneOut(r.TimeZone, r.TimeZonePrevious, r.TimeZoneEffectiveFrom)
-	c := s.activeCurrencyOut(r.ActiveCurrency, r.ActiveCurrencyPrevious, r.ActiveCurrencyEffectiveFrom, s.now())
+	z := s.TenantTimeZoneOut(r.TimeZone, r.TimeZonePrevious, r.TimeZoneEffectiveFrom)
+	c := s.ActiveCurrencyOut(r.ActiveCurrency, r.ActiveCurrencyPrevious, r.ActiveCurrencyEffectiveFrom, s.now())
 	return adminapi.Tenant{
 		ID: r.ID, Name: r.Name, DisplayName: r.DisplayName, State: adminapi.TenantState(r.State),
 		CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(), StateChangedAt: r.StateChangedAt.UTC(),
@@ -53,7 +46,7 @@ func saFromList(r queries.ListServiceAccountsRow) saRow {
 func (r saRow) out() adminapi.ServiceAccount {
 	return adminapi.ServiceAccount{
 		ID: r.ID, TenantID: r.TenantID, Name: r.Name, Description: r.Description, State: adminapi.ServiceAccountState(r.State),
-		ValidFrom: utc(r.ValidFrom), ValidUntil: utc(r.ValidUntil), Roles: nonNil(r.Roles),
+		ValidFrom: utc(r.ValidFrom), ValidUntil: utc(r.ValidUntil), Roles: NonNil(r.Roles),
 		CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(),
 	}
 }
@@ -79,10 +72,10 @@ func (r vkRow) out() adminapi.VirtualKey {
 		k.CredentialID = *r.CredentialID
 	}
 	if r.Scoped {
-		k.Scopes = nonNil(r.Scopes)
+		k.Scopes = NonNil(r.Scopes)
 	}
 	if r.ModelsRestricted {
-		k.Models = nonNil(r.Models)
+		k.Models = NonNil(r.Models)
 	}
 	return k
 }
@@ -102,21 +95,6 @@ func (r pkRow) out() adminapi.PlatformKey {
 	}
 }
 
-// credRow is the metadata of a credential: every row shape that sqlc generates for the
-// statements of credentials has these members and no other, so each converts to it directly.
-// The sealed secret is not among them and no statement of the admin role can return it.
-type credRow = queries.PandokosProviderCredentialMetadatum
-
-func credentialOut(r credRow) adminapi.Credential {
-	return adminapi.Credential{
-		ID: r.ID, TenantID: r.TenantID, Provider: r.Provider, Label: r.Label, Description: r.Description,
-		Owner: adminapi.CredentialOwnerTenant, State: adminapi.CredentialState(r.State), IsDefault: r.IsDefault,
-		Fingerprint: r.Fingerprint, Hint: r.Hint, ExpiresAt: utc(r.ExpiresAt), ValidatedAt: utc(r.ValidatedAt), RotatedAt: utc(r.RotatedAt),
-		StateChangedAt: r.StateChangedAt.UTC(), StateChangedBy: adminapi.CredentialActor(r.StateChangedBy), StateReason: r.StateReason,
-		CreatedAt: r.CreatedAt.UTC(),
-	}
-}
-
 // tiRow is a tenant-bound registration as the statements of issuers.sql return it: each of them
 // has these members and no other, so each converts to it directly.
 type tiRow queries.GetTrustedIssuerRow
@@ -133,7 +111,7 @@ func claimsOut(raw string) map[string]string {
 func (r tiRow) out() adminapi.TokenIssuer {
 	return adminapi.TokenIssuer{
 		ID: r.ID, TenantID: r.TenantID, Name: r.Name, Description: r.Description, Issuer: r.Issuer, Audience: r.Audience,
-		JwksUri: r.JwksUri, Algorithms: nonNil(r.Algorithms), SubjectClaim: r.SubjectClaim, RequiredClaims: claimsOut(r.RequiredClaims),
+		JwksUri: r.JwksUri, Algorithms: NonNil(r.Algorithms), SubjectClaim: r.SubjectClaim, RequiredClaims: claimsOut(r.RequiredClaims),
 		Enabled: r.Enabled, RequireCertificateBinding: r.RequireCertificateBinding, ClientCertificateAuthorities: r.ClientCertificateAuthorities,
 		ClientCertificateAuthorityInfo: authorityInfo(r.ClientCertificateAuthorities), CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(),
 	}
@@ -141,7 +119,7 @@ func (r tiRow) out() adminapi.TokenIssuer {
 
 func (r tiRow) values() issuerValues {
 	return issuerValues{Name: r.Name, Description: r.Description, Issuer: r.Issuer, Audience: r.Audience, JwksURI: r.JwksUri,
-		Algorithms: nonNil(r.Algorithms), SubjectClaim: r.SubjectClaim, RequiredClaims: claimsOut(r.RequiredClaims), Enabled: r.Enabled,
+		Algorithms: NonNil(r.Algorithms), SubjectClaim: r.SubjectClaim, RequiredClaims: claimsOut(r.RequiredClaims), Enabled: r.Enabled,
 		RequireBinding: r.RequireCertificateBinding, Authorities: r.ClientCertificateAuthorities}
 }
 
@@ -151,7 +129,7 @@ type piRow queries.GetPlatformIssuerRow
 func (r piRow) out() adminapi.PlatformIssuer {
 	return adminapi.PlatformIssuer{
 		ID: r.ID, Name: r.Name, Description: r.Description, Issuer: r.Issuer, Audience: r.Audience, JwksUri: r.JwksUri,
-		Algorithms: nonNil(r.Algorithms), SubjectClaim: r.SubjectClaim, TenantClaim: r.TenantClaim, RequiredClaims: claimsOut(r.RequiredClaims),
+		Algorithms: NonNil(r.Algorithms), SubjectClaim: r.SubjectClaim, TenantClaim: r.TenantClaim, RequiredClaims: claimsOut(r.RequiredClaims),
 		TenantCount: int(r.TenantCount), Enabled: r.Enabled, RequireCertificateBinding: r.RequireCertificateBinding,
 		ClientCertificateAuthorities: r.ClientCertificateAuthorities, ClientCertificateAuthorityInfo: authorityInfo(r.ClientCertificateAuthorities),
 		CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(),
@@ -160,7 +138,7 @@ func (r piRow) out() adminapi.PlatformIssuer {
 
 func (r piRow) values() issuerValues {
 	return issuerValues{Name: r.Name, Description: r.Description, Issuer: r.Issuer, Audience: r.Audience, JwksURI: r.JwksUri,
-		Algorithms: nonNil(r.Algorithms), SubjectClaim: r.SubjectClaim, TenantClaim: r.TenantClaim, RequiredClaims: claimsOut(r.RequiredClaims), Enabled: r.Enabled,
+		Algorithms: NonNil(r.Algorithms), SubjectClaim: r.SubjectClaim, TenantClaim: r.TenantClaim, RequiredClaims: claimsOut(r.RequiredClaims), Enabled: r.Enabled,
 		RequireBinding: r.RequireCertificateBinding, Authorities: r.ClientCertificateAuthorities}
 }
 
@@ -192,8 +170,8 @@ func issuerTenantOut(r queries.ListPlatformIssuerTenantsRow) adminapi.PlatformIs
 	return adminapi.PlatformIssuerTenant{IssuerID: r.IssuerID, TenantID: r.TenantID, TenantName: r.TenantName, ClaimValue: r.ClaimValue, CreatedAt: r.CreatedAt.UTC()}
 }
 
-// currencyName resolves a stored currency to a code: "" is the default of the installation.
-func (s *server) currencyName(raw string) string {
+// CurrencyName resolves a stored currency to a code: "" is the default of the installation.
+func (s *Base) CurrencyName(raw string) string {
 	if raw == "" {
 		return s.defaultCurrency
 	}
@@ -209,11 +187,11 @@ func currencyInForce(current, previous string, from *time.Time, now time.Time) s
 	return current
 }
 
-// activeCurrencyOut builds the resource of the active currency of a tenant, without inactive limits.
-func (s *server) activeCurrencyOut(current, previous string, from *time.Time, now time.Time) adminapi.ActiveCurrency {
-	out := adminapi.ActiveCurrency{Currency: current, InForce: s.currencyName(currencyInForce(current, previous, from, now))}
+// ActiveCurrencyOut builds the resource of the active currency of a tenant, without inactive limits.
+func (s *Base) ActiveCurrencyOut(current, previous string, from *time.Time, now time.Time) adminapi.ActiveCurrency {
+	out := adminapi.ActiveCurrency{Currency: current, InForce: s.CurrencyName(currencyInForce(current, previous, from, now))}
 	if from != nil && now.Before(*from) {
-		out.EffectiveFrom = utcPtr(from)
+		out.EffectiveFrom = UTCPtr(from)
 	}
 	return out
 }
@@ -224,7 +202,7 @@ func userOut(r queries.GetUserRow, locked *time.Time) adminapi.User {
 	u := adminapi.User{
 		ID: r.ID, SignIn: adminapi.SignInMethod(r.SignIn), Username: r.Username, Subject: r.Subject, DisplayName: r.DisplayName, Email: r.Email,
 		State: adminapi.UserState(r.State), StateChangedAt: r.StateChangedAt, LockedUntil: utc(locked),
-		PlatformRoles: nonNil(r.PlatformRoles), CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		PlatformRoles: NonNil(r.PlatformRoles), CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
 	if r.SignIn == "local" {
 		u.MustChangePassword = r.MustChange
@@ -237,7 +215,7 @@ func userOut(r queries.GetUserRow, locked *time.Time) adminapi.User {
 func memberOut(r queries.GetMemberRow, locked *time.Time) adminapi.Member {
 	m := adminapi.Member{
 		UserID: r.UserID, SignIn: adminapi.SignInMethod(r.SignIn), Username: r.Username, DisplayName: r.DisplayName, Email: r.Email,
-		State: adminapi.UserState(r.State), ManagedBy: adminapi.ManagedByPlatform, Roles: nonNil(r.Roles), Source: adminapi.RoleSource(r.Source),
+		State: adminapi.UserState(r.State), ManagedBy: adminapi.ManagedByPlatform, Roles: NonNil(r.Roles), Source: adminapi.RoleSource(r.Source),
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
 	if r.ManagingTenantID != nil {

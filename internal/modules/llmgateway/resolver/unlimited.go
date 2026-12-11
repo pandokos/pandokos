@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/store"
-	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/queries"
 )
 
 // UnlimitedNoter is told about the first unlimited request of a tenant in a day of the tenant

@@ -21,10 +21,11 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/admin"
 	"github.com/pandokos/pandokos/internal/kernel/authn"
 	"github.com/pandokos/pandokos/internal/kernel/jwks"
+	"github.com/pandokos/pandokos/internal/kernel/module"
 	"github.com/pandokos/pandokos/internal/kernel/outbox"
 	"github.com/pandokos/pandokos/internal/kernel/store"
-	"github.com/pandokos/pandokos/internal/kernel/store/migrations"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/catalog"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/ledger"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/limits"
@@ -116,6 +117,10 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, envi
 
 	p := newProcess(roles)
 	p.cfg, p.logger, p.environ = cfg, logger, environ
+	p.modules = modules(llmgateway.Options{})
+	if err := module.Check(p.modules); err != nil {
+		return p.fail(err)
+	}
 	defer p.closePools()
 	return p.serve(ctx)
 }
@@ -207,6 +212,9 @@ func (p *process) serve(ctx context.Context) int {
 	attrs["pandokos.process.roles"] = roles.String()
 	p.resource, err = telemetry.NewResource(attrs, buildinfo.Version)
 	if err != nil {
+		return p.fail(err)
+	}
+	if err := p.registerModules(); err != nil {
 		return p.fail(err)
 	}
 	if roles.Has(config.RoleGateway) {
@@ -341,6 +349,7 @@ func (p *process) serve(ctx context.Context) int {
 	background, stopBackground := context.WithCancel(jobsParent)
 	defer stopBackground()
 	p.bind(background, context.WithoutCancel(ctx))
+	p.reg.start()
 	p.run(jobEvery, "Schema watch", p.watchSchema)
 	if p.cell.pinned() {
 		p.run(jobEvery, "cell-pin-check", p.cell.run(p.firstDB()))
@@ -426,7 +435,7 @@ func collectorHeaders(cfg *config.Config) map[string]string {
 // openPools opens the pool of each role of the process, in the order gateway, admin, worker, and checks each.
 func (p *process) openPools(ctx context.Context) error {
 	cfg := p.cfg
-	ms, err := migrations.Load()
+	ms, err := module.Migrations(p.modules)
 	if err != nil {
 		return err
 	}

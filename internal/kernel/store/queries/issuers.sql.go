@@ -339,6 +339,38 @@ func (q *Queries) DeletePlatformIssuer(ctx context.Context, id string) (DeletePl
 	return i, err
 }
 
+const deletePlatformIssuerLimitRules = `-- name: DeletePlatformIssuerLimitRules :one
+
+SELECT pandokos.delete_platform_issuer_limit_rules($1::uuid,
+           (SELECT COALESCE(array_agg(t.id ORDER BY t.id), ARRAY[]::uuid[]) FROM pandokos.tenant t),
+           $2::text, $3::text, $4::text,
+           $5::text)::bigint AS rules
+`
+
+type DeletePlatformIssuerLimitRulesParams struct {
+	IssuerID  string
+	ActorID   string
+	ActorName string
+	KeyID     string
+	RequestID string
+}
+
+// The rules of the subject mappings of a platform-level issuer, in every tenant, deleted with one
+// audit row each in the log of its tenant, before the issuer goes (platform session; the function
+// is a definer function, migration 0011). The actor is the platform principal of the request.
+func (q *Queries) DeletePlatformIssuerLimitRules(ctx context.Context, arg DeletePlatformIssuerLimitRulesParams) (int64, error) {
+	row := q.db.QueryRow(ctx, deletePlatformIssuerLimitRules,
+		arg.IssuerID,
+		arg.ActorID,
+		arg.ActorName,
+		arg.KeyID,
+		arg.RequestID,
+	)
+	var rules int64
+	err := row.Scan(&rules)
+	return rules, err
+}
+
 const deletePlatformIssuerTenant = `-- name: DeletePlatformIssuerTenant :one
 WITH l AS (
     DELETE FROM pandokos.platform_issuer_tenant

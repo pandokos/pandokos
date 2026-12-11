@@ -7,7 +7,7 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/audit"
 	"github.com/pandokos/pandokos/internal/kernel/store"
-	"github.com/pandokos/pandokos/internal/kernel/store/queries"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/queries"
 )
 
 // Refresher downloads the price dataset on a schedule and imports it (D-16). The first run is

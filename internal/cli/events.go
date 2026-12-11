@@ -3,12 +3,13 @@ package cli
 import (
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
-	"github.com/pandokos/pandokos/internal/kernel/outbox/schema"
 )
 
 func init() {
@@ -473,12 +474,12 @@ func (a *app) eventSchema(args []string) error {
 		return err
 	}
 	if len(pos) == 0 {
-		for _, t := range schema.Types() {
+		for _, t := range slices.Sorted(maps.Keys(a.eventSchemas)) {
 			fmt.Fprintln(a.stdout, t)
 		}
 		return nil
 	}
-	b, ok := schema.Get(pos[0])
+	b, ok := a.eventSchemas[pos[0]]
 	if !ok {
 		return usagef("no event type %q; \"pandokos event schema\" lists them", pos[0])
 	}

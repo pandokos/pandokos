@@ -24,6 +24,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/secret"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/usage"
 )
@@ -542,7 +543,7 @@ func (h *Handler) authenticate(r *http.Request, st *reqState) bool {
 	st.serverCx = ctx
 	st.traceID = traceIDOf(st.server)
 	// Under BYOK a call needs both permissions (D-4).
-	for _, perm := range []string{authz.ModelInvoke, authz.CredentialUse} {
+	for _, perm := range []string{perm.ModelInvoke, perm.CredentialUse} {
 		switch authz.Decide(p, perm, authz.Target{TenantID: p.TenantID}) {
 		case authz.Allow:
 			continue

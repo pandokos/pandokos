@@ -4,8 +4,11 @@
 package authz
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"sort"
 	"sync"
 
@@ -29,9 +32,18 @@ type Permission struct {
 	Description string
 	InTenant    bool // a platform permission whose operations read or change one tenant
 	Support     bool // a tenant permission that a support action may carry
+	// Owner is "kernel" or the name of the module whose operations check the permission. It is not part
+	// of what an installation shows: the catalogue's JSON and the generated reference leave it out.
+	Owner string `json:"-"`
+	// Rank is the place of the permission in the catalogue, which is sorted by rank when it is first read.
+	// Ranks are unique; a module takes numbers that no other owner uses, or is added after the others.
+	Rank int `json:"-"`
+	// Roles names the built-in roles that hold the permission, besides the four that derive their
+	// permissions from scope and name (owner, tenant-admin, read-only, platform-admin).
+	Roles []string `json:"-"`
 }
 
-// The permissions of the catalogue.
+// The permissions of the kernel. Those of a module are declared by the module (Declare).
 const (
 	IdentityRead        = "identity:read"
 	TenantRead          = "tenant:read"
@@ -48,22 +60,6 @@ const (
 	VirtualKeyRead      = "virtual_key:read"
 	VirtualKeyWrite     = "virtual_key:write"
 	VirtualKeyRevoke    = "virtual_key:revoke"
-	ModelInvoke         = "model:invoke"
-
-	CredentialRead         = "credential:read"          //nolint:gosec // a permission name, not a credential
-	CredentialWrite        = "credential:write"         //nolint:gosec // a permission name, not a credential
-	CredentialRotate       = "credential:rotate"        //nolint:gosec // a permission name, not a credential
-	CredentialDelete       = "credential:delete"        //nolint:gosec // a permission name, not a credential
-	CredentialUse          = "credential:use"           //nolint:gosec // a permission name, not a credential
-	TenantCredentialRead   = "tenant_credential:read"   //nolint:gosec // a permission name, not a credential
-	TenantCredentialRevoke = "tenant_credential:revoke" //nolint:gosec // a permission name, not a credential
-
-	CatalogRead   = "catalog:read"
-	CatalogWrite  = "catalog:write"
-	CatalogPrice  = "catalog:price"
-	ModelRead     = "model:read"
-	ModelRestrict = "model:restrict"
-	UsageRead     = "usage:read"
 
 	TokenIssuerRead      = "token_issuer:read"   //nolint:gosec // a permission name, not a credential
 	TokenIssuerWrite     = "token_issuer:write"  //nolint:gosec // a permission name, not a credential
@@ -75,14 +71,8 @@ const (
 	PlatformIssuerWrite  = "platform_issuer:write"
 	PlatformIssuerDelete = "platform_issuer:delete"
 
-	LimitRead           = "limit:read"
-	LimitWrite          = "limit:write"
-	LimitDelete         = "limit:delete"
-	PlatformLimitRead   = "platform_limit:read"
-	PlatformLimitWrite  = "platform_limit:write"
-	PlatformLimitDelete = "platform_limit:delete"
-	AuditRead           = "audit:read"
-	PlatformAuditRead   = "platform_audit:read"
+	AuditRead         = "audit:read"
+	PlatformAuditRead = "platform_audit:read"
 
 	EventDestinationRead   = "event_destination:read"
 	EventDestinationWrite  = "event_destination:write"
@@ -90,98 +80,151 @@ const (
 	EventRead              = "event:read"
 	PlatformEventRead      = "platform_event:read"
 
-	PriceListRead   = "price_list:read"
-	PriceListWrite  = "price_list:write"
-	PriceListDelete = "price_list:delete"
-
 	UserRead    = "user:read"
 	UserWrite   = "user:write"
 	MemberRead  = "member:read"
 	MemberWrite = "member:write"
 	SessionSelf = "session:self"
 
-	RoleRead           = "role:read"
-	RoleWrite          = "role:write"
-	RoleDelete         = "role:delete"
-	SupportActionRead  = "support_action:read"
-	SupportActionEnd   = "support_action:end"
-	TenantSettingWrite = "tenant_setting:write"
-	TenantSupportOpen  = "tenant_support:open"
-	TenantSupportRead  = "tenant_support:read"
+	RoleRead          = "role:read"
+	RoleWrite         = "role:write"
+	RoleDelete        = "role:delete"
+	SupportActionRead = "support_action:read"
+	SupportActionEnd  = "support_action:end"
+	TenantSupportOpen = "tenant_support:open"
+	TenantSupportRead = "tenant_support:read"
 )
 
-var catalogue = []Permission{
-	{IdentityRead, ScopeSelf, "Reading one's own identity, roles and permissions", false, false},
-	{TenantRead, ScopePlatform, "Reading and listing tenants, with their time zone, their active currency and their deletion", false, false},
-	{TenantWrite, ScopePlatform, "Creating a tenant with its first administrator; changing its name and display name", false, false},
-	{TenantSuspend, ScopePlatform, "Suspending and reactivating a tenant", false, false},
-	{PlatformKeyRead, ScopePlatform, "Reading and listing platform keys (metadata)", false, false},
-	{PlatformKeyWrite, ScopePlatform, "Issuing a platform key", false, false},
-	{PlatformKeyRevoke, ScopePlatform, "Revoking a platform key", false, false},
-	{MetricsRead, ScopePlatform, "Reading the installation's metrics on the scrape endpoint", false, false},
-	{ServiceAccountRead, ScopeTenant, "Reading and listing service accounts and their roles", false, true},
-	{ServiceAccountWrite, ScopeTenant, "Creating, changing, disabling and enabling service accounts; assigning roles", false, true},
-	{VirtualKeyRead, ScopeTenant, "Reading and listing virtual keys (metadata)", false, true},
-	{VirtualKeyWrite, ScopeTenant, "Issuing a virtual key", false, true},
-	{VirtualKeyRevoke, ScopeTenant, "Revoking a virtual key", false, true},
-	{ModelInvoke, ScopeTenant, "Calling a model through the inference listener", false, false},
-	{CredentialRead, ScopeTenant, "Reading and listing provider credentials (metadata)", false, false},
-	{CredentialWrite, ScopeTenant, "Registering a credential; changing its label, description and expiry; disabling and enabling it; choosing the default", false, false},
-	{CredentialRotate, ScopeTenant, "Replacing the secret of a credential", false, false},
-	{CredentialDelete, ScopeTenant, "Revoking and deleting a credential", false, false},
-	{CredentialUse, ScopeTenant, "Having one's model calls authenticated to the provider with a credential of the tenant", false, false},
-	{TenantCredentialRead, ScopePlatform, "Reading and listing the credentials of a tenant (metadata)", true, false},
-	{TenantCredentialRevoke, ScopePlatform, "Disabling or revoking a credential of a tenant, with a reason", true, false},
-	{CatalogRead, ScopePlatform, "Reading providers, endpoints, models, model grants, price versions and price imports", false, false},
-	{CatalogWrite, ScopePlatform, "Creating, changing and deleting providers, endpoints and models; granting models to tenants and revoking grants", false, false},
-	{CatalogPrice, ScopePlatform, "Setting and removing price overrides; running a price import", false, false},
-	{ModelRead, ScopeTenant, "Listing the models available to the tenant, with the prices that apply to it; reading the tenant's model restriction", false, false},
-	{ModelRestrict, ScopeTenant, "Setting and clearing the tenant's model restriction", false, false},
-	{UsageRead, ScopeTenant, "Listing the tenant's usage records", false, false},
-	{TokenIssuerRead, ScopeTenant, "Reading and listing the tenant's trusted token issuers and the platform-level issuers that list the tenant", false, false},
-	{TokenIssuerWrite, ScopeTenant, "Registering a trusted token issuer; changing, disabling and enabling it", false, false},
-	{TokenIssuerDelete, ScopeTenant, "Deleting a trusted token issuer with its subject mappings", false, false},
-	{SubjectMappingRead, ScopeTenant, "Reading and listing subject mappings", false, false},
-	{SubjectMappingWrite, ScopeTenant, "Letting a token subject act as a service account, with all its roles", false, false},
-	{SubjectMappingDelete, ScopeTenant, "Deleting a subject mapping", false, false},
-	{PlatformIssuerRead, ScopePlatform, "Reading and listing platform-level token issuers and their tenant lists", false, false},
-	{PlatformIssuerWrite, ScopePlatform, "Registering and changing a platform-level token issuer; adding and removing tenants of its list", false, false},
-	{PlatformIssuerDelete, ScopePlatform, "Deleting a platform-level token issuer with its tenant list and subject mappings", false, false},
-	{LimitRead, ScopeTenant, "Reading and listing the tenant's limit rules, the platform ceilings that apply to it, its limit events and the tenant's time zone", false, false},
-	{LimitWrite, ScopeTenant, "Creating and changing a limit rule of the tenant", false, false},
-	{LimitDelete, ScopeTenant, "Deleting a limit rule of the tenant", false, false},
-	{PlatformLimitRead, ScopePlatform, "Reading and listing the ceilings the platform sets for tenants", false, false},
-	{PlatformLimitWrite, ScopePlatform, "Creating and changing the ceilings the platform sets for tenants", false, false},
-	{PlatformLimitDelete, ScopePlatform, "Deleting a ceiling the platform sets for tenants", false, false},
-	{PriceListRead, ScopeTenant, "Reading the tenant's price lists and their versions, and the tenant's active currency", false, false},
-	{PriceListWrite, ScopeTenant, "Adding a price version to one of the tenant's price lists", false, false},
-	{PriceListDelete, ScopeTenant, "Removing a price version of the tenant's lists that has not started", false, false},
-	{UserRead, ScopePlatform, "Reading and listing the users that the platform manages, with their platform roles", false, false},
-	{UserWrite, ScopePlatform, "Creating and changing such users; disabling and enabling them; resetting their password; unlocking them; ending their sessions; assigning platform roles", false, false},
-	{MemberRead, ScopeTenant, "Reading and listing the members of the tenant and their roles", false, true},
-	{MemberWrite, ScopeTenant, "Adding and removing members and setting their roles; creating local accounts that the tenant manages, and for those: disabling, enabling, resetting the password, unlocking, ending sessions", false, true},
-	{SessionSelf, ScopeSelf, "Signing out, changing one's own password, listing and ending one's own sessions", false, false},
-	{RoleRead, ScopeTenant, "Reading and listing the custom roles of the tenant", false, true},
-	{RoleWrite, ScopeTenant, "Defining and changing a custom role; deactivating and activating it", false, true},
-	{RoleDelete, ScopeTenant, "Deleting a custom role that nobody holds", false, true},
-	{SupportActionRead, ScopeTenant, "Reading the support actions that the platform opened in the tenant", false, true},
-	{SupportActionEnd, ScopeTenant, "Ending a support action of the platform in the tenant", false, false},
-	{TenantSettingWrite, ScopeTenant, "Setting the tenant's time zone, its active currency and the metadata keys it accepts", false, false},
-	{TenantSupportOpen, ScopePlatform, "Opening a support action in a tenant, with a reason, and closing support actions", true, false},
-	{TenantSupportRead, ScopePlatform, "Reading and listing the support actions of a tenant", true, false},
-	{AuditRead, ScopeTenant, "Reading the tenant's audit log, the head of its chain and its export", false, false},
-	{PlatformAuditRead, ScopePlatform, "Reading the platform's audit log, the head of its chain and its export", false, false},
-	{EventDestinationRead, ScopeTenant, "Reading and listing the tenant's event destinations, their delivery state and their dead letters", false, true},
-	{EventDestinationWrite, ScopeTenant, "Creating and changing an event destination; enabling and disabling it; rotating its signing secret; sending a test event; rewinding it and replaying its dead letters", false, false},
-	{EventDestinationDelete, ScopeTenant, "Deleting an event destination with its dead letters", false, false},
-	{EventRead, ScopeTenant, "Exporting the tenant's events (usage data)", false, false},
-	{PlatformEventRead, ScopePlatform, "Exporting the platform's events", false, false},
-	{TenantDelete, ScopePlatform, "Requesting and cancelling the deletion of a tenant, with a reason", false, false},
-	{KEKRead, ScopePlatform, "Reading the versions of the key-encryption key and their state", false, false},
+func init() {
+	Declare("kernel",
+		Permission{Name: IdentityRead, Description: "Reading one's own identity, roles and permissions", Scope: ScopeSelf, Rank: 10},
+		Permission{Name: TenantRead, Description: "Reading and listing tenants, with their time zone, their active currency and their deletion", Scope: ScopePlatform, Rank: 20, Roles: []string{RolePlatformAuditor}},
+		Permission{Name: TenantWrite, Description: "Creating a tenant with its first administrator; changing its name and display name", Scope: ScopePlatform, Rank: 30},
+		Permission{Name: TenantSuspend, Description: "Suspending and reactivating a tenant", Scope: ScopePlatform, Rank: 40},
+		Permission{Name: PlatformKeyRead, Description: "Reading and listing platform keys (metadata)", Scope: ScopePlatform, Rank: 50, Roles: []string{RolePlatformAuditor}},
+		Permission{Name: PlatformKeyWrite, Description: "Issuing a platform key", Scope: ScopePlatform, Rank: 60},
+		Permission{Name: PlatformKeyRevoke, Description: "Revoking a platform key", Scope: ScopePlatform, Rank: 70},
+		Permission{Name: MetricsRead, Description: "Reading the installation's metrics on the scrape endpoint", Scope: ScopePlatform, Rank: 80, Roles: []string{RolePlatformAuditor}},
+		Permission{Name: ServiceAccountRead, Description: "Reading and listing service accounts and their roles", Scope: ScopeTenant, Rank: 90, Support: true, Roles: []string{RoleAuditor, RoleDeveloper}},
+		Permission{Name: ServiceAccountWrite, Description: "Creating, changing, disabling and enabling service accounts; assigning roles", Scope: ScopeTenant, Rank: 100, Support: true},
+		Permission{Name: VirtualKeyRead, Description: "Reading and listing virtual keys (metadata)", Scope: ScopeTenant, Rank: 110, Support: true, Roles: []string{RoleAuditor, RoleDeveloper}},
+		Permission{Name: VirtualKeyWrite, Description: "Issuing a virtual key", Scope: ScopeTenant, Rank: 120, Support: true, Roles: []string{RoleDeveloper}},
+		Permission{Name: VirtualKeyRevoke, Description: "Revoking a virtual key", Scope: ScopeTenant, Rank: 130, Support: true, Roles: []string{RoleDeveloper}},
+		Permission{Name: TokenIssuerRead, Description: "Reading and listing the tenant's trusted token issuers and the platform-level issuers that list the tenant", Scope: ScopeTenant, Rank: 280, Roles: []string{RoleAuditor}},
+		Permission{Name: TokenIssuerWrite, Description: "Registering a trusted token issuer; changing, disabling and enabling it", Scope: ScopeTenant, Rank: 290},
+		Permission{Name: TokenIssuerDelete, Description: "Deleting a trusted token issuer with its subject mappings", Scope: ScopeTenant, Rank: 300},
+		Permission{Name: SubjectMappingRead, Description: "Reading and listing subject mappings", Scope: ScopeTenant, Rank: 310, Roles: []string{RoleAuditor}},
+		Permission{Name: SubjectMappingWrite, Description: "Letting a token subject act as a service account, with all its roles", Scope: ScopeTenant, Rank: 320},
+		Permission{Name: SubjectMappingDelete, Description: "Deleting a subject mapping", Scope: ScopeTenant, Rank: 330},
+		Permission{Name: PlatformIssuerRead, Description: "Reading and listing platform-level token issuers and their tenant lists", Scope: ScopePlatform, Rank: 340, Roles: []string{RolePlatformAuditor}},
+		Permission{Name: PlatformIssuerWrite, Description: "Registering and changing a platform-level token issuer; adding and removing tenants of its list", Scope: ScopePlatform, Rank: 350},
+		Permission{Name: PlatformIssuerDelete, Description: "Deleting a platform-level token issuer with its tenant list and subject mappings", Scope: ScopePlatform, Rank: 360},
+		Permission{Name: UserRead, Description: "Reading and listing the users that the platform manages, with their platform roles", Scope: ScopePlatform, Rank: 460, Roles: []string{RolePlatformAuditor}},
+		Permission{Name: UserWrite, Description: "Creating and changing such users; disabling and enabling them; resetting their password; unlocking them; ending their sessions; assigning platform roles", Scope: ScopePlatform, Rank: 470},
+		Permission{Name: MemberRead, Description: "Reading and listing the members of the tenant and their roles", Scope: ScopeTenant, Rank: 480, Support: true, Roles: []string{RoleAuditor}},
+		Permission{Name: MemberWrite, Description: "Adding and removing members and setting their roles; creating local accounts that the tenant manages, and for those: disabling, enabling, resetting the password, unlocking, ending sessions", Scope: ScopeTenant, Rank: 490, Support: true},
+		Permission{Name: SessionSelf, Description: "Signing out, changing one's own password, listing and ending one's own sessions", Scope: ScopeSelf, Rank: 500},
+		Permission{Name: RoleRead, Description: "Reading and listing the custom roles of the tenant", Scope: ScopeTenant, Rank: 510, Support: true, Roles: []string{RoleAuditor}},
+		Permission{Name: RoleWrite, Description: "Defining and changing a custom role; deactivating and activating it", Scope: ScopeTenant, Rank: 520, Support: true},
+		Permission{Name: RoleDelete, Description: "Deleting a custom role that nobody holds", Scope: ScopeTenant, Rank: 530, Support: true},
+		Permission{Name: SupportActionRead, Description: "Reading the support actions that the platform opened in the tenant", Scope: ScopeTenant, Rank: 540, Support: true, Roles: []string{RoleAuditor}},
+		Permission{Name: SupportActionEnd, Description: "Ending a support action of the platform in the tenant", Scope: ScopeTenant, Rank: 550},
+		Permission{Name: TenantSupportOpen, Description: "Opening a support action in a tenant, with a reason, and closing support actions", Scope: ScopePlatform, Rank: 570, InTenant: true},
+		Permission{Name: TenantSupportRead, Description: "Reading and listing the support actions of a tenant", Scope: ScopePlatform, Rank: 580, InTenant: true, Roles: []string{RolePlatformAuditor}},
+		Permission{Name: AuditRead, Description: "Reading the tenant's audit log, the head of its chain and its export", Scope: ScopeTenant, Rank: 590, Roles: []string{RoleAuditor}},
+		Permission{Name: PlatformAuditRead, Description: "Reading the platform's audit log, the head of its chain and its export", Scope: ScopePlatform, Rank: 600, Roles: []string{RolePlatformAuditor}},
+		Permission{Name: EventDestinationRead, Description: "Reading and listing the tenant's event destinations, their delivery state and their dead letters", Scope: ScopeTenant, Rank: 610, Support: true, Roles: []string{RoleAuditor}},
+		Permission{Name: EventDestinationWrite, Description: "Creating and changing an event destination; enabling and disabling it; rotating its signing secret; sending a test event; rewinding it and replaying its dead letters", Scope: ScopeTenant, Rank: 620},
+		Permission{Name: EventDestinationDelete, Description: "Deleting an event destination with its dead letters", Scope: ScopeTenant, Rank: 630},
+		Permission{Name: EventRead, Description: "Exporting the tenant's events (usage data)", Scope: ScopeTenant, Rank: 640, Roles: []string{RoleUsageViewer}},
+		Permission{Name: PlatformEventRead, Description: "Exporting the platform's events", Scope: ScopePlatform, Rank: 650, Roles: []string{RolePlatformAuditor}},
+		Permission{Name: TenantDelete, Description: "Requesting and cancelling the deletion of a tenant, with a reason", Scope: ScopePlatform, Rank: 660},
+		Permission{Name: KEKRead, Description: "Reading the versions of the key-encryption key and their state", Scope: ScopePlatform, Rank: 670, Roles: []string{RolePlatformAuditor}},
+	)
 }
 
-// Catalogue returns the permissions, in a fixed order.
-func Catalogue() []Permission { return append([]Permission(nil), catalogue...) }
+var (
+	declMu   sync.Mutex
+	declared []Permission
+	readDone bool // set by the first read of the catalogue; Declare refuses from then on
+)
+
+// roleScopes are the built-in roles with their scope. The four in derived hold their permissions by scope
+// and name, so a permission may not name them.
+var roleScopes = map[string]Scope{
+	RoleOwner:             ScopeTenant,
+	RoleTenantAdmin:       ScopeTenant,
+	RoleReadOnly:          ScopeTenant,
+	RolePlatformAdmin:     ScopePlatform,
+	RoleCredentialManager: ScopeTenant,
+	RoleUsageViewer:       ScopeTenant,
+	RoleAuditor:           ScopeTenant,
+	RoleDeveloper:         ScopeTenant,
+	RoleInference:         ScopeTenant,
+	RolePlatformAuditor:   ScopePlatform,
+}
+
+// derived are the roles that take their permissions from scope and name.
+var derived = []string{RoleOwner, RoleTenantAdmin, RoleReadOnly, RolePlatformAdmin}
+
+// Declare adds the permissions of an owner to the catalogue: "kernel" or the name of a module. It is
+// called from the init function of the package that defines them, and panics when the catalogue was
+// already read, a name or a rank is declared twice, a role is not a built-in role that holds
+// permissions by name, or a role's scope is not the permission's.
+func Declare(owner string, ps ...Permission) {
+	declMu.Lock()
+	defer declMu.Unlock()
+	if readDone {
+		panic("authz: Declare after the catalogue was already read")
+	}
+	if owner == "" {
+		panic("authz: Declare without an owner")
+	}
+	for _, p := range ps {
+		for _, q := range declared {
+			if q.Name == p.Name {
+				panic(fmt.Sprintf("authz: permission %q declared twice (%s and %s)", p.Name, q.Owner, owner))
+			}
+			if q.Rank == p.Rank {
+				panic(fmt.Sprintf("authz: rank %d declared twice (%s and %s)", p.Rank, q.Name, p.Name))
+			}
+		}
+		for _, r := range p.Roles {
+			scope, ok := roleScopes[r]
+			if !ok {
+				panic(fmt.Sprintf("authz: permission %q names %q, which is not a built-in role", p.Name, r))
+			}
+			if scope != p.Scope {
+				panic(fmt.Sprintf("authz: permission %q is of scope %s and role %q of scope %s", p.Name, p.Scope, r, scope))
+			}
+			if slices.Contains(derived, r) {
+				panic(fmt.Sprintf("authz: permission %q names the role %q, which derives its permissions", p.Name, r))
+			}
+		}
+		p.Owner = owner
+		p.Roles = slices.Clone(p.Roles)
+		declared = append(declared, p)
+	}
+}
+
+// catalogue is what was declared, sorted by rank; the first call closes Declare.
+var catalogue = sync.OnceValue(func() []Permission {
+	declMu.Lock()
+	defer declMu.Unlock()
+	readDone = true
+	out := slices.Clone(declared)
+	slices.SortFunc(out, func(a, b Permission) int { return cmp.Compare(a.Rank, b.Rank) })
+	return out
+})
+
+// Catalogue returns the permissions, in the order of their ranks.
+func Catalogue() []Permission {
+	out := slices.Clone(catalogue())
+	for i := range out {
+		out[i].Roles = slices.Clone(out[i].Roles)
+	}
+	return out
+}
 
 // Lookup returns the permission with the given name.
 func Lookup(name string) (Permission, bool) {
@@ -191,8 +234,8 @@ func Lookup(name string) (Permission, bool) {
 
 // byName indexes the catalogue by name, built once.
 var byName = sync.OnceValue(func() map[string]Permission {
-	m := make(map[string]Permission, len(catalogue))
-	for _, p := range catalogue {
+	m := make(map[string]Permission, len(catalogue()))
+	for _, p := range catalogue() {
 		m[p.Name] = p
 	}
 	return m

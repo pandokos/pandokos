@@ -22,9 +22,13 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/admin"
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/authn"
+	"github.com/pandokos/pandokos/internal/kernel/outbox"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/events"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/gwadmin"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/limits"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing/genaiprices"
 	"github.com/pandokos/pandokos/internal/telemetry"
 	"github.com/pandokos/pandokos/test/dbtest"
@@ -110,21 +114,45 @@ func NewWithServer(tb testing.TB, d *dbtest.Database, configure func(*http.Serve
 		tb.Fatal(err)
 	}
 	a.KeyProvider = vaulttest.ProviderFor(tb, d)
-	if a.Sealer, err = vault.NewSealer(a.KeyProvider); err != nil {
+	domain, err := vault.NewDomain("llm-gateway", "provider-credentials")
+	if err != nil {
 		tb.Fatal(err)
 	}
-	o := admin.Options{Logger: logger, DB: a.Admin, Authenticator: auth, Sealer: a.Sealer, Snapshot: genaiprices.Snapshot()}
-	o.Limits.Ledger = limits.NewLedger(a.Admin)
+	if a.Sealer, err = vault.NewSealer(a.KeyProvider, domain); err != nil {
+		tb.Fatal(err)
+	}
+	kernelDomain, err := vault.NewDomain("kernel", "webhook-secret")
+	if err != nil {
+		tb.Fatal(err)
+	}
+	kernelSealer, err := vault.NewSealer(a.KeyProvider, kernelDomain)
+	if err != nil {
+		tb.Fatal(err)
+	}
 	zones, err := limits.NewZones(time.UTC)
 	if err != nil {
 		tb.Fatal(err)
 	}
-	o.Limits.Zones = zones
+	// The composition of cmd/pandokos: the kit, the kernel's options, and the gateway's part, all built before
+	// the mutate functions run (a test that changes the kit or the gateway does it through WithBase and
+	// WithGateway, and the handler is composed again from what they left).
+	st := &build{
+		base: admin.BaseOptions{Logger: logger, DB: a.Admin, Zones: gwadmin.Zones(zones), PriceDetailRead: perm.PriceListRead},
+		gw:   gwadmin.Options{Sealer: a.Sealer, Snapshot: genaiprices.Snapshot(), Zones: zones, Ledger: limits.NewLedger(a.Admin)},
+	}
+	o := admin.Options{Authenticator: auth, Sealer: kernelSealer}
+	o.Events.Types = outbox.Types(events.Types())
 	// The defaults of the installation (sprint 4.3): support actions on, one hour by default; a test
 	// of the switch changes them in its mutate function.
 	o.Support.Enabled, o.Support.MaxDuration = true, time.Hour
+	st.compose(tb, &o)
+	states.Store(&o, st)
+	defer states.Delete(&o)
 	for _, m := range mutate {
 		m(&o)
+	}
+	if st.dirty {
+		st.compose(tb, &o)
 	}
 	h, err := admin.New(o)
 	if err != nil {
@@ -423,3 +451,70 @@ func (a *API) SnapshotTenant(tb testing.TB, tenantID string) string {
 }
 
 func pgxIdent(name string) string { return `"` + strings.ReplaceAll(name, `"`, `""`) + `"` }
+
+// build is what NewWithServer composes the handler from: the kit's options and the gateway's. A mutate
+// function reaches it through WithBase and WithGateway.
+type build struct {
+	base  admin.BaseOptions
+	gw    gwadmin.Options
+	dirty bool
+}
+
+// states maps the options a mutate function receives to the build they belong to.
+var states sync.Map // *admin.Options -> *build
+
+// compose builds the kit and the gateway's part from b and sets them in o: Base, and the part of llm-gateway
+// in o.Parts (after the parts o already holds from other owners).
+func (b *build) compose(tb testing.TB, o *admin.Options) {
+	tb.Helper()
+	base, err := admin.NewBase(b.base)
+	if err != nil {
+		tb.Fatal(err)
+	}
+	gw := b.gw
+	gw.Base = base
+	h, err := gwadmin.New(gw)
+	if err != nil {
+		tb.Fatal(err)
+	}
+	var parts []admin.Part
+	for _, p := range o.Parts {
+		if p.Owner != gwadmin.Owner {
+			parts = append(parts, p)
+		}
+	}
+	o.Base, o.Parts = base, append(parts, h.Part())
+	b.dirty = false
+}
+
+func buildOf(o *admin.Options) *build {
+	st, ok := states.Load(o)
+	if !ok {
+		panic("apitest: WithBase and WithGateway work inside the options of apitest.New and its variants")
+	}
+	return st.(*build)
+}
+
+// WithBase returns a mutate function that changes the options of the kit (the clock, the pin, the pool, the
+// logger); the handler is composed again from them.
+func WithBase(f func(*admin.BaseOptions)) func(*admin.Options) {
+	return func(o *admin.Options) {
+		st := buildOf(o)
+		f(&st.base)
+		st.dirty = true
+	}
+}
+
+// WithGateway returns a mutate function that changes the options of the gateway's handlers (the validator,
+// the price refresh, the unknown-price policy).
+func WithGateway(f func(*gwadmin.Options)) func(*admin.Options) {
+	return func(o *admin.Options) {
+		st := buildOf(o)
+		f(&st.gw)
+		st.dirty = true
+	}
+}
+
+// BaseOptionsOf returns a copy of the options the kit of o was built from, for a test that builds the
+// handler again with a kit of its own (a logger it reads). It works inside a mutate function.
+func BaseOptionsOf(o *admin.Options) admin.BaseOptions { return buildOf(o).base }

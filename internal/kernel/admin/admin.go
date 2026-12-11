@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"net/netip"
 	"regexp"
@@ -31,9 +30,6 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
-	"github.com/pandokos/pandokos/internal/modules/llmgateway/catalog"
-	"github.com/pandokos/pandokos/internal/modules/llmgateway/credentials"
-	"github.com/pandokos/pandokos/internal/modules/llmgateway/limits"
 	"github.com/pandokos/pandokos/internal/requestid"
 )
 
@@ -41,24 +37,17 @@ const maxBodyBytes = 1048576
 
 // Options configure the handler.
 type Options struct {
-	Logger        *slog.Logger         // required
-	DB            *store.DB            // required: the admin pool
+	// Base is the kit the handlers share: the logger, the admin pool, the clock, the pin of a silo cell, the
+	// default currency and the zones (required). The parts of the modules are built over the same Base.
+	Base *Base
+	// Parts are the administration parts of the modules, in the order of the list of modules: the routes
+	// of their operations and their hooks. Every operation of the document must have a route in the kernel's
+	// or in one part: admin.New refuses to start otherwise.
+	Parts         []Part
 	Authenticator *authn.Authenticator // required: the admin authenticator
-	Now           func() time.Time     // time.Now when nil
-	// Sealer seals the secrets of credentials and creates the data keys of tenants (required).
+	// Sealer seals the secrets of the kernel's own domain (the webhook secrets of event destinations) and
+	// creates the data keys of tenants (required).
 	Sealer *vault.Sealer
-	// Validator presents a credential to its provider for `validate: true`; nil refuses
-	// `validate`.
-	Validator credentials.Validator
-	// Snapshot is the embedded price dataset (genaiprices.Snapshot), the source of an import with
-	// source embedded (required).
-	Snapshot []byte
-	// Refresh configures the download of the price dataset; an import with source remote is
-	// refused unless Refresh.Enabled.
-	Refresh RefreshOptions
-	// DefaultCurrency is pricing.default_currency: the active currency of a tenant that chose
-	// none; USD when empty.
-	DefaultCurrency string
 	// Sessions, Accounts, OIDC and Idempotency are the services of sprint 4.2; Origin and Auth
 	// are the settings of section 5.15 that the handlers read. OIDC is nil when the identity
 	// provider is off. Part B declares them; step C3 reads them.
@@ -71,12 +60,6 @@ type Options struct {
 	// TenantDeletionGrace is tenant_deletion.grace_period: the time between a request for the
 	// deletion of a tenant and its start; 168 hours when nil.
 	TenantDeletionGrace *time.Duration
-	// Pin is the tenant a silo cell serves; the zero value is a pool cell (sprint 8.3, section 5.1): the
-	// routes of another tenant answer 404 and createTenant 409 cell_pinned.
-	Pin tenant.Pin
-	// OnPinRefusal, when set, is called with the guard ("admin" for a route of another tenant, "create" for
-	// createTenant) each time the pin refuses a request.
-	OnPinRefusal func(guard string)
 	// Support is the configuration of support actions (sprint 4.3): support.enabled and
 	// support.max_duration.
 	Support struct {
@@ -89,18 +72,9 @@ type Options struct {
 	Events struct {
 		Source       string
 		PrivateHosts []string
-	}
-	// Limits are the settings of the capability check: limits.on_unknown_price ("refuse", the
-	// default, or "allow") and the zones that give the calendar of each tenant.
-	Limits struct {
-		OnUnknownPrice string
-		// Zones gives the calendar of each tenant's zone: it validates a time zone, computes the
-		// instant of a change and gives the capability check the periods of the tenant. Required.
-		Zones *limits.Zones
-		// Ledger reads the usage of the current periods for the capability check; cmd/pandokos
-		// builds it (T-R43) over the admin role's pool, which holds SELECT on usage_record, in
-		// every topology. Required.
-		Ledger limits.Ledger
+		// Types are the event types a destination can subscribe to: the types the modules declare
+		// (outbox.Types of their event types); with none, a destination can subscribe to nothing.
+		Types []string
 	}
 }
 
@@ -122,34 +96,11 @@ type AuthOptions struct {
 	AutoProvision   bool        // auth.oidc.auto_provision
 }
 
-// RefreshOptions say whether and from where the price dataset may be downloaded.
-type RefreshOptions struct {
-	Enabled bool
-	// URL is the only address that is ever downloaded; a request never names one.
-	URL string
-	// Fetch downloads url. It returns a *catalog.FetchError for a failure; any other error is
-	// treated as an unreachable source. It runs before, never inside, a transaction.
-	Fetch func(ctx context.Context, url string) ([]byte, error)
-}
-
 type server struct {
-	stats     adminCounters
-	log       *slog.Logger
-	db        *store.DB
-	auth      *authn.Authenticator
-	now       func() time.Time
-	limiter   *failureLimiter
-	sealer    *vault.Sealer
-	validator credentials.Validator
-	snapshot  []byte
-	refresh   RefreshOptions
-	// defaultCurrency is Options.DefaultCurrency, USD when that is empty.
-	defaultCurrency string
-	limits          struct {
-		OnUnknownPrice string
-		Zones          *limits.Zones
-		Ledger         limits.Ledger
-	}
+	*Base
+	auth    *authn.Authenticator
+	limiter *failureLimiter
+	sealer  *vault.Sealer
 	// The services and settings of sprint 4.2; each may be nil or zero when the listener has no
 	// sign-in (a session is then never accepted).
 	sessions    *session.Store
@@ -158,9 +109,6 @@ type server struct {
 	idempotency *idem.Store
 	origin      OriginOptions
 	authOpts    AuthOptions
-	// pin and onPinRefusal are Options.Pin and Options.OnPinRefusal.
-	pin          tenant.Pin
-	onPinRefusal func(guard string)
 
 	// deletionGrace is Options.TenantDeletionGrace.
 	deletionGrace time.Duration
@@ -168,12 +116,15 @@ type server struct {
 	events struct {
 		source       string
 		privateHosts []string
+		types        []string
 	}
 	// support is Options.Support.
 	support struct {
 		enabled     bool
 		maxDuration time.Duration
 	}
+	// hooks are the hooks of the parts, in the order of the list.
+	hooks []Hooks
 }
 
 // reqState is the state of one request, shared by the outer handler and the hooks.
@@ -224,41 +175,34 @@ func stateOf(ctx context.Context) *reqState {
 // inside the handler that sets the request ID and writes the log line.
 func New(o Options) (*Handler, error) {
 	switch {
-	case o.Logger == nil:
-		return nil, errors.New("admin: Logger is required")
-	case o.DB == nil:
-		return nil, errors.New("admin: DB is required")
+	case o.Base == nil:
+		return nil, errors.New("admin: Base is required")
 	case o.Authenticator == nil:
 		return nil, errors.New("admin: Authenticator is required")
 	case o.Sealer == nil:
 		return nil, errors.New("admin: Sealer is required")
-	case len(o.Snapshot) == 0:
-		return nil, errors.New("admin: Snapshot is required")
-	case o.Refresh.Enabled && (o.Refresh.URL == "" || o.Refresh.Fetch == nil):
-		return nil, errors.New("admin: Refresh needs a URL and a Fetch function when enabled")
 	}
 	if err := checkGroupRules(o); err != nil {
 		return nil, err
 	}
-	s := &server{log: o.Logger, db: o.DB, auth: o.Authenticator, now: o.Now, sealer: o.Sealer, validator: o.Validator,
-		snapshot: o.Snapshot, refresh: o.Refresh,
+	s := &server{Base: o.Base, auth: o.Authenticator, sealer: o.Sealer,
 		sessions: o.Sessions, accounts: o.Accounts, oidc: o.OIDC, idempotency: o.Idempotency, origin: o.Origin, authOpts: o.Auth}
-	s.limits.OnUnknownPrice, s.limits.Ledger = o.Limits.OnUnknownPrice, o.Limits.Ledger
-	s.limits.Zones = o.Limits.Zones
 	s.support.enabled, s.support.maxDuration = o.Support.Enabled, o.Support.MaxDuration
 	s.events.source, s.events.privateHosts = o.Events.Source, slices.Clone(o.Events.PrivateHosts)
-	if s.defaultCurrency = o.DefaultCurrency; s.defaultCurrency == "" {
-		s.defaultCurrency = "USD"
-	}
-	if s.now == nil {
-		s.now = time.Now
-	}
+	s.events.types = slices.Clone(o.Events.Types)
 	if s.deletionGrace = defaultDeletionGrace; o.TenantDeletionGrace != nil {
 		s.deletionGrace = *o.TenantDeletionGrace
 	}
-	s.pin, s.onPinRefusal = o.Pin, o.OnPinRefusal
 	s.limiter = newFailureLimiter(s.now)
-	api := adminapi.NewHandler(s, adminapi.Hooks{Before: s.before, Error: s.fail, MaxBodyBytes: maxBodyBytes})
+	routes := []adminapi.Routes{adminapi.KernelRoutes(s)}
+	for _, p := range o.Parts {
+		routes = append(routes, p.Routes)
+		s.hooks = append(s.hooks, p.Hooks)
+	}
+	api, err := newRouter(adminapi.Hooks{Before: s.before, Error: s.fail, MaxBodyBytes: maxBodyBytes}, routes)
+	if err != nil {
+		return nil, err
+	}
 	return &Handler{s: s, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		st := &reqState{id: requestid.New(), operation: "unmatched"}
 		if op, _ := adminapi.Match(r.Method, r.URL.Path); op != nil {
@@ -291,6 +235,18 @@ func New(o Options) (*Handler, error) {
 		}()
 		api.ServeHTTP(rec, r.WithContext(context.WithValue(r.Context(), stateKey{}, st)))
 	})}, nil
+}
+
+// newRouter composes the routes of the kernel and of the parts into the one router of the document. The API
+// is one document and a binary serves all of it: NewRouter panics when an operation has no route or two, and
+// the panic is the error that stops the start.
+func newRouter(h adminapi.Hooks, routes []adminapi.Routes) (api http.Handler, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			api, err = nil, fmt.Errorf("admin: the parts do not serve the document: %v", r)
+		}
+	}()
+	return adminapi.NewRouter(h, routes...), nil
 }
 
 func logMethod(m string) string {
@@ -414,7 +370,7 @@ func (s *server) beforeKey(ctx context.Context, r *http.Request, op *adminapi.Op
 		return ctx, err
 	}
 	if s.pinnedAway(params) {
-		return ctx, errNotFound
+		return ctx, ErrNotFound
 	}
 	if perm, ok := authz.Lookup(op.Permission); ok && perm.Scope == authz.ScopeTenant && p.Kind == authz.KindPlatform {
 		// The one place where a platform key has nothing to do in a tenant: unless it has an open
@@ -468,7 +424,7 @@ func (s *server) decide(ctx context.Context, p authz.Principal, op *adminapi.Ope
 			return ctx, errCellPinned
 		}
 	case authz.DenyNotFound:
-		return ctx, errNotFound
+		return ctx, ErrNotFound
 	case authz.DenyTenantState:
 		return ctx, errTenantState
 	default:
@@ -508,7 +464,7 @@ func (s *server) beforeSession(ctx context.Context, r *http.Request, op *adminap
 		return ctx, errMustChange
 	}
 	if s.pinnedAway(params) {
-		return ctx, errNotFound
+		return ctx, ErrNotFound
 	}
 	p := authz.Principal{Kind: authz.KindUser, ID: user.ID, Name: user.Username, SessionID: sess.ID, MustChangePassword: user.MustChange}
 	if p.Name == "" {
@@ -518,10 +474,10 @@ func (s *server) beforeSession(ctx context.Context, r *http.Request, op *adminap
 	if known && perm.Scope == authz.ScopeTenant {
 		tid, perr := tenant.ParseID(params["tenant"])
 		if perr != nil {
-			return ctx, errNotFound
+			return ctx, ErrNotFound
 		}
 		mp, err := s.memberPrincipal(ctx, user, sess, tid)
-		if errors.Is(err, errNotFound) {
+		if errors.Is(err, ErrNotFound) {
 			// Not a member: the platform user's support action in this tenant, if it has one.
 			base := p
 			base.Roles = user.PlatformRoles
@@ -612,7 +568,6 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, _ *adminapi.Operat
 	var re *adminapi.RequestError
 	var ie *invalidError
 	var st2 *stateError
-	var fe *catalog.FetchError
 	var rt *retryError
 	var refusal *account.Refusal
 	var pe *account.PolicyError
@@ -670,21 +625,12 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, _ *adminapi.Operat
 		code = adminapi.ProblemCodeRoleInUse
 	case errors.Is(err, errCellPinned):
 		code = adminapi.ProblemCodeCellPinned
-	case errors.Is(err, errNotFound):
+	case errors.Is(err, ErrNotFound):
 		code = adminapi.ProblemCodeNotFound
-	case errors.Is(err, errConflict):
+	case errors.Is(err, ErrConflict):
 		code = adminapi.ProblemCodeConflict
-	case errors.Is(err, errInvalidState):
+	case errors.Is(err, ErrInvalidState):
 		code = adminapi.ProblemCodeInvalidState
-	case errors.Is(err, errCredentialRejected):
-		code = adminapi.ProblemCodeCredentialRejected
-	case errors.Is(err, errValidationUnavailable):
-		code = adminapi.ProblemCodeValidationUnavailable
-	case errors.As(err, &fe):
-		// Nothing of the failure but its class reaches the log: the cause can carry addresses.
-		code = adminapi.ProblemCodePriceSourceUnavailable
-	case errors.Is(err, catalog.ErrDatasetInvalid):
-		code = adminapi.ProblemCodePriceDatasetInvalid
 	case errors.Is(err, vault.ErrUnavailable):
 		// A key-encryption key version that is not available, or a data key that does not
 		// unwrap. Nothing of the error is logged but its class and identifiers: provider errors
@@ -797,7 +743,7 @@ func checkGroupRules(o Options) error {
 	defer cancel()
 	var rows []queries.TenantIDsByNameRow
 	var existing []queries.PandokosTenant
-	err := o.DB.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
+	err := o.Base.db.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
 		var err error
 		if rows, err = queries.New(tx).TenantIDsByName(ctx, names); err != nil {
 			return err
@@ -838,19 +784,19 @@ func checkGroupRules(o Options) error {
 		if err != nil {
 			return fmt.Errorf("admin: group rules: %w", err)
 		}
-		have, err := customRolesOf(ctx, o.DB, tid, customOf[r.Tenant])
+		have, err := customRolesOf(ctx, o.Base.db, tid, customOf[r.Tenant])
 		if err != nil {
 			return fmt.Errorf("admin: group rules: custom roles cannot be read: %w", err)
 		}
 		if _, ok := have[r.Role]; !ok {
-			ruleSkipped(o.Logger, i+1, "")
+			ruleSkipped(o.Base.log, i+1, "")
 		}
 	}
 	return nil
 }
 
 // memberPrincipal builds the principal of a user that is a member of the tenant: its roles and the
-// permissions of its active custom roles, read in the tenant's session. errNotFound: the user is
+// permissions of its active custom roles, read in the tenant's session. ErrNotFound: the user is
 // not a member. No other code builds a member's principal.
 func (s *server) memberPrincipal(ctx context.Context, u account.User, sess session.Session, tid tenant.ID) (authz.Principal, error) {
 	var row queries.GetMemberPrincipalRow
@@ -860,7 +806,7 @@ func (s *server) memberPrincipal(ctx context.Context, u account.User, sess sessi
 		return err
 	})
 	if errors.Is(err, store.ErrNoRows) {
-		return authz.Principal{}, errNotFound
+		return authz.Principal{}, ErrNotFound
 	}
 	if err != nil {
 		return authz.Principal{}, err

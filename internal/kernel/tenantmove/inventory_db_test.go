@@ -85,11 +85,11 @@ func scoped(t *testing.T, d *dbtest.Database) (scoped, all []string) {
 func TestInventoryCoversSchema(t *testing.T) {
 	d := dbtest.NewMigrated(t)
 	id := d.PopulatedTenant(t)
-	if len(tenantmove.Inventory) == 0 {
+	if len(tenantmove.Inventory(moveParts())) == 0 {
 		t.Fatal("the inventory is empty")
 	}
 	byName := map[string]tenantmove.Table{}
-	for _, tb := range tenantmove.Inventory {
+	for _, tb := range tenantmove.Inventory(moveParts()) {
 		if _, dup := byName[tb.Name]; dup {
 			t.Errorf("table %s is in the inventory twice", tb.Name)
 		}
@@ -120,7 +120,7 @@ func TestInventoryCoversSchema(t *testing.T) {
 			t.Errorf("table %s must be excluded: %+v", n, tb)
 		}
 	}
-	for _, tb := range tenantmove.Inventory {
+	for _, tb := range tenantmove.Inventory(moveParts()) {
 		moves := tb.Class == tenantmove.ClassRecord || tb.Class == tenantmove.ClassState || tb.Class == tenantmove.ClassDependency
 		if moves && (tb.Export == "" || tb.Import == "") {
 			t.Errorf("table %s moves and has no export or import statement", tb.Name)
@@ -140,7 +140,7 @@ func TestInventoryCoversSchema(t *testing.T) {
 	}
 	// The fixture holds a row of the tenant in every table that moves: the count statement says how many.
 	ctx := context.Background()
-	for _, tb := range tenantmove.Inventory {
+	for _, tb := range tenantmove.Inventory(moveParts()) {
 		if tb.Class == tenantmove.ClassRebuilt || tb.Class == tenantmove.ClassExcluded || tb.Count == "" {
 			continue
 		}

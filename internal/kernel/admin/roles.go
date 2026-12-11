@@ -33,7 +33,7 @@ func (s *server) ListBuiltinRoles(_ context.Context, _ adminapi.ListBuiltinRoles
 	out := &adminapi.BuiltinRoleList{Items: []adminapi.BuiltinRole{}}
 	for _, r := range authz.Roles() {
 		out.Items = append(out.Items, adminapi.BuiltinRole{
-			Name: r.Name, Scope: adminapi.PermissionScope(r.Scope), Members: r.Members, Description: r.Description, Permissions: nonNil(r.Permissions),
+			Name: r.Name, Scope: adminapi.PermissionScope(r.Scope), Members: r.Members, Description: r.Description, Permissions: NonNil(r.Permissions),
 		})
 	}
 	return out, nil
@@ -42,7 +42,7 @@ func (s *server) ListBuiltinRoles(_ context.Context, _ adminapi.ListBuiltinRoles
 // roleOut is the API form of a custom role; assignments is nil in a list.
 func roleOut(id, tenantID, name, description string, permissions []string, state string, createdAt, updatedAt time.Time, a *adminapi.RoleAssignments) adminapi.Role {
 	return adminapi.Role{
-		ID: id, TenantID: tenantID, Name: name, Description: description, Permissions: nonNil(permissions), State: adminapi.RoleState(state),
+		ID: id, TenantID: tenantID, Name: name, Description: description, Permissions: NonNil(permissions), State: adminapi.RoleState(state),
 		Assignments: a, CreatedAt: createdAt.UTC(), UpdatedAt: updatedAt.UTC(),
 	}
 }
@@ -55,7 +55,7 @@ func roleOfGet(r queries.GetTenantRoleRow) adminapi.Role {
 // checkReasonText refuses a reason that is only white space.
 func checkReasonText(reason string) error {
 	if strings.TrimSpace(reason) == "" {
-		return invalid("reason", "must not be only white space")
+		return Invalid("reason", "must not be only white space")
 	}
 	return nil
 }
@@ -67,15 +67,15 @@ func mapRoleConstraint(err error) error {
 	}
 	switch {
 	case kind == "unique" && name == "tenant_role_name_key":
-		return errConflict
+		return ErrConflict
 	case kind == "foreign_key" && name == "tenant_role_in_use":
 		return errRoleInUse
 	case kind == "check" && (name == "tenant_role_name_format" || name == "tenant_role_name_not_builtin"):
-		return invalid("name", "is not a name that a custom role may have")
+		return Invalid("name", "is not a name that a custom role may have")
 	case kind == "check" && name == "tenant_role_description_format":
-		return invalid("description", "must have at most 500 characters and no control character")
+		return Invalid("description", "must have at most 500 characters and no control character")
 	case kind == "check" && name == "tenant_role_permissions_format":
-		return invalid("permissions", "must name 1 to 64 distinct tenant permissions")
+		return Invalid("permissions", "must name 1 to 64 distinct tenant permissions")
 	}
 	return err
 }
@@ -92,13 +92,13 @@ func reservedRoleName(name string) bool {
 
 // roleEvent is an audit event about a custom role.
 func roleEvent(ctx context.Context, action, id, reason string, detail map[string]any) audit.Event {
-	return audit.Event{Actor: audit.ActorOf(principalOf(ctx)), Action: action, ResourceType: "role", ResourceID: id,
+	return audit.Event{Actor: audit.ActorOf(PrincipalOf(ctx)), Action: action, ResourceType: "role", ResourceID: id,
 		Outcome: "success", RequestID: stateOf(ctx).id, Reason: reason, Detail: detail}
 }
 
 // ListRoles lists the custom roles of a tenant.
 func (s *server) ListRoles(ctx context.Context, in adminapi.ListRolesInput) (*adminapi.RoleList, error) {
-	tid, err := tenantID(in.Tenant)
+	tid, err := TenantID(in.Tenant)
 	if err != nil {
 		return nil, err
 	}
@@ -106,16 +106,16 @@ func (s *server) ListRoles(ctx context.Context, in adminapi.ListRolesInput) (*ad
 	if sortBy == "" {
 		sortBy = "created_at"
 	}
-	after, name, id, err := decodeCursor(in.Cursor, sortBy)
+	after, name, id, err := DecodeCursor(in.Cursor, sortBy)
 	if err != nil {
 		return nil, err
 	}
-	limit, ask := limitOf(in.Limit)
+	limit, ask := LimitOf(in.Limit)
 	var rows []queries.ListTenantRolesRow
 	err = s.db.WithTenant(ctx, tid, func(ctx context.Context, tx store.Tx) error {
 		var err error
 		rows, err = queries.New(tx).ListTenantRoles(ctx, queries.ListTenantRolesParams{
-			State: string(in.State), After: after, Sort: sortBy, AfterID: afterID(after, id), AfterName: name, PageSize: ask,
+			State: string(in.State), After: after, Sort: sortBy, AfterID: AfterID(after, id), AfterName: name, PageSize: ask,
 		})
 		return err
 	})
@@ -126,7 +126,7 @@ func (s *server) ListRoles(ctx context.Context, in adminapi.ListRolesInput) (*ad
 	for i, r := range rows {
 		if i == limit {
 			last := rows[limit-1]
-			out.NextCursor = encodeCursor(sortBy, last.Name, last.ID)
+			out.NextCursor = EncodeCursor(sortBy, last.Name, last.ID)
 			break
 		}
 		out.Items = append(out.Items, roleOut(r.ID, r.TenantID, r.Name, r.Description, r.Permissions, r.State, r.CreatedAt, r.UpdatedAt, nil))
@@ -136,19 +136,19 @@ func (s *server) ListRoles(ctx context.Context, in adminapi.ListRolesInput) (*ad
 
 // CreateRole defines a custom role.
 func (s *server) CreateRole(ctx context.Context, in adminapi.CreateRoleInput) (*adminapi.Role, error) {
-	tid, err := tenantID(in.Tenant)
+	tid, err := TenantID(in.Tenant)
 	if err != nil {
 		return nil, err
 	}
 	b := in.Body
 	perms, offender := authz.CheckCustom(b.Permissions)
 	if offender != "" {
-		return nil, invalid("permissions", "names a permission that is not a tenant permission: "+offender)
+		return nil, Invalid("permissions", "names a permission that is not a tenant permission: "+offender)
 	}
 	if reservedRoleName(b.Name) {
-		return nil, invalid("name", "is the name of a built-in role or starts with a prefix that is kept for roles of the product")
+		return nil, Invalid("name", "is the name of a built-in role or starts with a prefix that is kept for roles of the product")
 	}
-	p := principalOf(ctx)
+	p := PrincipalOf(ctx)
 	var out adminapi.Role
 	err = s.db.WithTenant(ctx, tid, func(ctx context.Context, tx store.Tx) error {
 		q := queries.New(tx)
@@ -160,7 +160,7 @@ func (s *server) CreateRole(ctx context.Context, in adminapi.CreateRoleInput) (*
 			return err
 		}
 		if n >= maxCustomRoles {
-			return errConflict
+			return ErrConflict
 		}
 		row, err := q.CreateTenantRole(ctx, queries.CreateTenantRoleParams{TenantID: tid.String(), Name: b.Name, Description: b.Description, Permissions: perms})
 		if err != nil {
@@ -178,7 +178,7 @@ func (s *server) CreateRole(ctx context.Context, in adminapi.CreateRoleInput) (*
 
 // GetRole reads a custom role with the number of its holders.
 func (s *server) GetRole(ctx context.Context, in adminapi.GetRoleInput) (*adminapi.Role, error) {
-	tid, err := tenantID(in.Tenant)
+	tid, err := TenantID(in.Tenant)
 	if err != nil {
 		return nil, err
 	}
@@ -188,8 +188,8 @@ func (s *server) GetRole(ctx context.Context, in adminapi.GetRoleInput) (*admina
 		row, err = queries.New(tx).GetTenantRole(ctx, in.Role)
 		return err
 	})
-	if isNoRowsErr(err) {
-		return nil, errNotFound
+	if IsNoRowsErr(err) {
+		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, err
@@ -200,19 +200,19 @@ func (s *server) GetRole(ctx context.Context, in adminapi.GetRoleInput) (*admina
 
 // UpdateRole changes the description and the permissions of a custom role.
 func (s *server) UpdateRole(ctx context.Context, in adminapi.UpdateRoleInput) (*adminapi.Role, error) {
-	tid, err := tenantID(in.Tenant)
+	tid, err := TenantID(in.Tenant)
 	if err != nil {
 		return nil, err
 	}
 	b := in.Body
 	if !b.Description.Set && !b.Permissions.Set {
-		return nil, invalid("body", "must change at least one of description and permissions")
+		return nil, Invalid("body", "must change at least one of description and permissions")
 	}
 	var perms []string
 	if b.Permissions.Set {
 		var offender string
 		if perms, offender = authz.CheckCustom(b.Permissions.Value); offender != "" {
-			return nil, invalid("permissions", "names a permission that is not a tenant permission: "+offender)
+			return nil, Invalid("permissions", "names a permission that is not a tenant permission: "+offender)
 		}
 	}
 	if b.Reason.Set {
@@ -220,13 +220,13 @@ func (s *server) UpdateRole(ctx context.Context, in adminapi.UpdateRoleInput) (*
 			return nil, err
 		}
 	}
-	p := principalOf(ctx)
+	p := PrincipalOf(ctx)
 	var out adminapi.Role
 	err = s.db.WithTenant(ctx, tid, func(ctx context.Context, tx store.Tx) error {
 		q := queries.New(tx)
 		cur, err := q.LockTenantRole(ctx, in.Role)
-		if isNoRowsErr(err) {
-			return errNotFound
+		if IsNoRowsErr(err) {
+			return ErrNotFound
 		}
 		if err != nil {
 			return err
@@ -243,11 +243,11 @@ func (s *server) UpdateRole(ctx context.Context, in adminapi.UpdateRoleInput) (*
 		detail := map[string]any{}
 		if b.Description.Set && b.Description.Value != cur.Description {
 			par.Description = b.Description.Value
-			detail["description"] = change(cur.Description, b.Description.Value)
+			detail["description"] = Change(cur.Description, b.Description.Value)
 		}
-		if b.Permissions.Set && !sameStrings(perms, cur.Permissions) {
+		if b.Permissions.Set && !SameStrings(perms, cur.Permissions) {
 			par.Permissions = perms
-			detail["permissions"] = map[string]any{"added": nonNil(difference(perms, cur.Permissions)), "removed": nonNil(difference(cur.Permissions, perms))}
+			detail["permissions"] = map[string]any{"added": NonNil(difference(perms, cur.Permissions)), "removed": NonNil(difference(cur.Permissions, perms))}
 		}
 		if len(detail) > 0 {
 			if _, err := q.UpdateTenantRole(ctx, par); err != nil {
@@ -272,20 +272,20 @@ func (s *server) UpdateRole(ctx context.Context, in adminapi.UpdateRoleInput) (*
 
 // setRoleState sets the state of a custom role; a role in the state already is answered unchanged.
 func (s *server) setRoleState(ctx context.Context, tenantText, name, reason, to, action string) (*adminapi.Role, error) {
-	tid, err := tenantID(tenantText)
+	tid, err := TenantID(tenantText)
 	if err != nil {
 		return nil, err
 	}
 	if err := checkReasonText(reason); err != nil {
 		return nil, err
 	}
-	p := principalOf(ctx)
+	p := PrincipalOf(ctx)
 	var out adminapi.Role
 	err = s.db.WithTenant(ctx, tid, func(ctx context.Context, tx store.Tx) error {
 		q := queries.New(tx)
 		cur, err := q.LockTenantRole(ctx, name)
-		if isNoRowsErr(err) {
-			return errNotFound
+		if IsNoRowsErr(err) {
+			return ErrNotFound
 		}
 		if err != nil {
 			return err
@@ -326,16 +326,16 @@ func (s *server) ActivateRole(ctx context.Context, in adminapi.ActivateRoleInput
 
 // DeleteRole deletes a custom role that nobody holds.
 func (s *server) DeleteRole(ctx context.Context, in adminapi.DeleteRoleInput) (*adminapi.NoContent, error) {
-	tid, err := tenantID(in.Tenant)
+	tid, err := TenantID(in.Tenant)
 	if err != nil {
 		return nil, err
 	}
-	p := principalOf(ctx)
+	p := PrincipalOf(ctx)
 	err = s.db.WithTenant(ctx, tid, func(ctx context.Context, tx store.Tx) error {
 		q := queries.New(tx)
 		cur, err := q.LockTenantRole(ctx, in.Role)
-		if isNoRowsErr(err) {
-			return errNotFound
+		if IsNoRowsErr(err) {
+			return ErrNotFound
 		}
 		if err != nil {
 			return err

@@ -56,18 +56,18 @@ func indent(pem string) string {
 	return "      " + strings.ReplaceAll(strings.TrimRight(pem, "\n"), "\n", "\n      ") + "\n"
 }
 
-func tenantDoc(t *testing.T, body string) *declare.Document {
+func tenantDoc(t *testing.T, body string) *tdoc {
 	t.Helper()
-	d, err := declare.Parse([]byte("pandokos: v1\nkind: tenant\ntoken_issuers:\n  - name: corp-idp\n    issuer: https://idp.example.test\n    audience: pandokos-acme\n" + body))
+	d, err := parseT([]byte("pandokos: v1\nkind: tenant\ntoken_issuers:\n  - name: corp-idp\n    issuer: https://idp.example.test\n    audience: pandokos-acme\n" + body))
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
 	return d
 }
 
-func platformDoc(t *testing.T, body string) *declare.Document {
+func platformDoc(t *testing.T, body string) *tdoc {
 	t.Helper()
-	d, err := declare.Parse([]byte("pandokos: v1\nkind: platform\nplatform_issuers:\n  - name: shared-idp\n    issuer: https://shared.example.test\n    audience: pandokos\n    tenant_claim: org\n" + body))
+	d, err := parseT([]byte("pandokos: v1\nkind: platform\nplatform_issuers:\n  - name: shared-idp\n    issuer: https://shared.example.test\n    audience: pandokos\n    tenant_claim: org\n" + body))
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
@@ -93,7 +93,7 @@ func TestIssuerBindingMembers(t *testing.T) {
 		resource string
 		write    string
 		state    func() map[string]any
-		doc      func(*testing.T, string) *declare.Document
+		doc      func(*testing.T, string) *tdoc
 	}{
 		{"token issuer", tenant, "/v1/tenants/" + tidAcme + "/token-issuers", issuerTenantID, "token_issuer",
 			"/v1/tenants/" + tidAcme + "/token-issuers/" + issuerTenantID, tenantStateFull, tenantDoc},
@@ -110,7 +110,7 @@ func TestIssuerBindingMembers(t *testing.T) {
 			block := func(pem string) string { return "    client_certificate_authorities: |\n" + indent(pem) }
 
 			t.Run("export", func(t *testing.T) {
-				doc, err := declare.Export(ctx(t), state(true, two).client(), k.target)
+				doc, err := exportT(ctx(t), state(true, two).client(), k.target)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -118,14 +118,14 @@ func TestIssuerBindingMembers(t *testing.T) {
 				if !strings.Contains(text, "require_certificate_binding: true") || !strings.Contains(text, "client_certificate_authorities:") || !strings.Contains(text, strings.SplitN(cas[1], "\n", 3)[1]) {
 					t.Errorf("the exported document lacks the members:\n%s", text)
 				}
-				back, err := declare.Parse([]byte(text))
+				back, err := parseT([]byte(text))
 				if err != nil {
 					t.Fatalf("the exported document does not parse: %v", err)
 				}
 				if got := changesOf(diff(t, state(true, two), k.target, back)); len(got) != 0 {
 					t.Errorf("an exported document plans %v", got)
 				}
-				none, err := declare.Export(ctx(t), state(false, "").client(), k.target)
+				none, err := exportT(ctx(t), state(false, "").client(), k.target)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -231,7 +231,7 @@ func TestIssuerBindingMembers(t *testing.T) {
 					"text for a bundle":             "    client_certificate_authorities: not a bundle\n",
 					"a bundle of nine":              block(strings.Join(bundleOf(t, 9), "")),
 				} {
-					d, err := declare.Parse([]byte(string(marshalHeader(k.target)) + body))
+					d, err := parseT([]byte(string(marshalHeader(k.target)) + body))
 					if err == nil {
 						err = d.Validate(k.target)
 					}
@@ -248,7 +248,7 @@ func TestIssuerBindingMembers(t *testing.T) {
 			"certificate_scopes":   "pandokos: v1\nkind: platform\ncertificate_scopes:\n  - tenant: acme\n    kind: uri\n    pattern: spiffe://x.example.test/\n",
 			"certificate_mappings": "pandokos: v1\nkind: tenant\ncertificate_mappings:\n  - identity: spiffe://x.example.test/a\n",
 		} {
-			_, err := declare.Parse([]byte(doc))
+			_, err := parseT([]byte(doc))
 			if err == nil || !strings.Contains(err.Error(), name) {
 				t.Errorf("%s: %v, want an unknown member", name, err)
 			}

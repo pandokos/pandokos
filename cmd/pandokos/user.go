@@ -15,7 +15,6 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/account"
 	"github.com/pandokos/pandokos/internal/kernel/secret"
 	"github.com/pandokos/pandokos/internal/kernel/store"
-	"github.com/pandokos/pandokos/internal/kernel/store/migrations"
 )
 
 const userUsage = "usage: pandokos user reset-password USERNAME [--config FILE] [--password-out FILE]\n" +
@@ -77,7 +76,7 @@ func runUser(ctx context.Context, args []string, stdout, stderr io.Writer, envir
 	for _, w := range warnings {
 		fmt.Fprintf(stderr, "warning: %s: %s\n", w.Key, w.Message)
 	}
-	ms, err := migrations.Load()
+	ms, err := loadMigrations()
 	if err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return 1

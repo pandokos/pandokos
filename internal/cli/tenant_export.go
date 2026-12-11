@@ -39,7 +39,7 @@ func (a *app) tenantExport(args []string) error {
 	if err := a.connect(); err != nil {
 		return err
 	}
-	opts := tenantexport.Options{PandokosVersion: buildinfo.Version}
+	opts := tenantexport.Options{PandokosVersion: buildinfo.Version, Kinds: a.kinds}
 	if from != nil {
 		opts.UsageFrom = *from
 	}

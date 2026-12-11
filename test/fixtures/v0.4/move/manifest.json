@@ -1,0 +1,389 @@
+{
+  "audit_head": {
+    "anchor_seq": 1,
+    "hash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "seq": 10
+  },
+  "created_at": "2000-01-01T00:00:00Z",
+  "data_keys": {
+    "kek_versions": [
+      "kek-version"
+    ],
+    "provider": "local"
+  },
+  "files": [
+    {
+      "class": "record",
+      "file": "tables/tenant.copy",
+      "rows": 1,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "table": "tenant"
+    },
+    {
+      "class": "record",
+      "file": "tables/tenant_data_key.copy",
+      "rows": 1,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "table": "tenant_data_key"
+    },
+    {
+      "class": "record",
+      "file": "tables/service_account.copy",
+      "rows": 3,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "table": "service_account"
+    },
+    {
+      "class": "record",
+      "file": "tables/tenant_role.copy",
+      "rows": 1,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "table": "tenant_role"
+    },
+    {
+      "class": "record",
+      "file": "tables/role_assignment.copy",
+      "rows": 3,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "table": "role_assignment"
+    },
+    {
+      "class": "record",
+      "file": "tables/provider_credential.copy",
+      "rows": 1,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "table": "provider_credential"
+    },
+    {
+      "class": "record",
+      "file": "tables/virtual_key.copy",
+      "rows": 3,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "table": "virtual_key"
+    },
+    {
+      "class": "record",
+      "file": "tables/trusted_issuer.copy",
+      "rows": 1,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "table": "trusted_issuer"
+    },
+    {
+      "class": "record",
+      "file": "tables/platform_issuer_tenant.copy",
+      "rows": 1,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "table": "platform_issuer_tenant"
+    },
+    {
+      "class": "record",
+      "file": "tables/subject_mapping.copy",
+      "rows": 1,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "table": "subject_mapping"
+    },
+    {
+      "class": "record",
+      "file": "tables/limit_rule.copy",
+      "rows": 4,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "table": "limit_rule"
+    },
+    {
+      "class": "record",
+      "file": "tables/platform_limit_rule.copy",
+      "rows": 1,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "table": "platform_limit_rule"
+    },
+    {
+      "class": "record",
+      "file": "tables/model_tenant_grant.copy",
+      "rows": 1,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "table": "model_tenant_grant"
+    },
+    {
+      "class": "record",
+      "file": "tables/tenant_model_restriction.copy",
+      "rows": 1,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "table": "tenant_model_restriction"
+    },
+    {
+      "class": "record",
+      "file": "tables/metadata_key_policy.copy",
+      "rows": 1,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "table": "metadata_key_policy"
+    },
+    {
+      "class": "record",
+      "file": "tables/tenant_price_version.copy",
+      "rows": 1,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "table": "tenant_price_version"
+    },
+    {
+      "class": "record",
+      "file": "tables/tenant_price_rate.copy",
+      "rows": 2,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "table": "tenant_price_rate"
+    },
+    {
+      "class": "record",
+      "file": "tables/app_user.copy",
+      "rows": 1,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "table": "app_user"
+    },
+    {
+      "class": "record",
+      "file": "tables/local_account.copy",
+      "rows": 1,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "table": "local_account"
+    },
+    {
+      "class": "record",
+      "file": "tables/user_identity.copy",
+      "rows": 0,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "table": "user_identity"
+    },
+    {
+      "class": "record",
+      "file": "tables/membership.copy",
+      "rows": 2,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "table": "membership"
+    },
+    {
+      "class": "record",
+      "file": "tables/membership_role.copy",
+      "rows": 2,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "table": "membership_role"
+    },
+    {
+      "class": "record",
+      "file": "tables/support_action.copy",
+      "rows": 1,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "table": "support_action"
+    },
+    {
+      "class": "record",
+      "file": "tables/outbox_event.copy",
+      "rows": 3,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "table": "outbox_event"
+    },
+    {
+      "class": "record",
+      "file": "tables/usage_record.copy",
+      "rows": 2,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "table": "usage_record"
+    },
+    {
+      "class": "record",
+      "file": "tables/limit_event.copy",
+      "rows": 1,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "table": "limit_event"
+    },
+    {
+      "class": "record",
+      "file": "tables/audit_event.copy",
+      "rows": 10,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "table": "audit_event"
+    },
+    {
+      "class": "record",
+      "file": "tables/audit_chain.copy",
+      "rows": 1,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "table": "audit_chain"
+    },
+    {
+      "class": "state",
+      "file": "tables/event_destination.copy",
+      "rows": 1,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "table": "event_destination"
+    },
+    {
+      "class": "state",
+      "file": "tables/outbox_stream.copy",
+      "rows": 1,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "table": "outbox_stream"
+    },
+    {
+      "class": "state",
+      "file": "tables/outbox_dead_letter.copy",
+      "rows": 1,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "table": "outbox_dead_letter"
+    },
+    {
+      "class": "state",
+      "file": "tables/usage_rollup.copy",
+      "rows": 1,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "table": "usage_rollup"
+    },
+    {
+      "class": "state",
+      "file": "tables/usage_rollup_state.copy",
+      "rows": 1,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "table": "usage_rollup_state"
+    },
+    {
+      "class": "dependency",
+      "file": "tables/provider.copy",
+      "rows": 3,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "table": "provider"
+    },
+    {
+      "class": "dependency",
+      "file": "tables/provider_endpoint.copy",
+      "rows": 2,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "table": "provider_endpoint"
+    },
+    {
+      "class": "dependency",
+      "file": "tables/model.copy",
+      "rows": 22,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "table": "model"
+    },
+    {
+      "class": "dependency",
+      "file": "tables/platform_issuer.copy",
+      "rows": 1,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "table": "platform_issuer"
+    }
+  ],
+  "format": "pandokos-tenant-move",
+  "source": {
+    "cell_name": "source",
+    "pandokos_version": "test",
+    "schema": [
+      {
+        "checksum": "65c99c31f10957fea5532b6f286f4adca30d489e8bc63dee0508b92238e67db5",
+        "name": "init",
+        "version": 1
+      },
+      {
+        "checksum": "b07b044b4d8a4ae7bb9fdf0d20bb5fcc55874295deedcb96062c80a8587b4bb7",
+        "name": "identity_audit",
+        "version": 2
+      },
+      {
+        "checksum": "65cef1addbc87188231337cc41d6b2c0e0af4fffb13bbb9149e4c6f0206a6780",
+        "name": "vault",
+        "version": 3
+      },
+      {
+        "checksum": "0c50025f10e926a08c929ab67caeba1aee1520867b7f88005fadec9f8507a2eb",
+        "name": "catalogue",
+        "version": 4
+      },
+      {
+        "checksum": "e11458f9591508807ef828871c636a4250dd0861a587f78e249618ac8dc11bd4",
+        "name": "gateway_auth_failures",
+        "version": 5
+      },
+      {
+        "checksum": "1a26e08a20b3024db80cb6fb666a7d8fcc92e690b8b5a39010cd1f97bfc5f31a",
+        "name": "usage_ledger",
+        "version": 6
+      },
+      {
+        "checksum": "995f67e0ed8bee68a4a711d3d6c1fea1f29c571b78248c87dab32a5d328311da",
+        "name": "provider_stream_usage",
+        "version": 7
+      },
+      {
+        "checksum": "13bc8e6f666e0c5efb2f6ce2a1377507a68bf94baf0677893ce1717f72a311d7",
+        "name": "trusted_issuers",
+        "version": 8
+      },
+      {
+        "checksum": "702004a9dcbe5168d25dbaa681560e17f3d999057b3bd1503bee19a76d9a1489",
+        "name": "limit_rules",
+        "version": 9
+      },
+      {
+        "checksum": "5ced7d235d166554b6373b726de2cbd8a24235c7d808fc9123cfd8a57abd5c62",
+        "name": "quotas_budgets",
+        "version": 10
+      },
+      {
+        "checksum": "2252de2b17972b01f34dfa8f7c4cf0ca9e18796b840c8915f59424b1e4bd14cb",
+        "name": "limit_integrity",
+        "version": 11
+      },
+      {
+        "checksum": "b603f39aa7e324c200a0f04fae056d4227f0b81bb9d02199fb1b1ff1e48e4b00",
+        "name": "tenant_price_lists",
+        "version": 12
+      },
+      {
+        "checksum": "bb86bed0fa0e3cbacb1feca7f0b3dd8b5ebc689449a1f08406e08525eb344995",
+        "name": "users_sessions",
+        "version": 13
+      },
+      {
+        "checksum": "decfe68c084db73aefd7cb8bbcd3269bc8b42a754709405f2b450a2d6abbde61",
+        "name": "roles_support",
+        "version": 14
+      },
+      {
+        "checksum": "0188b59b8327d0d7438b513c6960e2fa5bee288b456c43f6997caf221d0fb648",
+        "name": "reports_audit",
+        "version": 15
+      },
+      {
+        "checksum": "67a13deac6400d9c8da1cf3657d00b6974c8e7ea13fff2594f3cf44d7d8987ef",
+        "name": "tenant_deletion_kek_rotation",
+        "version": 16
+      },
+      {
+        "checksum": "1c5a7b23d96a98c79da2e666367e1e89252daedcc4d191881586b695c024c865",
+        "name": "events",
+        "version": 17
+      },
+      {
+        "checksum": "ccebb981a1860d278b95f055fc92af18cf6b73b7403e51652fe8e0218819f12f",
+        "name": "schema_compatibility",
+        "version": 18
+      },
+      {
+        "checksum": "be6f7259c26c43407a55f37aa542144bdf11a2cb97cd60efb71b67d93f721b07",
+        "name": "cells_mutual_tls",
+        "version": 19
+      },
+      {
+        "checksum": "f308c4aba48ba2187720d3001bb64052f3e2c1a4313f574711f32fe9166ee4bf",
+        "name": "certificate_bound_tokens",
+        "version": 20
+      }
+    ]
+  },
+  "tenant_id": "00000000-0000-7000-8000-000000000000",
+  "tenant_name": "topology-v04-fixture",
+  "usage": {
+    "first_month": "0000-00",
+    "last_month": "0000-00"
+  },
+  "version": 1
+}

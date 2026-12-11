@@ -112,6 +112,14 @@ func NextIncompatible(tb testing.TB) Binary {
 	return built2(tb, "next-incompatible", "make next-binary NEXT=incompatible")
 }
 
+// NextModule returns the build made by "make next-binary NEXT=module" (local/next-module/pandokos): the same
+// code with one more, compatible migration, which is in the gateway's directory of migrations and not in the
+// kernel's.
+func NextModule(tb testing.TB) Binary {
+	tb.Helper()
+	return built2(tb, "next-module", "make next-binary NEXT=module")
+}
+
 var nextBuild sync.Mutex
 
 // built2 returns the build of local/<dir>; when it is absent it makes it (target, one process at a time), so

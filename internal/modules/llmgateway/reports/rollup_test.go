@@ -15,8 +15,8 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/store"
-	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/queries"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/reports"
 	"github.com/pandokos/pandokos/test/dbtest"
 )
@@ -286,7 +286,7 @@ func TestRollupDelayExceedsWriterTimeout(t *testing.T) {
 		}
 		return string(b)
 	}
-	sql := read("../../../kernel/store/queries/sql/reports.sql")
+	sql := read("../queries/sql/reports.sql")
 	m := regexp.MustCompile(`LEAST\(now\(\) - interval '(\d+) minute'`).FindStringSubmatch(sql)
 	if m == nil {
 		t.Fatal("RollUpUsage does not hold now() - interval 'N minute' in reports.sql")
@@ -312,7 +312,7 @@ func TestRollupDelayExceedsWriterTimeout(t *testing.T) {
 		t.Errorf("the delay is %v: ADR 0064 and the design say one minute", delay)
 	}
 	// The statement text that the generated code runs holds the same constant.
-	gen := read("../../../kernel/store/queries/reports.sql.go")
+	gen := read("../queries/reports.sql.go")
 	if !strings.Contains(gen, "now() - interval '1 minute'") {
 		t.Error("the generated RollUpUsage does not hold now() - interval '1 minute'")
 	}

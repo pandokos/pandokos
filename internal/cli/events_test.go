@@ -12,6 +12,7 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/outbox"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/events"
 )
 
 // The fake's methods for the twelve operations of sprint 6.4.
@@ -263,13 +264,13 @@ func TestEventCommands(t *testing.T) {
 		if code != 0 {
 			t.Fatalf("event schema: exit %d\n%s%s", code, out, errs)
 		}
-		for _, typ := range append(outbox.Types(), "io.pandokos.tenant.deleted.v1", "io.pandokos.kek.version_activated.v1", "io.pandokos.destination.test.v1") {
+		for _, typ := range append(outbox.Types(events.Types()), "io.pandokos.tenant.deleted.v1", "io.pandokos.kek.version_activated.v1", "io.pandokos.destination.test.v1") {
 			if !strings.Contains(out, typ) {
 				t.Errorf("the list of types lacks %s:\n%s", typ, out)
 			}
 		}
 		code, out, errs = runWith(t, []string{}, "event", "schema", "io.pandokos.usage.recorded.v1")
-		want, _ := outbox.Schema("io.pandokos.usage.recorded.v1")
+		want, _ := outbox.Schema(events.Types(), "io.pandokos.usage.recorded.v1")
 		if code != 0 || strings.TrimSpace(out) != strings.TrimSpace(string(want)) || len(want) == 0 {
 			t.Errorf("event schema <type>: exit %d, %d bytes of schema, want the embedded one\n%s%s", code, len(want), out, errs)
 		}

@@ -174,7 +174,7 @@ func TestTenantExportReadsWithSchema(t *testing.T) {
 		t.Fatalf("compile the schema: %v", err)
 	}
 	defs := map[string]*jsonschema.Schema{}
-	for _, k := range tenantexport.Kinds {
+	for _, k := range exportKinds() {
 		s, err := compiler.Compile(schemaURL + "#/$defs/" + k.Def)
 		if err != nil {
 			t.Fatalf("compile $defs/%s: %v", k.Def, err)
@@ -203,7 +203,7 @@ func TestTenantExportReadsWithSchema(t *testing.T) {
 	if err := json.Unmarshal(rawManifest, &m); err != nil {
 		t.Fatal(err)
 	}
-	if m.TenantID != id || len(m.Files) != len(tenantexport.Kinds) {
+	if m.TenantID != id || len(m.Files) != len(exportKinds()) {
 		t.Fatalf("the manifest: %+v", m)
 	}
 
@@ -255,8 +255,8 @@ func TestTenantExportReadsWithSchema(t *testing.T) {
 			firstLine[f.Kind] = lines[0]
 		}
 	}
-	if validated < len(tenantexport.Kinds) {
-		t.Errorf("%d lines validated for %d kinds", validated, len(tenantexport.Kinds))
+	if validated < len(exportKinds()) {
+		t.Errorf("%d lines validated for %d kinds", validated, len(exportKinds()))
 	}
 
 	// What the schema must catch: a required member removed, a member of the wrong type.
@@ -311,7 +311,7 @@ func requiredOf(t *testing.T, schema, kind string) []string {
 		t.Fatal(err)
 	}
 	var def string
-	for _, k := range tenantexport.Kinds {
+	for _, k := range exportKinds() {
 		if k.Name == kind {
 			def = k.Def
 		}

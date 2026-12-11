@@ -117,7 +117,7 @@ func TestImportPreflight(t *testing.T) {
 				tc.setup(t, dst, dir)
 			}
 			before := dst.w.DB.TableDigests(t, tn.UUID)
-			_, err := tenantmove.Import(context.Background(), tenantmove.ImportOptions{Target: dst.target("destination", tc.pin), BundleDir: dir, Version: "test"})
+			_, err := tenantmove.Import(context.Background(), tenantmove.ImportOptions{Parts: moveParts(), Target: dst.target("destination", tc.pin), BundleDir: dir, Version: "test"})
 			var r *tenantmove.Refusal
 			if !errors.As(err, &r) {
 				t.Fatalf("the import returned %v, want a refusal", err)
@@ -156,7 +156,7 @@ func TestImportIsVerbatim(t *testing.T) {
 	}
 	after := dst.w.DB.TableDigests(t, tn.UUID)
 	byName := map[string]tenantmove.Table{}
-	for _, tb := range tenantmove.Inventory {
+	for _, tb := range tenantmove.Inventory(moveParts()) {
 		byName[tb.Name] = tb
 	}
 	for table, d := range before {
@@ -234,7 +234,7 @@ func TestImportIsAtomic(t *testing.T) {
 	tn := src.tenant(t, "atomic")
 	pristine := src.exportTo(t, tn)
 	var tables []string
-	for _, tb := range tenantmove.Inventory {
+	for _, tb := range tenantmove.Inventory(moveParts()) {
 		if tb.Class == tenantmove.ClassRecord || tb.Class == tenantmove.ClassState || tb.Class == tenantmove.ClassDependency {
 			tables = append(tables, tb.Name)
 		}
@@ -255,7 +255,7 @@ func TestImportIsAtomic(t *testing.T) {
 	depsBefore := deps()
 	for _, table := range tables {
 		boom := errors.New("injected after " + table)
-		_, err := tenantmove.Import(context.Background(), tenantmove.ImportOptions{Target: dst.target("destination", tenant.Pin{}), BundleDir: dir, Version: "test",
+		_, err := tenantmove.Import(context.Background(), tenantmove.ImportOptions{Parts: moveParts(), Target: dst.target("destination", tenant.Pin{}), BundleDir: dir, Version: "test",
 			Hooks: &tenantmove.Hooks{AfterTable: func(done string) error {
 				if done == table {
 					return boom
@@ -335,6 +335,27 @@ func TestImportWithoutSecrets(t *testing.T) {
 	_ = dst.w.DB.Super(t).QueryRow(context.Background(), `SELECT encode(secret_hash, 'hex') FROM pandokos.virtual_key WHERE tenant_id = $1::uuid AND key_id = $2`, tn.ID, tn.KeyID).Scan(&b)
 	if a == "" || a != b {
 		t.Error("the virtual key of the tenant did not arrive as it was")
+	}
+}
+
+// TestImportWithoutSecretsIsProvedWithTheMask: the credentials are revoked before the comparison, as in v0.4, so the
+// proof covers the final state and needs the part's mask: with a part that leaves nothing out, the import of a bundle
+// without secrets finds the revoked credentials different from the bundle's and rolls back.
+func TestImportWithoutSecretsIsProvedWithTheMask(t *testing.T) {
+	src, dst := newCell(t), newCell(t)
+	tn := src.tenant(t, "nomask")
+	dir := src.exportTo(t, tn)
+	parts := moveParts()
+	for i := range parts {
+		parts[i].Masked = func(string, bool) []string { return nil }
+	}
+	_, err := tenantmove.Import(context.Background(), tenantmove.ImportOptions{Parts: parts, Target: dst.target("destination", tenant.Pin{}),
+		BundleDir: dir, WithoutSecrets: true, Version: "test"})
+	if err == nil || !strings.Contains(err.Error(), "not the bundle's") {
+		t.Fatalf("an import without secrets and without the mask gave %v, want the refusal of the comparison", err)
+	}
+	if n := dst.w.DB.Count(t, `SELECT count(*)::int FROM pandokos.tenant WHERE id = $1::uuid`, tn.ID); n != 0 {
+		t.Errorf("the tenant arrived although the proof failed")
 	}
 }
 
@@ -481,7 +502,7 @@ func TestVerifyWritesALostReceipt(t *testing.T) {
 	lost := copyDir(t, dir) // for the case of a copy that differs, below
 	verify := func(c *cell, name, bundle string) *tenantmove.VerifyReport {
 		t.Helper()
-		rep, err := tenantmove.Verify(context.Background(), tenantmove.VerifyOptions{Target: c.target(name, tenant.Pin{}), BundleDir: bundle, Version: "test"})
+		rep, err := tenantmove.Verify(context.Background(), tenantmove.VerifyOptions{Parts: moveParts(), Target: c.target(name, tenant.Pin{}), BundleDir: bundle, Version: "test"})
 		if err != nil {
 			t.Fatalf("verify: %v", err)
 		}

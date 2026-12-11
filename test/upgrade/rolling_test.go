@@ -3,6 +3,7 @@
 package upgrade
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 	"sync"
@@ -218,6 +219,47 @@ func TestIncompatibleNextIsRefused(t *testing.T) {
 	testutil.Eventually(t, 30*time.Second, "the old gateway to turn not ready", func() bool { return !ready(gw.Inference) })
 	testutil.Eventually(t, 10*time.Second, "the message of today in the log", func() bool {
 		return strings.Contains(gw.Stdout.String(), "the schema changed")
+	})
+}
+
+// TestModuleNextIsApplied is part D of sprint 14.3 on the module's build: the migration of "make next-binary NEXT=module" is in
+// the gateway's directory, and the binary that does not know it takes it by its header as it takes the kernel's:
+// "migrate --rolling-only" applies it as row 21 of the one ledger, the old instances stay ready and log that the
+// schema is ahead of them.
+func TestModuleNextIsApplied(t *testing.T) {
+	w := topology.New(t)
+	w.Start("admin")
+	w.Catalogue()
+	w.Start("worker")
+	gw := w.Start("gateway")
+	next := instance.NextModule(t).WithCanaries(w.Inst.Canaries)
+	tree := len(treeMigrations(t))
+	ledgerRows := func() (n int, newest string) {
+		if err := w.DB.Super(t).QueryRow(t.Context(), `SELECT count(*), coalesce((SELECT version::text || '_' || name FROM pandokos.schema_migration ORDER BY version DESC LIMIT 1), '') FROM pandokos.schema_migration`).Scan(&n, &newest); err != nil {
+			t.Fatal(err)
+		}
+		return n, newest
+	}
+	before, _ := ledgerRows()
+	if before != tree {
+		t.Fatalf("the ledger has %d rows before the migration, the tree has %d migrations", before, tree)
+	}
+
+	code, out, errs := next.Run(t, w.Inst.Env, "migrate", "--rolling-only")
+	if code != 0 {
+		t.Fatalf("migrate --rolling-only with the module's migration: exit %d\n%s%s", code, out, errs)
+	}
+	if n, newest := ledgerRows(); n != tree+1 || newest != fmt.Sprintf("%d_next_probe", tree+1) {
+		t.Errorf("after the migration the ledger has %d rows, the newest %q; want %d rows, the newest %d_next_probe", n, newest, tree+1, tree+1)
+	}
+	time.Sleep(2 * time.Second)
+	for _, addr := range []string{gw.Inference, gw.Health} {
+		if !ready(addr) {
+			t.Errorf("%s is not ready after the module's migration", addr)
+		}
+	}
+	testutil.Eventually(t, 30*time.Second, "the old gateway to log that the schema is ahead of it", func() bool {
+		return strings.Contains(gw.Stdout.String(), `"msg":"schema ahead of this binary"`)
 	})
 }
 

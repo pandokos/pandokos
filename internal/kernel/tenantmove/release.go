@@ -27,7 +27,7 @@ func Release(ctx context.Context, o ReleaseOptions) (*ReleaseReport, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := m.checkInventory(); err != nil {
+	if err := m.checkInventory(o.Parts); err != nil {
 		return nil, err
 	}
 	if err := checkFiles(o.BundleDir, m); err != nil {
@@ -84,7 +84,7 @@ func Release(ctx context.Context, o ReleaseOptions) (*ReleaseReport, error) {
 	}
 	var cmp *comparison
 	if len(reasons) == 0 {
-		if cmp, err = compareBundle(ctx, tx, o.BundleDir, m, compareMode{}); err != nil {
+		if cmp, err = compareBundle(ctx, tx, o.BundleDir, m, compareMode{}, o.Parts); err != nil {
 			return nil, err
 		}
 		for _, d := range cmp.diffs {
@@ -132,8 +132,9 @@ func Release(ctx context.Context, o ReleaseOptions) (*ReleaseReport, error) {
 	if _, err := tx.Exec(ctx, sqlSetReplica); err != nil {
 		return nil, fmt.Errorf("cannot turn the triggers off for the transaction: %w", err)
 	}
-	for i := len(Inventory) - 1; i >= 0; i-- {
-		t := Inventory[i]
+	inventory := Inventory(o.Parts)
+	for i := len(inventory) - 1; i >= 0; i-- {
+		t := inventory[i]
 		if t.Delete == "" {
 			continue
 		}
@@ -143,7 +144,7 @@ func Release(ctx context.Context, o ReleaseOptions) (*ReleaseReport, error) {
 		}
 		rep.Removed = append(rep.Removed, TableCount{Table: t.Name, Rows: tag.RowsAffected()})
 	}
-	if err := zeroCount(ctx, tx); err != nil {
+	if err := zeroCount(ctx, tx, o.Parts); err != nil {
 		return nil, err
 	}
 
@@ -218,9 +219,9 @@ func releasePreflight(ctx context.Context, tx pgx.Tx, o ReleaseOptions, m *Manif
 // zeroCount counts, for the tenant of the transaction, every table of the catalogue that has a tenant_id
 // column, and the tenant's own row. A table the catalogue has and the inventory has no count for, or a table
 // that still holds a row, fails: the transaction rolls back.
-func zeroCount(ctx context.Context, tx pgx.Tx) error {
+func zeroCount(ctx context.Context, tx pgx.Tx, parts []Part) error {
 	counts := map[string]string{}
-	for _, t := range Inventory {
+	for _, t := range Inventory(parts) {
 		if t.Count != "" {
 			counts[t.Name] = t.Count
 		}

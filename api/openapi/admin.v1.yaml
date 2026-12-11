@@ -18,41 +18,67 @@ security:
   - session: []
 tags:
   - name: identity
+    x-pandokos-owner: kernel
   - name: sign-in
+    x-pandokos-owner: kernel
     description: Sign-in with a local account or through the identity provider, and the caller's own sessions
   - name: users
+    x-pandokos-owner: kernel
     description: Users that the platform manages
   - name: members
+    x-pandokos-owner: kernel
     description: Members of a tenant
   - name: tenants
+    x-pandokos-owner: kernel
   - name: service-accounts
+    x-pandokos-owner: kernel
   - name: virtual-keys
+    x-pandokos-owner: kernel
   - name: credentials
+    x-pandokos-owner: llm-gateway
   - name: tenant-credentials
+    x-pandokos-owner: llm-gateway
   - name: catalog
+    x-pandokos-owner: llm-gateway
   - name: prices
+    x-pandokos-owner: llm-gateway
   - name: tenant-prices
+    x-pandokos-owner: llm-gateway
     description: Price lists of a tenant and its active currency
 
   - name: model-access
+    x-pandokos-owner: llm-gateway
   - name: platform-keys
+    x-pandokos-owner: kernel
   - name: usage
+    x-pandokos-owner: llm-gateway
   - name: audit
+    x-pandokos-owner: kernel
     description: The audit logs of a tenant and of the platform, their chains and exports
   - name: token-issuers
+    x-pandokos-owner: kernel
   - name: subject-mappings
+    x-pandokos-owner: kernel
   - name: platform-issuers
+    x-pandokos-owner: kernel
   - name: limits
+    x-pandokos-owner: llm-gateway
   - name: roles
+    x-pandokos-owner: kernel
     description: The permission catalogue, the built-in roles and the custom roles of a tenant
   - name: tenant-support
+    x-pandokos-owner: kernel
     description: Support actions of the platform inside a tenant
   - name: support-actions
+    x-pandokos-owner: kernel
     description: What the platform was allowed to do in the tenant, seen by the tenant
   - name: platform-limits
+    x-pandokos-owner: llm-gateway
   - name: vault
+    x-pandokos-owner: kernel
     description: Key-encryption key versions
   - name: events
+    x-pandokos-owner: kernel
     description: Event destinations, the event export and the events of the platform
 paths:
   /v1/me:

@@ -15,13 +15,26 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 )
 
-// What each comparison leaves out, and why. The tables of the secrets are the ones a move changes on
-// purpose: the data keys are wrapped under the destination's key, and a credential imported without its
-// secret is revoked.
-var (
-	maskDataKey = []string{"kek_version", "wrapped_key", "updated_at"}
-	maskRevoked = []string{"secret", "state", "state_changed_at", "state_changed_by", "state_reason", "updated_at"}
-)
+// maskDataKey is what the comparison leaves out of the data keys: they are wrapped under the destination's
+// key by a move, on purpose. The parts leave out what they change on purpose (Part.Masked): a credential
+// imported without its secret is revoked.
+var maskDataKey = []string{"kek_version", "wrapped_key", "updated_at"}
+
+// maskOf returns the columns of a table the comparison leaves out, or nil.
+func maskOf(parts []Part, table string, withoutSecrets bool) []string {
+	if table == "tenant_data_key" {
+		return maskDataKey
+	}
+	for _, p := range parts {
+		if p.Masked == nil {
+			continue
+		}
+		if mask := p.Masked(table, withoutSecrets); mask != nil {
+			return mask
+		}
+	}
+	return nil
+}
 
 // withoutSecretsSkips are the tables --without-secrets does not import: they hold the secrets, or are sealed
 // under the data keys.
@@ -205,7 +218,7 @@ func masked(ctx context.Context, tx pgx.Tx, table string, text []byte, mask []st
 // a bundle imported without its secrets, the credentials are compared without the columns a move changes;
 // the rows of users that do not exist at the destination are left out of the expectation, as the import
 // left them out.
-func compareBundle(ctx context.Context, tx pgx.Tx, dir string, m *Manifest, mode compareMode) (*comparison, error) {
+func compareBundle(ctx context.Context, tx pgx.Tx, dir string, m *Manifest, mode compareMode, parts []Part) (*comparison, error) {
 	if _, err := tx.Exec(ctx, sqlSetConfig, "pandokos_move.head", strconv.FormatInt(m.AuditHead.Seq, 10)); err != nil {
 		return nil, fmt.Errorf("cannot set the head: %w", err)
 	}
@@ -221,7 +234,7 @@ func compareBundle(ctx context.Context, tx pgx.Tx, dir string, m *Manifest, mode
 		return nil, err
 	}
 	out := &comparison{}
-	for _, t := range Inventory {
+	for _, t := range Inventory(parts) {
 		if t.Class != ClassRecord && (!mode.atImport || t.Class != ClassState) {
 			continue
 		}
@@ -242,13 +255,7 @@ func compareBundle(ctx context.Context, tx pgx.Tx, dir string, m *Manifest, mode
 		if t.Name == "outbox_event" {
 			statement = sqlOutboxPrefix
 		}
-		mask := []string(nil)
-		switch {
-		case t.Name == "tenant_data_key":
-			mask = maskDataKey
-		case t.Name == "provider_credential" && mode.withoutSecrets:
-			mask = maskRevoked
-		}
+		mask := maskOf(parts, t.Name, mode.withoutSecrets)
 		var live int64
 		var same bool
 		switch {
@@ -299,7 +306,7 @@ func Verify(ctx context.Context, o VerifyOptions) (*VerifyReport, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := m.checkInventory(); err != nil {
+	if err := m.checkInventory(o.Parts); err != nil {
 		return nil, err
 	}
 	if err := checkFiles(o.BundleDir, m); err != nil {
@@ -341,7 +348,7 @@ func Verify(ctx context.Context, o VerifyOptions) (*VerifyReport, error) {
 			mode.withoutSecrets = lost.WithoutSecrets
 		}
 	}
-	c, err := compareBundle(ctx, tx, o.BundleDir, m, mode)
+	c, err := compareBundle(ctx, tx, o.BundleDir, m, mode, o.Parts)
 	if err != nil {
 		return nil, err
 	}
@@ -378,7 +385,7 @@ func lostReceipt(ctx context.Context, tx pgx.Tx, o VerifyOptions, m *Manifest, s
 	r.ImportedAt = r.ImportedAt.UTC().Truncate(time.Second)
 	r.Destination = ReceiptCell{CellName: cell, PandokosVersion: o.Version}
 	r.WithoutSecrets = secret == "true"
-	for _, t := range Inventory {
+	for _, t := range Inventory(o.Parts) {
 		if t.Class != ClassRecord && t.Class != ClassState {
 			continue
 		}

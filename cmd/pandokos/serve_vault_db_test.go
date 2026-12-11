@@ -249,7 +249,7 @@ func TestServeWaitsForKeyProvider(t *testing.T) {
 		if _, _, err := vault.Activate(bg, r.admin, r.work, old); err != nil {
 			t.Fatal(err)
 		}
-		sealer, err := vault.NewSealer(old)
+		sealer, err := vault.NewSealer(old, testDomain(t))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -282,4 +282,14 @@ func TestServeWaitsForKeyProvider(t *testing.T) {
 			t.Errorf("it waited %v", w)
 		}
 	})
+}
+
+// testDomain is the key domain of the sealers these tests build: provider credentials, as in v0.4.
+func testDomain(t testing.TB) vault.Domain {
+	t.Helper()
+	d, err := vault.NewDomain("llm-gateway", "provider-credentials")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
 }

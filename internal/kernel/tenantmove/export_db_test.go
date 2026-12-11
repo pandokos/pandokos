@@ -27,7 +27,7 @@ func joined(r *tenantmove.Refusal) string { return strings.Join(r.Reasons, "\n")
 
 func (c *cell) export(t *testing.T, id tenant.ID, out string) (*tenantmove.ExportReport, error) {
 	t.Helper()
-	return tenantmove.Export(context.Background(), tenantmove.ExportOptions{Target: c.target("source", tenant.Pin{}),
+	return tenantmove.Export(context.Background(), tenantmove.ExportOptions{Parts: moveParts(), Target: c.target("source", tenant.Pin{}),
 		Tenant: id, OutDir: out, Version: "test"})
 }
 
@@ -61,7 +61,7 @@ func TestExportRefusals(t *testing.T) {
 			"no parameter privilege":    {func() tenantmove.Target { x := c.target("source", tenant.Pin{}); x.Conn = onlyBypass; return x }, []string{"GRANT SET ON PARAMETER session_replication_role"}},
 		} {
 			t.Run(name, func(t *testing.T) {
-				_, err := tenantmove.Export(context.Background(), tenantmove.ExportOptions{Target: tc.conn(), Tenant: tn.UUID, OutDir: out, Version: "test"})
+				_, err := tenantmove.Export(context.Background(), tenantmove.ExportOptions{Parts: moveParts(), Target: tc.conn(), Tenant: tn.UUID, OutDir: out, Version: "test"})
 				r := refusal(t, err)
 				for _, w := range tc.wants {
 					if !strings.Contains(joined(r), w) {
@@ -74,7 +74,7 @@ func TestExportRefusals(t *testing.T) {
 		t.Run("a plain member of the owner role has neither", func(t *testing.T) {
 			plain := c.target("source", tenant.Pin{})
 			plain.Conn = d.CreateLogin(t, "plain", "NOSUPERUSER NOBYPASSRLS", "pandokos_owner")
-			_, err := tenantmove.Export(context.Background(), tenantmove.ExportOptions{Target: plain, Tenant: tn.UUID, OutDir: out, Version: "test"})
+			_, err := tenantmove.Export(context.Background(), tenantmove.ExportOptions{Parts: moveParts(), Target: plain, Tenant: tn.UUID, OutDir: out, Version: "test"})
 			r := refusal(t, err)
 			if !contains(joined(r), "BYPASSRLS", "GRANT SET ON PARAMETER session_replication_role") {
 				t.Errorf("the refusal %q must name both rights", joined(r))
@@ -145,7 +145,7 @@ func TestExportIsOneSnapshot(t *testing.T) {
 	_, headBefore := d.VerifyAuditChain(t, "tenant:"+tn.ID)
 	fired := 0
 	dir := filepath.Join(t.TempDir(), "bundle")
-	rep, err := tenantmove.Export(context.Background(), tenantmove.ExportOptions{Target: c.target("source", tenant.Pin{}), Tenant: tn.UUID,
+	rep, err := tenantmove.Export(context.Background(), tenantmove.ExportOptions{Parts: moveParts(), Target: c.target("source", tenant.Pin{}), Tenant: tn.UUID,
 		OutDir: dir, Version: "test", AfterTable: func(string) {
 			if fired++; fired == 1 { // after the first table, before the others
 				d.SeedUsageRecords(t, tn.UUID, 4)

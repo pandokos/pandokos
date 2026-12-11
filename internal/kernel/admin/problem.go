@@ -57,11 +57,13 @@ var problems = map[adminapi.ProblemCode]problemSpec{
 // The errors of the handlers and of the hooks; the Error hook turns each into a problem.
 var (
 	errUnauthenticated = errors.New("admin: unauthenticated")
-	errNotFound        = errors.New("admin: not found")
-	errConflict        = errors.New("admin: conflict")
-	errInvalidState    = errors.New("admin: invalid state")
-	errForbidden       = errors.New("admin: forbidden")
-	errTenantState     = errors.New("admin: tenant not active")
+	// ErrNotFound, ErrConflict and ErrInvalidState are the answers of a handler that found no resource,
+	// found one in the way, or found it in a state that does not allow the operation.
+	ErrNotFound     = errors.New("admin: not found")
+	ErrConflict     = errors.New("admin: conflict")
+	ErrInvalidState = errors.New("admin: invalid state")
+	errForbidden    = errors.New("admin: forbidden")
+	errTenantState  = errors.New("admin: tenant not active")
 
 	// The errors of sprint 4.3.
 	errEscalation      = errors.New("admin: escalation refused")
@@ -75,11 +77,6 @@ var (
 	errCSRF           = errors.New("admin: request rejected as forged")
 	errSignInDisabled = errors.New("admin: sign-in is not available")
 	errMustChange     = errors.New("admin: the password must be changed first")
-
-	// errCredentialRejected: the provider answered 401 or 403 to a credential presented with validate.
-	errCredentialRejected = errors.New("admin: the provider rejected the credential")
-	// errValidationUnavailable: the provider could not confirm the credential.
-	errValidationUnavailable = errors.New("admin: the provider could not confirm the credential")
 )
 
 // retryError is a problem that tells the caller when to come back (Retry-After, in whole seconds).
@@ -100,11 +97,13 @@ type stateError struct{ fields []adminapi.FieldError }
 
 func (e *stateError) Error() string { return "admin: invalid state" }
 
-func invalidState(field, message string) error {
+// InvalidState is the error of a request the state of the resource refuses, with the field it concerns.
+func InvalidState(field, message string) error {
 	return &stateError{fields: []adminapi.FieldError{{Field: field, Message: message}}}
 }
 
-func invalid(field, message string) error {
+// Invalid is the error of a field the request got wrong.
+func Invalid(field, message string) error {
 	return &invalidError{fields: []adminapi.FieldError{{Field: field, Message: message}}}
 }
 

@@ -431,7 +431,7 @@ func (s *server) DeleteOwnSession(ctx context.Context, in adminapi.DeleteOwnSess
 		panic("admin: deleteOwnSession without a session")
 	}
 	if _, err := tenant.ParseID(in.Session); err != nil {
-		return nil, errNotFound
+		return nil, ErrNotFound
 	}
 	var out *adminapi.Session
 	err := s.db.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
@@ -448,7 +448,7 @@ func (s *server) DeleteOwnSession(ctx context.Context, in adminapi.DeleteOwnSess
 			out = s.sessionBody(sess, *st.user, sess.ID == st.session.ID)
 		}
 		if out == nil {
-			return errNotFound
+			return ErrNotFound
 		}
 		_, err = q.DeleteSessionOfUser(ctx, queries.DeleteSessionOfUserParams{ID: in.Session, UserID: st.user.ID})
 		return err

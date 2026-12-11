@@ -30,7 +30,7 @@ func TestFailSealLog(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var buf bytes.Buffer
-			s := &server{log: slog.New(slog.NewJSONHandler(&buf, nil))}
+			s := &server{Base: &Base{log: slog.New(slog.NewJSONHandler(&buf, nil))}}
 			err := errors.Join(tc.err, errors.New(canary))
 			w := httptest.NewRecorder()
 			s.fail(w, httptest.NewRequest("POST", "/x", nil), nil, err)

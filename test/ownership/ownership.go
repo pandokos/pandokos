@@ -148,7 +148,7 @@ func (m *Map) Check() []error {
 			add("mixed: package %q is not in the map", x.Package)
 		}
 		if !validUntil(x.Until) {
-			add("mixed %q: until %q is not 14.2 or 14.3", x.Package, x.Until)
+			add("mixed %q: until %q is not accepted: an entry needs an amendment of ADR 0088", x.Package, x.Until)
 		}
 		if strings.TrimSpace(x.Holds) == "" {
 			add("mixed %q: holds is empty", x.Package)
@@ -165,7 +165,7 @@ func (m *Map) Check() []error {
 			add("exception %s: %q is a shell package, which has no rule", id, x.From)
 		}
 		if !validUntil(x.Until) {
-			add("exception %s: until %q is not 14.2 or 14.3", id, x.Until)
+			add("exception %s: until %q is not accepted: an entry needs an amendment of ADR 0088", id, x.Until)
 		}
 		if strings.TrimSpace(x.Reason) == "" {
 			add("exception %s: reason is empty", id)
@@ -200,7 +200,9 @@ func (m *Map) checkLists(add func(string, ...any), section string, lists map[str
 	return seen
 }
 
-func validUntil(s string) bool { return s == "14.2" || s == "14.3" }
+// validUntil accepts no sprint: since sprint 14.3 the lists of known exceptions and mixed packages are empty,
+// and an entry needs an amendment of ADR 0088.
+func validUntil(string) bool { return false }
 
 func sortedKeys(m map[string][]string) []string {
 	keys := make([]string, 0, len(m))
@@ -325,28 +327,82 @@ var (
 	sqlCommentRE  = regexp.MustCompile(`--[^\n]*`)
 )
 
-// MigrationTables returns the tables the migrations leave in the schema pandokos: created minus dropped.
-func MigrationTables(root string) ([]string, error) {
-	dir := filepath.Join(root, "internal", "kernel", "store", "migrations", "sql")
-	entries, err := os.ReadDir(dir) // sorted by file name
+// MigrationDirs returns the directories of migrations, relative to root and in the order of the ledger: the
+// kernel's first, then each module's by package name. A module's directory that does not exist is left out.
+func MigrationDirs(root string) ([]string, error) {
+	dirs := []string{"internal/kernel/store/migrations/sql"}
+	found, err := filepath.Glob(filepath.Join(root, "internal", "modules", "*", "migrations", "sql"))
 	if err != nil {
 		return nil, fmt.Errorf("ownership: %w", err)
 	}
-	tables := map[string]bool{}
-	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".sql") {
-			continue
-		}
-		b, err := os.ReadFile(filepath.Join(dir, e.Name()))
+	sort.Strings(found)
+	for _, d := range found {
+		rel, err := filepath.Rel(root, d)
 		if err != nil {
 			return nil, fmt.Errorf("ownership: %w", err)
 		}
-		for _, stmt := range strings.Split(sqlCommentRE.ReplaceAllString(string(b), ""), ";") {
-			for _, m := range createTableRE.FindAllStringSubmatch(stmt, -1) {
-				tables[strings.ToLower(m[1])] = true
+		dirs = append(dirs, filepath.ToSlash(rel))
+	}
+	return dirs, nil
+}
+
+// MigrationFiles returns the names of the migration files (*.sql) of each owner, sorted: the key is "kernel" or the
+// name of the module's package (the directory under internal/modules).
+func MigrationFiles(root string) (map[string][]string, error) {
+	dirs, err := MigrationDirs(root)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string][]string{}
+	for _, d := range dirs {
+		owner := "kernel"
+		if rest, ok := strings.CutPrefix(d, "internal/modules/"); ok {
+			owner, _, _ = strings.Cut(rest, "/")
+		}
+		entries, err := os.ReadDir(filepath.Join(root, filepath.FromSlash(d))) // sorted by file name
+		if err != nil {
+			return nil, fmt.Errorf("ownership: %w", err)
+		}
+		names := []string{}
+		for _, e := range entries {
+			if !e.IsDir() && strings.HasSuffix(e.Name(), ".sql") {
+				names = append(names, e.Name())
 			}
-			for _, m := range dropTableRE.FindAllStringSubmatch(stmt, -1) {
-				delete(tables, strings.ToLower(m[1]))
+		}
+		out[owner] = names
+	}
+	return out, nil
+}
+
+// MigrationTables returns the tables the migrations leave in the schema pandokos: created minus dropped, over the
+// kernel's directory and each module's, in the order of the ledger.
+func MigrationTables(root string) ([]string, error) {
+	dirs, err := MigrationDirs(root)
+	if err != nil {
+		return nil, err
+	}
+	tables := map[string]bool{}
+	for _, d := range dirs {
+		dir := filepath.Join(root, filepath.FromSlash(d))
+		entries, err := os.ReadDir(dir) // sorted by file name
+		if err != nil {
+			return nil, fmt.Errorf("ownership: %w", err)
+		}
+		for _, e := range entries {
+			if e.IsDir() || !strings.HasSuffix(e.Name(), ".sql") {
+				continue
+			}
+			b, err := os.ReadFile(filepath.Join(dir, e.Name()))
+			if err != nil {
+				return nil, fmt.Errorf("ownership: %w", err)
+			}
+			for _, stmt := range strings.Split(sqlCommentRE.ReplaceAllString(string(b), ""), ";") {
+				for _, m := range createTableRE.FindAllStringSubmatch(stmt, -1) {
+					tables[strings.ToLower(m[1])] = true
+				}
+				for _, m := range dropTableRE.FindAllStringSubmatch(stmt, -1) {
+					delete(tables, strings.ToLower(m[1]))
+				}
 			}
 		}
 	}

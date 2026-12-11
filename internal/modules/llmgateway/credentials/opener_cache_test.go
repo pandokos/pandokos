@@ -14,9 +14,10 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/store"
-	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/queries"
 	"github.com/pandokos/pandokos/internal/telemetry"
 )
 
@@ -215,7 +216,7 @@ func (w *uworld) addTenant(tid tenant.ID) {
 // the row holds ("revoked" has no secret).
 func (w *uworld) addCredential(tid tenant.ID, id, provider, label, state, plaintext string, isDefault bool) {
 	w.t.Helper()
-	dk, err := vault.NewDataKey(w.deks[tid], tid, 1)
+	dk, err := vault.NewDataKey(w.deks[tid], domain, tid, 1)
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -225,7 +226,10 @@ func (w *uworld) addCredential(tid tenant.ID, id, provider, label, state, plaint
 			w.t.Fatal(err)
 		}
 	}
-	fp := dk.Fingerprint([]byte(plaintext))
+	fp, err := dk.Fingerprint([]byte(plaintext))
+	if err != nil {
+		w.t.Fatal(err)
+	}
 	w.src.creds[tid.String()+"/"+id] = queries.GetCredentialForUseRow{ID: id, Provider: provider, Label: label, State: state, KeyVersion: 1, Secret: sealed, Fingerprint: fp}
 	if isDefault {
 		w.src.defaults[tid.String()+"/"+provider] = queries.GetDefaultCredentialForUseRow{ID: id, Provider: provider, Label: label, State: state, KeyVersion: 1, Secret: sealed, Fingerprint: fp}
@@ -512,7 +516,7 @@ func TestOpenerCache(t *testing.T) {
 		denied["no role"] = p
 		p = good
 		p.Roles = []string{authz.RoleInference}
-		p.Scopes = []string{authz.ModelInvoke}
+		p.Scopes = []string{perm.ModelInvoke}
 		denied["a key scoped without credential:use"] = p
 		p = good
 		p.Scopes = []string{}

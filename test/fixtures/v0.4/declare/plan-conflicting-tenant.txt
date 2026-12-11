@@ -1,0 +1,5 @@
+conflict subject_mapping platform shared-idp svc-reports: a mapping cannot be changed: its service account and description are fixed when it is created
+conflict subject_mapping tenant corp-idp ci-runner: a mapping cannot be changed: its service account and description are fixed when it is created
+conflict limit service_account: ghost tokens_per_day: the service account does not exist
+not in document limit service_account: billing tokens_per_day
+conflict price EUR openai/gpt-4o 2026-01-01T00:00:00Z: a version with this valid_from exists with other rates; versions are only added

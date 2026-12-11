@@ -175,13 +175,15 @@ func TestNoDecisionByRoleName(t *testing.T) {
 		"internal/kernel/admin/bootstrap.go":     {"RolePlatformAdmin": true},
 		"internal/kernel/account/host.go":        {"RolePlatformAdmin": true},
 		"internal/kernel/admin/platform_keys.go": {"RolePlatformAdmin": true},
+		// The gateway's permissions name the roles that hold them (sprint 14.3, section 5.4): a declaration, not a decision.
+		"internal/modules/llmgateway/perm/perm.go": {"RoleCredentialManager": true, "RoleUsageViewer": true, "RoleAuditor": true, "RoleDeveloper": true, "RoleInference": true, "RolePlatformAuditor": true},
 	}
 	fset := token.NewFileSet()
 	seen := 0
 	for _, file := range goFiles(t, "internal", "cmd") {
 		rel, _ := filepath.Rel(root(t), file)
 		rel = filepath.ToSlash(rel)
-		if strings.HasPrefix(rel, "internal/kernel/authz/") || strings.HasPrefix(rel, "internal/kernel/adminapi/") || strings.HasPrefix(rel, "internal/kernel/store/queries/") {
+		if strings.HasPrefix(rel, "internal/kernel/authz/") || strings.HasPrefix(rel, "internal/kernel/adminapi/") || strings.HasPrefix(rel, "internal/kernel/store/queries/") || strings.HasPrefix(rel, "internal/modules/llmgateway/queries/") {
 			continue
 		}
 		f, err := parser.ParseFile(fset, file, nil, 0)
@@ -255,7 +257,7 @@ func TestPlatformReadsNoTenantUsage(t *testing.T) {
 	stmts := usageStatements(t)
 	fset := token.NewFileSet()
 	body := map[string]*ast.FuncDecl{}
-	for _, file := range goFiles(t, "internal/kernel/admin") {
+	for _, file := range goFiles(t, "internal/kernel/admin", "internal/modules/llmgateway/gwadmin") {
 		f, err := parser.ParseFile(fset, file, nil, 0)
 		if err != nil {
 			t.Fatal(err)

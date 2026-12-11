@@ -15,7 +15,6 @@ import (
 	"github.com/pandokos/pandokos/internal/config"
 	"github.com/pandokos/pandokos/internal/kernel/audit"
 	"github.com/pandokos/pandokos/internal/kernel/store"
-	"github.com/pandokos/pandokos/internal/kernel/store/migrations"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/catalog"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing/genaiprices"
 )
@@ -105,7 +104,7 @@ func runImportPrices(ctx context.Context, args []string, stdout, stderr io.Write
 		src = catalog.Source{Kind: catalog.SourceFile, Ref: *file, Data: data}
 	}
 
-	ms, err := migrations.Load()
+	ms, err := loadMigrations()
 	if err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return 1

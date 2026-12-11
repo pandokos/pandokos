@@ -393,7 +393,8 @@ internal/
   kernel/                the security kernel (ADR 0088)
     tenant/  account/  session/  password/  oidc/      tenants; local accounts, sessions, passwords, interactive sign-in
     authn/  authz/  jwks/                               key format, token validation, authenticator; permissions, roles, decision; issuer keys
-    vault/                                              key providers and versions, envelope encryption, sealer and unsealer
+    vault/                                              key providers and versions, key domains, envelope encryption, sealer and unsealer
+    internal/kernel/module                              the module contract: what a module declares, the registrar, the checks, the merged migrations
     audit/  auditchain/  outbox/  idem/                 the audit log and its chain; events and destinations; idempotency keys
     egress/  secret/                                    outbound connections and their address checks; a string type that cannot be printed
     lifecycle/  tenantexport/  tenantmove/  declare/    deletion, export and move of a tenant's data; declarative export and apply
@@ -408,15 +409,23 @@ internal/
       credentials/                                      provider credentials: the opener with its cache, the validator
       limits/  limitsadapter/                           rules, their cache, counters in memory or in the shared store; the adapter to it
       usage/  ledger/  reports/                         the usage record; its writer; rollups and reports
+      internal/modules/llmgateway/perm                  its permissions
+      internal/modules/llmgateway/events                its event types and their schemas
+      internal/modules/llmgateway/gwadmin               its administration handlers
+      internal/modules/llmgateway/gwdeclare             its sections of the declarative documents
+      internal/modules/llmgateway/gwmove                its part of the move between cells
+      internal/modules/llmgateway/queries               the statements on its tables
+      internal/modules/llmgateway/migrations            its migrations (from 0021)
   server/  config/  cli/  telemetry/  health/           the runtime shell: listeners and wiring, settings, CLI, traces, metrics and logs
   requestid/  buildinfo/  valkey/  apigen/  permdoc/    request ID; version set at link time; counter store client; the generators
 api/openapi/             administration API specification (admin.v1.yaml)
-sqlc.yaml                configuration of the SQL generator; queries in internal/kernel/store/queries/sql
+sqlc.yaml                configuration of the SQL generator; queries in internal/kernel/store/queries/sql and internal/modules/llmgateway/queries/sql
 deploy/compose/  deploy/helm/  deploy/postgres/   (postgres: the SQL that creates the privilege roles)
 docs/                    requirements, architecture, ADRs
 planning/                roadmap, epics, sprints
 test/                    isolation suite, SDK compatibility suite, fixtures
   fakeprovider/  e2e/    fake upstream used by every level; tests of the built binary
+  test/probe             a module that exists in tests only, to prove the contract
   db/  dbtest/           PostgreSQL and PgBouncer for tests; one database per test
   isolation/             schema lint and SQL-level isolation tests
   repo/  container/      repository conformance tests; tests against a built image
@@ -432,9 +441,17 @@ assembles the rest; `cmd/pandokos` is its composition root. The kernel is `inter
 `internal/kernel/internal/` is for the kernel only. Every package and every
 table has one owner in [`ownership.yaml`](ownership.yaml), checked against the tree and the migrations. The import rule:
 the kernel never imports a module, and a module never imports another module or a kernel package marked internal; the
-shell is no way around it. The four imports that still break it, all of the administration
-handlers, are listed as known exceptions in the same file, a list that
-only shrinks. See [ADR 0088](../adr/0088-kernel-modules-and-runtime-shell-the-import-rule-and-the-ownership-map.md).
+shell is no way around it. No import breaks it and no package is mixed: the lists of exceptions and of mixed packages
+in the same file are empty, and an entry needs an amendment of the record.
+
+**The contract.** A module is a value of `internal/kernel/module`: it declares its name, permissions, event types,
+tables, migrations, sections of the declarative documents, kinds of the tenant export, the parts of the move between
+cells and of the administration API, and how its data is erased, and it registers what it needs from the kernel.
+`cmd/pandokos/modules.go` is the one place that lists the modules. The tenant's data is exported, deleted and moved
+by the list, so a new module changes none of these mechanisms. Keys stay in the kernel: a module seals, opens and
+fingerprints in its own key domain and never holds a key. Statements and migrations are per owner (migrations from
+0021, one sequence). The contract is internal. See
+[ADR 0088](../adr/0088-kernel-modules-and-runtime-shell-the-import-rule-and-the-ownership-map.md), decisions 8 to 13.
 
 Everything under `internal/` is private: the only public contracts are the HTTP APIs, the
 configuration file and the event format.

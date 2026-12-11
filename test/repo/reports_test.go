@@ -66,7 +66,7 @@ func TestPlatformReadsNoTenantReports(t *testing.T) {
 	}
 	for _, file := range goFiles(t, "cmd", "internal") {
 		rel := relPath(t, file)
-		if strings.HasPrefix(rel, "internal/kernel/store/queries/") {
+		if strings.HasPrefix(rel, "internal/kernel/store/queries/") || strings.HasPrefix(rel, "internal/modules/llmgateway/queries/") {
 			continue // the generated statements
 		}
 		f := parseFile(t, fset, file)
@@ -161,9 +161,9 @@ func TestAuditChainOneDefinition(t *testing.T) {
 		}
 		_ = fset
 	}
-	migrations, err := filepath.Glob(filepath.Join(root(t), "internal/kernel/store/migrations/sql/*.sql"))
-	if err != nil || len(migrations) == 0 {
-		t.Fatalf("no migrations: %v", err)
+	migrations := migrationSQLFiles(t)
+	if len(migrations) == 0 {
+		t.Fatal("no migrations")
 	}
 	for _, fn := range []string{"audit_field", "audit_canonical", "audit_row_hash"} {
 		re := regexp.MustCompile(`(?i)CREATE\s+(OR\s+REPLACE\s+)?FUNCTION\s+pandokos\.` + fn + `\(`)
@@ -261,7 +261,7 @@ func TestLedgerReaderFromLedgerOnlyInTests(t *testing.T) {
 	found := false
 	for _, file := range goFiles(t, "cmd", "internal", "test") {
 		rel := relPath(t, file)
-		if strings.HasPrefix(rel, "internal/kernel/store/queries/") {
+		if strings.HasPrefix(rel, "internal/kernel/store/queries/") || strings.HasPrefix(rel, "internal/modules/llmgateway/queries/") {
 			continue // the generated definition
 		}
 		f := parseFile(t, fset, file)
@@ -284,13 +284,14 @@ func TestLedgerReaderFromLedgerOnlyInTests(t *testing.T) {
 	}
 }
 
-// TestPriceDetailActions is T-R75: every audit event of internal/kernel/admin whose detail holds a rate, an
+// TestPriceDetailActions is T-R75: every audit event of internal/kernel/admin and gwadmin whose detail holds a rate, an
 // amount of a price list, or the active currency is named in admin.PriceDetailActions, which is what
 // is withheld from a reader without price_list:read.
 func TestPriceDetailActions(t *testing.T) {
 	fset := token.NewFileSet()
 	seen := map[string]bool{}
-	for _, file := range goFiles(t, "internal/kernel/admin") {
+	files := append(goFiles(t, "internal/kernel/admin"), goFiles(t, "internal/modules/llmgateway/gwadmin")...)
+	for _, file := range files {
 		f := parseFile(t, fset, file)
 		for _, decl := range f.Decls {
 			fn, ok := decl.(*ast.FuncDecl)
@@ -300,7 +301,7 @@ func TestPriceDetailActions(t *testing.T) {
 			keysOf := detailKeys(fn)
 			ast.Inspect(fn.Body, func(n ast.Node) bool {
 				call, ok := n.(*ast.CallExpr)
-				if !ok || calledName(call) != "tenantEvent" || len(call.Args) < 5 {
+				if !ok || calledName(call) != "TenantEvent" || len(call.Args) < 5 {
 					return true
 				}
 				action, resource := stringArg(call.Args[1]), stringArg(call.Args[2])
@@ -331,7 +332,7 @@ func TestPriceDetailActions(t *testing.T) {
 	for a := range admin.PriceDetailActions {
 		listed = append(listed, a)
 		if !seen[a] {
-			t.Errorf("admin.PriceDetailActions names %s, which no tenantEvent call of internal/kernel/admin writes", a)
+			t.Errorf("admin.PriceDetailActions names %s, which no TenantEvent call of internal/kernel/admin or gwadmin writes", a)
 		}
 	}
 	sort.Strings(listed)

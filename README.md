@@ -8,6 +8,11 @@ and authenticates with virtual keys or with tokens from its own identity provide
 metered. Tenants are kept apart by PostgreSQL row-level security. All of it is in the Apache 2.0
 core: there is no enterprise edition.
 
+Pandokos is built as a security kernel (tenancy, identity, authorization, keys, audit, events, the
+lifecycle of a tenant's data) with products on top of it. The language-model gateway described here is the
+first module; the design is in
+[kernel and modules](planning/proposals/kernel-and-modules-high-level-design.md).
+
 Federated identity is tested in CI against **Keycloak 26.8**, **Ory Hydra v26.2** and
 **Authentik 2026.8** ([trusted issuers](docs/operations/tokens.md)).
 

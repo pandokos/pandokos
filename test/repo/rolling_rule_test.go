@@ -8,7 +8,27 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/pandokos/pandokos/test/ownership"
 )
+
+// migrationSQLFiles returns the migration files of every owner (the kernel's directory and each module's), as absolute paths.
+func migrationSQLFiles(t *testing.T) []string {
+	t.Helper()
+	dirs, err := ownership.MigrationDirs(root(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var files []string
+	for _, d := range dirs {
+		m, err := filepath.Glob(filepath.Join(root(t), filepath.FromSlash(d), "*.sql"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, m...)
+	}
+	return files
+}
 
 // pinSchemaVersion is the schema version of the release pinned in test/upgrade/PREVIOUS: the number of
 // migrations that release embeds, read from its commit (or from the checkout make previous-binary made).
@@ -59,9 +79,10 @@ func pinSchemaVersion(t *testing.T) int {
 // pin's schema version; each has its upgrade test; the upgrade guide's section 5 states the mechanism; the release
 // notes of v0.4.0 say whether the upgrade rolls.
 func TestRollingRule(t *testing.T) {
-	files, err := filepath.Glob(filepath.Join(root(t), "internal", "kernel", "store", "migrations", "sql", "*.sql"))
-	if err != nil || len(files) < 17 {
-		t.Fatalf("migrations: %v, %d files", err, len(files))
+	// Every owner's directory; the upgrade test of a migration sits beside its owner's sql directory.
+	files := migrationSQLFiles(t)
+	if len(files) < 17 {
+		t.Fatalf("migrations: %d files", len(files))
 	}
 	pin := pinSchemaVersion(t)
 	if pin < 17 {
@@ -98,7 +119,7 @@ func TestRollingRule(t *testing.T) {
 		if version > pin && k != version && k < pin {
 			t.Errorf("%s: K %d is neither the migration's own version %d nor at least the pin's schema version %d: a minor promises one release back", name, k, version, pin)
 		}
-		up := filepath.Join(root(t), "internal", "kernel", "store", "migrations", "upgrade_"+name[:4]+"_db_test.go")
+		up := filepath.Join(filepath.Dir(filepath.Dir(f)), "upgrade_"+name[:4]+"_db_test.go")
 		if _, err := os.Stat(up); err != nil {
 			t.Errorf("%s has no upgrade test %s", name, filepath.Base(up))
 		}

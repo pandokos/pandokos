@@ -105,7 +105,7 @@ func TestSchema(t *testing.T) {
 
 	t.Run("it has an entry for every kind the writer writes, and no unused one", func(t *testing.T) {
 		defs, _ := schema["$defs"].(map[string]any)
-		for _, k := range tenantexport.Kinds {
+		for _, k := range allKinds() {
 			if defs[k.Def] == nil {
 				t.Errorf("no $defs entry %s for the kind %s", k.Def, k.Name)
 			}
@@ -131,7 +131,7 @@ func TestSchema(t *testing.T) {
 			}
 		}
 		visit(rootWithoutDefs)
-		for _, k := range tenantexport.Kinds {
+		for _, k := range allKinds() {
 			reached[k.Def] = true
 			visit(defs[k.Def])
 		}

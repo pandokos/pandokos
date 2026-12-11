@@ -1,0 +1,16 @@
+update setting metadata_keys: project, team
+create role billing-readers
+create service_account billing
+create service_account reports
+update model_restriction: openai/gpt-4o
+create token_issuer corp-idp
+conflict subject_mapping platform shared-idp svc-reports: the issuer does not exist
+create subject_mapping tenant corp-idp ci-runner
+create limit key: tkeyaaaaaaaaaaaaa requests_per_minute openai/gpt-4o
+create limit mapping: tenant/corp-idp/ci-runner requests_per_day
+create limit service_account: billing tokens_per_day
+create limit tenant requests_per_day
+skipped price EUR openai/gpt-4o 2026-01-01T00:00:00Z: in the past
+skipped price EUR openai/gpt-4o 2026-06-01T00:00:00Z: in the past
+skipped event_destination audit-sink: needs --secrets-out
+skipped event_destination hooks: needs --secrets-out

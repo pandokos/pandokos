@@ -70,7 +70,7 @@ func TestNothingPrints(t *testing.T) {
 	}
 	kekLine := base64.StdEncoding.EncodeToString(kek)
 
-	sealed := vault.Sealed{KeyVersion: 1, Secret: sealedBytes, Fingerprint: dk.Fingerprint(plain), Hint: vault.Hint(string(plain)), DataKeyCreated: true, KEKVersion: "local-0123456789abcdef"}
+	sealed := vault.Sealed{KeyVersion: 1, Secret: sealedBytes, Fingerprint: fingerprintOf(t, dk, plain), Hint: vault.Hint(string(plain)), DataKeyCreated: true, KEKVersion: "local-0123456789abcdef"}
 	opened := credentials.Opened{ID: credA, Provider: "openai", Label: "main", Fingerprint: sealed.Fingerprint, Pinned: true, Secret: secret.New(string(plain))}
 	use := credentials.Use{Principal: authz.Principal{Kind: authz.KindServiceAccount, ID: "sa", KeyID: "tabcdefghijklmnop", TenantID: tid, Roles: []string{authz.RoleInference}, CredentialID: credA}, RequestID: "req-1", Provider: "openai"}
 

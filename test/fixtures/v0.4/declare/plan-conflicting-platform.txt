@@ -1,0 +1,3 @@
+conflict provider openai: api_family differs and cannot be changed
+conflict price_override openai/gpt-4o 2026-03-01T00:00:00Z: a version with this valid_from exists with other rates; versions are only added
+conflict tenant initech: the tenant does not exist; apply never creates a tenant

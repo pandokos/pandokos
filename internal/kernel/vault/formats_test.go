@@ -96,7 +96,7 @@ func TestFormatsAreFrozen(t *testing.T) {
 		if got := DataAAD(tid, 1); !bytes.Equal(got, mustHex(t, vecDataAAD)) || len(got) != 36 {
 			t.Errorf("DataAAD = %x (%d bytes)\nwant %s", got, len(got), vecDataAAD)
 		}
-		got, err := credentialAAD(tid, vecCredential, 1)
+		got, err := gatewayDomain(t).credentialAAD(tid, vecCredential, 1)
 		if err != nil || !bytes.Equal(got, mustHex(t, vecCredentialAAD)) || len(got) != 59 {
 			t.Errorf("credentialAAD = %x (%d bytes), %v\nwant %s", got, len(got), err, vecCredentialAAD)
 		}
@@ -105,13 +105,13 @@ func TestFormatsAreFrozen(t *testing.T) {
 			t.Errorf("the version is not four big-endian bytes at the end: %x", got)
 		}
 		// Different inputs encode differently.
-		a, _ := credentialAAD(tid, vecCredential, 1)
-		b, _ := credentialAAD(tid, vecCredential, 2)
-		c, _ := credentialAAD(tid, "10111213-1415-1617-1819-1a1b1c1d1e1e", 1)
+		a, _ := gatewayDomain(t).credentialAAD(tid, vecCredential, 1)
+		b, _ := gatewayDomain(t).credentialAAD(tid, vecCredential, 2)
+		c, _ := gatewayDomain(t).credentialAAD(tid, "10111213-1415-1617-1819-1a1b1c1d1e1e", 1)
 		var other tenant.ID
 		copy(other[:], tid[:])
 		other[15] ^= 1
-		d, _ := credentialAAD(other, vecCredential, 1)
+		d, _ := gatewayDomain(t).credentialAAD(other, vecCredential, 1)
 		for i, x := range [][]byte{b, c, d, DataAAD(tid, 1)} {
 			if bytes.Equal(a, x) {
 				t.Errorf("variant %d encodes like the original", i)
@@ -120,7 +120,7 @@ func TestFormatsAreFrozen(t *testing.T) {
 		// A credential ID is the canonical lower-case form of a UUID, and nothing else.
 		for _, bad := range []string{"", "x", strings.ToUpper(vecCredential), strings.ReplaceAll(vecCredential, "-", ""), vecCredential + "0",
 			"10111213-1415-1617-1819-1a1b1c1d1e1g", "{" + vecCredential + "}", " " + vecCredential, "00000000-0000-0000-0000-000000000000x"} {
-			if got, err := credentialAAD(tid, bad, 1); err == nil || got != nil {
+			if got, err := gatewayDomain(t).credentialAAD(tid, bad, 1); err == nil || got != nil {
 				t.Errorf("credentialAAD accepted %q", bad)
 			}
 		}
@@ -145,7 +145,7 @@ func TestFormatsAreFrozen(t *testing.T) {
 	})
 
 	t.Run("the sealed credential opens and the fingerprint is stable", func(t *testing.T) {
-		dk, err := NewDataKey(seq(0x20, 32), tid, 1)
+		dk, err := NewDataKey(seq(0x20, 32), gatewayDomain(t), tid, 1)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -153,7 +153,7 @@ func TestFormatsAreFrozen(t *testing.T) {
 		if err != nil || string(got) != vecPlaintext {
 			t.Fatalf("the literal sealed value does not open: %v", err)
 		}
-		if fp := dk.Fingerprint([]byte(vecPlaintext)); fp != vecFingerprint {
+		if fp := fingerprintOf(t, dk, []byte(vecPlaintext)); fp != vecFingerprint {
 			t.Errorf("fingerprint %s, want %s", fp, vecFingerprint)
 		}
 	})
@@ -191,7 +191,7 @@ func TestFormatsAreFrozen(t *testing.T) {
 
 	t.Run("what the code produces opens in the independent derivation", func(t *testing.T) {
 		raw := seq(0x20, 32)
-		dk, err := NewDataKey(raw, tid, 1)
+		dk, err := NewDataKey(raw, gatewayDomain(t), tid, 1)
 		if err != nil {
 			t.Fatal(err)
 		}

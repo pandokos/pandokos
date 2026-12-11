@@ -6,9 +6,10 @@ import (
 	"fmt"
 
 	"github.com/pandokos/pandokos/internal/kernel/store"
-	"github.com/pandokos/pandokos/internal/kernel/store/queries"
+	kqueries "github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/queries"
 )
 
 // MaxRulesPerTenant is the number of limit rules one tenant may have; more is a load error.
@@ -76,7 +77,7 @@ func loadRules(ctx context.Context, db *store.DB, id tenant.ID, zones *Zones, de
 			}
 			rules = append(rules, rule)
 		}
-		tz, err := q.GetTenantTimeZone(ctx)
+		tz, err := kqueries.New(tx).GetTenantTimeZone(ctx)
 		if err != nil {
 			return err
 		}
@@ -84,7 +85,7 @@ func loadRules(ctx context.Context, db *store.DB, id tenant.ID, zones *Zones, de
 		if err != nil {
 			return err
 		}
-		ac, err := q.GetTenantActiveCurrency(ctx)
+		ac, err := kqueries.New(tx).GetTenantActiveCurrency(ctx)
 		if err != nil {
 			return err
 		}
@@ -101,7 +102,7 @@ func loadRules(ctx context.Context, db *store.DB, id tenant.ID, zones *Zones, de
 
 // tenantCalendar builds the calendar of a tenant from the three columns: Current from time_zone;
 // while a change is pending, Previous from time_zone_previous and From.
-func tenantCalendar(zones *Zones, tz queries.GetTenantTimeZoneRow) (TenantCalendar, error) {
+func tenantCalendar(zones *Zones, tz kqueries.GetTenantTimeZoneRow) (TenantCalendar, error) {
 	if zones == nil {
 		return TenantCalendar{}, errors.New("no zones")
 	}

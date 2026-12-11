@@ -34,7 +34,7 @@ const (
 
 func dataKey(t testing.TB, raw []byte, tid tenant.ID, version int32) *vault.DataKey {
 	t.Helper()
-	dk, err := vault.NewDataKey(raw, tid, version)
+	dk, err := vault.NewDataKey(raw, gatewayDomain(t), tid, version)
 	if err != nil {
 		t.Fatalf("NewDataKey: %v", err)
 	}
@@ -51,7 +51,7 @@ func TestSealOpen(t *testing.T) {
 
 	t.Run("a data key is 32 bytes", func(t *testing.T) {
 		for _, n := range []int{0, 1, 16, 31, 33, 64} {
-			if k, err := vault.NewDataKey(make([]byte, n), tid, 1); err == nil || k != nil {
+			if k, err := vault.NewDataKey(make([]byte, n), gatewayDomain(t), tid, 1); err == nil || k != nil {
 				t.Errorf("a data key of %d bytes was accepted", n)
 			}
 		}
@@ -192,20 +192,20 @@ func TestFingerprintAndHint(t *testing.T) {
 	secretText := []byte("pandokos-synthetic-provider-key-0001")
 
 	t.Run("fingerprint", func(t *testing.T) {
-		fp := dk.Fingerprint(secretText)
+		fp := fingerprintOf(t, dk, secretText)
 		if !reFingerprint.MatchString(fp) {
 			t.Fatalf("fingerprint %q is not 32 hexadecimal characters", fp)
 		}
-		if again := dk.Fingerprint(secretText); again != fp {
+		if again := fingerprintOf(t, dk, secretText); again != fp {
 			t.Error("the fingerprint is not deterministic")
 		}
-		if same := dataKey(t, raw, tenantID(t, 2), 3).Fingerprint(secretText); same != fp {
+		if same := fingerprintOf(t, dataKey(t, raw, tenantID(t, 2), 3), secretText); same != fp {
 			t.Error("the fingerprint depends on the tenant or the version of the data key, not on its key material")
 		}
-		if other := dataKey(t, rawKey(t), tid, 1).Fingerprint(secretText); other == fp {
+		if other := fingerprintOf(t, dataKey(t, rawKey(t), tid, 1), secretText); other == fp {
 			t.Error("two data keys give one secret the same fingerprint: tenants could be correlated")
 		}
-		if other := dk.Fingerprint([]byte("pandokos-synthetic-provider-key-0002")); other == fp {
+		if other := fingerprintOf(t, dk, []byte("pandokos-synthetic-provider-key-0002")); other == fp {
 			t.Error("two secrets have one fingerprint")
 		}
 		// It is none of the things an attacker with the database could compute.

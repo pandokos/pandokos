@@ -319,7 +319,7 @@ func (d *Database) Copy(tb testing.TB) *Database {
 		}
 	})
 	// The copy has its own helpers (their connections are to its database) and the logins and the key of the source.
-	return &Database{Name: name, Host: d.Host, Port: d.Port, s: &shared{admin: d.s.admin, users: d.s.users, passwords: d.s.passwords, root: d.s.root, kekFile: kek}}
+	return &Database{Name: name, Host: d.Host, Port: d.Port, s: &shared{admin: d.s.admin, users: d.s.users, passwords: d.s.passwords, root: d.s.root, kekFile: kek}, ms: d.ms}
 }
 
 func quote(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }

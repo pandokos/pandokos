@@ -77,25 +77,25 @@ func NewPeopleOn(tb testing.TB, d *dbtest.Database, cfg PeopleConfig) *API {
 		if p.Hasher, err = password.New(params, maxHashes); err != nil {
 			tb.Fatalf("password.New: %v", err)
 		}
-		so := session.Options{DB: o.DB, Now: p.Clock.Now, Idle: 30 * time.Minute, Absolute: 12 * time.Hour, MaxPerUser: 10}
+		so := session.Options{DB: o.Base.DB(), Now: p.Clock.Now, Idle: 30 * time.Minute, Absolute: 12 * time.Hour, MaxPerUser: 10}
 		if cfg.Session != nil {
 			cfg.Session(&so)
 		}
 		p.Sessions = session.NewStore(so)
 		ao := account.Options{
-			DB: o.DB, Hasher: p.Hasher, Sessions: p.Sessions, Now: p.Clock.Now, MinLength: 12, GeneratedPasswordTTL: 72 * time.Hour,
+			DB: o.Base.DB(), Hasher: p.Hasher, Sessions: p.Sessions, Now: p.Clock.Now, MinLength: 12, GeneratedPasswordTTL: 72 * time.Hour,
 			MaxFailures: 10, SourceMaxFailures: 50, FailureWindow: 15 * time.Minute, LockDuration: 15 * time.Minute,
 		}
 		if cfg.Account != nil {
 			cfg.Account(&ao)
 		}
 		p.Accounts = account.NewService(ao)
-		io := idem.Options{DB: o.DB, Now: p.Clock.Now, Retention: 24 * time.Hour}
+		io := idem.Options{DB: o.Base.DB(), Now: p.Clock.Now, Retention: 24 * time.Hour}
 		if cfg.Idem != nil {
 			cfg.Idem(&io)
 		}
 		p.Idem = idem.NewStore(io)
-		o.Now = p.Clock.Now
+		WithBase(func(b *admin.BaseOptions) { b.Now = p.Clock.Now })(o)
 		o.Sessions, o.Accounts, o.Idempotency = p.Sessions, p.Accounts, p.Idem
 		o.Origin = admin.OriginOptions{Loopback: true}
 		o.Auth = admin.AuthOptions{LocalEnabled: true, PostSignInPath: "/"}

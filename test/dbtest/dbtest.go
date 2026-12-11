@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"io/fs"
 	"net"
 	"os"
 	"path/filepath"
@@ -24,6 +25,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/store/migrate"
 	"github.com/pandokos/pandokos/internal/kernel/store/migrations"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	gwmigrations "github.com/pandokos/pandokos/internal/modules/llmgateway/migrations"
 	"github.com/pandokos/pandokos/test/testutil"
 )
 
@@ -51,7 +53,8 @@ type Database struct {
 	Host string // where the product connects: PostgreSQL, or PgBouncer for a pooled view
 	Port int
 
-	s *shared
+	s  *shared
+	ms []migrate.Migration // the kernel's migrations and those of the modules the database was made for
 }
 
 func randHex(tb testing.TB, n int) string {
@@ -71,15 +74,16 @@ func ident(parts ...string) string { return pgx.Identifier(parts).Sanitize() }
 
 // New creates an empty database and four login users, and registers their removal.
 // It fails or skips the test according to the gate.
-func New(tb testing.TB) *Database {
+func New(tb testing.TB, opts ...Option) *Database {
 	tb.Helper()
-	return create(tb, false)
+	return create(tb, false, opts)
 }
 
 // create is New; with migrated it copies the database from the template that holds the schema of
 // every embedded migration (see template.go) instead of leaving it empty.
-func create(tb testing.TB, migrated bool) *Database {
+func create(tb testing.TB, migrated bool, opts []Option) *Database {
 	tb.Helper()
+	ms := migrationsOf(tb, opts)
 	switch act, msg := gate(EnvDatabaseURL, EnvNoDatabase, os.Getenv(EnvDatabaseURL), os.Getenv(EnvNoDatabase), os.Getenv("CI")); act {
 	case skip:
 		tb.Skip(msg)
@@ -113,7 +117,7 @@ func create(tb testing.TB, migrated bool) *Database {
 	name := "pdk_t_" + randHex(tb, 4)
 	createDB := "CREATE DATABASE " + ident(name) + " OWNER pandokos_owner"
 	if migrated {
-		createDB += " TEMPLATE " + ident(migratedTemplate(tb, cfg, string(rolesSQL)))
+		createDB += " TEMPLATE " + ident(migratedTemplate(tb, cfg, string(rolesSQL), ms))
 	}
 	for _, q := range []string{
 		createDB,
@@ -126,7 +130,7 @@ func create(tb testing.TB, migrated bool) *Database {
 	}
 
 	s := &shared{admin: cfg, users: map[string]string{}, passwords: map[string]string{}, root: tb}
-	d := &Database{Name: name, Host: cfg.Host, Port: int(cfg.Port), s: s}
+	d := &Database{Name: name, Host: cfg.Host, Port: int(cfg.Port), s: s, ms: ms}
 	tb.Cleanup(func() {
 		c, cancel := ctx30()
 		defer cancel()
@@ -168,28 +172,91 @@ func create(tb testing.TB, migrated bool) *Database {
 // every test: the database is a copy of a template database that holds the schema of the embedded
 // migrations (CREATE DATABASE ... TEMPLATE, see template.go); Migrate then finds nothing pending,
 // checks the ledger against the embedded migrations, and activates the key of the database.
-func NewMigrated(tb testing.TB) *Database {
+func NewMigrated(tb testing.TB, opts ...Option) *Database {
 	tb.Helper()
-	d := create(tb, true)
+	d := create(tb, true, opts)
 	d.Migrate(tb)
 	return d
 }
 
-// loadedMigrations holds the embedded migrations, parsed once per test process: parsing them takes
-// regular expressions over every file, which is slow under the race detector, and every Open asks.
-var loadedMigrations struct {
-	once sync.Once
-	ms   []migrate.Migration
-	err  error
+// Module is what the helpers need of a module of the contract to find its migrations. It is
+// module.Module's methods that name no kernel package, so that this package, which the tests of every
+// kernel package import, does not import internal/kernel/module.
+type Module interface {
+	Name() string
+	Migrations() fs.FS
 }
 
-func embedded(tb testing.TB) []migrate.Migration {
-	tb.Helper()
-	loadedMigrations.once.Do(func() { loadedMigrations.ms, loadedMigrations.err = migrations.Load() })
-	if loadedMigrations.err != nil {
-		tb.Fatal(loadedMigrations.err)
+// Option changes how a database is made.
+type Option func(*config)
+
+type config struct {
+	modules []Module
+	set     bool // WithModules was given: modules is the whole list, even when empty
+}
+
+// gatewayMigrations stands for the llm-gateway when no list is given, under the name of its module.
+type gatewayMigrations struct{}
+
+func (gatewayMigrations) Name() string      { return "llm-gateway" }
+func (gatewayMigrations) Migrations() fs.FS { return gwmigrations.FS() }
+
+// WithModules makes the database for a list of modules: the kernel's migrations and theirs, merged as
+// the binary merges them. Without the option the list is the one of the binary: the kernel's migrations and
+// the llm-gateway's (the gateway's directory is a leaf package, so this package needs not import the module).
+// A list with a module that has migrations gets its own template database.
+func WithModules[M Module](ms ...M) Option {
+	return func(c *config) {
+		c.modules, c.set = nil, true
+		for _, m := range ms {
+			c.modules = append(c.modules, m)
+		}
 	}
-	return slices.Clone(loadedMigrations.ms) // a caller may reslice or reorder its own copy
+}
+
+// loadedMigrations holds the merged migrations by the names of the modules, parsed once per test process:
+// parsing them takes regular expressions over every file, which is slow under the race detector, and every
+// Open asks.
+var loadedMigrations struct {
+	mu sync.Mutex
+	by map[string][]migrate.Migration
+}
+
+func migrationsOf(tb testing.TB, opts []Option) []migrate.Migration {
+	tb.Helper()
+	var c config
+	for _, o := range opts {
+		o(&c)
+	}
+	if !c.set {
+		c.modules = []Module{gatewayMigrations{}}
+	}
+	names := make([]string, len(c.modules))
+	owners := make([]migrations.Owner, len(c.modules))
+	for i, m := range c.modules {
+		names[i] = m.Name()
+		owners[i] = migrations.Owner{Name: m.Name(), FS: m.Migrations()}
+	}
+	key := strings.Join(names, ",")
+	loadedMigrations.mu.Lock()
+	defer loadedMigrations.mu.Unlock()
+	ms, ok := loadedMigrations.by[key]
+	if !ok {
+		var err error
+		if ms, err = migrations.Merge(owners); err != nil {
+			tb.Fatal(err)
+		}
+		if loadedMigrations.by == nil {
+			loadedMigrations.by = map[string][]migrate.Migration{}
+		}
+		loadedMigrations.by[key] = ms
+	}
+	return slices.Clone(ms) // a caller may reslice or reorder its own copy
+}
+
+func (d *Database) embedded(tb testing.TB) []migrate.Migration {
+	tb.Helper()
+	return slices.Clone(d.ms)
 }
 
 // Migrate applies the embedded migrations with the owner user (store.Migrate) and activates the
@@ -198,7 +265,7 @@ func (d *Database) Migrate(tb testing.TB) {
 	tb.Helper()
 	ctx, cancel := ctx30()
 	defer cancel()
-	if _, err := store.Migrate(ctx, d.ConnOptions("owner"), embedded(tb), "test"); err != nil {
+	if _, err := store.Migrate(ctx, d.ConnOptions("owner"), d.embedded(tb), "test"); err != nil {
 		tb.Fatalf("migrate: %v", err)
 	}
 	d.activateKEK(tb)
@@ -208,7 +275,7 @@ func (d *Database) Migrate(tb testing.TB) {
 // that need the schema as it was before the last ones.
 func (d *Database) MigrateTo(tb testing.TB, n int) {
 	tb.Helper()
-	ms := embedded(tb)
+	ms := d.embedded(tb)
 	if n < 0 || n > len(ms) {
 		tb.Fatalf("MigrateTo(%d): there are %d migrations", n, len(ms))
 	}
@@ -265,7 +332,7 @@ func EachMode(t *testing.T, fn func(t *testing.T, d *Database)) {
 		fn(t, NewMigrated(t))
 	})
 	t.Run("pooler", func(t *testing.T) {
-		d := create(t, true)
+		d := create(t, true, nil)
 		p := d.Pooled(t)
 		d.Migrate(t)
 		fn(t, p)
@@ -317,7 +384,7 @@ func (d *Database) Open(tb testing.TB, role store.Role) *store.DB {
 func (d *Database) OpenPinned(tb testing.TB, role store.Role, pin tenant.Pin, onRefusal func(guard string)) *store.DB {
 	tb.Helper()
 	db, err := store.Open(store.Options{
-		Conn: d.ConnOptions(string(role)), Role: role, MaxConns: 4, Migrations: embedded(tb), Pin: pin, OnPinRefusal: onRefusal,
+		Conn: d.ConnOptions(string(role)), Role: role, MaxConns: 4, Migrations: d.embedded(tb), Pin: pin, OnPinRefusal: onRefusal,
 	})
 	if err != nil {
 		tb.Fatal(err)
@@ -335,7 +402,7 @@ func (d *Database) OpenPinned(tb testing.TB, role store.Role, pin tenant.Pin, on
 func (d *Database) OpenSized(tb testing.TB, role store.Role, maxConns int) *store.DB {
 	tb.Helper()
 	db, err := store.Open(store.Options{
-		Conn: d.ConnOptions(string(role)), Role: role, MaxConns: maxConns, Migrations: embedded(tb),
+		Conn: d.ConnOptions(string(role)), Role: role, MaxConns: maxConns, Migrations: d.embedded(tb),
 	})
 	if err != nil {
 		tb.Fatal(err)

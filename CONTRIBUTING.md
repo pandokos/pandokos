@@ -23,9 +23,31 @@ Significant design choices are recorded as short Architecture Decision Records i
 - `make test-idp` runs the trusted issuer tests against Keycloak, Ory Hydra and Authentik in Docker (`make db-up` and `make idp-up` first, `make idp-down` after). It needs several more containers (Authentik takes a few minutes to start), so `make check` does not run it; CI has its own job, `idp`.
 - `make test-upgrade` upgrades the previous release (pinned in `test/upgrade/PREVIOUS`, built by `make previous-binary`) to this tree under traffic (`make db-up` and `make previous-binary` first); CI has the job `upgrade`.
 - `make test-drill` runs the restore drill: it starts and destroys its own PostgreSQL servers and key service and executes the backup guide step by step (it needs Docker only); CI has the job `drill`.
-- `internal/kernel/adminapi/adminapi.gen.go` and `internal/kernel/store/queries/*.go` are generated (`make generate`: the API generator and `sqlc`). Never edit a generated file; change `api/openapi/admin.v1.yaml` or a query file under `internal/kernel/store/queries/sql/` and run `make generate`. CI fails when the committed code is not current.
+- `internal/kernel/adminapi/adminapi.gen.go`, `internal/kernel/store/queries/*.go` and `internal/modules/llmgateway/queries/*.go` are generated (`make generate`: the API generator and `sqlc`). Never edit a generated file; change `api/openapi/admin.v1.yaml` or a query file under `internal/kernel/store/queries/sql/` (the kernel's tables) or `internal/modules/llmgateway/queries/sql/` (the gateway's) and run `make generate`. CI fails when the committed code is not current.
 - A new Go package under `internal/` or `cmd/`, and a new table, need an owner in [`docs/architecture/ownership.yaml`](docs/architecture/ownership.yaml): the kernel, the module `llm-gateway` or (packages only) the runtime shell. An import from the kernel into a module, or from one module into another, fails the tests and the linter ([ADR 0088](docs/adr/0088-kernel-modules-and-runtime-shell-the-import-rule-and-the-ownership-map.md)). A kernel package lives under `internal/kernel/`, a gateway package under `internal/modules/llmgateway/`; the place and the owner must agree.
 - Describe what changed and why.
+
+## Modules
+
+**Adding to a module** (today `llm-gateway`, `internal/modules/llmgateway`; the kernel is the same with its own directories):
+
+- A handler of the administration API: give the operation a tag whose `x-pandokos-owner` is the owner in `api/openapi/admin.v1.yaml`, run `make generate`, and write the handler in the owner's package (`internal/kernel/admin` or `internal/modules/llmgateway/gwadmin`).
+- A permission: declare it in the owner's permission package (`perm` for the gateway, `authz` for the kernel) with its rank, and never by position in a list that mixes owners.
+- A statement: add it to the SQL files of the owner (`internal/kernel/store/queries/sql` or `internal/modules/llmgateway/queries/sql`) and run `make generate`. A module writes only its own tables.
+- A migration: add it to the owner's directory (`internal/kernel/store/migrations/sql` or `internal/modules/llmgateway/migrations/sql`) with the next free number of the one sequence (the kernel's first within a release), then run `make migrations-sum`. A new directory goes into both schema lists of `sqlc.yaml`.
+- A section of the declarative documents, a kind of the tenant export, a table of the move between cells or an event type: declare it in the module (`gwdeclare`, `export.go`, `gwmove`, `events`) and not in the kernel.
+- An entry in the `mixed` or `exceptions` lists of the ownership map needs an amendment of ADR 0088.
+
+**Adding a module** (the checklist for the next ones; the contract is in `internal/kernel/module`):
+
+1. Add the module to [`ownership.yaml`](docs/architecture/ownership.yaml): its packages and tables.
+2. Create its package under `internal/modules/<package>` with a `module.go` that implements `module.Module`, and add one line to `cmd/pandokos/modules.go`.
+3. Declare its permissions, event types, sections, export kinds, move part and, if a table is not erased by the shared history, its eraser.
+4. Give it a migration directory, numbered after the kernel's, and a query directory; add both to `sqlc.yaml`.
+5. Add a tag with its owner for each of its operations.
+6. Seal its secrets in its own key domain; it never receives a key.
+7. Add its linter rules beside those of `llm-gateway` in `.golangci.yml`.
+8. Run `go test ./test/repo/ ./test/ownership/`; `test/probe` shows the contract with a module that exists in tests only.
 
 ## Branches and releases
 

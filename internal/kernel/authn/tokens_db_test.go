@@ -12,6 +12,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/fakeidp"
 	"github.com/pandokos/pandokos/test/testutil"
@@ -58,7 +59,7 @@ func TestTokenPrincipalTenantBound(t *testing.T) {
 					t.Errorf("%s: a token principal has no scopes, models or pin: %+v", alg, p)
 				}
 				// It decides as a service account does.
-				if authz.Decide(p, authz.ModelInvoke, authz.Target{TenantID: p.TenantID}) != authz.Allow ||
+				if authz.Decide(p, perm.ModelInvoke, authz.Target{TenantID: p.TenantID}) != authz.Allow ||
 					authz.Decide(p, authz.TokenIssuerRead, authz.Target{TenantID: p.TenantID}) != authz.Allow {
 					t.Errorf("%s: the decisions of the principal differ from a key's", alg)
 				}
@@ -129,7 +130,7 @@ func TestTokenPrincipalTenantBound(t *testing.T) {
 			if err != nil || p.TenantState != tenant.StateSuspended {
 				t.Fatalf("%+v %v", p, err)
 			}
-			if authz.Decide(p, authz.ModelInvoke, authz.Target{TenantID: p.TenantID}) != authz.DenyTenantState {
+			if authz.Decide(p, perm.ModelInvoke, authz.Target{TenantID: p.TenantID}) != authz.DenyTenantState {
 				t.Error("a suspended tenant is not refused by the decision")
 			}
 		})
@@ -551,13 +552,13 @@ func TestTokenCacheInvalidation(t *testing.T) {
 	t.Run("a service account that loses a role", func(t *testing.T) {
 		_, sa, _, tok := mk("aud-role", "w", "inference")
 		p := mustWork(t, "warm", tok)
-		if authz.Decide(p, authz.ModelInvoke, authz.Target{TenantID: p.TenantID}) != authz.Allow {
+		if authz.Decide(p, perm.ModelInvoke, authz.Target{TenantID: p.TenantID}) != authz.Allow {
 			t.Fatal("the role does not allow the call")
 		}
 		exec(t, d, "DELETE FROM pandokos.role_assignment WHERE service_account_id = $1::uuid", sa)
 		testutil.Eventually(t, 2*time.Second, "the role to be gone", func() bool {
 			p, err := r.auth.Authenticate(ctx(t), tok)
-			return err == nil && authz.Decide(p, authz.ModelInvoke, authz.Target{TenantID: p.TenantID}) == authz.Deny
+			return err == nil && authz.Decide(p, perm.ModelInvoke, authz.Target{TenantID: p.TenantID}) == authz.Deny
 		})
 	})
 	t.Run("a tenant that is suspended", func(t *testing.T) {

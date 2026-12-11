@@ -33,6 +33,7 @@ type DataKeySource interface {
 
 // UnsealerOptions are the arguments of NewUnsealer.
 type UnsealerOptions struct {
+	Domain     Domain           // the key domain the unsealer opens; required
 	DB         *store.DB        // the pool the data keys are read on
 	Source     DataKeySource    // instead of DB, for the tests of the packages that use an Unsealer; exactly one of the two
 	Provider   KeyProvider      // unwraps the data keys
@@ -46,6 +47,7 @@ type UnsealerOptions struct {
 // A caller never receives a key. Every formatting path prints the redaction marker.
 type Unsealer struct {
 	p      KeyProvider
+	d      Domain
 	src    DataKeySource
 	log    *slog.Logger
 	now    func() time.Time
@@ -119,6 +121,8 @@ func (s dbKeys) DataKey(ctx context.Context, id tenant.ID, version int32) (DataK
 func NewUnsealer(o UnsealerOptions) (*Unsealer, error) {
 	src := o.Source
 	switch {
+	case o.Domain.zero():
+		return nil, errNoDomain
 	case (o.DB == nil) == (o.Source == nil):
 		return nil, errors.New("vault: an unsealer needs a database or a source, not both")
 	case o.Provider == nil:
@@ -135,7 +139,7 @@ func NewUnsealer(o UnsealerOptions) (*Unsealer, error) {
 	if now == nil {
 		now = time.Now
 	}
-	return &Unsealer{p: o.Provider, src: src, log: o.Logger, now: now, dekTTL: o.DataKeyTTL,
+	return &Unsealer{p: o.Provider, d: o.Domain, src: src, log: o.Logger, now: now, dekTTL: o.DataKeyTTL,
 		deks: map[tenant.ID]map[int32]dekEntry{}, dekFlights: map[dekFlightKey]*dekFlight{}}, nil
 }
 
@@ -157,6 +161,23 @@ func (u *Unsealer) Unseal(ctx context.Context, id tenant.ID, credentialID string
 	}
 	defer clear(plain)
 	return secret.New(string(plain)), nil
+}
+
+// Fingerprint returns the keyed fingerprint of value in the domain of the unsealer for the data key keyVersion
+// of tenant id: what Sealed.Fingerprint holds for the same value. The data key comes from the same cache and
+// flight as Unseal's, and its failures are those of Unseal. A domain without a fingerprint is an error.
+func (u *Unsealer) Fingerprint(ctx context.Context, id tenant.ID, keyVersion int32, value secret.Secret) (string, error) {
+	epoch, start := u.epochNow(), u.now()
+	dk, kek, cause, err := u.dataKey(ctx, id, keyVersion, epoch, start)
+	if err != nil {
+		if cause == "" {
+			return "", err
+		}
+		return "", &UnsealError{Cause: cause, KEKVersion: kek, Err: err}
+	}
+	plain := []byte(value.Reveal())
+	defer clear(plain)
+	return dk.Fingerprint(plain)
 }
 
 // dataKey returns the derived data key of a tenant, from the cache or from the database. cause
@@ -245,7 +266,7 @@ func (u *Unsealer) readDataKey(ctx context.Context, tid tenant.ID, version int32
 		return nil, row.KEKVersion, "kek_unavailable", fmt.Errorf("%w: the key-encryption key is not available", ErrUnavailable)
 	}
 	defer clear(raw)
-	dk, err = NewDataKey(raw, tid, row.Version)
+	dk, err = NewDataKey(raw, u.d, tid, row.Version)
 	if err != nil {
 		return nil, row.KEKVersion, "data_key_unwrap", fmt.Errorf("%w: the data key is not usable", ErrUndecryptable)
 	}

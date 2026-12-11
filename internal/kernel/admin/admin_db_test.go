@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/kernel/admin"
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/authn"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/catalog"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/gwadmin"
 	"github.com/pandokos/pandokos/test/apitest"
 	"github.com/pandokos/pandokos/test/testutil"
 )
@@ -572,9 +572,9 @@ func TestProblems(t *testing.T) {
 	// The two codes of sprint 2.2: a remote price import whose download fails, and whose
 	// document cannot be read. The handler gets its fetch function from the options.
 	remote := func(fetch func(context.Context, string) ([]byte, error)) *apitest.API {
-		return apitest.New(t, func(o *admin.Options) {
+		return apitest.New(t, apitest.WithGateway(func(o *gwadmin.Options) {
 			o.Refresh.Enabled, o.Refresh.URL, o.Refresh.Fetch = true, "https://prices.example.com/data.json", fetch
-		})
+		}))
 	}
 	failing := remote(func(context.Context, string) ([]byte, error) { return nil, &catalog.FetchError{Class: "status"} })
 	garbled := remote(func(context.Context, string) ([]byte, error) { return []byte(`{"not": "a dataset"}`), nil })

@@ -234,7 +234,7 @@ permission warning, which is expected there. The reference is for a first trial,
 
 | ID | Statement | Controls | Code | Proof |
 |---|---|---|---|---|
-| TS-1 | The capability check opens no credential and audits nothing | It reads catalogue state and credential metadata only | `internal/kernel/admin/capability.go` | `admin.TestCapability`, `admin.TestCapabilityIsolation`, `e2e.TestCapabilityAgreesWithGateway` |
+| TS-1 | The capability check opens no credential and audits nothing | It reads catalogue state and credential metadata only | `internal/modules/llmgateway/gwadmin/capability.go` | `gwadmin.TestCapability`, `gwadmin.TestCapabilityIsolation`, `e2e.TestCapabilityAgreesWithGateway` |
 | TS-2 | The two functions that cross the tenant boundary read no rule across tenants | Definer functions that work tenant by tenant, with every argument checked; foreign keys that refuse a deletion without a function that reads rules | `internal/kernel/store/migrations` | `isolation.TestDeletePlatformIssuerLimitRules`, `isolation.TestRecordUnlimitedTraffic`, `isolation.TestRuleForeignKeys` |
 | TS-3 | The trust choices of the Compose reference | Loopback ports, an isolated database network with a verified certificate, read-only containers, secrets as files. Residual: the Pandokos image follows a moving minor tag (accepted, F-18) | `deploy/compose/compose.yaml` | `repo.TestComposeReference`, `compose.TestQuickStart` |
 
@@ -389,7 +389,7 @@ key and a key that is not exportable, which Pandokos requires by default, and th
 | Token endpoint answer and ID token claims of the people's provider | `oidc` (the decoding of `redeem`; `stringClaim`, `audienceCount`, `readGroups`) | `oidc.FuzzProviderAnswers`, `oidc.FuzzGroups` |
 | Price dataset (embedded or downloaded) | `genaiprices.Parse`, `genaiprices.Extract` | `genaiprices.FuzzParse` |
 | Decimal amounts of the admin API | `pricing.ParseDecimal` | `pricing.FuzzParseDecimal` |
-| Cursor of a list request | `admin.decodeFullCursor` | `admin.FuzzDecodeCursor` |
+| Cursor of a list request | `admin.DecodeFullCursor` | `admin.FuzzDecodeCursor` |
 | Request body of the admin API | `adminapi.decodeBody` | `adminapi.FuzzDecodeBody` |
 | Path of the admin API | `adminapi.Match` | `adminapi.FuzzMatch` |
 | `Host`, `Origin` and forwarding headers of the admin API | `admin` (`splitHost`, `expectedOrigin`, `sourceAddr`) | `admin.FuzzOrigin` |
@@ -458,6 +458,20 @@ flowchart TB
   in two tenants cannot be compared. Formats and numbers: [ADR 0033](../adr/0033-vault-formats-and-key-identifiers.md).
 - One data key per tenant limits the effect of a leaked data key to one tenant and makes
   cryptographic erasure a single deletion.
+- A value is sealed in a **key domain**: a module and a purpose, with a label that goes into the subkeys and the
+  associated data ([ADR 0088](../adr/0088-kernel-modules-and-runtime-shell-the-import-rule-and-the-ownership-map.md),
+  decision 10). A sealer and an unsealer are bound to one domain, and a module asks the kernel to seal, open or
+  fingerprint in its domain and never receives a key. A value of one domain does not open in another. The two
+  domains in use share the encryption subkey and differ by the label of the associated data, as before key domains
+  existed:
+
+  | Domain | Encryption subkey | Fingerprint subkey | Label of the associated data |
+  |---|---|---|---|
+  | `llm-gateway/provider-credentials` | `pandokos/vault/v1/credential-encryption` | `pandokos/vault/v1/credential-fingerprint` | `pandokos/credential/v1` |
+  | `kernel/webhook-secret` | `pandokos/vault/v1/credential-encryption` | none | `pandokos/webhook-secret/v1` |
+
+  Every new domain has a subkey of its own. Deleting a tenant destroys its data key, so no domain of any module
+  opens for it afterwards.
 - Rotating the key-encryption key re-wraps the data keys; credentials are not touched. Versions have a state (`active`, `retiring`, `retired`), exactly one is active, and the database refuses a data key under any other.
 - Losing the key-encryption key makes every tenant credential unrecoverable. Tenants must then
   re-enter them. This is stated in the operations guide and is the reason the key has its own

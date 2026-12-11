@@ -12,6 +12,7 @@ import (
 	"github.com/pandokos/pandokos/internal/config"
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/gateway"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 	"github.com/pandokos/pandokos/internal/server"
 	"github.com/pandokos/pandokos/internal/telemetry"
 	"github.com/pandokos/pandokos/test/fakeprovider"
@@ -64,7 +65,7 @@ func TestFamilies(t *testing.T) {
 			want[key] = true
 			perms := append([]string(nil), r.Permissions...)
 			sort.Strings(perms)
-			if strings.Join(perms, ",") != authz.CredentialUse+","+authz.ModelInvoke {
+			if strings.Join(perms, ",") != perm.CredentialUse+","+perm.ModelInvoke {
 				t.Errorf("%s: permissions %v", key, r.Permissions)
 			}
 		}

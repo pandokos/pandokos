@@ -3,7 +3,9 @@
 package upgrade
 
 import (
+	"errors"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -36,9 +38,18 @@ var reHeader = regexp.MustCompile(`^-- pandokos:compatible-from (\d+)$`)
 // compatibleFrom is the K of the header of the migration file with the id, 0 when it has none.
 func compatibleFrom(tb testing.TB, id string) int {
 	tb.Helper()
-	b, err := os.ReadFile(filepath.Join(testutil.RepoRoot(tb), "internal", "kernel", "store", "migrations", "sql", id+".sql"))
-	if err != nil {
-		tb.Fatal(err)
+	var b []byte
+	for _, dir := range migrationDirs(tb) {
+		var err error
+		if b, err = os.ReadFile(filepath.Join(dir, id+".sql")); err == nil {
+			break
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			tb.Fatal(err)
+		}
+	}
+	if b == nil {
+		tb.Fatalf("the migration %s is in no directory of the tree", id)
 	}
 	first, _, _ := strings.Cut(string(b), "\n")
 	if m := reHeader.FindStringSubmatch(first); m != nil {

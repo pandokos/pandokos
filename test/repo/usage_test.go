@@ -128,7 +128,7 @@ func TestTelemetryImports(t *testing.T) {
 		only(t, "internal/modules/llmgateway/usage", "internal/kernel/tenant", "internal/modules/llmgateway/family", "internal/modules/llmgateway/pricing")
 	})
 	t.Run("what ledger imports", func(t *testing.T) {
-		only(t, "internal/modules/llmgateway/ledger", "internal/modules/llmgateway/usage", "internal/kernel/store", "internal/kernel/store/queries", "internal/kernel/tenant")
+		only(t, "internal/modules/llmgateway/ledger", "internal/modules/llmgateway/usage", "internal/kernel/store", "internal/modules/llmgateway/queries", "internal/kernel/tenant")
 	})
 	t.Run("who imports the ledger", func(t *testing.T) {
 		importers := 0
@@ -390,6 +390,8 @@ func usageStatements(t *testing.T) map[string]bool {
 	out := map[string]bool{}
 	fset := token.NewFileSet()
 	files, err := filepath.Glob(filepath.Join(root(t), "internal/kernel/store/queries/*.sql.go"))
+	more, _ := filepath.Glob(filepath.Join(root(t), "internal/modules/llmgateway/queries/*.sql.go"))
+	files = append(files, more...)
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no generated query files: %v", err)
 	}
@@ -435,7 +437,7 @@ func usageStatements(t *testing.T) map[string]bool {
 }
 
 // tenantOnly are the helpers that run a function in the session of a tenant.
-var tenantOnly = map[string]bool{"WithTenant": true, "inTenant": true, "inTenantPath": true}
+var tenantOnly = map[string]bool{"WithTenant": true, "inTenant": true, "inTenantPath": true, "InTenantPath": true}
 
 // TestUsageStaysWithTheTenant is T-R52: the statements that read usage_record, limit_event or a price
 // table of a tenant (found by their SQL) are called only inside WithTenant, inTenant or inTenantPath
@@ -456,10 +458,10 @@ func TestUsageStaysWithTheTenant(t *testing.T) {
 		var sites []site
 		calledFrom := map[string][]bool{} // function name -> for each call of it, whether the call is inside a tenant literal
 		for _, file := range goFiles(t, "cmd", "internal") {
-			if p := filepath.ToSlash(file); strings.Contains(p, "internal/kernel/store/queries/") || strings.Contains(p, "internal/kernel/adminapi/") { // generated; the names of its methods are those of operations
+			if p := filepath.ToSlash(file); strings.Contains(p, "internal/kernel/store/queries/") || strings.Contains(p, "internal/modules/llmgateway/queries/") || strings.Contains(p, "internal/kernel/adminapi/") { // generated; the names of its methods are those of operations
 				continue
 			}
-			if strings.Contains(filepath.ToSlash(file), "internal/kernel/tenantexport/") { // a client of the administration API: it calls operations by name (exportUsageRecords), no statement
+			if p := filepath.ToSlash(file); strings.Contains(p, "internal/kernel/tenantexport/") || strings.HasSuffix(p, "internal/modules/llmgateway/export.go") { // clients of the administration API: they call operations by name (exportUsageRecords), no statement
 				continue
 			}
 			f, err := parser.ParseFile(fset, file, nil, 0)
@@ -505,7 +507,7 @@ func TestUsageStaysWithTheTenant(t *testing.T) {
 							}
 							_ = lit
 							tenantCtx = tenantCtx || tenantOnly[helper]
-							platformCtx = platformCtx || helper == "Platform" || helper == "inPlatform"
+							platformCtx = platformCtx || helper == "Platform" || helper == "inPlatform" || helper == "InPlatform"
 						}
 					}
 					if stmts[name] {
@@ -543,7 +545,7 @@ func TestUsageStaysWithTheTenant(t *testing.T) {
 
 	t.Run("no handler of a platform operation reaches one", func(t *testing.T) {
 		body := map[string]*ast.FuncDecl{}
-		for _, file := range goFiles(t, "internal/kernel/admin") {
+		for _, file := range goFiles(t, "internal/kernel/admin", "internal/modules/llmgateway/gwadmin") {
 			f, err := parser.ParseFile(fset, file, nil, 0)
 			if err != nil {
 				t.Fatal(err)

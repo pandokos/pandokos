@@ -10,8 +10,8 @@ import (
 )
 
 // validate is Parse followed by Validate for a document of the kind of target.
-func validate(doc string, target declare.Target) (*declare.Document, error) {
-	d, err := declare.Parse([]byte(doc))
+func validate(doc string, target declare.Target) (*tdoc, error) {
+	d, err := parseT([]byte(doc))
 	if err != nil {
 		return nil, err
 	}
@@ -29,7 +29,7 @@ func TestParseNewSections(t *testing.T) {
 	t.Run("the documents of the export parse back to themselves", func(t *testing.T) {
 		for _, c := range []struct {
 			name   string
-			want   *declare.Document
+			want   *tdoc
 			target declare.Target
 		}{
 			{"tenant", wantTenantFull(), declare.Target{Tenant: tidAcme}},

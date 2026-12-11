@@ -1,4 +1,4 @@
-package authz
+package authz_test
 
 import (
 	"os"
@@ -6,7 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 )
 
 // TestIssuerPermissions is T-591: the nine permissions of sprint 4.1 with their scopes, who holds
@@ -14,23 +16,23 @@ import (
 func TestIssuerPermissions(t *testing.T) {
 	want := []struct {
 		name  string
-		scope Scope
+		scope authz.Scope
 	}{
-		{TokenIssuerRead, ScopeTenant}, {TokenIssuerWrite, ScopeTenant}, {TokenIssuerDelete, ScopeTenant},
-		{SubjectMappingRead, ScopeTenant}, {SubjectMappingWrite, ScopeTenant}, {SubjectMappingDelete, ScopeTenant},
-		{PlatformIssuerRead, ScopePlatform}, {PlatformIssuerWrite, ScopePlatform}, {PlatformIssuerDelete, ScopePlatform},
+		{authz.TokenIssuerRead, authz.ScopeTenant}, {authz.TokenIssuerWrite, authz.ScopeTenant}, {authz.TokenIssuerDelete, authz.ScopeTenant},
+		{authz.SubjectMappingRead, authz.ScopeTenant}, {authz.SubjectMappingWrite, authz.ScopeTenant}, {authz.SubjectMappingDelete, authz.ScopeTenant},
+		{authz.PlatformIssuerRead, authz.ScopePlatform}, {authz.PlatformIssuerWrite, authz.ScopePlatform}, {authz.PlatformIssuerDelete, authz.ScopePlatform},
 	}
 	names := map[string]string{
-		TokenIssuerRead: "token_issuer:read", TokenIssuerWrite: "token_issuer:write", TokenIssuerDelete: "token_issuer:delete",
-		SubjectMappingRead: "subject_mapping:read", SubjectMappingWrite: "subject_mapping:write", SubjectMappingDelete: "subject_mapping:delete",
-		PlatformIssuerRead: "platform_issuer:read", PlatformIssuerWrite: "platform_issuer:write", PlatformIssuerDelete: "platform_issuer:delete",
+		authz.TokenIssuerRead: "token_issuer:read", authz.TokenIssuerWrite: "token_issuer:write", authz.TokenIssuerDelete: "token_issuer:delete",
+		authz.SubjectMappingRead: "subject_mapping:read", authz.SubjectMappingWrite: "subject_mapping:write", authz.SubjectMappingDelete: "subject_mapping:delete",
+		authz.PlatformIssuerRead: "platform_issuer:read", authz.PlatformIssuerWrite: "platform_issuer:write", authz.PlatformIssuerDelete: "platform_issuer:delete",
 	}
 
 	t.Run("nine permissions with their scopes, after usage:read, in this order", func(t *testing.T) {
-		cat := Catalogue()
+		cat := authz.Catalogue()
 		first := -1
 		for i, p := range cat {
-			if p.Name == UsageRead {
+			if p.Name == perm.UsageRead {
 				first = i + 1
 			}
 		}
@@ -42,26 +44,26 @@ func TestIssuerPermissions(t *testing.T) {
 			if p.Name != names[w.name] || p.Scope != w.scope || p.Description == "" {
 				t.Errorf("entry %d is %+v, want %s with scope %s and a description", first+i, p, names[w.name], w.scope)
 			}
-			if got, ok := Lookup(names[w.name]); !ok || got.Scope != w.scope {
+			if got, ok := authz.Lookup(names[w.name]); !ok || got.Scope != w.scope {
 				t.Errorf("Lookup(%s) = %+v %v", names[w.name], got, ok)
 			}
 		}
 	})
 
 	t.Run("the descriptions say what the permission gives", func(t *testing.T) {
-		p, _ := Lookup(SubjectMappingWrite)
+		p, _ := authz.Lookup(authz.SubjectMappingWrite)
 		if !strings.Contains(strings.ToLower(p.Description), "service account") || !strings.Contains(strings.ToLower(p.Description), "all its roles") {
 			t.Errorf("subject_mapping:write says %q: it must say that it gives a token subject all the roles of a service account", p.Description)
 		}
-		d, _ := Lookup(PlatformIssuerDelete)
+		d, _ := authz.Lookup(authz.PlatformIssuerDelete)
 		if !strings.Contains(d.Description, "tenant list") || !strings.Contains(d.Description, "subject mappings") {
 			t.Errorf("platform_issuer:delete says %q", d.Description)
 		}
 	})
 
 	t.Run("who holds them", func(t *testing.T) {
-		roles := map[string]Role{}
-		for _, r := range Roles() {
+		roles := map[string]authz.Role{}
+		for _, r := range authz.Roles() {
 			roles[r.Name] = r
 		}
 		has := func(role string, perm string) bool {
@@ -73,13 +75,13 @@ func TestIssuerPermissions(t *testing.T) {
 			return false
 		}
 		for _, w := range want {
-			tenantAdmin, platformAdmin, inference := has(RoleTenantAdmin, w.name), has(RolePlatformAdmin, w.name), has(RoleInference, w.name)
+			tenantAdmin, platformAdmin, inference := has(authz.RoleTenantAdmin, w.name), has(authz.RolePlatformAdmin, w.name), has(authz.RoleInference, w.name)
 			switch w.scope {
-			case ScopeTenant:
+			case authz.ScopeTenant:
 				if !tenantAdmin || platformAdmin || inference {
 					t.Errorf("%s: tenant-admin %v, platform-admin %v, inference %v, want true, false, false", w.name, tenantAdmin, platformAdmin, inference)
 				}
-			case ScopePlatform:
+			case authz.ScopePlatform:
 				if tenantAdmin || !platformAdmin || inference {
 					t.Errorf("%s: tenant-admin %v, platform-admin %v, inference %v, want false, true, false", w.name, tenantAdmin, platformAdmin, inference)
 				}
@@ -92,41 +94,41 @@ func TestIssuerPermissions(t *testing.T) {
 
 	t.Run("a token principal decides as a service account", func(t *testing.T) {
 		a, b := id(1), id(2)
-		token := sa(a, tenant.StateActive, []string{RoleTenantAdmin}, nil)
+		token := sa(a, tenant.StateActive, []string{authz.RoleTenantAdmin}, nil)
 		token.KeyID, token.IssuerID, token.Subject = "0192f0f0-0000-7000-8000-0000000000c1", "0192f0f0-0000-7000-8000-0000000000a1", "workload"
-		key := sa(a, tenant.StateActive, []string{RoleTenantAdmin}, nil)
+		key := sa(a, tenant.StateActive, []string{authz.RoleTenantAdmin}, nil)
 		for _, w := range want {
-			tgt := Target{}
-			if w.scope == ScopeTenant {
-				tgt = Target{TenantID: a}
+			tgt := authz.Target{}
+			if w.scope == authz.ScopeTenant {
+				tgt = authz.Target{TenantID: a}
 			}
-			if Decide(token, names[w.name], tgt) != Decide(key, names[w.name], tgt) {
+			if authz.Decide(token, names[w.name], tgt) != authz.Decide(key, names[w.name], tgt) {
 				t.Errorf("%s: a token principal and a key principal decide differently", names[w.name])
 			}
 		}
-		if Decide(token, names[TokenIssuerRead], Target{TenantID: a}) != Allow {
+		if authz.Decide(token, names[authz.TokenIssuerRead], authz.Target{TenantID: a}) != authz.Allow {
 			t.Error("a tenant-admin token principal cannot read its issuers")
 		}
-		if Decide(token, names[TokenIssuerRead], Target{TenantID: b}) != DenyNotFound {
+		if authz.Decide(token, names[authz.TokenIssuerRead], authz.Target{TenantID: b}) != authz.DenyNotFound {
 			t.Error("another tenant's issuers are not a 404")
 		}
-		if Decide(token, names[PlatformIssuerRead], Target{}) != Deny {
+		if authz.Decide(token, names[authz.PlatformIssuerRead], authz.Target{}) != authz.Deny {
 			t.Error("a tenant principal reads platform issuers")
 		}
-		inference := sa(a, tenant.StateActive, []string{RoleInference}, nil)
+		inference := sa(a, tenant.StateActive, []string{authz.RoleInference}, nil)
 		inference.IssuerID, inference.Subject = token.IssuerID, token.Subject
 		for _, w := range want {
-			if Decide(inference, names[w.name], Target{TenantID: a}) == Allow {
+			if authz.Decide(inference, names[w.name], authz.Target{TenantID: a}) == authz.Allow {
 				t.Errorf("an inference principal holds %s", names[w.name])
 			}
 		}
-		if Decide(inference, ModelInvoke, Target{TenantID: a}) != Allow {
+		if authz.Decide(inference, perm.ModelInvoke, authz.Target{TenantID: a}) != authz.Allow {
 			t.Error("a token principal with the role inference cannot invoke a model")
 		}
 		// A suspended tenant is a decision, not an authentication failure.
-		suspended := sa(a, tenant.StateSuspended, []string{RoleInference}, nil)
+		suspended := sa(a, tenant.StateSuspended, []string{authz.RoleInference}, nil)
 		suspended.IssuerID = token.IssuerID
-		if got := Decide(suspended, ModelInvoke, Target{TenantID: a}); got != DenyTenantState {
+		if got := authz.Decide(suspended, perm.ModelInvoke, authz.Target{TenantID: a}); got != authz.DenyTenantState {
 			t.Errorf("a token principal of a suspended tenant: %v, want DenyTenantState", got)
 		}
 		// A token principal has no scope list and no model list: Effective is the union of its roles.

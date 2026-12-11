@@ -14,9 +14,10 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/secret"
 	"github.com/pandokos/pandokos/internal/kernel/store"
-	"github.com/pandokos/pandokos/internal/kernel/store/queries"
+	kqueries "github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/queries"
 )
 
 // The helpers of sprint 6.4: the event log of a tenant, destinations, and usage records written by
@@ -132,7 +133,11 @@ func (d *Database) SeedEventDestinationNamed(tb testing.TB, id tenant.ID, name, 
 	if err != nil {
 		tb.Fatal(err)
 	}
-	sealer, err := vault.NewSealer(p)
+	domain, err := vault.NewDomain("kernel", "webhook-secret")
+	if err != nil {
+		tb.Fatal(err)
+	}
+	sealer, err := vault.NewSealer(p, domain)
 	if err != nil {
 		tb.Fatal(err)
 	}
@@ -148,7 +153,7 @@ func (d *Database) SeedEventDestinationNamed(tb testing.TB, id tenant.ID, name, 
 		if err != nil {
 			return err
 		}
-		_, err = queries.New(tx).CreateEventDestination(c, queries.CreateEventDestinationParams{
+		_, err = kqueries.New(tx).CreateEventDestination(c, kqueries.CreateEventDestinationParams{
 			ID: destID, Name: name, Url: url, EventTypes: nonNil(types), Enabled: true,
 			Secret: sealed.Secret, SecretKeyVersion: sealed.KeyVersion,
 		})

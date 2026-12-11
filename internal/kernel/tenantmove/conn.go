@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 
 	"github.com/jackc/pgx/v5"
 
@@ -126,15 +127,18 @@ func columns(ctx context.Context, tx pgx.Tx, table string) ([]string, error) {
 // cannot slip past the offline step.
 var (
 	columnsTenantDataKey = []string{"tenant_id", "id", "version", "kek_version", "wrapped_key", "created_at", "updated_at"}
-	columnsCredential    = []string{"tenant_id", "id", "provider", "label", "description", "state", "is_default", "key_version", "secret",
-		"fingerprint", "hint", "expires_at", "validated_at", "rotated_at", "state_changed_at", "state_changed_by", "state_reason", "created_at", "updated_at"}
-	columnsDestination = []string{"tenant_id", "id", "name", "description", "url", "event_types", "enabled", "secret", "secret_key_version",
+	columnsDestination   = []string{"tenant_id", "id", "name", "description", "url", "event_types", "enabled", "secret", "secret_key_version",
 		"secret_created_at", "previous_secret", "previous_secret_key_version", "previous_secret_expires_at", "created_at", "updated_at"}
 )
 
-// checkColumns compares the three tables the re-wrap reads with the positions the tool relies on.
-func checkColumns(ctx context.Context, tx pgx.Tx) error {
-	for table, want := range map[string][]string{"tenant_data_key": columnsTenantDataKey, "provider_credential": columnsCredential, "event_destination": columnsDestination} {
+// checkColumns compares the tables the re-wrap reads, the kernel's two and those the parts name, with the
+// positions the tool relies on.
+func checkColumns(ctx context.Context, tx pgx.Tx, parts []Part) error {
+	read := map[string][]string{"tenant_data_key": columnsTenantDataKey, "event_destination": columnsDestination}
+	for _, p := range parts {
+		maps.Copy(read, p.Columns)
+	}
+	for table, want := range read {
 		got, err := columns(ctx, tx, table)
 		if err != nil {
 			return err

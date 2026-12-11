@@ -51,13 +51,19 @@ func withIdentity(names ...string) []string {
 // permissionsOf returns the sorted names of the permissions of the catalogue that keep.
 func permissionsOf(keep func(Permission) bool) []string {
 	var out []string
-	for _, p := range catalogue {
+	for _, p := range catalogue() {
 		if keep(p) {
 			out = append(out, p.Name)
 		}
 	}
 	sort.Strings(out)
 	return out
+}
+
+// heldBy returns the sorted names of the permissions that name the role in their Roles: for the six
+// built-in roles that do not derive their permissions, whatever the owner that declared them.
+func heldBy(role string) []string {
+	return permissionsOf(func(p Permission) bool { return slices.Contains(p.Roles, role) })
 }
 
 // TenantPermissions returns the names of the permissions of scope tenant, sorted.
@@ -109,21 +115,19 @@ func buildRoles() []Role {
 			"Holds every permission of the tenant, now and when permissions are added"},
 		{RoleTenantAdmin, ScopeTenant, true, sorted(tenantAdmin...),
 			"Administers one tenant day to day: everything but what is kept for owners"},
-		{RoleCredentialManager, ScopeTenant, true, withIdentity(CredentialRead, CredentialWrite, CredentialRotate, CredentialDelete, ModelRead),
+		{RoleCredentialManager, ScopeTenant, true, withIdentity(heldBy(RoleCredentialManager)...),
 			"Manages the provider credentials of the tenant"},
-		{RoleUsageViewer, ScopeTenant, true, withIdentity(UsageRead, PriceListRead, LimitRead, ModelRead, EventRead),
+		{RoleUsageViewer, ScopeTenant, true, withIdentity(heldBy(RoleUsageViewer)...),
 			"Reads usage, prices and limits"},
-		{RoleAuditor, ScopeTenant, true, withIdentity(ServiceAccountRead, VirtualKeyRead, CredentialRead, MemberRead, RoleRead, TokenIssuerRead,
-			SubjectMappingRead, LimitRead, ModelRead, SupportActionRead, AuditRead, EventDestinationRead),
+		{RoleAuditor, ScopeTenant, true, withIdentity(heldBy(RoleAuditor)...),
 			"Reads how the tenant is configured, who may do what, what the platform did in it, and the tenant's audit log"},
-		{RoleDeveloper, ScopeTenant, true, withIdentity(ModelInvoke, CredentialUse, ModelRead, CredentialRead, ServiceAccountRead, VirtualKeyRead,
-			VirtualKeyWrite, VirtualKeyRevoke, UsageRead, LimitRead),
+		{RoleDeveloper, ScopeTenant, true, withIdentity(heldBy(RoleDeveloper)...),
 			"Issues virtual keys and calls models"},
-		{RoleInference, ScopeTenant, false, sorted(ModelInvoke, CredentialUse), "Calls models through the inference listener"},
+		{RoleInference, ScopeTenant, false, heldBy(RoleInference), "Calls models through the inference listener"},
 		{RoleReadOnly, ScopeTenant, true, sorted(readOnly...), "Reads everything of the tenant that can be read"},
 		{RolePlatformAdmin, ScopePlatform, true, withIdentity(platformPermissions()...),
 			"Administers the installation: tenants and platform keys"},
-		{RolePlatformAuditor, ScopePlatform, true, withIdentity(TenantRead, PlatformKeyRead, MetricsRead, CatalogRead, PlatformIssuerRead, PlatformLimitRead, UserRead, TenantSupportRead, PlatformAuditRead, KEKRead, PlatformEventRead),
+		{RolePlatformAuditor, ScopePlatform, true, withIdentity(heldBy(RolePlatformAuditor)...),
 			"Reads the installation: tenants, keys, catalogue, issuers, limits, users, support actions and the platform's audit log"},
 	}
 }
