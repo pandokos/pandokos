@@ -15,7 +15,9 @@ import (
 // with the gateway's part missing fails with an error that names the first operation without a route.
 //
 // A request without a credential is answered 401 by a matched operation, whatever its resources, and 404
-// by a path that no operation matches: the test tells the two apart by that, and by nothing else.
+// by a path that no operation matches: the test tells the two apart by that, and by nothing else. It cannot
+// tell which server answers, since the Before hook is the same for all: a second subtest reads, with a
+// platform key, every resource-less read of both owners and wants the handler's own 200.
 func TestComposedHandler(t *testing.T) {
 	t.Parallel()
 	var built admin.Options
@@ -48,6 +50,29 @@ func TestComposedHandler(t *testing.T) {
 			r := a.Do(t, call.Method, path, "", nil, nil)
 			if r.Status != http.StatusUnauthorized {
 				t.Errorf("%s %s (%s, owner %s): status %d, want 401 from a matched operation", call.Method, path, op.ID, op.Owner, r.Status)
+			}
+		}
+	})
+	t.Run("every owner's server answers", func(t *testing.T) {
+		// The 401 above comes from the Before hook, which every operation shares. With a platform key the
+		// request goes on to the owner's handler: a read of the platform with no resource of its own answers
+		// 200, and that answer proves that the route leads to a server that has the handler.
+		reached := map[string]int{}
+		for _, op := range adminapi.Operations {
+			// session:self is for the person's own session: a key is refused it.
+			if op.Method != http.MethodGet || op.Public || len(op.PathParams) > 0 || op.Permission == "session:self" {
+				continue
+			}
+			r := a.Do(t, http.MethodGet, op.Path, a.PlatformKey(), nil, nil)
+			if r.Status != http.StatusOK {
+				t.Errorf("GET %s (%s, owner %s) with a platform key: status %d, want 200 from its handler: %s", op.Path, op.ID, op.Owner, r.Status, r.Body)
+				continue
+			}
+			reached[op.Owner]++
+		}
+		for _, owner := range []string{"kernel", "llm-gateway"} {
+			if reached[owner] == 0 {
+				t.Errorf("no read of owner %s answered 200", owner)
 			}
 		}
 	})
