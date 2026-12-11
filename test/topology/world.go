@@ -62,6 +62,9 @@ type World struct {
 	Provider *fakeprovider.Server
 	Inst     *instance.Installation
 	Tenants  *fixture.Tenants
+	// Zone is the installation's time zone when a test sets PANDOKOS_LIMITS_TIME_ZONE for its processes (nil:
+	// UTC); the usage and counter helpers read months and days in it.
+	Zone *time.Location
 	// ProcessClient, when set, is the HTTP client of the processes started after it is set (a gateway with a
 	// TLS inference listener needs a client that can speak to it while it is made ready).
 	ProcessClient *http.Client
