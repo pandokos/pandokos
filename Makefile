@@ -90,12 +90,13 @@ transit-down: ## Stop it and discard its data
 test-transit: ## Key service conformance and exit tests against the running service (needs make db-up and make transit-up)
 	@$(DBENV) set -a; . ./local/transit/env; set +a; go test -tags transit -count=1 -timeout 20m ./test/transit/...
 
-previous-binary: ## Build the previous release named by test/upgrade/PREVIOUS into local/previous (for make test-upgrade)
+previous-binary: ## Build the previous release named by test/upgrade/PREVIOUS into local/previous, with the version of its newest migration in local/previous/schema-version (for make test-upgrade and T-R140)
 	@set -eu; . ./test/upgrade/PREVIOUS; rm -rf local/previous; mkdir -p local/previous/src; \
 	git fetch --quiet origin "$$commit"; git archive "$$commit" | tar -x -C local/previous/src; \
 	cd local/previous/src && CGO_ENABLED=0 GOFLAGS=-mod=readonly go build -trimpath \
 	  -ldflags "-s -w -buildid= -X $(PKG)/internal/buildinfo.Version=$${version#v} -X $(PKG)/internal/buildinfo.Commit=$$commit" \
 	  -o ../pandokos ./cmd/pandokos; \
+	find internal -path '*/migrations/sql/*.sql' -printf '%f\n' | sed -n 's/^\([0-9][0-9]*\)_.*/\1/p' | sort -n | tail -1 | sed 's/^0*//' > ../schema-version; \
 	cd ../.. && rm -rf previous/src
 
 test-upgrade: ## Upgrade from the previous release, with traffic (needs make db-up and make previous-binary)

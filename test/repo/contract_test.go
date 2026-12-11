@@ -371,7 +371,7 @@ func contractReadMigrations(t *testing.T, m *ownership.Map) []contractMigration 
 
 // TestMigrationsPerOwner is T-R140: one directory per owner; versions unique and without gap across them; a
 // module's files are above 0020; among the files above the highest version of the previous release (read from
-// local/previous/src when present, else skipped with a message) the kernel's come first, then each module's in
+// local/previous/schema-version when present, else skipped with a message) the kernel's come first, then each module's in
 // the order of the list; above 0020 a kernel file names no module table and a module file creates, alters and
 // drops only its own; each directory with SQL has a migrations.sum that matches.
 func TestMigrationsPerOwner(t *testing.T) {
@@ -415,15 +415,12 @@ func TestMigrationsPerOwner(t *testing.T) {
 		}
 	}
 
-	if b, err := os.ReadDir(filepath.Join(root(t), "local/previous/src/internal/kernel/store/migrations/sql")); err != nil {
-		t.Log("local/previous/src is absent: the order of the files added since the previous release is not checked (make previous-binary)")
+	if b, err := os.ReadFile(filepath.Join(root(t), "local/previous/schema-version")); err != nil {
+		t.Log("local/previous/schema-version is absent: the order of the files added since the previous release is not checked (make previous-binary)")
 	} else {
-		prev := 0
-		for _, e := range b {
-			if g := reMigName.FindStringSubmatch(e.Name()); g != nil {
-				v, _ := strconv.Atoi(g[1])
-				prev = max(prev, v)
-			}
+		prev, err := strconv.Atoi(strings.TrimSpace(string(b)))
+		if err != nil {
+			t.Fatalf("local/previous/schema-version: %v", err)
 		}
 		rank := map[string]int{"kernel": 0}
 		for i, mod := range m.Modules {

@@ -12,6 +12,7 @@ import (
 
 	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/instance"
+	"github.com/pandokos/pandokos/test/ownership"
 	"github.com/pandokos/pandokos/test/testutil"
 )
 
@@ -38,18 +39,35 @@ func (c crossing) String() string {
 	return "schema " + strconv.Itoa(c.Previous) + " to " + strconv.Itoa(c.This) + " (" + strings.Join(c.Crossed, ", ") + ")"
 }
 
-// treeMigrations is the ids of the migrations of this tree, in order, read from the migration files
-// (0017_events.sql is the migration 0017_events, version 17).
-func treeMigrations(tb testing.TB) []string {
+// migrationDirs is the directories of migration files of this tree, the kernel's and each module's.
+func migrationDirs(tb testing.TB) []string {
 	tb.Helper()
-	entries, err := os.ReadDir(filepath.Join(testutil.RepoRoot(tb), "internal", "kernel", "store", "migrations", "sql"))
+	root := testutil.RepoRoot(tb)
+	rel, err := ownership.MigrationDirs(root)
 	if err != nil {
 		tb.Fatal(err)
 	}
+	var dirs []string
+	for _, d := range rel {
+		dirs = append(dirs, filepath.Join(root, filepath.FromSlash(d)))
+	}
+	return dirs
+}
+
+// treeMigrations is the ids of the migrations of this tree, in order of version, read from the migration
+// files of every owner (0017_events.sql is the migration 0017_events, version 17).
+func treeMigrations(tb testing.TB) []string {
+	tb.Helper()
 	var ids []string
-	for _, e := range entries {
-		if id, ok := strings.CutSuffix(e.Name(), ".sql"); ok {
-			ids = append(ids, id)
+	for _, dir := range migrationDirs(tb) {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			tb.Fatal(err)
+		}
+		for _, e := range entries {
+			if id, ok := strings.CutSuffix(e.Name(), ".sql"); ok {
+				ids = append(ids, id)
+			}
 		}
 	}
 	slices.Sort(ids)

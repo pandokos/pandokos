@@ -388,7 +388,7 @@ jobs:
       - name: Build the previous release
         run: make previous-binary
       - name: Build the next-schema binaries
-        run: make next-binary && make next-binary NEXT=incompatible
+        run: make next-binary && make next-binary NEXT=incompatible && make next-binary NEXT=module
       - name: Upgrade tests
         run: make test-upgrade
       - name: Database logs
