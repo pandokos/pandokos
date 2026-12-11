@@ -1,0 +1,13 @@
+create provider anthropic
+update provider openai: display_name
+create endpoint openai/eu
+create model anthropic/claude-3-haiku
+update model openai/gpt-4o: display_name
+not in document model openai/gpt-4o-mini
+not in document model_grant openai/gpt-4o acme
+create price_override openai/gpt-4o 2099-01-01T00:00:00Z
+update platform_limit acme tokens_per_day openai/: limit
+create platform_limit globex requests_per_minute
+update tenant globex: external_reference
+update platform_issuer shared-idp: description
+not in document platform_issuer_tenant shared-idp globex

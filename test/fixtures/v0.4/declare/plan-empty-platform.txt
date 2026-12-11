@@ -1,0 +1,11 @@
+create provider openai
+create endpoint openai/default
+create model openai/gpt-4o
+create model openai/gpt-4o-mini
+create model_grant openai/gpt-4o acme
+skipped price_override openai/gpt-4o 2026-03-01T00:00:00Z: in the past
+create platform_limit acme tokens_per_day openai/
+create platform_limit default requests_per_minute
+create platform_issuer shared-idp
+create platform_issuer_tenant shared-idp acme
+create platform_issuer_tenant shared-idp globex

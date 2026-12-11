@@ -1,0 +1,9 @@
+io.pandokos.destination.test.v1
+io.pandokos.kek.version_activated.v1
+io.pandokos.kek.version_retired.v1
+io.pandokos.limit.exhausted.v1
+io.pandokos.limit.threshold_reached.v1
+io.pandokos.tenant.deleted.v1
+io.pandokos.tenant.deletion_cancelled.v1
+io.pandokos.tenant.deletion_requested.v1
+io.pandokos.usage.recorded.v1

@@ -1,0 +1,15 @@
+update setting time_zone: Europe/Berlin
+update setting metadata_keys: cost-centre, project, team
+create role auditors-plus
+update role billing-readers: description
+create service_account new-sa
+not in document service_account reports
+update model_restriction: openai/gpt-4o, openai/gpt-4o-mini
+update token_issuer corp-idp: audience
+not in document subject_mapping tenant corp-idp ci-runner
+update limit service_account: billing tokens_per_day: limit
+create limit service_account: new-sa requests_per_day
+create price EUR openai/gpt-4o 2099-01-01T00:00:00Z
+update setting active_currency: USD
+update event_destination audit-sink: enabled
+skipped event_destination new-sink: needs --secrets-out

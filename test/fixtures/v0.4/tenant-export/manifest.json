@@ -1,0 +1,112 @@
+{
+  "format": "pandokos-tenant-export",
+  "version": 1,
+  "tenant_id": "0192f0f0-1111-7000-8000-000000000001",
+  "created_at": "2000-01-01T00:00:00Z",
+  "pandokos_version": "v0.2.0-test",
+  "files": [
+    {
+      "name": "settings.json",
+      "kind": "settings",
+      "records": 1,
+      "sha256": "8fea635e88a56040837002f61e1ec15d6e30cc0ad4e01bf398b1ad5071b2f6ec"
+    },
+    {
+      "name": "service_accounts.ndjson",
+      "kind": "service_account",
+      "records": 5,
+      "sha256": "adcb4b5bfd071af9abf1deedc541fdb574a2d6e7633eb2f25fc5550a196c9c49"
+    },
+    {
+      "name": "virtual_keys.ndjson",
+      "kind": "virtual_key",
+      "records": 5,
+      "sha256": "c75936b7891e0c180575697674e634c6592c29db5a1aaa018060cfa2615bdc79"
+    },
+    {
+      "name": "credentials.ndjson",
+      "kind": "credential",
+      "records": 5,
+      "sha256": "95e367dd075120ff5f09820b220cca80bfcdb884ffb7cf553ba66abc45cfbc1b"
+    },
+    {
+      "name": "token_issuers.ndjson",
+      "kind": "token_issuer",
+      "records": 5,
+      "sha256": "e92f7897b557c90ae71070ff4bc3185739b357c55b5716e3ef79988421279747"
+    },
+    {
+      "name": "subject_mappings.ndjson",
+      "kind": "subject_mapping",
+      "records": 5,
+      "sha256": "fcb692cc7fac53f9b7a24f54bb6f3ea5b419437377802ab80a5e7df9baa21848"
+    },
+    {
+      "name": "platform_issuers.ndjson",
+      "kind": "platform_issuer",
+      "records": 5,
+      "sha256": "d128c89e52e975f30102d744d9580e96521102e4a841dc1d8f23f1b07ea226c8"
+    },
+    {
+      "name": "limits.ndjson",
+      "kind": "limit",
+      "records": 5,
+      "sha256": "369794bfcfc907a4905660f17479591d381490bd11914c4e9f921fae1d408583"
+    },
+    {
+      "name": "platform_limits.ndjson",
+      "kind": "platform_limit",
+      "records": 5,
+      "sha256": "5ba106c077674bbb73956d50382c1f6525a4ea09bb68abc377136e9b61c1d070"
+    },
+    {
+      "name": "limit_events.ndjson",
+      "kind": "limit_event",
+      "records": 5,
+      "sha256": "14353a800dab56e80618fe2133af13bf52f8141550f5b2527acecdcc2c865189"
+    },
+    {
+      "name": "price_list_versions.ndjson",
+      "kind": "price_list_version",
+      "records": 5,
+      "sha256": "03f9b219f6ba81b219604910ec640dd5c868e863cf64355a2f2deacf6beb68f4"
+    },
+    {
+      "name": "members.ndjson",
+      "kind": "member",
+      "records": 5,
+      "sha256": "7ef5a33306b1339d6bb4f829d185e206f79b0b700a3880cf125b2dc6228733cf"
+    },
+    {
+      "name": "roles.ndjson",
+      "kind": "role",
+      "records": 5,
+      "sha256": "f7689fb37dbbf3f7c8888a1146f268131d68804565d0b4b1686448c2315d8a91"
+    },
+    {
+      "name": "support_actions.ndjson",
+      "kind": "support_action",
+      "records": 5,
+      "sha256": "04f2c4bed2d95b0a98eed0b2f1bc1bf6ee07b8e7e642c0090b2eb630f5947d86"
+    },
+    {
+      "name": "usage_records.ndjson",
+      "kind": "usage_record",
+      "records": 3,
+      "sha256": "623d7f34165131e2d8cbf734d490e271edd27b0e0fac3d47fa932b1195568b68"
+    },
+    {
+      "name": "audit_events.ndjson",
+      "kind": "audit_event",
+      "records": 3,
+      "sha256": "f8c99296980107693f2845d41744c45b5550cad5b6ac9644e36c7f6eb8c54b5c"
+    }
+  ],
+  "audit_head": {
+    "seq": 3,
+    "hash": "abababababababababababababababababababababababababababababababab",
+    "anchor_seq": 1
+  },
+  "usage_from": "2026-09-11T12:00:00Z",
+  "usage_to": "2026-11-20T12:00:00Z"
+}

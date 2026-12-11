@@ -1,0 +1,726 @@
+{
+  "permissions": [
+    {
+      "Name": "identity:read",
+      "Scope": "self",
+      "Description": "Reading one's own identity, roles and permissions",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "tenant:read",
+      "Scope": "platform",
+      "Description": "Reading and listing tenants, with their time zone, their active currency and their deletion",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "tenant:write",
+      "Scope": "platform",
+      "Description": "Creating a tenant with its first administrator; changing its name and display name",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "tenant:suspend",
+      "Scope": "platform",
+      "Description": "Suspending and reactivating a tenant",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "platform_key:read",
+      "Scope": "platform",
+      "Description": "Reading and listing platform keys (metadata)",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "platform_key:write",
+      "Scope": "platform",
+      "Description": "Issuing a platform key",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "platform_key:revoke",
+      "Scope": "platform",
+      "Description": "Revoking a platform key",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "metrics:read",
+      "Scope": "platform",
+      "Description": "Reading the installation's metrics on the scrape endpoint",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "service_account:read",
+      "Scope": "tenant",
+      "Description": "Reading and listing service accounts and their roles",
+      "InTenant": false,
+      "Support": true
+    },
+    {
+      "Name": "service_account:write",
+      "Scope": "tenant",
+      "Description": "Creating, changing, disabling and enabling service accounts; assigning roles",
+      "InTenant": false,
+      "Support": true
+    },
+    {
+      "Name": "virtual_key:read",
+      "Scope": "tenant",
+      "Description": "Reading and listing virtual keys (metadata)",
+      "InTenant": false,
+      "Support": true
+    },
+    {
+      "Name": "virtual_key:write",
+      "Scope": "tenant",
+      "Description": "Issuing a virtual key",
+      "InTenant": false,
+      "Support": true
+    },
+    {
+      "Name": "virtual_key:revoke",
+      "Scope": "tenant",
+      "Description": "Revoking a virtual key",
+      "InTenant": false,
+      "Support": true
+    },
+    {
+      "Name": "model:invoke",
+      "Scope": "tenant",
+      "Description": "Calling a model through the inference listener",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "credential:read",
+      "Scope": "tenant",
+      "Description": "Reading and listing provider credentials (metadata)",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "credential:write",
+      "Scope": "tenant",
+      "Description": "Registering a credential; changing its label, description and expiry; disabling and enabling it; choosing the default",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "credential:rotate",
+      "Scope": "tenant",
+      "Description": "Replacing the secret of a credential",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "credential:delete",
+      "Scope": "tenant",
+      "Description": "Revoking and deleting a credential",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "credential:use",
+      "Scope": "tenant",
+      "Description": "Having one's model calls authenticated to the provider with a credential of the tenant",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "tenant_credential:read",
+      "Scope": "platform",
+      "Description": "Reading and listing the credentials of a tenant (metadata)",
+      "InTenant": true,
+      "Support": false
+    },
+    {
+      "Name": "tenant_credential:revoke",
+      "Scope": "platform",
+      "Description": "Disabling or revoking a credential of a tenant, with a reason",
+      "InTenant": true,
+      "Support": false
+    },
+    {
+      "Name": "catalog:read",
+      "Scope": "platform",
+      "Description": "Reading providers, endpoints, models, model grants, price versions and price imports",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "catalog:write",
+      "Scope": "platform",
+      "Description": "Creating, changing and deleting providers, endpoints and models; granting models to tenants and revoking grants",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "catalog:price",
+      "Scope": "platform",
+      "Description": "Setting and removing price overrides; running a price import",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "model:read",
+      "Scope": "tenant",
+      "Description": "Listing the models available to the tenant, with the prices that apply to it; reading the tenant's model restriction",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "model:restrict",
+      "Scope": "tenant",
+      "Description": "Setting and clearing the tenant's model restriction",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "usage:read",
+      "Scope": "tenant",
+      "Description": "Listing the tenant's usage records",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "token_issuer:read",
+      "Scope": "tenant",
+      "Description": "Reading and listing the tenant's trusted token issuers and the platform-level issuers that list the tenant",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "token_issuer:write",
+      "Scope": "tenant",
+      "Description": "Registering a trusted token issuer; changing, disabling and enabling it",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "token_issuer:delete",
+      "Scope": "tenant",
+      "Description": "Deleting a trusted token issuer with its subject mappings",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "subject_mapping:read",
+      "Scope": "tenant",
+      "Description": "Reading and listing subject mappings",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "subject_mapping:write",
+      "Scope": "tenant",
+      "Description": "Letting a token subject act as a service account, with all its roles",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "subject_mapping:delete",
+      "Scope": "tenant",
+      "Description": "Deleting a subject mapping",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "platform_issuer:read",
+      "Scope": "platform",
+      "Description": "Reading and listing platform-level token issuers and their tenant lists",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "platform_issuer:write",
+      "Scope": "platform",
+      "Description": "Registering and changing a platform-level token issuer; adding and removing tenants of its list",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "platform_issuer:delete",
+      "Scope": "platform",
+      "Description": "Deleting a platform-level token issuer with its tenant list and subject mappings",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "limit:read",
+      "Scope": "tenant",
+      "Description": "Reading and listing the tenant's limit rules, the platform ceilings that apply to it, its limit events and the tenant's time zone",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "limit:write",
+      "Scope": "tenant",
+      "Description": "Creating and changing a limit rule of the tenant",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "limit:delete",
+      "Scope": "tenant",
+      "Description": "Deleting a limit rule of the tenant",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "platform_limit:read",
+      "Scope": "platform",
+      "Description": "Reading and listing the ceilings the platform sets for tenants",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "platform_limit:write",
+      "Scope": "platform",
+      "Description": "Creating and changing the ceilings the platform sets for tenants",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "platform_limit:delete",
+      "Scope": "platform",
+      "Description": "Deleting a ceiling the platform sets for tenants",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "price_list:read",
+      "Scope": "tenant",
+      "Description": "Reading the tenant's price lists and their versions, and the tenant's active currency",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "price_list:write",
+      "Scope": "tenant",
+      "Description": "Adding a price version to one of the tenant's price lists",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "price_list:delete",
+      "Scope": "tenant",
+      "Description": "Removing a price version of the tenant's lists that has not started",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "user:read",
+      "Scope": "platform",
+      "Description": "Reading and listing the users that the platform manages, with their platform roles",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "user:write",
+      "Scope": "platform",
+      "Description": "Creating and changing such users; disabling and enabling them; resetting their password; unlocking them; ending their sessions; assigning platform roles",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "member:read",
+      "Scope": "tenant",
+      "Description": "Reading and listing the members of the tenant and their roles",
+      "InTenant": false,
+      "Support": true
+    },
+    {
+      "Name": "member:write",
+      "Scope": "tenant",
+      "Description": "Adding and removing members and setting their roles; creating local accounts that the tenant manages, and for those: disabling, enabling, resetting the password, unlocking, ending sessions",
+      "InTenant": false,
+      "Support": true
+    },
+    {
+      "Name": "session:self",
+      "Scope": "self",
+      "Description": "Signing out, changing one's own password, listing and ending one's own sessions",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "role:read",
+      "Scope": "tenant",
+      "Description": "Reading and listing the custom roles of the tenant",
+      "InTenant": false,
+      "Support": true
+    },
+    {
+      "Name": "role:write",
+      "Scope": "tenant",
+      "Description": "Defining and changing a custom role; deactivating and activating it",
+      "InTenant": false,
+      "Support": true
+    },
+    {
+      "Name": "role:delete",
+      "Scope": "tenant",
+      "Description": "Deleting a custom role that nobody holds",
+      "InTenant": false,
+      "Support": true
+    },
+    {
+      "Name": "support_action:read",
+      "Scope": "tenant",
+      "Description": "Reading the support actions that the platform opened in the tenant",
+      "InTenant": false,
+      "Support": true
+    },
+    {
+      "Name": "support_action:end",
+      "Scope": "tenant",
+      "Description": "Ending a support action of the platform in the tenant",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "tenant_setting:write",
+      "Scope": "tenant",
+      "Description": "Setting the tenant's time zone, its active currency and the metadata keys it accepts",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "tenant_support:open",
+      "Scope": "platform",
+      "Description": "Opening a support action in a tenant, with a reason, and closing support actions",
+      "InTenant": true,
+      "Support": false
+    },
+    {
+      "Name": "tenant_support:read",
+      "Scope": "platform",
+      "Description": "Reading and listing the support actions of a tenant",
+      "InTenant": true,
+      "Support": false
+    },
+    {
+      "Name": "audit:read",
+      "Scope": "tenant",
+      "Description": "Reading the tenant's audit log, the head of its chain and its export",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "platform_audit:read",
+      "Scope": "platform",
+      "Description": "Reading the platform's audit log, the head of its chain and its export",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "event_destination:read",
+      "Scope": "tenant",
+      "Description": "Reading and listing the tenant's event destinations, their delivery state and their dead letters",
+      "InTenant": false,
+      "Support": true
+    },
+    {
+      "Name": "event_destination:write",
+      "Scope": "tenant",
+      "Description": "Creating and changing an event destination; enabling and disabling it; rotating its signing secret; sending a test event; rewinding it and replaying its dead letters",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "event_destination:delete",
+      "Scope": "tenant",
+      "Description": "Deleting an event destination with its dead letters",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "event:read",
+      "Scope": "tenant",
+      "Description": "Exporting the tenant's events (usage data)",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "platform_event:read",
+      "Scope": "platform",
+      "Description": "Exporting the platform's events",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "tenant:delete",
+      "Scope": "platform",
+      "Description": "Requesting and cancelling the deletion of a tenant, with a reason",
+      "InTenant": false,
+      "Support": false
+    },
+    {
+      "Name": "kek:read",
+      "Scope": "platform",
+      "Description": "Reading the versions of the key-encryption key and their state",
+      "InTenant": false,
+      "Support": false
+    }
+  ],
+  "roles": [
+    {
+      "Name": "owner",
+      "Scope": "tenant",
+      "Members": true,
+      "Permissions": [
+        "audit:read",
+        "credential:delete",
+        "credential:read",
+        "credential:rotate",
+        "credential:use",
+        "credential:write",
+        "event:read",
+        "event_destination:delete",
+        "event_destination:read",
+        "event_destination:write",
+        "identity:read",
+        "limit:delete",
+        "limit:read",
+        "limit:write",
+        "member:read",
+        "member:write",
+        "model:invoke",
+        "model:read",
+        "model:restrict",
+        "price_list:delete",
+        "price_list:read",
+        "price_list:write",
+        "role:delete",
+        "role:read",
+        "role:write",
+        "service_account:read",
+        "service_account:write",
+        "subject_mapping:delete",
+        "subject_mapping:read",
+        "subject_mapping:write",
+        "support_action:end",
+        "support_action:read",
+        "tenant_setting:write",
+        "token_issuer:delete",
+        "token_issuer:read",
+        "token_issuer:write",
+        "usage:read",
+        "virtual_key:read",
+        "virtual_key:revoke",
+        "virtual_key:write"
+      ],
+      "Description": "Holds every permission of the tenant, now and when permissions are added"
+    },
+    {
+      "Name": "tenant-admin",
+      "Scope": "tenant",
+      "Members": true,
+      "Permissions": [
+        "audit:read",
+        "credential:delete",
+        "credential:read",
+        "credential:rotate",
+        "credential:use",
+        "credential:write",
+        "event:read",
+        "event_destination:delete",
+        "event_destination:read",
+        "event_destination:write",
+        "identity:read",
+        "limit:delete",
+        "limit:read",
+        "limit:write",
+        "member:read",
+        "member:write",
+        "model:invoke",
+        "model:read",
+        "model:restrict",
+        "price_list:delete",
+        "price_list:read",
+        "price_list:write",
+        "role:delete",
+        "role:read",
+        "role:write",
+        "service_account:read",
+        "service_account:write",
+        "subject_mapping:delete",
+        "subject_mapping:read",
+        "subject_mapping:write",
+        "support_action:read",
+        "tenant_setting:write",
+        "token_issuer:delete",
+        "token_issuer:read",
+        "token_issuer:write",
+        "usage:read",
+        "virtual_key:read",
+        "virtual_key:revoke",
+        "virtual_key:write"
+      ],
+      "Description": "Administers one tenant day to day: everything but what is kept for owners"
+    },
+    {
+      "Name": "credential-manager",
+      "Scope": "tenant",
+      "Members": true,
+      "Permissions": [
+        "credential:delete",
+        "credential:read",
+        "credential:rotate",
+        "credential:write",
+        "identity:read",
+        "model:read"
+      ],
+      "Description": "Manages the provider credentials of the tenant"
+    },
+    {
+      "Name": "usage-viewer",
+      "Scope": "tenant",
+      "Members": true,
+      "Permissions": [
+        "event:read",
+        "identity:read",
+        "limit:read",
+        "model:read",
+        "price_list:read",
+        "usage:read"
+      ],
+      "Description": "Reads usage, prices and limits"
+    },
+    {
+      "Name": "auditor",
+      "Scope": "tenant",
+      "Members": true,
+      "Permissions": [
+        "audit:read",
+        "credential:read",
+        "event_destination:read",
+        "identity:read",
+        "limit:read",
+        "member:read",
+        "model:read",
+        "role:read",
+        "service_account:read",
+        "subject_mapping:read",
+        "support_action:read",
+        "token_issuer:read",
+        "virtual_key:read"
+      ],
+      "Description": "Reads how the tenant is configured, who may do what, what the platform did in it, and the tenant's audit log"
+    },
+    {
+      "Name": "developer",
+      "Scope": "tenant",
+      "Members": true,
+      "Permissions": [
+        "credential:read",
+        "credential:use",
+        "identity:read",
+        "limit:read",
+        "model:invoke",
+        "model:read",
+        "service_account:read",
+        "usage:read",
+        "virtual_key:read",
+        "virtual_key:revoke",
+        "virtual_key:write"
+      ],
+      "Description": "Issues virtual keys and calls models"
+    },
+    {
+      "Name": "inference",
+      "Scope": "tenant",
+      "Members": false,
+      "Permissions": [
+        "credential:use",
+        "model:invoke"
+      ],
+      "Description": "Calls models through the inference listener"
+    },
+    {
+      "Name": "read-only",
+      "Scope": "tenant",
+      "Members": true,
+      "Permissions": [
+        "credential:read",
+        "event:read",
+        "event_destination:read",
+        "identity:read",
+        "limit:read",
+        "member:read",
+        "model:read",
+        "price_list:read",
+        "role:read",
+        "service_account:read",
+        "subject_mapping:read",
+        "support_action:read",
+        "token_issuer:read",
+        "usage:read",
+        "virtual_key:read"
+      ],
+      "Description": "Reads everything of the tenant that can be read"
+    },
+    {
+      "Name": "platform-admin",
+      "Scope": "platform",
+      "Members": true,
+      "Permissions": [
+        "catalog:price",
+        "catalog:read",
+        "catalog:write",
+        "identity:read",
+        "kek:read",
+        "metrics:read",
+        "platform_audit:read",
+        "platform_event:read",
+        "platform_issuer:delete",
+        "platform_issuer:read",
+        "platform_issuer:write",
+        "platform_key:read",
+        "platform_key:revoke",
+        "platform_key:write",
+        "platform_limit:delete",
+        "platform_limit:read",
+        "platform_limit:write",
+        "tenant:delete",
+        "tenant:read",
+        "tenant:suspend",
+        "tenant:write",
+        "tenant_credential:read",
+        "tenant_credential:revoke",
+        "tenant_support:open",
+        "tenant_support:read",
+        "user:read",
+        "user:write"
+      ],
+      "Description": "Administers the installation: tenants and platform keys"
+    },
+    {
+      "Name": "platform-auditor",
+      "Scope": "platform",
+      "Members": true,
+      "Permissions": [
+        "catalog:read",
+        "identity:read",
+        "kek:read",
+        "metrics:read",
+        "platform_audit:read",
+        "platform_event:read",
+        "platform_issuer:read",
+        "platform_key:read",
+        "platform_limit:read",
+        "tenant:read",
+        "tenant_support:read",
+        "user:read"
+      ],
+      "Description": "Reads the installation: tenants, keys, catalogue, issuers, limits, users, support actions and the platform's audit log"
+    }
+  ]
+}
