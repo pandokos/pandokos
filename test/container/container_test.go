@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -23,6 +24,7 @@ import (
 	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/fakeprovider"
 	"github.com/pandokos/pandokos/test/fixtures"
+	"github.com/pandokos/pandokos/test/ownership"
 	"github.com/pandokos/pandokos/test/testutil"
 )
 
@@ -291,12 +293,17 @@ func previousPin(t *testing.T) (version, commit, image string) {
 // the previous release.
 func migrationsAfter(t *testing.T, previous int) (ids []string, newest int) {
 	t.Helper()
-	entries, err := os.ReadDir(filepath.Join(testutil.RepoRoot(t), "internal", "kernel", "store", "migrations", "sql"))
+	byOwner, err := ownership.MigrationFiles(testutil.RepoRoot(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, e := range entries { // ReadDir sorts by name, and the names start with the version
-		id, ok := strings.CutSuffix(e.Name(), ".sql")
+	var names []string
+	for _, files := range byOwner {
+		names = append(names, files...)
+	}
+	sort.Strings(names) // the names start with the version, and the versions of all owners are one sequence
+	for _, name := range names {
+		id, ok := strings.CutSuffix(name, ".sql")
 		if !ok {
 			continue
 		}
