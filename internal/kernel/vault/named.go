@@ -44,11 +44,18 @@ func namedAAD(id tenant.ID, kind SecretKind, objectID string, version int32) ([]
 	return binary.BigEndian.AppendUint32(b, uint32(version)), nil // #nosec G115 -- a bit pattern, fixed by the format
 }
 
+// webhookKind is the only kind the named-secret API accepts: the label of the kernel's webhook domain. The two
+// domains of v0.4 share a subkey and a layout, so only the kind keeps a credential out of this API.
+var webhookKind = SecretKind(kernelWebhookDomain.aadLabel)
+
 // SealNamed seals plaintext under the data key of tenant id as the secret of kind and objectID. The
 // associated data is: kind, 0x00, the tenant (16 bytes), the object ID (16 bytes) and the version
 // of the data key (4 bytes, big endian). tx is a session of the tenant. The sealed secret has
 // neither fingerprint nor hint. It seals in the kernel's webhook domain, whatever the domain of the sealer.
 func (s *Sealer) SealNamed(ctx context.Context, tx store.Tx, id tenant.ID, kind SecretKind, objectID string, plaintext secret.Secret) (Sealed, error) {
+	if kind != webhookKind {
+		return Sealed{}, errNamedKind
+	}
 	if _, err := namedAAD(id, kind, objectID, dataKeyVersion); err != nil {
 		return Sealed{}, err
 	}
@@ -92,6 +99,9 @@ func (s *Sealer) SealNamed(ctx context.Context, tx store.Tx, id tenant.ID, kind 
 // a key-encryption key that is out of reach is ErrUnavailable; a secret that does not open as the
 // kind and object given is ErrUndecryptable.
 func OpenNamed(ctx context.Context, tx store.Tx, p KeyProvider, id tenant.ID, kind SecretKind, objectID string, keyVersion int32, sealed []byte) (secret.Secret, error) {
+	if kind != webhookKind {
+		return secret.Secret{}, ErrUndecryptable
+	}
 	aad, err := namedAAD(id, kind, objectID, keyVersion)
 	if err != nil {
 		return secret.Secret{}, err
@@ -129,7 +139,7 @@ func OpenNamed(ctx context.Context, tx store.Tx, p KeyProvider, id tenant.ID, ki
 // ErrUndecryptable, as is a key of another domain than the kernel's webhook domain; the result is the caller's
 // to clear.
 func (k *DataKey) OpenSecret(kind SecretKind, objectID string, sealed []byte) ([]byte, error) {
-	if k.domain != kernelWebhookDomain {
+	if k.domain != kernelWebhookDomain || kind != webhookKind {
 		return nil, ErrUndecryptable
 	}
 	aad, err := namedAAD(k.tenant, kind, objectID, k.version)
