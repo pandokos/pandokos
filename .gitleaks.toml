@@ -63,7 +63,8 @@ regexes = ['''`chacha20-poly1305` and for a derived key''']
 # test can prove it reaches the secret sink only (commit eae9526, already in history). Only that file and that constant.
 [[allowlists]]
 description = "Synthetic signing secret of the declarative fake"
-paths = ['''^internal/kernel/declare/fake_test\.go$''']
+# The path before sprint 14.2 stays too: the history is scanned and keeps the commits of the old path.
+paths = ['''^internal/(kernel/)?declare/fake_test\.go$''']
 regexTarget = "line"
 regexes = ['''^const canarySigningSecret = "whsec_c3ludGhldGljLWNhbmFyeS1zaWduaW5nLXNlY3JldC0wMDAx="$''']
 
