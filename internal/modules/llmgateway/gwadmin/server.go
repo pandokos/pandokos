@@ -1,5 +1,5 @@
 // Package gwadmin is the llm-gateway's part of the administration API (sprint 14.3, section 5.5): the
-// handlers of the 72 operations that the document gives to the owner llm-gateway, their three hooks into
+// handlers of the 72 operations that the document gives to the owner llm-gateway, their four hooks into
 // the kernel's own operations, and the adapter of the gateway's calendar to the kernel's Zones port.
 // internal/kernel/admin keeps the other 107 operations and the kit that both sides use.
 package gwadmin
