@@ -2,6 +2,7 @@ package module_test
 
 import (
 	"context"
+	"fmt"
 	"io/fs"
 	"testing"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/declare"
 	"github.com/pandokos/pandokos/internal/kernel/module"
 	"github.com/pandokos/pandokos/internal/kernel/outbox"
+	"github.com/pandokos/pandokos/internal/kernel/outbox/schema"
 	"github.com/pandokos/pandokos/internal/kernel/tenantexport"
 	"github.com/pandokos/pandokos/internal/kernel/tenantmove"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway"
@@ -92,6 +94,11 @@ func TestCheck(t *testing.T) {
 				&fake{name: "beta", events: []outbox.EventType{{Name: "alpha.done", Schema: []byte(`{}`)}}},
 			),
 			`module: "beta": event type "alpha.done" is also declared by "alpha"`,
+		},
+		{
+			"event type of the kernel",
+			listOf(&fake{name: "alpha", events: []outbox.EventType{{Name: schema.Types()[0].Name, Schema: []byte(`{}`)}}}),
+			fmt.Sprintf(`module: "alpha": event type %q is also declared by "kernel"`, schema.Types()[0].Name),
 		},
 		{
 			"section key twice in one kind",

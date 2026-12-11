@@ -7,6 +7,7 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/declare"
+	"github.com/pandokos/pandokos/internal/kernel/outbox/schema"
 	"github.com/pandokos/pandokos/internal/kernel/tenantexport"
 	"github.com/pandokos/pandokos/internal/kernel/tenantmove"
 )
@@ -39,6 +40,9 @@ func Check(ms []Module) error {
 		for _, st := range s.Steps {
 			stepOrders[[2]any{s.Kind, st.Order}] = s.Key
 		}
+	}
+	for _, e := range schema.Types() {
+		events[e.Name] = kernelOwner
 	}
 	for _, k := range tenantexport.Kinds {
 		kinds[k.Name] = true
