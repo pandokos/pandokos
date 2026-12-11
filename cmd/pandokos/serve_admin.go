@@ -6,6 +6,7 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/admin"
 	"github.com/pandokos/pandokos/internal/kernel/authn"
+	"github.com/pandokos/pandokos/internal/kernel/outbox"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/credentials"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/limits"
@@ -60,6 +61,7 @@ func (p *process) setupAdmin() error {
 	// The capability check reads the ledger with the admin role's own grant, in every topology (design D-4).
 	opts.Limits.Ledger = limits.NewLedger(p.adminDB)
 	opts.Events.Source, opts.Events.PrivateHosts = cfg.Events.Source, cfg.Events.Webhook.PrivateHosts
+	opts.Events.Types = outbox.Types(moduleEventTypes(p.modules))
 	if a.people, err = newPeople(cfg, db); err != nil {
 		return err
 	}

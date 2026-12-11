@@ -342,7 +342,6 @@ linters:
             - github.com/pandokos/pandokos/internal/kernel/auditchain
             - github.com/pandokos/pandokos/internal/kernel/declare
             - github.com/pandokos/pandokos/internal/kernel/tenantexport # the export and its schema: a client of the API too
-            - github.com/pandokos/pandokos/internal/kernel/outbox/schema # the event schemas, a leaf package: "pandokos event schema" prints them offline
         vault-is-below-the-planes:
           list-mode: lax
           files:

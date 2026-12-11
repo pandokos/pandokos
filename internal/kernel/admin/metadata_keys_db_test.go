@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
-	"github.com/pandokos/pandokos/internal/kernel/authz"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 	"github.com/pandokos/pandokos/test/apitest"
 )
 
@@ -98,8 +98,8 @@ func TestMetadataKeys(t *testing.T) {
 
 	t.Run("who reads and who writes", func(t *testing.T) {
 		viewer := w.api.AsRole(t, w.a.ID, "usage-viewer")
-		writer := w.api.AsRole(t, w.a.ID, w.api.CustomRole(t, w.a.ID, authz.TenantSettingWrite))
-		both := w.api.AsRole(t, w.a.ID, w.api.CustomRole(t, w.a.ID, authz.TenantSettingWrite, authz.UsageRead))
+		writer := w.api.AsRole(t, w.a.ID, w.api.CustomRole(t, w.a.ID, perm.TenantSettingWrite))
+		both := w.api.AsRole(t, w.a.ID, w.api.CustomRole(t, w.a.ID, perm.TenantSettingWrite, perm.UsageRead))
 		inference := w.api.AsRole(t, w.a.ID, "inference")
 		body := map[string]any{"keys": []string{"team"}}
 		for _, c := range []struct {

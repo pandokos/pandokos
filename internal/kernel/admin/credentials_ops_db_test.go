@@ -13,6 +13,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/egress"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/credentials"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 	"github.com/pandokos/pandokos/test/apitest"
 	"github.com/pandokos/pandokos/test/fakeprovider"
 	"github.com/pandokos/pandokos/test/fixtures"
@@ -739,11 +740,11 @@ func TestCredentialPermissions(t *testing.T) {
 
 	// Every tenant operation on credentials, with the permission it needs.
 	needs := map[string]string{
-		"listCredentials": authz.CredentialRead, "getCredential": authz.CredentialRead,
-		"createCredential": authz.CredentialWrite, "updateCredential": authz.CredentialWrite, "disableCredential": authz.CredentialWrite,
-		"enableCredential": authz.CredentialWrite, "setDefaultCredential": authz.CredentialWrite,
-		"replaceCredentialSecret": authz.CredentialRotate,
-		"revokeCredential":        authz.CredentialDelete, "deleteCredential": authz.CredentialDelete,
+		"listCredentials": perm.CredentialRead, "getCredential": perm.CredentialRead,
+		"createCredential": perm.CredentialWrite, "updateCredential": perm.CredentialWrite, "disableCredential": perm.CredentialWrite,
+		"enableCredential": perm.CredentialWrite, "setDefaultCredential": perm.CredentialWrite,
+		"replaceCredentialSecret": perm.CredentialRotate,
+		"revokeCredential":        perm.CredentialDelete, "deleteCredential": perm.CredentialDelete,
 	}
 	call := func(op adminapi.Operation, key string) *apitest.Response {
 		t.Helper()
@@ -759,8 +760,8 @@ func TestCredentialPermissions(t *testing.T) {
 		c := apitest.CallFor(t, op, p)
 		return w.do(t, c.Method, c.Path, key, c.Body)
 	}
-	for _, perm := range []string{authz.CredentialRead, authz.CredentialWrite, authz.CredentialRotate, authz.CredentialDelete, authz.CredentialUse} {
-		key := keyWith(perm)
+	for _, name := range []string{perm.CredentialRead, perm.CredentialWrite, perm.CredentialRotate, perm.CredentialDelete, perm.CredentialUse} {
+		key := keyWith(name)
 		allowed := 0
 		for _, op := range adminapi.Operations {
 			want, ours := needs[op.ID]
@@ -768,23 +769,23 @@ func TestCredentialPermissions(t *testing.T) {
 				continue
 			}
 			r := call(op, key)
-			if want == perm {
+			if want == name {
 				allowed++
 				if r.Status != 200 && r.Status != 201 {
-					t.Errorf("a key scoped to %s on %s: status %d\n%s", perm, op.ID, r.Status, r.Body)
+					t.Errorf("a key scoped to %s on %s: status %d\n%s", name, op.ID, r.Status, r.Body)
 				}
 				continue
 			}
 			expect(t, r, 403, adminapi.ProblemCodeForbidden)
 		}
-		wantAllowed := map[string]int{authz.CredentialRead: 2, authz.CredentialWrite: 5, authz.CredentialRotate: 1, authz.CredentialDelete: 2, authz.CredentialUse: 0}[perm]
+		wantAllowed := map[string]int{perm.CredentialRead: 2, perm.CredentialWrite: 5, perm.CredentialRotate: 1, perm.CredentialDelete: 2, perm.CredentialUse: 0}[name]
 		if allowed != wantAllowed {
-			t.Errorf("a key scoped to %s was allowed %d operations, want %d", perm, allowed, wantAllowed)
+			t.Errorf("a key scoped to %s was allowed %d operations, want %d", name, allowed, wantAllowed)
 		}
 	}
 
 	t.Run("a key scoped to credential:read lists and cannot create", func(t *testing.T) {
-		key := keyWith(authz.CredentialRead)
+		key := keyWith(perm.CredentialRead)
 		if r := w.do(t, "GET", w.path(), key, nil); r.Status != 200 {
 			t.Errorf("list: %d", r.Status)
 		}
@@ -807,13 +808,13 @@ func TestCredentialPermissions(t *testing.T) {
 		}
 		has := false
 		for _, p := range role.Permissions {
-			has = has || p == authz.CredentialUse
-			if strings.HasPrefix(p, "credential:") && p != authz.CredentialUse {
+			has = has || p == perm.CredentialUse
+			if strings.HasPrefix(p, "credential:") && p != perm.CredentialUse {
 				t.Errorf("the role inference holds %s", p)
 			}
 		}
 		if !has {
-			t.Errorf("the role inference does not hold %s: %v", authz.CredentialUse, role.Permissions)
+			t.Errorf("the role inference does not hold %s: %v", perm.CredentialUse, role.Permissions)
 		}
 		for _, op := range adminapi.Operations {
 			if _, ours := needs[op.ID]; !ours {
@@ -827,7 +828,7 @@ func TestCredentialPermissions(t *testing.T) {
 		for _, p := range admin.Permissions {
 			held[p] = true
 		}
-		for _, p := range []string{authz.CredentialRead, authz.CredentialWrite, authz.CredentialRotate, authz.CredentialDelete, authz.CredentialUse} {
+		for _, p := range []string{perm.CredentialRead, perm.CredentialWrite, perm.CredentialRotate, perm.CredentialDelete, perm.CredentialUse} {
 			if !held[p] {
 				t.Errorf("tenant-admin does not hold %s", p)
 			}

@@ -12,6 +12,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/store"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 	"github.com/pandokos/pandokos/test/apitest"
 	"github.com/pandokos/pandokos/test/dbtest"
 )
@@ -113,8 +114,8 @@ func newGrantWorld(t *testing.T) *grantWorld {
 	managerPerms := []string{authz.RoleRead, authz.RoleWrite, authz.RoleDelete, authz.ServiceAccountRead, authz.ServiceAccountWrite, authz.MemberRead, authz.MemberWrite,
 		authz.VirtualKeyRead, authz.VirtualKeyWrite, authz.VirtualKeyRevoke, authz.SubjectMappingRead, authz.SubjectMappingWrite, authz.SubjectMappingDelete}
 	w.role(t, "identity-manager", managerPerms...)
-	w.role(t, g.strongRole, authz.RoleRead, authz.UsageRead)
-	w.role(t, g.spareRole, authz.RoleRead, authz.UsageRead)
+	w.role(t, g.strongRole, authz.RoleRead, perm.UsageRead)
+	w.role(t, g.spareRole, authz.RoleRead, perm.UsageRead)
 	w.role(t, g.weakRole, authz.RoleRead)
 	w.role(t, "weak-too", authz.MemberRead)
 	_, key := w.sa(t, "identity-manager")
@@ -291,7 +292,7 @@ func TestNoEscalationCredentials(t *testing.T) {
 		if r := k.Do(t, "POST", w.tp("/virtual-keys"), map[string]any{"service_account_id": g.strongSA, "scopes": []string{authz.RoleRead}}, nil); r.Status != 201 {
 			t.Errorf("a key for a stronger account, limited to a permission the caller holds: %d %s", r.Status, r.Body)
 		}
-		escalation(t, "a scope list that holds usage:read", k.Do(t, "POST", w.tp("/virtual-keys"), map[string]any{"service_account_id": g.strongSA, "scopes": []string{authz.RoleRead, authz.UsageRead}}, nil))
+		escalation(t, "a scope list that holds usage:read", k.Do(t, "POST", w.tp("/virtual-keys"), map[string]any{"service_account_id": g.strongSA, "scopes": []string{authz.RoleRead, perm.UsageRead}}, nil))
 		weakSA, _ := w.sa(t, g.weakRole)
 		if r := k.Do(t, "POST", w.tp("/virtual-keys"), map[string]any{"service_account_id": weakSA}, nil); r.Status != 201 {
 			t.Errorf("a key for a weaker account: %d %s", r.Status, r.Body)
@@ -455,10 +456,10 @@ func TestGrantSurfaceIsClosed(t *testing.T) {
 	// is for the operations that no weaker principal can reach (see the last check).
 	drivers := map[string]func() *apitest.Response{
 		"createRole": func() *apitest.Response {
-			return k.Do(t, "POST", w.tp("/roles"), map[string]any{"name": apitest.UniqueName("grab"), "permissions": []string{authz.UsageRead}}, nil)
+			return k.Do(t, "POST", w.tp("/roles"), map[string]any{"name": apitest.UniqueName("grab"), "permissions": []string{perm.UsageRead}}, nil)
 		},
 		"updateRole": func() *apitest.Response {
-			return k.Do(t, "PATCH", w.tp("/roles/"+g.weakRole), map[string]any{"permissions": []string{authz.RoleRead, authz.UsageRead}}, nil)
+			return k.Do(t, "PATCH", w.tp("/roles/"+g.weakRole), map[string]any{"permissions": []string{authz.RoleRead, perm.UsageRead}}, nil)
 		},
 		"deactivateRole": func() *apitest.Response {
 			return k.Do(t, "POST", w.tp("/roles/"+g.spareRole+"/deactivate"), map[string]any{"reason": "t"}, nil)

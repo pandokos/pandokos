@@ -12,6 +12,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 	"github.com/pandokos/pandokos/internal/telemetry"
 	"github.com/pandokos/pandokos/test/apitest"
 	"github.com/pandokos/pandokos/test/dbtest"
@@ -125,7 +126,7 @@ func TestAuthenticate(t *testing.T) {
 		adAuth, _ := newAuth(t, admin, 0, authn.KindTenant, authn.KindPlatform)
 
 		good, goodID := f.key(t, nil, nil, "")
-		scoped, _ := f.key(t, nil, []string{authz.ModelInvoke, "virtual_key:read"}, "now() + interval '1 hour'")
+		scoped, _ := f.key(t, nil, []string{perm.ModelInvoke, "virtual_key:read"}, "now() + interval '1 hour'")
 
 		t.Run("a good key gives the principal", func(t *testing.T) {
 			p, err := gwAuth.Authenticate(ctx(t), good)
@@ -154,7 +155,7 @@ func TestAuthenticate(t *testing.T) {
 			if err != nil || p.TenantState != tenant.StateSuspended {
 				t.Fatalf("%+v %v", p, err)
 			}
-			if authz.Decide(p, authz.ModelInvoke, authz.Target{TenantID: p.TenantID}) != authz.DenyTenantState {
+			if authz.Decide(p, perm.ModelInvoke, authz.Target{TenantID: p.TenantID}) != authz.DenyTenantState {
 				t.Error("a suspended tenant is not refused by the decision")
 			}
 		})
@@ -417,19 +418,19 @@ func TestRevocationBoundWithoutNotifications(t *testing.T) {
 	t.Run("removed role", func(t *testing.T) {
 		c := newKey(t, api, "unrole-me", authz.RoleInference)
 		p, err := auth.Authenticate(ctx(t), c.key)
-		if err != nil || authz.Decide(p, authz.ModelInvoke, authz.Target{TenantID: p.TenantID}) != authz.Allow {
+		if err != nil || authz.Decide(p, perm.ModelInvoke, authz.Target{TenantID: p.TenantID}) != authz.Allow {
 			t.Fatalf("%+v %v", p, err)
 		}
 		// The generated client leaves an empty array out (omitempty), so this goes raw.
 		if r := api.Do(t, "PATCH", "/v1/tenants/"+c.tenant.ID+"/service-accounts/"+c.sa.ID, c.admin, map[string]any{"roles": []string{}}, nil); r.Status != 200 {
 			t.Fatalf("%d %s", r.Status, r.Body)
 		}
-		if p, err := auth.Authenticate(ctx(t), c.key); err != nil || authz.Decide(p, authz.ModelInvoke, authz.Target{TenantID: p.TenantID}) != authz.Allow {
+		if p, err := auth.Authenticate(ctx(t), c.key); err != nil || authz.Decide(p, perm.ModelInvoke, authz.Target{TenantID: p.TenantID}) != authz.Allow {
 			t.Fatalf("the cached principal must still be allowed at once: %+v %v", p, err)
 		}
 		testutil.Eventually(t, 2500*time.Millisecond, "the role to be gone", func() bool {
 			p, err := auth.Authenticate(ctx(t), c.key)
-			return err == nil && authz.Decide(p, authz.ModelInvoke, authz.Target{TenantID: p.TenantID}) == authz.Deny
+			return err == nil && authz.Decide(p, perm.ModelInvoke, authz.Target{TenantID: p.TenantID}) == authz.Deny
 		})
 	})
 }
@@ -474,7 +475,7 @@ func TestRevocationByNotification(t *testing.T) {
 
 	// Suspension: the principal carries the state, and the decision refuses it.
 	s := newKey(t, api, "suspend-me", authz.RoleInference)
-	if p, err := auth.Authenticate(ctx(t), s.key); err != nil || authz.Decide(p, authz.ModelInvoke, authz.Target{TenantID: p.TenantID}) != authz.Allow {
+	if p, err := auth.Authenticate(ctx(t), s.key); err != nil || authz.Decide(p, perm.ModelInvoke, authz.Target{TenantID: p.TenantID}) != authz.Allow {
 		t.Fatalf("%+v %v", p, err)
 	}
 	if _, err := api.SuspendTenant(t, api.PlatformKey(), s.tenant.ID); err != nil {
@@ -482,14 +483,14 @@ func TestRevocationByNotification(t *testing.T) {
 	}
 	testutil.Eventually(t, 2*time.Second, "the suspended tenant to be refused", func() bool {
 		p, err := auth.Authenticate(ctx(t), s.key)
-		return err == nil && authz.Decide(p, authz.ModelInvoke, authz.Target{TenantID: p.TenantID}) == authz.DenyTenantState
+		return err == nil && authz.Decide(p, perm.ModelInvoke, authz.Target{TenantID: p.TenantID}) == authz.DenyTenantState
 	})
 	if _, err := api.ReactivateTenant(t, api.PlatformKey(), s.tenant.ID); err != nil {
 		t.Fatal(err)
 	}
 	testutil.Eventually(t, 2*time.Second, "the reactivated tenant to work again", func() bool {
 		p, err := auth.Authenticate(ctx(t), s.key)
-		return err == nil && authz.Decide(p, authz.ModelInvoke, authz.Target{TenantID: p.TenantID}) == authz.Allow
+		return err == nil && authz.Decide(p, perm.ModelInvoke, authz.Target{TenantID: p.TenantID}) == authz.Allow
 	})
 }
 

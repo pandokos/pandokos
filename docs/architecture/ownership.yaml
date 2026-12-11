@@ -44,6 +44,7 @@ packages:
     - internal/modules/llmgateway
     - internal/modules/llmgateway/catalog
     - internal/modules/llmgateway/credentials
+    - internal/modules/llmgateway/events
     - internal/modules/llmgateway/family
     - internal/modules/llmgateway/family/anthropic
     - internal/modules/llmgateway/family/openai
@@ -139,15 +140,9 @@ mixed:
   - package: internal/kernel/admin
     until: "14.3"
     holds: the llm-gateway handlers (providers, endpoints, models, model access, prices, tenant price lists, limits, credentials, metadata keys, usage, reports)
-  - package: internal/kernel/authz
-    until: "14.3"
-    holds: the llm-gateway permissions of the permission catalogue
   - package: internal/kernel/declare
     until: "14.3"
     holds: the llm-gateway kinds of the declarative export and apply
-  - package: internal/kernel/outbox/schema
-    until: "14.3"
-    holds: the schemas of the llm-gateway event types (limit.exhausted, limit.threshold_reached, usage.recorded)
   - package: internal/kernel/store/queries
     until: "14.3"
     holds: the generated queries on llm-gateway tables

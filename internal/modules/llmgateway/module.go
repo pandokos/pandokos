@@ -8,6 +8,8 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/module"
 	"github.com/pandokos/pandokos/internal/kernel/outbox"
 	"github.com/pandokos/pandokos/internal/kernel/tenantexport"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/events"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 )
 
 // Name is the name of the module: the owner of its permissions, tables and packages in the ownership map.
@@ -46,10 +48,10 @@ type gateway struct{ o Options }
 func New(o Options) module.Module { return &gateway{o: o} }
 
 func (*gateway) Name() string                                   { return Name }
-func (*gateway) Permissions() []authz.Permission                { return nil }
+func (*gateway) Permissions() []authz.Permission                { return perm.All() }
 func (*gateway) Migrations() fs.FS                              { return nil }
 func (*gateway) Tables() []string                               { return append([]string(nil), tables...) }
-func (*gateway) EventTypes() []outbox.EventType                 { return nil }
+func (*gateway) EventTypes() []outbox.EventType                 { return events.Types() }
 func (*gateway) Sections() []declare.Section                    { return nil }
 func (*gateway) ExportKinds() []tenantexport.Kind               { return nil }
 func (*gateway) Lifecycle() module.Lifecycle                    { return module.Lifecycle{} }

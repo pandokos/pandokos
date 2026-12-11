@@ -46,6 +46,8 @@ type app struct {
 	ctx            context.Context
 	stdout, stderr io.Writer
 	environ        []string
+	// eventSchemas are the JSON Schemas of the event types, by type name: Options.EventSchemas.
+	eventSchemas map[string][]byte
 
 	server, keyFile, caFile, output string
 	warnedBootstrap                 bool
@@ -62,10 +64,17 @@ func (a *app) env(name string) string {
 	return v
 }
 
+// Options are what the process that runs the client gives it.
+type Options struct {
+	// EventSchemas are the JSON Schemas of the event types of the binary, by type name: the kernel's and
+	// those of its modules. "event schema" prints them without a server.
+	EventSchemas map[string][]byte
+}
+
 // Run runs an API command. args start with the command words ("tenant", "list", ...). It returns
 // the exit code: 0 success, 1 a problem of the API or an unreachable server, 2 a usage error.
-func Run(ctx context.Context, args []string, stdout, stderr io.Writer, environ []string) int {
-	a := &app{ctx: ctx, stdout: stdout, stderr: stderr, environ: environ}
+func Run(ctx context.Context, args []string, stdout, stderr io.Writer, environ []string, o Options) int {
+	a := &app{ctx: ctx, stdout: stdout, stderr: stderr, environ: environ, eventSchemas: o.EventSchemas}
 	err := a.dispatch(args)
 	switch {
 	case err == nil:

@@ -24,6 +24,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/gateway"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/usage"
 	"github.com/pandokos/pandokos/test/fakeprovider"
 	"github.com/pandokos/pandokos/test/familycodes"
@@ -315,8 +316,8 @@ func TestPipelineOrder(t *testing.T) {
 		{name: "step 3: unauthenticated", path: route, auth: fixedAuth{err: authz.ErrUnauthenticated}, wantCode: family.CodeUnauthenticated, wantAuth: 1},
 		{name: "step 3: unavailable", path: route, auth: fixedAuth{err: fmt.Errorf("%w: x", authz.ErrUnavailable)}, wantCode: family.CodeUnavailable, wantAuth: 1},
 		{name: "step 4: no role", path: route, auth: fixedAuth{p: with(func(p *authz.Principal) { p.Roles = nil })}, wantCode: family.CodeForbidden, wantAuth: 1},
-		{name: "step 4: only model:invoke", path: route, auth: fixedAuth{p: with(func(p *authz.Principal) { p.Scopes = []string{authz.ModelInvoke} })}, wantCode: family.CodeForbidden, wantAuth: 1},
-		{name: "step 4: only credential:use", path: route, auth: fixedAuth{p: with(func(p *authz.Principal) { p.Scopes = []string{authz.CredentialUse} })}, wantCode: family.CodeForbidden, wantAuth: 1},
+		{name: "step 4: only model:invoke", path: route, auth: fixedAuth{p: with(func(p *authz.Principal) { p.Scopes = []string{perm.ModelInvoke} })}, wantCode: family.CodeForbidden, wantAuth: 1},
+		{name: "step 4: only credential:use", path: route, auth: fixedAuth{p: with(func(p *authz.Principal) { p.Scopes = []string{perm.CredentialUse} })}, wantCode: family.CodeForbidden, wantAuth: 1},
 		{name: "step 4: a suspended tenant", path: route, auth: fixedAuth{p: with(func(p *authz.Principal) { p.TenantState = "suspended" })}, wantCode: family.CodeTenantSuspended, wantAuth: 1},
 		{name: "step 5: a declared length over the limit", path: route, auth: fixedAuth{p: active}, contentLen: 1000, maxBody: 100, wantCode: family.CodeRequestTooLarge, wantAuth: 1},
 		{name: "step 5: a body that does not arrive in time", path: route, auth: fixedAuth{p: active}, body: failingBody{os.ErrDeadlineExceeded}, contentLen: 10, wantCode: family.CodeRequestTimeout, mayRead: true, wantAuth: 1},

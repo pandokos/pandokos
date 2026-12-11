@@ -17,6 +17,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 	"github.com/pandokos/pandokos/internal/telemetry"
 )
 
@@ -515,7 +516,7 @@ func TestOpenerCache(t *testing.T) {
 		denied["no role"] = p
 		p = good
 		p.Roles = []string{authz.RoleInference}
-		p.Scopes = []string{authz.ModelInvoke}
+		p.Scopes = []string{perm.ModelInvoke}
 		denied["a key scoped without credential:use"] = p
 		p = good
 		p.Scopes = []string{}

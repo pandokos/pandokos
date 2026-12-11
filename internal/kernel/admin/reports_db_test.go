@@ -10,6 +10,7 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/authz"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 	"github.com/pandokos/pandokos/test/apitest"
 	"github.com/pandokos/pandokos/test/dbtest"
 )
@@ -571,7 +572,7 @@ func TestReportAndAuditRoutes(t *testing.T) {
 		// Opening an action with audit:read is refused: it is not a permission that a support action may carry.
 		r := plat.Do(t, "POST", "/v1/tenant-support/"+w.a.ID+"/actions", map[string]any{"reason": apitest.Reason("audit"), "permissions": []string{authz.AuditRead}}, nil)
 		expect(t, r, 400, adminapi.ProblemCodeInvalidRequest)
-		r = plat.Do(t, "POST", "/v1/tenant-support/"+w.a.ID+"/actions", map[string]any{"reason": apitest.Reason("usage"), "permissions": []string{authz.UsageRead}}, nil)
+		r = plat.Do(t, "POST", "/v1/tenant-support/"+w.a.ID+"/actions", map[string]any{"reason": apitest.Reason("usage"), "permissions": []string{perm.UsageRead}}, nil)
 		expect(t, r, 400, adminapi.ProblemCodeInvalidRequest)
 	})
 }

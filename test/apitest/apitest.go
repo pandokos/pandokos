@@ -22,8 +22,10 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/admin"
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/authn"
+	"github.com/pandokos/pandokos/internal/kernel/outbox"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/events"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/limits"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing/genaiprices"
 	"github.com/pandokos/pandokos/internal/telemetry"
@@ -119,6 +121,7 @@ func NewWithServer(tb testing.TB, d *dbtest.Database, configure func(*http.Serve
 	}
 	o := admin.Options{Logger: logger, DB: a.Admin, Authenticator: auth, Sealer: a.Sealer, Snapshot: genaiprices.Snapshot()}
 	o.Limits.Ledger = limits.NewLedger(a.Admin)
+	o.Events.Types = outbox.Types(events.Types())
 	zones, err := limits.NewZones(time.UTC)
 	if err != nil {
 		tb.Fatal(err)

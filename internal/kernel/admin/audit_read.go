@@ -56,9 +56,13 @@ func auditEvent(r auditRow, canReadPrices bool) (adminapi.AuditEvent, error) {
 	return e, nil
 }
 
+// priceListRead is the gateway's permission price_list:read. A cross-call of the kernel into the module
+// (sprint 14.3, section 5.5): C4 resolves it.
+const priceListRead = "price_list:read" // C4
+
 // canReadPrices is whether the caller may see the details of price actions.
 func canReadPrices(ctx context.Context, target authz.Target) bool {
-	return authz.Decide(principalOf(ctx), authz.PriceListRead, target) == authz.Allow
+	return authz.Decide(principalOf(ctx), priceListRead, target) == authz.Allow
 }
 
 func auditHeadOut(seq int64, hash []byte, anchorSeq int64, anchorHash []byte) *adminapi.AuditHead {

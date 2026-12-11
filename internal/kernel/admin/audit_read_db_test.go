@@ -20,6 +20,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/store/queries"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 	"github.com/pandokos/pandokos/test/apitest"
 )
 
@@ -279,7 +280,7 @@ func TestAuditDetailWithheld(t *testing.T) {
 	}
 
 	auditor := w.api.AsRole(t, w.a.ID, "auditor")
-	withPrices := w.api.AsRole(t, w.a.ID, w.api.CustomRole(t, w.a.ID, authz.AuditRead, authz.PriceListRead))
+	withPrices := w.api.AsRole(t, w.a.ID, w.api.CustomRole(t, w.a.ID, authz.AuditRead, perm.PriceListRead))
 	owner := w.api.Owner(t, w.a.ID)
 
 	ownerEvents := auditPages(t, w, owner.Key, path, "")

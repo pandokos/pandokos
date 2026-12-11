@@ -9,6 +9,7 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/secret"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/usage"
 )
@@ -221,7 +222,7 @@ func Routes() []Route {
 	sort.Strings(names)
 	for _, name := range names {
 		for _, op := range adapters[name].Operations() {
-			routes = append(routes, Route{Method: op.Method, Path: "/{provider}" + op.Path, Permissions: []string{authz.ModelInvoke, authz.CredentialUse}})
+			routes = append(routes, Route{Method: op.Method, Path: "/{provider}" + op.Path, Permissions: []string{perm.ModelInvoke, perm.CredentialUse}})
 		}
 	}
 	return routes

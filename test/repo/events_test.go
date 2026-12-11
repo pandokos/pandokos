@@ -6,12 +6,15 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
 
 	"github.com/pandokos/pandokos/internal/config"
 	"github.com/pandokos/pandokos/internal/kernel/outbox"
+	"github.com/pandokos/pandokos/internal/kernel/outbox/schema"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/events"
 	"github.com/pandokos/pandokos/internal/telemetry"
 )
 
@@ -124,8 +127,8 @@ func sqlFilesIn(t *testing.T, dir string) []string {
 func TestEventReference(t *testing.T) {
 	want := allEventTypes()
 
-	if got := outbox.Types(); !sameStrings(got, tenantEventTypes) {
-		t.Errorf("outbox.Types() is %v, want the three types of a tenant's log %v", got, tenantEventTypes)
+	if got := outbox.Types(events.Types()); !sameStrings(got, tenantEventTypes) {
+		t.Errorf("the gateway's event types are %v, want the three types of a tenant's log %v", got, tenantEventTypes)
 	}
 	// The table check of the destinations: the tenant types and no other.
 	migration := read(t, "internal/kernel/store/migrations/sql/0017_events.sql")
@@ -136,31 +139,38 @@ func TestEventReference(t *testing.T) {
 	if got := setOf(check[1]); !sameStrings(got, tenantEventTypes) {
 		t.Errorf("the table check of the destinations lists %v, want %v", got, tenantEventTypes)
 	}
-	// The embedded schemas: one file per type, named by the type without its prefix.
+	// The embedded schemas: one file per type, named by the type without its prefix, in the directory of
+	// the owner (the kernel's six, the gateway's three).
 	var files []string
-	entries, err := os.ReadDir(filepath.Join(root(t), "internal/kernel/outbox/schema"))
-	if err != nil {
-		t.Fatalf("the schema directory: %v", err)
-	}
-	for _, e := range entries {
-		name := e.Name()
-		if name == "schema.go" { // the leaf package that embeds the files
-			continue
+	dirOf := map[string]string{}
+	for _, dir := range []string{"internal/kernel/outbox/schema", "internal/modules/llmgateway/events"} {
+		entries, err := os.ReadDir(filepath.Join(root(t), dir))
+		if err != nil {
+			t.Fatalf("the schema directory: %v", err)
 		}
-		if !strings.HasSuffix(name, ".schema.json") {
-			t.Errorf("internal/kernel/outbox/schema/%s is not a schema file", name)
-			continue
+		for _, e := range entries {
+			name := e.Name()
+			if name == "schema.go" || name == "events.go" || strings.HasSuffix(name, "_test.go") { // the leaf package that embeds the files; its tests
+				continue
+			}
+			if !strings.HasSuffix(name, ".schema.json") {
+				t.Errorf("%s/%s is not a schema file", dir, name)
+				continue
+			}
+			typ := "io.pandokos." + strings.TrimSuffix(name, ".schema.json")
+			files = append(files, typ)
+			dirOf[typ] = dir
 		}
-		files = append(files, "io.pandokos."+strings.TrimSuffix(name, ".schema.json"))
 	}
 	sort.Strings(files)
 	if !sameStrings(files, want) {
-		t.Errorf("the schema directory holds %v, want %v", files, want)
+		t.Errorf("the schema directories hold %v, want %v", files, want)
 	}
 	// The published schemas are the embedded ones.
+	all := slices.Concat(schema.Types(), events.Types())
 	for _, typ := range want {
 		name := strings.TrimPrefix(typ, "io.pandokos.") + ".schema.json"
-		embedded, ok := outbox.Schema(typ)
+		embedded, ok := outbox.Schema(all, typ)
 		if !ok {
 			t.Errorf("outbox.Schema(%q) has no schema", typ)
 			continue
@@ -168,8 +178,8 @@ func TestEventReference(t *testing.T) {
 		if got := read(t, "docs/reference/events/"+name); got != string(embedded) {
 			t.Errorf("docs/reference/events/%s differs from the embedded schema: make generate copies it", name)
 		}
-		if got := read(t, "internal/kernel/outbox/schema/"+name); got != string(embedded) {
-			t.Errorf("internal/kernel/outbox/schema/%s differs from outbox.Schema", name)
+		if got := read(t, dirOf[typ]+"/"+name); got != string(embedded) {
+			t.Errorf("%s/%s differs from outbox.Schema", dirOf[typ], name)
 		}
 	}
 	// The reference lists every type.

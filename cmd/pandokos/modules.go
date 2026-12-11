@@ -7,6 +7,7 @@ import (
 	"github.com/pandokos/pandokos/internal/config"
 	"github.com/pandokos/pandokos/internal/kernel/admin"
 	"github.com/pandokos/pandokos/internal/kernel/module"
+	"github.com/pandokos/pandokos/internal/kernel/outbox"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/store/migrate"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway"
@@ -15,6 +16,16 @@ import (
 // modules returns the modules of the binary, in the order that fixes the order of their migrations. It is the
 // composition root: the one place of the product that names llmgateway.New (T-R138).
 func modules(o llmgateway.Options) []module.Module { return []module.Module{llmgateway.New(o)} }
+
+// moduleEventTypes returns the event types that the modules declare: those a tenant's destinations can
+// subscribe to.
+func moduleEventTypes(ms []module.Module) []outbox.EventType {
+	var out []outbox.EventType
+	for _, m := range ms {
+		out = append(out, m.EventTypes()...)
+	}
+	return out
+}
 
 // loadMigrations returns the kernel's migrations and the modules' as the one list of this binary. The commands
 // that open the database without serving build the list with the zero options: they read declarations only.

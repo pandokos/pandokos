@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -19,6 +20,8 @@ import (
 
 	"github.com/pandokos/pandokos/internal/cli"
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
+	"github.com/pandokos/pandokos/internal/kernel/outbox/schema"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/events"
 	"github.com/pandokos/pandokos/test/testcert"
 	"github.com/pandokos/pandokos/test/testutil"
 )
@@ -304,8 +307,17 @@ func runWith(t *testing.T, environ []string, args ...string) (code int, stdout, 
 	var out, errb bytes.Buffer
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	code = cli.Run(ctx, args, &out, &errb, environ)
+	code = cli.Run(ctx, args, &out, &errb, environ, cli.Options{EventSchemas: eventSchemas()})
 	return code, out.String(), errb.String()
+}
+
+// eventSchemas are the schemas of the event types of the product: the kernel's and the gateway's.
+func eventSchemas() map[string][]byte {
+	out := map[string][]byte{}
+	for _, t := range slices.Concat(schema.Types(), events.Types()) {
+		out[t.Name] = t.Schema
+	}
+	return out
 }
 
 func mustRun(t *testing.T, r *rig, args ...string) (stdout, stderr string) {

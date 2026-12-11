@@ -13,6 +13,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/session"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 	"github.com/pandokos/pandokos/test/apitest"
 	"github.com/pandokos/pandokos/test/dbtest"
 )
@@ -672,7 +673,7 @@ func TestSupportAudit(t *testing.T) {
 			return w.key.Do(t, "POST", w.tp("/virtual-keys"), map[string]any{"service_account_id": madeSA}, nil)
 		}, "virtual_key.create"},
 		{"createRole", func() *apitest.Response {
-			return w.key.Do(t, "POST", w.tp("/roles"), map[string]any{"name": "by-support-role", "permissions": []string{authz.UsageRead}}, nil)
+			return w.key.Do(t, "POST", w.tp("/roles"), map[string]any{"name": "by-support-role", "permissions": []string{perm.UsageRead}}, nil)
 		}, "role.create"},
 		{"createMember", func() *apitest.Response {
 			return w.key.Do(t, "POST", w.tp("/members"), map[string]any{"account": "new", "username": apitest.UniqueName("recovered"), "roles": []string{"owner"}}, nil)

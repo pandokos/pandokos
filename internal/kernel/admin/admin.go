@@ -89,6 +89,9 @@ type Options struct {
 	Events struct {
 		Source       string
 		PrivateHosts []string
+		// Types are the event types a destination can subscribe to: the types the modules declare
+		// (outbox.Types of their event types); with none, a destination can subscribe to nothing.
+		Types []string
 	}
 	// Limits are the settings of the capability check: limits.on_unknown_price ("refuse", the
 	// default, or "allow") and the zones that give the calendar of each tenant.
@@ -168,6 +171,7 @@ type server struct {
 	events struct {
 		source       string
 		privateHosts []string
+		types        []string
 	}
 	// support is Options.Support.
 	support struct {
@@ -247,6 +251,7 @@ func New(o Options) (*Handler, error) {
 	s.limits.Zones = o.Limits.Zones
 	s.support.enabled, s.support.maxDuration = o.Support.Enabled, o.Support.MaxDuration
 	s.events.source, s.events.privateHosts = o.Events.Source, slices.Clone(o.Events.PrivateHosts)
+	s.events.types = slices.Clone(o.Events.Types)
 	if s.defaultCurrency = o.DefaultCurrency; s.defaultCurrency == "" {
 		s.defaultCurrency = "USD"
 	}

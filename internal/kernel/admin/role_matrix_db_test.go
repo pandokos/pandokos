@@ -11,6 +11,7 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/authz"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 	"github.com/pandokos/pandokos/test/apitest"
 )
 
@@ -184,7 +185,7 @@ func TestMeMatrix(t *testing.T) {
 
 	t.Run("a user in two tenants, one role of them custom", func(t *testing.T) {
 		second, _ := api.Tenant(t, "me-matrix-second")
-		custom := api.CustomRole(t, second.ID, authz.RoleRead, authz.MemberRead, authz.TenantSettingWrite)
+		custom := api.CustomRole(t, second.ID, authz.RoleRead, authz.MemberRead, perm.TenantSettingWrite)
 		person := api.DB.PlatformUser(t, apitest.UniqueName("two-tenants"), nil)
 		api.DB.Member(t, parseTenant(t, acme.ID), person.ID, []string{authz.RoleUsageViewer})
 		api.DB.Member(t, parseTenant(t, second.ID), person.ID, []string{custom})
@@ -196,7 +197,7 @@ func TestMeMatrix(t *testing.T) {
 		}
 		want := map[string][]string{
 			acme.ID:   withSelf(apitest.Golden(t)[authz.RoleUsageViewer]),
-			second.ID: withSelf([]string{authz.IdentityRead, authz.RoleRead, authz.MemberRead, authz.TenantSettingWrite}),
+			second.ID: withSelf([]string{authz.IdentityRead, authz.RoleRead, authz.MemberRead, perm.TenantSettingWrite}),
 		}
 		for _, m := range me.Memberships {
 			if !reflect.DeepEqual(m.Permissions, want[m.Tenant.ID]) {

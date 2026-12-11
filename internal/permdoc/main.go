@@ -16,6 +16,8 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/authz"
+	"github.com/pandokos/pandokos/internal/kernel/module"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway"
 )
 
 const (
@@ -163,7 +165,14 @@ func replace(doc, body []byte) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
+// modules are the modules of the product: linking them puts their permissions in the catalogue, and Check
+// refuses a list whose declarations do not match it.
+var modules = []module.Module{llmgateway.New(llmgateway.Options{})}
+
 func run(path string) error {
+	if err := module.Check(modules); err != nil {
+		return err
+	}
 	doc, err := os.ReadFile(path) //nolint:gosec // the page named by the -out flag of a build tool
 	if err != nil {
 		return err

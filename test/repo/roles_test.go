@@ -175,6 +175,8 @@ func TestNoDecisionByRoleName(t *testing.T) {
 		"internal/kernel/admin/bootstrap.go":     {"RolePlatformAdmin": true},
 		"internal/kernel/account/host.go":        {"RolePlatformAdmin": true},
 		"internal/kernel/admin/platform_keys.go": {"RolePlatformAdmin": true},
+		// The gateway's permissions name the roles that hold them (sprint 14.3, section 5.4): a declaration, not a decision.
+		"internal/modules/llmgateway/perm/perm.go": {"RoleCredentialManager": true, "RoleUsageViewer": true, "RoleAuditor": true, "RoleDeveloper": true, "RoleInference": true, "RolePlatformAuditor": true},
 	}
 	fset := token.NewFileSet()
 	seen := 0

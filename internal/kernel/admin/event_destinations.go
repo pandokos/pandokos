@@ -90,9 +90,9 @@ func (s *server) checkDestinationURL(raw string) error {
 	return nil
 }
 
-// checkEventTypes validates the types a destination subscribes to: the types of a tenant's log.
-func checkEventTypes(types []adminapi.EventType) ([]string, error) {
-	known := outbox.Types()
+// checkEventTypes validates the types a destination subscribes to: the types the modules declare.
+func (s *server) checkEventTypes(types []adminapi.EventType) ([]string, error) {
+	known := s.events.types
 	out := make([]string, 0, len(types))
 	for _, t := range types {
 		if !slices.Contains(known, string(t)) {
@@ -178,7 +178,7 @@ func (s *server) CreateEventDestination(ctx context.Context, in adminapi.CreateE
 	if err := s.checkDestinationURL(b.URL); err != nil {
 		return nil, err
 	}
-	types, err := checkEventTypes(b.EventTypes)
+	types, err := s.checkEventTypes(b.EventTypes)
 	if err != nil {
 		return nil, err
 	}
@@ -277,7 +277,7 @@ func (s *server) UpdateEventDestination(ctx context.Context, in adminapi.UpdateE
 		changed = append(changed, "url")
 	}
 	if b.EventTypes.Set {
-		types, err := checkEventTypes(b.EventTypes.Value)
+		types, err := s.checkEventTypes(b.EventTypes.Value)
 		if err != nil {
 			return nil, err
 		}

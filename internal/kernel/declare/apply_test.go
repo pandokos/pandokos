@@ -28,7 +28,7 @@ func runCLI(t *testing.T, f *fakeAPI, args ...string) (code int, stdout, stderr 
 	var out, errb bytes.Buffer
 	c, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	code = cli.Run(c, args, &out, &errb, environ)
+	code = cli.Run(c, args, &out, &errb, environ, cli.Options{})
 	return code, out.String(), errb.String()
 }
 

@@ -24,6 +24,7 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/family/anthropic"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/gateway"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/usage"
 	"github.com/pandokos/pandokos/test/fakeprovider"
@@ -1097,7 +1098,7 @@ func TestAnthropicPipelineOrder(t *testing.T) {
 		{name: "step 3: unauthenticated", method: "POST", path: anthropicRoute, auth: fixedAuth{err: authz.ErrUnauthenticated}, wantCode: family.CodeUnauthenticated, wantAuth: 1},
 		{name: "step 3: unavailable", method: "POST", path: anthropicRoute, auth: fixedAuth{err: fmt.Errorf("%w: x", authz.ErrUnavailable)}, wantCode: family.CodeUnavailable, wantAuth: 1},
 		{name: "step 4: no role", method: "POST", path: anthropicRoute, auth: fixedAuth{p: with(func(p *authz.Principal) { p.Roles = nil })}, wantCode: family.CodeForbidden, wantAuth: 1},
-		{name: "step 4: only model:invoke", method: "POST", path: countRoute, auth: fixedAuth{p: with(func(p *authz.Principal) { p.Scopes = []string{authz.ModelInvoke} })}, wantCode: family.CodeForbidden, wantAuth: 1},
+		{name: "step 4: only model:invoke", method: "POST", path: countRoute, auth: fixedAuth{p: with(func(p *authz.Principal) { p.Scopes = []string{perm.ModelInvoke} })}, wantCode: family.CodeForbidden, wantAuth: 1},
 		{name: "step 4: a suspended tenant", method: "POST", path: anthropicRoute, auth: fixedAuth{p: with(func(p *authz.Principal) { p.TenantState = "suspended" })}, wantCode: family.CodeTenantSuspended, wantAuth: 1},
 		{name: "step 5: a declared length over the limit", method: "POST", path: anthropicRoute, auth: fixedAuth{p: active}, contentLen: 1000, maxBody: 100, wantCode: family.CodeRequestTooLarge, wantAuth: 1},
 		{name: "step 6: a body that is not an object", method: "POST", path: anthropicRoute, auth: fixedAuth{p: active}, body: bytes.NewReader([]byte(`{}`)), contentLen: 2, wantCode: family.CodeInvalidRequest, wantAuth: 1},

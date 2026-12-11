@@ -1,5 +1,3 @@
-//go:build contract
-
 package perm_test
 
 import (
@@ -15,7 +13,7 @@ import (
 
 // TestCatalogueOwners is T-1385 for the owners: every permission has an owner, 43 are the kernel's and 24
 // the gateway's, the ranks are unique and the catalogue is in the order of its ranks. The comparison with
-// test/fixtures/v0.4/catalogue.json is TestCatalogueOfV04, which part C3 moves here from authz.
+// test/fixtures/v0.4/catalogue.json is TestCatalogueOfV04.
 func TestCatalogueOwners(t *testing.T) {
 	t.Parallel()
 	count := map[string]int{}
@@ -106,8 +104,8 @@ func TestDeclareChild(t *testing.T) {
 		return ""
 	}()
 	if msg == "" {
-		fmt.Println("declare-result: no panic")
+		fmt.Fprintln(os.Stdout, "declare-result: no panic")
 		return
 	}
-	fmt.Println("declare-result: panic " + msg)
+	fmt.Fprintln(os.Stdout, "declare-result: panic "+msg)
 }

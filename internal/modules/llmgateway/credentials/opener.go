@@ -15,6 +15,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 )
 
 // The bound of the cache of opened credentials. A full map is emptied, as the principal cache of
@@ -218,7 +219,7 @@ func (o *Opener) Open(ctx context.Context, u Use) (Opened, error) {
 		return Opened{}, errors.New("vault: a request ID and a provider are required")
 	}
 	p := u.Principal
-	if authz.Decide(p, authz.CredentialUse, authz.Target{TenantID: p.TenantID}) != authz.Allow {
+	if authz.Decide(p, perm.CredentialUse, authz.Target{TenantID: p.TenantID}) != authz.Allow {
 		return Opened{}, ErrDenied
 	}
 	tid := p.TenantID

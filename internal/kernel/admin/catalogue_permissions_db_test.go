@@ -7,6 +7,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/authn"
 	"github.com/pandokos/pandokos/internal/kernel/authz"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 	"github.com/pandokos/pandokos/test/apitest"
 )
 
@@ -80,7 +81,7 @@ func TestCatalogPermissions(t *testing.T) {
 	}
 
 	t.Run("model:read reads and model:restrict writes, and neither implies the other", func(t *testing.T) {
-		readOnly, restrictOnly := scoped(authz.ModelRead, authz.IdentityRead), scoped(authz.ModelRestrict, authz.IdentityRead)
+		readOnly, restrictOnly := scoped(perm.ModelRead, authz.IdentityRead), scoped(perm.ModelRestrict, authz.IdentityRead)
 		base := "/v1/tenants/" + w.tenant.ID
 		models := []string{"openai/gpt-4o"}
 		for _, c := range []struct {
@@ -119,14 +120,14 @@ func TestCatalogPermissions(t *testing.T) {
 	})
 
 	t.Run("the permissions are in the catalogue, so a key can be scoped to them, and to nothing else", func(t *testing.T) {
-		for _, scope := range []string{authz.ModelRead, authz.ModelRestrict} {
+		for _, scope := range []string{perm.ModelRead, perm.ModelRestrict} {
 			r := api.Do(t, "POST", "/v1/tenants/"+w.tenant.ID+"/virtual-keys", w.adminKey, map[string]any{"service_account_id": sa.ID, "scopes": []string{scope}}, nil)
 			if r.Status != 201 {
 				t.Errorf("a key scoped to %s: %d %s", scope, r.Status, r.Body)
 			}
 		}
 		// Platform permissions are not scopes of a tenant key.
-		r := api.Do(t, "POST", "/v1/tenants/"+w.tenant.ID+"/virtual-keys", w.adminKey, map[string]any{"service_account_id": sa.ID, "scopes": []string{authz.CatalogWrite}}, nil)
+		r := api.Do(t, "POST", "/v1/tenants/"+w.tenant.ID+"/virtual-keys", w.adminKey, map[string]any{"service_account_id": sa.ID, "scopes": []string{perm.CatalogWrite}}, nil)
 		if r.Status != 201 {
 			// A scope names a permission of the catalogue; whether a platform one is accepted is the sprint-1.3 rule.
 			t.Logf("a key scoped to a platform permission: %d", r.Status)
@@ -145,18 +146,18 @@ func TestCatalogPermissions(t *testing.T) {
 		for _, p := range got.Permissions {
 			held[p] = true
 		}
-		for _, p := range []string{authz.CatalogRead, authz.CatalogWrite, authz.CatalogPrice} {
+		for _, p := range []string{perm.CatalogRead, perm.CatalogWrite, perm.CatalogPrice} {
 			if !held[p] {
 				t.Errorf("the platform administrator does not hold %s", p)
 			}
 		}
-		if held[authz.ModelRead] || held[authz.ModelRestrict] {
+		if held[perm.ModelRead] || held[perm.ModelRestrict] {
 			t.Errorf("the platform administrator holds a tenant permission: %v", got.Permissions)
 		}
 		// The inference role holds none of the five.
 		role, _ := authz.RoleByName(authz.RoleInference)
 		for _, p := range role.Permissions {
-			if strings.HasPrefix(p, "catalog:") || p == authz.ModelRead || p == authz.ModelRestrict {
+			if strings.HasPrefix(p, "catalog:") || p == perm.ModelRead || p == perm.ModelRestrict {
 				t.Errorf("the role inference holds %s", p)
 			}
 		}

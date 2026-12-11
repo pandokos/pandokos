@@ -1,42 +1,16 @@
-// Package schema holds the JSON Schemas of the event types (2020-12, envelope included), one file
-// per type named by the type without its io.pandokos. prefix. It is a leaf: the command line
-// prints the schemas from it without reaching the database.
+// Package schema holds the JSON Schemas of the kernel's event types (2020-12, envelope included), one file
+// per type named by the type without its io.pandokos. prefix. A module holds the schemas of its own types in
+// its own package. The package declares data only: it imports nothing but the event type of outbox.
 package schema
 
 import (
 	"embed"
-	"slices"
-	"strings"
+
+	"github.com/pandokos/pandokos/internal/kernel/outbox"
 )
 
 //go:embed *.schema.json
 var files embed.FS
 
-// Types returns every type that has a schema, the platform's types included, sorted.
-func Types() []string {
-	entries, err := files.ReadDir(".")
-	if err != nil {
-		return nil
-	}
-	var out []string
-	for _, e := range entries {
-		if name, ok := strings.CutSuffix(e.Name(), ".schema.json"); ok {
-			out = append(out, "io.pandokos."+name)
-		}
-	}
-	slices.Sort(out)
-	return out
-}
-
-// Get returns the schema of an event type.
-func Get(typ string) ([]byte, bool) {
-	name, ok := strings.CutPrefix(typ, "io.pandokos.")
-	if !ok || name == "" || strings.ContainsAny(name, "/\\") {
-		return nil, false
-	}
-	b, err := files.ReadFile(name + ".schema.json")
-	if err != nil {
-		return nil, false
-	}
-	return b, true
-}
+// Types returns the event types of the kernel, sorted by name.
+func Types() []outbox.EventType { return outbox.ReadTypes(files) }

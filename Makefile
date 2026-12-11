@@ -142,7 +142,7 @@ migrations-sum: ## Rewrite the checksum file of the migrations
 generate: ## Regenerate internal/kernel/adminapi and the export schema (apigen), docs/reference/permissions.md (permdoc), docs/reference/events (the event schemas) and internal/kernel/store/queries (sqlc)
 	go run ./internal/apigen -spec api/openapi/admin.v1.yaml -out internal/kernel/adminapi/adminapi.gen.go -export-schema docs/reference/tenant-export.v1.schema.json
 	cp docs/reference/tenant-export.v1.schema.json internal/kernel/tenantexport/tenant-export.v1.schema.json
-	mkdir -p docs/reference/events && rm -f docs/reference/events/*.schema.json && cp internal/kernel/outbox/schema/*.schema.json docs/reference/events/
+	mkdir -p docs/reference/events && rm -f docs/reference/events/*.schema.json && cp internal/kernel/outbox/schema/*.schema.json internal/modules/llmgateway/events/*.schema.json docs/reference/events/
 	go run ./internal/permdoc -out docs/reference/permissions.md
 	CGO_ENABLED=0 GOTOOLCHAIN=go$(RELEASE_GO) go run $(SQLC) generate
 

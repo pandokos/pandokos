@@ -1,4 +1,4 @@
-package authz_test
+package perm_test
 
 import (
 	"encoding/json"
@@ -13,10 +13,10 @@ var update = flag.Bool("update", false, "rewrite test/fixtures/v0.4/catalogue.js
 
 // TestCatalogueOfV04 is T-1385 as sprint 14.3 part A writes it: the catalogue of permissions and the
 // built-in roles, in order, with every field, equal test/fixtures/v0.4/catalogue.json. The fixture
-// is written from the code of v0.4 with -update and never again; sprint 14.3 part C3 moves this test
-// to the gateway's permission package and adds the owner assertions.
+// is written from the code of v0.4 with -update and never again. It lives in the gateway's permission
+// package, which links both owners' permissions; TestCatalogueOwners adds the owner assertions.
 func TestCatalogueOfV04(t *testing.T) {
-	const path = "../../../test/fixtures/v0.4/catalogue.json"
+	const path = "../../../../test/fixtures/v0.4/catalogue.json"
 	got, err := json.MarshalIndent(struct {
 		Permissions []authz.Permission `json:"permissions"`
 		Roles       []authz.Role       `json:"roles"`

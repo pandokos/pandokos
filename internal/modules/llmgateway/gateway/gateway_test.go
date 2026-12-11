@@ -35,6 +35,7 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/usage"
 	"github.com/pandokos/pandokos/internal/telemetry"
 
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 	"github.com/pandokos/pandokos/test/fakeprovider"
 	"github.com/pandokos/pandokos/test/fixtures"
 	"github.com/pandokos/pandokos/test/testutil"
@@ -872,9 +873,9 @@ func TestAuthorization(t *testing.T) {
 	scoped.Roles = []string{authz.RoleTenantAdmin}
 	scoped.Scopes = []string{authz.VirtualKeyRead}
 	invokeOnly := active
-	invokeOnly.Scopes = []string{authz.ModelInvoke}
+	invokeOnly.Scopes = []string{perm.ModelInvoke}
 	useOnly := active
-	useOnly.Scopes = []string{authz.CredentialUse}
+	useOnly.Scopes = []string{perm.CredentialUse}
 	suspended := active
 	suspended.TenantState = "suspended"
 	cases := []struct {
@@ -1136,7 +1137,7 @@ func TestRouteDeclaresAPermission(t *testing.T) {
 		want[key] = true
 		perms := append([]string(nil), r.Permissions...)
 		sort.Strings(perms)
-		if strings.Join(perms, ",") != authz.CredentialUse+","+authz.ModelInvoke {
+		if strings.Join(perms, ",") != perm.CredentialUse+","+perm.ModelInvoke {
 			t.Errorf("%s: permissions %v, want model:invoke and credential:use", key, r.Permissions)
 		}
 		for _, p := range r.Permissions {

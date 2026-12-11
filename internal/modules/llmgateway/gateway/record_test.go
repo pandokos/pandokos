@@ -20,6 +20,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/gateway"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/usage"
 	"github.com/pandokos/pandokos/test/fakeprovider"
@@ -153,8 +154,8 @@ func TestOneRecordPerOutcome(t *testing.T) {
 		// Step 4.
 		{name: "step 4: a suspended tenant", mutate: auth(principalWith(func(p *authz.Principal) { p.TenantState = "suspended" })), do: chatPost, outcome: rejected, code: "tenant_suspended"},
 		{name: "step 4: no role", mutate: auth(principalWith(func(p *authz.Principal) { p.Roles = nil })), do: chatPost, outcome: rejected, code: "forbidden"},
-		{name: "step 4: only model:invoke", mutate: auth(principalWith(func(p *authz.Principal) { p.Roles = nil; p.Scopes = []string{authz.ModelInvoke} })), do: chatPost, outcome: rejected, code: "forbidden"},
-		{name: "step 4: only credential:use", mutate: auth(principalWith(func(p *authz.Principal) { p.Roles = nil; p.Scopes = []string{authz.CredentialUse} })), do: chatPost, outcome: rejected, code: "forbidden"},
+		{name: "step 4: only model:invoke", mutate: auth(principalWith(func(p *authz.Principal) { p.Roles = nil; p.Scopes = []string{perm.ModelInvoke} })), do: chatPost, outcome: rejected, code: "forbidden"},
+		{name: "step 4: only credential:use", mutate: auth(principalWith(func(p *authz.Principal) { p.Roles = nil; p.Scopes = []string{perm.CredentialUse} })), do: chatPost, outcome: rejected, code: "forbidden"},
 		// Step 5.
 		{name: "step 5: too large", mutate: func(o *gateway.Options) { o.MaxRequestBodyBytes = 10 }, do: chatPost, outcome: rejected, code: "request_too_large"},
 		{name: "step 5: the body does not arrive in time", do: direct(failingBody{os.ErrDeadlineExceeded}, 10, context.Background()), outcome: usage.OutcomeTimeout, code: "request_timeout"},
