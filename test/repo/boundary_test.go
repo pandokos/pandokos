@@ -158,11 +158,12 @@ func TestKnownExceptionsOnlyShrink(t *testing.T) {
 	t.Parallel()
 	m := loadOwnership(t)
 
-	// The exceptions and mixed packages of sprint 14.1; a later sprint may only remove entries (ADR 0088, D-10).
+	// The exceptions and mixed packages of sprint 14.1, as changed by decision D-9 of sprint 14.2; a later sprint may only remove entries (ADR 0088, D-10).
 	exceptions := map[[3]string]bool{
-		{"internal/admin", "internal/catalog", "14.3"}: true,
-		{"internal/admin", "internal/limits", "14.3"}:  true,
-		{"internal/admin", "internal/pricing", "14.3"}: true,
+		{"internal/admin", "internal/catalog", "14.3"}:                        true,
+		{"internal/admin", "internal/limits", "14.3"}:                         true,
+		{"internal/admin", "internal/pricing", "14.3"}:                        true,
+		{"internal/admin", "internal/modules/llmgateway/credentials", "14.3"}: true,
 	}
 	mixed := map[[2]string]bool{
 		{"internal/admin", "14.3"}:         true,
@@ -172,7 +173,6 @@ func TestKnownExceptionsOnlyShrink(t *testing.T) {
 		{"internal/store/queries", "14.3"}: true,
 		{"internal/tenantexport", "14.3"}:  true,
 		{"internal/tenantmove", "14.3"}:    true,
-		{"internal/vault", "14.2"}:         true,
 	}
 	for _, e := range m.Exceptions {
 		if !exceptions[[3]string{e.From, e.To, e.Until}] {

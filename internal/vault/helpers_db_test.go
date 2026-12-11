@@ -3,10 +3,12 @@ package vault_test
 import (
 	"context"
 	"log/slog"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/pandokos/pandokos/internal/authz"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/credentials"
 	"github.com/pandokos/pandokos/internal/secret"
 	"github.com/pandokos/pandokos/internal/store"
 	"github.com/pandokos/pandokos/internal/store/queries"
@@ -91,9 +93,9 @@ func (w *vworld) setState(t *testing.T, tid tenant.ID, id, state string) {
 }
 
 // opener returns an Opener on the gateway pool with a debug log in logs.
-func (w *vworld) opener(t *testing.T, logs *testutil.LogBuffer, prov vault.KeyProvider, credTTL, dekTTL time.Duration, now func() time.Time) *vault.Opener {
+func (w *vworld) opener(t *testing.T, logs *testutil.LogBuffer, prov vault.KeyProvider, credTTL, dekTTL time.Duration, now func() time.Time) *credentials.Opener {
 	t.Helper()
-	o, err := vault.NewOpener(vault.OpenerOptions{
+	o, err := credentials.NewOpener(credentials.OpenerOptions{
 		DB: w.gw, Provider: prov, Logger: newLogger(logs), Now: now, CredentialTTL: credTTL, DataKeyTTL: dekTTL,
 	})
 	if err != nil {
@@ -111,7 +113,23 @@ func principalFor(tid tenant.ID, pin string) authz.Principal {
 		TenantID: tid, TenantName: "t", TenantState: tenant.StateActive, Roles: []string{authz.RoleInference}, CredentialID: pin}
 }
 
-func open(t *testing.T, o *vault.Opener, p authz.Principal, provider string) (vault.Opened, error) {
+func open(t *testing.T, o *credentials.Opener, p authz.Principal, provider string) (credentials.Opened, error) {
 	t.Helper()
-	return o.Open(ctx(t), vault.Use{Principal: p, RequestID: "req-db-0001", Provider: provider})
+	return o.Open(ctx(t), credentials.Use{Principal: p, RequestID: "req-db-0001", Provider: provider})
+}
+
+// listening starts a store.Listener that feeds the opener and waits until it has connected.
+func listening(t *testing.T, opts store.ConnOptions, o *credentials.Opener, onReset func(), until func(logs *testutil.LogBuffer) bool, within time.Duration) {
+	t.Helper()
+	logs := &testutil.LogBuffer{}
+	l, err := store.NewListener(store.ListenerOptions{Conn: opts, Role: store.RoleGateway, Logger: newLogger(logs), OnNotify: o.Invalidate, OnReset: onReset})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lctx, cancel := context.WithCancel(context.Background())
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() { defer wg.Done(); l.Run(lctx) }()
+	t.Cleanup(func() { cancel(); wg.Wait() })
+	testutil.Eventually(t, within, "the cache listener", func() bool { return until(logs) })
 }

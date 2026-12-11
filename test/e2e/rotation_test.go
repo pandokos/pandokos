@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/credentials"
 	"github.com/pandokos/pandokos/internal/store"
 	"github.com/pandokos/pandokos/internal/telemetry"
 	"github.com/pandokos/pandokos/internal/vault"
@@ -168,14 +169,14 @@ func TestBackupBeforeDeletionYieldsNothing(t *testing.T) {
 	// (b) the opener with the current provider cannot open the credential: its key is not here.
 	logs := &testutil.LogBuffer{}
 	gw := backup.Open(t, store.RoleGateway)
-	opener := func(prov vault.KeyProvider) *vault.Opener {
-		o, err := vault.NewOpener(vault.OpenerOptions{DB: gw, Provider: prov, Logger: telemetry.NewLogger(logs, "debug"), CredentialTTL: time.Second, DataKeyTTL: time.Minute})
+	opener := func(prov vault.KeyProvider) *credentials.Opener {
+		o, err := credentials.NewOpener(credentials.OpenerOptions{DB: gw, Provider: prov, Logger: telemetry.NewLogger(logs, "debug"), CredentialTTL: time.Second, DataKeyTTL: time.Minute})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return o
 	}
-	use := vault.Use{Principal: a.principal(t), RequestID: "req-backup-0001", Provider: "openai"}
+	use := credentials.Use{Principal: a.principal(t), RequestID: "req-backup-0001", Provider: "openai"}
 	got, err := opener(vaulttest.Provider(t, keys[1])).Open(context.Background(), use)
 	if err == nil || !errors.Is(err, vault.ErrUnavailable) || !got.Secret.IsZero() || !strings.Contains(logs.String(), "kek_unavailable") {
 		t.Errorf("the credential of the backup with the current key: %v, %v; want the key material unavailable (kek_unavailable)", got, err)
@@ -199,7 +200,7 @@ func TestBackupBeforeDeletionYieldsNothing(t *testing.T) {
 		testutil.AssertAbsent(t, "the outputs of the checks against the backup", outputs.String(), testutil.KeyForms(k.Secret.Reveal())...)
 	}
 	// The control: with the key of version 1 the backup does open the credential. This is why the file must be destroyed.
-	o, err := vault.NewOpener(vault.OpenerOptions{DB: control.Open(t, store.RoleGateway), Provider: vaulttest.Provider(t, keys[0]),
+	o, err := credentials.NewOpener(credentials.OpenerOptions{DB: control.Open(t, store.RoleGateway), Provider: vaulttest.Provider(t, keys[0]),
 		Logger: telemetry.NewLogger(&testutil.LogBuffer{}, "debug"), CredentialTTL: time.Second, DataKeyTTL: time.Minute})
 	if err != nil {
 		t.Fatal(err)

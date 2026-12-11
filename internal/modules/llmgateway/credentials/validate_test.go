@@ -1,4 +1,4 @@
-package vault_test
+package credentials_test
 
 import (
 	"context"
@@ -15,8 +15,8 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/egress"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/credentials"
 	"github.com/pandokos/pandokos/internal/secret"
-	"github.com/pandokos/pandokos/internal/vault"
 	"github.com/pandokos/pandokos/test/fixtures"
 )
 
@@ -106,16 +106,16 @@ func TestValidator(t *testing.T) {
 	key := secret.New(fixtures.CanaryCredential)
 	echo := `{"error":{"message":"Incorrect API key provided: ` + fixtures.CanaryCredential + `.","type":"invalid_request_error"}}`
 	families := []string{"openai", "anthropic"}
-	target := func(family, base string) vault.ValidationTarget {
-		return vault.ValidationTarget{Family: family, BaseURL: base}
+	target := func(family, base string) credentials.ValidationTarget {
+		return credentials.ValidationTarget{Family: family, BaseURL: base}
 	}
-	newValidator := func(timeout time.Duration) (vault.Validator, *tripper, *tripper) {
+	newValidator := func(timeout time.Duration) (credentials.Validator, *tripper, *tripper) {
 		pub, priv := newTripper(), newTripper()
-		return vault.NewValidator(pub, priv, timeout), pub, priv
+		return credentials.NewValidator(pub, priv, timeout), pub, priv
 	}
 
 	t.Run("the families it knows", func(t *testing.T) {
-		if got := vault.ValidatorFamilies(); !reflect.DeepEqual(got, []string{"anthropic", "openai"}) {
+		if got := credentials.ValidatorFamilies(); !reflect.DeepEqual(got, []string{"anthropic", "openai"}) {
 			t.Errorf("ValidatorFamilies = %v, want [anthropic openai] (sorted)", got)
 		}
 	})
@@ -124,13 +124,13 @@ func TestValidator(t *testing.T) {
 		for _, fam := range families {
 			for _, c := range []struct {
 				code int
-				want vault.Verdict
+				want credentials.Verdict
 			}{
-				{200, vault.Accepted}, {204, vault.Accepted},
-				{401, vault.Rejected}, {403, vault.Rejected},
-				{302, vault.Indeterminate}, {307, vault.Indeterminate},
-				{400, vault.Indeterminate}, {404, vault.Indeterminate}, {429, vault.Indeterminate},
-				{500, vault.Indeterminate}, {502, vault.Indeterminate}, {503, vault.Indeterminate},
+				{200, credentials.Accepted}, {204, credentials.Accepted},
+				{401, credentials.Rejected}, {403, credentials.Rejected},
+				{302, credentials.Indeterminate}, {307, credentials.Indeterminate},
+				{400, credentials.Indeterminate}, {404, credentials.Indeterminate}, {429, credentials.Indeterminate},
+				{500, credentials.Indeterminate}, {502, credentials.Indeterminate}, {503, credentials.Indeterminate},
 			} {
 				m := newModels(t, status(c.code, echo))
 				v, _, _ := newValidator(2 * time.Second)
@@ -158,7 +158,7 @@ func TestValidator(t *testing.T) {
 			} {
 				m := newModels(t, status(200, `{"object":"list","data":[]}`))
 				v, _, _ := newValidator(2 * time.Second)
-				if got, _ := v.Validate(t.Context(), target(fam, m.srv.URL+c.base), key); got != vault.Accepted {
+				if got, _ := v.Validate(t.Context(), target(fam, m.srv.URL+c.base), key); got != credentials.Accepted {
 					t.Fatalf("%s, %s: verdict %v", fam, c.name, got)
 				}
 				reqs := m.requests()
@@ -205,7 +205,7 @@ func TestValidator(t *testing.T) {
 		m := newModels(t, status(200, `{}`))
 		v, pub, priv := newValidator(2 * time.Second)
 		for _, fam := range []string{"", "gemini", "OpenAI", "bedrock"} {
-			if got, upstream := v.Validate(t.Context(), target(fam, m.srv.URL), key); got != vault.Indeterminate || upstream != 0 {
+			if got, upstream := v.Validate(t.Context(), target(fam, m.srv.URL), key); got != credentials.Indeterminate || upstream != 0 {
 				t.Errorf("family %q: %v %d", fam, got, upstream)
 			}
 		}
@@ -217,11 +217,11 @@ func TestValidator(t *testing.T) {
 	t.Run("Private selects the round tripper", func(t *testing.T) {
 		m := newModels(t, status(200, `{}`))
 		v, pub, priv := newValidator(2 * time.Second)
-		v.Validate(t.Context(), vault.ValidationTarget{Family: "openai", BaseURL: m.srv.URL, Private: false}, key)
+		v.Validate(t.Context(), credentials.ValidationTarget{Family: "openai", BaseURL: m.srv.URL, Private: false}, key)
 		if pub.calls.Load() != 1 || priv.calls.Load() != 0 {
 			t.Errorf("a public target: public %d, private %d", pub.calls.Load(), priv.calls.Load())
 		}
-		v.Validate(t.Context(), vault.ValidationTarget{Family: "openai", BaseURL: m.srv.URL, Private: true}, key)
+		v.Validate(t.Context(), credentials.ValidationTarget{Family: "openai", BaseURL: m.srv.URL, Private: true}, key)
 		if pub.calls.Load() != 1 || priv.calls.Load() != 1 {
 			t.Errorf("a private target: public %d, private %d", pub.calls.Load(), priv.calls.Load())
 		}
@@ -240,7 +240,7 @@ func TestValidator(t *testing.T) {
 			})
 			v, _, _ := newValidator(2 * time.Second)
 			got, upstream := v.Validate(t.Context(), target(fam, m.srv.URL), key)
-			if got != vault.Indeterminate || upstream != 302 {
+			if got != credentials.Indeterminate || upstream != 302 {
 				t.Errorf("%s, a 302: verdict %v, status %d, want Indeterminate and 302", fam, got, upstream)
 			}
 		}
@@ -261,7 +261,7 @@ func TestValidator(t *testing.T) {
 		v, _, _ := newValidator(300 * time.Millisecond)
 		start := time.Now()
 		got, upstream := v.Validate(t.Context(), target("openai", m.srv.URL), key)
-		if got != vault.Indeterminate || upstream != 0 {
+		if got != credentials.Indeterminate || upstream != 0 {
 			t.Errorf("a stall: verdict %v, status %d, want Indeterminate and 0", got, upstream)
 		}
 		if d := time.Since(start); d < 250*time.Millisecond || d > 5*time.Second {
@@ -283,7 +283,7 @@ func TestValidator(t *testing.T) {
 		v, _, _ := newValidator(30 * time.Second)
 		start := time.Now()
 		got, _ := v.Validate(ctx, target("anthropic", m.srv.URL), key)
-		if got != vault.Indeterminate || time.Since(start) > 5*time.Second {
+		if got != credentials.Indeterminate || time.Since(start) > 5*time.Second {
 			t.Errorf("verdict %v after %s", got, time.Since(start))
 		}
 	})
@@ -297,17 +297,17 @@ func TestValidator(t *testing.T) {
 		l.Close()
 		v, _, _ := newValidator(2 * time.Second)
 		got, upstream := v.Validate(t.Context(), target("openai", "http://"+addr), key)
-		if got != vault.Indeterminate || upstream != 0 {
+		if got != credentials.Indeterminate || upstream != 0 {
 			t.Errorf("a refused connection: verdict %v, status %d", got, upstream)
 		}
 	})
 
 	t.Run("a refusal of the guard is indeterminate", func(t *testing.T) {
 		const marker = "synthetic-marker-error-text"
-		v := vault.NewValidator(failing{&egress.BlockedError{Reason: "private_address"}}, failing{fmt.Errorf("%s %s", marker, fixtures.CanaryCredential)}, time.Second)
+		v := credentials.NewValidator(failing{&egress.BlockedError{Reason: "private_address"}}, failing{fmt.Errorf("%s %s", marker, fixtures.CanaryCredential)}, time.Second)
 		for _, private := range []bool{false, true} {
-			got, upstream := v.Validate(t.Context(), vault.ValidationTarget{Family: "openai", BaseURL: "https://provider.example.test", Private: private}, key)
-			if got != vault.Indeterminate || upstream != 0 {
+			got, upstream := v.Validate(t.Context(), credentials.ValidationTarget{Family: "openai", BaseURL: "https://provider.example.test", Private: private}, key)
+			if got != credentials.Indeterminate || upstream != 0 {
 				t.Errorf("private=%v: verdict %v, status %d", private, got, upstream)
 			}
 			if strings.Contains(fmt.Sprint(got, upstream), marker) {
@@ -319,7 +319,7 @@ func TestValidator(t *testing.T) {
 	t.Run("a malformed base URL sends nothing", func(t *testing.T) {
 		v, pub, priv := newValidator(time.Second)
 		for _, base := range []string{"", "://", "not a url", "http://[::1"} {
-			if got, upstream := v.Validate(t.Context(), target("openai", base), key); got != vault.Indeterminate || upstream != 0 {
+			if got, upstream := v.Validate(t.Context(), target("openai", base), key); got != credentials.Indeterminate || upstream != 0 {
 				t.Errorf("%q: %v %d", base, got, upstream)
 			}
 		}
@@ -348,7 +348,7 @@ func TestValidator(t *testing.T) {
 		v, pub, _ := newValidator(5 * time.Second)
 		start := time.Now()
 		got, upstream := v.Validate(t.Context(), target("openai", m.srv.URL), key)
-		if got != vault.Accepted || upstream != 200 {
+		if got != credentials.Accepted || upstream != 200 {
 			t.Errorf("verdict %v, status %d for a 200 with a long body", got, upstream)
 		}
 		if d := time.Since(start); d > 4*time.Second {
@@ -364,8 +364,8 @@ func TestValidator(t *testing.T) {
 
 	t.Run("a timeout that is not positive means ten seconds", func(t *testing.T) {
 		m := newModels(t, status(200, `{}`))
-		v := vault.NewValidator(newTripper(), newTripper(), 0)
-		if got, _ := v.Validate(t.Context(), target("openai", m.srv.URL), key); got != vault.Accepted {
+		v := credentials.NewValidator(newTripper(), newTripper(), 0)
+		if got, _ := v.Validate(t.Context(), target("openai", m.srv.URL), key); got != credentials.Accepted {
 			t.Errorf("verdict %v", got)
 		}
 	})

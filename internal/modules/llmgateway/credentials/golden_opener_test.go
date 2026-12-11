@@ -1,4 +1,4 @@
-package vault
+package credentials
 
 import (
 	"bytes"
@@ -11,6 +11,7 @@ import (
 	"github.com/pandokos/pandokos/internal/store/queries"
 	"github.com/pandokos/pandokos/internal/telemetry"
 	"github.com/pandokos/pandokos/internal/tenant"
+	"github.com/pandokos/pandokos/internal/vault"
 )
 
 // goldenWorld is an Opener over a fake source that holds the rows of the fixture.
@@ -29,13 +30,13 @@ func newGoldenWorld(t *testing.T) *goldenWorld {
 	if err != nil {
 		t.Fatal(err)
 	}
-	prov, err := NewLocalProvider(secret.New(g.KEKFile))
+	prov, err := vault.NewLocalProvider(secret.New(g.KEKFile))
 	if err != nil {
 		t.Fatal(err)
 	}
 	w := &goldenWorld{g: g, tid: tid, src: newFakeSource(), logs: &bytes.Buffer{}}
-	w.src.deks[fmt.Sprintf("%s/%d", tid, g.DataKeyVersion)] = queries.GetDataKeyRow{
-		Version: g.DataKeyVersion, KekVersion: g.KEKVersion, WrappedKey: mustGoldenHex(t, "the wrapped data key", g.WrappedDataKey),
+	w.src.deks[fmt.Sprintf("%s/%d", tid, g.DataKeyVersion)] = vault.DataKeyRow{
+		Version: g.DataKeyVersion, KEKVersion: g.KEKVersion, Wrapped: mustGoldenHex(t, "the wrapped data key", g.WrappedDataKey),
 	}
 	defaulted := map[string]bool{}
 	for _, c := range g.Credentials {
@@ -52,7 +53,7 @@ func newGoldenWorld(t *testing.T) *goldenWorld {
 	}
 	clk := &testClock{t: time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)}
 	w.o, err = newOpener(OpenerOptions{Provider: prov, Logger: telemetry.NewLogger(w.logs, "debug"), Now: clk.now,
-		CredentialTTL: ttlCredential, DataKeyTTL: ttlDataKey}, w.src)
+		CredentialTTL: ttlCredential, DataKeyTTL: ttlDataKey}, w.src, w.src)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,8 +100,8 @@ func TestV04CredentialsOpenThroughTheOpener(t *testing.T) {
 		row.Secret = mustGoldenHex(t, "the sealed value", long.Sealed)
 		w.src.creds[k] = row
 		_, err := w.o.Open(t.Context(), Use{Principal: principalOf(w.tid, short.ID), RequestID: "req-0001", Provider: short.Provider})
-		if !errors.Is(err, ErrUndecryptable) {
-			t.Fatalf("%v, want ErrUndecryptable", err)
+		if !errors.Is(err, vault.ErrUndecryptable) {
+			t.Fatalf("%v, want vault.ErrUndecryptable", err)
 		}
 		ls := logLines(t, w.logs, "credential cannot be opened")
 		if len(ls) != 1 || ls[0]["cause"] != "authentication" {

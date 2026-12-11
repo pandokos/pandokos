@@ -12,7 +12,7 @@ import (
 	"github.com/pandokos/pandokos/internal/adminapi"
 	"github.com/pandokos/pandokos/internal/authz"
 	"github.com/pandokos/pandokos/internal/egress"
-	"github.com/pandokos/pandokos/internal/vault"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/credentials"
 	"github.com/pandokos/pandokos/test/apitest"
 	"github.com/pandokos/pandokos/test/fakeprovider"
 	"github.com/pandokos/pandokos/test/fixtures"
@@ -847,10 +847,10 @@ func TestCredentialPermissions(t *testing.T) {
 func keyPath(tenantID string) string { return "/v1/tenants/" + tenantID + "/virtual-keys" }
 
 // guardValidator is the validator of the administration plane over a real egress guard.
-func guardValidator(t *testing.T, timeout time.Duration, opts ...func(*egress.Options)) vault.Validator {
+func guardValidator(t *testing.T, timeout time.Duration, opts ...func(*egress.Options)) credentials.Validator {
 	t.Helper()
 	g := testutil.TestGuard(t, opts...)
-	return vault.NewValidator(g.Transport(false), g.Transport(true), timeout)
+	return credentials.NewValidator(g.Transport(false), g.Transport(true), timeout)
 }
 
 // withValidator gives the handler a validator over a real guard.

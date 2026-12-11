@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/credentials"
 	"github.com/pandokos/pandokos/internal/store"
 	"github.com/pandokos/pandokos/internal/store/queries"
 	"github.com/pandokos/pandokos/internal/tenant"
@@ -397,7 +398,7 @@ func TestOpenDuringRewrap(t *testing.T) {
 				default:
 				}
 				tid := w.tenants[i%len(w.tenants)]
-				got, err := o.Open(ctx(t), vault.Use{Principal: principalFor(tid, ""), RequestID: "req-db-0001", Provider: "openai"})
+				got, err := o.Open(ctx(t), credentials.Use{Principal: principalFor(tid, ""), RequestID: "req-db-0001", Provider: "openai"})
 				if err != nil || got.Secret.Reveal() != w.plain[tid] {
 					failures.Add(1)
 					t.Errorf("Open during the rotation: %v", err)

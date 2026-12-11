@@ -1,4 +1,4 @@
-package vault_test
+package credentials_test
 
 import (
 	"context"
@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/credentials"
 	"github.com/pandokos/pandokos/internal/store"
 	"github.com/pandokos/pandokos/internal/tenant"
 	"github.com/pandokos/pandokos/internal/vault"
@@ -19,7 +20,7 @@ import (
 
 func notUsable(t *testing.T, err error, state string) {
 	t.Helper()
-	var nu *vault.NotUsableError
+	var nu *credentials.NotUsableError
 	if !errors.As(err, &nu) || nu.State != state {
 		t.Errorf("error %v, want NotUsableError{%s}", err, state)
 	}
@@ -31,7 +32,7 @@ func TestOpenerDB(t *testing.T) {
 	w := newVWorld(t)
 	super := w.d.Super(t)
 	logs := &testutil.LogBuffer{}
-	fresh := func() *vault.Opener { return w.opener(t, logs, w.prov, 30*time.Second, 5*time.Minute, nil) }
+	fresh := func() *credentials.Opener { return w.opener(t, logs, w.prov, 30*time.Second, 5*time.Minute, nil) }
 	const (
 		secA1  = fixtures.CanaryCredential
 		secA2  = "synthetic-provider-secret-a-0002"
@@ -73,7 +74,7 @@ func TestOpenerDB(t *testing.T) {
 			t.Errorf("the default of anthropic: %+v, %v", got, err)
 		}
 		// No default for a provider the tenant never registered.
-		if _, err := open(t, o, principalFor(b, ""), "anthropic"); !errors.Is(err, vault.ErrNoCredential) {
+		if _, err := open(t, o, principalFor(b, ""), "anthropic"); !errors.Is(err, credentials.ErrNoCredential) {
 			t.Errorf("no credential of that provider: %v", err)
 		}
 		// B has its own.
@@ -90,7 +91,7 @@ func TestOpenerDB(t *testing.T) {
 		}
 		_, errOther := open(t, o, principalFor(b, cA1), "openai")
 		_, errMissing := open(t, o, principalFor(b, missing), "openai")
-		if !errors.Is(errOther, vault.ErrNoCredential) || !errors.Is(errMissing, vault.ErrNoCredential) {
+		if !errors.Is(errOther, credentials.ErrNoCredential) || !errors.Is(errMissing, credentials.ErrNoCredential) {
 			t.Fatalf("another tenant's ID: %v; a missing ID: %v; want ErrNoCredential for both", errOther, errMissing)
 		}
 		if errOther.Error() != errMissing.Error() {
@@ -281,25 +282,25 @@ func TestOpenerDB(t *testing.T) {
 	})
 
 	t.Run("NewOpener refuses what it cannot work with", func(t *testing.T) {
-		good := vault.OpenerOptions{DB: w.gw, Provider: w.prov, Logger: newLogger(logs), CredentialTTL: 30 * time.Second, DataKeyTTL: 5 * time.Minute}
-		if _, err := vault.NewOpener(good); err != nil {
+		good := credentials.OpenerOptions{DB: w.gw, Provider: w.prov, Logger: newLogger(logs), CredentialTTL: 30 * time.Second, DataKeyTTL: 5 * time.Minute}
+		if _, err := credentials.NewOpener(good); err != nil {
 			t.Fatalf("the good options: %v", err)
 		}
-		mutate := map[string]func(o *vault.OpenerOptions){
-			"no database":                    func(o *vault.OpenerOptions) { o.DB = nil },
-			"no provider":                    func(o *vault.OpenerOptions) { o.Provider = nil },
-			"no logger":                      func(o *vault.OpenerOptions) { o.Logger = nil },
-			"a credential lifetime of zero":  func(o *vault.OpenerOptions) { o.CredentialTTL = 0 },
-			"a credential lifetime of 61 s":  func(o *vault.OpenerOptions) { o.CredentialTTL = 61 * time.Second },
-			"a credential lifetime of 500ms": func(o *vault.OpenerOptions) { o.CredentialTTL = 500 * time.Millisecond },
-			"a data key lifetime of zero":    func(o *vault.OpenerOptions) { o.DataKeyTTL = 0 },
-			"a data key lifetime of 16 m":    func(o *vault.OpenerOptions) { o.DataKeyTTL = 16 * time.Minute },
-			"a data key lifetime of 500ms":   func(o *vault.OpenerOptions) { o.DataKeyTTL = 500 * time.Millisecond },
+		mutate := map[string]func(o *credentials.OpenerOptions){
+			"no database":                    func(o *credentials.OpenerOptions) { o.DB = nil },
+			"no provider":                    func(o *credentials.OpenerOptions) { o.Provider = nil },
+			"no logger":                      func(o *credentials.OpenerOptions) { o.Logger = nil },
+			"a credential lifetime of zero":  func(o *credentials.OpenerOptions) { o.CredentialTTL = 0 },
+			"a credential lifetime of 61 s":  func(o *credentials.OpenerOptions) { o.CredentialTTL = 61 * time.Second },
+			"a credential lifetime of 500ms": func(o *credentials.OpenerOptions) { o.CredentialTTL = 500 * time.Millisecond },
+			"a data key lifetime of zero":    func(o *credentials.OpenerOptions) { o.DataKeyTTL = 0 },
+			"a data key lifetime of 16 m":    func(o *credentials.OpenerOptions) { o.DataKeyTTL = 16 * time.Minute },
+			"a data key lifetime of 500ms":   func(o *credentials.OpenerOptions) { o.DataKeyTTL = 500 * time.Millisecond },
 		}
 		for name, m := range mutate {
 			o := good
 			m(&o)
-			if got, err := vault.NewOpener(o); err == nil || got != nil {
+			if got, err := credentials.NewOpener(o); err == nil || got != nil {
 				t.Errorf("%s was accepted", name)
 			}
 		}
@@ -307,7 +308,7 @@ func TestOpenerDB(t *testing.T) {
 }
 
 // listening starts a store.Listener that feeds the opener and waits until it has connected.
-func listening(t *testing.T, opts store.ConnOptions, o *vault.Opener, onReset func(), until func(logs *testutil.LogBuffer) bool, within time.Duration) {
+func listening(t *testing.T, opts store.ConnOptions, o *credentials.Opener, onReset func(), until func(logs *testutil.LogBuffer) bool, within time.Duration) {
 	t.Helper()
 	logs := &testutil.LogBuffer{}
 	l, err := store.NewListener(store.ListenerOptions{Conn: opts, Role: store.RoleGateway, Logger: newLogger(logs), OnNotify: o.Invalidate, OnReset: onReset})
@@ -357,7 +358,7 @@ func TestRevocationWithNotifications(t *testing.T) {
 	api := apitest.New(t)
 	gw := api.DB.Open(t, store.RoleGateway)
 	logs := &testutil.LogBuffer{}
-	o, err := vault.NewOpener(vault.OpenerOptions{DB: gw, Provider: api.KeyProvider, Logger: newLogger(logs), CredentialTTL: time.Minute, DataKeyTTL: 5 * time.Minute})
+	o, err := credentials.NewOpener(credentials.OpenerOptions{DB: gw, Provider: api.KeyProvider, Logger: newLogger(logs), CredentialTTL: time.Minute, DataKeyTTL: 5 * time.Minute})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -381,7 +382,7 @@ func TestRevocationWithNotifications(t *testing.T) {
 	state := func(pin, state string) func() bool {
 		return func() bool {
 			_, err := open(t, o, principalFor(tn.id, pin), "openai")
-			var nu *vault.NotUsableError
+			var nu *credentials.NotUsableError
 			return errors.As(err, &nu) && nu.State == state
 		}
 	}
@@ -426,7 +427,7 @@ func TestRevocationWithNotifications(t *testing.T) {
 	tn.call(t, "DELETE", "/"+third.ID, nil)
 	within("a deleted credential to be gone", func() bool {
 		_, err := open(t, o, principalFor(tn.id, third.ID), "openai")
-		return errors.Is(err, vault.ErrNoCredential)
+		return errors.Is(err, credentials.ErrNoCredential)
 	})
 
 	// Another tenant's entries are not dropped by any of this: the notifications name a tenant.
@@ -446,12 +447,12 @@ func TestRevocationWithNotifications(t *testing.T) {
 // pooler), Open serves the cached result until the injected clock passes the lifetime.
 func TestRevocationBound(t *testing.T) {
 	t.Parallel()
-	run := func(t *testing.T, api *apitest.API, listener func(t *testing.T, o *vault.Opener)) {
+	run := func(t *testing.T, api *apitest.API, listener func(t *testing.T, o *credentials.Opener)) {
 		t.Helper()
 		gw := api.DB.Open(t, store.RoleGateway)
 		clk := &sharedClock{t: time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC)}
 		logs := &testutil.LogBuffer{}
-		o, err := vault.NewOpener(vault.OpenerOptions{DB: gw, Provider: api.KeyProvider, Logger: newLogger(logs), Now: clk.now, CredentialTTL: 30 * time.Second, DataKeyTTL: 5 * time.Minute})
+		o, err := credentials.NewOpener(credentials.OpenerOptions{DB: gw, Provider: api.KeyProvider, Logger: newLogger(logs), Now: clk.now, CredentialTTL: 30 * time.Second, DataKeyTTL: 5 * time.Minute})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -484,7 +485,7 @@ func TestRevocationBound(t *testing.T) {
 			api.Credential(t, tn.sid, tn.admin, "openai", "main")
 			p := principalFor(tn.id, "")
 			// Lifetimes of 10 s and 60 s for this part, so that the loop is short.
-			o2, err := vault.NewOpener(vault.OpenerOptions{DB: gw, Provider: api.KeyProvider, Logger: newLogger(logs), Now: clk.now, CredentialTTL: 10 * time.Second, DataKeyTTL: 60 * time.Second})
+			o2, err := credentials.NewOpener(credentials.OpenerOptions{DB: gw, Provider: api.KeyProvider, Logger: newLogger(logs), Now: clk.now, CredentialTTL: 10 * time.Second, DataKeyTTL: 60 * time.Second})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -524,7 +525,7 @@ func TestRevocationBound(t *testing.T) {
 		d := dbtest.NewMigrated(t)
 		p := d.Pooled(t)
 		api := apitest.NewOn(t, p)
-		run(t, api, func(t *testing.T, o *vault.Opener) {
+		run(t, api, func(t *testing.T, o *credentials.Opener) {
 			listening(t, p.ConnOptions("gateway"), o, func() {}, func(l *testutil.LogBuffer) bool {
 				return len(l.Find(t, "cache invalidation unavailable")) >= 1
 			}, 25*time.Second)

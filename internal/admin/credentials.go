@@ -10,6 +10,7 @@ import (
 	"github.com/pandokos/pandokos/internal/adminapi"
 	"github.com/pandokos/pandokos/internal/audit"
 	"github.com/pandokos/pandokos/internal/catalog"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/credentials"
 	"github.com/pandokos/pandokos/internal/secret"
 	"github.com/pandokos/pandokos/internal/store"
 	"github.com/pandokos/pandokos/internal/store/queries"
@@ -99,7 +100,7 @@ func fieldsError(fs ...*adminapi.FieldError) error {
 // provider, read from the catalogue before any transaction of the write. The field error says
 // that validation is not available (no validator, a disabled provider, no enabled default
 // endpoint, a family without a validator); the error is a failure to read the catalogue.
-func (s *server) validationTarget(ctx context.Context, provider string, validate bool) (*vault.ValidationTarget, *adminapi.FieldError, error) {
+func (s *server) validationTarget(ctx context.Context, provider string, validate bool) (*credentials.ValidationTarget, *adminapi.FieldError, error) {
 	if !validate {
 		return nil, nil, nil
 	}
@@ -112,34 +113,34 @@ func (s *server) validationTarget(ctx context.Context, provider string, validate
 		return nil, nil, err
 	}
 	prov, ok := snap.Provider(provider)
-	if !ok || !prov.Enabled || !slices.Contains(vault.ValidatorFamilies(), prov.Family) {
+	if !ok || !prov.Enabled || !slices.Contains(credentials.ValidatorFamilies(), prov.Family) {
 		return nil, unavailable, nil
 	}
 	ep, ok := snap.DefaultEndpoint(provider)
 	if !ok {
 		return nil, unavailable, nil
 	}
-	return &vault.ValidationTarget{Family: prov.Family, BaseURL: ep.BaseURL, Private: ep.Private}, nil, nil
+	return &credentials.ValidationTarget{Family: prov.Family, BaseURL: ep.BaseURL, Private: ep.Private}, nil, nil
 }
 
 // validate presents the secret to the provider. It runs before any transaction is opened and
 // logs one line with the outcome and the status; the response of the provider is never seen.
-func (s *server) validate(ctx context.Context, provider string, t *vault.ValidationTarget, sec secret.Secret) error {
+func (s *server) validate(ctx context.Context, provider string, t *credentials.ValidationTarget, sec secret.Secret) error {
 	start := time.Now()
 	verdict, status := s.validator.Validate(ctx, *t, sec)
 	outcome := "unavailable"
 	switch verdict {
-	case vault.Accepted:
+	case credentials.Accepted:
 		outcome = "accepted"
-	case vault.Rejected:
+	case credentials.Rejected:
 		outcome = "rejected"
 	}
 	s.log.Info("credential validation", "request_id", stateOf(ctx).id, "provider", provider,
 		"outcome", outcome, "upstream_status", status, "duration_ms", time.Since(start).Milliseconds())
 	switch verdict {
-	case vault.Accepted:
+	case credentials.Accepted:
 		return nil
-	case vault.Rejected:
+	case credentials.Rejected:
 		return errCredentialRejected
 	}
 	return errValidationUnavailable

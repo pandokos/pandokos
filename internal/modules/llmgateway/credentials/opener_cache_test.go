@@ -1,4 +1,4 @@
-package vault
+package credentials
 
 import (
 	"bytes"
@@ -17,24 +17,25 @@ import (
 	"github.com/pandokos/pandokos/internal/store/queries"
 	"github.com/pandokos/pandokos/internal/telemetry"
 	"github.com/pandokos/pandokos/internal/tenant"
+	"github.com/pandokos/pandokos/internal/vault"
 )
 
-// This file is in package vault, not vault_test: the Opener reads through the unexported
+// This file is in package credentials, not credentials_test: the Opener reads through the unexported
 // interface source, and the test injects a fake (plan, B3). The tests of this package that are
-// in package vault must not import test/testutil, which imports the vault.
+// in package credentials must not import test/testutil, which imports the vault.
 //
 // What the test expects of the production code (internal seam of C4):
 //
 //	type source interface {
 //		credentialByID(ctx context.Context, id tenant.ID, credentialID string) (queries.GetCredentialForUseRow, error)
 //		defaultCredential(ctx context.Context, id tenant.ID, provider string) (queries.GetDefaultCredentialForUseRow, error)
-//		dataKey(ctx context.Context, id tenant.ID, version int32) (queries.GetDataKeyRow, error)
 //	}
-//	func newOpener(o OpenerOptions, src source) (*Opener, error)
+//	func newOpener(o OpenerOptions, src source, keys vault.DataKeySource) (*Opener, error)
 //
-// A row that does not exist is store.ErrNoRows. NewOpener validates the options and calls newOpener
-// with the database implementation. The constants maxCredentialEntries and maxDataKeyEntries
-// are the bounds of the two caches.
+// The fake source below is both the credential source and the vault.DataKeySource (its DataKey).
+// A row that does not exist is store.ErrNoRows. NewOpener validates the options and calls the same
+// constructor over the database. The constant maxCredentialEntries is the bound of the cache of
+// opened credentials; vault.MaxDataKeys is the bound of the unsealer's cache of data keys.
 
 const (
 	ttlCredential = 30 * time.Second
@@ -63,7 +64,7 @@ type fakeSource struct {
 	mu       sync.Mutex
 	creds    map[string]queries.GetCredentialForUseRow
 	defaults map[string]queries.GetDefaultCredentialForUseRow
-	deks     map[string]queries.GetDataKeyRow
+	deks     map[string]vault.DataKeyRow
 	fail     map[string]error // by kind: "cred", "def", "dek"
 	reads    map[string]int   // "cred:<tenant>", "def:<tenant>", "dek:<tenant>"
 	onRead   func()           // called by every read, outside the lock: the latency of the database
@@ -72,7 +73,7 @@ type fakeSource struct {
 func newFakeSource() *fakeSource {
 	return &fakeSource{
 		creds: map[string]queries.GetCredentialForUseRow{}, defaults: map[string]queries.GetDefaultCredentialForUseRow{},
-		deks: map[string]queries.GetDataKeyRow{}, fail: map[string]error{}, reads: map[string]int{},
+		deks: map[string]vault.DataKeyRow{}, fail: map[string]error{}, reads: map[string]int{},
 	}
 }
 
@@ -116,7 +117,7 @@ func (f *fakeSource) defaultCredential(_ context.Context, id tenant.ID, provider
 	return r, nil
 }
 
-func (f *fakeSource) dataKey(_ context.Context, id tenant.ID, version int32) (queries.GetDataKeyRow, error) {
+func (f *fakeSource) DataKey(_ context.Context, id tenant.ID, version int32) (vault.DataKeyRow, error) {
 	f.mu.Lock()
 	hook := f.onRead
 	f.mu.Unlock()
@@ -127,11 +128,11 @@ func (f *fakeSource) dataKey(_ context.Context, id tenant.ID, version int32) (qu
 	defer f.mu.Unlock()
 	f.reads["dek:"+id.String()]++
 	if err := f.fail["dek"]; err != nil {
-		return queries.GetDataKeyRow{}, err
+		return vault.DataKeyRow{}, err
 	}
 	r, ok := f.deks[fmt.Sprintf("%s/%d", id, version)]
 	if !ok {
-		return queries.GetDataKeyRow{}, store.ErrNoRows
+		return vault.DataKeyRow{}, store.ErrNoRows
 	}
 	return r, nil
 }
@@ -155,30 +156,30 @@ func (f *fakeSource) total() int {
 // uworld is one Opener over a fake source, with a real local provider and real sealing.
 type uworld struct {
 	t    *testing.T
-	prov *LocalProvider
+	prov *vault.LocalProvider
 	src  *fakeSource
 	clk  *testClock
 	logs *bytes.Buffer
 	o    *Opener
 	deks map[tenant.ID][]byte // the raw data key of each tenant, to seal with
 
-	saved map[string]queries.GetDataKeyRow // the data key rows, put aside while a case breaks them
+	saved map[string]vault.DataKeyRow // the data key rows, put aside while a case breaks them
 }
 
 func newUWorld(t *testing.T) *uworld {
 	t.Helper()
-	key, err := GenerateLocalKey()
+	key, err := vault.GenerateLocalKey()
 	if err != nil {
 		t.Fatal(err)
 	}
-	prov, err := NewLocalProvider(key)
+	prov, err := vault.NewLocalProvider(key)
 	if err != nil {
 		t.Fatal(err)
 	}
 	w := &uworld{t: t, prov: prov, src: newFakeSource(), clk: &testClock{t: time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC)},
 		logs: &bytes.Buffer{}, deks: map[tenant.ID][]byte{}}
 	w.o, err = newOpener(OpenerOptions{Provider: prov, Logger: telemetry.NewLogger(w.logs, "debug"), Now: w.clk.now,
-		CredentialTTL: ttlCredential, DataKeyTTL: ttlDataKey}, w.src)
+		CredentialTTL: ttlCredential, DataKeyTTL: ttlDataKey}, w.src, w.src)
 	if err != nil {
 		t.Fatalf("newOpener: %v", err)
 	}
@@ -202,19 +203,19 @@ func (w *uworld) addTenant(tid tenant.ID) {
 	if _, err := rand.Read(raw); err != nil {
 		w.t.Fatal(err)
 	}
-	version, wrapped, err := w.prov.Wrap(context.Background(), raw, DataAAD(tid, 1))
+	version, wrapped, err := w.prov.Wrap(context.Background(), raw, vault.DataAAD(tid, 1))
 	if err != nil {
 		w.t.Fatal(err)
 	}
 	w.deks[tid] = raw
-	w.src.deks[fmt.Sprintf("%s/%d", tid, 1)] = queries.GetDataKeyRow{Version: 1, KekVersion: version, WrappedKey: wrapped}
+	w.src.deks[fmt.Sprintf("%s/%d", tid, 1)] = vault.DataKeyRow{Version: 1, KEKVersion: version, Wrapped: wrapped}
 }
 
 // addCredential seals plaintext for the credential and stores the row; the state decides what
 // the row holds ("revoked" has no secret).
 func (w *uworld) addCredential(tid tenant.ID, id, provider, label, state, plaintext string, isDefault bool) {
 	w.t.Helper()
-	dk, err := NewDataKey(w.deks[tid], tid, 1)
+	dk, err := vault.NewDataKey(w.deks[tid], tid, 1)
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -323,9 +324,10 @@ func TestOpenerCache(t *testing.T) {
 		if n := w.src.count("def", a); n != 2 {
 			t.Fatalf("%d reads of the default, want 2: the lifetime counted from the end of the reads", n)
 		}
-		// The data key read by the first open dies at its start plus the data key lifetime too: the
+		// The data key dies at the start of its own load plus its lifetime (D-7): the load started
+		// when the first Open had read the default, one latency after the start of that Open. The
 		// clock is at 30s, the second open found the key cached.
-		w.clk.advance(ttlDataKey - ttlCredential)
+		w.clk.advance(ttlDataKey - ttlCredential + latency)
 		w.mustOpen(p, "openai", "plaintext-one-0001")
 		if n := w.src.count("dek", a); n != 2 {
 			t.Fatalf("%d reads of the data key, want 2: its lifetime counted from the end of the reads", n)
@@ -664,11 +666,11 @@ func TestOpenerCache(t *testing.T) {
 		})
 		t.Run("data keys", func(t *testing.T) {
 			w := newUWorld(t)
-			for i := 1; i <= maxDataKeyEntries+1; i++ {
+			for i := 1; i <= vault.MaxDataKeys+1; i++ {
 				w.addTenant(uid(i))
 				w.addCredential(uid(i), cuid(i), "openai", "main", "active", fmt.Sprintf("plain-secret-%06d", i), true)
 			}
-			for i := 1; i <= maxDataKeyEntries; i++ {
+			for i := 1; i <= vault.MaxDataKeys; i++ {
 				w.mustOpen(principalOf(uid(i), ""), "openai", fmt.Sprintf("plain-secret-%06d", i))
 			}
 			// Let the credential entries expire; the data keys have not.
@@ -677,7 +679,7 @@ func TestOpenerCache(t *testing.T) {
 			if n := w.src.count("dek", uid(1)); n != 1 {
 				t.Fatalf("a data key of a full cache was read again: %d reads", n)
 			}
-			w.mustOpen(principalOf(uid(maxDataKeyEntries+1), ""), "openai", fmt.Sprintf("plain-secret-%06d", maxDataKeyEntries+1))
+			w.mustOpen(principalOf(uid(vault.MaxDataKeys+1), ""), "openai", fmt.Sprintf("plain-secret-%06d", vault.MaxDataKeys+1))
 			w.mustOpen(principalOf(uid(2), ""), "openai", "plain-secret-000002")
 			if n := w.src.count("dek", uid(2)); n != 2 {
 				t.Errorf("a data key survived the emptying of a full map: %d reads", n)
@@ -697,11 +699,11 @@ func TestOpenerCache(t *testing.T) {
 			{name: "the database is out of reach",
 				breakIt: func(w *uworld) { w.src.fail["def"] = boom },
 				fix:     func(w *uworld) { delete(w.src.fail, "def") },
-				wantErr: func(err error) bool { return errors.Is(err, ErrUnavailable) }},
+				wantErr: func(err error) bool { return errors.Is(err, vault.ErrUnavailable) }},
 			{name: "the database is out of reach for a pinned credential", pin: cuid(1),
 				breakIt: func(w *uworld) { w.src.fail["cred"] = boom },
 				fix:     func(w *uworld) { delete(w.src.fail, "cred") },
-				wantErr: func(err error) bool { return errors.Is(err, ErrUnavailable) }},
+				wantErr: func(err error) bool { return errors.Is(err, vault.ErrUnavailable) }},
 			{name: "there is no default yet",
 				breakIt: func(w *uworld) {
 					w.src.creds = map[string]queries.GetCredentialForUseRow{}
@@ -717,7 +719,7 @@ func TestOpenerCache(t *testing.T) {
 				breakIt: func(w *uworld) {
 					w.src.mu.Lock()
 					w.saved = w.src.deks
-					w.src.deks = map[string]queries.GetDataKeyRow{}
+					w.src.deks = map[string]vault.DataKeyRow{}
 					w.src.mu.Unlock()
 				},
 				fix: func(w *uworld) {
@@ -725,14 +727,16 @@ func TestOpenerCache(t *testing.T) {
 					w.src.deks = w.saved
 					w.src.mu.Unlock()
 				},
-				wantErr: func(err error) bool { return errors.Is(err, ErrUndecryptable) || errors.Is(err, ErrUnavailable) }},
+				wantErr: func(err error) bool {
+					return errors.Is(err, vault.ErrUndecryptable) || errors.Is(err, vault.ErrUnavailable)
+				}},
 			{name: "the key-encryption key version is not served",
 				breakIt: func(w *uworld) {
 					w.src.mu.Lock()
 					w.saved = w.src.deks
-					bad := map[string]queries.GetDataKeyRow{}
+					bad := map[string]vault.DataKeyRow{}
 					for k, r := range w.src.deks {
-						r.KekVersion = "local-0000000000000000"
+						r.KEKVersion = "local-0000000000000000"
 						bad[k] = r
 					}
 					w.src.deks = bad
@@ -743,15 +747,15 @@ func TestOpenerCache(t *testing.T) {
 					w.src.deks = w.saved
 					w.src.mu.Unlock()
 				},
-				wantErr: func(err error) bool { return errors.Is(err, ErrUnavailable) }},
+				wantErr: func(err error) bool { return errors.Is(err, vault.ErrUnavailable) }},
 			{name: "the wrapped data key is damaged",
 				breakIt: func(w *uworld) {
 					w.src.mu.Lock()
 					w.saved = w.src.deks
-					bad := map[string]queries.GetDataKeyRow{}
+					bad := map[string]vault.DataKeyRow{}
 					for k, r := range w.src.deks {
-						r.WrappedKey = append([]byte(nil), r.WrappedKey...)
-						r.WrappedKey[20] ^= 1
+						r.Wrapped = append([]byte(nil), r.Wrapped...)
+						r.Wrapped[20] ^= 1
 						bad[k] = r
 					}
 					w.src.deks = bad
@@ -762,7 +766,7 @@ func TestOpenerCache(t *testing.T) {
 					w.src.deks = w.saved
 					w.src.mu.Unlock()
 				},
-				wantErr: func(err error) bool { return errors.Is(err, ErrUndecryptable) }},
+				wantErr: func(err error) bool { return errors.Is(err, vault.ErrUndecryptable) }},
 			{name: "the sealed secret does not authenticate",
 				breakIt: func(w *uworld) {
 					w.src.mu.Lock()
@@ -777,7 +781,7 @@ func TestOpenerCache(t *testing.T) {
 					w.src.defaults[a.String()+"/openai"] = d
 				},
 				fix:     func(w *uworld) { w.addCredential(a, cuid(1), "openai", "main", "active", "plain-default-0001", true) },
-				wantErr: func(err error) bool { return errors.Is(err, ErrUndecryptable) }},
+				wantErr: func(err error) bool { return errors.Is(err, vault.ErrUndecryptable) }},
 		}
 		for _, c := range cases {
 			t.Run(c.name, func(t *testing.T) {
@@ -827,7 +831,7 @@ func TestOpenerCache(t *testing.T) {
 		d := w2.src.defaults[a.String()+"/openai"]
 		d.Secret = r.Secret
 		w2.src.defaults[a.String()+"/openai"] = d
-		if _, err := w2.open(principalOf(a, ""), "openai"); !errors.Is(err, ErrUndecryptable) {
+		if _, err := w2.open(principalOf(a, ""), "openai"); !errors.Is(err, vault.ErrUndecryptable) {
 			t.Fatalf("%v", err)
 		}
 		errs := logLines(t, w2.logs, "credential cannot be opened")
@@ -836,10 +840,10 @@ func TestOpenerCache(t *testing.T) {
 		}
 		e := errs[0]
 		if e["level"] != "ERROR" || e["request_id"] != "req-0001" || e["tenant_id"] != nil || e["credential_id"] != nil ||
-			e["cause"] != "authentication" || e["data_key_version"] != float64(1) || e["kek_version"] != w2.src.deks[a.String()+"/1"].KekVersion {
+			e["cause"] != "authentication" || e["data_key_version"] != float64(1) || e["kek_version"] != w2.src.deks[a.String()+"/1"].KEKVersion {
 			t.Errorf("error line: %v", e)
 		}
-		for _, bad := range [][]byte{w2.deks[a], r.Secret, w2.src.deks[a.String()+"/1"].WrappedKey} {
+		for _, bad := range [][]byte{w2.deks[a], r.Secret, w2.src.deks[a.String()+"/1"].Wrapped} {
 			for _, f := range byteFormsInternal(bad) {
 				if strings.Contains(w2.logs.String(), f) {
 					t.Error("key material or sealed bytes are in the log")
@@ -852,16 +856,16 @@ func TestOpenerCache(t *testing.T) {
 			setup func(w *uworld)
 			cause string
 		}{
-			{"no data key", func(w *uworld) { w.src.deks = map[string]queries.GetDataKeyRow{} }, "data_key_missing"},
+			{"no data key", func(w *uworld) { w.src.deks = map[string]vault.DataKeyRow{} }, "data_key_missing"},
 			{"a data key that does not unwrap", func(w *uworld) {
 				r := w.src.deks[a.String()+"/1"]
-				r.WrappedKey = append([]byte(nil), r.WrappedKey...)
-				r.WrappedKey[30] ^= 1
+				r.Wrapped = append([]byte(nil), r.Wrapped...)
+				r.Wrapped[30] ^= 1
 				w.src.deks[a.String()+"/1"] = r
 			}, "data_key_unwrap"},
 			{"a version of the key-encryption key that is not served", func(w *uworld) {
 				r := w.src.deks[a.String()+"/1"]
-				r.KekVersion = "local-0000000000000000"
+				r.KEKVersion = "local-0000000000000000"
 				w.src.deks[a.String()+"/1"] = r
 			}, "kek_unavailable"},
 		} {
@@ -880,49 +884,50 @@ func TestOpenerCache(t *testing.T) {
 	})
 
 	t.Run("the options", func(t *testing.T) {
-		key, _ := GenerateLocalKey()
-		prov, _ := NewLocalProvider(key)
+		key, _ := vault.GenerateLocalKey()
+		prov, _ := vault.NewLocalProvider(key)
 		logger := telemetry.NewLogger(&bytes.Buffer{}, "debug")
 		good := OpenerOptions{Provider: prov, Logger: logger, CredentialTTL: 30 * time.Second, DataKeyTTL: 5 * time.Minute}
-		if _, err := newOpener(good, newFakeSource()); err != nil {
+		fs := newFakeSource()
+		if _, err := newOpener(good, fs, fs); err != nil {
 			t.Fatalf("the good options: %v", err)
 		}
 		for _, ttl := range []time.Duration{time.Second, 30 * time.Second, 60 * time.Second} {
 			o := good
 			o.CredentialTTL = ttl
-			if _, err := newOpener(o, newFakeSource()); err != nil {
+			if _, err := newOpener(o, fs, fs); err != nil {
 				t.Errorf("credential lifetime %s refused: %v", ttl, err)
 			}
 		}
 		for _, ttl := range []time.Duration{0, -time.Second, time.Second - time.Nanosecond, 60*time.Second + time.Nanosecond, 2 * time.Minute} {
 			o := good
 			o.CredentialTTL = ttl
-			if _, err := newOpener(o, newFakeSource()); err == nil {
+			if _, err := newOpener(o, fs, fs); err == nil {
 				t.Errorf("credential lifetime %s was accepted", ttl)
 			}
 		}
 		for _, ttl := range []time.Duration{time.Second, 5 * time.Minute, 15 * time.Minute} {
 			o := good
 			o.DataKeyTTL = ttl
-			if _, err := newOpener(o, newFakeSource()); err != nil {
+			if _, err := newOpener(o, fs, fs); err != nil {
 				t.Errorf("data key lifetime %s refused: %v", ttl, err)
 			}
 		}
 		for _, ttl := range []time.Duration{0, -time.Second, time.Second - time.Nanosecond, 15*time.Minute + time.Nanosecond, time.Hour} {
 			o := good
 			o.DataKeyTTL = ttl
-			if _, err := newOpener(o, newFakeSource()); err == nil {
+			if _, err := newOpener(o, fs, fs); err == nil {
 				t.Errorf("data key lifetime %s was accepted", ttl)
 			}
 		}
 		o := good
 		o.Provider = nil
-		if _, err := newOpener(o, newFakeSource()); err == nil {
+		if _, err := newOpener(o, fs, fs); err == nil {
 			t.Error("a nil provider was accepted")
 		}
 		o = good
 		o.Logger = nil
-		if _, err := newOpener(o, newFakeSource()); err == nil {
+		if _, err := newOpener(o, fs, fs); err == nil {
 			t.Error("a nil logger was accepted")
 		}
 		// NewOpener takes the database: a nil one is refused before anything else.
@@ -933,7 +938,7 @@ func TestOpenerCache(t *testing.T) {
 		w := newUWorld(t)
 		w.addTenant(a)
 		w.addCredential(a, cuid(1), "openai", "main", "active", "plain-default-0001", true)
-		real, err := newOpener(OpenerOptions{Provider: w.prov, Logger: logger, CredentialTTL: time.Second, DataKeyTTL: time.Minute}, w.src)
+		real, err := newOpener(OpenerOptions{Provider: w.prov, Logger: logger, CredentialTTL: time.Second, DataKeyTTL: time.Minute}, w.src, w.src)
 		if err != nil {
 			t.Fatal(err)
 		}

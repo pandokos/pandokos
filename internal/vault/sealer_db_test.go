@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/credentials"
 	"github.com/pandokos/pandokos/internal/secret"
 	"github.com/pandokos/pandokos/internal/store"
 	"github.com/pandokos/pandokos/internal/store/queries"
@@ -610,7 +611,7 @@ func TestLostKeyRecovery(t *testing.T) {
 	if _, err := open(t, opener, principalFor(lost1, ""), "openai"); err == nil {
 		t.Error("a revoked credential opened")
 	} else {
-		var nu *vault.NotUsableError
+		var nu *credentials.NotUsableError
 		if !errors.As(err, &nu) || nu.State != "revoked" {
 			t.Errorf("the revoked credential: %v, want NotUsableError{revoked}", err)
 		}

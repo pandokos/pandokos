@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/authz"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/credentials"
 	"github.com/pandokos/pandokos/internal/secret"
 	"github.com/pandokos/pandokos/internal/vault"
 	"github.com/pandokos/pandokos/test/fixtures"
@@ -70,8 +71,8 @@ func TestNothingPrints(t *testing.T) {
 	kekLine := base64.StdEncoding.EncodeToString(kek)
 
 	sealed := vault.Sealed{KeyVersion: 1, Secret: sealedBytes, Fingerprint: dk.Fingerprint(plain), Hint: vault.Hint(string(plain)), DataKeyCreated: true, KEKVersion: "local-0123456789abcdef"}
-	opened := vault.Opened{ID: credA, Provider: "openai", Label: "main", Fingerprint: sealed.Fingerprint, Pinned: true, Secret: secret.New(string(plain))}
-	use := vault.Use{Principal: authz.Principal{Kind: authz.KindServiceAccount, ID: "sa", KeyID: "tabcdefghijklmnop", TenantID: tid, Roles: []string{authz.RoleInference}, CredentialID: credA}, RequestID: "req-1", Provider: "openai"}
+	opened := credentials.Opened{ID: credA, Provider: "openai", Label: "main", Fingerprint: sealed.Fingerprint, Pinned: true, Secret: secret.New(string(plain))}
+	use := credentials.Use{Principal: authz.Principal{Kind: authz.KindServiceAccount, ID: "sa", KeyID: "tabcdefghijklmnop", TenantID: tid, Roles: []string{authz.RoleInference}, CredentialID: credA}, RequestID: "req-1", Provider: "openai"}
 
 	// What must never appear, per value.
 	keyMaterial := [][]string{byteForms(kek), {kekLine}, byteForms(dek), byteForms(enc), byteForms(fpk), byteForms(wrapped)}

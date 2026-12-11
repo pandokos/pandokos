@@ -91,7 +91,7 @@ func TestImportsOfThisSprint(t *testing.T) {
 			t.Errorf("families.go imports %d family packages, want openai and anthropic", families)
 		}
 	})
-	t.Run("internal/admin imports neither the gateway nor the resolver and never names vault.Opener", func(t *testing.T) {
+	t.Run("internal/admin imports neither the gateway nor the resolver and never names credentials.Opener", func(t *testing.T) {
 		files := nonTestGoFiles(t, []string{"internal/admin"})
 		if len(files) < 20 {
 			t.Fatalf("%d files in internal/admin", len(files))
@@ -110,8 +110,8 @@ func TestImportsOfThisSprint(t *testing.T) {
 			}
 			ast.Inspect(full, func(n ast.Node) bool {
 				if sel, ok := n.(*ast.SelectorExpr); ok {
-					if id, ok := sel.X.(*ast.Ident); ok && names[id.Name] == modulePath+"/internal/vault" && sel.Sel.Name == "Opener" {
-						t.Errorf("%s refers to vault.Opener: the admin plane never opens a credential", rel)
+					if id, ok := sel.X.(*ast.Ident); ok && names[id.Name] == modulePath+"/internal/modules/llmgateway/credentials" && (sel.Sel.Name == "Opener" || sel.Sel.Name == "NewOpener" || sel.Sel.Name == "OpenerOptions") {
+						t.Errorf("%s refers to credentials.%s: the admin plane never opens a credential", rel, sel.Sel.Name)
 					}
 				}
 				return true

@@ -15,12 +15,12 @@ import (
 	"github.com/pandokos/pandokos/internal/authz"
 	"github.com/pandokos/pandokos/internal/catalog"
 	"github.com/pandokos/pandokos/internal/gateway"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/credentials"
 	"github.com/pandokos/pandokos/internal/pricing"
 	"github.com/pandokos/pandokos/internal/resolver"
 	"github.com/pandokos/pandokos/internal/store"
 	"github.com/pandokos/pandokos/internal/telemetry"
 	"github.com/pandokos/pandokos/internal/tenant"
-	"github.com/pandokos/pandokos/internal/vault"
 	"github.com/pandokos/pandokos/test/apitest"
 	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/fixtures"
@@ -208,7 +208,7 @@ func (w *world) credential(t *testing.T, adminKey, tid, provider, label, secretV
 
 func (w *world) credentials(t *testing.T) *resolver.Credentials {
 	t.Helper()
-	o, err := vault.NewOpener(vault.OpenerOptions{
+	o, err := credentials.NewOpener(credentials.OpenerOptions{
 		DB: w.gw, Provider: w.api.KeyProvider, Logger: telemetry.NewLogger(w.logs, "debug"),
 		CredentialTTL: time.Second, DataKeyTTL: time.Second,
 	})

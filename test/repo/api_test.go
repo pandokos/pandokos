@@ -315,7 +315,7 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 			t.Errorf("internal/adminapi reaches %s, which is not the standard library", d)
 		}
 	}
-	// The vault imports authz, secret, store, store/queries, tenant and the standard library, and
+	// The vault imports secret, store, store/queries, tenant and the standard library, and
 	// nothing else of the product; internal/admin may import the vault.
 	t.Run("what the vault imports", func(t *testing.T) {
 		cmd := exec.Command("go", "list", "-f", `{{join .Imports "\n"}}`, "./internal/vault")
@@ -325,7 +325,7 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 			t.Fatalf("go list ./internal/vault: %v", err)
 		}
 		allowed := map[string]bool{}
-		for _, a := range []string{"authz", "secret", "store", "store/queries", "tenant"} {
+		for _, a := range []string{"secret", "store", "store/queries", "tenant"} {
 			allowed[mod+a] = true
 		}
 		n := 0

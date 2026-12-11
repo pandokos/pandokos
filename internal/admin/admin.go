@@ -25,6 +25,7 @@ import (
 	"github.com/pandokos/pandokos/internal/catalog"
 	"github.com/pandokos/pandokos/internal/idem"
 	"github.com/pandokos/pandokos/internal/limits"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/credentials"
 	"github.com/pandokos/pandokos/internal/oidc"
 	"github.com/pandokos/pandokos/internal/password"
 	"github.com/pandokos/pandokos/internal/requestid"
@@ -48,7 +49,7 @@ type Options struct {
 	Sealer *vault.Sealer
 	// Validator presents a credential to its provider for `validate: true`; nil refuses
 	// `validate`.
-	Validator vault.Validator
+	Validator credentials.Validator
 	// Snapshot is the embedded price dataset (genaiprices.Snapshot), the source of an import with
 	// source embedded (required).
 	Snapshot []byte
@@ -139,7 +140,7 @@ type server struct {
 	now       func() time.Time
 	limiter   *failureLimiter
 	sealer    *vault.Sealer
-	validator vault.Validator
+	validator credentials.Validator
 	snapshot  []byte
 	refresh   RefreshOptions
 	// defaultCurrency is Options.DefaultCurrency, USD when that is empty.

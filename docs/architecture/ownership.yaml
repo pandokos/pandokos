@@ -48,6 +48,7 @@ packages:
     - internal/gateway
     - internal/ledger
     - internal/limits
+    - internal/modules/llmgateway/credentials
     - internal/pricing
     - internal/pricing/genaiprices
     - internal/reports
@@ -153,9 +154,6 @@ mixed:
   - package: internal/tenantmove
     until: "14.3"
     holds: the statements on llm-gateway tables in inventory.go
-  - package: internal/vault
-    until: "14.2"
-    holds: the provider credentials of llm-gateway (provider_credential, the validator against the provider)
 
 # Imports that break the rule of ADR 0088 today. The list only shrinks; 14.3 empties it.
 exceptions:
@@ -171,3 +169,7 @@ exceptions:
     to: internal/pricing
     until: "14.3"
     reason: the handlers of prices, tenant price lists, budget currencies, platform limits, model access, capability and reports use it; they move to llm-gateway when admin is split
+  - from: internal/admin
+    to: internal/modules/llmgateway/credentials
+    until: "14.3"
+    reason: the credential handlers call the validator against the provider; they move to llm-gateway when admin is split

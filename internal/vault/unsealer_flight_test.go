@@ -8,70 +8,60 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/store/queries"
 	"github.com/pandokos/pandokos/internal/telemetry"
 	"github.com/pandokos/pandokos/internal/tenant"
 )
-
-// countingProvider counts the unwraps that reach the key provider.
-type countingProvider struct {
-	KeyProvider
-	unwraps atomic.Int32
-}
-
-func (c *countingProvider) Unwrap(ctx context.Context, version string, wrapped, aad []byte) ([]byte, error) {
-	c.unwraps.Add(1)
-	return c.KeyProvider.Unwrap(ctx, version, wrapped, aad)
-}
 
 // gatedSource holds the first read of a data key until release is closed; every other read goes
 // straight through. It is the caller that stays long between its cache miss and its unwrap, for
 // instance queued on the database pool.
 type gatedSource struct {
-	*fakeSource
+	*ukSource
 	first   atomic.Bool
 	entered chan struct{}
 	release chan struct{}
 }
 
-func (g *gatedSource) dataKey(ctx context.Context, id tenant.ID, version int32) (queries.GetDataKeyRow, error) {
+func (g *gatedSource) DataKey(ctx context.Context, id tenant.ID, version int32) (DataKeyRow, error) {
 	if g.first.CompareAndSwap(false, true) {
 		close(g.entered)
 		<-g.release
 	}
-	return g.fakeSource.dataKey(ctx, id, version)
+	return g.ukSource.DataKey(ctx, id, version)
 }
 
+// flightWorld is an Unsealer over the gated source and the counting provider (the unwraps of
+// ukProvider), with one tenant that has a wrapped data key and one sealed value.
 type flightWorld struct {
-	*uworld
-	prov *countingProvider
-	src  *gatedSource
-	tid  tenant.ID
+	*ukWorld
+	src    *gatedSource
+	tid    tenant.ID
+	cuid   string
+	sealed []byte
 }
 
 func newFlightWorld(t *testing.T) *flightWorld {
 	t.Helper()
-	w := newUWorld(t)
-	tid := uid(1)
+	w := newUKWorld(t)
+	tid := ukTenant(1)
 	w.addTenant(tid)
-	w.addCredential(tid, cuid(1), "openai", "main", "active", "synthetic-secret", true)
-	cp := &countingProvider{KeyProvider: w.prov}
-	gs := &gatedSource{fakeSource: w.src, entered: make(chan struct{}), release: make(chan struct{})}
-	o, err := newOpener(OpenerOptions{Provider: cp, Logger: telemetry.NewLogger(w.logs, "debug"), Now: w.clk.now,
-		CredentialTTL: ttlCredential, DataKeyTTL: ttlDataKey}, gs)
+	cuid := ukCred(1)
+	sealed := w.seal(tid, cuid, "synthetic-secret")
+	gs := &gatedSource{ukSource: w.src, entered: make(chan struct{}), release: make(chan struct{})}
+	u, err := NewUnsealer(UnsealerOptions{Source: gs, Provider: w.prov, Logger: telemetry.NewLogger(w.logs, "debug"), Now: w.clk.now, DataKeyTTL: ukTTL})
 	if err != nil {
 		t.Fatal(err)
 	}
-	w.o = o
-	return &flightWorld{uworld: w, prov: cp, src: gs, tid: tid}
+	w.u = u
+	return &flightWorld{ukWorld: w, src: gs, tid: tid, cuid: cuid, sealed: sealed}
 }
 
 // flightRefs returns the callers that wait for the load of the data key of the tenant.
 func (w *flightWorld) flightRefs() int {
-	w.o.fmu.Lock()
-	defer w.o.fmu.Unlock()
+	w.u.fmu.Lock()
+	defer w.u.fmu.Unlock()
 	n := 0
-	for k, f := range w.o.dekFlights {
+	for k, f := range w.u.dekFlights {
 		if k.tid == w.tid {
 			n += f.refs
 		}
@@ -98,15 +88,15 @@ type openResult struct {
 func (w *flightWorld) openAsync(ctx context.Context) chan openResult {
 	ch := make(chan openResult, 1)
 	go func() {
-		got, err := w.o.Open(ctx, Use{Principal: principalOf(w.tid, ""), RequestID: "req-0001", Provider: "openai"})
-		ch <- openResult{got.Secret.Reveal(), err}
+		got, err := w.u.Unseal(ctx, w.tid, w.cuid, 1, w.sealed)
+		ch <- openResult{got.Reveal(), err}
 	}()
 	return ch
 }
 
-// TestOpenerDataKeyFlight: concurrent first calls of a tenant share one load of the data key,
+// TestUnsealerDataKeyFlight: concurrent first calls of a tenant share one load of the data key,
 // even when one of them reaches the unwrap after the load of another has ended.
-func TestOpenerDataKeyFlight(t *testing.T) {
+func TestUnsealerDataKeyFlight(t *testing.T) {
 	t.Parallel()
 
 	t.Run("a caller held between its cache miss and the unwrap makes no second unwrap", func(t *testing.T) {
@@ -164,19 +154,19 @@ func TestOpenerDataKeyFlight(t *testing.T) {
 		<-w.src.entered
 		cancel()
 		if r := <-only; !errors.Is(r.err, ErrUnavailable) {
-			t.Errorf("Open: %v, want ErrUnavailable", r.err)
+			t.Errorf("Unseal: %v, want ErrUnavailable", r.err)
 		}
 		close(w.src.release)
 		// The flight leaves dekFlights as soon as its last waiter does, while its goroutine is
 		// still held at the read: wait for the goroutine itself, or the check below races it (#98).
-		w.o.loads.Wait()
-		w.o.fmu.Lock()
-		flights := len(w.o.dekFlights)
-		w.o.fmu.Unlock()
+		w.u.loads.Wait()
+		w.u.fmu.Lock()
+		flights := len(w.u.dekFlights)
+		w.u.fmu.Unlock()
 		if flights != 0 {
 			t.Errorf("%d flights left", flights)
 		}
-		if _, ok := w.o.cachedDataKey(w.tid, 1); ok {
+		if _, ok := w.u.cachedDataKey(w.tid, 1); ok {
 			t.Error("the data key was cached by a load that was cancelled")
 		}
 		// The next call starts a fresh load and succeeds.
@@ -189,7 +179,7 @@ func TestOpenerDataKeyFlight(t *testing.T) {
 		w := newFlightWorld(t)
 		before := w.openAsync(context.Background())
 		<-w.src.entered
-		w.o.Flush()
+		w.u.Flush()
 		after := w.openAsync(context.Background())
 		if r := <-after; r.err != nil || r.got != "synthetic-secret" {
 			t.Fatalf("the call after the flush: %q %v", r.got, r.err)
@@ -205,9 +195,7 @@ func TestOpenerDataKeyFlight(t *testing.T) {
 
 	t.Run("every waiter gets the same mapped error", func(t *testing.T) {
 		w := newFlightWorld(t)
-		w.src.mu.Lock()
-		w.src.fail["dek"] = errors.New("database down")
-		w.src.mu.Unlock()
+		w.src.setErr(errors.New("database down"))
 		var wg sync.WaitGroup
 		errs := make([]error, 5)
 		first := w.openAsync(context.Background())
@@ -216,7 +204,7 @@ func TestOpenerDataKeyFlight(t *testing.T) {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				_, errs[i] = w.o.Open(context.Background(), Use{Principal: principalOf(w.tid, ""), RequestID: "req-0001", Provider: "openai"})
+				_, errs[i] = w.u.Unseal(context.Background(), w.tid, w.cuid, 1, w.sealed)
 			}()
 		}
 		waitFor(t, "all waiters", func() bool { return w.flightRefs() == len(errs) })
