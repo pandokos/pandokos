@@ -61,14 +61,19 @@ func validatePriceOverrides(_ *declare.Document, v any) error {
 	return nil
 }
 
-func validateCeilings(_ *declare.Document, v any) error {
-	once := declare.Once()
-	ls := v.([]Limit)
-	for _, l := range ls {
+// precheckCeilings is what v0.4 checked first of all: a ceiling has no subject.
+func precheckCeilings(_ *declare.Document, v any) error {
+	for _, l := range v.([]Limit) {
 		if l.Mapping != nil {
 			return declare.Invalidf("a platform ceiling has no subject: a mapping subject belongs to a limit of a tenant")
 		}
 	}
+	return nil
+}
+
+func validateCeilings(_ *declare.Document, v any) error {
+	once := declare.Once()
+	ls := v.([]Limit)
 	for _, l := range ls {
 		if l.Metric == "" {
 			return declare.Invalidf("a platform limit has no metric")

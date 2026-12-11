@@ -60,7 +60,7 @@ func Sections() []declare.Section {
 			Validate: validatePriceOverrides, Read: readOverrides, Export: exportOverrides,
 			Steps: []declare.Step{{Order: stepOverrides, Plan: planOverrides}}},
 		{Key: "platform_limits", Kind: declare.KindPlatform, Order: orderCeilings, AnyKind: true, New: func() any { return new([]Limit) },
-			Validate: validateCeilings, Read: readCeilings, Export: exportCeilings,
+			Precheck: precheckCeilings, Validate: validateCeilings, Read: readCeilings, Export: exportCeilings,
 			Steps: []declare.Step{{Order: stepCeilings, Plan: planCeilings}}},
 
 		{Key: "settings", Kind: declare.KindTenant, Order: orderSettings, AnyKind: true, New: func() any { return new(*Settings) },

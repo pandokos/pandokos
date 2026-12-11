@@ -228,6 +228,14 @@ func (d *Document) Validate(target Target) error {
 	case !target.Platform && d.Kind != KindTenant:
 		return Invalidf("the document is of kind %s, and --tenant needs a document of kind tenant", d.Kind)
 	}
+	for i := range d.decl.sections {
+		s := &d.decl.sections[i]
+		if v, ok := d.members[s.Key]; ok && s.Precheck != nil {
+			if err := s.Precheck(d, v); err != nil {
+				return err
+			}
+		}
+	}
 	// A member of the other kind that v0.4 had is refused when it holds something; an empty one was accepted.
 	for _, s := range d.decl.sections {
 		if v, ok := d.members[s.Key]; ok && s.Kind != d.Kind && s.AnyKind && !empty(v) {

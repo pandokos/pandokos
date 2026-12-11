@@ -49,6 +49,12 @@ func TestRefusalsAreThoseOfV04(t *testing.T) {
 		{"price lists after a bad instant too", tenantHead + "price_lists:\n  - currency: USD\n    versions: [{provider: a, model: b, valid_from: x}]\ntoken_issuers:\n  - name: a\n", "a token issuer needs name, issuer and audience"},
 		{"price lists after event destinations", tenantHead + "event_destinations: [{name: \"\"}]\nprice_lists: [{currency: \"\"}]\n", "an event destination needs a name and a url"},
 		{"price lists after subject mappings", tenantHead + "subject_mappings: [{subject: \"\"}]\nprice_lists: [{currency: \"\"}]\n", "the scope of the issuer of a subject mapping is tenant or platform"},
+		// v0.4 checked the platform ceilings for a mapping subject first, before the refusal of a member of the
+		// other kind and before every member, in a document of either kind.
+		{"a ceiling with a mapping subject in a tenant document", tenantHead + "platform_limits: [{subject: {mapping: {scope: tenant, issuer: a, subject: b}}, metric: m}]\n",
+			"a platform ceiling has no subject: a mapping subject belongs to a limit of a tenant"},
+		{"a ceiling with a mapping subject before the other members", platformHead + "providers: [{name: \"\"}]\nplatform_limits: [{subject: {mapping: {scope: tenant, issuer: a, subject: b}}, metric: m}]\n",
+			"a platform ceiling has no subject: a mapping subject belongs to a limit of a tenant"},
 		{"roles before limits", tenantHead + "limits: [{metric: \"\"}]\nroles: [{name: \"\"}]\n", "a role has no name"},
 		{"service accounts before limits", tenantHead + "limits: [{metric: \"\"}]\nservice_accounts: [{name: \"\"}]\n", "a service account has no name"},
 		{"limits before token issuers", tenantHead + "limits: [{metric: \"\"}]\ntoken_issuers: [{name: \"\"}]\n", "a limit has no metric"},

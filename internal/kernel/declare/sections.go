@@ -23,6 +23,9 @@ type Section struct {
 	// New returns a pointer to the empty value the member decodes into, with known fields only. The value
 	// of a member of a Document is the pointed-to type: Get[[]Provider] for a New that returns *[]Provider.
 	New func() any
+	// Precheck, when set, runs before every other check of Validate that follows the header's, for a member the
+	// document holds, in a document of either kind (v0.4 refused a ceiling with a mapping subject first).
+	Precheck func(d *Document, v any) error
 	// Validate checks the member the document holds (it is called only when the member is present).
 	Validate func(d *Document, v any) error
 	// Read reads the current state the member needs, into st.
