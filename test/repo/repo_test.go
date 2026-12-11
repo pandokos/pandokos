@@ -388,9 +388,10 @@ func TestStoreIsTheOnlyDatabaseAccess(t *testing.T) {
 			text := string(b)
 			// Sprint 8.3: internal/kernel/tenantmove copies a tenant's rows with COPY and runs as the transfer user, which the
 			// store cannot express; it is the one other package that imports the driver (T-R119 holds what it may run).
-			tenantMove := strings.HasPrefix(rel, "internal/kernel/tenantmove/")
+			// Sprint 14.3: the gateway's part of the move (gwmove) runs statements of its own in the same transaction.
+			tenantMove := strings.HasPrefix(rel, "internal/kernel/tenantmove/") || strings.HasPrefix(rel, "internal/modules/llmgateway/gwmove/")
 			if !strings.HasPrefix(rel, "internal/kernel/store/") && !tenantMove && strings.Contains(text, `"github.com/jackc/pgx`) {
-				t.Errorf("%s imports the database driver; only internal/kernel/store and internal/kernel/tenantmove may", rel)
+				t.Errorf("%s imports the database driver; only internal/kernel/store, internal/kernel/tenantmove and internal/modules/llmgateway/gwmove may", rel)
 			}
 			if !strings.HasSuffix(rel, "_test.go") && rel != "internal/kernel/store/tx.go" && !tenantMove &&
 				(strings.Contains(text, "app.tenant_id") || strings.Contains(text, "app.scope")) {

@@ -15,6 +15,7 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/declare"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/gwdeclare"
 )
 
 // Identifiers of the fixture. A document holds none of them but the public key ID.
@@ -320,7 +321,7 @@ func tenantStateFull() map[string]any {
 
 // wantTenantFull is the document that tenantStateFull must export to. Rules are in the order of the
 // text of their subject: "key: …", "mapping: …", "service_account: …", "tenant".
-func wantTenantFull() *declare.Document {
+func wantTenantFull() *tdoc {
 	d := wantTenant()
 	d.TokenIssuers = []declare.TokenIssuer{{Name: "corp-idp", Description: "The company's identity provider", Issuer: "https://idp.example.test", Audience: "pandokos-acme",
 		Algorithms: []string{"ES256", "RS256"}, SubjectClaim: "sub", RequiredClaims: ptr(map[string]string{"azp": "pandokos", "env": "prod"}), JWKSURI: ptr(""), Enabled: ptr(true)}}
@@ -332,7 +333,7 @@ func wantTenantFull() *declare.Document {
 		{Name: "audit-sink", URL: "https://sink.example.test/events", EventTypes: ptr([]string{}), Enabled: ptr(false)},
 		{Name: "hooks", Description: "Usage to the billing system", URL: "https://hooks.example.test/pandokos", EventTypes: ptr([]string{"io.pandokos.usage.recorded.v1"}), Enabled: ptr(true)},
 	}
-	d.Limits = []declare.Limit{d.Limits[0],
+	d.Limits = []gwdeclare.Limit{d.Limits[0],
 		{Mapping: &declare.MappingSubject{Scope: "tenant", Issuer: "corp-idp", Subject: "ci-runner"}, Metric: "requests_per_day", Limit: 5, Enforce: true},
 		d.Limits[1], d.Limits[2]}
 	return d
@@ -355,7 +356,7 @@ func platformStateFull() map[string]any {
 }
 
 // wantPlatformFull is the document that platformStateFull must export to.
-func wantPlatformFull() *declare.Document {
+func wantPlatformFull() *tdoc {
 	d := wantPlatform()
 	d.Tenants = []declare.PlatformTenant{{Name: "acme", ExternalReference: "crm-4711"}}
 	d.PlatformIssuers = []declare.PlatformIssuer{{Name: "shared-idp", Description: "One IdP for the platform", Issuer: "https://shared.example.test", Audience: "pandokos",

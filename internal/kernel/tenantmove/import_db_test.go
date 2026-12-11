@@ -117,7 +117,7 @@ func TestImportPreflight(t *testing.T) {
 				tc.setup(t, dst, dir)
 			}
 			before := dst.w.DB.TableDigests(t, tn.UUID)
-			_, err := tenantmove.Import(context.Background(), tenantmove.ImportOptions{Target: dst.target("destination", tc.pin), BundleDir: dir, Version: "test"})
+			_, err := tenantmove.Import(context.Background(), tenantmove.ImportOptions{Parts: moveParts(), Target: dst.target("destination", tc.pin), BundleDir: dir, Version: "test"})
 			var r *tenantmove.Refusal
 			if !errors.As(err, &r) {
 				t.Fatalf("the import returned %v, want a refusal", err)
@@ -156,7 +156,7 @@ func TestImportIsVerbatim(t *testing.T) {
 	}
 	after := dst.w.DB.TableDigests(t, tn.UUID)
 	byName := map[string]tenantmove.Table{}
-	for _, tb := range tenantmove.Inventory {
+	for _, tb := range tenantmove.Inventory(moveParts()) {
 		byName[tb.Name] = tb
 	}
 	for table, d := range before {
@@ -234,7 +234,7 @@ func TestImportIsAtomic(t *testing.T) {
 	tn := src.tenant(t, "atomic")
 	pristine := src.exportTo(t, tn)
 	var tables []string
-	for _, tb := range tenantmove.Inventory {
+	for _, tb := range tenantmove.Inventory(moveParts()) {
 		if tb.Class == tenantmove.ClassRecord || tb.Class == tenantmove.ClassState || tb.Class == tenantmove.ClassDependency {
 			tables = append(tables, tb.Name)
 		}
@@ -255,7 +255,7 @@ func TestImportIsAtomic(t *testing.T) {
 	depsBefore := deps()
 	for _, table := range tables {
 		boom := errors.New("injected after " + table)
-		_, err := tenantmove.Import(context.Background(), tenantmove.ImportOptions{Target: dst.target("destination", tenant.Pin{}), BundleDir: dir, Version: "test",
+		_, err := tenantmove.Import(context.Background(), tenantmove.ImportOptions{Parts: moveParts(), Target: dst.target("destination", tenant.Pin{}), BundleDir: dir, Version: "test",
 			Hooks: &tenantmove.Hooks{AfterTable: func(done string) error {
 				if done == table {
 					return boom
@@ -481,7 +481,7 @@ func TestVerifyWritesALostReceipt(t *testing.T) {
 	lost := copyDir(t, dir) // for the case of a copy that differs, below
 	verify := func(c *cell, name, bundle string) *tenantmove.VerifyReport {
 		t.Helper()
-		rep, err := tenantmove.Verify(context.Background(), tenantmove.VerifyOptions{Target: c.target(name, tenant.Pin{}), BundleDir: bundle, Version: "test"})
+		rep, err := tenantmove.Verify(context.Background(), tenantmove.VerifyOptions{Parts: moveParts(), Target: c.target(name, tenant.Pin{}), BundleDir: bundle, Version: "test"})
 		if err != nil {
 			t.Fatalf("verify: %v", err)
 		}

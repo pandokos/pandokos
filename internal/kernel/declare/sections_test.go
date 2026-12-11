@@ -1,5 +1,3 @@
-//go:build contract
-
 package declare_test
 
 import (
@@ -99,7 +97,7 @@ func TestSections(t *testing.T) {
 			t.Fatal(err)
 		}
 		var lines []string
-		for _, c := range plan.Preview().Changes {
+		for _, c := range plan.Changes {
 			lines = append(lines, c.Line())
 		}
 		if n := len(lines); n < 2 || !strings.Contains(lines[n-1], "probe_item") {

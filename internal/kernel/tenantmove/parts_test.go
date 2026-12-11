@@ -1,5 +1,3 @@
-//go:build contract
-
 package tenantmove_test
 
 import (
@@ -11,6 +9,11 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/llmgateway"
 	"github.com/pandokos/pandokos/test/probe"
 )
+
+// moveParts is the parts of the cells of these tests: the gateway's.
+func moveParts() []tenantmove.Part {
+	return []tenantmove.Part{llmgateway.New(llmgateway.Options{}).Lifecycle().Move}
+}
 
 // inventoryText is the inventory in the form of test/fixtures/v0.4/move/inventory.txt.
 func inventoryText(parts []tenantmove.Part) string {

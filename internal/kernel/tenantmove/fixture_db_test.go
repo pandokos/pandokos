@@ -80,7 +80,7 @@ func (c *cell) tenant(t *testing.T, name string) *topology.Tenant {
 func (c *cell) exportTo(t *testing.T, tn *topology.Tenant) string {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "bundle")
-	if _, err := tenantmove.Export(context.Background(), tenantmove.ExportOptions{Target: c.target("source", tenant.Pin{}),
+	if _, err := tenantmove.Export(context.Background(), tenantmove.ExportOptions{Parts: moveParts(), Target: c.target("source", tenant.Pin{}),
 		Tenant: tn.UUID, OutDir: dir, Version: "test"}); err != nil {
 		t.Fatalf("export: %v", err)
 	}
@@ -90,7 +90,7 @@ func (c *cell) exportTo(t *testing.T, tn *topology.Tenant) string {
 // rewrapTo re-wraps the bundle for the cell.
 func (c *cell) rewrapTo(t *testing.T, from *cell, dir string) {
 	t.Helper()
-	if _, err := tenantmove.Rewrap(context.Background(), tenantmove.RewrapOptions{From: from.config(t), To: c.config(t),
+	if _, err := tenantmove.Rewrap(context.Background(), tenantmove.RewrapOptions{Parts: moveParts(), From: from.config(t), To: c.config(t),
 		FromCell: "source", ToCell: "destination", BundleDir: dir}); err != nil {
 		t.Fatalf("rewrap: %v", err)
 	}
@@ -99,7 +99,7 @@ func (c *cell) rewrapTo(t *testing.T, from *cell, dir string) {
 // importFrom imports the bundle into the cell.
 func (c *cell) importFrom(t *testing.T, dir string, without bool) (*tenantmove.ImportReport, error) {
 	t.Helper()
-	return tenantmove.Import(context.Background(), tenantmove.ImportOptions{Target: c.target("destination", tenant.Pin{}),
+	return tenantmove.Import(context.Background(), tenantmove.ImportOptions{Parts: moveParts(), Target: c.target("destination", tenant.Pin{}),
 		BundleDir: dir, WithoutSecrets: without, Version: "test"})
 }
 

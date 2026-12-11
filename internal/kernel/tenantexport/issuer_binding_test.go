@@ -18,7 +18,7 @@ import (
 // of the format stays 1.
 func TestIssuerBindingMembers(t *testing.T) {
 	t.Run("no kind of the certificate credential", func(t *testing.T) {
-		for _, k := range tenantexport.Kinds {
+		for _, k := range allKinds() {
 			if strings.Contains(k.Name, "certificate") || strings.Contains(k.File, "certificate") || strings.Contains(k.Def, "ertificate") {
 				t.Errorf("the kind %+v of the certificate credential is still exported", k)
 			}

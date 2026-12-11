@@ -3,6 +3,7 @@ package llmgateway
 import (
 	"fmt"
 	"io/fs"
+	"slices"
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
@@ -14,6 +15,8 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/credentials"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/events"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/gwadmin"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/gwdeclare"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/gwmove"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/limits"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 )
@@ -83,9 +86,9 @@ func (*gateway) Permissions() []authz.Permission  { return perm.All() }
 func (*gateway) Migrations() fs.FS                { return nil }
 func (*gateway) Tables() []string                 { return append([]string(nil), tables...) }
 func (*gateway) EventTypes() []outbox.EventType   { return events.Types() }
-func (*gateway) Sections() []declare.Section      { return nil }
-func (*gateway) ExportKinds() []tenantexport.Kind { return nil }
-func (*gateway) Lifecycle() module.Lifecycle      { return module.Lifecycle{} }
+func (*gateway) Sections() []declare.Section      { return gwdeclare.Sections() }
+func (*gateway) ExportKinds() []tenantexport.Kind { return slices.Clone(exportKinds) }
+func (*gateway) Lifecycle() module.Lifecycle      { return module.Lifecycle{Move: gwmove.Part()} }
 
 // Register builds the module's administration part when the process has the admin role: its handlers over
 // the kit, a sealer in the module's key domain, a validator over the egress guard, and a ledger over the

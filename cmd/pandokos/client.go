@@ -6,7 +6,9 @@ import (
 	"slices"
 
 	"github.com/pandokos/pandokos/internal/cli"
+	"github.com/pandokos/pandokos/internal/kernel/declare"
 	"github.com/pandokos/pandokos/internal/kernel/outbox/schema"
+	"github.com/pandokos/pandokos/internal/kernel/tenantexport"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway"
 )
 
@@ -17,5 +19,11 @@ func runClient(ctx context.Context, args []string, stdout, stderr io.Writer, env
 	for _, t := range slices.Concat(schema.Types(), moduleEventTypes(modules(llmgateway.Options{}))) {
 		schemas[t.Name] = t.Schema
 	}
-	return cli.Run(ctx, args, stdout, stderr, environ, cli.Options{EventSchemas: schemas})
+	ms := modules(llmgateway.Options{})
+	sections, kinds := declare.KernelSections(), slices.Clone(tenantexport.Kinds)
+	for _, m := range ms {
+		sections = append(sections, m.Sections()...)
+		kinds = append(kinds, m.ExportKinds()...)
+	}
+	return cli.Run(ctx, args, stdout, stderr, environ, cli.Options{EventSchemas: schemas, Sections: sections, ExportKinds: kinds})
 }

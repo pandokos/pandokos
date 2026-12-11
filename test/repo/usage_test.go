@@ -459,7 +459,7 @@ func TestUsageStaysWithTheTenant(t *testing.T) {
 			if p := filepath.ToSlash(file); strings.Contains(p, "internal/kernel/store/queries/") || strings.Contains(p, "internal/kernel/adminapi/") { // generated; the names of its methods are those of operations
 				continue
 			}
-			if strings.Contains(filepath.ToSlash(file), "internal/kernel/tenantexport/") { // a client of the administration API: it calls operations by name (exportUsageRecords), no statement
+			if p := filepath.ToSlash(file); strings.Contains(p, "internal/kernel/tenantexport/") || strings.HasSuffix(p, "internal/modules/llmgateway/export.go") { // clients of the administration API: they call operations by name (exportUsageRecords), no statement
 				continue
 			}
 			f, err := parser.ParseFile(fset, file, nil, 0)

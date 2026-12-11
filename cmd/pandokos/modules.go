@@ -10,6 +10,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/outbox"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/store/migrate"
+	"github.com/pandokos/pandokos/internal/kernel/tenantmove"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/gwadmin"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/limits"
@@ -27,6 +28,18 @@ func moduleEventTypes(ms []module.Module) []outbox.EventType {
 	var out []outbox.EventType
 	for _, m := range ms {
 		out = append(out, m.EventTypes()...)
+	}
+	return out
+}
+
+// moveParts returns the parts that the modules bring to the move of a tenant between cells, in the order of the
+// list.
+func moveParts(ms []module.Module) []tenantmove.Part {
+	var out []tenantmove.Part
+	for _, m := range ms {
+		if part := m.Lifecycle().Move; part.Owner != "" {
+			out = append(out, part)
+		}
 	}
 	return out
 }

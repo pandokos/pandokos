@@ -78,7 +78,7 @@ func Export(ctx context.Context, o ExportOptions) (*ExportReport, error) {
 	if len(reasons) > 0 {
 		return nil, &Refusal{Reasons: reasons}
 	}
-	if err := checkColumns(ctx, tx); err != nil {
+	if err := checkColumns(ctx, tx, o.Parts); err != nil {
 		return nil, err
 	}
 
@@ -98,7 +98,7 @@ func Export(ctx context.Context, o ExportOptions) (*ExportReport, error) {
 	m := &Manifest{Format: ManifestFormat, Version: ManifestVersion, TenantID: o.Tenant.String(), TenantName: name,
 		CreatedAt: time.Now().UTC().Truncate(time.Second), Source: Source{CellName: o.CellName, PandokosVersion: o.Version}}
 	rep := &ExportReport{}
-	for _, t := range Inventory {
+	for _, t := range Inventory(o.Parts) {
 		if !movesTable(t) {
 			continue
 		}
@@ -120,7 +120,7 @@ func Export(ctx context.Context, o ExportOptions) (*ExportReport, error) {
 			o.AfterTable(t.Name)
 		}
 	}
-	if err := fillManifest(ctx, tx, m); err != nil {
+	if err := fillManifest(ctx, tx, m, o.Parts); err != nil {
 		return nil, err
 	}
 	rep.AuditHead = m.AuditHead
@@ -180,8 +180,8 @@ func exportPreflight(ctx context.Context, tx pgx.Tx, id tenant.ID) (name string,
 }
 
 // fillManifest adds what the snapshot says besides the files: the ledger, the head of the chain, the key
-// versions and the months of the usage.
-func fillManifest(ctx context.Context, tx pgx.Tx, m *Manifest) error {
+// versions and what the parts add (the months of the usage).
+func fillManifest(ctx context.Context, tx pgx.Tx, m *Manifest, parts []Part) error {
 	rs, err := tx.Query(ctx, sqlLedger)
 	if err != nil {
 		return fmt.Errorf("cannot read the migration ledger: %w", err)
@@ -208,15 +208,17 @@ func fillManifest(ctx context.Context, tx pgx.Tx, m *Manifest) error {
 	default:
 		m.AuditHead.Hash = hex.EncodeToString(hash)
 	}
-	var first, last *string
-	if err := tx.QueryRow(ctx, sqlUsageRange).Scan(&first, &last); err != nil {
-		return fmt.Errorf("cannot read the range of the usage: %w", err)
+	// The months of the usage: the current one, unless a part that holds usage says otherwise.
+	now := time.Now().UTC().Format("2006-01")
+	m.Usage = UsageRange{FirstMonth: now, LastMonth: now}
+	for _, p := range parts {
+		if p.Manifest == nil {
+			continue
+		}
+		if err := p.Manifest(ctx, tx, m); err != nil {
+			return err
+		}
 	}
-	if first == nil || last == nil {
-		now := time.Now().UTC().Format("2006-01")
-		first, last = &now, &now
-	}
-	m.Usage = UsageRange{FirstMonth: *first, LastMonth: *last}
 
 	// The key versions that wrap the tenant's data keys, from the file just written.
 	versions, err := keyVersionsOf(ctx, tx)

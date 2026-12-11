@@ -34,7 +34,7 @@ var declareCommands = []command{
 		if err != nil {
 			return err
 		}
-		doc, err := declare.Export(a.ctx, a.client, target)
+		doc, err := a.declarer().Export(a.ctx, a.client, target)
 		if err != nil {
 			return err
 		}
@@ -68,7 +68,7 @@ var declareCommands = []command{
 		if err != nil {
 			return err
 		}
-		doc, err := declare.Parse(data)
+		doc, err := a.declarer().Parse(data)
 		if err == nil {
 			err = doc.Validate(declare.Target{Platform: *platform, Tenant: *tenantFlag})
 		}
@@ -94,7 +94,7 @@ var declareCommands = []command{
 		if err != nil {
 			return err
 		}
-		plan, err := declare.Diff(a.ctx, a.client, target, doc, opts...)
+		plan, err := a.declarer().Diff(a.ctx, a.client, target, doc, opts...)
 		if errors.As(err, &inv) {
 			return usagef("%s", inv.Error())
 		}
@@ -127,6 +127,9 @@ var declareCommands = []command{
 		return nil
 	}},
 }
+
+// declarer is the declarations of the binary: the sections the process gave the client.
+func (a *app) declarer() *declare.Declarer { return declare.New(a.sections) }
 
 func (a *app) declareTarget(platform bool, tenant string) (declare.Target, error) {
 	if platform {

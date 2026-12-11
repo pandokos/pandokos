@@ -163,7 +163,7 @@ func export(t *testing.T, f *fakeAPI, dir string, usageFrom time.Time) (tenantex
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	return tenantexport.Write(ctx, f.client(), tenantID, dir, tenantexport.Options{UsageFrom: usageFrom, Now: func() time.Time { return fixedNow }, PandokosVersion: "v0.2.0-test"})
+	return tenantexport.Write(ctx, f.client(), tenantID, dir, tenantexport.Options{UsageFrom: usageFrom, Now: func() time.Time { return fixedNow }, PandokosVersion: "v0.2.0-test", Kinds: allKinds()})
 }
 
 func lines(t *testing.T, path string) []string {
@@ -206,7 +206,7 @@ func TestWriter(t *testing.T) {
 		for _, mf := range m.Files {
 			byName[mf.Name] = mf
 		}
-		for _, k := range tenantexport.Kinds {
+		for _, k := range allKinds() {
 			mf, ok := byName[k.File]
 			if !ok || mf.Kind != k.Name {
 				t.Errorf("the manifest has no entry %s of kind %s: %+v", k.File, k.Name, mf)
@@ -244,8 +244,8 @@ func TestWriter(t *testing.T) {
 				}
 			}
 		}
-		if len(m.Files) != len(tenantexport.Kinds) {
-			t.Errorf("the manifest lists %d files for %d kinds", len(m.Files), len(tenantexport.Kinds))
+		if len(m.Files) != len(allKinds()) {
+			t.Errorf("the manifest lists %d files for %d kinds", len(m.Files), len(allKinds()))
 		}
 		// The manifest on disk is the one returned, and says what §5.11 says.
 		var onDisk tenantexport.Manifest
@@ -267,8 +267,8 @@ func TestWriter(t *testing.T) {
 			}
 		}
 		entries, _ := os.ReadDir(dir)
-		if len(entries) != len(tenantexport.Kinds)+1 {
-			t.Errorf("%d files in the directory, want the %d of the kinds and the manifest", len(entries), len(tenantexport.Kinds))
+		if len(entries) != len(allKinds())+1 {
+			t.Errorf("%d files in the directory, want the %d of the kinds and the manifest", len(entries), len(allKinds()))
 		}
 		// The log is read to the head named in the manifest.
 		if n := f.countRequests("audit-events/export?"); n != 1 || f.countRequests("to_seq=3") != 1 {

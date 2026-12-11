@@ -6,12 +6,14 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
 
 	"github.com/pandokos/pandokos/internal/config"
 	"github.com/pandokos/pandokos/internal/kernel/tenantexport"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway"
 	"github.com/pandokos/pandokos/internal/telemetry"
 )
 
@@ -272,7 +274,7 @@ func TestLifecycleDocuments(t *testing.T) {
 	t.Run("the export guide", func(t *testing.T) {
 		doc := read(t, "docs/operations/tenant-export.md")
 		has(t, "tenant-export.md", doc, "manifest.json", "tenant-export.v1.schema.json", "tenant-export schema", "JSON Schema", "2020-12")
-		for _, k := range tenantexport.Kinds {
+		for _, k := range slices.Concat(tenantexport.Kinds, llmgateway.New(llmgateway.Options{}).ExportKinds()) {
 			has(t, "tenant-export.md", doc, k.File)
 		}
 	})

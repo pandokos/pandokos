@@ -74,6 +74,7 @@ linters:
             - "**/internal/**"
             - "!**/internal/kernel/store/**"
             - "!**/internal/kernel/tenantmove/**" # the one named exception (sprint 8.3, D-9): the move's statements are the constants of inventory.go
+            - "!**/internal/modules/llmgateway/gwmove/**" # the gateway's part of the move (sprint 14.3, section 5.10): its statements are constants too
           deny:
             - pkg: github.com/jackc/pgx/v5
               desc: only internal/kernel/store talks to the database; use store.DB

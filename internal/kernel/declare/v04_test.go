@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/pandokos/pandokos/internal/kernel/declare"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/gwdeclare"
 )
 
 // fixtureDir holds what v0.4 shows, written once from the code of v0.4 with -update and never again
@@ -32,7 +33,7 @@ func fixture(t *testing.T, name, got string) {
 }
 
 // planLines is the lines of the dry run of a plan, one per line.
-func planLines(t *testing.T, f *fakeAPI, target declare.Target, doc *declare.Document) string {
+func planLines(t *testing.T, f *fakeAPI, target declare.Target, doc *tdoc) string {
 	t.Helper()
 	p := diff(t, f, target, doc)
 	if n := len(f.writeCalls()); n != 0 {
@@ -68,9 +69,9 @@ func emptyPlatformState() map[string]any {
 func TestDeclareOfV04(t *testing.T) {
 	platform, tenant := declare.Target{Platform: true}, declare.Target{Tenant: tidAcme}
 
-	export := func(t *testing.T, target declare.Target, state map[string]any) *declare.Document {
+	export := func(t *testing.T, target declare.Target, state map[string]any) *tdoc {
 		t.Helper()
-		doc, err := declare.Export(ctx(t), newFake(t, state).client(), target)
+		doc, err := exportT(ctx(t), newFake(t, state).client(), target)
 		if err != nil {
 			t.Fatalf("Export: %v", err)
 		}
@@ -90,16 +91,16 @@ func TestDeclareOfV04(t *testing.T) {
 
 		differing := wantPlatformFull()
 		differing.Providers[0].DisplayName = "OpenAI Platform"
-		differing.Providers[0].Endpoints = append(differing.Providers[0].Endpoints, declare.Endpoint{Name: "eu", BaseURL: "https://eu.api.openai.com"})
-		differing.Providers = append(differing.Providers, declare.Provider{Name: "anthropic", APIFamily: "anthropic", DisplayName: "Anthropic"})
+		differing.Providers[0].Endpoints = append(differing.Providers[0].Endpoints, gwdeclare.Endpoint{Name: "eu", BaseURL: "https://eu.api.openai.com"})
+		differing.Providers = append(differing.Providers, gwdeclare.Provider{Name: "anthropic", APIFamily: "anthropic", DisplayName: "Anthropic"})
 		differing.Models[0].DisplayName = "GPT-4o (2024-11)"
 		differing.Models = differing.Models[:1]
-		differing.Models = append(differing.Models, declare.Model{Provider: "anthropic", Name: "claude-3-haiku", UpstreamID: "claude-3-haiku", Status: "active", Availability: "all", Capabilities: []string{"chat"}, ContextWindow: 200000, MaxOutputTokens: 4096})
+		differing.Models = append(differing.Models, gwdeclare.Model{Provider: "anthropic", Name: "claude-3-haiku", UpstreamID: "claude-3-haiku", Status: "active", Availability: "all", Capabilities: []string{"chat"}, ContextWindow: 200000, MaxOutputTokens: 4096})
 		differing.ModelGrants = nil
-		differing.PriceOverrides = append(differing.PriceOverrides, declare.PriceVersion{Provider: "openai", Model: "gpt-4o", ValidFrom: "2099-01-01T00:00:00Z", Note: "renewal", Currency: "USD",
-			Rates: []declare.Rate{{Category: "input", Threshold: 0, Rate: "1.90"}, {Category: "output", Threshold: 0, Rate: "7.50"}}})
+		differing.PriceOverrides = append(differing.PriceOverrides, gwdeclare.PriceVersion{Provider: "openai", Model: "gpt-4o", ValidFrom: "2099-01-01T00:00:00Z", Note: "renewal", Currency: "USD",
+			Rates: []gwdeclare.Rate{{Category: "input", Threshold: 0, Rate: "1.90"}, {Category: "output", Threshold: 0, Rate: "7.50"}}})
 		differing.PlatformLimits[0].Limit = 6000000
-		differing.PlatformLimits = append(differing.PlatformLimits, declare.Limit{Tenant: "globex", Metric: "requests_per_minute", Limit: 120, Enforce: true})
+		differing.PlatformLimits = append(differing.PlatformLimits, gwdeclare.Limit{Tenant: "globex", Metric: "requests_per_minute", Limit: 120, Enforce: true})
 		differing.Tenants = append(differing.Tenants, declare.PlatformTenant{Name: "globex", ExternalReference: "crm-0815"})
 		differing.PlatformIssuers[0].Description = "Another description"
 		differing.PlatformIssuers[0].Tenants = differing.PlatformIssuers[0].Tenants[:1]
@@ -127,9 +128,9 @@ func TestDeclareOfV04(t *testing.T) {
 		differing.Roles = append(differing.Roles, declare.Role{Name: "auditors-plus", Permissions: []string{"audit:read"}})
 		differing.ServiceAccounts = append(differing.ServiceAccounts[:1:1], declare.ServiceAccount{Name: "new-sa", Roles: []string{"inference"}})
 		differing.Limits[2].Limit = 2000
-		differing.Limits = append(differing.Limits, declare.Limit{Subject: "service_account: new-sa", Metric: "requests_per_day", Limit: 10})
-		differing.PriceLists[0].Versions = append(differing.PriceLists[0].Versions, declare.PriceVersion{Provider: "openai", Model: "gpt-4o", ValidFrom: "2099-01-01T00:00:00Z",
-			Rates: []declare.Rate{{Category: "input", Threshold: 0, Rate: "3.00"}, {Category: "output", Threshold: 0, Rate: "12.00"}}})
+		differing.Limits = append(differing.Limits, gwdeclare.Limit{Subject: "service_account: new-sa", Metric: "requests_per_day", Limit: 10})
+		differing.PriceLists[0].Versions = append(differing.PriceLists[0].Versions, gwdeclare.PriceVersion{Provider: "openai", Model: "gpt-4o", ValidFrom: "2099-01-01T00:00:00Z",
+			Rates: []gwdeclare.Rate{{Category: "input", Threshold: 0, Rate: "3.00"}, {Category: "output", Threshold: 0, Rate: "12.00"}}})
 		differing.TokenIssuers[0].Audience = "pandokos-acme-2"
 		differing.SubjectMappings = differing.SubjectMappings[:1]
 		differing.EventDestinations[0].Enabled = ptr(true)

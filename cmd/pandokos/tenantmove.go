@@ -17,6 +17,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/secret"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/kernel/tenantmove"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway"
 )
 
 // The exit codes of tenant-move (sprint 8.3, section 5.6).
@@ -130,6 +131,9 @@ func runTenantMove(ctx context.Context, args []string, stdout, stderr io.Writer,
 	}
 	var report any
 	var err error
+	// The move has no process: the parts are those of the modules with their zero options, which hold the
+	// declarations only.
+	parts := moveParts(modules(llmgateway.Options{}))
 	switch sub {
 	case "rewrap":
 		// The key-encryption keys of the source are the ones its file names: the environment of this process
@@ -138,7 +142,7 @@ func runTenantMove(ctx context.Context, args []string, stdout, stderr io.Writer,
 		if from == nil {
 			return code
 		}
-		report, err = tenantmove.Rewrap(ctx, tenantmove.RewrapOptions{From: from, To: cfg,
+		report, err = tenantmove.Rewrap(ctx, tenantmove.RewrapOptions{Parts: parts, From: from, To: cfg,
 			FromCell: from.Tenancy.CellName, ToCell: cfg.Tenancy.CellName, BundleDir: f.bundle})
 	default:
 		target, err2 := f.target(cfg)
@@ -148,9 +152,9 @@ func runTenantMove(ctx context.Context, args []string, stdout, stderr io.Writer,
 		}
 		switch sub {
 		case "export":
-			report, err = tenantmove.Export(ctx, tenantmove.ExportOptions{Target: target, Tenant: id, OutDir: f.out, Version: buildinfo.Version})
+			report, err = tenantmove.Export(ctx, tenantmove.ExportOptions{Parts: parts, Target: target, Tenant: id, OutDir: f.out, Version: buildinfo.Version})
 		case "import":
-			opts := tenantmove.ImportOptions{Target: target, BundleDir: f.bundle, WithoutSecrets: f.noSecrets, Version: buildinfo.Version}
+			opts := tenantmove.ImportOptions{Parts: parts, Target: target, BundleDir: f.bundle, WithoutSecrets: f.noSecrets, Version: buildinfo.Version}
 			if !f.noSecrets {
 				provider, closeProvider, perr := tenantmove.Providers(ctx, cfg)
 				if perr != nil {
@@ -162,9 +166,9 @@ func runTenantMove(ctx context.Context, args []string, stdout, stderr io.Writer,
 			}
 			report, err = tenantmove.Import(ctx, opts)
 		case "verify":
-			report, err = tenantmove.Verify(ctx, tenantmove.VerifyOptions{Target: target, BundleDir: f.bundle, Version: buildinfo.Version})
+			report, err = tenantmove.Verify(ctx, tenantmove.VerifyOptions{Parts: parts, Target: target, BundleDir: f.bundle, Version: buildinfo.Version})
 		case "release":
-			report, err = tenantmove.Release(ctx, tenantmove.ReleaseOptions{Target: target, BundleDir: f.bundle, Confirm: f.confirm, DiscardPlatformEvents: f.discard})
+			report, err = tenantmove.Release(ctx, tenantmove.ReleaseOptions{Parts: parts, Target: target, BundleDir: f.bundle, Confirm: f.confirm, DiscardPlatformEvents: f.discard})
 		}
 	}
 	if err != nil {

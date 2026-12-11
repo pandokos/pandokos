@@ -78,7 +78,7 @@ func constantManifest(t *testing.T, raw []byte) string {
 func TestMoveOfV04(t *testing.T) {
 	t.Run("the inventory", func(t *testing.T) {
 		var b strings.Builder
-		for _, tb := range tenantmove.Inventory {
+		for _, tb := range tenantmove.Inventory(moveParts()) {
 			b.WriteString(tb.Name + " " + string(tb.Class) + "\n")
 		}
 		moveFixture(t, "inventory.txt", b.String())

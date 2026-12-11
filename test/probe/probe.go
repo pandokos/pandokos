@@ -7,7 +7,10 @@ import (
 	"context"
 	"embed"
 	"io/fs"
+	"slices"
+	"sync"
 
+	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/declare"
 	"github.com/pandokos/pandokos/internal/kernel/module"
@@ -68,14 +71,76 @@ func (p *probe) Sections() []declare.Section {
 	if !p.o.Section {
 		return nil
 	}
-	return []declare.Section{{Key: "probe_items", Kind: declare.KindTenant, Order: orderSection, Steps: []declare.Step{{Order: orderStep}}}}
+	return []declare.Section{{
+		Key: "probe_items", Kind: declare.KindTenant, Order: orderSection,
+		New: func() any { return new([]Item) },
+		Read: func(_ context.Context, _ *adminapi.Client, st *declare.State) error {
+			st.Put("probe_items", []Item{{Note: "old"}})
+			return nil
+		},
+		Export: func(st *declare.State) (any, []string) { return declare.StateGet[[]Item](st, "probe_items"), nil },
+		Steps:  []declare.Step{{Order: orderStep, Plan: plan}},
+	}}
+}
+
+// Item is a member of the probe's section of a tenant document: probe_items is a list of {note}.
+type Item struct {
+	Note string `yaml:"note"`
+}
+
+var (
+	appliedMu sync.Mutex
+	applied   []string
+)
+
+// Applied are the notes of the items the probe's step created since ResetApplied.
+func Applied() []string {
+	appliedMu.Lock()
+	defer appliedMu.Unlock()
+	return slices.Clone(applied)
+}
+
+// ResetApplied forgets what Applied holds.
+func ResetApplied() {
+	appliedMu.Lock()
+	defer appliedMu.Unlock()
+	applied = nil
+}
+
+// plan creates the items of the document that the state does not hold, and names those it holds that the
+// document leaves out.
+func plan(p *declare.Planner, st *declare.State, v any) error {
+	have := map[string]bool{}
+	for _, it := range declare.StateGet[[]Item](st, "probe_items") {
+		have[it.Note] = true
+	}
+	inDoc := map[string]bool{}
+	for _, it := range v.([]Item) {
+		inDoc[it.Note] = true
+		if have[it.Note] {
+			continue
+		}
+		note := it.Note
+		p.Create("probe_item "+note, func(context.Context, *adminapi.Client) error {
+			appliedMu.Lock()
+			defer appliedMu.Unlock()
+			applied = append(applied, note)
+			return nil
+		})
+	}
+	for _, n := range declare.SortedKeys(have) {
+		if !inDoc[n] {
+			p.NotInDocument("probe_item " + n)
+		}
+	}
+	return nil
 }
 
 func (p *probe) ExportKinds() []tenantexport.Kind {
 	if !p.o.ExportKind {
 		return nil
 	}
-	return []tenantexport.Kind{{Name: Table, File: "probe_items.ndjson", Def: Table, Order: orderKind}}
+	return []tenantexport.Kind{{Name: Table, File: "probe_items.ndjson", Def: Table, Order: orderKind, Write: writeItems}}
 }
 
 func (p *probe) Lifecycle() module.Lifecycle {
@@ -99,4 +164,9 @@ func erase(ctx context.Context, tx store.Tx, batch int) (int64, error) {
 	var left int64
 	err := tx.QueryRow(ctx, `SELECT count(*) FROM pandokos.probe_item`).Scan(&left)
 	return left, err
+}
+
+// writeItems writes the one line of the probe's file.
+func writeItems(_ context.Context, _ *adminapi.Client, _ string, w *tenantexport.File, _ *tenantexport.Manifest, _ tenantexport.Window) error {
+	return w.Line([]byte(`{"note":"old"}`))
 }

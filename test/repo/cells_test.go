@@ -12,12 +12,16 @@ import (
 	"testing"
 
 	"github.com/pandokos/pandokos/internal/kernel/tenantmove"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway"
 )
 
 const (
 	cellsGuide    = "docs/operations/cells.md"
 	moveGuide     = "docs/operations/tenant-move.md"
 	inventoryFile = "internal/kernel/tenantmove/inventory.go"
+	// gatewayTables is the gateway's part of the inventory (sprint 14.3, section 5.10): its statements are
+	// constants too, and T-R119 holds them as it holds the kernel's.
+	gatewayTables = "internal/modules/llmgateway/gwmove/tables.go"
 	bridgeDir     = "deploy/compose/bridge"
 )
 
@@ -116,13 +120,14 @@ func TestMoveGuideInventory(t *testing.T) {
 	if len(rows) == 0 {
 		t.Fatalf("%s has no table whose header starts with | Table | Class |", moveGuide)
 	}
-	if len(tenantmove.Inventory) == 0 {
+	inventory := tenantmove.Inventory([]tenantmove.Part{llmgateway.New(llmgateway.Options{}).Lifecycle().Move})
+	if len(inventory) == 0 {
 		t.Fatal("the inventory of internal/kernel/tenantmove is empty")
 	}
-	if len(rows) != len(tenantmove.Inventory) {
-		t.Errorf("the guide's table has %d rows, the inventory %d tables", len(rows), len(tenantmove.Inventory))
+	if len(rows) != len(inventory) {
+		t.Errorf("the guide's table has %d rows, the inventory %d tables", len(rows), len(inventory))
 	}
-	for i, tb := range tenantmove.Inventory {
+	for i, tb := range inventory {
 		if i >= len(rows) {
 			t.Errorf("the guide has no row for %s", tb.Name)
 			continue
@@ -153,7 +158,7 @@ func TestRowRemovalOnlyInTenantMove(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", rel, err)
 		}
-		isInventory := rel == inventoryFile
+		isInventory := rel == inventoryFile || rel == gatewayTables
 		ast.Inspect(file, func(n ast.Node) bool {
 			lit, ok := n.(*ast.BasicLit)
 			if !ok || lit.Kind != token.STRING {
@@ -176,7 +181,7 @@ func TestRowRemovalOnlyInTenantMove(t *testing.T) {
 				if call, ok := n.(*ast.CallExpr); ok {
 					if sel, ok := call.Fun.(*ast.SelectorExpr); ok {
 						if id, ok := sel.X.(*ast.Ident); ok && (id.Name == "fmt" && strings.HasPrefix(sel.Sel.Name, "Sprint") || id.Name == "strings" && sel.Sel.Name == "Join") {
-							t.Errorf("%s builds a string at run time (%s.%s): every statement is a constant", inventoryFile, id.Name, sel.Sel.Name)
+							t.Errorf("%s builds a string at run time (%s.%s): every statement is a constant", rel, id.Name, sel.Sel.Name)
 						}
 					}
 				}
@@ -205,7 +210,7 @@ func TestRowRemovalOnlyInTenantMove(t *testing.T) {
 		}
 		if strings.Contains(text, `"github.com/pandokos/pandokos/internal/kernel/tenantmove"`) && !strings.HasPrefix(rel, "cmd/pandokos/") && !strings.HasPrefix(rel, "internal/kernel/tenantmove/") &&
 			// The contract names the move's part (sprint 14.3); the probe module of the tests fills it.
-			!strings.HasPrefix(rel, "internal/kernel/module/") && !strings.HasPrefix(rel, "test/probe/") {
+			!strings.HasPrefix(rel, "internal/kernel/module/") && !strings.HasPrefix(rel, "internal/modules/llmgateway/gwmove/") && !strings.HasPrefix(rel, "test/probe/") {
 			t.Errorf("%s imports internal/kernel/tenantmove: only cmd/pandokos and the module contract may", rel)
 		}
 	}

@@ -703,7 +703,7 @@ func TestKeysStayInTheKernel(t *testing.T) {
 					if x != n {
 						return true
 					}
-					if x.Name.Name == "CheckSecrets" && strings.HasPrefix(rel, "internal/modules/llmgateway/gwmove/") {
+					if !inCheckSecrets && x.Name.Name == "CheckSecrets" && strings.HasPrefix(rel, "internal/modules/llmgateway/gwmove/") {
 						walk(x, true)
 						return false
 					}

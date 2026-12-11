@@ -3,8 +3,11 @@
 package tenantexport
 
 import (
+	"context"
 	_ "embed"
 	"time"
+
+	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 )
 
 // Schema is the JSON Schema (draft 2020-12) of the manifest and of every kind; the file is
@@ -18,30 +21,34 @@ var Schema []byte
 type Kind struct {
 	Name, File, Def string
 	// Order is the place of the kind among the files of an export, unique across owners (sprint 14.3,
-	// D-3). Part C5 gives the kernel's kinds theirs and the module's kinds are checked by module.Check.
+	// D-3): the files are written in this order, whatever the order of the list.
 	Order int
-	// List is the list operation whose pages are the file.
+	// List is the list operation whose pages are the file; or
 	List string
+	// Write writes the whole file; a kind with neither List nor Write has no file to write.
+	Write func(ctx context.Context, c *adminapi.Client, tenant string, w *File, m *Manifest, win Window) error
+	// Stream is, for a kind with Write that copies a stream, the operation whose answer is a line of the file:
+	// the generator of the schema reads it.
+	Stream string
 }
 
-// Kinds are the kinds of the export, in the order of the files (sprint 6.3, section 5.11).
+// Window is the window of the usage ledger of an export: from the start of the usage to the instant of the
+// export.
+type Window struct{ From, To time.Time }
+
+// Kinds are the kinds the kernel owns, in the order of the files they take (sprint 6.3, section 5.11); the
+// modules' ExportKinds take theirs between. v0.4 wrote sixteen files in a fixed order, which the Order of the
+// kernel's kinds and of llm-gateway's reproduce in steps of ten.
 var Kinds = []Kind{
-	{Name: "settings", File: "settings.json", Def: "settings"},
-	{Name: "service_account", File: "service_accounts.ndjson", Def: "service_account"},
-	{Name: "virtual_key", File: "virtual_keys.ndjson", Def: "virtual_key"},
-	{Name: "credential", File: "credentials.ndjson", Def: "credential"},
-	{Name: "token_issuer", File: "token_issuers.ndjson", Def: "token_issuer"},
-	{Name: "subject_mapping", File: "subject_mappings.ndjson", Def: "subject_mapping"},
-	{Name: "platform_issuer", File: "platform_issuers.ndjson", Def: "platform_issuer"},
-	{Name: "limit", File: "limits.ndjson", Def: "limit"},
-	{Name: "platform_limit", File: "platform_limits.ndjson", Def: "platform_limit"},
-	{Name: "limit_event", File: "limit_events.ndjson", Def: "limit_event"},
-	{Name: "price_list_version", File: "price_list_versions.ndjson", Def: "price_list_version"},
-	{Name: "member", File: "members.ndjson", Def: "member"},
-	{Name: "role", File: "roles.ndjson", Def: "role"},
-	{Name: "support_action", File: "support_actions.ndjson", Def: "support_action"},
-	{Name: "usage_record", File: "usage_records.ndjson", Def: "usage_record"},
-	{Name: "audit_event", File: "audit_events.ndjson", Def: "audit_event"},
+	{Name: "service_account", File: "service_accounts.ndjson", Def: "service_account", Order: 20, List: "listServiceAccounts"},
+	{Name: "virtual_key", File: "virtual_keys.ndjson", Def: "virtual_key", Order: 30, List: "listVirtualKeys"},
+	{Name: "token_issuer", File: "token_issuers.ndjson", Def: "token_issuer", Order: 50, List: "listTokenIssuers"},
+	{Name: "subject_mapping", File: "subject_mappings.ndjson", Def: "subject_mapping", Order: 60, List: "listSubjectMappings"},
+	{Name: "platform_issuer", File: "platform_issuers.ndjson", Def: "platform_issuer", Order: 70, List: "listTenantPlatformIssuers"},
+	{Name: "member", File: "members.ndjson", Def: "member", Order: 120, List: "listMembers"},
+	{Name: "role", File: "roles.ndjson", Def: "role", Order: 130, List: "listRoles"},
+	{Name: "support_action", File: "support_actions.ndjson", Def: "support_action", Order: 140, List: "listSupportActions"},
+	{Name: "audit_event", File: "audit_events.ndjson", Def: "audit_event", Order: 160, Write: writeAudit, Stream: "exportAuditEvents"},
 }
 
 // Options are the choices of an export.
@@ -52,6 +59,8 @@ type Options struct {
 	Now func() time.Time
 	// PandokosVersion is recorded in the manifest.
 	PandokosVersion string
+	// Kinds are the kinds to write: the kernel's (Kinds) and those of the modules, in any order.
+	Kinds []Kind
 }
 
 // ManifestFile is one entry of Manifest.Files.

@@ -276,12 +276,12 @@ func movesTable(t Table) bool {
 
 // checkInventory refuses a manifest whose files are not exactly those of the inventory, with the classes
 // the inventory gives them: a statement is only ever one of the inventory's.
-func (m *Manifest) checkInventory() error {
+func (m *Manifest) checkInventory(parts []Part) error {
 	byTable := map[string]File{}
 	for _, f := range m.Files {
 		byTable[f.Table] = f
 	}
-	for _, t := range Inventory {
+	for _, t := range Inventory(parts) {
 		if !movesTable(t) {
 			continue
 		}

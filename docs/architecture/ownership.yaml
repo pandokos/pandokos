@@ -51,6 +51,8 @@ packages:
     - internal/modules/llmgateway/family/sse
     - internal/modules/llmgateway/gateway
     - internal/modules/llmgateway/gwadmin
+    - internal/modules/llmgateway/gwdeclare
+    - internal/modules/llmgateway/gwmove
     - internal/modules/llmgateway/ledger
     - internal/modules/llmgateway/limits
     - internal/modules/llmgateway/limitsadapter

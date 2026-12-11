@@ -6,6 +6,9 @@ import (
 	"sort"
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
+	"github.com/pandokos/pandokos/internal/kernel/declare"
+	"github.com/pandokos/pandokos/internal/kernel/tenantexport"
+	"github.com/pandokos/pandokos/internal/kernel/tenantmove"
 )
 
 // kernelOwner is the owner label of what the kernel itself declares.
@@ -16,7 +19,7 @@ var kebab = regexp.MustCompile(`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`)
 // Check refuses a list that cannot be composed: an empty or repeated name, a name that is not kebab case, a
 // table named twice or not sorted, a permission that the catalogue does not hold under the module's name,
 // an owner of the catalogue that is not in the list, an event type, a section key, an export kind or a table
-// of the move declared twice, an Order used twice in one list. Every error starts with "module: " and names
+// of the move declared twice or already the kernel's, an Order used twice in one list or already the kernel's. Every error starts with "module: " and names
 // the module and the item. It reads the declarations only; nothing runs.
 func Check(ms []Module) error {
 	names := map[string]bool{}
@@ -29,6 +32,22 @@ func Check(ms []Module) error {
 	kindOrders := map[int]string{}       // export order -> kind name
 	moveTables := map[string]bool{}      // move table names
 	moveOrders := map[int]string{}       // move order -> table name
+	// What the kernel declares is taken: a module cannot reuse a key, a name or an order of it.
+	for _, s := range declare.KernelSections() {
+		sectionKeys[[2]string{s.Kind, s.Key}] = true
+		sectionOrders[[2]any{s.Kind, s.Order}] = s.Key
+		for _, st := range s.Steps {
+			stepOrders[[2]any{s.Kind, st.Order}] = s.Key
+		}
+	}
+	for _, k := range tenantexport.Kinds {
+		kinds[k.Name] = true
+		kindOrders[k.Order] = k.Name
+	}
+	for _, t := range tenantmove.Inventory(nil) {
+		moveTables[t.Name] = true
+		moveOrders[t.Order] = t.Name
+	}
 	for _, m := range ms {
 		name := m.Name()
 		switch {

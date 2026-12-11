@@ -20,8 +20,12 @@ import (
 
 	"github.com/pandokos/pandokos/internal/cli"
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
+	"github.com/pandokos/pandokos/internal/kernel/declare"
 	"github.com/pandokos/pandokos/internal/kernel/outbox/schema"
+	"github.com/pandokos/pandokos/internal/kernel/tenantexport"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/events"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/gwdeclare"
 	"github.com/pandokos/pandokos/test/testcert"
 	"github.com/pandokos/pandokos/test/testutil"
 )
@@ -307,7 +311,9 @@ func runWith(t *testing.T, environ []string, args ...string) (code int, stdout, 
 	var out, errb bytes.Buffer
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	code = cli.Run(ctx, args, &out, &errb, environ, cli.Options{EventSchemas: eventSchemas()})
+	code = cli.Run(ctx, args, &out, &errb, environ, cli.Options{EventSchemas: eventSchemas(),
+		Sections:    slices.Concat(declare.KernelSections(), gwdeclare.Sections()),
+		ExportKinds: slices.Concat(tenantexport.Kinds, llmgateway.New(llmgateway.Options{}).ExportKinds())})
 	return code, out.String(), errb.String()
 }
 
