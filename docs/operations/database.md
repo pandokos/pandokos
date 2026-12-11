@@ -809,7 +809,7 @@ owner role. It adds no role. Its file is immutable once released; a fix is a lat
   delete only what lies before the cut, move the anchor, and write `usage.retention` and
   `audit.retention` in the log they touch. No runtime role holds `DELETE` on an append-only table, so for
   them the setting changes nothing; `UPDATE` and `TRUNCATE` stay refused for everybody. `grep -rn
-  pandokos.retention internal/store/migrations/sql/` finds this migration only.
+  pandokos.retention internal/kernel/store/migrations/sql/` finds this migration only.
 - **The rollup.** `usage_rollup` and `usage_rollup_state`, tenant-scoped with forced row-level security
   and the canonical policy. The worker may read, insert, update and delete the rollup and read, insert
   (`tenant_id`, `watermark`) and update (`watermark`, `updated_at`) its state; the admin role reads both.
@@ -903,7 +903,7 @@ migration.
 - **One mechanism for the append-only tables.** `append_only` admits a `DELETE` under
   `pandokos.retention = on` (0015) and now an `UPDATE` under `pandokos.erasure = on`; the guard on a
   started price version lets a version go under `pandokos.retention`. Only functions of migrations
-  0015 and 0016 set the two settings (`grep -rn pandokos.erasure internal/store/migrations/sql/` finds
+  0015 and 0016 set the two settings (`grep -rn pandokos.erasure internal/kernel/store/migrations/sql/` finds
   0016 only); no runtime role holds `UPDATE` or `DELETE` on an append-only table. `TRUNCATE` stays
   refused for everybody.
 

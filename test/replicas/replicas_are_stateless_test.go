@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/session"
+	"github.com/pandokos/pandokos/internal/kernel/session"
 	"github.com/pandokos/pandokos/test/apitest"
 	"github.com/pandokos/pandokos/test/fakeprovider"
 	"github.com/pandokos/pandokos/test/testutil"

@@ -20,11 +20,11 @@ import (
 	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/pandokos/pandokos/internal/authz"
 	"github.com/pandokos/pandokos/internal/buildinfo"
 	"github.com/pandokos/pandokos/internal/family"
+	"github.com/pandokos/pandokos/internal/kernel/authz"
+	"github.com/pandokos/pandokos/internal/kernel/secret"
 	"github.com/pandokos/pandokos/internal/pricing"
-	"github.com/pandokos/pandokos/internal/secret"
 	"github.com/pandokos/pandokos/internal/usage"
 )
 

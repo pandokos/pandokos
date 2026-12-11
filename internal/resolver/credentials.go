@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/pandokos/pandokos/internal/authz"
 	"github.com/pandokos/pandokos/internal/gateway"
+	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/credentials"
 )
 

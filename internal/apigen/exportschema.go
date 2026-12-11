@@ -16,7 +16,7 @@ type exportKind struct {
 	Items           bool
 }
 
-// exportKinds is the table of internal/tenantexport.Kinds, with the operation that reads each
+// exportKinds is the table of internal/kernel/tenantexport.Kinds, with the operation that reads each
 // kind. "settings" is not here: it is an object of the four settings reads (exportSettings).
 var exportKinds = []exportKind{
 	{"service_account", "listServiceAccounts", true},

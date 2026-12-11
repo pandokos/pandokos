@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/secret"
+	"github.com/pandokos/pandokos/internal/kernel/secret"
 	"github.com/pandokos/pandokos/test/testutil"
 )
 

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/tenant"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 )
 
 // ruleLoader is the fake loader of T-623: it counts its calls per tenant, takes time on the fake

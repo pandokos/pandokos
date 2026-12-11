@@ -5,9 +5,9 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/audit"
-	"github.com/pandokos/pandokos/internal/store"
-	"github.com/pandokos/pandokos/internal/store/queries"
+	"github.com/pandokos/pandokos/internal/kernel/audit"
+	"github.com/pandokos/pandokos/internal/kernel/store"
+	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 )
 
 // Refresher downloads the price dataset on a schedule and imports it (D-16). The first run is

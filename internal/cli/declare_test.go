@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pandokos/pandokos/internal/adminapi"
+	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 )
 
 // TestApplySecretsOut is T-1125: apply --secrets-out DIR is the only way apply creates an event

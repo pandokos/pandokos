@@ -6,8 +6,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/pandokos/pandokos/internal/family"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/pricing"
-	"github.com/pandokos/pandokos/internal/tenant"
 )
 
 // Outcome is how a request ended, as stored in the ledger.

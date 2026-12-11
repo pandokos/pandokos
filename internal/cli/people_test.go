@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pandokos/pandokos/internal/adminapi"
-	"github.com/pandokos/pandokos/internal/authz"
+	"github.com/pandokos/pandokos/internal/kernel/adminapi"
+	"github.com/pandokos/pandokos/internal/kernel/authz"
 )
 
 const (

@@ -11,16 +11,16 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/account"
-	"github.com/pandokos/pandokos/internal/admin"
 	"github.com/pandokos/pandokos/internal/config"
-	"github.com/pandokos/pandokos/internal/egress"
-	"github.com/pandokos/pandokos/internal/idem"
-	"github.com/pandokos/pandokos/internal/jwks"
-	"github.com/pandokos/pandokos/internal/oidc"
-	"github.com/pandokos/pandokos/internal/password"
-	"github.com/pandokos/pandokos/internal/session"
-	"github.com/pandokos/pandokos/internal/store"
+	"github.com/pandokos/pandokos/internal/kernel/account"
+	"github.com/pandokos/pandokos/internal/kernel/admin"
+	"github.com/pandokos/pandokos/internal/kernel/egress"
+	"github.com/pandokos/pandokos/internal/kernel/idem"
+	"github.com/pandokos/pandokos/internal/kernel/jwks"
+	"github.com/pandokos/pandokos/internal/kernel/oidc"
+	"github.com/pandokos/pandokos/internal/kernel/password"
+	"github.com/pandokos/pandokos/internal/kernel/session"
+	"github.com/pandokos/pandokos/internal/kernel/store"
 )
 
 // people are the services of sprint 4.2 that the administration listener serves: sessions, local

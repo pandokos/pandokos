@@ -15,7 +15,7 @@ import (
 
 	libvalkey "github.com/valkey-io/valkey-go"
 
-	"github.com/pandokos/pandokos/internal/secret"
+	"github.com/pandokos/pandokos/internal/kernel/secret"
 )
 
 // Options configure a Client.
@@ -87,7 +87,7 @@ func (c *Client) clientOption() libvalkey.ClientOption {
 	}
 	// The library dials with its own dialer, configured here. This package builds none of its own: the
 	// counter store is an internal service on a private address, not outbound HTTP, so it is not the
-	// business of internal/egress, and the check that keeps dialers out of the other packages stays as it is.
+	// business of internal/kernel/egress, and the check that keeps dialers out of the other packages stays as it is.
 	opt.Dialer.Timeout, opt.Dialer.KeepAlive = o.ConnectTimeout, 15*time.Second
 	return opt
 }

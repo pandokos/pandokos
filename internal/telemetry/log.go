@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/secret"
+	"github.com/pandokos/pandokos/internal/kernel/secret"
 )
 
 var sensitiveKeys = map[string]bool{

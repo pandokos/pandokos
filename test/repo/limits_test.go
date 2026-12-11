@@ -41,10 +41,10 @@ func TestLimitsImports(t *testing.T) {
 			t.Fatalf("%d files in internal/limits", len(files))
 		}
 		allowed := map[string]bool{
-			modulePath + "/internal/tenant":        true,
-			modulePath + "/internal/pricing":       true,
-			modulePath + "/internal/store":         true,
-			modulePath + "/internal/store/queries": true,
+			modulePath + "/internal/kernel/tenant":        true,
+			modulePath + "/internal/pricing":              true,
+			modulePath + "/internal/kernel/store":         true,
+			modulePath + "/internal/kernel/store/queries": true,
 		}
 		for _, rel := range files {
 			paths, _, _ := importsAndNames(t, rel)
@@ -220,7 +220,7 @@ func TestLimitsGuideQuotas(t *testing.T) {
 }
 
 // TestLimitsBoundaries is T-R43 (sprint 5.2): internal/limits does not import internal/ledger or
-// internal/admin; only cmd/pandokos (and tests) give the reader the worker pool; internal/admin names
+// internal/kernel/admin; only cmd/pandokos (and tests) give the reader the worker pool; internal/kernel/admin names
 // neither limits.Memory nor limits.Reconciler.
 func TestLimitsBoundaries(t *testing.T) {
 	t.Run("internal/limits does not import the ledger or the administration API", func(t *testing.T) {
@@ -231,7 +231,7 @@ func TestLimitsBoundaries(t *testing.T) {
 		for _, rel := range files {
 			paths, _, _ := importsAndNames(t, rel)
 			for _, p := range paths {
-				if p == modulePath+"/internal/ledger" || p == modulePath+"/internal/admin" || p == modulePath+"/internal/gateway" {
+				if p == modulePath+"/internal/ledger" || p == modulePath+"/internal/kernel/admin" || p == modulePath+"/internal/gateway" {
 					t.Errorf("%s imports %s", rel, p)
 				}
 			}
@@ -327,10 +327,10 @@ func TestLimitsBoundaries(t *testing.T) {
 		}
 	})
 
-	t.Run("internal/admin names neither limits.Memory nor limits.Reconciler", func(t *testing.T) {
-		files := nonTestGoFiles(t, []string{"internal/admin"})
+	t.Run("internal/kernel/admin names neither limits.Memory nor limits.Reconciler", func(t *testing.T) {
+		files := nonTestGoFiles(t, []string{"internal/kernel/admin"})
 		if len(files) < 10 {
-			t.Fatalf("%d files in internal/admin", len(files))
+			t.Fatalf("%d files in internal/kernel/admin", len(files))
 		}
 		banned := map[string]bool{"Memory": true, "NewMemory": true, "MemoryOptions": true, "Reconciler": true, "NewReconciler": true, "ReconcilerOptions": true}
 		for _, rel := range files {
@@ -390,7 +390,7 @@ func TestLimitsReference(t *testing.T) {
 // same in the gateway, the schema check of migration 0011 and the specification.
 func TestLimitStateConstants(t *testing.T) {
 	states := []string{string(gateway.LimitStateNotEvaluated), string(gateway.LimitStateUnlimited), string(gateway.LimitStateLimited), string(gateway.LimitStateUnverified)}
-	migration := read(t, "internal/store/migrations/sql/0011_limit_integrity.sql")
+	migration := read(t, "internal/kernel/store/migrations/sql/0011_limit_integrity.sql")
 	spec := read(t, "api/openapi/admin.v1.yaml")
 	check := regexp.MustCompile(`(?s)usage_record_limit_state_valid\s+CHECK \(limit_state IS NULL OR limit_state IN \(([^)]*)\)`).FindStringSubmatch(migration)
 	if check == nil {
@@ -423,7 +423,7 @@ func TestResolverImports(t *testing.T) {
 	for _, rel := range files {
 		paths, _, _ := importsAndNames(t, rel)
 		for _, p := range paths {
-			if p == modulePath+"/internal/admin" || p == modulePath+"/internal/adminapi" {
+			if p == modulePath+"/internal/kernel/admin" || p == modulePath+"/internal/kernel/adminapi" {
 				t.Errorf("%s imports %s", rel, p)
 			}
 		}

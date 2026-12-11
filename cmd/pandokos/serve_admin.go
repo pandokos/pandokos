@@ -4,13 +4,13 @@ import (
 	"context"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/admin"
-	"github.com/pandokos/pandokos/internal/authn"
+	"github.com/pandokos/pandokos/internal/kernel/admin"
+	"github.com/pandokos/pandokos/internal/kernel/authn"
+	"github.com/pandokos/pandokos/internal/kernel/vault"
 	"github.com/pandokos/pandokos/internal/limits"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/credentials"
 	"github.com/pandokos/pandokos/internal/pricing/genaiprices"
 	"github.com/pandokos/pandokos/internal/telemetry"
-	"github.com/pandokos/pandokos/internal/vault"
 )
 
 // adminParts are the components of the administration role: its authenticator, the services of sign-in, and

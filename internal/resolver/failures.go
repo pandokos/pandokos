@@ -6,10 +6,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/audit"
 	"github.com/pandokos/pandokos/internal/gateway"
-	"github.com/pandokos/pandokos/internal/store"
-	"github.com/pandokos/pandokos/internal/tenant"
+	"github.com/pandokos/pandokos/internal/kernel/audit"
+	"github.com/pandokos/pandokos/internal/kernel/store"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 )
 
 const (

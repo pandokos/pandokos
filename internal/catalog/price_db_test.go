@@ -7,9 +7,9 @@ import (
 
 	"github.com/pandokos/pandokos/internal/catalog"
 	"github.com/pandokos/pandokos/internal/family"
+	"github.com/pandokos/pandokos/internal/kernel/store"
+	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/pricing"
-	"github.com/pandokos/pandokos/internal/store"
-	"github.com/pandokos/pandokos/internal/store/queries"
 )
 
 // TestPriceAtDB is T-395 (exit condition 2): a cost computed for a past instant uses the version

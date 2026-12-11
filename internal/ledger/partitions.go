@@ -8,8 +8,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/store"
-	"github.com/pandokos/pandokos/internal/store/queries"
+	"github.com/pandokos/pandokos/internal/kernel/store"
+	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 )
 
 const (

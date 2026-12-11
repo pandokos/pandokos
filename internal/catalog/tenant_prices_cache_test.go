@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/pricing"
-	"github.com/pandokos/pandokos/internal/tenant"
 )
 
 // priceLoader is a loader whose access carries a currency and prices per tenant, which a test changes

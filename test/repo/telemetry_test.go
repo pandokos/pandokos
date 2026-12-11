@@ -51,8 +51,8 @@ func TestMetricsImports(t *testing.T) {
 	}
 
 	for _, imp := range imports["internal/telemetry"] {
-		if strings.HasPrefix(imp, productModule) && imp != productModule+"internal/secret" {
-			t.Errorf("internal/telemetry imports %s: only internal/secret", imp)
+		if strings.HasPrefix(imp, productModule) && imp != productModule+"internal/kernel/secret" {
+			t.Errorf("internal/telemetry imports %s: only internal/kernel/secret", imp)
 		}
 	}
 

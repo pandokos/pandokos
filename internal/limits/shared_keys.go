@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/pandokos/pandokos/internal/tenant"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 )
 
 // keyspace names the keys of the shared store (sprint 8.1, section 5.3). P is the prefix, already carrying the

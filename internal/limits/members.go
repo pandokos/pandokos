@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/tenant"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 )
 
 // MinSafe returns the earliest safe point of the other live members, from the last heartbeat (sprint 8.1,

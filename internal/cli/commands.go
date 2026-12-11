@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/adminapi"
+	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 )
 
 // multi is a repeatable string flag.

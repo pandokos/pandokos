@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/egress"
-	"github.com/pandokos/pandokos/internal/vault"
-	"github.com/pandokos/pandokos/internal/vault/transittest"
+	"github.com/pandokos/pandokos/internal/kernel/egress"
+	"github.com/pandokos/pandokos/internal/kernel/vault"
+	"github.com/pandokos/pandokos/internal/kernel/vault/transittest"
 )
 
 // TransitSetup describes what Transit makes in the double. An empty value takes the default.

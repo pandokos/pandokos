@@ -58,7 +58,7 @@ func productFiles(t *testing.T) map[string][]string {
 	return files
 }
 
-// TestArgon2InOnePlace is T-R53: Argon2id lives in internal/password and nowhere else, and the
+// TestArgon2InOnePlace is T-R53: Argon2id lives in internal/kernel/password and nowhere else, and the
 // linter says the same. (The count of direct requirements is TestDependencies.)
 func TestArgon2InOnePlace(t *testing.T) {
 	const crypto = "golang.org/x/crypto"
@@ -68,8 +68,8 @@ func TestArgon2InOnePlace(t *testing.T) {
 			if p != crypto && !strings.HasPrefix(p, crypto+"/") {
 				continue
 			}
-			if !strings.HasPrefix(rel, "internal/password/") {
-				t.Errorf("%s imports %s: only internal/password may", rel, p)
+			if !strings.HasPrefix(rel, "internal/kernel/password/") {
+				t.Errorf("%s imports %s: only internal/kernel/password may", rel, p)
 				continue
 			}
 			if p != crypto+"/argon2" {
@@ -79,9 +79,9 @@ func TestArgon2InOnePlace(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Error("internal/password does not import golang.org/x/crypto/argon2")
+		t.Error("internal/kernel/password does not import golang.org/x/crypto/argon2")
 	}
-	// Test files of other packages do not use it either: hashes are made through internal/password.
+	// Test files of other packages do not use it either: hashes are made through internal/kernel/password.
 	err := filepath.WalkDir(root(t), func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -95,7 +95,7 @@ func TestArgon2InOnePlace(t *testing.T) {
 			}
 			return nil
 		}
-		if !strings.HasSuffix(rel, "_test.go") || strings.HasPrefix(rel, "internal/password/") {
+		if !strings.HasSuffix(rel, "_test.go") || strings.HasPrefix(rel, "internal/kernel/password/") {
 			return nil
 		}
 		f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.ImportsOnly)
@@ -113,8 +113,8 @@ func TestArgon2InOnePlace(t *testing.T) {
 		t.Fatal(err)
 	}
 	lint := read(t, ".golangci.yml")
-	if !strings.Contains(lint, "argon2-only-in-password") || !strings.Contains(lint, crypto) || !strings.Contains(lint, "internal/password") {
-		t.Error(".golangci.yml does not carry the depguard rule argon2-only-in-password for golang.org/x/crypto and internal/password")
+	if !strings.Contains(lint, "argon2-only-in-password") || !strings.Contains(lint, crypto) || !strings.Contains(lint, "internal/kernel/password") {
+		t.Error(".golangci.yml does not carry the depguard rule argon2-only-in-password for golang.org/x/crypto and internal/kernel/password")
 	}
 	gomod := read(t, "go.mod")
 	if n := strings.Count(gomod, crypto+" "); n != 1 || regexp.MustCompile(`(?m)^\s*`+regexp.QuoteMeta(crypto)+` v\S+ // indirect`).MatchString(gomod) {
@@ -123,18 +123,18 @@ func TestArgon2InOnePlace(t *testing.T) {
 }
 
 // TestPeopleImports is T-R54: the import rules of section 5.16. The five packages of the people are
-// imported by internal/admin and cmd/pandokos (and by each other as their signatures show, and by
+// imported by internal/kernel/admin and cmd/pandokos (and by each other as their signatures show, and by
 // the test support packages), never by the planes of the gateway.
 func TestPeopleImports(t *testing.T) {
 	const mod = modulePath + "/internal/"
 	allowed := map[string][]string{
-		"password": {"internal/admin", "internal/account", "cmd/pandokos"},
-		"session":  {"internal/admin", "cmd/pandokos"},
-		"account":  {"internal/admin", "internal/session", "cmd/pandokos"},
-		"oidc":     {"internal/admin", "cmd/pandokos"},
-		"idem":     {"internal/admin", "internal/audit", "cmd/pandokos"},
+		"password": {"internal/kernel/admin", "internal/kernel/account", "cmd/pandokos"},
+		"session":  {"internal/kernel/admin", "cmd/pandokos"},
+		"account":  {"internal/kernel/admin", "internal/kernel/session", "cmd/pandokos"},
+		"oidc":     {"internal/kernel/admin", "cmd/pandokos"},
+		"idem":     {"internal/kernel/admin", "internal/kernel/audit", "cmd/pandokos"},
 	}
-	forbidden := []string{"internal/gateway", "internal/resolver", "internal/family", "internal/authn", "internal/jwks", "internal/limits", "internal/ledger", "internal/vault", "internal/cli"}
+	forbidden := []string{"internal/gateway", "internal/resolver", "internal/family", "internal/kernel/authn", "internal/kernel/jwks", "internal/limits", "internal/ledger", "internal/kernel/vault", "internal/cli"}
 	used := map[string]bool{}
 	for rel, imports := range productFiles(t) {
 		dir := filepath.ToSlash(filepath.Dir(rel))
@@ -168,14 +168,14 @@ func TestPeopleImports(t *testing.T) {
 			t.Errorf("nothing imports internal/%s", name)
 		}
 	}
-	// go-jose stays where it is: the relying party verifies through internal/authn and imports none.
+	// go-jose stays where it is: the relying party verifies through internal/kernel/authn and imports none.
 	for rel, imports := range productFiles(t) {
-		if !strings.HasPrefix(rel, "internal/oidc/") {
+		if !strings.HasPrefix(rel, "internal/kernel/oidc/") {
 			continue
 		}
 		for _, p := range imports {
 			if strings.HasPrefix(p, "github.com/go-jose/") {
-				t.Errorf("%s imports %s: internal/oidc verifies the ID token through internal/authn", rel, p)
+				t.Errorf("%s imports %s: internal/kernel/oidc verifies the ID token through internal/kernel/authn", rel, p)
 			}
 		}
 	}
@@ -184,7 +184,7 @@ func TestPeopleImports(t *testing.T) {
 // TestGatewayReadsNoCookie is T-R55: no file of the gateway plane names a cookie.
 func TestGatewayReadsNoCookie(t *testing.T) {
 	re := regexp.MustCompile(`\bCookie\b|\bSetCookie\b|Set-Cookie|\bCookies\b|\bAddCookie\b`)
-	files := nonTestGoFiles(t, []string{"internal/gateway", "internal/resolver", "internal/family", "internal/authn"})
+	files := nonTestGoFiles(t, []string{"internal/gateway", "internal/resolver", "internal/family", "internal/kernel/authn"})
 	if len(files) < 30 {
 		t.Fatalf("%d files of the gateway plane", len(files))
 	}
@@ -310,7 +310,7 @@ func TestNoPeopleInTelemetry(t *testing.T) {
 		if !strings.HasPrefix(rel, "internal/") && !strings.HasPrefix(rel, "cmd/") {
 			continue
 		}
-		if strings.HasPrefix(rel, "internal/adminapi/") || strings.HasPrefix(rel, "internal/config/") || strings.HasPrefix(rel, "internal/cli/") {
+		if strings.HasPrefix(rel, "internal/kernel/adminapi/") || strings.HasPrefix(rel, "internal/config/") || strings.HasPrefix(rel, "internal/cli/") {
 			continue
 		}
 		fset := token.NewFileSet()
@@ -353,9 +353,9 @@ func TestNoPeopleInTelemetry(t *testing.T) {
 		t.Errorf("only %d log calls and span attributes were examined", n)
 	}
 	// The admin request line names a user only on the platform: the line is written in one place.
-	src := read(t, "internal/admin/admin.go")
+	src := read(t, "internal/kernel/admin/admin.go")
 	if !strings.Contains(src, `"admin request"`) {
-		t.Error("the admin request line is not in internal/admin/admin.go")
+		t.Error("the admin request line is not in internal/kernel/admin/admin.go")
 	}
 	keys := regexp.MustCompile(`"principal_id"`).FindAllString(src, -1)
 	sort.Strings(keys)
@@ -369,7 +369,7 @@ func TestNoPeopleInTelemetry(t *testing.T) {
 		t.Errorf("the admin request line says support: true %d times, want once, for a principal with a support action", n)
 	}
 	for _, key := range []string{"roles", "permissions", "support_action_id", "action_id", "support_action", "role_name", "custom_role", "tenant_name", "tenant_id", "tenant"} {
-		for _, file := range goFiles(t, "internal/admin", "internal/audit") {
+		for _, file := range goFiles(t, "internal/kernel/admin", "internal/kernel/audit") {
 			b, err := os.ReadFile(file)
 			if err != nil {
 				t.Fatal(err)

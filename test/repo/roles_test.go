@@ -13,9 +13,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pandokos/pandokos/internal/adminapi"
-	"github.com/pandokos/pandokos/internal/authz"
 	"github.com/pandokos/pandokos/internal/config"
+	"github.com/pandokos/pandokos/internal/kernel/adminapi"
+	"github.com/pandokos/pandokos/internal/kernel/authz"
 )
 
 const (
@@ -108,7 +108,7 @@ func TestPermissionReferenceIsGenerated(t *testing.T) {
 // TestBuiltinNamesInMigration is T-R60: the names that migration 0014 refuses for a custom role
 // are exactly the names of the built-in roles, and the two prefixes are there.
 func TestBuiltinNamesInMigration(t *testing.T) {
-	sql := read(t, "internal/store/migrations/sql/0014_roles_support.sql")
+	sql := read(t, "internal/kernel/store/migrations/sql/0014_roles_support.sql")
 	m := regexp.MustCompile(`(?s)tenant_role_name_not_builtin CHECK \(\s*name NOT IN \((.*?)\)`).FindStringSubmatch(sql)
 	if m == nil {
 		t.Fatal("migration 0014 has no constraint tenant_role_name_not_builtin of the form name NOT IN (...)")
@@ -131,10 +131,10 @@ func TestBuiltinNamesInMigration(t *testing.T) {
 	}
 }
 
-// roleConstants returns the names of the constants of internal/authz that name a built-in role.
+// roleConstants returns the names of the constants of internal/kernel/authz that name a built-in role.
 func roleConstants(t *testing.T) map[string]string {
 	t.Helper()
-	f, err := parser.ParseFile(token.NewFileSet(), filepath.Join(root(t), "internal/authz/roles.go"), nil, 0)
+	f, err := parser.ParseFile(token.NewFileSet(), filepath.Join(root(t), "internal/kernel/authz/roles.go"), nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,12 +156,12 @@ func roleConstants(t *testing.T) map[string]string {
 		}
 	}
 	if len(out) < 10 {
-		t.Fatalf("%d role constants found in internal/authz/roles.go, want the ten", len(out))
+		t.Fatalf("%d role constants found in internal/kernel/authz/roles.go, want the ten", len(out))
 	}
 	return out
 }
 
-// TestNoDecisionByRoleName is T-R61: outside internal/authz a role constant is named only where an
+// TestNoDecisionByRoleName is T-R61: outside internal/kernel/authz a role constant is named only where an
 // identity is born with a fixed role, and nothing compares a role name to decide.
 func TestNoDecisionByRoleName(t *testing.T) {
 	consts := roleConstants(t)
@@ -171,17 +171,17 @@ func TestNoDecisionByRoleName(t *testing.T) {
 	}
 	// The places of section 5.11.
 	allowed := map[string]map[string]bool{
-		"internal/admin/tenants.go":       {"RoleOwner": true},
-		"internal/admin/bootstrap.go":     {"RolePlatformAdmin": true},
-		"internal/account/host.go":        {"RolePlatformAdmin": true},
-		"internal/admin/platform_keys.go": {"RolePlatformAdmin": true},
+		"internal/kernel/admin/tenants.go":       {"RoleOwner": true},
+		"internal/kernel/admin/bootstrap.go":     {"RolePlatformAdmin": true},
+		"internal/kernel/account/host.go":        {"RolePlatformAdmin": true},
+		"internal/kernel/admin/platform_keys.go": {"RolePlatformAdmin": true},
 	}
 	fset := token.NewFileSet()
 	seen := 0
 	for _, file := range goFiles(t, "internal", "cmd") {
 		rel, _ := filepath.Rel(root(t), file)
 		rel = filepath.ToSlash(rel)
-		if strings.HasPrefix(rel, "internal/authz/") || strings.HasPrefix(rel, "internal/adminapi/") || strings.HasPrefix(rel, "internal/store/queries/") {
+		if strings.HasPrefix(rel, "internal/kernel/authz/") || strings.HasPrefix(rel, "internal/kernel/adminapi/") || strings.HasPrefix(rel, "internal/kernel/store/queries/") {
 			continue
 		}
 		f, err := parser.ParseFile(fset, file, nil, 0)
@@ -242,7 +242,7 @@ func TestNoDecisionByRoleName(t *testing.T) {
 		t.Fatalf("%d files read", seen)
 	}
 	// The one legitimate use of a role in the configuration is whether a person can hold it.
-	if !strings.Contains(read(t, "internal/authz/roles.go"), "Members") {
+	if !strings.Contains(read(t, "internal/kernel/authz/roles.go"), "Members") {
 		t.Error("authz.Role has no Members: whether a person can hold a role is a property of the role")
 	}
 }
@@ -255,7 +255,7 @@ func TestPlatformReadsNoTenantUsage(t *testing.T) {
 	stmts := usageStatements(t)
 	fset := token.NewFileSet()
 	body := map[string]*ast.FuncDecl{}
-	for _, file := range goFiles(t, "internal/admin") {
+	for _, file := range goFiles(t, "internal/kernel/admin") {
 		f, err := parser.ParseFile(fset, file, nil, 0)
 		if err != nil {
 			t.Fatal(err)
@@ -323,7 +323,7 @@ func TestPlatformReadsNoTenantUsage(t *testing.T) {
 	// The hook that gives a platform principal a tenant is not a handler, and no statement of the
 	// support action's own files names a usage table either.
 	for _, sql := range []string{"roles.sql", "support.sql"} {
-		text := read(t, "internal/store/queries/sql/"+sql)
+		text := read(t, "internal/kernel/store/queries/sql/"+sql)
 		for _, tbl := range usageTables {
 			if strings.Contains(text, tbl) {
 				t.Errorf("%s names %s", sql, tbl)

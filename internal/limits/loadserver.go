@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/tenant"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 )
 
 // BlockingPopper is what LoadServer needs of the counter store's connection beyond Scripter: a pop that waits.

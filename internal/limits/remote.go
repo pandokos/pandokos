@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/tenant"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 )
 
 // The errors of a load that goes through the counter store to a worker (sprint 8.2, section 5.6). The resolver

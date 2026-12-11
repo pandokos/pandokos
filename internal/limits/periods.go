@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/pricing"
-	"github.com/pandokos/pandokos/internal/tenant"
 )
 
 // Piece is the ledger aggregate of [From, To).

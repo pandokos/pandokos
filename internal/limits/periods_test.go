@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/pricing"
-	"github.com/pandokos/pandokos/internal/tenant"
 )
 
 // utcCal is nil until the calendar exists: a test of the periods then fails on its own assertions.

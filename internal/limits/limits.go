@@ -8,8 +8,8 @@ import (
 	"errors"
 	"time"
 
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/pricing"
-	"github.com/pandokos/pandokos/internal/tenant"
 )
 
 // Metric is what a limit counts.

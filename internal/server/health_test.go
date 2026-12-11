@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/config"
-	"github.com/pandokos/pandokos/internal/secret"
+	"github.com/pandokos/pandokos/internal/kernel/secret"
 	"github.com/pandokos/pandokos/test/fakeprovider"
 	"github.com/pandokos/pandokos/test/testutil"
 )

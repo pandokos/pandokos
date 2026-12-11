@@ -13,9 +13,9 @@ import (
 
 	"github.com/pandokos/pandokos/internal/buildinfo"
 	"github.com/pandokos/pandokos/internal/config"
-	"github.com/pandokos/pandokos/internal/store"
-	"github.com/pandokos/pandokos/internal/store/migrate"
-	"github.com/pandokos/pandokos/internal/store/migrations"
+	"github.com/pandokos/pandokos/internal/kernel/store"
+	"github.com/pandokos/pandokos/internal/kernel/store/migrate"
+	"github.com/pandokos/pandokos/internal/kernel/store/migrations"
 	"github.com/pandokos/pandokos/internal/telemetry"
 )
 

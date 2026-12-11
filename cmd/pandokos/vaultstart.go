@@ -9,10 +9,10 @@ import (
 
 	"github.com/pandokos/pandokos/internal/buildinfo"
 	"github.com/pandokos/pandokos/internal/config"
-	"github.com/pandokos/pandokos/internal/egress"
-	"github.com/pandokos/pandokos/internal/store"
+	"github.com/pandokos/pandokos/internal/kernel/egress"
+	"github.com/pandokos/pandokos/internal/kernel/store"
+	"github.com/pandokos/pandokos/internal/kernel/vault"
 	"github.com/pandokos/pandokos/internal/telemetry"
-	"github.com/pandokos/pandokos/internal/vault"
 )
 
 // startVaultOptions are what the start sequence of the vault (section 5.10 of sprint 12.1) needs.

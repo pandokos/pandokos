@@ -12,8 +12,8 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/pandokos/pandokos/internal/authz"
-	"github.com/pandokos/pandokos/internal/secret"
+	"github.com/pandokos/pandokos/internal/kernel/authz"
+	"github.com/pandokos/pandokos/internal/kernel/secret"
 )
 
 // Auth configures sign-in of people on the administration listener (sprint 4.2): local accounts,
@@ -302,8 +302,8 @@ func ruleRoleAllowed(r mappingRule) bool {
 }
 
 // mappingRule is the part of a group rule that the configuration checks: its scope and role. The
-// package of the identity provider parses the same syntax for the sign-in (internal/oidc), but only
-// internal/admin and cmd/pandokos may import it, so the check is made here on its own.
+// package of the identity provider parses the same syntax for the sign-in (internal/kernel/oidc), but only
+// internal/kernel/admin and cmd/pandokos may import it, so the check is made here on its own.
 type mappingRule struct {
 	platform bool
 	role     string

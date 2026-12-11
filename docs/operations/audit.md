@@ -55,7 +55,7 @@ chain get consecutive numbers in commit order, and a row that is not inserted le
   the actor type, ID and name, the key ID, the action, the resource type and ID, the outcome, the request
   ID, the reason, the support action ID, and the SHA-256 digest of the detail in a canonical form: every
   field is length-prefixed UTF-8, objects are sorted by key, numbers keep the text the database stores.
-  The same definition is written in SQL (`audit_row_hash`) and in Go (`internal/auditchain`) and the two
+  The same definition is written in SQL (`audit_row_hash`) and in Go (`internal/kernel/auditchain`) and the two
   are tested against each other; nothing else computes it.
 - **Hash of the detail, not its text.** The chain commits to the digest of the detail, which is what lets
   a reader verify a row whose detail it may not read (section 5).

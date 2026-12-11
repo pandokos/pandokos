@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/config"
-	"github.com/pandokos/pandokos/internal/secret"
+	"github.com/pandokos/pandokos/internal/kernel/secret"
 	"github.com/pandokos/pandokos/internal/valkey"
 	"github.com/pandokos/pandokos/test/testcert"
 )

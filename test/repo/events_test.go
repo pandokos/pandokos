@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/pandokos/pandokos/internal/config"
-	"github.com/pandokos/pandokos/internal/outbox"
+	"github.com/pandokos/pandokos/internal/kernel/outbox"
 	"github.com/pandokos/pandokos/internal/telemetry"
 )
 
@@ -57,7 +57,7 @@ func sameStrings(a, b []string) bool {
 }
 
 // TestEventsOffTheRequestPath is T-R81: the packages of the request path do not import
-// internal/outbox, and no statement of the product writes the log of events: the database does.
+// internal/kernel/outbox, and no statement of the product writes the log of events: the database does.
 func TestEventsOffTheRequestPath(t *testing.T) {
 	for _, dir := range []string{"internal/gateway", "internal/ledger", "internal/limits", "internal/resolver"} {
 		files := nonTestGoFiles(t, []string{dir})
@@ -67,14 +67,14 @@ func TestEventsOffTheRequestPath(t *testing.T) {
 		for _, rel := range files {
 			paths, _, _ := importsAndNames(t, rel)
 			for _, p := range paths {
-				if p == modulePath+"/internal/outbox" {
-					t.Errorf("%s imports internal/outbox: the request path never touches events", rel)
+				if p == modulePath+"/internal/kernel/outbox" {
+					t.Errorf("%s imports internal/kernel/outbox: the request path never touches events", rel)
 				}
 			}
 		}
 	}
 	write := regexp.MustCompile(`(?is)\b(insert\s+into|update|delete\s+from|truncate(\s+table)?)\s+(only\s+)?(pandokos\.)?(outbox_event|outbox_stream|platform_outbox_event|platform_outbox_stream)\b`)
-	sqlFiles, err := filepath.Glob(filepath.Join(root(t), "internal/store/queries/sql/*.sql"))
+	sqlFiles, err := filepath.Glob(filepath.Join(root(t), "internal/kernel/store/queries/sql/*.sql"))
 	if err != nil || len(sqlFiles) == 0 {
 		t.Fatalf("the statements of the product: %v", err)
 	}
@@ -86,10 +86,10 @@ func TestEventsOffTheRequestPath(t *testing.T) {
 	for _, dir := range []string{"cmd", "internal"} {
 		for _, f := range goFiles(t, dir) {
 			rel := relPath(t, f)
-			if strings.HasPrefix(rel, "internal/store/migrations/") || strings.HasPrefix(rel, "internal/store/queries/") {
+			if strings.HasPrefix(rel, "internal/kernel/store/migrations/") || strings.HasPrefix(rel, "internal/kernel/store/queries/") {
 				continue
 			}
-			if rel == "internal/tenantmove/inventory.go" {
+			if rel == "internal/kernel/tenantmove/inventory.go" {
 				continue // the one named exception (sprint 8.3, D-9): release removes the log of events of the moved tenant with its other rows; T-R119 holds that these statements are constants of this file
 			}
 			if m := write.FindString(read(t, rel)); m != "" {
@@ -98,7 +98,7 @@ func TestEventsOffTheRequestPath(t *testing.T) {
 		}
 	}
 	// Only migration 0017 creates the triggers and functions that write the logs.
-	for _, f := range sqlFilesIn(t, "internal/store/migrations/sql") {
+	for _, f := range sqlFilesIn(t, "internal/kernel/store/migrations/sql") {
 		base := filepath.Base(f)
 		if strings.HasPrefix(base, "0017_") {
 			continue
@@ -128,7 +128,7 @@ func TestEventReference(t *testing.T) {
 		t.Errorf("outbox.Types() is %v, want the three types of a tenant's log %v", got, tenantEventTypes)
 	}
 	// The table check of the destinations: the tenant types and no other.
-	migration := read(t, "internal/store/migrations/sql/0017_events.sql")
+	migration := read(t, "internal/kernel/store/migrations/sql/0017_events.sql")
 	check := regexp.MustCompile(`(?s)event_destination_event_types_valid CHECK \((.*?)\),\n\s+CONSTRAINT`).FindStringSubmatch(migration)
 	if check == nil {
 		t.Fatal("migration 0017 has no check event_destination_event_types_valid")
@@ -138,7 +138,7 @@ func TestEventReference(t *testing.T) {
 	}
 	// The embedded schemas: one file per type, named by the type without its prefix.
 	var files []string
-	entries, err := os.ReadDir(filepath.Join(root(t), "internal/outbox/schema"))
+	entries, err := os.ReadDir(filepath.Join(root(t), "internal/kernel/outbox/schema"))
 	if err != nil {
 		t.Fatalf("the schema directory: %v", err)
 	}
@@ -148,7 +148,7 @@ func TestEventReference(t *testing.T) {
 			continue
 		}
 		if !strings.HasSuffix(name, ".schema.json") {
-			t.Errorf("internal/outbox/schema/%s is not a schema file", name)
+			t.Errorf("internal/kernel/outbox/schema/%s is not a schema file", name)
 			continue
 		}
 		files = append(files, "io.pandokos."+strings.TrimSuffix(name, ".schema.json"))
@@ -168,8 +168,8 @@ func TestEventReference(t *testing.T) {
 		if got := read(t, "docs/reference/events/"+name); got != string(embedded) {
 			t.Errorf("docs/reference/events/%s differs from the embedded schema: make generate copies it", name)
 		}
-		if got := read(t, "internal/outbox/schema/"+name); got != string(embedded) {
-			t.Errorf("internal/outbox/schema/%s differs from outbox.Schema", name)
+		if got := read(t, "internal/kernel/outbox/schema/"+name); got != string(embedded) {
+			t.Errorf("internal/kernel/outbox/schema/%s differs from outbox.Schema", name)
 		}
 	}
 	// The reference lists every type.
@@ -193,12 +193,12 @@ func TestEventReference(t *testing.T) {
 	}
 }
 
-// TestOutboxEgress is T-R83: internal/outbox constructs no http.Transport, net.Dialer or tls.Config,
+// TestOutboxEgress is T-R83: internal/kernel/outbox constructs no http.Transport, net.Dialer or tls.Config,
 // and its client refuses redirects: every request goes through the egress guard.
 func TestOutboxEgress(t *testing.T) {
-	files := nonTestGoFiles(t, []string{"internal/outbox"})
+	files := nonTestGoFiles(t, []string{"internal/kernel/outbox"})
 	if len(files) == 0 {
-		t.Fatal("no file in internal/outbox")
+		t.Fatal("no file in internal/kernel/outbox")
 	}
 	fset := token.NewFileSet()
 	banned := map[string]bool{"http.Transport": true, "net.Dialer": true, "tls.Config": true, "http.DefaultTransport": true, "net.ListenConfig": true}
@@ -231,14 +231,14 @@ func TestOutboxEgress(t *testing.T) {
 		})
 	}
 	if !sawGuard {
-		t.Error("internal/outbox never returns http.ErrUseLastResponse: its client must refuse redirects")
+		t.Error("internal/kernel/outbox never returns http.ErrUseLastResponse: its client must refuse redirects")
 	}
 	text := ""
 	for _, rel := range files {
 		text += read(t, rel)
 	}
 	if !strings.Contains(text, "CheckRedirect") {
-		t.Error("internal/outbox sets no CheckRedirect on its client: a redirect would be followed")
+		t.Error("internal/kernel/outbox sets no CheckRedirect on its client: a redirect would be followed")
 	}
 }
 

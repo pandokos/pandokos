@@ -63,7 +63,7 @@ regexes = ['''`chacha20-poly1305` and for a derived key''']
 # test can prove it reaches the secret sink only (commit eae9526, already in history). Only that file and that constant.
 [[allowlists]]
 description = "Synthetic signing secret of the declarative fake"
-paths = ['''^internal/declare/fake_test\.go$''']
+paths = ['''^internal/kernel/declare/fake_test\.go$''']
 regexTarget = "line"
 regexes = ['''^const canarySigningSecret = "whsec_c3ludGhldGljLWNhbmFyeS1zaWduaW5nLXNlY3JldC0wMDAx="$''']
 

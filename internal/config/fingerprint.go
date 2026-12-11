@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/secret"
+	"github.com/pandokos/pandokos/internal/kernel/secret"
 )
 
 // Fingerprint returns, for every key of scope installation, 16 hexadecimal characters of the 64-bit

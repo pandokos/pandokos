@@ -4,7 +4,7 @@ import (
 	"flag"
 	"fmt"
 
-	"github.com/pandokos/pandokos/internal/adminapi"
+	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 )
 
 func init() { commands = append(commands, peopleCommands...) }

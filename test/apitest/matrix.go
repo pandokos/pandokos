@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pandokos/pandokos/internal/adminapi"
+	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/test/testutil"
 )
 
-// GoldenRole is one line of internal/authz/testdata/roles.golden.
+// GoldenRole is one line of internal/kernel/authz/testdata/roles.golden.
 type GoldenRole struct {
 	Name        string
 	Scope       string // "tenant" or "platform"

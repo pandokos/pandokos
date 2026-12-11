@@ -4,8 +4,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/pricing"
-	"github.com/pandokos/pandokos/internal/tenant"
 )
 
 // Rule is one row of limit_rule or platform_limit_rule.

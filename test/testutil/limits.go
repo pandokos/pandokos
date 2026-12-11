@@ -5,8 +5,8 @@ import (
 	"errors"
 	"sync"
 
-	"github.com/pandokos/pandokos/internal/authz"
 	"github.com/pandokos/pandokos/internal/gateway"
+	"github.com/pandokos/pandokos/internal/kernel/authz"
 )
 
 // LimitCall is one call of a StaticLimits or of one of its reservations.

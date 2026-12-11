@@ -9,12 +9,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/authz"
-	"github.com/pandokos/pandokos/internal/secret"
-	"github.com/pandokos/pandokos/internal/store"
-	"github.com/pandokos/pandokos/internal/store/queries"
-	"github.com/pandokos/pandokos/internal/tenant"
-	"github.com/pandokos/pandokos/internal/vault"
+	"github.com/pandokos/pandokos/internal/kernel/authz"
+	"github.com/pandokos/pandokos/internal/kernel/secret"
+	"github.com/pandokos/pandokos/internal/kernel/store"
+	"github.com/pandokos/pandokos/internal/kernel/store/queries"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/kernel/vault"
 )
 
 // The bound of the cache of opened credentials. A full map is emptied, as the principal cache of

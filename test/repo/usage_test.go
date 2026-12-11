@@ -13,10 +13,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pandokos/pandokos/internal/adminapi"
-	"github.com/pandokos/pandokos/internal/authz"
 	"github.com/pandokos/pandokos/internal/config"
 	"github.com/pandokos/pandokos/internal/gateway"
+	"github.com/pandokos/pandokos/internal/kernel/adminapi"
+	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/usage"
 )
 
@@ -125,10 +125,10 @@ func TestTelemetryImports(t *testing.T) {
 		}
 	}
 	t.Run("what usage imports", func(t *testing.T) {
-		only(t, "internal/usage", "internal/tenant", "internal/family", "internal/pricing")
+		only(t, "internal/usage", "internal/kernel/tenant", "internal/family", "internal/pricing")
 	})
 	t.Run("what ledger imports", func(t *testing.T) {
-		only(t, "internal/ledger", "internal/usage", "internal/store", "internal/store/queries", "internal/tenant")
+		only(t, "internal/ledger", "internal/usage", "internal/kernel/store", "internal/kernel/store/queries", "internal/kernel/tenant")
 	})
 	t.Run("who imports the ledger", func(t *testing.T) {
 		importers := 0
@@ -182,7 +182,7 @@ func tableRows(doc string) [][]string {
 
 // TestUsageAndTelemetryGuides is T-R29: the guides of sprint 3.2 name what the product defines.
 func TestUsageAndTelemetryGuides(t *testing.T) {
-	mig := read(t, "internal/store/migrations/sql/0006_usage_ledger.sql")
+	mig := read(t, "internal/kernel/store/migrations/sql/0006_usage_ledger.sql")
 
 	t.Run("usage.md", func(t *testing.T) {
 		doc := read(t, "docs/operations/usage.md")
@@ -389,7 +389,7 @@ func usageStatements(t *testing.T) map[string]bool {
 	t.Helper()
 	out := map[string]bool{}
 	fset := token.NewFileSet()
-	files, err := filepath.Glob(filepath.Join(root(t), "internal/store/queries/*.sql.go"))
+	files, err := filepath.Glob(filepath.Join(root(t), "internal/kernel/store/queries/*.sql.go"))
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no generated query files: %v", err)
 	}
@@ -440,7 +440,7 @@ var tenantOnly = map[string]bool{"WithTenant": true, "inTenant": true, "inTenant
 // TestUsageStaysWithTheTenant is T-R52: the statements that read usage_record, limit_event or a price
 // table of a tenant (found by their SQL) are called only inside WithTenant, inTenant or inTenantPath
 // (or in a function only called from those), never inside Platform or inPlatform; no handler of an
-// operation with a platform permission in internal/admin reaches one; and the gateway's request line
+// operation with a platform permission in internal/kernel/admin reaches one; and the gateway's request line
 // builds the fields of section 5.11 in one function only.
 func TestUsageStaysWithTheTenant(t *testing.T) {
 	stmts := usageStatements(t)
@@ -456,10 +456,10 @@ func TestUsageStaysWithTheTenant(t *testing.T) {
 		var sites []site
 		calledFrom := map[string][]bool{} // function name -> for each call of it, whether the call is inside a tenant literal
 		for _, file := range goFiles(t, "cmd", "internal") {
-			if p := filepath.ToSlash(file); strings.Contains(p, "internal/store/queries/") || strings.Contains(p, "internal/adminapi/") { // generated; the names of its methods are those of operations
+			if p := filepath.ToSlash(file); strings.Contains(p, "internal/kernel/store/queries/") || strings.Contains(p, "internal/kernel/adminapi/") { // generated; the names of its methods are those of operations
 				continue
 			}
-			if strings.Contains(filepath.ToSlash(file), "internal/tenantexport/") { // a client of the administration API: it calls operations by name (exportUsageRecords), no statement
+			if strings.Contains(filepath.ToSlash(file), "internal/kernel/tenantexport/") { // a client of the administration API: it calls operations by name (exportUsageRecords), no statement
 				continue
 			}
 			f, err := parser.ParseFile(fset, file, nil, 0)
@@ -543,7 +543,7 @@ func TestUsageStaysWithTheTenant(t *testing.T) {
 
 	t.Run("no handler of a platform operation reaches one", func(t *testing.T) {
 		body := map[string]*ast.FuncDecl{}
-		for _, file := range goFiles(t, "internal/admin") {
+		for _, file := range goFiles(t, "internal/kernel/admin") {
 			f, err := parser.ParseFile(fset, file, nil, 0)
 			if err != nil {
 				t.Fatal(err)

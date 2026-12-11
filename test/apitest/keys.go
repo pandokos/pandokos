@@ -5,8 +5,8 @@ import (
 	"crypto"
 	"sync"
 
-	"github.com/pandokos/pandokos/internal/authn"
-	"github.com/pandokos/pandokos/internal/jwks"
+	"github.com/pandokos/pandokos/internal/kernel/authn"
+	"github.com/pandokos/pandokos/internal/kernel/jwks"
 	"github.com/pandokos/pandokos/test/fakeidp"
 )
 

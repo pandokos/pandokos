@@ -7,13 +7,13 @@ import (
 
 	"github.com/pandokos/pandokos/internal/buildinfo"
 	"github.com/pandokos/pandokos/internal/catalog"
+	"github.com/pandokos/pandokos/internal/kernel/lifecycle"
+	"github.com/pandokos/pandokos/internal/kernel/outbox"
+	"github.com/pandokos/pandokos/internal/kernel/vault"
 	"github.com/pandokos/pandokos/internal/ledger"
-	"github.com/pandokos/pandokos/internal/lifecycle"
 	"github.com/pandokos/pandokos/internal/limits"
-	"github.com/pandokos/pandokos/internal/outbox"
 	"github.com/pandokos/pandokos/internal/reports"
 	"github.com/pandokos/pandokos/internal/valkey/limitsadapter"
-	"github.com/pandokos/pandokos/internal/vault"
 )
 
 // workerParts are the components of the worker role: the jobs that keep the installation's rows in order. A

@@ -12,7 +12,7 @@ import (
 // version, a new key, every touched tenant's credentials revoked with the script's reason; each tenant
 // enters a credential again and is served. Every tenant of a world is touched: a backup older than the
 // rotation holds no data key under a version that the case keeps. That the tenants whose data keys are
-// under a version that is kept are not touched is proved by TestLostKeyRecovery (internal/vault).
+// under a version that is kept are not touched is proved by TestLostKeyRecovery (internal/kernel/vault).
 func recoverAndServe(t *testing.T, r *Restored, lost []string, affected []string) {
 	t.Helper()
 	for _, version := range lost {
@@ -189,7 +189,7 @@ func TestKeyCasesService(t *testing.T) {
 // TestRecoveryAndDestinations is T-1142, F-1, written to observe first: without the change, what the
 // relay does with a destination after the recovery script is recorded; with it, the destination whose
 // signing secret was sealed under the lost version is disabled with its cursor kept (a destination under a
-// version that is kept is untouched: TestLostKeyRecovery of internal/vault proves that, no destination of a
+// version that is kept is untouched: TestLostKeyRecovery of internal/kernel/vault proves that, no destination of a
 // drill world has one), and after rotate-secret and enabling it the events kept by the retention
 // arrive signed with the new secret; the script run twice changes nothing more; a version that does
 // not exist changes nothing.

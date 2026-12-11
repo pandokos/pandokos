@@ -12,12 +12,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/authz"
-	"github.com/pandokos/pandokos/internal/store"
-	"github.com/pandokos/pandokos/internal/store/queries"
+	"github.com/pandokos/pandokos/internal/kernel/authz"
+	"github.com/pandokos/pandokos/internal/kernel/store"
+	"github.com/pandokos/pandokos/internal/kernel/store/queries"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/kernel/vault"
 	"github.com/pandokos/pandokos/internal/telemetry"
-	"github.com/pandokos/pandokos/internal/tenant"
-	"github.com/pandokos/pandokos/internal/vault"
 )
 
 // This file is in package credentials, not credentials_test: the Opener reads through the unexported

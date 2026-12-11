@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/secret"
-	"github.com/pandokos/pandokos/internal/store/queries"
+	"github.com/pandokos/pandokos/internal/kernel/secret"
+	"github.com/pandokos/pandokos/internal/kernel/store/queries"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/kernel/vault"
 	"github.com/pandokos/pandokos/internal/telemetry"
-	"github.com/pandokos/pandokos/internal/tenant"
-	"github.com/pandokos/pandokos/internal/vault"
 )
 
 // goldenWorld is an Opener over a fake source that holds the rows of the fixture.

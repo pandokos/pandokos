@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/tenant"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 )
 
 // stateView is the tenant's period state as the store holds it: its generation and epoch, its cut, the

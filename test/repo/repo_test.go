@@ -386,17 +386,17 @@ func TestStoreIsTheOnlyDatabaseAccess(t *testing.T) {
 			rel, _ := filepath.Rel(root(t), path)
 			rel = filepath.ToSlash(rel)
 			text := string(b)
-			// Sprint 8.3: internal/tenantmove copies a tenant's rows with COPY and runs as the transfer user, which the
+			// Sprint 8.3: internal/kernel/tenantmove copies a tenant's rows with COPY and runs as the transfer user, which the
 			// store cannot express; it is the one other package that imports the driver (T-R119 holds what it may run).
-			tenantMove := strings.HasPrefix(rel, "internal/tenantmove/")
-			if !strings.HasPrefix(rel, "internal/store/") && !tenantMove && strings.Contains(text, `"github.com/jackc/pgx`) {
-				t.Errorf("%s imports the database driver; only internal/store and internal/tenantmove may", rel)
+			tenantMove := strings.HasPrefix(rel, "internal/kernel/tenantmove/")
+			if !strings.HasPrefix(rel, "internal/kernel/store/") && !tenantMove && strings.Contains(text, `"github.com/jackc/pgx`) {
+				t.Errorf("%s imports the database driver; only internal/kernel/store and internal/kernel/tenantmove may", rel)
 			}
-			if !strings.HasSuffix(rel, "_test.go") && rel != "internal/store/tx.go" && !tenantMove &&
+			if !strings.HasSuffix(rel, "_test.go") && rel != "internal/kernel/store/tx.go" && !tenantMove &&
 				(strings.Contains(text, "app.tenant_id") || strings.Contains(text, "app.scope")) {
-				t.Errorf("%s names a tenant context setting; only internal/store/tx.go may", rel)
+				t.Errorf("%s names a tenant context setting; only internal/kernel/store/tx.go may", rel)
 			}
-			if rel == "internal/store/db.go" && exported.MatchString(text) {
+			if rel == "internal/kernel/store/db.go" && exported.MatchString(text) {
 				t.Errorf("%s exports a method that returns a pool, a connection or a transaction", rel)
 			}
 			return nil

@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/catalog"
-	"github.com/pandokos/pandokos/internal/store"
-	"github.com/pandokos/pandokos/internal/store/queries"
+	"github.com/pandokos/pandokos/internal/kernel/store"
+	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 )
 
 // TestStoredReportFitsTheColumn: the CHECK of price_import.report bounds the jsonb value, which is

@@ -8,19 +8,19 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/authz"
 	"github.com/pandokos/pandokos/internal/catalog"
+	"github.com/pandokos/pandokos/internal/kernel/authz"
+	"github.com/pandokos/pandokos/internal/kernel/store"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/pricing"
-	"github.com/pandokos/pandokos/internal/store"
 	"github.com/pandokos/pandokos/internal/telemetry"
-	"github.com/pandokos/pandokos/internal/tenant"
 	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/testutil"
 )
 
 // world is a database with two tenants and a catalogue made with SQL, and the principals of the
 // two tenants. The changes are made as the platform administrator would make them (rows of the
-// same tables, so that the same notifications are sent); the handlers are tested in internal/admin.
+// same tables, so that the same notifications are sent); the handlers are tested in internal/kernel/admin.
 type world struct {
 	*env
 	gateway *store.DB // the gateway role, through the view the test runs on

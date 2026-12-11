@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/store"
+	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/telemetry"
 	"github.com/pandokos/pandokos/internal/usage"
 	"github.com/pandokos/pandokos/test/dbtest"
@@ -13,7 +13,7 @@ import (
 )
 
 // TestCertificateBoundColumn is T-1348 (the ledger half; the record API and the export are read in
-// internal/admin): usage_record.certificate_bound is written and read with its three values, true and false for
+// internal/kernel/admin): usage_record.certificate_bound is written and read with its three values, true and false for
 // a request authenticated by a token and NULL for any other, and the table refuses a value on a row of another
 // principal kind.
 func TestCertificateBoundColumn(t *testing.T) {

@@ -11,34 +11,34 @@ modules:
 
 packages:
   kernel:
-    - internal/account
-    - internal/admin
-    - internal/adminapi
-    - internal/audit
-    - internal/auditchain
-    - internal/authn
-    - internal/authz
-    - internal/certbundle
-    - internal/declare
-    - internal/egress
-    - internal/idem
-    - internal/jwks
-    - internal/lifecycle
-    - internal/oidc
-    - internal/outbox
-    - internal/outbox/schema
-    - internal/password
-    - internal/secret
-    - internal/session
-    - internal/store
-    - internal/store/migrate
-    - internal/store/migrations
-    - internal/store/queries
-    - internal/tenant
-    - internal/tenantexport
-    - internal/tenantmove
-    - internal/vault
-    - internal/vault/transittest
+    - internal/kernel/account
+    - internal/kernel/admin
+    - internal/kernel/adminapi
+    - internal/kernel/audit
+    - internal/kernel/auditchain
+    - internal/kernel/authn
+    - internal/kernel/authz
+    - internal/kernel/internal/certbundle
+    - internal/kernel/declare
+    - internal/kernel/egress
+    - internal/kernel/idem
+    - internal/kernel/jwks
+    - internal/kernel/lifecycle
+    - internal/kernel/oidc
+    - internal/kernel/outbox
+    - internal/kernel/outbox/schema
+    - internal/kernel/password
+    - internal/kernel/secret
+    - internal/kernel/session
+    - internal/kernel/store
+    - internal/kernel/store/migrate
+    - internal/kernel/store/migrations
+    - internal/kernel/store/queries
+    - internal/kernel/tenant
+    - internal/kernel/tenantexport
+    - internal/kernel/tenantmove
+    - internal/kernel/vault
+    - internal/kernel/vault/transittest
   llm-gateway:
     - internal/catalog
     - internal/family
@@ -133,43 +133,43 @@ tables:
 
 # Packages owned by one side that still hold code of the other, and the sprint in which it leaves.
 mixed:
-  - package: internal/admin
+  - package: internal/kernel/admin
     until: "14.3"
     holds: the llm-gateway handlers (providers, endpoints, models, model access, prices, tenant price lists, limits, credentials, metadata keys, usage, reports)
-  - package: internal/authz
+  - package: internal/kernel/authz
     until: "14.3"
     holds: the llm-gateway permissions of the permission catalogue
-  - package: internal/declare
+  - package: internal/kernel/declare
     until: "14.3"
     holds: the llm-gateway kinds of the declarative export and apply
-  - package: internal/outbox/schema
+  - package: internal/kernel/outbox/schema
     until: "14.3"
     holds: the schemas of the llm-gateway event types (limit.exhausted, limit.threshold_reached, usage.recorded)
-  - package: internal/store/queries
+  - package: internal/kernel/store/queries
     until: "14.3"
     holds: the generated queries on llm-gateway tables
-  - package: internal/tenantexport
+  - package: internal/kernel/tenantexport
     until: "14.3"
     holds: the llm-gateway kinds of the tenant export
-  - package: internal/tenantmove
+  - package: internal/kernel/tenantmove
     until: "14.3"
     holds: the statements on llm-gateway tables in inventory.go
 
 # Imports that break the rule of ADR 0088 today. The list only shrinks; 14.3 empties it.
 exceptions:
-  - from: internal/admin
+  - from: internal/kernel/admin
     to: internal/catalog
     until: "14.3"
     reason: the handlers of the catalogue, credentials, exports, usage and reports call it; they move to llm-gateway when admin is split
-  - from: internal/admin
+  - from: internal/kernel/admin
     to: internal/limits
     until: "14.3"
     reason: the handlers of limits, the active currency, the time zone, the capability check and reports use it; they move to llm-gateway when admin is split
-  - from: internal/admin
+  - from: internal/kernel/admin
     to: internal/pricing
     until: "14.3"
     reason: the handlers of prices, tenant price lists, budget currencies, platform limits, model access, capability and reports use it; they move to llm-gateway when admin is split
-  - from: internal/admin
+  - from: internal/kernel/admin
     to: internal/modules/llmgateway/credentials
     until: "14.3"
     reason: the credential handlers call the validator against the provider; they move to llm-gateway when admin is split

@@ -16,8 +16,8 @@ import (
 	"time"
 	_ "time/tzdata" // the zones of the tests come from the embedded database
 
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/pricing"
-	"github.com/pandokos/pandokos/internal/tenant"
 	"github.com/pandokos/pandokos/internal/valkey"
 	"github.com/pandokos/pandokos/test/valkeytest"
 )

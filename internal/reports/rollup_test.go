@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pandokos/pandokos/internal/kernel/store"
+	"github.com/pandokos/pandokos/internal/kernel/store/queries"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/reports"
-	"github.com/pandokos/pandokos/internal/store"
-	"github.com/pandokos/pandokos/internal/store/queries"
-	"github.com/pandokos/pandokos/internal/tenant"
 	"github.com/pandokos/pandokos/test/dbtest"
 )
 
@@ -301,7 +301,7 @@ func TestRollupDelayExceedsWriterTimeout(t *testing.T) {
 	// The commit of a transaction is bounded by the restore timeout of the store, 5 s.
 	commit := regexp.MustCompile(`restoreTimeout\s*=\s*(\d+)\s*\*\s*time\.Second`).FindStringSubmatch(read("../store/tx.go"))
 	if commit == nil {
-		t.Fatal("internal/store/tx.go has no restoreTimeout in seconds")
+		t.Fatal("internal/kernel/store/tx.go has no restoreTimeout in seconds")
 	}
 	cs, _ := strconv.Atoi(commit[1])
 	bound := time.Duration(seconds+cs) * time.Second

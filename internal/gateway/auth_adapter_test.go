@@ -4,8 +4,8 @@ import (
 	"context"
 	"crypto/x509"
 
-	"github.com/pandokos/pandokos/internal/authn"
-	"github.com/pandokos/pandokos/internal/authz"
+	"github.com/pandokos/pandokos/internal/kernel/authn"
+	"github.com/pandokos/pandokos/internal/kernel/authz"
 )
 
 // onAuth adapts the authenticator to the gateway's, which takes the client certificates of the connection

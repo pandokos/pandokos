@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	tenantid "github.com/pandokos/pandokos/internal/tenant"
+	tenantid "github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/test/fakeprovider"
 	"github.com/pandokos/pandokos/test/testcert"
 	"github.com/pandokos/pandokos/test/testutil"

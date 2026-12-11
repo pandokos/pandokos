@@ -15,11 +15,11 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/pandokos/pandokos/internal/audit"
+	"github.com/pandokos/pandokos/internal/kernel/audit"
+	"github.com/pandokos/pandokos/internal/kernel/store"
+	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/pricing"
 	"github.com/pandokos/pandokos/internal/pricing/genaiprices"
-	"github.com/pandokos/pandokos/internal/store"
-	"github.com/pandokos/pandokos/internal/store/queries"
 )
 
 // ErrDatasetInvalid is returned by Import when the data is not a price dataset this version can

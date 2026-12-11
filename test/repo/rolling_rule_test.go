@@ -28,7 +28,7 @@ func pinSchemaVersion(t *testing.T) int {
 		return n
 	}
 	tree := func() int {
-		cmd := exec.Command("git", "ls-tree", "-r", "--name-only", m[1], "internal/store/migrations/sql")
+		cmd := exec.Command("git", "ls-tree", "-r", "--name-only", m[1], "internal/kernel/store/migrations/sql")
 		cmd.Dir = root(t)
 		if out, err := cmd.Output(); err == nil {
 			return count(strings.Split(string(out), "\n"))

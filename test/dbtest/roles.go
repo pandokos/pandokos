@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/store"
-	"github.com/pandokos/pandokos/internal/store/queries"
-	"github.com/pandokos/pandokos/internal/tenant"
+	"github.com/pandokos/pandokos/internal/kernel/store"
+	"github.com/pandokos/pandokos/internal/kernel/store/queries"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 )
 
 // CustomRole inserts an active custom role of the tenant (sprint 4.3) as the admin role, in the

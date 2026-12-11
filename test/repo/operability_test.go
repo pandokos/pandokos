@@ -15,7 +15,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/pandokos/pandokos/internal/config"
-	"github.com/pandokos/pandokos/internal/declare"
+	"github.com/pandokos/pandokos/internal/kernel/declare"
 )
 
 // The repository tests of sprint 12.3 (operability): what the process reads, the scopes of the
@@ -32,8 +32,8 @@ func TestProcessReadsOnlyItsConfiguration(t *testing.T) {
 		"UserHomeDir": true, "UserConfigDir": true, "UserCacheDir": true, "Getwd": true}
 	// The two places, each by file and function, with its reason.
 	allowed := map[string]string{
-		"cmd/pandokos/main.go:main":                     "the one place the environment enters the process: main hands os.Environ() to run, which passes it to config.Load",
-		"internal/store/conn.go:refuseServiceVariables": "the one guard: it reads PGSERVICE and PGSERVICEFILE only to refuse them, because a libpq service file cannot be neutralised",
+		"cmd/pandokos/main.go:main":                            "the one place the environment enters the process: main hands os.Environ() to run, which passes it to config.Load",
+		"internal/kernel/store/conn.go:refuseServiceVariables": "the one guard: it reads PGSERVICE and PGSERVICEFILE only to refuse them, because a libpq service file cannot be neutralised",
 	}
 	known := map[string]bool{"PANDOKOS_CONFIG": true, "PANDOKOS_TEST_REFRESH_DELAY": true}
 	for _, k := range config.Keys() {

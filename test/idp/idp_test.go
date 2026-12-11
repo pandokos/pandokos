@@ -24,7 +24,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/jwks"
+	"github.com/pandokos/pandokos/internal/kernel/jwks"
 	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/fakeprovider"
 	"github.com/pandokos/pandokos/test/fixtures"
@@ -811,7 +811,7 @@ func (g *gw) waitUsageAtLeast(tenantID string, n int) []map[string]any {
 }
 
 // TestProviderDocuments is T-605: the discovery document and the key set of each provider at the
-// pinned version pass internal/jwks unchanged (algorithms, use, key sizes), and the default algorithms
+// pinned version pass internal/kernel/jwks unchanged (algorithms, use, key sizes), and the default algorithms
 // of a registration accept each provider's default tokens.
 func TestProviderDocuments(t *testing.T) {
 	pem, err := os.ReadFile(caFile)

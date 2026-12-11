@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/gateway"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/limits"
 	"github.com/pandokos/pandokos/internal/resolver"
-	"github.com/pandokos/pandokos/internal/tenant"
 )
 
 // BenchmarkReserve is T-622 (sprint 5.3): the limiter of the gateway for a request that meets

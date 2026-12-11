@@ -7,9 +7,9 @@ import (
 	"sort"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/authz"
+	"github.com/pandokos/pandokos/internal/kernel/authz"
+	"github.com/pandokos/pandokos/internal/kernel/secret"
 	"github.com/pandokos/pandokos/internal/pricing"
-	"github.com/pandokos/pandokos/internal/secret"
 	"github.com/pandokos/pandokos/internal/usage"
 )
 

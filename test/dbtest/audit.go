@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/auditchain"
-	"github.com/pandokos/pandokos/internal/tenant"
+	"github.com/pandokos/pandokos/internal/kernel/auditchain"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 )
 
 // SealedRow writes one row of a tenant's audit log with the time given, in the place the chain

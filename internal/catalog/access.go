@@ -4,7 +4,7 @@ import (
 	"errors"
 	"sort"
 
-	"github.com/pandokos/pandokos/internal/authz"
+	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/pricing"
 )
 

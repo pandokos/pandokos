@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/egress"
+	"github.com/pandokos/pandokos/internal/kernel/egress"
+	"github.com/pandokos/pandokos/internal/kernel/secret"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/credentials"
-	"github.com/pandokos/pandokos/internal/secret"
 	"github.com/pandokos/pandokos/test/fixtures"
 )
 

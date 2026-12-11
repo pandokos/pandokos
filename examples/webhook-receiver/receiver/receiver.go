@@ -1,7 +1,7 @@
 // Package receiver is the example of a webhook receiver of Pandokos events (sprint 6.4, section
 // 5.16): it checks the signature of a delivery against one or two secrets and the timestamp
 // against a tolerance, reads the CloudEvents document and hands it to a Store that tells whether
-// the ID was new. It uses the standard library only and does not import internal/outbox: its
+// the ID was new. It uses the standard library only and does not import internal/kernel/outbox: its
 // signature check is written independently, so that the two agreeing is the interoperability
 // test.
 package receiver

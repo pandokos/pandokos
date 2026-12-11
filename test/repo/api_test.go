@@ -16,10 +16,10 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/pandokos/pandokos/internal/adminapi"
-	"github.com/pandokos/pandokos/internal/authn"
-	"github.com/pandokos/pandokos/internal/authz"
 	"github.com/pandokos/pandokos/internal/config"
+	"github.com/pandokos/pandokos/internal/kernel/adminapi"
+	"github.com/pandokos/pandokos/internal/kernel/authn"
+	"github.com/pandokos/pandokos/internal/kernel/authz"
 )
 
 // sqlMethods are the methods whose second argument is SQL text.
@@ -30,9 +30,9 @@ var sqlMethods = map[string]bool{"Exec": true, "Query": true, "QueryRow": true, 
 type sqlException struct{ file, arg, reason string }
 
 var sqlExceptions = []sqlException{
-	{"internal/store/tx.go", "sql", "Tx passes the statement of its caller through; the call sites are checked, and only the store holds a Tx"},
-	{"internal/store/migrate/apply.go", "m.SQL", "the migrator executes the content of a migration file: a build input, not a built string"},
-	{"internal/store/migrate/apply.go", `"SET LOCAL ROLE " + pgx.Identifier{OwnerRole}.Sanitize()`, "a fixed role name, quoted as an identifier by the driver"},
+	{"internal/kernel/store/tx.go", "sql", "Tx passes the statement of its caller through; the call sites are checked, and only the store holds a Tx"},
+	{"internal/kernel/store/migrate/apply.go", "m.SQL", "the migrator executes the content of a migration file: a build input, not a built string"},
+	{"internal/kernel/store/migrate/apply.go", `"SET LOCAL ROLE " + pgx.Identifier{OwnerRole}.Sanitize()`, "a fixed role name, quoted as an identifier by the driver"},
 }
 
 // sqlViolations returns one message per call in src whose SQL argument is not a string literal
@@ -215,11 +215,11 @@ func f(c C, id string) { c.Run(ctx, "a" + id) }`,
 						if !ok || !sqlMethods[sel.Sel.Name] || len(call.Args) < 2 {
 							return true
 						}
-						if strings.HasPrefix(rel, "internal/tenantmove/") {
+						if strings.HasPrefix(rel, "internal/kernel/tenantmove/") {
 							return true // the one named exception (sprint 8.3, D-9): its statements are the constants of inventory.go, which T-R119 holds
 						}
-						if !strings.HasPrefix(rel, "internal/store/") {
-							t.Errorf("%s: %s is called outside internal/store", rel, sel.Sel.Name)
+						if !strings.HasPrefix(rel, "internal/kernel/store/") {
+							t.Errorf("%s: %s is called outside internal/kernel/store", rel, sel.Sel.Name)
 							return true
 						}
 						if literalSQL(call.Args[1], consts) {
@@ -305,24 +305,24 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 	// The administration plane may reach the leaf internal/family, never an adapter below it.
 	for _, d := range internalDeps(t, "admin") {
 		if strings.HasPrefix(d, mod+"family/") {
-			t.Errorf("internal/admin reaches the adapter %s", d)
+			t.Errorf("internal/kernel/admin reaches the adapter %s", d)
 		}
 	}
 	// The generated client and router use the standard library only.
 	for _, d := range internalDeps(t, "adminapi") {
 		first, _, _ := strings.Cut(d, "/")
 		if strings.Contains(first, ".") && d != mod+"adminapi" {
-			t.Errorf("internal/adminapi reaches %s, which is not the standard library", d)
+			t.Errorf("internal/kernel/adminapi reaches %s, which is not the standard library", d)
 		}
 	}
 	// The vault imports secret, store, store/queries, tenant and the standard library, and
-	// nothing else of the product; internal/admin may import the vault.
+	// nothing else of the product; internal/kernel/admin may import the vault.
 	t.Run("what the vault imports", func(t *testing.T) {
-		cmd := exec.Command("go", "list", "-f", `{{join .Imports "\n"}}`, "./internal/vault")
+		cmd := exec.Command("go", "list", "-f", `{{join .Imports "\n"}}`, "./internal/kernel/vault")
 		cmd.Dir = root(t)
 		out, err := cmd.Output()
 		if err != nil {
-			t.Fatalf("go list ./internal/vault: %v", err)
+			t.Fatalf("go list ./internal/kernel/vault: %v", err)
 		}
 		allowed := map[string]bool{}
 		for _, a := range []string{"secret", "store", "store/queries", "tenant"} {
@@ -335,21 +335,21 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 			case strings.HasPrefix(imp, mod):
 				n++
 				if !allowed[imp] {
-					t.Errorf("internal/vault imports %s", imp)
+					t.Errorf("internal/kernel/vault imports %s", imp)
 				}
 			case strings.Contains(first, "."):
-				t.Errorf("internal/vault imports %s, which is not the standard library or the product", imp)
+				t.Errorf("internal/kernel/vault imports %s, which is not the standard library or the product", imp)
 			}
 		}
 		if n == 0 {
-			t.Error("internal/vault imports nothing of the product: the test would prove nothing")
+			t.Error("internal/kernel/vault imports nothing of the product: the test would prove nothing")
 		}
 		found := false
 		for _, d := range internalDeps(t, "admin") {
 			found = found || d == mod+"vault"
 		}
 		if !found {
-			t.Error("internal/admin does not reach internal/vault")
+			t.Error("internal/kernel/admin does not reach internal/kernel/vault")
 		}
 	})
 	// Sprint 2.2: what internal/catalog imports of the product, and that the administration plane uses it.
@@ -386,7 +386,7 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 				found = found || d == mod+want
 			}
 			if !found {
-				t.Errorf("internal/admin does not reach internal/%s", want)
+				t.Errorf("internal/kernel/admin does not reach internal/%s", want)
 			}
 		}
 		for _, d := range internalDeps(t, "gateway") {
@@ -395,24 +395,24 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 			}
 		}
 	})
-	// Sprint 3.1 (T-R25): internal/egress imports the standard library only.
+	// Sprint 3.1 (T-R25): internal/kernel/egress imports the standard library only.
 	t.Run("what egress imports", func(t *testing.T) {
-		cmd := exec.Command("go", "list", "-f", `{{join .Imports "\n"}}`, "./internal/egress")
+		cmd := exec.Command("go", "list", "-f", `{{join .Imports "\n"}}`, "./internal/kernel/egress")
 		cmd.Dir = root(t)
 		out, err := cmd.Output()
 		if err != nil {
-			t.Fatalf("go list ./internal/egress: %v", err)
+			t.Fatalf("go list ./internal/kernel/egress: %v", err)
 		}
 		n := 0
 		for _, imp := range strings.Fields(string(out)) {
 			n++
 			first, _, _ := strings.Cut(imp, "/")
 			if strings.Contains(first, ".") {
-				t.Errorf("internal/egress imports %s, which is not the standard library", imp)
+				t.Errorf("internal/kernel/egress imports %s, which is not the standard library", imp)
 			}
 		}
 		if n == 0 {
-			t.Error("internal/egress imports nothing: the test would prove nothing")
+			t.Error("internal/kernel/egress imports nothing: the test would prove nothing")
 		}
 	})
 	// Sprint 3.1 (T-R25): the resolver is reached by cmd/pandokos only (and by tests).
@@ -444,7 +444,7 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 			t.Errorf("%d packages import internal/resolver, want exactly cmd/pandokos", importers)
 		}
 	})
-	// internal/authz and internal/requestid know only the tenant package.
+	// internal/kernel/authz and internal/requestid know only the tenant package.
 	for _, pkg := range []string{"authz", "requestid"} {
 		for _, d := range internalDeps(t, pkg) {
 			first, _, _ := strings.Cut(d, "/")
@@ -785,7 +785,7 @@ func TestSecretScanning(t *testing.T) {
 	}
 }
 
-// TestCryptographyInOnePlace is T-R21: only internal/vault imports crypto/aes, crypto/cipher and
+// TestCryptographyInOnePlace is T-R21: only internal/kernel/vault imports crypto/aes, crypto/cipher and
 // crypto/hkdf, and no package imports a cryptography module that is not the standard library.
 func TestCryptographyInOnePlace(t *testing.T) {
 	only := map[string]bool{"crypto/aes": true, "crypto/cipher": true, "crypto/hkdf": true}
@@ -812,20 +812,20 @@ func TestCryptographyInOnePlace(t *testing.T) {
 			return err
 		}
 		files++
-		inVault := strings.HasPrefix(rel, "internal/vault/")
+		inVault := strings.HasPrefix(rel, "internal/kernel/vault/")
 		for _, imp := range f.Imports {
 			p := strings.Trim(imp.Path.Value, `"`)
 			if only[p] {
 				if inVault {
 					seen[p] = !strings.HasSuffix(rel, "_test.go") || seen[p] // the product, not its tests, must use it
 				} else {
-					t.Errorf("%s imports %s: sealing, unsealing and key derivation live in internal/vault only", rel, p)
+					t.Errorf("%s imports %s: sealing, unsealing and key derivation live in internal/kernel/vault only", rel, p)
 				}
 			}
 			first, _, _ := strings.Cut(p, "/")
 			if strings.Contains(first, ".") && strings.Contains(p, "crypto") {
-				// Sprint 4.2: Argon2id, in internal/password and nowhere else.
-				if p == "golang.org/x/crypto/argon2" && strings.HasPrefix(rel, "internal/password/") {
+				// Sprint 4.2: Argon2id, in internal/kernel/password and nowhere else.
+				if p == "golang.org/x/crypto/argon2" && strings.HasPrefix(rel, "internal/kernel/password/") {
 					continue
 				}
 				t.Errorf("%s imports %s: a cryptography module outside the standard library", rel, p)
@@ -841,7 +841,7 @@ func TestCryptographyInOnePlace(t *testing.T) {
 	}
 	for p := range only {
 		if !seen[p] {
-			t.Errorf("internal/vault does not import %s: the test would prove nothing", p)
+			t.Errorf("internal/kernel/vault does not import %s: the test would prove nothing", p)
 		}
 	}
 	// The module requires no cryptography module either.
@@ -854,7 +854,7 @@ func TestCryptographyInOnePlace(t *testing.T) {
 	lint := read(t, ".golangci.yml")
 	for p := range only {
 		if !strings.Contains(lint, "pkg: "+p) {
-			t.Errorf(".golangci.yml does not forbid %s outside internal/vault", p)
+			t.Errorf(".golangci.yml does not forbid %s outside internal/kernel/vault", p)
 		}
 	}
 }

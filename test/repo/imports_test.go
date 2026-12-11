@@ -91,10 +91,10 @@ func TestImportsOfThisSprint(t *testing.T) {
 			t.Errorf("families.go imports %d family packages, want openai and anthropic", families)
 		}
 	})
-	t.Run("internal/admin imports neither the gateway nor the resolver and never names credentials.Opener", func(t *testing.T) {
-		files := nonTestGoFiles(t, []string{"internal/admin"})
+	t.Run("internal/kernel/admin imports neither the gateway nor the resolver and never names credentials.Opener", func(t *testing.T) {
+		files := nonTestGoFiles(t, []string{"internal/kernel/admin"})
 		if len(files) < 20 {
-			t.Fatalf("%d files in internal/admin", len(files))
+			t.Fatalf("%d files in internal/kernel/admin", len(files))
 		}
 		for _, rel := range files {
 			paths, names, _ := importsAndNames(t, rel)
@@ -120,12 +120,12 @@ func TestImportsOfThisSprint(t *testing.T) {
 	})
 }
 
-// TestJOSEImports is T-R36: the JOSE library of sprint 4.1 is imported only by internal/authn,
-// internal/jwks and test/fakeidp, only through its root package, and the root module requires it
+// TestJOSEImports is T-R36: the JOSE library of sprint 4.1 is imported only by internal/kernel/authn,
+// internal/kernel/jwks and test/fakeidp, only through its root package, and the root module requires it
 // directly, with nothing else new.
 func TestJOSEImports(t *testing.T) {
 	const jose = "github.com/go-jose/go-jose/v4"
-	allowed := []string{"internal/authn/", "internal/jwks/", "test/fakeidp/"}
+	allowed := []string{"internal/kernel/authn/", "internal/kernel/jwks/", "test/fakeidp/"}
 	importers := map[string]bool{}
 	err := filepath.WalkDir(root(t), func(path string, e fs.DirEntry, err error) error {
 		if err != nil {

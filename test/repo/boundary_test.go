@@ -160,19 +160,19 @@ func TestKnownExceptionsOnlyShrink(t *testing.T) {
 
 	// The exceptions and mixed packages of sprint 14.1, as changed by decision D-9 of sprint 14.2; a later sprint may only remove entries (ADR 0088, D-10).
 	exceptions := map[[3]string]bool{
-		{"internal/admin", "internal/catalog", "14.3"}:                        true,
-		{"internal/admin", "internal/limits", "14.3"}:                         true,
-		{"internal/admin", "internal/pricing", "14.3"}:                        true,
-		{"internal/admin", "internal/modules/llmgateway/credentials", "14.3"}: true,
+		{"internal/kernel/admin", "internal/catalog", "14.3"}:                        true,
+		{"internal/kernel/admin", "internal/limits", "14.3"}:                         true,
+		{"internal/kernel/admin", "internal/pricing", "14.3"}:                        true,
+		{"internal/kernel/admin", "internal/modules/llmgateway/credentials", "14.3"}: true,
 	}
 	mixed := map[[2]string]bool{
-		{"internal/admin", "14.3"}:         true,
-		{"internal/authz", "14.3"}:         true,
-		{"internal/declare", "14.3"}:       true,
-		{"internal/outbox/schema", "14.3"}: true,
-		{"internal/store/queries", "14.3"}: true,
-		{"internal/tenantexport", "14.3"}:  true,
-		{"internal/tenantmove", "14.3"}:    true,
+		{"internal/kernel/admin", "14.3"}:         true,
+		{"internal/kernel/authz", "14.3"}:         true,
+		{"internal/kernel/declare", "14.3"}:       true,
+		{"internal/kernel/outbox/schema", "14.3"}: true,
+		{"internal/kernel/store/queries", "14.3"}: true,
+		{"internal/kernel/tenantexport", "14.3"}:  true,
+		{"internal/kernel/tenantmove", "14.3"}:    true,
 	}
 	for _, e := range m.Exceptions {
 		if !exceptions[[3]string{e.From, e.To, e.Until}] {

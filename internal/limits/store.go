@@ -6,7 +6,7 @@ import (
 	"net"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/tenant"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 )
 
 // PeriodStore is a Store whose period counters follow the ledger: the interface the Reconciler and the

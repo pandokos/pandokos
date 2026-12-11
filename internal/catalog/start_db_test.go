@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/pandokos/pandokos/internal/catalog"
-	"github.com/pandokos/pandokos/internal/store"
+	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/telemetry"
 	"github.com/pandokos/pandokos/test/testutil"
 )

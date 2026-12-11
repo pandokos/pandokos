@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pandokos/pandokos/internal/kernel/store"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/limits"
-	"github.com/pandokos/pandokos/internal/store"
-	"github.com/pandokos/pandokos/internal/tenant"
 	"github.com/pandokos/pandokos/internal/valkey"
 	"github.com/pandokos/pandokos/internal/valkey/limitsadapter"
 	"github.com/pandokos/pandokos/test/dbtest"

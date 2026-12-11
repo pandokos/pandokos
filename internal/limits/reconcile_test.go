@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/pricing"
-	"github.com/pandokos/pandokos/internal/tenant"
 )
 
 // recEnv is a store, a fake ledger over the reference and a reconciler, at 2026-11-17 12:00 UTC.

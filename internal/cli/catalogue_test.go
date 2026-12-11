@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/adminapi"
+	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 )
 
 // The catalogue operations of sprint 2.2 on the fake: each records its input and returns the

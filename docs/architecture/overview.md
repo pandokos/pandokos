@@ -134,7 +134,7 @@ flowchart TB
   [ADR 0087](../adr/0087-certificate-bound-tokens-and-certificate-authorities-per-issuer.md)). The
   **administration plane** has four authenticators: platform and virtual keys, tokens of trusted
   issuers when `tokens.admin_listener` is on (service accounts only), and, for people, the session
-  cookie (`internal/session`, `internal/account`, `internal/oidc`; the principal of a session is built
+  cookie (`internal/kernel/session`, `internal/kernel/account`, `internal/kernel/oidc`; the principal of a session is built
   for each request from the permission and the tenant of the path,
   [ADR 0056](../adr/0056-users-memberships-and-sessions-as-principals.md)). The gateway uses none of
   the people's packages.
@@ -163,7 +163,7 @@ flowchart TB
   taken from the catalogue, never from the request, and records authentication failures
   ([ADR 0037](../adr/0037-request-pipeline-and-resolution.md)).
 - **forwarder** is a streaming reverse proxy with a fixed set of destinations.
-- **egress guard** (`internal/egress`) makes every outbound connection of the server: two transports
+- **egress guard** (`internal/kernel/egress`) makes every outbound connection of the server: two transports
   (public and private endpoints) that classify the address actually dialled, never follow redirects,
   verify certificates and use the configured proxy only
   ([ADR 0038](../adr/0038-egress-guard-upstream-tls-and-proxy.md)).
@@ -414,7 +414,7 @@ internal/
   store/                 database access: pools per role, tenant transactions, migrator, embedded migrations
   telemetry/  config/    traces and metrics over OTLP (OpenTelemetry SDK), the scrape format, the redacting log handler; settings
 api/openapi/             administration API specification (admin.v1.yaml)
-sqlc.yaml                configuration of the SQL generator; queries in internal/store/queries/sql
+sqlc.yaml                configuration of the SQL generator; queries in internal/kernel/store/queries/sql
 deploy/compose/  deploy/helm/  deploy/postgres/   (postgres: the SQL that creates the privilege roles)
 docs/                    requirements, architecture, ADRs
 planning/                roadmap, epics, sprints

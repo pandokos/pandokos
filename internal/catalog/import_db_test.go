@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/audit"
 	"github.com/pandokos/pandokos/internal/catalog"
+	"github.com/pandokos/pandokos/internal/kernel/audit"
+	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/pricing/genaiprices"
-	"github.com/pandokos/pandokos/internal/store"
 	"github.com/pandokos/pandokos/test/dbtest"
 )
 
@@ -40,7 +40,7 @@ var cliActor = audit.Actor{Type: audit.ActorHost, Name: "import-prices"}
 
 // env is a migrated database with the catalogue of the import tests: the seed, and a provider
 // `synthetic` (dataset provider synthetic) with models that the fixtures price or do not. The
-// superuser connection is reached through two functions, because only internal/store may name the
+// superuser connection is reached through two functions, because only internal/kernel/store may name the
 // database driver (depguard).
 type env struct {
 	t      *testing.T

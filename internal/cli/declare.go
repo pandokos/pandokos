@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/pandokos/pandokos/internal/declare"
+	"github.com/pandokos/pandokos/internal/kernel/declare"
 )
 
 func init() { composites = append(composites, declareCommands...) }

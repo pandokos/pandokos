@@ -13,8 +13,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/pandokos/pandokos/internal/adminapi"
-	"github.com/pandokos/pandokos/internal/auditchain"
+	"github.com/pandokos/pandokos/internal/kernel/adminapi"
+	"github.com/pandokos/pandokos/internal/kernel/auditchain"
 )
 
 func init() { commands = append(commands, auditCommands...) }

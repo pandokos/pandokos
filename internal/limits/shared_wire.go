@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/pricing"
-	"github.com/pandokos/pandokos/internal/tenant"
 )
 
 // maxWire is the largest integer the store's scripts handle exactly (they compute in doubles): 2^53 - 1.

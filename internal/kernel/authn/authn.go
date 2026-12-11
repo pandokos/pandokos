@@ -1,0 +1,327 @@
+package authn
+
+import (
+	"context"
+	"crypto/subtle"
+	"crypto/x509"
+	"errors"
+	"fmt"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/pandokos/pandokos/internal/kernel/authz"
+	"github.com/pandokos/pandokos/internal/kernel/store"
+	"github.com/pandokos/pandokos/internal/kernel/store/queries"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
+)
+
+// Failure says why a credential was refused. It wraps authz.ErrUnauthenticated. The reason goes
+// to the log and to the audit record, never to the response.
+type Failure struct {
+	Reason   string    // malformed, kind_not_accepted, unknown_key, wrong_secret, revoked, expired, service_account_disabled, service_account_not_valid
+	KeyID    string    // when the key parsed
+	TenantID tenant.ID // when the key ID belongs to a tenant
+	// IssuerID and IssuerScope ("tenant", "platform") name the registration of a token, once one
+	// was selected; Subject is the verified subject, set only for failures after the signature
+	// was verified. All are empty for a key.
+	IssuerID, IssuerScope, Subject string
+}
+
+// FailureDetail is what a failure tells the log and the audit record. It is an alias of an
+// unnamed struct so that the gateway, which does not import this package, can read it through an
+// interface of its own.
+type FailureDetail = struct{ Reason, KeyID, TenantID, IssuerID, IssuerScope, Subject string }
+
+// Error returns "authn: " and the reason.
+func (f *Failure) Error() string { return "authn: " + f.Reason }
+
+// Unwrap returns authz.ErrUnauthenticated.
+func (f *Failure) Unwrap() error { return authz.ErrUnauthenticated }
+
+// Detail returns the members of f for the log and the audit record; the tenant ID is empty when
+// unknown.
+func (f *Failure) Detail() FailureDetail {
+	d := FailureDetail{Reason: f.Reason, KeyID: f.KeyID, IssuerID: f.IssuerID, IssuerScope: f.IssuerScope, Subject: f.Subject}
+	if !f.TenantID.IsZero() {
+		d.TenantID = f.TenantID.String()
+	}
+	return d
+}
+
+// Options configure an Authenticator.
+type Options struct {
+	DB       *store.DB // the pool of the role that authenticates
+	Logger   *slog.Logger
+	Kinds    []Kind        // kinds this authenticator accepts
+	CacheTTL time.Duration // 0: no cache
+	Now      func() time.Time
+	Tokens   TokenOptions // used when Kinds has KindToken
+	// Pin is the tenant a silo cell serves; the zero value is a pool cell (sprint 8.3, section 5.1). A principal
+	// of another tenant is refused as ReasonTenantNotPinned.
+	Pin tenant.Pin
+	// OnPinRefusal, when set, is called with the guard ("authn") each time the pin refuses a principal.
+	OnPinRefusal func(guard string)
+}
+
+// Authenticator turns a presented key into a principal.
+type Authenticator struct {
+	db    *store.DB
+	kinds map[Kind]bool
+	now   func() time.Time
+	cache *cache
+	tok   TokenOptions // the validation of tokens; set when KindToken is accepted
+	// The caches of the token path (section 5.6); nil without a cache lifetime.
+	regs       *lookupCache[registration]
+	principals *lookupCache[principalEntry]
+
+	pin          tenant.Pin
+	onPinRefusal func(guard string)
+
+	attempts *sync.Map // Attempt -> *atomic.Int64; a pointer, the Authenticator is copied by some callers
+}
+
+// New validates o.
+func New(o Options) (*Authenticator, error) {
+	switch {
+	case o.DB == nil:
+		return nil, errors.New("authn: DB is required")
+	case o.Logger == nil:
+		return nil, errors.New("authn: Logger is required")
+	case len(o.Kinds) == 0:
+		return nil, errors.New("authn: at least one kind is required")
+	}
+	a := &Authenticator{db: o.DB, kinds: map[Kind]bool{}, now: o.Now, attempts: new(sync.Map), pin: o.Pin, onPinRefusal: o.OnPinRefusal}
+	if a.now == nil {
+		a.now = time.Now
+	}
+	for _, k := range o.Kinds {
+		if k == KindPlatform && o.DB.Role() != store.RoleAdmin {
+			return nil, errors.New("authn: platform keys need the pool of the admin role")
+		}
+		if k == KindToken {
+			if err := checkTokens(o); err != nil {
+				return nil, err
+			}
+			a.tok = o.Tokens
+		}
+		a.kinds[k] = true
+	}
+	if o.CacheTTL > 0 {
+		a.cache = newCache(a.now, o.CacheTTL, o.Logger)
+		if a.kinds[KindToken] {
+			a.regs = newLookupCache[registration]("registration", a.now, o.CacheTTL, o.Logger)
+			a.principals = newLookupCache[principalEntry]("token principal", a.now, o.CacheTTL, o.Logger)
+		}
+	}
+	return a, nil
+}
+
+// notPinned is the refusal of a principal of a tenant this cell is not pinned to: a Failure with no tenant, so
+// that the failure recorder writes nothing in that tenant's audit log. It counts the refusal.
+func (a *Authenticator) notPinned() error {
+	if a.onPinRefusal != nil {
+		a.onPinRefusal("authn")
+	}
+	return &Failure{Reason: ReasonTenantNotPinned}
+}
+
+// allows reports whether the pin lets the tenant id through; a refusal is the error to return.
+func (a *Authenticator) allows(id tenant.ID) error {
+	if a.pin.Allows(id) {
+		return nil
+	}
+	return a.notPinned()
+}
+
+func unavailable(err error) error {
+	return fmt.Errorf("%w: %s", authz.ErrUnavailable, store.SQLState(err))
+}
+
+// Authenticate verifies presented and returns the principal. A refusal is a *Failure; a database
+// that cannot answer is authz.ErrUnavailable. Each call is counted once, by kind, result and reason.
+func (a *Authenticator) Authenticate(ctx context.Context, presented string) (authz.Principal, error) {
+	return a.AuthenticateOn(ctx, presented, nil)
+}
+
+// AuthenticateOn is Authenticate for a request that arrived on a TLS connection whose client certificates, leaf
+// first and unverified, are peer (nil without TLS or without a certificate; sprint 8.4, section 5.5). Only a
+// token reads it: a virtual key ignores it.
+func (a *Authenticator) AuthenticateOn(ctx context.Context, presented string, peer []*x509.Certificate) (authz.Principal, error) {
+	p, kind, err := a.authenticate(ctx, presented, peer)
+	if err == nil && !p.TenantID.IsZero() {
+		if perr := a.allows(p.TenantID); perr != nil {
+			p, err = authz.Principal{}, perr
+		}
+	}
+	a.count(kind, p, err)
+	return p, err
+}
+
+func (a *Authenticator) authenticate(ctx context.Context, presented string, peer []*x509.Certificate) (authz.Principal, string, error) {
+	// A value that starts with pdk_ is a key and never a token; any other value of the shape of a
+	// compact JWT is a token when tokens are accepted (section 5.2).
+	if a.kinds[KindToken] && looksLikeToken(presented, a.tok.MaxBytes) {
+		p, err := a.token(ctx, presented, peer)
+		return p, "token", err
+	}
+	keyID, kind, hash, err := Parse(presented)
+	if err != nil {
+		return authz.Principal{}, "unknown", &Failure{Reason: ReasonMalformed}
+	}
+	if !a.kinds[kind] {
+		return authz.Principal{}, "key", &Failure{Reason: ReasonKindNotAccepted, KeyID: keyID}
+	}
+	if kind == KindPlatform {
+		p, err := a.platform(ctx, keyID, hash)
+		return p, "key", err
+	}
+	p, err := a.virtual(ctx, keyID, hash)
+	return p, "key", err
+}
+
+func (a *Authenticator) platform(ctx context.Context, keyID string, hash [32]byte) (authz.Principal, error) {
+	var row queries.GetPlatformKeyRow
+	err := a.db.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
+		var err error
+		row, err = queries.New(tx).GetPlatformKey(ctx, keyID)
+		return err
+	})
+	switch {
+	case errors.Is(err, store.ErrNoRows):
+		return authz.Principal{}, &Failure{Reason: ReasonUnknownKey, KeyID: keyID}
+	case err != nil:
+		return authz.Principal{}, unavailable(err)
+	}
+	now := a.now()
+	switch {
+	case subtle.ConstantTimeCompare(row.SecretHash, hash[:]) != 1:
+		return authz.Principal{}, &Failure{Reason: ReasonWrongSecret, KeyID: keyID}
+	case row.RevokedAt != nil:
+		return authz.Principal{}, &Failure{Reason: ReasonRevoked, KeyID: keyID}
+	case row.ExpiresAt != nil && !row.ExpiresAt.After(now):
+		return authz.Principal{}, &Failure{Reason: ReasonExpired, KeyID: keyID}
+	}
+	return authz.Principal{Kind: authz.KindPlatform, ID: keyID, Name: row.Description, KeyID: keyID, Bootstrap: row.Bootstrap, Roles: []string{row.Role}}, nil
+}
+
+func (a *Authenticator) virtual(ctx context.Context, keyID string, hash [32]byte) (authz.Principal, error) {
+	var e *entry
+	if a.cache != nil {
+		if a.cache.negative(keyID) {
+			return authz.Principal{}, &Failure{Reason: ReasonUnknownKey, KeyID: keyID}
+		}
+		e, _ = a.cache.get(keyID)
+	}
+	if e == nil {
+		start := a.now() // the lifetime of what is cached counts from here, before the reads
+		var tenantText string
+		err := a.db.Unscoped(ctx, func(ctx context.Context, tx store.Tx) error {
+			var err error
+			tenantText, err = queries.New(tx).LookupVirtualKeyTenant(ctx, keyID)
+			return err
+		})
+		if err != nil {
+			return authz.Principal{}, unavailable(err)
+		}
+		tid, perr := tenant.ParseID(tenantText)
+		if tenantText == "" || perr != nil {
+			if a.cache != nil {
+				a.cache.putNegativeAt(keyID, start)
+			}
+			return authz.Principal{}, &Failure{Reason: ReasonUnknownKey, KeyID: keyID}
+		}
+		if err := a.allows(tid); err != nil {
+			return authz.Principal{}, err
+		}
+		var row queries.GetKeyPrincipalRow
+		err = a.db.WithTenant(ctx, tid, func(ctx context.Context, tx store.Tx) error {
+			var err error
+			row, err = queries.New(tx).GetKeyPrincipal(ctx, keyID)
+			return err
+		})
+		switch {
+		case errors.Is(err, store.ErrNoRows):
+			if a.cache != nil {
+				a.cache.putNegativeAt(keyID, start)
+			}
+			return authz.Principal{}, &Failure{Reason: ReasonUnknownKey, KeyID: keyID}
+		case err != nil:
+			return authz.Principal{}, unavailable(err)
+		}
+		e = &entry{row: row}
+		if a.cache != nil {
+			a.cache.putAt(keyID, row.TenantID, e, start)
+		}
+	}
+	return a.check(e, keyID, hash)
+}
+
+func (a *Authenticator) check(e *entry, keyID string, hash [32]byte) (authz.Principal, error) {
+	row := e.row
+	tid, err := tenant.ParseID(row.TenantID)
+	if err != nil {
+		return authz.Principal{}, unavailable(err)
+	}
+	fail := func(reason string) (authz.Principal, error) {
+		return authz.Principal{}, &Failure{Reason: reason, KeyID: keyID, TenantID: tid}
+	}
+	now := a.now()
+	switch {
+	case subtle.ConstantTimeCompare(row.SecretHash, hash[:]) != 1:
+		return fail(ReasonWrongSecret)
+	case row.RevokedAt != nil:
+		return fail(ReasonRevoked)
+	case row.ExpiresAt != nil && !row.ExpiresAt.After(now):
+		return fail(ReasonExpired)
+	}
+	if reason := serviceAccountRefusal(row.ServiceAccountState, row.ValidFrom, row.ValidUntil, now); reason != "" {
+		return fail(reason)
+	}
+	p := authz.Principal{
+		Kind: authz.KindServiceAccount, ID: row.ServiceAccountID, Name: row.ServiceAccountName, KeyID: keyID,
+		TenantID: tid, TenantName: row.TenantName, TenantState: tenant.State(row.TenantState),
+		Roles: append([]string{}, row.Roles...), Granted: append([]string{}, row.Granted...),
+	}
+	if row.Scoped {
+		p.Scopes = append([]string{}, row.Scopes...)
+	}
+	if row.ModelsRestricted {
+		p.Models = append([]string{}, row.Models...)
+	}
+	if row.CredentialID != nil {
+		p.CredentialID = *row.CredentialID
+	}
+	return p, nil
+}
+
+// serviceAccountRefusal is the reason a service account does not authenticate at now, or "": the
+// check that keys and tokens share.
+func serviceAccountRefusal(state string, validFrom, validUntil *time.Time, now time.Time) string {
+	switch {
+	case state != "active":
+		return ReasonServiceAccountDisabled
+	case validFrom != nil && now.Before(*validFrom), validUntil != nil && !now.Before(*validUntil):
+		return ReasonServiceAccountNotValid
+	}
+	return ""
+}
+
+// Invalidate applies a notification payload to the caches (section 5.8): the principals of keys,
+// and those of the token path.
+func (a *Authenticator) Invalidate(payload string) {
+	if a.cache != nil {
+		a.cache.invalidate(payload)
+	}
+	a.regs.invalidate(payload)
+	a.principals.invalidate(payload)
+}
+
+// Flush empties the caches.
+func (a *Authenticator) Flush() {
+	if a.cache != nil {
+		a.cache.flush("reset")
+	}
+	a.regs.flush("reset")
+	a.principals.flush("reset")
+}

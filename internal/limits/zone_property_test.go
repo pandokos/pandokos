@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/tenant"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 )
 
 // zoneRow is the three columns of the tenant row the calendar is built from.

@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/authz"
 	"github.com/pandokos/pandokos/internal/gateway"
+	"github.com/pandokos/pandokos/internal/kernel/authz"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/limits"
 	"github.com/pandokos/pandokos/internal/resolver"
-	"github.com/pandokos/pandokos/internal/tenant"
 )
 
 // TestAllowEnforcesRateAndConcurrencyWhenTheLoadFails: with on_store_failure allow, a request whose period

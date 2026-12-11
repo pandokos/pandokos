@@ -4,7 +4,7 @@ import (
 	"fmt"
 
 	"github.com/pandokos/pandokos/internal/buildinfo"
-	"github.com/pandokos/pandokos/internal/tenantexport"
+	"github.com/pandokos/pandokos/internal/kernel/tenantexport"
 )
 
 // exportSchema is pandokos tenant-export schema: the embedded JSON Schema, from no server.

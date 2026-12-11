@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/vault"
+	"github.com/pandokos/pandokos/internal/kernel/vault"
 )
 
 // realTarget is a real OpenBao or HashiCorp Vault service in development mode, administered with
