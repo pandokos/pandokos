@@ -226,6 +226,11 @@ func zeroCount(ctx context.Context, tx pgx.Tx, parts []Part) error {
 			counts[t.Name] = t.Count
 		}
 	}
+	// The link of the tenant to its organization (sprint 13.1) is no table of the inventory, which is the one of
+	// v0.4: the destination adopts the tenant into an organization of its own. A link at the source that is
+	// still there refuses the release, as any row left: the link is never deleted, so a tenant with an
+	// organization does not leave through this tool until part C7 of that sprint.
+	counts["organization_tenant"] = "SELECT count(*) FROM pandokos.organization_tenant WHERE " + ByTenant
 	rs, err := tx.Query(ctx, sqlTenantIDTables)
 	if err != nil {
 		return fmt.Errorf("cannot list the tables of the schema: %w", err)

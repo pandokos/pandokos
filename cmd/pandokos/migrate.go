@@ -111,5 +111,12 @@ func runMigrate(ctx context.Context, args []string, stdout, stderr io.Writer, en
 		return 1
 	}
 	fmt.Fprintf(stdout, "schema is at version %d\n", res.Version)
+	// A schema created from nothing has no binary of the previous release to wait for: the upgrade is complete.
+	if res.Version > 0 && len(res.Applied) == res.Version {
+		if _, err := store.RecordUpgradeComplete(sigCtx, opts, res.Version, "migrate"); err != nil {
+			fmt.Fprintf(stderr, "error: %v\n", err)
+			return 1
+		}
+	}
 	return 0
 }

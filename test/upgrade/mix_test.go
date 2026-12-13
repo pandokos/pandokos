@@ -74,7 +74,7 @@ func TestVersionsDoNotMix(t *testing.T) {
 
 	prev := ReadPin(t).Version
 
-	if !cross.None() {
+	if !cross.None() && !cross.Rolls(func(id string) int { return compatibleFrom(t, id) }) {
 		doesCross(t, w, newBin, cross, prev, loopback, do, call)
 		return
 	}
@@ -152,7 +152,10 @@ func doesCross(t *testing.T, w *world, newBin instance.Binary, cross crossing, p
 // have the same schema, so no refusal is expected anywhere. The new binary starts on the schema the
 // previous release made, next to the previous instance; migrate applies nothing and the previous
 // instance stays ready and keeps serving through it; and the previous binary started again on the
-// schema after migrate starts.
+// schema after migrate starts. It is also the test of a rolling crossing (sprint 13.1: 0021 declares
+// compatible-from 20): the previous release reads the header, so migrate applies the migrations and the
+// previous instance still stays ready, keeps serving and starts again; this tree refuses the older schema,
+// so its first case is left out.
 func sameSchema(t *testing.T, w *world, newBin instance.Binary, cross crossing, prev string,
 	do func(method, url string, hdr http.Header, body string) (int, string), call func() int) {
 	c := w.tenants["c"]
@@ -171,27 +174,34 @@ func sameSchema(t *testing.T, w *world, newBin instance.Binary, cross crossing, 
 		return len(completeLogLines(p.Stdout.String(), "readiness check failed")) > 0
 	}
 
-	t.Run("the new binary starts on the schema of the previous release", func(t *testing.T) {
-		p := newBin.WithCanaries(w.inst.Canaries).Serve(t, w.env)
-		p.Ready(t)
-		ready(t, p, "this tree")
-		if status, _ := p.Call(t, c.InferenceKey, fakeprovider.ModelBasic); status != 200 {
-			t.Errorf("an inference call on this tree against the schema of %s: %d, want 200", prev, status)
-		}
-		if status := adminOK(p); status != 200 {
-			t.Errorf("an administration request on this tree against the schema of %s: %d, want 200", prev, status)
-		}
-		if code := p.Stop(t); code != 0 {
-			t.Errorf("this tree exited %d", code)
-		}
-	})
+	if cross.None() {
+		t.Run("the new binary starts on the schema of the previous release", func(t *testing.T) {
+			p := newBin.WithCanaries(w.inst.Canaries).Serve(t, w.env)
+			p.Ready(t)
+			ready(t, p, "this tree")
+			if status, _ := p.Call(t, c.InferenceKey, fakeprovider.ModelBasic); status != 200 {
+				t.Errorf("an inference call on this tree against the schema of %s: %d, want 200", prev, status)
+			}
+			if status := adminOK(p); status != 200 {
+				t.Errorf("an administration request on this tree against the schema of %s: %d, want 200", prev, status)
+			}
+			if code := p.Stop(t); code != 0 {
+				t.Errorf("this tree exited %d", code)
+			}
+		})
+	}
 
 	if status := call(); status != 200 {
 		t.Fatalf("the previous release before migrate: %d", status)
 	}
 	code, out, errs := newBin.Run(t, w.env, "migrate")
-	if want := fmt.Sprintf("schema is at version %d\n", cross.This); code != 0 || !strings.Contains(out, want) || strings.Contains(out, "applied ") {
-		t.Fatalf("migrate with nothing to cross: exit %d, want it to apply nothing and say %q\n%s%s", code, strings.TrimSpace(want), out, errs)
+	if want := fmt.Sprintf("schema is at version %d\n", cross.This); code != 0 || !strings.Contains(out, want) || (cross.None() && strings.Contains(out, "applied ")) {
+		t.Fatalf("migrate with nothing to cross or a rolling step: exit %d, want it to say %q (and apply nothing when nothing is crossed)\n%s%s", code, strings.TrimSpace(want), out, errs)
+	}
+	for _, id := range cross.Crossed {
+		if !strings.Contains(out, "applied "+id+"\n") {
+			t.Errorf("migrate did not apply %s\n%s", id, out)
+		}
 	}
 
 	t.Run("the previous instance left running stays ready and keeps serving", func(t *testing.T) {

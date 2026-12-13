@@ -20,6 +20,28 @@ type PandokosAppUser struct {
 	UpdatedAt      time.Time
 }
 
+type PandokosOrganization struct {
+	ID              string
+	Name            string
+	DisplayName     string
+	State           string
+	MaxTenants      int32
+	BillingCurrency string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	StateChangedAt  time.Time
+}
+
+type PandokosOrganizationKek struct {
+	OrganizationID string
+	Version        int32
+	State          string
+	KekVersion     *string
+	WrappedKey     []byte
+	CreatedAt      time.Time
+	RetiredAt      *time.Time
+}
+
 type PandokosSupportAction struct {
 	ID          string
 	TenantID    string

@@ -137,7 +137,7 @@ func TestMergedMigrations(t *testing.T) {
 	})
 }
 
-// TestModuleMigration is T-1396: a database migrated with the probe module has its migration as row 21 of
+// TestModuleMigration is T-1396: a database migrated with the probe module has its migration as row 22 of
 // the ledger, with its checksum; the check passes with the list that holds it; a binary's list without it
 // sees a newer schema and follows the rule of sprint 8.2; a changed checksum is ErrChecksum; applying twice
 // applies nothing.
@@ -155,7 +155,7 @@ func TestModuleMigration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := os.ReadFile(filepath.Join(testutil.RepoRoot(t), "test", "probe", "sql", "0021_probe.sql"))
+	b, err := os.ReadFile(filepath.Join(testutil.RepoRoot(t), "test", "probe", "sql", "0022_probe.sql"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,25 +165,25 @@ func TestModuleMigration(t *testing.T) {
 	d := dbtest.NewMigrated(t, dbtest.WithModules(list...))
 	conn := d.Super(t)
 
-	t.Run("the ledger has row 21", func(t *testing.T) {
+	t.Run("the ledger has row 22", func(t *testing.T) {
 		var v int
 		var name, checksum string
 		var from *int
-		if err := conn.QueryRow(ctx, `SELECT version, name, checksum, compatible_from FROM pandokos.schema_migration WHERE version > 20 ORDER BY version LIMIT 1`).Scan(&v, &name, &checksum, &from); err != nil {
+		if err := conn.QueryRow(ctx, `SELECT version, name, checksum, compatible_from FROM pandokos.schema_migration WHERE version > 21 ORDER BY version LIMIT 1`).Scan(&v, &name, &checksum, &from); err != nil {
 			t.Fatal(err)
 		}
-		if v != 21 || name != "probe" || checksum != wantSum || from == nil || *from != 20 {
-			t.Fatalf("row after 20 is %d %s %s %v; want 21 probe %s 20", v, name, checksum, from, wantSum)
+		if v != 22 || name != "probe" || checksum != wantSum || from == nil || *from != 20 {
+			t.Fatalf("row after 21 is %d %s %s %v; want 22 probe %s 20", v, name, checksum, from, wantSum)
 		}
 		var rows int
 		if err := conn.QueryRow(ctx, `SELECT count(*) FROM pandokos.schema_migration`).Scan(&rows); err != nil {
 			t.Fatal(err)
 		}
-		if rows != 21 {
-			t.Fatalf("the ledger has %d rows, want 21", rows)
+		if rows != 22 {
+			t.Fatalf("the ledger has %d rows, want 22", rows)
 		}
-		if all[20].Checksum != wantSum {
-			t.Fatalf("module.Migrations gives checksum %s for row 21, the file has %s", all[20].Checksum, wantSum)
+		if all[21].Checksum != wantSum {
+			t.Fatalf("module.Migrations gives checksum %s for row 22, the file has %s", all[21].Checksum, wantSum)
 		}
 	})
 	t.Run("the check passes with the list that holds it", func(t *testing.T) {
@@ -199,7 +199,7 @@ func TestModuleMigration(t *testing.T) {
 	t.Run("a header above the binary refuses", func(t *testing.T) {
 		d := dbtest.NewMigrated(t, dbtest.WithModules(list...))
 		c := d.Super(t)
-		if _, err := c.Exec(ctx, `UPDATE pandokos.schema_migration SET compatible_from = 21 WHERE version = 21`); err != nil {
+		if _, err := c.Exec(ctx, `UPDATE pandokos.schema_migration SET compatible_from = 22 WHERE version = 22`); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := migrate.Check(ctx, c, kernel); !errors.Is(err, migrate.ErrSchemaNewer) {
@@ -212,7 +212,7 @@ func TestModuleMigration(t *testing.T) {
 	t.Run("a changed checksum is refused", func(t *testing.T) {
 		d := dbtest.NewMigrated(t, dbtest.WithModules(list...))
 		c := d.Super(t)
-		if _, err := c.Exec(ctx, `UPDATE pandokos.schema_migration SET checksum = repeat('0', 64) WHERE version = 21`); err != nil {
+		if _, err := c.Exec(ctx, `UPDATE pandokos.schema_migration SET checksum = repeat('0', 64) WHERE version = 22`); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := migrate.Check(ctx, c, all); !errors.Is(err, migrate.ErrChecksum) {
@@ -226,7 +226,7 @@ func TestModuleMigration(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Apply %d: %v", i+1, err)
 			}
-			if len(res.Applied) != 0 || res.Version != 21 {
+			if len(res.Applied) != 0 || res.Version != 22 {
 				t.Fatalf("Apply %d applied %d migrations, version %d", i+1, len(res.Applied), res.Version)
 			}
 		}

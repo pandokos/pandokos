@@ -162,6 +162,27 @@ func TestPlatformSeesNoTenantUsage(t *testing.T) {
 				"tenant_outbox_retention":          "record",
 				// Sprint 8.3: the count of other tenants a pinned cell asks at start.
 				"cell_other_tenants": "bigint",
+				// Sprint 13.1: the sealing trigger of an organization's log, the functions through which an organization
+				// administers its tenants (metadata only), the platform's operations on an organization, the keys of an
+				// organization and the record of a completed upgrade.
+				"audit_seal_organization":              "trigger",
+				"organization_adopt_tenants":           "integer",
+				"organization_erase":                   "text",
+				"organization_kek_hold":                "void",
+				"organization_kek_retire":              "integer",
+				"organization_kek_usage":               "TABLE(version integer, data_keys bigint)",
+				"organization_key_lookup":              "uuid",
+				"organization_retention":               "bigint",
+				"organization_set_state":               "integer",
+				"organization_tenant_cancel_deletion":  "boolean",
+				"organization_tenant_create":           "uuid",
+				"organization_tenant_request_deletion": "timestamp with time zone",
+				"organization_tenant_set_state":        "text",
+				"organization_tenant_update":           "void",
+				"organization_tenants":                 "TABLE(id uuid, name text, display_name text, state text, external_reference text, time_zone text, created_at timestamp with time zone, updated_at timestamp with time zone, state_changed_at timestamp with time zone, suspended_by text, deletion_state text, deletion_not_before timestamp with time zone)",
+				"record_organization_auth_failure":     "boolean",
+				"tenant_organization_kek":              "TABLE(organization_id uuid, version integer, state text, kek_version text, wrapped_key bytea)",
+				"upgrade_complete":                     "text",
 			}
 			got := map[string]string{}
 			for rows.Next() {

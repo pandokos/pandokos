@@ -10,6 +10,8 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/pandokos/pandokos/internal/kernel/organization"
+	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 )
 
@@ -17,6 +19,9 @@ const (
 	settingTenant = "app.tenant_id"
 	settingScope  = "app.scope"
 	scopePlatform = "platform"
+
+	settingOrganization = "app.organization_id"
+	scopeOrganization   = "organization"
 
 	// restoreTimeout bounds the restore of the tenant of a transaction after InTenant's function.
 	restoreTimeout = 5 * time.Second
@@ -39,6 +44,12 @@ var (
 	ErrNoTenant        = errors.New("store: tenant context required")
 	ErrNoPlatformScope = errors.New("store: this role has no platform scope")
 	ErrNotAdmin        = errors.New("store: only the admin role provisions tenants")
+	// ErrNoOrganization is an organization transaction asked for with the zero ID.
+	ErrNoOrganization = errors.New("store: organization context required")
+	// ErrNoOrganizationScope is the organization scope asked of a role that has none: the gateway.
+	ErrNoOrganizationScope = errors.New("store: this role has no organization scope")
+	// ErrNotInOrganization is a tenant that does not belong to the organization of the transaction.
+	ErrNotInOrganization = errors.New("store: the tenant does not belong to the organization")
 	// ErrNoRows is what a :one query returns when there is no row.
 	ErrNoRows = pgx.ErrNoRows
 )
@@ -84,6 +95,77 @@ func (db *DB) Platform(ctx context.Context, fn func(ctx context.Context, tx Tx) 
 		return ErrNoPlatformScope
 	}
 	return db.inTx(ctx, []setting{{settingScope, scopePlatform}}, fn)
+}
+
+// WithOrganization runs fn in one transaction in the organization scope of org: the organization's own rows
+// are visible, no tenant-scoped table shows a row until BindOrganizationTenant. The gateway role has no
+// organization scope (ErrNoOrganizationScope), a zero ID is ErrNoOrganization, both before any statement. In
+// a cell pinned to a tenant only the organization of that tenant is served; any other is ErrTenantNotPinned
+// (the organization pin of a cell is sprint 13.4).
+func (db *DB) WithOrganization(ctx context.Context, org organization.ID, fn func(ctx context.Context, tx Tx) error) error {
+	if org.IsZero() {
+		return ErrNoOrganization
+	}
+	if db.role == RoleGateway {
+		return ErrNoOrganizationScope
+	}
+	if db.pin.Pinned() {
+		if err := db.checkPinnedOrganization(ctx, org); err != nil {
+			return err
+		}
+	}
+	return db.inTx(ctx, []setting{{settingScope, scopeOrganization}, {settingOrganization, org.String()}}, fn)
+}
+
+// checkPinnedOrganization refuses an organization that is not the one of the tenant the cell is pinned to.
+func (db *DB) checkPinnedOrganization(ctx context.Context, org organization.ID) error {
+	var owner string
+	err := db.inTx(ctx, []setting{{settingTenant, db.pin.ID().String()}}, func(ctx context.Context, tx Tx) error {
+		var err error
+		owner, err = queries.New(tx).OrganizationOfTenant(ctx, db.pin.ID().String())
+		return err
+	})
+	if err != nil && !errors.Is(err, ErrNoRows) {
+		return err
+	}
+	if err == nil && owner == org.String() {
+		return nil
+	}
+	if db.onPinRefusal != nil {
+		db.onPinRefusal("store")
+	}
+	return ErrTenantNotPinned
+}
+
+// BindOrganizationTenant sets the tenant of t, a transaction in the organization scope, after the database
+// confirmed that the tenant belongs to the organization of the transaction. Otherwise it is
+// ErrNotInOrganization and the transaction is unchanged; a transaction that is not in the organization scope
+// is ErrNoOrganization. The binding lasts until the transaction ends.
+func BindOrganizationTenant(ctx context.Context, t Tx, id tenant.ID) error {
+	if id.IsZero() {
+		return ErrNoTenant
+	}
+	if err := t.pinCheck(id); err != nil {
+		return err
+	}
+	var scope string
+	if err := t.QueryRow(ctx, "SELECT COALESCE(pg_catalog.current_setting($1, true), '')", settingScope).Scan(&scope); err != nil {
+		return fmt.Errorf("store: read the transaction context: %w", err)
+	}
+	if scope != scopeOrganization {
+		return ErrNoOrganization
+	}
+	var owns bool
+	if err := t.QueryRow(ctx, "SELECT pandokos.organization_owns_tenant($1::uuid)", id.String()).Scan(&owns); err != nil {
+		return fmt.Errorf("store: check the tenant of the organization: %w", err)
+	}
+	if !owns {
+		return ErrNotInOrganization
+	}
+	if _, err := t.Exec(ctx, "SELECT pg_catalog.set_config($1, $2, true)", settingTenant, id.String()); err != nil {
+		return fmt.Errorf("store: set the transaction context: %w", err)
+	}
+	return nil
 }
 
 func (db *DB) inTx(ctx context.Context, settings []setting, fn func(ctx context.Context, tx Tx) error) (err error) {

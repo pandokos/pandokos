@@ -45,8 +45,8 @@ type constraint struct {
 // Lint reads the system catalogues of schema pandokos through the connection (a superuser's, so
 // that it can read every privilege) and returns one finding per violation of the rules L-01 to
 // L-16 of sprint 1.2, section 6.1, L-19 of sprint 2.1, L-20 of sprint 3.2, L-21 and L-22 of
-// sprint 6.3 and L-23 of sprint 6.4 (twenty-three rules), sorted by rule and object. A table is
-// tenant-scoped unless spec.Global lists it.
+// sprint 6.3, L-23 of sprint 6.4 and L-25 and L-26 of sprint 13.1 (twenty-six rules; L-24 reads migration text, see LintRollingMigration), sorted by rule and object. A table is
+// tenant-scoped unless spec.Global or spec.Organization lists it.
 func Lint(ctx context.Context, conn *pgx.Conn, spec Spec) ([]Finding, error) {
 	var findings []Finding
 	add := func(rule, object, format string, args ...any) {
@@ -63,9 +63,13 @@ func Lint(ctx context.Context, conn *pgx.Conn, spec Spec) ([]Finding, error) {
 			tables[r.name] = true
 		}
 	}
+	orgTables := map[string]bool{}
+	for _, o := range spec.Organization {
+		orgTables[o.Table] = true
+	}
 	scoped := func(name string) bool {
 		_, global := spec.Global[name]
-		return tables[name] && !global
+		return tables[name] && !global && !orgTables[name]
 	}
 	allowedViews := map[string]bool{}
 	for _, v := range spec.Views {
@@ -212,6 +216,9 @@ func Lint(ctx context.Context, conn *pgx.Conn, spec Spec) ([]Finding, error) {
 	if err := lintOutboxTriggers(ctx, conn, add); err != nil {
 		return nil, err
 	}
+	if err := lintOrganization(ctx, conn, spec, rels, scoped, add); err != nil {
+		return nil, err
+	}
 
 	for name := range spec.Global {
 		if !tables[name] {
@@ -226,6 +233,11 @@ func Lint(ctx context.Context, conn *pgx.Conn, spec Spec) ([]Finding, error) {
 	for name := range spec.Fixtures {
 		if !tables[name] {
 			add("L-16", name, "Spec.Fixtures names a table that does not exist")
+		}
+	}
+	for name := range orgTables {
+		if !tables[name] {
+			add("L-16", name, "Spec.Organization names a table that does not exist")
 		}
 	}
 
@@ -903,6 +915,102 @@ func lintSettingPolicies(ctx context.Context, conn *pgx.Conn, add func(rule, obj
 	return rows.Err()
 }
 
+// Fragments of the expressions of the organization policies (as pg_get_expr prints them, spaces collapsed).
+const (
+	organizationScopeCall  = "pandokos.organization_scope()"
+	organizationIDCheck    = "organization_id = ( SELECT pandokos.current_organization_id() AS current_organization_id)"
+	organizationIDFunction = "current_organization_id()"
+)
+
+// lintOrganization is L-25 and L-26 of sprint 13.1. L-25: every table of Spec.Organization has forced row-level
+// security and a policy organization_isolation whose USING names the organization scope and the organization of
+// the transaction; the one that lists NoPolicy has no policy that names either; a table with a column
+// organization_id that no list of the harness names is a finding. L-26: no policy of a tenant-scoped table names
+// the organization scope or the organization of the transaction: an organization reaches a tenant's rows only
+// through the definer functions and the tenant of its transaction (ORG-06).
+func lintOrganization(ctx context.Context, conn *pgx.Conn, spec Spec, rels []relation, scoped func(string) bool, add func(rule, object, format string, args ...any)) error {
+	namesOrganization := func(p policyRow) bool {
+		return strings.Contains(p.using+p.withChek, "organization_scope()") || strings.Contains(p.using+p.withChek, organizationIDFunction)
+	}
+	listed := map[string]bool{}
+	for _, o := range spec.Organization {
+		listed[o.Table] = true
+		var r *relation
+		for i := range rels {
+			if rels[i].name == o.Table {
+				r = &rels[i]
+			}
+		}
+		if r == nil {
+			continue
+		}
+		pols, err := readPolicies(ctx, conn, o.Table)
+		if err != nil {
+			return err
+		}
+		if !r.rls || !r.forced {
+			add("L-25", o.Table, "row-level security is not enabled and forced")
+		}
+		if o.NoPolicy != "" {
+			for _, p := range pols {
+				if namesOrganization(p) {
+					add("L-25", o.Table, "the policy %s names the organization scope, and the table is listed as having none", p.name)
+				}
+			}
+			continue
+		}
+		found := false
+		for _, p := range pols {
+			if p.name != "organization_isolation" {
+				continue
+			}
+			found = true
+			using := collapse(p.using)
+			if !strings.Contains(using, organizationScopeCall) || !strings.Contains(using, organizationIDCheck) {
+				add("L-25", o.Table, "organization_isolation USING is %q", using)
+			}
+		}
+		if !found {
+			add("L-25", o.Table, "no policy named organization_isolation")
+		}
+	}
+	rows, err := conn.Query(ctx, `SELECT c.relname::text
+  FROM pg_catalog.pg_attribute a
+  JOIN pg_catalog.pg_class c ON c.oid = a.attrelid JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+ WHERE n.nspname = 'pandokos' AND c.relkind IN ('r', 'p') AND NOT c.relispartition
+   AND a.attname = 'organization_id' AND NOT a.attisdropped
+ ORDER BY 1`)
+	if err != nil {
+		return err
+	}
+	have, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	for _, table := range have {
+		_, global := spec.Global[table]
+		_, fixture := spec.Fixtures[table]
+		if !listed[table] && !global && !fixture {
+			add("L-25", table, "a column organization_id, and the table is in no list of the harness")
+		}
+	}
+	for _, r := range rels {
+		if r.kind != "r" && r.kind != "p" || !scoped(r.name) {
+			continue
+		}
+		pols, err := readPolicies(ctx, conn, r.name)
+		if err != nil {
+			return err
+		}
+		for _, p := range pols {
+			if namesOrganization(p) {
+				add("L-26", r.name, "the policy %s of a tenant-scoped table names the organization scope", p.name)
+			}
+		}
+	}
+	return nil
+}
+
 // LintRollingMigration is rule L-24 of sprint 8.2, section 5.9: the findings of one migration of the given
 // version that declares compatible-from K (compatibleFrom). A migration with K equal to its version declares
 // that the upgrade does not roll and has no findings. With a lower K, the statements that an older binary may
@@ -1021,13 +1129,57 @@ func rollingProblem(st string, created map[string]bool, earlier []string) string
 		if created[normName(m[1])] {
 			return ""
 		}
-		for _, action := range splitTopLevel(m[2], ',') {
+		actions := splitTopLevel(m[2])
+		if widensCheck(actions, earlier) {
+			return ""
+		}
+		for _, action := range actions {
 			if why := alterProblem(strings.Join(strings.Fields(action), " ")); why != "" {
 				return why
 			}
 		}
 	}
 	return ""
+}
+
+var (
+	reDropConstraint = regexp.MustCompile(`(?is)^DROP\s+CONSTRAINT\s+(\S+)$`)
+	reAddCheckIn     = regexp.MustCompile(`(?is)^ADD\s+CONSTRAINT\s+(\S+)\s+CHECK\s*\(\s*(\w+)\s+IN\s*\((.*)\)\s*\)$`)
+)
+
+// widensCheck is the one change of an existing constraint that a rolling migration may make (L-24 as amended by
+// sprint 13.1): the two actions DROP CONSTRAINT c, ADD CONSTRAINT c CHECK (col IN (...)) of one statement, where
+// an earlier migration defined c as CHECK (col IN (...)) on the same column and the new list holds every value
+// of the old one. The constraint is never absent, and a binary that wrote a value of the old list still can.
+func widensCheck(actions []string, earlier []string) bool {
+	if len(actions) != 2 {
+		return false
+	}
+	drop := reDropConstraint.FindStringSubmatch(strings.Join(strings.Fields(actions[0]), " "))
+	add := reAddCheckIn.FindStringSubmatch(strings.Join(strings.Fields(actions[1]), " "))
+	if drop == nil || add == nil || normName(drop[1]) != normName(add[1]) {
+		return false
+	}
+	reOld := regexp.MustCompile(`(?is)CONSTRAINT\s+"?` + regexp.QuoteMeta(normName(add[1])) + `"?\s+CHECK\s*\(\s*(\w+)\s+IN\s*\(([^)]*)\)\s*\)`)
+	var oldCol, oldList string
+	for _, e := range earlier { // the last definition is the one in force
+		for _, m := range reOld.FindAllStringSubmatch(stripComments(e), -1) {
+			oldCol, oldList = m[1], m[2]
+		}
+	}
+	if oldCol == "" || !strings.EqualFold(oldCol, add[2]) {
+		return false
+	}
+	have := map[string]bool{}
+	for _, v := range splitTopLevel(add[3]) {
+		have[strings.TrimSpace(v)] = true
+	}
+	for _, v := range splitTopLevel(oldList) {
+		if !have[strings.TrimSpace(v)] {
+			return false
+		}
+	}
+	return true
 }
 
 var (
@@ -1071,7 +1223,7 @@ func alterProblem(a string) string {
 // defaults dropped.
 func normArgs(a string) string {
 	var out []string
-	for _, p := range splitTopLevel(a, ',') {
+	for _, p := range splitTopLevel(a) {
 		p = strings.ToLower(strings.Join(strings.Fields(p), " "))
 		if i := strings.Index(p, " default "); i >= 0 {
 			p = p[:i]
@@ -1084,8 +1236,8 @@ func normArgs(a string) string {
 	return strings.Join(out, ",")
 }
 
-// splitTopLevel splits s at sep outside parentheses and quotes.
-func splitTopLevel(s string, sep byte) []string {
+// splitTopLevel splits s at commas outside parentheses and quotes.
+func splitTopLevel(s string) []string {
 	var out []string
 	depth, start := 0, 0
 	var quote byte
@@ -1102,7 +1254,7 @@ func splitTopLevel(s string, sep byte) []string {
 			depth++
 		case c == ')':
 			depth--
-		case c == sep && depth == 0:
+		case c == ',' && depth == 0:
 			out = append(out, s[start:i])
 			start = i + 1
 		}

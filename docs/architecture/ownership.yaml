@@ -27,6 +27,7 @@ packages:
     - internal/kernel/lifecycle
     - internal/kernel/module
     - internal/kernel/oidc
+    - internal/kernel/organization
     - internal/kernel/outbox
     - internal/kernel/outbox/schema
     - internal/kernel/password
@@ -93,6 +94,12 @@ tables:
     - membership_directory
     - membership_role
     - oidc_login
+    - organization
+    - organization_audit_chain
+    - organization_audit_event
+    - organization_kek
+    - organization_key
+    - organization_tenant
     - outbox_dead_letter
     - outbox_event
     - outbox_stream
@@ -116,6 +123,7 @@ tables:
     - tenant_deletion
     - tenant_role
     - trusted_issuer
+    - upgrade_completed
     - user_identity
     - user_session
     - virtual_key

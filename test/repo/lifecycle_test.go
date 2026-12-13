@@ -53,13 +53,15 @@ func TestErasureOnlyInTheDatabase(t *testing.T) {
 		// that it replaces with the tables of events.
 		// Sprint 8.3: migration 0019 names it too (the erasure policy of the certificate tables, cell_other_tenants
 		// and the two functions it replaces).
-		if !strings.HasPrefix(base, "0015_") && !strings.HasPrefix(base, "0016_") && !strings.HasPrefix(base, "0017_") && !strings.HasPrefix(base, "0019_") {
-			t.Errorf("%s names a setting of the erasure: only migrations 0015, 0016, 0017 and 0019 do", rel)
+		// Sprint 13.1: migration 0021 names it too (the functions through which an organization writes the row of its tenants
+		// and the adoption of tenants).
+		if !strings.HasPrefix(base, "0015_") && !strings.HasPrefix(base, "0016_") && !strings.HasPrefix(base, "0017_") && !strings.HasPrefix(base, "0019_") && !strings.HasPrefix(base, "0021_") {
+			t.Errorf("%s names a setting of the erasure: only migrations 0015, 0016, 0017, 0019 and 0021 do", rel)
 		}
 		found[base[:4]] = true
 	}
-	if !found["0015"] || !found["0016"] || !found["0017"] || !found["0019"] {
-		t.Errorf("the settings are in %v: they are set by migrations 0015, 0016, 0017 and 0019", found)
+	if !found["0015"] || !found["0016"] || !found["0017"] || !found["0019"] || !found["0021"] {
+		t.Errorf("the settings are in %v: they are set by migrations 0015, 0016, 0017, 0019 and 0021", found)
 	}
 
 	// The deletion job: three statements, no SQL of its own.

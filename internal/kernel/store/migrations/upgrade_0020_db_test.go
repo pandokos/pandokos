@@ -292,7 +292,7 @@ func TestUpgrade0020(t *testing.T) {
 
 	t.Run("a second run changes nothing", func(t *testing.T) {
 		conn := d.Connect(t, "owner")
-		res, err := migrate.Apply(ctx, conn, embeddedMigrations(t), "v-test")
+		res, err := migrate.Apply(ctx, conn, embeddedMigrations(t)[:20], "v-test")
 		if err != nil || len(res.Applied) != 0 {
 			t.Fatalf("a second run: %+v %v, want nothing applied", res, err)
 		}

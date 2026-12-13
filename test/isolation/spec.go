@@ -18,6 +18,28 @@ type Spec struct {
 	SecurityDefiner []string                       // functions allowed to be SECURITY DEFINER
 	Views           []string                       // views allowed to exist
 	AppendOnly      []string                       // tables whose rows are never changed or removed
+	Organization    []OrganizationTable            // organization-scoped tables (sprint 13.1)
+}
+
+// OrganizationTable describes a table that is scoped to an organization: it has a column organization_id and,
+// but for the one that lists NoPolicy, a policy organization_isolation (L-25). It is not tenant-scoped, even
+// when it has a column tenant_id (L-26).
+type OrganizationTable struct {
+	Table string
+	// Insert is one INSERT with $1 = organization id that creates one valid row and ends with
+	// RETURNING <Key>::text; the isolation tests run it for two organizations.
+	Insert string
+	Key    string // column that identifies the row; "id" when empty
+	Update string // a SET clause that changes one ordinary column
+	// Access is what a runtime role does with the table in a scope, from the table of sprint 13.1, section 5.2:
+	// the key is "<role>/<scope>" (role without the prefix pandokos_; scope platform, organization or tenant,
+	// the last being the session of one tenant) and the value is the commands the role may run on the rows
+	// of its own organization (or tenant): S select, I insert, U update, D delete. A role and scope that are
+	// not listed see no row and change none.
+	Access map[string]string
+	// NoPolicy, when not empty, is the reason why the table has no organization policy: no organization session
+	// reads it and the rule L-25 checks that none of its policies names the organization scope.
+	NoPolicy string
 }
 
 // GlobalTable explains why a table has no tenant_id.
@@ -69,6 +91,8 @@ func DefaultSpec() Spec {
 			"platform_outbox_stream":      {Reason: "the sequence of the platform's event log; written by the functions that append events; no runtime role has any privilege on it"},
 			"platform_outbox_event":       {Reason: "the platform's events (tenant deletion, key versions); read by the admin role in platform scope, never changed and not removed; protected by its own policies", Restricted: true},
 			"tenant_closed":               {Reason: "the tenants that take no new row; a session reads its own tenant's row, the platform scope all; written by the erasure function", Restricted: true},
+			"organization":                {Reason: "organizations; the platform scope reads and writes them (the state through functions only), the organization scope reads its own row; protected by its own policies", Restricted: true},
+			"upgrade_completed":           {Reason: "the schema versions the operator declared complete; read by every runtime role, written by upgrade_complete only"},
 			"membership_directory":        {Reason: "which tenants a user is a member of, for the lookup function; no runtime role has any privilege on it"},
 		},
 		Grants: map[string]map[string][]string{
@@ -304,7 +328,7 @@ func DefaultSpec() Spec {
 				"pandokos_admin": {"DELETE", "INSERT(expires_at,state_hash)", "SELECT"},
 			},
 			"idempotency_key": {
-				"pandokos_admin": {"DELETE", "INSERT(expires_at,key,locked_until,operation,principal_id,principal_kind,request_hash,salt,tenant_id)", "SELECT",
+				"pandokos_admin": {"DELETE", "INSERT(expires_at,key,locked_until,operation,organization_id,principal_id,principal_kind,request_hash,salt,tenant_id)", "SELECT",
 					"UPDATE(attempt,committed_at,completed_at,locked_until,resource_id,resource_type,response_body,response_status)"},
 			},
 			"outbox_stream": {
@@ -330,6 +354,33 @@ func DefaultSpec() Spec {
 			},
 			"platform_outbox_event": {
 				"pandokos_admin": {"SELECT"},
+			},
+			"organization": {
+				"pandokos_admin":  {"INSERT(billing_currency,display_name,max_tenants,name)", "SELECT", "UPDATE(billing_currency,display_name,max_tenants,name)"},
+				"pandokos_worker": {"SELECT"},
+			},
+			"organization_tenant": {
+				"pandokos_gateway": {"SELECT"},
+				"pandokos_admin":   {"SELECT", "UPDATE(organization_suspended_at)"},
+				"pandokos_worker":  {"SELECT"},
+			},
+			"organization_audit_event": {
+				"pandokos_admin": {"INSERT(action,actor_id,actor_name,actor_type,detail,key_id,organization_id,outcome,reason,request_id,resource_id,resource_type)", "SELECT"},
+			},
+			"organization_audit_chain": {
+				"pandokos_admin": {"SELECT"},
+			},
+			"organization_key": {
+				"pandokos_admin": {"INSERT(description,expires_at,key_id,organization_id,roles,secret_hash)", "SELECT", "UPDATE(revoked_at)"},
+			},
+			"organization_kek": {
+				"pandokos_admin":  {"INSERT(kek_version,organization_id,version,wrapped_key)", "SELECT", "UPDATE(kek_version,state,wrapped_key)"},
+				"pandokos_worker": {"INSERT(kek_version,organization_id,version,wrapped_key)", "SELECT", "UPDATE(kek_version,state,wrapped_key)"},
+			},
+			"upgrade_completed": {
+				"pandokos_gateway": {"SELECT"},
+				"pandokos_admin":   {"SELECT"},
+				"pandokos_worker":  {"SELECT"},
 			},
 			"limit_event": {
 				"pandokos_gateway": {"INSERT(currency,kind,limit_value,metric,model,observed,percent,period_end,period_start,provider,rule_id,rule_level,subject_id,subject_kind,tenant_id)"},
@@ -493,6 +544,50 @@ SELECT r.price_version_id::text FROM r`,
 				Update: `rate = 2`,
 			},
 		},
+		Organization: []OrganizationTable{
+			{
+				Table: "organization_tenant",
+				Insert: `WITH t AS (INSERT INTO pandokos.tenant (name) VALUES ('fx-' || substr(md5(random()::text), 1, 12)) RETURNING id)
+INSERT INTO pandokos.organization_tenant (tenant_id, organization_id) SELECT t.id, $1::uuid FROM t RETURNING tenant_id::text`,
+				Key:    "tenant_id",
+				Update: `organization_suspended_at = now()`,
+				Access: map[string]string{
+					"admin/platform": "SU", "worker/platform": "S",
+					"admin/organization": "S", "worker/organization": "S",
+					"gateway/tenant": "S", "admin/tenant": "S", "worker/tenant": "S",
+				},
+			},
+			{
+				Table: "organization_audit_event",
+				Insert: `INSERT INTO pandokos.organization_audit_event (organization_id, actor_type, action, resource_type, outcome)
+VALUES ($1::uuid, 'platform', 'test.fixture', 'test', 'success') RETURNING id::text`,
+				Update: `reason = 'changed'`,
+				Access: map[string]string{"admin/platform": "I", "admin/organization": "SI"},
+			},
+			{
+				Table:  "organization_audit_chain",
+				Insert: `INSERT INTO pandokos.organization_audit_chain (organization_id) VALUES ($1::uuid) ON CONFLICT (organization_id) DO UPDATE SET organization_id = EXCLUDED.organization_id RETURNING organization_id::text`,
+				Key:    "organization_id",
+				Update: `anchor_seq = 1`,
+				Access: map[string]string{"admin/organization": "S"},
+			},
+			{
+				Table: "organization_key",
+				Insert: `INSERT INTO pandokos.organization_key (organization_id, key_id, roles, secret_hash)
+VALUES ($1::uuid, 'o' || translate(substr(md5(random()::text), 1, 16), '0189', 'ghij'), ARRAY['organization-admin'], sha256(random()::text::bytea)) RETURNING id::text`,
+				Update: `description = 'changed'`,
+				Access: map[string]string{"admin/platform": "SI", "admin/organization": "SIU"},
+			},
+			{
+				Table: "organization_kek",
+				Insert: `INSERT INTO pandokos.organization_kek (organization_id, version, kek_version, wrapped_key)
+SELECT $1::uuid, 1, v.id, decode(repeat('00', 61), 'hex') FROM pandokos.kek_version v WHERE v.state = 'active' RETURNING organization_id::text`,
+				Key:      "organization_id",
+				Update:   `state = 'retiring'`,
+				Access:   map[string]string{"admin/platform": "SIU", "worker/platform": "SIU"},
+				NoPolicy: "the platform holds the key: it is read and written in platform scope by the admin and worker roles, and a tenant's session gets its own organization's row through tenant_organization_kek",
+			},
+		},
 		SecurityDefiner: []string{"virtual_key_lookup", "virtual_key_directory_add", "record_auth_failure", "ensure_usage_partitions",
 			"issuer_lookup", "platform_issuer_tenant_lookup", "record_token_auth_failure", "issuer_directory_sync", "platform_issuer_mapping_count",
 			"delete_platform_issuer_limit_rules", "record_unlimited_traffic",
@@ -501,8 +596,13 @@ SELECT r.price_version_id::text FROM r`,
 			"kek_activate", "kek_retire", "tenant_deletion_holds", "tenant_erasure_step", "deleted_tenant_retention",
 			"usage_record_outbox", "limit_event_outbox", "tenant_deletion_outbox", "kek_version_outbox", "event_destination_directory_sync",
 			"outbox_relay_claim", "outbox_relay_state", "tenant_outbox_retention",
-			"cell_other_tenants"},
+			"cell_other_tenants",
+			"audit_seal_organization", "organization_retention", "organization_key_lookup", "record_organization_auth_failure",
+			"tenant_organization_kek", "organization_kek_hold", "organization_kek_usage", "organization_kek_retire",
+			"organization_adopt_tenants", "organization_tenant_create", "organization_tenant_update", "organization_tenant_set_state",
+			"organization_tenant_request_deletion", "organization_tenant_cancel_deletion", "organization_tenants",
+			"organization_set_state", "organization_erase", "upgrade_complete"},
 		Views:      []string{"provider_credential_metadata"},
-		AppendOnly: []string{"audit_event", "platform_audit_event", "price_import", "usage_record", "limit_event", "outbox_event", "platform_outbox_event"},
+		AppendOnly: []string{"audit_event", "platform_audit_event", "price_import", "usage_record", "limit_event", "outbox_event", "platform_outbox_event", "organization_audit_event"},
 	}
 }
