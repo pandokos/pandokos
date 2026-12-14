@@ -137,6 +137,9 @@ func (s *server) UpdatePlatformIssuer(ctx context.Context, in adminapi.UpdatePla
 		if err := bindingRule(patch.resultingBinding(piRow(cur).values())); err != nil {
 			return err
 		}
+		if patch.TenantClaim != nil && *patch.TenantClaim == "" && cur.TenantCount > 0 {
+			return errIssuerLegacy // the tenants it lists are selected by the claim
+		}
 		change, detail := patch.diff(piRow(cur).values())
 		if detail == nil {
 			out = piRow(cur).out()

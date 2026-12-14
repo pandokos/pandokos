@@ -233,4 +233,9 @@ func TestPlatformIssuerTenantClaimSentinel(t *testing.T) {
 	if err := api.DB.Super(t).QueryRow(t.Context(), `SELECT tenant_claim FROM pandokos.platform_issuer WHERE id = $1::uuid`, id).Scan(&stored); err != nil || stored != "-" {
 		t.Errorf("the stored claim: %q, %v; want the sentinel", stored, err)
 	}
+
+	// An issuer that still lists tenants selects them by the claim: it cannot be cleared.
+	tid, _ := api.TenantsOrganization(t).Tenant(t, apitest.UniqueName("legacy"))
+	legacy := api.DB.SeedPlatformIssuer(t, apitest.UniqueName("legacy"), mustTenantID(t, tid))
+	status(t, "clear on a legacy issuer", admin.Do(t, http.MethodPatch, "/v1/platform-issuers/"+legacy, map[string]any{"tenant_claim": ""}, nil), http.StatusConflict, "issuer_legacy")
 }

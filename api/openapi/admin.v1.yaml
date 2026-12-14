@@ -403,7 +403,8 @@ paths:
         Creates the organization, its administrator and, when the upgrade to organizations is complete, the first
         version of the organization's key-encryption key, in one transaction. The administrator is a service account
         with organization-admin and a key (the default) or a user; the key or the generated password is returned once. A cell pinned to one tenant creates no organization: 409
-        with the code cell_pinned.
+        with the code cell_pinned. A user as administrator: 409 upgrade_pending before the upgrade to organizations
+        is complete.
       x-pandokos-permission: organization:write
       requestBody:
         required: true
@@ -1192,6 +1193,7 @@ paths:
       summary: Create a further administrator of an organization
       description: >-
         A service account with organization-admin and a key (the default), or a user. The key or the password is returned once. It is the way into an organization that has no administrator, and into an adopted one.
+        A user: 409 upgrade_pending before the upgrade to organizations is complete.
       x-pandokos-permission: organization:write
       requestBody:
         required: false
@@ -1566,7 +1568,8 @@ paths:
       summary: Create a user of the organization
       description: >-
         The user is returned with a generated password, once, that it must change at its first sign-in. Roles are roles of the organization.
-        Refused with escalation_refused when it would give a permission the caller does not hold.
+        Refused with escalation_refused when it would give a permission the caller does not hold, and with
+        upgrade_pending (409) before the upgrade to organizations is complete.
       x-pandokos-permission: organization_user:write
       requestBody:
         required: true

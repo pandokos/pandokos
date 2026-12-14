@@ -803,7 +803,8 @@ Decisions taken while implementing parts C to E, and while fixing their reviews.
   the column of v0.4, which is `NOT NULL`, and a v0.4 instance never matches that claim. The function that
   converts a platform issuer writes its audit rows with the actor `host/upgrade`, as the passes of the conversion
   do; `convertPlatformIssuer` adds the platform row `platform_issuer.convert` with the caller and the request.
-  `tenant_claim` refuses `-`, and a PATCH with `""` clears it. An unknown role answers `400 invalid_request`, as other validation errors do.
+  `tenant_claim` refuses `-`, and a PATCH with `""` clears it, except on an issuer that still lists tenants
+  (`409 issuer_legacy`). An unknown role answers `400 invalid_request`, as other validation errors do.
   `createPlatformSubjectMapping` is refused with `409 issuer_legacy` on an issuer that still lists tenants. The key
   of a platform account carries, as `role`, the value the trigger of 0022 keeps (`platform-admin` when the
   account holds it, else its first role).
@@ -858,3 +859,5 @@ Decisions taken while implementing parts C to E, and while fixing their reviews.
   because another layer answers first: T-1507 under the loosened policy of `identity_mapping` (the organization's
   statements join its accounts; T-1472 catches it) and T-1517 without the membership rule (the API answers `404`
   first; T-1485 catches it). Both are kept as they are.
+  Round 2: two nits (the new `upgrade_pending` answers in the document's descriptions; clearing the claim of an
+  issuer that lists tenants), fixed.
