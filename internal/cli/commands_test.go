@@ -37,6 +37,12 @@ func TestEveryOperationHasACommand(t *testing.T) {
 			t.Errorf("operation %s has two commands", c.operation)
 		}
 		covered[c.operation] = true
+		if also, ok := alsoServes[c.operation]; ok {
+			if covered[also] {
+				t.Errorf("operation %s has two commands", also)
+			}
+			covered[also] = true
+		}
 		w := strings.Join(c.words, " ")
 		if words[w] {
 			t.Errorf("command %q is listed twice", w)
@@ -53,7 +59,7 @@ func TestEveryOperationHasACommand(t *testing.T) {
 	if len(missing) > 0 {
 		t.Errorf("operations without a command: %v", missing)
 	}
-	if len(commands) != len(adminapi.Operations)-len(exempt) {
+	if len(commands)+len(alsoServes) != len(adminapi.Operations)-len(exempt) {
 		t.Errorf("%d commands for %d operations, %d of them exempt", len(commands), len(adminapi.Operations), len(exempt))
 	}
 }

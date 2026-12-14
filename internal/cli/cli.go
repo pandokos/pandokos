@@ -56,7 +56,10 @@ type app struct {
 
 	server, keyFile, caFile, output string
 	warnedBootstrap                 bool
-	client                          *adminapi.Client
+	// orgKey is whether the key is an organization key (pdk_o…): the commands on tenants then use the routes
+	// of the organization.
+	orgKey bool
+	client *adminapi.Client
 }
 
 func (a *app) env(name string) string {
@@ -226,6 +229,7 @@ func (a *app) connect() error {
 	if err != nil {
 		return fmt.Errorf("the key file cannot be used: %w", err)
 	}
+	a.orgKey = strings.HasPrefix(key.Reveal(), "pdk_o")
 	tlsCfg := &tls.Config{MinVersion: tls.VersionTLS12}
 	if a.caFile != "" {
 		pem, err := os.ReadFile(a.caFile) //nolint:gosec // the path is a flag of the operator

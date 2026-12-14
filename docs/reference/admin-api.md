@@ -294,8 +294,9 @@ has 179 operations.
 ## Organizations (sprint 13.1)
 
 Since sprint 13.1 the platform creates no tenant: it creates **organizations**, and the administrator of an
-organization creates its tenants. `createTenant` and `updateTenant` are gone (`tenant:write` with them). Part C4
-adds the operations of the platform on organizations and the first operation on the tenants of one.
+organization creates its tenants. `createTenant` and `updateTenant` are gone (`tenant:write` with them). The
+operations of the platform on organizations and those of an organization on its own tenants, keys and audit log
+are below.
 
 | Operation | Method and path | Permission | Answer |
 |---|---|---|---|
@@ -308,11 +309,20 @@ adds the operations of the platform on organizations and the first operation on 
 | `listOrganizationKeyVersions`, `rotateOrganizationKey` | `GET`, `POST …/key-versions` | `kek:read`, `kek:rotate` | the versions of the organization's key-encryption key; `409 upgrade_pending` before `pandokos upgrade complete` |
 | `createOrganizationTenant` | `POST /v1/organizations/{organization}/tenants` | `organization_tenant:write` (an organization key) | `201` the tenant, its service account `admin` and that account's key, once; `409 tenant_limit_reached`; takes `Idempotency-Key` |
 | `updateOrganizationTenant` | `PATCH /v1/organizations/{organization}/tenants/{tenant}` | `organization_tenant:write` | `200` |
+| `getOwnOrganization` | `GET /v1/organization` | `organization:read` | the organization of the caller; it names none |
+| `listOrganizationTenants`, `getOrganizationTenant` | `GET …/tenants`, `GET …/tenants/{tenant}` | `organization_tenant:read` | `OrganizationTenant`: the metadata of the tenant, its `suspended_by` (`organization` or `platform`) and its `deletion`; nothing of its own data |
+| `suspendOrganizationTenant`, `reactivateOrganizationTenant` | `POST …/tenants/{tenant}/suspend`, `…/reactivate` | `organization_tenant:suspend`, reason required | `200`; `409 suspended_by_platform` when the platform suspended the tenant |
+| `requestOrganizationTenantDeletion`, `getOrganizationTenantDeletion`, `cancelOrganizationTenantDeletion` | `POST`, `GET`, `DELETE …/tenants/{tenant}/deletion` | `organization_tenant:delete` (read: `organization_tenant:read`); the request takes a reason and `confirm_name` | the deletion with the grace period of the installation; the organization cancels only a deletion it requested (`409 suspended_by_platform` otherwise) |
+| `listOrganizationKeys`, `createOrganizationKey`, `revokeOrganizationKey` | `GET`, `POST …/keys`, `POST …/keys/{key}/revoke` | `organization_key:read`, `:write`, `:revoke` | the metadata of the keys; `201` a key, once, with roles of the organization that the caller holds in full (`403 escalation_refused` otherwise); takes `Idempotency-Key`; a key may revoke itself |
+| `listOrganizationAuditEvents`, `getOrganizationAuditHead`, `exportOrganizationAudit` | `GET …/audit/events`, `…/audit/head`, `…/audit/export` | `organization_audit:read` | the log of the organization, in the form of the tenant's; `pandokos audit verify --organization` checks an export |
+
+An organization principal that names another organization, or a tenant or a key that is not its own, gets `404`,
+the answer for one that does not exist.
 
 The platform keeps `suspendTenant`, `reactivateTenant`, `requestTenantDeletion` and `cancelTenantDeletion`; each
 writes a row in the log of the tenant's organization too, and a platform suspension takes over the organization's
 own. `cancelTenantDeletion` is `409 organization_state` while the organization is being deleted. `Tenant` shows
-`organization_id`. The reads of an organization's own tenants, its keys and its audit log come with part C5.
+`organization_id`.
 
 ## The accepted subset of OpenAPI 3.1
 
@@ -338,6 +348,8 @@ commands that return a generated password print it once on standard output, or w
 |---|---|
 | `whoami` | `getMe` |
 | `tenant list`, `create` (`--organization` required, `--time-zone`, `--external-reference`), `get` (shows `active_currency`, `active_currency_in_force`, `active_currency_effective_from`), `suspend` and `reactivate` (`--reason` required) | `listTenants`, `createOrganizationTenant`, `getTenant`, `suspendTenant`, `reactivateTenant` |
+| `tenant list`, `get`, `suspend`, `reactivate`, `delete`, `deletion get`, `deletion cancel` with the key of an organization (`--organization` defaults to its own) | `listOrganizationTenants`, `getOrganizationTenant`, `suspendOrganizationTenant`, `reactivateOrganizationTenant`, `requestOrganizationTenantDeletion`, `getOrganizationTenantDeletion`, `cancelOrganizationTenantDeletion` |
+| `organization key list`, `create` (`--role` repeatable, `--key-out`), `revoke`; `organization audit list`, `head`, `export`; `organization get` with the key of an organization | `listOrganizationKeys`, `createOrganizationKey`, `revokeOrganizationKey`, `listOrganizationAuditEvents`, `getOrganizationAuditHead`, `exportOrganizationAudit`, `getOwnOrganization` |
 | `organization list`, `get`, `create`, `update`, `suspend`, `reactivate` (`--reason` required), `delete` (`--reason`, `--confirm-name`), `administrator-key` | `listOrganizations`, `getOrganization`, `createOrganization`, `updateOrganization`, `suspendOrganization`, `reactivateOrganization`, `requestOrganizationDeletion`, `createOrganizationAdministratorKey` |
 | `kek list`, `kek rotate` (`--organization` for the key of an organization) | `listKEKVersions`, `listOrganizationKeyVersions`, `rotateOrganizationKey` |
 | `service-account list`, `create`, `get`, `update`, `disable`, `enable` | `listServiceAccounts`, `createServiceAccount`, `getServiceAccount`, `updateServiceAccount`, `disableServiceAccount`, `enableServiceAccount` |

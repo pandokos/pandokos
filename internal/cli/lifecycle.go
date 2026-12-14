@@ -28,6 +28,7 @@ var lifecycleCommands = []command{
 		fs := a.flags("tenant delete")
 		reason := fs.String("reason", "", "recorded in the audit log and with the deletion (required)")
 		confirm := fs.String("confirm-name", "", "the name of the tenant, to confirm the request (required)")
+		org := fs.String("organization", "", orgFlagUsage)
 		pos, err := parse(fs, args, 1)
 		if err != nil {
 			return err
@@ -39,6 +40,21 @@ var lifecycleCommands = []command{
 			return usagef("tenant delete needs --confirm-name, the name of the tenant")
 		}
 		if err := a.connect(); err != nil {
+			return err
+		}
+		if a.orgKey {
+			oid, id, err := a.organizationTenant(*org, pos[0])
+			if err != nil {
+				return err
+			}
+			d, err := a.client.RequestOrganizationTenantDeletion(a.ctx, adminapi.RequestOrganizationTenantDeletionInput{Organization: oid, Tenant: id,
+				Body: adminapi.TenantDeletionRequest{Reason: *reason, ConfirmName: *confirm}})
+			if err != nil {
+				return err
+			}
+			return a.printResource(d)
+		}
+		if err := a.noOrganizationFlag(*org); err != nil {
 			return err
 		}
 		id, err := a.resolveTenant(pos[0])
@@ -53,8 +69,24 @@ var lifecycleCommands = []command{
 	}},
 
 	{[]string{"tenant", "deletion", "get"}, "getTenantDeletion", func(a *app, args []string) error {
-		pos, err := a.begin(a.flags("tenant deletion get"), args, 1)
+		fs := a.flags("tenant deletion get")
+		org := fs.String("organization", "", orgFlagUsage)
+		pos, err := a.begin(fs, args, 1)
 		if err != nil {
+			return err
+		}
+		if a.orgKey {
+			oid, id, err := a.organizationTenant(*org, pos[0])
+			if err != nil {
+				return err
+			}
+			d, err := a.client.GetOrganizationTenantDeletion(a.ctx, adminapi.GetOrganizationTenantDeletionInput{Organization: oid, Tenant: id})
+			if err != nil {
+				return err
+			}
+			return a.printResource(d)
+		}
+		if err := a.noOrganizationFlag(*org); err != nil {
 			return err
 		}
 		id, err := a.resolveTenant(pos[0])
@@ -70,15 +102,30 @@ var lifecycleCommands = []command{
 
 	{[]string{"tenant", "deletion", "cancel"}, "cancelTenantDeletion", func(a *app, args []string) error {
 		fs := a.flags("tenant deletion cancel")
-		reason := fs.String("reason", "", "recorded in the audit log (required)")
+		reason := fs.String("reason", "", "recorded in the audit log (required for the platform; an organization gives none)")
+		org := fs.String("organization", "", orgFlagUsage)
 		pos, err := parse(fs, args, 1)
 		if err != nil {
 			return err
 		}
+		if err := a.connect(); err != nil {
+			return err
+		}
+		if a.orgKey {
+			oid, id, err := a.organizationTenant(*org, pos[0])
+			if err != nil {
+				return err
+			}
+			t, err := a.client.CancelOrganizationTenantDeletion(a.ctx, adminapi.CancelOrganizationTenantDeletionInput{Organization: oid, Tenant: id})
+			if err != nil {
+				return err
+			}
+			return a.printResource(t)
+		}
 		if err := requireReason("tenant deletion cancel", *reason); err != nil {
 			return err
 		}
-		if err := a.connect(); err != nil {
+		if err := a.noOrganizationFlag(*org); err != nil {
 			return err
 		}
 		id, err := a.resolveTenant(pos[0])
