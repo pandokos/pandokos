@@ -105,7 +105,11 @@ func runUpgrade(ctx context.Context, args []string, stdout, stderr io.Writer, en
 			fmt.Fprintf(stderr, "error: %v\n", err)
 			return 1
 		}
-		fmt.Fprintf(stdout, "converted: %d tenant issuers, %d platform issuers, %d users split\n", conv.TenantIssuers, conv.PlatformIssuers, conv.Users)
+		if conv.Complete && conv.TenantIssuers+conv.PlatformIssuers+conv.Users == 0 {
+			fmt.Fprintln(stdout, "converted: nothing left to convert (a worker already converted identity)")
+		} else {
+			fmt.Fprintf(stdout, "converted: %d tenant issuers, %d platform issuers, %d users split\n", conv.TenantIssuers, conv.PlatformIssuers, conv.Users)
+		}
 		printLegacy(stdout, legacy)
 		return 0
 	}
@@ -190,6 +194,10 @@ func printLegacy(w io.Writer, rows []queries.ListLegacyIdentitiesRow) {
 		name := r.IssuerName
 		if r.Subject != "" {
 			name += " " + r.Subject
+		}
+		if r.Kind == "federated_users" {
+			fmt.Fprintf(w, "  %s: %s (%d users)\n", r.Kind, r.Reason, r.Tenants)
+			continue
 		}
 		fmt.Fprintf(w, "  %s %s: %s (tenants %d, organizations %d)\n", r.Kind, strings.TrimSpace(name), r.Reason, r.Tenants, r.Organizations)
 	}

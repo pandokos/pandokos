@@ -190,6 +190,7 @@ func TestPlatformSeesNoTenantUsage(t *testing.T) {
 				"limit_rule_identity_check":            "trigger",
 				"organization_issuer_mapping_count":    "bigint",
 				"identity_legacy":                      "TABLE(kind text, issuer_id uuid, issuer_name text, subject text, tenants bigint, organizations bigint, reason text)",
+				"identity_split_pending":               "integer",
 				"identity_lookup":                      "TABLE(organization_id uuid, tenant_id uuid, mapping_id uuid)",
 				"identity_mapping_guard":               "trigger",
 				"issuer_resolve":                       "TABLE(scope text, organization_id uuid, issuer_id uuid, legacy boolean)",

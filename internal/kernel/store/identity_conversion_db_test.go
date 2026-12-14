@@ -850,3 +850,86 @@ func TestFederatedUsersKeepMemberships(t *testing.T) {
 		t.Errorf("identity_legacy does not count the federated users: %+v", e.legacy())
 	}
 }
+
+// TestMirrorFailureOfOneTenant: the conversion of each tenant runs in its own subtransaction, so a tenant whose
+// mirroring raises does not stop the update of another tenant's mirror; the tenant is counted, its new issuer is
+// listed as mirror_conflict, and the next pass converts it once what raised is gone.
+func TestMirrorFailureOfOneTenant(t *testing.T) {
+	t.Parallel()
+	e := newIdentityEnv(t)
+	w := e.w
+	other := e.d.SeedLegacyIssuer(t, dbtest.LegacyTenantIssuer, w.B1)
+	if r := e.convert(); r.TenantIssuers != 2 || r.FailedTenants != 0 {
+		t.Fatalf("the first pass: %+v", r)
+	}
+	mustExec(t, e.d, `CREATE FUNCTION public.fail_mirror() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN IF NEW.legacy_tenant_id = '`+w.A1.String()+`'::uuid THEN RAISE EXCEPTION 'mirror refused'; END IF; RETURN NEW; END $$;
+		CREATE TRIGGER fail_mirror BEFORE INSERT ON pandokos.organization_issuer FOR EACH ROW EXECUTE FUNCTION public.fail_mirror()`)
+	added := e.d.SeedLegacyIssuer(t, dbtest.LegacyTenantIssuer, w.A1)
+	mustExec(t, e.d, `UPDATE pandokos.trusted_issuer SET description = 'changed by v0.4' WHERE id = $1::uuid`, other.ID)
+	r := e.convert()
+	if r.FailedTenants != 1 || r.TenantIssuers != 0 {
+		t.Errorf("the pass with a tenant that raises: %+v, want one failed tenant and no issuer counted", r)
+	}
+	if got := e.text(`SELECT description FROM pandokos.organization_issuer WHERE id = $1::uuid`, other.ID); got != "changed by v0.4" {
+		t.Errorf("the other tenant's mirror was not updated: %q", got)
+	}
+	if n := e.count(`SELECT count(*)::int FROM pandokos.organization_issuer WHERE id = $1::uuid`, added.ID); n != 0 {
+		t.Errorf("the issuer of the failed tenant is mirrored")
+	}
+	found := false
+	for _, l := range e.legacy() {
+		if l.Kind == "tenant_issuer" && l.IssuerID == added.ID {
+			found = l.Reason == "mirror_conflict"
+		}
+	}
+	if !found {
+		t.Errorf("the issuer of the failed tenant is not listed as mirror_conflict: %+v", e.legacy())
+	}
+	mustExec(t, e.d, `DROP TRIGGER fail_mirror ON pandokos.organization_issuer`)
+	if r := e.convert(); r.FailedTenants != 0 || r.TenantIssuers != 1 {
+		t.Errorf("the pass after the cause is gone: %+v, want the issuer mirrored", r)
+	}
+}
+
+// TestSplitDisablesOnce: the original of a split user is disabled, with an audit row, in the pass that removes its
+// last membership only; a platform user that loses its role later is not disabled by a later pass. The status counts
+// the users the split has still to move.
+func TestSplitDisablesOnce(t *testing.T) {
+	t.Parallel()
+	e := newIdentityEnv(t)
+	w := e.w
+	pending := func() int {
+		t.Helper()
+		_, n, err := e.admin.IdentityPending(ctx(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := pending(); n != 3 {
+		t.Errorf("%d users to split before the completion, want 3 (split-one, split-two, the operator)", n)
+	}
+	e.complete()
+	e.convert()
+	if n := pending(); n != 0 {
+		t.Errorf("%d users to split after the split, want 0", n)
+	}
+	audits := func() int {
+		return e.count(`SELECT count(*)::int FROM pandokos.platform_audit_event WHERE action = 'identity.split_disable'`)
+	}
+	if n := audits(); n != 2 {
+		t.Errorf("%d audit rows for disabled originals, want 2 (split-one and split-two)", n)
+	}
+	if n := e.count(`SELECT count(*)::int FROM pandokos.platform_audit_event WHERE action = 'identity.split_disable' AND resource_id = $1::text`, w.Split.ID); n != 1 {
+		t.Errorf("%d audit rows for split-one, want 1", n)
+	}
+	mustExec(t, e.d, `DELETE FROM pandokos.platform_role_assignment WHERE user_id = $1::uuid`, w.Operator.ID)
+	e.convert()
+	if got := e.text(`SELECT state FROM pandokos.app_user WHERE id = $1::uuid`, w.Operator.ID); got != "active" {
+		t.Errorf("the operator that lost its platform role later is %s, want active", got)
+	}
+	if n := audits(); n != 2 {
+		t.Errorf("%d audit rows after a later pass, want 2", n)
+	}
+}

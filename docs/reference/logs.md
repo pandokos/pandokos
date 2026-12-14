@@ -57,7 +57,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `expires_at` | string | A time in RFC 3339. |
 | `expires_in_seconds` | integer | The seconds left of the lifetime of the key service token. |
 | `failures` | integer | Failures counted since the last line. |
-| `federated_users` | integer | Federated members of tenants, who stay with the platform provider. |
+| `federated_users` | integer | Federated users that are members of tenants and stay with the platform provider (users, not tenants). |
 | `forced` | boolean | Whether the shutdown had to cut open requests short. |
 | `go_version` | string | The Go version of the build. |
 | `guard` | string | The place of the pin of a silo cell that refused a tenant: `store`, `authn`, `admin` or `create`. |
@@ -136,7 +136,8 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `stream` | boolean | Whether the request asked for a stream. |
 | `support` | boolean | True when the request ran under a support action. |
 | `target` | string | What a purge round was purging. |
-| `tenant_issuers` | integer | Issuers of tenants mirrored or converted by a pass. |
+| `tenant_issuers` | integer | Issuers of tenants: mirrored or converted by a pass, or left in the model of v0.4. |
+| `tenants` | integer | Tenants whose conversion of identity raised and was rolled back in a pass. |
 | `tier` | string | The tier of the cell: `silo` when it is pinned to one tenant, `pool` otherwise. |
 | `time` | string | The time of the line, UTC, RFC 3339. |
 | `time_zone` | string | The time zone of the limits. |
@@ -743,6 +744,13 @@ Fields: `error_class`
 
 The administration process could not run the conversion of identity (the mirror of the issuers of tenants before the upgrade is complete, the conversion after) when it started. The worker's job for organizations does the same on its next pass, within a minute.
 
+### `identity conversion skipped tenants`
+
+Level: warn
+Fields: `tenants`
+
+The conversion of identity raised for some tenants in a pass. Each tenant is converted in its own subtransaction: the ones that raised were rolled back, the others went on. An issuer of such a tenant that is not mirrored yet is listed as `mirror_conflict` (`pandokos upgrade status`, `GET /v1/identity/legacy`); the cause is in the database log. Written at most once a minute.
+
 ### `identity converted`
 
 Level: info
@@ -753,9 +761,9 @@ A pass of the worker's job for organizations converted something of the model of
 ### `legacy identity remains`
 
 Level: warn
-Fields: `platform_issuers`, `identities`, `users`, `federated_users`
+Fields: `platform_issuers`, `tenant_issuers`, `identities`, `users`, `federated_users`
 
-Written by each pass of the worker's job for organizations that finds something the upgrade to identity by level leaves in the model of v0.4: platform issuers that list tenants, identities mapped in several tenants, users that the split did not take (their username is taken), federated members. `pandokos upgrade status` and the administration API (`GET /v1/identity/legacy`) list them with the reason; the gauge `pandokos_identity_legacy` counts them by kind.
+Written by the first pass of the worker's job for organizations after it starts, and by each later pass whose counts differ from the last line's, when something stays in the model of v0.4 (a pass that finds the same counts writes nothing). The fields, one per kind of the gauge: `platform_issuers` counts platform issuers that still list tenants; `tenant_issuers` counts issuers of tenants that stay (the tenant is being deleted, a mirror conflict, or, once the upgrade is complete, not yet converted); `identities` counts all entries of kind `identity`, whatever the reason (mapped in several tenants, or a mapping that could not be mirrored); `users` counts users that the split did not take (their username is taken); `federated_users` counts federated users that are members of tenants (a number of users, not of entries). `pandokos upgrade status` and the administration API (`GET /v1/identity/legacy`) list them with the reason; the gauge `pandokos_identity_legacy` counts them by kind.
 
 ### `key rewrap failing`
 

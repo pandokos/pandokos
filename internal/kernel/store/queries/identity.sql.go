@@ -25,8 +25,9 @@ func (q *Queries) AdoptPlatformKeys(ctx context.Context) (int32, error) {
 const convertIdentity = `-- name: ConvertIdentity :one
 
 SELECT c.complete::boolean AS complete, c.tenant_issuers::integer AS tenant_issuers,
-       c.platform_issuers::integer AS platform_issuers, c.users::integer AS users
-  FROM jsonb_to_record(pandokos.identity_convert()) AS c(complete boolean, tenant_issuers integer, platform_issuers integer, users integer)
+       c.platform_issuers::integer AS platform_issuers, c.users::integer AS users,
+       c.failed_tenants::integer AS failed_tenants
+  FROM jsonb_to_record(pandokos.identity_convert()) AS c(complete boolean, tenant_issuers integer, platform_issuers integer, users integer, failed_tenants integer)
 `
 
 type ConvertIdentityRow struct {
@@ -34,6 +35,7 @@ type ConvertIdentityRow struct {
 	TenantIssuers   int32
 	PlatformIssuers int32
 	Users           int32
+	FailedTenants   int32
 }
 
 // The conversion of what v0.4 holds. Platform scope.
@@ -46,6 +48,7 @@ func (q *Queries) ConvertIdentity(ctx context.Context) (ConvertIdentityRow, erro
 		&i.TenantIssuers,
 		&i.PlatformIssuers,
 		&i.Users,
+		&i.FailedTenants,
 	)
 	return i, err
 }

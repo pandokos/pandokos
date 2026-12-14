@@ -446,8 +446,9 @@ SELECT pandokos.organization_support_open(sqlc.arg(tenant_id)::uuid, sqlc.arg(ac
 -- name: ConvertIdentity :one
 -- Idempotent. complete is false before the upgrade is declared complete: then only the mirror is kept.
 SELECT c.complete::boolean AS complete, c.tenant_issuers::integer AS tenant_issuers,
-       c.platform_issuers::integer AS platform_issuers, c.users::integer AS users
-  FROM jsonb_to_record(pandokos.identity_convert()) AS c(complete boolean, tenant_issuers integer, platform_issuers integer, users integer);
+       c.platform_issuers::integer AS platform_issuers, c.users::integer AS users,
+       c.failed_tenants::integer AS failed_tenants
+  FROM jsonb_to_record(pandokos.identity_convert()) AS c(complete boolean, tenant_issuers integer, platform_issuers integer, users integer, failed_tenants integer);
 
 -- name: ListLegacyIdentities :many
 -- What stays of the model of v0.4, for the operator.

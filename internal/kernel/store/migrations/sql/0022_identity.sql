@@ -104,7 +104,7 @@ CREATE TRIGGER platform_service_account_sync AFTER UPDATE OF roles ON pandokos.p
 -- The owner writes the actions of this migration in the platform's log, inside its functions.
 CREATE POLICY platform_audit_event_identity_insert ON pandokos.platform_audit_event
     FOR INSERT TO pandokos_owner
-    WITH CHECK (action IN ('platform_service_account.adopt', 'platform_issuer.convert', 'identity.convert', 'auth.failure'));
+    WITH CHECK (action IN ('platform_service_account.adopt', 'platform_issuer.convert', 'identity.convert', 'identity.split_disable', 'auth.failure'));
 
 -- Every platform key without an account gets one of its own, with the role the key holds. Called by this
 -- migration, by the worker on every pass and at the start of the administration listener: a v0.4 instance
@@ -1084,6 +1084,8 @@ DECLARE
     n_issuers  integer := 0;
     n_platform integer := 0;
     n_users    integer := 0;
+    n_failed   integer := 0;
+    n_saved    integer;
 BEGIN
     IF NOT pandokos.platform_scope() THEN
         RAISE EXCEPTION 'identity_convert needs the platform scope' USING ERRCODE = 'insufficient_privilege';
@@ -1110,10 +1112,18 @@ BEGIN
 
     -- Tenant issuers: mirrored into the tenant's organization under the same identifiers; then, once the
     -- upgrade is complete, the rows of v0.4 go and the organization's rows stand on their own. A row that
-    -- cannot be mirrored is skipped: identity_legacy lists it.
+    -- cannot be mirrored is skipped: identity_legacy lists it. Each tenant is converted in a subtransaction: one
+    -- that raises is rolled back and counted (failed_tenants), and the others go on.
     FOR t IN SELECT l.tenant_id, l.organization_id FROM pandokos.organization_tenant l
               WHERE NOT EXISTS (SELECT 1 FROM pandokos.tenant_closed x WHERE x.tenant_id = l.tenant_id) ORDER BY l.tenant_id LOOP
+      n_saved := n_issuers;
+      BEGIN
         PERFORM pg_catalog.set_config('app.tenant_id', t.tenant_id::text, true);
+        IF v_done THEN
+            -- The rows of v0.4 are locked as platform_issuer_move locks its issuer, so that a v0.4 instance cannot
+            -- change one between the copy of its mappings and its removal.
+            PERFORM 1 FROM pandokos.trusted_issuer x WHERE x.tenant_id = t.tenant_id ORDER BY x.id FOR UPDATE;
+        END IF;
         FOR i IN SELECT * FROM pandokos.trusted_issuer x WHERE x.tenant_id = t.tenant_id ORDER BY x.id LOOP
             IF NOT EXISTS (SELECT 1 FROM pandokos.organization_issuer x WHERE x.id = i.id) THEN
                 v_name := i.name;
@@ -1177,6 +1187,13 @@ BEGIN
              WHERE x.legacy_source = 'tenant' AND x.legacy_tenant_id = t.tenant_id
                AND NOT EXISTS (SELECT 1 FROM pandokos.trusted_issuer s WHERE s.id = x.id);
         END IF;
+      EXCEPTION WHEN OTHERS THEN
+        -- Rolled back with the subtransaction: the tenant keeps what it had; an issuer that was not mirrored yet
+        -- is listed by identity_legacy as mirror_conflict, and the pass counts the tenant.
+        SET CONSTRAINTS ALL IMMEDIATE;
+        n_issuers := n_saved;
+        n_failed := n_failed + 1;
+      END;
     END LOOP;
     PERFORM pg_catalog.set_config('app.tenant_id', v_prev, true);
 
@@ -1199,8 +1216,7 @@ BEGIN
                    FROM pandokos.app_user au JOIN pandokos.local_account a ON a.user_id = au.id
                   WHERE au.tenant_id IS NULL AND au.sign_in = 'local'
                     AND NOT EXISTS (SELECT 1 FROM pandokos.organization_user ou WHERE ou.user_id = au.id)
-                    AND (EXISTS (SELECT 1 FROM pandokos.membership_directory d WHERE d.user_id = au.id)
-                         OR (au.state <> 'disabled' AND EXISTS (SELECT 1 FROM pandokos.organization_user ou WHERE ou.split_from = au.id)))
+                    AND EXISTS (SELECT 1 FROM pandokos.membership_directory d WHERE d.user_id = au.id)
                   ORDER BY au.id LOOP
             FOR o IN SELECT DISTINCT l.organization_id FROM pandokos.membership_directory d
                        JOIN pandokos.organization_tenant l ON l.tenant_id = d.tenant_id
@@ -1243,7 +1259,14 @@ BEGIN
             PERFORM pg_catalog.set_config('app.tenant_id', v_prev, true);
             IF NOT EXISTS (SELECT 1 FROM pandokos.membership_directory d WHERE d.user_id = u.id)
                AND NOT EXISTS (SELECT 1 FROM pandokos.platform_role_assignment r WHERE r.user_id = u.id) THEN
+                -- Only in the pass that removed its last membership: a user that is selected only while it holds
+                -- memberships is never disabled later, whatever happens to its platform role.
                 UPDATE pandokos.app_user SET state = 'disabled' WHERE id = u.id AND state <> 'disabled';
+                IF FOUND THEN
+                    INSERT INTO pandokos.platform_audit_event (actor_type, actor_name, action, resource_type, resource_id, outcome, detail)
+                    VALUES ('host', 'upgrade', 'identity.split_disable', 'user', u.id::text, 'success',
+                            pg_catalog.jsonb_build_object('username', u.username));
+                END IF;
                 DELETE FROM pandokos.user_session s WHERE s.user_id = u.id;
             END IF;
         END LOOP;
@@ -1256,11 +1279,39 @@ BEGIN
     END IF;
     PERFORM pandokos.definer_settings_restore(v_settings);
     RETURN pg_catalog.jsonb_build_object('complete', v_done, 'tenant_issuers', n_issuers, 'platform_issuers', n_platform,
-                                         'users', n_users);
+                                         'users', n_users, 'failed_tenants', n_failed);
 END
 $$;
 REVOKE ALL ON FUNCTION pandokos.identity_convert() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION pandokos.identity_convert() TO pandokos_admin, pandokos_worker;
+
+-- The users that the split has still to move (`pandokos upgrade status`): the selection of identity_convert, which the
+-- admin role cannot read through the row-level security of the memberships. Platform scope.
+CREATE FUNCTION pandokos.identity_split_pending() RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+    v_settings text[] := pandokos.definer_settings_off();
+    v_n        integer;
+BEGIN
+    IF NOT pandokos.platform_scope() THEN
+        RAISE EXCEPTION 'identity_split_pending needs the platform scope' USING ERRCODE = 'insufficient_privilege';
+    END IF;
+    SELECT pg_catalog.count(*)::integer INTO v_n
+      FROM pandokos.app_user au JOIN pandokos.local_account a ON a.user_id = au.id
+     WHERE au.tenant_id IS NULL AND au.sign_in = 'local'
+       AND NOT EXISTS (SELECT 1 FROM pandokos.organization_user ou WHERE ou.user_id = au.id)
+       AND EXISTS (SELECT 1 FROM pandokos.membership_directory d
+                     JOIN pandokos.organization_tenant l ON l.tenant_id = d.tenant_id
+                    WHERE d.user_id = au.id
+                      AND NOT EXISTS (SELECT 1 FROM pandokos.tenant_closed x WHERE x.tenant_id = d.tenant_id));
+    PERFORM pandokos.definer_settings_restore(v_settings);
+    RETURN v_n;
+END
+$$;
+REVOKE ALL ON FUNCTION pandokos.identity_split_pending() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION pandokos.identity_split_pending() TO pandokos_admin;
 
 -- What stays of the model of v0.4, for the operator (ORG-28): platform issuers that still list tenants, with
 -- the reason; the identities of such an issuer that are mapped in more than one tenant; and the number of

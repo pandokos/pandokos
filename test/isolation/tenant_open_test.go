@@ -318,6 +318,7 @@ var definerCalls = map[string]definerCall{
 	"record_organization_token_failure": {sql: `SELECT pandokos.record_organization_token_failure('0192f0f0-5555-7000-8000-000000000006'::uuid, 'bad_token', 'subject', 'main', '0123456789abcdef0123456789abcdef'), $1::uuid, $2::uuid, $3, $4`},
 	"identity_convert":                  {sql: `SELECT pandokos.identity_convert(), $1::uuid, $2::uuid, $3, $4`},
 	"identity_legacy":                   {sql: `SELECT r.* FROM pandokos.identity_legacy() r, $1::uuid, $2::uuid, $3, $4`},
+	"identity_split_pending":            {sql: `SELECT pandokos.identity_split_pending(), $1::uuid, $2::uuid, $3, $4`},
 	"organization_support_open":         {sql: `SELECT pandokos.organization_support_open($1::uuid, 'user', 'u', 'n', '', 'reason', ARRAY['support:read'], '0123456789abcdef0123456789abcdef', now() + interval '1 hour'), $1::uuid, $2::uuid, $3, $4`},
 	"organization_user_create":          {sql: `SELECT pandokos.organization_user_create('0192f0f0-5555-7000-8000-000000000005'::uuid, 'fixture', 'f@example.test', ARRAY['organization_admin']), $1::uuid, $2::uuid, $3, $4`},
 	"organization_user_update":          {sql: `SELECT pandokos.organization_user_update('0192f0f0-5555-7000-8000-000000000007'::uuid, 'fixture', 'f@example.test', 'active'), $1::uuid, $2::uuid, $3, $4`},

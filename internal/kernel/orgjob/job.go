@@ -35,6 +35,15 @@ type Job struct {
 	mu         sync.Mutex
 	failures   int64
 	lastWarned time.Time
+	// lastLegacy holds the counts of the last warning line about what stays legacy (nil before the first pass), so
+	// that the line is written on the first pass and when a count changes, not on every pass.
+	lastLegacy *legacyCounts
+	lastSkip   time.Time
+}
+
+// legacyCounts are the numbers of the warning line about what stays legacy.
+type legacyCounts struct {
+	platformIssuers, tenantIssuers, identities, users, federatedUsers int64
 }
 
 func (j *Job) logger() *slog.Logger {
@@ -94,9 +103,14 @@ func (j *Job) Pass(ctx context.Context) error {
 	}
 	if conv, err := j.DB.ConvertIdentity(ctx); err != nil {
 		errs = append(errs, err)
-	} else if conv.TenantIssuers+conv.PlatformIssuers+conv.Users > 0 {
-		j.logger().Info("identity converted", "complete", conv.Complete, "tenant_issuers", conv.TenantIssuers,
-			"platform_issuers", conv.PlatformIssuers, "users", conv.Users)
+	} else {
+		if conv.TenantIssuers+conv.PlatformIssuers+conv.Users > 0 {
+			j.logger().Info("identity converted", "complete", conv.Complete, "tenant_issuers", conv.TenantIssuers,
+				"platform_issuers", conv.PlatformIssuers, "users", conv.Users)
+		}
+		if conv.FailedTenants > 0 {
+			j.warnSkipped(conv.FailedTenants)
+		}
 	}
 	if err := j.reportLegacy(ctx); err != nil {
 		errs = append(errs, err)
@@ -161,8 +175,13 @@ func (j *Job) reportLegacy(ctx context.Context) error {
 	}); err != nil {
 		return err
 	}
+	// Each entry counts one, except the line of the federated users, whose single row carries the number of users.
 	counts := map[string]int64{}
 	for _, r := range rows {
+		if r.Kind == "federated_users" {
+			counts[r.Kind] += r.Tenants
+			continue
+		}
 		counts[r.Kind]++
 	}
 	if j.OnLegacy != nil {
@@ -170,11 +189,30 @@ func (j *Job) reportLegacy(ctx context.Context) error {
 			j.OnLegacy(k, counts[k])
 		}
 	}
-	if len(rows) > 0 {
-		j.logger().Warn("legacy identity remains", "platform_issuers", counts["platform_issuer"],
-			"identities", counts["identity"], "users", counts["user"], "federated_users", counts["federated_users"])
+	now := legacyCounts{platformIssuers: counts["platform_issuer"], tenantIssuers: counts["tenant_issuer"],
+		identities: counts["identity"], users: counts["user"], federatedUsers: counts["federated_users"]}
+	j.mu.Lock()
+	changed := j.lastLegacy == nil || *j.lastLegacy != now
+	j.lastLegacy = &now
+	j.mu.Unlock()
+	if len(rows) > 0 && changed {
+		j.logger().Warn("legacy identity remains", "platform_issuers", now.platformIssuers, "tenant_issuers", now.tenantIssuers,
+			"identities", now.identities, "users", now.users, "federated_users", now.federatedUsers)
 	}
 	return nil
+}
+
+// warnSkipped logs, at most once a minute, that the conversion of some tenants raised and was rolled back.
+func (j *Job) warnSkipped(n int) {
+	j.mu.Lock()
+	due := time.Since(j.lastSkip) >= warnEvery
+	if due {
+		j.lastSkip = time.Now()
+	}
+	j.mu.Unlock()
+	if due {
+		j.logger().Warn("identity conversion skipped tenants", "tenants", n)
+	}
 }
 
 // fail counts a failed pass and logs it at most once a minute, with the class of the first error only.

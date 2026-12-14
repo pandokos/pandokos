@@ -85,3 +85,43 @@ func TestJobConvertsIdentity(t *testing.T) {
 		t.Errorf("%d warning lines about what stays legacy in one pass, want 1:\n%s", warned, logs.String())
 	}
 }
+
+// TestJobWarnsOnChange: the line about what stays legacy is written by the first pass of a job and when a count
+// changes, not by every pass.
+func TestJobWarnsOnChange(t *testing.T) {
+	d := dbtest.NewMigrated(t)
+	worker := d.Open(t, store.RoleWorker)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	logs := &testutil.LogBuffer{}
+	job := &orgjob.Job{DB: worker, AuditMonths: 12, Logger: telemetry.NewLogger(logs, "debug")}
+	w := d.SeedLegacyWorld(t)
+	d.CompleteUpgrade(t)
+	warns := func() int {
+		n := 0
+		for _, line := range strings.Split(logs.String(), "\n") {
+			if strings.Contains(line, `"level":"WARN"`) && strings.Contains(line, "legacy identity remains") {
+				n++
+			}
+		}
+		return n
+	}
+	pass := func() {
+		t.Helper()
+		if err := job.Pass(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pass()
+	pass()
+	pass()
+	if n := warns(); n != 1 {
+		t.Fatalf("%d lines after three passes with the same counts, want 1:\n%s", n, logs.String())
+	}
+	d.SeedLegacyIssuer(t, dbtest.LegacyPlatformIssuer, w.A1, w.B1)
+	pass()
+	pass()
+	if n := warns(); n != 2 {
+		t.Errorf("%d lines after a count changed, want 2:\n%s", n, logs.String())
+	}
+}

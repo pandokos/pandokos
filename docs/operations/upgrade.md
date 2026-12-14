@@ -109,6 +109,21 @@ step more, which you take when no v0.4 instance runs any more:
    keys under the key of the tenant's organization, creates the missing organization keys, and the worker wraps every
    existing data key; a v0.4 instance cannot open such a key and must never be started again. Going back is a
    restore of a backup taken before completion ([ADR 0075](../adr/0075-upgrade-policy-and-the-tested-upgrade.md)).
+   While the upgrade is not complete the worker keeps a mirror of the issuers of tenants as issuers of their organization.
+   The mirror follows a change of a v0.4 instance within one worker pass (a new issuer, a changed registration, a
+   deleted one), with one exception: **a v0.4 rename of an issuer is not followed by its mirror**. The mirror keeps its
+   name and the mirrored issuer is not renamed; rename it on the organization after the completion if you need to.
+   A tenant whose conversion raises is rolled back alone: the others go on, the worker logs `identity conversion skipped
+   tenants`, and its not yet mirrored issuers show as `mirror_conflict` in `pandokos upgrade status`.
+   After step 4 the same pass removes the v0.4 rows of each tenant and converts the platform issuers that can move.
+   **A platform issuer that still lists tenants and holds platform mappings (reason `has_platform_mappings`) is not
+   converted: it stays on the v0.4 path and is served on both listeners until you convert it** (delete or remap its
+   platform mappings, then `convertPlatformIssuer`).
+   The split of platform users that are managed by a tenant disables the original only in the pass that removes its
+   last membership, and writes an audit event (`identity.split_disable`) for it; a user that loses its platform role
+   later is not disabled by a later pass. `users to split` in `pandokos upgrade status` counts users with memberships
+   that no organization holds yet. If `upgrade complete` prints that a worker already converted identity, nothing is
+   left for the command to do.
 5. Wait until `pandokos_vault_installation_data_keys` (M79) reaches 0, and `upgrade status` shows no data key in the
    installation form and no tenant without an organization.
 

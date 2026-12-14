@@ -14,6 +14,7 @@ type IdentityConversion struct {
 	TenantIssuers   int
 	PlatformIssuers int
 	Users           int
+	FailedTenants   int // tenants whose conversion raised and was rolled back; the others went on
 }
 
 // AdoptPlatformKeys gives every platform key without a service account one of its own, with the role the key
@@ -36,7 +37,7 @@ func (db *DB) ConvertIdentity(ctx context.Context) (IdentityConversion, error) {
 	var out IdentityConversion
 	err := db.Platform(ctx, func(ctx context.Context, tx Tx) error {
 		r, err := queries.New(tx).ConvertIdentity(ctx)
-		out = IdentityConversion{Complete: r.Complete, TenantIssuers: int(r.TenantIssuers), PlatformIssuers: int(r.PlatformIssuers), Users: int(r.Users)}
+		out = IdentityConversion{Complete: r.Complete, TenantIssuers: int(r.TenantIssuers), PlatformIssuers: int(r.PlatformIssuers), Users: int(r.Users), FailedTenants: int(r.FailedTenants)}
 		return err
 	})
 	return out, err
@@ -61,10 +62,7 @@ func (db *DB) IdentityPending(ctx context.Context) (mirrored, toSplit int, err e
 		if err := tx.QueryRow(ctx, `SELECT count(*)::int FROM pandokos.organization_issuer WHERE legacy_source IS NOT NULL`).Scan(&mirrored); err != nil {
 			return err
 		}
-		return tx.QueryRow(ctx, `SELECT count(*)::int FROM pandokos.app_user au
-			 WHERE au.tenant_id IS NULL AND au.sign_in = 'local'
-			   AND NOT EXISTS (SELECT 1 FROM pandokos.organization_user ou WHERE ou.user_id = au.id)
-			   AND EXISTS (SELECT 1 FROM pandokos.membership d WHERE d.user_id = au.id)`).Scan(&toSplit)
+		return tx.QueryRow(ctx, `SELECT pandokos.identity_split_pending()`).Scan(&toSplit)
 	})
 	return mirrored, toSplit, err
 }

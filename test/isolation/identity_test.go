@@ -359,6 +359,7 @@ func identityFunctions() map[string]string {
 		"platform_issuer_convert":   "text",
 		"identity_convert":          "jsonb",
 		"identity_legacy":           "TABLE(kind text, issuer_id uuid, issuer_name text, subject text, tenants bigint, organizations bigint, reason text)",
+		"identity_split_pending":    "integer",
 	}
 	for name, result := range identityDefiners {
 		all[name] = result
@@ -412,6 +413,8 @@ func TestIdentityDefinerFunctions(t *testing.T) {
 		{"identity_convert in an organization", `SELECT pandokos.identity_convert()`, orgSession(orgA)},
 		{"identity_legacy in a tenant", `SELECT * FROM pandokos.identity_legacy()`, asTenant},
 		{"identity_legacy in an organization", `SELECT * FROM pandokos.identity_legacy()`, orgSession(orgA)},
+		{"identity_split_pending in a tenant", `SELECT pandokos.identity_split_pending()`, asTenant},
+		{"identity_split_pending in an organization", `SELECT pandokos.identity_split_pending()`, orgSession(orgA)},
 		{"platform_issuer_convert in an organization", `SELECT pandokos.platform_issuer_convert(` + zero + `::uuid)`, orgSession(orgA)},
 		{"platform_issuer_convert in a tenant", `SELECT pandokos.platform_issuer_convert(` + zero + `::uuid)`, asTenant},
 		{"organization_user_create in the platform without an organization", `SELECT pandokos.organization_user_create(NULL, 'x', '', '{}')`, platform},

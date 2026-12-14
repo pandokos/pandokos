@@ -94,6 +94,11 @@ Everything of organizations works from the first v0.5 administration instance, e
 wraps data keys in the v0.4 form, and creates no organization key, until the operator runs `pandokos upgrade complete`
 after the last v0.4 instance is gone. See the [key guide](vault.md#6b-organization-keys) for what completion changes.
 
+Until then the issuers of tenants are mirrored as issuers of the organization. The mirror follows a v0.4 change within one
+worker pass, **except a rename of the issuer, which the mirror does not follow**. A platform issuer that still lists
+tenants and holds platform mappings (`has_platform_mappings` in `pandokos upgrade status`) stays on the v0.4 path and is
+served on both listeners until it is converted ([upgrade guide](upgrade.md#the-upgrade-to-v05-organizations)).
+
 ## 7. Cells and moves
 
 A cell pinned to a tenant reaches only that tenant's organization and creates none (`cell_pinned`); the organization
