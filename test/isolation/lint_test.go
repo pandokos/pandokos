@@ -554,7 +554,7 @@ VALUES ($1::uuid, 'platform', 'test.fixture', 'test', 'success') RETURNING id::t
 				Table: "organization_key",
 				Insert: `INSERT INTO pandokos.organization_key (organization_id, key_id, roles, secret_hash)
 VALUES ($1::uuid, 'o' || translate(substr(md5(random()::text), 1, 16), '0189', 'ghij'), ARRAY['organization-admin'], sha256(random()::text::bytea)) RETURNING id::text`,
-				Update: `description = 'changed'`,
+				Update: `revoked_at = now()`,
 				Access: map[string]string{"admin/platform": "SI", "admin/organization": "SIU"},
 			},
 			{
@@ -605,6 +605,16 @@ const (
     USING (tenant_id = (SELECT pandokos.current_tenant_id()))
     WITH CHECK (tenant_id = (SELECT pandokos.current_tenant_id()));`
 	ok = enable + force + policy
+
+	orgTable = `CREATE TABLE pandokos.zz (
+    organization_id uuid NOT NULL REFERENCES pandokos.organization (id),
+    id uuid NOT NULL DEFAULT pandokos.uuid_v7(),
+    PRIMARY KEY (organization_id, id)
+);`
+	orgOK     = `ALTER TABLE pandokos.zz ENABLE ROW LEVEL SECURITY; ALTER TABLE pandokos.zz FORCE ROW LEVEL SECURITY;`
+	orgPolicy = `CREATE POLICY organization_isolation ON pandokos.zz
+    USING ((SELECT pandokos.organization_scope()) AND organization_id = (SELECT pandokos.current_organization_id()))
+    WITH CHECK ((SELECT pandokos.organization_scope()) AND organization_id = (SELECT pandokos.current_organization_id()));`
 )
 
 // TestSchemaLintDetects is T-141: for each rule L-01 to L-19 a deliberately defective object makes
@@ -705,6 +715,31 @@ END $$`, rule: "L-22"},
 		{name: "no-fixture", ddl: canonicalTable + ok + `CREATE TRIGGER zz_tenant_open BEFORE INSERT ON pandokos.zz FOR EACH STATEMENT EXECUTE FUNCTION pandokos.tenant_open();`, rule: "L-16", only: true},
 		{name: "no-tenant-open-trigger", ddl: canonicalTable + ok, rule: "L-21"},
 		{name: "stale-spec", spec: func(s *Spec) { s.Fixtures["gone"] = Fixture{Insert: "SELECT 1"} }, rule: "L-16"},
+		// T-1425: L-25 and L-26 on fixtures.
+		{name: "organization-table-without-policy", ddl: orgTable + orgOK, rule: "L-25",
+			spec: func(s *Spec) {
+				s.Organization = append(s.Organization, OrganizationTable{Table: "zz", Insert: "SELECT 1"})
+			}},
+		{name: "organization-policy-without-the-organization-check", ddl: orgTable + orgOK + `CREATE POLICY organization_isolation ON pandokos.zz
+    USING ((SELECT pandokos.organization_scope())) WITH CHECK ((SELECT pandokos.organization_scope()));`, rule: "L-25",
+			spec: func(s *Spec) {
+				s.Organization = append(s.Organization, OrganizationTable{Table: "zz", Insert: "SELECT 1"})
+			}},
+		{name: "organization-table-not-forced", ddl: orgTable + `ALTER TABLE pandokos.zz ENABLE ROW LEVEL SECURITY;` + orgPolicy, rule: "L-25",
+			spec: func(s *Spec) {
+				s.Organization = append(s.Organization, OrganizationTable{Table: "zz", Insert: "SELECT 1"})
+			}},
+		{name: "organization-column-in-no-list", ddl: orgTable + orgOK + orgPolicy, rule: "L-25"},
+		{name: "organization-key-policy-without-the-organization", ddl: `DROP POLICY organization_isolation ON pandokos.organization_key;
+CREATE POLICY organization_isolation ON pandokos.organization_key FOR ALL TO pandokos_admin
+    USING ((SELECT pandokos.organization_scope())) WITH CHECK ((SELECT pandokos.organization_scope()));`, rule: "L-25"},
+		{name: "table-without-an-organization-policy-names-it", ddl: `CREATE POLICY zz_org ON pandokos.organization_kek FOR SELECT TO pandokos_admin
+    USING ((SELECT pandokos.organization_scope()) AND organization_id = (SELECT pandokos.current_organization_id()))`, rule: "L-25"},
+		{name: "tenant-policy-names-the-organization-scope", ddl: canonicalTable + enable + force + `CREATE POLICY tenant_isolation ON pandokos.zz
+    USING (tenant_id = (SELECT pandokos.current_tenant_id()) OR (SELECT pandokos.organization_scope()))
+    WITH CHECK (tenant_id = (SELECT pandokos.current_tenant_id()));`, rule: "L-26"},
+		{name: "tenant-policy-names-the-organization-of-the-transaction", ddl: `CREATE POLICY zz_org ON pandokos.service_account FOR SELECT
+    USING (tenant_id = (SELECT pandokos.current_organization_id()))`, rule: "L-26"},
 	}
 	for _, r := range rows {
 		t.Run(r.name, func(t *testing.T) {

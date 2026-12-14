@@ -575,7 +575,7 @@ VALUES ($1::uuid, 'platform', 'test.fixture', 'test', 'success') RETURNING id::t
 				Table: "organization_key",
 				Insert: `INSERT INTO pandokos.organization_key (organization_id, key_id, roles, secret_hash)
 VALUES ($1::uuid, 'o' || translate(substr(md5(random()::text), 1, 16), '0189', 'ghij'), ARRAY['organization-admin'], sha256(random()::text::bytea)) RETURNING id::text`,
-				Update: `description = 'changed'`,
+				Update: `revoked_at = now()`,
 				Access: map[string]string{"admin/platform": "SI", "admin/organization": "SIU"},
 			},
 			{

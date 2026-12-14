@@ -151,3 +151,79 @@ func embedded(t *testing.T) []migrate.Migration {
 	}
 	return ms
 }
+
+// TestLintWidenedCheck is T-1403: rule L-24 as amended by sprint 13.1 (D-23). In a rolling migration a check
+// that lists values is replaced by one that lists every old value and more, in one statement; every other
+// change of an existing constraint stays a finding. The migration 0021 passes (the real files are linted by
+// TestLintRollingMigration and by the upgrade test of 0021).
+func TestLintWidenedCheck(t *testing.T) {
+	t.Parallel()
+	earlier := []string{`
+CREATE TABLE pandokos.widget (id uuid NOT NULL, kind text NOT NULL, mode text NOT NULL,
+    CONSTRAINT widget_kind_valid CHECK (kind IN ('a', 'b')),
+    CONSTRAINT widget_mode_valid CHECK (mode IN ('x', 'y')));
+`}
+	lint := func(sql string) []Finding {
+		return LintRollingMigration(22, 21, "-- pandokos:compatible-from 21\n"+sql, earlier)
+	}
+	passes := map[string]string{
+		"a superset in one statement": `ALTER TABLE pandokos.widget DROP CONSTRAINT widget_kind_valid, ADD CONSTRAINT widget_kind_valid CHECK (kind IN ('a', 'b', 'c'));`,
+		"the same list":               `ALTER TABLE pandokos.widget DROP CONSTRAINT widget_kind_valid, ADD CONSTRAINT widget_kind_valid CHECK (kind IN ('b', 'a'));`,
+		"schema-qualified, quoted":    `ALTER TABLE pandokos.widget DROP CONSTRAINT "widget_mode_valid", ADD CONSTRAINT "widget_mode_valid" CHECK (mode IN ('x', 'y', 'z'));`,
+	}
+	for name, sql := range passes {
+		t.Run("passes: "+name, func(t *testing.T) {
+			t.Parallel()
+			if fs := lint(sql); len(fs) != 0 {
+				t.Errorf("%+v", fs)
+			}
+		})
+	}
+	fails := map[string]string{
+		"a narrower list":            `ALTER TABLE pandokos.widget DROP CONSTRAINT widget_kind_valid, ADD CONSTRAINT widget_kind_valid CHECK (kind IN ('a'));`,
+		"a disjoint list":            `ALTER TABLE pandokos.widget DROP CONSTRAINT widget_kind_valid, ADD CONSTRAINT widget_kind_valid CHECK (kind IN ('c', 'd'));`,
+		"another column":             `ALTER TABLE pandokos.widget DROP CONSTRAINT widget_kind_valid, ADD CONSTRAINT widget_kind_valid CHECK (mode IN ('a', 'b', 'c'));`,
+		"another constraint name":    `ALTER TABLE pandokos.widget DROP CONSTRAINT widget_kind_valid, ADD CONSTRAINT widget_kind_other CHECK (kind IN ('a', 'b', 'c'));`,
+		"a different shape":          `ALTER TABLE pandokos.widget DROP CONSTRAINT widget_kind_valid, ADD CONSTRAINT widget_kind_valid CHECK (kind <> 'z');`,
+		"a unique constraint":        `ALTER TABLE pandokos.widget DROP CONSTRAINT widget_kind_valid, ADD CONSTRAINT widget_kind_valid UNIQUE (kind);`,
+		"a constraint of no earlier": `ALTER TABLE pandokos.widget DROP CONSTRAINT widget_new, ADD CONSTRAINT widget_new CHECK (kind IN ('a', 'b', 'c'));`,
+		"two statements":             `ALTER TABLE pandokos.widget DROP CONSTRAINT widget_kind_valid; ALTER TABLE pandokos.widget ADD CONSTRAINT widget_kind_valid CHECK (kind IN ('a', 'b', 'c'));`,
+		"a drop alone":               `ALTER TABLE pandokos.widget DROP CONSTRAINT widget_kind_valid;`,
+		"an add alone":               `ALTER TABLE pandokos.widget ADD CONSTRAINT widget_kind_wide CHECK (kind IN ('a', 'b', 'c'));`,
+		"a drop with another action": `ALTER TABLE pandokos.widget DROP CONSTRAINT widget_kind_valid, ADD CONSTRAINT widget_kind_valid CHECK (kind IN ('a', 'b', 'c')), ADD COLUMN note text NOT NULL;`,
+	}
+	for name, sql := range fails {
+		t.Run("found: "+name, func(t *testing.T) {
+			t.Parallel()
+			fs := lint(sql)
+			if len(fs) == 0 {
+				t.Fatalf("no finding for %q", sql)
+			}
+			for _, f := range fs {
+				if f.Rule != "L-24" {
+					t.Errorf("finding %+v is of rule %q, want L-24", f, f.Rule)
+				}
+			}
+		})
+	}
+	t.Run("migration 0021 passes", func(t *testing.T) {
+		t.Parallel()
+		var earlier []string
+		found := false
+		for _, m := range embedded(t) {
+			if m.Version == 21 {
+				found = true
+				if fs := LintRollingMigration(m.Version, m.CompatibleFrom, m.SQL, earlier); len(fs) != 0 {
+					t.Errorf("%+v", fs)
+				}
+				if !strings.Contains(m.SQL, "DROP CONSTRAINT tenant_deletion_requested_by_type_valid") {
+					t.Error("0021 no longer widens the check of tenant_deletion: this test does not cover the amendment")
+				}
+			}
+			earlier = append(earlier, m.SQL)
+		}
+		if !found {
+			t.Fatal("migration 0021 is not embedded")
+		}
+	})
+}

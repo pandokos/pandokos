@@ -103,3 +103,51 @@ func TestRollingOnly(t *testing.T) {
 		}
 	})
 }
+
+// TestMigrateRecordsCompletion is the second half of T-1424: "pandokos migrate" on an empty database records the
+// upgrade as complete (a new installation has no binary of the previous release to wait for), on a database that
+// was at schema 20 it does not (that release may still run), and a second run of migrate changes nothing.
+func TestMigrateRecordsCompletion(t *testing.T) {
+	t.Parallel()
+	tree := instance.Build(t)
+	completed := func(t *testing.T, d *dbtest.Database) string {
+		t.Helper()
+		var s string
+		if err := d.Super(t).QueryRow(t.Context(), `SELECT COALESCE(string_agg(schema_version::text, ',' ORDER BY schema_version), '') FROM pandokos.upgrade_completed`).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	t.Run("an empty database", func(t *testing.T) {
+		t.Parallel()
+		d := dbtest.New(t)
+		if code, out, errs := tree.Run(t, d.Env(t), "migrate"); code != 0 {
+			t.Fatalf("exit %d\n%s%s", code, out, errs)
+		}
+		n := fmt.Sprint(ledgerRows(t, d))
+		if got := completed(t, d); got != n {
+			t.Errorf("completion %q, want %s", got, n)
+		}
+		var rows int
+		if err := d.Super(t).QueryRow(t.Context(), `SELECT count(*) FROM pandokos.platform_audit_event WHERE action = 'upgrade.complete' AND actor_name = 'migrate'`).Scan(&rows); err != nil || rows != 1 {
+			t.Errorf("%d rows of upgrade.complete by migrate, %v, want 1", rows, err)
+		}
+		if code, out, errs := tree.Run(t, d.Env(t), "migrate"); code != 0 {
+			t.Fatalf("second run: exit %d\n%s%s", code, out, errs)
+		}
+		if got := completed(t, d); got != n {
+			t.Errorf("completion %q after a second run, want %s", got, n)
+		}
+	})
+	t.Run("a database at schema 20", func(t *testing.T) {
+		t.Parallel()
+		d := dbtest.New(t)
+		d.MigrateTo(t, 20)
+		if code, out, errs := tree.Run(t, d.Env(t), "migrate"); code != 0 {
+			t.Fatalf("exit %d\n%s%s", code, out, errs)
+		}
+		if got := completed(t, d); got != "" {
+			t.Errorf("completion %q after the upgrade of a schema at 20, want none", got)
+		}
+	})
+}
