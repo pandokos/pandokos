@@ -11,24 +11,24 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 )
 
-// TestIssuerPermissions is T-591: the nine permissions of sprint 4.1 with their scopes, who holds
+// TestIssuerPermissions is T-591: the seven permissions of sprint 4.1 that sprint 13.2 keeps with their scopes, who holds
 // them, and that a principal that came from a token decides like one that came from a key.
 func TestIssuerPermissions(t *testing.T) {
 	want := []struct {
 		name  string
 		scope authz.Scope
 	}{
-		{authz.TokenIssuerRead, authz.ScopeTenant}, {authz.TokenIssuerWrite, authz.ScopeTenant}, {authz.TokenIssuerDelete, authz.ScopeTenant},
+		{authz.TokenIssuerRead, authz.ScopeTenant},
 		{authz.SubjectMappingRead, authz.ScopeTenant}, {authz.SubjectMappingWrite, authz.ScopeTenant}, {authz.SubjectMappingDelete, authz.ScopeTenant},
 		{authz.PlatformIssuerRead, authz.ScopePlatform}, {authz.PlatformIssuerWrite, authz.ScopePlatform}, {authz.PlatformIssuerDelete, authz.ScopePlatform},
 	}
 	names := map[string]string{
-		authz.TokenIssuerRead: "token_issuer:read", authz.TokenIssuerWrite: "token_issuer:write", authz.TokenIssuerDelete: "token_issuer:delete",
+		authz.TokenIssuerRead:    "token_issuer:read",
 		authz.SubjectMappingRead: "subject_mapping:read", authz.SubjectMappingWrite: "subject_mapping:write", authz.SubjectMappingDelete: "subject_mapping:delete",
 		authz.PlatformIssuerRead: "platform_issuer:read", authz.PlatformIssuerWrite: "platform_issuer:write", authz.PlatformIssuerDelete: "platform_issuer:delete",
 	}
 
-	t.Run("nine permissions with their scopes, after usage:read, in this order", func(t *testing.T) {
+	t.Run("seven permissions with their scopes, after usage:read, in this order", func(t *testing.T) {
 		cat := authz.Catalogue()
 		first := -1
 		for i, p := range cat {
@@ -36,8 +36,8 @@ func TestIssuerPermissions(t *testing.T) {
 				first = i + 1
 			}
 		}
-		if first < 0 || len(cat) < first+9 {
-			t.Fatalf("%d permissions, usage:read at %d: the nine do not follow it", len(cat), first)
+		if first < 0 || len(cat) < first+7 {
+			t.Fatalf("%d permissions, usage:read at %d: the seven do not follow it", len(cat), first)
 		}
 		for i, w := range want {
 			p := cat[first+i]
@@ -53,10 +53,10 @@ func TestIssuerPermissions(t *testing.T) {
 	t.Run("the descriptions say what the permission gives", func(t *testing.T) {
 		p, _ := authz.Lookup(authz.SubjectMappingWrite)
 		if !strings.Contains(strings.ToLower(p.Description), "service account") || !strings.Contains(strings.ToLower(p.Description), "all its roles") {
-			t.Errorf("subject_mapping:write says %q: it must say that it gives a token subject all the roles of a service account", p.Description)
+			t.Errorf("subject_mapping:write says %q: it must say that it gives an identity all the roles of a service account", p.Description)
 		}
 		d, _ := authz.Lookup(authz.PlatformIssuerDelete)
-		if !strings.Contains(d.Description, "tenant list") || !strings.Contains(d.Description, "subject mappings") {
+		if !strings.Contains(d.Description, "mappings") {
 			t.Errorf("platform_issuer:delete says %q", d.Description)
 		}
 	})
@@ -157,7 +157,7 @@ func TestIssuerPermissions(t *testing.T) {
 			}
 		}
 		for _, l := range strings.Split(text, "\n") {
-			if strings.Contains(l, "subject_mapping:write") && !strings.Contains(strings.ToLower(l), "virtual_key:write") && !strings.Contains(strings.ToLower(l), "all its roles") && !strings.Contains(strings.ToLower(l), "as sensitive") {
+			if strings.Contains(l, "`subject_mapping:write`") && !strings.Contains(strings.ToLower(l), "virtual_key:write") && !strings.Contains(strings.ToLower(l), "all its roles") && !strings.Contains(strings.ToLower(l), "as sensitive") {
 				t.Errorf("permissions.md does not say that subject_mapping:write is as sensitive as virtual_key:write: %q", l)
 			}
 		}

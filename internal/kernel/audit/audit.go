@@ -38,7 +38,8 @@ type Actor struct {
 	KeyID string // key ID of the credential used; "" for the host
 }
 
-// ActorOf returns the actor of a principal.
+// ActorOf returns the actor of a principal: the account of a program of the platform or of an organization, with
+// the key that was presented in its own field; the key itself for a platform key that has no account yet.
 func ActorOf(p authz.Principal) Actor {
 	t := ActorServiceAccount
 	switch p.Kind {
@@ -47,7 +48,11 @@ func ActorOf(p authz.Principal) Actor {
 	case authz.KindUser:
 		t = ActorUser
 	}
-	return Actor{Type: t, ID: p.ID, Name: p.Name, KeyID: p.KeyID}
+	id := p.ID
+	if p.ServiceAccountID != "" {
+		id = p.ServiceAccountID
+	}
+	return Actor{Type: t, ID: id, Name: p.Name, KeyID: p.KeyID}
 }
 
 // Event is one audit record.

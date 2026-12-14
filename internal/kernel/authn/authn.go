@@ -236,22 +236,39 @@ func (a *Authenticator) organization(ctx context.Context, keyID string, hash [32
 		return authz.Principal{}, &Failure{Reason: ReasonUnknownKey, KeyID: keyID}
 	case subtle.ConstantTimeCompare(key.SecretHash, hash[:]) != 1:
 		return authz.Principal{}, &Failure{Reason: ReasonWrongSecret, KeyID: keyID}
-	case key.RevokedAt != nil, acct.ServiceAccountState != "active":
+	case key.RevokedAt != nil:
 		return authz.Principal{}, &Failure{Reason: ReasonRevoked, KeyID: keyID}
 	case key.ExpiresAt != nil && !key.ExpiresAt.After(now):
 		return authz.Principal{}, &Failure{Reason: ReasonExpired, KeyID: keyID}
+	case acct.ServiceAccountState != "active":
+		return authz.Principal{}, &Failure{Reason: ReasonServiceAccountDisabled, KeyID: keyID}
 	}
 	return authz.Principal{
-		Kind: authz.KindServiceAccount, ID: keyID, Name: key.Description, KeyID: keyID, Roles: append([]string{}, acct.Roles...),
+		Kind: authz.KindServiceAccount, ID: acct.ServiceAccountID, ServiceAccountID: acct.ServiceAccountID, Name: acct.ServiceAccountName,
+		KeyID: keyID, Roles: append([]string{}, acct.Roles...),
 		OrganizationID: oid, OrganizationName: org.Name, OrganizationState: organization.State(org.State),
 	}, nil
 }
 
+// platform verifies a platform key, then the account behind it. A key that v0.4 issued and nothing adopted yet has no
+// account: it keeps the role of its row and no service account.
 func (a *Authenticator) platform(ctx context.Context, keyID string, hash [32]byte) (authz.Principal, error) {
-	var row queries.GetPlatformKeyRow
+	var (
+		row     queries.GetPlatformKeyRow
+		acct    queries.GetPlatformKeyAccountRow
+		hasAcct bool
+	)
 	err := a.db.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
+		q := queries.New(tx)
 		var err error
-		row, err = queries.New(tx).GetPlatformKey(ctx, keyID)
+		if row, err = q.GetPlatformKey(ctx, keyID); err != nil {
+			return err
+		}
+		acct, err = q.GetPlatformKeyAccount(ctx, keyID)
+		hasAcct = err == nil
+		if errors.Is(err, store.ErrNoRows) {
+			err = nil
+		}
 		return err
 	})
 	switch {
@@ -268,8 +285,16 @@ func (a *Authenticator) platform(ctx context.Context, keyID string, hash [32]byt
 		return authz.Principal{}, &Failure{Reason: ReasonRevoked, KeyID: keyID}
 	case row.ExpiresAt != nil && !row.ExpiresAt.After(now):
 		return authz.Principal{}, &Failure{Reason: ReasonExpired, KeyID: keyID}
+	case hasAcct && acct.ServiceAccountState != "active":
+		return authz.Principal{}, &Failure{Reason: ReasonServiceAccountDisabled, KeyID: keyID}
 	}
-	return authz.Principal{Kind: authz.KindPlatform, ID: keyID, Name: row.Description, KeyID: keyID, Bootstrap: row.Bootstrap, Roles: []string{row.Role}}, nil
+	if !hasAcct {
+		return authz.Principal{Kind: authz.KindPlatform, ID: keyID, Name: row.Description, KeyID: keyID, Bootstrap: row.Bootstrap, Roles: []string{row.Role}}, nil
+	}
+	return authz.Principal{
+		Kind: authz.KindPlatform, ID: acct.ServiceAccountID, ServiceAccountID: acct.ServiceAccountID, Name: acct.ServiceAccountName,
+		KeyID: keyID, Bootstrap: row.Bootstrap, Roles: append([]string{}, acct.Roles...),
+	}, nil
 }
 
 func (a *Authenticator) virtual(ctx context.Context, keyID string, hash [32]byte) (authz.Principal, error) {

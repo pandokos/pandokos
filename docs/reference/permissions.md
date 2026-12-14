@@ -12,9 +12,9 @@ default is deny: a request is allowed only when a role of the caller grants the 
 | `identity:read` | self | - | Reading one's own identity, roles and permissions | `getMe`, `listBuiltinRoles`, `listPermissions` | `owner`, `tenant-admin`, `credential-manager`, `usage-viewer`, `auditor`, `developer`, `read-only`, `platform-admin`, `platform-auditor` |
 | `tenant:read` | platform | - | Reading and listing tenants, with their time zone, their active currency and their deletion | `getTenant`, `getTenantDeletion`, `listTenantDeletions`, `listTenants` | `platform-admin`, `platform-auditor` |
 | `tenant:suspend` | platform | - | Suspending and reactivating a tenant | `reactivateTenant`, `suspendTenant` | `platform-admin` |
-| `platform_key:read` | platform | - | Reading and listing platform keys (metadata) | `getPlatformKey`, `listPlatformKeys` | `platform-admin`, `platform-auditor` |
-| `platform_key:write` | platform | - | Issuing a platform key | `createPlatformKey` | `platform-admin` |
-| `platform_key:revoke` | platform | - | Revoking a platform key | `revokePlatformKey` | `platform-admin` |
+| `platform_key:read` | platform | - | Reading and listing the keys of platform service accounts (metadata) | `getPlatformKey`, `listPlatformKeys` | `platform-admin`, `platform-auditor` |
+| `platform_key:write` | platform | - | Issuing a key of a platform service account | `createPlatformKey` | `platform-admin` |
+| `platform_key:revoke` | platform | - | Revoking a key of a platform service account | `revokePlatformKey` | `platform-admin` |
 | `metrics:read` | platform | - | Reading the installation's metrics on the scrape endpoint | `GET /metrics (administration listener)` | `platform-admin`, `platform-auditor` |
 | `service_account:read` | tenant | support | Reading and listing service accounts and their roles | `getServiceAccount`, `listServiceAccounts` | `owner`, `tenant-admin`, `auditor`, `developer`, `read-only` |
 | `service_account:write` | tenant | support | Creating, changing, disabling and enabling service accounts; assigning roles | `createServiceAccount`, `disableServiceAccount`, `enableServiceAccount`, `updateServiceAccount` | `owner`, `tenant-admin` |
@@ -35,15 +35,13 @@ default is deny: a request is allowed only when a role of the caller grants the 
 | `model:read` | tenant | - | Listing the models available to the tenant, with the prices that apply to it; reading the tenant's model restriction | `getCapability`, `getModelRestriction`, `listTenantModels` | `owner`, `tenant-admin`, `credential-manager`, `usage-viewer`, `auditor`, `developer`, `read-only` |
 | `model:restrict` | tenant | - | Setting and clearing the tenant's model restriction | `clearModelRestriction`, `setModelRestriction` | `owner`, `tenant-admin` |
 | `usage:read` | tenant | - | Listing the tenant's usage records | `exportUsageRecords`, `getLimitUsage`, `getMetadataKeys`, `getUsageReport`, `listUsageRecords` | `owner`, `tenant-admin`, `usage-viewer`, `developer`, `read-only` |
-| `token_issuer:read` | tenant | - | Reading and listing the tenant's trusted token issuers and the platform-level issuers that list the tenant | `getTokenIssuer`, `listTenantPlatformIssuers`, `listTokenIssuers` | `owner`, `tenant-admin`, `auditor`, `read-only` |
-| `token_issuer:write` | tenant | - | Registering a trusted token issuer; changing, disabling and enabling it | `createTokenIssuer`, `updateTokenIssuer` | `owner`, `tenant-admin` |
-| `token_issuer:delete` | tenant | - | Deleting a trusted token issuer with its subject mappings | `deleteTokenIssuer` | `owner`, `tenant-admin` |
-| `subject_mapping:read` | tenant | - | Reading and listing subject mappings | `getSubjectMapping`, `listSubjectMappings` | `owner`, `tenant-admin`, `auditor`, `read-only` |
-| `subject_mapping:write` | tenant | - | Letting a token subject act as a service account, with all its roles | `createSubjectMapping` | `owner`, `tenant-admin` |
-| `subject_mapping:delete` | tenant | - | Deleting a subject mapping | `deleteSubjectMapping` | `owner`, `tenant-admin` |
-| `platform_issuer:read` | platform | - | Reading and listing platform-level token issuers and their tenant lists | `getPlatformIssuer`, `listPlatformIssuerTenants`, `listPlatformIssuers` | `platform-admin`, `platform-auditor` |
-| `platform_issuer:write` | platform | - | Registering and changing a platform-level token issuer; adding and removing tenants of its list | `createPlatformIssuer`, `deletePlatformIssuerTenant`, `putPlatformIssuerTenant`, `updatePlatformIssuer` | `platform-admin` |
-| `platform_issuer:delete` | platform | - | Deleting a platform-level token issuer with its tenant list and subject mappings | `deletePlatformIssuer` | `platform-admin` |
+| `token_issuer:read` | tenant | - | Reading and listing the token issuers of the tenant's organization | `getTokenIssuer`, `listTenantPlatformIssuers`, `listTokenIssuers` | `owner`, `tenant-admin`, `auditor`, `read-only` |
+| `subject_mapping:read` | tenant | - | Reading and listing the mappings of identities onto the tenant's service accounts | `getSubjectMapping`, `listSubjectMappings` | `owner`, `tenant-admin`, `auditor`, `read-only` |
+| `subject_mapping:write` | tenant | - | Letting an identity of an issuer of the organization act as a service account of the tenant, with all its roles | `createSubjectMapping` | `owner`, `tenant-admin` |
+| `subject_mapping:delete` | tenant | - | Deleting the mapping of an identity onto a service account of the tenant | `deleteSubjectMapping` | `owner`, `tenant-admin` |
+| `platform_issuer:read` | platform | - | Reading and listing the token issuers of the platform's programs and the legacy ones that list tenants | `getPlatformIssuer`, `listPlatformIssuerTenants`, `listPlatformIssuers` | `platform-admin`, `platform-auditor` |
+| `platform_issuer:write` | platform | - | Registering and changing a token issuer of the platform's programs; converting a legacy one | `createPlatformIssuer`, `deletePlatformIssuerTenant`, `putPlatformIssuerTenant`, `updatePlatformIssuer` | `platform-admin` |
+| `platform_issuer:delete` | platform | - | Deleting a token issuer of the platform's programs with its mappings | `deletePlatformIssuer` | `platform-admin` |
 | `limit:read` | tenant | - | Reading and listing the tenant's limit rules, the platform ceilings that apply to it, its limit events and the tenant's time zone | `getLimit`, `getTenantTimeZone`, `listLimitEvents`, `listLimits`, `listTenantPlatformLimits` | `owner`, `tenant-admin`, `usage-viewer`, `auditor`, `developer`, `read-only` |
 | `limit:write` | tenant | - | Creating and changing a limit rule of the tenant | `createLimit`, `updateLimit` | `owner`, `tenant-admin` |
 | `limit:delete` | tenant | - | Deleting a limit rule of the tenant | `deleteLimit` | `owner`, `tenant-admin` |
@@ -80,32 +78,51 @@ default is deny: a request is allowed only when a role of the caller grants the 
 | `organization_tenant:write` | organization | - | Creating a tenant of the organization with its first administrator; changing its name, display name, time zone and external reference | `createOrganizationTenant`, `updateOrganizationTenant` | `organization-admin` |
 | `organization_tenant:suspend` | organization | - | Suspending and reactivating a tenant of the organization | `reactivateOrganizationTenant`, `suspendOrganizationTenant` | `organization-admin` |
 | `organization_tenant:delete` | organization | - | Requesting and cancelling the deletion of a tenant of the organization, with a reason | `cancelOrganizationTenantDeletion`, `requestOrganizationTenantDeletion` | `organization-admin` |
-| `organization_key:read` | organization | - | Reading and listing the keys of the organization (metadata) | `listOrganizationKeys` | `organization-admin`, `organization-auditor` |
-| `organization_key:write` | organization | - | Issuing a key of the organization | `createOrganizationKey` | `organization-admin` |
-| `organization_key:revoke` | organization | - | Revoking a key of the organization | `revokeOrganizationKey` | `organization-admin` |
+| `organization_key:read` | organization | - | Reading and listing the keys of the organization's service accounts (metadata) | `listOrganizationKeys` | `organization-admin`, `organization-auditor` |
+| `organization_key:write` | organization | - | Issuing a key of a service account of the organization | `createOrganizationKey` | `organization-admin` |
+| `organization_key:revoke` | organization | - | Revoking a key of a service account of the organization | `revokeOrganizationKey` | `organization-admin` |
 | `organization_audit:read` | organization | - | Reading the organization's audit log, the head of its chain and its export | `exportOrganizationAudit`, `getOrganizationAuditHead`, `listOrganizationAuditEvents` | `organization-admin`, `organization-auditor` |
 | `platform_organization:read` | platform | - | Reading and listing organizations | `getOrganization`, `listOrganizations` | `platform-admin`, `platform-auditor` |
 | `organization:write` | platform | - | Creating an organization with its first administrator key; changing it; issuing a further administrator key | `createOrganization`, `createOrganizationAdministratorKey`, `updateOrganization` | `platform-admin` |
 | `organization:suspend` | platform | - | Suspending and reactivating an organization | `reactivateOrganization`, `suspendOrganization` | `platform-admin` |
 | `organization:delete` | platform | - | Requesting the deletion of an organization, with a reason | `requestOrganizationDeletion` | `platform-admin` |
 | `kek:rotate` | platform | - | Rotating the key-encryption key of an organization | `rotateOrganizationKey` | `platform-admin` |
+| `platform_service_account:read` | platform | - | Reading and listing the service accounts of the platform and their roles | - | `platform-admin`, `platform-auditor` |
+| `platform_service_account:write` | platform | - | Creating, changing, disabling and enabling service accounts of the platform; assigning platform roles | - | `platform-admin` |
+| `platform_subject_mapping:read` | platform | - | Reading and listing the mappings of identities onto service accounts of the platform | - | `platform-admin`, `platform-auditor` |
+| `platform_subject_mapping:write` | platform | - | Letting an identity of a platform issuer act as a service account of the platform, with all its roles | - | `platform-admin` |
+| `platform_subject_mapping:delete` | platform | - | Deleting the mapping of an identity onto a service account of the platform | - | `platform-admin` |
+| `organization_service_account:read` | organization | - | Reading and listing the service accounts of the organization and their roles | - | `organization-admin`, `organization-auditor` |
+| `organization_service_account:write` | organization | - | Creating, changing, disabling and enabling service accounts of the organization; assigning organization roles | - | `organization-admin` |
+| `organization_issuer:read` | organization | - | Reading and listing the token issuers of the organization | - | `organization-admin`, `organization-auditor` |
+| `organization_issuer:write` | organization | - | Registering and changing a token issuer of the organization; disabling and enabling it | - | `organization-admin` |
+| `organization_issuer:delete` | organization | - | Deleting a token issuer of the organization with its mappings | - | `organization-admin` |
+| `organization_subject_mapping:read` | organization | - | Reading and listing the mappings of identities onto service accounts of the organization | - | `organization-admin`, `organization-auditor` |
+| `organization_subject_mapping:write` | organization | - | Letting an identity of an issuer of the organization act as a service account of the organization, with all its roles | - | `organization-admin` |
+| `organization_subject_mapping:delete` | organization | - | Deleting the mapping of an identity onto a service account of the organization | - | `organization-admin` |
+| `organization_user:read` | organization | - | Reading and listing the users of the organization with their roles and memberships | - | `organization-admin`, `organization-auditor` |
+| `organization_user:write` | organization | - | Creating and changing users of the organization; disabling and enabling them; resetting their password; unlocking them; ending their sessions; assigning organization roles and memberships in its tenants | - | `organization-admin` |
+| `organization_support:read` | organization | - | Reading and listing the support actions the organization opened in its tenants | - | `organization-admin`, `organization-auditor` |
+| `organization_support:open` | organization | - | Opening a support action in a tenant of the organization, with a reason, and closing it | - | `organization-admin` |
+| `organization_credential:read` | organization | - | Reading and listing the credentials of the tenants of the organization (metadata) | - | `organization-admin`, `organization-auditor` |
+| `organization_credential:revoke` | organization | - | Disabling or revoking a credential of a tenant of the organization, with a reason | - | `organization-admin` |
 
 ## Built-in roles
 
 | Role | Scope | Members | Description | Permissions |
 |---|---|---|---|---|
-| `owner` | tenant | yes | Holds every permission of the tenant, now and when permissions are added | `audit:read`, `credential:delete`, `credential:read`, `credential:rotate`, `credential:use`, `credential:write`, `event:read`, `event_destination:delete`, `event_destination:read`, `event_destination:write`, `identity:read`, `limit:delete`, `limit:read`, `limit:write`, `member:read`, `member:write`, `model:invoke`, `model:read`, `model:restrict`, `price_list:delete`, `price_list:read`, `price_list:write`, `role:delete`, `role:read`, `role:write`, `service_account:read`, `service_account:write`, `subject_mapping:delete`, `subject_mapping:read`, `subject_mapping:write`, `support_action:end`, `support_action:read`, `tenant_setting:write`, `token_issuer:delete`, `token_issuer:read`, `token_issuer:write`, `usage:read`, `virtual_key:read`, `virtual_key:revoke`, `virtual_key:write` |
-| `tenant-admin` | tenant | yes | Administers one tenant day to day: everything but what is kept for owners | `audit:read`, `credential:delete`, `credential:read`, `credential:rotate`, `credential:use`, `credential:write`, `event:read`, `event_destination:delete`, `event_destination:read`, `event_destination:write`, `identity:read`, `limit:delete`, `limit:read`, `limit:write`, `member:read`, `member:write`, `model:invoke`, `model:read`, `model:restrict`, `price_list:delete`, `price_list:read`, `price_list:write`, `role:delete`, `role:read`, `role:write`, `service_account:read`, `service_account:write`, `subject_mapping:delete`, `subject_mapping:read`, `subject_mapping:write`, `support_action:read`, `tenant_setting:write`, `token_issuer:delete`, `token_issuer:read`, `token_issuer:write`, `usage:read`, `virtual_key:read`, `virtual_key:revoke`, `virtual_key:write` |
+| `owner` | tenant | yes | Holds every permission of the tenant, now and when permissions are added | `audit:read`, `credential:delete`, `credential:read`, `credential:rotate`, `credential:use`, `credential:write`, `event:read`, `event_destination:delete`, `event_destination:read`, `event_destination:write`, `identity:read`, `limit:delete`, `limit:read`, `limit:write`, `member:read`, `member:write`, `model:invoke`, `model:read`, `model:restrict`, `price_list:delete`, `price_list:read`, `price_list:write`, `role:delete`, `role:read`, `role:write`, `service_account:read`, `service_account:write`, `subject_mapping:delete`, `subject_mapping:read`, `subject_mapping:write`, `support_action:end`, `support_action:read`, `tenant_setting:write`, `token_issuer:read`, `usage:read`, `virtual_key:read`, `virtual_key:revoke`, `virtual_key:write` |
+| `tenant-admin` | tenant | yes | Administers one tenant day to day: everything but what is kept for owners | `audit:read`, `credential:delete`, `credential:read`, `credential:rotate`, `credential:use`, `credential:write`, `event:read`, `event_destination:delete`, `event_destination:read`, `event_destination:write`, `identity:read`, `limit:delete`, `limit:read`, `limit:write`, `member:read`, `member:write`, `model:invoke`, `model:read`, `model:restrict`, `price_list:delete`, `price_list:read`, `price_list:write`, `role:delete`, `role:read`, `role:write`, `service_account:read`, `service_account:write`, `subject_mapping:delete`, `subject_mapping:read`, `subject_mapping:write`, `support_action:read`, `tenant_setting:write`, `token_issuer:read`, `usage:read`, `virtual_key:read`, `virtual_key:revoke`, `virtual_key:write` |
 | `credential-manager` | tenant | yes | Manages the provider credentials of the tenant | `credential:delete`, `credential:read`, `credential:rotate`, `credential:write`, `identity:read`, `model:read` |
 | `usage-viewer` | tenant | yes | Reads usage, prices and limits | `event:read`, `identity:read`, `limit:read`, `model:read`, `price_list:read`, `usage:read` |
 | `auditor` | tenant | yes | Reads how the tenant is configured, who may do what, what the platform did in it, and the tenant's audit log | `audit:read`, `credential:read`, `event_destination:read`, `identity:read`, `limit:read`, `member:read`, `model:read`, `role:read`, `service_account:read`, `subject_mapping:read`, `support_action:read`, `token_issuer:read`, `virtual_key:read` |
 | `developer` | tenant | yes | Issues virtual keys and calls models | `credential:read`, `credential:use`, `identity:read`, `limit:read`, `model:invoke`, `model:read`, `service_account:read`, `usage:read`, `virtual_key:read`, `virtual_key:revoke`, `virtual_key:write` |
 | `inference` | tenant | no | Calls models through the inference listener | `credential:use`, `model:invoke` |
 | `read-only` | tenant | yes | Reads everything of the tenant that can be read | `credential:read`, `event:read`, `event_destination:read`, `identity:read`, `limit:read`, `member:read`, `model:read`, `price_list:read`, `role:read`, `service_account:read`, `subject_mapping:read`, `support_action:read`, `token_issuer:read`, `usage:read`, `virtual_key:read` |
-| `platform-admin` | platform | yes | Administers the installation: tenants and platform keys | `catalog:price`, `catalog:read`, `catalog:write`, `identity:read`, `kek:read`, `kek:rotate`, `metrics:read`, `organization:delete`, `organization:suspend`, `organization:write`, `platform_audit:read`, `platform_event:read`, `platform_issuer:delete`, `platform_issuer:read`, `platform_issuer:write`, `platform_key:read`, `platform_key:revoke`, `platform_key:write`, `platform_limit:delete`, `platform_limit:read`, `platform_limit:write`, `platform_organization:read`, `tenant:delete`, `tenant:read`, `tenant:suspend`, `tenant_credential:read`, `tenant_credential:revoke`, `tenant_support:open`, `tenant_support:read`, `user:read`, `user:write` |
-| `platform-auditor` | platform | yes | Reads the installation: tenants, keys, catalogue, issuers, limits, users, support actions and the platform's audit log | `catalog:read`, `identity:read`, `kek:read`, `metrics:read`, `platform_audit:read`, `platform_event:read`, `platform_issuer:read`, `platform_key:read`, `platform_limit:read`, `platform_organization:read`, `tenant:read`, `tenant_support:read`, `user:read` |
-| `organization-admin` | organization | no | Administers one organization: its tenants, its keys and its audit log | `organization:read`, `organization_audit:read`, `organization_key:read`, `organization_key:revoke`, `organization_key:write`, `organization_tenant:delete`, `organization_tenant:read`, `organization_tenant:suspend`, `organization_tenant:write` |
-| `organization-auditor` | organization | no | Reads everything of the organization that can be read | `organization:read`, `organization_audit:read`, `organization_key:read`, `organization_tenant:read` |
+| `platform-admin` | platform | yes | Administers the installation: tenants and platform keys | `catalog:price`, `catalog:read`, `catalog:write`, `identity:read`, `kek:read`, `kek:rotate`, `metrics:read`, `organization:delete`, `organization:suspend`, `organization:write`, `platform_audit:read`, `platform_event:read`, `platform_issuer:delete`, `platform_issuer:read`, `platform_issuer:write`, `platform_key:read`, `platform_key:revoke`, `platform_key:write`, `platform_limit:delete`, `platform_limit:read`, `platform_limit:write`, `platform_organization:read`, `platform_service_account:read`, `platform_service_account:write`, `platform_subject_mapping:delete`, `platform_subject_mapping:read`, `platform_subject_mapping:write`, `tenant:delete`, `tenant:read`, `tenant:suspend`, `tenant_credential:read`, `tenant_credential:revoke`, `tenant_support:open`, `tenant_support:read`, `user:read`, `user:write` |
+| `platform-auditor` | platform | yes | Reads the installation: tenants, keys, catalogue, issuers, limits, users, support actions and the platform's audit log | `catalog:read`, `identity:read`, `kek:read`, `metrics:read`, `platform_audit:read`, `platform_event:read`, `platform_issuer:read`, `platform_key:read`, `platform_limit:read`, `platform_organization:read`, `platform_service_account:read`, `platform_subject_mapping:read`, `tenant:read`, `tenant_support:read`, `user:read` |
+| `organization-admin` | organization | no | Administers one organization: its tenants, its keys and its audit log | `organization:read`, `organization_audit:read`, `organization_credential:read`, `organization_credential:revoke`, `organization_issuer:delete`, `organization_issuer:read`, `organization_issuer:write`, `organization_key:read`, `organization_key:revoke`, `organization_key:write`, `organization_service_account:read`, `organization_service_account:write`, `organization_subject_mapping:delete`, `organization_subject_mapping:read`, `organization_subject_mapping:write`, `organization_support:open`, `organization_support:read`, `organization_tenant:delete`, `organization_tenant:read`, `organization_tenant:suspend`, `organization_tenant:write`, `organization_user:read`, `organization_user:write` |
+| `organization-auditor` | organization | no | Reads everything of the organization that can be read | `organization:read`, `organization_audit:read`, `organization_credential:read`, `organization_issuer:read`, `organization_key:read`, `organization_service_account:read`, `organization_subject_mapping:read`, `organization_support:read`, `organization_tenant:read`, `organization_user:read` |
 | `organization-billing` | organization | no | Reserved for the billing of the organization; holds no permission until sprint 13.3 |  |
 
 ## Permissions by tenant role
@@ -126,12 +143,10 @@ default is deny: a request is allowed only when a role of the caller grants the 
 | `model:read` | x | x | x | x | x | x | - | x | Listing the models available to the tenant, with the prices that apply to it; reading the tenant's model restriction |
 | `model:restrict` | x | x | - | - | - | - | - | - | Setting and clearing the tenant's model restriction |
 | `usage:read` | x | x | - | x | - | x | - | x | Listing the tenant's usage records |
-| `token_issuer:read` | x | x | - | - | x | - | - | x | Reading and listing the tenant's trusted token issuers and the platform-level issuers that list the tenant |
-| `token_issuer:write` | x | x | - | - | - | - | - | - | Registering a trusted token issuer; changing, disabling and enabling it |
-| `token_issuer:delete` | x | x | - | - | - | - | - | - | Deleting a trusted token issuer with its subject mappings |
-| `subject_mapping:read` | x | x | - | - | x | - | - | x | Reading and listing subject mappings |
-| `subject_mapping:write` | x | x | - | - | - | - | - | - | Letting a token subject act as a service account, with all its roles |
-| `subject_mapping:delete` | x | x | - | - | - | - | - | - | Deleting a subject mapping |
+| `token_issuer:read` | x | x | - | - | x | - | - | x | Reading and listing the token issuers of the tenant's organization |
+| `subject_mapping:read` | x | x | - | - | x | - | - | x | Reading and listing the mappings of identities onto the tenant's service accounts |
+| `subject_mapping:write` | x | x | - | - | - | - | - | - | Letting an identity of an issuer of the organization act as a service account of the tenant, with all its roles |
+| `subject_mapping:delete` | x | x | - | - | - | - | - | - | Deleting the mapping of an identity onto a service account of the tenant |
 | `limit:read` | x | x | - | x | x | x | - | x | Reading and listing the tenant's limit rules, the platform ceilings that apply to it, its limit events and the tenant's time zone |
 | `limit:write` | x | x | - | - | - | - | - | - | Creating and changing a limit rule of the tenant |
 | `limit:delete` | x | x | - | - | - | - | - | - | Deleting a limit rule of the tenant |
@@ -158,18 +173,18 @@ default is deny: a request is allowed only when a role of the caller grants the 
 |---|---|---|---|
 | `tenant:read` | x | x | Reading and listing tenants, with their time zone, their active currency and their deletion |
 | `tenant:suspend` | x | - | Suspending and reactivating a tenant |
-| `platform_key:read` | x | x | Reading and listing platform keys (metadata) |
-| `platform_key:write` | x | - | Issuing a platform key |
-| `platform_key:revoke` | x | - | Revoking a platform key |
+| `platform_key:read` | x | x | Reading and listing the keys of platform service accounts (metadata) |
+| `platform_key:write` | x | - | Issuing a key of a platform service account |
+| `platform_key:revoke` | x | - | Revoking a key of a platform service account |
 | `metrics:read` | x | x | Reading the installation's metrics on the scrape endpoint |
 | `tenant_credential:read` | x | - | Reading and listing the credentials of a tenant (metadata) |
 | `tenant_credential:revoke` | x | - | Disabling or revoking a credential of a tenant, with a reason |
 | `catalog:read` | x | x | Reading providers, endpoints, models, model grants, price versions and price imports |
 | `catalog:write` | x | - | Creating, changing and deleting providers, endpoints and models; granting models to tenants and revoking grants |
 | `catalog:price` | x | - | Setting and removing price overrides; running a price import |
-| `platform_issuer:read` | x | x | Reading and listing platform-level token issuers and their tenant lists |
-| `platform_issuer:write` | x | - | Registering and changing a platform-level token issuer; adding and removing tenants of its list |
-| `platform_issuer:delete` | x | - | Deleting a platform-level token issuer with its tenant list and subject mappings |
+| `platform_issuer:read` | x | x | Reading and listing the token issuers of the platform's programs and the legacy ones that list tenants |
+| `platform_issuer:write` | x | - | Registering and changing a token issuer of the platform's programs; converting a legacy one |
+| `platform_issuer:delete` | x | - | Deleting a token issuer of the platform's programs with its mappings |
 | `platform_limit:read` | x | x | Reading and listing the ceilings the platform sets for tenants |
 | `platform_limit:write` | x | - | Creating and changing the ceilings the platform sets for tenants |
 | `platform_limit:delete` | x | - | Deleting a ceiling the platform sets for tenants |
@@ -186,6 +201,11 @@ default is deny: a request is allowed only when a role of the caller grants the 
 | `organization:suspend` | x | - | Suspending and reactivating an organization |
 | `organization:delete` | x | - | Requesting the deletion of an organization, with a reason |
 | `kek:rotate` | x | - | Rotating the key-encryption key of an organization |
+| `platform_service_account:read` | x | x | Reading and listing the service accounts of the platform and their roles |
+| `platform_service_account:write` | x | - | Creating, changing, disabling and enabling service accounts of the platform; assigning platform roles |
+| `platform_subject_mapping:read` | x | x | Reading and listing the mappings of identities onto service accounts of the platform |
+| `platform_subject_mapping:write` | x | - | Letting an identity of a platform issuer act as a service account of the platform, with all its roles |
+| `platform_subject_mapping:delete` | x | - | Deleting the mapping of an identity onto a service account of the platform |
 
 ## Permissions by organization role
 
@@ -196,10 +216,24 @@ default is deny: a request is allowed only when a role of the caller grants the 
 | `organization_tenant:write` | x | - | - | Creating a tenant of the organization with its first administrator; changing its name, display name, time zone and external reference |
 | `organization_tenant:suspend` | x | - | - | Suspending and reactivating a tenant of the organization |
 | `organization_tenant:delete` | x | - | - | Requesting and cancelling the deletion of a tenant of the organization, with a reason |
-| `organization_key:read` | x | x | - | Reading and listing the keys of the organization (metadata) |
-| `organization_key:write` | x | - | - | Issuing a key of the organization |
-| `organization_key:revoke` | x | - | - | Revoking a key of the organization |
+| `organization_key:read` | x | x | - | Reading and listing the keys of the organization's service accounts (metadata) |
+| `organization_key:write` | x | - | - | Issuing a key of a service account of the organization |
+| `organization_key:revoke` | x | - | - | Revoking a key of a service account of the organization |
 | `organization_audit:read` | x | x | - | Reading the organization's audit log, the head of its chain and its export |
+| `organization_service_account:read` | x | x | - | Reading and listing the service accounts of the organization and their roles |
+| `organization_service_account:write` | x | - | - | Creating, changing, disabling and enabling service accounts of the organization; assigning organization roles |
+| `organization_issuer:read` | x | x | - | Reading and listing the token issuers of the organization |
+| `organization_issuer:write` | x | - | - | Registering and changing a token issuer of the organization; disabling and enabling it |
+| `organization_issuer:delete` | x | - | - | Deleting a token issuer of the organization with its mappings |
+| `organization_subject_mapping:read` | x | x | - | Reading and listing the mappings of identities onto service accounts of the organization |
+| `organization_subject_mapping:write` | x | - | - | Letting an identity of an issuer of the organization act as a service account of the organization, with all its roles |
+| `organization_subject_mapping:delete` | x | - | - | Deleting the mapping of an identity onto a service account of the organization |
+| `organization_user:read` | x | x | - | Reading and listing the users of the organization with their roles and memberships |
+| `organization_user:write` | x | - | - | Creating and changing users of the organization; disabling and enabling them; resetting their password; unlocking them; ending their sessions; assigning organization roles and memberships in its tenants |
+| `organization_support:read` | x | x | - | Reading and listing the support actions the organization opened in its tenants |
+| `organization_support:open` | x | - | - | Opening a support action in a tenant of the organization, with a reason, and closing it |
+| `organization_credential:read` | x | x | - | Reading and listing the credentials of the tenants of the organization (metadata) |
+| `organization_credential:revoke` | x | - | - | Disabling or revoking a credential of a tenant of the organization, with a reason |
 
 ## Operations that require a reason
 

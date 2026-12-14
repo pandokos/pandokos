@@ -77,11 +77,15 @@ func (p *process) setupAdmin() error {
 // startAdmin starts the jobs of the administration role.
 func (p *process) startAdmin(ctx context.Context) {
 	a := p.adm
-	// A tenant that v0.4 created while the upgrade rolled has no organization: this gives it one now, the worker
-	// again within a minute. A failure is for the worker to retry.
+	// A tenant that v0.4 created while the upgrade rolled has no organization, and a platform key it issued has no
+	// service account: this gives them one now, the worker again within a minute. A failure is for the worker to
+	// retry; a key without an account keeps the role of its row meanwhile.
 	actx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	if _, err := orgjob.AdoptTenants(actx, p.adminDB); err != nil {
 		p.logger.Warn("tenant adoption failed", "error_class", adoptionErrorClass(err))
+	}
+	if _, err := p.adminDB.AdoptPlatformKeys(actx); err != nil {
+		p.logger.Warn("platform key adoption failed", "error_class", adoptionErrorClass(err))
 	}
 	cancel()
 	warnNoAdministrator(ctx, p.logger, p.cfg, p.adminDB)

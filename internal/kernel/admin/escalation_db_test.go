@@ -100,7 +100,7 @@ type grantWorld struct {
 func (g *grantWorld) issuerManager(t *testing.T) *apitest.Caller {
 	t.Helper()
 	if g.issuerKey == nil {
-		g.role(t, "issuer-manager", authz.RoleRead, authz.TokenIssuerRead, authz.TokenIssuerWrite)
+		g.role(t, "issuer-manager", authz.RoleRead, authz.TokenIssuerRead, "token_issuer:write")
 		_, key := g.sa(t, "issuer-manager")
 		g.issuerKey = &apitest.Caller{API: g.api, Key: key, Name: "issuer-manager"}
 	}

@@ -1,6 +1,7 @@
 package authn_test
 
 import (
+	"crypto/sha256"
 	"strings"
 	"testing"
 	"time"
@@ -15,15 +16,25 @@ import (
 // accountKey inserts a platform key linked to a new platform account with the roles, as the key of v0.5 is.
 func platformAccountKey(t *testing.T, d *dbtest.Database, state string, roles ...string) (key, keyID, accountID string) {
 	t.Helper()
+	return platformAccountKeyWith(t, d, state, "", false, roles...)
+}
+
+// platformAccountKeyWith is platformAccountKey with an expiry (SQL, "" for none) and, when wrongSecret is set, a stored
+// hash that is not the key's: a key is immutable once inserted.
+func platformAccountKeyWith(t *testing.T, d *dbtest.Database, state, expires string, wrongSecret bool, roles ...string) (key, keyID, accountID string) {
+	t.Helper()
 	k, keyID, sum, err := authn.Generate(authn.KindPlatform)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if wrongSecret {
+		sum = sha256.Sum256([]byte("another secret"))
 	}
 	accountID = d.SeedPlatformServiceAccount(t, "acct-"+strings.ToLower(keyID[len(keyID)-8:]), roles...)
 	if state != "active" {
 		exec(t, d, `UPDATE pandokos.platform_service_account SET state = $2 WHERE id = $1::uuid`, accountID, state)
 	}
-	exec(t, d, `WITH k AS (INSERT INTO pandokos.platform_key (key_id, description, secret_hash, role) VALUES ($1, 'ci', $2, $3) RETURNING id)
+	exec(t, d, `WITH k AS (INSERT INTO pandokos.platform_key (key_id, description, secret_hash, role, expires_at) VALUES ($1, 'ci', $2, $3, `+orNull(expires)+`) RETURNING id)
 		INSERT INTO pandokos.platform_key_account (key_id, service_account_id) SELECT k.id, $4::uuid FROM k`, keyID, sum[:], roles[0], accountID)
 	return k.Reveal(), keyID, accountID
 }
@@ -54,14 +65,11 @@ func TestAuthenticateKeyOfAccount(t *testing.T) {
 	if _, err := auth.Authenticate(ctx(t), revoked); failure(t, err).Reason != authn.ReasonRevoked {
 		t.Errorf("a revoked key: %v", err)
 	}
-	expired, expiredID, _ := platformAccountKey(t, d, "active", authz.RolePlatformAdmin)
-	exec(t, d, `UPDATE pandokos.platform_key SET expires_at = now() + interval '1 second' WHERE key_id = $1`, expiredID)
-	time.Sleep(1100 * time.Millisecond)
+	expired, _, _ := platformAccountKeyWith(t, d, "active", "now() - interval '1 second'", false, authz.RolePlatformAdmin)
 	if _, err := auth.Authenticate(ctx(t), expired); failure(t, err).Reason != authn.ReasonExpired {
 		t.Errorf("an expired key: %v", err)
 	}
-	wrong, wrongID, _ := platformAccountKey(t, d, "active", authz.RolePlatformAdmin)
-	exec(t, d, `UPDATE pandokos.platform_key SET secret_hash = sha256('another secret'::bytea) WHERE key_id = $1`, wrongID)
+	wrong, _, _ := platformAccountKeyWith(t, d, "active", "", true, authz.RolePlatformAdmin)
 	if _, err := auth.Authenticate(ctx(t), wrong); failure(t, err).Reason != authn.ReasonWrongSecret {
 		t.Errorf("a wrong secret: %v", err)
 	}

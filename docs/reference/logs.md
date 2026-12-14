@@ -723,6 +723,13 @@ Fields: `error_class`
 
 The administration process could not link the tenants that have no organization to one when it started. The worker's job for organizations does the same on its next pass; the line only says that the start did not.
 
+### `platform key adoption failed`
+
+Level: warn
+Fields: `error_class`
+
+The administration process could not give an account of the platform to each platform key that has none when it started. The next start tries again; until then such a key authenticates with its role, as in v0.4.
+
 ### `key rewrap failing`
 
 Level: warn

@@ -52,7 +52,27 @@ var (
 	sprint131Roles = []string{"organization-admin", "organization-auditor", "organization-billing"}
 )
 
-// without131 returns the catalogue document without the differences of sprint 13.1, so that everything else is
+// sprint132 are the documented differences of sprint 13.2 from v0.4: the nineteen permissions of the service accounts,
+// issuers, mappings, users and support actions of the platform and of the organizations (two of them the gateway's),
+// token_issuer:write and token_issuer:delete are removed (the issuers of a tenant are its organization's), and thirteen
+// permissions keep their name and have a new description for what they now name.
+var (
+	sprint132Permissions = []string{
+		"platform_service_account:read", "platform_service_account:write", "platform_subject_mapping:read", "platform_subject_mapping:write",
+		"platform_subject_mapping:delete", "organization_service_account:read", "organization_service_account:write", "organization_issuer:read",
+		"organization_issuer:write", "organization_issuer:delete", "organization_subject_mapping:read", "organization_subject_mapping:write",
+		"organization_subject_mapping:delete", "organization_user:read", "organization_user:write", "organization_support:read",
+		"organization_support:open", "organization_credential:read", "organization_credential:revoke",
+		"token_issuer:write", "token_issuer:delete",
+	}
+	sprint132Redescribed = []string{
+		"token_issuer:read", "subject_mapping:read", "subject_mapping:write", "subject_mapping:delete", "platform_key:read", "platform_key:write",
+		"platform_key:revoke", "platform_issuer:read", "platform_issuer:write", "platform_issuer:delete", "organization_key:read", "organization_key:write",
+		"organization_key:revoke",
+	}
+)
+
+// without131 returns the catalogue document without the differences of sprints 13.1 and 13.2, so that everything else is
 // compared with the fixture exactly.
 func without131(t *testing.T, doc []byte) []byte {
 	t.Helper()
@@ -65,12 +85,20 @@ func without131(t *testing.T, doc []byte) []byte {
 	}
 	d.Permissions = slices.DeleteFunc(d.Permissions, func(p map[string]any) bool {
 		n, _ := p["Name"].(string)
-		return slices.Contains(sprint131Permissions, n)
+		return slices.Contains(sprint131Permissions, n) || slices.Contains(sprint132Permissions, n)
 	})
+	for _, p := range d.Permissions {
+		if n, _ := p["Name"].(string); slices.Contains(sprint132Redescribed, n) {
+			delete(p, "Description")
+		}
+	}
 	d.Roles = slices.DeleteFunc(d.Roles, func(r map[string]any) bool { n, _ := r["Name"].(string); return slices.Contains(sprint131Roles, n) })
 	for _, r := range d.Roles {
 		perms, _ := r["Permissions"].([]any)
-		r["Permissions"] = slices.DeleteFunc(perms, func(p any) bool { n, _ := p.(string); return slices.Contains(sprint131Permissions, n) })
+		r["Permissions"] = slices.DeleteFunc(perms, func(p any) bool {
+			n, _ := p.(string)
+			return slices.Contains(sprint131Permissions, n) || slices.Contains(sprint132Permissions, n)
+		})
 	}
 	out, err := json.Marshal(d)
 	if err != nil {

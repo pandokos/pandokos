@@ -805,6 +805,14 @@ func TestEveryChangeIsAudited(t *testing.T) {
 		for i := range want {
 			g, w := got[i], want[i]
 			g.ID = ""
+			if w.ActorType == "service_account" && w.ActorName == "" && w.ActorID == w.KeyID {
+				// A key of an organization acts as its service account (sprint 13.2): the row names the account.
+				var account string
+				if err := api.Super(t).QueryRow(ctx(t), `SELECT id::text FROM pandokos.organization_service_account WHERE name = 'key-' || $1`, w.KeyID).Scan(&account); err != nil {
+					t.Fatalf("%s: the account of key %s: %v", s.op, w.KeyID, err)
+				}
+				w.ActorID, w.ActorName = account, "key-"+w.KeyID
+			}
 			if !reflect.DeepEqual(g, w) {
 				t.Errorf("%s: row %d\n got %+v\nwant %+v", s.op, i, g, w)
 			}

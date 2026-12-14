@@ -4,30 +4,32 @@ import "github.com/pandokos/pandokos/internal/kernel/authz"
 
 // The permissions of the llm-gateway module.
 const (
-	ModelInvoke            = "model:invoke"
-	CredentialRead         = "credential:read"          //nolint:gosec // a permission name, not a credential
-	CredentialWrite        = "credential:write"         //nolint:gosec // a permission name, not a credential
-	CredentialRotate       = "credential:rotate"        //nolint:gosec // a permission name, not a credential
-	CredentialDelete       = "credential:delete"        //nolint:gosec // a permission name, not a credential
-	CredentialUse          = "credential:use"           //nolint:gosec // a permission name, not a credential
-	TenantCredentialRead   = "tenant_credential:read"   //nolint:gosec // a permission name, not a credential
-	TenantCredentialRevoke = "tenant_credential:revoke" //nolint:gosec // a permission name, not a credential
-	CatalogRead            = "catalog:read"
-	CatalogWrite           = "catalog:write"
-	CatalogPrice           = "catalog:price"
-	ModelRead              = "model:read"
-	ModelRestrict          = "model:restrict"
-	UsageRead              = "usage:read"
-	LimitRead              = "limit:read"
-	LimitWrite             = "limit:write"
-	LimitDelete            = "limit:delete"
-	PlatformLimitRead      = "platform_limit:read"
-	PlatformLimitWrite     = "platform_limit:write"
-	PlatformLimitDelete    = "platform_limit:delete"
-	PriceListRead          = "price_list:read"
-	PriceListWrite         = "price_list:write"
-	PriceListDelete        = "price_list:delete"
-	TenantSettingWrite     = "tenant_setting:write"
+	ModelInvoke                  = "model:invoke"
+	CredentialRead               = "credential:read"                //nolint:gosec // a permission name, not a credential
+	CredentialWrite              = "credential:write"               //nolint:gosec // a permission name, not a credential
+	CredentialRotate             = "credential:rotate"              //nolint:gosec // a permission name, not a credential
+	CredentialDelete             = "credential:delete"              //nolint:gosec // a permission name, not a credential
+	CredentialUse                = "credential:use"                 //nolint:gosec // a permission name, not a credential
+	TenantCredentialRead         = "tenant_credential:read"         //nolint:gosec // a permission name, not a credential
+	TenantCredentialRevoke       = "tenant_credential:revoke"       //nolint:gosec // a permission name, not a credential
+	OrganizationCredentialRead   = "organization_credential:read"   //nolint:gosec // a permission name, not a credential
+	OrganizationCredentialRevoke = "organization_credential:revoke" //nolint:gosec // a permission name, not a credential
+	CatalogRead                  = "catalog:read"
+	CatalogWrite                 = "catalog:write"
+	CatalogPrice                 = "catalog:price"
+	ModelRead                    = "model:read"
+	ModelRestrict                = "model:restrict"
+	UsageRead                    = "usage:read"
+	LimitRead                    = "limit:read"
+	LimitWrite                   = "limit:write"
+	LimitDelete                  = "limit:delete"
+	PlatformLimitRead            = "platform_limit:read"
+	PlatformLimitWrite           = "platform_limit:write"
+	PlatformLimitDelete          = "platform_limit:delete"
+	PriceListRead                = "price_list:read"
+	PriceListWrite               = "price_list:write"
+	PriceListDelete              = "price_list:delete"
+	TenantSettingWrite           = "tenant_setting:write"
 )
 
 // all is the module's part of the catalogue, with the ranks of the places the permissions had in v0.4.
@@ -55,7 +57,9 @@ var all = []authz.Permission{
 	{Name: PriceListRead, Description: "Reading the tenant's price lists and their versions, and the tenant's active currency", Scope: authz.ScopeTenant, Rank: 430, Roles: []string{authz.RoleUsageViewer}},
 	{Name: PriceListWrite, Description: "Adding a price version to one of the tenant's price lists", Scope: authz.ScopeTenant, Rank: 440},
 	{Name: PriceListDelete, Description: "Removing a price version of the tenant's lists that has not started", Scope: authz.ScopeTenant, Rank: 450},
-	{Name: TenantSettingWrite, Description: "Setting the tenant's time zone, its active currency and the metadata keys it accepts", Scope: authz.ScopeTenant, Rank: 560}}
+	{Name: TenantSettingWrite, Description: "Setting the tenant's time zone, its active currency and the metadata keys it accepts", Scope: authz.ScopeTenant, Rank: 560},
+	{Name: OrganizationCredentialRead, Description: "Reading and listing the credentials of the tenants of the organization (metadata)", Scope: authz.ScopeOrganization, Rank: 990},
+	{Name: OrganizationCredentialRevoke, Description: "Disabling or revoking a credential of a tenant of the organization, with a reason", Scope: authz.ScopeOrganization, Rank: 1000}}
 
 func init() { authz.Declare(Owner, all...) }
 
