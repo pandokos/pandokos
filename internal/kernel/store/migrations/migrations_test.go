@@ -3,6 +3,7 @@ package migrations
 import (
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -48,7 +49,7 @@ func TestEmbeddedMatchesSumFile(t *testing.T) {
 }
 
 // TestLedgerOfV04 is T-1397: the kernel's twenty files are the ones of v0.4, byte for byte (their names
-// and checksums are the fixture's), migrations.sum says the same, and the gateway owns no migration.
+// and checksums are the fixture's), migrations.sum says the same, and the gateway owns no migration among them.
 func TestLedgerOfV04(t *testing.T) {
 	t.Parallel()
 	want := sumLines(t, "../../../../test/fixtures/v0.4/migrations.sum")
@@ -83,9 +84,10 @@ func TestLedgerOfV04(t *testing.T) {
 	if err != nil && !os.IsNotExist(err) {
 		t.Fatal(err)
 	}
+	// The gateway's first migration is 0023 (sprint 13.2, section 13): none of its files takes a number of v0.4.
 	for _, e := range entries {
-		if strings.HasSuffix(e.Name(), ".sql") {
-			t.Errorf("the gateway's directory holds %s: the gateway has no migration of its own in this sprint", e.Name())
+		if v, err := strconv.Atoi(strings.SplitN(e.Name(), "_", 2)[0]); strings.HasSuffix(e.Name(), ".sql") && (err != nil || v <= len(want)) {
+			t.Errorf("the gateway's directory holds %s, numbered within the history of v0.4", e.Name())
 		}
 	}
 }

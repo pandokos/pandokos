@@ -743,3 +743,45 @@ new table with rows of a tenant and of an organization follows `identity_mapping
 | O-8 | **Refuse** changes to mirrored rows before completion |
 | O-9 | **401** `account_not_for_inference` |
 | O-10 | **Remove** the three tenant issuer operations, `putPlatformIssuerTenant` and the two permissions at once |
+
+## 13. As built
+
+Decisions taken while fixing the review of part A (migration 0022 is unreleased and was edited in place).
+
+- **A limit rule names an identity through the gateway's own migration.** The kernel's functions name no table of
+  the gateway (ADR 0088): `identity_convert`, `identity_legacy` and `platform_issuer_move` no longer read
+  `limit_rule`, and the reason `has_limit_rules` is gone. The gateway's first migration,
+  `internal/modules/llmgateway/migrations/sql/0023_limit_identity.sql` (compatible from 20), replaces the foreign
+  key `limit_rule_subject_mapping_fkey` by constraint triggers of the same name on `limit_rule`, `subject_mapping`
+  and `identity_mapping`, as a foreign key puts its own triggers on the table it references. A rule names a mapping
+  of v0.4 or an identity of the tenant that is no longer a mirror; a mapping goes while a rule names it only when
+  the identity that took its identifier is in place, and such an identity goes only while the mapping stays. A
+  v0.4 instance keeps the behaviour of the key during the roll-out: a rule on a fresh mapping is accepted, and a
+  mapping a rule names cannot be deleted. The conversion defers the check to the end of the step that deletes the
+  rows of v0.4 and turns the mirrors into the organization's rows, so a rule keeps its identifier and names the
+  identity after the completion. The error keeps the SQLSTATE, the constraint name and the message of the key, so
+  the gateway's mapping of it is unchanged. The helper functions name only kernel tables and the trigger function
+  only `limit_rule`: no function above 0020 names tables of two owners. The probe module's migration becomes 0024.
+- **A module may read `identity_mapping`.** It joins `subject_mapping`, `tenant` and `virtual_key` in the list of
+  kernel tables a module reads (`moduleMayRead` of `test/repo`); `docs/architecture/ownership.yaml` is unchanged
+  (the table stays the kernel's). The amendment of ADR 0088 is written with the documentation of the sprint.
+- **L-24 accepts the replacement of a foreign key by constraint triggers of its name**, and judges the names of a
+  rolling migration against the migrations at or below its declared version only (a function created after it may
+  be replaced or dropped; one released before it may not).
+- **Mirrors are read-only and short-lived.** A mirrored issuer takes no new mapping of v0.5 before the completion
+  (constraint `identity_mapping_issuer_mirrored`, for part C to map); no runtime role deletes a mirrored issuer or
+  identity (restrictive policies on delete). Each pass of the conversion first removes the mirrors whose row of v0.4
+  is gone or was recreated with another pair, and inserts without conflict: a v0.4 delete-and-recreate never stops
+  it. A conflict that remains is reported, never raised.
+- **New reasons of `identity_legacy`.** `tenant_closing` (a tenant being deleted: nothing of it is converted or
+  split, and a platform issuer one of whose tenants is closing waits), `mirror_conflict` (an issuer or a mapping of
+  v0.4 that could not be mirrored; after the completion the issuer of v0.4 stays), `username_taken` (kind `user`:
+  the organization already has a local account with the username; the user is not split there) and `pending`.
+- **The tenant's identities follow its accounts.** `identity_mapping` cascades with the service account; the
+  redefinition of `tenant_erasure_access` in 0022 is dropped (the body of 0020 applies), and the mirrors of an
+  erased tenant go at the next pass. The release of a moved tenant deletes the issuers that mirror its issuers.
+- **Counts across tenants go through a definer.** `CountIdentityMappingsOfIssuer` calls
+  `organization_issuer_mapping_count`, which returns a count only; the gateway reads a principal through
+  `organization_issuer_registration`, which it already executes (no new grant).
+- **For part C1:** the transitional principal still carries the key ID as `ID` and `ReasonRevoked` for a disabled
+  account.

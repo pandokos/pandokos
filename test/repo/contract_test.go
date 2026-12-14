@@ -183,7 +183,8 @@ func TestModuleMatchesTheMap(t *testing.T) {
 // The rule of §5.13: the kernel's statements name no table of a module; a module writes only its own
 // tables; it reads, besides its own, the kernel tables its rows point at (a literal: adding to it is a
 // decision of the maintainer).
-var moduleMayRead = []string{"subject_mapping", "tenant", "virtual_key"}
+// Sprint 13.2 adds identity_mapping: a rule of the gateway names an identity of it (§13 of the sprint).
+var moduleMayRead = []string{"identity_mapping", "subject_mapping", "tenant", "virtual_key"}
 
 var (
 	reTableRef = regexp.MustCompile(`(?i)\bpandokos\.([a-z_][a-z0-9_]*)`)
@@ -195,7 +196,7 @@ var (
 type contractStatement struct{ where, sql string }
 
 // TestStatementsPerOwner is T-R139: the four rules of §5.13 on the SQL files of both query directories and
-// on the SQL string literals of non-test Go files of each owner; the read list is the literal of three
+// on the SQL string literals of non-test Go files of each owner; the read list is the literal of four
 // tables; sqlc.yaml has one entry per owner with the same schema list, which names every migration
 // directory that holds a file; the generated models of the kernel hold no struct of a module's table.
 func TestStatementsPerOwner(t *testing.T) {
@@ -402,11 +403,6 @@ func TestMigrationsPerOwner(t *testing.T) {
 		}
 		for _, g := range reTableRef.FindAllStringSubmatch(f.sql, -1) {
 			o := owners[g[1]]
-			// Sprint 13.2: the conversion of the limits that name an identity and the erasure of the access of a
-			// tenant read and delete the rules of the gateway in the one transaction that ends the old model.
-			if f.version == 22 && g[1] == "limit_rule" {
-				continue
-			}
 			if f.owner == "kernel" && o != "" && o != "kernel" {
 				t.Errorf("%s/%s: a kernel file names %s, a table of %s", f.dir, f.name, g[1], o)
 			}
@@ -800,10 +796,8 @@ func TestSharedHistory(t *testing.T) {
 	if got := mixedFunctions(t, m, files, 1, 20); !slices.Equal(got, sharedFunctions) {
 		t.Errorf("the functions of 0001 to 0020 that name tables of both owners are %v, want %v", got, sharedFunctions)
 	}
-	// Sprint 13.2: the four functions of migration 0022 that read or delete the rules of limits that name an
-	// identity, in the transaction that ends the old model (the erasure of the access of a tenant did already).
-	if got := mixedFunctions(t, m, files, 21, 1<<30); !slices.Equal(got, []string{"identity_convert", "identity_legacy", "platform_issuer_move", "tenant_erasure_access"}) {
-		t.Errorf("the functions above 0020 that name tables of two owners are %v, want those of migration 0022", got)
+	if got := mixedFunctions(t, m, files, 21, 1<<30); len(got) != 0 {
+		t.Errorf("a migration above 0020 defines %v, which name tables of two owners", got)
 	}
 
 	// The columns of the gateway on kernel tables: the four groups. A kernel table points at a table of the

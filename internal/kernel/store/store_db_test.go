@@ -19,6 +19,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/store/migrate"
 	"github.com/pandokos/pandokos/internal/kernel/store/migrations"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	gwmigrations "github.com/pandokos/pandokos/internal/modules/llmgateway/migrations"
 	"github.com/pandokos/pandokos/internal/telemetry"
 	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/testutil"
@@ -33,7 +34,8 @@ func ctx(t *testing.T) context.Context {
 
 func realSet(t *testing.T) []migrate.Migration {
 	t.Helper()
-	ms, err := migrations.Load()
+	// The list of the binary: the kernel's migrations and the gateway's, as dbtest migrates.
+	ms, err := migrations.Merge([]migrations.Owner{{Name: "llm-gateway", FS: gwmigrations.FS()}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,20 +45,23 @@ func realSet(t *testing.T) []migrate.Migration {
 // withExtra is the embedded set plus one synthetic migration.
 func withExtra(t *testing.T) []migrate.Migration {
 	t.Helper()
-	dir := filepath.Join(testutil.RepoRoot(t), "internal", "kernel", "store", "migrations", "sql")
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
 	fsys := fstest.MapFS{}
-	for _, e := range entries {
-		b, err := os.ReadFile(filepath.Join(dir, e.Name()))
+	n := 0
+	for _, dir := range []string{"internal/kernel/store/migrations/sql", "internal/modules/llmgateway/migrations/sql"} {
+		files, err := filepath.Glob(filepath.Join(testutil.RepoRoot(t), dir, "*.sql"))
 		if err != nil {
 			t.Fatal(err)
 		}
-		fsys["sql/"+e.Name()] = &fstest.MapFile{Data: b}
+		for _, f := range files {
+			b, err := os.ReadFile(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			fsys["sql/"+filepath.Base(f)] = &fstest.MapFile{Data: b}
+			n++
+		}
 	}
-	fsys[fmt.Sprintf("sql/%04d_extra.sql", len(entries)+1)] = &fstest.MapFile{Data: []byte(fmt.Sprintf("-- pandokos:compatible-from %d\nSELECT 1", len(entries)+1))}
+	fsys[fmt.Sprintf("sql/%04d_extra.sql", n+1)] = &fstest.MapFile{Data: []byte(fmt.Sprintf("-- pandokos:compatible-from %d\nSELECT 1", n+1))}
 	ms, err := migrate.Load(fsys, "sql")
 	if err != nil {
 		t.Fatal(err)

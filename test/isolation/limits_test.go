@@ -664,6 +664,9 @@ func TestLimitRuleChecks(t *testing.T) {
 // TestRuleForeignKeys is T-693, the schema test that replaces a job that looks for orphans: every
 // uuid column of the two rule tables other than id is the referencing column of a foreign key, the
 // subject and scope keys are ON DELETE RESTRICT, and the subject keys are composite with tenant_id.
+// Since sprint 13.2 the key of subject_mapping_id is held by the constraint triggers of its name, on
+// limit_rule and on the two tables of an identity (subject_mapping, identity_mapping); T-1480 continued
+// tests what they refuse.
 func TestRuleForeignKeys(t *testing.T) {
 	t.Parallel()
 	d := dbtest.NewMigrated(t)
@@ -705,6 +708,22 @@ func TestRuleForeignKeys(t *testing.T) {
 	for _, tbl := range []string{"limit_rule", "platform_limit_rule"} {
 		cols, fks := load(tbl)
 		referencing := map[string]bool{}
+		if tbl == "limit_rule" {
+			var on []string
+			rows, err := super.Query(ctx(t), `SELECT g.tgrelid::regclass::text FROM pg_catalog.pg_trigger g
+				WHERE g.tgname = 'limit_rule_subject_mapping_fkey' AND g.tgconstraint <> 0 ORDER BY 1`)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if on, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
+				t.Fatal(err)
+			}
+			if want := []string{"pandokos.identity_mapping", "pandokos.limit_rule", "pandokos.subject_mapping"}; !reflect.DeepEqual(on, want) {
+				t.Errorf("the constraint triggers limit_rule_subject_mapping_fkey are on %v, want %v", on, want)
+			} else {
+				referencing["subject_mapping_id"] = true
+			}
+		}
 		for _, f := range fks {
 			for _, c := range f.cols {
 				referencing[c] = true
@@ -734,8 +753,7 @@ func TestRuleForeignKeys(t *testing.T) {
 		if tbl == "limit_rule" {
 			wants = append(wants,
 				want{"limit_rule_service_account_fkey", "pandokos.service_account", []string{"tenant_id", "service_account_id"}, []string{"tenant_id", "id"}},
-				want{"limit_rule_virtual_key_fkey", "pandokos.virtual_key", []string{"tenant_id", "virtual_key_id"}, []string{"tenant_id", "id"}},
-				want{"limit_rule_subject_mapping_fkey", "pandokos.subject_mapping", []string{"tenant_id", "subject_mapping_id"}, []string{"tenant_id", "id"}})
+				want{"limit_rule_virtual_key_fkey", "pandokos.virtual_key", []string{"tenant_id", "virtual_key_id"}, []string{"tenant_id", "id"}})
 		}
 		for _, w := range wants {
 			f, ok := find(w.name)

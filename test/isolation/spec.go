@@ -200,7 +200,7 @@ func DefaultSpec() Spec {
 				"pandokos_admin":   {"DELETE", "INSERT(description,name,permissions,tenant_id)", "SELECT", "UPDATE(description,permissions,state)"},
 			},
 			"support_action": {
-				"pandokos_admin": {"INSERT(actor_id,actor_name,actor_type,expires_at,key_id,organization_id,permissions,reason,request_id,tenant_id)", "SELECT", "UPDATE(close_reason,closed_at,closed_by,closed_by_id)"},
+				"pandokos_admin": {"INSERT(actor_id,actor_name,actor_type,expires_at,key_id,permissions,reason,request_id,tenant_id)", "SELECT", "UPDATE(close_reason,closed_at,closed_by,closed_by_id)"},
 			},
 			"platform_audit_event": {
 				"pandokos_admin":  {"INSERT(action,actor_id,actor_name,actor_type,detail,key_id,outcome,reason,request_id,resource_id,resource_type)", "SELECT"},
@@ -689,7 +689,8 @@ SELECT $1::uuid, 1, v.id, decode(repeat('00', 61), 'hex') FROM pandokos.kek_vers
 			"platform_key_account_sync", "platform_keys_adopt", "organization_issuer_directory", "issuer_resolve", "organization_issuer_registration",
 			"tenant_organization_issuers", "identity_mapping_guard", "identity_lookup", "record_organization_token_failure", "organization_support_open",
 			"platform_issuer_convert", "organization_user_create", "organization_user_update", "organization_user_release", "organization_users",
-			"organization_user_tenants", "identity_convert", "identity_legacy"},
+			"organization_user_tenants", "identity_convert", "identity_legacy",
+			"organization_issuer_mapping_count", "limit_rule_identity", "limit_rule_identity_check"},
 		Views:      []string{"provider_credential_metadata"},
 		AppendOnly: []string{"audit_event", "platform_audit_event", "price_import", "usage_record", "limit_event", "outbox_event", "platform_outbox_event", "organization_audit_event"},
 	}
