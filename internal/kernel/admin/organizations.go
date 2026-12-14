@@ -112,7 +112,7 @@ func (s *server) newAdministratorKey(ctx context.Context, q *queries.Queries, tx
 		return adminapi.OrganizationAPIKeyCreated{}, err
 	}
 	return adminapi.OrganizationAPIKeyCreated{
-		ID: row.ID, KeyID: row.KeyID, Description: row.Description, Roles: NonNil(row.Roles), CreatedAt: row.CreatedAt.UTC(),
+		ID: row.ID, KeyID: row.KeyID, Description: row.Description, ServiceAccount: adminapi.NamedRef{ID: account, Name: "key-" + keyID}, CreatedAt: row.CreatedAt.UTC(),
 		ExpiresAt: UTCPtr(row.ExpiresAt), Key: revealOnce(key),
 	}, nil
 }
@@ -356,34 +356,7 @@ func (s *server) RequestOrganizationDeletion(ctx context.Context, in adminapi.Re
 	})
 }
 
-// CreateOrganizationAdministratorKey issues a further administrator key for an organization: the way into an
-// adopted organization and the recovery of one whose keys are lost.
-func (s *server) CreateOrganizationAdministratorKey(ctx context.Context, in adminapi.CreateOrganizationAdministratorKeyInput) (*adminapi.OrganizationAPIKeyCreated, error) {
-	var out adminapi.OrganizationAPIKeyCreated
-	for attempt := 0; ; attempt++ {
-		err := s.db.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
-			q := queries.New(tx)
-			cur, err := organizationByRef(ctx, q, in.Organization)
-			if err != nil {
-				return err
-			}
-			// The row stays share-locked: the erasure of the organization (which locks it for update) waits for
-			// this key, or this request sees the erasure.
-			if cur, err = q.LockOrganizationShared(ctx, cur.ID); err != nil {
-				return err
-			}
-			if cur.State == "deleted" {
-				return ErrInvalidState
-			}
-			out, err = s.newAdministratorKey(ctx, q, tx, cur.ID, in.Body)
-			return err
-		})
-		if kind, name, ok := store.ConstraintViolation(err); ok && kind == "unique" && name == "organization_key_key_id_key" && attempt == 0 {
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		return &out, nil
-	}
+// CreateOrganizationAdministrator is not implemented yet (part C5 of sprint 13.2).
+func (s *server) CreateOrganizationAdministrator(_ context.Context, _ adminapi.CreateOrganizationAdministratorInput) (*adminapi.OrganizationAdministratorCreated, error) {
+	return nil, ErrNotImplemented
 }

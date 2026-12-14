@@ -300,10 +300,6 @@ func (f *fake) UpdateOrganization(_ context.Context, in adminapi.UpdateOrganizat
 	f.rec("updateOrganization", in)
 	return &adminapi.Organization{}, nil
 }
-func (f *fake) CreateOrganizationAdministratorKey(_ context.Context, in adminapi.CreateOrganizationAdministratorKeyInput) (*adminapi.OrganizationAPIKeyCreated, error) {
-	f.rec("createOrganizationAdministratorKey", in)
-	return &adminapi.OrganizationAPIKeyCreated{}, nil
-}
 func (f *fake) RequestOrganizationDeletion(_ context.Context, in adminapi.RequestOrganizationDeletionInput) (*adminapi.Organization, error) {
 	f.rec("requestOrganizationDeletion", in)
 	return &adminapi.Organization{}, nil
@@ -460,20 +456,8 @@ func (f *fake) ListTokenIssuers(_ context.Context, in adminapi.ListTokenIssuersI
 	f.rec("listTokenIssuers", in)
 	return &adminapi.TokenIssuerList{}, nil
 }
-func (f *fake) CreateTokenIssuer(_ context.Context, in adminapi.CreateTokenIssuerInput) (*adminapi.TokenIssuer, error) {
-	f.rec("createTokenIssuer", in)
-	return &adminapi.TokenIssuer{}, nil
-}
 func (f *fake) GetTokenIssuer(_ context.Context, in adminapi.GetTokenIssuerInput) (*adminapi.TokenIssuer, error) {
 	f.rec("getTokenIssuer", in)
-	return &adminapi.TokenIssuer{}, nil
-}
-func (f *fake) UpdateTokenIssuer(_ context.Context, in adminapi.UpdateTokenIssuerInput) (*adminapi.TokenIssuer, error) {
-	f.rec("updateTokenIssuer", in)
-	return &adminapi.TokenIssuer{}, nil
-}
-func (f *fake) DeleteTokenIssuer(_ context.Context, in adminapi.DeleteTokenIssuerInput) (*adminapi.TokenIssuer, error) {
-	f.rec("deleteTokenIssuer", in)
 	return &adminapi.TokenIssuer{}, nil
 }
 func (f *fake) ListTenantPlatformIssuers(_ context.Context, in adminapi.ListTenantPlatformIssuersInput) (*adminapi.TenantPlatformIssuerList, error) {
@@ -519,10 +503,6 @@ func (f *fake) DeletePlatformIssuer(_ context.Context, in adminapi.DeletePlatfor
 func (f *fake) ListPlatformIssuerTenants(_ context.Context, in adminapi.ListPlatformIssuerTenantsInput) (*adminapi.PlatformIssuerTenantList, error) {
 	f.rec("listPlatformIssuerTenants", in)
 	return &adminapi.PlatformIssuerTenantList{}, nil
-}
-func (f *fake) PutPlatformIssuerTenant(_ context.Context, in adminapi.PutPlatformIssuerTenantInput) (*adminapi.PlatformIssuerTenant, error) {
-	f.rec("putPlatformIssuerTenant", in)
-	return &adminapi.PlatformIssuerTenant{}, nil
 }
 func (f *fake) DeletePlatformIssuerTenant(_ context.Context, in adminapi.DeletePlatformIssuerTenantInput) (*adminapi.PlatformIssuerTenant, error) {
 	f.rec("deletePlatformIssuerTenant", in)
@@ -871,6 +851,246 @@ func (f *fake) ClearMetadataKeys(_ context.Context, in adminapi.ClearMetadataKey
 func (f *fake) ListUsageRecords(_ context.Context, in adminapi.ListUsageRecordsInput) (*adminapi.UsageRecordList, error) {
 	f.rec("listUsageRecords", in)
 	return &adminapi.UsageRecordList{}, nil
+}
+
+func (f *fake) ListPlatformServiceAccounts(_ context.Context, in adminapi.ListPlatformServiceAccountsInput) (*adminapi.PlatformServiceAccountList, error) {
+	f.rec("listPlatformServiceAccounts", in)
+	return &adminapi.PlatformServiceAccountList{}, nil
+}
+
+func (f *fake) CreatePlatformServiceAccount(_ context.Context, in adminapi.CreatePlatformServiceAccountInput) (*adminapi.PlatformServiceAccount, error) {
+	f.rec("createPlatformServiceAccount", in)
+	return &adminapi.PlatformServiceAccount{}, nil
+}
+
+func (f *fake) GetPlatformServiceAccount(_ context.Context, in adminapi.GetPlatformServiceAccountInput) (*adminapi.PlatformServiceAccount, error) {
+	f.rec("getPlatformServiceAccount", in)
+	return &adminapi.PlatformServiceAccount{}, nil
+}
+
+func (f *fake) UpdatePlatformServiceAccount(_ context.Context, in adminapi.UpdatePlatformServiceAccountInput) (*adminapi.PlatformServiceAccount, error) {
+	f.rec("updatePlatformServiceAccount", in)
+	return &adminapi.PlatformServiceAccount{}, nil
+}
+
+func (f *fake) DisablePlatformServiceAccount(_ context.Context, in adminapi.DisablePlatformServiceAccountInput) (*adminapi.PlatformServiceAccount, error) {
+	f.rec("disablePlatformServiceAccount", in)
+	return &adminapi.PlatformServiceAccount{}, nil
+}
+
+func (f *fake) EnablePlatformServiceAccount(_ context.Context, in adminapi.EnablePlatformServiceAccountInput) (*adminapi.PlatformServiceAccount, error) {
+	f.rec("enablePlatformServiceAccount", in)
+	return &adminapi.PlatformServiceAccount{}, nil
+}
+
+func (f *fake) ListPlatformSubjectMappings(_ context.Context, in adminapi.ListPlatformSubjectMappingsInput) (*adminapi.PlatformSubjectMappingList, error) {
+	f.rec("listPlatformSubjectMappings", in)
+	return &adminapi.PlatformSubjectMappingList{}, nil
+}
+
+func (f *fake) CreatePlatformSubjectMapping(_ context.Context, in adminapi.CreatePlatformSubjectMappingInput) (*adminapi.PlatformSubjectMapping, error) {
+	f.rec("createPlatformSubjectMapping", in)
+	return &adminapi.PlatformSubjectMapping{}, nil
+}
+
+func (f *fake) GetPlatformSubjectMapping(_ context.Context, in adminapi.GetPlatformSubjectMappingInput) (*adminapi.PlatformSubjectMapping, error) {
+	f.rec("getPlatformSubjectMapping", in)
+	return &adminapi.PlatformSubjectMapping{}, nil
+}
+
+func (f *fake) DeletePlatformSubjectMapping(_ context.Context, in adminapi.DeletePlatformSubjectMappingInput) (*adminapi.NoContent, error) {
+	f.rec("deletePlatformSubjectMapping", in)
+	return &adminapi.NoContent{}, nil
+}
+
+func (f *fake) ConvertPlatformIssuer(_ context.Context, in adminapi.ConvertPlatformIssuerInput) (*adminapi.PlatformIssuerConversion, error) {
+	f.rec("convertPlatformIssuer", in)
+	return &adminapi.PlatformIssuerConversion{}, nil
+}
+
+func (f *fake) ListLegacyIdentities(_ context.Context, in adminapi.ListLegacyIdentitiesInput) (*adminapi.LegacyIdentityList, error) {
+	f.rec("listLegacyIdentities", in)
+	return &adminapi.LegacyIdentityList{}, nil
+}
+
+func (f *fake) CreateOrganizationAdministrator(_ context.Context, in adminapi.CreateOrganizationAdministratorInput) (*adminapi.OrganizationAdministratorCreated, error) {
+	f.rec("createOrganizationAdministrator", in)
+	return &adminapi.OrganizationAdministratorCreated{}, nil
+}
+
+func (f *fake) ListOrganizationServiceAccounts(_ context.Context, in adminapi.ListOrganizationServiceAccountsInput) (*adminapi.OrganizationServiceAccountList, error) {
+	f.rec("listOrganizationServiceAccounts", in)
+	return &adminapi.OrganizationServiceAccountList{}, nil
+}
+
+func (f *fake) CreateOrganizationServiceAccount(_ context.Context, in adminapi.CreateOrganizationServiceAccountInput) (*adminapi.OrganizationServiceAccount, error) {
+	f.rec("createOrganizationServiceAccount", in)
+	return &adminapi.OrganizationServiceAccount{}, nil
+}
+
+func (f *fake) GetOrganizationServiceAccount(_ context.Context, in adminapi.GetOrganizationServiceAccountInput) (*adminapi.OrganizationServiceAccount, error) {
+	f.rec("getOrganizationServiceAccount", in)
+	return &adminapi.OrganizationServiceAccount{}, nil
+}
+
+func (f *fake) UpdateOrganizationServiceAccount(_ context.Context, in adminapi.UpdateOrganizationServiceAccountInput) (*adminapi.OrganizationServiceAccount, error) {
+	f.rec("updateOrganizationServiceAccount", in)
+	return &adminapi.OrganizationServiceAccount{}, nil
+}
+
+func (f *fake) DisableOrganizationServiceAccount(_ context.Context, in adminapi.DisableOrganizationServiceAccountInput) (*adminapi.OrganizationServiceAccount, error) {
+	f.rec("disableOrganizationServiceAccount", in)
+	return &adminapi.OrganizationServiceAccount{}, nil
+}
+
+func (f *fake) EnableOrganizationServiceAccount(_ context.Context, in adminapi.EnableOrganizationServiceAccountInput) (*adminapi.OrganizationServiceAccount, error) {
+	f.rec("enableOrganizationServiceAccount", in)
+	return &adminapi.OrganizationServiceAccount{}, nil
+}
+
+func (f *fake) ListOrganizationIssuers(_ context.Context, in adminapi.ListOrganizationIssuersInput) (*adminapi.OrganizationIssuerList, error) {
+	f.rec("listOrganizationIssuers", in)
+	return &adminapi.OrganizationIssuerList{}, nil
+}
+
+func (f *fake) CreateOrganizationIssuer(_ context.Context, in adminapi.CreateOrganizationIssuerInput) (*adminapi.OrganizationIssuer, error) {
+	f.rec("createOrganizationIssuer", in)
+	return &adminapi.OrganizationIssuer{}, nil
+}
+
+func (f *fake) GetOrganizationIssuer(_ context.Context, in adminapi.GetOrganizationIssuerInput) (*adminapi.OrganizationIssuer, error) {
+	f.rec("getOrganizationIssuer", in)
+	return &adminapi.OrganizationIssuer{}, nil
+}
+
+func (f *fake) UpdateOrganizationIssuer(_ context.Context, in adminapi.UpdateOrganizationIssuerInput) (*adminapi.OrganizationIssuer, error) {
+	f.rec("updateOrganizationIssuer", in)
+	return &adminapi.OrganizationIssuer{}, nil
+}
+
+func (f *fake) DeleteOrganizationIssuer(_ context.Context, in adminapi.DeleteOrganizationIssuerInput) (*adminapi.NoContent, error) {
+	f.rec("deleteOrganizationIssuer", in)
+	return &adminapi.NoContent{}, nil
+}
+
+func (f *fake) ListOrganizationSubjectMappings(_ context.Context, in adminapi.ListOrganizationSubjectMappingsInput) (*adminapi.OrganizationSubjectMappingList, error) {
+	f.rec("listOrganizationSubjectMappings", in)
+	return &adminapi.OrganizationSubjectMappingList{}, nil
+}
+
+func (f *fake) CreateOrganizationSubjectMapping(_ context.Context, in adminapi.CreateOrganizationSubjectMappingInput) (*adminapi.OrganizationSubjectMapping, error) {
+	f.rec("createOrganizationSubjectMapping", in)
+	return &adminapi.OrganizationSubjectMapping{}, nil
+}
+
+func (f *fake) GetOrganizationSubjectMapping(_ context.Context, in adminapi.GetOrganizationSubjectMappingInput) (*adminapi.OrganizationSubjectMapping, error) {
+	f.rec("getOrganizationSubjectMapping", in)
+	return &adminapi.OrganizationSubjectMapping{}, nil
+}
+
+func (f *fake) DeleteOrganizationSubjectMapping(_ context.Context, in adminapi.DeleteOrganizationSubjectMappingInput) (*adminapi.NoContent, error) {
+	f.rec("deleteOrganizationSubjectMapping", in)
+	return &adminapi.NoContent{}, nil
+}
+
+func (f *fake) ListOrganizationUsers(_ context.Context, in adminapi.ListOrganizationUsersInput) (*adminapi.OrganizationUserList, error) {
+	f.rec("listOrganizationUsers", in)
+	return &adminapi.OrganizationUserList{}, nil
+}
+
+func (f *fake) CreateOrganizationUser(_ context.Context, in adminapi.CreateOrganizationUserInput) (*adminapi.OrganizationUserPassword, error) {
+	f.rec("createOrganizationUser", in)
+	return &adminapi.OrganizationUserPassword{}, nil
+}
+
+func (f *fake) GetOrganizationUser(_ context.Context, in adminapi.GetOrganizationUserInput) (*adminapi.OrganizationUser, error) {
+	f.rec("getOrganizationUser", in)
+	return &adminapi.OrganizationUser{}, nil
+}
+
+func (f *fake) UpdateOrganizationUser(_ context.Context, in adminapi.UpdateOrganizationUserInput) (*adminapi.OrganizationUser, error) {
+	f.rec("updateOrganizationUser", in)
+	return &adminapi.OrganizationUser{}, nil
+}
+
+func (f *fake) DisableOrganizationUser(_ context.Context, in adminapi.DisableOrganizationUserInput) (*adminapi.OrganizationUser, error) {
+	f.rec("disableOrganizationUser", in)
+	return &adminapi.OrganizationUser{}, nil
+}
+
+func (f *fake) EnableOrganizationUser(_ context.Context, in adminapi.EnableOrganizationUserInput) (*adminapi.OrganizationUser, error) {
+	f.rec("enableOrganizationUser", in)
+	return &adminapi.OrganizationUser{}, nil
+}
+
+func (f *fake) UnlockOrganizationUser(_ context.Context, in adminapi.UnlockOrganizationUserInput) (*adminapi.OrganizationUser, error) {
+	f.rec("unlockOrganizationUser", in)
+	return &adminapi.OrganizationUser{}, nil
+}
+
+func (f *fake) ResetOrganizationUserPassword(_ context.Context, in adminapi.ResetOrganizationUserPasswordInput) (*adminapi.OrganizationUserPassword, error) {
+	f.rec("resetOrganizationUserPassword", in)
+	return &adminapi.OrganizationUserPassword{}, nil
+}
+
+func (f *fake) RevokeOrganizationUserSessions(_ context.Context, in adminapi.RevokeOrganizationUserSessionsInput) (*adminapi.SessionsRevoked, error) {
+	f.rec("revokeOrganizationUserSessions", in)
+	return &adminapi.SessionsRevoked{}, nil
+}
+
+func (f *fake) GetOrganizationUserMembership(_ context.Context, in adminapi.GetOrganizationUserMembershipInput) (*adminapi.OrganizationUserMembership, error) {
+	f.rec("getOrganizationUserMembership", in)
+	return &adminapi.OrganizationUserMembership{}, nil
+}
+
+func (f *fake) PutOrganizationUserMembership(_ context.Context, in adminapi.PutOrganizationUserMembershipInput) (*adminapi.OrganizationUserMembership, error) {
+	f.rec("putOrganizationUserMembership", in)
+	return &adminapi.OrganizationUserMembership{}, nil
+}
+
+func (f *fake) DeleteOrganizationUserMembership(_ context.Context, in adminapi.DeleteOrganizationUserMembershipInput) (*adminapi.NoContent, error) {
+	f.rec("deleteOrganizationUserMembership", in)
+	return &adminapi.NoContent{}, nil
+}
+
+func (f *fake) ListOrganizationSupportActions(_ context.Context, in adminapi.ListOrganizationSupportActionsInput) (*adminapi.SupportActionList, error) {
+	f.rec("listOrganizationSupportActions", in)
+	return &adminapi.SupportActionList{}, nil
+}
+
+func (f *fake) OpenOrganizationSupportAction(_ context.Context, in adminapi.OpenOrganizationSupportActionInput) (*adminapi.SupportAction, error) {
+	f.rec("openOrganizationSupportAction", in)
+	return &adminapi.SupportAction{}, nil
+}
+
+func (f *fake) GetOrganizationSupportAction(_ context.Context, in adminapi.GetOrganizationSupportActionInput) (*adminapi.SupportAction, error) {
+	f.rec("getOrganizationSupportAction", in)
+	return &adminapi.SupportAction{}, nil
+}
+
+func (f *fake) CloseOrganizationSupportAction(_ context.Context, in adminapi.CloseOrganizationSupportActionInput) (*adminapi.SupportAction, error) {
+	f.rec("closeOrganizationSupportAction", in)
+	return &adminapi.SupportAction{}, nil
+}
+
+func (f *fake) ListOrganizationTenantCredentials(_ context.Context, in adminapi.ListOrganizationTenantCredentialsInput) (*adminapi.CredentialList, error) {
+	f.rec("listOrganizationTenantCredentials", in)
+	return &adminapi.CredentialList{}, nil
+}
+
+func (f *fake) GetOrganizationTenantCredential(_ context.Context, in adminapi.GetOrganizationTenantCredentialInput) (*adminapi.Credential, error) {
+	f.rec("getOrganizationTenantCredential", in)
+	return &adminapi.Credential{}, nil
+}
+
+func (f *fake) DisableOrganizationTenantCredential(_ context.Context, in adminapi.DisableOrganizationTenantCredentialInput) (*adminapi.Credential, error) {
+	f.rec("disableOrganizationTenantCredential", in)
+	return &adminapi.Credential{}, nil
+}
+
+func (f *fake) RevokeOrganizationTenantCredential(_ context.Context, in adminapi.RevokeOrganizationTenantCredentialInput) (*adminapi.Credential, error) {
+	f.rec("revokeOrganizationTenantCredential", in)
+	return &adminapi.Credential{}, nil
 }
 
 var _ adminapi.Server = (*fake)(nil)
@@ -1235,20 +1455,8 @@ func TestRouterAndClient(t *testing.T) {
 			add("listTokenIssuers", in, func() error { _, err := c.ListTokenIssuers(ctx, in); return err })
 		}
 		{
-			in := adminapi.CreateTokenIssuerInput{Tenant: tid, Body: adminapi.TokenIssuerCreate{Name: "idp", Issuer: "https://idp.example.com", Audience: "pandokos-acme", JwksUri: "https://idp.example.com/keys", Algorithms: []string{"ES256", "EdDSA"}, SubjectClaim: "azp", RequiredClaims: map[string]string{"tier": "gold"}, Enabled: true, Description: "d"}}
-			add("createTokenIssuer", in, func() error { _, err := c.CreateTokenIssuer(ctx, in); return err })
-		}
-		{
 			in := adminapi.GetTokenIssuerInput{Tenant: tid, Issuer: sid}
 			add("getTokenIssuer", in, func() error { _, err := c.GetTokenIssuer(ctx, in); return err })
-		}
-		{
-			in := adminapi.UpdateTokenIssuerInput{Tenant: tid, Issuer: sid, Body: adminapi.TokenIssuerUpdate{Audience: adminapi.Some("other"), Algorithms: adminapi.Some([]string{"RS256"}), RequiredClaims: adminapi.Some(map[string]string{}), Enabled: adminapi.Some(false), Description: adminapi.Some("")}}
-			add("updateTokenIssuer", in, func() error { _, err := c.UpdateTokenIssuer(ctx, in); return err })
-		}
-		{
-			in := adminapi.DeleteTokenIssuerInput{Tenant: tid, Issuer: sid}
-			add("deleteTokenIssuer", in, func() error { _, err := c.DeleteTokenIssuer(ctx, in); return err })
 		}
 		{
 			in := adminapi.ListTenantPlatformIssuersInput{Tenant: tid, Limit: 2, Sort: adminapi.SortMinusCreatedAt}
@@ -1259,7 +1467,7 @@ func TestRouterAndClient(t *testing.T) {
 			add("listSubjectMappings", in, func() error { _, err := c.ListSubjectMappings(ctx, in); return err })
 		}
 		{
-			in := adminapi.CreateSubjectMappingInput{Tenant: tid, Body: adminapi.SubjectMappingCreate{Issuer: adminapi.IssuerRef{Scope: adminapi.IssuerScopePlatform, ID: cid}, Subject: "workload", ServiceAccountID: sid, Description: "d"}}
+			in := adminapi.CreateSubjectMappingInput{Tenant: tid, Body: adminapi.SubjectMappingCreate{Issuer: "idp", Subject: "workload", ServiceAccount: sid, Description: "d"}}
 			add("createSubjectMapping", in, func() error { _, err := c.CreateSubjectMapping(ctx, in); return err })
 		}
 		{
@@ -1293,10 +1501,6 @@ func TestRouterAndClient(t *testing.T) {
 		{
 			in := adminapi.ListPlatformIssuerTenantsInput{Issuer: cid, Limit: 2, Sort: adminapi.SortCreatedAt}
 			add("listPlatformIssuerTenants", in, func() error { _, err := c.ListPlatformIssuerTenants(ctx, in); return err })
-		}
-		{
-			in := adminapi.PutPlatformIssuerTenantInput{Issuer: cid, Tenant: tid, Body: adminapi.PlatformIssuerTenantPut{ClaimValue: "org-7"}}
-			add("putPlatformIssuerTenant", in, func() error { _, err := c.PutPlatformIssuerTenant(ctx, in); return err })
 		}
 		{
 			in := adminapi.DeletePlatformIssuerTenantInput{Issuer: cid, Tenant: tid}
@@ -1721,10 +1925,6 @@ func TestRouterAndClient(t *testing.T) {
 			add("updateOrganization", in, func() error { _, err := c.UpdateOrganization(ctx, in); return err })
 		}
 		{
-			in := adminapi.CreateOrganizationAdministratorKeyInput{Organization: "acme-org", Body: adminapi.OrganizationAdministrator{Description: "second"}}
-			add("createOrganizationAdministratorKey", in, func() error { _, err := c.CreateOrganizationAdministratorKey(ctx, in); return err })
-		}
-		{
 			in := adminapi.RequestOrganizationDeletionInput{Organization: "acme-org", Body: adminapi.OrganizationDeletionRequest{Reason: "why", ConfirmName: "acme-org"}}
 			add("requestOrganizationDeletion", in, func() error { _, err := c.RequestOrganizationDeletion(ctx, in); return err })
 		}
@@ -1781,7 +1981,7 @@ func TestRouterAndClient(t *testing.T) {
 			add("listOrganizationKeys", in, func() error { _, err := c.ListOrganizationKeys(ctx, in); return err })
 		}
 		{
-			in := adminapi.CreateOrganizationKeyInput{Organization: "acme-org", IdempotencyKey: "idem-3", Body: adminapi.OrganizationAPIKeyCreate{Description: "ci", Roles: []string{"organization-auditor"}}}
+			in := adminapi.CreateOrganizationKeyInput{Organization: "acme-org", IdempotencyKey: "idem-3", Body: adminapi.OrganizationAPIKeyCreate{Description: "ci", ServiceAccount: "ci-bot"}}
 			add("createOrganizationKey", in, func() error { _, err := c.CreateOrganizationKey(ctx, in); return err })
 		}
 		{
@@ -1800,8 +2000,200 @@ func TestRouterAndClient(t *testing.T) {
 			in := adminapi.ExportOrganizationAuditInput{Organization: "acme-org", FromSeq: 3, ToSeq: 9}
 			add("exportOrganizationAudit", in, readAll("exportOrganizationAudit", func() (*adminapi.StreamBody, error) { return c.ExportOrganizationAudit(ctx, in) }))
 		}
-		if len(adminapi.Operations) != 203 {
-			t.Fatalf("%d operations, want 203 (the 179 of sprint 12 less createTenant and updateTenant, plus the twelve of the platform's organizations and the fourteen of the organization's own)", len(adminapi.Operations))
+		{
+			in := adminapi.ListPlatformServiceAccountsInput{Limit: 3, Cursor: "abc", Sort: adminapi.NamedSortName, State: adminapi.ServiceAccountStateActive, Name: "bot"}
+			add("listPlatformServiceAccounts", in, func() error { _, err := c.ListPlatformServiceAccounts(ctx, in); return err })
+		}
+		{
+			in := adminapi.CreatePlatformServiceAccountInput{Body: adminapi.PlatformServiceAccountCreate{Name: "bot", Description: "d", Roles: []string{"platform-auditor"}}}
+			add("createPlatformServiceAccount", in, func() error { _, err := c.CreatePlatformServiceAccount(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetPlatformServiceAccountInput{ServiceAccount: "bot"}
+			add("getPlatformServiceAccount", in, func() error { _, err := c.GetPlatformServiceAccount(ctx, in); return err })
+		}
+		{
+			in := adminapi.UpdatePlatformServiceAccountInput{ServiceAccount: "bot", Body: adminapi.PlatformServiceAccountUpdate{Description: adminapi.Some("d2"), Roles: adminapi.Some([]string{"platform-admin"})}}
+			add("updatePlatformServiceAccount", in, func() error { _, err := c.UpdatePlatformServiceAccount(ctx, in); return err })
+		}
+		{
+			in := adminapi.DisablePlatformServiceAccountInput{ServiceAccount: "bot", Body: adminapi.Reason{Reason: "why"}}
+			add("disablePlatformServiceAccount", in, func() error { _, err := c.DisablePlatformServiceAccount(ctx, in); return err })
+		}
+		{
+			in := adminapi.EnablePlatformServiceAccountInput{ServiceAccount: "bot", Body: adminapi.Reason{Reason: "why"}}
+			add("enablePlatformServiceAccount", in, func() error { _, err := c.EnablePlatformServiceAccount(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListPlatformSubjectMappingsInput{Limit: 2, Sort: adminapi.SortCreatedAt, Issuer: "idp", ServiceAccount: "bot", Subject: "workload"}
+			add("listPlatformSubjectMappings", in, func() error { _, err := c.ListPlatformSubjectMappings(ctx, in); return err })
+		}
+		{
+			in := adminapi.CreatePlatformSubjectMappingInput{Body: adminapi.PlatformSubjectMappingCreate{Issuer: "idp", Subject: "workload", ServiceAccount: "bot", Description: "d"}}
+			add("createPlatformSubjectMapping", in, func() error { _, err := c.CreatePlatformSubjectMapping(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetPlatformSubjectMappingInput{Mapping: sid}
+			add("getPlatformSubjectMapping", in, func() error { _, err := c.GetPlatformSubjectMapping(ctx, in); return err })
+		}
+		{
+			in := adminapi.DeletePlatformSubjectMappingInput{Mapping: sid}
+			add("deletePlatformSubjectMapping", in, func() error { _, err := c.DeletePlatformSubjectMapping(ctx, in); return err })
+		}
+		{
+			in := adminapi.ConvertPlatformIssuerInput{Issuer: sid, Body: adminapi.Reason{Reason: "why"}}
+			add("convertPlatformIssuer", in, func() error { _, err := c.ConvertPlatformIssuer(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListLegacyIdentitiesInput{}
+			add("listLegacyIdentities", in, func() error { _, err := c.ListLegacyIdentities(ctx, in); return err })
+		}
+		{
+			in := adminapi.CreateOrganizationAdministratorInput{Organization: "acme-org", Body: adminapi.OrganizationAdministrator{Kind: adminapi.OrganizationAdministratorKindUser, Username: "boss", DisplayName: "The Boss", Email: "boss@example.test"}}
+			add("createOrganizationAdministrator", in, func() error { _, err := c.CreateOrganizationAdministrator(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListOrganizationServiceAccountsInput{Organization: "acme-org", Limit: 3, Cursor: "abc", Sort: adminapi.NamedSortName, State: adminapi.ServiceAccountStateDisabled, Name: "bot"}
+			add("listOrganizationServiceAccounts", in, func() error { _, err := c.ListOrganizationServiceAccounts(ctx, in); return err })
+		}
+		{
+			in := adminapi.CreateOrganizationServiceAccountInput{Organization: "acme-org", Body: adminapi.OrganizationServiceAccountCreate{Name: "bot", Description: "d", Roles: []string{"organization-auditor"}}}
+			add("createOrganizationServiceAccount", in, func() error { _, err := c.CreateOrganizationServiceAccount(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetOrganizationServiceAccountInput{Organization: "acme-org", ServiceAccount: "bot"}
+			add("getOrganizationServiceAccount", in, func() error { _, err := c.GetOrganizationServiceAccount(ctx, in); return err })
+		}
+		{
+			in := adminapi.UpdateOrganizationServiceAccountInput{Organization: "acme-org", ServiceAccount: "bot", Body: adminapi.OrganizationServiceAccountUpdate{Description: adminapi.Some("d2"), Roles: adminapi.Some([]string{"organization-admin"})}}
+			add("updateOrganizationServiceAccount", in, func() error { _, err := c.UpdateOrganizationServiceAccount(ctx, in); return err })
+		}
+		{
+			in := adminapi.DisableOrganizationServiceAccountInput{Organization: "acme-org", ServiceAccount: "bot", Body: adminapi.Reason{Reason: "why"}}
+			add("disableOrganizationServiceAccount", in, func() error { _, err := c.DisableOrganizationServiceAccount(ctx, in); return err })
+		}
+		{
+			in := adminapi.EnableOrganizationServiceAccountInput{Organization: "acme-org", ServiceAccount: "bot", Body: adminapi.Reason{Reason: "why"}}
+			add("enableOrganizationServiceAccount", in, func() error { _, err := c.EnableOrganizationServiceAccount(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListOrganizationIssuersInput{Organization: "acme-org", Limit: 3, Sort: adminapi.NamedSortName, Name: "idp", Enabled: adminapi.EnabledFilterFalse}
+			add("listOrganizationIssuers", in, func() error { _, err := c.ListOrganizationIssuers(ctx, in); return err })
+		}
+		{
+			in := adminapi.CreateOrganizationIssuerInput{Organization: "acme-org", Body: adminapi.OrganizationIssuerCreate{Name: "idp", Issuer: "https://idp.example.com", Audience: "pandokos-acme", JwksUri: "https://idp.example.com/keys", Algorithms: []string{"ES256", "EdDSA"}, SubjectClaim: "azp", RequiredClaims: map[string]string{"tier": "gold"}, Enabled: true, Description: "d"}}
+			add("createOrganizationIssuer", in, func() error { _, err := c.CreateOrganizationIssuer(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetOrganizationIssuerInput{Organization: "acme-org", Issuer: "idp"}
+			add("getOrganizationIssuer", in, func() error { _, err := c.GetOrganizationIssuer(ctx, in); return err })
+		}
+		{
+			in := adminapi.UpdateOrganizationIssuerInput{Organization: "acme-org", Issuer: "idp", Body: adminapi.OrganizationIssuerUpdate{Audience: adminapi.Some("other"), Algorithms: adminapi.Some([]string{"RS256"}), RequiredClaims: adminapi.Some(map[string]string{}), Enabled: adminapi.Some(false), Description: adminapi.Some("")}}
+			add("updateOrganizationIssuer", in, func() error { _, err := c.UpdateOrganizationIssuer(ctx, in); return err })
+		}
+		{
+			in := adminapi.DeleteOrganizationIssuerInput{Organization: "acme-org", Issuer: "idp"}
+			add("deleteOrganizationIssuer", in, func() error { _, err := c.DeleteOrganizationIssuer(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListOrganizationSubjectMappingsInput{Organization: "acme-org", Limit: 2, Sort: adminapi.SortCreatedAt, Issuer: "idp", ServiceAccount: "bot", Subject: "workload"}
+			add("listOrganizationSubjectMappings", in, func() error { _, err := c.ListOrganizationSubjectMappings(ctx, in); return err })
+		}
+		{
+			in := adminapi.CreateOrganizationSubjectMappingInput{Organization: "acme-org", Body: adminapi.OrganizationSubjectMappingCreate{Issuer: "idp", Subject: "workload", ServiceAccount: "bot", Description: "d"}}
+			add("createOrganizationSubjectMapping", in, func() error { _, err := c.CreateOrganizationSubjectMapping(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetOrganizationSubjectMappingInput{Organization: "acme-org", Mapping: sid}
+			add("getOrganizationSubjectMapping", in, func() error { _, err := c.GetOrganizationSubjectMapping(ctx, in); return err })
+		}
+		{
+			in := adminapi.DeleteOrganizationSubjectMappingInput{Organization: "acme-org", Mapping: sid}
+			add("deleteOrganizationSubjectMapping", in, func() error { _, err := c.DeleteOrganizationSubjectMapping(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListOrganizationUsersInput{Organization: "acme-org", Limit: 3, Cursor: "abc", Sort: adminapi.UserSortUsername, State: adminapi.UserStateActive, Username: "alice"}
+			add("listOrganizationUsers", in, func() error { _, err := c.ListOrganizationUsers(ctx, in); return err })
+		}
+		{
+			in := adminapi.CreateOrganizationUserInput{Organization: "acme-org", Body: adminapi.OrganizationUserCreate{Username: "alice", DisplayName: "Alice", Email: "alice@example.test", Roles: []string{"organization-auditor"}}}
+			add("createOrganizationUser", in, func() error { _, err := c.CreateOrganizationUser(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetOrganizationUserInput{Organization: "acme-org", User: "alice"}
+			add("getOrganizationUser", in, func() error { _, err := c.GetOrganizationUser(ctx, in); return err })
+		}
+		{
+			in := adminapi.UpdateOrganizationUserInput{Organization: "acme-org", User: "alice", Body: adminapi.OrganizationUserUpdate{DisplayName: adminapi.Some("Alice B"), Roles: adminapi.Some([]string{"organization-admin"})}}
+			add("updateOrganizationUser", in, func() error { _, err := c.UpdateOrganizationUser(ctx, in); return err })
+		}
+		{
+			in := adminapi.DisableOrganizationUserInput{Organization: "acme-org", User: "alice", Body: adminapi.Reason{Reason: "why"}}
+			add("disableOrganizationUser", in, func() error { _, err := c.DisableOrganizationUser(ctx, in); return err })
+		}
+		{
+			in := adminapi.EnableOrganizationUserInput{Organization: "acme-org", User: "alice", Body: adminapi.Reason{Reason: "why"}}
+			add("enableOrganizationUser", in, func() error { _, err := c.EnableOrganizationUser(ctx, in); return err })
+		}
+		{
+			in := adminapi.UnlockOrganizationUserInput{Organization: "acme-org", User: "alice", Body: adminapi.Reason{Reason: "why"}}
+			add("unlockOrganizationUser", in, func() error { _, err := c.UnlockOrganizationUser(ctx, in); return err })
+		}
+		{
+			in := adminapi.ResetOrganizationUserPasswordInput{Organization: "acme-org", User: "alice", Body: adminapi.Reason{Reason: "why"}}
+			add("resetOrganizationUserPassword", in, func() error { _, err := c.ResetOrganizationUserPassword(ctx, in); return err })
+		}
+		{
+			in := adminapi.RevokeOrganizationUserSessionsInput{Organization: "acme-org", User: "alice", Body: adminapi.Reason{Reason: "why"}}
+			add("revokeOrganizationUserSessions", in, func() error { _, err := c.RevokeOrganizationUserSessions(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetOrganizationUserMembershipInput{Organization: "acme-org", User: "alice", Tenant: tid}
+			add("getOrganizationUserMembership", in, func() error { _, err := c.GetOrganizationUserMembership(ctx, in); return err })
+		}
+		{
+			in := adminapi.PutOrganizationUserMembershipInput{Organization: "acme-org", User: "alice", Tenant: tid, Body: adminapi.OrganizationUserMembershipPut{Roles: []string{"inference"}}}
+			add("putOrganizationUserMembership", in, func() error { _, err := c.PutOrganizationUserMembership(ctx, in); return err })
+		}
+		{
+			in := adminapi.DeleteOrganizationUserMembershipInput{Organization: "acme-org", User: "alice", Tenant: tid}
+			add("deleteOrganizationUserMembership", in, func() error { _, err := c.DeleteOrganizationUserMembership(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListOrganizationSupportActionsInput{Organization: "acme-org", Tenant: tid, Limit: 2, Sort: adminapi.SupportActionSortOpenedAt, State: adminapi.SupportActionFilterOpen}
+			add("listOrganizationSupportActions", in, func() error { _, err := c.ListOrganizationSupportActions(ctx, in); return err })
+		}
+		{
+			in := adminapi.OpenOrganizationSupportActionInput{Organization: "acme-org", Tenant: tid, Body: adminapi.SupportActionOpen{Reason: "why", Permissions: []string{"member:read"}, DurationSeconds: 3600}}
+			add("openOrganizationSupportAction", in, func() error { _, err := c.OpenOrganizationSupportAction(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetOrganizationSupportActionInput{Organization: "acme-org", Tenant: tid, Action: sid}
+			add("getOrganizationSupportAction", in, func() error { _, err := c.GetOrganizationSupportAction(ctx, in); return err })
+		}
+		{
+			in := adminapi.CloseOrganizationSupportActionInput{Organization: "acme-org", Tenant: tid, Action: sid, Body: adminapi.Reason{Reason: "why"}}
+			add("closeOrganizationSupportAction", in, func() error { _, err := c.CloseOrganizationSupportAction(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListOrganizationTenantCredentialsInput{Organization: "acme-org", Tenant: tid, Limit: 2, Sort: adminapi.SortCreatedAt, State: adminapi.CredentialStateActive, Provider: "openai"}
+			add("listOrganizationTenantCredentials", in, func() error { _, err := c.ListOrganizationTenantCredentials(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetOrganizationTenantCredentialInput{Organization: "acme-org", Tenant: tid, Credential: sid}
+			add("getOrganizationTenantCredential", in, func() error { _, err := c.GetOrganizationTenantCredential(ctx, in); return err })
+		}
+		{
+			in := adminapi.DisableOrganizationTenantCredentialInput{Organization: "acme-org", Tenant: tid, Credential: sid, Body: adminapi.RequiredReason{Reason: "why"}}
+			add("disableOrganizationTenantCredential", in, func() error { _, err := c.DisableOrganizationTenantCredential(ctx, in); return err })
+		}
+		{
+			in := adminapi.RevokeOrganizationTenantCredentialInput{Organization: "acme-org", Tenant: tid, Credential: sid, Body: adminapi.RequiredReason{Reason: "why"}}
+			add("revokeOrganizationTenantCredential", in, func() error { _, err := c.RevokeOrganizationTenantCredential(ctx, in); return err })
+		}
+		if len(adminapi.Operations) != 246 {
+			t.Fatalf("%d operations, want 246 (the 203 of sprint 13.1 less the five removed in sprint 13.2, plus the forty-eight of identity by level)", len(adminapi.Operations))
 		}
 		for _, op := range adminapi.Operations {
 			tc, ok := calls[op.ID]
@@ -1840,7 +2232,7 @@ func TestRouterAndClient(t *testing.T) {
 				t.Errorf("%s: status %d", op.ID, op.Status)
 			}
 			// 201 for the operations that make a resource, and for the one that runs an import.
-			if (op.Status == 201) != (op.Method == "POST" && (strings.HasPrefix(op.ID, "create") || op.ID == "runPriceImport" || op.ID == "openSupportAction")) {
+			if (op.Status == 201) != (op.Method == "POST" && (strings.HasPrefix(op.ID, "create") || op.ID == "runPriceImport" || op.ID == "openSupportAction" || op.ID == "openOrganizationSupportAction")) {
 				t.Errorf("%s: status %d", op.ID, op.Status)
 			}
 		}

@@ -39,8 +39,8 @@ default is deny: a request is allowed only when a role of the caller grants the 
 | `subject_mapping:read` | tenant | - | Reading and listing the mappings of identities onto the tenant's service accounts | `getSubjectMapping`, `listSubjectMappings` | `owner`, `tenant-admin`, `auditor`, `read-only` |
 | `subject_mapping:write` | tenant | - | Letting an identity of an issuer of the organization act as a service account of the tenant, with all its roles | `createSubjectMapping` | `owner`, `tenant-admin` |
 | `subject_mapping:delete` | tenant | - | Deleting the mapping of an identity onto a service account of the tenant | `deleteSubjectMapping` | `owner`, `tenant-admin` |
-| `platform_issuer:read` | platform | - | Reading and listing the token issuers of the platform's programs and the legacy ones that list tenants | `getPlatformIssuer`, `listPlatformIssuerTenants`, `listPlatformIssuers` | `platform-admin`, `platform-auditor` |
-| `platform_issuer:write` | platform | - | Registering and changing a token issuer of the platform's programs; converting a legacy one | `createPlatformIssuer`, `deletePlatformIssuerTenant`, `putPlatformIssuerTenant`, `updatePlatformIssuer` | `platform-admin` |
+| `platform_issuer:read` | platform | - | Reading and listing the token issuers of the platform's programs and the legacy ones that list tenants | `getPlatformIssuer`, `listLegacyIdentities`, `listPlatformIssuerTenants`, `listPlatformIssuers` | `platform-admin`, `platform-auditor` |
+| `platform_issuer:write` | platform | - | Registering and changing a token issuer of the platform's programs; converting a legacy one | `convertPlatformIssuer`, `createPlatformIssuer`, `deletePlatformIssuerTenant`, `updatePlatformIssuer` | `platform-admin` |
 | `platform_issuer:delete` | platform | - | Deleting a token issuer of the platform's programs with its mappings | `deletePlatformIssuer` | `platform-admin` |
 | `limit:read` | tenant | - | Reading and listing the tenant's limit rules, the platform ceilings that apply to it, its limit events and the tenant's time zone | `getLimit`, `getTenantTimeZone`, `listLimitEvents`, `listLimits`, `listTenantPlatformLimits` | `owner`, `tenant-admin`, `usage-viewer`, `auditor`, `developer`, `read-only` |
 | `limit:write` | tenant | - | Creating and changing a limit rule of the tenant | `createLimit`, `updateLimit` | `owner`, `tenant-admin` |
@@ -83,29 +83,29 @@ default is deny: a request is allowed only when a role of the caller grants the 
 | `organization_key:revoke` | organization | - | Revoking a key of a service account of the organization | `revokeOrganizationKey` | `organization-admin` |
 | `organization_audit:read` | organization | - | Reading the organization's audit log, the head of its chain and its export | `exportOrganizationAudit`, `getOrganizationAuditHead`, `listOrganizationAuditEvents` | `organization-admin`, `organization-auditor` |
 | `platform_organization:read` | platform | - | Reading and listing organizations | `getOrganization`, `listOrganizations` | `platform-admin`, `platform-auditor` |
-| `organization:write` | platform | - | Creating an organization with its first administrator key; changing it; issuing a further administrator key | `createOrganization`, `createOrganizationAdministratorKey`, `updateOrganization` | `platform-admin` |
+| `organization:write` | platform | - | Creating an organization with its first administrator key; changing it; issuing a further administrator key | `createOrganization`, `createOrganizationAdministrator`, `updateOrganization` | `platform-admin` |
 | `organization:suspend` | platform | - | Suspending and reactivating an organization | `reactivateOrganization`, `suspendOrganization` | `platform-admin` |
 | `organization:delete` | platform | - | Requesting the deletion of an organization, with a reason | `requestOrganizationDeletion` | `platform-admin` |
 | `kek:rotate` | platform | - | Rotating the key-encryption key of an organization | `rotateOrganizationKey` | `platform-admin` |
-| `platform_service_account:read` | platform | - | Reading and listing the service accounts of the platform and their roles | - | `platform-admin`, `platform-auditor` |
-| `platform_service_account:write` | platform | - | Creating, changing, disabling and enabling service accounts of the platform; assigning platform roles | - | `platform-admin` |
-| `platform_subject_mapping:read` | platform | - | Reading and listing the mappings of identities onto service accounts of the platform | - | `platform-admin`, `platform-auditor` |
-| `platform_subject_mapping:write` | platform | - | Letting an identity of a platform issuer act as a service account of the platform, with all its roles | - | `platform-admin` |
-| `platform_subject_mapping:delete` | platform | - | Deleting the mapping of an identity onto a service account of the platform | - | `platform-admin` |
-| `organization_service_account:read` | organization | - | Reading and listing the service accounts of the organization and their roles | - | `organization-admin`, `organization-auditor` |
-| `organization_service_account:write` | organization | - | Creating, changing, disabling and enabling service accounts of the organization; assigning organization roles | - | `organization-admin` |
-| `organization_issuer:read` | organization | - | Reading and listing the token issuers of the organization | - | `organization-admin`, `organization-auditor` |
-| `organization_issuer:write` | organization | - | Registering and changing a token issuer of the organization; disabling and enabling it | - | `organization-admin` |
-| `organization_issuer:delete` | organization | - | Deleting a token issuer of the organization with its mappings | - | `organization-admin` |
-| `organization_subject_mapping:read` | organization | - | Reading and listing the mappings of identities onto service accounts of the organization | - | `organization-admin`, `organization-auditor` |
-| `organization_subject_mapping:write` | organization | - | Letting an identity of an issuer of the organization act as a service account of the organization, with all its roles | - | `organization-admin` |
-| `organization_subject_mapping:delete` | organization | - | Deleting the mapping of an identity onto a service account of the organization | - | `organization-admin` |
-| `organization_user:read` | organization | - | Reading and listing the users of the organization with their roles and memberships | - | `organization-admin`, `organization-auditor` |
-| `organization_user:write` | organization | - | Creating and changing users of the organization; disabling and enabling them; resetting their password; unlocking them; ending their sessions; assigning organization roles and memberships in its tenants | - | `organization-admin` |
-| `organization_support:read` | organization | - | Reading and listing the support actions the organization opened in its tenants | - | `organization-admin`, `organization-auditor` |
-| `organization_support:open` | organization | - | Opening a support action in a tenant of the organization, with a reason, and closing it | - | `organization-admin` |
-| `organization_credential:read` | organization | - | Reading and listing the credentials of the tenants of the organization (metadata) | - | `organization-admin`, `organization-auditor` |
-| `organization_credential:revoke` | organization | - | Disabling or revoking a credential of a tenant of the organization, with a reason | - | `organization-admin` |
+| `platform_service_account:read` | platform | - | Reading and listing the service accounts of the platform and their roles | `getPlatformServiceAccount`, `listPlatformServiceAccounts` | `platform-admin`, `platform-auditor` |
+| `platform_service_account:write` | platform | - | Creating, changing, disabling and enabling service accounts of the platform; assigning platform roles | `createPlatformServiceAccount`, `disablePlatformServiceAccount`, `enablePlatformServiceAccount`, `updatePlatformServiceAccount` | `platform-admin` |
+| `platform_subject_mapping:read` | platform | - | Reading and listing the mappings of identities onto service accounts of the platform | `getPlatformSubjectMapping`, `listPlatformSubjectMappings` | `platform-admin`, `platform-auditor` |
+| `platform_subject_mapping:write` | platform | - | Letting an identity of a platform issuer act as a service account of the platform, with all its roles | `createPlatformSubjectMapping` | `platform-admin` |
+| `platform_subject_mapping:delete` | platform | - | Deleting the mapping of an identity onto a service account of the platform | `deletePlatformSubjectMapping` | `platform-admin` |
+| `organization_service_account:read` | organization | - | Reading and listing the service accounts of the organization and their roles | `getOrganizationServiceAccount`, `listOrganizationServiceAccounts` | `organization-admin`, `organization-auditor` |
+| `organization_service_account:write` | organization | - | Creating, changing, disabling and enabling service accounts of the organization; assigning organization roles | `createOrganizationServiceAccount`, `disableOrganizationServiceAccount`, `enableOrganizationServiceAccount`, `updateOrganizationServiceAccount` | `organization-admin` |
+| `organization_issuer:read` | organization | - | Reading and listing the token issuers of the organization | `getOrganizationIssuer`, `listOrganizationIssuers` | `organization-admin`, `organization-auditor` |
+| `organization_issuer:write` | organization | - | Registering and changing a token issuer of the organization; disabling and enabling it | `createOrganizationIssuer`, `updateOrganizationIssuer` | `organization-admin` |
+| `organization_issuer:delete` | organization | - | Deleting a token issuer of the organization with its mappings | `deleteOrganizationIssuer` | `organization-admin` |
+| `organization_subject_mapping:read` | organization | - | Reading and listing the mappings of identities onto service accounts of the organization | `getOrganizationSubjectMapping`, `listOrganizationSubjectMappings` | `organization-admin`, `organization-auditor` |
+| `organization_subject_mapping:write` | organization | - | Letting an identity of an issuer of the organization act as a service account of the organization, with all its roles | `createOrganizationSubjectMapping` | `organization-admin` |
+| `organization_subject_mapping:delete` | organization | - | Deleting the mapping of an identity onto a service account of the organization | `deleteOrganizationSubjectMapping` | `organization-admin` |
+| `organization_user:read` | organization | - | Reading and listing the users of the organization with their roles and memberships | `getOrganizationUser`, `getOrganizationUserMembership`, `listOrganizationUsers` | `organization-admin`, `organization-auditor` |
+| `organization_user:write` | organization | - | Creating and changing users of the organization; disabling and enabling them; resetting their password; unlocking them; ending their sessions; assigning organization roles and memberships in its tenants | `createOrganizationUser`, `deleteOrganizationUserMembership`, `disableOrganizationUser`, `enableOrganizationUser`, `putOrganizationUserMembership`, `resetOrganizationUserPassword`, `revokeOrganizationUserSessions`, `unlockOrganizationUser`, `updateOrganizationUser` | `organization-admin` |
+| `organization_support:read` | organization | - | Reading and listing the support actions the organization opened in its tenants | `getOrganizationSupportAction`, `listOrganizationSupportActions` | `organization-admin`, `organization-auditor` |
+| `organization_support:open` | organization | - | Opening a support action in a tenant of the organization, with a reason, and closing it | `closeOrganizationSupportAction`, `openOrganizationSupportAction` | `organization-admin` |
+| `organization_credential:read` | organization | - | Reading and listing the credentials of the tenants of the organization (metadata) | `getOrganizationTenantCredential`, `listOrganizationTenantCredentials` | `organization-admin`, `organization-auditor` |
+| `organization_credential:revoke` | organization | - | Disabling or revoking a credential of a tenant of the organization, with a reason | `disableOrganizationTenantCredential`, `revokeOrganizationTenantCredential` | `organization-admin` |
 
 ## Built-in roles
 
@@ -242,7 +242,9 @@ The request body must carry a `reason` that is not empty after trimming; it is r
 - `activateRole`
 - `cancelTenantDeletion`
 - `deactivateRole`
+- `disableOrganizationTenantCredential`
 - `disableTenantCredential`
+- `openOrganizationSupportAction`
 - `openSupportAction`
 - `reactivateOrganization`
 - `reactivateOrganizationTenant`
@@ -252,6 +254,7 @@ The request body must carry a `reason` that is not empty after trimming; it is r
 - `requestTenantDeletion`
 - `resetMemberPassword`
 - `resetUserPassword`
+- `revokeOrganizationTenantCredential`
 - `revokeTenantCredential`
 - `suspendOrganization`
 - `suspendOrganizationTenant`

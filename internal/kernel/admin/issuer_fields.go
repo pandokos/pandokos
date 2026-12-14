@@ -114,14 +114,14 @@ func some[T any](o adminapi.Optional[T]) *T {
 	return &v
 }
 
-func patchOfToken(b adminapi.TokenIssuerUpdate) issuerPatch {
+func patchOfToken(b adminapi.OrganizationIssuerUpdate) issuerPatch {
 	return issuerPatch{Name: some(b.Name), Description: some(b.Description), Issuer: some(b.Issuer), Audience: some(b.Audience), JwksURI: some(b.JwksUri),
 		SubjectClaim: some(b.SubjectClaim), Algorithms: some(b.Algorithms), RequiredClaims: some(b.RequiredClaims), Enabled: some(b.Enabled),
 		RequireBinding: some(b.RequireCertificateBinding), Authorities: some(b.ClientCertificateAuthorities)}
 }
 
 func patchOfPlatform(b adminapi.PlatformIssuerUpdate) issuerPatch {
-	p := patchOfToken(adminapi.TokenIssuerUpdate{Name: b.Name, Description: b.Description, Issuer: b.Issuer, Audience: b.Audience, JwksUri: b.JwksUri,
+	p := patchOfToken(adminapi.OrganizationIssuerUpdate{Name: b.Name, Description: b.Description, Issuer: b.Issuer, Audience: b.Audience, JwksUri: b.JwksUri,
 		SubjectClaim: b.SubjectClaim, Algorithms: b.Algorithms, RequiredClaims: b.RequiredClaims, Enabled: b.Enabled,
 		RequireCertificateBinding: b.RequireCertificateBinding, ClientCertificateAuthorities: b.ClientCertificateAuthorities})
 	p.TenantClaim = some(b.TenantClaim)
@@ -267,12 +267,6 @@ func withDefaults(v issuerValues) issuerValues {
 		v.RequiredClaims = map[string]string{}
 	}
 	return v
-}
-
-func tokenCreateValues(b adminapi.TokenIssuerCreate) issuerValues {
-	return withDefaults(issuerValues{Name: b.Name, Description: b.Description, Issuer: b.Issuer, Audience: b.Audience, JwksURI: b.JwksUri,
-		SubjectClaim: b.SubjectClaim, Algorithms: b.Algorithms, RequiredClaims: b.RequiredClaims, Enabled: b.Enabled,
-		RequireBinding: b.RequireCertificateBinding, Authorities: b.ClientCertificateAuthorities})
 }
 
 func platformCreateValues(b adminapi.PlatformIssuerCreate) issuerValues {

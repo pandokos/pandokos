@@ -50,8 +50,8 @@ func (s *server) ListSubjectMappings(ctx context.Context, in adminapi.ListSubjec
 // does not list the tenant, a service account of another tenant and an ID that exists nowhere give
 // the same answer, so the request cannot be used to find out what exists elsewhere.
 var (
-	errMappingIssuer         = Invalid("issuer", "must name a registration of this tenant, or a platform-level one that lists it")
-	errMappingServiceAccount = Invalid("service_account_id", "must name a service account of this tenant")
+	errMappingIssuer         = Invalid("issuer", "must name a registration of this tenant")
+	errMappingServiceAccount = Invalid("service_account", "must name a service account of this tenant")
 )
 
 // CreateSubjectMapping: Let a token subject act as a service account
@@ -65,27 +65,17 @@ func (s *server) CreateSubjectMapping(ctx context.Context, in adminapi.CreateSub
 	}
 	var out adminapi.SubjectMapping
 	err := s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, tx store.Tx, q *queries.Queries, tid tenant.ID) error {
-		// The registration must be one the session sees: GetTrustedIssuer reads the tenant's own
-		// rows, and GetTenantPlatformIssuer returns a row only where the tenant is listed.
-		par := queries.CreateSubjectMappingParams{TenantID: tid.String(), Subject: b.Subject, ServiceAccountID: b.ServiceAccountID, Description: b.Description}
-		var err error
-		switch b.Issuer.Scope {
-		case adminapi.IssuerScopeTenant:
-			_, err = q.GetTrustedIssuer(ctx, b.Issuer.ID)
-			par.TrustedIssuerID = &b.Issuer.ID
-		case adminapi.IssuerScopePlatform:
-			_, err = q.GetTenantPlatformIssuer(ctx, b.Issuer.ID)
-			par.PlatformIssuerID = &b.Issuer.ID
-		default:
-			return errMappingIssuer
-		}
+		// The registration must be one the session sees: GetTrustedIssuer reads the tenant's own rows.
+		par := queries.CreateSubjectMappingParams{TenantID: tid.String(), Subject: b.Subject, ServiceAccountID: b.ServiceAccount, Description: b.Description,
+			TrustedIssuerID: &b.Issuer}
+		_, err := q.GetTrustedIssuer(ctx, b.Issuer)
 		if IsNoRowsErr(err) {
 			return errMappingIssuer
 		}
 		if err != nil {
 			return err
 		}
-		grant, err := q.GetServiceAccountGrant(ctx, b.ServiceAccountID)
+		grant, err := q.GetServiceAccountGrant(ctx, b.ServiceAccount)
 		if IsNoRowsErr(err) {
 			return errMappingServiceAccount
 		}

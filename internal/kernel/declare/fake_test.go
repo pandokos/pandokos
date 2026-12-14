@@ -301,15 +301,15 @@ func tenantStateFull() map[string]any {
 	base := "/v1/tenants/" + tidAcme
 	st[base+"/limits"] = append(st[base+"/limits"].([]any),
 		adminapi.LimitRule{ID: "0192f0f0-7777-7000-8000-0000000000f4", SubjectKind: adminapi.LimitSubjectKindKey, SubjectID: mappingTenantID, Metric: adminapi.LimitMetricRequestsPerDay, Limit: 5, Enforce: true, Thresholds: []int{}})
-	st[base+"/token-issuers"] = items(adminapi.TokenIssuer{ID: issuerTenantID, TenantID: tidAcme, Name: "corp-idp", Description: "The company's identity provider", Issuer: "https://idp.example.test",
-		Audience: "pandokos-acme", Algorithms: []string{"RS256", "ES256"}, SubjectClaim: "sub", RequiredClaims: map[string]string{"azp": "pandokos", "env": "prod"}, Enabled: true, CreatedAt: t0, UpdatedAt: t0})
+	st[base+"/token-issuers"] = items(adminapi.TokenIssuer{ID: issuerTenantID, Name: "corp-idp", Description: "The company's identity provider", Issuer: "https://idp.example.test",
+		Audience: "pandokos-acme", SubjectClaim: "sub", Enabled: true})
 	st[base+"/platform-issuers"] = items(adminapi.TenantPlatformIssuer{ID: issuerPlatformID, Name: "shared-idp", Issuer: "https://shared.example.test", Audience: "pandokos",
 		SubjectClaim: "sub", TenantClaim: "org", ClaimValue: tidAcme, Enabled: true})
 	st[base+"/subject-mappings"] = items(
-		adminapi.SubjectMapping{ID: mappingTenantID, TenantID: tidAcme, Issuer: adminapi.IssuerRef{Scope: adminapi.IssuerScopeTenant, ID: issuerTenantID, Name: "corp-idp"}, Subject: "ci-runner",
-			ServiceAccountID: saBilling, ServiceAccountName: "billing", Description: "The CI of the billing team", CreatedAt: t0},
-		adminapi.SubjectMapping{ID: mappingID, TenantID: tidAcme, Issuer: adminapi.IssuerRef{Scope: adminapi.IssuerScopePlatform, ID: issuerPlatformID, Name: "shared-idp"}, Subject: "svc-reports",
-			ServiceAccountID: saReports, ServiceAccountName: "reports", CreatedAt: t0})
+		adminapi.SubjectMapping{ID: mappingTenantID, Issuer: adminapi.NamedRef{ID: issuerTenantID, Name: "corp-idp"}, Subject: "ci-runner",
+			ServiceAccount: adminapi.NamedRef{ID: saBilling, Name: "billing"}, Description: "The CI of the billing team", CreatedAt: t0, UpdatedAt: t0},
+		adminapi.SubjectMapping{ID: mappingID, Issuer: adminapi.NamedRef{ID: issuerPlatformID, Name: "shared-idp"}, Subject: "svc-reports",
+			ServiceAccount: adminapi.NamedRef{ID: saReports, Name: "reports"}, Legacy: true, CreatedAt: t0, UpdatedAt: t0})
 	st[base+"/event-destinations"] = items(
 		adminapi.EventDestination{ID: destination2ID, TenantID: tidAcme, Name: "audit-sink", URL: "https://sink.example.test/events", Enabled: false, SecretCreatedAt: t0, CreatedAt: t0, UpdatedAt: t0,
 			Delivery: adminapi.EventDelivery{State: canaryDelivery, Cursor: 31337, Head: 31340}},

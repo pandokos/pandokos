@@ -187,8 +187,8 @@ var organizationCommands = []command{
 		return a.printResource(o)
 	}},
 
-	{[]string{"organization", "administrator-key"}, "createOrganizationAdministratorKey", func(a *app, args []string) error {
-		fs := a.flags("organization administrator-key")
+	{[]string{"organization", "administrator"}, "createOrganizationAdministrator", func(a *app, args []string) error {
+		fs := a.flags("organization administrator")
 		description := fs.String("description", "", "description of the key")
 		expires := fs.String("expires-at", "", "expiry of the key (RFC 3339)")
 		keyFile := fs.String("key-out", "", "write the key to this new file")
@@ -207,16 +207,19 @@ var organizationCommands = []command{
 		if err != nil {
 			return err
 		}
-		res, err := a.client.CreateOrganizationAdministratorKey(a.ctx, adminapi.CreateOrganizationAdministratorKeyInput{Organization: pos[0], Body: adminapi.OrganizationAdministrator{Description: *description, ExpiresAt: exp}})
+		res, err := a.client.CreateOrganizationAdministrator(a.ctx, adminapi.CreateOrganizationAdministratorInput{Organization: pos[0], Body: adminapi.OrganizationAdministrator{Description: *description, ExpiresAt: exp}})
 		if err != nil {
 			out.abandon()
 			return err
 		}
-		secret := res.Key
+		if res.AdministratorKey == nil {
+			res.AdministratorKey = &adminapi.OrganizationAdministratorKey{}
+		}
+		secret := res.AdministratorKey.Key
 		return a.printCreated(func() error {
-			res.Key = ""
-			return a.printResource(res)
-		}, res, secret, out, func() { res.Key = "" })
+			res.AdministratorKey.Key = ""
+			return a.printResource(res.AdministratorKey)
+		}, res, secret, out, func() { res.AdministratorKey.Key = "" })
 	}},
 
 	{[]string{"organization", "key", "list"}, "listOrganizationKeys", func(a *app, args []string) error {
@@ -244,15 +247,14 @@ var organizationCommands = []command{
 		fs := a.flags("organization key create")
 		org := fs.String("organization", "", orgFlagUsage)
 		description := fs.String("description", "", "description of the key")
-		var roles multi
-		fs.Var(&roles, "role", "role of the key: organization-admin, organization-auditor or organization-billing (repeatable, required)")
+		account := fs.String("service-account", "", "service account of the organization whose roles the key holds: ID or name (required)")
 		expires := fs.String("expires-at", "", "expiry of the key (RFC 3339)")
 		keyFile := fs.String("key-out", "", "write the key to this new file")
 		if _, err := parse(fs, args, 0); err != nil {
 			return err
 		}
-		if len(roles) == 0 {
-			return usagef("organization key create needs --role")
+		if *account == "" {
+			return usagef("organization key create needs --service-account")
 		}
 		exp, err := parseTime("--expires-at", *expires)
 		if err != nil {
@@ -270,7 +272,7 @@ var organizationCommands = []command{
 			return err
 		}
 		res, err := a.client.CreateOrganizationKey(a.ctx, adminapi.CreateOrganizationKeyInput{Organization: oid,
-			Body: adminapi.OrganizationAPIKeyCreate{Description: *description, Roles: roles, ExpiresAt: exp}})
+			Body: adminapi.OrganizationAPIKeyCreate{Description: *description, ServiceAccount: *account, ExpiresAt: exp}})
 		if err != nil {
 			out.abandon()
 			return err

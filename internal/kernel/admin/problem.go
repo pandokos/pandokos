@@ -60,6 +60,12 @@ var problems = map[adminapi.ProblemCode]problemSpec{
 	adminapi.ProblemCodeOrganizationHasTenants: {409, "Organization has tenants", "Every tenant of the organization must be deleted or being deleted first."},
 	adminapi.ProblemCodeOrganizationState:      {409, "Organization state", "The organization is in a state that does not allow this operation."},
 	adminapi.ProblemCodeUpgradePending:         {409, "Upgrade pending", "The upgrade of the installation is not complete."},
+
+	// The codes of identity by level (sprint 13.2).
+	adminapi.ProblemCodeIdentityAlreadyMapped: {409, "Identity already mapped", "The issuer and subject are already mapped onto an account."},
+	adminapi.ProblemCodeIssuerLegacy:          {409, "Issuer legacy", "The issuer belongs to the model of v0.4, which no longer allows this change."},
+	adminapi.ProblemCodeIssuerNotConvertible:  {409, "Issuer not convertible", "The issuer cannot become the issuer of an organization."},
+	adminapi.ProblemCodeNotImplemented:        {501, "Not implemented", "The operation is not implemented yet."},
 }
 
 // The errors of the handlers and of the hooks; the Error hook turns each into a problem.
@@ -79,6 +85,8 @@ var (
 	errOrganizationDeleting = errors.New("admin: the organization is being deleted")
 	// errUpgradePending is an operation that needs the upgrade to organizations to be complete (D-4).
 	errUpgradePending = errors.New("admin: the upgrade to organizations is not complete")
+	// ErrNotImplemented is the answer of an operation of the document whose handler is not written yet (sprint 13.2, parts C4 to P1).
+	ErrNotImplemented = errors.New("admin: not implemented")
 
 	// The errors of sprint 4.3.
 	errEscalation      = errors.New("admin: escalation refused")

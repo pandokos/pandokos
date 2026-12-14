@@ -110,17 +110,9 @@ func claimsOut(raw string) map[string]string {
 
 func (r tiRow) out() adminapi.TokenIssuer {
 	return adminapi.TokenIssuer{
-		ID: r.ID, TenantID: r.TenantID, Name: r.Name, Description: r.Description, Issuer: r.Issuer, Audience: r.Audience,
-		JwksUri: r.JwksUri, Algorithms: NonNil(r.Algorithms), SubjectClaim: r.SubjectClaim, RequiredClaims: claimsOut(r.RequiredClaims),
-		Enabled: r.Enabled, RequireCertificateBinding: r.RequireCertificateBinding, ClientCertificateAuthorities: r.ClientCertificateAuthorities,
-		ClientCertificateAuthorityInfo: authorityInfo(r.ClientCertificateAuthorities), CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(),
+		ID: r.ID, Name: r.Name, Description: r.Description, Issuer: r.Issuer, Audience: r.Audience, SubjectClaim: r.SubjectClaim,
+		Enabled: r.Enabled, RequireCertificateBinding: r.RequireCertificateBinding,
 	}
-}
-
-func (r tiRow) values() issuerValues {
-	return issuerValues{Name: r.Name, Description: r.Description, Issuer: r.Issuer, Audience: r.Audience, JwksURI: r.JwksUri,
-		Algorithms: NonNil(r.Algorithms), SubjectClaim: r.SubjectClaim, RequiredClaims: claimsOut(r.RequiredClaims), Enabled: r.Enabled,
-		RequireBinding: r.RequireCertificateBinding, Authorities: r.ClientCertificateAuthorities}
 }
 
 // piRow is a platform-level registration as the statements of issuers.sql return it.
@@ -147,9 +139,9 @@ type mappingRow queries.GetSubjectMappingRow
 
 func (r mappingRow) out() adminapi.SubjectMapping {
 	return adminapi.SubjectMapping{
-		ID: r.ID, TenantID: r.TenantID, Issuer: adminapi.IssuerRef{Scope: adminapi.IssuerScope(r.IssuerScope), ID: r.IssuerID, Name: r.IssuerName},
-		Subject: r.Subject, ServiceAccountID: r.ServiceAccountID, ServiceAccountName: r.ServiceAccountName, Description: r.Description,
-		CreatedAt: r.CreatedAt.UTC(),
+		ID: r.ID, Issuer: adminapi.NamedRef{ID: r.IssuerID, Name: r.IssuerName}, Subject: r.Subject,
+		ServiceAccount: adminapi.NamedRef{ID: r.ServiceAccountID, Name: r.ServiceAccountName}, Description: r.Description,
+		Legacy: r.IssuerScope == "platform", CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.CreatedAt.UTC(),
 	}
 }
 

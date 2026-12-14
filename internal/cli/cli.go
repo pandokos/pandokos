@@ -398,7 +398,7 @@ func (a *app) printResource(v any) error {
 	}
 	var info []adminapi.ClientCertificateAuthorityInfo
 	switch r := v.(type) {
-	case *adminapi.TokenIssuer:
+	case *adminapi.OrganizationIssuer:
 		info = r.ClientCertificateAuthorityInfo
 	case *adminapi.PlatformIssuer:
 		info = r.ClientCertificateAuthorityInfo

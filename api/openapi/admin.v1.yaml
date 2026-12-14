@@ -92,6 +92,30 @@ tags:
   - name: events
     x-pandokos-owner: kernel
     description: Event destinations, the event export and the events of the platform
+  - name: platform-service-accounts
+    x-pandokos-owner: kernel
+    description: The service accounts of the platform, which hold its roles
+  - name: platform-subject-mappings
+    x-pandokos-owner: kernel
+    description: The identities of platform-level issuers mapped onto service accounts of the platform
+  - name: organization-service-accounts
+    x-pandokos-owner: kernel
+    description: The service accounts of an organization, which hold its roles
+  - name: organization-issuers
+    x-pandokos-owner: kernel
+    description: The token issuers that an organization registers
+  - name: organization-subject-mappings
+    x-pandokos-owner: kernel
+    description: The identities of an organization's issuers mapped onto its service accounts
+  - name: organization-users
+    x-pandokos-owner: kernel
+    description: The people of an organization and their memberships in its tenants
+  - name: organization-support
+    x-pandokos-owner: kernel
+    description: Support actions that an organization opens in its tenants
+  - name: organization-credentials
+    x-pandokos-owner: llm-gateway
+    description: The credentials of the tenants of an organization, which it oversees
 paths:
   /v1/me:
     get:
@@ -374,11 +398,11 @@ paths:
     post:
       operationId: createOrganization
       tags: [organizations]
-      summary: Create an organization with its first administrator key
+      summary: Create an organization with its first administrator
       description: >-
-        Creates the organization, one key with the role organization-admin and, when the upgrade to
-        organizations is complete, the first version of the organization's key-encryption key, in one
-        transaction. The key is returned once. A cell pinned to one tenant creates no organization: 409
+        Creates the organization, its administrator and, when the upgrade to organizations is complete, the first
+        version of the organization's key-encryption key, in one transaction. The administrator is a service account
+        with organization-admin and a key (the default) or a user; the key or the generated password is returned once. A cell pinned to one tenant creates no organization: 409
         with the code cell_pinned.
       x-pandokos-permission: organization:write
       requestBody:
@@ -523,36 +547,6 @@ paths:
         "409": {$ref: '#/components/responses/Conflict'}
         "413": {$ref: '#/components/responses/RequestTooLarge'}
         "415": {$ref: '#/components/responses/UnsupportedMediaType'}
-        "500": {$ref: '#/components/responses/Internal'}
-        "503": {$ref: '#/components/responses/Unavailable'}
-  /v1/organizations/{organization}/administrator-keys:
-    parameters:
-      - {$ref: '#/components/parameters/Organization'}
-    post:
-      operationId: createOrganizationAdministratorKey
-      tags: [organizations]
-      summary: Issue a further administrator key for an organization
-      description: >-
-        The key has the role organization-admin. It is returned once and is stored only as a hash. It is the
-        way into an organization whose administrator keys are lost, and into an adopted organization.
-      x-pandokos-permission: organization:write
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/OrganizationAdministrator'}
-      parameters:
-        - {$ref: '#/components/parameters/IdempotencyKey'}
-      responses:
-        "201": {$ref: '#/components/responses/OrganizationAPIKeyCreated'}
-        "400": {$ref: '#/components/responses/InvalidRequest'}
-        "401": {$ref: '#/components/responses/Unauthenticated'}
-        "403": {$ref: '#/components/responses/Forbidden'}
-        "404": {$ref: '#/components/responses/NotFound'}
-        "409": {$ref: '#/components/responses/Conflict'}
-        "413": {$ref: '#/components/responses/RequestTooLarge'}
-        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
-        "422": {$ref: '#/components/responses/IdempotencyKeyReused'}
         "500": {$ref: '#/components/responses/Internal'}
         "503": {$ref: '#/components/responses/Unavailable'}
   /v1/organizations/{organization}/key-versions:
@@ -819,9 +813,9 @@ paths:
     post:
       operationId: createOrganizationKey
       tags: [organization-keys]
-      summary: Issue a key of the organization
+      summary: Issue a key of a service account of the organization
       description: >-
-        The key is returned once and is stored only as a hash. Its roles are roles of the organization.
+        The key is returned once and is stored only as a hash. It acts with the roles of the service account.
         Refused with escalation_refused when it would give a permission the caller does not hold.
       x-pandokos-permission: organization_key:write
       requestBody:
@@ -935,6 +929,1081 @@ paths:
         "401": {$ref: '#/components/responses/Unauthenticated'}
         "403": {$ref: '#/components/responses/Forbidden'}
         "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/platform-service-accounts:
+    get:
+      operationId: listPlatformServiceAccounts
+      tags: [platform-service-accounts]
+      summary: List the service accounts of the platform
+      x-pandokos-permission: platform_service_account:read
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/NamedSort'}
+        - {name: state, in: query, description: Only service accounts in this state., schema: {$ref: '#/components/schemas/ServiceAccountState'}}
+        - {name: name, in: query, description: Only the service account with exactly this name., schema: {$ref: '#/components/schemas/Name'}}
+      responses:
+        "200": {$ref: '#/components/responses/PlatformServiceAccountList'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    post:
+      operationId: createPlatformServiceAccount
+      tags: [platform-service-accounts]
+      summary: Create a service account of the platform
+      description: >-
+        The account holds platform roles; its keys and the identities mapped onto it act with them.
+        Refused with escalation_refused when it would give a permission the caller does not hold.
+      x-pandokos-permission: platform_service_account:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PlatformServiceAccountCreate'}
+      parameters:
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      responses:
+        "201": {$ref: '#/components/responses/PlatformServiceAccountCreated'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "422": {$ref: '#/components/responses/IdempotencyKeyReused'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/platform-service-accounts/{service_account}:
+    parameters:
+      - {$ref: '#/components/parameters/AccountRef'}
+    get:
+      operationId: getPlatformServiceAccount
+      tags: [platform-service-accounts]
+      summary: Read a service account of the platform
+      x-pandokos-permission: platform_service_account:read
+      responses:
+        "200": {$ref: '#/components/responses/PlatformServiceAccount'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    patch:
+      operationId: updatePlatformServiceAccount
+      tags: [platform-service-accounts]
+      summary: Change the description or the roles of a service account of the platform
+      description: >-
+        Members that are absent are left as they are. roles replaces the whole set of roles.
+        Refused with escalation_refused when it would give or take a permission the caller does not hold.
+      x-pandokos-permission: platform_service_account:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PlatformServiceAccountUpdate'}
+      responses:
+        "200": {$ref: '#/components/responses/PlatformServiceAccount'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/platform-service-accounts/{service_account}/disable:
+    parameters:
+      - {$ref: '#/components/parameters/AccountRef'}
+    post:
+      operationId: disablePlatformServiceAccount
+      tags: [platform-service-accounts]
+      summary: Disable a service account of the platform
+      description: >-
+        Every key of the account stops working while it is disabled. Answers upgrade_pending while the upgrade to organizations is not complete.
+      x-pandokos-permission: platform_service_account:write
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Reason'}
+      responses:
+        "200": {$ref: '#/components/responses/PlatformServiceAccount'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/platform-service-accounts/{service_account}/enable:
+    parameters:
+      - {$ref: '#/components/parameters/AccountRef'}
+    post:
+      operationId: enablePlatformServiceAccount
+      tags: [platform-service-accounts]
+      summary: Enable a service account of the platform
+      description: >-
+        Enabling an active account succeeds and changes nothing.
+      x-pandokos-permission: platform_service_account:write
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Reason'}
+      responses:
+        "200": {$ref: '#/components/responses/PlatformServiceAccount'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/platform-subject-mappings:
+    get:
+      operationId: listPlatformSubjectMappings
+      tags: [platform-subject-mappings]
+      summary: List the identities mapped onto service accounts of the platform
+      x-pandokos-permission: platform_subject_mapping:read
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Sort'}
+        - {name: issuer, in: query, description: Only the mappings of the issuer with this ID or name., schema: {$ref: '#/components/schemas/Name'}}
+        - {name: service_account, in: query, description: Only the mappings to the service account with this ID or name., schema: {$ref: '#/components/schemas/Name'}}
+        - {name: subject, in: query, description: Only the mappings of exactly this subject., schema: {type: string, minLength: 1, maxLength: 255}}
+      responses:
+        "200": {$ref: '#/components/responses/PlatformSubjectMappingList'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    post:
+      operationId: createPlatformSubjectMapping
+      tags: [platform-subject-mappings]
+      summary: Let an identity of a platform-level issuer act as a service account of the platform
+      description: >-
+        The identity acts with all the roles of the account. One identity maps onto one account: a second mapping of the same issuer and subject is identity_already_mapped. An issuer that still lists tenants is issuer_legacy.
+        Refused with escalation_refused when it would give a permission the caller does not hold.
+      x-pandokos-permission: platform_subject_mapping:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PlatformSubjectMappingCreate'}
+      parameters:
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      responses:
+        "201": {$ref: '#/components/responses/PlatformSubjectMappingCreated'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "422": {$ref: '#/components/responses/IdempotencyKeyReused'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/platform-subject-mappings/{mapping}:
+    parameters:
+      - {$ref: '#/components/parameters/SubjectMapping'}
+    get:
+      operationId: getPlatformSubjectMapping
+      tags: [platform-subject-mappings]
+      summary: Read a mapping of the platform
+      x-pandokos-permission: platform_subject_mapping:read
+      responses:
+        "200": {$ref: '#/components/responses/PlatformSubjectMapping'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    delete:
+      operationId: deletePlatformSubjectMapping
+      tags: [platform-subject-mappings]
+      summary: Delete a mapping of the platform
+      x-pandokos-permission: platform_subject_mapping:delete
+      responses:
+        "204": {$ref: '#/components/responses/Deleted'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/platform-issuers/{issuer}/convert:
+    parameters:
+      - {$ref: '#/components/parameters/PlatformIssuer'}
+    post:
+      operationId: convertPlatformIssuer
+      tags: [platform-issuers]
+      summary: Make a platform issuer that lists the tenants of one organization the issuer of that organization
+      description: >-
+        The mappings keep their identifiers. An issuer that cannot be converted is issuer_not_convertible, with the reason: several_organizations, identity_in_several_tenants, has_platform_mappings or tenant_without_organization.
+      x-pandokos-permission: platform_issuer:write
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Reason'}
+      responses:
+        "200": {$ref: '#/components/responses/PlatformIssuerConversion'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/identity/legacy:
+    get:
+      operationId: listLegacyIdentities
+      tags: [platform-issuers]
+      summary: List what the upgrade to identity by level leaves in the model of v0.4
+      description: >-
+        Platform issuers that list tenants, identities mapped in several tenants and federated members, each with the reason it stays.
+      x-pandokos-permission: platform_issuer:read
+      responses:
+        "200": {$ref: '#/components/responses/LegacyIdentityList'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/administrators:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+    post:
+      operationId: createOrganizationAdministrator
+      tags: [organizations]
+      summary: Create a further administrator of an organization
+      description: >-
+        A service account with organization-admin and a key (the default), or a user. The key or the password is returned once. It is the way into an organization that has no administrator, and into an adopted one.
+      x-pandokos-permission: organization:write
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OrganizationAdministrator'}
+      parameters:
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      responses:
+        "201": {$ref: '#/components/responses/OrganizationAdministratorCreated'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "422": {$ref: '#/components/responses/IdempotencyKeyReused'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/service-accounts:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+    get:
+      operationId: listOrganizationServiceAccounts
+      tags: [organization-service-accounts]
+      summary: List the service accounts of the organization
+      x-pandokos-permission: organization_service_account:read
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/NamedSort'}
+        - {name: state, in: query, description: Only service accounts in this state., schema: {$ref: '#/components/schemas/ServiceAccountState'}}
+        - {name: name, in: query, description: Only the service account with exactly this name., schema: {$ref: '#/components/schemas/Name'}}
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationServiceAccountList'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    post:
+      operationId: createOrganizationServiceAccount
+      tags: [organization-service-accounts]
+      summary: Create a service account of the organization
+      description: >-
+        The account holds roles of the organization; its keys and the identities mapped onto it act with them.
+        Refused with escalation_refused when it would give a permission the caller does not hold.
+      x-pandokos-permission: organization_service_account:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OrganizationServiceAccountCreate'}
+      parameters:
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      responses:
+        "201": {$ref: '#/components/responses/OrganizationServiceAccountCreated'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "422": {$ref: '#/components/responses/IdempotencyKeyReused'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/service-accounts/{service_account}:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+      - {$ref: '#/components/parameters/AccountRef'}
+    get:
+      operationId: getOrganizationServiceAccount
+      tags: [organization-service-accounts]
+      summary: Read a service account of the organization
+      x-pandokos-permission: organization_service_account:read
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationServiceAccount'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    patch:
+      operationId: updateOrganizationServiceAccount
+      tags: [organization-service-accounts]
+      summary: Change the description or the roles of a service account of the organization
+      description: >-
+        Members that are absent are left as they are. roles replaces the whole set of roles.
+        Refused with escalation_refused when it would give or take a permission the caller does not hold.
+      x-pandokos-permission: organization_service_account:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OrganizationServiceAccountUpdate'}
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationServiceAccount'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/service-accounts/{service_account}/disable:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+      - {$ref: '#/components/parameters/AccountRef'}
+    post:
+      operationId: disableOrganizationServiceAccount
+      tags: [organization-service-accounts]
+      summary: Disable a service account of the organization
+      description: >-
+        Every key of the account stops working while it is disabled.
+      x-pandokos-permission: organization_service_account:write
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Reason'}
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationServiceAccount'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/service-accounts/{service_account}/enable:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+      - {$ref: '#/components/parameters/AccountRef'}
+    post:
+      operationId: enableOrganizationServiceAccount
+      tags: [organization-service-accounts]
+      summary: Enable a service account of the organization
+      description: >-
+        Enabling an active account succeeds and changes nothing.
+      x-pandokos-permission: organization_service_account:write
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Reason'}
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationServiceAccount'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/token-issuers:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+    get:
+      operationId: listOrganizationIssuers
+      tags: [organization-issuers]
+      summary: List the token issuers of the organization
+      x-pandokos-permission: organization_issuer:read
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/NamedSort'}
+        - {name: name, in: query, description: Only the issuer with exactly this name., schema: {$ref: '#/components/schemas/Name'}}
+        - {name: enabled, in: query, description: Only issuers that are enabled (true) or disabled (false)., schema: {$ref: '#/components/schemas/EnabledFilter'}}
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationIssuerList'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    post:
+      operationId: createOrganizationIssuer
+      tags: [organization-issuers]
+      summary: Register a token issuer of the organization
+      description: >-
+        Tokens of the issuer that carry the audience are accepted for the identities mapped under it, in the organization. The pair of issuer and audience is unique in the installation; a pair already taken is a conflict.
+      x-pandokos-permission: organization_issuer:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OrganizationIssuerCreate'}
+      parameters:
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      responses:
+        "201": {$ref: '#/components/responses/OrganizationIssuerCreated'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "422": {$ref: '#/components/responses/IdempotencyKeyReused'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/token-issuers/{issuer}:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+      - {$ref: '#/components/parameters/OrganizationIssuer'}
+    get:
+      operationId: getOrganizationIssuer
+      tags: [organization-issuers]
+      summary: Read a token issuer of the organization
+      x-pandokos-permission: organization_issuer:read
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationIssuer'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    patch:
+      operationId: updateOrganizationIssuer
+      tags: [organization-issuers]
+      summary: Change, disable or enable a token issuer of the organization
+      description: >-
+        Members that are absent are left as they are. required_claims and algorithms replace the whole value. A change of issuer, audience, jwks_uri, algorithms, subject_claim or required_claims, or enabling the issuer, is a grant to the accounts mapped under it.
+        Refused with escalation_refused when it would give or take a permission the caller does not hold. An issuer that mirrors an issuer of v0.4 is upgrade_pending.
+      x-pandokos-permission: organization_issuer:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OrganizationIssuerUpdate'}
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationIssuer'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    delete:
+      operationId: deleteOrganizationIssuer
+      tags: [organization-issuers]
+      summary: Delete a token issuer of the organization with its mappings
+      description: >-
+        The mappings of the issuer are deleted with it.
+      x-pandokos-permission: organization_issuer:delete
+      responses:
+        "204": {$ref: '#/components/responses/Deleted'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/subject-mappings:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+    get:
+      operationId: listOrganizationSubjectMappings
+      tags: [organization-subject-mappings]
+      summary: List the identities mapped onto service accounts of the organization
+      x-pandokos-permission: organization_subject_mapping:read
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Sort'}
+        - {name: issuer, in: query, description: Only the mappings of the issuer with this ID or name., schema: {$ref: '#/components/schemas/Name'}}
+        - {name: service_account, in: query, description: Only the mappings to the service account with this ID or name., schema: {$ref: '#/components/schemas/Name'}}
+        - {name: subject, in: query, description: Only the mappings of exactly this subject., schema: {type: string, minLength: 1, maxLength: 255}}
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationSubjectMappingList'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    post:
+      operationId: createOrganizationSubjectMapping
+      tags: [organization-subject-mappings]
+      summary: Let an identity of an issuer of the organization act as a service account of the organization
+      description: >-
+        The identity acts with all the roles of the account. One identity maps onto one account: a second mapping of the same issuer and subject is identity_already_mapped.
+        Refused with escalation_refused when it would give a permission the caller does not hold.
+      x-pandokos-permission: organization_subject_mapping:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OrganizationSubjectMappingCreate'}
+      parameters:
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      responses:
+        "201": {$ref: '#/components/responses/OrganizationSubjectMappingCreated'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "422": {$ref: '#/components/responses/IdempotencyKeyReused'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/subject-mappings/{mapping}:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+      - {$ref: '#/components/parameters/SubjectMapping'}
+    get:
+      operationId: getOrganizationSubjectMapping
+      tags: [organization-subject-mappings]
+      summary: Read a mapping of the organization
+      x-pandokos-permission: organization_subject_mapping:read
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationSubjectMapping'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    delete:
+      operationId: deleteOrganizationSubjectMapping
+      tags: [organization-subject-mappings]
+      summary: Delete a mapping of the organization
+      x-pandokos-permission: organization_subject_mapping:delete
+      responses:
+        "204": {$ref: '#/components/responses/Deleted'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/users:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+    get:
+      operationId: listOrganizationUsers
+      tags: [organization-users]
+      summary: List the users of the organization
+      x-pandokos-permission: organization_user:read
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/UserSort'}
+        - {$ref: '#/components/parameters/UserState'}
+        - {$ref: '#/components/parameters/UsernameFilter'}
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationUserList'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    post:
+      operationId: createOrganizationUser
+      tags: [organization-users]
+      summary: Create a user of the organization
+      description: >-
+        The user is returned with a generated password, once, that it must change at its first sign-in. Roles are roles of the organization.
+        Refused with escalation_refused when it would give a permission the caller does not hold.
+      x-pandokos-permission: organization_user:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OrganizationUserCreate'}
+      parameters:
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      responses:
+        "201": {$ref: '#/components/responses/OrganizationUserCreated'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "422": {$ref: '#/components/responses/IdempotencyKeyReused'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/users/{user}:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+      - {$ref: '#/components/parameters/OrganizationUserRef'}
+    get:
+      operationId: getOrganizationUser
+      tags: [organization-users]
+      summary: Read a user of the organization
+      description: >-
+        The user is named by its ID or its username. The response lists the tenants the user is a member of.
+      x-pandokos-permission: organization_user:read
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationUser'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    patch:
+      operationId: updateOrganizationUser
+      tags: [organization-users]
+      summary: Change a user of the organization
+      description: >-
+        roles replaces the whole set of roles of the organization.
+        Refused with escalation_refused when it would give or take a permission the caller does not hold.
+      x-pandokos-permission: organization_user:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OrganizationUserUpdate'}
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationUser'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/users/{user}/disable:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+      - {$ref: '#/components/parameters/OrganizationUserRef'}
+    post:
+      operationId: disableOrganizationUser
+      tags: [organization-users]
+      summary: Disable a user of the organization
+      description: >-
+        The sessions of the user end.
+      x-pandokos-permission: organization_user:write
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Reason'}
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationUser'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/users/{user}/enable:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+      - {$ref: '#/components/parameters/OrganizationUserRef'}
+    post:
+      operationId: enableOrganizationUser
+      tags: [organization-users]
+      summary: Enable a user of the organization
+      x-pandokos-permission: organization_user:write
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Reason'}
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationUser'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/users/{user}/unlock:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+      - {$ref: '#/components/parameters/OrganizationUserRef'}
+    post:
+      operationId: unlockOrganizationUser
+      tags: [organization-users]
+      summary: Unlock a user of the organization
+      x-pandokos-permission: organization_user:write
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Reason'}
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationUser'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/users/{user}/revoke-sessions:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+      - {$ref: '#/components/parameters/OrganizationUserRef'}
+    post:
+      operationId: revokeOrganizationUserSessions
+      tags: [organization-users]
+      summary: End every session of a user of the organization
+      x-pandokos-permission: organization_user:write
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Reason'}
+      responses:
+        "200": {$ref: '#/components/responses/SessionsRevoked'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/users/{user}/reset-password:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+      - {$ref: '#/components/parameters/OrganizationUserRef'}
+    post:
+      operationId: resetOrganizationUserPassword
+      tags: [organization-users]
+      summary: Reset the password of a user of the organization
+      description: >-
+        Replaces the password with a generated one, shown once, that must be changed at the next sign-in, and ends the sessions of the user.
+        Refused with escalation_refused when it would give a permission the caller does not hold.
+      x-pandokos-permission: organization_user:write
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Reason'}
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationUserPasswordReset'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/users/{user}/tenants/{tenant}:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+      - {$ref: '#/components/parameters/OrganizationUserRef'}
+      - {$ref: '#/components/parameters/Tenant'}
+    get:
+      operationId: getOrganizationUserMembership
+      tags: [organization-users]
+      summary: Read the membership of a user in a tenant of the organization
+      x-pandokos-permission: organization_user:read
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationUserMembership'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    put:
+      operationId: putOrganizationUserMembership
+      tags: [organization-users]
+      summary: Make a user of the organization a member of one of its tenants, or change its roles there
+      description: >-
+        roles replaces the roles of the user in the tenant; they are roles of that tenant. Idempotent.
+        Refused with escalation_refused when it would give a permission the caller does not hold.
+      x-pandokos-permission: organization_user:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OrganizationUserMembershipPut'}
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationUserMembership'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    delete:
+      operationId: deleteOrganizationUserMembership
+      tags: [organization-users]
+      summary: Remove a user of the organization from a tenant
+      description: >-
+        Refused with escalation_refused when it would give a permission the caller does not hold.
+      x-pandokos-permission: organization_user:write
+      responses:
+        "204": {$ref: '#/components/responses/Deleted'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/tenants/{tenant}/support-actions:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+      - {$ref: '#/components/parameters/Tenant'}
+    get:
+      operationId: listOrganizationSupportActions
+      tags: [organization-support]
+      summary: List the support actions of a tenant of the organization
+      x-pandokos-permission: organization_support:read
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {name: sort, in: query, schema: {$ref: '#/components/schemas/SupportActionSort'}}
+        - {name: state, in: query, description: 'open, or closed for every other state.', schema: {$ref: '#/components/schemas/SupportActionFilter'}}
+      responses:
+        "200": {$ref: '#/components/responses/SupportActionList'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    post:
+      operationId: openOrganizationSupportAction
+      tags: [organization-support]
+      summary: Open a support action in a tenant of the organization
+      description: >-
+        Lets the caller act in the tenant with the listed permissions until the action expires or is closed. The reason, the permissions and every change made under the action are recorded in the audit log of the tenant and of the organization; the tenant sees the action. An open action of the same caller in the tenant is closed first. Refused with support_disabled when the installation switched support actions off.
+        Refused with escalation_refused when it would give a permission the caller does not hold.
+      x-pandokos-permission: organization_support:open
+      x-pandokos-reason: required
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SupportActionOpen'}
+      parameters:
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      responses:
+        "201": {$ref: '#/components/responses/SupportActionCreated'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "422": {$ref: '#/components/responses/IdempotencyKeyReused'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/tenants/{tenant}/support-actions/{action}:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+      - {$ref: '#/components/parameters/Tenant'}
+      - {$ref: '#/components/parameters/SupportAction'}
+    get:
+      operationId: getOrganizationSupportAction
+      tags: [organization-support]
+      summary: Read a support action of a tenant of the organization
+      x-pandokos-permission: organization_support:read
+      responses:
+        "200": {$ref: '#/components/responses/SupportAction'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/tenants/{tenant}/support-actions/{action}/close:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+      - {$ref: '#/components/parameters/Tenant'}
+      - {$ref: '#/components/parameters/SupportAction'}
+    post:
+      operationId: closeOrganizationSupportAction
+      tags: [organization-support]
+      summary: Close a support action of a tenant of the organization
+      description: >-
+        Closing an action that is closed or expired succeeds and changes nothing.
+      x-pandokos-permission: organization_support:open
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Reason'}
+      responses:
+        "200": {$ref: '#/components/responses/SupportAction'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/tenants/{tenant}/credentials:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+      - {$ref: '#/components/parameters/Tenant'}
+    get:
+      operationId: listOrganizationTenantCredentials
+      tags: [organization-credentials]
+      summary: List the credentials of a tenant of the organization
+      description: >-
+        The metadata of the credentials. The secret is never returned.
+      x-pandokos-permission: organization_credential:read
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Sort'}
+        - {name: state, in: query, description: Only credentials in this state., schema: {$ref: '#/components/schemas/CredentialState'}}
+        - {name: provider, in: query, description: Only credentials of this provider., schema: {$ref: '#/components/schemas/ProviderName'}}
+      responses:
+        "200": {$ref: '#/components/responses/CredentialList'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/tenants/{tenant}/credentials/{credential}:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+      - {$ref: '#/components/parameters/Tenant'}
+      - {$ref: '#/components/parameters/Credential'}
+    get:
+      operationId: getOrganizationTenantCredential
+      tags: [organization-credentials]
+      summary: Read the metadata of a credential of a tenant of the organization
+      x-pandokos-permission: organization_credential:read
+      responses:
+        "200": {$ref: '#/components/responses/Credential'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/tenants/{tenant}/credentials/{credential}/disable:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+      - {$ref: '#/components/parameters/Tenant'}
+      - {$ref: '#/components/parameters/Credential'}
+    post:
+      operationId: disableOrganizationTenantCredential
+      tags: [organization-credentials]
+      summary: Disable a credential of a tenant of the organization
+      description: >-
+        The reason is mandatory and is recorded in the audit logs of the tenant and of the organization and on the credential, where the tenant reads it. The tenant can enable the credential again.
+      x-pandokos-permission: organization_credential:revoke
+      x-pandokos-reason: required
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RequiredReason'}
+      responses:
+        "200": {$ref: '#/components/responses/Credential'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/tenants/{tenant}/credentials/{credential}/revoke:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+      - {$ref: '#/components/parameters/Tenant'}
+      - {$ref: '#/components/parameters/Credential'}
+    post:
+      operationId: revokeOrganizationTenantCredential
+      tags: [organization-credentials]
+      summary: Revoke a credential of a tenant of the organization
+      description: >-
+        Destroys the sealed secret; it cannot be undone. The reason is mandatory and is recorded in the audit logs of the tenant and of the organization and on the credential.
+      x-pandokos-permission: organization_credential:revoke
+      x-pandokos-reason: required
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RequiredReason'}
+      responses:
+        "200": {$ref: '#/components/responses/Credential'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
         "500": {$ref: '#/components/responses/Internal'}
         "503": {$ref: '#/components/responses/Unavailable'}
   /v1/kek-versions:
@@ -2098,8 +3167,9 @@ paths:
       tags: [platform-keys]
       summary: Issue a platform key
       description: >-
-        The key is returned once and is stored only as a hash. Its role is platform-admin unless
-        role names platform-auditor, a read-only role. Refused with escalation_refused when it would give or take a permission the caller does not hold.
+        The key is returned once and is stored only as a hash. It acts with the roles of its service account. Without
+        service_account a service account named key-<key id> is created with the role platform-admin, or with
+        platform-auditor when role (deprecated) names it. Refused with escalation_refused when it would give or take a permission the caller does not hold.
       x-pandokos-permission: platform_key:write
       requestBody:
         required: true
@@ -2522,7 +3592,9 @@ paths:
     get:
       operationId: listTokenIssuers
       tags: [token-issuers]
-      summary: List the trusted token issuers of a tenant
+      summary: List the token issuers of the organization of a tenant
+      description: >-
+        Metadata only: the issuers are registered, changed and deleted by the organization (organization-issuers).
       x-pandokos-permission: token_issuer:read
       parameters:
         - {$ref: '#/components/parameters/Limit'}
@@ -2538,33 +3610,6 @@ paths:
         "404": {$ref: '#/components/responses/NotFound'}
         "500": {$ref: '#/components/responses/Internal'}
         "503": {$ref: '#/components/responses/Unavailable'}
-    post:
-      operationId: createTokenIssuer
-      tags: [token-issuers]
-      summary: Register a trusted token issuer
-      description: >-
-        Tokens of the issuer that carry the audience are accepted for this tenant. The pair of issuer and audience
-        is unique in the installation; a pair already taken is a conflict.
-      x-pandokos-permission: token_issuer:write
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/TokenIssuerCreate'}
-      parameters:
-        - {$ref: '#/components/parameters/IdempotencyKey'}
-      responses:
-        "201": {$ref: '#/components/responses/TokenIssuerCreated'}
-        "400": {$ref: '#/components/responses/InvalidRequest'}
-        "401": {$ref: '#/components/responses/Unauthenticated'}
-        "403": {$ref: '#/components/responses/Forbidden'}
-        "404": {$ref: '#/components/responses/NotFound'}
-        "409": {$ref: '#/components/responses/Conflict'}
-        "413": {$ref: '#/components/responses/RequestTooLarge'}
-        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
-        "422": {$ref: '#/components/responses/IdempotencyKeyReused'}
-        "500": {$ref: '#/components/responses/Internal'}
-        "503": {$ref: '#/components/responses/Unavailable'}
   /v1/tenants/{tenant}/token-issuers/{issuer}:
     parameters:
       - {$ref: '#/components/parameters/Tenant'}
@@ -2572,47 +3617,8 @@ paths:
     get:
       operationId: getTokenIssuer
       tags: [token-issuers]
-      summary: Read a trusted token issuer
+      summary: Read a token issuer of the organization of a tenant
       x-pandokos-permission: token_issuer:read
-      responses:
-        "200": {$ref: '#/components/responses/TokenIssuer'}
-        "401": {$ref: '#/components/responses/Unauthenticated'}
-        "403": {$ref: '#/components/responses/Forbidden'}
-        "404": {$ref: '#/components/responses/NotFound'}
-        "500": {$ref: '#/components/responses/Internal'}
-        "503": {$ref: '#/components/responses/Unavailable'}
-    patch:
-      operationId: updateTokenIssuer
-      tags: [token-issuers]
-      summary: Change, disable or enable a trusted token issuer
-      description: >-
-        Members that are absent are left as they are. required_claims and algorithms replace the whole value.
-        A change of issuer, audience, jwks_uri, algorithms, subject_claim or required_claims, or enabling the issuer, is a grant to the service accounts mapped under it.
-        Refused with escalation_refused when it would give or take a permission the caller does not hold.
-      x-pandokos-permission: token_issuer:write
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/TokenIssuerUpdate'}
-      responses:
-        "200": {$ref: '#/components/responses/TokenIssuer'}
-        "400": {$ref: '#/components/responses/InvalidRequest'}
-        "401": {$ref: '#/components/responses/Unauthenticated'}
-        "403": {$ref: '#/components/responses/Forbidden'}
-        "404": {$ref: '#/components/responses/NotFound'}
-        "409": {$ref: '#/components/responses/Conflict'}
-        "413": {$ref: '#/components/responses/RequestTooLarge'}
-        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
-        "500": {$ref: '#/components/responses/Internal'}
-        "503": {$ref: '#/components/responses/Unavailable'}
-    delete:
-      operationId: deleteTokenIssuer
-      tags: [token-issuers]
-      summary: Delete a trusted token issuer with its subject mappings
-      description: >-
-        The limit rules of its mappings are deleted with it. The response is the registration as it was.
-      x-pandokos-permission: token_issuer:delete
       responses:
         "200": {$ref: '#/components/responses/TokenIssuer'}
         "401": {$ref: '#/components/responses/Unauthenticated'}
@@ -2627,6 +3633,9 @@ paths:
       operationId: listTenantPlatformIssuers
       tags: [token-issuers]
       summary: List the platform-level token issuers that list the tenant
+      description: >-
+        Kept for the tenants of the upgrade from v0.4: a platform-level issuer that lists tenants is converted into an
+        issuer of the organization, and the list then empties. Deprecated.
       x-pandokos-permission: token_issuer:read
       parameters:
         - {$ref: '#/components/parameters/Limit'}
@@ -2647,13 +3656,15 @@ paths:
       operationId: listSubjectMappings
       tags: [subject-mappings]
       summary: List the subject mappings of a tenant
+      description: >-
+        A mapping of a platform-level issuer that lists the tenant (v0.4) is listed with legacy true: it can be deleted, not created.
       x-pandokos-permission: subject_mapping:read
       parameters:
         - {$ref: '#/components/parameters/Limit'}
         - {$ref: '#/components/parameters/Cursor'}
         - {$ref: '#/components/parameters/Sort'}
-        - {name: issuer, in: query, description: Only the mappings of the registration with this ID., schema: {$ref: '#/components/schemas/ID'}}
-        - {name: service_account, in: query, description: Only the mappings to the service account with this ID., schema: {$ref: '#/components/schemas/ID'}}
+        - {name: issuer, in: query, description: Only the mappings of the issuer with this ID or name., schema: {$ref: '#/components/schemas/Name'}}
+        - {name: service_account, in: query, description: Only the mappings to the service account with this ID or name., schema: {$ref: '#/components/schemas/Name'}}
         - {name: subject, in: query, description: Only the mappings of exactly this subject., schema: {type: string, minLength: 1, maxLength: 255}}
       responses:
         "200": {$ref: '#/components/responses/SubjectMappingList'}
@@ -2668,7 +3679,9 @@ paths:
       tags: [subject-mappings]
       summary: Let a token subject act as a service account
       description: >-
-        The subject acts with all the roles of the service account. A platform-level registration that does not list the tenant is not found.
+        The subject acts with all the roles of the service account. issuer names an issuer of the organization of the tenant
+        (an ID or a name). One identity maps onto one account in the organization: a second mapping of the same issuer and
+        subject is identity_already_mapped. Refused with upgrade_pending while the issuer mirrors an issuer of v0.4.
         Refused with escalation_refused when it would give or take a permission the caller does not hold.
       x-pandokos-permission: subject_mapping:write
       requestBody:
@@ -3104,7 +4117,9 @@ paths:
       tags: [platform-issuers]
       summary: Register a platform-level token issuer
       description: >-
-        The tenant of a token is read from the claim named by tenant_claim and must be in the tenant list of the registration.
+        A platform-level issuer maps identities onto service accounts of the platform (platform-subject-mappings).
+        tenant_claim is optional and deprecated: it belongs to registrations of v0.4 that list tenants, which are converted
+        into issuers of their organization.
       x-pandokos-permission: platform_issuer:write
       requestBody:
         required: true
@@ -3201,29 +4216,6 @@ paths:
     parameters:
       - {$ref: '#/components/parameters/PlatformIssuer'}
       - {$ref: '#/components/parameters/Tenant'}
-    put:
-      operationId: putPlatformIssuerTenant
-      tags: [platform-issuers]
-      summary: Add a tenant to a platform-level token issuer, or change its claim value
-      description: >-
-        Idempotent. The claim value defaults to the tenant ID.
-      x-pandokos-permission: platform_issuer:write
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/PlatformIssuerTenantPut'}
-      responses:
-        "200": {$ref: '#/components/responses/PlatformIssuerTenant'}
-        "400": {$ref: '#/components/responses/InvalidRequest'}
-        "401": {$ref: '#/components/responses/Unauthenticated'}
-        "403": {$ref: '#/components/responses/Forbidden'}
-        "404": {$ref: '#/components/responses/NotFound'}
-        "409": {$ref: '#/components/responses/Conflict'}
-        "413": {$ref: '#/components/responses/RequestTooLarge'}
-        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
-        "500": {$ref: '#/components/responses/Internal'}
-        "503": {$ref: '#/components/responses/Unavailable'}
     delete:
       operationId: deletePlatformIssuerTenant
       tags: [platform-issuers]
@@ -3244,9 +4236,12 @@ paths:
       tags: [sign-in]
       summary: Which ways of signing in are on
       description: >-
-        Tells a sign-in page which methods to offer. It needs no credential.
+        Tells a sign-in page which methods to offer. It needs no credential. organization names the organization whose
+        users sign in; without it the methods are those of the platform and of the tenants.
       x-pandokos-public: true
       security: []
+      parameters:
+        - {name: organization, in: query, description: Name of the organization., schema: {$ref: '#/components/schemas/Name'}}
       responses:
         "200": {$ref: '#/components/responses/AuthMethods'}
         "403": {$ref: '#/components/responses/Forbidden'}
@@ -3258,7 +4253,9 @@ paths:
       tags: [sign-in]
       summary: Sign in with a local account
       description: >-
-        Creates a session and sets the session cookie. Every refusal of a wrong or unknown username or password looks alike.
+        Creates a session and sets the session cookie. organization names the organization of the user; without it the
+        account is one of the platform or of a tenant. Every refusal of a wrong or unknown username, password or
+        organization looks alike.
       x-pandokos-public: true
       security: []
       requestBody:
@@ -4402,6 +5399,24 @@ components:
       required: true
       description: Service account ID.
       schema: {$ref: '#/components/schemas/ID'}
+    AccountRef:
+      name: service_account
+      in: path
+      required: true
+      description: Service account ID or name.
+      schema: {$ref: '#/components/schemas/Name'}
+    OrganizationIssuer:
+      name: issuer
+      in: path
+      required: true
+      description: ID or name of a token issuer of the organization.
+      schema: {$ref: '#/components/schemas/Name'}
+    OrganizationUserRef:
+      name: user
+      in: path
+      required: true
+      description: User ID or username.
+      schema: {$ref: '#/components/schemas/Username'}
     Role:
       name: role
       in: path
@@ -4870,6 +5885,121 @@ components:
       content:
         application/problem+json:
           schema: {$ref: '#/components/schemas/Problem'}
+    PlatformServiceAccount:
+      description: The service account.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/PlatformServiceAccount'}
+    PlatformServiceAccountCreated:
+      description: The new service account.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/PlatformServiceAccount'}
+    PlatformServiceAccountList:
+      description: One page of service accounts.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/PlatformServiceAccountList'}
+    OrganizationServiceAccount:
+      description: The service account.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/OrganizationServiceAccount'}
+    OrganizationServiceAccountCreated:
+      description: The new service account.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/OrganizationServiceAccount'}
+    OrganizationServiceAccountList:
+      description: One page of service accounts.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/OrganizationServiceAccountList'}
+    OrganizationIssuer:
+      description: The token issuer.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/OrganizationIssuer'}
+    OrganizationIssuerCreated:
+      description: The new token issuer.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/OrganizationIssuer'}
+    OrganizationIssuerList:
+      description: One page of token issuers.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/OrganizationIssuerList'}
+    PlatformSubjectMapping:
+      description: The mapping.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/PlatformSubjectMapping'}
+    PlatformSubjectMappingCreated:
+      description: The new mapping.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/PlatformSubjectMapping'}
+    PlatformSubjectMappingList:
+      description: One page of mappings.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/PlatformSubjectMappingList'}
+    OrganizationSubjectMapping:
+      description: The mapping.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/OrganizationSubjectMapping'}
+    OrganizationSubjectMappingCreated:
+      description: The new mapping.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/OrganizationSubjectMapping'}
+    OrganizationSubjectMappingList:
+      description: One page of mappings.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/OrganizationSubjectMappingList'}
+    LegacyIdentityList:
+      description: What stays in the model of v0.4, with the reason.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/LegacyIdentityList'}
+    PlatformIssuerConversion:
+      description: The issuer is now an issuer of the organization.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/PlatformIssuerConversion'}
+    OrganizationAdministratorCreated:
+      description: The new administrator and, this once, its key or its password.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/OrganizationAdministratorCreated'}
+    OrganizationUser:
+      description: The user.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/OrganizationUser'}
+    OrganizationUserCreated:
+      description: The new user and its generated password, this once.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/OrganizationUserPassword'}
+    OrganizationUserPasswordReset:
+      description: The user and its new password, this once.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/OrganizationUserPassword'}
+    OrganizationUserList:
+      description: One page of users.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/OrganizationUserList'}
+    OrganizationUserMembership:
+      description: The membership.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/OrganizationUserMembership'}
     Deleted:
       description: Deleted.
     Unauthenticated:
@@ -5060,11 +6190,6 @@ components:
           schema: {$ref: '#/components/schemas/Problem'}
     TokenIssuer:
       description: The trusted token issuer.
-      content:
-        application/json:
-          schema: {$ref: '#/components/schemas/TokenIssuer'}
-    TokenIssuerCreated:
-      description: The new trusted token issuer.
       content:
         application/json:
           schema: {$ref: '#/components/schemas/TokenIssuer'}
@@ -5937,6 +7062,10 @@ components:
         - organization_has_tenants
         - organization_state
         - upgrade_pending
+        - identity_already_mapped
+        - issuer_legacy
+        - issuer_not_convertible
+        - not_implemented
     Problem:
       type: object
       description: RFC 9457 problem details with the members code, request_id and errors.
@@ -5999,6 +7128,7 @@ components:
       additionalProperties: false
       required: [username, password]
       properties:
+        organization: {$ref: '#/components/schemas/Name', description: The name of the organization the user belongs to. Absent for the accounts of the platform and of tenants.}
         username: {type: string, minLength: 1, maxLength: 64, description: Compared without regard to case.}
         password: {type: string, minLength: 1, maxLength: 1024}
     PasswordChange:
@@ -6233,7 +7363,7 @@ components:
         permissions: {type: array, minItems: 1, maxItems: 64, items: {$ref: '#/components/schemas/PermissionName'}}
         reason: {type: string, maxLength: 500, description: Recorded in the audit log.}
     SupportActionClosedBy: {type: string, enum: [platform, tenant, expiry]}
-    SupportActionActorType: {type: string, enum: [platform, user]}
+    SupportActionActorType: {type: string, enum: [platform, user, organization]}
     SupportActionFilter: {type: string, enum: [open, closed]}
     SupportActionState: {type: string, enum: [open, expired, closed, ended]}
     SupportActionSort: {type: string, enum: [opened_at, -opened_at], default: -opened_at}
@@ -6244,6 +7374,7 @@ components:
       properties:
         id: {$ref: '#/components/schemas/ID'}
         tenant_id: {$ref: '#/components/schemas/ID'}
+        organization_id: {$ref: '#/components/schemas/ID', description: The organization of the tenant; read-only.}
         actor: {$ref: '#/components/schemas/SupportActionActor'}
         reason: {type: string}
         permissions: {type: array, items: {$ref: '#/components/schemas/PermissionName'}}
@@ -6326,6 +7457,8 @@ components:
           description: The tenants a user is a member of, with its roles in each; present for a user.
           items: {$ref: '#/components/schemas/Membership'}
         tenant: {$ref: '#/components/schemas/TenantRef'}
+        organization: {$ref: '#/components/schemas/NamedRef', description: The organization of the caller; present for an organization principal and for a member of one of its tenants.}
+        service_account: {$ref: '#/components/schemas/NamedRef', description: The service account behind a key or a token; present for a program.}
         support_actions:
           type: array
           description: The open support actions of the caller; present for a platform principal.
@@ -6391,12 +7524,22 @@ components:
           type: array
           items: {$ref: '#/components/schemas/Organization'}
         next_cursor: {type: string, description: Absent on the last page.}
+    OrganizationAdministratorKind:
+      type: string
+      enum: [service_account, user]
+      default: service_account
+      description: A service account with a key (the default) or a user.
     OrganizationAdministrator:
       type: object
       additionalProperties: false
       properties:
+        kind: {$ref: '#/components/schemas/OrganizationAdministratorKind'}
+        name: {$ref: '#/components/schemas/Name', description: 'Name of the service account. Default admin.'}
         description: {type: string, maxLength: 200}
         expires_at: {type: string, format: date-time, description: Expiry of the key. Absent means that it does not expire.}
+        username: {$ref: '#/components/schemas/Username', description: Username of the user; kind user only.}
+        display_name: {$ref: '#/components/schemas/DisplayName'}
+        email: {$ref: '#/components/schemas/Email'}
     OrganizationCreate:
       type: object
       additionalProperties: false
@@ -6413,7 +7556,14 @@ components:
       required: [organization]
       properties:
         organization: {$ref: '#/components/schemas/Organization'}
-        administrator_key: {$ref: '#/components/schemas/OrganizationAdministratorKey', description: Absent on an idempotent replay.}
+        administrator_key: {$ref: '#/components/schemas/OrganizationAdministratorKey', description: The key of the administrator service account. Absent for a user and on an idempotent replay.}
+        administrator_user: {$ref: '#/components/schemas/OrganizationAdministratorUser', description: The administrator user. Absent for a service account.}
+    OrganizationAdministratorCreated:
+      type: object
+      additionalProperties: false
+      properties:
+        administrator_key: {$ref: '#/components/schemas/OrganizationAdministratorKey', description: The key of the administrator service account. Absent for a user and on an idempotent replay.}
+        administrator_user: {$ref: '#/components/schemas/OrganizationAdministratorUser', description: The administrator user. Absent for a service account.}
     OrganizationAdministratorKey:
       type: object
       additionalProperties: false
@@ -6422,6 +7572,15 @@ components:
         id: {$ref: '#/components/schemas/ID'}
         key_id: {$ref: '#/components/schemas/OrganizationKeyID'}
         key: {type: string, description: 'The complete key (pdk_o…). It is returned by the first response only.'}
+        service_account: {$ref: '#/components/schemas/NamedRef'}
+    OrganizationAdministratorUser:
+      type: object
+      additionalProperties: false
+      required: [id, username]
+      properties:
+        id: {$ref: '#/components/schemas/ID'}
+        username: {$ref: '#/components/schemas/Username'}
+        password: {type: string, description: 'The generated password, to be changed at the first sign-in. It is returned by the first response only.'}
     OrganizationUpdate:
       type: object
       additionalProperties: false
@@ -6459,39 +7618,32 @@ components:
     OrganizationAPIKey:
       type: object
       additionalProperties: false
-      required: [id, key_id, description, roles, created_at]
+      required: [id, key_id, description, service_account, created_at]
       properties:
         id: {$ref: '#/components/schemas/ID'}
         key_id: {$ref: '#/components/schemas/OrganizationKeyID'}
         description: {type: string}
-        roles:
-          type: array
-          items: {type: string}
+        service_account: {$ref: '#/components/schemas/NamedRef', description: The service account whose roles the key acts with.}
         expires_at: {type: string, format: date-time}
         revoked_at: {type: string, format: date-time}
         created_at: {type: string, format: date-time}
     OrganizationAPIKeyCreate:
       type: object
       additionalProperties: false
-      required: [roles]
+      required: [service_account]
       properties:
+        service_account: {$ref: '#/components/schemas/Name', description: ID or name of a service account of the organization.}
         description: {type: string, maxLength: 200}
-        roles:
-          type: array
-          minItems: 1
-          items: {$ref: '#/components/schemas/RoleName'}
         expires_at: {type: string, format: date-time}
     OrganizationAPIKeyCreated:
       type: object
       additionalProperties: false
-      required: [id, key_id, description, roles, created_at]
+      required: [id, key_id, description, service_account, created_at]
       properties:
         id: {$ref: '#/components/schemas/ID'}
         key_id: {$ref: '#/components/schemas/OrganizationKeyID'}
         description: {type: string}
-        roles:
-          type: array
-          items: {type: string}
+        service_account: {$ref: '#/components/schemas/NamedRef'}
         expires_at: {type: string, format: date-time}
         revoked_at: {type: string, format: date-time}
         created_at: {type: string, format: date-time}
@@ -6701,7 +7853,8 @@ components:
       properties:
         id: {$ref: '#/components/schemas/PlatformKeyID'}
         description: {type: string}
-        role: {type: string}
+        role: {type: string, description: The role of the key at its creation (v0.4). The roles that count are those of the service account.}
+        service_account: {$ref: '#/components/schemas/NamedRef', description: The service account whose roles the key acts with.}
         bootstrap: {type: boolean}
         state: {$ref: '#/components/schemas/KeyState'}
         expires_at: {type: string, format: date-time}
@@ -6711,8 +7864,9 @@ components:
       type: object
       additionalProperties: false
       properties:
+        service_account: {$ref: '#/components/schemas/Name', description: 'ID or name of a service account of the platform. Without it an account key-<key id> with platform-admin is created.'}
         description: {type: string, maxLength: 200}
-        role: {$ref: '#/components/schemas/RoleName'}
+        role: {$ref: '#/components/schemas/RoleName', description: 'Superseded. With no service_account: platform-auditor makes the new account read-only.'}
         expires_at: {type: string, format: date-time}
     PlatformKeyCreated:
       type: object
@@ -6749,10 +7903,6 @@ components:
       type: string
       description: A filter on the enabled flag.
       enum: [true, false]
-    IssuerScope:
-      type: string
-      description: tenant for a registration of the tenant, platform for a platform-level one.
-      enum: [tenant, platform]
     ClientCertificateAuthorities:
       type: string
       description: >-
@@ -6772,12 +7922,25 @@ components:
     TokenIssuer:
       type: object
       additionalProperties: false
-      required: [id, tenant_id, name, description, issuer, audience, jwks_uri, algorithms, subject_claim,
-                 required_claims, enabled, require_certificate_binding, client_certificate_authorities,
-                 client_certificate_authority_info, created_at, updated_at]
+      description: What a tenant sees of a token issuer of its organization.
+      required: [id, name, description, issuer, audience, subject_claim, enabled, require_certificate_binding]
       properties:
         id: {$ref: '#/components/schemas/ID'}
-        tenant_id: {$ref: '#/components/schemas/ID'}
+        name: {$ref: '#/components/schemas/Name'}
+        description: {type: string, maxLength: 200}
+        issuer: {$ref: '#/components/schemas/IssuerURL'}
+        audience: {type: string, minLength: 1, maxLength: 255}
+        subject_claim: {$ref: '#/components/schemas/ClaimName'}
+        enabled: {type: boolean}
+        require_certificate_binding: {type: boolean, description: 'A token of this registration without a certificate binding (cnf.x5t#S256) is refused.'}
+    OrganizationIssuer:
+      type: object
+      additionalProperties: false
+      required: [id, name, description, issuer, audience, jwks_uri, algorithms, subject_claim, required_claims, enabled,
+                 require_certificate_binding, client_certificate_authorities, client_certificate_authority_info, legacy,
+                 mappings, created_at, updated_at]
+      properties:
+        id: {$ref: '#/components/schemas/ID'}
         name: {$ref: '#/components/schemas/Name'}
         description: {type: string, maxLength: 200}
         issuer: {$ref: '#/components/schemas/IssuerURL'}
@@ -6814,9 +7977,11 @@ components:
           maxItems: 8
           description: The authorities of the bundle, in its order. Read-only.
           items: {$ref: '#/components/schemas/ClientCertificateAuthorityInfo'}
+        legacy: {type: boolean, description: 'True while the issuer mirrors an issuer of v0.4: it cannot be changed until the upgrade is complete. Read-only.'}
+        mappings: {type: integer, minimum: 0, description: The number of mappings onto accounts of the organization. Read-only.}
         created_at: {type: string, format: date-time}
         updated_at: {type: string, format: date-time}
-    TokenIssuerCreate:
+    OrganizationIssuerCreate:
       type: object
       additionalProperties: false
       required: [name, issuer, audience]
@@ -6832,7 +7997,7 @@ components:
         enabled: {type: boolean, default: true, description: A disabled registration refuses every token. Omitted means true.}
         require_certificate_binding: {type: boolean, default: false, description: 'Refuse tokens without a certificate binding; needs at least one client certificate authority. Omitted means false.'}
         client_certificate_authorities: {$ref: '#/components/schemas/ClientCertificateAuthorities'}
-    TokenIssuerUpdate:
+    OrganizationIssuerUpdate:
       type: object
       additionalProperties: false
       properties:
@@ -6850,7 +8015,7 @@ components:
     PlatformIssuer:
       type: object
       additionalProperties: false
-      required: [id, name, description, issuer, audience, jwks_uri, algorithms, subject_claim, tenant_claim,
+      required: [id, name, description, issuer, audience, jwks_uri, algorithms, subject_claim,
                  required_claims, tenant_count, enabled, require_certificate_binding, client_certificate_authorities,
                  client_certificate_authority_info, created_at, updated_at]
       properties:
@@ -6876,7 +8041,7 @@ components:
           uniqueItems: true
           items: {$ref: '#/components/schemas/TokenAlgorithm'}
         subject_claim: {$ref: '#/components/schemas/ClaimName'}
-        tenant_claim: {$ref: '#/components/schemas/ClaimName'}
+        tenant_claim: {$ref: '#/components/schemas/ClaimName', description: 'Superseded; only a registration of v0.4 that lists tenants has one.'}
         required_claims:
           type: object
           maxProperties: 16
@@ -6898,7 +8063,7 @@ components:
     PlatformIssuerCreate:
       type: object
       additionalProperties: false
-      required: [name, issuer, audience, tenant_claim]
+      required: [name, issuer, audience]
       properties:
         name: {$ref: '#/components/schemas/Name'}
         description: {type: string, maxLength: 200}
@@ -6907,7 +8072,7 @@ components:
         jwks_uri: {type: string, maxLength: 2048}
         algorithms: {type: array, minItems: 1, maxItems: 10, uniqueItems: true, items: {$ref: '#/components/schemas/TokenAlgorithm'}}
         subject_claim: {$ref: '#/components/schemas/ClaimName', x-pandokos-not-empty: true}
-        tenant_claim: {$ref: '#/components/schemas/ClaimName'}
+        tenant_claim: {$ref: '#/components/schemas/ClaimName', description: 'Superseded; optional.'}
         required_claims: {type: object, maxProperties: 16, additionalProperties: {type: string, minLength: 1, maxLength: 255}}
         enabled: {type: boolean, default: true, description: A disabled registration refuses every token. Omitted means true.}
         require_certificate_binding: {type: boolean, default: false, description: 'Refuse tokens without a certificate binding; needs at least one client certificate authority. Omitted means false.'}
@@ -6938,16 +8103,6 @@ components:
         tenant_name: {$ref: '#/components/schemas/Name'}
         claim_value: {type: string, minLength: 1, maxLength: 255}
         created_at: {type: string, format: date-time}
-    PlatformIssuerTenantPut:
-      type: object
-      additionalProperties: false
-      properties:
-        claim_value:
-          type: string
-          minLength: 1
-          maxLength: 255
-          x-pandokos-not-empty: true
-          description: The value of the tenant claim that designates this tenant. Default, the tenant ID.
     TenantPlatformIssuer:
       type: object
       additionalProperties: false
@@ -6965,36 +8120,276 @@ components:
         claim_value: {type: string, description: The claim value that designates this tenant.}
         enabled: {type: boolean}
         require_certificate_binding: {type: boolean, description: 'Tokens of this registration without a certificate binding are refused.'}
-    IssuerRef:
+    NamedRef:
       type: object
       additionalProperties: false
-      required: [scope, id]
+      required: [id, name]
       properties:
-        scope: {$ref: '#/components/schemas/IssuerScope'}
         id: {$ref: '#/components/schemas/ID'}
-        name: {$ref: '#/components/schemas/Name', description: In responses only; ignored in requests.}
+        name: {$ref: '#/components/schemas/Name'}
     SubjectMapping:
       type: object
       additionalProperties: false
-      required: [id, tenant_id, issuer, subject, service_account_id, service_account_name, description, created_at]
+      description: A mapping of an identity of an issuer of the organization onto a service account of the tenant.
+      required: [id, issuer, subject, service_account, description, legacy, created_at, updated_at]
       properties:
         id: {$ref: '#/components/schemas/ID'}
-        tenant_id: {$ref: '#/components/schemas/ID'}
-        issuer: {$ref: '#/components/schemas/IssuerRef'}
+        issuer: {$ref: '#/components/schemas/NamedRef'}
         subject: {type: string, minLength: 1, maxLength: 255}
-        service_account_id: {$ref: '#/components/schemas/ID'}
-        service_account_name: {$ref: '#/components/schemas/Name'}
+        service_account: {$ref: '#/components/schemas/NamedRef'}
         description: {type: string, maxLength: 200}
+        legacy: {type: boolean, description: 'True for a mapping of v0.4 that the upgrade has not converted: it can be deleted, not created or changed.'}
         created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
     SubjectMappingCreate:
       type: object
       additionalProperties: false
-      required: [issuer, subject, service_account_id]
+      required: [issuer, subject, service_account]
       properties:
-        issuer: {$ref: '#/components/schemas/IssuerRef'}
+        issuer: {$ref: '#/components/schemas/Name', description: ID or name of the issuer.}
         subject: {type: string, minLength: 1, maxLength: 255}
-        service_account_id: {$ref: '#/components/schemas/ID'}
+        service_account: {$ref: '#/components/schemas/Name', description: ID or name of the service account.}
         description: {type: string, maxLength: 200}
+    OrganizationSubjectMapping:
+      type: object
+      additionalProperties: false
+      description: A mapping of an identity of an issuer of the organization onto a service account of the organization.
+      required: [id, issuer, subject, service_account, description, legacy, created_at, updated_at]
+      properties:
+        id: {$ref: '#/components/schemas/ID'}
+        issuer: {$ref: '#/components/schemas/NamedRef'}
+        subject: {type: string, minLength: 1, maxLength: 255}
+        service_account: {$ref: '#/components/schemas/NamedRef'}
+        description: {type: string, maxLength: 200}
+        legacy: {type: boolean, description: 'True for a mapping of v0.4 that the upgrade has not converted: it can be deleted, not created or changed.'}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    OrganizationSubjectMappingCreate:
+      type: object
+      additionalProperties: false
+      required: [issuer, subject, service_account]
+      properties:
+        issuer: {$ref: '#/components/schemas/Name', description: ID or name of the issuer.}
+        subject: {type: string, minLength: 1, maxLength: 255}
+        service_account: {$ref: '#/components/schemas/Name', description: ID or name of the service account.}
+        description: {type: string, maxLength: 200}
+    PlatformSubjectMapping:
+      type: object
+      additionalProperties: false
+      description: A mapping of an identity of a platform-level issuer onto a service account of the platform.
+      required: [id, issuer, subject, service_account, description, legacy, created_at, updated_at]
+      properties:
+        id: {$ref: '#/components/schemas/ID'}
+        issuer: {$ref: '#/components/schemas/NamedRef'}
+        subject: {type: string, minLength: 1, maxLength: 255}
+        service_account: {$ref: '#/components/schemas/NamedRef'}
+        description: {type: string, maxLength: 200}
+        legacy: {type: boolean, description: 'True for a mapping of v0.4 that the upgrade has not converted: it can be deleted, not created or changed.'}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    PlatformSubjectMappingCreate:
+      type: object
+      additionalProperties: false
+      required: [issuer, subject, service_account]
+      properties:
+        issuer: {$ref: '#/components/schemas/Name', description: ID or name of the issuer.}
+        subject: {type: string, minLength: 1, maxLength: 255}
+        service_account: {$ref: '#/components/schemas/Name', description: ID or name of the service account.}
+        description: {type: string, maxLength: 200}
+    PlatformServiceAccount:
+      type: object
+      additionalProperties: false
+      required: [id, name, description, roles, state, created_at, updated_at]
+      properties:
+        id: {$ref: '#/components/schemas/ID'}
+        name: {$ref: '#/components/schemas/Name'}
+        description: {type: string, maxLength: 200}
+        roles: {type: array, items: {$ref: '#/components/schemas/RoleName'}}
+        state: {$ref: '#/components/schemas/ServiceAccountState'}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    PlatformServiceAccountCreate:
+      type: object
+      additionalProperties: false
+      required: [name, roles]
+      properties:
+        name: {$ref: '#/components/schemas/Name'}
+        description: {type: string, maxLength: 200}
+        roles: {type: array, minItems: 1, maxItems: 8, uniqueItems: true, items: {$ref: '#/components/schemas/RoleName'}}
+    PlatformServiceAccountUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        description: {type: string, maxLength: 200}
+        roles: {type: array, minItems: 1, maxItems: 8, uniqueItems: true, items: {$ref: '#/components/schemas/RoleName'}}
+    PlatformServiceAccountList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/PlatformServiceAccount'}
+        next_cursor: {type: string, description: Absent on the last page.}
+    OrganizationServiceAccount:
+      type: object
+      additionalProperties: false
+      required: [id, name, description, roles, state, created_at, updated_at]
+      properties:
+        id: {$ref: '#/components/schemas/ID'}
+        name: {$ref: '#/components/schemas/Name'}
+        description: {type: string, maxLength: 200}
+        roles: {type: array, items: {$ref: '#/components/schemas/RoleName'}}
+        state: {$ref: '#/components/schemas/ServiceAccountState'}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    OrganizationServiceAccountCreate:
+      type: object
+      additionalProperties: false
+      required: [name, roles]
+      properties:
+        name: {$ref: '#/components/schemas/Name'}
+        description: {type: string, maxLength: 200}
+        roles: {type: array, minItems: 1, maxItems: 8, uniqueItems: true, items: {$ref: '#/components/schemas/RoleName'}}
+    OrganizationServiceAccountUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        description: {type: string, maxLength: 200}
+        roles: {type: array, minItems: 1, maxItems: 8, uniqueItems: true, items: {$ref: '#/components/schemas/RoleName'}}
+    OrganizationServiceAccountList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/OrganizationServiceAccount'}
+        next_cursor: {type: string, description: Absent on the last page.}
+    OrganizationIssuerList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/OrganizationIssuer'}
+        next_cursor: {type: string, description: Absent on the last page.}
+    PlatformSubjectMappingList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/PlatformSubjectMapping'}
+        next_cursor: {type: string, description: Absent on the last page.}
+    OrganizationSubjectMappingList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/OrganizationSubjectMapping'}
+        next_cursor: {type: string, description: Absent on the last page.}
+    LegacyIdentityKind:
+      type: string
+      enum: [platform_issuer, identity, federated_users]
+    LegacyIdentity:
+      type: object
+      additionalProperties: false
+      required: [kind, reason]
+      properties:
+        kind: {$ref: '#/components/schemas/LegacyIdentityKind'}
+        issuer: {$ref: '#/components/schemas/NamedRef', description: The issuer; present for platform_issuer and identity.}
+        subject: {type: string, description: The subject; present for identity.}
+        tenants: {type: integer, minimum: 0}
+        organizations: {type: integer, minimum: 0}
+        reason: {type: string}
+    LegacyIdentityList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/LegacyIdentity'}
+    PlatformIssuerConversionResult:
+      type: string
+      enum: [converted]
+    PlatformIssuerConversion:
+      type: object
+      additionalProperties: false
+      required: [result, organization]
+      properties:
+        result: {$ref: '#/components/schemas/PlatformIssuerConversionResult'}
+        organization: {$ref: '#/components/schemas/NamedRef'}
+    OrganizationUser:
+      type: object
+      additionalProperties: false
+      required: [id, username, display_name, email, state, roles, must_change_password, split, created_at, updated_at]
+      properties:
+        id: {$ref: '#/components/schemas/ID'}
+        username: {$ref: '#/components/schemas/Username'}
+        display_name: {$ref: '#/components/schemas/DisplayName'}
+        email: {$ref: '#/components/schemas/Email'}
+        state: {$ref: '#/components/schemas/UserState'}
+        roles: {type: array, items: {$ref: '#/components/schemas/RoleName'}}
+        must_change_password: {type: boolean}
+        split: {type: boolean, description: True for a user that the upgrade split off a platform-managed account.}
+        locked_until: {type: string, format: date-time, description: Present while sign-in is locked.}
+        tenants:
+          type: array
+          description: The tenants the user is a member of; present when the user is read by itself.
+          items: {$ref: '#/components/schemas/NamedRef'}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    OrganizationUserCreate:
+      type: object
+      additionalProperties: false
+      required: [username, roles]
+      properties:
+        username: {$ref: '#/components/schemas/Username'}
+        display_name: {$ref: '#/components/schemas/DisplayName'}
+        email: {$ref: '#/components/schemas/Email'}
+        roles: {type: array, minItems: 1, maxItems: 8, uniqueItems: true, items: {$ref: '#/components/schemas/RoleName'}}
+    OrganizationUserUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        display_name: {$ref: '#/components/schemas/DisplayName'}
+        email: {$ref: '#/components/schemas/Email'}
+        roles: {type: array, minItems: 1, maxItems: 8, uniqueItems: true, items: {$ref: '#/components/schemas/RoleName'}}
+    OrganizationUserPassword:
+      type: object
+      additionalProperties: false
+      required: [user]
+      properties:
+        user: {$ref: '#/components/schemas/OrganizationUser'}
+        initial_password: {type: string, description: 'Shown once; absent on an idempotent replay.'}
+    OrganizationUserMembership:
+      type: object
+      additionalProperties: false
+      required: [tenant, roles]
+      properties:
+        tenant: {$ref: '#/components/schemas/NamedRef'}
+        roles: {type: array, items: {$ref: '#/components/schemas/RoleName'}}
+    OrganizationUserMembershipPut:
+      type: object
+      additionalProperties: false
+      required: [roles]
+      properties:
+        roles: {type: array, minItems: 1, maxItems: 8, uniqueItems: true, items: {$ref: '#/components/schemas/RoleName'}}
+    OrganizationUserList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/OrganizationUser'}
+        next_cursor: {type: string, description: Absent on the last page.}
     TokenIssuerList:
       type: object
       additionalProperties: false

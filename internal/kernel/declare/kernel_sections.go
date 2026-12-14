@@ -106,17 +106,6 @@ func exportTenants(st *State) (any, []string) {
 	return out, nil
 }
 
-// tenantsByName are the tenants of the platform that are not deleted, by name.
-func tenantsByName(st *State) map[string]adminapi.Tenant {
-	tenantByName := map[string]adminapi.Tenant{}
-	for _, t := range st.Tenants() {
-		if t.State != adminapi.TenantStateDeleted {
-			tenantByName[t.Name] = t
-		}
-	}
-	return tenantByName
-}
-
 // planTenants plans the external reference of the existing tenants of the organization: apply never creates a
 // tenant, and a name that is not one of the organization's is as unknown as one of another organization.
 func planTenants(p *Planner, st *State, v any) error {
@@ -328,7 +317,6 @@ func exportPlatformIssuers(st *State) (any, []string) {
 // planPlatformIssuers plans the platform-level issuers and the tenants they list. Nothing is deleted:
 // an issuer or a listed tenant that the document leaves out is reported.
 func planPlatformIssuers(p *Planner, st *State, v any) error {
-	tenantByName := tenantsByName(st)
 	have := map[string]adminapi.PlatformIssuer{}
 	for _, i := range StateGet[[]adminapi.PlatformIssuer](st, keyPlatformIssuers) {
 		have[i.Name] = i
@@ -421,27 +409,7 @@ func planPlatformIssuers(p *Planner, st *State, v any) error {
 		seen := map[string]bool{}
 		for _, t := range tenants {
 			seen[t.Tenant] = true
-			tres := "platform_issuer_tenant " + d.Name + " " + t.Tenant
-			tenant, exists := tenantByName[t.Tenant]
-			if !exists {
-				p.Conflict(tres, "the tenant does not exist")
-				continue
-			}
-			want := cmp.Or(t.ClaimValue, tenant.ID)
-			put := func(ctx context.Context, c *adminapi.Client) error {
-				id := p.Ref("platformIssuer")[name]
-				if id == "" {
-					return errors.New("the issuer has no ID")
-				}
-				_, err := c.PutPlatformIssuerTenant(ctx, adminapi.PutPlatformIssuerTenantInput{Issuer: id, Tenant: tenant.ID, Body: adminapi.PlatformIssuerTenantPut{ClaimValue: t.ClaimValue}})
-				return err
-			}
-			switch cur, listedAlready := listed[t.Tenant]; {
-			case !listedAlready:
-				p.Create(tres, put)
-			case cur.ClaimValue != want:
-				p.Update(tres, "claim_value", put)
-			}
+			p.Conflict("platform_issuer_tenant "+d.Name+" "+t.Tenant, "a platform issuer no longer lists tenants: it becomes the issuer of the organization of its tenants")
 		}
 		for _, n := range SortedKeys(listed) {
 			if !seen[n] {
@@ -704,97 +672,26 @@ func readTokenIssuers(ctx context.Context, c *adminapi.Client, st *State) error 
 func exportTokenIssuers(st *State) (any, []string) {
 	var out []TokenIssuer
 	for _, i := range StateGet[[]adminapi.TokenIssuer](st, keyTokenIssuers) {
-		out = append(out, TokenIssuer{Name: i.Name, Description: i.Description, Issuer: i.Issuer, Audience: i.Audience, JWKSURI: Ptr(i.JwksUri),
-			Algorithms: NonEmptyStrings(Sorted(i.Algorithms)), SubjectClaim: i.SubjectClaim, RequiredClaims: Ptr(nonNilClaims(i.RequiredClaims)), Enabled: Ptr(i.Enabled),
-			RequireCertificateBinding: bindingFlag(i.RequireCertificateBinding, i.ClientCertificateAuthorities), ClientCertificateAuthorities: bindingBundle(i.RequireCertificateBinding, i.ClientCertificateAuthorities)})
+		out = append(out, TokenIssuer{Name: i.Name, Description: i.Description, Issuer: i.Issuer, Audience: i.Audience, SubjectClaim: i.SubjectClaim,
+			Enabled: Ptr(i.Enabled)})
 	}
 	slices.SortFunc(out, func(a, b TokenIssuer) int { return cmp.Compare(a.Name, b.Name) })
 	return out, nil
 }
 
-// planTokenIssuers plans the token issuers of a tenant: created, updated member by member, never deleted.
+// planTokenIssuers refuses the token issuers of a tenant document: the organization registers them.
 func planTokenIssuers(p *Planner, st *State, v any) error {
-	id := p.Target.Tenant
-	have := map[string]adminapi.TokenIssuer{}
+	have := map[string]bool{}
 	for _, i := range StateGet[[]adminapi.TokenIssuer](st, keyTokenIssuers) {
-		have[i.Name] = i
+		have[i.Name] = true
 		p.Ref("tokenIssuer")[i.Name] = i.ID
 	}
-	docIssuers := slices.Clone(v.([]TokenIssuer))
-	slices.SortFunc(docIssuers, func(a, b TokenIssuer) int { return cmp.Compare(a.Name, b.Name) })
-	inDoc := map[string]bool{}
-	for _, d := range docIssuers {
-		inDoc[d.Name] = true
-		res := "token_issuer " + d.Name
-		cur, ok := have[d.Name]
-		name := d.Name
-		if !ok {
-			p.Create(res, func(ctx context.Context, c *adminapi.Client) error {
-				made, err := c.CreateTokenIssuer(ctx, adminapi.CreateTokenIssuerInput{Tenant: id, Body: adminapi.TokenIssuerCreate{Name: d.Name, Description: d.Description, Issuer: d.Issuer,
-					Audience: d.Audience, JwksUri: deref(d.JWKSURI), Algorithms: d.Algorithms, SubjectClaim: d.SubjectClaim, RequiredClaims: deref(d.RequiredClaims), Enabled: deref(d.Enabled),
-					RequireCertificateBinding: deref(d.RequireCertificateBinding), ClientCertificateAuthorities: canonicalDeref(d.ClientCertificateAuthorities)}})
-				if err != nil {
-					return err
-				}
-				p.Ref("tokenIssuer")[name] = made.ID
-				return nil
-			})
-			continue
-		}
-		var body adminapi.TokenIssuerUpdate
-		var changed []string
-		if d.Description != "" && d.Description != cur.Description {
-			body.Description = adminapi.Some(d.Description)
-			changed = append(changed, "description")
-		}
-		if d.Issuer != cur.Issuer {
-			body.Issuer = adminapi.Some(d.Issuer)
-			changed = append(changed, "issuer")
-		}
-		if d.Audience != cur.Audience {
-			body.Audience = adminapi.Some(d.Audience)
-			changed = append(changed, "audience")
-		}
-		if d.JWKSURI != nil && *d.JWKSURI != cur.JwksUri {
-			body.JwksUri = adminapi.Some(*d.JWKSURI)
-			changed = append(changed, "jwks_uri")
-		}
-		if len(d.Algorithms) > 0 && !SameSet(d.Algorithms, cur.Algorithms) {
-			body.Algorithms = adminapi.Some(d.Algorithms)
-			changed = append(changed, "algorithms")
-		}
-		if d.SubjectClaim != "" && d.SubjectClaim != cur.SubjectClaim {
-			body.SubjectClaim = adminapi.Some(d.SubjectClaim)
-			changed = append(changed, "subject_claim")
-		}
-		if d.RequiredClaims != nil && !sameClaims(*d.RequiredClaims, cur.RequiredClaims) {
-			body.RequiredClaims = adminapi.Some(nonNilClaims(*d.RequiredClaims))
-			changed = append(changed, "required_claims")
-		}
-		if d.Enabled != nil && *d.Enabled != cur.Enabled {
-			body.Enabled = adminapi.Some(*d.Enabled)
-			changed = append(changed, "enabled")
-		}
-		if d.RequireCertificateBinding != nil && *d.RequireCertificateBinding != cur.RequireCertificateBinding {
-			body.RequireCertificateBinding = adminapi.Some(*d.RequireCertificateBinding)
-			changed = append(changed, "require_certificate_binding")
-		}
-		if d.ClientCertificateAuthorities != nil && canonicalBundle(*d.ClientCertificateAuthorities) != cur.ClientCertificateAuthorities {
-			body.ClientCertificateAuthorities = adminapi.Some(canonicalBundle(*d.ClientCertificateAuthorities))
-			changed = append(changed, "client_certificate_authorities")
-		}
-		if len(changed) > 0 {
-			iid := cur.ID
-			p.Update(res, Join(changed), func(ctx context.Context, c *adminapi.Client) error {
-				_, err := c.UpdateTokenIssuer(ctx, adminapi.UpdateTokenIssuerInput{Tenant: id, Issuer: iid, Body: body})
-				return err
-			})
-		}
+	for _, d := range v.([]TokenIssuer) {
+		delete(have, d.Name)
+		p.Conflict("token_issuer "+d.Name, "token issuers are registered by the organization: declare them in its document")
 	}
 	for _, n := range SortedKeys(have) {
-		if !inDoc[n] {
-			p.NotInDocument("token_issuer " + n)
-		}
+		p.NotInDocument("token_issuer " + n)
 	}
 	return nil
 }
@@ -951,7 +848,7 @@ func planSubjectMappings(p *Planner, st *State, v any) error {
 				return errors.New("the service account has no ID")
 			}
 			made, err := c.CreateSubjectMapping(ctx, adminapi.CreateSubjectMappingInput{Tenant: id, Body: adminapi.SubjectMappingCreate{
-				Issuer: adminapi.IssuerRef{Scope: adminapi.IssuerScope(d.Issuer.Scope), ID: iid}, Subject: d.Subject, ServiceAccountID: said, Description: d.Description}})
+				Issuer: iid, Subject: d.Subject, ServiceAccount: said, Description: d.Description}})
 			if err != nil {
 				return err
 			}

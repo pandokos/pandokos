@@ -684,6 +684,8 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, _ *adminapi.Operat
 		code = adminapi.ProblemCodeOrganizationState
 	case errors.Is(err, errUpgradePending):
 		code = adminapi.ProblemCodeUpgradePending
+	case errors.Is(err, ErrNotImplemented):
+		code = adminapi.ProblemCodeNotImplemented
 	case errors.Is(err, store.ErrNotInOrganization):
 		code = adminapi.ProblemCodeNotFound
 	case errors.Is(err, store.ErrNoOrganization):
@@ -698,7 +700,9 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, _ *adminapi.Operat
 		code = adminapi.ProblemCodeCellPinned
 	case errors.Is(err, ErrNotFound):
 		code = adminapi.ProblemCodeNotFound
-	case errors.Is(err, ErrConflict), errors.Is(err, ErrIdentityMapped):
+	case errors.Is(err, ErrIdentityMapped):
+		code = adminapi.ProblemCodeIdentityAlreadyMapped
+	case errors.Is(err, ErrConflict):
 		code = adminapi.ProblemCodeConflict
 	case errors.Is(err, ErrInvalidState):
 		code = adminapi.ProblemCodeInvalidState

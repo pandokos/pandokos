@@ -226,44 +226,6 @@ func (s *server) ListPlatformIssuerTenants(ctx context.Context, in adminapi.List
 	return out, nil
 }
 
-// PutPlatformIssuerTenant: Add a tenant to a platform-level token issuer, or change its claim value
-func (s *server) PutPlatformIssuerTenant(ctx context.Context, in adminapi.PutPlatformIssuerTenantInput) (*adminapi.PlatformIssuerTenant, error) {
-	if hasControl(in.Body.ClaimValue) {
-		return nil, Invalid("claim_value", "must not contain control characters")
-	}
-	var out adminapi.PlatformIssuerTenant
-	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
-		if _, err := q.LockPlatformIssuer(ctx, in.Issuer); err != nil {
-			return err
-		}
-		t, err := q.GetTenant(ctx, in.Tenant)
-		if err != nil {
-			return err
-		}
-		value := in.Body.ClaimValue
-		if value == "" {
-			value = t.ID
-		}
-		row, err := q.PutPlatformIssuerTenant(ctx, queries.PutPlatformIssuerTenantParams{IssuerID: in.Issuer, TenantID: t.ID, ClaimValue: value})
-		if err != nil {
-			return err
-		}
-		out = adminapi.PlatformIssuerTenant{IssuerID: row.IssuerID, TenantID: row.TenantID, TenantName: row.TenantName, ClaimValue: row.ClaimValue, CreatedAt: row.CreatedAt.UTC()}
-		if row.PreviousClaimValue == row.ClaimValue {
-			return nil // already so: nothing changed, nothing to audit
-		}
-		return audit.RecordPlatform(ctx, tx, PlatformEvent(ctx, "platform_issuer.tenant_add", "platform_issuer", in.Issuer,
-			map[string]any{"tenant_id": row.TenantID, "claim_value": row.ClaimValue}))
-	})
-	if IsNoRowsErr(err) {
-		return nil, ErrNotFound
-	}
-	if err != nil {
-		return nil, mapIssuerError(err)
-	}
-	return &out, nil
-}
-
 // DeletePlatformIssuerTenant: Remove a tenant from a platform-level token issuer
 func (s *server) DeletePlatformIssuerTenant(ctx context.Context, in adminapi.DeletePlatformIssuerTenantInput) (*adminapi.PlatformIssuerTenant, error) {
 	var out adminapi.PlatformIssuerTenant
@@ -286,4 +248,11 @@ func (s *server) DeletePlatformIssuerTenant(ctx context.Context, in adminapi.Del
 		return nil, err
 	}
 	return &out, nil
+}
+
+func derefStrings(p *[]string) []string {
+	if p == nil {
+		return nil
+	}
+	return *p
 }

@@ -543,8 +543,8 @@ func TestOperationOwners(t *testing.T) {
 			t.Errorf("%s: owner %s, but its permission %s belongs to %q", id, owner, op.Permission, permOwner[op.Permission])
 		}
 	}
-	if count["kernel"] != 131 || count["llm-gateway"] != 72 || len(opOwner) != 203 {
-		t.Errorf("operations by owner: %v (%d in adminapi), want kernel 131 and llm-gateway 72", count, len(opOwner))
+	if count["kernel"] != 170 || count["llm-gateway"] != 76 || len(opOwner) != 246 {
+		t.Errorf("operations by owner: %v (%d in adminapi), want kernel 170 and llm-gateway 76", count, len(opOwner))
 	}
 	if !strings.Contains(read(t, "docs/reference/admin-api.md"), "x-pandokos-owner") {
 		t.Error("docs/reference/admin-api.md does not document x-pandokos-owner")

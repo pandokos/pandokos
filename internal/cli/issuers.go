@@ -108,8 +108,8 @@ func (r *registrationFlags) createValues(platform bool) (map[string]string, erro
 
 // updateBody turns the flags that were given into the members of an update; none given is a
 // usage error. tenantClaim is for platform-level registrations only.
-func (r *registrationFlags) updateBody(fs *flag.FlagSet, platform bool) (adminapi.TokenIssuerUpdate, adminapi.Optional[string], error) {
-	var b adminapi.TokenIssuerUpdate
+func (r *registrationFlags) updateBody(fs *flag.FlagSet, platform bool) (adminapi.OrganizationIssuerUpdate, adminapi.Optional[string], error) {
+	var b adminapi.OrganizationIssuerUpdate
 	var tenantClaim adminapi.Optional[string]
 	str := func(flagName, value string, dst *adminapi.Optional[string]) {
 		if given(fs, flagName) {
@@ -168,7 +168,7 @@ func (r *registrationFlags) updateBody(fs *flag.FlagSet, platform bool) (adminap
 	case r.noRequireBinding:
 		b.RequireCertificateBinding = adminapi.Some(false)
 	}
-	empty := adminapi.TokenIssuerUpdate{}
+	empty := adminapi.OrganizationIssuerUpdate{}
 	if b.Name == empty.Name && b.Description == empty.Description && b.Issuer == empty.Issuer && b.Audience == empty.Audience && b.JwksUri == empty.JwksUri &&
 		b.SubjectClaim == empty.SubjectClaim && !b.Algorithms.Set && !b.RequiredClaims.Set && !b.Enabled.Set && !tenantClaim.Set &&
 		!b.RequireCertificateBinding.Set && !b.ClientCertificateAuthorities.Set {
@@ -205,39 +205,6 @@ var issuerCommands = []command{
 		}, itemsOf)
 	}},
 
-	{[]string{"token-issuer", "create"}, "createTokenIssuer", func(a *app, args []string) error {
-		fs := a.flags("token-issuer create")
-		tenantFlag := fs.String("tenant", "", "tenant ID or name")
-		var r registrationFlags
-		r.register(fs, false, true)
-		if _, err := parse(fs, args, 0); err != nil {
-			return err
-		}
-		claims, err := r.createValues(false)
-		if err != nil {
-			return err
-		}
-		bundle, _, err := r.authorities()
-		if err != nil {
-			return err
-		}
-		if err := a.connect(); err != nil {
-			return err
-		}
-		tid, err := a.resolveTenant(*tenantFlag)
-		if err != nil {
-			return err
-		}
-		out, err := a.client.CreateTokenIssuer(a.ctx, adminapi.CreateTokenIssuerInput{Tenant: tid, Body: adminapi.TokenIssuerCreate{
-			Name: r.name, Description: r.description, Issuer: r.issuer, Audience: r.audience, JwksUri: r.jwksURI, Algorithms: r.algorithms,
-			SubjectClaim: r.subjectClaim, RequiredClaims: claims, Enabled: !r.disabled,
-			RequireCertificateBinding: r.requireBinding, ClientCertificateAuthorities: bundle}})
-		if err != nil {
-			return err
-		}
-		return a.printResource(out)
-	}},
-
 	{[]string{"token-issuer", "get"}, "getTokenIssuer", func(a *app, args []string) error {
 		fs := a.flags("token-issuer get")
 		tenantFlag := fs.String("tenant", "", "tenant ID or name")
@@ -250,51 +217,6 @@ var issuerCommands = []command{
 			return err
 		}
 		out, err := a.client.GetTokenIssuer(a.ctx, adminapi.GetTokenIssuerInput{Tenant: tid, Issuer: pos[0]})
-		if err != nil {
-			return err
-		}
-		return a.printResource(out)
-	}},
-
-	{[]string{"token-issuer", "update"}, "updateTokenIssuer", func(a *app, args []string) error {
-		fs := a.flags("token-issuer update")
-		tenantFlag := fs.String("tenant", "", "tenant ID or name")
-		var r registrationFlags
-		r.register(fs, false, false)
-		pos, err := parse(fs, args, 1)
-		if err != nil {
-			return err
-		}
-		body, _, err := r.updateBody(fs, false)
-		if err != nil {
-			return err
-		}
-		if err := a.connect(); err != nil {
-			return err
-		}
-		tid, err := a.resolveTenant(*tenantFlag)
-		if err != nil {
-			return err
-		}
-		out, err := a.client.UpdateTokenIssuer(a.ctx, adminapi.UpdateTokenIssuerInput{Tenant: tid, Issuer: pos[0], Body: body})
-		if err != nil {
-			return err
-		}
-		return a.printResource(out)
-	}},
-
-	{[]string{"token-issuer", "delete"}, "deleteTokenIssuer", func(a *app, args []string) error {
-		fs := a.flags("token-issuer delete")
-		tenantFlag := fs.String("tenant", "", "tenant ID or name")
-		pos, err := a.begin(fs, args, 1)
-		if err != nil {
-			return err
-		}
-		tid, err := a.resolveTenant(*tenantFlag)
-		if err != nil {
-			return err
-		}
-		out, err := a.client.DeleteTokenIssuer(a.ctx, adminapi.DeleteTokenIssuerInput{Tenant: tid, Issuer: pos[0]})
 		if err != nil {
 			return err
 		}
@@ -357,7 +279,6 @@ var issuerCommands = []command{
 		fs := a.flags("subject-mapping create")
 		tenantFlag := fs.String("tenant", "", "tenant ID or name")
 		issuer := fs.String("issuer", "", "ID of the registration (required)")
-		platform := fs.Bool("platform", false, "the registration is a platform-level one that lists the tenant")
 		subject := fs.String("subject", "", "the subject of the token (required)")
 		account := fs.String("service-account", "", "service account the subject acts as: ID or name (required)")
 		desc := fs.String("description", "", "description")
@@ -378,12 +299,8 @@ var issuerCommands = []command{
 		if err != nil {
 			return err
 		}
-		scope := adminapi.IssuerScopeTenant
-		if *platform {
-			scope = adminapi.IssuerScopePlatform
-		}
 		out, err := a.client.CreateSubjectMapping(a.ctx, adminapi.CreateSubjectMappingInput{Tenant: tid, Body: adminapi.SubjectMappingCreate{
-			Issuer: adminapi.IssuerRef{Scope: scope, ID: *issuer}, Subject: *subject, ServiceAccountID: sa, Description: *desc}})
+			Issuer: *issuer, Subject: *subject, ServiceAccount: sa, Description: *desc}})
 		if err != nil {
 			return err
 		}
@@ -540,24 +457,6 @@ var issuerCommands = []command{
 			}
 			return toAny(out.Items), out.NextCursor, nil
 		}, itemsOf)
-	}},
-
-	{[]string{"platform-issuer", "add-tenant"}, "putPlatformIssuerTenant", func(a *app, args []string) error {
-		fs := a.flags("platform-issuer add-tenant")
-		claimValue := fs.String("claim-value", "", "the value of the tenant claim that designates the tenant (default: the tenant ID)")
-		pos, err := a.begin(fs, args, 2)
-		if err != nil {
-			return err
-		}
-		tid, err := a.resolveTenant(pos[1])
-		if err != nil {
-			return err
-		}
-		out, err := a.client.PutPlatformIssuerTenant(a.ctx, adminapi.PutPlatformIssuerTenantInput{Issuer: pos[0], Tenant: tid, Body: adminapi.PlatformIssuerTenantPut{ClaimValue: *claimValue}})
-		if err != nil {
-			return err
-		}
-		return a.printResource(out)
 	}},
 
 	{[]string{"platform-issuer", "remove-tenant"}, "deletePlatformIssuerTenant", func(a *app, args []string) error {

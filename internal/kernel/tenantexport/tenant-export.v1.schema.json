@@ -125,39 +125,6 @@
       "pattern": "^[A-Za-z0-9_.:/-]{1,64}$",
       "type": "string"
     },
-    "ClientCertificateAuthorities": {
-      "description": "PEM bundle of at most 65536 bytes with zero to eight certificate authorities. The client certificate of a certificate-bound token (RFC 8705) of this registration must chain to one of them; an empty bundle trusts none. Each block is one X.509 certificate of an authority; nothing but CERTIFICATE blocks is accepted. Returned in a canonical form.",
-      "type": "string"
-    },
-    "ClientCertificateAuthorityInfo": {
-      "additionalProperties": false,
-      "properties": {
-        "not_after": {
-          "format": "date-time",
-          "type": "string"
-        },
-        "not_before": {
-          "format": "date-time",
-          "type": "string"
-        },
-        "sha256": {
-          "description": "SHA-256 of the certificate in DER, hexadecimal.",
-          "pattern": "^[0-9a-f]{64}$",
-          "type": "string"
-        },
-        "subject": {
-          "description": "The subject of the authority",
-          "type": "string"
-        }
-      },
-      "required": [
-        "subject",
-        "sha256",
-        "not_before",
-        "not_after"
-      ],
-      "type": "object"
-    },
     "Credential": {
       "additionalProperties": false,
       "properties": {
@@ -312,34 +279,6 @@
         "currency"
       ],
       "type": "object"
-    },
-    "IssuerRef": {
-      "additionalProperties": false,
-      "properties": {
-        "id": {
-          "$ref": "#/$defs/ID"
-        },
-        "name": {
-          "$ref": "#/$defs/Name",
-          "description": "In responses only; ignored in requests."
-        },
-        "scope": {
-          "$ref": "#/$defs/IssuerScope"
-        }
-      },
-      "required": [
-        "scope",
-        "id"
-      ],
-      "type": "object"
-    },
-    "IssuerScope": {
-      "description": "tenant for a registration of the tenant, platform for a platform-level one.",
-      "enum": [
-        "tenant",
-        "platform"
-      ],
-      "type": "string"
     },
     "IssuerURL": {
       "description": "An https URL without query, fragment or user information, at most 255 bytes. Compared byte for byte with the iss claim.",
@@ -720,6 +659,22 @@
       "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$",
       "type": "string"
     },
+    "NamedRef": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ID"
+        },
+        "name": {
+          "$ref": "#/$defs/Name"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "type": "object"
+    },
     "PermissionName": {
       "maxLength": 64,
       "pattern": "^[a-z_]+:[a-z_]+$",
@@ -925,6 +880,7 @@
     },
     "SubjectMapping": {
       "additionalProperties": false,
+      "description": "A mapping of an identity of an issuer of the organization onto a service account of the tenant.",
       "properties": {
         "created_at": {
           "format": "date-time",
@@ -938,32 +894,34 @@
           "$ref": "#/$defs/ID"
         },
         "issuer": {
-          "$ref": "#/$defs/IssuerRef"
+          "$ref": "#/$defs/NamedRef"
         },
-        "service_account_id": {
-          "$ref": "#/$defs/ID"
+        "legacy": {
+          "description": "True for a mapping of v0.4 that the upgrade has not converted: it can be deleted, not created or changed.",
+          "type": "boolean"
         },
-        "service_account_name": {
-          "$ref": "#/$defs/Name"
+        "service_account": {
+          "$ref": "#/$defs/NamedRef"
         },
         "subject": {
           "maxLength": 255,
           "minLength": 1,
           "type": "string"
         },
-        "tenant_id": {
-          "$ref": "#/$defs/ID"
+        "updated_at": {
+          "format": "date-time",
+          "type": "string"
         }
       },
       "required": [
         "id",
-        "tenant_id",
         "issuer",
         "subject",
-        "service_account_id",
-        "service_account_name",
+        "service_account",
         "description",
-        "created_at"
+        "legacy",
+        "created_at",
+        "updated_at"
       ],
       "type": "object"
     },
@@ -993,6 +951,10 @@
         "opened_at": {
           "format": "date-time",
           "type": "string"
+        },
+        "organization_id": {
+          "$ref": "#/$defs/ID",
+          "description": "The organization of the tenant; read-only."
         },
         "permissions": {
           "items": {
@@ -1045,7 +1007,8 @@
     "SupportActionActorType": {
       "enum": [
         "platform",
-        "user"
+        "user",
+        "organization"
       ],
       "type": "string"
     },
@@ -1299,42 +1262,13 @@
       "pattern": "^([A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,31}){0,2})?$",
       "type": "string"
     },
-    "TokenAlgorithm": {
-      "description": "One of RS256, RS384, RS512, PS256, PS384, PS512, ES256, ES384, ES512, EdDSA.",
-      "pattern": "^(RS256|RS384|RS512|PS256|PS384|PS512|ES256|ES384|ES512|EdDSA)$",
-      "type": "string"
-    },
     "TokenIssuer": {
       "additionalProperties": false,
+      "description": "What a tenant sees of a token issuer of its organization.",
       "properties": {
-        "algorithms": {
-          "items": {
-            "$ref": "#/$defs/TokenAlgorithm"
-          },
-          "maxItems": 10,
-          "minItems": 1,
-          "type": "array",
-          "uniqueItems": true
-        },
         "audience": {
-          "description": "The value that must be among the token's aud entries. The pair of issuer and audience is unique in the installation.",
           "maxLength": 255,
           "minLength": 1,
-          "type": "string"
-        },
-        "client_certificate_authorities": {
-          "$ref": "#/$defs/ClientCertificateAuthorities"
-        },
-        "client_certificate_authority_info": {
-          "description": "The authorities of the bundle, in its order. Read-only.",
-          "items": {
-            "$ref": "#/$defs/ClientCertificateAuthorityInfo"
-          },
-          "maxItems": 8,
-          "type": "array"
-        },
-        "created_at": {
-          "format": "date-time",
           "type": "string"
         },
         "description": {
@@ -1350,11 +1284,6 @@
         "issuer": {
           "$ref": "#/$defs/IssuerURL"
         },
-        "jwks_uri": {
-          "description": "Empty for OpenID Connect discovery under the issuer; otherwise an https URL.",
-          "maxLength": 2048,
-          "type": "string"
-        },
         "name": {
           "$ref": "#/$defs/Name"
         },
@@ -1362,44 +1291,19 @@
           "description": "A token of this registration without a certificate binding (cnf.x5t#S256) is refused.",
           "type": "boolean"
         },
-        "required_claims": {
-          "additionalProperties": {
-            "maxLength": 255,
-            "minLength": 1,
-            "type": "string"
-          },
-          "description": "Claim name to the string the claim must equal, or contain when it is an array of strings.",
-          "maxProperties": 16,
-          "type": "object"
-        },
         "subject_claim": {
           "$ref": "#/$defs/ClaimName"
-        },
-        "tenant_id": {
-          "$ref": "#/$defs/ID"
-        },
-        "updated_at": {
-          "format": "date-time",
-          "type": "string"
         }
       },
       "required": [
         "id",
-        "tenant_id",
         "name",
         "description",
         "issuer",
         "audience",
-        "jwks_uri",
-        "algorithms",
         "subject_claim",
-        "required_claims",
         "enabled",
-        "require_certificate_binding",
-        "client_certificate_authorities",
-        "client_certificate_authority_info",
-        "created_at",
-        "updated_at"
+        "require_certificate_binding"
       ],
       "type": "object"
     },
