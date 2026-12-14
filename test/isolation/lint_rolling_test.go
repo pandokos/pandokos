@@ -278,7 +278,12 @@ CREATE CONSTRAINT TRIGGER old_ref_thing_fkey AFTER DELETE ON pandokos.old_thing 
 		// A function of the declared version that a migration after it replaced is still the declared version's.
 		"a function of the declared version replaced after it, dropped": `DROP FUNCTION pandokos.old_fn();`,
 		"a foreign key dropped and not replaced":                        `ALTER TABLE pandokos.old_ref DROP CONSTRAINT old_ref_thing_fkey;`,
-		"a trigger named after a foreign key that stays":                `CREATE CONSTRAINT TRIGGER old_ref_thing_fkey AFTER DELETE ON pandokos.old_thing FOR EACH ROW EXECUTE FUNCTION pandokos.old_fn();`,
+		"a foreign key replaced on the referencing table only": `ALTER TABLE pandokos.old_ref DROP CONSTRAINT old_ref_thing_fkey;
+CREATE CONSTRAINT TRIGGER old_ref_thing_fkey AFTER INSERT OR UPDATE ON pandokos.old_ref FOR EACH ROW EXECUTE FUNCTION pandokos.old_fn();`,
+		"a foreign key replaced, the delete side on another table": `ALTER TABLE pandokos.old_ref DROP CONSTRAINT old_ref_thing_fkey;
+CREATE CONSTRAINT TRIGGER old_ref_thing_fkey AFTER INSERT OR UPDATE ON pandokos.old_ref FOR EACH ROW EXECUTE FUNCTION pandokos.old_fn();
+CREATE CONSTRAINT TRIGGER old_ref_thing_fkey AFTER DELETE ON pandokos.young_thing DEFERRABLE FOR EACH ROW EXECUTE FUNCTION pandokos.old_fn();`,
+		"a trigger named after a foreign key that stays": `CREATE CONSTRAINT TRIGGER old_ref_thing_fkey AFTER DELETE ON pandokos.old_thing FOR EACH ROW EXECUTE FUNCTION pandokos.old_fn();`,
 		"a check replaced by a trigger of its name": `ALTER TABLE pandokos.old_thing DROP CONSTRAINT old_thing_kind;
 CREATE CONSTRAINT TRIGGER old_thing_kind AFTER INSERT ON pandokos.old_thing FOR EACH ROW EXECUTE FUNCTION pandokos.old_fn();`,
 	}

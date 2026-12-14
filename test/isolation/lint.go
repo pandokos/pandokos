@@ -1104,15 +1104,17 @@ func firstWords(st string) string {
 
 var (
 	reDropOneConstraint = regexp.MustCompile(`(?is)^ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(\S+)\s+DROP\s+CONSTRAINT\s+(\S+?)\s*;?$`)
+	reAfterDelete       = regexp.MustCompile(`(?is)^CREATE\s+CONSTRAINT\s+TRIGGER\s+\S+\s+AFTER\s+(?:\S+\s+OR\s+)*DELETE\b`)
 	reConstraintTrigger = regexp.MustCompile(`(?is)^CREATE\s+CONSTRAINT\s+TRIGGER\s+(\S+)\s+AFTER\s+.*?\sON\s+(\S+)`)
 )
 
 // replacedForeignKeys returns the foreign keys that the statements replace by constraint triggers, by name: a
-// statement ALTER TABLE t DROP CONSTRAINT c where an earlier migration defined c as a FOREIGN KEY of t, and a
-// statement CREATE CONSTRAINT TRIGGER c AFTER ... ON t. The triggers hold the reference instead (the drop and the
+// statement ALTER TABLE t DROP CONSTRAINT c where an earlier migration defined c as a FOREIGN KEY of t, a
+// statement CREATE CONSTRAINT TRIGGER c AFTER ... ON t, and a statement CREATE CONSTRAINT TRIGGER c AFTER DELETE
+// ... ON r, r being the table that the key referenced. The triggers hold the reference instead (the drop and the
 // triggers commit together); that they refuse no row the key accepted is for the tests of the migration to show.
 func replacedForeignKeys(stmts []string, earlier []string) map[string]bool {
-	dropped, onTable := map[string]string{}, map[string]bool{}
+	dropped, onTable, onDelete := map[string]string{}, map[string]bool{}, map[string]bool{}
 	for _, st := range stmts {
 		st = strings.Join(strings.Fields(st), " ")
 		if m := reDropOneConstraint.FindStringSubmatch(st); m != nil {
@@ -1120,6 +1122,9 @@ func replacedForeignKeys(stmts []string, earlier []string) map[string]bool {
 		}
 		if m := reConstraintTrigger.FindStringSubmatch(st); m != nil {
 			onTable[normName(m[1])+"|"+normName(m[2])] = true
+			if reAfterDelete.MatchString(st) {
+				onDelete[normName(m[1])+"|"+normName(m[2])] = true
+			}
 		}
 	}
 	out := map[string]bool{}
@@ -1128,13 +1133,15 @@ func replacedForeignKeys(stmts []string, earlier []string) map[string]bool {
 			continue
 		}
 		reKey := regexp.MustCompile(`(?is)CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:pandokos\.)?` + regexp.QuoteMeta(table) +
-			`\s*\(.*?\bCONSTRAINT\s+"?` + regexp.QuoteMeta(name) + `"?\s+FOREIGN\s+KEY\b`)
+			`\s*\(.*?\bCONSTRAINT\s+"?` + regexp.QuoteMeta(name) + `"?\s+FOREIGN\s+KEY\b[^;]*?\bREFERENCES\s+(\S+)`)
 		reAdd := regexp.MustCompile(`(?is)ALTER\s+TABLE\s+(?:ONLY\s+)?(?:pandokos\.)?` + regexp.QuoteMeta(table) +
-			`\s[^;]*?\bADD\s+CONSTRAINT\s+"?` + regexp.QuoteMeta(name) + `"?\s+FOREIGN\s+KEY\b`)
+			`\s[^;]*?\bADD\s+CONSTRAINT\s+"?` + regexp.QuoteMeta(name) + `"?\s+FOREIGN\s+KEY\b[^;]*?\bREFERENCES\s+(\S+)`)
 		for _, e := range earlier {
 			e = stripComments(e)
-			if reKey.MatchString(e) || reAdd.MatchString(e) {
-				out[name] = true
+			for _, re := range []*regexp.Regexp{reKey, reAdd} {
+				if m := re.FindStringSubmatch(e); m != nil && onDelete[name+"|"+normName(m[1])] {
+					out[name] = true
+				}
 			}
 		}
 	}

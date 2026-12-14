@@ -219,7 +219,7 @@ CREATE TRIGGER platform_service_account_sync AFTER UPDATE OF roles ON pandokos.p
 -- The owner writes the actions of this migration in the platform's log, inside its functions.
 CREATE POLICY platform_audit_event_identity_insert ON pandokos.platform_audit_event
     FOR INSERT TO pandokos_owner
-    WITH CHECK (action IN ('platform_service_account.adopt', 'platform_issuer.convert', 'identity.convert'));
+    WITH CHECK (action IN ('platform_service_account.adopt', 'platform_issuer.convert', 'identity.convert', 'auth.failure'));
 
 -- Every platform key without an account gets one of its own, with the role the key holds. Called by this
 -- migration, by the worker on every pass and at the start of the administration listener: a v0.4 instance
@@ -676,8 +676,9 @@ $$;
 REVOKE ALL ON FUNCTION pandokos.identity_lookup(uuid, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION pandokos.identity_lookup(uuid, text) TO pandokos_gateway, pandokos_admin;
 
--- A token of an organization issuer that is refused before a tenant is known is recorded in the
--- organization's log; when the identity is a tenant's, record_token_auth_failure records it in the tenant's.
+-- A token that is refused when its identity is no tenant's is recorded in the log of the issuer's organization, or
+-- in the platform's for an issuer of the platform; when the identity is a tenant's, record_token_auth_failure
+-- records it in the tenant's. An unknown issuer, or one of a deleted organization, writes nothing.
 CREATE FUNCTION pandokos.record_organization_token_failure(p_issuer_id uuid, p_reason text, p_subject text,
                                                            p_listener text, p_request_id text) RETURNS boolean
     LANGUAGE plpgsql SECURITY DEFINER
@@ -686,6 +687,7 @@ AS $$
 DECLARE
     v_settings text[] := pandokos.definer_settings_off();
     v_org      uuid;
+    v_detail   jsonb;
 BEGIN
     IF p_issuer_id IS NULL OR p_reason IS NULL OR p_reason !~ '^[a-z_]{1,40}$'
        OR p_listener IS NULL OR p_listener NOT IN ('inference', 'admin')
@@ -693,17 +695,22 @@ BEGIN
        OR p_subject IS NULL OR pg_catalog.char_length(p_subject) > 255 OR p_subject ~ '[[:cntrl:]]' THEN
         RAISE EXCEPTION 'invalid authentication failure record' USING ERRCODE = 'check_violation';
     END IF;
+    v_detail := pg_catalog.jsonb_strip_nulls(pg_catalog.jsonb_build_object(
+                    'reason', p_reason, 'listener', p_listener, 'subject', NULLIF(p_subject, '')));
     v_org := (SELECT i.organization_id FROM pandokos.organization_issuer i JOIN pandokos.organization o ON o.id = i.organization_id
                WHERE i.id = p_issuer_id AND o.state <> 'deleted');
-    IF v_org IS NULL THEN
+    IF v_org IS NOT NULL THEN
+        INSERT INTO pandokos.organization_audit_event (organization_id, actor_type, action, resource_type, resource_id,
+                                                       outcome, request_id, detail)
+        VALUES (v_org, 'anonymous', 'auth.failure', 'token_issuer', p_issuer_id::text, 'failure', p_request_id, v_detail);
+    ELSIF EXISTS (SELECT 1 FROM pandokos.platform_issuer i WHERE i.id = p_issuer_id) THEN
+        INSERT INTO pandokos.platform_audit_event (actor_type, action, resource_type, resource_id, outcome, request_id, detail)
+        VALUES ('anonymous', 'auth.failure', 'token_issuer', p_issuer_id::text, 'failure', p_request_id,
+                v_detail || pg_catalog.jsonb_build_object('issuer_scope', 'platform'));
+    ELSE
         PERFORM pandokos.definer_settings_restore(v_settings);
         RETURN false;
     END IF;
-    INSERT INTO pandokos.organization_audit_event (organization_id, actor_type, action, resource_type, resource_id,
-                                                   outcome, request_id, detail)
-    VALUES (v_org, 'anonymous', 'auth.failure', 'token_issuer', p_issuer_id::text, 'failure', p_request_id,
-            pg_catalog.jsonb_strip_nulls(pg_catalog.jsonb_build_object(
-                'reason', p_reason, 'listener', p_listener, 'subject', NULLIF(p_subject, ''))));
     PERFORM pandokos.definer_settings_restore(v_settings);
     RETURN true;
 END
@@ -818,6 +825,8 @@ BEGIN
     IF EXISTS (SELECT 1 FROM pg_catalog.jsonb_array_elements(v_rows) e GROUP BY e ->> 'subject' HAVING pg_catalog.count(*) > 1) THEN
         RETURN 'identity_in_several_tenants';
     END IF;
+    -- Callers must not rely on deferred constraints across this call: the pair acts on every deferrable constraint
+    -- of the transaction and leaves it in immediate mode (the kernel cannot name the module's constraint).
     SET CONSTRAINTS ALL DEFERRED;
     DELETE FROM pandokos.platform_issuer x WHERE x.id = p_issuer;
     INSERT INTO pandokos.organization_issuer (organization_id, id, name, description, issuer, audience, jwks_uri, algorithms,
@@ -1234,6 +1243,8 @@ BEGIN
         IF v_done THEN
             -- An issuer of v0.4 goes once it and each of its mappings are mirrored; the others stay legacy. What
             -- refers to a mapping is checked once its identity is no longer a mirror, at the end.
+            -- Callers must not rely on deferred constraints across this call: the pair acts on every deferrable
+            -- constraint of the transaction and leaves it in immediate mode (the kernel cannot name the module's constraint).
             SET CONSTRAINTS ALL DEFERRED;
             DELETE FROM pandokos.trusted_issuer x
              WHERE x.tenant_id = t.tenant_id

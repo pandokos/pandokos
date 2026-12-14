@@ -710,6 +710,8 @@ BEGIN
     IF EXISTS (SELECT 1 FROM pg_catalog.jsonb_array_elements(v_rows) e GROUP BY e ->> 'subject' HAVING pg_catalog.count(*) > 1) THEN
         RETURN 'identity_in_several_tenants';
     END IF;
+    -- Callers must not rely on deferred constraints across this call: the pair acts on every deferrable constraint
+    -- of the transaction and leaves it in immediate mode (the kernel cannot name the module's constraint).
     SET CONSTRAINTS ALL DEFERRED;
     DELETE FROM pandokos.platform_issuer x WHERE x.id = p_issuer;
     INSERT INTO pandokos.organization_issuer (organization_id, id, name, description, issuer, audience, jwks_uri, algorithms,
@@ -1126,6 +1128,8 @@ BEGIN
         IF v_done THEN
             -- An issuer of v0.4 goes once it and each of its mappings are mirrored; the others stay legacy. What
             -- refers to a mapping is checked once its identity is no longer a mirror, at the end.
+            -- Callers must not rely on deferred constraints across this call: the pair acts on every deferrable
+            -- constraint of the transaction and leaves it in immediate mode (the kernel cannot name the module's constraint).
             SET CONSTRAINTS ALL DEFERRED;
             DELETE FROM pandokos.trusted_issuer x
              WHERE x.tenant_id = t.tenant_id

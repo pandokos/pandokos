@@ -2,6 +2,7 @@ package isolation
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -101,5 +102,55 @@ func TestLimitRulesNameIdentities(t *testing.T) {
 	}
 	if _, err := execIn(t, ad, sessA, `DELETE FROM pandokos.identity_mapping WHERE id = $1::uuid`, identity); err != nil {
 		t.Errorf("the identity without its rule: %v", err)
+	}
+}
+
+// deferrableConstraints are the constraints of the schema that can be deferred, with their tables. The two kernel
+// functions that move rows between identity tables, platform_issuer_move and identity_convert (migration 0022), run
+// SET CONSTRAINTS ALL DEFERRED ... ALL IMMEDIATE: the pair acts on every deferrable constraint of the transaction
+// and leaves it in immediate mode, the kernel being unable to name the module's own. The three INITIALLY DEFERRED
+// ones below sit on tables that those functions do not write, and the delete side of limit_rule_subject_mapping_fkey
+// is the one the pair is meant for. Another deferrable constraint fails the test: revisit the two functions.
+var deferrableConstraints = []string{
+	"limit_rule_subject_mapping_fkey on pandokos.identity_mapping",
+	"limit_rule_subject_mapping_fkey on pandokos.subject_mapping",
+	"tenant_price_rate_shape on pandokos.tenant_price_rate",
+	"tenant_price_version_shape on pandokos.tenant_price_version",
+	"virtual_key_revoke_guard on pandokos.virtual_key",
+}
+
+// TestDeferrableConstraintsAreKnown asserts that the deferrable constraints and constraint triggers of the schema
+// are exactly deferrableConstraints.
+func TestDeferrableConstraintsAreKnown(t *testing.T) {
+	t.Parallel()
+	d := dbtest.NewMigrated(t)
+	rows, err := d.Super(t).Query(ctx(t), `
+SELECT c.conname || ' on ' || c.conrelid::regclass::text
+  FROM pg_catalog.pg_constraint c JOIN pg_catalog.pg_namespace n ON n.oid = c.connamespace
+ WHERE n.nspname = 'pandokos' AND c.condeferrable
+UNION
+SELECT g.tgname || ' on ' || g.tgrelid::regclass::text
+  FROM pg_catalog.pg_trigger g JOIN pg_catalog.pg_class r ON r.oid = g.tgrelid JOIN pg_catalog.pg_namespace n ON n.oid = r.relnamespace
+ WHERE n.nspname = 'pandokos' AND g.tgdeferrable AND NOT g.tgisinternal
+ ORDER BY 1`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var got []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, name)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got, deferrableConstraints) {
+		t.Errorf("deferrable constraints %v, want %v: platform_issuer_move and identity_convert (migration 0022) use "+
+			"SET CONSTRAINTS ALL DEFERRED and ALL IMMEDIATE, which act on every deferrable constraint: revisit them",
+			got, deferrableConstraints)
 	}
 }

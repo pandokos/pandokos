@@ -4,6 +4,8 @@
 -- mapping it converts. The foreign key on subject_mapping gives way to constraint triggers of its name, which
 -- accept either table (sprint 13.2, section 13). During the roll-out v0.4 keeps the behaviour of the key: a
 -- mapping named by a rule is not deleted until the identity that carries its identifier is converted.
+-- The triggers assume READ COMMITTED writers: under REPEATABLE READ the EXISTS of the delete side uses the
+-- transaction snapshot, unlike the cross-check of a real key.
 
 -- Whether the tenant holds the identity in each table: a mapping of v0.4, an identity of an organization issuer
 -- that is no longer a mirror. A row found is locked as the key would lock it.
