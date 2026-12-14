@@ -47,6 +47,7 @@ type API struct {
 	// KeyProvider and Sealer are what the handler seals credentials with: a local provider on a
 	// key of the database (dbtest.Database.KEKFile), the version that migration activated.
 	KeyProvider vault.KeyProvider
+	Keyring     *vault.Keyring // on KeyProvider and the admin pool
 	Sealer      *vault.Sealer
 
 	// People are the services of sprint 4.2 behind the handler of an API made by NewPeople.
@@ -61,9 +62,12 @@ type API struct {
 	platformKey string
 	mu          sync.Mutex
 	secrets     []string
-	owners      map[string]string // tenant ID -> key of its first administrator (the owner), made by Tenant
+	owners      map[string]string        // tenant ID -> key of its first administrator (the owner), made by Tenant
+	tenantOrgs  map[string]*Organization // tenant ID -> the organization that made it
 	super       *pgx.Conn
 	root        testing.TB
+	orgMu       sync.Mutex
+	tenantsOrg  *Organization // the organization of the tenants made by Tenant
 }
 
 // Response is a raw response.
@@ -108,24 +112,27 @@ func NewWithServer(tb testing.TB, d *dbtest.Database, configure func(*http.Serve
 		}
 	})
 	auth, err := authn.New(authn.Options{
-		DB: a.Admin, Logger: logger, Kinds: []authn.Kind{authn.KindTenant, authn.KindPlatform},
+		DB: a.Admin, Logger: logger, Kinds: []authn.Kind{authn.KindTenant, authn.KindPlatform, authn.KindOrganization},
 	})
 	if err != nil {
 		tb.Fatal(err)
 	}
 	a.KeyProvider = vaulttest.ProviderFor(tb, d)
+	if a.Keyring, err = vault.NewKeyring(vault.KeyringOptions{Provider: a.KeyProvider, DB: a.Admin}); err != nil {
+		tb.Fatal(err)
+	}
 	domain, err := vault.NewDomain("llm-gateway", "provider-credentials")
 	if err != nil {
 		tb.Fatal(err)
 	}
-	if a.Sealer, err = vault.NewSealer(a.KeyProvider, domain); err != nil {
+	if a.Sealer, err = vault.NewSealer(a.Keyring, domain); err != nil {
 		tb.Fatal(err)
 	}
 	kernelDomain, err := vault.NewDomain("kernel", "webhook-secret")
 	if err != nil {
 		tb.Fatal(err)
 	}
-	kernelSealer, err := vault.NewSealer(a.KeyProvider, kernelDomain)
+	kernelSealer, err := vault.NewSealer(a.Keyring, kernelDomain)
 	if err != nil {
 		tb.Fatal(err)
 	}
@@ -140,7 +147,7 @@ func NewWithServer(tb testing.TB, d *dbtest.Database, configure func(*http.Serve
 		base: admin.BaseOptions{Logger: logger, DB: a.Admin, Zones: gwadmin.Zones(zones), PriceDetailRead: perm.PriceListRead},
 		gw:   gwadmin.Options{Sealer: a.Sealer, Snapshot: genaiprices.Snapshot(), Zones: zones, Ledger: limits.NewLedger(a.Admin)},
 	}
-	o := admin.Options{Authenticator: auth, Sealer: kernelSealer}
+	o := admin.Options{Authenticator: auth, Sealer: kernelSealer, Keyring: a.Keyring}
 	o.Events.Types = outbox.Types(events.Types())
 	// The defaults of the installation (sprint 4.3): support actions on, one hour by default; a test
 	// of the switch changes them in its mutate function.
@@ -229,24 +236,33 @@ func (a *API) Client(key string) *adminapi.Client {
 	return &adminapi.Client{BaseURL: a.URL, HTTP: a.srv.Client(), Key: func() string { return key }}
 }
 
-// Tenant creates a tenant through the API with the platform key and returns it with the key of
-// its first administrator.
+// Tenant creates a tenant through the API and returns it with the key of its first administrator. The platform
+// creates no tenant (sprint 13.1): the tenant is made by the administrator of an organization that the API makes
+// for its tenants on the first call (a maximum that the tests do not reach), and read back with the platform key.
 func (a *API) Tenant(tb testing.TB, name string) (t adminapi.Tenant, adminKey string) {
 	tb.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	out, err := a.Client(a.platformKey).CreateTenant(ctx, adminapi.CreateTenantInput{Body: adminapi.TenantCreate{Name: name}})
+	id, key := a.tenantsOrganization(tb).Tenant(tb, name)
+	got, err := a.Client(a.platformKey).GetTenant(ctx, adminapi.GetTenantInput{Tenant: id})
 	if err != nil {
-		tb.Fatalf("create tenant %s: %v", name, err)
+		tb.Fatalf("read tenant %s: %v", name, err)
 	}
-	a.track(out.AdminKey.Secret)
-	a.mu.Lock()
-	if a.owners == nil {
-		a.owners = map[string]string{}
+	return *got, key
+}
+
+// TenantsOrganization is the organization of the tenants that Tenant creates.
+func (a *API) TenantsOrganization(tb testing.TB) *Organization { return a.tenantsOrganization(tb) }
+
+// tenantsOrganization is the organization of the tenants that Tenant creates.
+func (a *API) tenantsOrganization(tb testing.TB) *Organization {
+	tb.Helper()
+	a.orgMu.Lock()
+	defer a.orgMu.Unlock()
+	if a.tenantsOrg == nil {
+		a.tenantsOrg = a.Organization(tb, UniqueName("tenants"), 100000)
 	}
-	a.owners[out.Tenant.ID] = out.AdminKey.Secret
-	a.mu.Unlock()
-	return out.Tenant, out.AdminKey.Secret
+	return a.tenantsOrg
 }
 
 // Credential registers a provider credential for the tenant through the API, with the key of

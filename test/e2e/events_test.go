@@ -396,7 +396,7 @@ func TestEventsAndDeletion(t *testing.T) {
 	boot := p.bootstrap(t)
 	a := newLifeTenant(t, p, boot, "events-doomed", "workload")
 	b := newLifeTenant(t, p, boot, "events-bystander", "workload-b")
-	p.mustCLI(t, boot, "tenant", "update", "--external-reference", "cust-9", a.id)
+	p.updateTenant(t, a.id, "--external-reference", "cust-9")
 	recv := newFaultReceiver(t, "/hook")
 	recv.setMode("refuse")
 	destID, secretText := newDestination(t, p, a.adminFile, a.id, "billing", recv.url("/hook"))
@@ -437,7 +437,7 @@ func TestEventsAndDeletion(t *testing.T) {
 	// The sealed secret does not open: the data key that sealed it is gone with the tenant.
 	worker := d.Open(t, store.RoleWorker)
 	err := worker.WithTenant(context.Background(), a.tenantID(t), func(c context.Context, tx store.Tx) error {
-		_, err := vault.OpenNamed(c, tx, vaulttest.ProviderFor(t, d), a.tenantID(t), vault.KindWebhookSecret, destID, version, sealed)
+		_, err := vault.OpenNamed(c, tx, vault.InstallationKeyring(vaulttest.ProviderFor(t, d)), a.tenantID(t), vault.KindWebhookSecret, destID, version, sealed)
 		return err
 	})
 	if err == nil {

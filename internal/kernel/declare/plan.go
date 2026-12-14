@@ -74,7 +74,7 @@ func (d *Declarer) Diff(ctx context.Context, c *adminapi.Client, target Target, 
 		p.opts = opts[0]
 	}
 	kind := target.kind()
-	st := &State{Doc: doc, target: target.Tenant}
+	st := &State{Doc: doc, target: target.Tenant, org: target.Organization}
 	secs := d.of(kind)
 	for _, s := range secs {
 		if s.Read != nil {

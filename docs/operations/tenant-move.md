@@ -249,6 +249,22 @@ Rows are copied with their identifiers and times: the audit chain, which names t
 installation, still verifies from the same anchor. A dependency with the same name and another identifier is a
 conflict that stops the import: the cells of a pair must share the catalogue's identifiers.
 
+### Organizations
+
+A tenant belongs to an organization, and the organization key wraps its data key. The move carries that so far as
+needed until sprint 13.4 moves whole organizations ([ADR 0090](../adr/0090-a-key-encryption-key-per-organization.md)):
+
+- `export` adds the rows of the key of the tenant's organization (`organization_kek`, wrapped: useless without the
+  source's key-encryption key) to the archive, whose manifest is then version 2. An archive of v0.4 stays version 1.
+- `rewrap` opens each data key through them and writes it again in the v0.4 form under the destination's key; the
+  preflight refuses a data key in the organization form and names `tenant-move rewrap`. `import` refuses such a data key.
+- The destination has no organization for the tenant: it **adopts** it into one of its own, and its worker wraps the
+  data key under that organization's key once the upgrade is complete there. The organization of the source is not
+  moved; the tenant keeps no link to it.
+- `release` deletes the tenant's row and, with it, the link to its organization on the source (the one case where a link
+  is removed). The organization stays behind, usually with no tenant left and `max_tenants` unchanged; the platform
+  deletes it with `organization delete` when it is no longer wanted.
+
 ## 7. What the move means for the tenant
 
 - **Identifiers.** The tenant, its service accounts, keys (the public ID and the hash of the secret: the same key

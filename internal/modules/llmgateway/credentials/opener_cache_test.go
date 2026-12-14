@@ -179,7 +179,7 @@ func newUWorld(t *testing.T) *uworld {
 	}
 	w := &uworld{t: t, prov: prov, src: newFakeSource(), clk: &testClock{t: time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC)},
 		logs: &bytes.Buffer{}, deks: map[tenant.ID][]byte{}}
-	w.o, err = newOpener(OpenerOptions{Provider: prov, Logger: telemetry.NewLogger(w.logs, "debug"), Now: w.clk.now,
+	w.o, err = newOpener(OpenerOptions{Keyring: vault.InstallationKeyring(prov), Logger: telemetry.NewLogger(w.logs, "debug"), Now: w.clk.now,
 		CredentialTTL: ttlCredential, DataKeyTTL: ttlDataKey}, w.src, w.src)
 	if err != nil {
 		t.Fatalf("newOpener: %v", err)
@@ -891,7 +891,7 @@ func TestOpenerCache(t *testing.T) {
 		key, _ := vault.GenerateLocalKey()
 		prov, _ := vault.NewLocalProvider(key)
 		logger := telemetry.NewLogger(&bytes.Buffer{}, "debug")
-		good := OpenerOptions{Provider: prov, Logger: logger, CredentialTTL: 30 * time.Second, DataKeyTTL: 5 * time.Minute}
+		good := OpenerOptions{Keyring: vault.InstallationKeyring(prov), Logger: logger, CredentialTTL: 30 * time.Second, DataKeyTTL: 5 * time.Minute}
 		fs := newFakeSource()
 		if _, err := newOpener(good, fs, fs); err != nil {
 			t.Fatalf("the good options: %v", err)
@@ -925,7 +925,7 @@ func TestOpenerCache(t *testing.T) {
 			}
 		}
 		o := good
-		o.Provider = nil
+		o.Keyring = nil
 		if _, err := newOpener(o, fs, fs); err == nil {
 			t.Error("a nil provider was accepted")
 		}
@@ -942,7 +942,7 @@ func TestOpenerCache(t *testing.T) {
 		w := newUWorld(t)
 		w.addTenant(a)
 		w.addCredential(a, cuid(1), "openai", "main", "active", "plain-default-0001", true)
-		real, err := newOpener(OpenerOptions{Provider: w.prov, Logger: logger, CredentialTTL: time.Second, DataKeyTTL: time.Minute}, w.src, w.src)
+		real, err := newOpener(OpenerOptions{Keyring: vault.InstallationKeyring(w.prov), Logger: logger, CredentialTTL: time.Second, DataKeyTTL: time.Minute}, w.src, w.src)
 		if err != nil {
 			t.Fatal(err)
 		}

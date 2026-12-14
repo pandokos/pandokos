@@ -441,7 +441,7 @@ func TestDestroyedDataKeyErasesEveryDomain(t *testing.T) {
 	}
 	var values []kept
 	for i, dom := range domains {
-		sealer, err := vault.NewSealer(prov, dom)
+		sealer, err := vault.NewSealer(vault.InstallationKeyring(prov), dom)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -469,7 +469,7 @@ func TestDestroyedDataKeyErasesEveryDomain(t *testing.T) {
 	}
 	newUnsealer := func(dom vault.Domain) *vault.Unsealer {
 		t.Helper()
-		u, err := vault.NewUnsealer(vault.UnsealerOptions{DB: gw, Provider: prov, Logger: slog.New(slog.DiscardHandler), DataKeyTTL: time.Minute, Domain: dom})
+		u, err := vault.NewUnsealer(vault.UnsealerOptions{DB: gw, Keyring: vault.InstallationKeyring(prov), Logger: slog.New(slog.DiscardHandler), DataKeyTTL: time.Minute, Domain: dom})
 		if err != nil {
 			t.Fatal(err)
 		}

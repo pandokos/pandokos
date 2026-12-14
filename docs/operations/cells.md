@@ -37,7 +37,7 @@ places, the first being the guarantee and the other three making the refusal an 
 | `store` | The type every tenant transaction goes through, below every caller: the request pipeline, the administration listener and every job of the worker | Nothing the caller can name: the code that asked gets an error it does not expect (a `500`, a failed step of a job, an error line) |
 | `authn` | Authentication, after any mechanism (a key or a token) has produced a principal of a tenant | At the inference listener `401`, in the family's `unauthenticated` error, exactly as for a key that does not exist. At the administration listener `unauthenticated`. The reason, `tenant_not_pinned`, is in the logs and the metrics, never in the answer, and nothing is written in the other tenant's audit log |
 | `admin` | The administration server, for every tenant-scoped route whose path names another tenant, for every principal | `404`, as for a tenant that does not exist |
-| `create` | `createTenant` | `409` with the problem code `cell_pinned`, before anything is created |
+| `create` | `createOrganization`, `createOrganizationTenant` | `409` with the problem code `cell_pinned`, before anything is created |
 
 Platform principals, platform-scope routes and the lookup of a key are not tenants and pass: a platform
 administrator of a silo lists the silo's one tenant and nothing else. A token of a platform-level issuer that
@@ -74,15 +74,19 @@ The metric and the lines are in the [metrics](../reference/metrics.md) and [log]
 ## 4. How a silo gets its tenant
 
 No route creates a tenant with an ID the caller chooses (IDs are the database's), and a pinned cell refuses
-`createTenant` altogether. A silo's tenant arrives in one of two ways.
+`createOrganization` and `createOrganizationTenant` altogether. A silo's tenant arrives in one of two ways.
 
 1. **A move.** The tenant is moved in from the pool (or from another silo) with
    [`pandokos tenant-move`](tenant-move.md), which keeps its ID, its keys and its history. This is the way for a
    tenant that exists. The silo is started with the pin set from the beginning: it is empty and accepts only that
    tenant.
-2. **A tenant created in the silo.** Start the cell **without** the pin, create the tenant, set
+2. **A tenant created in the silo.** Start the cell **without** the pin, create the organization (`pandokos organization create`) and then the tenant in it, set
    `tenancy.pinned_tenant` to the ID that the creation returned and restart the cell. Nothing but that tenant may
    be created in between: the next start counts.
+
+A cell pinned to a tenant reaches only that tenant's organization (`cell_pinned` for any other) and creates no
+organization; the tenant of a silo has an organization of its own in that cell's database, created by adoption when the
+tenant is moved in. Pinning a cell to an organization comes with sprint 13.4.
 
 The silo needs its own database (the one other tenants' rows are not in), its own counter store or key prefix
 (`limits.store.valkey.key_prefix`), and its own key-encryption key, because a key-encryption key that wrapped the
@@ -115,7 +119,7 @@ identical API in every tier; the rest is an edge the platform operates.
    `401`. Nothing tells the caller which cell would have accepted it.
 
 Because the API is the same in every tier, a tenant moved to a silo changes host and nothing else: the SDKs, the
-key and the code are the same. The one difference the pin makes is `createTenant` (`409`, `cell_pinned`) and the
+key and the code are the same. The one difference the pin makes is the creation of organizations and tenants (`409`, `cell_pinned`) and the
 routes of tenants the cell does not hold (`404`).
 
 ### The reference

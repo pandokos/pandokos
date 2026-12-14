@@ -85,6 +85,7 @@ func ok(t testing.TB, r *apitest.Response, status int, into any) {
 type world struct {
 	api       *apitest.API
 	tenant    adminapi.Tenant
+	org       *apitest.Organization // the organization of the tenant
 	adminKey  string
 	sa        adminapi.ServiceAccount
 	key       adminapi.VirtualKeyCreated
@@ -122,6 +123,7 @@ func (w *world) fill(t *testing.T, name string) {
 	t.Helper()
 	w.platform = w.api.PlatformKey()
 	w.tenant, w.adminKey = w.api.Tenant(t, name)
+	w.org = w.api.TenantsOrganization(t)
 	c := w.api.Client(w.adminKey)
 	sa, err := c.CreateServiceAccount(ctx(t), adminapi.CreateServiceAccountInput{Tenant: w.tenant.ID, Body: adminapi.ServiceAccountCreate{Name: "worker", Roles: []string{"inference"}}})
 	if err != nil {
@@ -167,7 +169,7 @@ func (w *world) fill(t *testing.T, name string) {
 }
 
 func (w *world) params() apitest.Params {
-	return apitest.Params{Tenant: w.tenant.ID, ServiceAccount: w.sa.ID, VirtualKey: w.key.Key.ID, PlatformKey: w.platformK.Key.ID, Credential: w.cred.ID,
+	return apitest.Params{Tenant: w.tenant.ID, Organization: w.org.ID, ServiceAccount: w.sa.ID, VirtualKey: w.key.Key.ID, PlatformKey: w.platformK.Key.ID, Credential: w.cred.ID,
 		Provider: w.cat.Provider.Name, Endpoint: w.cat.Endpoint.Name, Model: w.cat.All.ID, PriceVersion: w.pv.ID, PriceImport: w.imp,
 		TokenIssuer: w.tokenIssuer, SubjectMapping: w.mapping, PlatformIssuer: w.platformIssuer,
 		LimitRule: w.limitRule, PlatformLimit: w.platformLimit, TenantPrice: w.tenantPrice, Destination: w.destination}
@@ -578,9 +580,12 @@ func TestProblems(t *testing.T) {
 	}
 	failing := remote(func(context.Context, string) ([]byte, error) { return nil, &catalog.FetchError{Class: "status"} })
 	garbled := remote(func(context.Context, string) ([]byte, error) { return []byte(`{"not": "a dataset"}`), nil })
+	w.api.Organization(t, "problems", 1) // the name that the conflict row takes again
 	rows := []row{
 		{adminapi.ProblemCodeInvalidRequest, 400, "Invalid request", "The request does not match the API description.",
-			func() *apitest.Response { return w.api.Do(t, "POST", "/v1/tenants", w.platform, map[string]any{}, nil) }},
+			func() *apitest.Response {
+				return w.api.Do(t, "POST", "/v1/organizations", w.platform, map[string]any{}, nil)
+			}},
 		{adminapi.ProblemCodeUnauthenticated, 401, "Unauthenticated", "Missing or invalid credential.",
 			func() *apitest.Response { return w.api.Do(t, "GET", "/v1/me", "", nil, nil) }},
 		{adminapi.ProblemCodeForbidden, 403, "Forbidden", "The credential does not allow this operation.",
@@ -593,7 +598,7 @@ func TestProblems(t *testing.T) {
 			func() *apitest.Response { return w.api.Do(t, "GET", "/v1/nope", w.platform, nil, nil) }},
 		{adminapi.ProblemCodeConflict, 409, "Conflict", "The name is already in use.",
 			func() *apitest.Response {
-				return w.api.Do(t, "POST", "/v1/tenants", w.platform, map[string]any{"name": "problems"}, nil)
+				return w.api.Do(t, "POST", "/v1/organizations", w.platform, map[string]any{"name": "problems", "max_tenants": 1}, nil)
 			}},
 		{adminapi.ProblemCodeInvalidState, 409, "Invalid state", "The resource is in a state that does not allow this operation.",
 			func() *apitest.Response {
@@ -601,11 +606,11 @@ func TestProblems(t *testing.T) {
 			}},
 		{adminapi.ProblemCodeRequestTooLarge, 413, "Request too large", "The request body exceeds 1048576 bytes.",
 			func() *apitest.Response {
-				return w.api.Do(t, "POST", "/v1/tenants", w.platform, `{"name":"x","display_name":"`+strings.Repeat("y", 1<<20)+`"}`, nil)
+				return w.api.Do(t, "POST", "/v1/organizations", w.platform, `{"name":"x","max_tenants":1,"display_name":"`+strings.Repeat("y", 1<<20)+`"}`, nil)
 			}},
 		{adminapi.ProblemCodeUnsupportedMediaType, 415, "Unsupported media type", "The request body must be application/json.",
 			func() *apitest.Response {
-				return w.api.Do(t, "POST", "/v1/tenants", w.platform, `{"name":"x"}`, http.Header{"Content-Type": {"text/plain"}})
+				return w.api.Do(t, "POST", "/v1/organizations", w.platform, `{"name":"x","max_tenants":1}`, http.Header{"Content-Type": {"text/plain"}})
 			}},
 	}
 	rows = append(rows,
@@ -629,7 +634,7 @@ func TestProblems(t *testing.T) {
 	}
 	// invalid_request names the member and the rule, and never repeats the value.
 	const canary = "Canary-Value-4711"
-	resp := w.api.Do(t, "POST", "/v1/tenants", w.platform, map[string]any{"name": canary}, nil)
+	resp := w.api.Do(t, "POST", "/v1/organizations", w.platform, map[string]any{"name": canary, "max_tenants": 1}, nil)
 	p := expect(t, resp, 400, adminapi.ProblemCodeInvalidRequest)
 	if len(p.Errors) != 1 || p.Errors[0].Field != "name" || !strings.Contains(p.Errors[0].Message, "^[a-z0-9]") || strings.Contains(string(resp.Body), canary) {
 		t.Errorf("errors: %+v", p.Errors)

@@ -44,8 +44,17 @@ func (s *server) GetMe(ctx context.Context, _ adminapi.GetMeInput) (*adminapi.Me
 		PrincipalType: adminapi.PrincipalType(p.Kind), ID: p.ID, Name: p.Name, KeyID: p.KeyID, Bootstrap: p.Bootstrap,
 		Roles: NonNil(append([]string(nil), p.Roles...)), Permissions: NonNil(p.Effective()),
 	}
-	if p.Kind == authz.KindServiceAccount {
+	if p.Kind == authz.KindServiceAccount && !p.TenantID.IsZero() { // the principal of an organization key has no tenant
 		m.Tenant = &adminapi.TenantRef{ID: p.TenantID.String(), Name: p.TenantName, State: adminapi.TenantState(p.TenantState)}
+		// In the tenant's own session the tenant reads the organization it belongs to (ORG-21, first half).
+		err := s.db.WithTenant(ctx, p.TenantID, func(ctx context.Context, tx store.Tx) error {
+			var err error
+			m.Tenant.OrganizationID, err = queries.New(tx).OrganizationOfTenant(ctx, p.TenantID.String())
+			return err
+		})
+		if err != nil && !IsNoRowsErr(err) { // no row: the tenant is not adopted yet
+			return nil, err
+		}
 	}
 	if p.Kind != authz.KindServiceAccount && p.TenantID.IsZero() {
 		actions, err := s.openSupportActions(ctx, p)

@@ -7,6 +7,8 @@ import (
 
 	"github.com/pandokos/pandokos/internal/buildinfo"
 	"github.com/pandokos/pandokos/internal/kernel/lifecycle"
+	"github.com/pandokos/pandokos/internal/kernel/organization"
+	"github.com/pandokos/pandokos/internal/kernel/orgjob"
 	"github.com/pandokos/pandokos/internal/kernel/outbox"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/catalog"
@@ -19,15 +21,17 @@ import (
 // workerParts are the components of the worker role: the jobs that keep the installation's rows in order. A
 // worker has no listener. Everything here uses the worker role's database pool.
 type workerParts struct {
-	partitioner  *ledger.Partitioner
-	rollup       *reports.Rollup
-	rewrapper    *vault.Rewrapper
-	deleter      *lifecycle.Deleter
-	retention    *reports.Retention
-	eventRelay   *outbox.Relay
-	eventJanitor *outbox.Janitor
-	refresher    *catalog.Refresher // nil while pricing.refresh.enabled is false
-	loadServer   *limits.LoadServer // nil with limits.store.kind memory
+	partitioner   *ledger.Partitioner
+	rollup        *reports.Rollup
+	rewrapper     *vault.Rewrapper
+	organizations *orgjob.Job
+	deleter       *lifecycle.Deleter
+	retention     *reports.Retention
+	eventRelay    *outbox.Relay
+	eventJanitor  *outbox.Janitor
+	refresher     *catalog.Refresher // nil while pricing.refresh.enabled is false
+	loadServer    *limits.LoadServer // nil with limits.store.kind memory
+	relayKeys     *vault.Keyring     // the relay's keyring when it is not p.keys (the key service is Transit)
 }
 
 // setupWorker builds the worker's components. It runs after the counter store, which the reconciler reads.
@@ -52,20 +56,24 @@ func (p *process) setupWorker() error {
 	}
 	w.partitioner = &ledger.Partitioner{DB: db, Logger: logger}
 	w.rollup = &reports.Rollup{DB: db, Interval: time.Duration(cfg.Reports.RollupInterval), Logger: logger}
-	w.rewrapper = &vault.Rewrapper{DB: db, Provider: p.kp, Logger: logger}
+	w.rewrapper = &vault.Rewrapper{DB: db, Keyring: p.keys, Logger: logger}
+	w.organizations = &orgjob.Job{DB: db, AuditMonths: cfg.Retention.AuditMonths, Logger: logger, Invalidate: p.invalidateOrganization}
 	w.deleter = &lifecycle.Deleter{DB: db, Interval: time.Duration(cfg.TenantDeletion.Interval), Logger: logger, Erasers: erasers(p.modules)}
 	w.retention = &reports.Retention{DB: db, UsageMonths: cfg.Retention.UsageMonths, AuditMonths: cfg.Retention.AuditMonths, Logger: logger}
-	relayProvider := p.kp
+	relayKeys := p.keys
 	if p.tp != nil {
 		// The relay opens the same secrets again and again: through a cache of unwrapped keys.
 		cache, err := vault.NewUnwrapCache(p.kp, time.Duration(cfg.Cache.DataKeyTTL), nil)
 		if err != nil {
 			return err
 		}
-		relayProvider = cache
+		if relayKeys, err = vault.NewKeyring(vault.KeyringOptions{Provider: cache, DB: db, TTL: time.Duration(cfg.Cache.DataKeyTTL), Logger: logger, OnUpgradeComplete: p.onUpgradeComplete}); err != nil {
+			return err
+		}
+		w.relayKeys = relayKeys
 	}
 	w.eventRelay = &outbox.Relay{
-		DB: db, Provider: relayProvider, Source: cfg.Events.Source,
+		DB: db, Keyring: relayKeys, Source: cfg.Events.Source,
 		Deliverer: &outbox.Deliverer{
 			Transport: p.guard.Transport, PrivateHosts: cfg.Events.Webhook.PrivateHosts,
 			Timeout: time.Duration(cfg.Events.Delivery.Timeout), UserAgent: "pandokos/" + buildinfo.Version,
@@ -124,6 +132,7 @@ func (p *process) startWorker() {
 	p.run(jobWorker, "Usage rollup", w.rollup.Run)
 	p.run(jobWorker, "Retention", w.retention.Run)
 	p.run(jobWorker, "Re-wrap", w.rewrapper.Run)
+	p.run(jobWorker, "Organizations", w.organizations.Run)
 	logger.Info("event relay ready", "interval", time.Duration(cfg.Events.Relay.Interval).String(), "workers", cfg.Events.Relay.Workers,
 		"batch_size", cfg.Events.Relay.BatchSize, "max_attempts", cfg.Events.Delivery.MaxAttempts, "retention", time.Duration(cfg.Events.Retention).String())
 	p.run(jobWorker, "Event relay", w.eventRelay.Run)
@@ -136,5 +145,16 @@ func (p *process) startWorker() {
 	}
 	if w.refresher != nil {
 		p.run(jobWorker, "Price refresh", w.refresher.Run)
+	}
+}
+
+// invalidateOrganization makes the keyrings of this process forget the keys of an organization: the keyring of
+// the seals and the one of the event relay. A process that runs neither the gateway nor the worker role has no
+// listener to call it: it relies on the lifetime of its cache (cache.data_key_ttl) and on the check of the retired
+// row, which no cached key survives.
+func (p *process) invalidateOrganization(org organization.ID) {
+	p.keys.Invalidate(org)
+	if p.wk != nil && p.wk.relayKeys != nil {
+		p.wk.relayKeys.Invalidate(org)
 	}
 }

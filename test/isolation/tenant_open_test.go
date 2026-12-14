@@ -288,6 +288,28 @@ var definerCalls = map[string]definerCall{
 	// Sprint 8.3: the count of other tenants a pinned cell asks for reads the tenant table under the erasure
 	// setting it sets itself and returns a number.
 	"cell_other_tenants": {sql: `SELECT pandokos.cell_other_tenants($1::uuid), $2::uuid, $3, $4`},
+	// Sprint 13.1: the functions of organizations. Called in the session of a closed tenant, none has the scope it
+	// needs, so each refuses and writes nothing; the two without a scope (the key lookup and the record of a
+	// failure) answer for a key ID that does not exist.
+	"tenant_organization_kek":              {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.tenant_organization_kek(NULL::integer) r`},
+	"organization_adopt_tenants":           {sql: `SELECT pandokos.organization_adopt_tenants(), $1::uuid, $2::uuid, $3, $4`},
+	"organization_kek_hold":                {sql: `SELECT pandokos.organization_kek_hold($1::uuid, 1, $3), $2::uuid, $4`},
+	"organization_kek_open":                {sql: `SELECT pandokos.organization_kek_open('0192f0f0-5555-7000-8000-000000000005'::uuid), $1::uuid, $2::uuid, $3, $4`},
+	"organization_kek_stale":               {sql: `SELECT pandokos.organization_kek_stale('0192f0f0-5555-7000-8000-000000000005'::uuid, 1, 'x'), $1::uuid, $2::uuid, $3, $4`},
+	"organization_kek_usage":               {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.organization_kek_usage('0192f0f0-5555-7000-8000-000000000005'::uuid) r`},
+	"organization_kek_retire":              {sql: `SELECT pandokos.organization_kek_retire('0192f0f0-5555-7000-8000-000000000005'::uuid), $1::uuid, $2::uuid, $3, $4`},
+	"organization_key_lookup":              {sql: `SELECT pandokos.organization_key_lookup('oabcdefghijklmnop'), $1::uuid, $2::uuid, $3, $4`},
+	"record_organization_auth_failure":     {sql: `SELECT pandokos.record_organization_auth_failure('oabcdefghijklmnop', 'bad_secret', '0123456789abcdef0123456789abcdef'), $1::uuid, $2::uuid, $3, $4`},
+	"organization_set_state":               {sql: `SELECT pandokos.organization_set_state('0192f0f0-5555-7000-8000-000000000005'::uuid, 'suspended'), $1::uuid, $2::uuid, $3, $4`},
+	"organization_erase":                   {sql: `SELECT pandokos.organization_erase('0192f0f0-5555-7000-8000-000000000005'::uuid), $1::uuid, $2::uuid, $3, $4`},
+	"organization_retention":               {sql: `SELECT pandokos.organization_retention(0), $1::uuid, $2::uuid, $3, $4`},
+	"organization_tenant_create":           {sql: `SELECT pandokos.organization_tenant_create('fixture', '', 'UTC', ''), $1::uuid, $2::uuid, $3, $4`},
+	"organization_tenant_update":           {sql: `SELECT pandokos.organization_tenant_update($1::uuid, 'fixture', '', ''), $2::uuid, $3, $4`},
+	"organization_tenant_set_state":        {sql: `SELECT pandokos.organization_tenant_set_state($1::uuid, 'active'), $2::uuid, $3, $4`},
+	"organization_tenant_request_deletion": {sql: `SELECT pandokos.organization_tenant_request_deletion($1::uuid, 'reason', 'user', 'u', 'n', 'req', '1 day'::interval), $2::uuid, $3, $4`},
+	"organization_tenant_cancel_deletion":  {sql: `SELECT pandokos.organization_tenant_cancel_deletion($1::uuid), $2::uuid, $3, $4`},
+	"organization_tenants":                 {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.organization_tenants(NULL::uuid, NULL::uuid, 10) r`},
+	"upgrade_complete":                     {sql: `SELECT pandokos.upgrade_complete(21, 'test'), $1::uuid, $2::uuid, $3, $4`},
 }
 
 // TestTenantOpenDefinerFunctions is the part of T-977 about the definer functions: a runtime role

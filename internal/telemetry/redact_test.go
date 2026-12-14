@@ -50,7 +50,9 @@ func secretShapes(t *testing.T) map[string]string {
 		"a virtual key":   key.Reveal(),
 		"a platform key":  pkey.Reveal(),
 		"a session token": tok.Reveal(),
-		"a bearer value":  "Bearer abc.def",
+		// Sprint 13.1: the key of an organization, pdk_o, the same shape as the other two kinds.
+		"an organization key": "pdk_o" + strings.Repeat("a2", 8) + "_" + strings.Repeat("b7c", 19) + "bb",
+		"a bearer value":      "Bearer abc.def",
 		// Sprint 6.4: the signing secret of a destination, whsec_ and the base64 of 32 bytes (T-1048).
 		"a webhook signing secret":                         "whsec_" + base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{0xfb, 0x2a, 0x77, 0x01}, 8)),
 		"a dotted bearer value with the whole token68 set": "Bearer ab.c+d/e=",

@@ -72,6 +72,9 @@ func scoped(t *testing.T, d *dbtest.Database) (scoped, all []string) {
 		}
 	}
 	for n := range lead {
+		if n == "organization_tenant" { // the link to an organization is not in the inventory of v0.4 (sprint 13.1)
+			continue
+		}
 		scoped = append(scoped, n)
 	}
 	sort.Strings(scoped)

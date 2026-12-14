@@ -317,7 +317,7 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 			t.Errorf("internal/kernel/adminapi reaches %s, which is not the standard library", d)
 		}
 	}
-	// The vault imports secret, store, store/queries, tenant and the standard library, and
+	// The vault imports organization, secret, store, store/queries, tenant and the standard library, and
 	// nothing else of the product; internal/kernel/admin may import the vault.
 	t.Run("what the vault imports", func(t *testing.T) {
 		cmd := exec.Command("go", "list", "-f", `{{join .Imports "\n"}}`, "./internal/kernel/vault")
@@ -327,7 +327,7 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 			t.Fatalf("go list ./internal/kernel/vault: %v", err)
 		}
 		allowed := map[string]bool{}
-		for _, a := range []string{"kernel/secret", "kernel/store", "kernel/store/queries", "kernel/tenant"} {
+		for _, a := range []string{"kernel/organization", "kernel/secret", "kernel/store", "kernel/store/queries", "kernel/tenant"} {
 			allowed[mod+a] = true
 		}
 		n := 0
@@ -446,11 +446,12 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 			t.Errorf("%d packages import internal/modules/llmgateway/resolver, want exactly cmd/pandokos", importers)
 		}
 	})
-	// internal/kernel/authz and internal/requestid know only the tenant package.
+	// internal/kernel/authz and internal/requestid know only the tenant package (and authz the organization package,
+	// a leaf as well, since sprint 13.1).
 	for _, pkg := range []string{"kernel/authz", "requestid"} {
 		for _, d := range internalDeps(t, pkg) {
 			first, _, _ := strings.Cut(d, "/")
-			if strings.Contains(first, ".") && d != mod+pkg && d != mod+"kernel/tenant" {
+			if strings.Contains(first, ".") && d != mod+pkg && d != mod+"kernel/tenant" && (pkg != "kernel/authz" || d != mod+"kernel/organization") {
 				t.Errorf("internal/%s reaches %s", pkg, d)
 			}
 		}
@@ -654,8 +655,8 @@ func TestOpenAPIDocument(t *testing.T) {
 	}
 	// Sprint 2.2: 64 operations (66 with the two of sprint 3.3), and money is never a JSON number: no schema of the document has a
 	// number type, and a rate is a string with a pattern.
-	if n != 179 {
-		t.Errorf("the document has %d operations, want 179 (35, the 29 of sprint 2.2, the 2 of sprint 3.3, the 18 of sprint 4.1, the 12 of sprint 5.2, the 2 of sprint 5.3, the 7 of sprint 5.4, the 27 of sprint 4.2, the 16 of sprint 4.3, the 12 of sprint 6.2, the 7 of sprint 6.3 and the 12 of sprint 6.4)", n)
+	if n != 203 {
+		t.Errorf("the document has %d operations, want 203 (35, the 29 of sprint 2.2, the 2 of sprint 3.3, the 18 of sprint 4.1, the 12 of sprint 5.2, the 2 of sprint 5.3, the 7 of sprint 5.4, the 27 of sprint 4.2, the 16 of sprint 4.3, the 12 of sprint 6.2, the 7 of sprint 6.3 and the 12 of sprint 6.4, and the many of the later sprints, less createTenant and updateTenant, plus the twelve of sprint 13.1 and the fourteen of the organization's own)", n)
 	}
 	if regexp.MustCompile(`(?m)type:\s*(number|\[[^\]]*number)`).MatchString(raw) || regexp.MustCompile(`format:\s*(float|double)`).MatchString(raw) {
 		t.Error("the document uses a floating-point type: prices travel as decimal strings")

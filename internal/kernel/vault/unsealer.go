@@ -36,17 +36,16 @@ type UnsealerOptions struct {
 	Domain     Domain           // the key domain the unsealer opens; required
 	DB         *store.DB        // the pool the data keys are read on
 	Source     DataKeySource    // instead of DB, for the tests of the packages that use an Unsealer; exactly one of the two
-	Provider   KeyProvider      // unwraps the data keys
+	Keyring    *Keyring         // unwraps the data keys
 	Logger     *slog.Logger     // the debug line "vault cache flushed" (reason "full")
 	Now        func() time.Time // time.Now when nil
 	DataKeyTTL time.Duration    // 1 s to 15 m
 }
 
-// Unsealer opens the values a Sealer sealed. It reads the data key of the tenant, unwraps it with the key
-// provider, and keeps the derived key in a bounded cache; concurrent first calls of a tenant share one load.
+// Unsealer opens the values a Sealer sealed. It reads the data key of the tenant, unwraps it with the keyring, and keeps the derived key in a bounded cache; concurrent first calls of a tenant share one load.
 // A caller never receives a key. Every formatting path prints the redaction marker.
 type Unsealer struct {
-	p      KeyProvider
+	kr     *Keyring
 	d      Domain
 	src    DataKeySource
 	log    *slog.Logger
@@ -125,8 +124,8 @@ func NewUnsealer(o UnsealerOptions) (*Unsealer, error) {
 		return nil, errNoDomain
 	case (o.DB == nil) == (o.Source == nil):
 		return nil, errors.New("vault: an unsealer needs a database or a source, not both")
-	case o.Provider == nil:
-		return nil, errors.New("vault: an unsealer needs a key provider")
+	case o.Keyring == nil:
+		return nil, errors.New("vault: an unsealer needs a keyring")
 	case o.Logger == nil:
 		return nil, errors.New("vault: an unsealer needs a logger")
 	case o.DataKeyTTL < minCacheTTL || o.DataKeyTTL > maxDataKeyTTL:
@@ -139,7 +138,7 @@ func NewUnsealer(o UnsealerOptions) (*Unsealer, error) {
 	if now == nil {
 		now = time.Now
 	}
-	return &Unsealer{p: o.Provider, d: o.Domain, src: src, log: o.Logger, now: now, dekTTL: o.DataKeyTTL,
+	return &Unsealer{kr: o.Keyring, d: o.Domain, src: src, log: o.Logger, now: now, dekTTL: o.DataKeyTTL,
 		deks: map[tenant.ID]map[int32]dekEntry{}, dekFlights: map[dekFlightKey]*dekFlight{}}, nil
 }
 
@@ -256,7 +255,7 @@ func (u *Unsealer) readDataKey(ctx context.Context, tid tenant.ID, version int32
 	case err != nil:
 		return nil, "", "", fmt.Errorf("%w: %w", ErrUnavailable, err)
 	}
-	raw, err := u.p.Unwrap(ctx, row.KEKVersion, row.Wrapped, DataAAD(tid, row.Version))
+	raw, err := u.kr.unwrapOutsideTx(ctx, tid, row.Version, row.KEKVersion, row.Wrapped)
 	switch {
 	case errors.Is(err, ErrUnwrap):
 		return nil, row.KEKVersion, "data_key_unwrap", fmt.Errorf("%w: the data key does not unwrap", ErrUndecryptable)

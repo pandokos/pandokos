@@ -266,13 +266,39 @@ func randomKeyID(t *testing.T) string {
 // platformAndSelf classifies the operations that no tenant permission governs; an operation
 // that is not here and has no tenant permission fails the test until somebody classifies it.
 var platformAndSelf = map[string]string{
-	"getMe":             "self",
-	"listTenants":       "platform",
-	"createTenant":      "platform",
-	"getTenant":         "platform",
-	"updateTenant":      "platform",
-	"suspendTenant":     "platform",
-	"reactivateTenant":  "platform",
+	"getMe":            "self",
+	"listTenants":      "platform",
+	"getTenant":        "platform",
+	"suspendTenant":    "platform",
+	"reactivateTenant": "platform",
+	// Sprint 13.1: the operations on organizations; the platform makes them, an organization's keys make the rest.
+	"listOrganizations":                  "platform",
+	"getOrganization":                    "platform",
+	"createOrganization":                 "platform",
+	"updateOrganization":                 "platform",
+	"suspendOrganization":                "platform",
+	"reactivateOrganization":             "platform",
+	"requestOrganizationDeletion":        "platform",
+	"createOrganizationAdministratorKey": "platform",
+	"listOrganizationKeyVersions":        "platform",
+	"rotateOrganizationKey":              "platform",
+	"createOrganizationTenant":           "organization",
+	"updateOrganizationTenant":           "organization",
+	"getOwnOrganization":                 "organization",
+	"listOrganizationTenants":            "organization",
+	"getOrganizationTenant":              "organization",
+	"suspendOrganizationTenant":          "organization",
+	"reactivateOrganizationTenant":       "organization",
+	"requestOrganizationTenantDeletion":  "organization",
+	"getOrganizationTenantDeletion":      "organization",
+	"cancelOrganizationTenantDeletion":   "organization",
+	"listOrganizationKeys":               "organization",
+	"createOrganizationKey":              "organization",
+	"revokeOrganizationKey":              "organization",
+	"listOrganizationAuditEvents":        "organization",
+	"getOrganizationAuditHead":           "organization",
+	"exportOrganizationAudit":            "organization",
+
 	"listPlatformKeys":  "platform",
 	"createPlatformKey": "platform",
 	"getPlatformKey":    "platform",
@@ -389,8 +415,8 @@ func TestCrossTenantIndistinguishable(t *testing.T) {
 				TokenIssuer: randomUUID(t, w), SubjectMapping: randomUUID(t, w), PlatformIssuer: randomUUID(t, w),
 				LimitRule: randomUUID(t, w), PlatformLimit: randomUUID(t, w), TenantPrice: randomUUID(t, w), Destination: randomUUID(t, w)}
 			cr, cm := apitest.CallFor(t, op, real), apitest.CallFor(t, op, missing)
-			if op.ID == "createTenant" {
-				cm.Body = cr.Body
+			if strings.HasPrefix(op.ID, "create") {
+				cm.Body = cr.Body // a name that is made for the call
 			}
 			r1 := w.api.Do(t, cr.Method, cr.Path, w.a.adminKey, cr.Body, nil)
 			r2 := w.api.Do(t, cm.Method, cm.Path, w.a.adminKey, cm.Body, nil)

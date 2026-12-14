@@ -242,7 +242,9 @@ func (in *installation) newTenant(s *server, name string) tenant {
 	t := in.t
 	t.Helper()
 	adminFile := filepath.Join(t.TempDir(), name+".key")
-	out := in.cli(s, in.platform, "tenant", "create", "--admin-key-out", adminFile, name)
+	orgFile := filepath.Join(t.TempDir(), name+"-organization.key")
+	in.cli(s, in.platform, "organization", "create", "--max-tenants", "10", "--administrator-key-out", orgFile, name+"-org")
+	out := in.cli(s, orgFile, "tenant", "create", "--organization", name+"-org", "--admin-key-out", adminFile, name)
 	m := reID.FindStringSubmatch(out)
 	if m == nil {
 		t.Fatalf("no tenant ID in %s", out)

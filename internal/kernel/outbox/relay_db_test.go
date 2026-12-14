@@ -557,7 +557,7 @@ func TestRelayReplayAndRewind(t *testing.T) {
 func rotateWith(t *testing.T, d *dbtest.Database, tid tenant.ID, dest string, seconds int32) (newText string) {
 	t.Helper()
 	newText = dbtest.NewWebhookSecret(t)
-	sealer, err := vault.NewSealer(vaulttest.ProviderFor(t, d), testDomain(t))
+	sealer, err := vault.NewSealer(vault.InstallationKeyring(vaulttest.ProviderFor(t, d)), testDomain(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -721,7 +721,7 @@ func TestRelayNotTheDestinationsFault(t *testing.T) {
 		d.SeedUsageRecords(t, tid, 2)
 		fp := &failingProvider{KeyProvider: vaulttest.ProviderFor(t, d)}
 		fp.down.Store(true)
-		r := newRig(t, d, func(rl *Relay) { rl.Provider = fp })
+		r := newRig(t, d, func(rl *Relay) { rl.Keyring = vault.InstallationKeyring(fp) })
 		for i := 0; i < 2; i++ {
 			_, _ = r.pass()
 		}

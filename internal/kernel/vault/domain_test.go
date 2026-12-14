@@ -262,11 +262,11 @@ func TestKeyDomains(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := NewSealer(local, Domain{}); err == nil {
+		if _, err := NewSealer(InstallationKeyring(local), Domain{}); err == nil {
 			t.Error("NewSealer accepted the zero domain")
 		}
 		w := newUKWorld(t)
-		if _, err := NewUnsealer(UnsealerOptions{Source: w.src, Provider: w.prov, Logger: slog.New(slog.DiscardHandler), DataKeyTTL: ukTTL}); err == nil {
+		if _, err := NewUnsealer(UnsealerOptions{Source: w.src, Keyring: InstallationKeyring(w.prov), Logger: slog.New(slog.DiscardHandler), DataKeyTTL: ukTTL}); err == nil {
 			t.Error("NewUnsealer accepted the zero domain")
 		}
 	})
@@ -284,7 +284,7 @@ func mustLocalKey(t testing.TB) secret.Secret {
 // newDomainUnsealer is an unsealer of the domain over the source, the provider and the clock of the world.
 func newDomainUnsealer(t testing.TB, w *ukWorld, d Domain) *Unsealer {
 	t.Helper()
-	u, err := NewUnsealer(UnsealerOptions{Source: w.src, Provider: w.prov, Logger: slog.New(slog.DiscardHandler), Now: w.clk.now, DataKeyTTL: ukTTL, Domain: d})
+	u, err := NewUnsealer(UnsealerOptions{Source: w.src, Keyring: InstallationKeyring(w.prov), Logger: slog.New(slog.DiscardHandler), Now: w.clk.now, DataKeyTTL: ukTTL, Domain: d})
 	if err != nil {
 		t.Fatalf("NewUnsealer(%v): %v", d, err)
 	}
@@ -321,7 +321,7 @@ func TestV04LabelsThroughTheDomain(t *testing.T) {
 	webhook := mustDomain(t, "kernel", "webhook-secret")
 	newU := func(d Domain) *Unsealer {
 		t.Helper()
-		u, err := NewUnsealer(UnsealerOptions{Source: src, Provider: prov, Logger: slog.New(slog.DiscardHandler), DataKeyTTL: ukTTL, Domain: d})
+		u, err := NewUnsealer(UnsealerOptions{Source: src, Keyring: InstallationKeyring(prov), Logger: slog.New(slog.DiscardHandler), DataKeyTTL: ukTTL, Domain: d})
 		if err != nil {
 			t.Fatal(err)
 		}

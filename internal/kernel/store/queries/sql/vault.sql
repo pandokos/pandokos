@@ -30,6 +30,22 @@ SELECT k.version, k.kek_version, k.wrapped_key FROM pandokos.tenant_data_key k
  WHERE k.kek_version <> sqlc.arg(active)::text ORDER BY k.version FOR UPDATE;
 
 -- Scope: worker, session of the tenant
+-- name: LockDataKeys :many
+SELECT k.version, k.kek_version, k.wrapped_key FROM pandokos.tenant_data_key k ORDER BY k.version FOR UPDATE;
+
+-- Scope: worker, session of the tenant. The data keys that are not in the organization form under
+-- organization_version, or whose label is not kek_version.
+-- name: LockDataKeysToMove :many
+SELECT k.version, k.kek_version, k.wrapped_key FROM pandokos.tenant_data_key k
+ WHERE pandokos.data_key_organization_version(k.wrapped_key) IS DISTINCT FROM sqlc.arg(organization_version)::integer
+    OR k.kek_version <> sqlc.arg(kek_version)::text
+ ORDER BY k.version FOR UPDATE;
+
+-- Scope: any transaction. The active key-encryption key version; no row when none is.
+-- name: ActiveKEKVersionID :one
+SELECT v.id FROM pandokos.kek_version v WHERE v.state = 'active';
+
+-- Scope: worker, session of the tenant
 -- name: RewrapDataKey :execrows
 UPDATE pandokos.tenant_data_key
    SET kek_version = sqlc.arg(kek_version)::text, wrapped_key = sqlc.arg(wrapped_key)::bytea
@@ -44,3 +60,13 @@ ON CONFLICT (tenant_id, version) DO NOTHING;
 SELECT version, kek_version, wrapped_key
   FROM pandokos.tenant_data_key
  WHERE version = sqlc.arg(version)::integer;
+
+-- Scope: session of the tenant
+-- name: CountInstallationDataKeys :one
+SELECT count(*)::bigint AS data_keys FROM pandokos.tenant_data_key
+ WHERE pandokos.data_key_organization_version(wrapped_key) IS NULL;
+
+-- Scope: worker, platform scope. The data keys of the tenants of an organization that are not wrapped under
+-- the version of the organization's key with the label kek_version.
+-- name: OrganizationKEKStale :one
+SELECT pandokos.organization_kek_stale(sqlc.arg(organization)::uuid, sqlc.arg(version)::integer, sqlc.arg(kek_version)::text)::bigint AS stale;

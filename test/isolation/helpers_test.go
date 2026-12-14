@@ -93,9 +93,13 @@ func tenantScopedTables(t *testing.T, super *pgx.Conn, spec Spec) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	organization := map[string]bool{} // organization-scoped tables are tested by the organization matrix
+	for _, o := range spec.Organization {
+		organization[o.Table] = true
+	}
 	var out []string
 	for _, n := range names {
-		if _, global := spec.Global[n]; !global {
+		if _, global := spec.Global[n]; !global && !organization[n] {
 			out = append(out, n)
 		}
 	}

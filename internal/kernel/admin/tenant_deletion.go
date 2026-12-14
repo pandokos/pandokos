@@ -122,7 +122,7 @@ func (s *server) RequestTenantDeletion(ctx context.Context, in adminapi.RequestT
 		if err != nil {
 			return err
 		}
-		if err := audit.RecordPlatform(ctx, tx, audit.Event{Actor: actor, Action: "tenant.delete_request", ResourceType: "tenant", ResourceID: cur.ID,
+		if err := s.recordTenantControl(ctx, tx, q, cur.ID, audit.Event{Actor: actor, Action: "tenant.delete_request", ResourceType: "tenant", ResourceID: cur.ID,
 			Outcome: "success", RequestID: st.id, Reason: in.Body.Reason,
 			Detail: map[string]any{"from": cur.State, "not_before": ins.NotBefore.UTC().Format(time.RFC3339)}}); err != nil {
 			return err
@@ -174,8 +174,22 @@ func (s *server) CancelTenantDeletion(ctx context.Context, in adminapi.CancelTen
 			}
 			return ErrNotFound
 		}
-		out = s.tenantOut(cur)
-		return audit.RecordPlatform(ctx, tx, audit.Event{Actor: audit.ActorOf(p), Action: "tenant.delete_cancel", ResourceType: "tenant", ResourceID: cur.ID,
+		if owner, err := q.OrganizationOfTenant(ctx, cur.ID); err == nil {
+			// An organization that is being deleted keeps the deletions of its tenants: the worker is about to finish it.
+			org, err := q.GetOrganization(ctx, owner)
+			if err != nil {
+				return err
+			}
+			if org.State == "deleting" {
+				return errOrganizationDeleting
+			}
+		} else if !IsNoRowsErr(err) {
+			return err
+		}
+		if out, err = s.tenantWithOrganization(ctx, q, cur); err != nil {
+			return err
+		}
+		return s.recordTenantControl(ctx, tx, q, cur.ID, audit.Event{Actor: audit.ActorOf(p), Action: "tenant.delete_cancel", ResourceType: "tenant", ResourceID: cur.ID,
 			Outcome: "success", RequestID: st.id, Reason: in.Body.Reason, Detail: map[string]any{}})
 	})
 	if err != nil {

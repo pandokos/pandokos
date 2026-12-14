@@ -170,7 +170,7 @@ func TestBackupBeforeDeletionYieldsNothing(t *testing.T) {
 	logs := &testutil.LogBuffer{}
 	gw := backup.Open(t, store.RoleGateway)
 	opener := func(prov vault.KeyProvider) *credentials.Opener {
-		o, err := credentials.NewOpener(credentials.OpenerOptions{DB: gw, Provider: prov, Logger: telemetry.NewLogger(logs, "debug"), CredentialTTL: time.Second, DataKeyTTL: time.Minute})
+		o, err := credentials.NewOpener(credentials.OpenerOptions{DB: gw, Keyring: vault.InstallationKeyring(prov), Logger: telemetry.NewLogger(logs, "debug"), CredentialTTL: time.Second, DataKeyTTL: time.Minute})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -200,7 +200,7 @@ func TestBackupBeforeDeletionYieldsNothing(t *testing.T) {
 		testutil.AssertAbsent(t, "the outputs of the checks against the backup", outputs.String(), testutil.KeyForms(k.Secret.Reveal())...)
 	}
 	// The control: with the key of version 1 the backup does open the credential. This is why the file must be destroyed.
-	o, err := credentials.NewOpener(credentials.OpenerOptions{DB: control.Open(t, store.RoleGateway), Provider: vaulttest.Provider(t, keys[0]),
+	o, err := credentials.NewOpener(credentials.OpenerOptions{DB: control.Open(t, store.RoleGateway), Keyring: vault.InstallationKeyring(vaulttest.Provider(t, keys[0])),
 		Logger: telemetry.NewLogger(&testutil.LogBuffer{}, "debug"), CredentialTTL: time.Second, DataKeyTTL: time.Minute})
 	if err != nil {
 		t.Fatal(err)

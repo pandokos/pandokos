@@ -20,8 +20,8 @@ import (
 // the triggers off for it alone, it deletes the tenant's rows table by table, in the reverse of the
 // inventory's order, each by a constant statement filtered by the tenant; counts every table that has a
 // tenant_id column for that tenant, which must be zero or the transaction rolls back; and, with the
-// triggers on again, writes tenant.move_out in the platform's log. Dependencies and other tenants are never
-// touched.
+// triggers on again, writes tenant.move_out in the platform's log. The tenant's link to its organization goes with
+// its rows. Dependencies and other tenants are never touched.
 func Release(ctx context.Context, o ReleaseOptions) (*ReleaseReport, error) {
 	m, sum, err := ReadManifest(o.BundleDir)
 	if err != nil {
@@ -132,6 +132,14 @@ func Release(ctx context.Context, o ReleaseOptions) (*ReleaseReport, error) {
 	if _, err := tx.Exec(ctx, sqlSetReplica); err != nil {
 		return nil, fmt.Errorf("cannot turn the triggers off for the transaction: %w", err)
 	}
+	// The link of the tenant to its organization goes first (sprint 13.1, D-21): the tenant leaves its organization
+	// with its rows, the destination adopts it into one of its own. The organization stays, with its other
+	// tenants, or with none: the platform deletes it. Its log keeps what it recorded.
+	if tag, err := tx.Exec(ctx, sqlDeleteOrganizationLink); err != nil {
+		return nil, fmt.Errorf("organization_tenant: %w", err)
+	} else if tag.RowsAffected() > 0 {
+		rep.Removed = append(rep.Removed, TableCount{Table: "organization_tenant", Rows: tag.RowsAffected()})
+	}
 	inventory := Inventory(o.Parts)
 	for i := len(inventory) - 1; i >= 0; i-- {
 		t := inventory[i]
@@ -226,6 +234,9 @@ func zeroCount(ctx context.Context, tx pgx.Tx, parts []Part) error {
 			counts[t.Name] = t.Count
 		}
 	}
+	// The link of the tenant to its organization (sprint 13.1) is no table of the inventory, which is the one of
+	// v0.4: the release deleted it, and a link that is still there fails the count as any row left.
+	counts["organization_tenant"] = "SELECT count(*) FROM pandokos.organization_tenant WHERE " + ByTenant
 	rs, err := tx.Query(ctx, sqlTenantIDTables)
 	if err != nil {
 		return fmt.Errorf("cannot list the tables of the schema: %w", err)

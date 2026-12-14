@@ -243,7 +243,7 @@ func TestCredentialAudit(t *testing.T) {
 		for _, r := range auditRows(t, api) {
 			if r.TenantID == w.tenant.ID && r.Action == "data_key.create" {
 				creates++
-				if r.ResourceType != "data_key" || r.ResourceID != "1" || r.ActorType != "platform" || r.Detail["version"] != float64(1) || r.Detail["kek_version"] != kek {
+				if r.ResourceType != "data_key" || r.ResourceID != "1" || r.ActorType != "service_account" || r.Detail["version"] != float64(1) || r.Detail["kek_version"] != kek {
 					t.Errorf("the data key row: %+v", r)
 				}
 			}

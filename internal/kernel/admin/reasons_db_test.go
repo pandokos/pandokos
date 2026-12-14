@@ -38,7 +38,41 @@ func reasonDrivers(t *testing.T, w *sw) map[string]func() reasonCall {
 		}
 		return map[string]any{"reason": reason}
 	}
+	// The organization's operations act on a tenant of an organization of their own, which the audit check reads.
+	w.reasonOrg = w.api.Organization(t, apitest.UniqueName("reason-org"), 20)
+	org := w.reasonOrg
+	orgTenant := func(prefix string) (string, string) {
+		id, _ := org.Tenant(t, apitest.UniqueName(prefix))
+		r := org.Do(t, "GET", "/tenants/"+id, nil, nil)
+		if r.Status != 200 {
+			t.Fatalf("get organization tenant: %d %s", r.Status, r.Body)
+		}
+		var out struct {
+			Name string `json:"name"`
+		}
+		r.JSON(t, &out)
+		return id, out.Name
+	}
 	return map[string]func() reasonCall{
+		"suspendOrganizationTenant": func() reasonCall {
+			id, _ := orgTenant("reason-osusp")
+			return reasonCall{org.Admin, "POST", org.Path("/tenants/" + id + "/suspend"), plain}
+		},
+		"reactivateOrganizationTenant": func() reasonCall {
+			id, _ := orgTenant("reason-oreact")
+			if r := org.Do(t, "POST", "/tenants/"+id+"/suspend", map[string]any{"reason": "setup"}, nil); r.Status != 200 {
+				t.Fatalf("suspend: %d %s", r.Status, r.Body)
+			}
+			return reasonCall{org.Admin, "POST", org.Path("/tenants/" + id + "/reactivate"), plain}
+		},
+		"requestOrganizationTenantDeletion": func() reasonCall {
+			id, name := orgTenant("reason-odel")
+			return reasonCall{org.Admin, "POST", org.Path("/tenants/" + id + "/deletion"), func(reason any) map[string]any {
+				b := plain(reason)
+				b["confirm_name"] = name
+				return b
+			}}
+		},
 		"suspendTenant": func() reasonCall {
 			x, _ := w.api.Tenant(t, apitest.UniqueName("reason-suspend"))
 			return reasonCall{plat, "POST", "/v1/tenants/" + x.ID + "/suspend", plain}
@@ -55,6 +89,25 @@ func reasonDrivers(t *testing.T, w *sw) map[string]func() reasonCall {
 			return reasonCall{plat, "POST", "/v1/tenants/" + x.ID + "/deletion", func(reason any) map[string]any {
 				b := plain(reason)
 				b["confirm_name"] = x.Name
+				return b
+			}}
+		},
+		"suspendOrganization": func() reasonCall {
+			o := w.api.Organization(t, apitest.UniqueName("reason-osuspend"), 1)
+			return reasonCall{plat, "POST", "/v1/organizations/" + o.ID + "/suspend", plain}
+		},
+		"reactivateOrganization": func() reasonCall {
+			o := w.api.Organization(t, apitest.UniqueName("reason-oreactivate"), 1)
+			if r := plat.Do(t, "POST", "/v1/organizations/"+o.ID+"/suspend", map[string]any{"reason": "setup"}, nil); r.Status != 200 {
+				t.Fatalf("suspend: %d %s", r.Status, r.Body)
+			}
+			return reasonCall{plat, "POST", "/v1/organizations/" + o.ID + "/reactivate", plain}
+		},
+		"requestOrganizationDeletion": func() reasonCall {
+			o := w.api.Organization(t, apitest.UniqueName("reason-odelete"), 1)
+			return reasonCall{plat, "POST", "/v1/organizations/" + o.ID + "/deletion", func(reason any) map[string]any {
+				b := plain(reason)
+				b["confirm_name"] = o.Name
 				return b
 			}}
 		},
@@ -110,15 +163,20 @@ func reasonDrivers(t *testing.T, w *sw) map[string]func() reasonCall {
 
 func allAuditRows(w *sw, t *testing.T) []dbtest.AuditRow {
 	t.Helper()
-	return append(w.d.AuditRows(t, w.tid), w.d.PlatformAuditRows(t)...)
+	rows := append(w.d.AuditRows(t, w.tid), w.d.PlatformAuditRows(t)...)
+	if w.reasonOrg != nil {
+		rows = append(rows, w.d.OrganizationAuditRows(t, w.reasonOrg.ID)...)
+	}
+	return rows
 }
 
 // TestReasonRequired is T-877.
 func TestReasonRequired(t *testing.T) {
 	t.Parallel()
 	w := newSW(t)
-	nine := []string{"activateRole", "cancelTenantDeletion", "deactivateRole", "disableTenantCredential", "openSupportAction", "reactivateTenant",
-		"requestTenantDeletion", "resetMemberPassword", "resetUserPassword", "revokeTenantCredential", "suspendTenant"}
+	nine := []string{"activateRole", "cancelTenantDeletion", "deactivateRole", "disableTenantCredential", "openSupportAction", "reactivateOrganization",
+		"reactivateOrganizationTenant", "reactivateTenant", "requestOrganizationDeletion", "requestOrganizationTenantDeletion", "requestTenantDeletion",
+		"resetMemberPassword", "resetUserPassword", "revokeTenantCredential", "suspendOrganization", "suspendOrganizationTenant", "suspendTenant"}
 	var got []string
 	for _, op := range adminapi.Operations {
 		if op.ReasonRequired {
@@ -127,7 +185,7 @@ func TestReasonRequired(t *testing.T) {
 	}
 	sort.Strings(got)
 	if !reflect.DeepEqual(got, nine) {
-		t.Fatalf("the operations with ReasonRequired are %v, want the eleven %v", got, nine)
+		t.Fatalf("the operations with ReasonRequired are %v, want %v", got, nine)
 	}
 	drivers := reasonDrivers(t, w)
 	for _, id := range nine {

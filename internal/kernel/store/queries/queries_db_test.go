@@ -464,6 +464,10 @@ func TestEveryStatement(t *testing.T) {
 		// Sprint 6.4: the destinations, the claim of the relay, dead letters, retention and the exports.
 		outboxStatements(c, t, d, admin, tid, called)
 
+		// Sprint 13.1: organizations, their tenants, keys, audit log and key-encryption keys, the record of the upgrade.
+		organizationStatements(c, t, d, admin, called)
+		organizationKeyStatements(c, t, d, called)
+
 		// The kernel's statements, and nothing was prepared on the server.
 		var names []string
 		typ := reflect.TypeOf(&queries.Queries{})
@@ -473,8 +477,8 @@ func TestEveryStatement(t *testing.T) {
 			}
 		}
 		sort.Strings(names)
-		if len(names) != 192 {
-			t.Errorf("the generated package has %d statements, want 192: %v", len(names), names)
+		if len(names) != 242 {
+			t.Errorf("the generated package has %d statements, want 242: %v", len(names), names)
 		}
 		for _, name := range names {
 			if !called[name] {

@@ -146,7 +146,7 @@ func newUKWorld(t *testing.T) *ukWorld {
 	}
 	w := &ukWorld{t: t, prov: &ukProvider{KeyProvider: local}, src: newUKSource(),
 		clk: &ukClock{t: time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)}, logs: &bytes.Buffer{}, deks: map[tenant.ID][]byte{}}
-	w.u, err = NewUnsealer(UnsealerOptions{Domain: gatewayDomain(t), Source: w.src, Provider: w.prov, Logger: telemetry.NewLogger(w.logs, "debug"), Now: w.clk.now, DataKeyTTL: ukTTL})
+	w.u, err = NewUnsealer(UnsealerOptions{Domain: gatewayDomain(t), Source: w.src, Keyring: InstallationKeyring(w.prov), Logger: telemetry.NewLogger(w.logs, "debug"), Now: w.clk.now, DataKeyTTL: ukTTL})
 	if err != nil {
 		t.Fatalf("NewUnsealer: %v", err)
 	}
@@ -526,7 +526,7 @@ func TestUnsealer(t *testing.T) {
 		prov, _ := NewLocalProvider(key)
 		logger := telemetry.NewLogger(&bytes.Buffer{}, "debug")
 		src := newUKSource()
-		good := UnsealerOptions{Domain: gatewayDomain(t), Source: src, Provider: prov, Logger: logger, DataKeyTTL: time.Minute}
+		good := UnsealerOptions{Domain: gatewayDomain(t), Source: src, Keyring: InstallationKeyring(prov), Logger: logger, DataKeyTTL: time.Minute}
 		with := func(f func(o *UnsealerOptions)) UnsealerOptions { o := good; f(&o); return o }
 		for _, c := range []struct {
 			name string
@@ -537,7 +537,7 @@ func TestUnsealer(t *testing.T) {
 			{"a database", with(func(o *UnsealerOptions) { o.Source, o.DB = nil, &store.DB{} }), ""},
 			{"neither a database nor a source", with(func(o *UnsealerOptions) { o.Source = nil }), "vault: an unsealer needs a database or a source, not both"},
 			{"both a database and a source", with(func(o *UnsealerOptions) { o.DB = &store.DB{} }), "vault: an unsealer needs a database or a source, not both"},
-			{"no provider", with(func(o *UnsealerOptions) { o.Provider = nil }), "vault: an unsealer needs a key provider"},
+			{"no keyring", with(func(o *UnsealerOptions) { o.Keyring = nil }), "vault: an unsealer needs a keyring"},
 			{"no logger", with(func(o *UnsealerOptions) { o.Logger = nil }), "vault: an unsealer needs a logger"},
 			{"a lifetime of zero", with(func(o *UnsealerOptions) { o.DataKeyTTL = 0 }), "vault: the data key lifetime must be between 1s and 15m"},
 			{"a lifetime under a second", with(func(o *UnsealerOptions) { o.DataKeyTTL = time.Second - 1 }), "vault: the data key lifetime must be between 1s and 15m"},
@@ -560,7 +560,7 @@ func TestUnsealer(t *testing.T) {
 		w := newUKWorld(t)
 		w.addTenant(a)
 		sealed := w.seal(a, ukCred(1), "plaintext-one-0001")
-		u, err := NewUnsealer(UnsealerOptions{Domain: gatewayDomain(t), Source: w.src, Provider: w.prov, Logger: telemetry.NewLogger(w.logs, "debug"), DataKeyTTL: time.Minute})
+		u, err := NewUnsealer(UnsealerOptions{Domain: gatewayDomain(t), Source: w.src, Keyring: InstallationKeyring(w.prov), Logger: telemetry.NewLogger(w.logs, "debug"), DataKeyTTL: time.Minute})
 		if err != nil {
 			t.Fatal(err)
 		}

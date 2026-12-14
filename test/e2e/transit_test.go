@@ -948,7 +948,7 @@ func TestTransitRotation(t *testing.T) {
 	}
 	// And answers 503 with kek_replaced for a new tenant's first data key, which is made when the
 	// tenant is created (the key of the tenant made by the restarted instance is under the new version).
-	code, out, errs := p1.cli(t, boot, "tenant", "create", "--admin-key-out", filepath.Join(t.TempDir(), "rotation-c.key"), "rotation-c")
+	code, out, errs := p1.createTenantCLI(t, boot, "rotation-c", "--admin-key-out", filepath.Join(t.TempDir(), "rotation-c.key"))
 	if code == 0 || !strings.Contains(out+errs, "unavailable") {
 		t.Errorf("a new tenant through the instance that was not restarted: exit %d, stdout %q, stderr %q", code, out, errs)
 	}

@@ -119,7 +119,11 @@ func TestBuiltinNamesInMigration(t *testing.T) {
 	}
 	var want []string
 	for _, r := range authz.Roles() {
-		want = append(want, r.Name)
+		// The names of the roles of an organization are refused by the API (createRole checks every built-in
+		// name); the constraint of migration 0014 is its backstop and is not changed by 0021.
+		if r.Scope != authz.ScopeOrganization {
+			want = append(want, r.Name)
+		}
 	}
 	sort.Strings(got)
 	sort.Strings(want)
@@ -171,10 +175,13 @@ func TestNoDecisionByRoleName(t *testing.T) {
 	}
 	// The places of section 5.11.
 	allowed := map[string]map[string]bool{
-		"internal/kernel/admin/tenants.go":       {"RoleOwner": true},
-		"internal/kernel/admin/bootstrap.go":     {"RolePlatformAdmin": true},
-		"internal/kernel/account/host.go":        {"RolePlatformAdmin": true},
-		"internal/kernel/admin/platform_keys.go": {"RolePlatformAdmin": true},
+		"internal/kernel/admin/tenants.go":   {"RoleOwner": true},
+		"internal/kernel/admin/bootstrap.go": {"RolePlatformAdmin": true},
+		// Sprint 13.1: an organization creates the tenant and its first administrator; the platform creates the organization.
+		"internal/kernel/admin/organization_tenants.go": {"RoleOwner": true},
+		"internal/kernel/admin/organizations.go":        {"RoleOrganizationAdmin": true},
+		"internal/kernel/account/host.go":               {"RolePlatformAdmin": true},
+		"internal/kernel/admin/platform_keys.go":        {"RolePlatformAdmin": true},
 		// The gateway's permissions name the roles that hold them (sprint 14.3, section 5.4): a declaration, not a decision.
 		"internal/modules/llmgateway/perm/perm.go": {"RoleCredentialManager": true, "RoleUsageViewer": true, "RoleAuditor": true, "RoleDeveloper": true, "RoleInference": true, "RolePlatformAuditor": true},
 	}

@@ -65,6 +65,15 @@ flowchart LR
     wrk -->|events| evt
 ```
 
+The topology has three levels: the **platform** (one installation), **organizations** (a group of tenants with its own
+administrators, audit log and key-encryption key, that creates and administers its tenants) and **tenants** (the unit of
+isolation, where models are called). Isolation has a scope for each ([ADR 0089](../adr/0089-organizations-the-third-scope-of-isolation-and-authorization.md)):
+the platform and an organization administer and never read a tenant's data, and an organization never calls a model. A tenant's
+organization is a row of a link table, adopted for tenants that predate organizations; an organization key (`pdk_o…`)
+authenticates its administrators until sprint 13.2. The key hierarchy gained a level: installation key, organization key,
+data key ([ADR 0090](../adr/0090-a-key-encryption-key-per-organization.md)). The administration API has routes under
+`/v1/organizations/{organization}` for an organization's tenants, keys and audit log; the platform no longer creates tenants.
+
 ## 3. One binary, three roles
 
 Pandokos is a single Go program ([ADR 0002](../adr/0002-implementation-language-go.md)) that can
@@ -334,7 +343,7 @@ A **cell** is a complete installation: gateway instances, database, key-encrypti
 ([ADR 0016](../adr/0016-cells-pool-silo-bridge.md), [ADR 0084](../adr/0084-the-pin-of-a-silo-cell-and-the-bridge.md)).
 A silo cell is configured with the ID of the one tenant it may serve (`tenancy.pinned_tenant`) and refuses everything
 else in four places: the store that opens every tenant transaction, authentication, the administration decision and
-`createTenant`; a database that holds another tenant stops it from starting and turns a running cell not ready. In a
+`createOrganization` and `createOrganizationTenant`; a database that holds another tenant stops it from starting and turns a running cell not ready. In a
 bridge platform an edge proxy sends each tenant's host name to its cell and decides by host name only
 ([cells guide](../operations/cells.md)). A tenant moves between cells with an operator's tool that copies its rows
 verbatim, re-wraps its data keys from one key-encryption key to the other and proves the copy before the source is

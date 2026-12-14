@@ -27,9 +27,36 @@ func fixture(t *testing.T, name, got string) {
 	if err != nil {
 		t.Fatalf("the fixture is missing (run with -update on the code of v0.4): %v", err)
 	}
+	want = movedSection(name, want)
 	if got != string(want) {
 		t.Errorf("%s differs from the fixture of v0.4:\n%s\nwant:\n%s", name, got, want)
 	}
+}
+
+// movedSection is the one documented difference from v0.4 in these files (sprint 13.1, D-22): the section
+// tenants moved from the platform document to the organization document, so the platform export has no
+// `tenants:` member (the top-level one, not that of an issuer) and a platform plan has no line on a tenant.
+// The fixtures are not rewritten; the lines are left out of what they are compared with.
+func movedSection(name string, want []byte) []byte {
+	if !strings.Contains(name, "platform") {
+		return want
+	}
+	var out []string
+	skip := false
+	for _, l := range strings.SplitAfter(string(want), "\n") {
+		switch {
+		case name == "platform.yaml" && l == "tenants:\n":
+			skip = true
+			continue
+		case skip && strings.HasPrefix(l, " "):
+			continue
+		case strings.HasPrefix(name, "plan-") && (strings.HasPrefix(l, "update tenant ") || strings.HasPrefix(l, "conflict tenant ")):
+			continue
+		}
+		skip = false
+		out = append(out, l)
+	}
+	return []byte(strings.Join(out, ""))
 }
 
 // planLines is the lines of the dry run of a plan, one per line.
@@ -101,7 +128,6 @@ func TestDeclareOfV04(t *testing.T) {
 			Rates: []gwdeclare.Rate{{Category: "input", Threshold: 0, Rate: "1.90"}, {Category: "output", Threshold: 0, Rate: "7.50"}}})
 		differing.PlatformLimits[0].Limit = 6000000
 		differing.PlatformLimits = append(differing.PlatformLimits, gwdeclare.Limit{Tenant: "globex", Metric: "requests_per_minute", Limit: 120, Enforce: true})
-		differing.Tenants = append(differing.Tenants, declare.PlatformTenant{Name: "globex", ExternalReference: "crm-0815"})
 		differing.PlatformIssuers[0].Description = "Another description"
 		differing.PlatformIssuers[0].Tenants = differing.PlatformIssuers[0].Tenants[:1]
 		fixture(t, "plan-differing-platform.txt", planLines(t, newFake(t, platformStateFull()), platform, differing))
@@ -109,7 +135,6 @@ func TestDeclareOfV04(t *testing.T) {
 		conflicting := wantPlatformFull()
 		conflicting.Providers[0].APIFamily = "anthropic"
 		conflicting.PriceOverrides[0].Rates[0].Rate = "9.99"
-		conflicting.Tenants = append(conflicting.Tenants, declare.PlatformTenant{Name: "initech", ExternalReference: "crm-1"})
 		fixture(t, "plan-conflicting-platform.txt", planLines(t, newFake(t, platformStateFull()), platform, conflicting))
 	})
 

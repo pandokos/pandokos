@@ -340,8 +340,7 @@ func wantTenantFull() *tdoc {
 }
 
 // platformStateFull is platformState and the sections of sprint 12.3: a platform-level issuer that
-// lists two tenants (one with the claim value that is the tenant's ID, one with another), and
-// tenants with an external reference.
+// lists two tenants (one with the claim value that is the tenant's ID, one with another).
 func platformStateFull() map[string]any {
 	st := platformState()
 	st["/v1/tenants"] = items(
@@ -355,10 +354,32 @@ func platformStateFull() map[string]any {
 	return st
 }
 
+// The organization of the organization document's tests and a tenant of another one.
+const (
+	orgA     = "0192f0f0-1111-7000-8000-0000000000c1"
+	tidOther = "0192f0f0-1111-7000-8000-0000000000a9"
+)
+
+// organizationState is what an organization principal reads of organization orgA: two tenants with an external
+// reference and one without. The tenant of another organization (tidOther, "foreign-tenant-of-b") is not there.
+func organizationState() map[string]any {
+	return map[string]any{
+		"/v1/organizations/" + orgA + "/tenants": items(
+			adminapi.OrganizationTenant{ID: tidAcme, Name: "acme", ExternalReference: "crm-4711", State: adminapi.TenantStateActive, CreatedAt: t0, UpdatedAt: t0, StateChangedAt: t0},
+			adminapi.OrganizationTenant{ID: tidGlobex, Name: "globex", ExternalReference: "crm-0815", State: adminapi.TenantStateActive, CreatedAt: t0, UpdatedAt: t0, StateChangedAt: t0},
+			adminapi.OrganizationTenant{ID: tidInitech, Name: "initech", State: adminapi.TenantStateActive, CreatedAt: t0, UpdatedAt: t0, StateChangedAt: t0}),
+	}
+}
+
+// adminOrganization is an organization as the platform lists it.
+func adminOrganization(name, display string, maxTenants int, currency string) adminapi.Organization {
+	return adminapi.Organization{ID: "0192f0f0-1111-7000-8000-0000000000d1", Name: name, DisplayName: display, State: adminapi.OrganizationStateActive,
+		MaxTenants: maxTenants, BillingCurrency: currency, CreatedAt: t0, UpdatedAt: t0, StateChangedAt: t0}
+}
+
 // wantPlatformFull is the document that platformStateFull must export to.
 func wantPlatformFull() *tdoc {
 	d := wantPlatform()
-	d.Tenants = []declare.PlatformTenant{{Name: "acme", ExternalReference: "crm-4711"}}
 	d.PlatformIssuers = []declare.PlatformIssuer{{Name: "shared-idp", Description: "One IdP for the platform", Issuer: "https://shared.example.test", Audience: "pandokos",
 		JWKSURI: ptr("https://shared.example.test/keys"), Algorithms: []string{"RS256"}, SubjectClaim: "sub", TenantClaim: "org", RequiredClaims: ptr(map[string]string{"azp": "pandokos"}), Enabled: ptr(true),
 		Tenants: []declare.IssuerTenant{{Tenant: "acme"}, {Tenant: "globex", ClaimValue: "globex-co"}}}}

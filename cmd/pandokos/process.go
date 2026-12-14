@@ -55,6 +55,8 @@ type process struct {
 	pools                        []*store.DB // the pools opened, in the order gateway, admin, worker
 	guard                        *egress.Guard
 	kp                           vault.KeyProvider
+	keys                         *vault.Keyring // on kp: what seals, unseals and rewraps data keys
+	onUpgradeComplete            func()         // M78 goes to 0 when a keyring first sees the upgrade complete
 	tp                           *vault.TransitProvider
 	zones                        *limits.Zones
 	horizon                      time.Duration

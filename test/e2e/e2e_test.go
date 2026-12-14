@@ -17,6 +17,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -544,7 +546,7 @@ var reID = regexp.MustCompile(`(?m)^id: ([0-9a-f-]{36})$`)
 func (p *proc) newTenant(t *testing.T, platformFile, name string) (id, adminFile string) {
 	t.Helper()
 	adminFile = filepath.Join(t.TempDir(), name+".key")
-	out := p.mustCLI(t, platformFile, "tenant", "create", "--admin-key-out", adminFile, name)
+	out := p.createTenant(t, platformFile, name, "--admin-key-out", adminFile)
 	m := reID.FindStringSubmatch(out)
 	if m == nil {
 		t.Fatalf("no tenant ID in the output of tenant create:\n%s", out)
@@ -836,20 +838,20 @@ func TestMigrateCommand(t *testing.T) { // T-160
 	}
 
 	code, out, errs := runBinary(t, env, "migrate", "status")
-	if code != 1 || errs != "" || out != "0001_init  pending\n0002_identity_audit  pending\n0003_vault  pending\n0004_catalogue  pending\n0005_gateway_auth_failures  pending\n0006_usage_ledger  pending\n0007_provider_stream_usage  pending\n0008_trusted_issuers  pending\n0009_limit_rules  pending\n0010_quotas_budgets  pending\n0011_limit_integrity  pending\n0012_tenant_price_lists  pending\n0013_users_sessions  pending\n0014_roles_support  pending\n0015_reports_audit  pending\n0016_tenant_deletion_kek_rotation  pending\n0017_events  pending\n0018_schema_compatibility  pending\n0019_cells_mutual_tls  pending\n0020_certificate_bound_tokens  pending\nschema is at version 0; this binary needs version 20\n" {
+	if code != 1 || errs != "" || out != "0001_init  pending\n0002_identity_audit  pending\n0003_vault  pending\n0004_catalogue  pending\n0005_gateway_auth_failures  pending\n0006_usage_ledger  pending\n0007_provider_stream_usage  pending\n0008_trusted_issuers  pending\n0009_limit_rules  pending\n0010_quotas_budgets  pending\n0011_limit_integrity  pending\n0012_tenant_price_lists  pending\n0013_users_sessions  pending\n0014_roles_support  pending\n0015_reports_audit  pending\n0016_tenant_deletion_kek_rotation  pending\n0017_events  pending\n0018_schema_compatibility  pending\n0019_cells_mutual_tls  pending\n0020_certificate_bound_tokens  pending\n0021_organizations  pending\nschema is at version 0; this binary needs version 21\n" {
 		t.Fatalf("status before: code %d, stdout %q, stderr %q", code, out, errs)
 	}
 	code, out, errs = runBinary(t, env, "migrate")
-	if code != 0 || errs != "" || out != "applied 0001_init\napplied 0002_identity_audit\napplied 0003_vault\napplied 0004_catalogue\napplied 0005_gateway_auth_failures\napplied 0006_usage_ledger\napplied 0007_provider_stream_usage\napplied 0008_trusted_issuers\napplied 0009_limit_rules\napplied 0010_quotas_budgets\napplied 0011_limit_integrity\napplied 0012_tenant_price_lists\napplied 0013_users_sessions\napplied 0014_roles_support\napplied 0015_reports_audit\napplied 0016_tenant_deletion_kek_rotation\napplied 0017_events\napplied 0018_schema_compatibility\napplied 0019_cells_mutual_tls\napplied 0020_certificate_bound_tokens\nschema is at version 20\n" {
+	if code != 0 || errs != "" || out != "applied 0001_init\napplied 0002_identity_audit\napplied 0003_vault\napplied 0004_catalogue\napplied 0005_gateway_auth_failures\napplied 0006_usage_ledger\napplied 0007_provider_stream_usage\napplied 0008_trusted_issuers\napplied 0009_limit_rules\napplied 0010_quotas_budgets\napplied 0011_limit_integrity\napplied 0012_tenant_price_lists\napplied 0013_users_sessions\napplied 0014_roles_support\napplied 0015_reports_audit\napplied 0016_tenant_deletion_kek_rotation\napplied 0017_events\napplied 0018_schema_compatibility\napplied 0019_cells_mutual_tls\napplied 0020_certificate_bound_tokens\napplied 0021_organizations\nschema is at version 21\n" {
 		t.Fatalf("migrate: code %d, stdout %q, stderr %q", code, out, errs)
 	}
 	code, out, errs = runBinary(t, env, "migrate")
-	if code != 0 || errs != "" || out != "schema is at version 20\n" {
+	if code != 0 || errs != "" || out != "schema is at version 21\n" {
 		t.Fatalf("second migrate: code %d, stdout %q, stderr %q", code, out, errs)
 	}
 	code, out, errs = runBinary(t, env, "migrate", "status")
 	lines := strings.Split(strings.TrimSpace(out), "\n")
-	if code != 0 || errs != "" || len(lines) != 21 || !applied("0001_init").MatchString(lines[0]) || !applied("0002_identity_audit").MatchString(lines[1]) || !applied("0003_vault").MatchString(lines[2]) || !applied("0004_catalogue").MatchString(lines[3]) || !applied("0005_gateway_auth_failures").MatchString(lines[4]) || !applied("0006_usage_ledger").MatchString(lines[5]) || !applied("0007_provider_stream_usage").MatchString(lines[6]) || !applied("0008_trusted_issuers").MatchString(lines[7]) || !applied("0009_limit_rules").MatchString(lines[8]) || !applied("0010_quotas_budgets").MatchString(lines[9]) || !applied("0011_limit_integrity").MatchString(lines[10]) || !applied("0012_tenant_price_lists").MatchString(lines[11]) || !applied("0013_users_sessions").MatchString(lines[12]) || !applied("0014_roles_support").MatchString(lines[13]) || !applied("0015_reports_audit").MatchString(lines[14]) || !applied("0016_tenant_deletion_kek_rotation").MatchString(lines[15]) || !applied("0017_events").MatchString(lines[16]) || !applied("0018_schema_compatibility").MatchString(lines[17]) || !applied("0019_cells_mutual_tls").MatchString(lines[18]) || !applied("0020_certificate_bound_tokens").MatchString(lines[19]) || lines[20] != "schema is at version 20; this binary needs version 20" {
+	if code != 0 || errs != "" || len(lines) != 22 || !applied("0001_init").MatchString(lines[0]) || !applied("0002_identity_audit").MatchString(lines[1]) || !applied("0003_vault").MatchString(lines[2]) || !applied("0004_catalogue").MatchString(lines[3]) || !applied("0005_gateway_auth_failures").MatchString(lines[4]) || !applied("0006_usage_ledger").MatchString(lines[5]) || !applied("0007_provider_stream_usage").MatchString(lines[6]) || !applied("0008_trusted_issuers").MatchString(lines[7]) || !applied("0009_limit_rules").MatchString(lines[8]) || !applied("0010_quotas_budgets").MatchString(lines[9]) || !applied("0011_limit_integrity").MatchString(lines[10]) || !applied("0012_tenant_price_lists").MatchString(lines[11]) || !applied("0013_users_sessions").MatchString(lines[12]) || !applied("0014_roles_support").MatchString(lines[13]) || !applied("0015_reports_audit").MatchString(lines[14]) || !applied("0016_tenant_deletion_kek_rotation").MatchString(lines[15]) || !applied("0017_events").MatchString(lines[16]) || !applied("0018_schema_compatibility").MatchString(lines[17]) || !applied("0019_cells_mutual_tls").MatchString(lines[18]) || !applied("0020_certificate_bound_tokens").MatchString(lines[19]) || !applied("0021_organizations").MatchString(lines[20]) || lines[21] != "schema is at version 21; this binary needs version 21" {
 		t.Fatalf("status after: code %d, stdout %q, stderr %q", code, out, errs)
 	}
 	testutil.AssertAbsent(t, "migrate output", out+errs, d.Passwords()...)
@@ -939,7 +941,7 @@ func TestServeBehindPooler(t *testing.T) { // T-163
 	d := dbtest.New(t)
 	pooled := d.Pooled(t)
 	code, out, errs := runBinary(t, pooled.Env(t), "migrate")
-	if code != 0 || !strings.Contains(out, "schema is at version 20") {
+	if code != 0 || !strings.Contains(out, "schema is at version 21") {
 		t.Fatalf("migrate through the pooler: code %d, stdout %q, stderr %q", code, out, errs)
 	}
 	up := fakeprovider.New(t)
@@ -1030,7 +1032,7 @@ func TestDatabaseCanaries(t *testing.T) { // T-165
 
 const legacyAccessToken = "pandokos-canary-access-token-4e8b2d7c61f0a935" // the static token of sprint 1.1
 
-var reKeyLine = regexp.MustCompile(`(?m)^key: +(pdk_[tp][a-z2-7]{16}_[a-z2-7]{59})$`)
+var reKeyLine = regexp.MustCompile(`(?m)^key: +(pdk_[top][a-z2-7]{16}_[a-z2-7]{59})$`)
 
 func tableCount(t *testing.T, d *dbtest.Database, table string) int {
 	t.Helper()
@@ -1353,7 +1355,7 @@ func TestExitScenario(t *testing.T) {
 	// Every step is in the audit logs, in order. The rows of unlimited traffic (one per tenant and day, written
 	// in the background) are not steps of this scenario.
 	got := auditActions(t, p.db, "SELECT action FROM pandokos.platform_audit_event WHERE action <> 'limit.unlimited_traffic' ORDER BY occurred_at, action")
-	want := "kek.activate,platform_key.bootstrap,platform_key.create,tenant.create,endpoint.update," + strings.Repeat("model.create,", len(fakeModels)) + "tenant.create"
+	want := "kek.activate,platform_key.bootstrap,platform_key.create,organization.create,organization_key.create,endpoint.update," + strings.Repeat("model.create,", len(fakeModels)) + "organization.create,organization_key.create"
 	if strings.Join(got, ",") != want {
 		t.Errorf("platform log: %v, want %s", got, want)
 	}
@@ -1464,7 +1466,9 @@ func TestKeyCanaries(t *testing.T) {
 	type tn struct{ id, adminFile, key string }
 	var ts []tn
 	for _, name := range []string{"one", "two"} {
-		_, out := run(boot, "tenant", "create", name)
+		orgFile := filepath.Join(t.TempDir(), name+"-org.key")
+		run(boot, "organization", "create", "--max-tenants", "10", "--administrator-key-out", orgFile, name+"-org")
+		_, out := run(orgFile, "tenant", "create", "--organization", name+"-org", name)
 		id := reID.FindStringSubmatch(out)[1]
 		adminKey := reKeyLine.FindStringSubmatch(out)[1]
 		af := filepath.Join(t.TempDir(), name+".key")
@@ -1540,4 +1544,62 @@ func TestKeyCanaries(t *testing.T) {
 			testutil.AssertNoCanary(t, o.where, o.text)
 		}
 	}
+}
+
+// createTenant creates a tenant the way the product does since sprint 13.1: the platform creates an organization
+// that holds just this tenant, and the key of the organization's administrator creates the tenant. flags go to
+// tenant create, before the name; the output is that of tenant create.
+func (p *proc) createTenant(t *testing.T, platformFile, name string, flags ...string) string {
+	t.Helper()
+	code, out, errs := p.createTenantCLI(t, platformFile, name, flags...)
+	if code != 0 {
+		t.Fatalf("tenant create %s: exit %d\nstdout: %s\nstderr: %s", name, code, out, errs)
+	}
+	return out
+}
+
+// createTenantCLI is createTenant that returns the exit code and the outputs of the first command that fails, or
+// of tenant create.
+func (p *proc) createTenantCLI(t *testing.T, platformFile, name string, flags ...string) (int, string, string) {
+	t.Helper()
+	org := fmt.Sprintf("%s-org-%d", name, orgSeq.Add(1))
+	orgKey := filepath.Join(t.TempDir(), name+"-org.key")
+	if code, out, errs := p.cli(t, platformFile, "organization", "create", "--max-tenants", "100", "--administrator-key-out", orgKey, org); code != 0 {
+		return code, out, errs
+	}
+	args := append([]string{"tenant", "create", "--organization", org}, flags...)
+	code, out, errs := p.cli(t, orgKey, append(args, name)...)
+	if m := reID.FindStringSubmatch(out); code == 0 && m != nil {
+		orgOfTenant.Store(m[1], [2]string{org, orgKey})
+	}
+	return code, out, errs
+}
+
+// orgSeq numbers the organizations that createTenant makes; orgOfTenant maps a tenant to the name and the
+// administrator's key file of its organization.
+var (
+	orgSeq      atomic.Int64
+	orgOfTenant sync.Map
+)
+
+// orgOf is the organization that createTenant made a tenant in, and the file of the key of its administrator.
+func orgOf(t *testing.T, tenantID string) (organization, keyFile string) {
+	t.Helper()
+	v, ok := orgOfTenant.Load(tenantID)
+	if !ok {
+		t.Fatalf("tenant %s was not made by createTenant", tenantID)
+	}
+	org := v.([2]string)
+	return org[0], org[1]
+}
+
+// updateTenant runs tenant update on a tenant that createTenant made, with the key of its organization.
+func (p *proc) updateTenant(t *testing.T, id string, flags ...string) string {
+	t.Helper()
+	v, ok := orgOfTenant.Load(id)
+	if !ok {
+		t.Fatalf("tenant %s was not made by createTenant", id)
+	}
+	org := v.([2]string)
+	return p.mustCLI(t, org[1], append(append([]string{"tenant", "update", "--organization", org[0]}, flags...), id)...)
 }

@@ -25,6 +25,8 @@ type sw struct {
 	keyID  string
 	user   *apitest.Browser
 	userID string
+	// reasonOrg is the organization whose log TestReasonRequired reads; reasonDrivers makes it.
+	reasonOrg *apitest.Organization
 }
 
 func newSW(t *testing.T, mutate ...func(*admin.Options)) *sw {

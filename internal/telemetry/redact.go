@@ -27,7 +27,7 @@ var (
 	// A bearer value looks like a credential: at least 16 characters of the token68 set, or
 	// dot-separated (a JWS). An ordinary sentence ("the bearer token was refused") is kept.
 	bearerPattern  = regexp.MustCompile(`(?i)\bbearer\s+(?:[A-Za-z0-9._~+/=-]{16,}|[A-Za-z0-9_-]+\.[A-Za-z0-9._~+/=-]+)`)
-	keyPattern     = regexp.MustCompile(`pdk_[tp][a-z2-7]{16}_[a-z2-7]{59}`)
+	keyPattern     = regexp.MustCompile(`pdk_[top][a-z2-7]{16}_[a-z2-7]{59}`)
 	sessionPattern = regexp.MustCompile(`pds_[A-Za-z0-9_-]{43}`)
 	// The signing secret of a webhook destination (sprint 6.4): whsec_ and the standard, padded base64 of 32 bytes.
 	whsecPattern = regexp.MustCompile(`whsec_[A-Za-z0-9+/]{43}=`)

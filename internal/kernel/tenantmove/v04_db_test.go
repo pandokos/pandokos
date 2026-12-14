@@ -36,7 +36,8 @@ func moveFixture(t *testing.T, name, got string) {
 // constantManifest is the manifest of a bundle with what changes from one run to the next replaced by
 // constants: its times, its digests, the tenant's identifier, the names of the cells and of the key
 // versions, the audit hash and the months of usage. The lists of files, their classes and their row
-// counts, the ledger of the source and the other fields stay.
+// counts, the ledger of the source up to the last migration of v0.4 and the other fields stay: the rows of the
+// later migrations are a documented difference (0021 of sprint 13.1) and are left out.
 func constantManifest(t *testing.T, raw []byte) string {
 	t.Helper()
 	var m map[string]any
@@ -57,6 +58,17 @@ func constantManifest(t *testing.T, raw []byte) string {
 			for i := range v {
 				v[i] = "kek-version"
 			}
+		}
+	}
+	if src, ok := m["source"].(map[string]any); ok {
+		if ledger, ok := src["schema"].([]any); ok {
+			var v04 []any
+			for _, r := range ledger {
+				if n, _ := r.(map[string]any)["version"].(float64); n <= 20 {
+					v04 = append(v04, r)
+				}
+			}
+			src["schema"] = v04
 		}
 	}
 	if u, ok := m["usage"].(map[string]any); ok {

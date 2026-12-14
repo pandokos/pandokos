@@ -201,8 +201,8 @@ Five types announce deletions and key versions to the operator's own systems. Th
 seals signing secrets under tenants' data keys, and the platform has none) and are pulled with
 `pandokos platform-event export` (`platform_event:read`, held by `platform-admin` and `platform-auditor`). They
 name no person and hold no usage. The deletion events carry the tenant's **external reference**, the name the
-operator's other systems know the tenant by: the platform sets it with `tenant create|update
---external-reference` (`tenant:write`; up to 255 characters; not unique), and every tenant event carries it as
+operator's other systems know the tenant by: the organization of the tenant sets it with `tenant create --organization <organization>
+--external-reference` (`organization_tenant:write`; up to 255 characters; not unique), and every tenant event carries it as
 `tenantref`. The completed deletions are listed by `tenant.deleted` events: keep that list outside the database
 ([backup guide](backup-and-restore.md#5-after-a-restore)).
 

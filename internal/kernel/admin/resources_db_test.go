@@ -34,11 +34,15 @@ func TestTenants(t *testing.T) {
 	t.Parallel()
 	api := apitest.New(t)
 	plat := api.Client(api.PlatformKey())
-	soon := time.Now().Add(3 * time.Hour).UTC().Truncate(time.Second)
+	org := api.Organization(t, "tenant-makers", 1000) // the platform creates no tenant: an organization does
+	oc := api.Client(org.AdminKey)
+	create := func(name string) (*adminapi.OrganizationTenantCreated, error) {
+		return oc.CreateOrganizationTenant(ctx(t), adminapi.CreateOrganizationTenantInput{Organization: org.ID, Body: adminapi.OrganizationTenantCreate{Name: name}})
+	}
 
 	t.Run("create returns an active tenant, its administrator and a key that works", func(t *testing.T) {
-		out, err := plat.CreateTenant(ctx(t), adminapi.CreateTenantInput{Body: adminapi.TenantCreate{
-			Name: "acme", DisplayName: "Acme Inc", AdminServiceAccountName: "root", AdminKeyExpiresAt: &soon}})
+		out, err := oc.CreateOrganizationTenant(ctx(t), adminapi.CreateOrganizationTenantInput{Organization: org.ID, Body: adminapi.OrganizationTenantCreate{
+			Name: "acme", DisplayName: "Acme Inc"}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -46,11 +50,11 @@ func TestTenants(t *testing.T) {
 			t.Errorf("tenant: %+v", out.Tenant)
 		}
 		sa := out.AdminServiceAccount
-		if sa.Name != "root" || sa.TenantID != out.Tenant.ID || len(sa.Roles) != 1 || sa.Roles[0] != "owner" || sa.State != adminapi.ServiceAccountStateActive {
+		if sa.Name != "admin" || sa.TenantID != out.Tenant.ID || len(sa.Roles) != 1 || sa.Roles[0] != "owner" || sa.State != adminapi.ServiceAccountStateActive {
 			t.Errorf("service account: %+v", sa)
 		}
 		k := out.AdminKey
-		if k.Key.ServiceAccountID != sa.ID || k.Key.TenantID != out.Tenant.ID || k.Key.State != adminapi.KeyStateActive || k.Key.ExpiresAt == nil || !k.Key.ExpiresAt.Equal(soon) || k.Key.Scopes != nil {
+		if k.Key.ServiceAccountID != sa.ID || k.Key.TenantID != out.Tenant.ID || k.Key.State != adminapi.KeyStateActive || k.Key.ExpiresAt != nil || k.Key.Scopes != nil {
 			t.Errorf("key: %+v", k.Key)
 		}
 		if !strings.HasPrefix(k.Secret, "pdk_t"+k.Key.ID[1:]+"_") || len(k.Secret) != 81 {
@@ -63,35 +67,25 @@ func TestTenants(t *testing.T) {
 		if strings.Join(m.Roles, ",") != "owner" || len(m.Permissions) != 40 { // the first service account is an owner: the 39 tenant permissions (audit:read since sprint 6.2, the four of events since sprint 6.4) and identity:read
 			t.Errorf("roles %v, permissions %v", m.Roles, m.Permissions)
 		}
-		// The default name of the first service account is admin; no expiry means none.
-		def, err := plat.CreateTenant(ctx(t), adminapi.CreateTenantInput{Body: adminapi.TenantCreate{Name: "defaults"}})
-		if err != nil || def.AdminServiceAccount.Name != "admin" || def.AdminKey.Key.ExpiresAt != nil {
-			t.Errorf("defaults: %+v %v", def, err)
-		}
-		// An expiry that is not in the future is refused, and nothing is created.
-		past := time.Now().Add(-time.Hour)
-		_, err = plat.CreateTenant(ctx(t), adminapi.CreateTenantInput{Body: adminapi.TenantCreate{Name: "never", AdminKeyExpiresAt: &past}})
-		var pe *adminapi.ProblemError
-		if !errors.As(err, &pe) || pe.Problem.Code != adminapi.ProblemCodeInvalidRequest {
-			t.Errorf("past expiry: %v", err)
-		}
-		if l, err := plat.ListTenants(ctx(t), adminapi.ListTenantsInput{Name: "never"}); err != nil || len(l.Items) != 0 {
-			t.Errorf("a refused creation left a tenant: %+v %v", l, err)
+		// The platform reads it, with its organization.
+		g, err := plat.GetTenant(ctx(t), adminapi.GetTenantInput{Tenant: out.Tenant.ID})
+		if err != nil || g.OrganizationID != org.ID {
+			t.Errorf("the platform reads %+v: %v", g, err)
 		}
 	})
 
 	t.Run("the name rule", func(t *testing.T) {
 		for _, bad := range []string{"", "Acme", "-acme", "acme-", "a_b", "has space", strings.Repeat("a", 64), "ünï"} {
-			r := api.Do(t, "POST", "/v1/tenants", api.PlatformKey(), map[string]any{"name": bad}, nil)
+			r := org.Do(t, "POST", "/tenants", map[string]any{"name": bad}, nil)
 			expect(t, r, 400, adminapi.ProblemCodeInvalidRequest)
 		}
 		for _, good := range []string{"a", "a1", "a-b", strings.Repeat("a", 63)} {
-			if _, err := plat.CreateTenant(ctx(t), adminapi.CreateTenantInput{Body: adminapi.TenantCreate{Name: good}}); err != nil {
+			if _, err := create(good); err != nil {
 				t.Errorf("%q: %v", good, err)
 			}
 		}
 		// Unique among tenants that are not deleted.
-		r := api.Do(t, "POST", "/v1/tenants", api.PlatformKey(), map[string]any{"name": "acme"}, nil)
+		r := org.Do(t, "POST", "/tenants", map[string]any{"name": "acme"}, nil)
 		expect(t, r, 409, adminapi.ProblemCodeConflict)
 		// Changed by update; the old name is free then.
 		acme, err := plat.ListTenants(ctx(t), adminapi.ListTenantsInput{Name: "acme"})
@@ -99,20 +93,22 @@ func TestTenants(t *testing.T) {
 			t.Fatalf("%+v %v", acme, err)
 		}
 		id := acme.Items[0].ID
-		upd, err := plat.UpdateTenant(ctx(t), adminapi.UpdateTenantInput{Tenant: id, Body: adminapi.TenantUpdate{Name: adminapi.Some("acme-renamed")}})
-		if err != nil || upd.Name != "acme-renamed" || upd.DisplayName != "Acme Inc" || !upd.UpdatedAt.After(acme.Items[0].UpdatedAt.Add(-time.Second)) {
-			t.Errorf("rename: %+v %v", upd, err)
+		patch := func(body map[string]any) *apitest.Response { return org.Do(t, "PATCH", "/tenants/"+id, body, nil) }
+		var upd adminapi.OrganizationTenant
+		ok(t, patch(map[string]any{"name": "acme-renamed"}), 200, &upd)
+		if upd.Name != "acme-renamed" || upd.DisplayName != "Acme Inc" || !upd.UpdatedAt.After(acme.Items[0].UpdatedAt.Add(-time.Second)) {
+			t.Errorf("rename: %+v", upd)
 		}
-		if _, err := plat.CreateTenant(ctx(t), adminapi.CreateTenantInput{Body: adminapi.TenantCreate{Name: "acme"}}); err != nil {
+		if _, err := create("acme"); err != nil {
 			t.Errorf("a name that was changed away is free: %v", err)
 		}
-		upd, err = plat.UpdateTenant(ctx(t), adminapi.UpdateTenantInput{Tenant: id, Body: adminapi.TenantUpdate{DisplayName: adminapi.Some("Renamed Inc")}})
-		if err != nil || upd.Name != "acme-renamed" || upd.DisplayName != "Renamed Inc" {
-			t.Errorf("display name: %+v %v", upd, err)
+		ok(t, patch(map[string]any{"display_name": "Renamed Inc"}), 200, &upd)
+		if upd.Name != "acme-renamed" || upd.DisplayName != "Renamed Inc" {
+			t.Errorf("display name: %+v", upd)
 		}
 		// Renaming to a name in use is a conflict; neither member is invalid_request.
-		expect(t, api.Do(t, "PATCH", "/v1/tenants/"+id, api.PlatformKey(), map[string]any{"name": "defaults"}, nil), 409, adminapi.ProblemCodeConflict)
-		expect(t, api.Do(t, "PATCH", "/v1/tenants/"+id, api.PlatformKey(), map[string]any{}, nil), 400, adminapi.ProblemCodeInvalidRequest)
+		expect(t, patch(map[string]any{"name": "a-b"}), 409, adminapi.ProblemCodeConflict)
+		expect(t, patch(map[string]any{}), 400, adminapi.ProblemCodeInvalidRequest)
 		// Reuse after the tenant is deleted (the superuser plays the deletion job of a later sprint).
 		super := api.Super(t)
 		for _, st := range []string{"deleting", "deleted"} {
@@ -120,15 +116,15 @@ func TestTenants(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if _, err := plat.CreateTenant(ctx(t), adminapi.CreateTenantInput{Body: adminapi.TenantCreate{Name: "acme-renamed"}}); err != nil {
+		if _, err := create("acme-renamed"); err != nil {
 			t.Errorf("a name is reusable once its tenant is deleted: %v", err)
 		}
 		// A deleted tenant cannot be updated.
-		expect(t, api.Do(t, "PATCH", "/v1/tenants/"+id, api.PlatformKey(), map[string]any{"display_name": "x"}, nil), 409, adminapi.ProblemCodeInvalidState)
+		expect(t, patch(map[string]any{"display_name": "x"}), 409, adminapi.ProblemCodeInvalidState)
 	})
 
 	t.Run("suspend and reactivate", func(t *testing.T) {
-		out, err := plat.CreateTenant(ctx(t), adminapi.CreateTenantInput{Body: adminapi.TenantCreate{Name: "lifecycle"}})
+		out, err := create("lifecycle")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -391,6 +387,7 @@ func TestVirtualKeys(t *testing.T) {
 		"unknown permission":      {"widget:frobnicate"},
 		"platform permission":     {"tenant:read"},
 		"platform key permission": {"platform_key:write"},
+		"organization permission": {"organization_tenant:read"},
 		"bad format":              {"ModelInvoke"},
 		"empty list":              {},
 		"repeated":                {"model:invoke", "model:invoke"},
@@ -495,7 +492,7 @@ func TestPlatformKeys(t *testing.T) {
 	c := api.Client(boot)
 
 	m := me(t, api, boot)
-	if m.PrincipalType != adminapi.PrincipalTypePlatform || !m.Bootstrap || m.Tenant != nil || strings.Join(m.Roles, ",") != "platform-admin" || len(m.Permissions) != 27 {
+	if m.PrincipalType != adminapi.PrincipalTypePlatform || !m.Bootstrap || m.Tenant != nil || strings.Join(m.Roles, ",") != "platform-admin" || len(m.Permissions) != 31 {
 		t.Errorf("me: %+v", m)
 	}
 	r := api.Do(t, "GET", "/v1/me", boot, nil, nil)
@@ -589,8 +586,8 @@ func TestSuspensionBlocksAdministration(t *testing.T) {
 	before := w.api.SnapshotTenant(t, w.tenant.ID)
 	n := 0
 	for _, op := range adminapi.Operations {
-		if perm, _ := authz.Lookup(op.Permission); op.Public || perm.Scope == authz.ScopePlatform {
-			continue // sprint 4.2: the public operations need no credential
+		if perm, _ := authz.Lookup(op.Permission); op.Public || perm.Scope == authz.ScopePlatform || perm.Scope == authz.ScopeOrganization {
+			continue // sprint 4.2: the public operations need no credential; the operations of an organization are not those of a tenant
 		}
 		n++
 		for _, key := range []string{w.adminKey, w.key.Secret} {
@@ -665,8 +662,8 @@ func TestTenantShowsActiveCurrency(t *testing.T) {
 	check("a pending change, listed", listed(), "GBP", "EUR", true)
 
 	for _, member := range []string{"active_currency", "active_currency_in_force", "active_currency_effective_from"} {
-		invalidOnAny(t, "createTenant with "+member, api.Do(t, "POST", "/v1/tenants", api.PlatformKey(), map[string]any{"name": apitest.UniqueName("with-currency"), member: "EUR"}, nil))
-		invalidOnAny(t, "updateTenant with "+member, api.Do(t, "PATCH", "/v1/tenants/"+ten.ID, api.PlatformKey(), map[string]any{member: "EUR"}, nil))
+		invalidOnAny(t, "createOrganizationTenant with "+member, api.TenantsOrganization(t).Do(t, "POST", "/tenants", map[string]any{"name": apitest.UniqueName("with-currency"), member: "EUR"}, nil))
+		invalidOnAny(t, "updateOrganizationTenant with "+member, api.PatchTenant(t, ten.ID, map[string]any{member: "EUR"}))
 	}
 	check("unchanged by the refusals", get(), "GBP", "EUR", true)
 }

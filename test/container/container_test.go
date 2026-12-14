@@ -95,7 +95,7 @@ func TestImage(t *testing.T) {
 
 	// The image creates the schema with its migrate command.
 	migrateArgs := append(append([]string{"run", "--rm"}, hardened...), dbEnv...)
-	if out := docker(t, append(migrateArgs, image, "migrate")...); !strings.Contains(out, "schema is at version 20") {
+	if out := docker(t, append(migrateArgs, image, "migrate")...); !strings.Contains(out, "schema is at version 21") {
 		t.Fatalf("migrate output: %q", out)
 	}
 
@@ -149,7 +149,15 @@ func TestImage(t *testing.T) {
 		return docker(t, append([]string{"exec", "-e", "PANDOKOS_CLI_SERVER=http://" + adminAddr, "-e", "PANDOKOS_CLI_KEY_FILE=/run/secrets/" + keyFile, id, "/pandokos"}, args...)...)
 	}
 	reTenantKey := regexp.MustCompile(`(?m)^key: +(pdk_t[a-z2-7]{16}_[a-z2-7]{59})$`)
-	out := cli("platform.key", "tenant", "create", "acme")
+	reOrgKey := regexp.MustCompile(`(?m)^key: +(pdk_o\S+)$`)
+	orgKey := reOrgKey.FindStringSubmatch(cli("platform.key", "organization", "create", "--max-tenants", "10", "acme-org"))
+	if orgKey == nil {
+		t.Fatal("organization create printed no key")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "org.key"), []byte(orgKey[1]+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := cli("org.key", "tenant", "create", "--organization", "acme-org", "acme")
 	tm := reTenantKey.FindStringSubmatch(out)
 	tid := regexp.MustCompile(`(?m)^id: ([0-9a-f-]{36})$`).FindStringSubmatch(out)
 	if tm == nil || tid == nil {
@@ -425,6 +433,7 @@ func TestUpgradeFromPreviousImage(t *testing.T) {
 		return docker(t, append([]string{"exec", "-e", "PANDOKOS_CLI_SERVER=http://" + admin, "-e", "PANDOKOS_CLI_KEY_FILE=/run/secrets/" + keyFile, id, "/pandokos"}, args...)...)
 	}
 	reTenantKey := regexp.MustCompile(`(?m)^key: +(pdk_t[a-z2-7]{16}_[a-z2-7]{59})$`)
+	// The previous release creates the tenant as the platform did; the upgrade gives it an organization of its own.
 	out = cli("platform.key", "tenant", "create", "acme")
 	tm, tid := reTenantKey.FindStringSubmatch(out), regexp.MustCompile(`(?m)^id: ([0-9a-f-]{36})$`).FindStringSubmatch(out)
 	if tm == nil || tid == nil {

@@ -106,7 +106,7 @@ func (d *Declarer) Parse(data []byte) (*Document, error) {
 	seen := map[string]bool{}
 	for i := range d.sections {
 		s := &d.sections[i]
-		if (kind == KindPlatform || kind == KindTenant) && s.Kind != kind && !s.AnyKind {
+		if (kind == KindPlatform || kind == KindTenant || kind == KindOrganization) && s.Kind != kind && !s.AnyKind {
 			continue
 		}
 		if !seen[s.Key] || s.Kind == kind {
@@ -220,12 +220,14 @@ func (d *Document) Validate(target Target) error {
 	case d.Pandokos != Version:
 		return Invalidf("the version %q is not supported: %s is the only one", d.Pandokos, Version)
 	case d.Kind == "":
-		return Invalidf("the member kind is missing: platform or tenant")
-	case d.Kind != KindPlatform && d.Kind != KindTenant:
-		return Invalidf("the kind %q is not platform or tenant", d.Kind)
+		return Invalidf("the member kind is missing: platform, organization or tenant")
+	case d.Kind != KindPlatform && d.Kind != KindTenant && d.Kind != KindOrganization:
+		return Invalidf("the kind %q is not platform, organization or tenant", d.Kind)
 	case target.Platform && d.Kind != KindPlatform:
 		return Invalidf("the document is of kind %s, and --platform needs a document of kind platform", d.Kind)
-	case !target.Platform && d.Kind != KindTenant:
+	case target.Organization != "" && d.Kind != KindOrganization:
+		return Invalidf("the document is of kind %s, and --organization needs a document of kind organization", d.Kind)
+	case !target.Platform && target.Organization == "" && d.Kind != KindTenant:
 		return Invalidf("the document is of kind %s, and --tenant needs a document of kind tenant", d.Kind)
 	}
 	for i := range d.decl.sections {

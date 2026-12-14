@@ -111,7 +111,7 @@ func TestDeletionEndToEnd(t *testing.T) {
 	}
 	// The name is free again.
 	newFile := filepath.Join(t.TempDir(), "again.key")
-	if out := p.mustCLI(t, boot, "tenant", "create", "--admin-key-out", newFile, a.name); !strings.Contains(out, a.name) {
+	if out := p.createTenant(t, boot, a.name, "--admin-key-out", newFile); !strings.Contains(out, a.name) {
 		t.Errorf("tenant create with the name of the deleted tenant:\n%s", out)
 	}
 	if code := p.stop(t); code != 0 {

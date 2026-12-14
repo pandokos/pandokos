@@ -233,10 +233,14 @@ func TestTenantTimeZone(t *testing.T) {
 		}
 	})
 
-	t.Run("the platform: createTenant and updateTenant", func(t *testing.T) {
-		out := decodeInto[adminapi.TenantCreated](t, w.do(t, w.plat, "POST", "/v1/tenants", map[string]any{"name": "zoned", "time_zone": "Asia/Tokyo"}), 201)
+	t.Run("an organization: createOrganizationTenant and updateOrganizationTenant", func(t *testing.T) {
 		api := w.api
-		if tn := out.Tenant; tn.TimeZone != "Asia/Tokyo" || tn.TimeZoneInForce != "Asia/Tokyo" || tn.TimeZoneEffectiveFrom != nil {
+		org := api.TenantsOrganization(t)
+		out := decodeInto[adminapi.OrganizationTenantCreated](t, w.do(t, org.AdminKey, "POST", org.Path("/tenants"), map[string]any{"name": "zoned", "time_zone": "Asia/Tokyo"}), 201)
+		read := func() adminapi.Tenant {
+			return decodeInto[adminapi.Tenant](t, w.do(t, w.plat, "GET", "/v1/tenants/"+out.Tenant.ID, nil), 200)
+		}
+		if tn := read(); tn.TimeZone != "Asia/Tokyo" || tn.TimeZoneInForce != "Asia/Tokyo" || tn.TimeZoneEffectiveFrom != nil {
 			t.Errorf("created with a zone: %+v, want it in force at once", tn)
 		}
 		rows := newRows(t, api, seen)
@@ -246,10 +250,10 @@ func TestTenantTimeZone(t *testing.T) {
 				create = &rows[i]
 			}
 		}
-		if create == nil || create.Log != "platform" || create.Detail["time_zone"] != "Asia/Tokyo" {
+		if create == nil || create.Log != "organization" || create.Detail["time_zone"] != "Asia/Tokyo" {
 			t.Errorf("tenant.create rows %+v", rows)
 		}
-		expect(t, w.do(t, w.plat, "POST", "/v1/tenants", map[string]any{"name": "zoned-bad", "time_zone": "Mars/Olympus"}), 400, adminapi.ProblemCodeInvalidRequest)
+		expect(t, w.do(t, org.AdminKey, "POST", org.Path("/tenants"), map[string]any{"name": "zoned-bad", "time_zone": "Mars/Olympus"}), 400, adminapi.ProblemCodeInvalidRequest)
 		if l := decodeInto[adminapi.TenantList](t, w.do(t, w.plat, "GET", "/v1/tenants?name=zoned-bad", nil), 200); len(l.Items) != 0 {
 			t.Errorf("a refused creation left a tenant")
 		}
@@ -257,13 +261,16 @@ func TestTenantTimeZone(t *testing.T) {
 		now := dbNow(t, api)
 		want := monthEnd(t, "Asia/Tokyo", now)
 		newRows(t, api, seen)
-		r := w.do(t, w.plat, "PATCH", "/v1/tenants/"+out.Tenant.ID, map[string]any{"time_zone": "Europe/Rome"})
-		tn := decodeInto[adminapi.Tenant](t, r, 200)
-		if tn.TimeZone != "Europe/Rome" || tn.TimeZoneInForce != "Asia/Tokyo" || tn.TimeZoneEffectiveFrom == nil || !tn.TimeZoneEffectiveFrom.Equal(want) {
+		patch := org.Path("/tenants/" + out.Tenant.ID)
+		r := w.do(t, org.AdminKey, "PATCH", patch, map[string]any{"time_zone": "Europe/Rome"})
+		if got := decodeInto[adminapi.OrganizationTenant](t, r, 200); got.TimeZone != "Europe/Rome" {
+			t.Errorf("updated: %+v", got)
+		}
+		if tn := read(); tn.TimeZone != "Europe/Rome" || tn.TimeZoneInForce != "Asia/Tokyo" || tn.TimeZoneEffectiveFrom == nil || !tn.TimeZoneEffectiveFrom.Equal(want) {
 			t.Errorf("updated: %+v, want Rome from %s", tn, want)
 		}
 		rows = newRows(t, api, seen)
-		if len(rows) != 1 || rows[0].Action != "tenant.update" || rows[0].Log != "platform" {
+		if len(rows) != 1 || rows[0].Action != "tenant.update" || rows[0].Log != "organization" {
 			t.Fatalf("rows %+v", rows)
 		}
 		tz, _ := rows[0].Detail["time_zone"].(map[string]any)
@@ -271,18 +278,18 @@ func TestTenantTimeZone(t *testing.T) {
 			t.Errorf("detail %v", rows[0].Detail)
 		}
 		// An update that leaves the zone as it is writes nothing about it.
-		r = w.do(t, w.plat, "PATCH", "/v1/tenants/"+out.Tenant.ID, map[string]any{"time_zone": "Europe/Rome"})
-		decodeInto[adminapi.Tenant](t, r, 200)
+		r = w.do(t, org.AdminKey, "PATCH", patch, map[string]any{"time_zone": "Europe/Rome"})
+		decodeInto[adminapi.OrganizationTenant](t, r, 200)
 		if rows := newRows(t, api, seen); len(rows) != 0 {
 			t.Errorf("an unchanged zone wrote %+v", rows)
 		}
-		expect(t, w.do(t, w.plat, "PATCH", "/v1/tenants/"+out.Tenant.ID, map[string]any{"time_zone": "Mars/Olympus"}), 400, adminapi.ProblemCodeInvalidRequest)
+		expect(t, w.do(t, org.AdminKey, "PATCH", patch, map[string]any{"time_zone": "Mars/Olympus"}), 400, adminapi.ProblemCodeInvalidRequest)
 	})
 }
 
 // TestTimeZonePermissions is T-718: both operations need their permission; they are refused to an
-// inference key, to a key scoped without it and to a platform key; updateTenant with a zone needs
-// tenant:write.
+// inference key, to a key scoped without it and to a platform key; updateOrganizationTenant with a zone needs
+// organization_tenant:write.
 func TestTimeZonePermissions(t *testing.T) {
 	t.Parallel()
 	w := newIW(t)
@@ -327,15 +334,16 @@ func TestTimeZonePermissions(t *testing.T) {
 		}
 	})
 
-	t.Run("updateTenant with a zone needs tenant:write", func(t *testing.T) {
-		for _, key := range []string{w.ka, inference} { // a tenant key has no tenant:write
-			r := w.do(t, key, "PATCH", "/v1/tenants/"+w.a.ID, map[string]any{"time_zone": "Asia/Tokyo"})
+	t.Run("updateOrganizationTenant with a zone needs organization_tenant:write", func(t *testing.T) {
+		org := api.TenantsOrganization(t)
+		for _, key := range []string{w.ka, inference, w.plat} { // neither a tenant key nor a platform key holds it
+			r := w.do(t, key, "PATCH", org.Path("/tenants/"+w.a.ID), map[string]any{"time_zone": "Asia/Tokyo"})
 			if r.Status != 403 && r.Status != 404 {
-				t.Errorf("a tenant key on updateTenant: %d\n%s", r.Status, r.Body)
+				t.Errorf("a key without organization_tenant:write on updateOrganizationTenant: %d\n%s", r.Status, r.Body)
 			}
 		}
-		if r := w.do(t, w.plat, "PATCH", "/v1/tenants/"+w.a.ID, map[string]any{"time_zone": "Europe/Rome"}); r.Status != 200 {
-			t.Errorf("the platform key: %d\n%s", r.Status, r.Body)
+		if r := w.do(t, org.AdminKey, "PATCH", org.Path("/tenants/"+w.a.ID), map[string]any{"time_zone": "Europe/Rome"}); r.Status != 200 {
+			t.Errorf("the key of the organization's administrator: %d\n%s", r.Status, r.Body)
 		}
 	})
 }

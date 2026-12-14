@@ -92,7 +92,24 @@ var commands = []command{
 		var l listFlags
 		l.register(fs)
 		name := fs.String("name", "", "only the tenant with this name")
+		org := fs.String("organization", "", orgFlagUsage)
 		if _, err := a.begin(fs, args, 0); err != nil {
+			return err
+		}
+		if a.orgKey {
+			oid, err := a.organizationOf(*org)
+			if err != nil {
+				return err
+			}
+			return a.paged(&l, func(cursor string) ([]any, string, error) {
+				out, err := a.client.ListOrganizationTenants(a.ctx, adminapi.ListOrganizationTenantsInput{Organization: oid, Limit: l.limit, Cursor: cursor})
+				if err != nil {
+					return nil, "", err
+				}
+				return toAny(out.Items), out.NextCursor, nil
+			}, func(items []any) any { return map[string]any{"items": items} })
+		}
+		if err := a.noOrganizationFlag(*org); err != nil {
 			return err
 		}
 		return a.paged(&l, func(cursor string) ([]any, string, error) {
@@ -108,8 +125,9 @@ var commands = []command{
 		}, func(items []any) any { return map[string]any{"items": items} })
 	}},
 
-	{[]string{"tenant", "create"}, "createTenant", func(a *app, args []string) error {
+	{[]string{"tenant", "create"}, "createOrganizationTenant", func(a *app, args []string) error {
 		fs := a.flags("tenant create")
+		org := fs.String("organization", "", "ID or name of the organization (required)")
 		display := fs.String("display-name", "", "display name")
 		adminName := fs.String("admin-name", "", "name of the first service account")
 		expires := fs.String("admin-key-expires-at", "", "expiry of the first key (RFC 3339)")
@@ -119,6 +137,9 @@ var commands = []command{
 		pos, err := parse(fs, args, 1)
 		if err != nil {
 			return err
+		}
+		if *org == "" {
+			return usagef("tenant create needs --organization: the platform creates no tenant, an organization does, with its own key")
 		}
 		exp, err := parseTime("--admin-key-expires-at", *expires)
 		if err != nil {
@@ -131,7 +152,7 @@ var commands = []command{
 		if err != nil {
 			return err
 		}
-		res, err := a.client.CreateTenant(a.ctx, adminapi.CreateTenantInput{Body: adminapi.TenantCreate{
+		res, err := a.client.CreateOrganizationTenant(a.ctx, adminapi.CreateOrganizationTenantInput{Organization: *org, Body: adminapi.OrganizationTenantCreate{
 			Name: pos[0], DisplayName: *display, TimeZone: *zone, AdminServiceAccountName: *adminName, AdminKeyExpiresAt: exp, ExternalReference: *extRef}})
 		if err != nil {
 			out.abandon()
@@ -149,9 +170,56 @@ var commands = []command{
 		}, res, res.AdminKey.Secret, out, func() { res.AdminKey.Secret = "" })
 	}},
 
-	{[]string{"tenant", "get"}, "getTenant", func(a *app, args []string) error {
-		pos, err := a.begin(a.flags("tenant get"), args, 1)
+	{[]string{"tenant", "update"}, "updateOrganizationTenant", func(a *app, args []string) error {
+		fs := a.flags("tenant update")
+		org := fs.String("organization", "", "ID or name of the organization (required)")
+		name := fs.String("name", "", "new name")
+		display := fs.String("display-name", "", "new display name")
+		zone := fs.String("time-zone", "", "new IANA time zone; empty is the installation's default (takes effect at the start of the next month)")
+		extRef := fs.String("external-reference", "", "your own identifier of the tenant; empty clears it")
+		pos, err := a.begin(fs, args, 1)
 		if err != nil {
+			return err
+		}
+		if *org == "" {
+			return usagef("tenant update needs --organization: the platform changes no tenant, its organization does, with its own key")
+		}
+		if *name == "" && *display == "" && !given(fs, "time-zone") && !given(fs, "external-reference") {
+			return usagef("tenant update needs --name, --display-name, --time-zone or --external-reference")
+		}
+		body := adminapi.OrganizationTenantUpdate{Name: nonEmpty(*name), DisplayName: nonEmpty(*display)}
+		if given(fs, "external-reference") {
+			body.ExternalReference = adminapi.Some(*extRef)
+		}
+		if given(fs, "time-zone") {
+			body.TimeZone = adminapi.Some(*zone)
+		}
+		t, err := a.client.UpdateOrganizationTenant(a.ctx, adminapi.UpdateOrganizationTenantInput{Organization: *org, Tenant: pos[0], Body: body})
+		if err != nil {
+			return err
+		}
+		return a.printResource(t)
+	}},
+
+	{[]string{"tenant", "get"}, "getTenant", func(a *app, args []string) error {
+		fs := a.flags("tenant get")
+		org := fs.String("organization", "", orgFlagUsage)
+		pos, err := a.begin(fs, args, 1)
+		if err != nil {
+			return err
+		}
+		if a.orgKey {
+			oid, id, err := a.organizationTenant(*org, pos[0])
+			if err != nil {
+				return err
+			}
+			t, err := a.client.GetOrganizationTenant(a.ctx, adminapi.GetOrganizationTenantInput{Organization: oid, Tenant: id})
+			if err != nil {
+				return err
+			}
+			return a.printResource(t)
+		}
+		if err := a.noOrganizationFlag(*org); err != nil {
 			return err
 		}
 		id, err := a.resolveTenant(pos[0])
@@ -165,45 +233,29 @@ var commands = []command{
 		return a.printResource(t)
 	}},
 
-	{[]string{"tenant", "update"}, "updateTenant", func(a *app, args []string) error {
-		fs := a.flags("tenant update")
-		name := fs.String("name", "", "new name")
-		display := fs.String("display-name", "", "new display name")
-		zone := fs.String("time-zone", "", "new IANA time zone; empty is the installation's default (takes effect at the start of the next month)")
-		extRef := fs.String("external-reference", "", "your own identifier of the tenant; empty clears it")
-		pos, err := a.begin(fs, args, 1)
-		if err != nil {
-			return err
-		}
-		if *name == "" && *display == "" && !given(fs, "time-zone") && !given(fs, "external-reference") {
-			return usagef("tenant update needs --name, --display-name, --time-zone or --external-reference")
-		}
-		body := adminapi.TenantUpdate{Name: nonEmpty(*name), DisplayName: nonEmpty(*display)}
-		if given(fs, "external-reference") {
-			body.ExternalReference = adminapi.Some(*extRef)
-		}
-		if given(fs, "time-zone") {
-			body.TimeZone = adminapi.Some(*zone)
-		}
-		id, err := a.resolveTenant(pos[0])
-		if err != nil {
-			return err
-		}
-		t, err := a.client.UpdateTenant(a.ctx, adminapi.UpdateTenantInput{Tenant: id, Body: body})
-		if err != nil {
-			return err
-		}
-		return a.printResource(t)
-	}},
-
 	{[]string{"tenant", "suspend"}, "suspendTenant", func(a *app, args []string) error {
 		fs := a.flags("tenant suspend")
 		reason := fs.String("reason", "", "recorded in the audit log (required)")
+		org := fs.String("organization", "", orgFlagUsage)
 		pos, err := a.begin(fs, args, 1)
 		if err != nil {
 			return err
 		}
 		if err := requireReason("tenant suspend", *reason); err != nil {
+			return err
+		}
+		if a.orgKey {
+			oid, id, err := a.organizationTenant(*org, pos[0])
+			if err != nil {
+				return err
+			}
+			t, err := a.client.SuspendOrganizationTenant(a.ctx, adminapi.SuspendOrganizationTenantInput{Organization: oid, Tenant: id, Body: adminapi.RequiredReason{Reason: *reason}})
+			if err != nil {
+				return err
+			}
+			return a.printResource(t)
+		}
+		if err := a.noOrganizationFlag(*org); err != nil {
 			return err
 		}
 		id, err := a.resolveTenant(pos[0])
@@ -220,11 +272,26 @@ var commands = []command{
 	{[]string{"tenant", "reactivate"}, "reactivateTenant", func(a *app, args []string) error {
 		fs := a.flags("tenant reactivate")
 		reason := fs.String("reason", "", "recorded in the audit log (required)")
+		org := fs.String("organization", "", orgFlagUsage)
 		pos, err := a.begin(fs, args, 1)
 		if err != nil {
 			return err
 		}
 		if err := requireReason("tenant reactivate", *reason); err != nil {
+			return err
+		}
+		if a.orgKey {
+			oid, id, err := a.organizationTenant(*org, pos[0])
+			if err != nil {
+				return err
+			}
+			t, err := a.client.ReactivateOrganizationTenant(a.ctx, adminapi.ReactivateOrganizationTenantInput{Organization: oid, Tenant: id, Body: adminapi.RequiredReason{Reason: *reason}})
+			if err != nil {
+				return err
+			}
+			return a.printResource(t)
+		}
+		if err := a.noOrganizationFlag(*org); err != nil {
 			return err
 		}
 		id, err := a.resolveTenant(pos[0])

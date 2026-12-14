@@ -56,6 +56,8 @@ type Options struct {
 type Tenant struct {
 	Name, ID     string
 	AdminKeyFile string // the key file of the tenant's administrator
+	Organization string // the organization of the tenant
+	OrgKeyFile   string // the key file of the administrator of that organization
 	InferenceKey string // sent to the gateway; never printed or recorded
 	KeyID        string
 	Credential   string // the provider credential: a canary value

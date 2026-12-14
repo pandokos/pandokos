@@ -46,6 +46,9 @@ type Tenants struct {
 	Provider    *fakeprovider.Server
 	// Prefix starts the name of every tenant ("replicas-" gives replicas-a).
 	Prefix string
+	// PlatformCreates is set for an installation of a release that has no organization (v0.4): its platform makes
+	// the tenant. Every other installation has the organization make it (sprint 13.1).
+	PlatformCreates bool
 
 	creds []string
 }
@@ -56,7 +59,13 @@ func (ts *Tenants) Add(name string) *Tenant {
 	tb.Helper()
 	t := &Tenant{Name: ts.Prefix + name, Credential: "synthetic-" + ts.Prefix + "credential-" + name + "-8d1b63a7"}
 	t.Admin = filepath.Join(tb.TempDir(), name+".key")
-	t.ID = IDOf(tb, ts.CLI(ts.PlatformKey(), "tenant", "create", "--admin-key-out", t.Admin, t.Name))
+	if ts.PlatformCreates {
+		t.ID = IDOf(tb, ts.CLI(ts.PlatformKey(), "tenant", "create", "--admin-key-out", t.Admin, t.Name))
+	} else {
+		orgKey := filepath.Join(tb.TempDir(), name+"-organization.key")
+		ts.CLI(ts.PlatformKey(), "organization", "create", "--max-tenants", "10", "--administrator-key-out", orgKey, ts.Prefix+"org-"+name)
+		t.ID = IDOf(tb, ts.CLI(orgKey, "tenant", "create", "--organization", ts.Prefix+"org-"+name, "--admin-key-out", t.Admin, t.Name))
+	}
 	var err error
 	if t.UUID, err = tenant.ParseID(t.ID); err != nil {
 		tb.Fatal(err)

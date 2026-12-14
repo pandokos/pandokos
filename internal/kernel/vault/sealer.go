@@ -21,8 +21,8 @@ const dataKeyVersion int32 = 1
 // credentials under it. It never reads a sealed secret and keeps no data key in memory beyond
 // one call.
 type Sealer struct {
-	p KeyProvider
-	d Domain
+	kr *Keyring
+	d  Domain
 }
 
 // Sealed is what Seal returns: the sealed secret and the metadata derived from it. It prints
@@ -40,15 +40,15 @@ type Sealed struct {
 	KEKVersion string
 }
 
-// NewSealer returns a Sealer that wraps data keys with p and seals in the domain d.
-func NewSealer(p KeyProvider, d Domain) (*Sealer, error) {
-	if p == nil {
-		return nil, errors.New("vault: a sealer needs a key provider")
+// NewSealer returns a Sealer that wraps data keys with the keyring kr and seals in the domain d.
+func NewSealer(kr *Keyring, d Domain) (*Sealer, error) {
+	if kr == nil {
+		return nil, errors.New("vault: a sealer needs a keyring")
 	}
 	if d.zero() {
 		return nil, errNoDomain
 	}
-	return &Sealer{p: p, d: d}, nil
+	return &Sealer{kr: kr, d: d}, nil
 }
 
 // EnsureDataKey creates version 1 of the data key of tenant id if it is missing. tx is a
@@ -69,17 +69,32 @@ func (s *Sealer) EnsureDataKey(ctx context.Context, tx store.Tx, id tenant.ID) (
 	if _, err := io.ReadFull(rand.Reader, raw); err != nil {
 		return false, "", fmt.Errorf("vault: no random bytes: %w", err)
 	}
-	version, wrapped, err := s.p.Wrap(ctx, raw, DataAAD(id, dataKeyVersion))
-	if err != nil {
-		return false, "", &SealError{Cause: sealCause(err), TenantID: id, DataKeyVersion: dataKeyVersion, msg: "the data key cannot be wrapped", err: err}
-	}
-	n, err := q.CreateDataKey(ctx, queries.CreateDataKeyParams{
-		TenantID: id.String(), Version: dataKeyVersion, KekVersion: version, WrappedKey: wrapped,
-	})
-	if err != nil {
-		if _, name, ok := store.ConstraintViolation(err); ok && name == "tenant_data_key_kek_active" {
+	var version string
+	var n int64
+	for attempt := 0; ; attempt++ {
+		var wrapped []byte
+		version, wrapped, err = s.kr.WrapDataKey(ctx, tx, id, dataKeyVersion, raw)
+		if err != nil {
+			return false, "", &SealError{Cause: sealCause(err), TenantID: id, DataKeyVersion: dataKeyVersion, msg: "the data key cannot be wrapped", err: err}
+		}
+		n, err = createDataKey(ctx, tx, queries.CreateDataKeyParams{
+			TenantID: id.String(), Version: dataKeyVersion, KekVersion: version, WrappedKey: wrapped,
+		})
+		if err == nil {
+			break
+		}
+		_, name, ok := store.ConstraintViolation(err)
+		switch {
+		case ok && name == "tenant_data_key_kek_active":
 			// Another instance activated another key: this one must not create a data key (§5.8).
 			return false, "", &SealError{Cause: "kek_replaced", TenantID: id, KEKVersion: version, DataKeyVersion: dataKeyVersion, msg: "the key-encryption key of this instance was replaced", err: ErrKeyReplaced}
+		case ok && name == "tenant_data_key_organization_kek_active":
+			// The key of the organization was rotated or wrapped again between the read and the insert: read it
+			// again once; a second change is a failure that passes (kek_unavailable).
+			if attempt == 0 {
+				continue
+			}
+			return false, "", &SealError{Cause: "kek_unavailable", TenantID: id, KEKVersion: version, DataKeyVersion: dataKeyVersion, msg: "the key of the organization changed while the data key was written", err: ErrKeyVersionUnknown}
 		}
 		return false, "", err
 	}
@@ -144,7 +159,7 @@ func (s *Sealer) Seal(ctx context.Context, tx store.Tx, id tenant.ID, credential
 	if err != nil {
 		return Sealed{}, err
 	}
-	raw, err := s.p.Unwrap(ctx, row.KekVersion, row.WrappedKey, DataAAD(id, row.Version))
+	raw, err := s.kr.UnwrapDataKey(ctx, tx, id, row.Version, row.KekVersion, row.WrappedKey)
 	if err != nil {
 		return Sealed{}, &SealError{
 			Cause: sealCause(err), TenantID: id, CredentialID: credentialID, KEKVersion: row.KekVersion, DataKeyVersion: row.Version,
@@ -193,3 +208,15 @@ func (Sealed) MarshalJSON() ([]byte, error) { return []byte(`"` + secret.Redacte
 
 // MarshalText returns the redaction marker.
 func (Sealed) MarshalText() ([]byte, error) { return []byte(secret.Redacted), nil }
+
+// createDataKey is CreateDataKey inside a savepoint: a refused insert leaves the transaction usable, so that the
+// caller can read the keys again and write once more.
+func createDataKey(ctx context.Context, tx store.Tx, p queries.CreateDataKeyParams) (int64, error) {
+	var n int64
+	err := store.InSavepoint(ctx, tx, func() error {
+		var err error
+		n, err = queries.New(tx).CreateDataKey(ctx, p)
+		return err
+	})
+	return n, err
+}

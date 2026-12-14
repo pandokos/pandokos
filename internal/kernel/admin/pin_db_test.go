@@ -15,7 +15,7 @@ import (
 
 // TestPinnedCellAdministration is T-1289: on a cell pinned to A, the routes of another tenant are 404 for
 // a platform key, a tenant key and a support action, exactly as for a tenant that does not exist;
-// createTenant is 409 cell_pinned; the pinned tenant's routes work.
+// createOrganization is 409 cell_pinned; the pinned tenant's routes work.
 func TestPinnedCellAdministration(t *testing.T) {
 	t.Parallel()
 	// Two tenants made while the cell was a pool, as in a database that holds another tenant by mistake.
@@ -113,25 +113,25 @@ func TestPinnedCellAdministration(t *testing.T) {
 		}
 	})
 
-	t.Run("createTenant is 409 cell_pinned", func(t *testing.T) {
+	t.Run("createOrganization is 409 cell_pinned", func(t *testing.T) {
 		before := count("create")
-		r := api.Do(t, "POST", "/v1/tenants", plat, map[string]any{"name": "a-second-tenant"}, nil)
+		r := api.Do(t, "POST", "/v1/organizations", plat, map[string]any{"name": "a-second-organization", "max_tenants": 1}, nil)
 		if r.Status != 409 || r.Problem() != "cell_pinned" {
-			t.Fatalf("createTenant: %d %s, want 409 cell_pinned", r.Status, r.Body)
+			t.Fatalf("createOrganization: %d %s, want 409 cell_pinned", r.Status, r.Body)
 		}
 		if p := problem(t, r); !strings.Contains(p.Detail, "this cell serves one tenant") {
 			t.Errorf("detail %q", p.Detail)
 		}
 		var n int
-		if err := api.Super(t).QueryRow(ctx(t), `SELECT count(*) FROM pandokos.tenant WHERE name = 'a-second-tenant'`).Scan(&n); err != nil || n != 0 {
+		if err := api.Super(t).QueryRow(ctx(t), `SELECT count(*) FROM pandokos.organization WHERE name = 'a-second-organization'`).Scan(&n); err != nil || n != 0 {
 			t.Errorf("the refused creation left %d rows (%v)", n, err)
 		}
 		if count("create") != before+1 {
 			t.Errorf("guard create counted %d times, want %d", count("create")-before, 1)
 		}
 		// A body that would be invalid is still the pin's answer: it comes before the validation.
-		if r := api.Do(t, "POST", "/v1/tenants", plat, map[string]any{"name": ""}, nil); r.Status != 409 || r.Problem() != "cell_pinned" {
-			t.Errorf("createTenant with a bad body: %d %s", r.Status, r.Body)
+		if r := api.Do(t, "POST", "/v1/organizations", plat, map[string]any{"name": ""}, nil); r.Status != 409 || r.Problem() != "cell_pinned" {
+			t.Errorf("createOrganization with a bad body: %d %s", r.Status, r.Body)
 		}
 	})
 

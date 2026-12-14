@@ -122,7 +122,9 @@ func replicasFor(t *testing.T, lb string) *replicaStack {
 	const boot = "/home/nonroot/bootstrap.key"
 	s.admin = "/home/nonroot/demo-admin.key"
 	s.pdkOn("pandokos-1", boot, "", "init", "--key-out", boot)
-	out := s.pdkOn("pandokos-1", boot, "", "tenant", "create", "demo", "--admin-key-out", s.admin)
+	const demoOrg = "/home/nonroot/demo-org.key"
+	s.pdkOn("pandokos-1", boot, "", "organization", "create", "--max-tenants", "10", "--administrator-key-out", demoOrg, "demo-org")
+	out := s.pdkOn("pandokos-1", demoOrg, "", "tenant", "create", "--organization", "demo-org", "demo", "--admin-key-out", s.admin)
 	s.tenantID = regexp.MustCompile(`(?m)^id: ([0-9a-f-]{36})$`).FindStringSubmatch(out)[1]
 	s.pdkOn("pandokos-1", boot, "", "endpoint", "update", "--base-url", fmt.Sprintf("http://host.docker.internal:%d", s.fake.Port()), "--private", "openai", "default")
 	for _, m := range []string{fakeprovider.ModelBasic, fakeprovider.ModelGatedStream, fakeprovider.ModelTimed} {

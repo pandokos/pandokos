@@ -165,6 +165,17 @@ func (p *process) serve(ctx context.Context) int {
 		return p.fail(err)
 	}
 	p.kp, p.tp = providers.Provider, providers.Transit
+	p.onUpgradeComplete = func() {
+		if m := keyMetrics.Load(); m != nil {
+			m.UpgradePending(false)
+		}
+	}
+	if p.keys, err = vault.NewKeyring(vault.KeyringOptions{
+		Provider: p.kp, DB: p.firstDB(), TTL: time.Duration(cfg.Cache.DataKeyTTL), Logger: logger,
+		OnUpgradeComplete: p.onUpgradeComplete,
+	}); err != nil {
+		return p.fail(err)
+	}
 	// Nothing listens before the key service answers (sprint 12.1, section 5.10).
 	kekVersion, kekActivation, err := startVault(ctx, startVaultOptions{
 		Transit: p.tp, Provider: p.kp, Gateway: p.gatewayDB, Admin: p.adminDB, Worker: p.workerDB, Logger: logger,
@@ -282,7 +293,16 @@ func (p *process) serve(ctx context.Context) int {
 	}
 	if p.wk != nil {
 		p.wk.eventRelay.OnDelivery = metrics.ObserveEventDelivery
+		p.wk.rewrapper.OnInstallationKeys = func(n int64) {
+			metrics.UpgradePending(false) // the pass only counts after the upgrade is complete
+			metrics.InstallationDataKeys(n)
+		}
 	}
+	pctx, pcancel := context.WithTimeout(ctx, 10*time.Second)
+	if complete, err := p.keys.UpgradeComplete(pctx); err == nil { // a database that does not answer leaves M78 absent
+		metrics.UpgradePending(!complete)
+	}
+	pcancel()
 	keyMetrics.Store(metrics)
 	p.cell.metrics.Store(metrics)
 	if p.counters != nil {

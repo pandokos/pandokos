@@ -83,7 +83,7 @@ container**, so it is not reachable from outside, and `docker exec` is the way i
 
 ```
 docker run --rm ... ghcr.io/pandokos/pandokos:<version> init          # the first key, once
-docker exec <container> /pandokos tenant create acme                   # with PANDOKOS_CLI_KEY_FILE set
+docker exec <container> /pandokos organization create acme-org --max-tenants 10 --administrator-key-out /home/nonroot/org.key  # with PANDOKOS_CLI_KEY_FILE set
 ```
 
 `init` runs with the same environment as `serve` (it needs the admin database password) and

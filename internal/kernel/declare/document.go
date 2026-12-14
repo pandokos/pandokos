@@ -14,7 +14,7 @@ import (
 // held by key and read with Get; the sections that declare them are those of the Declarer that made it.
 type Document struct {
 	Pandokos string // Version
-	Kind     string // KindPlatform or KindTenant
+	Kind     string // KindPlatform, KindTenant or KindOrganization
 
 	// LeftOut lists what an export could not express (a rule on a subject mapping); the command
 	// line writes it as comment lines at the end. It is not part of the YAML mapping.
@@ -35,7 +35,7 @@ func (d *Document) Set(key string, v any) error {
 	s, ok := d.decl.byKey[[2]string{d.Kind, key}]
 	if !ok {
 		// A member of the other kind that v0.4 had can be held (Validate refuses it when it holds something).
-		for _, kind := range []string{KindPlatform, KindTenant} {
+		for _, kind := range []string{KindPlatform, KindTenant, KindOrganization} {
 			if o, found := d.decl.byKey[[2]string{kind, key}]; found && o.AnyKind {
 				s, ok = o, true
 			}

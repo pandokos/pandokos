@@ -542,8 +542,8 @@ func TestOperationOwners(t *testing.T) {
 			t.Errorf("%s: owner %s, but its permission %s belongs to %q", id, owner, op.Permission, permOwner[op.Permission])
 		}
 	}
-	if count["kernel"] != 107 || count["llm-gateway"] != 72 || len(opOwner) != 179 {
-		t.Errorf("operations by owner: %v (%d in adminapi), want kernel 107 and llm-gateway 72", count, len(opOwner))
+	if count["kernel"] != 131 || count["llm-gateway"] != 72 || len(opOwner) != 203 {
+		t.Errorf("operations by owner: %v (%d in adminapi), want kernel 131 and llm-gateway 72", count, len(opOwner))
 	}
 	if !strings.Contains(read(t, "docs/reference/admin-api.md"), "x-pandokos-owner") {
 		t.Error("docs/reference/admin-api.md does not document x-pandokos-owner")
@@ -684,7 +684,7 @@ func contractSetIs(set map[string]bool, names ...string) bool {
 // internal/kernel/vault/domain.go and named.go only.
 func TestKeysStayInTheKernel(t *testing.T) {
 	forbidden := []string{"Wrap", "Unwrap", "NewDataKey", "UnwrapDataKey", "RewrapDataKey", "DataAAD", "GetDataKey", "CreateDataKey",
-		"OpenNamed", "SealNamed", "OpenSecret"} // the last three work in the kernel's own domains
+		"OpenNamed", "SealNamed", "OpenSecret", "WrapDataKey", "CreateOrganizationKey", "RewrapOrganizationKey"} // OpenNamed, SealNamed and OpenSecret work in the kernel's own domains
 	names := map[string]string{} // the module of each package under internal/modules
 	for name, dir := range contractModuleDirs(contractMap(t)) {
 		names[strings.TrimPrefix(dir, "internal/modules/")] = name

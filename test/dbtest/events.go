@@ -137,7 +137,7 @@ func (d *Database) SeedEventDestinationNamed(tb testing.TB, id tenant.ID, name, 
 	if err != nil {
 		tb.Fatal(err)
 	}
-	sealer, err := vault.NewSealer(p, domain)
+	sealer, err := vault.NewSealer(vault.InstallationKeyring(p), domain)
 	if err != nil {
 		tb.Fatal(err)
 	}

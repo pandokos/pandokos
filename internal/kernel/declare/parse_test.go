@@ -19,6 +19,7 @@ func validate(doc string, target declare.Target) (*tdoc, error) {
 }
 
 const platformHead = "pandokos: v1\nkind: platform\n"
+const orgHead = "pandokos: v1\nkind: organization\n"
 const tenantHead = "pandokos: v1\nkind: tenant\n"
 
 // TestParseNewSections is T-1119: the five sections of sprint 12.3 and the mapping subject of a
@@ -84,7 +85,7 @@ func TestParseNewSections(t *testing.T) {
 			declare.Target{Platform: true}, "nonsense"},
 		{"an unknown member of a destination", tenantHead + "event_destinations:\n  - name: a\n    url: https://h.example.test\n    enabled: true\n    cursor: " + canaryMember + "\n",
 			declare.Target{Tenant: tidAcme}, "cursor"},
-		{"an unknown member of a tenant of the platform", platformHead + "tenants:\n  - name: acme\n    state: " + canaryMember + "\n", declare.Target{Platform: true}, "state"},
+		{"an unknown member of a tenant of the organization", orgHead + "tenants:\n  - name: acme\n    state: " + canaryMember + "\n", declare.Target{Organization: orgA}, "state"},
 		{"a secret in a destination", tenantHead + "event_destinations:\n  - name: a\n    url: https://h.example.test\n    enabled: true\n    secret: " + canaryMember + "\n",
 			declare.Target{Tenant: tidAcme}, "secret"},
 		{"a signing secret in a destination", tenantHead + "event_destinations:\n  - name: a\n    url: https://h.example.test\n    enabled: true\n    signing_secret: " + canaryMember + "\n",
@@ -107,7 +108,7 @@ func TestParseNewSections(t *testing.T) {
 			declare.Target{Platform: true}, "twice"},
 		{"a tenant that occurs twice on an issuer", platformHead + "platform_issuers:\n  - name: a\n    issuer: https://i.example.test\n    audience: x\n    tenant_claim: org\n    enabled: true\n    tenants:\n      - tenant: acme\n        claim_value: " + canaryMember + "\n      - tenant: acme\n",
 			declare.Target{Platform: true}, "twice"},
-		{"a tenant of the platform that occurs twice", platformHead + "tenants:\n  - name: acme\n    external_reference: " + canaryMember + "\n  - name: acme\n    external_reference: other\n", declare.Target{Platform: true}, "twice"},
+		{"a tenant of the organization that occurs twice", orgHead + "tenants:\n  - name: acme\n    external_reference: " + canaryMember + "\n  - name: acme\n    external_reference: other\n", declare.Target{Organization: orgA}, "twice"},
 		{"a mapping that occurs twice", tenantHead + "subject_mappings:\n  - issuer: {scope: tenant, name: corp-idp}\n    subject: ci\n    service_account: billing\n    description: " + canaryMember + "\n  - issuer: {scope: tenant, name: corp-idp}\n    subject: ci\n    service_account: reports\n",
 			declare.Target{Tenant: tidAcme}, "twice"},
 		{"a destination that occurs twice", tenantHead + "event_destinations:\n  - name: a\n    url: https://h.example.test\n    description: " + canaryMember + "\n    enabled: true\n  - name: a\n    url: https://k.example.test\n    enabled: true\n",

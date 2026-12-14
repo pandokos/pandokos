@@ -10,7 +10,7 @@ import (
 // Role is a built-in role. Roles are defined in code and immutable (AZ-03).
 type Role struct {
 	Name        string
-	Scope       Scope    // ScopePlatform or ScopeTenant: where a principal holds it
+	Scope       Scope    // ScopePlatform, ScopeOrganization or ScopeTenant: where a principal holds it
 	Members     bool     // a person can hold it
 	Permissions []string // sorted
 	Description string
@@ -29,6 +29,10 @@ const (
 	RoleDeveloper         = "developer"
 	RoleReadOnly          = "read-only"
 	RolePlatformAuditor   = "platform-auditor"
+
+	RoleOrganizationAdmin   = "organization-admin"
+	RoleOrganizationAuditor = "organization-auditor"
+	RoleOrganizationBilling = "organization-billing"
 )
 
 // ownerOnly lists the tenant permissions that tenant-admin does not hold: they are kept for owners.
@@ -82,7 +86,12 @@ func platformPermissions() []string {
 
 var builtin = sync.OnceValue(buildRoles)
 
-// Roles returns the ten built-in roles, in a fixed order; the slices are copies.
+// OrganizationPermissions returns the names of the permissions of scope organization, sorted.
+func OrganizationPermissions() []string {
+	return permissionsOf(func(p Permission) bool { return p.Scope == ScopeOrganization })
+}
+
+// Roles returns the thirteen built-in roles, in a fixed order; the slices are copies.
 func Roles() []Role {
 	out := append([]Role(nil), builtin()...)
 	for i := range out {
@@ -110,6 +119,12 @@ func buildRoles() []Role {
 			readOnly = append(readOnly, name)
 		}
 	}
+	organizationAuditor := []string(nil)
+	for _, name := range OrganizationPermissions() {
+		if strings.HasSuffix(name, ":read") {
+			organizationAuditor = append(organizationAuditor, name)
+		}
+	}
 	return []Role{
 		{RoleOwner, ScopeTenant, true, withIdentity(TenantPermissions()...),
 			"Holds every permission of the tenant, now and when permissions are added"},
@@ -129,6 +144,12 @@ func buildRoles() []Role {
 			"Administers the installation: tenants and platform keys"},
 		{RolePlatformAuditor, ScopePlatform, true, withIdentity(heldBy(RolePlatformAuditor)...),
 			"Reads the installation: tenants, keys, catalogue, issuers, limits, users, support actions and the platform's audit log"},
+		{RoleOrganizationAdmin, ScopeOrganization, false, OrganizationPermissions(),
+			"Administers one organization: its tenants, its keys and its audit log"},
+		{RoleOrganizationAuditor, ScopeOrganization, false, sorted(organizationAuditor...),
+			"Reads everything of the organization that can be read"},
+		{RoleOrganizationBilling, ScopeOrganization, false, []string{},
+			"Reserved for the billing of the organization; holds no permission until sprint 13.3"},
 	}
 }
 

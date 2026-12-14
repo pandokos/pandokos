@@ -77,7 +77,7 @@ func newRotWorld(t *testing.T, n int) *rotWorld {
 	k := vaulttest.Keys(t, 3)
 	d.UseKEK(t, k[0].Version)
 	p0 := vaulttest.Provider(t, k[0])
-	s0, err := vault.NewSealer(p0, gatewayDomain(t))
+	s0, err := vault.NewSealer(vault.InstallationKeyring(p0), gatewayDomain(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +168,7 @@ func TestRewrap(t *testing.T) {
 		t.Fatal(got)
 	}
 	logs := &testutil.LogBuffer{}
-	rw := &vault.Rewrapper{DB: w.worker, Provider: vaulttest.Provider(t, w.k[1], w.k[0]), Logger: newLogger(logs)}
+	rw := &vault.Rewrapper{DB: w.worker, Keyring: vault.InstallationKeyring(vaulttest.Provider(t, w.k[1], w.k[0])), Logger: newLogger(logs)}
 	if err := rw.Pass(ctx(t)); err != nil {
 		t.Fatalf("Pass: %v", err)
 	}
@@ -247,7 +247,7 @@ func TestRewrapFailureAndResume(t *testing.T) {
 		fp := newFaultProvider(vaulttest.Provider(t, w.k[1], w.k[0]), w.k[1].Version)
 		fp.failFor.Store(&bad)
 		logs := &testutil.LogBuffer{}
-		rw := &vault.Rewrapper{DB: w.worker, Provider: fp, Logger: newLogger(logs)}
+		rw := &vault.Rewrapper{DB: w.worker, Keyring: vault.InstallationKeyring(fp), Logger: newLogger(logs)}
 		_ = rw.Pass(ctx(t))
 		after := w.dataKeys(t)
 		for _, tid := range w.tenants {
@@ -299,7 +299,7 @@ func TestRewrapFailureAndResume(t *testing.T) {
 		defer cancel()
 		fp := newFaultProvider(vaulttest.Provider(t, w.k[1], w.k[0]), w.k[1].Version)
 		fp.onVerify = cancel // the check of the new value is the last thing before the update
-		rw := &vault.Rewrapper{DB: w.worker, Provider: fp}
+		rw := &vault.Rewrapper{DB: w.worker, Keyring: vault.InstallationKeyring(fp)}
 		if err := rw.Pass(pass); err == nil {
 			t.Log("Pass returned no error when its context ended")
 		}
@@ -310,7 +310,7 @@ func TestRewrapFailureAndResume(t *testing.T) {
 			t.Errorf("version 1 is %s after a pass that did not finish", got)
 		}
 		fp.onVerify = nil
-		if err := (&vault.Rewrapper{DB: w.worker, Provider: fp}).Pass(ctx(t)); err != nil {
+		if err := (&vault.Rewrapper{DB: w.worker, Keyring: vault.InstallationKeyring(fp)}).Pass(ctx(t)); err != nil {
 			t.Fatal(err)
 		}
 		if n := w.d.Count(t, `SELECT count(*)::int FROM pandokos.tenant_data_key WHERE kek_version = $1`, w.k[1].Version); n != 1 {
@@ -322,7 +322,7 @@ func TestRewrapFailureAndResume(t *testing.T) {
 		w := newRotWorld(t, 12)
 		w.d.ActivateKEK(t, w.k[1].Version)
 		fp := newFaultProvider(vaulttest.Provider(t, w.k[1], w.k[0]), w.k[1].Version)
-		jobs := []*vault.Rewrapper{{DB: w.worker, Provider: fp}, {DB: w.d.Open(t, store.RoleWorker), Provider: fp}}
+		jobs := []*vault.Rewrapper{{DB: w.worker, Keyring: vault.InstallationKeyring(fp)}, {DB: w.d.Open(t, store.RoleWorker), Keyring: vault.InstallationKeyring(fp)}}
 		var wg sync.WaitGroup
 		start := make(chan struct{})
 		for _, j := range jobs {
@@ -351,7 +351,7 @@ func TestRewrapFailureAndResume(t *testing.T) {
 	t.Run("the database out of reach is retried at the next tick", func(t *testing.T) {
 		w := newRotWorld(t, 3)
 		w.d.ActivateKEK(t, w.k[1].Version)
-		rw := &vault.Rewrapper{DB: w.worker, Provider: vaulttest.Provider(t, w.k[1], w.k[0]), Logger: newLogger(&testutil.LogBuffer{})}
+		rw := &vault.Rewrapper{DB: w.worker, Keyring: vault.InstallationKeyring(vaulttest.Provider(t, w.k[1], w.k[0])), Logger: newLogger(&testutil.LogBuffer{})}
 		w.d.SetAcceptingConnections(t, false)
 		down, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		err := rw.Pass(down)
@@ -409,7 +409,7 @@ func TestOpenDuringRewrap(t *testing.T) {
 	}
 	time.Sleep(200 * time.Millisecond) // the openers are running before the rotation starts
 	w.d.ActivateKEK(t, w.k[1].Version)
-	rw := &vault.Rewrapper{DB: w.worker, Provider: gwProvider, Logger: newLogger(logs)}
+	rw := &vault.Rewrapper{DB: w.worker, Keyring: vault.InstallationKeyring(gwProvider), Logger: newLogger(logs)}
 	passErr := rw.Pass(ctx(t))
 	close(stop)
 	wg.Wait()

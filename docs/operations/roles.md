@@ -15,6 +15,13 @@ The tables of permissions and roles are generated from the code and are in the
 
 ## 1. The ten roles
 
+Besides the roles below, the organization scope has three built-in roles, held by organization keys: `organization-admin`
+(every permission of the scope: its tenants, keys and audit log), `organization-auditor` (every read of it) and
+`organization-billing` (reserved, no permission until sprint 13.3). They are listed, with their permissions, in the
+[permissions reference](../reference/permissions.md) and described in the [organizations guide](organizations.md). The
+rule against escalation (section 4) applies to them: whoever creates an organization key holds every permission of the
+roles it gives. The platform roles no longer hold `tenant:write`: a platform administrator creates no tenant.
+
 Eight roles are for a tenant and two for the platform. They are defined in code and cannot be changed.
 Every role also holds `identity:read`. A person can hold every role but `inference`; every tenant
 role can be given to a service account.
@@ -31,6 +38,9 @@ role can be given to a service account.
 | `read-only` | tenant | Every tenant permission whose action is `read` |
 | `platform-admin` | platform | Administers the installation: every platform permission |
 | `platform-auditor` | platform | Reads the installation: tenants, keys, catalogue, issuers, limits, users, support actions and the platform's audit log (`platform_audit:read`); reads no credential of a tenant |
+| `organization-admin` | organization | Administers one organization: every permission of the organization scope. Held by keys of the organization (`pdk_o…`) only |
+| `organization-auditor` | organization | Reads what an organization holds: every `:read` permission of its scope |
+| `organization-billing` | organization | Reserved for the billing of the organization; holds no permission until sprint 13.3 |
 
 `credential-manager` has no `credential:use` because that permission is for callers and has an
 effect only together with `model:invoke`. `developer` issues keys, but only for service accounts that
@@ -61,7 +71,7 @@ the permissions kept for owners. Because of the rule of section 4 the difference
 administrator cannot make an owner, cannot take the role from one, cannot reset an owner's password and
 cannot issue a key for an owner's service account.
 
-`createTenant` gives the first service account of a tenant the role `owner`. Migration 0014 gives
+`createOrganizationTenant` gives the first service account of a tenant the role `owner`. Migration 0014 gives
 `owner` to every service account and every member that holds `tenant-admin` through an administrator's
 hand, so that every existing tenant has an owner and nobody holds less than before: until this sprint
 `tenant-admin` held every tenant permission. They keep `tenant-admin`. Rows made by group rules are left alone (the rules decide
@@ -293,7 +303,9 @@ it needs an open action, and each step is a row in the tenant's log with the act
 
 ## 7. Recovering a tenant that lost its administrators
 
-There is no dedicated operation. A platform administrator recovers a tenant in three steps:
+There is no dedicated operation. (If it is the organization's administrators that are lost, the platform issues an
+administrator key with `organization administrator-key`, [organizations guide](organizations.md#4-the-organizations-keys-and-audit-log).)
+A platform administrator recovers a tenant in three steps:
 
 1. **Open an action** with the two permissions that recovery needs and the reason:
 

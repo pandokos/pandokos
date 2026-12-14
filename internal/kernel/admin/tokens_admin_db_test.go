@@ -34,7 +34,7 @@ func newTokenWorld(t *testing.T, tokens bool) *tokenWorld {
 	w := &tokenWorld{idp: fakeidp.Start(t, fakeidp.Options{})}
 	keys := apitest.NewIDPKeys(w.idp)
 	api := apitest.NewPeople(t, apitest.PeopleConfig{Admin: func(o *admin.Options) {
-		kinds := []authn.Kind{authn.KindTenant, authn.KindPlatform}
+		kinds := []authn.Kind{authn.KindTenant, authn.KindPlatform, authn.KindOrganization}
 		var tok authn.TokenOptions
 		if tokens {
 			kinds = append(kinds, authn.KindToken)

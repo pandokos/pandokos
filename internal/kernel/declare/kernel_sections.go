@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
@@ -14,9 +15,11 @@ import (
 // The order of the members of a document and of the steps of a plan that the kernel's sections have: those
 // of v0.4, in steps of ten. A step of a module takes the number where it belongs.
 const (
-	// Platform document.
-	orderPlatformTenants = 60
+	// Platform document (the tenants of v0.4 were at 60, now in the organization document).
+	orderOrganizations   = 65
 	orderPlatformIssuers = 70
+	// Organization document.
+	orderOrganizationTenants = 10
 	// Tenant document.
 	orderRoles           = 30
 	orderServiceAccounts = 40
@@ -26,8 +29,10 @@ const (
 
 	// Plan of a platform document: providers, endpoints, models, grants, price overrides and ceilings are the
 	// gateway's (10 to 60).
-	stepPlatformTenants = 70
+	stepOrganizations   = 70
 	stepPlatformIssuers = 80
+	// Plan of an organization document.
+	stepOrganizationTenants = 10
 	// Plan of a tenant document: the first half of the settings is 10, the model restriction 40, the limits 70,
 	// the price lists 80, the second half of the settings 90 (the gateway's).
 	stepRoles           = 20
@@ -37,12 +42,14 @@ const (
 	stepDestinations    = 100
 )
 
-// KernelSections are the members of a document that the kernel owns: the tenants, the platform issuers, the
+// KernelSections are the members of a document that the kernel owns: the tenants of an organization, the organizations, the platform issuers, the
 // roles, the service accounts, the token issuers, the subject mappings and the event destinations.
 func KernelSections() []Section {
 	return []Section{
-		{Key: "tenants", Kind: KindPlatform, Order: orderPlatformTenants, AnyKind: true, New: func() any { return new([]PlatformTenant) },
-			Validate: validateTenants, Read: readTenants, Export: exportTenants, Steps: []Step{{Order: stepPlatformTenants, Plan: planTenants}}},
+		{Key: "tenants", Kind: KindOrganization, Order: orderOrganizationTenants, AnyKind: true, New: func() any { return new([]OrganizationTenant) },
+			Validate: validateTenants, Read: readOrganizationTenants, Export: exportTenants, Steps: []Step{{Order: stepOrganizationTenants, Plan: planTenants}}},
+		{Key: "organizations", Kind: KindPlatform, Order: orderOrganizations, New: func() any { return new([]PlatformOrganization) },
+			Validate: validateOrganizations, Read: readOrganizations, Export: exportOrganizations, Steps: []Step{{Order: stepOrganizations, Plan: planOrganizations}}},
 		{Key: "platform_issuers", Kind: KindPlatform, Order: orderPlatformIssuers, AnyKind: true, New: func() any { return new([]PlatformIssuer) },
 			Validate: validatePlatformIssuers, Read: readPlatformIssuers, Export: exportPlatformIssuers, Steps: []Step{{Order: stepPlatformIssuers, Plan: planPlatformIssuers}}},
 		{Key: "roles", Kind: KindTenant, Order: orderRoles, AnyKind: true, New: func() any { return new([]Role) },
@@ -58,11 +65,11 @@ func KernelSections() []Section {
 	}
 }
 
-// ---- tenants (platform document)
+// ---- tenants (organization document)
 
 func validateTenants(_ *Document, v any) error {
 	once := Once()
-	for _, t := range v.([]PlatformTenant) {
+	for _, t := range v.([]OrganizationTenant) {
 		if t.Name == "" {
 			return Invalidf("a tenant of the document has no name")
 		}
@@ -73,7 +80,104 @@ func validateTenants(_ *Document, v any) error {
 	return nil
 }
 
-func readTenants(ctx context.Context, c *adminapi.Client, st *State) error {
+func readOrganizationTenants(ctx context.Context, c *adminapi.Client, st *State) error {
+	ts, err := Drain(func(cur string) ([]adminapi.OrganizationTenant, string, error) {
+		l, err := c.ListOrganizationTenants(ctx, adminapi.ListOrganizationTenantsInput{Organization: st.Organization(), Cursor: cur})
+		if err != nil {
+			return nil, "", err
+		}
+		return l.Items, l.NextCursor, nil
+	})
+	if err != nil {
+		return err
+	}
+	st.Put(keyOrganizationTenants, ts)
+	return nil
+}
+
+func exportTenants(st *State) (any, []string) {
+	var out []OrganizationTenant
+	for _, t := range StateGet[[]adminapi.OrganizationTenant](st, keyOrganizationTenants) {
+		if t.ExternalReference != "" && t.State != adminapi.TenantStateDeleted {
+			out = append(out, OrganizationTenant{Name: t.Name, ExternalReference: t.ExternalReference})
+		}
+	}
+	slices.SortFunc(out, func(a, b OrganizationTenant) int { return cmp.Compare(a.Name, b.Name) })
+	return out, nil
+}
+
+// tenantsByName are the tenants of the platform that are not deleted, by name.
+func tenantsByName(st *State) map[string]adminapi.Tenant {
+	tenantByName := map[string]adminapi.Tenant{}
+	for _, t := range st.Tenants() {
+		if t.State != adminapi.TenantStateDeleted {
+			tenantByName[t.Name] = t
+		}
+	}
+	return tenantByName
+}
+
+// planTenants plans the external reference of the existing tenants of the organization: apply never creates a
+// tenant, and a name that is not one of the organization's is as unknown as one of another organization.
+func planTenants(p *Planner, st *State, v any) error {
+	tenantByName := map[string]adminapi.OrganizationTenant{}
+	for _, t := range StateGet[[]adminapi.OrganizationTenant](st, keyOrganizationTenants) {
+		if t.State != adminapi.TenantStateDeleted {
+			tenantByName[t.Name] = t
+		}
+	}
+	docTenants := slices.Clone(v.([]OrganizationTenant))
+	slices.SortFunc(docTenants, func(a, b OrganizationTenant) int { return cmp.Compare(a.Name, b.Name) })
+	for _, d := range docTenants {
+		res := "tenant " + d.Name
+		cur, ok := tenantByName[d.Name]
+		switch {
+		case !ok:
+			p.Conflict(res, "the tenant is unknown to the organization; apply never creates a tenant")
+		case d.ExternalReference != "" && d.ExternalReference != cur.ExternalReference:
+			org, id, ref := st.Organization(), cur.ID, d.ExternalReference
+			p.Update(res, "external_reference", func(ctx context.Context, c *adminapi.Client) error {
+				_, err := c.UpdateOrganizationTenant(ctx, adminapi.UpdateOrganizationTenantInput{Organization: org, Tenant: id,
+					Body: adminapi.OrganizationTenantUpdate{ExternalReference: adminapi.Some(ref)}})
+				return err
+			})
+		}
+	}
+	return nil
+}
+
+// ---- organizations (platform document)
+
+func validateOrganizations(_ *Document, v any) error {
+	once := Once()
+	for _, o := range v.([]PlatformOrganization) {
+		if o.Name == "" {
+			return Invalidf("an organization of the document has no name")
+		}
+		if o.MaxTenants < 0 {
+			return Invalidf("the maximum of tenants of organization %s is negative", o.Name)
+		}
+		if err := once("organization", o.Name); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// readOrganizations reads the organizations and the tenants of the platform: the platform members that name a
+// tenant (issuers, ceilings, grants) read their names from the state.
+func readOrganizations(ctx context.Context, c *adminapi.Client, st *State) error {
+	os, err := Drain(func(cur string) ([]adminapi.Organization, string, error) {
+		l, err := c.ListOrganizations(ctx, adminapi.ListOrganizationsInput{Cursor: cur})
+		if err != nil {
+			return nil, "", err
+		}
+		return l.Items, l.NextCursor, nil
+	})
+	if err != nil {
+		return err
+	}
+	st.Put(keyOrganizations, os)
 	ts, err := Drain(func(cur string) ([]adminapi.Tenant, string, error) {
 		l, err := c.ListTenants(ctx, adminapi.ListTenantsInput{Cursor: cur})
 		if err != nil {
@@ -88,46 +192,57 @@ func readTenants(ctx context.Context, c *adminapi.Client, st *State) error {
 	return nil
 }
 
-func exportTenants(st *State) (any, []string) {
-	var out []PlatformTenant
-	for _, t := range st.Tenants() {
-		if t.ExternalReference != "" && t.State != adminapi.TenantStateDeleted {
-			out = append(out, PlatformTenant{Name: t.Name, ExternalReference: t.ExternalReference})
+func exportOrganizations(st *State) (any, []string) {
+	var out []PlatformOrganization
+	for _, o := range StateGet[[]adminapi.Organization](st, keyOrganizations) {
+		if o.State != adminapi.OrganizationStateDeleted {
+			out = append(out, PlatformOrganization{Name: o.Name, DisplayName: o.DisplayName, MaxTenants: o.MaxTenants, BillingCurrency: o.BillingCurrency})
 		}
 	}
-	slices.SortFunc(out, func(a, b PlatformTenant) int { return cmp.Compare(a.Name, b.Name) })
+	slices.SortFunc(out, func(a, b PlatformOrganization) int { return cmp.Compare(a.Name, b.Name) })
 	return out, nil
 }
 
-// tenantsByName are the tenants that are not deleted, by name.
-func tenantsByName(st *State) map[string]adminapi.Tenant {
-	tenantByName := map[string]adminapi.Tenant{}
-	for _, t := range st.Tenants() {
-		if t.State != adminapi.TenantStateDeleted {
-			tenantByName[t.Name] = t
+// planOrganizations plans the display name, the maximum of tenants and the billing currency of existing
+// organizations: apply never creates an organization (its first administrator key is a secret).
+func planOrganizations(p *Planner, st *State, v any) error {
+	have := map[string]adminapi.Organization{}
+	for _, o := range StateGet[[]adminapi.Organization](st, keyOrganizations) {
+		if o.State != adminapi.OrganizationStateDeleted {
+			have[o.Name] = o
 		}
 	}
-	return tenantByName
-}
-
-// planTenants plans the external reference of existing tenants: apply never creates a tenant.
-func planTenants(p *Planner, st *State, v any) error {
-	tenantByName := tenantsByName(st)
-	docTenants := slices.Clone(v.([]PlatformTenant))
-	slices.SortFunc(docTenants, func(a, b PlatformTenant) int { return cmp.Compare(a.Name, b.Name) })
-	for _, d := range docTenants {
-		res := "tenant " + d.Name
-		cur, ok := tenantByName[d.Name]
-		switch {
-		case !ok:
-			p.Conflict(res, "the tenant does not exist; apply never creates a tenant")
-		case d.ExternalReference != "" && d.ExternalReference != cur.ExternalReference:
-			id, ref := cur.ID, d.ExternalReference
-			p.Update(res, "external_reference", func(ctx context.Context, c *adminapi.Client) error {
-				_, err := c.UpdateTenant(ctx, adminapi.UpdateTenantInput{Tenant: id, Body: adminapi.TenantUpdate{ExternalReference: adminapi.Some(ref)}})
-				return err
-			})
+	docOrgs := slices.Clone(v.([]PlatformOrganization))
+	slices.SortFunc(docOrgs, func(a, b PlatformOrganization) int { return cmp.Compare(a.Name, b.Name) })
+	for _, d := range docOrgs {
+		res := "organization " + d.Name
+		cur, ok := have[d.Name]
+		if !ok {
+			p.Conflict(res, "the organization does not exist; apply never creates an organization")
+			continue
 		}
+		var body adminapi.OrganizationUpdate
+		var changed []string
+		if d.DisplayName != "" && d.DisplayName != cur.DisplayName {
+			body.DisplayName = adminapi.Some(d.DisplayName)
+			changed = append(changed, "display_name")
+		}
+		if d.MaxTenants != 0 && d.MaxTenants != cur.MaxTenants {
+			body.MaxTenants = adminapi.Some(d.MaxTenants)
+			changed = append(changed, "max_tenants")
+		}
+		if d.BillingCurrency != "" && d.BillingCurrency != cur.BillingCurrency {
+			body.BillingCurrency = adminapi.Some(d.BillingCurrency)
+			changed = append(changed, "billing_currency")
+		}
+		if len(changed) == 0 {
+			continue
+		}
+		id := cur.ID
+		p.Update(res, strings.Join(changed, ", "), func(ctx context.Context, c *adminapi.Client) error {
+			_, err := c.UpdateOrganization(ctx, adminapi.UpdateOrganizationInput{Organization: id, Body: body})
+			return err
+		})
 	}
 	return nil
 }

@@ -33,7 +33,6 @@ func TestCatalogue(t *testing.T) {
 	}{
 		{"identity:read", authz.ScopeSelf},
 		{"tenant:read", authz.ScopePlatform},
-		{"tenant:write", authz.ScopePlatform},
 		{"tenant:suspend", authz.ScopePlatform},
 		{"platform_key:read", authz.ScopePlatform},
 		{"platform_key:write", authz.ScopePlatform},
@@ -98,10 +97,24 @@ func TestCatalogue(t *testing.T) {
 		{"platform_event:read", authz.ScopePlatform},
 		{"tenant:delete", authz.ScopePlatform},
 		{"kek:read", authz.ScopePlatform},
+		{"organization:read", authz.ScopeOrganization},
+		{"organization_tenant:read", authz.ScopeOrganization},
+		{"organization_tenant:write", authz.ScopeOrganization},
+		{"organization_tenant:suspend", authz.ScopeOrganization},
+		{"organization_tenant:delete", authz.ScopeOrganization},
+		{"organization_key:read", authz.ScopeOrganization},
+		{"organization_key:write", authz.ScopeOrganization},
+		{"organization_key:revoke", authz.ScopeOrganization},
+		{"organization_audit:read", authz.ScopeOrganization},
+		{"platform_organization:read", authz.ScopePlatform},
+		{"organization:write", authz.ScopePlatform},
+		{"organization:suspend", authz.ScopePlatform},
+		{"organization:delete", authz.ScopePlatform},
+		{"kek:rotate", authz.ScopePlatform},
 	}
 	got := authz.Catalogue()
-	if len(got) != 67 {
-		t.Fatalf("%d permissions, want 67 (the 62 before sprint 6.4 and its five)", len(got))
+	if len(got) != 80 {
+		t.Fatalf("%d permissions, want 80 (the 62 before sprint 6.4, its five, and the thirteen that sprint 13.1 adds)", len(got))
 	}
 	re := regexp.MustCompile(`^[a-z_]+:[a-z_]+$`)
 	seen := map[string]bool{}
@@ -125,7 +138,7 @@ func TestCatalogue(t *testing.T) {
 		t.Error("Lookup found an unknown permission")
 	}
 	for name, c := range map[string]string{
-		"IdentityRead": authz.IdentityRead, "TenantRead": authz.TenantRead, "TenantWrite": authz.TenantWrite, "TenantSuspend": authz.TenantSuspend,
+		"IdentityRead": authz.IdentityRead, "TenantRead": authz.TenantRead, "TenantSuspend": authz.TenantSuspend,
 		"PlatformKeyRead": authz.PlatformKeyRead, "PlatformKeyWrite": authz.PlatformKeyWrite, "PlatformKeyRevoke": authz.PlatformKeyRevoke,
 		"ServiceAccountRead": authz.ServiceAccountRead, "ServiceAccountWrite": authz.ServiceAccountWrite,
 		"VirtualKeyRead": authz.VirtualKeyRead, "VirtualKeyWrite": authz.VirtualKeyWrite, "VirtualKeyRevoke": authz.VirtualKeyRevoke,
@@ -146,10 +159,11 @@ func TestCatalogue(t *testing.T) {
 // sprint 2.1, section 5.5; changed in sprint 2.2: T-382, section 5.9: platform-admin gains the
 // three platform catalogue permissions, tenant-admin the two tenant ones, inference nothing).
 func TestRoles(t *testing.T) {
-	platform := []string{authz.IdentityRead, authz.TenantRead, authz.TenantWrite, authz.TenantSuspend, authz.PlatformKeyRead, authz.PlatformKeyWrite, authz.PlatformKeyRevoke,
+	platform := []string{authz.IdentityRead, authz.TenantRead, authz.TenantSuspend, authz.PlatformKeyRead, authz.PlatformKeyWrite, authz.PlatformKeyRevoke,
 		perm.TenantCredentialRead, perm.TenantCredentialRevoke, perm.CatalogRead, perm.CatalogWrite, perm.CatalogPrice, authz.MetricsRead,
 		authz.PlatformIssuerRead, authz.PlatformIssuerWrite, authz.PlatformIssuerDelete, perm.PlatformLimitRead, perm.PlatformLimitWrite, perm.PlatformLimitDelete, authz.UserRead, authz.UserWrite,
-		authz.TenantSupportOpen, authz.TenantSupportRead, authz.PlatformAuditRead, authz.TenantDelete, authz.KEKRead, authz.PlatformEventRead}
+		authz.TenantSupportOpen, authz.TenantSupportRead, authz.PlatformAuditRead, authz.TenantDelete, authz.KEKRead, authz.PlatformEventRead,
+		authz.OrganizationDelete, authz.OrganizationSuspend, authz.OrganizationWrite, authz.PlatformOrganizationRead, authz.KEKRotate}
 	tenantAll := []string{authz.IdentityRead, authz.ServiceAccountRead, authz.ServiceAccountWrite, authz.MemberRead, authz.MemberWrite, authz.VirtualKeyRead, authz.VirtualKeyWrite, authz.VirtualKeyRevoke, perm.ModelInvoke,
 		perm.CredentialRead, perm.CredentialWrite, perm.CredentialRotate, perm.CredentialDelete, perm.CredentialUse, perm.ModelRead, perm.ModelRestrict, perm.UsageRead,
 		authz.TokenIssuerRead, authz.TokenIssuerWrite, authz.TokenIssuerDelete, authz.SubjectMappingRead, authz.SubjectMappingWrite, authz.SubjectMappingDelete, perm.LimitRead, perm.LimitWrite, perm.LimitDelete,
@@ -166,8 +180,8 @@ func TestRoles(t *testing.T) {
 		{authz.RoleInference, authz.ScopeTenant, []string{perm.ModelInvoke, perm.CredentialUse}},
 	}
 	roles := authz.Roles()
-	if len(roles) != 10 {
-		t.Fatalf("%d roles, want 10 (the three of sprint 1.3 and the seven of sprint 4.3)", len(roles))
+	if len(roles) != 13 {
+		t.Fatalf("%d roles, want 13 (the three of sprint 1.3, the seven of sprint 4.3 and the three of sprint 13.1)", len(roles))
 	}
 	byName := map[string]authz.Role{}
 	for _, r := range roles {
@@ -332,7 +346,11 @@ func TestEffective(t *testing.T) {
 		{"unknown role", sa(id(1), tenant.StateActive, []string{"ghost"}, nil), nil},
 		{"role of the other kind", sa(id(1), tenant.StateActive, []string{authz.RolePlatformAdmin}, nil), nil},
 		{"platform role on a platform principal", authz.Principal{Kind: authz.KindPlatform, Roles: []string{authz.RolePlatformAdmin, authz.RoleInference}},
-			[]string{perm.CatalogPrice, perm.CatalogRead, perm.CatalogWrite, authz.IdentityRead, authz.KEKRead, authz.MetricsRead, authz.PlatformAuditRead, authz.PlatformEventRead, authz.PlatformIssuerDelete, authz.PlatformIssuerRead, authz.PlatformIssuerWrite, authz.PlatformKeyRead, authz.PlatformKeyRevoke, authz.PlatformKeyWrite, perm.PlatformLimitDelete, perm.PlatformLimitRead, perm.PlatformLimitWrite, authz.TenantDelete, authz.TenantRead, authz.TenantSuspend, authz.TenantWrite, perm.TenantCredentialRead, perm.TenantCredentialRevoke, authz.TenantSupportOpen, authz.TenantSupportRead, authz.UserRead, authz.UserWrite}},
+			[]string{perm.CatalogPrice, perm.CatalogRead, perm.CatalogWrite, authz.IdentityRead, authz.KEKRead, authz.KEKRotate, authz.MetricsRead,
+				authz.OrganizationDelete, authz.OrganizationSuspend, authz.OrganizationWrite, authz.PlatformAuditRead, authz.PlatformEventRead,
+				authz.PlatformIssuerDelete, authz.PlatformIssuerRead, authz.PlatformIssuerWrite, authz.PlatformKeyRead, authz.PlatformKeyRevoke, authz.PlatformKeyWrite,
+				perm.PlatformLimitDelete, perm.PlatformLimitRead, perm.PlatformLimitWrite, authz.PlatformOrganizationRead,
+				authz.TenantDelete, authz.TenantRead, authz.TenantSuspend, perm.TenantCredentialRead, perm.TenantCredentialRevoke, authz.TenantSupportOpen, authz.TenantSupportRead, authz.UserRead, authz.UserWrite}},
 		{"nil scopes are no restriction", sa(id(1), tenant.StateActive, []string{authz.RoleInference}, nil), []string{perm.CredentialUse, perm.ModelInvoke}},
 		{"empty scopes are a restriction to nothing", sa(id(1), tenant.StateActive, []string{authz.RoleInference}, []string{}), nil},
 		{"duplicate roles", sa(id(1), tenant.StateActive, []string{authz.RoleInference, authz.RoleInference}, nil), []string{perm.CredentialUse, perm.ModelInvoke}},

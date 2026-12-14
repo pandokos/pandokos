@@ -55,3 +55,4 @@ functions of the gateway and by migrations; the tables are append-only for every
 - 2026-11-23: sprint 6.3: a deleted tenant's chain is pseudonymized and sealed again from its anchor with the same encoding, and stays an ordinary chain; the platform's chain records both heads; retention of the kept log is recorded in the platform's log ([ADR 0067](0067-tenant-deletion-stages-closed-tenants-and-kept-records.md)).
 - 2026-11-23: accepted by the maintainer after review.
 - 2026-11-23: sprint 6.4 uses the retention switch for the removal of events and of old limit events ([ADR 0070](0070-the-outbox-as-a-log-relay-by-destination-and-retention.md)).
+- 2026-12-14: sprint 13.1 applies the log a third time, as the audit log of an organization, with the hash scope `organization:<id>` ([ADR 0089](0089-organizations-the-third-scope-of-isolation-and-authorization.md)).

@@ -13,8 +13,9 @@ import (
 // Operation.ReasonRequired on exactly the eleven operations of section 5.8 of sprint 5.4 and 5.12 of sprint 6.3 and generates the
 // check of the trimmed reason, so that no handler has to remember it.
 func TestReasonConstruct(t *testing.T) {
-	want := []string{"activateRole", "cancelTenantDeletion", "deactivateRole", "disableTenantCredential", "openSupportAction", "reactivateTenant",
-		"requestTenantDeletion", "resetMemberPassword", "resetUserPassword", "revokeTenantCredential", "suspendTenant"}
+	want := []string{"activateRole", "cancelTenantDeletion", "deactivateRole", "disableTenantCredential", "openSupportAction", "reactivateOrganization",
+		"reactivateOrganizationTenant", "reactivateTenant", "requestOrganizationDeletion", "requestOrganizationTenantDeletion", "requestTenantDeletion", "resetMemberPassword", "resetUserPassword", "revokeTenantCredential",
+		"suspendOrganization", "suspendOrganizationTenant", "suspendTenant"}
 	var got []string
 	for _, op := range adminapi.Operations {
 		if op.ReasonRequired {
@@ -26,11 +27,11 @@ func TestReasonConstruct(t *testing.T) {
 	}
 	sort.Strings(got)
 	if strings.Join(got, ",") != strings.Join(want, ",") {
-		t.Errorf("the operations that require a reason are %v, want the eleven %v", got, want)
+		t.Errorf("the operations that require a reason are %v, want %v", got, want)
 	}
 
 	fill := regexp.MustCompile(`\{(\w+)\}`)
-	values := map[string]string{"tenant": tid, "credential": cid, "user": sid, "role": "reader", "action": sid}
+	values := map[string]string{"tenant": tid, "credential": cid, "user": sid, "role": "reader", "action": sid, "organization": "acme"}
 	pathOf := func(op adminapi.Operation) string {
 		return fill.ReplaceAllStringFunc(op.Path, func(m string) string {
 			v, ok := values[m[1:len(m)-1]]
@@ -44,7 +45,7 @@ func TestReasonConstruct(t *testing.T) {
 		if op.ID == "openSupportAction" {
 			return `{"reason":` + reason + `,"permissions":["member:read"]}`
 		}
-		if op.ID == "requestTenantDeletion" {
+		if op.ID == "requestTenantDeletion" || op.ID == "requestOrganizationDeletion" || op.ID == "requestOrganizationTenantDeletion" {
 			return `{"reason":` + reason + `,"confirm_name":"acme"}`
 		}
 		return `{"reason":` + reason + `}`

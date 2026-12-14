@@ -1018,72 +1018,68 @@ func TestPlanDestinations(t *testing.T) {
 	})
 }
 
-// TestPlanExternalReference is T-1124: the external reference of an existing tenant is updated; a
-// tenant that does not exist is a conflict and apply never creates one; an empty reference leaves
-// the tenant's reference alone; the export lists only tenants that have one (TestExportExternalReference).
+// TestPlanExternalReference is T-1124, moved to the organization document (T-1461): the external reference of an
+// existing tenant of the organization is updated through its organization; a tenant that does not exist is a
+// conflict and apply never creates one; an empty reference leaves the tenant's reference alone; the export lists
+// only tenants that have one (TestExportExternalReference).
 func TestPlanExternalReference(t *testing.T) {
-	platform := declare.Target{Platform: true}
+	org := declare.Target{Organization: orgA}
+	orgDoc := func(tenants ...declare.OrganizationTenant) *tdoc {
+		return &tdoc{Pandokos: declare.Version, Kind: declare.KindOrganization, Tenants: tenants}
+	}
 
 	t.Run("an existing tenant is updated", func(t *testing.T) {
-		f := newFake(t, platformStateFull())
-		doc := wantPlatformFull()
-		doc.Tenants = []declare.PlatformTenant{{Name: "acme", ExternalReference: "crm-9999"}, {Name: "globex", ExternalReference: "crm-1"}}
-		p := diff(t, f, platform, doc)
-		if got := actions(p); len(got) != 2 || !has(got, "update tenant acme") || !has(got, "update tenant globex") {
-			t.Fatalf("the plan: %v, want an update of acme and of globex", got)
+		f := newFake(t, organizationState())
+		p := diff(t, f, org, orgDoc(declare.OrganizationTenant{Name: "acme", ExternalReference: "crm-9999"}, declare.OrganizationTenant{Name: "initech", ExternalReference: "crm-1"}))
+		if got := actions(p); len(got) != 2 || !has(got, "update tenant acme") || !has(got, "update tenant initech") {
+			t.Fatalf("the plan: %v, want an update of acme and of initech", got)
 		}
 		if _, err := p.Apply(ctx(t), f.client()); err != nil {
-			t.Fatal(err)
+			t.Fatalf("Apply: %v", err)
 		}
 		w := f.writeCalls()
-		if len(w) != 2 {
-			t.Fatalf("writes: %v", writePaths(f))
-		}
-		for _, x := range w {
-			if x.Method != "PATCH" || !reflect.DeepEqual(bodyKeys(t, x), []string{"external_reference"}) {
-				t.Errorf("write %s %s %s: want a PATCH of external_reference alone", x.Method, x.Path, x.Body)
-			}
-		}
-		if w[0].Path != "/v1/tenants/"+tidAcme || !strings.Contains(w[0].Body, "crm-9999") {
-			t.Errorf("the first write is %s %s", w[0].Path, w[0].Body)
+		if len(w) != 2 || w[0].Method != "PATCH" || w[0].Path != "/v1/organizations/"+orgA+"/tenants/"+tidAcme || w[0].Body != `{"external_reference":"crm-9999"}` {
+			t.Errorf("writes: %v", w)
 		}
 	})
 
 	t.Run("the same reference changes nothing", func(t *testing.T) {
-		f := newFake(t, platformStateFull())
-		if got := actions(diff(t, f, platform, wantPlatformFull())); len(got) != 0 {
+		f := newFake(t, organizationState())
+		if got := actions(diff(t, f, org, orgDoc(declare.OrganizationTenant{Name: "acme", ExternalReference: "crm-4711"}))); len(got) != 0 {
 			t.Errorf("the plan: %v, want empty", got)
 		}
 	})
 
 	t.Run("a tenant that does not exist is a conflict and is never created", func(t *testing.T) {
-		f := newFake(t, platformStateFull())
-		doc := wantPlatformFull()
-		doc.Tenants = append(doc.Tenants, declare.PlatformTenant{Name: "nowhere", ExternalReference: "crm-0"})
-		p := diff(t, f, platform, doc)
+		f := newFake(t, organizationState())
+		p := diff(t, f, org, orgDoc(declare.OrganizationTenant{Name: "nowhere", ExternalReference: "crm-0"}))
 		if got := actions(p); len(got) != 1 || !strings.HasPrefix(got[0], "conflict tenant nowhere") {
 			t.Fatalf("the plan: %v, want one conflict on tenant nowhere", got)
 		}
 		if res, err := p.Apply(ctx(t), f.client()); err != nil || res.Conflicts != 1 {
 			t.Errorf("Apply: %+v %v", res, err)
 		}
-		for _, w := range f.writeCalls() {
-			if w.Method == "POST" && w.Path == "/v1/tenants" {
-				t.Error("apply created a tenant: its first key is a secret, apply never does")
-			}
+		if w := f.writeCalls(); len(w) != 0 {
+			t.Errorf("writes: %v: apply never creates a tenant", writePaths(f))
 		}
 	})
 
 	t.Run("an empty reference leaves the tenant's alone", func(t *testing.T) {
-		f := newFake(t, platformStateFull())
-		doc := wantPlatformFull()
-		doc.Tenants = []declare.PlatformTenant{{Name: "acme"}, {Name: "globex"}} // acme has crm-4711, globex none
-		p := diff(t, f, platform, doc)
+		f := newFake(t, organizationState())
+		p := diff(t, f, org, orgDoc(declare.OrganizationTenant{Name: "acme"}, declare.OrganizationTenant{Name: "initech"})) // acme has crm-4711, initech none
 		if got := actions(p); len(got) != 0 {
 			t.Fatalf("the plan: %v, want nothing", got)
 		}
 		if _, err := p.Apply(ctx(t), f.client()); err != nil || len(f.writeCalls()) != 0 {
 			t.Errorf("Apply: %v with %d writes", err, len(f.writeCalls()))
+		}
+	})
+
+	t.Run("the platform document refuses tenants", func(t *testing.T) {
+		doc := wantPlatformFull()
+		doc.Tenants = []declare.OrganizationTenant{{Name: "acme", ExternalReference: "crm-9999"}}
+		if _, err := diffT(ctx(t), newFake(t, platformStateFull()).client(), declare.Target{Platform: true}, doc); err == nil || !strings.Contains(err.Error(), "kind organization") {
+			t.Errorf("Diff: %v, want the pointer to the organization kind", err)
 		}
 	})
 }

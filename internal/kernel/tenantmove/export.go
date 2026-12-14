@@ -1,6 +1,7 @@
 package tenantmove
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -120,6 +121,9 @@ func Export(ctx context.Context, o ExportOptions) (*ExportReport, error) {
 			o.AfterTable(t.Name)
 		}
 	}
+	if err := exportOrganizationKEKs(ctx, tx, partial, m, rep); err != nil {
+		return nil, err
+	}
 	if err := fillManifest(ctx, tx, m, o.Parts); err != nil {
 		return nil, err
 	}
@@ -149,6 +153,27 @@ func Export(ctx context.Context, o ExportOptions) (*ExportReport, error) {
 		return nil, fmt.Errorf("the bundle %s was written, but its row in the platform's audit log was not: %w", o.OutDir, err)
 	}
 	return rep, nil
+}
+
+// exportOrganizationKEKs adds the rows of the keys of the tenant's organization to the bundle, when it has a link
+// and its organization holds keys: verbatim, one file, and the manifest in version 2. The data keys of the tenant
+// may be wrapped by them, and the re-wrap needs them to open those. Nothing is written for a tenant that has none.
+func exportOrganizationKEKs(ctx context.Context, tx pgx.Tx, dir string, m *Manifest, rep *ExportReport) error {
+	var b bytes.Buffer
+	n, err := copyOut(ctx, tx, &b, sqlOrganizationKEKs)
+	if err != nil {
+		return fmt.Errorf("%s: %w", organizationKEKTable, err)
+	}
+	if n == 0 {
+		return nil
+	}
+	if err := writeFileAtomic(filepath.Join(dir, filepath.FromSlash(tableFilePath(organizationKEKTable))), b.Bytes()); err != nil {
+		return err
+	}
+	m.Version = ManifestVersionOrganizations
+	m.Files = append(m.Files, File{Table: organizationKEKTable, Class: ClassDependency, File: tableFilePath(organizationKEKTable), Rows: n, SHA256: sumHex(b.Bytes())})
+	rep.Tables = append(rep.Tables, TableCount{Table: organizationKEKTable, Rows: n})
+	return nil
 }
 
 // exportPreflight returns the tenant's name and the reasons an export is refused: the tenant must exist, be

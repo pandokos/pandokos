@@ -42,6 +42,8 @@ const (
 	nameLoadDuration    = "pandokos.limits.load.duration"
 	nameLoadServed      = "pandokos.limits.load.served"
 	nameCellRefusals    = "pandokos.cell.refusals"
+	nameUpgradePending  = "pandokos.upgrade.pending"
+	nameInstallationDEK = "pandokos.vault.installation_data_keys"
 )
 
 // Attribute lists shared by several instruments.
@@ -152,6 +154,9 @@ var catalogue = []InstrumentSpec{
 
 	spec(nameCellRefusals, "C", "{refusal}", "Tenants refused by the pin of a silo cell, by the place of the pin that refused them.", AttrCellGuard),
 	spec("pandokos.cell.other_tenants", "G", "{tenant}", "Tenants the database holds besides the one this cell is pinned to, at the last run of the check."),
+
+	spec(nameUpgradePending, "G", "{upgrade}", "1 while the schema is newer than the upgrade the operator declared complete, 0 after."),
+	spec(nameInstallationDEK, "G", "{key}", "Data keys not yet wrapped by an organization key, at the last pass of the re-wrap job."),
 }
 
 // Catalogue returns the instrument catalogue: the table of the metrics reference.
@@ -186,6 +191,13 @@ func (k *maker) fail(err error) { k.err = errors.Join(k.err, err) }
 func (k *maker) int64Counter(name string) metric.Int64Counter {
 	s := specOf(name)
 	c, err := k.meter.Int64Counter(name, metric.WithUnit(s.Unit), metric.WithDescription(s.Description))
+	k.fail(err)
+	return c
+}
+
+func (k *maker) int64Gauge(name string) metric.Int64Gauge {
+	s := specOf(name)
+	c, err := k.meter.Int64Gauge(name, metric.WithUnit(s.Unit), metric.WithDescription(s.Description))
 	k.fail(err)
 	return c
 }

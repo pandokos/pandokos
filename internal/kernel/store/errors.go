@@ -78,7 +78,7 @@ func IsUnavailable(err error) bool {
 		case "08", "53", "57":
 			return true
 		}
-		if st == "55000" { // the database is not accepting connections
+		if st == "55000" && ErrorConstraint(err) == "" { // the database is not accepting connections; a function's refusal names a constraint
 			return true
 		}
 	}

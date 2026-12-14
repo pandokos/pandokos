@@ -198,3 +198,4 @@ separate process.
 - 2026-12-10: proposed with sprint 14.1.
 - 2026-12-11: amended by sprint 14.2: the move, the package marked internal, the split of vault (decision 7), the fourth known exception.
 - 2026-12-11: amended by sprint 14.3: the module contract, key domains, migrations and statements per owner, ports; no exception and no mixed package left.
+- 2026-12-14: sprint 13.1: `Kernel.Keys` is a keyring (`vault.Keyring`); new kernel packages (`organization`, `orgjob`) and tables, owned by the kernel ([ADR 0090](0090-a-key-encryption-key-per-organization.md), [ADR 0089](0089-organizations-the-third-scope-of-isolation-and-authorization.md)).

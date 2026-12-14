@@ -31,6 +31,8 @@ func TestUpdateBodies(t *testing.T) {
 		name string
 		path string
 		key  string
+		// readPath and readKey read the object when its update is made by another key than the one that reads it.
+		readPath, readKey string
 		// set is a valid body; the members it sets must be unchanged when absent from a later body.
 		seed map[string]any
 		// clear sets members to the empty value of their type; the value they should read back.
@@ -42,7 +44,8 @@ func TestUpdateBodies(t *testing.T) {
 		nullable []string
 	}
 	objects := []object{
-		{name: "tenant", path: "/v1/tenants/" + c.a.ID, key: c.plat,
+		{name: "tenant", path: api.TenantsOrganization(t).Path("/tenants/" + c.a.ID), key: api.TenantsOrganization(t).AdminKey,
+			readPath: "/v1/tenants/" + c.a.ID, readKey: c.plat,
 			seed: map[string]any{"display_name": "Seeded"}, clear: map[string]any{"display_name": ""}, want: map[string]any{"display_name": ""},
 			null: []string{"name", "display_name"}},
 		{name: "service account", path: "/v1/tenants/" + c.a.ID + "/service-accounts/" + sa.ID, key: c.ka,
@@ -69,6 +72,9 @@ func TestUpdateBodies(t *testing.T) {
 			read := func() map[string]any {
 				t.Helper()
 				// The resource is read where it lives: the path of the update, with GET.
+				if o.readPath != "" {
+					return rawJSON(t, api.Do(t, "GET", o.readPath, o.readKey, nil, nil))
+				}
 				return rawJSON(t, api.Do(t, "GET", o.path, o.key, nil, nil))
 			}
 			patch := func(body map[string]any) (int, map[string]any) {

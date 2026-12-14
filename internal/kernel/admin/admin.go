@@ -23,6 +23,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/idem"
 	"github.com/pandokos/pandokos/internal/kernel/oidc"
+	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/password"
 	"github.com/pandokos/pandokos/internal/kernel/secret"
 	"github.com/pandokos/pandokos/internal/kernel/session"
@@ -48,6 +49,9 @@ type Options struct {
 	// Sealer seals the secrets of the kernel's own domain (the webhook secrets of event destinations) and
 	// creates the data keys of tenants (required).
 	Sealer *vault.Sealer
+	// Keyring creates the key-encryption keys of organizations and says whether the upgrade to organizations is
+	// complete (required).
+	Keyring *vault.Keyring
 	// Sessions, Accounts, OIDC and Idempotency are the services of sprint 4.2; Origin and Auth
 	// are the settings of section 5.15 that the handlers read. OIDC is nil when the identity
 	// provider is off. Part B declares them; step C3 reads them.
@@ -101,6 +105,7 @@ type server struct {
 	auth    *authn.Authenticator
 	limiter *failureLimiter
 	sealer  *vault.Sealer
+	keys    *vault.Keyring
 	// The services and settings of sprint 4.2; each may be nil or zero when the listener has no
 	// sign-in (a session is then never accepted).
 	sessions    *session.Store
@@ -181,11 +186,13 @@ func New(o Options) (*Handler, error) {
 		return nil, errors.New("admin: Authenticator is required")
 	case o.Sealer == nil:
 		return nil, errors.New("admin: Sealer is required")
+	case o.Keyring == nil:
+		return nil, errors.New("admin: Keyring is required")
 	}
 	if err := checkGroupRules(o); err != nil {
 		return nil, err
 	}
-	s := &server{Base: o.Base, auth: o.Authenticator, sealer: o.Sealer,
+	s := &server{Base: o.Base, auth: o.Authenticator, sealer: o.Sealer, keys: o.Keyring,
 		sessions: o.Sessions, accounts: o.Accounts, oidc: o.OIDC, idempotency: o.Idempotency, origin: o.Origin, authOpts: o.Auth}
 	s.support.enabled, s.support.maxDuration = o.Support.Enabled, o.Support.MaxDuration
 	s.events.source, s.events.privateHosts = o.Events.Source, slices.Clone(o.Events.PrivateHosts)
@@ -409,14 +416,23 @@ func (s *server) pinnedAway(params map[string]string) bool {
 // decide applies authz.Decide to a principal for the operation.
 func (s *server) decide(ctx context.Context, p authz.Principal, op *adminapi.Operation, params map[string]string) (context.Context, error) {
 	target := authz.Target{}
-	if perm, ok := authz.Lookup(op.Permission); ok && perm.Scope == authz.ScopeTenant {
-		if id, perr := tenant.ParseID(params["tenant"]); perr == nil {
-			target.TenantID = id
+	if perm, ok := authz.Lookup(op.Permission); ok {
+		switch perm.Scope {
+		case authz.ScopeTenant:
+			if id, perr := tenant.ParseID(params["tenant"]); perr == nil {
+				target.TenantID = id
+			}
+		case authz.ScopeOrganization:
+			id, own := organizationTarget(p, op, params)
+			if !own && !p.OrganizationID.IsZero() {
+				return ctx, ErrNotFound
+			}
+			target.OrganizationID = id
 		}
 	}
 	switch authz.Decide(p, op.Permission, target) {
 	case authz.Allow:
-		if op.ID == "createTenant" && s.pin.Pinned() {
+		if (op.ID == "createOrganization" || op.ID == "createOrganizationTenant") && s.pin.Pinned() {
 			// The pin comes before the validation of the body: a silo serves one tenant, whatever is asked.
 			if s.onPinRefusal != nil {
 				s.onPinRefusal("create")
@@ -427,10 +443,29 @@ func (s *server) decide(ctx context.Context, p authz.Principal, op *adminapi.Ope
 		return ctx, ErrNotFound
 	case authz.DenyTenantState:
 		return ctx, errTenantState
+	case authz.DenyOrganizationState:
+		return ctx, errOrganizationState
 	default:
 		return ctx, errForbidden
 	}
 	return authz.WithPrincipal(ctx, p), nil
+}
+
+// organizationTarget is the organization an operation of the organization scope acts on: the one that its path
+// names, by ID or by name; getOwnOrganization names none and acts on the caller's own. own is false for any
+// other organization, and for a route that is not an organization's; the ID is then the one the path names, or zero.
+func organizationTarget(p authz.Principal, op *adminapi.Operation, params map[string]string) (id organization.ID, own bool) {
+	named, ok := params["organization"]
+	if !ok {
+		return p.OrganizationID, op.ID == "getOwnOrganization"
+	}
+	if oid, err := organization.ParseID(named); err == nil {
+		return oid, oid == p.OrganizationID
+	}
+	if !p.OrganizationID.IsZero() && named == p.OrganizationName {
+		return p.OrganizationID, true
+	}
+	return organization.ID{}, false
 }
 
 // mustChangeAllowed are the operations that a session whose account must change its password may call.
@@ -534,6 +569,8 @@ func (s *server) recordFailure(ctx context.Context, st *reqState, f *authn.Failu
 		resource = "virtual_key"
 	case strings.HasPrefix(f.KeyID, "p"):
 		resource = "platform_key"
+	case strings.HasPrefix(f.KeyID, "o"):
+		resource = "organization_key"
 	}
 	e := audit.Event{
 		Actor:  audit.Actor{Type: audit.ActorAnonymous, KeyID: f.KeyID},
@@ -550,6 +587,21 @@ func (s *server) recordFailure(ctx context.Context, st *reqState, f *authn.Failu
 		if f.TenantID.IsZero() {
 			// No tenant to write to: logged only, as on the gateway.
 			return errNoAuditLog
+		}
+	}
+	if strings.HasPrefix(f.KeyID, "o") {
+		// The log of the organization that owns the key; a key ID that no organization owns (or whose organization
+		// is deleted) is an unknown key, in the platform log as for the other kinds.
+		var recorded bool
+		err := s.db.Unscoped(ctx, func(ctx context.Context, tx store.Tx) error {
+			var err error
+			recorded, err = queries.New(tx).RecordOrganizationAuthFailure(ctx, queries.RecordOrganizationAuthFailureParams{
+				KeyID: f.KeyID, Reason: f.Reason, RequestID: st.id,
+			})
+			return err
+		})
+		if err != nil || recorded {
+			return err
 		}
 	}
 	if !f.TenantID.IsZero() {
@@ -617,6 +669,16 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, _ *adminapi.Operat
 		code = adminapi.ProblemCodeForbidden
 	case errors.Is(err, errTenantState):
 		code = adminapi.ProblemCodeTenantSuspended
+	case errors.Is(err, errOrganizationState):
+		code = adminapi.ProblemCodeOrganizationSuspended
+	case errors.Is(err, errOrganizationDeleting):
+		code = adminapi.ProblemCodeOrganizationState
+	case errors.Is(err, errUpgradePending):
+		code = adminapi.ProblemCodeUpgradePending
+	case errors.Is(err, store.ErrNotInOrganization):
+		code = adminapi.ProblemCodeNotFound
+	case errors.Is(err, store.ErrNoOrganization):
+		code = adminapi.ProblemCodeForbidden
 	case errors.Is(err, errEscalation):
 		code = adminapi.ProblemCodeEscalationRefused
 	case errors.Is(err, errSupportDisabled):
@@ -819,9 +881,10 @@ func (s *server) memberPrincipal(ctx context.Context, u account.User, sess sessi
 	return p, nil
 }
 
-// constraintProblem maps the refusals of the functions and triggers of migration 0016 (§5.16): a
+// constraintProblem maps the refusals of the functions and triggers of migrations 0016 (§5.16) and 0021: a
 // write for a tenant that is being deleted or is deleted, a reactivation held by a requested
-// deletion, and a request that raced a reactivation. It reports whether err is one of them.
+// deletion, a request that raced a reactivation, and the refusals of an organization's functions. It reports
+// whether err is one of them.
 func constraintProblem(err error, code *adminapi.ProblemCode, fields *[]adminapi.FieldError) bool {
 	switch store.ErrorConstraint(err) {
 	case "tenant_open":
@@ -832,6 +895,20 @@ func constraintProblem(err error, code *adminapi.ProblemCode, fields *[]adminapi
 		*fields = []adminapi.FieldError{{Field: "state", Message: "the deletion of the tenant is requested; cancel it first"}}
 	case "tenant_deletion_suspended":
 		*code = adminapi.ProblemCodeInvalidState
+	case "organization_active":
+		*code = adminapi.ProblemCodeOrganizationSuspended
+	case "organization_unknown", "organization_tenant_unknown":
+		*code = adminapi.ProblemCodeNotFound
+	case "organization_max_tenants":
+		*code = adminapi.ProblemCodeTenantLimitReached
+	case "tenant_suspended_by_platform":
+		*code = adminapi.ProblemCodeSuspendedByPlatform
+	case "organization_tenant_state":
+		*code = adminapi.ProblemCodeInvalidState
+	case "organization_state":
+		*code = adminapi.ProblemCodeOrganizationState
+	case "organization_has_tenants":
+		*code = adminapi.ProblemCodeOrganizationHasTenants
 	default:
 		return false
 	}

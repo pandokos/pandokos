@@ -680,6 +680,10 @@ func (p *Preflight) dataKeys(ctx context.Context, o ImportOptions) error {
 		if err != nil {
 			return err
 		}
+		if vault.IsOrganizationForm(k.wrapped) {
+			p.refuse("a data key is wrapped by the key of an organization of the source, which no other cell holds: run tenant-move rewrap, which writes the data keys in the form of the destination's key")
+			return nil
+		}
 		if k.kekVersion != active {
 			p.refuse("%s", wrongKey)
 			return nil

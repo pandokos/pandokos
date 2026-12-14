@@ -49,7 +49,9 @@ application. The CLI runs inside the container, where `PANDOKOS_CLI_SERVER` and
 docker compose exec pandokos /pandokos init --key-out /home/nonroot/bootstrap.key \
   --admin-username admin --password-out /home/nonroot/admin.password
 docker compose exec -e PANDOKOS_CLI_KEY_FILE=/home/nonroot/bootstrap.key pandokos \
-  /pandokos tenant create demo --admin-key-out /home/nonroot/demo-admin.key
+  /pandokos organization create demo-org --max-tenants 10 --administrator-key-out /home/nonroot/demo-org.key
+docker compose exec -e PANDOKOS_CLI_KEY_FILE=/home/nonroot/demo-org.key pandokos \
+  /pandokos tenant create --organization demo-org demo --admin-key-out /home/nonroot/demo-admin.key
 pdk() { docker compose exec -T -e PANDOKOS_CLI_KEY_FILE=/home/nonroot/demo-admin.key pandokos /pandokos "$@"; }
 printf %s "$OPENAI_API_KEY"    | pdk credential create --provider openai --secret-file /dev/stdin openai-main
 printf %s "$ANTHROPIC_API_KEY" | pdk credential create --provider anthropic --secret-file /dev/stdin anthropic-main

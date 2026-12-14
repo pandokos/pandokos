@@ -28,6 +28,21 @@ type crossing struct {
 // None is true when the previous release and this tree have the same schema.
 func (c crossing) None() bool { return len(c.Crossed) == 0 }
 
+// Rolls is true when the previous release reads the compatibility header (migration 0018, sprint 8.2) and every
+// migration the upgrade crosses declares that it allows that release: such an upgrade is the rolling one, and the
+// previous binary keeps serving on the new schema. headers reads the first line of a migration.
+func (c crossing) Rolls(headers func(id string) int) bool {
+	if c.Previous < 18 {
+		return false
+	}
+	for _, id := range c.Crossed {
+		if k := headers(id); k == 0 || k > c.Previous {
+			return false
+		}
+	}
+	return true
+}
+
 // Crosses is true when the migration with this id is one of those the upgrade applies.
 func (c crossing) Crosses(id string) bool { return slices.Contains(c.Crossed, id) }
 

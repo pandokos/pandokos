@@ -52,7 +52,7 @@ func newGoldenWorld(t *testing.T) *goldenWorld {
 		}
 	}
 	clk := &testClock{t: time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)}
-	w.o, err = newOpener(OpenerOptions{Provider: prov, Logger: telemetry.NewLogger(w.logs, "debug"), Now: clk.now,
+	w.o, err = newOpener(OpenerOptions{Keyring: vault.InstallationKeyring(prov), Logger: telemetry.NewLogger(w.logs, "debug"), Now: clk.now,
 		CredentialTTL: ttlCredential, DataKeyTTL: ttlDataKey}, w.src, w.src)
 	if err != nil {
 		t.Fatal(err)

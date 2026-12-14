@@ -22,7 +22,7 @@ import (
 // section 5.6). The worker role runs it.
 type Relay struct {
 	DB          *store.DB
-	Provider    vault.KeyProvider
+	Keyring     *vault.Keyring
 	Deliverer   *Deliverer
 	Source      string
 	Interval    time.Duration
@@ -557,7 +557,7 @@ func nonNil(s []string) []string {
 // previous one.
 func (r *Relay) openKeys(ctx context.Context, tx store.Tx, tid tenant.ID, row queries.GetEventDestinationForRelayRow) ([]Key, error) {
 	open := func(sealed []byte, version int32) (Key, error) {
-		plain, err := vault.OpenNamed(ctx, tx, r.Provider, tid, vault.KindWebhookSecret, row.ID, version, sealed)
+		plain, err := vault.OpenNamed(ctx, tx, r.Keyring, tid, vault.KindWebhookSecret, row.ID, version, sealed)
 		if err != nil {
 			return Key{}, err
 		}

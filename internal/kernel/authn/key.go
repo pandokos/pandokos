@@ -18,15 +18,16 @@ type Kind byte
 
 // The kinds of key.
 const (
-	KindTenant   Kind = 't' // a virtual key of a tenant's service account
-	KindPlatform Kind = 'p' // a platform key
+	KindTenant       Kind = 't' // a virtual key of a tenant's service account
+	KindPlatform     Kind = 'p' // a platform key
+	KindOrganization Kind = 'o' // an organization key; verified on the admin listener only
 )
 
 // ErrMalformed is returned by Parse for anything that is not a key. It never holds the input.
 var ErrMalformed = errors.New("authn: malformed key")
 
 // Pattern is the regular expression of a key, for documentation and secret scanners.
-const Pattern = `pdk_[tp][a-z2-7]{16}_[a-z2-7]{59}`
+const Pattern = `pdk_[top][a-z2-7]{16}_[a-z2-7]{59}`
 
 const (
 	keyAlphabet  = "abcdefghijklmnopqrstuvwxyz234567"
@@ -42,9 +43,11 @@ func checksum(prefix string) string {
 	return enc.EncodeToString(b[:])
 }
 
+func validKind(k Kind) bool { return k == KindTenant || k == KindPlatform || k == KindOrganization }
+
 // Generate returns a new key, its key ID and the hash to store (SHA-256 of the 32 secret bytes).
 func Generate(kind Kind) (key secret.Secret, keyID string, hash [32]byte, err error) {
-	if kind != KindTenant && kind != KindPlatform {
+	if !validKind(kind) {
 		return secret.Secret{}, "", hash, errors.New("authn: unknown key kind")
 	}
 	var id [10]byte
@@ -67,7 +70,7 @@ func Parse(presented string) (keyID string, kind Kind, hash [32]byte, err error)
 		return "", 0, hash, ErrMalformed
 	}
 	kind = Kind(presented[4])
-	if kind != KindTenant && kind != KindPlatform {
+	if !validKind(kind) {
 		return "", 0, hash, ErrMalformed
 	}
 	if presented[3] != '_' || presented[21] != '_' {

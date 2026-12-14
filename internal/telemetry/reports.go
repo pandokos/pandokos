@@ -29,13 +29,15 @@ const (
 	ExportPlatformAudit = "platform_audit"
 	// ExportDeletedTenantAudit is the log kept for a deleted tenant (sprint 6.3).
 	ExportDeletedTenantAudit = "deleted_tenant_audit"
+	// ExportOrganizationAudit is the log of an organization (sprint 13.1).
+	ExportOrganizationAudit = "organization"
 )
 
 // RetentionKinds are the values of AttrRetentionKind, in the order of the metrics reference.
 var RetentionKinds = []string{RetentionUsagePartition, RetentionUsageRecord, RetentionUsageRollup, RetentionAuditEvent, RetentionPlatformAuditEvent, RetentionDeletedTenantUsageRecord, RetentionDeletedTenantAuditEvent, RetentionOutboxEvent, RetentionLimitEvent}
 
 // ExportKinds are the values of AttrExportKind, in the order of the metrics reference.
-var ExportKinds = []string{ExportUsage, ExportAudit, ExportPlatformAudit, ExportDeletedTenantAudit, ExportEvent, ExportPlatformEvent}
+var ExportKinds = []string{ExportUsage, ExportAudit, ExportPlatformAudit, ExportDeletedTenantAudit, ExportEvent, ExportPlatformEvent, ExportOrganizationAudit}
 
 // ReportsStats is the usage rollup, retention and the exports. Nothing in it names a tenant.
 type ReportsStats struct {

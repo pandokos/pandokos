@@ -2,11 +2,14 @@ package main
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/admin"
 	"github.com/pandokos/pandokos/internal/kernel/authn"
+	"github.com/pandokos/pandokos/internal/kernel/orgjob"
 	"github.com/pandokos/pandokos/internal/kernel/outbox"
+	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
 	"github.com/pandokos/pandokos/internal/telemetry"
 )
@@ -24,7 +27,7 @@ func (p *process) setupAdmin() error {
 	cfg, logger, db := p.cfg, p.logger, p.adminDB
 	a := &adminParts{}
 	p.adm = a
-	authOpts := authn.Options{DB: db, Logger: logger, Kinds: []authn.Kind{authn.KindTenant, authn.KindPlatform}, Pin: cfg.Pin(), OnPinRefusal: p.cell.refused}
+	authOpts := authn.Options{DB: db, Logger: logger, Kinds: []authn.Kind{authn.KindTenant, authn.KindPlatform, authn.KindOrganization}, Pin: cfg.Pin(), OnPinRefusal: p.cell.refused}
 	if cfg.Tokens.Enabled && cfg.Tokens.AdminListener {
 		// The key cache is the gateway's when this process has that role, its own otherwise; the administration
 		// listener keeps no principal cache either way.
@@ -35,7 +38,7 @@ func (p *process) setupAdmin() error {
 	if a.auth, err = authn.New(authOpts); err != nil {
 		return err
 	}
-	sealer, err := vault.NewSealer(p.kp, webhookDomain)
+	sealer, err := vault.NewSealer(p.keys, webhookDomain)
 	if err != nil {
 		return err
 	}
@@ -43,7 +46,7 @@ func (p *process) setupAdmin() error {
 	opts := admin.Options{
 		Base: p.base, Parts: p.reg.parts(),
 		TenantDeletionGrace: &grace,
-		Authenticator:       a.auth, Sealer: sealer,
+		Authenticator:       a.auth, Sealer: sealer, Keyring: p.keys,
 	}
 	opts.Support.Enabled, opts.Support.MaxDuration = cfg.Support.Enabled, time.Duration(cfg.Support.MaxDuration)
 	opts.Events.Source, opts.Events.PrivateHosts = cfg.Events.Source, cfg.Events.Webhook.PrivateHosts
@@ -74,6 +77,13 @@ func (p *process) setupAdmin() error {
 // startAdmin starts the jobs of the administration role.
 func (p *process) startAdmin(ctx context.Context) {
 	a := p.adm
+	// A tenant that v0.4 created while the upgrade rolled has no organization: this gives it one now, the worker
+	// again within a minute. A failure is for the worker to retry.
+	actx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	if _, err := orgjob.AdoptTenants(actx, p.adminDB); err != nil {
+		p.logger.Warn("tenant adoption failed", "error_class", adoptionErrorClass(err))
+	}
+	cancel()
 	warnNoAdministrator(ctx, p.logger, p.cfg, p.adminDB)
 	p.run(jobAdmin, "Purge of sessions", func(ctx context.Context) { a.people.runPurge(ctx, p.logger) })
 	p.run(jobAdmin, "Bootstrap-key warning", func(ctx context.Context) { warnBootstrap(ctx, p.logger, p.adminDB) })
@@ -88,3 +98,17 @@ var webhookDomain = func() vault.Domain {
 	}
 	return d
 }()
+
+// adoptionErrorClass is the class of a failed adoption for the log line: never the text of the error.
+func adoptionErrorClass(err error) string {
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return "timeout"
+	case store.IsUnavailable(err):
+		return "unavailable"
+	case store.SQLState(err) != "":
+		return "database"
+	default:
+		return "other"
+	}
+}

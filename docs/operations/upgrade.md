@@ -89,6 +89,33 @@ that stops sending to an instance whose `/readyz` fails ([load balancer guide](l
 The counter layout is shared by the two versions during the roll-out (a minor that changes it says so, section 5), so
 limits hold across it; a test holds that a quota admits exactly its value while the processes are replaced.
 
+### The upgrade to v0.5 (organizations)
+
+v0.5 adds organizations ([organizations guide](organizations.md)). Its migration `0021` rolls (section 5), but the new
+form of a data key (wrapped by the key of an organization) cannot be opened by a v0.4 instance. So the upgrade has one
+step more, which you take when no v0.4 instance runs any more:
+
+1. Steps 1 to 3 of the procedure above, then `pandokos migrate --rolling-only` and the replacement of the instances one
+   at a time. While v0.4 and v0.5 run together, v0.5 writes data keys in the v0.4 form, creates no organization key, and
+   everything else of organizations works. A tenant that a v0.4 instance creates meanwhile has no organization, and works
+   as before; it is **adopted** (given an organization of its own) within one worker interval.
+2. `pandokos upgrade status` shows where it stands: the schema version, the upgrade completed (`none` until step 4), the
+   tenants without an organization and the data keys still in the installation form. The gauge
+   `pandokos_upgrade_pending` (M78) is 1 until step 4.
+3. **Back up** again (step 2 above): after the next step there is no way back but a restore.
+4. **When the last v0.4 instance is stopped, run `pandokos upgrade complete`.** It records the completion and an audit
+   event (`upgrade.complete`, in the platform's log); run twice it changes nothing. Pandokos keeps no list of running
+   instances: the command trusts you. **It is a point of no return for the v0.4 binary**: from now on v0.5 wraps new data
+   keys under the key of the tenant's organization, creates the missing organization keys, and the worker wraps every
+   existing data key; a v0.4 instance cannot open such a key and must never be started again. Going back is a
+   restore of a backup taken before completion ([ADR 0075](../adr/0075-upgrade-policy-and-the-tested-upgrade.md)).
+5. Wait until `pandokos_vault_installation_data_keys` (M79) reaches 0, and `upgrade status` shows no data key in the
+   installation form and no tenant without an organization.
+
+`pandokos migrate` on an empty database records the completion itself: a new installation has no older instance. Before
+this release a Helm hook does not run the step; you do. The upgrade to v0.5 is also the one that removes `createTenant`,
+`updateTenant` and the permission `tenant:write`; see the [release notes](../releases/v0.5.0-draft.md).
+
 ## 5. If you forget to stop an instance
 
 An instance of the old version that is still running when `migrate` runs does not break, but what it does depends

@@ -113,9 +113,12 @@ func NewSharing(tb testing.TB, bin instance.Binary, p *fakeprovider.Server) *Wor
 		w.AdminPassword = m[1]
 		w.Inst.Canaries.Add(w.AdminPassword)
 	}
+	// A release before the organizations (v0.4) says so in its usage text: its platform makes tenants.
+	_, usage, usageErrs := bin.Run(tb, nil, "help")
 	w.Tenants = &fixture.Tenants{TB: tb, Prefix: "topology-", Canaries: w.Inst.Canaries, Provider: w.Provider,
-		PlatformKey: func() string { return w.Inst.PlatformKey },
-		CLI:         func(key string, args ...string) string { return w.CLI(key, args...) }}
+		PlatformCreates: !strings.Contains(usage+usageErrs, "organization list|"),
+		PlatformKey:     func() string { return w.Inst.PlatformKey },
+		CLI:             func(key string, args ...string) string { return w.CLI(key, args...) }}
 	for _, pw := range w.DB.Passwords() {
 		w.Inst.Canaries.Add(pw)
 	}

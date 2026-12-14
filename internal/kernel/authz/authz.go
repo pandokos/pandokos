@@ -10,8 +10,10 @@ import (
 	"fmt"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 
+	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 )
 
@@ -23,6 +25,8 @@ const (
 	ScopePlatform Scope = "platform" // the installation; held by platform principals only
 	ScopeTenant   Scope = "tenant"   // one tenant; held by principals of that tenant only
 	ScopeSelf     Scope = "self"     // the caller itself
+	// ScopeOrganization is one organization, the level above tenants; held by principals of that organization only.
+	ScopeOrganization Scope = "organization"
 )
 
 // Permission is one resource:action pair of the catalogue.
@@ -47,7 +51,6 @@ type Permission struct {
 const (
 	IdentityRead        = "identity:read"
 	TenantRead          = "tenant:read"
-	TenantWrite         = "tenant:write"
 	TenantSuspend       = "tenant:suspend"
 	TenantDelete        = "tenant:delete"
 	KEKRead             = "kek:read"
@@ -93,13 +96,27 @@ const (
 	SupportActionEnd  = "support_action:end"
 	TenantSupportOpen = "tenant_support:open"
 	TenantSupportRead = "tenant_support:read"
+
+	OrganizationRead          = "organization:read"
+	OrganizationTenantRead    = "organization_tenant:read"
+	OrganizationTenantWrite   = "organization_tenant:write"
+	OrganizationTenantSuspend = "organization_tenant:suspend"
+	OrganizationTenantDelete  = "organization_tenant:delete"
+	OrganizationKeyRead       = "organization_key:read"
+	OrganizationKeyWrite      = "organization_key:write"
+	OrganizationKeyRevoke     = "organization_key:revoke"
+	OrganizationAuditRead     = "organization_audit:read"
+	PlatformOrganizationRead  = "platform_organization:read"
+	OrganizationWrite         = "organization:write"
+	OrganizationSuspend       = "organization:suspend"
+	OrganizationDelete        = "organization:delete"
+	KEKRotate                 = "kek:rotate"
 )
 
 func init() {
 	Declare("kernel",
 		Permission{Name: IdentityRead, Description: "Reading one's own identity, roles and permissions", Scope: ScopeSelf, Rank: 10},
 		Permission{Name: TenantRead, Description: "Reading and listing tenants, with their time zone, their active currency and their deletion", Scope: ScopePlatform, Rank: 20, Roles: []string{RolePlatformAuditor}},
-		Permission{Name: TenantWrite, Description: "Creating a tenant with its first administrator; changing its name and display name", Scope: ScopePlatform, Rank: 30},
 		Permission{Name: TenantSuspend, Description: "Suspending and reactivating a tenant", Scope: ScopePlatform, Rank: 40},
 		Permission{Name: PlatformKeyRead, Description: "Reading and listing platform keys (metadata)", Scope: ScopePlatform, Rank: 50, Roles: []string{RolePlatformAuditor}},
 		Permission{Name: PlatformKeyWrite, Description: "Issuing a platform key", Scope: ScopePlatform, Rank: 60},
@@ -140,6 +157,20 @@ func init() {
 		Permission{Name: PlatformEventRead, Description: "Exporting the platform's events", Scope: ScopePlatform, Rank: 650, Roles: []string{RolePlatformAuditor}},
 		Permission{Name: TenantDelete, Description: "Requesting and cancelling the deletion of a tenant, with a reason", Scope: ScopePlatform, Rank: 660},
 		Permission{Name: KEKRead, Description: "Reading the versions of the key-encryption key and their state", Scope: ScopePlatform, Rank: 670, Roles: []string{RolePlatformAuditor}},
+		Permission{Name: OrganizationRead, Description: "Reading the organization of the caller", Scope: ScopeOrganization, Rank: 680},
+		Permission{Name: OrganizationTenantRead, Description: "Reading and listing the tenants of the organization, with their deletion", Scope: ScopeOrganization, Rank: 690},
+		Permission{Name: OrganizationTenantWrite, Description: "Creating a tenant of the organization with its first administrator; changing its name, display name, time zone and external reference", Scope: ScopeOrganization, Rank: 700},
+		Permission{Name: OrganizationTenantSuspend, Description: "Suspending and reactivating a tenant of the organization", Scope: ScopeOrganization, Rank: 710},
+		Permission{Name: OrganizationTenantDelete, Description: "Requesting and cancelling the deletion of a tenant of the organization, with a reason", Scope: ScopeOrganization, Rank: 720},
+		Permission{Name: OrganizationKeyRead, Description: "Reading and listing the keys of the organization (metadata)", Scope: ScopeOrganization, Rank: 730},
+		Permission{Name: OrganizationKeyWrite, Description: "Issuing a key of the organization", Scope: ScopeOrganization, Rank: 740},
+		Permission{Name: OrganizationKeyRevoke, Description: "Revoking a key of the organization", Scope: ScopeOrganization, Rank: 750},
+		Permission{Name: OrganizationAuditRead, Description: "Reading the organization's audit log, the head of its chain and its export", Scope: ScopeOrganization, Rank: 760},
+		Permission{Name: PlatformOrganizationRead, Description: "Reading and listing organizations", Scope: ScopePlatform, Rank: 770, Roles: []string{RolePlatformAuditor}},
+		Permission{Name: OrganizationWrite, Description: "Creating an organization with its first administrator key; changing it; issuing a further administrator key", Scope: ScopePlatform, Rank: 780},
+		Permission{Name: OrganizationSuspend, Description: "Suspending and reactivating an organization", Scope: ScopePlatform, Rank: 790},
+		Permission{Name: OrganizationDelete, Description: "Requesting the deletion of an organization, with a reason", Scope: ScopePlatform, Rank: 800},
+		Permission{Name: KEKRotate, Description: "Rotating the key-encryption key of an organization", Scope: ScopePlatform, Rank: 810},
 	)
 }
 
@@ -162,10 +193,14 @@ var roleScopes = map[string]Scope{
 	RoleDeveloper:         ScopeTenant,
 	RoleInference:         ScopeTenant,
 	RolePlatformAuditor:   ScopePlatform,
+
+	RoleOrganizationAdmin:   ScopeOrganization,
+	RoleOrganizationAuditor: ScopeOrganization,
+	RoleOrganizationBilling: ScopeOrganization,
 }
 
 // derived are the roles that take their permissions from scope and name.
-var derived = []string{RoleOwner, RoleTenantAdmin, RoleReadOnly, RolePlatformAdmin}
+var derived = []string{RoleOwner, RoleTenantAdmin, RoleReadOnly, RolePlatformAdmin, RoleOrganizationAdmin, RoleOrganizationAuditor}
 
 // Declare adds the permissions of an owner to the catalogue: "kernel" or the name of a module. It is
 // called from the init function of the package that defines them, and panics when the catalogue was
@@ -273,8 +308,13 @@ type Principal struct {
 	TenantID           tenant.ID
 	TenantName         string
 	TenantState        tenant.State
-	Roles              []string
-	Scopes             []string // nil: no restriction; otherwise the permissions the key is limited to
+	// OrganizationID, OrganizationName and OrganizationState are set for the principal of an organization key
+	// (Kind service_account, no tenant); zero for any other principal.
+	OrganizationID    organization.ID
+	OrganizationName  string
+	OrganizationState organization.State
+	Roles             []string
+	Scopes            []string // nil: no restriction; otherwise the permissions the key is limited to
 	// CredentialID is the provider credential the key in use is pinned to; empty for none.
 	CredentialID string
 	// Models is the allow-list of the key in use, as model references (provider/name); nil: the
@@ -292,6 +332,9 @@ type Principal struct {
 // principal without a tenant that is not a service account, a tenant role for a principal with a
 // tenant that is not a platform key.
 func (p Principal) holdsRole(scope Scope) bool {
+	if !p.OrganizationID.IsZero() {
+		return scope == ScopeOrganization
+	}
 	switch p.Kind {
 	case KindPlatform:
 		return scope == ScopePlatform
@@ -376,8 +419,12 @@ func (p Principal) holds(permission string) bool {
 	return false
 }
 
-// Target is what a request acts on. TenantID is set for a tenant permission, zero otherwise.
-type Target struct{ TenantID tenant.ID }
+// Target is what a request acts on. TenantID is set for a tenant permission and OrganizationID for a permission
+// of the organization scope, zero otherwise.
+type Target struct {
+	TenantID       tenant.ID
+	OrganizationID organization.ID
+}
 
 // Decision is the outcome of Decide.
 type Decision int
@@ -388,6 +435,8 @@ const (
 	Allow
 	DenyNotFound    // 404 not_found: the target is another tenant
 	DenyTenantState // 403 tenant_suspended
+	// DenyOrganizationState is a change in an organization that is not active: 403 organization_suspended.
+	DenyOrganizationState
 )
 
 // Decide applies the rules of ADR 0007 in order; the first that applies wins.
@@ -396,13 +445,20 @@ func Decide(p Principal, permission string, t Target) Decision {
 	if !ok {
 		return Deny
 	}
+	if perm.Scope == ScopeOrganization {
+		return decideOrganization(p, perm, t)
+	}
 	if perm.Scope == ScopePlatform {
-		// Only a principal without a tenant: a platform key without a support action, or a user
-		// without a tenant.
-		if !p.holds(permission) || (p.Kind != KindPlatform && p.Kind != KindUser) || !p.TenantID.IsZero() {
+		// Only a principal without a tenant and without an organization: a platform key without a support
+		// action, or a user without a tenant.
+		if !p.holds(permission) || (p.Kind != KindPlatform && p.Kind != KindUser) || !p.TenantID.IsZero() || !p.OrganizationID.IsZero() {
 			return Deny
 		}
 		return Allow
+	}
+	if !p.OrganizationID.IsZero() {
+		// An organization holds no permission of a tenant or of the caller itself.
+		return Deny
 	}
 	if p.Kind == KindServiceAccount || (p.Kind == KindUser && !p.TenantID.IsZero()) || p.supportsTenant() {
 		if p.TenantID.IsZero() {
@@ -421,6 +477,23 @@ func Decide(p Principal, permission string, t Target) Decision {
 		}
 	}
 	if p.holds(permission) {
+		return Allow
+	}
+	return Deny
+}
+
+// decideOrganization is Decide for a permission of the organization scope: only a principal of the organization
+// the target names holds it; another organization is not found; in an organization that is not active only
+// reads are allowed.
+func decideOrganization(p Principal, perm Permission, t Target) Decision {
+	switch {
+	case p.OrganizationID.IsZero() || t.OrganizationID.IsZero():
+		return Deny
+	case t.OrganizationID != p.OrganizationID:
+		return DenyNotFound
+	case p.OrganizationState != organization.StateActive && !strings.HasSuffix(perm.Name, ":read"):
+		return DenyOrganizationState
+	case p.holds(perm.Name):
 		return Allow
 	}
 	return Deny

@@ -500,6 +500,9 @@ func TestGrantSurfaceIsClosed(t *testing.T) {
 		},
 		// The platform operations: nobody is weaker than the one role that may use them (checked below).
 		"createUser": nil, "updateUser": nil, "createPlatformKey": nil, "resetUserPassword": nil,
+		// Sprint 13.1: the key of an organization's administrator has the role organization-admin and no other; the
+		// only role that issues a key of an organization holds every permission of the organization scope.
+		"createOrganization": nil, "createOrganizationAdministratorKey": nil, "createOrganizationKey": nil,
 	}
 	classes := grantClassification()
 
@@ -523,14 +526,15 @@ func TestGrantSurfaceIsClosed(t *testing.T) {
 			continue
 		}
 		if drive == nil {
-			// No weaker principal can use it: every role that holds its permission holds every permission of every platform role.
+			// No weaker principal can use it: every role that holds its permission holds every permission of every role of its scope.
+			perm, _ := authz.Lookup(op.Permission)
 			var all []string
 			for _, r := range authz.Roles() {
-				if r.Scope == authz.ScopePlatform {
+				if r.Scope == perm.Scope {
 					all = append(all, r.Permissions...)
 				}
 			}
-			holders := rolesHolding(op.Permission, authz.ScopePlatform)
+			holders := rolesHolding(op.Permission, perm.Scope)
 			for _, h := range holders {
 				role, _ := authz.RoleByName(h)
 				have := map[string]bool{}

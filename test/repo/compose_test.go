@@ -180,7 +180,7 @@ func TestComposeReference(t *testing.T) {
 	t.Run("the guide quotes each command the Compose test runs", func(t *testing.T) {
 		guide := read(t, "docs/operations/compose.md")
 		for _, c := range []string{
-			"./setup.sh", "docker compose up -d --wait", "secrets/tls_cert", "/pandokos init --key-out", "tenant create demo --admin-key-out",
+			"./setup.sh", "docker compose up -d --wait", "secrets/tls_cert", "/pandokos init --key-out", "tenant create --organization demo-org demo --admin-key-out",
 			"credential create --provider openai --secret-file /dev/stdin", "credential create --provider anthropic --secret-file /dev/stdin",
 			"service-account create --role inference", "key create --service-account app",
 			"capability check --provider anthropic --model", "usage list", "docker compose stop",

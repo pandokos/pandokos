@@ -339,6 +339,7 @@ linters:
           allow:
             - $gostd
             - github.com/pandokos/pandokos/internal/kernel/tenant
+            - github.com/pandokos/pandokos/internal/kernel/organization
         pricing-is-pure:
           list-mode: lax
           files:

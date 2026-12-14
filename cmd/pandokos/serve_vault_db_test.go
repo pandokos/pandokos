@@ -249,7 +249,7 @@ func TestServeWaitsForKeyProvider(t *testing.T) {
 		if _, _, err := vault.Activate(bg, r.admin, r.work, old); err != nil {
 			t.Fatal(err)
 		}
-		sealer, err := vault.NewSealer(old, testDomain(t))
+		sealer, err := vault.NewSealer(vault.InstallationKeyring(old), testDomain(t))
 		if err != nil {
 			t.Fatal(err)
 		}

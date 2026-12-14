@@ -21,6 +21,7 @@ CREATE VIEW pandokos.widget_names AS SELECT label FROM pandokos.widget;
 CREATE TYPE pandokos.widget_kind AS ENUM ('a', 'b');
 CREATE FUNCTION pandokos.widget_count(p integer) RETURNS integer LANGUAGE sql AS $$ SELECT 1 $$;
 CREATE POLICY widget_isolation ON pandokos.widget USING (true);
+CREATE TRIGGER widget_guard BEFORE INSERT OR UPDATE OF label ON pandokos.widget FOR EACH ROW EXECUTE FUNCTION pandokos.widget_guard();
 `}
 
 // TestLintRollingMigration is T-1260: rule L-24. Each forbidden class is found in a migration that declares
@@ -30,24 +31,27 @@ func TestLintRollingMigration(t *testing.T) {
 	t.Parallel()
 	const version = 19
 	forbidden := map[string]string{
-		"drop table":                        `DROP TABLE pandokos.widget;`,
-		"drop column":                       `ALTER TABLE pandokos.widget DROP COLUMN label;`,
-		"drop function":                     `DROP FUNCTION pandokos.widget_count(integer);`,
-		"drop view":                         `DROP VIEW pandokos.widget_names;`,
-		"drop policy":                       `DROP POLICY widget_isolation ON pandokos.widget;`,
-		"drop type":                         `DROP TYPE pandokos.widget_kind;`,
-		"drop constraint":                   `ALTER TABLE pandokos.widget DROP CONSTRAINT widget_pkey;`,
-		"drop index":                        `DROP INDEX pandokos.widget_label_idx;`,
-		"rename table":                      `ALTER TABLE pandokos.widget RENAME TO gadget;`,
-		"rename column":                     `ALTER TABLE pandokos.widget RENAME COLUMN label TO title;`,
-		"alter column type":                 `ALTER TABLE pandokos.widget ALTER COLUMN size TYPE bigint;`,
-		"set not null":                      `ALTER TABLE pandokos.widget ALTER COLUMN label SET NOT NULL;`,
-		"drop default":                      `ALTER TABLE pandokos.widget ALTER COLUMN size DROP DEFAULT;`,
-		"add column not null":               `ALTER TABLE pandokos.widget ADD COLUMN weight integer NOT NULL;`,
-		"new check":                         `ALTER TABLE pandokos.widget ADD CONSTRAINT widget_size_check CHECK (size > 0);`,
-		"new unique":                        `ALTER TABLE pandokos.widget ADD CONSTRAINT widget_label_key UNIQUE (label);`,
-		"new foreign key":                   `ALTER TABLE pandokos.widget ADD CONSTRAINT widget_fk FOREIGN KEY (tenant_id) REFERENCES pandokos.tenant (id);`,
-		"new trigger":                       `CREATE TRIGGER widget_t BEFORE INSERT ON pandokos.widget FOR EACH ROW EXECUTE FUNCTION pandokos.widget_trigger();`,
+		"drop table":          `DROP TABLE pandokos.widget;`,
+		"drop column":         `ALTER TABLE pandokos.widget DROP COLUMN label;`,
+		"drop function":       `DROP FUNCTION pandokos.widget_count(integer);`,
+		"drop view":           `DROP VIEW pandokos.widget_names;`,
+		"drop policy":         `DROP POLICY widget_isolation ON pandokos.widget;`,
+		"drop type":           `DROP TYPE pandokos.widget_kind;`,
+		"drop constraint":     `ALTER TABLE pandokos.widget DROP CONSTRAINT widget_pkey;`,
+		"drop index":          `DROP INDEX pandokos.widget_label_idx;`,
+		"rename table":        `ALTER TABLE pandokos.widget RENAME TO gadget;`,
+		"rename column":       `ALTER TABLE pandokos.widget RENAME COLUMN label TO title;`,
+		"alter column type":   `ALTER TABLE pandokos.widget ALTER COLUMN size TYPE bigint;`,
+		"set not null":        `ALTER TABLE pandokos.widget ALTER COLUMN label SET NOT NULL;`,
+		"drop default":        `ALTER TABLE pandokos.widget ALTER COLUMN size DROP DEFAULT;`,
+		"add column not null": `ALTER TABLE pandokos.widget ADD COLUMN weight integer NOT NULL;`,
+		"new check":           `ALTER TABLE pandokos.widget ADD CONSTRAINT widget_size_check CHECK (size > 0);`,
+		"new unique":          `ALTER TABLE pandokos.widget ADD CONSTRAINT widget_label_key UNIQUE (label);`,
+		"new foreign key":     `ALTER TABLE pandokos.widget ADD CONSTRAINT widget_fk FOREIGN KEY (tenant_id) REFERENCES pandokos.tenant (id);`,
+		"new trigger":         `CREATE TRIGGER widget_t BEFORE INSERT ON pandokos.widget FOR EACH ROW EXECUTE FUNCTION pandokos.widget_trigger();`,
+		"replace a trigger with another function":  `CREATE OR REPLACE TRIGGER widget_guard BEFORE INSERT OR UPDATE OF label ON pandokos.widget FOR EACH ROW EXECUTE FUNCTION pandokos.widget_other();`,
+		"replace a trigger with another timing":    `CREATE OR REPLACE TRIGGER widget_guard AFTER INSERT OR UPDATE OF label ON pandokos.widget FOR EACH ROW EXECUTE FUNCTION pandokos.widget_guard();`,
+		"replace a trigger that no migration made": `CREATE OR REPLACE TRIGGER widget_new BEFORE INSERT ON pandokos.widget FOR EACH ROW EXECUTE FUNCTION pandokos.widget_guard();`,
 		"revoke":                            `REVOKE SELECT ON pandokos.widget FROM pandokos_gateway;`,
 		"replace a function, new signature": `CREATE OR REPLACE FUNCTION pandokos.widget_count(p integer, q integer) RETURNS integer LANGUAGE sql AS $$ SELECT 2 $$;`,
 		"delete rows":                       `DELETE FROM pandokos.widget WHERE size = 0;`,
@@ -61,6 +65,7 @@ func TestLintRollingMigration(t *testing.T) {
 			ALTER TABLE pandokos.gizmo ENABLE ROW LEVEL SECURITY;
 			CREATE POLICY gizmo_isolation ON pandokos.gizmo USING (true);
 			CREATE TRIGGER gizmo_t BEFORE INSERT ON pandokos.gizmo FOR EACH STATEMENT EXECUTE FUNCTION pandokos.widget_trigger();`,
+		"replace a trigger, same function, more columns": `CREATE OR REPLACE TRIGGER widget_guard BEFORE INSERT OR UPDATE OF label, size ON pandokos.widget FOR EACH ROW EXECUTE FUNCTION pandokos.widget_guard();`,
 		"a new index":                           `CREATE INDEX widget_size_idx ON pandokos.widget (size);`,
 		"a grant":                               `GRANT SELECT ON pandokos.widget TO pandokos_admin;`,
 		"a new function":                        `CREATE FUNCTION pandokos.gadget_count() RETURNS integer LANGUAGE sql AS $$ SELECT 1 $$;`,
@@ -150,4 +155,80 @@ func embedded(t *testing.T) []migrate.Migration {
 		t.Fatal(err)
 	}
 	return ms
+}
+
+// TestLintWidenedCheck is T-1403: rule L-24 as amended by sprint 13.1 (D-23). In a rolling migration a check
+// that lists values is replaced by one that lists every old value and more, in one statement; every other
+// change of an existing constraint stays a finding. The migration 0021 passes (the real files are linted by
+// TestLintRollingMigration and by the upgrade test of 0021).
+func TestLintWidenedCheck(t *testing.T) {
+	t.Parallel()
+	earlier := []string{`
+CREATE TABLE pandokos.widget (id uuid NOT NULL, kind text NOT NULL, mode text NOT NULL,
+    CONSTRAINT widget_kind_valid CHECK (kind IN ('a', 'b')),
+    CONSTRAINT widget_mode_valid CHECK (mode IN ('x', 'y')));
+`}
+	lint := func(sql string) []Finding {
+		return LintRollingMigration(22, 21, "-- pandokos:compatible-from 21\n"+sql, earlier)
+	}
+	passes := map[string]string{
+		"a superset in one statement": `ALTER TABLE pandokos.widget DROP CONSTRAINT widget_kind_valid, ADD CONSTRAINT widget_kind_valid CHECK (kind IN ('a', 'b', 'c'));`,
+		"the same list":               `ALTER TABLE pandokos.widget DROP CONSTRAINT widget_kind_valid, ADD CONSTRAINT widget_kind_valid CHECK (kind IN ('b', 'a'));`,
+		"schema-qualified, quoted":    `ALTER TABLE pandokos.widget DROP CONSTRAINT "widget_mode_valid", ADD CONSTRAINT "widget_mode_valid" CHECK (mode IN ('x', 'y', 'z'));`,
+	}
+	for name, sql := range passes {
+		t.Run("passes: "+name, func(t *testing.T) {
+			t.Parallel()
+			if fs := lint(sql); len(fs) != 0 {
+				t.Errorf("%+v", fs)
+			}
+		})
+	}
+	fails := map[string]string{
+		"a narrower list":            `ALTER TABLE pandokos.widget DROP CONSTRAINT widget_kind_valid, ADD CONSTRAINT widget_kind_valid CHECK (kind IN ('a'));`,
+		"a disjoint list":            `ALTER TABLE pandokos.widget DROP CONSTRAINT widget_kind_valid, ADD CONSTRAINT widget_kind_valid CHECK (kind IN ('c', 'd'));`,
+		"another column":             `ALTER TABLE pandokos.widget DROP CONSTRAINT widget_kind_valid, ADD CONSTRAINT widget_kind_valid CHECK (mode IN ('a', 'b', 'c'));`,
+		"another constraint name":    `ALTER TABLE pandokos.widget DROP CONSTRAINT widget_kind_valid, ADD CONSTRAINT widget_kind_other CHECK (kind IN ('a', 'b', 'c'));`,
+		"a different shape":          `ALTER TABLE pandokos.widget DROP CONSTRAINT widget_kind_valid, ADD CONSTRAINT widget_kind_valid CHECK (kind <> 'z');`,
+		"a unique constraint":        `ALTER TABLE pandokos.widget DROP CONSTRAINT widget_kind_valid, ADD CONSTRAINT widget_kind_valid UNIQUE (kind);`,
+		"a constraint of no earlier": `ALTER TABLE pandokos.widget DROP CONSTRAINT widget_new, ADD CONSTRAINT widget_new CHECK (kind IN ('a', 'b', 'c'));`,
+		"two statements":             `ALTER TABLE pandokos.widget DROP CONSTRAINT widget_kind_valid; ALTER TABLE pandokos.widget ADD CONSTRAINT widget_kind_valid CHECK (kind IN ('a', 'b', 'c'));`,
+		"a drop alone":               `ALTER TABLE pandokos.widget DROP CONSTRAINT widget_kind_valid;`,
+		"an add alone":               `ALTER TABLE pandokos.widget ADD CONSTRAINT widget_kind_wide CHECK (kind IN ('a', 'b', 'c'));`,
+		"a drop with another action": `ALTER TABLE pandokos.widget DROP CONSTRAINT widget_kind_valid, ADD CONSTRAINT widget_kind_valid CHECK (kind IN ('a', 'b', 'c')), ADD COLUMN note text NOT NULL;`,
+	}
+	for name, sql := range fails {
+		t.Run("found: "+name, func(t *testing.T) {
+			t.Parallel()
+			fs := lint(sql)
+			if len(fs) == 0 {
+				t.Fatalf("no finding for %q", sql)
+			}
+			for _, f := range fs {
+				if f.Rule != "L-24" {
+					t.Errorf("finding %+v is of rule %q, want L-24", f, f.Rule)
+				}
+			}
+		})
+	}
+	t.Run("migration 0021 passes", func(t *testing.T) {
+		t.Parallel()
+		var earlier []string
+		found := false
+		for _, m := range embedded(t) {
+			if m.Version == 21 {
+				found = true
+				if fs := LintRollingMigration(m.Version, m.CompatibleFrom, m.SQL, earlier); len(fs) != 0 {
+					t.Errorf("%+v", fs)
+				}
+				if !strings.Contains(m.SQL, "DROP CONSTRAINT tenant_deletion_requested_by_type_valid") {
+					t.Error("0021 no longer widens the check of tenant_deletion: this test does not cover the amendment")
+				}
+			}
+			earlier = append(earlier, m.SQL)
+		}
+		if !found {
+			t.Fatal("migration 0021 is not embedded")
+		}
+	})
 }

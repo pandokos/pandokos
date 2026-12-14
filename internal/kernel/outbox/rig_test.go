@@ -24,6 +24,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/store/migrate"
 	"github.com/pandokos/pandokos/internal/kernel/store/migrations"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/kernel/vault"
 	"github.com/pandokos/pandokos/internal/telemetry"
 	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/testutil"
@@ -329,7 +330,7 @@ func newRig(t *testing.T, d *dbtest.Database, mutate ...func(*Relay)) *rig {
 	t.Cleanup(g.CloseIdleConnections)
 	deliv := &Deliverer{Transport: g.Transport, PrivateHosts: []string{"localhost"}, Timeout: 3 * time.Second, UserAgent: "pandokos/test", Now: time.Now}
 	logs := &testutil.LogBuffer{}
-	relay := &Relay{DB: db, Provider: vaulttest.ProviderFor(t, d), Deliverer: deliv, Source: "urn:pandokos", Interval: 20 * time.Millisecond, Workers: 4, BatchSize: 100,
+	relay := &Relay{DB: db, Keyring: vault.InstallationKeyring(vaulttest.ProviderFor(t, d)), Deliverer: deliv, Source: "urn:pandokos", Interval: 20 * time.Millisecond, Workers: 4, BatchSize: 100,
 		MaxAttempts: 10, BackoffMax: 15 * time.Minute, Logger: telemetry.NewLogger(logs, "debug")}
 	for _, m := range mutate {
 		m(relay)

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"flag"
 	"os"
+	"slices"
 	"testing"
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
@@ -34,7 +35,46 @@ func TestCatalogueOfV04(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the fixture is missing (run with -update on the code of v0.4): %v", err)
 	}
-	if string(got) != string(want) {
+	if string(without131(t, got)) != string(without131(t, want)) {
 		t.Errorf("the catalogue or the roles differ from test/fixtures/v0.4/catalogue.json (a permission, a role, a field or the order changed)")
 	}
+}
+
+// sprint131 are the documented differences of sprint 13.1 from v0.4: the fourteen permissions of the organization
+// scope and the platform's operations on organizations are added, tenant:write is removed (a tenant is created by
+// its organization), and the three roles of an organization are added.
+var (
+	sprint131Permissions = []string{
+		"organization:read", "organization_tenant:read", "organization_tenant:write", "organization_tenant:suspend", "organization_tenant:delete",
+		"organization_key:read", "organization_key:write", "organization_key:revoke", "organization_audit:read", "platform_organization:read",
+		"organization:write", "organization:suspend", "organization:delete", "kek:rotate", "tenant:write",
+	}
+	sprint131Roles = []string{"organization-admin", "organization-auditor", "organization-billing"}
+)
+
+// without131 returns the catalogue document without the differences of sprint 13.1, so that everything else is
+// compared with the fixture exactly.
+func without131(t *testing.T, doc []byte) []byte {
+	t.Helper()
+	var d struct {
+		Permissions []map[string]any `json:"permissions"`
+		Roles       []map[string]any `json:"roles"`
+	}
+	if err := json.Unmarshal(doc, &d); err != nil {
+		t.Fatal(err)
+	}
+	d.Permissions = slices.DeleteFunc(d.Permissions, func(p map[string]any) bool {
+		n, _ := p["Name"].(string)
+		return slices.Contains(sprint131Permissions, n)
+	})
+	d.Roles = slices.DeleteFunc(d.Roles, func(r map[string]any) bool { n, _ := r["Name"].(string); return slices.Contains(sprint131Roles, n) })
+	for _, r := range d.Roles {
+		perms, _ := r["Permissions"].([]any)
+		r["Permissions"] = slices.DeleteFunc(perms, func(p any) bool { n, _ := p.(string); return slices.Contains(sprint131Permissions, n) })
+	}
+	out, err := json.Marshal(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
 }

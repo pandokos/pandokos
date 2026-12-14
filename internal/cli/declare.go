@@ -20,17 +20,18 @@ var declareCommands = []command{
 		fs := a.flags("export")
 		platform := fs.Bool("platform", false, "export the platform's catalogue and ceilings")
 		tenantFlag := fs.String("tenant", "", "export this tenant (ID or name)")
+		orgFlag := fs.String("organization", "", "export this organization's tenants (ID or name; the organization of the key)")
 		out := fs.String("out", "", "write to this file (through FILE.partial) instead of standard output")
 		if _, err := parse(fs, args, 0); err != nil {
 			return err
 		}
-		if *platform == (*tenantFlag != "") {
-			return usagef("export needs exactly one of --platform and --tenant")
+		if notExactlyOne(*platform, *tenantFlag, *orgFlag) {
+			return usagef("export needs exactly one of --platform, --organization and --tenant")
 		}
 		if err := a.connect(); err != nil {
 			return err
 		}
-		target, err := a.declareTarget(*platform, *tenantFlag)
+		target, err := a.declareTarget(*platform, *tenantFlag, *orgFlag)
 		if err != nil {
 			return err
 		}
@@ -53,6 +54,7 @@ var declareCommands = []command{
 		file := fs.String("file", "", "the document (required)")
 		platform := fs.Bool("platform", false, "apply to the platform")
 		tenantFlag := fs.String("tenant", "", "apply to this tenant (ID or name)")
+		orgFlag := fs.String("organization", "", "apply to this organization (ID or name; the organization of the key)")
 		dry := fs.Bool("dry-run", false, "print the plan and change nothing")
 		secretsOut := fs.String("secrets-out", "", "a private directory for the signing secrets of the event destinations apply creates (without it none is created)")
 		if _, err := parse(fs, args, 0); err != nil {
@@ -61,8 +63,8 @@ var declareCommands = []command{
 		if *file == "" {
 			return usagef("apply needs --file")
 		}
-		if *platform == (*tenantFlag != "") {
-			return usagef("apply needs exactly one of --platform and --tenant")
+		if notExactlyOne(*platform, *tenantFlag, *orgFlag) {
+			return usagef("apply needs exactly one of --platform, --organization and --tenant")
 		}
 		data, err := readDocument(*file)
 		if err != nil {
@@ -70,7 +72,7 @@ var declareCommands = []command{
 		}
 		doc, err := a.declarer().Parse(data)
 		if err == nil {
-			err = doc.Validate(declare.Target{Platform: *platform, Tenant: *tenantFlag})
+			err = doc.Validate(declare.Target{Platform: *platform, Tenant: *tenantFlag, Organization: *orgFlag})
 		}
 		var inv *declare.InvalidError
 		if errors.As(err, &inv) {
@@ -90,7 +92,7 @@ var declareCommands = []command{
 		if err := a.connect(); err != nil {
 			return err
 		}
-		target, err := a.declareTarget(*platform, *tenantFlag)
+		target, err := a.declareTarget(*platform, *tenantFlag, *orgFlag)
 		if err != nil {
 			return err
 		}
@@ -131,9 +133,23 @@ var declareCommands = []command{
 // declarer is the declarations of the binary: the sections the process gave the client.
 func (a *app) declarer() *declare.Declarer { return declare.New(a.sections) }
 
-func (a *app) declareTarget(platform bool, tenant string) (declare.Target, error) {
+// notExactlyOne reports the flags that do not name exactly one target.
+func notExactlyOne(platform bool, tenant, organization string) bool {
+	n := 0
+	for _, set := range []bool{platform, tenant != "", organization != ""} {
+		if set {
+			n++
+		}
+	}
+	return n != 1
+}
+
+func (a *app) declareTarget(platform bool, tenant, organization string) (declare.Target, error) {
 	if platform {
 		return declare.Target{Platform: true}, nil
+	}
+	if organization != "" {
+		return declare.Target{Organization: organization}, nil
 	}
 	id, err := a.resolveTenant(tenant)
 	if err != nil {

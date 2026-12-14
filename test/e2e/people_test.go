@@ -115,11 +115,9 @@ func TestLocalAccountExit(t *testing.T) {
 		t.Fatal("the session still has to change its password")
 	}
 
-	// The administrator creates a tenant and a platform user.
-	created := get[adminapi.TenantCreated](t, b.Do(t, "POST", "/v1/tenants", map[string]any{"name": "acme"}, nil), 201)
-	if created.AdminKey == nil || created.AdminKey.Secret == "" {
-		t.Fatalf("the tenant was created without a first key: %+v", created)
-	}
+	// The administrator creates an organization; the key of the organization's administrator creates the tenant.
+	// The administrator also creates a platform user.
+	created := p.tenantFor(t, b, "acme")
 	second := get[adminapi.UserCreated](t, b.Do(t, "POST", "/v1/users", map[string]any{"sign_in": "local", "username": "second.admin", "platform_roles": []string{"platform-admin"}}, nil), 201)
 	if second.InitialPassword == "" {
 		t.Fatal("no initial password for the platform user")
@@ -348,7 +346,7 @@ func TestOidcExit(t *testing.T) {
 	tenantID := ""
 	{
 		tmp := startBinary(t, opts{level: "info", db: d, noMigrate: true})
-		out := tmp.mustCLI(t, boot, "tenant", "create", "acme")
+		out := tmp.createTenant(t, boot, "acme")
 		tenantID = reID.FindStringSubmatch(out)[1]
 		if code := tmp.stop(t); code != 0 {
 			t.Fatalf("exit %d", code)

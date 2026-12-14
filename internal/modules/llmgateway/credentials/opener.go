@@ -55,8 +55,8 @@ func (e *NotUsableError) Error() string {
 type OpenerOptions struct {
 	// DB is the gateway pool.
 	DB *store.DB
-	// Provider unwraps the data keys.
-	Provider vault.KeyProvider
+	// Keyring unwraps the data keys.
+	Keyring *vault.Keyring
 	// Logger receives the lines of section 5.10.
 	Logger *slog.Logger
 	// Now is the clock; time.Now when nil.
@@ -168,7 +168,7 @@ func NewOpener(o OpenerOptions) (*Opener, error) {
 	if err := check(o); err != nil {
 		return nil, err
 	}
-	u, err := vault.NewUnsealer(vault.UnsealerOptions{Domain: domain, DB: o.DB, Provider: o.Provider, Logger: o.Logger, Now: o.Now, DataKeyTTL: o.DataKeyTTL})
+	u, err := vault.NewUnsealer(vault.UnsealerOptions{Domain: domain, DB: o.DB, Keyring: o.Keyring, Logger: o.Logger, Now: o.Now, DataKeyTTL: o.DataKeyTTL})
 	if err != nil {
 		return nil, err
 	}
@@ -180,7 +180,7 @@ func newOpener(o OpenerOptions, src source, keys vault.DataKeySource) (*Opener, 
 	if err := check(o); err != nil {
 		return nil, err
 	}
-	u, err := vault.NewUnsealer(vault.UnsealerOptions{Domain: domain, Source: keys, Provider: o.Provider, Logger: o.Logger, Now: o.Now, DataKeyTTL: o.DataKeyTTL})
+	u, err := vault.NewUnsealer(vault.UnsealerOptions{Domain: domain, Source: keys, Keyring: o.Keyring, Logger: o.Logger, Now: o.Now, DataKeyTTL: o.DataKeyTTL})
 	if err != nil {
 		return nil, err
 	}
@@ -190,8 +190,8 @@ func newOpener(o OpenerOptions, src source, keys vault.DataKeySource) (*Opener, 
 // check refuses the options the opener refuses, in the order of the vault before the split.
 func check(o OpenerOptions) error {
 	switch {
-	case o.Provider == nil:
-		return errors.New("vault: an opener needs a key provider")
+	case o.Keyring == nil:
+		return errors.New("vault: an opener needs a keyring")
 	case o.Logger == nil:
 		return errors.New("vault: an opener needs a logger")
 	case o.CredentialTTL < minCacheTTL || o.CredentialTTL > maxCredentialTTL:

@@ -15,7 +15,7 @@ import (
 // reports the permissions of the role for the tenant and nothing else; a write is 403 (UC-08).
 func TestKeycloakLimitedRole(t *testing.T) {
 	p := startPeople(t, nil, "PANDOKOS_AUTH_OIDC_GROUP_MAPPINGS=platform:platform-admin="+groupAdmins+",tenant:tenant-a:usage-viewer="+groupTenant)
-	tenantOut := p.cli(t, "tenant", "create", "tenant-a")
+	tenantOut := p.createTenant(t, "tenant-a")
 	tenantID := regexp.MustCompile(`(?m)^id: ([0-9a-f-]{36})$`).FindStringSubmatch(tenantOut)[1]
 	who := person(t, "bob")
 	kc := newKeycloakAdmin(t)

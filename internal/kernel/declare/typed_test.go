@@ -2,6 +2,7 @@ package declare_test
 
 import (
 	"context"
+	"reflect"
 	"slices"
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
@@ -23,7 +24,8 @@ type tdoc struct {
 	ModelGrants       []gwdeclare.ModelGrant
 	PriceOverrides    []gwdeclare.PriceVersion
 	PlatformLimits    []gwdeclare.Limit
-	Tenants           []declare.PlatformTenant
+	Tenants           []declare.OrganizationTenant
+	Organizations     []declare.PlatformOrganization
 	PlatformIssuers   []declare.PlatformIssuer
 	Settings          *gwdeclare.Settings
 	ModelRestriction  *gwdeclare.Restriction
@@ -45,11 +47,15 @@ func (d *tdoc) doc() *declare.Document {
 		v   any
 	}{
 		{"providers", d.Providers}, {"models", d.Models}, {"model_grants", d.ModelGrants}, {"price_overrides", d.PriceOverrides},
-		{"platform_limits", d.PlatformLimits}, {"tenants", d.Tenants}, {"platform_issuers", d.PlatformIssuers},
+		{"platform_limits", d.PlatformLimits}, {"tenants", d.Tenants}, {"organizations", d.Organizations}, {"platform_issuers", d.PlatformIssuers},
 		{"settings", d.Settings}, {"model_restriction", d.ModelRestriction}, {"roles", d.Roles}, {"service_accounts", d.ServiceAccounts},
 		{"limits", d.Limits}, {"price_lists", d.PriceLists}, {"token_issuers", d.TokenIssuers}, {"subject_mappings", d.SubjectMappings},
 		{"event_destinations", d.EventDestinations},
 	} {
+		// A member that holds nothing is not set: the key may belong to no section of the kind (organizations).
+		if v := reflect.ValueOf(m.v); (v.Kind() == reflect.Slice && v.Len() == 0) || (v.Kind() == reflect.Pointer && v.IsNil()) {
+			continue
+		}
 		if err := out.Set(m.key, m.v); err != nil {
 			panic(err)
 		}
@@ -71,7 +77,7 @@ func typed(d *declare.Document) (*tdoc, error) {
 		dst any
 	}{
 		{"providers", &out.Providers}, {"models", &out.Models}, {"model_grants", &out.ModelGrants}, {"price_overrides", &out.PriceOverrides},
-		{"platform_limits", &out.PlatformLimits}, {"tenants", &out.Tenants}, {"platform_issuers", &out.PlatformIssuers},
+		{"platform_limits", &out.PlatformLimits}, {"tenants", &out.Tenants}, {"organizations", &out.Organizations}, {"platform_issuers", &out.PlatformIssuers},
 		{"settings", &out.Settings}, {"model_restriction", &out.ModelRestriction}, {"roles", &out.Roles}, {"service_accounts", &out.ServiceAccounts},
 		{"limits", &out.Limits}, {"price_lists", &out.PriceLists}, {"token_issuers", &out.TokenIssuers}, {"subject_mappings", &out.SubjectMappings},
 		{"event_destinations", &out.EventDestinations},
@@ -88,8 +94,10 @@ func typed(d *declare.Document) (*tdoc, error) {
 			*dst, err = declare.Get[[]gwdeclare.PriceVersion](d, m.key)
 		case *[]gwdeclare.Limit:
 			*dst, err = declare.Get[[]gwdeclare.Limit](d, m.key)
-		case *[]declare.PlatformTenant:
-			*dst, err = declare.Get[[]declare.PlatformTenant](d, m.key)
+		case *[]declare.OrganizationTenant:
+			*dst, err = declare.Get[[]declare.OrganizationTenant](d, m.key)
+		case *[]declare.PlatformOrganization:
+			*dst, err = declare.Get[[]declare.PlatformOrganization](d, m.key)
 		case *[]declare.PlatformIssuer:
 			*dst, err = declare.Get[[]declare.PlatformIssuer](d, m.key)
 		case **gwdeclare.Settings:

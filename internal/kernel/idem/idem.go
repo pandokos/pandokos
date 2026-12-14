@@ -18,6 +18,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
@@ -37,9 +38,11 @@ var (
 
 // Scope says where a key lives: a tenant (zero: the platform) and one principal.
 type Scope struct {
-	TenantID      tenant.ID
-	PrincipalKind string // platform, service_account or user
-	PrincipalID   string
+	// TenantID is the tenant of the operation, or OrganizationID is its organization (sprint 13.1): at most one.
+	TenantID       tenant.ID
+	OrganizationID organization.ID
+	PrincipalKind  string // platform, service_account or user
+	PrincipalID    string
 }
 
 // Replay is the first response of a key, to be written again.
@@ -48,11 +51,11 @@ type Replay struct {
 	Body   []byte
 }
 
-// Claim is the hold of one request on a key: the row, the attempt and the tenant.
+// Claim is the hold of one request on a key: the row, the attempt and the scope.
 type Claim struct {
 	id      string
 	attempt int32
-	tenant  tenant.ID
+	scope   Scope
 	marked  atomic.Bool
 }
 
@@ -85,13 +88,17 @@ func NewStore(o Options) *Store {
 	return &Store{o: o}
 }
 
-// run executes fn in the transaction of the scope of the key: the tenant's session, or the platform.
-func (s *Store) run(ctx context.Context, tid tenant.ID, fn func(ctx context.Context, q *queries.Queries) error) error {
+// run executes fn in the transaction of the scope of the key: the tenant's session, the organization's, or
+// the platform.
+func (s *Store) run(ctx context.Context, scope Scope, fn func(ctx context.Context, q *queries.Queries) error) error {
 	f := func(ctx context.Context, tx store.Tx) error { return fn(ctx, queries.New(tx)) }
-	if tid.IsZero() {
-		return s.o.DB.Platform(ctx, f)
+	switch {
+	case !scope.TenantID.IsZero():
+		return s.o.DB.WithTenant(ctx, scope.TenantID, f)
+	case !scope.OrganizationID.IsZero():
+		return s.o.DB.WithOrganization(ctx, scope.OrganizationID, f)
 	}
-	return s.o.DB.WithTenant(ctx, tid, f)
+	return s.o.DB.Platform(ctx, f)
 }
 
 func tenantArg(tid tenant.ID) *string {
@@ -99,6 +106,14 @@ func tenantArg(tid tenant.ID) *string {
 		return nil
 	}
 	v := tid.String()
+	return &v
+}
+
+func organizationArg(oid organization.ID) *string {
+	if oid.IsZero() {
+		return nil
+	}
+	v := oid.String()
 	return &v
 }
 
@@ -122,14 +137,14 @@ func (s *Store) Begin(ctx context.Context, scope Scope, operation, path, key str
 	}
 	hash := requestHash(salt, operation, path, body)
 	var claim *Claim
-	err = s.run(ctx, scope.TenantID, func(ctx context.Context, q *queries.Queries) error {
+	err = s.run(ctx, scope, func(ctx context.Context, q *queries.Queries) error {
 		for try := 0; try < 2; try++ {
 			row, err := q.ClaimIdempotencyKey(ctx, queries.ClaimIdempotencyKeyParams{
 				PrincipalKind: scope.PrincipalKind, PrincipalID: scope.PrincipalID, Key: key, Operation: operation,
-				Salt: salt, RequestHash: hash, TenantID: tenantArg(scope.TenantID), Retention: store.Interval(s.o.Retention),
+				Salt: salt, RequestHash: hash, TenantID: tenantArg(scope.TenantID), OrganizationID: organizationArg(scope.OrganizationID), Retention: store.Interval(s.o.Retention),
 			})
 			if err == nil {
-				claim = &Claim{id: row.ID, attempt: row.Attempt, tenant: scope.TenantID}
+				claim = &Claim{id: row.ID, attempt: row.Attempt, scope: scope}
 				return nil
 			}
 			if !errors.Is(err, store.ErrNoRows) {
@@ -137,6 +152,7 @@ func (s *Store) Begin(ctx context.Context, scope Scope, operation, path, key str
 			}
 			ex, err := q.GetIdempotencyKey(ctx, queries.GetIdempotencyKeyParams{
 				PrincipalKind: scope.PrincipalKind, PrincipalID: scope.PrincipalID, Key: key, TenantID: tenantArg(scope.TenantID),
+				OrganizationID: organizationArg(scope.OrganizationID),
 			})
 			if errors.Is(err, store.ErrNoRows) {
 				continue // removed between the two statements
@@ -170,7 +186,7 @@ func (s *Store) Begin(ctx context.Context, scope Scope, operation, path, key str
 			if err != nil {
 				return err
 			}
-			claim = &Claim{id: ex.ID, attempt: attempt, tenant: scope.TenantID}
+			claim = &Claim{id: ex.ID, attempt: attempt, scope: scope}
 			return nil
 		}
 		return ErrInProgress
@@ -226,7 +242,7 @@ func (s *Store) Finish(ctx context.Context, status int, body []byte) error {
 	if status < 200 || status > 299 {
 		// Not a success: nothing was created that a retry could repeat, so the claim is released
 		// unless the create committed.
-		return s.run(ctx, c.tenant, func(ctx context.Context, q *queries.Queries) error {
+		return s.run(ctx, c.scope, func(ctx context.Context, q *queries.Queries) error {
 			return q.ReleaseIdempotencyKey(ctx, queries.ReleaseIdempotencyKeyParams{ID: c.id, Attempt: c.attempt})
 		})
 	}
@@ -235,7 +251,7 @@ func (s *Store) Finish(ctx context.Context, status int, body []byte) error {
 		return err
 	}
 	st := int32(status) //nolint:gosec // 200 to 299
-	return s.run(ctx, c.tenant, func(ctx context.Context, q *queries.Queries) error {
+	return s.run(ctx, c.scope, func(ctx context.Context, q *queries.Queries) error {
 		if !c.marked.Load() {
 			// A success that created nothing (a dry run): it commits here, so that the retry gets its response.
 			n, err := q.MarkIdempotencyKeyCommitted(ctx, queries.MarkIdempotencyKeyCommittedParams{ID: c.id, Attempt: c.attempt})
@@ -298,7 +314,7 @@ func drop(v any) any {
 
 // Purge removes the keys whose retention has passed: those of the platform and those of each tenant.
 func (s *Store) Purge(ctx context.Context) error {
-	if err := s.run(ctx, tenant.ID{}, func(ctx context.Context, q *queries.Queries) error {
+	if err := s.run(ctx, Scope{}, func(ctx context.Context, q *queries.Queries) error {
 		_, err := q.PurgeIdempotencyKeys(ctx)
 		return err
 	}); err != nil {
@@ -330,7 +346,43 @@ func (s *Store) Purge(ctx context.Context) error {
 		if err != nil {
 			continue
 		}
-		if err := s.run(ctx, tid, func(ctx context.Context, q *queries.Queries) error {
+		if err := s.run(ctx, Scope{TenantID: tid}, func(ctx context.Context, q *queries.Queries) error {
+			_, err := q.PurgeIdempotencyKeys(ctx)
+			return err
+		}); err != nil {
+			return err
+		}
+	}
+	return s.purgeOrganizations(ctx)
+}
+
+// purgeOrganizations removes the expired keys of each organization, whatever its state.
+func (s *Store) purgeOrganizations(ctx context.Context) error {
+	var ids []string
+	if err := s.o.DB.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
+		after, afterID := false, "00000000-0000-0000-0000-000000000000"
+		for {
+			page, err := queries.New(tx).ListOrganizations(ctx, queries.ListOrganizationsParams{Sort: "created_at", After: after, AfterID: afterID, PageSize: 500})
+			if err != nil {
+				return err
+			}
+			for _, o := range page {
+				ids = append(ids, o.ID)
+			}
+			if len(page) < 500 {
+				return nil
+			}
+			after, afterID = true, page[len(page)-1].ID
+		}
+	}); err != nil {
+		return err
+	}
+	for _, id := range ids {
+		oid, err := organization.ParseID(id)
+		if err != nil {
+			continue
+		}
+		if err := s.run(ctx, Scope{OrganizationID: oid}, func(ctx context.Context, q *queries.Queries) error {
 			_, err := q.PurgeIdempotencyKeys(ctx)
 			return err
 		}); err != nil {

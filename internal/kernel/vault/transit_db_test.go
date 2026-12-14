@@ -489,7 +489,7 @@ func TestRewrapAcrossProviders(t *testing.T) {
 
 	pass := func(t *testing.T, p vault.KeyProvider, logs *testutil.LogBuffer) error {
 		t.Helper()
-		rw := &vault.Rewrapper{DB: w.worker, Provider: p, Logger: newLogger(logs)}
+		rw := &vault.Rewrapper{DB: w.worker, Keyring: vault.InstallationKeyring(p), Logger: newLogger(logs)}
 		return rw.Pass(ctx(t))
 	}
 	state := func(id string) string {
@@ -620,7 +620,7 @@ func TestOpenerWithTransit(t *testing.T) {
 	if _, _, err := vault.Activate(ctx(t), admin, worker, p); err != nil {
 		t.Fatal(err)
 	}
-	sealer, err := vault.NewSealer(p, gatewayDomain(t))
+	sealer, err := vault.NewSealer(vault.InstallationKeyring(p), gatewayDomain(t))
 	if err != nil {
 		t.Fatal(err)
 	}

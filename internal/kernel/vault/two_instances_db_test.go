@@ -21,8 +21,8 @@ func TestRewrapTwoInstances(t *testing.T) {
 		t.Fatal(got)
 	}
 	logs := &testutil.LogBuffer{}
-	a := &vault.Rewrapper{DB: w.d.Open(t, store.RoleWorker), Provider: vaulttest.Provider(t, w.k[1], w.k[0]), Logger: newLogger(logs)}
-	b := &vault.Rewrapper{DB: w.d.Open(t, store.RoleWorker), Provider: vaulttest.Provider(t, w.k[1], w.k[0]), Logger: newLogger(logs)}
+	a := &vault.Rewrapper{DB: w.d.Open(t, store.RoleWorker), Keyring: vault.InstallationKeyring(vaulttest.Provider(t, w.k[1], w.k[0])), Logger: newLogger(logs)}
+	b := &vault.Rewrapper{DB: w.d.Open(t, store.RoleWorker), Keyring: vault.InstallationKeyring(vaulttest.Provider(t, w.k[1], w.k[0])), Logger: newLogger(logs)}
 	errs := testutil.Concurrently(t, 20, func(int) error { return a.Pass(ctx(t)) }, func(int) error { return b.Pass(ctx(t)) })
 	if len(errs) != 0 {
 		t.Errorf("%d passes failed, the first: %v", len(errs), errs[0])

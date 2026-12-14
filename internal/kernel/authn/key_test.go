@@ -23,10 +23,7 @@ func TestGenerateAndParse(t *testing.T) {
 	t.Parallel()
 	seen := map[string]bool{}
 	for i := 0; i < 1000; i++ {
-		kind := KindTenant
-		if i%2 == 1 {
-			kind = KindPlatform
-		}
+		kind := []Kind{KindTenant, KindPlatform, KindOrganization}[i%3]
 		key, keyID, hash, err := Generate(kind)
 		if err != nil {
 			t.Fatal(err)
@@ -155,7 +152,7 @@ func FuzzParse(f *testing.F) {
 		if !reKey.MatchString(s) {
 			t.Fatalf("Parse accepted a string that does not match the pattern")
 		}
-		if kind != KindTenant && kind != KindPlatform {
+		if kind != KindTenant && kind != KindPlatform && kind != KindOrganization {
 			t.Fatalf("kind %c", kind)
 		}
 	})

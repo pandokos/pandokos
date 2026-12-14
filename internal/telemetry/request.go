@@ -265,6 +265,7 @@ type instruments struct {
 	loadDur                                         metric.Float64Histogram
 	loadServed                                      metric.Int64Counter
 	cellRefusals                                    metric.Int64Counter
+	upgradePending, installationDEK                 metric.Int64Gauge
 
 	mu   sync.RWMutex
 	sets map[setKey]metric.MeasurementOption // the options of the attribute sets seen, kept boxed once
@@ -298,6 +299,8 @@ func newInstruments(k *maker) *instruments {
 	in.loadDur = k.float64Histogram(nameLoadDuration)
 	in.loadServed = k.int64Counter(nameLoadServed)
 	in.cellRefusals = k.int64Counter(nameCellRefusals)
+	in.upgradePending = k.int64Gauge(nameUpgradePending)
+	in.installationDEK = k.int64Gauge(nameInstallationDEK)
 	return in
 }
 

@@ -198,14 +198,21 @@ func (a *app) verify(args []string, platform bool) error {
 	}
 	fs := a.flags(name)
 	tenantFlag := fs.String("tenant", "", "tenant ID")
+	orgFlag := fs.String("organization", "", "organization ID: verify the log of an organization (the default with an organization's key)")
 	file := fs.String("file", "", "verify this NDJSON export offline instead of reading the server")
 	expect := fs.String("expect-head", "", "the hash the head must have (a head taken earlier)")
 	fromSeq := fs.Int("from-seq", 0, "start the export at this sequence number")
 	if _, err := parse(fs, args, 0); err != nil {
 		return err
 	}
-	if platform && *tenantFlag != "" {
-		return usagef("platform-audit verify takes no --tenant")
+	if platform && (*tenantFlag != "" || *orgFlag != "") {
+		return usagef("platform-audit verify takes no --tenant and no --organization")
+	}
+	if *tenantFlag != "" && *orgFlag != "" {
+		return usagef("audit verify takes --tenant or --organization, not both")
+	}
+	if *orgFlag != "" && !reUUID.MatchString(*orgFlag) {
+		return usagef("--organization must be the ID of the organization")
 	}
 	if *fromSeq < 0 {
 		return usagef("--from-seq must be positive")
@@ -222,11 +229,14 @@ func (a *app) verify(args []string, platform bool) error {
 	}
 	if *file != "" {
 		scope := "platform"
-		if !platform {
-			if !reUUID.MatchString(*tenantFlag) {
-				return usagef("an offline verification needs --tenant with the tenant ID")
-			}
+		switch {
+		case platform:
+		case *orgFlag != "":
+			scope = "organization:" + *orgFlag
+		case reUUID.MatchString(*tenantFlag):
 			scope = "tenant:" + *tenantFlag
+		default:
+			return usagef("an offline verification needs --tenant with the tenant ID, or --organization with the organization ID")
 		}
 		f, err := os.Open(*file) //nolint:gosec // the path is a flag of the operator
 		if err != nil {
@@ -238,18 +248,66 @@ func (a *app) verify(args []string, platform bool) error {
 	if err := a.connect(); err != nil {
 		return err
 	}
-	scope := "platform"
-	var head *adminapi.AuditHead
-	var err error
-	if platform {
+	// The log to verify: the platform's, an organization's or a tenant's, each with its three reads.
+	var (
+		scope  string
+		head   *adminapi.AuditHead
+		list   func(cursor string) ([]adminapi.AuditEvent, string, error)
+		export func(from, to int) (*adminapi.StreamBody, error)
+		err    error
+	)
+	switch {
+	case platform:
+		scope = "platform"
 		head, err = a.client.GetPlatformAuditHead(a.ctx, adminapi.GetPlatformAuditHeadInput{})
-	} else {
+		list = func(cursor string) ([]adminapi.AuditEvent, string, error) {
+			l, err := a.client.ListPlatformAuditEvents(a.ctx, adminapi.ListPlatformAuditEventsInput{Limit: 100, Cursor: cursor})
+			if err != nil {
+				return nil, "", err
+			}
+			return l.Items, l.NextCursor, nil
+		}
+		export = func(from, to int) (*adminapi.StreamBody, error) {
+			return a.client.ExportPlatformAuditEvents(a.ctx, adminapi.ExportPlatformAuditEventsInput{FromSeq: from, ToSeq: to})
+		}
+	case *orgFlag != "" || (a.orgKey && *tenantFlag == ""):
+		oid := *orgFlag
+		if oid == "" {
+			own, oerr := a.client.GetOwnOrganization(a.ctx, adminapi.GetOwnOrganizationInput{})
+			if oerr != nil {
+				return oerr
+			}
+			oid = own.ID
+		}
+		scope = "organization:" + oid
+		head, err = a.client.GetOrganizationAuditHead(a.ctx, adminapi.GetOrganizationAuditHeadInput{Organization: oid})
+		list = func(cursor string) ([]adminapi.AuditEvent, string, error) {
+			l, err := a.client.ListOrganizationAuditEvents(a.ctx, adminapi.ListOrganizationAuditEventsInput{Organization: oid, Limit: 100, Cursor: cursor})
+			if err != nil {
+				return nil, "", err
+			}
+			return l.Items, l.NextCursor, nil
+		}
+		export = func(from, to int) (*adminapi.StreamBody, error) {
+			return a.client.ExportOrganizationAudit(a.ctx, adminapi.ExportOrganizationAuditInput{Organization: oid, FromSeq: from, ToSeq: to})
+		}
+	default:
 		var tid string
 		if tid, err = a.resolveTenant(*tenantFlag); err != nil {
 			return err
 		}
 		scope = "tenant:" + tid
 		head, err = a.client.GetAuditHead(a.ctx, adminapi.GetAuditHeadInput{Tenant: tid})
+		list = func(cursor string) ([]adminapi.AuditEvent, string, error) {
+			l, err := a.client.ListAuditEvents(a.ctx, adminapi.ListAuditEventsInput{Tenant: tid, Limit: 100, Cursor: cursor})
+			if err != nil {
+				return nil, "", err
+			}
+			return l.Items, l.NextCursor, nil
+		}
+		export = func(from, to int) (*adminapi.StreamBody, error) {
+			return a.client.ExportAuditEvents(a.ctx, adminapi.ExportAuditEventsInput{Tenant: tid, FromSeq: from, ToSeq: to})
+		}
 	}
 	if err != nil {
 		return err
@@ -263,27 +321,15 @@ func (a *app) verify(args []string, platform bool) error {
 	if head.Seq == 0 {
 		return a.verifyStream(strings.NewReader(""), scope, h, want, nil)
 	}
-	var body *adminapi.StreamBody
 	// What the log holds past the head: rows written since the head was read, or rows that were put
 	// there. The export stops at the head; the newest rows are read from the list.
 	past := func() ([]auditchain.Row, error) {
 		var newer []auditchain.Row
 		cursor := ""
 		for page := 0; page < maxPastPages; page++ {
-			var items []adminapi.AuditEvent
-			var next string
-			if platform {
-				l, err := a.client.ListPlatformAuditEvents(a.ctx, adminapi.ListPlatformAuditEventsInput{Limit: 100, Cursor: cursor})
-				if err != nil {
-					return nil, err
-				}
-				items, next = l.Items, l.NextCursor
-			} else {
-				l, err := a.client.ListAuditEvents(a.ctx, adminapi.ListAuditEventsInput{Tenant: strings.TrimPrefix(scope, "tenant:"), Limit: 100, Cursor: cursor})
-				if err != nil {
-					return nil, err
-				}
-				items, next = l.Items, l.NextCursor
+			items, next, err := list(cursor)
+			if err != nil {
+				return nil, err
 			}
 			for _, e := range items {
 				if int64(e.Seq) <= h.Seq {
@@ -306,11 +352,7 @@ func (a *app) verify(args []string, platform bool) error {
 		}
 		return reverseRows(newer), nil
 	}
-	if platform {
-		body, err = a.client.ExportPlatformAuditEvents(a.ctx, adminapi.ExportPlatformAuditEventsInput{FromSeq: *fromSeq, ToSeq: head.Seq})
-	} else {
-		body, err = a.client.ExportAuditEvents(a.ctx, adminapi.ExportAuditEventsInput{Tenant: strings.TrimPrefix(scope, "tenant:"), FromSeq: *fromSeq, ToSeq: head.Seq})
-	}
+	body, err := export(*fromSeq, head.Seq)
 	if err != nil {
 		return err
 	}

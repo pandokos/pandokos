@@ -300,12 +300,17 @@ const (
 	sqlNameTaken      = "SELECT count(*) FROM pandokos.tenant WHERE name = $1 AND state <> 'deleted' AND id <> $2::uuid"
 
 	// The ledger, the key versions, the head, the range of the usage.
-	sqlLedger      = "SELECT version, name, checksum FROM pandokos.schema_migration ORDER BY version"
-	sqlActiveKEK   = "SELECT id FROM pandokos.kek_version WHERE state = 'active'"
-	sqlKEKVersions = "SELECT DISTINCT kek_version FROM pandokos.tenant_data_key WHERE " + ByTenant + " ORDER BY 1"
-	sqlKEKProvider = "SELECT provider FROM pandokos.kek_version WHERE id = $1"
-	sqlAuditHead   = "SELECT seq, hash, anchor_seq FROM pandokos.audit_chain WHERE " + ByTenant
-	sqlColumns     = "SELECT a.attname::text FROM pg_catalog.pg_attribute a WHERE a.attrelid = to_regclass($1) AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum"
+	sqlLedger    = "SELECT version, name, checksum FROM pandokos.schema_migration ORDER BY version"
+	sqlActiveKEK = "SELECT id FROM pandokos.kek_version WHERE state = 'active'"
+	// The organization of the tenant (sprint 13.1): the rows of its keys, which an export adds to the bundle, and the
+	// link of the tenant to it, which a release deletes.
+	sqlOrganizationKEKs = "COPY (SELECT k.* FROM pandokos.organization_kek k WHERE k.organization_id = (SELECT l.organization_id" +
+		" FROM pandokos.organization_tenant l WHERE l." + ByTenant + ") ORDER BY k.version) TO STDOUT"
+	sqlDeleteOrganizationLink = "DELETE FROM pandokos.organization_tenant WHERE " + ByTenant
+	sqlKEKVersions            = "SELECT DISTINCT kek_version FROM pandokos.tenant_data_key WHERE " + ByTenant + " ORDER BY 1"
+	sqlKEKProvider            = "SELECT provider FROM pandokos.kek_version WHERE id = $1"
+	sqlAuditHead              = "SELECT seq, hash, anchor_seq FROM pandokos.audit_chain WHERE " + ByTenant
+	sqlColumns                = "SELECT a.attname::text FROM pg_catalog.pg_attribute a WHERE a.attrelid = to_regclass($1) AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum"
 
 	// textCannotReplicaRole is the refusal for a user that may not turn the triggers off for a transaction; it
 	// names the statement that grants it.

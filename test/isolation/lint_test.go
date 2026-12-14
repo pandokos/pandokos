@@ -63,13 +63,15 @@ func TestDefaultSpecMatchesDesign(t *testing.T) {
 			"platform_role_assignment":    {Reason: "platform roles of users; platform scope only", Restricted: true},
 			"signin_throttle":             {Reason: "failed sign-ins per username and source; platform scope only", Restricted: true},
 			"oidc_login":                  {Reason: "sign-in transactions of the identity provider; platform scope only", Restricted: true},
-			"idempotency_key":             {Reason: "idempotency keys of create operations; a tenant's session sees its own, the platform scope those of the platform; protected by its own policies", Restricted: true},
+			"idempotency_key":             {Reason: "idempotency keys of create operations; a tenant's session sees its own, an organization's session those of its organization (rows without a tenant that name it), the platform scope all rows without a tenant, the platform's and the organizations'; protected by its own policies", Restricted: true, OrganizationPolicy: "the rows of an organization's create operations"},
 			"support_action":              {Reason: "Support actions of the platform inside tenants; protected by its own policies", Restricted: true},
 			"tenant_deletion":             {Reason: "the request and the progress of the deletion of a tenant; platform scope only; written by the erasure function", Restricted: true},
 			"event_destination_directory": {Reason: "which tenants have destinations, for the claim of the relay; identifiers only; no runtime role has any privilege on it"},
 			"platform_outbox_stream":      {Reason: "the sequence of the platform's event log; written by the functions that append events; no runtime role has any privilege on it"},
 			"platform_outbox_event":       {Reason: "the platform's events (tenant deletion, key versions); read by the admin role in platform scope, never changed and not removed; protected by its own policies", Restricted: true},
 			"tenant_closed":               {Reason: "the tenants that take no new row; a session reads its own tenant's row, the platform scope all; written by the erasure function", Restricted: true},
+			"organization":                {Reason: "organizations; the platform scope reads and writes them (the state through functions only), the organization scope reads its own row; protected by its own policies", Restricted: true, OrganizationPolicy: "the organization scope reads the row of its own organization"},
+			"upgrade_completed":           {Reason: "the schema versions the operator declared complete; read by every runtime role, written by upgrade_complete only"},
 			"membership_directory":        {Reason: "which tenants a user is a member of, for the lookup function; no runtime role has any privilege on it"},
 		},
 		Grants: map[string]map[string][]string{
@@ -248,7 +250,7 @@ func TestDefaultSpecMatchesDesign(t *testing.T) {
 				"pandokos_admin": {"DELETE", "INSERT(expires_at,state_hash)", "SELECT"},
 			},
 			"idempotency_key": {
-				"pandokos_admin": {"DELETE", "INSERT(expires_at,key,locked_until,operation,principal_id,principal_kind,request_hash,salt,tenant_id)", "SELECT",
+				"pandokos_admin": {"DELETE", "INSERT(expires_at,key,locked_until,operation,organization_id,principal_id,principal_kind,request_hash,salt,tenant_id)", "SELECT",
 					"UPDATE(attempt,committed_at,completed_at,locked_until,resource_id,resource_type,response_body,response_status)"},
 			},
 			"outbox_stream": {
@@ -274,6 +276,33 @@ func TestDefaultSpecMatchesDesign(t *testing.T) {
 			},
 			"platform_outbox_event": {
 				"pandokos_admin": {"SELECT"},
+			},
+			"organization": {
+				"pandokos_admin":  {"INSERT(billing_currency,display_name,max_tenants,name)", "SELECT", "UPDATE(billing_currency,display_name,max_tenants,name)"},
+				"pandokos_worker": {"SELECT"},
+			},
+			"organization_tenant": {
+				"pandokos_gateway": {"SELECT"},
+				"pandokos_admin":   {"SELECT", "UPDATE(organization_suspended_at)"},
+				"pandokos_worker":  {"SELECT"},
+			},
+			"organization_audit_event": {
+				"pandokos_admin": {"INSERT(action,actor_id,actor_name,actor_type,detail,key_id,organization_id,outcome,reason,request_id,resource_id,resource_type)", "SELECT"},
+			},
+			"organization_audit_chain": {
+				"pandokos_admin": {"SELECT"},
+			},
+			"organization_key": {
+				"pandokos_admin": {"INSERT(description,expires_at,key_id,organization_id,roles,secret_hash)", "SELECT", "UPDATE(revoked_at)"},
+			},
+			"organization_kek": {
+				"pandokos_admin":  {"INSERT(kek_version,organization_id,version,wrapped_key)", "SELECT", "UPDATE(kek_version,state,wrapped_key)"},
+				"pandokos_worker": {"INSERT(kek_version,organization_id,version,wrapped_key)", "SELECT", "UPDATE(kek_version,state,wrapped_key)"},
+			},
+			"upgrade_completed": {
+				"pandokos_gateway": {"SELECT"},
+				"pandokos_admin":   {"SELECT"},
+				"pandokos_worker":  {"SELECT"},
 			},
 			"limit_event": {
 				"pandokos_gateway": {"INSERT(currency,kind,limit_value,metric,model,observed,percent,period_end,period_start,provider,rule_id,rule_level,subject_id,subject_kind,tenant_id)"},
@@ -494,6 +523,50 @@ SELECT r.price_version_id::text FROM r`,
 				Update: `models = ARRAY['openai/gpt-4o-mini']`,
 			},
 		},
+		Organization: []OrganizationTable{
+			{
+				Table: "organization_tenant",
+				Insert: `WITH t AS (INSERT INTO pandokos.tenant (name) VALUES ('fx-' || substr(md5(random()::text), 1, 12)) RETURNING id)
+INSERT INTO pandokos.organization_tenant (tenant_id, organization_id) SELECT t.id, $1::uuid FROM t RETURNING tenant_id::text`,
+				Key:    "tenant_id",
+				Update: `organization_suspended_at = now()`,
+				Access: map[string]string{
+					"admin/platform": "SU", "worker/platform": "S",
+					"admin/organization": "S", "worker/organization": "S",
+					"gateway/tenant": "S", "admin/tenant": "S", "worker/tenant": "S",
+				},
+			},
+			{
+				Table: "organization_audit_event",
+				Insert: `INSERT INTO pandokos.organization_audit_event (organization_id, actor_type, action, resource_type, outcome)
+VALUES ($1::uuid, 'platform', 'test.fixture', 'test', 'success') RETURNING id::text`,
+				Update: `reason = 'changed'`,
+				Access: map[string]string{"admin/platform": "I", "admin/organization": "SI"},
+			},
+			{
+				Table:  "organization_audit_chain",
+				Insert: `INSERT INTO pandokos.organization_audit_chain (organization_id) VALUES ($1::uuid) ON CONFLICT (organization_id) DO UPDATE SET organization_id = EXCLUDED.organization_id RETURNING organization_id::text`,
+				Key:    "organization_id",
+				Update: `anchor_seq = 1`,
+				Access: map[string]string{"admin/organization": "S"},
+			},
+			{
+				Table: "organization_key",
+				Insert: `INSERT INTO pandokos.organization_key (organization_id, key_id, roles, secret_hash)
+VALUES ($1::uuid, 'o' || translate(substr(md5(random()::text), 1, 16), '0189', 'ghij'), ARRAY['organization-admin'], sha256(random()::text::bytea)) RETURNING id::text`,
+				Update: `revoked_at = now()`,
+				Access: map[string]string{"admin/platform": "SI", "admin/organization": "SIU"},
+			},
+			{
+				Table: "organization_kek",
+				Insert: `INSERT INTO pandokos.organization_kek (organization_id, version, kek_version, wrapped_key)
+SELECT $1::uuid, 1, v.id, decode(repeat('00', 61), 'hex') FROM pandokos.kek_version v WHERE v.state = 'active' RETURNING organization_id::text`,
+				Key:      "organization_id",
+				Update:   `state = 'retiring'`,
+				Access:   map[string]string{"admin/platform": "SIU", "worker/platform": "SIU"},
+				NoPolicy: "the platform holds the key: it is read and written in platform scope by the admin and worker roles, and a tenant's session gets its own organization's row through tenant_organization_kek",
+			},
+		},
 		SecurityDefiner: []string{"virtual_key_lookup", "virtual_key_directory_add", "record_auth_failure", "ensure_usage_partitions",
 			"issuer_lookup", "platform_issuer_tenant_lookup", "record_token_auth_failure", "issuer_directory_sync", "platform_issuer_mapping_count",
 			"delete_platform_issuer_limit_rules", "record_unlimited_traffic",
@@ -502,9 +575,14 @@ SELECT r.price_version_id::text FROM r`,
 			"kek_activate", "kek_retire", "tenant_deletion_holds", "tenant_erasure_step", "deleted_tenant_retention",
 			"usage_record_outbox", "limit_event_outbox", "tenant_deletion_outbox", "kek_version_outbox", "event_destination_directory_sync",
 			"outbox_relay_claim", "outbox_relay_state", "tenant_outbox_retention",
-			"cell_other_tenants"},
+			"cell_other_tenants",
+			"audit_seal_organization", "organization_retention", "organization_key_lookup", "record_organization_auth_failure",
+			"tenant_organization_kek", "organization_kek_hold", "organization_kek_open", "organization_kek_stale", "organization_kek_usage", "organization_kek_retire",
+			"organization_adopt_tenants", "organization_tenant_create", "organization_tenant_update", "organization_tenant_set_state",
+			"organization_tenant_request_deletion", "organization_tenant_cancel_deletion", "organization_tenants",
+			"organization_set_state", "organization_erase", "upgrade_complete"},
 		Views:      []string{"provider_credential_metadata"},
-		AppendOnly: []string{"audit_event", "platform_audit_event", "price_import", "usage_record", "limit_event", "outbox_event", "platform_outbox_event"},
+		AppendOnly: []string{"audit_event", "platform_audit_event", "price_import", "usage_record", "limit_event", "outbox_event", "platform_outbox_event", "organization_audit_event"},
 	}
 	got := DefaultSpec()
 	if !reflect.DeepEqual(got, want) {
@@ -527,6 +605,16 @@ const (
     USING (tenant_id = (SELECT pandokos.current_tenant_id()))
     WITH CHECK (tenant_id = (SELECT pandokos.current_tenant_id()));`
 	ok = enable + force + policy
+
+	orgTable = `CREATE TABLE pandokos.zz (
+    organization_id uuid NOT NULL REFERENCES pandokos.organization (id),
+    id uuid NOT NULL DEFAULT pandokos.uuid_v7(),
+    PRIMARY KEY (organization_id, id)
+);`
+	orgOK     = `ALTER TABLE pandokos.zz ENABLE ROW LEVEL SECURITY; ALTER TABLE pandokos.zz FORCE ROW LEVEL SECURITY;`
+	orgPolicy = `CREATE POLICY organization_isolation ON pandokos.zz
+    USING ((SELECT pandokos.organization_scope()) AND organization_id = (SELECT pandokos.current_organization_id()))
+    WITH CHECK ((SELECT pandokos.organization_scope()) AND organization_id = (SELECT pandokos.current_organization_id()));`
 )
 
 // TestSchemaLintDetects is T-141: for each rule L-01 to L-19 a deliberately defective object makes
@@ -627,6 +715,47 @@ END $$`, rule: "L-22"},
 		{name: "no-fixture", ddl: canonicalTable + ok + `CREATE TRIGGER zz_tenant_open BEFORE INSERT ON pandokos.zz FOR EACH STATEMENT EXECUTE FUNCTION pandokos.tenant_open();`, rule: "L-16", only: true},
 		{name: "no-tenant-open-trigger", ddl: canonicalTable + ok, rule: "L-21"},
 		{name: "stale-spec", spec: func(s *Spec) { s.Fixtures["gone"] = Fixture{Insert: "SELECT 1"} }, rule: "L-16"},
+		// T-1425: L-25 and L-26 on fixtures.
+		{name: "organization-table-without-policy", ddl: orgTable + orgOK, rule: "L-25",
+			spec: func(s *Spec) {
+				s.Organization = append(s.Organization, OrganizationTable{Table: "zz", Insert: "SELECT 1"})
+			}},
+		{name: "organization-policy-without-the-organization-check", ddl: orgTable + orgOK + `CREATE POLICY organization_isolation ON pandokos.zz
+    USING ((SELECT pandokos.organization_scope())) WITH CHECK ((SELECT pandokos.organization_scope()));`, rule: "L-25",
+			spec: func(s *Spec) {
+				s.Organization = append(s.Organization, OrganizationTable{Table: "zz", Insert: "SELECT 1"})
+			}},
+		{name: "organization-table-not-forced", ddl: orgTable + `ALTER TABLE pandokos.zz ENABLE ROW LEVEL SECURITY;` + orgPolicy, rule: "L-25",
+			spec: func(s *Spec) {
+				s.Organization = append(s.Organization, OrganizationTable{Table: "zz", Insert: "SELECT 1"})
+			}},
+		{name: "organization-policy-with-a-weak-check", ddl: orgTable + orgOK + `CREATE POLICY organization_isolation ON pandokos.zz
+    USING ((SELECT pandokos.organization_scope()) AND organization_id = (SELECT pandokos.current_organization_id()))
+    WITH CHECK ((SELECT pandokos.organization_scope()));`, rule: "L-25",
+			spec: func(s *Spec) {
+				s.Organization = append(s.Organization, OrganizationTable{Table: "zz", Insert: "SELECT 1"})
+			}},
+		{name: "organization-policy-with-a-check-of-another-scope", ddl: orgTable + orgOK + `CREATE POLICY organization_isolation ON pandokos.zz
+    USING ((SELECT pandokos.organization_scope()) AND organization_id = (SELECT pandokos.current_organization_id()))
+    WITH CHECK (true);`, rule: "L-25",
+			spec: func(s *Spec) {
+				s.Organization = append(s.Organization, OrganizationTable{Table: "zz", Insert: "SELECT 1"})
+			}},
+		{name: "global-table-policy-names-the-organization-scope", ddl: `CREATE POLICY zz_org ON pandokos.tenant_closed FOR SELECT
+    USING ((SELECT pandokos.organization_scope()))`, rule: "L-26"},
+		{name: "global-table-policy-names-the-organization-of-the-transaction", ddl: `CREATE POLICY zz_org ON pandokos.tenant_deletion FOR SELECT
+    USING (tenant_id = (SELECT pandokos.current_organization_id()))`, rule: "L-26"},
+		{name: "organization-column-in-no-list", ddl: orgTable + orgOK + orgPolicy, rule: "L-25"},
+		{name: "organization-key-policy-without-the-organization", ddl: `DROP POLICY organization_isolation ON pandokos.organization_key;
+CREATE POLICY organization_isolation ON pandokos.organization_key FOR ALL TO pandokos_admin
+    USING ((SELECT pandokos.organization_scope())) WITH CHECK ((SELECT pandokos.organization_scope()));`, rule: "L-25"},
+		{name: "table-without-an-organization-policy-names-it", ddl: `CREATE POLICY zz_org ON pandokos.organization_kek FOR SELECT TO pandokos_admin
+    USING ((SELECT pandokos.organization_scope()) AND organization_id = (SELECT pandokos.current_organization_id()))`, rule: "L-25"},
+		{name: "tenant-policy-names-the-organization-scope", ddl: canonicalTable + enable + force + `CREATE POLICY tenant_isolation ON pandokos.zz
+    USING (tenant_id = (SELECT pandokos.current_tenant_id()) OR (SELECT pandokos.organization_scope()))
+    WITH CHECK (tenant_id = (SELECT pandokos.current_tenant_id()));`, rule: "L-26"},
+		{name: "tenant-policy-names-the-organization-of-the-transaction", ddl: `CREATE POLICY zz_org ON pandokos.service_account FOR SELECT
+    USING (tenant_id = (SELECT pandokos.current_organization_id()))`, rule: "L-26"},
 	}
 	for _, r := range rows {
 		t.Run(r.name, func(t *testing.T) {

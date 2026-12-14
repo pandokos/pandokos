@@ -57,7 +57,7 @@ func TestRelayUnwrapCache(t *testing.T) {
 	if _, res, err := vault.Activate(t.Context(), admin, worker, both); err != nil || res != "activated" {
 		t.Fatalf("Activate the service: %q %v", res, err)
 	}
-	if err := (&vault.Rewrapper{DB: worker, Provider: both}).Pass(t.Context()); err != nil {
+	if err := (&vault.Rewrapper{DB: worker, Keyring: vault.InstallationKeyring(both)}).Pass(t.Context()); err != nil {
 		t.Fatalf("the re-wrap to the service: %v", err)
 	}
 	if n := d.Count(t, `SELECT count(*)::int FROM pandokos.tenant_data_key WHERE kek_version LIKE 'transit-%'`); n != 1 {
@@ -68,7 +68,7 @@ func TestRelayUnwrapCache(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewUnwrapCache: %v", err)
 	}
-	r := newRig(t, d, func(rl *Relay) { rl.Provider = cache })
+	r := newRig(t, d, func(rl *Relay) { rl.Keyring = vault.InstallationKeyring(cache) })
 	s.Reset()
 
 	t.Run("ten rounds make one unwrap and one more after the lifetime", func(t *testing.T) {

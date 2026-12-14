@@ -17,11 +17,14 @@ import (
 
 // runKEK runs the kek command group: generate and check.
 func runKEK(ctx context.Context, args []string, stdout, stderr io.Writer, environ []string) int {
+	if len(args) > 0 && (args[0] == "list" || args[0] == "rotate") { // the key versions of an organization: the administration API
+		return runClient(ctx, append([]string{"kek"}, args...), stdout, stderr, environ)
+	}
 	if len(args) > 0 && args[0] == "check" {
 		return runKEKCheck(ctx, args[1:], stdout, stderr, environ)
 	}
 	if len(args) == 0 || args[0] != "generate" {
-		fmt.Fprintln(stderr, "pandokos: kek needs a sub-command: generate or check")
+		fmt.Fprintln(stderr, "pandokos: kek needs a sub-command: generate, check, list or rotate")
 		fmt.Fprint(stderr, usage)
 		return 2
 	}

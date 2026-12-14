@@ -27,6 +27,31 @@ func (q *Queries) ActivateKEKVersion(ctx context.Context, arg ActivateKEKVersion
 	return result, err
 }
 
+const activeKEKVersionID = `-- name: ActiveKEKVersionID :one
+SELECT v.id FROM pandokos.kek_version v WHERE v.state = 'active'
+`
+
+// Scope: any transaction. The active key-encryption key version; no row when none is.
+func (q *Queries) ActiveKEKVersionID(ctx context.Context) (string, error) {
+	row := q.db.QueryRow(ctx, activeKEKVersionID)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const countInstallationDataKeys = `-- name: CountInstallationDataKeys :one
+SELECT count(*)::bigint AS data_keys FROM pandokos.tenant_data_key
+ WHERE pandokos.data_key_organization_version(wrapped_key) IS NULL
+`
+
+// Scope: session of the tenant
+func (q *Queries) CountInstallationDataKeys(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countInstallationDataKeys)
+	var data_keys int64
+	err := row.Scan(&data_keys)
+	return data_keys, err
+}
+
 const createDataKey = `-- name: CreateDataKey :execrows
 INSERT INTO pandokos.tenant_data_key (tenant_id, version, kek_version, wrapped_key)
 VALUES ($1::uuid, $2::integer, $3::text, $4::bytea)
@@ -187,6 +212,37 @@ func (q *Queries) ListTenantsForRewrap(ctx context.Context) ([]string, error) {
 	return items, nil
 }
 
+const lockDataKeys = `-- name: LockDataKeys :many
+SELECT k.version, k.kek_version, k.wrapped_key FROM pandokos.tenant_data_key k ORDER BY k.version FOR UPDATE
+`
+
+type LockDataKeysRow struct {
+	Version    int32
+	KekVersion string
+	WrappedKey []byte
+}
+
+// Scope: worker, session of the tenant
+func (q *Queries) LockDataKeys(ctx context.Context) ([]LockDataKeysRow, error) {
+	rows, err := q.db.Query(ctx, lockDataKeys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LockDataKeysRow{}
+	for rows.Next() {
+		var i LockDataKeysRow
+		if err := rows.Scan(&i.Version, &i.KekVersion, &i.WrappedKey); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockDataKeysForRewrap = `-- name: LockDataKeysForRewrap :many
 SELECT k.version, k.kek_version, k.wrapped_key FROM pandokos.tenant_data_key k
  WHERE k.kek_version <> $1::text ORDER BY k.version FOR UPDATE
@@ -217,6 +273,65 @@ func (q *Queries) LockDataKeysForRewrap(ctx context.Context, active string) ([]L
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockDataKeysToMove = `-- name: LockDataKeysToMove :many
+SELECT k.version, k.kek_version, k.wrapped_key FROM pandokos.tenant_data_key k
+ WHERE pandokos.data_key_organization_version(k.wrapped_key) IS DISTINCT FROM $1::integer
+    OR k.kek_version <> $2::text
+ ORDER BY k.version FOR UPDATE
+`
+
+type LockDataKeysToMoveParams struct {
+	OrganizationVersion int32
+	KekVersion          string
+}
+
+type LockDataKeysToMoveRow struct {
+	Version    int32
+	KekVersion string
+	WrappedKey []byte
+}
+
+// Scope: worker, session of the tenant. The data keys that are not in the organization form under
+// organization_version, or whose label is not kek_version.
+func (q *Queries) LockDataKeysToMove(ctx context.Context, arg LockDataKeysToMoveParams) ([]LockDataKeysToMoveRow, error) {
+	rows, err := q.db.Query(ctx, lockDataKeysToMove, arg.OrganizationVersion, arg.KekVersion)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LockDataKeysToMoveRow{}
+	for rows.Next() {
+		var i LockDataKeysToMoveRow
+		if err := rows.Scan(&i.Version, &i.KekVersion, &i.WrappedKey); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const organizationKEKStale = `-- name: OrganizationKEKStale :one
+SELECT pandokos.organization_kek_stale($1::uuid, $2::integer, $3::text)::bigint AS stale
+`
+
+type OrganizationKEKStaleParams struct {
+	Organization string
+	Version      int32
+	KekVersion   string
+}
+
+// Scope: worker, platform scope. The data keys of the tenants of an organization that are not wrapped under
+// the version of the organization's key with the label kek_version.
+func (q *Queries) OrganizationKEKStale(ctx context.Context, arg OrganizationKEKStaleParams) (int64, error) {
+	row := q.db.QueryRow(ctx, organizationKEKStale, arg.Organization, arg.Version, arg.KekVersion)
+	var stale int64
+	err := row.Scan(&stale)
+	return stale, err
 }
 
 const retireKEKVersions = `-- name: RetireKEKVersions :one
