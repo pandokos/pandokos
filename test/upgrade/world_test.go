@@ -224,19 +224,48 @@ func (w *world) cli(keyFile string, args ...string) string {
 // addTenant creates a tenant with its administrator, a credential (a canary that the provider
 // accepts), an inference service account and a key.
 func (w *world) addTenant(name string) {
+	w.t.Helper()
+	// The world is the previous release's, whose platform creates tenants (v0.4.1 has no organization).
+	w.provision(name, w.cli, func(tn *tenantW) {
+		tn.ID = idOf(w.t, w.cli(w.admin, "tenant", "create", "--admin-key-out", tn.Admin, tn.Name))
+	})
+}
+
+// addOrganizationTenant creates an organization with a tenant in it through the process p of this release (whose
+// platform creates no tenant), and provisions the tenant as addTenant does.
+func (w *world) addOrganizationTenant(p *instance.Process, name string) {
+	w.t.Helper()
+	cli := func(keyFile string, args ...string) string {
+		w.t.Helper()
+		code, out, errs := p.CLI(w.t, keyFile, args...)
+		if code != 0 {
+			w.t.Fatalf("%s: exit %d\nstdout: %s\nstderr: %s", strings.Join(args, " "), code, out, errs)
+		}
+		return out
+	}
+	w.provision(name, cli, func(tn *tenantW) {
+		orgKey := filepath.Join(w.t.TempDir(), name+"-organization.key")
+		cli(w.admin, "organization", "create", "--max-tenants", "5", "--administrator-key-out", orgKey, "upgrade-org-"+name)
+		w.inst.Canaries.Add(readFile(w.t, orgKey))
+		tn.ID = idOf(w.t, cli(orgKey, "tenant", "create", "--organization", "upgrade-org-"+name, "--admin-key-out", tn.Admin, tn.Name))
+	})
+}
+
+// provision is what a tenant has in the world: create makes the tenant and its administrator's key file, then
+// a credential, an inference service account and a key follow, through cli.
+func (w *world) provision(name string, cli func(keyFile string, args ...string) string, create func(tn *tenantW)) {
 	t := w.t
 	t.Helper()
 	tn := &tenantW{Name: "upgrade-" + name, Credential: "synthetic-upgrade-credential-" + name + "-5c0e91f3"}
 	tn.Admin = filepath.Join(t.TempDir(), name+".key")
-	// The world is the previous release's, whose platform creates tenants (v0.4.1 has no organization).
-	tn.ID = idOf(t, w.cli(w.admin, "tenant", "create", "--admin-key-out", tn.Admin, tn.Name))
+	create(tn)
 	w.inst.Canaries.Add(tn.Credential)
 	w.inst.Canaries.Add(readFile(t, tn.Admin))
 	secret := testutil.WriteSecret(t, "provider-secret-"+name, tn.Credential)
-	w.cli(tn.Admin, "credential", "create", "--tenant", tn.ID, "--provider", "openai", "--secret-file", secret, "main")
-	tn.SA = idOf(t, w.cli(tn.Admin, "service-account", "create", "--tenant", tn.ID, "--role", "inference", "workload"))
+	cli(tn.Admin, "credential", "create", "--tenant", tn.ID, "--provider", "openai", "--secret-file", secret, "main")
+	tn.SA = idOf(t, cli(tn.Admin, "service-account", "create", "--tenant", tn.ID, "--role", "inference", "workload"))
 	keyFile := filepath.Join(t.TempDir(), name+".inference.key")
-	tn.KeyID = keyIDOf(t, w.cli(tn.Admin, "key", "create", "--tenant", tn.ID, "--service-account", tn.SA, "--key-out", keyFile))
+	tn.KeyID = keyIDOf(t, cli(tn.Admin, "key", "create", "--tenant", tn.ID, "--service-account", tn.SA, "--key-out", keyFile))
 	tn.InferenceKey = readFile(t, keyFile)
 	w.inst.Canaries.Add(tn.InferenceKey)
 	var creds []string
