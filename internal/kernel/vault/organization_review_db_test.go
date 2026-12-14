@@ -191,3 +191,39 @@ func TestStaleLabelsAreFound(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// misreadProvider answers the second unwrap of an organization key with one byte changed: a provider that wrote
+// something else than it was given.
+type misreadProvider struct {
+	vault.KeyProvider
+	reads atomic.Int32
+}
+
+func (p *misreadProvider) Unwrap(ctx context.Context, version string, wrapped, aad []byte) ([]byte, error) {
+	out, err := p.KeyProvider.Unwrap(ctx, version, wrapped, aad)
+	if err == nil && bytes.HasPrefix(aad, []byte("pandokos/okek/v1")) && p.reads.Add(1) == 2 {
+		out[0] ^= 1
+	}
+	return out, err
+}
+
+// The re-wrap of an organization key reads the new wrap back and compares it before it replaces the old one: a
+// wrap that does not give the key back is an error and the row keeps the wrap it had.
+func TestRewrapOrganizationKeyComparesTheReadBack(t *testing.T) {
+	k := newKWorld(t)
+	k.d.CompleteUpgrade(t)
+	org, tid := k.newOrgTenant(t, "compare")
+	id := k.credential(t, tid, "synthetic-compare-value")
+	k.rotateInstallation(t)
+	k.useProvider(t, &misreadProvider{KeyProvider: k.prov})
+	err := k.admin.Platform(ctx(t), func(c context.Context, tx store.Tx) error { return k.kr.RewrapOrganizationKey(c, tx, org, 1) })
+	if !errors.Is(err, vault.ErrUnwrap) {
+		t.Fatalf("a wrap that reads back differently: %v, want ErrUnwrap", err)
+	}
+	if n := k.d.Count(t, `SELECT count(*)::int FROM pandokos.organization_kek WHERE organization_id = $1::uuid AND kek_version = $2`, org.String(), k.keys[0].Version); n != 1 {
+		t.Errorf("the organization key was replaced: %d rows keep the old wrap", n)
+	}
+	if err := k.opens(t, k.kr, tid, id, "synthetic-compare-value"); err != nil {
+		t.Errorf("after the refused re-wrap: %v", err)
+	}
+}

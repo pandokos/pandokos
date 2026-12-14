@@ -370,15 +370,21 @@ func TestOrganizationKeyCanaries(t *testing.T) {
 	k.d.CompleteUpgrade(t)
 	org, tid := k.newOrgTenant(t, "canary")
 	canary := []byte("CANARY-DEK-0123456789abcdefghij!")
-	w := k.wrap(t, tid, canary)
+	// The keyring itself logs at debug level: what it writes is part of what the canaries look for.
 	logs := &testutil.LogBuffer{}
+	kr, err := vault.NewKeyring(vault.KeyringOptions{DB: k.admin, Provider: k.prov, Logger: newLogger(logs)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	k.kr = kr
+	w := k.wrap(t, tid, canary)
 	var seen []string
 	note := func(err error) {
 		if err != nil {
 			seen = append(seen, err.Error(), fmt.Sprintf("%v|%+v|%#v", err, err, err))
 		}
 	}
-	_, err := k.unwrap(t, k.kr, tid, 1, wrapped{w.kek, w.bytes[:len(w.bytes)-1]})
+	_, err = k.unwrap(t, k.kr, tid, 1, wrapped{w.kek, w.bytes[:len(w.bytes)-1]})
 	if err == nil {
 		t.Fatal("a truncated key opens")
 	}
