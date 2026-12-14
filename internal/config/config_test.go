@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -402,6 +401,7 @@ var wantKeys = []string{
 	"tenancy.pinned_tenant",
 	"tenancy.cell_name",
 	"listeners.inference.tls.request_client_certificate",
+	"listeners.admin.tls.request_client_certificate",
 }
 
 var wantDefaultText = []string{"info", "0.0.0.0:8080", "10s", "120s", "65536", "", "", "TLS1.2",
@@ -477,11 +477,6 @@ func TestKeysTable(t *testing.T) {
 	leafKeys(reflect.TypeOf(Config{}), "", &fromStruct)
 	// The table lists tenant_deletion with the other serve keys of the jobs; the structure ends with it.
 	sortedStruct, sortedWant := append([]string(nil), fromStruct...), append([]string(nil), wantKeys...)
-	// The key to request a client certificate lives in ListenerTLS, which the administration listener shares, and
-	// is a key of the inference listener only (sprint 8.4, section 5.4).
-	sortedStruct = slices.DeleteFunc(sortedStruct, func(n string) bool {
-		return n == "listeners.admin.tls.request_client_certificate"
-	})
 	sort.Strings(sortedStruct)
 	sort.Strings(sortedWant)
 	if !reflect.DeepEqual(sortedStruct, sortedWant) {
@@ -1799,7 +1794,7 @@ func TestKeyScope(t *testing.T) {
 
 	// May differ between two instances of one installation.
 	want(ScopeInstance, func(n string) bool {
-		return strings.HasPrefix(n, "listeners.") && n != "listeners.inference.tls.request_client_certificate"
+		return strings.HasPrefix(n, "listeners.") && !strings.HasSuffix(n, ".tls.request_client_certificate")
 	}, 15, "the listeners and their TLS files")
 	want(ScopeInstance, named("log.level"), 1, "the log level")
 	want(ScopeInstance, prefix("cache."), 5, "the cache lifetimes")

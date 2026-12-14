@@ -232,3 +232,65 @@ CREATE TABLE pandokos.widget (id uuid NOT NULL, kind text NOT NULL, mode text NO
 		}
 	})
 }
+
+// TestLintAfterDeclaredVersion is T-1470: rule L-24 as amended by sprint 13.2 (D-2). What a migration after the
+// declared version created is not known to the binary of that version, so a rolling migration may change it in
+// place; the same change to a table of the declared version is a finding; and migration 0022 passes.
+func TestLintAfterDeclaredVersion(t *testing.T) {
+	t.Parallel()
+	earlier := []string{
+		`CREATE TABLE pandokos.old_thing (id uuid NOT NULL, kind text NOT NULL);`,
+		`CREATE TABLE pandokos.young_thing (id uuid NOT NULL, kind text NOT NULL, roles text[] NOT NULL);`,
+	}
+	// The declared version is 1: the first migration is the one a binary of that version knows.
+	lint := func(sql string) []Finding {
+		return LintRollingMigration(3, 1, "-- pandokos:compatible-from 1\n"+sql, earlier)
+	}
+	passes := map[string]string{
+		"a column dropped from a table created after":      `ALTER TABLE pandokos.young_thing DROP COLUMN roles;`,
+		"a NOT NULL column added to a table created after": `ALTER TABLE pandokos.young_thing ADD COLUMN owner_id uuid NOT NULL;`,
+		"a check added to a table created after":           `ALTER TABLE pandokos.young_thing ADD CONSTRAINT young_kind CHECK (kind <> '');`,
+		"rows of a table created after":                    `UPDATE pandokos.young_thing SET kind = 'x';`,
+	}
+	for name, sql := range passes {
+		t.Run("passes: "+name, func(t *testing.T) {
+			t.Parallel()
+			if fs := lint(sql); len(fs) != 0 {
+				t.Errorf("%+v", fs)
+			}
+		})
+	}
+	fails := map[string]string{
+		"a column dropped from a table of the declared version":      `ALTER TABLE pandokos.old_thing DROP COLUMN kind;`,
+		"a NOT NULL column added to a table of the declared version": `ALTER TABLE pandokos.old_thing ADD COLUMN owner_id uuid NOT NULL;`,
+		"a check added to a table of the declared version":           `ALTER TABLE pandokos.old_thing ADD CONSTRAINT old_kind CHECK (kind <> '');`,
+		"rows of a table of the declared version":                    `DELETE FROM pandokos.old_thing;`,
+	}
+	for name, sql := range fails {
+		t.Run("fails: "+name, func(t *testing.T) {
+			t.Parallel()
+			if fs := lint(sql); len(fs) == 0 {
+				t.Error("no finding")
+			}
+		})
+	}
+	t.Run("migration 0022 passes", func(t *testing.T) {
+		var before []string
+		found := false
+		for _, m := range embedded(t) {
+			if m.Version == 22 {
+				found = true
+				if m.CompatibleFrom != 20 {
+					t.Errorf("0022 declares compatible-from %d, want 20", m.CompatibleFrom)
+				}
+				if fs := LintRollingMigration(m.Version, m.CompatibleFrom, m.SQL, before); len(fs) != 0 {
+					t.Errorf("%+v", fs)
+				}
+			}
+			before = append(before, m.SQL)
+		}
+		if !found {
+			t.Fatal("migration 0022 is not embedded")
+		}
+	})
+}

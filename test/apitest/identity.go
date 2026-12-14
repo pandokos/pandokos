@@ -92,7 +92,7 @@ func (a *API) NewPlatformServiceAccount(tb testing.TB, roles ...string) (Account
 	}
 	var key struct {
 		Key struct {
-			KeyID string `json:"key_id"`
+			ID string `json:"id"`
 		} `json:"key"`
 		Secret string `json:"secret"`
 	}
@@ -115,7 +115,7 @@ func (a *API) NewPlatformServiceAccount(tb testing.TB, roles ...string) (Account
 	acct := Account{Roles: roles}
 	if err := tx.QueryRow(ctx, `SELECT a.id::text, a.name FROM pandokos.platform_key k
 		JOIN pandokos.platform_key_account l ON l.key_id = k.id
-		JOIN pandokos.platform_service_account a ON a.id = l.service_account_id WHERE k.key_id = $1`, key.Key.KeyID).Scan(&acct.ID, &acct.Name); err != nil {
+		JOIN pandokos.platform_service_account a ON a.id = l.service_account_id WHERE k.key_id = $1`, key.Key.ID).Scan(&acct.ID, &acct.Name); err != nil {
 		tb.Fatalf("the account of the platform key: %v", err)
 	}
 	if len(roles) > 1 {
@@ -290,3 +290,6 @@ func NewOrganizationUser(tb testing.TB, org *Organization, roles ...string) (Use
 
 // Describe is a one-line description of an account, for messages.
 func (a Account) Describe() string { return fmt.Sprintf("%s (%s) %v", a.Name, a.ID, a.Roles) }
+
+// Track records a secret the API showed once, so that the checks of the API's output look for it.
+func (a *API) Track(secret string) { a.track(secret) }

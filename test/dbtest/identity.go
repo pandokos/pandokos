@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/pandokos/pandokos/internal/kernel/organization"
+	"github.com/pandokos/pandokos/internal/kernel/secret"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 )
 
@@ -110,4 +111,99 @@ func (d *Database) SeedPlatformServiceAccount(tb testing.TB, name string, roles 
 	}
 	return d.seedScalar(tb, "seed platform service account", `INSERT INTO pandokos.platform_service_account (name, roles)
 		VALUES ($1, $2::text[]) RETURNING id::text`, name, roles)
+}
+
+// SeedOrganizationUser inserts an active user of the organization with a local account, holding the roles
+// (organization-auditor when none), through Super; the password is made for the call and returned with the user.
+func (d *Database) SeedOrganizationUser(tb testing.TB, org organization.ID, username string, roles ...string) Person {
+	tb.Helper()
+	if len(roles) == 0 {
+		roles = []string{"organization-auditor"}
+	}
+	pw := NewPassword(tb)
+	ctx, cancel := ctx30()
+	defer cancel()
+	phc, err := floor(tb).Hash(ctx, secret.New(pw))
+	if err != nil {
+		tb.Fatalf("seed organization user: hash: %v", err)
+	}
+	id := d.seedScalar(tb, "seed organization user", `WITH u AS (INSERT INTO pandokos.app_user (sign_in) VALUES ('local') RETURNING id),
+		o AS (INSERT INTO pandokos.organization_user (organization_id, user_id, roles) SELECT $1::uuid, u.id, $3::text[] FROM u RETURNING user_id)
+		INSERT INTO pandokos.organization_local_account (organization_id, user_id, username, password_hash, must_change)
+		SELECT $1::uuid, o.user_id, $2, $4, false FROM o RETURNING user_id::text`, org.String(), username, roles, phc)
+	return Person{ID: id, Username: username, Password: pw}
+}
+
+// LegacyWorld is the identity data that a v0.4 instance leaves, seeded through Super as v0.4 writes it (the same
+// rows exist at schema 21 and at 22): two organizations and their tenants, a trusted issuer, four platform issuers
+// of each of the shapes the conversion tells apart, and platform-managed users of each kind.
+type LegacyWorld struct {
+	OrgA, OrgB     organization.ID
+	A1, A2, B1     tenant.ID
+	SA             map[tenant.ID]string // a service account in each tenant
+	TenantIssuer   LegacyIssuer         // of A1, with the mapping "tenant-subject"
+	OneTenant      LegacyIssuer         // lists A1 only, mapping "one-subject": converts
+	TwoOrgs        LegacyIssuer         // lists A1 and B1: several organizations
+	SameIdentity   LegacyIssuer         // lists A1 and A2, the subject "shared" mapped in both: identity in several tenants
+	WithPlatformID LegacyIssuer         // lists A1, and the test adds a platform mapping: has_platform_mappings
+	Split          Person               // member of A1 and A2: one user in OrgA
+	SplitTwo       Person               // member of A1 and B1: one user in each organization
+	Operator       Person               // holds a platform role and is a member of A1: stays
+	Federated      Person               // member of A1 through the platform provider: stays, counted
+	TenantManaged  Person               // managed by A1: stays
+}
+
+// SeedLegacyWorld writes the LegacyWorld.
+func (d *Database) SeedLegacyWorld(tb testing.TB) LegacyWorld {
+	tb.Helper()
+	w := LegacyWorld{OrgA: NewOrganization(tb, d), OrgB: NewOrganization(tb, d), SA: map[tenant.ID]string{}}
+	w.A1, w.A2 = d.SeedOrganizationTenant(tb, w.OrgA, "legacy-a1"), d.SeedOrganizationTenant(tb, w.OrgA, "legacy-a2")
+	w.B1 = d.SeedOrganizationTenant(tb, w.OrgB, "legacy-b1")
+	for _, t := range []tenant.ID{w.A1, w.A2, w.B1} {
+		w.SA[t] = d.SeedServiceAccount(tb, t, "workload")
+	}
+	w.TenantIssuer = d.SeedLegacyIssuer(tb, LegacyTenantIssuer, w.A1)
+	d.SeedLegacyMapping(tb, w.TenantIssuer, w.A1, w.SA[w.A1], "tenant-subject")
+	w.OneTenant = d.SeedLegacyIssuer(tb, LegacyPlatformIssuer, w.A1)
+	d.SeedLegacyMapping(tb, w.OneTenant, w.A1, w.SA[w.A1], "one-subject")
+	w.TwoOrgs = d.SeedLegacyIssuer(tb, LegacyPlatformIssuer, w.A1, w.B1)
+	d.SeedLegacyMapping(tb, w.TwoOrgs, w.A1, w.SA[w.A1], "two-orgs-a")
+	d.SeedLegacyMapping(tb, w.TwoOrgs, w.B1, w.SA[w.B1], "two-orgs-b")
+	w.SameIdentity = d.SeedLegacyIssuer(tb, LegacyPlatformIssuer, w.A1, w.A2)
+	d.SeedLegacyMapping(tb, w.SameIdentity, w.A1, w.SA[w.A1], "shared")
+	d.SeedLegacyMapping(tb, w.SameIdentity, w.A2, w.SA[w.A2], "shared")
+	w.WithPlatformID = d.SeedLegacyIssuer(tb, LegacyPlatformIssuer, w.A1)
+
+	w.Split = d.seedLegacyUser(tb, "split-one", nil, map[tenant.ID]string{w.A1: "tenant-admin", w.A2: "inference"})
+	w.SplitTwo = d.seedLegacyUser(tb, "split-two", nil, map[tenant.ID]string{w.A1: "tenant-admin", w.B1: "tenant-admin"})
+	w.Operator = d.seedLegacyUser(tb, "operator", nil, map[tenant.ID]string{w.A1: "tenant-admin"})
+	d.seedExec(tb, "platform role", `INSERT INTO pandokos.platform_role_assignment (user_id, role) VALUES ($1::uuid, 'platform-admin')`, w.Operator.ID)
+	w.Federated = d.seedLegacyUser(tb, "", func() *string { s := "oidc"; return &s }(), map[tenant.ID]string{w.A1: "tenant-admin"})
+	w.TenantManaged = d.seedLegacyUser(tb, "tenant-managed", func() *string { s := w.A1.String(); return &s }(), map[tenant.ID]string{w.A1: "tenant-admin"})
+	return w
+}
+
+// seedLegacyUser inserts a user and its memberships. kind nil: a platform-managed local user; "oidc": a federated
+// one; another value: a local user that the tenant of that ID manages.
+func (d *Database) seedLegacyUser(tb testing.TB, username string, kind *string, memberships map[tenant.ID]string) Person {
+	tb.Helper()
+	p := Person{Username: username}
+	switch {
+	case kind != nil && *kind == "oidc":
+		p.ID = d.seedScalar(tb, "seed federated user", `INSERT INTO pandokos.app_user (sign_in) VALUES ('oidc') RETURNING id::text`)
+		d.seedExec(tb, "seed identity", `INSERT INTO pandokos.user_identity (user_id, issuer, subject) VALUES ($1::uuid, 'https://platform-idp.example', $2)`, p.ID, "fed-"+seedSuffix(tb))
+	default:
+		var managing *string
+		if kind != nil {
+			managing = kind
+		}
+		p.ID = d.seedScalar(tb, "seed user", `INSERT INTO pandokos.app_user (sign_in, tenant_id) VALUES ('local', $1::uuid) RETURNING id::text`, managing)
+		d.seedExec(tb, "seed local account", `INSERT INTO pandokos.local_account (user_id, username, password_hash, must_change)
+			VALUES ($1::uuid, $2, '$argon2id$v=19$m=19456,t=2,p=1$' || repeat('A', 22) || '$' || repeat('A', 43), false)`, p.ID, username)
+	}
+	for tid, role := range memberships {
+		d.seedExec(tb, "seed membership", `INSERT INTO pandokos.membership (tenant_id, user_id) VALUES ($1::uuid, $2::uuid)`, tid.String(), p.ID)
+		d.seedExec(tb, "seed membership role", `INSERT INTO pandokos.membership_role (tenant_id, user_id, role) VALUES ($1::uuid, $2::uuid, $3)`, tid.String(), p.ID, role)
+	}
+	return p
 }

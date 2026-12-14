@@ -757,8 +757,9 @@ func flipLast(s string) string {
 	return string(b)
 }
 
-// FuzzParseToken is the fuzz target of T-570: whatever the bytes, the validation does not panic,
-// and a token that is accepted verifies under the library with the key of the issuer.
+// FuzzParseToken is the fuzz target of T-570, extended by T-1499 to the registrations of an organization and of the
+// platform: whatever the bytes, the validation does not panic, and a token that is accepted verifies under the library
+// with the key of the issuer.
 func FuzzParseToken(f *testing.F) {
 	idp := fakeidp.Start(f, fakeidp.Options{})
 	other := fakeidp.Start(f, fakeidp.Options{})
@@ -768,7 +769,10 @@ func FuzzParseToken(f *testing.F) {
 		now:   func() time.Time { return tokenNow },
 		tok:   TokenOptions{Keys: keys, MaxBytes: 8192, ClockSkew: testSkew, MaxLifetime: testMaxLifetime},
 	}
-	reg := registration{Scope: "tenant", ID: testRegID, Issuer: idp.Issuer(), Audience: testAudience, Algorithms: fakeidp.Algorithms, SubjectClaim: "sub", Enabled: true}
+	var regs []registration
+	for _, scope := range []string{"tenant", "organization", "platform"} {
+		regs = append(regs, registration{Scope: scope, ID: testRegID, Issuer: idp.Issuer(), Audience: testAudience, Algorithms: fakeidp.Algorithms, SubjectClaim: "sub", Enabled: true})
+	}
 	claims := idp.StandardAt(tokenNow, "workload", testAudience, 10*time.Minute)
 
 	// Seeds: a valid token of each algorithm, and every token of T-571.
@@ -795,21 +799,23 @@ func FuzzParseToken(f *testing.F) {
 		if err != nil {
 			return
 		}
-		v, err := a.validate(t.Context(), tok, alg, kid, reg)
-		if err != nil {
-			return
-		}
-		// Accepted: the signature must verify with the key of the issuer, under the library.
-		jws, perr := jose.ParseSignedCompact(tok, []jose.SignatureAlgorithm{jose.SignatureAlgorithm(alg)})
-		if perr != nil {
-			t.Fatalf("accepted a token the library cannot parse: %v\n%q", perr, tok)
-		}
-		pub, kerr := keys.Key(t.Context(), sourceOf(reg), kid, alg)
-		if kerr != nil {
-			t.Fatalf("accepted a token whose key the source does not have: %v\n%q", kerr, tok)
-		}
-		if _, verr := jws.Verify(pub); verr != nil {
-			t.Fatalf("accepted a token without a valid signature (%v), subject %q\n%q", verr, v.Subject, tok)
+		for _, r := range regs {
+			v, err := a.validate(t.Context(), tok, alg, kid, r)
+			if err != nil {
+				continue
+			}
+			// Accepted: the signature must verify with the key of the issuer, under the library.
+			jws, perr := jose.ParseSignedCompact(tok, []jose.SignatureAlgorithm{jose.SignatureAlgorithm(alg)})
+			if perr != nil {
+				t.Fatalf("accepted a token the library cannot parse: %v\n%q", perr, tok)
+			}
+			pub, kerr := keys.Key(t.Context(), sourceOf(r), kid, alg)
+			if kerr != nil {
+				t.Fatalf("accepted a token whose key the source does not have: %v\n%q", kerr, tok)
+			}
+			if _, verr := jws.Verify(pub); verr != nil {
+				t.Fatalf("accepted a token without a valid signature (%v), subject %q, scope %s\n%q", verr, v.Subject, r.Scope, tok)
+			}
 		}
 	})
 }

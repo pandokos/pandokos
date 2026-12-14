@@ -39,6 +39,14 @@ type Params struct {
 	Role            string // {role}, a custom role name; NoRole when empty
 	SupportAction   string // {action}; NoUser when empty (a well-formed identifier that no row has)
 	Destination     string // {destination} of an event destination; NoUser when empty
+
+	// The identities of sprint 13.2; each is NoUser when empty.
+	PlatformAccount     string // {service_account} of /v1/platform-service-accounts
+	PlatformMapping     string // {mapping} of /v1/platform-subject-mappings
+	OrganizationAccount string // {service_account} of an organization, and the service_account of a new key or mapping
+	OrganizationIssuer  string // {issuer} of an organization's issuer, and the issuer of a new mapping
+	OrganizationMapping string // {mapping} of an organization
+	OrganizationUser    string // {user} of an organization
 }
 
 // NoOrganization is the {organization} of a call whose Params name none: a well-formed name that no organization has.
@@ -105,6 +113,9 @@ func CallFor(tb testing.TB, op adminapi.Operation, p Params) Call {
 		body = map[string]any{"reason": "test", "confirm_name": "no-such-tenant"}
 	case "createOrganizationKey":
 		body = map[string]any{"roles": []string{"organization-auditor"}}
+		if Has("listOrganizationServiceAccounts") {
+			body = map[string]any{"service_account": orDefault(p.OrganizationAccount, NoUser)}
+		}
 	case "revokeOrganizationKey":
 		body = map[string]any{}
 	case "createOrganization":
@@ -248,10 +259,57 @@ func CallFor(tb testing.TB, op adminapi.Operation, p Params) Call {
 		body = map[string]any{}
 	case "rewindEventDestination":
 		body = map[string]any{"after": 0}
+	case "listPlatformServiceAccounts", "getPlatformServiceAccount", "listPlatformSubjectMappings", "getPlatformSubjectMapping",
+		"deletePlatformSubjectMapping", "listLegacyIdentities":
+	case "createPlatformServiceAccount":
+		body = map[string]any{"name": UniqueName("pa"), "roles": []string{"platform-auditor"}}
+	case "updatePlatformServiceAccount", "updateOrganizationServiceAccount":
+		body = map[string]any{"description": "changed by a test"}
+	case "disablePlatformServiceAccount", "enablePlatformServiceAccount", "convertPlatformIssuer", "createOrganizationAdministrator",
+		"disableOrganizationServiceAccount", "enableOrganizationServiceAccount", "disableOrganizationUser", "enableOrganizationUser",
+		"unlockOrganizationUser", "resetOrganizationUserPassword", "revokeOrganizationUserSessions", "closeOrganizationSupportAction":
+		body = map[string]any{}
+	case "createPlatformSubjectMapping":
+		body = map[string]any{"issuer": p.PlatformIssuer, "subject": UniqueName("subject"), "service_account": orDefault(p.PlatformAccount, NoUser)}
+	case "listOrganizationServiceAccounts", "getOrganizationServiceAccount", "listOrganizationIssuers", "getOrganizationIssuer",
+		"deleteOrganizationIssuer", "listOrganizationSubjectMappings", "getOrganizationSubjectMapping", "deleteOrganizationSubjectMapping",
+		"listOrganizationUsers", "getOrganizationUser", "getOrganizationUserMembership", "deleteOrganizationUserMembership",
+		"listOrganizationSupportActions", "getOrganizationSupportAction", "listOrganizationTenantCredentials", "getOrganizationTenantCredential":
+	case "createOrganizationServiceAccount":
+		body = map[string]any{"name": UniqueName("oa"), "roles": []string{"organization-auditor"}}
+	case "createOrganizationIssuer":
+		n := unique.Add(1)
+		body = map[string]any{"name": UniqueName("issuer"), "issuer": "https://created-org-" + strconv.FormatInt(n, 10) + ".example.test", "audience": "created-org-" + strconv.FormatInt(n, 10)}
+	case "updateOrganizationIssuer":
+		body = map[string]any{"description": "changed by a test"}
+	case "createOrganizationSubjectMapping":
+		body = map[string]any{"issuer": orDefault(p.OrganizationIssuer, NoUser), "subject": UniqueName("subject"), "service_account": orDefault(p.OrganizationAccount, NoUser)}
+	case "createOrganizationUser":
+		body = map[string]any{"username": UniqueName("person"), "display_name": "A test", "roles": []string{"organization-auditor"}}
+	case "updateOrganizationUser":
+		body = map[string]any{"display_name": "changed by a test"}
+	case "putOrganizationUserMembership":
+		body = map[string]any{"roles": []string{"inference"}}
+	case "openOrganizationSupportAction":
+		body = map[string]any{"reason": "test", "permissions": []string{"member:read"}}
+	case "disableOrganizationTenantCredential", "revokeOrganizationTenantCredential":
+		body = map[string]any{"reason": "test"}
 	default:
 		tb.Fatalf("apitest.CallFor does not know the operation %s: add it", op.ID)
 	}
-	path := strings.ReplaceAll(op.Path, "{organization}", orDefault(p.Organization, NoOrganization))
+	route := op.Path
+	switch {
+	case strings.HasPrefix(route, "/v1/organizations/{organization}/"):
+		route = strings.ReplaceAll(route, "{service_account}", orDefault(p.OrganizationAccount, NoUser))
+		route = strings.ReplaceAll(route, "{mapping}", orDefault(p.OrganizationMapping, NoUser))
+		route = strings.ReplaceAll(route, "{user}", orDefault(p.OrganizationUser, NoUser))
+		route = strings.ReplaceAll(route, "/token-issuers/{issuer}", "/token-issuers/"+orDefault(p.OrganizationIssuer, NoUser))
+	case strings.HasPrefix(route, "/v1/platform-service-accounts"):
+		route = strings.ReplaceAll(route, "{service_account}", orDefault(p.PlatformAccount, NoUser))
+	case strings.HasPrefix(route, "/v1/platform-subject-mappings"):
+		route = strings.ReplaceAll(route, "{mapping}", orDefault(p.PlatformMapping, NoUser))
+	}
+	path := strings.ReplaceAll(route, "{organization}", orDefault(p.Organization, NoOrganization))
 	path = strings.ReplaceAll(path, "{tenant}", p.Tenant)
 	path = strings.ReplaceAll(path, "{credential}", p.Credential)
 	path = strings.ReplaceAll(path, "{service_account}", p.ServiceAccount)

@@ -32,3 +32,21 @@ func TestOrganizationOwnership(t *testing.T) {
 		}
 	}
 }
+
+// T-1528 (the ownership half) is the tables of identity by level of sprint 13.2: owned by kernel, with the map free of
+// offences.
+func TestIdentityOwnership(t *testing.T) {
+	m, err := Load("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, err := range m.Check() {
+		t.Error(err)
+	}
+	for _, table := range []string{"platform_service_account", "platform_key_account", "platform_subject_mapping", "organization_service_account",
+		"organization_issuer", "identity_mapping", "organization_user", "organization_local_account"} {
+		if !slices.Contains(m.Tables[ownerKernel], table) {
+			t.Errorf("table %s is not owned by kernel", table)
+		}
+	}
+}
