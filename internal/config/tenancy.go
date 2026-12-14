@@ -17,6 +17,8 @@ func tenancyKeys() []keyDef {
 			setString(func(c *Config) *string { return &c.Tenancy.CellName })),
 		serveDef("listeners.inference.tls.request_client_certificate", "boolean", "false", "The inference listener asks every caller for a client certificate during the TLS handshake and does not require one; tokens bound to a certificate (RFC 8705) need it. Needs the listener's cert_file and key_file",
 			setBool(func(c *Config) *bool { return &c.Listeners.Inference.TLS.RequestClientCertificate })),
+		serveDef("listeners.admin.tls.request_client_certificate", "boolean", "false", "The administration listener asks every caller for a client certificate during the TLS handshake and does not require one; tokens bound to a certificate (RFC 8705) need it. Needs the listener's cert_file and key_file, tokens.enabled and tokens.admin_listener",
+			setBool(func(c *Config) *bool { return &c.Listeners.Admin.TLS.RequestClientCertificate })),
 	}
 }
 

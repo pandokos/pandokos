@@ -17,7 +17,7 @@ Set both files of a listener to turn TLS on; setting one without the other is an
 the certificate expires. Certificates are read once, at start: a renewed certificate needs a
 restart. The cipher suites are those of the Go standard library.
 
-**Client certificates** (the inference listener only). With `listeners.inference.tls.request_client_certificate` the
+**Client certificates.** With `listeners.inference.tls.request_client_certificate` (or `listeners.admin.tls.request_client_certificate`, which also needs `tokens.admin_listener`) the
 listener asks callers for a client certificate and requires none: a caller without one connects as before. The
 handshake proves only that the caller holds the private key; nothing about the certificate is trusted at that point,
 and a certificate never authenticates anyone. It is read afterwards, from the connection, for a token that is bound to

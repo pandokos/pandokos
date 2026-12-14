@@ -55,9 +55,10 @@ and end access, which identity providers bind tokens, and how to read a refusal.
 `PANDOKOS_LISTENERS_INFERENCE_TLS_REQUEST_CLIENT_CERTIFICATE`, default `false`, an `installation` setting: set it on
 every instance of a cell). The listener then asks callers for a client certificate and requires none: a caller without
 one connects as before. The handshake proves only that the caller holds the private key; nothing about the certificate
-is trusted at that point. The key is refused without the listener's own certificate and key, and on the administration
-listener, which never asks for a certificate. The log says `client certificates requested` at start. In the Helm chart the
-value is `tls.inference.requestClientCertificate` (it needs `tls.inference.secret`;
+is trusted at that point. The key is refused without the listener's own certificate and key. The log says `client certificates requested` at start. On the administration listener the same key is `listeners.admin.tls.request_client_certificate`; it also needs
+`tokens.enabled` and `tokens.admin_listener` and, without it, a bound token is refused there. A bearer token on a platform
+or organization account is a risk: set `require_certificate_binding` on the issuers of those accounts. In the Helm chart the
+value is `tls.inference.requestClientCertificate` (`tls.admin.requestClientCertificate` for the administration listener; it needs `tls.inference.secret`;
 `deploy/helm/pandokos/ci/bound-tokens.yaml` is the example; [Kubernetes guide](kubernetes.md#7-ingress)).
 
 **The registration.** Each trusted issuer, tenant-bound or platform-level, has two members:

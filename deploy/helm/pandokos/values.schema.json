@@ -700,9 +700,32 @@
           "properties": {
             "secret": {
               "type": "string"
+            },
+            "requestClientCertificate": {
+              "type": "boolean"
             }
           },
-          "additionalProperties": false
+          "additionalProperties": false,
+          "if": {
+            "properties": {
+              "requestClientCertificate": {
+                "const": true
+              }
+            },
+            "required": [
+              "requestClientCertificate"
+            ]
+          },
+          "then": {
+            "properties": {
+              "secret": {
+                "minLength": 1
+              }
+            },
+            "required": [
+              "secret"
+            ]
+          }
         }
       },
       "additionalProperties": false

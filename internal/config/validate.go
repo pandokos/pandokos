@@ -46,7 +46,7 @@ func validate(c *Config, purpose Purpose, roles Roles) []Problem {
 		tls  *ListenerTLS
 		role Role
 	}{{"inference", &c.Listeners.Inference.TLS, RoleGateway}, {"admin", &c.Listeners.Admin.TLS, RoleAdmin}} {
-		ps = append(ps, validateTLS(l.name, l.tls, purpose == PurposeServe && roles.Has(l.role))...)
+		ps = append(ps, validateTLS(l.name, l.tls, c.Tokens, purpose == PurposeServe && roles.Has(l.role))...)
 	}
 
 	for _, d := range []struct {
@@ -463,7 +463,7 @@ const (
 
 // validateTLS applies the TLS rules of one listener. With load, the files are read and the
 // certificate is checked and loaded into t.Certificate.
-func validateTLS(name string, t *ListenerTLS, load bool) []Problem {
+func validateTLS(name string, t *ListenerTLS, tokens Tokens, load bool) []Problem {
 	var ps []Problem
 	pre := "listeners." + name + ".tls."
 	add := func(key, msg string) { ps = append(ps, Problem{Key: pre + key, Message: msg}) }
@@ -472,10 +472,10 @@ func validateTLS(name string, t *ListenerTLS, load bool) []Problem {
 	}
 	if t.RequestClientCertificate {
 		switch {
-		case name != "inference":
-			add("request_client_certificate", "is accepted on the inference listener only: the administration listener never asks for a client certificate")
 		case t.CertFile == "" || t.KeyFile == "":
 			add("request_client_certificate", "needs "+pre+"cert_file and "+pre+"key_file: a client certificate is requested during a TLS handshake that Pandokos ends")
+		case name == "admin" && (!tokens.Enabled || !tokens.AdminListener):
+			add("request_client_certificate", "needs tokens.enabled and tokens.admin_listener: the certificate on the administration listener proves possession for a bound token")
 		}
 	}
 	switch {

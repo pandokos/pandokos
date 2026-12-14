@@ -160,6 +160,11 @@ tls:
     requestClientCertificate: false
   admin:
     secret: ""
+    # Ask callers of the administration listener for a client certificate, so that a bound token of a trusted issuer
+    # can be accepted there (needs config tokens.enabled and tokens.admin_listener, and tls.admin.secret). The
+    # certificate is never a credential. Recommended with require_certificate_binding on the issuers of platform and
+    # organization accounts (docs/operations/certificate-bound-tokens.md).
+    requestClientCertificate: false
 
 auth:
   # The client secret of the OpenID Connect provider.

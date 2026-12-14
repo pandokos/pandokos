@@ -5,6 +5,7 @@ package admin
 import (
 	"bytes"
 	"context"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"net/http"
@@ -364,7 +365,11 @@ func (s *server) beforeKey(ctx context.Context, r *http.Request, op *adminapi.Op
 	var p authz.Principal
 	var err error
 	if key, ok := bearer(r.Header.Get("Authorization")); ok {
-		p, err = s.auth.Authenticate(ctx, key)
+		var peer []*x509.Certificate
+		if r.TLS != nil {
+			peer = r.TLS.PeerCertificates // as the gateway: possession is proved by the handshake, the chain is the issuer's
+		}
+		p, err = s.auth.AuthenticateOn(ctx, key, peer)
 	} else {
 		err = &authn.Failure{Reason: "malformed"}
 	}

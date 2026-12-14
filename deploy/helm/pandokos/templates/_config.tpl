@@ -40,6 +40,7 @@ listeners.inference.tls.key_file: tls.inference
 listeners.inference.tls.request_client_certificate: tls.inference.requestClientCertificate
 listeners.admin.tls.cert_file: tls.admin
 listeners.admin.tls.key_file: tls.admin
+listeners.admin.tls.request_client_certificate: tls.admin.requestClientCertificate
 auth.oidc.client_secret_file: auth.oidcClientSecret
 telemetry.otlp.headers_file: telemetry.otlpHeaders
 listeners.health.metrics_token_file: telemetry.scrapeToken
@@ -112,6 +113,9 @@ the job. Returns the YAML of the file.
 {{- /* Certificate-bound tokens (sprint 8.4): the handshake only asks for a certificate; the gateway never lists the authorities. */ -}}
 {{- if and $v.tls.inference.requestClientCertificate (not (has "migrate" .roles)) -}}
 {{- $managed = mergeOverwrite $managed (dict "listeners" (dict "inference" (dict "tls" (dict "request_client_certificate" true)))) -}}
+{{- end -}}
+{{- if and $v.tls.admin.requestClientCertificate (not (has "migrate" .roles)) -}}
+{{- $managed = mergeOverwrite $managed (dict "listeners" (dict "admin" (dict "tls" (dict "request_client_certificate" true)))) -}}
 {{- end -}}
 {{- if and (not $v.tls.admin.secret) (not (has "migrate" .roles)) -}}
 {{- $derived = mergeOverwrite $derived (dict "listeners" (dict "admin" (dict "allow_plaintext" true))) -}}
