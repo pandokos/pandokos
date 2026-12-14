@@ -855,9 +855,10 @@ Decisions taken while implementing parts C to E, and while fixing their reviews.
   finding; three minor (organization users before the completion, the actor of support actions across the upgrade,
   the caller of `convertPlatformIssuer`) and three nits (the `-` claim, the role of a platform key, the provider
   rig's coverage of the v0.4 path, which the fake issuer of `internal/kernel/authn` keeps), decided above.
+  Round 2: two nits (the new `upgrade_pending` answers in the document's descriptions; clearing the claim of an
+  issuer that lists tenants, now `409 issuer_legacy`), fixed. Round 3: one nit (the same exception in the
+  description of `tenant_claim`), fixed.
 - **Part F.** The ten probes were made and each failed at least one named test. Two named tests stayed green
   because another layer answers first: T-1507 under the loosened policy of `identity_mapping` (the organization's
   statements join its accounts; T-1472 catches it) and T-1517 without the membership rule (the API answers `404`
   first; T-1485 catches it). Both are kept as they are.
-  Round 2: two nits (the new `upgrade_pending` answers in the document's descriptions; clearing the claim of an
-  issuer that lists tenants), fixed.

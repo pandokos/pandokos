@@ -4835,7 +4835,7 @@ type PlatformIssuerUpdate struct {
 	JwksUri      Optional[string]   `json:"jwks_uri,omitzero"`
 	Algorithms   Optional[[]string] `json:"algorithms,omitzero"`
 	SubjectClaim Optional[string]   `json:"subject_claim,omitzero"`
-	// Superseded; an empty string clears it. `-` is refused.
+	// Superseded; an empty string clears it, except on an issuer that still lists tenants (409 issuer_legacy). `-` is refused.
 	TenantClaim                  Optional[string]            `json:"tenant_claim,omitzero"`
 	RequiredClaims               Optional[map[string]string] `json:"required_claims,omitzero"`
 	Enabled                      Optional[bool]              `json:"enabled,omitzero"`
