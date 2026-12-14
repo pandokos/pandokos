@@ -85,7 +85,7 @@ func (p *process) registerModules() error {
 	p.modules = modules(p.moduleOptions())
 	p.reg = newRegistrar(p)
 	k := module.Kernel{
-		Logger: p.logger, Now: time.Now, Keys: p.kp, Egress: p.guard,
+		Logger: p.logger, Now: time.Now, Keys: p.keys, Egress: p.guard,
 		DB: map[module.Role]*store.DB{},
 	}
 	for _, r := range []struct {

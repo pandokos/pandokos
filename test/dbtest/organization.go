@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base32"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/store"
+	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 )
 
@@ -134,4 +136,87 @@ func (d *Database) SeedOrganizationKey(tb testing.TB, org organization.ID, roles
 	d.seedExec(tb, "seed organization key", `INSERT INTO pandokos.organization_key (organization_id, key_id, roles, secret_hash)
 		VALUES ($1::uuid, $2::text, $3::text[], sha256(convert_to($2::text, 'UTF8')))`, org.String(), keyID, roles)
 	return keyID
+}
+
+// NewOrganization is the function NewOrganization as a method.
+func (d *Database) NewOrganization(tb testing.TB) organization.ID {
+	tb.Helper()
+	return NewOrganization(tb, d)
+}
+
+// SuperQueryRow runs a query that returns one row as the superuser and scans it into dest (a pointer to the one
+// column, or one pointer for each column).
+func (d *Database) SuperQueryRow(tb testing.TB, sql string, dest any, args ...any) {
+	tb.Helper()
+	ctx, cancel := ctx30()
+	defer cancel()
+	if err := d.Super(tb).QueryRow(ctx, sql, args...).Scan(dest); err != nil {
+		tb.Fatalf("query: %v\n%s", err, sql)
+	}
+}
+
+// QueryRow is SuperQueryRow, in the argument order of the tests that read what a worker wrote.
+func (d *Database) QueryRow(tb testing.TB, sql string, dest any, args ...any) {
+	tb.Helper()
+	d.SuperQueryRow(tb, sql, dest, args...)
+}
+
+// AdoptTenants gives every tenant that has no organization one, as the admin role in platform scope (the call
+// the admin listener makes at start); it returns the number of organizations created.
+func (d *Database) AdoptTenants(tb testing.TB) int {
+	tb.Helper()
+	ctx, cancel := ctx30()
+	defer cancel()
+	var n int32
+	err := d.admin(tb).Platform(ctx, func(c context.Context, tx store.Tx) error {
+		var err error
+		n, err = queries.New(tx).AdoptTenants(c)
+		return err
+	})
+	if err != nil {
+		tb.Fatalf("adopt the tenants: %v", err)
+	}
+	return int(n)
+}
+
+// RequestOrganizationDeletion moves an organization that has no tenant that is still alive to deleting, as the
+// admin role in platform scope.
+func (d *Database) RequestOrganizationDeletion(tb testing.TB, org organization.ID) {
+	tb.Helper()
+	ctx, cancel := ctx30()
+	defer cancel()
+	err := d.admin(tb).Platform(ctx, func(c context.Context, tx store.Tx) error {
+		_, err := queries.New(tx).SetOrganizationState(c, queries.SetOrganizationStateParams{Organization: org.String(), ToState: string(organization.StateDeleting)})
+		return err
+	})
+	if err != nil {
+		tb.Fatalf("request the deletion of an organization: %v", err)
+	}
+}
+
+// EraseOrganization requests the deletion of an organization that has no tenant and completes it, as the worker
+// role does: its keys are destroyed and its state is deleted.
+func (d *Database) EraseOrganization(tb testing.TB, org organization.ID) {
+	tb.Helper()
+	d.RequestOrganizationDeletion(tb, org)
+	ctx, cancel := ctx30()
+	defer cancel()
+	err := d.Open(tb, store.RoleWorker).Platform(ctx, func(c context.Context, tx store.Tx) error {
+		res, err := queries.New(tx).EraseOrganization(c, org.String())
+		if err == nil && res != "erased" {
+			err = fmt.Errorf("the erasure answered %q", res)
+		}
+		return err
+	})
+	if err != nil {
+		tb.Fatalf("erase an organization: %v", err)
+	}
+}
+
+// SeedDataKey inserts version 1 of the data key of the tenant, wrapped under the active installation version with
+// bytes that no provider produced: a row, not a working key.
+func (d *Database) SeedDataKey(tb testing.TB, tenantID string) {
+	tb.Helper()
+	d.seedExec(tb, "seed data key", `INSERT INTO pandokos.tenant_data_key (tenant_id, version, kek_version, wrapped_key)
+		SELECT $1::uuid, 1, v.id, decode(repeat('cd', 61), 'hex') FROM pandokos.kek_version v WHERE v.state = 'active'`, tenantID)
 }

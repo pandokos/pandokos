@@ -269,7 +269,7 @@ func TestSealerDB(t *testing.T) {
 
 	t.Run("a failing provider is unavailable, not a half-written key", func(t *testing.T) {
 		bad := &failingProvider{KeyProvider: w.prov}
-		sealer, err := vault.NewSealer(bad, gatewayDomain(t))
+		sealer, err := vault.NewSealer(vault.InstallationKeyring(bad), gatewayDomain(t))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -377,7 +377,7 @@ func TestCheck(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		otherSealer, err := vault.NewSealer(other, gatewayDomain(t))
+		otherSealer, err := vault.NewSealer(vault.InstallationKeyring(other), gatewayDomain(t))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -458,7 +458,7 @@ func TestLostKeyRecovery(t *testing.T) {
 	w := newVWorld(t) // the provider "lost"
 	lostVersion := activeVersion(t, w.prov)
 	kept := vaulttest.NewKeyProvider(t)
-	keptSealer, err := vault.NewSealer(kept, gatewayDomain(t))
+	keptSealer, err := vault.NewSealer(vault.InstallationKeyring(kept), gatewayDomain(t))
 	if err != nil {
 		t.Fatal(err)
 	}

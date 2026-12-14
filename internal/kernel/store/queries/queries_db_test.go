@@ -466,6 +466,7 @@ func TestEveryStatement(t *testing.T) {
 
 		// Sprint 13.1: organizations, their tenants, keys, audit log and key-encryption keys, the record of the upgrade.
 		organizationStatements(c, t, d, admin, called)
+		organizationKeyStatements(c, t, d, called)
 
 		// The kernel's statements, and nothing was prepared on the server.
 		var names []string
@@ -476,8 +477,8 @@ func TestEveryStatement(t *testing.T) {
 			}
 		}
 		sort.Strings(names)
-		if len(names) != 228 {
-			t.Errorf("the generated package has %d statements, want 228: %v", len(names), names)
+		if len(names) != 233 {
+			t.Errorf("the generated package has %d statements, want 233: %v", len(names), names)
 		}
 		for _, name := range names {
 			if !called[name] {

@@ -30,6 +30,10 @@ SELECT k.version, k.kek_version, k.wrapped_key FROM pandokos.tenant_data_key k
  WHERE k.kek_version <> sqlc.arg(active)::text ORDER BY k.version FOR UPDATE;
 
 -- Scope: worker, session of the tenant
+-- name: LockDataKeys :many
+SELECT k.version, k.kek_version, k.wrapped_key FROM pandokos.tenant_data_key k ORDER BY k.version FOR UPDATE;
+
+-- Scope: worker, session of the tenant
 -- name: RewrapDataKey :execrows
 UPDATE pandokos.tenant_data_key
    SET kek_version = sqlc.arg(kek_version)::text, wrapped_key = sqlc.arg(wrapped_key)::bytea
@@ -44,3 +48,8 @@ ON CONFLICT (tenant_id, version) DO NOTHING;
 SELECT version, kek_version, wrapped_key
   FROM pandokos.tenant_data_key
  WHERE version = sqlc.arg(version)::integer;
+
+-- Scope: session of the tenant
+-- name: CountInstallationDataKeys :one
+SELECT count(*)::bigint AS data_keys FROM pandokos.tenant_data_key
+ WHERE pandokos.data_key_organization_version(wrapped_key) IS NULL;

@@ -590,6 +590,36 @@ func (q *Queries) ListOrganizationKeys(ctx context.Context, arg ListOrganization
 	return items, nil
 }
 
+const listOrganizationStates = `-- name: ListOrganizationStates :many
+SELECT id, state FROM pandokos.organization ORDER BY id
+`
+
+type ListOrganizationStatesRow struct {
+	ID    string
+	State string
+}
+
+// Platform scope, worker role: every organization and its state, for the jobs that visit each.
+func (q *Queries) ListOrganizationStates(ctx context.Context) ([]ListOrganizationStatesRow, error) {
+	rows, err := q.db.Query(ctx, listOrganizationStates)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListOrganizationStatesRow{}
+	for rows.Next() {
+		var i ListOrganizationStatesRow
+		if err := rows.Scan(&i.ID, &i.State); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOrganizationTenants = `-- name: ListOrganizationTenants :many
 SELECT t.id::uuid AS id, t.name::text AS name, t.display_name::text AS display_name, t.state::text AS state,
        t.external_reference::text AS external_reference, t.time_zone::text AS time_zone,
@@ -648,6 +678,35 @@ func (q *Queries) ListOrganizationTenants(ctx context.Context, arg ListOrganizat
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOrganizationTenantsForRewrap = `-- name: ListOrganizationTenantsForRewrap :many
+SELECT l.tenant_id::uuid AS tenant_id
+  FROM pandokos.organization_tenant l
+  JOIN pandokos.tenant t ON t.id = l.tenant_id
+ WHERE l.organization_id = $1::uuid AND t.state <> 'deleted'
+ ORDER BY l.tenant_id
+`
+
+// Platform scope, worker role: the tenants of an organization that are not deleted.
+func (q *Queries) ListOrganizationTenantsForRewrap(ctx context.Context, organization string) ([]string, error) {
+	rows, err := q.db.Query(ctx, listOrganizationTenantsForRewrap, organization)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var tenant_id string
+		if err := rows.Scan(&tenant_id); err != nil {
+			return nil, err
+		}
+		items = append(items, tenant_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -717,6 +776,35 @@ func (q *Queries) ListOrganizations(ctx context.Context, arg ListOrganizationsPa
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUnlinkedTenantsForRewrap = `-- name: ListUnlinkedTenantsForRewrap :many
+SELECT t.id::uuid AS id
+  FROM pandokos.tenant t
+ WHERE t.state <> 'deleted'
+   AND NOT EXISTS (SELECT 1 FROM pandokos.organization_tenant l WHERE l.tenant_id = t.id)
+ ORDER BY t.id
+`
+
+// Platform scope, worker role: the tenants that are not deleted and have no organization yet.
+func (q *Queries) ListUnlinkedTenantsForRewrap(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, listUnlinkedTenantsForRewrap)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -969,7 +1057,7 @@ func (q *Queries) SetOrganizationTenantState(ctx context.Context, arg SetOrganiz
 
 const tenantOrganizationKEK = `-- name: TenantOrganizationKEK :many
 SELECT k.organization_id::uuid AS organization_id, k.version::integer AS version, k.state::text AS state,
-       k.kek_version::text AS kek_version, k.wrapped_key::bytea AS wrapped_key
+       COALESCE(k.kek_version, '')::text AS kek_version, COALESCE(k.wrapped_key, ''::bytea)::bytea AS wrapped_key
   FROM pandokos.tenant_organization_kek($1::integer) k
 `
 
@@ -982,6 +1070,7 @@ type TenantOrganizationKEKRow struct {
 }
 
 // Tenant session, every role: the key version of the tenant's own organization; the active one when version is NULL.
+// A retired version answers with an empty kek_version and wrapped_key: its key is destroyed.
 func (q *Queries) TenantOrganizationKEK(ctx context.Context, version *int32) ([]TenantOrganizationKEKRow, error) {
 	rows, err := q.db.Query(ctx, tenantOrganizationKEK, version)
 	if err != nil {

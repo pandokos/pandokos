@@ -21,8 +21,8 @@ const dataKeyVersion int32 = 1
 // credentials under it. It never reads a sealed secret and keeps no data key in memory beyond
 // one call.
 type Sealer struct {
-	p KeyProvider
-	d Domain
+	kr *Keyring
+	d  Domain
 }
 
 // Sealed is what Seal returns: the sealed secret and the metadata derived from it. It prints
@@ -40,15 +40,15 @@ type Sealed struct {
 	KEKVersion string
 }
 
-// NewSealer returns a Sealer that wraps data keys with p and seals in the domain d.
-func NewSealer(p KeyProvider, d Domain) (*Sealer, error) {
-	if p == nil {
-		return nil, errors.New("vault: a sealer needs a key provider")
+// NewSealer returns a Sealer that wraps data keys with the keyring kr and seals in the domain d.
+func NewSealer(kr *Keyring, d Domain) (*Sealer, error) {
+	if kr == nil {
+		return nil, errors.New("vault: a sealer needs a keyring")
 	}
 	if d.zero() {
 		return nil, errNoDomain
 	}
-	return &Sealer{p: p, d: d}, nil
+	return &Sealer{kr: kr, d: d}, nil
 }
 
 // EnsureDataKey creates version 1 of the data key of tenant id if it is missing. tx is a
@@ -69,7 +69,7 @@ func (s *Sealer) EnsureDataKey(ctx context.Context, tx store.Tx, id tenant.ID) (
 	if _, err := io.ReadFull(rand.Reader, raw); err != nil {
 		return false, "", fmt.Errorf("vault: no random bytes: %w", err)
 	}
-	version, wrapped, err := s.p.Wrap(ctx, raw, DataAAD(id, dataKeyVersion))
+	version, wrapped, err := s.kr.WrapDataKey(ctx, tx, id, dataKeyVersion, raw)
 	if err != nil {
 		return false, "", &SealError{Cause: sealCause(err), TenantID: id, DataKeyVersion: dataKeyVersion, msg: "the data key cannot be wrapped", err: err}
 	}
@@ -144,7 +144,7 @@ func (s *Sealer) Seal(ctx context.Context, tx store.Tx, id tenant.ID, credential
 	if err != nil {
 		return Sealed{}, err
 	}
-	raw, err := s.p.Unwrap(ctx, row.KekVersion, row.WrappedKey, DataAAD(id, row.Version))
+	raw, err := s.kr.UnwrapDataKey(ctx, tx, id, row.Version, row.KekVersion, row.WrappedKey)
 	if err != nil {
 		return Sealed{}, &SealError{
 			Cause: sealCause(err), TenantID: id, CredentialID: credentialID, KEKVersion: row.KekVersion, DataKeyVersion: row.Version,

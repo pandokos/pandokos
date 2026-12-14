@@ -97,6 +97,9 @@ var wantCatalogue = []want{
 	// Sprint 8.3, section 5.2: the pin of a silo cell.
 	{"M76", "pandokos.cell.refusals", "C", "{refusal}", []string{"pandokos.cell.guard"}, "pandokos_cell_refusals_total"},
 	{"M77", "pandokos.cell.other_tenants", "G", "{tenant}", nil, "pandokos_cell_other_tenants"},
+	// Sprint 13.1, section 5.1: the upgrade to organizations.
+	{"M78", "pandokos.upgrade.pending", "G", "{upgrade}", nil, "pandokos_upgrade_pending"},
+	{"M79", "pandokos.vault.installation_data_keys", "G", "{key}", nil, "pandokos_vault_installation_data_keys"},
 }
 
 // wantByName indexes wantCatalogue.

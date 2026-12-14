@@ -3,12 +3,14 @@ package main
 import (
 	"context"
 	"crypto/x509"
+	"strings"
 	"time"
 
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/pandokos/pandokos/internal/kernel/authn"
 	"github.com/pandokos/pandokos/internal/kernel/authz"
+	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/catalog"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/credentials"
@@ -42,7 +44,7 @@ func (p *process) setupGateway() error {
 	p.gw = g
 	var err error
 	opener, err := credentials.NewOpener(credentials.OpenerOptions{
-		DB: db, Provider: p.kp, Logger: logger,
+		DB: db, Keyring: p.keys, Logger: logger,
 		CredentialTTL: time.Duration(cfg.Cache.CredentialTTL), DataKeyTTL: time.Duration(cfg.Cache.DataKeyTTL),
 	})
 	if err != nil {
@@ -74,10 +76,15 @@ func (p *process) setupGateway() error {
 		OnNotify: func(name string) {
 			g.auth.Invalidate(name)
 			g.opener.Invalidate(name)
+			if id, ok := strings.CutPrefix(name, "organization:"); ok {
+				if org, err := organization.ParseID(id); err == nil {
+					p.keys.Invalidate(org)
+				}
+			}
 			g.catalog.Invalidate(name)
 			g.rules.Invalidate(name)
 		},
-		OnReset: func() { g.auth.Flush(); g.opener.Flush(); g.catalog.Flush(); g.rules.Flush() },
+		OnReset: func() { g.auth.Flush(); g.opener.Flush(); p.keys.Flush(); g.catalog.Flush(); g.rules.Flush() },
 	})
 	if err != nil {
 		return err

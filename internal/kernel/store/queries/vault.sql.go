@@ -27,6 +27,19 @@ func (q *Queries) ActivateKEKVersion(ctx context.Context, arg ActivateKEKVersion
 	return result, err
 }
 
+const countInstallationDataKeys = `-- name: CountInstallationDataKeys :one
+SELECT count(*)::bigint AS data_keys FROM pandokos.tenant_data_key
+ WHERE pandokos.data_key_organization_version(wrapped_key) IS NULL
+`
+
+// Scope: session of the tenant
+func (q *Queries) CountInstallationDataKeys(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countInstallationDataKeys)
+	var data_keys int64
+	err := row.Scan(&data_keys)
+	return data_keys, err
+}
+
 const createDataKey = `-- name: CreateDataKey :execrows
 INSERT INTO pandokos.tenant_data_key (tenant_id, version, kek_version, wrapped_key)
 VALUES ($1::uuid, $2::integer, $3::text, $4::bytea)
@@ -180,6 +193,37 @@ func (q *Queries) ListTenantsForRewrap(ctx context.Context) ([]string, error) {
 			return nil, err
 		}
 		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockDataKeys = `-- name: LockDataKeys :many
+SELECT k.version, k.kek_version, k.wrapped_key FROM pandokos.tenant_data_key k ORDER BY k.version FOR UPDATE
+`
+
+type LockDataKeysRow struct {
+	Version    int32
+	KekVersion string
+	WrappedKey []byte
+}
+
+// Scope: worker, session of the tenant
+func (q *Queries) LockDataKeys(ctx context.Context) ([]LockDataKeysRow, error) {
+	rows, err := q.db.Query(ctx, lockDataKeys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LockDataKeysRow{}
+	for rows.Next() {
+		var i LockDataKeysRow
+		if err := rows.Scan(&i.Version, &i.KekVersion, &i.WrappedKey); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

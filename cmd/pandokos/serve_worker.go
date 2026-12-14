@@ -52,20 +52,22 @@ func (p *process) setupWorker() error {
 	}
 	w.partitioner = &ledger.Partitioner{DB: db, Logger: logger}
 	w.rollup = &reports.Rollup{DB: db, Interval: time.Duration(cfg.Reports.RollupInterval), Logger: logger}
-	w.rewrapper = &vault.Rewrapper{DB: db, Provider: p.kp, Logger: logger}
+	w.rewrapper = &vault.Rewrapper{DB: db, Keyring: p.keys, Logger: logger}
 	w.deleter = &lifecycle.Deleter{DB: db, Interval: time.Duration(cfg.TenantDeletion.Interval), Logger: logger, Erasers: erasers(p.modules)}
 	w.retention = &reports.Retention{DB: db, UsageMonths: cfg.Retention.UsageMonths, AuditMonths: cfg.Retention.AuditMonths, Logger: logger}
-	relayProvider := p.kp
+	relayKeys := p.keys
 	if p.tp != nil {
 		// The relay opens the same secrets again and again: through a cache of unwrapped keys.
 		cache, err := vault.NewUnwrapCache(p.kp, time.Duration(cfg.Cache.DataKeyTTL), nil)
 		if err != nil {
 			return err
 		}
-		relayProvider = cache
+		if relayKeys, err = vault.NewKeyring(vault.KeyringOptions{Provider: cache, DB: db, TTL: time.Duration(cfg.Cache.DataKeyTTL), Logger: logger}); err != nil {
+			return err
+		}
 	}
 	w.eventRelay = &outbox.Relay{
-		DB: db, Provider: relayProvider, Source: cfg.Events.Source,
+		DB: db, Keyring: relayKeys, Source: cfg.Events.Source,
 		Deliverer: &outbox.Deliverer{
 			Transport: p.guard.Transport, PrivateHosts: cfg.Events.Webhook.PrivateHosts,
 			Timeout: time.Duration(cfg.Events.Delivery.Timeout), UserAgent: "pandokos/" + buildinfo.Version,

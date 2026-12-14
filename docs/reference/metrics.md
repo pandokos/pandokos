@@ -6,7 +6,7 @@ Every metric Pandokos exports, with its OpenTelemetry name, kind, unit, attribut
 
 The metrics follow the OpenTelemetry semantic conventions **1.41.0**, pinned by the import path `go.opentelemetry.io/otel/semconv/v1.41.0` and by the schema URL of the meter. Version 1.41.0 is the last that the Go semantic-convention packages ship with the GenAI conventions, which are in Development: names, units and attributes of `gen_ai.client.operation.duration`, `gen_ai.client.operation.time_to_first_chunk`, `gen_ai.client.token.usage` and `http.server.request.duration` come from that package. A change of version is a change of the import path and a line in the release notes. The instruments of the `pandokos.` namespace are the product's own.
 
-The set is closed: 77 instruments, no others, and this page is checked against the code by a test. The `Id` column is the number the guide and the dashboards use.
+The set is closed: 79 instruments, no others, and this page is checked against the code by a test. The `Id` column is the number the guide and the dashboards use.
 
 ## Instruments
 
@@ -91,6 +91,8 @@ Kinds: `H` histogram, `C` counter, `G` gauge, `OC` counter read at collection. A
 | `pandokos.database.schema.versions_ahead` | M75 | G | `{version}` | `pandokos.database.role` | `pandokos_database_schema_versions_ahead` | Read at collection, by every role: the schema versions the database has beyond the binary's, by the role of the connection; 0 when the database is not ahead. |
 | `pandokos.cell.refusals` | M76 | C | `{refusal}` | `pandokos.cell.guard` | `pandokos_cell_refusals_total` | Recorded as it happens, by every role: each tenant the pin of a silo cell refused, by the place of the pin that refused it (`store`, `authn`, `admin` or `create`). Always zero in a pool cell. |
 | `pandokos.cell.other_tenants` | M77 | G | `{tenant}` | none | `pandokos_cell_other_tenants` | Read at collection, by a process of a silo cell: the tenants the database holds besides the pinned one, in any state, at the last run of the job `cell-pin-check`. Absent in a pool cell and before the first count; above 0 the cell is not ready. |
+| `pandokos.upgrade.pending` | M78 | G | `{upgrade}` | none | `pandokos_upgrade_pending` | Recorded at start and by a worker when its pass finds the upgrade complete: 1 while the schema is newer than the upgrade the operator declared complete with `pandokos upgrade complete`, 0 after. |
+| `pandokos.vault.installation_data_keys` | M79 | G | `{key}` | none | `pandokos_vault_installation_data_keys` | Recorded by the worker at each pass of the re-wrap job: the data keys not yet wrapped by an organization key; it reaches 0 once the upgrade is complete and every data key is under the key of its organization. Absent before the first pass after completion. |
 
 `target_info` (the resource of the process as labels, value 1) is added by the scrape endpoint and by the OTLP receiver of Prometheus.
 

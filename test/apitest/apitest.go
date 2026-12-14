@@ -47,6 +47,7 @@ type API struct {
 	// KeyProvider and Sealer are what the handler seals credentials with: a local provider on a
 	// key of the database (dbtest.Database.KEKFile), the version that migration activated.
 	KeyProvider vault.KeyProvider
+	Keyring     *vault.Keyring // on KeyProvider and the admin pool
 	Sealer      *vault.Sealer
 
 	// People are the services of sprint 4.2 behind the handler of an API made by NewPeople.
@@ -114,18 +115,21 @@ func NewWithServer(tb testing.TB, d *dbtest.Database, configure func(*http.Serve
 		tb.Fatal(err)
 	}
 	a.KeyProvider = vaulttest.ProviderFor(tb, d)
+	if a.Keyring, err = vault.NewKeyring(vault.KeyringOptions{Provider: a.KeyProvider, DB: a.Admin}); err != nil {
+		tb.Fatal(err)
+	}
 	domain, err := vault.NewDomain("llm-gateway", "provider-credentials")
 	if err != nil {
 		tb.Fatal(err)
 	}
-	if a.Sealer, err = vault.NewSealer(a.KeyProvider, domain); err != nil {
+	if a.Sealer, err = vault.NewSealer(a.Keyring, domain); err != nil {
 		tb.Fatal(err)
 	}
 	kernelDomain, err := vault.NewDomain("kernel", "webhook-secret")
 	if err != nil {
 		tb.Fatal(err)
 	}
-	kernelSealer, err := vault.NewSealer(a.KeyProvider, kernelDomain)
+	kernelSealer, err := vault.NewSealer(a.Keyring, kernelDomain)
 	if err != nil {
 		tb.Fatal(err)
 	}

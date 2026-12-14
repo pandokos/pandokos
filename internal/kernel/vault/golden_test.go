@@ -293,7 +293,7 @@ func TestV04SealedValuesOpen(t *testing.T) {
 
 	t.Run("through the unsealer", func(t *testing.T) {
 		src := goldenSource{row: DataKeyRow{Version: g.DataKeyVersion, KEKVersion: g.KEKVersion, Wrapped: wrapped}}
-		u, err := NewUnsealer(UnsealerOptions{Domain: gatewayDomain(t), Source: src, Provider: prov, Logger: slog.New(slog.DiscardHandler), DataKeyTTL: time.Minute})
+		u, err := NewUnsealer(UnsealerOptions{Domain: gatewayDomain(t), Source: src, Keyring: InstallationKeyring(prov), Logger: slog.New(slog.DiscardHandler), DataKeyTTL: time.Minute})
 		if err != nil {
 			t.Fatalf("NewUnsealer: %v", err)
 		}

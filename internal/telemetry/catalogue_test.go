@@ -45,6 +45,9 @@ func exercise(t *testing.T, r *rig) {
 	r.m.ObserveLoadServed("loaded")
 	// M76: the refusals by the pin of a silo cell (sprint 8.3).
 	r.m.ObserveCellRefusal("authn")
+	// M78 and M79: the upgrade to organizations (sprint 13.1).
+	r.m.UpgradePending(true)
+	r.m.InstallationDataKeys(3)
 }
 
 // exerciseRequests is a table of observations that touches every pushed instrument.

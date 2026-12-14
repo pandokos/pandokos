@@ -223,8 +223,9 @@ UPDATE pandokos.organization_kek
 
 -- name: TenantOrganizationKEK :many
 -- Tenant session, every role: the key version of the tenant's own organization; the active one when version is NULL.
+-- A retired version answers with an empty kek_version and wrapped_key: its key is destroyed.
 SELECT k.organization_id::uuid AS organization_id, k.version::integer AS version, k.state::text AS state,
-       k.kek_version::text AS kek_version, k.wrapped_key::bytea AS wrapped_key
+       COALESCE(k.kek_version, '')::text AS kek_version, COALESCE(k.wrapped_key, ''::bytea)::bytea AS wrapped_key
   FROM pandokos.tenant_organization_kek(sqlc.narg(version)::integer) k;
 
 -- name: OrganizationKEKUsage :many
@@ -242,3 +243,23 @@ SELECT COALESCE(max(schema_version), 0)::integer AS schema_version FROM pandokos
 -- name: CompleteUpgrade :one
 -- Platform scope, admin role. Returns 'completed' or 'unchanged'.
 SELECT pandokos.upgrade_complete(sqlc.arg(schema_version)::integer, sqlc.arg(actor)::text)::text AS result;
+
+-- name: ListOrganizationStates :many
+-- Platform scope, worker role: every organization and its state, for the jobs that visit each.
+SELECT id, state FROM pandokos.organization ORDER BY id;
+
+-- name: ListOrganizationTenantsForRewrap :many
+-- Platform scope, worker role: the tenants of an organization that are not deleted.
+SELECT l.tenant_id::uuid AS tenant_id
+  FROM pandokos.organization_tenant l
+  JOIN pandokos.tenant t ON t.id = l.tenant_id
+ WHERE l.organization_id = sqlc.arg(organization)::uuid AND t.state <> 'deleted'
+ ORDER BY l.tenant_id;
+
+-- name: ListUnlinkedTenantsForRewrap :many
+-- Platform scope, worker role: the tenants that are not deleted and have no organization yet.
+SELECT t.id::uuid AS id
+  FROM pandokos.tenant t
+ WHERE t.state <> 'deleted'
+   AND NOT EXISTS (SELECT 1 FROM pandokos.organization_tenant l WHERE l.tenant_id = t.id)
+ ORDER BY t.id;

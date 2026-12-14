@@ -437,7 +437,7 @@ func TestEventsAndDeletion(t *testing.T) {
 	// The sealed secret does not open: the data key that sealed it is gone with the tenant.
 	worker := d.Open(t, store.RoleWorker)
 	err := worker.WithTenant(context.Background(), a.tenantID(t), func(c context.Context, tx store.Tx) error {
-		_, err := vault.OpenNamed(c, tx, vaulttest.ProviderFor(t, d), a.tenantID(t), vault.KindWebhookSecret, destID, version, sealed)
+		_, err := vault.OpenNamed(c, tx, vault.InstallationKeyring(vaulttest.ProviderFor(t, d)), a.tenantID(t), vault.KindWebhookSecret, destID, version, sealed)
 		return err
 	})
 	if err == nil {

@@ -57,7 +57,7 @@ type Kernel struct {
 	Now    func() time.Time
 	Roles  []Role             // the roles of this process
 	DB     map[Role]*store.DB // the pool of each role the process has
-	Keys   vault.KeyProvider  // passed on to vault.NewSealer and vault.NewUnsealer, never called
+	Keys   *vault.Keyring     // passed on to vault.NewSealer and vault.NewUnsealer, never called
 	Egress *egress.Guard
 	Admin  *admin.Base // the kit of the administration API; nil without the admin role
 }

@@ -41,6 +41,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, environ [
 		return runTenantMove(ctx, args[1:], stdout, stderr, environ)
 	case "user":
 		return runUser(ctx, args[1:], stdout, stderr, environ)
+	case "upgrade":
+		return runUpgrade(ctx, args[1:], stdout, stderr, environ)
 	case "kek":
 		return runKEK(ctx, args[1:], stdout, stderr, environ)
 	case "config":

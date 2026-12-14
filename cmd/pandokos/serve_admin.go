@@ -35,7 +35,7 @@ func (p *process) setupAdmin() error {
 	if a.auth, err = authn.New(authOpts); err != nil {
 		return err
 	}
-	sealer, err := vault.NewSealer(p.kp, webhookDomain)
+	sealer, err := vault.NewSealer(p.keys, webhookDomain)
 	if err != nil {
 		return err
 	}

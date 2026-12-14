@@ -282,13 +282,13 @@ func TestOpenerDB(t *testing.T) {
 	})
 
 	t.Run("NewOpener refuses what it cannot work with", func(t *testing.T) {
-		good := credentials.OpenerOptions{DB: w.gw, Provider: w.prov, Logger: newLogger(logs), CredentialTTL: 30 * time.Second, DataKeyTTL: 5 * time.Minute}
+		good := credentials.OpenerOptions{DB: w.gw, Keyring: vault.InstallationKeyring(w.prov), Logger: newLogger(logs), CredentialTTL: 30 * time.Second, DataKeyTTL: 5 * time.Minute}
 		if _, err := credentials.NewOpener(good); err != nil {
 			t.Fatalf("the good options: %v", err)
 		}
 		mutate := map[string]func(o *credentials.OpenerOptions){
 			"no database":                    func(o *credentials.OpenerOptions) { o.DB = nil },
-			"no provider":                    func(o *credentials.OpenerOptions) { o.Provider = nil },
+			"no provider":                    func(o *credentials.OpenerOptions) { o.Keyring = nil },
 			"no logger":                      func(o *credentials.OpenerOptions) { o.Logger = nil },
 			"a credential lifetime of zero":  func(o *credentials.OpenerOptions) { o.CredentialTTL = 0 },
 			"a credential lifetime of 61 s":  func(o *credentials.OpenerOptions) { o.CredentialTTL = 61 * time.Second },
@@ -358,7 +358,7 @@ func TestRevocationWithNotifications(t *testing.T) {
 	api := apitest.New(t)
 	gw := api.DB.Open(t, store.RoleGateway)
 	logs := &testutil.LogBuffer{}
-	o, err := credentials.NewOpener(credentials.OpenerOptions{DB: gw, Provider: api.KeyProvider, Logger: newLogger(logs), CredentialTTL: time.Minute, DataKeyTTL: 5 * time.Minute})
+	o, err := credentials.NewOpener(credentials.OpenerOptions{DB: gw, Keyring: api.Keyring, Logger: newLogger(logs), CredentialTTL: time.Minute, DataKeyTTL: 5 * time.Minute})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -452,7 +452,7 @@ func TestRevocationBound(t *testing.T) {
 		gw := api.DB.Open(t, store.RoleGateway)
 		clk := &sharedClock{t: time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC)}
 		logs := &testutil.LogBuffer{}
-		o, err := credentials.NewOpener(credentials.OpenerOptions{DB: gw, Provider: api.KeyProvider, Logger: newLogger(logs), Now: clk.now, CredentialTTL: 30 * time.Second, DataKeyTTL: 5 * time.Minute})
+		o, err := credentials.NewOpener(credentials.OpenerOptions{DB: gw, Keyring: api.Keyring, Logger: newLogger(logs), Now: clk.now, CredentialTTL: 30 * time.Second, DataKeyTTL: 5 * time.Minute})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -485,7 +485,7 @@ func TestRevocationBound(t *testing.T) {
 			api.Credential(t, tn.sid, tn.admin, "openai", "main")
 			p := principalFor(tn.id, "")
 			// Lifetimes of 10 s and 60 s for this part, so that the loop is short.
-			o2, err := credentials.NewOpener(credentials.OpenerOptions{DB: gw, Provider: api.KeyProvider, Logger: newLogger(logs), Now: clk.now, CredentialTTL: 10 * time.Second, DataKeyTTL: 60 * time.Second})
+			o2, err := credentials.NewOpener(credentials.OpenerOptions{DB: gw, Keyring: api.Keyring, Logger: newLogger(logs), Now: clk.now, CredentialTTL: 10 * time.Second, DataKeyTTL: 60 * time.Second})
 			if err != nil {
 				t.Fatal(err)
 			}

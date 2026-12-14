@@ -67,7 +67,7 @@ func (s *Sealer) SealNamed(ctx context.Context, tx store.Tx, id tenant.ID, kind 
 	if err != nil {
 		return Sealed{}, err
 	}
-	raw, err := s.p.Unwrap(ctx, row.KekVersion, row.WrappedKey, DataAAD(id, row.Version))
+	raw, err := s.kr.UnwrapDataKey(ctx, tx, id, row.Version, row.KekVersion, row.WrappedKey)
 	if err != nil {
 		return Sealed{}, &SealError{
 			Cause: sealCause(err), TenantID: id, KEKVersion: row.KekVersion, DataKeyVersion: row.Version,
@@ -94,11 +94,11 @@ func (s *Sealer) SealNamed(ctx context.Context, tx store.Tx, id tenant.ID, kind 
 	return Sealed{KeyVersion: row.Version, Secret: out, DataKeyCreated: created, KEKVersion: row.KekVersion}, nil
 }
 
-// OpenNamed opens a secret that SealNamed sealed, unwrapping the data key of keyVersion with p. The
+// OpenNamed opens a secret that SealNamed sealed, unwrapping the data key of keyVersion with kr. The
 // plaintext is the caller's to clear when it is done; the data key is cleared here. A data key or
 // a key-encryption key that is out of reach is ErrUnavailable; a secret that does not open as the
 // kind and object given is ErrUndecryptable.
-func OpenNamed(ctx context.Context, tx store.Tx, p KeyProvider, id tenant.ID, kind SecretKind, objectID string, keyVersion int32, sealed []byte) (secret.Secret, error) {
+func OpenNamed(ctx context.Context, tx store.Tx, kr *Keyring, id tenant.ID, kind SecretKind, objectID string, keyVersion int32, sealed []byte) (secret.Secret, error) {
 	if kind != webhookKind {
 		return secret.Secret{}, ErrUndecryptable
 	}
@@ -113,7 +113,7 @@ func OpenNamed(ctx context.Context, tx store.Tx, p KeyProvider, id tenant.ID, ki
 	case err != nil:
 		return secret.Secret{}, fmt.Errorf("%w: %w", ErrUnavailable, err)
 	}
-	raw, err := p.Unwrap(ctx, row.KekVersion, row.WrappedKey, DataAAD(id, row.Version))
+	raw, err := kr.UnwrapDataKey(ctx, tx, id, row.Version, row.KekVersion, row.WrappedKey)
 	if err != nil {
 		// A wrong key and a key out of reach are both unavailable for the caller: it retries later.
 		return secret.Secret{}, fmt.Errorf("%w: the key-encryption key is not available", ErrUnavailable)

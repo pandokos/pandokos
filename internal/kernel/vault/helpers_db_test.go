@@ -46,7 +46,7 @@ func newVWorldOn(t *testing.T, d *dbtest.Database) *vworld {
 	t.Helper()
 	w := &vworld{d: d, admin: d.Open(t, store.RoleAdmin), gw: d.Open(t, store.RoleGateway), prov: vaulttest.ProviderFor(t, d)}
 	var err error
-	if w.sealer, err = vault.NewSealer(w.prov, gatewayDomain(t)); err != nil {
+	if w.sealer, err = vault.NewSealer(vault.InstallationKeyring(w.prov), gatewayDomain(t)); err != nil {
 		t.Fatal(err)
 	}
 	return w
@@ -96,7 +96,7 @@ func (w *vworld) setState(t *testing.T, tid tenant.ID, id, state string) {
 func (w *vworld) opener(t *testing.T, logs *testutil.LogBuffer, prov vault.KeyProvider, credTTL, dekTTL time.Duration, now func() time.Time) *credentials.Opener {
 	t.Helper()
 	o, err := credentials.NewOpener(credentials.OpenerOptions{
-		DB: w.gw, Provider: prov, Logger: newLogger(logs), Now: now, CredentialTTL: credTTL, DataKeyTTL: dekTTL,
+		DB: w.gw, Keyring: vault.InstallationKeyring(prov), Logger: newLogger(logs), Now: now, CredentialTTL: credTTL, DataKeyTTL: dekTTL,
 	})
 	if err != nil {
 		t.Fatalf("NewOpener: %v", err)

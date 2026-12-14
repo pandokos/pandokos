@@ -684,7 +684,7 @@ func contractSetIs(set map[string]bool, names ...string) bool {
 // internal/kernel/vault/domain.go and named.go only.
 func TestKeysStayInTheKernel(t *testing.T) {
 	forbidden := []string{"Wrap", "Unwrap", "NewDataKey", "UnwrapDataKey", "RewrapDataKey", "DataAAD", "GetDataKey", "CreateDataKey",
-		"OpenNamed", "SealNamed", "OpenSecret"} // the last three work in the kernel's own domains
+		"OpenNamed", "SealNamed", "OpenSecret", "WrapDataKey", "CreateOrganizationKey", "RewrapOrganizationKey"} // OpenNamed, SealNamed and OpenSecret work in the kernel's own domains
 	names := map[string]string{} // the module of each package under internal/modules
 	for name, dir := range contractModuleDirs(contractMap(t)) {
 		names[strings.TrimPrefix(dir, "internal/modules/")] = name

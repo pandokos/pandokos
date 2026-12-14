@@ -209,7 +209,7 @@ func (w *world) credential(t *testing.T, adminKey, tid, provider, label, secretV
 func (w *world) credentials(t *testing.T) *resolver.Credentials {
 	t.Helper()
 	o, err := credentials.NewOpener(credentials.OpenerOptions{
-		DB: w.gw, Provider: w.api.KeyProvider, Logger: telemetry.NewLogger(w.logs, "debug"),
+		DB: w.gw, Keyring: w.api.Keyring, Logger: telemetry.NewLogger(w.logs, "debug"),
 		CredentialTTL: time.Second, DataKeyTTL: time.Second,
 	})
 	if err != nil {

@@ -64,7 +64,7 @@ func (w *ew) startRelay(t *testing.T, timeout time.Duration) *outbox.Relay {
 	}
 	t.Cleanup(g.CloseIdleConnections)
 	r := &outbox.Relay{
-		DB: w.api.DB.Open(t, store.RoleWorker), Provider: w.api.KeyProvider, Source: "urn:pandokos", Interval: 20 * time.Millisecond, Workers: 4, BatchSize: 100, MaxAttempts: 10,
+		DB: w.api.DB.Open(t, store.RoleWorker), Keyring: w.api.Keyring, Source: "urn:pandokos", Interval: 20 * time.Millisecond, Workers: 4, BatchSize: 100, MaxAttempts: 10,
 		BackoffMax: 15 * time.Minute, Logger: telemetry.NewLogger(&testutil.LogBuffer{}, "warn"),
 		Deliverer: &outbox.Deliverer{Transport: g.Transport, PrivateHosts: []string{"localhost"}, Timeout: timeout, UserAgent: "pandokos/test", Now: time.Now},
 	}

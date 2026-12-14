@@ -54,7 +54,7 @@ func TestSealNamed(t *testing.T) {
 		var got secret.Secret
 		err := worker.WithTenant(ctx(t), tid, func(c context.Context, tx store.Tx) error {
 			var err error
-			got, err = vault.OpenNamed(c, tx, prov, tid, kind, object, version, sealed)
+			got, err = vault.OpenNamed(c, tx, vault.InstallationKeyring(prov), tid, kind, object, version, sealed)
 			return err
 		})
 		return got, err
@@ -152,7 +152,7 @@ func TestSealNamed(t *testing.T) {
 			}
 		}
 		// Sealing needs the key too: the same error, nothing sealed.
-		sealer, err := vault.NewSealer(unwrapDown{w.prov, vault.ErrUnwrap}, gatewayDomain(t))
+		sealer, err := vault.NewSealer(vault.InstallationKeyring(unwrapDown{w.prov, vault.ErrUnwrap}), gatewayDomain(t))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -217,7 +217,7 @@ func TestNamedAPIKeepsToTheWebhookLabel(t *testing.T) {
 			t.Fatal(err)
 		}
 		err := worker.WithTenant(ctx(t), a, func(c context.Context, tx store.Tx) error {
-			got, err := vault.OpenNamed(c, tx, w.prov, a, credentialLabel, credID, version, sealed)
+			got, err := vault.OpenNamed(c, tx, vault.InstallationKeyring(w.prov), a, credentialLabel, credID, version, sealed)
 			if err == nil || got.Reveal() != "" {
 				t.Errorf("OpenNamed opened a credential with the credential label (%v)", err)
 			}
@@ -254,7 +254,7 @@ func TestNamedAPIKeepsToTheWebhookLabel(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		orbit, err := vault.NewSealer(w.prov, d)
+		orbit, err := vault.NewSealer(vault.InstallationKeyring(w.prov), d)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -268,7 +268,7 @@ func TestNamedAPIKeepsToTheWebhookLabel(t *testing.T) {
 			t.Fatalf("SealNamed: %v", err)
 		}
 		err = worker.WithTenant(ctx(t), a, func(c context.Context, tx store.Tx) error {
-			got, err := vault.OpenNamed(c, tx, w.prov, a, vault.KindWebhookSecret, dest, sealed.KeyVersion, sealed.Secret)
+			got, err := vault.OpenNamed(c, tx, vault.InstallationKeyring(w.prov), a, vault.KindWebhookSecret, dest, sealed.KeyVersion, sealed.Secret)
 			if err != nil || got.Reveal() != plaintext {
 				t.Errorf("OpenNamed: %v", err)
 			}

@@ -55,6 +55,7 @@ type process struct {
 	pools                        []*store.DB // the pools opened, in the order gateway, admin, worker
 	guard                        *egress.Guard
 	kp                           vault.KeyProvider
+	keys                         *vault.Keyring // on kp: what seals, unseals and rewraps data keys
 	tp                           *vault.TransitProvider
 	zones                        *limits.Zones
 	horizon                      time.Duration

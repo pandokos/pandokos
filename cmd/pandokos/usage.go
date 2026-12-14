@@ -17,6 +17,11 @@ Commands:
                                    Give a local account a new generated password, then exit
   user unlock USERNAME [--config FILE]
                                    Remove the lock of a local account, then exit
+  upgrade status [--config FILE]   Show where the upgrade to organizations stands: the schema, the completed
+                                   upgrade, the tenants without an organization, the data keys not yet under
+                                   an organization key
+  upgrade complete [--config FILE] Declare that no binary of the previous release runs any more; from then on
+                                   data keys are wrapped by organization keys (there is no way back)
   whoami                           Show the identity of the key in use
   tenant list|create|get|update|suspend|reactivate
   tenant delete TENANT --reason R --confirm-name NAME
