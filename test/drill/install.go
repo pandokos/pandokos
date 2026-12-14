@@ -510,7 +510,10 @@ func (w *World) addTenant(name string) {
 	tn := &Tenant{Name: "drill-" + name, Quota: quotaPerTenant}
 	tn.Credential = w.reg("synthetic-drill-credential-" + name + "-" + randomHex(t, 6))
 	tn.AdminKeyFile = filepath.Join(w.dir, "secrets", name+"-admin.key")
-	tn.ID = idOf(t, w.mustCLI(w.platform, "tenant", "create", "--admin-key-out", tn.AdminKeyFile, "--external-reference", "drill-ref-"+name, tn.Name))
+	orgFile := filepath.Join(w.dir, "secrets", name+"-organization.key")
+	w.mustCLI(w.platform, "organization", "create", "--max-tenants", "10", "--administrator-key-out", orgFile, "drill-org-"+name)
+	w.reg(readTrim(orgFile))
+	tn.ID = idOf(t, w.mustCLI(orgFile, "tenant", "create", "--organization", "drill-org-"+name, "--admin-key-out", tn.AdminKeyFile, "--external-reference", "drill-ref-"+name, tn.Name))
 	w.reg(readTrim(tn.AdminKeyFile))
 	secretFile := filepath.Join(w.dir, "secrets", name+"-provider-secret")
 	if err := os.WriteFile(secretFile, []byte(tn.Credential), 0o600); err != nil {

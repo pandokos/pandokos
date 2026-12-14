@@ -1,11 +1,11 @@
 -- Idempotency keys of create operations (sprint 4.2, §5.11). Every statement runs in the scope of
--- the operation: a tenant's session for the operations under /v1/tenants/{tenant}, platform scope
--- otherwise.
+-- the operation: a tenant's session for the operations under /v1/tenants/{tenant}, the organization scope for
+-- those of an organization's principal (sprint 13.1: the row names the organization), platform scope otherwise.
 
 -- name: ClaimIdempotencyKey :one
 -- In the scope of the operation. No row returned: the key exists (read it with GetIdempotencyKey).
-INSERT INTO pandokos.idempotency_key (tenant_id, principal_kind, principal_id, key, operation, salt, request_hash, locked_until, expires_at)
-VALUES (sqlc.narg(tenant_id), $1, $2, $3, $4, $5, $6, now() + interval '60 seconds', now() + sqlc.arg(retention)::interval)
+INSERT INTO pandokos.idempotency_key (tenant_id, organization_id, principal_kind, principal_id, key, operation, salt, request_hash, locked_until, expires_at)
+VALUES (sqlc.narg(tenant_id), sqlc.narg(organization_id), $1, $2, $3, $4, $5, $6, now() + interval '60 seconds', now() + sqlc.arg(retention)::interval)
 ON CONFLICT DO NOTHING
 RETURNING id::text, attempt;
 
@@ -16,6 +16,7 @@ SELECT id::text, operation, salt, request_hash, attempt, locked_until > now() AS
   FROM pandokos.idempotency_key
  WHERE COALESCE(tenant_id, '00000000-0000-0000-0000-000000000000'::uuid)
        = COALESCE(sqlc.narg(tenant_id)::uuid, '00000000-0000-0000-0000-000000000000'::uuid)
+   AND organization_id IS NOT DISTINCT FROM sqlc.narg(organization_id)::uuid
    AND principal_kind = $1 AND principal_id = $2 AND key = $3
    FOR UPDATE;
 

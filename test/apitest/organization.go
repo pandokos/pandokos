@@ -21,21 +21,11 @@ func Has(operationID string) bool {
 	return false
 }
 
-// RequireC4 skips the test until the platform's operations on organizations exist (part C4 of sprint 13.1).
-// The part that adds them deletes this function and its calls.
-func RequireC4(tb testing.TB) {
-	tb.Helper()
-	if !Has("createOrganization") {
-		tb.Skip("13.1 part C4")
-	}
-}
-
-// RequireC5 skips the test until the organization's operations on its tenants exist (part C5 of sprint 13.1).
-// The part that adds them deletes this function and its calls.
+// RequireC5 skips the test until the organization's own reads and keys exist (part C5 of sprint 13.1). The part
+// that adds them deletes this function and its calls.
 func RequireC5(tb testing.TB) {
 	tb.Helper()
-	RequireC4(tb)
-	if !Has("createOrganizationTenant") {
+	if !Has("listOrganizationTenants") {
 		tb.Skip("13.1 part C5")
 	}
 }
@@ -53,18 +43,17 @@ type Organization struct {
 // ReKey matches the key of an organization's administrator as the API shows it once.
 var ReKey = regexp.MustCompile(`^pdk_o[a-z2-7]{16}[A-Za-z0-9_-]+$`)
 
-// NewOrganization makes an API on a migrated database and an organization on it (a maximum of ten tenants).
+// NewOrganization makes an API on a migrated database, with the idempotency of the creates, and an organization on
+// it (a maximum of ten tenants).
 func NewOrganization(tb testing.TB) (*API, *Organization) {
 	tb.Helper()
-	RequireC4(tb)
-	a := New(tb)
+	a := NewPeople(tb, PeopleConfig{})
 	return a, a.Organization(tb, UniqueName("org"), 10)
 }
 
 // Organization creates an organization with the platform key and returns it with its administrator's key.
 func (a *API) Organization(tb testing.TB, name string, maxTenants int) *Organization {
 	tb.Helper()
-	RequireC4(tb)
 	r := a.Do(tb, "POST", "/v1/organizations", a.platformKey, map[string]any{"name": name, "max_tenants": maxTenants}, nil)
 	if r.Status != 201 {
 		tb.Fatalf("create organization %s: %d %s", name, r.Status, r.Body)
@@ -116,7 +105,6 @@ func (o *Organization) CallerWith(tb testing.TB, roles ...string) *Caller {
 // tenant's first administrator (the owner), which Owner then finds as for a tenant made by API.Tenant.
 func (o *Organization) Tenant(tb testing.TB, name string) (tenantID, ownerKey string) {
 	tb.Helper()
-	RequireC5(tb)
 	r := o.Do(tb, "POST", "/tenants", map[string]any{"name": name}, nil)
 	if r.Status != 201 {
 		tb.Fatalf("create tenant %s in %s: %d %s", name, o.Name, r.Status, r.Body)
@@ -136,6 +124,10 @@ func (o *Organization) Tenant(tb testing.TB, name string) (tenantID, ownerKey st
 		o.API.owners = map[string]string{}
 	}
 	o.API.owners[out.Tenant.ID] = out.AdminKey.Secret
+	if o.API.tenantOrgs == nil {
+		o.API.tenantOrgs = map[string]*Organization{}
+	}
+	o.API.tenantOrgs[out.Tenant.ID] = o
 	o.API.mu.Unlock()
 	return out.Tenant.ID, out.AdminKey.Secret
 }
@@ -147,4 +139,17 @@ func RandomUUID() string {
 	b[6] = b[6]&0x0f | 0x40
 	b[8] = b[8]&0x3f | 0x80
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:])
+}
+
+// PatchTenant changes a tenant that an organization of this API made, as that organization's administrator does:
+// the platform changes no tenant (sprint 13.1). The tenant is named by ID.
+func (a *API) PatchTenant(tb testing.TB, tenantID string, body any) *Response {
+	tb.Helper()
+	a.mu.Lock()
+	o := a.tenantOrgs[tenantID]
+	a.mu.Unlock()
+	if o == nil {
+		tb.Fatalf("tenant %s was not made by an organization of this API", tenantID)
+	}
+	return o.Do(tb, "PATCH", "/tenants/"+tenantID, body, nil)
 }

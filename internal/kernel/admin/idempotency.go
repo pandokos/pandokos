@@ -69,12 +69,22 @@ func (s *server) beginIdempotent(ctx context.Context, r *http.Request, op *admin
 	case authz.KindUser:
 		scope.PrincipalKind = "user"
 	}
-	if perm, ok := authz.Lookup(op.Permission); ok && perm.Scope == authz.ScopeTenant {
-		tid, err := tenant.ParseID(params["tenant"])
-		if err != nil {
-			return ctx, ErrNotFound
+	if perm, ok := authz.Lookup(op.Permission); ok {
+		switch perm.Scope {
+		case authz.ScopeTenant:
+			tid, err := tenant.ParseID(params["tenant"])
+			if err != nil {
+				return ctx, ErrNotFound
+			}
+			scope.TenantID = tid
+		case authz.ScopeOrganization:
+			// The rows of an organization's principal name the organization (its own, which the decision of the
+			// request has established), never the platform.
+			if p.OrganizationID.IsZero() {
+				return ctx, ErrNotFound
+			}
+			scope.OrganizationID = p.OrganizationID
 		}
-		scope.TenantID = tid
 	}
 	ctx2, replay, err := s.idempotency.Begin(ctx, scope, op.ID, r.URL.Path, vals[0], body)
 	if err != nil {

@@ -80,8 +80,8 @@ SELECT pandokos.organization_tenant_create(sqlc.arg(name)::text, sqlc.arg(displa
 
 -- name: UpdateOrganizationTenant :exec
 -- Organization scope, admin role.
-SELECT pandokos.organization_tenant_update(sqlc.arg(tenant)::uuid, sqlc.arg(name)::text, sqlc.arg(display_name)::text,
-                                           sqlc.arg(external_reference)::text);
+SELECT pandokos.organization_tenant_update(sqlc.arg(tenant)::uuid, sqlc.narg(name)::text, sqlc.narg(display_name)::text,
+                                           sqlc.narg(external_reference)::text);
 
 -- name: SetOrganizationTenantState :one
 -- Organization scope, admin role. Returns the previous state.
@@ -263,3 +263,17 @@ SELECT t.id::uuid AS id
  WHERE t.state <> 'deleted'
    AND NOT EXISTS (SELECT 1 FROM pandokos.organization_tenant l WHERE l.tenant_id = t.id)
  ORDER BY t.id;
+
+-- name: OrganizationTenantCounts :many
+-- Platform scope: the number of tenants that are not deleted, for each of the organizations.
+SELECT l.organization_id::uuid AS organization_id, count(*)::integer AS tenants
+  FROM pandokos.organization_tenant l
+  JOIN pandokos.tenant t ON t.id = l.tenant_id
+ WHERE l.organization_id = ANY(sqlc.arg(organizations)::uuid[]) AND t.state <> 'deleted'
+ GROUP BY l.organization_id;
+
+-- name: OrganizationsOfTenants :many
+-- Platform scope: the organization of each of the tenants that has one.
+SELECT l.tenant_id::uuid AS tenant_id, l.organization_id::uuid AS organization_id
+  FROM pandokos.organization_tenant l
+ WHERE l.tenant_id = ANY(sqlc.arg(tenants)::uuid[]);

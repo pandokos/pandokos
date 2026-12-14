@@ -46,7 +46,7 @@ func (p *process) setupAdmin() error {
 	opts := admin.Options{
 		Base: p.base, Parts: p.reg.parts(),
 		TenantDeletionGrace: &grace,
-		Authenticator:       a.auth, Sealer: sealer,
+		Authenticator:       a.auth, Sealer: sealer, Keyring: p.keys,
 	}
 	opts.Support.Enabled, opts.Support.MaxDuration = cfg.Support.Enabled, time.Duration(cfg.Support.MaxDuration)
 	opts.Events.Source, opts.Events.PrivateHosts = cfg.Events.Source, cfg.Events.Webhook.PrivateHosts

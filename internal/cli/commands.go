@@ -108,11 +108,10 @@ var commands = []command{
 		}, func(items []any) any { return map[string]any{"items": items} })
 	}},
 
-	{[]string{"tenant", "create"}, "createTenant", func(a *app, args []string) error {
+	{[]string{"tenant", "create"}, "createOrganizationTenant", func(a *app, args []string) error {
 		fs := a.flags("tenant create")
+		org := fs.String("organization", "", "ID or name of the organization (required)")
 		display := fs.String("display-name", "", "display name")
-		adminName := fs.String("admin-name", "", "name of the first service account")
-		expires := fs.String("admin-key-expires-at", "", "expiry of the first key (RFC 3339)")
 		keyFile := fs.String("admin-key-out", "", "write the first key to this new file")
 		zone := fs.String("time-zone", "", "IANA time zone of the tenant's days and months (default: the installation's)")
 		extRef := fs.String("external-reference", "", "your own identifier of the tenant, carried by its events")
@@ -120,9 +119,8 @@ var commands = []command{
 		if err != nil {
 			return err
 		}
-		exp, err := parseTime("--admin-key-expires-at", *expires)
-		if err != nil {
-			return err
+		if *org == "" {
+			return usagef("tenant create needs --organization: the platform creates no tenant, an organization does, with its own key")
 		}
 		if err := a.connect(); err != nil {
 			return err
@@ -131,8 +129,8 @@ var commands = []command{
 		if err != nil {
 			return err
 		}
-		res, err := a.client.CreateTenant(a.ctx, adminapi.CreateTenantInput{Body: adminapi.TenantCreate{
-			Name: pos[0], DisplayName: *display, TimeZone: *zone, AdminServiceAccountName: *adminName, AdminKeyExpiresAt: exp, ExternalReference: *extRef}})
+		res, err := a.client.CreateOrganizationTenant(a.ctx, adminapi.CreateOrganizationTenantInput{Organization: *org, Body: adminapi.OrganizationTenantCreate{
+			Name: pos[0], DisplayName: *display, TimeZone: *zone, ExternalReference: *extRef}})
 		if err != nil {
 			out.abandon()
 			return err
@@ -149,6 +147,37 @@ var commands = []command{
 		}, res, res.AdminKey.Secret, out, func() { res.AdminKey.Secret = "" })
 	}},
 
+	{[]string{"tenant", "update"}, "updateOrganizationTenant", func(a *app, args []string) error {
+		fs := a.flags("tenant update")
+		org := fs.String("organization", "", "ID or name of the organization (required)")
+		name := fs.String("name", "", "new name")
+		display := fs.String("display-name", "", "new display name")
+		zone := fs.String("time-zone", "", "new IANA time zone; empty is the installation's default (takes effect at the start of the next month)")
+		extRef := fs.String("external-reference", "", "your own identifier of the tenant; empty clears it")
+		pos, err := a.begin(fs, args, 1)
+		if err != nil {
+			return err
+		}
+		if *org == "" {
+			return usagef("tenant update needs --organization: the platform changes no tenant, its organization does, with its own key")
+		}
+		if *name == "" && *display == "" && !given(fs, "time-zone") && !given(fs, "external-reference") {
+			return usagef("tenant update needs --name, --display-name, --time-zone or --external-reference")
+		}
+		body := adminapi.OrganizationTenantUpdate{Name: nonEmpty(*name), DisplayName: nonEmpty(*display)}
+		if given(fs, "external-reference") {
+			body.ExternalReference = adminapi.Some(*extRef)
+		}
+		if given(fs, "time-zone") {
+			body.TimeZone = adminapi.Some(*zone)
+		}
+		t, err := a.client.UpdateOrganizationTenant(a.ctx, adminapi.UpdateOrganizationTenantInput{Organization: *org, Tenant: pos[0], Body: body})
+		if err != nil {
+			return err
+		}
+		return a.printResource(t)
+	}},
+
 	{[]string{"tenant", "get"}, "getTenant", func(a *app, args []string) error {
 		pos, err := a.begin(a.flags("tenant get"), args, 1)
 		if err != nil {
@@ -159,37 +188,6 @@ var commands = []command{
 			return err
 		}
 		t, err := a.client.GetTenant(a.ctx, adminapi.GetTenantInput{Tenant: id})
-		if err != nil {
-			return err
-		}
-		return a.printResource(t)
-	}},
-
-	{[]string{"tenant", "update"}, "updateTenant", func(a *app, args []string) error {
-		fs := a.flags("tenant update")
-		name := fs.String("name", "", "new name")
-		display := fs.String("display-name", "", "new display name")
-		zone := fs.String("time-zone", "", "new IANA time zone; empty is the installation's default (takes effect at the start of the next month)")
-		extRef := fs.String("external-reference", "", "your own identifier of the tenant; empty clears it")
-		pos, err := a.begin(fs, args, 1)
-		if err != nil {
-			return err
-		}
-		if *name == "" && *display == "" && !given(fs, "time-zone") && !given(fs, "external-reference") {
-			return usagef("tenant update needs --name, --display-name, --time-zone or --external-reference")
-		}
-		body := adminapi.TenantUpdate{Name: nonEmpty(*name), DisplayName: nonEmpty(*display)}
-		if given(fs, "external-reference") {
-			body.ExternalReference = adminapi.Some(*extRef)
-		}
-		if given(fs, "time-zone") {
-			body.TimeZone = adminapi.Some(*zone)
-		}
-		id, err := a.resolveTenant(pos[0])
-		if err != nil {
-			return err
-		}
-		t, err := a.client.UpdateTenant(a.ctx, adminapi.UpdateTenantInput{Tenant: id, Body: body})
 		if err != nil {
 			return err
 		}

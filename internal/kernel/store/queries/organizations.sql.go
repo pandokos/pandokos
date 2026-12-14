@@ -892,6 +892,72 @@ func (q *Queries) OrganizationRetention(ctx context.Context, auditMonths int32) 
 	return removed, err
 }
 
+const organizationTenantCounts = `-- name: OrganizationTenantCounts :many
+SELECT l.organization_id::uuid AS organization_id, count(*)::integer AS tenants
+  FROM pandokos.organization_tenant l
+  JOIN pandokos.tenant t ON t.id = l.tenant_id
+ WHERE l.organization_id = ANY($1::uuid[]) AND t.state <> 'deleted'
+ GROUP BY l.organization_id
+`
+
+type OrganizationTenantCountsRow struct {
+	OrganizationID string
+	Tenants        int32
+}
+
+// Platform scope: the number of tenants that are not deleted, for each of the organizations.
+func (q *Queries) OrganizationTenantCounts(ctx context.Context, organizations []string) ([]OrganizationTenantCountsRow, error) {
+	rows, err := q.db.Query(ctx, organizationTenantCounts, organizations)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OrganizationTenantCountsRow{}
+	for rows.Next() {
+		var i OrganizationTenantCountsRow
+		if err := rows.Scan(&i.OrganizationID, &i.Tenants); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const organizationsOfTenants = `-- name: OrganizationsOfTenants :many
+SELECT l.tenant_id::uuid AS tenant_id, l.organization_id::uuid AS organization_id
+  FROM pandokos.organization_tenant l
+ WHERE l.tenant_id = ANY($1::uuid[])
+`
+
+type OrganizationsOfTenantsRow struct {
+	TenantID       string
+	OrganizationID string
+}
+
+// Platform scope: the organization of each of the tenants that has one.
+func (q *Queries) OrganizationsOfTenants(ctx context.Context, tenants []string) ([]OrganizationsOfTenantsRow, error) {
+	rows, err := q.db.Query(ctx, organizationsOfTenants, tenants)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OrganizationsOfTenantsRow{}
+	for rows.Next() {
+		var i OrganizationsOfTenantsRow
+		if err := rows.Scan(&i.TenantID, &i.OrganizationID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const recordOrganizationAuthFailure = `-- name: RecordOrganizationAuthFailure :one
 SELECT pandokos.record_organization_auth_failure($1::text, $2::text,
                                                  $3::text)::boolean AS recorded
@@ -1154,9 +1220,9 @@ SELECT pandokos.organization_tenant_update($1::uuid, $2::text, $3::text,
 
 type UpdateOrganizationTenantParams struct {
 	Tenant            string
-	Name              string
-	DisplayName       string
-	ExternalReference string
+	Name              *string
+	DisplayName       *string
+	ExternalReference *string
 }
 
 // Organization scope, admin role.

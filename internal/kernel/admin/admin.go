@@ -49,6 +49,9 @@ type Options struct {
 	// Sealer seals the secrets of the kernel's own domain (the webhook secrets of event destinations) and
 	// creates the data keys of tenants (required).
 	Sealer *vault.Sealer
+	// Keyring creates the key-encryption keys of organizations and says whether the upgrade to organizations is
+	// complete (required).
+	Keyring *vault.Keyring
 	// Sessions, Accounts, OIDC and Idempotency are the services of sprint 4.2; Origin and Auth
 	// are the settings of section 5.15 that the handlers read. OIDC is nil when the identity
 	// provider is off. Part B declares them; step C3 reads them.
@@ -102,6 +105,7 @@ type server struct {
 	auth    *authn.Authenticator
 	limiter *failureLimiter
 	sealer  *vault.Sealer
+	keys    *vault.Keyring
 	// The services and settings of sprint 4.2; each may be nil or zero when the listener has no
 	// sign-in (a session is then never accepted).
 	sessions    *session.Store
@@ -182,11 +186,13 @@ func New(o Options) (*Handler, error) {
 		return nil, errors.New("admin: Authenticator is required")
 	case o.Sealer == nil:
 		return nil, errors.New("admin: Sealer is required")
+	case o.Keyring == nil:
+		return nil, errors.New("admin: Keyring is required")
 	}
 	if err := checkGroupRules(o); err != nil {
 		return nil, err
 	}
-	s := &server{Base: o.Base, auth: o.Authenticator, sealer: o.Sealer,
+	s := &server{Base: o.Base, auth: o.Authenticator, sealer: o.Sealer, keys: o.Keyring,
 		sessions: o.Sessions, accounts: o.Accounts, oidc: o.OIDC, idempotency: o.Idempotency, origin: o.Origin, authOpts: o.Auth}
 	s.support.enabled, s.support.maxDuration = o.Support.Enabled, o.Support.MaxDuration
 	s.events.source, s.events.privateHosts = o.Events.Source, slices.Clone(o.Events.PrivateHosts)
@@ -426,7 +432,7 @@ func (s *server) decide(ctx context.Context, p authz.Principal, op *adminapi.Ope
 	}
 	switch authz.Decide(p, op.Permission, target) {
 	case authz.Allow:
-		if op.ID == "createTenant" && s.pin.Pinned() {
+		if (op.ID == "createOrganization" || op.ID == "createOrganizationTenant") && s.pin.Pinned() {
 			// The pin comes before the validation of the body: a silo serves one tenant, whatever is asked.
 			if s.onPinRefusal != nil {
 				s.onPinRefusal("create")
@@ -665,6 +671,10 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, _ *adminapi.Operat
 		code = adminapi.ProblemCodeTenantSuspended
 	case errors.Is(err, errOrganizationState):
 		code = adminapi.ProblemCodeOrganizationSuspended
+	case errors.Is(err, errOrganizationDeleting):
+		code = adminapi.ProblemCodeOrganizationState
+	case errors.Is(err, errUpgradePending):
+		code = adminapi.ProblemCodeUpgradePending
 	case errors.Is(err, store.ErrNotInOrganization):
 		code = adminapi.ProblemCodeNotFound
 	case errors.Is(err, store.ErrNoOrganization):

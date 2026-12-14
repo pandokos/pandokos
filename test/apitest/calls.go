@@ -17,6 +17,7 @@ import (
 // Params names the resources a call is made on.
 type Params struct {
 	Tenant         string // {tenant}
+	Organization   string // {organization}, an ID or a name; NoOrganization when empty
 	ServiceAccount string // {service_account}, and the service_account_id of a new key
 	VirtualKey     string // {key} of a virtual key
 	PlatformKey    string // {key} of a platform key
@@ -38,6 +39,9 @@ type Params struct {
 	SupportAction  string // {action}; NoUser when empty (a well-formed identifier that no row has)
 	Destination    string // {destination} of an event destination; NoUser when empty
 }
+
+// NoOrganization is the {organization} of a call whose Params name none: a well-formed name that no organization has.
+const NoOrganization = "no-such-organization"
 
 // NoRole is the {role} of a call whose Params name none: a well-formed name that no role has.
 const NoRole = "no-such-role"
@@ -86,9 +90,20 @@ func CallFor(tb testing.TB, op adminapi.Operation, p Params) Call {
 	switch op.ID {
 	case "getMe", "listTenants", "getTenant", "listServiceAccounts", "getServiceAccount",
 		"listVirtualKeys", "getVirtualKey", "listPlatformKeys", "getPlatformKey":
-	case "createTenant":
+	case "listOrganizations", "getOrganization", "listOrganizationKeyVersions", "rotateOrganizationKey":
+	case "createOrganization":
+		body = map[string]any{"name": UniqueName("created-org"), "max_tenants": 1}
+	case "updateOrganization":
+		body = map[string]any{"display_name": "changed by a test"}
+	case "suspendOrganization", "reactivateOrganization":
+		body = map[string]any{"reason": "test"}
+	case "requestOrganizationDeletion":
+		body = map[string]any{"reason": "test", "confirm_name": orDefault(p.Organization, NoOrganization)}
+	case "createOrganizationAdministratorKey":
+		body = map[string]any{}
+	case "createOrganizationTenant":
 		body = map[string]any{"name": UniqueName("created")}
-	case "updateTenant":
+	case "updateOrganizationTenant":
 		body = map[string]any{"display_name": "changed by a test"}
 	case "disableServiceAccount", "enableServiceAccount", "revokeVirtualKey", "revokePlatformKey":
 		body = map[string]any{}
@@ -220,7 +235,8 @@ func CallFor(tb testing.TB, op adminapi.Operation, p Params) Call {
 	default:
 		tb.Fatalf("apitest.CallFor does not know the operation %s: add it", op.ID)
 	}
-	path := strings.ReplaceAll(op.Path, "{tenant}", p.Tenant)
+	path := strings.ReplaceAll(op.Path, "{organization}", orDefault(p.Organization, NoOrganization))
+	path = strings.ReplaceAll(path, "{tenant}", p.Tenant)
 	path = strings.ReplaceAll(path, "{credential}", p.Credential)
 	path = strings.ReplaceAll(path, "{service_account}", p.ServiceAccount)
 	path = strings.ReplaceAll(path, "{provider}", p.Provider)

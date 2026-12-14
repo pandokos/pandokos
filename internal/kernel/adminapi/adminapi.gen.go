@@ -41,21 +41,22 @@ var (
 	re16 = regexp.MustCompile("^[a-z][a-z0-9-]{0,62}/[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$")
 	re17 = regexp.MustCompile("^[!-~]+$")
 	re18 = regexp.MustCompile("^(text|vision|audio|tools|reasoning|embeddings|structured_output|streaming)$")
-	re19 = regexp.MustCompile("^https://[^\\s?#@]+$")
-	re20 = regexp.MustCompile("^(RS256|RS384|RS512|PS256|PS384|PS512|ES256|ES384|ES512|EdDSA)$")
-	re21 = regexp.MustCompile("^[A-Za-z0-9_.:/-]{1,64}$")
-	re22 = regexp.MustCompile("^p[a-z2-7]{16}$")
-	re23 = regexp.MustCompile("^(0|[1-9][0-9]{0,6})(\\.[0-9]{1,12})?$")
-	re24 = regexp.MustCompile("^[a-z0-9][a-z0-9_.-]{0,62}$")
-	re25 = regexp.MustCompile("^([a-z0-9][a-z0-9_.-]{0,62})?$")
-	re26 = regexp.MustCompile("^([A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,31}){0,2})?$")
-	re27 = regexp.MustCompile("^[^\\x00-\\x1f\\x7f]*$")
-	re28 = regexp.MustCompile("^t[a-z2-7]{16}$")
-	re29 = regexp.MustCompile("^[a-z_]+\\.([a-z_]+)?$")
-	re30 = regexp.MustCompile("^[a-z_]{1,64}$")
-	re31 = regexp.MustCompile("^[A-Za-z0-9_-]{1,64}$")
-	re32 = regexp.MustCompile("^[0-9a-f]{32}$")
-	re33 = regexp.MustCompile("^(provider|model|caller|key)(,(provider|model|caller|key)){0,3}$")
+	re19 = regexp.MustCompile("^o[a-z2-7]{16}$")
+	re20 = regexp.MustCompile("^[^\\x00-\\x1f\\x7f]*$")
+	re21 = regexp.MustCompile("^([A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,31}){0,2})?$")
+	re22 = regexp.MustCompile("^https://[^\\s?#@]+$")
+	re23 = regexp.MustCompile("^(RS256|RS384|RS512|PS256|PS384|PS512|ES256|ES384|ES512|EdDSA)$")
+	re24 = regexp.MustCompile("^[A-Za-z0-9_.:/-]{1,64}$")
+	re25 = regexp.MustCompile("^p[a-z2-7]{16}$")
+	re26 = regexp.MustCompile("^(0|[1-9][0-9]{0,6})(\\.[0-9]{1,12})?$")
+	re27 = regexp.MustCompile("^[a-z0-9][a-z0-9_.-]{0,62}$")
+	re28 = regexp.MustCompile("^([a-z0-9][a-z0-9_.-]{0,62})?$")
+	re29 = regexp.MustCompile("^t[a-z2-7]{16}$")
+	re30 = regexp.MustCompile("^[a-z_]+\\.([a-z_]+)?$")
+	re31 = regexp.MustCompile("^[a-z_]{1,64}$")
+	re32 = regexp.MustCompile("^[A-Za-z0-9_-]{1,64}$")
+	re33 = regexp.MustCompile("^[0-9a-f]{32}$")
+	re34 = regexp.MustCompile("^(provider|model|caller|key)(,(provider|model|caller|key)){0,3}$")
 )
 
 // ActiveCurrency is a schema of the administration API.
@@ -2804,6 +2805,592 @@ func (v *OidcAuthMethod) Validate() []FieldError {
 	return errs
 }
 
+// Organization is a schema of the administration API.
+type Organization struct {
+	ID              string            `json:"id"`
+	Name            string            `json:"name"`
+	DisplayName     string            `json:"display_name"`
+	State           OrganizationState `json:"state"`
+	MaxTenants      int               `json:"max_tenants"`
+	BillingCurrency string            `json:"billing_currency"`
+	// The number of its tenants that are not deleted.
+	Tenants        int       `json:"tenants"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
+	StateChangedAt time.Time `json:"state_changed_at"`
+}
+
+var requiredOrganization = []string{"id", "name", "display_name", "state", "max_tenants", "billing_currency", "tenants", "created_at", "updated_at", "state_changed_at"}
+
+var nestedOrganization []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *Organization) Validate() []FieldError {
+	var errs []FieldError
+	if !re2.MatchString(v.ID) {
+		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
+	}
+	if !re9.MatchString(v.Name) {
+		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
+	}
+	if !v.State.Valid() {
+		errs = append(errs, FieldError{Field: "state", Message: "must be one of active, suspended, deleting, deleted"})
+	}
+	if !re0.MatchString(v.BillingCurrency) {
+		errs = append(errs, FieldError{Field: "billing_currency", Message: "must match ^([A-Z]{3})?$"})
+	}
+	return errs
+}
+
+// OrganizationAPIKey is a schema of the administration API.
+type OrganizationAPIKey struct {
+	ID          string     `json:"id"`
+	KeyID       string     `json:"key_id"`
+	Description string     `json:"description"`
+	Roles       []string   `json:"roles"`
+	ExpiresAt   *time.Time `json:"expires_at,omitempty"`
+	RevokedAt   *time.Time `json:"revoked_at,omitempty"`
+	CreatedAt   time.Time  `json:"created_at"`
+}
+
+var requiredOrganizationAPIKey = []string{"id", "key_id", "description", "roles", "created_at"}
+
+var nestedOrganizationAPIKey []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OrganizationAPIKey) Validate() []FieldError {
+	var errs []FieldError
+	if !re2.MatchString(v.ID) {
+		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
+	}
+	if !re19.MatchString(v.KeyID) {
+		errs = append(errs, FieldError{Field: "key_id", Message: "must match ^o[a-z2-7]{16}$"})
+	}
+	return errs
+}
+
+// OrganizationAPIKeyCreate is a schema of the administration API.
+type OrganizationAPIKeyCreate struct {
+	Description string     `json:"description,omitempty"`
+	Roles       []string   `json:"roles"`
+	ExpiresAt   *time.Time `json:"expires_at,omitempty"`
+}
+
+var requiredOrganizationAPIKeyCreate = []string{"roles"}
+
+var nestedOrganizationAPIKeyCreate []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OrganizationAPIKeyCreate) Validate() []FieldError {
+	var errs []FieldError
+	if runeCount(v.Description) > 200 {
+		errs = append(errs, FieldError{Field: "description", Message: "length must be at most 200"})
+	}
+	if v.Roles != nil && len(v.Roles) < 1 {
+		errs = append(errs, FieldError{Field: "roles", Message: "must have at least 1 items"})
+	}
+	for _, item := range v.Roles {
+		if !re3.MatchString(item) {
+			errs = append(errs, FieldError{Field: "roles", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
+		}
+	}
+	return errs
+}
+
+// OrganizationAPIKeyCreated is a schema of the administration API.
+type OrganizationAPIKeyCreated struct {
+	ID          string     `json:"id"`
+	KeyID       string     `json:"key_id"`
+	Description string     `json:"description"`
+	Roles       []string   `json:"roles"`
+	ExpiresAt   *time.Time `json:"expires_at,omitempty"`
+	RevokedAt   *time.Time `json:"revoked_at,omitempty"`
+	CreatedAt   time.Time  `json:"created_at"`
+	// The complete key (pdk_o…). It is returned by the first response only; absent on an idempotent replay.
+	Key string `json:"key,omitempty"`
+}
+
+var requiredOrganizationAPIKeyCreated = []string{"id", "key_id", "description", "roles", "created_at"}
+
+var nestedOrganizationAPIKeyCreated []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OrganizationAPIKeyCreated) Validate() []FieldError {
+	var errs []FieldError
+	if !re2.MatchString(v.ID) {
+		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
+	}
+	if !re19.MatchString(v.KeyID) {
+		errs = append(errs, FieldError{Field: "key_id", Message: "must match ^o[a-z2-7]{16}$"})
+	}
+	return errs
+}
+
+// OrganizationAdministrator is a schema of the administration API.
+type OrganizationAdministrator struct {
+	Description string `json:"description,omitempty"`
+	// Expiry of the key. Absent means that it does not expire.
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+}
+
+var requiredOrganizationAdministrator = []string{}
+
+var nestedOrganizationAdministrator []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OrganizationAdministrator) Validate() []FieldError {
+	var errs []FieldError
+	if runeCount(v.Description) > 200 {
+		errs = append(errs, FieldError{Field: "description", Message: "length must be at most 200"})
+	}
+	return errs
+}
+
+// OrganizationAdministratorKey is a schema of the administration API.
+type OrganizationAdministratorKey struct {
+	ID    string `json:"id"`
+	KeyID string `json:"key_id"`
+	// The complete key (pdk_o…). It is returned by the first response only.
+	Key string `json:"key,omitempty"`
+}
+
+var requiredOrganizationAdministratorKey = []string{"id", "key_id"}
+
+var nestedOrganizationAdministratorKey []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OrganizationAdministratorKey) Validate() []FieldError {
+	var errs []FieldError
+	if !re2.MatchString(v.ID) {
+		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
+	}
+	if !re19.MatchString(v.KeyID) {
+		errs = append(errs, FieldError{Field: "key_id", Message: "must match ^o[a-z2-7]{16}$"})
+	}
+	return errs
+}
+
+// OrganizationCreate is a schema of the administration API.
+type OrganizationCreate struct {
+	Name            string                     `json:"name"`
+	DisplayName     string                     `json:"display_name,omitempty"`
+	MaxTenants      int                        `json:"max_tenants"`
+	BillingCurrency string                     `json:"billing_currency,omitempty"`
+	Administrator   *OrganizationAdministrator `json:"administrator,omitempty"`
+}
+
+var requiredOrganizationCreate = []string{"name", "max_tenants"}
+
+var nestedOrganizationCreate = []nestedSpec{{Name: "administrator", Required: requiredOrganizationAdministrator, Nested: nestedOrganizationAdministrator}}
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OrganizationCreate) Validate() []FieldError {
+	var errs []FieldError
+	if !re9.MatchString(v.Name) {
+		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
+	}
+	if runeCount(v.DisplayName) > 200 {
+		errs = append(errs, FieldError{Field: "display_name", Message: "length must be at most 200"})
+	}
+	if v.MaxTenants < 0 {
+		errs = append(errs, FieldError{Field: "max_tenants", Message: "must be at least 0"})
+	}
+	if v.MaxTenants > 100000 {
+		errs = append(errs, FieldError{Field: "max_tenants", Message: "must be at most 100000"})
+	}
+	if v.BillingCurrency != "" && !re0.MatchString(v.BillingCurrency) {
+		errs = append(errs, FieldError{Field: "billing_currency", Message: "must match ^([A-Z]{3})?$"})
+	}
+	if v.Administrator != nil {
+		for _, e := range v.Administrator.Validate() {
+			errs = append(errs, FieldError{Field: "administrator." + e.Field, Message: e.Message})
+		}
+	}
+	return errs
+}
+
+// OrganizationCreated is a schema of the administration API.
+type OrganizationCreated struct {
+	Organization Organization `json:"organization"`
+	// Absent on an idempotent replay.
+	AdministratorKey *OrganizationAdministratorKey `json:"administrator_key,omitempty"`
+}
+
+var requiredOrganizationCreated = []string{"organization"}
+
+var nestedOrganizationCreated = []nestedSpec{{Name: "organization", Required: requiredOrganization, Nested: nestedOrganization}, {Name: "administrator_key", Required: requiredOrganizationAdministratorKey, Nested: nestedOrganizationAdministratorKey}}
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OrganizationCreated) Validate() []FieldError {
+	var errs []FieldError
+	for _, e := range v.Organization.Validate() {
+		errs = append(errs, FieldError{Field: "organization." + e.Field, Message: e.Message})
+	}
+	if v.AdministratorKey != nil {
+		for _, e := range v.AdministratorKey.Validate() {
+			errs = append(errs, FieldError{Field: "administrator_key." + e.Field, Message: e.Message})
+		}
+	}
+	return errs
+}
+
+// OrganizationDeletionRequest is a schema of the administration API.
+type OrganizationDeletionRequest struct {
+	// Recorded in the audit logs.
+	Reason string `json:"reason"`
+	// The name of the organization
+	ConfirmName string `json:"confirm_name"`
+}
+
+var requiredOrganizationDeletionRequest = []string{"reason", "confirm_name"}
+
+var nestedOrganizationDeletionRequest []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OrganizationDeletionRequest) Validate() []FieldError {
+	var errs []FieldError
+	if runeCount(v.Reason) < 1 {
+		errs = append(errs, FieldError{Field: "reason", Message: "length must be at least 1"})
+	}
+	if runeCount(v.Reason) > 500 {
+		errs = append(errs, FieldError{Field: "reason", Message: "length must be at most 500"})
+	}
+	if !re9.MatchString(v.ConfirmName) {
+		errs = append(errs, FieldError{Field: "confirm_name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
+	}
+	return errs
+}
+
+// OrganizationKeyVersion is a schema of the administration API.
+type OrganizationKeyVersion struct {
+	Version int             `json:"version"`
+	State   KEKVersionState `json:"state"`
+	// The version of the installation's key that wraps this one. Empty once retired.
+	InstallationVersion string `json:"installation_version"`
+	// The data keys wrapped under this version.
+	DataKeys  int        `json:"data_keys"`
+	CreatedAt time.Time  `json:"created_at"`
+	RetiredAt *time.Time `json:"retired_at,omitempty"`
+}
+
+var requiredOrganizationKeyVersion = []string{"version", "state", "installation_version", "data_keys", "created_at"}
+
+var nestedOrganizationKeyVersion []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OrganizationKeyVersion) Validate() []FieldError {
+	var errs []FieldError
+	if !v.State.Valid() {
+		errs = append(errs, FieldError{Field: "state", Message: "must be one of active, retiring, retired"})
+	}
+	return errs
+}
+
+// OrganizationKeyVersionList is a schema of the administration API.
+type OrganizationKeyVersionList struct {
+	Items []OrganizationKeyVersion `json:"items"`
+}
+
+var requiredOrganizationKeyVersionList = []string{"items"}
+
+var nestedOrganizationKeyVersionList = []nestedSpec{{Name: "items", Many: true, Required: requiredOrganizationKeyVersion, Nested: nestedOrganizationKeyVersion}}
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OrganizationKeyVersionList) Validate() []FieldError {
+	var errs []FieldError
+	for i := range v.Items {
+		for _, e := range v.Items[i].Validate() {
+			errs = append(errs, FieldError{Field: "items[" + strconv.Itoa(i) + "]." + e.Field, Message: e.Message})
+		}
+	}
+	return errs
+}
+
+// OrganizationList is a schema of the administration API.
+type OrganizationList struct {
+	Items []Organization `json:"items"`
+	// Absent on the last page.
+	NextCursor string `json:"next_cursor,omitempty"`
+}
+
+var requiredOrganizationList = []string{"items"}
+
+var nestedOrganizationList = []nestedSpec{{Name: "items", Many: true, Required: requiredOrganization, Nested: nestedOrganization}}
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OrganizationList) Validate() []FieldError {
+	var errs []FieldError
+	for i := range v.Items {
+		for _, e := range v.Items[i].Validate() {
+			errs = append(errs, FieldError{Field: "items[" + strconv.Itoa(i) + "]." + e.Field, Message: e.Message})
+		}
+	}
+	return errs
+}
+
+// OrganizationState is an enumeration of the administration API.
+type OrganizationState string
+
+// Values of OrganizationState.
+const (
+	OrganizationStateActive    OrganizationState = "active"
+	OrganizationStateSuspended OrganizationState = "suspended"
+	OrganizationStateDeleting  OrganizationState = "deleting"
+	OrganizationStateDeleted   OrganizationState = "deleted"
+)
+
+// Valid reports whether v is a value of the enumeration.
+func (v OrganizationState) Valid() bool {
+	switch v {
+	case OrganizationStateActive, OrganizationStateSuspended, OrganizationStateDeleting, OrganizationStateDeleted:
+		return true
+	}
+	return false
+}
+
+// OrganizationTenant is a schema of the administration API.
+type OrganizationTenant struct {
+	ID                string      `json:"id"`
+	Name              string      `json:"name"`
+	DisplayName       string      `json:"display_name"`
+	State             TenantState `json:"state"`
+	ExternalReference string      `json:"external_reference"`
+	TimeZone          string      `json:"time_zone"`
+	CreatedAt         time.Time   `json:"created_at"`
+	UpdatedAt         time.Time   `json:"updated_at"`
+	StateChangedAt    time.Time   `json:"state_changed_at"`
+	// Who suspended the tenant. Absent while it is not suspended.
+	SuspendedBy OrganizationTenantSuspendedBy `json:"suspended_by,omitempty"`
+	// Present while a deletion is requested.
+	Deletion *OrganizationTenantDeletion `json:"deletion,omitempty"`
+}
+
+var requiredOrganizationTenant = []string{"id", "name", "display_name", "state", "external_reference", "time_zone", "created_at", "updated_at", "state_changed_at"}
+
+var nestedOrganizationTenant = []nestedSpec{{Name: "deletion", Required: requiredOrganizationTenantDeletion, Nested: nestedOrganizationTenantDeletion}}
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OrganizationTenant) Validate() []FieldError {
+	var errs []FieldError
+	if !re2.MatchString(v.ID) {
+		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
+	}
+	if !re9.MatchString(v.Name) {
+		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
+	}
+	if !v.State.Valid() {
+		errs = append(errs, FieldError{Field: "state", Message: "must be one of provisioning, active, suspended, deleting, deleted"})
+	}
+	if !re20.MatchString(v.ExternalReference) {
+		errs = append(errs, FieldError{Field: "external_reference", Message: "must match ^[^\\x00-\\x1f\\x7f]*$"})
+	}
+	if runeCount(v.ExternalReference) > 255 {
+		errs = append(errs, FieldError{Field: "external_reference", Message: "length must be at most 255"})
+	}
+	if !re21.MatchString(v.TimeZone) {
+		errs = append(errs, FieldError{Field: "time_zone", Message: "must match ^([A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,31}){0,2})?$"})
+	}
+	if runeCount(v.TimeZone) > 64 {
+		errs = append(errs, FieldError{Field: "time_zone", Message: "length must be at most 64"})
+	}
+	if v.SuspendedBy != "" && !v.SuspendedBy.Valid() {
+		errs = append(errs, FieldError{Field: "suspended_by", Message: "must be one of organization, platform"})
+	}
+	if v.Deletion != nil {
+		for _, e := range v.Deletion.Validate() {
+			errs = append(errs, FieldError{Field: "deletion." + e.Field, Message: e.Message})
+		}
+	}
+	return errs
+}
+
+// OrganizationTenantCreate is a schema of the administration API.
+type OrganizationTenantCreate struct {
+	Name              string `json:"name"`
+	DisplayName       string `json:"display_name,omitempty"`
+	TimeZone          string `json:"time_zone,omitempty"`
+	ExternalReference string `json:"external_reference,omitempty"`
+}
+
+var requiredOrganizationTenantCreate = []string{"name"}
+
+var nestedOrganizationTenantCreate []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OrganizationTenantCreate) Validate() []FieldError {
+	var errs []FieldError
+	if !re9.MatchString(v.Name) {
+		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
+	}
+	if runeCount(v.DisplayName) > 200 {
+		errs = append(errs, FieldError{Field: "display_name", Message: "length must be at most 200"})
+	}
+	if v.TimeZone != "" && !re21.MatchString(v.TimeZone) {
+		errs = append(errs, FieldError{Field: "time_zone", Message: "must match ^([A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,31}){0,2})?$"})
+	}
+	if runeCount(v.TimeZone) > 64 {
+		errs = append(errs, FieldError{Field: "time_zone", Message: "length must be at most 64"})
+	}
+	if v.ExternalReference != "" && !re20.MatchString(v.ExternalReference) {
+		errs = append(errs, FieldError{Field: "external_reference", Message: "must match ^[^\\x00-\\x1f\\x7f]*$"})
+	}
+	if runeCount(v.ExternalReference) > 255 {
+		errs = append(errs, FieldError{Field: "external_reference", Message: "length must be at most 255"})
+	}
+	return errs
+}
+
+// OrganizationTenantCreated is a schema of the administration API.
+type OrganizationTenantCreated struct {
+	Tenant              OrganizationTenant `json:"tenant"`
+	AdminServiceAccount ServiceAccount     `json:"admin_service_account"`
+	// Absent on an idempotent replay.
+	AdminKey *VirtualKeyCreated `json:"admin_key,omitempty"`
+}
+
+var requiredOrganizationTenantCreated = []string{"tenant", "admin_service_account"}
+
+var nestedOrganizationTenantCreated = []nestedSpec{{Name: "tenant", Required: requiredOrganizationTenant, Nested: nestedOrganizationTenant}, {Name: "admin_service_account", Required: requiredServiceAccount, Nested: nestedServiceAccount}, {Name: "admin_key", Required: requiredVirtualKeyCreated, Nested: nestedVirtualKeyCreated}}
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OrganizationTenantCreated) Validate() []FieldError {
+	var errs []FieldError
+	for _, e := range v.Tenant.Validate() {
+		errs = append(errs, FieldError{Field: "tenant." + e.Field, Message: e.Message})
+	}
+	for _, e := range v.AdminServiceAccount.Validate() {
+		errs = append(errs, FieldError{Field: "admin_service_account." + e.Field, Message: e.Message})
+	}
+	if v.AdminKey != nil {
+		for _, e := range v.AdminKey.Validate() {
+			errs = append(errs, FieldError{Field: "admin_key." + e.Field, Message: e.Message})
+		}
+	}
+	return errs
+}
+
+// OrganizationTenantDeletion is a schema of the administration API.
+type OrganizationTenantDeletion struct {
+	State        TenantDeletionState `json:"state"`
+	ExecuteAfter time.Time           `json:"execute_after"`
+}
+
+var requiredOrganizationTenantDeletion = []string{"state", "execute_after"}
+
+var nestedOrganizationTenantDeletion []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OrganizationTenantDeletion) Validate() []FieldError {
+	var errs []FieldError
+	if !v.State.Valid() {
+		errs = append(errs, FieldError{Field: "state", Message: "must be one of scheduled, running, completed"})
+	}
+	return errs
+}
+
+// OrganizationTenantSuspendedBy is an enumeration of the administration API.
+type OrganizationTenantSuspendedBy string
+
+// Values of OrganizationTenantSuspendedBy.
+const (
+	OrganizationTenantSuspendedByOrganization OrganizationTenantSuspendedBy = "organization"
+	OrganizationTenantSuspendedByPlatform     OrganizationTenantSuspendedBy = "platform"
+)
+
+// Valid reports whether v is a value of the enumeration.
+func (v OrganizationTenantSuspendedBy) Valid() bool {
+	switch v {
+	case OrganizationTenantSuspendedByOrganization, OrganizationTenantSuspendedByPlatform:
+		return true
+	}
+	return false
+}
+
+// OrganizationTenantUpdate is a schema of the administration API.
+type OrganizationTenantUpdate struct {
+	Name              Optional[string] `json:"name,omitzero"`
+	DisplayName       Optional[string] `json:"display_name,omitzero"`
+	TimeZone          Optional[string] `json:"time_zone,omitzero"`
+	ExternalReference Optional[string] `json:"external_reference,omitzero"`
+}
+
+var requiredOrganizationTenantUpdate = []string{}
+
+var nestedOrganizationTenantUpdate []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OrganizationTenantUpdate) Validate() []FieldError {
+	var errs []FieldError
+	if v.Name.Set {
+		if !re9.MatchString(v.Name.Value) {
+			errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
+		}
+	}
+	if v.DisplayName.Set {
+		if runeCount(v.DisplayName.Value) > 200 {
+			errs = append(errs, FieldError{Field: "display_name", Message: "length must be at most 200"})
+		}
+	}
+	if v.TimeZone.Set {
+		if !re21.MatchString(v.TimeZone.Value) {
+			errs = append(errs, FieldError{Field: "time_zone", Message: "must match ^([A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,31}){0,2})?$"})
+		}
+		if runeCount(v.TimeZone.Value) > 64 {
+			errs = append(errs, FieldError{Field: "time_zone", Message: "length must be at most 64"})
+		}
+	}
+	if v.ExternalReference.Set {
+		if !re20.MatchString(v.ExternalReference.Value) {
+			errs = append(errs, FieldError{Field: "external_reference", Message: "must match ^[^\\x00-\\x1f\\x7f]*$"})
+		}
+		if runeCount(v.ExternalReference.Value) > 255 {
+			errs = append(errs, FieldError{Field: "external_reference", Message: "length must be at most 255"})
+		}
+	}
+	return errs
+}
+
+// OrganizationUpdate is a schema of the administration API.
+type OrganizationUpdate struct {
+	Name            Optional[string] `json:"name,omitzero"`
+	DisplayName     Optional[string] `json:"display_name,omitzero"`
+	MaxTenants      Optional[int]    `json:"max_tenants,omitzero"`
+	BillingCurrency Optional[string] `json:"billing_currency,omitzero"`
+}
+
+var requiredOrganizationUpdate = []string{}
+
+var nestedOrganizationUpdate []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OrganizationUpdate) Validate() []FieldError {
+	var errs []FieldError
+	if v.Name.Set {
+		if !re9.MatchString(v.Name.Value) {
+			errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
+		}
+	}
+	if v.DisplayName.Set {
+		if runeCount(v.DisplayName.Value) > 200 {
+			errs = append(errs, FieldError{Field: "display_name", Message: "length must be at most 200"})
+		}
+	}
+	if v.MaxTenants.Set {
+		if v.MaxTenants.Value < 0 {
+			errs = append(errs, FieldError{Field: "max_tenants", Message: "must be at least 0"})
+		}
+		if v.MaxTenants.Value > 100000 {
+			errs = append(errs, FieldError{Field: "max_tenants", Message: "must be at most 100000"})
+		}
+	}
+	if v.BillingCurrency.Set {
+		if !re0.MatchString(v.BillingCurrency.Value) {
+			errs = append(errs, FieldError{Field: "billing_currency", Message: "must match ^([A-Z]{3})?$"})
+		}
+	}
+	return errs
+}
+
 // PasswordChange is a schema of the administration API.
 type PasswordChange struct {
 	CurrentPassword string `json:"current_password"`
@@ -2987,7 +3574,7 @@ func (v *PlatformIssuer) Validate() []FieldError {
 	if runeCount(v.Description) > 200 {
 		errs = append(errs, FieldError{Field: "description", Message: "length must be at most 200"})
 	}
-	if !re19.MatchString(v.Issuer) {
+	if !re22.MatchString(v.Issuer) {
 		errs = append(errs, FieldError{Field: "issuer", Message: "must match ^https://[^\\s?#@]+$"})
 	}
 	if runeCount(v.Issuer) > 255 {
@@ -3012,14 +3599,14 @@ func (v *PlatformIssuer) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "algorithms", Message: "must not repeat an item"})
 	}
 	for _, item := range v.Algorithms {
-		if !re20.MatchString(item) {
+		if !re23.MatchString(item) {
 			errs = append(errs, FieldError{Field: "algorithms", Message: "must match ^(RS256|RS384|RS512|PS256|PS384|PS512|ES256|ES384|ES512|EdDSA)$"})
 		}
 	}
-	if !re21.MatchString(v.SubjectClaim) {
+	if !re24.MatchString(v.SubjectClaim) {
 		errs = append(errs, FieldError{Field: "subject_claim", Message: "must match ^[A-Za-z0-9_.:/-]{1,64}$"})
 	}
-	if !re21.MatchString(v.TenantClaim) {
+	if !re24.MatchString(v.TenantClaim) {
 		errs = append(errs, FieldError{Field: "tenant_claim", Message: "must match ^[A-Za-z0-9_.:/-]{1,64}$"})
 	}
 	if len(v.RequiredClaims) > 16 {
@@ -3081,7 +3668,7 @@ func (v *PlatformIssuerCreate) Validate() []FieldError {
 	if runeCount(v.Description) > 200 {
 		errs = append(errs, FieldError{Field: "description", Message: "length must be at most 200"})
 	}
-	if !re19.MatchString(v.Issuer) {
+	if !re22.MatchString(v.Issuer) {
 		errs = append(errs, FieldError{Field: "issuer", Message: "must match ^https://[^\\s?#@]+$"})
 	}
 	if runeCount(v.Issuer) > 255 {
@@ -3106,14 +3693,14 @@ func (v *PlatformIssuerCreate) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "algorithms", Message: "must not repeat an item"})
 	}
 	for _, item := range v.Algorithms {
-		if !re20.MatchString(item) {
+		if !re23.MatchString(item) {
 			errs = append(errs, FieldError{Field: "algorithms", Message: "must match ^(RS256|RS384|RS512|PS256|PS384|PS512|ES256|ES384|ES512|EdDSA)$"})
 		}
 	}
-	if v.SubjectClaim != "" && !re21.MatchString(v.SubjectClaim) {
+	if v.SubjectClaim != "" && !re24.MatchString(v.SubjectClaim) {
 		errs = append(errs, FieldError{Field: "subject_claim", Message: "must match ^[A-Za-z0-9_.:/-]{1,64}$"})
 	}
-	if !re21.MatchString(v.TenantClaim) {
+	if !re24.MatchString(v.TenantClaim) {
 		errs = append(errs, FieldError{Field: "tenant_claim", Message: "must match ^[A-Za-z0-9_.:/-]{1,64}$"})
 	}
 	if len(v.RequiredClaims) > 16 {
@@ -3267,7 +3854,7 @@ func (v *PlatformIssuerUpdate) Validate() []FieldError {
 		}
 	}
 	if v.Issuer.Set {
-		if !re19.MatchString(v.Issuer.Value) {
+		if !re22.MatchString(v.Issuer.Value) {
 			errs = append(errs, FieldError{Field: "issuer", Message: "must match ^https://[^\\s?#@]+$"})
 		}
 		if runeCount(v.Issuer.Value) > 255 {
@@ -3298,18 +3885,18 @@ func (v *PlatformIssuerUpdate) Validate() []FieldError {
 			errs = append(errs, FieldError{Field: "algorithms", Message: "must not repeat an item"})
 		}
 		for _, item := range v.Algorithms.Value {
-			if !re20.MatchString(item) {
+			if !re23.MatchString(item) {
 				errs = append(errs, FieldError{Field: "algorithms", Message: "must match ^(RS256|RS384|RS512|PS256|PS384|PS512|ES256|ES384|ES512|EdDSA)$"})
 			}
 		}
 	}
 	if v.SubjectClaim.Set {
-		if !re21.MatchString(v.SubjectClaim.Value) {
+		if !re24.MatchString(v.SubjectClaim.Value) {
 			errs = append(errs, FieldError{Field: "subject_claim", Message: "must match ^[A-Za-z0-9_.:/-]{1,64}$"})
 		}
 	}
 	if v.TenantClaim.Set {
-		if !re21.MatchString(v.TenantClaim.Value) {
+		if !re24.MatchString(v.TenantClaim.Value) {
 			errs = append(errs, FieldError{Field: "tenant_claim", Message: "must match ^[A-Za-z0-9_.:/-]{1,64}$"})
 		}
 	}
@@ -3354,7 +3941,7 @@ var nestedPlatformKey []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *PlatformKey) Validate() []FieldError {
 	var errs []FieldError
-	if !re22.MatchString(v.ID) {
+	if !re25.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^p[a-z2-7]{16}$"})
 	}
 	if !v.State.Valid() {
@@ -3828,7 +4415,7 @@ func (v *PriceRate) Validate() []FieldError {
 	if v.Threshold > 100000000 {
 		errs = append(errs, FieldError{Field: "threshold", Message: "must be at most 100000000"})
 	}
-	if !re23.MatchString(v.Rate) {
+	if !re26.MatchString(v.Rate) {
 		errs = append(errs, FieldError{Field: "rate", Message: "must match ^(0|[1-9][0-9]{0,6})(\\.[0-9]{1,12})?$"})
 	}
 	return errs
@@ -4080,7 +4667,7 @@ func (v *ProviderCreate) Validate() []FieldError {
 	if runeCount(v.Description) > 500 {
 		errs = append(errs, FieldError{Field: "description", Message: "length must be at most 500"})
 	}
-	if v.DatasetProvider != "" && !re24.MatchString(v.DatasetProvider) {
+	if v.DatasetProvider != "" && !re27.MatchString(v.DatasetProvider) {
 		errs = append(errs, FieldError{Field: "dataset_provider", Message: "must match ^[a-z0-9][a-z0-9_.-]{0,62}$"})
 	}
 	if v.StreamUsageOption != "" && !v.StreamUsageOption.Valid() {
@@ -4141,7 +4728,7 @@ func (v *ProviderUpdate) Validate() []FieldError {
 	if v.Enabled.Set {
 	}
 	if v.DatasetProvider.Set {
-		if !re25.MatchString(v.DatasetProvider.Value) {
+		if !re28.MatchString(v.DatasetProvider.Value) {
 			errs = append(errs, FieldError{Field: "dataset_provider", Message: "must match ^([a-z0-9][a-z0-9_.-]{0,62})?$"})
 		}
 	}
@@ -5150,6 +5737,8 @@ type Tenant struct {
 	ActiveCurrencyInForce       string      `json:"active_currency_in_force"`
 	ActiveCurrencyEffectiveFrom *time.Time  `json:"active_currency_effective_from,omitempty"`
 	ExternalReference           string      `json:"external_reference"`
+	// The organization of the tenant. Absent until the tenant is adopted by one.
+	OrganizationID string `json:"organization_id,omitempty"`
 }
 
 var requiredTenant = []string{"id", "name", "display_name", "state", "created_at", "updated_at", "state_changed_at", "time_zone", "time_zone_in_force", "active_currency", "active_currency_in_force", "external_reference"}
@@ -5168,7 +5757,7 @@ func (v *Tenant) Validate() []FieldError {
 	if !v.State.Valid() {
 		errs = append(errs, FieldError{Field: "state", Message: "must be one of provisioning, active, suspended, deleting, deleted"})
 	}
-	if !re26.MatchString(v.TimeZone) {
+	if !re21.MatchString(v.TimeZone) {
 		errs = append(errs, FieldError{Field: "time_zone", Message: "must match ^([A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,31}){0,2})?$"})
 	}
 	if runeCount(v.TimeZone) > 64 {
@@ -5177,83 +5766,14 @@ func (v *Tenant) Validate() []FieldError {
 	if !re0.MatchString(v.ActiveCurrency) {
 		errs = append(errs, FieldError{Field: "active_currency", Message: "must match ^([A-Z]{3})?$"})
 	}
-	if !re27.MatchString(v.ExternalReference) {
+	if !re20.MatchString(v.ExternalReference) {
 		errs = append(errs, FieldError{Field: "external_reference", Message: "must match ^[^\\x00-\\x1f\\x7f]*$"})
 	}
 	if runeCount(v.ExternalReference) > 255 {
 		errs = append(errs, FieldError{Field: "external_reference", Message: "length must be at most 255"})
 	}
-	return errs
-}
-
-// TenantCreate is a schema of the administration API.
-type TenantCreate struct {
-	Name        string `json:"name"`
-	DisplayName string `json:"display_name,omitempty"`
-	TimeZone    string `json:"time_zone,omitempty"`
-	// Name of the first service account. Default admin.
-	AdminServiceAccountName string `json:"admin_service_account_name,omitempty"`
-	// Expiry of the first key. Absent means that it does not expire.
-	AdminKeyExpiresAt *time.Time `json:"admin_key_expires_at,omitempty"`
-	ExternalReference string     `json:"external_reference,omitempty"`
-}
-
-var requiredTenantCreate = []string{"name"}
-
-var nestedTenantCreate []nestedSpec
-
-// Validate returns the rules of the document that v breaks. A message never repeats a value.
-func (v *TenantCreate) Validate() []FieldError {
-	var errs []FieldError
-	if !re9.MatchString(v.Name) {
-		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
-	}
-	if runeCount(v.DisplayName) > 200 {
-		errs = append(errs, FieldError{Field: "display_name", Message: "length must be at most 200"})
-	}
-	if v.TimeZone != "" && !re26.MatchString(v.TimeZone) {
-		errs = append(errs, FieldError{Field: "time_zone", Message: "must match ^([A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,31}){0,2})?$"})
-	}
-	if runeCount(v.TimeZone) > 64 {
-		errs = append(errs, FieldError{Field: "time_zone", Message: "length must be at most 64"})
-	}
-	if v.AdminServiceAccountName != "" && !re9.MatchString(v.AdminServiceAccountName) {
-		errs = append(errs, FieldError{Field: "admin_service_account_name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
-	}
-	if v.ExternalReference != "" && !re27.MatchString(v.ExternalReference) {
-		errs = append(errs, FieldError{Field: "external_reference", Message: "must match ^[^\\x00-\\x1f\\x7f]*$"})
-	}
-	if runeCount(v.ExternalReference) > 255 {
-		errs = append(errs, FieldError{Field: "external_reference", Message: "length must be at most 255"})
-	}
-	return errs
-}
-
-// TenantCreated is a schema of the administration API.
-type TenantCreated struct {
-	Tenant              Tenant         `json:"tenant"`
-	AdminServiceAccount ServiceAccount `json:"admin_service_account"`
-	// Absent on an idempotent replay.
-	AdminKey *VirtualKeyCreated `json:"admin_key,omitempty"`
-}
-
-var requiredTenantCreated = []string{"tenant", "admin_service_account"}
-
-var nestedTenantCreated = []nestedSpec{{Name: "tenant", Required: requiredTenant, Nested: nestedTenant}, {Name: "admin_service_account", Required: requiredServiceAccount, Nested: nestedServiceAccount}, {Name: "admin_key", Required: requiredVirtualKeyCreated, Nested: nestedVirtualKeyCreated}}
-
-// Validate returns the rules of the document that v breaks. A message never repeats a value.
-func (v *TenantCreated) Validate() []FieldError {
-	var errs []FieldError
-	for _, e := range v.Tenant.Validate() {
-		errs = append(errs, FieldError{Field: "tenant." + e.Field, Message: e.Message})
-	}
-	for _, e := range v.AdminServiceAccount.Validate() {
-		errs = append(errs, FieldError{Field: "admin_service_account." + e.Field, Message: e.Message})
-	}
-	if v.AdminKey != nil {
-		for _, e := range v.AdminKey.Validate() {
-			errs = append(errs, FieldError{Field: "admin_key." + e.Field, Message: e.Message})
-		}
+	if v.OrganizationID != "" && !re2.MatchString(v.OrganizationID) {
+		errs = append(errs, FieldError{Field: "organization_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
 	return errs
 }
@@ -5294,7 +5814,7 @@ func (v *TenantDeletion) Validate() []FieldError {
 	if !re2.MatchString(v.TenantID) {
 		errs = append(errs, FieldError{Field: "tenant_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re27.MatchString(v.ExternalReference) {
+	if !re20.MatchString(v.ExternalReference) {
 		errs = append(errs, FieldError{Field: "external_reference", Message: "must match ^[^\\x00-\\x1f\\x7f]*$"})
 	}
 	if runeCount(v.ExternalReference) > 255 {
@@ -5598,16 +6118,16 @@ func (v *TenantPlatformIssuer) Validate() []FieldError {
 	if !re9.MatchString(v.Name) {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
-	if !re19.MatchString(v.Issuer) {
+	if !re22.MatchString(v.Issuer) {
 		errs = append(errs, FieldError{Field: "issuer", Message: "must match ^https://[^\\s?#@]+$"})
 	}
 	if runeCount(v.Issuer) > 255 {
 		errs = append(errs, FieldError{Field: "issuer", Message: "length must be at most 255"})
 	}
-	if !re21.MatchString(v.SubjectClaim) {
+	if !re24.MatchString(v.SubjectClaim) {
 		errs = append(errs, FieldError{Field: "subject_claim", Message: "must match ^[A-Za-z0-9_.:/-]{1,64}$"})
 	}
-	if !re21.MatchString(v.TenantClaim) {
+	if !re24.MatchString(v.TenantClaim) {
 		errs = append(errs, FieldError{Field: "tenant_claim", Message: "must match ^[A-Za-z0-9_.:/-]{1,64}$"})
 	}
 	return errs
@@ -5956,7 +6476,7 @@ var nestedTenantTimeZone []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *TenantTimeZone) Validate() []FieldError {
 	var errs []FieldError
-	if !re26.MatchString(v.TimeZone) {
+	if !re21.MatchString(v.TimeZone) {
 		errs = append(errs, FieldError{Field: "time_zone", Message: "must match ^([A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,31}){0,2})?$"})
 	}
 	if runeCount(v.TimeZone) > 64 {
@@ -5977,55 +6497,11 @@ var nestedTenantTimeZoneSet []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *TenantTimeZoneSet) Validate() []FieldError {
 	var errs []FieldError
-	if !re26.MatchString(v.TimeZone) {
+	if !re21.MatchString(v.TimeZone) {
 		errs = append(errs, FieldError{Field: "time_zone", Message: "must match ^([A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,31}){0,2})?$"})
 	}
 	if runeCount(v.TimeZone) > 64 {
 		errs = append(errs, FieldError{Field: "time_zone", Message: "length must be at most 64"})
-	}
-	return errs
-}
-
-// TenantUpdate is a schema of the administration API.
-type TenantUpdate struct {
-	Name              Optional[string] `json:"name,omitzero"`
-	DisplayName       Optional[string] `json:"display_name,omitzero"`
-	TimeZone          Optional[string] `json:"time_zone,omitzero"`
-	ExternalReference Optional[string] `json:"external_reference,omitzero"`
-}
-
-var requiredTenantUpdate = []string{}
-
-var nestedTenantUpdate []nestedSpec
-
-// Validate returns the rules of the document that v breaks. A message never repeats a value.
-func (v *TenantUpdate) Validate() []FieldError {
-	var errs []FieldError
-	if v.Name.Set {
-		if !re9.MatchString(v.Name.Value) {
-			errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
-		}
-	}
-	if v.DisplayName.Set {
-		if runeCount(v.DisplayName.Value) > 200 {
-			errs = append(errs, FieldError{Field: "display_name", Message: "length must be at most 200"})
-		}
-	}
-	if v.TimeZone.Set {
-		if !re26.MatchString(v.TimeZone.Value) {
-			errs = append(errs, FieldError{Field: "time_zone", Message: "must match ^([A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,31}){0,2})?$"})
-		}
-		if runeCount(v.TimeZone.Value) > 64 {
-			errs = append(errs, FieldError{Field: "time_zone", Message: "length must be at most 64"})
-		}
-	}
-	if v.ExternalReference.Set {
-		if !re27.MatchString(v.ExternalReference.Value) {
-			errs = append(errs, FieldError{Field: "external_reference", Message: "must match ^[^\\x00-\\x1f\\x7f]*$"})
-		}
-		if runeCount(v.ExternalReference.Value) > 255 {
-			errs = append(errs, FieldError{Field: "external_reference", Message: "length must be at most 255"})
-		}
 	}
 	return errs
 }
@@ -6074,7 +6550,7 @@ func (v *TokenIssuer) Validate() []FieldError {
 	if runeCount(v.Description) > 200 {
 		errs = append(errs, FieldError{Field: "description", Message: "length must be at most 200"})
 	}
-	if !re19.MatchString(v.Issuer) {
+	if !re22.MatchString(v.Issuer) {
 		errs = append(errs, FieldError{Field: "issuer", Message: "must match ^https://[^\\s?#@]+$"})
 	}
 	if runeCount(v.Issuer) > 255 {
@@ -6099,11 +6575,11 @@ func (v *TokenIssuer) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "algorithms", Message: "must not repeat an item"})
 	}
 	for _, item := range v.Algorithms {
-		if !re20.MatchString(item) {
+		if !re23.MatchString(item) {
 			errs = append(errs, FieldError{Field: "algorithms", Message: "must match ^(RS256|RS384|RS512|PS256|PS384|PS512|ES256|ES384|ES512|EdDSA)$"})
 		}
 	}
-	if !re21.MatchString(v.SubjectClaim) {
+	if !re24.MatchString(v.SubjectClaim) {
 		errs = append(errs, FieldError{Field: "subject_claim", Message: "must match ^[A-Za-z0-9_.:/-]{1,64}$"})
 	}
 	if len(v.RequiredClaims) > 16 {
@@ -6161,7 +6637,7 @@ func (v *TokenIssuerCreate) Validate() []FieldError {
 	if runeCount(v.Description) > 200 {
 		errs = append(errs, FieldError{Field: "description", Message: "length must be at most 200"})
 	}
-	if !re19.MatchString(v.Issuer) {
+	if !re22.MatchString(v.Issuer) {
 		errs = append(errs, FieldError{Field: "issuer", Message: "must match ^https://[^\\s?#@]+$"})
 	}
 	if runeCount(v.Issuer) > 255 {
@@ -6186,11 +6662,11 @@ func (v *TokenIssuerCreate) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "algorithms", Message: "must not repeat an item"})
 	}
 	for _, item := range v.Algorithms {
-		if !re20.MatchString(item) {
+		if !re23.MatchString(item) {
 			errs = append(errs, FieldError{Field: "algorithms", Message: "must match ^(RS256|RS384|RS512|PS256|PS384|PS512|ES256|ES384|ES512|EdDSA)$"})
 		}
 	}
-	if v.SubjectClaim != "" && !re21.MatchString(v.SubjectClaim) {
+	if v.SubjectClaim != "" && !re24.MatchString(v.SubjectClaim) {
 		errs = append(errs, FieldError{Field: "subject_claim", Message: "must match ^[A-Za-z0-9_.:/-]{1,64}$"})
 	}
 	if len(v.RequiredClaims) > 16 {
@@ -6262,7 +6738,7 @@ func (v *TokenIssuerUpdate) Validate() []FieldError {
 		}
 	}
 	if v.Issuer.Set {
-		if !re19.MatchString(v.Issuer.Value) {
+		if !re22.MatchString(v.Issuer.Value) {
 			errs = append(errs, FieldError{Field: "issuer", Message: "must match ^https://[^\\s?#@]+$"})
 		}
 		if runeCount(v.Issuer.Value) > 255 {
@@ -6293,13 +6769,13 @@ func (v *TokenIssuerUpdate) Validate() []FieldError {
 			errs = append(errs, FieldError{Field: "algorithms", Message: "must not repeat an item"})
 		}
 		for _, item := range v.Algorithms.Value {
-			if !re20.MatchString(item) {
+			if !re23.MatchString(item) {
 				errs = append(errs, FieldError{Field: "algorithms", Message: "must match ^(RS256|RS384|RS512|PS256|PS384|PS512|ES256|ES384|ES512|EdDSA)$"})
 			}
 		}
 	}
 	if v.SubjectClaim.Set {
-		if !re21.MatchString(v.SubjectClaim.Value) {
+		if !re24.MatchString(v.SubjectClaim.Value) {
 			errs = append(errs, FieldError{Field: "subject_claim", Message: "must match ^[A-Za-z0-9_.:/-]{1,64}$"})
 		}
 	}
@@ -6782,7 +7258,7 @@ var nestedVirtualKey []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *VirtualKey) Validate() []FieldError {
 	var errs []FieldError
-	if !re28.MatchString(v.ID) {
+	if !re29.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^t[a-z2-7]{16}$"})
 	}
 	if !re2.MatchString(v.TenantID) {
@@ -6928,6 +7404,18 @@ var Operations = []Operation{
 	{ID: "listPriceVersions", Owner: "llm-gateway", Method: "GET", Path: "/v1/models/{model}/prices", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "model", Pattern: re2}}},
 	{ID: "createPriceOverride", Owner: "llm-gateway", Method: "POST", Path: "/v1/models/{model}/prices", Permission: "catalog:price", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "model", Pattern: re2}}},
 	{ID: "deletePriceVersion", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/models/{model}/prices/{price_version}", Permission: "catalog:price", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "model", Pattern: re2}, {Name: "price_version", Pattern: re2}}},
+	{ID: "listOrganizations", Owner: "kernel", Method: "GET", Path: "/v1/organizations", Permission: "platform_organization:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
+	{ID: "createOrganization", Owner: "kernel", Method: "POST", Path: "/v1/organizations", Permission: "organization:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
+	{ID: "getOrganization", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}", Permission: "platform_organization:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
+	{ID: "updateOrganization", Owner: "kernel", Method: "PATCH", Path: "/v1/organizations/{organization}", Permission: "organization:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
+	{ID: "createOrganizationAdministratorKey", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/administrator-keys", Permission: "organization:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
+	{ID: "requestOrganizationDeletion", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/deletion", Permission: "organization:delete", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
+	{ID: "listOrganizationKeyVersions", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/key-versions", Permission: "kek:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
+	{ID: "rotateOrganizationKey", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/key-versions", Permission: "kek:rotate", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
+	{ID: "reactivateOrganization", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/reactivate", Permission: "organization:suspend", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
+	{ID: "suspendOrganization", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/suspend", Permission: "organization:suspend", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
+	{ID: "createOrganizationTenant", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/tenants", Permission: "organization_tenant:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
+	{ID: "updateOrganizationTenant", Owner: "kernel", Method: "PATCH", Path: "/v1/organizations/{organization}/tenants/{tenant}", Permission: "organization_tenant:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "tenant", Pattern: re2}}},
 	{ID: "listPermissions", Owner: "kernel", Method: "GET", Path: "/v1/permissions", Permission: "identity:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "listPlatformAuditEvents", Owner: "kernel", Method: "GET", Path: "/v1/platform-audit-events", Permission: "platform_audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "exportPlatformAuditEvents", Owner: "kernel", Method: "GET", Path: "/v1/platform-audit-events/export", Permission: "platform_audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
@@ -6943,8 +7431,8 @@ var Operations = []Operation{
 	{ID: "deletePlatformIssuerTenant", Owner: "kernel", Method: "DELETE", Path: "/v1/platform-issuers/{issuer}/tenants/{tenant}", Permission: "platform_issuer:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "issuer", Pattern: re2}, {Name: "tenant", Pattern: re2}}},
 	{ID: "listPlatformKeys", Owner: "kernel", Method: "GET", Path: "/v1/platform-keys", Permission: "platform_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "createPlatformKey", Owner: "kernel", Method: "POST", Path: "/v1/platform-keys", Permission: "platform_key:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
-	{ID: "getPlatformKey", Owner: "kernel", Method: "GET", Path: "/v1/platform-keys/{key}", Permission: "platform_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "key", Pattern: re22}}},
-	{ID: "revokePlatformKey", Owner: "kernel", Method: "POST", Path: "/v1/platform-keys/{key}/revoke", Permission: "platform_key:revoke", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "key", Pattern: re22}}},
+	{ID: "getPlatformKey", Owner: "kernel", Method: "GET", Path: "/v1/platform-keys/{key}", Permission: "platform_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "key", Pattern: re25}}},
+	{ID: "revokePlatformKey", Owner: "kernel", Method: "POST", Path: "/v1/platform-keys/{key}/revoke", Permission: "platform_key:revoke", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "key", Pattern: re25}}},
 	{ID: "listPlatformLimits", Owner: "llm-gateway", Method: "GET", Path: "/v1/platform-limits", Permission: "platform_limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "createPlatformLimit", Owner: "llm-gateway", Method: "POST", Path: "/v1/platform-limits", Permission: "platform_limit:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
 	{ID: "getPlatformLimit", Owner: "llm-gateway", Method: "GET", Path: "/v1/platform-limits/{rule}", Permission: "platform_limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "rule", Pattern: re2}}},
@@ -6974,9 +7462,7 @@ var Operations = []Operation{
 	{ID: "getTenantSupportAction", Owner: "kernel", Method: "GET", Path: "/v1/tenant-support/{tenant}/actions/{action}", Permission: "tenant_support:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "action", Pattern: re2}}},
 	{ID: "closeSupportAction", Owner: "kernel", Method: "POST", Path: "/v1/tenant-support/{tenant}/actions/{action}/close", Permission: "tenant_support:open", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "action", Pattern: re2}}},
 	{ID: "listTenants", Owner: "kernel", Method: "GET", Path: "/v1/tenants", Permission: "tenant:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
-	{ID: "createTenant", Owner: "kernel", Method: "POST", Path: "/v1/tenants", Permission: "organization_tenant:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
 	{ID: "getTenant", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}", Permission: "tenant:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "updateTenant", Owner: "kernel", Method: "PATCH", Path: "/v1/tenants/{tenant}", Permission: "organization_tenant:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "getActiveCurrency", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/active-currency", Permission: "price_list:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "setActiveCurrency", Owner: "llm-gateway", Method: "PUT", Path: "/v1/tenants/{tenant}/active-currency", Permission: "tenant_setting:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "listAuditEvents", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/audit-events", Permission: "audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
@@ -7074,8 +7560,8 @@ var Operations = []Operation{
 	{ID: "getUsageReport", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/usage-report", Permission: "usage:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "listVirtualKeys", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/virtual-keys", Permission: "virtual_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "createVirtualKey", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/virtual-keys", Permission: "virtual_key:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getVirtualKey", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/virtual-keys/{key}", Permission: "virtual_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "key", Pattern: re28}}},
-	{ID: "revokeVirtualKey", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/virtual-keys/{key}/revoke", Permission: "virtual_key:revoke", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "key", Pattern: re28}}},
+	{ID: "getVirtualKey", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/virtual-keys/{key}", Permission: "virtual_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "key", Pattern: re29}}},
+	{ID: "revokeVirtualKey", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/virtual-keys/{key}/revoke", Permission: "virtual_key:revoke", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "key", Pattern: re29}}},
 	{ID: "listUsers", Owner: "kernel", Method: "GET", Path: "/v1/users", Permission: "user:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "createUser", Owner: "kernel", Method: "POST", Path: "/v1/users", Permission: "user:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
 	{ID: "getUser", Owner: "kernel", Method: "GET", Path: "/v1/users/{user}", Permission: "user:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "user", Pattern: re2}}},
@@ -7211,6 +7697,81 @@ type CreatePriceOverrideInput struct {
 type DeletePriceVersionInput struct {
 	Model        string // path
 	PriceVersion string // path
+}
+
+// ListOrganizationsInput is the input of listOrganizations.
+type ListOrganizationsInput struct {
+	Limit  int               // query; the zero value means absent
+	Cursor string            // query; the zero value means absent
+	Sort   NamedSort         // query; the zero value means absent
+	State  OrganizationState // query; the zero value means absent
+	Name   string            // query; the zero value means absent
+}
+
+// CreateOrganizationInput is the input of createOrganization.
+type CreateOrganizationInput struct {
+	IdempotencyKey string // header Idempotency-Key; checked by the hook, not by the router
+	Body           OrganizationCreate
+}
+
+// GetOrganizationInput is the input of getOrganization.
+type GetOrganizationInput struct {
+	Organization string // path
+}
+
+// UpdateOrganizationInput is the input of updateOrganization.
+type UpdateOrganizationInput struct {
+	Organization string // path
+	Body         OrganizationUpdate
+}
+
+// CreateOrganizationAdministratorKeyInput is the input of createOrganizationAdministratorKey.
+type CreateOrganizationAdministratorKeyInput struct {
+	Organization   string // path
+	IdempotencyKey string // header Idempotency-Key; checked by the hook, not by the router
+	Body           OrganizationAdministrator
+}
+
+// RequestOrganizationDeletionInput is the input of requestOrganizationDeletion.
+type RequestOrganizationDeletionInput struct {
+	Organization string // path
+	Body         OrganizationDeletionRequest
+}
+
+// ListOrganizationKeyVersionsInput is the input of listOrganizationKeyVersions.
+type ListOrganizationKeyVersionsInput struct {
+	Organization string // path
+}
+
+// RotateOrganizationKeyInput is the input of rotateOrganizationKey.
+type RotateOrganizationKeyInput struct {
+	Organization string // path
+}
+
+// ReactivateOrganizationInput is the input of reactivateOrganization.
+type ReactivateOrganizationInput struct {
+	Organization string // path
+	Body         RequiredReason
+}
+
+// SuspendOrganizationInput is the input of suspendOrganization.
+type SuspendOrganizationInput struct {
+	Organization string // path
+	Body         RequiredReason
+}
+
+// CreateOrganizationTenantInput is the input of createOrganizationTenant.
+type CreateOrganizationTenantInput struct {
+	Organization   string // path
+	IdempotencyKey string // header Idempotency-Key; checked by the hook, not by the router
+	Body           OrganizationTenantCreate
+}
+
+// UpdateOrganizationTenantInput is the input of updateOrganizationTenant.
+type UpdateOrganizationTenantInput struct {
+	Organization string // path
+	Tenant       string // path
+	Body         OrganizationTenantUpdate
 }
 
 // ListPermissionsInput is the input of listPermissions.
@@ -7514,21 +8075,9 @@ type ListTenantsInput struct {
 	Name   string      // query; the zero value means absent
 }
 
-// CreateTenantInput is the input of createTenant.
-type CreateTenantInput struct {
-	IdempotencyKey string // header Idempotency-Key; checked by the hook, not by the router
-	Body           TenantCreate
-}
-
 // GetTenantInput is the input of getTenant.
 type GetTenantInput struct {
 	Tenant string // path
-}
-
-// UpdateTenantInput is the input of updateTenant.
-type UpdateTenantInput struct {
-	Tenant string // path
-	Body   TenantUpdate
 }
 
 // GetActiveCurrencyInput is the input of getActiveCurrency.
@@ -8312,6 +8861,30 @@ type KernelServer interface {
 	ListKEKVersions(ctx context.Context, in ListKEKVersionsInput) (*KEKVersionList, error)
 	// GetMe: GET /v1/me. Who the caller is and what it may do
 	GetMe(ctx context.Context, in GetMeInput) (*Me, error)
+	// ListOrganizations: GET /v1/organizations. List organizations
+	ListOrganizations(ctx context.Context, in ListOrganizationsInput) (*OrganizationList, error)
+	// CreateOrganization: POST /v1/organizations. Create an organization with its first administrator key
+	CreateOrganization(ctx context.Context, in CreateOrganizationInput) (*OrganizationCreated, error)
+	// GetOrganization: GET /v1/organizations/{organization}. Read an organization
+	GetOrganization(ctx context.Context, in GetOrganizationInput) (*Organization, error)
+	// UpdateOrganization: PATCH /v1/organizations/{organization}. Change the name, the display name, the maximum of tenants or the billing currency of an organization
+	UpdateOrganization(ctx context.Context, in UpdateOrganizationInput) (*Organization, error)
+	// CreateOrganizationAdministratorKey: POST /v1/organizations/{organization}/administrator-keys. Issue a further administrator key for an organization
+	CreateOrganizationAdministratorKey(ctx context.Context, in CreateOrganizationAdministratorKeyInput) (*OrganizationAPIKeyCreated, error)
+	// RequestOrganizationDeletion: POST /v1/organizations/{organization}/deletion. Request the deletion of an organization
+	RequestOrganizationDeletion(ctx context.Context, in RequestOrganizationDeletionInput) (*Organization, error)
+	// ListOrganizationKeyVersions: GET /v1/organizations/{organization}/key-versions. List the versions of the key-encryption key of an organization
+	ListOrganizationKeyVersions(ctx context.Context, in ListOrganizationKeyVersionsInput) (*OrganizationKeyVersionList, error)
+	// RotateOrganizationKey: POST /v1/organizations/{organization}/key-versions. Rotate the key-encryption key of an organization
+	RotateOrganizationKey(ctx context.Context, in RotateOrganizationKeyInput) (*OrganizationKeyVersion, error)
+	// ReactivateOrganization: POST /v1/organizations/{organization}/reactivate. Reactivate a suspended organization
+	ReactivateOrganization(ctx context.Context, in ReactivateOrganizationInput) (*Organization, error)
+	// SuspendOrganization: POST /v1/organizations/{organization}/suspend. Suspend an organization
+	SuspendOrganization(ctx context.Context, in SuspendOrganizationInput) (*Organization, error)
+	// CreateOrganizationTenant: POST /v1/organizations/{organization}/tenants. Create a tenant of the organization with its first administrator
+	CreateOrganizationTenant(ctx context.Context, in CreateOrganizationTenantInput) (*OrganizationTenantCreated, error)
+	// UpdateOrganizationTenant: PATCH /v1/organizations/{organization}/tenants/{tenant}. Change the name, the display name, the time zone or the external reference of a tenant of the organization
+	UpdateOrganizationTenant(ctx context.Context, in UpdateOrganizationTenantInput) (*OrganizationTenant, error)
 	// ListPermissions: GET /v1/permissions. The permission catalogue
 	ListPermissions(ctx context.Context, in ListPermissionsInput) (*PermissionList, error)
 	// ListPlatformAuditEvents: GET /v1/platform-audit-events. List the events of the platform's audit log, newest first
@@ -8360,12 +8933,8 @@ type KernelServer interface {
 	CloseSupportAction(ctx context.Context, in CloseSupportActionInput) (*SupportAction, error)
 	// ListTenants: GET /v1/tenants. List tenants
 	ListTenants(ctx context.Context, in ListTenantsInput) (*TenantList, error)
-	// CreateTenant: POST /v1/tenants. Create a tenant with its first administrator
-	CreateTenant(ctx context.Context, in CreateTenantInput) (*TenantCreated, error)
 	// GetTenant: GET /v1/tenants/{tenant}. Read a tenant
 	GetTenant(ctx context.Context, in GetTenantInput) (*Tenant, error)
-	// UpdateTenant: PATCH /v1/tenants/{tenant}. Change the name, the display name or the time zone of a tenant
-	UpdateTenant(ctx context.Context, in UpdateTenantInput) (*Tenant, error)
 	// ListAuditEvents: GET /v1/tenants/{tenant}/audit-events. List the events of the tenant's audit log, newest first
 	ListAuditEvents(ctx context.Context, in ListAuditEventsInput) (*AuditEventList, error)
 	// ExportAuditEvents: GET /v1/tenants/{tenant}/audit-events/export. Export the tenant's audit chain, oldest first, as NDJSON
@@ -8860,6 +9429,307 @@ func KernelRoutes(s KernelServer) Routes {
 			}
 			writeJSON(w, 200, out)
 		},
+		"listOrganizations": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListOrganizationsInput
+			q, err := parseQuery(r, "limit", "cursor", "sort", "state", "name")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			in.Sort = NamedSort("created_at")
+			if v, ok := q["sort"]; ok {
+				in.Sort = NamedSort(v)
+			}
+			if in.Sort != "" && !in.Sort.Valid() {
+				errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at, name, -name"})
+			}
+			if v, ok := q["state"]; ok {
+				in.State = OrganizationState(v)
+			}
+			if in.State != "" && !in.State.Valid() {
+				errs = append(errs, FieldError{Field: "state", Message: "must be one of active, suspended, deleting, deleted"})
+			}
+			if v, ok := q["name"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "name", Message: "must not be empty"})
+				}
+				in.Name = v
+			}
+			if in.Name != "" && !re9.MatchString(in.Name) {
+				errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListOrganizations(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"createOrganization": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in CreateOrganizationInput
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			in.IdempotencyKey = r.Header.Get("Idempotency-Key")
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredOrganizationCreate, nestedOrganizationCreate, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.CreateOrganization(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 201, out)
+		},
+		"getOrganization": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetOrganizationInput
+			in.Organization = params["organization"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetOrganization(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"updateOrganization": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in UpdateOrganizationInput
+			in.Organization = params["organization"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredOrganizationUpdate, nestedOrganizationUpdate, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.UpdateOrganization(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"createOrganizationAdministratorKey": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in CreateOrganizationAdministratorKeyInput
+			in.Organization = params["organization"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			in.IdempotencyKey = r.Header.Get("Idempotency-Key")
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredOrganizationAdministrator, nestedOrganizationAdministrator, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.CreateOrganizationAdministratorKey(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 201, out)
+		},
+		"requestOrganizationDeletion": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in RequestOrganizationDeletionInput
+			in.Organization = params["organization"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredOrganizationDeletionRequest, nestedOrganizationDeletionRequest, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := requireReason(in.Body.Reason); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.RequestOrganizationDeletion(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"listOrganizationKeyVersions": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListOrganizationKeyVersionsInput
+			in.Organization = params["organization"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.ListOrganizationKeyVersions(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"rotateOrganizationKey": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in RotateOrganizationKeyInput
+			in.Organization = params["organization"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.RotateOrganizationKey(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"reactivateOrganization": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ReactivateOrganizationInput
+			in.Organization = params["organization"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredRequiredReason, nestedRequiredReason, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := requireReason(in.Body.Reason); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ReactivateOrganization(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"suspendOrganization": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in SuspendOrganizationInput
+			in.Organization = params["organization"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredRequiredReason, nestedRequiredReason, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := requireReason(in.Body.Reason); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.SuspendOrganization(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"createOrganizationTenant": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in CreateOrganizationTenantInput
+			in.Organization = params["organization"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			in.IdempotencyKey = r.Header.Get("Idempotency-Key")
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredOrganizationTenantCreate, nestedOrganizationTenantCreate, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.CreateOrganizationTenant(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 201, out)
+		},
+		"updateOrganizationTenant": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in UpdateOrganizationTenantInput
+			in.Organization = params["organization"]
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredOrganizationTenantUpdate, nestedOrganizationTenantUpdate, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.UpdateOrganizationTenant(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
 		"listPermissions": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
 			var in ListPermissionsInput
 			if _, err := parseQuery(r); err != nil {
@@ -8938,7 +9808,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.Action = v
 			}
-			if in.Action != "" && !re29.MatchString(in.Action) {
+			if in.Action != "" && !re30.MatchString(in.Action) {
 				errs = append(errs, FieldError{Field: "action", Message: "must match ^[a-z_]+\\.([a-z_]+)?$"})
 			}
 			if v, ok := q["resource_type"]; ok {
@@ -8947,7 +9817,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.ResourceType = v
 			}
-			if in.ResourceType != "" && !re30.MatchString(in.ResourceType) {
+			if in.ResourceType != "" && !re31.MatchString(in.ResourceType) {
 				errs = append(errs, FieldError{Field: "resource_type", Message: "must match ^[a-z_]{1,64}$"})
 			}
 			if v, ok := q["resource_id"]; ok {
@@ -8974,7 +9844,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.ActorID = v
 			}
-			if in.ActorID != "" && !re31.MatchString(in.ActorID) {
+			if in.ActorID != "" && !re32.MatchString(in.ActorID) {
 				errs = append(errs, FieldError{Field: "actor_id", Message: "must match ^[A-Za-z0-9_-]{1,64}$"})
 			}
 			if v, ok := q["outcome"]; ok {
@@ -8989,7 +9859,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.RequestID = v
 			}
-			if in.RequestID != "" && !re32.MatchString(in.RequestID) {
+			if in.RequestID != "" && !re33.MatchString(in.RequestID) {
 				errs = append(errs, FieldError{Field: "request_id", Message: "must match ^[0-9a-f]{32}$"})
 			}
 			if len(errs) > 0 {
@@ -9724,28 +10594,6 @@ func KernelRoutes(s KernelServer) Routes {
 			}
 			writeJSON(w, 200, out)
 		},
-		"createTenant": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
-			var in CreateTenantInput
-			if _, err := parseQuery(r); err != nil {
-				h.fail(w, r, op, err)
-				return
-			}
-			in.IdempotencyKey = r.Header.Get("Idempotency-Key")
-			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredTenantCreate, nestedTenantCreate, &in.Body); err != nil {
-				h.fail(w, r, op, err)
-				return
-			}
-			if errs := in.Body.Validate(); len(errs) > 0 {
-				h.fail(w, r, op, invalid(errs))
-				return
-			}
-			out, err := s.CreateTenant(r.Context(), in)
-			if err != nil {
-				h.fail(w, r, op, err)
-				return
-			}
-			writeJSON(w, 201, out)
-		},
 		"getTenant": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
 			var in GetTenantInput
 			in.Tenant = params["tenant"]
@@ -9754,28 +10602,6 @@ func KernelRoutes(s KernelServer) Routes {
 				return
 			}
 			out, err := s.GetTenant(r.Context(), in)
-			if err != nil {
-				h.fail(w, r, op, err)
-				return
-			}
-			writeJSON(w, 200, out)
-		},
-		"updateTenant": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
-			var in UpdateTenantInput
-			in.Tenant = params["tenant"]
-			if _, err := parseQuery(r); err != nil {
-				h.fail(w, r, op, err)
-				return
-			}
-			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredTenantUpdate, nestedTenantUpdate, &in.Body); err != nil {
-				h.fail(w, r, op, err)
-				return
-			}
-			if errs := in.Body.Validate(); len(errs) > 0 {
-				h.fail(w, r, op, invalid(errs))
-				return
-			}
-			out, err := s.UpdateTenant(r.Context(), in)
 			if err != nil {
 				h.fail(w, r, op, err)
 				return
@@ -9848,7 +10674,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.Action = v
 			}
-			if in.Action != "" && !re29.MatchString(in.Action) {
+			if in.Action != "" && !re30.MatchString(in.Action) {
 				errs = append(errs, FieldError{Field: "action", Message: "must match ^[a-z_]+\\.([a-z_]+)?$"})
 			}
 			if v, ok := q["resource_type"]; ok {
@@ -9857,7 +10683,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.ResourceType = v
 			}
-			if in.ResourceType != "" && !re30.MatchString(in.ResourceType) {
+			if in.ResourceType != "" && !re31.MatchString(in.ResourceType) {
 				errs = append(errs, FieldError{Field: "resource_type", Message: "must match ^[a-z_]{1,64}$"})
 			}
 			if v, ok := q["resource_id"]; ok {
@@ -9884,7 +10710,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.ActorID = v
 			}
-			if in.ActorID != "" && !re31.MatchString(in.ActorID) {
+			if in.ActorID != "" && !re32.MatchString(in.ActorID) {
 				errs = append(errs, FieldError{Field: "actor_id", Message: "must match ^[A-Za-z0-9_-]{1,64}$"})
 			}
 			if v, ok := q["outcome"]; ok {
@@ -9899,7 +10725,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.RequestID = v
 			}
-			if in.RequestID != "" && !re32.MatchString(in.RequestID) {
+			if in.RequestID != "" && !re33.MatchString(in.RequestID) {
 				errs = append(errs, FieldError{Field: "request_id", Message: "must match ^[0-9a-f]{32}$"})
 			}
 			if v, ok := q["support_action_id"]; ok {
@@ -14018,7 +14844,7 @@ func LlmGatewayRoutes(s LlmGatewayServer) Routes {
 				}
 				in.GroupBy = v
 			}
-			if in.GroupBy != "" && !re33.MatchString(in.GroupBy) {
+			if in.GroupBy != "" && !re34.MatchString(in.GroupBy) {
 				errs = append(errs, FieldError{Field: "group_by", Message: "must match ^(provider|model|caller|key)(,(provider|model|caller|key)){0,3}$"})
 			}
 			if v, ok := q["provider"]; ok {
@@ -14332,6 +15158,153 @@ func (c *Client) DeletePriceVersion(ctx context.Context, in DeletePriceVersionIn
 	q := url.Values{}
 	var out PriceVersion
 	if err := c.do(ctx, "DELETE", "/v1/models/"+url.PathEscape(in.Model)+"/prices/"+url.PathEscape(in.PriceVersion)+"", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ListOrganizations calls GET /v1/organizations. List organizations
+func (c *Client) ListOrganizations(ctx context.Context, in ListOrganizationsInput) (*OrganizationList, error) {
+	q := url.Values{}
+	if in.Limit != 0 {
+		q.Set("limit", strconv.Itoa(in.Limit))
+	}
+	if in.Cursor != "" {
+		q.Set("cursor", string(in.Cursor))
+	}
+	if in.Sort != "" {
+		q.Set("sort", string(in.Sort))
+	}
+	if in.State != "" {
+		q.Set("state", string(in.State))
+	}
+	if in.Name != "" {
+		q.Set("name", string(in.Name))
+	}
+	var out OrganizationList
+	if err := c.do(ctx, "GET", "/v1/organizations", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// CreateOrganization calls POST /v1/organizations. Create an organization with its first administrator key
+func (c *Client) CreateOrganization(ctx context.Context, in CreateOrganizationInput) (*OrganizationCreated, error) {
+	q := url.Values{}
+	var hdr map[string]string
+	if in.IdempotencyKey != "" {
+		hdr = map[string]string{"Idempotency-Key": in.IdempotencyKey}
+	}
+	var out OrganizationCreated
+	if err := c.do(ctx, "POST", "/v1/organizations", q, &in.Body, 201, &out, hdr); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetOrganization calls GET /v1/organizations/{organization}. Read an organization
+func (c *Client) GetOrganization(ctx context.Context, in GetOrganizationInput) (*Organization, error) {
+	q := url.Values{}
+	var out Organization
+	if err := c.do(ctx, "GET", "/v1/organizations/"+url.PathEscape(in.Organization)+"", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// UpdateOrganization calls PATCH /v1/organizations/{organization}. Change the name, the display name, the maximum of tenants or the billing currency of an organization
+func (c *Client) UpdateOrganization(ctx context.Context, in UpdateOrganizationInput) (*Organization, error) {
+	q := url.Values{}
+	var out Organization
+	if err := c.do(ctx, "PATCH", "/v1/organizations/"+url.PathEscape(in.Organization)+"", q, &in.Body, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// CreateOrganizationAdministratorKey calls POST /v1/organizations/{organization}/administrator-keys. Issue a further administrator key for an organization
+func (c *Client) CreateOrganizationAdministratorKey(ctx context.Context, in CreateOrganizationAdministratorKeyInput) (*OrganizationAPIKeyCreated, error) {
+	q := url.Values{}
+	var hdr map[string]string
+	if in.IdempotencyKey != "" {
+		hdr = map[string]string{"Idempotency-Key": in.IdempotencyKey}
+	}
+	var out OrganizationAPIKeyCreated
+	if err := c.do(ctx, "POST", "/v1/organizations/"+url.PathEscape(in.Organization)+"/administrator-keys", q, &in.Body, 201, &out, hdr); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// RequestOrganizationDeletion calls POST /v1/organizations/{organization}/deletion. Request the deletion of an organization
+func (c *Client) RequestOrganizationDeletion(ctx context.Context, in RequestOrganizationDeletionInput) (*Organization, error) {
+	q := url.Values{}
+	var out Organization
+	if err := c.do(ctx, "POST", "/v1/organizations/"+url.PathEscape(in.Organization)+"/deletion", q, &in.Body, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ListOrganizationKeyVersions calls GET /v1/organizations/{organization}/key-versions. List the versions of the key-encryption key of an organization
+func (c *Client) ListOrganizationKeyVersions(ctx context.Context, in ListOrganizationKeyVersionsInput) (*OrganizationKeyVersionList, error) {
+	q := url.Values{}
+	var out OrganizationKeyVersionList
+	if err := c.do(ctx, "GET", "/v1/organizations/"+url.PathEscape(in.Organization)+"/key-versions", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// RotateOrganizationKey calls POST /v1/organizations/{organization}/key-versions. Rotate the key-encryption key of an organization
+func (c *Client) RotateOrganizationKey(ctx context.Context, in RotateOrganizationKeyInput) (*OrganizationKeyVersion, error) {
+	q := url.Values{}
+	var out OrganizationKeyVersion
+	if err := c.do(ctx, "POST", "/v1/organizations/"+url.PathEscape(in.Organization)+"/key-versions", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ReactivateOrganization calls POST /v1/organizations/{organization}/reactivate. Reactivate a suspended organization
+func (c *Client) ReactivateOrganization(ctx context.Context, in ReactivateOrganizationInput) (*Organization, error) {
+	q := url.Values{}
+	var out Organization
+	if err := c.do(ctx, "POST", "/v1/organizations/"+url.PathEscape(in.Organization)+"/reactivate", q, &in.Body, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// SuspendOrganization calls POST /v1/organizations/{organization}/suspend. Suspend an organization
+func (c *Client) SuspendOrganization(ctx context.Context, in SuspendOrganizationInput) (*Organization, error) {
+	q := url.Values{}
+	var out Organization
+	if err := c.do(ctx, "POST", "/v1/organizations/"+url.PathEscape(in.Organization)+"/suspend", q, &in.Body, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// CreateOrganizationTenant calls POST /v1/organizations/{organization}/tenants. Create a tenant of the organization with its first administrator
+func (c *Client) CreateOrganizationTenant(ctx context.Context, in CreateOrganizationTenantInput) (*OrganizationTenantCreated, error) {
+	q := url.Values{}
+	var hdr map[string]string
+	if in.IdempotencyKey != "" {
+		hdr = map[string]string{"Idempotency-Key": in.IdempotencyKey}
+	}
+	var out OrganizationTenantCreated
+	if err := c.do(ctx, "POST", "/v1/organizations/"+url.PathEscape(in.Organization)+"/tenants", q, &in.Body, 201, &out, hdr); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// UpdateOrganizationTenant calls PATCH /v1/organizations/{organization}/tenants/{tenant}. Change the name, the display name, the time zone or the external reference of a tenant of the organization
+func (c *Client) UpdateOrganizationTenant(ctx context.Context, in UpdateOrganizationTenantInput) (*OrganizationTenant, error) {
+	q := url.Values{}
+	var out OrganizationTenant
+	if err := c.do(ctx, "PATCH", "/v1/organizations/"+url.PathEscape(in.Organization)+"/tenants/"+url.PathEscape(in.Tenant)+"", q, &in.Body, 200, &out, nil); err != nil {
 		return nil, err
 	}
 	return &out, nil
@@ -14985,35 +15958,11 @@ func (c *Client) ListTenants(ctx context.Context, in ListTenantsInput) (*TenantL
 	return &out, nil
 }
 
-// CreateTenant calls POST /v1/tenants. Create a tenant with its first administrator
-func (c *Client) CreateTenant(ctx context.Context, in CreateTenantInput) (*TenantCreated, error) {
-	q := url.Values{}
-	var hdr map[string]string
-	if in.IdempotencyKey != "" {
-		hdr = map[string]string{"Idempotency-Key": in.IdempotencyKey}
-	}
-	var out TenantCreated
-	if err := c.do(ctx, "POST", "/v1/tenants", q, &in.Body, 201, &out, hdr); err != nil {
-		return nil, err
-	}
-	return &out, nil
-}
-
 // GetTenant calls GET /v1/tenants/{tenant}. Read a tenant
 func (c *Client) GetTenant(ctx context.Context, in GetTenantInput) (*Tenant, error) {
 	q := url.Values{}
 	var out Tenant
 	if err := c.do(ctx, "GET", "/v1/tenants/"+url.PathEscape(in.Tenant)+"", q, nil, 200, &out, nil); err != nil {
-		return nil, err
-	}
-	return &out, nil
-}
-
-// UpdateTenant calls PATCH /v1/tenants/{tenant}. Change the name, the display name or the time zone of a tenant
-func (c *Client) UpdateTenant(ctx context.Context, in UpdateTenantInput) (*Tenant, error) {
-	q := url.Values{}
-	var out Tenant
-	if err := c.do(ctx, "PATCH", "/v1/tenants/"+url.PathEscape(in.Tenant)+"", q, &in.Body, 200, &out, nil); err != nil {
 		return nil, err
 	}
 	return &out, nil

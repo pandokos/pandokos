@@ -324,6 +324,13 @@ func (d *Database) PlatformAuditRows(tb testing.TB) []AuditRow {
 		'', to_jsonb(e)::text FROM pandokos.platform_audit_event e ORDER BY id`)
 }
 
+// OrganizationAuditRows returns the rows of an organization's audit log, oldest first.
+func (d *Database) OrganizationAuditRows(tb testing.TB, organizationID string) []AuditRow {
+	tb.Helper()
+	return d.auditRows(tb, `SELECT action, outcome, actor_type, actor_id, actor_name, key_id, resource_type, resource_id, reason, request_id, detail::text,
+		'', to_jsonb(e)::text FROM pandokos.organization_audit_event e WHERE organization_id = $1::uuid ORDER BY id`, organizationID)
+}
+
 // AllAuditText returns every audit row of every log as JSON text, for the searches of the canary
 // tests.
 func (d *Database) AllAuditText(tb testing.TB) string {
@@ -331,7 +338,7 @@ func (d *Database) AllAuditText(tb testing.TB) string {
 	ctx, cancel := ctx30()
 	defer cancel()
 	var out []string
-	for _, q := range []string{"SELECT to_jsonb(e)::text FROM pandokos.audit_event e", "SELECT to_jsonb(e)::text FROM pandokos.platform_audit_event e"} {
+	for _, q := range []string{"SELECT to_jsonb(e)::text FROM pandokos.audit_event e", "SELECT to_jsonb(e)::text FROM pandokos.platform_audit_event e", "SELECT to_jsonb(e)::text FROM pandokos.organization_audit_event e"} {
 		rows, err := d.Super(tb).Query(ctx, q)
 		if err != nil {
 			tb.Fatal(err)

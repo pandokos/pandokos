@@ -110,7 +110,8 @@ func tenantsByName(st *State) map[string]adminapi.Tenant {
 	return tenantByName
 }
 
-// planTenants plans the external reference of existing tenants: apply never creates a tenant.
+// planTenants plans the external reference of existing tenants: apply never creates a tenant, and the platform no
+// longer changes one.
 func planTenants(p *Planner, st *State, v any) error {
 	tenantByName := tenantsByName(st)
 	docTenants := slices.Clone(v.([]PlatformTenant))
@@ -122,10 +123,10 @@ func planTenants(p *Planner, st *State, v any) error {
 		case !ok:
 			p.Conflict(res, "the tenant does not exist; apply never creates a tenant")
 		case d.ExternalReference != "" && d.ExternalReference != cur.ExternalReference:
-			id, ref := cur.ID, d.ExternalReference
-			p.Update(res, "external_reference", func(ctx context.Context, c *adminapi.Client) error {
-				_, err := c.UpdateTenant(ctx, adminapi.UpdateTenantInput{Tenant: id, Body: adminapi.TenantUpdate{ExternalReference: adminapi.Some(ref)}})
-				return err
+			// The platform changes no tenant (sprint 13.1): the plan keeps its shape, and applying it says that the
+			// organization does the change (part C6 of the sprint moves this section there).
+			p.Update(res, "external_reference", func(context.Context, *adminapi.Client) error {
+				return errors.New("the platform does not change a tenant; its organization declares the external reference")
 			})
 		}
 	}

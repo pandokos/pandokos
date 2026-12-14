@@ -30,6 +30,18 @@ tags:
     description: Members of a tenant
   - name: tenants
     x-pandokos-owner: kernel
+  - name: organizations
+    x-pandokos-owner: kernel
+    description: Organizations that the platform manages
+  - name: organization-tenants
+    x-pandokos-owner: kernel
+    description: The tenants of an organization, which it creates and administers
+  - name: organization-keys
+    x-pandokos-owner: kernel
+    description: The keys of an organization
+  - name: organization-audit
+    x-pandokos-owner: kernel
+    description: The audit log of an organization, its chain and exports
   - name: service-accounts
     x-pandokos-owner: kernel
   - name: virtual-keys
@@ -118,33 +130,6 @@ paths:
         "403": {$ref: '#/components/responses/Forbidden'}
         "500": {$ref: '#/components/responses/Internal'}
         "503": {$ref: '#/components/responses/Unavailable'}
-    post:
-      operationId: createTenant
-      tags: [tenants]
-      summary: Create a tenant with its first administrator
-      description: >-
-        Creates the tenant, a service account with the role tenant-admin and one virtual key for
-        it, and activates the tenant, in one transaction. The key is returned once. A cell pinned to one
-        tenant (tenancy.pinned_tenant) creates none: 409 with the code cell_pinned.
-      x-pandokos-permission: organization_tenant:write
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/TenantCreate'}
-      parameters:
-        - {$ref: '#/components/parameters/IdempotencyKey'}
-      responses:
-        "201": {$ref: '#/components/responses/TenantCreated'}
-        "400": {$ref: '#/components/responses/InvalidRequest'}
-        "401": {$ref: '#/components/responses/Unauthenticated'}
-        "403": {$ref: '#/components/responses/Forbidden'}
-        "409": {$ref: '#/components/responses/Conflict'}
-        "413": {$ref: '#/components/responses/RequestTooLarge'}
-        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
-        "422": {$ref: '#/components/responses/IdempotencyKeyReused'}
-        "500": {$ref: '#/components/responses/Internal'}
-        "503": {$ref: '#/components/responses/Unavailable'}
   /v1/tenants/{tenant}:
     parameters:
       - {$ref: '#/components/parameters/Tenant'}
@@ -158,27 +143,6 @@ paths:
         "401": {$ref: '#/components/responses/Unauthenticated'}
         "403": {$ref: '#/components/responses/Forbidden'}
         "404": {$ref: '#/components/responses/NotFound'}
-        "500": {$ref: '#/components/responses/Internal'}
-        "503": {$ref: '#/components/responses/Unavailable'}
-    patch:
-      operationId: updateTenant
-      tags: [tenants]
-      summary: Change the name, the display name or the time zone of a tenant
-      x-pandokos-permission: organization_tenant:write
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/TenantUpdate'}
-      responses:
-        "200": {$ref: '#/components/responses/Tenant'}
-        "400": {$ref: '#/components/responses/InvalidRequest'}
-        "401": {$ref: '#/components/responses/Unauthenticated'}
-        "403": {$ref: '#/components/responses/Forbidden'}
-        "404": {$ref: '#/components/responses/NotFound'}
-        "409": {$ref: '#/components/responses/Conflict'}
-        "413": {$ref: '#/components/responses/RequestTooLarge'}
-        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
         "500": {$ref: '#/components/responses/Internal'}
         "503": {$ref: '#/components/responses/Unavailable'}
   /v1/tenants/{tenant}/suspend:
@@ -367,6 +331,306 @@ paths:
         "409": {$ref: '#/components/responses/Conflict'}
         "401": {$ref: '#/components/responses/Unauthenticated'}
         "403": {$ref: '#/components/responses/Forbidden'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations:
+    get:
+      operationId: listOrganizations
+      tags: [organizations]
+      summary: List organizations
+      x-pandokos-permission: platform_organization:read
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/NamedSort'}
+        - name: state
+          in: query
+          description: Only organizations in this state.
+          schema: {$ref: '#/components/schemas/OrganizationState'}
+        - name: name
+          in: query
+          description: Only the organization with exactly this name.
+          schema: {$ref: '#/components/schemas/Name'}
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationList'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    post:
+      operationId: createOrganization
+      tags: [organizations]
+      summary: Create an organization with its first administrator key
+      description: >-
+        Creates the organization, one key with the role organization-admin and, when the upgrade to
+        organizations is complete, the first version of the organization's key-encryption key, in one
+        transaction. The key is returned once. A cell pinned to one tenant creates no organization: 409
+        with the code cell_pinned.
+      x-pandokos-permission: organization:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OrganizationCreate'}
+      parameters:
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      responses:
+        "201": {$ref: '#/components/responses/OrganizationCreated'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "422": {$ref: '#/components/responses/IdempotencyKeyReused'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+    get:
+      operationId: getOrganization
+      tags: [organizations]
+      summary: Read an organization
+      x-pandokos-permission: platform_organization:read
+      responses:
+        "200": {$ref: '#/components/responses/Organization'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    patch:
+      operationId: updateOrganization
+      tags: [organizations]
+      summary: Change the name, the display name, the maximum of tenants or the billing currency of an organization
+      description: >-
+        A maximum below the number of tenants is accepted: the organization creates no tenant until it has
+        room again.
+      x-pandokos-permission: organization:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OrganizationUpdate'}
+      responses:
+        "200": {$ref: '#/components/responses/Organization'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/suspend:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+    post:
+      operationId: suspendOrganization
+      tags: [organizations]
+      summary: Suspend an organization
+      description: >-
+        Suspends every active tenant of the organization as a suspension of the platform, and leaves the
+        organization's principals able to read and to change nothing. Suspending a suspended organization
+        succeeds and changes nothing.
+      x-pandokos-permission: organization:suspend
+      x-pandokos-reason: required
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RequiredReason'}
+      responses:
+        "200": {$ref: '#/components/responses/Organization'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/reactivate:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+    post:
+      operationId: reactivateOrganization
+      tags: [organizations]
+      summary: Reactivate a suspended organization
+      description: >-
+        Restores the tenants that the suspension of the organization suspended, and no other. Reactivating
+        an active organization succeeds and changes nothing.
+      x-pandokos-permission: organization:suspend
+      x-pandokos-reason: required
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RequiredReason'}
+      responses:
+        "200": {$ref: '#/components/responses/Organization'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/deletion:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+    post:
+      operationId: requestOrganizationDeletion
+      tags: [organizations]
+      summary: Request the deletion of an organization
+      description: >-
+        Accepted only when every tenant of the organization is being deleted or is deleted: otherwise 409
+        organization_has_tenants. confirm_name must be the organization's name. The organization is then
+        deleting; the worker completes the deletion when the last tenant is deleted, destroys the
+        organization's keys and keeps its name free for reuse.
+      x-pandokos-permission: organization:delete
+      x-pandokos-reason: required
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OrganizationDeletionRequest'}
+      responses:
+        "200": {$ref: '#/components/responses/Organization'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/administrator-keys:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+    post:
+      operationId: createOrganizationAdministratorKey
+      tags: [organizations]
+      summary: Issue a further administrator key for an organization
+      description: >-
+        The key has the role organization-admin. It is returned once and is stored only as a hash. It is the
+        way into an organization whose administrator keys are lost, and into an adopted organization.
+      x-pandokos-permission: organization:write
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OrganizationAdministrator'}
+      parameters:
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      responses:
+        "201": {$ref: '#/components/responses/OrganizationAPIKeyCreated'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "422": {$ref: '#/components/responses/IdempotencyKeyReused'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/key-versions:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+    get:
+      operationId: listOrganizationKeyVersions
+      tags: [vault]
+      summary: List the versions of the key-encryption key of an organization
+      description: >-
+        Every version of the organization's key, oldest first, with the installation key version that wraps
+        it and the number of data keys it wraps. The key itself is never returned.
+      x-pandokos-permission: kek:read
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationKeyVersionList'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    post:
+      operationId: rotateOrganizationKey
+      tags: [vault]
+      summary: Rotate the key-encryption key of an organization
+      description: >-
+        Makes a new version active and the previous one retiring; the worker moves the organization's data
+        keys to the new version and retires the old one. 409 upgrade_pending before the upgrade to
+        organizations is complete.
+      x-pandokos-permission: kek:rotate
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationKeyVersion'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/tenants:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+    post:
+      operationId: createOrganizationTenant
+      tags: [organization-tenants]
+      summary: Create a tenant of the organization with its first administrator
+      description: >-
+        Creates the tenant, a service account with the role owner and one virtual key for it, and activates
+        the tenant, in one transaction. The key is returned once. 409 tenant_limit_reached when the
+        organization has its maximum number of tenants.
+      x-pandokos-permission: organization_tenant:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OrganizationTenantCreate'}
+      parameters:
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      responses:
+        "201": {$ref: '#/components/responses/OrganizationTenantCreated'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "422": {$ref: '#/components/responses/IdempotencyKeyReused'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/tenants/{tenant}:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+      - {$ref: '#/components/parameters/Tenant'}
+    patch:
+      operationId: updateOrganizationTenant
+      tags: [organization-tenants]
+      summary: Change the name, the display name, the time zone or the external reference of a tenant of the organization
+      x-pandokos-permission: organization_tenant:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OrganizationTenantUpdate'}
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationTenant'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
         "500": {$ref: '#/components/responses/Internal'}
         "503": {$ref: '#/components/responses/Unavailable'}
   /v1/kek-versions:
@@ -3816,6 +4080,18 @@ components:
       required: true
       description: Tenant ID.
       schema: {$ref: '#/components/schemas/ID'}
+    Organization:
+      name: organization
+      in: path
+      required: true
+      description: Organization ID or name.
+      schema: {$ref: '#/components/schemas/Name'}
+    OrganizationKey:
+      name: key
+      in: path
+      required: true
+      description: Key ID of an organization key (the public part of the key).
+      schema: {$ref: '#/components/schemas/OrganizationKeyID'}
     ServiceAccount:
       name: service_account
       in: path
@@ -4015,11 +4291,46 @@ components:
       content:
         application/json:
           schema: {$ref: '#/components/schemas/KEKVersionList'}
-    TenantCreated:
+    OrganizationTenant:
+      description: The tenant.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/OrganizationTenant'}
+    OrganizationTenantCreated:
       description: The tenant, its first service account and that account's key.
       content:
         application/json:
-          schema: {$ref: '#/components/schemas/TenantCreated'}
+          schema: {$ref: '#/components/schemas/OrganizationTenantCreated'}
+    Organization:
+      description: The organization.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Organization'}
+    OrganizationList:
+      description: One page of organizations.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/OrganizationList'}
+    OrganizationCreated:
+      description: The organization and, this once, the secret of its first administrator key.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/OrganizationCreated'}
+    OrganizationAPIKeyCreated:
+      description: The new key and, this once, its secret.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/OrganizationAPIKeyCreated'}
+    OrganizationKeyVersion:
+      description: The version of the key-encryption key of the organization.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/OrganizationKeyVersion'}
+    OrganizationKeyVersionList:
+      description: The versions of the key-encryption key of the organization.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/OrganizationKeyVersionList'}
     TenantList:
       description: One page of tenants.
       content:
@@ -5719,7 +6030,172 @@ components:
         active_currency_in_force: {type: string}
         active_currency_effective_from: {type: string, format: date-time}
         external_reference: {$ref: '#/components/schemas/ExternalReference'}
-    TenantCreate:
+        organization_id:
+          description: The organization of the tenant. Absent until the tenant is adopted by one.
+          $ref: '#/components/schemas/ID'
+    OrganizationState:
+      type: string
+      enum: [active, suspended, deleting, deleted]
+    OrganizationKeyID:
+      type: string
+      description: The public part of an organization key, as it appears after pdk_.
+      pattern: '^o[a-z2-7]{16}$'
+    Organization:
+      type: object
+      additionalProperties: false
+      required: [id, name, display_name, state, max_tenants, billing_currency, tenants, created_at, updated_at, state_changed_at]
+      properties:
+        id: {$ref: '#/components/schemas/ID'}
+        name: {$ref: '#/components/schemas/Name'}
+        display_name: {type: string}
+        state: {$ref: '#/components/schemas/OrganizationState'}
+        max_tenants: {type: integer}
+        billing_currency: {$ref: '#/components/schemas/CurrencyOrDefault'}
+        tenants: {type: integer, description: The number of its tenants that are not deleted.}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        state_changed_at: {type: string, format: date-time}
+    OrganizationList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/Organization'}
+        next_cursor: {type: string, description: Absent on the last page.}
+    OrganizationAdministrator:
+      type: object
+      additionalProperties: false
+      properties:
+        description: {type: string, maxLength: 200}
+        expires_at: {type: string, format: date-time, description: Expiry of the key. Absent means that it does not expire.}
+    OrganizationCreate:
+      type: object
+      additionalProperties: false
+      required: [name, max_tenants]
+      properties:
+        name: {$ref: '#/components/schemas/Name'}
+        display_name: {type: string, maxLength: 200}
+        max_tenants: {type: integer, minimum: 0, maximum: 100000}
+        billing_currency: {$ref: '#/components/schemas/CurrencyOrDefault'}
+        administrator: {$ref: '#/components/schemas/OrganizationAdministrator'}
+    OrganizationCreated:
+      type: object
+      additionalProperties: false
+      required: [organization]
+      properties:
+        organization: {$ref: '#/components/schemas/Organization'}
+        administrator_key: {$ref: '#/components/schemas/OrganizationAdministratorKey', description: Absent on an idempotent replay.}
+    OrganizationAdministratorKey:
+      type: object
+      additionalProperties: false
+      required: [id, key_id]
+      properties:
+        id: {$ref: '#/components/schemas/ID'}
+        key_id: {$ref: '#/components/schemas/OrganizationKeyID'}
+        key: {type: string, description: 'The complete key (pdk_o…). It is returned by the first response only.'}
+    OrganizationUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        name: {$ref: '#/components/schemas/Name'}
+        display_name: {type: string, maxLength: 200}
+        max_tenants: {type: integer, minimum: 0, maximum: 100000}
+        billing_currency: {$ref: '#/components/schemas/CurrencyOrDefault'}
+    OrganizationDeletionRequest:
+      type: object
+      additionalProperties: false
+      required: [reason, confirm_name]
+      properties:
+        reason: {type: string, minLength: 1, maxLength: 500, description: Recorded in the audit logs.}
+        confirm_name: {$ref: '#/components/schemas/Name', description: The name of the organization, as a confirmation.}
+    OrganizationKeyVersion:
+      type: object
+      additionalProperties: false
+      required: [version, state, installation_version, data_keys, created_at]
+      properties:
+        version: {type: integer}
+        state: {$ref: '#/components/schemas/KEKVersionState'}
+        installation_version: {type: string, description: The version of the installation's key that wraps this one. Empty once retired.}
+        data_keys: {type: integer, description: The data keys wrapped under this version.}
+        created_at: {type: string, format: date-time}
+        retired_at: {type: string, format: date-time}
+    OrganizationKeyVersionList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/OrganizationKeyVersion'}
+    OrganizationAPIKey:
+      type: object
+      additionalProperties: false
+      required: [id, key_id, description, roles, created_at]
+      properties:
+        id: {$ref: '#/components/schemas/ID'}
+        key_id: {$ref: '#/components/schemas/OrganizationKeyID'}
+        description: {type: string}
+        roles:
+          type: array
+          items: {type: string}
+        expires_at: {type: string, format: date-time}
+        revoked_at: {type: string, format: date-time}
+        created_at: {type: string, format: date-time}
+    OrganizationAPIKeyCreate:
+      type: object
+      additionalProperties: false
+      required: [roles]
+      properties:
+        description: {type: string, maxLength: 200}
+        roles:
+          type: array
+          minItems: 1
+          items: {$ref: '#/components/schemas/RoleName'}
+        expires_at: {type: string, format: date-time}
+    OrganizationAPIKeyCreated:
+      type: object
+      additionalProperties: false
+      required: [id, key_id, description, roles, created_at]
+      properties:
+        id: {$ref: '#/components/schemas/ID'}
+        key_id: {$ref: '#/components/schemas/OrganizationKeyID'}
+        description: {type: string}
+        roles:
+          type: array
+          items: {type: string}
+        expires_at: {type: string, format: date-time}
+        revoked_at: {type: string, format: date-time}
+        created_at: {type: string, format: date-time}
+        key: {type: string, description: 'The complete key (pdk_o…). It is returned by the first response only; absent on an idempotent replay.'}
+    OrganizationTenantDeletion:
+      type: object
+      additionalProperties: false
+      required: [state, execute_after]
+      properties:
+        state: {$ref: '#/components/schemas/TenantDeletionState'}
+        execute_after: {type: string, format: date-time}
+    OrganizationTenantSuspendedBy:
+      type: string
+      enum: [organization, platform]
+    OrganizationTenant:
+      type: object
+      additionalProperties: false
+      required: [id, name, display_name, state, external_reference, time_zone, created_at, updated_at, state_changed_at]
+      properties:
+        id: {$ref: '#/components/schemas/ID'}
+        name: {$ref: '#/components/schemas/Name'}
+        display_name: {type: string}
+        state: {$ref: '#/components/schemas/TenantState'}
+        external_reference: {$ref: '#/components/schemas/ExternalReference'}
+        time_zone: {$ref: '#/components/schemas/TimeZoneName'}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        state_changed_at: {type: string, format: date-time}
+        suspended_by: {$ref: '#/components/schemas/OrganizationTenantSuspendedBy', description: Who suspended the tenant. Absent while it is not suspended.}
+        deletion: {$ref: '#/components/schemas/OrganizationTenantDeletion', description: Present while a deletion is requested.}
+    OrganizationTenantCreate:
       type: object
       additionalProperties: false
       required: [name]
@@ -5727,23 +6203,8 @@ components:
         name: {$ref: '#/components/schemas/Name'}
         display_name: {type: string, maxLength: 200}
         time_zone: {$ref: '#/components/schemas/TimeZoneName'}
-        admin_service_account_name:
-          description: Name of the first service account. Default admin.
-          $ref: '#/components/schemas/Name'
-        admin_key_expires_at:
-          type: string
-          format: date-time
-          description: Expiry of the first key. Absent means that it does not expire.
         external_reference: {$ref: '#/components/schemas/ExternalReference'}
-    TenantCreated:
-      type: object
-      additionalProperties: false
-      required: [tenant, admin_service_account]
-      properties:
-        tenant: {$ref: '#/components/schemas/Tenant'}
-        admin_service_account: {$ref: '#/components/schemas/ServiceAccount'}
-        admin_key: {$ref: '#/components/schemas/VirtualKeyCreated', description: Absent on an idempotent replay.}
-    TenantUpdate:
+    OrganizationTenantUpdate:
       type: object
       additionalProperties: false
       properties:
@@ -5751,6 +6212,14 @@ components:
         display_name: {type: string, maxLength: 200}
         time_zone: {$ref: '#/components/schemas/TimeZoneName'}
         external_reference: {$ref: '#/components/schemas/ExternalReference'}
+    OrganizationTenantCreated:
+      type: object
+      additionalProperties: false
+      required: [tenant, admin_service_account]
+      properties:
+        tenant: {$ref: '#/components/schemas/OrganizationTenant'}
+        admin_service_account: {$ref: '#/components/schemas/ServiceAccount'}
+        admin_key: {$ref: '#/components/schemas/VirtualKeyCreated', description: Absent on an idempotent replay.}
     TenantList:
       type: object
       additionalProperties: false

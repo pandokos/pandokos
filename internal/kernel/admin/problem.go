@@ -73,6 +73,10 @@ var (
 	errForbidden         = errors.New("admin: forbidden")
 	errTenantState       = errors.New("admin: tenant not active")
 	errOrganizationState = errors.New("admin: organization not active")
+	// errOrganizationDeleting is a deletion of a tenant that cannot be cancelled: its organization is being deleted.
+	errOrganizationDeleting = errors.New("admin: the organization is being deleted")
+	// errUpgradePending is an operation that needs the upgrade to organizations to be complete (D-4).
+	errUpgradePending = errors.New("admin: the upgrade to organizations is not complete")
 
 	// The errors of sprint 4.3.
 	errEscalation      = errors.New("admin: escalation refused")

@@ -27,6 +27,8 @@ Commands:
   tenant delete TENANT --reason R --confirm-name NAME
   tenant deletion get|cancel|list|audit-head|audit-export|verify
   kek-version list
+  kek list|rotate --organization ORG
+  organization list|get|create|update|suspend|reactivate|delete|administrator-key
   service-account list|create|get|update|disable|enable
   key list|create|get|revoke
   platform-key list|create|get|revoke

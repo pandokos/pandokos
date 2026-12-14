@@ -2,15 +2,12 @@ package admin
 
 import (
 	"context"
-	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/audit"
-	"github.com/pandokos/pandokos/internal/kernel/authn"
-	"github.com/pandokos/pandokos/internal/kernel/authz"
+	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/store/queries"
-	"github.com/pandokos/pandokos/internal/kernel/tenant"
 )
 
 // ListTenants lists tenants.
@@ -44,7 +41,35 @@ func (s *server) ListTenants(ctx context.Context, in adminapi.ListTenantsInput) 
 		}
 		out.Items = append(out.Items, s.tenantOut(r))
 	}
+	if err := s.db.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
+		return s.addOrganizations(ctx, queries.New(tx), out.Items)
+	}); err != nil {
+		return nil, err
+	}
 	return out, nil
+}
+
+// addOrganizations sets the organization of each tenant that has one.
+func (s *server) addOrganizations(ctx context.Context, q *queries.Queries, tenants []adminapi.Tenant) error {
+	if len(tenants) == 0 {
+		return nil
+	}
+	ids := make([]string, len(tenants))
+	for i, t := range tenants {
+		ids[i] = t.ID
+	}
+	links, err := q.OrganizationsOfTenants(ctx, ids)
+	if err != nil {
+		return err
+	}
+	byTenant := make(map[string]string, len(links))
+	for _, l := range links {
+		byTenant[l.TenantID] = l.OrganizationID
+	}
+	for i := range tenants {
+		tenants[i].OrganizationID = byTenant[tenants[i].ID]
+	}
+	return nil
 }
 
 // AfterID returns a UUID the statement can cast when there is no cursor: the value is not used.
@@ -57,11 +82,21 @@ func AfterID(after bool, id string) string {
 
 // GetTenant reads a tenant.
 func (s *server) GetTenant(ctx context.Context, in adminapi.GetTenantInput) (*adminapi.Tenant, error) {
-	var row queries.PandokosTenant
+	var t adminapi.Tenant
 	err := s.db.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
+		var row queries.PandokosTenant
 		var err error
 		row, err = queries.New(tx).GetTenant(ctx, in.Tenant)
-		return err
+		if err != nil {
+			return err
+		}
+		t = s.tenantOut(row)
+		one := []adminapi.Tenant{t}
+		if err := s.addOrganizations(ctx, queries.New(tx), one); err != nil {
+			return err
+		}
+		t = one[0]
+		return nil
 	})
 	if IsNoRowsErr(err) {
 		return nil, ErrNotFound
@@ -69,198 +104,36 @@ func (s *server) GetTenant(ctx context.Context, in adminapi.GetTenantInput) (*ad
 	if err != nil {
 		return nil, err
 	}
-	t := s.tenantOut(row)
 	return &t, nil
 }
 
-// CreateTenant creates a tenant with its first administrator, in one transaction.
-func (s *server) CreateTenant(ctx context.Context, in adminapi.CreateTenantInput) (*adminapi.TenantCreated, error) {
-	p := PrincipalOf(ctx)
-	st := stateOf(ctx)
-	b := in.Body
-	if b.AdminKeyExpiresAt != nil && !b.AdminKeyExpiresAt.After(s.now()) {
-		return nil, Invalid("admin_key_expires_at", "must be in the future")
+// tenantWithOrganization is the API form of a tenant row, with its organization.
+func (s *server) tenantWithOrganization(ctx context.Context, q *queries.Queries, r queries.PandokosTenant) (adminapi.Tenant, error) {
+	one := []adminapi.Tenant{s.tenantOut(r)}
+	if err := s.addOrganizations(ctx, q, one); err != nil {
+		return adminapi.Tenant{}, err
 	}
-	if err := s.CheckZone(b.TimeZone); err != nil {
-		return nil, err
-	}
-	saName := b.AdminServiceAccountName
-	if saName == "" {
-		saName = "admin"
-	}
-	var out adminapi.TenantCreated
-	for attempt := 0; ; attempt++ {
-		key, keyID, hash, err := authn.Generate(authn.KindTenant)
-		if err != nil {
-			return nil, err
-		}
-		err = s.db.Provision(ctx, func(ctx context.Context, tx store.Tx, bind func(context.Context, tenant.ID) error) error {
-			q := queries.New(tx)
-			t, err := q.CreateTenant(ctx, queries.CreateTenantParams{Name: b.Name, DisplayName: b.DisplayName, TimeZone: b.TimeZone, ExternalReference: b.ExternalReference})
-			if err != nil {
-				return err
-			}
-			tid, err := tenant.ParseID(t.ID)
-			if err != nil {
-				return err
-			}
-			if err := bind(ctx, tid); err != nil {
-				return err
-			}
-			created, kekVersion, err := s.sealer.EnsureDataKey(ctx, tx, tid)
-			if err != nil {
-				return err
-			}
-			sa, err := q.CreateServiceAccount(ctx, queries.CreateServiceAccountParams{TenantID: t.ID, Name: saName})
-			if err != nil {
-				return err
-			}
-			if err := q.CreateRoleAssignment(ctx, queries.CreateRoleAssignmentParams{TenantID: t.ID, ServiceAccountID: sa.ID, Role: authz.RoleOwner}); err != nil {
-				return err
-			}
-			var exp *time.Time
-			if b.AdminKeyExpiresAt != nil {
-				u := b.AdminKeyExpiresAt.UTC()
-				exp = &u
-			}
-			vk, err := q.CreateVirtualKey(ctx, queries.CreateVirtualKeyParams{
-				TenantID: t.ID, ServiceAccountID: sa.ID, KeyID: keyID, SecretHash: hash[:], ExpiresAt: exp, CredentialID: nil, Models: nil, ModelsRestricted: false,
-			})
-			if err != nil {
-				return err
-			}
-			actor := audit.ActorOf(p)
-			if err := audit.RecordTenant(ctx, tx, tid, audit.Event{Actor: actor, Action: "service_account.create", ResourceType: "service_account", ResourceID: sa.ID,
-				Outcome: "success", RequestID: st.id, Detail: map[string]any{"name": saName, "roles": []string{authz.RoleOwner}}}); err != nil {
-				return err
-			}
-			vkDetail := map[string]any{"service_account_id": sa.ID}
-			if exp != nil {
-				vkDetail["expires_at"] = FmtTime(exp)
-			}
-			if err := audit.RecordTenant(ctx, tx, tid, audit.Event{Actor: actor, Action: "virtual_key.create", ResourceType: "virtual_key", ResourceID: keyID,
-				Outcome: "success", RequestID: st.id, Detail: vkDetail}); err != nil {
-				return err
-			}
-			if created {
-				if err := audit.RecordTenant(ctx, tx, tid, audit.Event{Actor: actor, Action: "data_key.create", ResourceType: "data_key", ResourceID: "1",
-					Outcome: "success", RequestID: st.id, Detail: map[string]any{"version": 1, "kek_version": kekVersion}}); err != nil {
-					return err
-				}
-			}
-			active, err := q.SetTenantState(ctx, queries.SetTenantStateParams{ID: t.ID, State: "active"})
-			if err != nil {
-				return err
-			}
-			createDetail := map[string]any{"name": b.Name, "display_name": b.DisplayName, "time_zone": b.TimeZone,
-				"admin_service_account_id": sa.ID, "admin_key_id": keyID}
-			if b.ExternalReference != "" {
-				createDetail["external_reference"] = b.ExternalReference
-			}
-			if err := audit.RecordPlatform(ctx, tx, audit.Event{Actor: actor, Action: "tenant.create", ResourceType: "tenant", ResourceID: t.ID,
-				Outcome: "success", RequestID: st.id, Detail: createDetail}); err != nil {
-				return err
-			}
-			saOut := saRow{sa.ID, sa.TenantID, sa.Name, sa.Description, sa.State, sa.ValidFrom, sa.ValidUntil, sa.CreatedAt, sa.UpdatedAt, []string{authz.RoleOwner}}
-			out = adminapi.TenantCreated{
-				Tenant:              s.tenantOut(active),
-				AdminServiceAccount: saOut.out(),
-				AdminKey: &adminapi.VirtualKeyCreated{
-					Key:    vkRow{vk.KeyID, vk.TenantID, vk.ServiceAccountID, vk.Description, vk.Scopes, vk.Scoped, vk.ExpiresAt, vk.RevokedAt, vk.CreatedAt, vk.State, vk.CredentialID, vk.Models, vk.ModelsRestricted}.out(),
-					Secret: revealOnce(key),
-				},
-			}
-			return nil
-		})
-		if kind, name, ok := store.ConstraintViolation(err); ok && kind == "unique" {
-			if name == "virtual_key_key_id_key" && attempt == 0 {
-				continue
-			}
-			if name == "tenant_name_key" {
-				return nil, ErrConflict
-			}
-		}
-		if err != nil {
-			return nil, err
-		}
-		return &out, nil
-	}
+	return one[0], nil
 }
 
-// UpdateTenant changes the name, the display name and the time zone of a tenant.
-func (s *server) UpdateTenant(ctx context.Context, in adminapi.UpdateTenantInput) (*adminapi.Tenant, error) {
-	p := PrincipalOf(ctx)
-	st := stateOf(ctx)
-	if !in.Body.Name.Set && !in.Body.DisplayName.Set && !in.Body.TimeZone.Set && !in.Body.ExternalReference.Set {
-		return nil, Invalid("body", "must change the name, the display name, the time zone or the external reference")
+// recordTenantControl writes what the platform did to a tenant in the platform log and, when the tenant has an
+// organization, in the log of the organization (sprint 13.1, section 5.7). tx is in platform scope.
+func (s *server) recordTenantControl(ctx context.Context, tx store.Tx, q *queries.Queries, tenantID string, e audit.Event) error {
+	if err := audit.RecordPlatform(ctx, tx, e); err != nil {
+		return err
 	}
-	if in.Body.TimeZone.Set {
-		if err := s.CheckZone(in.Body.TimeZone.Value); err != nil {
-			return nil, err
-		}
-	}
-	var out adminapi.Tenant
-	err := s.db.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
-		q := queries.New(tx)
-		cur, err := q.GetTenantForUpdate(ctx, in.Tenant)
-		if IsNoRowsErr(err) {
-			return ErrNotFound
-		}
-		if err != nil {
-			return err
-		}
-		if cur.State == "deleted" {
-			return ErrInvalidState
-		}
-		detail := map[string]any{}
-		par := queries.UpdateTenantParams{ID: cur.ID}
-		if in.Body.Name.Set && in.Body.Name.Value != cur.Name {
-			par.SetName, par.Name = true, in.Body.Name.Value
-			detail["name"] = Change(cur.Name, in.Body.Name.Value)
-		}
-		if in.Body.DisplayName.Set && in.Body.DisplayName.Value != cur.DisplayName {
-			par.SetDisplayName, par.DisplayName = true, in.Body.DisplayName.Value
-			detail["display_name"] = Change(cur.DisplayName, in.Body.DisplayName.Value)
-		}
-		if in.Body.ExternalReference.Set && in.Body.ExternalReference.Value != cur.ExternalReference {
-			v := in.Body.ExternalReference.Value
-			par.ExternalReference = &v
-			detail["external_reference"] = Change(cur.ExternalReference, v)
-		}
-		upd := cur
-		if par.SetName || par.SetDisplayName || par.ExternalReference != nil {
-			if upd, err = q.UpdateTenant(ctx, par); err != nil {
-				return err
-			}
-		}
-		if in.Body.TimeZone.Set {
-			ch, err := s.SetTimeZone(ctx, q, cur.ID, in.Body.TimeZone.Value)
-			if err != nil {
-				return err
-			}
-			if ch.Changed {
-				detail["time_zone"] = Change(ch.From, ch.To)
-				detail["time_zone_effective_from"] = FmtTime(ch.Effective)
-				if upd, err = q.GetTenantForUpdate(ctx, cur.ID); err != nil {
-					return err
-				}
-			}
-		}
-		if len(detail) == 0 {
-			out = s.tenantOut(cur)
-			return nil
-		}
-		out = s.tenantOut(upd)
-		return audit.RecordPlatform(ctx, tx, audit.Event{Actor: audit.ActorOf(p), Action: "tenant.update", ResourceType: "tenant", ResourceID: cur.ID,
-			Outcome: "success", RequestID: st.id, Detail: detail})
-	})
-	if kind, _, ok := store.ConstraintViolation(err); ok && kind == "unique" {
-		return nil, ErrConflict
+	owner, err := q.OrganizationOfTenant(ctx, tenantID)
+	if IsNoRowsErr(err) {
+		return nil
 	}
 	if err != nil {
-		return nil, err
+		return err
 	}
-	return &out, nil
+	oid, err := organization.ParseID(owner)
+	if err != nil {
+		return err
+	}
+	return audit.RecordOrganization(ctx, tx, oid, e)
 }
 
 // transition suspends or reactivates a tenant.
@@ -277,10 +150,24 @@ func (s *server) transition(ctx context.Context, id, reason, from, to, action st
 		if err != nil {
 			return err
 		}
+		event := func(detail map[string]any) audit.Event {
+			return audit.Event{Actor: audit.ActorOf(p), Action: action, ResourceType: "tenant", ResourceID: cur.ID,
+				Outcome: "success", RequestID: st.id, Reason: reason, Detail: detail}
+		}
 		switch cur.State {
 		case to:
-			out = s.tenantOut(cur)
-			return nil
+			if out, err = s.tenantWithOrganization(ctx, q, cur); err != nil {
+				return err
+			}
+			if to != "suspended" {
+				return nil
+			}
+			// Suspending what the organization suspended takes the suspension over: it is the platform's now.
+			n, err := q.ClearOrganizationSuspension(ctx, cur.ID)
+			if err != nil || n == 0 {
+				return err
+			}
+			return s.recordTenantControl(ctx, tx, q, cur.ID, event(map[string]any{"from": from, "to": to, "takes_over": true}))
 		case from:
 		default:
 			return ErrInvalidState
@@ -289,9 +176,15 @@ func (s *server) transition(ctx context.Context, id, reason, from, to, action st
 		if err != nil {
 			return err
 		}
-		out = s.tenantOut(upd)
-		return audit.RecordPlatform(ctx, tx, audit.Event{Actor: audit.ActorOf(p), Action: action, ResourceType: "tenant", ResourceID: cur.ID,
-			Outcome: "success", RequestID: st.id, Reason: reason, Detail: map[string]any{"from": from, "to": to}})
+		if to == "suspended" {
+			if _, err := q.ClearOrganizationSuspension(ctx, cur.ID); err != nil {
+				return err
+			}
+		}
+		if out, err = s.tenantWithOrganization(ctx, q, upd); err != nil {
+			return err
+		}
+		return s.recordTenantControl(ctx, tx, q, cur.ID, event(map[string]any{"from": from, "to": to}))
 	})
 	if err != nil {
 		return nil, err
