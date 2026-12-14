@@ -71,6 +71,7 @@ UPDATE pandokos.support_action
  WHERE tenant_id = $2::uuid
    AND actor_type = $3::text
    AND actor_id = $4::text
+   AND organization_id IS NULL
    AND closed_at IS NULL
 RETURNING id, closed_by
 `
@@ -152,6 +153,7 @@ SELECT a.id::text AS id, a.permissions, t.name AS tenant_name, t.state AS tenant
    AND a.actor_id = $5::text
    AND a.closed_at IS NULL
    AND a.expires_at > now()
+   FOR SHARE OF a
 `
 
 type GetOpenOrganizationSupportActionParams struct {
@@ -196,6 +198,7 @@ SELECT a.id::text AS id, a.permissions, a.expires_at, t.name AS tenant_name, t.s
  WHERE a.tenant_id = $1::uuid
    AND a.actor_type = $2::text
    AND a.actor_id = $3::text
+   AND a.organization_id IS NULL
    AND a.closed_at IS NULL
    AND a.expires_at > now()
 `
@@ -214,7 +217,8 @@ type GetOpenSupportActionRow struct {
 	TenantState string
 }
 
-// Platform. The look-up of the hook: the open action of an actor in a tenant.
+// Platform. The look-up of the hook: the open action of an actor in a tenant; the actions of organizations are not the
+// platform's.
 func (q *Queries) GetOpenSupportAction(ctx context.Context, arg GetOpenSupportActionParams) (GetOpenSupportActionRow, error) {
 	row := q.db.QueryRow(ctx, getOpenSupportAction, arg.TenantID, arg.ActorType, arg.ActorID)
 	var i GetOpenSupportActionRow
@@ -271,6 +275,7 @@ SELECT a.id::text AS id, a.tenant_id, a.permissions, a.expires_at, t.name AS ten
   JOIN pandokos.tenant t ON t.id = a.tenant_id
  WHERE a.actor_type = $1::text
    AND a.actor_id = $2::text
+   AND a.organization_id IS NULL
    AND a.closed_at IS NULL
    AND a.expires_at > now()
  ORDER BY t.name, a.id

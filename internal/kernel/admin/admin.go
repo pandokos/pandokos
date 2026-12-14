@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/account"
@@ -461,8 +462,23 @@ func (s *server) decide(ctx context.Context, p authz.Principal, op *adminapi.Ope
 	default:
 		return ctx, errForbidden
 	}
+	if !p.SupportOrganizationID.IsZero() {
+		// An organization under its support action does its work in the organization's transaction with the tenant
+		// bound, and reads the action again there (section 5.8): every tenant session of the request is that one.
+		actor := audit.ActorOf(p)
+		ctx = store.WithSupportAction(ctx, store.SupportAction{ID: p.SupportActionID, OrganizationID: p.SupportOrganizationID,
+			TenantID: p.TenantID, ActorType: string(actor.Type), ActorID: actor.ID})
+		if f := afterSupportBinding.Load(); f != nil {
+			(*f)(ctx)
+		}
+	}
 	return authz.WithPrincipal(ctx, p), nil
 }
+
+// afterSupportBinding is a test seam: it runs once the support action of a request is bound and before the handler's
+// work transaction, which is where an action can end between the authorization and the work. Nothing but a test
+// sets it (export_test.go).
+var afterSupportBinding atomic.Pointer[func(ctx context.Context)]
 
 // organizationTarget is the organization an operation of the organization scope acts on: the one that its path
 // names, by ID or by name; getOwnOrganization names none and acts on the caller's own. own is false for any
@@ -744,6 +760,10 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, _ *adminapi.Operat
 		code = adminapi.ProblemCodeNotImplemented
 	case errors.Is(err, store.ErrNotInOrganization):
 		code = adminapi.ProblemCodeNotFound
+	case errors.Is(err, store.ErrSupportActionGone):
+		// The action that the request ran under ended before its work transaction: the answer of a request that holds
+		// no support action.
+		code = adminapi.ProblemCodeForbidden
 	case errors.Is(err, store.ErrNoOrganization):
 		code = adminapi.ProblemCodeForbidden
 	case errors.Is(err, errEscalation):

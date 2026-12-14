@@ -10,3 +10,10 @@ import (
 func OrganizationTenantID(ctx context.Context, q *queries.Queries, ref string) (string, error) {
 	return (&server{}).organizationTenantID(ctx, q, ref)
 }
+
+// SetAfterSupportBinding sets the seam that runs once the support action of a request is bound, before the work
+// transaction, and returns the function that clears it.
+func SetAfterSupportBinding(f func(ctx context.Context)) (restore func()) {
+	afterSupportBinding.Store(&f)
+	return func() { afterSupportBinding.Store(nil) }
+}

@@ -1,6 +1,11 @@
 package gwadmin
 
-import "github.com/pandokos/pandokos/internal/kernel/admin"
+import (
+	"context"
+
+	"github.com/pandokos/pandokos/internal/kernel/admin"
+	"github.com/pandokos/pandokos/internal/kernel/adminapi"
+)
 
 // SetMaxLimitRules lowers the number of limit rules a tenant may have and returns the function that
 // restores it (T-675 creates rules under concurrency against a bound of a few).
@@ -41,4 +46,9 @@ func SetAfterRuleDeletion(f func() error) (restore func()) {
 	old := admin.AfterRuleDeletion
 	admin.AfterRuleDeletion = f
 	return func() { admin.AfterRuleDeletion = old }
+}
+
+// ListCredentials calls the handler of listCredentials as the router does, with the context the test gives it.
+func (h *Handlers) ListCredentials(ctx context.Context, in adminapi.ListCredentialsInput) (*adminapi.CredentialList, error) {
+	return h.s.ListCredentials(ctx, in)
 }

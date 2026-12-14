@@ -52,6 +52,9 @@ var (
 	ErrNotInOrganization = errors.New("store: the tenant does not belong to the organization")
 	// ErrTenantAlreadyBound is a second BindOrganizationTenant in one transaction.
 	ErrTenantAlreadyBound = errors.New("store: the transaction already has a tenant")
+	// ErrSupportActionGone is a support action of an organization that is no longer open in the work transaction: it
+	// was closed, it expired or the tenant ended it after the request was authorized.
+	ErrSupportActionGone = errors.New("store: the support action is no longer open")
 	// ErrNoRows is what a :one query returns when there is no row.
 	ErrNoRows = pgx.ErrNoRows
 )
@@ -80,6 +83,10 @@ func (x tx) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
 
 // WithTenant runs fn in one transaction whose tenant is id. It commits when fn returns nil and
 // rolls back when fn returns an error or panics. A zero id is ErrNoTenant.
+//
+// A context that carries a SupportAction (WithSupportAction) is the request of an organization acting under one of
+// its support actions: the work then runs in the organization's transaction with the tenant bound, never in a plain
+// tenant session, and the action is read again, locked against a concurrent close, before fn runs.
 func (db *DB) WithTenant(ctx context.Context, id tenant.ID, fn func(ctx context.Context, tx Tx) error) error {
 	if id.IsZero() {
 		return ErrNoTenant
@@ -87,7 +94,56 @@ func (db *DB) WithTenant(ctx context.Context, id tenant.ID, fn func(ctx context.
 	if err := db.checkPin(id); err != nil {
 		return err
 	}
+	if a, ok := supportActionOf(ctx); ok {
+		return db.withSupportAction(ctx, id, a, fn)
+	}
 	return db.inTx(ctx, []setting{{settingTenant, id.String()}}, fn)
+}
+
+// SupportAction is the support action of an organization that a request runs under.
+type SupportAction struct {
+	ID             string
+	OrganizationID organization.ID
+	TenantID       tenant.ID
+	// ActorType and ActorID are the actor that opened the action, as the support_action row names it.
+	ActorType, ActorID string
+}
+
+type supportActionKey struct{}
+
+// WithSupportAction returns a context whose tenant sessions (WithTenant) are the organization's, as WithTenant says.
+func WithSupportAction(ctx context.Context, a SupportAction) context.Context {
+	return context.WithValue(ctx, supportActionKey{}, a)
+}
+
+func supportActionOf(ctx context.Context) (SupportAction, bool) {
+	a, ok := ctx.Value(supportActionKey{}).(SupportAction)
+	return a, ok
+}
+
+// withSupportAction runs fn in the organization's transaction with the tenant bound after the database confirmed that
+// the tenant is still the organization's (ErrNotInOrganization otherwise) and the action is still open
+// (ErrSupportActionGone otherwise). The action is read with FOR SHARE: a close of it waits for this transaction, and a
+// close committed before is seen. A tenant other than the action's is not reachable.
+func (db *DB) withSupportAction(ctx context.Context, id tenant.ID, a SupportAction, fn func(ctx context.Context, tx Tx) error) error {
+	if id != a.TenantID {
+		return ErrNotInOrganization
+	}
+	return db.WithOrganization(ctx, a.OrganizationID, func(ctx context.Context, t Tx) error {
+		if err := BindOrganizationTenant(ctx, t, id); err != nil {
+			return err
+		}
+		_, err := queries.New(t).GetOpenOrganizationSupportAction(ctx, queries.GetOpenOrganizationSupportActionParams{
+			ID: a.ID, TenantID: id.String(), OrganizationID: a.OrganizationID.String(), ActorType: a.ActorType, ActorID: a.ActorID,
+		})
+		if errors.Is(err, ErrNoRows) {
+			return ErrSupportActionGone
+		}
+		if err != nil {
+			return err
+		}
+		return fn(ctx, t)
+	})
 }
 
 // Platform runs fn in one transaction in platform scope, with no tenant: tenant-scoped tables

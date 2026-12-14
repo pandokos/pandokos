@@ -540,7 +540,7 @@ func (v *Credential) Validate() []FieldError {
 	return errs
 }
 
-// CredentialActor: Which side last changed the state of the credential.
+// CredentialActor: Which side last changed the state of the credential. `platform` also means an organization acting from outside the tenant (the audit row of the tenant names the organization in its detail, `organization_id`).
 type CredentialActor string
 
 // Values of CredentialActor.

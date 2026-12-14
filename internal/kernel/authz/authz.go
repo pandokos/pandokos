@@ -361,6 +361,11 @@ type Principal struct {
 	Granted []string
 	// SupportActionID is the support action the request runs under; empty otherwise.
 	SupportActionID string
+	// SupportOrganizationID is the organization that opened the support action the request runs under; zero for the
+	// platform's actions and for any other request. It is not an organization right: OrganizationID stays zero, and
+	// no decision or role check reads this field. It tells the transaction helpers to run the work in the
+	// organization's transaction with the tenant bound, and to read the action again there.
+	SupportOrganizationID organization.ID
 }
 
 // holdsRole reports whether a role of the given scope counts for p: a platform role for a

@@ -93,7 +93,10 @@ func (b *Base) Now() time.Time { return b.now() }
 // DefaultCurrency returns the active currency of a tenant that chose none.
 func (b *Base) DefaultCurrency() string { return b.defaultCurrency }
 
-// InTenantPath runs fn in the session of the tenant named by a path, with the statements bound to it.
+// InTenantPath runs fn in the session of the tenant named by a path, with the statements bound to it. For a request
+// that runs under a support action of an organization the session is the organization's transaction with the tenant
+// bound, after the action is read again (store.DB.WithTenant says how); the handlers of a module get the same from
+// their own WithTenant calls, since the context carries the action.
 func (s *Base) InTenantPath(ctx context.Context, tenantText string, fn func(ctx context.Context, tx store.Tx, q *queries.Queries, tid tenant.ID) error) error {
 	tid, err := TenantID(tenantText)
 	if err != nil {

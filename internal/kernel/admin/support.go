@@ -443,8 +443,9 @@ func (s *server) supportPrincipal(ctx context.Context, p authz.Principal, tid te
 
 // organizationSupportPrincipal is the principal that an organization's principal becomes in a tenant of the
 // organization when the request names, in the header, an open action of that principal there (section 5.8): the same
-// shape as supportPrincipal, with no organization (it acts in the tenant, not in the organization), no role, the
-// action and the action's permissions. It returns false, and the caller keeps the answer that it had, unless
+// shape as supportPrincipal, with no organization rights (it acts in the tenant, not in the organization; the
+// organization is kept in SupportOrganizationID, for the work transaction), no role, the action and the action's
+// permissions. It returns false, and the caller keeps the answer that it had, unless
 // support.enabled, the organization is active, the principal still holds organization_support:open, and the
 // database, in the organization's session with the tenant bound, finds the action open, in force, the
 // organization's and the principal's own; any other tenant or action reads as no action.
@@ -475,6 +476,9 @@ func (s *server) organizationSupportPrincipal(ctx context.Context, p authz.Princ
 		return p, false, err
 	}
 	sp := p
+	// The organization stays on the principal in its own field, which no decision reads as a right of the
+	// organization: the work runs in the organization's transaction (store.WithSupportAction, set by decide).
+	sp.SupportOrganizationID = p.OrganizationID
 	sp.OrganizationID, sp.OrganizationName, sp.OrganizationState = organization.ID{}, "", ""
 	sp.TenantID, sp.TenantName, sp.TenantState = tid, row.TenantName, tenant.State(row.TenantState)
 	sp.Roles, sp.Granted, sp.SupportActionID = nil, row.Permissions, row.ID

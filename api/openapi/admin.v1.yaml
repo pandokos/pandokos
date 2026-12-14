@@ -6941,7 +6941,7 @@ components:
       enum: [tenant]
     CredentialActor:
       type: string
-      description: Which side last changed the state of the credential.
+      description: Which side last changed the state of the credential. `platform` also means an organization acting from outside the tenant (the audit row of the tenant names the organization in its detail, `organization_id`).
       enum: [tenant, platform]
     Credential:
       type: object

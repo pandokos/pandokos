@@ -2,6 +2,7 @@ package queries_test
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -130,6 +131,7 @@ func identityStatements(c context.Context, t *testing.T, d *dbtest.Database, adm
 	// The organization's accounts, issuers, mappings, users and support actions.
 	var issuer queries.PandokosOrganizationIssuer
 	var account queries.PandokosOrganizationServiceAccount
+	var action string
 	must("organization identity", admin.WithOrganization(c, org, func(c context.Context, tx store.Tx) error {
 		q := queries.New(tx)
 		var err error
@@ -205,11 +207,15 @@ func identityStatements(c context.Context, t *testing.T, d *dbtest.Database, adm
 		mark("CountIdentityMappingsOfIssuer")
 		cnt, err := q.CountIdentityMappingsOfIssuer(c, issuer.ID)
 		check("CountIdentityMappingsOfIssuer", err == nil && cnt == 1, cnt)
+		mark("CountOrganizationIdentityMappingsByIssuer")
+		per, err := q.CountOrganizationIdentityMappingsByIssuer(c, []string{issuer.ID, "00000000-0000-7000-8000-000000000000"})
+		check("CountOrganizationIdentityMappingsByIssuer", err == nil && len(per) == 1 && per[0].IssuerID == issuer.ID && per[0].Mappings == 1, []any{per, err})
 
 		mark("OpenOrganizationSupportAction")
 		act, err := q.OpenOrganizationSupportAction(c, queries.OpenOrganizationSupportActionParams{TenantID: tid.String(), ActorType: "service_account", ActorID: account.ID,
 			ActorName: "ci", KeyID: "", Reason: "a reason", Permissions: []string{"tenant:read"}, RequestID: strings.Repeat("c", 32), ExpiresAt: time.Now().Add(time.Hour)})
 		check("OpenOrganizationSupportAction", err == nil && len(act) == 36, []any{act, err})
+		action = act
 
 		// The people of the organization.
 		mark("CreateOrganizationUser")
@@ -242,6 +248,30 @@ func identityStatements(c context.Context, t *testing.T, d *dbtest.Database, adm
 		mark("GetOrganizationUserIDByUsername")
 		byName, err := q.GetOrganizationUserIDByUsername(c, "ada")
 		check("GetOrganizationUserIDByUsername", err == nil && byName == uid, []any{byName, err})
+		return nil
+	}))
+
+	// The action in the organization's session with the tenant bound: read with a lock for the work that runs under it,
+	// closed by the actor's next opening.
+	must("organization support action", admin.WithOrganization(c, org, func(c context.Context, tx store.Tx) error {
+		if err := store.BindOrganizationTenant(c, tx, tid); err != nil {
+			return err
+		}
+		q := queries.New(tx)
+		get := queries.GetOpenOrganizationSupportActionParams{ID: action, TenantID: tid.String(), OrganizationID: org.String(), ActorType: "service_account", ActorID: account.ID}
+		mark("GetOpenOrganizationSupportAction")
+		got, err := q.GetOpenOrganizationSupportAction(c, get)
+		check("GetOpenOrganizationSupportAction", err == nil && got.ID == action && len(got.Permissions) == 1 && got.TenantState == "active", []any{got, err})
+		other := get
+		other.ActorID = "someone-else"
+		_, err = q.GetOpenOrganizationSupportAction(c, other)
+		check("GetOpenOrganizationSupportAction of another actor", errors.Is(err, store.ErrNoRows), err)
+		mark("CloseOpenOrganizationSupportActions")
+		closed, err := q.CloseOpenOrganizationSupportActions(c, queries.CloseOpenOrganizationSupportActionsParams{
+			ClosedByID: account.ID, TenantID: tid.String(), OrganizationID: org.String(), ActorType: "service_account", ActorID: account.ID})
+		check("CloseOpenOrganizationSupportActions", err == nil && len(closed) == 1 && closed[0].ID == action && closed[0].ClosedBy == "organization", []any{closed, err})
+		_, err = q.GetOpenOrganizationSupportAction(c, get)
+		check("GetOpenOrganizationSupportAction once closed", errors.Is(err, store.ErrNoRows), err)
 		return nil
 	}))
 

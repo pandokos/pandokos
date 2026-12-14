@@ -20,17 +20,20 @@ UPDATE pandokos.support_action
  WHERE tenant_id = sqlc.arg(tenant_id)::uuid
    AND actor_type = sqlc.arg(actor_type)::text
    AND actor_id = sqlc.arg(actor_id)::text
+   AND organization_id IS NULL
    AND closed_at IS NULL
 RETURNING id, closed_by;
 
 -- name: GetOpenSupportAction :one
--- Platform. The look-up of the hook: the open action of an actor in a tenant.
+-- Platform. The look-up of the hook: the open action of an actor in a tenant; the actions of organizations are not the
+-- platform's.
 SELECT a.id::text AS id, a.permissions, a.expires_at, t.name AS tenant_name, t.state AS tenant_state
   FROM pandokos.support_action a
   JOIN pandokos.tenant t ON t.id = a.tenant_id
  WHERE a.tenant_id = sqlc.arg(tenant_id)::uuid
    AND a.actor_type = sqlc.arg(actor_type)::text
    AND a.actor_id = sqlc.arg(actor_id)::text
+   AND a.organization_id IS NULL
    AND a.closed_at IS NULL
    AND a.expires_at > now();
 
@@ -46,7 +49,8 @@ SELECT a.id::text AS id, a.permissions, t.name AS tenant_name, t.state AS tenant
    AND a.actor_type = sqlc.arg(actor_type)::text
    AND a.actor_id = sqlc.arg(actor_id)::text
    AND a.closed_at IS NULL
-   AND a.expires_at > now();
+   AND a.expires_at > now()
+   FOR SHARE OF a;
 
 -- name: CloseOpenOrganizationSupportActions :many
 -- Organization session with the tenant bound. Run before the opening: one open action per actor and tenant.
@@ -68,6 +72,7 @@ SELECT a.id::text AS id, a.tenant_id, a.permissions, a.expires_at, t.name AS ten
   JOIN pandokos.tenant t ON t.id = a.tenant_id
  WHERE a.actor_type = sqlc.arg(actor_type)::text
    AND a.actor_id = sqlc.arg(actor_id)::text
+   AND a.organization_id IS NULL
    AND a.closed_at IS NULL
    AND a.expires_at > now()
  ORDER BY t.name, a.id;

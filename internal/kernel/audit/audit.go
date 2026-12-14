@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"strings"
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
@@ -117,13 +118,23 @@ func marshalDetail(detail map[string]any) (string, error) {
 
 // RecordTenant writes e to the audit log of the tenant whose session tx is.
 func RecordTenant(ctx context.Context, tx store.Tx, id tenant.ID, e Event) error {
+	// A principal that runs under a support action names it on every row that it writes.
+	if p, ok := authz.FromContext(ctx); ok {
+		if e.SupportActionID == "" {
+			e.SupportActionID = p.SupportActionID
+		}
+		// A row that an organization writes in a tenant, from outside it or under one of its support actions, names
+		// the organization.
+		if org := actingOrganization(p); !org.IsZero() && e.Actor.ID == ActorOf(p).ID {
+			d := make(map[string]any, len(e.Detail)+1)
+			maps.Copy(d, e.Detail)
+			d["organization_id"] = org.String()
+			e.Detail = d
+		}
+	}
 	detail, err := marshalDetail(e.Detail)
 	if err != nil {
 		return err
-	}
-	// A principal that runs under a support action names it on every row that it writes.
-	if p, ok := authz.FromContext(ctx); ok && e.SupportActionID == "" {
-		e.SupportActionID = p.SupportActionID
 	}
 	var action *string
 	if e.SupportActionID != "" {
@@ -138,6 +149,15 @@ func RecordTenant(ctx context.Context, tx store.Tx, id tenant.ID, e Event) error
 		return err
 	}
 	return markCreate(ctx, tx, e)
+}
+
+// actingOrganization is the organization that the principal acts for in a tenant: its own, or the one that opened the
+// support action it runs under; zero for any other principal.
+func actingOrganization(p authz.Principal) organization.ID {
+	if !p.SupportOrganizationID.IsZero() {
+		return p.SupportOrganizationID
+	}
+	return p.OrganizationID
 }
 
 // RecordIntervention writes e to the audit log of tenant id and to the platform's, with the tenant
