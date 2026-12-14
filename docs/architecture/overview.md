@@ -69,8 +69,11 @@ The topology has three levels: the **platform** (one installation), **organizati
 administrators, audit log and key-encryption key, that creates and administers its tenants) and **tenants** (the unit of
 isolation, where models are called). Isolation has a scope for each ([ADR 0089](../adr/0089-organizations-the-third-scope-of-isolation-and-authorization.md)):
 the platform and an organization administer and never read a tenant's data, and an organization never calls a model. A tenant's
-organization is a row of a link table, adopted for tenants that predate organizations; an organization key (`pdk_o…`)
-authenticates its administrators until sprint 13.2. The key hierarchy gained a level: installation key, organization key,
+organization is a row of a link table, adopted for tenants that predate organizations. Every credential belongs to a
+service account and every person to one level: the platform and each organization have service accounts with keys
+(`pdk_o…` for an organization) and tokens, an organization registers the token issuers its tenants map identities of (one
+identity maps onto one account in the organization, so a token names no tenant), an organization has users that sign in by
+naming it, and it opens support actions in its tenants ([ADR 0091](../adr/0091-identity-by-level-service-accounts-organization-issuers-and-one-identity-one-account.md)). The key hierarchy gained a level: installation key, organization key,
 data key ([ADR 0090](../adr/0090-a-key-encryption-key-per-organization.md)). The administration API has routes under
 `/v1/organizations/{organization}` for an organization's tenants, keys and audit log; the platform no longer creates tenants.
 
@@ -353,7 +356,8 @@ Pandokos does not create or scale cells; the operator's tooling does.
 **Authentication in a cell.** The inference listener accepts, behind the same principal, a virtual key or a token of a
 trusted issuer. When `listeners.inference.tls.request_client_certificate` is set it also asks for a client
 certificate, which is never a credential: it is checked only for a token bound to it, against the authorities of
-that token's issuer, and no header is read as a certificate ([certificate-bound tokens
+that token's issuer, and no header is read as a certificate (the administration listener does the same with
+`listeners.admin.tls.request_client_certificate`, for the bound tokens of platform and organization accounts) ([certificate-bound tokens
 guide](../operations/certificate-bound-tokens.md),
 [ADR 0087](../adr/0087-certificate-bound-tokens-and-certificate-authorities-per-issuer.md)).
 

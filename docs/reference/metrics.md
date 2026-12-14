@@ -167,7 +167,7 @@ The duration of the HTTP server uses the boundaries of the GenAI durations, not 
 | `pandokos.authn.kind` | `key`, `token`, `unknown` |
 | `pandokos.authn.result` | `ok`, `failed`, `unavailable` |
 | `pandokos.authn.binding` | `certificate`, `none` |
-| `pandokos.authn.reason` | `malformed`, `kind_not_accepted`, `unknown_key`, `wrong_secret`, `revoked`, `expired`, `service_account_disabled`, `service_account_not_valid`, `algorithm_not_allowed`, `unknown_signing_key`, `bad_signature`, `issuer_mismatch`, `wrong_audience`, `not_yet_valid`, `lifetime_too_long`, `issuer_disabled`, `required_claim_missing`, `subject_missing`, `tenant_claim_missing`, `unknown_issuer`, `ambiguous_audience`, `tenant_not_listed`, `subject_not_mapped`, `tenant_not_pinned`, `certificate_binding_required`, `certificate_missing`, `certificate_mismatch`, `certificate_expired`, `certificate_untrusted` |
+| `pandokos.authn.reason` | `malformed`, `kind_not_accepted`, `unknown_key`, `wrong_secret`, `revoked`, `expired`, `service_account_disabled`, `service_account_not_valid`, `algorithm_not_allowed`, `unknown_signing_key`, `bad_signature`, `issuer_mismatch`, `wrong_audience`, `not_yet_valid`, `lifetime_too_long`, `issuer_disabled`, `required_claim_missing`, `subject_missing`, `tenant_claim_missing`, `unknown_issuer`, `ambiguous_audience`, `tenant_not_listed`, `subject_not_mapped`, `tenant_not_pinned`, `certificate_binding_required`, `certificate_missing`, `certificate_mismatch`, `certificate_expired`, `certificate_untrusted`, `account_not_for_inference` |
 | `pandokos.jwks.document` | `keys`, `metadata` |
 | `pandokos.jwks.state` | `fresh`, `stale`, `missing` |
 | `pandokos.signin.method` | `password`, `oidc` |

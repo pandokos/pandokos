@@ -29,8 +29,13 @@ computed states). Rates and amounts are decimal strings and are never converted.
 | | `price_overrides` | `provider`, `model`, `valid_from` | `note`, `currency`, `rates` |
 | | `organizations` | `name` | `display_name`, `max_tenants`, `billing_currency` (apply updates; it never creates an organization) |
 | | `platform_limits` | `tenant` (a name, or `default`), `provider`, `model`, `metric`, `currency` | `limit` or `amount`, `enforce`, `thresholds` |
-| | `platform_issuers` | `name` | `description`, `issuer`, `audience`, `jwks_uri`, `algorithms`, `subject_claim`, `tenant_claim`, `required_claims`, `enabled`, `require_certificate_binding`, `client_certificate_authorities`, `tenants` (each `tenant`, a name, and `claim_value`) |
-| `organization` | `tenants` | `name` | `external_reference`. This section **never creates a tenant**: a name that is not a tenant of the organization is a `conflict`, and the reference is the one member the organization sets |
+| | `platform_issuers` | `name` | `description`, `issuer`, `audience`, `jwks_uri`, `algorithms`, `subject_claim`, `tenant_claim`, `required_claims`, `enabled`, `require_certificate_binding`, `client_certificate_authorities`. A document that lists `tenants` on a platform issuer is refused with a message that names the organization document |
+| | `service_accounts` | `name` | `description`, `valid_from`, `valid_until`, `roles` (platform roles); never a key |
+| | `subject_mappings` | `issuer` (a name), `subject` | `service_account` (a name of the platform), `description` |
+| `organization` | `service_accounts` | `name` | `description`, `valid_from`, `valid_until`, `roles` (organization roles); never a key |
+| | `token_issuers` | `name` | `description`, `issuer`, `audience`, `jwks_uri`, `algorithms`, `subject_claim`, `required_claims`, `enabled`, `require_certificate_binding`, `client_certificate_authorities` |
+| | `subject_mappings` | `issuer` (a name), `subject` | `service_account` (a name of the organization), `description`: the mappings onto the organization's own accounts only |
+| | `tenants` | `name` | `external_reference`. This section **never creates a tenant**: a name that is not a tenant of the organization is a `conflict`, and the reference is the one member the organization sets |
 | `tenant` | `settings` | none | `time_zone`, `active_currency`, `metadata_keys` |
 | | `model_restriction` | none | `models` (`provider/model` references) |
 | | `roles` | `name` (custom roles only) | `description`, `permissions` |
@@ -38,22 +43,18 @@ computed states). Rates and amounts are decimal strings and are never converted.
 | | `limits` | `subject`, `provider`, `model`, `metric`, `currency` | `limit` or `amount`, `enforce`, `thresholds` |
 | | `price_lists` | `currency` | `versions` |
 | | `price_lists[].versions` | `provider`, `model`, `valid_from` | `note`, `rates` (`category`, `threshold`, `rate`) |
-| | `token_issuers` | `name` | `description`, `issuer`, `audience`, `jwks_uri`, `algorithms`, `subject_claim`, `required_claims`, `enabled`, `require_certificate_binding`, `client_certificate_authorities` |
-| | `subject_mappings` | `issuer` (`scope`, `name`), `subject` | `service_account` (a name), `description` |
+| | `subject_mappings` | `issuer` (a name of an issuer of the organization), `subject` | `service_account` (a name), `description`. A tenant document that holds `token_issuers` is refused with a message that names the organization document |
 | | `event_destinations` | `name` | `description`, `url`, `event_types`, `enabled` |
 
 In `limits` the `subject` is `tenant`, `service_account: <name>`, `key: <key ID>` (the public key ID) or a
-subject mapping, `mapping: {scope: platform, issuer: <name>, subject: <subject>}`; a rule on a mapping is
-written after the others in the export, ordered by the text of its subject. A claim value that equals the
-tenant's ID is not exported, and a platform issuer's tenant with no `claim_value` means the ID of the target
-tenant, because IDs are not portable between installations.
-A document may hold only the sections it cares about; a section that is absent means "leave alone", not
+subject mapping, `mapping: {scope: tenant|platform, issuer: <name>, subject: <subject>}` (`tenant` is the form of an issuer of the tenant's organization, `platform` of a legacy platform issuer); a rule on a mapping is
+written after the others in the export, ordered by the text of its subject. A document may hold only the sections it cares about; a section that is absent means "leave alone", not
 "remove".
 
 **What is never in a document, and never exported:** a secret, a key, a credential, a person (member,
 user, session), a usage figure, an ID that is not portable. The signing secret of a destination is one of
-those: a document that holds a `secret` or a `signing_secret` is refused (exit 2). Platform-level issuers with
-their tenants, tenant token issuers, subject mappings, destinations and the external reference of a tenant are
+those: a document that holds a `secret` or a `signing_secret` is refused (exit 2). Platform issuers,
+organization token issuers, service accounts and subject mappings of the three levels, destinations and the external reference of a tenant are
 in the document; members, credentials and keys never will be. `apply` never creates a tenant, never deletes and
 never rotates a secret.
 
@@ -105,8 +106,9 @@ API, compares it with the document by natural key and plans:
 - **Settings that take effect later** (the time zone, the active currency) compare the value set,
   pending included, so a document just exported compares equal.
 - **Order.** Platform: providers, endpoints, models, grants, overrides, ceilings, the external references of tenants,
-  then the platform issuers with their tenants. Tenant: time zone and metadata keys, custom roles, service accounts
-  and their roles, model restriction, token issuers, subject mappings, limits, price lists, the active currency
+  then the platform service accounts, the platform issuers and the platform mappings. Organization: tenants, service
+  accounts, token issuers, subject mappings. Tenant: time zone and metadata keys, custom roles, service accounts
+  and their roles, model restriction, subject mappings, limits, price lists, the active currency
   (a budget may need its price list first), and the destinations last.
 - **Updates.** An **absent** member leaves the stored value unchanged; an **explicitly empty** one clears it. This
   holds for `enabled`, `jwks_uri`, `required_claims` (`required_claims: {}`) and `event_types` (`event_types: []`)

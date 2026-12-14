@@ -99,3 +99,4 @@ lifetimes.
   transaction locks the user and its account and requires the hash that was verified and the state
   `active`.
 - 2026-11-23: accepted by the maintainer after review.
+- 2026-12-14: sprint 13.2 ([ADR 0091](0091-identity-by-level-service-accounts-organization-issuers-and-one-identity-one-account.md)): local accounts and sessions exist at a third level: `organization_local_account` (username unique within an organization) with the same password rules, throttling and session formats; the throttle key of an organization user includes the organization.

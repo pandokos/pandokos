@@ -61,28 +61,28 @@ or organization account is a risk: set `require_certificate_binding` on the issu
 value is `tls.inference.requestClientCertificate` (`tls.admin.requestClientCertificate` for the administration listener; it needs `tls.inference.secret`;
 `deploy/helm/pandokos/ci/bound-tokens.yaml` is the example; [Kubernetes guide](kubernetes.md#7-ingress)).
 
-**The registration.** Each trusted issuer, tenant-bound or platform-level, has two members:
+**The registration.** Each trusted issuer, an organization's or the platform's, has two members:
 
 | Member | Meaning |
 |---|---|
 | `client_certificate_authorities` | The PEM bundle of the certificate authorities whose certificates a token of this issuer may be bound to: zero to eight, normally one, more only while an authority is rotated. Empty by default |
 | `require_certificate_binding` | A token of this issuer without a certificate binding (`cnf.x5t#S256`) is refused. Default `false` |
 
-*Command line.* The flags of `token-issuer create`, `token-issuer update` and `platform-issuer` are `--client-ca-file FILE`
+*Command line.* The flags of `organization-issuer create`, `organization-issuer update` and `platform-issuer` are `--client-ca-file FILE`
 (repeatable: the files together are the bundle), `--no-client-ca` (empty the bundle), `--require-certificate-binding` and
 `--no-require-certificate-binding`:
 
 ```sh
-pandokos token-issuer update --tenant acme --client-ca-file workload-ca.pem --require-certificate-binding ISSUER
+pandokos organization-issuer update --organization acme-org --client-ca-file workload-ca.pem --require-certificate-binding ISSUER
 ```
 
-`token-issuer get` prints one `client_certificate_authority:` line per authority, with its subject, SHA-256 fingerprint
+`organization-issuer get` prints one `client_certificate_authority:` line per authority, with its subject, SHA-256 fingerprint
 and `not_after`, and never the PEM.
 
-*API.* `PATCH /v1/tenants/{tenant}/token-issuers/{issuer}` (and `POST` to create; `PATCH /v1/platform-issuers/{issuer}`)
+*API.* `PATCH /v1/organizations/{organization}/token-issuers/{issuer}` (and `POST` to create; `PATCH /v1/platform-issuers/{issuer}`)
 with `{"client_certificate_authorities": "<PEM>", "require_certificate_binding": true}`. The response carries the
 bundle in a canonical form and a read-only `client_certificate_authority_info` with each authority's subject, SHA-256
-fingerprint and validity. A tenant that is listed by a platform-level issuer sees its flag and not its authorities.
+fingerprint and validity. A tenant sees the flag of its organization's issuers (`getTokenIssuer`) and not their authorities.
 
 *Declarative document.* `token_issuers` and `platform_issuers` take `require_certificate_binding` and
 `client_certificate_authorities` ([declarative guide](declarative.md)); `export` writes them only when they are used.
@@ -100,11 +100,11 @@ authority is refused (`certificate_untrusted`); it never falls back to the syste
 authority that issues your workloads' certificates, or its intermediate: any certificate of the bundle is a trust
 anchor, so an intermediate trusts only what it issued.
 
-The permission is the issuer's own write permission (`token_issuer:write`, or `platform_issuer:write`); there is no new
-permission. A change of either member is audited as `token_issuer.update` or `platform_issuer.update` with the member
+The permission is the issuer's own write permission (`organization_issuer:write`, or `platform_issuer:write`); there is no new
+permission. A change of either member is audited as `organization_issuer.update` or `platform_issuer.update` with the member
 names and the SHA-256 fingerprints of the authorities, and takes effect within `cache.principal_ttl`.
 
-Loosening the binding (`require_certificate_binding` set to `false`) or adding an authority to a tenant-bound issuer is a trust change like the others: the caller must hold the permissions of the service accounts mapped to the issuer. Requiring the binding and removing authorities are not.
+Loosening the binding (`require_certificate_binding` set to `false`) or adding an authority to an organization issuer is a trust change like the others: the caller must hold the permissions of the service accounts mapped to the issuer. Requiring the binding and removing authorities are not.
 
 ## 4. What is checked on each request
 
@@ -132,8 +132,10 @@ come from the connection (at most eight). Nothing is checked about the names in 
 usage that does not include client authentication is refused; a leaf with none is accepted. Nothing is cached: the
 check is one hash and, typically, one or two signature verifications.
 
-On the **administration listener** (`tokens.admin_listener`) no certificate is ever asked for: a bound token is
-`certificate_missing` there, and a bound token is never accepted as a bearer token on any listener.
+On the **administration listener** (`tokens.admin_listener`) a certificate is requested only with
+`listeners.admin.tls.request_client_certificate` (section 3; sprint 13.2): then the same check applies there, to the
+tokens of platform, organization and tenant accounts. Without the key a bound token is `certificate_missing` there. A
+bound token is never accepted as a bearer token on any listener.
 
 The caller always receives the family's `401`, the same as for an unknown key; it cannot tell a wrong certificate from a
 wrong token. The reason is in the log and the audit row.
@@ -162,7 +164,7 @@ require, so the clients that do not present a certificate keep working). Its dis
 Register the issuer in Pandokos as usual, with the authority:
 
 ```sh
-pandokos token-issuer create --tenant acme --name keycloak --issuer https://sso.example.org/realms/acme \
+pandokos organization-issuer create --organization acme-org --name keycloak --issuer https://sso.example.org/realms/acme \
     --audience https://llm.example.org --subject-claim azp --client-ca-file workload-ca.pem \
     --require-certificate-binding
 pandokos subject-mapping create --tenant acme --issuer ISSUER --subject workload-a --service-account agent
@@ -238,7 +240,7 @@ for the identity provider's lifetime (minutes): fetch a new one before it ends, 
   lifetime of its token ends fetches the next token over the new certificate).
 - **Replacing an authority.** Add the new authority to the bundle (`--client-ca-file` for both files), issue the new
   certificates, then remove the old authority (`--client-ca-file` with the new one only). Both are accepted in
-  between. Look at `not_after` of each authority (`token-issuer get`) before it passes: an expired authority makes the
+  between. Look at `not_after` of each authority (`organization-issuer get`) before it passes: an expired authority makes the
   chain `certificate_untrusted`, and the API refuses to save a bundle that holds an expired one.
 - **Ending access.** In order of speed: delete the subject mapping, disable the service account, disable the issuer or
   remove the authority (each takes effect within `cache.principal_ttl`, at once where notifications arrive); set
@@ -266,13 +268,13 @@ is a change of this table: the test rig checks the discovery documents.
 ## 8. Troubleshooting
 
 The reason is in the log line `authentication failed` (field `reason`) and, when the tenant is known, in the tenant's
-audit log (`auth.failure` on `token_issuer`, detail `reason`, `listener`, `issuer_scope`, `subject`). Neither has a
+audit log (or the organization's or the platform's, for an identity that is no tenant's; `auth.failure` on `token_issuer`, detail `reason`, `listener`, `issuer_scope`, `subject`). Neither has a
 thumbprint, a name or an authority of the certificate.
 
 | Reason | Meaning | What to do |
 |---|---|---|
 | `certificate_binding_required` | The registration requires binding and the token has no `cnf.x5t#S256` | Make the identity provider bind the client's tokens (the client attribute, a certificate on the token request), or clear the flag |
-| `certificate_missing` | The token is bound and the connection carries no client certificate: the listener key is off, TLS ended before Pandokos, the request came to the administration listener, or the client sent none | Set the key; pass TLS through; give the client its certificate and make its HTTP client send it |
+| `certificate_missing` | The token is bound and the connection carries no client certificate: the listener key is off, TLS ended before Pandokos, the request came to the administration listener while `listeners.admin.tls.request_client_certificate` is off, or the client sent none | Set the key; pass TLS through; give the client its certificate and make its HTTP client send it |
 | `certificate_mismatch` | The connection's certificate is not the one the token is bound to (a stolen token, or a certificate renewed after the token was issued) | Fetch a new token after renewing the certificate; check that the same certificate is used for both requests |
 | `certificate_expired` | The connection's certificate is not valid now | Renew the certificate; check the workload's clock |
 | `certificate_untrusted` | The certificate does not chain to an authority of the token's registration, for client authentication; or the registration has no authority | Register the authority (or the intermediate); send the chain; check the certificate's usage and that no authority has expired |
@@ -286,7 +288,7 @@ unbound. The usage record of each request says `certificate_bound` ([usage guide
 - **Bound virtual keys.** A key is never bound to a certificate.
 - **DPoP**, HTTP message signatures and token exchange inside the proxy.
 - **Forwarded certificates**: no header is read as a certificate, with or without a proxy.
-- **Client certificates on the administration listener.**
+- **A certificate as a credential on the administration listener**: it is requested for bound tokens only (section 3).
 - **Revocation lists and OCSP**, and a cache of verified chains.
 - **Introspection** of tokens: Pandokos validates JWTs only, so a `cnf` in an introspection response never arises.
 - **Certificates as a credential.** A certificate without a token authenticates nobody, and is not mapped to an

@@ -315,6 +315,35 @@ test that holds each point:
 Residuals: tenant names are unique in the installation (a `409` can reveal a name); the transit key is the installation's for
 every organization until sprint 13.4. The next review covers the boundary as a whole.
 
+## Sprint 13.2: identity by level
+
+Sprint 13.2 adds boundaries after this review's tree ([security model](security-model.md#identity-by-level-sprint-132),
+[ADR 0091](../adr/0091-identity-by-level-service-accounts-organization-issuers-and-one-identity-one-account.md)).
+It was designed with its tests, not reviewed here as a whole. What it adds, and the test that holds each point:
+
+- One identity maps onto one account: `UNIQUE (issuer_id, subject)` in `identity_mapping`, so a token resolves to one account
+  whatever the level, and no tenant claim decides it (`admin.TestIdentityIsMappedOnce`, `authn.TestLegacyPlatformIssuer`).
+- Keys and tokens of one account are equal in what they may do (`admin.TestKeyAndTokenOfOneAccountAreEqual`); a platform or
+  organization account never reaches the inference listener (`account_not_for_inference`).
+- Operations of the identity routes are isolated by level: a principal of one organization reads nothing of another
+  (`admin.TestIdentityOperationsAreIsolated`); the new tables are in the matrix of every role
+  (`isolation.TestIdentityTableMatrix`, `isolation.TestIdentityNewTablesAreAllCovered`, `isolation.TestIdentityDefinerFunctions`).
+- The owner policies of migration 0022 serve definer functions only: no runtime role reads a row through them
+  (`isolation.TestIdentityOwnerPoliciesGiveNoRuntimeRoleARow`); the gateway role reaches the organization and platform logs only
+  through the failure-audit function (`isolation.TestIdentityGatewayRole`).
+- Sign-in names an organization optionally, and an unknown organization answers as an unknown user
+  (`account.TestSignInPerOrganization`).
+- Bearer tokens on the admin listener map to platform or organization accounts and follow the certificate binding
+  (`authn.TestTokenOnAdminListenerOfAccounts`, `authn.TestBoundTokenOnAdminListener`).
+- The canaries of the new routes hold: no secret appears in a log line or an audit row (`admin.TestIdentityCanary`,
+  `admin.TestIdentityAudit`).
+- The conversion of v0.4 registrations is idempotent and refuses what it cannot place, with a reason
+  (`upgrade.TestCompletion`, `upgrade.TestMirrorFollowsTheOldTables`, `upgrade.TestUserSplit`).
+
+Residuals: until `pandokos upgrade complete` the mirror of v0.4 tenant issuers is read-only and a v0.4 rename is not followed;
+legacy platform issuers (the tenant claim, M81) are accepted until v1.0.0; the tenant move carries identity in the v0.4 form
+until sprint 13.4. The next review covers the boundary as a whole.
+
 ## Not reviewed
 
 - Any independent review: this one is by the maintainers. Sprint 10.2 is the independent assessment.

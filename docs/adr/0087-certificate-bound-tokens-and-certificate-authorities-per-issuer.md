@@ -61,7 +61,8 @@ the caller is.
    private authority's policy.
 10. **The administration listener never asks for a certificate.** A bound token is `certificate_missing` there, and a
     token of a registration that requires binding is refused as well. A bound token is never accepted as a bearer token
-    on any listener.
+    on any listener. *Replaced by sprint 13.2: with `listeners.admin.tls.request_client_certificate` the listener
+    requests one; see the history.*
 11. **No revocation list and no OCSP.** The controls are the token's lifetime, the subject mapping, the service account,
     the registration's authorities and the flag. A fetch at the handshake would be a new dependency and a new failure
     mode.
@@ -144,3 +145,4 @@ parser and a replay cache; the workloads that want sender-constrained tokens alr
 
 - 2026-12-05: proposed with sprint 8.4.
 - 2026-12-10: accepted by the maintainer after review, for release v0.4.0.
+- 2026-12-14: amended by sprint 13.2 ([ADR 0091](0091-identity-by-level-service-accounts-organization-issuers-and-one-identity-one-account.md)): **the administration listener requests a client certificate, on request.** Decision 10 is replaced: `listeners.admin.tls.request_client_certificate` (default `false`; it needs TLS on the listener and `tokens.admin_listener`) makes the handshake of the administration listener ask for a client certificate and require none, as decision 4 does for the inference listener. A bound token of a platform or organization account (and of a tenant account, where `tokens.admin_listener` accepts it) is accepted there when the connection proves possession, verified against the authorities of the token's own issuer, last, as decision 6 says. Without the key a bound token is still `certificate_missing` on the administration listener, and a bound token is never a bearer token. Certificate binding applies to `organization_issuer` as to the other registrations. The guide states the risk of a bearer token on a platform or organization account and recommends `require_certificate_binding` for those issuers.

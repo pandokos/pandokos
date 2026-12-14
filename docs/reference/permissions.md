@@ -322,10 +322,9 @@ Issuing a virtual key with a model list (`models`) needs only `virtual_key:write
 administered by platform principals only; a tenant sees the models available to it with `model:read`
 and narrows itself with `model:restrict`, and neither lets it read or change another tenant's grants.
 
-Token issuers follow the same split. A tenant administrator registers issuers for its own tenant and
-maps their subjects to its own service accounts, and nothing else: an issuer, a mapping or a service
-account of another tenant, and a platform-level issuer that does not list the tenant, are
-indistinguishable from one that does not exist. Platform-level issuers, which let one issuer act for
-several tenants, are administered by platform principals only, and a platform principal holds no
-`subject_mapping:*` permission: the tenant decides which of its service accounts a token subject may
-act as.
+Identity follows the levels. A tenant registers no token issuer and holds no `token_issuer:*` permission. An
+organization registers issuers (`organization_issuer:*`) and maps their subjects to its own service accounts or to
+service accounts of its tenants; the platform registers issuers for platform programs only. A tenant administrator
+holds `subject_mapping:*` and maps identities of the organization's issuers onto its own service accounts: an
+identity is mapped onto one account in the whole organization, and a token carries no tenant claim. An account,
+issuer or mapping of another level is indistinguishable from one that does not exist.

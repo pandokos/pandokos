@@ -5,11 +5,13 @@ owner, so keep it in a file with restricted access and never in a command line o
 
 A virtual key is presented in the header of the family being called: `Authorization: Bearer <key>` on `openai` routes; on `anthropic` routes either `Authorization: Bearer <key>` or `X-Api-Key: <key>` (both present must be equal; see the [gateway guide](gateway.md)).
 
-- A **platform key** belongs to the installation. It has the role `platform-admin` and administers
-  tenants and platform keys. It has no permission inside a tenant.
-- An **organization key** (`pdk_o…`) belongs to one organization. It holds organization roles (`organization-admin`,
-  `organization-auditor`) and administers the organization's tenants, keys and audit log; it has no permission inside a
-  tenant and none of the platform ([organizations guide](organizations.md)).
+- A **platform key** belongs to a **service account of the platform** and holds its roles (`platform-admin` by default,
+  `platform-auditor`). It administers the installation. It has no permission inside a tenant. Each key issued before
+  sprint 13.2 got an account of its own, `key-<key id>`, with the key's role.
+- An **organization key** (`pdk_o…`) belongs to a **service account of one organization** and holds its roles
+  (`organization-admin`, `organization-auditor`, `organization-billing`). It administers the organization's tenants, keys,
+  accounts, issuers, users and audit log; it has no permission inside a tenant and none of the platform
+  ([organizations guide](organizations.md)).
 - A **virtual key** belongs to one service account of one tenant. What it may do follows from the
   roles of the service account (`tenant-admin`, `inference`) and from its optional scopes.
 
@@ -43,13 +45,14 @@ pandokos migrate
 pandokos init --key-out ./bootstrap.key
 pandokos serve &
 export PANDOKOS_CLI_KEY_FILE=./bootstrap.key
-pandokos platform-key create --key-out ./platform.key      # a key that is not the bootstrap key
+pandokos platform-key create --key-out ./platform.key      # a key that is not the bootstrap key (its own platform service account)
 pandokos organization create acme-org --max-tenants 10 --administrator-key-out ./acme-org.key
 PANDOKOS_CLI_KEY_FILE=./acme-org.key pandokos tenant create acme --organization acme-org --admin-key-out ./acme-admin.key
 ```
 
-The platform creates no tenant: it creates an organization and the key of the organization's administrator, and
-that key creates the tenant.
+The platform creates no tenant: it creates an organization and its first administrator (a service account with a key),
+and that key creates the tenant. **A key and a token of the same service account do the same things**
+([tokens guide](tokens.md#2-who-registers-an-issuer-and-what-a-token-is-mapped-onto)): disabling the account stops both.
 
 With the key of the tenant's administrator the tenant creates its own service accounts and keys:
 
@@ -115,8 +118,8 @@ the first. Nothing needs a restart.
 |---|---|---|
 | A virtual key is revoked or expires; a service account is disabled or leaves its validity; a role is removed | the next request | at most `cache.principal_ttl` after the commit (default 30 s; at most 60 s); normally under one second when notifications arrive. Expiry and validity are checked at every request and are exact |
 | A tenant is suspended | the next request | the same |
-| A platform key is revoked | the next request | not accepted there at all |
-| A subject mapping is deleted; a trusted issuer is disabled, changed or deleted; a tenant leaves a platform-level issuer's list (tokens, [guide](tokens.md)) | not applicable: tokens are not accepted there | at once where notifications arrive, at most `cache.principal_ttl` otherwise |
+| A platform key is revoked; a platform or organization service account is disabled (a key of it, and a token mapped onto it) | the next request | not accepted there at all |
+| A subject mapping is deleted; an issuer of an organization or of the platform is disabled, changed or deleted; a tenant leaves a legacy platform issuer's list (tokens, [guide](tokens.md)) | not applicable: tokens are not accepted there | at once where notifications arrive, at most `cache.principal_ttl` otherwise |
 | A token expires | not applicable | at `exp` plus `tokens.clock_skew`; one token cannot be revoked earlier |
 | The identity provider withdraws a signing key | not applicable | at most `tokens.jwks.refresh_interval` (15 min); at most `tokens.jwks.max_stale` (6 h) while its key endpoint cannot be reached |
 

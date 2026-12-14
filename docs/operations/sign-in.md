@@ -52,12 +52,17 @@ host command of [section 5](#5-passwords) makes another.
 
 ## 3. Who manages an account
 
-A user is managed by the platform or by one tenant, and that never changes. This is the **managing
-rule**:
+A user belongs to one level, and that never changes: the platform, one organization or one tenant (since sprint 13.2,
+[ADR 0091](../adr/0091-identity-by-level-service-accounts-organization-issuers-and-one-identity-one-account.md)). This
+is the **managing rule**:
 
-- A platform administrator creates **platform-managed** users (`platform-user create`, `createUser`),
-  gives them platform roles, and can make them members of any number of tenants. A federated user
-  always is platform-managed, because the identity provider is the platform's.
+- A platform administrator creates **platform-managed** users (`platform-user create`, `createUser`) and gives them
+  platform roles. A federated user always is platform-managed, because the identity provider is the platform's. A
+  platform user is a member of no tenant: a platform-managed **local** user cannot be made a member (`400
+  invalid_request` on `createMember`, once the upgrade is complete), and the group rule `tenant:<name>:<role>` of the
+  platform provider no longer adds one. Federated platform users that already have memberships keep them through the
+  platform provider, with a warning at start, until the sign-in provider of an organization exists; see
+  [section 3b](#3b-people-of-an-organization).
 - A tenant administrator creates **tenant-managed** local accounts for the people of its tenant
   (`member add --new --username NAME --role ROLE`, `createMember` with `account: new`), or makes an
   existing platform-managed user a member (`--user-id ID` or `--username NAME`). A user that a tenant
@@ -71,16 +76,63 @@ rule**:
   and the caller must hold every permission of the person whose password it resets.
 
 The reason: without the rule the administrator of tenant A could reset the password of a person who is
-also an administrator of tenant B, and sign in as them. A person who works in several tenants is
-therefore a platform-managed user, which a tenant can only add as a member and never touch.
+also an administrator of tenant B, and sign in as them. A person who works in several tenants of one organization is
+therefore a user **of the organization**, which a tenant can only read and remove from its members and never touch
+([section 3b](#3b-people-of-an-organization)).
 
 A user can hold any tenant role but `inference` in a tenant (a custom role of the tenant too), and `platform-admin` or `platform-auditor` on the platform; whoever gives or takes a role holds every
 permission of it (`403 escalation_refused` otherwise; [roles](roles.md)). A user cannot disable itself or remove its own last platform role; a tenant administrator who is a
 user cannot disable or remove its own membership either (`409 invalid_state`). Users are never
 deleted in this release; disabling ends their sessions at once and enabling does not bring one back.
-Usernames are **unique in the installation**, so `409 conflict` on a username tells a tenant
-administrator that the name is taken somewhere (possibly in another tenant); choose e-mail-shaped
-usernames to avoid collisions. Usernames are lower case.
+Usernames of platform-managed and tenant-managed users are **unique in the installation**, so `409 conflict`
+on a username tells a tenant administrator that the name is taken somewhere (possibly in another tenant); choose
+e-mail-shaped usernames to avoid collisions. A username of an organization's user is unique **within the organization**
+and does not conflict with any of these. Usernames are lower case.
+
+## 3b. People of an organization
+
+An organization has users of its own: local accounts that **sign in by naming the organization**, with the organization
+roles (`organization-admin`, `organization-auditor`, `organization-billing`) and memberships in the organization's
+tenants. The organization's administrators manage them with `organization-user` (`organization_user:read|write`):
+
+```sh
+pandokos organization-user create ana@acme.example --organization acme-org \
+  --display-name "Ana" --role organization-admin --password-out ana.pw
+pandokos organization-user set-membership ana@acme.example --organization acme-org \
+  --tenant payments --role tenant-admin
+```
+
+- **Sign-in.** `POST /v1/auth/sign-in` takes an optional `organization` (its name) next to `username` and
+  `password`. With it, the account is looked up in that organization. An unknown organization answers exactly as an
+  unknown username (the same `401`, the same timing class), and the throttle and lock of
+  [section 6](#6-throttling-and-locks) count by organization and username, so a name that exists in two organizations
+  is two accounts. `GET /v1/auth/methods?organization=NAME` answers `local` for any name. Without `organization` the
+  installation's accounts are checked as before: platform administrators and tenant-managed users, whose usernames
+  stay installation-wide and who never name an organization. A session of an organization user is the same cookie and
+  the same lifetimes; passwords, generated passwords (shown once, changed at the first sign-in), argon2 and the
+  throttle are those of every local account ([section 5](#5-passwords)).
+- **What the person is.** `GET /v1/me` shows the user with the `organization` (id and name) and its organization
+  roles. In a tenant it acts through the membership the organization set, with the roles of that tenant; its active
+  tenant is validated against its memberships, which the database keeps inside the organization.
+- **Memberships.** The organization sets a user's tenant roles (`putOrganizationUserMembership`; the organization
+  administrator acts in a tenant as its owner does, so `organization_user:write` is enough). A tenant administrator
+  sees such members, marked `managed_by: organization`, may remove one, and cannot change its roles, reset its
+  password or add an organization user itself (an id of another organization's user is `404`).
+- **Only the organization manages them**: update, disable, enable, unlock, password reset and ending sessions are
+  `organization-user` commands (`organization_user:write`); a password reset shows the new generated password once and
+  ends the sessions.
+- **No deletion.** A user is disabled; an erased organization keeps its users' rows, disabled and emptied, as audit
+  actors.
+
+**The split of platform-managed users.** A platform-managed local user with memberships in tenants is, at
+`pandokos upgrade complete` and in every worker pass after, **split by organization**: one organization user per
+organization, with the same username, the same password hash (copied inside the database, never shown) and the
+memberships and roles it had there. The original loses those memberships and is disabled in the pass that removes
+the last one, unless it holds a platform role; the audit row `identity.split_disable` records it, and
+`organization_user.split` is written in each organization. A person who worked in tenants of two organizations then
+has two accounts to sign in with, each naming its organization: tell them. A username that an organization already
+holds is not split there; `pandokos upgrade status` and `GET /v1/identity/legacy` list it as `username_taken`.
+Federated users with memberships are not split.
 
 ## 4. What is stored about a person
 
@@ -339,11 +391,15 @@ the example to copy: it signs in, reads `/v1/me`, creates a user, signs out, and
 
 ## 11. Tokens on the administration listener
 
-A workload with a token of a trusted issuer may administer its tenant, when the operator sets
+A workload with a token of a trusted issuer may administer, when the operator sets
 `tokens.admin_listener: true` (default `false`; it needs `tokens.enabled`). The selection, validation and
 mapping are those of the inference listener ([tokens](tokens.md)), with no principal cache; the
 principal is the mapped **service account** with all its roles, so a mapping to an account with
-`tenant-admin` administers the tenant. A token never yields a platform principal or a user. The switch is
+`tenant-admin` administers the tenant, to a service account of the organization (`organization-admin`) its
+organization, and, on a platform issuer, to a platform service account (`platform-admin`) the installation. A token
+never yields a user. A token of a platform or an organization account is more valuable than one of a tenant workload:
+read the risk in the [tokens guide](tokens.md#14-bearer-tokens-on-platform-and-organization-accounts) and bind those
+tokens to a client certificate. The switch is
 off by default because every subject that maps to an administrative service account becomes a way into the
 control plane, and the administration role fetches the key sets of registered issuers, which tenant
 administrators supply: decide it deliberately. Failures are audited with `listener: admin`.
@@ -373,7 +429,7 @@ used again. A replay writes no audit row.
 Multi-factor authentication, recovery by e-mail, self-registration, password history, social login
 (all excluded by [ADR 0022](../adr/0022-local-accounts-and-sessions.md)); a check of passwords against
 breached-password lists; provider-initiated logout, refresh tokens and step-up authentication; more than
-one identity provider, or one per tenant; a bearer token that acts as a user; deleting a user; a page
+one identity provider, or one per tenant or per organization (the sign-in provider of an organization is planned for sprint 13.4); a bearer token that acts as a user; deleting a user; a page
 served by the binary; sessions in the CLI (it uses keys).
 
 **Recommendation for production.** A local account has one factor and the throttle can be used to lock a

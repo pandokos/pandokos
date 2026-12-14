@@ -13,7 +13,8 @@ deletion). A tenant of another organization answers `404`, as a tenant that does
 
 ## 1. Creating an organization
 
-The platform creates it with its first administrator, an **organization key** (`pdk_o…`), shown once:
+The platform creates it with its first administrator, by default a **service account** with `organization-admin` and a
+key (`pdk_o…`), shown once (or a user with a generated password, through the API: `administrator` of `createOrganization`):
 
 ```sh
 pandokos organization create acme-org --display-name "Acme Inc" --max-tenants 10 \
@@ -25,10 +26,11 @@ name, display name, maximum and currency (a maximum below the number of tenants 
 stops new tenants). In one transaction the row, the key, the key-encryption key version 1 (once the upgrade is
 complete, section 6) and rows in both audit logs are written. The operation takes an `Idempotency-Key`.
 
-An organization key holds organization roles directly: `organization-admin` (every permission of the scope),
-`organization-auditor` (every read) and `organization-billing` (listed, no permission until sprint 13.3). Whoever
-creates a key holds every permission of the roles it gives. Sprint 13.2 turns these keys into keys of the
-organization's service accounts.
+An organization key belongs to a **service account of the organization**, and holds that account's roles:
+`organization-admin` (every permission of the scope), `organization-auditor` (every read) and `organization-billing`
+(listed, no permission until sprint 13.3). Whoever creates an account, a key or a user holds every permission of the roles
+it gives. Keys created by v0.4 and 13.1 became accounts (the account takes the key's identifier and roles); a key and a
+token mapped onto the same account do the same things (section 7).
 
 ## 2. Tenants
 
@@ -75,7 +77,8 @@ and so does the organization's audit log until retention removes it; no API read
 keys of the organization; `organization audit list|head|export` and `pandokos audit verify --organization ID` read the
 log of the organization (`organization_audit:read`), sealed in a hash chain of its own with its own retention
 (`retention.audit_months`); see the [audit guide](audit.md). If an administrator key is lost, the platform issues
-another with `pandokos organization administrator-key ORG --key-out FILE` (`organization:write`).
+another with `pandokos organization administrator ORG --key-out FILE` (`organization:write`; the API can create a user
+administrator instead).
 
 ## 5. Organizations that were adopted
 
@@ -84,7 +87,7 @@ has no organization until it is **adopted**: the migration, the worker (every pa
 start) give each such tenant an organization of its own, named like the tenant (with a suffix when the name is taken),
 with the tenant's display name, `max_tenants = 1` and the tenant's active currency. Nothing changes for the tenant. The
 adopted organization has no administrator: hand it over with
-`pandokos organization administrator-key ORG --key-out FILE` and give the file to the customer; raise the maximum with
+`pandokos organization administrator ORG --key-out FILE` and give the file to the customer; raise the maximum with
 `organization update` if it is to have more tenants. `pandokos upgrade status` counts the tenants not yet adopted.
 
 ## 6. The upgrade to v0.5
@@ -94,12 +97,51 @@ Everything of organizations works from the first v0.5 administration instance, e
 wraps data keys in the v0.4 form, and creates no organization key, until the operator runs `pandokos upgrade complete`
 after the last v0.4 instance is gone. See the [key guide](vault.md#6b-organization-keys) for what completion changes.
 
-Until then the issuers of tenants are mirrored as issuers of the organization. The mirror follows a v0.4 change within one
+Until then the issuers of tenants are mirrored as issuers of the organization, and the organization cannot change a
+mirrored issuer or mapping (`409 upgrade_pending`). The mirror follows a v0.4 change within one
 worker pass, **except a rename of the issuer, which the mirror does not follow**. A platform issuer that still lists
 tenants and holds platform mappings (`has_platform_mappings` in `pandokos upgrade status`) stays on the v0.4 path and is
-served on both listeners until it is converted ([upgrade guide](upgrade.md#the-upgrade-to-v05-organizations)).
+served on both listeners until it is converted ([upgrade guide](upgrade.md#identity-in-the-upgrade-to-v05)).
 
-## 7. Cells and moves
+## 7. Programs and people of the organization
+
+Since sprint 13.2 ([ADR 0091](../adr/0091-identity-by-level-service-accounts-organization-issuers-and-one-identity-one-account.md))
+an organization has the same kinds of identity as a tenant has, one level up:
+
+| What | How | Permission |
+|---|---|---|
+| Service accounts | `organization-service-account create NAME --role organization-admin`; accounts are disabled, never deleted | `organization_service_account:read|write` |
+| Keys | `organization key create --service-account NAME --key-out FILE` | `organization_key:*` |
+| Issuers of tokens | `organization-issuer create ...`, available to **every tenant** of the organization; a tenant registers none ([tokens guide](tokens.md#2-who-registers-an-issuer-and-what-a-token-is-mapped-onto)) | `organization_issuer:read|write|delete` |
+| Identities of the organization's own accounts | `organization-subject-mapping create --issuer I --subject S --service-account NAME`; a mapping onto a tenant's account is the tenant's to make | `organization_subject_mapping:*` |
+| Users | `organization-user create|update|disable|enable|unlock|reset-password|revoke-sessions|set-membership|remove-membership`; they sign in naming the organization ([sign-in guide](sign-in.md#3b-people-of-an-organization)) | `organization_user:read|write` |
+| Support actions in a tenant | `organization-support open --tenant T --reason R --permission P`; see below | `organization_support:read|open` |
+| Provider credentials of a tenant | `organization-credential list|get|disable|revoke --tenant T` (a reason on the last two); metadata only, a secret is never read | `organization_credential:read|revoke` |
+
+**One identity, one account.** An identity (an issuer of the organization and a subject) is mapped onto at most one service
+account in the whole organization, a tenant's or the organization's. A tenant that tries to map an identity that is
+taken elsewhere in the organization is refused with `409 identity_already_mapped`, which says no more.
+
+**What an organization does not see.** It lists the issuers and mappings of its own accounts, never a tenant's mappings,
+and it holds no tenant permission: in a tenant it acts only through a **support action** (below), a membership its
+users hold, or the credential oversight above. An account of an organization never calls a model (`account_not_for_inference`).
+
+**Support actions.** `openOrganizationSupportAction` records a reason, the permissions (the same closed list of
+eleven as the platform's, [roles guide](roles.md#6-support-actions)) and a lifetime (at most `support.max_duration`), in the
+tenant's log and the organization's; the tenant sees it and may end it (`support_action:end`). The organization
+principal then calls the tenant's routes **with the header `X-Pandokos-Support-Action: <action>`**: the header is
+required, so the action is never an ambient right; the request runs in the organization's transaction, bound to the
+tenant, and what it does is audited in the tenant's log with the action's ID. `support.enabled: false` refuses the opening.
+An action that expired, was closed, belongs to another actor, or whose organization or tenant is not active, is no action.
+The organization closes it (`organization-support close`).
+
+**Deleting an organization issuer** deletes its mappings, the tenants' included, and is refused with `409 issuer_in_use`
+while a tenant's limit rule names one of its identities: the organization asks the tenant to delete the rule.
+
+**Erasure.** An erased organization loses its issuers, mappings, accounts, keys and local accounts; the rows of its users
+stay, disabled and emptied, so that the audit log still names an actor.
+
+## 8. Cells and moves
 
 A cell pinned to a tenant reaches only that tenant's organization and creates none (`cell_pinned`); the organization
-pin comes with sprint 13.4. A tenant moves between cells as before ([tenant move guide](tenant-move.md#organizations)).
+pin comes with sprint 13.4. A tenant moves between cells as before ([tenant move guide](tenant-move.md#organizations)); its identity mappings travel in the form of v0.4 and the destination converts them (until sprint 13.4).
