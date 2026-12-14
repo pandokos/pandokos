@@ -30,7 +30,7 @@ computed states). Rates and amounts are decimal strings and are never converted.
 | | `organizations` | `name` | `display_name`, `max_tenants`, `billing_currency` (apply updates; it never creates an organization) |
 | | `platform_limits` | `tenant` (a name, or `default`), `provider`, `model`, `metric`, `currency` | `limit` or `amount`, `enforce`, `thresholds` |
 | | `platform_issuers` | `name` | `description`, `issuer`, `audience`, `jwks_uri`, `algorithms`, `subject_claim`, `tenant_claim`, `required_claims`, `enabled`, `require_certificate_binding`, `client_certificate_authorities`, `tenants` (each `tenant`, a name, and `claim_value`) |
-| | `tenants` | `name` | `external_reference`. This section **never creates a tenant**: a name that does not exist is a `conflict`, and the reference is the one member the platform sets |
+| `organization` | `tenants` | `name` | `external_reference`. This section **never creates a tenant**: a name that is not a tenant of the organization is a `conflict`, and the reference is the one member the organization sets |
 | `tenant` | `settings` | none | `time_zone`, `active_currency`, `metadata_keys` |
 | | `model_restriction` | none | `models` (`provider/model` references) |
 | | `roles` | `name` (custom roles only) | `description`, `permissions` |
@@ -71,14 +71,14 @@ the installation's time zone. Use `pandokos metadata-keys clear` for that. An ex
 key at all, and the export of such a tenant says so.
 
 The kind `organization` is exported and applied by an organization's key, for its own organization
-(`--organization ORG`, the default with that key). Its section `tenants` holds the external reference of each tenant
+(`--organization ORG`, required: an organization's key may reach a document only by naming the organization). Its section `tenants` holds the external reference of each tenant
 by tenant name; apply never creates a tenant (a name that is not a tenant of the organization is a plan conflict).
 The section `tenants` of the platform kind is gone: a platform document that still holds it is refused with a
 message that names the organization document.
 
 ## 2. `export`
 
-`pandokos export (--platform | --tenant ID) [--out FILE]` reads through the API and writes the document
+`pandokos export (--platform | --organization ORG | --tenant ID) [--out FILE]` reads through the API and writes the document
 deterministically: sections and items sorted by natural key, so two exports of one state are identical.
 With `--out` it writes `FILE.partial` and renames it at the end. For a platform document the model grants
 and price overrides are read only for the models that can have them. Export needs the read permissions
@@ -86,7 +86,7 @@ of what it reads; a missing one is the API's `403`.
 
 ## 3. `apply` and its rules
 
-`pandokos apply --file FILE (--platform | --tenant ID) [--dry-run] [--secrets-out DIR]` reads the current state through the
+`pandokos apply --file FILE (--platform | --organization ORG | --tenant ID) [--dry-run] [--secrets-out DIR]` reads the current state through the
 API, compares it with the document by natural key and plans:
 
 | Plan | When |

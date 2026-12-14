@@ -42,8 +42,9 @@ pandokos tenant suspend acme --organization acme-org --reason "contract paused"
 pandokos tenant delete acme --organization acme-org --reason "contract ended" --confirm-name acme
 ```
 
-`createOrganizationTenant` does what `createTenant` did: the data key, the tenant's service account `admin` with the
-role `owner` and its key, shown once, the first rows of the tenant's audit log; the tenant is counted against
+`createOrganizationTenant` does what `createTenant` did: the data key, the tenant's service account (`admin`, or the
+`admin_service_account_name` of the request; `--admin-name` on the command line) with the
+role `owner` and its key, shown once (expiring at `admin_key_expires_at`, `--admin-key-expires-at`, when given), the first rows of the tenant's audit log; the tenant is counted against
 `max_tenants` (a tenant not `deleted` counts; over the maximum the answer is `409 tenant_limit_reached`). The organization
 must be `active`, else `403 organization_suspended`: a suspended or deleting organization still reads. Tenant names
 stay unique in the whole installation for now: a `409` on a name can reveal a name of another organization.

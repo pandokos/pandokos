@@ -80,7 +80,7 @@ No route creates a tenant with an ID the caller chooses (IDs are the database's)
    [`pandokos tenant-move`](tenant-move.md), which keeps its ID, its keys and its history. This is the way for a
    tenant that exists. The silo is started with the pin set from the beginning: it is empty and accepts only that
    tenant.
-2. **A tenant created in the silo.** Start the cell **without** the pin, create the tenant, set
+2. **A tenant created in the silo.** Start the cell **without** the pin, create the organization (`pandokos organization create`) and then the tenant in it, set
    `tenancy.pinned_tenant` to the ID that the creation returned and restart the cell. Nothing but that tenant may
    be created in between: the next start counts.
 
