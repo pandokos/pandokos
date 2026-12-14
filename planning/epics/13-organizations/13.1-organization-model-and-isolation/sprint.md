@@ -349,7 +349,7 @@ anchor.
 | `organization_key.create`, `organization_key.revoke` | organization principal, or platform for an administrator key (then also in the platform log) |
 | `organization_kek.rotate`, `organization_kek.retire` | platform, host (also in the platform log) |
 | `tenant.create`, `.update`, `.suspend`, `.reactivate`, `.delete_request`, `.delete_cancel` | organization principal; platform when it uses an emergency control on a tenant of the organization (the platform log keeps what it writes today) |
-| `auth.failure`, `audit.export`, `audit.retention` | anonymous, organization principal, platform |
+| `auth.failure`, `audit.retention` | anonymous, organization principal, platform |
 
 Also in the platform log: `upgrade.complete`. Details name identifiers, names, states, counts and key
 version numbers; never key material, never a key's secret or hash.
@@ -520,7 +520,7 @@ upgrade suite.
 | T-1401 | db | 0021 on a schema-20 database with tenants in every state: each tenant not `deleted` has one organization (name, display name, maximum 1, currency), one `organization.adopt` row at `seq` 1 of its log, one platform row with the count; deleted tenants have none |
 | T-1402 | db | adoption is idempotent; a name collision gets the suffix; two concurrent calls create one organization per tenant |
 | T-1403 | unit | L-24: 0021 passes; a check replaced by a superset passes; narrower, different column or different shape fails |
-| T-1404 | up | the v0.4 binary on schema 21 serves, creates, suspends and deletes a tenant, seals and opens a secret; its tenant is adopted on the next worker pass |
+| T-1404 | up | the v0.4 binary on schema 21 serves, creates, suspends and reactivates a tenant, requests and cancels its deletion, seals and opens a secret; its tenant is adopted on the next worker pass |
 | T-1405 | db | matrix per new table: role × scope (none, tenant, platform, organization A, organization B) × SELECT/INSERT/UPDATE/DELETE against the expected table of §5.2 |
 | T-1406 | db | generated over every tenant-scoped table of the harness: an organization session without a bound tenant reads and writes no row |
 | T-1407 | db | the gateway role holds nothing on the new tables but its link row and `upgrade_completed`, and executes only `tenant_organization_kek` |
@@ -590,19 +590,19 @@ upgrade suite.
 | T-1456 | api | organization audit: list with filters, head, export verified by the CLI; the platform reads none of it by API; the organization reads no tenant log and no platform log |
 | T-1457 | api | key versions: list (`kek:read`), rotate (`kek:rotate`), both logs; `upgrade_pending` before completion |
 | T-1458 | api | idempotency of `createOrganizationTenant` and `createOrganizationKey` |
-| T-1459 | api | pinned cell: the pinned tenant's organization works; another organization and `createOrganization` answer `cell_pinned` |
+| T-1459 | api, db | pinned cell: the pinned tenant's organization works; `createOrganizationTenant` and `createOrganization` answer `cell_pinned`; the key of another organization is refused by authentication as `tenant_not_pinned` and `WithOrganization` of another organization is `ErrTenantNotPinned` |
 | T-1460 | api | a tenant reads its `organization_id`; `listTenants` of the platform carries it |
 
 **Declarative, CLI, worker, upgrade**
 
 | ID | Kind | Test |
 |---|---|---|
-| T-1461 | db | organization document: export and apply of `tenants`; an unknown or foreign tenant name is refused as unknown; nothing is created |
+| T-1461 | unit | organization document: export and apply of `tenants`; an unknown or foreign tenant name is refused as unknown; nothing is created |
 | T-1462 | db | platform document: `organizations`; a document holding `tenants` is refused with the pointer |
 | T-1463 | unit | CLI: `organization` commands, `tenant create` against an organization, `upgrade status`, `upgrade complete`, `kek rotate --organization` |
 | T-1464 | db | job `organizations`: adopts, runs retention with `retention.audit_months`, completes a deletion; two workers at once |
-| T-1465 | up | upgrade of the v0.4.1 database: migrate, start v0.5, what v0.4 showed is unchanged but for the documented differences (the fixtures of 14.3), every tenant has an organization |
-| T-1466 | up | mixed fleet on schema 21: both versions serve; a secret sealed by v0.5 opens on v0.4; a tenant created by v0.4 is adopted; after v0.4 stops and `upgrade complete`, the worker rewraps everything and every secret opens |
+| T-1465 | up | upgrade of the v0.4.1 database: migrate, start v0.5, what v0.4 showed is unchanged but for the documented differences (`tenant get` without `organization_id`, the head of every tenant's log; the platform's log gains the adoptions; the rest is the traffic suite T-1130 and the documents T-1135), every tenant has an organization |
+| T-1466 | up | mixed fleet on schema 21: both versions serve; an organization, a tenant and a credential made by v0.5 open on v0.4; a tenant created by v0.4 is adopted; after v0.4 stops and `upgrade complete`, the worker rewraps everything and every secret opens; a v0.4 started afterwards answers 503 |
 | T-1467 | db | tenant move with organization keys: export, rewrap, import, adoption and rewrap at the destination; a v0.4-form tenant moves as before; import refuses the organization form |
 | T-1468 | unit | metrics M78 and M79 |
 | T-1469 | unit | ownership: the new packages and tables have the owner `kernel`; the map test passes |
@@ -803,3 +803,20 @@ wins where they differ.
   than 30 days; it now uses a fixed date before any snapshot.
 - **Not verified locally** (CI only): the image build, `make test-compose`, `make test-container`, `make test-kind`,
   `make test-drill`, and `make test-transit` against a real key service (T-1435 ran against the in-process double).
+- **Review of the sprint (corrections to sections 5 and 9).**
+  - `getOwnOrganization` counts its tenants through `organization_tenants()` (the tenant table is not visible in the
+    organization scope); T-1447 asserts the count.
+  - `organizationTenantID` never resolves a name to a `deleted` tenant (names are unique among the others only).
+  - `createOrganizationTenant` takes `admin_service_account_name` and `admin_key_expires_at` again, as `createTenant` did
+    (CLI `--admin-name`, `--admin-key-expires-at`); `TenantRef` gains `organization_id`, which `getMe` fills for a tenant's own
+    key (T-1460).
+  - `rotateOrganizationKey` locks the organization row (two rotations at once run in turn), and
+    `createOrganizationAdministratorKey` share-locks it, so no key is inserted on an organization being erased.
+  - `audit.export` is not recorded in the organization's log: the tenant's export records none, and the organization's does as
+    it does (struck from the table of 5.7).
+  - T-1461 is a unit test with a fake client, not a db test; T-1459 states what is true of another organization in a pinned
+    cell: its key is refused by authentication (`tenant_not_pinned`) and by the store, not answered with `cell_pinned`, which
+    the two creating operations answer; T-1465 compares what v0.4 showed for tenants and their log heads and refers the rest to
+    T-1130 and T-1135.
+  - T-1466 and T-1404 run the real v0.4 binary through the steps they claim; T-1467 completes the upgrade at the destination, runs
+    its worker and opens a credential under the destination organization's key.
