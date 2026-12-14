@@ -454,11 +454,7 @@ func TestTenantViewOfPlatformIssuer(t *testing.T) {
 			m[n] = v
 		}
 		b, _ := readBound(t, w.do(t, w.plat, "POST", "/v1/platform-issuers", m), 201)
-		for _, tn := range []string{w.a.ID} {
-			if r := w.do(t, w.plat, "PUT", "/v1/platform-issuers/"+b.ID+"/tenants/"+tn, map[string]any{}); r.Status/100 != 2 {
-				t.Fatalf("list the tenant: %d %s", r.Status, r.Body)
-			}
-		}
+		w.api.SeedPlatformIssuerTenant(t, b.ID, w.a.ID)
 		return b.ID
 	}
 	bound := create(map[string]any{"require_certificate_binding": true, "client_certificate_authorities": ca})

@@ -35,6 +35,13 @@ func TestPlatformIssuers(t *testing.T) {
 		if got := decodeInto[adminapi.PlatformIssuer](t, w.do(t, w.plat, "GET", base+"/"+p.ID, nil), 200); !reflect.DeepEqual(got, p) {
 			t.Errorf("get after create:\n%+v\n%+v", got, p)
 		}
+		bare := decodeInto[adminapi.PlatformIssuer](t, w.do(t, w.plat, "POST", base, uniqueIssuer(nil)), 201)
+		if bare.TenantClaim != "" {
+			t.Errorf("an issuer created without tenant_claim shows one: %+v", bare)
+		}
+		if got := decodeInto[adminapi.PlatformIssuer](t, w.do(t, w.plat, "PATCH", base+"/"+bare.ID, map[string]any{"description": "x"}), 200); got.TenantClaim != "" {
+			t.Errorf("an update shows a tenant_claim: %+v", got)
+		}
 		full := create(map[string]any{"description": "shared", "jwks_uri": "https://keys.example.test/jwks", "algorithms": []string{"PS256"}, "subject_claim": "azp",
 			"tenant_claim": "https://claims.example.test/org", "required_claims": map[string]string{"tier": "gold"}, "enabled": false})
 		if full.TenantClaim != "https://claims.example.test/org" || full.Enabled || full.SubjectClaim != "azp" || !reflect.DeepEqual(full.Algorithms, []string{"PS256"}) || full.RequiredClaims["tier"] != "gold" {
@@ -54,12 +61,8 @@ func TestPlatformIssuers(t *testing.T) {
 			}
 		}
 		long := strings.Repeat("c", 65)
-		for what, v := range map[string]any{"missing": nil, "empty": "", "a space": "a b", "65 characters": long, "iss": "iss", "aud": "aud", "exp": "exp", "nbf": "nbf", "iat": "iat", "a number": 7} {
-			body := uniqueIssuer(map[string]any{"tenant_claim": v})
-			if v == nil {
-				delete(body, "tenant_claim")
-			}
-			r := w.do(t, w.plat, "POST", base, body)
+		for what, v := range map[string]any{"a space": "a b", "65 characters": long, "iss": "iss", "aud": "aud", "exp": "exp", "nbf": "nbf", "iat": "iat", "a number": 7} {
+			r := w.do(t, w.plat, "POST", base, uniqueIssuer(map[string]any{"tenant_claim": v}))
 			if r.Status != 400 {
 				t.Errorf("tenant_claim %s: status %d\n%s", what, r.Status, r.Body)
 			} else if p := problem(t, r); !namesMember(p, "tenant_claim") {
@@ -75,20 +78,17 @@ func TestPlatformIssuers(t *testing.T) {
 		expect(t, byName, 409, adminapi.ProblemCodeConflict)
 		expect(t, byPair, 409, adminapi.ProblemCodeConflict)
 		sameProblem(t, "a taken pair and a taken name", byName, byPair)
-		// A tenant-bound registration holds a pair: the platform cannot take it, nor the tenant a platform pair.
-		ti := decodeInto[adminapi.TokenIssuer](t, w.do(t, w.ka, "POST", "/v1/tenants/"+w.a.ID+"/token-issuers", uniqueIssuer(nil)), 201)
-		cross := w.do(t, w.plat, "POST", base, uniqueIssuer(map[string]any{"tenant_claim": "org", "issuer": ti.Issuer, "audience": ti.Audience}))
+		// A tenant-bound registration of v0.4 holds a pair: the platform cannot take it.
+		held := w.api.SeedTokenIssuer(t, w.a.ID)
+		var heldIssuer, heldAudience string
+		if err := w.api.Super(t).QueryRow(t.Context(), `SELECT issuer, audience FROM pandokos.trusted_issuer WHERE id = $1::uuid`, held).Scan(&heldIssuer, &heldAudience); err != nil {
+			t.Fatal(err)
+		}
+		cross := w.do(t, w.plat, "POST", base, uniqueIssuer(map[string]any{"tenant_claim": "org", "issuer": heldIssuer, "audience": heldAudience}))
 		expect(t, cross, 409, adminapi.ProblemCodeConflict)
 		sameProblem(t, "a pair held by a tenant", byName, cross)
-		if strings.Contains(string(cross.Body), w.a.ID) || strings.Contains(string(cross.Body), ti.ID) {
+		if strings.Contains(string(cross.Body), w.a.ID) || strings.Contains(string(cross.Body), held) {
 			t.Errorf("the conflict tells which tenant holds the pair: %s", cross.Body)
-		}
-		back := w.do(t, w.kb, "POST", "/v1/tenants/"+w.b.ID+"/token-issuers", uniqueIssuer(map[string]any{"issuer": first.Issuer, "audience": first.Audience}))
-		expect(t, back, 409, adminapi.ProblemCodeConflict)
-		sameProblem(t, "a pair held by the platform", byName, back)
-		// The platform name space and the tenant's are separate.
-		if r := w.do(t, w.ka, "POST", "/v1/tenants/"+w.a.ID+"/token-issuers", uniqueIssuer(map[string]any{"name": first.Name})); r.Status != 201 {
-			t.Errorf("a tenant-bound registration with the name of a platform-level one: %d\n%s", r.Status, r.Body)
 		}
 	})
 
@@ -183,58 +183,24 @@ func TestPlatformIssuers(t *testing.T) {
 		expect(t, w.do(t, w.plat, "PATCH", base+"/0192f0f0-0000-7000-8000-0000000000ee", map[string]any{"description": "x"}), 404, adminapi.ProblemCodeNotFound)
 	})
 
+	// A tenant is added to the list of a registration of v0.4 by the database only: putPlatformIssuerTenant is gone.
+	listTenant := func(t *testing.T, issuer, tenantID, claimValue string) {
+		t.Helper()
+		if _, err := w.api.Super(t).Exec(t.Context(), `INSERT INTO pandokos.platform_issuer_tenant (issuer_id, tenant_id, claim_value)
+			VALUES ($1::uuid, $2::uuid, $3)`, issuer, tenantID, claimValue); err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	t.Run("the tenant list", func(t *testing.T) {
 		p := create(nil)
 		path := base + "/" + p.ID + "/tenants"
-		// A tenant is added with its ID as the claim value by default, and with an explicit value.
-		a := decodeInto[adminapi.PlatformIssuerTenant](t, w.do(t, w.plat, "PUT", path+"/"+w.a.ID, nil), 200)
-		if a.IssuerID != p.ID || a.TenantID != w.a.ID || a.TenantName != w.a.Name || a.ClaimValue != w.a.ID || a.CreatedAt.IsZero() {
-			t.Errorf("added with the default value: %+v", a)
-		}
-		b := decodeInto[adminapi.PlatformIssuerTenant](t, w.do(t, w.plat, "PUT", path+"/"+w.b.ID, map[string]any{"claim_value": "org-b"}), 200)
-		if b.ClaimValue != "org-b" || b.TenantName != w.b.Name {
-			t.Errorf("added with a value: %+v", b)
-		}
+		listTenant(t, p.ID, w.a.ID, w.a.ID)
+		listTenant(t, p.ID, w.b.ID, "org-b")
 		if got := decodeInto[adminapi.PlatformIssuer](t, w.do(t, w.plat, "GET", base+"/"+p.ID, nil), 200); got.TenantCount != 2 {
 			t.Errorf("tenant_count %d, want 2", got.TenantCount)
 		}
-		// PUT is idempotent: again with the same value, and with another value, which replaces it.
-		again := decodeInto[adminapi.PlatformIssuerTenant](t, w.do(t, w.plat, "PUT", path+"/"+w.b.ID, map[string]any{"claim_value": "org-b"}), 200)
-		if !reflect.DeepEqual(again, b) {
-			t.Errorf("the same PUT twice:\n%+v\n%+v", again, b)
-		}
-		replaced := decodeInto[adminapi.PlatformIssuerTenant](t, w.do(t, w.plat, "PUT", path+"/"+w.b.ID, map[string]any{"claim_value": "org-b-2"}), 200)
-		if replaced.ClaimValue != "org-b-2" || !replaced.CreatedAt.Equal(b.CreatedAt) {
-			t.Errorf("a new value: %+v", replaced)
-		}
-		if got := decodeInto[adminapi.PlatformIssuer](t, w.do(t, w.plat, "GET", base+"/"+p.ID, nil), 200); got.TenantCount != 2 {
-			t.Errorf("tenant_count %d after a replacement, want 2", got.TenantCount)
-		}
-		// The claim value is unique in the registration; the same value in another registration is fine.
-		third, _ := w.api.Tenant(t, "issuers-c")
-		expect(t, w.do(t, w.plat, "PUT", path+"/"+third.ID, map[string]any{"claim_value": "org-b-2"}), 409, adminapi.ProblemCodeConflict)
-		expect(t, w.do(t, w.plat, "PUT", path+"/"+third.ID, map[string]any{"claim_value": w.a.ID}), 409, adminapi.ProblemCodeConflict)
-		if r := w.do(t, w.plat, "PUT", base+"/"+create(nil).ID+"/tenants/"+third.ID, map[string]any{"claim_value": "org-b-2"}); r.Status != 200 {
-			t.Errorf("the same claim value in another registration: %d\n%s", r.Status, r.Body)
-		}
-		// What is refused.
-		for what, c := range map[string]struct {
-			path string
-			body any
-		}{
-			"an empty claim value":                   {path + "/" + third.ID, map[string]any{"claim_value": ""}},
-			"a claim value of 256 characters":        {path + "/" + third.ID, map[string]any{"claim_value": strings.Repeat("v", 256)}},
-			"a claim value with a control character": {path + "/" + third.ID, map[string]any{"claim_value": "a\nb"}},
-			"an unknown member":                      {path + "/" + third.ID, map[string]any{"tenant": "x"}},
-		} {
-			if r := w.do(t, w.plat, "PUT", c.path, c.body); r.Status != 400 {
-				t.Errorf("%s: status %d\n%s", what, r.Status, r.Body)
-			} else if p := problem(t, r); what != "an unknown member" && !namesMember(p, "claim_value") {
-				t.Errorf("%s: %+v", what, p)
-			}
-		}
-		expect(t, w.do(t, w.plat, "PUT", path+"/0192f0f0-0000-7000-8000-0000000000ee", nil), 404, adminapi.ProblemCodeNotFound)
-		expect(t, w.do(t, w.plat, "PUT", base+"/0192f0f0-0000-7000-8000-0000000000ee/tenants/"+w.a.ID, nil), 404, adminapi.ProblemCodeNotFound)
+		expect(t, w.do(t, w.plat, "GET", base+"/0192f0f0-0000-7000-8000-0000000000ee/tenants", nil), 404, adminapi.ProblemCodeNotFound)
 		// The list, with the tenant names, paged and sorted.
 		var seen []string
 		cursor := ""
@@ -248,7 +214,7 @@ func TestPlatformIssuers(t *testing.T) {
 			}
 			cursor = "&cursor=" + l.NextCursor
 		}
-		if strings.Join(seen, ",") != w.a.Name+"="+w.a.ID+","+w.b.Name+"=org-b-2" {
+		if strings.Join(seen, ",") != w.a.Name+"="+w.a.ID+","+w.b.Name+"=org-b" {
 			t.Errorf("the tenant list: %v", seen)
 		}
 		l := decodeInto[adminapi.PlatformIssuerTenantList](t, w.do(t, w.plat, "GET", path+"?sort=-created_at", nil), 200)
@@ -260,7 +226,7 @@ func TestPlatformIssuers(t *testing.T) {
 		found := false
 		for _, v := range view.Items {
 			if v.ID == p.ID {
-				found = v.ClaimValue == "org-b-2" && v.TenantClaim == "org" && v.Issuer == p.Issuer && v.Audience == p.Audience && v.Name == p.Name
+				found = v.ClaimValue == "org-b" && v.TenantClaim == "org" && v.Issuer == p.Issuer && v.Audience == p.Audience && v.Name == p.Name
 			}
 		}
 		if !found {
@@ -268,7 +234,7 @@ func TestPlatformIssuers(t *testing.T) {
 		}
 		// Removing a tenant returns the entry as it was; a second removal is a 404.
 		gone := decodeInto[adminapi.PlatformIssuerTenant](t, w.do(t, w.plat, "DELETE", path+"/"+w.b.ID, nil), 200)
-		if gone.ClaimValue != "org-b-2" || gone.TenantID != w.b.ID {
+		if gone.ClaimValue != "org-b" || gone.TenantID != w.b.ID {
 			t.Errorf("removed: %+v", gone)
 		}
 		expect(t, w.do(t, w.plat, "DELETE", path+"/"+w.b.ID, nil), 404, adminapi.ProblemCodeNotFound)
@@ -278,28 +244,22 @@ func TestPlatformIssuers(t *testing.T) {
 				t.Error("tenant B still sees a registration that no longer lists it")
 			}
 		}
-		// The claim value of a removed tenant is free again.
-		if r := w.do(t, w.plat, "PUT", path+"/"+third.ID, map[string]any{"claim_value": "org-b-2"}); r.Status != 200 {
-			t.Errorf("a claim value that was released: %d\n%s", r.Status, r.Body)
-		}
 	})
 
 	t.Run("delete takes the tenant list and the mappings", func(t *testing.T) {
 		p := create(nil)
-		decodeInto[adminapi.PlatformIssuerTenant](t, w.do(t, w.plat, "PUT", base+"/"+p.ID+"/tenants/"+w.a.ID, nil), 200)
-		decodeInto[adminapi.PlatformIssuerTenant](t, w.do(t, w.plat, "PUT", base+"/"+p.ID+"/tenants/"+w.b.ID, nil), 200)
-		ma := decodeInto[adminapi.SubjectMapping](t, w.do(t, w.ka, "POST", "/v1/tenants/"+w.a.ID+"/subject-mappings",
-			map[string]any{"issuer": map[string]any{"scope": "platform", "id": p.ID}, "subject": "w", "service_account_id": w.saA.ID}), 201)
-		mb := decodeInto[adminapi.SubjectMapping](t, w.do(t, w.kb, "POST", "/v1/tenants/"+w.b.ID+"/subject-mappings",
-			map[string]any{"issuer": map[string]any{"scope": "platform", "id": p.ID}, "subject": "w", "service_account_id": w.saB.ID}), 201)
+		listTenant(t, p.ID, w.a.ID, w.a.ID)
+		listTenant(t, p.ID, w.b.ID, w.b.ID)
+		ma := w.api.DB.SeedSubjectMapping(t, mustTenantID(t, w.a.ID), p.ID, true, w.saA.ID, "w")
+		mb := w.api.DB.SeedSubjectMapping(t, mustTenantID(t, w.b.ID), p.ID, true, w.saB.ID, "w")
 		gone := decodeInto[adminapi.PlatformIssuer](t, w.do(t, w.plat, "DELETE", base+"/"+p.ID, nil), 200)
 		if gone.ID != p.ID || gone.Name != p.Name || gone.Issuer != p.Issuer {
 			t.Errorf("delete returned %+v", gone)
 		}
 		expect(t, w.do(t, w.plat, "GET", base+"/"+p.ID, nil), 404, adminapi.ProblemCodeNotFound)
 		expect(t, w.do(t, w.plat, "DELETE", base+"/"+p.ID, nil), 404, adminapi.ProblemCodeNotFound)
-		expect(t, w.do(t, w.ka, "GET", "/v1/tenants/"+w.a.ID+"/subject-mappings/"+ma.ID, nil), 404, adminapi.ProblemCodeNotFound)
-		expect(t, w.do(t, w.kb, "GET", "/v1/tenants/"+w.b.ID+"/subject-mappings/"+mb.ID, nil), 404, adminapi.ProblemCodeNotFound)
+		expect(t, w.do(t, w.ka, "GET", "/v1/tenants/"+w.a.ID+"/subject-mappings/"+ma, nil), 404, adminapi.ProblemCodeNotFound)
+		expect(t, w.do(t, w.kb, "GET", "/v1/tenants/"+w.b.ID+"/subject-mappings/"+mb, nil), 404, adminapi.ProblemCodeNotFound)
 		// The pair is free again.
 		if r := w.do(t, w.plat, "POST", base, map[string]any{"name": p.Name, "issuer": p.Issuer, "audience": p.Audience, "tenant_claim": "org"}); r.Status != 201 {
 			t.Errorf("the pair of a deleted registration: %d\n%s", r.Status, r.Body)
@@ -313,7 +273,7 @@ func TestPlatformIssuers(t *testing.T) {
 			body         any
 		}{
 			{"GET", base, nil}, {"POST", base, uniqueIssuer(map[string]any{"tenant_claim": "org"})}, {"GET", base + "/" + p.ID, nil}, {"PATCH", base + "/" + p.ID, map[string]any{"description": "x"}},
-			{"DELETE", base + "/" + p.ID, nil}, {"GET", base + "/" + p.ID + "/tenants", nil}, {"PUT", base + "/" + p.ID + "/tenants/" + w.a.ID, nil}, {"DELETE", base + "/" + p.ID + "/tenants/" + w.a.ID, nil},
+			{"DELETE", base + "/" + p.ID, nil}, {"GET", base + "/" + p.ID + "/tenants", nil}, {"DELETE", base + "/" + p.ID + "/tenants/" + w.a.ID, nil},
 		} {
 			expect(t, w.do(t, w.ka, c.method, c.path, c.body), 403, adminapi.ProblemCodeForbidden)
 			if r := w.do(t, "", c.method, c.path, c.body); r.Status != 401 {

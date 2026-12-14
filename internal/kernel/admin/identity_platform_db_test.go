@@ -45,7 +45,7 @@ func TestPlatformServiceAccounts(t *testing.T) {
 	status(t, "auditor creates", auditor.Do(t, http.MethodPost, accounts, map[string]any{"name": apitest.UniqueName("pa"), "roles": []string{"platform-admin"}}, newIdem()), http.StatusForbidden)
 	status(t, "auditor updates", auditor.Do(t, http.MethodPatch, accounts+"/"+id, map[string]any{"description": "x"}, nil), http.StatusForbidden)
 	status(t, "auditor disables", auditor.Do(t, http.MethodPost, accounts+"/"+id+"/disable", map[string]any{}, nil), http.StatusForbidden)
-	status(t, "a role that does not exist", admin.Do(t, http.MethodPost, accounts, map[string]any{"name": apitest.UniqueName("pa"), "roles": []string{"nobody"}}, newIdem()), http.StatusUnprocessableEntity)
+	status(t, "a role that does not exist", admin.Do(t, http.MethodPost, accounts, map[string]any{"name": apitest.UniqueName("pa"), "roles": []string{"nobody"}}, newIdem()), http.StatusBadRequest, "invalid_request")
 
 	// Before the completion a v0.4 instance would not follow a disabled account.
 	status(t, "disable before the completion", admin.Do(t, http.MethodPost, accounts+"/"+id+"/disable", map[string]any{}, nil), http.StatusConflict, "upgrade_pending")

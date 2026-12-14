@@ -2,6 +2,7 @@ package admin
 
 import (
 	"context"
+	"slices"
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/audit"
@@ -10,6 +11,30 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 )
+
+// platformKeyOut is the API form of a key's metadata with the service account whose roles it acts with. A key that
+// no account has adopted yet (issued by an instance of v0.4) names none.
+func platformKeyOut(ctx context.Context, q *queries.Queries, r pkRow) (adminapi.PlatformKey, error) {
+	out := r.out()
+	a, err := q.GetPlatformKeyAccount(ctx, r.KeyID)
+	if IsNoRowsErr(err) {
+		return out, nil
+	}
+	if err != nil {
+		return out, err
+	}
+	out.ServiceAccount = &adminapi.NamedRef{ID: a.ServiceAccountID, Name: a.ServiceAccountName}
+	return out, nil
+}
+
+// platformKeyRole is the role a platform key row holds for an instance of v0.4: the administrator's when the account
+// holds it, otherwise the first role (the trigger of the database keeps it so afterwards).
+func platformKeyRole(roles []string) string {
+	if slices.Contains(roles, authz.RolePlatformAdmin) {
+		return authz.RolePlatformAdmin
+	}
+	return roles[0]
+}
 
 // ListPlatformKeys lists platform keys.
 func (s *server) ListPlatformKeys(ctx context.Context, in adminapi.ListPlatformKeysInput) (*adminapi.PlatformKeyList, error) {
@@ -22,32 +47,40 @@ func (s *server) ListPlatformKeys(ctx context.Context, in adminapi.ListPlatformK
 		return nil, err
 	}
 	limit, ask := LimitOf(in.Limit)
-	var rows []queries.ListPlatformKeysRow
-	err = s.db.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
-		var err error
-		rows, err = queries.New(tx).ListPlatformKeys(ctx, queries.ListPlatformKeysParams{State: string(in.State), After: after, Sort: sortBy, AfterID: AfterID(after, id), PageSize: ask})
-		return err
+	out := &adminapi.PlatformKeyList{Items: []adminapi.PlatformKey{}}
+	err = s.InPlatform(ctx, func(ctx context.Context, _ store.Tx, q *queries.Queries) error {
+		rows, err := q.ListPlatformKeys(ctx, queries.ListPlatformKeysParams{State: string(in.State), After: after, Sort: sortBy, AfterID: AfterID(after, id), PageSize: ask})
+		if err != nil {
+			return err
+		}
+		for i, r := range rows {
+			if i == limit {
+				out.NextCursor = EncodeCursor(sortBy, "", rows[limit-1].ID)
+				break
+			}
+			o, err := platformKeyOut(ctx, q, pkRow{r.KeyID, r.Description, r.Role, r.Bootstrap, r.ExpiresAt, r.RevokedAt, r.CreatedAt, r.State})
+			if err != nil {
+				return err
+			}
+			out.Items = append(out.Items, o)
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err
-	}
-	out := &adminapi.PlatformKeyList{Items: []adminapi.PlatformKey{}}
-	for i, r := range rows {
-		if i == limit {
-			out.NextCursor = EncodeCursor(sortBy, "", rows[limit-1].ID)
-			break
-		}
-		out.Items = append(out.Items, pkRow{r.KeyID, r.Description, r.Role, r.Bootstrap, r.ExpiresAt, r.RevokedAt, r.CreatedAt, r.State}.out())
 	}
 	return out, nil
 }
 
 // GetPlatformKey reads the metadata of a platform key.
 func (s *server) GetPlatformKey(ctx context.Context, in adminapi.GetPlatformKeyInput) (*adminapi.PlatformKey, error) {
-	var row queries.GetPlatformKeyRow
-	err := s.db.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
-		var err error
-		row, err = queries.New(tx).GetPlatformKey(ctx, in.Key)
+	var out adminapi.PlatformKey
+	err := s.InPlatform(ctx, func(ctx context.Context, _ store.Tx, q *queries.Queries) error {
+		row, err := q.GetPlatformKey(ctx, in.Key)
+		if err != nil {
+			return err
+		}
+		out, err = platformKeyOut(ctx, q, pkRow{row.KeyID, row.Description, row.Role, row.Bootstrap, row.ExpiresAt, row.RevokedAt, row.CreatedAt, row.State})
 		return err
 	})
 	if IsNoRowsErr(err) {
@@ -56,22 +89,26 @@ func (s *server) GetPlatformKey(ctx context.Context, in adminapi.GetPlatformKeyI
 	if err != nil {
 		return nil, err
 	}
-	o := pkRow{row.KeyID, row.Description, row.Role, row.Bootstrap, row.ExpiresAt, row.RevokedAt, row.CreatedAt, row.State}.out()
-	return &o, nil
+	return &out, nil
 }
 
-// CreatePlatformKey issues a platform key with a platform role (default platform-admin).
+// CreatePlatformKey issues a key for a service account of the platform. Without an account the key brings its own,
+// key-<key id>, with a platform role (default platform-admin): what a client of v0.4 expects.
 func (s *server) CreatePlatformKey(ctx context.Context, in adminapi.CreatePlatformKeyInput) (*adminapi.PlatformKeyCreated, error) {
 	b := in.Body
 	if b.ExpiresAt != nil && !b.ExpiresAt.After(s.now()) {
 		return nil, Invalid("expires_at", "must be in the future")
 	}
-	role := b.Role
-	if role == "" {
-		role = authz.RolePlatformAdmin
-	}
-	if def, ok := authz.RoleByName(role); !ok || def.Scope != authz.ScopePlatform {
-		return nil, Invalid("role", "must name a platform role")
+	var ownRoles []string
+	if b.ServiceAccount == "" {
+		role := b.Role
+		if role == "" {
+			role = authz.RolePlatformAdmin
+		}
+		var err error
+		if ownRoles, err = accountRoles([]string{role}); err != nil {
+			return nil, Invalid("role", "must name a platform role")
+		}
 	}
 	p := PrincipalOf(ctx)
 	st := stateOf(ctx)
@@ -81,21 +118,55 @@ func (s *server) CreatePlatformKey(ctx context.Context, in adminapi.CreatePlatfo
 		if gerr != nil {
 			return nil, gerr
 		}
-		err := s.db.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
-			if err := s.guardGrant(ctx, p, platformRolePermissions([]string{role})); err != nil {
-				return err
+		err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
+			var acct queries.PandokosPlatformServiceAccount
+			created := false
+			if b.ServiceAccount != "" {
+				var err error
+				if acct, err = platformAccountByRef(ctx, q, b.ServiceAccount); IsNoRowsErr(err) {
+					return Invalid("service_account", "must name a service account of the platform")
+				} else if err != nil {
+					return err
+				}
+				if err := s.guardGrant(ctx, p, platformRolePermissions(acct.Roles)); err != nil {
+					return err
+				}
+			} else {
+				if err := s.guardGrant(ctx, p, platformRolePermissions(ownRoles)); err != nil {
+					return err
+				}
+				var err error
+				if acct, err = q.CreatePlatformServiceAccount(ctx, queries.CreatePlatformServiceAccountParams{Name: "key-" + keyID, Description: b.Description, Roles: ownRoles}); err != nil {
+					return err
+				}
+				created = true
 			}
-			row, err := queries.New(tx).CreatePlatformKey(ctx, queries.CreatePlatformKeyParams{
-				KeyID: keyID, Description: b.Description, Role: role, SecretHash: hash[:], ExpiresAt: UTCPtr(b.ExpiresAt),
+			row, err := q.CreatePlatformKey(ctx, queries.CreatePlatformKeyParams{
+				KeyID: keyID, Description: b.Description, Role: platformKeyRole(acct.Roles), SecretHash: hash[:], ExpiresAt: UTCPtr(b.ExpiresAt),
 			})
 			if err != nil {
 				return err
 			}
-			out = adminapi.PlatformKeyCreated{
-				Key:    pkRow{row.KeyID, row.Description, row.Role, row.Bootstrap, row.ExpiresAt, row.RevokedAt, row.CreatedAt, row.State}.out(),
-				Secret: revealOnce(key),
+			if err := q.CreatePlatformKeyAccount(ctx, queries.CreatePlatformKeyAccountParams{KeyID: row.ID, ServiceAccountID: acct.ID}); err != nil {
+				return err
 			}
-			detail := map[string]any{"description": row.Description}
+			// The trigger of the link sets the role the row holds for v0.4: read it again.
+			cur, err := q.GetPlatformKey(ctx, keyID)
+			if err != nil {
+				return err
+			}
+			o, err := platformKeyOut(ctx, q, pkRow{cur.KeyID, cur.Description, cur.Role, cur.Bootstrap, cur.ExpiresAt, cur.RevokedAt, cur.CreatedAt, cur.State})
+			if err != nil {
+				return err
+			}
+			out = adminapi.PlatformKeyCreated{Key: o, Secret: revealOnce(key)}
+			if created {
+				if err := audit.RecordPlatform(ctx, tx, PlatformEvent(ctx, "platform_service_account.create", "platform_service_account", acct.ID,
+					map[string]any{"name": acct.Name, "roles": sortedCopy(acct.Roles), "key_id": keyID})); err != nil {
+					return err
+				}
+			}
+			detail := map[string]any{"description": row.Description, "service_account": acct.ID}
 			if row.ExpiresAt != nil {
 				detail["expires_at"] = FmtTime(row.ExpiresAt)
 			}
@@ -106,7 +177,7 @@ func (s *server) CreatePlatformKey(ctx context.Context, in adminapi.CreatePlatfo
 			continue
 		}
 		if err != nil {
-			return nil, err
+			return nil, mapPlatformAccountError(err)
 		}
 		return &out, nil
 	}
@@ -117,8 +188,7 @@ func (s *server) RevokePlatformKey(ctx context.Context, in adminapi.RevokePlatfo
 	p := PrincipalOf(ctx)
 	st := stateOf(ctx)
 	var out adminapi.PlatformKey
-	err := s.db.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
-		q := queries.New(tx)
+	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
 		n, err := q.RevokePlatformKey(ctx, in.Key)
 		if err != nil {
 			return err
@@ -130,7 +200,9 @@ func (s *server) RevokePlatformKey(ctx context.Context, in adminapi.RevokePlatfo
 		if err != nil {
 			return err
 		}
-		out = pkRow{row.KeyID, row.Description, row.Role, row.Bootstrap, row.ExpiresAt, row.RevokedAt, row.CreatedAt, row.State}.out()
+		if out, err = platformKeyOut(ctx, q, pkRow{row.KeyID, row.Description, row.Role, row.Bootstrap, row.ExpiresAt, row.RevokedAt, row.CreatedAt, row.State}); err != nil {
+			return err
+		}
 		if n == 0 {
 			return nil
 		}

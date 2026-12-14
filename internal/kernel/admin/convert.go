@@ -121,7 +121,7 @@ type piRow queries.GetPlatformIssuerRow
 func (r piRow) out() adminapi.PlatformIssuer {
 	return adminapi.PlatformIssuer{
 		ID: r.ID, Name: r.Name, Description: r.Description, Issuer: r.Issuer, Audience: r.Audience, JwksUri: r.JwksUri,
-		Algorithms: NonNil(r.Algorithms), SubjectClaim: r.SubjectClaim, TenantClaim: r.TenantClaim, RequiredClaims: claimsOut(r.RequiredClaims),
+		Algorithms: NonNil(r.Algorithms), SubjectClaim: r.SubjectClaim, TenantClaim: tenantClaimOut(r.TenantClaim), RequiredClaims: claimsOut(r.RequiredClaims),
 		TenantCount: int(r.TenantCount), Enabled: r.Enabled, RequireCertificateBinding: r.RequireCertificateBinding,
 		ClientCertificateAuthorities: r.ClientCertificateAuthorities, ClientCertificateAuthorityInfo: authorityInfo(r.ClientCertificateAuthorities),
 		CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(),
@@ -130,7 +130,7 @@ func (r piRow) out() adminapi.PlatformIssuer {
 
 func (r piRow) values() issuerValues {
 	return issuerValues{Name: r.Name, Description: r.Description, Issuer: r.Issuer, Audience: r.Audience, JwksURI: r.JwksUri,
-		Algorithms: NonNil(r.Algorithms), SubjectClaim: r.SubjectClaim, TenantClaim: r.TenantClaim, RequiredClaims: claimsOut(r.RequiredClaims), Enabled: r.Enabled,
+		Algorithms: NonNil(r.Algorithms), SubjectClaim: r.SubjectClaim, TenantClaim: tenantClaimOut(r.TenantClaim), RequiredClaims: claimsOut(r.RequiredClaims), Enabled: r.Enabled,
 		RequireBinding: r.RequireCertificateBinding, Authorities: r.ClientCertificateAuthorities}
 }
 

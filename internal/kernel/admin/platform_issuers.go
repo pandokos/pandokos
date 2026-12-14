@@ -14,6 +14,24 @@ import (
 // the platform log only. Which principals may call them is decided before a handler runs, by the
 // permissions platform_issuer:* of the document, which only platform roles hold.
 
+// The column tenant_claim of a platform issuer is mandatory in the schema of v0.4, but only a registration that lists
+// tenants uses it: one created without it holds this value, which the API does not show.
+const noTenantClaim = "-"
+
+func tenantClaimStored(claim string) string {
+	if claim == "" {
+		return noTenantClaim
+	}
+	return claim
+}
+
+func tenantClaimOut(claim string) string {
+	if claim == noTenantClaim {
+		return ""
+	}
+	return claim
+}
+
 // ListPlatformIssuers: List the platform-level token issuers
 func (s *server) ListPlatformIssuers(ctx context.Context, in adminapi.ListPlatformIssuersInput) (*adminapi.PlatformIssuerList, error) {
 	sortBy := string(in.Sort)
@@ -57,7 +75,7 @@ func (s *server) CreatePlatformIssuer(ctx context.Context, in adminapi.CreatePla
 	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
 		row, err := q.CreatePlatformIssuer(ctx, queries.CreatePlatformIssuerParams{
 			Name: v.Name, Description: v.Description, Issuer: v.Issuer, Audience: v.Audience, JwksUri: v.JwksURI, Algorithms: v.Algorithms,
-			SubjectClaim: v.SubjectClaim, TenantClaim: v.TenantClaim, RequiredClaims: claimsText(v.RequiredClaims), Enabled: v.Enabled,
+			SubjectClaim: v.SubjectClaim, TenantClaim: tenantClaimStored(v.TenantClaim), RequiredClaims: claimsText(v.RequiredClaims), Enabled: v.Enabled,
 			RequireCertificateBinding: v.RequireBinding, ClientCertificateAuthorities: v.Authorities,
 		})
 		if err != nil {
