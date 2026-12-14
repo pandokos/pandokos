@@ -277,15 +277,15 @@ func TestExportIssuersAndMappings(t *testing.T) {
 	})
 }
 
-// TestExportExternalReference is part of T-1124: the export of the platform lists only the tenants
-// that have an external reference.
+// TestExportExternalReference is part of T-1124: the export of an organization lists only the tenants that have
+// an external reference.
 func TestExportExternalReference(t *testing.T) {
-	f := newFake(t, platformStateFull())
-	doc, err := exportT(ctx(t), f.client(), declare.Target{Platform: true})
+	f := newFake(t, organizationState())
+	doc, err := exportT(ctx(t), f.client(), declare.Target{Organization: orgA})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []declare.PlatformTenant{{Name: "acme", ExternalReference: "crm-4711"}}; !reflect.DeepEqual(doc.Tenants, want) {
-		t.Errorf("the tenants of the document are %+v, want %+v (globex has no reference and is not listed)", doc.Tenants, want)
+	if want := []declare.OrganizationTenant{{Name: "acme", ExternalReference: "crm-4711"}, {Name: "globex", ExternalReference: "crm-0815"}}; !reflect.DeepEqual(doc.Tenants, want) {
+		t.Errorf("the tenants of the document are %+v, want %+v (initech has no reference and is not listed)", doc.Tenants, want)
 	}
 }

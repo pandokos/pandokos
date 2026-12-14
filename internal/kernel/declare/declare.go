@@ -1,5 +1,5 @@
 // Package declare is declarative configuration through the administration API: Export reads the
-// configuration of the platform or of a tenant into a Document, Plan compares a Document with the
+// configuration of the platform, of an organization or of a tenant into a Document, Plan compares a Document with the
 // current state by natural key, and Apply carries the plan out (ADR 0066). It reads and writes
 // only through the generated client: no secret, key, credential, person or usage figure is in a
 // document.
@@ -13,14 +13,17 @@ const Version = "v1"
 
 // The kinds of document.
 const (
-	KindPlatform = "platform"
-	KindTenant   = "tenant"
+	KindPlatform     = "platform"
+	KindTenant       = "tenant"
+	KindOrganization = "organization"
 )
 
-// Target is what a document describes: the platform, or one tenant by ID.
+// Target is what a document describes: the platform, one tenant by ID, or one organization by ID or name
+// (the one of the principal that applies or exports the document).
 type Target struct {
-	Platform bool
-	Tenant   string
+	Platform     bool
+	Tenant       string
+	Organization string
 }
 
 // MappingSubject names a subject mapping of the tenant by the registration it belongs to and the
@@ -43,10 +46,19 @@ const (
 	IssuerScopePlatform = "platform"
 )
 
-// PlatformTenant is a tenant of the installation as a platform document sets it. Natural key: name.
-type PlatformTenant struct {
+// OrganizationTenant is a tenant of the organization as an organization document sets it. Natural key: name.
+type OrganizationTenant struct {
 	Name              string `yaml:"name"`
 	ExternalReference string `yaml:"external_reference,omitempty"`
+}
+
+// PlatformOrganization is an organization of the installation as a platform document sets it. Natural key:
+// name. An absent member leaves the stored value alone.
+type PlatformOrganization struct {
+	Name            string `yaml:"name"`
+	DisplayName     string `yaml:"display_name,omitempty"`
+	MaxTenants      int    `yaml:"max_tenants,omitempty"`
+	BillingCurrency string `yaml:"billing_currency,omitempty"`
 }
 
 // For the members that are pointers (jwks_uri, required_claims, enabled, event_types), absent means "leave

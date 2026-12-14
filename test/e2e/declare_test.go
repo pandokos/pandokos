@@ -46,6 +46,31 @@ func stateWithoutIDs(s string) string {
 	return strings.Join(out, "\n")
 }
 
+// dropOrganizations removes the member organizations from a platform document file.
+func dropOrganizations(t *testing.T, file string) {
+	t.Helper()
+	b, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	skip := false
+	for _, l := range strings.SplitAfter(string(b), "\n") {
+		if l == "organizations:\n" {
+			skip = true
+			continue
+		}
+		if skip && strings.HasPrefix(l, " ") {
+			continue
+		}
+		skip = false
+		out = append(out, l)
+	}
+	if err := os.WriteFile(file, []byte(strings.Join(out, "")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func heads(t *testing.T, p *proc) string {
 	t.Helper()
 	rows, err := p.db.Super(t).Query(ctxT(t), `SELECT 'tenant:' || tenant_id::text, seq::text, encode(hash, 'hex') FROM pandokos.audit_chain UNION ALL
@@ -213,12 +238,25 @@ func TestExportApplyIssuersRoundTrip(t *testing.T) {
 	newDestination(t, one.proc, a.admin, a.id, "hooks", recv.url("/hook"))
 
 	dir := t.TempDir()
-	platformDoc, tenantDoc := filepath.Join(dir, "platform.yaml"), filepath.Join(dir, "tenant.yaml")
+	platformDoc, tenantDoc, orgDoc := filepath.Join(dir, "platform.yaml"), filepath.Join(dir, "tenant.yaml"), filepath.Join(dir, "organization.yaml")
+	orgA, orgAKey := orgOf(t, a.id)
 	one.run(t, one.boot, "export", "--platform", "--out", platformDoc)
+	// The organizations of an installation are its own (the second one made another), so they are not compared.
+	dropOrganizations(t, platformDoc)
 	one.run(t, a.admin, "export", "--tenant", a.id, "--out", tenantDoc)
-	for _, want := range []string{"platform_issuers:", "name: shared", "claim_value: org-roundtrip", "tenants:", "external_reference: crm-4711"} {
+	one.run(t, orgAKey, "export", "--organization", orgA, "--out", orgDoc)
+	for _, want := range []string{"platform_issuers:", "name: shared", "claim_value: org-roundtrip"} {
 		if b, _ := os.ReadFile(platformDoc); !strings.Contains(string(b), want) {
 			t.Errorf("the platform document lacks %q:\n%s", want, b)
+		}
+	}
+	// The tenants moved from the platform document to the organization's (sprint 13.1).
+	if b, _ := os.ReadFile(platformDoc); strings.Contains(string(b), "\ntenants:\n") {
+		t.Errorf("the platform document holds tenants:\n%s", b)
+	}
+	for _, want := range []string{"kind: organization", "tenants:", "name: roundtrip", "external_reference: crm-4711"} {
+		if b, _ := os.ReadFile(orgDoc); !strings.Contains(string(b), want) {
+			t.Errorf("the organization document lacks %q:\n%s", want, b)
 		}
 	}
 	for _, want := range []string{"token_issuers:", "name: corp", "subject_mappings:", "subject: ci", "event_destinations:", "name: hooks", "mapping:"} {
@@ -229,25 +267,28 @@ func TestExportApplyIssuersRoundTrip(t *testing.T) {
 
 	// The second installation: the tenant of the same name, then the documents.
 	b := two.tenant(t, "roundtrip")
-	// The platform changes no tenant since sprint 13.1 (part C6 moves the reference to the organization's document), so
-	// the organization of the second installation sets it, and the platform document finds it in place.
-	two.updateTenant(t, b.id, "--external-reference", "crm-4711")
+	orgB, orgBKey := orgOf(t, b.id)
 	secrets := filepath.Join(t.TempDir(), "secrets")
 	if err := os.Mkdir(secrets, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	out := two.run(t, two.boot, "apply", "--platform", "--file", platformDoc)
+	out += two.run(t, orgBKey, "apply", "--organization", orgB, "--file", orgDoc)
 	out += two.run(t, b.admin, "apply", "--tenant", b.id, "--file", tenantDoc, "--secrets-out", secrets)
 	if strings.Contains(out, "0 changes") && !strings.Contains(out, "create ") {
 		t.Errorf("the documents changed nothing on the second installation:\n%s", out)
 	}
 
 	// The exports are equal.
-	for name, doc := range map[string]string{"platform": platformDoc, "tenant": tenantDoc} {
+	for name, doc := range map[string]string{"platform": platformDoc, "tenant": tenantDoc, "organization": orgDoc} {
 		second := filepath.Join(dir, "second-"+name+".yaml")
-		if name == "platform" {
+		switch name {
+		case "platform":
 			two.run(t, two.boot, "export", "--platform", "--out", second)
-		} else {
+			dropOrganizations(t, second)
+		case "organization":
+			two.run(t, orgBKey, "export", "--organization", orgB, "--out", second)
+		default:
 			two.run(t, b.admin, "export", "--tenant", b.id, "--out", second)
 		}
 		first, _ := os.ReadFile(doc)
@@ -282,10 +323,13 @@ func TestExportApplyIssuersRoundTrip(t *testing.T) {
 	testutil.Eventually(t, 60*time.Second, "an event to arrive and verify with the secret of the file", func() bool { return recv.store.size() > 0 })
 
 	// A second apply plans nothing, and the secret is in no output or log.
-	for _, args := range [][]string{{"apply", "--platform", "--file", platformDoc}, {"apply", "--tenant", b.id, "--file", tenantDoc, "--secrets-out", secrets}} {
+	for _, args := range [][]string{{"apply", "--platform", "--file", platformDoc}, {"apply", "--organization", orgB, "--file", orgDoc}, {"apply", "--tenant", b.id, "--file", tenantDoc, "--secrets-out", secrets}} {
 		key := two.boot
-		if args[1] == "--tenant" {
+		switch args[1] {
+		case "--tenant":
 			key = b.admin
+		case "--organization":
+			key = orgBKey
 		}
 		if again := two.run(t, key, args...); !strings.Contains(again, "0 changes") {
 			t.Errorf("a second apply:\n%s\nwant 0 changes", again)

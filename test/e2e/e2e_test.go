@@ -1582,6 +1582,17 @@ var (
 	orgOfTenant sync.Map
 )
 
+// orgOf is the organization that createTenant made a tenant in, and the file of the key of its administrator.
+func orgOf(t *testing.T, tenantID string) (organization, keyFile string) {
+	t.Helper()
+	v, ok := orgOfTenant.Load(tenantID)
+	if !ok {
+		t.Fatalf("tenant %s was not made by createTenant", tenantID)
+	}
+	org := v.([2]string)
+	return org[0], org[1]
+}
+
 // updateTenant runs tenant update on a tenant that createTenant made, with the key of its organization.
 func (p *proc) updateTenant(t *testing.T, id string, flags ...string) string {
 	t.Helper()

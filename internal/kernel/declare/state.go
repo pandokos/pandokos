@@ -17,11 +17,15 @@ import (
 type State struct {
 	Doc    *Document
 	target string // the tenant ID of a tenant document
+	org    string // the organization of an organization document
 	vals   map[string]any
 }
 
 // Tenant is the ID of the tenant a tenant document is read for or planned against.
 func (s *State) Tenant() string { return s.target }
+
+// Organization is the ID or name of the organization an organization document is read for or planned against.
+func (s *State) Organization() string { return s.org }
 
 // Put stores what a section read, under a key of its own.
 func (s *State) Put(key string, v any) {
@@ -40,6 +44,8 @@ func StateGet[T any](s *State, key string) T {
 // The keys of what the kernel's sections read.
 const (
 	keyTenants               = "tenants"
+	keyOrganizations         = "organizations"
+	keyOrganizationTenants   = "organization_tenants"
 	keyPlatformIssuers       = "platform_issuers"
 	keyPlatformIssuerTenants = "platform_issuer_tenants"
 	keyRoles                 = "roles"
@@ -239,7 +245,7 @@ func (d *Declarer) Export(ctx context.Context, c *adminapi.Client, target Target
 			return nil, fmt.Errorf("declare: the declarer lacks the section %q of kind %q: the export would not be whole", k.Key, k.Kind)
 		}
 	}
-	st := &State{target: target.Tenant}
+	st := &State{target: target.Tenant, org: target.Organization}
 	secs := d.of(kind)
 	for _, s := range secs {
 		if s.Read != nil {
@@ -266,6 +272,9 @@ func (d *Declarer) Export(ctx context.Context, c *adminapi.Client, target Target
 func (t Target) kind() string {
 	if t.Platform {
 		return KindPlatform
+	}
+	if t.Organization != "" {
+		return KindOrganization
 	}
 	return KindTenant
 }

@@ -13,7 +13,7 @@ import (
 // Section is one top-level member of a document of a kind (sprint 14.3, section 5.7).
 type Section struct {
 	Key   string // "providers"
-	Kind  string // KindPlatform or KindTenant
+	Kind  string // KindPlatform, KindTenant or KindOrganization
 	Order int    // its place among the members of an exported document, unique across owners (D-3)
 	// AnyKind says that the member also decodes in a document of the other kind, where Validate refuses it
 	// when it holds something and accepts it empty: the members v0.4 had, which were fields of one struct.
