@@ -5,14 +5,15 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/pandokos/pandokos/internal/kernel/admin"
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/test/apitest"
 )
 
 // T-1448 is the creation of a tenant by an organization (tenant, first key once) and T-1449 the limit of tenants
 // (tenant_limit_reached).
 func TestOrganizationCreatesTenant(t *testing.T) {
-	apitest.RequireC5(t)
 	api := apitest.New(t)
 	org := api.Organization(t, apitest.UniqueName("org"), 1)
 	id, key := org.Tenant(t, "first")
@@ -28,7 +29,6 @@ func TestOrganizationCreatesTenant(t *testing.T) {
 // T-1448 is also the list and the read of the tenants of the organization; a tenant of another organization or
 // of none is not listed.
 func TestOrganizationListsItsTenants(t *testing.T) {
-	apitest.RequireC5(t)
 	api, a := apitest.NewOrganization(t)
 	b := api.Organization(t, apitest.UniqueName("org"), 5)
 	ida, _ := a.Tenant(t, "a")
@@ -41,12 +41,11 @@ func TestOrganizationListsItsTenants(t *testing.T) {
 
 // T-1450 is the suspension of a tenant by the organization and its reactivation.
 func TestOrganizationSuspendsTenant(t *testing.T) {
-	apitest.RequireC5(t)
 	_, org := apitest.NewOrganization(t)
 	id, key := org.Tenant(t, "t")
 	hdr := orgReason
 	ok(t, org.Do(t, "POST", "/tenants/"+id+"/suspend", hdr, nil), http.StatusOK, nil)
-	r := org.API.Do(t, "GET", "/v1/keys", key, nil, nil)
+	r := org.API.Do(t, "GET", "/v1/tenants/"+id+"/service-accounts", key, nil, nil)
 	if r.Status != http.StatusForbidden || orgCode(t, r) != "tenant_suspended" {
 		t.Errorf("suspended tenant key: %d %s", r.Status, r.Body)
 	}
@@ -55,7 +54,6 @@ func TestOrganizationSuspendsTenant(t *testing.T) {
 
 // T-1450 is also the refusal to reactivate a tenant the platform suspended (suspended_by_platform).
 func TestOrganizationCannotReactivatePlatformSuspension(t *testing.T) {
-	apitest.RequireC5(t)
 	api, org := apitest.NewOrganization(t)
 	id, _ := org.Tenant(t, "t")
 	hdr := orgReason
@@ -70,17 +68,16 @@ func TestOrganizationCannotReactivatePlatformSuspension(t *testing.T) {
 
 // T-1451 is the request, read and cancel of the deletion of a tenant by the organization.
 func TestOrganizationDeletesTenant(t *testing.T) {
-	apitest.RequireC5(t)
 	_, org := apitest.NewOrganization(t)
 	id, _ := org.Tenant(t, "t")
-	hdr := orgReason
-	ok(t, org.Do(t, "POST", "/tenants/"+id+"/deletion", hdr, nil), http.StatusOK, nil)
-	ok(t, org.Do(t, "DELETE", "/tenants/"+id+"/deletion", hdr, nil), http.StatusOK, nil)
+	deletion := map[string]any{"reason": "test", "confirm_name": "t"}
+	ok(t, org.Do(t, "POST", "/tenants/"+id+"/deletion", deletion, nil), http.StatusOK, nil)
+	ok(t, org.Do(t, "GET", "/tenants/"+id+"/deletion", nil, nil), http.StatusOK, nil)
+	ok(t, org.Do(t, "DELETE", "/tenants/"+id+"/deletion", nil, nil), http.StatusOK, nil)
 }
 
 // T-1448 is also the update of a tenant by the organization.
 func TestOrganizationRenamesTenant(t *testing.T) {
-	apitest.RequireC5(t)
 	_, org := apitest.NewOrganization(t)
 	id, _ := org.Tenant(t, "t")
 	ok(t, org.Do(t, "PATCH", "/tenants/"+id, map[string]any{"name": "renamed"}, nil), http.StatusOK, nil)
@@ -89,35 +86,40 @@ func TestOrganizationRenamesTenant(t *testing.T) {
 // T-1447 is also the refusal of the organization's keys on the tenant's own routes and of the tenant's keys on
 // the organization's routes.
 func TestOrganizationAndTenantKeysDoNotCross(t *testing.T) {
-	apitest.RequireC5(t)
 	api, org := apitest.NewOrganization(t)
-	_, tenantKey := org.Tenant(t, "t")
+	id, tenantKey := org.Tenant(t, "t")
 	if r := api.Do(t, "GET", "/v1/organizations/"+org.ID+"/tenants", tenantKey, nil, nil); r.Status < 400 {
 		t.Errorf("tenant key on the organization route: %d", r.Status)
 	}
-	if r := api.Do(t, "GET", "/v1/keys", org.AdminKey, nil, nil); r.Status < 400 {
+	if r := api.Do(t, "GET", "/v1/tenants/"+id+"/service-accounts", org.AdminKey, nil, nil); r.Status < 400 {
 		t.Errorf("organization key on the tenant route: %d", r.Status)
 	}
 }
 
-// T-1453 is generated: every operation of the organization (path under /v1/organizations/{organization} with
-// an organization permission) answers organization B's key, and organization A's key with identifiers of B,
-// exactly as it answers a random unknown UUID. An operation missing from the table fails the test.
+// T-1453 is generated: every operation under /v1/organizations/{organization}, with the key of organization A:
+// a tenant or a key of B in A's own path answers as a random one that names nothing, and B's organization in the
+// path answers as an organization that does not exist. An operation with a body and no entry in the table fails.
 func TestOrganizationOperationsAreIsolated(t *testing.T) {
-	apitest.RequireC5(t)
 	api, a := apitest.NewOrganization(t)
 	b := api.Organization(t, apitest.UniqueName("org"), 5)
 	tb, _ := b.Tenant(t, "b")
+	reason := map[string]any{"reason": "test"}
 	bodies := map[string]any{
-		"createOrganizationTenant":  map[string]any{"name": "x"},
-		"updateOrganizationTenant":  map[string]any{"name": "x"},
-		"updateOrganization":        map[string]any{"name": "x"},
-		"createOrganizationKey":     map[string]any{"roles": []string{"organization-auditor"}},
-		"suspendOrganizationTenant": nil, "reactivateOrganizationTenant": nil,
-		"requestOrganizationTenantDeletion": nil, "cancelOrganizationTenantDeletion": nil,
+		"createOrganizationTenant":           map[string]any{"name": "x"},
+		"updateOrganizationTenant":           map[string]any{"name": "x"},
+		"updateOrganization":                 map[string]any{"name": "x"},
+		"createOrganizationKey":              map[string]any{"roles": []string{"organization-auditor"}},
+		"revokeOrganizationKey":              map[string]any{},
+		"suspendOrganizationTenant":          reason,
+		"reactivateOrganizationTenant":       reason,
+		"requestOrganizationTenantDeletion":  map[string]any{"reason": "test", "confirm_name": "b"},
+		"suspendOrganization":                reason,
+		"reactivateOrganization":             reason,
+		"requestOrganizationDeletion":        map[string]any{"reason": "test", "confirm_name": b.Name},
+		"createOrganizationAdministratorKey": map[string]any{},
 	}
 	prefix := "/v1/organizations/{organization}"
-	n := 0
+	n, compared := 0, 0
 	for _, op := range adminapi.Operations {
 		if !strings.HasPrefix(op.Path, prefix) {
 			continue
@@ -127,35 +129,46 @@ func TestOrganizationOperationsAreIsolated(t *testing.T) {
 			continue
 		}
 		n++
-		fill := func(org, tenant string) string {
+		fill := func(org, tenant, key string) string {
 			p := strings.ReplaceAll(op.Path, "{organization}", org)
 			p = strings.ReplaceAll(p, "{tenant}", tenant)
-			for _, param := range op.PathParams {
-				p = strings.ReplaceAll(p, "{"+param.Name+"}", tenant)
+			return strings.ReplaceAll(p, "{key}", key)
+		}
+		call := func(org, tenant, key string) *apitest.Response {
+			return api.Do(t, op.Method, fill(org, tenant, key), a.AdminKey, bodies[op.ID], nil)
+		}
+		same := func(what string, x, y *apitest.Response) {
+			t.Helper()
+			if x.Status != y.Status || x.Problem() != y.Problem() {
+				t.Errorf("%s: %s answers %d %s, an unknown one %d %s", op.ID, what, x.Status, x.Problem(), y.Status, y.Problem())
 			}
-			return p
 		}
-		unknown := api.Do(t, op.Method, fill(a.ID, apitest.RandomUUID()), a.AdminKey, bodies[op.ID], nil)
-		cross := api.Do(t, op.Method, fill(a.ID, tb), a.AdminKey, bodies[op.ID], nil)
-		wrongOrg := api.Do(t, op.Method, fill(b.ID, tb), a.AdminKey, bodies[op.ID], nil)
-		if cross.Status != unknown.Status {
-			t.Errorf("%s: a tenant of B answers %d, an unknown UUID %d", op.ID, cross.Status, unknown.Status)
+		foreign := call(a.ID, tb, b.AdminKeyID)
+		unknown := call(a.ID, apitest.RandomUUID(), apitest.NoOrganizationKey)
+		if strings.Contains(op.Path, "{tenant}") || strings.Contains(op.Path, "{key}") {
+			compared++
+			same("a tenant or a key of B", foreign, unknown)
+			if foreign.Status != http.StatusNotFound {
+				t.Errorf("%s: a tenant or a key of B answers %d", op.ID, foreign.Status)
+			}
 		}
+		wrongOrg := call(b.ID, tb, b.AdminKeyID)
+		noOrg := call(apitest.RandomUUID(), tb, b.AdminKeyID)
+		same("B's organization", wrongOrg, noOrg)
 		if wrongOrg.Status != http.StatusNotFound && wrongOrg.Status != http.StatusForbidden {
 			t.Errorf("%s: A's key on B's path answers %d", op.ID, wrongOrg.Status)
 		}
 	}
-	if n == 0 {
-		t.Fatal("no operation of the organization walked")
+	if n == 0 || compared == 0 {
+		t.Fatalf("%d operations of the organization walked, %d with a tenant or a key", n, compared)
 	}
 }
 
 // T-1456 is the audit of the organization: events of its actions, none of another organization.
 func TestOrganizationAuditLog(t *testing.T) {
-	apitest.RequireC5(t)
 	_, org := apitest.NewOrganization(t)
 	org.Tenant(t, "t")
-	r := org.Do(t, "GET", "/audit-events", nil, nil)
+	r := org.Do(t, "GET", "/audit/events", nil, nil)
 	if r.Status != http.StatusOK || !strings.Contains(string(r.Body), "tenant") {
 		t.Errorf("audit log: %d %s", r.Status, r.Body)
 	}
@@ -163,7 +176,6 @@ func TestOrganizationAuditLog(t *testing.T) {
 
 // T-1455 is the keys of the organization: create, list; the secret is shown once.
 func TestOrganizationKeys(t *testing.T) {
-	apitest.RequireC5(t)
 	_, org := apitest.NewOrganization(t)
 	c := org.CallerWith(t, "organization-auditor")
 	if !apitest.ReKey.MatchString(c.Key) {
@@ -177,7 +189,6 @@ func TestOrganizationKeys(t *testing.T) {
 
 // T-1455 is also the roles: an auditor key reads and changes nothing.
 func TestOrganizationRoles(t *testing.T) {
-	apitest.RequireC5(t)
 	_, org := apitest.NewOrganization(t)
 	reader := org.CallerWith(t, "organization-auditor")
 	r := reader.Do(t, "POST", org.Path("/tenants"), map[string]any{"name": "x"}, nil)
@@ -186,9 +197,42 @@ func TestOrganizationRoles(t *testing.T) {
 	}
 }
 
+// T-1455 is also the no-escalation of the keys: only the roles of the organization are asked, an auditor key creates
+// and revokes nothing, a revocation is idempotent and a key may revoke itself.
+func TestOrganizationKeyRoles(t *testing.T) {
+	_, org := apitest.NewOrganization(t)
+	for _, role := range []string{"owner", "platform-admin", "no-such-role"} {
+		r := org.Do(t, "POST", "/keys", map[string]any{"description": "x", "roles": []string{role}}, nil)
+		if r.Status != http.StatusBadRequest {
+			t.Errorf("a key with the role %s: %d %s, want 400", role, r.Status, r.Body)
+		}
+	}
+	reader := org.CallerWith(t, "organization-auditor")
+	if r := reader.Do(t, "POST", org.Path("/keys"), map[string]any{"description": "x", "roles": []string{"organization-auditor"}}, nil); r.Status != http.StatusForbidden {
+		t.Errorf("an auditor creates a key: %d", r.Status)
+	}
+	var made struct {
+		KeyID string `json:"key_id"`
+		Key   string `json:"key"`
+	}
+	org.API.Do(t, "POST", org.Path("/keys"), org.AdminKey, map[string]any{"description": "self", "roles": []string{"organization-admin"}}, nil).JSON(t, &made)
+	if r := reader.Do(t, "POST", org.Path("/keys/"+made.KeyID+"/revoke"), nil, nil); r.Status != http.StatusForbidden {
+		t.Errorf("an auditor revokes a key: %d", r.Status)
+	}
+	self := &apitest.Caller{API: org.API, Key: made.Key, Name: "self"}
+	if r := self.Do(t, "POST", org.Path("/keys/"+made.KeyID+"/revoke"), nil, nil); r.Status != http.StatusOK {
+		t.Errorf("a key revokes itself: %d %s", r.Status, r.Body)
+	}
+	if r := org.Do(t, "POST", "/keys/"+made.KeyID+"/revoke", nil, nil); r.Status != http.StatusOK {
+		t.Errorf("a second revocation: %d %s, want 200", r.Status, r.Body)
+	}
+	if r := self.Do(t, "GET", org.Path("/keys"), nil, nil); r.Status != http.StatusUnauthorized {
+		t.Errorf("a revoked key lists the keys: %d, want 401", r.Status)
+	}
+}
+
 // T-1446 is also the failures of authentication of an organization key.
 func TestOrganizationAuthFailures(t *testing.T) {
-	apitest.RequireC5(t)
 	api, org := apitest.NewOrganization(t)
 	bad := org.AdminKeyID + strings.Repeat("a", 43)
 	bad = "pdk_" + strings.TrimPrefix(bad, "pdk_")
@@ -201,7 +245,6 @@ func TestOrganizationAuthFailures(t *testing.T) {
 
 // T-1447 is also the pinning of an organization key to its own routes.
 func TestOrganizationKeyPinnedToItsRoutes(t *testing.T) {
-	apitest.RequireC5(t)
 	api, org := apitest.NewOrganization(t)
 	for _, p := range []string{"/v1/tenants", "/v1/keys", "/v1/models"} {
 		if r := api.Do(t, "GET", p, org.AdminKey, nil, nil); r.Status < 400 {
@@ -268,7 +311,6 @@ func TestOrganizationUpgradePending(t *testing.T) {
 // T-1452 is the platform's emergency controls on a tenant of an organization: suspend and reactivate; the
 // platform's suspension cannot be undone by the organization (T-1450).
 func TestPlatformEmergencyControlsOnOrganizationTenant(t *testing.T) {
-	apitest.RequireC5(t)
 	api, org := apitest.NewOrganization(t)
 	id, _ := org.Tenant(t, "t")
 	plat := api.PlatformCaller()
@@ -279,7 +321,6 @@ func TestPlatformEmergencyControlsOnOrganizationTenant(t *testing.T) {
 // T-1458 is the idempotency of createOrganizationTenant and createOrganizationKey: the same Idempotency-Key
 // answers the same body and creates once.
 func TestOrganizationIdempotency(t *testing.T) {
-	apitest.RequireC5(t)
 	_, org := apitest.NewOrganization(t)
 	for _, c := range []struct {
 		path string
@@ -291,21 +332,30 @@ func TestOrganizationIdempotency(t *testing.T) {
 		h := orgIdem()
 		first := org.Do(t, "POST", c.path, c.body, h)
 		second := org.Do(t, "POST", c.path, c.body, h)
-		if first.Status != http.StatusCreated || second.Status != first.Status || string(first.Body) != string(second.Body) {
+		// The replay is the first response without what is shown once (T-819 compares the bodies).
+		if first.Status != http.StatusCreated || second.Status != first.Status || second.Header.Get("Idempotency-Replayed") != "true" {
 			t.Errorf("%s: %d %d\n%s\n%s", c.path, first.Status, second.Status, first.Body, second.Body)
 		}
 	}
 }
 
-// T-1459 is the pinned cell: the pinned tenant's organization works, another organization and
-// createOrganization answer cell_pinned.
+// T-1459 is the pinned cell: the organization of the pinned tenant reads its tenants; the creation of a tenant and
+// of an organization answer cell_pinned, before the body is looked at.
 func TestOrganizationPinnedCell(t *testing.T) {
-	apitest.RequireC5(t)
-	api, org := apitest.NewOrganization(t)
-	if apitest.Has("createOrganization") {
-		r := api.Do(t, "POST", "/v1/organizations", api.PlatformKey(), map[string]any{"name": apitest.UniqueName("org")}, orgIdem())
-		_ = r
+	base, org := apitest.NewOrganization(t)
+	id, _ := org.Tenant(t, "pinned")
+	tid, err := tenant.ParseID(id)
+	if err != nil {
+		t.Fatal(err)
 	}
-	_ = org
-	t.Skip("13.1 part C5: the pinned cell is the matrix of test/cells, to be extended by the part that adds the routes")
+	api := apitest.NewOn(t, base.DB, apitest.WithBase(func(o *admin.BaseOptions) { o.Pin = tenant.PinTo(tid) }))
+	if r := api.Do(t, "GET", org.Path("/tenants"), org.AdminKey, nil, nil); r.Status != http.StatusOK || !strings.Contains(string(r.Body), id) {
+		t.Errorf("the organization of the pinned tenant: %d %s", r.Status, r.Body)
+	}
+	if r := api.Do(t, "POST", org.Path("/tenants"), org.AdminKey, map[string]any{"name": ""}, orgIdem()); r.Status != http.StatusConflict || orgCode(t, r) != "cell_pinned" {
+		t.Errorf("createOrganizationTenant: %d %s", r.Status, r.Body)
+	}
+	if r := api.Do(t, "POST", "/v1/organizations", base.PlatformKey(), map[string]any{"name": apitest.UniqueName("org"), "max_tenants": 1}, orgIdem()); r.Status != http.StatusConflict || orgCode(t, r) != "cell_pinned" {
+		t.Errorf("createOrganization: %d %s", r.Status, r.Body)
+	}
 }

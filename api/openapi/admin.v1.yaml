@@ -333,6 +333,19 @@ paths:
         "403": {$ref: '#/components/responses/Forbidden'}
         "500": {$ref: '#/components/responses/Internal'}
         "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organization:
+    get:
+      operationId: getOwnOrganization
+      tags: [organizations]
+      summary: Read the organization of the caller
+      description: An organization principal reads its own organization here; it names none.
+      x-pandokos-permission: organization:read
+      responses:
+        "200": {$ref: '#/components/responses/Organization'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
   /v1/organizations:
     get:
       operationId: listOrganizations
@@ -580,6 +593,24 @@ paths:
   /v1/organizations/{organization}/tenants:
     parameters:
       - {$ref: '#/components/parameters/Organization'}
+    get:
+      operationId: listOrganizationTenants
+      tags: [organization-tenants]
+      summary: List the tenants of the organization
+      description: >-
+        Metadata of the tenants of the organization, by ID. Nothing of a tenant's own data is read.
+      x-pandokos-permission: organization_tenant:read
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Cursor'}
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationTenantList'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
     post:
       operationId: createOrganizationTenant
       tags: [organization-tenants]
@@ -612,6 +643,19 @@ paths:
     parameters:
       - {$ref: '#/components/parameters/Organization'}
       - {$ref: '#/components/parameters/Tenant'}
+    get:
+      operationId: getOrganizationTenant
+      tags: [organization-tenants]
+      summary: Read a tenant of the organization
+      description: A tenant of another organization answers as a tenant that does not exist.
+      x-pandokos-permission: organization_tenant:read
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationTenant'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
     patch:
       operationId: updateOrganizationTenant
       tags: [organization-tenants]
@@ -631,6 +675,266 @@ paths:
         "409": {$ref: '#/components/responses/Conflict'}
         "413": {$ref: '#/components/responses/RequestTooLarge'}
         "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/tenants/{tenant}/suspend:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+      - {$ref: '#/components/parameters/Tenant'}
+    post:
+      operationId: suspendOrganizationTenant
+      tags: [organization-tenants]
+      summary: Suspend a tenant of the organization
+      description: >-
+        Suspending a suspended tenant succeeds and changes nothing. The suspension is the organization's; the tenant's keys are refused until it is reactivated.
+      x-pandokos-permission: organization_tenant:suspend
+      x-pandokos-reason: required
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RequiredReason'}
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationTenant'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/tenants/{tenant}/reactivate:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+      - {$ref: '#/components/parameters/Tenant'}
+    post:
+      operationId: reactivateOrganizationTenant
+      tags: [organization-tenants]
+      summary: Reactivate a tenant that the organization suspended
+      description: >-
+        A tenant that the platform suspended is not reactivated by the organization: 409 suspended_by_platform.
+      x-pandokos-permission: organization_tenant:suspend
+      x-pandokos-reason: required
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RequiredReason'}
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationTenant'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/tenants/{tenant}/deletion:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+      - {$ref: '#/components/parameters/Tenant'}
+    post:
+      operationId: requestOrganizationTenantDeletion
+      tags: [organization-tenants]
+      summary: Request the deletion of a tenant of the organization
+      description: >-
+        Suspends the tenant and schedules its deletion after the grace period of the installation.
+        confirm_name must be the name of the tenant. A tenant with a request keeps it.
+      x-pandokos-permission: organization_tenant:delete
+      x-pandokos-reason: required
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TenantDeletionRequest'}
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationTenantDeletion'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    get:
+      operationId: getOrganizationTenantDeletion
+      tags: [organization-tenants]
+      summary: Read the deletion of a tenant of the organization
+      description: Answers 404 when no deletion was requested for the tenant.
+      x-pandokos-permission: organization_tenant:read
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationTenantDeletion'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    delete:
+      operationId: cancelOrganizationTenantDeletion
+      tags: [organization-tenants]
+      summary: Cancel a scheduled deletion that the organization requested
+      description: >-
+        Removes a deletion that has not started. The tenant stays suspended; reactivate it with
+        reactivateOrganizationTenant. A deletion that started cannot be cancelled (409), and neither can one
+        that the platform requested (409 suspended_by_platform).
+      x-pandokos-permission: organization_tenant:delete
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationTenant'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/keys:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+    get:
+      operationId: listOrganizationKeys
+      tags: [organization-keys]
+      summary: List the keys of the organization
+      x-pandokos-permission: organization_key:read
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Sort'}
+        - name: state
+          in: query
+          description: Only keys in this state.
+          schema: {$ref: '#/components/schemas/KeyState'}
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationAPIKeyList'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    post:
+      operationId: createOrganizationKey
+      tags: [organization-keys]
+      summary: Issue a key of the organization
+      description: >-
+        The key is returned once and is stored only as a hash. Its roles are roles of the organization.
+        Refused with escalation_refused when it would give a permission the caller does not hold.
+      x-pandokos-permission: organization_key:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OrganizationAPIKeyCreate'}
+      parameters:
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      responses:
+        "201": {$ref: '#/components/responses/OrganizationAPIKeyCreated'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "422": {$ref: '#/components/responses/IdempotencyKeyReused'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/keys/{key}/revoke:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+      - {$ref: '#/components/parameters/OrganizationKey'}
+    post:
+      operationId: revokeOrganizationKey
+      tags: [organization-keys]
+      summary: Revoke a key of the organization
+      description: >-
+        A revocation cannot be undone. Revoking a revoked key succeeds and changes nothing. A key may revoke
+        itself.
+      x-pandokos-permission: organization_key:revoke
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Reason'}
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationAPIKey'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/audit/events:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+    get:
+      operationId: listOrganizationAuditEvents
+      tags: [organization-audit]
+      summary: List the events of the organization's audit log, newest first
+      description: A cursor is valid only with the same filters.
+      x-pandokos-permission: organization_audit:read
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/AuditFrom'}
+        - {$ref: '#/components/parameters/AuditTo'}
+        - {$ref: '#/components/parameters/AuditAction'}
+        - {$ref: '#/components/parameters/AuditResourceType'}
+        - {$ref: '#/components/parameters/AuditResourceID'}
+        - {$ref: '#/components/parameters/AuditActorType'}
+        - {$ref: '#/components/parameters/AuditActorID'}
+        - {$ref: '#/components/parameters/AuditOutcome'}
+        - {$ref: '#/components/parameters/AuditRequestID'}
+      responses:
+        "200": {$ref: '#/components/responses/AuditEventList'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/audit/head:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+    get:
+      operationId: getOrganizationAuditHead
+      tags: [organization-audit]
+      summary: Read the head and the anchor of the organization's audit chain
+      x-pandokos-permission: organization_audit:read
+      responses:
+        "200": {$ref: '#/components/responses/AuditHead'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/audit/export:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+    get:
+      operationId: exportOrganizationAudit
+      tags: [organization-audit]
+      summary: Export the organization's audit chain, oldest first, as NDJSON
+      description: >-
+        The events from from_seq (the anchor of the chain by default) to to_seq (the head read when the export
+        starts, by default), one per line. pandokos audit verify checks such an export with the scope
+        organization:<id>.
+      x-pandokos-permission: organization_audit:read
+      parameters:
+        - {$ref: '#/components/parameters/AuditFromSeq'}
+        - {$ref: '#/components/parameters/AuditToSeq'}
+      responses:
+        "200": {$ref: '#/components/responses/AuditEventExport'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
         "500": {$ref: '#/components/responses/Internal'}
         "503": {$ref: '#/components/responses/Unavailable'}
   /v1/kek-versions:
@@ -4296,6 +4600,26 @@ components:
       content:
         application/json:
           schema: {$ref: '#/components/schemas/OrganizationTenant'}
+    OrganizationTenantList:
+      description: One page of the tenants of the organization.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/OrganizationTenantList'}
+    OrganizationTenantDeletion:
+      description: The deletion requested for the tenant.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/OrganizationTenantDeletion'}
+    OrganizationAPIKey:
+      description: The metadata of the key. The secret is never returned.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/OrganizationAPIKey'}
+    OrganizationAPIKeyList:
+      description: One page of the keys of the organization.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/OrganizationAPIKeyList'}
     OrganizationTenantCreated:
       description: The tenant, its first service account and that account's key.
       content:
@@ -6212,6 +6536,24 @@ components:
         display_name: {type: string, maxLength: 200}
         time_zone: {$ref: '#/components/schemas/TimeZoneName'}
         external_reference: {$ref: '#/components/schemas/ExternalReference'}
+    OrganizationTenantList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/OrganizationTenant'}
+        next_cursor: {type: string, description: Absent on the last page.}
+    OrganizationAPIKeyList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/OrganizationAPIKey'}
+        next_cursor: {type: string, description: Absent on the last page.}
     OrganizationTenantCreated:
       type: object
       additionalProperties: false

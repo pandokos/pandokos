@@ -21,15 +21,6 @@ func Has(operationID string) bool {
 	return false
 }
 
-// RequireC5 skips the test until the organization's own reads and keys exist (part C5 of sprint 13.1). The part
-// that adds them deletes this function and its calls.
-func RequireC5(tb testing.TB) {
-	tb.Helper()
-	if !Has("listOrganizationTenants") {
-		tb.Skip("13.1 part C5")
-	}
-}
-
 // Organization is an organization made through the API, with the key of its first administrator.
 type Organization struct {
 	API        *API
@@ -88,7 +79,6 @@ func (o *Organization) Do(tb testing.TB, method, sub string, body any, hdr http.
 // CallerWith returns a caller that holds a new key of the organization with the roles, made by its administrator.
 func (o *Organization) CallerWith(tb testing.TB, roles ...string) *Caller {
 	tb.Helper()
-	RequireC5(tb)
 	r := o.Do(tb, "POST", "/keys", map[string]any{"description": strings.Join(roles, "+"), "roles": roles}, nil)
 	if r.Status != 201 {
 		tb.Fatalf("create a key with %v: %d %s", roles, r.Status, r.Body)

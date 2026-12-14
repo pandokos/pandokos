@@ -223,6 +223,7 @@ func (f *fixt) steps(t *testing.T) []step {
 	var newPlat adminapi.PlatformKeyCreated
 	var newOrg adminapi.OrganizationCreated
 	var newOrgKey adminapi.OrganizationAPIKeyCreated
+	var orgReader adminapi.OrganizationAPIKeyCreated
 	var newTenant adminapi.OrganizationTenantCreated
 	closing := f.closing
 	var cred1, cred2, rotated adminapi.Credential
@@ -519,6 +520,60 @@ func (f *fixt) steps(t *testing.T) []step {
 				return []auditRow{f.orgActor(auditRow{Action: "tenant.update", ResourceType: "tenant", ResourceID: newTenant.Tenant.ID, RequestID: rid(r),
 					Detail: map[string]any{"name": map[string]any{"from": "audited-new", "to": "audited-renamed-new"}, "display_name": map[string]any{"from": "New Inc", "to": "Audited"}}},
 					newOrg.Organization.ID, newOrg.AdministratorKey.KeyID)}
+			}},
+		{"suspendOrganizationTenant",
+			func() *apitest.Response {
+				return w.api.Do(t, "POST", "/v1/organizations/"+newOrg.Organization.ID+"/tenants/"+newTenant.Tenant.ID+"/suspend", newOrg.AdministratorKey.Key, map[string]any{"reason": "unpaid"}, nil)
+			},
+			func(r *apitest.Response) []auditRow {
+				return []auditRow{f.orgActor(auditRow{Action: "tenant.suspend", ResourceType: "tenant", ResourceID: newTenant.Tenant.ID, RequestID: rid(r), Reason: "unpaid",
+					Detail: map[string]any{"from": "active", "to": "suspended"}}, newOrg.Organization.ID, newOrg.AdministratorKey.KeyID)}
+			}},
+		{"requestOrganizationTenantDeletion",
+			func() *apitest.Response {
+				return w.api.Do(t, "POST", "/v1/organizations/"+newOrg.Organization.ID+"/tenants/"+newTenant.Tenant.ID+"/deletion", newOrg.AdministratorKey.Key,
+					map[string]any{"reason": "closing", "confirm_name": "audited-renamed-new"}, nil)
+			},
+			func(r *apitest.Response) []auditRow {
+				var del struct {
+					ExecuteAfter time.Time `json:"execute_after"`
+				}
+				decode(r, &del)
+				return []auditRow{f.orgActor(auditRow{Action: "tenant.delete_request", ResourceType: "tenant", ResourceID: newTenant.Tenant.ID, RequestID: rid(r), Reason: "closing",
+					Detail: map[string]any{"from": "suspended", "not_before": del.ExecuteAfter.UTC().Format(time.RFC3339)}}, newOrg.Organization.ID, newOrg.AdministratorKey.KeyID)}
+			}},
+		{"cancelOrganizationTenantDeletion",
+			func() *apitest.Response {
+				return w.api.Do(t, "DELETE", "/v1/organizations/"+newOrg.Organization.ID+"/tenants/"+newTenant.Tenant.ID+"/deletion", newOrg.AdministratorKey.Key, nil, nil)
+			},
+			func(r *apitest.Response) []auditRow {
+				return []auditRow{f.orgActor(auditRow{Action: "tenant.delete_cancel", ResourceType: "tenant", ResourceID: newTenant.Tenant.ID, RequestID: rid(r),
+					Detail: map[string]any{}}, newOrg.Organization.ID, newOrg.AdministratorKey.KeyID)}
+			}},
+		{"reactivateOrganizationTenant",
+			func() *apitest.Response {
+				return w.api.Do(t, "POST", "/v1/organizations/"+newOrg.Organization.ID+"/tenants/"+newTenant.Tenant.ID+"/reactivate", newOrg.AdministratorKey.Key, map[string]any{"reason": "paid"}, nil)
+			},
+			func(r *apitest.Response) []auditRow {
+				return []auditRow{f.orgActor(auditRow{Action: "tenant.reactivate", ResourceType: "tenant", ResourceID: newTenant.Tenant.ID, RequestID: rid(r), Reason: "paid",
+					Detail: map[string]any{"from": "suspended", "to": "active"}}, newOrg.Organization.ID, newOrg.AdministratorKey.KeyID)}
+			}},
+		{"createOrganizationKey",
+			func() *apitest.Response {
+				return w.api.Do(t, "POST", "/v1/organizations/"+newOrg.Organization.ID+"/keys", newOrg.AdministratorKey.Key, map[string]any{"description": "reader", "roles": []string{"organization-auditor"}}, nil)
+			},
+			func(r *apitest.Response) []auditRow {
+				decode(r, &orgReader)
+				return []auditRow{f.orgActor(auditRow{Action: "organization_key.create", ResourceType: "organization_key", ResourceID: orgReader.KeyID, RequestID: rid(r),
+					Detail: map[string]any{"roles": []any{"organization-auditor"}, "description": "reader"}}, newOrg.Organization.ID, newOrg.AdministratorKey.KeyID)}
+			}},
+		{"revokeOrganizationKey",
+			func() *apitest.Response {
+				return w.api.Do(t, "POST", "/v1/organizations/"+newOrg.Organization.ID+"/keys/"+orgReader.KeyID+"/revoke", newOrg.AdministratorKey.Key, map[string]any{"reason": "rotated"}, nil)
+			},
+			func(r *apitest.Response) []auditRow {
+				return []auditRow{f.orgActor(auditRow{Action: "organization_key.revoke", ResourceType: "organization_key", ResourceID: orgReader.KeyID, RequestID: rid(r), Reason: "rotated",
+					Detail: map[string]any{"roles": []any{"organization-auditor"}}}, newOrg.Organization.ID, newOrg.AdministratorKey.KeyID)}
 			}},
 		{"suspendOrganization",
 			func() *apitest.Response {
@@ -829,13 +884,17 @@ func TestEveryChangeIsAudited(t *testing.T) {
 			continue // sprint 4.2: the public operations and those of one's own session are not made with a key
 		}
 		key := f.w.adminKey
-		if perm, _ := authz.Lookup(op.Permission); perm.Scope == authz.ScopePlatform {
+		switch perm, _ := authz.Lookup(op.Permission); perm.Scope {
+		case authz.ScopePlatform:
 			key = api.PlatformKey()
+		case authz.ScopeOrganization:
+			key = f.w.org.AdminKey
 		}
 		// The reads of a user or a member (sprint 4.2) name a user that exists: a platform user, or a
 		// member that the tenant manages.
 		params := f.w.params()
 		params.Role, params.SupportAction = readRole, readAction
+		params.OrganizationKey = f.w.org.AdminKeyID
 		if strings.Contains(op.Path, "{user}") {
 			if strings.HasPrefix(op.Path, "/v1/users") {
 				params.User = api.DB.PlatformUser(t, apitest.UniqueName("reader"), nil).ID
@@ -849,7 +908,7 @@ func TestEveryChangeIsAudited(t *testing.T) {
 		}
 		c := apitest.CallFor(t, op, params)
 		// The tenant of the fixture is active: it has no deletion (404), and no log kept for a deleted tenant (409).
-		want := map[string]int{"getTenantDeletion": 404, "getDeletedTenantAuditHead": 409, "exportDeletedTenantAuditEvents": 409}[op.ID]
+		want := map[string]int{"getTenantDeletion": 404, "getOrganizationTenantDeletion": 404, "getDeletedTenantAuditHead": 409, "exportDeletedTenantAuditEvents": 409}[op.ID]
 		if want == 0 {
 			want = 200
 		}
@@ -885,6 +944,25 @@ func TestAuditIsAtomic(t *testing.T) {
 		return w.api.DB.SeedTenantPrice(t, id, "EUR", cat.Provider.Name, cat.All.Name, time.Now().Add(72*time.Hour))
 	}
 	scheduled := seededPrice() // for the deletion, and a list in EUR for the change of the currency
+
+	// What the organization's calls act on: a tenant to suspend, one to reactivate, one to delete and one whose deletion
+	// is to be cancelled, and a key to revoke, all made by the organization's administrator.
+	orgTenant := func(prefix string) (id, name string) {
+		name = apitest.UniqueName(prefix)
+		id, _ = w.org.Tenant(t, name)
+		return id, name
+	}
+	atomicSuspend, _ := orgTenant("atomic-osusp")
+	atomicReactivate, _ := orgTenant("atomic-oreact")
+	atomicDelete, atomicDeleteName := orgTenant("atomic-odel")
+	atomicCancel, atomicCancelName := orgTenant("atomic-ocancel")
+	if r := w.org.Do(t, "POST", "/tenants/"+atomicReactivate+"/suspend", map[string]any{"reason": "atomic"}, nil); r.Status != 200 {
+		t.Fatalf("suspending the tenant to reactivate: %d %s", r.Status, r.Body)
+	}
+	if r := w.org.Do(t, "POST", "/tenants/"+atomicCancel+"/deletion", map[string]any{"reason": "atomic", "confirm_name": atomicCancelName}, nil); r.Status != 200 && r.Status != 201 && r.Status != 202 {
+		t.Fatalf("requesting the deletion to cancel: %d %s", r.Status, r.Body)
+	}
+	atomicOrgKey := decode[adminapi.OrganizationAPIKeyCreated](t, w.org.Do(t, "POST", "/keys", map[string]any{"description": "atomic", "roles": []string{"organization-auditor"}}, nil), 201)
 
 	// What the role and support calls act on, made before the failing trigger exists.
 	if r := api.Do(t, "POST", "/v1/tenants/"+tid+"/roles", f.w.adminKey, map[string]any{"name": "atomic-role", "permissions": []string{"usage:read"}}, nil); r.Status != 201 {
@@ -960,6 +1038,24 @@ func TestAuditIsAtomic(t *testing.T) {
 		},
 		"createOrganizationTenant": func() *apitest.Response {
 			return f.closing.Do(t, "POST", "/tenants", map[string]any{"name": "atomic-new"}, nil)
+		},
+		"suspendOrganizationTenant": func() *apitest.Response {
+			return w.org.Do(t, "POST", "/tenants/"+atomicSuspend+"/suspend", map[string]any{"reason": "atomic"}, nil)
+		},
+		"reactivateOrganizationTenant": func() *apitest.Response {
+			return w.org.Do(t, "POST", "/tenants/"+atomicReactivate+"/reactivate", map[string]any{"reason": "atomic"}, nil)
+		},
+		"requestOrganizationTenantDeletion": func() *apitest.Response {
+			return w.org.Do(t, "POST", "/tenants/"+atomicDelete+"/deletion", map[string]any{"reason": "atomic", "confirm_name": atomicDeleteName}, nil)
+		},
+		"cancelOrganizationTenantDeletion": func() *apitest.Response {
+			return w.org.Do(t, "DELETE", "/tenants/"+atomicCancel+"/deletion", nil, nil)
+		},
+		"createOrganizationKey": func() *apitest.Response {
+			return w.org.Do(t, "POST", "/keys", map[string]any{"description": "atomic-new", "roles": []string{"organization-auditor"}}, nil)
+		},
+		"revokeOrganizationKey": func() *apitest.Response {
+			return w.org.Do(t, "POST", "/keys/"+atomicOrgKey.KeyID+"/revoke", nil, nil)
 		},
 		"updateOrganizationTenant": func() *apitest.Response {
 			return api.PatchTenant(t, tid, map[string]any{"display_name": "atomic"})

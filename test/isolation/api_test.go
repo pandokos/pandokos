@@ -271,8 +271,7 @@ var platformAndSelf = map[string]string{
 	"getTenant":        "platform",
 	"suspendTenant":    "platform",
 	"reactivateTenant": "platform",
-	// Sprint 13.1: the operations on organizations; the platform makes them, an organization's administrator
-	// makes the two on its tenants.
+	// Sprint 13.1: the operations on organizations; the platform makes them, an organization's keys make the rest.
 	"listOrganizations":                  "platform",
 	"getOrganization":                    "platform",
 	"createOrganization":                 "platform",
@@ -285,6 +284,20 @@ var platformAndSelf = map[string]string{
 	"rotateOrganizationKey":              "platform",
 	"createOrganizationTenant":           "organization",
 	"updateOrganizationTenant":           "organization",
+	"getOwnOrganization":                 "organization",
+	"listOrganizationTenants":            "organization",
+	"getOrganizationTenant":              "organization",
+	"suspendOrganizationTenant":          "organization",
+	"reactivateOrganizationTenant":       "organization",
+	"requestOrganizationTenantDeletion":  "organization",
+	"getOrganizationTenantDeletion":      "organization",
+	"cancelOrganizationTenantDeletion":   "organization",
+	"listOrganizationKeys":               "organization",
+	"createOrganizationKey":              "organization",
+	"revokeOrganizationKey":              "organization",
+	"listOrganizationAuditEvents":        "organization",
+	"getOrganizationAuditHead":           "organization",
+	"exportOrganizationAudit":            "organization",
 
 	"listPlatformKeys":  "platform",
 	"createPlatformKey": "platform",

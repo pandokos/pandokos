@@ -23,6 +23,24 @@ func grantClassification() map[string]kind {
 		"rotateOrganizationKey":              grantNone,
 		"createOrganizationTenant":           grantNone,
 		"updateOrganizationTenant":           grantNone,
+		// The organization's own operations: it reads, suspends and deletes its tenants and reads its log. The only
+		// operation that gives a permission is the issue of a key, and the only role that holds organization_key:write
+		// holds every permission of the scope: no weaker caller can reach it (checked in TestGrantSurfaceIsClosed,
+		// and a role that is not an organization's is refused by TestOrganizationKeyRoles).
+		"getOwnOrganization":                grantNone,
+		"listOrganizationTenants":           grantNone,
+		"getOrganizationTenant":             grantNone,
+		"suspendOrganizationTenant":         grantNone,
+		"reactivateOrganizationTenant":      grantNone,
+		"requestOrganizationTenantDeletion": grantNone,
+		"getOrganizationTenantDeletion":     grantNone,
+		"cancelOrganizationTenantDeletion":  grantNone,
+		"listOrganizationKeys":              grantNone,
+		"createOrganizationKey":             grantConfers,
+		"revokeOrganizationKey":             grantContains,
+		"listOrganizationAuditEvents":       grantNone,
+		"getOrganizationAuditHead":          grantNone,
+		"exportOrganizationAudit":           grantNone,
 		// Sprint 6.4: the twelve operations of events confer and remove no permission. A destination
 		// is a way out for the tenant's data, a permission of its own (event_destination:write)
 		// that the table of roles gives; nothing of the destinations gives another permission.

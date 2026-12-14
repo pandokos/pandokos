@@ -42,7 +42,7 @@ func panicOf(f func()) (msg string) {
 // accepts, a body is the empty object.
 func requestFor(t *testing.T, op *adminapi.Operation) *http.Request {
 	t.Helper()
-	candidates := []string{tid, vk, pk, "acme", "openai", "inference", "default", "usd", "1"}
+	candidates := []string{tid, vk, pk, "acme", "openai", "inference", "default", "usd", "1", "oaaaaaaaaaaaaaaaa"}
 	path := op.Path
 	for _, p := range op.PathParams {
 		v := ""
@@ -90,8 +90,8 @@ func TestRoutesPerOwner(t *testing.T) {
 			first[op.Owner] = op.ID
 		}
 	}
-	if count["kernel"] != 117 || count["llm-gateway"] != 72 {
-		t.Fatalf("owners = %v, want kernel 117 and llm-gateway 72", count)
+	if count["kernel"] != 131 || count["llm-gateway"] != 72 {
+		t.Fatalf("owners = %v, want kernel 131 and llm-gateway 72", count)
 	}
 
 	k, g := &fake{got: map[string]any{}}, &fake{got: map[string]any{}}

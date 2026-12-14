@@ -228,6 +228,62 @@ func (f *fake) UpdateOrganizationTenant(_ context.Context, in adminapi.UpdateOrg
 	f.rec("updateOrganizationTenant", in)
 	return &adminapi.OrganizationTenant{}, nil
 }
+func (f *fake) GetOwnOrganization(_ context.Context, in adminapi.GetOwnOrganizationInput) (*adminapi.Organization, error) {
+	f.rec("getOwnOrganization", in)
+	return &adminapi.Organization{}, nil
+}
+func (f *fake) ListOrganizationTenants(_ context.Context, in adminapi.ListOrganizationTenantsInput) (*adminapi.OrganizationTenantList, error) {
+	f.rec("listOrganizationTenants", in)
+	return &adminapi.OrganizationTenantList{}, nil
+}
+func (f *fake) GetOrganizationTenant(_ context.Context, in adminapi.GetOrganizationTenantInput) (*adminapi.OrganizationTenant, error) {
+	f.rec("getOrganizationTenant", in)
+	return &adminapi.OrganizationTenant{}, nil
+}
+func (f *fake) SuspendOrganizationTenant(_ context.Context, in adminapi.SuspendOrganizationTenantInput) (*adminapi.OrganizationTenant, error) {
+	f.rec("suspendOrganizationTenant", in)
+	return &adminapi.OrganizationTenant{}, nil
+}
+func (f *fake) ReactivateOrganizationTenant(_ context.Context, in adminapi.ReactivateOrganizationTenantInput) (*adminapi.OrganizationTenant, error) {
+	f.rec("reactivateOrganizationTenant", in)
+	return &adminapi.OrganizationTenant{}, nil
+}
+func (f *fake) RequestOrganizationTenantDeletion(_ context.Context, in adminapi.RequestOrganizationTenantDeletionInput) (*adminapi.OrganizationTenantDeletion, error) {
+	f.rec("requestOrganizationTenantDeletion", in)
+	return &adminapi.OrganizationTenantDeletion{}, nil
+}
+func (f *fake) GetOrganizationTenantDeletion(_ context.Context, in adminapi.GetOrganizationTenantDeletionInput) (*adminapi.OrganizationTenantDeletion, error) {
+	f.rec("getOrganizationTenantDeletion", in)
+	return &adminapi.OrganizationTenantDeletion{}, nil
+}
+func (f *fake) CancelOrganizationTenantDeletion(_ context.Context, in adminapi.CancelOrganizationTenantDeletionInput) (*adminapi.OrganizationTenant, error) {
+	f.rec("cancelOrganizationTenantDeletion", in)
+	return &adminapi.OrganizationTenant{}, nil
+}
+func (f *fake) ListOrganizationKeys(_ context.Context, in adminapi.ListOrganizationKeysInput) (*adminapi.OrganizationAPIKeyList, error) {
+	f.rec("listOrganizationKeys", in)
+	return &adminapi.OrganizationAPIKeyList{}, nil
+}
+func (f *fake) CreateOrganizationKey(_ context.Context, in adminapi.CreateOrganizationKeyInput) (*adminapi.OrganizationAPIKeyCreated, error) {
+	f.rec("createOrganizationKey", in)
+	return &adminapi.OrganizationAPIKeyCreated{}, nil
+}
+func (f *fake) RevokeOrganizationKey(_ context.Context, in adminapi.RevokeOrganizationKeyInput) (*adminapi.OrganizationAPIKey, error) {
+	f.rec("revokeOrganizationKey", in)
+	return &adminapi.OrganizationAPIKey{}, nil
+}
+func (f *fake) ListOrganizationAuditEvents(_ context.Context, in adminapi.ListOrganizationAuditEventsInput) (*adminapi.AuditEventList, error) {
+	f.rec("listOrganizationAuditEvents", in)
+	return &adminapi.AuditEventList{}, nil
+}
+func (f *fake) GetOrganizationAuditHead(_ context.Context, in adminapi.GetOrganizationAuditHeadInput) (*adminapi.AuditHead, error) {
+	f.rec("getOrganizationAuditHead", in)
+	return &adminapi.AuditHead{}, nil
+}
+func (f *fake) ExportOrganizationAudit(_ context.Context, in adminapi.ExportOrganizationAuditInput) (*adminapi.Stream, error) {
+	f.rec("exportOrganizationAudit", in)
+	return f.stream("exportOrganizationAudit", "application/x-ndjson")
+}
 func (f *fake) ListOrganizations(_ context.Context, in adminapi.ListOrganizationsInput) (*adminapi.OrganizationList, error) {
 	f.rec("listOrganizations", in)
 	return &adminapi.OrganizationList{}, nil
@@ -1688,8 +1744,64 @@ func TestRouterAndClient(t *testing.T) {
 			in := adminapi.SuspendOrganizationInput{Organization: "acme-org", Body: adminapi.RequiredReason{Reason: "why"}}
 			add("suspendOrganization", in, func() error { _, err := c.SuspendOrganization(ctx, in); return err })
 		}
-		if len(adminapi.Operations) != 189 {
-			t.Fatalf("%d operations, want 189 (the 179 of sprint 12 less createTenant and updateTenant, plus the twelve of the organizations)", len(adminapi.Operations))
+		{
+			in := adminapi.GetOwnOrganizationInput{}
+			add("getOwnOrganization", in, func() error { _, err := c.GetOwnOrganization(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListOrganizationTenantsInput{Organization: "acme-org", Limit: 4, Cursor: "abc"}
+			add("listOrganizationTenants", in, func() error { _, err := c.ListOrganizationTenants(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetOrganizationTenantInput{Organization: "acme-org", Tenant: tid}
+			add("getOrganizationTenant", in, func() error { _, err := c.GetOrganizationTenant(ctx, in); return err })
+		}
+		{
+			in := adminapi.SuspendOrganizationTenantInput{Organization: "acme-org", Tenant: tid, Body: adminapi.RequiredReason{Reason: "why"}}
+			add("suspendOrganizationTenant", in, func() error { _, err := c.SuspendOrganizationTenant(ctx, in); return err })
+		}
+		{
+			in := adminapi.ReactivateOrganizationTenantInput{Organization: "acme-org", Tenant: tid, Body: adminapi.RequiredReason{Reason: "why"}}
+			add("reactivateOrganizationTenant", in, func() error { _, err := c.ReactivateOrganizationTenant(ctx, in); return err })
+		}
+		{
+			in := adminapi.RequestOrganizationTenantDeletionInput{Organization: "acme-org", Tenant: tid, Body: adminapi.TenantDeletionRequest{Reason: "why", ConfirmName: "acme"}}
+			add("requestOrganizationTenantDeletion", in, func() error { _, err := c.RequestOrganizationTenantDeletion(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetOrganizationTenantDeletionInput{Organization: "acme-org", Tenant: tid}
+			add("getOrganizationTenantDeletion", in, func() error { _, err := c.GetOrganizationTenantDeletion(ctx, in); return err })
+		}
+		{
+			in := adminapi.CancelOrganizationTenantDeletionInput{Organization: "acme-org", Tenant: tid}
+			add("cancelOrganizationTenantDeletion", in, func() error { _, err := c.CancelOrganizationTenantDeletion(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListOrganizationKeysInput{Organization: "acme-org", Limit: 4, Cursor: "abc", Sort: adminapi.SortMinusCreatedAt, State: adminapi.KeyStateActive}
+			add("listOrganizationKeys", in, func() error { _, err := c.ListOrganizationKeys(ctx, in); return err })
+		}
+		{
+			in := adminapi.CreateOrganizationKeyInput{Organization: "acme-org", IdempotencyKey: "idem-3", Body: adminapi.OrganizationAPIKeyCreate{Description: "ci", Roles: []string{"organization-auditor"}}}
+			add("createOrganizationKey", in, func() error { _, err := c.CreateOrganizationKey(ctx, in); return err })
+		}
+		{
+			in := adminapi.RevokeOrganizationKeyInput{Organization: "acme-org", Key: "oaaaaaaaaaaaaaaaa", Body: adminapi.Reason{Reason: "lost"}}
+			add("revokeOrganizationKey", in, func() error { _, err := c.RevokeOrganizationKey(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListOrganizationAuditEventsInput{Organization: "acme-org", Limit: 4, Cursor: "abc", Action: "tenant."}
+			add("listOrganizationAuditEvents", in, func() error { _, err := c.ListOrganizationAuditEvents(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetOrganizationAuditHeadInput{Organization: "acme-org"}
+			add("getOrganizationAuditHead", in, func() error { _, err := c.GetOrganizationAuditHead(ctx, in); return err })
+		}
+		{
+			in := adminapi.ExportOrganizationAuditInput{Organization: "acme-org", FromSeq: 3, ToSeq: 9}
+			add("exportOrganizationAudit", in, readAll("exportOrganizationAudit", func() (*adminapi.StreamBody, error) { return c.ExportOrganizationAudit(ctx, in) }))
+		}
+		if len(adminapi.Operations) != 203 {
+			t.Fatalf("%d operations, want 203 (the 179 of sprint 12 less createTenant and updateTenant, plus the twelve of the platform's organizations and the fourteen of the organization's own)", len(adminapi.Operations))
 		}
 		for _, op := range adminapi.Operations {
 			tc, ok := calls[op.ID]

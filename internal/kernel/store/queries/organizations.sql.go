@@ -146,6 +146,78 @@ func (q *Queries) EraseOrganization(ctx context.Context, organization string) (s
 	return result, err
 }
 
+const exportOrganizationAuditEvents = `-- name: ExportOrganizationAuditEvents :many
+SELECT e.seq, e.id, e.occurred_at, e.actor_type, e.actor_id, e.actor_name, e.key_id, e.action, e.resource_type,
+       e.resource_id, e.outcome, e.request_id, e.reason, e.detail::text AS detail, e.prev_hash, e.hash
+  FROM pandokos.organization_audit_event e
+ WHERE e.seq > $1::bigint AND e.seq <= $2::bigint
+ ORDER BY e.seq
+ LIMIT $3::integer
+`
+
+type ExportOrganizationAuditEventsParams struct {
+	AfterSeq int64
+	ToSeq    int64
+	PageSize int32
+}
+
+type ExportOrganizationAuditEventsRow struct {
+	Seq          int64
+	ID           string
+	OccurredAt   time.Time
+	ActorType    string
+	ActorID      string
+	ActorName    string
+	KeyID        string
+	Action       string
+	ResourceType string
+	ResourceID   string
+	Outcome      string
+	RequestID    string
+	Reason       string
+	Detail       string
+	PrevHash     []byte
+	Hash         []byte
+}
+
+// Organization scope.
+func (q *Queries) ExportOrganizationAuditEvents(ctx context.Context, arg ExportOrganizationAuditEventsParams) ([]ExportOrganizationAuditEventsRow, error) {
+	rows, err := q.db.Query(ctx, exportOrganizationAuditEvents, arg.AfterSeq, arg.ToSeq, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ExportOrganizationAuditEventsRow{}
+	for rows.Next() {
+		var i ExportOrganizationAuditEventsRow
+		if err := rows.Scan(
+			&i.Seq,
+			&i.ID,
+			&i.OccurredAt,
+			&i.ActorType,
+			&i.ActorID,
+			&i.ActorName,
+			&i.KeyID,
+			&i.Action,
+			&i.ResourceType,
+			&i.ResourceID,
+			&i.Outcome,
+			&i.RequestID,
+			&i.Reason,
+			&i.Detail,
+			&i.PrevHash,
+			&i.Hash,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getOrganization = `-- name: GetOrganization :one
 SELECT id, name, display_name, state, max_tenants, billing_currency, created_at, updated_at, state_changed_at
   FROM pandokos.organization
@@ -215,6 +287,43 @@ func (q *Queries) GetOrganizationByName(ctx context.Context, name string) (Pando
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.StateChangedAt,
+	)
+	return i, err
+}
+
+const getOrganizationKey = `-- name: GetOrganizationKey :one
+SELECT k.id, k.organization_id, k.key_id, k.description, k.roles, k.expires_at, k.revoked_at, k.created_at,
+       (CASE WHEN k.revoked_at IS NOT NULL THEN 'revoked' WHEN k.expires_at <= now() THEN 'expired' ELSE 'active' END)::text AS state
+  FROM pandokos.organization_key k
+ WHERE k.key_id = $1::text
+`
+
+type GetOrganizationKeyRow struct {
+	ID             string
+	OrganizationID string
+	KeyID          string
+	Description    string
+	Roles          []string
+	ExpiresAt      *time.Time
+	RevokedAt      *time.Time
+	CreatedAt      time.Time
+	State          string
+}
+
+// Organization scope: the metadata of one key of the organization, never the hash of its secret.
+func (q *Queries) GetOrganizationKey(ctx context.Context, keyID string) (GetOrganizationKeyRow, error) {
+	row := q.db.QueryRow(ctx, getOrganizationKey, keyID)
+	var i GetOrganizationKeyRow
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.KeyID,
+		&i.Description,
+		&i.Roles,
+		&i.ExpiresAt,
+		&i.RevokedAt,
+		&i.CreatedAt,
+		&i.State,
 	)
 	return i, err
 }

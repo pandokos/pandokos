@@ -146,7 +146,7 @@ The duration of the HTTP server uses the boundaries of the GenAI durations, not 
 | `pandokos.retention.kind` | `usage_partition`, `usage_record`, `usage_rollup`, `audit_event`, `platform_audit_event`, `deleted_tenant_usage_record`, `deleted_tenant_audit_event`, `outbox_event`, `limit_event` |
 | `pandokos.delivery.outcome` | `delivered`, `status`, `redirect`, `timeout`, `connection`, `tls`, `blocked` |
 | `pandokos.destination.state` | `enabled`, `failing`, `disabled` |
-| `pandokos.export.kind` | `usage`, `audit`, `platform_audit`, `deleted_tenant_audit`, `event`, `platform_event` |
+| `pandokos.export.kind` | `usage`, `audit`, `platform_audit`, `deleted_tenant_audit`, `event`, `platform_event`, `organization` |
 | `pandokos.deletion.step` | `begin`, `access`, `secrets`, `configuration`, `usage`, `audit`, `complete` |
 | `pandokos.deletion.state` | `scheduled`, `running` |
 | `pandokos.kek.state` | `active`, `retiring`, `retired` |

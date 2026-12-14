@@ -109,11 +109,6 @@ func TestOperationsUseOrganizationPermissions(t *testing.T) {
 		}
 		used[op.Permission] = true
 	}
-	if !used["organization:read"] {
-		// The operations of the organization scope arrive with parts C4 and C5 of sprint 13.1, which delete this
-		// skip; until then the permissions are declared and no operation uses them.
-		t.Skip("13.1 part C5")
-	}
 	platform := map[string]bool{authz.PlatformOrganizationRead: true, authz.OrganizationWrite: true, authz.OrganizationSuspend: true,
 		authz.OrganizationDelete: true, authz.KEKRotate: true}
 	for _, p := range authz.Catalogue() {

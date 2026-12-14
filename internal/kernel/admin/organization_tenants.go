@@ -2,6 +2,7 @@ package admin
 
 import (
 	"context"
+	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/audit"
@@ -285,4 +286,240 @@ func (s *server) organizationTenantID(ctx context.Context, q *queries.Queries, r
 		}
 		after = rows[len(rows)-1].ID
 	}
+}
+
+// GetOwnOrganization reads the organization of the caller.
+func (s *server) GetOwnOrganization(ctx context.Context, _ adminapi.GetOwnOrganizationInput) (*adminapi.Organization, error) {
+	p := PrincipalOf(ctx)
+	var out adminapi.Organization
+	err := s.db.WithOrganization(ctx, p.OrganizationID, func(ctx context.Context, tx store.Tx) error {
+		q := queries.New(tx)
+		row, err := q.GetOrganization(ctx, p.OrganizationID.String())
+		if err != nil {
+			return err
+		}
+		out, err = organizationOut(ctx, q, row)
+		return err
+	})
+	if IsNoRowsErr(err) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ListOrganizationTenants lists the tenants of the organization of the caller, by ID: the metadata that the
+// function of the database returns, and nothing of a tenant's own tables.
+func (s *server) ListOrganizationTenants(ctx context.Context, in adminapi.ListOrganizationTenantsInput) (*adminapi.OrganizationTenantList, error) {
+	const sortKey = "organization-tenants"
+	after, _, id, err := DecodeCursor(in.Cursor, sortKey)
+	if err != nil {
+		return nil, err
+	}
+	limit, ask := LimitOf(in.Limit)
+	par := queries.ListOrganizationTenantsParams{PageSize: ask}
+	if after {
+		par.AfterID = &id
+	}
+	var rows []queries.ListOrganizationTenantsRow
+	err = s.db.WithOrganization(ctx, PrincipalOf(ctx).OrganizationID, func(ctx context.Context, tx store.Tx) error {
+		var err error
+		rows, err = queries.New(tx).ListOrganizationTenants(ctx, par)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := &adminapi.OrganizationTenantList{Items: []adminapi.OrganizationTenant{}}
+	for i, r := range rows {
+		if i == limit {
+			out.NextCursor = EncodeCursor(sortKey, "", rows[limit-1].ID)
+			break
+		}
+		out.Items = append(out.Items, organizationTenantOut(r))
+	}
+	return out, nil
+}
+
+// organizationTenantRow reads one tenant of the organization of the transaction by ID or name: a tenant that is
+// not the organization's is not found.
+func (s *server) organizationTenantRow(ctx context.Context, q *queries.Queries, ref string) (queries.ListOrganizationTenantsRow, error) {
+	id, err := s.organizationTenantID(ctx, q, ref)
+	if err != nil {
+		return queries.ListOrganizationTenantsRow{}, err
+	}
+	rows, err := q.ListOrganizationTenants(ctx, queries.ListOrganizationTenantsParams{Tenant: &id, PageSize: 1})
+	if err != nil {
+		return queries.ListOrganizationTenantsRow{}, err
+	}
+	if len(rows) != 1 {
+		return queries.ListOrganizationTenantsRow{}, ErrNotFound
+	}
+	return rows[0], nil
+}
+
+// GetOrganizationTenant reads a tenant of the organization of the caller.
+func (s *server) GetOrganizationTenant(ctx context.Context, in adminapi.GetOrganizationTenantInput) (*adminapi.OrganizationTenant, error) {
+	var out adminapi.OrganizationTenant
+	err := s.db.WithOrganization(ctx, PrincipalOf(ctx).OrganizationID, func(ctx context.Context, tx store.Tx) error {
+		row, err := s.organizationTenantRow(ctx, queries.New(tx), in.Tenant)
+		out = organizationTenantOut(row)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// organizationTenantDeletionOut is the deletion that a row of the list carries.
+func organizationTenantDeletionOut(r queries.ListOrganizationTenantsRow) (adminapi.OrganizationTenantDeletion, bool) {
+	if r.DeletionState == "" {
+		return adminapi.OrganizationTenantDeletion{}, false
+	}
+	return adminapi.OrganizationTenantDeletion{State: adminapi.TenantDeletionState(r.DeletionState), ExecuteAfter: r.DeletionNotBefore.UTC()}, true
+}
+
+// GetOrganizationTenantDeletion reads the deletion requested for a tenant of the organization.
+func (s *server) GetOrganizationTenantDeletion(ctx context.Context, in adminapi.GetOrganizationTenantDeletionInput) (*adminapi.OrganizationTenantDeletion, error) {
+	var out adminapi.OrganizationTenantDeletion
+	err := s.db.WithOrganization(ctx, PrincipalOf(ctx).OrganizationID, func(ctx context.Context, tx store.Tx) error {
+		row, err := s.organizationTenantRow(ctx, queries.New(tx), in.Tenant)
+		if err != nil {
+			return err
+		}
+		d, ok := organizationTenantDeletionOut(row)
+		if !ok {
+			return ErrNotFound
+		}
+		out = d
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// transitionOrganizationTenant suspends or reactivates a tenant of the organization of the caller. The function of
+// the database refuses the reactivation of a suspension of the platform; asking for the state a tenant is in
+// changes nothing.
+func (s *server) transitionOrganizationTenant(ctx context.Context, ref, reason, to, action string) (*adminapi.OrganizationTenant, error) {
+	p := PrincipalOf(ctx)
+	st := stateOf(ctx)
+	var out adminapi.OrganizationTenant
+	err := s.db.WithOrganization(ctx, p.OrganizationID, func(ctx context.Context, tx store.Tx) error {
+		q := queries.New(tx)
+		cur, err := s.organizationTenantRow(ctx, q, ref)
+		if err != nil {
+			return err
+		}
+		previous, err := q.SetOrganizationTenantState(ctx, queries.SetOrganizationTenantStateParams{Tenant: cur.ID, ToState: to})
+		if err != nil {
+			return err
+		}
+		row, err := s.organizationTenantRow(ctx, q, cur.ID)
+		if err != nil {
+			return err
+		}
+		out = organizationTenantOut(row)
+		if previous == to {
+			return nil
+		}
+		return audit.RecordOrganization(ctx, tx, p.OrganizationID, audit.Event{Actor: audit.ActorOf(p), Action: action, ResourceType: "tenant",
+			ResourceID: cur.ID, Outcome: "success", RequestID: st.id, Reason: reason, Detail: map[string]any{"from": previous, "to": to}})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// SuspendOrganizationTenant suspends a tenant of the organization of the caller.
+func (s *server) SuspendOrganizationTenant(ctx context.Context, in adminapi.SuspendOrganizationTenantInput) (*adminapi.OrganizationTenant, error) {
+	return s.transitionOrganizationTenant(ctx, in.Tenant, in.Body.Reason, "suspended", "tenant.suspend")
+}
+
+// ReactivateOrganizationTenant reactivates a tenant that the organization suspended.
+func (s *server) ReactivateOrganizationTenant(ctx context.Context, in adminapi.ReactivateOrganizationTenantInput) (*adminapi.OrganizationTenant, error) {
+	return s.transitionOrganizationTenant(ctx, in.Tenant, in.Body.Reason, "active", "tenant.reactivate")
+}
+
+// RequestOrganizationTenantDeletion suspends a tenant of the organization and schedules its deletion, with the grace
+// period of the installation. A tenant that has a request keeps it.
+func (s *server) RequestOrganizationTenantDeletion(ctx context.Context, in adminapi.RequestOrganizationTenantDeletionInput) (*adminapi.OrganizationTenantDeletion, error) {
+	if err := checkReasonText(in.Body.Reason); err != nil {
+		return nil, err
+	}
+	p := PrincipalOf(ctx)
+	st := stateOf(ctx)
+	var out adminapi.OrganizationTenantDeletion
+	err := s.db.WithOrganization(ctx, p.OrganizationID, func(ctx context.Context, tx store.Tx) error {
+		q := queries.New(tx)
+		cur, err := s.organizationTenantRow(ctx, q, in.Tenant)
+		if err != nil {
+			return err
+		}
+		if in.Body.ConfirmName != cur.Name {
+			return Invalid("confirm_name", "must be the name of the tenant")
+		}
+		actor := audit.ActorOf(p)
+		notBefore, err := q.RequestOrganizationTenantDeletion(ctx, queries.RequestOrganizationTenantDeletionParams{
+			Tenant: cur.ID, Reason: in.Body.Reason, ByType: string(actor.Type), ByID: actor.ID, ByName: actor.Name, RequestID: st.id,
+			Grace: store.Interval(s.deletionGrace),
+		})
+		if err != nil {
+			return err
+		}
+		row, err := s.organizationTenantRow(ctx, q, cur.ID)
+		if err != nil {
+			return err
+		}
+		out, _ = organizationTenantDeletionOut(row)
+		if cur.DeletionState != "" {
+			return nil
+		}
+		return audit.RecordOrganization(ctx, tx, p.OrganizationID, audit.Event{Actor: actor, Action: "tenant.delete_request", ResourceType: "tenant",
+			ResourceID: cur.ID, Outcome: "success", RequestID: st.id, Reason: in.Body.Reason,
+			Detail: map[string]any{"from": cur.State, "not_before": notBefore.UTC().Format(time.RFC3339)}})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// CancelOrganizationTenantDeletion removes a deletion of a tenant of the organization that has not started and that
+// the organization requested; the tenant stays suspended.
+func (s *server) CancelOrganizationTenantDeletion(ctx context.Context, in adminapi.CancelOrganizationTenantDeletionInput) (*adminapi.OrganizationTenant, error) {
+	p := PrincipalOf(ctx)
+	st := stateOf(ctx)
+	var out adminapi.OrganizationTenant
+	err := s.db.WithOrganization(ctx, p.OrganizationID, func(ctx context.Context, tx store.Tx) error {
+		q := queries.New(tx)
+		cur, err := s.organizationTenantRow(ctx, q, in.Tenant)
+		if err != nil {
+			return err
+		}
+		cancelled, err := q.CancelOrganizationTenantDeletion(ctx, cur.ID)
+		if err != nil {
+			return err
+		}
+		if !cancelled {
+			return ErrNotFound
+		}
+		row, err := s.organizationTenantRow(ctx, q, cur.ID)
+		if err != nil {
+			return err
+		}
+		out = organizationTenantOut(row)
+		return audit.RecordOrganization(ctx, tx, p.OrganizationID, audit.Event{Actor: audit.ActorOf(p), Action: "tenant.delete_cancel", ResourceType: "tenant",
+			ResourceID: cur.ID, Outcome: "success", RequestID: st.id, Detail: map[string]any{}})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
 }

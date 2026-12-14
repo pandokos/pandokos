@@ -144,6 +144,13 @@ SELECT k.id, k.organization_id, k.key_id, k.description, k.roles, k.expires_at, 
           CASE WHEN sqlc.arg(sort)::text = '-created_at' THEN k.id END DESC
  LIMIT sqlc.arg(page_size)::integer;
 
+-- name: GetOrganizationKey :one
+-- Organization scope: the metadata of one key of the organization, never the hash of its secret.
+SELECT k.id, k.organization_id, k.key_id, k.description, k.roles, k.expires_at, k.revoked_at, k.created_at,
+       (CASE WHEN k.revoked_at IS NOT NULL THEN 'revoked' WHEN k.expires_at <= now() THEN 'expired' ELSE 'active' END)::text AS state
+  FROM pandokos.organization_key k
+ WHERE k.key_id = sqlc.arg(key_id)::text;
+
 -- name: RevokeOrganizationKey :execrows
 -- Organization scope.
 UPDATE pandokos.organization_key
@@ -185,6 +192,15 @@ SELECT e.seq, e.id, e.occurred_at, e.actor_type, e.actor_id, e.actor_name, e.key
    AND (sqlc.arg(outcome)::text = '' OR e.outcome = sqlc.arg(outcome)::text)
    AND (sqlc.arg(request_id)::text = '' OR e.request_id = sqlc.arg(request_id)::text)
  ORDER BY e.seq DESC
+ LIMIT sqlc.arg(page_size)::integer;
+
+-- name: ExportOrganizationAuditEvents :many
+-- Organization scope.
+SELECT e.seq, e.id, e.occurred_at, e.actor_type, e.actor_id, e.actor_name, e.key_id, e.action, e.resource_type,
+       e.resource_id, e.outcome, e.request_id, e.reason, e.detail::text AS detail, e.prev_hash, e.hash
+  FROM pandokos.organization_audit_event e
+ WHERE e.seq > sqlc.arg(after_seq)::bigint AND e.seq <= sqlc.arg(to_seq)::bigint
+ ORDER BY e.seq
  LIMIT sqlc.arg(page_size)::integer;
 
 -- name: GetOrganizationAuditHead :one

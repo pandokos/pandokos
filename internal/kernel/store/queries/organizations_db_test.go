@@ -218,6 +218,13 @@ func organizationStatements(c context.Context, t *testing.T, d *dbtest.Database,
 				t.Errorf("ListOrganizationKeys %s after the first: %+v %v", sortBy, next, err)
 			}
 		}
+		mark("GetOrganizationKey")
+		if one, err := q.GetOrganizationKey(c, "oaaaaaaaaaaaaaaac"); err != nil || one.ID != k2.ID || one.State != "active" || len(one.Roles) != 1 {
+			t.Errorf("GetOrganizationKey: %+v %v", one, err)
+		}
+		if _, err = q.GetOrganizationKey(c, "oaaaaaaaaaaaaaaaz"); !errors.Is(err, store.ErrNoRows) {
+			t.Errorf("GetOrganizationKey of an unknown key: %v", err)
+		}
 		mark("RevokeOrganizationKey")
 		if n, err := q.RevokeOrganizationKey(c, "oaaaaaaaaaaaaaaac"); err != nil || n != 1 {
 			t.Errorf("RevokeOrganizationKey: %d %v", n, err)
@@ -245,6 +252,13 @@ func organizationStatements(c context.Context, t *testing.T, d *dbtest.Database,
 		}
 		if e := evs[0]; e.Action != "tenant.create" || e.ActorType != "service_account" || e.KeyID != "oaaaaaaaaaaaaaaab" || e.ResourceID != tid || len(e.Hash) != 32 || len(e.PrevHash) != 32 || e.Detail == "" {
 			t.Errorf("the row of the tenant: %+v", e)
+		}
+		mark("ExportOrganizationAuditEvents")
+		if rows, err := q.ExportOrganizationAuditEvents(c, queries.ExportOrganizationAuditEventsParams{AfterSeq: 0, ToSeq: 1 << 40, PageSize: 10}); err != nil || len(rows) != 2 || rows[0].Seq != 1 || rows[1].Seq != 2 {
+			t.Errorf("ExportOrganizationAuditEvents: %+v %v", rows, err)
+		}
+		if rows, err := q.ExportOrganizationAuditEvents(c, queries.ExportOrganizationAuditEventsParams{AfterSeq: 1, ToSeq: 1 << 40, PageSize: 10}); err != nil || len(rows) != 1 || rows[0].Seq != 2 {
+			t.Errorf("ExportOrganizationAuditEvents after seq 1: %+v %v", rows, err)
 		}
 		before := evs[0].OccurredAt
 		for what, params := range map[string]queries.ListOrganizationAuditEventsParams{

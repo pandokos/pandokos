@@ -2926,6 +2926,28 @@ func (v *OrganizationAPIKeyCreated) Validate() []FieldError {
 	return errs
 }
 
+// OrganizationAPIKeyList is a schema of the administration API.
+type OrganizationAPIKeyList struct {
+	Items []OrganizationAPIKey `json:"items"`
+	// Absent on the last page.
+	NextCursor string `json:"next_cursor,omitempty"`
+}
+
+var requiredOrganizationAPIKeyList = []string{"items"}
+
+var nestedOrganizationAPIKeyList = []nestedSpec{{Name: "items", Many: true, Required: requiredOrganizationAPIKey, Nested: nestedOrganizationAPIKey}}
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OrganizationAPIKeyList) Validate() []FieldError {
+	var errs []FieldError
+	for i := range v.Items {
+		for _, e := range v.Items[i].Validate() {
+			errs = append(errs, FieldError{Field: "items[" + strconv.Itoa(i) + "]." + e.Field, Message: e.Message})
+		}
+	}
+	return errs
+}
+
 // OrganizationAdministrator is a schema of the administration API.
 type OrganizationAdministrator struct {
 	Description string `json:"description,omitempty"`
@@ -3284,6 +3306,28 @@ func (v *OrganizationTenantDeletion) Validate() []FieldError {
 	var errs []FieldError
 	if !v.State.Valid() {
 		errs = append(errs, FieldError{Field: "state", Message: "must be one of scheduled, running, completed"})
+	}
+	return errs
+}
+
+// OrganizationTenantList is a schema of the administration API.
+type OrganizationTenantList struct {
+	Items []OrganizationTenant `json:"items"`
+	// Absent on the last page.
+	NextCursor string `json:"next_cursor,omitempty"`
+}
+
+var requiredOrganizationTenantList = []string{"items"}
+
+var nestedOrganizationTenantList = []nestedSpec{{Name: "items", Many: true, Required: requiredOrganizationTenant, Nested: nestedOrganizationTenant}}
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OrganizationTenantList) Validate() []FieldError {
+	var errs []FieldError
+	for i := range v.Items {
+		for _, e := range v.Items[i].Validate() {
+			errs = append(errs, FieldError{Field: "items[" + strconv.Itoa(i) + "]." + e.Field, Message: e.Message})
+		}
 	}
 	return errs
 }
@@ -7404,18 +7448,32 @@ var Operations = []Operation{
 	{ID: "listPriceVersions", Owner: "llm-gateway", Method: "GET", Path: "/v1/models/{model}/prices", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "model", Pattern: re2}}},
 	{ID: "createPriceOverride", Owner: "llm-gateway", Method: "POST", Path: "/v1/models/{model}/prices", Permission: "catalog:price", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "model", Pattern: re2}}},
 	{ID: "deletePriceVersion", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/models/{model}/prices/{price_version}", Permission: "catalog:price", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "model", Pattern: re2}, {Name: "price_version", Pattern: re2}}},
+	{ID: "getOwnOrganization", Owner: "kernel", Method: "GET", Path: "/v1/organization", Permission: "organization:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "listOrganizations", Owner: "kernel", Method: "GET", Path: "/v1/organizations", Permission: "platform_organization:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "createOrganization", Owner: "kernel", Method: "POST", Path: "/v1/organizations", Permission: "organization:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
 	{ID: "getOrganization", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}", Permission: "platform_organization:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
 	{ID: "updateOrganization", Owner: "kernel", Method: "PATCH", Path: "/v1/organizations/{organization}", Permission: "organization:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
 	{ID: "createOrganizationAdministratorKey", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/administrator-keys", Permission: "organization:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
+	{ID: "listOrganizationAuditEvents", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/audit/events", Permission: "organization_audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
+	{ID: "exportOrganizationAudit", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/audit/export", Permission: "organization_audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
+	{ID: "getOrganizationAuditHead", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/audit/head", Permission: "organization_audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
 	{ID: "requestOrganizationDeletion", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/deletion", Permission: "organization:delete", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
 	{ID: "listOrganizationKeyVersions", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/key-versions", Permission: "kek:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
 	{ID: "rotateOrganizationKey", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/key-versions", Permission: "kek:rotate", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
+	{ID: "listOrganizationKeys", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/keys", Permission: "organization_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
+	{ID: "createOrganizationKey", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/keys", Permission: "organization_key:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
+	{ID: "revokeOrganizationKey", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/keys/{key}/revoke", Permission: "organization_key:revoke", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "key", Pattern: re19}}},
 	{ID: "reactivateOrganization", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/reactivate", Permission: "organization:suspend", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
 	{ID: "suspendOrganization", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/suspend", Permission: "organization:suspend", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
+	{ID: "listOrganizationTenants", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/tenants", Permission: "organization_tenant:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
 	{ID: "createOrganizationTenant", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/tenants", Permission: "organization_tenant:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
+	{ID: "getOrganizationTenant", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/tenants/{tenant}", Permission: "organization_tenant:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "tenant", Pattern: re2}}},
 	{ID: "updateOrganizationTenant", Owner: "kernel", Method: "PATCH", Path: "/v1/organizations/{organization}/tenants/{tenant}", Permission: "organization_tenant:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "tenant", Pattern: re2}}},
+	{ID: "getOrganizationTenantDeletion", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/tenants/{tenant}/deletion", Permission: "organization_tenant:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "tenant", Pattern: re2}}},
+	{ID: "requestOrganizationTenantDeletion", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/tenants/{tenant}/deletion", Permission: "organization_tenant:delete", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "tenant", Pattern: re2}}},
+	{ID: "cancelOrganizationTenantDeletion", Owner: "kernel", Method: "DELETE", Path: "/v1/organizations/{organization}/tenants/{tenant}/deletion", Permission: "organization_tenant:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "tenant", Pattern: re2}}},
+	{ID: "reactivateOrganizationTenant", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/tenants/{tenant}/reactivate", Permission: "organization_tenant:suspend", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "tenant", Pattern: re2}}},
+	{ID: "suspendOrganizationTenant", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/tenants/{tenant}/suspend", Permission: "organization_tenant:suspend", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "tenant", Pattern: re2}}},
 	{ID: "listPermissions", Owner: "kernel", Method: "GET", Path: "/v1/permissions", Permission: "identity:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "listPlatformAuditEvents", Owner: "kernel", Method: "GET", Path: "/v1/platform-audit-events", Permission: "platform_audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "exportPlatformAuditEvents", Owner: "kernel", Method: "GET", Path: "/v1/platform-audit-events/export", Permission: "platform_audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
@@ -7699,6 +7757,10 @@ type DeletePriceVersionInput struct {
 	PriceVersion string // path
 }
 
+// GetOwnOrganizationInput is the input of getOwnOrganization.
+type GetOwnOrganizationInput struct {
+}
+
 // ListOrganizationsInput is the input of listOrganizations.
 type ListOrganizationsInput struct {
 	Limit  int               // query; the zero value means absent
@@ -7732,6 +7794,34 @@ type CreateOrganizationAdministratorKeyInput struct {
 	Body           OrganizationAdministrator
 }
 
+// ListOrganizationAuditEventsInput is the input of listOrganizationAuditEvents.
+type ListOrganizationAuditEventsInput struct {
+	Organization string         // path
+	Limit        int            // query; the zero value means absent
+	Cursor       string         // query; the zero value means absent
+	From         string         // query; the zero value means absent
+	To           string         // query; the zero value means absent
+	Action       string         // query; the zero value means absent
+	ResourceType string         // query; the zero value means absent
+	ResourceID   string         // query; the zero value means absent
+	ActorType    AuditActorType // query; the zero value means absent
+	ActorID      string         // query; the zero value means absent
+	Outcome      AuditOutcome   // query; the zero value means absent
+	RequestID    string         // query; the zero value means absent
+}
+
+// ExportOrganizationAuditInput is the input of exportOrganizationAudit.
+type ExportOrganizationAuditInput struct {
+	Organization string // path
+	FromSeq      int    // query; the zero value means absent
+	ToSeq        int    // query; the zero value means absent
+}
+
+// GetOrganizationAuditHeadInput is the input of getOrganizationAuditHead.
+type GetOrganizationAuditHeadInput struct {
+	Organization string // path
+}
+
 // RequestOrganizationDeletionInput is the input of requestOrganizationDeletion.
 type RequestOrganizationDeletionInput struct {
 	Organization string // path
@@ -7748,6 +7838,29 @@ type RotateOrganizationKeyInput struct {
 	Organization string // path
 }
 
+// ListOrganizationKeysInput is the input of listOrganizationKeys.
+type ListOrganizationKeysInput struct {
+	Organization string   // path
+	Limit        int      // query; the zero value means absent
+	Cursor       string   // query; the zero value means absent
+	Sort         Sort     // query; the zero value means absent
+	State        KeyState // query; the zero value means absent
+}
+
+// CreateOrganizationKeyInput is the input of createOrganizationKey.
+type CreateOrganizationKeyInput struct {
+	Organization   string // path
+	IdempotencyKey string // header Idempotency-Key; checked by the hook, not by the router
+	Body           OrganizationAPIKeyCreate
+}
+
+// RevokeOrganizationKeyInput is the input of revokeOrganizationKey.
+type RevokeOrganizationKeyInput struct {
+	Organization string // path
+	Key          string // path
+	Body         Reason
+}
+
 // ReactivateOrganizationInput is the input of reactivateOrganization.
 type ReactivateOrganizationInput struct {
 	Organization string // path
@@ -7760,6 +7873,13 @@ type SuspendOrganizationInput struct {
 	Body         RequiredReason
 }
 
+// ListOrganizationTenantsInput is the input of listOrganizationTenants.
+type ListOrganizationTenantsInput struct {
+	Organization string // path
+	Limit        int    // query; the zero value means absent
+	Cursor       string // query; the zero value means absent
+}
+
 // CreateOrganizationTenantInput is the input of createOrganizationTenant.
 type CreateOrganizationTenantInput struct {
 	Organization   string // path
@@ -7767,11 +7887,50 @@ type CreateOrganizationTenantInput struct {
 	Body           OrganizationTenantCreate
 }
 
+// GetOrganizationTenantInput is the input of getOrganizationTenant.
+type GetOrganizationTenantInput struct {
+	Organization string // path
+	Tenant       string // path
+}
+
 // UpdateOrganizationTenantInput is the input of updateOrganizationTenant.
 type UpdateOrganizationTenantInput struct {
 	Organization string // path
 	Tenant       string // path
 	Body         OrganizationTenantUpdate
+}
+
+// GetOrganizationTenantDeletionInput is the input of getOrganizationTenantDeletion.
+type GetOrganizationTenantDeletionInput struct {
+	Organization string // path
+	Tenant       string // path
+}
+
+// RequestOrganizationTenantDeletionInput is the input of requestOrganizationTenantDeletion.
+type RequestOrganizationTenantDeletionInput struct {
+	Organization string // path
+	Tenant       string // path
+	Body         TenantDeletionRequest
+}
+
+// CancelOrganizationTenantDeletionInput is the input of cancelOrganizationTenantDeletion.
+type CancelOrganizationTenantDeletionInput struct {
+	Organization string // path
+	Tenant       string // path
+}
+
+// ReactivateOrganizationTenantInput is the input of reactivateOrganizationTenant.
+type ReactivateOrganizationTenantInput struct {
+	Organization string // path
+	Tenant       string // path
+	Body         RequiredReason
+}
+
+// SuspendOrganizationTenantInput is the input of suspendOrganizationTenant.
+type SuspendOrganizationTenantInput struct {
+	Organization string // path
+	Tenant       string // path
+	Body         RequiredReason
 }
 
 // ListPermissionsInput is the input of listPermissions.
@@ -8861,6 +9020,8 @@ type KernelServer interface {
 	ListKEKVersions(ctx context.Context, in ListKEKVersionsInput) (*KEKVersionList, error)
 	// GetMe: GET /v1/me. Who the caller is and what it may do
 	GetMe(ctx context.Context, in GetMeInput) (*Me, error)
+	// GetOwnOrganization: GET /v1/organization. Read the organization of the caller
+	GetOwnOrganization(ctx context.Context, in GetOwnOrganizationInput) (*Organization, error)
 	// ListOrganizations: GET /v1/organizations. List organizations
 	ListOrganizations(ctx context.Context, in ListOrganizationsInput) (*OrganizationList, error)
 	// CreateOrganization: POST /v1/organizations. Create an organization with its first administrator key
@@ -8871,20 +9032,46 @@ type KernelServer interface {
 	UpdateOrganization(ctx context.Context, in UpdateOrganizationInput) (*Organization, error)
 	// CreateOrganizationAdministratorKey: POST /v1/organizations/{organization}/administrator-keys. Issue a further administrator key for an organization
 	CreateOrganizationAdministratorKey(ctx context.Context, in CreateOrganizationAdministratorKeyInput) (*OrganizationAPIKeyCreated, error)
+	// ListOrganizationAuditEvents: GET /v1/organizations/{organization}/audit/events. List the events of the organization's audit log, newest first
+	ListOrganizationAuditEvents(ctx context.Context, in ListOrganizationAuditEventsInput) (*AuditEventList, error)
+	// ExportOrganizationAudit: GET /v1/organizations/{organization}/audit/export. Export the organization's audit chain, oldest first, as NDJSON
+	ExportOrganizationAudit(ctx context.Context, in ExportOrganizationAuditInput) (*Stream, error)
+	// GetOrganizationAuditHead: GET /v1/organizations/{organization}/audit/head. Read the head and the anchor of the organization's audit chain
+	GetOrganizationAuditHead(ctx context.Context, in GetOrganizationAuditHeadInput) (*AuditHead, error)
 	// RequestOrganizationDeletion: POST /v1/organizations/{organization}/deletion. Request the deletion of an organization
 	RequestOrganizationDeletion(ctx context.Context, in RequestOrganizationDeletionInput) (*Organization, error)
 	// ListOrganizationKeyVersions: GET /v1/organizations/{organization}/key-versions. List the versions of the key-encryption key of an organization
 	ListOrganizationKeyVersions(ctx context.Context, in ListOrganizationKeyVersionsInput) (*OrganizationKeyVersionList, error)
 	// RotateOrganizationKey: POST /v1/organizations/{organization}/key-versions. Rotate the key-encryption key of an organization
 	RotateOrganizationKey(ctx context.Context, in RotateOrganizationKeyInput) (*OrganizationKeyVersion, error)
+	// ListOrganizationKeys: GET /v1/organizations/{organization}/keys. List the keys of the organization
+	ListOrganizationKeys(ctx context.Context, in ListOrganizationKeysInput) (*OrganizationAPIKeyList, error)
+	// CreateOrganizationKey: POST /v1/organizations/{organization}/keys. Issue a key of the organization
+	CreateOrganizationKey(ctx context.Context, in CreateOrganizationKeyInput) (*OrganizationAPIKeyCreated, error)
+	// RevokeOrganizationKey: POST /v1/organizations/{organization}/keys/{key}/revoke. Revoke a key of the organization
+	RevokeOrganizationKey(ctx context.Context, in RevokeOrganizationKeyInput) (*OrganizationAPIKey, error)
 	// ReactivateOrganization: POST /v1/organizations/{organization}/reactivate. Reactivate a suspended organization
 	ReactivateOrganization(ctx context.Context, in ReactivateOrganizationInput) (*Organization, error)
 	// SuspendOrganization: POST /v1/organizations/{organization}/suspend. Suspend an organization
 	SuspendOrganization(ctx context.Context, in SuspendOrganizationInput) (*Organization, error)
+	// ListOrganizationTenants: GET /v1/organizations/{organization}/tenants. List the tenants of the organization
+	ListOrganizationTenants(ctx context.Context, in ListOrganizationTenantsInput) (*OrganizationTenantList, error)
 	// CreateOrganizationTenant: POST /v1/organizations/{organization}/tenants. Create a tenant of the organization with its first administrator
 	CreateOrganizationTenant(ctx context.Context, in CreateOrganizationTenantInput) (*OrganizationTenantCreated, error)
+	// GetOrganizationTenant: GET /v1/organizations/{organization}/tenants/{tenant}. Read a tenant of the organization
+	GetOrganizationTenant(ctx context.Context, in GetOrganizationTenantInput) (*OrganizationTenant, error)
 	// UpdateOrganizationTenant: PATCH /v1/organizations/{organization}/tenants/{tenant}. Change the name, the display name, the time zone or the external reference of a tenant of the organization
 	UpdateOrganizationTenant(ctx context.Context, in UpdateOrganizationTenantInput) (*OrganizationTenant, error)
+	// GetOrganizationTenantDeletion: GET /v1/organizations/{organization}/tenants/{tenant}/deletion. Read the deletion of a tenant of the organization
+	GetOrganizationTenantDeletion(ctx context.Context, in GetOrganizationTenantDeletionInput) (*OrganizationTenantDeletion, error)
+	// RequestOrganizationTenantDeletion: POST /v1/organizations/{organization}/tenants/{tenant}/deletion. Request the deletion of a tenant of the organization
+	RequestOrganizationTenantDeletion(ctx context.Context, in RequestOrganizationTenantDeletionInput) (*OrganizationTenantDeletion, error)
+	// CancelOrganizationTenantDeletion: DELETE /v1/organizations/{organization}/tenants/{tenant}/deletion. Cancel a scheduled deletion that the organization requested
+	CancelOrganizationTenantDeletion(ctx context.Context, in CancelOrganizationTenantDeletionInput) (*OrganizationTenant, error)
+	// ReactivateOrganizationTenant: POST /v1/organizations/{organization}/tenants/{tenant}/reactivate. Reactivate a tenant that the organization suspended
+	ReactivateOrganizationTenant(ctx context.Context, in ReactivateOrganizationTenantInput) (*OrganizationTenant, error)
+	// SuspendOrganizationTenant: POST /v1/organizations/{organization}/tenants/{tenant}/suspend. Suspend a tenant of the organization
+	SuspendOrganizationTenant(ctx context.Context, in SuspendOrganizationTenantInput) (*OrganizationTenant, error)
 	// ListPermissions: GET /v1/permissions. The permission catalogue
 	ListPermissions(ctx context.Context, in ListPermissionsInput) (*PermissionList, error)
 	// ListPlatformAuditEvents: GET /v1/platform-audit-events. List the events of the platform's audit log, newest first
@@ -9429,6 +9616,19 @@ func KernelRoutes(s KernelServer) Routes {
 			}
 			writeJSON(w, 200, out)
 		},
+		"getOwnOrganization": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetOwnOrganizationInput
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetOwnOrganization(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
 		"listOrganizations": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
 			var in ListOrganizationsInput
 			q, err := parseQuery(r, "limit", "cursor", "sort", "state", "name")
@@ -9578,6 +9778,193 @@ func KernelRoutes(s KernelServer) Routes {
 			}
 			writeJSON(w, 201, out)
 		},
+		"listOrganizationAuditEvents": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListOrganizationAuditEventsInput
+			in.Organization = params["organization"]
+			q, err := parseQuery(r, "limit", "cursor", "from", "to", "action", "resource_type", "resource_id", "actor_type", "actor_id", "outcome", "request_id")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			if v, ok := q["from"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "from", Message: "must not be empty"})
+				}
+				in.From = v
+			}
+			if in.From != "" && runeCount(in.From) < 1 {
+				errs = append(errs, FieldError{Field: "from", Message: "length must be at least 1"})
+			}
+			if runeCount(in.From) > 64 {
+				errs = append(errs, FieldError{Field: "from", Message: "length must be at most 64"})
+			}
+			if v, ok := q["to"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "to", Message: "must not be empty"})
+				}
+				in.To = v
+			}
+			if in.To != "" && runeCount(in.To) < 1 {
+				errs = append(errs, FieldError{Field: "to", Message: "length must be at least 1"})
+			}
+			if runeCount(in.To) > 64 {
+				errs = append(errs, FieldError{Field: "to", Message: "length must be at most 64"})
+			}
+			if v, ok := q["action"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "action", Message: "must not be empty"})
+				}
+				in.Action = v
+			}
+			if in.Action != "" && !re30.MatchString(in.Action) {
+				errs = append(errs, FieldError{Field: "action", Message: "must match ^[a-z_]+\\.([a-z_]+)?$"})
+			}
+			if v, ok := q["resource_type"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "resource_type", Message: "must not be empty"})
+				}
+				in.ResourceType = v
+			}
+			if in.ResourceType != "" && !re31.MatchString(in.ResourceType) {
+				errs = append(errs, FieldError{Field: "resource_type", Message: "must match ^[a-z_]{1,64}$"})
+			}
+			if v, ok := q["resource_id"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "resource_id", Message: "must not be empty"})
+				}
+				in.ResourceID = v
+			}
+			if in.ResourceID != "" && runeCount(in.ResourceID) < 1 {
+				errs = append(errs, FieldError{Field: "resource_id", Message: "length must be at least 1"})
+			}
+			if runeCount(in.ResourceID) > 128 {
+				errs = append(errs, FieldError{Field: "resource_id", Message: "length must be at most 128"})
+			}
+			if v, ok := q["actor_type"]; ok {
+				in.ActorType = AuditActorType(v)
+			}
+			if in.ActorType != "" && !in.ActorType.Valid() {
+				errs = append(errs, FieldError{Field: "actor_type", Message: "must be one of platform, service_account, user, anonymous, host"})
+			}
+			if v, ok := q["actor_id"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "actor_id", Message: "must not be empty"})
+				}
+				in.ActorID = v
+			}
+			if in.ActorID != "" && !re32.MatchString(in.ActorID) {
+				errs = append(errs, FieldError{Field: "actor_id", Message: "must match ^[A-Za-z0-9_-]{1,64}$"})
+			}
+			if v, ok := q["outcome"]; ok {
+				in.Outcome = AuditOutcome(v)
+			}
+			if in.Outcome != "" && !in.Outcome.Valid() {
+				errs = append(errs, FieldError{Field: "outcome", Message: "must be one of success, failure"})
+			}
+			if v, ok := q["request_id"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "request_id", Message: "must not be empty"})
+				}
+				in.RequestID = v
+			}
+			if in.RequestID != "" && !re33.MatchString(in.RequestID) {
+				errs = append(errs, FieldError{Field: "request_id", Message: "must match ^[0-9a-f]{32}$"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListOrganizationAuditEvents(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"exportOrganizationAudit": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ExportOrganizationAuditInput
+			in.Organization = params["organization"]
+			q, err := parseQuery(r, "from_seq", "to_seq")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			if v, ok := q["from_seq"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "from_seq", Message: "must be an integer"})
+				} else {
+					in.FromSeq = n
+				}
+				if err == nil && in.FromSeq < 1 {
+					errs = append(errs, FieldError{Field: "from_seq", Message: "must be at least 1"})
+				}
+			}
+			if v, ok := q["to_seq"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "to_seq", Message: "must be an integer"})
+				} else {
+					in.ToSeq = n
+				}
+				if err == nil && in.ToSeq < 1 {
+					errs = append(errs, FieldError{Field: "to_seq", Message: "must be at least 1"})
+				}
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ExportOrganizationAudit(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			h.writeStream(w, r, op, out)
+		},
+		"getOrganizationAuditHead": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetOrganizationAuditHeadInput
+			in.Organization = params["organization"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetOrganizationAuditHead(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
 		"requestOrganizationDeletion": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
 			var in RequestOrganizationDeletionInput
 			in.Organization = params["organization"]
@@ -9626,6 +10013,112 @@ func KernelRoutes(s KernelServer) Routes {
 				return
 			}
 			out, err := s.RotateOrganizationKey(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"listOrganizationKeys": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListOrganizationKeysInput
+			in.Organization = params["organization"]
+			q, err := parseQuery(r, "limit", "cursor", "sort", "state")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			in.Sort = Sort("created_at")
+			if v, ok := q["sort"]; ok {
+				in.Sort = Sort(v)
+			}
+			if in.Sort != "" && !in.Sort.Valid() {
+				errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at"})
+			}
+			if v, ok := q["state"]; ok {
+				in.State = KeyState(v)
+			}
+			if in.State != "" && !in.State.Valid() {
+				errs = append(errs, FieldError{Field: "state", Message: "must be one of active, expired, revoked"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListOrganizationKeys(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"createOrganizationKey": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in CreateOrganizationKeyInput
+			in.Organization = params["organization"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			in.IdempotencyKey = r.Header.Get("Idempotency-Key")
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredOrganizationAPIKeyCreate, nestedOrganizationAPIKeyCreate, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.CreateOrganizationKey(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 201, out)
+		},
+		"revokeOrganizationKey": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in RevokeOrganizationKeyInput
+			in.Organization = params["organization"]
+			in.Key = params["key"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredReason, nestedReason, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.RevokeOrganizationKey(r.Context(), in)
 			if err != nil {
 				h.fail(w, r, op, err)
 				return
@@ -9684,6 +10177,53 @@ func KernelRoutes(s KernelServer) Routes {
 			}
 			writeJSON(w, 200, out)
 		},
+		"listOrganizationTenants": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListOrganizationTenantsInput
+			in.Organization = params["organization"]
+			q, err := parseQuery(r, "limit", "cursor")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListOrganizationTenants(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
 		"createOrganizationTenant": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
 			var in CreateOrganizationTenantInput
 			in.Organization = params["organization"]
@@ -9707,6 +10247,21 @@ func KernelRoutes(s KernelServer) Routes {
 			}
 			writeJSON(w, 201, out)
 		},
+		"getOrganizationTenant": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetOrganizationTenantInput
+			in.Organization = params["organization"]
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetOrganizationTenant(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
 		"updateOrganizationTenant": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
 			var in UpdateOrganizationTenantInput
 			in.Organization = params["organization"]
@@ -9724,6 +10279,117 @@ func KernelRoutes(s KernelServer) Routes {
 				return
 			}
 			out, err := s.UpdateOrganizationTenant(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"getOrganizationTenantDeletion": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetOrganizationTenantDeletionInput
+			in.Organization = params["organization"]
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetOrganizationTenantDeletion(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"requestOrganizationTenantDeletion": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in RequestOrganizationTenantDeletionInput
+			in.Organization = params["organization"]
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredTenantDeletionRequest, nestedTenantDeletionRequest, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := requireReason(in.Body.Reason); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.RequestOrganizationTenantDeletion(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"cancelOrganizationTenantDeletion": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in CancelOrganizationTenantDeletionInput
+			in.Organization = params["organization"]
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.CancelOrganizationTenantDeletion(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"reactivateOrganizationTenant": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ReactivateOrganizationTenantInput
+			in.Organization = params["organization"]
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredRequiredReason, nestedRequiredReason, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := requireReason(in.Body.Reason); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ReactivateOrganizationTenant(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"suspendOrganizationTenant": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in SuspendOrganizationTenantInput
+			in.Organization = params["organization"]
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredRequiredReason, nestedRequiredReason, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := requireReason(in.Body.Reason); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.SuspendOrganizationTenant(r.Context(), in)
 			if err != nil {
 				h.fail(w, r, op, err)
 				return
@@ -15163,6 +15829,16 @@ func (c *Client) DeletePriceVersion(ctx context.Context, in DeletePriceVersionIn
 	return &out, nil
 }
 
+// GetOwnOrganization calls GET /v1/organization. Read the organization of the caller
+func (c *Client) GetOwnOrganization(ctx context.Context, in GetOwnOrganizationInput) (*Organization, error) {
+	q := url.Values{}
+	var out Organization
+	if err := c.do(ctx, "GET", "/v1/organization", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // ListOrganizations calls GET /v1/organizations. List organizations
 func (c *Client) ListOrganizations(ctx context.Context, in ListOrganizationsInput) (*OrganizationList, error) {
 	q := url.Values{}
@@ -15236,6 +15912,71 @@ func (c *Client) CreateOrganizationAdministratorKey(ctx context.Context, in Crea
 	return &out, nil
 }
 
+// ListOrganizationAuditEvents calls GET /v1/organizations/{organization}/audit/events. List the events of the organization's audit log, newest first
+func (c *Client) ListOrganizationAuditEvents(ctx context.Context, in ListOrganizationAuditEventsInput) (*AuditEventList, error) {
+	q := url.Values{}
+	if in.Limit != 0 {
+		q.Set("limit", strconv.Itoa(in.Limit))
+	}
+	if in.Cursor != "" {
+		q.Set("cursor", string(in.Cursor))
+	}
+	if in.From != "" {
+		q.Set("from", string(in.From))
+	}
+	if in.To != "" {
+		q.Set("to", string(in.To))
+	}
+	if in.Action != "" {
+		q.Set("action", string(in.Action))
+	}
+	if in.ResourceType != "" {
+		q.Set("resource_type", string(in.ResourceType))
+	}
+	if in.ResourceID != "" {
+		q.Set("resource_id", string(in.ResourceID))
+	}
+	if in.ActorType != "" {
+		q.Set("actor_type", string(in.ActorType))
+	}
+	if in.ActorID != "" {
+		q.Set("actor_id", string(in.ActorID))
+	}
+	if in.Outcome != "" {
+		q.Set("outcome", string(in.Outcome))
+	}
+	if in.RequestID != "" {
+		q.Set("request_id", string(in.RequestID))
+	}
+	var out AuditEventList
+	if err := c.do(ctx, "GET", "/v1/organizations/"+url.PathEscape(in.Organization)+"/audit/events", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ExportOrganizationAudit calls GET /v1/organizations/{organization}/audit/export. Export the organization's audit chain, oldest first, as NDJSON
+func (c *Client) ExportOrganizationAudit(ctx context.Context, in ExportOrganizationAuditInput) (*StreamBody, error) {
+	q := url.Values{}
+	if in.FromSeq != 0 {
+		q.Set("from_seq", strconv.Itoa(in.FromSeq))
+	}
+	if in.ToSeq != 0 {
+		q.Set("to_seq", strconv.Itoa(in.ToSeq))
+	}
+	return c.doStream(ctx, "/v1/organizations/"+url.PathEscape(in.Organization)+"/audit/export", q, "application/x-ndjson")
+}
+
+// GetOrganizationAuditHead calls GET /v1/organizations/{organization}/audit/head. Read the head and the anchor of the organization's audit chain
+func (c *Client) GetOrganizationAuditHead(ctx context.Context, in GetOrganizationAuditHeadInput) (*AuditHead, error) {
+	q := url.Values{}
+	var out AuditHead
+	if err := c.do(ctx, "GET", "/v1/organizations/"+url.PathEscape(in.Organization)+"/audit/head", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // RequestOrganizationDeletion calls POST /v1/organizations/{organization}/deletion. Request the deletion of an organization
 func (c *Client) RequestOrganizationDeletion(ctx context.Context, in RequestOrganizationDeletionInput) (*Organization, error) {
 	q := url.Values{}
@@ -15266,6 +16007,52 @@ func (c *Client) RotateOrganizationKey(ctx context.Context, in RotateOrganizatio
 	return &out, nil
 }
 
+// ListOrganizationKeys calls GET /v1/organizations/{organization}/keys. List the keys of the organization
+func (c *Client) ListOrganizationKeys(ctx context.Context, in ListOrganizationKeysInput) (*OrganizationAPIKeyList, error) {
+	q := url.Values{}
+	if in.Limit != 0 {
+		q.Set("limit", strconv.Itoa(in.Limit))
+	}
+	if in.Cursor != "" {
+		q.Set("cursor", string(in.Cursor))
+	}
+	if in.Sort != "" {
+		q.Set("sort", string(in.Sort))
+	}
+	if in.State != "" {
+		q.Set("state", string(in.State))
+	}
+	var out OrganizationAPIKeyList
+	if err := c.do(ctx, "GET", "/v1/organizations/"+url.PathEscape(in.Organization)+"/keys", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// CreateOrganizationKey calls POST /v1/organizations/{organization}/keys. Issue a key of the organization
+func (c *Client) CreateOrganizationKey(ctx context.Context, in CreateOrganizationKeyInput) (*OrganizationAPIKeyCreated, error) {
+	q := url.Values{}
+	var hdr map[string]string
+	if in.IdempotencyKey != "" {
+		hdr = map[string]string{"Idempotency-Key": in.IdempotencyKey}
+	}
+	var out OrganizationAPIKeyCreated
+	if err := c.do(ctx, "POST", "/v1/organizations/"+url.PathEscape(in.Organization)+"/keys", q, &in.Body, 201, &out, hdr); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// RevokeOrganizationKey calls POST /v1/organizations/{organization}/keys/{key}/revoke. Revoke a key of the organization
+func (c *Client) RevokeOrganizationKey(ctx context.Context, in RevokeOrganizationKeyInput) (*OrganizationAPIKey, error) {
+	q := url.Values{}
+	var out OrganizationAPIKey
+	if err := c.do(ctx, "POST", "/v1/organizations/"+url.PathEscape(in.Organization)+"/keys/"+url.PathEscape(in.Key)+"/revoke", q, &in.Body, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // ReactivateOrganization calls POST /v1/organizations/{organization}/reactivate. Reactivate a suspended organization
 func (c *Client) ReactivateOrganization(ctx context.Context, in ReactivateOrganizationInput) (*Organization, error) {
 	q := url.Values{}
@@ -15286,6 +16073,22 @@ func (c *Client) SuspendOrganization(ctx context.Context, in SuspendOrganization
 	return &out, nil
 }
 
+// ListOrganizationTenants calls GET /v1/organizations/{organization}/tenants. List the tenants of the organization
+func (c *Client) ListOrganizationTenants(ctx context.Context, in ListOrganizationTenantsInput) (*OrganizationTenantList, error) {
+	q := url.Values{}
+	if in.Limit != 0 {
+		q.Set("limit", strconv.Itoa(in.Limit))
+	}
+	if in.Cursor != "" {
+		q.Set("cursor", string(in.Cursor))
+	}
+	var out OrganizationTenantList
+	if err := c.do(ctx, "GET", "/v1/organizations/"+url.PathEscape(in.Organization)+"/tenants", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // CreateOrganizationTenant calls POST /v1/organizations/{organization}/tenants. Create a tenant of the organization with its first administrator
 func (c *Client) CreateOrganizationTenant(ctx context.Context, in CreateOrganizationTenantInput) (*OrganizationTenantCreated, error) {
 	q := url.Values{}
@@ -15300,11 +16103,71 @@ func (c *Client) CreateOrganizationTenant(ctx context.Context, in CreateOrganiza
 	return &out, nil
 }
 
+// GetOrganizationTenant calls GET /v1/organizations/{organization}/tenants/{tenant}. Read a tenant of the organization
+func (c *Client) GetOrganizationTenant(ctx context.Context, in GetOrganizationTenantInput) (*OrganizationTenant, error) {
+	q := url.Values{}
+	var out OrganizationTenant
+	if err := c.do(ctx, "GET", "/v1/organizations/"+url.PathEscape(in.Organization)+"/tenants/"+url.PathEscape(in.Tenant)+"", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // UpdateOrganizationTenant calls PATCH /v1/organizations/{organization}/tenants/{tenant}. Change the name, the display name, the time zone or the external reference of a tenant of the organization
 func (c *Client) UpdateOrganizationTenant(ctx context.Context, in UpdateOrganizationTenantInput) (*OrganizationTenant, error) {
 	q := url.Values{}
 	var out OrganizationTenant
 	if err := c.do(ctx, "PATCH", "/v1/organizations/"+url.PathEscape(in.Organization)+"/tenants/"+url.PathEscape(in.Tenant)+"", q, &in.Body, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetOrganizationTenantDeletion calls GET /v1/organizations/{organization}/tenants/{tenant}/deletion. Read the deletion of a tenant of the organization
+func (c *Client) GetOrganizationTenantDeletion(ctx context.Context, in GetOrganizationTenantDeletionInput) (*OrganizationTenantDeletion, error) {
+	q := url.Values{}
+	var out OrganizationTenantDeletion
+	if err := c.do(ctx, "GET", "/v1/organizations/"+url.PathEscape(in.Organization)+"/tenants/"+url.PathEscape(in.Tenant)+"/deletion", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// RequestOrganizationTenantDeletion calls POST /v1/organizations/{organization}/tenants/{tenant}/deletion. Request the deletion of a tenant of the organization
+func (c *Client) RequestOrganizationTenantDeletion(ctx context.Context, in RequestOrganizationTenantDeletionInput) (*OrganizationTenantDeletion, error) {
+	q := url.Values{}
+	var out OrganizationTenantDeletion
+	if err := c.do(ctx, "POST", "/v1/organizations/"+url.PathEscape(in.Organization)+"/tenants/"+url.PathEscape(in.Tenant)+"/deletion", q, &in.Body, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// CancelOrganizationTenantDeletion calls DELETE /v1/organizations/{organization}/tenants/{tenant}/deletion. Cancel a scheduled deletion that the organization requested
+func (c *Client) CancelOrganizationTenantDeletion(ctx context.Context, in CancelOrganizationTenantDeletionInput) (*OrganizationTenant, error) {
+	q := url.Values{}
+	var out OrganizationTenant
+	if err := c.do(ctx, "DELETE", "/v1/organizations/"+url.PathEscape(in.Organization)+"/tenants/"+url.PathEscape(in.Tenant)+"/deletion", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ReactivateOrganizationTenant calls POST /v1/organizations/{organization}/tenants/{tenant}/reactivate. Reactivate a tenant that the organization suspended
+func (c *Client) ReactivateOrganizationTenant(ctx context.Context, in ReactivateOrganizationTenantInput) (*OrganizationTenant, error) {
+	q := url.Values{}
+	var out OrganizationTenant
+	if err := c.do(ctx, "POST", "/v1/organizations/"+url.PathEscape(in.Organization)+"/tenants/"+url.PathEscape(in.Tenant)+"/reactivate", q, &in.Body, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// SuspendOrganizationTenant calls POST /v1/organizations/{organization}/tenants/{tenant}/suspend. Suspend a tenant of the organization
+func (c *Client) SuspendOrganizationTenant(ctx context.Context, in SuspendOrganizationTenantInput) (*OrganizationTenant, error) {
+	q := url.Values{}
+	var out OrganizationTenant
+	if err := c.do(ctx, "POST", "/v1/organizations/"+url.PathEscape(in.Organization)+"/tenants/"+url.PathEscape(in.Tenant)+"/suspend", q, &in.Body, 200, &out, nil); err != nil {
 		return nil, err
 	}
 	return &out, nil

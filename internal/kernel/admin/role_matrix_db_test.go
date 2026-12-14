@@ -103,8 +103,8 @@ func TestRoleMatrix(t *testing.T) {
 				}
 			}
 		}
-		// inference holds no permission that an operation of the administration API needs.
-		if (allowed < 2 && role.Name != authz.RoleInference) || refused < 20 {
+		// inference holds no permission that an operation of the administration API needs, and organization-billing holds none until sprint 13.3.
+		if (allowed < 2 && role.Name != authz.RoleInference && role.Name != authz.RoleOrganizationBilling) || refused < 20 {
 			t.Errorf("%s %s: %d allowed and %d refused operations: the test proves nothing", role.Name, kind, allowed, refused)
 		}
 	}
@@ -113,14 +113,15 @@ func TestRoleMatrix(t *testing.T) {
 		t.Run(role.Name, func(t *testing.T) {
 			if role.Scope == "organization" {
 				// A key with an organization role other than the first administrator's is made by the organization
-				// itself (part C5 of sprint 13.1, which extends this test to the two other roles).
-				if role.Name != authz.RoleOrganizationAdmin {
-					t.Skip("13.1 part C5: createOrganizationKey makes the key of this role")
-				}
+				// itself.
 				org := api.Organization(t, apitest.UniqueName("matrix-org"), 5)
 				p := probeParams(t, api, acme.ID)
 				p.Organization = org.ID
-				check(t, role, org.Admin, "key", p)
+				caller := org.Admin
+				if role.Name != authz.RoleOrganizationAdmin {
+					caller = org.CallerWith(t, role.Name)
+				}
+				check(t, role, caller, "key", p)
 				return
 			}
 			if role.Scope == "tenant" {

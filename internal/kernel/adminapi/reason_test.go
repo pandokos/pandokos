@@ -14,8 +14,8 @@ import (
 // check of the trimmed reason, so that no handler has to remember it.
 func TestReasonConstruct(t *testing.T) {
 	want := []string{"activateRole", "cancelTenantDeletion", "deactivateRole", "disableTenantCredential", "openSupportAction", "reactivateOrganization",
-		"reactivateTenant", "requestOrganizationDeletion", "requestTenantDeletion", "resetMemberPassword", "resetUserPassword", "revokeTenantCredential",
-		"suspendOrganization", "suspendTenant"}
+		"reactivateOrganizationTenant", "reactivateTenant", "requestOrganizationDeletion", "requestOrganizationTenantDeletion", "requestTenantDeletion", "resetMemberPassword", "resetUserPassword", "revokeTenantCredential",
+		"suspendOrganization", "suspendOrganizationTenant", "suspendTenant"}
 	var got []string
 	for _, op := range adminapi.Operations {
 		if op.ReasonRequired {
@@ -45,7 +45,7 @@ func TestReasonConstruct(t *testing.T) {
 		if op.ID == "openSupportAction" {
 			return `{"reason":` + reason + `,"permissions":["member:read"]}`
 		}
-		if op.ID == "requestTenantDeletion" || op.ID == "requestOrganizationDeletion" {
+		if op.ID == "requestTenantDeletion" || op.ID == "requestOrganizationDeletion" || op.ID == "requestOrganizationTenantDeletion" {
 			return `{"reason":` + reason + `,"confirm_name":"acme"}`
 		}
 		return `{"reason":` + reason + `}`

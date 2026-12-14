@@ -123,7 +123,7 @@ func closedValue(instrument, key, value string, catalogue map[string]bool) bool 
 	case "pandokos.retention.kind":
 		return in(value, []string{"usage_partition", "usage_record", "usage_rollup", "audit_event", "platform_audit_event", "deleted_tenant_usage_record", "deleted_tenant_audit_event", "outbox_event", "limit_event"})
 	case "pandokos.export.kind":
-		return in(value, []string{"usage", "audit", "platform_audit", "deleted_tenant_audit", "event", "platform_event"})
+		return in(value, []string{"usage", "audit", "platform_audit", "deleted_tenant_audit", "event", "platform_event", "organization"})
 	case "pandokos.delivery.outcome":
 		return in(value, telemetry.DeliveryOutcomes)
 	case "pandokos.destination.state":

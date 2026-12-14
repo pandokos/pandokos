@@ -7,6 +7,7 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/admin"
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
+	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/test/apitest"
 )
 
@@ -27,7 +28,7 @@ func TestComposedHandler(t *testing.T) {
 		tn, _ := a.Tenant(t, "composed")
 		// Every parameter of a path is set to a value of its pattern: a malformed one is the same as an unknown
 		// resource (404), whatever the path routes to.
-		candidates := []string{"01a26585-fb92-7b66-88b4-da6927b72534", "tabcdefghijklmnop", "pabcdefghijklmnop", "a-name"}
+		candidates := []string{"01a26585-fb92-7b66-88b4-da6927b72534", "tabcdefghijklmnop", "pabcdefghijklmnop", "oabcdefghijklmnop", "a-name"}
 		for _, op := range adminapi.Operations {
 			if op.Public {
 				continue
@@ -58,12 +59,17 @@ func TestComposedHandler(t *testing.T) {
 		// request goes on to the owner's handler: a read of the platform with no resource of its own answers
 		// 200, and that answer proves that the route leads to a server that has the handler.
 		reached := map[string]int{}
+		org := a.Organization(t, apitest.UniqueName("composed"), 1)
 		for _, op := range adminapi.Operations {
 			// session:self is for the person's own session: a key is refused it.
 			if op.Method != http.MethodGet || op.Public || len(op.PathParams) > 0 || op.Permission == "session:self" {
 				continue
 			}
-			r := a.Do(t, http.MethodGet, op.Path, a.PlatformKey(), nil, nil)
+			key := a.PlatformKey()
+			if perm, _ := authz.Lookup(op.Permission); perm.Scope == authz.ScopeOrganization {
+				key = org.AdminKey // the reads of an organization's own are made with its administrator's key
+			}
+			r := a.Do(t, http.MethodGet, op.Path, key, nil, nil)
 			if r.Status != http.StatusOK {
 				t.Errorf("GET %s (%s, owner %s) with a platform key: status %d, want 200 from its handler: %s", op.Path, op.ID, op.Owner, r.Status, r.Body)
 				continue

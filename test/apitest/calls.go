@@ -16,32 +16,37 @@ import (
 
 // Params names the resources a call is made on.
 type Params struct {
-	Tenant         string // {tenant}
-	Organization   string // {organization}, an ID or a name; NoOrganization when empty
-	ServiceAccount string // {service_account}, and the service_account_id of a new key
-	VirtualKey     string // {key} of a virtual key
-	PlatformKey    string // {key} of a platform key
-	Credential     string // {credential}
-	Provider       string // {provider} (a name)
-	Endpoint       string // {endpoint} (a name), and the endpoint of {provider}
-	Model          string // {model} (an identifier), and the model of a new price override
-	PriceVersion   string // {price_version}
-	PriceImport    string // {price_import}
-	TokenIssuer    string // {issuer} of a tenant-bound trusted issuer, and the issuer of a new mapping
-	SubjectMapping string // {mapping}
-	PlatformIssuer string // {issuer} of a platform-level issuer
-	LimitRule      string // {rule} of a limit rule of the tenant
-	PlatformLimit  string // {rule} of a platform limit rule
-	TenantPrice    string // {price} of a scheduled price version of the tenant's price lists
-	User           string // {user}; NoUser when empty
-	Session        string // {session}; NoUser when empty
-	Role           string // {role}, a custom role name; NoRole when empty
-	SupportAction  string // {action}; NoUser when empty (a well-formed identifier that no row has)
-	Destination    string // {destination} of an event destination; NoUser when empty
+	Tenant          string // {tenant}
+	Organization    string // {organization}, an ID or a name; NoOrganization when empty
+	ServiceAccount  string // {service_account}, and the service_account_id of a new key
+	VirtualKey      string // {key} of a virtual key
+	OrganizationKey string // {key} of an organization key; NoOrganizationKey when empty
+	PlatformKey     string // {key} of a platform key
+	Credential      string // {credential}
+	Provider        string // {provider} (a name)
+	Endpoint        string // {endpoint} (a name), and the endpoint of {provider}
+	Model           string // {model} (an identifier), and the model of a new price override
+	PriceVersion    string // {price_version}
+	PriceImport     string // {price_import}
+	TokenIssuer     string // {issuer} of a tenant-bound trusted issuer, and the issuer of a new mapping
+	SubjectMapping  string // {mapping}
+	PlatformIssuer  string // {issuer} of a platform-level issuer
+	LimitRule       string // {rule} of a limit rule of the tenant
+	PlatformLimit   string // {rule} of a platform limit rule
+	TenantPrice     string // {price} of a scheduled price version of the tenant's price lists
+	User            string // {user}; NoUser when empty
+	Session         string // {session}; NoUser when empty
+	Role            string // {role}, a custom role name; NoRole when empty
+	SupportAction   string // {action}; NoUser when empty (a well-formed identifier that no row has)
+	Destination     string // {destination} of an event destination; NoUser when empty
 }
 
 // NoOrganization is the {organization} of a call whose Params name none: a well-formed name that no organization has.
 const NoOrganization = "no-such-organization"
+
+// NoOrganizationKey is the {key} of a call on an organization's keys whose Params name none: a well-formed key ID that
+// no organization has.
+const NoOrganizationKey = "oaaaaaaaaaaaaaaaa"
 
 // NoRole is the {role} of a call whose Params name none: a well-formed name that no role has.
 const NoRole = "no-such-role"
@@ -91,6 +96,17 @@ func CallFor(tb testing.TB, op adminapi.Operation, p Params) Call {
 	case "getMe", "listTenants", "getTenant", "listServiceAccounts", "getServiceAccount",
 		"listVirtualKeys", "getVirtualKey", "listPlatformKeys", "getPlatformKey":
 	case "listOrganizations", "getOrganization", "listOrganizationKeyVersions", "rotateOrganizationKey":
+	case "getOwnOrganization", "listOrganizationTenants", "getOrganizationTenant", "getOrganizationTenantDeletion",
+		"cancelOrganizationTenantDeletion", "listOrganizationKeys", "listOrganizationAuditEvents", "getOrganizationAuditHead",
+		"exportOrganizationAudit":
+	case "suspendOrganizationTenant", "reactivateOrganizationTenant":
+		body = map[string]any{"reason": "test"}
+	case "requestOrganizationTenantDeletion":
+		body = map[string]any{"reason": "test", "confirm_name": "no-such-tenant"}
+	case "createOrganizationKey":
+		body = map[string]any{"roles": []string{"organization-auditor"}}
+	case "revokeOrganizationKey":
+		body = map[string]any{}
 	case "createOrganization":
 		body = map[string]any{"name": UniqueName("created-org"), "max_tenants": 1}
 	case "updateOrganization":
@@ -264,9 +280,12 @@ func CallFor(tb testing.TB, op adminapi.Operation, p Params) Call {
 	} else {
 		path = strings.ReplaceAll(path, "{issuer}", p.TokenIssuer)
 	}
-	if strings.HasPrefix(op.Path, "/v1/platform-keys/") {
+	switch {
+	case strings.HasPrefix(op.Path, "/v1/platform-keys/"):
 		path = strings.ReplaceAll(path, "{key}", p.PlatformKey)
-	} else {
+	case strings.Contains(op.Path, "/keys/{key}") && strings.HasPrefix(op.Path, "/v1/organizations/"):
+		path = strings.ReplaceAll(path, "{key}", orDefault(p.OrganizationKey, NoOrganizationKey))
+	default:
 		path = strings.ReplaceAll(path, "{key}", p.VirtualKey)
 	}
 	return Call{Method: op.Method, Path: path + query, Body: body}

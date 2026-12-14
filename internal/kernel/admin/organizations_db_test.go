@@ -79,9 +79,7 @@ func TestPlatformSuspendsOrganization(t *testing.T) {
 	if r := org.Do(t, "POST", "/tenants", map[string]any{"name": "x"}, orgIdem()); r.Status != http.StatusForbidden || orgCode(t, r) != "organization_suspended" {
 		t.Errorf("write: %d %s", r.Status, r.Body)
 	}
-	if apitest.Has("listOrganizationTenants") { // part C5
-		ok(t, org.Do(t, "GET", "/tenants", nil, nil), http.StatusOK, nil)
-	}
+	ok(t, org.Do(t, "GET", "/tenants", nil, nil), http.StatusOK, nil)
 	ok(t, plat.Do(t, "POST", "/v1/organizations/"+org.ID+"/reactivate", orgReason, nil), http.StatusOK, nil)
 	if r := api.Do(t, "GET", tenantRoute, key, nil, nil); r.Status != http.StatusOK {
 		t.Errorf("after reactivation: %d", r.Status)
@@ -102,7 +100,7 @@ func TestPlatformDeletesOrganization(t *testing.T) {
 	if r := plat.Do(t, "POST", "/v1/organizations/"+org.ID+"/deletion", map[string]any{"reason": "test", "confirm_name": "not-its-name"}, nil); r.Status != http.StatusBadRequest {
 		t.Errorf("with another name: %d %s", r.Status, r.Body)
 	}
-	// The platform requests the deletion of the tenant (the organization's own route is part C5), and then the one of the organization.
+	// The platform requests the deletion of the tenant, and then the one of the organization.
 	ok(t, plat.Do(t, "POST", "/v1/tenants/"+id+"/deletion", map[string]any{"reason": "test", "confirm_name": "t"}, nil), http.StatusOK, nil)
 	// The deletion job of the tenant moves it to deleting once the grace period is over (the superuser plays it).
 	if _, err := api.Super(t).Exec(ctx(t), "UPDATE pandokos.tenant SET state = 'deleting' WHERE id = $1::uuid", id); err != nil {
@@ -140,7 +138,6 @@ func TestPlatformIssuesAdministratorKey(t *testing.T) {
 // T-1446 is the authentication of an organization key: valid, wrong secret (401), unknown key ID and the
 // gateway listener (401).
 func TestOrganizationAuthentication(t *testing.T) {
-	apitest.RequireC5(t)
 	api, org := apitest.NewOrganization(t)
 	if !apitest.ReKey.MatchString(org.AdminKey) {
 		t.Errorf("key %q is not of the form of an organization key", org.AdminKey)
@@ -159,17 +156,16 @@ func TestOrganizationAuthentication(t *testing.T) {
 // T-1447 is getOwnOrganization; an organization key on getOrganization and listOrganizations is forbidden;
 // another organization's ID in an organization route answers as an unknown one.
 func TestOrganizationReadsItself(t *testing.T) {
-	apitest.RequireC5(t)
 	api, a := apitest.NewOrganization(t)
 	b := api.Organization(t, apitest.UniqueName("org"), 5)
 	ok(t, api.Do(t, "GET", "/v1/organization", a.AdminKey, nil, nil), http.StatusOK, nil)
-	for _, p := range []string{"/v1/organizations", "/v1/organizations/" + a.ID + "/../" + a.ID} {
+	for _, p := range []string{"/v1/organizations", "/v1/organizations/" + a.ID} {
 		if r := api.Do(t, "GET", p, a.AdminKey, nil, nil); r.Status != http.StatusForbidden {
 			t.Errorf("GET %s: %d", p, r.Status)
 		}
 	}
-	foreign := api.Do(t, "GET", b.Path(""), a.AdminKey, nil, nil)
-	unknown := api.Do(t, "GET", "/v1/organizations/"+apitest.RandomUUID(), a.AdminKey, nil, nil)
+	foreign := api.Do(t, "GET", b.Path("/tenants"), a.AdminKey, nil, nil)
+	unknown := api.Do(t, "GET", "/v1/organizations/"+apitest.RandomUUID()+"/tenants", a.AdminKey, nil, nil)
 	if foreign.Status != http.StatusNotFound || foreign.Status != unknown.Status {
 		t.Errorf("foreign %d, unknown %d", foreign.Status, unknown.Status)
 	}

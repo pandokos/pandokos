@@ -20,12 +20,12 @@ type adminCounters struct {
 	supportClosed atomic.Int64 // by the platform
 	supportEnded  atomic.Int64 // by the tenant
 	oidc          account.SignInCounter
-	// exports counts the exports by kind (usage, audit, platform_audit, deleted_tenant_audit, event, platform_event) and by result (complete, aborted).
-	exports [6][2]atomic.Int64
+	// exports counts the exports by kind (usage, audit, platform_audit, deleted_tenant_audit, event, platform_event, organization) and by result (complete, aborted).
+	exports [7][2]atomic.Int64
 }
 
 // exportKinds are the kinds of export in the order of adminCounters.exports.
-var exportKinds = [6]string{ExportUsage, exportAudit, exportPlatformAudit, exportDeletedTenantAudit, exportEvent, exportPlatformEvent}
+var exportKinds = [7]string{ExportUsage, exportAudit, exportPlatformAudit, exportDeletedTenantAudit, exportEvent, exportPlatformEvent, exportOrganizationAudit}
 
 // exportDone counts an export that ended: complete or aborted.
 func (c *adminCounters) exportDone(kind string, complete bool) {
@@ -46,7 +46,7 @@ type Stats struct {
 	SupportOpened int64
 	SupportEnded  map[string]int64 // by cause: closed (by the platform), ended (by the tenant)
 	SignIn        account.SignInStats
-	// ExportsComplete and ExportsAborted count the exports by kind: usage, audit, platform_audit, deleted_tenant_audit, event, platform_event.
+	// ExportsComplete and ExportsAborted count the exports by kind: usage, audit, platform_audit, deleted_tenant_audit, event, platform_event, organization.
 	ExportsComplete, ExportsAborted map[string]int64
 }
 
