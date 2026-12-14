@@ -69,7 +69,14 @@ type apiWorld struct {
 func newSide(t *testing.T, api *apitest.API, name string) side {
 	t.Helper()
 	var s side
-	s.tenant, s.adminKey = api.Tenant(t, name)
+	// Each side is a tenant of an organization of its own: the issuers of an organization are for every tenant of it,
+	// and the isolation that these tests prove is between organizations as it is between tenants.
+	id, key := api.Organization(t, apitest.UniqueName("org-"+name), 5).Tenant(t, name)
+	got, err := api.Client(api.PlatformKey()).GetTenant(ctx(t), adminapi.GetTenantInput{Tenant: id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.tenant, s.adminKey = *got, key
 	c := api.Client(s.adminKey)
 	sa, err := c.CreateServiceAccount(ctx(t), adminapi.CreateServiceAccountInput{Tenant: s.tenant.ID, Body: adminapi.ServiceAccountCreate{Name: "worker", Roles: []string{"inference"}}})
 	if err != nil {
@@ -91,8 +98,8 @@ func newSide(t *testing.T, api *apitest.API, name string) side {
 	}
 	s.inference = *ik
 	s.cred = api.Credential(t, s.tenant.ID, s.adminKey, "openai", "main")
-	s.tokenIssuer = api.SeedTokenIssuer(t, s.tenant.ID)
-	s.mapping = api.SeedSubjectMapping(t, s.tenant.ID, s.tokenIssuer, s.sa.ID)
+	s.tokenIssuer = api.SeedIssuerOfTenant(t, s.tenant.ID)
+	s.mapping = api.SeedTenantMapping(t, s.tenant.ID, s.tokenIssuer, s.sa.ID)
 	s.limitRule = api.SeedLimitRule(t, s.tenant.ID)
 	s.platformLimit = api.SeedPlatformLimit(t, s.tenant.ID)
 	s.destination = api.SeedEventDestination(t, s.tenant.ID)
@@ -186,9 +193,9 @@ func (w *apiWorld) fresh(t *testing.T, s side, op adminapi.Operation) apitest.Pa
 	// The operations of sprint 4.1 that delete a registration or a mapping get one of their own, so
 	// that the ones the other operations name are still there.
 	if !strings.HasPrefix(op.Path, "/v1/platform-issuers") && (strings.Contains(op.Path, "{issuer}") || strings.Contains(op.Path, "{mapping}")) {
-		p.TokenIssuer = w.api.SeedTokenIssuer(t, s.tenant.ID)
+		p.TokenIssuer = w.api.SeedIssuerOfTenant(t, s.tenant.ID)
 		if strings.Contains(op.Path, "{mapping}") {
-			p.SubjectMapping = w.api.SeedSubjectMapping(t, s.tenant.ID, p.TokenIssuer, s.sa.ID)
+			p.SubjectMapping = w.api.SeedTenantMapping(t, s.tenant.ID, p.TokenIssuer, s.sa.ID)
 		}
 	}
 	if strings.HasPrefix(op.Path, "/v1/platform-issuers") && strings.Contains(op.Path, "{issuer}") {
@@ -272,32 +279,83 @@ var platformAndSelf = map[string]string{
 	"suspendTenant":    "platform",
 	"reactivateTenant": "platform",
 	// Sprint 13.1: the operations on organizations; the platform makes them, an organization's keys make the rest.
-	"listOrganizations":                  "platform",
-	"getOrganization":                    "platform",
-	"createOrganization":                 "platform",
-	"updateOrganization":                 "platform",
-	"suspendOrganization":                "platform",
-	"reactivateOrganization":             "platform",
-	"requestOrganizationDeletion":        "platform",
-	"createOrganizationAdministratorKey": "platform",
-	"listOrganizationKeyVersions":        "platform",
-	"rotateOrganizationKey":              "platform",
-	"createOrganizationTenant":           "organization",
-	"updateOrganizationTenant":           "organization",
-	"getOwnOrganization":                 "organization",
-	"listOrganizationTenants":            "organization",
-	"getOrganizationTenant":              "organization",
-	"suspendOrganizationTenant":          "organization",
-	"reactivateOrganizationTenant":       "organization",
-	"requestOrganizationTenantDeletion":  "organization",
-	"getOrganizationTenantDeletion":      "organization",
-	"cancelOrganizationTenantDeletion":   "organization",
-	"listOrganizationKeys":               "organization",
-	"createOrganizationKey":              "organization",
-	"revokeOrganizationKey":              "organization",
-	"listOrganizationAuditEvents":        "organization",
-	"getOrganizationAuditHead":           "organization",
-	"exportOrganizationAudit":            "organization",
+	"listOrganizations":                 "platform",
+	"getOrganization":                   "platform",
+	"createOrganization":                "platform",
+	"updateOrganization":                "platform",
+	"suspendOrganization":               "platform",
+	"reactivateOrganization":            "platform",
+	"requestOrganizationDeletion":       "platform",
+	"listOrganizationKeyVersions":       "platform",
+	"rotateOrganizationKey":             "platform",
+	"createOrganizationTenant":          "organization",
+	"updateOrganizationTenant":          "organization",
+	"getOwnOrganization":                "organization",
+	"listOrganizationTenants":           "organization",
+	"getOrganizationTenant":             "organization",
+	"suspendOrganizationTenant":         "organization",
+	"reactivateOrganizationTenant":      "organization",
+	"requestOrganizationTenantDeletion": "organization",
+	"getOrganizationTenantDeletion":     "organization",
+	"cancelOrganizationTenantDeletion":  "organization",
+	"listOrganizationKeys":              "organization",
+	"createOrganizationKey":             "organization",
+	"revokeOrganizationKey":             "organization",
+	"listOrganizationAuditEvents":       "organization",
+	"getOrganizationAuditHead":          "organization",
+	"exportOrganizationAudit":           "organization",
+
+	// Sprint 13.2: identity. The platform makes the operations on its own accounts and mappings, on the conversion of an
+	// issuer and on the administrators of an organization; an organization makes those on its accounts, issuers, mappings,
+	// users and support actions, and on the credentials of its tenants.
+	"listLegacyIdentities":                "platform",
+	"convertPlatformIssuer":               "platform",
+	"createOrganizationAdministrator":     "platform",
+	"listPlatformServiceAccounts":         "platform",
+	"createPlatformServiceAccount":        "platform",
+	"getPlatformServiceAccount":           "platform",
+	"updatePlatformServiceAccount":        "platform",
+	"disablePlatformServiceAccount":       "platform",
+	"enablePlatformServiceAccount":        "platform",
+	"listPlatformSubjectMappings":         "platform",
+	"createPlatformSubjectMapping":        "platform",
+	"getPlatformSubjectMapping":           "platform",
+	"deletePlatformSubjectMapping":        "platform",
+	"listOrganizationServiceAccounts":     "organization",
+	"createOrganizationServiceAccount":    "organization",
+	"getOrganizationServiceAccount":       "organization",
+	"updateOrganizationServiceAccount":    "organization",
+	"disableOrganizationServiceAccount":   "organization",
+	"enableOrganizationServiceAccount":    "organization",
+	"listOrganizationSubjectMappings":     "organization",
+	"createOrganizationSubjectMapping":    "organization",
+	"getOrganizationSubjectMapping":       "organization",
+	"deleteOrganizationSubjectMapping":    "organization",
+	"listOrganizationTenantCredentials":   "organization",
+	"getOrganizationTenantCredential":     "organization",
+	"disableOrganizationTenantCredential": "organization",
+	"revokeOrganizationTenantCredential":  "organization",
+	"listOrganizationSupportActions":      "organization",
+	"openOrganizationSupportAction":       "organization",
+	"getOrganizationSupportAction":        "organization",
+	"closeOrganizationSupportAction":      "organization",
+	"listOrganizationIssuers":             "organization",
+	"createOrganizationIssuer":            "organization",
+	"getOrganizationIssuer":               "organization",
+	"updateOrganizationIssuer":            "organization",
+	"deleteOrganizationIssuer":            "organization",
+	"listOrganizationUsers":               "organization",
+	"createOrganizationUser":              "organization",
+	"getOrganizationUser":                 "organization",
+	"updateOrganizationUser":              "organization",
+	"disableOrganizationUser":             "organization",
+	"enableOrganizationUser":              "organization",
+	"resetOrganizationUserPassword":       "organization",
+	"revokeOrganizationUserSessions":      "organization",
+	"getOrganizationUserMembership":       "organization",
+	"putOrganizationUserMembership":       "organization",
+	"deleteOrganizationUserMembership":    "organization",
+	"unlockOrganizationUser":              "organization",
 
 	"listPlatformKeys":  "platform",
 	"createPlatformKey": "platform",
@@ -660,8 +718,8 @@ func TestKeyOfOneTenantCannotAddressAnother(t *testing.T) {
 		}
 		n++
 	}
-	if n != 92 {
-		t.Errorf("%d tenant operations, want 92 (24, the two of sprint 3.3, the ten of sprint 4.1, the seven of sprint 5.2, the two of sprint 5.3, the seven of sprint 5.4, the ten of sprint 4.2, the ten of sprint 4.3, the nine of sprint 6.2 and the eleven of sprint 6.4)", n)
+	if n != 89 {
+		t.Errorf("%d tenant operations, want 89 (the 92 below, less the three of a tenant's token issuers that sprint 13.2 removes: 24, the two of sprint 3.3, the ten of sprint 4.1, the seven of sprint 5.2, the two of sprint 5.3, the seven of sprint 5.4, the ten of sprint 4.2, the ten of sprint 4.3, the nine of sprint 6.2 and the eleven of sprint 6.4)", n)
 	}
 	if _, err := c.GetTenant(ctx(t), adminapi.GetTenantInput{Tenant: w.b.tenant.ID}); err == nil {
 		t.Error("a tenant key read a tenant")

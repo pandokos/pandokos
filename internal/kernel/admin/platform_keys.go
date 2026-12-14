@@ -2,7 +2,6 @@ package admin
 
 import (
 	"context"
-	"slices"
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/audit"
@@ -27,13 +26,17 @@ func platformKeyOut(ctx context.Context, q *queries.Queries, r pkRow) (adminapi.
 	return out, nil
 }
 
-// platformKeyRole is the role a platform key row holds for an instance of v0.4: the administrator's when the account
-// holds it, otherwise the first role (the trigger of the database keeps it so afterwards).
+// platformKeyRole is the role a platform key row holds for an instance of v0.4: the role with the most permissions
+// (the administrator's, when the account holds it), the first of them on a tie (the trigger of the database keeps it
+// so afterwards).
 func platformKeyRole(roles []string) string {
-	if slices.Contains(roles, authz.RolePlatformAdmin) {
-		return authz.RolePlatformAdmin
+	best, most := roles[0], -1
+	for _, r := range roles {
+		if def, ok := authz.RoleByName(r); ok && len(def.Permissions) > most {
+			best, most = r, len(def.Permissions)
+		}
 	}
-	return roles[0]
+	return best
 }
 
 // ListPlatformKeys lists platform keys.

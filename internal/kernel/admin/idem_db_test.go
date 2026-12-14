@@ -224,6 +224,8 @@ func TestIdempotencyStoresNoSecret(t *testing.T) {
 	w := &world{api: apitest.NewPeople(t, apitest.PeopleConfig{})}
 	w.fill(t, "nosecret")
 	canary := apitest.Canary("body")
+	// The world made keyed requests of its own (the platform issuer and mapping of its identities).
+	base := w.api.DB.Count(t, "SELECT count(*) FROM pandokos.idempotency_key")
 	hdr := func(k string) http.Header { return http.Header{"Idempotency-Key": {k}} }
 	var shown, requests []string
 	do := func(name, method, path, key string, body map[string]any) {
@@ -249,8 +251,8 @@ func TestIdempotencyStoresNoSecret(t *testing.T) {
 	if err := w.api.Super(t).QueryRow(ctx(t), "SELECT string_agg(to_jsonb(i)::text, ' ') FROM pandokos.idempotency_key i").Scan(&text); err != nil {
 		t.Fatal(err)
 	}
-	if n := w.api.DB.Count(t, "SELECT count(*) FROM pandokos.idempotency_key"); n != 6 {
-		t.Fatalf("%d rows, want 6", n)
+	if n := w.api.DB.Count(t, "SELECT count(*) FROM pandokos.idempotency_key"); n-base != 6 {
+		t.Fatalf("%d rows, want 6 more than the %d of the world", n, base)
 	}
 	if len(shown) < 5 {
 		t.Fatalf("only %d one-time values were returned", len(shown))

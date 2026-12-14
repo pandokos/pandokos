@@ -9,6 +9,7 @@
 package declare
 
 import (
+	"errors"
 	"fmt"
 
 	"go.yaml.in/yaml/v3"
@@ -161,7 +162,8 @@ func (m *MappingIssuer) UnmarshalYAML(n *yaml.Node) error {
 			}
 		}
 		if err := n.Decode(&in); err != nil {
-			if te, ok := err.(*yaml.TypeError); ok {
+			var te *yaml.TypeError
+			if errors.As(err, &te) {
 				errs = append(errs, te.Errors...)
 			} else {
 				return err

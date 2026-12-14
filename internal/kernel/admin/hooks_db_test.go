@@ -151,12 +151,12 @@ func TestAdminHooks(t *testing.T) {
 				return count(`SELECT count(*) FROM pandokos.virtual_key WHERE key_id = $1 AND revoked_at IS NULL`, id)
 			}, `SELECT count(*) FROM pandokos.virtual_key WHERE key_id = $1 AND revoked_at IS NULL`, "virtual_key"},
 			{"a deleted mapping", "subject_mapping_deleted", func() (string, string) {
-				iss := w.api.SeedTokenIssuer(t, tid)
-				m := w.api.SeedSubjectMapping(t, tid, iss, w.sa.ID)
+				iss := w.api.SeedIssuerOfTenant(t, tid)
+				m := w.api.SeedTenantMapping(t, tid, iss, w.sa.ID)
 				return m, "/v1/tenants/" + tid + "/subject-mappings/" + m
 			}, func(id string) int {
-				return count(`SELECT count(*) FROM pandokos.subject_mapping WHERE id = $1::uuid`, id)
-			}, `SELECT count(*) FROM pandokos.subject_mapping WHERE id = $1::uuid`, "subject_mapping"},
+				return count(`SELECT count(*) FROM pandokos.identity_mapping WHERE id = $1::uuid`, id)
+			}, `SELECT count(*) FROM pandokos.identity_mapping WHERE id = $1::uuid`, "subject_mapping"},
 		} {
 			t.Run(c.name, func(t *testing.T) {
 				do := func(path string) *apitest.Response {

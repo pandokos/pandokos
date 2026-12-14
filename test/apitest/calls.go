@@ -41,12 +41,14 @@ type Params struct {
 	Destination     string // {destination} of an event destination; NoUser when empty
 
 	// The identities of sprint 13.2; each is NoUser when empty.
-	PlatformAccount     string // {service_account} of /v1/platform-service-accounts
-	PlatformMapping     string // {mapping} of /v1/platform-subject-mappings
-	OrganizationAccount string // {service_account} of an organization, and the service_account of a new key or mapping
-	OrganizationIssuer  string // {issuer} of an organization's issuer, and the issuer of a new mapping
-	OrganizationMapping string // {mapping} of an organization
-	OrganizationUser    string // {user} of an organization
+	PlatformAccount string // {service_account} of /v1/platform-service-accounts
+	PlatformMapping string // {mapping} of /v1/platform-subject-mappings
+	// PlatformMappingIssuer is the issuer of a new platform mapping: one that lists no tenant; PlatformIssuer when empty.
+	PlatformMappingIssuer string
+	OrganizationAccount   string // {service_account} of an organization, and the service_account of a new key or mapping
+	OrganizationIssuer    string // {issuer} of an organization's issuer, and the issuer of a new mapping
+	OrganizationMapping   string // {mapping} of an organization
+	OrganizationUser      string // {user} of an organization
 }
 
 // NoOrganization is the {organization} of a call whose Params name none: a well-formed name that no organization has.
@@ -126,8 +128,8 @@ func CallFor(tb testing.TB, op adminapi.Operation, p Params) Call {
 		body = map[string]any{"reason": "test"}
 	case "requestOrganizationDeletion":
 		body = map[string]any{"reason": "test", "confirm_name": orDefault(p.Organization, NoOrganization)}
-	case "createOrganizationAdministratorKey":
-		body = map[string]any{}
+	case "createOrganizationAdministrator":
+		body = map[string]any{"name": UniqueName("administrator")}
 	case "createOrganizationTenant":
 		body = map[string]any{"name": UniqueName("created")}
 	case "updateOrganizationTenant":
@@ -201,7 +203,7 @@ func CallFor(tb testing.TB, op adminapi.Operation, p Params) Call {
 		body = map[string]any{"name": UniqueName("platform"), "issuer": "https://created-platform-" + strconv.FormatInt(n, 10) + ".example.test",
 			"audience": "created-platform-" + strconv.FormatInt(n, 10), "tenant_claim": "org"}
 	case "createSubjectMapping":
-		body = map[string]any{"issuer": map[string]any{"scope": "tenant", "id": p.TokenIssuer}, "subject": UniqueName("subject"), "service_account_id": p.ServiceAccount}
+		body = map[string]any{"issuer": p.TokenIssuer, "subject": UniqueName("subject"), "service_account": p.ServiceAccount}
 	case "putPlatformIssuerTenant":
 		body = map[string]any{}
 	case "listLimits", "getLimit", "deleteLimit", "listTenantPlatformLimits", "listLimitEvents",
@@ -265,12 +267,12 @@ func CallFor(tb testing.TB, op adminapi.Operation, p Params) Call {
 		body = map[string]any{"name": UniqueName("pa"), "roles": []string{"platform-auditor"}}
 	case "updatePlatformServiceAccount", "updateOrganizationServiceAccount":
 		body = map[string]any{"description": "changed by a test"}
-	case "disablePlatformServiceAccount", "enablePlatformServiceAccount", "convertPlatformIssuer", "createOrganizationAdministrator",
+	case "disablePlatformServiceAccount", "enablePlatformServiceAccount", "convertPlatformIssuer",
 		"disableOrganizationServiceAccount", "enableOrganizationServiceAccount", "disableOrganizationUser", "enableOrganizationUser",
 		"unlockOrganizationUser", "resetOrganizationUserPassword", "revokeOrganizationUserSessions", "closeOrganizationSupportAction":
 		body = map[string]any{}
 	case "createPlatformSubjectMapping":
-		body = map[string]any{"issuer": p.PlatformIssuer, "subject": UniqueName("subject"), "service_account": orDefault(p.PlatformAccount, NoUser)}
+		body = map[string]any{"issuer": orDefault(p.PlatformMappingIssuer, p.PlatformIssuer), "subject": UniqueName("subject"), "service_account": orDefault(p.PlatformAccount, NoUser)}
 	case "listOrganizationServiceAccounts", "getOrganizationServiceAccount", "listOrganizationIssuers", "getOrganizationIssuer",
 		"deleteOrganizationIssuer", "listOrganizationSubjectMappings", "getOrganizationSubjectMapping", "deleteOrganizationSubjectMapping",
 		"listOrganizationUsers", "getOrganizationUser", "getOrganizationUserMembership", "deleteOrganizationUserMembership",

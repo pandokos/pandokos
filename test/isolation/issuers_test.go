@@ -677,10 +677,10 @@ func TestIssuerAPI(t *testing.T) {
 	t.Parallel()
 	w := newAPIWorld(t)
 	apiA, apiB := w.a, w.b
-	tenantOps := map[string]bool{"listTokenIssuers": true, "createTokenIssuer": true, "getTokenIssuer": true, "updateTokenIssuer": true, "deleteTokenIssuer": true,
+	tenantOps := map[string]bool{"listTokenIssuers": true, "getTokenIssuer": true,
 		"listTenantPlatformIssuers": true, "listSubjectMappings": true, "createSubjectMapping": true, "getSubjectMapping": true, "deleteSubjectMapping": true}
 	platformOps := map[string]bool{"listPlatformIssuers": true, "createPlatformIssuer": true, "getPlatformIssuer": true, "updatePlatformIssuer": true, "deletePlatformIssuer": true,
-		"listPlatformIssuerTenants": true, "putPlatformIssuerTenant": true, "deletePlatformIssuerTenant": true}
+		"listPlatformIssuerTenants": true, "deletePlatformIssuerTenant": true}
 	seen := 0
 	for _, op := range apiOperations() {
 		if !tenantOps[op.ID] && !platformOps[op.ID] {
@@ -699,8 +699,10 @@ func TestIssuerAPI(t *testing.T) {
 			}
 		}
 	}
-	if seen != 18 {
-		t.Fatalf("%d of the 18 operations of sprint 4.1 are in the API", seen)
+	// Sprint 13.2 removed createTokenIssuer, updateTokenIssuer, deleteTokenIssuer (an organization registers issuers)
+	// and putPlatformIssuerTenant.
+	if seen != 14 {
+		t.Fatalf("%d of the 14 operations of sprint 4.1 that remain are in the API", seen)
 	}
 
 	// A key that holds no role of the tenant and one that holds the inference role.
@@ -803,12 +805,14 @@ func TestIssuerAPI(t *testing.T) {
 				op = o
 			}
 		}
+		// The issuer is named by an identifier, whatever registers it (sprint 13.2); scope only says what the case is about.
 		create := func(scope, issuer, sa string) *apitest.Response {
 			p := apiA.params()
 			p.ServiceAccount = sa
 			c := apitest.CallFor(t, op, p)
 			body := c.Body.(map[string]any)
-			body["issuer"] = map[string]any{"scope": scope, "id": issuer}
+			_ = scope
+			body["issuer"] = issuer
 			return w.api.Do(t, c.Method, c.Path, apiA.adminKey, body, nil)
 		}
 		before := w.api.SnapshotTenant(t, apiB.tenant.ID)
@@ -837,8 +841,9 @@ func TestIssuerAPI(t *testing.T) {
 		if r := create("tenant", apiA.tokenIssuer, apiA.sa.ID); r.Status != 201 {
 			t.Errorf("a mapping of A's own registration and service account: %d\n%s", r.Status, r.Body)
 		}
-		if r := create("platform", apiA.platformIssuer, apiA.sa.ID); r.Status != 201 {
-			t.Errorf("a mapping of a platform-level registration that lists A: %d\n%s", r.Status, r.Body)
+		// A platform-level registration is for programs of the platform: a tenant maps identities of its organization's issuers only (sprint 13.2).
+		if r := create("platform", apiA.platformIssuer, apiA.sa.ID); r.Status != 400 {
+			t.Errorf("a mapping of a platform-level registration that lists A: %d, want 400\n%s", r.Status, r.Body)
 		}
 	})
 

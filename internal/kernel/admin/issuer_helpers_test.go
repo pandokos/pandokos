@@ -192,3 +192,19 @@ var peopleMutations = map[string]bool{
 	"createUser": true, "updateUser": true, "disableUser": true, "enableUser": true, "unlockUser": true, "resetUserPassword": true, "revokeUserSessions": true,
 	"createMember": true, "updateMember": true, "deleteMember": true, "disableMember": true, "enableMember": true, "unlockMember": true, "resetMemberPassword": true, "revokeMemberSessions": true,
 }
+
+// identityMutations are the mutating operations of sprint 13.2: TestIdentityAudit covers them (the conversion of a
+// platform issuer needs a legacy world and is covered by TestPlatformIssuersOfPrograms).
+var identityMutations = map[string]bool{
+	"createOrganizationAdministrator": true,
+	"createPlatformServiceAccount":    true, "updatePlatformServiceAccount": true, "disablePlatformServiceAccount": true, "enablePlatformServiceAccount": true,
+	"createPlatformSubjectMapping": true, "deletePlatformSubjectMapping": true, "convertPlatformIssuer": true,
+	"createOrganizationServiceAccount": true, "updateOrganizationServiceAccount": true, "disableOrganizationServiceAccount": true, "enableOrganizationServiceAccount": true,
+	"createOrganizationSubjectMapping": true, "deleteOrganizationSubjectMapping": true,
+	"createOrganizationIssuer": true, "updateOrganizationIssuer": true, "deleteOrganizationIssuer": true,
+	"createOrganizationUser": true, "updateOrganizationUser": true, "disableOrganizationUser": true, "enableOrganizationUser": true,
+	"resetOrganizationUserPassword": true, "unlockOrganizationUser": true, "revokeOrganizationUserSessions": true,
+	"putOrganizationUserMembership": true, "deleteOrganizationUserMembership": true,
+	"openOrganizationSupportAction": true, "closeOrganizationSupportAction": true,
+	"disableOrganizationTenantCredential": true, "revokeOrganizationTenantCredential": true,
+}

@@ -14,6 +14,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/authn"
 	"github.com/pandokos/pandokos/internal/kernel/authz"
+	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/test/apitest"
 	"github.com/pandokos/pandokos/test/fixtures"
@@ -222,7 +223,8 @@ func (f *fixt) steps(t *testing.T) []step {
 	var newKey adminapi.VirtualKeyCreated
 	var newPlat adminapi.PlatformKeyCreated
 	var newOrg adminapi.OrganizationCreated
-	var newOrgKey adminapi.OrganizationAPIKeyCreated
+	var newAdmin adminapi.OrganizationAdministratorCreated
+	var readerAccount string
 	var orgReader adminapi.OrganizationAPIKeyCreated
 	var newTenant adminapi.OrganizationTenantCreated
 	closing := f.closing
@@ -435,8 +437,14 @@ func (f *fixt) steps(t *testing.T) []step {
 			},
 			func(r *apitest.Response) []auditRow {
 				decode(r, &newPlat)
-				return []auditRow{f.platActor(auditRow{Action: "platform_key.create", ResourceType: "platform_key", ResourceID: newPlat.Key.ID, RequestID: rid(r),
-					Detail: map[string]any{"description": "ops", "expires_at": rfc(exp)}})}
+				acct := newPlat.Key.ServiceAccount.ID
+				return []auditRow{
+					f.platActor(auditRow{Action: "platform_key.create", ResourceType: "platform_key", ResourceID: newPlat.Key.ID, RequestID: rid(r),
+						Detail: map[string]any{"description": "ops", "expires_at": rfc(exp), "service_account": acct}}),
+					// A key acts as a service account of the platform (sprint 13.2): the account is made with it.
+					f.platActor(auditRow{Action: "platform_service_account.create", ResourceType: "platform_service_account", ResourceID: acct, RequestID: rid(r),
+						Detail: map[string]any{"name": "key-" + newPlat.Key.ID, "roles": []any{"platform-admin"}, "key_id": newPlat.Key.ID}}),
+				}
 			}},
 		{"revokePlatformKey",
 			func() *apitest.Response {
@@ -452,12 +460,14 @@ func (f *fixt) steps(t *testing.T) []step {
 			},
 			func(r *apitest.Response) []auditRow {
 				decode(r, &newOrg)
-				id, key := newOrg.Organization.ID, newOrg.AdministratorKey.KeyID
+				id, key, acct := newOrg.Organization.ID, newOrg.AdministratorKey.KeyID, newOrg.AdministratorKey.ServiceAccount.ID
 				return f.inBoth(id, []auditRow{
 					{Action: "organization.create", ResourceType: "organization", ResourceID: id, RequestID: rid(r),
 						Detail: map[string]any{"name": "audited-org", "display_name": "Audited Org", "max_tenants": float64(5), "billing_currency": "", "administrator_key_id": key, "key_version": float64(1)}},
 					{Action: "organization_key.create", ResourceType: "organization_key", ResourceID: key, RequestID: rid(r),
-						Detail: map[string]any{"roles": []any{"organization-admin"}, "description": ""}},
+						Detail: map[string]any{"roles": []any{"organization-admin"}, "description": "", "service_account_id": acct}},
+					{Action: "organization_service_account.create", ResourceType: "organization_service_account", ResourceID: acct, RequestID: rid(r),
+						Detail: map[string]any{"name": "admin", "roles": []any{"organization-admin"}}},
 				})
 			}},
 		{"updateOrganization",
@@ -468,14 +478,21 @@ func (f *fixt) steps(t *testing.T) []step {
 				return f.inBoth(newOrg.Organization.ID, []auditRow{{Action: "organization.update", ResourceType: "organization", ResourceID: newOrg.Organization.ID, RequestID: rid(r),
 					Detail: map[string]any{"display_name": map[string]any{"from": "Audited Org", "to": "Audited Organization"}, "max_tenants": map[string]any{"from": float64(5), "to": float64(6)}}}})
 			}},
-		{"createOrganizationAdministratorKey",
+		{"createOrganizationAdministrator",
 			func() *apitest.Response {
-				return w.api.Do(t, "POST", "/v1/organizations/"+newOrg.Organization.ID+"/administrator-keys", w.platform, map[string]any{"description": "second"}, nil)
+				return w.api.Do(t, "POST", "/v1/organizations/"+newOrg.Organization.ID+"/administrators", w.platform, map[string]any{"name": "second", "description": "second"}, nil)
 			},
 			func(r *apitest.Response) []auditRow {
-				decode(r, &newOrgKey)
-				return f.inBoth(newOrg.Organization.ID, []auditRow{{Action: "organization_key.create", ResourceType: "organization_key", ResourceID: newOrgKey.KeyID, RequestID: rid(r),
-					Detail: map[string]any{"roles": []any{"organization-admin"}, "description": "second"}}})
+				decode(r, &newAdmin)
+				key, acct := newAdmin.AdministratorKey.KeyID, newAdmin.AdministratorKey.ServiceAccount.ID
+				return f.inBoth(newOrg.Organization.ID, []auditRow{
+					{Action: "organization.administrator_create", ResourceType: "organization", ResourceID: newOrg.Organization.ID, RequestID: rid(r),
+						Detail: map[string]any{"kind": "service_account", "service_account_id": acct, "name": "second", "key_id": key}},
+					{Action: "organization_key.create", ResourceType: "organization_key", ResourceID: key, RequestID: rid(r),
+						Detail: map[string]any{"roles": []any{"organization-admin"}, "description": "second", "service_account_id": acct}},
+					{Action: "organization_service_account.create", ResourceType: "organization_service_account", ResourceID: acct, RequestID: rid(r),
+						Detail: map[string]any{"name": "second", "roles": []any{"organization-admin"}}},
+				})
 			}},
 		{"rotateOrganizationKey",
 			func() *apitest.Response {
@@ -498,6 +515,8 @@ func (f *fixt) steps(t *testing.T) []step {
 				inTenant := func(row auditRow) auditRow {
 					row = actor(row)
 					row.Log, row.TenantID = "tenant", nt
+					// A row that an organization writes in a tenant names the organization.
+					row.Detail["organization_id"] = newOrg.Organization.ID
 					return row
 				}
 				return []auditRow{
@@ -560,12 +579,17 @@ func (f *fixt) steps(t *testing.T) []step {
 			}},
 		{"createOrganizationKey",
 			func() *apitest.Response {
-				return w.api.Do(t, "POST", "/v1/organizations/"+newOrg.Organization.ID+"/keys", newOrg.AdministratorKey.Key, map[string]any{"description": "reader", "roles": []string{"organization-auditor"}}, nil)
+				oid, err := organization.ParseID(newOrg.Organization.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				readerAccount = w.api.DB.SeedOrganizationServiceAccount(t, oid, "reader", "organization-auditor")
+				return w.api.Do(t, "POST", "/v1/organizations/"+newOrg.Organization.ID+"/keys", newOrg.AdministratorKey.Key, map[string]any{"description": "reader", "service_account": readerAccount}, nil)
 			},
 			func(r *apitest.Response) []auditRow {
 				decode(r, &orgReader)
 				return []auditRow{f.orgActor(auditRow{Action: "organization_key.create", ResourceType: "organization_key", ResourceID: orgReader.KeyID, RequestID: rid(r),
-					Detail: map[string]any{"roles": []any{"organization-auditor"}, "description": "reader"}}, newOrg.Organization.ID, newOrg.AdministratorKey.KeyID)}
+					Detail: map[string]any{"roles": []any{"organization-auditor"}, "description": "reader", "service_account_id": readerAccount}}, newOrg.Organization.ID, newOrg.AdministratorKey.KeyID)}
 			}},
 		{"revokeOrganizationKey",
 			func() *apitest.Response {
@@ -780,7 +804,7 @@ func TestEveryChangeIsAudited(t *testing.T) {
 		byOp[s.op] = true
 	}
 	for _, op := range adminapi.Operations {
-		if op.Method != "GET" && !byOp[op.ID] && !catalogueMutations[op.ID] && !issuerMutations[op.ID] && !limitMutations[op.ID] && !peopleMutations[op.ID] && !reportsMutations[op.ID] && !lifecycleMutations[op.ID] && !eventsMutations[op.ID] {
+		if op.Method != "GET" && !byOp[op.ID] && !catalogueMutations[op.ID] && !issuerMutations[op.ID] && !limitMutations[op.ID] && !peopleMutations[op.ID] && !identityMutations[op.ID] && !reportsMutations[op.ID] && !lifecycleMutations[op.ID] && !eventsMutations[op.ID] {
 			t.Errorf("the mutating operation %s has no audit step: add it (the catalogue operations are in TestCatalogAudit, the token issuer operations in TestIssuerAudit)", op.ID)
 		}
 	}
@@ -807,11 +831,12 @@ func TestEveryChangeIsAudited(t *testing.T) {
 			g.ID = ""
 			if w.ActorType == "service_account" && w.ActorName == "" && w.ActorID == w.KeyID {
 				// A key of an organization acts as its service account (sprint 13.2): the row names the account.
-				var account string
-				if err := api.Super(t).QueryRow(ctx(t), `SELECT id::text FROM pandokos.organization_service_account WHERE name = 'key-' || $1`, w.KeyID).Scan(&account); err != nil {
+				var account, name string
+				if err := api.Super(t).QueryRow(ctx(t), `SELECT a.id::text, a.name FROM pandokos.organization_key k JOIN pandokos.organization_service_account a
+					ON a.organization_id = k.organization_id AND a.id = k.service_account_id WHERE k.key_id = $1`, w.KeyID).Scan(&account, &name); err != nil {
 					t.Fatalf("%s: the account of key %s: %v", s.op, w.KeyID, err)
 				}
-				w.ActorID, w.ActorName = account, "key-"+w.KeyID
+				w.ActorID, w.ActorName = account, name
 			}
 			if !reflect.DeepEqual(g, w) {
 				t.Errorf("%s: row %d\n got %+v\nwant %+v", s.op, i, g, w)
@@ -886,6 +911,8 @@ func TestEveryChangeIsAudited(t *testing.T) {
 	}
 	readRole := api.DB.CustomRole(t, readTenant, "read-only-probe", authz.MemberRead)
 	readAction := api.DB.SupportAction(t, readTenant, "platform", f.platID, "probe", time.Hour, authz.MemberRead)
+	orgAction := text(object(t, "open", f.w.org.Do(t, "POST", "/tenants/"+f.w.tenant.ID+"/support-actions",
+		map[string]any{"reason": "probe", "permissions": []string{authz.MemberRead}}, newIdem()), 201), "id")
 	newRows(t, api, seen)
 	for _, op := range adminapi.Operations {
 		if op.Method != "GET" || op.Public || op.Permission == authz.SessionSelf {
@@ -903,6 +930,9 @@ func TestEveryChangeIsAudited(t *testing.T) {
 		params := f.w.params()
 		params.Role, params.SupportAction = readRole, readAction
 		params.OrganizationKey = f.w.org.AdminKeyID
+		if strings.HasPrefix(op.Path, "/v1/organizations/") && strings.Contains(op.Path, "/support-actions") {
+			params.SupportAction = orgAction
+		}
 		if strings.Contains(op.Path, "{user}") {
 			if strings.HasPrefix(op.Path, "/v1/users") {
 				params.User = api.DB.PlatformUser(t, apitest.UniqueName("reader"), nil).ID
@@ -970,7 +1000,12 @@ func TestAuditIsAtomic(t *testing.T) {
 	if r := w.org.Do(t, "POST", "/tenants/"+atomicCancel+"/deletion", map[string]any{"reason": "atomic", "confirm_name": atomicCancelName}, nil); r.Status != 200 && r.Status != 201 && r.Status != 202 {
 		t.Fatalf("requesting the deletion to cancel: %d %s", r.Status, r.Body)
 	}
-	atomicOrgKey := decode[adminapi.OrganizationAPIKeyCreated](t, w.org.Do(t, "POST", "/keys", map[string]any{"description": "atomic", "roles": []string{"organization-auditor"}}, nil), 201)
+	atomicOrgID, err := organization.ParseID(w.org.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	atomicAccount := w.api.DB.SeedOrganizationServiceAccount(t, atomicOrgID, "atomic-reader", "organization-auditor")
+	atomicOrgKey := decode[adminapi.OrganizationAPIKeyCreated](t, w.org.Do(t, "POST", "/keys", map[string]any{"description": "atomic", "service_account": atomicAccount}, nil), 201)
 
 	// What the role and support calls act on, made before the failing trigger exists.
 	if r := api.Do(t, "POST", "/v1/tenants/"+tid+"/roles", f.w.adminKey, map[string]any{"name": "atomic-role", "permissions": []string{"usage:read"}}, nil); r.Status != 201 {
@@ -1038,8 +1073,8 @@ func TestAuditIsAtomic(t *testing.T) {
 		"requestOrganizationDeletion": func() *apitest.Response {
 			return api.Do(t, "POST", "/v1/organizations/"+f.closing.ID+"/deletion", api.PlatformKey(), map[string]any{"reason": "atomic", "confirm_name": f.closing.Name}, nil)
 		},
-		"createOrganizationAdministratorKey": func() *apitest.Response {
-			return api.Do(t, "POST", "/v1/organizations/"+f.closing.ID+"/administrator-keys", api.PlatformKey(), map[string]any{"description": "atomic"}, nil)
+		"createOrganizationAdministrator": func() *apitest.Response {
+			return api.Do(t, "POST", "/v1/organizations/"+f.closing.ID+"/administrators", api.PlatformKey(), map[string]any{"name": "atomic", "description": "atomic"}, nil)
 		},
 		"rotateOrganizationKey": func() *apitest.Response {
 			return api.Do(t, "POST", "/v1/organizations/"+f.closing.ID+"/key-versions", api.PlatformKey(), nil, nil)
@@ -1060,7 +1095,7 @@ func TestAuditIsAtomic(t *testing.T) {
 			return w.org.Do(t, "DELETE", "/tenants/"+atomicCancel+"/deletion", nil, nil)
 		},
 		"createOrganizationKey": func() *apitest.Response {
-			return w.org.Do(t, "POST", "/keys", map[string]any{"description": "atomic-new", "roles": []string{"organization-auditor"}}, nil)
+			return w.org.Do(t, "POST", "/keys", map[string]any{"description": "atomic-new", "service_account": atomicAccount}, nil)
 		},
 		"revokeOrganizationKey": func() *apitest.Response {
 			return w.org.Do(t, "POST", "/keys/"+atomicOrgKey.KeyID+"/revoke", nil, nil)
@@ -1133,7 +1168,7 @@ func TestAuditIsAtomic(t *testing.T) {
 		},
 	}
 	for _, op := range adminapi.Operations {
-		if op.Method != "GET" && calls[op.ID] == nil && !catalogueMutations[op.ID] && !issuerMutations[op.ID] && !limitMutations[op.ID] && !peopleMutations[op.ID] && !reportsMutations[op.ID] && !lifecycleMutations[op.ID] && !eventsMutations[op.ID] {
+		if op.Method != "GET" && calls[op.ID] == nil && !catalogueMutations[op.ID] && !issuerMutations[op.ID] && !limitMutations[op.ID] && !peopleMutations[op.ID] && !identityMutations[op.ID] && !reportsMutations[op.ID] && !lifecycleMutations[op.ID] && !eventsMutations[op.ID] {
 			t.Errorf("the mutating operation %s has no call here: add it (the catalogue operations are in TestCatalogAudit, the token issuer operations in TestIssuerAudit)", op.ID)
 		}
 	}

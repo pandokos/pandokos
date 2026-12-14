@@ -140,3 +140,33 @@ func (a *API) SeedEventDestination(tb testing.TB, tenantID string) string {
 	}
 	return id
 }
+
+// SeedIssuerOfTenant inserts an enabled issuer of the organization that the tenant belongs to, as superuser, and
+// returns its ID: the registration that the tenants of an organization map identities of (sprint 13.2). The issuer
+// URL and the audience are unique in the process.
+func (a *API) SeedIssuerOfTenant(tb testing.TB, tenantID string) string {
+	tb.Helper()
+	n := unique.Add(1)
+	var id string
+	err := a.Super(tb).QueryRow(seedCtx(tb), `INSERT INTO pandokos.organization_issuer (organization_id, name, issuer, audience)
+		SELECT organization_id, $2, $3, $4 FROM pandokos.organization_tenant WHERE tenant_id = $1::uuid RETURNING id::text`,
+		tenantID, fmt.Sprintf("seed-org-issuer-%d", n), fmt.Sprintf("https://org-idp-%d.example.test", n), fmt.Sprintf("org-aud-%d", n)).Scan(&id)
+	if err != nil {
+		tb.Fatalf("seed organization issuer: %v", err)
+	}
+	return id
+}
+
+// SeedTenantMapping inserts a mapping of a subject that is unique in the process, of the organization issuer onto the
+// service account of the tenant, as superuser, and returns its ID.
+func (a *API) SeedTenantMapping(tb testing.TB, tenantID, issuerID, serviceAccountID string) string {
+	tb.Helper()
+	var id string
+	err := a.Super(tb).QueryRow(seedCtx(tb), `INSERT INTO pandokos.identity_mapping (organization_id, issuer_id, subject, tenant_id, service_account_id)
+		SELECT organization_id, $2::uuid, $3, $1::uuid, $4::uuid FROM pandokos.organization_tenant WHERE tenant_id = $1::uuid RETURNING id::text`,
+		tenantID, issuerID, fmt.Sprintf("subject-%d", unique.Add(1)), serviceAccountID).Scan(&id)
+	if err != nil {
+		tb.Fatalf("seed tenant mapping: %v", err)
+	}
+	return id
+}

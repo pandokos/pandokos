@@ -290,8 +290,8 @@ func (s *server) UpdateOrganizationUser(ctx context.Context, in adminapi.UpdateO
 				if err := s.guardGrant(ctx, p, organizationRolePermissions(difference(want, have)), organizationRolePermissions(difference(have, want))); err != nil {
 					return err
 				}
-				if p.Kind == authz.KindUser && p.ID == cur.ID && !slicesContain(want, authz.RoleOrganizationAdmin) && slicesContain(have, authz.RoleOrganizationAdmin) {
-					return InvalidState("roles", "a user cannot remove its own administrator role")
+				if p.Kind == authz.KindUser && p.ID == cur.ID && !coversAll(organizationRolePermissions(want), organizationRolePermissions(have)) {
+					return InvalidState("roles", "a user cannot give up permissions of its own roles")
 				}
 				if _, err := q.SetOrganizationUserRoles(ctx, queries.SetOrganizationUserRolesParams{UserID: cur.ID, Roles: want}); err != nil {
 					return err
@@ -548,4 +548,14 @@ func (s *server) DeleteOrganizationUserMembership(ctx context.Context, in admina
 		return nil, err
 	}
 	return &adminapi.NoContent{}, nil
+}
+
+// coversAll reports whether every permission of need is in held.
+func coversAll(held, need []string) bool {
+	for _, n := range need {
+		if !slicesContain(held, n) {
+			return false
+		}
+	}
+	return true
 }

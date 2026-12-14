@@ -122,13 +122,14 @@ func TestPlatformDeletesOrganization(t *testing.T) {
 	}
 }
 
-// T-1445 is the administrator key the platform issues for an adopted organization.
+// T-1445 is the administrator (a service account and its key) the platform creates for an organization.
 func TestPlatformIssuesAdministratorKey(t *testing.T) {
 	api, org := apitest.NewOrganization(t)
-	r := api.PlatformCaller().Do(t, "POST", "/v1/organizations/"+org.ID+"/administrator-keys", nil, orgIdem())
+	r := api.PlatformCaller().Do(t, "POST", "/v1/organizations/"+org.ID+"/administrators", map[string]any{"name": "second"}, orgIdem())
 	var out map[string]any
 	ok(t, r, http.StatusCreated, &out)
-	key, _ := out["key"].(string)
+	issued, _ := out["administrator_key"].(map[string]any)
+	key, _ := issued["key"].(string)
 	if !apitest.ReKey.MatchString(key) || key == org.AdminKey {
 		t.Errorf("the key %q", key)
 	}
@@ -230,7 +231,7 @@ func TestAdministratorKeyWaitsForErasure(t *testing.T) {
 	}
 	status := make(chan int, 1)
 	go func() {
-		status <- api.PlatformCaller().Do(t, "POST", "/v1/organizations/"+org.ID+"/administrator-keys", map[string]any{"description": "late"}, orgIdem()).Status
+		status <- api.PlatformCaller().Do(t, "POST", "/v1/organizations/"+org.ID+"/administrators", map[string]any{"name": "late"}, orgIdem()).Status
 	}()
 	select {
 	case got := <-status:
@@ -243,7 +244,7 @@ func TestAdministratorKeyWaitsForErasure(t *testing.T) {
 	if got := <-status; got != http.StatusConflict {
 		t.Errorf("after the erasure: %d, want 409", got)
 	}
-	if n := api.DB.Count(t, "SELECT count(*)::int FROM pandokos.organization_key WHERE organization_id = '"+org.ID+"' AND description = 'late'"); n != 0 {
-		t.Errorf("%d keys on the erased organization", n)
+	if n := api.DB.Count(t, "SELECT count(*)::int FROM pandokos.organization_service_account WHERE organization_id = '"+org.ID+"' AND name = 'late'"); n != 0 {
+		t.Errorf("%d administrators on the erased organization", n)
 	}
 }

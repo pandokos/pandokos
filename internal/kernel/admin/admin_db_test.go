@@ -12,6 +12,7 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/authn"
+	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/catalog"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/gwadmin"
@@ -109,7 +110,13 @@ type world struct {
 
 	// A scheduled price version of the tenant's own price lists (sprint 5.4), seeded as superuser.
 	tenantPrice string
-	destination string // an event destination of the tenant (sprint 6.4), with a placeholder secret
+	destination string
+
+	// The identities of sprint 13.2, seeded as superuser: an account of the platform with a mapping of an issuer of
+	// the platform, and in the organization of the tenant an account, an issuer, a mapping and a user that is a
+	// member of the tenant.
+	platformAccount, platformMapping, platformMappingIssuer string
+	orgAccount, orgIssuer, orgMapping, orgUser              string // an event destination of the tenant (sprint 6.4), with a placeholder secret
 }
 
 func newWorld(t *testing.T, name string) *world {
@@ -154,8 +161,8 @@ func (w *world) fill(t *testing.T, name string) {
 		VALUES (now(), 'file', 'genai-prices-v2', 'success', 'host') RETURNING id::text`).Scan(&w.imp); err != nil {
 		t.Fatal(err)
 	}
-	w.tokenIssuer = w.api.SeedTokenIssuer(t, w.tenant.ID)
-	w.mapping = w.api.SeedSubjectMapping(t, w.tenant.ID, w.tokenIssuer, w.sa.ID)
+	w.tokenIssuer = w.api.SeedIssuerOfTenant(t, w.tenant.ID)
+	w.mapping = w.api.SeedTenantMapping(t, w.tenant.ID, w.tokenIssuer, w.sa.ID)
 	w.platformIssuer = w.api.SeedPlatformIssuer(t)
 	w.api.SeedPlatformIssuerTenant(t, w.platformIssuer, w.tenant.ID)
 	w.limitRule = w.api.SeedLimitRule(t, w.tenant.ID)
@@ -165,6 +172,7 @@ func (w *world) fill(t *testing.T, name string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	w.seedIdentities(t, tid)
 	w.tenantPrice = w.api.DB.SeedTenantPrice(t, tid, "CHF", w.cat.Provider.Name, w.cat.All.Name, time.Now().Add(72*time.Hour))
 }
 
@@ -172,7 +180,34 @@ func (w *world) params() apitest.Params {
 	return apitest.Params{Tenant: w.tenant.ID, Organization: w.org.ID, ServiceAccount: w.sa.ID, VirtualKey: w.key.Key.ID, PlatformKey: w.platformK.Key.ID, Credential: w.cred.ID,
 		Provider: w.cat.Provider.Name, Endpoint: w.cat.Endpoint.Name, Model: w.cat.All.ID, PriceVersion: w.pv.ID, PriceImport: w.imp,
 		TokenIssuer: w.tokenIssuer, SubjectMapping: w.mapping, PlatformIssuer: w.platformIssuer,
-		LimitRule: w.limitRule, PlatformLimit: w.platformLimit, TenantPrice: w.tenantPrice, Destination: w.destination}
+		LimitRule: w.limitRule, PlatformLimit: w.platformLimit, TenantPrice: w.tenantPrice, Destination: w.destination,
+		PlatformAccount: w.platformAccount, PlatformMapping: w.platformMapping, PlatformMappingIssuer: w.platformMappingIssuer, OrganizationAccount: w.orgAccount, OrganizationIssuer: w.orgIssuer,
+		OrganizationMapping: w.orgMapping, OrganizationUser: w.orgUser}
+}
+
+// seedIdentities makes the identities of sprint 13.2 that the calls of every operation name.
+func (w *world) seedIdentities(t *testing.T, tid tenant.ID) {
+	t.Helper()
+	d := w.api.DB
+	oid, err := organization.ParseID(w.org.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.platformAccount = d.SeedPlatformServiceAccount(t, apitest.UniqueName("probe"), "platform-auditor")
+	issuer := w.api.Do(t, "POST", "/v1/platform-issuers", w.platform, map[string]any{"name": apitest.UniqueName("pi"),
+		"issuer": "https://" + apitest.UniqueName("pi") + ".example.test", "audience": apitest.UniqueName("aud")}, newIdem())
+	type created struct {
+		ID string `json:"id"`
+	}
+	pi := decodeInto[created](t, issuer, 201)
+	w.platformMappingIssuer = pi.ID
+	w.platformMapping = decodeInto[created](t, w.api.Do(t, "POST", "/v1/platform-subject-mappings", w.platform,
+		map[string]any{"issuer": pi.ID, "subject": "probe", "service_account": w.platformAccount}, newIdem()), 201).ID
+	w.orgAccount = d.SeedOrganizationServiceAccount(t, oid, apitest.UniqueName("probe"), "organization-auditor")
+	w.orgIssuer = d.SeedOrganizationIssuer(t, oid).ID
+	w.orgMapping = d.SeedOrganizationIdentityMapping(t, oid, w.orgIssuer, w.orgAccount, "probe")
+	w.orgUser = d.SeedOrganizationUser(t, oid, apitest.UniqueName("probe")).ID
+	d.Member(t, tid, w.orgUser, []string{"read-only"})
 }
 
 // call makes the valid call of op with the key.

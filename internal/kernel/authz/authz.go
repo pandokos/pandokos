@@ -424,6 +424,9 @@ func (p Principal) Effective() []string {
 		// session, so session:self is never in the roles and never held by them.
 		set[IdentityRead] = true
 		set[SessionSelf] = true
+	} else if p.Kind == KindServiceAccount && !p.OrganizationID.IsZero() {
+		// A service account of an organization reads its own identity, as the users of it do.
+		set[IdentityRead] = true
 	}
 	if p.Scopes != nil {
 		allowed := map[string]bool{}
@@ -496,12 +499,12 @@ func Decide(p Principal, permission string, t Target) Decision {
 		}
 		return Allow
 	}
-	if !p.OrganizationID.IsZero() && (p.Kind != KindUser || perm.Scope != ScopeSelf) {
-		// An organization holds no permission of a tenant or of the caller itself; a user of it holds the self
-		// permissions of any user.
+	if !p.OrganizationID.IsZero() && (p.Kind == KindPlatform || perm.Scope != ScopeSelf) {
+		// An organization holds no permission of a tenant or of the caller itself; a user or a service account of
+		// it holds the self permissions that it can use.
 		return Deny
 	}
-	if p.Kind == KindServiceAccount || (p.Kind == KindUser && !p.TenantID.IsZero()) || p.supportsTenant() {
+	if (p.Kind == KindServiceAccount && p.OrganizationID.IsZero()) || (p.Kind == KindUser && !p.TenantID.IsZero()) || p.supportsTenant() {
 		if p.TenantID.IsZero() {
 			return Deny
 		}
