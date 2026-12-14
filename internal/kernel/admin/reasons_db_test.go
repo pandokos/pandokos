@@ -73,6 +73,26 @@ func reasonDrivers(t *testing.T, w *sw) map[string]func() reasonCall {
 				return b
 			}}
 		},
+		"openOrganizationSupportAction": func() reasonCall {
+			id, _ := orgTenant("reason-oopen")
+			return reasonCall{org.Admin, "POST", org.Path("/tenants/" + id + "/support-actions"), func(reason any) map[string]any {
+				b := plain(reason)
+				b["permissions"] = []string{authz.MemberRead}
+				return b
+			}}
+		},
+		"disableOrganizationTenantCredential": func() reasonCall {
+			id, key := org.Tenant(t, apitest.UniqueName("reason-odisable"))
+			w.reasonTenants = append(w.reasonTenants, id)
+			c := w.api.Credential(t, id, key, "openai", apitest.UniqueName("reason-odisable"))
+			return reasonCall{org.Admin, "POST", org.Path("/tenants/" + id + "/credentials/" + c.ID + "/disable"), plain}
+		},
+		"revokeOrganizationTenantCredential": func() reasonCall {
+			id, key := org.Tenant(t, apitest.UniqueName("reason-orevoke"))
+			w.reasonTenants = append(w.reasonTenants, id)
+			c := w.api.Credential(t, id, key, "openai", apitest.UniqueName("reason-orevoke"))
+			return reasonCall{org.Admin, "POST", org.Path("/tenants/" + id + "/credentials/" + c.ID + "/revoke"), plain}
+		},
 		"suspendTenant": func() reasonCall {
 			x, _ := w.api.Tenant(t, apitest.UniqueName("reason-suspend"))
 			return reasonCall{plat, "POST", "/v1/tenants/" + x.ID + "/suspend", plain}
@@ -167,6 +187,9 @@ func allAuditRows(w *sw, t *testing.T) []dbtest.AuditRow {
 	if w.reasonOrg != nil {
 		rows = append(rows, w.d.OrganizationAuditRows(t, w.reasonOrg.ID)...)
 	}
+	for _, id := range w.reasonTenants {
+		rows = append(rows, w.d.AuditRows(t, mustTenantID(t, id))...)
+	}
 	return rows
 }
 
@@ -174,9 +197,10 @@ func allAuditRows(w *sw, t *testing.T) []dbtest.AuditRow {
 func TestReasonRequired(t *testing.T) {
 	t.Parallel()
 	w := newSW(t)
-	nine := []string{"activateRole", "cancelTenantDeletion", "deactivateRole", "disableTenantCredential", "openSupportAction", "reactivateOrganization",
-		"reactivateOrganizationTenant", "reactivateTenant", "requestOrganizationDeletion", "requestOrganizationTenantDeletion", "requestTenantDeletion",
-		"resetMemberPassword", "resetUserPassword", "revokeTenantCredential", "suspendOrganization", "suspendOrganizationTenant", "suspendTenant"}
+	nine := []string{"activateRole", "cancelTenantDeletion", "deactivateRole", "disableOrganizationTenantCredential", "disableTenantCredential", "openOrganizationSupportAction",
+		"openSupportAction", "reactivateOrganization", "reactivateOrganizationTenant", "reactivateTenant", "requestOrganizationDeletion", "requestOrganizationTenantDeletion",
+		"requestTenantDeletion", "resetMemberPassword", "resetUserPassword", "revokeOrganizationTenantCredential", "revokeTenantCredential", "suspendOrganization",
+		"suspendOrganizationTenant", "suspendTenant"}
 	var got []string
 	for _, op := range adminapi.Operations {
 		if op.ReasonRequired {

@@ -27,6 +27,8 @@ type sw struct {
 	userID string
 	// reasonOrg is the organization whose log TestReasonRequired reads; reasonDrivers makes it.
 	reasonOrg *apitest.Organization
+	// reasonTenants are the tenants of reasonOrg that a driver acted in, whose logs hold what the organization's operations wrote there.
+	reasonTenants []string
 }
 
 func newSW(t *testing.T, mutate ...func(*admin.Options)) *sw {

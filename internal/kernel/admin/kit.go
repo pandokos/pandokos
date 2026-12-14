@@ -102,6 +102,30 @@ func (s *Base) InTenantPath(ctx context.Context, tenantText string, fn func(ctx 
 	return s.db.WithTenant(ctx, tid, func(ctx context.Context, tx store.Tx) error { return fn(ctx, tx, queries.New(tx), tid) })
 }
 
+// InOrganizationTenantPath runs fn in the caller's organization transaction with the tenant bound, after the
+// database confirmed that the tenant is the organization's; otherwise the 404 of an unknown tenant, the same for a
+// tenant that does not exist, that is another organization's and that is not a tenant ID. The organization that the
+// path names must be the caller's own, by ID or by name.
+func (s *Base) InOrganizationTenantPath(ctx context.Context, organizationText, tenantText string, fn func(ctx context.Context, tx store.Tx, q *queries.Queries, tid tenant.ID) error) error {
+	p := PrincipalOf(ctx)
+	if p.OrganizationID.IsZero() || (organizationText != p.OrganizationID.String() && organizationText != p.OrganizationName) {
+		return ErrNotFound
+	}
+	tid, err := TenantID(tenantText)
+	if err != nil {
+		return err
+	}
+	return s.db.WithOrganization(ctx, p.OrganizationID, func(ctx context.Context, tx store.Tx) error {
+		if err := store.BindOrganizationTenant(ctx, tx, tid); err != nil {
+			if errors.Is(err, store.ErrNotInOrganization) {
+				return ErrNotFound
+			}
+			return err
+		}
+		return fn(ctx, tx, queries.New(tx), tid)
+	})
+}
+
 // InPlatform runs fn in a platform transaction with the statements bound to it.
 func (s *Base) InPlatform(ctx context.Context, fn func(ctx context.Context, tx store.Tx, q *queries.Queries) error) error {
 	return s.db.Platform(ctx, func(ctx context.Context, tx store.Tx) error { return fn(ctx, tx, queries.New(tx)) })

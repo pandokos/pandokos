@@ -134,12 +134,30 @@ func (s *server) validate(ctx context.Context, provider string, t *credentials.V
 	return errValidationUnavailable
 }
 
+// credentialSide is who a credential operation is made for: the tenant itself, the platform (any tenant, which
+// must exist) or an organization (a tenant of its own, named under the organization of the path).
+type credentialSide struct {
+	platform     bool
+	organization string
+}
+
+var (
+	tenantSide   = credentialSide{}
+	platformSide = credentialSide{platform: true}
+)
+
 // inTenant runs fn in a session of the tenant. For a platform operation it first verifies that
-// the tenant exists.
-func (s *server) inTenant(ctx context.Context, tid tenant.ID, platform bool, fn func(ctx context.Context, tx store.Tx, q *queries.Queries) error) error {
+// the tenant exists; for an organization's, the database confirms that the tenant is the organization's, and
+// otherwise the answer is the one for a tenant that does not exist.
+func (s *server) inTenant(ctx context.Context, tid tenant.ID, side credentialSide, fn func(ctx context.Context, tx store.Tx, q *queries.Queries) error) error {
+	if side.organization != "" {
+		return s.InOrganizationTenantPath(ctx, side.organization, tid.String(), func(ctx context.Context, tx store.Tx, _ *kqueries.Queries, _ tenant.ID) error {
+			return fn(ctx, tx, queries.New(tx))
+		})
+	}
 	return s.db.WithTenant(ctx, tid, func(ctx context.Context, tx store.Tx) error {
 		q := queries.New(tx)
-		if platform {
+		if side.platform {
 			if _, err := kqueries.New(tx).GetTenant(ctx, tid.String()); err != nil {
 				if admin.IsNoRowsErr(err) {
 					return admin.ErrNotFound
@@ -170,7 +188,7 @@ type listQuery struct {
 	state, provider string
 }
 
-func (s *server) listCredentials(ctx context.Context, tid tenant.ID, platform bool, lq listQuery) (*adminapi.CredentialList, error) {
+func (s *server) listCredentials(ctx context.Context, tid tenant.ID, side credentialSide, lq listQuery) (*adminapi.CredentialList, error) {
 	sortBy := string(lq.sort)
 	if sortBy == "" {
 		sortBy = "created_at"
@@ -181,7 +199,7 @@ func (s *server) listCredentials(ctx context.Context, tid tenant.ID, platform bo
 	}
 	limit, ask := admin.LimitOf(lq.limit)
 	var rows []queries.PandokosProviderCredentialMetadatum
-	err = s.inTenant(ctx, tid, platform, func(ctx context.Context, _ store.Tx, q *queries.Queries) error {
+	err = s.inTenant(ctx, tid, side, func(ctx context.Context, _ store.Tx, q *queries.Queries) error {
 		var err error
 		rows, err = q.ListCredentials(ctx, queries.ListCredentialsParams{
 			State: lq.state, Provider: lq.provider, After: after, Sort: sortBy, AfterID: admin.AfterID(after, id), PageSize: ask,
@@ -202,9 +220,9 @@ func (s *server) listCredentials(ctx context.Context, tid tenant.ID, platform bo
 	return out, nil
 }
 
-func (s *server) getCredential(ctx context.Context, tid tenant.ID, platform bool, id string) (*adminapi.Credential, error) {
+func (s *server) getCredential(ctx context.Context, tid tenant.ID, side credentialSide, id string) (*adminapi.Credential, error) {
 	var row credRow
-	err := s.inTenant(ctx, tid, platform, func(ctx context.Context, _ store.Tx, q *queries.Queries) error {
+	err := s.inTenant(ctx, tid, side, func(ctx context.Context, _ store.Tx, q *queries.Queries) error {
 		var err error
 		row, err = q.GetCredential(ctx, id)
 		return err
@@ -225,7 +243,7 @@ func (s *server) ListCredentials(ctx context.Context, in adminapi.ListCredential
 	if err != nil {
 		return nil, err
 	}
-	return s.listCredentials(ctx, tid, false, listQuery{in.Sort, in.Cursor, in.Limit, string(in.State), in.Provider})
+	return s.listCredentials(ctx, tid, tenantSide, listQuery{in.Sort, in.Cursor, in.Limit, string(in.State), in.Provider})
 }
 
 // GetCredential reads the metadata of a credential.
@@ -234,7 +252,7 @@ func (s *server) GetCredential(ctx context.Context, in adminapi.GetCredentialInp
 	if err != nil {
 		return nil, err
 	}
-	return s.getCredential(ctx, tid, false, in.Credential)
+	return s.getCredential(ctx, tid, tenantSide, in.Credential)
 }
 
 // CreateCredential registers a provider credential: the secret is sealed under the data key of
@@ -264,7 +282,7 @@ func (s *server) CreateCredential(ctx context.Context, in adminapi.CreateCredent
 	}
 	var out credRow
 	for attempt := 0; ; attempt++ {
-		err = s.inTenant(ctx, tid, false, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
+		err = s.inTenant(ctx, tid, tenantSide, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
 			id, err := q.NewCredentialID(ctx)
 			if err != nil {
 				return err
@@ -323,7 +341,7 @@ func (s *server) UpdateCredential(ctx context.Context, in adminapi.UpdateCredent
 		return nil, admin.Invalid("body", "must change at least one member")
 	}
 	var out credRow
-	err = s.inTenant(ctx, tid, false, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
+	err = s.inTenant(ctx, tid, tenantSide, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
 		if _, err := q.LockCredential(ctx, in.Credential); err != nil {
 			if admin.IsNoRowsErr(err) {
 				return admin.ErrNotFound
@@ -389,7 +407,7 @@ func (s *server) ReplaceCredentialSecret(ctx context.Context, in adminapi.Replac
 	}
 	// The provider of the credential picks the validator: a short read, no transaction stays open.
 	var cur credRow
-	if err := s.inTenant(ctx, tid, false, func(ctx context.Context, _ store.Tx, q *queries.Queries) error {
+	if err := s.inTenant(ctx, tid, tenantSide, func(ctx context.Context, _ store.Tx, q *queries.Queries) error {
 		var err error
 		cur, err = q.GetCredential(ctx, in.Credential)
 		return err
@@ -416,7 +434,7 @@ func (s *server) ReplaceCredentialSecret(ctx context.Context, in adminapi.Replac
 		}
 	}
 	var out credRow
-	err = s.inTenant(ctx, tid, false, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
+	err = s.inTenant(ctx, tid, tenantSide, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
 		lock, err := q.LockCredential(ctx, in.Credential)
 		if admin.IsNoRowsErr(err) {
 			return admin.ErrNotFound
@@ -456,13 +474,13 @@ func (s *server) ReplaceCredentialSecret(ctx context.Context, in adminapi.Replac
 
 // changeState is the state machine of section 5.4, shared by the tenant verbs and the two
 // platform ones. The row is locked first; an operation that changes nothing writes no audit row.
-func (s *server) changeState(ctx context.Context, tid tenant.ID, platform bool, id, verb, reason string) (*adminapi.Credential, error) {
+func (s *server) changeState(ctx context.Context, tid tenant.ID, side credentialSide, id, verb, reason string) (*adminapi.Credential, error) {
 	changedBy := changedByTen
-	if platform {
+	if side != tenantSide {
 		changedBy = changedByPlat
 	}
 	var out credRow
-	err := s.inTenant(ctx, tid, platform, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
+	err := s.inTenant(ctx, tid, side, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
 		lock, err := q.LockCredential(ctx, id)
 		if admin.IsNoRowsErr(err) {
 			return admin.ErrNotFound
@@ -508,7 +526,7 @@ func (s *server) DisableCredential(ctx context.Context, in adminapi.DisableCrede
 	if err != nil {
 		return nil, err
 	}
-	return s.changeState(ctx, tid, false, in.Credential, "disable", in.Body.Reason)
+	return s.changeState(ctx, tid, tenantSide, in.Credential, "disable", in.Body.Reason)
 }
 
 // EnableCredential enables a disabled credential, whoever disabled it.
@@ -517,7 +535,7 @@ func (s *server) EnableCredential(ctx context.Context, in adminapi.EnableCredent
 	if err != nil {
 		return nil, err
 	}
-	return s.changeState(ctx, tid, false, in.Credential, "enable", in.Body.Reason)
+	return s.changeState(ctx, tid, tenantSide, in.Credential, "enable", in.Body.Reason)
 }
 
 // RevokeCredential revokes a credential: final, and the sealed secret is destroyed.
@@ -526,7 +544,7 @@ func (s *server) RevokeCredential(ctx context.Context, in adminapi.RevokeCredent
 	if err != nil {
 		return nil, err
 	}
-	return s.changeState(ctx, tid, false, in.Credential, "revoke", in.Body.Reason)
+	return s.changeState(ctx, tid, tenantSide, in.Credential, "revoke", in.Body.Reason)
 }
 
 // SetDefaultCredential makes a credential the default of its provider.
@@ -537,7 +555,7 @@ func (s *server) SetDefaultCredential(ctx context.Context, in adminapi.SetDefaul
 	}
 	var out credRow
 	for attempt := 0; ; attempt++ {
-		err = s.inTenant(ctx, tid, false, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
+		err = s.inTenant(ctx, tid, tenantSide, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
 			lock, err := q.LockCredential(ctx, in.Credential)
 			if admin.IsNoRowsErr(err) {
 				return admin.ErrNotFound
@@ -586,7 +604,7 @@ func (s *server) DeleteCredential(ctx context.Context, in adminapi.DeleteCredent
 		return nil, err
 	}
 	var out credRow
-	err = s.inTenant(ctx, tid, false, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
+	err = s.inTenant(ctx, tid, tenantSide, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
 		lock, err := q.LockCredential(ctx, in.Credential)
 		if admin.IsNoRowsErr(err) {
 			return admin.ErrNotFound

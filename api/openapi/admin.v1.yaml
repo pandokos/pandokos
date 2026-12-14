@@ -7364,7 +7364,7 @@ components:
         description: {type: string, maxLength: 500}
         permissions: {type: array, minItems: 1, maxItems: 64, items: {$ref: '#/components/schemas/PermissionName'}}
         reason: {type: string, maxLength: 500, description: Recorded in the audit log.}
-    SupportActionClosedBy: {type: string, enum: [platform, tenant, expiry]}
+    SupportActionClosedBy: {type: string, enum: [platform, tenant, expiry, organization]}
     SupportActionActorType: {type: string, enum: [platform, user, organization]}
     SupportActionFilter: {type: string, enum: [open, closed]}
     SupportActionState: {type: string, enum: [open, expired, closed, ended]}

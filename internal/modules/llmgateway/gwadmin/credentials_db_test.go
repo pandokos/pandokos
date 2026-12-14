@@ -635,6 +635,11 @@ func TestNoResponseHoldsASecret(t *testing.T) {
 	const oversize = 2 << 20
 	canaryBlob := `{"provider":"openai","label":"big","secret":"` + secretOne + `","description":"` + strings.Repeat("x", oversize) + `"}`
 
+	// The operations of an organization run in a tenant of an organization of their own, with its administrator's key.
+	org := w.api.Organization(t, apitest.UniqueName("no-secret-org"), 3)
+	orgTenant, orgOwner := org.Tenant(t, "no-secret-org-tenant")
+	orgCred := w.api.Credential(t, orgTenant, orgOwner, "openai", apitest.UniqueName("main"))
+
 	n := 0
 	for _, op := range adminapi.Operations {
 		if !strings.Contains(op.Path, "credential") {
@@ -642,15 +647,23 @@ func TestNoResponseHoldsASecret(t *testing.T) {
 		}
 		n++
 		p := apitest.Params{Tenant: w.tenant.ID, Credential: cred.ID}
-		call := apitest.CallFor(t, op, p)
 		tenantKey := w.admin
-		if strings.HasPrefix(op.Path, "/v1/tenant-credentials/") {
+		createExtra := func() string { return w.create(t, "openai", apitest.UniqueName("extra"), secretOne).ID }
+		switch {
+		case strings.HasPrefix(op.Path, "/v1/tenant-credentials/"):
 			tenantKey = w.api.PlatformKey()
+		case strings.HasPrefix(op.Path, "/v1/organizations/"):
+			p = apitest.Params{Organization: org.ID, Tenant: orgTenant, Credential: orgCred.ID}
+			tenantKey = org.AdminKey
+			createExtra = func() string {
+				return w.api.Credential(t, orgTenant, orgOwner, "openai", apitest.UniqueName("extra")).ID
+			}
 		}
+		call := apitest.CallFor(t, op, p)
 		// The valid call, with a credential of its own where the call changes it.
 		vp := p
 		if strings.Contains(op.Path, "{credential}") && op.Method != "GET" && op.ID != "createCredential" {
-			vp.Credential = w.create(t, "openai", apitest.UniqueName("extra"), secretOne).ID
+			vp.Credential = createExtra()
 		}
 		vc := apitest.CallFor(t, op, vp)
 		record(op.ID+" valid", w.do(t, vc.Method, vc.Path, tenantKey, vc.Body))
@@ -703,8 +716,8 @@ func TestNoResponseHoldsASecret(t *testing.T) {
 	fake.ModelsBehaviour("")
 	fake.Accept(secretOne)
 	record("create, accepted by the provider", w.do(t, "POST", w.path(), w.admin, map[string]any{"provider": "openai", "label": "accepted", "secret": secretOne, "validate": true}))
-	if n != 14 {
-		t.Fatalf("%d credential operations were exercised, want 14", n)
+	if n != 18 {
+		t.Fatalf("%d credential operations were exercised, want 18", n)
 	}
 
 	// What must not be in any of them: the canary in four forms, and the sealed bytes of the
@@ -736,7 +749,7 @@ func TestNoResponseHoldsASecret(t *testing.T) {
 			}
 		}
 	}
-	if len(responses) < 14*8 {
+	if len(responses) < 18*8 {
 		t.Errorf("only %d responses were scanned", len(responses))
 	}
 	// And the logs, at debug level, although the provider echoed the key.

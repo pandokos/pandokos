@@ -6763,7 +6763,7 @@ func (v *SupportAction) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "state", Message: "must be one of open, expired, closed, ended"})
 	}
 	if v.ClosedBy != "" && !v.ClosedBy.Valid() {
-		errs = append(errs, FieldError{Field: "closed_by", Message: "must be one of platform, tenant, expiry"})
+		errs = append(errs, FieldError{Field: "closed_by", Message: "must be one of platform, tenant, expiry, organization"})
 	}
 	return errs
 }
@@ -6812,15 +6812,16 @@ type SupportActionClosedBy string
 
 // Values of SupportActionClosedBy.
 const (
-	SupportActionClosedByPlatform SupportActionClosedBy = "platform"
-	SupportActionClosedByTenant   SupportActionClosedBy = "tenant"
-	SupportActionClosedByExpiry   SupportActionClosedBy = "expiry"
+	SupportActionClosedByPlatform     SupportActionClosedBy = "platform"
+	SupportActionClosedByTenant       SupportActionClosedBy = "tenant"
+	SupportActionClosedByExpiry       SupportActionClosedBy = "expiry"
+	SupportActionClosedByOrganization SupportActionClosedBy = "organization"
 )
 
 // Valid reports whether v is a value of the enumeration.
 func (v SupportActionClosedBy) Valid() bool {
 	switch v {
-	case SupportActionClosedByPlatform, SupportActionClosedByTenant, SupportActionClosedByExpiry:
+	case SupportActionClosedByPlatform, SupportActionClosedByTenant, SupportActionClosedByExpiry, SupportActionClosedByOrganization:
 		return true
 	}
 	return false

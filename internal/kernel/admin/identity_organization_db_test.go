@@ -379,7 +379,7 @@ func TestOrganizationSupportActions(t *testing.T) {
 		t.Error("no row of the tenant's log carries the action")
 	}
 	status(t, "the tenant reads it", api.Owner(t, tid).Do(t, http.MethodGet, "/v1/tenants/"+tid+"/support-actions/"+id, nil, nil), http.StatusOK)
-	status(t, "the platform reads it", api.PlatformCaller().Do(t, http.MethodGet, "/v1/tenants/"+tid+"/support-actions/"+id, nil, nil), http.StatusOK)
+	status(t, "the platform reads it", api.PlatformCaller().Do(t, http.MethodGet, "/v1/tenant-support/"+tid+"/actions/"+id, nil, nil), http.StatusOK)
 
 	closed := object(t, "close", org.Do(t, http.MethodPost, base+"/"+id+"/close", map[string]any{}, nil), http.StatusOK)
 	if closed["closed_at"] == nil {

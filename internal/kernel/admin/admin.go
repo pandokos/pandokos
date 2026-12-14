@@ -384,11 +384,19 @@ func (s *server) beforeKey(ctx context.Context, r *http.Request, op *adminapi.Op
 	if s.pinnedAway(params) {
 		return ctx, ErrNotFound
 	}
-	if perm, ok := authz.Lookup(op.Permission); ok && perm.Scope == authz.ScopeTenant && p.Kind == authz.KindPlatform {
-		// The one place where a platform key has nothing to do in a tenant: unless it has an open
-		// support action there (section 5.6). A path that names no tenant keeps its old answer.
+	if perm, ok := authz.Lookup(op.Permission); ok && perm.Scope == authz.ScopeTenant && (p.Kind == authz.KindPlatform || !p.OrganizationID.IsZero()) {
+		// The one place where a platform key, or an organization's principal, has nothing to do in a tenant: unless it
+		// has an open support action there (section 5.6; for an organization, the one that the header names). A path
+		// that names no tenant keeps its old answer.
 		if tid, perr := tenant.ParseID(params["tenant"]); perr == nil {
-			sp, ok, err := s.supportPrincipal(ctx, p, tid)
+			var sp authz.Principal
+			var ok bool
+			var err error
+			if p.Kind == authz.KindPlatform {
+				sp, ok, err = s.supportPrincipal(ctx, p, tid)
+			} else {
+				sp, ok, err = s.organizationSupportPrincipal(ctx, p, tid, r.Header.Get(supportActionHeader))
+			}
 			if err != nil {
 				return ctx, err
 			}

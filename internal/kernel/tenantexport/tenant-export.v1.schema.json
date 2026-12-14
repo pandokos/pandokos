@@ -1016,7 +1016,8 @@
       "enum": [
         "platform",
         "tenant",
-        "expiry"
+        "expiry",
+        "organization"
       ],
       "type": "string"
     },
