@@ -477,8 +477,8 @@ func TestEveryStatement(t *testing.T) {
 			}
 		}
 		sort.Strings(names)
-		if len(names) != 233 {
-			t.Errorf("the generated package has %d statements, want 233: %v", len(names), names)
+		if len(names) != 236 {
+			t.Errorf("the generated package has %d statements, want 236: %v", len(names), names)
 		}
 		for _, name := range names {
 			if !called[name] {

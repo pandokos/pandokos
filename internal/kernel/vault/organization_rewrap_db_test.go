@@ -144,7 +144,9 @@ func TestV04SealedOpensThroughout(t *testing.T) {
 	}
 	r := k.rewrapper()
 	r.StopAfter = 1
-	_ = r.Pass(ctx(t)) // the fixture has one data key: the pass may end with it moved
+	// The fixture has one data key: the pass may end with it moved. The stop itself, with several data keys, is
+	// exercised by T-1432.
+	_ = r.Pass(ctx(t))
 	opens("during the rewrap")
 	r.StopAfter = 0
 	if err := r.Pass(ctx(t)); err != nil {

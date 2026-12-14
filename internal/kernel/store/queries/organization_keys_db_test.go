@@ -42,6 +42,10 @@ func organizationKeyStatements(c context.Context, t *testing.T, d *dbtest.Databa
 		if ids, err := q.ListOrganizationTenantsForRewrap(c, org.String()); err != nil || len(ids) != 1 || ids[0] != linked.String() {
 			t.Errorf("ListOrganizationTenantsForRewrap: %v %v", ids, err)
 		}
+		mark("OrganizationKEKStale")
+		if n, err := q.OrganizationKEKStale(c, queries.OrganizationKEKStaleParams{Organization: org.String(), Version: 1, KekVersion: "none"}); err != nil || n != 1 {
+			t.Errorf("OrganizationKEKStale: %d %v", n, err)
+		}
 		mark("ListUnlinkedTenantsForRewrap")
 		if ids, err := q.ListUnlinkedTenantsForRewrap(c); err != nil || !slices.Contains(ids, loose.String()) || slices.Contains(ids, linked.String()) {
 			t.Errorf("ListUnlinkedTenantsForRewrap: %v %v", ids, err)
@@ -60,6 +64,15 @@ func organizationKeyStatements(c context.Context, t *testing.T, d *dbtest.Databa
 		rows, err := queries.New(tx).LockDataKeys(c)
 		if err != nil || len(rows) != 1 || rows[0].Version != 1 {
 			t.Errorf("LockDataKeys: %+v %v", rows, err)
+		}
+		mark("LockDataKeysToMove")
+		moved, err := queries.New(tx).LockDataKeysToMove(c, queries.LockDataKeysToMoveParams{OrganizationVersion: 1, KekVersion: "none"})
+		if err != nil || len(moved) != 1 || moved[0].Version != 1 {
+			t.Errorf("LockDataKeysToMove: %+v %v", moved, err)
+		}
+		mark("ActiveKEKVersionID")
+		if id, err := queries.New(tx).ActiveKEKVersionID(c); err != nil || id == "" {
+			t.Errorf("ActiveKEKVersionID: %q %v", id, err)
 		}
 		return nil
 	})

@@ -294,6 +294,8 @@ var definerCalls = map[string]definerCall{
 	"tenant_organization_kek":              {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.tenant_organization_kek(NULL::integer) r`},
 	"organization_adopt_tenants":           {sql: `SELECT pandokos.organization_adopt_tenants(), $1::uuid, $2::uuid, $3, $4`},
 	"organization_kek_hold":                {sql: `SELECT pandokos.organization_kek_hold($1::uuid, 1, $3), $2::uuid, $4`},
+	"organization_kek_open":                {sql: `SELECT pandokos.organization_kek_open('0192f0f0-5555-7000-8000-000000000005'::uuid), $1::uuid, $2::uuid, $3, $4`},
+	"organization_kek_stale":               {sql: `SELECT pandokos.organization_kek_stale('0192f0f0-5555-7000-8000-000000000005'::uuid, 1, 'x'), $1::uuid, $2::uuid, $3, $4`},
 	"organization_kek_usage":               {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.organization_kek_usage('0192f0f0-5555-7000-8000-000000000005'::uuid) r`},
 	"organization_kek_retire":              {sql: `SELECT pandokos.organization_kek_retire('0192f0f0-5555-7000-8000-000000000005'::uuid), $1::uuid, $2::uuid, $3, $4`},
 	"organization_key_lookup":              {sql: `SELECT pandokos.organization_key_lookup('oabcdefghijklmnop'), $1::uuid, $2::uuid, $3, $4`},

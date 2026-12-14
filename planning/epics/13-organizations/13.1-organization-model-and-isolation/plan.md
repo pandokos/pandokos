@@ -649,6 +649,28 @@ CREATE TABLE pandokos.organization_kek (
 CREATE UNIQUE INDEX organization_kek_active_key ON pandokos.organization_kek (organization_id) WHERE state = 'active';
 CREATE INDEX organization_kek_kek_version_idx ON pandokos.organization_kek (kek_version);
 
+-- Called by the guard of organization_kek on an insert: the organization is neither deleting nor deleted. Its row
+-- stays share-locked until the transaction ends, so organization_erase (which locks it for update) waits for the
+-- insert, or the insert sees the erasure: an erased organization never gets a key.
+CREATE FUNCTION pandokos.organization_kek_open(p_organization uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+    v_settings text[] := pandokos.definer_settings_off();
+    v_state    text;
+BEGIN
+    SELECT o.state INTO v_state FROM pandokos.organization o WHERE o.id = p_organization FOR SHARE;
+    IF NOT FOUND OR v_state IN ('deleting', 'deleted') THEN
+        RAISE EXCEPTION 'an organization that is being deleted or is deleted gets no key'
+            USING ERRCODE = 'restrict_violation', CONSTRAINT = 'organization_kek_organization_state';
+    END IF;
+    PERFORM pandokos.definer_settings_restore(v_settings);
+END
+$$;
+REVOKE ALL ON FUNCTION pandokos.organization_kek_open(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION pandokos.organization_kek_open(uuid) TO pandokos_admin, pandokos_worker;
+
 -- A version is created active, with the next number, under the installation's active key version; it becomes
 -- retiring, then retired, and never comes back. It is wrapped again under the installation's active version
 -- only. A retired version has lost its key.
@@ -664,6 +686,7 @@ BEGIN
         IF NEW.state <> 'active' OR NEW.wrapped_key IS NULL OR NEW.kek_version IS NULL THEN
             RAISE EXCEPTION 'an organization key version is created active and wrapped' USING ERRCODE = 'check_violation';
         END IF;
+        PERFORM pandokos.organization_kek_open(NEW.organization_id);
         IF NEW.version <> (SELECT COALESCE(pg_catalog.max(k.version), 0) + 1 FROM pandokos.organization_kek k
                             WHERE k.organization_id = NEW.organization_id) THEN
             RAISE EXCEPTION 'organization key versions are numbered in order' USING ERRCODE = 'check_violation',
@@ -845,6 +868,36 @@ END
 $$;
 REVOKE ALL ON FUNCTION pandokos.organization_kek_usage(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION pandokos.organization_kek_usage(uuid) TO pandokos_admin, pandokos_worker;
+
+-- In platform scope: how many data keys of the tenants of an organization are not wrapped under p_version of
+-- the organization's key with the label p_kek_version: what the re-wrap pass still has to move or relabel.
+CREATE FUNCTION pandokos.organization_kek_stale(p_organization uuid, p_version integer, p_kek_version text) RETURNS bigint
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+    v_settings text[] := pandokos.definer_settings_off();
+    v_prev     text := pg_catalog.current_setting('app.tenant_id', true);
+    n          bigint := 0;
+    t          uuid;
+BEGIN
+    IF NOT pandokos.platform_scope() THEN
+        RAISE EXCEPTION 'organization_kek_stale needs the platform scope' USING ERRCODE = 'insufficient_privilege';
+    END IF;
+    FOR t IN SELECT l.tenant_id FROM pandokos.organization_tenant l WHERE l.organization_id = p_organization ORDER BY 1 LOOP
+        PERFORM pg_catalog.set_config('app.tenant_id', t::text, true);
+        n := n + (SELECT pg_catalog.count(*) FROM pandokos.tenant_data_key k
+                   WHERE k.tenant_id = t
+                     AND (pandokos.data_key_organization_version(k.wrapped_key) IS DISTINCT FROM p_version
+                          OR k.kek_version <> p_kek_version));
+    END LOOP;
+    PERFORM pg_catalog.set_config('app.tenant_id', COALESCE(v_prev, ''), true);
+    PERFORM pandokos.definer_settings_restore(v_settings);
+    RETURN n;
+END
+$$;
+REVOKE ALL ON FUNCTION pandokos.organization_kek_stale(uuid, integer, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION pandokos.organization_kek_stale(uuid, integer, text) TO pandokos_worker;
 
 -- In platform scope, by the worker: retires every retiring key version of an organization that wraps no
 -- data key, destroying its wrapped key. A retiring version never gains a data key (organization_kek_hold), so

@@ -78,7 +78,7 @@ func (p *process) setupGateway() error {
 			g.opener.Invalidate(name)
 			if id, ok := strings.CutPrefix(name, "organization:"); ok {
 				if org, err := organization.ParseID(id); err == nil {
-					p.keys.Invalidate(org)
+					p.invalidateOrganization(org)
 				}
 			}
 			g.catalog.Invalidate(name)

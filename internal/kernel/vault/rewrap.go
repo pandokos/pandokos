@@ -37,9 +37,9 @@ type Rewrapper struct {
 	DB      *store.DB
 	Keyring *Keyring
 	Logger  *slog.Logger
-	// StopAfter, when positive, ends a pass with an error once it has moved that many data keys into the
-	// organization form or under another version of an organization key: a failure between two steps, for the
-	// tests of the resumption. Zero in production.
+	// StopAfter, when positive, ends the pass (it counts no failure) once it has moved that many data keys into
+	// the organization form or under another version of an organization key: an interruption between two steps,
+	// for the tests of the resumption. Zero in production.
 	StopAfter int
 	// OnInstallationKeys, when set, is called at the end of a pass that ran after the upgrade was complete with
 	// the number of data keys that are not yet wrapped by an organization key (M79).
@@ -421,6 +421,9 @@ func (r *Rewrapper) organizations(ctx context.Context, active string, retiring b
 			if ctx.Err() != nil {
 				return failed, ctx.Err()
 			}
+			if errors.Is(err, errStopAfter) { // the test ends the pass: not a failure
+				return failed, err
+			}
 			var stop *stopError
 			if errors.As(err, &stop) {
 				return failed, r.fail(stop.err, true)
@@ -441,7 +444,7 @@ func (r *Rewrapper) organizations(ctx context.Context, active string, retiring b
 }
 
 // unlinkedInstallationKeys counts the data keys of the tenants that no organization has adopted yet: all of them
-// are in the installation form.
+// are in the installation form. It counts and locks nothing.
 func (r *Rewrapper) unlinkedInstallationKeys(ctx context.Context) (int64, error) {
 	var ids []string
 	err := r.DB.Platform(ctx, func(c context.Context, tx store.Tx) error {
@@ -459,8 +462,8 @@ func (r *Rewrapper) unlinkedInstallationKeys(ctx context.Context) (int64, error)
 			continue
 		}
 		err = r.DB.WithTenant(ctx, tid, func(c context.Context, tx store.Tx) error {
-			rows, err := queries.New(tx).LockDataKeys(c)
-			n += int64(len(rows))
+			count, err := queries.New(tx).CountInstallationDataKeys(c)
+			n += count
 			return err
 		})
 		if err != nil {
@@ -491,7 +494,7 @@ func (r *Rewrapper) rewrapOrganization(ctx context.Context, org organization.ID,
 		return 0, err
 	}
 	var inInstallationForm int64
-	activeVersion, need := int32(0), retiring
+	activeVersion, need := int32(0), false
 	for _, k := range keys {
 		switch {
 		case k.State == stateActive:
@@ -508,6 +511,22 @@ func (r *Rewrapper) rewrapOrganization(ctx context.Context, org organization.ID,
 		}
 		need = need || u.Version == 0 || (u.Version != activeVersion && u.DataKeys > 0)
 	}
+	if !need && retiring && activeVersion != 0 {
+		// The keys are under the active installation version: the data keys may still carry another label, when
+		// an earlier pass ended between the two steps.
+		var stale int64
+		err := r.DB.Platform(ctx, func(c context.Context, tx store.Tx) error {
+			var err error
+			stale, err = queries.New(tx).OrganizationKEKStale(c, queries.OrganizationKEKStaleParams{
+				Organization: id, Version: activeVersion, KekVersion: active,
+			})
+			return err
+		})
+		if err != nil {
+			return inInstallationForm, err
+		}
+		need = stale > 0
+	}
 	if !need {
 		return inInstallationForm, nil
 	}
@@ -517,8 +536,11 @@ func (r *Rewrapper) rewrapOrganization(ctx context.Context, org organization.ID,
 			_, err := r.Keyring.CreateOrganizationKey(c, tx, org)
 			return err
 		})
+		if isOrganizationClosed(err) { // erased or being erased since the listing: no key, nothing to do
+			return 0, nil
+		}
 		if err != nil && !isKeyCreationRace(err) {
-			return inInstallationForm, err
+			return inInstallationForm, replacedOr(err)
 		}
 		// Another worker may have created it: read the versions again.
 		if err := r.DB.Platform(ctx, func(c context.Context, tx store.Tx) error {
@@ -541,7 +563,7 @@ func (r *Rewrapper) rewrapOrganization(ctx context.Context, org organization.ID,
 			return r.Keyring.RewrapOrganizationKey(c, tx, org, k.Version)
 		})
 		if err != nil {
-			return inInstallationForm, err
+			return inInstallationForm, replacedOr(err)
 		}
 		r.count(map[string]int64{from: 1})
 	}
@@ -555,6 +577,7 @@ func (r *Rewrapper) rewrapOrganization(ctx context.Context, org organization.ID,
 	if err != nil {
 		return inInstallationForm, err
 	}
+	var retired int32
 	failed := 0
 	for _, t := range tenants {
 		if err := ctx.Err(); err != nil {
@@ -567,7 +590,8 @@ func (r *Rewrapper) rewrapOrganization(ctx context.Context, org organization.ID,
 		converted, err := r.moveTenant(ctx, tid)
 		inInstallationForm -= converted
 		if err != nil {
-			if ctx.Err() != nil || errors.Is(err, errStopAfter) {
+			var stop *stopError
+			if ctx.Err() != nil || errors.Is(err, errStopAfter) || errors.As(err, &stop) {
 				return inInstallationForm, err
 			}
 			failed++
@@ -578,10 +602,30 @@ func (r *Rewrapper) rewrapOrganization(ctx context.Context, org organization.ID,
 		return inInstallationForm, fmt.Errorf("vault: %d data keys of an organization were not moved", failed)
 	}
 	err = r.DB.Platform(ctx, func(c context.Context, tx store.Tx) error {
-		_, err := queries.New(tx).RetireOrganizationKEKs(c, id)
+		n, err := queries.New(tx).RetireOrganizationKEKs(c, id)
+		retired = n
 		return err
 	})
+	if retired > 0 {
+		r.Keyring.Invalidate(org) // this process forgets the keys that were destroyed
+	}
 	return max(inInstallationForm, 0), err
+}
+
+// isOrganizationClosed reports whether a key was refused because the organization is deleting or deleted.
+func isOrganizationClosed(err error) bool {
+	_, name, ok := store.ConstraintViolation(err)
+	return ok && name == "organization_kek_organization_state"
+}
+
+// replacedOr turns the refusal of a wrap under a key-encryption key version that is not the active one into the
+// end of the pass (as in v0.4: the provider of this process is not the installation's active key); other errors
+// pass.
+func replacedOr(err error) error {
+	if _, name, ok := store.ConstraintViolation(err); ok && (name == "organization_kek_kek_active" || name == "tenant_data_key_kek_active") {
+		return &stopError{err: &rewrapError{cause: "kek_replaced", err: ErrKeyReplaced}}
+	}
+	return err
 }
 
 // isKeyCreationRace reports whether a key creation failed because another worker made the same version.
@@ -604,14 +648,14 @@ func (r *Rewrapper) moveTenant(ctx context.Context, tid tenant.ID) (int64, error
 			return err
 		}
 		q := queries.New(tx)
-		rows, err := q.LockDataKeys(c)
+		rows, err := q.LockDataKeysToMove(c, queries.LockDataKeysToMoveParams{OrganizationVersion: cur.version, KekVersion: cur.kekVersion})
 		if err != nil {
 			return err
 		}
 		for _, row := range rows {
 			fromInstallation, moved, err := r.moveKey(c, tx, q, tid, cur, row)
 			if err != nil {
-				return err
+				return replacedOr(err)
 			}
 			if moved {
 				counted[row.KekVersion]++
@@ -632,7 +676,7 @@ func (r *Rewrapper) moveTenant(ctx context.Context, tid tenant.ID) (int64, error
 // moveKey moves one data key under the active key of its organization, cur. A key that is there with the label of
 // the installation version that wraps cur is left alone; one that lacks the label only gets it. Otherwise it is
 // unwrapped, wrapped by the keyring, unwrapped again and compared, and the row is replaced.
-func (r *Rewrapper) moveKey(ctx context.Context, tx store.Tx, q *queries.Queries, tid tenant.ID, cur orgKEK, row queries.LockDataKeysRow) (fromInstallation, moved bool, err error) {
+func (r *Rewrapper) moveKey(ctx context.Context, tx store.Tx, q *queries.Queries, tid tenant.ID, cur orgKEK, row queries.LockDataKeysToMoveRow) (fromInstallation, moved bool, err error) {
 	if IsOrganizationForm(row.WrappedKey) {
 		ov, err := organizationFormVersion(row.WrappedKey)
 		if err != nil {
@@ -683,7 +727,7 @@ func (r *Rewrapper) moveKey(ctx context.Context, tx store.Tx, q *queries.Queries
 }
 
 // update replaces a data key row that the transaction holds locked.
-func (r *Rewrapper) update(ctx context.Context, q *queries.Queries, row queries.LockDataKeysRow, kekVersion string, wrapped []byte) error {
+func (r *Rewrapper) update(ctx context.Context, q *queries.Queries, row queries.LockDataKeysToMoveRow, kekVersion string, wrapped []byte) error {
 	n, err := q.RewrapDataKey(ctx, queries.RewrapDataKeyParams{
 		KekVersion: kekVersion, WrappedKey: wrapped, Version: row.Version, OldKekVersion: row.KekVersion,
 	})

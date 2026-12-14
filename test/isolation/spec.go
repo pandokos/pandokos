@@ -601,7 +601,7 @@ SELECT $1::uuid, 1, v.id, decode(repeat('00', 61), 'hex') FROM pandokos.kek_vers
 			"outbox_relay_claim", "outbox_relay_state", "tenant_outbox_retention",
 			"cell_other_tenants",
 			"audit_seal_organization", "organization_retention", "organization_key_lookup", "record_organization_auth_failure",
-			"tenant_organization_kek", "organization_kek_hold", "organization_kek_usage", "organization_kek_retire",
+			"tenant_organization_kek", "organization_kek_hold", "organization_kek_open", "organization_kek_stale", "organization_kek_usage", "organization_kek_retire",
 			"organization_adopt_tenants", "organization_tenant_create", "organization_tenant_update", "organization_tenant_set_state",
 			"organization_tenant_request_deletion", "organization_tenant_cancel_deletion", "organization_tenants",
 			"organization_set_state", "organization_erase", "upgrade_complete"},

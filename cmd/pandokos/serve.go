@@ -165,8 +165,14 @@ func (p *process) serve(ctx context.Context) int {
 		return p.fail(err)
 	}
 	p.kp, p.tp = providers.Provider, providers.Transit
+	p.onUpgradeComplete = func() {
+		if m := keyMetrics.Load(); m != nil {
+			m.UpgradePending(false)
+		}
+	}
 	if p.keys, err = vault.NewKeyring(vault.KeyringOptions{
 		Provider: p.kp, DB: p.firstDB(), TTL: time.Duration(cfg.Cache.DataKeyTTL), Logger: logger,
+		OnUpgradeComplete: p.onUpgradeComplete,
 	}); err != nil {
 		return p.fail(err)
 	}

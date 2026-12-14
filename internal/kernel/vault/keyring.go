@@ -40,7 +40,8 @@ type Keyring struct {
 	now func() time.Time
 	log *slog.Logger
 
-	complete atomic.Bool // the upgrade is complete: once true, it stays
+	complete   atomic.Bool // the upgrade is complete: once true, it stays
+	onComplete func()      // called once, when this keyring first sees the upgrade complete
 
 	mu        sync.Mutex
 	keys      map[orgKeyID]*orgKeyEntry
@@ -65,6 +66,9 @@ type KeyringOptions struct {
 	TTL      time.Duration    // 1 s to 15 m; 5 m when zero (cache.data_key_ttl)
 	Now      func() time.Time // time.Now when nil
 	Logger   *slog.Logger     // the debug line "vault cache flushed" (reason "full"); discarded when nil
+	// OnUpgradeComplete, when set, is called once, the first time the keyring sees the upgrade complete (it is
+	// where M78 goes to 0 in a process that does not run the re-wrap).
+	OnUpgradeComplete func()
 }
 
 // NewKeyring returns a Keyring on the installation's provider and the database.
@@ -80,7 +84,9 @@ func NewKeyring(o KeyringOptions) (*Keyring, error) {
 	case ttl < minCacheTTL || ttl > maxDataKeyTTL:
 		return nil, errors.New("vault: the organization key lifetime must be between 1s and 15m")
 	}
-	return newKeyring(o.Provider, o.DB, ttl, o.Now, o.Logger), nil
+	k := newKeyring(o.Provider, o.DB, ttl, o.Now, o.Logger)
+	k.onComplete = o.OnUpgradeComplete
+	return k, nil
 }
 
 // InstallationKeyring returns a Keyring that knows no organization: it writes and reads the v0.4 forms only. It is
@@ -166,28 +172,49 @@ func (k *Keyring) UpgradeComplete(ctx context.Context) (bool, error) {
 	if k.db == nil {
 		return false, nil
 	}
-	var done int32
+	var done bool
 	err := k.db.Unscoped(ctx, func(c context.Context, tx store.Tx) error {
 		var err error
-		done, err = queries.New(tx).UpgradeCompleted(c)
+		done, err = k.completeIn(c, tx)
 		return err
 	})
+	return done, err
+}
+
+// completeIn is UpgradeComplete on a transaction that the caller holds, so that a wrap inside a session opens no
+// second connection.
+func (k *Keyring) completeIn(ctx context.Context, tx store.Tx) (bool, error) {
+	if k.complete.Load() {
+		return true, nil
+	}
+	if k.db == nil {
+		return false, nil
+	}
+	done, err := queries.New(tx).UpgradeCompleted(ctx)
 	if err != nil {
 		return false, fmt.Errorf("vault: cannot read whether the upgrade is complete: %w", err)
 	}
-	if done >= organizationSchema {
-		k.complete.Store(true)
-		return true, nil
+	if done < organizationSchema {
+		return false, nil
 	}
-	return false, nil
+	if k.complete.CompareAndSwap(false, true) && k.onComplete != nil {
+		k.onComplete()
+	}
+	return true, nil
 }
 
 // WrapDataKey wraps the data key of tenant t in version. tx is the session of the tenant. The form is the
 // organization's, under its active key version, when the upgrade is complete and the tenant's organization has
-// an active key; else the provider's (v0.4). kekVersion is what tenant_data_key.kek_version records: the
-// installation version that wraps the organization key, or the one that wraps the data key itself.
+// an active key that the installation's active key version wraps; else the provider's (v0.4). The second
+// condition is the rotation window: after the activation of a new installation version and before the re-wrap
+// pass has wrapped the organization keys again, the data key is written in the v0.4 form and the pass moves it.
+// kekVersion is what tenant_data_key.kek_version records: the installation version that wraps the organization
+// key, or the one that wraps the data key itself.
 func (k *Keyring) WrapDataKey(ctx context.Context, tx store.Tx, t tenant.ID, version int32, dataKey []byte) (kekVersion string, wrapped []byte, err error) {
-	done, err := k.UpgradeComplete(ctx)
+	if len(dataKey) != dataKeyLen {
+		return "", nil, errors.New("vault: a data key is 32 bytes")
+	}
+	done, err := k.completeIn(ctx, tx)
 	if err != nil {
 		return "", nil, err
 	}
@@ -195,6 +222,13 @@ func (k *Keyring) WrapDataKey(ctx context.Context, tx store.Tx, t tenant.ID, ver
 		row, found, err := tenantKEK(ctx, tx, nil)
 		if err != nil {
 			return "", nil, err
+		}
+		if found {
+			active, err := queries.New(tx).ActiveKEKVersionID(ctx)
+			if err != nil && !errors.Is(err, store.ErrNoRows) {
+				return "", nil, err
+			}
+			found = err == nil && row.kekVersion == active
 		}
 		if found {
 			key, err := k.organizationKey(ctx, row)
@@ -373,6 +407,10 @@ func (k *Keyring) Flush() {
 // CreateOrganizationKey creates the next version of the key of org, active, wrapped by the installation's
 // active key version. tx is a platform transaction. The organization has no active version: the caller made the
 // previous one retiring first. It returns the version created.
+//
+// The insert holds the organization's row (the guard of the table): an organization that is deleting or deleted
+// gets no key, and organization_erase waits for the insert. There is no single-flight: two workers that create
+// a key at once end in one row and a refused insert (isKeyCreationRace), which the caller reads past.
 func (k *Keyring) CreateOrganizationKey(ctx context.Context, tx store.Tx, org organization.ID) (int32, error) {
 	q := queries.New(tx)
 	id := org.String()

@@ -24,6 +24,10 @@ type Job struct {
 	AuditMonths int       // retention.audit_months
 	Interval    time.Duration
 	Logger      *slog.Logger
+	// Invalidate, when set, is called with an organization whose keys this pass destroyed (its erasure): the
+	// process forgets what it cached of them. The other processes learn it from the notification
+	// organization:<id> or, where none listens, from the lifetime of their cache.
+	Invalidate func(organization.ID)
 
 	mu         sync.Mutex
 	failures   int64
@@ -104,11 +108,15 @@ func (j *Job) Pass(ctx context.Context) error {
 		if o.State != string(organization.StateDeleting) {
 			continue
 		}
+		var res string
 		if err := j.DB.Platform(ctx, func(c context.Context, tx store.Tx) error {
-			_, err := queries.New(tx).EraseOrganization(c, o.ID)
+			var err error
+			res, err = queries.New(tx).EraseOrganization(c, o.ID)
 			return err
 		}); err != nil {
 			errs = append(errs, err)
+		} else if res == "erased" && j.Invalidate != nil {
+			j.Invalidate(id)
 		}
 	}
 	if err := ctx.Err(); err != nil {

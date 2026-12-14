@@ -170,6 +170,8 @@ func TestPlatformSeesNoTenantUsage(t *testing.T) {
 				"organization_erase":                   "text",
 				"organization_kek_hold":                "void",
 				"organization_kek_retire":              "integer",
+				"organization_kek_open":                "void",
+				"organization_kek_stale":               "bigint",
 				"organization_kek_usage":               "TABLE(version integer, data_keys bigint)",
 				"organization_key_lookup":              "uuid",
 				"organization_retention":               "bigint",
