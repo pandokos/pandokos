@@ -513,6 +513,7 @@ func (w *World) addTenant(name string) {
 	orgFile := filepath.Join(w.dir, "secrets", name+"-organization.key")
 	w.mustCLI(w.platform, "organization", "create", "--max-tenants", "10", "--administrator-key-out", orgFile, "drill-org-"+name)
 	w.reg(readTrim(orgFile))
+	tn.Organization, tn.OrgKeyFile = "drill-org-"+name, orgFile
 	tn.ID = idOf(t, w.mustCLI(orgFile, "tenant", "create", "--organization", "drill-org-"+name, "--admin-key-out", tn.AdminKeyFile, "--external-reference", "drill-ref-"+name, tn.Name))
 	w.reg(readTrim(tn.AdminKeyFile))
 	secretFile := filepath.Join(w.dir, "secrets", name+"-provider-secret")

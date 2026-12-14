@@ -473,7 +473,11 @@ func TestLostKeyRecovery(t *testing.T) {
 	cLost1 := w.createCredential(t, w.sealer, lost1, "openai", "main", "synthetic-secret-lost-1")
 	cLost2 := w.createCredential(t, w.sealer, lost2, "openai", "main", "synthetic-secret-lost-2")
 	w.setState(t, lost2, cLost2, "disabled")
-	w.d.ActivateKEK(t, keptVersion) // the kept key is now the active one; the lost version retires
+	orgLost := dbtest.NewOrganization(t, w.d)
+	w.d.SeedOrganizationKEK(t, orgLost) // wrapped under the lost version
+	w.d.ActivateKEK(t, keptVersion)     // the kept key is now the active one; the lost version retires
+	orgKept := dbtest.NewOrganization(t, w.d)
+	w.d.SeedOrganizationKEK(t, orgKept) // wrapped under the version that is kept
 	cKept := w.createCredential(t, keptSealer, ok1, "openai", "main", "synthetic-secret-kept-1")
 	if n := count(t, w, `SELECT count(*) FROM pandokos.kek_version`); n != 2 {
 		t.Fatalf("%d versions registered before the recovery, want 2", n)
@@ -592,6 +596,15 @@ func TestLostKeyRecovery(t *testing.T) {
 	}
 	if n := count(t, w, `SELECT count(*) FROM pandokos.kek_version WHERE id = $1`, lostVersion); n != 0 {
 		t.Error("the lost version is still registered")
+	}
+	// The organization key the lost version wrapped is retired with its key destroyed; the other one is untouched.
+	if n := count(t, w, `SELECT count(*) FROM pandokos.organization_kek WHERE organization_id = $1::uuid AND state = 'retired'
+		AND wrapped_key IS NULL AND kek_version IS NULL`, orgLost.String()); n != 1 {
+		t.Errorf("%d retired organization keys after the recovery, want 1", n)
+	}
+	if n := count(t, w, `SELECT count(*) FROM pandokos.organization_kek WHERE organization_id = $1::uuid AND state = 'active' AND kek_version = $2`,
+		orgKept.String(), keptVersion); n != 1 {
+		t.Error("the organization key of the kept version was touched")
 	}
 	if n := count(t, w, `SELECT count(*) FROM pandokos.tenant_data_key WHERE kek_version = $1`, keptVersion); n != 1 {
 		t.Errorf("%d data keys of the kept version, want 1", n)

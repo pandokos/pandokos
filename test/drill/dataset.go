@@ -53,17 +53,20 @@ func (w *World) bulkLedger(n int) {
 	}
 }
 
-// bulkAudit makes administration calls until the two kinds of audit log together hold n rows more than
-// they did: a change of a tenant's display name, with the platform's key, round-robin over the tenants,
-// over a handful of connections. Each call is a row of the tenant's chain through the product.
+// bulkAudit makes administration calls until the three kinds of audit log together hold n rows more than
+// they did: a change of a tenant's display name, with the key of its organization, round-robin over the tenants,
+// over a handful of connections. Each call is a row of the audit chain of the tenant's organization, through the product.
 func (w *World) bulkAudit(n int) {
 	w.T.Helper()
 	have := func() int64 {
-		return w.count(Source, w.db, `SELECT (SELECT count(*) FROM pandokos.audit_event) + (SELECT count(*) FROM pandokos.platform_audit_event)`)
+		return w.count(Source, w.db, `SELECT (SELECT count(*) FROM pandokos.audit_event) + (SELECT count(*) FROM pandokos.platform_audit_event) + (SELECT count(*) FROM pandokos.organization_audit_event)`)
 	}
 	target := have() + int64(n)
 	client := &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{MaxIdleConnsPerHost: 16}}
-	key := readTrim(w.platform)
+	keys := make(map[string]string, len(w.Tenants))
+	for _, tn := range w.Tenants {
+		keys[tn.Name] = readTrim(tn.OrgKeyFile)
+	}
 	var seq atomic.Int64
 	for round := 0; have() < target; round++ {
 		if round > 200 {
@@ -85,12 +88,12 @@ func (w *World) bulkAudit(n int) {
 					k := seq.Add(1)
 					tn := w.Tenants[worldTenants[int(k)%len(worldTenants)]]
 					body := fmt.Sprintf(`{"display_name":"drill tenant %d"}`, k)
-					req, err := http.NewRequestWithContext(context.Background(), http.MethodPatch, "http://"+w.proc.Admin+"/v1/tenants/"+tn.ID, bytes.NewReader([]byte(body)))
+					req, err := http.NewRequestWithContext(context.Background(), http.MethodPatch, "http://"+w.proc.Admin+"/v1/organizations/"+tn.Organization+"/tenants/"+tn.ID, bytes.NewReader([]byte(body)))
 					if err != nil {
 						failed.Add(1)
 						continue
 					}
-					req.Header.Set("Authorization", "Bearer "+key)
+					req.Header.Set("Authorization", "Bearer "+keys[tn.Name])
 					req.Header.Set("Content-Type", "application/json")
 					resp, err := client.Do(req)
 					if err != nil {

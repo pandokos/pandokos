@@ -35,7 +35,7 @@ func (w *World) Finish(id string) {
 	}
 	c.Sizes = Sizes{
 		LedgerRows:  w.count(svc, w.db, `SELECT count(*) FROM pandokos.usage_record`),
-		AuditRows:   w.count(svc, w.db, `SELECT (SELECT count(*) FROM pandokos.audit_event) + (SELECT count(*) FROM pandokos.platform_audit_event)`),
+		AuditRows:   w.count(svc, w.db, `SELECT (SELECT count(*) FROM pandokos.audit_event) + (SELECT count(*) FROM pandokos.platform_audit_event) + (SELECT count(*) FROM pandokos.organization_audit_event)`),
 		BackupBytes: w.backupBytes(),
 	}
 	w.Case.NotRun = ""

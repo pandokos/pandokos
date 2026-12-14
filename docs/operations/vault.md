@@ -111,9 +111,11 @@ Procedure after the loss of the key file:
    `psql -v kek_version=local-0123456789abcdef -f deploy/postgres/recover-lost-kek.sql`.
    [The script](../../deploy/postgres/recover-lost-kek.sql) revokes the credentials sealed under that
    version (state reason `key-encryption key lost`), **disables the event destinations whose signing secret
-   was sealed under it** (their URL, types and cursor stay) and drops an affected previous secret, removes
-   the data keys and the version, and prints how many credentials it revoked, destinations it disabled and
-   previous secrets it dropped. It writes no audit row: it is an act of the database administrator outside the
+   was sealed under it** (their URL, types and cursor stay) and drops an affected previous secret, retires the
+   organization keys that the version wraps (the data keys they wrap are lost like those of the version; the
+   worker makes a new key for the organization), removes the data keys and the version, and prints how many
+   credentials it revoked, destinations it disabled, previous secrets it dropped and organization keys it
+   destroyed. It writes no audit row: it is an act of the database administrator outside the
    product, so record it in your own log. Run for every lost version; run again it changes nothing.
 3. `pandokos kek generate --out ...` a new key, mount it and start `serve`.
 4. Tell the tenants: they register their credentials again and make each new one the default of its provider
