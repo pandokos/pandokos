@@ -478,6 +478,17 @@ func TestLostKeyRecovery(t *testing.T) {
 	w.d.ActivateKEK(t, keptVersion)     // the kept key is now the active one; the lost version retires
 	orgKept := dbtest.NewOrganization(t, w.d)
 	w.d.SeedOrganizationKEK(t, orgKept) // wrapped under the version that is kept
+	// Data keys in the organization form, rows only (the guards judge a wrap in flight, so they are off for the
+	// insert): one under the organization key that the lost version wraps, and one under an organization key
+	// already wrapped again by the kept version whose label the re-wrap pass has not changed yet.
+	tOrgLost, tOrgMoved := w.d.SeedOrganizationTenant(t, orgLost, "org-lost"), w.d.SeedOrganizationTenant(t, orgKept, "org-moved")
+	for _, id := range []tenant.ID{tOrgLost, tOrgMoved} {
+		if _, err := w.d.Super(t).Exec(ctx(t), `BEGIN; SET LOCAL session_replication_role = replica;
+			INSERT INTO pandokos.tenant_data_key (tenant_id, version, kek_version, wrapped_key)
+			VALUES ('`+id.String()+`', 1, '`+lostVersion+`', '\x0300000001'::bytea || decode(repeat('cd', 40), 'hex')); COMMIT`); err != nil {
+			t.Fatalf("seed an organization-form data key: %v", err)
+		}
+	}
 	cKept := w.createCredential(t, keptSealer, ok1, "openai", "main", "synthetic-secret-kept-1")
 	if n := count(t, w, `SELECT count(*) FROM pandokos.kek_version`); n != 2 {
 		t.Fatalf("%d versions registered before the recovery, want 2", n)
@@ -606,8 +617,14 @@ func TestLostKeyRecovery(t *testing.T) {
 		orgKept.String(), keptVersion); n != 1 {
 		t.Error("the organization key of the kept version was touched")
 	}
-	if n := count(t, w, `SELECT count(*) FROM pandokos.tenant_data_key WHERE kek_version = $1`, keptVersion); n != 1 {
-		t.Errorf("%d data keys of the kept version, want 1", n)
+	if n := count(t, w, `SELECT count(*) FROM pandokos.tenant_data_key WHERE tenant_id = $1::uuid`, tOrgLost.String()); n != 0 {
+		t.Errorf("%d data keys remain under the organization key that the lost version wrapped", n)
+	}
+	if n := count(t, w, `SELECT count(*) FROM pandokos.tenant_data_key WHERE tenant_id = $1::uuid AND kek_version = $2`, tOrgMoved.String(), keptVersion); n != 1 {
+		t.Error("a data key whose organization key was wrapped again was removed or kept its old label")
+	}
+	if n := count(t, w, `SELECT count(*) FROM pandokos.tenant_data_key WHERE kek_version = $1`, keptVersion); n != 2 {
+		t.Errorf("%d data keys of the kept version, want 2", n)
 	}
 	if n := count(t, w, `SELECT count(*) FROM pandokos.kek_version WHERE id = $1`, keptVersion); n != 1 {
 		t.Error("the kept version is not registered")

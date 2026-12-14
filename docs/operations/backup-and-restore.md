@@ -307,8 +307,10 @@ destinations whose signing secret was sealed under one** (their URL, types and c
 log still holds are delivered once the destination is enabled again), drops a previous signing secret that was,
 and removes those data keys and the version. Since v0.5 the organization keys that the lost version wraps are lost
 too: the script retires them (their wrapped key is destroyed), and the data keys they wrap are treated like the
-data keys of the lost version; the worker makes a new key for each such organization. It prints the number of
-credentials revoked, of destinations disabled, of previous secrets dropped and of organization keys destroyed; run again, or for a version that does not exist, it changes nothing.
+data keys of the lost version (a data key in the organization form is judged by the organization key it names, not
+by its label: one whose organization key was wrapped again by another version is kept and relabelled); the worker
+makes a new key for each such organization. It prints the number of
+credentials revoked, of destinations disabled, of previous secrets dropped, of organization keys destroyed and of data keys relabelled; run again, or for a version that does not exist, it changes nothing.
 It writes no audit row: it is an act of the database administrator outside the product, so record it in your own
 log. Then start with a new key (step 6.4). Tenants whose data keys were under another version are not touched (proved by `TestLostKeyRecovery`, `internal/kernel/vault/sealer_db_test.go`; every tenant of a drill world is under the lost version).
 The tenant **enters its credentials again** and **makes the new credential the default** of its provider:

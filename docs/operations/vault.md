@@ -113,9 +113,10 @@ Procedure after the loss of the key file:
    version (state reason `key-encryption key lost`), **disables the event destinations whose signing secret
    was sealed under it** (their URL, types and cursor stay) and drops an affected previous secret, retires the
    organization keys that the version wraps (the data keys they wrap are lost like those of the version; the
-   worker makes a new key for the organization), removes the data keys and the version, and prints how many
-   credentials it revoked, destinations it disabled, previous secrets it dropped and organization keys it
-   destroyed. It writes no audit row: it is an act of the database administrator outside the
+   worker makes a new key for the organization; a data key is judged by the organization key it names, so one
+   whose organization key was already wrapped again by another version is kept and takes that version's label), removes the data keys and the version, and prints how many
+   credentials it revoked, destinations it disabled, previous secrets it dropped, organization keys it
+   destroyed and data keys it relabelled. It writes no audit row: it is an act of the database administrator outside the
    product, so record it in your own log. Run for every lost version; run again it changes nothing.
 3. `pandokos kek generate --out ...` a new key, mount it and start `serve`.
 4. Tell the tenants: they register their credentials again and make each new one the default of its provider
