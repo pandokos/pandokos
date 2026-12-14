@@ -109,8 +109,12 @@ Requirements: ORG-18 to ORG-22, ORG-24; LIM-04, USE-06, USE-07, CAT-05, AUD-05 (
 - The bridge guide by organization; the guide on scaling a cell, and optional autoscaler values in the
   chart (section 10).
 - Removal of what 13.1 to 13.3 deprecated where it is not due in v1.0.0, and the list of what is.
+- Moved here from 13.2 (maintainer, 2026-12-14): the sign-in provider registered by an organization as
+  data, with group rules for the organization role and for roles in its tenants (O-3, ORG-17).
+- Moved here from 13.1 (decision O-3 of 13.1): with the transit provider, a key of its own in the transit
+  service for each organization (the rest of ORG-25).
 
-Requirements: ORG-26, ORG-27; OPS-06, OPS-07 (reworked).
+Requirements: ORG-17, ORG-25 (the transit part), ORG-26, ORG-27; OPS-06, OPS-07 (reworked).
 
 Exit for the epic: the acceptance criteria of R5 in the requirements; an installation of v0.4 upgrades
 with every tenant in an organization of its own and no change of behaviour (limits, keys, tokens, grants,

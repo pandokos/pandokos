@@ -734,7 +734,7 @@ new table with rows of a tenant and of an organization follows `identity_mapping
 | # | Decision |
 |---|---|
 | O-1 | **One sprint, one pull request**, with the full designed scope (programs, issuers, conversion, support and credentials, administration listener, rig, and people P1/P2): the design already runs as one PR, and a second cycle would add a whole review and CI round for no gain in safety |
-| O-2 | **Cut**: no sign-in provider per organization in 13.2; organization users are local accounts only; ORG-17 is not claimed and is carried forward (13.4 or after 1.0, decided at the close of the epic) |
+| O-2 | **Cut**: no sign-in provider per organization in 13.2; organization users are local accounts only; ORG-17 is not claimed and moves to sprint 13.4 (maintainer, 2026-12-14), so that it stays in v0.5 as O-3 of the proposal decided |
 | O-3 | **Amend** L-24 and ADR 0082 |
 | O-4 | **One platform service account per existing key** |
 | O-5 | **Yes**: legacy platform issuers convert by themselves at completion when they can, with a command for later ones |
