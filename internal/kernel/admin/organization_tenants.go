@@ -8,6 +8,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/audit"
 	"github.com/pandokos/pandokos/internal/kernel/authn"
 	"github.com/pandokos/pandokos/internal/kernel/authz"
+	"github.com/pandokos/pandokos/internal/kernel/idem"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
@@ -110,6 +111,9 @@ func (s *server) CreateOrganizationTenant(ctx context.Context, in adminapi.Creat
 				Name: b.Name, DisplayName: b.DisplayName, TimeZone: b.TimeZone, ExternalReference: b.ExternalReference,
 			})
 			if err != nil {
+				return err
+			}
+			if err := idem.Mark(ctx, tx, "tenant", id); err != nil {
 				return err
 			}
 			tid, err := tenant.ParseID(id)

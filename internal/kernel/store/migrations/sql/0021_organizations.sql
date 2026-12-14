@@ -1048,7 +1048,8 @@ $$;
 
 -- Cancels the deletion of a tenant of the organization that has not started; the tenant stays suspended.
 -- Answers whether there was a request; a deletion that started is not cancelled, and neither is one that the
--- platform requested (tenant_suspended_by_platform).
+-- organization did not request (tenant_suspended_by_platform): the organization's request is the one of a key
+-- of the organization, recorded as a service account; the platform's, of a key or of a user, is not.
 CREATE FUNCTION pandokos.organization_tenant_cancel_deletion(p_tenant uuid) RETURNS boolean
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path = pg_catalog, pg_temp
@@ -1064,7 +1065,7 @@ BEGIN
         PERFORM pandokos.definer_settings_restore(v_settings);
         RETURN false;
     END IF;
-    IF v_by = 'platform' THEN
+    IF v_by <> 'service_account' THEN
         RAISE EXCEPTION 'the deletion of the tenant was requested by the platform' USING ERRCODE = 'object_not_in_prerequisite_state',
             CONSTRAINT = 'tenant_suspended_by_platform';
     END IF;

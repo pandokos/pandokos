@@ -100,7 +100,7 @@ func (s *server) newAdministratorKey(ctx context.Context, q *queries.Queries, tx
 	if err != nil {
 		return adminapi.OrganizationAPIKeyCreated{}, err
 	}
-	detail := map[string]any{"roles": row.Roles}
+	detail := map[string]any{"roles": row.Roles, "description": row.Description}
 	if row.ExpiresAt != nil {
 		detail["expires_at"] = FmtTime(row.ExpiresAt)
 	}

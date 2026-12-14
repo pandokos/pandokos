@@ -457,7 +457,7 @@ func (f *fixt) steps(t *testing.T) []step {
 					{Action: "organization.create", ResourceType: "organization", ResourceID: id, RequestID: rid(r),
 						Detail: map[string]any{"name": "audited-org", "display_name": "Audited Org", "max_tenants": float64(5), "billing_currency": "", "administrator_key_id": key, "key_version": float64(1)}},
 					{Action: "organization_key.create", ResourceType: "organization_key", ResourceID: key, RequestID: rid(r),
-						Detail: map[string]any{"roles": []any{"organization-admin"}}},
+						Detail: map[string]any{"roles": []any{"organization-admin"}, "description": ""}},
 				})
 			}},
 		{"updateOrganization",
@@ -475,7 +475,7 @@ func (f *fixt) steps(t *testing.T) []step {
 			func(r *apitest.Response) []auditRow {
 				decode(r, &newOrgKey)
 				return f.inBoth(newOrg.Organization.ID, []auditRow{{Action: "organization_key.create", ResourceType: "organization_key", ResourceID: newOrgKey.KeyID, RequestID: rid(r),
-					Detail: map[string]any{"roles": []any{"organization-admin"}}}})
+					Detail: map[string]any{"roles": []any{"organization-admin"}, "description": "second"}}})
 			}},
 		{"rotateOrganizationKey",
 			func() *apitest.Response {

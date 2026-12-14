@@ -7,6 +7,7 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/admin"
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
+	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/test/apitest"
 )
@@ -74,6 +75,25 @@ func TestOrganizationDeletesTenant(t *testing.T) {
 	ok(t, org.Do(t, "POST", "/tenants/"+id+"/deletion", deletion, nil), http.StatusOK, nil)
 	ok(t, org.Do(t, "GET", "/tenants/"+id+"/deletion", nil, nil), http.StatusOK, nil)
 	ok(t, org.Do(t, "DELETE", "/tenants/"+id+"/deletion", nil, nil), http.StatusOK, nil)
+}
+
+// The organization cancels only the deletion it requested: one that a platform user (a session, not a platform key)
+// requested is refused with suspended_by_platform and stays.
+func TestOrganizationCannotCancelPlatformDeletion(t *testing.T) {
+	api, org := apitest.NewOrganization(t)
+	id, _ := org.Tenant(t, "t")
+	_, user := api.PlatformAs(t, authz.RolePlatformAdmin)
+	body := map[string]any{"reason": apitest.Reason("close"), "confirm_name": "t"}
+	if r := user.Do(t, "POST", "/v1/tenants/"+id+"/deletion", body, nil); r.Status != http.StatusOK {
+		t.Fatalf("platform request: %d %s", r.Status, r.Body)
+	}
+	r := org.Do(t, "DELETE", "/tenants/"+id+"/deletion", nil, nil)
+	if r.Status != http.StatusConflict || orgCode(t, r) != "suspended_by_platform" {
+		t.Errorf("cancel: %d %s", r.Status, r.Body)
+	}
+	if n := api.DB.Count(t, "SELECT count(*)::int FROM pandokos.tenant_deletion WHERE tenant_id = '"+id+"'"); n != 1 {
+		t.Errorf("the platform's request was removed: %d rows", n)
+	}
 }
 
 // T-1448 is also the update of a tenant by the organization.
@@ -333,6 +353,11 @@ func TestOrganizationIdempotency(t *testing.T) {
 		first := org.Do(t, "POST", c.path, c.body, h)
 		second := org.Do(t, "POST", c.path, c.body, h)
 		// The replay is the first response without what is shown once (T-819 compares the bodies).
+		if c.path == "/tenants" {
+			if n := org.API.DB.Count(t, "SELECT count(*)::int FROM pandokos.idempotency_key WHERE key = '"+h.Get("Idempotency-Key")+"' AND resource_type = 'tenant'"); n != 1 {
+				t.Errorf("the idempotency row of the tenant does not record the tenant: %d", n)
+			}
+		}
 		if first.Status != http.StatusCreated || second.Status != first.Status || second.Header.Get("Idempotency-Replayed") != "true" {
 			t.Errorf("%s: %d %d\n%s\n%s", c.path, first.Status, second.Status, first.Body, second.Body)
 		}
