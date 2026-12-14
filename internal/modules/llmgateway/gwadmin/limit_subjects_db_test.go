@@ -150,9 +150,8 @@ func TestSubjectDeletionDeletesRules(t *testing.T) {
 	})
 
 	t.Run("deleting a subject mapping", func(t *testing.T) {
-		ti := decodeInto[adminapi.TokenIssuer](t, w.do(t, w.ka, "POST", "/v1/tenants/"+w.a.ID+"/token-issuers", uniqueIssuer(nil)), 201)
-		m := decodeInto[adminapi.SubjectMapping](t, w.do(t, w.ka, "POST", "/v1/tenants/"+w.a.ID+"/subject-mappings",
-			map[string]any{"issuer": map[string]any{"scope": "tenant", "id": ti.ID}, "subject": "ci", "service_account_id": w.saA.ID}), 201)
+		ti := apitest.NewOrganizationIssuer(t, api.TenantsOrganization(t), apitest.IssuerOptions{Tenant: w.a.ID})
+		m := apitest.NewSubjectMapping(t, w.a.ID, ti, "ci", w.saA.ID)
 		r1 := rule(w.baseA, w.ka, scoped("key", m.ID, "tokens_per_day", 10))
 		newRows(t, api, seen)
 		resp := w.do(t, w.ka, "DELETE", "/v1/tenants/"+w.a.ID+"/subject-mappings/"+m.ID, nil)
@@ -225,9 +224,8 @@ func TestSubjectDeletionDeletesRules(t *testing.T) {
 		mA, rA := mk(w.a.ID, w.ka, w.saA.ID, "plat-a")
 		mB, rB := mk(w.b.ID, w.kb, w.saB.ID, "plat-b")
 		// The same rule on a mapping of a tenant-bound issuer, deleted by its own operation: the details must agree.
-		ti := decodeInto[adminapi.TokenIssuer](t, w.do(t, w.ka, "POST", "/v1/tenants/"+w.a.ID+"/token-issuers", uniqueIssuer(nil)), 201)
-		mT := decodeInto[adminapi.SubjectMapping](t, w.do(t, w.ka, "POST", "/v1/tenants/"+w.a.ID+"/subject-mappings",
-			map[string]any{"issuer": map[string]any{"scope": "tenant", "id": ti.ID}, "subject": "tenant-bound", "service_account_id": w.saA.ID}), 201)
+		ti := apitest.NewOrganizationIssuer(t, api.TenantsOrganization(t), apitest.IssuerOptions{Tenant: w.a.ID})
+		mT := apitest.NewSubjectMapping(t, w.a.ID, ti, "tenant-bound", w.saA.ID)
 		rT := rule(w.baseA, w.ka, scoped("key", mT.ID, "requests_per_month", 77))
 		newRows(t, api, seen)
 
@@ -304,9 +302,8 @@ func TestSubjectDeletionDeletesRules(t *testing.T) {
 
 	t.Run("a failure after the rules are deleted leaves the subject and its rules", func(t *testing.T) {
 		defer gwadmin.SetAfterRuleDeletion(func() error { return errors.New("injected after the deletion of the rules") })()
-		ti := decodeInto[adminapi.TokenIssuer](t, w.do(t, w.ka, "POST", "/v1/tenants/"+w.a.ID+"/token-issuers", uniqueIssuer(nil)), 201)
-		m := decodeInto[adminapi.SubjectMapping](t, w.do(t, w.ka, "POST", "/v1/tenants/"+w.a.ID+"/subject-mappings",
-			map[string]any{"issuer": map[string]any{"scope": "tenant", "id": ti.ID}, "subject": "rollback", "service_account_id": w.saA.ID}), 201)
+		ti := apitest.NewOrganizationIssuer(t, api.TenantsOrganization(t), apitest.IssuerOptions{Tenant: w.a.ID})
+		m := apitest.NewSubjectMapping(t, w.a.ID, ti, "rollback", w.saA.ID)
 		pi := decodeInto[adminapi.PlatformIssuer](t, w.do(t, w.plat, "POST", "/v1/platform-issuers", uniqueIssuer(map[string]any{"tenant_claim": "org"})), 201)
 		decodeInto[adminapi.PlatformIssuerTenant](t, w.do(t, w.plat, "PUT", "/v1/platform-issuers/"+pi.ID+"/tenants/"+w.a.ID, map[string]any{}), 200)
 		pm := decodeInto[adminapi.SubjectMapping](t, w.do(t, w.ka, "POST", "/v1/tenants/"+w.a.ID+"/subject-mappings",

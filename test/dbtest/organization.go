@@ -122,22 +122,35 @@ func (d *Database) SealedOrganizationRow(tb testing.TB, org organization.ID, occ
 }
 
 // SeedOrganizationKey inserts a key of the organization with the given roles (organization-admin when none) through
-// Super and returns its key ID. The hash is of no secret: the key authenticates nobody.
+// Super, with a service account of its own named key-<key id> as the conversion and the API leave it, and returns its
+// key ID. The hash is of no secret: the key authenticates nobody.
 func (d *Database) SeedOrganizationKey(tb testing.TB, org organization.ID, roles ...string) string {
 	tb.Helper()
-	if len(roles) == 0 {
-		roles = []string{"organization-admin"}
+	keyID := newOrganizationKeyID(tb)
+	account := d.SeedOrganizationServiceAccount(tb, org, "key-"+keyID, roles...)
+	d.SeedOrganizationKeyOf(tb, org, account, keyID)
+	return keyID
+}
+
+// SeedOrganizationKeyOf inserts a key of the service account of the organization under the key ID (a new one when
+// empty) and returns the key ID. The hash is of no secret.
+func (d *Database) SeedOrganizationKeyOf(tb testing.TB, org organization.ID, serviceAccountID, keyID string) string {
+	tb.Helper()
+	if keyID == "" {
+		keyID = newOrganizationKeyID(tb)
 	}
+	d.seedExec(tb, "seed organization key", `INSERT INTO pandokos.organization_key (organization_id, key_id, service_account_id, secret_hash)
+		VALUES ($1::uuid, $2, $3::uuid, sha256(convert_to($2::text, 'UTF8')))`, org.String(), keyID, serviceAccountID)
+	return keyID
+}
+
+func newOrganizationKeyID(tb testing.TB) string {
+	tb.Helper()
 	raw := make([]byte, 10)
 	if _, err := rand.Read(raw); err != nil {
 		tb.Fatal(err)
 	}
-	keyID := "o" + strings.ToLower(base32.StdEncoding.EncodeToString(raw)) // 16 characters of a-z and 2-7
-	d.seedExec(tb, "seed organization key", `WITH a AS (INSERT INTO pandokos.organization_service_account (organization_id, name, roles)
-		VALUES ($1::uuid, 'key-' || $2::text, $3::text[]) RETURNING id)
-		INSERT INTO pandokos.organization_key (organization_id, key_id, service_account_id, secret_hash)
-		SELECT $1::uuid, $2::text, a.id, sha256(convert_to($2::text, 'UTF8')) FROM a`, org.String(), keyID, roles)
-	return keyID
+	return "o" + strings.ToLower(base32.StdEncoding.EncodeToString(raw)) // 16 characters of a-z and 2-7
 }
 
 // NewOrganization is the function NewOrganization as a method.

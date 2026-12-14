@@ -29,6 +29,8 @@ type Organization struct {
 	AdminKeyID string
 	AdminKey   string
 	Admin      *Caller // holds AdminKey
+
+	tenants []string // the tenants made by Tenant, in order
 }
 
 // ReKey matches the key of an organization's administrator as the API shows it once.
@@ -118,6 +120,7 @@ func (o *Organization) Tenant(tb testing.TB, name string) (tenantID, ownerKey st
 		o.API.tenantOrgs = map[string]*Organization{}
 	}
 	o.API.tenantOrgs[out.Tenant.ID] = o
+	o.tenants = append(o.tenants, out.Tenant.ID)
 	o.API.mu.Unlock()
 	return out.Tenant.ID, out.AdminKey.Secret
 }
