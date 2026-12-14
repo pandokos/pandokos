@@ -7067,7 +7067,6 @@ components:
         - issuer_legacy
         - issuer_not_convertible
         - issuer_in_use
-        - not_implemented
     Problem:
       type: object
       description: RFC 9457 problem details with the members code, request_id and errors.

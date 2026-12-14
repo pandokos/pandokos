@@ -756,8 +756,6 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, _ *adminapi.Operat
 		code = adminapi.ProblemCodeUpgradePending
 	case errors.Is(err, errIssuerInUse):
 		code = adminapi.ProblemCodeIssuerInUse
-	case errors.Is(err, ErrNotImplemented):
-		code = adminapi.ProblemCodeNotImplemented
 	case errors.Is(err, store.ErrNotInOrganization):
 		code = adminapi.ProblemCodeNotFound
 	case errors.Is(err, store.ErrSupportActionGone):

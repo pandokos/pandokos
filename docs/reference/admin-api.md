@@ -89,7 +89,6 @@ Errors are RFC 9457 problems (`application/problem+json`) with a fixed sentence 
 | `issuer_legacy` | 409 | `createPlatformSubjectMapping` on a platform issuer that still lists tenants: it belongs to the model of v0.4 |
 | `issuer_not_convertible` | 409 | `convertPlatformIssuer` on an issuer that cannot become an organization's; the problem carries the field `reason`: `several_organizations`, `identity_in_several_tenants`, `has_platform_mappings`, `tenant_without_organization` or `tenant_closing` |
 | `issuer_in_use` | 409 | `deleteOrganizationIssuer` while a tenant holds limit rules on identities of the issuer: delete the rules first. Nothing is deleted |
-| `not_implemented` | 501 | in the document's list of codes; since sprint 13.2 no operation answers it |
 | `idempotency_key_reused` | 422 | the `Idempotency-Key` was used with another request |
 | `idempotency_in_progress` | 409 | the first request with the key is still running (`Retry-After`) |
 | `idempotency_response_lost` | 409 | the first request succeeded and its response was not kept |

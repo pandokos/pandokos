@@ -98,6 +98,8 @@ func TestKeycloakOrganizationIssuer(t *testing.T) {
 
 // T-1530 is authentik and Hydra with an organization issuer and a tenant account, and no scope mapping that carries a
 // tenant claim: the realm of the provider is not configured for pandokos beyond the audience.
+// It also carries T-607: Authentik, which v0.1 tested on a platform issuer with a tenant claim, now behind an
+// organization issuer.
 func TestAuthentikAndHydraOrganizationIssuer(t *testing.T) {
 	g := start(t, nil, nil)
 	org, tn := g.organization("hydra-identity")

@@ -66,7 +66,6 @@ var problems = map[adminapi.ProblemCode]problemSpec{
 	adminapi.ProblemCodeIssuerLegacy:          {409, "Issuer legacy", "The issuer belongs to the model of v0.4, which no longer allows this change."},
 	adminapi.ProblemCodeIssuerNotConvertible:  {409, "Issuer not convertible", "The issuer cannot become the issuer of an organization."},
 	adminapi.ProblemCodeIssuerInUse:           {409, "Issuer in use", "Tenants hold limit rules on identities of this issuer."},
-	adminapi.ProblemCodeNotImplemented:        {501, "Not implemented", "The operation is not implemented yet."},
 }
 
 // The errors of the handlers and of the hooks; the Error hook turns each into a problem.
@@ -88,8 +87,6 @@ var (
 	errUpgradePending = errors.New("admin: the upgrade to organizations is not complete")
 	// errIssuerInUse is the deletion of an organization issuer whose identities tenant limit rules name.
 	errIssuerInUse = errors.New("admin: tenants hold limit rules on identities of the issuer")
-	// ErrNotImplemented is the answer of an operation of the document whose handler is not written yet (sprint 13.2, parts C4 to P1).
-	ErrNotImplemented = errors.New("admin: not implemented")
 
 	// The errors of sprint 4.3.
 	errEscalation      = errors.New("admin: escalation refused")

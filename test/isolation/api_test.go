@@ -414,7 +414,6 @@ var platformAndSelf = map[string]string{
 	"updatePlatformIssuer":       "platform",
 	"deletePlatformIssuer":       "platform",
 	"listPlatformIssuerTenants":  "platform",
-	"putPlatformIssuerTenant":    "platform",
 	"deletePlatformIssuerTenant": "platform",
 
 	// Sprint 5.2: the five platform operations of the platform limits.
