@@ -2,15 +2,19 @@ package store_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/store/queries"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/test/dbtest"
 )
 
@@ -537,5 +541,102 @@ func TestOrganizationSuspensionCascade(t *testing.T) {
 		if got := state(id); got != want {
 			t.Errorf("tenant %v is %s after the reactivation, want %s", id, got, want)
 		}
+	}
+}
+
+// TestOrganizationTenantCreateConcurrent is T-1411 under load: creations at once by one organization with room
+// for two succeed twice and are refused organization_max_tenants otherwise, and none of them deadlocks (the
+// function takes the lock of the organization row once, for update, before it counts).
+func TestOrganizationTenantCreateConcurrent(t *testing.T) {
+	t.Parallel()
+	e := newOrgEnv(t)
+	org := e.d.NewOrganizationNamed(t, "conc-org", 2)
+	const n = 8
+	errs := make([]error, n)
+	var wg sync.WaitGroup
+	for i := range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			errs[i] = e.inOrg(e.admin, org, func(c context.Context, _ store.Tx, q *queries.Queries) error {
+				_, err := q.CreateOrganizationTenant(c, queries.CreateOrganizationTenantParams{Name: fmt.Sprintf("conc-%d", i), TimeZone: "UTC"})
+				return err
+			})
+		}()
+	}
+	wg.Wait()
+	ok := 0
+	for i, err := range errs {
+		if err == nil {
+			ok++
+			continue
+		}
+		var pg *pgconn.PgError
+		if !errors.As(err, &pg) || pg.ConstraintName != "organization_max_tenants" {
+			t.Errorf("creation %d: %v, want organization_max_tenants", i, err)
+		}
+	}
+	if ok != 2 {
+		t.Errorf("%d creations succeeded, want 2", ok)
+	}
+}
+
+// TestOrganizationCancelPlatformDeletion: an organization cancels the deletion it requested, never one that the
+// platform requested.
+func TestOrganizationCancelPlatformDeletion(t *testing.T) {
+	t.Parallel()
+	e := newOrgEnv(t)
+	org := dbtest.NewOrganization(t, e.d)
+	own, platform := e.createTenant(org, "cancel-own"), e.createTenant(org, "cancel-platform")
+	if err := e.inOrg(e.admin, org, func(c context.Context, _ store.Tx, q *queries.Queries) error {
+		_, err := q.RequestOrganizationTenantDeletion(c, queries.RequestOrganizationTenantDeletionParams{
+			Tenant: own.String(), Reason: "r", ByType: "service_account", ByID: "i", ByName: "n", RequestID: "q", Grace: store.Interval(24 * time.Hour)})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.inPlatform(e.admin, func(c context.Context, _ store.Tx, q *queries.Queries) error {
+		if _, err := q.SetTenantState(c, queries.SetTenantStateParams{ID: platform.String(), State: "suspended"}); err != nil {
+			return err
+		}
+		_, err := q.InsertTenantDeletion(c, queries.InsertTenantDeletionParams{TenantID: platform.String(), Reason: "r",
+			RequestedByType: "platform", RequestedByID: "p", RequestedByName: "p", RequestID: "q", Grace: store.Interval(24 * time.Hour)})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	cancel := func(id tenant.ID) (bool, error) {
+		var done bool
+		err := e.inOrg(e.admin, org, func(c context.Context, _ store.Tx, q *queries.Queries) error {
+			var err error
+			done, err = q.CancelOrganizationTenantDeletion(c, id.String())
+			return err
+		})
+		return done, err
+	}
+	_, err := cancel(platform)
+	wantDBError(t, "the cancel of the platform's deletion", err, statePrerequisite, "tenant_suspended_by_platform")
+	if n := e.d.Count(t, "SELECT count(*)::int FROM pandokos.tenant_deletion WHERE tenant_id = '"+platform.String()+"'"); n != 1 {
+		t.Errorf("the platform's request was removed: %d rows", n)
+	}
+	if done, err := cancel(own); err != nil || !done {
+		t.Errorf("the cancel of its own request: %v, %v", done, err)
+	}
+}
+
+// TestBindOrganizationTenantOnce: the tenant of a transaction in the organization scope is bound once.
+func TestBindOrganizationTenantOnce(t *testing.T) {
+	t.Parallel()
+	e := newOrgEnv(t)
+	org := dbtest.NewOrganization(t, e.d)
+	a, b := e.d.SeedOrganizationTenant(t, org, "bind-a"), e.d.SeedOrganizationTenant(t, org, "bind-b")
+	err := e.inOrg(e.admin, org, func(c context.Context, tx store.Tx, _ *queries.Queries) error {
+		if err := store.BindOrganizationTenant(c, tx, a); err != nil {
+			return fmt.Errorf("the first bind: %w", err)
+		}
+		return store.BindOrganizationTenant(c, tx, b)
+	})
+	if !errors.Is(err, store.ErrTenantAlreadyBound) {
+		t.Errorf("a second bind: %v, want ErrTenantAlreadyBound", err)
 	}
 }

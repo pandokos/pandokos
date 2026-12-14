@@ -806,6 +806,12 @@ BEGIN
 END
 $$;
 
+-- The trigger of migration 0016 fired on a change of kek_version only; the hold applies to a change of
+-- wrapped_key as well. Same name, table, timing and function: a binary built for schema 20 changes both
+-- columns together and is judged as before.
+CREATE OR REPLACE TRIGGER tenant_data_key_kek_guard BEFORE INSERT OR UPDATE OF kek_version, wrapped_key ON pandokos.tenant_data_key
+    FOR EACH ROW EXECUTE FUNCTION pandokos.tenant_data_key_kek_guard();
+
 -- In platform scope: how many data keys of the tenants of an organization each of its key versions wraps;
 -- version 0 counts the data keys still wrapped by the installation's key. Numbers only.
 CREATE FUNCTION pandokos.organization_kek_usage(p_organization uuid)
@@ -896,7 +902,7 @@ BEGIN
     IF NOT pandokos.platform_scope() THEN
         RAISE EXCEPTION 'organization_adopt_tenants needs the platform scope' USING ERRCODE = 'insufficient_privilege';
     END IF;
-    PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('pandokos.organization_adopt_tenants'));
+    PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('pandokos.organization_adopt_tenants', 0));
     PERFORM pg_catalog.set_config('pandokos.erasure', 'on', true);
     FOR r IN SELECT t.id, t.name, t.display_name, t.active_currency FROM pandokos.tenant t
               WHERE t.state <> 'deleted'
@@ -971,8 +977,10 @@ DECLARE
     v_count    bigint;
     v_tenant   uuid;
 BEGIN
+    -- The row of the organization is locked for update first, before the check can lock it for share: two
+    -- creations at once queue here instead of each holding a share lock and waiting for the other.
+    SELECT o.max_tenants INTO v_max FROM pandokos.organization o WHERE o.id = pandokos.current_organization_id() FOR UPDATE;
     v_org := pandokos.organization_tenant_check(NULL);
-    SELECT o.max_tenants INTO v_max FROM pandokos.organization o WHERE o.id = v_org FOR UPDATE;
     PERFORM pg_catalog.set_config('pandokos.erasure', 'on', true);
     SELECT pg_catalog.count(*) INTO v_count FROM pandokos.organization_tenant l
       JOIN pandokos.tenant t ON t.id = l.tenant_id
@@ -1104,7 +1112,8 @@ END
 $$;
 
 -- Cancels the deletion of a tenant of the organization that has not started; the tenant stays suspended.
--- Answers whether there was a request; a deletion that started is not cancelled.
+-- Answers whether there was a request; a deletion that started is not cancelled, and neither is one that the
+-- platform requested (tenant_suspended_by_platform).
 CREATE FUNCTION pandokos.organization_tenant_cancel_deletion(p_tenant uuid) RETURNS boolean
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path = pg_catalog, pg_temp
@@ -1112,12 +1121,17 @@ AS $$
 DECLARE
     v_settings text[] := pandokos.definer_settings_off();
     v_state    text;
+    v_by       text;
 BEGIN
     PERFORM pandokos.organization_tenant_check(p_tenant);
-    SELECT d.state INTO v_state FROM pandokos.tenant_deletion d WHERE d.tenant_id = p_tenant FOR UPDATE;
+    SELECT d.state, d.requested_by_type INTO v_state, v_by FROM pandokos.tenant_deletion d WHERE d.tenant_id = p_tenant FOR UPDATE;
     IF NOT FOUND THEN
         PERFORM pandokos.definer_settings_restore(v_settings);
         RETURN false;
+    END IF;
+    IF v_by = 'platform' THEN
+        RAISE EXCEPTION 'the deletion of the tenant was requested by the platform' USING ERRCODE = 'object_not_in_prerequisite_state',
+            CONSTRAINT = 'tenant_suspended_by_platform';
     END IF;
     IF v_state <> 'scheduled' THEN
         RAISE EXCEPTION 'the deletion of the tenant has started' USING ERRCODE = 'object_not_in_prerequisite_state',

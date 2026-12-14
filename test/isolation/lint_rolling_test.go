@@ -21,6 +21,7 @@ CREATE VIEW pandokos.widget_names AS SELECT label FROM pandokos.widget;
 CREATE TYPE pandokos.widget_kind AS ENUM ('a', 'b');
 CREATE FUNCTION pandokos.widget_count(p integer) RETURNS integer LANGUAGE sql AS $$ SELECT 1 $$;
 CREATE POLICY widget_isolation ON pandokos.widget USING (true);
+CREATE TRIGGER widget_guard BEFORE INSERT OR UPDATE OF label ON pandokos.widget FOR EACH ROW EXECUTE FUNCTION pandokos.widget_guard();
 `}
 
 // TestLintRollingMigration is T-1260: rule L-24. Each forbidden class is found in a migration that declares
@@ -30,24 +31,27 @@ func TestLintRollingMigration(t *testing.T) {
 	t.Parallel()
 	const version = 19
 	forbidden := map[string]string{
-		"drop table":                        `DROP TABLE pandokos.widget;`,
-		"drop column":                       `ALTER TABLE pandokos.widget DROP COLUMN label;`,
-		"drop function":                     `DROP FUNCTION pandokos.widget_count(integer);`,
-		"drop view":                         `DROP VIEW pandokos.widget_names;`,
-		"drop policy":                       `DROP POLICY widget_isolation ON pandokos.widget;`,
-		"drop type":                         `DROP TYPE pandokos.widget_kind;`,
-		"drop constraint":                   `ALTER TABLE pandokos.widget DROP CONSTRAINT widget_pkey;`,
-		"drop index":                        `DROP INDEX pandokos.widget_label_idx;`,
-		"rename table":                      `ALTER TABLE pandokos.widget RENAME TO gadget;`,
-		"rename column":                     `ALTER TABLE pandokos.widget RENAME COLUMN label TO title;`,
-		"alter column type":                 `ALTER TABLE pandokos.widget ALTER COLUMN size TYPE bigint;`,
-		"set not null":                      `ALTER TABLE pandokos.widget ALTER COLUMN label SET NOT NULL;`,
-		"drop default":                      `ALTER TABLE pandokos.widget ALTER COLUMN size DROP DEFAULT;`,
-		"add column not null":               `ALTER TABLE pandokos.widget ADD COLUMN weight integer NOT NULL;`,
-		"new check":                         `ALTER TABLE pandokos.widget ADD CONSTRAINT widget_size_check CHECK (size > 0);`,
-		"new unique":                        `ALTER TABLE pandokos.widget ADD CONSTRAINT widget_label_key UNIQUE (label);`,
-		"new foreign key":                   `ALTER TABLE pandokos.widget ADD CONSTRAINT widget_fk FOREIGN KEY (tenant_id) REFERENCES pandokos.tenant (id);`,
-		"new trigger":                       `CREATE TRIGGER widget_t BEFORE INSERT ON pandokos.widget FOR EACH ROW EXECUTE FUNCTION pandokos.widget_trigger();`,
+		"drop table":          `DROP TABLE pandokos.widget;`,
+		"drop column":         `ALTER TABLE pandokos.widget DROP COLUMN label;`,
+		"drop function":       `DROP FUNCTION pandokos.widget_count(integer);`,
+		"drop view":           `DROP VIEW pandokos.widget_names;`,
+		"drop policy":         `DROP POLICY widget_isolation ON pandokos.widget;`,
+		"drop type":           `DROP TYPE pandokos.widget_kind;`,
+		"drop constraint":     `ALTER TABLE pandokos.widget DROP CONSTRAINT widget_pkey;`,
+		"drop index":          `DROP INDEX pandokos.widget_label_idx;`,
+		"rename table":        `ALTER TABLE pandokos.widget RENAME TO gadget;`,
+		"rename column":       `ALTER TABLE pandokos.widget RENAME COLUMN label TO title;`,
+		"alter column type":   `ALTER TABLE pandokos.widget ALTER COLUMN size TYPE bigint;`,
+		"set not null":        `ALTER TABLE pandokos.widget ALTER COLUMN label SET NOT NULL;`,
+		"drop default":        `ALTER TABLE pandokos.widget ALTER COLUMN size DROP DEFAULT;`,
+		"add column not null": `ALTER TABLE pandokos.widget ADD COLUMN weight integer NOT NULL;`,
+		"new check":           `ALTER TABLE pandokos.widget ADD CONSTRAINT widget_size_check CHECK (size > 0);`,
+		"new unique":          `ALTER TABLE pandokos.widget ADD CONSTRAINT widget_label_key UNIQUE (label);`,
+		"new foreign key":     `ALTER TABLE pandokos.widget ADD CONSTRAINT widget_fk FOREIGN KEY (tenant_id) REFERENCES pandokos.tenant (id);`,
+		"new trigger":         `CREATE TRIGGER widget_t BEFORE INSERT ON pandokos.widget FOR EACH ROW EXECUTE FUNCTION pandokos.widget_trigger();`,
+		"replace a trigger with another function":  `CREATE OR REPLACE TRIGGER widget_guard BEFORE INSERT OR UPDATE OF label ON pandokos.widget FOR EACH ROW EXECUTE FUNCTION pandokos.widget_other();`,
+		"replace a trigger with another timing":    `CREATE OR REPLACE TRIGGER widget_guard AFTER INSERT OR UPDATE OF label ON pandokos.widget FOR EACH ROW EXECUTE FUNCTION pandokos.widget_guard();`,
+		"replace a trigger that no migration made": `CREATE OR REPLACE TRIGGER widget_new BEFORE INSERT ON pandokos.widget FOR EACH ROW EXECUTE FUNCTION pandokos.widget_guard();`,
 		"revoke":                            `REVOKE SELECT ON pandokos.widget FROM pandokos_gateway;`,
 		"replace a function, new signature": `CREATE OR REPLACE FUNCTION pandokos.widget_count(p integer, q integer) RETURNS integer LANGUAGE sql AS $$ SELECT 2 $$;`,
 		"delete rows":                       `DELETE FROM pandokos.widget WHERE size = 0;`,
@@ -61,6 +65,7 @@ func TestLintRollingMigration(t *testing.T) {
 			ALTER TABLE pandokos.gizmo ENABLE ROW LEVEL SECURITY;
 			CREATE POLICY gizmo_isolation ON pandokos.gizmo USING (true);
 			CREATE TRIGGER gizmo_t BEFORE INSERT ON pandokos.gizmo FOR EACH STATEMENT EXECUTE FUNCTION pandokos.widget_trigger();`,
+		"replace a trigger, same function, more columns": `CREATE OR REPLACE TRIGGER widget_guard BEFORE INSERT OR UPDATE OF label, size ON pandokos.widget FOR EACH ROW EXECUTE FUNCTION pandokos.widget_guard();`,
 		"a new index":                           `CREATE INDEX widget_size_idx ON pandokos.widget (size);`,
 		"a grant":                               `GRANT SELECT ON pandokos.widget TO pandokos_admin;`,
 		"a new function":                        `CREATE FUNCTION pandokos.gadget_count() RETURNS integer LANGUAGE sql AS $$ SELECT 1 $$;`,

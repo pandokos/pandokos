@@ -665,3 +665,34 @@ func TestUpgradeComplete(t *testing.T) {
 		}
 	}
 }
+
+// TestOrganizationDataKeyHoldOnUpdate: the hold of a retiring organization key version applies to a change of
+// wrapped_key alone, not only to one of kek_version.
+func TestOrganizationDataKeyHoldOnUpdate(t *testing.T) {
+	t.Parallel()
+	e := newOrgEnv(t)
+	org := dbtest.NewOrganization(t, e.d)
+	a := e.d.SeedOrganizationTenant(t, org, "hold-a")
+	label := activeKEK(t, e.d.Super(t))
+	e.d.SeedOrganizationKEK(t, org) // 1
+	if err := e.insertDataKey(a, 1, label, orgFormKey(t, 1)); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.inPlatform(e.worker, func(c context.Context, _ store.Tx, q *queries.Queries) error {
+		_, err := q.SetOrganizationKEKState(c, queries.SetOrganizationKEKStateParams{OrganizationID: org.String(), Version: 1, State: "retiring"})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	e.d.SeedOrganizationKEK(t, org) // 2, active
+	update := func(wrapped []byte) error {
+		return e.worker.WithTenant(ctx(t), a, func(c context.Context, tx store.Tx) error {
+			_, err := tx.Exec(c, `UPDATE pandokos.tenant_data_key SET wrapped_key = $1 WHERE version = 1`, wrapped)
+			return err
+		})
+	}
+	wantDBError(t, "wrapped_key alone, under a retiring version", update(orgFormKey(t, 1)), stateRestrict, "tenant_data_key_organization_kek_active")
+	if err := update(orgFormKey(t, 2)); err != nil {
+		t.Errorf("wrapped_key alone, under the active version: %v", err)
+	}
+}

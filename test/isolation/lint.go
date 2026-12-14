@@ -925,8 +925,9 @@ const (
 // lintOrganization is L-25 and L-26 of sprint 13.1. L-25: every table of Spec.Organization has forced row-level
 // security and a policy organization_isolation whose USING names the organization scope and the organization of
 // the transaction; the one that lists NoPolicy has no policy that names either; a table with a column
-// organization_id that no list of the harness names is a finding. L-26: no policy of a tenant-scoped table names
-// the organization scope or the organization of the transaction: an organization reaches a tenant's rows only
+// organization_id that no list of the harness names is a finding. L-26: no policy of a tenant-scoped table or of a
+// table of Spec.Global (but for those that give an OrganizationPolicy reason) names the organization scope or
+// the organization of the transaction: an organization reaches a tenant's rows only
 // through the definer functions and the tenant of its transaction (ORG-06).
 func lintOrganization(ctx context.Context, conn *pgx.Conn, spec Spec, rels []relation, scoped func(string) bool, add func(rule, object, format string, args ...any)) error {
 	namesOrganization := func(p policyRow) bool {
@@ -969,6 +970,11 @@ func lintOrganization(ctx context.Context, conn *pgx.Conn, spec Spec, rels []rel
 			if !strings.Contains(using, organizationScopeCall) || !strings.Contains(using, organizationIDCheck) {
 				add("L-25", o.Table, "organization_isolation USING is %q", using)
 			}
+			// A policy without WITH CHECK applies its USING to new rows; one that has it must say the same.
+			if check := collapse(p.withChek); check != "" &&
+				(!strings.Contains(check, organizationScopeCall) || !strings.Contains(check, organizationIDCheck)) {
+				add("L-25", o.Table, "organization_isolation WITH CHECK is %q", check)
+			}
 		}
 		if !found {
 			add("L-25", o.Table, "no policy named organization_isolation")
@@ -995,7 +1001,14 @@ func lintOrganization(ctx context.Context, conn *pgx.Conn, spec Spec, rels []rel
 		}
 	}
 	for _, r := range rels {
-		if r.kind != "r" && r.kind != "p" || !scoped(r.name) {
+		if r.kind != "r" && r.kind != "p" {
+			continue
+		}
+		if g, isGlobal := spec.Global[r.name]; isGlobal {
+			if g.OrganizationPolicy != "" {
+				continue
+			}
+		} else if !scoped(r.name) {
 			continue
 		}
 		pols, err := readPolicies(ctx, conn, r.name)
@@ -1004,7 +1017,7 @@ func lintOrganization(ctx context.Context, conn *pgx.Conn, spec Spec, rels []rel
 		}
 		for _, p := range pols {
 			if namesOrganization(p) {
-				add("L-26", r.name, "the policy %s of a tenant-scoped table names the organization scope", p.name)
+				add("L-26", r.name, "the policy %s of a tenant-scoped or global table names the organization scope", p.name)
 			}
 		}
 	}
@@ -1016,7 +1029,8 @@ func lintOrganization(ctx context.Context, conn *pgx.Conn, spec Spec, rels []rel
 // that the upgrade does not roll and has no findings. With a lower K, the statements that an older binary may
 // not survive are findings: a DROP of what an earlier migration created, a RENAME, an ALTER COLUMN TYPE, SET NOT
 // NULL or DROP DEFAULT, an ADD COLUMN NOT NULL without DEFAULT, a new CHECK, UNIQUE, FOREIGN KEY or trigger on an
-// existing table, a REVOKE, a CREATE OR REPLACE FUNCTION with another signature, and a DELETE, UPDATE or
+// existing table (CREATE OR REPLACE TRIGGER of a trigger that exists, with the same table, timing, level and
+// function, is not new: replacesTrigger), a REVOKE, a CREATE OR REPLACE FUNCTION with another signature, and a DELETE, UPDATE or
 // TRUNCATE of the rows of an existing table. earlier is the SQL of the migrations before this one, in order. It
 // reads text, not a database.
 func LintRollingMigration(version, compatibleFrom int, sql string, earlier []string) []Finding {
@@ -1097,6 +1111,9 @@ func rollingProblem(st string, created map[string]bool, earlier []string) string
 		if created[normName(reTrigger.FindStringSubmatch(st)[1])] {
 			return ""
 		}
+		if replacesTrigger(st, earlier) {
+			return ""
+		}
 		return "it adds a trigger to an existing table"
 	case strings.HasPrefix(up, "CREATE OR REPLACE FUNCTION"):
 		m := reFunction.FindStringSubmatch(st)
@@ -1140,6 +1157,33 @@ func rollingProblem(st string, created map[string]bool, earlier []string) string
 		}
 	}
 	return ""
+}
+
+// reTriggerParts reads the name, the timing, the table, the level and the function of a CREATE [OR REPLACE]
+// TRIGGER statement.
+var reTriggerParts = regexp.MustCompile(`(?is)^CREATE\s+(OR\s+REPLACE\s+)?TRIGGER\s+(\S+)\s+(BEFORE|AFTER|INSTEAD\s+OF)\s+.*?\sON\s+(\S+)\s+FOR\s+EACH\s+(ROW|STATEMENT)\s+EXECUTE\s+(?:FUNCTION|PROCEDURE)\s+(\S+?)\s*\(`)
+
+// replacesTrigger is the one change of a trigger that a rolling migration may make (L-24 as amended by sprint
+// 13.1): CREATE OR REPLACE TRIGGER of a trigger that an earlier migration created, on the same table, with the
+// same timing, level and function. Only the events and the columns it watches change; the check the function
+// makes is the one a binary built for the earlier schema already meets.
+func replacesTrigger(st string, earlier []string) bool {
+	m := reTriggerParts.FindStringSubmatch(st)
+	if m == nil || m[1] == "" {
+		return false
+	}
+	key := func(m []string) string {
+		return strings.ToLower(normName(m[2]) + "|" + strings.Join(strings.Fields(m[3]), " ") + "|" + normName(m[4]) + "|" + m[5] + "|" + normName(m[6]))
+	}
+	want := key(m)
+	for _, e := range earlier {
+		for _, es := range splitStatements(stripComments(e)) {
+			if em := reTriggerParts.FindStringSubmatch(strings.Join(strings.Fields(es), " ")); em != nil && key(em) == want {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 var (

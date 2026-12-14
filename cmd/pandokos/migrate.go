@@ -112,6 +112,10 @@ func runMigrate(ctx context.Context, args []string, stdout, stderr io.Writer, en
 	}
 	fmt.Fprintf(stdout, "schema is at version %d\n", res.Version)
 	// A schema created from nothing has no binary of the previous release to wait for: the upgrade is complete.
+	// This run created it when it applied every migration there is, that is, when the number it applied equals
+	// the version it reached. A first run that failed part way leaves a schema that this test no longer takes
+	// for a fresh one: the next run applies the rest only, so the operator completes the upgrade with
+	// `pandokos upgrade complete`.
 	if res.Version > 0 && len(res.Applied) == res.Version {
 		if _, err := store.RecordUpgradeComplete(sigCtx, opts, res.Version, "migrate"); err != nil {
 			fmt.Fprintf(stderr, "error: %v\n", err)

@@ -50,6 +50,8 @@ var (
 	ErrNoOrganizationScope = errors.New("store: this role has no organization scope")
 	// ErrNotInOrganization is a tenant that does not belong to the organization of the transaction.
 	ErrNotInOrganization = errors.New("store: the tenant does not belong to the organization")
+	// ErrTenantAlreadyBound is a second BindOrganizationTenant in one transaction.
+	ErrTenantAlreadyBound = errors.New("store: the transaction already has a tenant")
 	// ErrNoRows is what a :one query returns when there is no row.
 	ErrNoRows = pgx.ErrNoRows
 )
@@ -140,7 +142,8 @@ func (db *DB) checkPinnedOrganization(ctx context.Context, org organization.ID) 
 // BindOrganizationTenant sets the tenant of t, a transaction in the organization scope, after the database
 // confirmed that the tenant belongs to the organization of the transaction. Otherwise it is
 // ErrNotInOrganization and the transaction is unchanged; a transaction that is not in the organization scope
-// is ErrNoOrganization. The binding lasts until the transaction ends.
+// is ErrNoOrganization; a transaction that has a tenant already is ErrTenantAlreadyBound. The binding lasts
+// until the transaction ends.
 func BindOrganizationTenant(ctx context.Context, t Tx, id tenant.ID) error {
 	if id.IsZero() {
 		return ErrNoTenant
@@ -148,12 +151,16 @@ func BindOrganizationTenant(ctx context.Context, t Tx, id tenant.ID) error {
 	if err := t.pinCheck(id); err != nil {
 		return err
 	}
-	var scope string
-	if err := t.QueryRow(ctx, "SELECT COALESCE(pg_catalog.current_setting($1, true), '')", settingScope).Scan(&scope); err != nil {
+	var scope, bound string
+	if err := t.QueryRow(ctx, "SELECT COALESCE(pg_catalog.current_setting($1, true), ''), COALESCE(pg_catalog.current_setting($2, true), '')",
+		settingScope, settingTenant).Scan(&scope, &bound); err != nil {
 		return fmt.Errorf("store: read the transaction context: %w", err)
 	}
 	if scope != scopeOrganization {
 		return ErrNoOrganization
+	}
+	if bound != "" {
+		return ErrTenantAlreadyBound
 	}
 	var owns bool
 	if err := t.QueryRow(ctx, "SELECT pandokos.organization_owns_tenant($1::uuid)", id.String()).Scan(&owns); err != nil {

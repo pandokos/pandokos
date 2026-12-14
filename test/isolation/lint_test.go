@@ -63,14 +63,14 @@ func TestDefaultSpecMatchesDesign(t *testing.T) {
 			"platform_role_assignment":    {Reason: "platform roles of users; platform scope only", Restricted: true},
 			"signin_throttle":             {Reason: "failed sign-ins per username and source; platform scope only", Restricted: true},
 			"oidc_login":                  {Reason: "sign-in transactions of the identity provider; platform scope only", Restricted: true},
-			"idempotency_key":             {Reason: "idempotency keys of create operations; a tenant's session sees its own, the platform scope those of the platform; protected by its own policies", Restricted: true},
+			"idempotency_key":             {Reason: "idempotency keys of create operations; a tenant's session sees its own, an organization's session those of its organization (rows without a tenant that name it), the platform scope all rows without a tenant, the platform's and the organizations'; protected by its own policies", Restricted: true, OrganizationPolicy: "the rows of an organization's create operations"},
 			"support_action":              {Reason: "Support actions of the platform inside tenants; protected by its own policies", Restricted: true},
 			"tenant_deletion":             {Reason: "the request and the progress of the deletion of a tenant; platform scope only; written by the erasure function", Restricted: true},
 			"event_destination_directory": {Reason: "which tenants have destinations, for the claim of the relay; identifiers only; no runtime role has any privilege on it"},
 			"platform_outbox_stream":      {Reason: "the sequence of the platform's event log; written by the functions that append events; no runtime role has any privilege on it"},
 			"platform_outbox_event":       {Reason: "the platform's events (tenant deletion, key versions); read by the admin role in platform scope, never changed and not removed; protected by its own policies", Restricted: true},
 			"tenant_closed":               {Reason: "the tenants that take no new row; a session reads its own tenant's row, the platform scope all; written by the erasure function", Restricted: true},
-			"organization":                {Reason: "organizations; the platform scope reads and writes them (the state through functions only), the organization scope reads its own row; protected by its own policies", Restricted: true},
+			"organization":                {Reason: "organizations; the platform scope reads and writes them (the state through functions only), the organization scope reads its own row; protected by its own policies", Restricted: true, OrganizationPolicy: "the organization scope reads the row of its own organization"},
 			"upgrade_completed":           {Reason: "the schema versions the operator declared complete; read by every runtime role, written by upgrade_complete only"},
 			"membership_directory":        {Reason: "which tenants a user is a member of, for the lookup function; no runtime role has any privilege on it"},
 		},
@@ -729,6 +729,22 @@ END $$`, rule: "L-22"},
 			spec: func(s *Spec) {
 				s.Organization = append(s.Organization, OrganizationTable{Table: "zz", Insert: "SELECT 1"})
 			}},
+		{name: "organization-policy-with-a-weak-check", ddl: orgTable + orgOK + `CREATE POLICY organization_isolation ON pandokos.zz
+    USING ((SELECT pandokos.organization_scope()) AND organization_id = (SELECT pandokos.current_organization_id()))
+    WITH CHECK ((SELECT pandokos.organization_scope()));`, rule: "L-25",
+			spec: func(s *Spec) {
+				s.Organization = append(s.Organization, OrganizationTable{Table: "zz", Insert: "SELECT 1"})
+			}},
+		{name: "organization-policy-with-a-check-of-another-scope", ddl: orgTable + orgOK + `CREATE POLICY organization_isolation ON pandokos.zz
+    USING ((SELECT pandokos.organization_scope()) AND organization_id = (SELECT pandokos.current_organization_id()))
+    WITH CHECK (true);`, rule: "L-25",
+			spec: func(s *Spec) {
+				s.Organization = append(s.Organization, OrganizationTable{Table: "zz", Insert: "SELECT 1"})
+			}},
+		{name: "global-table-policy-names-the-organization-scope", ddl: `CREATE POLICY zz_org ON pandokos.tenant_closed FOR SELECT
+    USING ((SELECT pandokos.organization_scope()))`, rule: "L-26"},
+		{name: "global-table-policy-names-the-organization-of-the-transaction", ddl: `CREATE POLICY zz_org ON pandokos.tenant_deletion FOR SELECT
+    USING (tenant_id = (SELECT pandokos.current_organization_id()))`, rule: "L-26"},
 		{name: "organization-column-in-no-list", ddl: orgTable + orgOK + orgPolicy, rule: "L-25"},
 		{name: "organization-key-policy-without-the-organization", ddl: `DROP POLICY organization_isolation ON pandokos.organization_key;
 CREATE POLICY organization_isolation ON pandokos.organization_key FOR ALL TO pandokos_admin

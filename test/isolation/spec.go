@@ -46,6 +46,9 @@ type OrganizationTable struct {
 type GlobalTable struct {
 	Reason     string
 	Restricted bool // true: must have forced row-level security and at least one policy
+	// OrganizationPolicy, when not empty, is the reason why a policy of this table names the organization scope
+	// or the organization of the transaction; without it L-26 finds such a policy.
+	OrganizationPolicy string
 }
 
 // Fixture says how the negative tests create and change a row of a tenant-scoped table.
@@ -84,14 +87,14 @@ func DefaultSpec() Spec {
 			"platform_role_assignment":    {Reason: "platform roles of users; platform scope only", Restricted: true},
 			"signin_throttle":             {Reason: "failed sign-ins per username and source; platform scope only", Restricted: true},
 			"oidc_login":                  {Reason: "sign-in transactions of the identity provider; platform scope only", Restricted: true},
-			"idempotency_key":             {Reason: "idempotency keys of create operations; a tenant's session sees its own, the platform scope those of the platform; protected by its own policies", Restricted: true},
+			"idempotency_key":             {Reason: "idempotency keys of create operations; a tenant's session sees its own, an organization's session those of its organization (rows without a tenant that name it), the platform scope all rows without a tenant, the platform's and the organizations'; protected by its own policies", Restricted: true, OrganizationPolicy: "the rows of an organization's create operations"},
 			"support_action":              {Reason: "Support actions of the platform inside tenants; protected by its own policies", Restricted: true},
 			"tenant_deletion":             {Reason: "the request and the progress of the deletion of a tenant; platform scope only; written by the erasure function", Restricted: true},
 			"event_destination_directory": {Reason: "which tenants have destinations, for the claim of the relay; identifiers only; no runtime role has any privilege on it"},
 			"platform_outbox_stream":      {Reason: "the sequence of the platform's event log; written by the functions that append events; no runtime role has any privilege on it"},
 			"platform_outbox_event":       {Reason: "the platform's events (tenant deletion, key versions); read by the admin role in platform scope, never changed and not removed; protected by its own policies", Restricted: true},
 			"tenant_closed":               {Reason: "the tenants that take no new row; a session reads its own tenant's row, the platform scope all; written by the erasure function", Restricted: true},
-			"organization":                {Reason: "organizations; the platform scope reads and writes them (the state through functions only), the organization scope reads its own row; protected by its own policies", Restricted: true},
+			"organization":                {Reason: "organizations; the platform scope reads and writes them (the state through functions only), the organization scope reads its own row; protected by its own policies", Restricted: true, OrganizationPolicy: "the organization scope reads the row of its own organization"},
 			"upgrade_completed":           {Reason: "the schema versions the operator declared complete; read by every runtime role, written by upgrade_complete only"},
 			"membership_directory":        {Reason: "which tenants a user is a member of, for the lookup function; no runtime role has any privilege on it"},
 		},

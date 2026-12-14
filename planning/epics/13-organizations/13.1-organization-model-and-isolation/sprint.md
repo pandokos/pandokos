@@ -311,18 +311,23 @@ Rules:
 
 **Tenant, by its organization.** Create (counted against `max_tenants`: tenants not `deleted`), rename,
 suspend, reactivate, request and cancel deletion (the existing staged deletion with grace, `requested_by_type
-= 'service_account'`). The organization must be `active`.
+= 'service_account'`). The organization must be `active`. It cancels the deletion it requested only: the
+deletion that the platform requested (`requested_by_type = 'platform'`) is refused with
+`tenant_suspended_by_platform` (`suspended_by_platform` in the API), and stays.
 
 **Who suspended.** `organization_tenant.organization_suspended_at` is set to `tenant.state_changed_at` when
-the organization (or the cascade of its own suspension) suspends a tenant. A suspension is the
-organization's exactly while the two timestamps are equal. Any later change of state by anyone else,
+the organization suspends a tenant. The cascade of the suspension of the organization by the platform does
+not set it: it is a suspension of the platform's, the tenants it suspends are restored by the reactivation of
+the organization (same `state_changed_at` as the organization's) and by nothing else, and the organization
+cannot reactivate them one by one. A suspension is the organization's exactly while the two timestamps are
+equal. Any later change of state by anyone else,
 including a v0.4 instance that knows nothing of the column, moves `state_changed_at` and makes the
 suspension the platform's. `organization_tenant_set_state` reactivates only a suspension of the
 organization, else `tenant_suspended_by_platform`. The platform's `suspendTenant` on an already suspended
 tenant takes the suspension over (clears the column). The platform reactivates anything.
 
-**Organization, by the platform.** `suspended`: every active tenant is suspended as by the organization
-(so `reactivate` restores exactly those: same timestamp as the organization's `state_changed_at`, no
+**Organization, by the platform.** `suspended`: every active tenant is suspended, as a suspension of the platform
+(`organization_suspended_at` stays unset; `reactivate` restores exactly those: same timestamp as the organization's `state_changed_at`, no
 deletion requested); organization principals read but change nothing. `deleting`: accepted only when every
 tenant is `deleting` or `deleted` (else `organization_has_tenants`); the worker calls `organization_erase`
 until every tenant is `deleted`, then destroys every key version, deletes the organization's keys, writes
