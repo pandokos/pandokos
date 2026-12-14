@@ -74,20 +74,6 @@ price_lists:
           - category: output
             threshold: 0
             rate: "11.00"
-token_issuers:
-  - name: corp-idp
-    description: The company's identity provider
-    issuer: https://idp.example.test
-    audience: pandokos-acme
-    jwks_uri: ""
-    algorithms:
-      - ES256
-      - RS256
-    subject_claim: sub
-    required_claims:
-      azp: pandokos
-      env: prod
-    enabled: true
 subject_mappings:
   - issuer:
       scope: platform

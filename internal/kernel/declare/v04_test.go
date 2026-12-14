@@ -33,27 +33,37 @@ func fixture(t *testing.T, name, got string) {
 	}
 }
 
-// movedSection is the one documented difference from v0.4 in these files (sprint 13.1, D-22): the section
-// tenants moved from the platform document to the organization document, so the platform export has no
-// `tenants:` member (the top-level one, not that of an issuer) and a platform plan has no line on a tenant.
-// The fixtures are not rewritten; the lines are left out of what they are compared with.
+// movedSection is what differs from v0.4 in these files, all of it documented: the section tenants moved from the
+// platform document to the organization document (sprint 13.1, D-22), so the platform export has no `tenants:`
+// member (the top-level one) and a platform plan has no line on a tenant; and identity by level (sprint 13.2) moved
+// the token issuers to the organization document and removed the tenants a platform issuer lists, so the tenant export
+// has no `token_issuers:` member, the platform export no `tenants:` member of an issuer, and a plan has no line on a
+// token issuer of a tenant or on a tenant of a platform issuer. The fixtures are not rewritten; the lines are left out
+// of what they are compared with.
 func movedSection(name string, want []byte) []byte {
-	if !strings.Contains(name, "platform") {
-		return want
-	}
 	var out []string
-	skip := false
+	drop := ""   // the member that begins the skipped lines
+	indent := "" // the indentation of that member
 	for _, l := range strings.SplitAfter(string(want), "\n") {
+		if drop != "" {
+			if strings.HasPrefix(l, indent+" ") || (indent == "" && strings.HasPrefix(l, " ")) {
+				continue
+			}
+			drop = ""
+		}
 		switch {
-		case name == "platform.yaml" && l == "tenants:\n":
-			skip = true
+		case name == "platform.yaml" && (l == "tenants:\n" || l == "    tenants:\n"):
+			drop, indent = l, l[:len(l)-len(strings.TrimLeft(l, " "))]
 			continue
-		case skip && strings.HasPrefix(l, " "):
+		case name == "tenant.yaml" && l == "token_issuers:\n":
+			drop, indent = l, ""
 			continue
-		case strings.HasPrefix(name, "plan-") && (strings.HasPrefix(l, "update tenant ") || strings.HasPrefix(l, "conflict tenant ")):
+		case strings.HasPrefix(name, "plan-") && strings.Contains(name, "platform") && (strings.HasPrefix(l, "update tenant ") || strings.HasPrefix(l, "conflict tenant ")):
+			continue
+		case strings.HasPrefix(name, "plan-") && (strings.Contains(l, " token_issuer ") && strings.HasPrefix(l, "create ") ||
+			strings.HasPrefix(l, "update token_issuer ") || strings.HasPrefix(l, "not in document token_issuer ") || strings.Contains(l, "platform_issuer_tenant ")):
 			continue
 		}
-		skip = false
 		out = append(out, l)
 	}
 	return []byte(strings.Join(out, ""))
@@ -77,7 +87,8 @@ func planLines(t *testing.T, f *fakeAPI, target declare.Target, doc *tdoc) strin
 func emptyTenantState() map[string]any {
 	st := tenantStateFull()
 	base := "/v1/tenants/" + tidAcme
-	for _, p := range []string{"/roles", "/service-accounts", "/limits", "/prices", "/token-issuers", "/platform-issuers", "/subject-mappings", "/event-destinations", "/credentials", "/members", "/virtual-keys", "/usage-records"} {
+	// The token issuers stay: they are the organization's, and a tenant's mappings name them (sprint 13.2).
+	for _, p := range []string{"/roles", "/service-accounts", "/limits", "/prices", "/platform-issuers", "/subject-mappings", "/event-destinations", "/credentials", "/members", "/virtual-keys", "/usage-records"} {
 		delete(st, base+p)
 	}
 	st[base+"/metadata-keys"] = map[string]any{"restricted": false, "keys": []string{}}
@@ -129,7 +140,6 @@ func TestDeclareOfV04(t *testing.T) {
 		differing.PlatformLimits[0].Limit = 6000000
 		differing.PlatformLimits = append(differing.PlatformLimits, gwdeclare.Limit{Tenant: "globex", Metric: "requests_per_minute", Limit: 120, Enforce: true})
 		differing.PlatformIssuers[0].Description = "Another description"
-		differing.PlatformIssuers[0].Tenants = differing.PlatformIssuers[0].Tenants[:1]
 		fixture(t, "plan-differing-platform.txt", planLines(t, newFake(t, platformStateFull()), platform, differing))
 
 		conflicting := wantPlatformFull()
@@ -156,7 +166,6 @@ func TestDeclareOfV04(t *testing.T) {
 		differing.Limits = append(differing.Limits, gwdeclare.Limit{Subject: "service_account: new-sa", Metric: "requests_per_day", Limit: 10})
 		differing.PriceLists[0].Versions = append(differing.PriceLists[0].Versions, gwdeclare.PriceVersion{Provider: "openai", Model: "gpt-4o", ValidFrom: "2099-01-01T00:00:00Z",
 			Rates: []gwdeclare.Rate{{Category: "input", Threshold: 0, Rate: "3.00"}, {Category: "output", Threshold: 0, Rate: "12.00"}}})
-		differing.TokenIssuers[0].Audience = "pandokos-acme-2"
 		differing.SubjectMappings = differing.SubjectMappings[:1]
 		differing.EventDestinations[0].Enabled = ptr(true)
 		differing.EventDestinations = append(differing.EventDestinations, declare.EventDestination{Name: "new-sink", URL: "https://new.example.test/events", EventTypes: ptr([]string{}), Enabled: ptr(true)})

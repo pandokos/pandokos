@@ -16,7 +16,8 @@ import (
 )
 
 // TestIssuerBindingFlags is T-1353: the four flags (--client-ca-file, --no-client-ca,
-// --require-certificate-binding, --no-require-certificate-binding) on "token-issuer" and "platform-issuer",
+// --require-certificate-binding, --no-require-certificate-binding) on "organization-issuer" (sprint 13.2: it was
+// "token-issuer") and "platform-issuer",
 // "create" and "update", against a running instance. The exclusive pairs are exit 2; several files make one
 // bundle; "get" prints three members in JSON and, in text, one line per authority with its subject, SHA-256 and
 // end of validity; the tenant's view shows the flag. "certificate-scope" and "certificate-mapping" are unknown
@@ -63,13 +64,20 @@ func TestIssuerBindingFlags(t *testing.T) {
 		return m
 	}
 
+	// The token issuers are the organization's since sprint 13.2: "token-issuer create" is gone, and the registration of
+	// a tenant's issuer is made by the administrator of an organization, here one made for the test.
+	orgKey := filepath.Join(dir, "organization.key")
+	if code, _, errs := run(plat, "organization", "create", "--max-tenants", "1", "--administrator-key-out", orgKey, "cli-binding-org"); code != 0 {
+		t.Fatalf("organization create: exit %d %s", code, errs)
+	}
+
 	for _, k := range []struct {
 		name, key string
 		cmd       string
 		scope     []string
 		extra     []string
 	}{
-		{"token-issuer", tadm, "token-issuer", []string{"--tenant", tn.ID}, nil},
+		{"organization-issuer", orgKey, "organization-issuer", []string{"--organization", "cli-binding-org"}, nil},
 		{"platform-issuer", plat, "platform-issuer", nil, []string{"--tenant-claim", "org"}},
 	} {
 		t.Run(k.name, func(t *testing.T) {

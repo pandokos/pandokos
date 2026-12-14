@@ -166,12 +166,13 @@ func TestExportDocument(t *testing.T) {
 	}
 }
 
-// TestExportIssuersAndMappings is T-1120: deterministic output; platform issuers with their tenants
-// by name, the claim value absent when it is the tenant's ID; token issuers; mappings by the scope
-// and name of their issuer and the name of their service account; rules on a mapping exported in the
-// mapping form, with no comment line left out.
+// TestExportIssuersAndMappings is T-1120, as sprint 13.2 changes it: deterministic output; platform issuers (that no
+// longer list tenants: the tenants and claim values of sprint 12.3 are gone from the export); the token issuers,
+// service accounts and mappings of an organization and of the platform; mappings of a tenant by the scope and name of
+// their issuer and the name of their service account; rules on a mapping exported in the mapping form, with no comment
+// line left out.
 func TestExportIssuersAndMappings(t *testing.T) {
-	t.Run("platform issuers with their tenants by name", func(t *testing.T) {
+	t.Run("platform issuers, with no tenants listed", func(t *testing.T) {
 		f := newFake(t, platformStateFull())
 		doc, err := exportT(ctx(t), f.client(), declare.Target{Platform: true})
 		if err != nil {
@@ -182,28 +183,53 @@ func TestExportIssuersAndMappings(t *testing.T) {
 			t.Errorf("the platform issuers:\n%+v\nwant:\n%+v", doc.PlatformIssuers, want.PlatformIssuers)
 		}
 		text := string(marshal(t, doc))
-		for _, banned := range []string{tidAcme, tidGlobex, issuerPlatformID} {
+		for _, banned := range []string{tidAcme, tidGlobex, issuerPlatformID, "tenants:", "claim_value"} {
 			if strings.Contains(text, banned) {
-				t.Errorf("the document holds the identifier %s:\n%s", banned, text)
+				t.Errorf("the document holds %s:\n%s", banned, text)
 			}
-		}
-		if strings.Count(text, "claim_value:") != 1 || !strings.Contains(text, "claim_value: globex-co") {
-			t.Errorf("claim_value is exported only for the tenant whose value is not its ID:\n%s", text)
 		}
 		if n := len(f.writeCalls()); n != 0 {
 			t.Errorf("an export made %d write calls", n)
 		}
 	})
 
-	t.Run("token issuers and mappings of a tenant", func(t *testing.T) {
+	t.Run("the identity of an organization and of the platform", func(t *testing.T) {
+		o, err := exportT(ctx(t), newFake(t, organizationStateFull()).client(), declare.Target{Organization: orgA})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := wantOrganizationFull(); !reflect.DeepEqual(o, want) {
+			t.Errorf("the organization document:\n%s\nwant:\n%s", marshal(t, o), marshal(t, want))
+		}
+		pl, err := exportT(ctx(t), newFake(t, platformIdentityState()).client(), declare.Target{Platform: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := []declare.ServiceAccount{{Name: "ops", Description: "Operations", Roles: []string{"platform-auditor"}}}; !reflect.DeepEqual(pl.ServiceAccounts, want) {
+			t.Errorf("the platform service accounts: %+v, want %+v", pl.ServiceAccounts, want)
+		}
+		if want := []declare.SubjectMapping{{Issuer: declare.MappingIssuer{Name: "shared-idp"}, Subject: "ops-subject", ServiceAccount: "ops"}}; !reflect.DeepEqual(pl.SubjectMappings, want) {
+			t.Errorf("the platform mappings: %+v, want %+v", pl.SubjectMappings, want)
+		}
+		for _, doc := range []*tdoc{o, pl} {
+			text := string(marshal(t, doc))
+			for _, banned := range []string{orgIssuerID, orgAccountID, orgMappingID, platAccountID, platMappingID, legacyIssuerID, issuerPlatformID, "scope:"} {
+				if strings.Contains(text, banned) {
+					t.Errorf("the document holds %s:\n%s", banned, text)
+				}
+			}
+		}
+	})
+
+	t.Run("mappings of a tenant, and no token issuers", func(t *testing.T) {
 		f := newFake(t, tenantStateFull())
 		doc, err := exportT(ctx(t), f.client(), declare.Target{Tenant: tidAcme})
 		if err != nil {
 			t.Fatal(err)
 		}
 		want := wantTenantFull()
-		if !reflect.DeepEqual(doc.TokenIssuers, want.TokenIssuers) {
-			t.Errorf("the token issuers:\n%+v\nwant:\n%+v", doc.TokenIssuers, want.TokenIssuers)
+		if len(doc.TokenIssuers) != 0 {
+			t.Errorf("the token issuers of the organization are in a tenant's export: %+v", doc.TokenIssuers)
 		}
 		if !reflect.DeepEqual(doc.SubjectMappings, want.SubjectMappings) {
 			t.Errorf("the mappings:\n%+v\nwant:\n%+v", doc.SubjectMappings, want.SubjectMappings)

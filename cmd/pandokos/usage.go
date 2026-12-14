@@ -19,16 +19,17 @@ Commands:
                                    Remove the lock of a local account, then exit
   upgrade status [--config FILE]   Show where the upgrade to organizations stands: the schema, the completed
                                    upgrade, the tenants without an organization, the data keys not yet under
-                                   an organization key
+                                   an organization key, and what is mirrored or stays of the identities of v0.4
   upgrade complete [--config FILE] Declare that no binary of the previous release runs any more; from then on
-                                   data keys are wrapped by organization keys (there is no way back)
+                                   data keys are wrapped by organization keys (there is no way back); convert
+                                   the identities and list what stays
   whoami                           Show the identity of the key in use
   tenant list|create|get|update|suspend|reactivate
   tenant delete TENANT --reason R --confirm-name NAME
   tenant deletion get|cancel|list|audit-head|audit-export|verify
   kek-version list
   kek list|rotate --organization ORG
-  organization list|get|create|update|suspend|reactivate|delete|administrator-key
+  organization list|get|create|update|suspend|reactivate|delete|administrator
   service-account list|create|get|update|disable|enable
   key list|create|get|revoke
   platform-key list|create|get|revoke
@@ -49,9 +50,17 @@ Commands:
   metadata-keys get|set|clear
   audit list|head|export|verify
   platform-audit list|head|export|verify
-  token-issuer list|create|get|update|delete|platform
+  token-issuer list|get|platform
   subject-mapping list|create|get|delete
-  platform-issuer list|create|get|update|delete|tenants|add-tenant|remove-tenant
+  platform-issuer list|create|get|update|delete|tenants|remove-tenant|convert|legacy
+  platform-service-account list|create|get|update|disable|enable
+  platform-subject-mapping list|create|get|delete
+  organization-service-account list|create|get|update|disable|enable
+  organization-issuer list|create|get|update|delete
+  organization-subject-mapping list|create|get|delete
+  organization-user list|create|get|update|disable|enable|unlock|reset-password|revoke-sessions|set-membership|remove-membership
+  organization-support list|open|get|close
+  organization-credential list|get|disable|revoke
   limit list|create|get|update|delete|platform|events|usage
   platform-limit list|create|get|update|delete
   platform-user list|create|get|update|disable|enable|reset-password|unlock|revoke-sessions

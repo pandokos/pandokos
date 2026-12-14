@@ -14,7 +14,9 @@ func TestIdentityCommands(t *testing.T) {
 		have[strings.Join(c.words, " ")] = true
 	}
 	var want []string
+	groups := map[string]bool{}
 	add := func(group string, verbs ...string) {
+		groups[group] = group != "organization"
 		for _, v := range verbs {
 			want = append(want, group+" "+v)
 		}
@@ -40,7 +42,8 @@ func TestIdentityCommands(t *testing.T) {
 		}
 	}
 	for _, c := range commands {
-		if len(c.words) != 2 {
+		// The older groups keep the words they have (whoami, tenant deletion get, organization key list).
+		if groups[c.words[0]] && len(c.words) != 2 {
 			t.Errorf("the command %q has %d words, want two", strings.Join(c.words, " "), len(c.words))
 		}
 	}

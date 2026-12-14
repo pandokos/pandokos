@@ -189,6 +189,7 @@ var organizationCommands = []command{
 
 	{[]string{"organization", "administrator"}, "createOrganizationAdministrator", func(a *app, args []string) error {
 		fs := a.flags("organization administrator")
+		name := fs.String("name", "", "name of the service account (default admin)")
 		description := fs.String("description", "", "description of the key")
 		expires := fs.String("expires-at", "", "expiry of the key (RFC 3339)")
 		keyFile := fs.String("key-out", "", "write the key to this new file")
@@ -207,7 +208,7 @@ var organizationCommands = []command{
 		if err != nil {
 			return err
 		}
-		res, err := a.client.CreateOrganizationAdministrator(a.ctx, adminapi.CreateOrganizationAdministratorInput{Organization: pos[0], Body: adminapi.OrganizationAdministrator{Description: *description, ExpiresAt: exp}})
+		res, err := a.client.CreateOrganizationAdministrator(a.ctx, adminapi.CreateOrganizationAdministratorInput{Organization: pos[0], Body: adminapi.OrganizationAdministrator{Name: *name, Description: *description, ExpiresAt: exp}})
 		if err != nil {
 			out.abandon()
 			return err
@@ -477,4 +478,5 @@ var alsoServes = map[string]string{
 	"getTenantDeletion":     "getOrganizationTenantDeletion",
 	"cancelTenantDeletion":  "cancelOrganizationTenantDeletion",
 	"getOrganization":       "getOwnOrganization",
+	"getOrganizationUser":   "getOrganizationUserMembership",
 }

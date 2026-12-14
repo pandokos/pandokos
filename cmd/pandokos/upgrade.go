@@ -151,12 +151,12 @@ func runUpgrade(ctx context.Context, args []string, stdout, stderr io.Writer, en
 	fmt.Fprintf(stdout, "data keys in the installation form: %d\n", installation)
 	var platform, identities, federated int
 	for _, r := range legacy {
-		switch r.Kind {
-		case "platform_issuer":
+		switch {
+		case r.Kind == "platform_issuer":
 			platform++
-		case "identity":
+		case r.Kind == "identity" && r.Reason == "several_tenants":
 			identities++
-		case "federated_users":
+		case r.Kind == "federated_users":
 			federated = int(r.Tenants)
 		}
 	}

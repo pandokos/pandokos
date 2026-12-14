@@ -56,9 +56,11 @@ func indent(pem string) string {
 	return "      " + strings.ReplaceAll(strings.TrimRight(pem, "\n"), "\n", "\n      ") + "\n"
 }
 
-func tenantDoc(t *testing.T, body string) *tdoc {
+// organizationDoc is a document of an organization with one token issuer: since sprint 13.2 the token issuer is an
+// organization's, and a tenant document refuses it.
+func organizationDoc(t *testing.T, body string) *tdoc {
 	t.Helper()
-	d, err := parseT([]byte("pandokos: v1\nkind: tenant\ntoken_issuers:\n  - name: corp-idp\n    issuer: https://idp.example.test\n    audience: pandokos-acme\n" + body))
+	d, err := parseT([]byte("pandokos: v1\nkind: organization\ntoken_issuers:\n  - name: corp-idp\n    issuer: https://idp.example.test\n    audience: pandokos-acme\n" + body))
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
@@ -75,7 +77,7 @@ func platformDoc(t *testing.T, body string) *tdoc {
 }
 
 // TestIssuerBindingMembers is T-1354: both members of the registrations are read and written by a document, in
-// both kinds of document: exported with the flag and the bundle; planned and applied as one PATCH carrying the
+// both kinds of document (the token issuer's is an organization document since sprint 13.2): exported with the flag and the bundle; planned and applied as one PATCH carrying the
 // member that differs and nothing else; an exported document plans nothing; a bundle in another spelling plans
 // nothing (the plan compares canonical forms); omitted means not managed; an empty value empties; a change of the
 // bundle is one update; the flag without an authority is invalid; certificate_scopes and certificate_mappings
@@ -83,7 +85,7 @@ func platformDoc(t *testing.T, body string) *tdoc {
 func TestIssuerBindingMembers(t *testing.T) {
 	cas := bundleOf(t, 3)
 	one, two := cas[0], cas[0]+cas[1]
-	platform, tenant := declare.Target{Platform: true}, declare.Target{Tenant: tidAcme}
+	platform, org := declare.Target{Platform: true}, declare.Target{Organization: orgA}
 
 	kinds := []struct {
 		name     string
@@ -95,8 +97,8 @@ func TestIssuerBindingMembers(t *testing.T) {
 		state    func() map[string]any
 		doc      func(*testing.T, string) *tdoc
 	}{
-		{"token issuer", tenant, "/v1/tenants/" + tidAcme + "/token-issuers", issuerTenantID, "token_issuer",
-			"/v1/tenants/" + tidAcme + "/token-issuers/" + issuerTenantID, tenantStateFull, tenantDoc},
+		{"token issuer", org, "/v1/organizations/" + orgA + "/token-issuers", orgIssuerID, "token_issuer",
+			"/v1/organizations/" + orgA + "/token-issuers/" + orgIssuerID, organizationStateFull, organizationDoc},
 		{"platform issuer", platform, "/v1/platform-issuers", issuerPlatformID, "platform_issuer",
 			"/v1/platform-issuers/" + issuerPlatformID, platformStateFull, platformDoc},
 	}
@@ -212,7 +214,7 @@ func TestIssuerBindingMembers(t *testing.T) {
 				}
 				found := false
 				for _, w := range f.writeCalls() {
-					if w.Method == "POST" && strings.HasSuffix(w.Path, strings.TrimPrefix(k.path, "/v1/tenants/"+tidAcme)) {
+					if w.Method == "POST" && strings.HasSuffix(w.Path, k.path) {
 						found = true
 						keys := bodyKeys(t, w)
 						if !strings.Contains(strings.Join(keys, ","), "require_certificate_binding") || !strings.Contains(strings.Join(keys, ","), "client_certificate_authorities") {
@@ -261,7 +263,7 @@ func marshalHeader(target declare.Target) []byte {
 	if target.Platform {
 		return []byte("pandokos: v1\nkind: platform\nplatform_issuers:\n  - name: shared-idp\n    issuer: https://shared.example.test\n    audience: pandokos\n    tenant_claim: org\n")
 	}
-	return []byte("pandokos: v1\nkind: tenant\ntoken_issuers:\n  - name: corp-idp\n    issuer: https://idp.example.test\n    audience: pandokos-acme\n")
+	return []byte("pandokos: v1\nkind: organization\ntoken_issuers:\n  - name: corp-idp\n    issuer: https://idp.example.test\n    audience: pandokos-acme\n")
 }
 
 // changesOf is the actions of a plan without the lines for what the state holds and the small document leaves

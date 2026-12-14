@@ -130,6 +130,9 @@ func (a *app) dispatch(args []string) error {
 		}
 	}
 	if matched == nil {
+		if hint := removedHint(args); hint != "" {
+			return usagef("%s", hint)
+		}
 		if args[0] == "whoami" {
 			return usagef("whoami takes no sub-command")
 		}
