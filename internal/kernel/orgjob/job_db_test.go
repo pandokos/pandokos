@@ -1,7 +1,4 @@
-//go:build sprint131c3
-
-// The test of the job of the worker for organizations (T-1464) needs the package of part C3 of sprint 13.1, which
-// deletes the build constraint above and adapts the names it chooses.
+// The test of the job of the worker for organizations (T-1464).
 package orgjob_test
 
 import (
@@ -20,7 +17,7 @@ import (
 // do each once.
 func TestJob(t *testing.T) {
 	d := dbtest.NewMigrated(t)
-	admin := d.Open(t, store.RoleAdmin)
+	admin := d.Open(t, store.RoleWorker) // the functions of retention and erasure are granted to the worker role
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 

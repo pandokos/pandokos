@@ -28,6 +28,7 @@ packages:
     - internal/kernel/module
     - internal/kernel/oidc
     - internal/kernel/organization
+    - internal/kernel/orgjob
     - internal/kernel/outbox
     - internal/kernel/outbox/schema
     - internal/kernel/password

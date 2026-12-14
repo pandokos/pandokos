@@ -2,11 +2,14 @@ package main
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/admin"
 	"github.com/pandokos/pandokos/internal/kernel/authn"
+	"github.com/pandokos/pandokos/internal/kernel/orgjob"
 	"github.com/pandokos/pandokos/internal/kernel/outbox"
+	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
 	"github.com/pandokos/pandokos/internal/telemetry"
 )
@@ -74,6 +77,13 @@ func (p *process) setupAdmin() error {
 // startAdmin starts the jobs of the administration role.
 func (p *process) startAdmin(ctx context.Context) {
 	a := p.adm
+	// A tenant that v0.4 created while the upgrade rolled has no organization: this gives it one now, the worker
+	// again within a minute. A failure is for the worker to retry.
+	actx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	if _, err := orgjob.AdoptTenants(actx, p.adminDB); err != nil {
+		p.logger.Warn("tenant adoption failed", "error_class", adoptionErrorClass(err))
+	}
+	cancel()
 	warnNoAdministrator(ctx, p.logger, p.cfg, p.adminDB)
 	p.run(jobAdmin, "Purge of sessions", func(ctx context.Context) { a.people.runPurge(ctx, p.logger) })
 	p.run(jobAdmin, "Bootstrap-key warning", func(ctx context.Context) { warnBootstrap(ctx, p.logger, p.adminDB) })
@@ -88,3 +98,17 @@ var webhookDomain = func() vault.Domain {
 	}
 	return d
 }()
+
+// adoptionErrorClass is the class of a failed adoption for the log line: never the text of the error.
+func adoptionErrorClass(err error) string {
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return "timeout"
+	case store.IsUnavailable(err):
+		return "unavailable"
+	case store.SQLState(err) != "":
+		return "database"
+	default:
+		return "other"
+	}
+}

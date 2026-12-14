@@ -127,6 +127,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `stack` | string | The stack of a recovered panic. |
 | `status` | integer | The HTTP status written; 0 when none was. |
 | `step` | string | The step of a tenant deletion, as a closed word, or `unknown` after a restart. |
+| `steps` | integer | Steps of a job that failed since the last line. |
 | `store` | string | Where the limit counters live: `memory` or `valkey`. |
 | `stream` | boolean | Whether the request asked for a stream. |
 | `support` | boolean | True when the request ran under a support action. |
@@ -707,6 +708,20 @@ Level: error
 Fields: `request_id`, `data_key_version`, `kek_version`, `cause`
 
 A stored provider credential could not be decrypted for a request, so the request failed; `cause` and the versions say whether the key provider or the key is at fault. With `cause` `kek_provider_unavailable` the key service did not answer in time or is being refused for a few seconds: the caller got `503` with `Retry-After: 5` and nothing was forwarded; see [the key service](failure-behaviour.md#2a-the-key-service). Check the vault.
+
+### `organization job failing`
+
+Level: warn
+Fields: `error_class`, `steps`, `failures`
+
+A step of the worker's job for organizations failed: the adoption of tenants that have no organization, the retention of the audit log of an organization, or the completion of the deletion of an organization. Written at most once a minute with the number of steps that failed since the last line; the next pass tries again. Check the database and the logs of the worker.
+
+### `tenant adoption failed`
+
+Level: warn
+Fields: `error_class`
+
+The administration process could not link the tenants that have no organization to one when it started. The worker's job for organizations does the same on its next pass; the line only says that the start did not.
 
 ### `key rewrap failing`
 

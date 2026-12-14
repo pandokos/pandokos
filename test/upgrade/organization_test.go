@@ -1,13 +1,33 @@
-//go:build upgrade && sprint131c3
+//go:build upgrade
 
-// The tests of the upgrade to organizations (T-1404, T-1465, T-1466) need the worker job, the commands and the
-// v0.5 world of parts C3 to C5 of sprint 13.1, which delete the build constraint above and adapt the steps
-// of the world to the commands they add.
+// The tests of the upgrade to organizations (T-1404, T-1465, T-1466).
 package upgrade
 
 import (
 	"testing"
+	"time"
+
+	"github.com/pandokos/pandokos/test/instance"
+	"github.com/pandokos/pandokos/test/testutil"
 )
+
+// completeUpgrade runs `pandokos upgrade complete` of the new binary on the database of the world.
+func completeUpgrade(t *testing.T, w *world) {
+	t.Helper()
+	if code, out, errs := instance.Build(t).Run(t, w.env, "upgrade", "complete"); code != 0 {
+		t.Fatalf("upgrade complete: exit %d\n%s%s", code, out, errs)
+	}
+}
+
+// installationForm is the number of data keys that are not in the organization form.
+func installationForm(t *testing.T, w *world) int {
+	t.Helper()
+	var n int
+	if err := w.db.Super(t).QueryRow(testCtx(), `SELECT count(*)::int FROM pandokos.tenant_data_key WHERE get_byte(wrapped_key, 0) <> 3`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
 
 // organizations is the number of rows of pandokos.organization and of tenants without an organization link.
 func organizations(t *testing.T, w *world) (organizations, unlinked int) {
@@ -83,10 +103,11 @@ func TestMixedFleetOnSchema21(t *testing.T) {
 		}
 	}
 	old.Stop(t)
-	w.cli(w.admin, "upgrade", "complete")
+	completeUpgrade(t, w)
 	proc.Stop(t)
 	proc = p.Start(t)
 	proc.Ready(t)
+	testutil.Eventually(t, 2*time.Minute, "every data key in the organization form", func() bool { return installationForm(t, w) == 0 })
 	for name := range w.tenants {
 		if status := w.call(t, proc, name); status != 200 {
 			t.Errorf("tenant %s: secret does not open after completion (%d)", name, status)
