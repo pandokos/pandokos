@@ -12,6 +12,7 @@ import (
 	"github.com/pandokos/pandokos/internal/buildinfo"
 	"github.com/pandokos/pandokos/internal/config"
 	"github.com/pandokos/pandokos/internal/kernel/egress"
+	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
 )
@@ -147,6 +148,10 @@ func Rewrap(ctx context.Context, o RewrapOptions) (*RewrapReport, error) {
 	}
 	defer closeFrom()
 
+	archive, err := readOrganizationKEKs(o.BundleDir, m)
+	if err != nil {
+		return nil, err
+	}
 	keys := map[int32]bundleKey{}
 	newLines := make([][]byte, 0, len(lines))
 	for _, line := range lines {
@@ -154,7 +159,7 @@ func Rewrap(ctx context.Context, o RewrapOptions) (*RewrapReport, error) {
 		if err != nil {
 			return nil, err
 		}
-		version, wrapped, _, err := vault.RewrapDataKey(ctx, from, to, webhookDomain, id, k.version, k.kekVersion, k.wrapped)
+		version, wrapped, _, err := vault.RewrapDataKey(ctx, from, archive, to, webhookDomain, id, k.version, k.kekVersion, k.wrapped)
 		if err != nil {
 			return nil, fmt.Errorf("a data key of the bundle cannot be re-wrapped: %w", err)
 		}
@@ -194,6 +199,58 @@ func Rewrap(ctx context.Context, o RewrapOptions) (*RewrapReport, error) {
 	}
 	rep.Changed, rep.ManifestSHA256 = true, newSum
 	return rep, nil
+}
+
+// readOrganizationKEKs reads the keys of the tenant's organization that the bundle carries (none for a manifest of
+// version 1), wrapped by the source's installation key, which the --from configuration holds. A retired version
+// has no key and is left out: no data key is wrapped by it.
+func readOrganizationKEKs(dir string, m *Manifest) ([]vault.ArchivedOrganizationKey, error) {
+	if _, ok := m.file(organizationKEKTable); !ok {
+		return nil, nil
+	}
+	text, err := readTable(dir, organizationKEKTable)
+	if err != nil {
+		return nil, err
+	}
+	lines, err := rows(text)
+	if err != nil {
+		return nil, err
+	}
+	var out []vault.ArchivedOrganizationKey
+	for _, line := range lines {
+		f := splitRow(line)
+		if len(f) < len(columnsOrganizationKEK) {
+			return nil, errors.New("a row of organization_kek.copy has too few fields")
+		}
+		var vals [5][]byte
+		for i := range vals {
+			v, null, err := decodeField(f[i])
+			if err != nil {
+				return nil, errors.New("a row of organization_kek.copy is not valid")
+			}
+			if null {
+				v = nil
+			}
+			vals[i] = v
+		}
+		org, err := organization.ParseID(string(vals[0]))
+		if err != nil {
+			return nil, errors.New("organization_kek.copy holds a row with no organization")
+		}
+		version, err := strconv.ParseInt(string(vals[1]), 10, 32)
+		if err != nil {
+			return nil, errors.New("organization_kek.copy holds a row with no version")
+		}
+		if vals[4] == nil { // retired
+			continue
+		}
+		wrapped, err := byteaOf(vals[4])
+		if err != nil {
+			return nil, errors.New("a wrapped organization key is not a bytea")
+		}
+		out = append(out, vault.ArchivedOrganizationKey{Organization: org, Version: int32(version), KEKVersion: string(vals[3]), Wrapped: wrapped})
+	}
+	return out, nil
 }
 
 // dataKeyRow is a row of tenant_data_key.copy with the fields the re-wrap reads.

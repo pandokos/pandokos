@@ -243,7 +243,6 @@ func waitLedger() { time.Sleep(500 * time.Millisecond) }
 func TestMovePoolToSilo(t *testing.T) {
 	p := NewPair(t)
 	tn := p.Pool.AddTenant("mover")
-	p.Pool.DB.Unlink(t, tn.UUID) // a tenant of an organization leaves through part C7 of sprint 13.1; this one is in the form of v0.4
 	_, received := seedHistory(t, p.Pool, tn)
 	if code, _ := chat(t, p, PoolHost, tn.Key); code != http.StatusOK {
 		t.Fatalf("before the move: status %d", code)
@@ -293,7 +292,6 @@ func TestMovePoolToSilo(t *testing.T) {
 func TestMoveBackToPool(t *testing.T) {
 	p := NewPair(t)
 	tn := p.Pool.AddTenant("mover")
-	p.Pool.DB.Unlink(t, tn.UUID) // a tenant of an organization leaves through part C7 of sprint 13.1; this one is in the form of v0.4
 	seedHistory(t, p.Pool, tn)
 	moveOut(t, p, tn, p.Pool, p.Silo, PoolHost, WithRelease(tn.Name))
 	p.StartSilo(tn.UUID, jobEnv...)
@@ -307,7 +305,6 @@ func TestMoveBackToPool(t *testing.T) {
 	inSilo := p.Silo.DB.Count(t, `SELECT count(*)::int FROM pandokos.usage_record WHERE tenant_id = $1::uuid`, tn.ID)
 	siloReport := report(t, p, PoolHost, tn)
 
-	p.Silo.DB.Unlink(t, tn.UUID) // the import adopted the tenant into an organization of the silo (D-3); it leaves through part C7
 	moveOut(t, p, tn, p.Silo, p.Pool, PoolHost, WithRelease(tn.Name))
 	resume(p.Pool, tn)
 	p.SetRoute(PoolHost, p.Pool)
@@ -331,7 +328,6 @@ func TestMoveBackToPool(t *testing.T) {
 func TestMoveCanary(t *testing.T) {
 	p := NewPair(t)
 	tn := p.Pool.AddTenant("mover")
-	p.Pool.DB.Unlink(t, tn.UUID) // a tenant of an organization leaves through part C7 of sprint 13.1; this one is in the form of v0.4
 	seedHistory(t, p.Pool, tn)
 	if code, _ := chat(t, p, PoolHost, tn.Key); code != http.StatusOK {
 		t.Fatalf("before the move: status %d", code)

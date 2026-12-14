@@ -220,24 +220,3 @@ func (d *Database) SeedDataKey(tb testing.TB, tenantID string) {
 	d.seedExec(tb, "seed data key", `INSERT INTO pandokos.tenant_data_key (tenant_id, version, kek_version, wrapped_key)
 		SELECT $1::uuid, 1, v.id, decode(repeat('cd', 61), 'hex') FROM pandokos.kek_version v WHERE v.state = 'active'`, tenantID)
 }
-
-// Unlink removes the link of the tenant to its organization, as the owner does with the triggers off: the tenant is
-// then in the form of v0.4, the one that the tenant move carries until part C7 of sprint 13.1.
-func (d *Database) Unlink(tb testing.TB, tid tenant.ID) {
-	tb.Helper()
-	ctx, cancel := ctx30()
-	defer cancel()
-	tx, err := d.Super(tb).Begin(ctx)
-	if err != nil {
-		tb.Fatal(err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	for _, sql := range []string{"SET LOCAL session_replication_role = replica", "DELETE FROM pandokos.organization_tenant WHERE tenant_id = '" + tid.String() + "'::uuid"} {
-		if _, err := tx.Exec(ctx, sql); err != nil {
-			tb.Fatalf("unlink tenant: %v", err)
-		}
-	}
-	if err := tx.Commit(ctx); err != nil {
-		tb.Fatal(err)
-	}
-}

@@ -20,7 +20,17 @@ import (
 const (
 	ManifestFormat  = "pandokos-tenant-move"
 	ManifestVersion = 1
+	// ManifestVersionOrganizations is the version of a manifest that lists the file organization_kek (sprint
+	// 13.1, section 5.11): a bundle of a tenant whose organization holds keys. A tool that reads version 1 only
+	// refuses it, as a bundle it does not know how to move.
+	ManifestVersionOrganizations = 2
 )
+
+// organizationKEKTable is the table whose rows of the tenant's organization an export adds to the bundle when
+// there are any. It is not in the inventory, which is the one of v0.4: the rows are the platform's, travel
+// verbatim (the keys wrapped by the source's installation key, useless without it), serve the re-wrap of the data
+// keys that the source wrapped in the organization form, and are not imported.
+const organizationKEKTable = "organization_kek"
 
 // LedgerRow is one row of the migration ledger a manifest carries.
 type LedgerRow struct {
@@ -140,8 +150,8 @@ func (m *Manifest) validate() error {
 	switch {
 	case m.Format != ManifestFormat:
 		return errors.New("the manifest is not a tenant-move manifest")
-	case m.Version != ManifestVersion:
-		return fmt.Errorf("the manifest has version %d, this version reads %d", m.Version, ManifestVersion)
+	case m.Version != ManifestVersion && m.Version != ManifestVersionOrganizations:
+		return fmt.Errorf("the manifest has version %d, this version reads %d and %d", m.Version, ManifestVersion, ManifestVersionOrganizations)
 	}
 	if _, err := tenant.ParseID(m.TenantID); err != nil {
 		return errors.New("the manifest names no tenant")
@@ -167,6 +177,9 @@ func (m *Manifest) validate() error {
 			return fmt.Errorf("the class %q of %s does not travel", f.Class, f.Table)
 		}
 		seen[f.Table] = true
+	}
+	if seen[organizationKEKTable] != (m.Version == ManifestVersionOrganizations) {
+		return errors.New("the manifest lists organization_kek exactly when its version is 2")
 	}
 	if m.AuditHead.Seq < 0 || m.AuditHead.AnchorSeq < 0 || m.AuditHead.Hash != "" && !reHexDigest.MatchString(m.AuditHead.Hash) {
 		return errors.New("the head of the audit chain in the manifest is not valid")
@@ -281,6 +294,7 @@ func (m *Manifest) checkInventory(parts []Part) error {
 	for _, f := range m.Files {
 		byTable[f.Table] = f
 	}
+	delete(byTable, organizationKEKTable) // validate allows it for version 2 only
 	for _, t := range Inventory(parts) {
 		if !movesTable(t) {
 			continue
