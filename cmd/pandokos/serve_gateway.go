@@ -55,6 +55,7 @@ func (p *process) setupGateway() error {
 	if cfg.Tokens.Enabled {
 		authOpts.Kinds = append(authOpts.Kinds, authn.KindToken)
 		authOpts.Tokens = p.tokens
+		authOpts.Tokens.Listener = authn.ListenerInference
 	}
 	if g.auth, err = authn.New(authOpts); err != nil {
 		return err

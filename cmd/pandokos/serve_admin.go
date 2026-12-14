@@ -33,6 +33,7 @@ func (p *process) setupAdmin() error {
 		// listener keeps no principal cache either way.
 		authOpts.Kinds = append(authOpts.Kinds, authn.KindToken)
 		authOpts.Tokens = p.tokens
+		authOpts.Tokens.Listener = authn.ListenerAdmin
 	}
 	var err error
 	if a.auth, err = authn.New(authOpts); err != nil {

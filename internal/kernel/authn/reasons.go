@@ -27,6 +27,9 @@ const (
 	ReasonAmbiguousAudience      = "ambiguous_audience"
 	ReasonTenantNotListed        = "tenant_not_listed"
 	ReasonSubjectNotMapped       = "subject_not_mapped"
+	// ReasonAccountNotForInference is a token whose identity is an account of the platform or of an organization,
+	// presented to the inference listener: those accounts act on the administration listener only.
+	ReasonAccountNotForInference = "account_not_for_inference"
 )
 
 // ReasonTenantNotPinned is the reason of a principal of a tenant a pinned cell does not serve (sprint 8.3,
@@ -68,6 +71,7 @@ var Reasons = []string{
 	ReasonAmbiguousAudience,
 	ReasonTenantNotListed,
 	ReasonSubjectNotMapped,
+	ReasonAccountNotForInference,
 	ReasonTenantNotPinned,
 	ReasonCertificateBindingRequired,
 	ReasonCertificateMissing,

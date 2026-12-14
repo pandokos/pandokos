@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto"
 	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -115,6 +116,7 @@ func newTrustedIssuer(t *testing.T, d *dbtest.Database, tid tenant.ID, srv *fake
 	if err != nil {
 		t.Fatalf("trusted issuer: %v", err)
 	}
+	d.MirrorLegacyIdentity(t)
 	return id
 }
 
@@ -150,6 +152,7 @@ func mapSubject(t *testing.T, d *dbtest.Database, tid tenant.ID, issuerID string
 	if err != nil {
 		t.Fatalf("subject mapping: %v", err)
 	}
+	d.MirrorLegacyIdentity(t)
 	return id
 }
 
@@ -172,6 +175,15 @@ func exec(t *testing.T, d *dbtest.Database, sql string, args ...any) {
 	t.Helper()
 	if _, err := d.Super(t).Exec(ctx(t), sql, args...); err != nil {
 		t.Fatalf("%s: %v", sql, err)
+	}
+	mirrorIfLegacy(t, d, sql)
+}
+
+// mirrorIfLegacy carries a change of the rows of v0.4 over to their mirrors, as the next pass of the worker does.
+func mirrorIfLegacy(t *testing.T, d *dbtest.Database, sql string) {
+	t.Helper()
+	if strings.Contains(sql, "pandokos.trusted_issuer") || strings.Contains(sql, "pandokos.subject_mapping") {
+		d.MirrorLegacyIdentity(t)
 	}
 }
 

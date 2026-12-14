@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
@@ -23,7 +24,7 @@ type Failure struct {
 	Reason   string    // malformed, kind_not_accepted, unknown_key, wrong_secret, revoked, expired, service_account_disabled, service_account_not_valid
 	KeyID    string    // when the key parsed
 	TenantID tenant.ID // when the key ID belongs to a tenant
-	// IssuerID and IssuerScope ("tenant", "platform") name the registration of a token, once one
+	// IssuerID and IssuerScope ("organization", "platform") name the registration of a token, once one
 	// was selected; Subject is the verified subject, set only for failures after the signature
 	// was verified. All are empty for a key.
 	IssuerID, IssuerScope, Subject string
@@ -79,7 +80,8 @@ type Authenticator struct {
 	pin          tenant.Pin
 	onPinRefusal func(guard string)
 
-	attempts *sync.Map // Attempt -> *atomic.Int64; a pointer, the Authenticator is copied by some callers
+	attempts     *sync.Map // Attempt -> *atomic.Int64; a pointer, the Authenticator is copied by some callers
+	legacyTokens *atomic.Int64
 }
 
 // New validates o.
@@ -92,7 +94,7 @@ func New(o Options) (*Authenticator, error) {
 	case len(o.Kinds) == 0:
 		return nil, errors.New("authn: at least one kind is required")
 	}
-	a := &Authenticator{db: o.DB, kinds: map[Kind]bool{}, now: o.Now, attempts: new(sync.Map), pin: o.Pin, onPinRefusal: o.OnPinRefusal}
+	a := &Authenticator{db: o.DB, kinds: map[Kind]bool{}, now: o.Now, attempts: new(sync.Map), legacyTokens: new(atomic.Int64), pin: o.Pin, onPinRefusal: o.OnPinRefusal}
 	if a.now == nil {
 		a.now = time.Now
 	}

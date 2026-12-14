@@ -584,9 +584,18 @@ func (s *server) recordFailure(ctx context.Context, st *reqState, f *authn.Failu
 		if f.Subject != "" {
 			e.Detail["subject"] = f.Subject
 		}
-		if f.TenantID.IsZero() {
-			// No tenant to write to: logged only, as on the gateway.
-			return errNoAuditLog
+		if f.TenantID.IsZero() && f.IssuerScope == "organization" {
+			// The identity is no tenant's: the log of the issuer's organization.
+			var recorded bool
+			err := s.db.Unscoped(ctx, func(ctx context.Context, tx store.Tx) error {
+				var err error
+				recorded, err = audit.RecordIssuerTokenFailure(ctx, tx, f.IssuerID, f.Reason, f.Subject, "admin", st.id)
+				return err
+			})
+			if err == nil && !recorded {
+				err = errNoAuditLog
+			}
+			return err
 		}
 	}
 	if strings.HasPrefix(f.KeyID, "o") {

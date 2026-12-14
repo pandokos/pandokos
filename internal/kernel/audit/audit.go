@@ -215,3 +215,13 @@ func RecordTokenAuthFailure(ctx context.Context, tx store.Tx, scope, issuerID, r
 		Scope: scope, IssuerID: issuerID, Reason: reason, Subject: subject, RequestID: requestID,
 	})
 }
+
+// RecordIssuerTokenFailure writes the refusal of a token whose identity is no tenant's to the audit log of the issuer's
+// organization, or to the platform's for an issuer of the platform, through the one function the gateway and the
+// administration roles may execute; tx needs no scope. listener is "inference" or "admin". It reports whether a row
+// was written: an issuer that no longer exists, or whose organization is deleted, has no log.
+func RecordIssuerTokenFailure(ctx context.Context, tx store.Tx, issuerID, reason, subject, listener, requestID string) (bool, error) {
+	return queries.New(tx).RecordOrganizationTokenFailure(ctx, queries.RecordOrganizationTokenFailureParams{
+		IssuerID: issuerID, Reason: reason, Subject: subject, Listener: listener, RequestID: requestID,
+	})
+}

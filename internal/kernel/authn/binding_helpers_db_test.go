@@ -99,6 +99,9 @@ func setBinding(t *testing.T, d *dbtest.Database, platform bool, id string, requ
 	if _, err := d.Super(t).Exec(ctx(t), `UPDATE pandokos.`+table+` SET require_certificate_binding = $2, client_certificate_authorities = $3 WHERE id = $1::uuid`, id, require, authorities); err != nil {
 		t.Fatalf("binding of %s %s: %v", table, id, err)
 	}
+	if !platform {
+		d.MirrorLegacyIdentity(t)
+	}
 }
 
 // boundWorld creates registrations of one kind (tenant-bound or platform-level) for one tenant, each with the

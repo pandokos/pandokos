@@ -73,6 +73,26 @@ func (d *Database) CompleteUpgrade(tb testing.TB) string {
 	return out
 }
 
+// MirrorLegacyIdentity adopts the tenants and runs one pass of the conversion in platform scope, as the worker does: the issuers of tenants
+// and the mappings that a v0.4 instance wrote become the organization's mirrors under the same identifiers, which is
+// what a v0.5 instance authenticates with before the upgrade is complete.
+func (d *Database) MirrorLegacyIdentity(tb testing.TB) {
+	tb.Helper()
+	d.AdoptTenants(tb)
+	ctx, cancel := ctx30()
+	defer cancel()
+	err := pgx.BeginFunc(ctx, d.Super(tb), func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT pg_catalog.set_config('app.scope', 'platform', true)`); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `SELECT * FROM pandokos.identity_convert()`)
+		return err
+	})
+	if err != nil {
+		tb.Fatalf("mirror the identity of v0.4: %v", err)
+	}
+}
+
 // InOrganization runs fn in an organization transaction of the role, as the product does (store.DB.WithOrganization).
 func (d *Database) InOrganization(tb testing.TB, role store.Role, org organization.ID, fn func(ctx context.Context, tx store.Tx) error) error {
 	tb.Helper()

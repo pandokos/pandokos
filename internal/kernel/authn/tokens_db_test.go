@@ -74,7 +74,7 @@ func TestTokenPrincipalTenantBound(t *testing.T) {
 			_, err := r.auth.Authenticate(ctx(t), r.token(t, "ES256", "stranger", aud))
 			fl := failed(t, "an unmapped subject", err, "subject_not_mapped")
 			d := fl.Detail()
-			if d.IssuerID != issuerID || d.IssuerScope != "tenant" || d.TenantID != f.tenant.String() || d.Subject != "stranger" || d.KeyID != "" {
+			if d.IssuerID != issuerID || d.IssuerScope != "organization" || d.TenantID != "" || d.Subject != "stranger" || d.KeyID != "" {
 				t.Errorf("detail %+v", d)
 			}
 			// Another case, another subject: nothing is matched by prefix or case.
@@ -112,7 +112,7 @@ func TestTokenPrincipalTenantBound(t *testing.T) {
 			g.exec(t, "UPDATE pandokos.trusted_issuer SET enabled = false WHERE id = $1::uuid", iss)
 			_, err := r.auth.Authenticate(ctx(t), r.token(t, "ES256", "w", "aud-registration-off"))
 			fl := failed(t, "disabled", err, "issuer_disabled")
-			if fl.IssuerID != iss || fl.TenantID != g.tenant {
+			if fl.IssuerID != iss {
 				t.Errorf("failure %+v", fl)
 			}
 			g.exec(t, "UPDATE pandokos.trusted_issuer SET enabled = true WHERE id = $1::uuid", iss)
@@ -310,7 +310,8 @@ func TestTokenPrincipalPlatform(t *testing.T) {
 
 		t.Run("a disabled registration, a tenant removed from the list", func(t *testing.T) {
 			g := newFixture(t, d, "plat-lifecycle")
-			iss := newPlatformIssuer(t, d, r.idp, "aud-lifecycle", "org", map[tenant.ID]string{g.tenant: "org-g"})
+			other := newFixture(t, d, "plat-lifecycle-other")
+			iss := newPlatformIssuer(t, d, r.idp, "aud-lifecycle", "org", map[tenant.ID]string{g.tenant: "org-g", other.tenant: "org-other"})
 			mapSubject(t, d, g.tenant, iss, true, "svc", g.sa)
 			tok := r.idp.Sign("ES256", r.idp.StandardAt(r.clk.now(), "svc", "aud-lifecycle", 10*time.Minute).With("org", "org-g"))
 			if _, err := r.auth.Authenticate(ctx(t), tok); err != nil {
@@ -576,12 +577,13 @@ func TestTokenCacheInvalidation(t *testing.T) {
 
 	t.Run("a tenant that leaves a platform-level list", func(t *testing.T) {
 		g := newFixture(t, d, "inval-platform")
-		iss := newPlatformIssuer(t, d, r.idp, "aud-platform-list", "org", map[tenant.ID]string{g.tenant: "org-g"})
+		other := newFixture(t, d, "inval-platform-other")
+		iss := newPlatformIssuer(t, d, r.idp, "aud-platform-list", "org", map[tenant.ID]string{g.tenant: "org-g", other.tenant: "org-other"})
 		mapSubject(t, d, g.tenant, iss, true, "svc", g.sa)
 		tok := r.idp.Sign("ES256", r.idp.StandardAt(r.clk.now(), "svc", "aud-platform-list", 10*time.Minute).With("org", "org-g"))
 		mustWork(t, "warm", tok)
 		got := payloadsOf(t, func() {
-			exec(t, d, "DELETE FROM pandokos.platform_issuer_tenant WHERE issuer_id = $1::uuid", iss)
+			exec(t, d, "DELETE FROM pandokos.platform_issuer_tenant WHERE issuer_id = $1::uuid AND tenant_id = $2::uuid", iss, g.tenant.String())
 		})
 		if !contains(got, "issuers") {
 			t.Errorf("the notifications of a change of a platform-level list: %v", got)
@@ -589,7 +591,7 @@ func TestTokenCacheInvalidation(t *testing.T) {
 		refusedWith(t, "the removed tenant to be refused", tok, "tenant_not_listed")
 	})
 
-	t.Run("the payload issuers drops platform-level entries only", func(t *testing.T) {
+	t.Run("the payload issuers drops the entries of tokens", func(t *testing.T) {
 		// Without a listener's help: the payloads are applied by hand, and the database changes
 		// under the cache with the listener's effect undone by flushing first.
 		w := newTokenRig(t, d, time.Minute)
@@ -628,8 +630,10 @@ func TestTokenCacheInvalidation(t *testing.T) {
 		} else {
 			_ = failed(t, "platform-level after issuers", err, "subject_not_mapped")
 		}
-		if _, err := kv.Authenticate(ctx(t), tokT); err != nil {
-			t.Errorf("the payload issuers dropped a tenant-bound entry: %v", err)
+		if _, err := kv.Authenticate(ctx(t), tokT); err == nil {
+			t.Error("the payload issuers left an entry of an organization issuer")
+		} else {
+			_ = failed(t, "organization issuer after issuers", err, "subject_not_mapped")
 		}
 		if _, err := kv.Authenticate(ctx(t), key); err != nil {
 			t.Errorf("the payload issuers dropped a virtual key entry: %v", err)

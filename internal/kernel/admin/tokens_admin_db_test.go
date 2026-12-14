@@ -72,6 +72,7 @@ func newTokenWorld(t *testing.T, tokens bool) *tokenWorld {
 			t.Fatal(err)
 		}
 	}
+	api.DB.MirrorLegacyIdentity(t)
 	w.tenantTok = w.sign("workload-1", audTenant, nil)
 	w.sharedTok = w.sign("workload-p", audShared, map[string]any{"org": "acme-org"})
 	return w
@@ -149,9 +150,10 @@ func TestTokensOnAdminListener(t *testing.T) {
 		}
 	}
 
-	// A failure writes the row of ADR 0032 with listener admin, in the tenant's log when it names a tenant.
+	// A failure writes the row of ADR 0032 with listener admin, in the log of the organization of the issuer when
+	// it names no tenant.
 	var found bool
-	for _, row := range w.d.AuditRows(t, w.tid) {
+	for _, row := range w.d.OrganizationAuditRows(t, w.tenant.OrganizationID) {
 		if row.Action == "auth.failure" && row.ResourceType == "token_issuer" && row.ResourceID == w.tenantIssuer && row.Detail["reason"] == "subject_not_mapped" {
 			found = true
 			if row.Detail["listener"] != "admin" || row.ActorType != "anonymous" {
@@ -160,7 +162,7 @@ func TestTokensOnAdminListener(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Error("no auth.failure row for the unmapped subject in the tenant's log")
+		t.Error("no auth.failure row for the unmapped subject in the organization's log")
 	}
 
 	// A token acts: it creates a resource, with no CSRF header and no Origin, and the audit row names the token.

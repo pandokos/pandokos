@@ -1,7 +1,3 @@
-//go:build sprint132c2
-
-// Part C2 removes the tag: the administration listener builds its authenticator with TokenOptions.Listener.
-
 package admin_test
 
 import (

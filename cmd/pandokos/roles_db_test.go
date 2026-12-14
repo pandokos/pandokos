@@ -324,6 +324,7 @@ func TestAdminOwnKeyCache(t *testing.T) {
 		t.Fatal(err)
 	}
 	d.SeedSubjectMapping(t, tn, issuer, false, sa, "ci")
+	d.MirrorLegacyIdentity(t)
 
 	env := append(roleEnv(t, d, nil),
 		"PANDOKOS_TOKENS_ENABLED=true", "PANDOKOS_TOKENS_ADMIN_LISTENER=true", "PANDOKOS_TOKENS_PRIVATE_HOSTS=localhost",

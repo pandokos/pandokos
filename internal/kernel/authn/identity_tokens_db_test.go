@@ -1,7 +1,3 @@
-//go:build sprint132c2
-
-// Part C2 removes the tag: these tests set TokenOptions.Listener, which that part adds.
-
 package authn_test
 
 import (
@@ -62,7 +58,7 @@ func TestTokenOnAdminListenerOfAccounts(t *testing.T) {
 		t.Errorf("an unmapped subject: %v", err)
 	}
 
-	pissuer := newPlatformIssuer(t, d, idp, "aud-platform", "", nil)
+	pissuer := newPlatformIssuer(t, d, idp, "aud-platform", "org", nil)
 	pa := d.SeedPlatformServiceAccount(t, "platform-ops", "platform-auditor")
 	exec(t, d, `INSERT INTO pandokos.platform_subject_mapping (issuer_id, subject, service_account_id) VALUES ($1::uuid, 'platform-subject', $2::uuid)`, pissuer, pa)
 	p, err = auth.Authenticate(ctx(t), tok("platform-subject", "aud-platform"))
@@ -82,9 +78,10 @@ func TestTokenOnAdminListenerOfAccounts(t *testing.T) {
 		}
 	}
 
-	// tokens.admin_listener off: the administration listener does not accept the kind.
+	// tokens.admin_listener off: the administration listener does not accept the kind, and a value of the shape of a
+	// token is no key (malformed, as it is on every listener that accepts no tokens).
 	off := adminTokenAuth(t, d, idp, clk, authn.KindPlatform, authn.KindOrganization)
-	if _, err := off.Authenticate(ctx(t), tok("ops-subject", "aud-org")); failure(t, err).Reason != authn.ReasonKindNotAccepted {
+	if _, err := off.Authenticate(ctx(t), tok("ops-subject", "aud-org")); failure(t, err).Reason != authn.ReasonMalformed {
 		t.Errorf("tokens.admin_listener off: %v", err)
 	}
 }

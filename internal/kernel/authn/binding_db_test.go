@@ -34,9 +34,9 @@ func TestTokenBinding(t *testing.T) {
 				r := newTokenRig(t, d, 0)
 				w := newBoundWorld(t, r, d, platform)
 				ca, other := newAuthority(t), newAuthority(t)
-				scope := "tenant"
+				scope, rowScope := "organization", "tenant"
 				if platform {
-					scope = "platform"
+					scope, rowScope = "platform", "platform"
 				}
 
 				// refused authenticates and checks the refusal: reason, the registration and the subject named,
@@ -59,7 +59,7 @@ func TestTokenBinding(t *testing.T) {
 					}
 					row := rows[0]
 					if row.ResourceType != "token_issuer" || row.ResourceID != det.IssuerID || row.Outcome != "failure" || row.Detail["reason"] != reason ||
-						row.Detail["subject"] != "workload-1" || row.Detail["issuer_scope"] != scope || row.Detail["listener"] != "inference" {
+						row.Detail["subject"] != "workload-1" || row.Detail["issuer_scope"] != rowScope || row.Detail["listener"] != "inference" {
 						t.Errorf("%s: the audit row: %+v", what, row)
 					}
 					if c != nil {

@@ -85,6 +85,7 @@ func newTokenSetup(t *testing.T) *tokenSetup {
 	must(super.QueryRow(ctx5(t), `INSERT INTO pandokos.trusted_issuer (tenant_id, name, issuer, audience) VALUES ($1::uuid, 'idp', $2, $3) RETURNING id::text`, s.tid.String(), s.idp.Issuer(), s.audience).Scan(&s.issuerID))
 	must(super.QueryRow(ctx5(t), `INSERT INTO pandokos.subject_mapping (tenant_id, trusted_issuer_id, subject, service_account_id) VALUES ($1::uuid, $2::uuid, $3, $4::uuid) RETURNING id::text`,
 		s.tid.String(), s.issuerID, workload, s.sa).Scan(&s.mappingID))
+	s.d.MirrorLegacyIdentity(t)
 	s.auth, err = authn.New(authn.Options{
 		DB: s.d.Open(t, store.RoleGateway), Logger: telemetry.NewLogger(s.logs, "debug"), Kinds: []authn.Kind{authn.KindTenant, authn.KindToken},
 		Tokens: authn.TokenOptions{Keys: s.keys, MaxBytes: 8192, ClockSkew: 60 * time.Second, MaxLifetime: 24 * time.Hour},
@@ -222,6 +223,7 @@ func TestTokenAuthentication(t *testing.T) {
 		exec(`INSERT INTO pandokos.trusted_issuer (tenant_id, name, issuer, audience, enabled) VALUES ($1::uuid, 'off', $2, 'aud-off', false)`, s.tid.String(), s.idp.Issuer())
 		exec(`INSERT INTO pandokos.trusted_issuer (tenant_id, name, issuer, audience, required_claims) VALUES ($1::uuid, 'needs', $2, 'aud-needs', '{"tier":"gold"}')`, s.tid.String(), s.idp.Issuer())
 		exec(`INSERT INTO pandokos.platform_issuer (name, issuer, audience, tenant_claim) VALUES ('shared', $1, 'aud-shared', 'org')`, s.idp.Issuer())
+		exec(`INSERT INTO pandokos.platform_issuer_tenant (issuer_id, tenant_id, claim_value) SELECT id, $1::uuid, 'org-acme' FROM pandokos.platform_issuer WHERE name = 'shared'`, s.tid.String())
 		var disabledSA string
 		if err := super.QueryRow(ctx5(t), `INSERT INTO pandokos.service_account (tenant_id, name, state) VALUES ($1::uuid, 'frozen', 'disabled') RETURNING id::text`, s.tid.String()).Scan(&disabledSA); err != nil {
 			t.Fatal(err)
@@ -231,6 +233,7 @@ func TestTokenAuthentication(t *testing.T) {
 			t.Fatal(err)
 		}
 		exec(`INSERT INTO pandokos.subject_mapping (tenant_id, trusted_issuer_id, subject, service_account_id) VALUES ($1::uuid, $2::uuid, 'frozen-subject', $3::uuid)`, s.tid.String(), offIssuer, disabledSA)
+		s.d.MirrorLegacyIdentity(t)
 
 		with := func(aud any, f func(fakeidp.Claims) fakeidp.Claims) string {
 			return s.idp.Sign("ES256", f(s.idp.Standard(workload, aud, 10*time.Minute)))
@@ -443,6 +446,7 @@ func TestTokenFailureAudit(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	s.d.MirrorLegacyIdentity(t)
 
 	type auditRow struct {
 		Action, ResourceType, ResourceID, Outcome, ActorType, RequestID string
@@ -450,7 +454,12 @@ func TestTokenFailureAudit(t *testing.T) {
 	}
 	rows := func() []auditRow {
 		t.Helper()
-		rs, err := super.Query(ctx5(t), `SELECT action, resource_type, resource_id, outcome, actor_type, request_id, detail::text FROM pandokos.audit_event WHERE tenant_id = $1::uuid AND action = 'auth.failure' ORDER BY id`, s.tid.String())
+		rs, err := super.Query(ctx5(t), `SELECT action, resource_type, resource_id, outcome, actor_type, request_id, detail::text FROM (
+			SELECT occurred_at, action, resource_type, resource_id, outcome, actor_type, request_id, detail FROM pandokos.audit_event WHERE tenant_id = $1::uuid
+			UNION ALL
+			SELECT occurred_at, action, resource_type, resource_id, outcome, actor_type, request_id, detail FROM pandokos.organization_audit_event
+			 WHERE organization_id = (SELECT organization_id FROM pandokos.organization_tenant WHERE tenant_id = $1::uuid)) e
+			WHERE action = 'auth.failure' ORDER BY occurred_at`, s.tid.String())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -524,7 +533,7 @@ func TestTokenFailureAudit(t *testing.T) {
 		}
 		r := rs[len(rs)-1]
 		if r.ActorType != "anonymous" || r.ResourceType != "token_issuer" || r.ResourceID != s.issuerID || r.Outcome != "failure" || r.RequestID != c.header.Get("X-Pandokos-Request-Id") ||
-			r.Detail["reason"] != "bad_signature" || r.Detail["listener"] != "inference" || r.Detail["issuer_scope"] != "tenant" || r.Detail["subject"] != nil || len(r.Detail) != 3 {
+			r.Detail["reason"] != "bad_signature" || r.Detail["listener"] != "inference" || r.Detail["subject"] != nil || len(r.Detail) != 2 {
 			t.Errorf("row %+v", r)
 		}
 		l := authFailureLine(r.RequestID)
@@ -547,7 +556,7 @@ func TestTokenFailureAudit(t *testing.T) {
 			t.Fatalf("%d new rows, want 1", len(rs)-before)
 		}
 		r := rs[len(rs)-1]
-		if r.ResourceID != s.issuerID || r.Detail["reason"] != "subject_not_mapped" || r.Detail["subject"] != "stranger" || r.Detail["issuer_scope"] != "tenant" || len(r.Detail) != 4 {
+		if r.ResourceID != s.issuerID || r.Detail["reason"] != "subject_not_mapped" || r.Detail["subject"] != "stranger" || len(r.Detail) != 3 {
 			t.Errorf("row %+v", r)
 		}
 		if l := authFailureLine(c.header.Get("X-Pandokos-Request-Id")); l["subject"] != nil || l["audited"] != true {
@@ -561,6 +570,7 @@ func TestTokenFailureAudit(t *testing.T) {
 		if _, err := super.Exec(ctx5(t), `INSERT INTO pandokos.subject_mapping (tenant_id, trusted_issuer_id, subject, service_account_id) VALUES ($1::uuid, $2::uuid, 'frozen-subject', $3::uuid)`, s.tid.String(), s.issuerID, frozen); err != nil {
 			t.Fatal(err)
 		}
+		s.d.MirrorLegacyIdentity(t)
 		send(s.token("ES256", "frozen-subject"))
 		rs = rows()
 		if last := rs[len(rs)-1]; last.Detail["reason"] != "service_account_disabled" || last.Detail["subject"] != "frozen-subject" {
@@ -607,7 +617,7 @@ func TestTokenFailureAudit(t *testing.T) {
 			}
 		}
 		var n int
-		if err := pw.d.Super(t).QueryRow(ctx5(t), `SELECT count(*) FROM pandokos.audit_event WHERE tenant_id = $1::uuid AND action = 'auth.failure'`, pw.tid.String()).Scan(&n); err != nil {
+		if err := pw.d.Super(t).QueryRow(ctx5(t), `SELECT count(*) FROM pandokos.organization_audit_event WHERE action = 'auth.failure' AND organization_id = (SELECT organization_id FROM pandokos.organization_tenant WHERE tenant_id = $1::uuid)`, pw.tid.String()).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		if n != 1 {
@@ -617,7 +627,7 @@ func TestTokenFailureAudit(t *testing.T) {
 		for i := 0; i < 5; i++ {
 			ph.send(t, http.MethodPost, route, chat("fake-basic", false), bearer(pw.idp.Sign("ES256", pw.idp.Standard("w", pw.audience, time.Minute).With("exp", time.Now().Add(-time.Hour).Unix()).With("iat", time.Now().Add(-2*time.Hour).Unix()))))
 		}
-		if err := pw.d.Super(t).QueryRow(ctx5(t), `SELECT count(*) FROM pandokos.audit_event WHERE tenant_id = $1::uuid AND action = 'auth.failure'`, pw.tid.String()).Scan(&n); err != nil || n != 2 {
+		if err := pw.d.Super(t).QueryRow(ctx5(t), `SELECT count(*) FROM pandokos.organization_audit_event WHERE action = 'auth.failure' AND organization_id = (SELECT organization_id FROM pandokos.organization_tenant WHERE tenant_id = $1::uuid)`, pw.tid.String()).Scan(&n); err != nil || n != 2 {
 			t.Errorf("%d rows after a second reason: %v", n, err)
 		}
 	})
