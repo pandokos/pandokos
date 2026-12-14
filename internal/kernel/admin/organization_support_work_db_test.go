@@ -145,3 +145,40 @@ func TestOrganizationRowsInATenantNameTheOrganization(t *testing.T) {
 		}
 	}
 }
+
+// The claim of an Idempotency-Key is the tenant's row, stored or released in a plain tenant session: a support action
+// that was closed between the work and the end of the request does not keep the claim in flight. The response is
+// stored, and the same key replays it.
+func TestOrganizationSupportActionClosedStillFinishesTheClaim(t *testing.T) {
+	_, org := apitest.NewOrganization(t)
+	tid, _ := org.Tenant(t, apitest.UniqueName("claim"))
+	open := func() string {
+		return text(object(t, "open", org.Do(t, http.MethodPost, "/tenants/"+tid+"/support-actions",
+			map[string]any{"reason": apitest.Reason("open"), "permissions": []string{"service_account:write"}}, newIdem()), http.StatusCreated), "id")
+	}
+	first := open()
+	body := map[string]any{"name": apitest.UniqueName("sa"), "roles": []string{"inference"}}
+	key := newIdem()
+	create := func(action string) *apitest.Response {
+		h := http.Header{supportHeader: {action}}
+		for k, v := range key {
+			h[k] = v
+		}
+		return org.Admin.Do(t, http.MethodPost, "/v1/tenants/"+tid+"/service-accounts", body, h)
+	}
+	var endErr error
+	restore := admin.SetBeforeIdempotencyFinish(func() {
+		endErr = statusErr(org.Do(t, http.MethodPost, "/tenants/"+tid+"/support-actions/"+first+"/close", map[string]any{}, nil), http.StatusOK)
+	})
+	r := create(first)
+	restore()
+	if endErr != nil {
+		t.Fatalf("closing the action: %v", endErr)
+	}
+	status(t, "the request whose action closed after its work", r, http.StatusCreated)
+	replay := create(open())
+	status(t, "the same key under a new action", replay, http.StatusCreated)
+	if replay.Header.Get("Idempotency-Replayed") != "true" {
+		t.Errorf("the second answer is not the replay of the first: the claim was not stored")
+	}
+}

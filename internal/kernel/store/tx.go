@@ -116,6 +116,12 @@ func WithSupportAction(ctx context.Context, a SupportAction) context.Context {
 	return context.WithValue(ctx, supportActionKey{}, a)
 }
 
+// WithoutSupportAction returns a context that carries no support action: its tenant sessions are plain ones again. It is
+// for the work that is the tenant's own and not work under the action (the idempotency claim of a request).
+func WithoutSupportAction(ctx context.Context) context.Context {
+	return context.WithValue(ctx, supportActionKey{}, nil)
+}
+
 func supportActionOf(ctx context.Context) (SupportAction, bool) {
 	a, ok := ctx.Value(supportActionKey{}).(SupportAction)
 	return a, ok

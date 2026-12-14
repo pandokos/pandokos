@@ -7,11 +7,13 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/idem"
+	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 )
 
@@ -107,7 +109,12 @@ func (s *server) finishIdempotent(st *reqState, status int) {
 	if st.captureOverflow || st.capture == nil {
 		status = 0
 	}
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(st.claimed), 2*time.Second)
+	if f := beforeIdempotencyFinish.Load(); f != nil {
+		(*f)()
+	}
+	// The claim row is the tenant's: it is stored in a plain tenant session, not as work under the support action
+	// the request ran in (the action may have been closed since).
+	ctx, cancel := context.WithTimeout(store.WithoutSupportAction(context.WithoutCancel(st.claimed)), 2*time.Second)
 	defer cancel()
 	var body []byte
 	if st.capture != nil {
@@ -117,6 +124,10 @@ func (s *server) finishIdempotent(st *reqState, status int) {
 		s.log.Warn("idempotency response not stored", "request_id", st.id, "operation", st.operation, "status", strconv.Itoa(status))
 	}
 }
+
+// beforeIdempotencyFinish is a test seam: it runs when the handler returned and the claim is about to be stored or
+// released, which is where a support action can end after the work (export_test.go).
+var beforeIdempotencyFinish atomic.Pointer[func()]
 
 // writeReplay writes the stored response of a key.
 func writeReplay(w http.ResponseWriter, e *replayError) {

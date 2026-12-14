@@ -420,7 +420,7 @@ SELECT m.id, m.tenant_id, m.issuer_id, (SELECT i.name::text FROM pandokos.tenant
        s.name AS service_account_name, m.description, m.legacy, m.created_at
   FROM pandokos.identity_mapping m
   JOIN pandokos.service_account s ON s.tenant_id = m.tenant_id AND s.id = m.service_account_id
- WHERE m.id = sqlc.arg(id)::uuid;
+ WHERE m.id = sqlc.arg(id)::uuid AND m.tenant_id = sqlc.arg(tenant_id)::uuid;
 
 -- name: ListTenantIdentityMappings :many
 SELECT m.id, m.tenant_id, m.issuer_id, (SELECT i.name::text FROM pandokos.tenant_organization_issuers() i WHERE i.id::uuid = m.issuer_id)::text AS issuer_name, m.subject, m.service_account_id,
@@ -439,7 +439,7 @@ SELECT m.id, m.tenant_id, m.issuer_id, (SELECT i.name::text FROM pandokos.tenant
  LIMIT sqlc.arg(page_size)::integer;
 
 -- name: DeleteTenantIdentityMapping :execrows
-DELETE FROM pandokos.identity_mapping WHERE id = sqlc.arg(id)::uuid;
+DELETE FROM pandokos.identity_mapping WHERE id = sqlc.arg(id)::uuid AND tenant_id = sqlc.arg(tenant_id)::uuid;
 
 -- Support actions an organization opens in its tenants. Organization session.
 

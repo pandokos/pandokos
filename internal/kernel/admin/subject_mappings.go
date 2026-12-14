@@ -258,8 +258,8 @@ func (s *server) CreateSubjectMapping(ctx context.Context, in adminapi.CreateSub
 // GetSubjectMapping: Read a subject mapping
 func (s *server) GetSubjectMapping(ctx context.Context, in adminapi.GetSubjectMappingInput) (*adminapi.SubjectMapping, error) {
 	var out adminapi.SubjectMapping
-	err := s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, _ store.Tx, q *queries.Queries, _ tenant.ID) error {
-		row, err := q.GetTenantIdentityMapping(ctx, in.Mapping)
+	err := s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, _ store.Tx, q *queries.Queries, tid tenant.ID) error {
+		row, err := q.GetTenantIdentityMapping(ctx, queries.GetTenantIdentityMappingParams{ID: in.Mapping, TenantID: tid.String()})
 		if err == nil {
 			out = tenantMappingOut(row)
 			return nil
@@ -294,14 +294,16 @@ func (s *server) DeleteSubjectMapping(ctx context.Context, in adminapi.DeleteSub
 			return err
 		}
 		var remove func() error
-		row, err := q.GetTenantIdentityMapping(ctx, in.Mapping)
+		row, err := q.GetTenantIdentityMapping(ctx, queries.GetTenantIdentityMappingParams{ID: in.Mapping, TenantID: tid.String()})
 		switch {
 		case err == nil:
 			if row.Legacy {
 				return errUpgradePending
 			}
 			out = tenantMappingOut(row)
-			remove = func() error { return deleted(q.DeleteTenantIdentityMapping(ctx, row.ID)) }
+			remove = func() error {
+				return deleted(q.DeleteTenantIdentityMapping(ctx, queries.DeleteTenantIdentityMappingParams{ID: row.ID, TenantID: tid.String()}))
+			}
 		case IsNoRowsErr(err):
 			legacy, err := q.GetSubjectMapping(ctx, in.Mapping)
 			if err != nil {

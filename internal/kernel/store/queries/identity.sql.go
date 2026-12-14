@@ -521,11 +521,16 @@ func (q *Queries) DeletePlatformSubjectMapping(ctx context.Context, id string) (
 }
 
 const deleteTenantIdentityMapping = `-- name: DeleteTenantIdentityMapping :execrows
-DELETE FROM pandokos.identity_mapping WHERE id = $1::uuid
+DELETE FROM pandokos.identity_mapping WHERE id = $1::uuid AND tenant_id = $2::uuid
 `
 
-func (q *Queries) DeleteTenantIdentityMapping(ctx context.Context, id string) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteTenantIdentityMapping, id)
+type DeleteTenantIdentityMappingParams struct {
+	ID       string
+	TenantID string
+}
+
+func (q *Queries) DeleteTenantIdentityMapping(ctx context.Context, arg DeleteTenantIdentityMappingParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteTenantIdentityMapping, arg.ID, arg.TenantID)
 	if err != nil {
 		return 0, err
 	}
@@ -970,8 +975,13 @@ SELECT m.id, m.tenant_id, m.issuer_id, (SELECT i.name::text FROM pandokos.tenant
        s.name AS service_account_name, m.description, m.legacy, m.created_at
   FROM pandokos.identity_mapping m
   JOIN pandokos.service_account s ON s.tenant_id = m.tenant_id AND s.id = m.service_account_id
- WHERE m.id = $1::uuid
+ WHERE m.id = $1::uuid AND m.tenant_id = $2::uuid
 `
+
+type GetTenantIdentityMappingParams struct {
+	ID       string
+	TenantID string
+}
 
 type GetTenantIdentityMappingRow struct {
 	ID                 string
@@ -986,8 +996,8 @@ type GetTenantIdentityMappingRow struct {
 	CreatedAt          time.Time
 }
 
-func (q *Queries) GetTenantIdentityMapping(ctx context.Context, id string) (GetTenantIdentityMappingRow, error) {
-	row := q.db.QueryRow(ctx, getTenantIdentityMapping, id)
+func (q *Queries) GetTenantIdentityMapping(ctx context.Context, arg GetTenantIdentityMappingParams) (GetTenantIdentityMappingRow, error) {
+	row := q.db.QueryRow(ctx, getTenantIdentityMapping, arg.ID, arg.TenantID)
 	var i GetTenantIdentityMappingRow
 	err := row.Scan(
 		&i.ID,

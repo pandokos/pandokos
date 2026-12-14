@@ -334,8 +334,10 @@ func identityStatements(c context.Context, t *testing.T, d *dbtest.Database, adm
 		}
 		check("CreateTenantIdentityMapping", tm.IssuerName == "org-idp" && tm.ServiceAccountName == "worker" && !tm.Legacy, tm)
 		mark("GetTenantIdentityMapping")
-		gm, err := q.GetTenantIdentityMapping(c, tm.ID)
+		gm, err := q.GetTenantIdentityMapping(c, queries.GetTenantIdentityMappingParams{ID: tm.ID, TenantID: tid.String()})
 		check("GetTenantIdentityMapping", err == nil && gm.Subject == "carol", gm)
+		_, err = q.GetTenantIdentityMapping(c, queries.GetTenantIdentityMappingParams{ID: tm.ID, TenantID: zeroID})
+		check("GetTenantIdentityMapping of another tenant", err != nil, err)
 		mark("ListTenantIdentityMappings")
 		for _, sortBy := range []string{"created_at", "-created_at"} {
 			l, err := q.ListTenantIdentityMappings(c, queries.ListTenantIdentityMappingsParams{IssuerID: issuer.ID, ServiceAccountID: sa.ID, Sort: sortBy, AfterID: zeroID, PageSize: 10})
@@ -390,7 +392,9 @@ func identityStatements(c context.Context, t *testing.T, d *dbtest.Database, adm
 			t.Fatalf("the tenant's mappings: %+v %v", l, err)
 		}
 		mark("DeleteTenantIdentityMapping")
-		n, err := q.DeleteTenantIdentityMapping(c, l[0].ID)
+		n, err := q.DeleteTenantIdentityMapping(c, queries.DeleteTenantIdentityMappingParams{ID: l[0].ID, TenantID: zeroID})
+		check("DeleteTenantIdentityMapping of another tenant", err == nil && n == 0, err)
+		n, err = q.DeleteTenantIdentityMapping(c, queries.DeleteTenantIdentityMappingParams{ID: l[0].ID, TenantID: tid.String()})
 		check("DeleteTenantIdentityMapping", err == nil && n == 1, err)
 		return nil
 	}))
