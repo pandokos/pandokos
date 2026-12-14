@@ -15,6 +15,22 @@ SELECT id, name, display_name, state, max_tenants, billing_currency, created_at,
   FROM pandokos.organization
  WHERE id = sqlc.arg(id)::uuid;
 
+-- name: LockOrganizationShared :one
+-- Platform scope: reads an organization and holds its row against its erasure and against a state change until
+-- the transaction ends (organization_erase locks the row for update).
+SELECT id, name, display_name, state, max_tenants, billing_currency, created_at, updated_at, state_changed_at
+  FROM pandokos.organization
+ WHERE id = sqlc.arg(id)::uuid
+   FOR SHARE;
+
+-- name: LockOrganization :one
+-- Platform scope: reads an organization and locks its row for update until the transaction ends, so that two
+-- changes of the organization (a rotation of its key) run one after the other.
+SELECT id, name, display_name, state, max_tenants, billing_currency, created_at, updated_at, state_changed_at
+  FROM pandokos.organization
+ WHERE id = sqlc.arg(id)::uuid
+   FOR UPDATE;
+
 -- name: GetOrganizationByName :one
 -- Platform scope. The name is unique among organizations that are not deleted.
 SELECT id, name, display_name, state, max_tenants, billing_currency, created_at, updated_at, state_changed_at

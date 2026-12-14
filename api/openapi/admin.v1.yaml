@@ -6306,6 +6306,9 @@ components:
         id: {$ref: '#/components/schemas/ID'}
         name: {$ref: '#/components/schemas/Name'}
         state: {$ref: '#/components/schemas/TenantState'}
+        organization_id:
+          description: The organization the tenant belongs to. Absent while the tenant has none (a tenant that a v0.4 instance created is adopted within one worker interval).
+          $ref: '#/components/schemas/ID'
     Me:
       type: object
       additionalProperties: false
@@ -6527,6 +6530,13 @@ components:
         name: {$ref: '#/components/schemas/Name'}
         display_name: {type: string, maxLength: 200}
         time_zone: {$ref: '#/components/schemas/TimeZoneName'}
+        admin_service_account_name:
+          description: Name of the first service account. Default admin.
+          $ref: '#/components/schemas/Name'
+        admin_key_expires_at:
+          type: string
+          format: date-time
+          description: Expiry of the first key. Absent means that it does not expire.
         external_reference: {$ref: '#/components/schemas/ExternalReference'}
     OrganizationTenantUpdate:
       type: object

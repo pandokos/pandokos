@@ -129,6 +129,8 @@ var commands = []command{
 		fs := a.flags("tenant create")
 		org := fs.String("organization", "", "ID or name of the organization (required)")
 		display := fs.String("display-name", "", "display name")
+		adminName := fs.String("admin-name", "", "name of the first service account")
+		expires := fs.String("admin-key-expires-at", "", "expiry of the first key (RFC 3339)")
 		keyFile := fs.String("admin-key-out", "", "write the first key to this new file")
 		zone := fs.String("time-zone", "", "IANA time zone of the tenant's days and months (default: the installation's)")
 		extRef := fs.String("external-reference", "", "your own identifier of the tenant, carried by its events")
@@ -139,6 +141,10 @@ var commands = []command{
 		if *org == "" {
 			return usagef("tenant create needs --organization: the platform creates no tenant, an organization does, with its own key")
 		}
+		exp, err := parseTime("--admin-key-expires-at", *expires)
+		if err != nil {
+			return err
+		}
 		if err := a.connect(); err != nil {
 			return err
 		}
@@ -147,7 +153,7 @@ var commands = []command{
 			return err
 		}
 		res, err := a.client.CreateOrganizationTenant(a.ctx, adminapi.CreateOrganizationTenantInput{Organization: *org, Body: adminapi.OrganizationTenantCreate{
-			Name: pos[0], DisplayName: *display, TimeZone: *zone, ExternalReference: *extRef}})
+			Name: pos[0], DisplayName: *display, TimeZone: *zone, AdminServiceAccountName: *adminName, AdminKeyExpiresAt: exp, ExternalReference: *extRef}})
 		if err != nil {
 			out.abandon()
 			return err

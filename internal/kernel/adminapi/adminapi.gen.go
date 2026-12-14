@@ -3228,10 +3228,14 @@ func (v *OrganizationTenant) Validate() []FieldError {
 
 // OrganizationTenantCreate is a schema of the administration API.
 type OrganizationTenantCreate struct {
-	Name              string `json:"name"`
-	DisplayName       string `json:"display_name,omitempty"`
-	TimeZone          string `json:"time_zone,omitempty"`
-	ExternalReference string `json:"external_reference,omitempty"`
+	Name        string `json:"name"`
+	DisplayName string `json:"display_name,omitempty"`
+	TimeZone    string `json:"time_zone,omitempty"`
+	// Name of the first service account. Default admin.
+	AdminServiceAccountName string `json:"admin_service_account_name,omitempty"`
+	// Expiry of the first key. Absent means that it does not expire.
+	AdminKeyExpiresAt *time.Time `json:"admin_key_expires_at,omitempty"`
+	ExternalReference string     `json:"external_reference,omitempty"`
 }
 
 var requiredOrganizationTenantCreate = []string{"name"}
@@ -3252,6 +3256,9 @@ func (v *OrganizationTenantCreate) Validate() []FieldError {
 	}
 	if runeCount(v.TimeZone) > 64 {
 		errs = append(errs, FieldError{Field: "time_zone", Message: "length must be at most 64"})
+	}
+	if v.AdminServiceAccountName != "" && !re9.MatchString(v.AdminServiceAccountName) {
+		errs = append(errs, FieldError{Field: "admin_service_account_name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if v.ExternalReference != "" && !re20.MatchString(v.ExternalReference) {
 		errs = append(errs, FieldError{Field: "external_reference", Message: "must match ^[^\\x00-\\x1f\\x7f]*$"})
@@ -6462,6 +6469,8 @@ type TenantRef struct {
 	ID    string      `json:"id"`
 	Name  string      `json:"name"`
 	State TenantState `json:"state"`
+	// The organization the tenant belongs to. Absent while the tenant has none (a tenant that a v0.4 instance created is adopted within one worker interval).
+	OrganizationID string `json:"organization_id,omitempty"`
 }
 
 var requiredTenantRef = []string{"id", "name", "state"}
@@ -6479,6 +6488,9 @@ func (v *TenantRef) Validate() []FieldError {
 	}
 	if !v.State.Valid() {
 		errs = append(errs, FieldError{Field: "state", Message: "must be one of provisioning, active, suspended, deleting, deleted"})
+	}
+	if v.OrganizationID != "" && !re2.MatchString(v.OrganizationID) {
+		errs = append(errs, FieldError{Field: "organization_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
 	return errs
 }

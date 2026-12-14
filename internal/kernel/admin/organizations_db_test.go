@@ -1,10 +1,13 @@
 package admin_test
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/test/apitest"
 )
 
@@ -158,7 +161,13 @@ func TestOrganizationAuthentication(t *testing.T) {
 func TestOrganizationReadsItself(t *testing.T) {
 	api, a := apitest.NewOrganization(t)
 	b := api.Organization(t, apitest.UniqueName("org"), 5)
-	ok(t, api.Do(t, "GET", "/v1/organization", a.AdminKey, nil, nil), http.StatusOK, nil)
+	a.Tenant(t, "one")
+	a.Tenant(t, "two")
+	var own adminapi.Organization
+	ok(t, api.Do(t, "GET", "/v1/organization", a.AdminKey, nil, nil), http.StatusOK, &own)
+	if own.ID != a.ID || own.Tenants != 2 {
+		t.Errorf("getOwnOrganization: %s with %d tenants, want %s with 2", own.ID, own.Tenants, a.ID)
+	}
 	for _, p := range []string{"/v1/organizations", "/v1/organizations/" + a.ID} {
 		if r := api.Do(t, "GET", p, a.AdminKey, nil, nil); r.Status != http.StatusForbidden {
 			t.Errorf("GET %s: %d", p, r.Status)
@@ -187,12 +196,54 @@ func TestPlatformCreatesNoTenant(t *testing.T) {
 // T-1460 is the organization_id a tenant reads about itself and listTenants of the platform carries.
 func TestTenantCarriesOrganization(t *testing.T) {
 	api, org := apitest.NewOrganization(t)
-	id, _ := org.Tenant(t, "t")
+	id, tenantKey := org.Tenant(t, "t")
+	var me adminapi.Me
+	ok(t, api.Do(t, "GET", "/v1/me", tenantKey, nil, nil), http.StatusOK, &me)
+	if me.Tenant == nil || me.Tenant.ID != id || me.Tenant.OrganizationID != org.ID {
+		t.Errorf("a tenant reads its organization: %+v, want %s", me.Tenant, org.ID)
+	}
 	r := api.PlatformCaller().Do(t, "GET", "/v1/tenants/"+id, nil, nil)
 	if r.Status != http.StatusOK || !strings.Contains(string(r.Body), org.ID) {
 		t.Errorf("tenant: %d %s", r.Status, r.Body)
 	}
 	if l := api.PlatformCaller().Do(t, "GET", "/v1/tenants", nil, nil); !strings.Contains(string(l.Body), `"organization_id"`) {
 		t.Errorf("listTenants carries no organization_id")
+	}
+}
+
+// An administrator key is never inserted on an organization that is being erased: the request waits for the
+// erasure, which locks the row of the organization, and then finds the organization deleted.
+func TestAdministratorKeyWaitsForErasure(t *testing.T) {
+	api, org := apitest.NewOrganization(t)
+	conn := api.DB.Super(t)
+	ctx := context.Background()
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SET LOCAL session_replication_role = replica`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE pandokos.organization SET state = 'deleted' WHERE id = $1::uuid`, org.ID); err != nil {
+		t.Fatal(err)
+	}
+	status := make(chan int, 1)
+	go func() {
+		status <- api.PlatformCaller().Do(t, "POST", "/v1/organizations/"+org.ID+"/administrator-keys", map[string]any{"description": "late"}, orgIdem()).Status
+	}()
+	select {
+	case got := <-status:
+		t.Fatalf("the request did not wait for the erasure: %d", got)
+	case <-time.After(500 * time.Millisecond):
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-status; got != http.StatusConflict {
+		t.Errorf("after the erasure: %d, want 409", got)
+	}
+	if n := api.DB.Count(t, "SELECT count(*)::int FROM pandokos.organization_key WHERE organization_id = '"+org.ID+"' AND description = 'late'"); n != 0 {
+		t.Errorf("%d keys on the erased organization", n)
 	}
 }

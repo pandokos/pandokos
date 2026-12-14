@@ -25,6 +25,9 @@ func TestJob(t *testing.T) {
 	d.SuperExecReplica(t, "the tenant has no link", `DELETE FROM pandokos.organization_tenant WHERE tenant_id = $1`, loose.String())
 	empty := d.NewOrganization(t)
 	d.RequestOrganizationDeletion(t, empty)
+	aged := d.NewOrganization(t) // a row of its log older than retention.audit_months, and one that is not
+	d.SealedOrganizationRow(t, aged, time.Now().AddDate(-2, 0, 0), "old.row")
+	d.SealedOrganizationRow(t, aged, time.Now().AddDate(0, -1, 0), "recent.row")
 
 	var wg sync.WaitGroup
 	errs := make(chan error, 2)
@@ -50,5 +53,12 @@ func TestJob(t *testing.T) {
 	}
 	if erased != 1 {
 		t.Error("the organization with no tenant is not deleted")
+	}
+	var old, recent, retention int
+	d.QueryRow(t, `SELECT count(*)::int FROM pandokos.organization_audit_event WHERE organization_id = $1 AND action = 'old.row'`, &old, aged.String())
+	d.QueryRow(t, `SELECT count(*)::int FROM pandokos.organization_audit_event WHERE organization_id = $1 AND action = 'recent.row'`, &recent, aged.String())
+	d.QueryRow(t, `SELECT count(*)::int FROM pandokos.organization_audit_event WHERE organization_id = $1 AND action = 'audit.retention'`, &retention, aged.String())
+	if old != 0 || recent != 1 || retention != 1 {
+		t.Errorf("retention of 12 months: %d old rows, %d recent rows, %d rows of the retention, want 0, 1 and 1 (two workers ran)", old, recent, retention)
 	}
 }

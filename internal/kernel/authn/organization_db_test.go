@@ -8,6 +8,8 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/store"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/telemetry"
 	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/testutil"
 )
@@ -109,4 +111,32 @@ func TestOrganizationKeys(t *testing.T) {
 			t.Errorf("deleted organization: %v", err)
 		}
 	})
+}
+
+// On a cell pinned to a tenant only the key of the organization of that tenant authenticates: the key of another
+// organization is refused as tenant_not_pinned, as that of another tenant is, and the refusal is counted.
+func TestOrganizationKeyOnPinnedCell(t *testing.T) {
+	t.Parallel()
+	d := dbtest.NewMigrated(t)
+	mine, other := d.NewOrganizationNamed(t, "pin-mine", 5), d.NewOrganizationNamed(t, "pin-other", 5)
+	pinned := d.SeedOrganizationTenant(t, mine, "pin-tenant")
+	d.SeedOrganizationTenant(t, other, "pin-elsewhere")
+	var refusals []string
+	pin := tenant.PinTo(pinned)
+	auth, err := authn.New(authn.Options{DB: d.OpenPinned(t, store.RoleAdmin, pin, nil), Logger: telemetry.NewLogger(&testutil.LogBuffer{}, "debug"),
+		Kinds: []authn.Kind{authn.KindOrganization}, Pin: pin, OnPinRefusal: func(g string) { refusals = append(refusals, g) }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	good, _ := orgKey(t, d, mine, "", "", false)
+	if p, err := auth.Authenticate(ctx(t), good); err != nil || p.OrganizationID != mine {
+		t.Errorf("the key of the organization of the pinned tenant: %+v, %v", p, err)
+	}
+	foreign, _ := orgKey(t, d, other, "", "", false)
+	if _, err := auth.Authenticate(ctx(t), foreign); failure(t, err).Reason != authn.ReasonTenantNotPinned {
+		t.Errorf("the key of another organization: %v", err)
+	}
+	if len(refusals) != 1 || refusals[0] != "authn" {
+		t.Errorf("refusals: %v, want one with the guard authn", refusals)
+	}
 }

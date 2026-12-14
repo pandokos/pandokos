@@ -24,11 +24,11 @@ type provisionedTenant struct {
 }
 
 // provisionTenant writes what a new tenant starts with, in the session of the tenant: its data key, the service
-// account admin with the role owner, the virtual key of that account (shown once, in the result), and their rows in
+// account named saName with the role owner, the virtual key of that account with its expiry (shown once, in the
+// result), and their rows in
 // the tenant's audit log, by the principal of the request. tx is a transaction whose tenant is tid: an organization
 // transaction after store.BindOrganizationTenant. The caller activates the tenant and writes the row of its creation.
-func (s *server) provisionTenant(ctx context.Context, tx store.Tx, tid tenant.ID) (provisionedTenant, error) {
-	const saName = "admin"
+func (s *server) provisionTenant(ctx context.Context, tx store.Tx, tid tenant.ID, saName string, expires *time.Time) (provisionedTenant, error) {
 	q := queries.New(tx)
 	st := stateOf(ctx)
 	created, kekVersion, err := s.sealer.EnsureDataKey(ctx, tx, tid)
@@ -47,7 +47,7 @@ func (s *server) provisionTenant(ctx context.Context, tx store.Tx, tid tenant.ID
 		return provisionedTenant{}, err
 	}
 	vk, err := q.CreateVirtualKey(ctx, queries.CreateVirtualKeyParams{
-		TenantID: sa.TenantID, ServiceAccountID: sa.ID, KeyID: keyID, SecretHash: hash[:], CredentialID: nil, Models: nil, ModelsRestricted: false,
+		TenantID: sa.TenantID, ServiceAccountID: sa.ID, KeyID: keyID, SecretHash: hash[:], ExpiresAt: expires, CredentialID: nil, Models: nil, ModelsRestricted: false,
 	})
 	if err != nil {
 		return provisionedTenant{}, err
@@ -57,8 +57,12 @@ func (s *server) provisionTenant(ctx context.Context, tx store.Tx, tid tenant.ID
 		Outcome: "success", RequestID: st.id, Detail: map[string]any{"name": saName, "roles": []string{authz.RoleOwner}}}); err != nil {
 		return provisionedTenant{}, err
 	}
+	keyDetail := map[string]any{"service_account_id": sa.ID}
+	if expires != nil {
+		keyDetail["expires_at"] = FmtTime(expires)
+	}
 	if err := audit.RecordTenant(ctx, tx, tid, audit.Event{Actor: actor, Action: "virtual_key.create", ResourceType: "virtual_key", ResourceID: keyID,
-		Outcome: "success", RequestID: st.id, Detail: map[string]any{"service_account_id": sa.ID}}); err != nil {
+		Outcome: "success", RequestID: st.id, Detail: keyDetail}); err != nil {
 		return provisionedTenant{}, err
 	}
 	if created {
@@ -100,8 +104,20 @@ func (s *server) CreateOrganizationTenant(ctx context.Context, in adminapi.Creat
 	p := PrincipalOf(ctx)
 	st := stateOf(ctx)
 	b := in.Body
+	if b.AdminKeyExpiresAt != nil && !b.AdminKeyExpiresAt.After(s.now()) {
+		return nil, Invalid("admin_key_expires_at", "must be in the future")
+	}
 	if err := s.CheckZone(b.TimeZone); err != nil {
 		return nil, err
+	}
+	saName := b.AdminServiceAccountName
+	if saName == "" {
+		saName = "admin"
+	}
+	var expires *time.Time
+	if b.AdminKeyExpiresAt != nil {
+		u := b.AdminKeyExpiresAt.UTC()
+		expires = &u
 	}
 	var out adminapi.OrganizationTenantCreated
 	for attempt := 0; ; attempt++ {
@@ -123,7 +139,7 @@ func (s *server) CreateOrganizationTenant(ctx context.Context, in adminapi.Creat
 			if err := store.BindOrganizationTenant(ctx, tx, tid); err != nil {
 				return err
 			}
-			prov, err := s.provisionTenant(ctx, tx, tid)
+			prov, err := s.provisionTenant(ctx, tx, tid, saName, expires)
 			if err != nil {
 				return err
 			}
@@ -281,7 +297,8 @@ func (s *server) organizationTenantID(ctx context.Context, q *queries.Queries, r
 			return "", err
 		}
 		for _, r := range rows {
-			if r.Name == ref {
+			// A name is unique among the tenants that are not deleted: never a deleted one.
+			if r.Name == ref && r.State != "deleted" {
 				return r.ID, nil
 			}
 		}
@@ -303,6 +320,11 @@ func (s *server) GetOwnOrganization(ctx context.Context, _ adminapi.GetOwnOrgani
 			return err
 		}
 		out, err = organizationOut(ctx, q, row)
+		if err != nil {
+			return err
+		}
+		// The tenant table is not visible in this scope: the count is that of the function of the database.
+		out.Tenants, err = countOrganizationTenants(ctx, q)
 		return err
 	})
 	if IsNoRowsErr(err) {
@@ -312,6 +334,30 @@ func (s *server) GetOwnOrganization(ctx context.Context, _ adminapi.GetOwnOrgani
 		return nil, err
 	}
 	return &out, nil
+}
+
+// countOrganizationTenants is the number of tenants of the organization of the session that are not deleted.
+func countOrganizationTenants(ctx context.Context, q *queries.Queries) (int, error) {
+	n, after := 0, ""
+	for {
+		par := queries.ListOrganizationTenantsParams{PageSize: 1000}
+		if after != "" {
+			par.AfterID = &after
+		}
+		rows, err := q.ListOrganizationTenants(ctx, par)
+		if err != nil {
+			return 0, err
+		}
+		for _, r := range rows {
+			if r.State != "deleted" {
+				n++
+			}
+		}
+		if len(rows) < 1000 {
+			return n, nil
+		}
+		after = rows[len(rows)-1].ID
+	}
 }
 
 // ListOrganizationTenants lists the tenants of the organization of the caller, by ID: the metadata that the

@@ -483,6 +483,15 @@ func TestCommands(t *testing.T) {
 		if !lineWith(out, "name: acme") {
 			t.Errorf("the tenant is printed before the key:\n%s", out)
 		}
+
+		r = newRig(t)
+		r.f.out["createOrganizationTenant"] = &adminapi.OrganizationTenantCreated{Tenant: orgTenant, AdminServiceAccount: acct, AdminKey: &adminapi.VirtualKeyCreated{Key: vkey, Secret: secret}}
+		mustRun(t, r, "tenant", "create", "--organization", "acme-org", "--admin-name", "root", "--admin-key-expires-at", "2031-03-04T05:06:07Z", "acme")
+		exp := time.Date(2031, 3, 4, 5, 6, 7, 0, time.UTC)
+		want = adminapi.CreateOrganizationTenantInput{Organization: "acme-org", Body: adminapi.OrganizationTenantCreate{Name: "acme", AdminServiceAccountName: "root", AdminKeyExpiresAt: &exp}}
+		if got := r.f.only(t, "createOrganizationTenant"); !reflect.DeepEqual(got, want) {
+			t.Errorf("create with the options of the first administrator: %+v", got)
+		}
 	})
 
 	t.Run("--all follows the cursors and a page ends with a hint", func(t *testing.T) {

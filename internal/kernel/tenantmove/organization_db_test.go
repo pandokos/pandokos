@@ -2,12 +2,17 @@ package tenantmove_test
 
 import (
 	"context"
+	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/kernel/tenantmove"
+	"github.com/pandokos/pandokos/test/fakeprovider"
+	"github.com/pandokos/pandokos/test/testutil"
 	"github.com/pandokos/pandokos/test/topology"
 )
 
@@ -88,6 +93,32 @@ func TestMoveWithOrganizationKeys(t *testing.T) {
 	if rep, err := tenantmove.Verify(context.Background(), tenantmove.VerifyOptions{Parts: moveParts(), Target: dst.target("destination", tenant.Pin{}), BundleDir: dir, Version: "test"}); err != nil || len(rep.Differences) != 0 {
 		t.Errorf("verify at the destination: %+v %v", rep, err)
 	}
+
+	// Complete at the destination and run its worker: the data keys move into the organization form under the key
+	// of the organization the tenant was adopted into, and the provider credential opens under it.
+	dst.w.DB.CompleteUpgrade(t)
+	p := dst.w.Start("admin,worker,gateway")
+	dst.w.CLI(dst.w.Inst.PlatformKey, "endpoint", "update", "--base-url", dst.w.Provider.URL(), "--private", "openai", "default") // the catalogue came with the tenant
+	dst.w.Provider.Accept(tn.Credential)
+	if _, err := dst.w.DB.Super(t).Exec(context.Background(), `DELETE FROM pandokos.tenant_model_restriction WHERE tenant_id = $1::uuid`, tn.ID); err != nil { // the populated row allows no model of the fake provider
+		t.Fatal(err)
+	}
+	dst.w.CLI(dst.w.Inst.PlatformKey, "tenant", "reactivate", "--reason", "T-1467", tn.ID)
+	testutil.Eventually(t, 2*time.Minute, "the data keys in the organization form", func() bool {
+		got := dst.firstBytes(t, tn)
+		return len(got) > 0 && !slices.ContainsFunc(got, func(b int) bool { return b != 3 })
+	})
+	var wrapped, active int
+	dst.w.DB.QueryRow(t, `SELECT COALESCE(max(pandokos.data_key_organization_version(k.wrapped_key)), 0) FROM pandokos.tenant_data_key k WHERE k.tenant_id = $1::uuid`, &wrapped, tn.ID)
+	dst.w.DB.QueryRow(t, `SELECT COALESCE(max(e.version), 0) FROM pandokos.organization_kek e JOIN pandokos.organization_tenant l ON l.organization_id = e.organization_id
+		WHERE l.tenant_id = $1::uuid AND e.state = 'active'`, &active, tn.ID)
+	if wrapped == 0 || wrapped != active {
+		t.Errorf("the data keys of the moved tenant are under version %d of its organization's key, want the active %d", wrapped, active)
+	}
+	if status, body := p.Call(t, tn.Key, fakeprovider.ModelBasic); status != http.StatusOK {
+		t.Errorf("the moved tenant's credential does not open at the destination: %d %s", status, body)
+	}
+	dst.w.Stop(p)
 
 	// The release at the source takes the link with the rows, and keeps the organization.
 	var org string

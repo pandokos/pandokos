@@ -363,6 +363,11 @@ func (s *server) CreateOrganizationAdministratorKey(ctx context.Context, in admi
 			if err != nil {
 				return err
 			}
+			// The row stays share-locked: the erasure of the organization (which locks it for update) waits for
+			// this key, or this request sees the erasure.
+			if cur, err = q.LockOrganizationShared(ctx, cur.ID); err != nil {
+				return err
+			}
 			if cur.State == "deleted" {
 				return ErrInvalidState
 			}

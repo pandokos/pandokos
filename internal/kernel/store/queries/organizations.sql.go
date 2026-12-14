@@ -921,6 +921,58 @@ func (q *Queries) ListUnlinkedTenantsForRewrap(ctx context.Context) ([]string, e
 	return items, nil
 }
 
+const lockOrganization = `-- name: LockOrganization :one
+SELECT id, name, display_name, state, max_tenants, billing_currency, created_at, updated_at, state_changed_at
+  FROM pandokos.organization
+ WHERE id = $1::uuid
+   FOR UPDATE
+`
+
+// Platform scope: reads an organization and locks its row for update until the transaction ends, so that two
+// changes of the organization (a rotation of its key) run one after the other.
+func (q *Queries) LockOrganization(ctx context.Context, id string) (PandokosOrganization, error) {
+	row := q.db.QueryRow(ctx, lockOrganization, id)
+	var i PandokosOrganization
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.DisplayName,
+		&i.State,
+		&i.MaxTenants,
+		&i.BillingCurrency,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.StateChangedAt,
+	)
+	return i, err
+}
+
+const lockOrganizationShared = `-- name: LockOrganizationShared :one
+SELECT id, name, display_name, state, max_tenants, billing_currency, created_at, updated_at, state_changed_at
+  FROM pandokos.organization
+ WHERE id = $1::uuid
+   FOR SHARE
+`
+
+// Platform scope: reads an organization and holds its row against its erasure and against a state change until
+// the transaction ends (organization_erase locks the row for update).
+func (q *Queries) LockOrganizationShared(ctx context.Context, id string) (PandokosOrganization, error) {
+	row := q.db.QueryRow(ctx, lockOrganizationShared, id)
+	var i PandokosOrganization
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.DisplayName,
+		&i.State,
+		&i.MaxTenants,
+		&i.BillingCurrency,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.StateChangedAt,
+	)
+	return i, err
+}
+
 const lookupOrganizationKey = `-- name: LookupOrganizationKey :one
 SELECT COALESCE(pandokos.organization_key_lookup($1::text)::text, '')::text AS organization_id
 `

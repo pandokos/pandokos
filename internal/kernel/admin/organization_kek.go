@@ -78,6 +78,10 @@ func (s *server) RotateOrganizationKey(ctx context.Context, in adminapi.RotateOr
 		if err != nil {
 			return err
 		}
+		// One rotation at a time: a second waits here and then sees the version the first made.
+		if org, err = q.LockOrganization(ctx, org.ID); err != nil {
+			return err
+		}
 		if org.State == "deleting" || org.State == "deleted" {
 			return ErrInvalidState
 		}

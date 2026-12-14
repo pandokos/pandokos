@@ -58,6 +58,14 @@ func organizationStatements(c context.Context, t *testing.T, d *dbtest.Database,
 		if err != nil || got != orgA {
 			t.Errorf("GetOrganization: %+v %v", got, err)
 		}
+		mark("LockOrganizationShared")
+		if got, err = q.LockOrganizationShared(c, orgA.ID); err != nil || got != orgA {
+			t.Errorf("LockOrganizationShared: %+v %v", got, err)
+		}
+		mark("LockOrganization")
+		if got, err = q.LockOrganization(c, orgA.ID); err != nil || got != orgA {
+			t.Errorf("LockOrganization: %+v %v", got, err)
+		}
 		mark("GetOrganizationByName")
 		if got, err = q.GetOrganizationByName(c, "org-a"); err != nil || got != orgA {
 			t.Errorf("GetOrganizationByName: %+v %v", got, err)

@@ -1,15 +1,21 @@
 package admin_test
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/admin"
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/authz"
+	"github.com/pandokos/pandokos/internal/kernel/organization"
+	"github.com/pandokos/pandokos/internal/kernel/store"
+	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/test/apitest"
+	"github.com/pandokos/pandokos/test/dbtest"
 )
 
 // T-1448 is the creation of a tenant by an organization (tenant, first key once) and T-1449 the limit of tenants
@@ -308,6 +314,51 @@ func TestOrganizationKeyVersions(t *testing.T) {
 	if !strings.Contains(strings.Join(rows, " "), "organization_kek.rotate") {
 		t.Errorf("no row of the rotation in the platform log: %v", rows)
 	}
+	var orgRows []string
+	for _, row := range api.DB.OrganizationAuditRows(t, org.ID) {
+		if row.Action == "organization_kek.rotate" {
+			orgRows = append(orgRows, row.Action)
+			if row.Detail["from_version"] != float64(1) || row.Detail["to_version"] != float64(2) {
+				t.Errorf("the row of the rotation in the organization's log: %v", row.Detail)
+			}
+		}
+	}
+	if len(orgRows) != 1 {
+		t.Errorf("%d rows of the rotation in the organization's log, want 1", len(orgRows))
+	}
+}
+
+// Two rotations of the key of an organization at once run one after the other: both answer 200 and one version
+// is active.
+func TestOrganizationKeyRotationsDoNotCollide(t *testing.T) {
+	api := apitest.NewPeople(t, apitest.PeopleConfig{})
+	api.DB.CompleteUpgrade(t)
+	org := api.Organization(t, apitest.UniqueName("org"), 10)
+	plat := api.PlatformCaller()
+	route := "/v1/organizations/" + org.ID + "/key-versions"
+	const n = 4
+	status := make(chan int, n)
+	for i := 0; i < n; i++ {
+		go func() { status <- plat.Do(t, "POST", route, nil, nil).Status }()
+	}
+	for i := 0; i < n; i++ {
+		if got := <-status; got != http.StatusOK {
+			t.Errorf("concurrent rotation: %d", got)
+		}
+	}
+	var list struct {
+		Items []struct{ State string } `json:"items"`
+	}
+	ok(t, plat.Do(t, "GET", route, nil, nil), http.StatusOK, &list)
+	active := 0
+	for _, v := range list.Items {
+		if v.State == "active" {
+			active++
+		}
+	}
+	if len(list.Items) != n+1 || active != 1 {
+		t.Errorf("%d versions, %d active, want %d and 1", len(list.Items), active, n+1)
+	}
 }
 
 // T-1457, the gate: before the upgrade is complete an organization holds no key, and rotating it is upgrade_pending.
@@ -336,6 +387,27 @@ func TestPlatformEmergencyControlsOnOrganizationTenant(t *testing.T) {
 	plat := api.PlatformCaller()
 	ok(t, plat.Do(t, "POST", "/v1/tenants/"+id+"/suspend", orgReason, nil), http.StatusOK, nil)
 	ok(t, plat.Do(t, "POST", "/v1/tenants/"+id+"/reactivate", orgReason, nil), http.StatusOK, nil)
+	_, user := api.PlatformAs(t, authz.RolePlatformAdmin)
+	ok(t, user.Do(t, "POST", "/v1/tenants/"+id+"/deletion", map[string]any{"reason": apitest.Reason("close"), "confirm_name": "t"}, nil), http.StatusOK, nil)
+	if n := api.DB.Count(t, "SELECT count(*)::int FROM pandokos.tenant_deletion WHERE tenant_id = '"+id+"'"); n != 1 {
+		t.Errorf("the deletion request of the platform: %d rows", n)
+	}
+	actions := func(rows []dbtest.AuditRow) string {
+		var a []string
+		for _, r := range rows {
+			if r.ResourceID == id {
+				a = append(a, r.Action)
+			}
+		}
+		return strings.Join(a, " ")
+	}
+	for name, log := range map[string]string{"platform": actions(api.DB.PlatformAuditRows(t)), "organization": actions(api.DB.OrganizationAuditRows(t, org.ID))} {
+		for _, want := range []string{"tenant.suspend", "tenant.reactivate", "tenant.delete_request"} {
+			if !strings.Contains(log, want) {
+				t.Errorf("the %s log of the tenant has %q, want %s", name, log, want)
+			}
+		}
+	}
 }
 
 // T-1458 is the idempotency of createOrganizationTenant and createOrganizationKey: the same Idempotency-Key
@@ -382,5 +454,57 @@ func TestOrganizationPinnedCell(t *testing.T) {
 	}
 	if r := api.Do(t, "POST", "/v1/organizations", base.PlatformKey(), map[string]any{"name": apitest.UniqueName("org"), "max_tenants": 1}, orgIdem()); r.Status != http.StatusConflict || orgCode(t, r) != "cell_pinned" {
 		t.Errorf("createOrganization: %d %s", r.Status, r.Body)
+	}
+}
+
+// A name is unique among the tenants that are not deleted: after a tenant is deleted and another is created
+// with its name, the name resolves to the new tenant; the ID of the deleted one still resolves to it.
+func TestOrganizationTenantNameSkipsDeleted(t *testing.T) {
+	api, org := apitest.NewOrganization(t)
+	old, _ := org.Tenant(t, "again")
+	api.DB.SuperExecReplica(t, "delete", `UPDATE pandokos.tenant SET state = 'deleted' WHERE id = $1::uuid`, old)
+	fresh, _ := org.Tenant(t, "again")
+	oid, err := organization.ParseID(org.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolve := func(ref string) (string, error) {
+		var id string
+		err := api.Admin.WithOrganization(context.Background(), oid, func(ctx context.Context, tx store.Tx) error {
+			var err error
+			id, err = admin.OrganizationTenantID(ctx, queries.New(tx), ref)
+			return err
+		})
+		return id, err
+	}
+	if id, err := resolve("again"); err != nil || id != fresh {
+		t.Errorf("the name resolved to %q (%v), want %s (the tenant that is not deleted)", id, err, fresh)
+	}
+	if id, err := resolve(old); err != nil || id != old {
+		t.Errorf("the ID of the deleted tenant resolved to %q (%v), want %s", id, err, old)
+	}
+}
+
+// T-1448 is also the options of the first administrator: the name of its service account and the expiry of its
+// key, as createTenant had them; an expiry that is not in the future is refused.
+func TestOrganizationTenantFirstAdministratorOptions(t *testing.T) {
+	_, org := apitest.NewOrganization(t)
+	exp := time.Now().Add(48 * time.Hour).UTC().Truncate(time.Second)
+	var got adminapi.OrganizationTenantCreated
+	ok(t, org.Do(t, "POST", "/tenants", map[string]any{"name": "opts", "admin_service_account_name": "root", "admin_key_expires_at": exp.Format(time.RFC3339)}, nil), http.StatusCreated, &got)
+	if got.AdminServiceAccount.Name != "root" {
+		t.Errorf("the administrator is %q, want root", got.AdminServiceAccount.Name)
+	}
+	if got.AdminKey == nil || got.AdminKey.Key.ExpiresAt == nil || !got.AdminKey.Key.ExpiresAt.Equal(exp) {
+		t.Errorf("the key expires at %+v, want %s", got.AdminKey, exp)
+	}
+	var def adminapi.OrganizationTenantCreated
+	ok(t, org.Do(t, "POST", "/tenants", map[string]any{"name": "defaults"}, nil), http.StatusCreated, &def)
+	if def.AdminServiceAccount.Name != "admin" || def.AdminKey.Key.ExpiresAt != nil {
+		t.Errorf("defaults: %q, expiry %v", def.AdminServiceAccount.Name, def.AdminKey.Key.ExpiresAt)
+	}
+	past := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)
+	if r := org.Do(t, "POST", "/tenants", map[string]any{"name": "past", "admin_key_expires_at": past}, nil); r.Status != http.StatusBadRequest {
+		t.Errorf("an expiry in the past: %d %s", r.Status, r.Body)
 	}
 }
