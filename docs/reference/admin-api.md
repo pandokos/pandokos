@@ -84,7 +84,7 @@ Errors are RFC 9457 problems (`application/problem+json`) with a fixed sentence 
 | `suspended_by_platform` | 409 | the organization reactivates a tenant, or cancels a deletion, that the platform requested |
 | `organization_has_tenants` | 409 | the deletion of an organization with a tenant that is not being deleted |
 | `organization_state` | 409 | the organization is in a state that does not allow the change |
-| `upgrade_pending` | 409 | an operation that must wait for `pandokos upgrade complete`: rotating the key of an organization, changing or deleting an issuer or a mapping that mirrors one of v0.4, disabling a platform service account |
+| `upgrade_pending` | 409 | an operation that must wait for `pandokos upgrade complete`: rotating the key of an organization, changing or deleting an issuer or a mapping that mirrors one of v0.4, disabling a platform service account, creating an organization user or an administrator of kind `user` (v0.4.1 would read an organization user as a platform-managed one) |
 | `identity_already_mapped` | 409 | the identity (issuer and subject) is already mapped onto an account: in the organization for an organization issuer, in the installation for the platform issuer. The answer says no more |
 | `issuer_legacy` | 409 | `createPlatformSubjectMapping` on a platform issuer that still lists tenants: it belongs to the model of v0.4 |
 | `issuer_not_convertible` | 409 | `convertPlatformIssuer` on an issuer that cannot become an organization's; the problem carries the field `reason`: `several_organizations`, `identity_in_several_tenants`, `has_platform_mappings`, `tenant_without_organization` or `tenant_closing` |
@@ -305,11 +305,11 @@ are below.
 | Operation | Method and path | Permission | Answer |
 |---|---|---|---|
 | `listOrganizations`, `getOrganization` | `GET /v1/organizations`, `/v1/organizations/{organization}` | `platform_organization:read` | `Organization` (with the number of tenants that are not deleted) |
-| `createOrganization` | `POST /v1/organizations` | `organization:write` | `201` the organization and its first administrator, once: a service account with `organization-admin` and a key (the default), or a user with a generated password (`administrator`, sprint 13.2); takes `Idempotency-Key`; `409 cell_pinned` on a pinned cell |
+| `createOrganization` | `POST /v1/organizations` | `organization:write` | `201` the organization and its first administrator, once: a service account with `organization-admin` and a key (the default), or a user with a generated password (`administrator`, sprint 13.2; a user is `409 upgrade_pending` before `pandokos upgrade complete`); takes `Idempotency-Key`; `409 cell_pinned` on a pinned cell |
 | `updateOrganization` | `PATCH /v1/organizations/{organization}` | `organization:write` | `200` |
 | `suspendOrganization`, `reactivateOrganization` | `POST …/suspend`, `…/reactivate` | `organization:suspend`, reason required | `200`; its tenants move with it |
 | `requestOrganizationDeletion` | `POST …/deletion` | `organization:delete`, reason and `confirm_name` required | `200`; `409 organization_has_tenants` while a tenant is not being deleted |
-| `createOrganizationAdministrator` | `POST …/administrators` | `organization:write` | `201`, once: a service account with `organization-admin` and a key, or a user; the way into an organization that has none, and the recovery path; takes `Idempotency-Key` (replaces `createOrganizationAdministratorKey` of sprint 13.1) |
+| `createOrganizationAdministrator` | `POST …/administrators` | `organization:write` | `201`, once: a service account with `organization-admin` and a key, or a user (`409 upgrade_pending` for a user before `pandokos upgrade complete`); the way into an organization that has none, and the recovery path; takes `Idempotency-Key` (replaces `createOrganizationAdministratorKey` of sprint 13.1) |
 | `listOrganizationKeyVersions`, `rotateOrganizationKey` | `GET`, `POST …/key-versions` | `kek:read`, `kek:rotate` | the versions of the organization's key-encryption key; `409 upgrade_pending` before `pandokos upgrade complete` |
 | `createOrganizationTenant` | `POST /v1/organizations/{organization}/tenants` | `organization_tenant:write` (an organization key) | `201` the tenant, its service account (`admin`, or `admin_service_account_name`) and that account's key, once (`admin_key_expires_at` sets its expiry); `409 tenant_limit_reached`; takes `Idempotency-Key` |
 | `updateOrganizationTenant` | `PATCH /v1/organizations/{organization}/tenants/{tenant}` | `organization_tenant:write` | `200` |
@@ -349,7 +349,7 @@ Disabling is the way to retire an account: none is deleted.
 | `listPlatformSubjectMappings`, `getPlatformSubjectMapping` | `GET /v1/platform-subject-mappings[/{mapping}]` | `platform_subject_mapping:read` | identities of the platform issuers mapped onto platform accounts |
 | `createPlatformSubjectMapping` | `POST /v1/platform-subject-mappings` | `platform_subject_mapping:write` | `201`; `409 identity_already_mapped`; `409 issuer_legacy` for an issuer that still lists tenants; `403 escalation_refused` |
 | `deletePlatformSubjectMapping` | `DELETE /v1/platform-subject-mappings/{mapping}` | `platform_subject_mapping:delete` | `204` |
-| `createPlatformIssuer`, `updatePlatformIssuer` (changed) | `POST /v1/platform-issuers`, `PATCH …/{issuer}` | `platform_issuer:write` | `tenant_claim` is optional and deprecated; the issuer serves the platform's own programs |
+| `createPlatformIssuer`, `updatePlatformIssuer` (changed) | `POST /v1/platform-issuers`, `PATCH …/{issuer}` | `platform_issuer:write` | `tenant_claim` is optional and deprecated; `-` is not a claim name (`400 invalid_request` on `tenant_claim`) and `""` in a PATCH clears the claim; the issuer serves the platform's own programs |
 | `convertPlatformIssuer` | `POST /v1/platform-issuers/{issuer}/convert` | `platform_issuer:write` | `200`: the issuer, a legacy one that lists the tenants of one organization, becomes that organization's, mappings keeping their identifiers; `409 issuer_not_convertible` with the reason; `409 upgrade_pending` before completion |
 | `listLegacyIdentities` | `GET /v1/identity/legacy` | `platform_issuer:read` | what stays in the model of v0.4 and why: entries of kind `platform_issuer`, `identity` (mapped in several tenants, or not mirrored) and `federated_users`, each with its `reason` and counts of tenants and organizations |
 | `createOrganizationAdministrator` | `POST /v1/organizations/{organization}/administrators` | `organization:write` | above |
@@ -374,7 +374,7 @@ or a tenant, issuer, account, user or mapping that is not its own, gets `404`):
 | `createOrganizationSubjectMapping` | `POST /subject-mappings` | `organization_subject_mapping:write` | `409 identity_already_mapped` when the identity is mapped anywhere in the organization |
 | `deleteOrganizationSubjectMapping` | `DELETE /subject-mappings/{mapping}` | `organization_subject_mapping:delete` | `204` |
 | `listOrganizationUsers`, `getOrganizationUser`, `getOrganizationUserMembership` | `GET /users[/{user}]`, `GET /users/{user}/tenants/{tenant}` | `organization_user:read` | users of the organization: metadata, never a hash; the roles in a tenant |
-| `createOrganizationUser` | `POST /users` | `organization_user:write` | `201` the user with a generated password, once, to be changed at first sign-in |
+| `createOrganizationUser` | `POST /users` | `organization_user:write` | `201` the user with a generated password, once, to be changed at first sign-in; `409 upgrade_pending` before `pandokos upgrade complete` |
 | `updateOrganizationUser`, `disableOrganizationUser`, `enableOrganizationUser`, `unlockOrganizationUser`, `resetOrganizationUserPassword`, `revokeOrganizationUserSessions` | `PATCH /users/{user}`, `POST /users/{user}/disable`, `…/enable`, `…/unlock`, `…/reset-password`, `…/revoke-sessions` | `organization_user:write` | the user; a reset returns a new generated password once and ends the sessions |
 | `putOrganizationUserMembership`, `deleteOrganizationUserMembership` | `PUT`, `DELETE /users/{user}/tenants/{tenant}` | `organization_user:write` | the membership in a tenant of the organization, with the roles of that tenant (`put` replaces them; idempotent); `delete` answers `204`. A member that an organization manages shows `managed_by: organization` in the tenant's member list, and the tenant may remove it but not change its roles |
 | `listOrganizationSupportActions`, `getOrganizationSupportAction` | `GET /tenants/{tenant}/support-actions[/{action}]` | `organization_support:read` | the actions the organization opened in a tenant of its own |
@@ -400,7 +400,7 @@ tenant or organization is not active, is the answer of no action (`403 forbidden
 | `getMe` | `organization` (id, name) for organization principals and for members of its tenants; `service_account` for programs, including organization service accounts, which read their own identity with `identity:read` |
 
 Audit actions written by these operations: in the platform's log `platform_service_account.create|update|disable|enable|adopt`,
-`platform_subject_mapping.create|delete`, `platform_issuer.convert`, `identity.convert`, `identity.split_disable` and
+`platform_subject_mapping.create|delete`, `platform_issuer.convert` (also written by the call of `convertPlatformIssuer`, with the caller as actor and the issuer and the organization in the detail), `identity.convert`, `identity.split_disable` and
 `organization.administrator_create` (also in the organization's); in the organization's log
 `organization_service_account.create|update|disable|enable`, `organization_issuer.create|update|delete|convert`,
 `organization_subject_mapping.create|delete`,

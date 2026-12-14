@@ -131,8 +131,13 @@ administration process at start and by `pandokos upgrade complete`.
   A tenant whose conversion raises is rolled back alone (the worker logs `identity conversion skipped tenants`) and its
   not yet mirrored issuers show as `mirror_conflict`.
 - v0.4 instances see their own rows, untouched. They do not know what v0.5 creates (organization issuers, mappings of
-  platform and organization accounts, organization users): a token or a user created through v0.5 is refused by a
-  v0.4 instance, which fails closed, until that instance is replaced.
+  platform and organization accounts): a token created through v0.5 is refused by a v0.4 instance, which fails closed,
+  until that instance is replaced. An organization user is an `app_user` without tenant, which v0.4.1 would read as a
+  platform-managed user: v0.5 makes none (`createOrganizationUser`, an administrator of kind `user`) before the completion,
+  `409 upgrade_pending`.
+- A support action opened with a platform key before the upgrade, or on a v0.4 instance, is not seen by v0.5 for that key
+  (the actor of v0.5 is the key's service account): reopen it after the upgrade. A request retried with the same
+  `Idempotency-Key` across the upgrade is not replayed.
 - v0.5 **refuses** (`409 upgrade_pending`) to change or delete a mirrored issuer or mapping and to **disable a platform
   service account**: a v0.4 instance would not follow, so a revocation would not reach it. Create new things freely;
   change the old ones after the completion.

@@ -244,6 +244,7 @@ func NewOrganizationUser(tb testing.TB, org *Organization, roles ...string) (Use
 	if len(roles) == 0 {
 		roles = []string{"organization-admin"}
 	}
+	org.API.DB.CompleteUpgrade(tb) // an organization user is made once the upgrade is complete
 	u := User{Username: UniqueName("person")}
 	var out struct {
 		User struct {

@@ -26,17 +26,11 @@ func platformKeyOut(ctx context.Context, q *queries.Queries, r pkRow) (adminapi.
 	return out, nil
 }
 
-// platformKeyRole is the role a platform key row holds for an instance of v0.4: the role with the most permissions
-// (the administrator's, when the account holds it), the first of them on a tie (the trigger of the database keeps it
-// so afterwards).
+// platformKeyRole is the role written with a new platform key row. The trigger platform_key_account_sync decides the
+// stored value (platform_key_role of the account's roles, and again when they change); the roles of an account are 1 to 8,
+// never empty, so the first satisfies the column until then.
 func platformKeyRole(roles []string) string {
-	best, most := roles[0], -1
-	for _, r := range roles {
-		if def, ok := authz.RoleByName(r); ok && len(def.Permissions) > most {
-			best, most = r, len(def.Permissions)
-		}
-	}
-	return best
+	return roles[0]
 }
 
 // ListPlatformKeys lists platform keys.

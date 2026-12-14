@@ -218,7 +218,11 @@ func (p *issuerPatch) validate() error {
 			return err
 		}
 	}
-	if p.TenantClaim != nil {
+	// "" clears the claim of a platform issuer; "-" is the value the database holds for none and is not a claim.
+	if p.TenantClaim != nil && *p.TenantClaim != "" {
+		if *p.TenantClaim == noTenantClaim {
+			return Invalid("tenant_claim", "must be a claim name, not "+noTenantClaim)
+		}
 		if err := checkClaimName("tenant_claim", *p.TenantClaim); err != nil {
 			return err
 		}

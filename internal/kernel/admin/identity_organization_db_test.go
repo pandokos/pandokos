@@ -71,6 +71,16 @@ func TestOrganizationAdministrators(t *testing.T) {
 		t.Errorf("the organization has no account named admin: %v", accts)
 	}
 
+	// An organization user is an app_user with no tenant, which an instance of v0.4.1 reads as a platform-managed user:
+	// none is made before the upgrade is complete.
+	status(t, "an administrator user before the completion", admin.Do(t, http.MethodPost, "/v1/organizations", map[string]any{"name": apitest.UniqueName("org"), "max_tenants": 3,
+		"administrator": map[string]any{"kind": "user", "username": "early"}}, newIdem()), http.StatusConflict, "upgrade_pending")
+	status(t, "another administrator user before the completion", admin.Do(t, http.MethodPost, "/v1/organizations/"+orgID+"/administrators",
+		map[string]any{"kind": "user", "username": "early"}, newIdem()), http.StatusConflict, "upgrade_pending")
+	status(t, "an organization user before the completion", asAdmin.Do(t, http.MethodPost, "/v1/organizations/"+orgID+"/users",
+		map[string]any{"username": "early", "roles": []string{"organization-auditor"}}, newIdem()), http.StatusConflict, "upgrade_pending")
+	api.DB.CompleteUpgrade(t)
+
 	userOrg := object(t, "with a user", admin.Do(t, http.MethodPost, "/v1/organizations", map[string]any{"name": apitest.UniqueName("org"), "max_tenants": 3,
 		"administrator": map[string]any{"kind": "user", "username": "boss", "display_name": "The Boss"}}, newIdem()), http.StatusCreated)
 	user := member(userOrg, "administrator_user")

@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
+	"github.com/pandokos/pandokos/internal/kernel/audit"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 )
@@ -43,8 +44,9 @@ func issuerNotConvertible(reason string) error {
 // ConvertPlatformIssuer: Make a platform issuer that lists the tenants of one organization the issuer of that organization
 func (s *server) ConvertPlatformIssuer(ctx context.Context, in adminapi.ConvertPlatformIssuerInput) (*adminapi.PlatformIssuerConversion, error) {
 	var out adminapi.PlatformIssuerConversion
-	err := s.InPlatform(ctx, func(ctx context.Context, _ store.Tx, q *queries.Queries) error {
-		if _, err := q.GetPlatformIssuer(ctx, in.Issuer); err != nil {
+	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
+		cur, err := q.GetPlatformIssuer(ctx, in.Issuer)
+		if err != nil {
 			return err
 		}
 		// The list of tenants goes with the registration: its organization is read first.
@@ -70,7 +72,9 @@ func (s *server) ConvertPlatformIssuer(ctx context.Context, in adminapi.ConvertP
 			return err
 		}
 		out = adminapi.PlatformIssuerConversion{Result: adminapi.PlatformIssuerConversionResultConverted, Organization: adminapi.NamedRef{ID: org.ID, Name: org.Name}}
-		return nil
+		// The function of the database writes its own rows, with the actor host or upgrade; this one names the caller.
+		return audit.RecordPlatform(ctx, tx, PlatformEvent(ctx, "platform_issuer.convert", "platform_issuer", cur.ID,
+			map[string]any{"issuer": cur.Name, "organization": org.Name}))
 	})
 	if IsNoRowsErr(err) {
 		return nil, ErrNotFound

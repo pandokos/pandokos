@@ -154,6 +154,8 @@ instances are started, and nothing may be deleted or tightened under them.
   removed operations and permissions and the CLI answers a removed command with the new one.
 - An organization user and a platform user of the same person are two users with two usernames to remember; the split
   lists each, and only the organization is new at sign-in.
+- Changing the `jwks_uri` of an organization issuer reaches the tenant accounts mapped on it; the organization's administrator
+  already reaches them through memberships and support actions.
 - The legacy path stays in `authn` until v1.0.0 and is counted (M81); the tables of v0.4 (`trusted_issuer`,
   `subject_mapping` rows of tenant issuers, `platform_issuer_tenant`, `platform_key.role`) are dropped by a later
   non-rolling migration.

@@ -71,6 +71,7 @@ func TestIdentityOperationsAreIsolated(t *testing.T) {
 	apitest.Need(t, "C3", organizationOperations13_2...)
 	api, a := apitest.NewOrganization(t)
 	b := api.Organization(t, apitest.UniqueName("org"), 5)
+	api.DB.CompleteUpgrade(t) // an organization user is made once the upgrade is complete
 	wa, wb := newIdentityWorld(t, api, a), newIdentityWorld(t, api, b)
 
 	known := map[string]bool{}

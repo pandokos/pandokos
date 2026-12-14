@@ -69,6 +69,7 @@ func TestIdempotencyEveryCreate(t *testing.T) {
 	t.Parallel()
 	w := &world{api: apitest.NewPeople(t, apitest.PeopleConfig{})}
 	w.fill(t, "idem")
+	w.api.DB.CompleteUpgrade(t) // an organization user is made once the upgrade is complete
 	n := 0
 	for _, op := range adminapi.Operations {
 		if op.Status != 201 {

@@ -93,7 +93,7 @@ and does not conflict with any of these. Usernames are lower case.
 
 An organization has users of its own: local accounts that **sign in by naming the organization**, with the organization
 roles (`organization-admin`, `organization-auditor`, `organization-billing`) and memberships in the organization's
-tenants. The organization's administrators manage them with `organization-user` (`organization_user:read|write`):
+tenants. The organization's administrators manage them with `organization-user` (`organization_user:read|write`; `409 upgrade_pending` to create one before `pandokos upgrade complete`):
 
 ```sh
 pandokos organization-user create ana@acme.example --organization acme-org \

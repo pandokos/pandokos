@@ -34,6 +34,7 @@ func TestIdentityCanary(t *testing.T) {
 
 	typedPassword := plant(apitest.Canary("password"), "")
 	username := apitest.UniqueName("canary")
+	api.DB.CompleteUpgrade(t) // an organization user is made once the upgrade is complete
 	created := object(t, "create user", record("create user", org.Do(t, http.MethodPost, "/users", map[string]any{"username": username, "display_name": "Canary", "roles": []string{"organization-auditor"}}, newIdem())), http.StatusCreated)
 	generated := plant(text(created, "initial_password"), "create user")
 	if generated == "" {

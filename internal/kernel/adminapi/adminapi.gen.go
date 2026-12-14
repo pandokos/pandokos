@@ -47,16 +47,17 @@ var (
 	re22 = regexp.MustCompile("^[A-Za-z0-9_.:/-]{1,64}$")
 	re23 = regexp.MustCompile("^[^\\x00-\\x1f\\x7f]*$")
 	re24 = regexp.MustCompile("^([A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,31}){0,2})?$")
-	re25 = regexp.MustCompile("^p[a-z2-7]{16}$")
-	re26 = regexp.MustCompile("^(0|[1-9][0-9]{0,6})(\\.[0-9]{1,12})?$")
-	re27 = regexp.MustCompile("^[a-z0-9][a-z0-9_.-]{0,62}$")
-	re28 = regexp.MustCompile("^([a-z0-9][a-z0-9_.-]{0,62})?$")
-	re29 = regexp.MustCompile("^t[a-z2-7]{16}$")
-	re30 = regexp.MustCompile("^[a-z_]+\\.([a-z_]+)?$")
-	re31 = regexp.MustCompile("^[a-z_]{1,64}$")
-	re32 = regexp.MustCompile("^[A-Za-z0-9_-]{1,64}$")
-	re33 = regexp.MustCompile("^[0-9a-f]{32}$")
-	re34 = regexp.MustCompile("^(provider|model|caller|key)(,(provider|model|caller|key)){0,3}$")
+	re25 = regexp.MustCompile("^([A-Za-z0-9_.:/-]{1,64})?$")
+	re26 = regexp.MustCompile("^p[a-z2-7]{16}$")
+	re27 = regexp.MustCompile("^(0|[1-9][0-9]{0,6})(\\.[0-9]{1,12})?$")
+	re28 = regexp.MustCompile("^[a-z0-9][a-z0-9_.-]{0,62}$")
+	re29 = regexp.MustCompile("^([a-z0-9][a-z0-9_.-]{0,62})?$")
+	re30 = regexp.MustCompile("^t[a-z2-7]{16}$")
+	re31 = regexp.MustCompile("^[a-z_]+\\.([a-z_]+)?$")
+	re32 = regexp.MustCompile("^[a-z_]{1,64}$")
+	re33 = regexp.MustCompile("^[A-Za-z0-9_-]{1,64}$")
+	re34 = regexp.MustCompile("^[0-9a-f]{32}$")
+	re35 = regexp.MustCompile("^(provider|model|caller|key)(,(provider|model|caller|key)){0,3}$")
 )
 
 // ActiveCurrency is a schema of the administration API.
@@ -4827,13 +4828,14 @@ func (v *PlatformIssuerTenantList) Validate() []FieldError {
 
 // PlatformIssuerUpdate is a schema of the administration API.
 type PlatformIssuerUpdate struct {
-	Name                         Optional[string]            `json:"name,omitzero"`
-	Description                  Optional[string]            `json:"description,omitzero"`
-	Issuer                       Optional[string]            `json:"issuer,omitzero"`
-	Audience                     Optional[string]            `json:"audience,omitzero"`
-	JwksUri                      Optional[string]            `json:"jwks_uri,omitzero"`
-	Algorithms                   Optional[[]string]          `json:"algorithms,omitzero"`
-	SubjectClaim                 Optional[string]            `json:"subject_claim,omitzero"`
+	Name         Optional[string]   `json:"name,omitzero"`
+	Description  Optional[string]   `json:"description,omitzero"`
+	Issuer       Optional[string]   `json:"issuer,omitzero"`
+	Audience     Optional[string]   `json:"audience,omitzero"`
+	JwksUri      Optional[string]   `json:"jwks_uri,omitzero"`
+	Algorithms   Optional[[]string] `json:"algorithms,omitzero"`
+	SubjectClaim Optional[string]   `json:"subject_claim,omitzero"`
+	// Superseded; an empty string clears it. `-` is refused.
 	TenantClaim                  Optional[string]            `json:"tenant_claim,omitzero"`
 	RequiredClaims               Optional[map[string]string] `json:"required_claims,omitzero"`
 	Enabled                      Optional[bool]              `json:"enabled,omitzero"`
@@ -4901,8 +4903,8 @@ func (v *PlatformIssuerUpdate) Validate() []FieldError {
 		}
 	}
 	if v.TenantClaim.Set {
-		if !re22.MatchString(v.TenantClaim.Value) {
-			errs = append(errs, FieldError{Field: "tenant_claim", Message: "must match ^[A-Za-z0-9_.:/-]{1,64}$"})
+		if !re25.MatchString(v.TenantClaim.Value) {
+			errs = append(errs, FieldError{Field: "tenant_claim", Message: "must match ^([A-Za-z0-9_.:/-]{1,64})?$"})
 		}
 	}
 	if v.RequiredClaims.Set {
@@ -4949,7 +4951,7 @@ var nestedPlatformKey = []nestedSpec{{Name: "service_account", Required: require
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *PlatformKey) Validate() []FieldError {
 	var errs []FieldError
-	if !re25.MatchString(v.ID) {
+	if !re26.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^p[a-z2-7]{16}$"})
 	}
 	if v.ServiceAccount != nil {
@@ -5666,7 +5668,7 @@ func (v *PriceRate) Validate() []FieldError {
 	if v.Threshold > 100000000 {
 		errs = append(errs, FieldError{Field: "threshold", Message: "must be at most 100000000"})
 	}
-	if !re26.MatchString(v.Rate) {
+	if !re27.MatchString(v.Rate) {
 		errs = append(errs, FieldError{Field: "rate", Message: "must match ^(0|[1-9][0-9]{0,6})(\\.[0-9]{1,12})?$"})
 	}
 	return errs
@@ -5922,7 +5924,7 @@ func (v *ProviderCreate) Validate() []FieldError {
 	if runeCount(v.Description) > 500 {
 		errs = append(errs, FieldError{Field: "description", Message: "length must be at most 500"})
 	}
-	if v.DatasetProvider != "" && !re27.MatchString(v.DatasetProvider) {
+	if v.DatasetProvider != "" && !re28.MatchString(v.DatasetProvider) {
 		errs = append(errs, FieldError{Field: "dataset_provider", Message: "must match ^[a-z0-9][a-z0-9_.-]{0,62}$"})
 	}
 	if v.StreamUsageOption != "" && !v.StreamUsageOption.Valid() {
@@ -5983,7 +5985,7 @@ func (v *ProviderUpdate) Validate() []FieldError {
 	if v.Enabled.Set {
 	}
 	if v.DatasetProvider.Set {
-		if !re28.MatchString(v.DatasetProvider.Value) {
+		if !re29.MatchString(v.DatasetProvider.Value) {
 			errs = append(errs, FieldError{Field: "dataset_provider", Message: "must match ^([a-z0-9][a-z0-9_.-]{0,62})?$"})
 		}
 	}
@@ -8301,7 +8303,7 @@ var nestedVirtualKey []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *VirtualKey) Validate() []FieldError {
 	var errs []FieldError
-	if !re29.MatchString(v.ID) {
+	if !re30.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^t[a-z2-7]{16}$"})
 	}
 	if !re2.MatchString(v.TenantID) {
@@ -8524,8 +8526,8 @@ var Operations = []Operation{
 	{ID: "deletePlatformIssuerTenant", Owner: "kernel", Method: "DELETE", Path: "/v1/platform-issuers/{issuer}/tenants/{tenant}", Permission: "platform_issuer:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "issuer", Pattern: re2}, {Name: "tenant", Pattern: re2}}},
 	{ID: "listPlatformKeys", Owner: "kernel", Method: "GET", Path: "/v1/platform-keys", Permission: "platform_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "createPlatformKey", Owner: "kernel", Method: "POST", Path: "/v1/platform-keys", Permission: "platform_key:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
-	{ID: "getPlatformKey", Owner: "kernel", Method: "GET", Path: "/v1/platform-keys/{key}", Permission: "platform_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "key", Pattern: re25}}},
-	{ID: "revokePlatformKey", Owner: "kernel", Method: "POST", Path: "/v1/platform-keys/{key}/revoke", Permission: "platform_key:revoke", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "key", Pattern: re25}}},
+	{ID: "getPlatformKey", Owner: "kernel", Method: "GET", Path: "/v1/platform-keys/{key}", Permission: "platform_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "key", Pattern: re26}}},
+	{ID: "revokePlatformKey", Owner: "kernel", Method: "POST", Path: "/v1/platform-keys/{key}/revoke", Permission: "platform_key:revoke", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "key", Pattern: re26}}},
 	{ID: "listPlatformLimits", Owner: "llm-gateway", Method: "GET", Path: "/v1/platform-limits", Permission: "platform_limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "createPlatformLimit", Owner: "llm-gateway", Method: "POST", Path: "/v1/platform-limits", Permission: "platform_limit:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
 	{ID: "getPlatformLimit", Owner: "llm-gateway", Method: "GET", Path: "/v1/platform-limits/{rule}", Permission: "platform_limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "rule", Pattern: re2}}},
@@ -8660,8 +8662,8 @@ var Operations = []Operation{
 	{ID: "getUsageReport", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/usage-report", Permission: "usage:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "listVirtualKeys", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/virtual-keys", Permission: "virtual_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "createVirtualKey", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/virtual-keys", Permission: "virtual_key:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getVirtualKey", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/virtual-keys/{key}", Permission: "virtual_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "key", Pattern: re29}}},
-	{ID: "revokeVirtualKey", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/virtual-keys/{key}/revoke", Permission: "virtual_key:revoke", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "key", Pattern: re29}}},
+	{ID: "getVirtualKey", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/virtual-keys/{key}", Permission: "virtual_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "key", Pattern: re30}}},
+	{ID: "revokeVirtualKey", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/virtual-keys/{key}/revoke", Permission: "virtual_key:revoke", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "key", Pattern: re30}}},
 	{ID: "listUsers", Owner: "kernel", Method: "GET", Path: "/v1/users", Permission: "user:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "createUser", Owner: "kernel", Method: "POST", Path: "/v1/users", Permission: "user:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
 	{ID: "getUser", Owner: "kernel", Method: "GET", Path: "/v1/users/{user}", Permission: "user:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "user", Pattern: re2}}},
@@ -11312,7 +11314,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.Action = v
 			}
-			if in.Action != "" && !re30.MatchString(in.Action) {
+			if in.Action != "" && !re31.MatchString(in.Action) {
 				errs = append(errs, FieldError{Field: "action", Message: "must match ^[a-z_]+\\.([a-z_]+)?$"})
 			}
 			if v, ok := q["resource_type"]; ok {
@@ -11321,7 +11323,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.ResourceType = v
 			}
-			if in.ResourceType != "" && !re31.MatchString(in.ResourceType) {
+			if in.ResourceType != "" && !re32.MatchString(in.ResourceType) {
 				errs = append(errs, FieldError{Field: "resource_type", Message: "must match ^[a-z_]{1,64}$"})
 			}
 			if v, ok := q["resource_id"]; ok {
@@ -11348,7 +11350,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.ActorID = v
 			}
-			if in.ActorID != "" && !re32.MatchString(in.ActorID) {
+			if in.ActorID != "" && !re33.MatchString(in.ActorID) {
 				errs = append(errs, FieldError{Field: "actor_id", Message: "must match ^[A-Za-z0-9_-]{1,64}$"})
 			}
 			if v, ok := q["outcome"]; ok {
@@ -11363,7 +11365,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.RequestID = v
 			}
-			if in.RequestID != "" && !re33.MatchString(in.RequestID) {
+			if in.RequestID != "" && !re34.MatchString(in.RequestID) {
 				errs = append(errs, FieldError{Field: "request_id", Message: "must match ^[0-9a-f]{32}$"})
 			}
 			if len(errs) > 0 {
@@ -12834,7 +12836,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.Action = v
 			}
-			if in.Action != "" && !re30.MatchString(in.Action) {
+			if in.Action != "" && !re31.MatchString(in.Action) {
 				errs = append(errs, FieldError{Field: "action", Message: "must match ^[a-z_]+\\.([a-z_]+)?$"})
 			}
 			if v, ok := q["resource_type"]; ok {
@@ -12843,7 +12845,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.ResourceType = v
 			}
-			if in.ResourceType != "" && !re31.MatchString(in.ResourceType) {
+			if in.ResourceType != "" && !re32.MatchString(in.ResourceType) {
 				errs = append(errs, FieldError{Field: "resource_type", Message: "must match ^[a-z_]{1,64}$"})
 			}
 			if v, ok := q["resource_id"]; ok {
@@ -12870,7 +12872,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.ActorID = v
 			}
-			if in.ActorID != "" && !re32.MatchString(in.ActorID) {
+			if in.ActorID != "" && !re33.MatchString(in.ActorID) {
 				errs = append(errs, FieldError{Field: "actor_id", Message: "must match ^[A-Za-z0-9_-]{1,64}$"})
 			}
 			if v, ok := q["outcome"]; ok {
@@ -12885,7 +12887,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.RequestID = v
 			}
-			if in.RequestID != "" && !re33.MatchString(in.RequestID) {
+			if in.RequestID != "" && !re34.MatchString(in.RequestID) {
 				errs = append(errs, FieldError{Field: "request_id", Message: "must match ^[0-9a-f]{32}$"})
 			}
 			if len(errs) > 0 {
@@ -14003,7 +14005,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.Action = v
 			}
-			if in.Action != "" && !re30.MatchString(in.Action) {
+			if in.Action != "" && !re31.MatchString(in.Action) {
 				errs = append(errs, FieldError{Field: "action", Message: "must match ^[a-z_]+\\.([a-z_]+)?$"})
 			}
 			if v, ok := q["resource_type"]; ok {
@@ -14012,7 +14014,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.ResourceType = v
 			}
-			if in.ResourceType != "" && !re31.MatchString(in.ResourceType) {
+			if in.ResourceType != "" && !re32.MatchString(in.ResourceType) {
 				errs = append(errs, FieldError{Field: "resource_type", Message: "must match ^[a-z_]{1,64}$"})
 			}
 			if v, ok := q["resource_id"]; ok {
@@ -14039,7 +14041,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.ActorID = v
 			}
-			if in.ActorID != "" && !re32.MatchString(in.ActorID) {
+			if in.ActorID != "" && !re33.MatchString(in.ActorID) {
 				errs = append(errs, FieldError{Field: "actor_id", Message: "must match ^[A-Za-z0-9_-]{1,64}$"})
 			}
 			if v, ok := q["outcome"]; ok {
@@ -14054,7 +14056,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.RequestID = v
 			}
-			if in.RequestID != "" && !re33.MatchString(in.RequestID) {
+			if in.RequestID != "" && !re34.MatchString(in.RequestID) {
 				errs = append(errs, FieldError{Field: "request_id", Message: "must match ^[0-9a-f]{32}$"})
 			}
 			if v, ok := q["support_action_id"]; ok {
@@ -18253,7 +18255,7 @@ func LlmGatewayRoutes(s LlmGatewayServer) Routes {
 				}
 				in.GroupBy = v
 			}
-			if in.GroupBy != "" && !re34.MatchString(in.GroupBy) {
+			if in.GroupBy != "" && !re35.MatchString(in.GroupBy) {
 				errs = append(errs, FieldError{Field: "group_by", Message: "must match ^(provider|model|caller|key)(,(provider|model|caller|key)){0,3}$"})
 			}
 			if v, ok := q["provider"]; ok {

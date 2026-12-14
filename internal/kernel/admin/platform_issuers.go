@@ -25,6 +25,15 @@ func tenantClaimStored(claim string) string {
 	return claim
 }
 
+// storedTenantClaim is the claim of a change as the column holds it: "" (clear the claim) is the sentinel.
+func storedTenantClaim(claim *string) *string {
+	if claim == nil {
+		return nil
+	}
+	c := tenantClaimStored(*claim)
+	return &c
+}
+
 func tenantClaimOut(claim string) string {
 	if claim == noTenantClaim {
 		return ""
@@ -135,7 +144,7 @@ func (s *server) UpdatePlatformIssuer(ctx context.Context, in adminapi.UpdatePla
 		}
 		row, err := q.UpdatePlatformIssuer(ctx, queries.UpdatePlatformIssuerParams{
 			ID: cur.ID, Name: change.Name, Description: change.Description, Issuer: change.Issuer, Audience: change.Audience, JwksUri: change.JwksURI,
-			Algorithms: derefStrings(change.Algorithms), SubjectClaim: change.SubjectClaim, TenantClaim: change.TenantClaim,
+			Algorithms: derefStrings(change.Algorithms), SubjectClaim: change.SubjectClaim, TenantClaim: storedTenantClaim(change.TenantClaim),
 			RequiredClaims: claimsPtr(change.RequiredClaims), Enabled: change.Enabled,
 			RequireCertificateBinding: change.RequireBinding, ClientCertificateAuthorities: change.Authorities,
 		})

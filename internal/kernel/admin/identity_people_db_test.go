@@ -26,6 +26,7 @@ func TestOrganizationUsers(t *testing.T) {
 	apitest.Need(t, "P1", "createOrganizationUser", "listOrganizationUsers", "getOrganizationUser", "updateOrganizationUser",
 		"disableOrganizationUser", "enableOrganizationUser", "unlockOrganizationUser", "resetOrganizationUserPassword", "revokeOrganizationUserSessions")
 	api, org := apitest.NewOrganization(t)
+	api.DB.CompleteUpgrade(t) // an organization user is made once the upgrade is complete
 	username := apitest.UniqueName("person")
 	out := object(t, "create", org.Do(t, http.MethodPost, "/users", map[string]any{"username": username, "display_name": "A Person", "email": "person@example.test", "roles": []string{"organization-auditor"}}, newIdem()), http.StatusCreated)
 	user := member(out, "user")
@@ -88,6 +89,7 @@ func TestSignInPerOrganization(t *testing.T) {
 	api := apitest.NewPeople(t, apitest.PeopleConfig{})
 	a, b := api.Organization(t, apitest.UniqueName("org"), 5), api.Organization(t, apitest.UniqueName("org"), 5)
 	const username = "same.name"
+	api.DB.CompleteUpgrade(t) // an organization user is made once the upgrade is complete
 	mk := func(o *apitest.Organization) string {
 		out := object(t, "create", o.Do(t, http.MethodPost, "/users", map[string]any{"username": username, "roles": []string{"organization-auditor"}}, newIdem()), http.StatusCreated)
 		return text(out, "initial_password")

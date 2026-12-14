@@ -78,7 +78,8 @@ keys of the organization; `organization audit list|head|export` and `pandokos au
 log of the organization (`organization_audit:read`), sealed in a hash chain of its own with its own retention
 (`retention.audit_months`); see the [audit guide](audit.md). If an administrator key is lost, the platform issues
 another with `pandokos organization administrator ORG --key-out FILE` (`organization:write`; the API can create a user
-administrator instead).
+administrator instead). Before `pandokos upgrade complete` neither a user administrator nor an organization user is made
+(`409 upgrade_pending`): a v0.4.1 instance would read a user without tenant as a platform-managed one.
 
 ## 5. Organizations that were adopted
 
