@@ -115,7 +115,11 @@ func organizationStatements(c context.Context, t *testing.T, d *dbtest.Database,
 	must("platform writes", admin.Platform(c, func(c context.Context, tx store.Tx) error {
 		q := queries.New(tx)
 		mark("InsertOrganizationKey")
-		k, err := q.InsertOrganizationKey(c, queries.InsertOrganizationKeyParams{OrganizationID: orgA.ID, KeyID: "oaaaaaaaaaaaaaaab", Description: "the first", Roles: []string{"organization-admin", "organization-auditor"}, SecretHash: hash, ExpiresAt: &expires})
+		acct, err := q.CreateOrganizationServiceAccount(c, queries.CreateOrganizationServiceAccountParams{OrganizationID: orgA.ID, Name: "first", Roles: []string{"organization-admin", "organization-auditor"}})
+		if err != nil {
+			return err
+		}
+		k, err := q.InsertOrganizationKey(c, queries.InsertOrganizationKeyParams{OrganizationID: orgA.ID, KeyID: "oaaaaaaaaaaaaaaab", Description: "the first", ServiceAccountID: acct.ID, SecretHash: hash, ExpiresAt: &expires})
 		if err != nil {
 			return err
 		}
@@ -206,7 +210,11 @@ func organizationStatements(c context.Context, t *testing.T, d *dbtest.Database,
 			t.Errorf("GetOrganizationKeyByKeyID of an unknown key: %v", err)
 		}
 		time.Sleep(3 * time.Millisecond)
-		k2, err := q.InsertOrganizationKey(c, queries.InsertOrganizationKeyParams{OrganizationID: orgA.ID, KeyID: "oaaaaaaaaaaaaaaac", Roles: []string{"organization-auditor"}, SecretHash: hash})
+		acct2, err := q.CreateOrganizationServiceAccount(c, queries.CreateOrganizationServiceAccountParams{OrganizationID: orgA.ID, Name: "second", Roles: []string{"organization-auditor"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		k2, err := q.InsertOrganizationKey(c, queries.InsertOrganizationKeyParams{OrganizationID: orgA.ID, KeyID: "oaaaaaaaaaaaaaaac", ServiceAccountID: acct2.ID, SecretHash: hash})
 		if err != nil || k2.ExpiresAt != nil || k2.Description != "" {
 			t.Errorf("InsertOrganizationKey in the organization's scope: %+v %v", k2, err)
 		}

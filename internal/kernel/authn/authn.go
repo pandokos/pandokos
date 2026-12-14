@@ -206,13 +206,17 @@ func (a *Authenticator) organization(ctx context.Context, keyID string, hash [32
 		return authz.Principal{}, &Failure{Reason: ReasonUnknownKey, KeyID: keyID}
 	}
 	var (
-		key queries.GetOrganizationKeyByKeyIDRow
-		org queries.PandokosOrganization
+		key  queries.GetOrganizationKeyByKeyIDRow
+		acct queries.GetOrganizationAccountPrincipalRow
+		org  queries.PandokosOrganization
 	)
 	err = a.db.WithOrganization(ctx, oid, func(ctx context.Context, tx store.Tx) error {
 		q := queries.New(tx)
 		var err error
 		if key, err = q.GetOrganizationKeyByKeyID(ctx, keyID); err != nil {
+			return err
+		}
+		if acct, err = q.GetOrganizationAccountPrincipal(ctx, key.ServiceAccountID); err != nil {
 			return err
 		}
 		org, err = q.GetOrganization(ctx, oid.String())
@@ -232,13 +236,13 @@ func (a *Authenticator) organization(ctx context.Context, keyID string, hash [32
 		return authz.Principal{}, &Failure{Reason: ReasonUnknownKey, KeyID: keyID}
 	case subtle.ConstantTimeCompare(key.SecretHash, hash[:]) != 1:
 		return authz.Principal{}, &Failure{Reason: ReasonWrongSecret, KeyID: keyID}
-	case key.RevokedAt != nil:
+	case key.RevokedAt != nil, acct.ServiceAccountState != "active":
 		return authz.Principal{}, &Failure{Reason: ReasonRevoked, KeyID: keyID}
 	case key.ExpiresAt != nil && !key.ExpiresAt.After(now):
 		return authz.Principal{}, &Failure{Reason: ReasonExpired, KeyID: keyID}
 	}
 	return authz.Principal{
-		Kind: authz.KindServiceAccount, ID: keyID, Name: key.Description, KeyID: keyID, Roles: append([]string{}, key.Roles...),
+		Kind: authz.KindServiceAccount, ID: keyID, Name: key.Description, KeyID: keyID, Roles: append([]string{}, acct.Roles...),
 		OrganizationID: oid, OrganizationName: org.Name, OrganizationState: organization.State(org.State),
 	}, nil
 }

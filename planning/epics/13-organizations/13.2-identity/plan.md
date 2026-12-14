@@ -199,11 +199,11 @@ DECLARE
 BEGIN
     IF TG_TABLE_NAME = 'platform_key_account' THEN
         UPDATE pandokos.platform_key k
-           SET role = (SELECT pandokos.platform_key_role(a.roles) FROM pandokos.platform_service_account a
+           SET "role" = (SELECT pandokos.platform_key_role(a.roles) FROM pandokos.platform_service_account a
                         WHERE a.id = NEW.service_account_id)
          WHERE k.id = NEW.key_id;
     ELSE
-        UPDATE pandokos.platform_key k SET role = pandokos.platform_key_role(NEW.roles)
+        UPDATE pandokos.platform_key k SET "role" = pandokos.platform_key_role(NEW.roles)
          WHERE k.id IN (SELECT l.key_id FROM pandokos.platform_key_account l WHERE l.service_account_id = NEW.id);
     END IF;
     PERFORM pandokos.definer_settings_restore(v_settings);
@@ -580,6 +580,9 @@ BEGIN
         PERFORM pandokos.definer_settings_restore(v_settings);
         RETURN NEW;
     END IF;
+    IF NEW.tenant_id IS NOT NULL AND EXISTS (SELECT 1 FROM pandokos.tenant_closed x WHERE x.tenant_id = NEW.tenant_id) THEN
+        RAISE EXCEPTION 'the tenant is being deleted or is deleted' USING ERRCODE = 'restrict_violation', CONSTRAINT = 'tenant_open';
+    END IF;
     IF NEW.tenant_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM pandokos.organization_tenant l
                                                   WHERE l.tenant_id = NEW.tenant_id AND l.organization_id = NEW.organization_id) THEN
         RAISE EXCEPTION 'the tenant is not of the organization of the issuer'
@@ -740,6 +743,7 @@ DECLARE
     v_name text;
     v_prev text := COALESCE(pg_catalog.current_setting('app.tenant_id', true), '');
     v_rows jsonb := '[]'::jsonb;
+    v_bound boolean := false;
     t      record;
 BEGIN
     SELECT * INTO pi FROM pandokos.platform_issuer x WHERE x.id = p_issuer FOR UPDATE;
@@ -766,16 +770,22 @@ BEGIN
     END IF;
     -- The mappings are read tenant by tenant; the row of the platform issuer then goes, with its tenant
     -- list, its mappings and its directory row, and the organization's rows take their place.
-    FOR t IN SELECT pt.tenant_id FROM pandokos.platform_issuer_tenant pt WHERE pt.issuer_id = p_issuer LOOP
+    FOR t IN SELECT pt.tenant_id FROM pandokos.platform_issuer_tenant pt WHERE pt.issuer_id = p_issuer
+              AND NOT EXISTS (SELECT 1 FROM pandokos.tenant_closed x WHERE x.tenant_id = pt.tenant_id) LOOP
         PERFORM pg_catalog.set_config('app.tenant_id', t.tenant_id::text, true);
         v_rows := v_rows || COALESCE((SELECT pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
                                  'id', m.id, 'subject', m.subject, 'tenant_id', m.tenant_id,
                                  'service_account_id', m.service_account_id, 'description', m.description))
                                         FROM pandokos.subject_mapping m WHERE m.platform_issuer_id = p_issuer), '[]'::jsonb);
+        v_bound := v_bound OR EXISTS (SELECT 1 FROM pandokos.subject_mapping sm JOIN pandokos.limit_rule lr ON lr.subject_mapping_id = sm.id
+                                       WHERE sm.platform_issuer_id = p_issuer);
     END LOOP;
     PERFORM pg_catalog.set_config('app.tenant_id', v_prev, true);
     IF EXISTS (SELECT 1 FROM pg_catalog.jsonb_array_elements(v_rows) e GROUP BY e ->> 'subject' HAVING pg_catalog.count(*) > 1) THEN
         RETURN 'identity_in_several_tenants';
+    END IF;
+    IF v_bound THEN
+        RETURN 'has_limit_rules';
     END IF;
     DELETE FROM pandokos.platform_issuer x WHERE x.id = p_issuer;
     INSERT INTO pandokos.organization_issuer (organization_id, id, name, description, issuer, audience, jwks_uri, algorithms,
@@ -1127,7 +1137,8 @@ BEGIN
 
     -- Tenant issuers: mirrored into the tenant's organization under the same identifiers; then, once the
     -- upgrade is complete, the rows of v0.4 go and the organization's rows stand on their own.
-    FOR t IN SELECT l.tenant_id, l.organization_id FROM pandokos.organization_tenant l ORDER BY l.tenant_id LOOP
+    FOR t IN SELECT l.tenant_id, l.organization_id FROM pandokos.organization_tenant l
+              WHERE NOT EXISTS (SELECT 1 FROM pandokos.tenant_closed x WHERE x.tenant_id = l.tenant_id) ORDER BY l.tenant_id LOOP
         PERFORM pg_catalog.set_config('app.tenant_id', t.tenant_id::text, true);
         FOR i IN SELECT * FROM pandokos.trusted_issuer x WHERE x.tenant_id = t.tenant_id ORDER BY x.id LOOP
             IF NOT EXISTS (SELECT 1 FROM pandokos.organization_issuer x WHERE x.id = i.id) THEN
@@ -1175,12 +1186,19 @@ BEGIN
          WHERE x.legacy_source = 'tenant' AND x.legacy_tenant_id = t.tenant_id
            AND NOT EXISTS (SELECT 1 FROM pandokos.trusted_issuer s WHERE s.id = x.id);
         IF v_done THEN
+            -- An issuer whose mapping a limit rule names stays as it is (identity_legacy lists it): the rule
+            -- keeps the mapping, and the issuer goes in the pass after the rule is removed.
             DELETE FROM pandokos.trusted_issuer x
              WHERE x.tenant_id = t.tenant_id
-               AND EXISTS (SELECT 1 FROM pandokos.organization_issuer oi WHERE oi.id = x.id AND oi.legacy_source = 'tenant');
-            UPDATE pandokos.identity_mapping m SET legacy = false WHERE m.legacy AND m.tenant_id = t.tenant_id;
+               AND EXISTS (SELECT 1 FROM pandokos.organization_issuer oi WHERE oi.id = x.id AND oi.legacy_source = 'tenant')
+               AND NOT EXISTS (SELECT 1 FROM pandokos.subject_mapping sm JOIN pandokos.limit_rule lr ON lr.subject_mapping_id = sm.id
+                                WHERE sm.trusted_issuer_id = x.id);
+            UPDATE pandokos.identity_mapping m SET legacy = false
+             WHERE m.legacy AND m.tenant_id = t.tenant_id
+               AND NOT EXISTS (SELECT 1 FROM pandokos.trusted_issuer x WHERE x.id = m.issuer_id);
             UPDATE pandokos.organization_issuer x SET legacy_source = NULL, legacy_tenant_id = NULL
-             WHERE x.legacy_source = 'tenant' AND x.legacy_tenant_id = t.tenant_id;
+             WHERE x.legacy_source = 'tenant' AND x.legacy_tenant_id = t.tenant_id
+               AND NOT EXISTS (SELECT 1 FROM pandokos.trusted_issuer s WHERE s.id = x.id);
         END IF;
     END LOOP;
     PERFORM pg_catalog.set_config('app.tenant_id', v_prev, true);
@@ -1270,6 +1288,7 @@ DECLARE
     v_settings text[] := pandokos.definer_settings_off();
     v_prev     text := COALESCE(pg_catalog.current_setting('app.tenant_id', true), '');
     v_rows     jsonb := '[]'::jsonb;
+    v_bound    boolean;
     p          record;
     t          record;
 BEGIN
@@ -1288,14 +1307,19 @@ BEGIN
                        WHEN EXISTS (SELECT 1 FROM pandokos.platform_subject_mapping m WHERE m.issuer_id = p.id) THEN 'has_platform_mappings'
                        ELSE 'pending' END;
         v_rows := '[]'::jsonb;
+        v_bound := false;
         FOR t IN SELECT pt.tenant_id FROM pandokos.platform_issuer_tenant pt WHERE pt.issuer_id = p.id LOOP
             PERFORM pg_catalog.set_config('app.tenant_id', t.tenant_id::text, true);
+            v_bound := v_bound OR EXISTS (SELECT 1 FROM pandokos.subject_mapping sm JOIN pandokos.limit_rule lr ON lr.subject_mapping_id = sm.id
+                                           WHERE sm.platform_issuer_id = p.id);
             v_rows := v_rows || COALESCE((SELECT pg_catalog.jsonb_agg(m.subject) FROM pandokos.subject_mapping m
                                            WHERE m.platform_issuer_id = p.id), '[]'::jsonb);
         END LOOP;
         PERFORM pg_catalog.set_config('app.tenant_id', v_prev, true);
         IF reason = 'pending' AND EXISTS (SELECT 1 FROM pg_catalog.jsonb_array_elements_text(v_rows) e GROUP BY e HAVING pg_catalog.count(*) > 1) THEN
             reason := 'identity_in_several_tenants';
+        ELSIF reason = 'pending' AND v_bound THEN
+            reason := 'has_limit_rules';
         END IF;
         RETURN NEXT;
         FOR subject, tenants IN SELECT e, pg_catalog.count(*) FROM pg_catalog.jsonb_array_elements_text(v_rows) e
@@ -1304,6 +1328,13 @@ BEGIN
             RETURN NEXT;
         END LOOP;
     END LOOP;
+    IF EXISTS (SELECT 1 FROM pandokos.upgrade_completed c WHERE c.schema_version >= 22) THEN
+        FOR p IN SELECT x.id, x.name FROM pandokos.organization_issuer x WHERE x.legacy_source = 'tenant' ORDER BY x.name LOOP
+            kind := 'tenant_issuer'; issuer_id := p.id; issuer_name := p.name; subject := ''; tenants := 1; organizations := 1;
+            reason := 'has_limit_rules';
+            RETURN NEXT;
+        END LOOP;
+    END IF;
     kind := 'federated_users'; issuer_id := NULL; issuer_name := ''; subject := ''; organizations := NULL; reason := 'platform_provider';
     tenants := (SELECT pg_catalog.count(DISTINCT d.user_id) FROM pandokos.membership_directory d
                   JOIN pandokos.app_user au ON au.id = d.user_id WHERE au.sign_in = 'oidc');

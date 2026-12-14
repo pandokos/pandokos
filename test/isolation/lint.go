@@ -1032,18 +1032,27 @@ func lintOrganization(ctx context.Context, conn *pgx.Conn, spec Spec, rels []rel
 // existing table (CREATE OR REPLACE TRIGGER of a trigger that exists, with the same table, timing, level and
 // function, is not new: replacesTrigger), a REVOKE, a CREATE OR REPLACE FUNCTION with another signature, and a DELETE, UPDATE or
 // TRUNCATE of the rows of an existing table. earlier is the SQL of the migrations before this one, in order. It
-// reads text, not a database.
+// reads text, not a database. Objects that the migrations above compatibleFrom (earlier[compatibleFrom:]) created are
+// treated as created here: no binary built for schema compatibleFrom knows them (L-24 as amended by sprint 13.2).
 func LintRollingMigration(version, compatibleFrom int, sql string, earlier []string) []Finding {
 	if compatibleFrom >= version {
 		return nil
 	}
 	stmts := splitStatements(sql)
-	created := map[string]bool{} // the names this migration creates: its own objects may be changed freely
-	for _, st := range stmts {
-		if m := reCreateObject.FindStringSubmatch(st); m != nil {
-			created[normName(m[2])] = true
+	created := map[string]bool{} // what this migration and the ones above compatibleFrom create: no binary built for that schema holds it
+	collect := func(sts []string) {
+		for _, st := range sts {
+			if m := reCreateObject.FindStringSubmatch(st); m != nil {
+				created[normName(m[2])] = true
+			}
 		}
 	}
+	if compatibleFrom >= 0 && compatibleFrom < len(earlier) {
+		for _, e := range earlier[compatibleFrom:] {
+			collect(splitStatements(e))
+		}
+	}
+	collect(stmts)
 	var out []Finding
 	for _, st := range stmts {
 		if why := rollingProblem(st, created, earlier); why != "" {

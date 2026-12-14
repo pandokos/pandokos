@@ -3,6 +3,7 @@ package isolation
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -193,11 +194,17 @@ func TestOrganizationTableMatrix(t *testing.T) {
 							t.Errorf("%s: update of row %d changed %d rows, want none", id, i, n)
 						}
 					}
-					// DELETE: no runtime role deletes from these tables.
+					// DELETE: where Access says D, the rows of the scope; nowhere else.
 					for i, k := range keys {
 						_, n, err := attempt(t, conn, sc.settings, `DELETE FROM `+tbl+` WHERE `+pgx.Identifier{key}.Sanitize()+`::text = $1`, k)
 						if err != nil && sqlstate(err) != insufficientPrivilege {
 							t.Errorf("%s: delete of row %d: %v", id, i, err)
+							continue
+						}
+						if strings.Contains(allowed, "D") && own[k] {
+							if err != nil || n != 1 {
+								t.Errorf("%s: delete of own row %d: %d rows, %v, want 1", id, i, n, err)
+							}
 						} else if err == nil && n != 0 {
 							t.Errorf("%s: delete of row %d removed %d rows", id, i, n)
 						}
@@ -222,7 +229,7 @@ func TestOrganizationTableMatrix(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		listed := map[string]bool{"idempotency_key": true} // a tenant-scoped table with a nullable organization column (L-26)
+		listed := map[string]bool{"idempotency_key": true, "support_action": true} // tables of Spec.Global with a nullable organization column (L-26)
 		for _, o := range spec.Organization {
 			listed[o.Table] = true
 		}
@@ -313,6 +320,21 @@ var newDefiners = map[string]string{
 	"upgrade_complete":                     "text",
 }
 
+// identityDefiners are the definer functions of migration 0022 that the organization lints reach by name, with
+// what each returns. They are kept apart from newDefiners: the gateway-grant test reads that one.
+var identityDefiners = map[string]string{
+	"organization_issuer_directory":     "trigger",
+	"organization_issuer_registration":  "TABLE(organization_id uuid, id uuid, name text, issuer text, audience text, jwks_uri text, algorithms text[], subject_claim text, required_claims jsonb, enabled boolean, require_certificate_binding boolean, client_certificate_authorities text)",
+	"organization_support_open":         "uuid",
+	"organization_user_create":          "uuid",
+	"organization_user_release":         "integer",
+	"organization_user_tenants":         "SETOF uuid",
+	"organization_user_update":          "text",
+	"organization_users":                "TABLE(id uuid, display_name text, email text, state text, state_changed_at timestamp with time zone, roles text[], username text, must_change boolean, password_expires_at timestamp with time zone, split boolean, created_at timestamp with time zone, updated_at timestamp with time zone)",
+	"record_organization_token_failure": "boolean",
+	"tenant_organization_issuers":       "TABLE(id uuid, name text, description text, issuer text, audience text, subject_claim text, enabled boolean, require_certificate_binding boolean, created_at timestamp with time zone, updated_at timestamp with time zone)",
+}
+
 // TestOrganizationGatewayHoldsNothing is T-1407: the gateway role holds no privilege on any table that 0021 adds
 // but the link row and the record of completed upgrades (select), and executes only tenant_organization_kek
 // and the functions that policies and the key guard call.
@@ -382,7 +404,10 @@ func TestOrganizationDefinerFunctions(t *testing.T) {
 	super := d.Super(t)
 	spec := DefaultSpec()
 	t.Run("every function is in the harness and returns what the harness lists", func(t *testing.T) {
-		for name, result := range newDefiners {
+		listed := map[string]string{}
+		maps.Copy(listed, newDefiners)
+		maps.Copy(listed, identityDefiners)
+		for name, result := range listed {
 			if !slices.Contains(spec.SecurityDefiner, name) {
 				t.Errorf("%s is not in Spec.SecurityDefiner", name)
 			}
@@ -410,7 +435,7 @@ func TestOrganizationDefinerFunctions(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, n := range found {
-			if _, ok := newDefiners[n]; !ok {
+			if _, ok := listed[n]; !ok {
 				t.Errorf("the definer function %s of 0021 is not in the test's list: add it here and to the harness", n)
 			}
 		}

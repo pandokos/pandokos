@@ -93,8 +93,12 @@ func (s *server) newAdministratorKey(ctx context.Context, q *queries.Queries, tx
 	if err != nil {
 		return adminapi.OrganizationAPIKeyCreated{}, err
 	}
+	account, err := keyAccount(ctx, q, org, keyID, a.Description, []string{authz.RoleOrganizationAdmin})
+	if err != nil {
+		return adminapi.OrganizationAPIKeyCreated{}, err
+	}
 	row, err := q.InsertOrganizationKey(ctx, queries.InsertOrganizationKeyParams{
-		OrganizationID: org, KeyID: keyID, Description: a.Description, Roles: []string{authz.RoleOrganizationAdmin},
+		OrganizationID: org, KeyID: keyID, Description: a.Description, ServiceAccountID: account,
 		SecretHash: hash[:], ExpiresAt: UTCPtr(a.ExpiresAt),
 	})
 	if err != nil {

@@ -129,7 +129,7 @@ func (q *Queries) GetOpenSupportAction(ctx context.Context, arg GetOpenSupportAc
 
 const getSupportAction = `-- name: GetSupportAction :one
 SELECT id, tenant_id, actor_type, actor_id, actor_name, key_id, reason, permissions, request_id,
-       opened_at, expires_at, closed_at, closed_by, closed_by_id, close_reason
+       opened_at, expires_at, closed_at, closed_by, closed_by_id, close_reason, organization_id
   FROM pandokos.support_action
  WHERE id = $1::uuid AND tenant_id = $2::uuid
 `
@@ -159,6 +159,7 @@ func (q *Queries) GetSupportAction(ctx context.Context, arg GetSupportActionPara
 		&i.ClosedBy,
 		&i.ClosedByID,
 		&i.CloseReason,
+		&i.OrganizationID,
 	)
 	return i, err
 }
@@ -218,7 +219,7 @@ func (q *Queries) ListOpenSupportActionsOfActor(ctx context.Context, arg ListOpe
 
 const listSupportActions = `-- name: ListSupportActions :many
 SELECT id, tenant_id, actor_type, actor_id, actor_name, key_id, reason, permissions, request_id,
-       opened_at, expires_at, closed_at, closed_by, closed_by_id, close_reason
+       opened_at, expires_at, closed_at, closed_by, closed_by_id, close_reason, organization_id
   FROM pandokos.support_action
  WHERE tenant_id = $1::uuid
    AND ($2::text = ''
@@ -279,6 +280,7 @@ func (q *Queries) ListSupportActions(ctx context.Context, arg ListSupportActions
 			&i.ClosedBy,
 			&i.ClosedByID,
 			&i.CloseReason,
+			&i.OrganizationID,
 		); err != nil {
 			return nil, err
 		}
@@ -292,7 +294,7 @@ func (q *Queries) ListSupportActions(ctx context.Context, arg ListSupportActions
 
 const lockSupportAction = `-- name: LockSupportAction :one
 SELECT id, tenant_id, actor_type, actor_id, actor_name, key_id, reason, permissions, request_id,
-       opened_at, expires_at, closed_at, closed_by, closed_by_id, close_reason
+       opened_at, expires_at, closed_at, closed_by, closed_by_id, close_reason, organization_id
   FROM pandokos.support_action
  WHERE id = $1::uuid AND tenant_id = $2::uuid
    FOR UPDATE
@@ -323,6 +325,7 @@ func (q *Queries) LockSupportAction(ctx context.Context, arg LockSupportActionPa
 		&i.ClosedBy,
 		&i.ClosedByID,
 		&i.CloseReason,
+		&i.OrganizationID,
 	)
 	return i, err
 }
@@ -334,7 +337,7 @@ VALUES ($1::uuid, $2::text, $3::text, $4::text,
         $5::text, $6::text, $7::text[], $8::text,
         now() + make_interval(secs => $9::integer))
 RETURNING id, tenant_id, actor_type, actor_id, actor_name, key_id, reason, permissions, request_id,
-          opened_at, expires_at, closed_at, closed_by, closed_by_id, close_reason
+          opened_at, expires_at, closed_at, closed_by, closed_by_id, close_reason, organization_id
 `
 
 type OpenSupportActionParams struct {
@@ -382,6 +385,7 @@ func (q *Queries) OpenSupportAction(ctx context.Context, arg OpenSupportActionPa
 		&i.ClosedBy,
 		&i.ClosedByID,
 		&i.CloseReason,
+		&i.OrganizationID,
 	)
 	return i, err
 }

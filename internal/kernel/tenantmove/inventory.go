@@ -307,6 +307,7 @@ const (
 	sqlOrganizationKEKs = "COPY (SELECT k.* FROM pandokos.organization_kek k WHERE k.organization_id = (SELECT l.organization_id" +
 		" FROM pandokos.organization_tenant l WHERE l." + ByTenant + ") ORDER BY k.version) TO STDOUT"
 	sqlDeleteOrganizationLink = "DELETE FROM pandokos.organization_tenant WHERE " + ByTenant
+	sqlDeleteIdentityMapping  = "DELETE FROM pandokos.identity_mapping WHERE " + ByTenant
 	sqlKEKVersions            = "SELECT DISTINCT kek_version FROM pandokos.tenant_data_key WHERE " + ByTenant + " ORDER BY 1"
 	sqlKEKProvider            = "SELECT provider FROM pandokos.kek_version WHERE id = $1"
 	sqlAuditHead              = "SELECT seq, hash, anchor_seq FROM pandokos.audit_chain WHERE " + ByTenant

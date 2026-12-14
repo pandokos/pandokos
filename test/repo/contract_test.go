@@ -402,6 +402,11 @@ func TestMigrationsPerOwner(t *testing.T) {
 		}
 		for _, g := range reTableRef.FindAllStringSubmatch(f.sql, -1) {
 			o := owners[g[1]]
+			// Sprint 13.2: the conversion of the limits that name an identity and the erasure of the access of a
+			// tenant read and delete the rules of the gateway in the one transaction that ends the old model.
+			if f.version == 22 && g[1] == "limit_rule" {
+				continue
+			}
 			if f.owner == "kernel" && o != "" && o != "kernel" {
 				t.Errorf("%s/%s: a kernel file names %s, a table of %s", f.dir, f.name, g[1], o)
 			}
@@ -795,8 +800,10 @@ func TestSharedHistory(t *testing.T) {
 	if got := mixedFunctions(t, m, files, 1, 20); !slices.Equal(got, sharedFunctions) {
 		t.Errorf("the functions of 0001 to 0020 that name tables of both owners are %v, want %v", got, sharedFunctions)
 	}
-	if got := mixedFunctions(t, m, files, 21, 1<<30); len(got) != 0 {
-		t.Errorf("a migration above 0020 defines %v, which name tables of two owners", got)
+	// Sprint 13.2: the four functions of migration 0022 that read or delete the rules of limits that name an
+	// identity, in the transaction that ends the old model (the erasure of the access of a tenant did already).
+	if got := mixedFunctions(t, m, files, 21, 1<<30); !slices.Equal(got, []string{"identity_convert", "identity_legacy", "platform_issuer_move", "tenant_erasure_access"}) {
+		t.Errorf("the functions above 0020 that name tables of two owners are %v, want those of migration 0022", got)
 	}
 
 	// The columns of the gateway on kernel tables: the four groups. A kernel table points at a table of the

@@ -140,6 +140,12 @@ func Release(ctx context.Context, o ReleaseOptions) (*ReleaseReport, error) {
 	} else if tag.RowsAffected() > 0 {
 		rep.Removed = append(rep.Removed, TableCount{Table: "organization_tenant", Rows: tag.RowsAffected()})
 	}
+	// The identities of the organization's issuers that name the tenant's accounts go with the tenant's accounts.
+	if tag, err := tx.Exec(ctx, sqlDeleteIdentityMapping); err != nil {
+		return nil, fmt.Errorf("identity_mapping: %w", err)
+	} else if tag.RowsAffected() > 0 {
+		rep.Removed = append(rep.Removed, TableCount{Table: "identity_mapping", Rows: tag.RowsAffected()})
+	}
 	inventory := Inventory(o.Parts)
 	for i := len(inventory) - 1; i >= 0; i-- {
 		t := inventory[i]
@@ -237,6 +243,7 @@ func zeroCount(ctx context.Context, tx pgx.Tx, parts []Part) error {
 	// The link of the tenant to its organization (sprint 13.1) is no table of the inventory, which is the one of
 	// v0.4: the release deleted it, and a link that is still there fails the count as any row left.
 	counts["organization_tenant"] = "SELECT count(*) FROM pandokos.organization_tenant WHERE " + ByTenant
+	counts["identity_mapping"] = "SELECT count(*) FROM pandokos.identity_mapping WHERE " + ByTenant
 	rs, err := tx.Query(ctx, sqlTenantIDTables)
 	if err != nil {
 		return fmt.Errorf("cannot list the tables of the schema: %w", err)

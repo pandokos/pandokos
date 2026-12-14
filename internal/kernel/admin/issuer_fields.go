@@ -382,6 +382,14 @@ var issuerConstraintFields = map[string]string{
 // (what holds it is never said); a value that breaks a check is a 400 on its member; anything else
 // is the caller's to report.
 func mapIssuerError(err error) error {
+	switch store.ErrorConstraint(err) {
+	case "identity_mapping_tenant_organization", "organization_user_unknown":
+		return store.ErrNoRows
+	case "upgrade_pending":
+		return errUpgradePending
+	case "identity_mapping_identity_key", "platform_subject_mapping_subject_key":
+		return ErrIdentityMapped
+	}
 	kind, name, ok := store.ConstraintViolation(err)
 	if !ok {
 		return err
@@ -390,7 +398,8 @@ func mapIssuerError(err error) error {
 	case "unique":
 		switch name {
 		case "trusted_issuer_name_key", "platform_issuer_name_key", "issuer_directory_pkey", "subject_mapping_trusted_key",
-			"subject_mapping_platform_key", "platform_issuer_tenant_claim_value_key":
+			"subject_mapping_platform_key", "platform_issuer_tenant_claim_value_key", "organization_issuer_pair_key",
+			"organization_issuer_name_key":
 			return ErrConflict
 		}
 	case "check":

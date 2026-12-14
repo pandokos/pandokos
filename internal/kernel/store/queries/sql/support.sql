@@ -9,7 +9,7 @@ VALUES (sqlc.arg(tenant_id)::uuid, sqlc.arg(actor_type)::text, sqlc.arg(actor_id
         sqlc.arg(key_id)::text, sqlc.arg(reason)::text, sqlc.arg(permissions)::text[], sqlc.arg(request_id)::text,
         now() + make_interval(secs => sqlc.arg(seconds)::integer))
 RETURNING id, tenant_id, actor_type, actor_id, actor_name, key_id, reason, permissions, request_id,
-          opened_at, expires_at, closed_at, closed_by, closed_by_id, close_reason;
+          opened_at, expires_at, closed_at, closed_by, closed_by_id, close_reason, organization_id;
 
 -- name: CloseOpenSupportActions :many
 -- ActInTenant. Run before OpenSupportAction: one open action per actor and tenant.
@@ -48,14 +48,14 @@ SELECT a.id::text AS id, a.tenant_id, a.permissions, a.expires_at, t.name AS ten
 -- name: GetSupportAction :one
 -- Platform or tenant.
 SELECT id, tenant_id, actor_type, actor_id, actor_name, key_id, reason, permissions, request_id,
-       opened_at, expires_at, closed_at, closed_by, closed_by_id, close_reason
+       opened_at, expires_at, closed_at, closed_by, closed_by_id, close_reason, organization_id
   FROM pandokos.support_action
  WHERE id = sqlc.arg(id)::uuid AND tenant_id = sqlc.arg(tenant_id)::uuid;
 
 -- name: ListSupportActions :many
 -- Platform or tenant. state: open, closed or empty for both.
 SELECT id, tenant_id, actor_type, actor_id, actor_name, key_id, reason, permissions, request_id,
-       opened_at, expires_at, closed_at, closed_by, closed_by_id, close_reason
+       opened_at, expires_at, closed_at, closed_by, closed_by_id, close_reason, organization_id
   FROM pandokos.support_action
  WHERE tenant_id = sqlc.arg(tenant_id)::uuid
    AND (sqlc.arg(state)::text = ''
@@ -74,7 +74,7 @@ SELECT id, tenant_id, actor_type, actor_id, actor_name, key_id, reason, permissi
 -- name: LockSupportAction :one
 -- ActInTenant or tenant.
 SELECT id, tenant_id, actor_type, actor_id, actor_name, key_id, reason, permissions, request_id,
-       opened_at, expires_at, closed_at, closed_by, closed_by_id, close_reason
+       opened_at, expires_at, closed_at, closed_by, closed_by_id, close_reason, organization_id
   FROM pandokos.support_action
  WHERE id = sqlc.arg(id)::uuid AND tenant_id = sqlc.arg(tenant_id)::uuid
    FOR UPDATE;

@@ -133,8 +133,10 @@ func (d *Database) SeedOrganizationKey(tb testing.TB, org organization.ID, roles
 		tb.Fatal(err)
 	}
 	keyID := "o" + strings.ToLower(base32.StdEncoding.EncodeToString(raw)) // 16 characters of a-z and 2-7
-	d.seedExec(tb, "seed organization key", `INSERT INTO pandokos.organization_key (organization_id, key_id, roles, secret_hash)
-		VALUES ($1::uuid, $2::text, $3::text[], sha256(convert_to($2::text, 'UTF8')))`, org.String(), keyID, roles)
+	d.seedExec(tb, "seed organization key", `WITH a AS (INSERT INTO pandokos.organization_service_account (organization_id, name, roles)
+		VALUES ($1::uuid, 'key-' || $2::text, $3::text[]) RETURNING id)
+		INSERT INTO pandokos.organization_key (organization_id, key_id, service_account_id, secret_hash)
+		SELECT $1::uuid, $2::text, a.id, sha256(convert_to($2::text, 'UTF8')) FROM a`, org.String(), keyID, roles)
 	return keyID
 }
 

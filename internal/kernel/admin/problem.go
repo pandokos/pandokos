@@ -67,9 +67,11 @@ var (
 	errUnauthenticated = errors.New("admin: unauthenticated")
 	// ErrNotFound, ErrConflict and ErrInvalidState are the answers of a handler that found no resource,
 	// found one in the way, or found it in a state that does not allow the operation.
-	ErrNotFound          = errors.New("admin: not found")
-	ErrConflict          = errors.New("admin: conflict")
-	ErrInvalidState      = errors.New("admin: invalid state")
+	ErrNotFound     = errors.New("admin: not found")
+	ErrConflict     = errors.New("admin: conflict")
+	ErrInvalidState = errors.New("admin: invalid state")
+	// ErrIdentityMapped is an identity that is already mapped onto an account: one identity, one account.
+	ErrIdentityMapped    = errors.New("admin: the identity is already mapped")
 	errForbidden         = errors.New("admin: forbidden")
 	errTenantState       = errors.New("admin: tenant not active")
 	errOrganizationState = errors.New("admin: organization not active")

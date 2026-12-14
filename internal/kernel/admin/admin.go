@@ -689,7 +689,7 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, _ *adminapi.Operat
 		code = adminapi.ProblemCodeCellPinned
 	case errors.Is(err, ErrNotFound):
 		code = adminapi.ProblemCodeNotFound
-	case errors.Is(err, ErrConflict):
+	case errors.Is(err, ErrConflict), errors.Is(err, ErrIdentityMapped):
 		code = adminapi.ProblemCodeConflict
 	case errors.Is(err, ErrInvalidState):
 		code = adminapi.ProblemCodeInvalidState

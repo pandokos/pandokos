@@ -131,25 +131,33 @@ UPDATE pandokos.organization_tenant
  WHERE tenant_id = sqlc.arg(tenant)::uuid AND organization_suspended_at IS NOT NULL;
 
 -- name: InsertOrganizationKey :one
--- Organization scope, or platform scope for the first administrator.
-INSERT INTO pandokos.organization_key (organization_id, key_id, description, roles, secret_hash, expires_at)
-VALUES (sqlc.arg(organization_id)::uuid, sqlc.arg(key_id)::text, sqlc.arg(description)::text, sqlc.arg(roles)::text[],
-        sqlc.arg(secret_hash)::bytea, sqlc.narg(expires_at)::timestamptz)
-RETURNING id, organization_id, key_id, description, roles, expires_at, revoked_at, created_at,
-          (CASE WHEN revoked_at IS NOT NULL THEN 'revoked' WHEN expires_at <= now() THEN 'expired' ELSE 'active' END)::text AS state;
+-- Organization scope, or platform scope for the first administrator. The key belongs to an account of the
+-- organization, which holds the roles.
+WITH k AS (
+    INSERT INTO pandokos.organization_key (organization_id, key_id, description, service_account_id, secret_hash, expires_at)
+    VALUES (sqlc.arg(organization_id)::uuid, sqlc.arg(key_id)::text, sqlc.arg(description)::text, sqlc.arg(service_account_id)::uuid,
+            sqlc.arg(secret_hash)::bytea, sqlc.narg(expires_at)::timestamptz)
+    RETURNING id, organization_id, key_id, description, service_account_id, expires_at, revoked_at, created_at
+)
+SELECT k.id, k.organization_id, k.key_id, k.description, k.service_account_id, a.roles, k.expires_at, k.revoked_at, k.created_at,
+       (CASE WHEN k.revoked_at IS NOT NULL THEN 'revoked' WHEN k.expires_at <= now() THEN 'expired' ELSE 'active' END)::text AS state
+  FROM k
+  JOIN pandokos.organization_service_account a ON a.organization_id = k.organization_id AND a.id = k.service_account_id;
 
 -- name: GetOrganizationKeyByKeyID :one
--- Organization scope: the one statement that reads the hash of a key's secret.
-SELECT k.id, k.organization_id, k.key_id, k.description, k.roles, k.secret_hash, k.expires_at, k.revoked_at, k.created_at,
+-- Organization scope: the one statement that reads the hash of a key's secret. The roles are the account's:
+-- GetOrganizationAccountPrincipal reads them.
+SELECT k.id, k.organization_id, k.key_id, k.description, k.service_account_id, k.secret_hash, k.expires_at, k.revoked_at, k.created_at,
        (CASE WHEN k.revoked_at IS NOT NULL THEN 'revoked' WHEN k.expires_at <= now() THEN 'expired' ELSE 'active' END)::text AS state
   FROM pandokos.organization_key k
  WHERE k.key_id = sqlc.arg(key_id)::text;
 
 -- name: ListOrganizationKeys :many
 -- Organization scope.
-SELECT k.id, k.organization_id, k.key_id, k.description, k.roles, k.expires_at, k.revoked_at, k.created_at,
+SELECT k.id, k.organization_id, k.key_id, k.description, k.service_account_id, a.roles, k.expires_at, k.revoked_at, k.created_at,
        (CASE WHEN k.revoked_at IS NOT NULL THEN 'revoked' WHEN k.expires_at <= now() THEN 'expired' ELSE 'active' END)::text AS state
   FROM pandokos.organization_key k
+  JOIN pandokos.organization_service_account a ON a.organization_id = k.organization_id AND a.id = k.service_account_id
  WHERE (sqlc.arg(state)::text = ''
         OR (CASE WHEN k.revoked_at IS NOT NULL THEN 'revoked' WHEN k.expires_at <= now() THEN 'expired' ELSE 'active' END) = sqlc.arg(state)::text)
    AND (NOT sqlc.arg(after)::boolean OR CASE sqlc.arg(sort)::text
@@ -162,9 +170,10 @@ SELECT k.id, k.organization_id, k.key_id, k.description, k.roles, k.expires_at, 
 
 -- name: GetOrganizationKey :one
 -- Organization scope: the metadata of one key of the organization, never the hash of its secret.
-SELECT k.id, k.organization_id, k.key_id, k.description, k.roles, k.expires_at, k.revoked_at, k.created_at,
+SELECT k.id, k.organization_id, k.key_id, k.description, k.service_account_id, a.roles, k.expires_at, k.revoked_at, k.created_at,
        (CASE WHEN k.revoked_at IS NOT NULL THEN 'revoked' WHEN k.expires_at <= now() THEN 'expired' ELSE 'active' END)::text AS state
   FROM pandokos.organization_key k
+  JOIN pandokos.organization_service_account a ON a.organization_id = k.organization_id AND a.id = k.service_account_id
  WHERE k.key_id = sqlc.arg(key_id)::text;
 
 -- name: RevokeOrganizationKey :execrows

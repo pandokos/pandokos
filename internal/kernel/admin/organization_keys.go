@@ -70,6 +70,15 @@ func organizationRolePermissions(roles []string) ([]string, error) {
 	return perms, nil
 }
 
+// keyAccount creates the service account that holds the roles of a key: until the routes of sprint 13.2 name an
+// account, a key brings its own, called key-<key id>, as the migration does for the keys it found.
+func keyAccount(ctx context.Context, q *queries.Queries, org, keyID, description string, roles []string) (string, error) {
+	a, err := q.CreateOrganizationServiceAccount(ctx, queries.CreateOrganizationServiceAccountParams{
+		OrganizationID: org, Name: "key-" + keyID, Description: description, Roles: roles,
+	})
+	return a.ID, err
+}
+
 // CreateOrganizationKey issues a key of the organization of the caller. The roles must be held in full by the
 // caller: nobody gives a permission they do not hold.
 func (s *server) CreateOrganizationKey(ctx context.Context, in adminapi.CreateOrganizationKeyInput) (*adminapi.OrganizationAPIKeyCreated, error) {
@@ -96,9 +105,14 @@ func (s *server) CreateOrganizationKey(ctx context.Context, in adminapi.CreateOr
 			return nil, gerr
 		}
 		err := s.db.WithOrganization(ctx, p.OrganizationID, func(ctx context.Context, tx store.Tx) error {
-			row, err := queries.New(tx).InsertOrganizationKey(ctx, queries.InsertOrganizationKeyParams{
-				OrganizationID: p.OrganizationID.String(), KeyID: keyID, Description: b.Description, Roles: roles, SecretHash: hash[:],
-				ExpiresAt: UTCPtr(b.ExpiresAt),
+			q := queries.New(tx)
+			account, err := keyAccount(ctx, q, p.OrganizationID.String(), keyID, b.Description, roles)
+			if err != nil {
+				return err
+			}
+			row, err := q.InsertOrganizationKey(ctx, queries.InsertOrganizationKeyParams{
+				OrganizationID: p.OrganizationID.String(), KeyID: keyID, Description: b.Description, ServiceAccountID: account,
+				SecretHash: hash[:], ExpiresAt: UTCPtr(b.ExpiresAt),
 			})
 			if err != nil {
 				return err

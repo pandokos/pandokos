@@ -32,6 +32,26 @@ type PandokosOrganization struct {
 	StateChangedAt  time.Time
 }
 
+type PandokosOrganizationIssuer struct {
+	OrganizationID               string
+	ID                           string
+	Name                         string
+	Description                  string
+	Issuer                       string
+	Audience                     string
+	JwksUri                      string
+	Algorithms                   []string
+	SubjectClaim                 string
+	RequiredClaims               string
+	Enabled                      bool
+	RequireCertificateBinding    bool
+	ClientCertificateAuthorities string
+	LegacySource                 *string
+	LegacyTenantID               *string
+	CreatedAt                    time.Time
+	UpdatedAt                    time.Time
+}
+
 type PandokosOrganizationKek struct {
 	OrganizationID string
 	Version        int32
@@ -42,22 +62,44 @@ type PandokosOrganizationKek struct {
 	RetiredAt      *time.Time
 }
 
-type PandokosSupportAction struct {
+type PandokosOrganizationServiceAccount struct {
+	OrganizationID string
+	ID             string
+	Name           string
+	Description    string
+	Roles          []string
+	State          string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+}
+
+type PandokosPlatformServiceAccount struct {
 	ID          string
-	TenantID    string
-	ActorType   string
-	ActorID     string
-	ActorName   string
-	KeyID       string
-	Reason      string
-	Permissions []string
-	RequestID   string
-	OpenedAt    time.Time
-	ExpiresAt   time.Time
-	ClosedAt    *time.Time
-	ClosedBy    string
-	ClosedByID  string
-	CloseReason string
+	Name        string
+	Description string
+	Roles       []string
+	State       string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+type PandokosSupportAction struct {
+	ID             string
+	TenantID       string
+	ActorType      string
+	ActorID        string
+	ActorName      string
+	KeyID          string
+	Reason         string
+	Permissions    []string
+	RequestID      string
+	OpenedAt       time.Time
+	ExpiresAt      time.Time
+	ClosedAt       *time.Time
+	ClosedBy       string
+	ClosedByID     string
+	CloseReason    string
+	OrganizationID *string
 }
 
 type PandokosTenant struct {
