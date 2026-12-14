@@ -2052,14 +2052,15 @@ type ManagedBy string
 
 // Values of ManagedBy.
 const (
-	ManagedByTenant   ManagedBy = "tenant"
-	ManagedByPlatform ManagedBy = "platform"
+	ManagedByTenant       ManagedBy = "tenant"
+	ManagedByPlatform     ManagedBy = "platform"
+	ManagedByOrganization ManagedBy = "organization"
 )
 
 // Valid reports whether v is a value of the enumeration.
 func (v ManagedBy) Valid() bool {
 	switch v {
-	case ManagedByTenant, ManagedByPlatform:
+	case ManagedByTenant, ManagedByPlatform, ManagedByOrganization:
 		return true
 	}
 	return false
@@ -2180,7 +2181,7 @@ func (v *Member) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "state", Message: "must be one of active, disabled"})
 	}
 	if !v.ManagedBy.Valid() {
-		errs = append(errs, FieldError{Field: "managed_by", Message: "must be one of tenant, platform"})
+		errs = append(errs, FieldError{Field: "managed_by", Message: "must be one of tenant, platform, organization"})
 	}
 	for _, item := range v.Roles {
 		if !re3.MatchString(item) {

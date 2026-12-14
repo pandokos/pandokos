@@ -89,6 +89,14 @@ func (s *server) GetMe(ctx context.Context, _ adminapi.GetMeInput) (*adminapi.Me
 		if err != nil {
 			return nil, err
 		}
+		if !p.OrganizationID.IsZero() {
+			// A tenant that left the organization gives no role to its user.
+			if err := s.organizationOwns(ctx, p.OrganizationID, tid); errors.Is(err, ErrNotFound) {
+				continue
+			} else if err != nil {
+				return nil, err
+			}
+		}
 		mp, err := s.memberPrincipal(ctx, *st.user, *st.session, tid)
 		if errors.Is(err, ErrNotFound) {
 			continue // removed since the first read

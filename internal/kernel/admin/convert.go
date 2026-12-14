@@ -186,11 +186,14 @@ func userOut(r queries.GetUserRow, locked *time.Time) adminapi.User {
 
 // memberOut is the API form of a member; for a member that the tenant manages it also says whether
 // the password must be changed and until when the account is locked.
-func memberOut(r queries.GetMemberRow, locked *time.Time) adminapi.Member {
+func memberOut(r queries.GetMemberRow, organization bool, locked *time.Time) adminapi.Member {
 	m := adminapi.Member{
 		UserID: r.UserID, SignIn: adminapi.SignInMethod(r.SignIn), Username: r.Username, DisplayName: r.DisplayName, Email: r.Email,
 		State: adminapi.UserState(r.State), ManagedBy: adminapi.ManagedByPlatform, Roles: NonNil(r.Roles), Source: adminapi.RoleSource(r.Source),
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+	}
+	if organization {
+		m.ManagedBy = adminapi.ManagedByOrganization
 	}
 	if r.ManagingTenantID != nil {
 		m.ManagedBy = adminapi.ManagedByTenant

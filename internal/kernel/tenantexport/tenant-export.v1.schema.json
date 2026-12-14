@@ -510,7 +510,8 @@
     "ManagedBy": {
       "enum": [
         "tenant",
-        "platform"
+        "platform",
+        "organization"
       ],
       "type": "string"
     },

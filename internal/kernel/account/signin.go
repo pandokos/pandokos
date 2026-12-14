@@ -177,6 +177,11 @@ func (s *Service) lookup(ctx context.Context, q *queries.Queries, organizationNa
 	}
 	o, err := q.GetOrganizationByName(ctx, organizationName)
 	if errors.Is(err, store.ErrNoRows) {
+		// The second statement runs all the same: an unknown organization takes the time of a known one.
+		_, err = q.GetOrganizationAccountForSignIn(ctx, queries.GetOrganizationAccountForSignInParams{Organization: organizationName, Username: username})
+		if err != nil && !errors.Is(err, store.ErrNoRows) {
+			return holder{}, nil, false, err
+		}
 		return holder{}, unknownOrganizationKey(organizationName, username), false, nil
 	}
 	if err != nil {
@@ -200,6 +205,7 @@ func (s *Service) lookup(ctx context.Context, q *queries.Queries, organizationNa
 
 func (s *Service) signIn(ctx context.Context, organizationName, username string, pw secret.Secret, source netip.Addr, presented string) (SignInResult, error) {
 	username = strings.ToLower(username)
+	organizationName = strings.ToLower(organizationName) // organization names are lower-case
 	skey := sourceKey(source)
 
 	var (

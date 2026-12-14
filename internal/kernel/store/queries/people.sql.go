@@ -296,6 +296,34 @@ func (q *Queries) LockOrganizationLocalAccount(ctx context.Context, id string) (
 	return i, err
 }
 
+const organizationUsersAmong = `-- name: OrganizationUsersAmong :many
+SELECT ou.user_id::text AS user_id
+  FROM pandokos.organization_user ou
+ WHERE ou.user_id = ANY($1::uuid[])
+`
+
+// Platform scope: which of the users belong to an organization; a tenant's session cannot read organization_user,
+// and the rows of its members that an organization manages carry no mark of it.
+func (q *Queries) OrganizationUsersAmong(ctx context.Context, userIds []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, organizationUsersAmong, userIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var user_id string
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const releaseOrganizationUser = `-- name: ReleaseOrganizationUser :one
 SELECT pandokos.organization_user_release($1::uuid, $2::boolean,
                                           $3::bytea)::integer AS sessions_ended
@@ -404,4 +432,23 @@ func (q *Queries) UpgradeOrganizationPasswordHash(ctx context.Context, arg Upgra
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const userOfTenantOrganization = `-- name: UserOfTenantOrganization :one
+SELECT EXISTS (SELECT 1 FROM pandokos.organization_user ou
+                 JOIN pandokos.organization_tenant l ON l.organization_id = ou.organization_id
+                WHERE ou.user_id = $1::uuid AND l.tenant_id = $2::uuid) AS same
+`
+
+type UserOfTenantOrganizationParams struct {
+	UserID   string
+	TenantID string
+}
+
+// Platform scope: whether the user is one of the organization that the tenant is linked to.
+func (q *Queries) UserOfTenantOrganization(ctx context.Context, arg UserOfTenantOrganizationParams) (bool, error) {
+	row := q.db.QueryRow(ctx, userOfTenantOrganization, arg.UserID, arg.TenantID)
+	var same bool
+	err := row.Scan(&same)
+	return same, err
 }

@@ -190,7 +190,7 @@ func TestOrganizationUserSession(t *testing.T) {
 }
 
 // T-1518 is the members seen by a tenant: an organization user appears and can be removed, cannot be added by the
-// tenant, and a platform-managed local user can no longer be added (422).
+// tenant, and a platform-managed local user can no longer be added (400).
 func TestTenantMembersOfAnOrganization(t *testing.T) {
 	apitest.Need(t, "P1", "createOrganizationUser", "putOrganizationUserMembership")
 	api, org := apitest.NewOrganization(t)
@@ -202,12 +202,25 @@ func TestTenantMembersOfAnOrganization(t *testing.T) {
 	if !hasItem(members, "id", u.ID) && !hasItem(members, "user_id", u.ID) {
 		t.Errorf("the tenant does not see the organization user: %v", members)
 	}
-	// The tenant cannot add an organization user.
+	for _, m := range members {
+		if m["user_id"] == u.ID && m["managed_by"] != "organization" {
+			t.Errorf("an organization user is managed by %v", m["managed_by"])
+		}
+	}
+	// The tenant cannot add a user of its own organization (400), and another organization's user is not found.
 	other, _ := org.Tenant(t, "members-other")
 	add := api.Owner(t, other).Do(t, http.MethodPost, "/v1/tenants/"+other+"/members", map[string]any{"account": "existing", "user_id": u.ID, "roles": []string{"read-only"}}, newIdem())
-	if add.Status != http.StatusBadRequest && add.Status != http.StatusNotFound {
-		t.Errorf("a tenant adds an organization user: %d %s", add.Status, add.Body)
+	status(t, "a tenant adds a user of its organization", add, http.StatusBadRequest, "invalid_request")
+	foreign := api.Organization(t, apitest.UniqueName("org"), 5)
+	stranger, _ := apitest.NewOrganizationUser(t, foreign, "organization-auditor")
+	add = api.Owner(t, other).Do(t, http.MethodPost, "/v1/tenants/"+other+"/members", map[string]any{"account": "existing", "user_id": stranger.ID, "roles": []string{"read-only"}}, newIdem())
+	status(t, "a tenant adds a user of another organization", add, http.StatusNotFound)
+	// The roles are the organization's to set; the tenant removes the membership all the same.
+	one := object(t, "member", owner.Do(t, http.MethodGet, "/v1/tenants/"+tid+"/members/"+u.ID, nil, nil), http.StatusOK)
+	if one["managed_by"] != "organization" {
+		t.Errorf("the member of an organization user is managed by %v", one["managed_by"])
 	}
+	status(t, "the tenant changes the roles", owner.Do(t, http.MethodPatch, "/v1/tenants/"+tid+"/members/"+u.ID, map[string]any{"roles": []string{"tenant-admin"}}, nil), http.StatusConflict)
 	// A platform-managed local user is added until the upgrade is complete (the epic 4 tests); after it the split of
 	// the people (T-1519, part P2) leaves none to add.
 	status(t, "remove the organization user", owner.Do(t, http.MethodDelete, "/v1/tenants/"+tid+"/members/"+u.ID, nil, nil), http.StatusOK)

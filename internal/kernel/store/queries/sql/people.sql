@@ -93,3 +93,16 @@ SELECT u.state, a.password_hash
 SELECT a.user_id::uuid AS user_id
   FROM pandokos.organization_local_account a
  WHERE a.username = sqlc.arg(username)::text;
+
+-- name: OrganizationUsersAmong :many
+-- Platform scope: which of the users belong to an organization; a tenant's session cannot read organization_user,
+-- and the rows of its members that an organization manages carry no mark of it.
+SELECT ou.user_id::text AS user_id
+  FROM pandokos.organization_user ou
+ WHERE ou.user_id = ANY(sqlc.arg(user_ids)::uuid[]);
+
+-- name: UserOfTenantOrganization :one
+-- Platform scope: whether the user is one of the organization that the tenant is linked to.
+SELECT EXISTS (SELECT 1 FROM pandokos.organization_user ou
+                 JOIN pandokos.organization_tenant l ON l.organization_id = ou.organization_id
+                WHERE ou.user_id = sqlc.arg(user_id)::uuid AND l.tenant_id = sqlc.arg(tenant_id)::uuid) AS same;

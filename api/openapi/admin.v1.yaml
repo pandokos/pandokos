@@ -7094,7 +7094,7 @@ components:
     SignInMethod: {type: string, enum: [local, oidc]}
     UserState: {type: string, enum: [active, disabled]}
     RoleSource: {type: string, enum: [manual, idp]}
-    ManagedBy: {type: string, enum: [tenant, platform]}
+    ManagedBy: {type: string, enum: [tenant, platform, organization]}
     MemberAccountKind: {type: string, enum: [new, existing]}
     UserSort:
       type: string

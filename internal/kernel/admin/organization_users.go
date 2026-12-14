@@ -173,8 +173,9 @@ func (s *server) ListOrganizationUsers(ctx context.Context, in adminapi.ListOrga
 		return nil, err
 	}
 	kept := rows[:0]
+	username := strings.ToLower(in.Username)
 	for _, r := range rows {
-		if (in.State == "" || r.State == string(in.State)) && (in.Username == "" || r.Username == in.Username) {
+		if (in.State == "" || r.State == string(in.State)) && (username == "" || r.Username == username) {
 			kept = append(kept, r)
 		}
 	}
