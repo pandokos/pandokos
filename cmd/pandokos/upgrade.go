@@ -110,6 +110,14 @@ func runUpgrade(ctx context.Context, args []string, stdout, stderr io.Writer, en
 		} else {
 			fmt.Fprintf(stdout, "converted: %d tenant issuers, %d platform issuers, %d users split\n", conv.TenantIssuers, conv.PlatformIssuers, conv.Users)
 		}
+		split, err := db.IdentitySplitUsers(cctx)
+		if err != nil {
+			fmt.Fprintf(stderr, "error: %v\n", err)
+			return 1
+		}
+		for _, r := range split {
+			fmt.Fprintf(stdout, "  organization %s: %d users split\n", r.Organization, r.Users)
+		}
 		printLegacy(stdout, legacy)
 		return 0
 	}

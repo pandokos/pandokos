@@ -66,3 +66,33 @@ func (db *DB) IdentityPending(ctx context.Context) (mirrored, toSplit int, err e
 	})
 	return mirrored, toSplit, err
 }
+
+// SplitUsers is the number of users that the split of the people made in an organization.
+type SplitUsers struct {
+	Organization string
+	Users        int
+}
+
+// IdentitySplitUsers lists, for `pandokos upgrade complete`, the users that the split made, for each organization by
+// name. Platform scope.
+func (db *DB) IdentitySplitUsers(ctx context.Context) ([]SplitUsers, error) {
+	var out []SplitUsers
+	err := db.Platform(ctx, func(ctx context.Context, tx Tx) error {
+		rows, err := tx.Query(ctx, `SELECT o.name, count(*)::int FROM pandokos.organization_user ou
+			JOIN pandokos.organization o ON o.id = ou.organization_id WHERE ou.split_from IS NOT NULL
+			GROUP BY o.name ORDER BY o.name`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var r SplitUsers
+			if err := rows.Scan(&r.Organization, &r.Users); err != nil {
+				return err
+			}
+			out = append(out, r)
+		}
+		return rows.Err()
+	})
+	return out, err
+}

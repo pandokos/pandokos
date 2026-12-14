@@ -1,6 +1,7 @@
 package main
 
 import (
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -73,6 +74,9 @@ func TestUpgradeCommandsIdentityLines(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("complete does not print %q:\n%s", want, out)
 		}
+	}
+	if !strings.Contains(out, "users split") || !regexp.MustCompile(`(?m)^  organization \S+: \d+ users split$`).MatchString(out) {
+		t.Errorf("complete does not list the split users for each organization:\n%s", out)
 	}
 	if n := d.Count(t, `SELECT count(*)::int FROM pandokos.trusted_issuer`); n != 0 {
 		t.Errorf("%d issuers of v0.4 are left after upgrade complete", n)

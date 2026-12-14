@@ -235,6 +235,8 @@ func TestSignInAfterTheSplit(t *testing.T) {
 	tid, _ := org.Tenant(t, "split")
 	person := api.DB.PlatformUser(t, apitest.UniqueName("split"), nil)
 	api.DB.Member(t, mustTenantID(t, tid), person.ID, []string{"tenant-admin"})
+	keeper := api.DB.PlatformUser(t, apitest.UniqueName("keeper"), []string{"platform-auditor"})
+	api.DB.Member(t, mustTenantID(t, tid), keeper.ID, []string{"read-only"})
 	if _, r := signIn(t, api, "", person.Username, person.Password); r.Status != http.StatusOK {
 		t.Fatalf("sign-in before the split: %d %s", r.Status, r.Body)
 	}
@@ -247,5 +249,17 @@ func TestSignInAfterTheSplit(t *testing.T) {
 	status(t, "the old tenant role", b.Do(t, http.MethodGet, "/v1/tenants/"+tid+"/service-accounts", nil, nil), http.StatusOK)
 	if _, r := signIn(t, api, "", person.Username, person.Password); r.Status != http.StatusUnauthorized {
 		t.Errorf("sign-in at the platform after the split: %d", r.Status)
+	}
+	// A platform-managed local user is no longer added by a tenant: the one that was disabled by the split and the
+	// one that is kept because it holds a platform role.
+	other, _ := org.Tenant(t, "split-other")
+	for _, u := range []dbtest.Person{person, keeper} {
+		for _, by := range []map[string]any{{"user_id": u.ID}, {"username": u.Username}} {
+			body := map[string]any{"account": "existing", "roles": []string{"read-only"}}
+			for k, v := range by {
+				body[k] = v
+			}
+			status(t, "a tenant adds the platform-managed user "+u.Username, api.Owner(t, other).Do(t, http.MethodPost, "/v1/tenants/"+other+"/members", body, newIdem()), http.StatusBadRequest, "invalid_request")
+		}
 	}
 }
