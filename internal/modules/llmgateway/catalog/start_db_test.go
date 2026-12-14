@@ -75,7 +75,8 @@ func TestImportAtStart(t *testing.T) {
 		}
 		// The tables are append-only for every role, the owner included: the date is moved by dropping the guard for this connection.
 		e2.sql(`ALTER TABLE pandokos.price_import DISABLE TRIGGER price_import_append_only`)
-		e2.sql(`UPDATE pandokos.price_import SET created_at = created_at - interval '30 days'`)
+		// A fixed date before any snapshot: a shift relative to now stops working once the snapshot is older than it.
+		e2.sql(`UPDATE pandokos.price_import SET created_at = '2000-01-01T00:00:00Z'`)
 		e2.sql(`ALTER TABLE pandokos.price_import ENABLE TRIGGER price_import_append_only`)
 		l, logs = logger()
 		catalog.ImportAtStart(ctx(t), e2.worker, l)
