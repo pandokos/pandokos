@@ -642,3 +642,21 @@ func TestBindOrganizationTenantOnce(t *testing.T) {
 		t.Errorf("a second bind: %v, want ErrTenantAlreadyBound", err)
 	}
 }
+
+// TestBindOrganizationTenantForeign: a tenant of another organization is refused and the transaction is left
+// without a tenant, so that a later bind of its own tenant still works.
+func TestBindOrganizationTenantForeign(t *testing.T) {
+	t.Parallel()
+	e := newOrgEnv(t)
+	org, other := dbtest.NewOrganization(t, e.d), dbtest.NewOrganization(t, e.d)
+	own, foreign := e.d.SeedOrganizationTenant(t, org, "bind-own"), e.d.SeedOrganizationTenant(t, other, "bind-foreign")
+	err := e.inOrg(e.admin, org, func(c context.Context, tx store.Tx, _ *queries.Queries) error {
+		if err := store.BindOrganizationTenant(c, tx, foreign); !errors.Is(err, store.ErrNotInOrganization) {
+			return fmt.Errorf("the bind of a foreign tenant: %w, want ErrNotInOrganization", err)
+		}
+		return store.BindOrganizationTenant(c, tx, own)
+	})
+	if err != nil {
+		t.Error(err)
+	}
+}
