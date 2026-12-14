@@ -478,8 +478,8 @@ $$;
 REVOKE ALL ON FUNCTION pandokos.organization_key_lookup(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION pandokos.organization_key_lookup(text) TO pandokos_admin;
 
--- A failed authentication with a key ID of an organization, in that organization's log. An unknown key ID
--- writes nothing and answers false.
+-- A failed authentication with a key ID of an organization, in that organization's log. An unknown key ID, or
+-- one of a deleted organization, writes nothing and answers false.
 CREATE FUNCTION pandokos.record_organization_auth_failure(p_key_id text, p_reason text, p_request_id text) RETURNS boolean
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path = pg_catalog, pg_temp
@@ -491,7 +491,8 @@ BEGIN
     IF p_key_id !~ '^o[a-z2-7]{16}$' OR p_reason !~ '^[a-z_]{1,40}$' OR p_request_id !~ '^[0-9a-f]{32}$' THEN
         RAISE EXCEPTION 'invalid authentication failure record' USING ERRCODE = 'check_violation';
     END IF;
-    v_org := (SELECT k.organization_id FROM pandokos.organization_key k WHERE k.key_id = p_key_id);
+    v_org := (SELECT k.organization_id FROM pandokos.organization_key k JOIN pandokos.organization o ON o.id = k.organization_id
+               WHERE k.key_id = p_key_id AND o.state <> 'deleted');
     IF v_org IS NOT NULL THEN
         INSERT INTO pandokos.organization_audit_event (organization_id, actor_type, key_id, action, resource_type, resource_id,
                                                        outcome, request_id, detail)

@@ -1030,7 +1030,7 @@ func TestDatabaseCanaries(t *testing.T) { // T-165
 
 const legacyAccessToken = "pandokos-canary-access-token-4e8b2d7c61f0a935" // the static token of sprint 1.1
 
-var reKeyLine = regexp.MustCompile(`(?m)^key: +(pdk_[tp][a-z2-7]{16}_[a-z2-7]{59})$`)
+var reKeyLine = regexp.MustCompile(`(?m)^key: +(pdk_[top][a-z2-7]{16}_[a-z2-7]{59})$`)
 
 func tableCount(t *testing.T, d *dbtest.Database, table string) int {
 	t.Helper()

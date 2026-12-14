@@ -93,7 +93,7 @@ func (s *server) CreateVirtualKey(ctx context.Context, in adminapi.CreateVirtual
 	}
 	b := in.Body
 	for _, sc := range b.Scopes {
-		if perm, ok := authz.Lookup(sc); !ok || perm.Scope == authz.ScopePlatform {
+		if perm, ok := authz.Lookup(sc); !ok || (perm.Scope != authz.ScopeTenant && perm.Scope != authz.ScopeSelf) {
 			return nil, Invalid("scopes", "must name permissions of tenants or of the caller")
 		}
 	}

@@ -584,7 +584,8 @@ func (s *server) recordFailure(ctx context.Context, st *reqState, f *authn.Failu
 		}
 	}
 	if strings.HasPrefix(f.KeyID, "o") {
-		// The log of the organization that owns the key; an unknown key ID writes nothing.
+		// The log of the organization that owns the key; a key ID that no organization owns (or whose organization
+		// is deleted) is an unknown key, in the platform log as for the other kinds.
 		var recorded bool
 		err := s.db.Unscoped(ctx, func(ctx context.Context, tx store.Tx) error {
 			var err error
@@ -593,10 +594,9 @@ func (s *server) recordFailure(ctx context.Context, st *reqState, f *authn.Failu
 			})
 			return err
 		})
-		if err == nil && !recorded {
-			return errNoAuditLog
+		if err != nil || recorded {
+			return err
 		}
-		return err
 	}
 	if !f.TenantID.IsZero() {
 		return s.db.WithTenant(ctx, f.TenantID, func(ctx context.Context, tx store.Tx) error {

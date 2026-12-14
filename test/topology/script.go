@@ -38,7 +38,7 @@ var (
 	reUUID    = regexp.MustCompile(`[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}`)
 	reInstant = regexp.MustCompile(`\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})`)
 	reKey     = regexp.MustCompile(`pdk_[A-Za-z0-9_]+`)
-	reKeyID   = regexp.MustCompile(`\b[tp][a-z2-7]{16}\b`)
+	reKeyID   = regexp.MustCompile(`\b[top][a-z2-7]{16}\b`)
 	reKEKID   = regexp.MustCompile(`\blocal-[0-9a-f]{16}\b`)
 	reSecret  = regexp.MustCompile(`whsec_[A-Za-z0-9+/=_-]+`)
 	rePort    = regexp.MustCompile(`(localhost|127\.0\.0\.1):\d+`)

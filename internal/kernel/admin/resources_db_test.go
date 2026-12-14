@@ -391,6 +391,7 @@ func TestVirtualKeys(t *testing.T) {
 		"unknown permission":      {"widget:frobnicate"},
 		"platform permission":     {"tenant:read"},
 		"platform key permission": {"platform_key:write"},
+		"organization permission": {"organization_tenant:read"},
 		"bad format":              {"ModelInvoke"},
 		"empty list":              {},
 		"repeated":                {"model:invoke", "model:invoke"},
