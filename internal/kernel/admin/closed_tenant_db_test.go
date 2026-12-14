@@ -119,7 +119,7 @@ func TestWritesRefusedForAClosedTenant(t *testing.T) {
 	// The platform operations that name a tenant (in the path or in the body) and write no new row for
 	// it, or only change one that exists: they are covered by their own tests. Any other one must be
 	// classified here.
-	changes := map[string]bool{"updateTenant": true, "suspendTenant": true, "reactivateTenant": true, "requestTenantDeletion": true, "cancelTenantDeletion": true,
+	changes := map[string]bool{"suspendTenant": true, "reactivateTenant": true, "requestTenantDeletion": true, "cancelTenantDeletion": true,
 		"disableTenantCredential": true, "revokeTenantCredential": true, "closeSupportAction": true, "revokeModelGrant": true, "deletePlatformIssuerTenant": true}
 	inBody := bodyNamesTenant(t)
 	if !inBody["createPlatformLimit"] {

@@ -136,7 +136,9 @@ func startObservability(t *testing.T) *obsStack {
 	fake := fakeprovider.NewOn(t, "0.0.0.0:0")
 	fake.Accept(fixtures.CanaryCredential)
 	s.mustCompose("", 60*time.Second, "exec", "-T", "pandokos", "/pandokos", "init", "--key-out", obsBoot)
-	s.mustCompose("", 60*time.Second, "exec", "-T", "-e", "PANDOKOS_CLI_KEY_FILE="+obsBoot, "pandokos", "/pandokos", "tenant", "create", "demo", "--admin-key-out", obsDemo)
+	const obsOrg = "/home/nonroot/obs-org.key"
+	s.mustCompose("", 60*time.Second, "exec", "-T", "-e", "PANDOKOS_CLI_KEY_FILE="+obsBoot, "pandokos", "/pandokos", "organization", "create", "--max-tenants", "10", "--administrator-key-out", obsOrg, "demo-org")
+	s.mustCompose("", 60*time.Second, "exec", "-T", "-e", "PANDOKOS_CLI_KEY_FILE="+obsOrg, "pandokos", "/pandokos", "tenant", "create", "--organization", "demo-org", "demo", "--admin-key-out", obsDemo)
 	s.pdk(obsBoot, "", "endpoint", "update", "--base-url", fmt.Sprintf("http://host.docker.internal:%d", fake.Port()), "--private", "openai", "default")
 	for _, m := range append(append([]string(nil), s.models...), fakeprovider.ModelError429) {
 		s.pdk(obsBoot, "", "model", "create", "--availability", "all", "openai/"+m)

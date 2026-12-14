@@ -40,8 +40,8 @@ func TestEventExport(t *testing.T) {
 	if _, err := w.api.Super(t).Exec(ctx(t), `UPDATE pandokos.tenant SET external_reference = external_reference WHERE id = $1::uuid`, w.tid); err != nil {
 		t.Fatal(err)
 	}
-	// The platform sets the reference: the lines carry it as it is when they are rendered.
-	if r := w.api.PlatformCaller().Do(t, "PATCH", "/v1/tenants/"+w.tid, map[string]any{"external_reference": "cust-42"}, nil); r.Status != 200 {
+	// The organization of the tenant sets the reference: the lines carry it as it is when they are rendered.
+	if r := w.api.PatchTenant(t, w.tid, map[string]any{"external_reference": "cust-42"}); r.Status != 200 {
 		t.Fatalf("set the reference: %d %s", r.Status, r.Body)
 	}
 	w.api.DB.SeedUsageRecords(t, tid, 5)
@@ -180,7 +180,7 @@ func TestEventExport(t *testing.T) {
 	t.Run("the platform's export", func(t *testing.T) {
 		plat := w.api.PlatformCaller()
 		victim, _ := w.api.Tenant(t, apitest.UniqueName("exported"))
-		if r := plat.Do(t, "PATCH", "/v1/tenants/"+victim.ID, map[string]any{"external_reference": "cust-9"}, nil); r.Status != 200 {
+		if r := w.api.PatchTenant(t, victim.ID, map[string]any{"external_reference": "cust-9"}); r.Status != 200 {
 			t.Fatalf("%d %s", r.Status, r.Body)
 		}
 		w.api.DB.RequestDeletion(t, parseTenant(t, victim.ID), time.Now().Add(time.Hour))

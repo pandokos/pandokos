@@ -50,6 +50,7 @@ func TestTenantMoveCommand(t *testing.T) {
 	p := src.w.Start("admin")
 	src.w.Catalogue()
 	tn := src.w.AddTenant("commands")
+	src.w.DB.Unlink(t, tn.UUID) // a tenant of an organization leaves through part C7 of sprint 13.1; this one is in the form of v0.4
 	var outs [][]byte
 	suUser, suFile := src.userFile()
 	deUser, deFile := dst.userFile()

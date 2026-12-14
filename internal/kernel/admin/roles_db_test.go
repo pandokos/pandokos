@@ -124,7 +124,8 @@ func TestRoles(t *testing.T) {
 			}
 			for i, r := range want {
 				got := roles.Items[i]
-				if got.Name != r.Name || string(got.Scope) != string(r.Scope) || got.Members != r.Members || !reflect.DeepEqual(got.Permissions, r.Permissions) || got.Description != r.Description {
+				samePerms := len(got.Permissions) == 0 && len(r.Permissions) == 0 || reflect.DeepEqual(got.Permissions, r.Permissions)
+				if got.Name != r.Name || string(got.Scope) != string(r.Scope) || got.Members != r.Members || !samePerms || got.Description != r.Description {
 					t.Errorf("%s: built-in role %d is %+v, want %+v", name, i, got, r)
 				}
 			}
@@ -557,7 +558,7 @@ func TestAssignableRoles(t *testing.T) {
 func TestProvisioningOwner(t *testing.T) {
 	t.Parallel()
 	api := apitest.NewPeople(t, apitest.PeopleConfig{})
-	out := decode[adminapi.TenantCreated](t, api.Do(t, "POST", "/v1/tenants", api.PlatformKey(), map[string]any{"name": "first-owner"}, nil), 201)
+	out := decode[adminapi.OrganizationTenantCreated](t, api.Organization(t, "owners", 1).Do(t, "POST", "/tenants", map[string]any{"name": "first-owner"}, nil), 201)
 	if !reflect.DeepEqual(out.AdminServiceAccount.Roles, []string{"owner"}) {
 		t.Errorf("the first service account of a tenant has the roles %v, want [owner]", out.AdminServiceAccount.Roles)
 	}

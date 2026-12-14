@@ -228,7 +228,9 @@ func (w *world) addTenant(name string) {
 	t.Helper()
 	tn := &tenantW{Name: "upgrade-" + name, Credential: "synthetic-upgrade-credential-" + name + "-5c0e91f3"}
 	tn.Admin = filepath.Join(t.TempDir(), name+".key")
-	tn.ID = idOf(t, w.cli(w.admin, "tenant", "create", "--admin-key-out", tn.Admin, tn.Name))
+	orgKey := filepath.Join(t.TempDir(), name+"-organization.key")
+	w.cli(w.admin, "organization", "create", "--max-tenants", "10", "--administrator-key-out", orgKey, "upgrade-org-"+name)
+	tn.ID = idOf(t, w.cli(orgKey, "tenant", "create", "--organization", "upgrade-org-"+name, "--admin-key-out", tn.Admin, tn.Name))
 	w.inst.Canaries.Add(tn.Credential)
 	w.inst.Canaries.Add(readFile(t, tn.Admin))
 	secret := testutil.WriteSecret(t, "provider-secret-"+name, tn.Credential)

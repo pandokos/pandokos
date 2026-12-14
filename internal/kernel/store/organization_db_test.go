@@ -259,7 +259,7 @@ func TestOrganizationTenantFunctions(t *testing.T) {
 
 	// Update: the name, the display name and the external reference.
 	err = e.inOrg(e.admin, org, func(c context.Context, _ store.Tx, q *queries.Queries) error {
-		if err := q.UpdateOrganizationTenant(c, queries.UpdateOrganizationTenantParams{Tenant: two.String(), Name: "fn-two-renamed", DisplayName: "Two", ExternalReference: "crm-2"}); err != nil {
+		if err := q.UpdateOrganizationTenant(c, queries.UpdateOrganizationTenantParams{Tenant: two.String(), Name: ptr("fn-two-renamed"), DisplayName: ptr("Two"), ExternalReference: ptr("crm-2")}); err != nil {
 			return err
 		}
 		rows, err := q.ListOrganizationTenants(c, queries.ListOrganizationTenantsParams{Tenant: ptr(two.String()), PageSize: 10})
@@ -282,7 +282,7 @@ func TestOrganizationTenantFunctions(t *testing.T) {
 	missing := "0192f0f0-5555-7000-8000-0000000000aa"
 	calls := map[string]func(c context.Context, q *queries.Queries, tid string) error{
 		"update": func(c context.Context, q *queries.Queries, tid string) error {
-			return q.UpdateOrganizationTenant(c, queries.UpdateOrganizationTenantParams{Tenant: tid, Name: "nope"})
+			return q.UpdateOrganizationTenant(c, queries.UpdateOrganizationTenantParams{Tenant: tid, Name: ptr("nope")})
 		},
 		"set state": func(c context.Context, q *queries.Queries, tid string) error {
 			_, err := q.SetOrganizationTenantState(c, queries.SetOrganizationTenantStateParams{Tenant: tid, ToState: "suspended"})

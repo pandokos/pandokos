@@ -23,7 +23,7 @@ import (
 // Helpers of the tests of the administration API that both owners use: copies of those of internal/kernel/admin.
 
 type auditRow struct {
-	Log          string // "tenant" or "platform"
+	Log          string // "tenant", "platform" or "organization"
 	TenantID     string
 	ID           string
 	ActorType    string
@@ -39,13 +39,15 @@ type auditRow struct {
 	Detail       map[string]any
 }
 
-// auditRows reads both audit logs as superuser.
+// auditRows reads the three audit logs as superuser.
 func auditRows(t testing.TB, api *apitest.API) []auditRow {
 	t.Helper()
 	rows, err := api.Super(t).Query(ctx(t), `
 SELECT 'tenant', tenant_id::text, id::text, actor_type, actor_id, actor_name, key_id, action, resource_type, resource_id, outcome, request_id, reason, detail::text FROM pandokos.audit_event
 UNION ALL
 SELECT 'platform', '', id::text, actor_type, actor_id, actor_name, key_id, action, resource_type, resource_id, outcome, request_id, reason, detail::text FROM pandokos.platform_audit_event
+UNION ALL
+SELECT 'organization', organization_id::text, id::text, actor_type, actor_id, actor_name, key_id, action, resource_type, resource_id, outcome, request_id, reason, detail::text FROM pandokos.organization_audit_event
 ORDER BY 3`)
 	if err != nil {
 		t.Fatal(err)

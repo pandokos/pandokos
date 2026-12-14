@@ -259,7 +259,7 @@ func TestIntegrityCommands(t *testing.T) {
 		r := newRig(t)
 		r.f.out["getTenantTimeZone"] = &adminapi.TenantTimeZone{TimeZone: "Europe/Rome", InForce: "UTC", EffectiveFrom: &effective}
 		r.f.out["setTenantTimeZone"] = &adminapi.TenantTimeZone{TimeZone: "Europe/Rome", InForce: "UTC", EffectiveFrom: &effective}
-		r.f.out["updateTenant"], r.f.out["listUsageRecords"] = &tenant, &adminapi.UsageRecordList{Items: []adminapi.UsageRecord{usageRecord(usageID(31))}}
+		r.f.out["listUsageRecords"] = &adminapi.UsageRecordList{Items: []adminapi.UsageRecord{usageRecord(usageID(31))}}
 		out, _ := mustRun(t, r, args...)
 		return r.f.only(t, id), out
 	}
@@ -298,32 +298,11 @@ func TestIntegrityCommands(t *testing.T) {
 		}
 	})
 
-	t.Run("tenant update accepts --time-zone alone", func(t *testing.T) {
-		got, _ := call(t, "updateTenant", "tenant", "update", "--time-zone", "Asia/Tokyo", tid)
-		if !reflect.DeepEqual(got, adminapi.UpdateTenantInput{Tenant: tid, Body: adminapi.TenantUpdate{TimeZone: adminapi.Some("Asia/Tokyo")}}) {
-			t.Errorf("update: %+v", got)
-		}
-		r := newRig(t)
-		r.f.out["updateTenant"] = &tenant
-		mustRun(t, r, "tenant", "update", "--time-zone", "", tid)
-		if r.f.patchBody != `{"time_zone":""}` {
-			t.Errorf("an empty zone is the default: the body is %s", r.f.patchBody)
-		}
-		r = newRig(t)
-		mustRun(t, r, "tenant", "update", "--name", "acme3", "--time-zone", "Europe/Rome", tid)
-		if r.f.patchBody != `{"name":"acme3","time_zone":"Europe/Rome"}` {
-			t.Errorf("body %s", r.f.patchBody)
-		}
-		if code, _, errs := r.run(t, "tenant", "update", tid); code != 2 || errs == "" {
-			t.Errorf("an update with nothing to change: exit %d %q", code, errs)
-		}
-	})
-
 	t.Run("tenant create --time-zone", func(t *testing.T) {
 		r := newRig(t)
-		r.f.out["createTenant"] = &adminapi.TenantCreated{Tenant: tenant}
-		mustRun(t, r, "tenant", "create", "--time-zone", "Europe/Rome", "acme")
-		in, ok := r.f.only(t, "createTenant").(adminapi.CreateTenantInput)
+		r.f.out["createOrganizationTenant"] = &adminapi.OrganizationTenantCreated{Tenant: orgTenant}
+		mustRun(t, r, "tenant", "create", "--organization", "acme-org", "--time-zone", "Europe/Rome", "acme")
+		in, ok := r.f.only(t, "createOrganizationTenant").(adminapi.CreateOrganizationTenantInput)
 		if !ok || in.Body.TimeZone != "Europe/Rome" || in.Body.Name != "acme" {
 			t.Errorf("create: %+v", in)
 		}

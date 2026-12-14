@@ -108,7 +108,12 @@ func TestEventSchemas(t *testing.T) {
 
 	admin := serveWith(t, d, env)
 	platform = append(platform, "PANDOKOS_CLI_SERVER=http://"+admin)
-	code, out, errs := run(t, platform, "tenant", "create", "--external-reference", "cust-42", "sdkevents")
+	orgKey := filepath.Join(t.TempDir(), "organization.key")
+	if code, out, errs := run(t, platform, "organization", "create", "--max-tenants", "10", "--administrator-key-out", orgKey, "sdkevents-org"); code != 0 {
+		t.Fatalf("organization create: exit %d\n%s%s", code, out, errs)
+	}
+	organization := []string{"PANDOKOS_CLI_SERVER=http://" + admin, "PANDOKOS_CLI_KEY_FILE=" + orgKey}
+	code, out, errs := run(t, organization, "tenant", "create", "--organization", "sdkevents-org", "--external-reference", "cust-42", "sdkevents")
 	if code != 0 {
 		t.Fatalf("tenant create: exit %d\n%s%s", code, out, errs)
 	}

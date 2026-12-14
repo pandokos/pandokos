@@ -199,13 +199,12 @@ same way. A month starts where its first day starts.
 Afterwards:
 
 ```
-pandokos tenant create acme --time-zone Europe/Rome
+pandokos tenant create acme --organization acme-org --time-zone Europe/Rome
 pandokos limit time-zone get --tenant acme
 pandokos limit time-zone set --tenant acme Asia/Tokyo         # or: --default
-pandokos tenant update acme --time-zone ""                    # the platform: "" is the default
 ```
 
-The platform sets it with `tenant:write` (`createTenant`, `updateTenant`), the tenant's administrator
+The organization of the tenant sets it with `organization_tenant:write` (`createOrganizationTenant`, `updateOrganizationTenant`), the tenant's administrator
 with `tenant_setting:write` (`setTenantTimeZone`, `limit time-zone set`; before sprint 4.3 it was `limit:write`, and a key scoped to `limit:write` alone no longer sets it; `limit:read` reads it with
 `getTenantTimeZone`). Every change is audited: `tenant.time_zone_update` in the tenant's log (detail
 `from`, `to`, `in_force`, `effective_from`) and `tenant.update` in the platform's log. The resource has

@@ -64,7 +64,7 @@ the permissions kept for owners. Because of the rule of section 4 the difference
 administrator cannot make an owner, cannot take the role from one, cannot reset an owner's password and
 cannot issue a key for an owner's service account.
 
-`createTenant` gives the first service account of a tenant the role `owner`. Migration 0014 gives
+`createOrganizationTenant` gives the first service account of a tenant the role `owner`. Migration 0014 gives
 `owner` to every service account and every member that holds `tenant-admin` through an administrator's
 hand, so that every existing tenant has an owner and nobody holds less than before: until this sprint
 `tenant-admin` held every tenant permission. They keep `tenant-admin`. Rows made by group rules are left alone (the rules decide

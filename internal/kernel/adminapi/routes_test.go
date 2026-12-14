@@ -90,8 +90,8 @@ func TestRoutesPerOwner(t *testing.T) {
 			first[op.Owner] = op.ID
 		}
 	}
-	if count["kernel"] != 107 || count["llm-gateway"] != 72 {
-		t.Fatalf("owners = %v, want kernel 107 and llm-gateway 72", count)
+	if count["kernel"] != 117 || count["llm-gateway"] != 72 {
+		t.Fatalf("owners = %v, want kernel 117 and llm-gateway 72", count)
 	}
 
 	k, g := &fake{got: map[string]any{}}, &fake{got: map[string]any{}}

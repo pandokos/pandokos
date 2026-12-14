@@ -41,8 +41,12 @@ pandokos init --key-out ./bootstrap.key
 pandokos serve &
 export PANDOKOS_CLI_KEY_FILE=./bootstrap.key
 pandokos platform-key create --key-out ./platform.key      # a key that is not the bootstrap key
-pandokos tenant create acme --admin-key-out ./acme-admin.key
+pandokos organization create acme-org --max-tenants 10 --administrator-key-out ./acme-org.key
+PANDOKOS_CLI_KEY_FILE=./acme-org.key pandokos tenant create acme --organization acme-org --admin-key-out ./acme-admin.key
 ```
+
+The platform creates no tenant: it creates an organization and the key of the organization's administrator, and
+that key creates the tenant.
 
 With the key of the tenant's administrator the tenant creates its own service accounts and keys:
 

@@ -301,7 +301,9 @@ func TestQuickStart(t *testing.T) {
 	fake.Accept(fixtures.CanaryCredential)
 	const boot, demo = "/home/nonroot/bootstrap.key", "/home/nonroot/demo-admin.key"
 	s.mustCompose("", 60*time.Second, "exec", "-T", "pandokos", "/pandokos", "init", "--key-out", boot)
-	s.mustCompose("", 60*time.Second, "exec", "-T", "-e", "PANDOKOS_CLI_KEY_FILE="+boot, "pandokos", "/pandokos", "tenant", "create", "demo", "--admin-key-out", demo)
+	const demoOrg = "/home/nonroot/demo-org.key"
+	s.mustCompose("", 60*time.Second, "exec", "-T", "-e", "PANDOKOS_CLI_KEY_FILE="+boot, "pandokos", "/pandokos", "organization", "create", "--max-tenants", "10", "--administrator-key-out", demoOrg, "demo-org")
+	s.mustCompose("", 60*time.Second, "exec", "-T", "-e", "PANDOKOS_CLI_KEY_FILE="+demoOrg, "pandokos", "/pandokos", "tenant", "create", "--organization", "demo-org", "demo", "--admin-key-out", demo)
 	for _, provider := range []string{"openai", "anthropic"} {
 		s.pdk(boot, "", "endpoint", "update", "--base-url", fmt.Sprintf("http://host.docker.internal:%d", fake.Port()), "--private", provider, "default")
 		s.pdk(boot, "", "model", "create", "--availability", "all", provider+"/fake-basic")

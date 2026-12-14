@@ -143,7 +143,7 @@ func organizationStatements(c context.Context, t *testing.T, d *dbtest.Database,
 			t.Errorf("SetOrganizationTenantState: %q %v", prev, err)
 		}
 		mark("UpdateOrganizationTenant")
-		if err := q.UpdateOrganizationTenant(c, queries.UpdateOrganizationTenantParams{Tenant: tid, Name: "org-tenant-1b", DisplayName: "Ténant b", ExternalReference: "crm-1b"}); err != nil {
+		if err := q.UpdateOrganizationTenant(c, queries.UpdateOrganizationTenantParams{Tenant: tid, Name: ptr("org-tenant-1b"), DisplayName: ptr("Ténant b"), ExternalReference: ptr("crm-1b")}); err != nil {
 			return err
 		}
 		mark("ListOrganizationTenants")
@@ -294,6 +294,14 @@ func organizationStatements(c context.Context, t *testing.T, d *dbtest.Database,
 		}
 		if _, err := q.OrganizationOfTenant(c, "0192f0f0-5555-7000-8000-0000000000bb"); !errors.Is(err, store.ErrNoRows) {
 			t.Errorf("OrganizationOfTenant of a stranger: %v", err)
+		}
+		mark("OrganizationTenantCounts")
+		if rows, err := q.OrganizationTenantCounts(c, []string{orgA.ID}); err != nil || len(rows) != 1 || rows[0].OrganizationID != orgA.ID || rows[0].Tenants != 2 {
+			t.Errorf("OrganizationTenantCounts: %+v %v", rows, err)
+		}
+		mark("OrganizationsOfTenants")
+		if rows, err := q.OrganizationsOfTenants(c, []string{tid}); err != nil || len(rows) != 1 || rows[0].TenantID != tid || rows[0].OrganizationID != orgA.ID {
+			t.Errorf("OrganizationsOfTenants: %+v %v", rows, err)
 		}
 		mark("ClearOrganizationSuspension")
 		if n, err := q.ClearOrganizationSuspension(c, tid); err != nil || n != 1 { // the deletion request suspended it, and the cancel kept it so

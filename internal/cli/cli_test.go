@@ -108,14 +108,11 @@ func (f *fakeAPI) ListTenants(_ context.Context, in adminapi.ListTenantsInput) (
 	}
 	return &adminapi.TenantList{}, err
 }
-func (f *fakeAPI) CreateTenant(_ context.Context, in adminapi.CreateTenantInput) (*adminapi.TenantCreated, error) {
-	return pick[adminapi.TenantCreated](f, "createTenant"), f.rec("createTenant", in)
+func (f *fakeAPI) CreateOrganizationTenant(_ context.Context, in adminapi.CreateOrganizationTenantInput) (*adminapi.OrganizationTenantCreated, error) {
+	return pick[adminapi.OrganizationTenantCreated](f, "createOrganizationTenant"), f.rec("createOrganizationTenant", in)
 }
 func (f *fakeAPI) GetTenant(_ context.Context, in adminapi.GetTenantInput) (*adminapi.Tenant, error) {
 	return pick[adminapi.Tenant](f, "getTenant"), f.rec("getTenant", in)
-}
-func (f *fakeAPI) UpdateTenant(_ context.Context, in adminapi.UpdateTenantInput) (*adminapi.Tenant, error) {
-	return pick[adminapi.Tenant](f, "updateTenant"), f.rec("updateTenant", in)
 }
 func (f *fakeAPI) SuspendTenant(_ context.Context, in adminapi.SuspendTenantInput) (*adminapi.Tenant, error) {
 	return pick[adminapi.Tenant](f, "suspendTenant"), f.rec("suspendTenant", in)
@@ -336,13 +333,14 @@ func mustRun(t *testing.T, r *rig, args ...string) (stdout, stderr string) {
 }
 
 var (
-	t0     = time.Date(2026, 11, 13, 9, 4, 5, 0, time.UTC)
-	t1     = time.Date(2027, 1, 2, 3, 4, 5, 0, time.UTC)
-	tenant = adminapi.Tenant{ID: tid, Name: "acme", DisplayName: "Acme Inc", State: adminapi.TenantStateActive, CreatedAt: t0, UpdatedAt: t0, StateChangedAt: t0}
-	acct   = adminapi.ServiceAccount{ID: sid, TenantID: tid, Name: "bot", Description: "a bot", State: adminapi.ServiceAccountStateActive, Roles: []string{"inference"}, CreatedAt: t0, UpdatedAt: t0}
-	vkey   = adminapi.VirtualKey{ID: vk, TenantID: tid, ServiceAccountID: sid, Description: "ci", State: adminapi.KeyStateActive, CreatedAt: t0}
-	pkey   = adminapi.PlatformKey{ID: pk, Description: "ops", Role: "platform-admin", State: adminapi.KeyStateActive, CreatedAt: t0}
-	cred   = adminapi.Credential{ID: cid, TenantID: tid, Provider: "openai", Label: "main", Description: "the main one", Owner: adminapi.CredentialOwnerTenant,
+	t0        = time.Date(2026, 11, 13, 9, 4, 5, 0, time.UTC)
+	t1        = time.Date(2027, 1, 2, 3, 4, 5, 0, time.UTC)
+	tenant    = adminapi.Tenant{ID: tid, Name: "acme", DisplayName: "Acme Inc", State: adminapi.TenantStateActive, CreatedAt: t0, UpdatedAt: t0, StateChangedAt: t0}
+	orgTenant = adminapi.OrganizationTenant{ID: tid, Name: "acme", DisplayName: "Acme Inc", State: adminapi.TenantStateActive, CreatedAt: t0, UpdatedAt: t0, StateChangedAt: t0}
+	acct      = adminapi.ServiceAccount{ID: sid, TenantID: tid, Name: "bot", Description: "a bot", State: adminapi.ServiceAccountStateActive, Roles: []string{"inference"}, CreatedAt: t0, UpdatedAt: t0}
+	vkey      = adminapi.VirtualKey{ID: vk, TenantID: tid, ServiceAccountID: sid, Description: "ci", State: adminapi.KeyStateActive, CreatedAt: t0}
+	pkey      = adminapi.PlatformKey{ID: pk, Description: "ops", Role: "platform-admin", State: adminapi.KeyStateActive, CreatedAt: t0}
+	cred      = adminapi.Credential{ID: cid, TenantID: tid, Provider: "openai", Label: "main", Description: "the main one", Owner: adminapi.CredentialOwnerTenant,
 		State: adminapi.CredentialStateActive, IsDefault: true, Fingerprint: "0123456789abcdef0123456789abcdef", Hint: "wxyz",
 		StateChangedAt: t0, StateChangedBy: adminapi.CredentialActorTenant, CreatedAt: t0}
 )
@@ -375,16 +373,11 @@ func TestCommands(t *testing.T) {
 	t.Run("tenant commands", func(t *testing.T) {
 		r := newRig(t)
 		r.f.out["getTenant"] = &tenant
-		r.f.out["updateTenant"] = &tenant
 		r.f.out["suspendTenant"] = &tenant
 		r.f.out["reactivateTenant"] = &tenant
-		mustRun(t, r, "tenant", "get", tid)
+		out, _ := mustRun(t, r, "tenant", "get", tid)
 		if got := r.f.only(t, "getTenant"); !reflect.DeepEqual(got, adminapi.GetTenantInput{Tenant: tid}) {
 			t.Errorf("get: %+v", got)
-		}
-		out, _ := mustRun(t, r, "tenant", "update", "--name", "acme2", "--display-name", "Acme Two", tid)
-		if got := r.f.only(t, "updateTenant"); !reflect.DeepEqual(got, adminapi.UpdateTenantInput{Tenant: tid, Body: adminapi.TenantUpdate{Name: adminapi.Some("acme2"), DisplayName: adminapi.Some("Acme Two")}}) {
-			t.Errorf("update: %+v", got)
 		}
 		for _, want := range []string{"id: " + tid, "name: acme", "display_name: Acme Inc", "state: active"} {
 			if !lineWith(out, want) {
@@ -475,13 +468,13 @@ func TestCommands(t *testing.T) {
 
 		r = newRig(t)
 		secret := testutil.NewKey(t)
-		r.f.out["createTenant"] = &adminapi.TenantCreated{
-			Tenant: tenant, AdminServiceAccount: acct,
+		r.f.out["createOrganizationTenant"] = &adminapi.OrganizationTenantCreated{
+			Tenant: orgTenant, AdminServiceAccount: acct,
 			AdminKey: &adminapi.VirtualKeyCreated{Key: vkey, Secret: secret},
 		}
-		out, _ = mustRun(t, r, "tenant", "create", "--display-name", "Acme Inc", "--admin-name", "root", "--admin-key-expires-at", t1.Format(time.RFC3339), "acme")
-		want := adminapi.CreateTenantInput{Body: adminapi.TenantCreate{Name: "acme", DisplayName: "Acme Inc", AdminServiceAccountName: "root", AdminKeyExpiresAt: &t1}}
-		if got := r.f.only(t, "createTenant"); !reflect.DeepEqual(got, want) {
+		out, _ = mustRun(t, r, "tenant", "create", "--organization", "acme-org", "--display-name", "Acme Inc", "acme")
+		want := adminapi.CreateOrganizationTenantInput{Organization: "acme-org", Body: adminapi.OrganizationTenantCreate{Name: "acme", DisplayName: "Acme Inc"}}
+		if got := r.f.only(t, "createOrganizationTenant"); !reflect.DeepEqual(got, want) {
 			t.Errorf("create: %+v", got)
 		}
 		if strings.Count(out, secret) != 1 || !lineWith(out, "key:     "+secret) {
@@ -722,16 +715,16 @@ func TestCommands(t *testing.T) {
 
 	t.Run("a problem is printed on stderr and exits 1", func(t *testing.T) {
 		r := newRig(t)
-		r.f.fail["createTenant"] = &problemErr{adminapi.Problem{
+		r.f.fail["createOrganizationTenant"] = &problemErr{adminapi.Problem{
 			Type: "urn:pandokos:problem:conflict", Title: "Conflict", Status: 409, Code: adminapi.ProblemCodeConflict,
 			Detail: "The name is already in use.", RequestID: "req409abc",
 		}}
-		code, out, errs := r.run(t, "tenant", "create", "acme")
+		code, out, errs := r.run(t, "tenant", "create", "--organization", "acme-org", "acme")
 		if code != 1 || out != "" || errs != "error: conflict: The name is already in use. (request req409abc)\n" {
 			t.Errorf("exit %d, stdout %q, stderr %q", code, out, errs)
 		}
 		// Field errors follow, one line each.
-		code, _, errs = r.run(t, "tenant", "create", "Not A Name")
+		code, _, errs = r.run(t, "tenant", "create", "--organization", "acme-org", "Not A Name")
 		if code != 1 || !strings.HasPrefix(errs, "error: invalid_request: The request does not match the API description. (request req400)\n") || !strings.Contains(errs, "\n  name: must match ") {
 			t.Errorf("exit %d, stderr %q", code, errs)
 		}
@@ -901,9 +894,9 @@ func TestConnectionAndSecrets(t *testing.T) {
 			t.Errorf("exit %d, stdout %q, stderr %q, calls %d", code, out, errs, len(r.f.calls("createVirtualKey")))
 		}
 		// Nor does the tenant create command print the key when it has an out-file.
-		r.f.out["createTenant"] = &adminapi.TenantCreated{Tenant: tenant, AdminServiceAccount: acct, AdminKey: &adminapi.VirtualKeyCreated{Key: vkey, Secret: secret}}
+		r.f.out["createOrganizationTenant"] = &adminapi.OrganizationTenantCreated{Tenant: orgTenant, AdminServiceAccount: acct, AdminKey: &adminapi.VirtualKeyCreated{Key: vkey, Secret: secret}}
 		file2 := filepath.Join(t.TempDir(), "admin.key")
-		out, _ = mustRun(t, r, "tenant", "create", "--admin-key-out", file2, "acme")
+		out, _ = mustRun(t, r, "tenant", "create", "--organization", "acme-org", "--admin-key-out", file2, "acme")
 		if strings.Contains(out, secret) || !lineWith(out, "key written to "+file2) {
 			t.Errorf("stdout %q", out)
 		}

@@ -58,6 +58,25 @@ func reasonDrivers(t *testing.T, w *sw) map[string]func() reasonCall {
 				return b
 			}}
 		},
+		"suspendOrganization": func() reasonCall {
+			o := w.api.Organization(t, apitest.UniqueName("reason-osuspend"), 1)
+			return reasonCall{plat, "POST", "/v1/organizations/" + o.ID + "/suspend", plain}
+		},
+		"reactivateOrganization": func() reasonCall {
+			o := w.api.Organization(t, apitest.UniqueName("reason-oreactivate"), 1)
+			if r := plat.Do(t, "POST", "/v1/organizations/"+o.ID+"/suspend", map[string]any{"reason": "setup"}, nil); r.Status != 200 {
+				t.Fatalf("suspend: %d %s", r.Status, r.Body)
+			}
+			return reasonCall{plat, "POST", "/v1/organizations/" + o.ID + "/reactivate", plain}
+		},
+		"requestOrganizationDeletion": func() reasonCall {
+			o := w.api.Organization(t, apitest.UniqueName("reason-odelete"), 1)
+			return reasonCall{plat, "POST", "/v1/organizations/" + o.ID + "/deletion", func(reason any) map[string]any {
+				b := plain(reason)
+				b["confirm_name"] = o.Name
+				return b
+			}}
+		},
 		"cancelTenantDeletion": func() reasonCall {
 			x, _ := w.api.Tenant(t, apitest.UniqueName("reason-cancel"))
 			id, err := tenant.ParseID(x.ID)
@@ -117,8 +136,9 @@ func allAuditRows(w *sw, t *testing.T) []dbtest.AuditRow {
 func TestReasonRequired(t *testing.T) {
 	t.Parallel()
 	w := newSW(t)
-	nine := []string{"activateRole", "cancelTenantDeletion", "deactivateRole", "disableTenantCredential", "openSupportAction", "reactivateTenant",
-		"requestTenantDeletion", "resetMemberPassword", "resetUserPassword", "revokeTenantCredential", "suspendTenant"}
+	nine := []string{"activateRole", "cancelTenantDeletion", "deactivateRole", "disableTenantCredential", "openSupportAction", "reactivateOrganization",
+		"reactivateTenant", "requestOrganizationDeletion", "requestTenantDeletion", "resetMemberPassword", "resetUserPassword", "revokeTenantCredential",
+		"suspendOrganization", "suspendTenant"}
 	var got []string
 	for _, op := range adminapi.Operations {
 		if op.ReasonRequired {
@@ -127,7 +147,7 @@ func TestReasonRequired(t *testing.T) {
 	}
 	sort.Strings(got)
 	if !reflect.DeepEqual(got, nine) {
-		t.Fatalf("the operations with ReasonRequired are %v, want the eleven %v", got, nine)
+		t.Fatalf("the operations with ReasonRequired are %v, want %v", got, nine)
 	}
 	drivers := reasonDrivers(t, w)
 	for _, id := range nine {

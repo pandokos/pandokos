@@ -78,7 +78,7 @@ Errors are RFC 9457 problems (`application/problem+json`) with a fixed sentence 
 | `escalation_refused` | 403 | the operation would give, or take, a permission the caller does not hold ([roles guide](../operations/roles.md#4-the-rule-against-escalation)) |
 | `support_disabled` | 403 | `openSupportAction` while `support.enabled` is false |
 | `role_in_use` | 409 | `deleteRole` for a custom role that a member or a service account still holds |
-| `cell_pinned` | 409 | `createTenant` on a cell pinned to one tenant (`tenancy.pinned_tenant`) |
+| `cell_pinned` | 409 | `createOrganization` or `createOrganizationTenant` on a cell pinned to one tenant (`tenancy.pinned_tenant`) |
 | `organization_suspended` | 403 | a change in an organization that is not active (reads still work) |
 | `tenant_limit_reached` | 409 | the organization has its maximum number of tenants |
 | `suspended_by_platform` | 409 | the organization reactivates a tenant, or cancels a deletion, that the platform requested |
@@ -184,7 +184,7 @@ An optional integer query parameter is checked against its `minimum` only when i
 Seven operations ([deletion guide](../operations/tenant-deletion.md), [vault guide](../operations/vault.md),
 [ADR 0067](../adr/0067-tenant-deletion-stages-closed-tenants-and-kept-records.md),
 [ADR 0068](../adr/0068-key-encryption-key-versions-rotation-and-erasure-in-backups.md)); the document
-has 167 operations. The first six are under the tag `tenants`, `listKEKVersions` under the new tag
+has 167 operations (at that sprint). The first six are under the tag `tenants`, `listKEKVersions` under the new tag
 `vault`.
 
 | Operation | Method and path | Permission | Answer |
@@ -282,13 +282,37 @@ has 179 operations.
   `event_destination.update`, `event_destination.rotate_secret`, `event_destination.rewind`,
   `event_destination.replay` and `event_destination.delete`. The detail holds the name and the host of the URL
   (never its path or query), the types and `enabled`, the cursor or the count; never a secret.
-- **The external reference.** `Tenant`, `TenantCreate` and `TenantUpdate` gain `external_reference` (up to 255
+- **The external reference.** `Tenant`, `OrganizationTenantCreate` and `OrganizationTenantUpdate` gain `external_reference` (up to 255
   characters, no control character, empty by default, not unique); `TenantDeletion` carries it read-only. It is set
-  with `tenant:write` in platform scope only, is audited in `tenant.create` and `tenant.update` when given, and
+  with `organization_tenant:write`, by the administrator of the tenant's organization (since sprint 13.1 the
+  platform creates and changes no tenant), is audited in `tenant.create` and `tenant.update` when given, and
   every event of the tenant carries it as `tenantref`.
 - **Permissions.** `event_destination:read` (a support action may carry it), `event_destination:write`,
   `event_destination:delete`, `event:read` and `platform_event:read`; see [permissions](permissions.md). Events
   are the tenant's: no platform operation returns a tenant's event.
+
+## Organizations (sprint 13.1)
+
+Since sprint 13.1 the platform creates no tenant: it creates **organizations**, and the administrator of an
+organization creates its tenants. `createTenant` and `updateTenant` are gone (`tenant:write` with them). Part C4
+adds the operations of the platform on organizations and the first operation on the tenants of one.
+
+| Operation | Method and path | Permission | Answer |
+|---|---|---|---|
+| `listOrganizations`, `getOrganization` | `GET /v1/organizations`, `/v1/organizations/{organization}` | `platform_organization:read` | `Organization` (with the number of tenants that are not deleted) |
+| `createOrganization` | `POST /v1/organizations` | `organization:write` | `201` the organization and the key of its first administrator, once; takes `Idempotency-Key`; `409 cell_pinned` on a pinned cell |
+| `updateOrganization` | `PATCH /v1/organizations/{organization}` | `organization:write` | `200` |
+| `suspendOrganization`, `reactivateOrganization` | `POST …/suspend`, `…/reactivate` | `organization:suspend`, reason required | `200`; its tenants move with it |
+| `requestOrganizationDeletion` | `POST …/deletion` | `organization:delete`, reason and `confirm_name` required | `200`; `409 organization_has_tenants` while a tenant is not being deleted |
+| `createOrganizationAdministratorKey` | `POST …/administrator-keys` | `organization:write` | `201`, once; the role is `organization-admin` and no other; takes `Idempotency-Key` |
+| `listOrganizationKeyVersions`, `rotateOrganizationKey` | `GET`, `POST …/key-versions` | `kek:read`, `kek:rotate` | the versions of the organization's key-encryption key; `409 upgrade_pending` before `pandokos upgrade complete` |
+| `createOrganizationTenant` | `POST /v1/organizations/{organization}/tenants` | `organization_tenant:write` (an organization key) | `201` the tenant, its service account `admin` and that account's key, once; `409 tenant_limit_reached`; takes `Idempotency-Key` |
+| `updateOrganizationTenant` | `PATCH /v1/organizations/{organization}/tenants/{tenant}` | `organization_tenant:write` | `200` |
+
+The platform keeps `suspendTenant`, `reactivateTenant`, `requestTenantDeletion` and `cancelTenantDeletion`; each
+writes a row in the log of the tenant's organization too, and a platform suspension takes over the organization's
+own. `cancelTenantDeletion` is `409 organization_state` while the organization is being deleted. `Tenant` shows
+`organization_id`. The reads of an organization's own tenants, its keys and its audit log come with part C5.
 
 ## The accepted subset of OpenAPI 3.1
 
@@ -313,7 +337,9 @@ commands that return a generated password print it once on standard output, or w
 | Command | Operation |
 |---|---|
 | `whoami` | `getMe` |
-| `tenant list`, `create` (`--time-zone`), `get` (shows `active_currency`, `active_currency_in_force`, `active_currency_effective_from`), `update` (`--time-zone`), `suspend` and `reactivate` (`--reason` required) | `listTenants`, `createTenant`, `getTenant`, `updateTenant`, `suspendTenant`, `reactivateTenant` |
+| `tenant list`, `create` (`--organization` required, `--time-zone`, `--external-reference`), `get` (shows `active_currency`, `active_currency_in_force`, `active_currency_effective_from`), `suspend` and `reactivate` (`--reason` required) | `listTenants`, `createOrganizationTenant`, `getTenant`, `suspendTenant`, `reactivateTenant` |
+| `organization list`, `get`, `create`, `update`, `suspend`, `reactivate` (`--reason` required), `delete` (`--reason`, `--confirm-name`), `administrator-key` | `listOrganizations`, `getOrganization`, `createOrganization`, `updateOrganization`, `suspendOrganization`, `reactivateOrganization`, `requestOrganizationDeletion`, `createOrganizationAdministratorKey` |
+| `kek list`, `kek rotate` (`--organization` for the key of an organization) | `listKEKVersions`, `listOrganizationKeyVersions`, `rotateOrganizationKey` |
 | `service-account list`, `create`, `get`, `update`, `disable`, `enable` | `listServiceAccounts`, `createServiceAccount`, `getServiceAccount`, `updateServiceAccount`, `disableServiceAccount`, `enableServiceAccount` |
 | `key list`, `create`, `get`, `revoke` | `listVirtualKeys`, `createVirtualKey`, `getVirtualKey`, `revokeVirtualKey` |
 | `platform-key list`, `create` (`--role platform-admin\|platform-auditor`), `get`, `revoke` | `listPlatformKeys`, `createPlatformKey`, `getPlatformKey`, `revokePlatformKey` |
@@ -543,8 +569,8 @@ they are enforced is in the [limits guide](../operations/limits.md).
   present while a change is pending); `PUT` takes `{"time_zone": "Europe/Rome"}`, an empty string is the
   default, and a name the embedded zone database does not know or whose offsets are not whole minutes is
   400 on `time_zone`. A change takes effect at the start of the next month in the zone in force; setting
-  the value already set changes and audits nothing. `createTenant` and `updateTenant` take `time_zone`
-  too (`tenant:write`; on creation it is in force at once), and `Tenant` shows `time_zone`,
+  the value already set changes and audits nothing. `createOrganizationTenant` and `updateOrganizationTenant` take `time_zone`
+  too (`organization_tenant:write`; on creation it is in force at once), and `Tenant` shows `time_zone`,
   `time_zone_in_force` and `time_zone_effective_from`. A tenant's key on another tenant's route gets the
   404 of a tenant that does not exist. Audit: `tenant.time_zone_update` in the tenant's log (resource
   `tenant`, detail `from`, `to`, `in_force`, `effective_from`) and, for the platform's operations,
@@ -602,7 +628,7 @@ section 7 ([ADR 0053](../adr/0053-tenant-price-lists-and-active-currency.md)).
   copied into an audit record or a log line. The platform's log gets no row from these operations.
 - The `Tenant` resource shows the platform `active_currency`, `active_currency_in_force` and
   `active_currency_effective_from`: a setting of the tenant, not usage and not a price, which the platform
-  needs to know which of its ceilings apply. `createTenant` and `updateTenant` do not take it.
+  needs to know which of its ceilings apply. `createOrganizationTenant` and `updateOrganizationTenant` do not take it.
 - `listTenantModels` also shows, per model, `tenant_price` (the version of the tenant's active list in force,
   when it is a price) and `price_source` (`tenant`, `catalogue`, or empty when no price applies in the active
   currency). A model that a tenant has priced cannot be deleted (409 `invalid_state`, field `tenant_prices`).

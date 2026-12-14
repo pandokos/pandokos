@@ -231,7 +231,8 @@ default); `serve` runs the inference listener, the administration API and the wo
 ```sh
 export PANDOKOS_CLI_KEY_FILE=bootstrap.key
 ../../bin/pandokos whoami
-../../bin/pandokos tenant create acme --admin-key-out acme-admin.key
+../../bin/pandokos organization create acme-org --max-tenants 10 --administrator-key-out acme-org.key
+PANDOKOS_CLI_KEY_FILE=acme-org.key ../../bin/pandokos tenant create acme --organization acme-org --admin-key-out acme-admin.key
 export PANDOKOS_CLI_KEY_FILE=acme-admin.key
 printf %s "$OPENAI_API_KEY" | ../../bin/pandokos credential create --provider openai --secret-file /dev/stdin openai-main
 ../../bin/pandokos service-account create --role inference caller

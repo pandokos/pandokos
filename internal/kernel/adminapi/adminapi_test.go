@@ -220,16 +220,56 @@ func (f *fake) ListTenants(_ context.Context, in adminapi.ListTenantsInput) (*ad
 	f.rec("listTenants", in)
 	return &adminapi.TenantList{}, nil
 }
-func (f *fake) CreateTenant(_ context.Context, in adminapi.CreateTenantInput) (*adminapi.TenantCreated, error) {
-	f.rec("createTenant", in)
-	return &adminapi.TenantCreated{}, nil
+func (f *fake) CreateOrganizationTenant(_ context.Context, in adminapi.CreateOrganizationTenantInput) (*adminapi.OrganizationTenantCreated, error) {
+	f.rec("createOrganizationTenant", in)
+	return &adminapi.OrganizationTenantCreated{}, nil
+}
+func (f *fake) UpdateOrganizationTenant(_ context.Context, in adminapi.UpdateOrganizationTenantInput) (*adminapi.OrganizationTenant, error) {
+	f.rec("updateOrganizationTenant", in)
+	return &adminapi.OrganizationTenant{}, nil
+}
+func (f *fake) ListOrganizations(_ context.Context, in adminapi.ListOrganizationsInput) (*adminapi.OrganizationList, error) {
+	f.rec("listOrganizations", in)
+	return &adminapi.OrganizationList{}, nil
+}
+func (f *fake) CreateOrganization(_ context.Context, in adminapi.CreateOrganizationInput) (*adminapi.OrganizationCreated, error) {
+	f.rec("createOrganization", in)
+	return &adminapi.OrganizationCreated{}, nil
+}
+func (f *fake) GetOrganization(_ context.Context, in adminapi.GetOrganizationInput) (*adminapi.Organization, error) {
+	f.rec("getOrganization", in)
+	return &adminapi.Organization{}, nil
+}
+func (f *fake) UpdateOrganization(_ context.Context, in adminapi.UpdateOrganizationInput) (*adminapi.Organization, error) {
+	f.rec("updateOrganization", in)
+	return &adminapi.Organization{}, nil
+}
+func (f *fake) CreateOrganizationAdministratorKey(_ context.Context, in adminapi.CreateOrganizationAdministratorKeyInput) (*adminapi.OrganizationAPIKeyCreated, error) {
+	f.rec("createOrganizationAdministratorKey", in)
+	return &adminapi.OrganizationAPIKeyCreated{}, nil
+}
+func (f *fake) RequestOrganizationDeletion(_ context.Context, in adminapi.RequestOrganizationDeletionInput) (*adminapi.Organization, error) {
+	f.rec("requestOrganizationDeletion", in)
+	return &adminapi.Organization{}, nil
+}
+func (f *fake) ListOrganizationKeyVersions(_ context.Context, in adminapi.ListOrganizationKeyVersionsInput) (*adminapi.OrganizationKeyVersionList, error) {
+	f.rec("listOrganizationKeyVersions", in)
+	return &adminapi.OrganizationKeyVersionList{}, nil
+}
+func (f *fake) RotateOrganizationKey(_ context.Context, in adminapi.RotateOrganizationKeyInput) (*adminapi.OrganizationKeyVersion, error) {
+	f.rec("rotateOrganizationKey", in)
+	return &adminapi.OrganizationKeyVersion{}, nil
+}
+func (f *fake) ReactivateOrganization(_ context.Context, in adminapi.ReactivateOrganizationInput) (*adminapi.Organization, error) {
+	f.rec("reactivateOrganization", in)
+	return &adminapi.Organization{}, nil
+}
+func (f *fake) SuspendOrganization(_ context.Context, in adminapi.SuspendOrganizationInput) (*adminapi.Organization, error) {
+	f.rec("suspendOrganization", in)
+	return &adminapi.Organization{}, nil
 }
 func (f *fake) GetTenant(_ context.Context, in adminapi.GetTenantInput) (*adminapi.Tenant, error) {
 	f.rec("getTenant", in)
-	return &adminapi.Tenant{}, nil
-}
-func (f *fake) UpdateTenant(_ context.Context, in adminapi.UpdateTenantInput) (*adminapi.Tenant, error) {
-	f.rec("updateTenant", in)
 	return &adminapi.Tenant{}, nil
 }
 func (f *fake) SuspendTenant(_ context.Context, in adminapi.SuspendTenantInput) (*adminapi.Tenant, error) {
@@ -877,16 +917,16 @@ func TestRouterAndClient(t *testing.T) {
 			add("listTenants", in, func() error { _, err := c.ListTenants(ctx, in); return err })
 		}
 		{
-			in := adminapi.CreateTenantInput{Body: adminapi.TenantCreate{Name: "acme", DisplayName: "Acme", AdminServiceAccountName: "root", AdminKeyExpiresAt: &future}}
-			add("createTenant", in, func() error { _, err := c.CreateTenant(ctx, in); return err })
+			in := adminapi.UpdateOrganizationTenantInput{Organization: "acme-org", Tenant: "11111111-1111-4111-8111-111111111111", Body: adminapi.OrganizationTenantUpdate{DisplayName: adminapi.Some("Acme")}}
+			add("updateOrganizationTenant", in, func() error { _, err := c.UpdateOrganizationTenant(ctx, in); return err })
+		}
+		{
+			in := adminapi.CreateOrganizationTenantInput{Organization: "acme-org", Body: adminapi.OrganizationTenantCreate{Name: "acme", DisplayName: "Acme"}}
+			add("createOrganizationTenant", in, func() error { _, err := c.CreateOrganizationTenant(ctx, in); return err })
 		}
 		{
 			in := adminapi.GetTenantInput{Tenant: tid}
 			add("getTenant", in, func() error { _, err := c.GetTenant(ctx, in); return err })
-		}
-		{
-			in := adminapi.UpdateTenantInput{Tenant: tid, Body: adminapi.TenantUpdate{Name: adminapi.Some("acme2"), DisplayName: adminapi.Some("Acme 2")}}
-			add("updateTenant", in, func() error { _, err := c.UpdateTenant(ctx, in); return err })
 		}
 		{
 			in := adminapi.SuspendTenantInput{Tenant: tid, Body: adminapi.RequiredReason{Reason: "why"}}
@@ -1608,8 +1648,48 @@ func TestRouterAndClient(t *testing.T) {
 			in := adminapi.ExportPlatformEventsInput{After: 4, Limit: 50, Type: []adminapi.PlatformEventType{adminapi.PlatformEventTypeIoPandokosTenantDeletedV1}}
 			add("exportPlatformEvents", in, readAll("exportPlatformEvents", func() (*adminapi.StreamBody, error) { return c.ExportPlatformEvents(ctx, in) }))
 		}
-		if len(adminapi.Operations) != 179 {
-			t.Fatalf("%d operations, want 179 (the 167 before sprint 6.4 and its twelve)", len(adminapi.Operations))
+		{
+			in := adminapi.ListOrganizationsInput{Limit: 7, Cursor: "abc", Sort: adminapi.NamedSortMinusCreatedAt, State: adminapi.OrganizationStateActive, Name: "acme"}
+			add("listOrganizations", in, func() error { _, err := c.ListOrganizations(ctx, in); return err })
+		}
+		{
+			in := adminapi.CreateOrganizationInput{Body: adminapi.OrganizationCreate{Name: "acme-org", DisplayName: "Acme", MaxTenants: 3}}
+			add("createOrganization", in, func() error { _, err := c.CreateOrganization(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetOrganizationInput{Organization: "acme-org"}
+			add("getOrganization", in, func() error { _, err := c.GetOrganization(ctx, in); return err })
+		}
+		{
+			in := adminapi.UpdateOrganizationInput{Organization: "acme-org", Body: adminapi.OrganizationUpdate{MaxTenants: adminapi.Some(5)}}
+			add("updateOrganization", in, func() error { _, err := c.UpdateOrganization(ctx, in); return err })
+		}
+		{
+			in := adminapi.CreateOrganizationAdministratorKeyInput{Organization: "acme-org", Body: adminapi.OrganizationAdministrator{Description: "second"}}
+			add("createOrganizationAdministratorKey", in, func() error { _, err := c.CreateOrganizationAdministratorKey(ctx, in); return err })
+		}
+		{
+			in := adminapi.RequestOrganizationDeletionInput{Organization: "acme-org", Body: adminapi.OrganizationDeletionRequest{Reason: "why", ConfirmName: "acme-org"}}
+			add("requestOrganizationDeletion", in, func() error { _, err := c.RequestOrganizationDeletion(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListOrganizationKeyVersionsInput{Organization: "acme-org"}
+			add("listOrganizationKeyVersions", in, func() error { _, err := c.ListOrganizationKeyVersions(ctx, in); return err })
+		}
+		{
+			in := adminapi.RotateOrganizationKeyInput{Organization: "acme-org"}
+			add("rotateOrganizationKey", in, func() error { _, err := c.RotateOrganizationKey(ctx, in); return err })
+		}
+		{
+			in := adminapi.ReactivateOrganizationInput{Organization: "acme-org", Body: adminapi.RequiredReason{Reason: "why"}}
+			add("reactivateOrganization", in, func() error { _, err := c.ReactivateOrganization(ctx, in); return err })
+		}
+		{
+			in := adminapi.SuspendOrganizationInput{Organization: "acme-org", Body: adminapi.RequiredReason{Reason: "why"}}
+			add("suspendOrganization", in, func() error { _, err := c.SuspendOrganization(ctx, in); return err })
+		}
+		if len(adminapi.Operations) != 189 {
+			t.Fatalf("%d operations, want 189 (the 179 of sprint 12 less createTenant and updateTenant, plus the twelve of the organizations)", len(adminapi.Operations))
 		}
 		for _, op := range adminapi.Operations {
 			tc, ok := calls[op.ID]
@@ -1673,7 +1753,7 @@ func TestRouterAndClient(t *testing.T) {
 			{"not JSON", `{"name":` + canary, "body"},
 		}
 		for _, c := range cases {
-			status, pb, text := r.raw(t, "POST", "/v1/tenants", "application/json", c.body)
+			status, pb, text := r.raw(t, "POST", "/v1/organizations/acme/tenants", "application/json", c.body)
 			if status != 400 || pb.Code != "invalid_request" {
 				t.Errorf("%s: status %d, code %q: %s", c.name, status, pb.Code, text)
 				continue
@@ -1689,7 +1769,7 @@ func TestRouterAndClient(t *testing.T) {
 				t.Errorf("%s: the response quotes the value: %s", c.name, text)
 			}
 		}
-		if got := r.f.last("createTenant"); got != nil {
+		if got := r.f.last("createOrganizationTenant"); got != nil {
 			t.Errorf("the server was called with %+v", got)
 		}
 	})
@@ -1750,17 +1830,17 @@ func TestRouterAndClient(t *testing.T) {
 
 	t.Run("media type and size", func(t *testing.T) {
 		r := newRig(t, 64)
-		if status, pb, text := r.raw(t, "POST", "/v1/tenants", "text/plain", `{"name":"acme"}`); status != 415 || pb.Code != "unsupported_media_type" {
+		if status, pb, text := r.raw(t, "POST", "/v1/organizations/acme/tenants", "text/plain", `{"name":"acme"}`); status != 415 || pb.Code != "unsupported_media_type" {
 			t.Errorf("text/plain: %d %s", status, text)
 		}
-		if status, pb, text := r.raw(t, "POST", "/v1/tenants", "", `{"name":"acme"}`); status != 415 || pb.Code != "unsupported_media_type" {
+		if status, pb, text := r.raw(t, "POST", "/v1/organizations/acme/tenants", "", `{"name":"acme"}`); status != 415 || pb.Code != "unsupported_media_type" {
 			t.Errorf("no content type: %d %s", status, text)
 		}
 		big := `{"name":"acme","display_name":"` + strings.Repeat("x", 100) + `"}`
-		if status, pb, text := r.raw(t, "POST", "/v1/tenants", "application/json", big); status != 413 || pb.Code != "request_too_large" {
+		if status, pb, text := r.raw(t, "POST", "/v1/organizations/acme/tenants", "application/json", big); status != 413 || pb.Code != "request_too_large" {
 			t.Errorf("over the limit: %d %s", status, text)
 		}
-		if status, _, text := r.raw(t, "POST", "/v1/tenants", "application/json; charset=utf-8", `{"name":"acme"}`); status != 201 {
+		if status, _, text := r.raw(t, "POST", "/v1/organizations/acme/tenants", "application/json; charset=utf-8", `{"name":"acme"}`); status != 201 {
 			t.Errorf("a charset parameter must be accepted: %d %s", status, text)
 		}
 	})
@@ -1800,7 +1880,7 @@ func TestRouterAndClient(t *testing.T) {
 		if got := r.f.last("disableServiceAccount"); !reflect.DeepEqual(got, adminapi.DisableServiceAccountInput{Tenant: tid, ServiceAccount: sid}) {
 			t.Errorf("got %+v", got)
 		}
-		if status, _, text := r.raw(t, "POST", "/v1/tenants", "", ""); status != 400 {
+		if status, _, text := r.raw(t, "POST", "/v1/organizations/acme/tenants", "", ""); status != 400 {
 			t.Errorf("a required body may not be empty: %d %s", status, text)
 		}
 	})
@@ -1873,17 +1953,17 @@ func TestRouterAndClient(t *testing.T) {
 			MaxBodyBytes: 1 << 20,
 		})
 		body := &countingReader{r: strings.NewReader(`{"name":"acme"}`)}
-		req := httptest.NewRequest("POST", "/v1/tenants", body)
+		req := httptest.NewRequest("POST", "/v1/organizations/acme/tenants", body)
 		req.Header.Set("Content-Type", "application/json")
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
 		if rec.Code != http.StatusForbidden || body.reads != 0 {
 			t.Errorf("status %d, body read %d times", rec.Code, body.reads)
 		}
-		if seen == nil || seen.ID != "createTenant" || len(params) != 0 {
+		if seen == nil || seen.ID != "createOrganizationTenant" || len(params) != 1 {
 			t.Errorf("Before saw %v %v", seen, params)
 		}
-		if got := f.last("createTenant"); got != nil {
+		if got := f.last("createOrganizationTenant"); got != nil {
 			t.Error("the server was called")
 		}
 		// A bad query does not preempt authentication either.

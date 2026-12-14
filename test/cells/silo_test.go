@@ -122,7 +122,7 @@ func TestSiloRejectsAnotherTenantsCredential(t *testing.T) {
 }
 
 // TestSameContractInEveryTier is T-1294: the script of T-1243 runs through the edge against the pool and
-// against the silo and the two transcripts are equal, but for createTenant, which the pool does (201) and
+// against the silo and the two transcripts are equal, but for createOrganization, which the pool does (201) and
 // the pinned silo refuses (409 cell_pinned).
 func TestSameContractInEveryTier(t *testing.T) {
 	p := NewPair(t)
@@ -150,7 +150,7 @@ func TestSameContractInEveryTier(t *testing.T) {
 			}
 			out = append(out, p.Run(host, s, keys)...)
 		}
-		out = append(out, p.Run(host, topology.Script{{Method: "POST", Path: "/v1/tenants", Key: "platform", Body: map[string]any{"name": "another"}}}, keys)...)
+		out = append(out, p.Run(host, topology.Script{{Method: "POST", Path: "/v1/organizations", Key: "platform", Body: map[string]any{"name": "another", "max_tenants": 1}}}, keys)...)
 		testutil.Eventually(t, 90*time.Second, "an event reaches the destination", func() bool { return received() > 0 })
 		return out
 	}
@@ -168,10 +168,10 @@ func TestSameContractInEveryTier(t *testing.T) {
 		}
 	}
 	if pool[last].Status != http.StatusCreated {
-		t.Errorf("createTenant at the pool: %d, want 201", pool[last].Status)
+		t.Errorf("createOrganization at the pool: %d, want 201", pool[last].Status)
 	}
 	if silo[last].Status != http.StatusConflict || silo[last].Code != "cell_pinned" {
-		t.Errorf("createTenant at the silo: %d %q, want 409 cell_pinned", silo[last].Status, silo[last].Code)
+		t.Errorf("createOrganization at the silo: %d %q, want 409 cell_pinned", silo[last].Status, silo[last].Code)
 	}
 }
 
@@ -243,6 +243,7 @@ func waitLedger() { time.Sleep(500 * time.Millisecond) }
 func TestMovePoolToSilo(t *testing.T) {
 	p := NewPair(t)
 	tn := p.Pool.AddTenant("mover")
+	p.Pool.DB.Unlink(t, tn.UUID) // a tenant of an organization leaves through part C7 of sprint 13.1; this one is in the form of v0.4
 	_, received := seedHistory(t, p.Pool, tn)
 	if code, _ := chat(t, p, PoolHost, tn.Key); code != http.StatusOK {
 		t.Fatalf("before the move: status %d", code)
@@ -292,6 +293,7 @@ func TestMovePoolToSilo(t *testing.T) {
 func TestMoveBackToPool(t *testing.T) {
 	p := NewPair(t)
 	tn := p.Pool.AddTenant("mover")
+	p.Pool.DB.Unlink(t, tn.UUID) // a tenant of an organization leaves through part C7 of sprint 13.1; this one is in the form of v0.4
 	seedHistory(t, p.Pool, tn)
 	moveOut(t, p, tn, p.Pool, p.Silo, PoolHost, WithRelease(tn.Name))
 	p.StartSilo(tn.UUID, jobEnv...)
@@ -305,6 +307,7 @@ func TestMoveBackToPool(t *testing.T) {
 	inSilo := p.Silo.DB.Count(t, `SELECT count(*)::int FROM pandokos.usage_record WHERE tenant_id = $1::uuid`, tn.ID)
 	siloReport := report(t, p, PoolHost, tn)
 
+	p.Silo.DB.Unlink(t, tn.UUID) // the import adopted the tenant into an organization of the silo (D-3); it leaves through part C7
 	moveOut(t, p, tn, p.Silo, p.Pool, PoolHost, WithRelease(tn.Name))
 	resume(p.Pool, tn)
 	p.SetRoute(PoolHost, p.Pool)
@@ -328,6 +331,7 @@ func TestMoveBackToPool(t *testing.T) {
 func TestMoveCanary(t *testing.T) {
 	p := NewPair(t)
 	tn := p.Pool.AddTenant("mover")
+	p.Pool.DB.Unlink(t, tn.UUID) // a tenant of an organization leaves through part C7 of sprint 13.1; this one is in the form of v0.4
 	seedHistory(t, p.Pool, tn)
 	if code, _ := chat(t, p, PoolHost, tn.Key); code != http.StatusOK {
 		t.Fatalf("before the move: status %d", code)

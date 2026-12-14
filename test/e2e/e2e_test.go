@@ -17,6 +17,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -544,7 +546,7 @@ var reID = regexp.MustCompile(`(?m)^id: ([0-9a-f-]{36})$`)
 func (p *proc) newTenant(t *testing.T, platformFile, name string) (id, adminFile string) {
 	t.Helper()
 	adminFile = filepath.Join(t.TempDir(), name+".key")
-	out := p.mustCLI(t, platformFile, "tenant", "create", "--admin-key-out", adminFile, name)
+	out := p.createTenant(t, platformFile, name, "--admin-key-out", adminFile)
 	m := reID.FindStringSubmatch(out)
 	if m == nil {
 		t.Fatalf("no tenant ID in the output of tenant create:\n%s", out)
@@ -1353,7 +1355,7 @@ func TestExitScenario(t *testing.T) {
 	// Every step is in the audit logs, in order. The rows of unlimited traffic (one per tenant and day, written
 	// in the background) are not steps of this scenario.
 	got := auditActions(t, p.db, "SELECT action FROM pandokos.platform_audit_event WHERE action <> 'limit.unlimited_traffic' ORDER BY occurred_at, action")
-	want := "kek.activate,platform_key.bootstrap,platform_key.create,tenant.create,endpoint.update," + strings.Repeat("model.create,", len(fakeModels)) + "tenant.create"
+	want := "kek.activate,platform_key.bootstrap,platform_key.create,organization.create,organization_key.create,endpoint.update," + strings.Repeat("model.create,", len(fakeModels)) + "organization.create,organization_key.create"
 	if strings.Join(got, ",") != want {
 		t.Errorf("platform log: %v, want %s", got, want)
 	}
@@ -1464,7 +1466,9 @@ func TestKeyCanaries(t *testing.T) {
 	type tn struct{ id, adminFile, key string }
 	var ts []tn
 	for _, name := range []string{"one", "two"} {
-		_, out := run(boot, "tenant", "create", name)
+		orgFile := filepath.Join(t.TempDir(), name+"-org.key")
+		run(boot, "organization", "create", "--max-tenants", "10", "--administrator-key-out", orgFile, name+"-org")
+		_, out := run(orgFile, "tenant", "create", "--organization", name+"-org", name)
 		id := reID.FindStringSubmatch(out)[1]
 		adminKey := reKeyLine.FindStringSubmatch(out)[1]
 		af := filepath.Join(t.TempDir(), name+".key")
@@ -1540,4 +1544,51 @@ func TestKeyCanaries(t *testing.T) {
 			testutil.AssertNoCanary(t, o.where, o.text)
 		}
 	}
+}
+
+// createTenant creates a tenant the way the product does since sprint 13.1: the platform creates an organization
+// that holds just this tenant, and the key of the organization's administrator creates the tenant. flags go to
+// tenant create, before the name; the output is that of tenant create.
+func (p *proc) createTenant(t *testing.T, platformFile, name string, flags ...string) string {
+	t.Helper()
+	code, out, errs := p.createTenantCLI(t, platformFile, name, flags...)
+	if code != 0 {
+		t.Fatalf("tenant create %s: exit %d\nstdout: %s\nstderr: %s", name, code, out, errs)
+	}
+	return out
+}
+
+// createTenantCLI is createTenant that returns the exit code and the outputs of the first command that fails, or
+// of tenant create.
+func (p *proc) createTenantCLI(t *testing.T, platformFile, name string, flags ...string) (int, string, string) {
+	t.Helper()
+	org := fmt.Sprintf("%s-org-%d", name, orgSeq.Add(1))
+	orgKey := filepath.Join(t.TempDir(), name+"-org.key")
+	if code, out, errs := p.cli(t, platformFile, "organization", "create", "--max-tenants", "100", "--administrator-key-out", orgKey, org); code != 0 {
+		return code, out, errs
+	}
+	args := append([]string{"tenant", "create", "--organization", org}, flags...)
+	code, out, errs := p.cli(t, orgKey, append(args, name)...)
+	if m := reID.FindStringSubmatch(out); code == 0 && m != nil {
+		orgOfTenant.Store(m[1], [2]string{org, orgKey})
+	}
+	return code, out, errs
+}
+
+// orgSeq numbers the organizations that createTenant makes; orgOfTenant maps a tenant to the name and the
+// administrator's key file of its organization.
+var (
+	orgSeq      atomic.Int64
+	orgOfTenant sync.Map
+)
+
+// updateTenant runs tenant update on a tenant that createTenant made, with the key of its organization.
+func (p *proc) updateTenant(t *testing.T, id string, flags ...string) string {
+	t.Helper()
+	v, ok := orgOfTenant.Load(id)
+	if !ok {
+		t.Fatalf("tenant %s was not made by createTenant", id)
+	}
+	org := v.([2]string)
+	return p.mustCLI(t, org[1], append(append([]string{"tenant", "update", "--organization", org[0]}, flags...), id)...)
 }

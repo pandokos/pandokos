@@ -40,7 +40,7 @@ func TestRolesExit(t *testing.T) {
 	password := initAdmin(t, env, "roles.admin")
 	p := startBinary(t, opts{level: "info", db: d, noMigrate: true})
 	root := p.signedIn(t, "roles.admin", password)
-	created := get[adminapi.TenantCreated](t, root.Do(t, "POST", "/v1/tenants", map[string]any{"name": "acme"}, nil), 201)
+	created := p.tenantFor(t, root, "acme")
 	if created.AdminKey == nil || !reflect.DeepEqual(created.AdminServiceAccount.Roles, []string{"owner"}) {
 		t.Fatalf("the first service account of the tenant: %+v", created.AdminServiceAccount)
 	}
@@ -108,7 +108,7 @@ func TestRolesExit(t *testing.T) {
 		t.Errorf("a tenant administrator defines a role with support_action:end: %d %s", r.Status, r.Body)
 	}
 	// The built-in roles and the catalogue are public to a caller of the tenant.
-	if roles := get[adminapi.BuiltinRoleList](t, viewer.Do(t, "GET", "/v1/roles", nil, nil), 200); len(roles.Items) != 10 {
+	if roles := get[adminapi.BuiltinRoleList](t, viewer.Do(t, "GET", "/v1/roles", nil, nil), 200); len(roles.Items) != 13 {
 		t.Errorf("%d built-in roles", len(roles.Items))
 	}
 	if code := p.stop(t); code != 0 {
@@ -139,7 +139,7 @@ func TestSupportExit(t *testing.T) {
 		password := initAdmin(t, env, "support.admin")
 		p := startBinary(t, opts{level: "info", db: d, noMigrate: true})
 		admin := p.signedIn(t, "support.admin", password)
-		created := get[adminapi.TenantCreated](t, admin.Do(t, "POST", "/v1/tenants", map[string]any{"name": "recover-me"}, nil), 201)
+		created := p.tenantFor(t, admin, "recover-me")
 		tid := created.Tenant.ID
 		base := "/v1/tenants/" + tid
 		keyed := get[adminapi.PlatformKeyCreated](t, admin.Do(t, "POST", "/v1/platform-keys", map[string]any{"description": "ops"}, nil), 201)

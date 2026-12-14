@@ -212,16 +212,11 @@ func (Sealed) MarshalText() ([]byte, error) { return []byte(secret.Redacted), ni
 // createDataKey is CreateDataKey inside a savepoint: a refused insert leaves the transaction usable, so that the
 // caller can read the keys again and write once more.
 func createDataKey(ctx context.Context, tx store.Tx, p queries.CreateDataKeyParams) (int64, error) {
-	if _, err := tx.Exec(ctx, "SAVEPOINT data_key"); err != nil {
-		return 0, err
-	}
-	n, err := queries.New(tx).CreateDataKey(ctx, p)
-	if err != nil {
-		if _, rerr := tx.Exec(ctx, "ROLLBACK TO SAVEPOINT data_key"); rerr != nil {
-			return 0, rerr
-		}
-		return 0, err
-	}
-	_, err = tx.Exec(ctx, "RELEASE SAVEPOINT data_key")
+	var n int64
+	err := store.InSavepoint(ctx, tx, func() error {
+		var err error
+		n, err = queries.New(tx).CreateDataKey(ctx, p)
+		return err
+	})
 	return n, err
 }

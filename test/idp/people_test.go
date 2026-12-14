@@ -142,6 +142,15 @@ func (p *peopleProc) cli(t *testing.T, args ...string) string {
 	return run(t, []string{"PANDOKOS_CLI_SERVER=" + p.origin, "PANDOKOS_CLI_KEY_FILE=" + p.boot}, args...)
 }
 
+// createTenant creates a tenant the way the product does since sprint 13.1: the key of the administrator of a new
+// organization creates it. It returns the output of tenant create.
+func (p *peopleProc) createTenant(t *testing.T, name string) string {
+	t.Helper()
+	orgKey := filepath.Join(t.TempDir(), name+"-organization.key")
+	p.cli(t, "organization", "create", "--max-tenants", "10", "--administrator-key-out", orgKey, name+"-org")
+	return run(t, []string{"PANDOKOS_CLI_SERVER=" + p.origin, "PANDOKOS_CLI_KEY_FILE=" + orgKey}, "tenant", "create", "--organization", name+"-org", name)
+}
+
 // signIn runs a whole sign-in through Keycloak's form and returns the last hop.
 func (p *peopleProc) signIn(t *testing.T, b *apitest.Browser, who kcPerson) apitest.Hop {
 	t.Helper()
@@ -203,7 +212,7 @@ func TestKeycloakSignIn(t *testing.T) {
 // administers that tenant; removed from the group, the next sign-in removes the membership.
 func TestKeycloakGroups(t *testing.T) {
 	p := startPeople(t, nil)
-	tenantOut := p.cli(t, "tenant", "create", "tenant-a")
+	tenantOut := p.createTenant(t, "tenant-a")
 	tenantID := regexp.MustCompile(`(?m)^id: ([0-9a-f-]{36})$`).FindStringSubmatch(tenantOut)[1]
 	who := person(t, "bob")
 	kc := newKeycloakAdmin(t)
@@ -342,11 +351,17 @@ func TestKeycloakUserFlows(t *testing.T) {
 		t.Errorf("getMe %+v", m)
 	}
 	// It creates a tenant and, with the key of the tenant's first administrator, a member.
-	r := b.Do(t, "POST", "/v1/tenants", map[string]any{"name": "flows"}, nil)
+	r := b.Do(t, "POST", "/v1/organizations", map[string]any{"name": "flows-org", "max_tenants": 1}, nil)
 	if r.Status != 201 {
-		t.Fatalf("createTenant: %d %s", r.Status, r.Body)
+		t.Fatalf("createOrganization: %d %s", r.Status, r.Body)
 	}
-	var created adminapi.TenantCreated
+	var org adminapi.OrganizationCreated
+	r.JSON(t, &org)
+	r = apitest.NewBrowserAt(p.origin, nil).Do(t, "POST", "/v1/organizations/"+org.Organization.ID+"/tenants", map[string]any{"name": "flows"}, http.Header{"Authorization": {"Bearer " + org.AdministratorKey.Key}})
+	if r.Status != 201 {
+		t.Fatalf("createOrganizationTenant: %d %s", r.Status, r.Body)
+	}
+	var created adminapi.OrganizationTenantCreated
 	r.JSON(t, &created)
 	member := apitest.NewBrowserAt(p.origin, nil).Do(t, "POST", "/v1/tenants/"+created.Tenant.ID+"/members",
 		map[string]any{"account": "new", "username": "flows.member", "roles": []string{"tenant-admin"}}, http.Header{"Authorization": {"Bearer " + created.AdminKey.Secret}})

@@ -1032,20 +1032,12 @@ func TestPlanExternalReference(t *testing.T) {
 		if got := actions(p); len(got) != 2 || !has(got, "update tenant acme") || !has(got, "update tenant globex") {
 			t.Fatalf("the plan: %v, want an update of acme and of globex", got)
 		}
-		if _, err := p.Apply(ctx(t), f.client()); err != nil {
-			t.Fatal(err)
+		// The platform changes no tenant since sprint 13.1: applying the update reports it and writes nothing.
+		if _, err := p.Apply(ctx(t), f.client()); err == nil || !strings.Contains(err.Error(), "organization") {
+			t.Errorf("Apply: %v, want an error that names the organization", err)
 		}
-		w := f.writeCalls()
-		if len(w) != 2 {
-			t.Fatalf("writes: %v", writePaths(f))
-		}
-		for _, x := range w {
-			if x.Method != "PATCH" || !reflect.DeepEqual(bodyKeys(t, x), []string{"external_reference"}) {
-				t.Errorf("write %s %s %s: want a PATCH of external_reference alone", x.Method, x.Path, x.Body)
-			}
-		}
-		if w[0].Path != "/v1/tenants/"+tidAcme || !strings.Contains(w[0].Body, "crm-9999") {
-			t.Errorf("the first write is %s %s", w[0].Path, w[0].Body)
+		if w := f.writeCalls(); len(w) != 0 {
+			t.Errorf("writes: %v", writePaths(f))
 		}
 	})
 

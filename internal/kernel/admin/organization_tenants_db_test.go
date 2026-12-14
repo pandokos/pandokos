@@ -45,12 +45,12 @@ func TestOrganizationSuspendsTenant(t *testing.T) {
 	_, org := apitest.NewOrganization(t)
 	id, key := org.Tenant(t, "t")
 	hdr := orgReason
-	ok(t, org.Do(t, "POST", "/tenants/"+id+"/suspend", nil, hdr), http.StatusOK, nil)
+	ok(t, org.Do(t, "POST", "/tenants/"+id+"/suspend", hdr, nil), http.StatusOK, nil)
 	r := org.API.Do(t, "GET", "/v1/keys", key, nil, nil)
 	if r.Status != http.StatusForbidden || orgCode(t, r) != "tenant_suspended" {
 		t.Errorf("suspended tenant key: %d %s", r.Status, r.Body)
 	}
-	ok(t, org.Do(t, "POST", "/tenants/"+id+"/reactivate", nil, hdr), http.StatusOK, nil)
+	ok(t, org.Do(t, "POST", "/tenants/"+id+"/reactivate", hdr, nil), http.StatusOK, nil)
 }
 
 // T-1450 is also the refusal to reactivate a tenant the platform suspended (suspended_by_platform).
@@ -62,7 +62,7 @@ func TestOrganizationCannotReactivatePlatformSuspension(t *testing.T) {
 	if _, err := api.SuspendTenant(t, api.PlatformKey(), id); err != nil {
 		t.Fatal(err)
 	}
-	r := org.Do(t, "POST", "/tenants/"+id+"/reactivate", nil, hdr)
+	r := org.Do(t, "POST", "/tenants/"+id+"/reactivate", hdr, nil)
 	if r.Status != http.StatusConflict || orgCode(t, r) != "suspended_by_platform" {
 		t.Errorf("reactivate: %d %s", r.Status, r.Body)
 	}
@@ -74,8 +74,8 @@ func TestOrganizationDeletesTenant(t *testing.T) {
 	_, org := apitest.NewOrganization(t)
 	id, _ := org.Tenant(t, "t")
 	hdr := orgReason
-	ok(t, org.Do(t, "POST", "/tenants/"+id+"/deletion", nil, hdr), http.StatusOK, nil)
-	ok(t, org.Do(t, "DELETE", "/tenants/"+id+"/deletion", nil, hdr), http.StatusOK, nil)
+	ok(t, org.Do(t, "POST", "/tenants/"+id+"/deletion", hdr, nil), http.StatusOK, nil)
+	ok(t, org.Do(t, "DELETE", "/tenants/"+id+"/deletion", hdr, nil), http.StatusOK, nil)
 }
 
 // T-1448 is also the update of a tenant by the organization.
@@ -210,14 +210,58 @@ func TestOrganizationKeyPinnedToItsRoutes(t *testing.T) {
 	}
 }
 
-// T-1457 is the upgrade gate: before completion the rotation of the organization key is answered upgrade_pending.
+// T-1457 is the key versions: the list (kek:read) and the rotation (kek:rotate) with rows in both logs; before the
+// upgrade is complete the rotation is answered upgrade_pending.
+func TestOrganizationKeyVersions(t *testing.T) {
+	api := apitest.NewPeople(t, apitest.PeopleConfig{})
+	api.DB.CompleteUpgrade(t) // an organization holds a key once the upgrade is complete
+	org := api.Organization(t, apitest.UniqueName("org"), 10)
+	plat := api.PlatformCaller()
+	route := "/v1/organizations/" + org.ID + "/key-versions"
+	var list struct {
+		Items []struct {
+			Version, DataKeys int
+			State             string
+		} `json:"items"`
+	}
+	ok(t, plat.Do(t, "GET", route, nil, nil), http.StatusOK, &list)
+	if len(list.Items) != 1 || list.Items[0].Version != 1 || list.Items[0].State != "active" {
+		t.Fatalf("the versions of a new organization: %+v", list.Items)
+	}
+	ok(t, plat.Do(t, "POST", route, nil, nil), http.StatusOK, nil)
+	ok(t, plat.Do(t, "GET", route, nil, nil), http.StatusOK, &list)
+	if len(list.Items) != 2 || list.Items[0].State != "retiring" || list.Items[1].State != "active" || list.Items[1].Version != 2 {
+		t.Errorf("after the rotation: %+v", list.Items)
+	}
+	for _, r := range []*apitest.Response{api.Do(t, "GET", route, org.AdminKey, nil, nil), api.Do(t, "POST", route, org.AdminKey, nil, nil)} {
+		if r.Status != http.StatusForbidden {
+			t.Errorf("an organization key on the key versions: %d", r.Status)
+		}
+	}
+	var rows []string
+	for _, row := range api.DB.PlatformAuditRows(t) {
+		rows = append(rows, row.Action)
+	}
+	if !strings.Contains(strings.Join(rows, " "), "organization_kek.rotate") {
+		t.Errorf("no row of the rotation in the platform log: %v", rows)
+	}
+}
+
+// T-1457, the gate: before the upgrade is complete an organization holds no key, and rotating it is upgrade_pending.
 func TestOrganizationUpgradePending(t *testing.T) {
-	apitest.RequireC4(t)
 	api := apitest.New(t)
 	api.DB.SuperExecReplica(t, "the upgrade is pending", `DELETE FROM pandokos.upgrade_completed`)
-	r := api.PlatformCaller().Do(t, "POST", "/v1/organizations", map[string]any{"name": apitest.UniqueName("org"), "max_tenants": 1}, nil)
-	if r.Status != http.StatusConflict || orgCode(t, r) != "upgrade_pending" {
+	plat := api.PlatformCaller()
+	org := api.Organization(t, apitest.UniqueName("org"), 1)
+	if r := plat.Do(t, "POST", "/v1/organizations/"+org.ID+"/key-versions", nil, nil); r.Status != http.StatusConflict || orgCode(t, r) != "upgrade_pending" {
 		t.Errorf("upgrade pending: %d %s", r.Status, r.Body)
+	}
+	var list struct {
+		Items []any `json:"items"`
+	}
+	ok(t, plat.Do(t, "GET", "/v1/organizations/"+org.ID+"/key-versions", nil, nil), http.StatusOK, &list)
+	if len(list.Items) != 0 {
+		t.Errorf("versions before the upgrade is complete: %v", list.Items)
 	}
 }
 
@@ -228,8 +272,8 @@ func TestPlatformEmergencyControlsOnOrganizationTenant(t *testing.T) {
 	api, org := apitest.NewOrganization(t)
 	id, _ := org.Tenant(t, "t")
 	plat := api.PlatformCaller()
-	ok(t, plat.Do(t, "POST", "/v1/tenants/"+id+"/suspend", nil, orgReason), http.StatusOK, nil)
-	ok(t, plat.Do(t, "POST", "/v1/tenants/"+id+"/reactivate", nil, orgReason), http.StatusOK, nil)
+	ok(t, plat.Do(t, "POST", "/v1/tenants/"+id+"/suspend", orgReason, nil), http.StatusOK, nil)
+	ok(t, plat.Do(t, "POST", "/v1/tenants/"+id+"/reactivate", orgReason, nil), http.StatusOK, nil)
 }
 
 // T-1458 is the idempotency of createOrganizationTenant and createOrganizationKey: the same Idempotency-Key

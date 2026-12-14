@@ -79,8 +79,11 @@ func TestIdempotencyEveryCreate(t *testing.T) {
 			t.Errorf("%s answers 201 and does not declare the Idempotency-Key header", op.ID)
 		}
 		key := w.platform
-		if perm, _ := authz.Lookup(op.Permission); perm.Scope == authz.ScopeTenant {
+		switch perm, _ := authz.Lookup(op.Permission); perm.Scope {
+		case authz.ScopeTenant:
 			key = w.adminKey
+		case authz.ScopeOrganization:
+			key = w.org.AdminKey
 		}
 		call := apitest.CallFor(t, op, w.params())
 		hdr := http.Header{"Idempotency-Key": {"key-" + op.ID}}
@@ -237,7 +240,7 @@ func TestIdempotencyStoresNoSecret(t *testing.T) {
 	}
 	do("virtual", "POST", "/v1/tenants/"+w.tenant.ID+"/virtual-keys", w.adminKey, map[string]any{"service_account_id": w.sa.ID, "description": canary + "-vk"})
 	do("platform", "POST", "/v1/platform-keys", w.platform, map[string]any{"description": canary + "-pk"})
-	do("tenant", "POST", "/v1/tenants", w.platform, map[string]any{"name": apitest.UniqueName("canary"), "display_name": canary + "-tenant"})
+	do("tenant", "POST", "/v1/organizations/"+w.org.ID+"/tenants", w.org.AdminKey, map[string]any{"name": apitest.UniqueName("canary"), "display_name": canary + "-tenant"})
 	do("credential", "POST", "/v1/tenants/"+w.tenant.ID+"/credentials", w.adminKey, map[string]any{"provider": "openai", "label": apitest.UniqueName("canary"), "description": canary + "-cred", "secret": fixtures.CanaryCredential})
 	do("user", "POST", "/v1/users", w.platform, map[string]any{"sign_in": "local", "username": apitest.UniqueName("canary-user"), "display_name": canary + "-user"})
 	do("member", "POST", "/v1/tenants/"+w.tenant.ID+"/members", w.adminKey, map[string]any{"account": "new", "username": apitest.UniqueName("canary-member"), "display_name": canary + "-member", "roles": []string{"tenant-admin"}})

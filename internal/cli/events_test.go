@@ -279,22 +279,11 @@ func TestEventCommands(t *testing.T) {
 		}
 	})
 
-	t.Run("tenant create and update take --external-reference", func(t *testing.T) {
+	t.Run("tenant create takes --external-reference", func(t *testing.T) {
 		r := newRig(t)
-		mustRun(t, r, "tenant", "create", "--external-reference", "cust-42", "acme")
-		if got := r.f.only(t, "createTenant").(adminapi.CreateTenantInput); got.Body.Name != "acme" || got.Body.ExternalReference != "cust-42" {
+		mustRun(t, r, "tenant", "create", "--organization", "acme-org", "--external-reference", "cust-42", "acme")
+		if got := r.f.only(t, "createOrganizationTenant").(adminapi.CreateOrganizationTenantInput); got.Body.Name != "acme" || got.Body.ExternalReference != "cust-42" {
 			t.Errorf("create: %+v", got)
-		}
-		r = newRig(t)
-		mustRun(t, r, "tenant", "update", "--external-reference", "cust-43", tid)
-		var wire map[string]any
-		if err := json.Unmarshal([]byte(r.f.patchBody), &wire); err != nil || len(wire) != 1 || wire["external_reference"] != "cust-43" {
-			t.Errorf("the body %s: want the reference alone (%v)", r.f.patchBody, err)
-		}
-		r = newRig(t)
-		mustRun(t, r, "tenant", "update", "--external-reference", "", tid)
-		if err := json.Unmarshal([]byte(r.f.patchBody), &wire); err != nil || wire["external_reference"] != "" {
-			t.Errorf("clearing the reference: %s (%v)", r.f.patchBody, err)
 		}
 		r = newRig(t)
 		r.f.out["getTenant"] = &adminapi.Tenant{ID: tid, Name: "acme", State: adminapi.TenantStateActive, ExternalReference: "cust-42"}

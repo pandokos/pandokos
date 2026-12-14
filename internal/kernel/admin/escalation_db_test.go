@@ -500,6 +500,8 @@ func TestGrantSurfaceIsClosed(t *testing.T) {
 		},
 		// The platform operations: nobody is weaker than the one role that may use them (checked below).
 		"createUser": nil, "updateUser": nil, "createPlatformKey": nil, "resetUserPassword": nil,
+		// Sprint 13.1: the key of an organization's administrator has the role organization-admin and no other.
+		"createOrganization": nil, "createOrganizationAdministratorKey": nil,
 	}
 	classes := grantClassification()
 

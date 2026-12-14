@@ -63,7 +63,7 @@ func TestRoleMatrix(t *testing.T) {
 	other, _ := api.Tenant(t, "matrix-platform-probes") // the platform roles probe another tenant: a platform administrator suspends the one it probes
 	tenantParams, platformParams := probeParams(t, api, acme.ID), probeParams(t, api, other.ID)
 	roles := apitest.GoldenRoles(t)
-	if len(roles) != 10 {
+	if len(roles) != 13 {
 		t.Fatalf("%d roles in the golden file", len(roles))
 	}
 	self := []string{authz.IdentityRead, authz.SessionSelf}
@@ -111,6 +111,18 @@ func TestRoleMatrix(t *testing.T) {
 	for _, role := range roles {
 		role := role
 		t.Run(role.Name, func(t *testing.T) {
+			if role.Scope == "organization" {
+				// A key with an organization role other than the first administrator's is made by the organization
+				// itself (part C5 of sprint 13.1, which extends this test to the two other roles).
+				if role.Name != authz.RoleOrganizationAdmin {
+					t.Skip("13.1 part C5: createOrganizationKey makes the key of this role")
+				}
+				org := api.Organization(t, apitest.UniqueName("matrix-org"), 5)
+				p := probeParams(t, api, acme.ID)
+				p.Organization = org.ID
+				check(t, role, org.Admin, "key", p)
+				return
+			}
 			if role.Scope == "tenant" {
 				check(t, role, api.AsRole(t, acme.ID, role.Name), "key", tenantParams)
 				if role.Members {
@@ -150,6 +162,9 @@ func TestMeMatrix(t *testing.T) {
 					t.Errorf("an inference key calling getMe: %d %s, want 403 forbidden", r.Status, r.Body)
 				}
 				return
+			}
+			if role.Scope == "organization" {
+				return // no organization role holds identity:read: an organization key reads its organization (part C5), not /v1/me
 			}
 			if role.Scope == "tenant" {
 				me := decode[adminapi.Me](t, api.AsRole(t, acme.ID, role.Name).Do(t, "GET", "/v1/me", nil, nil), 200)

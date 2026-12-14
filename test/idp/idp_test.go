@@ -385,7 +385,9 @@ type tenant struct{ id, admin, sa string }
 func (g *gw) tenant(name string) tenant {
 	g.t.Helper()
 	admin := filepath.Join(g.t.TempDir(), name+".key")
-	id := g.id(g.cli(g.bootstrap(), "tenant", "create", "--admin-key-out", admin, name))
+	orgKey := filepath.Join(g.t.TempDir(), name+"-organization.key")
+	g.cli(g.bootstrap(), "organization", "create", "--max-tenants", "10", "--administrator-key-out", orgKey, name+"-org")
+	id := g.id(g.cli(orgKey, "tenant", "create", "--organization", name+"-org", "--admin-key-out", admin, name))
 	secret := testutil.WriteSecret(g.t, "provider-secret", fixtures.CanaryCredential)
 	g.cli(admin, "credential", "create", "--provider", "openai", "--secret-file", secret, "credential")
 	sa := g.id(g.cli(admin, "service-account", "create", "--tenant", id, "--role", "inference", "workload"))

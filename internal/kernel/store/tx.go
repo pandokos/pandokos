@@ -303,3 +303,19 @@ func InTenant(ctx context.Context, t Tx, id tenant.ID, fn func(ctx context.Conte
 func Interval(d time.Duration) pgtype.Interval {
 	return pgtype.Interval{Microseconds: d.Microseconds(), Valid: true}
 }
+
+// InSavepoint runs fn inside a savepoint of the transaction: when fn fails, the savepoint is rolled back, so that the
+// transaction stays usable and the caller can read again and write once more.
+func InSavepoint(ctx context.Context, tx Tx, fn func() error) error {
+	if _, err := tx.Exec(ctx, "SAVEPOINT in_savepoint"); err != nil {
+		return err
+	}
+	if err := fn(); err != nil {
+		if _, rerr := tx.Exec(ctx, "ROLLBACK TO SAVEPOINT in_savepoint"); rerr != nil {
+			return rerr
+		}
+		return err
+	}
+	_, err := tx.Exec(ctx, "RELEASE SAVEPOINT in_savepoint")
+	return err
+}

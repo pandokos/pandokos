@@ -68,6 +68,7 @@ func (c *cell) tenant(t *testing.T, name string) *topology.Tenant {
 	p := c.w.Start("admin")
 	c.w.Catalogue()
 	tn := c.w.AddTenant(name)
+	c.w.DB.Unlink(t, tn.UUID) // a tenant of an organization leaves through part C7 of sprint 13.1; this one is in the form of v0.4
 	c.w.CLI(tn.Admin, "event-destination", "create", "--tenant", tn.ID, "--url", "http://localhost:9/hook", "hook")
 	c.w.CLI(tn.Admin, "limit", "create", "--tenant", tn.ID, "--metric", "requests_per_day", "--limit", "100")
 	c.w.DB.PopulateTenant(t, tn.UUID, false)

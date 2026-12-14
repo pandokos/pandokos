@@ -203,7 +203,7 @@ func TestExportApplyIssuersRoundTrip(t *testing.T) {
 
 	// The first installation.
 	a := one.tenant(t, "roundtrip")
-	one.run(t, one.boot, "tenant", "update", "--external-reference", "crm-4711", a.id)
+	one.updateTenant(t, a.id, "--external-reference", "crm-4711")
 	tenantIssuer := one.registration(t, a, "corp", "pandokos-roundtrip")
 	platformIssuer := one.platformRegistration(t, "shared", "pandokos-roundtrip-shared", "org")
 	one.run(t, one.boot, "platform-issuer", "add-tenant", "--claim-value", "org-roundtrip", platformIssuer, a.id)
@@ -229,6 +229,9 @@ func TestExportApplyIssuersRoundTrip(t *testing.T) {
 
 	// The second installation: the tenant of the same name, then the documents.
 	b := two.tenant(t, "roundtrip")
+	// The platform changes no tenant since sprint 13.1 (part C6 moves the reference to the organization's document), so
+	// the organization of the second installation sets it, and the platform document finds it in place.
+	two.updateTenant(t, b.id, "--external-reference", "crm-4711")
 	secrets := filepath.Join(t.TempDir(), "secrets")
 	if err := os.Mkdir(secrets, 0o700); err != nil {
 		t.Fatal(err)

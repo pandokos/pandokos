@@ -323,7 +323,7 @@ added (never convert, never add). The usage record says which list the price cam
   change is pending; the answer to a change adds `inactive_limits`. The platform reads the active
   currency, `active_currency` and `active_currency_in_force`, on the `Tenant` resource, and nothing of the
   lists.
-- Only the tenant changes it: `createTenant` and `updateTenant` do not take it, and the database refuses
+- Only the tenant changes it: `createOrganizationTenant` and `updateOrganizationTenant` do not take it, and the database refuses
   a change from any other session.
 
 **How fast a version takes effect.** The gateway keeps a tenant's currency and versions with its model

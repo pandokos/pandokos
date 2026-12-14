@@ -7,6 +7,22 @@ package admin_test
 // operation is added here by the one who writes it, and the test fails until it is.
 func grantClassification() map[string]kind {
 	return map[string]kind{
+		// Sprint 13.1: the operations on organizations. The platform creates an organization and the key of an
+		// administrator of one; the role of that key is fixed (organization-admin), so no role is chosen and
+		// no weaker principal can reach them: organization:write is held by platform-admin alone (checked in
+		// TestGrantSurfaceIsClosed). The rest changes nobody's power.
+		"createOrganization":                 grantConfers,
+		"createOrganizationAdministratorKey": grantConfers,
+		"listOrganizations":                  grantNone,
+		"getOrganization":                    grantNone,
+		"updateOrganization":                 grantNone,
+		"suspendOrganization":                grantNone,
+		"reactivateOrganization":             grantNone,
+		"requestOrganizationDeletion":        grantNone,
+		"listOrganizationKeyVersions":        grantNone,
+		"rotateOrganizationKey":              grantNone,
+		"createOrganizationTenant":           grantNone,
+		"updateOrganizationTenant":           grantNone,
 		// Sprint 6.4: the twelve operations of events confer and remove no permission. A destination
 		// is a way out for the tenant's data, a permission of its own (event_destination:write)
 		// that the table of roles gives; nothing of the destinations gives another permission.
@@ -64,7 +80,6 @@ func grantClassification() map[string]kind {
 		"createRole":                 grantConfers,
 		"createServiceAccount":       grantConfers,
 		"createSubjectMapping":       grantConfers,
-		"createTenant":               grantNone,
 		"createTokenIssuer":          grantNone,
 		"createUser":                 grantConfers,
 		"createVirtualKey":           grantConfers,
@@ -189,7 +204,6 @@ func grantClassification() map[string]kind {
 		"updateProvider":             grantNone,
 		"updateRole":                 grantConfers,
 		"updateServiceAccount":       grantConfers,
-		"updateTenant":               grantNone,
 		"updateTokenIssuer":          grantConfers,
 		"updateUser":                 grantConfers,
 	}

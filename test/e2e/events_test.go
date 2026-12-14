@@ -396,7 +396,7 @@ func TestEventsAndDeletion(t *testing.T) {
 	boot := p.bootstrap(t)
 	a := newLifeTenant(t, p, boot, "events-doomed", "workload")
 	b := newLifeTenant(t, p, boot, "events-bystander", "workload-b")
-	p.mustCLI(t, boot, "tenant", "update", "--external-reference", "cust-9", a.id)
+	p.updateTenant(t, a.id, "--external-reference", "cust-9")
 	recv := newFaultReceiver(t, "/hook")
 	recv.setMode("refuse")
 	destID, secretText := newDestination(t, p, a.adminFile, a.id, "billing", recv.url("/hook"))
