@@ -433,12 +433,8 @@ func TestUpgradeFromPreviousImage(t *testing.T) {
 		return docker(t, append([]string{"exec", "-e", "PANDOKOS_CLI_SERVER=http://" + admin, "-e", "PANDOKOS_CLI_KEY_FILE=/run/secrets/" + keyFile, id, "/pandokos"}, args...)...)
 	}
 	reTenantKey := regexp.MustCompile(`(?m)^key: +(pdk_t[a-z2-7]{16}_[a-z2-7]{59})$`)
-	orgKey := regexp.MustCompile(`(?m)^key: +(pdk_o\S+)$`).FindStringSubmatch(cli("platform.key", "organization", "create", "--max-tenants", "10", "acme-org"))
-	if orgKey == nil {
-		t.Fatal("organization create printed no key")
-	}
-	write("org.key", orgKey[1], 0o644)
-	out = cli("org.key", "tenant", "create", "--organization", "acme-org", "acme")
+	// The previous release creates the tenant as the platform did; the upgrade gives it an organization of its own.
+	out = cli("platform.key", "tenant", "create", "acme")
 	tm, tid := reTenantKey.FindStringSubmatch(out), regexp.MustCompile(`(?m)^id: ([0-9a-f-]{36})$`).FindStringSubmatch(out)
 	if tm == nil || tid == nil {
 		t.Fatalf("tenant create output: %q", out)
