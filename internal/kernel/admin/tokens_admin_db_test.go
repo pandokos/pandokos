@@ -172,6 +172,36 @@ func TestTokensOnAdminListener(t *testing.T) {
 	}
 }
 
+// TestPlatformIssuerFailureAudit: the administration listener applies the rule of the inference listener: a token that
+// names a platform issuer writes a row of the platform's log only when its subject was verified and the tenant is not
+// the thing that failed; a stranger's forgery, or a token without or with an unlisted tenant claim, writes none.
+func TestPlatformIssuerFailureAudit(t *testing.T) {
+	t.Parallel()
+	w := newTokenWorld(t, true)
+	other := fakeidp.Start(t, fakeidp.Options{})
+	count := func() int {
+		n := 0
+		for _, row := range w.d.PlatformAuditRows(t) {
+			if row.Action == "auth.failure" && row.ResourceType == "token_issuer" && row.ResourceID == w.shared {
+				n++
+			}
+		}
+		return n
+	}
+	for name, tok := range map[string]string{
+		"an unverified token": other.Sign("ES256", w.idp.Standard("workload-p", audShared, time.Minute).With("org", "acme-org"), fakeidp.WithKID(w.idp.KeyID("ES256"))),
+		"no tenant claim":     w.sign("workload-p", audShared, nil),
+		"an unlisted tenant":  w.sign("workload-p", audShared, map[string]any{"org": "nobody"}),
+	} {
+		if r := w.get(t, tok, "/v1/me"); r.Status != 401 {
+			t.Fatalf("%s: %d %s", name, r.Status, r.Body)
+		}
+		if n := count(); n != 0 {
+			t.Fatalf("%s wrote %d rows in the platform's log", name, n)
+		}
+	}
+}
+
 // TestTokensOffOnAdminListener is the other half of T-823: with the switch off a token is a 401.
 func TestTokensOffOnAdminListener(t *testing.T) {
 	t.Parallel()

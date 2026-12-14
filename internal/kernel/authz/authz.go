@@ -552,3 +552,21 @@ var (
 	ErrUnauthenticated = errors.New("authz: unauthenticated")
 	ErrUnavailable     = errors.New("authz: cannot verify the credential now")
 )
+
+// FailureAuditable tells whether the refusal of a token goes to an audit log, on either listener: it names a
+// tenant, or an issuer of an organization or of the platform whose identity is not a tenant's. A platform issuer
+// is audited only for a verified subject and once the tenant is known or not needed: a platform issuer that is
+// still asked for the tenant (v0.4) is not audited before the tenant is known, whatever a stranger forges
+// (ADR 0055). A key names no issuer and is audited by its tenant only.
+func FailureAuditable(tenantID, issuerID, issuerScope, subject, reason string) bool {
+	if tenantID != "" {
+		return true
+	}
+	if issuerID == "" {
+		return false
+	}
+	if issuerScope == "platform" {
+		return subject != "" && reason != "tenant_not_listed" && reason != "tenant_claim_missing"
+	}
+	return true
+}

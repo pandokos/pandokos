@@ -460,22 +460,6 @@ func (h *Handler) pickErrorShape(r *http.Request, st *reqState) {
 // does not import authn and reads a failure's detail through an interface of its own.
 type failureDetail = struct{ Reason, KeyID, TenantID, IssuerID, IssuerScope, Subject string }
 
-// auditable tells whether a failure goes to an audit log: it names a tenant, or an issuer of an organization or of
-// the platform whose identity is not a tenant's. A platform issuer that is still asked for the tenant (v0.4) is
-// not audited before the tenant is known, whatever a stranger forges (ADR 0055).
-func auditable(d failureDetail) bool {
-	if d.TenantID != "" {
-		return true
-	}
-	if d.IssuerID == "" {
-		return false
-	}
-	if d.IssuerScope == "platform" {
-		return d.Subject != "" && d.Reason != "tenant_not_listed" && d.Reason != "tenant_claim_missing"
-	}
-	return true
-}
-
 // refusal is the failure of a request the gateway refuses before any authenticator is asked: it has the shape
 // of an authentication failure, with a reason and nothing else.
 type refusal struct{ reason string }
@@ -524,7 +508,7 @@ func (h *Handler) authenticate(r *http.Request, st *reqState) bool {
 		// only (ADR 0055): the tenant's, or, for a token whose identity is no tenant's, the organization's or the
 		// platform's.
 		attrs := []any{"listener", "inference", "request_id", st.id, "reason", detail.Reason}
-		if auditable(detail) && h.failures != nil {
+		if authz.FailureAuditable(detail.TenantID, detail.IssuerID, detail.IssuerScope, detail.Subject, detail.Reason) && h.failures != nil {
 			audited := h.failures.Record(r.Context(), AuthFailure{
 				RequestID: st.id, Reason: detail.Reason, KeyID: detail.KeyID, TenantID: detail.TenantID,
 				IssuerID: detail.IssuerID, IssuerScope: detail.IssuerScope, Subject: detail.Subject,

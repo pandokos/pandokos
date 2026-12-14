@@ -329,7 +329,14 @@ SELECT m.id AS mapping_id,
   JOIN pandokos.tenant t ON t.id = m.tenant_id
  WHERE m.issuer_id = sqlc.arg(issuer_id)::uuid
    AND m.subject = sqlc.arg(subject)::text
-   AND EXISTS (SELECT 1 FROM pandokos.organization_issuer_registration(m.issuer_id) i WHERE i.enabled::boolean);
+   AND EXISTS (SELECT 1 FROM pandokos.organization_issuer_registration(m.issuer_id) i WHERE i.enabled::boolean)
+   -- A row that mirrors a mapping of v0.4 holds while the mapping and an enabled issuer of v0.4 exist, so that
+   -- deleting or disabling them takes effect at once, not at the next pass of the conversion.
+   AND (NOT m.legacy
+        OR (EXISTS (SELECT 1 FROM pandokos.subject_mapping sm
+                     WHERE sm.id = m.id AND sm.tenant_id = m.tenant_id AND sm.trusted_issuer_id = m.issuer_id)
+            AND EXISTS (SELECT 1 FROM pandokos.trusted_issuer ti
+                         WHERE ti.id = m.issuer_id AND ti.tenant_id = m.tenant_id AND ti.enabled)));
 
 -- name: RecordOrganizationTokenFailure :one
 -- No scope.

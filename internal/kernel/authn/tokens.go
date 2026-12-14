@@ -75,6 +75,12 @@ func (a *Authenticator) token(ctx context.Context, presented string, peer []*x50
 	if p.CertificateBound, err = a.binding(reg, v, peer, p.TenantID); err != nil {
 		return authz.Principal{}, err
 	}
+	if reg.Scope == "platform" && reg.Legacy {
+		a.legacyTokens.Add(1) // M81: a token of the v0.4 path that was served
+		if a.onLegacy != nil {
+			a.onLegacy()
+		}
+	}
 	return p, nil
 }
 

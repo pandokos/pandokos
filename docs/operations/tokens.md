@@ -352,7 +352,7 @@ is not built.
 ## 10. Logs, audit and usage
 
 - A failure is logged as `authentication failed` (warn) with `listener`, `request_id`, `reason` and,
-  when known, `issuer_id`, `issuer_scope`, `tenant_id`, `audited`; `subject` only after check 11.
+  when known, `issuer_id`, `issuer_scope` (`organization`, `platform`), `tenant_id`, `audited`; `subject` only after check 11.
   Never the token, a segment of it, its header, a claim that was not verified, or the body of an
   issuer's document. Key retrieval logs name the issuer, not the registration ID.
 - A failure that names a tenant is written to that tenant's audit log as `auth.failure` with

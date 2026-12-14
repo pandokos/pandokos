@@ -34,7 +34,7 @@ func TestTokenBinding(t *testing.T) {
 				r := newTokenRig(t, d, 0)
 				w := newBoundWorld(t, r, d, platform)
 				ca, other := newAuthority(t), newAuthority(t)
-				scope, rowScope := "organization", "tenant"
+				scope, rowScope := "organization", "organization"
 				if platform {
 					scope, rowScope = "platform", "platform"
 				}

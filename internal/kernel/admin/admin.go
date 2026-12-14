@@ -568,6 +568,7 @@ var errNoAuditLog = errors.New("admin: failure names no audit log")
 func (s *server) recordFailure(ctx context.Context, st *reqState, f *authn.Failure) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 	defer cancel()
+	d := f.Detail()
 	resource := "credential"
 	switch {
 	case strings.HasPrefix(f.KeyID, "t"):
@@ -583,6 +584,10 @@ func (s *server) recordFailure(ctx context.Context, st *reqState, f *authn.Failu
 		Detail: map[string]any{"reason": f.Reason, "listener": "admin"},
 	}
 	if f.IssuerID != "" {
+		// The rule of the gateway: a token of a platform issuer is audited for a verified subject only.
+		if !authz.FailureAuditable(d.TenantID, d.IssuerID, d.IssuerScope, d.Subject, d.Reason) {
+			return errNoAuditLog
+		}
 		// A refused token names the registration; the subject only when its signature was verified.
 		e.ResourceType, e.ResourceID = "token_issuer", f.IssuerID
 		e.Detail["issuer_scope"] = f.IssuerScope

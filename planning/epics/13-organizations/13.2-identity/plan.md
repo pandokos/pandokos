@@ -676,6 +676,32 @@ $$;
 REVOKE ALL ON FUNCTION pandokos.identity_lookup(uuid, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION pandokos.identity_lookup(uuid, text) TO pandokos_gateway, pandokos_admin;
 
+-- record_token_auth_failure (0008, 0016) accepts the scope of an issuer of an organization: the identity is a tenant's
+-- and the row lands in the tenant's log, with the same issuer_scope as in the organization's.
+CREATE OR REPLACE FUNCTION pandokos.record_token_auth_failure(p_scope text, p_issuer_id uuid, p_reason text, p_subject text, p_request_id text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+    v_settings text[] := pandokos.definer_settings_off();
+BEGIN
+    IF p_scope IS NULL OR p_scope NOT IN ('tenant', 'platform', 'organization') OR p_issuer_id IS NULL
+       OR p_reason IS NULL OR p_reason !~ '^[a-z_]{1,40}$'
+       OR p_request_id IS NULL OR p_request_id !~ '^[0-9a-f]{32}$'
+       OR p_subject IS NULL OR pg_catalog.char_length(p_subject) > 255 OR p_subject ~ '[[:cntrl:]]' THEN
+        RAISE EXCEPTION 'invalid authentication failure record' USING ERRCODE = 'check_violation';
+    END IF;
+    INSERT INTO pandokos.audit_event (tenant_id, actor_type, action, resource_type, resource_id,
+                                      outcome, request_id, detail)
+    VALUES ((SELECT pandokos.current_tenant_id()), 'anonymous', 'auth.failure', 'token_issuer', p_issuer_id::text,
+            'failure', p_request_id,
+            pg_catalog.jsonb_strip_nulls(pg_catalog.jsonb_build_object(
+                'reason', p_reason, 'listener', 'inference', 'issuer_scope', p_scope,
+                'subject', NULLIF(p_subject, ''))));
+    PERFORM pandokos.definer_settings_restore(v_settings);
+END
+$$;
+
 -- A token that is refused when its identity is no tenant's is recorded in the log of the issuer's organization, or
 -- in the platform's for an issuer of the platform; when the identity is a tenant's, record_token_auth_failure
 -- records it in the tenant's. An unknown issuer, or one of a deleted organization, writes nothing.
@@ -702,7 +728,8 @@ BEGIN
     IF v_org IS NOT NULL THEN
         INSERT INTO pandokos.organization_audit_event (organization_id, actor_type, action, resource_type, resource_id,
                                                        outcome, request_id, detail)
-        VALUES (v_org, 'anonymous', 'auth.failure', 'token_issuer', p_issuer_id::text, 'failure', p_request_id, v_detail);
+        VALUES (v_org, 'anonymous', 'auth.failure', 'token_issuer', p_issuer_id::text, 'failure', p_request_id,
+                v_detail || pg_catalog.jsonb_build_object('issuer_scope', 'organization'));
     ELSIF EXISTS (SELECT 1 FROM pandokos.platform_issuer i WHERE i.id = p_issuer_id) THEN
         INSERT INTO pandokos.platform_audit_event (actor_type, action, resource_type, resource_id, outcome, request_id, detail)
         VALUES ('anonymous', 'auth.failure', 'token_issuer', p_issuer_id::text, 'failure', p_request_id,

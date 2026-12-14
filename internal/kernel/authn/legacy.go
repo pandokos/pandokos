@@ -12,8 +12,8 @@ import (
 
 // legacyPrincipal is the token path of v0.4 for a platform issuer that lists tenants and could not be converted
 // into an issuer of an organization (section 5.9): the tenant is chosen by the claim, through the issuer's list,
-// then the mapping and the service account are read in the tenant's session. It runs for those issuers only and
-// counts each token it serves (M81).
+// then the mapping and the service account are read in the tenant's session. It runs for those issuers only; the
+// caller counts each token it serves (M81).
 func (a *Authenticator) legacyPrincipal(ctx context.Context, r registration, v verified) (authz.Principal, error) {
 	fail := func(reason string, tid tenant.ID) error {
 		return &Failure{Reason: reason, IssuerID: r.ID, IssuerScope: r.Scope, TenantID: tid, Subject: v.Subject}
@@ -59,10 +59,6 @@ func (a *Authenticator) legacyPrincipal(ctx context.Context, r registration, v v
 			return authz.Principal{}, unavailable(err)
 		}
 		a.principals.putAt(key, row.TenantID, principalEntry{row: row}, start)
-	}
-	a.legacyTokens.Add(1)
-	if a.onLegacy != nil {
-		a.onLegacy()
 	}
 	return a.tenantPrincipal(r, v, row, fail)
 }

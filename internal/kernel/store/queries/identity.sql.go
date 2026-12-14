@@ -514,6 +514,13 @@ SELECT m.id AS mapping_id,
  WHERE m.issuer_id = $1::uuid
    AND m.subject = $2::text
    AND EXISTS (SELECT 1 FROM pandokos.organization_issuer_registration(m.issuer_id) i WHERE i.enabled::boolean)
+   -- A row that mirrors a mapping of v0.4 holds while the mapping and an enabled issuer of v0.4 exist, so that
+   -- deleting or disabling them takes effect at once, not at the next pass of the conversion.
+   AND (NOT m.legacy
+        OR (EXISTS (SELECT 1 FROM pandokos.subject_mapping sm
+                     WHERE sm.id = m.id AND sm.tenant_id = m.tenant_id AND sm.trusted_issuer_id = m.issuer_id)
+            AND EXISTS (SELECT 1 FROM pandokos.trusted_issuer ti
+                         WHERE ti.id = m.issuer_id AND ti.tenant_id = m.tenant_id AND ti.enabled)))
 `
 
 type GetIdentityPrincipalParams struct {

@@ -105,13 +105,7 @@ func (a *FailureAuditor) Record(ctx context.Context, f gateway.AuthFailure) bool
 	} else {
 		err = a.db.WithTenant(wctx, tid, func(ctx context.Context, tx store.Tx) error {
 			if f.IssuerID != "" {
-				// The function of the tenant's log knows the two scopes of v0.4: an issuer of the tenant's organization
-				// is the tenant's own.
-				scope := f.IssuerScope
-				if scope == "organization" {
-					scope = "tenant"
-				}
-				return audit.RecordTokenAuthFailure(ctx, tx, scope, f.IssuerID, f.Reason, f.Subject, f.RequestID)
+				return audit.RecordTokenAuthFailure(ctx, tx, f.IssuerScope, f.IssuerID, f.Reason, f.Subject, f.RequestID)
 			}
 			return audit.RecordAuthFailure(ctx, tx, f.KeyID, f.Reason, f.RequestID)
 		})

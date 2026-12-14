@@ -449,15 +449,15 @@ func TestTokenFailureAudit(t *testing.T) {
 	s.d.MirrorLegacyIdentity(t)
 
 	type auditRow struct {
-		Action, ResourceType, ResourceID, Outcome, ActorType, RequestID string
-		Detail                                                          map[string]any
+		Log, Action, ResourceType, ResourceID, Outcome, ActorType, RequestID string // Log: the table, "tenant" or "organization"
+		Detail                                                               map[string]any
 	}
 	rows := func() []auditRow {
 		t.Helper()
-		rs, err := super.Query(ctx5(t), `SELECT action, resource_type, resource_id, outcome, actor_type, request_id, detail::text FROM (
-			SELECT occurred_at, action, resource_type, resource_id, outcome, actor_type, request_id, detail FROM pandokos.audit_event WHERE tenant_id = $1::uuid
+		rs, err := super.Query(ctx5(t), `SELECT log, action, resource_type, resource_id, outcome, actor_type, request_id, detail::text FROM (
+			SELECT 'tenant' AS log, occurred_at, action, resource_type, resource_id, outcome, actor_type, request_id, detail FROM pandokos.audit_event WHERE tenant_id = $1::uuid
 			UNION ALL
-			SELECT occurred_at, action, resource_type, resource_id, outcome, actor_type, request_id, detail FROM pandokos.organization_audit_event
+			SELECT 'organization' AS log, occurred_at, action, resource_type, resource_id, outcome, actor_type, request_id, detail FROM pandokos.organization_audit_event
 			 WHERE organization_id = (SELECT organization_id FROM pandokos.organization_tenant WHERE tenant_id = $1::uuid)) e
 			WHERE action = 'auth.failure' ORDER BY occurred_at`, s.tid.String())
 		if err != nil {
@@ -468,7 +468,7 @@ func TestTokenFailureAudit(t *testing.T) {
 		for rs.Next() {
 			var r auditRow
 			var detail string
-			if err := rs.Scan(&r.Action, &r.ResourceType, &r.ResourceID, &r.Outcome, &r.ActorType, &r.RequestID, &detail); err != nil {
+			if err := rs.Scan(&r.Log, &r.Action, &r.ResourceType, &r.ResourceID, &r.Outcome, &r.ActorType, &r.RequestID, &detail); err != nil {
 				t.Fatal(err)
 			}
 			if err := json.Unmarshal([]byte(detail), &r.Detail); err != nil {
@@ -533,7 +533,8 @@ func TestTokenFailureAudit(t *testing.T) {
 		}
 		r := rs[len(rs)-1]
 		if r.ActorType != "anonymous" || r.ResourceType != "token_issuer" || r.ResourceID != s.issuerID || r.Outcome != "failure" || r.RequestID != c.header.Get("X-Pandokos-Request-Id") ||
-			r.Detail["reason"] != "bad_signature" || r.Detail["listener"] != "inference" || r.Detail["subject"] != nil || len(r.Detail) != 2 {
+			r.Detail["reason"] != "bad_signature" || r.Detail["listener"] != "inference" || r.Detail["subject"] != nil ||
+			r.Detail["issuer_scope"] != "organization" || r.Log != "organization" || len(r.Detail) != 3 {
 			t.Errorf("row %+v", r)
 		}
 		l := authFailureLine(r.RequestID)
@@ -543,7 +544,8 @@ func TestTokenFailureAudit(t *testing.T) {
 		// The registration that is disabled names its tenant too, before the signature is looked at.
 		c = send(s.idp.Sign("ES256", s.idp.Standard(workload, "aud-off", time.Minute)))
 		rs = rows()
-		if last := rs[len(rs)-1]; last.Detail["reason"] != "issuer_disabled" || last.ResourceType != "token_issuer" || last.Detail["subject"] != nil {
+		if last := rs[len(rs)-1]; last.Detail["reason"] != "issuer_disabled" || last.ResourceType != "token_issuer" || last.Detail["subject"] != nil ||
+			last.Log != "organization" || last.Detail["issuer_scope"] != "organization" {
 			t.Errorf("a disabled registration: %+v", last)
 		}
 	})
@@ -556,7 +558,8 @@ func TestTokenFailureAudit(t *testing.T) {
 			t.Fatalf("%d new rows, want 1", len(rs)-before)
 		}
 		r := rs[len(rs)-1]
-		if r.ResourceID != s.issuerID || r.Detail["reason"] != "subject_not_mapped" || r.Detail["subject"] != "stranger" || len(r.Detail) != 3 {
+		if r.ResourceID != s.issuerID || r.Detail["reason"] != "subject_not_mapped" || r.Detail["subject"] != "stranger" ||
+			r.Detail["issuer_scope"] != "organization" || r.Log != "organization" || len(r.Detail) != 4 {
 			t.Errorf("row %+v", r)
 		}
 		if l := authFailureLine(c.header.Get("X-Pandokos-Request-Id")); l["subject"] != nil || l["audited"] != true {
@@ -573,7 +576,8 @@ func TestTokenFailureAudit(t *testing.T) {
 		s.d.MirrorLegacyIdentity(t)
 		send(s.token("ES256", "frozen-subject"))
 		rs = rows()
-		if last := rs[len(rs)-1]; last.Detail["reason"] != "service_account_disabled" || last.Detail["subject"] != "frozen-subject" {
+		if last := rs[len(rs)-1]; last.Detail["reason"] != "service_account_disabled" || last.Detail["subject"] != "frozen-subject" ||
+			last.Log != "tenant" || last.Detail["issuer_scope"] != "organization" {
 			t.Errorf("a disabled service account: %+v", last)
 		}
 	})
