@@ -28,6 +28,9 @@ type Job struct {
 	// process forgets what it cached of them. The other processes learn it from the notification
 	// organization:<id> or, where none listens, from the lifetime of their cache.
 	Invalidate func(organization.ID)
+	// OnLegacy, when set, is called after each pass that read the list of what stays in the model of v0.4, once
+	// for each kind with the number of entries (0 included): the gauge M80.
+	OnLegacy func(kind string, n int64)
 
 	mu         sync.Mutex
 	failures   int64
@@ -71,7 +74,11 @@ func AdoptTenants(ctx context.Context, db *store.DB) (int, error) {
 	return int(n), err
 }
 
-// Pass runs one pass: the adoption of the tenants without an organization, the retention of the audit log of
+// legacyKinds are the kinds of what the database lists as legacy (the closed list of M80).
+var legacyKinds = []string{"platform_issuer", "identity", "tenant_issuer", "user", "federated_users"}
+
+// Pass runs one pass: the adoption of the tenants without an organization and of the platform keys without an
+// account, the conversion of identity, the count of what stays legacy, the retention of the audit log of
 // each organization and the erasure of those that are being deleted. A step that fails is counted and logged and
 // the others go on; the error returned says that something failed, never what.
 func (j *Job) Pass(ctx context.Context) error {
@@ -80,6 +87,18 @@ func (j *Job) Pass(ctx context.Context) error {
 	}
 	var errs []error
 	if _, err := AdoptTenants(ctx, j.DB); err != nil {
+		errs = append(errs, err)
+	}
+	if _, err := j.DB.AdoptPlatformKeys(ctx); err != nil {
+		errs = append(errs, err)
+	}
+	if conv, err := j.DB.ConvertIdentity(ctx); err != nil {
+		errs = append(errs, err)
+	} else if conv.TenantIssuers+conv.PlatformIssuers+conv.Users > 0 {
+		j.logger().Info("identity converted", "complete", conv.Complete, "tenant_issuers", conv.TenantIssuers,
+			"platform_issuers", conv.PlatformIssuers, "users", conv.Users)
+	}
+	if err := j.reportLegacy(ctx); err != nil {
 		errs = append(errs, err)
 	}
 	var orgs []queries.ListOrganizationStatesRow
@@ -128,6 +147,33 @@ func (j *Job) Pass(ctx context.Context) error {
 	j.mu.Lock()
 	j.failures = 0
 	j.mu.Unlock()
+	return nil
+}
+
+// reportLegacy sets the gauge M80 from the list of what stays in the model of v0.4 and, when anything stays, writes
+// one line for the pass.
+func (j *Job) reportLegacy(ctx context.Context) error {
+	var rows []queries.ListLegacyIdentitiesRow
+	if err := j.DB.Platform(ctx, func(c context.Context, tx store.Tx) error {
+		var err error
+		rows, err = queries.New(tx).ListLegacyIdentities(c)
+		return err
+	}); err != nil {
+		return err
+	}
+	counts := map[string]int64{}
+	for _, r := range rows {
+		counts[r.Kind]++
+	}
+	if j.OnLegacy != nil {
+		for _, k := range legacyKinds {
+			j.OnLegacy(k, counts[k])
+		}
+	}
+	if len(rows) > 0 {
+		j.logger().Warn("legacy identity remains", "platform_issuers", counts["platform_issuer"],
+			"identities", counts["identity"], "users", counts["user"], "federated_users", counts["federated_users"])
+	}
 	return nil
 }
 

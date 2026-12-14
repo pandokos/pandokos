@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -94,6 +95,18 @@ func runUpgrade(ctx context.Context, args []string, stdout, stderr io.Writer, en
 			return 1
 		}
 		fmt.Fprintf(stdout, "upgrade %s: schema version %d\n", res, schema)
+		conv, err := db.ConvertIdentity(cctx)
+		if err != nil {
+			fmt.Fprintf(stderr, "error: cannot convert identity: %v\n", err)
+			return 1
+		}
+		legacy, err := listLegacy(cctx, db)
+		if err != nil {
+			fmt.Fprintf(stderr, "error: %v\n", err)
+			return 1
+		}
+		fmt.Fprintf(stdout, "converted: %d tenant issuers, %d platform issuers, %d users split\n", conv.TenantIssuers, conv.PlatformIssuers, conv.Users)
+		printLegacy(stdout, legacy)
 		return 0
 	}
 
@@ -113,6 +126,16 @@ func runUpgrade(ctx context.Context, args []string, stdout, stderr io.Writer, en
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return 1
 	}
+	legacy, err := listLegacy(cctx, db)
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return 1
+	}
+	mirrored, toSplit, err := db.IdentityPending(cctx)
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return 1
+	}
 	installation, err := vault.InstallationDataKeys(cctx, db)
 	if err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)
@@ -126,5 +149,48 @@ func runUpgrade(ctx context.Context, args []string, stdout, stderr io.Writer, en
 	}
 	fmt.Fprintf(stdout, "tenants without an organization: %d\n", unlinked)
 	fmt.Fprintf(stdout, "data keys in the installation form: %d\n", installation)
+	var platform, identities, federated int
+	for _, r := range legacy {
+		switch r.Kind {
+		case "platform_issuer":
+			platform++
+		case "identity":
+			identities++
+		case "federated_users":
+			federated = int(r.Tenants)
+		}
+	}
+	fmt.Fprintf(stdout, "%d mirrored issuers\n", mirrored)
+	fmt.Fprintf(stdout, "%d legacy platform issuers\n", platform)
+	fmt.Fprintf(stdout, "%d identities in several tenants\n", identities)
+	fmt.Fprintf(stdout, "%d federated members\n", federated)
+	fmt.Fprintf(stdout, "%d users to split\n", toSplit)
 	return 0
+}
+
+// listLegacy reads what stays in the model of v0.4 (the list of GET /v1/identity/legacy).
+func listLegacy(ctx context.Context, db *store.DB) ([]queries.ListLegacyIdentitiesRow, error) {
+	var rows []queries.ListLegacyIdentitiesRow
+	err := db.Platform(ctx, func(c context.Context, tx store.Tx) error {
+		var err error
+		rows, err = queries.New(tx).ListLegacyIdentities(c)
+		return err
+	})
+	return rows, err
+}
+
+// printLegacy prints what stays, one line for each entry with its reason; nothing when nothing stays.
+func printLegacy(w io.Writer, rows []queries.ListLegacyIdentitiesRow) {
+	if len(rows) == 0 {
+		fmt.Fprintln(w, "legacy: nothing stays in the model of v0.4")
+		return
+	}
+	fmt.Fprintf(w, "legacy: %d entries stay in the model of v0.4\n", len(rows))
+	for _, r := range rows {
+		name := r.IssuerName
+		if r.Subject != "" {
+			name += " " + r.Subject
+		}
+		fmt.Fprintf(w, "  %s %s: %s (tenants %d, organizations %d)\n", r.Kind, strings.TrimSpace(name), r.Reason, r.Tenants, r.Organizations)
+	}
 }

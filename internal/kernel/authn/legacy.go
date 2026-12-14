@@ -61,5 +61,8 @@ func (a *Authenticator) legacyPrincipal(ctx context.Context, r registration, v v
 		a.principals.putAt(key, row.TenantID, principalEntry{row: row}, start)
 	}
 	a.legacyTokens.Add(1)
+	if a.onLegacy != nil {
+		a.onLegacy()
+	}
 	return a.tenantPrincipal(r, v, row, fail)
 }

@@ -34,6 +34,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `class` | string | The class of a failed fetch. |
 | `commit` | string | The build commit. |
 | `compatible_from` | integer | The lowest schema version a binary may have been built for and still run on a schema that includes the migration; the migration's own version when it allows only the binaries that embed it. |
+| `complete` | boolean | Whether the upgrade to identity by level was declared complete. |
 | `config` | object | The configuration of an OpenTelemetry provider, as the SDK reports it; no value of a secret. |
 | `constraint` | string | The name of the database constraint a record broke. |
 | `count` | integer | The number of occurrences since the last line. |
@@ -56,11 +57,13 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `expires_at` | string | A time in RFC 3339. |
 | `expires_in_seconds` | integer | The seconds left of the lifetime of the key service token. |
 | `failures` | integer | Failures counted since the last line. |
+| `federated_users` | integer | Federated members of tenants, who stay with the platform provider. |
 | `forced` | boolean | Whether the shutdown had to cut open requests short. |
 | `go_version` | string | The Go version of the build. |
 | `guard` | string | The place of the pin of a silo cell that refused a tenant: `store`, `authn`, `admin` or `create`. |
 | `grace_period` | string | The configured time between the request of a tenant deletion and its start, as a duration. |
 | `hint` | string | What to do. |
+| `identities` | integer | Identities mapped in several tenants that no organization holds. |
 | `import_id` | string | The ID of a price import. |
 | `in_use` | integer | Slots of the ledger buffer in use. |
 | `interval` | string | The configured time between two ticks of a job, as a duration. |
@@ -102,6 +105,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `partitions` | integer | Usage partitions dropped by a retention run, in total over the installation. |
 | `phase` | string | `start` while the process waits for the key service before it listens, `run` once it serves. |
 | `platform_audit_events` | integer | Rows of the platform audit log removed by a retention run. |
+| `platform_issuers` | integer | Platform issuers: left listing tenants, or converted by a pass. |
 | `policy` | string | The eviction policy (`maxmemory-policy`) of the counter store. |
 | `principal_id` | string | The ID of a platform principal. Only on the lines marked as platform identities. |
 | `principal_type` | string | The kind of platform principal: platform or user. |
@@ -132,6 +136,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `stream` | boolean | Whether the request asked for a stream. |
 | `support` | boolean | True when the request ran under a support action. |
 | `target` | string | What a purge round was purging. |
+| `tenant_issuers` | integer | Issuers of tenants mirrored or converted by a pass. |
 | `tier` | string | The tier of the cell: `silo` when it is pinned to one tenant, `pool` otherwise. |
 | `time` | string | The time of the line, UTC, RFC 3339. |
 | `time_zone` | string | The time zone of the limits. |
@@ -148,6 +153,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `usage_months` | integer | The configured retention of the usage records, in months; 0 keeps them. |
 | `usage_reader` | string | failed when the reader of the answer gave up. |
 | `usage_records` | integer | Usage records removed by a retention run, in total over the installation. |
+| `users` | integer | Users: split by organization by a pass, or left because their username is taken. |
 | `version` | string | The build version. |
 | `waited_seconds` | integer | How long a gateway has waited for its first worker, in seconds. |
 | `warning` | string | The text of a configuration warning; never a value. |
@@ -714,7 +720,7 @@ A stored provider credential could not be decrypted for a request, so the reques
 Level: warn
 Fields: `error_class`, `steps`, `failures`
 
-A step of the worker's job for organizations failed: the adoption of tenants that have no organization, the retention of the audit log of an organization, or the completion of the deletion of an organization. Written at most once a minute with the number of steps that failed since the last line; the next pass tries again. Check the database and the logs of the worker.
+A step of the worker's job for organizations failed: the adoption of tenants that have no organization and of platform keys that have no account, the conversion of identity, the count of what stays legacy, the retention of the audit log of an organization, or the completion of the deletion of an organization. Written at most once a minute with the number of steps that failed since the last line; the next pass tries again. Check the database and the logs of the worker.
 
 ### `tenant adoption failed`
 
@@ -728,7 +734,28 @@ The administration process could not link the tenants that have no organization 
 Level: warn
 Fields: `error_class`
 
-The administration process could not give an account of the platform to each platform key that has none when it started. The next start tries again; until then such a key authenticates with its role, as in v0.4.
+The administration process could not give an account of the platform to each platform key that has none when it started. The worker's job for organizations does the same on its next pass, within a minute; until then such a key authenticates with its role, as in v0.4.
+
+### `identity conversion failed`
+
+Level: warn
+Fields: `error_class`
+
+The administration process could not run the conversion of identity (the mirror of the issuers of tenants before the upgrade is complete, the conversion after) when it started. The worker's job for organizations does the same on its next pass, within a minute.
+
+### `identity converted`
+
+Level: info
+Fields: `complete`, `tenant_issuers`, `platform_issuers`, `users`
+
+A pass of the worker's job for organizations converted something of the model of v0.4: issuers of tenants mirrored as issuers of their organization, platform issuers moved to the organization, users split by organization. Passes that find nothing to convert write nothing.
+
+### `legacy identity remains`
+
+Level: warn
+Fields: `platform_issuers`, `identities`, `users`, `federated_users`
+
+Written by each pass of the worker's job for organizations that finds something the upgrade to identity by level leaves in the model of v0.4: platform issuers that list tenants, identities mapped in several tenants, users that the split did not take (their username is taken), federated members. `pandokos upgrade status` and the administration API (`GET /v1/identity/legacy`) list them with the reason; the gauge `pandokos_identity_legacy` counts them by kind.
 
 ### `key rewrap failing`
 

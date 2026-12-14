@@ -1,7 +1,3 @@
-//go:build sprint132c6
-
-// Part C6 removes the tag: the methods below are the ones that part adds to telemetry.Metrics.
-
 package telemetry_test
 
 import (

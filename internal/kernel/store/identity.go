@@ -52,3 +52,19 @@ func (db *DB) IdentityComplete(ctx context.Context) (bool, error) {
 	})
 	return done, err
 }
+
+// IdentityPending counts, for `pandokos upgrade status`, the issuers of tenants that are mirrored as issuers of
+// their organization and the platform-managed local users with memberships that no organization holds yet.
+// Platform scope.
+func (db *DB) IdentityPending(ctx context.Context) (mirrored, toSplit int, err error) {
+	err = db.Platform(ctx, func(ctx context.Context, tx Tx) error {
+		if err := tx.QueryRow(ctx, `SELECT count(*)::int FROM pandokos.organization_issuer WHERE legacy_source IS NOT NULL`).Scan(&mirrored); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `SELECT count(*)::int FROM pandokos.app_user au
+			 WHERE au.tenant_id IS NULL AND au.sign_in = 'local'
+			   AND NOT EXISTS (SELECT 1 FROM pandokos.organization_user ou WHERE ou.user_id = au.id)
+			   AND EXISTS (SELECT 1 FROM pandokos.membership d WHERE d.user_id = au.id)`).Scan(&toSplit)
+	})
+	return mirrored, toSplit, err
+}

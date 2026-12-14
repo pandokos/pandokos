@@ -27,7 +27,7 @@ func (p *process) setupAdmin() error {
 	cfg, logger, db := p.cfg, p.logger, p.adminDB
 	a := &adminParts{}
 	p.adm = a
-	authOpts := authn.Options{DB: db, Logger: logger, Kinds: []authn.Kind{authn.KindTenant, authn.KindPlatform, authn.KindOrganization}, Pin: cfg.Pin(), OnPinRefusal: p.cell.refused}
+	authOpts := authn.Options{DB: db, Logger: logger, Kinds: []authn.Kind{authn.KindTenant, authn.KindPlatform, authn.KindOrganization}, Pin: cfg.Pin(), OnPinRefusal: p.cell.refused, OnLegacyToken: p.legacyToken}
 	if cfg.Tokens.Enabled && cfg.Tokens.AdminListener {
 		// The key cache is the gateway's when this process has that role, its own otherwise; the administration
 		// listener keeps no principal cache either way.
@@ -79,14 +79,17 @@ func (p *process) setupAdmin() error {
 func (p *process) startAdmin(ctx context.Context) {
 	a := p.adm
 	// A tenant that v0.4 created while the upgrade rolled has no organization, and a platform key it issued has no
-	// service account: this gives them one now, the worker again within a minute. A failure is for the worker to
-	// retry; a key without an account keeps the role of its row meanwhile.
+	// service account: this gives them one now, the worker again within a minute, and the conversion of identity
+	// runs as well. A failure is for the worker to retry; a key without an account keeps the role of its row meanwhile.
 	actx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	if _, err := orgjob.AdoptTenants(actx, p.adminDB); err != nil {
 		p.logger.Warn("tenant adoption failed", "error_class", adoptionErrorClass(err))
 	}
 	if _, err := p.adminDB.AdoptPlatformKeys(actx); err != nil {
 		p.logger.Warn("platform key adoption failed", "error_class", adoptionErrorClass(err))
+	}
+	if _, err := p.adminDB.ConvertIdentity(actx); err != nil {
+		p.logger.Warn("identity conversion failed", "error_class", adoptionErrorClass(err))
 	}
 	cancel()
 	warnNoAdministrator(ctx, p.logger, p.cfg, p.adminDB)

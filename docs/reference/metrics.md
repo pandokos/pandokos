@@ -6,7 +6,7 @@ Every metric Pandokos exports, with its OpenTelemetry name, kind, unit, attribut
 
 The metrics follow the OpenTelemetry semantic conventions **1.41.0**, pinned by the import path `go.opentelemetry.io/otel/semconv/v1.41.0` and by the schema URL of the meter. Version 1.41.0 is the last that the Go semantic-convention packages ship with the GenAI conventions, which are in Development: names, units and attributes of `gen_ai.client.operation.duration`, `gen_ai.client.operation.time_to_first_chunk`, `gen_ai.client.token.usage` and `http.server.request.duration` come from that package. A change of version is a change of the import path and a line in the release notes. The instruments of the `pandokos.` namespace are the product's own.
 
-The set is closed: 79 instruments, no others, and this page is checked against the code by a test. The `Id` column is the number the guide and the dashboards use.
+The set is closed: 81 instruments, no others, and this page is checked against the code by a test. The `Id` column is the number the guide and the dashboards use.
 
 ## Instruments
 
@@ -93,6 +93,8 @@ Kinds: `H` histogram, `C` counter, `G` gauge, `OC` counter read at collection. A
 | `pandokos.cell.other_tenants` | M77 | G | `{tenant}` | none | `pandokos_cell_other_tenants` | Read at collection, by a process of a silo cell: the tenants the database holds besides the pinned one, in any state, at the last run of the job `cell-pin-check`. Absent in a pool cell and before the first count; above 0 the cell is not ready. |
 | `pandokos.upgrade.pending` | M78 | G | `{upgrade}` | none | `pandokos_upgrade_pending` | Recorded at start and by a worker when its pass finds the upgrade complete: 1 while the schema is newer than the upgrade the operator declared complete with `pandokos upgrade complete`, 0 after. |
 | `pandokos.vault.installation_data_keys` | M79 | G | `{key}` | none | `pandokos_vault_installation_data_keys` | Recorded by the worker at each pass of the re-wrap job: the data keys not yet wrapped by an organization key; it reaches 0 once the upgrade is complete and every data key is under the key of its organization. Absent before the first pass after completion. |
+| `pandokos.identity.legacy` | M80 | G | `{entry}` | `kind` | `pandokos_identity_legacy` | Recorded by the worker at each pass of the job for organizations: what stays in the model of v0.4 after the upgrade to identity by level, by kind (`platform_issuer`, `identity`, `tenant_issuer`, `user`, `federated_users`); 0 once nothing of that kind is left. Absent before the first pass. `pandokos upgrade status` and the list of legacy identities say which. |
+| `pandokos.authn.legacy_tokens` | M81 | C | `{token}` | none | `pandokos_authn_legacy_tokens_total` | Recorded as it happens, by every process that authenticates tokens: each token served by the path of v0.4, with the tenant claim. It stops growing when the identities that use it are converted. |
 
 `target_info` (the resource of the process as labels, value 1) is added by the scrape endpoint and by the OTLP receiver of Prometheus.
 
@@ -158,6 +160,7 @@ The duration of the HTTP server uses the boundaries of the GenAI durations, not 
 | `pandokos.load.result` | `loaded`, `no_worker`, `timeout`, `queue_full`, `error` (the wait of a gateway, M72); `loaded`, `expired`, `malformed`, `error` (the service of a worker, M73) |
 | `pandokos.database.role` | `gateway`, `admin`, `worker` |
 | `pandokos.cell.guard` | `store`, `authn`, `admin`, `create` |
+| `kind` | `platform_issuer`, `identity`, `tenant_issuer`, `user`, `federated_users` |
 | `pandokos.ledger.state` | `in_use`, `queued` |
 | `pandokos.egress.reason` | `not_tcp`, `unparsable`, `forbidden_address`, `private_address`, `scheme`, `user_info` |
 | `pandokos.listener` | `inference`, `admin` |
