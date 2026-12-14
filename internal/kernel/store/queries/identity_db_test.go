@@ -239,6 +239,9 @@ func identityStatements(c context.Context, t *testing.T, d *dbtest.Database, adm
 		mark("SetOrganizationUserRoles")
 		n, err = q.SetOrganizationUserRoles(c, queries.SetOrganizationUserRolesParams{UserID: uid, Roles: []string{"organization-admin"}})
 		check("SetOrganizationUserRoles", err == nil && n == 1, err)
+		mark("GetOrganizationUserIDByUsername")
+		byName, err := q.GetOrganizationUserIDByUsername(c, "ada")
+		check("GetOrganizationUserIDByUsername", err == nil && byName == uid, []any{byName, err})
 		return nil
 	}))
 
@@ -259,6 +262,24 @@ func identityStatements(c context.Context, t *testing.T, d *dbtest.Database, adm
 		pw := "$argon2id$v=19$m=19456,t=2,p=1$" + strings.Repeat("B", 22) + "$" + strings.Repeat("B", 43)
 		n, err := q.SetOrganizationLocalAccountPassword(c, queries.SetOrganizationLocalAccountPasswordParams{UserID: si.UserID, PasswordHash: pw})
 		check("SetOrganizationLocalAccountPassword", err == nil && n == 1, err)
+		mark("GetOrganizationAccountOfUser")
+		of, err := q.GetOrganizationAccountOfUser(c, si.UserID)
+		check("GetOrganizationAccountOfUser", err == nil && of.OrganizationName == o.Name && of.Username == "ada" && of.PasswordHash == pw && of.UserState == "disabled", []any{of, err})
+		if _, err = q.GetOrganizationAccountOfUser(c, o.ID); err == nil {
+			t.Error("GetOrganizationAccountOfUser found a user that is not one of an organization")
+		}
+		mark("UpgradeOrganizationPasswordHash")
+		next := "$argon2id$v=19$m=19456,t=2,p=1$" + strings.Repeat("C", 22) + "$" + strings.Repeat("C", 43)
+		n, err = q.UpgradeOrganizationPasswordHash(c, queries.UpgradeOrganizationPasswordHashParams{NewHash: next, UserID: si.UserID, OldHash: pw})
+		check("UpgradeOrganizationPasswordHash", err == nil && n == 1, err)
+		n, err = q.UpgradeOrganizationPasswordHash(c, queries.UpgradeOrganizationPasswordHashParams{NewHash: pw, UserID: si.UserID, OldHash: pw})
+		check("UpgradeOrganizationPasswordHash with a hash that is not current", err == nil && n == 0, err)
+		mark("LockOrganizationLocalAccount")
+		lk, err := q.LockOrganizationLocalAccount(c, si.UserID)
+		check("LockOrganizationLocalAccount", err == nil && lk.State == "disabled" && lk.PasswordHash == next, []any{lk, err})
+		mark("GetUserDirectory")
+		dir, err := q.GetUserDirectory(c, si.UserID)
+		check("GetUserDirectory", err == nil && dir == "organization", []any{dir, err})
 		return nil
 	}))
 

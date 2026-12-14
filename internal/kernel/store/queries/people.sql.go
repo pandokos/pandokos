@@ -67,7 +67,7 @@ func (q *Queries) CreateOrganizationUser(ctx context.Context, arg CreateOrganiza
 
 const getOrganizationAccountForSignIn = `-- name: GetOrganizationAccountForSignIn :one
 SELECT a.user_id, a.organization_id, a.username, a.password_hash, a.must_change, a.password_expires_at,
-       u.state AS user_state, ou.roles
+       u.state AS user_state, u.display_name, ou.roles
   FROM pandokos.organization o
   JOIN pandokos.organization_local_account a ON a.organization_id = o.id
   JOIN pandokos.organization_user ou ON ou.organization_id = a.organization_id AND ou.user_id = a.user_id
@@ -88,6 +88,7 @@ type GetOrganizationAccountForSignInRow struct {
 	MustChange        bool
 	PasswordExpiresAt *time.Time
 	UserState         string
+	DisplayName       string
 	Roles             []string
 }
 
@@ -104,9 +105,84 @@ func (q *Queries) GetOrganizationAccountForSignIn(ctx context.Context, arg GetOr
 		&i.MustChange,
 		&i.PasswordExpiresAt,
 		&i.UserState,
+		&i.DisplayName,
 		&i.Roles,
 	)
 	return i, err
+}
+
+const getOrganizationAccountOfUser = `-- name: GetOrganizationAccountOfUser :one
+SELECT a.user_id, a.organization_id, o.name AS organization_name, a.username, a.password_hash, a.must_change,
+       a.password_expires_at, u.state AS user_state, u.display_name, ou.roles
+  FROM pandokos.organization_local_account a
+  JOIN pandokos.organization o ON o.id = a.organization_id
+  JOIN pandokos.organization_user ou ON ou.organization_id = a.organization_id AND ou.user_id = a.user_id
+  JOIN pandokos.app_user u ON u.id = a.user_id
+ WHERE a.user_id = $1::uuid
+`
+
+type GetOrganizationAccountOfUserRow struct {
+	UserID            string
+	OrganizationID    string
+	OrganizationName  string
+	Username          string
+	PasswordHash      string
+	MustChange        bool
+	PasswordExpiresAt *time.Time
+	UserState         string
+	DisplayName       string
+	Roles             []string
+}
+
+// Platform scope: the local account of a user of an organization, by the user; no row for any other user.
+func (q *Queries) GetOrganizationAccountOfUser(ctx context.Context, userID string) (GetOrganizationAccountOfUserRow, error) {
+	row := q.db.QueryRow(ctx, getOrganizationAccountOfUser, userID)
+	var i GetOrganizationAccountOfUserRow
+	err := row.Scan(
+		&i.UserID,
+		&i.OrganizationID,
+		&i.OrganizationName,
+		&i.Username,
+		&i.PasswordHash,
+		&i.MustChange,
+		&i.PasswordExpiresAt,
+		&i.UserState,
+		&i.DisplayName,
+		&i.Roles,
+	)
+	return i, err
+}
+
+const getOrganizationUserIDByUsername = `-- name: GetOrganizationUserIDByUsername :one
+SELECT a.user_id::uuid AS user_id
+  FROM pandokos.organization_local_account a
+ WHERE a.username = $1::text
+`
+
+// Organization scope: the user of the organization that has the username; the policy keeps it to the organization.
+func (q *Queries) GetOrganizationUserIDByUsername(ctx context.Context, username string) (string, error) {
+	row := q.db.QueryRow(ctx, getOrganizationUserIDByUsername, username)
+	var user_id string
+	err := row.Scan(&user_id)
+	return user_id, err
+}
+
+const getUserDirectory = `-- name: GetUserDirectory :one
+SELECT (CASE WHEN EXISTS (SELECT 1 FROM pandokos.organization_user ou WHERE ou.user_id = u.id) THEN 'organization'
+             WHEN u.tenant_id IS NOT NULL THEN 'tenant'
+             WHEN u.sign_in = 'local' THEN 'platform_local'
+             ELSE 'platform' END)::text AS directory
+  FROM pandokos.app_user u
+ WHERE u.id = $1::uuid
+`
+
+// Platform scope: who manages a user, as a tenant that is asked to add it must know: organization, tenant,
+// platform_local, platform (a user of the identity provider). No row: no such user.
+func (q *Queries) GetUserDirectory(ctx context.Context, userID string) (string, error) {
+	row := q.db.QueryRow(ctx, getUserDirectory, userID)
+	var directory string
+	err := row.Scan(&directory)
+	return directory, err
 }
 
 const listOrganizationUserTenants = `-- name: ListOrganizationUserTenants :many
@@ -199,6 +275,27 @@ func (q *Queries) ListOrganizationUsers(ctx context.Context, arg ListOrganizatio
 	return items, nil
 }
 
+const lockOrganizationLocalAccount = `-- name: LockOrganizationLocalAccount :one
+SELECT u.state, a.password_hash
+  FROM pandokos.app_user u JOIN pandokos.organization_local_account a ON a.user_id = u.id
+ WHERE u.id = $1::uuid
+   FOR UPDATE OF u, a
+`
+
+type LockOrganizationLocalAccountRow struct {
+	State        string
+	PasswordHash string
+}
+
+// Locks the user and its local account in an organization, in this order, and returns the state and the hash as
+// they are now: a sign-in or a change of password that verified a hash earlier checks them again.
+func (q *Queries) LockOrganizationLocalAccount(ctx context.Context, id string) (LockOrganizationLocalAccountRow, error) {
+	row := q.db.QueryRow(ctx, lockOrganizationLocalAccount, id)
+	var i LockOrganizationLocalAccountRow
+	err := row.Scan(&i.State, &i.PasswordHash)
+	return i, err
+}
+
 const releaseOrganizationUser = `-- name: ReleaseOrganizationUser :one
 SELECT pandokos.organization_user_release($1::uuid, $2::boolean,
                                           $3::bytea)::integer AS sessions_ended
@@ -287,4 +384,24 @@ func (q *Queries) UpdateOrganizationUser(ctx context.Context, arg UpdateOrganiza
 	var previous_state string
 	err := row.Scan(&previous_state)
 	return previous_state, err
+}
+
+const upgradeOrganizationPasswordHash = `-- name: UpgradeOrganizationPasswordHash :execrows
+UPDATE pandokos.organization_local_account SET password_hash = $1::text
+ WHERE user_id = $2::uuid AND password_hash = $3::text
+`
+
+type UpgradeOrganizationPasswordHashParams struct {
+	NewHash string
+	UserID  string
+	OldHash string
+}
+
+// Rehash with the current parameters; a concurrent change of the password wins.
+func (q *Queries) UpgradeOrganizationPasswordHash(ctx context.Context, arg UpgradeOrganizationPasswordHashParams) (int64, error) {
+	result, err := q.db.Exec(ctx, upgradeOrganizationPasswordHash, arg.NewHash, arg.UserID, arg.OldHash)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

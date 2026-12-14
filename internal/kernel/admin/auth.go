@@ -23,10 +23,11 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 )
 
-// GetAuthMethods says which ways of signing in the listener offers.
-func (s *server) GetAuthMethods(_ context.Context, _ adminapi.GetAuthMethodsInput) (*adminapi.AuthMethods, error) {
+// GetAuthMethods says which ways of signing in the listener offers. The people of an organization sign in with a
+// password: for any organization name, known or not, the answer is the local method alone.
+func (s *server) GetAuthMethods(_ context.Context, in adminapi.GetAuthMethodsInput) (*adminapi.AuthMethods, error) {
 	m := &adminapi.AuthMethods{Local: adminapi.LocalAuthMethod{Enabled: s.authOpts.LocalEnabled}}
-	if s.oidc != nil {
+	if s.oidc != nil && in.Organization == "" {
 		m.Oidc = adminapi.OidcAuthMethod{Enabled: true, DisplayName: s.authOpts.OIDCDisplayName, StartPath: "/v1/auth/oidc/start"}
 	}
 	return m, nil
@@ -320,7 +321,7 @@ func (s *server) SignIn(ctx context.Context, in adminapi.SignInInput) (*adminapi
 	if s.accounts == nil {
 		return nil, errSignInDisabled
 	}
-	res, err := s.accounts.SignIn(ctx, in.Body.Username, secret.New(in.Body.Password), st.source, st.presented)
+	res, err := s.accounts.SignInOrganization(ctx, in.Body.Organization, in.Body.Username, secret.New(in.Body.Password), st.source, st.presented)
 	if err != nil {
 		var r *account.Refusal
 		if errors.As(err, &r) && r.RetryAfter == 0 {
@@ -346,7 +347,24 @@ func (s *server) signInFailed(ctx context.Context, st *reqState, r *account.Refu
 }
 
 func (s *server) recordSignInFailure(ctx context.Context, st *reqState, r *account.Refusal) error {
+	if !r.OrganizationID.IsZero() {
+		return s.recordOrganizationAuthFailure(ctx, st, r)
+	}
 	return s.recordAuthFailure(ctx, st, "local", r.Reason, r.UserID, "", r.TenantID)
+}
+
+// recordOrganizationAuthFailure writes the auth.failure row of a refused sign-in of a user of an organization, in the
+// log of that organization.
+func (s *server) recordOrganizationAuthFailure(ctx context.Context, st *reqState, r *account.Refusal) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	return s.db.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
+		return audit.RecordOrganization(ctx, tx, r.OrganizationID, audit.Event{
+			Actor:  audit.Actor{Type: audit.ActorAnonymous},
+			Action: "auth.failure", ResourceType: "user", ResourceID: r.UserID, Outcome: "failure", RequestID: st.id,
+			Detail: map[string]any{"reason": r.Reason, "method": "local", "listener": "admin"},
+		})
+	})
 }
 
 // recordAuthFailure writes the auth.failure row of a refused sign-in: in the log of the tenant that

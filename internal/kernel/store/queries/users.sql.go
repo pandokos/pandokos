@@ -411,6 +411,7 @@ SELECT u.id, u.sign_in, u.tenant_id, u.display_name, u.email, u.state, u.state_c
   LEFT JOIN pandokos.local_account a ON a.user_id = u.id
   LEFT JOIN pandokos.user_identity i ON i.user_id = u.id
  WHERE u.id = $1::uuid
+   AND NOT EXISTS (SELECT 1 FROM pandokos.organization_user ou WHERE ou.user_id = u.id)
 `
 
 type GetUserRow struct {
@@ -654,6 +655,7 @@ SELECT u.id, u.sign_in, u.tenant_id, u.display_name, u.email, u.state, u.state_c
   LEFT JOIN pandokos.local_account a ON a.user_id = u.id
   LEFT JOIN pandokos.user_identity i ON i.user_id = u.id
  WHERE u.tenant_id IS NULL
+   AND NOT EXISTS (SELECT 1 FROM pandokos.organization_user ou WHERE ou.user_id = u.id)
    AND ($1::text = '' OR u.state = $1::text)
    AND ($2::text = '' OR a.username = $2::text)
    AND (NOT $3::boolean OR CASE $4::text
@@ -767,7 +769,8 @@ const lockUser = `-- name: LockUser :one
 SELECT u.id, u.sign_in, u.tenant_id, u.state
   FROM pandokos.app_user u
  WHERE u.id = $1::uuid
-   FOR UPDATE
+   AND NOT EXISTS (SELECT 1 FROM pandokos.organization_user ou WHERE ou.user_id = u.id)
+   FOR UPDATE OF u
 `
 
 type LockUserRow struct {
@@ -777,6 +780,7 @@ type LockUserRow struct {
 	State    string
 }
 
+// A user of an organization is never found here: the platform and the tenants manage no such user.
 func (q *Queries) LockUser(ctx context.Context, id string) (LockUserRow, error) {
 	row := q.db.QueryRow(ctx, lockUser, id)
 	var i LockUserRow

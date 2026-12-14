@@ -77,7 +77,7 @@ func TestOrganizationUsers(t *testing.T) {
 	_, auditor := apitest.NewOrganizationServiceAccount(t, org, "organization-auditor")
 	status(t, "auditor reads", auditor.Do(t, http.MethodGet, org.Path("/users"), nil, nil), http.StatusOK)
 	status(t, "auditor creates", auditor.Do(t, http.MethodPost, org.Path("/users"), map[string]any{"username": apitest.UniqueName("person"), "roles": []string{"organization-admin"}}, newIdem()), http.StatusForbidden)
-	status(t, "a tenant role in the roles", org.Do(t, http.MethodPost, "/users", map[string]any{"username": apitest.UniqueName("person"), "roles": []string{"tenant-admin"}}, newIdem()), http.StatusUnprocessableEntity)
+	status(t, "a tenant role in the roles", org.Do(t, http.MethodPost, "/users", map[string]any{"username": apitest.UniqueName("person"), "roles": []string{"tenant-admin"}}, newIdem()), http.StatusBadRequest, "invalid_request")
 }
 
 // T-1516 is sign-in with an organization: the same username in two organizations and at the platform are three
@@ -180,7 +180,7 @@ func TestOrganizationUserSession(t *testing.T) {
 	status(t, "the tenant role in its tenant", adminBrowser.Do(t, http.MethodGet, "/v1/tenants/"+tid+"/service-accounts", nil, nil), http.StatusOK)
 	status(t, "the same tenant role in another tenant", adminBrowser.Do(t, http.MethodGet, "/v1/tenants/"+other+"/service-accounts", nil, nil), http.StatusForbidden)
 	status(t, "another organization's tenant", org.Do(t, http.MethodPut, "/users/"+admin.ID+"/tenants/"+foreignTenant, map[string]any{"roles": []string{"tenant-admin"}}, nil), http.StatusNotFound)
-	status(t, "a role that does not exist in a tenant", org.Do(t, http.MethodPut, "/users/"+admin.ID+"/tenants/"+tid, map[string]any{"roles": []string{"nonexistent"}}, nil), http.StatusUnprocessableEntity)
+	status(t, "a role that does not exist in a tenant", org.Do(t, http.MethodPut, "/users/"+admin.ID+"/tenants/"+tid, map[string]any{"roles": []string{"nonexistent"}}, nil), http.StatusBadRequest, "invalid_request")
 	got := object(t, "membership", org.Do(t, http.MethodGet, "/users/"+admin.ID+"/tenants/"+tid, nil, nil), http.StatusOK)
 	if member(got, "tenant")["id"] != tid {
 		t.Errorf("membership: %v", got)
@@ -197,22 +197,20 @@ func TestTenantMembersOfAnOrganization(t *testing.T) {
 	tid, _ := org.Tenant(t, "members")
 	owner := api.Owner(t, tid)
 	u, _ := apitest.NewOrganizationUser(t, org, "organization-auditor")
-	status(t, "set the membership", org.Do(t, http.MethodPut, "/users/"+u.ID+"/tenants/"+tid, map[string]any{"roles": []string{"inference"}}, nil), http.StatusOK)
+	status(t, "set the membership", org.Do(t, http.MethodPut, "/users/"+u.ID+"/tenants/"+tid, map[string]any{"roles": []string{"read-only"}}, nil), http.StatusOK)
 	members := items(t, "members", owner.Do(t, http.MethodGet, "/v1/tenants/"+tid+"/members", nil, nil))
 	if !hasItem(members, "id", u.ID) && !hasItem(members, "user_id", u.ID) {
 		t.Errorf("the tenant does not see the organization user: %v", members)
 	}
 	// The tenant cannot add an organization user.
 	other, _ := org.Tenant(t, "members-other")
-	add := api.Owner(t, other).Do(t, http.MethodPost, "/v1/tenants/"+other+"/members", map[string]any{"account": "existing", "user_id": u.ID, "roles": []string{"inference"}}, newIdem())
-	if add.Status != http.StatusUnprocessableEntity && add.Status != http.StatusBadRequest && add.Status != http.StatusNotFound {
+	add := api.Owner(t, other).Do(t, http.MethodPost, "/v1/tenants/"+other+"/members", map[string]any{"account": "existing", "user_id": u.ID, "roles": []string{"read-only"}}, newIdem())
+	if add.Status != http.StatusBadRequest && add.Status != http.StatusNotFound {
 		t.Errorf("a tenant adds an organization user: %d %s", add.Status, add.Body)
 	}
-	// The platform-managed local user cannot be added any more.
-	pu := api.DB.PlatformUser(t, apitest.UniqueName("platform"), nil)
-	add = owner.Do(t, http.MethodPost, "/v1/tenants/"+tid+"/members", map[string]any{"account": "existing", "user_id": pu.ID, "roles": []string{"inference"}}, newIdem())
-	status(t, "a platform local user", add, http.StatusUnprocessableEntity)
-	status(t, "remove the organization user", owner.Do(t, http.MethodDelete, "/v1/tenants/"+tid+"/members/"+u.ID, nil, nil), http.StatusNoContent)
+	// A platform-managed local user is added until the upgrade is complete (the epic 4 tests); after it the split of
+	// the people (T-1519, part P2) leaves none to add.
+	status(t, "remove the organization user", owner.Do(t, http.MethodDelete, "/v1/tenants/"+tid+"/members/"+u.ID, nil, nil), http.StatusOK)
 	status(t, "the membership is gone", org.Do(t, http.MethodGet, "/users/"+u.ID+"/tenants/"+tid, nil, nil), http.StatusNotFound)
 }
 

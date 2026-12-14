@@ -491,8 +491,9 @@ func Decide(p Principal, permission string, t Target) Decision {
 		}
 		return Allow
 	}
-	if !p.OrganizationID.IsZero() {
-		// An organization holds no permission of a tenant or of the caller itself.
+	if !p.OrganizationID.IsZero() && (p.Kind != KindUser || perm.Scope != ScopeSelf) {
+		// An organization holds no permission of a tenant or of the caller itself; a user of it holds the self
+		// permissions of any user.
 		return Deny
 	}
 	if p.Kind == KindServiceAccount || (p.Kind == KindUser && !p.TenantID.IsZero()) || p.supportsTenant() {

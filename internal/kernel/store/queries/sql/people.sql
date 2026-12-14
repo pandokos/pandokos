@@ -48,9 +48,48 @@ UPDATE pandokos.organization_local_account
 -- Platform scope: the local account of a user of the named organization. The organization is a name that is
 -- not deleted; a user of another organization, or of none, is not found.
 SELECT a.user_id, a.organization_id, a.username, a.password_hash, a.must_change, a.password_expires_at,
-       u.state AS user_state, ou.roles
+       u.state AS user_state, u.display_name, ou.roles
   FROM pandokos.organization o
   JOIN pandokos.organization_local_account a ON a.organization_id = o.id
   JOIN pandokos.organization_user ou ON ou.organization_id = a.organization_id AND ou.user_id = a.user_id
   JOIN pandokos.app_user u ON u.id = a.user_id
  WHERE o.name = sqlc.arg(organization)::text AND o.state <> 'deleted' AND a.username = sqlc.arg(username)::text;
+
+-- name: GetOrganizationAccountOfUser :one
+-- Platform scope: the local account of a user of an organization, by the user; no row for any other user.
+SELECT a.user_id, a.organization_id, o.name AS organization_name, a.username, a.password_hash, a.must_change,
+       a.password_expires_at, u.state AS user_state, u.display_name, ou.roles
+  FROM pandokos.organization_local_account a
+  JOIN pandokos.organization o ON o.id = a.organization_id
+  JOIN pandokos.organization_user ou ON ou.organization_id = a.organization_id AND ou.user_id = a.user_id
+  JOIN pandokos.app_user u ON u.id = a.user_id
+ WHERE a.user_id = sqlc.arg(user_id)::uuid;
+
+-- name: UpgradeOrganizationPasswordHash :execrows
+-- Rehash with the current parameters; a concurrent change of the password wins.
+UPDATE pandokos.organization_local_account SET password_hash = sqlc.arg(new_hash)::text
+ WHERE user_id = sqlc.arg(user_id)::uuid AND password_hash = sqlc.arg(old_hash)::text;
+
+-- name: GetUserDirectory :one
+-- Platform scope: who manages a user, as a tenant that is asked to add it must know: organization, tenant,
+-- platform_local, platform (a user of the identity provider). No row: no such user.
+SELECT (CASE WHEN EXISTS (SELECT 1 FROM pandokos.organization_user ou WHERE ou.user_id = u.id) THEN 'organization'
+             WHEN u.tenant_id IS NOT NULL THEN 'tenant'
+             WHEN u.sign_in = 'local' THEN 'platform_local'
+             ELSE 'platform' END)::text AS directory
+  FROM pandokos.app_user u
+ WHERE u.id = sqlc.arg(user_id)::uuid;
+
+-- name: LockOrganizationLocalAccount :one
+-- Locks the user and its local account in an organization, in this order, and returns the state and the hash as
+-- they are now: a sign-in or a change of password that verified a hash earlier checks them again.
+SELECT u.state, a.password_hash
+  FROM pandokos.app_user u JOIN pandokos.organization_local_account a ON a.user_id = u.id
+ WHERE u.id = sqlc.arg(id)::uuid
+   FOR UPDATE OF u, a;
+
+-- name: GetOrganizationUserIDByUsername :one
+-- Organization scope: the user of the organization that has the username; the policy keeps it to the organization.
+SELECT a.user_id::uuid AS user_id
+  FROM pandokos.organization_local_account a
+ WHERE a.username = sqlc.arg(username)::text;

@@ -91,7 +91,7 @@ func TestOrganizationAdministrators(t *testing.T) {
 	tid := api.DB.SeedTenant(t, apitest.UniqueName("adopted"))
 	api.DB.AdoptTenants(t)
 	var adopted string
-	api.DB.SuperQueryRow(t, `SELECT organization_id::text FROM pandokos.tenant WHERE id = $1::uuid`, &adopted, tid.String())
+	api.DB.SuperQueryRow(t, `SELECT organization_id::text FROM pandokos.organization_tenant WHERE tenant_id = $1::uuid`, &adopted, tid.String())
 	key2 := object(t, "administrator of an adopted organization", admin.Do(t, http.MethodPost, "/v1/organizations/"+adopted+"/administrators", map[string]any{}, newIdem()), http.StatusCreated)
 	if text(member(key2, "administrator_key"), "key") == "" {
 		t.Errorf("no key: %v", key2)

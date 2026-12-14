@@ -884,6 +884,9 @@ CREATE POLICY app_user_identity ON pandokos.app_user FOR ALL TO pandokos_owner U
 CREATE POLICY platform_role_assignment_identity ON pandokos.platform_role_assignment FOR SELECT TO pandokos_owner USING (true);
 CREATE POLICY user_session_identity ON pandokos.user_session FOR DELETE TO pandokos_owner USING (true);
 CREATE POLICY signin_throttle_identity ON pandokos.signin_throttle FOR DELETE TO pandokos_owner USING (true);
+-- A DELETE with a WHERE clause reads the rows, which a policy for SELECT must allow.
+CREATE POLICY user_session_identity_select ON pandokos.user_session FOR SELECT TO pandokos_owner USING (true);
+CREATE POLICY signin_throttle_identity_select ON pandokos.signin_throttle FOR SELECT TO pandokos_owner USING (true);
 
 -- The organization a function below acts for: the one of an organization session, or p_organization in the
 -- platform scope (the first administrator of an organization, ORG-05).

@@ -162,6 +162,9 @@ func (s *server) CreateMember(ctx context.Context, in adminapi.CreateMemberInput
 		if b.Email != "" {
 			return nil, Invalid("email", "is for a new account")
 		}
+		if err := s.checkAddable(ctx, b.UserID, b.Username); err != nil {
+			return nil, err
+		}
 	}
 	var userID string
 	err = s.db.WithTenant(ctx, tid, func(ctx context.Context, tx store.Tx) error {
@@ -218,6 +221,56 @@ func (s *server) CreateMember(ctx context.Context, in adminapi.CreateMemberInput
 		return nil, err
 	}
 	return &adminapi.MemberCreated{Member: *m, InitialPassword: gen.Password.Reveal()}, nil
+}
+
+// checkAddable refuses the existing account that a tenant may not add: a user of an organization, whose memberships
+// the organization sets, and, once the upgrade is complete, a local user that the platform manages (section 5.6).
+// Any other user, or no user at all, is left to the lookup of the tenant's session.
+func (s *server) checkAddable(ctx context.Context, userID, username string) error {
+	field := "user_id"
+	if userID == "" {
+		field = "username"
+	} else if !isUUID(userID) {
+		return nil
+	}
+	var directory string
+	adopted := false
+	err := s.db.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
+		q := queries.New(tx)
+		id := userID
+		if id == "" {
+			a, err := q.GetAccountForSignIn(ctx, username)
+			if IsNoRowsErr(err) {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			id = a.UID
+		}
+		var err error
+		directory, err = q.GetUserDirectory(ctx, id)
+		if IsNoRowsErr(err) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if directory == "platform_local" {
+			adopted, err = q.IdentityComplete(ctx)
+		}
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	switch {
+	case directory == "organization":
+		return Invalid(field, "names a user of an organization: the organization sets its memberships")
+	case directory == "platform_local" && adopted:
+		return Invalid(field, "names a local user of the platform, which a tenant no longer adds: the organization creates its own users")
+	}
+	return nil
 }
 
 // UpdateMember changes the roles of a member, and the attributes of a user that the tenant manages.

@@ -3,6 +3,7 @@ package admin
 import (
 	"context"
 
+	"github.com/pandokos/pandokos/internal/kernel/account"
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/audit"
 	"github.com/pandokos/pandokos/internal/kernel/authz"
@@ -117,6 +118,41 @@ func (s *server) newAdministratorKey(ctx context.Context, q *queries.Queries, tx
 	return key, nil
 }
 
+// administratorPassword checks the request for an administrator that is a user and makes its first password; the hash
+// is computed before the transaction.
+func (s *server) administratorPassword(ctx context.Context, a adminapi.OrganizationAdministrator) (account.Generated, error) {
+	switch {
+	case a.Username == "":
+		return account.Generated{}, Invalid("username", "is required for a user")
+	case a.ExpiresAt != nil:
+		return account.Generated{}, Invalid("expires_at", "is for the key of a service account")
+	case !s.authOpts.LocalEnabled:
+		return account.Generated{}, InvalidState("account", "local accounts are switched off")
+	case hasControl(a.DisplayName) || hasControl(a.Email):
+		return account.Generated{}, Invalid("display_name", "must not contain control characters")
+	}
+	return s.accounts.Generate(ctx)
+}
+
+// newAdministratorUser makes a user of the organization with the role organization-admin and the generated password,
+// as newAdministratorKey makes an account; the roles are fixed for the same reason. tx is in platform scope.
+func (s *server) newAdministratorUser(ctx context.Context, tx store.Tx, org organization.ID, a adminapi.OrganizationAdministrator, g account.Generated) (*adminapi.OrganizationAdministratorUser, error) {
+	q := queries.New(tx)
+	oid := org.String()
+	id, err := q.CreateOrganizationUser(ctx, queries.CreateOrganizationUserParams{OrganizationID: &oid, DisplayName: a.DisplayName, Email: a.Email, Roles: []string{authz.RoleOrganizationAdmin}})
+	if err != nil {
+		return nil, mapOrganizationUserConstraint(err)
+	}
+	if err := s.accounts.CreateOrganizationAccount(ctx, tx, org, id, a.Username, g); err != nil {
+		return nil, mapOrganizationUserConstraint(err)
+	}
+	if err := recordOrganizationControl(ctx, tx, oid, PlatformEvent(ctx, "organization_user.create", "organization_user", id,
+		map[string]any{"username": a.Username, "roles": []string{authz.RoleOrganizationAdmin}})); err != nil {
+		return nil, err
+	}
+	return &adminapi.OrganizationAdministratorUser{ID: id, Username: a.Username, Password: g.Password.Reveal()}, nil
+}
+
 func administratorKeyOut(k adminapi.OrganizationAPIKeyCreated) *adminapi.OrganizationAdministratorKey {
 	return &adminapi.OrganizationAdministratorKey{ID: k.ID, KeyID: k.KeyID, Key: k.Key, ServiceAccount: &adminapi.NamedRef{ID: k.ServiceAccount.ID, Name: k.ServiceAccount.Name}}
 }
@@ -177,8 +213,17 @@ func (s *server) GetOrganization(ctx context.Context, in adminapi.GetOrganizatio
 // complete, the first version of its key-encryption key, in one transaction.
 func (s *server) CreateOrganization(ctx context.Context, in adminapi.CreateOrganizationInput) (*adminapi.OrganizationCreated, error) {
 	b := in.Body
-	if b.Administrator != nil && b.Administrator.Kind == adminapi.OrganizationAdministratorKindUser {
-		return nil, ErrNotImplemented // the administrator as a user: part P1 of sprint 13.2
+	var admin adminapi.OrganizationAdministrator
+	if b.Administrator != nil {
+		admin = *b.Administrator
+	}
+	ofUser := admin.Kind == adminapi.OrganizationAdministratorKindUser
+	var gen account.Generated
+	if ofUser {
+		var err error
+		if gen, err = s.administratorPassword(ctx, admin); err != nil {
+			return nil, err
+		}
 	}
 	var out adminapi.OrganizationCreated
 	for attempt := 0; ; attempt++ {
@@ -194,16 +239,21 @@ func (s *server) CreateOrganization(ctx context.Context, in adminapi.CreateOrgan
 			if err != nil {
 				return err
 			}
-			var admin adminapi.OrganizationAdministrator
-			if b.Administrator != nil {
-				admin = *b.Administrator
-			}
-			key, err := s.newAdministratorKey(ctx, q, tx, oid, admin)
-			if err != nil {
-				return err
-			}
+			var key adminapi.OrganizationAPIKeyCreated
+			var user *adminapi.OrganizationAdministratorUser
 			detail := map[string]any{"name": row.Name, "display_name": row.DisplayName, "max_tenants": row.MaxTenants,
-				"billing_currency": row.BillingCurrency, "administrator_key_id": key.KeyID}
+				"billing_currency": row.BillingCurrency}
+			if ofUser {
+				if user, err = s.newAdministratorUser(ctx, tx, oid, admin, gen); err != nil {
+					return err
+				}
+				detail["administrator_user_id"] = user.ID
+			} else {
+				if key, err = s.newAdministratorKey(ctx, q, tx, oid, admin); err != nil {
+					return err
+				}
+				detail["administrator_key_id"] = key.KeyID
+			}
 			complete, err := s.keys.UpgradeComplete(ctx)
 			if err != nil {
 				return err
@@ -222,7 +272,10 @@ func (s *server) CreateOrganization(ctx context.Context, in adminapi.CreateOrgan
 			if err != nil {
 				return err
 			}
-			out = adminapi.OrganizationCreated{Organization: o, AdministratorKey: administratorKeyOut(key)}
+			out = adminapi.OrganizationCreated{Organization: o, AdministratorUser: user}
+			if !ofUser {
+				out.AdministratorKey = administratorKeyOut(key)
+			}
 			return nil
 		})
 		if kind, name, ok := store.ConstraintViolation(err); ok && kind == "unique" {
@@ -366,8 +419,13 @@ func (s *server) RequestOrganizationDeletion(ctx context.Context, in adminapi.Re
 // CreateOrganizationAdministrator makes another administrator of an organization, as createOrganization makes the
 // first: a service account with the role organization-admin and its key, shown once.
 func (s *server) CreateOrganizationAdministrator(ctx context.Context, in adminapi.CreateOrganizationAdministratorInput) (*adminapi.OrganizationAdministratorCreated, error) {
-	if in.Body.Kind == adminapi.OrganizationAdministratorKindUser {
-		return nil, ErrNotImplemented // the administrator as a user: part P1 of sprint 13.2
+	ofUser := in.Body.Kind == adminapi.OrganizationAdministratorKindUser
+	var gen account.Generated
+	if ofUser {
+		var err error
+		if gen, err = s.administratorPassword(ctx, in.Body); err != nil {
+			return nil, err
+		}
 	}
 	var out adminapi.OrganizationAdministratorCreated
 	for attempt := 0; ; attempt++ {
@@ -388,6 +446,15 @@ func (s *server) CreateOrganizationAdministrator(ctx context.Context, in adminap
 			oid, err := organization.ParseID(row.ID)
 			if err != nil {
 				return err
+			}
+			if ofUser {
+				user, err := s.newAdministratorUser(ctx, tx, oid, in.Body, gen)
+				if err != nil {
+					return err
+				}
+				out = adminapi.OrganizationAdministratorCreated{AdministratorUser: user}
+				return recordOrganizationControl(ctx, tx, row.ID, PlatformEvent(ctx, "organization.administrator_create", "organization", row.ID,
+					map[string]any{"kind": "user", "user_id": user.ID, "username": user.Username}))
 			}
 			key, err := s.newAdministratorKey(ctx, q, tx, oid, in.Body)
 			if err != nil {

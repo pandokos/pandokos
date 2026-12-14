@@ -172,34 +172,46 @@ const getSessionPrincipal = `-- name: GetSessionPrincipal :one
 
 SELECT s.id::text, s.user_id::text, s.method, s.created_at, s.last_used_at, s.expires_at,
        u.sign_in, u.state, u.display_name, COALESCE(u.tenant_id::text, '')::text AS managing_tenant_id,
-       COALESCE(a.username, '') AS username, COALESCE(a.must_change, false) AS must_change,
-       COALESCE((SELECT array_agg(r.role ORDER BY r.role) FROM pandokos.platform_role_assignment r
-                  WHERE r.user_id = u.id), '{}')::text[] AS platform_roles
+       COALESCE(a.username, oa.username, '')::text AS username, COALESCE(a.must_change, oa.must_change, false)::boolean AS must_change,
+       CASE WHEN ou.user_id IS NULL
+            THEN COALESCE((SELECT array_agg(r.role ORDER BY r.role) FROM pandokos.platform_role_assignment r
+                            WHERE r.user_id = u.id), '{}')
+            ELSE '{}' END::text[] AS platform_roles,
+       COALESCE(ou.organization_id::text, '')::text AS organization_id, COALESCE(o.name, '')::text AS organization_name,
+       COALESCE(o.state, '')::text AS organization_state, COALESCE(ou.roles, '{}')::text[] AS organization_roles
   FROM pandokos.user_session s
   JOIN pandokos.app_user u ON u.id = s.user_id
   LEFT JOIN pandokos.local_account a ON a.user_id = u.id
+  LEFT JOIN pandokos.organization_user ou ON ou.user_id = u.id
+  LEFT JOIN pandokos.organization o ON o.id = ou.organization_id
+  LEFT JOIN pandokos.organization_local_account oa ON oa.user_id = u.id
  WHERE s.token_hash = $1
 `
 
 type GetSessionPrincipalRow struct {
-	SID              string
-	SUserID          string
-	Method           string
-	CreatedAt        time.Time
-	LastUsedAt       time.Time
-	ExpiresAt        time.Time
-	SignIn           string
-	State            string
-	DisplayName      string
-	ManagingTenantID string
-	Username         string
-	MustChange       bool
-	PlatformRoles    []string
+	SID               string
+	SUserID           string
+	Method            string
+	CreatedAt         time.Time
+	LastUsedAt        time.Time
+	ExpiresAt         time.Time
+	SignIn            string
+	State             string
+	DisplayName       string
+	ManagingTenantID  string
+	Username          string
+	MustChange        bool
+	PlatformRoles     []string
+	OrganizationID    string
+	OrganizationName  string
+	OrganizationState string
+	OrganizationRoles []string
 }
 
 // Sessions of users on the administration listener (sprint 4.2). Platform scope, except
 // GetMemberPrincipal, which runs in the session of the tenant of the request.
-// Platform scope. One statement per request with a session cookie (§5.6).
+// Platform scope. One statement per request with a session cookie (§5.6). A user of an organization has its
+// username and must_change from organization_local_account and no platform role: the platform manages no such user.
 func (q *Queries) GetSessionPrincipal(ctx context.Context, tokenHash []byte) (GetSessionPrincipalRow, error) {
 	row := q.db.QueryRow(ctx, getSessionPrincipal, tokenHash)
 	var i GetSessionPrincipalRow
@@ -217,6 +229,10 @@ func (q *Queries) GetSessionPrincipal(ctx context.Context, tokenHash []byte) (Ge
 		&i.Username,
 		&i.MustChange,
 		&i.PlatformRoles,
+		&i.OrganizationID,
+		&i.OrganizationName,
+		&i.OrganizationState,
+		&i.OrganizationRoles,
 	)
 	return i, err
 }

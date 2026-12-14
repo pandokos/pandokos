@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
+	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/password"
 	"github.com/pandokos/pandokos/internal/kernel/secret"
 	"github.com/pandokos/pandokos/internal/kernel/store"
@@ -44,6 +45,12 @@ type User struct {
 	TenantID                                        tenant.ID // the tenant that manages the account; zero: the platform
 	MustChange                                      bool
 	PlatformRoles                                   []string // the roles of platform_role_assignment; filled by a session lookup
+	// OrganizationID is the organization of a user of an organization; zero for any other user. The name, the
+	// state and the roles of the organization are filled by a session lookup.
+	OrganizationID    organization.ID
+	OrganizationName  string
+	OrganizationState organization.State
+	OrganizationRoles []string
 }
 
 // Session is one sign-in of a user. internal/kernel/session stores it; the type is defined here because
@@ -73,10 +80,13 @@ type SignInResult struct {
 // Refusal is a refused sign-in. It wraps authz.ErrUnauthenticated, or ErrThrottled when RetryAfter
 // is set. Reason is the audit reason (unknown_user, wrong_password, user_disabled, ...).
 type Refusal struct {
-	Reason     string
-	UserID     string
-	TenantID   tenant.ID
-	RetryAfter time.Duration
+	Reason   string
+	UserID   string
+	TenantID tenant.ID
+	// OrganizationID is the organization of the user, for a user of an organization that exists: the refusal is
+	// recorded in its log. Zero for an unknown user, which is never named in an organization's log.
+	OrganizationID organization.ID
+	RetryAfter     time.Duration
 }
 
 func (r *Refusal) Error() string { return "account: sign-in refused: " + r.Reason }

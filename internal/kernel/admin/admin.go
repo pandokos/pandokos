@@ -518,30 +518,54 @@ func (s *server) beforeSession(ctx context.Context, r *http.Request, op *adminap
 	if p.Name == "" {
 		p.Name = user.DisplayName
 	}
+	ofOrganization := !user.OrganizationID.IsZero()
 	perm, known := authz.Lookup(op.Permission)
-	if known && perm.Scope == authz.ScopeTenant {
+	switch {
+	case known && perm.Scope == authz.ScopeTenant:
 		tid, perr := tenant.ParseID(params["tenant"])
 		if perr != nil {
 			return ctx, ErrNotFound
 		}
 		mp, err := s.memberPrincipal(ctx, user, sess, tid)
+		if err == nil && ofOrganization {
+			// The database keeps the memberships of such a user inside its organization; the request asks again.
+			if err = s.organizationOwns(ctx, user.OrganizationID, tid); err != nil {
+				return ctx, err
+			}
+		}
 		if errors.Is(err, ErrNotFound) {
-			// Not a member: the platform user's support action in this tenant, if it has one.
 			base := p
-			base.Roles = user.PlatformRoles
-			sp, ok, serr := s.supportPrincipal(ctx, base, tid)
+			var ok bool
+			var serr error
+			if ofOrganization {
+				// Not a member: the organization support action that the header names, in a tenant of the organization.
+				base.OrganizationID, base.OrganizationName, base.OrganizationState, base.Roles = user.OrganizationID, user.OrganizationName, user.OrganizationState, user.OrganizationRoles
+				mp, ok, serr = s.organizationSupportPrincipal(ctx, base, tid, r.Header.Get(supportActionHeader))
+				if serr == nil && !ok {
+					serr = s.organizationOwns(ctx, user.OrganizationID, tid)
+					if serr == nil {
+						serr = errForbidden // a tenant of its own organization, without a membership
+					}
+				}
+			} else {
+				// Not a member: the platform user's support action in this tenant, if it has one.
+				base.Roles = user.PlatformRoles
+				mp, ok, serr = s.supportPrincipal(ctx, base, tid)
+			}
 			if serr != nil {
 				return ctx, serr
 			}
 			if ok {
-				mp, err = sp, nil
+				err = nil
 			}
 		}
 		if err != nil {
 			return ctx, err
 		}
 		p = mp
-	} else {
+	case ofOrganization:
+		p.OrganizationID, p.OrganizationName, p.OrganizationState, p.Roles = user.OrganizationID, user.OrganizationName, user.OrganizationState, user.OrganizationRoles
+	default:
 		p.Roles = user.PlatformRoles
 	}
 	st.principal, st.session, st.user = &p, &sess, &user
@@ -553,6 +577,18 @@ func (s *server) beforeSession(ctx context.Context, r *http.Request, op *adminap
 		s.log.Debug("session use not recorded", "request_id", st.id, "error", err.Error())
 	}
 	return ctx, nil
+}
+
+// organizationOwns is nil when the tenant is one of the organization, and ErrNotFound for any other tenant, which
+// the answer does not tell from one that does not exist.
+func (s *server) organizationOwns(ctx context.Context, id organization.ID, tid tenant.ID) error {
+	err := s.db.WithOrganization(ctx, id, func(ctx context.Context, tx store.Tx) error {
+		return store.BindOrganizationTenant(ctx, tx, tid)
+	})
+	if errors.Is(err, store.ErrNotInOrganization) {
+		return ErrNotFound
+	}
+	return err
 }
 
 // authFailed logs a failed authentication and records it in the audit log, within the cap.
@@ -930,7 +966,7 @@ func constraintProblem(err error, code *adminapi.ProblemCode, fields *[]adminapi
 		*code = adminapi.ProblemCodeInvalidState
 	case "organization_active":
 		*code = adminapi.ProblemCodeOrganizationSuspended
-	case "organization_unknown", "organization_tenant_unknown":
+	case "organization_unknown", "organization_tenant_unknown", "organization_user_unknown":
 		*code = adminapi.ProblemCodeNotFound
 	case "organization_max_tenants":
 		*code = adminapi.ProblemCodeTenantLimitReached
