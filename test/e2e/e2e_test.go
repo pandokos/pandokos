@@ -1355,7 +1355,8 @@ func TestExitScenario(t *testing.T) {
 	// Every step is in the audit logs, in order. The rows of unlimited traffic (one per tenant and day, written
 	// in the background) are not steps of this scenario.
 	got := auditActions(t, p.db, "SELECT action FROM pandokos.platform_audit_event WHERE action <> 'limit.unlimited_traffic' ORDER BY occurred_at, action")
-	want := "kek.activate,platform_key.bootstrap,platform_key.create,organization.create,organization_key.create,endpoint.update," + strings.Repeat("model.create,", len(fakeModels)) + "organization.create,organization_key.create"
+	want := "kek.activate,platform_key.bootstrap,platform_key.create,platform_service_account.create,organization.create,organization_key.create,organization_service_account.create,endpoint.update," +
+		strings.Repeat("model.create,", len(fakeModels)) + "organization.create,organization_key.create,organization_service_account.create"
 	if strings.Join(got, ",") != want {
 		t.Errorf("platform log: %v, want %s", got, want)
 	}

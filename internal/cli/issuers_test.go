@@ -174,10 +174,9 @@ func TestIssuerCommands(t *testing.T) {
 			adminapi.DeletePlatformIssuerTenantInput{Issuer: issuerID, Tenant: tid})
 		r = newRig(t)
 		for name, args := range map[string][]string{
-			"create without a tenant claim": {"platform-issuer", "create", "--name", "x", "--issuer", "https://x.example.com", "--audience", "a"},
-			"remove-tenant with one ID":     {"platform-issuer", "remove-tenant", issuerID},
-			"update that changes nothing":   {"platform-issuer", "update", issuerID},
-			"tenants without an issuer":     {"platform-issuer", "tenants"},
+			"remove-tenant with one ID":   {"platform-issuer", "remove-tenant", issuerID},
+			"update that changes nothing": {"platform-issuer", "update", issuerID},
+			"tenants without an issuer":   {"platform-issuer", "tenants"},
 		} {
 			if code, out, errs := r.run(t, args...); code != 2 || out != "" || errs == "" {
 				t.Errorf("%s: exit %d, stdout %q, stderr %q, want 2", name, code, out, errs)

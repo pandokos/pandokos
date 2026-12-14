@@ -183,11 +183,11 @@ func hydraToken(t *testing.T, client, secret, audience string) string {
 }
 
 // authentikToken obtains an access token of a service account of Authentik: the client-credentials
-// grant with the client of the provider and the account's user name and app password. The scope
-// pandokos asks for the claim pandokos_org (a scope mapping applies only to a requested scope).
+// grant with the client of the provider and the account's user name and app password, and no scope: the provider is
+// set up for nothing of Pandokos beyond its audience.
 func authentikToken(t *testing.T, user, password string) string {
 	t.Helper()
-	return authentikTokenScope(t, user, password, "pandokos")
+	return authentikTokenScope(t, user, password, "")
 }
 
 // authentikTokenScope is authentikToken with the given scope ("" asks for none).
@@ -255,6 +255,10 @@ type gw struct {
 	addr   string
 	admin  string
 	boot   string
+	// adminCA, when set, is the authority of the certificate of the administration listener, which then serves TLS.
+	adminCA string
+	// orgKeys are the files of the keys of the administrators of the organizations made so far.
+	orgKeys map[string]string
 }
 
 // start runs a process on database d (a new migrated one when nil) and the fake provider up (a new
@@ -305,12 +309,13 @@ func start(t *testing.T, d *dbtest.Database, up *fakeprovider.Server, extra ...s
 	})
 	// An inference listener with its own certificate (sprint 8.4) is probed through the administration listener only:
 	// the probe below speaks plain HTTP.
-	tlsInference := false
+	tlsInference, tlsAdmin := false, false
 	for _, e := range extra {
 		tlsInference = tlsInference || strings.HasPrefix(e, "PANDOKOS_LISTENERS_INFERENCE_TLS_CERT_FILE=")
+		tlsAdmin = tlsAdmin || strings.HasPrefix(e, "PANDOKOS_LISTENERS_ADMIN_TLS_CERT_FILE=")
 	}
 	for _, a := range []string{g.addr, g.admin} {
-		if tlsInference && a == g.addr {
+		if (tlsInference && a == g.addr) || (tlsAdmin && a == g.admin) {
 			continue
 		}
 		testutil.Eventually(t, 10*time.Second, "readiness of "+a, func() bool {
@@ -347,6 +352,9 @@ func run(t *testing.T, env []string, args ...string) string {
 // cli runs a command of the CLI against the admin listener with a key file.
 func (g *gw) cli(keyFile string, args ...string) string {
 	g.t.Helper()
+	if g.adminCA != "" {
+		return run(g.t, []string{"PANDOKOS_CLI_SERVER=https://" + g.admin, "PANDOKOS_CLI_CA_FILE=" + g.adminCA, "PANDOKOS_CLI_KEY_FILE=" + keyFile}, args...)
+	}
 	return run(g.t, []string{"PANDOKOS_CLI_SERVER=http://" + g.admin, "PANDOKOS_CLI_KEY_FILE=" + keyFile}, args...)
 }
 
@@ -379,19 +387,45 @@ func (g *gw) upstream() {
 	g.up.Accept(fixtures.CanaryCredential)
 }
 
-// tenant is a tenant with a credential for openai and a service account with the role inference.
-type tenant struct{ id, admin, sa string }
+// tenant is a tenant with a credential for openai and a service account with the role inference, in its organization.
+type tenant struct{ id, admin, sa, org string }
 
+// organization makes an organization once and returns the file of the key of its administrator.
+func (g *gw) organizationKey(org string) string {
+	g.t.Helper()
+	if g.orgKeys == nil {
+		g.orgKeys = map[string]string{}
+	}
+	if f, ok := g.orgKeys[org]; ok {
+		return f
+	}
+	f := filepath.Join(g.t.TempDir(), org+".key")
+	g.cli(g.bootstrap(), "organization", "create", "--max-tenants", "10", "--administrator-key-out", f, org)
+	g.orgKeys[org] = f
+	return f
+}
+
+// tenant makes a tenant in an organization of its own, named after it.
 func (g *gw) tenant(name string) tenant {
 	g.t.Helper()
+	return g.tenantIn(name+"-org", name)
+}
+
+// tenantIn makes a tenant in the organization (made when it does not exist yet).
+func (g *gw) tenantIn(org, name string) tenant {
+	g.t.Helper()
 	admin := filepath.Join(g.t.TempDir(), name+".key")
-	orgKey := filepath.Join(g.t.TempDir(), name+"-organization.key")
-	g.cli(g.bootstrap(), "organization", "create", "--max-tenants", "10", "--administrator-key-out", orgKey, name+"-org")
-	id := g.id(g.cli(orgKey, "tenant", "create", "--organization", name+"-org", "--admin-key-out", admin, name))
+	id := g.id(g.cli(g.organizationKey(org), "tenant", "create", "--organization", org, "--admin-key-out", admin, name))
 	secret := testutil.WriteSecret(g.t, "provider-secret", fixtures.CanaryCredential)
 	g.cli(admin, "credential", "create", "--provider", "openai", "--secret-file", secret, "credential")
 	sa := g.id(g.cli(admin, "service-account", "create", "--tenant", id, "--role", "inference", "workload"))
-	return tenant{id, admin, sa}
+	return tenant{id, admin, sa, org}
+}
+
+// mapIdentity maps the subject of an organization issuer onto the tenant's service account, as the tenant does.
+func (g *gw) mapIdentity(tn tenant, issuerID, subject string) {
+	g.t.Helper()
+	g.cli(tn.admin, "subject-mapping", "create", "--tenant", tn.id, "--issuer", issuerID, "--subject", subject, "--service-account", tn.sa)
 }
 
 // call sends a chat completion with a bearer token and returns the status.
@@ -466,82 +500,88 @@ func wantToken(t *testing.T, row map[string]any, tn tenant) {
 	}
 }
 
-// keycloakPlatform sets up the platform-level registration of the Keycloak realm: the claim
-// pandokos_org designates the tenant, and the subject is the client ID (azp), because the sub of a
-// service account is an identifier Keycloak generates. Tenant A lists org-a, tenant B org-b; tenant C
-// has a mapping for its client but is not listed (the mapping can only be written while it is).
-func keycloakPlatform(g *gw) (a, b, c tenant) {
+// legacyKeycloak writes what a v0.4 installation holds for the Keycloak realm, as that version does: a platform issuer
+// with the tenant claim pandokos_org that lists two tenants, and a mapping of the client of each. Only workload-a
+// carries the claim in the realm (it is the client of the legacy scenario); the claim designates tenant A.
+func legacyKeycloak(g *gw) (a, b tenant) {
 	t := g.t
 	t.Helper()
 	g.upstream()
-	boot := g.bootstrap()
-	a, b, c = g.tenant("kc-a"), g.tenant("kc-b"), g.tenant("kc-c")
-	reg := g.id(g.cli(boot, "platform-issuer", "create", "--name", "keycloak", "--issuer", env["PANDOKOS_TEST_IDP_KEYCLOAK_ISSUER"],
-		"--audience", keycloakAudience, "--tenant-claim", "pandokos_org", "--subject-claim", "azp"))
-	for _, x := range []struct {
-		tn      tenant
-		claim   string
-		subject string
-	}{{a, "org-a", "workload-a"}, {b, "org-b", "workload-b"}, {c, "org-c-listed", "workload-c"}} {
-		g.cli(boot, "platform-issuer", "add-tenant", "--claim-value", x.claim, reg, x.tn.id)
-		g.cli(x.tn.admin, "subject-mapping", "create", "--tenant", x.tn.id, "--issuer", reg, "--platform", "--subject", x.subject, "--service-account", x.tn.sa)
+	a, b = g.tenant("kc-a"), g.tenant("kc-b")
+	conn := g.d.Super(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	var issuer string
+	if err := conn.QueryRow(ctx, `INSERT INTO pandokos.platform_issuer (name, issuer, audience, tenant_claim, subject_claim)
+		VALUES ('keycloak', $1, $2, 'pandokos_org', 'azp') RETURNING id::text`, env["PANDOKOS_TEST_IDP_KEYCLOAK_ISSUER"], keycloakAudience).Scan(&issuer); err != nil {
+		t.Fatal(err)
 	}
-	g.cli(boot, "platform-issuer", "remove-tenant", reg, c.id)
-	return a, b, c
+	for _, x := range []struct {
+		tn             tenant
+		claim, subject string
+	}{{a, "org-a", "workload-a"}, {b, "org-b", "workload-b"}} {
+		if _, err := conn.Exec(ctx, `INSERT INTO pandokos.platform_issuer_tenant (issuer_id, tenant_id, claim_value) VALUES ($1::uuid, $2::uuid, $3)`, issuer, x.tn.id, x.claim); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := conn.Exec(ctx, `INSERT INTO pandokos.subject_mapping (tenant_id, platform_issuer_id, subject, service_account_id) VALUES ($1::uuid, $2::uuid, $3, $4::uuid)`,
+			x.tn.id, issuer, x.subject, x.tn.sa); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return a, b
 }
 
-// TestKeycloakPlatformIssuer is T-602: a Keycloak token whose claim designates tenant A calls a model
-// and the usage row is A's; a token whose claim designates a tenant outside the list is refused; a token
-// of the client with another audience is refused.
+// TestKeycloakPlatformIssuer is T-602 on the legacy scenario of T-1531: the platform issuer of v0.4 that lists tenants
+// keeps working until it is converted. A Keycloak token whose claim designates tenant A calls a model and the usage
+// row is A's; the token of a mapped client that carries no claim is refused; so is a token of the client with another
+// audience.
 func TestKeycloakPlatformIssuer(t *testing.T) {
 	g := start(t, nil, nil)
-	a, b, c := keycloakPlatform(g)
+	a, b := legacyKeycloak(g)
 
 	tokA := keycloakToken(t, "PANDOKOS_TEST_IDP_KEYCLOAK_CLIENT_A", "PANDOKOS_TEST_IDP_KEYCLOAK_SECRET_A")
 	tokB := keycloakToken(t, "PANDOKOS_TEST_IDP_KEYCLOAK_CLIENT_B", "PANDOKOS_TEST_IDP_KEYCLOAK_SECRET_B")
-	tokC := keycloakToken(t, "PANDOKOS_TEST_IDP_KEYCLOAK_CLIENT_C", "PANDOKOS_TEST_IDP_KEYCLOAK_SECRET_C")
 	tokOther := keycloakToken(t, "PANDOKOS_TEST_IDP_KEYCLOAK_CLIENT_OTHER", "PANDOKOS_TEST_IDP_KEYCLOAK_SECRET_OTHER")
 
-	// What the realm issued is what the design relies on.
+	// What the realm issues for the legacy client is what the scenario relies on; the others carry no claim.
 	hdr, pl := segments(t, tokA)
-	if hdr["alg"] != "RS256" || pl["azp"] != "workload-a" || pl["pandokos_org"] != "org-a" || pl["aud"] != keycloakAudience || pl["iss"] != env["PANDOKOS_TEST_IDP_KEYCLOAK_ISSUER"] {
+	if hdr["alg"] != "RS256" || pl["azp"] != "workload-a" || pl[keycloakClaim] != "org-a" || pl["aud"] != keycloakAudience || pl["iss"] != env["PANDOKOS_TEST_IDP_KEYCLOAK_ISSUER"] {
 		t.Fatalf("the token of workload-a is not what the realm was set up to issue: header %v, claims %v", hdr, pl)
+	}
+	if _, plB := segments(t, tokB); plB[keycloakClaim] != nil {
+		t.Fatalf("the token of workload-b carries %s: only the client of the legacy scenario does", keycloakClaim)
 	}
 
 	if s := g.call(tokA); s != 200 {
 		t.Fatalf("the token of A: %d", s)
 	}
 	wantToken(t, g.waitUsage(a.id, 1)[0], a)
-	if s := g.call(tokB); s != 200 {
-		t.Fatalf("the token of B: %d", s)
-	}
-	wantToken(t, g.waitUsage(b.id, 1)[0], b)
-
-	// The claim of C designates a tenant outside the list: refused, although C maps the subject.
-	if s := g.call(tokC); s != 401 {
-		t.Errorf("a claim outside the list: %d, want 401", s)
+	// The client of B is mapped and its tenant is listed, but the token carries no claim: no tenant, refused.
+	if s := g.call(tokB); s != 401 {
+		t.Errorf("a token without the tenant claim: %d, want 401", s)
 	}
 	// The same client with another audience: the audience is not registered.
 	if s := g.call(tokOther); s != 401 {
 		t.Errorf("another audience: %d, want 401", s)
 	}
-	if n := len(g.usage(c.id)); n != 0 {
-		t.Errorf("tenant C has %d usage rows", n)
+	if n := len(g.usage(b.id)); n != 0 {
+		t.Errorf("tenant B has %d usage rows", n)
 	}
 	if n := len(g.usage(a.id)); n != 1 {
 		t.Errorf("tenant A has %d usage rows after the refusals, want 1", n)
 	}
 }
 
-// TestHydraTenantIssuer is T-603: a Hydra client-credentials token with the registered audience acts for
-// the tenant through the mapping of its client ID; another audience and an unmapped client are refused.
-func TestHydraTenantIssuer(t *testing.T) {
+// TestHydraOrganizationIssuer is T-603 on the organization issuer: a Hydra client-credentials token with the registered
+// audience acts for the tenant through the mapping of its client ID; another audience and an unmapped client are
+// refused.
+func TestHydraOrganizationIssuer(t *testing.T) {
 	g := start(t, nil, nil)
 	g.upstream()
 	tn := g.tenant("hydra")
 	other := g.tenant("hydra-other") // a second tenant that must see nothing
-	reg := g.id(g.cli(tn.admin, "token-issuer", "create", "--tenant", tn.id, "--name", "hydra", "--issuer", env["PANDOKOS_TEST_IDP_HYDRA_ISSUER"], "--audience", hydraAudience))
-	g.cli(tn.admin, "subject-mapping", "create", "--tenant", tn.id, "--issuer", reg, "--subject", env["PANDOKOS_TEST_IDP_HYDRA_CLIENT_TENANT"], "--service-account", tn.sa)
+	reg := g.organizationIssuer(tn.org, "hydra", env["PANDOKOS_TEST_IDP_HYDRA_ISSUER"], hydraAudience)
+	g.mapIdentity(tn, reg, env["PANDOKOS_TEST_IDP_HYDRA_CLIENT_TENANT"])
 
 	tok := hydraToken(t, "PANDOKOS_TEST_IDP_HYDRA_CLIENT_TENANT", "PANDOKOS_TEST_IDP_HYDRA_SECRET_TENANT", hydraAudience)
 	hdr, pl := segments(t, tok)
@@ -577,26 +617,25 @@ func TestHydraTenantIssuer(t *testing.T) {
 	}
 }
 
-// authentikTenant sets up a tenant-bound registration of the Authentik provider: the audience is the
-// client ID, and the subject (the user name of the service account) of workload A maps to the
-// tenant's service account.
-func authentikTenant(g *gw, name, audience string) (tenant, string) {
+// authentikOrganization sets up an issuer of the organization of a new tenant on the Authentik provider: the audience
+// is the client ID, and the subject (the user name of the service account) of workload A maps to the tenant's service
+// account.
+func authentikOrganization(g *gw, name, audience string) tenant {
 	g.t.Helper()
 	g.upstream()
 	tn := g.tenant(name)
-	reg := g.id(g.cli(tn.admin, "token-issuer", "create", "--tenant", tn.id, "--name", "authentik", "--issuer", env["PANDOKOS_TEST_IDP_AUTHENTIK_ISSUER"], "--audience", audience))
-	g.cli(tn.admin, "subject-mapping", "create", "--tenant", tn.id, "--issuer", reg, "--subject", env["PANDOKOS_TEST_IDP_AUTHENTIK_USER_A"], "--service-account", tn.sa)
-	return tn, reg
+	reg := g.organizationIssuer(tn.org, "authentik", env["PANDOKOS_TEST_IDP_AUTHENTIK_ISSUER"], audience)
+	g.mapIdentity(tn, reg, env["PANDOKOS_TEST_IDP_AUTHENTIK_USER_A"])
+	return tn
 }
 
-// TestAuthentikTenantIssuer is T-606: an Authentik client-credentials token of a service account
-// acts for the tenant through the mapping of its subject and the usage row is the service account's;
-// an unmapped service account is refused; the same token is refused by a registration with another
-// audience (Authentik issues no other audience than the client ID, so the other audience is the
-// registration's).
-func TestAuthentikTenantIssuer(t *testing.T) {
+// TestAuthentikOrganizationIssuer is T-606 on the organization issuer: an Authentik client-credentials token of a
+// service account acts for the tenant through the mapping of its subject and the usage row is the service account's;
+// an unmapped service account is refused; the same token is refused by a registration with another audience
+// (Authentik issues no other audience than the client ID, so the other audience is the registration's).
+func TestAuthentikOrganizationIssuer(t *testing.T) {
 	g := start(t, nil, nil)
-	tn, _ := authentikTenant(g, "authentik", authentikAudience)
+	tn := authentikOrganization(g, "authentik", authentikAudience)
 	other := g.tenant("authentik-other") // a second tenant that must see nothing
 
 	tok := authentikToken(t, "PANDOKOS_TEST_IDP_AUTHENTIK_USER_A", "PANDOKOS_TEST_IDP_AUTHENTIK_SECRET_A")
@@ -620,84 +659,12 @@ func TestAuthentikTenantIssuer(t *testing.T) {
 
 	// The same token against a registration of the same issuer with another audience.
 	g2 := start(t, nil, nil)
-	tn2, _ := authentikTenant(g2, "authentik-audience", otherAudience)
+	tn2 := authentikOrganization(g2, "authentik-audience", otherAudience)
 	if s := g2.call(tok); s != 401 {
 		t.Errorf("another audience: %d, want 401", s)
 	}
 	if n := len(g2.usage(tn2.id)); n != 0 {
 		t.Errorf("the tenant with the other audience has %d usage rows", n)
-	}
-}
-
-// authentikPlatform sets up the platform-level registration of the Authentik provider: the claim
-// pandokos_org (from the attribute of the service account, through a scope mapping) designates the
-// tenant and the subject is sub, the user name. Tenant A lists org-a, B org-b; C has a mapping but
-// its claim value is not listed (the mapping can only be written while it is).
-func authentikPlatform(g *gw) (a, b, c tenant) {
-	t := g.t
-	t.Helper()
-	g.upstream()
-	boot := g.bootstrap()
-	a, b, c = g.tenant("ak-a"), g.tenant("ak-b"), g.tenant("ak-c")
-	reg := g.id(g.cli(boot, "platform-issuer", "create", "--name", "authentik", "--issuer", env["PANDOKOS_TEST_IDP_AUTHENTIK_ISSUER"],
-		"--audience", authentikAudience, "--tenant-claim", "pandokos_org", "--subject-claim", "sub"))
-	for _, x := range []struct {
-		tn      tenant
-		claim   string
-		subject string
-	}{{a, "org-a", "PANDOKOS_TEST_IDP_AUTHENTIK_USER_A"}, {b, "org-b", "PANDOKOS_TEST_IDP_AUTHENTIK_USER_B"}, {c, "org-c-listed", "PANDOKOS_TEST_IDP_AUTHENTIK_USER_C"}} {
-		g.cli(boot, "platform-issuer", "add-tenant", "--claim-value", x.claim, reg, x.tn.id)
-		g.cli(x.tn.admin, "subject-mapping", "create", "--tenant", x.tn.id, "--issuer", reg, "--platform", "--subject", env[x.subject], "--service-account", x.tn.sa)
-	}
-	g.cli(boot, "platform-issuer", "remove-tenant", reg, c.id)
-	return a, b, c
-}
-
-// TestAuthentikPlatformIssuer is T-607: an Authentik token whose claim designates tenant A calls a
-// model and the usage row is A's; the claim designates the tenant, not the subject; a token whose
-// claim designates a tenant outside the list is refused; a token without the claim (the scope that
-// carries it not requested) is refused.
-func TestAuthentikPlatformIssuer(t *testing.T) {
-	g := start(t, nil, nil)
-	a, b, c := authentikPlatform(g)
-
-	tokA := authentikToken(t, "PANDOKOS_TEST_IDP_AUTHENTIK_USER_A", "PANDOKOS_TEST_IDP_AUTHENTIK_SECRET_A")
-	tokB := authentikToken(t, "PANDOKOS_TEST_IDP_AUTHENTIK_USER_B", "PANDOKOS_TEST_IDP_AUTHENTIK_SECRET_B")
-	tokC := authentikToken(t, "PANDOKOS_TEST_IDP_AUTHENTIK_USER_C", "PANDOKOS_TEST_IDP_AUTHENTIK_SECRET_C")
-	if _, pl := segments(t, tokA); pl["pandokos_org"] != "org-a" || pl["sub"] != env["PANDOKOS_TEST_IDP_AUTHENTIK_USER_A"] {
-		t.Fatalf("the token of workload-a is not what the provider was set up to issue: claims %v", pl)
-	}
-
-	if s := g.call(tokA); s != 200 {
-		t.Fatalf("the token of A: %d", s)
-	}
-	wantToken(t, g.waitUsage(a.id, 1)[0], a)
-	if s := g.call(tokB); s != 200 {
-		t.Fatalf("the token of B: %d", s)
-	}
-	wantToken(t, g.waitUsage(b.id, 1)[0], b)
-
-	// The claim of C designates a tenant outside the list: refused, although C maps the subject.
-	if s := g.call(tokC); s != 401 {
-		t.Errorf("a claim outside the list: %d, want 401", s)
-	}
-	// The unmapped account carries the claim of A, but no mapping: the claim alone acts for nobody.
-	if s := g.call(authentikToken(t, "PANDOKOS_TEST_IDP_AUTHENTIK_USER_UNMAPPED", "PANDOKOS_TEST_IDP_AUTHENTIK_SECRET_UNMAPPED")); s != 401 {
-		t.Errorf("an unmapped subject with the claim of A: %d, want 401", s)
-	}
-	// The token of A without the scope that carries the claim: no tenant, refused.
-	noScope := authentikTokenScope(t, "PANDOKOS_TEST_IDP_AUTHENTIK_USER_A", "PANDOKOS_TEST_IDP_AUTHENTIK_SECRET_A", "")
-	if _, pl := segments(t, noScope); pl["pandokos_org"] != nil {
-		t.Fatalf("a token without the scope carries the claim: %v", pl)
-	}
-	if s := g.call(noScope); s != 401 {
-		t.Errorf("a token without the claim: %d, want 401", s)
-	}
-	if n := len(g.usage(c.id)); n != 0 {
-		t.Errorf("tenant C has %d usage rows", n)
-	}
-	if n := len(g.usage(a.id)); n != 1 {
-		t.Errorf("tenant A has %d usage rows after the refusals, want 1", n)
 	}
 }
 
@@ -747,7 +714,7 @@ func compose(t *testing.T, args ...string) {
 // restarts with the same realm keys (the container is stopped, not removed) and new tokens work.
 func TestProviderOutage(t *testing.T) {
 	g := start(t, nil, nil, "PANDOKOS_TOKENS_JWKS_MIN_REFETCH_INTERVAL=1s")
-	a, _, _ := keycloakPlatform(g)
+	a, _ := legacyKeycloak(g)
 
 	before := keycloakToken(t, "PANDOKOS_TEST_IDP_KEYCLOAK_CLIENT_A", "PANDOKOS_TEST_IDP_KEYCLOAK_SECRET_A")
 	hdrBefore, _ := segments(t, before)

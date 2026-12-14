@@ -45,14 +45,11 @@ func (g *gw) adminCall(token, path string) int {
 	return resp.StatusCode
 }
 
-// organizationIssuer registers a provider in an organization and maps one subject to an account of a tenant.
-func (g *gw) organizationIssuer(org, name, issuer, audience, subject, account string, extra ...string) string {
+// organizationIssuer registers a provider in an organization and returns its ID.
+func (g *gw) organizationIssuer(org, name, issuer, audience string, extra ...string) string {
 	g.t.Helper()
-	boot := g.bootstrap()
 	args := append([]string{"organization-issuer", "create", "--organization", org, "--name", name, "--issuer", issuer, "--audience", audience}, extra...)
-	id := g.id(g.cli(boot, args...))
-	g.cli(boot, "organization-subject-mapping", "create", "--organization", org, "--issuer", id, "--subject", subject, "--service-account", account)
-	return id
+	return g.id(g.cli(g.organizationKey(org), args...))
 }
 
 // T-1529 is Keycloak with an organization issuer: a client-credentials token with no custom claim authenticates a
@@ -62,7 +59,8 @@ func TestKeycloakOrganizationIssuer(t *testing.T) {
 	g := start(t, nil, nil, "PANDOKOS_TOKENS_ADMIN_LISTENER=true")
 	org, tn := g.organization("kc-identity")
 	client := env["PANDOKOS_TEST_IDP_KEYCLOAK_CLIENT_A"]
-	issuer := g.organizationIssuer(org, "keycloak", env["PANDOKOS_TEST_IDP_KEYCLOAK_ISSUER"], keycloakAudience, client, tn.sa, "--subject-claim", "azp")
+	issuer := g.organizationIssuer(org, "keycloak", env["PANDOKOS_TEST_IDP_KEYCLOAK_ISSUER"], keycloakAudience, "--subject-claim", "azp")
+	g.mapIdentity(tn, issuer, client)
 
 	tok := keycloakToken(t, "PANDOKOS_TEST_IDP_KEYCLOAK_CLIENT_A", "PANDOKOS_TEST_IDP_KEYCLOAK_SECRET_A")
 	if s := g.call(tok); s != 200 {
@@ -75,9 +73,10 @@ func TestKeycloakOrganizationIssuer(t *testing.T) {
 		t.Log("the realm sends no " + keycloakClaim + " for this client")
 	}
 
-	// The same client cannot be mapped twice in the installation's organization: the second mapping is refused.
-	other := g.tenant("kc-identity-second")
-	if out, err := tryCLI(g, g.bootstrap(), "organization-subject-mapping", "create", "--organization", org, "--issuer", issuer, "--subject", client, "--service-account", other.sa); err == nil {
+	// The same client cannot be mapped twice onto the accounts of an organization: the second mapping, by another
+	// tenant of the organization, is refused.
+	other := g.tenantIn(org, "kc-identity-second")
+	if out, err := tryCLI(g, other.admin, "subject-mapping", "create", "--tenant", other.id, "--issuer", issuer, "--subject", client, "--service-account", other.sa); err == nil {
 		t.Errorf("a second mapping of the same subject was accepted:\n%s", out)
 	}
 	if s := g.call(keycloakToken(t, "PANDOKOS_TEST_IDP_KEYCLOAK_CLIENT_B", "PANDOKOS_TEST_IDP_KEYCLOAK_SECRET_B")); s != 401 {
@@ -85,9 +84,9 @@ func TestKeycloakOrganizationIssuer(t *testing.T) {
 	}
 
 	// An organization account with a role on the organization reads on the administration listener.
-	boot := g.bootstrap()
-	adminAccount := g.id(g.cli(boot, "organization-service-account", "create", "--organization", org, "--role", "organization-admin", "organization-reader"))
-	g.cli(boot, "organization-subject-mapping", "create", "--organization", org, "--issuer", issuer, "--subject", env["PANDOKOS_TEST_IDP_KEYCLOAK_CLIENT_B"], "--service-account", adminAccount)
+	orgKey := g.organizationKey(org)
+	adminAccount := g.id(g.cli(orgKey, "organization-service-account", "create", "--organization", org, "--role", "organization-admin", "organization-reader"))
+	g.cli(orgKey, "organization-subject-mapping", "create", "--organization", org, "--issuer", issuer, "--subject", env["PANDOKOS_TEST_IDP_KEYCLOAK_CLIENT_B"], "--service-account", adminAccount)
 	tokB := keycloakToken(t, "PANDOKOS_TEST_IDP_KEYCLOAK_CLIENT_B", "PANDOKOS_TEST_IDP_KEYCLOAK_SECRET_B")
 	if s := g.adminCall(tokB, "/v1/organizations/"+org+"/tenants"); s != 200 {
 		t.Errorf("the token of an organization account on the administration listener: %d", s)
@@ -102,7 +101,8 @@ func TestKeycloakOrganizationIssuer(t *testing.T) {
 func TestAuthentikAndHydraOrganizationIssuer(t *testing.T) {
 	g := start(t, nil, nil)
 	org, tn := g.organization("hydra-identity")
-	g.organizationIssuer(org, "hydra", env["PANDOKOS_TEST_IDP_HYDRA_ISSUER"], hydraAudience, env["PANDOKOS_TEST_IDP_HYDRA_CLIENT_TENANT"], tn.sa)
+	hydraIssuer := g.organizationIssuer(org, "hydra", env["PANDOKOS_TEST_IDP_HYDRA_ISSUER"], hydraAudience)
+	g.mapIdentity(tn, hydraIssuer, env["PANDOKOS_TEST_IDP_HYDRA_CLIENT_TENANT"])
 	hydra := hydraToken(t, "PANDOKOS_TEST_IDP_HYDRA_CLIENT_TENANT", "PANDOKOS_TEST_IDP_HYDRA_SECRET_TENANT", hydraAudience)
 	if s := g.call(hydra); s != 200 {
 		t.Fatalf("the Hydra token of a mapped client: %d", s)
@@ -114,7 +114,8 @@ func TestAuthentikAndHydraOrganizationIssuer(t *testing.T) {
 
 	g2 := start(t, nil, nil)
 	org2, tn2 := g2.organization("authentik-identity")
-	g2.organizationIssuer(org2, "authentik", env["PANDOKOS_TEST_IDP_AUTHENTIK_ISSUER"], authentikAudience, env["PANDOKOS_TEST_IDP_AUTHENTIK_USER_A"], tn2.sa)
+	authentikIssuer := g2.organizationIssuer(org2, "authentik", env["PANDOKOS_TEST_IDP_AUTHENTIK_ISSUER"], authentikAudience)
+	g2.mapIdentity(tn2, authentikIssuer, env["PANDOKOS_TEST_IDP_AUTHENTIK_USER_A"])
 	tok := authentikToken(t, "PANDOKOS_TEST_IDP_AUTHENTIK_USER_A", "PANDOKOS_TEST_IDP_AUTHENTIK_SECRET_A")
 	if _, claims := segments(t, tok); claims[keycloakClaim] != nil {
 		t.Errorf("the authentik token carries %s: the provider must not be set up for a tenant claim", keycloakClaim)
@@ -153,7 +154,7 @@ func TestKeycloakPlatformServiceAccount(t *testing.T) {
 	// The legacy scenario: the registration of v0.4 (tenant claim pandokos_org, a listed tenant, a mapping) still
 	// authenticates, and is reported by `platform-issuer legacy`.
 	g2 := start(t, nil, nil)
-	_, _, _ = keycloakPlatform(g2)
+	legacyKeycloak(g2)
 	if s := g2.call(keycloakToken(t, "PANDOKOS_TEST_IDP_KEYCLOAK_CLIENT_A", "PANDOKOS_TEST_IDP_KEYCLOAK_SECRET_A")); s != 200 {
 		t.Errorf("the legacy platform issuer: %d", s)
 	}

@@ -78,7 +78,7 @@ func (r *registrationFlags) register(fs *flag.FlagSet, platform, create bool) {
 	fs.Var(&r.algorithms, "algorithm", "accepted signature algorithm (repeatable; default RS256 and ES256)")
 	fs.StringVar(&r.subjectClaim, "subject-claim", "", "claim that identifies the caller (default sub)")
 	if platform {
-		fs.StringVar(&r.tenantClaim, "tenant-claim", "", "claim that designates the tenant")
+		fs.StringVar(&r.tenantClaim, "tenant-claim", "", "claim that designates the tenant (superseded: a platform issuer no longer lists tenants)")
 	}
 	fs.Var(&r.require, "require", "CLAIM=VALUE a token must carry (repeatable)")
 	fs.StringVar(&r.description, "description", "", "description")
@@ -96,12 +96,9 @@ func (r *registrationFlags) register(fs *flag.FlagSet, platform, create bool) {
 }
 
 // createValues checks the flags of a creation and returns the required claims.
-func (r *registrationFlags) createValues(platform bool) (map[string]string, error) {
+func (r *registrationFlags) createValues() (map[string]string, error) {
 	if r.name == "" || r.issuer == "" || r.audience == "" {
 		return nil, usagef("--name, --issuer and --audience are required")
-	}
-	if platform && r.tenantClaim == "" {
-		return nil, usagef("--tenant-claim is required")
 	}
 	return parseRequire(r.require)
 }
@@ -372,7 +369,7 @@ var issuerCommands = []command{
 		if _, err := parse(fs, args, 0); err != nil {
 			return err
 		}
-		claims, err := r.createValues(true)
+		claims, err := r.createValues()
 		if err != nil {
 			return err
 		}

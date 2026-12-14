@@ -124,14 +124,14 @@ func TestExportApplyRoundTrip(t *testing.T) {
 	p.mustCLI(t, adminA, "role", "create", "--tenant", idA, "--permission", "usage:read", "--permission", "limit:read", "--description", "reads", "readers")
 	p.mustCLI(t, adminA, "service-account", "create", "--tenant", idA, "--role", "usage-viewer", "--role", "readers", "billing")
 	p.mustCLI(t, adminA, "service-account", "create", "--tenant", idA, "--role", "auditor", "reports")
-	// Sprint 12.3 (the test is changed): the tenant has a platform-level issuer that lists both tenants, a mapping on
-	// it, and a rule on the mapping. A rule on a key is not part of this scenario: the key ID is the key's own, and a
-	// second tenant cannot hold it. A token issuer of the tenant is not either: its issuer and audience are unique in
-	// the installation (T-1126 round-trips it between two installations).
-	shared := reID.FindStringSubmatch(p.mustCLI(t, ops, "platform-issuer", "create", "--name", "shared", "--issuer", "https://shared.example.test", "--audience", "pandokos-declared", "--tenant-claim", "org"))[1]
-	p.mustCLI(t, ops, "platform-issuer", "add-tenant", shared, idA)
-	p.mustCLI(t, ops, "platform-issuer", "add-tenant", shared, idB)
-	mapping := reID.FindStringSubmatch(p.mustCLI(t, adminA, "subject-mapping", "create", "--tenant", idA, "--issuer", shared, "--platform", "--subject", "ci", "--service-account", "billing"))[1]
+	// Sprint 13.2 (the test is changed): the tenant maps an identity of an issuer of its organization, and a rule is on
+	// the mapping. A rule on a key is not part of this scenario: the key ID is the key's own, and a second tenant
+	// cannot hold it. The second tenant's organization has an issuer of the same name, which the document names.
+	orgA, keyA := orgOf(t, idA)
+	orgB, keyB := orgOf(t, idB)
+	shared := reID.FindStringSubmatch(p.mustCLI(t, keyA, "organization-issuer", "create", "--organization", orgA, "--name", "shared", "--issuer", "https://shared.example.test", "--audience", "pandokos-declared"))[1]
+	p.mustCLI(t, keyB, "organization-issuer", "create", "--organization", orgB, "--name", "shared", "--issuer", "https://shared-b.example.test", "--audience", "pandokos-declared-b")
+	mapping := reID.FindStringSubmatch(p.mustCLI(t, adminA, "subject-mapping", "create", "--tenant", idA, "--issuer", shared, "--subject", "ci", "--service-account", "billing"))[1]
 	// The rules are created in the order of the document's keys (a rule on a mapping, a service account, then the
 	// tenant), which is the order apply creates them in: the list of a tenant is in the order of creation.
 	p.mustCLI(t, adminA, "limit", "create", "--tenant", idA, "--subject", "key", "--key", mapping, "--metric", "requests_per_day", "--limit", "7")
@@ -230,10 +230,11 @@ func TestExportApplyIssuersRoundTrip(t *testing.T) {
 	a := one.tenant(t, "roundtrip")
 	one.updateTenant(t, a.id, "--external-reference", "crm-4711")
 	tenantIssuer := one.registration(t, a, "corp", "pandokos-roundtrip")
-	platformIssuer := one.platformRegistration(t, "shared", "pandokos-roundtrip-shared", "org")
-	one.run(t, one.boot, "platform-issuer", "add-tenant", "--claim-value", "org-roundtrip", platformIssuer, a.id)
+	// The platform has an issuer of its own with a service account and a mapping (it lists no tenant).
+	platformIssuer := one.run(t, one.boot, "platform-issuer", "create", "--name", "shared", "--issuer", idp.Issuer(), "--audience", "pandokos-roundtrip-shared")
+	platformAccount := reID.FindStringSubmatch(one.run(t, one.boot, "platform-service-account", "create", "--role", "platform-auditor", "reader"))[1]
+	one.run(t, one.boot, "platform-subject-mapping", "create", "--issuer", reID.FindStringSubmatch(platformIssuer)[1], "--subject", "svc", "--service-account", platformAccount)
 	mapCI := one.mapping(t, a, tenantIssuer, "ci", false)
-	one.mapping(t, a, platformIssuer, "svc", true)
 	one.run(t, a.admin, "limit", "create", "--tenant", a.id, "--subject", "key", "--key", mapCI, "--metric", "requests_per_day", "--limit", "100")
 	newDestination(t, one.proc, a.admin, a.id, "hooks", recv.url("/hook"))
 
@@ -245,7 +246,7 @@ func TestExportApplyIssuersRoundTrip(t *testing.T) {
 	dropOrganizations(t, platformDoc)
 	one.run(t, a.admin, "export", "--tenant", a.id, "--out", tenantDoc)
 	one.run(t, orgAKey, "export", "--organization", orgA, "--out", orgDoc)
-	for _, want := range []string{"platform_issuers:", "name: shared", "claim_value: org-roundtrip"} {
+	for _, want := range []string{"platform_issuers:", "name: shared", "service_accounts:", "name: reader", "subject: svc"} {
 		if b, _ := os.ReadFile(platformDoc); !strings.Contains(string(b), want) {
 			t.Errorf("the platform document lacks %q:\n%s", want, b)
 		}
@@ -259,9 +260,14 @@ func TestExportApplyIssuersRoundTrip(t *testing.T) {
 			t.Errorf("the organization document lacks %q:\n%s", want, b)
 		}
 	}
-	for _, want := range []string{"token_issuers:", "name: corp", "subject_mappings:", "subject: ci", "event_destinations:", "name: hooks", "mapping:"} {
+	for _, want := range []string{"subject_mappings:", "subject: ci", "event_destinations:", "name: hooks", "mapping:"} {
 		if b, _ := os.ReadFile(tenantDoc); !strings.Contains(string(b), want) {
 			t.Errorf("the tenant document lacks %q:\n%s", want, b)
+		}
+	}
+	for _, want := range []string{"token_issuers:", "name: corp"} {
+		if b, _ := os.ReadFile(orgDoc); !strings.Contains(string(b), want) {
+			t.Errorf("the organization document lacks %q:\n%s", want, b)
 		}
 	}
 
@@ -298,15 +304,12 @@ func TestExportApplyIssuersRoundTrip(t *testing.T) {
 		}
 	}
 
-	// A token of the fake identity provider authenticates as the mapped account, by both registrations.
+	// A token of the fake identity provider authenticates as the mapped account, by the registration of the organization.
 	tenantToken := two.sign("ES256", "ci", "pandokos-roundtrip")
-	platformToken := two.sign("ES256", "svc", "pandokos-roundtrip-shared", func(cl fakeidp.Claims) fakeidp.Claims { return cl.With("org", "org-roundtrip") })
-	for name, token := range map[string]string{"the tenant's registration": tenantToken, "the platform-level one": platformToken} {
-		if status, text := two.openai(t, token, false); status != 200 {
-			t.Errorf("a token of %s on the second installation: %d\n%s", name, status, text)
-		}
+	if status, text := two.openai(t, tenantToken, false); status != 200 {
+		t.Errorf("a token of the organization's registration on the second installation: %d\n%s", status, text)
 	}
-	for _, row := range waitRows(t, two.db, b.id, 2) {
+	for _, row := range waitRows(t, two.db, b.id, 1) {
 		if row["principal_kind"] != "token" || row["principal_id"] != b.sa {
 			t.Errorf("usage row of the second installation: %v", row)
 		}

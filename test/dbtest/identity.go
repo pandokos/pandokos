@@ -49,6 +49,21 @@ func (d *Database) SeedLegacyIssuer(tb testing.TB, kind string, tenants ...tenan
 	return li
 }
 
+// SeedLegacyPlatformIssuerAt writes a platform_issuer of v0.4 for an issuer that a test serves (its URL and audience
+// are given), with the tenant claim and without tenants, through Super. SeedLegacyPlatformTenant lists one.
+func (d *Database) SeedLegacyPlatformIssuerAt(tb testing.TB, name, issuer, audience, tenantClaim string) string {
+	tb.Helper()
+	return d.seedScalar(tb, "seed legacy platform issuer", `INSERT INTO pandokos.platform_issuer (name, issuer, audience, tenant_claim)
+		VALUES ($1, $2, $3, $4) RETURNING id::text`, name, issuer, audience, tenantClaim)
+}
+
+// SeedLegacyPlatformTenant lists the tenant under the claim value for the platform issuer, as v0.4 does.
+func (d *Database) SeedLegacyPlatformTenant(tb testing.TB, issuerID string, tid tenant.ID, claimValue string) {
+	tb.Helper()
+	d.seedExec(tb, "seed legacy platform issuer tenant", `INSERT INTO pandokos.platform_issuer_tenant (issuer_id, tenant_id, claim_value)
+		VALUES ($1::uuid, $2::uuid, $3)`, issuerID, tid.String(), claimValue)
+}
+
 // SeedLegacyMapping writes a subject_mapping of the legacy issuer for the service account of the tenant (as v0.4
 // does) and returns its ID.
 func (d *Database) SeedLegacyMapping(tb testing.TB, li LegacyIssuer, tid tenant.ID, serviceAccountID, subject string) string {

@@ -92,8 +92,9 @@ func TestRuleIntegrity(t *testing.T) {
 	})
 
 	t.Run("a mapping with a rule is deleted", func(t *testing.T) {
-		issuer := p.db.SeedTrustedIssuer(t, tn.id, "e2e-issuer")
-		mapping := p.db.SeedSubjectMapping(t, tn.id, issuer, false, sa, "e2e-subject")
+		org, orgKey := orgOf(t, tn.idStr)
+		issuer := reID.FindStringSubmatch(p.mustCLI(t, orgKey, "organization-issuer", "create", "--organization", org, "--name", "e2e-issuer", "--issuer", "https://e2e-issuer.example.test", "--audience", "e2e-audience"))[1]
+		mapping := reID.FindStringSubmatch(p.mustCLI(t, tn.admin, "subject-mapping", "create", "--tenant", tn.idStr, "--issuer", issuer, "--subject", "e2e-subject", "--service-account", sa))[1]
 		out := p.mustCLI(t, tn.admin, "limit", "create", "--tenant", tn.idStr, "--metric", "requests_per_day", "--limit", "5", "--subject", "key", "--key", mapping)
 		rule := limitRuleID(t, out)
 		p.mustCLI(t, tn.admin, "subject-mapping", "delete", "--tenant", tn.idStr, mapping)

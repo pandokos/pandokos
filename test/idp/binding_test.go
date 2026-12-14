@@ -191,11 +191,11 @@ func (g *boundGateway) refusedFor(tn tenant, reason string) bool {
 
 func parseTenant(s string) (tenantid.ID, error) { return tenantid.ParseID(s) }
 
-// registerKeycloak registers Keycloak for the tenant with the subject claim azp, the authorities of the files and
+// registerKeycloak registers Keycloak for the tenant's organization with the subject claim azp, the authorities of the files and
 // the flag, and maps the clients (by client ID) to the tenant's service account.
 func (g *boundGateway) registerKeycloak(tn tenant, name string, authorities []string, require bool, clients ...string) string {
 	g.t.Helper()
-	args := []string{"token-issuer", "create", "--tenant", tn.id, "--name", name, "--issuer", env["PANDOKOS_TEST_IDP_KEYCLOAK_ISSUER"],
+	args := []string{"organization-issuer", "create", "--organization", tn.org, "--name", name, "--issuer", env["PANDOKOS_TEST_IDP_KEYCLOAK_ISSUER"],
 		"--audience", keycloakAudience, "--subject-claim", "azp"}
 	for _, f := range authorities {
 		args = append(args, "--client-ca-file", f)
@@ -203,9 +203,9 @@ func (g *boundGateway) registerKeycloak(tn tenant, name string, authorities []st
 	if require {
 		args = append(args, "--require-certificate-binding")
 	}
-	reg := g.id(g.cli(tn.admin, args...))
+	reg := g.id(g.cli(g.organizationKey(tn.org), args...))
 	for _, c := range clients {
-		g.cli(tn.admin, "subject-mapping", "create", "--tenant", tn.id, "--issuer", reg, "--subject", c, "--service-account", tn.sa)
+		g.mapIdentity(tn, reg, c)
 	}
 	return reg
 }
@@ -269,6 +269,63 @@ func TestKeycloakCertificateBoundToken(t *testing.T) {
 	}
 }
 
+// TestKeycloakBoundTokenOnAdministrationListener is the administration half of T-1529: an organization account that an
+// issuer requiring certificate binding maps reads on the administration listener with a bound token and the
+// certificate it is bound to, and not with another certificate of the authority or with none.
+func TestKeycloakBoundTokenOnAdministrationListener(t *testing.T) {
+	needBinding(t)
+	serverCA, serverCert, serverKey := testcert.Files(t, []string{"localhost"}, []net.IP{net.ParseIP("127.0.0.1")})
+	g := start(t, nil, nil, "PANDOKOS_TOKENS_ADMIN_LISTENER=true",
+		"PANDOKOS_LISTENERS_ADMIN_TLS_CERT_FILE="+serverCert, "PANDOKOS_LISTENERS_ADMIN_TLS_KEY_FILE="+serverKey,
+		"PANDOKOS_LISTENERS_ADMIN_TLS_REQUEST_CLIENT_CERTIFICATE=true")
+	g.adminCA = serverCA
+	pem, err := os.ReadFile(serverCA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	roots := x509.NewCertPool()
+	roots.AppendCertsFromPEM(pem)
+
+	g.upstream()
+	org := "kc-bound-admin-org"
+	g.tenantIn(org, "kc-bound-admin")
+	bound := os.Getenv("PANDOKOS_TEST_IDP_KEYCLOAK_CLIENT_BOUND")
+	issuer := g.organizationIssuer(org, "keycloak-bound", env["PANDOKOS_TEST_IDP_KEYCLOAK_ISSUER"], keycloakAudience,
+		"--subject-claim", "azp", "--client-ca-file", authorityFile("one"), "--require-certificate-binding")
+	orgKey := g.organizationKey(org)
+	account := g.id(g.cli(orgKey, "organization-service-account", "create", "--organization", org, "--role", "organization-admin", "bound-reader"))
+	g.cli(orgKey, "organization-subject-mapping", "create", "--organization", org, "--issuer", issuer, "--subject", bound, "--service-account", account)
+
+	boundA, boundB := loadClient(t, "bound-a"), loadClient(t, "bound-b")
+	tok := keycloakBoundToken(t, bound, os.Getenv("PANDOKOS_TEST_IDP_KEYCLOAK_SECRET_BOUND"), boundA)
+	read := func(cert *clientCert) int {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://"+g.admin+"/v1/organizations/"+org+"/tenants", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+tok)
+		resp, err := mtlsClient(t, roots, cert).Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		_, _ = io.Copy(io.Discard, resp.Body)
+		return resp.StatusCode
+	}
+	if s := read(boundA); s != 200 {
+		t.Fatalf("the bound token with its certificate on the administration listener: %d", s)
+	}
+	if s := read(boundB); s != 401 {
+		t.Errorf("the bound token with another certificate of the authority: %d, want 401", s)
+	}
+	if s := read(nil); s != 401 {
+		t.Errorf("the bound token with no certificate: %d, want 401", s)
+	}
+}
+
 // TestUnboundIssuersAndTheFlag is T-1364: the tokens of Hydra, of authentik and of Keycloak's workload-a are
 // accepted as before on the listener with the key set; with the flag set on their registration (and an authority)
 // each is refused with certificate_binding_required; with it cleared, accepted again.
@@ -298,12 +355,14 @@ func TestUnboundIssuersAndTheFlag(t *testing.T) {
 			return keycloakToken(t, "PANDOKOS_TEST_IDP_KEYCLOAK_CLIENT_A", "PANDOKOS_TEST_IDP_KEYCLOAK_SECRET_A")
 		}},
 	}
-	providers[0].reg = g.id(g.cli(hydra.admin, "token-issuer", "create", "--tenant", hydra.id, "--name", "hydra", "--issuer", env["PANDOKOS_TEST_IDP_HYDRA_ISSUER"], "--audience", hydraAudience))
-	g.cli(hydra.admin, "subject-mapping", "create", "--tenant", hydra.id, "--issuer", providers[0].reg, "--subject", env["PANDOKOS_TEST_IDP_HYDRA_CLIENT_TENANT"], "--service-account", hydra.sa)
-	providers[1].reg = g.id(g.cli(authentik.admin, "token-issuer", "create", "--tenant", authentik.id, "--name", "authentik", "--issuer", env["PANDOKOS_TEST_IDP_AUTHENTIK_ISSUER"], "--audience", authentikAudience))
-	g.cli(authentik.admin, "subject-mapping", "create", "--tenant", authentik.id, "--issuer", providers[1].reg, "--subject", env["PANDOKOS_TEST_IDP_AUTHENTIK_USER_A"], "--service-account", authentik.sa)
-	providers[2].reg = g.id(g.cli(keycloak.admin, "token-issuer", "create", "--tenant", keycloak.id, "--name", "keycloak", "--issuer", env["PANDOKOS_TEST_IDP_KEYCLOAK_ISSUER"], "--audience", keycloakAudience, "--subject-claim", "azp"))
-	g.cli(keycloak.admin, "subject-mapping", "create", "--tenant", keycloak.id, "--issuer", providers[2].reg, "--subject", "workload-a", "--service-account", keycloak.sa)
+	register := func(p *provider, name, issuer, audience, subject string, extra ...string) {
+		args := append([]string{"organization-issuer", "create", "--organization", p.tn.org, "--name", name, "--issuer", issuer, "--audience", audience}, extra...)
+		p.reg = g.id(g.cli(g.organizationKey(p.tn.org), args...))
+		g.mapIdentity(p.tn, p.reg, subject)
+	}
+	register(providers[0], "hydra", env["PANDOKOS_TEST_IDP_HYDRA_ISSUER"], hydraAudience, env["PANDOKOS_TEST_IDP_HYDRA_CLIENT_TENANT"])
+	register(providers[1], "authentik", env["PANDOKOS_TEST_IDP_AUTHENTIK_ISSUER"], authentikAudience, env["PANDOKOS_TEST_IDP_AUTHENTIK_USER_A"])
+	register(providers[2], "keycloak", env["PANDOKOS_TEST_IDP_KEYCLOAK_ISSUER"], keycloakAudience, "workload-a", "--subject-claim", "azp")
 
 	for _, p := range providers {
 		tok := p.token()
@@ -312,13 +371,13 @@ func TestUnboundIssuersAndTheFlag(t *testing.T) {
 				t.Errorf("%s, as before (certificate %v): %d, want 200", p.name, c != nil, s)
 			}
 		}
-		g.cli(p.tn.admin, "token-issuer", "update", "--tenant", p.tn.id, "--client-ca-file", authority, "--require-certificate-binding", p.reg)
+		g.cli(g.organizationKey(p.tn.org), "organization-issuer", "update", "--organization", p.tn.org, "--client-ca-file", authority, "--require-certificate-binding", p.reg)
 		testutil.Eventually(t, 10*time.Second, p.name+" refused under the flag", func() bool { return g.callWith(tok, cert) == 401 })
 		if s := g.callWith(tok, nil); s != 401 {
 			t.Errorf("%s under the flag without a certificate: %d, want 401", p.name, s)
 		}
 		testutil.Eventually(t, 5*time.Second, p.name+": certificate_binding_required in the log and the audit row", func() bool { return g.refusedFor(p.tn, "certificate_binding_required") })
-		g.cli(p.tn.admin, "token-issuer", "update", "--tenant", p.tn.id, "--no-require-certificate-binding", p.reg)
+		g.cli(g.organizationKey(p.tn.org), "organization-issuer", "update", "--organization", p.tn.org, "--no-require-certificate-binding", p.reg)
 		testutil.Eventually(t, 10*time.Second, p.name+" accepted again with the flag cleared", func() bool { return g.callWith(tok, cert) == 200 })
 	}
 }

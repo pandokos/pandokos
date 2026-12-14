@@ -399,8 +399,8 @@ func TestTwoInstancesSideBySide(t *testing.T) {
 		}
 	})
 
-	// Trusted issuers, applied from documents: a platform-level issuer on IdP 1 for A, a tenant issuer on
-	// IdP 2 for B, each with the mapping of a subject to the tenant's service account.
+	// Trusted issuers, applied from documents: an issuer of the organization of A on IdP 1 and one of the organization of
+	// B on IdP 2, each with the mapping of a subject to the tenant's service account.
 	t.Run("trusted issuers applied from documents; a token of one is refused by the other", func(t *testing.T) {
 		dir := t.TempDir()
 		write := func(name, doc string) string {
@@ -413,15 +413,19 @@ func TestTwoInstancesSideBySide(t *testing.T) {
 		for _, s := range sites {
 			s.p.mustCLI(t, s.admin, "service-account", "create", "--tenant", s.id, "--role", "inference", "workload")
 		}
-		platformDocA := write("platform-a.yaml", fmt.Sprintf("pandokos: v1\nkind: platform\nplatform_issuers:\n  - name: idp-a\n    issuer: %s\n    audience: pandokos-instance-a\n    tenant_claim: org\n    enabled: true\n    tenants:\n      - tenant: %s\n        claim_value: org-a\n",
-			idpA.Issuer(), sites[0].name))
-		tenantDocA := write("tenant-a.yaml", "pandokos: v1\nkind: tenant\nservice_accounts:\n  - name: workload\n    roles:\n      - inference\nsubject_mappings:\n  - issuer:\n      scope: platform\n      name: idp-a\n    subject: svc\n    service_account: workload\n")
-		tenantDocB := write("tenant-b.yaml", fmt.Sprintf("pandokos: v1\nkind: tenant\nservice_accounts:\n  - name: workload\n    roles:\n      - inference\ntoken_issuers:\n  - name: idp-b\n    issuer: %s\n    audience: pandokos-instance-b\n    enabled: true\nsubject_mappings:\n  - issuer:\n      scope: tenant\n      name: idp-b\n    subject: svc\n    service_account: workload\n", idpB.Issuer()))
-		a.mustCLI(t, keyFileA, "apply", "--platform", "--file", platformDocA)
-		a.mustCLI(t, sites[0].admin, "apply", "--tenant", sites[0].id, "--file", tenantDocA)
-		b.mustCLI(t, sites[1].admin, "apply", "--tenant", sites[1].id, "--file", tenantDocB)
+		orgA, orgKeyA := orgOf(t, sites[0].id)
+		orgB, orgKeyB := orgOf(t, sites[1].id)
+		orgDocA := write("organization-a.yaml", fmt.Sprintf("pandokos: v1\nkind: organization\ntoken_issuers:\n  - name: idp-a\n    issuer: %s\n    audience: pandokos-instance-a\n    enabled: true\n", idpA.Issuer()))
+		orgDocB := write("organization-b.yaml", fmt.Sprintf("pandokos: v1\nkind: organization\ntoken_issuers:\n  - name: idp-b\n    issuer: %s\n    audience: pandokos-instance-b\n    enabled: true\n", idpB.Issuer()))
+		tenantDoc := func(issuer string) string {
+			return write("tenant-"+issuer+".yaml", "pandokos: v1\nkind: tenant\nservice_accounts:\n  - name: workload\n    roles:\n      - inference\nsubject_mappings:\n  - issuer: "+issuer+"\n    subject: svc\n    service_account: workload\n")
+		}
+		a.mustCLI(t, orgKeyA, "apply", "--organization", orgA, "--file", orgDocA)
+		b.mustCLI(t, orgKeyB, "apply", "--organization", orgB, "--file", orgDocB)
+		a.mustCLI(t, sites[0].admin, "apply", "--tenant", sites[0].id, "--file", tenantDoc("idp-a"))
+		b.mustCLI(t, sites[1].admin, "apply", "--tenant", sites[1].id, "--file", tenantDoc("idp-b"))
 
-		tokenA := idpA.Sign("ES256", idpA.Standard("svc", "pandokos-instance-a", 10*time.Minute).With("org", "org-a"))
+		tokenA := idpA.Sign("ES256", idpA.Standard("svc", "pandokos-instance-a", 10*time.Minute))
 		tokenB := idpB.Sign("ES256", idpB.Standard("svc", "pandokos-instance-b", 10*time.Minute))
 		call := func(p *proc, token string) int {
 			status, _ := exchangeWith(t, p.client, "POST", p.url("/openai/v1/chat/completions"), authHeader(token), chatBody(fakeprovider.ModelBasic, false, "x"))

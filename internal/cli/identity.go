@@ -446,7 +446,7 @@ var identityCommands = []command{
 		if _, err := parse(fs, args, 0); err != nil {
 			return err
 		}
-		claims, err := r.createValues(false)
+		claims, err := r.createValues()
 		if err != nil {
 			return err
 		}

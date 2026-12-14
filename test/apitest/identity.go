@@ -174,9 +174,6 @@ type IssuerOptions struct {
 	Issuer   string         // the URL; unique in the process when empty
 	Audience string         // unique in the process when empty
 	Body     map[string]any // other members of the request (binding, claims); a nil value removes a member
-	// Tenant is the tenant whose registration of v0.4 stands in for the organization's issuer until part C5, which
-	// ignores it; the first tenant of the organization when empty (one is made when it has none).
-	Tenant string
 }
 
 // Issuer is a registered issuer.
@@ -202,23 +199,7 @@ func NewOrganizationIssuer(tb testing.TB, org *Organization, o IssuerOptions) Is
 			body[k] = v
 		}
 	}
-	var r *Response
-	if Has("createTokenIssuer") { // C5: replace this body with POST /token-issuers of the organization
-		tid := o.Tenant
-		if tid == "" {
-			org.API.mu.Lock()
-			if len(org.tenants) > 0 {
-				tid = org.tenants[0]
-			}
-			org.API.mu.Unlock()
-		}
-		if tid == "" {
-			tid, _ = org.Tenant(tb, UniqueName("issuer-tenant"))
-		}
-		r = org.API.Do(tb, http.MethodPost, "/v1/tenants/"+tid+"/token-issuers", org.API.OwnerKey(tb, tid), body, nil)
-	} else {
-		r = org.Do(tb, http.MethodPost, "/token-issuers", body, orgIdempotent())
-	}
+	r := org.Do(tb, http.MethodPost, "/token-issuers", body, orgIdempotent())
 	var out struct {
 		ID string `json:"id"`
 	}
@@ -237,12 +218,7 @@ type Mapping struct {
 // does, and returns the mapping.
 func NewSubjectMapping(tb testing.TB, tenantID string, issuer Issuer, subject, serviceAccountID string) Mapping {
 	tb.Helper()
-	var body map[string]any
-	if Has("createTokenIssuer") { // C3: the body of the mapping names the account by "service_account"
-		body = map[string]any{"issuer": map[string]any{"scope": "tenant", "id": issuer.ID}, "subject": subject, "service_account_id": serviceAccountID}
-	} else {
-		body = map[string]any{"issuer": issuer.ID, "subject": subject, "service_account": serviceAccountID}
-	}
+	body := map[string]any{"issuer": issuer.ID, "subject": subject, "service_account": serviceAccountID}
 	r := issuer.API.Do(tb, http.MethodPost, "/v1/tenants/"+tenantID+"/subject-mappings", issuer.API.OwnerKey(tb, tenantID), body, nil)
 	var out struct {
 		ID string `json:"id"`

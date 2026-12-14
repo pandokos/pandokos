@@ -70,7 +70,7 @@ func (w *world) addIdentity(t *testing.T, old *instance.Process) identityWorld {
 	cli(w.admin, "platform-user", "create", "--sign-in", "local", "--username", "upgrade.person", "--password-out", pw)
 	iw.user, iw.password = "upgrade.person", readFile(t, pw)
 	w.inst.Canaries.Add(iw.password)
-	cli(w.admin, "member", "add", "--tenant", a.ID, "--username", iw.user, "--role", "tenant-admin")
+	cli(a.Admin, "member", "add", "--tenant", a.ID, "--username", iw.user, "--role", "tenant-admin")
 
 	iw.auditorKey = filepath.Join(t.TempDir(), "auditor.key")
 	cli(w.admin, "platform-key", "create", "--role", "platform-auditor", "--key-out", iw.auditorKey)
@@ -113,7 +113,7 @@ func TestV04ServesOnSchema22Identity(t *testing.T) {
 		t.Errorf("the platform key v0.4 issued does not work on v0.4: %s", errs)
 	}
 	for _, pr := range []*instance.Process{old, proc} {
-		if status := signInOf(t, pr, iw.user, iw.password); status != http.StatusOK {
+		if status := signInOf(t, pr, "", iw.user, iw.password); status != http.StatusOK {
 			t.Errorf("the user of v0.4 signs in with %d on %s", status, pr.Admin)
 		}
 	}
@@ -135,22 +135,22 @@ func TestMixedFleetIdentity(t *testing.T) {
 	})
 
 	a := w.tenants["a"]
-	var org string
-	w.db.WithSuper(t, func(ctx context.Context, c *pgx.Conn) {
-		if err := c.QueryRow(ctx, `SELECT o.name FROM pandokos.organization o JOIN pandokos.organization_tenant l ON l.organization_id = o.id
-			WHERE l.tenant_id = $1::uuid`, a.ID).Scan(&org); err != nil {
-			t.Fatal(err)
-		}
-	})
-	code, out, errs := proc.CLI(t, w.admin, "organization-issuer", "create", "--organization", org, "--name", "fresh", "--issuer", w.idp.Issuer(), "--audience", "pandokos-upgrade-fresh")
+	org := w.organizationOf(t, a.ID)
+	// The platform makes the administrator key of the organization; the organization registers its issuer.
+	orgKey := filepath.Join(t.TempDir(), "organization.key")
+	if code, out, errs := proc.CLI(t, w.admin, "organization", "administrator", "--key-out", orgKey, org); code != 0 {
+		t.Fatalf("organization administrator: exit %d\n%s%s", code, out, errs)
+	}
+	w.inst.Canaries.Add(readFile(t, orgKey))
+	code, out, errs := proc.CLI(t, orgKey, "organization-issuer", "create", "--organization", org, "--name", "fresh", "--issuer", w.idp.Issuer(), "--audience", "pandokos-upgrade-fresh")
 	if code != 0 {
 		t.Fatalf("organization-issuer create by v0.5: exit %d\n%s%s", code, out, errs)
 	}
 	issuer := idOf(t, out)
-	if code, out, errs := proc.CLI(t, w.admin, "organization-service-account", "list", "--organization", org); code != 0 {
+	if code, out, errs := proc.CLI(t, orgKey, "organization-service-account", "list", "--organization", org); code != 0 {
 		t.Fatalf("organization-service-account list: exit %d\n%s%s", code, out, errs)
 	}
-	code, out, errs = proc.CLI(t, w.admin, "organization-subject-mapping", "create", "--organization", org, "--issuer", issuer, "--subject", "fresh-svc", "--service-account", a.SA)
+	code, out, errs = proc.CLI(t, a.Admin, "subject-mapping", "create", "--tenant", a.ID, "--issuer", issuer, "--subject", "fresh-svc", "--service-account", a.SA)
 	if code != 0 {
 		t.Fatalf("organization-subject-mapping create by v0.5: exit %d\n%s%s", code, out, errs)
 	}
@@ -161,7 +161,7 @@ func TestMixedFleetIdentity(t *testing.T) {
 	}
 
 	account := filepath.Join(t.TempDir(), "auditor-account.key")
-	code, out, errs = proc.CLI(t, w.admin, "platform-service-account", "create", "--role", "platform-auditor", "--name", "mixed-auditor")
+	code, out, errs = proc.CLI(t, w.admin, "platform-service-account", "create", "--role", "platform-auditor", "mixed-auditor")
 	if code != 0 {
 		t.Fatalf("platform-service-account create: exit %d\n%s%s", code, out, errs)
 	}
@@ -223,8 +223,11 @@ func TestCompletionConvertsTheWorld(t *testing.T) {
 	} else if out == "" {
 		t.Error("the issuer of two tenants is not listed as legacy")
 	}
-	if status := signInOf(t, proc, iw.user, iw.password); status != http.StatusOK {
+	if status := signInOf(t, proc, w.organizationOf(t, w.tenants["a"].ID), iw.user, iw.password); status != http.StatusOK {
 		t.Errorf("the split user signs in with %d", status)
+	}
+	if status := signInOf(t, proc, "", iw.user, iw.password); status == http.StatusOK {
+		t.Error("the platform account of the split user, which holds no platform role, still signs in")
 	}
 
 	stray := w.inst.Serve(t)
@@ -236,6 +239,19 @@ func TestCompletionConvertsTheWorld(t *testing.T) {
 	}
 }
 
+// organizationOf is the name of the organization that holds the tenant.
+func (w *world) organizationOf(t *testing.T, tenantID string) string {
+	t.Helper()
+	var org string
+	w.db.WithSuper(t, func(ctx context.Context, c *pgx.Conn) {
+		if err := c.QueryRow(ctx, `SELECT o.name FROM pandokos.organization o JOIN pandokos.organization_tenant l ON l.organization_id = o.id
+			WHERE l.tenant_id = $1::uuid`, tenantID).Scan(&org); err != nil {
+			t.Fatal(err)
+		}
+	})
+	return org
+}
+
 func old2cli(t *testing.T, p *instance.Process, keyFile string, args ...string) string {
 	t.Helper()
 	code, out, errs := p.CLI(t, keyFile, args...)
@@ -245,7 +261,12 @@ func old2cli(t *testing.T, p *instance.Process, keyFile string, args ...string) 
 	return out
 }
 
-func signInOf(t *testing.T, p *instance.Process, username, password string) int {
+// signInOf signs in at the platform, or in the organization when one is named.
+func signInOf(t *testing.T, p *instance.Process, organization, username, password string) int {
 	t.Helper()
-	return apitest.NewBrowserAt(p.Scheme+"://"+p.Admin, http.DefaultTransport).SignIn(t, username, password).Status
+	body := map[string]any{"username": username, "password": password}
+	if organization != "" {
+		body["organization"] = organization
+	}
+	return apitest.NewBrowserAt(p.Scheme+"://"+p.Admin, http.DefaultTransport).Do(t, http.MethodPost, "/v1/auth/sign-in", body, nil).Status
 }

@@ -190,13 +190,10 @@ func CallFor(tb testing.TB, op adminapi.Operation, p Params) Call {
 		body = map[string]any{"source": "embedded", "dry_run": true}
 	case "setModelRestriction":
 		body = map[string]any{"models": []string{}}
-	case "listTokenIssuers", "getTokenIssuer", "deleteTokenIssuer", "listTenantPlatformIssuers", "listSubjectMappings",
+	case "listTokenIssuers", "getTokenIssuer", "listTenantPlatformIssuers", "listSubjectMappings",
 		"getSubjectMapping", "deleteSubjectMapping", "listPlatformIssuers", "getPlatformIssuer", "deletePlatformIssuer",
 		"listPlatformIssuerTenants", "deletePlatformIssuerTenant":
-	case "createTokenIssuer":
-		n := unique.Add(1)
-		body = map[string]any{"name": UniqueName("issuer"), "issuer": "https://created-" + strconv.FormatInt(n, 10) + ".example.test", "audience": "created-" + strconv.FormatInt(n, 10)}
-	case "updateTokenIssuer", "updatePlatformIssuer":
+	case "updatePlatformIssuer":
 		body = map[string]any{"description": "changed by a test"}
 	case "createPlatformIssuer":
 		n := unique.Add(1)
@@ -204,8 +201,6 @@ func CallFor(tb testing.TB, op adminapi.Operation, p Params) Call {
 			"audience": "created-platform-" + strconv.FormatInt(n, 10), "tenant_claim": "org"}
 	case "createSubjectMapping":
 		body = map[string]any{"issuer": p.TokenIssuer, "subject": UniqueName("subject"), "service_account": p.ServiceAccount}
-	case "putPlatformIssuerTenant":
-		body = map[string]any{}
 	case "listLimits", "getLimit", "deleteLimit", "listTenantPlatformLimits", "listLimitEvents",
 		"listPlatformLimits", "getPlatformLimit", "deletePlatformLimit":
 	case "createLimit", "createPlatformLimit":
