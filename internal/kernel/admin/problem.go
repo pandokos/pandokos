@@ -52,6 +52,14 @@ var problems = map[adminapi.ProblemCode]problemSpec{
 
 	// Sprint 8.3, section 5.1: a cell pinned to one tenant creates no other.
 	adminapi.ProblemCodeCellPinned: {409, "Cell pinned", "Refused: this cell serves one tenant."},
+
+	// Sprint 13.1, section 5.5: organizations.
+	adminapi.ProblemCodeOrganizationSuspended:  {403, "Organization not active", "The organization is not active."},
+	adminapi.ProblemCodeTenantLimitReached:     {409, "Tenant limit reached", "The organization has its maximum number of tenants."},
+	adminapi.ProblemCodeSuspendedByPlatform:    {409, "Suspended by the platform", "The platform did this; only the platform can undo it."},
+	adminapi.ProblemCodeOrganizationHasTenants: {409, "Organization has tenants", "Every tenant of the organization must be deleted or being deleted first."},
+	adminapi.ProblemCodeOrganizationState:      {409, "Organization state", "The organization is in a state that does not allow this operation."},
+	adminapi.ProblemCodeUpgradePending:         {409, "Upgrade pending", "The upgrade of the installation is not complete."},
 }
 
 // The errors of the handlers and of the hooks; the Error hook turns each into a problem.
@@ -59,11 +67,12 @@ var (
 	errUnauthenticated = errors.New("admin: unauthenticated")
 	// ErrNotFound, ErrConflict and ErrInvalidState are the answers of a handler that found no resource,
 	// found one in the way, or found it in a state that does not allow the operation.
-	ErrNotFound     = errors.New("admin: not found")
-	ErrConflict     = errors.New("admin: conflict")
-	ErrInvalidState = errors.New("admin: invalid state")
-	errForbidden    = errors.New("admin: forbidden")
-	errTenantState  = errors.New("admin: tenant not active")
+	ErrNotFound          = errors.New("admin: not found")
+	ErrConflict          = errors.New("admin: conflict")
+	ErrInvalidState      = errors.New("admin: invalid state")
+	errForbidden         = errors.New("admin: forbidden")
+	errTenantState       = errors.New("admin: tenant not active")
+	errOrganizationState = errors.New("admin: organization not active")
 
 	// The errors of sprint 4.3.
 	errEscalation      = errors.New("admin: escalation refused")

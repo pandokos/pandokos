@@ -108,7 +108,7 @@ func NewWithServer(tb testing.TB, d *dbtest.Database, configure func(*http.Serve
 		}
 	})
 	auth, err := authn.New(authn.Options{
-		DB: a.Admin, Logger: logger, Kinds: []authn.Kind{authn.KindTenant, authn.KindPlatform},
+		DB: a.Admin, Logger: logger, Kinds: []authn.Kind{authn.KindTenant, authn.KindPlatform, authn.KindOrganization},
 	})
 	if err != nil {
 		tb.Fatal(err)

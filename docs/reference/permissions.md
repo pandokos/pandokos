@@ -11,7 +11,6 @@ default is deny: a request is allowed only when a role of the caller grants the 
 |---|---|---|---|---|---|
 | `identity:read` | self | - | Reading one's own identity, roles and permissions | `getMe`, `listBuiltinRoles`, `listPermissions` | `owner`, `tenant-admin`, `credential-manager`, `usage-viewer`, `auditor`, `developer`, `read-only`, `platform-admin`, `platform-auditor` |
 | `tenant:read` | platform | - | Reading and listing tenants, with their time zone, their active currency and their deletion | `getTenant`, `getTenantDeletion`, `listTenantDeletions`, `listTenants` | `platform-admin`, `platform-auditor` |
-| `tenant:write` | platform | - | Creating a tenant with its first administrator; changing its name and display name | `createTenant`, `updateTenant` | `platform-admin` |
 | `tenant:suspend` | platform | - | Suspending and reactivating a tenant | `reactivateTenant`, `suspendTenant` | `platform-admin` |
 | `platform_key:read` | platform | - | Reading and listing platform keys (metadata) | `getPlatformKey`, `listPlatformKeys` | `platform-admin`, `platform-auditor` |
 | `platform_key:write` | platform | - | Issuing a platform key | `createPlatformKey` | `platform-admin` |
@@ -76,6 +75,20 @@ default is deny: a request is allowed only when a role of the caller grants the 
 | `platform_event:read` | platform | - | Exporting the platform's events | `exportPlatformEvents` | `platform-admin`, `platform-auditor` |
 | `tenant:delete` | platform | - | Requesting and cancelling the deletion of a tenant, with a reason | `cancelTenantDeletion`, `requestTenantDeletion` | `platform-admin` |
 | `kek:read` | platform | - | Reading the versions of the key-encryption key and their state | `listKEKVersions` | `platform-admin`, `platform-auditor` |
+| `organization:read` | organization | - | Reading the organization of the caller | - | `organization-admin`, `organization-auditor` |
+| `organization_tenant:read` | organization | - | Reading and listing the tenants of the organization, with their deletion | - | `organization-admin`, `organization-auditor` |
+| `organization_tenant:write` | organization | - | Creating a tenant of the organization with its first administrator; changing its name, display name, time zone and external reference | `createTenant`, `updateTenant` | `organization-admin` |
+| `organization_tenant:suspend` | organization | - | Suspending and reactivating a tenant of the organization | - | `organization-admin` |
+| `organization_tenant:delete` | organization | - | Requesting and cancelling the deletion of a tenant of the organization, with a reason | - | `organization-admin` |
+| `organization_key:read` | organization | - | Reading and listing the keys of the organization (metadata) | - | `organization-admin`, `organization-auditor` |
+| `organization_key:write` | organization | - | Issuing a key of the organization | - | `organization-admin` |
+| `organization_key:revoke` | organization | - | Revoking a key of the organization | - | `organization-admin` |
+| `organization_audit:read` | organization | - | Reading the organization's audit log, the head of its chain and its export | - | `organization-admin`, `organization-auditor` |
+| `platform_organization:read` | platform | - | Reading and listing organizations | - | `platform-admin`, `platform-auditor` |
+| `organization:write` | platform | - | Creating an organization with its first administrator key; changing it; issuing a further administrator key | - | `platform-admin` |
+| `organization:suspend` | platform | - | Suspending and reactivating an organization | - | `platform-admin` |
+| `organization:delete` | platform | - | Requesting the deletion of an organization, with a reason | - | `platform-admin` |
+| `kek:rotate` | platform | - | Rotating the key-encryption key of an organization | - | `platform-admin` |
 
 ## Built-in roles
 
@@ -89,8 +102,11 @@ default is deny: a request is allowed only when a role of the caller grants the 
 | `developer` | tenant | yes | Issues virtual keys and calls models | `credential:read`, `credential:use`, `identity:read`, `limit:read`, `model:invoke`, `model:read`, `service_account:read`, `usage:read`, `virtual_key:read`, `virtual_key:revoke`, `virtual_key:write` |
 | `inference` | tenant | no | Calls models through the inference listener | `credential:use`, `model:invoke` |
 | `read-only` | tenant | yes | Reads everything of the tenant that can be read | `credential:read`, `event:read`, `event_destination:read`, `identity:read`, `limit:read`, `member:read`, `model:read`, `price_list:read`, `role:read`, `service_account:read`, `subject_mapping:read`, `support_action:read`, `token_issuer:read`, `usage:read`, `virtual_key:read` |
-| `platform-admin` | platform | yes | Administers the installation: tenants and platform keys | `catalog:price`, `catalog:read`, `catalog:write`, `identity:read`, `kek:read`, `metrics:read`, `platform_audit:read`, `platform_event:read`, `platform_issuer:delete`, `platform_issuer:read`, `platform_issuer:write`, `platform_key:read`, `platform_key:revoke`, `platform_key:write`, `platform_limit:delete`, `platform_limit:read`, `platform_limit:write`, `tenant:delete`, `tenant:read`, `tenant:suspend`, `tenant:write`, `tenant_credential:read`, `tenant_credential:revoke`, `tenant_support:open`, `tenant_support:read`, `user:read`, `user:write` |
-| `platform-auditor` | platform | yes | Reads the installation: tenants, keys, catalogue, issuers, limits, users, support actions and the platform's audit log | `catalog:read`, `identity:read`, `kek:read`, `metrics:read`, `platform_audit:read`, `platform_event:read`, `platform_issuer:read`, `platform_key:read`, `platform_limit:read`, `tenant:read`, `tenant_support:read`, `user:read` |
+| `platform-admin` | platform | yes | Administers the installation: tenants and platform keys | `catalog:price`, `catalog:read`, `catalog:write`, `identity:read`, `kek:read`, `kek:rotate`, `metrics:read`, `organization:delete`, `organization:suspend`, `organization:write`, `platform_audit:read`, `platform_event:read`, `platform_issuer:delete`, `platform_issuer:read`, `platform_issuer:write`, `platform_key:read`, `platform_key:revoke`, `platform_key:write`, `platform_limit:delete`, `platform_limit:read`, `platform_limit:write`, `platform_organization:read`, `tenant:delete`, `tenant:read`, `tenant:suspend`, `tenant_credential:read`, `tenant_credential:revoke`, `tenant_support:open`, `tenant_support:read`, `user:read`, `user:write` |
+| `platform-auditor` | platform | yes | Reads the installation: tenants, keys, catalogue, issuers, limits, users, support actions and the platform's audit log | `catalog:read`, `identity:read`, `kek:read`, `metrics:read`, `platform_audit:read`, `platform_event:read`, `platform_issuer:read`, `platform_key:read`, `platform_limit:read`, `platform_organization:read`, `tenant:read`, `tenant_support:read`, `user:read` |
+| `organization-admin` | organization | no | Administers one organization: its tenants, its keys and its audit log | `organization:read`, `organization_audit:read`, `organization_key:read`, `organization_key:revoke`, `organization_key:write`, `organization_tenant:delete`, `organization_tenant:read`, `organization_tenant:suspend`, `organization_tenant:write` |
+| `organization-auditor` | organization | no | Reads everything of the organization that can be read | `organization:read`, `organization_audit:read`, `organization_key:read`, `organization_tenant:read` |
+| `organization-billing` | organization | no | Reserved for the billing of the organization; holds no permission until sprint 13.3 |  |
 
 ## Permissions by tenant role
 
@@ -141,7 +157,6 @@ default is deny: a request is allowed only when a role of the caller grants the 
 | Platform permission | `platform-admin` | `platform-auditor` | Allows |
 |---|---|---|---|
 | `tenant:read` | x | x | Reading and listing tenants, with their time zone, their active currency and their deletion |
-| `tenant:write` | x | - | Creating a tenant with its first administrator; changing its name and display name |
 | `tenant:suspend` | x | - | Suspending and reactivating a tenant |
 | `platform_key:read` | x | x | Reading and listing platform keys (metadata) |
 | `platform_key:write` | x | - | Issuing a platform key |
@@ -166,6 +181,25 @@ default is deny: a request is allowed only when a role of the caller grants the 
 | `platform_event:read` | x | x | Exporting the platform's events |
 | `tenant:delete` | x | - | Requesting and cancelling the deletion of a tenant, with a reason |
 | `kek:read` | x | x | Reading the versions of the key-encryption key and their state |
+| `platform_organization:read` | x | x | Reading and listing organizations |
+| `organization:write` | x | - | Creating an organization with its first administrator key; changing it; issuing a further administrator key |
+| `organization:suspend` | x | - | Suspending and reactivating an organization |
+| `organization:delete` | x | - | Requesting the deletion of an organization, with a reason |
+| `kek:rotate` | x | - | Rotating the key-encryption key of an organization |
+
+## Permissions by organization role
+
+| Organization permission | `organization-admin` | `organization-auditor` | `organization-billing` | Allows |
+|---|---|---|---|---|
+| `organization:read` | x | x | - | Reading the organization of the caller |
+| `organization_tenant:read` | x | x | - | Reading and listing the tenants of the organization, with their deletion |
+| `organization_tenant:write` | x | - | - | Creating a tenant of the organization with its first administrator; changing its name, display name, time zone and external reference |
+| `organization_tenant:suspend` | x | - | - | Suspending and reactivating a tenant of the organization |
+| `organization_tenant:delete` | x | - | - | Requesting and cancelling the deletion of a tenant of the organization, with a reason |
+| `organization_key:read` | x | x | - | Reading and listing the keys of the organization (metadata) |
+| `organization_key:write` | x | - | - | Issuing a key of the organization |
+| `organization_key:revoke` | x | - | - | Revoking a key of the organization |
+| `organization_audit:read` | x | x | - | Reading the organization's audit log, the head of its chain and its export |
 
 ## Operations that require a reason
 
@@ -190,7 +224,7 @@ The six limit permissions: `owner` and `tenant-admin` have `limit:read`, `limit:
 `limit:delete`; `platform-admin` has `platform_limit:read`, `platform_limit:write` and
 `platform_limit:delete`. The role `inference` has none. A platform principal cannot write a tenant's own
 rules and a tenant principal can neither read nor write platform rules beyond the ceilings that apply to
-its own tenant (`listTenantPlatformLimits`, under `limit:read`). The holders are those of the tables above ([limits guide](../operations/limits.md)). The platform sets a tenant's time zone with `tenant:write` (`createTenant`, `updateTenant`). A tenant sets its own time zone and its active currency with `tenant_setting:write`, which sprint 4.3 split from `limit:write` and `price_list:write`. **No platform permission reads or writes a tenant's usage records, limit events or price lists**, and no platform role is a usage viewer, not even under a support action ([ADR 0054](../adr/0054-usage-data-is-the-tenants.md)): what a platform principal reads of a tenant is its setting (the active currency on the `Tenant` resource), never what it consumes or pays.
+its own tenant (`listTenantPlatformLimits`, under `limit:read`). The holders are those of the tables above ([limits guide](../operations/limits.md)). The organization of a tenant sets its time zone with `organization_tenant:write` (sprint 13.1). A tenant sets its own time zone and its active currency with `tenant_setting:write`, which sprint 4.3 split from `limit:write` and `price_list:write`. **No platform permission reads or writes a tenant's usage records, limit events or price lists**, and no platform role is a usage viewer, not even under a support action ([ADR 0054](../adr/0054-usage-data-is-the-tenants.md)): what a platform principal reads of a tenant is its setting (the active currency on the `Tenant` resource), never what it consumes or pays.
 
 Every operation of an inference family needs the same pair of permissions, `model:invoke` and `credential:use`, and both are
 required: `chat.completions`, `responses` and `embeddings` for `openai`; `messages` and `messages.count_tokens` for `anthropic`.

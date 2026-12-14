@@ -119,7 +119,11 @@ func TestBuiltinNamesInMigration(t *testing.T) {
 	}
 	var want []string
 	for _, r := range authz.Roles() {
-		want = append(want, r.Name)
+		// The names of the roles of an organization are refused by the API (createRole checks every built-in
+		// name); the constraint of migration 0014 is its backstop and is not changed by 0021.
+		if r.Scope != authz.ScopeOrganization {
+			want = append(want, r.Name)
+		}
 	}
 	sort.Strings(got)
 	sort.Strings(want)

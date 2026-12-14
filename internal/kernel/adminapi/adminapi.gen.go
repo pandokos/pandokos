@@ -335,7 +335,7 @@ func (v *BuiltinRole) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
 	}
 	if !v.Scope.Valid() {
-		errs = append(errs, FieldError{Field: "scope", Message: "must be one of platform, tenant, self"})
+		errs = append(errs, FieldError{Field: "scope", Message: "must be one of platform, tenant, self, organization"})
 	}
 	for _, item := range v.Permissions {
 		if !re4.MatchString(item) {
@@ -2878,7 +2878,7 @@ func (v *Permission) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "name", Message: "length must be at most 64"})
 	}
 	if !v.Scope.Valid() {
-		errs = append(errs, FieldError{Field: "scope", Message: "must be one of platform, tenant, self"})
+		errs = append(errs, FieldError{Field: "scope", Message: "must be one of platform, tenant, self, organization"})
 	}
 	return errs
 }
@@ -2908,15 +2908,16 @@ type PermissionScope string
 
 // Values of PermissionScope.
 const (
-	PermissionScopePlatform PermissionScope = "platform"
-	PermissionScopeTenant   PermissionScope = "tenant"
-	PermissionScopeSelf     PermissionScope = "self"
+	PermissionScopePlatform     PermissionScope = "platform"
+	PermissionScopeTenant       PermissionScope = "tenant"
+	PermissionScopeSelf         PermissionScope = "self"
+	PermissionScopeOrganization PermissionScope = "organization"
 )
 
 // Valid reports whether v is a value of the enumeration.
 func (v PermissionScope) Valid() bool {
 	switch v {
-	case PermissionScopePlatform, PermissionScopeTenant, PermissionScopeSelf:
+	case PermissionScopePlatform, PermissionScopeTenant, PermissionScopeSelf, PermissionScopeOrganization:
 		return true
 	}
 	return false
@@ -3955,7 +3956,7 @@ var nestedProblem = []nestedSpec{{Name: "errors", Many: true, Required: required
 func (v *Problem) Validate() []FieldError {
 	var errs []FieldError
 	if !v.Code.Valid() {
-		errs = append(errs, FieldError{Field: "code", Message: "must be one of invalid_request, unauthenticated, forbidden, tenant_suspended, not_found, conflict, invalid_state, request_too_large, unsupported_media_type, internal, unavailable, credential_rejected, validation_unavailable, price_source_unavailable, price_dataset_invalid, too_many_attempts, password_change_required, csrf_rejected, sign_in_disabled, idempotency_key_reused, idempotency_in_progress, idempotency_response_lost, escalation_refused, support_disabled, role_in_use, cell_pinned"})
+		errs = append(errs, FieldError{Field: "code", Message: "must be one of invalid_request, unauthenticated, forbidden, tenant_suspended, not_found, conflict, invalid_state, request_too_large, unsupported_media_type, internal, unavailable, credential_rejected, validation_unavailable, price_source_unavailable, price_dataset_invalid, too_many_attempts, password_change_required, csrf_rejected, sign_in_disabled, idempotency_key_reused, idempotency_in_progress, idempotency_response_lost, escalation_refused, support_disabled, role_in_use, cell_pinned, organization_suspended, tenant_limit_reached, suspended_by_platform, organization_has_tenants, organization_state, upgrade_pending"})
 	}
 	for i := range v.Errors {
 		for _, e := range v.Errors[i].Validate() {
@@ -3996,12 +3997,18 @@ const (
 	ProblemCodeSupportDisabled         ProblemCode = "support_disabled"
 	ProblemCodeRoleInUse               ProblemCode = "role_in_use"
 	ProblemCodeCellPinned              ProblemCode = "cell_pinned"
+	ProblemCodeOrganizationSuspended   ProblemCode = "organization_suspended"
+	ProblemCodeTenantLimitReached      ProblemCode = "tenant_limit_reached"
+	ProblemCodeSuspendedByPlatform     ProblemCode = "suspended_by_platform"
+	ProblemCodeOrganizationHasTenants  ProblemCode = "organization_has_tenants"
+	ProblemCodeOrganizationState       ProblemCode = "organization_state"
+	ProblemCodeUpgradePending          ProblemCode = "upgrade_pending"
 )
 
 // Valid reports whether v is a value of the enumeration.
 func (v ProblemCode) Valid() bool {
 	switch v {
-	case ProblemCodeInvalidRequest, ProblemCodeUnauthenticated, ProblemCodeForbidden, ProblemCodeTenantSuspended, ProblemCodeNotFound, ProblemCodeConflict, ProblemCodeInvalidState, ProblemCodeRequestTooLarge, ProblemCodeUnsupportedMediaType, ProblemCodeInternal, ProblemCodeUnavailable, ProblemCodeCredentialRejected, ProblemCodeValidationUnavailable, ProblemCodePriceSourceUnavailable, ProblemCodePriceDatasetInvalid, ProblemCodeTooManyAttempts, ProblemCodePasswordChangeRequired, ProblemCodeCsrfRejected, ProblemCodeSignInDisabled, ProblemCodeIdempotencyKeyReused, ProblemCodeIdempotencyInProgress, ProblemCodeIdempotencyResponseLost, ProblemCodeEscalationRefused, ProblemCodeSupportDisabled, ProblemCodeRoleInUse, ProblemCodeCellPinned:
+	case ProblemCodeInvalidRequest, ProblemCodeUnauthenticated, ProblemCodeForbidden, ProblemCodeTenantSuspended, ProblemCodeNotFound, ProblemCodeConflict, ProblemCodeInvalidState, ProblemCodeRequestTooLarge, ProblemCodeUnsupportedMediaType, ProblemCodeInternal, ProblemCodeUnavailable, ProblemCodeCredentialRejected, ProblemCodeValidationUnavailable, ProblemCodePriceSourceUnavailable, ProblemCodePriceDatasetInvalid, ProblemCodeTooManyAttempts, ProblemCodePasswordChangeRequired, ProblemCodeCsrfRejected, ProblemCodeSignInDisabled, ProblemCodeIdempotencyKeyReused, ProblemCodeIdempotencyInProgress, ProblemCodeIdempotencyResponseLost, ProblemCodeEscalationRefused, ProblemCodeSupportDisabled, ProblemCodeRoleInUse, ProblemCodeCellPinned, ProblemCodeOrganizationSuspended, ProblemCodeTenantLimitReached, ProblemCodeSuspendedByPlatform, ProblemCodeOrganizationHasTenants, ProblemCodeOrganizationState, ProblemCodeUpgradePending:
 		return true
 	}
 	return false
@@ -6967,9 +6974,9 @@ var Operations = []Operation{
 	{ID: "getTenantSupportAction", Owner: "kernel", Method: "GET", Path: "/v1/tenant-support/{tenant}/actions/{action}", Permission: "tenant_support:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "action", Pattern: re2}}},
 	{ID: "closeSupportAction", Owner: "kernel", Method: "POST", Path: "/v1/tenant-support/{tenant}/actions/{action}/close", Permission: "tenant_support:open", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "action", Pattern: re2}}},
 	{ID: "listTenants", Owner: "kernel", Method: "GET", Path: "/v1/tenants", Permission: "tenant:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
-	{ID: "createTenant", Owner: "kernel", Method: "POST", Path: "/v1/tenants", Permission: "tenant:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
+	{ID: "createTenant", Owner: "kernel", Method: "POST", Path: "/v1/tenants", Permission: "organization_tenant:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
 	{ID: "getTenant", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}", Permission: "tenant:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "updateTenant", Owner: "kernel", Method: "PATCH", Path: "/v1/tenants/{tenant}", Permission: "tenant:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "updateTenant", Owner: "kernel", Method: "PATCH", Path: "/v1/tenants/{tenant}", Permission: "organization_tenant:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "getActiveCurrency", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/active-currency", Permission: "price_list:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "setActiveCurrency", Owner: "llm-gateway", Method: "PUT", Path: "/v1/tenants/{tenant}/active-currency", Permission: "tenant_setting:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "listAuditEvents", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/audit-events", Permission: "audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},

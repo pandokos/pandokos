@@ -31,6 +31,9 @@ role can be given to a service account.
 | `read-only` | tenant | Every tenant permission whose action is `read` |
 | `platform-admin` | platform | Administers the installation: every platform permission |
 | `platform-auditor` | platform | Reads the installation: tenants, keys, catalogue, issuers, limits, users, support actions and the platform's audit log (`platform_audit:read`); reads no credential of a tenant |
+| `organization-admin` | organization | Administers one organization: every permission of the organization scope. Held by keys of the organization (`pdk_o…`) only |
+| `organization-auditor` | organization | Reads what an organization holds: every `:read` permission of its scope |
+| `organization-billing` | organization | Reserved for the billing of the organization; holds no permission until sprint 13.3 |
 
 `credential-manager` has no `credential:use` because that permission is for callers and has an
 effect only together with `model:invoke`. `developer` issues keys, but only for service accounts that

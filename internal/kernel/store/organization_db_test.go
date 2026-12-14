@@ -199,8 +199,7 @@ func TestOrganizationStates(t *testing.T) {
 		t.Errorf("the name of a deleted organization is not free: %v", err)
 	}
 	// No runtime role updates the state, and the platform scope writes the rest.
-	var live organization.ID
-	live = dbtest.NewOrganization(t, e.d)
+	live := dbtest.NewOrganization(t, e.d)
 	for _, role := range []*store.DB{e.admin} {
 		err := e.inPlatform(role, func(c context.Context, tx store.Tx, _ *queries.Queries) error {
 			_, err := tx.Exec(c, `UPDATE pandokos.organization SET state = 'suspended' WHERE id = $1::uuid`, live.String())
@@ -264,8 +263,11 @@ func TestOrganizationTenantFunctions(t *testing.T) {
 			return err
 		}
 		rows, err := q.ListOrganizationTenants(c, queries.ListOrganizationTenantsParams{Tenant: ptr(two.String()), PageSize: 10})
-		if err != nil || len(rows) != 1 {
-			return fmt.Errorf("list: %d rows, %v", len(rows), err)
+		if err != nil {
+			return err
+		}
+		if len(rows) != 1 {
+			return fmt.Errorf("list: %d rows", len(rows))
 		}
 		if r := rows[0]; r.Name != "fn-two-renamed" || r.DisplayName != "Two" || r.ExternalReference != "crm-2" || r.State != "active" || r.SuspendedBy != "" {
 			t.Errorf("after the update: %+v", r)

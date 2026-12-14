@@ -24,7 +24,7 @@ func (p *process) setupAdmin() error {
 	cfg, logger, db := p.cfg, p.logger, p.adminDB
 	a := &adminParts{}
 	p.adm = a
-	authOpts := authn.Options{DB: db, Logger: logger, Kinds: []authn.Kind{authn.KindTenant, authn.KindPlatform}, Pin: cfg.Pin(), OnPinRefusal: p.cell.refused}
+	authOpts := authn.Options{DB: db, Logger: logger, Kinds: []authn.Kind{authn.KindTenant, authn.KindPlatform, authn.KindOrganization}, Pin: cfg.Pin(), OnPinRefusal: p.cell.refused}
 	if cfg.Tokens.Enabled && cfg.Tokens.AdminListener {
 		// The key cache is the gateway's when this process has that role, its own otherwise; the administration
 		// listener keeps no principal cache either way.

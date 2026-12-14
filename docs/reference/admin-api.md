@@ -79,6 +79,12 @@ Errors are RFC 9457 problems (`application/problem+json`) with a fixed sentence 
 | `support_disabled` | 403 | `openSupportAction` while `support.enabled` is false |
 | `role_in_use` | 409 | `deleteRole` for a custom role that a member or a service account still holds |
 | `cell_pinned` | 409 | `createTenant` on a cell pinned to one tenant (`tenancy.pinned_tenant`) |
+| `organization_suspended` | 403 | a change in an organization that is not active (reads still work) |
+| `tenant_limit_reached` | 409 | the organization has its maximum number of tenants |
+| `suspended_by_platform` | 409 | the organization reactivates a tenant, or cancels a deletion, that the platform requested |
+| `organization_has_tenants` | 409 | the deletion of an organization with a tenant that is not being deleted |
+| `organization_state` | 409 | the organization is in a state that does not allow the change |
+| `upgrade_pending` | 409 | the key of an organization rotated before `pandokos upgrade complete` |
 | `idempotency_key_reused` | 422 | the `Idempotency-Key` was used with another request |
 | `idempotency_in_progress` | 409 | the first request with the key is still running (`Retry-After`) |
 | `idempotency_response_lost` | 409 | the first request succeeded and its response was not kept |

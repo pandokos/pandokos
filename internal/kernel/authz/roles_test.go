@@ -56,8 +56,8 @@ func TestCatalogueAdditions(t *testing.T) {
 			support = append(support, p)
 		}
 	}
-	if count[authz.ScopeTenant] != 39 || count[authz.ScopePlatform] != 26 || count[authz.ScopeSelf] != 2 || len(authz.Catalogue()) != 67 {
-		t.Errorf("scopes %v (%d permissions), want 39 tenant, 26 platform, 2 self (67)", count, len(authz.Catalogue()))
+	if count[authz.ScopeTenant] != 39 || count[authz.ScopePlatform] != 30 || count[authz.ScopeSelf] != 2 || count[authz.ScopeOrganization] != 9 || len(authz.Catalogue()) != 80 {
+		t.Errorf("scopes %v (%d permissions), want 39 tenant, 30 platform, 2 self, 9 organization (80)", count, len(authz.Catalogue()))
 	}
 	wantInTenant := []string{"tenant_credential:read", "tenant_credential:revoke", "tenant_support:open", "tenant_support:read"}
 	if got := names(inTenant); !reflect.DeepEqual(got, wantInTenant) {
@@ -117,7 +117,7 @@ func readGolden(t *testing.T) (order []string, lines map[string]goldenLine) {
 			continue
 		}
 		cols := strings.Split(sc.Text(), "\t")
-		if len(cols) != 4 || (cols[1] != "tenant" && cols[1] != "platform") || (cols[2] != "yes" && cols[2] != "no") {
+		if len(cols) != 4 || (cols[1] != "tenant" && cols[1] != "platform" && cols[1] != "organization") || (cols[2] != "yes" && cols[2] != "no") {
 			t.Fatalf("roles.golden: malformed line %q", sc.Text())
 		}
 		perms := strings.Fields(cols[3])
@@ -155,8 +155,8 @@ func diff(a, b []string) []string {
 func TestBuiltinRolesGolden(t *testing.T) {
 	order, golden := readGolden(t)
 	roles := authz.Roles()
-	if len(roles) != 10 || len(order) != 10 {
-		t.Fatalf("%d roles and %d golden lines, want ten of each", len(roles), len(order))
+	if len(roles) != 13 || len(order) != 13 {
+		t.Fatalf("%d roles and %d golden lines, want thirteen of each", len(roles), len(order))
 	}
 	for i, r := range roles {
 		if r.Name != order[i] {
@@ -183,8 +183,8 @@ func TestBuiltinRolesGolden(t *testing.T) {
 			members = append(members, r.Name)
 		}
 	}
-	if !reflect.DeepEqual(members, []string{authz.RoleInference}) {
-		t.Errorf("the roles a person cannot hold are %v, want only inference", members)
+	if !reflect.DeepEqual(members, []string{authz.RoleInference, authz.RoleOrganizationAdmin, authz.RoleOrganizationAuditor, authz.RoleOrganizationBilling}) {
+		t.Errorf("the roles a person cannot hold are %v, want inference and the three of an organization", members)
 	}
 
 	// By construction: the golden file is checked against the catalogue, not against itself.
@@ -230,8 +230,9 @@ func TestBuiltinRolesGolden(t *testing.T) {
 				t.Errorf("%s (%s) holds the %s permission %s", name, g.scope, perm.Scope, p)
 			}
 		}
-		// inference is the one role without identity:read (§5.2: "unchanged"; maintainer's decision at part A).
-		if !contains(g.permissions, authz.IdentityRead) && name != authz.RoleInference {
+		// inference is the one role without identity:read (§5.2: "unchanged"; maintainer's decision at part A); the roles of an
+		// organization hold the permissions of its scope and nothing else (§5.4).
+		if !contains(g.permissions, authz.IdentityRead) && name != authz.RoleInference && g.scope != authz.ScopeOrganization {
 			t.Errorf("%s lacks identity:read", name)
 		}
 	}
@@ -251,9 +252,9 @@ func TestEffectiveGranted(t *testing.T) {
 		{"granted counts for a member", authz.Principal{Kind: authz.KindUser, TenantID: a, TenantState: tenant.StateActive, Roles: []string{authz.RoleUsageViewer, "custom"}, Granted: []string{authz.RoleRead}},
 			[]string{authz.EventRead, authz.IdentityRead, perm.LimitRead, perm.ModelRead, perm.PriceListRead, authz.RoleRead, authz.SessionSelf, perm.UsageRead}},
 		{"granted does not count for a platform principal", authz.Principal{Kind: authz.KindPlatform, Roles: []string{authz.RolePlatformAuditor}, Granted: []string{authz.MemberRead, authz.RoleRead}},
-			[]string{perm.CatalogRead, authz.IdentityRead, authz.KEKRead, authz.MetricsRead, authz.PlatformAuditRead, authz.PlatformEventRead, authz.PlatformIssuerRead, authz.PlatformKeyRead, perm.PlatformLimitRead, authz.TenantRead, authz.TenantSupportRead, authz.UserRead}},
+			[]string{perm.CatalogRead, authz.IdentityRead, authz.KEKRead, authz.MetricsRead, authz.PlatformAuditRead, authz.PlatformEventRead, authz.PlatformIssuerRead, authz.PlatformKeyRead, perm.PlatformLimitRead, authz.PlatformOrganizationRead, authz.TenantRead, authz.TenantSupportRead, authz.UserRead}},
 		{"granted does not count for a platform user", authz.Principal{Kind: authz.KindUser, Roles: []string{authz.RolePlatformAuditor}, Granted: []string{authz.MemberRead}},
-			[]string{perm.CatalogRead, authz.IdentityRead, authz.KEKRead, authz.MetricsRead, authz.PlatformAuditRead, authz.PlatformEventRead, authz.PlatformIssuerRead, authz.PlatformKeyRead, perm.PlatformLimitRead, authz.SessionSelf, authz.TenantRead, authz.TenantSupportRead, authz.UserRead}},
+			[]string{perm.CatalogRead, authz.IdentityRead, authz.KEKRead, authz.MetricsRead, authz.PlatformAuditRead, authz.PlatformEventRead, authz.PlatformIssuerRead, authz.PlatformKeyRead, perm.PlatformLimitRead, authz.PlatformOrganizationRead, authz.SessionSelf, authz.TenantRead, authz.TenantSupportRead, authz.UserRead}},
 		{"a principal without tenant roles gets nothing from granted", authz.Principal{Kind: authz.KindServiceAccount, TenantID: a, Roles: nil, Granted: []string{authz.MemberRead}}, nil},
 		{"an unknown name, a platform and a self permission are dropped", authz.Principal{Kind: authz.KindServiceAccount, TenantID: a, Roles: []string{authz.RoleInference},
 			Granted: []string{"ghost:thing", authz.TenantRead, authz.IdentityRead, authz.SessionSelf, "not-a-permission", authz.MemberRead}},
@@ -321,7 +322,7 @@ func TestDecideSupport(t *testing.T) {
 				t.Errorf("%s, another tenant, %s: %d, want %d", kind, perm.Name, got, other)
 			}
 			// A suspended tenant: every permission that would reach it is tenant_suspended.
-			if got := authz.Decide(mk(kind, tenant.StateSuspended), perm.Name, authz.Target{TenantID: a}); perm.Scope == authz.ScopePlatform {
+			if got := authz.Decide(mk(kind, tenant.StateSuspended), perm.Name, authz.Target{TenantID: a}); perm.Scope == authz.ScopePlatform || perm.Scope == authz.ScopeOrganization {
 				if got != authz.Deny {
 					t.Errorf("%s, suspended, %s: %d, want deny", kind, perm.Name, got)
 				}

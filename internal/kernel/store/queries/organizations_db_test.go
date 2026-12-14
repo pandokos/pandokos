@@ -2,6 +2,7 @@ package queries_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -61,7 +62,7 @@ func organizationStatements(c context.Context, t *testing.T, d *dbtest.Database,
 		if got, err = q.GetOrganizationByName(c, "org-a"); err != nil || got != orgA {
 			t.Errorf("GetOrganizationByName: %+v %v", got, err)
 		}
-		if _, err = q.GetOrganizationByName(c, "nobody"); err != store.ErrNoRows {
+		if _, err = q.GetOrganizationByName(c, "nobody"); !errors.Is(err, store.ErrNoRows) {
 			t.Errorf("GetOrganizationByName of an unknown name: %v", err)
 		}
 		mark("ListOrganizations")
@@ -193,7 +194,7 @@ func organizationStatements(c context.Context, t *testing.T, d *dbtest.Database,
 		if err != nil || got.KeyID != "oaaaaaaaaaaaaaaab" || string(got.SecretHash) != string(hash) || got.State != "active" || got.RevokedAt != nil {
 			t.Errorf("GetOrganizationKeyByKeyID: %+v %v", got, err)
 		}
-		if _, err = q.GetOrganizationKeyByKeyID(c, "oaaaaaaaaaaaaaaaz"); err != store.ErrNoRows {
+		if _, err = q.GetOrganizationKeyByKeyID(c, "oaaaaaaaaaaaaaaaz"); !errors.Is(err, store.ErrNoRows) {
 			t.Errorf("GetOrganizationKeyByKeyID of an unknown key: %v", err)
 		}
 		time.Sleep(3 * time.Millisecond)
@@ -273,7 +274,7 @@ func organizationStatements(c context.Context, t *testing.T, d *dbtest.Database,
 	}))
 	must("organization B reads nothing of A", admin.WithOrganization(c, b, func(c context.Context, tx store.Tx) error {
 		q := queries.New(tx)
-		if _, err := q.GetOrganizationAuditHead(c); err != store.ErrNoRows {
+		if _, err := q.GetOrganizationAuditHead(c); !errors.Is(err, store.ErrNoRows) {
 			t.Errorf("the head of B: %v", err)
 		}
 		if rows, err := q.ListOrganizationTenants(c, queries.ListOrganizationTenantsParams{PageSize: 10}); err != nil || len(rows) != 0 {
@@ -291,7 +292,7 @@ func organizationStatements(c context.Context, t *testing.T, d *dbtest.Database,
 		if got, err := q.OrganizationOfTenant(c, tid); err != nil || got != orgA.ID {
 			t.Errorf("OrganizationOfTenant: %q %v", got, err)
 		}
-		if _, err := q.OrganizationOfTenant(c, "0192f0f0-5555-7000-8000-0000000000bb"); err != store.ErrNoRows {
+		if _, err := q.OrganizationOfTenant(c, "0192f0f0-5555-7000-8000-0000000000bb"); !errors.Is(err, store.ErrNoRows) {
 			t.Errorf("OrganizationOfTenant of a stranger: %v", err)
 		}
 		mark("ClearOrganizationSuspension")

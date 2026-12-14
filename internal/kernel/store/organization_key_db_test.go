@@ -3,6 +3,7 @@ package store_test
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -437,7 +438,7 @@ func TestOrganizationKeyTable(t *testing.T) {
 		_, err := q.GetOrganizationKeyByKeyID(c, good)
 		return err
 	})
-	if err != store.ErrNoRows {
+	if !errors.Is(err, store.ErrNoRows) {
 		t.Errorf("a key of A read by B: %v, want no row", err)
 	}
 	for i, want := range []int64{1, 0} {

@@ -365,7 +365,7 @@ func TestOrganizationLogPlatformWrites(t *testing.T) {
 		t.Fatal(err)
 	}
 	read := func(org organization.ID) (n int, head int64) {
-		err := e.inOrg(e.admin, org, func(c context.Context, tx store.Tx, q *queries.Queries) error {
+		err := e.inOrg(e.admin, org, func(c context.Context, _ store.Tx, q *queries.Queries) error {
 			rows, err := q.ListOrganizationAuditEvents(c, queries.ListOrganizationAuditEventsParams{BeforeSeq: 1 << 60, PageSize: 100})
 			n = len(rows)
 			if err != nil {

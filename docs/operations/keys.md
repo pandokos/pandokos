@@ -17,13 +17,13 @@ pdk_<key id>_<secret><checksum>
 ```
 
 A key is 81 characters: the prefix `pdk_`, a 17-character key ID (a kind letter, `t` for a virtual
-key and `p` for a platform key, then 16 characters), a separator, a 256-bit secret and a CRC-32
+key, `p` for a platform key and `o` for an organization key, then 16 characters), a separator, a 256-bit secret and a CRC-32
 checksum, in the lower-case base32 alphabet `a-z2-7`. The key ID is public: it names the key in the
 API, in logs and in audit records. Only the SHA-256 of the secret is stored. The expression for
 secret scanners is:
 
 ```
-pdk_[tp][a-z2-7]{16}_[a-z2-7]{59}
+pdk_[top][a-z2-7]{16}_[a-z2-7]{59}
 ```
 
 Use it in the secret scanner of your repositories: as a custom pattern in GitHub secret scanning

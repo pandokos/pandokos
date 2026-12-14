@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
+	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
@@ -99,6 +100,9 @@ func New(o Options) (*Authenticator, error) {
 		if k == KindPlatform && o.DB.Role() != store.RoleAdmin {
 			return nil, errors.New("authn: platform keys need the pool of the admin role")
 		}
+		if k == KindOrganization && o.DB.Role() != store.RoleAdmin {
+			return nil, errors.New("authn: organization keys need the pool of the admin role")
+		}
 		if k == KindToken {
 			if err := checkTokens(o); err != nil {
 				return nil, err
@@ -176,8 +180,67 @@ func (a *Authenticator) authenticate(ctx context.Context, presented string, peer
 		p, err := a.platform(ctx, keyID, hash)
 		return p, "key", err
 	}
+	if kind == KindOrganization {
+		p, err := a.organization(ctx, keyID, hash)
+		return p, "key", err
+	}
 	p, err := a.virtual(ctx, keyID, hash)
 	return p, "key", err
+}
+
+// organization verifies an organization key: the organization of the key ID is looked up without a scope, then
+// the key and the organization are read in that organization's scope. An organization that is deleted is as
+// unknown as the key.
+func (a *Authenticator) organization(ctx context.Context, keyID string, hash [32]byte) (authz.Principal, error) {
+	var text string
+	err := a.db.Unscoped(ctx, func(ctx context.Context, tx store.Tx) error {
+		var err error
+		text, err = queries.New(tx).LookupOrganizationKey(ctx, keyID)
+		return err
+	})
+	if err != nil {
+		return authz.Principal{}, unavailable(err)
+	}
+	oid, perr := organization.ParseID(text)
+	if text == "" || perr != nil {
+		return authz.Principal{}, &Failure{Reason: ReasonUnknownKey, KeyID: keyID}
+	}
+	var (
+		key queries.GetOrganizationKeyByKeyIDRow
+		org queries.PandokosOrganization
+	)
+	err = a.db.WithOrganization(ctx, oid, func(ctx context.Context, tx store.Tx) error {
+		q := queries.New(tx)
+		var err error
+		if key, err = q.GetOrganizationKeyByKeyID(ctx, keyID); err != nil {
+			return err
+		}
+		org, err = q.GetOrganization(ctx, oid.String())
+		return err
+	})
+	switch {
+	case errors.Is(err, store.ErrNoRows):
+		return authz.Principal{}, &Failure{Reason: ReasonUnknownKey, KeyID: keyID}
+	case errors.Is(err, store.ErrTenantNotPinned):
+		return authz.Principal{}, a.notPinned()
+	case err != nil:
+		return authz.Principal{}, unavailable(err)
+	}
+	now := a.now()
+	switch {
+	case organization.State(org.State) == organization.StateDeleted:
+		return authz.Principal{}, &Failure{Reason: ReasonUnknownKey, KeyID: keyID}
+	case subtle.ConstantTimeCompare(key.SecretHash, hash[:]) != 1:
+		return authz.Principal{}, &Failure{Reason: ReasonWrongSecret, KeyID: keyID}
+	case key.RevokedAt != nil:
+		return authz.Principal{}, &Failure{Reason: ReasonRevoked, KeyID: keyID}
+	case key.ExpiresAt != nil && !key.ExpiresAt.After(now):
+		return authz.Principal{}, &Failure{Reason: ReasonExpired, KeyID: keyID}
+	}
+	return authz.Principal{
+		Kind: authz.KindServiceAccount, ID: keyID, Name: key.Description, KeyID: keyID, Roles: append([]string{}, key.Roles...),
+		OrganizationID: oid, OrganizationName: org.Name, OrganizationState: organization.State(org.State),
+	}, nil
 }
 
 func (a *Authenticator) platform(ctx context.Context, keyID string, hash [32]byte) (authz.Principal, error) {

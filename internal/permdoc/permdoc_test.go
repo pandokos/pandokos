@@ -223,8 +223,8 @@ func TestGenerate(t *testing.T) {
 		if tab == nil {
 			t.Fatal("no role table (columns: role, scope, members, description, permissions)")
 		}
-		if len(tab.rows) != 10 {
-			t.Errorf("%d roles in the table, want ten", len(tab.rows))
+		if len(tab.rows) != 13 {
+			t.Errorf("%d roles in the table, want thirteen", len(tab.rows))
 		}
 		for _, r := range tab.rows {
 			name := unquote(r[0])
@@ -241,14 +241,14 @@ func TestGenerate(t *testing.T) {
 			}
 			got := rePermission.FindAllString(r[4], -1)
 			sort.Strings(got)
-			if !reflect.DeepEqual(got, g.permissions) {
+			if !reflect.DeepEqual(nilIfEmpty(got), nilIfEmpty(g.permissions)) {
 				t.Errorf("%s: permissions %v, the golden file says %v", name, got, g.permissions)
 			}
 		}
 	})
 
-	t.Run("the role-by-permission matrix, for the tenant and for the platform", func(t *testing.T) {
-		for _, scope := range []string{"tenant", "platform"} {
+	t.Run("the role-by-permission matrix, for the tenant, the platform and the organization", func(t *testing.T) {
+		for _, scope := range []string{"tenant", "platform", "organization"} {
 			var tab *table
 			for i := range tabs {
 				if matrixOf(tabs[i], scope, golden) {
@@ -342,7 +342,7 @@ func readGolden(t *testing.T) map[string]goldenRole {
 		t.Fatal(err)
 	}
 	out := map[string]goldenRole{}
-	for _, line := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+	for _, line := range strings.Split(strings.TrimRight(string(b), "\n"), "\n") {
 		c := strings.Split(line, "\t")
 		if len(c) != 4 {
 			t.Fatalf("roles.golden: %q", line)

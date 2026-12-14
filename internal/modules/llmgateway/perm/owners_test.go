@@ -11,7 +11,7 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 )
 
-// TestCatalogueOwners is T-1385 for the owners: every permission has an owner, 43 are the kernel's and 24
+// TestCatalogueOwners is T-1385 for the owners: every permission has an owner, 56 are the kernel's and 24
 // the gateway's, the ranks are unique and the catalogue is in the order of its ranks. The comparison with
 // test/fixtures/v0.4/catalogue.json is TestCatalogueOfV04.
 func TestCatalogueOwners(t *testing.T) {
@@ -33,8 +33,8 @@ func TestCatalogueOwners(t *testing.T) {
 		}
 		prev = p.Rank
 	}
-	if count["kernel"] != 43 || count["llm-gateway"] != 24 || len(count) != 2 {
-		t.Fatalf("owners = %v, want kernel 43 and llm-gateway 24", count)
+	if count["kernel"] != 56 || count["llm-gateway"] != 24 || len(count) != 2 {
+		t.Fatalf("owners = %v, want kernel 56 and llm-gateway 24", count)
 	}
 	for _, name := range []string{perm.ModelInvoke} {
 		p, ok := authz.Lookup(name)

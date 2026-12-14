@@ -126,7 +126,7 @@ paths:
         Creates the tenant, a service account with the role tenant-admin and one virtual key for
         it, and activates the tenant, in one transaction. The key is returned once. A cell pinned to one
         tenant (tenancy.pinned_tenant) creates none: 409 with the code cell_pinned.
-      x-pandokos-permission: tenant:write
+      x-pandokos-permission: organization_tenant:write
       requestBody:
         required: true
         content:
@@ -164,7 +164,7 @@ paths:
       operationId: updateTenant
       tags: [tenants]
       summary: Change the name, the display name or the time zone of a tenant
-      x-pandokos-permission: tenant:write
+      x-pandokos-permission: organization_tenant:write
       requestBody:
         required: true
         content:
@@ -5296,6 +5296,12 @@ components:
         - support_disabled
         - role_in_use
         - cell_pinned
+        - organization_suspended
+        - tenant_limit_reached
+        - suspended_by_platform
+        - organization_has_tenants
+        - organization_state
+        - upgrade_pending
     Problem:
       type: object
       description: RFC 9457 problem details with the members code, request_id and errors.
@@ -5518,7 +5524,7 @@ components:
         next_cursor: {type: string}
     PermissionName: {type: string, pattern: '^[a-z_]+:[a-z_]+$', maxLength: 64}
     RoleState: {type: string, enum: [active, inactive]}
-    PermissionScope: {type: string, enum: [platform, tenant, self]}
+    PermissionScope: {type: string, enum: [platform, tenant, self, organization]}
     Permission:
       type: object
       additionalProperties: false

@@ -8,8 +8,8 @@ useDefault = true
 
 [[rules]]
 id = "pandokos-key"
-description = "Pandokos platform or virtual key"
-regex = '''pdk_[tp][a-z2-7]{16}_[a-z2-7]{59}'''
+description = "Pandokos platform, organization or virtual key"
+regex = '''pdk_[top][a-z2-7]{16}_[a-z2-7]{59}'''
 keywords = ["pdk_"]
 
 [[rules]]

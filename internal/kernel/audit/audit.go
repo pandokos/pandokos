@@ -9,6 +9,7 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/idem"
+	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
@@ -166,6 +167,23 @@ func RecordPlatform(ctx context.Context, tx store.Tx, e Event) error {
 	}
 	if err := queries.New(tx).InsertPlatformAuditEvent(ctx, queries.InsertPlatformAuditEventParams{
 		ActorType: string(e.Actor.Type), ActorID: e.Actor.ID, ActorName: e.Actor.Name, KeyID: e.Actor.KeyID,
+		Action: e.Action, ResourceType: e.ResourceType, ResourceID: e.ResourceID, Outcome: e.Outcome,
+		RequestID: e.RequestID, Reason: e.Reason, Detail: detail,
+	}); err != nil {
+		return err
+	}
+	return markCreate(ctx, tx, e)
+}
+
+// RecordOrganization writes e to the audit log of organization id; tx is in the organization scope of id, or in
+// platform scope for what the platform does to an organization. The detail is redacted as for a tenant.
+func RecordOrganization(ctx context.Context, tx store.Tx, id organization.ID, e Event) error {
+	detail, err := marshalDetail(e.Detail)
+	if err != nil {
+		return err
+	}
+	if err := queries.New(tx).InsertOrganizationAuditEvent(ctx, queries.InsertOrganizationAuditEventParams{
+		OrganizationID: id.String(), ActorType: string(e.Actor.Type), ActorID: e.Actor.ID, ActorName: e.Actor.Name, KeyID: e.Actor.KeyID,
 		Action: e.Action, ResourceType: e.ResourceType, ResourceID: e.ResourceID, Outcome: e.Outcome,
 		RequestID: e.RequestID, Reason: e.Reason, Detail: detail,
 	}); err != nil {

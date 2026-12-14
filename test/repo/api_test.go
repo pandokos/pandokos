@@ -446,11 +446,12 @@ func TestPlanesDoNotImportEachOther(t *testing.T) {
 			t.Errorf("%d packages import internal/modules/llmgateway/resolver, want exactly cmd/pandokos", importers)
 		}
 	})
-	// internal/kernel/authz and internal/requestid know only the tenant package.
+	// internal/kernel/authz and internal/requestid know only the tenant package (and authz the organization package,
+	// a leaf as well, since sprint 13.1).
 	for _, pkg := range []string{"kernel/authz", "requestid"} {
 		for _, d := range internalDeps(t, pkg) {
 			first, _, _ := strings.Cut(d, "/")
-			if strings.Contains(first, ".") && d != mod+pkg && d != mod+"kernel/tenant" {
+			if strings.Contains(first, ".") && d != mod+pkg && d != mod+"kernel/tenant" && (pkg != "kernel/authz" || d != mod+"kernel/organization") {
 				t.Errorf("internal/%s reaches %s", pkg, d)
 			}
 		}

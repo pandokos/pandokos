@@ -85,7 +85,7 @@ func Generate(perms []authz.Permission, roles []authz.Role, ops []adminapi.Opera
 		fmt.Fprintf(&b, "| `%s` | %s | %s | %s | %s |\n", r.Name, r.Scope, members, cell(r.Description), quoted(r.Permissions))
 	}
 
-	for _, scope := range []authz.Scope{authz.ScopeTenant, authz.ScopePlatform} {
+	for _, scope := range []authz.Scope{authz.ScopeTenant, authz.ScopePlatform, authz.ScopeOrganization} {
 		var cols []authz.Role
 		for _, r := range roles {
 			if r.Scope == scope {
