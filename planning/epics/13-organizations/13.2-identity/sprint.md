@@ -142,8 +142,9 @@ by `pandokos upgrade complete`.
 | Until v1.0.0 | What could not be converted is served as in v0.4 and listed (§5.9) | — |
 
 Before completion, v0.5 refuses to change or delete a mirrored issuer or mapping and to disable a platform
-service account (`409 upgrade_pending`): a v0.4 instance would not follow. New issuers, mappings, accounts
-and users are created freely; a v0.4 instance does not accept them (it fails closed) until it is replaced.
+service account (`409 upgrade_pending`): a v0.4 instance would not follow. New issuers, mappings and accounts
+are created freely; a v0.4 instance does not accept them (it fails closed) until it is replaced. Users of an
+organization wait for the completion: a v0.4 instance would read one as a platform-managed user (§13).
 The documentation says: finish the roll-out, complete the upgrade, then manage identities.
 
 ### 5.2 Permissions
@@ -785,3 +786,75 @@ Decisions taken while fixing the review of part A (migration 0022 is unreleased 
   `organization_issuer_registration`, which it already executes (no new grant).
 - **For part C1:** the transitional principal still carries the key ID as `ID` and `ReasonRevoked` for a disabled
   account.
+
+Decisions taken while implementing parts C to E, and while fixing their reviews.
+
+- **Tokens.** A row that mirrors v0.4 authenticates only while its rows of v0.4 exist and the issuer of v0.4 is
+  enabled: a revocation on a v0.4 instance takes effect at once, not at the next pass. The administration listener
+  writes a platform audit row for a failed token by the gateway's rule (`authz.FailureAuditable`): no row for a
+  token whose signature was not verified. `issuer_scope` is `organization` for an organization issuer in every
+  row. The gateway's role writes the platform's log of token failures through a definer, as it did. M81 counts a
+  token of the v0.4 path once its binding succeeded.
+- **The document.** The tenant's `deleteSubjectMapping` and `deleteMember` keep answering `200` with a body, as
+  in v0.4; the new deletes of the organization and of the platform answer `204`. `PlatformKey` keeps `role`,
+  marked superseded. `ErrIdentityMapped` answers `409 identity_already_mapped`. The problem `not_implemented`,
+  used by the stubs while the parts landed, is removed before the release.
+- **Platform issuers and accounts (C4).** `tenant_claim` is optional: an issuer created without it stores `-` in
+  the column of v0.4, which is `NOT NULL`, and a v0.4 instance never matches that claim. The function that
+  converts a platform issuer writes its audit rows with the actor `host/upgrade`, as the passes of the conversion
+  do; `convertPlatformIssuer` adds the platform row `platform_issuer.convert` with the caller and the request.
+  `tenant_claim` refuses `-`, and a PATCH with `""` clears it. An unknown role answers `400 invalid_request`, as other validation errors do.
+  `createPlatformSubjectMapping` is refused with `409 issuer_legacy` on an issuer that still lists tenants. The key
+  of a platform account carries, as `role`, the value the trigger of 0022 keeps (`platform-admin` when the
+  account holds it, else its first role).
+- **Organization issuers (C5).** Deleting an organization issuer while a tenant holds limit rules on its
+  identities answers `409 issuer_in_use` and deletes nothing: v0.4 deleted the rules of the tenant, an
+  organization cannot reach into a tenant's rules. `updateOrganizationIssuer` confers no right beyond the issuer's
+  own fields and is held by the organization's administrators only. The pass of a limit rule accepts an identity of
+  `identity_mapping`. There was no warm-up of key sets to extend.
+- **Conversion (C6).** M80 has five kinds: `platform_issuer`, `tenant_issuer`, `identity`, `user`,
+  `federated_users`. Each tenant is converted in a subtransaction of its own: a failure is reported as
+  `mirror_conflict` with the tenant in `failed_tenants`, and the other tenants go on; a mirrored registration can
+  be one pass stale. An original user is disabled only in the pass that removes its last membership, with an audit
+  row `identity.split_disable`. The warning is written at the first pass and when its counts change. A rename on
+  a v0.4 instance is not followed by its mirror until the next pass; an issuer with platform mappings keeps the
+  v0.4 path on the administration listener (no new such mapping is accepted).
+- **The administration listener (C7).** The table of the configuration reference was written by hand. The
+  end-to-end half of T-1498 was not found in the suites; the unit half passes.
+- **Support actions of an organization (C8).** An organization's principal opens one only with the header
+  `X-Pandokos-Support-Action`, never by default. Tenant work bound to such an action runs in the organization's
+  transaction (`store.WithTenant` binds the tenant to the organization and re-reads the open action `FOR SHARE`):
+  an action closed, expired or of another organization answers `403` or `404`. The idempotency claim is finished
+  in a plain tenant session, so an action closed during the request does not lose the answer. The actor type is
+  `organization`, `state_changed_by` stays `platform` (documented), the rows of the tenant name the organization,
+  and the platform's statements filter `organization_id IS NULL`. The tenant's statements of `identity_mapping`
+  by ID also filter the tenant.
+- **CLI (C9).** A removed command prints what replaces it and exits 2. `--tenant-claim` of `platform-issuer
+  create` is optional, as in the API. `upgrade complete` prints the users split per organization.
+- **People (P1, P2).** Users of an organization are not in the platform's user operations. A failed sign-in of an
+  unknown user or organization is written to the platform's log, in one statement, with no timing difference. A
+  user of another organization is `404` to a tenant; a tenant cannot change the roles of an organization user's
+  membership (`409`), and may remove it. `managed_by` gains `organization`. The organization name is lower-cased
+  at sign-in. An organization's service account reads `/v1/me`, and `getMe` lists only the tenants of its
+  organization. Adding a platform user to a tenant is refused with `400 invalid_request` after the completion only.
+  Before the completion an organization user cannot be created (`409 upgrade_pending`, as for an administrator
+  of kind `user`, at the creation of the organization or later): a v0.4 instance would read it as a platform-managed user.
+  When an organization has no user administrator left, the platform recovers with `createOrganizationAdministrator`.
+  `auth.oidc.group_mappings` with `tenant:` targets gives a configuration warning.
+- **Self-administration.** The guard that stops an account changing its own rights compares permissions, not role
+  names.
+- **Suites (D).** `TestAuthentikPlatformIssuer` is gone with the tenant claim; T-607 is carried by the Authentik
+  organization issuer test. The previous platform document that lists tenants under a platform issuer is refused
+  (T-1521). The CI-only suites were adapted and checked by reading; they run in CI only.
+- **Moved to sprint 13.4.** ORG-17 and the transit key of each organization.
+- **Across the upgrade.** A support action opened with a platform key before the upgrade, or on a v0.4 instance,
+  is not seen by v0.5 for that key, whose actor becomes its service account: it is opened again (documented). A
+  request retried with the same `Idempotency-Key` across the upgrade is not replayed.
+- **Reviews.** The parts' reviews are in the commits of their fixes. The whole-sprint review, round 1: no major
+  finding; three minor (organization users before the completion, the actor of support actions across the upgrade,
+  the caller of `convertPlatformIssuer`) and three nits (the `-` claim, the role of a platform key, the provider
+  rig's coverage of the v0.4 path, which the fake issuer of `internal/kernel/authn` keeps), decided above.
+- **Part F.** The ten probes were made and each failed at least one named test. Two named tests stayed green
+  because another layer answers first: T-1507 under the loosened policy of `identity_mapping` (the organization's
+  statements join its accounts; T-1472 catches it) and T-1517 without the membership rule (the API answers `404`
+  first; T-1485 catches it). Both are kept as they are.
