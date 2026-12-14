@@ -2,7 +2,6 @@ package admin
 
 import (
 	"context"
-	"math"
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/audit"
@@ -39,15 +38,17 @@ func organizationIssuersOut(ctx context.Context, q *queries.Queries, rows []quer
 	if len(rows) == 0 {
 		return out, nil
 	}
-	mappings, err := q.ListOrganizationIdentityMappings(ctx, queries.ListOrganizationIdentityMappingsParams{
-		Sort: "created_at", AfterID: AfterID(false, ""), PageSize: math.MaxInt32,
-	})
+	ids := make([]string, len(rows))
+	for i, r := range rows {
+		ids[i] = r.ID
+	}
+	counts, err := q.CountOrganizationIdentityMappingsByIssuer(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
 	byID := make(map[string]int64, len(rows))
-	for _, m := range mappings {
-		byID[m.IssuerID]++
+	for _, c := range counts {
+		byID[c.IssuerID] = c.Mappings
 	}
 	for i, r := range rows {
 		out[i] = organizationIssuerOut(r, byID[r.ID])

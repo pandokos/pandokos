@@ -154,7 +154,7 @@ func (s *server) DeleteOrganizationSubjectMapping(ctx context.Context, in admina
 		if err != nil {
 			return err
 		}
-		if _, err := q.DeleteOrganizationIdentityMapping(ctx, cur.ID); err != nil {
+		if err := deleted(q.DeleteOrganizationIdentityMapping(ctx, cur.ID)); err != nil {
 			return err
 		}
 		return audit.RecordOrganization(ctx, tx, p.OrganizationID, organizationEvent(ctx, "organization_subject_mapping.delete", "organization_subject_mapping", cur.ID,

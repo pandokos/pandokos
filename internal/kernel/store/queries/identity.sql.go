@@ -77,6 +77,40 @@ func (q *Queries) CountIdentityMappingsOfIssuer(ctx context.Context, issuerID st
 	return mappings, err
 }
 
+const countOrganizationIdentityMappingsByIssuer = `-- name: CountOrganizationIdentityMappingsByIssuer :many
+SELECT m.issuer_id, count(*)::bigint AS mappings
+  FROM pandokos.identity_mapping m
+  JOIN pandokos.organization_service_account a ON a.organization_id = m.organization_id AND a.id = m.organization_service_account_id
+ WHERE m.issuer_id = ANY($1::uuid[])
+ GROUP BY m.issuer_id
+`
+
+type CountOrganizationIdentityMappingsByIssuerRow struct {
+	IssuerID string
+	Mappings int64
+}
+
+// Organization session: the mappings onto the organization's own accounts, counted per issuer of the list.
+func (q *Queries) CountOrganizationIdentityMappingsByIssuer(ctx context.Context, issuerIds []string) ([]CountOrganizationIdentityMappingsByIssuerRow, error) {
+	rows, err := q.db.Query(ctx, countOrganizationIdentityMappingsByIssuer, issuerIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CountOrganizationIdentityMappingsByIssuerRow{}
+	for rows.Next() {
+		var i CountOrganizationIdentityMappingsByIssuerRow
+		if err := rows.Scan(&i.IssuerID, &i.Mappings); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const countPlatformServiceAccountKeys = `-- name: CountPlatformServiceAccountKeys :one
 SELECT count(*)::bigint AS keys
   FROM pandokos.platform_key_account l

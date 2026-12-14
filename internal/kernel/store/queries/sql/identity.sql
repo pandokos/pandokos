@@ -388,6 +388,14 @@ SELECT m.organization_id, m.id, m.issuer_id, i.name AS issuer_name, m.subject,
           CASE WHEN sqlc.arg(sort)::text = '-created_at' THEN m.id END DESC
  LIMIT sqlc.arg(page_size)::integer;
 
+-- name: CountOrganizationIdentityMappingsByIssuer :many
+-- Organization session: the mappings onto the organization's own accounts, counted per issuer of the list.
+SELECT m.issuer_id, count(*)::bigint AS mappings
+  FROM pandokos.identity_mapping m
+  JOIN pandokos.organization_service_account a ON a.organization_id = m.organization_id AND a.id = m.organization_service_account_id
+ WHERE m.issuer_id = ANY(sqlc.arg(issuer_ids)::uuid[])
+ GROUP BY m.issuer_id;
+
 -- name: DeleteOrganizationIdentityMapping :execrows
 DELETE FROM pandokos.identity_mapping WHERE id = sqlc.arg(id)::uuid;
 
