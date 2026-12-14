@@ -16,7 +16,7 @@ pandokos apply --tenant demo --file demo.yaml
 ## 1. The document
 
 A document is one YAML file of at most 4 MiB, with no anchors or aliases and no unknown member. It starts
-with `pandokos: v1` and a `kind`, `platform` or `tenant`. Resources are named by their **natural keys**;
+with `pandokos: v1` and a `kind`: `platform`, `organization` or `tenant`. Resources are named by their **natural keys**;
 the members of an item are those of the create body of the API, minus what the server sets (IDs, times,
 computed states). Rates and amounts are decimal strings and are never converted.
 
@@ -27,6 +27,7 @@ computed states). Rates and amounts are decimal strings and are never converted.
 | | `models` | `provider`, `name` | `upstream_id`, `display_name`, `description`, `status`, `availability`, `capabilities`, `context_window`, `max_output_tokens`, `default_output_tokens` |
 | | `model_grants` | `provider`, `model`, `tenant` (the tenant's **name**) | none |
 | | `price_overrides` | `provider`, `model`, `valid_from` | `note`, `currency`, `rates` |
+| | `organizations` | `name` | `display_name`, `max_tenants`, `billing_currency` (apply updates; it never creates an organization) |
 | | `platform_limits` | `tenant` (a name, or `default`), `provider`, `model`, `metric`, `currency` | `limit` or `amount`, `enforce`, `thresholds` |
 | | `platform_issuers` | `name` | `description`, `issuer`, `audience`, `jwks_uri`, `algorithms`, `subject_claim`, `tenant_claim`, `required_claims`, `enabled`, `require_certificate_binding`, `client_certificate_authorities`, `tenants` (each `tenant`, a name, and `claim_value`) |
 | | `tenants` | `name` | `external_reference`. This section **never creates a tenant**: a name that does not exist is a `conflict`, and the reference is the one member the platform sets |
@@ -68,6 +69,12 @@ and so does an absent `metadata_keys`; a document cannot return a tenant to "eve
 the installation's time zone. Use `pandokos metadata-keys clear` for that. An explicit empty list,
 `metadata_keys: []`, is different: it sets the empty policy, a tenant that accepts no caller metadata
 key at all, and the export of such a tenant says so.
+
+The kind `organization` is exported and applied by an organization's key, for its own organization
+(`--organization ORG`, the default with that key). Its section `tenants` holds the external reference of each tenant
+by tenant name; apply never creates a tenant (a name that is not a tenant of the organization is a plan conflict).
+The section `tenants` of the platform kind is gone: a platform document that still holds it is refused with a
+message that names the organization document.
 
 ## 2. `export`
 

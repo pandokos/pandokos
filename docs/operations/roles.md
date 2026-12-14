@@ -15,6 +15,13 @@ The tables of permissions and roles are generated from the code and are in the
 
 ## 1. The ten roles
 
+Besides the roles below, the organization scope has three built-in roles, held by organization keys: `organization-admin`
+(every permission of the scope: its tenants, keys and audit log), `organization-auditor` (every read of it) and
+`organization-billing` (reserved, no permission until sprint 13.3). They are listed, with their permissions, in the
+[permissions reference](../reference/permissions.md) and described in the [organizations guide](organizations.md). The
+rule against escalation (section 4) applies to them: whoever creates an organization key holds every permission of the
+roles it gives. The platform roles no longer hold `tenant:write`: a platform administrator creates no tenant.
+
 Eight roles are for a tenant and two for the platform. They are defined in code and cannot be changed.
 Every role also holds `identity:read`. A person can hold every role but `inference`; every tenant
 role can be given to a service account.
@@ -296,7 +303,9 @@ it needs an open action, and each step is a row in the tenant's log with the act
 
 ## 7. Recovering a tenant that lost its administrators
 
-There is no dedicated operation. A platform administrator recovers a tenant in three steps:
+There is no dedicated operation. (If it is the organization's administrators that are lost, the platform issues an
+administrator key with `organization administrator-key`, [organizations guide](organizations.md#4-the-organizations-keys-and-audit-log).)
+A platform administrator recovers a tenant in three steps:
 
 1. **Open an action** with the two permissions that recovery needs and the reason:
 

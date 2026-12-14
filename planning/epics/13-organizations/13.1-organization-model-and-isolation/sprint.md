@@ -753,3 +753,53 @@ runs" reads it for its own version.
 | O-9 | **`platform_organization:read`**, held by `platform-admin` and `platform-auditor` |
 | O-10 | **Amend** ADR 0082 and L-24 for a superset `CHECK` |
 | O-11 | **Keep** `reactivateTenant` for the platform |
+
+## 13. As built
+
+What differs from the design above, as accepted during the sprint. The design text is kept as written; this section
+wins where they differ.
+
+- **Process.** Tests were committed failing before the code (part B); the later parts' tests were build-tagged or
+  skipped until their part. Each part had a second review against the design; all findings were fixed and the last round of
+  every part had none.
+- **Reviews that changed the design.**
+  - The organization's suspension cascade is a suspension "of the platform": the SQL was kept and the text corrected (§5.6).
+  - Part A: a deadlock in concurrent tenant creation, a data-key hold bypassed by updating `wrapped_key` alone, an organization
+    cancelling a platform deletion, and a tenant-move release blocked by the link were fixed.
+  - C1: failures of an unknown or deleted organization's `pdk_o` key are audited in the platform log; virtual keys accept only
+    tenant and self scopes.
+  - C2/C3: the rewrap could create a key for an organization erased mid-pass, and new data keys failed during rotation of the
+    installation key (the v0.4 form is then written under the provider until the organization key is under the active version).
+    Fixed with `organization_kek_open`, `organization_kek_stale`, a savepoint retry then `kek_unavailable`, invalidation in every
+    role that holds a keyring, the M78 callback and the stop on `kek_replaced`.
+  - C4/C5: an organization could cancel a deletion requested by a signed-in platform user; it cannot.
+- **Names and shapes that differ.** `store` helpers use the repository's `Tx` types, `store.ErrNoOrganizationScope`,
+  `store.ErrTenantAlreadyBound`, `store.InSavepoint`; `KindServiceAccount`, `OrganizationTenantWrite` and `Principal.CanGrant`
+  are the names in `authz`; organization roles do not hold `identity:read`. The probe migration is
+  `test/probe/sql/0022_probe.sql`. L-24 accepts a superset `CHECK` and `CREATE OR REPLACE TRIGGER` of an earlier trigger whose
+  events or columns only change (`replacesTrigger`).
+- **The keyring (D-18).** `*Keyring` everywhere; `vault.InstallationKeyring` serves tests and offline tools;
+  `Rewrapper.StopAfter` is a test hook; `internal/telemetry` redacts `pdk_[top]`; organization keys have no single-flight (a
+  note in the code); `.gitleaks.toml` covers `pdk_o`.
+- **API.** `createOrganizationTenant` and `updateOrganizationTenant` arrived with part C4. `cancelOrganizationTenantDeletion` is a
+  `DELETE` and takes no reason (the generator forbids a required body on `DELETE`); a tenant stays suspended after a cancelled
+  deletion. Idempotency of the organization operations is per organization. The first administrator key is created by an explicit
+  rule (`organization:write`, role `organization-admin`) rather than by `CanGrant`. `store.DB.Provision` and the sqlc
+  `CreateTenant`/`UpdateTenant` remain as test fixtures only. The CLI delegates `kek list|rotate --organization` from `kek`; the
+  organization key creation row records `description` on both paths.
+- **Upgrade.** `RecordUpgradeComplete` is in `store`, and `pandokos migrate` records completion when it creates the schema from
+  nothing. The upgrade world of the suite is built by v0.4.1 through the platform (`PlatformCreates` in fixtures and topology
+  when the binary has no `organization` command), and the suite runs a mixed fleet.
+- **Declarative (C6).** The platform document has an `organizations` section (Order 65; `max_tenants: 0` means not managed); an
+  unknown tenant in an organization document is a plan conflict, since apply never creates; `--organization` on `declare
+  export` and `apply`; the v0.4 fixtures are untouched.
+- **Tenant move (C7).** The manifest is version 2 only when `organization_kek` is exported (the v0.4 manifest and inventory
+  fixtures are unchanged); the preflight refuses a data key in the organization form and names `tenant-move rewrap`.
+  **Release deletes the source tenant's `organization_tenant` link** (decision of the orchestrator) and leaves the single-tenant
+  organization behind for the platform to delete; 13.4 replaces this with the move of an organization.
+- **Documentation.** ADR 0089 and 0090 are written as `proposed`; the amendment of ADR 0082 and the history lines are as in
+  plan.md, part E.
+- **Also.** `TestImportAtStart` dated a file import 30 days back, which stopped working once the embedded price snapshot was older
+  than 30 days; it now uses a fixed date before any snapshot.
+- **Not verified locally** (CI only): the image build, `make test-compose`, `make test-container`, `make test-kind`,
+  `make test-drill`, and `make test-transit` against a real key service (T-1435 ran against the in-process double).

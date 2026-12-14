@@ -961,3 +961,28 @@ installation that never ran a development build. It:
   token, `NULL` otherwise); the gateway role may insert it. Rollups and reports do not read it.
 
 See the [certificate-bound tokens guide](certificate-bound-tokens.md).
+
+## 24. Migration 0021: organizations
+
+Migration `0021` (sprint 13.1) declares `compatible-from 20`: binaries built for schema 20 (v0.4) keep working on it, so
+the upgrade rolls ([upgrade guide](upgrade.md#the-upgrade-to-v05-organizations)). It touches no existing table but
+`idempotency_key` (a nullable `organization_id` and a policy). It adds:
+
+- the scope: `organization_scope()` and `current_organization_id()` (the setting `app.scope = 'organization'` with
+  `app.organization_id`), a transaction being never platform and organization at once;
+- the tables `organization` (never deleted; the name is unique among rows not `deleted`), `organization_tenant` (the link
+  of a tenant to its organization, immutable and never deleted), `organization_audit_event` and `organization_audit_chain`
+  (append-only, sealed by the database), `organization_key` (administrator and other keys, `^o[a-z2-7]{16}$`),
+  `organization_kek` (the wrapped key-encryption keys of organizations, with no organization policy: read and written by
+  the administration and worker roles only) and `upgrade_completed`;
+- the functions through which an organization writes the row of a tenant (there is no organization policy on `tenant`
+  or on any tenant table), those through which the platform changes the state of an organization and erases it, the
+  adoption function, `upgrade_complete`, and the replaced guard of `tenant_data_key`, which for the organization form
+  requires the active version of the tenant's own organization.
+
+The migration adopts every existing tenant (an organization with its name, `max_tenants = 1`). It widens the check on
+`tenant_deletion.requested_by_type` to a superset (replacing it in one statement, allowed by ADR 0082 as amended). The
+gateway role gets read access to the link and to the tenant's own organization key row (through a function), the
+administration and worker roles the grants on the new tables as listed in the migration, and no runtime role may write
+`upgrade_completed` except through its function. `pandokos migrate` records the upgrade as complete when it creates the
+schema from nothing.

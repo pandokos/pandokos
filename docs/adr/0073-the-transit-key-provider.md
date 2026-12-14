@@ -200,3 +200,4 @@ without a key service.
 - 2026-11-25: point 5 states that an instance not restarted reads the description again for a version above the latest it described, so it opens the data keys another instance re-wrapped after a rotation (`TestTransitVersionAfterAnotherRestart`).
 - 2026-11-25: sprint 12.3: the service's backup is its storage snapshot, kept with the unseal shares and a way to authenticate ([ADR 0076](0076-the-restore-drill-its-record-and-recovery-after-a-lost-key.md)).
 - 2026-11-26: accepted by the maintainer after review.
+- 2026-12-14: sprint 13.1: the organization key is wrapped by the installation's transit key; a transit key per organization is not decided and decision 6 is unchanged ([ADR 0090](0090-a-key-encryption-key-per-organization.md)).

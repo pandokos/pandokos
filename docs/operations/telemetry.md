@@ -161,6 +161,12 @@ When the collector is away the export fails after `telemetry.otlp.timeout`; the 
 text) and counted by `pandokos.telemetry.export_failures`. Requests are not delayed and nothing is
 queued beyond the next export. At shutdown the metrics are flushed under the deadline of the ledger.
 
+Two gauges concern the upgrade to organizations ([upgrade guide](upgrade.md#the-upgrade-to-v05-organizations)):
+`pandokos_upgrade_pending` (M78) is 1 while the schema is newer than the upgrade the operator declared complete, and
+`pandokos_vault_installation_data_keys` (M79) counts the data keys not yet wrapped by an organization key; it reaches 0
+once the upgrade is complete and the worker has finished. Neither carries an attribute, so no organization or tenant is
+in a metric.
+
 ## 10. The scrape endpoint
 
 With `telemetry.metrics.prometheus: true`, `GET /metrics` on the administration listener answers in

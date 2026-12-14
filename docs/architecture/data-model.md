@@ -36,6 +36,11 @@ erDiagram
     TENANT_ROLE ||--o{ MEMBERSHIP_ROLE : named_by
     TENANT ||--o{ SUPPORT_ACTION : receives
     SUPPORT_ACTION ||--o{ AUDIT_EVENT : named_by
+    ORGANIZATION ||--|{ ORGANIZATION_TENANT : links
+    TENANT ||--o| ORGANIZATION_TENANT : belongs_to
+    ORGANIZATION ||--o{ ORGANIZATION_KEY : has
+    ORGANIZATION ||--o{ ORGANIZATION_KEK : wraps_with
+    ORGANIZATION ||--o{ ORGANIZATION_AUDIT_EVENT : records
     TENANT ||--|| TENANT_DATA_KEY : has
     TENANT ||--o{ PROVIDER_CREDENTIAL : owns
     PROVIDER ||--o{ ENDPOINT : exposes
@@ -57,6 +62,8 @@ erDiagram
 | Group | Tables | Scope |
 |---|---|---|
 | Platform | `tenant`, `platform_key`, `virtual_key_directory` (no grant to any runtime role), `platform_role_assignment`, `provider`, `provider_endpoint`, `model`, `model_tenant_grant`, `price_version`, `price_rate`, `price_import`, `platform_issuer`, `platform_issuer_tenant` (a tenant's session sees its own rows), `platform_limit_rule` (a tenant's session sees the defaults and its own rows), `issuer_directory` (no grant to any runtime role), `kek_version` | global |
+| Organizations | `organization` (global, explicit policies; never deleted), `organization_tenant` (the link, one row per tenant, immutable), `organization_key`, `organization_audit_event`, `organization_audit_chain`, `idempotency_key.organization_id` | organization (see below) |
+| Organization keys | `organization_kek` (no organization policy: read and written in platform scope by the administration and worker roles; a tenant's session reads its own organization's row through `tenant_organization_kek`), `upgrade_completed` (read-only to runtime roles) | global |
 | Identity | `service_account`, `virtual_key`, `trusted_issuer`, `subject_mapping`, `tenant_role` (custom roles), `role_assignment` (service accounts), `membership`, `membership_role` | tenant |
 | Support | `support_action` (global, three policies, a grant to the admin role only) | platform scope and the tenant of the row |
 | People | `app_user`, `local_account`, `user_identity`, `user_session`, `signin_throttle`, `oidc_login`, `idempotency_key` (global, with explicit policies and a grant to the admin role only), `membership_directory` (global, no grant to any runtime role) | global; the gateway and worker roles hold nothing on them |
@@ -66,6 +73,31 @@ erDiagram
 | Records | `usage_record`, `audit_event`, `platform_audit_event` | tenant, except the platform audit |
 | Events | `outbox_event`, `outbox_stream`, `event_destination`, `outbox_dead_letter` | tenant |
 | Events, global | `event_destination_directory` (identifiers only, no grant to a runtime role), `platform_outbox_stream`, `platform_outbox_event` (restricted: the admin role reads it in platform scope) | global |
+
+## Organizations (sprint 13.1)
+
+The topology is platform, organization, tenant ([ADR 0089](../adr/0089-organizations-the-third-scope-of-isolation-and-authorization.md)).
+
+- **The link, not a column.** A tenant's organization is a row of `organization_tenant` (primary key `tenant_id`),
+  never updated or deleted by a runtime role; the table `tenant` is unchanged, so migration 0021 rolls (ADR 0082).
+  "Every tenant has one" is held by functions and by adoption (`organization_adopt_tenants()`), not by a constraint, until a later
+  non-rolling migration. The one place a link goes is the release of a moved tenant (the row of the tenant is deleted).
+- **Three scopes.** A transaction has `app.scope` equal to `platform`, `organization` (with `app.organization_id`) or none
+  (a tenant's session, with `app.tenant_id`). The scope is one setting, so a transaction is never platform and
+  organization at once. An organization transaction may also set `app.tenant_id`, only after `organization_owns_tenant`
+  answered true (`store.BindOrganizationTenant`).
+- **Policies.** Every organization table has a policy that names `organization_id`; there is **no** organization policy on
+  `tenant` or on any tenant table. An organization writes a tenant's row only through definer functions
+  (`organization_tenant_create`, `_update`, `_set_state`, `_request_deletion`, `_cancel_deletion`) and reads tenants through
+  `organization_tenants`, which returns metadata only. The platform scope inserts and reads nothing of the organization's
+  audit log.
+- **States.** `organization.state` is `active`, `suspended`, `deleting` or `deleted` (terminal: the row stays, the name
+  is free again). Who suspended a tenant is derived: the organization's suspension is the one whose
+  `organization_tenant.organization_suspended_at` equals `tenant.state_changed_at`.
+- **Key hierarchy.** See the [security model](security-model.md#key-hierarchy): `organization_kek` holds, per organization
+  and version, a key wrapped by the installation's key-encryption key; `tenant_data_key.wrapped_key` is in the v0.4 form
+  or the organization form (`0x03`); `tenant_data_key.kek_version` still names an installation version.
+- **Audit.** `organization_audit_event` and `organization_audit_chain` are the third chain, hash scope `organization:<id>`.
 
 ## The catalogue (sprint 2.2)
 
@@ -524,6 +556,13 @@ The isolation suite (TEN-07) runs against a real PostgreSQL in CI and has three 
    transaction-mode pooler.
 3. **API-level tests.** For each route: a principal of tenant A addressing a resource of tenant B
    by ID receives the same response as for a resource that does not exist.
+
+The organization scope adds to each layer: the lint (L-25, a policy of an organization table names the organization;
+L-26, no organization policy on a tenant-scoped table), a matrix of every organization table against every runtime role and
+scope (`isolation.TestOrganizationTableMatrix`), a check that an organization session sees no row of any tenant table
+(`isolation.TestOrganizationSessionSeesNoTenantRow`), and a generated test that walks every operation under
+`/v1/organizations/{organization}` as a principal of another organization (`admin.TestOrganizationOperationsAreIsolated`).
+An organization operation without a line in that table fails the build.
 
 ## Integrity of limit rules (sprint 5.3)
 

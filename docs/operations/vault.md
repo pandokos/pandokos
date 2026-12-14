@@ -14,7 +14,8 @@ and erasure in backups). With a key service (OpenBao or HashiCorp Vault) in plac
 | Layer | What it is | Where it lives |
 |---|---|---|
 | Key-encryption key | 32 random bytes; wraps data keys | With the provider `local` (the default): **a file** outside the database, read by `serve` at start (`vault.kek.local.key_file`); after a rotation also the files of the versions still being replaced (`vault.kek.local.unwrap_key_files`). With the provider `transit`: **a key in the transit engine of OpenBao or HashiCorp Vault**, which never leaves the service; Pandokos holds a token or an AppRole in files, never the key ([external key guide](external-key.md)) |
-| Data key | one per tenant, created when the tenant registers its first credential | Wrapped, in the table `tenant_data_key`, with the version of the key that wrapped it; always the active version |
+| Organization key | 32 random bytes per organization and version, made by Pandokos, from the moment the upgrade is complete | Wrapped by the key-encryption key above, in the table `organization_kek`; plaintext in memory only |
+| Data key | one per tenant, created when the tenant registers its first credential | Wrapped, in the table `tenant_data_key`: by the organization key of its tenant (organization form) or, before the upgrade is complete, directly by the key-encryption key (v0.4 form); the version it names is the key-encryption key's, always the active one |
 | Secret | the provider API key | Sealed under the tenant's data key, in `provider_credential.secret` |
 
 The database therefore never holds anything it can open by itself. A fingerprint and a four
@@ -223,6 +224,27 @@ token of its own) and Pandokos does not do it: a token able to destroy key versi
 theft into the loss of every credential. With a key service the rotation is a new version in the service and a
 restart, and erasure in backups is raising `min_decryption_version` and trimming ([external key
 guide](external-key.md#7-rotating), [section 8](external-key.md#8-erasure-in-backups)).
+
+## 6b. Organization keys
+
+Since v0.5 the hierarchy has a level between the key-encryption key and the data keys: each organization has a key of
+its own ([ADR 0090](../adr/0090-a-key-encryption-key-per-organization.md)). No key opens the data keys of two
+organizations, and deleting an organization destroys its key. Organizations hold nothing of their key: only the platform
+rotates it.
+
+- **When it starts.** v0.5 writes the organization form of a data key, and creates organization keys, only after
+  `pandokos upgrade complete` ([upgrade guide](upgrade.md#the-upgrade-to-v05-organizations)): a v0.4 instance cannot open
+  it. A new installation is complete from `pandokos migrate`. After completion the worker creates the missing keys and
+  wraps every data key under its organization's key; `pandokos_vault_installation_data_keys` (M79) falls to 0 when done.
+- **Rotating the key-encryption key** needs nothing new: the worker wraps each organization key again under the active
+  version, relabels the data keys, then retires the old version as in section 6a.
+- **Rotating an organization's key.** `pandokos kek rotate --organization ORG` (permission `kek:rotate`; `409
+  upgrade_pending` before completion) adds a version; the worker wraps the organization's data keys again and retires the
+  previous version. `pandokos kek list --organization ORG` shows the versions. Credentials are not touched.
+- **Erasure.** A deleted tenant loses its data key first; the deletion of the organization then retires every version
+  of its key. A backup that holds the wrapped key still needs the key-encryption key to open anything.
+- **Backups** hold the wrapped organization keys in the database dump: no new file to keep, and the rules of section 4
+  and of [backup and restore](backup-and-restore.md) stand.
 
 ## 7. How fast a change takes effect
 

@@ -82,3 +82,17 @@ minor" cannot be computed. Only one release (v0.3) exists and it has none of thi
 
 - 2026-12-02: proposed with sprint 8.2.
 - 2026-12-10: accepted by the maintainer after review, for release v0.4.0.
+- 2026-12-14: amended by sprint 13.1:
+  - **L-24 allows a wider list.** In a migration whose `K` is below its version, `DROP CONSTRAINT` followed by `ADD
+    CONSTRAINT` of a `CHECK (col IN (…))` on the same column is accepted in one statement when the new list is a
+    superset of the old one, and `CREATE OR REPLACE TRIGGER` of an earlier trigger is accepted when only its events or
+    columns change. The reason: an older binary writes only the values it knows, so a list that grows breaks nothing it
+    does, while a narrower or different one could. Anything else about a check stays refused.
+  - **`upgrade_completed` and `pandokos upgrade complete`.** A rolling migration cannot change what an older binary must
+    still read. What it must not do until the older binaries are gone (writing a new form of stored data) waits for an
+    explicit record: the operator runs `pandokos upgrade complete` once no binary of the previous release runs, the
+    function `upgrade_complete(schema_version, actor)` writes one row in `upgrade_completed` and an audit event, and
+    `pandokos upgrade status` shows the state. It is a point of no return for the previous binary: it must not be started
+    afterwards, and going back is a restore ([ADR 0075](0075-upgrade-policy-and-the-tested-upgrade.md)). `pandokos
+    migrate` records it when it creates the schema from nothing, since a new installation has no older instance. The
+    first use is [ADR 0090](0090-a-key-encryption-key-per-organization.md).

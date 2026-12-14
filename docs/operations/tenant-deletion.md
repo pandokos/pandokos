@@ -86,6 +86,12 @@ log. A **user the platform manages** (a federated user, or one the platform crea
 loses the membership and stays a user; in the tenant's kept log its ID is a pseudonym like any other. Deleting
 such users, and the name the platform's log keeps, is a decision of epic 10.
 
+A tenant's organization may request the deletion of its tenant (`organization_tenant:delete`) and cancel one it
+requested; the platform's request is cancelled only by the platform. Deleting the last tenant of a deleting organization
+lets the worker finish the organization: it destroys every version of the organization's key, deletes its keys and sets the
+state `deleted` ([organizations guide](organizations.md#3-suspending-and-deleting-an-organization)). The data key of
+the tenant is destroyed first: the organization key is the second lock.
+
 ## 3. What is kept, and how it is pseudonymized
 
 The ledger and the audit log of the tenant stay attributable to the tenant (the organisation), which an

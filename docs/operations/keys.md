@@ -1,12 +1,15 @@
 # Keys, `init` and revocation
 
-Pandokos issues two kinds of key. Both are bearer credentials: whoever holds the key acts as its
+Pandokos issues three kinds of key. All are bearer credentials: whoever holds the key acts as its
 owner, so keep it in a file with restricted access and never in a command line or a log.
 
 A virtual key is presented in the header of the family being called: `Authorization: Bearer <key>` on `openai` routes; on `anthropic` routes either `Authorization: Bearer <key>` or `X-Api-Key: <key>` (both present must be equal; see the [gateway guide](gateway.md)).
 
 - A **platform key** belongs to the installation. It has the role `platform-admin` and administers
   tenants and platform keys. It has no permission inside a tenant.
+- An **organization key** (`pdk_o…`) belongs to one organization. It holds organization roles (`organization-admin`,
+  `organization-auditor`) and administers the organization's tenants, keys and audit log; it has no permission inside a
+  tenant and none of the platform ([organizations guide](organizations.md)).
 - A **virtual key** belongs to one service account of one tenant. What it may do follows from the
   roles of the service account (`tenant-admin`, `inference`) and from its optional scopes.
 
@@ -158,9 +161,9 @@ wait for it to be enabled again.
 
 ## Things to know
 
-- The first administrator key of a tenant is created by the platform administrator and passes
-  through the platform administrator's hands; the tenant can issue a new key and revoke it, and
-  both acts are in its audit log.
+- The first administrator key of a tenant is created by its organization's administrator and passes
+  through that administrator's hands; the tenant can issue a new key and revoke it, and
+  both acts are in its audit log. The first administrator key of an organization passes through the platform's.
 - A bearer key that is seen can be replayed until it is revoked or expires. Serve both listeners
   with TLS, or terminate TLS in front of them ([TLS](tls.md)). A key is a bearer credential and is never bound to a
   certificate: the sender-constrained mechanism is a token bound to a client certificate

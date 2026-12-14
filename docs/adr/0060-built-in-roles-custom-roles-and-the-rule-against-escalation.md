@@ -93,3 +93,4 @@ an incident.
   per mapping (O-13).
 - 2026-11-23: accepted by the maintainer after review.
 - 2026-11-22: sprint 6.1: the platform permission `metrics:read`, held by `platform-admin` and `platform-auditor` ([ADR 0062](0062-metrics-instruments-attributes-cardinality-and-scrape.md)).
+- 2026-12-14: sprint 13.1: the organization roles and permissions follow the same rule against escalation; `tenant:write` is removed ([ADR 0089](0089-organizations-the-third-scope-of-isolation-and-authorization.md)).

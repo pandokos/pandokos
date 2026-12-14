@@ -84,6 +84,10 @@ No route creates a tenant with an ID the caller chooses (IDs are the database's)
    `tenancy.pinned_tenant` to the ID that the creation returned and restart the cell. Nothing but that tenant may
    be created in between: the next start counts.
 
+A cell pinned to a tenant reaches only that tenant's organization (`cell_pinned` for any other) and creates no
+organization; the tenant of a silo has an organization of its own in that cell's database, created by adoption when the
+tenant is moved in. Pinning a cell to an organization comes with sprint 13.4.
+
 The silo needs its own database (the one other tenants' rows are not in), its own counter store or key prefix
 (`limits.store.valkey.key_prefix`), and its own key-encryption key, because a key-encryption key that wrapped the
 data keys of other tenants would defeat the point. The chart renders it as a release of its own

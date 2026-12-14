@@ -296,6 +296,25 @@ On the reviewed tree with this review's changes, with the test database and the 
   `chart.TestMountsByRole` and `chart.TestNetworkPolicies` also with Helm 3.
 - `go vet ./...`: clean. The linter of the repository on the changed packages: no issue.
 
+## Organizations (sprint 13.1)
+
+Sprint 13.1 adds a boundary after this review's tree: the organization scope ([security model](security-model.md#the-organization-scope)).
+It was designed with its tests, not reviewed here as a whole; the identifiers above are unchanged. What it adds, and the
+test that holds each point:
+
+- A principal of one organization reads or administers nothing of another organization or of a tenant that is not its own: every
+  operation under `/v1/organizations/{organization}` answers as an unknown resource (`admin.TestOrganizationOperationsAreIsolated`).
+- An organization session sees no row of any tenant table, and its tables are in the matrix of every role and scope
+  (`isolation.TestOrganizationSessionSeesNoTenantRow`, `isolation.TestOrganizationTableMatrix`); the definer functions return metadata
+  only (`isolation.TestOrganizationDefinerFunctions`).
+- No role other than the platform's holds `kek:rotate`, and the organization form of a data key is written only after completion
+  (`vault.TestFormBeforeAndAfterCompletion`, `vault.TestOrganizationForm`); the bytes of an organization key appear in no log
+  line (`vault.TestOrganizationKeyCanaries`).
+- The permissions are the ones of the registry; `tenant:write` is held by no role (`authz.TestOrganizationPermissions`).
+
+Residuals: tenant names are unique in the installation (a `409` can reveal a name); the transit key is the installation's for
+every organization until sprint 13.4. The next review covers the boundary as a whole.
+
 ## Not reviewed
 
 - Any independent review: this one is by the maintainers. Sprint 10.2 is the independent assessment.

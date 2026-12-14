@@ -65,6 +65,15 @@ flowchart LR
     wrk -->|events| evt
 ```
 
+The topology has three levels: the **platform** (one installation), **organizations** (a group of tenants with its own
+administrators, audit log and key-encryption key, that creates and administers its tenants) and **tenants** (the unit of
+isolation, where models are called). Isolation has a scope for each ([ADR 0089](../adr/0089-organizations-the-third-scope-of-isolation-and-authorization.md)):
+the platform and an organization administer and never read a tenant's data, and an organization never calls a model. A tenant's
+organization is a row of a link table, adopted for tenants that predate organizations; an organization key (`pdk_o…`)
+authenticates its administrators until sprint 13.2. The key hierarchy gained a level: installation key, organization key,
+data key ([ADR 0090](../adr/0090-a-key-encryption-key-per-organization.md)). The administration API has routes under
+`/v1/organizations/{organization}` for an organization's tenants, keys and audit log; the platform no longer creates tenants.
+
 ## 3. One binary, three roles
 
 Pandokos is a single Go program ([ADR 0002](../adr/0002-implementation-language-go.md)) that can

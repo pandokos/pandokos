@@ -8,11 +8,12 @@ which log, how the chain works, how to check it and what that proves.
 
 ## 1. Who reads which log
 
-There are two logs: each tenant's, and the platform's.
+There are three logs: each tenant's, each organization's, and the platform's.
 
 | Log | Permission | Roles that hold it |
 |---|---|---|
 | a tenant's | `audit:read` (tenant scope) | `owner`, `tenant-admin`, `auditor`; not `read-only`; no custom role unless it is given the permission |
+| an organization's | `organization_audit:read` (organization scope) | `organization-admin`, `organization-auditor` |
 | the platform's | `platform_audit:read` (platform scope) | `platform-admin`, `platform-auditor` |
 
 - **`audit:read` is not available under a support action.** The log records price rates and budget
@@ -21,6 +22,13 @@ There are two logs: each tenant's, and the platform's.
   are written to both logs.
 - The tenant's log does not show platform rows about the tenant, such as model grants: the tenant sees
   their effect in its model list.
+- **An organization's log** is a third chain, with its own head, gapless sequence, verification, export (kind
+  `organization`) and retention (`retention.audit_months`): `pandokos organization audit list|head|export`,
+  `pandokos audit verify --organization ID` (the default with an organization's key). It records what the organization's
+  principals do at the organization level (its tenants' lifecycle, its keys), what the platform does to the organization
+  (also in the platform's log) and the completion of its deletion. What happens inside a tenant is in the tenant's log.
+  The platform reads nothing of it, and nothing reads the log of a deleted organization before retention removes it.
+  `upgrade.complete` is in the platform's log only.
 - Reading is not audited.
 
 ## 2. Reading and filtering

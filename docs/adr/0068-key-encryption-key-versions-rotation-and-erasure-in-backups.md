@@ -92,3 +92,4 @@ disk.
 - 2026-11-23: accepted by the maintainer after review.
 - 2026-11-24: sprint 12.1 answers the consequence about automation: a key service makes it possible and the product does not do it; for a key service "its file destroyed" reads "made undecryptable and trimmed in the service" ([ADR 0073](0073-the-transit-key-provider.md)).
 - 2026-11-25: sprint 12.3 adds the rule for a key service's versions and the backups kept: never trim a version a kept backup needs ([ADR 0076](0076-the-restore-drill-its-record-and-recovery-after-a-lost-key.md)).
+- 2026-12-14: sprint 13.1: a data key is now under an organization key; `tenant_data_key.kek_version` still names the installation version that wraps it, and each organization key rotates and is erased by itself ([ADR 0090](0090-a-key-encryption-key-per-organization.md)).
