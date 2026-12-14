@@ -3,7 +3,7 @@ id: SPRINT-13.2
 title: Identity
 epic: EPIC-13
 release: v0.5
-status: in-progress
+status: done
 design: draft 2026-12-14
 ---
 
@@ -857,7 +857,7 @@ Decisions taken while implementing parts C to E, and while fixing their reviews.
   rig's coverage of the v0.4 path, which the fake issuer of `internal/kernel/authn` keeps), decided above.
   Round 2: two nits (the new `upgrade_pending` answers in the document's descriptions; clearing the claim of an
   issuer that lists tenants, now `409 issuer_legacy`), fixed. Round 3: one nit (the same exception in the
-  description of `tenant_claim`), fixed.
+  description of `tenant_claim`), fixed. Round 4: no findings.
 - **Part F.** The ten probes were made and each failed at least one named test. Two named tests stayed green
   because another layer answers first: T-1507 under the loosened policy of `identity_mapping` (the organization's
   statements join its accounts; T-1472 catches it) and T-1517 without the membership rule (the API answers `404`
