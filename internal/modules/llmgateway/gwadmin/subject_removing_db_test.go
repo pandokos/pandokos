@@ -9,8 +9,8 @@ import (
 	"github.com/pandokos/pandokos/test/apitest"
 )
 
-// TestSubjectRemovingTakesTheRuleLock is part of T-1389: revoking a key and deleting a subject mapping or a token
-// issuer take the lock of the limit rules of the tenant first (the gateway's SubjectRemoving hook), the lock that
+// TestSubjectRemovingTakesTheRuleLock is part of T-1389: revoking a key and deleting a subject mapping take
+// the lock of the limit rules of the tenant first (the gateway's SubjectRemoving hook), the lock that
 // creating a rule takes, so that no rule is created for a subject while it is removed. With that lock held by
 // another transaction each operation waits for it, and completes when it is released.
 func TestSubjectRemovingTakesTheRuleLock(t *testing.T) {
@@ -29,9 +29,6 @@ func TestSubjectRemovingTakesTheRuleLock(t *testing.T) {
 		{"delete a mapping", func() (string, string, any) {
 			m := w.api.SeedSubjectMapping(t, tid, w.api.SeedTokenIssuer(t, tid), w.sa.ID)
 			return "DELETE", base + "/subject-mappings/" + m, nil
-		}},
-		{"delete a token issuer", func() (string, string, any) {
-			return "DELETE", base + "/token-issuers/" + w.api.SeedTokenIssuer(t, tid), nil
 		}},
 	}
 	for _, c := range cases {

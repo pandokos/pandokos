@@ -5793,7 +5793,7 @@ var nestedProblem = []nestedSpec{{Name: "errors", Many: true, Required: required
 func (v *Problem) Validate() []FieldError {
 	var errs []FieldError
 	if !v.Code.Valid() {
-		errs = append(errs, FieldError{Field: "code", Message: "must be one of invalid_request, unauthenticated, forbidden, tenant_suspended, not_found, conflict, invalid_state, request_too_large, unsupported_media_type, internal, unavailable, credential_rejected, validation_unavailable, price_source_unavailable, price_dataset_invalid, too_many_attempts, password_change_required, csrf_rejected, sign_in_disabled, idempotency_key_reused, idempotency_in_progress, idempotency_response_lost, escalation_refused, support_disabled, role_in_use, cell_pinned, organization_suspended, tenant_limit_reached, suspended_by_platform, organization_has_tenants, organization_state, upgrade_pending, identity_already_mapped, issuer_legacy, issuer_not_convertible, not_implemented"})
+		errs = append(errs, FieldError{Field: "code", Message: "must be one of invalid_request, unauthenticated, forbidden, tenant_suspended, not_found, conflict, invalid_state, request_too_large, unsupported_media_type, internal, unavailable, credential_rejected, validation_unavailable, price_source_unavailable, price_dataset_invalid, too_many_attempts, password_change_required, csrf_rejected, sign_in_disabled, idempotency_key_reused, idempotency_in_progress, idempotency_response_lost, escalation_refused, support_disabled, role_in_use, cell_pinned, organization_suspended, tenant_limit_reached, suspended_by_platform, organization_has_tenants, organization_state, upgrade_pending, identity_already_mapped, issuer_legacy, issuer_not_convertible, issuer_in_use, not_implemented"})
 	}
 	for i := range v.Errors {
 		for _, e := range v.Errors[i].Validate() {
@@ -5843,13 +5843,14 @@ const (
 	ProblemCodeIdentityAlreadyMapped   ProblemCode = "identity_already_mapped"
 	ProblemCodeIssuerLegacy            ProblemCode = "issuer_legacy"
 	ProblemCodeIssuerNotConvertible    ProblemCode = "issuer_not_convertible"
+	ProblemCodeIssuerInUse             ProblemCode = "issuer_in_use"
 	ProblemCodeNotImplemented          ProblemCode = "not_implemented"
 )
 
 // Valid reports whether v is a value of the enumeration.
 func (v ProblemCode) Valid() bool {
 	switch v {
-	case ProblemCodeInvalidRequest, ProblemCodeUnauthenticated, ProblemCodeForbidden, ProblemCodeTenantSuspended, ProblemCodeNotFound, ProblemCodeConflict, ProblemCodeInvalidState, ProblemCodeRequestTooLarge, ProblemCodeUnsupportedMediaType, ProblemCodeInternal, ProblemCodeUnavailable, ProblemCodeCredentialRejected, ProblemCodeValidationUnavailable, ProblemCodePriceSourceUnavailable, ProblemCodePriceDatasetInvalid, ProblemCodeTooManyAttempts, ProblemCodePasswordChangeRequired, ProblemCodeCsrfRejected, ProblemCodeSignInDisabled, ProblemCodeIdempotencyKeyReused, ProblemCodeIdempotencyInProgress, ProblemCodeIdempotencyResponseLost, ProblemCodeEscalationRefused, ProblemCodeSupportDisabled, ProblemCodeRoleInUse, ProblemCodeCellPinned, ProblemCodeOrganizationSuspended, ProblemCodeTenantLimitReached, ProblemCodeSuspendedByPlatform, ProblemCodeOrganizationHasTenants, ProblemCodeOrganizationState, ProblemCodeUpgradePending, ProblemCodeIdentityAlreadyMapped, ProblemCodeIssuerLegacy, ProblemCodeIssuerNotConvertible, ProblemCodeNotImplemented:
+	case ProblemCodeInvalidRequest, ProblemCodeUnauthenticated, ProblemCodeForbidden, ProblemCodeTenantSuspended, ProblemCodeNotFound, ProblemCodeConflict, ProblemCodeInvalidState, ProblemCodeRequestTooLarge, ProblemCodeUnsupportedMediaType, ProblemCodeInternal, ProblemCodeUnavailable, ProblemCodeCredentialRejected, ProblemCodeValidationUnavailable, ProblemCodePriceSourceUnavailable, ProblemCodePriceDatasetInvalid, ProblemCodeTooManyAttempts, ProblemCodePasswordChangeRequired, ProblemCodeCsrfRejected, ProblemCodeSignInDisabled, ProblemCodeIdempotencyKeyReused, ProblemCodeIdempotencyInProgress, ProblemCodeIdempotencyResponseLost, ProblemCodeEscalationRefused, ProblemCodeSupportDisabled, ProblemCodeRoleInUse, ProblemCodeCellPinned, ProblemCodeOrganizationSuspended, ProblemCodeTenantLimitReached, ProblemCodeSuspendedByPlatform, ProblemCodeOrganizationHasTenants, ProblemCodeOrganizationState, ProblemCodeUpgradePending, ProblemCodeIdentityAlreadyMapped, ProblemCodeIssuerLegacy, ProblemCodeIssuerNotConvertible, ProblemCodeIssuerInUse, ProblemCodeNotImplemented:
 		return true
 	}
 	return false

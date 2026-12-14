@@ -379,7 +379,7 @@ func mapIssuerError(err error) error {
 	switch store.ErrorConstraint(err) {
 	case "identity_mapping_tenant_organization", "organization_user_unknown":
 		return store.ErrNoRows
-	case "upgrade_pending":
+	case "upgrade_pending", "identity_mapping_issuer_mirrored":
 		return errUpgradePending
 	case "identity_mapping_identity_key", "platform_subject_mapping_subject_key":
 		return ErrIdentityMapped
@@ -397,7 +397,7 @@ func mapIssuerError(err error) error {
 			return ErrConflict
 		}
 	case "check":
-		for _, prefix := range []string{"trusted_issuer_", "platform_issuer_"} {
+		for _, prefix := range []string{"trusted_issuer_", "platform_issuer_", "organization_issuer_"} {
 			if rest, found := strings.CutPrefix(name, prefix); found {
 				if field, known := issuerConstraintFields[rest]; known {
 					return Invalid(field, "is not accepted")

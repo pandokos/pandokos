@@ -1033,18 +1033,20 @@ SELECT m.organization_id, m.id, m.issuer_id, i.name AS issuer_name, m.subject,
   JOIN pandokos.organization_service_account a ON a.organization_id = m.organization_id AND a.id = m.organization_service_account_id
  WHERE ($1::text = '' OR m.issuer_id = $1::text::uuid)
    AND ($2::text = '' OR m.organization_service_account_id = $2::text::uuid)
-   AND (NOT $3::boolean OR CASE $4::text
-            WHEN 'created_at'  THEN m.id > $5::uuid
-            WHEN '-created_at' THEN m.id < $5::uuid
+   AND ($3::text = '' OR m.subject = $3::text)
+   AND (NOT $4::boolean OR CASE $5::text
+            WHEN 'created_at'  THEN m.id > $6::uuid
+            WHEN '-created_at' THEN m.id < $6::uuid
             ELSE false END)
- ORDER BY CASE WHEN $4::text = 'created_at'  THEN m.id END ASC,
-          CASE WHEN $4::text = '-created_at' THEN m.id END DESC
- LIMIT $6::integer
+ ORDER BY CASE WHEN $5::text = 'created_at'  THEN m.id END ASC,
+          CASE WHEN $5::text = '-created_at' THEN m.id END DESC
+ LIMIT $7::integer
 `
 
 type ListOrganizationIdentityMappingsParams struct {
 	IssuerID         string
 	ServiceAccountID string
+	Subject          string
 	After            bool
 	Sort             string
 	AfterID          string
@@ -1068,6 +1070,7 @@ func (q *Queries) ListOrganizationIdentityMappings(ctx context.Context, arg List
 	rows, err := q.db.Query(ctx, listOrganizationIdentityMappings,
 		arg.IssuerID,
 		arg.ServiceAccountID,
+		arg.Subject,
 		arg.After,
 		arg.Sort,
 		arg.AfterID,
@@ -1321,18 +1324,20 @@ SELECT m.id, m.issuer_id, i.name AS issuer_name, m.subject, m.service_account_id
   JOIN pandokos.platform_service_account a ON a.id = m.service_account_id
  WHERE ($1::text = '' OR m.issuer_id = $1::text::uuid)
    AND ($2::text = '' OR m.service_account_id = $2::text::uuid)
-   AND (NOT $3::boolean OR CASE $4::text
-            WHEN 'created_at'  THEN m.id > $5::uuid
-            WHEN '-created_at' THEN m.id < $5::uuid
+   AND ($3::text = '' OR m.subject = $3::text)
+   AND (NOT $4::boolean OR CASE $5::text
+            WHEN 'created_at'  THEN m.id > $6::uuid
+            WHEN '-created_at' THEN m.id < $6::uuid
             ELSE false END)
- ORDER BY CASE WHEN $4::text = 'created_at'  THEN m.id END ASC,
-          CASE WHEN $4::text = '-created_at' THEN m.id END DESC
- LIMIT $6::integer
+ ORDER BY CASE WHEN $5::text = 'created_at'  THEN m.id END ASC,
+          CASE WHEN $5::text = '-created_at' THEN m.id END DESC
+ LIMIT $7::integer
 `
 
 type ListPlatformSubjectMappingsParams struct {
 	IssuerID         string
 	ServiceAccountID string
+	Subject          string
 	After            bool
 	Sort             string
 	AfterID          string
@@ -1354,6 +1359,7 @@ func (q *Queries) ListPlatformSubjectMappings(ctx context.Context, arg ListPlatf
 	rows, err := q.db.Query(ctx, listPlatformSubjectMappings,
 		arg.IssuerID,
 		arg.ServiceAccountID,
+		arg.Subject,
 		arg.After,
 		arg.Sort,
 		arg.AfterID,
@@ -1393,18 +1399,20 @@ SELECT m.id, m.tenant_id, m.issuer_id, (SELECT i.name::text FROM pandokos.tenant
   JOIN pandokos.service_account s ON s.tenant_id = m.tenant_id AND s.id = m.service_account_id
  WHERE ($1::text = '' OR m.issuer_id = $1::text::uuid)
    AND ($2::text = '' OR m.service_account_id = $2::text::uuid)
-   AND (NOT $3::boolean OR CASE $4::text
-            WHEN 'created_at'  THEN m.id > $5::uuid
-            WHEN '-created_at' THEN m.id < $5::uuid
+   AND ($3::text = '' OR m.subject = $3::text)
+   AND (NOT $4::boolean OR CASE $5::text
+            WHEN 'created_at'  THEN m.id > $6::uuid
+            WHEN '-created_at' THEN m.id < $6::uuid
             ELSE false END)
- ORDER BY CASE WHEN $4::text = 'created_at'  THEN m.id END ASC,
-          CASE WHEN $4::text = '-created_at' THEN m.id END DESC
- LIMIT $6::integer
+ ORDER BY CASE WHEN $5::text = 'created_at'  THEN m.id END ASC,
+          CASE WHEN $5::text = '-created_at' THEN m.id END DESC
+ LIMIT $7::integer
 `
 
 type ListTenantIdentityMappingsParams struct {
 	IssuerID         string
 	ServiceAccountID string
+	Subject          string
 	After            bool
 	Sort             string
 	AfterID          string
@@ -1428,6 +1436,7 @@ func (q *Queries) ListTenantIdentityMappings(ctx context.Context, arg ListTenant
 	rows, err := q.db.Query(ctx, listTenantIdentityMappings,
 		arg.IssuerID,
 		arg.ServiceAccountID,
+		arg.Subject,
 		arg.After,
 		arg.Sort,
 		arg.AfterID,

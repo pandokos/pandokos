@@ -347,7 +347,10 @@ SELECT COALESCE((SELECT s.id::text FROM pandokos.service_account s
                     AND v.revoked_at IS NULL), '')::text AS virtual_key_id,
        COALESCE((SELECT sm.id::text FROM pandokos.subject_mapping sm
                   WHERE $1::text = 'key'
-                    AND sm.id::text = $2::text), '')::text AS subject_mapping_id
+                    AND sm.id::text = $2::text),
+                (SELECT im.id::text FROM pandokos.identity_mapping im
+                  WHERE $1::text = 'key' AND im.tenant_id IS NOT NULL AND NOT im.legacy
+                    AND im.id::text = $2::text), '')::text AS subject_mapping_id
 `
 
 type ResolveLimitSubjectParams struct {
@@ -362,7 +365,8 @@ type ResolveLimitSubjectRow struct {
 }
 
 // The subject a creation names, as the identifier of its row: a service account by ID; for 'key'
-// a virtual key that is not revoked, by key ID, or a subject mapping by ID. All three are empty
+// a virtual key that is not revoked, by key ID, or a subject mapping by ID (of the old table or an
+// identity of an organization issuer). All three are empty
 // for the tenant and for a subject that is not in this tenant.
 func (q *Queries) ResolveLimitSubject(ctx context.Context, arg ResolveLimitSubjectParams) (ResolveLimitSubjectRow, error) {
 	row := q.db.QueryRow(ctx, resolveLimitSubject, arg.SubjectKind, arg.SubjectID)

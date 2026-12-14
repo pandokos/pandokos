@@ -139,7 +139,7 @@ WITH k AS (
             sqlc.arg(secret_hash)::bytea, sqlc.narg(expires_at)::timestamptz)
     RETURNING id, organization_id, key_id, description, service_account_id, expires_at, revoked_at, created_at
 )
-SELECT k.id, k.organization_id, k.key_id, k.description, k.service_account_id, a.roles, k.expires_at, k.revoked_at, k.created_at,
+SELECT k.id, k.organization_id, k.key_id, k.description, k.service_account_id, a.name AS service_account_name, a.roles, k.expires_at, k.revoked_at, k.created_at,
        (CASE WHEN k.revoked_at IS NOT NULL THEN 'revoked' WHEN k.expires_at <= now() THEN 'expired' ELSE 'active' END)::text AS state
   FROM k
   JOIN pandokos.organization_service_account a ON a.organization_id = k.organization_id AND a.id = k.service_account_id;
@@ -154,7 +154,7 @@ SELECT k.id, k.organization_id, k.key_id, k.description, k.service_account_id, k
 
 -- name: ListOrganizationKeys :many
 -- Organization scope.
-SELECT k.id, k.organization_id, k.key_id, k.description, k.service_account_id, a.roles, k.expires_at, k.revoked_at, k.created_at,
+SELECT k.id, k.organization_id, k.key_id, k.description, k.service_account_id, a.name AS service_account_name, a.roles, k.expires_at, k.revoked_at, k.created_at,
        (CASE WHEN k.revoked_at IS NOT NULL THEN 'revoked' WHEN k.expires_at <= now() THEN 'expired' ELSE 'active' END)::text AS state
   FROM pandokos.organization_key k
   JOIN pandokos.organization_service_account a ON a.organization_id = k.organization_id AND a.id = k.service_account_id
@@ -170,7 +170,7 @@ SELECT k.id, k.organization_id, k.key_id, k.description, k.service_account_id, a
 
 -- name: GetOrganizationKey :one
 -- Organization scope: the metadata of one key of the organization, never the hash of its secret.
-SELECT k.id, k.organization_id, k.key_id, k.description, k.service_account_id, a.roles, k.expires_at, k.revoked_at, k.created_at,
+SELECT k.id, k.organization_id, k.key_id, k.description, k.service_account_id, a.name AS service_account_name, a.roles, k.expires_at, k.revoked_at, k.created_at,
        (CASE WHEN k.revoked_at IS NOT NULL THEN 'revoked' WHEN k.expires_at <= now() THEN 'expired' ELSE 'active' END)::text AS state
   FROM pandokos.organization_key k
   JOIN pandokos.organization_service_account a ON a.organization_id = k.organization_id AND a.id = k.service_account_id

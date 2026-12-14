@@ -47,9 +47,15 @@ func TestIssuerAudit(t *testing.T) {
 	w := newIW(t)
 	api := w.api
 	platID := api.PlatformKey()[4:21]
-	admin := *me(t, api, w.ka)
+	orgID := w.org.ID
+	tid, ownerKey := w.org.Tenant(t, apitest.UniqueName("audited"))
+	owner := *me(t, api, ownerKey)
+	var orgAdmin struct{ ID, Name, KeyID string }
+	orgAdmin.KeyID = w.org.AdminKeyID
+	orgAccount := decodeInto[adminapi.OrganizationServiceAccount](t, w.do(t, w.org.AdminKey, "GET", w.org.Path("/service-accounts/admin"), nil), 200)
+	orgAdmin.ID, orgAdmin.Name = orgAccount.ID, orgAccount.Name
+	account := decodeInto[adminapi.ServiceAccount](t, w.do(t, ownerKey, "POST", "/v1/tenants/"+tid+"/service-accounts", map[string]any{"name": "workload", "roles": []string{"inference"}}), 201)
 	seen := seenIDs(t, api)
-	tid := w.a.ID
 	rid := func(r *apitest.Response) string { return r.Header.Get("X-Pandokos-Request-Id") }
 
 	// expectOne checks that a step wrote exactly one row, in the log, with the actor of the key, and
@@ -68,7 +74,11 @@ func TestIssuerAudit(t *testing.T) {
 		if log == "platform" {
 			want.ActorType, want.ActorID, want.ActorName, want.KeyID = "platform", platID, "apitest", platID
 		} else {
-			want.TenantID, want.ActorType, want.ActorID, want.ActorName, want.KeyID = tid, "service_account", admin.ID, admin.Name, admin.KeyID
+			admin, scope := struct{ ID, Name, KeyID string }{owner.ID, owner.Name, owner.KeyID}, tid
+			if log == "organization" {
+				admin, scope = orgAdmin, orgID
+			}
+			want.TenantID, want.ActorType, want.ActorID, want.ActorName, want.KeyID = scope, "service_account", admin.ID, admin.Name, admin.KeyID
 		}
 		got := row
 		got.ID, got.Detail, got.Reason = "", nil, ""
@@ -101,85 +111,74 @@ func TestIssuerAudit(t *testing.T) {
 		}
 	}
 
-	// The tenant-bound registration: create, update, a mapping, its deletion, the deletion of the registration.
+	// The organization's registration: create, update, a mapping of one of its tenants, its deletion, the deletion of the registration.
 	ti := uniqueIssuer(map[string]any{"description": "the realm", "algorithms": []string{"ES256", "PS256"}, "subject_claim": "azp", "required_claims": map[string]string{"tier": "gold"}})
-	var created adminapi.TokenIssuer
-	t.Run("token_issuer.create", func(t *testing.T) {
-		r := w.do(t, w.ka, "POST", "/v1/tenants/"+tid+"/token-issuers", ti)
+	base := w.org.Path("/token-issuers")
+	var created adminapi.OrganizationIssuer
+	t.Run("organization_issuer.create", func(t *testing.T) {
+		r := w.do(t, w.org.AdminKey, "POST", base, ti)
 		_ = json.Unmarshal(r.Body, &created)
-		row := expectOne(t, "createTokenIssuer", r, 201, "tenant", "token_issuer.create", "token_issuer", created.ID)
+		row := expectOne(t, "createOrganizationIssuer", r, 201, "organization", "organization_issuer.create", "organization_issuer", created.ID)
 		for k, v := range map[string]any{"name": ti["name"], "issuer": ti["issuer"], "audience": ti["audience"], "enabled": true, "algorithms": []any{"ES256", "PS256"}} {
-			has(t, "createTokenIssuer", row.Detail, k, v)
+			has(t, "createOrganizationIssuer", row.Detail, k, v)
 		}
 		if row.Detail["description"] != nil {
-			has(t, "createTokenIssuer", row.Detail, "description", "the realm")
+			has(t, "createOrganizationIssuer", row.Detail, "description", "the realm")
 		}
 	})
-	t.Run("token_issuer.update", func(t *testing.T) {
-		r := w.do(t, w.ka, "PATCH", "/v1/tenants/"+tid+"/token-issuers/"+created.ID, map[string]any{"audience": "aud-changed", "enabled": false, "algorithms": []string{"RS256"}})
-		row := expectOne(t, "updateTokenIssuer", r, 200, "tenant", "token_issuer.update", "token_issuer", created.ID)
-		onlyKeys(t, "updateTokenIssuer", row.Detail, "changed", "audience", "enabled", "algorithms")
-		has(t, "updateTokenIssuer", row.Detail, "changed", []any{"algorithms", "audience", "enabled"})
-		has(t, "updateTokenIssuer", row.Detail, "audience", "aud-changed")
-		has(t, "updateTokenIssuer", row.Detail, "enabled", false)
-		has(t, "updateTokenIssuer", row.Detail, "algorithms", []any{"RS256"})
+	t.Run("organization_issuer.update", func(t *testing.T) {
+		r := w.do(t, w.org.AdminKey, "PATCH", base+"/"+created.ID, map[string]any{"audience": "aud-changed", "enabled": false, "algorithms": []string{"RS256"}})
+		row := expectOne(t, "updateOrganizationIssuer", r, 200, "organization", "organization_issuer.update", "organization_issuer", created.ID)
+		onlyKeys(t, "updateOrganizationIssuer", row.Detail, "changed", "audience", "enabled", "algorithms")
+		has(t, "updateOrganizationIssuer", row.Detail, "changed", []any{"algorithms", "audience", "enabled"})
+		has(t, "updateOrganizationIssuer", row.Detail, "audience", "aud-changed")
+		has(t, "updateOrganizationIssuer", row.Detail, "enabled", false)
+		has(t, "updateOrganizationIssuer", row.Detail, "algorithms", []any{"RS256"})
 		// Enabling is a PATCH and says so.
-		r = w.do(t, w.ka, "PATCH", "/v1/tenants/"+tid+"/token-issuers/"+created.ID, map[string]any{"enabled": true})
-		row = expectOne(t, "enable", r, 200, "tenant", "token_issuer.update", "token_issuer", created.ID)
+		r = w.do(t, w.org.AdminKey, "PATCH", base+"/"+created.ID, map[string]any{"enabled": true})
+		row = expectOne(t, "enable", r, 200, "organization", "organization_issuer.update", "organization_issuer", created.ID)
 		onlyKeys(t, "enable", row.Detail, "changed", "enabled")
 		has(t, "enable", row.Detail, "enabled", true)
 		// A change of the claims the registration requires is named, whatever its detail.
-		r = w.do(t, w.ka, "PATCH", "/v1/tenants/"+tid+"/token-issuers/"+created.ID, map[string]any{"required_claims": map[string]string{"env": "prod"}, "name": ti["name"].(string) + "-2"})
-		row = expectOne(t, "claims", r, 200, "tenant", "token_issuer.update", "token_issuer", created.ID)
+		r = w.do(t, w.org.AdminKey, "PATCH", base+"/"+created.ID, map[string]any{"required_claims": map[string]string{"env": "prod"}, "name": ti["name"].(string) + "-2"})
+		row = expectOne(t, "claims", r, 200, "organization", "organization_issuer.update", "organization_issuer", created.ID)
 		has(t, "claims", row.Detail, "changed", []any{"name", "required_claims"})
 		has(t, "claims", row.Detail, "name", ti["name"].(string)+"-2")
 		// An update that changes nothing writes nothing.
-		r = w.do(t, w.ka, "PATCH", "/v1/tenants/"+tid+"/token-issuers/"+created.ID, map[string]any{"enabled": true, "audience": "aud-changed"})
+		r = w.do(t, w.org.AdminKey, "PATCH", base+"/"+created.ID, map[string]any{"enabled": true, "audience": "aud-changed"})
 		if r.Status != 200 || len(newRows(t, api, seen)) != 0 {
 			t.Errorf("an update that changes nothing: %d, wrote rows", r.Status)
 		}
 	})
 	var mapping adminapi.SubjectMapping
 	t.Run("subject_mapping.create and delete", func(t *testing.T) {
-		r := w.do(t, w.ka, "POST", "/v1/tenants/"+tid+"/subject-mappings", map[string]any{"issuer": map[string]any{"scope": "tenant", "id": created.ID}, "subject": "spiffe://acme/ns/ci", "service_account_id": w.saA.ID, "description": "ci"})
+		r := w.do(t, ownerKey, "POST", "/v1/tenants/"+tid+"/subject-mappings", map[string]any{"issuer": created.ID, "subject": "spiffe://acme/ns/ci", "service_account": account.ID, "description": "ci"})
 		_ = json.Unmarshal(r.Body, &mapping)
 		row := expectOne(t, "createSubjectMapping", r, 201, "tenant", "subject_mapping.create", "subject_mapping", mapping.ID)
-		if !containsValue(row.Detail, "spiffe://acme/ns/ci") || !containsValue(row.Detail, w.saA.ID) || !containsValue(row.Detail, created.ID) {
+		if !containsValue(row.Detail, "spiffe://acme/ns/ci") || !containsValue(row.Detail, account.ID) || !containsValue(row.Detail, created.ID) {
 			t.Errorf("createSubjectMapping: the detail names neither the subject, the service account nor the registration: %v", row.Detail)
 		}
-		r = w.do(t, w.ka, "DELETE", "/v1/tenants/"+tid+"/subject-mappings/"+mapping.ID, nil)
+		r = w.do(t, ownerKey, "DELETE", "/v1/tenants/"+tid+"/subject-mappings/"+mapping.ID, nil)
 		row = expectOne(t, "deleteSubjectMapping", r, 200, "tenant", "subject_mapping.delete", "subject_mapping", mapping.ID)
-		if !containsValue(row.Detail, "spiffe://acme/ns/ci") || !containsValue(row.Detail, w.saA.ID) {
+		if !containsValue(row.Detail, "spiffe://acme/ns/ci") || !containsValue(row.Detail, account.ID) {
 			t.Errorf("deleteSubjectMapping: the detail names neither the subject nor the service account: %v", row.Detail)
 		}
-		// A mapping to a platform-level registration is audited in the tenant's log, naming the registration.
-		p := decodeInto[adminapi.PlatformIssuer](t, w.do(t, w.plat, "POST", "/v1/platform-issuers", uniqueIssuer(map[string]any{"tenant_claim": "org"})), 201)
-		decodeInto[adminapi.PlatformIssuerTenant](t, w.do(t, w.plat, "PUT", "/v1/platform-issuers/"+p.ID+"/tenants/"+tid, nil), 200)
-		newRows(t, api, seen)
-		r = w.do(t, w.ka, "POST", "/v1/tenants/"+tid+"/subject-mappings", map[string]any{"issuer": map[string]any{"scope": "platform", "id": p.ID}, "subject": "workload", "service_account_id": w.saA.ID})
-		var pm adminapi.SubjectMapping
-		_ = json.Unmarshal(r.Body, &pm)
-		row = expectOne(t, "createSubjectMapping (platform-level)", r, 201, "tenant", "subject_mapping.create", "subject_mapping", pm.ID)
-		if !containsValue(row.Detail, p.ID) {
-			t.Errorf("the detail does not name the platform-level registration: %v", row.Detail)
-		}
-		w.do(t, w.plat, "DELETE", "/v1/platform-issuers/"+p.ID, nil)
-		newRows(t, api, seen)
 	})
-	t.Run("token_issuer.delete", func(t *testing.T) {
+	t.Run("organization_issuer.delete", func(t *testing.T) {
 		for i := 0; i < 2; i++ {
-			decodeInto[adminapi.SubjectMapping](t, w.do(t, w.ka, "POST", "/v1/tenants/"+tid+"/subject-mappings", map[string]any{"issuer": map[string]any{"scope": "tenant", "id": created.ID}, "subject": fmt.Sprintf("s%d", i), "service_account_id": w.saA.ID}), 201)
+			decodeInto[adminapi.SubjectMapping](t, w.do(t, ownerKey, "POST", "/v1/tenants/"+tid+"/subject-mappings", map[string]any{"issuer": created.ID, "subject": fmt.Sprintf("s%d", i), "service_account": account.ID}), 201)
 		}
 		newRows(t, api, seen)
-		r := w.do(t, w.ka, "DELETE", "/v1/tenants/"+tid+"/token-issuers/"+created.ID, nil)
-		row := expectOne(t, "deleteTokenIssuer", r, 200, "tenant", "token_issuer.delete", "token_issuer", created.ID)
-		has(t, "deleteTokenIssuer", row.Detail, "name", ti["name"].(string)+"-2")
-		has(t, "deleteTokenIssuer", row.Detail, "mappings_deleted", float64(2))
+		r := w.do(t, w.org.AdminKey, "DELETE", base+"/"+created.ID, nil)
+		row := expectOne(t, "deleteOrganizationIssuer", r, 204, "organization", "organization_issuer.delete", "organization_issuer", created.ID)
+		has(t, "deleteOrganizationIssuer", row.Detail, "name", ti["name"].(string)+"-2")
+		has(t, "deleteOrganizationIssuer", row.Detail, "mappings_deleted", float64(2))
 	})
 
 	// The platform-level registration and its list.
 	pbody := uniqueIssuer(map[string]any{"tenant_claim": "org", "algorithms": []string{"EdDSA"}, "required_claims": map[string]string{"tier": "gold"}})
 	var plat adminapi.PlatformIssuer
+	ptid := w.a.ID
 	t.Run("platform_issuer.create, update, tenant_add, tenant_remove and delete", func(t *testing.T) {
 		r := w.do(t, w.plat, "POST", "/v1/platform-issuers", pbody)
 		_ = json.Unmarshal(r.Body, &plat)
@@ -195,34 +194,23 @@ func TestIssuerAudit(t *testing.T) {
 		has(t, "updatePlatformIssuer", row.Detail, "tenant_claim", "org_id")
 		has(t, "updatePlatformIssuer", row.Detail, "enabled", false)
 
-		r = w.do(t, w.plat, "PUT", "/v1/platform-issuers/"+plat.ID+"/tenants/"+tid, map[string]any{"claim_value": "org-a"})
-		row = expectOne(t, "putPlatformIssuerTenant", r, 200, "platform", "platform_issuer.tenant_add", "platform_issuer", plat.ID)
-		onlyKeys(t, "putPlatformIssuerTenant", row.Detail, "tenant_id", "claim_value")
-		has(t, "putPlatformIssuerTenant", row.Detail, "tenant_id", tid)
-		has(t, "putPlatformIssuerTenant", row.Detail, "claim_value", "org-a")
-		// Adding the same tenant with the same value again changes nothing and writes nothing; a new value does.
-		r = w.do(t, w.plat, "PUT", "/v1/platform-issuers/"+plat.ID+"/tenants/"+tid, map[string]any{"claim_value": "org-a"})
-		if r.Status != 200 || len(newRows(t, api, seen)) != 0 {
-			t.Errorf("an idempotent PUT: %d, wrote rows", r.Status)
-		}
-		r = w.do(t, w.plat, "PUT", "/v1/platform-issuers/"+plat.ID+"/tenants/"+tid, map[string]any{"claim_value": "org-a2"})
-		row = expectOne(t, "putPlatformIssuerTenant (a new value)", r, 200, "platform", "platform_issuer.tenant_add", "platform_issuer", plat.ID)
-		has(t, "putPlatformIssuerTenant (a new value)", row.Detail, "claim_value", "org-a2")
+		api.SeedPlatformIssuerTenant(t, plat.ID, ptid)
+		newRows(t, api, seen)
 
-		r = w.do(t, w.plat, "DELETE", "/v1/platform-issuers/"+plat.ID+"/tenants/"+tid, nil)
+		r = w.do(t, w.plat, "DELETE", "/v1/platform-issuers/"+plat.ID+"/tenants/"+ptid, nil)
 		row = expectOne(t, "deletePlatformIssuerTenant", r, 200, "platform", "platform_issuer.tenant_remove", "platform_issuer", plat.ID)
 		onlyKeys(t, "deletePlatformIssuerTenant", row.Detail, "tenant_id", "claim_value")
-		has(t, "deletePlatformIssuerTenant", row.Detail, "tenant_id", tid)
-		has(t, "deletePlatformIssuerTenant", row.Detail, "claim_value", "org-a2")
+		has(t, "deletePlatformIssuerTenant", row.Detail, "tenant_id", ptid)
+		has(t, "deletePlatformIssuerTenant", row.Detail, "claim_value", ptid)
 
 		// Mappings in two tenants: the platform session sees none of them, the row counts all three.
-		decodeInto[adminapi.PlatformIssuerTenant](t, w.do(t, w.plat, "PUT", "/v1/platform-issuers/"+plat.ID+"/tenants/"+tid, nil), 200)
-		decodeInto[adminapi.PlatformIssuerTenant](t, w.do(t, w.plat, "PUT", "/v1/platform-issuers/"+plat.ID+"/tenants/"+w.b.ID, nil), 200)
-		for _, m := range []struct {
-			tenant, key, sa, subject string
-		}{{tid, w.ka, w.saA.ID, "p1"}, {tid, w.ka, w.saA.ID, "p2"}, {w.b.ID, w.kb, w.saB.ID, "p3"}} {
-			decodeInto[adminapi.SubjectMapping](t, w.do(t, m.key, "POST", "/v1/tenants/"+m.tenant+"/subject-mappings",
-				map[string]any{"issuer": map[string]any{"scope": "platform", "id": plat.ID}, "subject": m.subject, "service_account_id": m.sa}), 201)
+		api.SeedPlatformIssuerTenant(t, plat.ID, ptid)
+		api.SeedPlatformIssuerTenant(t, plat.ID, w.b.ID)
+		for _, m := range []struct{ tenant, sa, subject string }{{ptid, w.saA.ID, "p1"}, {ptid, w.saA.ID, "p2"}, {w.b.ID, w.saB.ID, "p3"}} {
+			if _, err := api.Super(t).Exec(ctx(t), `INSERT INTO pandokos.subject_mapping (tenant_id, platform_issuer_id, subject, service_account_id) VALUES ($1::uuid, $2::uuid, $3, $4::uuid)`,
+				m.tenant, plat.ID, m.subject, m.sa); err != nil {
+				t.Fatal(err)
+			}
 		}
 		newRows(t, api, seen)
 		r = w.do(t, w.plat, "DELETE", "/v1/platform-issuers/"+plat.ID, nil)
@@ -232,22 +220,22 @@ func TestIssuerAudit(t *testing.T) {
 	})
 
 	t.Run("a change that fails writes no row", func(t *testing.T) {
-		first := decodeInto[adminapi.TokenIssuer](t, w.do(t, w.ka, "POST", "/v1/tenants/"+tid+"/token-issuers", uniqueIssuer(nil)), 201)
+		first := decodeInto[adminapi.OrganizationIssuer](t, w.do(t, w.org.AdminKey, "POST", base, uniqueIssuer(nil)), 201)
 		p := decodeInto[adminapi.PlatformIssuer](t, w.do(t, w.plat, "POST", "/v1/platform-issuers", uniqueIssuer(map[string]any{"tenant_claim": "org"})), 201)
 		newRows(t, api, seen)
 		missing := "0192f0f0-0000-7000-8000-0000000000ee"
 		for name, r := range map[string]*apitest.Response{
-			"a conflict":                           w.do(t, w.ka, "POST", "/v1/tenants/"+tid+"/token-issuers", uniqueIssuer(map[string]any{"name": first.Name})),
-			"an invalid body":                      w.do(t, w.ka, "POST", "/v1/tenants/"+tid+"/token-issuers", uniqueIssuer(map[string]any{"issuer": "http://x.example.test"})),
-			"an update of a missing one":           w.do(t, w.ka, "PATCH", "/v1/tenants/"+tid+"/token-issuers/"+missing, map[string]any{"description": "x"}),
-			"a delete of a missing one":            w.do(t, w.ka, "DELETE", "/v1/tenants/"+tid+"/token-issuers/"+missing, nil),
-			"another tenant's key":                 w.do(t, w.kb, "DELETE", "/v1/tenants/"+tid+"/token-issuers/"+first.ID, nil),
-			"a mapping to a missing one":           w.do(t, w.ka, "POST", "/v1/tenants/"+tid+"/subject-mappings", map[string]any{"issuer": map[string]any{"scope": "tenant", "id": missing}, "subject": "x", "service_account_id": w.saA.ID}),
-			"a mapping that is deleted":            w.do(t, w.ka, "DELETE", "/v1/tenants/"+tid+"/subject-mappings/"+missing, nil),
+			"a conflict":                           w.do(t, w.org.AdminKey, "POST", base, uniqueIssuer(map[string]any{"name": first.Name})),
+			"an invalid body":                      w.do(t, w.org.AdminKey, "POST", base, uniqueIssuer(map[string]any{"issuer": "http://x.example.test"})),
+			"an update of a missing one":           w.do(t, w.org.AdminKey, "PATCH", base+"/"+missing, map[string]any{"description": "x"}),
+			"a delete of a missing one":            w.do(t, w.org.AdminKey, "DELETE", base+"/"+missing, nil),
+			"another tenant's key":                 w.do(t, w.kb, "DELETE", base+"/"+first.ID, nil),
+			"a mapping to a missing one":           w.do(t, ownerKey, "POST", "/v1/tenants/"+tid+"/subject-mappings", map[string]any{"issuer": missing, "subject": "x", "service_account": account.ID}),
+			"a mapping that is deleted":            w.do(t, ownerKey, "DELETE", "/v1/tenants/"+tid+"/subject-mappings/"+missing, nil),
 			"a platform conflict":                  w.do(t, w.plat, "POST", "/v1/platform-issuers", uniqueIssuer(map[string]any{"tenant_claim": "org", "name": p.Name})),
-			"a tenant of a missing list":           w.do(t, w.plat, "PUT", "/v1/platform-issuers/"+missing+"/tenants/"+tid, nil),
-			"a missing tenant":                     w.do(t, w.plat, "PUT", "/v1/platform-issuers/"+p.ID+"/tenants/"+missing, nil),
-			"a removal that is not there":          w.do(t, w.plat, "DELETE", "/v1/platform-issuers/"+p.ID+"/tenants/"+tid, nil),
+			"a removal from a missing list":        w.do(t, w.plat, "DELETE", "/v1/platform-issuers/"+missing+"/tenants/"+ptid, nil),
+			"a removal of a missing tenant":        w.do(t, w.plat, "DELETE", "/v1/platform-issuers/"+p.ID+"/tenants/"+missing, nil),
+			"a removal that is not there":          w.do(t, w.plat, "DELETE", "/v1/platform-issuers/"+p.ID+"/tenants/"+ptid, nil),
 			"a tenant key on a platform operation": w.do(t, w.ka, "POST", "/v1/platform-issuers", uniqueIssuer(map[string]any{"tenant_claim": "org"})),
 		} {
 			if r.Status < 400 {
@@ -258,9 +246,12 @@ func TestIssuerAudit(t *testing.T) {
 			}
 		}
 		// Reads write nothing.
-		for _, p := range []string{"/v1/tenants/" + tid + "/token-issuers", "/v1/tenants/" + tid + "/token-issuers/" + first.ID, "/v1/tenants/" + tid + "/subject-mappings", "/v1/tenants/" + tid + "/platform-issuers"} {
-			if r := w.do(t, w.ka, "GET", p, nil); r.Status != 200 {
-				t.Errorf("GET %s: %d", p, r.Status)
+		for _, p := range []struct{ key, path string }{
+			{w.org.AdminKey, base}, {w.org.AdminKey, base + "/" + first.ID},
+			{ownerKey, "/v1/tenants/" + tid + "/subject-mappings"}, {ownerKey, "/v1/tenants/" + tid + "/token-issuers"}, {ownerKey, "/v1/tenants/" + tid + "/platform-issuers"},
+		} {
+			if r := w.do(t, p.key, "GET", p.path, nil); r.Status != 200 {
+				t.Errorf("GET %s: %d", p.path, r.Status)
 			}
 		}
 		for _, p := range []string{"/v1/platform-issuers", "/v1/platform-issuers/" + p.ID, "/v1/platform-issuers/" + p.ID + "/tenants"} {
@@ -274,25 +265,25 @@ func TestIssuerAudit(t *testing.T) {
 	})
 
 	t.Run("an audit record that cannot be written leaves the tables as they were", func(t *testing.T) {
-		ti := decodeInto[adminapi.TokenIssuer](t, w.do(t, w.ka, "POST", "/v1/tenants/"+tid+"/token-issuers", uniqueIssuer(nil)), 201)
-		m := decodeInto[adminapi.SubjectMapping](t, w.do(t, w.ka, "POST", "/v1/tenants/"+tid+"/subject-mappings", map[string]any{"issuer": map[string]any{"scope": "tenant", "id": ti.ID}, "subject": "x", "service_account_id": w.saA.ID}), 201)
+		ti := decodeInto[adminapi.OrganizationIssuer](t, w.do(t, w.org.AdminKey, "POST", base, uniqueIssuer(nil)), 201)
+		m := decodeInto[adminapi.SubjectMapping](t, w.do(t, ownerKey, "POST", "/v1/tenants/"+tid+"/subject-mappings", map[string]any{"issuer": ti.ID, "subject": "x", "service_account": account.ID}), 201)
 		p := decodeInto[adminapi.PlatformIssuer](t, w.do(t, w.plat, "POST", "/v1/platform-issuers", uniqueIssuer(map[string]any{"tenant_claim": "org"})), 201)
-		decodeInto[adminapi.PlatformIssuerTenant](t, w.do(t, w.plat, "PUT", "/v1/platform-issuers/"+p.ID+"/tenants/"+w.b.ID, nil), 200)
+		api.SeedPlatformIssuerTenant(t, p.ID, w.b.ID)
 		calls := map[string]func() *apitest.Response{
-			"createTokenIssuer": func() *apitest.Response {
-				return w.do(t, w.ka, "POST", "/v1/tenants/"+tid+"/token-issuers", uniqueIssuer(nil))
+			"createOrganizationIssuer": func() *apitest.Response {
+				return w.do(t, w.org.AdminKey, "POST", base, uniqueIssuer(nil))
 			},
-			"updateTokenIssuer": func() *apitest.Response {
-				return w.do(t, w.ka, "PATCH", "/v1/tenants/"+tid+"/token-issuers/"+ti.ID, map[string]any{"description": "changed"})
+			"updateOrganizationIssuer": func() *apitest.Response {
+				return w.do(t, w.org.AdminKey, "PATCH", base+"/"+ti.ID, map[string]any{"description": "changed"})
 			},
-			"deleteTokenIssuer": func() *apitest.Response {
-				return w.do(t, w.ka, "DELETE", "/v1/tenants/"+tid+"/token-issuers/"+ti.ID, nil)
+			"deleteOrganizationIssuer": func() *apitest.Response {
+				return w.do(t, w.org.AdminKey, "DELETE", base+"/"+ti.ID, nil)
 			},
 			"createSubjectMapping": func() *apitest.Response {
-				return w.do(t, w.ka, "POST", "/v1/tenants/"+tid+"/subject-mappings", map[string]any{"issuer": map[string]any{"scope": "tenant", "id": ti.ID}, "subject": "y", "service_account_id": w.saA.ID})
+				return w.do(t, ownerKey, "POST", "/v1/tenants/"+tid+"/subject-mappings", map[string]any{"issuer": ti.ID, "subject": "y", "service_account": account.ID})
 			},
 			"deleteSubjectMapping": func() *apitest.Response {
-				return w.do(t, w.ka, "DELETE", "/v1/tenants/"+tid+"/subject-mappings/"+m.ID, nil)
+				return w.do(t, ownerKey, "DELETE", "/v1/tenants/"+tid+"/subject-mappings/"+m.ID, nil)
 			},
 			"createPlatformIssuer": func() *apitest.Response {
 				return w.do(t, w.plat, "POST", "/v1/platform-issuers", uniqueIssuer(map[string]any{"tenant_claim": "org"}))
@@ -301,9 +292,6 @@ func TestIssuerAudit(t *testing.T) {
 				return w.do(t, w.plat, "PATCH", "/v1/platform-issuers/"+p.ID, map[string]any{"description": "changed"})
 			},
 			"deletePlatformIssuer": func() *apitest.Response { return w.do(t, w.plat, "DELETE", "/v1/platform-issuers/"+p.ID, nil) },
-			"putPlatformIssuerTenant": func() *apitest.Response {
-				return w.do(t, w.plat, "PUT", "/v1/platform-issuers/"+p.ID+"/tenants/"+tid, nil)
-			},
 			"deletePlatformIssuerTenant": func() *apitest.Response {
 				return w.do(t, w.plat, "DELETE", "/v1/platform-issuers/"+p.ID+"/tenants/"+w.b.ID, nil)
 			},
@@ -318,6 +306,7 @@ func TestIssuerAudit(t *testing.T) {
 			`CREATE FUNCTION pandokos.zz_fail_issuers() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'audit is down'; END $$`,
 			`CREATE TRIGGER a_fail BEFORE INSERT ON pandokos.audit_event FOR EACH ROW EXECUTE FUNCTION pandokos.zz_fail_issuers()`,
 			`CREATE TRIGGER a_fail BEFORE INSERT ON pandokos.platform_audit_event FOR EACH ROW EXECUTE FUNCTION pandokos.zz_fail_issuers()`,
+			`CREATE TRIGGER a_fail BEFORE INSERT ON pandokos.organization_audit_event FOR EACH ROW EXECUTE FUNCTION pandokos.zz_fail_issuers()`,
 		} {
 			if _, err := super.Exec(ctx(t), q); err != nil {
 				t.Fatal(err)
@@ -334,12 +323,12 @@ func TestIssuerAudit(t *testing.T) {
 				t.Errorf("%s: a table changed although the audit record could not be written", op)
 			}
 		}
-		for _, q := range []string{`DROP TRIGGER a_fail ON pandokos.audit_event`, `DROP TRIGGER a_fail ON pandokos.platform_audit_event`} {
+		for _, q := range []string{`DROP TRIGGER a_fail ON pandokos.audit_event`, `DROP TRIGGER a_fail ON pandokos.platform_audit_event`, `DROP TRIGGER a_fail ON pandokos.organization_audit_event`} {
 			if _, err := super.Exec(ctx(t), q); err != nil {
 				t.Fatal(err)
 			}
 		}
-		for _, op := range []string{"createTokenIssuer", "deleteSubjectMapping", "putPlatformIssuerTenant"} {
+		for _, op := range []string{"createOrganizationIssuer", "deleteSubjectMapping"} {
 			if r := calls[op](); r.Status != 200 && r.Status != 201 {
 				t.Errorf("%s after the trigger is gone: %d %s", op, r.Status, r.Body)
 			}
@@ -348,7 +337,7 @@ func TestIssuerAudit(t *testing.T) {
 
 	t.Run("no row holds anything a registration could not publish", func(t *testing.T) {
 		for _, r := range auditRows(t, api) {
-			if !strings.HasPrefix(r.Action, "token_issuer.") && !strings.HasPrefix(r.Action, "subject_mapping.") && !strings.HasPrefix(r.Action, "platform_issuer.") {
+			if !strings.HasPrefix(r.Action, "organization_issuer.") && !strings.HasPrefix(r.Action, "subject_mapping.") && !strings.HasPrefix(r.Action, "platform_issuer.") {
 				continue
 			}
 			text := fmt.Sprintf("%+v", r)

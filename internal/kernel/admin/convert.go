@@ -95,10 +95,6 @@ func (r pkRow) out() adminapi.PlatformKey {
 	}
 }
 
-// tiRow is a tenant-bound registration as the statements of issuers.sql return it: each of them
-// has these members and no other, so each converts to it directly.
-type tiRow queries.GetTrustedIssuerRow
-
 // claimsOut reads the required claims the database holds (a JSON object of strings).
 func claimsOut(raw string) map[string]string {
 	out := map[string]string{}
@@ -106,13 +102,6 @@ func claimsOut(raw string) map[string]string {
 		return map[string]string{}
 	}
 	return out
-}
-
-func (r tiRow) out() adminapi.TokenIssuer {
-	return adminapi.TokenIssuer{
-		ID: r.ID, Name: r.Name, Description: r.Description, Issuer: r.Issuer, Audience: r.Audience, SubjectClaim: r.SubjectClaim,
-		Enabled: r.Enabled, RequireCertificateBinding: r.RequireCertificateBinding,
-	}
 }
 
 // piRow is a platform-level registration as the statements of issuers.sql return it.
@@ -143,13 +132,6 @@ func (r mappingRow) out() adminapi.SubjectMapping {
 		ServiceAccount: adminapi.NamedRef{ID: r.ServiceAccountID, Name: r.ServiceAccountName}, Description: r.Description,
 		Legacy: r.IssuerScope == "platform", CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.CreatedAt.UTC(),
 	}
-}
-
-// detail is what an audit row holds of a mapping: identifiers, names and the subject, which is a
-// public identifier of a workload, never a credential.
-func (r mappingRow) detail() map[string]any {
-	return map[string]any{"issuer_scope": r.IssuerScope, "issuer_id": r.IssuerID, "issuer_name": r.IssuerName, "subject": r.Subject,
-		"service_account_id": r.ServiceAccountID, "service_account_name": r.ServiceAccountName, "description": r.Description}
 }
 
 func tenantPlatformIssuerOut(r queries.GetTenantPlatformIssuerRow) adminapi.TenantPlatformIssuer {

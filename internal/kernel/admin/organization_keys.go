@@ -2,9 +2,12 @@ package admin
 
 import (
 	"context"
+	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/audit"
+	"github.com/pandokos/pandokos/internal/kernel/authn"
+	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 )
@@ -15,7 +18,7 @@ import (
 // organizationKeyOut is the API form of a key's metadata.
 func organizationKeyOut(r queries.ListOrganizationKeysRow) adminapi.OrganizationAPIKey {
 	return adminapi.OrganizationAPIKey{
-		ID: r.ID, KeyID: r.KeyID, Description: r.Description, ServiceAccount: adminapi.NamedRef{ID: r.ServiceAccountID}, ExpiresAt: UTCPtr(r.ExpiresAt),
+		ID: r.ID, KeyID: r.KeyID, Description: r.Description, ServiceAccount: adminapi.NamedRef{ID: r.ServiceAccountID, Name: r.ServiceAccountName}, ExpiresAt: UTCPtr(r.ExpiresAt),
 		RevokedAt: UTCPtr(r.RevokedAt), CreatedAt: r.CreatedAt.UTC(),
 	}
 }
@@ -53,19 +56,74 @@ func (s *server) ListOrganizationKeys(ctx context.Context, in adminapi.ListOrgan
 	return out, nil
 }
 
-// keyAccount creates the service account that holds the roles of a key: until the routes of sprint 13.2 name an
-// account, a key brings its own, called key-<key id>, as the migration does for the keys it found.
-func keyAccount(ctx context.Context, q *queries.Queries, org, keyID, description string, roles []string) (string, error) {
-	a, err := q.CreateOrganizationServiceAccount(ctx, queries.CreateOrganizationServiceAccountParams{
-		OrganizationID: org, Name: "key-" + keyID, Description: description, Roles: roles,
+// issueOrganizationKey makes a key for an account of the organization and stores its hash; the secret is in the result
+// once. The session of q is the organization's, or the platform's for the first administrator.
+func issueOrganizationKey(ctx context.Context, q *queries.Queries, org organization.ID, account queries.PandokosOrganizationServiceAccount,
+	description string, expires *time.Time) (adminapi.OrganizationAPIKeyCreated, error) {
+	key, keyID, hash, err := authn.Generate(authn.KindOrganization)
+	if err != nil {
+		return adminapi.OrganizationAPIKeyCreated{}, err
+	}
+	row, err := q.InsertOrganizationKey(ctx, queries.InsertOrganizationKeyParams{
+		OrganizationID: org.String(), KeyID: keyID, Description: description, ServiceAccountID: account.ID, SecretHash: hash[:], ExpiresAt: UTCPtr(expires),
 	})
-	return a.ID, err
+	if err != nil {
+		return adminapi.OrganizationAPIKeyCreated{}, err
+	}
+	return adminapi.OrganizationAPIKeyCreated{
+		ID: row.ID, KeyID: row.KeyID, Description: row.Description, ServiceAccount: adminapi.NamedRef{ID: account.ID, Name: account.Name},
+		ExpiresAt: UTCPtr(row.ExpiresAt), CreatedAt: row.CreatedAt.UTC(), Key: revealOnce(key),
+	}, nil
 }
 
-// CreateOrganizationKey is not implemented yet (part C5 of sprint 13.2): a key now names the service account whose roles
-// it holds.
-func (s *server) CreateOrganizationKey(_ context.Context, _ adminapi.CreateOrganizationKeyInput) (*adminapi.OrganizationAPIKeyCreated, error) {
-	return nil, ErrNotImplemented
+// keyCreateDetail is what the audit row of a new key holds: never the secret or its hash.
+func keyCreateDetail(account queries.PandokosOrganizationServiceAccount, description string, expires *time.Time) map[string]any {
+	detail := map[string]any{"roles": sortedCopy(account.Roles), "description": description, "service_account_id": account.ID}
+	if expires != nil {
+		detail["expires_at"] = FmtTime(expires)
+	}
+	return detail
+}
+
+// CreateOrganizationKey issues a key for a service account of the organization: the key holds the roles of the
+// account. The caller must hold what the account holds.
+func (s *server) CreateOrganizationKey(ctx context.Context, in adminapi.CreateOrganizationKeyInput) (*adminapi.OrganizationAPIKeyCreated, error) {
+	b := in.Body
+	if hasControl(b.Description) {
+		return nil, Invalid("description", "must not contain control characters")
+	}
+	if b.ExpiresAt != nil && !b.ExpiresAt.After(s.now()) {
+		return nil, Invalid("expires_at", "must be in the future")
+	}
+	p := PrincipalOf(ctx)
+	var out adminapi.OrganizationAPIKeyCreated
+	for attempt := 0; ; attempt++ {
+		err := s.db.WithOrganization(ctx, p.OrganizationID, func(ctx context.Context, tx store.Tx) error {
+			q := queries.New(tx)
+			account, err := organizationAccountByRef(ctx, q, b.ServiceAccount)
+			if err != nil {
+				return err
+			}
+			if account.State != "active" {
+				return InvalidState("service_account", "is disabled")
+			}
+			if err := s.guardGrant(ctx, p, organizationRolePermissions(account.Roles)); err != nil {
+				return err
+			}
+			if out, err = issueOrganizationKey(ctx, q, p.OrganizationID, account, b.Description, b.ExpiresAt); err != nil {
+				return err
+			}
+			return audit.RecordOrganization(ctx, tx, p.OrganizationID, organizationEvent(ctx, "organization_key.create", "organization_key", out.KeyID,
+				keyCreateDetail(account, b.Description, b.ExpiresAt)))
+		})
+		if kind, name, ok := store.ConstraintViolation(err); ok && kind == "unique" && name == "organization_key_key_id_key" && attempt == 0 {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		return &out, nil
+	}
 }
 
 // RevokeOrganizationKey revokes a key of the organization of the caller, its own included. Revoking a revoked key

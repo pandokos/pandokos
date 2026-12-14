@@ -129,11 +129,11 @@ func TestOrganizationServiceAccounts(t *testing.T) {
 		object(t, "get "+ref, org.Do(t, http.MethodGet, "/service-accounts/"+ref, nil, nil), http.StatusOK)
 	}
 	status(t, "duplicate name", org.Do(t, http.MethodPost, "/service-accounts", map[string]any{"name": name, "roles": []string{"organization-auditor"}}, newIdem()), http.StatusConflict)
-	status(t, "a tenant role", org.Do(t, http.MethodPost, "/service-accounts", map[string]any{"name": apitest.UniqueName("oa"), "roles": []string{"tenant-admin"}}, newIdem()), http.StatusUnprocessableEntity)
+	status(t, "a tenant role", org.Do(t, http.MethodPost, "/service-accounts", map[string]any{"name": apitest.UniqueName("oa"), "roles": []string{"tenant-admin"}}, newIdem()), http.StatusBadRequest)
 	object(t, "update", org.Do(t, http.MethodPatch, "/service-accounts/"+id, map[string]any{"roles": []string{"organization-admin"}}, nil), http.StatusOK)
 
 	// A key needs an account.
-	status(t, "a key with no account", org.Do(t, http.MethodPost, "/keys", map[string]any{"description": "x"}, newIdem()), http.StatusUnprocessableEntity)
+	status(t, "a key with no account", org.Do(t, http.MethodPost, "/keys", map[string]any{"description": "x"}, newIdem()), http.StatusBadRequest)
 	key := object(t, "a key of the account", org.Do(t, http.MethodPost, "/keys", map[string]any{"service_account": name, "description": "ci"}, newIdem()), http.StatusCreated)
 	secret := text(key, "key")
 	org.API.Track(secret)
@@ -153,6 +153,30 @@ func TestOrganizationServiceAccounts(t *testing.T) {
 	status(t, "auditor reads", auditor.Do(t, http.MethodGet, org.Path("/service-accounts"), nil, nil), http.StatusOK)
 	status(t, "auditor writes", auditor.Do(t, http.MethodPost, org.Path("/service-accounts"), map[string]any{"name": apitest.UniqueName("oa"), "roles": []string{"organization-admin"}}, newIdem()), http.StatusForbidden)
 	status(t, "auditor makes a key", auditor.Do(t, http.MethodPost, org.Path("/keys"), map[string]any{"service_account": name}, newIdem()), http.StatusForbidden)
+}
+
+// A tenant's limit rule on an identity of the issuer keeps the issuer: deleting it answers 409 issuer_in_use and
+// removes nothing, and once the rule is gone the delete goes through.
+func TestOrganizationIssuerInUse(t *testing.T) {
+	apitest.Need(t, "C5", "createOrganizationIssuer", "deleteOrganizationIssuer")
+	api, org := apitest.NewOrganization(t)
+	tid, _ := org.Tenant(t, "in-use")
+	issuer := apitest.NewOrganizationIssuer(t, org, apitest.IssuerOptions{})
+	mapping := apitest.NewSubjectMapping(t, tid, issuer, "workload", tenantAccount(t, api, tid))
+	var rule string
+	if err := api.Super(t).QueryRow(t.Context(), `INSERT INTO pandokos.limit_rule (tenant_id, subject_kind, subject_mapping_id, metric, limit_value)
+		VALUES ($1::uuid, 'key', $2::uuid, 'tokens_per_day', 1000) RETURNING id::text`, tid, mapping.ID).Scan(&rule); err != nil {
+		t.Fatal(err)
+	}
+	status(t, "delete while a rule names an identity", org.Do(t, http.MethodDelete, "/token-issuers/"+issuer.ID, nil, nil), http.StatusConflict, "issuer_in_use")
+	object(t, "the issuer is still there", org.Do(t, http.MethodGet, "/token-issuers/"+issuer.ID, nil, nil), http.StatusOK)
+	if n := api.DB.Count(t, `SELECT count(*)::int FROM pandokos.identity_mapping WHERE issuer_id = $1::uuid`, issuer.ID); n != 1 {
+		t.Errorf("%d mappings after the refused delete, want 1", n)
+	}
+	if _, err := api.Super(t).Exec(t.Context(), `DELETE FROM pandokos.limit_rule WHERE id = $1::uuid`, rule); err != nil {
+		t.Fatal(err)
+	}
+	status(t, "delete once the rule is gone", org.Do(t, http.MethodDelete, "/token-issuers/"+issuer.ID, nil, nil), http.StatusNoContent)
 }
 
 // T-1506 is the issuers of an organization: create, list, get, update, disable, delete with the count of its mappings;
@@ -176,9 +200,9 @@ func TestOrganizationIssuers(t *testing.T) {
 	status(t, "the pair in another organization", other.Do(t, http.MethodPost, "/token-issuers", map[string]any{"name": apitest.UniqueName("idp"), "issuer": body["issuer"], "audience": "aud-1"}, newIdem()), http.StatusConflict)
 
 	// The binding fields: ADR 0087.
-	status(t, "binding with no authorities", org.Do(t, http.MethodPatch, "/token-issuers/"+id, map[string]any{"require_certificate_binding": true}, nil), http.StatusUnprocessableEntity)
-	status(t, "authorities that are not certificates", org.Do(t, http.MethodPatch, "/token-issuers/"+id, map[string]any{"client_certificate_authorities": "not a certificate"}, nil), http.StatusUnprocessableEntity)
-	status(t, "an algorithm that is not allowed", org.Do(t, http.MethodPatch, "/token-issuers/"+id, map[string]any{"algorithms": []string{"none"}}, nil), http.StatusUnprocessableEntity)
+	status(t, "binding with no authorities", org.Do(t, http.MethodPatch, "/token-issuers/"+id, map[string]any{"require_certificate_binding": true}, nil), http.StatusBadRequest)
+	status(t, "authorities that are not certificates", org.Do(t, http.MethodPatch, "/token-issuers/"+id, map[string]any{"client_certificate_authorities": "not a certificate"}, nil), http.StatusBadRequest)
+	status(t, "an algorithm that is not allowed", org.Do(t, http.MethodPatch, "/token-issuers/"+id, map[string]any{"algorithms": []string{"none"}}, nil), http.StatusBadRequest)
 	got := object(t, "disable", org.Do(t, http.MethodPatch, "/token-issuers/"+id, map[string]any{"enabled": false, "description": "off"}, nil), http.StatusOK)
 	if got["enabled"] != false {
 		t.Errorf("disabled: %v", got)
@@ -267,7 +291,7 @@ func TestTenantOfAnOrganizationMapsIdentities(t *testing.T) {
 	if !hasItem(items(t, "mappings", owner.Do(t, http.MethodGet, "/v1/tenants/"+tid+"/subject-mappings", nil, nil)), "id", m.ID) {
 		t.Error("the tenant's list lacks its mapping")
 	}
-	status(t, "delete", owner.Do(t, http.MethodDelete, "/v1/tenants/"+tid+"/subject-mappings/"+m.ID, nil, nil), http.StatusNoContent)
+	status(t, "delete", owner.Do(t, http.MethodDelete, "/v1/tenants/"+tid+"/subject-mappings/"+m.ID, nil, nil), http.StatusOK)
 
 	other := api.Organization(t, apitest.UniqueName("org"), 5)
 	foreign := apitest.NewOrganizationIssuer(t, other, apitest.IssuerOptions{})
@@ -313,7 +337,7 @@ func TestMirroredRowsBeforeCompletion(t *testing.T) {
 		t.Errorf("legacy after the completion: %v", got)
 	}
 	object(t, "update after completion", org.Do(t, http.MethodPatch, "/token-issuers/"+li.ID, map[string]any{"description": "mine"}, nil), http.StatusOK)
-	status(t, "delete the mapping after completion", owner.Do(t, http.MethodDelete, "/v1/tenants/"+tid+"/subject-mappings/"+lm, nil, nil), http.StatusNoContent)
+	status(t, "delete the mapping after completion", owner.Do(t, http.MethodDelete, "/v1/tenants/"+tid+"/subject-mappings/"+lm, nil, nil), http.StatusOK)
 }
 
 // supportHeader is the header that carries the support action of an organization on a tenant's routes; the name is an

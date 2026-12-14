@@ -1448,7 +1448,8 @@ paths:
       tags: [organization-issuers]
       summary: Delete a token issuer of the organization with its mappings
       description: >-
-        The mappings of the issuer are deleted with it.
+        The mappings of the issuer are deleted with it. A tenant that holds limit rules on identities of the issuer
+        keeps them: the issuer is not deleted (issuer_in_use) until those rules are.
       x-pandokos-permission: organization_issuer:delete
       responses:
         "204": {$ref: '#/components/responses/Deleted'}
@@ -7065,6 +7066,7 @@ components:
         - identity_already_mapped
         - issuer_legacy
         - issuer_not_convertible
+        - issuer_in_use
         - not_implemented
     Problem:
       type: object

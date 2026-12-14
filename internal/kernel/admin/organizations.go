@@ -5,7 +5,6 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/audit"
-	"github.com/pandokos/pandokos/internal/kernel/authn"
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/store"
@@ -81,40 +80,45 @@ func recordOrganizationControl(ctx context.Context, tx store.Tx, id string, e au
 	return audit.RecordOrganization(ctx, tx, oid, e)
 }
 
-// newAdministratorKey makes the key of an administrator of the organization: the role organization-admin and no
-// other. The platform holds organization:write, which is what the decision of the request required; the role is
-// fixed, so the key gives nothing that the request did not name (CanGrant is the rule between holders of one
-// scope: the platform holds no permission of the organization scope, and no role is chosen here).
-func (s *server) newAdministratorKey(ctx context.Context, q *queries.Queries, tx store.Tx, org string, a adminapi.OrganizationAdministrator) (adminapi.OrganizationAPIKeyCreated, error) {
+// newAdministratorKey makes the service account of an administrator of the organization (default name admin, the role
+// organization-admin and no other) and its key. The platform holds organization:write, which is what the decision of
+// the request required; the role is fixed, so the account gives nothing that the request did not name (CanGrant is
+// the rule between holders of one scope: the platform holds no permission of the organization scope, and no role is
+// chosen here). tx is in platform scope.
+func (s *server) newAdministratorKey(ctx context.Context, q *queries.Queries, tx store.Tx, org organization.ID, a adminapi.OrganizationAdministrator) (adminapi.OrganizationAPIKeyCreated, error) {
 	if a.ExpiresAt != nil && !a.ExpiresAt.After(s.now()) {
 		return adminapi.OrganizationAPIKeyCreated{}, Invalid("expires_at", "must be in the future")
 	}
-	key, keyID, hash, err := authn.Generate(authn.KindOrganization)
-	if err != nil {
-		return adminapi.OrganizationAPIKeyCreated{}, err
+	if hasControl(a.Description) {
+		return adminapi.OrganizationAPIKeyCreated{}, Invalid("description", "must not contain control characters")
 	}
-	account, err := keyAccount(ctx, q, org, keyID, a.Description, []string{authz.RoleOrganizationAdmin})
-	if err != nil {
-		return adminapi.OrganizationAPIKeyCreated{}, err
+	name := a.Name
+	if name == "" {
+		name = "admin"
 	}
-	row, err := q.InsertOrganizationKey(ctx, queries.InsertOrganizationKeyParams{
-		OrganizationID: org, KeyID: keyID, Description: a.Description, ServiceAccountID: account,
-		SecretHash: hash[:], ExpiresAt: UTCPtr(a.ExpiresAt),
+	account, err := q.CreateOrganizationServiceAccount(ctx, queries.CreateOrganizationServiceAccountParams{
+		OrganizationID: org.String(), Name: name, Description: a.Description, Roles: []string{authz.RoleOrganizationAdmin},
 	})
 	if err != nil {
+		return adminapi.OrganizationAPIKeyCreated{}, mapOrganizationAccountConstraint(err)
+	}
+	key, err := issueOrganizationKey(ctx, q, org, account, a.Description, a.ExpiresAt)
+	if err != nil {
 		return adminapi.OrganizationAPIKeyCreated{}, err
 	}
-	detail := map[string]any{"roles": row.Roles, "description": row.Description}
-	if row.ExpiresAt != nil {
-		detail["expires_at"] = FmtTime(row.ExpiresAt)
-	}
-	if err := recordOrganizationControl(ctx, tx, org, PlatformEvent(ctx, "organization_key.create", "organization_key", keyID, detail)); err != nil {
+	if err := recordOrganizationControl(ctx, tx, org.String(), PlatformEvent(ctx, "organization_service_account.create", "organization_service_account", account.ID,
+		map[string]any{"name": account.Name, "roles": sortedCopy(account.Roles)})); err != nil {
 		return adminapi.OrganizationAPIKeyCreated{}, err
 	}
-	return adminapi.OrganizationAPIKeyCreated{
-		ID: row.ID, KeyID: row.KeyID, Description: row.Description, ServiceAccount: adminapi.NamedRef{ID: account, Name: "key-" + keyID}, CreatedAt: row.CreatedAt.UTC(),
-		ExpiresAt: UTCPtr(row.ExpiresAt), Key: revealOnce(key),
-	}, nil
+	if err := recordOrganizationControl(ctx, tx, org.String(), PlatformEvent(ctx, "organization_key.create", "organization_key", key.KeyID,
+		keyCreateDetail(account, a.Description, a.ExpiresAt))); err != nil {
+		return adminapi.OrganizationAPIKeyCreated{}, err
+	}
+	return key, nil
+}
+
+func administratorKeyOut(k adminapi.OrganizationAPIKeyCreated) *adminapi.OrganizationAdministratorKey {
+	return &adminapi.OrganizationAdministratorKey{ID: k.ID, KeyID: k.KeyID, Key: k.Key, ServiceAccount: &adminapi.NamedRef{ID: k.ServiceAccount.ID, Name: k.ServiceAccount.Name}}
 }
 
 // ListOrganizations lists organizations.
@@ -173,6 +177,9 @@ func (s *server) GetOrganization(ctx context.Context, in adminapi.GetOrganizatio
 // complete, the first version of its key-encryption key, in one transaction.
 func (s *server) CreateOrganization(ctx context.Context, in adminapi.CreateOrganizationInput) (*adminapi.OrganizationCreated, error) {
 	b := in.Body
+	if b.Administrator != nil && b.Administrator.Kind == adminapi.OrganizationAdministratorKindUser {
+		return nil, ErrNotImplemented // the administrator as a user: part P1 of sprint 13.2
+	}
 	var out adminapi.OrganizationCreated
 	for attempt := 0; ; attempt++ {
 		err := s.db.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
@@ -191,7 +198,7 @@ func (s *server) CreateOrganization(ctx context.Context, in adminapi.CreateOrgan
 			if b.Administrator != nil {
 				admin = *b.Administrator
 			}
-			key, err := s.newAdministratorKey(ctx, q, tx, row.ID, admin)
+			key, err := s.newAdministratorKey(ctx, q, tx, oid, admin)
 			if err != nil {
 				return err
 			}
@@ -215,7 +222,7 @@ func (s *server) CreateOrganization(ctx context.Context, in adminapi.CreateOrgan
 			if err != nil {
 				return err
 			}
-			out = adminapi.OrganizationCreated{Organization: o, AdministratorKey: &adminapi.OrganizationAdministratorKey{ID: key.ID, KeyID: key.KeyID, Key: key.Key}}
+			out = adminapi.OrganizationCreated{Organization: o, AdministratorKey: administratorKeyOut(key)}
 			return nil
 		})
 		if kind, name, ok := store.ConstraintViolation(err); ok && kind == "unique" {
@@ -356,7 +363,46 @@ func (s *server) RequestOrganizationDeletion(ctx context.Context, in adminapi.Re
 	})
 }
 
-// CreateOrganizationAdministrator is not implemented yet (part C5 of sprint 13.2).
-func (s *server) CreateOrganizationAdministrator(_ context.Context, _ adminapi.CreateOrganizationAdministratorInput) (*adminapi.OrganizationAdministratorCreated, error) {
-	return nil, ErrNotImplemented
+// CreateOrganizationAdministrator makes another administrator of an organization, as createOrganization makes the
+// first: a service account with the role organization-admin and its key, shown once.
+func (s *server) CreateOrganizationAdministrator(ctx context.Context, in adminapi.CreateOrganizationAdministratorInput) (*adminapi.OrganizationAdministratorCreated, error) {
+	if in.Body.Kind == adminapi.OrganizationAdministratorKindUser {
+		return nil, ErrNotImplemented // the administrator as a user: part P1 of sprint 13.2
+	}
+	var out adminapi.OrganizationAdministratorCreated
+	for attempt := 0; ; attempt++ {
+		err := s.db.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
+			q := queries.New(tx)
+			row, err := organizationByRef(ctx, q, in.Organization)
+			if err != nil {
+				return err
+			}
+			// The row stays share-locked: the erasure of the organization (which locks it for update) waits for
+			// this key, or this request sees the erasure.
+			if row, err = q.LockOrganizationShared(ctx, row.ID); err != nil {
+				return err
+			}
+			if row.State == "deleted" {
+				return ErrInvalidState
+			}
+			oid, err := organization.ParseID(row.ID)
+			if err != nil {
+				return err
+			}
+			key, err := s.newAdministratorKey(ctx, q, tx, oid, in.Body)
+			if err != nil {
+				return err
+			}
+			out = adminapi.OrganizationAdministratorCreated{AdministratorKey: administratorKeyOut(key)}
+			return recordOrganizationControl(ctx, tx, row.ID, PlatformEvent(ctx, "organization.administrator_create", "organization", row.ID,
+				map[string]any{"kind": "service_account", "service_account_id": key.ServiceAccount.ID, "name": key.ServiceAccount.Name, "key_id": key.KeyID}))
+		})
+		if kind, name, ok := store.ConstraintViolation(err); ok && kind == "unique" && name == "organization_key_key_id_key" && attempt == 0 {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		return &out, nil
+	}
 }

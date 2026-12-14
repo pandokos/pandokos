@@ -12,10 +12,10 @@ import (
 // issuerMutations are the mutating operations of sprint 4.1 that TestIssuerAudit (T-590) covers;
 // the enumerating tests of earlier sprints (T-281, T-282) leave them to it.
 var issuerMutations = map[string]bool{
-	"createTokenIssuer": true, "updateTokenIssuer": true, "deleteTokenIssuer": true,
+	"createOrganizationIssuer": true, "updateOrganizationIssuer": true, "deleteOrganizationIssuer": true,
 	"createSubjectMapping": true, "deleteSubjectMapping": true,
 	"createPlatformIssuer": true, "updatePlatformIssuer": true, "deletePlatformIssuer": true,
-	"putPlatformIssuerTenant": true, "deletePlatformIssuerTenant": true,
+	"deletePlatformIssuerTenant": true,
 }
 
 // iw is two tenants, each with an administrator and a service account, and the platform key.
@@ -26,6 +26,7 @@ type iw struct {
 	ka, kb string // administrator keys
 	saA    adminapi.ServiceAccount
 	saB    adminapi.ServiceAccount
+	org    *apitest.Organization
 }
 
 func newIW(t *testing.T) *iw {
@@ -42,6 +43,7 @@ func newIW(t *testing.T) *iw {
 		return *sa
 	}
 	w.saA, w.saB = mk(w.a, w.ka), mk(w.b, w.kb)
+	w.org = w.api.Organization(t, apitest.UniqueName("issuers-org"), 10)
 	return w
 }
 

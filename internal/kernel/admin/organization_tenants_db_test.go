@@ -229,20 +229,20 @@ func TestOrganizationRoles(t *testing.T) {
 func TestOrganizationKeyRoles(t *testing.T) {
 	_, org := apitest.NewOrganization(t)
 	for _, role := range []string{"owner", "platform-admin", "no-such-role"} {
-		r := org.Do(t, "POST", "/keys", map[string]any{"description": "x", "roles": []string{role}}, nil)
+		r := org.Do(t, "POST", "/service-accounts", map[string]any{"name": apitest.UniqueName("oa"), "roles": []string{role}}, nil)
 		if r.Status != http.StatusBadRequest {
-			t.Errorf("a key with the role %s: %d %s, want 400", role, r.Status, r.Body)
+			t.Errorf("an account with the role %s: %d %s, want 400", role, r.Status, r.Body)
 		}
 	}
 	reader := org.CallerWith(t, "organization-auditor")
-	if r := reader.Do(t, "POST", org.Path("/keys"), map[string]any{"description": "x", "roles": []string{"organization-auditor"}}, nil); r.Status != http.StatusForbidden {
+	if r := reader.Do(t, "POST", org.Path("/keys"), map[string]any{"description": "x", "service_account": "admin"}, nil); r.Status != http.StatusForbidden {
 		t.Errorf("an auditor creates a key: %d", r.Status)
 	}
 	var made struct {
 		KeyID string `json:"key_id"`
 		Key   string `json:"key"`
 	}
-	org.API.Do(t, "POST", org.Path("/keys"), org.AdminKey, map[string]any{"description": "self", "roles": []string{"organization-admin"}}, nil).JSON(t, &made)
+	org.API.Do(t, "POST", org.Path("/keys"), org.AdminKey, map[string]any{"description": "self", "service_account": "admin"}, nil).JSON(t, &made)
 	if r := reader.Do(t, "POST", org.Path("/keys/"+made.KeyID+"/revoke"), nil, nil); r.Status != http.StatusForbidden {
 		t.Errorf("an auditor revokes a key: %d", r.Status)
 	}
@@ -420,7 +420,7 @@ func TestOrganizationIdempotency(t *testing.T) {
 		body map[string]any
 	}{
 		{"/tenants", map[string]any{"name": "idem"}},
-		{"/keys", map[string]any{"roles": []string{"organization-auditor"}}},
+		{"/keys", map[string]any{"service_account": "admin"}},
 	} {
 		h := orgIdem()
 		first := org.Do(t, "POST", c.path, c.body, h)

@@ -124,6 +124,7 @@ SELECT m.id, m.issuer_id, i.name AS issuer_name, m.subject, m.service_account_id
   JOIN pandokos.platform_service_account a ON a.id = m.service_account_id
  WHERE (sqlc.arg(issuer_id)::text = '' OR m.issuer_id = sqlc.arg(issuer_id)::text::uuid)
    AND (sqlc.arg(service_account_id)::text = '' OR m.service_account_id = sqlc.arg(service_account_id)::text::uuid)
+   AND (sqlc.arg(subject)::text = '' OR m.subject = sqlc.arg(subject)::text)
    AND (NOT sqlc.arg(after)::boolean OR CASE sqlc.arg(sort)::text
             WHEN 'created_at'  THEN m.id > sqlc.arg(after_id)::uuid
             WHEN '-created_at' THEN m.id < sqlc.arg(after_id)::uuid
@@ -378,6 +379,7 @@ SELECT m.organization_id, m.id, m.issuer_id, i.name AS issuer_name, m.subject,
   JOIN pandokos.organization_service_account a ON a.organization_id = m.organization_id AND a.id = m.organization_service_account_id
  WHERE (sqlc.arg(issuer_id)::text = '' OR m.issuer_id = sqlc.arg(issuer_id)::text::uuid)
    AND (sqlc.arg(service_account_id)::text = '' OR m.organization_service_account_id = sqlc.arg(service_account_id)::text::uuid)
+   AND (sqlc.arg(subject)::text = '' OR m.subject = sqlc.arg(subject)::text)
    AND (NOT sqlc.arg(after)::boolean OR CASE sqlc.arg(sort)::text
             WHEN 'created_at'  THEN m.id > sqlc.arg(after_id)::uuid
             WHEN '-created_at' THEN m.id < sqlc.arg(after_id)::uuid
@@ -419,6 +421,7 @@ SELECT m.id, m.tenant_id, m.issuer_id, (SELECT i.name::text FROM pandokos.tenant
   JOIN pandokos.service_account s ON s.tenant_id = m.tenant_id AND s.id = m.service_account_id
  WHERE (sqlc.arg(issuer_id)::text = '' OR m.issuer_id = sqlc.arg(issuer_id)::text::uuid)
    AND (sqlc.arg(service_account_id)::text = '' OR m.service_account_id = sqlc.arg(service_account_id)::text::uuid)
+   AND (sqlc.arg(subject)::text = '' OR m.subject = sqlc.arg(subject)::text)
    AND (NOT sqlc.arg(after)::boolean OR CASE sqlc.arg(sort)::text
             WHEN 'created_at'  THEN m.id > sqlc.arg(after_id)::uuid
             WHEN '-created_at' THEN m.id < sqlc.arg(after_id)::uuid

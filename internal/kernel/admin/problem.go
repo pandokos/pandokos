@@ -65,6 +65,7 @@ var problems = map[adminapi.ProblemCode]problemSpec{
 	adminapi.ProblemCodeIdentityAlreadyMapped: {409, "Identity already mapped", "The issuer and subject are already mapped onto an account."},
 	adminapi.ProblemCodeIssuerLegacy:          {409, "Issuer legacy", "The issuer belongs to the model of v0.4, which no longer allows this change."},
 	adminapi.ProblemCodeIssuerNotConvertible:  {409, "Issuer not convertible", "The issuer cannot become the issuer of an organization."},
+	adminapi.ProblemCodeIssuerInUse:           {409, "Issuer in use", "Tenants hold limit rules on identities of this issuer."},
 	adminapi.ProblemCodeNotImplemented:        {501, "Not implemented", "The operation is not implemented yet."},
 }
 
@@ -85,6 +86,8 @@ var (
 	errOrganizationDeleting = errors.New("admin: the organization is being deleted")
 	// errUpgradePending is an operation that needs the upgrade to organizations to be complete (D-4).
 	errUpgradePending = errors.New("admin: the upgrade to organizations is not complete")
+	// errIssuerInUse is the deletion of an organization issuer whose identities tenant limit rules name.
+	errIssuerInUse = errors.New("admin: tenants hold limit rules on identities of the issuer")
 	// ErrNotImplemented is the answer of an operation of the document whose handler is not written yet (sprint 13.2, parts C4 to P1).
 	ErrNotImplemented = errors.New("admin: not implemented")
 
