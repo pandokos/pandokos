@@ -154,9 +154,10 @@ func (c *cache) sizes() (positive, negative int) {
 // lookupCache is the cache of the token path (section 5.6), used twice: for the registration
 // selected by an issuer and audiences, and for the principal of a subject. Positive entries live
 // for the configured lifetime counted from the start of the lookup; negative ones, which carry the
-// reason of the refusal, for five seconds. Positive entries are indexed by tenant, and by "a
-// platform-level registration", so that the payloads tenant:<id> and issuers drop exactly what
-// section 5.6 says. A nil *lookupCache caches nothing.
+// reason of the refusal, for five seconds. Positive entries are indexed by tenant, so that the payload tenant:<id>
+// drops exactly the principals of that tenant; the payloads issuers (an issuer or a mapping changed) and platform (a
+// service account of the platform changed) drop every entry and every refusal: what a token is depends on both
+// sides of them. A nil *lookupCache caches nothing.
 type lookupCache[V any] struct {
 	mu       sync.Mutex
 	now      func() time.Time
@@ -166,13 +167,11 @@ type lookupCache[V any] struct {
 	pos      map[string]lookupEntry[V]
 	neg      map[string]negativeEntry
 	byTenant map[string]map[string]bool
-	platform map[string]bool
 }
 
 type lookupEntry[V any] struct {
 	v        V
-	tenantID string // "" for a registration that is not tenant-bound
-	platform bool
+	tenantID string // "" for an entry that is not the account of a tenant
 	expires  time.Time
 }
 
@@ -192,7 +191,6 @@ func (c *lookupCache[V]) resetLocked() {
 	c.pos = map[string]lookupEntry[V]{}
 	c.neg = map[string]negativeEntry{}
 	c.byTenant = map[string]map[string]bool{}
-	c.platform = map[string]bool{}
 }
 
 func (c *lookupCache[V]) get(key string) (V, bool) {
@@ -219,7 +217,6 @@ func (c *lookupCache[V]) removeLocked(key string) {
 		return
 	}
 	delete(c.pos, key)
-	delete(c.platform, key)
 	if set := c.byTenant[e.tenantID]; set != nil {
 		delete(set, key)
 		if len(set) == 0 {
@@ -229,7 +226,7 @@ func (c *lookupCache[V]) removeLocked(key string) {
 }
 
 // putAt caches v for the lifetime counted from start, the moment the lookup began.
-func (c *lookupCache[V]) putAt(key, tenantID string, platform bool, v V, start time.Time) {
+func (c *lookupCache[V]) putAt(key, tenantID string, v V, start time.Time) {
 	if c == nil {
 		return
 	}
@@ -240,15 +237,12 @@ func (c *lookupCache[V]) putAt(key, tenantID string, platform bool, v V, start t
 		c.log.Debug("lookup cache flushed", "cache", c.kind, "reason", "full")
 	}
 	c.removeLocked(key)
-	c.pos[key] = lookupEntry[V]{v: v, tenantID: tenantID, platform: platform, expires: start.Add(c.ttl)}
+	c.pos[key] = lookupEntry[V]{v: v, tenantID: tenantID, expires: start.Add(c.ttl)}
 	if tenantID != "" {
 		if c.byTenant[tenantID] == nil {
 			c.byTenant[tenantID] = map[string]bool{}
 		}
 		c.byTenant[tenantID][key] = true
-	}
-	if platform {
-		c.platform[key] = true
 	}
 }
 
@@ -294,30 +288,27 @@ func (c *lookupCache[V]) flush(reason string) {
 	c.log.Debug("lookup cache flushed", "cache", c.kind, "reason", reason)
 }
 
-// invalidate applies a notification payload: tenant:<id> drops the entries of that tenant,
-// issuers those of platform-level registrations; the payloads of the other caches change nothing;
-// a payload nobody knows flushes (ADR 0030).
+// invalidate applies a notification payload: tenant:<id> drops the entries of that tenant, issuers and platform
+// everything; the payloads of the other caches change nothing; a payload nobody knows flushes, organization:<id>
+// among them (ADR 0030).
 func (c *lookupCache[V]) invalidate(payload string) {
 	if c == nil {
 		return
 	}
 	switch {
-	case payload == "platform", strings.HasPrefix(payload, "probe:"), strings.HasPrefix(payload, "vault:"),
+	case strings.HasPrefix(payload, "probe:"), strings.HasPrefix(payload, "vault:"),
 		payload == "catalog", strings.HasPrefix(payload, "catalog:"), payload == "limits", strings.HasPrefix(payload, "limits:"):
 		return
-	case payload == "issuers":
+	case payload == "issuers", payload == "platform":
 		c.mu.Lock()
 		defer c.mu.Unlock()
-		for key := range c.platform {
-			c.removeLocked(key)
-		}
+		c.resetLocked()
 	case strings.HasPrefix(payload, "tenant:") && len(payload) > len("tenant:"):
 		id := strings.TrimPrefix(payload, "tenant:")
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		for key := range c.byTenant[id] {
 			delete(c.pos, key)
-			delete(c.platform, key)
 		}
 		delete(c.byTenant, id)
 	default:

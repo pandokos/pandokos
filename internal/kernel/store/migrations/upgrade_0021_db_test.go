@@ -37,7 +37,7 @@ func TestUpgrade0021(t *testing.T) {
 	d.SuperExecReplica(t, "suspend", `UPDATE pandokos.tenant SET state = 'suspended', display_name = 'Suspended one' WHERE id = $1::uuid`, suspended.String())
 	d.SuperExecReplica(t, "delete", `UPDATE pandokos.tenant SET state = 'deleted' WHERE id = $1::uuid`, deleted.String())
 
-	res, err := migrate.Apply(ctx, d.Connect(t, "owner"), embeddedMigrations(t), "v-test")
+	res, err := migrate.Apply(ctx, d.Connect(t, "owner"), embeddedMigrations(t)[:21], "v-test")
 	if err != nil || len(res.Applied) != 1 || res.Applied[0].Version != 21 {
 		t.Fatalf("the upgrade: %+v %v", res, err)
 	}
@@ -83,7 +83,7 @@ func TestUpgrade0021(t *testing.T) {
 	})
 
 	t.Run("a second run changes nothing", func(t *testing.T) {
-		res, err := migrate.Apply(ctx, d.Connect(t, "owner"), embeddedMigrations(t), "v-test")
+		res, err := migrate.Apply(ctx, d.Connect(t, "owner"), embeddedMigrations(t)[:21], "v-test")
 		if err != nil || len(res.Applied) != 0 {
 			t.Fatalf("a second run: %+v %v, want nothing applied", res, err)
 		}

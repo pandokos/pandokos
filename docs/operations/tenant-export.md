@@ -44,7 +44,7 @@ mode 0600.
 | `service_accounts.ndjson` | service accounts with their roles | `listServiceAccounts` |
 | `virtual_keys.ndjson` | keys, metadata only | `listVirtualKeys` |
 | `credentials.ndjson` | provider credentials, metadata only (fingerprint, hint; never the secret) | `listCredentials` |
-| `token_issuers.ndjson`, `subject_mappings.ndjson`, `platform_issuers.ndjson` | registrations (with `require_certificate_binding` and the certificate authorities, which are public certificates), mappings, and the platform-level issuers that list the tenant (with the flag only: the tenant does not read their authorities) | `listTokenIssuers`, `listSubjectMappings`, `listTenantPlatformIssuers` |
+| `token_issuers.ndjson`, `subject_mappings.ndjson`, `platform_issuers.ndjson` | the registrations of the tenant's organization that the tenant maps identities of (with `require_certificate_binding` and the certificate authorities, which are public certificates), the tenant's mappings, and the legacy platform issuers that list the tenant (with the flag only: the tenant does not read their authorities) | `listTokenIssuers`, `listSubjectMappings`, `listTenantPlatformIssuers` |
 | `limits.ndjson`, `platform_limits.ndjson`, `limit_events.ndjson` | rules, the ceilings that apply, limit events | `listLimits`, `listTenantPlatformLimits`, `listLimitEvents` |
 | `price_list_versions.ndjson` | every version of every price list with its rates | `listPriceListVersions` |
 | `members.ndjson`, `roles.ndjson`, `support_actions.ndjson` | members with their roles, custom roles, support actions | `listMembers`, `listRoles`, `listSupportActions` |

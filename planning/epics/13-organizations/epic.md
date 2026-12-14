@@ -66,8 +66,8 @@ Requirements: ORG-01 to ORG-09, ORG-23, ORG-25; TEN-09 (reworked), VLT-09 (rewor
 
 - Users per level (platform, organization, tenant) and sign-in that names the organization; the
   split of platform-managed users with memberships in several organizations (section 6.1, M-7, O-4).
-- A sign-in provider registered by the organization as data, with group rules: the first item to cut
-  (O-3).
+- The sign-in provider registered by the organization (O-3, ORG-17) was the first item to cut: it moved to 13.4
+  (maintainer, 2026-12-14); organization users are local accounts until then.
 - Service accounts of the platform and of the organization, with keys and tokens; organization service
   accounts only administer (M-10, M-11); platform service accounts hold any platform role; existing
   platform keys become a platform service account (section 6.2).
@@ -80,7 +80,7 @@ Requirements: ORG-01 to ORG-09, ORG-23, ORG-25; TEN-09 (reworked), VLT-09 (rewor
 - Support actions and tenant credentials at the organization scope (section 4).
 - The test rig scenarios of Keycloak and authentik rewritten on the new model.
 
-Requirements: ORG-10 to ORG-17, ORG-28; IAM-02, IAM-04, IAM-07, IAM-08, IAM-09, IAM-10 (reworked),
+Requirements: ORG-10 to ORG-16, ORG-28; IAM-02, IAM-04, IAM-07, IAM-08, IAM-09, IAM-10 (reworked),
 AZ-06 (reworked). IAM-15 and IAM-16 are unchanged and apply to the new issuers (ORG-14).
 
 Exit for the epic's riskiest identity change: a token of an organization issuer authenticates a tenant's
@@ -109,8 +109,12 @@ Requirements: ORG-18 to ORG-22, ORG-24; LIM-04, USE-06, USE-07, CAT-05, AUD-05 (
 - The bridge guide by organization; the guide on scaling a cell, and optional autoscaler values in the
   chart (section 10).
 - Removal of what 13.1 to 13.3 deprecated where it is not due in v1.0.0, and the list of what is.
+- Moved here from 13.2 (maintainer, 2026-12-14): the sign-in provider registered by an organization as
+  data, with group rules for the organization role and for roles in its tenants (O-3, ORG-17).
+- Moved here from 13.1 (decision O-3 of 13.1): with the transit provider, a key of its own in the transit
+  service for each organization (the rest of ORG-25).
 
-Requirements: ORG-26, ORG-27; OPS-06, OPS-07 (reworked).
+Requirements: ORG-17, ORG-25 (the transit part), ORG-26, ORG-27; OPS-06, OPS-07 (reworked).
 
 Exit for the epic: the acceptance criteria of R5 in the requirements; an installation of v0.4 upgrades
 with every tenant in an organization of its own and no change of behaviour (limits, keys, tokens, grants,

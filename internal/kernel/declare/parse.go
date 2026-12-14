@@ -240,6 +240,9 @@ func (d *Document) Validate(target Target) error {
 	}
 	// A member of the other kind that v0.4 had is refused when it holds something; an empty one was accepted.
 	for _, s := range d.decl.sections {
+		if _, own := d.decl.byKey[[2]string{d.Kind, s.Key}]; own {
+			continue
+		}
 		if v, ok := d.members[s.Key]; ok && s.Kind != d.Kind && s.AnyKind && !empty(v) {
 			return Invalidf("the section %s belongs to a document of kind %s", s.Key, s.Kind)
 		}

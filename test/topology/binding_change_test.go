@@ -94,7 +94,7 @@ func TestBindingChangeAcrossProcesses(t *testing.T) {
 				t.Fatal("no service account ID")
 			}
 			const audience = "pandokos-topology-bound"
-			code, issuer := api(tn.Admin, http.MethodPost, "/v1/tenants/"+tn.ID+"/token-issuers", map[string]any{
+			code, issuer := api(tn.OrgKey, http.MethodPost, "/v1/organizations/"+tn.Organization+"/token-issuers", map[string]any{
 				"name": "idp", "issuer": idp.Issuer(), "audience": audience, "client_certificate_authorities": string(authority.CertPEM())})
 			if code != 201 {
 				t.Fatalf("POST token-issuers: %d %v", code, issuer)
@@ -131,7 +131,7 @@ func TestBindingChangeAcrossProcesses(t *testing.T) {
 			if how == "the authority removed" {
 				change = map[string]any{"client_certificate_authorities": ""}
 			}
-			if code, body := api(tn.Admin, http.MethodPatch, "/v1/tenants/"+tn.ID+"/token-issuers/"+issuerID, change); code != 200 {
+			if code, body := api(tn.OrgKey, http.MethodPatch, "/v1/organizations/"+tn.Organization+"/token-issuers/"+issuerID, change); code != 200 {
 				t.Fatalf("PATCH token-issuer: %d %v", code, body)
 			}
 			for i, g := range gws {

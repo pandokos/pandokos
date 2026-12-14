@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 )
@@ -22,6 +23,31 @@ func UsernameKey(username string) []byte {
 		u = u[:maxUsernameBytes]
 	}
 	sum := sha256.Sum256([]byte("account\x00" + u))
+	return sum[:]
+}
+
+// OrganizationUsernameKey is the key of the throttle row of a username in an organization: SHA-256 of
+// "organization", a NUL, the ID of the organization, a NUL and the first 64 bytes of the lower-cased username. It
+// never equals the key of the same username at the platform or in another organization.
+func OrganizationUsernameKey(id organization.ID, username string) []byte {
+	return organizationKey(id.String(), username)
+}
+
+// unknownOrganizationKey is the key of the attempts that name an organization that does not exist: the name
+// stands where the ID would, so that the failures are counted and delayed as those of an unknown user.
+func unknownOrganizationKey(name, username string) []byte {
+	if len(name) > maxUsernameBytes {
+		name = name[:maxUsernameBytes]
+	}
+	return organizationKey("name:"+name, username)
+}
+
+func organizationKey(scope, username string) []byte {
+	u := strings.ToLower(username)
+	if len(u) > maxUsernameBytes {
+		u = u[:maxUsernameBytes]
+	}
+	sum := sha256.Sum256([]byte("organization\x00" + scope + "\x00" + u))
 	return sum[:]
 }
 

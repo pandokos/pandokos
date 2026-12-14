@@ -468,6 +468,9 @@ func TestEveryStatement(t *testing.T) {
 		organizationStatements(c, t, d, admin, called)
 		organizationKeyStatements(c, t, d, called)
 
+		// Sprint 13.2: identity by level.
+		identityStatements(c, t, d, admin, gateway, called)
+
 		// The kernel's statements, and nothing was prepared on the server.
 		var names []string
 		typ := reflect.TypeOf(&queries.Queries{})
@@ -477,8 +480,8 @@ func TestEveryStatement(t *testing.T) {
 			}
 		}
 		sort.Strings(names)
-		if len(names) != 242 {
-			t.Errorf("the generated package has %d statements, want 242: %v", len(names), names)
+		if len(names) != 312 {
+			t.Errorf("the generated package has %d statements, want 312: %v", len(names), names)
 		}
 		for _, name := range names {
 			if !called[name] {

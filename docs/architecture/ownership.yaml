@@ -88,6 +88,7 @@ tables:
     - event_destination
     - event_destination_directory
     - idempotency_key
+    - identity_mapping
     - issuer_directory
     - kek_version
     - local_account
@@ -98,9 +99,13 @@ tables:
     - organization
     - organization_audit_chain
     - organization_audit_event
+    - organization_issuer
     - organization_kek
     - organization_key
+    - organization_local_account
+    - organization_service_account
     - organization_tenant
+    - organization_user
     - outbox_dead_letter
     - outbox_event
     - outbox_stream
@@ -109,9 +114,12 @@ tables:
     - platform_issuer
     - platform_issuer_tenant
     - platform_key
+    - platform_key_account
     - platform_outbox_event
     - platform_outbox_stream
     - platform_role_assignment
+    - platform_service_account
+    - platform_subject_mapping
     - role_assignment
     - schema_migration
     - service_account

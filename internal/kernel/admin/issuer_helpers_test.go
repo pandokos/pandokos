@@ -12,10 +12,10 @@ import (
 // issuerMutations are the mutating operations of sprint 4.1 that TestIssuerAudit (T-590) covers;
 // the enumerating tests of earlier sprints (T-281, T-282) leave them to it.
 var issuerMutations = map[string]bool{
-	"createTokenIssuer": true, "updateTokenIssuer": true, "deleteTokenIssuer": true,
+	"createOrganizationIssuer": true, "updateOrganizationIssuer": true, "deleteOrganizationIssuer": true,
 	"createSubjectMapping": true, "deleteSubjectMapping": true,
 	"createPlatformIssuer": true, "updatePlatformIssuer": true, "deletePlatformIssuer": true,
-	"putPlatformIssuerTenant": true, "deletePlatformIssuerTenant": true,
+	"deletePlatformIssuerTenant": true,
 }
 
 // iw is two tenants, each with an administrator and a service account, and the platform key.
@@ -26,6 +26,7 @@ type iw struct {
 	ka, kb string // administrator keys
 	saA    adminapi.ServiceAccount
 	saB    adminapi.ServiceAccount
+	org    *apitest.Organization
 }
 
 func newIW(t *testing.T) *iw {
@@ -42,6 +43,7 @@ func newIW(t *testing.T) *iw {
 		return *sa
 	}
 	w.saA, w.saB = mk(w.a, w.ka), mk(w.b, w.kb)
+	w.org = w.api.Organization(t, apitest.UniqueName("issuers-org"), 10)
 	return w
 }
 
@@ -189,4 +191,20 @@ var peopleMutations = map[string]bool{
 	"signIn": true, "signOut": true, "changePassword": true, "deleteOwnSession": true,
 	"createUser": true, "updateUser": true, "disableUser": true, "enableUser": true, "unlockUser": true, "resetUserPassword": true, "revokeUserSessions": true,
 	"createMember": true, "updateMember": true, "deleteMember": true, "disableMember": true, "enableMember": true, "unlockMember": true, "resetMemberPassword": true, "revokeMemberSessions": true,
+}
+
+// identityMutations are the mutating operations of sprint 13.2: TestIdentityAudit covers them (the conversion of a
+// platform issuer needs a legacy world and is covered by TestPlatformIssuersOfPrograms).
+var identityMutations = map[string]bool{
+	"createOrganizationAdministrator": true,
+	"createPlatformServiceAccount":    true, "updatePlatformServiceAccount": true, "disablePlatformServiceAccount": true, "enablePlatformServiceAccount": true,
+	"createPlatformSubjectMapping": true, "deletePlatformSubjectMapping": true, "convertPlatformIssuer": true,
+	"createOrganizationServiceAccount": true, "updateOrganizationServiceAccount": true, "disableOrganizationServiceAccount": true, "enableOrganizationServiceAccount": true,
+	"createOrganizationSubjectMapping": true, "deleteOrganizationSubjectMapping": true,
+	"createOrganizationIssuer": true, "updateOrganizationIssuer": true, "deleteOrganizationIssuer": true,
+	"createOrganizationUser": true, "updateOrganizationUser": true, "disableOrganizationUser": true, "enableOrganizationUser": true,
+	"resetOrganizationUserPassword": true, "unlockOrganizationUser": true, "revokeOrganizationUserSessions": true,
+	"putOrganizationUserMembership": true, "deleteOrganizationUserMembership": true,
+	"openOrganizationSupportAction": true, "closeOrganizationSupportAction": true,
+	"disableOrganizationTenantCredential": true, "revokeOrganizationTenantCredential": true,
 }

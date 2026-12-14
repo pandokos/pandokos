@@ -24,7 +24,7 @@ func helpOf(t *testing.T, words ...string) string {
 func TestOrganizationCommands(t *testing.T) {
 	for _, words := range []string{
 		"organization create", "organization list", "organization get", "organization update", "organization suspend",
-		"organization reactivate", "organization delete", "organization administrator-key", "tenant create",
+		"organization reactivate", "organization delete", "organization administrator", "tenant create",
 		"kek list", "kek rotate", "audit list",
 	} {
 		found := false

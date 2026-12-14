@@ -151,18 +151,12 @@ func TestAdminHooks(t *testing.T) {
 				return count(`SELECT count(*) FROM pandokos.virtual_key WHERE key_id = $1 AND revoked_at IS NULL`, id)
 			}, `SELECT count(*) FROM pandokos.virtual_key WHERE key_id = $1 AND revoked_at IS NULL`, "virtual_key"},
 			{"a deleted mapping", "subject_mapping_deleted", func() (string, string) {
-				iss := w.api.SeedTokenIssuer(t, tid)
-				m := w.api.SeedSubjectMapping(t, tid, iss, w.sa.ID)
+				iss := w.api.SeedIssuerOfTenant(t, tid)
+				m := w.api.SeedTenantMapping(t, tid, iss, w.sa.ID)
 				return m, "/v1/tenants/" + tid + "/subject-mappings/" + m
 			}, func(id string) int {
-				return count(`SELECT count(*) FROM pandokos.subject_mapping WHERE id = $1::uuid`, id)
-			}, `SELECT count(*) FROM pandokos.subject_mapping WHERE id = $1::uuid`, "subject_mapping"},
-			{"a deleted token issuer", "token_issuer_deleted", func() (string, string) {
-				iss := w.api.SeedTokenIssuer(t, tid)
-				return iss, "/v1/tenants/" + tid + "/token-issuers/" + iss
-			}, func(id string) int {
-				return count(`SELECT count(*) FROM pandokos.trusted_issuer WHERE id = $1::uuid`, id)
-			}, `SELECT count(*) FROM pandokos.trusted_issuer WHERE id = $1::uuid`, "token_issuer"},
+				return count(`SELECT count(*) FROM pandokos.identity_mapping WHERE id = $1::uuid`, id)
+			}, `SELECT count(*) FROM pandokos.identity_mapping WHERE id = $1::uuid`, "subject_mapping"},
 		} {
 			t.Run(c.name, func(t *testing.T) {
 				do := func(path string) *apitest.Response {
@@ -250,7 +244,7 @@ func TestAdminHooks(t *testing.T) {
 }
 
 // TestAdminWithoutHooks is part of T-1389: with no part that has hooks, revoking a key and deleting a
-// mapping and a token issuer succeed.
+// mapping succeed (a tenant no longer deletes a token issuer: its organization does).
 func TestAdminWithoutHooks(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t, "nohooks")
@@ -261,8 +255,5 @@ func TestAdminWithoutHooks(t *testing.T) {
 	}
 	if r := w.api.Do(t, "DELETE", "/v1/tenants/"+tid+"/subject-mappings/"+w.mapping, w.adminKey, nil, nil); r.Status != 200 {
 		t.Errorf("delete mapping: %d\n%s", r.Status, r.Body)
-	}
-	if r := w.api.Do(t, "DELETE", "/v1/tenants/"+tid+"/token-issuers/"+w.tokenIssuer, w.adminKey, nil, nil); r.Status != 200 {
-		t.Errorf("delete issuer: %d\n%s", r.Status, r.Body)
 	}
 }

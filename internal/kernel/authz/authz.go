@@ -64,9 +64,7 @@ const (
 	VirtualKeyWrite     = "virtual_key:write"
 	VirtualKeyRevoke    = "virtual_key:revoke"
 
-	TokenIssuerRead      = "token_issuer:read"   //nolint:gosec // a permission name, not a credential
-	TokenIssuerWrite     = "token_issuer:write"  //nolint:gosec // a permission name, not a credential
-	TokenIssuerDelete    = "token_issuer:delete" //nolint:gosec // a permission name, not a credential
+	TokenIssuerRead      = "token_issuer:read" //nolint:gosec // a permission name, not a credential
 	SubjectMappingRead   = "subject_mapping:read"
 	SubjectMappingWrite  = "subject_mapping:write"
 	SubjectMappingDelete = "subject_mapping:delete"
@@ -111,6 +109,25 @@ const (
 	OrganizationSuspend       = "organization:suspend"
 	OrganizationDelete        = "organization:delete"
 	KEKRotate                 = "kek:rotate"
+
+	PlatformServiceAccountRead   = "platform_service_account:read"
+	PlatformServiceAccountWrite  = "platform_service_account:write"
+	PlatformSubjectMappingRead   = "platform_subject_mapping:read"
+	PlatformSubjectMappingWrite  = "platform_subject_mapping:write"
+	PlatformSubjectMappingDelete = "platform_subject_mapping:delete"
+
+	OrganizationServiceAccountRead   = "organization_service_account:read"
+	OrganizationServiceAccountWrite  = "organization_service_account:write"
+	OrganizationIssuerRead           = "organization_issuer:read"
+	OrganizationIssuerWrite          = "organization_issuer:write"
+	OrganizationIssuerDelete         = "organization_issuer:delete"
+	OrganizationSubjectMappingRead   = "organization_subject_mapping:read"
+	OrganizationSubjectMappingWrite  = "organization_subject_mapping:write"
+	OrganizationSubjectMappingDelete = "organization_subject_mapping:delete"
+	OrganizationUserRead             = "organization_user:read"
+	OrganizationUserWrite            = "organization_user:write"
+	OrganizationSupportRead          = "organization_support:read"
+	OrganizationSupportOpen          = "organization_support:open"
 )
 
 func init() {
@@ -118,24 +135,22 @@ func init() {
 		Permission{Name: IdentityRead, Description: "Reading one's own identity, roles and permissions", Scope: ScopeSelf, Rank: 10},
 		Permission{Name: TenantRead, Description: "Reading and listing tenants, with their time zone, their active currency and their deletion", Scope: ScopePlatform, Rank: 20, Roles: []string{RolePlatformAuditor}},
 		Permission{Name: TenantSuspend, Description: "Suspending and reactivating a tenant", Scope: ScopePlatform, Rank: 40},
-		Permission{Name: PlatformKeyRead, Description: "Reading and listing platform keys (metadata)", Scope: ScopePlatform, Rank: 50, Roles: []string{RolePlatformAuditor}},
-		Permission{Name: PlatformKeyWrite, Description: "Issuing a platform key", Scope: ScopePlatform, Rank: 60},
-		Permission{Name: PlatformKeyRevoke, Description: "Revoking a platform key", Scope: ScopePlatform, Rank: 70},
+		Permission{Name: PlatformKeyRead, Description: "Reading and listing the keys of platform service accounts (metadata)", Scope: ScopePlatform, Rank: 50, Roles: []string{RolePlatformAuditor}},
+		Permission{Name: PlatformKeyWrite, Description: "Issuing a key of a platform service account", Scope: ScopePlatform, Rank: 60},
+		Permission{Name: PlatformKeyRevoke, Description: "Revoking a key of a platform service account", Scope: ScopePlatform, Rank: 70},
 		Permission{Name: MetricsRead, Description: "Reading the installation's metrics on the scrape endpoint", Scope: ScopePlatform, Rank: 80, Roles: []string{RolePlatformAuditor}},
 		Permission{Name: ServiceAccountRead, Description: "Reading and listing service accounts and their roles", Scope: ScopeTenant, Rank: 90, Support: true, Roles: []string{RoleAuditor, RoleDeveloper}},
 		Permission{Name: ServiceAccountWrite, Description: "Creating, changing, disabling and enabling service accounts; assigning roles", Scope: ScopeTenant, Rank: 100, Support: true},
 		Permission{Name: VirtualKeyRead, Description: "Reading and listing virtual keys (metadata)", Scope: ScopeTenant, Rank: 110, Support: true, Roles: []string{RoleAuditor, RoleDeveloper}},
 		Permission{Name: VirtualKeyWrite, Description: "Issuing a virtual key", Scope: ScopeTenant, Rank: 120, Support: true, Roles: []string{RoleDeveloper}},
 		Permission{Name: VirtualKeyRevoke, Description: "Revoking a virtual key", Scope: ScopeTenant, Rank: 130, Support: true, Roles: []string{RoleDeveloper}},
-		Permission{Name: TokenIssuerRead, Description: "Reading and listing the tenant's trusted token issuers and the platform-level issuers that list the tenant", Scope: ScopeTenant, Rank: 280, Roles: []string{RoleAuditor}},
-		Permission{Name: TokenIssuerWrite, Description: "Registering a trusted token issuer; changing, disabling and enabling it", Scope: ScopeTenant, Rank: 290},
-		Permission{Name: TokenIssuerDelete, Description: "Deleting a trusted token issuer with its subject mappings", Scope: ScopeTenant, Rank: 300},
-		Permission{Name: SubjectMappingRead, Description: "Reading and listing subject mappings", Scope: ScopeTenant, Rank: 310, Roles: []string{RoleAuditor}},
-		Permission{Name: SubjectMappingWrite, Description: "Letting a token subject act as a service account, with all its roles", Scope: ScopeTenant, Rank: 320},
-		Permission{Name: SubjectMappingDelete, Description: "Deleting a subject mapping", Scope: ScopeTenant, Rank: 330},
-		Permission{Name: PlatformIssuerRead, Description: "Reading and listing platform-level token issuers and their tenant lists", Scope: ScopePlatform, Rank: 340, Roles: []string{RolePlatformAuditor}},
-		Permission{Name: PlatformIssuerWrite, Description: "Registering and changing a platform-level token issuer; adding and removing tenants of its list", Scope: ScopePlatform, Rank: 350},
-		Permission{Name: PlatformIssuerDelete, Description: "Deleting a platform-level token issuer with its tenant list and subject mappings", Scope: ScopePlatform, Rank: 360},
+		Permission{Name: TokenIssuerRead, Description: "Reading and listing the token issuers of the tenant's organization", Scope: ScopeTenant, Rank: 280, Roles: []string{RoleAuditor}},
+		Permission{Name: SubjectMappingRead, Description: "Reading and listing the mappings of identities onto the tenant's service accounts", Scope: ScopeTenant, Rank: 310, Roles: []string{RoleAuditor}},
+		Permission{Name: SubjectMappingWrite, Description: "Letting an identity of an issuer of the organization act as a service account of the tenant, with all its roles", Scope: ScopeTenant, Rank: 320},
+		Permission{Name: SubjectMappingDelete, Description: "Deleting the mapping of an identity onto a service account of the tenant", Scope: ScopeTenant, Rank: 330},
+		Permission{Name: PlatformIssuerRead, Description: "Reading and listing the token issuers of the platform's programs and the legacy ones that list tenants", Scope: ScopePlatform, Rank: 340, Roles: []string{RolePlatformAuditor}},
+		Permission{Name: PlatformIssuerWrite, Description: "Registering and changing a token issuer of the platform's programs; converting a legacy one", Scope: ScopePlatform, Rank: 350},
+		Permission{Name: PlatformIssuerDelete, Description: "Deleting a token issuer of the platform's programs with its mappings", Scope: ScopePlatform, Rank: 360},
 		Permission{Name: UserRead, Description: "Reading and listing the users that the platform manages, with their platform roles", Scope: ScopePlatform, Rank: 460, Roles: []string{RolePlatformAuditor}},
 		Permission{Name: UserWrite, Description: "Creating and changing such users; disabling and enabling them; resetting their password; unlocking them; ending their sessions; assigning platform roles", Scope: ScopePlatform, Rank: 470},
 		Permission{Name: MemberRead, Description: "Reading and listing the members of the tenant and their roles", Scope: ScopeTenant, Rank: 480, Support: true, Roles: []string{RoleAuditor}},
@@ -162,15 +177,32 @@ func init() {
 		Permission{Name: OrganizationTenantWrite, Description: "Creating a tenant of the organization with its first administrator; changing its name, display name, time zone and external reference", Scope: ScopeOrganization, Rank: 700},
 		Permission{Name: OrganizationTenantSuspend, Description: "Suspending and reactivating a tenant of the organization", Scope: ScopeOrganization, Rank: 710},
 		Permission{Name: OrganizationTenantDelete, Description: "Requesting and cancelling the deletion of a tenant of the organization, with a reason", Scope: ScopeOrganization, Rank: 720},
-		Permission{Name: OrganizationKeyRead, Description: "Reading and listing the keys of the organization (metadata)", Scope: ScopeOrganization, Rank: 730},
-		Permission{Name: OrganizationKeyWrite, Description: "Issuing a key of the organization", Scope: ScopeOrganization, Rank: 740},
-		Permission{Name: OrganizationKeyRevoke, Description: "Revoking a key of the organization", Scope: ScopeOrganization, Rank: 750},
+		Permission{Name: OrganizationKeyRead, Description: "Reading and listing the keys of the organization's service accounts (metadata)", Scope: ScopeOrganization, Rank: 730},
+		Permission{Name: OrganizationKeyWrite, Description: "Issuing a key of a service account of the organization", Scope: ScopeOrganization, Rank: 740},
+		Permission{Name: OrganizationKeyRevoke, Description: "Revoking a key of a service account of the organization", Scope: ScopeOrganization, Rank: 750},
 		Permission{Name: OrganizationAuditRead, Description: "Reading the organization's audit log, the head of its chain and its export", Scope: ScopeOrganization, Rank: 760},
 		Permission{Name: PlatformOrganizationRead, Description: "Reading and listing organizations", Scope: ScopePlatform, Rank: 770, Roles: []string{RolePlatformAuditor}},
 		Permission{Name: OrganizationWrite, Description: "Creating an organization with its first administrator key; changing it; issuing a further administrator key", Scope: ScopePlatform, Rank: 780},
 		Permission{Name: OrganizationSuspend, Description: "Suspending and reactivating an organization", Scope: ScopePlatform, Rank: 790},
 		Permission{Name: OrganizationDelete, Description: "Requesting the deletion of an organization, with a reason", Scope: ScopePlatform, Rank: 800},
 		Permission{Name: KEKRotate, Description: "Rotating the key-encryption key of an organization", Scope: ScopePlatform, Rank: 810},
+		Permission{Name: PlatformServiceAccountRead, Description: "Reading and listing the service accounts of the platform and their roles", Scope: ScopePlatform, Rank: 820, Roles: []string{RolePlatformAuditor}},
+		Permission{Name: PlatformServiceAccountWrite, Description: "Creating, changing, disabling and enabling service accounts of the platform; assigning platform roles", Scope: ScopePlatform, Rank: 830},
+		Permission{Name: PlatformSubjectMappingRead, Description: "Reading and listing the mappings of identities onto service accounts of the platform", Scope: ScopePlatform, Rank: 840, Roles: []string{RolePlatformAuditor}},
+		Permission{Name: PlatformSubjectMappingWrite, Description: "Letting an identity of a platform issuer act as a service account of the platform, with all its roles", Scope: ScopePlatform, Rank: 850},
+		Permission{Name: PlatformSubjectMappingDelete, Description: "Deleting the mapping of an identity onto a service account of the platform", Scope: ScopePlatform, Rank: 860},
+		Permission{Name: OrganizationServiceAccountRead, Description: "Reading and listing the service accounts of the organization and their roles", Scope: ScopeOrganization, Rank: 870},
+		Permission{Name: OrganizationServiceAccountWrite, Description: "Creating, changing, disabling and enabling service accounts of the organization; assigning organization roles", Scope: ScopeOrganization, Rank: 880},
+		Permission{Name: OrganizationIssuerRead, Description: "Reading and listing the token issuers of the organization", Scope: ScopeOrganization, Rank: 890},
+		Permission{Name: OrganizationIssuerWrite, Description: "Registering and changing a token issuer of the organization; disabling and enabling it", Scope: ScopeOrganization, Rank: 900},
+		Permission{Name: OrganizationIssuerDelete, Description: "Deleting a token issuer of the organization with its mappings", Scope: ScopeOrganization, Rank: 910},
+		Permission{Name: OrganizationSubjectMappingRead, Description: "Reading and listing the mappings of identities onto service accounts of the organization", Scope: ScopeOrganization, Rank: 920},
+		Permission{Name: OrganizationSubjectMappingWrite, Description: "Letting an identity of an issuer of the organization act as a service account of the organization, with all its roles", Scope: ScopeOrganization, Rank: 930},
+		Permission{Name: OrganizationSubjectMappingDelete, Description: "Deleting the mapping of an identity onto a service account of the organization", Scope: ScopeOrganization, Rank: 940},
+		Permission{Name: OrganizationUserRead, Description: "Reading and listing the users of the organization with their roles and memberships", Scope: ScopeOrganization, Rank: 950},
+		Permission{Name: OrganizationUserWrite, Description: "Creating and changing users of the organization; disabling and enabling them; resetting their password; unlocking them; ending their sessions; assigning organization roles and memberships in its tenants", Scope: ScopeOrganization, Rank: 960},
+		Permission{Name: OrganizationSupportRead, Description: "Reading and listing the support actions the organization opened in its tenants", Scope: ScopeOrganization, Rank: 970},
+		Permission{Name: OrganizationSupportOpen, Description: "Opening a support action in a tenant of the organization, with a reason, and closing it", Scope: ScopeOrganization, Rank: 980},
 	)
 }
 
@@ -288,11 +320,14 @@ const (
 
 // Principal is who a request acts as. Every authentication mechanism produces one (ADR 0005).
 type Principal struct {
-	Kind      Kind
-	ID        string // service account ID, or the key ID of the platform key
-	Name      string // service account name, or the description of the platform key
-	KeyID     string // key ID of the virtual or platform key in use; for a token, the ID of the subject mapping
-	Bootstrap bool   // the credential is the bootstrap key
+	Kind Kind
+	ID   string // the service account ID; for a platform or organization key of v0.4 with no account, the key ID
+	Name string // service account name, or the description of the key
+	// ServiceAccountID is the account behind the credential of a program of the platform or of an organization (D-5),
+	// equal for its key and its token; empty for a platform key that has no account yet and for any other principal.
+	ServiceAccountID string
+	KeyID            string // key ID of the virtual, platform or organization key in use; for a token, the ID of the subject mapping
+	Bootstrap        bool   // the credential is the bootstrap key
 	// IssuerID is the ID of the registration (trusted or platform-level token issuer) that
 	// accepted the token the request carried; empty for a key.
 	IssuerID string
@@ -326,6 +361,11 @@ type Principal struct {
 	Granted []string
 	// SupportActionID is the support action the request runs under; empty otherwise.
 	SupportActionID string
+	// SupportOrganizationID is the organization that opened the support action the request runs under; zero for the
+	// platform's actions and for any other request. It is not an organization right: OrganizationID stays zero, and
+	// no decision or role check reads this field. It tells the transaction helpers to run the work in the
+	// organization's transaction with the tenant bound, and to read the action again there.
+	SupportOrganizationID organization.ID
 }
 
 // holdsRole reports whether a role of the given scope counts for p: a platform role for a
@@ -384,6 +424,9 @@ func (p Principal) Effective() []string {
 		// session, so session:self is never in the roles and never held by them.
 		set[IdentityRead] = true
 		set[SessionSelf] = true
+	} else if p.Kind == KindServiceAccount && !p.OrganizationID.IsZero() {
+		// A service account of an organization reads its own identity, as the users of it do.
+		set[IdentityRead] = true
 	}
 	if p.Scopes != nil {
 		allowed := map[string]bool{}
@@ -456,11 +499,12 @@ func Decide(p Principal, permission string, t Target) Decision {
 		}
 		return Allow
 	}
-	if !p.OrganizationID.IsZero() {
-		// An organization holds no permission of a tenant or of the caller itself.
+	if !p.OrganizationID.IsZero() && (p.Kind == KindPlatform || perm.Scope != ScopeSelf) {
+		// An organization holds no permission of a tenant or of the caller itself; a user or a service account of
+		// it holds the self permissions that it can use.
 		return Deny
 	}
-	if p.Kind == KindServiceAccount || (p.Kind == KindUser && !p.TenantID.IsZero()) || p.supportsTenant() {
+	if (p.Kind == KindServiceAccount && p.OrganizationID.IsZero()) || (p.Kind == KindUser && !p.TenantID.IsZero()) || p.supportsTenant() {
 		if p.TenantID.IsZero() {
 			return Deny
 		}
@@ -517,3 +561,21 @@ var (
 	ErrUnauthenticated = errors.New("authz: unauthenticated")
 	ErrUnavailable     = errors.New("authz: cannot verify the credential now")
 )
+
+// FailureAuditable tells whether the refusal of a token goes to an audit log, on either listener: it names a
+// tenant, or an issuer of an organization or of the platform whose identity is not a tenant's. A platform issuer
+// is audited only for a verified subject and once the tenant is known or not needed: a platform issuer that is
+// still asked for the tenant (v0.4) is not audited before the tenant is known, whatever a stranger forges
+// (ADR 0055). A key names no issuer and is audited by its tenant only.
+func FailureAuditable(tenantID, issuerID, issuerScope, subject, reason string) bool {
+	if tenantID != "" {
+		return true
+	}
+	if issuerID == "" {
+		return false
+	}
+	if issuerScope == "platform" {
+		return subject != "" && reason != "tenant_not_listed" && reason != "tenant_claim_missing"
+	}
+	return true
+}

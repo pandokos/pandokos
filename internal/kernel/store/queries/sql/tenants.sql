@@ -90,7 +90,8 @@ UPDATE pandokos.tenant
 RETURNING id, time_zone, time_zone_previous, time_zone_effective_from;
 
 -- The subject a creation names, as the identifier of its row: a service account by ID; for 'key'
--- a virtual key that is not revoked, by key ID, or a subject mapping by ID. All three are empty
+-- a virtual key that is not revoked, by key ID, or a subject mapping by ID (of the old table or an
+-- identity of an organization issuer). All three are empty
 -- for the tenant and for a subject that is not in this tenant.
 
 -- name: ResolveLimitSubject :one
@@ -102,7 +103,10 @@ SELECT COALESCE((SELECT s.id::text FROM pandokos.service_account s
                     AND v.revoked_at IS NULL), '')::text AS virtual_key_id,
        COALESCE((SELECT sm.id::text FROM pandokos.subject_mapping sm
                   WHERE sqlc.arg(subject_kind)::text = 'key'
-                    AND sm.id::text = sqlc.arg(subject_id)::text), '')::text AS subject_mapping_id;
+                    AND sm.id::text = sqlc.arg(subject_id)::text),
+                (SELECT im.id::text FROM pandokos.identity_mapping im
+                  WHERE sqlc.arg(subject_kind)::text = 'key' AND im.tenant_id IS NOT NULL AND NOT im.legacy
+                    AND im.id::text = sqlc.arg(subject_id)::text), '')::text AS subject_mapping_id;
 
 -- The active currency of a tenant (migration 0012) is a column of its row: these statements are the
 -- kernel's, and the gateway calls them here (sprint 14.3, section 5.13).

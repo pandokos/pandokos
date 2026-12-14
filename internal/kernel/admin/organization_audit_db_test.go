@@ -25,8 +25,10 @@ func TestOrganizationKeyFailureAudit(t *testing.T) {
 
 	key, keyID, _, _ := authn.Generate(authn.KindOrganization)
 	_, _, other, _ := authn.Generate(authn.KindOrganization)
-	if _, err := super.Exec(ctx(t), `INSERT INTO pandokos.organization_key (organization_id, key_id, description, roles, secret_hash)
-		VALUES ($1::uuid, $2, 'ci', ARRAY['organization-admin'], $3)`, org.String(), keyID, other[:]); err != nil {
+	if _, err := super.Exec(ctx(t), `WITH a AS (INSERT INTO pandokos.organization_service_account (organization_id, name, roles)
+		VALUES ($1::uuid, 'key-' || $2::text, ARRAY['organization-admin']) RETURNING id)
+		INSERT INTO pandokos.organization_key (organization_id, key_id, description, service_account_id, secret_hash)
+		SELECT $1::uuid, $2, 'ci', a.id, $3 FROM a`, org.String(), keyID, other[:]); err != nil {
 		t.Fatal(err)
 	}
 	const inOrg = `SELECT count(*) FROM pandokos.organization_audit_event WHERE key_id = $1 AND action = 'auth.failure'`

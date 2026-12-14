@@ -73,7 +73,7 @@ func requestFor(t *testing.T, op *adminapi.Operation) *http.Request {
 	return req
 }
 
-// TestRoutesPerOwner is T-1387: every operation has an owner (107 of the kernel and 72 of llm-gateway);
+// TestRoutesPerOwner is T-1387: every operation has an owner (170 of the kernel and 76 of llm-gateway);
 // KernelRoutes and LlmGatewayRoutes together hold every operation once; NewRouter panics for a missing and
 // for a doubled operation and names it; a request for each operation reaches the server that owns it and
 // no other; the responses of NewRouter over two servers and of NewHandler over their union are equal.
@@ -90,8 +90,8 @@ func TestRoutesPerOwner(t *testing.T) {
 			first[op.Owner] = op.ID
 		}
 	}
-	if count["kernel"] != 131 || count["llm-gateway"] != 72 {
-		t.Fatalf("owners = %v, want kernel 131 and llm-gateway 72", count)
+	if count["kernel"] != 170 || count["llm-gateway"] != 76 {
+		t.Fatalf("owners = %v, want kernel 170 and llm-gateway 76", count)
 	}
 
 	k, g := &fake{got: map[string]any{}}, &fake{got: map[string]any{}}

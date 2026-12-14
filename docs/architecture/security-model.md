@@ -458,12 +458,35 @@ An organization is the third scope of isolation ([ADR 0089](../adr/0089-organiza
   show nothing, and every operation of the organization is called by the principal of another organization and must answer as
   an unknown resource. A new table or operation outside those lists fails the build.
 - **Organization keys** (`pdk_o…`) are stored as hashes like other keys; an unknown or deleted organization's key fails
-  as any unknown key and the failure is audited in the platform's log. They hold roles directly until sprint 13.2.
+  as any unknown key and the failure is audited in the platform's log. Since sprint 13.2 a key belongs to a service account of
+  the organization and holds its roles; a token mapped onto the same account does the same things.
 - **Residuals.** Tenant names are unique in the installation, so a `409` on a name can reveal that another organization has
   it (decided for 13.1, O-6). Until the non-rolling migration "every tenant has an organization" is held by functions and
   adoption. The organization key is wrapped by the installation's key even with the transit provider: the isolation between
   organizations is cryptographic in the database but the same key service opens both organizations' keys (a key per
   organization in the service is planned for sprint 13.4).
+
+## Identity by level (sprint 13.2)
+
+[ADR 0091](../adr/0091-identity-by-level-service-accounts-organization-issuers-and-one-identity-one-account.md) changes four
+boundaries; the review of the threat model is in [the record of 2026-12](threat-model-review-2026-12.md#sprint-132-identity-by-level).
+
+- **One identity, one account.** An identity of an organization issuer is mapped onto at most one account in the
+  organization (a unique constraint, so it holds against concurrent writers of different tenants). A token carries no
+  tenant claim and none is read on an organization issuer: a mistake or a forgery of the identity provider cannot make
+  a token cross a tenant. The refusal of a second mapping reveals that the identity is mapped somewhere in the organization
+  and nothing else. Legacy platform issuers still read the claim (v0.4 path) until v1.0.0, counted by M81.
+- **Accounts that administer never call a model.** A token of a platform or organization account on the inference
+  listener is `401 account_not_for_inference`; an organization acts in a tenant only through a support action named by
+  a header, in the organization's transaction with the tenant bound, audited in the tenant's log.
+- **Bearer tokens on accounts that administer** are the new residual: a stolen token acts until `exp` (no revocation of one
+  token). Mitigations: short lifetimes, `require_certificate_binding` and the administration listener's client
+  certificate request, a dedicated issuer and account, disabling the account or deleting the mapping.
+- **Sign-in per organization** does not reveal whether an organization or a username exists; a password hash is copied by
+  the split inside the database and never leaves it. Organization users are written and read through definer functions;
+  no policy of `app_user` names the organization scope.
+- **Owner policies** of migration 0022 serve its definer functions only; the gateway reaches the platform's and the
+  organization's logs only through `record_organization_token_failure`.
 
 ## Key hierarchy
 

@@ -114,14 +114,14 @@ func some[T any](o adminapi.Optional[T]) *T {
 	return &v
 }
 
-func patchOfToken(b adminapi.TokenIssuerUpdate) issuerPatch {
+func patchOfToken(b adminapi.OrganizationIssuerUpdate) issuerPatch {
 	return issuerPatch{Name: some(b.Name), Description: some(b.Description), Issuer: some(b.Issuer), Audience: some(b.Audience), JwksURI: some(b.JwksUri),
 		SubjectClaim: some(b.SubjectClaim), Algorithms: some(b.Algorithms), RequiredClaims: some(b.RequiredClaims), Enabled: some(b.Enabled),
 		RequireBinding: some(b.RequireCertificateBinding), Authorities: some(b.ClientCertificateAuthorities)}
 }
 
 func patchOfPlatform(b adminapi.PlatformIssuerUpdate) issuerPatch {
-	p := patchOfToken(adminapi.TokenIssuerUpdate{Name: b.Name, Description: b.Description, Issuer: b.Issuer, Audience: b.Audience, JwksUri: b.JwksUri,
+	p := patchOfToken(adminapi.OrganizationIssuerUpdate{Name: b.Name, Description: b.Description, Issuer: b.Issuer, Audience: b.Audience, JwksUri: b.JwksUri,
 		SubjectClaim: b.SubjectClaim, Algorithms: b.Algorithms, RequiredClaims: b.RequiredClaims, Enabled: b.Enabled,
 		RequireCertificateBinding: b.RequireCertificateBinding, ClientCertificateAuthorities: b.ClientCertificateAuthorities})
 	p.TenantClaim = some(b.TenantClaim)
@@ -218,7 +218,11 @@ func (p *issuerPatch) validate() error {
 			return err
 		}
 	}
-	if p.TenantClaim != nil {
+	// "" clears the claim of a platform issuer; "-" is the value the database holds for none and is not a claim.
+	if p.TenantClaim != nil && *p.TenantClaim != "" {
+		if *p.TenantClaim == noTenantClaim {
+			return Invalid("tenant_claim", "must be a claim name, not "+noTenantClaim)
+		}
 		if err := checkClaimName("tenant_claim", *p.TenantClaim); err != nil {
 			return err
 		}
@@ -267,12 +271,6 @@ func withDefaults(v issuerValues) issuerValues {
 		v.RequiredClaims = map[string]string{}
 	}
 	return v
-}
-
-func tokenCreateValues(b adminapi.TokenIssuerCreate) issuerValues {
-	return withDefaults(issuerValues{Name: b.Name, Description: b.Description, Issuer: b.Issuer, Audience: b.Audience, JwksURI: b.JwksUri,
-		SubjectClaim: b.SubjectClaim, Algorithms: b.Algorithms, RequiredClaims: b.RequiredClaims, Enabled: b.Enabled,
-		RequireBinding: b.RequireCertificateBinding, Authorities: b.ClientCertificateAuthorities})
 }
 
 func platformCreateValues(b adminapi.PlatformIssuerCreate) issuerValues {
@@ -382,6 +380,14 @@ var issuerConstraintFields = map[string]string{
 // (what holds it is never said); a value that breaks a check is a 400 on its member; anything else
 // is the caller's to report.
 func mapIssuerError(err error) error {
+	switch store.ErrorConstraint(err) {
+	case "identity_mapping_tenant_organization", "organization_user_unknown":
+		return store.ErrNoRows
+	case "upgrade_pending", "identity_mapping_issuer_mirrored":
+		return errUpgradePending
+	case "identity_mapping_identity_key", "platform_subject_mapping_subject_key":
+		return ErrIdentityMapped
+	}
 	kind, name, ok := store.ConstraintViolation(err)
 	if !ok {
 		return err
@@ -390,11 +396,12 @@ func mapIssuerError(err error) error {
 	case "unique":
 		switch name {
 		case "trusted_issuer_name_key", "platform_issuer_name_key", "issuer_directory_pkey", "subject_mapping_trusted_key",
-			"subject_mapping_platform_key", "platform_issuer_tenant_claim_value_key":
+			"subject_mapping_platform_key", "platform_issuer_tenant_claim_value_key", "organization_issuer_pair_key",
+			"organization_issuer_name_key":
 			return ErrConflict
 		}
 	case "check":
-		for _, prefix := range []string{"trusted_issuer_", "platform_issuer_"} {
+		for _, prefix := range []string{"trusted_issuer_", "platform_issuer_", "organization_issuer_"} {
 			if rest, found := strings.CutPrefix(name, prefix); found {
 				if field, known := issuerConstraintFields[rest]; known {
 					return Invalid(field, "is not accepted")

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"strings"
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
@@ -38,7 +39,8 @@ type Actor struct {
 	KeyID string // key ID of the credential used; "" for the host
 }
 
-// ActorOf returns the actor of a principal.
+// ActorOf returns the actor of a principal: the account of a program of the platform or of an organization, with
+// the key that was presented in its own field; the key itself for a platform key that has no account yet.
 func ActorOf(p authz.Principal) Actor {
 	t := ActorServiceAccount
 	switch p.Kind {
@@ -47,7 +49,11 @@ func ActorOf(p authz.Principal) Actor {
 	case authz.KindUser:
 		t = ActorUser
 	}
-	return Actor{Type: t, ID: p.ID, Name: p.Name, KeyID: p.KeyID}
+	id := p.ID
+	if p.ServiceAccountID != "" {
+		id = p.ServiceAccountID
+	}
+	return Actor{Type: t, ID: id, Name: p.Name, KeyID: p.KeyID}
 }
 
 // Event is one audit record.
@@ -112,13 +118,23 @@ func marshalDetail(detail map[string]any) (string, error) {
 
 // RecordTenant writes e to the audit log of the tenant whose session tx is.
 func RecordTenant(ctx context.Context, tx store.Tx, id tenant.ID, e Event) error {
+	// A principal that runs under a support action names it on every row that it writes.
+	if p, ok := authz.FromContext(ctx); ok {
+		if e.SupportActionID == "" {
+			e.SupportActionID = p.SupportActionID
+		}
+		// A row that an organization writes in a tenant, from outside it or under one of its support actions, names
+		// the organization.
+		if org := actingOrganization(p); !org.IsZero() && e.Actor.ID == ActorOf(p).ID {
+			d := make(map[string]any, len(e.Detail)+1)
+			maps.Copy(d, e.Detail)
+			d["organization_id"] = org.String()
+			e.Detail = d
+		}
+	}
 	detail, err := marshalDetail(e.Detail)
 	if err != nil {
 		return err
-	}
-	// A principal that runs under a support action names it on every row that it writes.
-	if p, ok := authz.FromContext(ctx); ok && e.SupportActionID == "" {
-		e.SupportActionID = p.SupportActionID
 	}
 	var action *string
 	if e.SupportActionID != "" {
@@ -133,6 +149,15 @@ func RecordTenant(ctx context.Context, tx store.Tx, id tenant.ID, e Event) error
 		return err
 	}
 	return markCreate(ctx, tx, e)
+}
+
+// actingOrganization is the organization that the principal acts for in a tenant: its own, or the one that opened the
+// support action it runs under; zero for any other principal.
+func actingOrganization(p authz.Principal) organization.ID {
+	if !p.SupportOrganizationID.IsZero() {
+		return p.SupportOrganizationID
+	}
+	return p.OrganizationID
 }
 
 // RecordIntervention writes e to the audit log of tenant id and to the platform's, with the tenant
@@ -208,5 +233,15 @@ func RecordAuthFailure(ctx context.Context, tx store.Tx, keyID, reason, requestI
 func RecordTokenAuthFailure(ctx context.Context, tx store.Tx, scope, issuerID, reason, subject, requestID string) error {
 	return queries.New(tx).RecordTokenAuthFailure(ctx, queries.RecordTokenAuthFailureParams{
 		Scope: scope, IssuerID: issuerID, Reason: reason, Subject: subject, RequestID: requestID,
+	})
+}
+
+// RecordIssuerTokenFailure writes the refusal of a token whose identity is no tenant's to the audit log of the issuer's
+// organization, or to the platform's for an issuer of the platform, through the one function the gateway and the
+// administration roles may execute; tx needs no scope. listener is "inference" or "admin". It reports whether a row
+// was written: an issuer that no longer exists, or whose organization is deleted, has no log.
+func RecordIssuerTokenFailure(ctx context.Context, tx store.Tx, issuerID, reason, subject, listener, requestID string) (bool, error) {
+	return queries.New(tx).RecordOrganizationTokenFailure(ctx, queries.RecordOrganizationTokenFailureParams{
+		IssuerID: issuerID, Reason: reason, Subject: subject, Listener: listener, RequestID: requestID,
 	})
 }

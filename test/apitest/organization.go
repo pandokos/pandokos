@@ -29,6 +29,8 @@ type Organization struct {
 	AdminKeyID string
 	AdminKey   string
 	Admin      *Caller // holds AdminKey
+
+	tenants []string // the tenants made by Tenant, in order
 }
 
 // ReKey matches the key of an organization's administrator as the API shows it once.
@@ -76,19 +78,29 @@ func (o *Organization) Do(tb testing.TB, method, sub string, body any, hdr http.
 	return o.Admin.Do(tb, method, o.Path(sub), body, hdr)
 }
 
-// CallerWith returns a caller that holds a new key of the organization with the roles, made by its administrator.
+// CallerWith returns a caller that holds a new key of a new service account of the organization with the roles, made
+// by its administrator.
 func (o *Organization) CallerWith(tb testing.TB, roles ...string) *Caller {
 	tb.Helper()
-	r := o.Do(tb, "POST", "/keys", map[string]any{"description": strings.Join(roles, "+"), "roles": roles}, nil)
+	label := strings.Join(roles, "+")
+	r := o.Do(tb, "POST", "/service-accounts", map[string]any{"name": UniqueName("oa"), "roles": roles}, nil)
 	if r.Status != 201 {
-		tb.Fatalf("create a key with %v: %d %s", roles, r.Status, r.Body)
+		tb.Fatalf("create an account with %v: %d %s", roles, r.Status, r.Body)
+	}
+	var account struct {
+		ID string `json:"id"`
+	}
+	r.JSON(tb, &account)
+	r = o.Do(tb, "POST", "/keys", map[string]any{"service_account": account.ID, "description": label}, nil)
+	if r.Status != 201 {
+		tb.Fatalf("create a key of the account with %v: %d %s", roles, r.Status, r.Body)
 	}
 	var out struct {
 		Key string `json:"key"`
 	}
 	r.JSON(tb, &out)
 	o.API.track(out.Key)
-	return &Caller{API: o.API, Key: out.Key, Name: strings.Join(roles, "+")}
+	return &Caller{API: o.API, Key: out.Key, Name: label}
 }
 
 // Tenant creates a tenant of the organization with its administrator's key and returns its ID with the key of the
@@ -118,6 +130,7 @@ func (o *Organization) Tenant(tb testing.TB, name string) (tenantID, ownerKey st
 		o.API.tenantOrgs = map[string]*Organization{}
 	}
 	o.API.tenantOrgs[out.Tenant.ID] = o
+	o.tenants = append(o.tenants, out.Tenant.ID)
 	o.API.mu.Unlock()
 	return out.Tenant.ID, out.AdminKey.Secret
 }

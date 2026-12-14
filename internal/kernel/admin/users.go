@@ -20,15 +20,23 @@ import (
 
 // lockedUntil reads, in the platform scope, the end of the lock of each username that is locked now.
 func (s *server) lockedUntil(ctx context.Context, usernames []string) (map[string]time.Time, error) {
+	keys := make(map[string][]byte, len(usernames))
+	for _, u := range usernames {
+		keys[u] = account.UsernameKey(u)
+	}
+	return s.lockedUntilKeys(ctx, keys)
+}
+
+// lockedUntilKeys is lockedUntil for accounts that are named by a throttle key each: the answer is by name.
+func (s *server) lockedUntilKeys(ctx context.Context, keyOf map[string][]byte) (map[string]time.Time, error) {
 	out := map[string]time.Time{}
-	if len(usernames) == 0 {
+	if len(keyOf) == 0 {
 		return out, nil
 	}
 	byKey := map[string]string{}
-	keys := make([][]byte, 0, len(usernames))
-	for _, u := range usernames {
-		k := account.UsernameKey(u)
-		byKey[string(k)] = u
+	keys := make([][]byte, 0, len(keyOf))
+	for name, k := range keyOf {
+		byKey[string(k)] = name
 		keys = append(keys, k)
 	}
 	var rows []queries.GetThrottleRow

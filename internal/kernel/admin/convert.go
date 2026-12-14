@@ -95,10 +95,6 @@ func (r pkRow) out() adminapi.PlatformKey {
 	}
 }
 
-// tiRow is a tenant-bound registration as the statements of issuers.sql return it: each of them
-// has these members and no other, so each converts to it directly.
-type tiRow queries.GetTrustedIssuerRow
-
 // claimsOut reads the required claims the database holds (a JSON object of strings).
 func claimsOut(raw string) map[string]string {
 	out := map[string]string{}
@@ -108,28 +104,13 @@ func claimsOut(raw string) map[string]string {
 	return out
 }
 
-func (r tiRow) out() adminapi.TokenIssuer {
-	return adminapi.TokenIssuer{
-		ID: r.ID, TenantID: r.TenantID, Name: r.Name, Description: r.Description, Issuer: r.Issuer, Audience: r.Audience,
-		JwksUri: r.JwksUri, Algorithms: NonNil(r.Algorithms), SubjectClaim: r.SubjectClaim, RequiredClaims: claimsOut(r.RequiredClaims),
-		Enabled: r.Enabled, RequireCertificateBinding: r.RequireCertificateBinding, ClientCertificateAuthorities: r.ClientCertificateAuthorities,
-		ClientCertificateAuthorityInfo: authorityInfo(r.ClientCertificateAuthorities), CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(),
-	}
-}
-
-func (r tiRow) values() issuerValues {
-	return issuerValues{Name: r.Name, Description: r.Description, Issuer: r.Issuer, Audience: r.Audience, JwksURI: r.JwksUri,
-		Algorithms: NonNil(r.Algorithms), SubjectClaim: r.SubjectClaim, RequiredClaims: claimsOut(r.RequiredClaims), Enabled: r.Enabled,
-		RequireBinding: r.RequireCertificateBinding, Authorities: r.ClientCertificateAuthorities}
-}
-
 // piRow is a platform-level registration as the statements of issuers.sql return it.
 type piRow queries.GetPlatformIssuerRow
 
 func (r piRow) out() adminapi.PlatformIssuer {
 	return adminapi.PlatformIssuer{
 		ID: r.ID, Name: r.Name, Description: r.Description, Issuer: r.Issuer, Audience: r.Audience, JwksUri: r.JwksUri,
-		Algorithms: NonNil(r.Algorithms), SubjectClaim: r.SubjectClaim, TenantClaim: r.TenantClaim, RequiredClaims: claimsOut(r.RequiredClaims),
+		Algorithms: NonNil(r.Algorithms), SubjectClaim: r.SubjectClaim, TenantClaim: tenantClaimOut(r.TenantClaim), RequiredClaims: claimsOut(r.RequiredClaims),
 		TenantCount: int(r.TenantCount), Enabled: r.Enabled, RequireCertificateBinding: r.RequireCertificateBinding,
 		ClientCertificateAuthorities: r.ClientCertificateAuthorities, ClientCertificateAuthorityInfo: authorityInfo(r.ClientCertificateAuthorities),
 		CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(),
@@ -138,7 +119,7 @@ func (r piRow) out() adminapi.PlatformIssuer {
 
 func (r piRow) values() issuerValues {
 	return issuerValues{Name: r.Name, Description: r.Description, Issuer: r.Issuer, Audience: r.Audience, JwksURI: r.JwksUri,
-		Algorithms: NonNil(r.Algorithms), SubjectClaim: r.SubjectClaim, TenantClaim: r.TenantClaim, RequiredClaims: claimsOut(r.RequiredClaims), Enabled: r.Enabled,
+		Algorithms: NonNil(r.Algorithms), SubjectClaim: r.SubjectClaim, TenantClaim: tenantClaimOut(r.TenantClaim), RequiredClaims: claimsOut(r.RequiredClaims), Enabled: r.Enabled,
 		RequireBinding: r.RequireCertificateBinding, Authorities: r.ClientCertificateAuthorities}
 }
 
@@ -147,17 +128,10 @@ type mappingRow queries.GetSubjectMappingRow
 
 func (r mappingRow) out() adminapi.SubjectMapping {
 	return adminapi.SubjectMapping{
-		ID: r.ID, TenantID: r.TenantID, Issuer: adminapi.IssuerRef{Scope: adminapi.IssuerScope(r.IssuerScope), ID: r.IssuerID, Name: r.IssuerName},
-		Subject: r.Subject, ServiceAccountID: r.ServiceAccountID, ServiceAccountName: r.ServiceAccountName, Description: r.Description,
-		CreatedAt: r.CreatedAt.UTC(),
+		ID: r.ID, Issuer: adminapi.NamedRef{ID: r.IssuerID, Name: r.IssuerName}, Subject: r.Subject,
+		ServiceAccount: adminapi.NamedRef{ID: r.ServiceAccountID, Name: r.ServiceAccountName}, Description: r.Description,
+		Legacy: r.IssuerScope == "platform", CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.CreatedAt.UTC(),
 	}
-}
-
-// detail is what an audit row holds of a mapping: identifiers, names and the subject, which is a
-// public identifier of a workload, never a credential.
-func (r mappingRow) detail() map[string]any {
-	return map[string]any{"issuer_scope": r.IssuerScope, "issuer_id": r.IssuerID, "issuer_name": r.IssuerName, "subject": r.Subject,
-		"service_account_id": r.ServiceAccountID, "service_account_name": r.ServiceAccountName, "description": r.Description}
 }
 
 func tenantPlatformIssuerOut(r queries.GetTenantPlatformIssuerRow) adminapi.TenantPlatformIssuer {
@@ -212,11 +186,14 @@ func userOut(r queries.GetUserRow, locked *time.Time) adminapi.User {
 
 // memberOut is the API form of a member; for a member that the tenant manages it also says whether
 // the password must be changed and until when the account is locked.
-func memberOut(r queries.GetMemberRow, locked *time.Time) adminapi.Member {
+func memberOut(r queries.GetMemberRow, organization bool, locked *time.Time) adminapi.Member {
 	m := adminapi.Member{
 		UserID: r.UserID, SignIn: adminapi.SignInMethod(r.SignIn), Username: r.Username, DisplayName: r.DisplayName, Email: r.Email,
 		State: adminapi.UserState(r.State), ManagedBy: adminapi.ManagedByPlatform, Roles: NonNil(r.Roles), Source: adminapi.RoleSource(r.Source),
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+	}
+	if organization {
+		m.ManagedBy = adminapi.ManagedByOrganization
 	}
 	if r.ManagingTenantID != nil {
 		m.ManagedBy = adminapi.ManagedByTenant

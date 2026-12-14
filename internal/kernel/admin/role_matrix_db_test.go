@@ -77,6 +77,9 @@ func TestRoleMatrix(t *testing.T) {
 				held[s] = true // a person holds the two self permissions whatever its roles
 			}
 		}
+		if kind == "key" && role.Scope == "organization" {
+			held[authz.IdentityRead] = true // an organization's service account reads its own identity, as its users do (sprint 13.2)
+		}
 		allowed, refused := 0, 0
 		for _, op := range probeOps() {
 			if kind == "key" && op.Permission == authz.SessionSelf {

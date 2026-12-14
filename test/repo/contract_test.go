@@ -183,7 +183,8 @@ func TestModuleMatchesTheMap(t *testing.T) {
 // The rule of §5.13: the kernel's statements name no table of a module; a module writes only its own
 // tables; it reads, besides its own, the kernel tables its rows point at (a literal: adding to it is a
 // decision of the maintainer).
-var moduleMayRead = []string{"subject_mapping", "tenant", "virtual_key"}
+// Sprint 13.2 adds identity_mapping: a rule of the gateway names an identity of it (§13 of the sprint).
+var moduleMayRead = []string{"identity_mapping", "subject_mapping", "tenant", "virtual_key"}
 
 var (
 	reTableRef = regexp.MustCompile(`(?i)\bpandokos\.([a-z_][a-z0-9_]*)`)
@@ -195,7 +196,7 @@ var (
 type contractStatement struct{ where, sql string }
 
 // TestStatementsPerOwner is T-R139: the four rules of §5.13 on the SQL files of both query directories and
-// on the SQL string literals of non-test Go files of each owner; the read list is the literal of three
+// on the SQL string literals of non-test Go files of each owner; the read list is the literal of four
 // tables; sqlc.yaml has one entry per owner with the same schema list, which names every migration
 // directory that holds a file; the generated models of the kernel hold no struct of a module's table.
 func TestStatementsPerOwner(t *testing.T) {
@@ -542,8 +543,8 @@ func TestOperationOwners(t *testing.T) {
 			t.Errorf("%s: owner %s, but its permission %s belongs to %q", id, owner, op.Permission, permOwner[op.Permission])
 		}
 	}
-	if count["kernel"] != 131 || count["llm-gateway"] != 72 || len(opOwner) != 203 {
-		t.Errorf("operations by owner: %v (%d in adminapi), want kernel 131 and llm-gateway 72", count, len(opOwner))
+	if count["kernel"] != 170 || count["llm-gateway"] != 76 || len(opOwner) != 246 {
+		t.Errorf("operations by owner: %v (%d in adminapi), want kernel 170 and llm-gateway 76", count, len(opOwner))
 	}
 	if !strings.Contains(read(t, "docs/reference/admin-api.md"), "x-pandokos-owner") {
 		t.Error("docs/reference/admin-api.md does not document x-pandokos-owner")

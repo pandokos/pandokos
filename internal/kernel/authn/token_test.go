@@ -21,7 +21,6 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/jwks"
-	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/test/fakeidp"
 )
 
@@ -71,7 +70,7 @@ func TestTokenValid(t *testing.T) {
 	}
 	// Platform-level: the tenant claim is returned, unverified against any list here.
 	reg = r.reg
-	reg.Scope, reg.TenantClaim = "platform", "org"
+	reg.Scope, reg.TenantClaim, reg.Legacy = "platform", "org", true
 	v, err = r.runAgainst(r.idp.Sign("ES256", r.claims("w").With("org", "acme-org")), reg)
 	if v = mustAccept(t, "platform tenant claim", v, err); v.TenantClaimValue != "acme-org" {
 		t.Errorf("tenant claim value %q", v.TenantClaimValue)
@@ -545,9 +544,9 @@ func TestTokenClaims(t *testing.T) {
 		_, err := try("the standard subject is not the registered claim", base(), reg)
 		_ = wantReason(t, "sub present but azp is the subject claim", err, "subject_missing")
 	})
-	t.Run("tenant claim of a platform-level registration", func(t *testing.T) {
+	t.Run("tenant claim of a legacy registration", func(t *testing.T) {
 		reg := r.reg
-		reg.Scope, reg.TenantClaim, reg.TenantID = "platform", "org", tenant.ID{}
+		reg.Scope, reg.TenantClaim, reg.Legacy = "platform", "org", true
 		long := strings.Repeat("o", 255)
 		if v, err := try("a tenant claim", base().With("org", long), reg); err != nil || v.TenantClaimValue != long {
 			t.Errorf("a tenant claim of 255 characters: %+v %v", v, err)
@@ -593,7 +592,7 @@ func TestTokenClaims(t *testing.T) {
 			}
 			_, err := try(c.name, claims, reg)
 			f := refusal(t, c.name, err)
-			if f.IssuerID != testRegID || f.IssuerScope != "tenant" || f.TenantID.String() != testTenantID {
+			if f.IssuerID != testRegID || f.IssuerScope != "organization" || !f.TenantID.IsZero() {
 				t.Errorf("%s: failure %+v does not carry the registration", c.name, f)
 			}
 			if f.Subject != "" {
@@ -605,7 +604,7 @@ func TestTokenClaims(t *testing.T) {
 			t.Errorf("subject_missing: %+v", f)
 		}
 		// A failure after check 11 carries the verified subject.
-		reg.Scope, reg.TenantClaim = "platform", "org"
+		reg.Scope, reg.TenantClaim, reg.Legacy = "platform", "org", true
 		_, err = try("tenant claim", base().With("tier", "gold"), reg)
 		if f := refusal(t, "tenant claim", err); f.Subject != "w" {
 			t.Errorf("tenant_claim_missing: subject %q, want w (check 12 follows check 11)", f.Subject)
@@ -757,8 +756,9 @@ func flipLast(s string) string {
 	return string(b)
 }
 
-// FuzzParseToken is the fuzz target of T-570: whatever the bytes, the validation does not panic,
-// and a token that is accepted verifies under the library with the key of the issuer.
+// FuzzParseToken is the fuzz target of T-570, extended by T-1499 to the registrations of an organization and of the
+// platform: whatever the bytes, the validation does not panic, and a token that is accepted verifies under the library
+// with the key of the issuer.
 func FuzzParseToken(f *testing.F) {
 	idp := fakeidp.Start(f, fakeidp.Options{})
 	other := fakeidp.Start(f, fakeidp.Options{})
@@ -768,7 +768,13 @@ func FuzzParseToken(f *testing.F) {
 		now:   func() time.Time { return tokenNow },
 		tok:   TokenOptions{Keys: keys, MaxBytes: 8192, ClockSkew: testSkew, MaxLifetime: testMaxLifetime},
 	}
-	reg := registration{Scope: "tenant", ID: testRegID, Issuer: idp.Issuer(), Audience: testAudience, Algorithms: fakeidp.Algorithms, SubjectClaim: "sub", Enabled: true}
+	var regs []registration
+	for _, c := range []struct {
+		scope  string
+		legacy bool
+	}{{"organization", false}, {"platform", false}, {"platform", true}} {
+		regs = append(regs, registration{Scope: c.scope, Legacy: c.legacy, ID: testRegID, Issuer: idp.Issuer(), Audience: testAudience, Algorithms: fakeidp.Algorithms, SubjectClaim: "sub", Enabled: true})
+	}
 	claims := idp.StandardAt(tokenNow, "workload", testAudience, 10*time.Minute)
 
 	// Seeds: a valid token of each algorithm, and every token of T-571.
@@ -795,21 +801,23 @@ func FuzzParseToken(f *testing.F) {
 		if err != nil {
 			return
 		}
-		v, err := a.validate(t.Context(), tok, alg, kid, reg)
-		if err != nil {
-			return
-		}
-		// Accepted: the signature must verify with the key of the issuer, under the library.
-		jws, perr := jose.ParseSignedCompact(tok, []jose.SignatureAlgorithm{jose.SignatureAlgorithm(alg)})
-		if perr != nil {
-			t.Fatalf("accepted a token the library cannot parse: %v\n%q", perr, tok)
-		}
-		pub, kerr := keys.Key(t.Context(), sourceOf(reg), kid, alg)
-		if kerr != nil {
-			t.Fatalf("accepted a token whose key the source does not have: %v\n%q", kerr, tok)
-		}
-		if _, verr := jws.Verify(pub); verr != nil {
-			t.Fatalf("accepted a token without a valid signature (%v), subject %q\n%q", verr, v.Subject, tok)
+		for _, r := range regs {
+			v, err := a.validate(t.Context(), tok, alg, kid, r)
+			if err != nil {
+				continue
+			}
+			// Accepted: the signature must verify with the key of the issuer, under the library.
+			jws, perr := jose.ParseSignedCompact(tok, []jose.SignatureAlgorithm{jose.SignatureAlgorithm(alg)})
+			if perr != nil {
+				t.Fatalf("accepted a token the library cannot parse: %v\n%q", perr, tok)
+			}
+			pub, kerr := keys.Key(t.Context(), sourceOf(r), kid, alg)
+			if kerr != nil {
+				t.Fatalf("accepted a token whose key the source does not have: %v\n%q", kerr, tok)
+			}
+			if _, verr := jws.Verify(pub); verr != nil {
+				t.Fatalf("accepted a token without a valid signature (%v), subject %q, scope %s\n%q", verr, v.Subject, r.Scope, tok)
+			}
 		}
 	})
 }

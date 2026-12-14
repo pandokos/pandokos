@@ -5,11 +5,13 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/store/migrate"
 	"github.com/pandokos/pandokos/internal/kernel/store/migrations"
+	gwmigrations "github.com/pandokos/pandokos/internal/modules/llmgateway/migrations"
 )
 
 func embeddedMigrations(t *testing.T) []migrate.Migration {
 	t.Helper()
-	ms, err := migrations.Load()
+	// The list of the binary: the kernel's migrations and the gateway's, as dbtest migrates.
+	ms, err := migrations.Merge([]migrations.Owner{{Name: "llm-gateway", FS: gwmigrations.FS()}})
 	if err != nil {
 		t.Fatal(err)
 	}

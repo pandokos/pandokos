@@ -2,12 +2,12 @@ package admin
 
 import (
 	"context"
-	"slices"
+	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/audit"
 	"github.com/pandokos/pandokos/internal/kernel/authn"
-	"github.com/pandokos/pandokos/internal/kernel/authz"
+	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 )
@@ -18,7 +18,7 @@ import (
 // organizationKeyOut is the API form of a key's metadata.
 func organizationKeyOut(r queries.ListOrganizationKeysRow) adminapi.OrganizationAPIKey {
 	return adminapi.OrganizationAPIKey{
-		ID: r.ID, KeyID: r.KeyID, Description: r.Description, Roles: NonNil(r.Roles), ExpiresAt: UTCPtr(r.ExpiresAt),
+		ID: r.ID, KeyID: r.KeyID, Description: r.Description, ServiceAccount: adminapi.NamedRef{ID: r.ServiceAccountID, Name: r.ServiceAccountName}, ExpiresAt: UTCPtr(r.ExpiresAt),
 		RevokedAt: UTCPtr(r.RevokedAt), CreatedAt: r.CreatedAt.UTC(),
 	}
 }
@@ -56,63 +56,65 @@ func (s *server) ListOrganizationKeys(ctx context.Context, in adminapi.ListOrgan
 	return out, nil
 }
 
-// organizationRolePermissions is the union of the permissions of the roles, which must all be roles of the
-// organization scope.
-func organizationRolePermissions(roles []string) ([]string, error) {
-	var perms []string
-	for _, name := range roles {
-		def, ok := authz.RoleByName(name)
-		if !ok || def.Scope != authz.ScopeOrganization {
-			return nil, Invalid("roles", "must name roles of an organization")
-		}
-		perms = append(perms, def.Permissions...)
+// issueOrganizationKey makes a key for an account of the organization and stores its hash; the secret is in the result
+// once. The session of q is the organization's, or the platform's for the first administrator.
+func issueOrganizationKey(ctx context.Context, q *queries.Queries, org organization.ID, account queries.PandokosOrganizationServiceAccount,
+	description string, expires *time.Time) (adminapi.OrganizationAPIKeyCreated, error) {
+	key, keyID, hash, err := authn.Generate(authn.KindOrganization)
+	if err != nil {
+		return adminapi.OrganizationAPIKeyCreated{}, err
 	}
-	return perms, nil
+	row, err := q.InsertOrganizationKey(ctx, queries.InsertOrganizationKeyParams{
+		OrganizationID: org.String(), KeyID: keyID, Description: description, ServiceAccountID: account.ID, SecretHash: hash[:], ExpiresAt: UTCPtr(expires),
+	})
+	if err != nil {
+		return adminapi.OrganizationAPIKeyCreated{}, err
+	}
+	return adminapi.OrganizationAPIKeyCreated{
+		ID: row.ID, KeyID: row.KeyID, Description: row.Description, ServiceAccount: adminapi.NamedRef{ID: account.ID, Name: account.Name},
+		ExpiresAt: UTCPtr(row.ExpiresAt), CreatedAt: row.CreatedAt.UTC(), Key: revealOnce(key),
+	}, nil
 }
 
-// CreateOrganizationKey issues a key of the organization of the caller. The roles must be held in full by the
-// caller: nobody gives a permission they do not hold.
+// keyCreateDetail is what the audit row of a new key holds: never the secret or its hash.
+func keyCreateDetail(account queries.PandokosOrganizationServiceAccount, description string, expires *time.Time) map[string]any {
+	detail := map[string]any{"roles": sortedCopy(account.Roles), "description": description, "service_account_id": account.ID}
+	if expires != nil {
+		detail["expires_at"] = FmtTime(expires)
+	}
+	return detail
+}
+
+// CreateOrganizationKey issues a key for a service account of the organization: the key holds the roles of the
+// account. The caller must hold what the account holds.
 func (s *server) CreateOrganizationKey(ctx context.Context, in adminapi.CreateOrganizationKeyInput) (*adminapi.OrganizationAPIKeyCreated, error) {
 	b := in.Body
+	if hasControl(b.Description) {
+		return nil, Invalid("description", "must not contain control characters")
+	}
 	if b.ExpiresAt != nil && !b.ExpiresAt.After(s.now()) {
 		return nil, Invalid("expires_at", "must be in the future")
 	}
-	roles := slices.Clone(b.Roles)
-	slices.Sort(roles)
-	roles = slices.Compact(roles)
-	perms, err := organizationRolePermissions(roles)
-	if err != nil {
-		return nil, err
-	}
 	p := PrincipalOf(ctx)
-	st := stateOf(ctx)
-	if err := s.guardGrant(ctx, p, perms); err != nil {
-		return nil, err
-	}
 	var out adminapi.OrganizationAPIKeyCreated
 	for attempt := 0; ; attempt++ {
-		key, keyID, hash, gerr := authn.Generate(authn.KindOrganization)
-		if gerr != nil {
-			return nil, gerr
-		}
 		err := s.db.WithOrganization(ctx, p.OrganizationID, func(ctx context.Context, tx store.Tx) error {
-			row, err := queries.New(tx).InsertOrganizationKey(ctx, queries.InsertOrganizationKeyParams{
-				OrganizationID: p.OrganizationID.String(), KeyID: keyID, Description: b.Description, Roles: roles, SecretHash: hash[:],
-				ExpiresAt: UTCPtr(b.ExpiresAt),
-			})
+			q := queries.New(tx)
+			account, err := organizationAccountByRef(ctx, q, b.ServiceAccount)
 			if err != nil {
 				return err
 			}
-			out = adminapi.OrganizationAPIKeyCreated{
-				ID: row.ID, KeyID: row.KeyID, Description: row.Description, Roles: NonNil(row.Roles), CreatedAt: row.CreatedAt.UTC(),
-				ExpiresAt: UTCPtr(row.ExpiresAt), Key: revealOnce(key),
+			if account.State != "active" {
+				return InvalidState("service_account", "is disabled")
 			}
-			detail := map[string]any{"roles": row.Roles, "description": row.Description}
-			if row.ExpiresAt != nil {
-				detail["expires_at"] = FmtTime(row.ExpiresAt)
+			if err := s.guardGrant(ctx, p, organizationRolePermissions(account.Roles)); err != nil {
+				return err
 			}
-			return audit.RecordOrganization(ctx, tx, p.OrganizationID, audit.Event{Actor: audit.ActorOf(p), Action: "organization_key.create",
-				ResourceType: "organization_key", ResourceID: keyID, Outcome: "success", RequestID: st.id, Detail: detail})
+			if out, err = issueOrganizationKey(ctx, q, p.OrganizationID, account, b.Description, b.ExpiresAt); err != nil {
+				return err
+			}
+			return audit.RecordOrganization(ctx, tx, p.OrganizationID, organizationEvent(ctx, "organization_key.create", "organization_key", out.KeyID,
+				keyCreateDetail(account, b.Description, b.ExpiresAt)))
 		})
 		if kind, name, ok := store.ConstraintViolation(err); ok && kind == "unique" && name == "organization_key_key_id_key" && attempt == 0 {
 			continue

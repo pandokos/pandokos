@@ -8,6 +8,13 @@
 // and every module declares its own (sprint 14.3, section 5.7). New assembles them.
 package declare
 
+import (
+	"errors"
+	"fmt"
+
+	"go.yaml.in/yaml/v3"
+)
+
 // Version is the value of the pandokos member of a document.
 const Version = "v1"
 
@@ -65,7 +72,8 @@ type PlatformOrganization struct {
 // the stored value alone" on an update and the safe default on a create (disabled, empty), and an explicit empty
 // value (required_claims: {}, event_types: []) clears. An export always writes them.
 
-// PlatformIssuer is a platform-level token issuer with the tenants it lists. Natural key: name.
+// PlatformIssuer is a platform-level token issuer. Natural key: name. TenantClaim is superseded: only an issuer of
+// v0.4 that lists tenants has one, and a create sends it only when the document gives it.
 type PlatformIssuer struct {
 	Name           string             `yaml:"name"`
 	Description    string             `yaml:"description,omitempty"`
@@ -74,7 +82,7 @@ type PlatformIssuer struct {
 	JWKSURI        *string            `yaml:"jwks_uri,omitempty"`
 	Algorithms     []string           `yaml:"algorithms,omitempty"`
 	SubjectClaim   string             `yaml:"subject_claim,omitempty"`
-	TenantClaim    string             `yaml:"tenant_claim"`
+	TenantClaim    string             `yaml:"tenant_claim,omitempty"`
 	RequiredClaims *map[string]string `yaml:"required_claims,omitempty"`
 	Enabled        *bool              `yaml:"enabled,omitempty"`
 	Tenants        []IssuerTenant     `yaml:"tenants,omitempty"`
@@ -84,14 +92,17 @@ type PlatformIssuer struct {
 	ClientCertificateAuthorities *string `yaml:"client_certificate_authorities,omitempty"`
 }
 
-// IssuerTenant lists a tenant, by name, on a platform-level issuer. Natural key: tenant.
-// ClaimValue is absent when it is the tenant's ID (so that a document is portable).
+// IssuerTenant is a tenant that a document of v0.4 listed on a platform-level issuer, by name (written tenant or
+// name). A platform issuer no longer lists tenants: Validate refuses a document that lists one, with the pointer to
+// the organization document; the type stays so that such a document decodes and is refused with that pointer.
 type IssuerTenant struct {
-	Tenant     string `yaml:"tenant"`
+	Tenant     string `yaml:"tenant,omitempty"`
+	Name       string `yaml:"name,omitempty"`
 	ClaimValue string `yaml:"claim_value,omitempty"`
 }
 
-// TokenIssuer is a token issuer of a tenant. Natural key: name.
+// TokenIssuer is a token issuer of an organization. Natural key: name. A tenant document refuses it, with the pointer
+// to the organization document.
 type TokenIssuer struct {
 	Name           string             `yaml:"name"`
 	Description    string             `yaml:"description,omitempty"`
@@ -107,8 +118,9 @@ type TokenIssuer struct {
 	ClientCertificateAuthorities *string `yaml:"client_certificate_authorities,omitempty"`
 }
 
-// SubjectMapping maps the subject of a token of an issuer to a service account of the tenant.
-// Natural key: the issuer (scope and name) and the subject.
+// SubjectMapping maps the subject of a token of an issuer to a service account of the level of the document (the
+// organization's, the platform's, or the tenant's own). Natural key: the issuer and the subject. The issuer of a
+// mapping of an organization or platform document is a name; the tenant document of v0.4 wrote it with a scope.
 type SubjectMapping struct {
 	Issuer         MappingIssuer `yaml:"issuer"`
 	Subject        string        `yaml:"subject"`
@@ -116,10 +128,65 @@ type SubjectMapping struct {
 	Description    string        `yaml:"description,omitempty"`
 }
 
-// MappingIssuer is the registration a subject mapping belongs to.
+// MappingIssuer is the registration a subject mapping belongs to: written as a name (the issuer of the organization
+// or, in a platform document, the platform's), or as the scope and name of v0.4. An empty scope is the issuer that
+// the level of the document registers.
 type MappingIssuer struct {
-	Scope string `yaml:"scope"` // IssuerScopeTenant or IssuerScopePlatform
-	Name  string `yaml:"name"`
+	Scope string // "", IssuerScopeTenant or IssuerScopePlatform
+	Name  string
+}
+
+// UnmarshalYAML reads the issuer as a name or as a mapping of scope and name, refusing another member as the strict
+// decoder does a member of a struct.
+func (m *MappingIssuer) UnmarshalYAML(n *yaml.Node) error {
+	switch n.Kind {
+	case yaml.ScalarNode:
+		if n.ShortTag() == "!!null" {
+			return nil
+		}
+		var name string
+		if err := n.Decode(&name); err != nil {
+			return err
+		}
+		*m = MappingIssuer{Name: name}
+		return nil
+	case yaml.MappingNode:
+		var errs []string
+		var in struct {
+			Scope string `yaml:"scope"`
+			Name  string `yaml:"name"`
+		}
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			if k := n.Content[i]; k.Value != "scope" && k.Value != "name" {
+				errs = append(errs, fmt.Sprintf("line %d: field %s not found in type declare.MappingIssuer", k.Line, k.Value))
+			}
+		}
+		if err := n.Decode(&in); err != nil {
+			var te *yaml.TypeError
+			if errors.As(err, &te) {
+				errs = append(errs, te.Errors...)
+			} else {
+				return err
+			}
+		}
+		if len(errs) > 0 {
+			return &yaml.TypeError{Errors: errs}
+		}
+		*m = MappingIssuer{Scope: in.Scope, Name: in.Name}
+		return nil
+	}
+	return &yaml.TypeError{Errors: []string{fmt.Sprintf("line %d: cannot unmarshal %s into declare.MappingIssuer", n.Line, n.ShortTag())}}
+}
+
+// MarshalYAML writes a name for an issuer with no scope, the scope and the name otherwise.
+func (m MappingIssuer) MarshalYAML() (any, error) {
+	if m.Scope == "" {
+		return m.Name, nil
+	}
+	return struct {
+		Scope string `yaml:"scope"`
+		Name  string `yaml:"name"`
+	}{m.Scope, m.Name}, nil
 }
 
 // EventDestination is an event destination of a tenant, without its signing secret, cursor or

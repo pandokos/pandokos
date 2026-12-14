@@ -117,3 +117,18 @@ func TestOperationsUseOrganizationPermissions(t *testing.T) {
 		}
 	}
 }
+
+// An organization's service account reads its own identity, as the users of the organization do; it has no session,
+// and it holds no other permission of a tenant (sprint 13.2).
+func TestOrganizationAccountHoldsIdentityRead(t *testing.T) {
+	p := orgPrincipal(orgID(4), authz.RoleOrganizationAuditor)
+	if got := authz.Decide(p, authz.IdentityRead, authz.Target{}); got != authz.Allow {
+		t.Errorf("identity:read of an organization's account: %v", got)
+	}
+	if got := authz.Decide(p, authz.SessionSelf, authz.Target{}); got != authz.Deny {
+		t.Errorf("session:self of an organization's account: %v", got)
+	}
+	if got := authz.Decide(p, authz.MemberRead, authz.Target{TenantID: tenant.ID{1}}); got != authz.Deny {
+		t.Errorf("member:read of an organization's account: %v", got)
+	}
+}

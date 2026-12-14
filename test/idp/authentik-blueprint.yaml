@@ -28,32 +28,22 @@ entries:
     attrs:
       web_certificate: !KeyOf web-certificate
 
-  # The claim that designates the tenant (a platform-level registration): the attribute of the user.
-  - model: authentik_providers_oauth2.scopemapping
-    id: org-scope
-    identifiers:
-      name: pandokos-org
-    attrs:
-      scope_name: pandokos
-      expression: |
-        return {"pandokos_org": request.user.attributes.get("pandokos_org", "")}
-
   - model: authentik_core.user
     id: user-a
     identifiers: {username: workload-a}
-    attrs: {name: workload-a, type: service_account, path: pandokos, attributes: {pandokos_org: org-a}}
+    attrs: {name: workload-a, type: service_account, path: pandokos}
   - model: authentik_core.user
     id: user-b
     identifiers: {username: workload-b}
-    attrs: {name: workload-b, type: service_account, path: pandokos, attributes: {pandokos_org: org-b}}
+    attrs: {name: workload-b, type: service_account, path: pandokos}
   - model: authentik_core.user
     id: user-c
     identifiers: {username: workload-c}
-    attrs: {name: workload-c, type: service_account, path: pandokos, attributes: {pandokos_org: org-c-listed}}
+    attrs: {name: workload-c, type: service_account, path: pandokos}
   - model: authentik_core.user
     id: user-unmapped
     identifiers: {username: workload-unmapped}
-    attrs: {name: workload-unmapped, type: service_account, path: pandokos, attributes: {pandokos_org: org-a}}
+    attrs: {name: workload-unmapped, type: service_account, path: pandokos}
   # A group for the service account of workload-a: T-842 reads it from a token of the profile scope.
   - model: authentik_core.group
     identifiers: {name: pandokos-admins}
@@ -96,7 +86,6 @@ entries:
       property_mappings:
         - !Find [authentik_providers_oauth2.scopemapping, [scope_name, openid]]
         - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-profile]]
-        - !KeyOf org-scope
   - model: authentik_core.application
     identifiers: {slug: pandokos-tests}
     attrs:

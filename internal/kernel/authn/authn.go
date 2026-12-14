@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
@@ -23,7 +24,7 @@ type Failure struct {
 	Reason   string    // malformed, kind_not_accepted, unknown_key, wrong_secret, revoked, expired, service_account_disabled, service_account_not_valid
 	KeyID    string    // when the key parsed
 	TenantID tenant.ID // when the key ID belongs to a tenant
-	// IssuerID and IssuerScope ("tenant", "platform") name the registration of a token, once one
+	// IssuerID and IssuerScope ("organization", "platform") name the registration of a token, once one
 	// was selected; Subject is the verified subject, set only for failures after the signature
 	// was verified. All are empty for a key.
 	IssuerID, IssuerScope, Subject string
@@ -63,6 +64,8 @@ type Options struct {
 	Pin tenant.Pin
 	// OnPinRefusal, when set, is called with the guard ("authn") each time the pin refuses a principal.
 	OnPinRefusal func(guard string)
+	// OnLegacyToken, when set, is called each time a token is served by the path of v0.4, with the tenant claim.
+	OnLegacyToken func()
 }
 
 // Authenticator turns a presented key into a principal.
@@ -78,8 +81,10 @@ type Authenticator struct {
 
 	pin          tenant.Pin
 	onPinRefusal func(guard string)
+	onLegacy     func()
 
-	attempts *sync.Map // Attempt -> *atomic.Int64; a pointer, the Authenticator is copied by some callers
+	attempts     *sync.Map // Attempt -> *atomic.Int64; a pointer, the Authenticator is copied by some callers
+	legacyTokens *atomic.Int64
 }
 
 // New validates o.
@@ -92,7 +97,7 @@ func New(o Options) (*Authenticator, error) {
 	case len(o.Kinds) == 0:
 		return nil, errors.New("authn: at least one kind is required")
 	}
-	a := &Authenticator{db: o.DB, kinds: map[Kind]bool{}, now: o.Now, attempts: new(sync.Map), pin: o.Pin, onPinRefusal: o.OnPinRefusal}
+	a := &Authenticator{db: o.DB, kinds: map[Kind]bool{}, now: o.Now, attempts: new(sync.Map), legacyTokens: new(atomic.Int64), pin: o.Pin, onPinRefusal: o.OnPinRefusal, onLegacy: o.OnLegacyToken}
 	if a.now == nil {
 		a.now = time.Now
 	}
@@ -206,13 +211,17 @@ func (a *Authenticator) organization(ctx context.Context, keyID string, hash [32
 		return authz.Principal{}, &Failure{Reason: ReasonUnknownKey, KeyID: keyID}
 	}
 	var (
-		key queries.GetOrganizationKeyByKeyIDRow
-		org queries.PandokosOrganization
+		key  queries.GetOrganizationKeyByKeyIDRow
+		acct queries.GetOrganizationAccountPrincipalRow
+		org  queries.PandokosOrganization
 	)
 	err = a.db.WithOrganization(ctx, oid, func(ctx context.Context, tx store.Tx) error {
 		q := queries.New(tx)
 		var err error
 		if key, err = q.GetOrganizationKeyByKeyID(ctx, keyID); err != nil {
+			return err
+		}
+		if acct, err = q.GetOrganizationAccountPrincipal(ctx, key.ServiceAccountID); err != nil {
 			return err
 		}
 		org, err = q.GetOrganization(ctx, oid.String())
@@ -236,18 +245,35 @@ func (a *Authenticator) organization(ctx context.Context, keyID string, hash [32
 		return authz.Principal{}, &Failure{Reason: ReasonRevoked, KeyID: keyID}
 	case key.ExpiresAt != nil && !key.ExpiresAt.After(now):
 		return authz.Principal{}, &Failure{Reason: ReasonExpired, KeyID: keyID}
+	case acct.ServiceAccountState != "active":
+		return authz.Principal{}, &Failure{Reason: ReasonServiceAccountDisabled, KeyID: keyID}
 	}
 	return authz.Principal{
-		Kind: authz.KindServiceAccount, ID: keyID, Name: key.Description, KeyID: keyID, Roles: append([]string{}, key.Roles...),
+		Kind: authz.KindServiceAccount, ID: acct.ServiceAccountID, ServiceAccountID: acct.ServiceAccountID, Name: acct.ServiceAccountName,
+		KeyID: keyID, Roles: append([]string{}, acct.Roles...),
 		OrganizationID: oid, OrganizationName: org.Name, OrganizationState: organization.State(org.State),
 	}, nil
 }
 
+// platform verifies a platform key, then the account behind it. A key that v0.4 issued and nothing adopted yet has no
+// account: it keeps the role of its row and no service account.
 func (a *Authenticator) platform(ctx context.Context, keyID string, hash [32]byte) (authz.Principal, error) {
-	var row queries.GetPlatformKeyRow
+	var (
+		row     queries.GetPlatformKeyRow
+		acct    queries.GetPlatformKeyAccountRow
+		hasAcct bool
+	)
 	err := a.db.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
+		q := queries.New(tx)
 		var err error
-		row, err = queries.New(tx).GetPlatformKey(ctx, keyID)
+		if row, err = q.GetPlatformKey(ctx, keyID); err != nil {
+			return err
+		}
+		acct, err = q.GetPlatformKeyAccount(ctx, keyID)
+		hasAcct = err == nil
+		if errors.Is(err, store.ErrNoRows) {
+			err = nil
+		}
 		return err
 	})
 	switch {
@@ -264,8 +290,16 @@ func (a *Authenticator) platform(ctx context.Context, keyID string, hash [32]byt
 		return authz.Principal{}, &Failure{Reason: ReasonRevoked, KeyID: keyID}
 	case row.ExpiresAt != nil && !row.ExpiresAt.After(now):
 		return authz.Principal{}, &Failure{Reason: ReasonExpired, KeyID: keyID}
+	case hasAcct && acct.ServiceAccountState != "active":
+		return authz.Principal{}, &Failure{Reason: ReasonServiceAccountDisabled, KeyID: keyID}
 	}
-	return authz.Principal{Kind: authz.KindPlatform, ID: keyID, Name: row.Description, KeyID: keyID, Bootstrap: row.Bootstrap, Roles: []string{row.Role}}, nil
+	if !hasAcct {
+		return authz.Principal{Kind: authz.KindPlatform, ID: keyID, Name: row.Description, KeyID: keyID, Bootstrap: row.Bootstrap, Roles: []string{row.Role}}, nil
+	}
+	return authz.Principal{
+		Kind: authz.KindPlatform, ID: acct.ServiceAccountID, ServiceAccountID: acct.ServiceAccountID, Name: acct.ServiceAccountName,
+		KeyID: keyID, Bootstrap: row.Bootstrap, Roles: append([]string{}, acct.Roles...),
+	}, nil
 }
 
 func (a *Authenticator) virtual(ctx context.Context, keyID string, hash [32]byte) (authz.Principal, error) {

@@ -72,6 +72,7 @@ func newTokenWorld(t *testing.T, tokens bool) *tokenWorld {
 			t.Fatal(err)
 		}
 	}
+	api.DB.MirrorLegacyIdentity(t)
 	w.tenantTok = w.sign("workload-1", audTenant, nil)
 	w.sharedTok = w.sign("workload-p", audShared, map[string]any{"org": "acme-org"})
 	return w
@@ -149,9 +150,10 @@ func TestTokensOnAdminListener(t *testing.T) {
 		}
 	}
 
-	// A failure writes the row of ADR 0032 with listener admin, in the tenant's log when it names a tenant.
+	// A failure writes the row of ADR 0032 with listener admin, in the log of the organization of the issuer when
+	// it names no tenant.
 	var found bool
-	for _, row := range w.d.AuditRows(t, w.tid) {
+	for _, row := range w.d.OrganizationAuditRows(t, w.tenant.OrganizationID) {
 		if row.Action == "auth.failure" && row.ResourceType == "token_issuer" && row.ResourceID == w.tenantIssuer && row.Detail["reason"] == "subject_not_mapped" {
 			found = true
 			if row.Detail["listener"] != "admin" || row.ActorType != "anonymous" {
@@ -160,13 +162,43 @@ func TestTokensOnAdminListener(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Error("no auth.failure row for the unmapped subject in the tenant's log")
+		t.Error("no auth.failure row for the unmapped subject in the organization's log")
 	}
 
 	// A token acts: it creates a resource, with no CSRF header and no Origin, and the audit row names the token.
 	r := w.api.Do(t, "POST", mine, w.tenantTok, map[string]any{"name": "made-by-token", "roles": []string{"inference"}}, nil)
 	if r.Status != 201 {
 		t.Errorf("a create with a token: %d %s", r.Status, r.Body)
+	}
+}
+
+// TestPlatformIssuerFailureAudit: the administration listener applies the rule of the inference listener: a token that
+// names a platform issuer writes a row of the platform's log only when its subject was verified and the tenant is not
+// the thing that failed; a stranger's forgery, or a token without or with an unlisted tenant claim, writes none.
+func TestPlatformIssuerFailureAudit(t *testing.T) {
+	t.Parallel()
+	w := newTokenWorld(t, true)
+	other := fakeidp.Start(t, fakeidp.Options{})
+	count := func() int {
+		n := 0
+		for _, row := range w.d.PlatformAuditRows(t) {
+			if row.Action == "auth.failure" && row.ResourceType == "token_issuer" && row.ResourceID == w.shared {
+				n++
+			}
+		}
+		return n
+	}
+	for name, tok := range map[string]string{
+		"an unverified token": other.Sign("ES256", w.idp.Standard("workload-p", audShared, time.Minute).With("org", "acme-org"), fakeidp.WithKID(w.idp.KeyID("ES256"))),
+		"no tenant claim":     w.sign("workload-p", audShared, nil),
+		"an unlisted tenant":  w.sign("workload-p", audShared, map[string]any{"org": "nobody"}),
+	} {
+		if r := w.get(t, tok, "/v1/me"); r.Status != 401 {
+			t.Fatalf("%s: %d %s", name, r.Status, r.Body)
+		}
+		if n := count(); n != 0 {
+			t.Fatalf("%s wrote %d rows in the platform's log", name, n)
+		}
 	}
 }
 

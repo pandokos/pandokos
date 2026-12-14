@@ -33,8 +33,10 @@ func orgKey(t *testing.T, d *dbtest.Database, org organization.ID, hash, expires
 	if hash != "$3" {
 		args = args[:2]
 	}
-	if _, err := d.Super(t).Exec(ctx(t), `INSERT INTO pandokos.organization_key (organization_id, key_id, description, roles, secret_hash, expires_at)
-		VALUES ($1::uuid, $2, 'ci', ARRAY['organization-admin'], `+hash+`, `+expires+`)`, args...); err != nil {
+	if _, err := d.Super(t).Exec(ctx(t), `WITH a AS (INSERT INTO pandokos.organization_service_account (organization_id, name, roles)
+		VALUES ($1::uuid, 'key-' || $2::text, ARRAY['organization-admin']) RETURNING id)
+		INSERT INTO pandokos.organization_key (organization_id, key_id, description, service_account_id, secret_hash, expires_at)
+		SELECT $1::uuid, $2, 'ci', a.id, `+hash+`, `+expires+` FROM a`, args...); err != nil {
 		t.Fatal(err)
 	}
 	if revoked {

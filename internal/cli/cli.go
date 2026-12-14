@@ -130,6 +130,9 @@ func (a *app) dispatch(args []string) error {
 		}
 	}
 	if matched == nil {
+		if hint := removedHint(args); hint != "" {
+			return usagef("%s", hint)
+		}
 		if args[0] == "whoami" {
 			return usagef("whoami takes no sub-command")
 		}
@@ -398,7 +401,7 @@ func (a *app) printResource(v any) error {
 	}
 	var info []adminapi.ClientCertificateAuthorityInfo
 	switch r := v.(type) {
-	case *adminapi.TokenIssuer:
+	case *adminapi.OrganizationIssuer:
 		info = r.ClientCertificateAuthorityInfo
 	case *adminapi.PlatformIssuer:
 		info = r.ClientCertificateAuthorityInfo

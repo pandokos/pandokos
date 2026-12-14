@@ -2,12 +2,9 @@ package admin
 
 import (
 	"context"
-	"maps"
+	"slices"
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
-	"github.com/pandokos/pandokos/internal/kernel/audit"
-	"github.com/pandokos/pandokos/internal/kernel/authn"
-	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
@@ -46,7 +43,31 @@ func (s *server) ListTenantPlatformIssuers(ctx context.Context, in adminapi.List
 	return out, nil
 }
 
-// ListTokenIssuers: List the trusted token issuers of a tenant
+// tenantIssuerOut is the metadata of an issuer of the tenant's organization, as the function of the
+// database gives it to the session of a tenant.
+func tenantIssuerOut(r queries.ListTenantOrganizationIssuersRow) adminapi.TokenIssuer {
+	return adminapi.TokenIssuer{
+		ID: r.ID, Name: r.Name, Description: r.Description, Issuer: r.Issuer, Audience: r.Audience, SubjectClaim: r.SubjectClaim,
+		Enabled: r.Enabled, RequireCertificateBinding: r.RequireCertificateBinding,
+	}
+}
+
+// tenantIssuerBefore says whether a comes before b in the order of the list.
+func tenantIssuerBefore(sortBy string, a, b queries.ListTenantOrganizationIssuersRow) bool {
+	switch sortBy {
+	case "name":
+		return a.Name < b.Name || (a.Name == b.Name && a.ID < b.ID)
+	case "-name":
+		return a.Name > b.Name || (a.Name == b.Name && a.ID > b.ID)
+	case "-created_at":
+		return a.ID > b.ID
+	}
+	return a.ID < b.ID
+}
+
+// ListTokenIssuers: List the token issuers of the organization of a tenant. The tenant reads them and registers none:
+// the organization does. The function of the database returns the metadata of the issuers of the tenant's own
+// organization, so the order, the filters and the pages are made here.
 func (s *server) ListTokenIssuers(ctx context.Context, in adminapi.ListTokenIssuersInput) (*adminapi.TokenIssuerList, error) {
 	sortBy := string(in.Sort)
 	if sortBy == "" {
@@ -56,206 +77,80 @@ func (s *server) ListTokenIssuers(ctx context.Context, in adminapi.ListTokenIssu
 	if err != nil {
 		return nil, err
 	}
-	limit, ask := LimitOf(in.Limit)
-	var rows []queries.ListTrustedIssuersRow
+	limit, _ := LimitOf(in.Limit)
+	var rows []queries.ListTenantOrganizationIssuersRow
 	err = s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, _ store.Tx, q *queries.Queries, _ tenant.ID) error {
 		var err error
-		rows, err = q.ListTrustedIssuers(ctx, queries.ListTrustedIssuersParams{
-			Name: in.Name, Enabled: string(in.Enabled), After: after, Sort: sortBy, AfterID: AfterID(after, id), AfterName: name, PageSize: ask,
-		})
+		rows, err = q.ListTenantOrganizationIssuers(ctx)
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
+	cursor := queries.ListTenantOrganizationIssuersRow{ID: id, Name: name}
+	kept := rows[:0]
+	for _, r := range rows {
+		if (in.Name != "" && r.Name != in.Name) || (in.Enabled != "" && r.Enabled != (in.Enabled == "true")) {
+			continue
+		}
+		if after && !tenantIssuerBefore(sortBy, cursor, r) {
+			continue
+		}
+		kept = append(kept, r)
+	}
+	slices.SortFunc(kept, func(a, b queries.ListTenantOrganizationIssuersRow) int {
+		switch {
+		case tenantIssuerBefore(sortBy, a, b):
+			return -1
+		case tenantIssuerBefore(sortBy, b, a):
+			return 1
+		}
+		return 0
+	})
 	out := &adminapi.TokenIssuerList{Items: []adminapi.TokenIssuer{}}
-	for i, r := range rows {
+	for i, r := range kept {
 		if i == limit {
-			out.NextCursor = EncodeCursor(sortBy, rows[limit-1].Name, rows[limit-1].ID)
+			out.NextCursor = EncodeCursor(sortBy, kept[limit-1].Name, kept[limit-1].ID)
 			break
 		}
-		out.Items = append(out.Items, tiRow(r).out())
+		out.Items = append(out.Items, tenantIssuerOut(r))
 	}
 	return out, nil
 }
 
-// CreateTokenIssuer: Register a trusted token issuer
-func (s *server) CreateTokenIssuer(ctx context.Context, in adminapi.CreateTokenIssuerInput) (*adminapi.TokenIssuer, error) {
-	v := tokenCreateValues(in.Body)
-	if err := v.checked(); err != nil {
-		return nil, err
-	}
-	var out adminapi.TokenIssuer
-	err := s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, tx store.Tx, q *queries.Queries, tid tenant.ID) error {
-		row, err := q.CreateTrustedIssuer(ctx, queries.CreateTrustedIssuerParams{
-			TenantID: tid.String(), Name: v.Name, Description: v.Description, Issuer: v.Issuer, Audience: v.Audience, JwksUri: v.JwksURI,
-			Algorithms: v.Algorithms, SubjectClaim: v.SubjectClaim, RequiredClaims: claimsText(v.RequiredClaims), Enabled: v.Enabled,
-			RequireCertificateBinding: v.RequireBinding, ClientCertificateAuthorities: v.Authorities,
-		})
-		if err != nil {
-			return err
-		}
-		out = tiRow(row).out()
-		return audit.RecordTenant(ctx, tx, tid, TenantEvent(ctx, "token_issuer.create", "token_issuer", row.ID, v.createDetail()))
-	})
-	if err != nil {
-		return nil, mapIssuerError(err)
-	}
-	return &out, nil
-}
-
-// GetTokenIssuer: Read a trusted token issuer
+// GetTokenIssuer: Read a token issuer of the organization of a tenant, by ID or by name.
 func (s *server) GetTokenIssuer(ctx context.Context, in adminapi.GetTokenIssuerInput) (*adminapi.TokenIssuer, error) {
 	var out adminapi.TokenIssuer
 	err := s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, _ store.Tx, q *queries.Queries, _ tenant.ID) error {
-		row, err := q.GetTrustedIssuer(ctx, in.Issuer)
+		row, err := tenantIssuerOf(ctx, q, in.Issuer)
 		if err != nil {
 			return err
 		}
-		out = tiRow(row).out()
+		out = tenantIssuerOut(row)
 		return nil
 	})
-	if IsNoRowsErr(err) {
-		return nil, ErrNotFound
-	}
 	if err != nil {
 		return nil, err
 	}
 	return &out, nil
 }
 
-// UpdateTokenIssuer: Change, disable or enable a trusted token issuer
-func (s *server) UpdateTokenIssuer(ctx context.Context, in adminapi.UpdateTokenIssuerInput) (*adminapi.TokenIssuer, error) {
-	patch := patchOfToken(in.Body)
-	if err := patch.validate(); err != nil {
-		return nil, err
-	}
-	var out adminapi.TokenIssuer
-	err := s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, tx store.Tx, q *queries.Queries, tid tenant.ID) error {
-		if _, err := q.LockTrustedIssuer(ctx, in.Issuer); err != nil {
-			return err
-		}
-		cur, err := q.GetTrustedIssuer(ctx, in.Issuer)
-		if err != nil {
-			return err
-		}
-		if err := bindingRule(patch.resultingBinding(tiRow(cur).values())); err != nil {
-			return err
-		}
-		change, detail := patch.diff(tiRow(cur).values())
-		if detail == nil {
-			out = tiRow(cur).out()
-			return nil
-		}
-		if changesTrust(change, tiRow(cur).values()) {
-			if err := s.guardMappedAccounts(ctx, q, tid, cur.ID); err != nil {
-				return err
-			}
-		}
-		row, err := q.UpdateTrustedIssuer(ctx, queries.UpdateTrustedIssuerParams{
-			ID: cur.ID, Name: change.Name, Description: change.Description, Issuer: change.Issuer, Audience: change.Audience, JwksUri: change.JwksURI,
-			Algorithms: derefStrings(change.Algorithms), SubjectClaim: change.SubjectClaim, RequiredClaims: claimsPtr(change.RequiredClaims), Enabled: change.Enabled,
-			RequireCertificateBinding: change.RequireBinding, ClientCertificateAuthorities: change.Authorities,
-		})
-		if err != nil {
-			return err
-		}
-		out = tiRow(row).out()
-		return audit.RecordTenant(ctx, tx, tid, TenantEvent(ctx, "token_issuer.update", "token_issuer", cur.ID, detail))
-	})
-	if IsNoRowsErr(err) {
-		return nil, ErrNotFound
-	}
+// tenantIssuerOf finds the issuer of the tenant's organization that a path or a body names, by ID or by name; an
+// issuer of another organization is not there to find.
+func tenantIssuerOf(ctx context.Context, q *queries.Queries, ref string) (queries.ListTenantOrganizationIssuersRow, error) {
+	rows, err := q.ListTenantOrganizationIssuers(ctx)
 	if err != nil {
-		return nil, mapIssuerError(err)
+		return queries.ListTenantOrganizationIssuersRow{}, err
 	}
-	return &out, nil
-}
-
-// changesTrust reports whether a change of a trusted issuer decides which tokens it accepts: the
-// issuer, the audience, the key set, the algorithms, the subject claim and the required claims, or
-// enabling it, and the certificate binding: turning the requirement off, or adding an authority that the
-// stored bundle does not hold. Whoever controls these controls the tokens that act as the mapped service
-// accounts, so the change is a grant (sprint 4.3, section 5.4). Name, description, disabling, requiring the
-// binding and removing authorities only tighten, and are not. cur is the stored row; c is the diff.
-func changesTrust(c issuerPatch, cur issuerValues) bool {
-	return c.Issuer != nil || c.Audience != nil || c.JwksURI != nil || c.Algorithms != nil ||
-		c.SubjectClaim != nil || c.RequiredClaims != nil || (c.Enabled != nil && *c.Enabled) ||
-		(c.RequireBinding != nil && !*c.RequireBinding) ||
-		(c.Authorities != nil && addsAuthority(cur.Authorities, *c.Authorities))
-}
-
-// addsAuthority reports whether the new bundle holds a certificate that the old one does not, by DER.
-func addsAuthority(oldBundle, newBundle string) bool {
-	have := map[string]bool{}
-	old, _ := authn.LoadAuthorities(oldBundle)
-	for _, c := range old {
-		have[string(c.Raw)] = true
-	}
-	added, _ := authn.LoadAuthorities(newBundle)
-	for _, c := range added {
-		if !have[string(c.Raw)] {
-			return true
-		}
-	}
-	return false
-}
-
-// guardMappedAccounts applies the guard to the service accounts that subjects of the trusted issuer
-// act as: the caller must hold the union of what they can do. The issuer's lock is held, so no
-// mapping is added meanwhile.
-func (s *server) guardMappedAccounts(ctx context.Context, q *queries.Queries, tid tenant.ID, issuerID string) error {
-	rows, err := q.ListMappedServiceAccountGrants(ctx, issuerID)
-	if err != nil {
-		return err
-	}
-	sets := make([][]string, 0, len(rows))
 	for _, r := range rows {
-		sets = append(sets, targetPrincipal(authz.KindServiceAccount, tid, r.Roles, r.Granted, nil).Effective())
+		if r.ID == ref {
+			return r, nil
+		}
 	}
-	return s.guardGrant(ctx, PrincipalOf(ctx), sets...)
-}
-
-func derefStrings(p *[]string) []string {
-	if p == nil {
-		return nil
+	for _, r := range rows {
+		if r.Name == ref {
+			return r, nil
+		}
 	}
-	return *p
-}
-
-// DeleteTokenIssuer: Delete a trusted token issuer with its subject mappings
-func (s *server) DeleteTokenIssuer(ctx context.Context, in adminapi.DeleteTokenIssuerInput) (*adminapi.TokenIssuer, error) {
-	var out adminapi.TokenIssuer
-	err := s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, tx store.Tx, q *queries.Queries, tid tenant.ID) error {
-		if err := s.subjectRemoving(ctx, tx); err != nil {
-			return err
-		}
-		// The lock keeps a mapping from being added between the count and the deletion.
-		if _, err := q.LockTrustedIssuer(ctx, in.Issuer); err != nil {
-			return err
-		}
-		n, err := q.CountSubjectMappingsOfIssuer(ctx, in.Issuer)
-		if err != nil {
-			return err
-		}
-		hooked, err := s.subjectRemoved(ctx, tx, SubjectRemoval{Cause: CauseTokenIssuerDeleted, CauseID: in.Issuer, TenantID: tid})
-		if err != nil {
-			return err
-		}
-		row, err := q.DeleteTrustedIssuer(ctx, in.Issuer)
-		if err != nil {
-			return err
-		}
-		out = tiRow(row).out()
-		detail := map[string]any{"name": row.Name, "mappings_deleted": n}
-		maps.Copy(detail, hooked)
-		return audit.RecordTenant(ctx, tx, tid, TenantEvent(ctx, "token_issuer.delete", "token_issuer", row.ID, detail))
-	})
-	if IsNoRowsErr(err) {
-		return nil, ErrNotFound
-	}
-	if err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return queries.ListTenantOrganizationIssuersRow{}, ErrNotFound
 }

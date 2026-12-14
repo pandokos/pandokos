@@ -4,6 +4,8 @@ package admin
 
 import (
 	"context"
+	"errors"
+	"regexp"
 	"slices"
 	"strconv"
 	"time"
@@ -11,6 +13,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/audit"
 	"github.com/pandokos/pandokos/internal/kernel/authz"
+	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
@@ -19,7 +22,11 @@ import (
 const (
 	minSupportSeconds = 60
 	maxReasonRunes    = 500
+	// supportActionHeader names the support action an organization's principal acts under in a tenant.
+	supportActionHeader = "X-Pandokos-Support-Action"
 )
+
+var reActionID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
 // supportOut is the API form of a support action as of now. An action whose time has passed without
 // anybody closing it reads as expired, and as closed by the expiry, at the time it ran out.
@@ -28,6 +35,12 @@ func supportOut(r queries.PandokosSupportAction, now time.Time) adminapi.Support
 		ID: r.ID, TenantID: r.TenantID, Reason: r.Reason, Permissions: NonNil(r.Permissions),
 		Actor:    adminapi.SupportActionActor{Type: adminapi.SupportActionActorType(r.ActorType), ID: r.ActorID, Name: r.ActorName},
 		OpenedAt: r.OpenedAt.UTC(), ExpiresAt: r.ExpiresAt.UTC(), CloseReason: r.CloseReason,
+	}
+	if r.OrganizationID != nil {
+		out.OrganizationID = *r.OrganizationID
+		if r.ActorType == "service_account" {
+			out.Actor.Type = adminapi.SupportActionActorTypeOrganization
+		}
 	}
 	switch {
 	case r.ClosedAt != nil:
@@ -212,25 +225,9 @@ func (s *server) OpenSupportAction(ctx context.Context, in adminapi.OpenSupportA
 		return nil, err
 	}
 	b := in.Body
-	if err := checkReasonText(b.Reason); err != nil {
+	perms, seconds, err := s.supportOpening(b)
+	if err != nil {
 		return nil, err
-	}
-	allowed := authz.SupportPermissions()
-	for _, name := range b.Permissions {
-		if !slices.Contains(allowed, name) {
-			return nil, Invalid("permissions", "names a permission that a support action cannot carry: "+name)
-		}
-	}
-	perms := sortedCopy(b.Permissions)
-	seconds := int(s.support.maxDuration / time.Second)
-	if b.DurationSeconds != 0 {
-		if b.DurationSeconds < minSupportSeconds {
-			return nil, Invalid("duration_seconds", "must be at least "+strconv.Itoa(minSupportSeconds))
-		}
-		if b.DurationSeconds > seconds {
-			return nil, Invalid("duration_seconds", "must be at most "+strconv.Itoa(seconds))
-		}
-		seconds = b.DurationSeconds
 	}
 	p := PrincipalOf(ctx)
 	st := stateOf(ctx)
@@ -274,6 +271,31 @@ func (s *server) OpenSupportAction(ctx context.Context, in adminapi.OpenSupportA
 	}
 	s.stats.supportOpened.Add(1)
 	return &out, nil
+}
+
+// supportOpening checks the body of an opening, for the platform and for an organization alike: the reason, the
+// permissions (sorted) that a support action can carry, and the lifetime in seconds.
+func (s *server) supportOpening(b adminapi.SupportActionOpen) (perms []string, seconds int, err error) {
+	if err := checkReasonText(b.Reason); err != nil {
+		return nil, 0, err
+	}
+	allowed := authz.SupportPermissions()
+	for _, name := range b.Permissions {
+		if !slices.Contains(allowed, name) {
+			return nil, 0, Invalid("permissions", "names a permission that a support action cannot carry: "+name)
+		}
+	}
+	seconds = int(s.support.maxDuration / time.Second)
+	if b.DurationSeconds != 0 {
+		if b.DurationSeconds < minSupportSeconds {
+			return nil, 0, Invalid("duration_seconds", "must be at least "+strconv.Itoa(minSupportSeconds))
+		}
+		if b.DurationSeconds > seconds {
+			return nil, 0, Invalid("duration_seconds", "must be at most "+strconv.Itoa(seconds))
+		}
+		seconds = b.DurationSeconds
+	}
+	return sortedCopy(b.Permissions), seconds, nil
 }
 
 // mapSupportConstraint maps the unique violation of an opening that met another opening of the same
@@ -414,6 +436,50 @@ func (s *server) supportPrincipal(ctx context.Context, p authz.Principal, tid te
 		return p, false, err
 	}
 	sp := p
+	sp.TenantID, sp.TenantName, sp.TenantState = tid, row.TenantName, tenant.State(row.TenantState)
+	sp.Roles, sp.Granted, sp.SupportActionID = nil, row.Permissions, row.ID
+	return sp, true, nil
+}
+
+// organizationSupportPrincipal is the principal that an organization's principal becomes in a tenant of the
+// organization when the request names, in the header, an open action of that principal there (section 5.8): the same
+// shape as supportPrincipal, with no organization rights (it acts in the tenant, not in the organization; the
+// organization is kept in SupportOrganizationID, for the work transaction), no role, the action and the action's
+// permissions. It returns false, and the caller keeps the answer that it had, unless
+// support.enabled, the organization is active, the principal still holds organization_support:open, and the
+// database, in the organization's session with the tenant bound, finds the action open, in force, the
+// organization's and the principal's own; any other tenant or action reads as no action.
+func (s *server) organizationSupportPrincipal(ctx context.Context, p authz.Principal, tid tenant.ID, actionID string) (authz.Principal, bool, error) {
+	if !s.support.enabled || p.OrganizationID.IsZero() || p.OrganizationState != organization.StateActive || actionID == "" ||
+		!slices.Contains(p.Effective(), authz.OrganizationSupportOpen) {
+		return p, false, nil
+	}
+	if !reActionID.MatchString(actionID) {
+		return p, false, nil
+	}
+	actor := audit.ActorOf(p)
+	var row queries.GetOpenOrganizationSupportActionRow
+	err := s.db.WithOrganization(ctx, p.OrganizationID, func(ctx context.Context, tx store.Tx) error {
+		if err := store.BindOrganizationTenant(ctx, tx, tid); err != nil {
+			return err
+		}
+		var err error
+		row, err = queries.New(tx).GetOpenOrganizationSupportAction(ctx, queries.GetOpenOrganizationSupportActionParams{
+			ID: actionID, TenantID: tid.String(), OrganizationID: p.OrganizationID.String(), ActorType: string(actor.Type), ActorID: actor.ID,
+		})
+		return err
+	})
+	if IsNoRowsErr(err) || errors.Is(err, store.ErrNotInOrganization) {
+		return p, false, nil
+	}
+	if err != nil {
+		return p, false, err
+	}
+	sp := p
+	// The organization stays on the principal in its own field, which no decision reads as a right of the
+	// organization: the work runs in the organization's transaction (store.WithSupportAction, set by decide).
+	sp.SupportOrganizationID = p.OrganizationID
+	sp.OrganizationID, sp.OrganizationName, sp.OrganizationState = organization.ID{}, "", ""
 	sp.TenantID, sp.TenantName, sp.TenantState = tid, row.TenantName, tenant.State(row.TenantState)
 	sp.Roles, sp.Granted, sp.SupportActionID = nil, row.Permissions, row.ID
 	return sp, true, nil

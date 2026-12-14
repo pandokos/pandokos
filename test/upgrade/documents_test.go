@@ -11,8 +11,9 @@ import (
 // TestPreviousDocumentsApply is T-1135: the platform and tenant documents that the previous release's
 // export writes are valid for the new apply and plan nothing on the upgraded installation (a
 // document written by the previous minor is accepted by the new one: the document is v1 and grows by
-// addition). What the installation holds that the old document does not know is reported as not in the
-// document, never changed.
+// addition), except the platform document that lists tenants under a platform issuer, which sprint 13.2 refuses
+// (a documented difference). What the installation holds that the old document does not know is reported as not in
+// the document, never changed.
 func TestPreviousDocumentsApply(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
@@ -44,7 +45,14 @@ func TestPreviousDocumentsApply(t *testing.T) {
 			}
 		}
 	}
-	check("the platform document of the previous release", w.admin, "--platform", "--file", platformDoc)
+	// The one difference of sprint 13.2: a platform issuer no longer lists tenants, so the platform document of the
+	// previous release that holds one is refused, with the pointer to the organization document (T-1521).
+	for _, mode := range [][]string{{"--dry-run"}, nil} {
+		code, out, errs := p.CLI(t, w.admin, append([]string{"apply", "--platform", "--file", platformDoc}, mode...)...)
+		if code == 0 || !strings.Contains(out+errs, "lists tenants") || !strings.Contains(out+errs, "organization") {
+			t.Errorf("the platform document of the previous release with a platform issuer that lists tenants (%v): exit %d, want a refusal that names the organization document\n%s%s", mode, code, out, errs)
+		}
+	}
 	for name, tn := range w.tenants {
 		check("the document of tenant "+name+" of the previous release", tn.Admin, "--tenant", tn.ID, "--file", tenantDocs[name])
 	}

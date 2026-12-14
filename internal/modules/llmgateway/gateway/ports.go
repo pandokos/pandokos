@@ -184,9 +184,9 @@ type Credentials interface {
 	Open(ctx context.Context, p authz.Principal, requestID, provider string) (Credential, error)
 }
 
-// AuthFailure is a refused credential that names a key or a registration of a tenant. IssuerID,
-// IssuerScope ("tenant", "platform") and Subject are set for a token only; Subject only when its
-// signature was verified.
+// AuthFailure is a refused credential that names a key of a tenant or a registration of an issuer. IssuerID,
+// IssuerScope ("organization", "platform") and Subject are set for a token only; Subject only when its signature was
+// verified; TenantID is empty when the identity of the token is no tenant's.
 type AuthFailure struct {
 	RequestID, Reason, KeyID, TenantID, IssuerID, IssuerScope, Subject string
 }

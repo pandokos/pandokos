@@ -10,6 +10,59 @@ import (
 	"time"
 )
 
+const closeOpenOrganizationSupportActions = `-- name: CloseOpenOrganizationSupportActions :many
+UPDATE pandokos.support_action
+   SET closed_at = now(),
+       closed_by = CASE WHEN expires_at <= now() THEN 'expiry' ELSE 'organization' END,
+       closed_by_id = CASE WHEN expires_at <= now() THEN '' ELSE $1::text END
+ WHERE tenant_id = $2::uuid
+   AND organization_id = $3::uuid
+   AND actor_type = $4::text
+   AND actor_id = $5::text
+   AND closed_at IS NULL
+RETURNING id, closed_by
+`
+
+type CloseOpenOrganizationSupportActionsParams struct {
+	ClosedByID     string
+	TenantID       string
+	OrganizationID string
+	ActorType      string
+	ActorID        string
+}
+
+type CloseOpenOrganizationSupportActionsRow struct {
+	ID       string
+	ClosedBy string
+}
+
+// Organization session with the tenant bound. Run before the opening: one open action per actor and tenant.
+func (q *Queries) CloseOpenOrganizationSupportActions(ctx context.Context, arg CloseOpenOrganizationSupportActionsParams) ([]CloseOpenOrganizationSupportActionsRow, error) {
+	rows, err := q.db.Query(ctx, closeOpenOrganizationSupportActions,
+		arg.ClosedByID,
+		arg.TenantID,
+		arg.OrganizationID,
+		arg.ActorType,
+		arg.ActorID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CloseOpenOrganizationSupportActionsRow{}
+	for rows.Next() {
+		var i CloseOpenOrganizationSupportActionsRow
+		if err := rows.Scan(&i.ID, &i.ClosedBy); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const closeOpenSupportActions = `-- name: CloseOpenSupportActions :many
 UPDATE pandokos.support_action
    SET closed_at = now(),
@@ -18,6 +71,7 @@ UPDATE pandokos.support_action
  WHERE tenant_id = $2::uuid
    AND actor_type = $3::text
    AND actor_id = $4::text
+   AND organization_id IS NULL
    AND closed_at IS NULL
 RETURNING id, closed_by
 `
@@ -88,6 +142,55 @@ func (q *Queries) CloseSupportAction(ctx context.Context, arg CloseSupportAction
 	return result.RowsAffected(), nil
 }
 
+const getOpenOrganizationSupportAction = `-- name: GetOpenOrganizationSupportAction :one
+SELECT a.id::text AS id, a.permissions, t.name AS tenant_name, t.state AS tenant_state
+  FROM pandokos.support_action a
+  JOIN pandokos.tenant t ON t.id = a.tenant_id
+ WHERE a.id = $1::uuid
+   AND a.tenant_id = $2::uuid
+   AND a.organization_id = $3::uuid
+   AND a.actor_type = $4::text
+   AND a.actor_id = $5::text
+   AND a.closed_at IS NULL
+   AND a.expires_at > now()
+   FOR SHARE OF a
+`
+
+type GetOpenOrganizationSupportActionParams struct {
+	ID             string
+	TenantID       string
+	OrganizationID string
+	ActorType      string
+	ActorID        string
+}
+
+type GetOpenOrganizationSupportActionRow struct {
+	ID          string
+	Permissions []string
+	TenantName  string
+	TenantState string
+}
+
+// Organization session with the tenant bound. The look-up of the hook: the action that the request names, when it
+// is the organization's, the actor's, open and in force.
+func (q *Queries) GetOpenOrganizationSupportAction(ctx context.Context, arg GetOpenOrganizationSupportActionParams) (GetOpenOrganizationSupportActionRow, error) {
+	row := q.db.QueryRow(ctx, getOpenOrganizationSupportAction,
+		arg.ID,
+		arg.TenantID,
+		arg.OrganizationID,
+		arg.ActorType,
+		arg.ActorID,
+	)
+	var i GetOpenOrganizationSupportActionRow
+	err := row.Scan(
+		&i.ID,
+		&i.Permissions,
+		&i.TenantName,
+		&i.TenantState,
+	)
+	return i, err
+}
+
 const getOpenSupportAction = `-- name: GetOpenSupportAction :one
 SELECT a.id::text AS id, a.permissions, a.expires_at, t.name AS tenant_name, t.state AS tenant_state
   FROM pandokos.support_action a
@@ -95,6 +198,7 @@ SELECT a.id::text AS id, a.permissions, a.expires_at, t.name AS tenant_name, t.s
  WHERE a.tenant_id = $1::uuid
    AND a.actor_type = $2::text
    AND a.actor_id = $3::text
+   AND a.organization_id IS NULL
    AND a.closed_at IS NULL
    AND a.expires_at > now()
 `
@@ -113,7 +217,8 @@ type GetOpenSupportActionRow struct {
 	TenantState string
 }
 
-// Platform. The look-up of the hook: the open action of an actor in a tenant.
+// Platform. The look-up of the hook: the open action of an actor in a tenant; the actions of organizations are not the
+// platform's.
 func (q *Queries) GetOpenSupportAction(ctx context.Context, arg GetOpenSupportActionParams) (GetOpenSupportActionRow, error) {
 	row := q.db.QueryRow(ctx, getOpenSupportAction, arg.TenantID, arg.ActorType, arg.ActorID)
 	var i GetOpenSupportActionRow
@@ -129,7 +234,7 @@ func (q *Queries) GetOpenSupportAction(ctx context.Context, arg GetOpenSupportAc
 
 const getSupportAction = `-- name: GetSupportAction :one
 SELECT id, tenant_id, actor_type, actor_id, actor_name, key_id, reason, permissions, request_id,
-       opened_at, expires_at, closed_at, closed_by, closed_by_id, close_reason
+       opened_at, expires_at, closed_at, closed_by, closed_by_id, close_reason, organization_id
   FROM pandokos.support_action
  WHERE id = $1::uuid AND tenant_id = $2::uuid
 `
@@ -159,6 +264,7 @@ func (q *Queries) GetSupportAction(ctx context.Context, arg GetSupportActionPara
 		&i.ClosedBy,
 		&i.ClosedByID,
 		&i.CloseReason,
+		&i.OrganizationID,
 	)
 	return i, err
 }
@@ -169,6 +275,7 @@ SELECT a.id::text AS id, a.tenant_id, a.permissions, a.expires_at, t.name AS ten
   JOIN pandokos.tenant t ON t.id = a.tenant_id
  WHERE a.actor_type = $1::text
    AND a.actor_id = $2::text
+   AND a.organization_id IS NULL
    AND a.closed_at IS NULL
    AND a.expires_at > now()
  ORDER BY t.name, a.id
@@ -218,37 +325,41 @@ func (q *Queries) ListOpenSupportActionsOfActor(ctx context.Context, arg ListOpe
 
 const listSupportActions = `-- name: ListSupportActions :many
 SELECT id, tenant_id, actor_type, actor_id, actor_name, key_id, reason, permissions, request_id,
-       opened_at, expires_at, closed_at, closed_by, closed_by_id, close_reason
+       opened_at, expires_at, closed_at, closed_by, closed_by_id, close_reason, organization_id
   FROM pandokos.support_action
  WHERE tenant_id = $1::uuid
-   AND ($2::text = ''
-        OR ($2::text = 'open' AND closed_at IS NULL AND expires_at > now())
-        OR ($2::text = 'closed' AND NOT (closed_at IS NULL AND expires_at > now())))
-   AND (NOT $3::boolean OR CASE $4::text
-            WHEN 'opened_at'  THEN (opened_at, id) > ($5::timestamptz, $6::uuid)
-            WHEN '-opened_at' THEN (opened_at, id) < ($5::timestamptz, $6::uuid)
+   AND ($2::text = '' OR organization_id = $2::text::uuid)
+   AND ($3::text = ''
+        OR ($3::text = 'open' AND closed_at IS NULL AND expires_at > now())
+        OR ($3::text = 'closed' AND NOT (closed_at IS NULL AND expires_at > now())))
+   AND (NOT $4::boolean OR CASE $5::text
+            WHEN 'opened_at'  THEN (opened_at, id) > ($6::timestamptz, $7::uuid)
+            WHEN '-opened_at' THEN (opened_at, id) < ($6::timestamptz, $7::uuid)
             ELSE false END)
- ORDER BY CASE WHEN $4::text = 'opened_at'  THEN opened_at END ASC,
-          CASE WHEN $4::text = '-opened_at' THEN opened_at END DESC,
-          CASE WHEN $4::text = 'opened_at'  THEN id END ASC,
-          CASE WHEN $4::text = '-opened_at' THEN id END DESC
- LIMIT $7::integer
+ ORDER BY CASE WHEN $5::text = 'opened_at'  THEN opened_at END ASC,
+          CASE WHEN $5::text = '-opened_at' THEN opened_at END DESC,
+          CASE WHEN $5::text = 'opened_at'  THEN id END ASC,
+          CASE WHEN $5::text = '-opened_at' THEN id END DESC
+ LIMIT $8::integer
 `
 
 type ListSupportActionsParams struct {
-	TenantID      string
-	State         string
-	After         bool
-	Sort          string
-	AfterOpenedAt time.Time
-	AfterID       string
-	PageSize      int32
+	TenantID       string
+	OrganizationID string
+	State          string
+	After          bool
+	Sort           string
+	AfterOpenedAt  time.Time
+	AfterID        string
+	PageSize       int32
 }
 
-// Platform or tenant. state: open, closed or empty for both.
+// Platform, tenant or organization. state: open, closed or empty for both; organization_id: empty for the actions of
+// any opener, or the organization that opened them.
 func (q *Queries) ListSupportActions(ctx context.Context, arg ListSupportActionsParams) ([]PandokosSupportAction, error) {
 	rows, err := q.db.Query(ctx, listSupportActions,
 		arg.TenantID,
+		arg.OrganizationID,
 		arg.State,
 		arg.After,
 		arg.Sort,
@@ -279,6 +390,7 @@ func (q *Queries) ListSupportActions(ctx context.Context, arg ListSupportActions
 			&i.ClosedBy,
 			&i.ClosedByID,
 			&i.CloseReason,
+			&i.OrganizationID,
 		); err != nil {
 			return nil, err
 		}
@@ -292,7 +404,7 @@ func (q *Queries) ListSupportActions(ctx context.Context, arg ListSupportActions
 
 const lockSupportAction = `-- name: LockSupportAction :one
 SELECT id, tenant_id, actor_type, actor_id, actor_name, key_id, reason, permissions, request_id,
-       opened_at, expires_at, closed_at, closed_by, closed_by_id, close_reason
+       opened_at, expires_at, closed_at, closed_by, closed_by_id, close_reason, organization_id
   FROM pandokos.support_action
  WHERE id = $1::uuid AND tenant_id = $2::uuid
    FOR UPDATE
@@ -323,6 +435,7 @@ func (q *Queries) LockSupportAction(ctx context.Context, arg LockSupportActionPa
 		&i.ClosedBy,
 		&i.ClosedByID,
 		&i.CloseReason,
+		&i.OrganizationID,
 	)
 	return i, err
 }
@@ -334,7 +447,7 @@ VALUES ($1::uuid, $2::text, $3::text, $4::text,
         $5::text, $6::text, $7::text[], $8::text,
         now() + make_interval(secs => $9::integer))
 RETURNING id, tenant_id, actor_type, actor_id, actor_name, key_id, reason, permissions, request_id,
-          opened_at, expires_at, closed_at, closed_by, closed_by_id, close_reason
+          opened_at, expires_at, closed_at, closed_by, closed_by_id, close_reason, organization_id
 `
 
 type OpenSupportActionParams struct {
@@ -382,6 +495,7 @@ func (q *Queries) OpenSupportAction(ctx context.Context, arg OpenSupportActionPa
 		&i.ClosedBy,
 		&i.ClosedByID,
 		&i.CloseReason,
+		&i.OrganizationID,
 	)
 	return i, err
 }

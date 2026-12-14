@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/account"
+	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/secret"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/store/queries"
@@ -147,6 +148,14 @@ func (s *Store) Lookup(ctx context.Context, presented string) (Session, account.
 		if u.TenantID, err = tenant.ParseID(row.ManagingTenantID); err != nil {
 			return Session{}, account.User{}, err
 		}
+	}
+	if row.OrganizationID != "" {
+		// A user of an organization: its roles are the organization's, and the platform manages none of it.
+		if u.OrganizationID, err = organization.ParseID(row.OrganizationID); err != nil {
+			return Session{}, account.User{}, err
+		}
+		u.OrganizationName, u.OrganizationState, u.OrganizationRoles = row.OrganizationName, organization.State(row.OrganizationState), row.OrganizationRoles
+		u.PlatformRoles = nil
 	}
 	return fromRow(row.SID, row.SUserID, row.Method, row.CreatedAt, row.LastUsedAt, row.ExpiresAt), u, nil
 }

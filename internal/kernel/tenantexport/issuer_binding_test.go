@@ -104,7 +104,7 @@ func TestIssuerBindingMembers(t *testing.T) {
 			return p
 		}
 		for name, members := range map[string][]string{
-			"TokenIssuer":          {"require_certificate_binding", "client_certificate_authorities", "client_certificate_authority_info"},
+			"TokenIssuer":          {"require_certificate_binding"}, // the tenant sees the metadata of its organization's issuer (sprint 13.2)
 			"TenantPlatformIssuer": {"require_certificate_binding"},
 			"UsageRecord":          {"certificate_bound"},
 		} {
@@ -114,6 +114,9 @@ func TestIssuerBindingMembers(t *testing.T) {
 					t.Errorf("%s has no member %s", name, m)
 				}
 			}
+		}
+		if p := props("TokenIssuer"); p["client_certificate_authorities"] != nil {
+			t.Error("the tenant's view of an issuer of its organization has the authorities in the schema")
 		}
 		if p := props("TenantPlatformIssuer"); p["client_certificate_authorities"] != nil {
 			t.Error("the tenant's view of a platform registration has the authorities in the schema")

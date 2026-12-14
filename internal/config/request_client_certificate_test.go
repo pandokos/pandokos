@@ -12,7 +12,7 @@ const (
 )
 
 // TestRequestClientCertificateKey is T-1338: the key defaults to false, needs the listener's certificate and key,
-// is refused on the administration listener, has installation scope and is in the settings fingerprint, and the
+// is a key of the administration listener too, which also needs tokens.admin_listener (T-1498), has installation scope and is in the settings fingerprint, and the
 // two keys of the certificate credential of sprint 8.3 are unknown keys again.
 func TestRequestClientCertificateKey(t *testing.T) {
 	cert, key := validPair(t)
@@ -65,16 +65,37 @@ func TestRequestClientCertificateKey(t *testing.T) {
 			t.Fatalf("a value that is no boolean: %v", err)
 		}
 	})
-	t.Run("refused on the administration listener", func(t *testing.T) {
+	t.Run("on the administration listener: needs its certificate, key and tokens.admin_listener", func(t *testing.T) {
+		// T-1498: sprint 13.2 makes the key a key of the administration listener too.
 		ac, ak, _ := tlsKeys("admin")
-		_, _, err := load(append(tlsEnv, ac+"="+cert, ak+"="+key, "PANDOKOS_LISTENERS_ADMIN_TLS_REQUEST_CLIENT_CERTIFICATE=true")...)
-		if !hasProblem(err, keyAdminRequestCert) {
-			t.Fatalf("want a problem under %s, got %v", keyAdminRequestCert, err)
+		adminTLS := []string{ac + "=" + cert, ak + "=" + key}
+		tokens := []string{"PANDOKOS_TOKENS_ENABLED=true", "PANDOKOS_TOKENS_ADMIN_LISTENER=true"}
+		const envAdmin = "PANDOKOS_LISTENERS_ADMIN_TLS_REQUEST_CLIENT_CERTIFICATE"
+		c, _, err := load(append(append(append([]string{}, adminTLS...), tokens...), envAdmin+"=true")...)
+		if err != nil {
+			t.Fatalf("with the certificate, the key and tokens.admin_listener: %v", err)
+		}
+		if !c.Listeners.Admin.TLS.RequestClientCertificate || c.Listeners.Inference.TLS.RequestClientCertificate {
+			t.Error("the key of the administration listener is not set alone")
+		}
+		for name, env := range map[string][]string{
+			"without the certificate":       append(append([]string{}, tokens...), envAdmin+"=true"),
+			"without the key":               append(append([]string{ac + "=" + cert}, tokens...), envAdmin+"=true"),
+			"without tokens.admin_listener": append(append([]string{}, adminTLS...), "PANDOKOS_TOKENS_ENABLED=true", envAdmin+"=true"),
+			"with tokens off":               append(append([]string{}, adminTLS...), envAdmin+"=true"),
+			"not a boolean":                 append(append(append([]string{}, adminTLS...), tokens...), envAdmin+"=maybe"),
+		} {
+			if _, _, err := load(env...); !hasProblem(err, keyAdminRequestCert) && !hasProblem(err, "listeners.admin.tls.key_file") {
+				t.Errorf("%s: want a problem under %s, got %v", name, keyAdminRequestCert, err)
+			}
 		}
 		src := validSource(t)
 		src.File = writeFile(t, "listeners:\n  admin:\n    tls:\n      request_client_certificate: true\n")
 		if _, _, err := Load(src); !hasProblem(err, keyAdminRequestCert) {
-			t.Fatalf("in a file: want a problem under %s, got %v", keyAdminRequestCert, err)
+			t.Fatalf("in a file, with nothing else: want a problem under %s, got %v", keyAdminRequestCert, err)
+		}
+		if got := scopeOf(keyAdminRequestCert); got != ScopeInstallation {
+			t.Errorf("scope of the key of the administration listener = %v, want installation", got)
 		}
 	})
 

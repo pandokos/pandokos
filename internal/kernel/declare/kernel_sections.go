@@ -16,10 +16,15 @@ import (
 // of v0.4, in steps of ten. A step of a module takes the number where it belongs.
 const (
 	// Platform document (the tenants of v0.4 were at 60, now in the organization document).
-	orderOrganizations   = 65
-	orderPlatformIssuers = 70
+	orderOrganizations           = 65
+	orderPlatformServiceAccounts = 66
+	orderPlatformIssuers         = 70
+	orderPlatformSubjectMappings = 75
 	// Organization document.
-	orderOrganizationTenants = 10
+	orderOrganizationTenants         = 10
+	orderOrganizationServiceAccounts = 20
+	orderOrganizationIssuers         = 30
+	orderOrganizationMappings        = 40
 	// Tenant document.
 	orderRoles           = 30
 	orderServiceAccounts = 40
@@ -29,10 +34,15 @@ const (
 
 	// Plan of a platform document: providers, endpoints, models, grants, price overrides and ceilings are the
 	// gateway's (10 to 60).
-	stepOrganizations   = 70
-	stepPlatformIssuers = 80
+	stepOrganizations           = 70
+	stepPlatformServiceAccounts = 75
+	stepPlatformIssuers         = 80
+	stepPlatformMappings        = 85
 	// Plan of an organization document.
-	stepOrganizationTenants = 10
+	stepOrganizationTenants         = 10
+	stepOrganizationServiceAccounts = 20
+	stepOrganizationIssuers         = 30
+	stepOrganizationMappings        = 40
 	// Plan of a tenant document: the first half of the settings is 10, the model restriction 40, the limits 70,
 	// the price lists 80, the second half of the settings 90 (the gateway's).
 	stepRoles           = 20
@@ -52,6 +62,16 @@ func KernelSections() []Section {
 			Validate: validateOrganizations, Read: readOrganizations, Export: exportOrganizations, Steps: []Step{{Order: stepOrganizations, Plan: planOrganizations}}},
 		{Key: "platform_issuers", Kind: KindPlatform, Order: orderPlatformIssuers, AnyKind: true, New: func() any { return new([]PlatformIssuer) },
 			Validate: validatePlatformIssuers, Read: readPlatformIssuers, Export: exportPlatformIssuers, Steps: []Step{{Order: stepPlatformIssuers, Plan: planPlatformIssuers}}},
+		{Key: "service_accounts", Kind: KindOrganization, Order: orderOrganizationServiceAccounts, New: func() any { return new([]ServiceAccount) },
+			Validate: validateOrganizationAccounts, Read: readOrganizationAccounts, Export: exportOrganizationAccounts, Steps: []Step{{Order: stepOrganizationServiceAccounts, Plan: planOrganizationAccounts}}},
+		{Key: "token_issuers", Kind: KindOrganization, Order: orderOrganizationIssuers, New: func() any { return new([]TokenIssuer) },
+			Validate: validateOrganizationIssuers, Read: readOrganizationIssuers, Export: exportOrganizationIssuers, Steps: []Step{{Order: stepOrganizationIssuers, Plan: planOrganizationIssuers}}},
+		{Key: "subject_mappings", Kind: KindOrganization, Order: orderOrganizationMappings, New: func() any { return new([]SubjectMapping) },
+			Validate: validateOrganizationMappings, Read: readOrganizationMappings, Export: exportOrganizationMappings, Steps: []Step{{Order: stepOrganizationMappings, Plan: planOrganizationMappings}}},
+		{Key: "service_accounts", Kind: KindPlatform, Order: orderPlatformServiceAccounts, New: func() any { return new([]ServiceAccount) },
+			Validate: validatePlatformAccounts, Read: readPlatformAccounts, Export: exportPlatformAccounts, Steps: []Step{{Order: stepPlatformServiceAccounts, Plan: planPlatformAccounts}}},
+		{Key: "subject_mappings", Kind: KindPlatform, Order: orderPlatformSubjectMappings, New: func() any { return new([]SubjectMapping) },
+			Validate: validatePlatformMappings, Read: readPlatformMappings, Export: exportPlatformMappings, Steps: []Step{{Order: stepPlatformMappings, Plan: planPlatformMappings}}},
 		{Key: "roles", Kind: KindTenant, Order: orderRoles, AnyKind: true, New: func() any { return new([]Role) },
 			Validate: validateRoles, Read: readRoles, Export: exportRoles, Steps: []Step{{Order: stepRoles, Plan: planRoles}}},
 		{Key: "service_accounts", Kind: KindTenant, Order: orderServiceAccounts, AnyKind: true, New: func() any { return new([]ServiceAccount) },
@@ -104,17 +124,6 @@ func exportTenants(st *State) (any, []string) {
 	}
 	slices.SortFunc(out, func(a, b OrganizationTenant) int { return cmp.Compare(a.Name, b.Name) })
 	return out, nil
-}
-
-// tenantsByName are the tenants of the platform that are not deleted, by name.
-func tenantsByName(st *State) map[string]adminapi.Tenant {
-	tenantByName := map[string]adminapi.Tenant{}
-	for _, t := range st.Tenants() {
-		if t.State != adminapi.TenantStateDeleted {
-			tenantByName[t.Name] = t
-		}
-	}
-	return tenantByName
 }
 
 // planTenants plans the external reference of the existing tenants of the organization: apply never creates a
@@ -261,13 +270,8 @@ func validatePlatformIssuers(_ *Document, v any) error {
 		if err := checkBinding("platform issuer", i.Name, i.RequireCertificateBinding, i.ClientCertificateAuthorities); err != nil {
 			return err
 		}
-		for _, t := range i.Tenants {
-			if t.Tenant == "" {
-				return Invalidf("a tenant of platform issuer %s has no name", i.Name)
-			}
-			if err := once("tenant of platform issuer "+i.Name, t.Tenant); err != nil {
-				return err
-			}
+		if len(i.Tenants) > 0 {
+			return Invalidf("platform issuer %s lists tenants: a platform issuer no longer lists tenants; declare the issuer in a document of kind organization", i.Name)
 		}
 	}
 	return nil
@@ -284,57 +288,30 @@ func readPlatformIssuers(ctx context.Context, c *adminapi.Client, st *State) err
 	if err != nil {
 		return err
 	}
-	listed := map[string][]adminapi.PlatformIssuerTenant{}
-	for _, i := range issuers {
-		id := i.ID
-		ts, err := Drain(func(cur string) ([]adminapi.PlatformIssuerTenant, string, error) {
-			l, err := c.ListPlatformIssuerTenants(ctx, adminapi.ListPlatformIssuerTenantsInput{Issuer: id, Cursor: cur})
-			if err != nil {
-				return nil, "", err
-			}
-			return l.Items, l.NextCursor, nil
-		})
-		if err != nil {
-			return err
-		}
-		listed[id] = ts
-	}
 	st.Put(keyPlatformIssuers, issuers)
-	st.Put(keyPlatformIssuerTenants, listed)
 	return nil
 }
 
 func exportPlatformIssuers(st *State) (any, []string) {
 	var out []PlatformIssuer
-	listed := StateGet[map[string][]adminapi.PlatformIssuerTenant](st, keyPlatformIssuerTenants)
 	for _, i := range StateGet[[]adminapi.PlatformIssuer](st, keyPlatformIssuers) {
 		pi := PlatformIssuer{Name: i.Name, Description: i.Description, Issuer: i.Issuer, Audience: i.Audience, JWKSURI: Ptr(i.JwksUri), Algorithms: NonEmptyStrings(Sorted(i.Algorithms)),
 			SubjectClaim: i.SubjectClaim, TenantClaim: i.TenantClaim, RequiredClaims: Ptr(nonNilClaims(i.RequiredClaims)), Enabled: Ptr(i.Enabled),
 			RequireCertificateBinding: bindingFlag(i.RequireCertificateBinding, i.ClientCertificateAuthorities), ClientCertificateAuthorities: bindingBundle(i.RequireCertificateBinding, i.ClientCertificateAuthorities)}
-		for _, t := range listed[i.ID] {
-			it := IssuerTenant{Tenant: t.TenantName}
-			if t.ClaimValue != t.TenantID {
-				it.ClaimValue = t.ClaimValue
-			}
-			pi.Tenants = append(pi.Tenants, it)
-		}
-		slices.SortFunc(pi.Tenants, func(a, b IssuerTenant) int { return cmp.Compare(a.Tenant, b.Tenant) })
 		out = append(out, pi)
 	}
 	slices.SortFunc(out, func(a, b PlatformIssuer) int { return cmp.Compare(a.Name, b.Name) })
 	return out, nil
 }
 
-// planPlatformIssuers plans the platform-level issuers and the tenants they list. Nothing is deleted:
-// an issuer or a listed tenant that the document leaves out is reported.
+// planPlatformIssuers plans the platform-level issuers. Nothing is deleted: an issuer that the document leaves
+// out is reported.
 func planPlatformIssuers(p *Planner, st *State, v any) error {
-	tenantByName := tenantsByName(st)
 	have := map[string]adminapi.PlatformIssuer{}
 	for _, i := range StateGet[[]adminapi.PlatformIssuer](st, keyPlatformIssuers) {
 		have[i.Name] = i
 		p.Ref("platformIssuer")[i.Name] = i.ID
 	}
-	listedBy := StateGet[map[string][]adminapi.PlatformIssuerTenant](st, keyPlatformIssuerTenants)
 	docIssuers := slices.Clone(v.([]PlatformIssuer))
 	slices.SortFunc(docIssuers, func(a, b PlatformIssuer) int { return cmp.Compare(a.Name, b.Name) })
 	inDoc := map[string]bool{}
@@ -343,8 +320,8 @@ func planPlatformIssuers(p *Planner, st *State, v any) error {
 		res := "platform_issuer " + d.Name
 		cur, ok := have[d.Name]
 		name := d.Name
-		var listed map[string]adminapi.PlatformIssuerTenant
 		if !ok {
+			p.Ref("platformIssuer")[name] = "" // the plan creates it: a mapping may name it
 			p.Create(res, func(ctx context.Context, c *adminapi.Client) error {
 				made, err := c.CreatePlatformIssuer(ctx, adminapi.CreatePlatformIssuerInput{Body: adminapi.PlatformIssuerCreate{Name: d.Name, Description: d.Description, Issuer: d.Issuer,
 					Audience: d.Audience, JwksUri: deref(d.JWKSURI), Algorithms: d.Algorithms, SubjectClaim: d.SubjectClaim, TenantClaim: d.TenantClaim, RequiredClaims: deref(d.RequiredClaims), Enabled: deref(d.Enabled),
@@ -355,98 +332,26 @@ func planPlatformIssuers(p *Planner, st *State, v any) error {
 				p.Ref("platformIssuer")[name] = made.ID
 				return nil
 			})
-		} else {
-			var body adminapi.PlatformIssuerUpdate
-			var changed []string
-			if d.Description != "" && d.Description != cur.Description {
-				body.Description = adminapi.Some(d.Description)
-				changed = append(changed, "description")
-			}
-			if d.Issuer != cur.Issuer {
-				body.Issuer = adminapi.Some(d.Issuer)
-				changed = append(changed, "issuer")
-			}
-			if d.Audience != cur.Audience {
-				body.Audience = adminapi.Some(d.Audience)
-				changed = append(changed, "audience")
-			}
-			if d.JWKSURI != nil && *d.JWKSURI != cur.JwksUri {
-				body.JwksUri = adminapi.Some(*d.JWKSURI)
-				changed = append(changed, "jwks_uri")
-			}
-			if len(d.Algorithms) > 0 && !SameSet(d.Algorithms, cur.Algorithms) {
-				body.Algorithms = adminapi.Some(d.Algorithms)
-				changed = append(changed, "algorithms")
-			}
-			if d.SubjectClaim != "" && d.SubjectClaim != cur.SubjectClaim {
-				body.SubjectClaim = adminapi.Some(d.SubjectClaim)
-				changed = append(changed, "subject_claim")
-			}
-			if d.TenantClaim != "" && d.TenantClaim != cur.TenantClaim {
-				body.TenantClaim = adminapi.Some(d.TenantClaim)
-				changed = append(changed, "tenant_claim")
-			}
-			if d.RequiredClaims != nil && !sameClaims(*d.RequiredClaims, cur.RequiredClaims) {
-				body.RequiredClaims = adminapi.Some(nonNilClaims(*d.RequiredClaims))
-				changed = append(changed, "required_claims")
-			}
-			if d.Enabled != nil && *d.Enabled != cur.Enabled {
-				body.Enabled = adminapi.Some(*d.Enabled)
-				changed = append(changed, "enabled")
-			}
-			if d.RequireCertificateBinding != nil && *d.RequireCertificateBinding != cur.RequireCertificateBinding {
-				body.RequireCertificateBinding = adminapi.Some(*d.RequireCertificateBinding)
-				changed = append(changed, "require_certificate_binding")
-			}
-			if d.ClientCertificateAuthorities != nil && canonicalBundle(*d.ClientCertificateAuthorities) != cur.ClientCertificateAuthorities {
-				body.ClientCertificateAuthorities = adminapi.Some(canonicalBundle(*d.ClientCertificateAuthorities))
-				changed = append(changed, "client_certificate_authorities")
-			}
-			if len(changed) > 0 {
-				id := cur.ID
-				p.Update(res, Join(changed), func(ctx context.Context, c *adminapi.Client) error {
-					_, err := c.UpdatePlatformIssuer(ctx, adminapi.UpdatePlatformIssuerInput{Issuer: id, Body: body})
-					return err
-				})
-			}
-			listed = map[string]adminapi.PlatformIssuerTenant{}
-			for _, t := range listedBy[cur.ID] {
-				listed[t.TenantName] = t
-			}
+			continue
 		}
-
-		// The tenants it lists: by the tenant's name, the claim value defaulting to the tenant's ID.
-		tenants := slices.Clone(d.Tenants)
-		slices.SortFunc(tenants, func(a, b IssuerTenant) int { return cmp.Compare(a.Tenant, b.Tenant) })
-		seen := map[string]bool{}
-		for _, t := range tenants {
-			seen[t.Tenant] = true
-			tres := "platform_issuer_tenant " + d.Name + " " + t.Tenant
-			tenant, exists := tenantByName[t.Tenant]
-			if !exists {
-				p.Conflict(tres, "the tenant does not exist")
-				continue
-			}
-			want := cmp.Or(t.ClaimValue, tenant.ID)
-			put := func(ctx context.Context, c *adminapi.Client) error {
-				id := p.Ref("platformIssuer")[name]
-				if id == "" {
-					return errors.New("the issuer has no ID")
-				}
-				_, err := c.PutPlatformIssuerTenant(ctx, adminapi.PutPlatformIssuerTenantInput{Issuer: id, Tenant: tenant.ID, Body: adminapi.PlatformIssuerTenantPut{ClaimValue: t.ClaimValue}})
+		patch, changed := diffIssuer(TokenIssuer{Description: d.Description, Issuer: d.Issuer, Audience: d.Audience, JWKSURI: d.JWKSURI, Algorithms: d.Algorithms,
+			SubjectClaim: d.SubjectClaim, RequiredClaims: d.RequiredClaims, Enabled: d.Enabled, RequireCertificateBinding: d.RequireCertificateBinding,
+			ClientCertificateAuthorities: d.ClientCertificateAuthorities}, issuerHeld{Description: cur.Description, Issuer: cur.Issuer, Audience: cur.Audience, JwksURI: cur.JwksUri,
+			Algorithms: cur.Algorithms, SubjectClaim: cur.SubjectClaim, RequiredClaims: cur.RequiredClaims, Enabled: cur.Enabled, RequireCertificateBinding: cur.RequireCertificateBinding,
+			ClientCertificateAuthorities: cur.ClientCertificateAuthorities})
+		if d.TenantClaim != "" && d.TenantClaim != cur.TenantClaim {
+			patch.TenantClaim = adminapi.Some(d.TenantClaim)
+			changed = append(changed, "tenant_claim")
+		}
+		if len(changed) > 0 {
+			id := cur.ID
+			p.Update(res, Join(sortIssuerChanges(changed)), func(ctx context.Context, c *adminapi.Client) error {
+				_, err := c.UpdatePlatformIssuer(ctx, adminapi.UpdatePlatformIssuerInput{Issuer: id, Body: adminapi.PlatformIssuerUpdate{
+					Description: patch.Description, Issuer: patch.Issuer, Audience: patch.Audience, JwksUri: patch.JwksUri, Algorithms: patch.Algorithms, SubjectClaim: patch.SubjectClaim,
+					TenantClaim: patch.TenantClaim, RequiredClaims: patch.RequiredClaims, Enabled: patch.Enabled, RequireCertificateBinding: patch.RequireCertificateBinding,
+					ClientCertificateAuthorities: patch.ClientCertificateAuthorities}})
 				return err
-			}
-			switch cur, listedAlready := listed[t.Tenant]; {
-			case !listedAlready:
-				p.Create(tres, put)
-			case cur.ClaimValue != want:
-				p.Update(tres, "claim_value", put)
-			}
-		}
-		for _, n := range SortedKeys(listed) {
-			if !seen[n] {
-				p.NotInDocument("platform_issuer_tenant " + d.Name + " " + n)
-			}
+			})
 		}
 	}
 	for _, n := range SortedKeys(have) {
@@ -682,6 +587,9 @@ func validateTokenIssuers(_ *Document, v any) error {
 			return err
 		}
 	}
+	if len(v.([]TokenIssuer)) > 0 {
+		return Invalidf("the section token_issuers belongs to a document of kind organization: an organization registers its token issuers, a tenant names them in its subject mappings")
+	}
 	return nil
 }
 
@@ -701,100 +609,15 @@ func readTokenIssuers(ctx context.Context, c *adminapi.Client, st *State) error 
 	return nil
 }
 
-func exportTokenIssuers(st *State) (any, []string) {
-	var out []TokenIssuer
-	for _, i := range StateGet[[]adminapi.TokenIssuer](st, keyTokenIssuers) {
-		out = append(out, TokenIssuer{Name: i.Name, Description: i.Description, Issuer: i.Issuer, Audience: i.Audience, JWKSURI: Ptr(i.JwksUri),
-			Algorithms: NonEmptyStrings(Sorted(i.Algorithms)), SubjectClaim: i.SubjectClaim, RequiredClaims: Ptr(nonNilClaims(i.RequiredClaims)), Enabled: Ptr(i.Enabled),
-			RequireCertificateBinding: bindingFlag(i.RequireCertificateBinding, i.ClientCertificateAuthorities), ClientCertificateAuthorities: bindingBundle(i.RequireCertificateBinding, i.ClientCertificateAuthorities)})
-	}
-	slices.SortFunc(out, func(a, b TokenIssuer) int { return cmp.Compare(a.Name, b.Name) })
-	return out, nil
-}
+// exportTokenIssuers writes nothing: the token issuers a tenant sees are those of its organization, which its
+// document names in the subject mappings and the organization's document declares.
+func exportTokenIssuers(*State) (any, []string) { return nil, nil }
 
-// planTokenIssuers plans the token issuers of a tenant: created, updated member by member, never deleted.
-func planTokenIssuers(p *Planner, st *State, v any) error {
-	id := p.Target.Tenant
-	have := map[string]adminapi.TokenIssuer{}
+// planTokenIssuers records the IDs of the issuers of the organization that the tenant sees, for the subject mappings
+// that name them. Validate refuses a token issuer in a tenant document, so there is nothing to compare.
+func planTokenIssuers(p *Planner, st *State, _ any) error {
 	for _, i := range StateGet[[]adminapi.TokenIssuer](st, keyTokenIssuers) {
-		have[i.Name] = i
 		p.Ref("tokenIssuer")[i.Name] = i.ID
-	}
-	docIssuers := slices.Clone(v.([]TokenIssuer))
-	slices.SortFunc(docIssuers, func(a, b TokenIssuer) int { return cmp.Compare(a.Name, b.Name) })
-	inDoc := map[string]bool{}
-	for _, d := range docIssuers {
-		inDoc[d.Name] = true
-		res := "token_issuer " + d.Name
-		cur, ok := have[d.Name]
-		name := d.Name
-		if !ok {
-			p.Create(res, func(ctx context.Context, c *adminapi.Client) error {
-				made, err := c.CreateTokenIssuer(ctx, adminapi.CreateTokenIssuerInput{Tenant: id, Body: adminapi.TokenIssuerCreate{Name: d.Name, Description: d.Description, Issuer: d.Issuer,
-					Audience: d.Audience, JwksUri: deref(d.JWKSURI), Algorithms: d.Algorithms, SubjectClaim: d.SubjectClaim, RequiredClaims: deref(d.RequiredClaims), Enabled: deref(d.Enabled),
-					RequireCertificateBinding: deref(d.RequireCertificateBinding), ClientCertificateAuthorities: canonicalDeref(d.ClientCertificateAuthorities)}})
-				if err != nil {
-					return err
-				}
-				p.Ref("tokenIssuer")[name] = made.ID
-				return nil
-			})
-			continue
-		}
-		var body adminapi.TokenIssuerUpdate
-		var changed []string
-		if d.Description != "" && d.Description != cur.Description {
-			body.Description = adminapi.Some(d.Description)
-			changed = append(changed, "description")
-		}
-		if d.Issuer != cur.Issuer {
-			body.Issuer = adminapi.Some(d.Issuer)
-			changed = append(changed, "issuer")
-		}
-		if d.Audience != cur.Audience {
-			body.Audience = adminapi.Some(d.Audience)
-			changed = append(changed, "audience")
-		}
-		if d.JWKSURI != nil && *d.JWKSURI != cur.JwksUri {
-			body.JwksUri = adminapi.Some(*d.JWKSURI)
-			changed = append(changed, "jwks_uri")
-		}
-		if len(d.Algorithms) > 0 && !SameSet(d.Algorithms, cur.Algorithms) {
-			body.Algorithms = adminapi.Some(d.Algorithms)
-			changed = append(changed, "algorithms")
-		}
-		if d.SubjectClaim != "" && d.SubjectClaim != cur.SubjectClaim {
-			body.SubjectClaim = adminapi.Some(d.SubjectClaim)
-			changed = append(changed, "subject_claim")
-		}
-		if d.RequiredClaims != nil && !sameClaims(*d.RequiredClaims, cur.RequiredClaims) {
-			body.RequiredClaims = adminapi.Some(nonNilClaims(*d.RequiredClaims))
-			changed = append(changed, "required_claims")
-		}
-		if d.Enabled != nil && *d.Enabled != cur.Enabled {
-			body.Enabled = adminapi.Some(*d.Enabled)
-			changed = append(changed, "enabled")
-		}
-		if d.RequireCertificateBinding != nil && *d.RequireCertificateBinding != cur.RequireCertificateBinding {
-			body.RequireCertificateBinding = adminapi.Some(*d.RequireCertificateBinding)
-			changed = append(changed, "require_certificate_binding")
-		}
-		if d.ClientCertificateAuthorities != nil && canonicalBundle(*d.ClientCertificateAuthorities) != cur.ClientCertificateAuthorities {
-			body.ClientCertificateAuthorities = adminapi.Some(canonicalBundle(*d.ClientCertificateAuthorities))
-			changed = append(changed, "client_certificate_authorities")
-		}
-		if len(changed) > 0 {
-			iid := cur.ID
-			p.Update(res, Join(changed), func(ctx context.Context, c *adminapi.Client) error {
-				_, err := c.UpdateTokenIssuer(ctx, adminapi.UpdateTokenIssuerInput{Tenant: id, Issuer: iid, Body: body})
-				return err
-			})
-		}
-	}
-	for _, n := range SortedKeys(have) {
-		if !inDoc[n] {
-			p.NotInDocument("token_issuer " + n)
-		}
 	}
 	return nil
 }
@@ -805,16 +628,26 @@ func validateSubjectMappings(_ *Document, v any) error {
 	once := Once()
 	for _, m := range v.([]SubjectMapping) {
 		switch {
-		case m.Issuer.Scope != IssuerScopeTenant && m.Issuer.Scope != IssuerScopePlatform:
+		case m.Issuer.Scope == "" && m.Issuer.Name == "",
+			m.Issuer.Scope != "" && m.Issuer.Scope != IssuerScopeTenant && m.Issuer.Scope != IssuerScopePlatform:
 			return Invalidf("the scope of the issuer of a subject mapping is tenant or platform")
 		case m.Issuer.Name == "" || m.Subject == "" || m.ServiceAccount == "":
 			return Invalidf("a subject mapping needs the scope and name of its issuer, a subject and a service account")
 		}
-		if err := once("subject mapping", m.Issuer.Scope+"/"+m.Issuer.Name+"/"+m.Subject); err != nil {
+		if err := once("subject mapping", scopeOf(m.Issuer)+"/"+m.Issuer.Name+"/"+m.Subject); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// scopeOf is the scope of the issuer of a mapping of a tenant document: an issuer written as a name is one the
+// organization registers (what v0.4 called the tenant's own).
+func scopeOf(i MappingIssuer) string {
+	if i.Scope == "" {
+		return IssuerScopeTenant
+	}
+	return i.Scope
 }
 
 func readSubjectMappings(ctx context.Context, c *adminapi.Client, st *State) error {
@@ -864,14 +697,12 @@ func exportSubjectMappings(st *State) (any, []string) {
 
 // planSubjectMappings plans the subject mappings of a tenant. A mapping has no update: a different
 // service account or description is a conflict, and so is an issuer or a service account that does
-// not exist. The IDs of the mappings that exist are recorded for the limits that name them.
+// not exist. The issuer is one that the organization of the tenant registers (a mapping onto a platform issuer of
+// v0.4 exists until the upgrade converts it and is never created). The IDs of the mappings that exist are recorded for
+// the limits that name them.
 func planSubjectMappings(p *Planner, st *State, v any) error {
 	id := p.Target.Tenant
 	sas, err := Get[[]ServiceAccount](p.Doc, "service_accounts")
-	if err != nil {
-		return err
-	}
-	docIssuers, err := Get[[]TokenIssuer](p.Doc, "token_issuers")
 	if err != nil {
 		return err
 	}
@@ -891,45 +722,36 @@ func planSubjectMappings(p *Planner, st *State, v any) error {
 		have[text] = held{m, sa, key}
 		p.Ref("mapping")[text] = m.ID
 	}
-	issuerID := func(scope, name string) (string, bool) {
-		switch scope {
-		case IssuerScopeTenant:
-			id, ok := p.Ref("tokenIssuer")[name]
-			if !ok {
-				// A token issuer the plan creates has no ID yet; it is known by its name in the document.
-				for _, d := range docIssuers {
-					if d.Name == name {
-						return "", true
-					}
-				}
+	platformIssuer := func(name string) bool {
+		for _, i := range StateGet[[]adminapi.TenantPlatformIssuer](st, keyTenantPlatformIssuers) {
+			if i.Name == name {
+				return true
 			}
-			return id, ok
-		default:
-			for _, i := range StateGet[[]adminapi.TenantPlatformIssuer](st, keyTenantPlatformIssuers) {
-				if i.Name == name {
-					return i.ID, true
-				}
-			}
-			return "", false
 		}
+		return false
 	}
 	docMappings := slices.Clone(v.([]SubjectMapping))
 	slices.SortFunc(docMappings, func(a, b SubjectMapping) int {
-		return cmp.Or(cmp.Compare(a.Issuer.Scope, b.Issuer.Scope), cmp.Compare(a.Issuer.Name, b.Issuer.Name), cmp.Compare(a.Subject, b.Subject))
+		return cmp.Or(cmp.Compare(scopeOf(a.Issuer), scopeOf(b.Issuer)), cmp.Compare(a.Issuer.Name, b.Issuer.Name), cmp.Compare(a.Subject, b.Subject))
 	})
 	inDoc := map[string]bool{}
 	for _, d := range docMappings {
-		key := MappingSubject{Scope: d.Issuer.Scope, Issuer: d.Issuer.Name, Subject: d.Subject}
+		scope := scopeOf(d.Issuer)
+		key := MappingSubject{Scope: scope, Issuer: d.Issuer.Name, Subject: d.Subject}
 		text := key.Text()
 		inDoc[text] = true
-		res := "subject_mapping " + d.Issuer.Scope + " " + d.Issuer.Name + " " + d.Subject
+		res := "subject_mapping " + scope + " " + d.Issuer.Name + " " + d.Subject
 		if cur, ok := have[text]; ok {
 			if d.ServiceAccount != cur.sa || (d.Description != "" && d.Description != cur.m.Description) {
 				p.Conflict(res, "a mapping cannot be changed: its service account and description are fixed when it is created")
 			}
 			continue
 		}
-		if _, known := issuerID(d.Issuer.Scope, d.Issuer.Name); !known {
+		switch {
+		case scope == IssuerScopePlatform && platformIssuer(d.Issuer.Name):
+			p.Conflict(res, "a platform issuer of v0.4 takes no new mapping: register the issuer in the organization")
+			continue
+		case scope == IssuerScopePlatform || p.Ref("tokenIssuer")[d.Issuer.Name] == "":
 			p.Conflict(res, "the issuer does not exist")
 			continue
 		}
@@ -939,10 +761,7 @@ func planSubjectMappings(p *Planner, st *State, v any) error {
 		}
 		p.Ref("mapping")[text] = "" // the plan creates it: a rule may name it
 		p.Create(res, func(ctx context.Context, c *adminapi.Client) error {
-			iid, _ := issuerID(d.Issuer.Scope, d.Issuer.Name)
-			if d.Issuer.Scope == IssuerScopeTenant {
-				iid = p.Ref("tokenIssuer")[d.Issuer.Name]
-			}
+			iid := p.Ref("tokenIssuer")[d.Issuer.Name]
 			if iid == "" {
 				return errors.New("the issuer has no ID")
 			}
@@ -951,7 +770,7 @@ func planSubjectMappings(p *Planner, st *State, v any) error {
 				return errors.New("the service account has no ID")
 			}
 			made, err := c.CreateSubjectMapping(ctx, adminapi.CreateSubjectMappingInput{Tenant: id, Body: adminapi.SubjectMappingCreate{
-				Issuer: adminapi.IssuerRef{Scope: adminapi.IssuerScope(d.Issuer.Scope), ID: iid}, Subject: d.Subject, ServiceAccountID: said, Description: d.Description}})
+				Issuer: iid, Subject: d.Subject, ServiceAccount: said, Description: d.Description}})
 			if err != nil {
 				return err
 			}

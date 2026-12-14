@@ -20,12 +20,12 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/jwks"
-	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/kernel/organization"
 )
 
 // KindToken is the kind of a credential that is a JWT of a registered issuer. It is accepted by
-// the authenticator of the gateway only (sprint 4.1, D-1); it has no key letter, because a token
-// is not a key and Parse never returns it.
+// the authenticator of the gateway and, with tokens.admin_listener, by the administration listener's; it has no key
+// letter, because a token is not a key and Parse never returns it.
 const KindToken Kind = 'j'
 
 // TokenOptions configure the validation of tokens. Keys is required when KindToken is accepted.
@@ -34,7 +34,16 @@ type TokenOptions struct {
 	MaxBytes    int           // tokens.max_token_bytes
 	ClockSkew   time.Duration // tokens.clock_skew
 	MaxLifetime time.Duration // tokens.max_lifetime
+	// Listener is the listener whose authenticator this is: ListenerInference (the default) or ListenerAdmin. The
+	// accounts of the platform and of organizations authenticate on the administration listener only.
+	Listener string
 }
+
+// The listeners a token is presented to.
+const (
+	ListenerInference = "inference"
+	ListenerAdmin     = "admin"
+)
 
 // KeySource gives the verification key of a token. ErrKeyNotFound of package jwks is a refusal; an
 // error that wraps authz.ErrUnavailable means the keys cannot be obtained now. *jwks.Cache is the
@@ -43,10 +52,13 @@ type KeySource interface {
 	Key(ctx context.Context, src jwks.Source, kid, alg string) (crypto.PublicKey, error)
 }
 
-// registration is what validation needs of a row of trusted_issuer or platform_issuer.
+// registration is what validation needs of an issuer of an organization or of the platform.
 type registration struct {
-	Scope, ID                 string    // Scope is "tenant" or "platform"
-	TenantID                  tenant.ID // zero for platform
+	Scope, ID      string          // Scope is "organization" or "platform"
+	OrganizationID organization.ID // zero for the platform
+	// Legacy is a platform issuer that lists tenants and has not been converted: its tokens take the path of v0.4,
+	// with the tenant claim.
+	Legacy                    bool
 	Issuer, Audience, JWKSURI string
 	Algorithms                []string
 	SubjectClaim, TenantClaim string
@@ -346,7 +358,7 @@ func verifyJWT(ctx context.Context, keys KeySource, now time.Time, presented, al
 // obtained are an error that wraps authz.ErrUnavailable.
 func (a *Authenticator) validate(ctx context.Context, presented, alg, kid string, r registration) (verified, error) {
 	fail := func(reason string) *Failure {
-		return &Failure{Reason: reason, IssuerID: r.ID, IssuerScope: r.Scope, TenantID: r.TenantID}
+		return &Failure{Reason: reason, IssuerID: r.ID, IssuerScope: r.Scope}
 	}
 	if !r.Enabled {
 		return verified{}, fail(ReasonIssuerDisabled)
@@ -382,8 +394,8 @@ func (a *Authenticator) validate(ctx context.Context, presented, alg, kid string
 	if bound {
 		v.Thumbprint = base64.RawURLEncoding.EncodeToString(thumbprint[:])
 	}
-	// 12: the tenant claim of a platform-level registration.
-	if r.Scope == "platform" {
+	// 12: the tenant claim of a legacy registration; no other registration reads it.
+	if r.Legacy {
 		if v.TenantClaimValue, ok = claimString(claims, r.TenantClaim); !ok || strings.ContainsFunc(v.TenantClaimValue, unicode.IsControl) {
 			f := fail(ReasonTenantClaimMissing)
 			f.Subject = subject

@@ -19,7 +19,7 @@ func (s *server) ListTenantCredentials(ctx context.Context, in adminapi.ListTena
 	if err != nil {
 		return nil, err
 	}
-	return s.listCredentials(ctx, tid, true, listQuery{in.Sort, in.Cursor, in.Limit, string(in.State), in.Provider})
+	return s.listCredentials(ctx, tid, platformSide, listQuery{in.Sort, in.Cursor, in.Limit, string(in.State), in.Provider})
 }
 
 // GetTenantCredential reads the metadata of a credential of any tenant.
@@ -28,7 +28,7 @@ func (s *server) GetTenantCredential(ctx context.Context, in adminapi.GetTenantC
 	if err != nil {
 		return nil, err
 	}
-	return s.getCredential(ctx, tid, true, in.Credential)
+	return s.getCredential(ctx, tid, platformSide, in.Credential)
 }
 
 // DisableTenantCredential disables a credential of a tenant, with a reason.
@@ -37,7 +37,7 @@ func (s *server) DisableTenantCredential(ctx context.Context, in adminapi.Disabl
 	if err != nil {
 		return nil, err
 	}
-	return s.changeState(ctx, tid, true, in.Credential, "disable", in.Body.Reason)
+	return s.changeState(ctx, tid, platformSide, in.Credential, "disable", in.Body.Reason)
 }
 
 // RevokeTenantCredential revokes a credential of a tenant, with a reason.
@@ -46,5 +46,5 @@ func (s *server) RevokeTenantCredential(ctx context.Context, in adminapi.RevokeT
 	if err != nil {
 		return nil, err
 	}
-	return s.changeState(ctx, tid, true, in.Credential, "revoke", in.Body.Reason)
+	return s.changeState(ctx, tid, platformSide, in.Credential, "revoke", in.Body.Reason)
 }

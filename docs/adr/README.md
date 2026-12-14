@@ -96,6 +96,7 @@ A record is *proposed* until the maintainer accepts it, by merging its pull requ
 | [0088](0088-kernel-modules-and-runtime-shell-the-import-rule-and-the-ownership-map.md) | Kernel, modules and runtime shell; the import rule and the ownership map | proposed |
 | [0089](0089-organizations-the-third-scope-of-isolation-and-authorization.md) | Organizations: the third scope of isolation and authorization | proposed |
 | [0090](0090-a-key-encryption-key-per-organization.md) | A key-encryption key per organization | proposed |
+| [0091](0091-identity-by-level-service-accounts-organization-issuers-and-one-identity-one-account.md) | Identity by level: service accounts, organization issuers and one identity, one account | proposed |
 
 ## Questions from SOW 0.1 and where they were decided
 
@@ -106,8 +107,8 @@ A record is *proposed* until the maintainer accepts it, by merging its pull requ
 | 3. Redis or another system for counters | 0012 |
 | 4. Vault architecture and key management | 0008, 0073, 0090 |
 | 5. Separation of control and data plane | 0003 |
-| 6, 7. Service-account authentication, mTLS, JWT, SPIFFE, DPoP | 0005, 0087 (0086 superseded) |
-| 8. Federated identity, tenants and roles | 0006, 0022, 0056, 0057, 0058, 0089 |
+| 6, 7. Service-account authentication, mTLS, JWT, SPIFFE, DPoP | 0005, 0087 (0086 superseded), 0091 |
+| 8. Federated identity, tenants and roles | 0006, 0022, 0056, 0057, 0058, 0089, 0091 |
 | 9. RBAC model and granularity | 0007, 0060, 0061 |
 | 10. What the platform admin can do with credentials | 0007, 0008 |
 | 11, 12. Provider APIs and degree of transparency | 0009 |

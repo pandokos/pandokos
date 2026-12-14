@@ -32,6 +32,9 @@ var (
 type Tenant struct {
 	Name, ID, Admin, SA, Key, KeyID, CredentialID, Credential string
 	UUID                                                      tenant.ID
+	// Organization and OrgKey are the organization of the tenant and the key file of its administrator (empty for an
+	// installation whose platform makes the tenant).
+	Organization, OrgKey string
 }
 
 // Tenants makes tenants of one installation, through the command line of its binary.
@@ -64,7 +67,8 @@ func (ts *Tenants) Add(name string) *Tenant {
 	} else {
 		orgKey := filepath.Join(tb.TempDir(), name+"-organization.key")
 		ts.CLI(ts.PlatformKey(), "organization", "create", "--max-tenants", "10", "--administrator-key-out", orgKey, ts.Prefix+"org-"+name)
-		t.ID = IDOf(tb, ts.CLI(orgKey, "tenant", "create", "--organization", ts.Prefix+"org-"+name, "--admin-key-out", t.Admin, t.Name))
+		t.Organization, t.OrgKey = ts.Prefix+"org-"+name, orgKey
+		t.ID = IDOf(tb, ts.CLI(orgKey, "tenant", "create", "--organization", t.Organization, "--admin-key-out", t.Admin, t.Name))
 	}
 	var err error
 	if t.UUID, err = tenant.ParseID(t.ID); err != nil {

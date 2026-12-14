@@ -26,7 +26,7 @@ import (
 // erasureGroups is the table of section 5.3 of the design of sprint 6.3: every table that holds a
 // tenant's data, by the step that removes it. TestTenantErasureSteps compares it with the catalogue.
 var erasureGroups = map[string][]string{
-	"access": {"limit_rule", "subject_mapping", "trusted_issuer", "issuer_directory", "platform_issuer_tenant", "virtual_key",
+	"access": {"limit_rule", "subject_mapping", "identity_mapping", "trusted_issuer", "issuer_directory", "platform_issuer_tenant", "virtual_key",
 		"virtual_key_directory", "role_assignment", "idempotency_key", "support_action", "membership_role", "membership",
 		"membership_directory", "user_session", "local_account", "user_identity", "app_user", "service_account", "tenant_role",
 		"outbox_dead_letter", "event_destination", "event_destination_directory"},
@@ -98,6 +98,9 @@ func TestTenantErasureSteps(t *testing.T) {
 		}
 		for _, tbl := range tables {
 			if tbl == "user_identity" { // a federated user is the platform's, not the tenant's
+				continue
+			}
+			if tbl == "identity_mapping" { // an organization's issuer is needed; PopulatedTenant is outside organizations
 				continue
 			}
 			if rowsOf(t, d, tbl, victim) == 0 {

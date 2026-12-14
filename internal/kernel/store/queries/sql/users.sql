@@ -74,13 +74,16 @@ SELECT u.id, u.sign_in, u.tenant_id, u.display_name, u.email, u.state, u.state_c
   FROM pandokos.app_user u
   LEFT JOIN pandokos.local_account a ON a.user_id = u.id
   LEFT JOIN pandokos.user_identity i ON i.user_id = u.id
- WHERE u.id = sqlc.arg(id)::uuid;
+ WHERE u.id = sqlc.arg(id)::uuid
+   AND NOT EXISTS (SELECT 1 FROM pandokos.organization_user ou WHERE ou.user_id = u.id);
 
 -- name: LockUser :one
+-- A user of an organization is never found here: the platform and the tenants manage no such user.
 SELECT u.id, u.sign_in, u.tenant_id, u.state
   FROM pandokos.app_user u
  WHERE u.id = sqlc.arg(id)::uuid
-   FOR UPDATE;
+   AND NOT EXISTS (SELECT 1 FROM pandokos.organization_user ou WHERE ou.user_id = u.id)
+   FOR UPDATE OF u;
 
 -- name: LockLocalAccount :one
 -- Locks the user and its local account, in this order, and returns the state and the hash as they
@@ -102,6 +105,7 @@ SELECT u.id, u.sign_in, u.tenant_id, u.display_name, u.email, u.state, u.state_c
   LEFT JOIN pandokos.local_account a ON a.user_id = u.id
   LEFT JOIN pandokos.user_identity i ON i.user_id = u.id
  WHERE u.tenant_id IS NULL
+   AND NOT EXISTS (SELECT 1 FROM pandokos.organization_user ou WHERE ou.user_id = u.id)
    AND (sqlc.arg(state)::text = '' OR u.state = sqlc.arg(state)::text)
    AND (sqlc.arg(username)::text = '' OR a.username = sqlc.arg(username)::text)
    AND (NOT sqlc.arg(after)::boolean OR CASE sqlc.arg(sort)::text

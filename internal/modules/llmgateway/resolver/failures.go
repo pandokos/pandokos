@@ -20,8 +20,9 @@ const (
 	recordTimeout  = 2 * time.Second
 )
 
-// FailureAuditor implements gateway.FailureRecorder: it writes authentication failures of the
-// inference listener to the audit log of the tenant of the key, at a bounded rate.
+// FailureAuditor implements gateway.FailureRecorder: it writes authentication failures of the inference listener to
+// the audit log of the tenant of the key or of the identity, and those of a token whose identity is no tenant's to the
+// log of the issuer's organization or of the platform, at a bounded rate.
 type FailureAuditor struct {
 	db  *store.DB
 	log *slog.Logger
@@ -77,12 +78,12 @@ func (a *FailureAuditor) release(key string) {
 	delete(a.seen, key)
 }
 
-// Record reports whether a record was written. It writes only a failure that names a tenant,
-// not repeated for the same key and reason in the last ten minutes, within the rate of the
-// bucket; the write does not depend on the context of the request.
+// Record reports whether a record was written. It writes only a failure that names a tenant or the registration of
+// a token, not repeated for the same key and reason in the last ten minutes, within the rate of the bucket; the write
+// does not depend on the context of the request.
 func (a *FailureAuditor) Record(ctx context.Context, f gateway.AuthFailure) bool {
 	tid, err := tenant.ParseID(f.TenantID)
-	if err != nil {
+	if err != nil && f.IssuerID == "" {
 		return false
 	}
 	key := f.KeyID + "\x00" + f.Reason
@@ -94,13 +95,22 @@ func (a *FailureAuditor) Record(ctx context.Context, f gateway.AuthFailure) bool
 	}
 	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), recordTimeout)
 	defer cancel()
-	err = a.db.WithTenant(wctx, tid, func(ctx context.Context, tx store.Tx) error {
-		if f.IssuerID != "" {
-			return audit.RecordTokenAuthFailure(ctx, tx, f.IssuerScope, f.IssuerID, f.Reason, f.Subject, f.RequestID)
-		}
-		return audit.RecordAuthFailure(ctx, tx, f.KeyID, f.Reason, f.RequestID)
-	})
-	if err != nil {
+	written := true
+	if tid.IsZero() {
+		err = a.db.Unscoped(wctx, func(ctx context.Context, tx store.Tx) error {
+			var err error
+			written, err = audit.RecordIssuerTokenFailure(ctx, tx, f.IssuerID, f.Reason, f.Subject, "inference", f.RequestID)
+			return err
+		})
+	} else {
+		err = a.db.WithTenant(wctx, tid, func(ctx context.Context, tx store.Tx) error {
+			if f.IssuerID != "" {
+				return audit.RecordTokenAuthFailure(ctx, tx, f.IssuerScope, f.IssuerID, f.Reason, f.Subject, f.RequestID)
+			}
+			return audit.RecordAuthFailure(ctx, tx, f.KeyID, f.Reason, f.RequestID)
+		})
+	}
+	if err != nil || !written {
 		a.log.DebugContext(ctx, "authentication failure not recorded", "request_id", f.RequestID)
 		a.release(key)
 		return false

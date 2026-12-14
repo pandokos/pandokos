@@ -255,6 +255,11 @@ func TestAuth(t *testing.T) {
 		if err != nil || ws["auth.oidc.group_mappings"] != "" {
 			t.Errorf("the provider with group mappings warned: %v %v", err, ws)
 		}
+		// T-1520: a tenant: target of a group rule is deprecated (it gives roles to federated users only).
+		_, ws, err = load(append(oidc, "PANDOKOS_AUTH_OIDC_GROUP_MAPPINGS=platform:platform-admin=admins,tenant:acme:tenant-admin=acme-admins")...)
+		if err != nil || !strings.Contains(ws["auth.oidc.group_mappings"], "tenant: targets are deprecated") {
+			t.Errorf("a tenant: target of a group rule did not warn: %v %v", err, ws)
+		}
 	})
 
 	t.Run("the client secret is a secret", func(t *testing.T) {

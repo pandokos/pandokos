@@ -29,7 +29,7 @@ func constraintOf(err error) string {
 // tenantOpenGlobals are the global tables that name a tenant in a row written in platform scope:
 // the guard on them is a row trigger (D-5).
 var tenantOpenGlobals = map[string]bool{
-	"app_user": true, "model_tenant_grant": true, "platform_issuer_tenant": true, "platform_limit_rule": true, "support_action": true,
+	"app_user": true, "identity_mapping": true, "model_tenant_grant": true, "platform_issuer_tenant": true, "platform_limit_rule": true, "support_action": true,
 }
 
 // insertableTables lists, from the catalogue, the tables (partitions excluded) on which the role has
@@ -310,6 +310,24 @@ var definerCalls = map[string]definerCall{
 	"organization_tenant_cancel_deletion":  {sql: `SELECT pandokos.organization_tenant_cancel_deletion($1::uuid), $2::uuid, $3, $4`},
 	"organization_tenants":                 {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.organization_tenants(NULL::uuid, NULL::uuid, 10) r`},
 	"upgrade_complete":                     {sql: `SELECT pandokos.upgrade_complete(21, 'test'), $1::uuid, $2::uuid, $3, $4`},
+	// Sprint 13.2: the functions of identity. In the session of a closed tenant each refuses or finds nothing.
+	"identity_lookup":                   {sql: `SELECT r.* FROM pandokos.identity_lookup('0192f0f0-5555-7000-8000-000000000006'::uuid, 'subject') r, $1::uuid, $2::uuid, $3, $4`},
+	"issuer_resolve":                    {sql: `SELECT r.* FROM pandokos.issuer_resolve('https://idp.example.test', ARRAY['pandokos']) r, $1::uuid, $2::uuid, $3, $4`},
+	"organization_issuer_mapping_count": {sql: `SELECT pandokos.organization_issuer_mapping_count('0192f0f0-5555-7000-8000-000000000006'::uuid), $1::uuid, $2::uuid, $3, $4`},
+	"organization_issuer_registration":  {sql: `SELECT r.* FROM pandokos.organization_issuer_registration('0192f0f0-5555-7000-8000-000000000006'::uuid) r, $1::uuid, $2::uuid, $3, $4`},
+	"record_organization_token_failure": {sql: `SELECT pandokos.record_organization_token_failure('0192f0f0-5555-7000-8000-000000000006'::uuid, 'bad_token', 'subject', 'main', '0123456789abcdef0123456789abcdef'), $1::uuid, $2::uuid, $3, $4`},
+	"identity_convert":                  {sql: `SELECT pandokos.identity_convert(), $1::uuid, $2::uuid, $3, $4`},
+	"identity_legacy":                   {sql: `SELECT r.* FROM pandokos.identity_legacy() r, $1::uuid, $2::uuid, $3, $4`},
+	"identity_split_pending":            {sql: `SELECT pandokos.identity_split_pending(), $1::uuid, $2::uuid, $3, $4`},
+	"organization_support_open":         {sql: `SELECT pandokos.organization_support_open($1::uuid, 'user', 'u', 'n', '', 'reason', ARRAY['support:read'], '0123456789abcdef0123456789abcdef', now() + interval '1 hour'), $1::uuid, $2::uuid, $3, $4`},
+	"organization_user_create":          {sql: `SELECT pandokos.organization_user_create('0192f0f0-5555-7000-8000-000000000005'::uuid, 'fixture', 'f@example.test', ARRAY['organization_admin']), $1::uuid, $2::uuid, $3, $4`},
+	"organization_user_update":          {sql: `SELECT pandokos.organization_user_update('0192f0f0-5555-7000-8000-000000000007'::uuid, 'fixture', 'f@example.test', 'active'), $1::uuid, $2::uuid, $3, $4`},
+	"organization_user_release":         {sql: `SELECT pandokos.organization_user_release('0192f0f0-5555-7000-8000-000000000007'::uuid, false, '\x00'::bytea), $1::uuid, $2::uuid, $3, $4`},
+	"organization_users":                {sql: `SELECT r.* FROM pandokos.organization_users('0192f0f0-5555-7000-8000-000000000007'::uuid, NULL::uuid, 10) r, $1::uuid, $2::uuid, $3, $4`},
+	"organization_user_tenants":         {sql: `SELECT pandokos.organization_user_tenants('0192f0f0-5555-7000-8000-000000000007'::uuid), $1::uuid, $2::uuid, $3, $4`},
+	"platform_issuer_convert":           {sql: `SELECT pandokos.platform_issuer_convert('0192f0f0-5555-7000-8000-000000000002'::uuid), $1::uuid, $2::uuid, $3, $4`},
+	"platform_keys_adopt":               {sql: `SELECT pandokos.platform_keys_adopt(), $1::uuid, $2::uuid, $3, $4`},
+	"tenant_organization_issuers":       {sql: `SELECT r.* FROM pandokos.tenant_organization_issuers() r, $1::uuid, $2::uuid, $3, $4`},
 }
 
 // TestTenantOpenDefinerFunctions is the part of T-977 about the definer functions: a runtime role

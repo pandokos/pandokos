@@ -396,9 +396,15 @@ func TestOrganizationKeyTable(t *testing.T) {
 	super := e.d.Super(t)
 	orgA, orgB := dbtest.NewOrganization(t, e.d), dbtest.NewOrganization(t, e.d)
 	hash := randomBytes(t, 32)
+	accounts := 0
 	insert := func(keyID string, roles []string, h []byte) error {
 		return e.inPlatform(e.admin, func(c context.Context, _ store.Tx, q *queries.Queries) error {
-			_, err := q.InsertOrganizationKey(c, queries.InsertOrganizationKeyParams{OrganizationID: orgA.String(), KeyID: keyID, Description: "d", Roles: roles, SecretHash: h})
+			accounts++
+			a, err := q.CreateOrganizationServiceAccount(c, queries.CreateOrganizationServiceAccountParams{OrganizationID: orgA.String(), Name: fmt.Sprint("account-", accounts), Roles: roles})
+			if err != nil {
+				return err
+			}
+			_, err = q.InsertOrganizationKey(c, queries.InsertOrganizationKeyParams{OrganizationID: orgA.String(), KeyID: keyID, Description: "d", ServiceAccountID: a.ID, SecretHash: h})
 			return err
 		})
 	}
@@ -411,7 +417,7 @@ func TestOrganizationKeyTable(t *testing.T) {
 		wantDBError(t, "key ID "+id, insert(id, []string{"organization-admin"}, hash), stateCheck, "organization_key_key_id_format")
 	}
 	for _, roles := range [][]string{{}, {"owner"}, {"platform-admin"}, {"organization-admin", "tenant-admin"}, {"organization-admin", "organization-auditor", "organization-billing", "organization-admin"}} {
-		wantDBError(t, fmt.Sprint("roles ", roles), insert("oqrstuvwxyz234567", roles, hash), stateCheck, "organization_key_roles_valid")
+		wantDBError(t, fmt.Sprint("roles ", roles), insert("oqrstuvwxyz234567", roles, hash), stateCheck, "organization_service_account_roles_valid")
 	}
 	if err := insert("oqrstuvwxyz234567", []string{"organization-billing"}, hash); err != nil {
 		t.Errorf("the billing role: %v", err)
@@ -431,7 +437,7 @@ func TestOrganizationKeyTable(t *testing.T) {
 		}
 		return nil
 	})
-	if err != nil || string(row.SecretHash) != string(hash) || row.State != "active" || len(row.Roles) != 2 || row.OrganizationID != orgA.String() {
+	if err != nil || string(row.SecretHash) != string(hash) || row.State != "active" || row.OrganizationID != orgA.String() {
 		t.Fatalf("the key: %+v %v", row, err)
 	}
 	err = e.inOrg(e.admin, orgB, func(c context.Context, _ store.Tx, q *queries.Queries) error {

@@ -180,10 +180,17 @@ refusal is logged without a tenant, role or permission).
 | `createMember`, `updateMember` | each role that is added or removed |
 | `deleteMember` | the roles of the member |
 | `createUser`, `updateUser` | each platform role that is added or removed |
-| `createPlatformKey` | the role of the key |
+| `createPlatformServiceAccount`, `updatePlatformServiceAccount` | each platform role that is added or removed |
+| `createOrganizationServiceAccount`, `updateOrganizationServiceAccount` | each organization role that is added or removed |
+| `createOrganizationUser`, `updateOrganizationUser` | each organization role that is added or removed |
+| `putOrganizationUserMembership` | the roles given in the tenant |
+| `createOrganizationKey` | the roles of the account the key is for |
+| `createPlatformSubjectMapping`, `createOrganizationSubjectMapping` | the permissions of the account the identity will act as |
+| `openOrganizationSupportAction` | the permissions of the action |
+| `createPlatformKey` | the roles of the account the key is for |
 | `createVirtualKey` | what the key will be able to do: the permissions of the service account, intersected with the key's scope list |
 | `createSubjectMapping` | the permissions of the service account the subject will act as |
-| `updateTokenIssuer` | when it changes `issuer`, `audience`, `jwks_uri`, `algorithms`, `subject_claim` or `required_claims`, or enables the issuer: the permissions of every service account mapped under it |
+| `updateOrganizationIssuer` | when it changes `issuer`, `audience`, `jwks_uri`, `algorithms`, `subject_claim` or `required_claims`, or enables the issuer: the permissions of every service account mapped under it |
 | `resetMemberPassword`, `resetUserPassword` | the permissions of the person whose password is reset; for `resetUserPassword`, its platform roles and its permissions in every tenant it is a member of |
 
 - **Roles that stay are not checked.** `roles` replaces the whole set; only the difference with the
@@ -210,8 +217,8 @@ refusal is logged without a tenant, role or permission).
 - **Token mappings are grants.** A subject mapping gives a subject every role of a service account, so
   a principal cannot map a subject to an account stronger than itself. To give a token less, put a
   custom role on a dedicated service account. For the same reason, changing what an issuer trusts is a
-  grant to the accounts mapped under it; its name, its description and disabling it are free. A
-  platform-level issuer is the platform's: its changes are not guarded, an accepted residual exposure
+  grant to the accounts mapped under it; its name, its description and disabling it are free. This is
+  `updateOrganizationIssuer`; the platform's issuer is the platform's: its changes are not guarded, an accepted residual exposure
   stated in the [security model](../architecture/security-model.md).
 
 For a client, `escalation_refused` means: do not retry; the caller is not allowed to hand out that
@@ -293,6 +300,14 @@ does not want with `support-action end`. The operations `listSupportActions`, `g
 `endSupportAction`, `listTenantSupportActions` and `getTenantSupportAction` are in the
 [reference](../reference/admin-api.md).
 
+**An organization's support actions.** Since sprint 13.2 the administrator of an organization opens the same kind of action
+in a tenant of its organization (`openOrganizationSupportAction`, permission `organization_support:open`; the permissions
+carried are the same closed list, the reason and the lifetime too). It is used by naming it in the header
+`X-Pandokos-Support-Action` on the tenant's routes: without the header the organization holds no tenant permission, and
+the action is the organization's, the actor's own and still open or the answer is `403`. The tenant sees it with
+`support_action:read` and ends it with `support_action:end`; the organization closes it; every write carries its ID in the
+tenant's log. Credential oversight (`organization_credential:read|revoke`) needs no action ([organizations guide](organizations.md#7-programs-and-people-of-the-organization)).
+
 **What this means for the platform administrator's role.** A platform administrator reaches a tenant's
 data only by making an identity in the tenant for somebody (a key or a member); there is no other path
 (the password of a platform user that is a member of a tenant is not reset through the API, see section 4,
@@ -304,7 +319,7 @@ it needs an open action, and each step is a row in the tenant's log with the act
 ## 7. Recovering a tenant that lost its administrators
 
 There is no dedicated operation. (If it is the organization's administrators that are lost, the platform issues an
-administrator key with `organization administrator-key`, [organizations guide](organizations.md#4-the-organizations-keys-and-audit-log).)
+administrator key with `organization administrator`, [organizations guide](organizations.md#4-the-organizations-keys-and-audit-log).)
 A platform administrator recovers a tenant in three steps:
 
 1. **Open an action** with the two permissions that recovery needs and the reason:

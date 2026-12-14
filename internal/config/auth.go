@@ -194,7 +194,7 @@ func authKeys() []keyDef {
 			setString(func(c *Config) *string { return &c.Auth.OIDC.EmailClaim })),
 		serveDef("auth.oidc.groups_claim", "string", "groups", "Claim of the ID token that gives the groups; a dotted path of at most four members",
 			setString(func(c *Config) *string { return &c.Auth.OIDC.GroupsClaim })),
-		serveDef("auth.oidc.group_mappings", "list", "", "Rules <target>=<group>, separated by commas in the environment; the target is platform:<role> or tenant:<tenant name>:<role>",
+		serveDef("auth.oidc.group_mappings", "list", "", "Rules <target>=<group>, separated by commas in the environment; the target is platform:<role> or tenant:<tenant name>:<role>; tenant: targets are deprecated and give roles to federated users only, never to a local user",
 			func(c *Config, v string) error { c.Auth.OIDC.GroupMappings = mappingList(v); return nil }),
 		serveDef("auth.oidc.auto_provision", "boolean", "false", "Create a user at the first sign-in of an unknown subject that the group rules give a role; refused without auth.oidc.group_mappings",
 			setBool(func(c *Config) *bool { return &c.Auth.OIDC.AutoProvision })),
@@ -438,6 +438,14 @@ func authWarnings(c *Config) []Warning {
 	}
 	if o := c.Auth.OIDC; o.Enabled && len(o.GroupMappings) == 0 && !o.AutoProvision {
 		ws = append(ws, Warning{Key: "auth.oidc.group_mappings", Message: "no group mappings and no auto_provision: every user of the identity provider must be linked by hand"})
+	}
+	if o := c.Auth.OIDC; o.Enabled {
+		for _, m := range o.GroupMappings {
+			if strings.HasPrefix(strings.TrimSpace(m), "tenant:") {
+				ws = append(ws, Warning{Key: "auth.oidc.group_mappings", Message: "tenant: targets are deprecated: they give roles to federated users only, and an organization sets the roles of its own people"})
+				break
+			}
+		}
 	}
 	return ws
 }

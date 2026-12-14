@@ -63,8 +63,10 @@ erDiagram
 |---|---|---|
 | Platform | `tenant`, `platform_key`, `virtual_key_directory` (no grant to any runtime role), `platform_role_assignment`, `provider`, `provider_endpoint`, `model`, `model_tenant_grant`, `price_version`, `price_rate`, `price_import`, `platform_issuer`, `platform_issuer_tenant` (a tenant's session sees its own rows), `platform_limit_rule` (a tenant's session sees the defaults and its own rows), `issuer_directory` (no grant to any runtime role), `kek_version` | global |
 | Organizations | `organization` (global, explicit policies; never deleted), `organization_tenant` (the link, one row per tenant, immutable), `organization_key`, `organization_audit_event`, `organization_audit_chain`, `idempotency_key.organization_id` | organization (see below) |
+| Identity by level | `platform_service_account` (name unique, roles), `platform_key_account` (the link of a key to its account), `platform_subject_mapping` (issuer, subject unique) | global |
+| | `organization_service_account`, `organization_issuer`, `identity_mapping` (rows of a tenant's account and of an organization account), `organization_user`, `organization_local_account` | organization (see below) |
 | Organization keys | `organization_kek` (no organization policy: read and written in platform scope by the administration and worker roles; a tenant's session reads its own organization's row through `tenant_organization_kek`), `upgrade_completed` (read-only to runtime roles) | global |
-| Identity | `service_account`, `virtual_key`, `trusted_issuer`, `subject_mapping`, `tenant_role` (custom roles), `role_assignment` (service accounts), `membership`, `membership_role` | tenant |
+| Identity | `service_account`, `virtual_key`, `trusted_issuer` and `subject_mapping` (of v0.4; mirrored and, at completion, deleted), `identity_mapping` (the tenant's rows), `tenant_role` (custom roles), `role_assignment` (service accounts), `membership`, `membership_role` | tenant |
 | Support | `support_action` (global, three policies, a grant to the admin role only) | platform scope and the tenant of the row |
 | People | `app_user`, `local_account`, `user_identity`, `user_session`, `signin_throttle`, `oidc_login`, `idempotency_key` (global, with explicit policies and a grant to the admin role only), `membership_directory` (global, no grant to any runtime role) | global; the gateway and worker roles hold nothing on them |
 | Vault | `tenant_data_key`, `provider_credential` | tenant |
@@ -98,6 +100,45 @@ The topology is platform, organization, tenant ([ADR 0089](../adr/0089-organizat
   and version, a key wrapped by the installation's key-encryption key; `tenant_data_key.wrapped_key` is in the v0.4 form
   or the organization form (`0x03`); `tenant_data_key.kek_version` still names an installation version.
 - **Audit.** `organization_audit_event` and `organization_audit_chain` are the third chain, hash scope `organization:<id>`.
+
+## Identity by level (sprint 13.2)
+
+Programs and people at three levels ([ADR 0091](../adr/0091-identity-by-level-service-accounts-organization-issuers-and-one-identity-one-account.md);
+migration `0022_identity.sql`, rolling, compatible from 20).
+
+- **Service accounts.** `platform_service_account` and `organization_service_account` (name unique in its level) hold the
+  roles of their level; a tenant's `service_account` is unchanged. A platform key reaches its account through
+  `platform_key_account` (`platform_key` is a table of v0.4 and gains nothing); a trigger keeps `platform_key.role` equal
+  to what a v0.4 instance reads. `organization_key` gains `service_account_id` and loses `roles`. Accounts are disabled,
+  never deleted.
+- **Issuers.** `organization_issuer` has the columns of a tenant issuer, binding included; `issuer_directory` gains the
+  scope `organization`, so the pair (issuer, audience) stays unique in the installation. `legacy_source` and
+  `legacy_tenant_id` mark a row that **mirrors** a tenant issuer of v0.4 until completion; the mirror keeps the identifier.
+- **One identity, one account.** `identity_mapping` holds every mapping of an organization issuer, with
+  `UNIQUE (issuer_id, subject)`: `tenant_id` and `service_account_id` together (an account of a tenant of the organization,
+  checked by trigger) or `organization_service_account_id` alone. `legacy` marks a mirror. Its policies: a tenant's session
+  sees the rows of its accounts (the tenant-isolation expression on `tenant_id`), an organization's session the rows with
+  `tenant_id IS NULL` only (L-25, L-26), the gateway reads the one row of the token it serves. `platform_subject_mapping`
+  holds the platform's own, a global table. A foreign key of the gateway's `limit_rule` to the mapping is replaced by
+  constraint triggers of the same name on `subject_mapping` and `identity_mapping` ([ADR 0088](../adr/0088-kernel-modules-and-runtime-shell-the-import-rule-and-the-ownership-map.md), amended).
+- **People.** An organization user is an `app_user` row (`tenant_id` null) placed by `organization_user`
+  (`organization_id`, roles, `split_from` for a user that was split); its local account is
+  `organization_local_account`, unique by `(organization_id, username)`. No policy of `app_user` names the organization
+  scope (L-26): the organization reads and writes through definer functions (`organization_user_create`, `_update`,
+  `_release`, `organization_users`, `organization_user_tenants`) that return metadata, never a hash.
+  `membership_guard` keeps a membership of such a user inside the organization.
+- **Definer functions** (L-22): `issuer_resolve`, `organization_issuer_registration`, `identity_lookup`,
+  `tenant_organization_issuers`, `record_organization_token_failure` (the gateway and the administration role),
+  `platform_keys_adopt`, `identity_convert`, `identity_legacy`, `platform_issuer_move`, `organization_support_open`
+  and the user functions. `issuer_lookup` is replaced with the same signature and never returns a row of scope `organization`.
+- **Owner policies.** 0022 adds policies for `pandokos_owner` on `platform_key`, `platform_issuer`, `app_user`,
+  `platform_role_assignment`, `user_session`, `signin_throttle`, `support_action` and `platform_audit_event`: they serve its
+  definer functions only, and no runtime role gains anything. The gateway role gains `SELECT` on `identity_mapping` under
+  the tenant policy and `EXECUTE` on four functions.
+- **The conversion** is `identity_convert()`, one idempotent function called by the migration, every worker pass, the
+  administration process at start and `pandokos upgrade complete`; `identity_legacy()` lists what it leaves.
+- **Erasure.** An erased organization loses its mappings, issuers, keys, accounts and local accounts; the `app_user` rows
+  of its users stay, disabled and emptied, as audit actors. A tenant's identities cascade with its accounts.
 
 ## The catalogue (sprint 2.2)
 
@@ -276,6 +317,8 @@ principal changes in a tenant. Opening and closing write one event in the tenant
 platform's, in the same transaction as the action's row.
 
 ## Trusted issuers, the directory and subject mappings (sprint 4.1)
+
+*Since sprint 13.2 an issuer is the organization's or the platform's and a token names no tenant: read [Identity by level](#identity-by-level-sprint-132) first. This section describes the model of v0.4 that the mirror, the legacy path and the conversion still use.*
 
 A registration of a token issuer is a row of `trusted_issuer` (tenant-scoped, canonical policy) or of
 `platform_issuer` (global, with a list of tenants in `platform_issuer_tenant`). A **subject mapping**

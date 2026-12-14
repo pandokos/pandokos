@@ -93,13 +93,40 @@ func (b *Base) Now() time.Time { return b.now() }
 // DefaultCurrency returns the active currency of a tenant that chose none.
 func (b *Base) DefaultCurrency() string { return b.defaultCurrency }
 
-// InTenantPath runs fn in the session of the tenant named by a path, with the statements bound to it.
+// InTenantPath runs fn in the session of the tenant named by a path, with the statements bound to it. For a request
+// that runs under a support action of an organization the session is the organization's transaction with the tenant
+// bound, after the action is read again (store.DB.WithTenant says how); the handlers of a module get the same from
+// their own WithTenant calls, since the context carries the action.
 func (s *Base) InTenantPath(ctx context.Context, tenantText string, fn func(ctx context.Context, tx store.Tx, q *queries.Queries, tid tenant.ID) error) error {
 	tid, err := TenantID(tenantText)
 	if err != nil {
 		return err
 	}
 	return s.db.WithTenant(ctx, tid, func(ctx context.Context, tx store.Tx) error { return fn(ctx, tx, queries.New(tx), tid) })
+}
+
+// InOrganizationTenantPath runs fn in the caller's organization transaction with the tenant bound, after the
+// database confirmed that the tenant is the organization's; otherwise the 404 of an unknown tenant, the same for a
+// tenant that does not exist, that is another organization's and that is not a tenant ID. The organization that the
+// path names must be the caller's own, by ID or by name.
+func (s *Base) InOrganizationTenantPath(ctx context.Context, organizationText, tenantText string, fn func(ctx context.Context, tx store.Tx, q *queries.Queries, tid tenant.ID) error) error {
+	p := PrincipalOf(ctx)
+	if p.OrganizationID.IsZero() || (organizationText != p.OrganizationID.String() && organizationText != p.OrganizationName) {
+		return ErrNotFound
+	}
+	tid, err := TenantID(tenantText)
+	if err != nil {
+		return err
+	}
+	return s.db.WithOrganization(ctx, p.OrganizationID, func(ctx context.Context, tx store.Tx) error {
+		if err := store.BindOrganizationTenant(ctx, tx, tid); err != nil {
+			if errors.Is(err, store.ErrNotInOrganization) {
+				return ErrNotFound
+			}
+			return err
+		}
+		return fn(ctx, tx, queries.New(tx), tid)
+	})
 }
 
 // InPlatform runs fn in a platform transaction with the statements bound to it.

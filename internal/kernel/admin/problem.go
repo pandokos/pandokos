@@ -60,6 +60,12 @@ var problems = map[adminapi.ProblemCode]problemSpec{
 	adminapi.ProblemCodeOrganizationHasTenants: {409, "Organization has tenants", "Every tenant of the organization must be deleted or being deleted first."},
 	adminapi.ProblemCodeOrganizationState:      {409, "Organization state", "The organization is in a state that does not allow this operation."},
 	adminapi.ProblemCodeUpgradePending:         {409, "Upgrade pending", "The upgrade of the installation is not complete."},
+
+	// The codes of identity by level (sprint 13.2).
+	adminapi.ProblemCodeIdentityAlreadyMapped: {409, "Identity already mapped", "The issuer and subject are already mapped onto an account."},
+	adminapi.ProblemCodeIssuerLegacy:          {409, "Issuer legacy", "The issuer belongs to the model of v0.4, which no longer allows this change."},
+	adminapi.ProblemCodeIssuerNotConvertible:  {409, "Issuer not convertible", "The issuer cannot become the issuer of an organization."},
+	adminapi.ProblemCodeIssuerInUse:           {409, "Issuer in use", "Tenants hold limit rules on identities of this issuer."},
 }
 
 // The errors of the handlers and of the hooks; the Error hook turns each into a problem.
@@ -67,9 +73,11 @@ var (
 	errUnauthenticated = errors.New("admin: unauthenticated")
 	// ErrNotFound, ErrConflict and ErrInvalidState are the answers of a handler that found no resource,
 	// found one in the way, or found it in a state that does not allow the operation.
-	ErrNotFound          = errors.New("admin: not found")
-	ErrConflict          = errors.New("admin: conflict")
-	ErrInvalidState      = errors.New("admin: invalid state")
+	ErrNotFound     = errors.New("admin: not found")
+	ErrConflict     = errors.New("admin: conflict")
+	ErrInvalidState = errors.New("admin: invalid state")
+	// ErrIdentityMapped is an identity that is already mapped onto an account: one identity, one account.
+	ErrIdentityMapped    = errors.New("admin: the identity is already mapped")
 	errForbidden         = errors.New("admin: forbidden")
 	errTenantState       = errors.New("admin: tenant not active")
 	errOrganizationState = errors.New("admin: organization not active")
@@ -77,6 +85,8 @@ var (
 	errOrganizationDeleting = errors.New("admin: the organization is being deleted")
 	// errUpgradePending is an operation that needs the upgrade to organizations to be complete (D-4).
 	errUpgradePending = errors.New("admin: the upgrade to organizations is not complete")
+	// errIssuerInUse is the deletion of an organization issuer whose identities tenant limit rules name.
+	errIssuerInUse = errors.New("admin: tenants hold limit rules on identities of the issuer")
 
 	// The errors of sprint 4.3.
 	errEscalation      = errors.New("admin: escalation refused")

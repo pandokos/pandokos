@@ -11,7 +11,7 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/jwks"
-	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/test/fakeidp"
 )
 
@@ -23,7 +23,8 @@ const (
 	testMaxLifetime = 24 * time.Hour
 	testAudience    = "pandokos-acme-eu"
 	testRegID       = "0192f0f0-0000-7000-8000-0000000000a1"
-	testTenantID    = "0192f0f0-0000-7000-8000-0000000000b1"
+	// the organization of the registration of the rig
+	testOrganizationID = "0192f0f0-0000-7000-8000-0000000000b1"
 )
 
 // serverKeys is a KeySource backed by the keys of a fake issuer, without HTTP. It records every
@@ -86,12 +87,12 @@ func newTokenRig(t testing.TB) *tokenRig {
 		now:   func() time.Time { return tokenNow },
 		tok:   TokenOptions{Keys: keys, MaxBytes: 8192, ClockSkew: testSkew, MaxLifetime: testMaxLifetime},
 	}
-	tid, err := tenant.ParseID(testTenantID)
+	oid, err := organization.ParseID(testOrganizationID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return &tokenRig{idp: idp, keys: keys, a: a, reg: registration{
-		Scope: "tenant", ID: testRegID, TenantID: tid, Issuer: idp.Issuer(), Audience: testAudience,
+		Scope: "organization", ID: testRegID, OrganizationID: oid, Issuer: idp.Issuer(), Audience: testAudience,
 		Algorithms: append([]string(nil), fakeidp.Algorithms...), SubjectClaim: "sub", Enabled: true,
 	}}
 }

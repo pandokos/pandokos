@@ -28,13 +28,14 @@ type bindingKind struct {
 	name     string
 	base     string // the collection
 	platform bool
+	org      *apitest.Organization
 	create   map[string]any // members the kind needs besides the unique ones
 	audit    string         // the prefix of the audit actions
 }
 
 func (w *iw) kinds() []bindingKind {
 	return []bindingKind{
-		{name: "tenant-bound", base: "/v1/tenants/" + w.a.ID + "/token-issuers", audit: "token_issuer"},
+		{name: "organization", base: w.org.Path("/token-issuers"), org: w.org, audit: "organization_issuer"},
 		{name: "platform-level", base: "/v1/platform-issuers", platform: true, create: map[string]any{"tenant_claim": "org"}, audit: "platform_issuer"},
 	}
 }
@@ -43,7 +44,7 @@ func (k bindingKind) writer(w *iw) string {
 	if k.platform {
 		return w.plat
 	}
-	return w.ka
+	return k.org.AdminKey
 }
 
 func newCA(t testing.TB, d time.Duration) string {
@@ -371,7 +372,7 @@ func TestIssuerCertificateBinding(t *testing.T) {
 					t.Fatalf("update rows: %+v", rows)
 				}
 				check("update", rows[0].Detail, false, []any{fingerprint(t, caB)})
-				// the log of the write is the tenant's, or the platform's
+				// the log of the write is the organization's, or the platform's
 				if (rows[0].Log == "platform") != k.platform {
 					t.Errorf("the row is in the %s log", rows[0].Log)
 				}
@@ -383,8 +384,8 @@ func TestIssuerCertificateBinding(t *testing.T) {
 				if k.platform {
 					reader, _ = w.api.PlatformAs(t, "platform-auditor")
 				} else {
-					reader = w.api.AsRole(t, w.a.ID, "auditor")
-					noAccess = w.api.AsRole(t, w.a.ID, "usage-viewer")
+					reader = k.org.CallerWith(t, "organization-auditor")
+					noAccess = k.org.CallerWith(t, "organization-billing")
 				}
 				got, _ := readBound(t, w.do(t, reader.Key, "GET", k.base+"/"+b.ID, nil), 200)
 				if !got.Require || got.Authorities == nil || *got.Authorities != caA || len(got.Info) != 1 {
@@ -411,9 +412,10 @@ func TestIssuerCertificateBinding(t *testing.T) {
 	t.Run("idempotency keys", func(t *testing.T) {
 		api := apitest.NewPeople(t, apitest.PeopleConfig{})
 		plat := api.PlatformKey()
-		ten, tkey := api.Tenant(t, "binding-idem")
+		org := api.Organization(t, apitest.UniqueName("binding-idem"), 10)
+		tkey := org.AdminKey
 		for _, k := range []bindingKind{
-			{name: "tenant-bound", base: "/v1/tenants/" + ten.ID + "/token-issuers"},
+			{name: "organization", base: org.Path("/token-issuers")},
 			{name: "platform-level", base: "/v1/platform-issuers", platform: true, create: map[string]any{"tenant_claim": "org"}},
 		} {
 			key := tkey
@@ -454,11 +456,7 @@ func TestTenantViewOfPlatformIssuer(t *testing.T) {
 			m[n] = v
 		}
 		b, _ := readBound(t, w.do(t, w.plat, "POST", "/v1/platform-issuers", m), 201)
-		for _, tn := range []string{w.a.ID} {
-			if r := w.do(t, w.plat, "PUT", "/v1/platform-issuers/"+b.ID+"/tenants/"+tn, map[string]any{}); r.Status/100 != 2 {
-				t.Fatalf("list the tenant: %d %s", r.Status, r.Body)
-			}
-		}
+		w.api.SeedPlatformIssuerTenant(t, b.ID, w.a.ID)
 		return b.ID
 	}
 	bound := create(map[string]any{"require_certificate_binding": true, "client_certificate_authorities": ca})

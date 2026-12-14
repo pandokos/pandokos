@@ -129,7 +129,7 @@ var kernelTables = []Table{
 		Count:  "SELECT count(*) FROM pandokos.virtual_key WHERE " + ByTenant,
 		Order:  70},
 	{Name: "trusted_issuer", Class: ClassRecord,
-		Export: "COPY (SELECT * FROM pandokos.trusted_issuer WHERE " + ByTenant + " ORDER BY tenant_id, id) TO STDOUT",
+		Export: sqlExportTrustedIssuers,
 		Import: "COPY pandokos.trusted_issuer FROM STDIN",
 		Delete: "DELETE FROM pandokos.trusted_issuer WHERE " + ByTenant,
 		Count:  "SELECT count(*) FROM pandokos.trusted_issuer WHERE " + ByTenant,
@@ -141,7 +141,7 @@ var kernelTables = []Table{
 		Count:  "SELECT count(*) FROM pandokos.platform_issuer_tenant WHERE " + ByTenant,
 		Order:  90},
 	{Name: "subject_mapping", Class: ClassRecord,
-		Export: "COPY (SELECT * FROM pandokos.subject_mapping WHERE " + ByTenant + " ORDER BY tenant_id, id) TO STDOUT",
+		Export: sqlExportSubjectMappings,
 		Import: "COPY pandokos.subject_mapping FROM STDIN",
 		Delete: "DELETE FROM pandokos.subject_mapping WHERE " + ByTenant,
 		Count:  "SELECT count(*) FROM pandokos.subject_mapping WHERE " + ByTenant,
@@ -306,11 +306,42 @@ const (
 	// link of the tenant to it, which a release deletes.
 	sqlOrganizationKEKs = "COPY (SELECT k.* FROM pandokos.organization_kek k WHERE k.organization_id = (SELECT l.organization_id" +
 		" FROM pandokos.organization_tenant l WHERE l." + ByTenant + ") ORDER BY k.version) TO STDOUT"
+	// The archive keeps the form of v0.4 until 13.4 (sprint 13.2): the tenant's registrations and mappings of v0.4,
+	// united with the issuers of its organization that the tenant's identities use and those identities, as
+	// trusted_issuer and subject_mapping rows. A mirror of v0.4 is not repeated; the destination's conversion
+	// places the rows in the organization the tenant is adopted into. An issuer whose name the tenant already
+	// holds is written under a name made of its identifier.
+	sqlExportTrustedIssuers = "COPY (" +
+		"SELECT t.tenant_id, t.id, t.name, t.description, t.issuer, t.audience, t.jwks_uri, t.algorithms, t.subject_claim," +
+		" t.required_claims, t.enabled, t.created_at, t.updated_at, t.require_certificate_binding, t.client_certificate_authorities" +
+		" FROM pandokos.trusted_issuer t WHERE t." + ByTenant +
+		" UNION ALL " +
+		"SELECT (SELECT pandokos.current_tenant_id()), x.id," +
+		" CASE WHEN EXISTS (SELECT 1 FROM pandokos.trusted_issuer o WHERE o." + ByTenant + " AND o.name = x.name)" +
+		" THEN left(x.name, 54) || '-' || right(x.id::text, 8) ELSE x.name END," +
+		" x.description, x.issuer, x.audience, x.jwks_uri, x.algorithms, x.subject_claim, x.required_claims, x.enabled," +
+		" x.created_at, x.updated_at, x.require_certificate_binding, x.client_certificate_authorities" +
+		" FROM pandokos.organization_issuer x" +
+		" WHERE x.id IN (SELECT m.issuer_id FROM pandokos.identity_mapping m WHERE m." + ByTenant + ")" +
+		" AND NOT EXISTS (SELECT 1 FROM pandokos.trusted_issuer s WHERE s." + ByTenant + " AND s.id = x.id)" +
+		" ORDER BY 1, 2) TO STDOUT"
+	sqlExportSubjectMappings = "COPY (" +
+		"SELECT s.tenant_id, s.id, s.trusted_issuer_id, s.platform_issuer_id, s.subject, s.service_account_id, s.description," +
+		" s.created_at, s.updated_at FROM pandokos.subject_mapping s WHERE s." + ByTenant +
+		" UNION ALL " +
+		"SELECT m.tenant_id, m.id, m.issuer_id, NULL::uuid, m.subject, m.service_account_id, m.description, m.created_at, m.updated_at" +
+		" FROM pandokos.identity_mapping m WHERE m." + ByTenant +
+		" AND NOT EXISTS (SELECT 1 FROM pandokos.subject_mapping s WHERE s." + ByTenant + " AND s.id = m.id)" +
+		" ORDER BY 1, 2) TO STDOUT"
 	sqlDeleteOrganizationLink = "DELETE FROM pandokos.organization_tenant WHERE " + ByTenant
-	sqlKEKVersions            = "SELECT DISTINCT kek_version FROM pandokos.tenant_data_key WHERE " + ByTenant + " ORDER BY 1"
-	sqlKEKProvider            = "SELECT provider FROM pandokos.kek_version WHERE id = $1"
-	sqlAuditHead              = "SELECT seq, hash, anchor_seq FROM pandokos.audit_chain WHERE " + ByTenant
-	sqlColumns                = "SELECT a.attname::text FROM pg_catalog.pg_attribute a WHERE a.attrelid = to_regclass($1) AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum"
+	sqlDeleteIdentityMapping  = "DELETE FROM pandokos.identity_mapping WHERE " + ByTenant
+	// The issuers that mirror the tenant's issuers of v0.4 in its organization until the upgrade is complete
+	// (sprint 13.2): their identities are the tenant's, deleted above.
+	sqlDeleteMirroredIssuers = "DELETE FROM pandokos.organization_issuer WHERE legacy_tenant_id = (SELECT pandokos.current_tenant_id())"
+	sqlKEKVersions           = "SELECT DISTINCT kek_version FROM pandokos.tenant_data_key WHERE " + ByTenant + " ORDER BY 1"
+	sqlKEKProvider           = "SELECT provider FROM pandokos.kek_version WHERE id = $1"
+	sqlAuditHead             = "SELECT seq, hash, anchor_seq FROM pandokos.audit_chain WHERE " + ByTenant
+	sqlColumns               = "SELECT a.attname::text FROM pg_catalog.pg_attribute a WHERE a.attrelid = to_regclass($1) AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum"
 
 	// textCannotReplicaRole is the refusal for a user that may not turn the triggers off for a transaction; it
 	// names the statement that grants it.

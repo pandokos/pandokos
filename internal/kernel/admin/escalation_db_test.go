@@ -92,19 +92,6 @@ type grantWorld struct {
 	strongSA     string
 	strongMember string
 	strongKey    string // the key ID of a key of strongSA
-	issuerKey    *apitest.Caller
-}
-
-// issuerManager is a weaker caller that may change the tenant's token issuers and holds nothing
-// that reads usage; it is made on first use.
-func (g *grantWorld) issuerManager(t *testing.T) *apitest.Caller {
-	t.Helper()
-	if g.issuerKey == nil {
-		g.role(t, "issuer-manager", authz.RoleRead, authz.TokenIssuerRead, authz.TokenIssuerWrite)
-		_, key := g.sa(t, "issuer-manager")
-		g.issuerKey = &apitest.Caller{API: g.api, Key: key, Name: "issuer-manager"}
-	}
-	return g.issuerKey
 }
 
 func newGrantWorld(t *testing.T) *grantWorld {
@@ -299,9 +286,9 @@ func TestNoEscalationCredentials(t *testing.T) {
 		}
 	})
 	t.Run("createSubjectMapping", func(t *testing.T) {
-		issuer := w.api.SeedTokenIssuer(t, w.tenant.ID)
+		issuer := w.api.SeedIssuerOfTenant(t, w.tenant.ID)
 		body := func(sa string) map[string]any {
-			return map[string]any{"issuer": map[string]any{"scope": "tenant", "id": issuer}, "subject": apitest.UniqueName("subject"), "service_account_id": sa}
+			return map[string]any{"issuer": issuer, "subject": apitest.UniqueName("subject"), "service_account": sa}
 		}
 		escalation(t, "a subject mapped to a stronger account", k.Do(t, "POST", w.tp("/subject-mappings"), body(g.strongSA), nil))
 		weakSA, _ := w.sa(t, g.weakRole)
@@ -346,79 +333,12 @@ func TestNoEscalationCredentials(t *testing.T) {
 			t.Errorf("the password of a member that holds no permission of the tenant: %d %s", r.Status, r.Body)
 		}
 	})
-	t.Run("updateTokenIssuer", func(t *testing.T) {
-		im := g.issuerManager(t)
-		issuer := w.api.SeedTokenIssuer(t, w.tenant.ID)
-		w.api.SeedSubjectMapping(t, w.tenant.ID, issuer, g.strongSA)
-		path := w.tp("/token-issuers/" + issuer)
-		// Who controls the issuer's trust controls the tokens that act as the mapped accounts.
-		for name, body := range map[string]map[string]any{
-			"issuer":          {"issuer": "https://attacker.example.test"},
-			"audience":        {"audience": "another-audience"},
-			"jwks_uri":        {"jwks_uri": "https://attacker.example.test/jwks"},
-			"subject_claim":   {"subject_claim": "azp"},
-			"required_claims": {"required_claims": map[string]any{"env": "attacker"}},
-			"algorithms":      {"algorithms": []string{"ES256"}},
-		} {
-			escalation(t, "changing "+name+" of an issuer mapped to a stronger account", im.Do(t, "PATCH", path, body, nil))
-		}
-		// Containment and labels are free.
-		if r := im.Do(t, "PATCH", path, map[string]any{"description": "relabelled"}, nil); r.Status != 200 {
-			t.Errorf("the description of an issuer mapped to a stronger account: %d %s", r.Status, r.Body)
-		}
-		if r := im.Do(t, "PATCH", path, map[string]any{"enabled": false}, nil); r.Status != 200 {
-			t.Errorf("disabling an issuer mapped to a stronger account: %d %s", r.Status, r.Body)
-		}
-		escalation(t, "enabling an issuer mapped to a stronger account", im.Do(t, "PATCH", path, map[string]any{"enabled": true}, nil))
-		// An issuer mapped only to accounts inside the caller's permissions is the caller's to change.
-		weakSA, _ := w.sa(t, g.weakRole)
-		mine := w.api.SeedTokenIssuer(t, w.tenant.ID)
-		w.api.SeedSubjectMapping(t, w.tenant.ID, mine, weakSA)
-		if r := im.Do(t, "PATCH", w.tp("/token-issuers/"+mine), map[string]any{"jwks_uri": "https://idp.example.test/jwks", "enabled": false}, nil); r.Status != 200 {
-			t.Errorf("an issuer mapped to a weaker account: %d %s", r.Status, r.Body)
-		}
-		if r := im.Do(t, "PATCH", w.tp("/token-issuers/"+mine), map[string]any{"enabled": true}, nil); r.Status != 200 {
-			t.Errorf("enabling an issuer mapped to a weaker account: %d %s", r.Status, r.Body)
-		}
-	})
-	t.Run("updateTokenIssuer certificate binding", func(t *testing.T) {
-		im := g.issuerManager(t)
-		caA, caB := newCA(t, 24*time.Hour), newCA(t, 24*time.Hour)
-		issuer := w.api.SeedTokenIssuer(t, w.tenant.ID)
-		w.api.SeedSubjectMapping(t, w.tenant.ID, issuer, g.strongSA)
-		path := w.tp("/token-issuers/" + issuer)
-		// The owner holds everything: it sets the bound state the weaker caller then changes.
-		if r := w.owner.Do(t, "PATCH", path, map[string]any{"require_certificate_binding": true, "client_certificate_authorities": caA}, nil); r.Status != 200 {
-			t.Fatalf("binding the issuer: %d %s", r.Status, r.Body)
-		}
-		// Loosening: the requirement off, or an authority added.
-		escalation(t, "turning off the binding of an issuer mapped to a stronger account", im.Do(t, "PATCH", path, map[string]any{"require_certificate_binding": false}, nil))
-		escalation(t, "adding an authority to an issuer mapped to a stronger account", im.Do(t, "PATCH", path, map[string]any{"client_certificate_authorities": caA + caB}, nil))
-		escalation(t, "replacing the authority of an issuer mapped to a stronger account", im.Do(t, "PATCH", path, map[string]any{"client_certificate_authorities": caB}, nil))
-		// Tightening: nothing is accepted that was not.
-		if r := w.owner.Do(t, "PATCH", path, map[string]any{"client_certificate_authorities": caA + caB}, nil); r.Status != 200 {
-			t.Fatalf("two authorities: %d %s", r.Status, r.Body)
-		}
-		if r := im.Do(t, "PATCH", path, map[string]any{"client_certificate_authorities": caA}, nil); r.Status != 200 {
-			t.Errorf("removing an authority of an issuer mapped to a stronger account: %d %s", r.Status, r.Body)
-		}
-		if r := w.owner.Do(t, "PATCH", path, map[string]any{"require_certificate_binding": false, "client_certificate_authorities": ""}, nil); r.Status != 200 {
-			t.Fatalf("unbinding: %d %s", r.Status, r.Body)
-		}
-		if r := im.Do(t, "PATCH", path, map[string]any{"require_certificate_binding": true, "client_certificate_authorities": caA}, nil); r.Status == 200 {
-			// Adding an authority is a grant even together with requiring the binding.
-			t.Errorf("binding with a new authority on an issuer mapped to a stronger account was allowed")
-		}
-		if r := w.owner.Do(t, "PATCH", path, map[string]any{"client_certificate_authorities": caA}, nil); r.Status != 200 {
-			t.Fatalf("one authority: %d %s", r.Status, r.Body)
-		}
-		if r := im.Do(t, "PATCH", path, map[string]any{"require_certificate_binding": true}, nil); r.Status != 200 {
-			t.Errorf("requiring the binding of an issuer mapped to a stronger account: %d %s", r.Status, r.Body)
-		}
-	})
+	// A tenant no longer changes an issuer (an organization registers them, and no weaker caller holds the permission
+	// of the organization scope that changes one: see updateOrganizationIssuer in TestGrantSurfaceIsClosed), so the
+	// guard on changing the trust of an issuer has no tenant operation left to drive.
 	t.Run("the containment operations work on a stronger identity", func(t *testing.T) {
-		issuer := w.api.SeedTokenIssuer(t, w.tenant.ID)
-		mapping := w.api.SeedSubjectMapping(t, w.tenant.ID, issuer, g.strongSA)
+		issuer := w.api.SeedIssuerOfTenant(t, w.tenant.ID)
+		mapping := w.api.SeedTenantMapping(t, w.tenant.ID, issuer, g.strongSA)
 		for what, r := range map[string]*apitest.Response{
 			"revokeVirtualKey of a stronger account's key": k.Do(t, "POST", w.tp("/virtual-keys/"+g.strongKey+"/revoke"), map[string]any{}, nil),
 			"disableServiceAccount":                        k.Do(t, "POST", w.tp("/service-accounts/"+g.strongSA+"/disable"), map[string]any{}, nil),
@@ -487,22 +407,23 @@ func TestGrantSurfaceIsClosed(t *testing.T) {
 			return k.Do(t, "POST", w.tp("/virtual-keys"), map[string]any{"service_account_id": g.strongSA}, nil)
 		},
 		"createSubjectMapping": func() *apitest.Response {
-			return k.Do(t, "POST", w.tp("/subject-mappings"), map[string]any{"issuer": map[string]any{"scope": "tenant", "id": w.api.SeedTokenIssuer(t, w.tenant.ID)},
-				"subject": apitest.UniqueName("s"), "service_account_id": g.strongSA}, nil)
+			return k.Do(t, "POST", w.tp("/subject-mappings"), map[string]any{"issuer": w.api.SeedIssuerOfTenant(t, w.tenant.ID),
+				"subject": apitest.UniqueName("s"), "service_account": g.strongSA}, nil)
 		},
 		"resetMemberPassword": func() *apitest.Response {
 			return k.Do(t, "POST", w.tp("/members/"+g.strongMember+"/reset-password"), map[string]any{"reason": "t"}, nil)
-		},
-		"updateTokenIssuer": func() *apitest.Response {
-			issuer := w.api.SeedTokenIssuer(t, w.tenant.ID)
-			w.api.SeedSubjectMapping(t, w.tenant.ID, issuer, g.strongSA)
-			return g.issuerManager(t).Do(t, "PATCH", w.tp("/token-issuers/"+issuer), map[string]any{"jwks_uri": "https://attacker.example.test/jwks"}, nil)
 		},
 		// The platform operations: nobody is weaker than the one role that may use them (checked below).
 		"createUser": nil, "updateUser": nil, "createPlatformKey": nil, "resetUserPassword": nil,
 		// Sprint 13.1: the key of an organization's administrator has the role organization-admin and no other; the
 		// only role that issues a key of an organization holds every permission of the organization scope.
-		"createOrganization": nil, "createOrganizationAdministratorKey": nil, "createOrganizationKey": nil,
+		"createOrganization": nil, "createOrganizationAdministrator": nil, "createOrganizationKey": nil,
+		// Sprint 13.2: the people of an organization and the platform's accounts. The permission of each is held by the one
+		// role that holds every permission of its scope (checked below).
+		"createOrganizationServiceAccount": nil, "updateOrganizationServiceAccount": nil, "createOrganizationSubjectMapping": nil,
+		"updateOrganizationIssuer": nil, "createOrganizationUser": nil, "updateOrganizationUser": nil,
+		"resetOrganizationUserPassword": nil, "putOrganizationUserMembership": nil,
+		"createPlatformServiceAccount": nil, "updatePlatformServiceAccount": nil, "createPlatformSubjectMapping": nil,
 	}
 	classes := grantClassification()
 

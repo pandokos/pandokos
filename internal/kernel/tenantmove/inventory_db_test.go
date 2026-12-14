@@ -72,7 +72,9 @@ func scoped(t *testing.T, d *dbtest.Database) (scoped, all []string) {
 		}
 	}
 	for n := range lead {
-		if n == "organization_tenant" { // the link to an organization is not in the inventory of v0.4 (sprint 13.1)
+		// The link to an organization (sprint 13.1), the people of an organization and the identity mappings
+		// (sprint 13.2) are not in the inventory of v0.4.
+		if n == "organization_tenant" || n == "identity_mapping" || n == "organization_user" || n == "organization_local_account" {
 			continue
 		}
 		scoped = append(scoped, n)

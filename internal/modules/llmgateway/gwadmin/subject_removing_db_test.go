@@ -6,11 +6,13 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/test/apitest"
+	"github.com/pandokos/pandokos/test/dbtest"
 )
 
-// TestSubjectRemovingTakesTheRuleLock is part of T-1389: revoking a key and deleting a subject mapping or a token
-// issuer take the lock of the limit rules of the tenant first (the gateway's SubjectRemoving hook), the lock that
+// TestSubjectRemovingTakesTheRuleLock is part of T-1389: revoking a key and deleting a subject mapping take
+// the lock of the limit rules of the tenant first (the gateway's SubjectRemoving hook), the lock that
 // creating a rule takes, so that no rule is created for a subject while it is removed. With that lock held by
 // another transaction each operation waits for it, and completes when it is released.
 func TestSubjectRemovingTakesTheRuleLock(t *testing.T) {
@@ -27,11 +29,14 @@ func TestSubjectRemovingTakesTheRuleLock(t *testing.T) {
 			return "POST", base + "/virtual-keys/" + k.Key.ID + "/revoke", map[string]any{"reason": "by a test"}
 		}},
 		{"delete a mapping", func() (string, string, any) {
-			m := w.api.SeedSubjectMapping(t, tid, w.api.SeedTokenIssuer(t, tid), w.sa.ID)
+			// A mapping of a platform issuer that lists the tenant: the one of the old table that is deleted here (a
+			// mapping of a tenant issuer of v0.4 waits for the upgrade, 409 upgrade_pending).
+			id, err := tenant.ParseID(tid)
+			if err != nil {
+				t.Fatal(err)
+			}
+			m := w.api.DB.SeedLegacyMapping(t, w.api.DB.SeedLegacyIssuer(t, dbtest.LegacyPlatformIssuer, id), id, w.sa.ID, "removing-subject")
 			return "DELETE", base + "/subject-mappings/" + m, nil
-		}},
-		{"delete a token issuer", func() (string, string, any) {
-			return "DELETE", base + "/token-issuers/" + w.api.SeedTokenIssuer(t, tid), nil
 		}},
 	}
 	for _, c := range cases {

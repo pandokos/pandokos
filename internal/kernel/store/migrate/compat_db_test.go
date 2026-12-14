@@ -3,34 +3,19 @@ package migrate_test
 import (
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"testing"
 	"testing/fstest"
 
 	"github.com/pandokos/pandokos/internal/kernel/store/migrate"
 	"github.com/pandokos/pandokos/test/dbtest"
-	"github.com/pandokos/pandokos/test/testutil"
 )
 
 // extended returns the embedded migrations from disk and, after them, one file per entry whose header declares
 // compatible-from k.
 func extended(t *testing.T, ks ...int) []migrate.Migration {
 	t.Helper()
-	dir := filepath.Join(testutil.RepoRoot(t), "internal", "kernel", "store", "migrations", "sql")
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	fsys := fstest.MapFS{}
-	for _, e := range entries {
-		b, err := os.ReadFile(filepath.Join(dir, e.Name()))
-		if err != nil {
-			t.Fatal(err)
-		}
-		fsys["sql/"+e.Name()] = &fstest.MapFile{Data: b}
-	}
-	n := len(entries)
+	fsys := binaryFiles(t)
+	n := len(fsys)
 	for i, k := range ks {
 		fsys[fmt.Sprintf("sql/%04d_later%d.sql", n+i+1, i+1)] = &fstest.MapFile{Data: []byte(fmt.Sprintf("-- pandokos:compatible-from %d\nCREATE TABLE pandokos.zz_later%d (i integer);\n", k, i+1))}
 	}

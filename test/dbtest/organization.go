@@ -73,6 +73,26 @@ func (d *Database) CompleteUpgrade(tb testing.TB) string {
 	return out
 }
 
+// MirrorLegacyIdentity adopts the tenants and runs one pass of the conversion in platform scope, as the worker does: the issuers of tenants
+// and the mappings that a v0.4 instance wrote become the organization's mirrors under the same identifiers, which is
+// what a v0.5 instance authenticates with before the upgrade is complete.
+func (d *Database) MirrorLegacyIdentity(tb testing.TB) {
+	tb.Helper()
+	d.AdoptTenants(tb)
+	ctx, cancel := ctx30()
+	defer cancel()
+	err := pgx.BeginFunc(ctx, d.Super(tb), func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT pg_catalog.set_config('app.scope', 'platform', true)`); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `SELECT * FROM pandokos.identity_convert()`)
+		return err
+	})
+	if err != nil {
+		tb.Fatalf("mirror the identity of v0.4: %v", err)
+	}
+}
+
 // InOrganization runs fn in an organization transaction of the role, as the product does (store.DB.WithOrganization).
 func (d *Database) InOrganization(tb testing.TB, role store.Role, org organization.ID, fn func(ctx context.Context, tx store.Tx) error) error {
 	tb.Helper()
@@ -122,20 +142,35 @@ func (d *Database) SealedOrganizationRow(tb testing.TB, org organization.ID, occ
 }
 
 // SeedOrganizationKey inserts a key of the organization with the given roles (organization-admin when none) through
-// Super and returns its key ID. The hash is of no secret: the key authenticates nobody.
+// Super, with a service account of its own named key-<key id> as the conversion and the API leave it, and returns its
+// key ID. The hash is of no secret: the key authenticates nobody.
 func (d *Database) SeedOrganizationKey(tb testing.TB, org organization.ID, roles ...string) string {
 	tb.Helper()
-	if len(roles) == 0 {
-		roles = []string{"organization-admin"}
+	keyID := newOrganizationKeyID(tb)
+	account := d.SeedOrganizationServiceAccount(tb, org, "key-"+keyID, roles...)
+	d.SeedOrganizationKeyOf(tb, org, account, keyID)
+	return keyID
+}
+
+// SeedOrganizationKeyOf inserts a key of the service account of the organization under the key ID (a new one when
+// empty) and returns the key ID. The hash is of no secret.
+func (d *Database) SeedOrganizationKeyOf(tb testing.TB, org organization.ID, serviceAccountID, keyID string) string {
+	tb.Helper()
+	if keyID == "" {
+		keyID = newOrganizationKeyID(tb)
 	}
+	d.seedExec(tb, "seed organization key", `INSERT INTO pandokos.organization_key (organization_id, key_id, service_account_id, secret_hash)
+		VALUES ($1::uuid, $2, $3::uuid, sha256(convert_to($2::text, 'UTF8')))`, org.String(), keyID, serviceAccountID)
+	return keyID
+}
+
+func newOrganizationKeyID(tb testing.TB) string {
+	tb.Helper()
 	raw := make([]byte, 10)
 	if _, err := rand.Read(raw); err != nil {
 		tb.Fatal(err)
 	}
-	keyID := "o" + strings.ToLower(base32.StdEncoding.EncodeToString(raw)) // 16 characters of a-z and 2-7
-	d.seedExec(tb, "seed organization key", `INSERT INTO pandokos.organization_key (organization_id, key_id, roles, secret_hash)
-		VALUES ($1::uuid, $2::text, $3::text[], sha256(convert_to($2::text, 'UTF8')))`, org.String(), keyID, roles)
-	return keyID
+	return "o" + strings.ToLower(base32.StdEncoding.EncodeToString(raw)) // 16 characters of a-z and 2-7
 }
 
 // NewOrganization is the function NewOrganization as a method.

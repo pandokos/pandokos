@@ -261,7 +261,12 @@ needed until sprint 13.4 moves whole organizations ([ADR 0090](../adr/0090-a-key
 - The destination has no organization for the tenant: it **adopts** it into one of its own, and its worker wraps the
   data key under that organization's key once the upgrade is complete there. The organization of the source is not
   moved; the tenant keeps no link to it.
-- `release` deletes the tenant's row and, with it, the link to its organization on the source (the one case where a link
+- **Identity travels in the form of v0.4** (sprint 13.2, until 13.4): the archive keeps its format. The tenant's identities
+  of its organization's issuers are written as `subject_mapping` rows, and the issuers they use as `trusted_issuer` rows
+  (an issuer whose name the tenant already holds is written under a name made of its identifier); a mirror of v0.4 is not
+  repeated. The destination's conversion places them in the organization the tenant is adopted into, with the identifiers
+  they had. Organization service accounts, organization users and the organization's own mappings do not travel.
+- `release` deletes the tenant's identities (`identity_mapping`) and the issuers that mirror its issuers of v0.4, and the tenant's row and, with it, the link to its organization on the source (the one case where a link
   is removed). The organization stays behind, usually with no tenant left and `max_tenants` unchanged; the platform
   deletes it with `organization delete` when it is no longer wanted.
 

@@ -10,11 +10,11 @@ import (
 )
 
 // TestReasonConstruct is the generated half of T-883: x-pandokos-reason: required sets
-// Operation.ReasonRequired on exactly the eleven operations of section 5.8 of sprint 5.4 and 5.12 of sprint 6.3 and generates the
+// Operation.ReasonRequired on exactly the operations of section 5.8 of sprint 5.4, 5.12 of sprint 6.3 and 5.10 of sprint 13.2 and generates the
 // check of the trimmed reason, so that no handler has to remember it.
 func TestReasonConstruct(t *testing.T) {
-	want := []string{"activateRole", "cancelTenantDeletion", "deactivateRole", "disableTenantCredential", "openSupportAction", "reactivateOrganization",
-		"reactivateOrganizationTenant", "reactivateTenant", "requestOrganizationDeletion", "requestOrganizationTenantDeletion", "requestTenantDeletion", "resetMemberPassword", "resetUserPassword", "revokeTenantCredential",
+	want := []string{"activateRole", "cancelTenantDeletion", "deactivateRole", "disableOrganizationTenantCredential", "disableTenantCredential", "openOrganizationSupportAction", "openSupportAction", "reactivateOrganization",
+		"reactivateOrganizationTenant", "reactivateTenant", "requestOrganizationDeletion", "requestOrganizationTenantDeletion", "requestTenantDeletion", "resetMemberPassword", "resetUserPassword", "revokeOrganizationTenantCredential", "revokeTenantCredential",
 		"suspendOrganization", "suspendOrganizationTenant", "suspendTenant"}
 	var got []string
 	for _, op := range adminapi.Operations {
@@ -42,7 +42,7 @@ func TestReasonConstruct(t *testing.T) {
 		})
 	}
 	extra := func(op adminapi.Operation, reason string) string {
-		if op.ID == "openSupportAction" {
+		if op.ID == "openSupportAction" || op.ID == "openOrganizationSupportAction" {
 			return `{"reason":` + reason + `,"permissions":["member:read"]}`
 		}
 		if op.ID == "requestTenantDeletion" || op.ID == "requestOrganizationDeletion" || op.ID == "requestOrganizationTenantDeletion" {

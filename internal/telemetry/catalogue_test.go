@@ -48,6 +48,9 @@ func exercise(t *testing.T, r *rig) {
 	// M78 and M79: the upgrade to organizations (sprint 13.1).
 	r.m.UpgradePending(true)
 	r.m.InstallationDataKeys(3)
+	// M80 and M81: what stays legacy in identity by level (sprint 13.2).
+	r.m.IdentityLegacy("identity", 1)
+	r.m.LegacyToken()
 }
 
 // exerciseRequests is a table of observations that touches every pushed instrument.

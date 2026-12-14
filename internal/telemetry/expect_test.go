@@ -100,6 +100,9 @@ var wantCatalogue = []want{
 	// Sprint 13.1, section 5.1: the upgrade to organizations.
 	{"M78", "pandokos.upgrade.pending", "G", "{upgrade}", nil, "pandokos_upgrade_pending"},
 	{"M79", "pandokos.vault.installation_data_keys", "G", "{key}", nil, "pandokos_vault_installation_data_keys"},
+	// Sprint 13.2: what stays legacy in identity by level.
+	{"M80", "pandokos.identity.legacy", "G", "{entry}", []string{"kind"}, "pandokos_identity_legacy"},
+	{"M81", "pandokos.authn.legacy_tokens", "C", "{token}", nil, "pandokos_authn_legacy_tokens_total"},
 }
 
 // wantByName indexes wantCatalogue.

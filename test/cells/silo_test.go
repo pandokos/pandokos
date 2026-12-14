@@ -55,7 +55,7 @@ func TestSiloRejectsAnotherTenantsCredential(t *testing.T) {
 
 	// B's token, registered at the pool, through the tool of the cell and its API.
 	const audience, subject = "pandokos-cells", "workload-b"
-	out := p.Pool.CLI(b.Admin, "token-issuer", "create", "--tenant", b.ID, "--name", "idp", "--issuer", idp.Issuer(), "--audience", audience)
+	out := p.Pool.CLI(b.OrgKey, "organization-issuer", "create", "--organization", b.Organization, "--name", "idp", "--issuer", idp.Issuer(), "--audience", audience)
 	issuer := reUUID.FindString(out)
 	p.Pool.CLI(b.Admin, "subject-mapping", "create", "--tenant", b.ID, "--issuer", issuer, "--subject", subject, "--service-account", b.SA)
 	token := idp.Sign("ES256", idp.Standard(subject, audience, 10*time.Minute).With("iss", idp.Issuer()))

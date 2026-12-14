@@ -301,15 +301,15 @@ func tenantStateFull() map[string]any {
 	base := "/v1/tenants/" + tidAcme
 	st[base+"/limits"] = append(st[base+"/limits"].([]any),
 		adminapi.LimitRule{ID: "0192f0f0-7777-7000-8000-0000000000f4", SubjectKind: adminapi.LimitSubjectKindKey, SubjectID: mappingTenantID, Metric: adminapi.LimitMetricRequestsPerDay, Limit: 5, Enforce: true, Thresholds: []int{}})
-	st[base+"/token-issuers"] = items(adminapi.TokenIssuer{ID: issuerTenantID, TenantID: tidAcme, Name: "corp-idp", Description: "The company's identity provider", Issuer: "https://idp.example.test",
-		Audience: "pandokos-acme", Algorithms: []string{"RS256", "ES256"}, SubjectClaim: "sub", RequiredClaims: map[string]string{"azp": "pandokos", "env": "prod"}, Enabled: true, CreatedAt: t0, UpdatedAt: t0})
+	st[base+"/token-issuers"] = items(adminapi.TokenIssuer{ID: issuerTenantID, Name: "corp-idp", Description: "The company's identity provider", Issuer: "https://idp.example.test",
+		Audience: "pandokos-acme", SubjectClaim: "sub", Enabled: true})
 	st[base+"/platform-issuers"] = items(adminapi.TenantPlatformIssuer{ID: issuerPlatformID, Name: "shared-idp", Issuer: "https://shared.example.test", Audience: "pandokos",
 		SubjectClaim: "sub", TenantClaim: "org", ClaimValue: tidAcme, Enabled: true})
 	st[base+"/subject-mappings"] = items(
-		adminapi.SubjectMapping{ID: mappingTenantID, TenantID: tidAcme, Issuer: adminapi.IssuerRef{Scope: adminapi.IssuerScopeTenant, ID: issuerTenantID, Name: "corp-idp"}, Subject: "ci-runner",
-			ServiceAccountID: saBilling, ServiceAccountName: "billing", Description: "The CI of the billing team", CreatedAt: t0},
-		adminapi.SubjectMapping{ID: mappingID, TenantID: tidAcme, Issuer: adminapi.IssuerRef{Scope: adminapi.IssuerScopePlatform, ID: issuerPlatformID, Name: "shared-idp"}, Subject: "svc-reports",
-			ServiceAccountID: saReports, ServiceAccountName: "reports", CreatedAt: t0})
+		adminapi.SubjectMapping{ID: mappingTenantID, Issuer: adminapi.NamedRef{ID: issuerTenantID, Name: "corp-idp"}, Subject: "ci-runner",
+			ServiceAccount: adminapi.NamedRef{ID: saBilling, Name: "billing"}, Description: "The CI of the billing team", CreatedAt: t0, UpdatedAt: t0},
+		adminapi.SubjectMapping{ID: mappingID, Issuer: adminapi.NamedRef{ID: issuerPlatformID, Name: "shared-idp"}, Subject: "svc-reports",
+			ServiceAccount: adminapi.NamedRef{ID: saReports, Name: "reports"}, Legacy: true, CreatedAt: t0, UpdatedAt: t0})
 	st[base+"/event-destinations"] = items(
 		adminapi.EventDestination{ID: destination2ID, TenantID: tidAcme, Name: "audit-sink", URL: "https://sink.example.test/events", Enabled: false, SecretCreatedAt: t0, CreatedAt: t0, UpdatedAt: t0,
 			Delivery: adminapi.EventDelivery{State: canaryDelivery, Cursor: 31337, Head: 31340}},
@@ -323,8 +323,8 @@ func tenantStateFull() map[string]any {
 // text of their subject: "key: …", "mapping: …", "service_account: …", "tenant".
 func wantTenantFull() *tdoc {
 	d := wantTenant()
-	d.TokenIssuers = []declare.TokenIssuer{{Name: "corp-idp", Description: "The company's identity provider", Issuer: "https://idp.example.test", Audience: "pandokos-acme",
-		Algorithms: []string{"ES256", "RS256"}, SubjectClaim: "sub", RequiredClaims: ptr(map[string]string{"azp": "pandokos", "env": "prod"}), JWKSURI: ptr(""), Enabled: ptr(true)}}
+	// The token issuers of the organization are in the organization's document (sprint 13.2): a tenant's export names
+	// them in its mappings and holds none.
 	d.SubjectMappings = []declare.SubjectMapping{
 		{Issuer: declare.MappingIssuer{Scope: "platform", Name: "shared-idp"}, Subject: "svc-reports", ServiceAccount: "reports"},
 		{Issuer: declare.MappingIssuer{Scope: "tenant", Name: "corp-idp"}, Subject: "ci-runner", ServiceAccount: "billing", Description: "The CI of the billing team"},
@@ -371,6 +371,57 @@ func organizationState() map[string]any {
 	}
 }
 
+// More identifiers of the fixture of sprint 13.2: identity by level.
+const (
+	orgIssuerID    = "0192f0f0-2222-7000-8000-0000000000e3" // a token issuer of organization orgA
+	orgAccountID   = "0192f0f0-3333-7000-8000-0000000000b3" // a service account of orgA
+	orgMappingID   = "0192f0f0-6666-7000-8000-0000000000e3" // a mapping of orgA
+	platAccountID  = "0192f0f0-3333-7000-8000-0000000000b4" // a service account of the platform
+	platMappingID  = "0192f0f0-6666-7000-8000-0000000000e4" // a mapping of the platform
+	legacyIssuerID = "0192f0f0-2222-7000-8000-0000000000e5" // an issuer of orgA that mirrors one of v0.4
+)
+
+// organizationStateFull is organizationState and the sections of sprint 13.2: a service account, a token issuer and a
+// mapping of the organization, and an issuer that mirrors one of v0.4 (it cannot be changed).
+func organizationStateFull() map[string]any {
+	st := organizationState()
+	base := "/v1/organizations/" + orgA
+	st[base+"/service-accounts"] = items(adminapi.OrganizationServiceAccount{ID: orgAccountID, Name: "ops", Description: "Operations", Roles: []string{"organization-auditor"},
+		State: adminapi.ServiceAccountStateActive, CreatedAt: t0, UpdatedAt: t0})
+	st[base+"/token-issuers"] = items(
+		adminapi.OrganizationIssuer{ID: orgIssuerID, Name: "corp-idp", Description: "The company's identity provider", Issuer: "https://idp.example.test", Audience: "pandokos-acme",
+			Algorithms: []string{"ES256", "RS256"}, SubjectClaim: "sub", RequiredClaims: map[string]string{"azp": "pandokos"}, Enabled: true, CreatedAt: t0, UpdatedAt: t0},
+		adminapi.OrganizationIssuer{ID: legacyIssuerID, Name: "old-idp", Issuer: "https://old.example.test", Audience: "pandokos-old", SubjectClaim: "sub", Enabled: true, Legacy: true,
+			Algorithms: []string{}, RequiredClaims: map[string]string{}, CreatedAt: t0, UpdatedAt: t0})
+	st[base+"/subject-mappings"] = items(adminapi.OrganizationSubjectMapping{ID: orgMappingID, Issuer: adminapi.NamedRef{ID: orgIssuerID, Name: "corp-idp"}, Subject: "ci-runner",
+		ServiceAccount: adminapi.NamedRef{ID: orgAccountID, Name: "ops"}, Description: "The CI", CreatedAt: t0, UpdatedAt: t0})
+	return st
+}
+
+// wantOrganizationFull is the document that organizationStateFull must export to.
+func wantOrganizationFull() *tdoc {
+	return &tdoc{Pandokos: declare.Version, Kind: declare.KindOrganization,
+		Tenants:         []declare.OrganizationTenant{{Name: "acme", ExternalReference: "crm-4711"}, {Name: "globex", ExternalReference: "crm-0815"}},
+		ServiceAccounts: []declare.ServiceAccount{{Name: "ops", Description: "Operations", Roles: []string{"organization-auditor"}}},
+		TokenIssuers: []declare.TokenIssuer{
+			{Name: "corp-idp", Description: "The company's identity provider", Issuer: "https://idp.example.test", Audience: "pandokos-acme", JWKSURI: ptr(""),
+				Algorithms: []string{"ES256", "RS256"}, SubjectClaim: "sub", RequiredClaims: ptr(map[string]string{"azp": "pandokos"}), Enabled: ptr(true)},
+			{Name: "old-idp", Issuer: "https://old.example.test", Audience: "pandokos-old", JWKSURI: ptr(""), SubjectClaim: "sub", RequiredClaims: ptr(map[string]string{}), Enabled: ptr(true)},
+		},
+		SubjectMappings: []declare.SubjectMapping{{Issuer: declare.MappingIssuer{Name: "corp-idp"}, Subject: "ci-runner", ServiceAccount: "ops", Description: "The CI"}},
+	}
+}
+
+// platformIdentityState is platformStateFull and the service accounts and mappings of the platform.
+func platformIdentityState() map[string]any {
+	st := platformStateFull()
+	st["/v1/platform-service-accounts"] = items(adminapi.PlatformServiceAccount{ID: platAccountID, Name: "ops", Description: "Operations", Roles: []string{"platform-auditor"},
+		State: adminapi.ServiceAccountStateActive, CreatedAt: t0, UpdatedAt: t0})
+	st["/v1/platform-subject-mappings"] = items(adminapi.PlatformSubjectMapping{ID: platMappingID, Issuer: adminapi.NamedRef{ID: issuerPlatformID, Name: "shared-idp"}, Subject: "ops-subject",
+		ServiceAccount: adminapi.NamedRef{ID: platAccountID, Name: "ops"}, CreatedAt: t0, UpdatedAt: t0})
+	return st
+}
+
 // adminOrganization is an organization as the platform lists it.
 func adminOrganization(name, display string, maxTenants int, currency string) adminapi.Organization {
 	return adminapi.Organization{ID: "0192f0f0-1111-7000-8000-0000000000d1", Name: name, DisplayName: display, State: adminapi.OrganizationStateActive,
@@ -381,8 +432,7 @@ func adminOrganization(name, display string, maxTenants int, currency string) ad
 func wantPlatformFull() *tdoc {
 	d := wantPlatform()
 	d.PlatformIssuers = []declare.PlatformIssuer{{Name: "shared-idp", Description: "One IdP for the platform", Issuer: "https://shared.example.test", Audience: "pandokos",
-		JWKSURI: ptr("https://shared.example.test/keys"), Algorithms: []string{"RS256"}, SubjectClaim: "sub", TenantClaim: "org", RequiredClaims: ptr(map[string]string{"azp": "pandokos"}), Enabled: ptr(true),
-		Tenants: []declare.IssuerTenant{{Tenant: "acme"}, {Tenant: "globex", ClaimValue: "globex-co"}}}}
+		JWKSURI: ptr("https://shared.example.test/keys"), Algorithms: []string{"RS256"}, SubjectClaim: "sub", TenantClaim: "org", RequiredClaims: ptr(map[string]string{"azp": "pandokos"}), Enabled: ptr(true)}}
 	return d
 }
 

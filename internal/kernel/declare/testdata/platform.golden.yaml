@@ -71,7 +71,3 @@ platform_issuers:
     required_claims:
       azp: pandokos
     enabled: true
-    tenants:
-      - tenant: acme
-      - tenant: globex
-        claim_value: globex-co

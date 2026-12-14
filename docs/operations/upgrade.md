@@ -91,7 +91,9 @@ limits hold across it; a test holds that a quota admits exactly its value while 
 
 ### The upgrade to v0.5 (organizations)
 
-v0.5 adds organizations ([organizations guide](organizations.md)). Its migration `0021` rolls (section 5), but the new
+v0.5 adds organizations ([organizations guide](organizations.md)) and identity by level
+([ADR 0091](../adr/0091-identity-by-level-service-accounts-organization-issuers-and-one-identity-one-account.md)). Its
+migrations `0021` and `0022` roll (section 5), but the new
 form of a data key (wrapped by the key of an organization) cannot be opened by a v0.4 instance. So the upgrade has one
 step more, which you take when no v0.4 instance runs any more:
 
@@ -109,12 +111,83 @@ step more, which you take when no v0.4 instance runs any more:
    keys under the key of the tenant's organization, creates the missing organization keys, and the worker wraps every
    existing data key; a v0.4 instance cannot open such a key and must never be started again. Going back is a
    restore of a backup taken before completion ([ADR 0075](../adr/0075-upgrade-policy-and-the-tested-upgrade.md)).
+   What this step also does to identity is in [the identity upgrade](#identity-in-the-upgrade-to-v05) below.
 5. Wait until `pandokos_vault_installation_data_keys` (M79) reaches 0, and `upgrade status` shows no data key in the
    installation form and no tenant without an organization.
 
+#### Identity in the upgrade to v0.5
+
+The order is **roll out, complete, then manage identities**. v0.5 converts what v0.4 holds with one idempotent function,
+`identity_convert`, called by migration `0022`, by every pass of the worker's job for organizations, by the
+administration process at start and by `pandokos upgrade complete`.
+
+*While v0.4 and v0.5 instances run together:*
+
+- Every platform key gets a **platform service account** `key-<key id>` with the key's role (`platform_service_account.adopt`);
+  a key a v0.4 instance issues meanwhile is adopted within a pass and, until then, authenticates with its role. A
+  tenant's issuers and their subject mappings are **mirrored** as issuers and identities of the tenant's organization,
+  under the same identifiers, and what a v0.4 instance adds, changes or deletes is followed within one worker pass. **A v0.4
+  rename of an issuer is not followed**: the mirror keeps its name; rename it on the organization after the completion.
+  A tenant whose conversion raises is rolled back alone (the worker logs `identity conversion skipped tenants`) and its
+  not yet mirrored issuers show as `mirror_conflict`.
+- v0.4 instances see their own rows, untouched. They do not know what v0.5 creates (organization issuers, mappings of
+  platform and organization accounts): a token created through v0.5 is refused by a v0.4 instance, which fails closed,
+  until that instance is replaced. An organization user is an `app_user` without tenant, which v0.4.1 would read as a
+  platform-managed user: v0.5 makes none (`createOrganizationUser`, an administrator of kind `user`) before the completion,
+  `409 upgrade_pending`.
+- A support action opened with a platform key before the upgrade, or on a v0.4 instance, is not seen by v0.5 for that key
+  (the actor of v0.5 is the key's service account): reopen it after the upgrade. A request retried with the same
+  `Idempotency-Key` across the upgrade is not replayed.
+- v0.5 **refuses** (`409 upgrade_pending`) to change or delete a mirrored issuer or mapping and to **disable a platform
+  service account**: a v0.4 instance would not follow, so a revocation would not reach it. Create new things freely;
+  change the old ones after the completion.
+- A tenant administrator can no longer register an issuer. A tenant reads the issuers of its organization, mirrors
+  included; they become the organization's own at completion.
+
+*At `pandokos upgrade complete` and in every pass after:*
+
+- The mirrored issuers and mappings become the organization's own and the v0.4 rows are deleted; a limit rule that
+  named a mapping keeps its identifier and names the identity.
+- A **platform issuer that lists the tenants of one organization**, holds no platform mapping and maps no identity in
+  two tenants, becomes an issuer of that organization (the mappings keep their identifiers; the platform issuer is
+  deleted). `convertPlatformIssuer` (`pandokos platform-issuer convert ISSUER`) does it for one that became convertible
+  later.
+- **Platform-managed local users with memberships are split** by organization (one organization user each, same username
+  and password hash); the original is disabled unless it holds a platform role ([sign-in guide](sign-in.md#3b-people-of-an-organization)).
+- It then **prints** what it did and what stays: `upgrade <result>: schema version N`, then
+  `converted: T tenant issuers, P platform issuers, U users split` (or that a worker already converted identity), then
+  `legacy: nothing stays in the model of v0.4`, or `legacy: N entries stay in the model of v0.4` with one line each:
+  the kind, the issuer or subject, the reason and the counts of tenants and organizations.
+
+*What stays, until v1.0.0.* The reasons, and what to do:
+
+| Entry | Reason | What to do |
+|---|---|---|
+| a platform issuer that lists tenants | `several_organizations`: tenants of more than one organization | remove tenants from its list (`platform-issuer remove-tenant`) until one organization's remain, or register one issuer per organization with its own audience |
+| | `identity_in_several_tenants`: an identity is mapped in more than one tenant | delete the mapping in the other tenants |
+| | `has_platform_mappings`: it holds platform mappings | it stays on the v0.4 path, **served on both listeners**; delete or remap its platform mappings, then convert it |
+| | `tenant_without_organization`, `tenant_closing`, `pending` | wait for adoption or the deletion of the tenant; `pending` converts at the next pass |
+| a mirrored issuer or mapping (`tenant_issuer`, `identity`) | `mirror_conflict`: its place in the organization was taken (the name, the pair or the identity); after completion also `pending` | rename or remove the other one; the worker retries every pass |
+| a user | `username_taken`: the organization has a local account of that name | the user is not split there; rename one of them |
+| federated platform users that are members of tenants | `platform_provider` | they keep their memberships through the platform provider; to be converted when the sign-in provider of an organization exists (sprint 13.4) |
+
+What stays is served as in v0.4 (a legacy platform issuer maps its tokens to tenants by the tenant claim), counted by the
+counter M81 `pandokos_authn_legacy_tokens_total`, listed by `pandokos upgrade status` and `pandokos platform-issuer
+legacy` (`GET /v1/identity/legacy`), shown by the gauge M80 `pandokos_identity_legacy{kind}` and warned about in the
+log (`legacy identity remains`) at the first pass and whenever the counts change; **it is refused from v1.0.0**.
+`pandokos upgrade status` prints, after the lines of 13.1, `N mirrored issuers`, `N legacy platform issuers`, `N identities
+in several tenants`, `N federated members` and `N users to split`.
+
+*After the completion, to manage identities:* an organization has no administrator until someone issues one
+(`pandokos organization administrator ORG --key-out FILE`, or an administrator user through the API); the organization
+then registers issuers (`organization-issuer create`), maps identities, and creates service accounts and users. A token
+of an organization or platform account is accepted on the administration listener only, behind `tokens.admin_listener`;
+see [tokens](tokens.md#14-bearer-tokens-on-platform-and-organization-accounts).
+
 `pandokos migrate` on an empty database records the completion itself: a new installation has no older instance. Before
 this release a Helm hook does not run the step; you do. The upgrade to v0.5 is also the one that removes `createTenant`,
-`updateTenant` and the permission `tenant:write`; see the [release notes](../releases/v0.5.0-draft.md).
+`updateTenant` and the permission `tenant:write`, and the issuer operations of tenants and `putPlatformIssuerTenant`
+(with `token_issuer:write` and `token_issuer:delete`); see the [release notes](../releases/v0.5.0-draft.md).
 
 ## 5. If you forget to stop an instance
 
@@ -168,7 +241,9 @@ With several instances ([replicas guide](replicas.md), [ADR 0079](../adr/0079-re
    - **How a migration is held to its header.** Lint rule L-24 rejects, in a migration with a `K` below its version,
      the statements an older binary cannot survive (a drop or rename of what an earlier migration created, a type
      change, `SET NOT NULL`, a new constraint or trigger on an existing table, a `REVOKE`, a changed function
-     signature, a `DELETE`, `UPDATE` or `TRUNCATE` of existing rows), and a test runs the older binary as gateway,
+     signature, a `DELETE`, `UPDATE` or `TRUNCATE` of existing rows). What a migration above `K` created counts as not
+     existing for a binary built for `K` (migration `0022` changes `organization_key`, which `0021` created), and a foreign key may
+     give way to constraint triggers of its name (the gateway's `0023`), and a test runs the older binary as gateway,
      administration and worker on the newer schema with traffic and fails on any error. Until the pinned previous
      release has the mechanism (v0.3 does not), the tests run on a pair built from this tree: the binary against a
      copy of the tree with one more migration, one that declares the current version and one that declares its own.

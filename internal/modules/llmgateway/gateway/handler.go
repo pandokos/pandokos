@@ -504,10 +504,11 @@ func (h *Handler) authenticate(r *http.Request, st *reqState) bool {
 		if errors.As(err, &d) {
 			detail = d.Detail()
 		}
-		// The line says why, never who: the key, the tenant, the issuer and the subject go to the
-		// tenant's audit log only (ADR 0055).
+		// The line says why, never who: the key, the tenant, the issuer and the subject go to an audit log
+		// only (ADR 0055): the tenant's, or, for a token whose identity is no tenant's, the organization's or the
+		// platform's.
 		attrs := []any{"listener", "inference", "request_id", st.id, "reason", detail.Reason}
-		if detail.TenantID != "" && h.failures != nil {
+		if authz.FailureAuditable(detail.TenantID, detail.IssuerID, detail.IssuerScope, detail.Subject, detail.Reason) && h.failures != nil {
 			audited := h.failures.Record(r.Context(), AuthFailure{
 				RequestID: st.id, Reason: detail.Reason, KeyID: detail.KeyID, TenantID: detail.TenantID,
 				IssuerID: detail.IssuerID, IssuerScope: detail.IssuerScope, Subject: detail.Subject,

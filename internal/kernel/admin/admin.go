@@ -5,6 +5,7 @@ package admin
 import (
 	"bytes"
 	"context"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/account"
@@ -364,7 +366,11 @@ func (s *server) beforeKey(ctx context.Context, r *http.Request, op *adminapi.Op
 	var p authz.Principal
 	var err error
 	if key, ok := bearer(r.Header.Get("Authorization")); ok {
-		p, err = s.auth.Authenticate(ctx, key)
+		var peer []*x509.Certificate
+		if r.TLS != nil {
+			peer = r.TLS.PeerCertificates // as the gateway: possession is proved by the handshake, the chain is the issuer's
+		}
+		p, err = s.auth.AuthenticateOn(ctx, key, peer)
 	} else {
 		err = &authn.Failure{Reason: "malformed"}
 	}
@@ -379,11 +385,19 @@ func (s *server) beforeKey(ctx context.Context, r *http.Request, op *adminapi.Op
 	if s.pinnedAway(params) {
 		return ctx, ErrNotFound
 	}
-	if perm, ok := authz.Lookup(op.Permission); ok && perm.Scope == authz.ScopeTenant && p.Kind == authz.KindPlatform {
-		// The one place where a platform key has nothing to do in a tenant: unless it has an open
-		// support action there (section 5.6). A path that names no tenant keeps its old answer.
+	if perm, ok := authz.Lookup(op.Permission); ok && perm.Scope == authz.ScopeTenant && (p.Kind == authz.KindPlatform || !p.OrganizationID.IsZero()) {
+		// The one place where a platform key, or an organization's principal, has nothing to do in a tenant: unless it
+		// has an open support action there (section 5.6; for an organization, the one that the header names). A path
+		// that names no tenant keeps its old answer.
 		if tid, perr := tenant.ParseID(params["tenant"]); perr == nil {
-			sp, ok, err := s.supportPrincipal(ctx, p, tid)
+			var sp authz.Principal
+			var ok bool
+			var err error
+			if p.Kind == authz.KindPlatform {
+				sp, ok, err = s.supportPrincipal(ctx, p, tid)
+			} else {
+				sp, ok, err = s.organizationSupportPrincipal(ctx, p, tid, r.Header.Get(supportActionHeader))
+			}
 			if err != nil {
 				return ctx, err
 			}
@@ -448,8 +462,23 @@ func (s *server) decide(ctx context.Context, p authz.Principal, op *adminapi.Ope
 	default:
 		return ctx, errForbidden
 	}
+	if !p.SupportOrganizationID.IsZero() {
+		// An organization under its support action does its work in the organization's transaction with the tenant
+		// bound, and reads the action again there (section 5.8): every tenant session of the request is that one.
+		actor := audit.ActorOf(p)
+		ctx = store.WithSupportAction(ctx, store.SupportAction{ID: p.SupportActionID, OrganizationID: p.SupportOrganizationID,
+			TenantID: p.TenantID, ActorType: string(actor.Type), ActorID: actor.ID})
+		if f := afterSupportBinding.Load(); f != nil {
+			(*f)(ctx)
+		}
+	}
 	return authz.WithPrincipal(ctx, p), nil
 }
+
+// afterSupportBinding is a test seam: it runs once the support action of a request is bound and before the handler's
+// work transaction, which is where an action can end between the authorization and the work. Nothing but a test
+// sets it (export_test.go).
+var afterSupportBinding atomic.Pointer[func(ctx context.Context)]
 
 // organizationTarget is the organization an operation of the organization scope acts on: the one that its path
 // names, by ID or by name; getOwnOrganization names none and acts on the caller's own. own is false for any
@@ -505,30 +534,54 @@ func (s *server) beforeSession(ctx context.Context, r *http.Request, op *adminap
 	if p.Name == "" {
 		p.Name = user.DisplayName
 	}
+	ofOrganization := !user.OrganizationID.IsZero()
 	perm, known := authz.Lookup(op.Permission)
-	if known && perm.Scope == authz.ScopeTenant {
+	switch {
+	case known && perm.Scope == authz.ScopeTenant:
 		tid, perr := tenant.ParseID(params["tenant"])
 		if perr != nil {
 			return ctx, ErrNotFound
 		}
 		mp, err := s.memberPrincipal(ctx, user, sess, tid)
+		if err == nil && ofOrganization {
+			// The database keeps the memberships of such a user inside its organization; the request asks again.
+			if err = s.organizationOwns(ctx, user.OrganizationID, tid); err != nil {
+				return ctx, err
+			}
+		}
 		if errors.Is(err, ErrNotFound) {
-			// Not a member: the platform user's support action in this tenant, if it has one.
 			base := p
-			base.Roles = user.PlatformRoles
-			sp, ok, serr := s.supportPrincipal(ctx, base, tid)
+			var ok bool
+			var serr error
+			if ofOrganization {
+				// Not a member: the organization support action that the header names, in a tenant of the organization.
+				base.OrganizationID, base.OrganizationName, base.OrganizationState, base.Roles = user.OrganizationID, user.OrganizationName, user.OrganizationState, user.OrganizationRoles
+				mp, ok, serr = s.organizationSupportPrincipal(ctx, base, tid, r.Header.Get(supportActionHeader))
+				if serr == nil && !ok {
+					serr = s.organizationOwns(ctx, user.OrganizationID, tid)
+					if serr == nil {
+						serr = errForbidden // a tenant of its own organization, without a membership
+					}
+				}
+			} else {
+				// Not a member: the platform user's support action in this tenant, if it has one.
+				base.Roles = user.PlatformRoles
+				mp, ok, serr = s.supportPrincipal(ctx, base, tid)
+			}
 			if serr != nil {
 				return ctx, serr
 			}
 			if ok {
-				mp, err = sp, nil
+				err = nil
 			}
 		}
 		if err != nil {
 			return ctx, err
 		}
 		p = mp
-	} else {
+	case ofOrganization:
+		p.OrganizationID, p.OrganizationName, p.OrganizationState, p.Roles = user.OrganizationID, user.OrganizationName, user.OrganizationState, user.OrganizationRoles
+	default:
 		p.Roles = user.PlatformRoles
 	}
 	st.principal, st.session, st.user = &p, &sess, &user
@@ -540,6 +593,18 @@ func (s *server) beforeSession(ctx context.Context, r *http.Request, op *adminap
 		s.log.Debug("session use not recorded", "request_id", st.id, "error", err.Error())
 	}
 	return ctx, nil
+}
+
+// organizationOwns is nil when the tenant is one of the organization, and ErrNotFound for any other tenant, which
+// the answer does not tell from one that does not exist.
+func (s *server) organizationOwns(ctx context.Context, id organization.ID, tid tenant.ID) error {
+	err := s.db.WithOrganization(ctx, id, func(ctx context.Context, tx store.Tx) error {
+		return store.BindOrganizationTenant(ctx, tx, tid)
+	})
+	if errors.Is(err, store.ErrNotInOrganization) {
+		return ErrNotFound
+	}
+	return err
 }
 
 // authFailed logs a failed authentication and records it in the audit log, within the cap.
@@ -563,6 +628,7 @@ var errNoAuditLog = errors.New("admin: failure names no audit log")
 func (s *server) recordFailure(ctx context.Context, st *reqState, f *authn.Failure) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 	defer cancel()
+	d := f.Detail()
 	resource := "credential"
 	switch {
 	case strings.HasPrefix(f.KeyID, "t"):
@@ -578,15 +644,28 @@ func (s *server) recordFailure(ctx context.Context, st *reqState, f *authn.Failu
 		Detail: map[string]any{"reason": f.Reason, "listener": "admin"},
 	}
 	if f.IssuerID != "" {
+		// The rule of the gateway: a token of a platform issuer is audited for a verified subject only.
+		if !authz.FailureAuditable(d.TenantID, d.IssuerID, d.IssuerScope, d.Subject, d.Reason) {
+			return errNoAuditLog
+		}
 		// A refused token names the registration; the subject only when its signature was verified.
 		e.ResourceType, e.ResourceID = "token_issuer", f.IssuerID
 		e.Detail["issuer_scope"] = f.IssuerScope
 		if f.Subject != "" {
 			e.Detail["subject"] = f.Subject
 		}
-		if f.TenantID.IsZero() {
-			// No tenant to write to: logged only, as on the gateway.
-			return errNoAuditLog
+		if f.TenantID.IsZero() && f.IssuerScope == "organization" {
+			// The identity is no tenant's: the log of the issuer's organization.
+			var recorded bool
+			err := s.db.Unscoped(ctx, func(ctx context.Context, tx store.Tx) error {
+				var err error
+				recorded, err = audit.RecordIssuerTokenFailure(ctx, tx, f.IssuerID, f.Reason, f.Subject, "admin", st.id)
+				return err
+			})
+			if err == nil && !recorded {
+				err = errNoAuditLog
+			}
+			return err
 		}
 	}
 	if strings.HasPrefix(f.KeyID, "o") {
@@ -675,8 +754,14 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, _ *adminapi.Operat
 		code = adminapi.ProblemCodeOrganizationState
 	case errors.Is(err, errUpgradePending):
 		code = adminapi.ProblemCodeUpgradePending
+	case errors.Is(err, errIssuerInUse):
+		code = adminapi.ProblemCodeIssuerInUse
 	case errors.Is(err, store.ErrNotInOrganization):
 		code = adminapi.ProblemCodeNotFound
+	case errors.Is(err, store.ErrSupportActionGone):
+		// The action that the request ran under ended before its work transaction: the answer of a request that holds
+		// no support action.
+		code = adminapi.ProblemCodeForbidden
 	case errors.Is(err, store.ErrNoOrganization):
 		code = adminapi.ProblemCodeForbidden
 	case errors.Is(err, errEscalation):
@@ -689,6 +774,8 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, _ *adminapi.Operat
 		code = adminapi.ProblemCodeCellPinned
 	case errors.Is(err, ErrNotFound):
 		code = adminapi.ProblemCodeNotFound
+	case errors.Is(err, ErrIdentityMapped):
+		code = adminapi.ProblemCodeIdentityAlreadyMapped
 	case errors.Is(err, ErrConflict):
 		code = adminapi.ProblemCodeConflict
 	case errors.Is(err, ErrInvalidState):
@@ -897,7 +984,7 @@ func constraintProblem(err error, code *adminapi.ProblemCode, fields *[]adminapi
 		*code = adminapi.ProblemCodeInvalidState
 	case "organization_active":
 		*code = adminapi.ProblemCodeOrganizationSuspended
-	case "organization_unknown", "organization_tenant_unknown":
+	case "organization_unknown", "organization_tenant_unknown", "organization_user_unknown":
 		*code = adminapi.ProblemCodeNotFound
 	case "organization_max_tenants":
 		*code = adminapi.ProblemCodeTenantLimitReached

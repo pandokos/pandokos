@@ -652,7 +652,8 @@ var commands = []command{
 		desc := fs.String("description", "", "description")
 		expires := fs.String("expires-at", "", "expiry (RFC 3339)")
 		keyFile := fs.String("key-out", "", "write the key to this new file")
-		role := fs.String("role", "", "platform role of the key: platform-admin (the default) or platform-auditor")
+		role := fs.String("role", "", "superseded by --service-account: platform-auditor makes the new account read-only")
+		account := fs.String("service-account", "", "platform service account whose roles the key holds: name or ID (default: a new account key-<key id> with platform-admin)")
 		if _, err := parse(fs, args, 0); err != nil {
 			return err
 		}
@@ -667,7 +668,7 @@ var commands = []command{
 		if err != nil {
 			return err
 		}
-		res, err := a.client.CreatePlatformKey(a.ctx, adminapi.CreatePlatformKeyInput{Body: adminapi.PlatformKeyCreate{Description: *desc, Role: *role, ExpiresAt: exp}})
+		res, err := a.client.CreatePlatformKey(a.ctx, adminapi.CreatePlatformKeyInput{Body: adminapi.PlatformKeyCreate{ServiceAccount: *account, Description: *desc, Role: *role, ExpiresAt: exp}})
 		if err != nil {
 			out.abandon()
 			return err

@@ -88,7 +88,7 @@ func DefaultSpec() Spec {
 			"signin_throttle":             {Reason: "failed sign-ins per username and source; platform scope only", Restricted: true},
 			"oidc_login":                  {Reason: "sign-in transactions of the identity provider; platform scope only", Restricted: true},
 			"idempotency_key":             {Reason: "idempotency keys of create operations; a tenant's session sees its own, an organization's session those of its organization (rows without a tenant that name it), the platform scope all rows without a tenant, the platform's and the organizations'; protected by its own policies", Restricted: true, OrganizationPolicy: "the rows of an organization's create operations"},
-			"support_action":              {Reason: "Support actions of the platform inside tenants; protected by its own policies", Restricted: true},
+			"support_action":              {Reason: "Support actions inside tenants, of the platform and of an organization; an organization's session sees those it opened in its tenants; protected by its own policies", Restricted: true, OrganizationPolicy: "the support actions an organization opened"},
 			"tenant_deletion":             {Reason: "the request and the progress of the deletion of a tenant; platform scope only; written by the erasure function", Restricted: true},
 			"event_destination_directory": {Reason: "which tenants have destinations, for the claim of the relay; identifiers only; no runtime role has any privilege on it"},
 			"platform_outbox_stream":      {Reason: "the sequence of the platform's event log; written by the functions that append events; no runtime role has any privilege on it"},
@@ -97,6 +97,9 @@ func DefaultSpec() Spec {
 			"organization":                {Reason: "organizations; the platform scope reads and writes them (the state through functions only), the organization scope reads its own row; protected by its own policies", Restricted: true, OrganizationPolicy: "the organization scope reads the row of its own organization"},
 			"upgrade_completed":           {Reason: "the schema versions the operator declared complete; read by every runtime role, written by upgrade_complete only"},
 			"membership_directory":        {Reason: "which tenants a user is a member of, for the lookup function; no runtime role has any privilege on it"},
+			"platform_service_account":    {Reason: "service accounts of the platform and the roles they hold; platform scope only", Restricted: true},
+			"platform_key_account":        {Reason: "which platform service account a platform key belongs to; platform scope only", Restricted: true},
+			"platform_subject_mapping":    {Reason: "which platform service account an identity of a platform issuer is; platform scope only", Restricted: true},
 		},
 		Grants: map[string]map[string][]string{
 			"schema_migration": {
@@ -374,7 +377,37 @@ func DefaultSpec() Spec {
 				"pandokos_admin": {"SELECT"},
 			},
 			"organization_key": {
-				"pandokos_admin": {"INSERT(description,expires_at,key_id,organization_id,roles,secret_hash)", "SELECT", "UPDATE(revoked_at)"},
+				"pandokos_admin": {"INSERT(description,expires_at,key_id,organization_id,secret_hash,service_account_id)", "SELECT", "UPDATE(revoked_at)"},
+			},
+			"platform_service_account": {
+				"pandokos_admin": {"INSERT(description,name,roles)", "SELECT", "UPDATE(description,roles,state)"},
+			},
+			"platform_key_account": {
+				"pandokos_admin": {"INSERT(key_id,service_account_id)", "SELECT"},
+			},
+			"platform_subject_mapping": {
+				"pandokos_admin": {"DELETE", "INSERT(description,issuer_id,service_account_id,subject)", "SELECT"},
+			},
+			"organization_service_account": {
+				"pandokos_admin": {"INSERT(description,name,organization_id,roles)", "SELECT", "UPDATE(description,roles,state)"},
+			},
+			"organization_issuer": {
+				"pandokos_admin": {
+					"DELETE",
+					"INSERT(algorithms,audience,client_certificate_authorities,description,enabled,issuer,jwks_uri,name,organization_id,require_certificate_binding,required_claims,subject_claim)",
+					"SELECT",
+					"UPDATE(algorithms,audience,client_certificate_authorities,description,enabled,issuer,jwks_uri,name,require_certificate_binding,required_claims,subject_claim)",
+				},
+			},
+			"identity_mapping": {
+				"pandokos_gateway": {"SELECT"},
+				"pandokos_admin":   {"DELETE", "INSERT(description,issuer_id,organization_id,organization_service_account_id,service_account_id,subject,tenant_id)", "SELECT", "UPDATE(description)"},
+			},
+			"organization_user": {
+				"pandokos_admin": {"SELECT", "UPDATE(roles)"},
+			},
+			"organization_local_account": {
+				"pandokos_admin": {"INSERT(must_change,organization_id,password_expires_at,password_hash,user_id,username)", "SELECT", "UPDATE(must_change,password_changed_at,password_expires_at,password_hash)"},
 			},
 			"organization_kek": {
 				"pandokos_admin":  {"INSERT(kek_version,organization_id,version,wrapped_key)", "SELECT", "UPDATE(kek_version,state,wrapped_key)"},
@@ -576,10 +609,58 @@ VALUES ($1::uuid, 'platform', 'test.fixture', 'test', 'success') RETURNING id::t
 			},
 			{
 				Table: "organization_key",
-				Insert: `INSERT INTO pandokos.organization_key (organization_id, key_id, roles, secret_hash)
-VALUES ($1::uuid, 'o' || translate(substr(md5(random()::text), 1, 16), '0189', 'ghij'), ARRAY['organization-admin'], sha256(random()::text::bytea)) RETURNING id::text`,
+				Insert: `WITH a AS (INSERT INTO pandokos.organization_service_account (organization_id, name, roles)
+VALUES ($1::uuid, 'fx-' || substr(md5(random()::text), 1, 12), ARRAY['organization-admin']) RETURNING id)
+INSERT INTO pandokos.organization_key (organization_id, key_id, service_account_id, secret_hash)
+SELECT $1::uuid, 'o' || translate(substr(md5(random()::text), 1, 16), '0189', 'ghij'), a.id, sha256(random()::text::bytea) FROM a RETURNING id::text`,
 				Update: `revoked_at = now()`,
 				Access: map[string]string{"admin/platform": "SI", "admin/organization": "SIU"},
+			},
+			{
+				Table: "organization_service_account",
+				Insert: `INSERT INTO pandokos.organization_service_account (organization_id, name, roles)
+VALUES ($1::uuid, 'fx-' || substr(md5(random()::text), 1, 12), ARRAY['organization-auditor']) RETURNING id::text`,
+				Update: `description = 'changed'`,
+				Access: map[string]string{"admin/platform": "SI", "admin/organization": "SIU"},
+			},
+			{
+				Table: "organization_issuer",
+				Insert: `INSERT INTO pandokos.organization_issuer (organization_id, name, issuer, audience)
+VALUES ($1::uuid, 'fx-' || substr(md5(random()::text), 1, 12), 'https://fx-' || substr(md5(random()::text), 1, 12) || '.example', 'fixture') RETURNING id::text`,
+				Update: `description = 'changed'`,
+				Access: map[string]string{"admin/organization": "SIUD"},
+			},
+			{
+				// One row of the organization (tenant_id null); the rows of a tenant are read in the session of the
+				// tenant and are tested apart.
+				Table: "identity_mapping",
+				Insert: `WITH i AS (INSERT INTO pandokos.organization_issuer (organization_id, name, issuer, audience)
+    VALUES ($1::uuid, 'fx-' || substr(md5(random()::text), 1, 12), 'https://fx-' || substr(md5(random()::text), 1, 12) || '.example', 'fixture') RETURNING id),
+ a AS (INSERT INTO pandokos.organization_service_account (organization_id, name, roles)
+    VALUES ($1::uuid, 'fx-' || substr(md5(random()::text), 1, 12), ARRAY['organization-auditor']) RETURNING id)
+INSERT INTO pandokos.identity_mapping (organization_id, issuer_id, subject, organization_service_account_id)
+SELECT $1::uuid, i.id, 'fx-' || substr(md5(random()::text), 1, 12), a.id FROM i, a RETURNING id::text`,
+				Update: `description = 'changed'`,
+				Access: map[string]string{"admin/organization": "SIUD"},
+			},
+			{
+				Table: "organization_user",
+				Insert: `WITH u AS (INSERT INTO pandokos.app_user (sign_in) VALUES ('local') RETURNING id)
+INSERT INTO pandokos.organization_user (organization_id, user_id) SELECT $1::uuid, u.id FROM u RETURNING user_id::text`,
+				Key:    "user_id",
+				Update: `roles = ARRAY['organization-auditor']`,
+				Access: map[string]string{"admin/platform": "S", "admin/organization": "SU"},
+			},
+			{
+				Table: "organization_local_account",
+				Insert: `WITH u AS (INSERT INTO pandokos.app_user (sign_in) VALUES ('local') RETURNING id),
+ o AS (INSERT INTO pandokos.organization_user (organization_id, user_id) SELECT $1::uuid, u.id FROM u RETURNING user_id)
+INSERT INTO pandokos.organization_local_account (organization_id, user_id, username, password_hash)
+SELECT $1::uuid, o.user_id, 'fx-' || substr(md5(random()::text), 1, 12),
+       '$argon2id$v=19$m=19456,t=2,p=1$' || repeat('A', 22) || '$' || repeat('A', 43) FROM o RETURNING user_id::text`,
+				Key:    "user_id",
+				Update: `must_change = false`,
+				Access: map[string]string{"admin/platform": "SU", "admin/organization": "SU"},
 			},
 			{
 				Table: "organization_kek",
@@ -604,7 +685,12 @@ SELECT $1::uuid, 1, v.id, decode(repeat('00', 61), 'hex') FROM pandokos.kek_vers
 			"tenant_organization_kek", "organization_kek_hold", "organization_kek_open", "organization_kek_stale", "organization_kek_usage", "organization_kek_retire",
 			"organization_adopt_tenants", "organization_tenant_create", "organization_tenant_update", "organization_tenant_set_state",
 			"organization_tenant_request_deletion", "organization_tenant_cancel_deletion", "organization_tenants",
-			"organization_set_state", "organization_erase", "upgrade_complete"},
+			"organization_set_state", "organization_erase", "upgrade_complete",
+			"platform_key_account_sync", "platform_keys_adopt", "organization_issuer_directory", "issuer_resolve", "organization_issuer_registration",
+			"tenant_organization_issuers", "identity_mapping_guard", "identity_lookup", "record_organization_token_failure", "organization_support_open",
+			"platform_issuer_convert", "organization_user_create", "organization_user_update", "organization_user_release", "organization_users",
+			"organization_user_tenants", "identity_convert", "identity_legacy", "identity_split_pending",
+			"organization_issuer_mapping_count", "limit_rule_identity", "limit_rule_identity_check"},
 		Views:      []string{"provider_credential_metadata"},
 		AppendOnly: []string{"audit_event", "platform_audit_event", "price_import", "usage_record", "limit_event", "outbox_event", "platform_outbox_event", "organization_audit_event"},
 	}

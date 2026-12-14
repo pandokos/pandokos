@@ -21,12 +21,16 @@ import (
 // sw is a tenant, its owner, and two platform administrators: a key and a user.
 type sw struct {
 	*rw
-	key    *apitest.Caller
-	keyID  string
-	user   *apitest.Browser
-	userID string
+	key   *apitest.Caller
+	keyID string
+	// actorID is the service account of the platform that the key acts as: the actor of the rows it writes.
+	actorID string
+	user    *apitest.Browser
+	userID  string
 	// reasonOrg is the organization whose log TestReasonRequired reads; reasonDrivers makes it.
 	reasonOrg *apitest.Organization
+	// reasonTenants are the tenants of reasonOrg that a driver acted in, whose logs hold what the organization's operations wrote there.
+	reasonTenants []string
 }
 
 func newSW(t *testing.T, mutate ...func(*admin.Options)) *sw {
@@ -43,6 +47,10 @@ func newSW(t *testing.T, mutate ...func(*admin.Options)) *sw {
 	w := &sw{rw: &rw{people: p, owner: p.api.Owner(t, p.tenant.ID)}}
 	w.key, w.user = w.api.PlatformAs(t, authz.RolePlatformAdmin)
 	w.keyID = decode[adminapi.Me](t, w.key.Do(t, "GET", "/v1/me", nil, nil), 200).KeyID
+	if err := w.api.Super(t).QueryRow(ctx(t), `SELECT a.id::text FROM pandokos.platform_key k JOIN pandokos.platform_key_account l ON l.key_id = k.id
+		JOIN pandokos.platform_service_account a ON a.id = l.service_account_id WHERE k.key_id = $1`, w.keyID).Scan(&w.actorID); err != nil {
+		t.Fatal(err)
+	}
 	w.userID = decode[adminapi.Me](t, w.user.Do(t, "GET", "/v1/me", nil, nil), 200).ID
 	return w
 }
@@ -146,7 +154,7 @@ func TestSupportOpen(t *testing.T) {
 		reason := reasonOf()
 		a := v.open(t, v.key, reason, []string{authz.ServiceAccountRead, authz.MemberRead}, map[string]any{"duration_seconds": 900})
 		if a.TenantID != v.tenant.ID || a.Reason != reason || a.State != "open" || !reflect.DeepEqual(a.Permissions, []string{authz.MemberRead, authz.ServiceAccountRead}) ||
-			a.Actor.Type != adminapi.SupportActionActorTypePlatform || a.Actor.ID != v.keyID || a.ClosedAt != nil || a.ID == "" {
+			a.Actor.Type != adminapi.SupportActionActorTypePlatform || a.Actor.ID != v.actorID || a.ClosedAt != nil || a.ID == "" {
 			t.Errorf("the response: %+v", a)
 		}
 		if d := a.ExpiresAt.Sub(a.OpenedAt); d < 899*time.Second || d > 901*time.Second {
@@ -158,11 +166,11 @@ func TestSupportOpen(t *testing.T) {
 			Scan(&actor, &actorID, &reasonRow, &perms); err != nil {
 			t.Fatal(err)
 		}
-		if actor != "platform" || actorID != v.keyID || reasonRow != reason || !reflect.DeepEqual(perms, []string{authz.MemberRead, authz.ServiceAccountRead}) {
+		if actor != "platform" || actorID != v.actorID || reasonRow != reason || !reflect.DeepEqual(perms, []string{authz.MemberRead, authz.ServiceAccountRead}) {
 			t.Errorf("the row: %s %s %q %v", actor, actorID, reasonRow, perms)
 		}
 		rows := v.audit(t, "support_action.open")
-		if len(rows) != 1 || rows[0].Reason != reason || rows[0].SupportActionID != a.ID || rows[0].ActorType != "platform" || rows[0].ActorID != v.keyID || rows[0].ResourceType != "support_action" {
+		if len(rows) != 1 || rows[0].Reason != reason || rows[0].SupportActionID != a.ID || rows[0].ActorType != "platform" || rows[0].ActorID != v.actorID || rows[0].ResourceType != "support_action" {
 			t.Fatalf("the tenant's audit rows: %+v", rows)
 		}
 		if !reflect.DeepEqual(rows[0].Detail["permissions"], []any{authz.MemberRead, authz.ServiceAccountRead}) || rows[0].Detail["expires_at"] == nil {
@@ -225,7 +233,7 @@ func TestSupportOpen(t *testing.T) {
 		}
 		defer func() { _ = tx.Rollback(c) }()
 		if _, err := tx.Exec(c, `INSERT INTO pandokos.support_action (tenant_id, actor_type, actor_id, actor_name, key_id, reason, permissions, request_id, expires_at)
-			VALUES ($1::uuid, 'platform', $2, 'other request', $2, 'the other request', '{role:read}', '', now() + interval '1 hour')`, x.tenant.ID, x.keyID); err != nil {
+			VALUES ($1::uuid, 'platform', $2, 'other request', $3, 'the other request', '{role:read}', '', now() + interval '1 hour')`, x.tenant.ID, x.actorID, x.keyID); err != nil {
 			t.Fatal(err)
 		}
 		done := make(chan *apitest.Response, 1)
@@ -696,8 +704,8 @@ func TestSupportAudit(t *testing.T) {
 		for _, r := range found {
 			if r.Action == c.want {
 				matched = true
-				if r.ActorType != "platform" || r.ActorID != w.keyID || r.SupportActionID != action.ID {
-					t.Errorf("%s: the row names %s %s and the action %q, want the platform key %s and %s", c.name, r.ActorType, r.ActorID, r.SupportActionID, w.keyID, action.ID)
+				if r.ActorType != "platform" || r.ActorID != w.actorID || r.SupportActionID != action.ID {
+					t.Errorf("%s: the row names %s %s and the action %q, want the platform account %s and %s", c.name, r.ActorType, r.ActorID, r.SupportActionID, w.actorID, action.ID)
 				}
 			}
 		}

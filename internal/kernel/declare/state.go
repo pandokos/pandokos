@@ -47,7 +47,11 @@ const (
 	keyOrganizations         = "organizations"
 	keyOrganizationTenants   = "organization_tenants"
 	keyPlatformIssuers       = "platform_issuers"
-	keyPlatformIssuerTenants = "platform_issuer_tenants"
+	keyOrgServiceAccounts    = "organization_service_accounts"
+	keyOrgIssuers            = "organization_issuers"
+	keyOrgMappings           = "organization_subject_mappings"
+	keyPlatformAccounts      = "platform_service_accounts"
+	keyPlatformMappings      = "platform_subject_mappings"
 	keyRoles                 = "roles"
 	keyServiceAccounts       = "service_accounts"
 	keyTokenIssuers          = "token_issuers"
@@ -171,49 +175,21 @@ func SortedKeys[V any](m map[string]V) []string {
 // Ptr is a pointer to a copy of the value.
 func Ptr[T any](v T) *T { return &v }
 
-// issuerName is the name of the registration a mapping belongs to: the answer names it, or it is
-// found by ID among the issuers the tenant knows.
-func (s *State) issuerName(m adminapi.SubjectMapping) (string, bool) {
-	if m.Issuer.Name != "" {
-		return m.Issuer.Name, true
-	}
-	switch m.Issuer.Scope {
-	case adminapi.IssuerScopeTenant:
-		for _, i := range StateGet[[]adminapi.TokenIssuer](s, keyTokenIssuers) {
-			if i.ID == m.Issuer.ID {
-				return i.Name, true
-			}
-		}
-	case adminapi.IssuerScopePlatform:
-		for _, i := range StateGet[[]adminapi.TenantPlatformIssuer](s, keyTenantPlatformIssuers) {
-			if i.ID == m.Issuer.ID {
-				return i.Name, true
-			}
-		}
-	}
-	return "", false
-}
-
 // ServiceAccountName is the name of the service account of a mapping.
 func (s *State) ServiceAccountName(m adminapi.SubjectMapping) (string, bool) {
-	if m.ServiceAccountName != "" {
-		return m.ServiceAccountName, true
-	}
-	for _, a := range s.ServiceAccounts() {
-		if a.ID == m.ServiceAccountID {
-			return a.Name, true
-		}
-	}
-	return "", false
+	return m.ServiceAccount.Name, m.ServiceAccount.Name != ""
 }
 
 // MappingKey is the portable name of a mapping: its issuer's scope and name, and its subject.
 func (s *State) MappingKey(m adminapi.SubjectMapping) (MappingSubject, bool) {
-	name, ok := s.issuerName(m)
-	if !ok {
+	if m.Issuer.Name == "" {
 		return MappingSubject{}, false
 	}
-	return MappingSubject{Scope: string(m.Issuer.Scope), Issuer: name, Subject: m.Subject}, true
+	scope := IssuerScopeTenant
+	if m.Legacy {
+		scope = IssuerScopePlatform
+	}
+	return MappingSubject{Scope: scope, Issuer: m.Issuer.Name, Subject: m.Subject}, true
 }
 
 func nonNilClaims(in map[string]string) map[string]string {

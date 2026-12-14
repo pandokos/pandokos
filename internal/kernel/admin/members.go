@@ -33,13 +33,17 @@ func (s *server) memberResult(ctx context.Context, tid tenant.ID, userID string)
 	if err != nil {
 		return nil, err
 	}
+	set, err := s.organizationUsers(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
 	var locks map[string]time.Time
 	if row.ManagingTenantID != nil {
 		if locks, err = s.lockedUntil(ctx, usernamesOf(row.Username)); err != nil {
 			return nil, err
 		}
 	}
-	m := memberOut(row, lockOf(locks, row.Username))
+	m := memberOut(row, set[userID], lockOf(locks, row.Username))
 	return &m, nil
 }
 
@@ -51,7 +55,15 @@ func memberEvent(p authz.Principal, requestID, action, userID, reason string, de
 // member runs fn in the tenant's session on the membership of the user; a user that is not a member is
 // not found. With managed, a member that the platform manages is refused (409): the operations on the
 // account are the managing side's, and the managed user is locked for the change.
-func (s *server) member(ctx context.Context, tid tenant.ID, userID string, managed bool, fn func(ctx context.Context, tx store.Tx, q *queries.Queries, cur queries.GetMemberRow) error) error {
+func (s *server) member(ctx context.Context, tid tenant.ID, userID string, managed bool, fn func(ctx context.Context, tx store.Tx, q *queries.Queries, cur queries.GetMemberRow, org bool) error) error {
+	org := false
+	if isUUID(userID) {
+		set, err := s.organizationUsers(ctx, userID)
+		if err != nil {
+			return err
+		}
+		org = set[userID]
+	}
 	return s.db.WithTenant(ctx, tid, func(ctx context.Context, tx store.Tx) error {
 		q := queries.New(tx)
 		cur, err := q.GetMember(ctx, userID)
@@ -63,13 +75,13 @@ func (s *server) member(ctx context.Context, tid tenant.ID, userID string, manag
 		}
 		if managed {
 			if cur.ManagingTenantID == nil {
-				return InvalidState("user", "is managed by the platform")
+				return InvalidState("user", "is managed by "+managerOf(org))
 			}
 			if _, err := q.LockUser(ctx, userID); err != nil {
 				return err
 			}
 		}
-		return fn(ctx, tx, q, cur)
+		return fn(ctx, tx, q, cur, org)
 	})
 }
 
@@ -112,8 +124,16 @@ func (s *server) ListMembers(ctx context.Context, in adminapi.ListMembersInput) 
 	if err != nil {
 		return nil, err
 	}
+	ids := make([]string, len(rows))
+	for i, r := range rows {
+		ids[i] = r.UserID
+	}
+	set, err := s.organizationUsers(ctx, ids...)
+	if err != nil {
+		return nil, err
+	}
 	for _, r := range rows {
-		out.Items = append(out.Items, memberOut(queries.GetMemberRow(r), lockOf(locks, r.Username)))
+		out.Items = append(out.Items, memberOut(queries.GetMemberRow(r), set[r.UserID], lockOf(locks, r.Username)))
 	}
 	return out, nil
 }
@@ -161,6 +181,9 @@ func (s *server) CreateMember(ctx context.Context, in adminapi.CreateMemberInput
 		}
 		if b.Email != "" {
 			return nil, Invalid("email", "is for a new account")
+		}
+		if err := s.checkAddable(ctx, tid, b.UserID, b.Username); err != nil {
+			return nil, err
 		}
 	}
 	var userID string
@@ -220,6 +243,93 @@ func (s *server) CreateMember(ctx context.Context, in adminapi.CreateMemberInput
 	return &adminapi.MemberCreated{Member: *m, InitialPassword: gen.Password.Reveal()}, nil
 }
 
+// checkAddable refuses the existing account that a tenant may not add: a user of an organization, whose memberships
+// the organization sets, and, once the upgrade is complete, a local user that the platform manages (section 5.6).
+// A user of another organization than the tenant's is not found, as an unknown id is. Any other user, or no user at
+// all, is left to the lookup of the tenant's session.
+func (s *server) checkAddable(ctx context.Context, tid tenant.ID, userID, username string) error {
+	field := "user_id"
+	if userID == "" {
+		field = "username"
+	} else if !isUUID(userID) {
+		return nil
+	}
+	var directory string
+	adopted, same := false, false
+	err := s.db.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
+		q := queries.New(tx)
+		id := userID
+		if id == "" {
+			a, err := q.GetAccountForSignIn(ctx, username)
+			if IsNoRowsErr(err) {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			id = a.UID
+		}
+		var err error
+		directory, err = q.GetUserDirectory(ctx, id)
+		if IsNoRowsErr(err) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		switch directory {
+		case "platform_local":
+			adopted, err = q.IdentityComplete(ctx)
+		case "organization":
+			same, err = q.UserOfTenantOrganization(ctx, queries.UserOfTenantOrganizationParams{UserID: id, TenantID: tid.String()})
+		}
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	switch {
+	case directory == "organization" && !same:
+		return ErrNotFound
+	case directory == "organization":
+		return Invalid(field, "names a user of an organization: the organization sets its memberships")
+	case directory == "platform_local" && adopted:
+		return Invalid(field, "names a local user of the platform, which a tenant no longer adds: the organization creates its own users")
+	}
+	return nil
+}
+
+// managerOf names who manages a user that the tenant does not.
+func managerOf(org bool) string {
+	if org {
+		return "its organization"
+	}
+	return "the platform"
+}
+
+// organizationUsers tells which of the users belong to an organization: the tenant's session cannot read the
+// organization's users.
+func (s *server) organizationUsers(ctx context.Context, ids ...string) (map[string]bool, error) {
+	out := map[string]bool{}
+	var valid []string
+	for _, id := range ids {
+		if isUUID(id) {
+			valid = append(valid, id)
+		}
+	}
+	if len(valid) == 0 {
+		return out, nil
+	}
+	err := s.db.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
+		found, err := queries.New(tx).OrganizationUsersAmong(ctx, valid)
+		for _, id := range found {
+			out[id] = true
+		}
+		return err
+	})
+	return out, err
+}
+
 // UpdateMember changes the roles of a member, and the attributes of a user that the tenant manages.
 func (s *server) UpdateMember(ctx context.Context, in adminapi.UpdateMemberInput) (*adminapi.Member, error) {
 	tid, err := TenantID(in.Tenant)
@@ -232,7 +342,10 @@ func (s *server) UpdateMember(ctx context.Context, in adminapi.UpdateMemberInput
 	}
 	p := PrincipalOf(ctx)
 	st := stateOf(ctx)
-	err = s.member(ctx, tid, in.User, false, func(ctx context.Context, tx store.Tx, q *queries.Queries, cur queries.GetMemberRow) error {
+	err = s.member(ctx, tid, in.User, false, func(ctx context.Context, tx store.Tx, q *queries.Queries, cur queries.GetMemberRow, org bool) error {
+		if b.Roles.Set && org {
+			return InvalidState("roles", "are set by the organization of the user")
+		}
 		if b.Roles.Set {
 			perms, err := s.resolveRoles(ctx, q, b.Roles.Value, true)
 			if err != nil {
@@ -244,7 +357,7 @@ func (s *server) UpdateMember(ctx context.Context, in adminapi.UpdateMemberInput
 		}
 		attributes := b.DisplayName.Set || b.Email.Set
 		if attributes && cur.ManagingTenantID == nil {
-			return InvalidState("user", "is managed by the platform: its attributes are not the tenant's to change")
+			return InvalidState("user", "is managed by "+managerOf(org)+": its attributes are not the tenant's to change")
 		}
 		if attributes {
 			if _, err := q.LockUser(ctx, cur.UserID); err != nil {
@@ -304,7 +417,7 @@ func (s *server) DeleteMember(ctx context.Context, in adminapi.DeleteMemberInput
 	p := PrincipalOf(ctx)
 	st := stateOf(ctx)
 	var out adminapi.Member
-	err = s.member(ctx, tid, in.User, false, func(ctx context.Context, tx store.Tx, q *queries.Queries, cur queries.GetMemberRow) error {
+	err = s.member(ctx, tid, in.User, false, func(ctx context.Context, tx store.Tx, q *queries.Queries, cur queries.GetMemberRow, org bool) error {
 		if p.Kind == authz.KindUser && p.ID == cur.UserID {
 			return InvalidState("user", "a user cannot remove itself")
 		}
@@ -317,7 +430,7 @@ func (s *server) DeleteMember(ctx context.Context, in adminapi.DeleteMemberInput
 				return err
 			}
 		}
-		out = memberOut(cur, nil)
+		out = memberOut(cur, org, nil)
 		if _, err := q.DeleteMembership(ctx, cur.UserID); err != nil {
 			return err
 		}
@@ -352,7 +465,7 @@ func (s *server) setMemberState(ctx context.Context, tenantText, userID, reason,
 	}
 	p := PrincipalOf(ctx)
 	st := stateOf(ctx)
-	err = s.member(ctx, tid, userID, true, func(ctx context.Context, tx store.Tx, q *queries.Queries, cur queries.GetMemberRow) error {
+	err = s.member(ctx, tid, userID, true, func(ctx context.Context, tx store.Tx, q *queries.Queries, cur queries.GetMemberRow, _ bool) error {
 		if to == "disabled" && p.Kind == authz.KindUser && p.ID == cur.UserID {
 			return InvalidState("user", "a user cannot disable itself")
 		}
@@ -405,7 +518,7 @@ func (s *server) ResetMemberPassword(ctx context.Context, in adminapi.ResetMembe
 	if err != nil {
 		return nil, err
 	}
-	err = s.member(ctx, tid, in.User, true, func(ctx context.Context, tx store.Tx, q *queries.Queries, cur queries.GetMemberRow) error {
+	err = s.member(ctx, tid, in.User, true, func(ctx context.Context, tx store.Tx, q *queries.Queries, cur queries.GetMemberRow, _ bool) error {
 		grant, err := q.GetMemberGrant(ctx, cur.UserID)
 		if err != nil {
 			return err
@@ -444,7 +557,7 @@ func (s *server) RevokeMemberSessions(ctx context.Context, in adminapi.RevokeMem
 	p := PrincipalOf(ctx)
 	st := stateOf(ctx)
 	var n int64
-	err = s.member(ctx, tid, in.User, true, func(ctx context.Context, tx store.Tx, q *queries.Queries, cur queries.GetMemberRow) error {
+	err = s.member(ctx, tid, in.User, true, func(ctx context.Context, tx store.Tx, q *queries.Queries, cur queries.GetMemberRow, _ bool) error {
 		var err error
 		if n, err = q.DeleteSessionsOfUser(ctx, queries.DeleteSessionsOfUserParams{UserID: cur.UserID}); err != nil {
 			return err
@@ -466,7 +579,7 @@ func (s *server) UnlockMember(ctx context.Context, in adminapi.UnlockMemberInput
 	p := PrincipalOf(ctx)
 	st := stateOf(ctx)
 	var username string
-	err = s.member(ctx, tid, in.User, true, func(ctx context.Context, tx store.Tx, _ *queries.Queries, cur queries.GetMemberRow) error {
+	err = s.member(ctx, tid, in.User, true, func(ctx context.Context, tx store.Tx, _ *queries.Queries, cur queries.GetMemberRow, _ bool) error {
 		if cur.SignIn != "local" {
 			return InvalidState("user", "has no password")
 		}

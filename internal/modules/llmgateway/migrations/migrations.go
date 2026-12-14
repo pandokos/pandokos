@@ -1,5 +1,5 @@
 // Package migrations holds the schema migrations of the llm-gateway, embedded in the binary (sprint 14.3,
-// section 5.12). The directory sql/ holds no migration yet: the first one has its place here.
+// section 5.12). The first, 0023, makes a limit rule name an identity of an organization issuer (sprint 13.2).
 package migrations
 
 import (

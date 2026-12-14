@@ -44,6 +44,9 @@ func (s *server) GetMe(ctx context.Context, _ adminapi.GetMeInput) (*adminapi.Me
 		PrincipalType: adminapi.PrincipalType(p.Kind), ID: p.ID, Name: p.Name, KeyID: p.KeyID, Bootstrap: p.Bootstrap,
 		Roles: NonNil(append([]string(nil), p.Roles...)), Permissions: NonNil(p.Effective()),
 	}
+	if !p.OrganizationID.IsZero() {
+		m.Organization = &adminapi.NamedRef{ID: p.OrganizationID.String(), Name: p.OrganizationName}
+	}
 	if p.Kind == authz.KindServiceAccount && !p.TenantID.IsZero() { // the principal of an organization key has no tenant
 		m.Tenant = &adminapi.TenantRef{ID: p.TenantID.String(), Name: p.TenantName, State: adminapi.TenantState(p.TenantState)}
 		// In the tenant's own session the tenant reads the organization it belongs to (ORG-21, first half).
@@ -85,6 +88,14 @@ func (s *server) GetMe(ctx context.Context, _ adminapi.GetMeInput) (*adminapi.Me
 		tid, err := tenant.ParseID(raw)
 		if err != nil {
 			return nil, err
+		}
+		if !p.OrganizationID.IsZero() {
+			// A tenant that left the organization gives no role to its user.
+			if err := s.organizationOwns(ctx, p.OrganizationID, tid); errors.Is(err, ErrNotFound) {
+				continue
+			} else if err != nil {
+				return nil, err
+			}
 		}
 		mp, err := s.memberPrincipal(ctx, *st.user, *st.session, tid)
 		if errors.Is(err, ErrNotFound) {

@@ -292,22 +292,25 @@ func (q *Queries) GetOrganizationByName(ctx context.Context, name string) (Pando
 }
 
 const getOrganizationKey = `-- name: GetOrganizationKey :one
-SELECT k.id, k.organization_id, k.key_id, k.description, k.roles, k.expires_at, k.revoked_at, k.created_at,
+SELECT k.id, k.organization_id, k.key_id, k.description, k.service_account_id, a.name AS service_account_name, a.roles, k.expires_at, k.revoked_at, k.created_at,
        (CASE WHEN k.revoked_at IS NOT NULL THEN 'revoked' WHEN k.expires_at <= now() THEN 'expired' ELSE 'active' END)::text AS state
   FROM pandokos.organization_key k
+  JOIN pandokos.organization_service_account a ON a.organization_id = k.organization_id AND a.id = k.service_account_id
  WHERE k.key_id = $1::text
 `
 
 type GetOrganizationKeyRow struct {
-	ID             string
-	OrganizationID string
-	KeyID          string
-	Description    string
-	Roles          []string
-	ExpiresAt      *time.Time
-	RevokedAt      *time.Time
-	CreatedAt      time.Time
-	State          string
+	ID                 string
+	OrganizationID     string
+	KeyID              string
+	Description        string
+	ServiceAccountID   string
+	ServiceAccountName string
+	Roles              []string
+	ExpiresAt          *time.Time
+	RevokedAt          *time.Time
+	CreatedAt          time.Time
+	State              string
 }
 
 // Organization scope: the metadata of one key of the organization, never the hash of its secret.
@@ -319,6 +322,8 @@ func (q *Queries) GetOrganizationKey(ctx context.Context, keyID string) (GetOrga
 		&i.OrganizationID,
 		&i.KeyID,
 		&i.Description,
+		&i.ServiceAccountID,
+		&i.ServiceAccountName,
 		&i.Roles,
 		&i.ExpiresAt,
 		&i.RevokedAt,
@@ -329,26 +334,27 @@ func (q *Queries) GetOrganizationKey(ctx context.Context, keyID string) (GetOrga
 }
 
 const getOrganizationKeyByKeyID = `-- name: GetOrganizationKeyByKeyID :one
-SELECT k.id, k.organization_id, k.key_id, k.description, k.roles, k.secret_hash, k.expires_at, k.revoked_at, k.created_at,
+SELECT k.id, k.organization_id, k.key_id, k.description, k.service_account_id, k.secret_hash, k.expires_at, k.revoked_at, k.created_at,
        (CASE WHEN k.revoked_at IS NOT NULL THEN 'revoked' WHEN k.expires_at <= now() THEN 'expired' ELSE 'active' END)::text AS state
   FROM pandokos.organization_key k
  WHERE k.key_id = $1::text
 `
 
 type GetOrganizationKeyByKeyIDRow struct {
-	ID             string
-	OrganizationID string
-	KeyID          string
-	Description    string
-	Roles          []string
-	SecretHash     []byte
-	ExpiresAt      *time.Time
-	RevokedAt      *time.Time
-	CreatedAt      time.Time
-	State          string
+	ID               string
+	OrganizationID   string
+	KeyID            string
+	Description      string
+	ServiceAccountID string
+	SecretHash       []byte
+	ExpiresAt        *time.Time
+	RevokedAt        *time.Time
+	CreatedAt        time.Time
+	State            string
 }
 
-// Organization scope: the one statement that reads the hash of a key's secret.
+// Organization scope: the one statement that reads the hash of a key's secret. The roles are the account's:
+// GetOrganizationAccountPrincipal reads them.
 func (q *Queries) GetOrganizationKeyByKeyID(ctx context.Context, keyID string) (GetOrganizationKeyByKeyIDRow, error) {
 	row := q.db.QueryRow(ctx, getOrganizationKeyByKeyID, keyID)
 	var i GetOrganizationKeyByKeyIDRow
@@ -357,7 +363,7 @@ func (q *Queries) GetOrganizationKeyByKeyID(ctx context.Context, keyID string) (
 		&i.OrganizationID,
 		&i.KeyID,
 		&i.Description,
-		&i.Roles,
+		&i.ServiceAccountID,
 		&i.SecretHash,
 		&i.ExpiresAt,
 		&i.RevokedAt,
@@ -436,41 +442,49 @@ func (q *Queries) InsertOrganizationKEK(ctx context.Context, arg InsertOrganizat
 }
 
 const insertOrganizationKey = `-- name: InsertOrganizationKey :one
-INSERT INTO pandokos.organization_key (organization_id, key_id, description, roles, secret_hash, expires_at)
-VALUES ($1::uuid, $2::text, $3::text, $4::text[],
-        $5::bytea, $6::timestamptz)
-RETURNING id, organization_id, key_id, description, roles, expires_at, revoked_at, created_at,
-          (CASE WHEN revoked_at IS NOT NULL THEN 'revoked' WHEN expires_at <= now() THEN 'expired' ELSE 'active' END)::text AS state
+WITH k AS (
+    INSERT INTO pandokos.organization_key (organization_id, key_id, description, service_account_id, secret_hash, expires_at)
+    VALUES ($1::uuid, $2::text, $3::text, $4::uuid,
+            $5::bytea, $6::timestamptz)
+    RETURNING id, organization_id, key_id, description, service_account_id, expires_at, revoked_at, created_at
+)
+SELECT k.id, k.organization_id, k.key_id, k.description, k.service_account_id, a.name AS service_account_name, a.roles, k.expires_at, k.revoked_at, k.created_at,
+       (CASE WHEN k.revoked_at IS NOT NULL THEN 'revoked' WHEN k.expires_at <= now() THEN 'expired' ELSE 'active' END)::text AS state
+  FROM k
+  JOIN pandokos.organization_service_account a ON a.organization_id = k.organization_id AND a.id = k.service_account_id
 `
 
 type InsertOrganizationKeyParams struct {
-	OrganizationID string
-	KeyID          string
-	Description    string
-	Roles          []string
-	SecretHash     []byte
-	ExpiresAt      *time.Time
+	OrganizationID   string
+	KeyID            string
+	Description      string
+	ServiceAccountID string
+	SecretHash       []byte
+	ExpiresAt        *time.Time
 }
 
 type InsertOrganizationKeyRow struct {
-	ID             string
-	OrganizationID string
-	KeyID          string
-	Description    string
-	Roles          []string
-	ExpiresAt      *time.Time
-	RevokedAt      *time.Time
-	CreatedAt      time.Time
-	State          string
+	ID                 string
+	OrganizationID     string
+	KeyID              string
+	Description        string
+	ServiceAccountID   string
+	ServiceAccountName string
+	Roles              []string
+	ExpiresAt          *time.Time
+	RevokedAt          *time.Time
+	CreatedAt          time.Time
+	State              string
 }
 
-// Organization scope, or platform scope for the first administrator.
+// Organization scope, or platform scope for the first administrator. The key belongs to an account of the
+// organization, which holds the roles.
 func (q *Queries) InsertOrganizationKey(ctx context.Context, arg InsertOrganizationKeyParams) (InsertOrganizationKeyRow, error) {
 	row := q.db.QueryRow(ctx, insertOrganizationKey,
 		arg.OrganizationID,
 		arg.KeyID,
 		arg.Description,
-		arg.Roles,
+		arg.ServiceAccountID,
 		arg.SecretHash,
 		arg.ExpiresAt,
 	)
@@ -480,6 +494,8 @@ func (q *Queries) InsertOrganizationKey(ctx context.Context, arg InsertOrganizat
 		&i.OrganizationID,
 		&i.KeyID,
 		&i.Description,
+		&i.ServiceAccountID,
+		&i.ServiceAccountName,
 		&i.Roles,
 		&i.ExpiresAt,
 		&i.RevokedAt,
@@ -628,9 +644,10 @@ func (q *Queries) ListOrganizationKEKs(ctx context.Context, organizationID *stri
 }
 
 const listOrganizationKeys = `-- name: ListOrganizationKeys :many
-SELECT k.id, k.organization_id, k.key_id, k.description, k.roles, k.expires_at, k.revoked_at, k.created_at,
+SELECT k.id, k.organization_id, k.key_id, k.description, k.service_account_id, a.name AS service_account_name, a.roles, k.expires_at, k.revoked_at, k.created_at,
        (CASE WHEN k.revoked_at IS NOT NULL THEN 'revoked' WHEN k.expires_at <= now() THEN 'expired' ELSE 'active' END)::text AS state
   FROM pandokos.organization_key k
+  JOIN pandokos.organization_service_account a ON a.organization_id = k.organization_id AND a.id = k.service_account_id
  WHERE ($1::text = ''
         OR (CASE WHEN k.revoked_at IS NOT NULL THEN 'revoked' WHEN k.expires_at <= now() THEN 'expired' ELSE 'active' END) = $1::text)
    AND (NOT $2::boolean OR CASE $3::text
@@ -651,15 +668,17 @@ type ListOrganizationKeysParams struct {
 }
 
 type ListOrganizationKeysRow struct {
-	ID             string
-	OrganizationID string
-	KeyID          string
-	Description    string
-	Roles          []string
-	ExpiresAt      *time.Time
-	RevokedAt      *time.Time
-	CreatedAt      time.Time
-	State          string
+	ID                 string
+	OrganizationID     string
+	KeyID              string
+	Description        string
+	ServiceAccountID   string
+	ServiceAccountName string
+	Roles              []string
+	ExpiresAt          *time.Time
+	RevokedAt          *time.Time
+	CreatedAt          time.Time
+	State              string
 }
 
 // Organization scope.
@@ -683,6 +702,8 @@ func (q *Queries) ListOrganizationKeys(ctx context.Context, arg ListOrganization
 			&i.OrganizationID,
 			&i.KeyID,
 			&i.Description,
+			&i.ServiceAccountID,
+			&i.ServiceAccountName,
 			&i.Roles,
 			&i.ExpiresAt,
 			&i.RevokedAt,

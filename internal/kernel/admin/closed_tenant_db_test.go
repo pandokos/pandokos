@@ -93,7 +93,6 @@ func TestWritesRefusedForAClosedTenant(t *testing.T) {
 	api := apitest.New(t)
 	plat := api.PlatformCaller()
 	cat := api.Catalog(t)
-	issuer := api.SeedPlatformIssuer(t)
 
 	deleting, deletingKey := api.Tenant(t, apitest.UniqueName("closed-ing"))
 	deleted, _ := api.Tenant(t, apitest.UniqueName("closed-ed"))
@@ -105,9 +104,6 @@ func TestWritesRefusedForAClosedTenant(t *testing.T) {
 	writes := map[string]func(id string) *apitest.Response{
 		"grantModel": func(id string) *apitest.Response {
 			return plat.Do(t, "PUT", "/v1/models/"+cat.Selected.ID+"/grants/"+id, nil, nil)
-		},
-		"putPlatformIssuerTenant": func(id string) *apitest.Response {
-			return plat.Do(t, "PUT", "/v1/platform-issuers/"+issuer+"/tenants/"+id, map[string]any{}, nil)
 		},
 		"createPlatformLimit": func(id string) *apitest.Response {
 			return plat.Do(t, "POST", "/v1/platform-limits", map[string]any{"tenant": id, "metric": "requests_per_day", "limit": 1000, "enforce": true}, nil)

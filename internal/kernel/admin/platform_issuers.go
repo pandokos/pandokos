@@ -14,6 +14,33 @@ import (
 // the platform log only. Which principals may call them is decided before a handler runs, by the
 // permissions platform_issuer:* of the document, which only platform roles hold.
 
+// The column tenant_claim of a platform issuer is mandatory in the schema of v0.4, but only a registration that lists
+// tenants uses it: one created without it holds this value, which the API does not show.
+const noTenantClaim = "-"
+
+func tenantClaimStored(claim string) string {
+	if claim == "" {
+		return noTenantClaim
+	}
+	return claim
+}
+
+// storedTenantClaim is the claim of a change as the column holds it: "" (clear the claim) is the sentinel.
+func storedTenantClaim(claim *string) *string {
+	if claim == nil {
+		return nil
+	}
+	c := tenantClaimStored(*claim)
+	return &c
+}
+
+func tenantClaimOut(claim string) string {
+	if claim == noTenantClaim {
+		return ""
+	}
+	return claim
+}
+
 // ListPlatformIssuers: List the platform-level token issuers
 func (s *server) ListPlatformIssuers(ctx context.Context, in adminapi.ListPlatformIssuersInput) (*adminapi.PlatformIssuerList, error) {
 	sortBy := string(in.Sort)
@@ -57,7 +84,7 @@ func (s *server) CreatePlatformIssuer(ctx context.Context, in adminapi.CreatePla
 	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
 		row, err := q.CreatePlatformIssuer(ctx, queries.CreatePlatformIssuerParams{
 			Name: v.Name, Description: v.Description, Issuer: v.Issuer, Audience: v.Audience, JwksUri: v.JwksURI, Algorithms: v.Algorithms,
-			SubjectClaim: v.SubjectClaim, TenantClaim: v.TenantClaim, RequiredClaims: claimsText(v.RequiredClaims), Enabled: v.Enabled,
+			SubjectClaim: v.SubjectClaim, TenantClaim: tenantClaimStored(v.TenantClaim), RequiredClaims: claimsText(v.RequiredClaims), Enabled: v.Enabled,
 			RequireCertificateBinding: v.RequireBinding, ClientCertificateAuthorities: v.Authorities,
 		})
 		if err != nil {
@@ -110,6 +137,9 @@ func (s *server) UpdatePlatformIssuer(ctx context.Context, in adminapi.UpdatePla
 		if err := bindingRule(patch.resultingBinding(piRow(cur).values())); err != nil {
 			return err
 		}
+		if patch.TenantClaim != nil && *patch.TenantClaim == "" && cur.TenantCount > 0 {
+			return errIssuerLegacy // the tenants it lists are selected by the claim
+		}
 		change, detail := patch.diff(piRow(cur).values())
 		if detail == nil {
 			out = piRow(cur).out()
@@ -117,7 +147,7 @@ func (s *server) UpdatePlatformIssuer(ctx context.Context, in adminapi.UpdatePla
 		}
 		row, err := q.UpdatePlatformIssuer(ctx, queries.UpdatePlatformIssuerParams{
 			ID: cur.ID, Name: change.Name, Description: change.Description, Issuer: change.Issuer, Audience: change.Audience, JwksUri: change.JwksURI,
-			Algorithms: derefStrings(change.Algorithms), SubjectClaim: change.SubjectClaim, TenantClaim: change.TenantClaim,
+			Algorithms: derefStrings(change.Algorithms), SubjectClaim: change.SubjectClaim, TenantClaim: storedTenantClaim(change.TenantClaim),
 			RequiredClaims: claimsPtr(change.RequiredClaims), Enabled: change.Enabled,
 			RequireCertificateBinding: change.RequireBinding, ClientCertificateAuthorities: change.Authorities,
 		})
@@ -226,44 +256,6 @@ func (s *server) ListPlatformIssuerTenants(ctx context.Context, in adminapi.List
 	return out, nil
 }
 
-// PutPlatformIssuerTenant: Add a tenant to a platform-level token issuer, or change its claim value
-func (s *server) PutPlatformIssuerTenant(ctx context.Context, in adminapi.PutPlatformIssuerTenantInput) (*adminapi.PlatformIssuerTenant, error) {
-	if hasControl(in.Body.ClaimValue) {
-		return nil, Invalid("claim_value", "must not contain control characters")
-	}
-	var out adminapi.PlatformIssuerTenant
-	err := s.InPlatform(ctx, func(ctx context.Context, tx store.Tx, q *queries.Queries) error {
-		if _, err := q.LockPlatformIssuer(ctx, in.Issuer); err != nil {
-			return err
-		}
-		t, err := q.GetTenant(ctx, in.Tenant)
-		if err != nil {
-			return err
-		}
-		value := in.Body.ClaimValue
-		if value == "" {
-			value = t.ID
-		}
-		row, err := q.PutPlatformIssuerTenant(ctx, queries.PutPlatformIssuerTenantParams{IssuerID: in.Issuer, TenantID: t.ID, ClaimValue: value})
-		if err != nil {
-			return err
-		}
-		out = adminapi.PlatformIssuerTenant{IssuerID: row.IssuerID, TenantID: row.TenantID, TenantName: row.TenantName, ClaimValue: row.ClaimValue, CreatedAt: row.CreatedAt.UTC()}
-		if row.PreviousClaimValue == row.ClaimValue {
-			return nil // already so: nothing changed, nothing to audit
-		}
-		return audit.RecordPlatform(ctx, tx, PlatformEvent(ctx, "platform_issuer.tenant_add", "platform_issuer", in.Issuer,
-			map[string]any{"tenant_id": row.TenantID, "claim_value": row.ClaimValue}))
-	})
-	if IsNoRowsErr(err) {
-		return nil, ErrNotFound
-	}
-	if err != nil {
-		return nil, mapIssuerError(err)
-	}
-	return &out, nil
-}
-
 // DeletePlatformIssuerTenant: Remove a tenant from a platform-level token issuer
 func (s *server) DeletePlatformIssuerTenant(ctx context.Context, in adminapi.DeletePlatformIssuerTenantInput) (*adminapi.PlatformIssuerTenant, error) {
 	var out adminapi.PlatformIssuerTenant
@@ -286,4 +278,11 @@ func (s *server) DeletePlatformIssuerTenant(ctx context.Context, in adminapi.Del
 		return nil, err
 	}
 	return &out, nil
+}
+
+func derefStrings(p *[]string) []string {
+	if p == nil {
+		return nil
+	}
+	return *p
 }
