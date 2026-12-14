@@ -63,11 +63,10 @@ func (q *Queries) ConvertPlatformIssuer(ctx context.Context, issuerID string) (s
 }
 
 const countIdentityMappingsOfIssuer = `-- name: CountIdentityMappingsOfIssuer :one
-SELECT count(*)::bigint AS mappings
-  FROM pandokos.identity_mapping m
- WHERE m.issuer_id = $1::uuid
+SELECT pandokos.organization_issuer_mapping_count($1::uuid)::bigint AS mappings
 `
 
+// Organization scope: every mapping of the issuer, the tenants' included, which the organization does not read.
 func (q *Queries) CountIdentityMappingsOfIssuer(ctx context.Context, issuerID string) (int64, error) {
 	row := q.db.QueryRow(ctx, countIdentityMappingsOfIssuer, issuerID)
 	var mappings int64
@@ -514,7 +513,7 @@ SELECT m.id AS mapping_id,
   JOIN pandokos.tenant t ON t.id = m.tenant_id
  WHERE m.issuer_id = $1::uuid
    AND m.subject = $2::text
-   AND EXISTS (SELECT 1 FROM pandokos.tenant_organization_issuers() i WHERE i.id::uuid = m.issuer_id AND i.enabled::boolean)
+   AND EXISTS (SELECT 1 FROM pandokos.organization_issuer_registration(m.issuer_id) i WHERE i.enabled::boolean)
 `
 
 type GetIdentityPrincipalParams struct {

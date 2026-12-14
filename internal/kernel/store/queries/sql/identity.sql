@@ -275,9 +275,8 @@ RETURNING organization_id, id, name, description, issuer, audience, jwks_uri, al
           created_at, updated_at;
 
 -- name: CountIdentityMappingsOfIssuer :one
-SELECT count(*)::bigint AS mappings
-  FROM pandokos.identity_mapping m
- WHERE m.issuer_id = sqlc.arg(issuer_id)::uuid;
+-- Organization scope: every mapping of the issuer, the tenants' included, which the organization does not read.
+SELECT pandokos.organization_issuer_mapping_count(sqlc.arg(issuer_id)::uuid)::bigint AS mappings;
 
 -- name: ListTenantOrganizationIssuers :many
 -- Tenant session: metadata of the issuers of the tenant's organization (token_issuer:read).
@@ -330,7 +329,7 @@ SELECT m.id AS mapping_id,
   JOIN pandokos.tenant t ON t.id = m.tenant_id
  WHERE m.issuer_id = sqlc.arg(issuer_id)::uuid
    AND m.subject = sqlc.arg(subject)::text
-   AND EXISTS (SELECT 1 FROM pandokos.tenant_organization_issuers() i WHERE i.id::uuid = m.issuer_id AND i.enabled::boolean);
+   AND EXISTS (SELECT 1 FROM pandokos.organization_issuer_registration(m.issuer_id) i WHERE i.enabled::boolean);
 
 -- name: RecordOrganizationTokenFailure :one
 -- No scope.

@@ -7,6 +7,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenantmove"
+	"github.com/pandokos/pandokos/test/dbtest"
 )
 
 // T-1524 is the tenant move with mappings: the export holds the issuer of the tenant's organization and the tenant's
@@ -76,5 +77,37 @@ func TestMoveWithMappings(t *testing.T) {
 	}
 	if n := d.Count(t, `SELECT count(*)::int FROM pandokos.identity_mapping WHERE id = $1::uuid`, mapping); n != 1 {
 		t.Error("the mapping was removed at the source by the export")
+	}
+}
+
+// T-1524 continued: the release of a tenant removes the issuers that mirror its issuers of v0.4 in its organization
+// (with their mappings), and nothing else of the organization.
+func TestReleaseRemovesTheMirror(t *testing.T) {
+	src, dst := newCell(t), newCell(t)
+	tn := src.tenant(t, "released-mirror")
+	d := src.w.DB
+	account := d.SeedServiceAccount(t, tn.UUID, "mirrored")
+	li := d.SeedLegacyIssuer(t, dbtest.LegacyTenantIssuer, tn.UUID)
+	d.SeedLegacyMapping(t, li, tn.UUID, account, "mirrored-subject")
+	var orgID string
+	d.QueryRow(t, `SELECT organization_id::text FROM pandokos.organization_tenant WHERE tenant_id = $1::uuid`, &orgID, tn.ID)
+	org, err := organization.ParseID(orgID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	own := d.SeedOrganizationIssuer(t, org)
+	if _, err := d.Open(t, store.RoleWorker).ConvertIdentity(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if n := d.Count(t, `SELECT count(*)::int FROM pandokos.organization_issuer WHERE id = $1::uuid AND legacy_tenant_id = $2::uuid`, li.ID, tn.ID); n != 1 {
+		t.Fatalf("the issuer of v0.4 is not mirrored at the source: %d rows", n)
+	}
+	dir := moved(t, src, dst, tn)
+	src.release(t, dir, tn)
+	if n := d.Count(t, `SELECT count(*)::int FROM pandokos.organization_issuer WHERE id = $1::uuid OR legacy_tenant_id = $2::uuid`, li.ID, tn.ID); n != 0 {
+		t.Errorf("%d mirrored issuers of the released tenant are left at the source", n)
+	}
+	if n := d.Count(t, `SELECT count(*)::int FROM pandokos.organization_issuer WHERE id = $1::uuid`, own.ID); n != 1 {
+		t.Error("the release removed an issuer of the organization")
 	}
 }

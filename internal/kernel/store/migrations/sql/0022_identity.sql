@@ -335,6 +335,9 @@ CREATE POLICY organization_isolation ON pandokos.organization_issuer
     USING ((SELECT pandokos.organization_scope()) AND organization_id = (SELECT pandokos.current_organization_id()))
     WITH CHECK ((SELECT pandokos.organization_scope()) AND organization_id = (SELECT pandokos.current_organization_id())
                 AND legacy_source IS NULL);
+-- A row that mirrors an issuer of v0.4 is the conversion's: no runtime role deletes it (D-8).
+CREATE POLICY organization_issuer_mirror ON pandokos.organization_issuer AS RESTRICTIVE
+    FOR DELETE TO pandokos_admin USING (legacy_source IS NULL);
 GRANT SELECT, DELETE ON pandokos.organization_issuer TO pandokos_admin;
 GRANT INSERT (organization_id, name, description, issuer, audience, jwks_uri, algorithms, subject_claim, required_claims,
               enabled, require_certificate_binding, client_certificate_authorities)
@@ -436,7 +439,7 @@ CREATE TABLE pandokos.identity_mapping (
         REFERENCES pandokos.organization_issuer (organization_id, id) ON DELETE CASCADE,
     CONSTRAINT identity_mapping_tenant_fkey FOREIGN KEY (tenant_id) REFERENCES pandokos.tenant (id),
     CONSTRAINT identity_mapping_service_account_fkey FOREIGN KEY (tenant_id, service_account_id)
-        REFERENCES pandokos.service_account (tenant_id, id),
+        REFERENCES pandokos.service_account (tenant_id, id) ON DELETE CASCADE,
     CONSTRAINT identity_mapping_organization_account_fkey FOREIGN KEY (organization_id, organization_service_account_id)
         REFERENCES pandokos.organization_service_account (organization_id, id),
     CONSTRAINT identity_mapping_one_account CHECK (
@@ -446,6 +449,7 @@ CREATE TABLE pandokos.identity_mapping (
     CONSTRAINT identity_mapping_description_length CHECK (char_length(description) <= 200)
 );
 CREATE INDEX identity_mapping_tenant_idx ON pandokos.identity_mapping (tenant_id, service_account_id) WHERE tenant_id IS NOT NULL;
+CREATE INDEX identity_mapping_tenant_id_idx ON pandokos.identity_mapping (tenant_id, id) WHERE tenant_id IS NOT NULL;
 CREATE INDEX identity_mapping_organization_account_idx
     ON pandokos.identity_mapping (organization_id, organization_service_account_id) WHERE tenant_id IS NULL;
 
@@ -464,6 +468,10 @@ BEGIN
         END IF;
         PERFORM pandokos.definer_settings_restore(v_settings);
         RETURN NEW;
+    END IF;
+    IF NOT NEW.legacy AND EXISTS (SELECT 1 FROM pandokos.organization_issuer i WHERE i.id = NEW.issuer_id AND i.legacy_source IS NOT NULL) THEN
+        RAISE EXCEPTION 'the issuer mirrors an issuer of v0.4 until the upgrade is complete' USING ERRCODE = 'object_not_in_prerequisite_state',
+            CONSTRAINT = 'identity_mapping_issuer_mirrored';
     END IF;
     IF NEW.tenant_id IS NOT NULL AND EXISTS (SELECT 1 FROM pandokos.tenant_closed x WHERE x.tenant_id = NEW.tenant_id) THEN
         RAISE EXCEPTION 'the tenant is being deleted or is deleted' USING ERRCODE = 'restrict_violation', CONSTRAINT = 'tenant_open';
@@ -504,11 +512,36 @@ CREATE POLICY identity_mapping_tenant ON pandokos.identity_mapping
 CREATE POLICY identity_mapping_tenant_read ON pandokos.identity_mapping
     FOR SELECT TO pandokos_gateway
     USING (tenant_id = (SELECT pandokos.current_tenant_id()));
+-- A row that mirrors a mapping of v0.4 is the conversion's: no runtime role deletes it (D-8).
+CREATE POLICY identity_mapping_mirror ON pandokos.identity_mapping AS RESTRICTIVE
+    FOR DELETE TO pandokos_admin USING (NOT legacy);
 GRANT SELECT ON pandokos.identity_mapping TO pandokos_gateway, pandokos_admin;
 GRANT INSERT (organization_id, issuer_id, subject, tenant_id, service_account_id, organization_service_account_id, description)
     ON pandokos.identity_mapping TO pandokos_admin;
 GRANT UPDATE (description) ON pandokos.identity_mapping TO pandokos_admin;
 GRANT DELETE ON pandokos.identity_mapping TO pandokos_admin;
+
+-- How many identities an issuer of the organization of the session maps, the tenants' included (which the
+-- organization does not read): the count only.
+CREATE FUNCTION pandokos.organization_issuer_mapping_count(p_issuer uuid) RETURNS bigint
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+    v_settings text[] := pandokos.definer_settings_off();
+    n          bigint;
+BEGIN
+    IF NOT pandokos.organization_scope() THEN
+        RAISE EXCEPTION 'organization_issuer_mapping_count needs the organization scope' USING ERRCODE = 'insufficient_privilege';
+    END IF;
+    n := (SELECT pg_catalog.count(*) FROM pandokos.identity_mapping m
+           WHERE m.issuer_id = p_issuer AND m.organization_id = pandokos.current_organization_id());
+    PERFORM pandokos.definer_settings_restore(v_settings);
+    RETURN n;
+END
+$$;
+REVOKE ALL ON FUNCTION pandokos.organization_issuer_mapping_count(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION pandokos.organization_issuer_mapping_count(uuid) TO pandokos_admin;
 
 -- Which account an identity is: the tenant (null for an account of the organization) and the mapping.
 CREATE FUNCTION pandokos.identity_lookup(p_issuer_id uuid, p_subject text)
@@ -574,7 +607,6 @@ ALTER TABLE pandokos.support_action
     DROP CONSTRAINT support_action_closed_by_valid,
     ADD CONSTRAINT support_action_closed_by_valid CHECK (closed_by IN ('', 'platform', 'tenant', 'expiry', 'organization'));
 ALTER TABLE pandokos.support_action ADD COLUMN organization_id uuid;
-GRANT INSERT (organization_id) ON pandokos.support_action TO pandokos_admin;
 
 CREATE POLICY support_action_organization_insert ON pandokos.support_action
     FOR INSERT TO pandokos_owner WITH CHECK (organization_id IS NOT NULL);
@@ -616,8 +648,9 @@ GRANT EXECUTE ON FUNCTION pandokos.organization_support_open(uuid, text, text, t
 --    own rows and what they change or remove is followed. Once it is complete the rows of v0.4 are removed,
 --    the platform issuers that can become an organization's do, and the users are split.
 
--- One platform issuer that lists tenants becomes the issuer of their organization when they have one
--- organization, no identity is mapped in two of them and nothing maps it onto a platform account. Owner only.
+-- One platform issuer that lists tenants becomes the issuer of their organization when none of them is being
+-- deleted, they have one organization, no identity is mapped in two of them and nothing maps it onto a platform
+-- account. The mappings keep their identifiers. Owner only.
 CREATE FUNCTION pandokos.platform_issuer_move(p_issuer uuid) RETURNS text
     LANGUAGE plpgsql
     SET search_path = pg_catalog, pg_temp
@@ -628,12 +661,15 @@ DECLARE
     v_name text;
     v_prev text := COALESCE(pg_catalog.current_setting('app.tenant_id', true), '');
     v_rows jsonb := '[]'::jsonb;
-    v_bound boolean := false;
     t      record;
 BEGIN
     SELECT * INTO pi FROM pandokos.platform_issuer x WHERE x.id = p_issuer FOR UPDATE;
     IF NOT FOUND OR NOT EXISTS (SELECT 1 FROM pandokos.platform_issuer_tenant pt WHERE pt.issuer_id = p_issuer) THEN
         RETURN 'not_legacy';
+    END IF;
+    IF EXISTS (SELECT 1 FROM pandokos.platform_issuer_tenant pt JOIN pandokos.tenant_closed x ON x.tenant_id = pt.tenant_id
+                WHERE pt.issuer_id = p_issuer) THEN
+        RETURN 'tenant_closing';
     END IF;
     IF EXISTS (SELECT 1 FROM pandokos.platform_issuer_tenant pt
                 WHERE pt.issuer_id = p_issuer
@@ -654,24 +690,20 @@ BEGIN
         v_name := pg_catalog.left(pi.name, 54) || '-' || pg_catalog.right(pi.id::text, 8);
     END IF;
     -- The mappings are read tenant by tenant; the row of the platform issuer then goes, with its tenant
-    -- list, its mappings and its directory row, and the organization's rows take their place.
-    FOR t IN SELECT pt.tenant_id FROM pandokos.platform_issuer_tenant pt WHERE pt.issuer_id = p_issuer
-              AND NOT EXISTS (SELECT 1 FROM pandokos.tenant_closed x WHERE x.tenant_id = pt.tenant_id) LOOP
+    -- list, its mappings and its directory row, and the organization's rows take their place. What refers to a
+    -- mapping is checked once the identity with its identifier is in place, at the end.
+    FOR t IN SELECT pt.tenant_id FROM pandokos.platform_issuer_tenant pt WHERE pt.issuer_id = p_issuer LOOP
         PERFORM pg_catalog.set_config('app.tenant_id', t.tenant_id::text, true);
         v_rows := v_rows || COALESCE((SELECT pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
                                  'id', m.id, 'subject', m.subject, 'tenant_id', m.tenant_id,
                                  'service_account_id', m.service_account_id, 'description', m.description))
                                         FROM pandokos.subject_mapping m WHERE m.platform_issuer_id = p_issuer), '[]'::jsonb);
-        v_bound := v_bound OR EXISTS (SELECT 1 FROM pandokos.subject_mapping sm JOIN pandokos.limit_rule lr ON lr.subject_mapping_id = sm.id
-                                       WHERE sm.platform_issuer_id = p_issuer);
     END LOOP;
     PERFORM pg_catalog.set_config('app.tenant_id', v_prev, true);
     IF EXISTS (SELECT 1 FROM pg_catalog.jsonb_array_elements(v_rows) e GROUP BY e ->> 'subject' HAVING pg_catalog.count(*) > 1) THEN
         RETURN 'identity_in_several_tenants';
     END IF;
-    IF v_bound THEN
-        RETURN 'has_limit_rules';
-    END IF;
+    SET CONSTRAINTS ALL DEFERRED;
     DELETE FROM pandokos.platform_issuer x WHERE x.id = p_issuer;
     INSERT INTO pandokos.organization_issuer (organization_id, id, name, description, issuer, audience, jwks_uri, algorithms,
                                               subject_claim, required_claims, enabled, require_certificate_binding,
@@ -681,6 +713,7 @@ BEGIN
     INSERT INTO pandokos.identity_mapping (organization_id, id, issuer_id, subject, tenant_id, service_account_id, description)
     SELECT v_orgs[1], x.id, pi.id, x.subject, x.tenant_id, x.service_account_id, x.description
       FROM pg_catalog.jsonb_to_recordset(v_rows) AS x(id uuid, subject text, tenant_id uuid, service_account_id uuid, description text);
+    SET CONSTRAINTS ALL IMMEDIATE;
     INSERT INTO pandokos.organization_audit_event (organization_id, actor_type, actor_name, action, resource_type, resource_id,
                                                    outcome, detail)
     VALUES (v_orgs[1], 'host', 'upgrade', 'organization_issuer.convert', 'token_issuer', pi.id::text, 'success',
@@ -1012,7 +1045,6 @@ DECLARE
     n_issuers  integer := 0;
     n_platform integer := 0;
     n_users    integer := 0;
-    n          integer;
 BEGIN
     IF NOT pandokos.platform_scope() THEN
         RAISE EXCEPTION 'identity_convert needs the platform scope' USING ERRCODE = 'insufficient_privilege';
@@ -1020,8 +1052,26 @@ BEGIN
     PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('pandokos.identity_convert', 0));
     v_done := EXISTS (SELECT 1 FROM pandokos.upgrade_completed c WHERE c.schema_version >= 22);
 
+    -- What a v0.4 instance removed goes first, for every tenant a mirror names (one being deleted or released
+    -- included): a mapping without its row of v0.4, an issuer without its row, with another pair or of a tenant
+    -- that left the organization, with its mappings. A row made again with the same subject, name or pair then
+    -- finds its place free.
+    FOR t IN SELECT DISTINCT x.legacy_tenant_id AS tenant_id FROM pandokos.organization_issuer x
+              WHERE x.legacy_source = 'tenant' ORDER BY 1 LOOP
+        PERFORM pg_catalog.set_config('app.tenant_id', t.tenant_id::text, true);
+        DELETE FROM pandokos.identity_mapping m
+         WHERE m.legacy AND m.tenant_id = t.tenant_id
+           AND NOT EXISTS (SELECT 1 FROM pandokos.subject_mapping s WHERE s.id = m.id AND s.trusted_issuer_id = m.issuer_id);
+        DELETE FROM pandokos.organization_issuer x
+         WHERE x.legacy_source = 'tenant' AND x.legacy_tenant_id = t.tenant_id
+           AND (NOT EXISTS (SELECT 1 FROM pandokos.trusted_issuer s WHERE s.id = x.id AND s.issuer = x.issuer AND s.audience = x.audience)
+                OR NOT EXISTS (SELECT 1 FROM pandokos.organization_tenant l
+                                WHERE l.tenant_id = t.tenant_id AND l.organization_id = x.organization_id));
+    END LOOP;
+
     -- Tenant issuers: mirrored into the tenant's organization under the same identifiers; then, once the
-    -- upgrade is complete, the rows of v0.4 go and the organization's rows stand on their own.
+    -- upgrade is complete, the rows of v0.4 go and the organization's rows stand on their own. A row that
+    -- cannot be mirrored is skipped: identity_legacy lists it.
     FOR t IN SELECT l.tenant_id, l.organization_id FROM pandokos.organization_tenant l
               WHERE NOT EXISTS (SELECT 1 FROM pandokos.tenant_closed x WHERE x.tenant_id = l.tenant_id) ORDER BY l.tenant_id LOOP
         PERFORM pg_catalog.set_config('app.tenant_id', t.tenant_id::text, true);
@@ -1036,51 +1086,52 @@ BEGIN
                         client_certificate_authorities, legacy_source, legacy_tenant_id)
                 VALUES (t.organization_id, i.id, v_name, i.description, i.issuer, i.audience, i.jwks_uri, i.algorithms,
                         i.subject_claim, i.required_claims, i.enabled, i.require_certificate_binding,
-                        i.client_certificate_authorities, 'tenant', t.tenant_id);
-                INSERT INTO pandokos.organization_audit_event (organization_id, actor_type, actor_name, action, resource_type,
-                                                               resource_id, outcome, detail)
-                VALUES (t.organization_id, 'host', 'upgrade', 'organization_issuer.convert', 'token_issuer', i.id::text, 'success',
-                        pg_catalog.jsonb_build_object('name', v_name, 'from', 'tenant_issuer', 'tenant_id', t.tenant_id::text));
-                n_issuers := n_issuers + 1;
+                        i.client_certificate_authorities, 'tenant', t.tenant_id)
+                ON CONFLICT DO NOTHING;
+                IF FOUND THEN
+                    INSERT INTO pandokos.organization_audit_event (organization_id, actor_type, actor_name, action, resource_type,
+                                                                   resource_id, outcome, detail)
+                    VALUES (t.organization_id, 'host', 'upgrade', 'organization_issuer.convert', 'token_issuer', i.id::text, 'success',
+                            pg_catalog.jsonb_build_object('name', v_name, 'from', 'tenant_issuer', 'tenant_id', t.tenant_id::text));
+                    n_issuers := n_issuers + 1;
+                END IF;
             ELSE
                 UPDATE pandokos.organization_issuer x
-                   SET description = i.description, issuer = i.issuer, audience = i.audience, jwks_uri = i.jwks_uri,
-                       algorithms = i.algorithms, subject_claim = i.subject_claim, required_claims = i.required_claims,
-                       enabled = i.enabled, require_certificate_binding = i.require_certificate_binding,
+                   SET description = i.description, jwks_uri = i.jwks_uri, algorithms = i.algorithms,
+                       subject_claim = i.subject_claim, required_claims = i.required_claims, enabled = i.enabled,
+                       require_certificate_binding = i.require_certificate_binding,
                        client_certificate_authorities = i.client_certificate_authorities
-                 WHERE x.id = i.id AND x.legacy_source = 'tenant'
-                   AND (x.description, x.issuer, x.audience, x.jwks_uri, x.algorithms, x.subject_claim, x.required_claims,
-                        x.enabled, x.require_certificate_binding, x.client_certificate_authorities)
-                       IS DISTINCT FROM (i.description, i.issuer, i.audience, i.jwks_uri, i.algorithms, i.subject_claim,
-                                         i.required_claims, i.enabled, i.require_certificate_binding,
-                                         i.client_certificate_authorities);
+                 WHERE x.id = i.id AND x.legacy_source = 'tenant' AND x.legacy_tenant_id = t.tenant_id
+                   AND (x.description, x.jwks_uri, x.algorithms, x.subject_claim, x.required_claims, x.enabled,
+                        x.require_certificate_binding, x.client_certificate_authorities)
+                       IS DISTINCT FROM (i.description, i.jwks_uri, i.algorithms, i.subject_claim, i.required_claims, i.enabled,
+                                         i.require_certificate_binding, i.client_certificate_authorities);
             END IF;
             INSERT INTO pandokos.identity_mapping (organization_id, id, issuer_id, subject, tenant_id, service_account_id,
                                                    description, legacy)
             SELECT t.organization_id, m.id, i.id, m.subject, m.tenant_id, m.service_account_id, m.description, true
               FROM pandokos.subject_mapping m
              WHERE m.trusted_issuer_id = i.id
-               AND EXISTS (SELECT 1 FROM pandokos.organization_issuer x WHERE x.id = i.id AND x.legacy_source = 'tenant')
-            ON CONFLICT ON CONSTRAINT identity_mapping_pkey DO NOTHING;
+               AND EXISTS (SELECT 1 FROM pandokos.organization_issuer x
+                            WHERE x.id = i.id AND x.legacy_source = 'tenant' AND x.legacy_tenant_id = t.tenant_id)
+            ON CONFLICT DO NOTHING;
         END LOOP;
-        -- What a v0.4 instance removed is removed.
-        DELETE FROM pandokos.identity_mapping m
-         WHERE m.legacy AND m.tenant_id = t.tenant_id
-           AND NOT EXISTS (SELECT 1 FROM pandokos.subject_mapping s WHERE s.id = m.id);
-        DELETE FROM pandokos.organization_issuer x
-         WHERE x.legacy_source = 'tenant' AND x.legacy_tenant_id = t.tenant_id
-           AND NOT EXISTS (SELECT 1 FROM pandokos.trusted_issuer s WHERE s.id = x.id);
         IF v_done THEN
-            -- An issuer whose mapping a limit rule names stays as it is (identity_legacy lists it): the rule
-            -- keeps the mapping, and the issuer goes in the pass after the rule is removed.
+            -- An issuer of v0.4 goes once it and each of its mappings are mirrored; the others stay legacy. What
+            -- refers to a mapping is checked once its identity is no longer a mirror, at the end.
+            SET CONSTRAINTS ALL DEFERRED;
             DELETE FROM pandokos.trusted_issuer x
              WHERE x.tenant_id = t.tenant_id
-               AND EXISTS (SELECT 1 FROM pandokos.organization_issuer oi WHERE oi.id = x.id AND oi.legacy_source = 'tenant')
-               AND NOT EXISTS (SELECT 1 FROM pandokos.subject_mapping sm JOIN pandokos.limit_rule lr ON lr.subject_mapping_id = sm.id
-                                WHERE sm.trusted_issuer_id = x.id);
+               AND EXISTS (SELECT 1 FROM pandokos.organization_issuer oi
+                            WHERE oi.id = x.id AND oi.legacy_source = 'tenant' AND oi.legacy_tenant_id = t.tenant_id)
+               AND NOT EXISTS (SELECT 1 FROM pandokos.subject_mapping sm
+                                WHERE sm.trusted_issuer_id = x.id
+                                  AND NOT EXISTS (SELECT 1 FROM pandokos.identity_mapping m
+                                                   WHERE m.id = sm.id AND m.tenant_id = sm.tenant_id AND m.issuer_id = x.id));
             UPDATE pandokos.identity_mapping m SET legacy = false
              WHERE m.legacy AND m.tenant_id = t.tenant_id
                AND NOT EXISTS (SELECT 1 FROM pandokos.trusted_issuer x WHERE x.id = m.issuer_id);
+            SET CONSTRAINTS ALL IMMEDIATE;
             UPDATE pandokos.organization_issuer x SET legacy_source = NULL, legacy_tenant_id = NULL
              WHERE x.legacy_source = 'tenant' AND x.legacy_tenant_id = t.tenant_id
                AND NOT EXISTS (SELECT 1 FROM pandokos.trusted_issuer s WHERE s.id = x.id);
@@ -1098,21 +1149,29 @@ BEGIN
         END LOOP;
 
         -- Users that the platform manages, with a local account and memberships (O-4): one user per
-        -- organization with the same username and password hash and the memberships there; the
-        -- memberships of the original go, and it is disabled unless it holds a platform role.
+        -- organization with the same username and password hash and the memberships there, in the tenants
+        -- that are not being deleted; the memberships of the original go, and it is disabled once it has none
+        -- unless it holds a platform role. An organization that holds the username already gets no user
+        -- (identity_legacy lists it) and the memberships there stay with the original.
         FOR u IN SELECT au.id, au.display_name, au.email, au.state, a.username, a.password_hash, a.must_change,
                         a.password_changed_at, a.password_expires_at
                    FROM pandokos.app_user au JOIN pandokos.local_account a ON a.user_id = au.id
                   WHERE au.tenant_id IS NULL AND au.sign_in = 'local'
                     AND NOT EXISTS (SELECT 1 FROM pandokos.organization_user ou WHERE ou.user_id = au.id)
-                    AND EXISTS (SELECT 1 FROM pandokos.membership_directory d WHERE d.user_id = au.id)
+                    AND (EXISTS (SELECT 1 FROM pandokos.membership_directory d WHERE d.user_id = au.id)
+                         OR (au.state <> 'disabled' AND EXISTS (SELECT 1 FROM pandokos.organization_user ou WHERE ou.split_from = au.id)))
                   ORDER BY au.id LOOP
             FOR o IN SELECT DISTINCT l.organization_id FROM pandokos.membership_directory d
                        JOIN pandokos.organization_tenant l ON l.tenant_id = d.tenant_id
-                      WHERE d.user_id = u.id ORDER BY 1 LOOP
+                      WHERE d.user_id = u.id
+                        AND NOT EXISTS (SELECT 1 FROM pandokos.tenant_closed x WHERE x.tenant_id = d.tenant_id) ORDER BY 1 LOOP
                 SELECT ou.user_id INTO v_new FROM pandokos.organization_user ou
                  WHERE ou.organization_id = o.organization_id AND ou.split_from = u.id;
                 IF NOT FOUND THEN
+                    IF EXISTS (SELECT 1 FROM pandokos.organization_local_account x
+                                WHERE x.organization_id = o.organization_id AND x.username = u.username) THEN
+                        CONTINUE;
+                    END IF;
                     INSERT INTO pandokos.app_user (sign_in, tenant_id, display_name, email, state)
                     VALUES ('local', NULL, u.display_name, u.email, u.state) RETURNING id INTO v_new;
                     INSERT INTO pandokos.organization_user (organization_id, user_id, split_from) VALUES (o.organization_id, v_new, u.id);
@@ -1128,7 +1187,8 @@ BEGIN
                 END IF;
                 FOR t IN SELECT d.tenant_id FROM pandokos.membership_directory d
                            JOIN pandokos.organization_tenant l ON l.tenant_id = d.tenant_id
-                          WHERE d.user_id = u.id AND l.organization_id = o.organization_id LOOP
+                          WHERE d.user_id = u.id AND l.organization_id = o.organization_id
+                            AND NOT EXISTS (SELECT 1 FROM pandokos.tenant_closed x WHERE x.tenant_id = d.tenant_id) LOOP
                     PERFORM pg_catalog.set_config('app.tenant_id', t.tenant_id::text, true);
                     INSERT INTO pandokos.membership (tenant_id, user_id, source)
                     SELECT m.tenant_id, v_new, m.source FROM pandokos.membership m WHERE m.user_id = u.id
@@ -1172,10 +1232,11 @@ AS $$
 DECLARE
     v_settings text[] := pandokos.definer_settings_off();
     v_prev     text := COALESCE(pg_catalog.current_setting('app.tenant_id', true), '');
+    v_done     boolean := EXISTS (SELECT 1 FROM pandokos.upgrade_completed c WHERE c.schema_version >= 22);
     v_rows     jsonb := '[]'::jsonb;
-    v_bound    boolean;
     p          record;
     t          record;
+    r          record;
 BEGIN
     IF NOT pandokos.platform_scope() THEN
         RAISE EXCEPTION 'identity_legacy needs the platform scope' USING ERRCODE = 'insufficient_privilege';
@@ -1188,23 +1249,24 @@ BEGIN
               WHERE EXISTS (SELECT 1 FROM pandokos.platform_issuer_tenant pt WHERE pt.issuer_id = x.id) ORDER BY x.name LOOP
         kind := 'platform_issuer'; issuer_id := p.id; issuer_name := p.name; subject := ''; tenants := p.tenants;
         organizations := p.orgs;
-        reason := CASE WHEN p.orgs > 1 THEN 'several_organizations'
+        reason := CASE WHEN EXISTS (SELECT 1 FROM pandokos.platform_issuer_tenant pt JOIN pandokos.tenant_closed x ON x.tenant_id = pt.tenant_id
+                                     WHERE pt.issuer_id = p.id) THEN 'tenant_closing'
+                       WHEN EXISTS (SELECT 1 FROM pandokos.platform_issuer_tenant pt
+                                     WHERE pt.issuer_id = p.id
+                                       AND NOT EXISTS (SELECT 1 FROM pandokos.organization_tenant l WHERE l.tenant_id = pt.tenant_id))
+                            THEN 'tenant_without_organization'
+                       WHEN p.orgs > 1 THEN 'several_organizations'
                        WHEN EXISTS (SELECT 1 FROM pandokos.platform_subject_mapping m WHERE m.issuer_id = p.id) THEN 'has_platform_mappings'
                        ELSE 'pending' END;
         v_rows := '[]'::jsonb;
-        v_bound := false;
         FOR t IN SELECT pt.tenant_id FROM pandokos.platform_issuer_tenant pt WHERE pt.issuer_id = p.id LOOP
             PERFORM pg_catalog.set_config('app.tenant_id', t.tenant_id::text, true);
-            v_bound := v_bound OR EXISTS (SELECT 1 FROM pandokos.subject_mapping sm JOIN pandokos.limit_rule lr ON lr.subject_mapping_id = sm.id
-                                           WHERE sm.platform_issuer_id = p.id);
             v_rows := v_rows || COALESCE((SELECT pg_catalog.jsonb_agg(m.subject) FROM pandokos.subject_mapping m
                                            WHERE m.platform_issuer_id = p.id), '[]'::jsonb);
         END LOOP;
         PERFORM pg_catalog.set_config('app.tenant_id', v_prev, true);
         IF reason = 'pending' AND EXISTS (SELECT 1 FROM pg_catalog.jsonb_array_elements_text(v_rows) e GROUP BY e HAVING pg_catalog.count(*) > 1) THEN
             reason := 'identity_in_several_tenants';
-        ELSIF reason = 'pending' AND v_bound THEN
-            reason := 'has_limit_rules';
         END IF;
         RETURN NEXT;
         FOR subject, tenants IN SELECT e, pg_catalog.count(*) FROM pg_catalog.jsonb_array_elements_text(v_rows) e
@@ -1213,13 +1275,60 @@ BEGIN
             RETURN NEXT;
         END LOOP;
     END LOOP;
-    IF EXISTS (SELECT 1 FROM pandokos.upgrade_completed c WHERE c.schema_version >= 22) THEN
-        FOR p IN SELECT x.id, x.name FROM pandokos.organization_issuer x WHERE x.legacy_source = 'tenant' ORDER BY x.name LOOP
-            kind := 'tenant_issuer'; issuer_id := p.id; issuer_name := p.name; subject := ''; tenants := 1; organizations := 1;
-            reason := 'has_limit_rules';
-            RETURN NEXT;
+
+    -- Tenant issuers that stay mirrored: the tenant is being deleted, or an issuer or a mapping of v0.4 found its
+    -- place taken (mirror_conflict, also before the completion); once it is complete, the others are pending.
+    FOR t IN SELECT l.tenant_id, l.organization_id,
+                    EXISTS (SELECT 1 FROM pandokos.tenant_closed x WHERE x.tenant_id = l.tenant_id) AS closing
+               FROM pandokos.organization_tenant l ORDER BY l.tenant_id LOOP
+        PERFORM pg_catalog.set_config('app.tenant_id', t.tenant_id::text, true);
+        FOR r IN SELECT s.id, s.name,
+                        EXISTS (SELECT 1 FROM pandokos.organization_issuer x
+                                 WHERE x.id = s.id AND x.legacy_source = 'tenant' AND x.legacy_tenant_id = t.tenant_id) AS mirrored
+                   FROM pandokos.trusted_issuer s WHERE s.tenant_id = t.tenant_id ORDER BY s.name LOOP
+            kind := 'tenant_issuer'; issuer_id := r.id; issuer_name := r.name; subject := ''; tenants := 1; organizations := 1;
+            reason := CASE WHEN t.closing THEN 'tenant_closing'
+                           WHEN NOT r.mirrored OR EXISTS (SELECT 1 FROM pandokos.subject_mapping sm
+                                                           WHERE sm.trusted_issuer_id = r.id
+                                                             AND NOT EXISTS (SELECT 1 FROM pandokos.identity_mapping m
+                                                                              WHERE m.id = sm.id AND m.tenant_id = sm.tenant_id))
+                                THEN 'mirror_conflict'
+                           WHEN v_done THEN 'pending' END;
+            IF reason IS NOT NULL THEN
+                RETURN NEXT;
+            END IF;
+            IF r.mirrored AND NOT t.closing THEN
+                FOR subject IN SELECT sm.subject FROM pandokos.subject_mapping sm
+                                WHERE sm.trusted_issuer_id = r.id
+                                  AND NOT EXISTS (SELECT 1 FROM pandokos.identity_mapping m WHERE m.id = sm.id AND m.tenant_id = sm.tenant_id)
+                                ORDER BY sm.subject LOOP
+                    kind := 'identity'; reason := 'mirror_conflict';
+                    RETURN NEXT;
+                END LOOP;
+            END IF;
         END LOOP;
-    END IF;
+    END LOOP;
+    PERFORM pg_catalog.set_config('app.tenant_id', v_prev, true);
+
+    -- Users of the platform that the split leaves in an organization which holds their username already.
+    FOR r IN SELECT a.username, l.organization_id, pg_catalog.count(*) AS n
+               FROM pandokos.app_user au
+               JOIN pandokos.local_account a ON a.user_id = au.id
+               JOIN pandokos.membership_directory d ON d.user_id = au.id
+               JOIN pandokos.organization_tenant l ON l.tenant_id = d.tenant_id
+              WHERE au.tenant_id IS NULL AND au.sign_in = 'local'
+                AND NOT EXISTS (SELECT 1 FROM pandokos.organization_user ou WHERE ou.user_id = au.id)
+                AND NOT EXISTS (SELECT 1 FROM pandokos.tenant_closed x WHERE x.tenant_id = d.tenant_id)
+                AND NOT EXISTS (SELECT 1 FROM pandokos.organization_user ou
+                                 WHERE ou.organization_id = l.organization_id AND ou.split_from = au.id)
+                AND EXISTS (SELECT 1 FROM pandokos.organization_local_account x
+                             WHERE x.organization_id = l.organization_id AND x.username = a.username)
+              GROUP BY a.username, l.organization_id ORDER BY a.username, l.organization_id LOOP
+        kind := 'user'; issuer_id := NULL; issuer_name := ''; subject := r.username; tenants := r.n; organizations := 1;
+        reason := 'username_taken';
+        RETURN NEXT;
+    END LOOP;
+
     kind := 'federated_users'; issuer_id := NULL; issuer_name := ''; subject := ''; organizations := NULL; reason := 'platform_provider';
     tenants := (SELECT pg_catalog.count(DISTINCT d.user_id) FROM pandokos.membership_directory d
                   JOIN pandokos.app_user au ON au.id = d.user_id WHERE au.sign_in = 'oidc');
@@ -1233,7 +1342,9 @@ REVOKE ALL ON FUNCTION pandokos.identity_legacy() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION pandokos.identity_legacy() TO pandokos_admin, pandokos_worker;
 
 -- 9. Erasure. The identities of an organization go with it; the mappings onto the accounts of a tenant go
---    with the tenant (the bodies of migration 0020, with identity_mapping).
+--    with its accounts (identity_mapping_service_account_fkey), and the issuers that mirror its issuers of
+--    v0.4 with the next pass of identity_convert. tenant_residue is the body of migration 0020 with
+--    identity_mapping.
 
 CREATE OR REPLACE FUNCTION pandokos.tenant_residue() RETURNS jsonb
     LANGUAGE plpgsql
@@ -1259,43 +1370,6 @@ BEGIN
             out := out || pg_catalog.jsonb_build_object(tab, n);
         END IF;
     END LOOP;
-    RETURN out;
-END
-$$;
-
-CREATE OR REPLACE FUNCTION pandokos.tenant_erasure_access() RETURNS jsonb
-    LANGUAGE plpgsql
-    SET search_path = pg_catalog, pg_temp
-AS $$
-DECLARE
-    t   uuid := pandokos.current_tenant_id();
-    out jsonb := '{}';
-    n   bigint;
-BEGIN
-    DELETE FROM pandokos.limit_rule;                                        GET DIAGNOSTICS n = ROW_COUNT; out := out || pg_catalog.jsonb_build_object('limit_rule', n);
-    DELETE FROM pandokos.identity_mapping m WHERE m.tenant_id = t;          GET DIAGNOSTICS n = ROW_COUNT; out := out || pg_catalog.jsonb_build_object('identity_mapping', n);
-    DELETE FROM pandokos.organization_issuer i WHERE i.legacy_tenant_id = t;
-    DELETE FROM pandokos.subject_mapping;                                   GET DIAGNOSTICS n = ROW_COUNT; out := out || pg_catalog.jsonb_build_object('subject_mapping', n);
-    DELETE FROM pandokos.trusted_issuer;                                    GET DIAGNOSTICS n = ROW_COUNT; out := out || pg_catalog.jsonb_build_object('trusted_issuer', n);
-    DELETE FROM pandokos.issuer_directory d WHERE d.tenant_id = t;
-    DELETE FROM pandokos.platform_issuer_tenant p WHERE p.tenant_id = t;    GET DIAGNOSTICS n = ROW_COUNT; out := out || pg_catalog.jsonb_build_object('platform_issuer_tenant', n);
-    DELETE FROM pandokos.virtual_key;                                       GET DIAGNOSTICS n = ROW_COUNT; out := out || pg_catalog.jsonb_build_object('virtual_key', n);
-    DELETE FROM pandokos.virtual_key_directory d WHERE d.tenant_id = t;
-    DELETE FROM pandokos.role_assignment;                                   GET DIAGNOSTICS n = ROW_COUNT; out := out || pg_catalog.jsonb_build_object('role_assignment', n);
-    DELETE FROM pandokos.idempotency_key k WHERE k.tenant_id = t;           GET DIAGNOSTICS n = ROW_COUNT; out := out || pg_catalog.jsonb_build_object('idempotency_key', n);
-    DELETE FROM pandokos.support_action a WHERE a.tenant_id = t;            GET DIAGNOSTICS n = ROW_COUNT; out := out || pg_catalog.jsonb_build_object('support_action', n);
-    DELETE FROM pandokos.membership_role;                                   GET DIAGNOSTICS n = ROW_COUNT; out := out || pg_catalog.jsonb_build_object('membership_role', n);
-    DELETE FROM pandokos.membership;                                        GET DIAGNOSTICS n = ROW_COUNT; out := out || pg_catalog.jsonb_build_object('membership', n);
-    DELETE FROM pandokos.membership_directory d WHERE d.tenant_id = t;
-    DELETE FROM pandokos.user_session s USING pandokos.app_user u WHERE u.id = s.user_id AND u.tenant_id = t;
-    DELETE FROM pandokos.local_account a USING pandokos.app_user u WHERE u.id = a.user_id AND u.tenant_id = t;
-    DELETE FROM pandokos.user_identity i USING pandokos.app_user u WHERE u.id = i.user_id AND u.tenant_id = t;
-    DELETE FROM pandokos.app_user u WHERE u.tenant_id = t;                  GET DIAGNOSTICS n = ROW_COUNT; out := out || pg_catalog.jsonb_build_object('app_user', n);
-    DELETE FROM pandokos.service_account;                                   GET DIAGNOSTICS n = ROW_COUNT; out := out || pg_catalog.jsonb_build_object('service_account', n);
-    DELETE FROM pandokos.tenant_role;                                       GET DIAGNOSTICS n = ROW_COUNT; out := out || pg_catalog.jsonb_build_object('tenant_role', n);
-    DELETE FROM pandokos.outbox_dead_letter;
-    DELETE FROM pandokos.event_destination;                                 GET DIAGNOSTICS n = ROW_COUNT; out := out || pg_catalog.jsonb_build_object('event_destination', n);
-    DELETE FROM pandokos.event_destination_directory d WHERE d.tenant_id = t;
     RETURN out;
 END
 $$;

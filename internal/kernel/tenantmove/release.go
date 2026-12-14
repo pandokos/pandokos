@@ -146,6 +146,11 @@ func Release(ctx context.Context, o ReleaseOptions) (*ReleaseReport, error) {
 	} else if tag.RowsAffected() > 0 {
 		rep.Removed = append(rep.Removed, TableCount{Table: "identity_mapping", Rows: tag.RowsAffected()})
 	}
+	if tag, err := tx.Exec(ctx, sqlDeleteMirroredIssuers); err != nil {
+		return nil, fmt.Errorf("organization_issuer: %w", err)
+	} else if tag.RowsAffected() > 0 {
+		rep.Removed = append(rep.Removed, TableCount{Table: "organization_issuer", Rows: tag.RowsAffected()})
+	}
 	inventory := Inventory(o.Parts)
 	for i := len(inventory) - 1; i >= 0; i-- {
 		t := inventory[i]
@@ -244,6 +249,7 @@ func zeroCount(ctx context.Context, tx pgx.Tx, parts []Part) error {
 	// v0.4: the release deleted it, and a link that is still there fails the count as any row left.
 	counts["organization_tenant"] = "SELECT count(*) FROM pandokos.organization_tenant WHERE " + ByTenant
 	counts["identity_mapping"] = "SELECT count(*) FROM pandokos.identity_mapping WHERE " + ByTenant
+	counts["organization_issuer"] = "SELECT count(*) FROM pandokos.organization_issuer WHERE legacy_tenant_id = (SELECT pandokos.current_tenant_id())"
 	rs, err := tx.Query(ctx, sqlTenantIDTables)
 	if err != nil {
 		return fmt.Errorf("cannot list the tables of the schema: %w", err)

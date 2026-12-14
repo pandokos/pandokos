@@ -292,6 +292,18 @@ func identityStatements(c context.Context, t *testing.T, d *dbtest.Database, adm
 		check("GetIdentityPrincipal", err == nil && ip.ServiceAccountID == sa.ID && ip.TenantID == tid.String(), ip)
 		return nil
 	}))
+	// The gateway reads the principal as the administration listener does, in the tenant's session.
+	must("principal by the gateway", gateway.WithTenant(c, tid, func(c context.Context, tx store.Tx) error {
+		ip, err := queries.New(tx).GetIdentityPrincipal(c, queries.GetIdentityPrincipalParams{IssuerID: issuer.ID, Subject: "carol"})
+		check("GetIdentityPrincipal as the gateway", err == nil && ip.ServiceAccountID == sa.ID && ip.TenantID == tid.String(), []any{ip, err})
+		return nil
+	}))
+	// The organization counts every mapping of its issuer, the tenants' included, and reads none of them.
+	must("count of the mappings", admin.WithOrganization(c, org, func(c context.Context, tx store.Tx) error {
+		cnt, err := queries.New(tx).CountIdentityMappingsOfIssuer(c, issuer.ID)
+		check("CountIdentityMappingsOfIssuer with a tenant's mapping", err == nil && cnt == 2, []any{cnt, err})
+		return nil
+	}))
 
 	// What no scope is needed for: which registration a token is of, which account its identity is.
 	must("token resolution", gateway.Unscoped(c, func(c context.Context, tx store.Tx) error {

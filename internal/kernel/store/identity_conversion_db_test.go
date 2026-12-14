@@ -192,6 +192,8 @@ func TestMirrorFollowsTheOldTables(t *testing.T) {
 		}{
 			"the organization changes the issuer": {[]string{"organization", w.OrgA.String()}, `UPDATE pandokos.organization_issuer SET description = 'mine' WHERE id = '` + ti.ID + `'`},
 			"the tenant changes the mapping":      {[]string{"tenant", w.A1.String()}, `UPDATE pandokos.identity_mapping SET description = 'mine' WHERE id = '` + mapping + `'`},
+			"the organization deletes the issuer": {[]string{"organization", w.OrgA.String()}, `DELETE FROM pandokos.organization_issuer WHERE id = '` + ti.ID + `'`},
+			"the tenant deletes the mapping":      {[]string{"tenant", w.A1.String()}, `DELETE FROM pandokos.identity_mapping WHERE id = '` + mapping + `'`},
 		} {
 			tx, err := conn.Begin(ctx(t))
 			if err != nil {
@@ -217,6 +219,198 @@ func TestMirrorFollowsTheOldTables(t *testing.T) {
 	if n := e.count(`SELECT count(*)::int FROM pandokos.organization_issuer WHERE id = $1::uuid`, ti.ID) +
 		e.count(`SELECT count(*)::int FROM pandokos.identity_mapping WHERE issuer_id = $1::uuid`, ti.ID); n != 0 {
 		t.Errorf("an issuer removed by v0.4 left %d rows of the mirror", n)
+	}
+}
+
+// TestMirrorRecreatedRows is T-1480 continued: a mapping or an issuer that a v0.4 instance deletes and creates again
+// with the same subject, or the same name and pair, between two passes replaces its mirror; before the completion
+// nothing is mapped through v0.5 on a mirrored issuer (D-8: it is read-only), so the subject that v0.4 maps next is
+// mirrored; a conflict that is left anyway (written here behind the triggers) is skipped and listed by identity_legacy,
+// never raised, and the issuer of v0.4 that holds it stays at the completion.
+func TestMirrorRecreatedRows(t *testing.T) {
+	t.Parallel()
+	e := newIdentityEnv(t)
+	w := e.w
+	ti := w.TenantIssuer
+	e.convert()
+	ids := func(issuer, subject string) string {
+		return e.text(`SELECT COALESCE(string_agg(id::text, ',' ORDER BY id), '') FROM pandokos.identity_mapping WHERE issuer_id = $1::uuid AND subject = $2`, issuer, subject)
+	}
+
+	first := e.d.SeedLegacyMapping(t, ti, w.A1, w.SA[w.A1], "recreated")
+	e.convert()
+	mustExec(t, e.d, `DELETE FROM pandokos.subject_mapping WHERE id = $1::uuid`, first)
+	second := e.d.SeedLegacyMapping(t, ti, w.A1, w.SA[w.A1], "recreated")
+	if r := e.convert(); r.Complete {
+		t.Fatalf("the pass after a mapping was made again: %+v", r)
+	}
+	if got := ids(ti.ID, "recreated"); got != second {
+		t.Errorf("the mirror of a mapping deleted and made again holds %q, want %s", got, second)
+	}
+
+	// Through v0.5 a mirrored issuer takes no mapping, of its tenant, of another tenant or of the organization.
+	for _, tid := range []tenant.ID{w.A1, w.A2} {
+		err := e.admin.WithTenant(ctx(t), tid, func(c context.Context, tx store.Tx) error {
+			_, err := queries.New(tx).CreateTenantIdentityMapping(c, queries.CreateTenantIdentityMappingParams{
+				IssuerID: ti.ID, Subject: "v05-first", TenantID: tid.String(), ServiceAccountID: w.SA[tid]})
+			return err
+		})
+		if err == nil {
+			t.Errorf("tenant %s mapped an identity on a mirrored issuer through v0.5", tid)
+		}
+	}
+	account := e.d.SeedOrganizationServiceAccount(t, w.OrgA, "mirror-reader")
+	if err := e.inOrg(e.admin, w.OrgA, func(c context.Context, _ store.Tx, q *queries.Queries) error {
+		_, err := q.CreateOrganizationIdentityMapping(c, queries.CreateOrganizationIdentityMappingParams{
+			OrganizationID: w.OrgA.String(), IssuerID: ti.ID, Subject: "v05-first", ServiceAccountID: account})
+		return err
+	}); err == nil {
+		t.Error("the organization mapped an identity on a mirrored issuer")
+	}
+	v04 := e.d.SeedLegacyMapping(t, ti, w.A1, w.SA[w.A1], "v05-first")
+	e.convert()
+	if got := ids(ti.ID, "v05-first"); got != v04 {
+		t.Errorf("the subject that v0.4 maps after the refusal: mirror %q, want %s", got, v04)
+	}
+
+	// An issuer deleted and made again with the same name and pair, in another tenant of the organization.
+	other := e.d.SeedLegacyIssuer(t, dbtest.LegacyTenantIssuer, w.A2)
+	e.d.SeedLegacyMapping(t, other, w.A2, w.SA[w.A2], "on-other")
+	e.convert()
+	mustExec(t, e.d, `DELETE FROM pandokos.subject_mapping WHERE trusted_issuer_id = $1::uuid`, other.ID)
+	mustExec(t, e.d, `DELETE FROM pandokos.trusted_issuer WHERE id = $1::uuid`, other.ID)
+	var again string
+	e.d.SuperQueryRow(t, `INSERT INTO pandokos.trusted_issuer (tenant_id, name, issuer, audience) VALUES ($1::uuid, $2, $3, $4) RETURNING id::text`,
+		&again, w.A1.String(), other.Name, other.Issuer, other.Audience)
+	m := e.d.SeedLegacyMapping(t, dbtest.LegacyIssuer{Kind: dbtest.LegacyTenantIssuer, ID: again}, w.A1, w.SA[w.A1], "on-other")
+	e.convert()
+	if got := e.text(`SELECT concat_ws('|', (SELECT count(*) FROM pandokos.organization_issuer WHERE id = $1::uuid),
+		(SELECT name || ':' || legacy_tenant_id::text FROM pandokos.organization_issuer WHERE id = $2::uuid))`, other.ID, again); got != "0|"+other.Name+":"+w.A1.String() {
+		t.Errorf("the mirror of an issuer made again: %q, want the old one gone and the new one under the same name", got)
+	}
+	if got := ids(again, "on-other"); got != m {
+		t.Errorf("the mapping of the issuer made again: %q, want %s", got, m)
+	}
+
+	// A conflict left behind the triggers: a row of another tenant holds the subject that v0.4 maps next.
+	e.d.SuperExecReplica(t, "a mapping behind the guard", `INSERT INTO pandokos.identity_mapping (organization_id, issuer_id, subject, tenant_id, service_account_id)
+		VALUES ($1::uuid, $2::uuid, 'taken', $3::uuid, $4::uuid)`, w.OrgA.String(), ti.ID, w.A2.String(), w.SA[w.A2])
+	e.d.SeedLegacyMapping(t, ti, w.A1, w.SA[w.A1], "taken")
+	e.convert()
+	listed := func(kind, subject string) string {
+		for _, r := range e.legacy() {
+			if r.Kind == kind && r.Subject == subject && r.IssuerID == ti.ID {
+				return r.Reason
+			}
+		}
+		return ""
+	}
+	if got := listed("identity", "taken"); got != "mirror_conflict" {
+		t.Errorf("the mapping that cannot be mirrored is listed with %q, want mirror_conflict", got)
+	}
+	e.complete()
+	e.convert()
+	if n := e.count(`SELECT count(*)::int FROM pandokos.trusted_issuer WHERE id = $1::uuid`, ti.ID); n != 1 {
+		t.Error("the completion deleted the issuer of v0.4 that holds a mapping without a mirror")
+	}
+	if got := listed("tenant_issuer", ""); got != "mirror_conflict" {
+		t.Errorf("the issuer that stays is listed with %q, want mirror_conflict", got)
+	}
+	if n := e.count(`SELECT count(*)::int FROM pandokos.trusted_issuer WHERE id = $1::uuid`, again); n != 0 {
+		t.Error("the completion kept an issuer of v0.4 without a conflict")
+	}
+}
+
+// TestConversionAndClosedTenants is T-1482 and T-1483 continued: a platform issuer that lists a tenant being deleted
+// is not converted (tenant_closing) and nothing of that tenant is deleted with it; a user is split into the open
+// tenants only; once the tenant is erased its mirrored issuer goes with the next pass.
+func TestConversionAndClosedTenants(t *testing.T) {
+	t.Parallel()
+	e := newIdentityEnv(t)
+	w := e.w
+	closing := e.d.SeedOrganizationTenant(t, w.OrgA, "legacy-closing")
+	sa := e.d.SeedServiceAccount(t, closing, "workload")
+	pi := e.d.SeedLegacyIssuer(t, dbtest.LegacyPlatformIssuer, closing)
+	e.d.SeedLegacyMapping(t, pi, closing, sa, "closing-subject")
+	ti := e.d.SeedLegacyIssuer(t, dbtest.LegacyTenantIssuer, closing)
+	e.d.SeedLegacyMapping(t, ti, closing, sa, "closing-tenant-subject")
+	var member string
+	e.d.SuperQueryRow(t, `WITH u AS (INSERT INTO pandokos.app_user (sign_in) VALUES ('local') RETURNING id),
+		a AS (INSERT INTO pandokos.local_account (user_id, username, password_hash, must_change)
+			SELECT u.id, 'closing-member', '$argon2id$v=19$m=19456,t=2,p=1$' || repeat('A', 22) || '$' || repeat('A', 43), false FROM u RETURNING user_id)
+		SELECT user_id::text FROM a`, &member)
+	for _, tid := range []tenant.ID{w.A1, closing} {
+		mustExec(t, e.d, `INSERT INTO pandokos.membership (tenant_id, user_id) VALUES ($1::uuid, $2::uuid)`, tid.String(), member)
+		mustExec(t, e.d, `INSERT INTO pandokos.membership_role (tenant_id, user_id, role) VALUES ($1::uuid, $2::uuid, 'tenant-admin')`, tid.String(), member)
+	}
+	e.convert()
+	e.d.BeginDeletion(t, closing)
+	e.complete()
+	e.convert()
+
+	if n := e.count(`SELECT count(*)::int FROM pandokos.platform_issuer WHERE id = $1::uuid`, pi.ID); n != 1 {
+		t.Error("a platform issuer that lists a tenant being deleted was converted")
+	}
+	if n := e.count(`SELECT count(*)::int FROM pandokos.subject_mapping WHERE tenant_id = $1::uuid`, closing.String()); n != 2 {
+		t.Errorf("the tenant being deleted keeps %d mappings, want its 2", n)
+	}
+	if got, err := e.convertIssuer(pi.ID); err != nil || got != "tenant_closing" {
+		t.Errorf("platform_issuer_convert of the issuer of a tenant being deleted: %q %v, want tenant_closing", got, err)
+	}
+	reasons := map[string]string{}
+	for _, r := range e.legacy() {
+		reasons[r.Kind+":"+r.IssuerID] = r.Reason
+	}
+	if got := reasons["platform_issuer:"+pi.ID]; got != "tenant_closing" {
+		t.Errorf("identity_legacy gives the platform issuer the reason %q, want tenant_closing", got)
+	}
+	if got := reasons["tenant_issuer:"+ti.ID]; got != "tenant_closing" {
+		t.Errorf("identity_legacy gives the mirrored issuer of the tenant being deleted the reason %q, want tenant_closing", got)
+	}
+	split := e.text(`SELECT user_id::text FROM pandokos.organization_user WHERE organization_id = $1::uuid AND split_from = $2::uuid`, w.OrgA.String(), member)
+	if got := e.text(`SELECT string_agg(tenant_id::text, ',') FROM pandokos.membership WHERE user_id = $1::uuid`, split); got != w.A1.String() {
+		t.Errorf("the split user is a member of %s, want the open tenant %s only", got, w.A1)
+	}
+
+	e.d.CompleteDeletion(t, closing)
+	e.convert()
+	if n := e.count(`SELECT count(*)::int FROM pandokos.organization_issuer WHERE id = $1::uuid OR legacy_tenant_id = $2::uuid`, ti.ID, closing.String()); n != 0 {
+		t.Errorf("%d mirrored issuers of the erased tenant are left", n)
+	}
+}
+
+// TestUserSplitUsernameTaken is T-1483 continued: a username that the organization already holds is not taken by the
+// split: that user is not split into that organization, keeps its memberships there, stays enabled, and is listed by
+// identity_legacy; the others are split and the completion is not rolled back.
+func TestUserSplitUsernameTaken(t *testing.T) {
+	t.Parallel()
+	e := newIdentityEnv(t)
+	w := e.w
+	e.d.SeedOrganizationUser(t, w.OrgA, w.Split.Username)
+	e.complete()
+	if r := e.convert(); r.Users != 3 {
+		t.Errorf("%d users created, want 3: split-one is not split into OrgA", r.Users)
+	}
+	if n := e.count(`SELECT count(*)::int FROM pandokos.organization_user WHERE split_from = $1::uuid`, w.Split.ID); n != 0 {
+		t.Errorf("the user whose username is taken was split %d times", n)
+	}
+	if got := e.text(`SELECT state || ':' || (SELECT count(*) FROM pandokos.membership m WHERE m.user_id = u.id)::text FROM pandokos.app_user u WHERE id = $1::uuid`, w.Split.ID); got != "active:2" {
+		t.Errorf("the user whose username is taken: %s, want active with its 2 memberships", got)
+	}
+	if n := e.count(`SELECT count(*)::int FROM pandokos.organization_user WHERE split_from = $1::uuid`, w.SplitTwo.ID); n != 2 {
+		t.Errorf("split-two was split %d times, want 2", n)
+	}
+	found := false
+	for _, r := range e.legacy() {
+		if r.Kind == "user" && r.Subject == w.Split.Username {
+			found = r.Reason == "username_taken" && r.Tenants == 2 && r.Organizations == 1
+		}
+	}
+	if !found {
+		t.Errorf("identity_legacy does not list %s with username_taken in its two tenants: %+v", w.Split.Username, e.legacy())
+	}
+	if r := e.convert(); r.Users != 0 {
+		t.Errorf("a second pass: %+v", r)
 	}
 }
 

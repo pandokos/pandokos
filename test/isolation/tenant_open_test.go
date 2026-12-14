@@ -313,6 +313,7 @@ var definerCalls = map[string]definerCall{
 	// Sprint 13.2: the functions of identity. In the session of a closed tenant each refuses or finds nothing.
 	"identity_lookup":                   {sql: `SELECT r.* FROM pandokos.identity_lookup('0192f0f0-5555-7000-8000-000000000006'::uuid, 'subject') r, $1::uuid, $2::uuid, $3, $4`},
 	"issuer_resolve":                    {sql: `SELECT r.* FROM pandokos.issuer_resolve('https://idp.example.test', ARRAY['pandokos']) r, $1::uuid, $2::uuid, $3, $4`},
+	"organization_issuer_mapping_count": {sql: `SELECT pandokos.organization_issuer_mapping_count('0192f0f0-5555-7000-8000-000000000006'::uuid), $1::uuid, $2::uuid, $3, $4`},
 	"organization_issuer_registration":  {sql: `SELECT r.* FROM pandokos.organization_issuer_registration('0192f0f0-5555-7000-8000-000000000006'::uuid) r, $1::uuid, $2::uuid, $3, $4`},
 	"record_organization_token_failure": {sql: `SELECT pandokos.record_organization_token_failure('0192f0f0-5555-7000-8000-000000000006'::uuid, 'bad_token', 'subject', 'main', '0123456789abcdef0123456789abcdef'), $1::uuid, $2::uuid, $3, $4`},
 	"identity_convert":                  {sql: `SELECT pandokos.identity_convert(), $1::uuid, $2::uuid, $3, $4`},

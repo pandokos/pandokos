@@ -324,6 +324,7 @@ var newDefiners = map[string]string{
 // what each returns. They are kept apart from newDefiners: the gateway-grant test reads that one.
 var identityDefiners = map[string]string{
 	"organization_issuer_directory":     "trigger",
+	"organization_issuer_mapping_count": "bigint",
 	"organization_issuer_registration":  "TABLE(organization_id uuid, id uuid, name text, issuer text, audience text, jwks_uri text, algorithms text[], subject_claim text, required_claims jsonb, enabled boolean, require_certificate_binding boolean, client_certificate_authorities text)",
 	"organization_support_open":         "uuid",
 	"organization_user_create":          "uuid",

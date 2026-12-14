@@ -239,8 +239,14 @@ CREATE TABLE pandokos.widget (id uuid NOT NULL, kind text NOT NULL, mode text NO
 func TestLintAfterDeclaredVersion(t *testing.T) {
 	t.Parallel()
 	earlier := []string{
-		`CREATE TABLE pandokos.old_thing (id uuid NOT NULL, kind text NOT NULL);`,
-		`CREATE TABLE pandokos.young_thing (id uuid NOT NULL, kind text NOT NULL, roles text[] NOT NULL);`,
+		`CREATE TABLE pandokos.old_thing (id uuid NOT NULL, kind text NOT NULL, CONSTRAINT old_thing_pkey PRIMARY KEY (id),
+    CONSTRAINT old_thing_kind CHECK (kind <> ''));
+CREATE TABLE pandokos.old_ref (id uuid NOT NULL, thing_id uuid,
+    CONSTRAINT old_ref_thing_fkey FOREIGN KEY (thing_id) REFERENCES pandokos.old_thing (id));
+CREATE FUNCTION pandokos.old_fn() RETURNS integer LANGUAGE sql RETURN 1;`,
+		`CREATE TABLE pandokos.young_thing (id uuid NOT NULL, kind text NOT NULL, roles text[] NOT NULL);
+CREATE OR REPLACE FUNCTION pandokos.old_fn() RETURNS integer LANGUAGE sql RETURN 2;
+CREATE FUNCTION pandokos.young_fn() RETURNS integer LANGUAGE sql RETURN 3;`,
 	}
 	// The declared version is 1: the first migration is the one a binary of that version knows.
 	lint := func(sql string) []Finding {
@@ -251,6 +257,10 @@ func TestLintAfterDeclaredVersion(t *testing.T) {
 		"a NOT NULL column added to a table created after": `ALTER TABLE pandokos.young_thing ADD COLUMN owner_id uuid NOT NULL;`,
 		"a check added to a table created after":           `ALTER TABLE pandokos.young_thing ADD CONSTRAINT young_kind CHECK (kind <> '');`,
 		"rows of a table created after":                    `UPDATE pandokos.young_thing SET kind = 'x';`,
+		"a function created after dropped":                 `DROP FUNCTION pandokos.young_fn();`,
+		"a foreign key replaced by constraint triggers of its name": `ALTER TABLE pandokos.old_ref DROP CONSTRAINT old_ref_thing_fkey;
+CREATE CONSTRAINT TRIGGER old_ref_thing_fkey AFTER INSERT OR UPDATE ON pandokos.old_ref FOR EACH ROW EXECUTE FUNCTION pandokos.old_fn();
+CREATE CONSTRAINT TRIGGER old_ref_thing_fkey AFTER DELETE ON pandokos.old_thing DEFERRABLE FOR EACH ROW EXECUTE FUNCTION pandokos.old_fn();`,
 	}
 	for name, sql := range passes {
 		t.Run("passes: "+name, func(t *testing.T) {
@@ -265,6 +275,12 @@ func TestLintAfterDeclaredVersion(t *testing.T) {
 		"a NOT NULL column added to a table of the declared version": `ALTER TABLE pandokos.old_thing ADD COLUMN owner_id uuid NOT NULL;`,
 		"a check added to a table of the declared version":           `ALTER TABLE pandokos.old_thing ADD CONSTRAINT old_kind CHECK (kind <> '');`,
 		"rows of a table of the declared version":                    `DELETE FROM pandokos.old_thing;`,
+		// A function of the declared version that a migration after it replaced is still the declared version's.
+		"a function of the declared version replaced after it, dropped": `DROP FUNCTION pandokos.old_fn();`,
+		"a foreign key dropped and not replaced":                        `ALTER TABLE pandokos.old_ref DROP CONSTRAINT old_ref_thing_fkey;`,
+		"a trigger named after a foreign key that stays":                `CREATE CONSTRAINT TRIGGER old_ref_thing_fkey AFTER DELETE ON pandokos.old_thing FOR EACH ROW EXECUTE FUNCTION pandokos.old_fn();`,
+		"a check replaced by a trigger of its name": `ALTER TABLE pandokos.old_thing DROP CONSTRAINT old_thing_kind;
+CREATE CONSTRAINT TRIGGER old_thing_kind AFTER INSERT ON pandokos.old_thing FOR EACH ROW EXECUTE FUNCTION pandokos.old_fn();`,
 	}
 	for name, sql := range fails {
 		t.Run("fails: "+name, func(t *testing.T) {

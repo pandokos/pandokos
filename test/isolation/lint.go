@@ -1033,29 +1033,40 @@ func lintOrganization(ctx context.Context, conn *pgx.Conn, spec Spec, rels []rel
 // function, is not new: replacesTrigger), a REVOKE, a CREATE OR REPLACE FUNCTION with another signature, and a DELETE, UPDATE or
 // TRUNCATE of the rows of an existing table. earlier is the SQL of the migrations before this one, in order. It
 // reads text, not a database. Objects that the migrations above compatibleFrom (earlier[compatibleFrom:]) created are
-// treated as created here: no binary built for schema compatibleFrom knows them (L-24 as amended by sprint 13.2).
+// treated as created here: no binary built for schema compatibleFrom knows them, unless a migration up to
+// compatibleFrom created them first (L-24 as amended by sprint 13.2). And a foreign key of an existing table may be
+// replaced by constraint triggers of its name, on the referencing and the referenced tables, in the same migration
+// (replacedForeignKeys, L-24 as amended by sprint 13.2: the gateway's reference to an identity).
 func LintRollingMigration(version, compatibleFrom int, sql string, earlier []string) []Finding {
 	if compatibleFrom >= version {
 		return nil
 	}
 	stmts := splitStatements(sql)
 	created := map[string]bool{} // what this migration and the ones above compatibleFrom create: no binary built for that schema holds it
-	collect := func(sts []string) {
+	known := map[string]bool{}   // what the migrations up to compatibleFrom create: a binary of that schema holds it
+	collect := func(into map[string]bool, sts []string) {
 		for _, st := range sts {
 			if m := reCreateObject.FindStringSubmatch(st); m != nil {
-				created[normName(m[2])] = true
+				into[normName(m[2])] = true
 			}
 		}
 	}
 	if compatibleFrom >= 0 && compatibleFrom < len(earlier) {
+		for _, e := range earlier[:compatibleFrom] {
+			collect(known, splitStatements(e))
+		}
 		for _, e := range earlier[compatibleFrom:] {
-			collect(splitStatements(e))
+			collect(created, splitStatements(e))
 		}
 	}
-	collect(stmts)
+	collect(created, stmts)
+	for name := range known {
+		delete(created, name)
+	}
+	replaced := replacedForeignKeys(stmts, earlier)
 	var out []Finding
 	for _, st := range stmts {
-		if why := rollingProblem(st, created, earlier); why != "" {
+		if why := rollingProblem(st, created, earlier, replaced); why != "" {
 			out = append(out, Finding{Rule: "L-24", Object: fmt.Sprintf("migration %04d", version),
 				Detail: fmt.Sprintf("declares compatible-from %d but %s: %s", compatibleFrom, why, firstWords(st))})
 		}
@@ -1091,10 +1102,55 @@ func firstWords(st string) string {
 	return st
 }
 
+var (
+	reDropOneConstraint = regexp.MustCompile(`(?is)^ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(\S+)\s+DROP\s+CONSTRAINT\s+(\S+?)\s*;?$`)
+	reConstraintTrigger = regexp.MustCompile(`(?is)^CREATE\s+CONSTRAINT\s+TRIGGER\s+(\S+)\s+AFTER\s+.*?\sON\s+(\S+)`)
+)
+
+// replacedForeignKeys returns the foreign keys that the statements replace by constraint triggers, by name: a
+// statement ALTER TABLE t DROP CONSTRAINT c where an earlier migration defined c as a FOREIGN KEY of t, and a
+// statement CREATE CONSTRAINT TRIGGER c AFTER ... ON t. The triggers hold the reference instead (the drop and the
+// triggers commit together); that they refuse no row the key accepted is for the tests of the migration to show.
+func replacedForeignKeys(stmts []string, earlier []string) map[string]bool {
+	dropped, onTable := map[string]string{}, map[string]bool{}
+	for _, st := range stmts {
+		st = strings.Join(strings.Fields(st), " ")
+		if m := reDropOneConstraint.FindStringSubmatch(st); m != nil {
+			dropped[normName(m[2])] = normName(m[1])
+		}
+		if m := reConstraintTrigger.FindStringSubmatch(st); m != nil {
+			onTable[normName(m[1])+"|"+normName(m[2])] = true
+		}
+	}
+	out := map[string]bool{}
+	for name, table := range dropped {
+		if !onTable[name+"|"+table] {
+			continue
+		}
+		reKey := regexp.MustCompile(`(?is)CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:pandokos\.)?` + regexp.QuoteMeta(table) +
+			`\s*\(.*?\bCONSTRAINT\s+"?` + regexp.QuoteMeta(name) + `"?\s+FOREIGN\s+KEY\b`)
+		reAdd := regexp.MustCompile(`(?is)ALTER\s+TABLE\s+(?:ONLY\s+)?(?:pandokos\.)?` + regexp.QuoteMeta(table) +
+			`\s[^;]*?\bADD\s+CONSTRAINT\s+"?` + regexp.QuoteMeta(name) + `"?\s+FOREIGN\s+KEY\b`)
+		for _, e := range earlier {
+			e = stripComments(e)
+			if reKey.MatchString(e) || reAdd.MatchString(e) {
+				out[name] = true
+			}
+		}
+	}
+	return out
+}
+
 // rollingProblem says why a statement of a migration that claims to roll is not allowed, or "".
-func rollingProblem(st string, created map[string]bool, earlier []string) string {
+func rollingProblem(st string, created map[string]bool, earlier []string, replaced map[string]bool) string {
 	st = strings.Join(strings.Fields(st), " ")
 	up := strings.ToUpper(st)
+	if m := reDropOneConstraint.FindStringSubmatch(st); m != nil && replaced[normName(m[2])] {
+		return ""
+	}
+	if m := reConstraintTrigger.FindStringSubmatch(st); m != nil && replaced[normName(m[1])] {
+		return ""
+	}
 	switch {
 	case strings.HasPrefix(up, "REVOKE "):
 		// A privilege of an object this migration creates (the default grant of EXECUTE to PUBLIC on a new

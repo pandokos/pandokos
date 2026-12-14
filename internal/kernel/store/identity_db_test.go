@@ -9,8 +9,8 @@ import (
 
 // TestIdentityHelpers is the store half of part A of sprint 13.2: AdoptPlatformKeys gives a key an account of its
 // own with the key's role, once; before the upgrade is complete ConvertIdentity mirrors the issuers of tenants
-// and keeps v0.4's rows; once it is, the rows of v0.4 go, except the issuer whose mapping a limit rule names,
-// which stays mirrored and listed until the rule goes.
+// and keeps v0.4's rows; once it is, the rows of v0.4 go, and a limit rule on a mapping names the identity that
+// took its identifier (§13 of the sprint).
 func TestIdentityHelpers(t *testing.T) {
 	t.Parallel()
 	e := newOrgEnv(t)
@@ -75,31 +75,24 @@ func TestIdentityHelpers(t *testing.T) {
 	if conv, err = e.admin.ConvertIdentity(ctx(t)); err != nil || !conv.Complete {
 		t.Fatalf("ConvertIdentity after completion: %+v %v", conv, err)
 	}
-	if n := count(`SELECT count(*) FROM pandokos.trusted_issuer`); n != 1 {
-		t.Errorf("%d issuers of v0.4 after completion, want only the one with a rule", n)
+	if n := count(`SELECT count(*) FROM pandokos.trusted_issuer`) + count(`SELECT count(*) FROM pandokos.subject_mapping`); n != 0 {
+		t.Errorf("%d rows of v0.4 after completion, want none: a limit rule holds back no issuer", n)
 	}
-	if n := count(`SELECT count(*) FROM pandokos.organization_issuer WHERE legacy_source IS NULL AND name = 'plain'`); n != 1 {
-		t.Errorf("the converted issuer is not the organization's own")
+	if n := count(`SELECT count(*) FROM pandokos.organization_issuer WHERE legacy_source IS NULL AND name IN ('plain', 'ruled')`); n != 2 {
+		t.Errorf("%d converted issuers are the organization's own, want 2", n)
 	}
-	if n := count(`SELECT count(*) FROM pandokos.organization_issuer WHERE legacy_source = 'tenant' AND name = 'ruled'`); n != 1 {
-		t.Errorf("the issuer with a rule is not still mirrored")
+	if n := count(`SELECT count(*) FROM pandokos.identity_mapping WHERE legacy`); n != 0 {
+		t.Errorf("%d mirrored mappings after completion, want none", n)
 	}
-	if n := count(`SELECT count(*) FROM pandokos.identity_mapping WHERE legacy`); n != 1 {
-		t.Errorf("%d mirrored mappings after completion, want the one of the rule", n)
+	if n := count(`SELECT count(*) FROM pandokos.limit_rule r JOIN pandokos.identity_mapping m
+		ON m.tenant_id = r.tenant_id AND m.id = r.subject_mapping_id WHERE m.subject = 'subject-ruled'`); n != 1 {
+		t.Errorf("the limit rule does not name the converted identity (%d)", n)
 	}
-	var kind, reason string
+	var listed int
 	err = e.admin.Platform(ctx(t), func(c context.Context, tx store.Tx) error {
-		return tx.QueryRow(c, `SELECT kind, reason FROM pandokos.identity_legacy() WHERE kind = 'tenant_issuer'`).Scan(&kind, &reason)
+		return tx.QueryRow(c, `SELECT count(*)::int FROM pandokos.identity_legacy() WHERE kind = 'tenant_issuer'`).Scan(&listed)
 	})
-	if err != nil || reason != "has_limit_rules" {
-		t.Errorf("identity_legacy lists %q %q, %v, want the issuer with has_limit_rules", kind, reason, err)
-	}
-
-	e.d.SuperExecReplica(t, "the rule goes", `DELETE FROM pandokos.limit_rule`)
-	if _, err = e.worker.ConvertIdentity(ctx(t)); err != nil {
-		t.Fatalf("ConvertIdentity once the rule is gone: %v", err)
-	}
-	if n := count(`SELECT count(*) FROM pandokos.trusted_issuer`) + count(`SELECT count(*) FROM pandokos.identity_mapping WHERE legacy`); n != 0 {
-		t.Errorf("v0.4's rows are still there after the rule went: %d", n)
+	if err != nil || listed != 0 {
+		t.Errorf("identity_legacy lists %d tenant issuers, %v, want none", listed, err)
 	}
 }

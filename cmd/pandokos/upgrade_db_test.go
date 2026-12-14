@@ -44,12 +44,14 @@ func TestUpgradeCommands(t *testing.T) {
 
 // T-1522 (the upgrade commands) is the identity lines of pandokos upgrade status and upgrade complete: status counts what
 // is mirrored, what stays legacy, the identities in several tenants, the federated members and the users to split;
-// complete converts after the record and prints the result and the list.
+// complete converts after the record and prints the result and the list, a user not split because the organization
+// holds its username included.
 func TestUpgradeCommandsIdentityLines(t *testing.T) {
 	t.Parallel()
 	tree := instance.Build(t)
 	d := dbtest.NewMigrated(t)
-	d.SeedLegacyWorld(t)
+	w := d.SeedLegacyWorld(t)
+	d.SeedOrganizationUser(t, w.OrgA, w.Split.Username)
 	run := func(args ...string) (int, string) {
 		code, out, errs := tree.Run(t, d.Env(t), args...)
 		return code, out + errs
@@ -67,7 +69,7 @@ func TestUpgradeCommandsIdentityLines(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("complete: %d %s", code, out)
 	}
-	for _, want := range []string{"converted", "tenant issuers", "platform issuers", "users split", "several_organizations", "identity_in_several_tenants"} {
+	for _, want := range []string{"converted", "tenant issuers", "platform issuers", "users split", "several_organizations", "identity_in_several_tenants", "username_taken"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("complete does not print %q:\n%s", want, out)
 		}
