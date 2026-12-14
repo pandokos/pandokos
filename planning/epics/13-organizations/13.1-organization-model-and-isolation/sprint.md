@@ -3,7 +3,7 @@ id: SPRINT-13.1
 title: Organization model and isolation
 epic: EPIC-13
 release: v0.5
-status: in-progress
+status: done
 design: draft 2026-12-13
 ---
 
