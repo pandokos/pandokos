@@ -183,12 +183,12 @@ func TestActiveCurrency(t *testing.T) {
 		}
 		b := pe.idB
 		usd := dbtest.LimitOptions{Currency: "USD"}
-		d.SeedOrganizationLimit(t, org, nil, "cost_per_month", 5_000, usd)                                // a default that applies: listed
-		d.SeedOrganizationLimit(t, org, nil, "cost_per_day", 5_000, usd)                                  // a default replaced by the tenant's own row: not listed
-		d.SeedOrganizationLimit(t, org, &a, "cost_per_day", 4_000, usd)                                   // the tenant's own row in USD: listed
+		d.SeedOrganizationLimit(t, org, nil, "cost_per_month", 5_000, usd)                                 // a default that applies: listed
+		d.SeedOrganizationLimit(t, org, nil, "cost_per_day", 5_000, usd)                                   // a default replaced by the tenant's own row: not listed
+		d.SeedOrganizationLimit(t, org, &a, "cost_per_day", 4_000, usd)                                    // the tenant's own row in USD: listed
 		d.SeedOrganizationLimit(t, org, &a, "cost_per_month", 4_000, dbtest.LimitOptions{Currency: "EUR"}) // in the new currency: not listed
-		d.SeedOrganizationLimit(t, org, &b, "cost_per_month", 4_000, usd)                                 // another tenant's row: not listed
-		d.SeedOrganizationLimit(t, org, nil, "tokens_per_day", 5_000)                                     // a count default: not listed
+		d.SeedOrganizationLimit(t, org, &b, "cost_per_month", 4_000, usd)                                  // another tenant's row: not listed
+		d.SeedOrganizationLimit(t, org, nil, "tokens_per_day", 5_000)                                      // a count default: not listed
 		// The table of v0.4, frozen since the conversion: never read.
 		d.SeedPlatformLimit(t, nil, "cost_per_month", 5_000, dbtest.LimitOptions{Currency: "GBP"})
 		d.SeedPlatformLimit(t, &a, "cost_per_day", 4_000, dbtest.LimitOptions{Currency: "GBP"})
