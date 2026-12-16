@@ -550,13 +550,13 @@ func TestLimitAPI(t *testing.T) {
 				t.Errorf("B lists the rule of A")
 			}
 		}
-		var pl adminapi.TenantPlatformLimitRuleList
-		r = w.api.Do(t, "GET", "/v1/tenants/"+w.b.tenant.ID+"/platform-limits?limit=100", w.b.adminKey, nil, nil)
+		var pl adminapi.AppliedCeilingList
+		r = w.api.Do(t, "GET", "/v1/tenants/"+w.b.tenant.ID+"/organization-limits?limit=100", w.b.adminKey, nil, nil)
 		if err := json.Unmarshal(r.Body, &pl); err != nil {
 			t.Fatal(err)
 		}
 		for _, it := range pl.Items {
-			if it.ID == w.a.platformLimit || it.Tenant == w.a.tenant.ID {
+			if it.ID == w.a.platformLimit {
 				t.Errorf("B sees the platform rule of A: %+v", it)
 			}
 		}

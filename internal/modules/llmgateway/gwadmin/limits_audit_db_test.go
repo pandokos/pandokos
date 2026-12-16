@@ -97,10 +97,10 @@ func TestLimitAudit(t *testing.T) {
 		has(t, "deleteLimit", row.Detail, map[string]any{"metric": "cost_per_month", "amount": "300", "currency": "EUR", "enforce": false, "subject_id": w.saA.ID})
 	})
 
-	var plat adminapi.PlatformLimitRule
+	var plat adminapi.PlatformLimit
 	t.Run("platform_limit.create, update and delete", func(t *testing.T) {
 		r := w.do(t, w.plat, "POST", "/v1/platform-limits", map[string]any{"tenant": tid, "metric": "tokens_per_day", "limit": 1000, "provider": w.cat.Provider.Name})
-		plat = decodeInto[adminapi.PlatformLimitRule](t, r, 201)
+		plat = decodeInto[adminapi.PlatformLimit](t, r, 201)
 		row := one(t, "createPlatformLimit", r, 201, "platform", "platform_limit.create", "platform_limit_rule", plat.ID)
 		has(t, "createPlatformLimit", row.Detail, map[string]any{"tenant": tid, "metric": "tokens_per_day", "provider": w.cat.Provider.Name, "enforce": true})
 		if !containsValue(row.Detail, "1000") && row.Detail["limit"] != float64(1000) {
@@ -108,7 +108,7 @@ func TestLimitAudit(t *testing.T) {
 		}
 		// A default names no tenant.
 		r = w.do(t, w.plat, "POST", "/v1/platform-limits", map[string]any{"metric": "requests_per_minute", "limit": 900})
-		def := decodeInto[adminapi.PlatformLimitRule](t, r, 201)
+		def := decodeInto[adminapi.PlatformLimit](t, r, 201)
 		row = one(t, "createPlatformLimit (default)", r, 201, "platform", "platform_limit.create", "platform_limit_rule", def.ID)
 		if v, ok := row.Detail["tenant"]; ok && v != "" && v != nil {
 			t.Errorf("a default names the tenant %v", v)
@@ -132,7 +132,7 @@ func TestLimitAudit(t *testing.T) {
 
 	t.Run("a change that is refused writes no row", func(t *testing.T) {
 		first := w.create(t, map[string]any{"metric": "tokens_per_month", "limit": 5})
-		pl := decodeInto[adminapi.PlatformLimitRule](t, w.do(t, w.plat, "POST", "/v1/platform-limits", map[string]any{"metric": "tokens_per_month", "limit": 5}), 201)
+		pl := decodeInto[adminapi.PlatformLimit](t, w.do(t, w.plat, "POST", "/v1/platform-limits", map[string]any{"metric": "tokens_per_month", "limit": 5}), 201)
 		newRows(t, api, seen)
 		missing := "0192f0f0-0000-7000-8000-0000000000ee"
 		for name, r := range map[string]*apitest.Response{
@@ -173,7 +173,7 @@ func TestLimitAudit(t *testing.T) {
 
 	t.Run("an audit record that cannot be written leaves the tables as they were", func(t *testing.T) {
 		keep := w.create(t, map[string]any{"metric": "requests_per_month", "limit": 8})
-		pk := decodeInto[adminapi.PlatformLimitRule](t, w.do(t, w.plat, "POST", "/v1/platform-limits", map[string]any{"metric": "requests_per_month", "limit": 8}), 201)
+		pk := decodeInto[adminapi.PlatformLimit](t, w.do(t, w.plat, "POST", "/v1/platform-limits", map[string]any{"metric": "requests_per_month", "limit": 8}), 201)
 		newRows(t, api, seen)
 		super := api.Super(t)
 		for _, q := range []string{
@@ -229,7 +229,7 @@ func TestLimitPermissions(t *testing.T) {
 	t.Parallel()
 	w := newLW(t)
 	rule := w.create(t, map[string]any{"metric": "requests_per_day", "limit": 5})
-	pl := decodeInto[adminapi.PlatformLimitRule](t, w.do(t, w.plat, "POST", "/v1/platform-limits", map[string]any{"tenant": w.a.ID, "metric": "requests_per_day", "limit": 5}), 201)
+	pl := decodeInto[adminapi.PlatformLimit](t, w.do(t, w.plat, "POST", "/v1/platform-limits", map[string]any{"tenant": w.a.ID, "metric": "requests_per_day", "limit": 5}), 201)
 
 	type op struct {
 		id, method, path string

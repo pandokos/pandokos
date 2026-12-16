@@ -116,6 +116,21 @@ tags:
   - name: organization-credentials
     x-pandokos-owner: llm-gateway
     description: The credentials of the tenants of an organization, which it oversees
+  - name: organization-grants
+    x-pandokos-owner: llm-gateway
+    description: The models that an organization grants to its tenants
+  - name: organization-limits
+    x-pandokos-owner: llm-gateway
+    description: The ceilings that an organization sets for its tenants, and its time zone for them
+  - name: organization-usage
+    x-pandokos-owner: llm-gateway
+    description: The usage totals of an organization per tenant
+  - name: platform-usage
+    x-pandokos-owner: llm-gateway
+    description: The usage totals of the installation per organization
+  - name: organization-events
+    x-pandokos-owner: kernel
+    description: The event webhook of an organization and the export of its events
 paths:
   /v1/me:
     get:
@@ -2898,49 +2913,51 @@ paths:
     get:
       operationId: listModelGrants
       tags: [catalog]
-      summary: List the tenants a model is granted to
+      summary: List the organizations a model is granted to
       x-pandokos-permission: catalog:read
       parameters:
         - {$ref: '#/components/parameters/Limit'}
         - {$ref: '#/components/parameters/Cursor'}
       responses:
-        "200": {$ref: '#/components/responses/ModelGrantList'}
+        "200": {$ref: '#/components/responses/ModelOrganizationGrantList'}
         "400": {$ref: '#/components/responses/InvalidRequest'}
         "401": {$ref: '#/components/responses/Unauthenticated'}
         "403": {$ref: '#/components/responses/Forbidden'}
         "404": {$ref: '#/components/responses/NotFound'}
         "500": {$ref: '#/components/responses/Internal'}
         "503": {$ref: '#/components/responses/Unavailable'}
-  /v1/models/{model}/grants/{tenant}:
+  /v1/models/{model}/grants/{organization}:
     parameters:
       - {$ref: '#/components/parameters/Model'}
-      - {$ref: '#/components/parameters/Tenant'}
+      - {$ref: '#/components/parameters/Organization'}
     put:
       operationId: grantModel
       tags: [catalog]
-      summary: Grant a model to a tenant
+      summary: Grant a model to an organization
       description: >-
-        Idempotent. The grant matters while the availability of the model is selected.
+        Idempotent. The grant matters while the availability of the model is selected. The organization then decides which of its tenants hold the model.
       x-pandokos-permission: catalog:write
       responses:
-        "200": {$ref: '#/components/responses/ModelGrant'}
+        "200": {$ref: '#/components/responses/ModelOrganizationGrant'}
         "401": {$ref: '#/components/responses/Unauthenticated'}
         "403": {$ref: '#/components/responses/Forbidden'}
         "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
         "500": {$ref: '#/components/responses/Internal'}
         "503": {$ref: '#/components/responses/Unavailable'}
     delete:
       operationId: revokeModelGrant
       tags: [catalog]
-      summary: Revoke the grant of a model to a tenant
+      summary: Revoke the grant of a model to an organization
       description: >-
-        The response is the grant as it was; not_found when there is none.
+        The response is the grant as it was; not_found when there is none. The grants of the organization to its tenants for the model go with it.
       x-pandokos-permission: catalog:write
       responses:
-        "200": {$ref: '#/components/responses/ModelGrant'}
+        "200": {$ref: '#/components/responses/ModelOrganizationGrant'}
         "401": {$ref: '#/components/responses/Unauthenticated'}
         "403": {$ref: '#/components/responses/Forbidden'}
         "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
         "500": {$ref: '#/components/responses/Internal'}
         "503": {$ref: '#/components/responses/Unavailable'}
   /v1/models/{model}/prices:
@@ -3863,22 +3880,21 @@ paths:
         "409": {$ref: '#/components/responses/Conflict'}
         "500": {$ref: '#/components/responses/Internal'}
         "503": {$ref: '#/components/responses/Unavailable'}
-  /v1/tenants/{tenant}/platform-limits:
+  /v1/tenants/{tenant}/organization-limits:
     parameters:
       - {$ref: '#/components/parameters/Tenant'}
     get:
-      operationId: listTenantPlatformLimits
+      operationId: listTenantOrganizationLimits
       tags: [limits]
-      summary: List the ceilings the platform sets for a tenant
+      summary: List the ceilings of the organization that apply to a tenant
       description: >-
-        The defaults for every tenant and the rows of this tenant; a row of the tenant replaces the
-        default of the same scope and metric. Read-only.
+        The defaults of the organization for every tenant and its rows for this tenant; a row of the tenant replaces the default of the same scope and metric. Read-only.
       x-pandokos-permission: limit:read
       parameters:
         - {$ref: '#/components/parameters/Limit'}
         - {$ref: '#/components/parameters/Cursor'}
       responses:
-        "200": {$ref: '#/components/responses/TenantPlatformLimitRuleList'}
+        "200": {$ref: '#/components/responses/AppliedCeilingList'}
         "400": {$ref: '#/components/responses/InvalidRequest'}
         "401": {$ref: '#/components/responses/Unauthenticated'}
         "403": {$ref: '#/components/responses/Forbidden'}
@@ -3949,16 +3965,16 @@ paths:
     get:
       operationId: listPlatformLimits
       tags: [platform-limits]
-      summary: List the ceilings the platform sets for tenants
+      summary: List the ceilings the platform sets for organizations
       x-pandokos-permission: platform_limit:read
       parameters:
         - {$ref: '#/components/parameters/Limit'}
         - {$ref: '#/components/parameters/Cursor'}
         - {$ref: '#/components/parameters/Sort'}
-        - {name: applies_to, in: query, description: 'Only the defaults ("default") or the rows of the tenant with this ID.', schema: {type: string, minLength: 1, maxLength: 36}}
+        - {name: applies_to, in: query, description: 'Only the defaults ("default") or the rows of the organization with this ID.', schema: {type: string, minLength: 1, maxLength: 36}}
         - {name: metric, in: query, description: Only rules of this metric., schema: {$ref: '#/components/schemas/LimitMetric'}}
       responses:
-        "200": {$ref: '#/components/responses/PlatformLimitRuleList'}
+        "200": {$ref: '#/components/responses/PlatformLimitList'}
         "400": {$ref: '#/components/responses/InvalidRequest'}
         "401": {$ref: '#/components/responses/Unauthenticated'}
         "403": {$ref: '#/components/responses/Forbidden'}
@@ -3967,20 +3983,20 @@ paths:
     post:
       operationId: createPlatformLimit
       tags: [platform-limits]
-      summary: Create a ceiling for every tenant or for one
+      summary: Create a ceiling for every organization or for one
       description: >-
-        Without tenant the rule is the default for every tenant; with a tenant it replaces the
-        default of the same scope, metric and currency for that tenant. The currency of a cost rule must have a price list for the scope: the tenant's or the catalogue's (for a ceiling of one tenant: the catalogue's, or the tenant's active currency).
+        Without organization the rule is the default for every organization; with an organization it replaces the
+        default of the same scope and metric for that organization. A cost rule is in the billing currency of the organization.
       x-pandokos-permission: platform_limit:write
       requestBody:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/PlatformLimitRuleCreate'}
+            schema: {$ref: '#/components/schemas/PlatformLimitCreate'}
       parameters:
         - {$ref: '#/components/parameters/IdempotencyKey'}
       responses:
-        "201": {$ref: '#/components/responses/PlatformLimitRuleCreated'}
+        "201": {$ref: '#/components/responses/PlatformLimitCreated'}
         "400": {$ref: '#/components/responses/InvalidRequest'}
         "401": {$ref: '#/components/responses/Unauthenticated'}
         "403": {$ref: '#/components/responses/Forbidden'}
@@ -3996,10 +4012,10 @@ paths:
     get:
       operationId: getPlatformLimit
       tags: [platform-limits]
-      summary: Read a platform ceiling
+      summary: Read a ceiling of the platform
       x-pandokos-permission: platform_limit:read
       responses:
-        "200": {$ref: '#/components/responses/PlatformLimitRule'}
+        "200": {$ref: '#/components/responses/PlatformLimit'}
         "401": {$ref: '#/components/responses/Unauthenticated'}
         "403": {$ref: '#/components/responses/Forbidden'}
         "404": {$ref: '#/components/responses/NotFound'}
@@ -4009,8 +4025,6 @@ paths:
       operationId: updatePlatformLimit
       tags: [platform-limits]
       summary: Change the value, the enforcement or the thresholds of a platform ceiling
-      description: >-
-        The currency of a cost rule must have a price list for the scope: the tenant's or the catalogue's (for a ceiling of one tenant: the catalogue's, or the tenant's active currency).
       x-pandokos-permission: platform_limit:write
       requestBody:
         required: true
@@ -4018,7 +4032,7 @@ paths:
           application/json:
             schema: {$ref: '#/components/schemas/LimitRuleUpdate'}
       responses:
-        "200": {$ref: '#/components/responses/PlatformLimitRule'}
+        "200": {$ref: '#/components/responses/PlatformLimit'}
         "400": {$ref: '#/components/responses/InvalidRequest'}
         "401": {$ref: '#/components/responses/Unauthenticated'}
         "403": {$ref: '#/components/responses/Forbidden'}
@@ -4036,7 +4050,403 @@ paths:
         The response is the rule as it was.
       x-pandokos-permission: platform_limit:delete
       responses:
-        "200": {$ref: '#/components/responses/PlatformLimitRule'}
+        "200": {$ref: '#/components/responses/PlatformLimit'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/model-grants:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+    get:
+      operationId: listOrganizationModelGrants
+      tags: [organization-grants]
+      summary: List the models the organization holds and the tenants that were granted them
+      x-pandokos-permission: organization_grant:read
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Cursor'}
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationModelGrantList'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/model-grants/{model}/tenants/{tenant}:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+      - {$ref: '#/components/parameters/Model'}
+      - {$ref: '#/components/parameters/Tenant'}
+    put:
+      operationId: grantOrganizationModel
+      tags: [organization-grants]
+      summary: Grant a model of the organization to one of its tenants
+      description: >-
+        Idempotent. Refused with model_not_granted while the platform has not granted the model to the organization. The grant matters while the availability of the model is selected.
+      x-pandokos-permission: organization_grant:write
+      responses:
+        "200": {$ref: '#/components/responses/ModelGrant'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    delete:
+      operationId: revokeOrganizationModel
+      tags: [organization-grants]
+      summary: Revoke the grant of a model to a tenant of the organization
+      description: >-
+        The response is the grant as it was; not_found when there is none.
+      x-pandokos-permission: organization_grant:write
+      responses:
+        "200": {$ref: '#/components/responses/ModelGrant'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/limit-time-zone:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+    get:
+      operationId: getOrganizationLimitTimeZone
+      tags: [organization-limits]
+      summary: Read the time zone in which the days and months of the organization's ceilings start
+      x-pandokos-permission: platform_limit:read
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationLimitTimeZone'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    put:
+      operationId: setOrganizationLimitTimeZone
+      tags: [organization-limits]
+      summary: Set the time zone in which the days and months of the organization's ceilings start
+      x-pandokos-permission: platform_limit:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OrganizationLimitTimeZone'}
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationLimitTimeZone'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/platform-limits:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+    get:
+      operationId: listOrganizationPlatformLimits
+      tags: [organization-limits]
+      summary: List the ceilings the platform sets for the organization
+      description: >-
+        The defaults for every organization and the rows of this one; a row of the organization replaces the default of the same scope and metric. Read-only.
+      x-pandokos-permission: organization_limit:read
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Cursor'}
+      responses:
+        "200": {$ref: '#/components/responses/PlatformLimitList'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/limits:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+    get:
+      operationId: listOrganizationLimits
+      tags: [organization-limits]
+      summary: List the ceilings the organization sets for its tenants
+      x-pandokos-permission: organization_limit:read
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Sort'}
+        - {name: applies_to, in: query, description: 'Only the defaults ("default") or the rows of the tenant with this ID.', schema: {type: string, minLength: 1, maxLength: 36}}
+        - {name: metric, in: query, description: Only rules of this metric., schema: {$ref: '#/components/schemas/LimitMetric'}}
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationLimitList'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    post:
+      operationId: createOrganizationLimit
+      tags: [organization-limits]
+      summary: Create a ceiling for every tenant of the organization or for one
+      description: >-
+        Without tenant the rule is the default for every tenant; with a tenant it replaces the default of the same scope and metric for that tenant. A cost rule is in the billing currency of the organization.
+      x-pandokos-permission: organization_limit:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OrganizationLimitCreate'}
+      parameters:
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      responses:
+        "201": {$ref: '#/components/responses/OrganizationLimitCreated'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "422": {$ref: '#/components/responses/IdempotencyKeyReused'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/limits/{rule}:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+      - {$ref: '#/components/parameters/OrganizationLimitRule'}
+    get:
+      operationId: getOrganizationLimit
+      tags: [organization-limits]
+      summary: Read a ceiling of the organization
+      x-pandokos-permission: organization_limit:read
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationLimit'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    patch:
+      operationId: updateOrganizationLimit
+      tags: [organization-limits]
+      summary: Change the value, the enforcement or the thresholds of a ceiling of the organization
+      x-pandokos-permission: organization_limit:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LimitRuleUpdate'}
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationLimit'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    delete:
+      operationId: deleteOrganizationLimit
+      tags: [organization-limits]
+      summary: Delete a ceiling of the organization
+      description: >-
+        The response is the rule as it was.
+      x-pandokos-permission: organization_limit:delete
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationLimit'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/usage-report:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+    get:
+      operationId: getOrganizationUsageReport
+      tags: [organization-usage]
+      summary: Report the usage totals of the organization per tenant
+      description: >-
+        Totals per tenant, provider, model and period; no record, principal or key. complete_until says up to when the totals are complete.
+      x-pandokos-permission: organization_usage:read
+      parameters:
+        - {name: from, in: query, description: 'Start of the window, RFC 3339, a whole hour. Required.', schema: {type: string, minLength: 1, maxLength: 64}}
+        - {name: to, in: query, description: 'End of the window (excluded), RFC 3339, a whole hour, at most 400 days after from. Required.', schema: {type: string, minLength: 1, maxLength: 64}}
+        - {name: period, in: query, description: The periods of the report., schema: {$ref: '#/components/schemas/UsageTotalPeriod'}}
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationUsageReport'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/usage-export:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+    get:
+      operationId: exportOrganizationUsage
+      tags: [organization-usage]
+      summary: Export the usage totals of the organization per tenant as NDJSON or CSV
+      x-pandokos-permission: organization_usage:read
+      parameters:
+        - {name: from, in: query, description: 'Start of the window, RFC 3339, a whole hour. Required.', schema: {type: string, minLength: 1, maxLength: 64}}
+        - {name: to, in: query, description: 'End of the window (excluded), RFC 3339, a whole hour, at most 400 days after from. Required.', schema: {type: string, minLength: 1, maxLength: 64}}
+        - {name: period, in: query, description: The periods of the report., schema: {$ref: '#/components/schemas/UsageTotalPeriod'}}
+        - {name: format, in: query, description: The format of the body., schema: {$ref: '#/components/schemas/ExportFormat'}}
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationUsageExport'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/platform-usage-report:
+    get:
+      operationId: getPlatformUsageReport
+      tags: [platform-usage]
+      summary: Report the usage totals of the installation per organization
+      description: >-
+        Totals per organization, provider, model and period; no tenant. complete_until says up to when the totals are complete.
+      x-pandokos-permission: platform_usage:read
+      parameters:
+        - {name: from, in: query, description: 'Start of the window, RFC 3339, a whole hour. Required.', schema: {type: string, minLength: 1, maxLength: 64}}
+        - {name: to, in: query, description: 'End of the window (excluded), RFC 3339, a whole hour, at most 400 days after from. Required.', schema: {type: string, minLength: 1, maxLength: 64}}
+        - {name: period, in: query, description: The periods of the report., schema: {$ref: '#/components/schemas/UsageTotalPeriod'}}
+        - {name: organization, in: query, description: 'Only this organization, by name or ID.', schema: {type: string, minLength: 1, maxLength: 64}}
+      responses:
+        "200": {$ref: '#/components/responses/PlatformUsageReport'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/platform-usage-export:
+    get:
+      operationId: exportPlatformUsage
+      tags: [platform-usage]
+      summary: Export the usage totals of the installation per organization as NDJSON or CSV
+      x-pandokos-permission: platform_usage:read
+      parameters:
+        - {name: from, in: query, description: 'Start of the window, RFC 3339, a whole hour. Required.', schema: {type: string, minLength: 1, maxLength: 64}}
+        - {name: to, in: query, description: 'End of the window (excluded), RFC 3339, a whole hour, at most 400 days after from. Required.', schema: {type: string, minLength: 1, maxLength: 64}}
+        - {name: period, in: query, description: The periods of the report., schema: {$ref: '#/components/schemas/UsageTotalPeriod'}}
+        - {name: organization, in: query, description: 'Only this organization, by name or ID.', schema: {type: string, minLength: 1, maxLength: 64}}
+        - {name: format, in: query, description: The format of the body., schema: {$ref: '#/components/schemas/ExportFormat'}}
+      responses:
+        "200": {$ref: '#/components/responses/PlatformUsageExport'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/event-webhook:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+    get:
+      operationId: getOrganizationEventWebhook
+      tags: [organization-events]
+      summary: Read the event webhook of the organization and the state of its delivery
+      x-pandokos-permission: organization_event:read
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationEventWebhook'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    put:
+      operationId: putOrganizationEventWebhook
+      tags: [organization-events]
+      summary: Set the address of the event webhook of the organization
+      description: >-
+        The first call creates the webhook and returns its signing secret once; a later call changes the address or enabled and returns no secret.
+      x-pandokos-permission: organization_event:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OrganizationEventWebhookPut'}
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationEventWebhookCreated'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    delete:
+      operationId: deleteOrganizationEventWebhook
+      tags: [organization-events]
+      summary: Delete the event webhook of the organization
+      description: >-
+        The response is the webhook as it was.
+      x-pandokos-permission: organization_event:write
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationEventWebhook'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/event-webhook/rotate-secret:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+    post:
+      operationId: rotateOrganizationEventWebhookSecret
+      tags: [organization-events]
+      summary: Replace the signing secret of the event webhook; the new one is returned once
+      description: >-
+        The previous secret keeps signing, beside the new one, for previous_valid_for_seconds.
+      x-pandokos-permission: organization_event:write
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OrganizationEventWebhookRotate'}
+      parameters:
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationEventWebhookCreated'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "422": {$ref: '#/components/responses/IdempotencyKeyReused'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/events/export:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+    get:
+      operationId: exportOrganizationEvents
+      tags: [organization-events]
+      summary: Export the events of the organization, oldest first, as NDJSON
+      description: >-
+        One CloudEvents 1.0 document per line, the events of the organization and of its tenants that its log keeps. Ask again with the sequence of the last line.
+      x-pandokos-permission: organization_event:read
+      parameters:
+        - {name: after, in: query, description: Only events with a greater sequence number., schema: {type: integer, format: int64, minimum: 0, default: 0}}
+        - {name: limit, in: query, description: Maximum number of events., schema: {type: integer, minimum: 1, maximum: 1000, default: 100}}
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationEventExport'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
         "401": {$ref: '#/components/responses/Unauthenticated'}
         "403": {$ref: '#/components/responses/Forbidden'}
         "404": {$ref: '#/components/responses/NotFound'}
@@ -5517,6 +5927,12 @@ components:
       required: true
       description: ID of a platform limit rule.
       schema: {$ref: '#/components/schemas/ID'}
+    OrganizationLimitRule:
+      name: rule
+      in: path
+      required: true
+      description: ID of a limit rule of the organization.
+      schema: {$ref: '#/components/schemas/ID'}
     User:
       {name: user, in: path, required: true, description: User ID., schema: {$ref: '#/components/schemas/ID'}}
     Session:
@@ -6107,11 +6523,6 @@ components:
       content:
         application/json:
           schema: {$ref: '#/components/schemas/ModelGrant'}
-    ModelGrantList:
-      description: One page of grants.
-      content:
-        application/json:
-          schema: {$ref: '#/components/schemas/ModelGrantList'}
     PriceVersion:
       description: The price version.
       content:
@@ -6267,26 +6678,36 @@ components:
       content:
         application/json:
           schema: {$ref: '#/components/schemas/LimitRuleList'}
-    PlatformLimitRule:
-      description: The platform limit rule.
+    PlatformLimit: {description: The ceiling of the platform., content: {application/json: {schema: {$ref: '#/components/schemas/PlatformLimit'}}}}
+    PlatformLimitCreated: {description: The new ceiling of the platform., content: {application/json: {schema: {$ref: '#/components/schemas/PlatformLimit'}}}}
+    PlatformLimitList: {description: One page of ceilings of the platform., content: {application/json: {schema: {$ref: '#/components/schemas/PlatformLimitList'}}}}
+    OrganizationLimit: {description: The ceiling of the organization., content: {application/json: {schema: {$ref: '#/components/schemas/OrganizationLimit'}}}}
+    OrganizationLimitCreated: {description: The new ceiling of the organization., content: {application/json: {schema: {$ref: '#/components/schemas/OrganizationLimit'}}}}
+    OrganizationLimitList: {description: One page of ceilings of the organization., content: {application/json: {schema: {$ref: '#/components/schemas/OrganizationLimitList'}}}}
+    AppliedCeilingList: {description: One page of the ceilings that apply to a tenant., content: {application/json: {schema: {$ref: '#/components/schemas/AppliedCeilingList'}}}}
+    OrganizationLimitTimeZone: {description: The time zone of the organization's ceilings., content: {application/json: {schema: {$ref: '#/components/schemas/OrganizationLimitTimeZone'}}}}
+    ModelOrganizationGrant: {description: The grant to the organization., content: {application/json: {schema: {$ref: '#/components/schemas/ModelOrganizationGrant'}}}}
+    ModelOrganizationGrantList: {description: One page of grants to organizations., content: {application/json: {schema: {$ref: '#/components/schemas/ModelOrganizationGrantList'}}}}
+    OrganizationModelGrantList: {description: One page of the models of an organization., content: {application/json: {schema: {$ref: '#/components/schemas/OrganizationModelGrantList'}}}}
+    OrganizationUsageReport: {description: The report., content: {application/json: {schema: {$ref: '#/components/schemas/OrganizationUsageReport'}}}}
+    PlatformUsageReport: {description: The report., content: {application/json: {schema: {$ref: '#/components/schemas/PlatformUsageReport'}}}}
+    OrganizationUsageExport:
+      description: The totals, one JSON object per line, or as CSV with a header line.
       content:
-        application/json:
-          schema: {$ref: '#/components/schemas/PlatformLimitRule'}
-    PlatformLimitRuleCreated:
-      description: The new platform limit rule.
+        application/x-ndjson:
+          schema: {$ref: '#/components/schemas/OrganizationUsageRow'}
+        text/csv:
+          schema: {type: string}
+    PlatformUsageExport:
+      description: The totals, one JSON object per line, or as CSV with a header line.
       content:
-        application/json:
-          schema: {$ref: '#/components/schemas/PlatformLimitRule'}
-    PlatformLimitRuleList:
-      description: One page of platform limit rules.
-      content:
-        application/json:
-          schema: {$ref: '#/components/schemas/PlatformLimitRuleList'}
-    TenantPlatformLimitRuleList:
-      description: One page of the ceilings of a tenant, as the tenant sees them.
-      content:
-        application/json:
-          schema: {$ref: '#/components/schemas/TenantPlatformLimitRuleList'}
+        application/x-ndjson:
+          schema: {$ref: '#/components/schemas/PlatformUsageRow'}
+        text/csv:
+          schema: {type: string}
+    OrganizationEventWebhook: {description: The event webhook of the organization., content: {application/json: {schema: {$ref: '#/components/schemas/OrganizationEventWebhook'}}}}
+    OrganizationEventWebhookCreated: {description: The event webhook; its signing secret is present on the first response only., content: {application/json: {schema: {$ref: '#/components/schemas/OrganizationEventWebhookCreated'}}}}
+    OrganizationEventExport: {description: 'The events, oldest first, one CloudEvents document per line.', content: {application/x-ndjson: {schema: {$ref: '#/components/schemas/OrganizationEvent'}}}}
     LimitEventList:
       description: One page of limit events, newest first.
       content:
@@ -6662,15 +7083,6 @@ components:
         tenant_id: {$ref: '#/components/schemas/ID'}
         tenant_name: {$ref: '#/components/schemas/Name'}
         created_at: {type: string, format: date-time}
-    ModelGrantList:
-      type: object
-      additionalProperties: false
-      required: [items]
-      properties:
-        items:
-          type: array
-          items: {$ref: '#/components/schemas/ModelGrant'}
-        next_cursor: {type: string, description: Absent on the last page.}
     PriceRate:
       type: object
       additionalProperties: false
@@ -7048,6 +7460,7 @@ components:
         - credential_rejected
         - validation_unavailable
         - price_source_unavailable
+        - model_not_granted
         - price_dataset_invalid
         - too_many_attempts
         - password_change_required
@@ -7461,7 +7874,8 @@ components:
           description: The tenants a user is a member of, with its roles in each; present for a user.
           items: {$ref: '#/components/schemas/Membership'}
         tenant: {$ref: '#/components/schemas/TenantRef'}
-        organization: {$ref: '#/components/schemas/NamedRef', description: The organization of the caller; present for an organization principal and for a member of one of its tenants.}
+        organization: {$ref: '#/components/schemas/OrganizationRef', description: The organization of the caller; present for an organization principal and for a principal of one of its tenants.}
+        usage_totals_read_by: {$ref: '#/components/schemas/UsageTotalsReadBy', description: 'Who reads the usage totals of the tenant: its organization. Present for a principal of a tenant.'}
         service_account: {$ref: '#/components/schemas/NamedRef', description: The service account behind a key or a token; present for a program.}
         support_actions:
           type: array
@@ -7516,6 +7930,7 @@ components:
         max_tenants: {type: integer}
         billing_currency: {$ref: '#/components/schemas/CurrencyOrDefault'}
         tenants: {type: integer, description: The number of its tenants that are not deleted.}
+        usage_totals_read_by: {$ref: '#/components/schemas/UsageTotalsReadBy', description: 'Who reads the usage totals of the organization: the platform.'}
         created_at: {type: string, format: date-time}
         updated_at: {type: string, format: date-time}
         state_changed_at: {type: string, format: date-time}
@@ -8124,6 +8539,14 @@ components:
         claim_value: {type: string, description: The claim value that designates this tenant.}
         enabled: {type: boolean}
         require_certificate_binding: {type: boolean, description: 'Tokens of this registration without a certificate binding are refused.'}
+    OrganizationRef:
+      type: object
+      additionalProperties: false
+      required: [id, name, display_name]
+      properties:
+        id: {$ref: '#/components/schemas/ID'}
+        name: {$ref: '#/components/schemas/Name'}
+        display_name: {type: string}
     NamedRef:
       type: object
       additionalProperties: false
@@ -8529,62 +8952,6 @@ components:
         amount: {$ref: '#/components/schemas/LimitAmount'}
         enforce: {type: boolean}
         thresholds: {type: array, description: 'Percentages of the limit at which an event is recorded, ascending.', maxItems: 4, uniqueItems: true, items: {type: integer, minimum: 1, maximum: 100}}
-    PlatformLimitRule:
-      type: object
-      additionalProperties: false
-      required: [id, tenant, provider, provider_id, model, model_id, metric, limit, amount, currency, enforce, thresholds, created_at, updated_at]
-      properties:
-        id: {$ref: '#/components/schemas/ID'}
-        tenant: {type: string, description: The tenant the rule is for; empty for the default of every tenant.}
-        provider: {type: string, description: Empty when the rule is not scoped to a provider.}
-        provider_id: {type: string, description: 'Empty when the rule is not scoped to a provider (a model).'}
-        model: {type: string, description: Empty when the rule is not scoped to a model.}
-        model_id: {type: string, description: 'Empty when the rule is not scoped to a provider (a model).'}
-        metric: {$ref: '#/components/schemas/LimitMetric'}
-        limit: {type: integer, description: Requests or tokens; 0 for a cost metric.}
-        amount: {type: string, description: The budget as a decimal; empty unless a cost metric.}
-        currency: {type: string, description: Empty unless a cost metric.}
-        enforce: {type: boolean, description: false means the rule never refuses and only records its thresholds.}
-        thresholds: {type: array, description: 'Percentages of the limit at which an event is recorded, ascending.', maxItems: 4, uniqueItems: true, items: {type: integer, minimum: 1, maximum: 100}}
-        created_at: {type: string, format: date-time}
-        updated_at: {type: string, format: date-time}
-    # A ceiling as the tenant sees it: the platform view (PlatformLimitRule) has no active member, because
-    # it compares nothing with a currency in force.
-    TenantPlatformLimitRule:
-      type: object
-      additionalProperties: false
-      required: [id, tenant, provider, provider_id, model, model_id, metric, limit, amount, currency, enforce, thresholds, active, created_at, updated_at]
-      properties:
-        id: {$ref: '#/components/schemas/ID'}
-        tenant: {type: string, description: The tenant the rule is for; empty for the default of every tenant.}
-        provider: {type: string, description: Empty when the rule is not scoped to a provider.}
-        provider_id: {type: string, description: 'Empty when the rule is not scoped to a provider (a model).'}
-        model: {type: string, description: Empty when the rule is not scoped to a model.}
-        model_id: {type: string, description: 'Empty when the rule is not scoped to a provider (a model).'}
-        metric: {$ref: '#/components/schemas/LimitMetric'}
-        limit: {type: integer, description: Requests or tokens; 0 for a cost metric.}
-        amount: {type: string, description: The budget as a decimal; empty unless a cost metric.}
-        currency: {type: string, description: Empty unless a cost metric.}
-        enforce: {type: boolean, description: false means the rule never refuses and only records its thresholds.}
-        thresholds: {type: array, description: 'Percentages of the limit at which an event is recorded, ascending.', maxItems: 4, uniqueItems: true, items: {type: integer, minimum: 1, maximum: 100}}
-        active: {type: boolean, description: 'Whether the ceiling applies to the tenant in its active currency in force: always present, true or false (a count ceiling is always active).'}
-        created_at: {type: string, format: date-time}
-        updated_at: {type: string, format: date-time}
-    PlatformLimitRuleCreate:
-      type: object
-      additionalProperties: false
-      required: [metric]
-      properties:
-        reason: {type: string, maxLength: 500, description: Recorded in the audit log.}
-        tenant: {$ref: '#/components/schemas/ID'}
-        provider: {$ref: '#/components/schemas/ProviderName'}
-        model: {$ref: '#/components/schemas/ModelName'}
-        metric: {$ref: '#/components/schemas/LimitMetric'}
-        limit: {type: integer, minimum: 1, maximum: 1000000000000}
-        amount: {$ref: '#/components/schemas/LimitAmount'}
-        currency: {$ref: '#/components/schemas/Currency'}
-        enforce: {type: boolean, default: true}
-        thresholds: {type: array, description: 'Percentages of the limit at which an event is recorded, ascending.', maxItems: 4, uniqueItems: true, items: {type: integer, minimum: 1, maximum: 100}}
     LimitEvent:
       type: object
       additionalProperties: false
@@ -8617,24 +8984,6 @@ components:
           type: array
           items: {$ref: '#/components/schemas/LimitRule'}
         next_cursor: {type: string, description: Absent on the last page.}
-    PlatformLimitRuleList:
-      type: object
-      additionalProperties: false
-      required: [items]
-      properties:
-        items:
-          type: array
-          items: {$ref: '#/components/schemas/PlatformLimitRule'}
-        next_cursor: {type: string, description: Absent on the last page.}
-    TenantPlatformLimitRuleList:
-      type: object
-      additionalProperties: false
-      required: [items]
-      properties:
-        items:
-          type: array
-          items: {$ref: '#/components/schemas/TenantPlatformLimitRule'}
-        next_cursor: {type: string, description: Absent on the last page.}
     LimitEventList:
       type: object
       additionalProperties: false
@@ -8644,6 +8993,300 @@ components:
           type: array
           items: {$ref: '#/components/schemas/LimitEvent'}
         next_cursor: {type: string, description: Absent on the last page.}
+    ModelOrganizationGrant:
+      type: object
+      additionalProperties: false
+      required: [organization_id, organization_name, created_at]
+      properties:
+        organization_id: {$ref: '#/components/schemas/ID'}
+        organization_name: {$ref: '#/components/schemas/Name'}
+        created_at: {type: string, format: date-time}
+    ModelOrganizationGrantList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/ModelOrganizationGrant'}
+        next_cursor: {type: string, description: Absent on the last page.}
+    OrganizationModelGrant:
+      type: object
+      additionalProperties: false
+      required: [model_id, provider, model, tenants]
+      properties:
+        model_id: {$ref: '#/components/schemas/ID'}
+        provider: {$ref: '#/components/schemas/ProviderName'}
+        model: {$ref: '#/components/schemas/ModelName'}
+        tenants:
+          type: array
+          items: {$ref: '#/components/schemas/OrganizationModelGrantTenant'}
+    OrganizationModelGrantTenant:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, tenant_name, created_at]
+      properties:
+        tenant_id: {$ref: '#/components/schemas/ID'}
+        tenant_name: {$ref: '#/components/schemas/Name'}
+        created_at: {type: string, format: date-time}
+    OrganizationModelGrantList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/OrganizationModelGrant'}
+        next_cursor: {type: string, description: Absent on the last page.}
+    PlatformLimit:
+      type: object
+      additionalProperties: false
+      required: [id, metric, enforce, thresholds, created_at, updated_at]
+      properties:
+        id: {$ref: '#/components/schemas/ID'}
+        organization_id: {$ref: '#/components/schemas/ID', description: The organization the rule is for; absent for the default of every organization.}
+        organization_name: {$ref: '#/components/schemas/Name'}
+        provider: {type: string, description: Absent when the rule is not scoped to a provider.}
+        model: {type: string, description: Absent when the rule is not scoped to a model.}
+        metric: {$ref: '#/components/schemas/LimitMetric'}
+        limit: {type: integer, description: Requests or tokens; absent for a cost metric.}
+        amount: {type: string, description: The budget as a decimal; absent unless a cost metric.}
+        currency: {type: string, description: Absent unless a cost metric.}
+        enforce: {type: boolean, description: false means the rule never refuses and only records its thresholds.}
+        thresholds: {type: array, description: 'Percentages of the limit at which an event is recorded, ascending.', maxItems: 4, uniqueItems: true, items: {type: integer, minimum: 1, maximum: 100}}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    PlatformLimitCreate:
+      type: object
+      additionalProperties: false
+      required: [metric]
+      properties:
+        organization: {$ref: '#/components/schemas/Name', description: The organization the rule is for, by name or ID; absent for the default of every organization.}
+        reason: {type: string, maxLength: 500, description: Recorded in the audit log.}
+        provider: {$ref: '#/components/schemas/ProviderName'}
+        model: {$ref: '#/components/schemas/ModelName'}
+        metric: {$ref: '#/components/schemas/LimitMetric'}
+        limit: {type: integer, minimum: 1, maximum: 1000000000000}
+        amount: {$ref: '#/components/schemas/LimitAmount'}
+        currency: {$ref: '#/components/schemas/Currency'}
+        enforce: {type: boolean, default: true}
+        thresholds: {type: array, description: 'Percentages of the limit at which an event is recorded, ascending.', maxItems: 4, uniqueItems: true, items: {type: integer, minimum: 1, maximum: 100}}
+    PlatformLimitList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/PlatformLimit'}
+        next_cursor: {type: string, description: Absent on the last page.}
+    OrganizationLimit:
+      type: object
+      additionalProperties: false
+      required: [id, metric, enforce, thresholds, created_at, updated_at]
+      properties:
+        id: {$ref: '#/components/schemas/ID'}
+        tenant_id: {$ref: '#/components/schemas/ID', description: The tenant the rule is for; absent for the default of every tenant.}
+        tenant_name: {$ref: '#/components/schemas/Name'}
+        provider: {type: string, description: Absent when the rule is not scoped to a provider.}
+        model: {type: string, description: Absent when the rule is not scoped to a model.}
+        metric: {$ref: '#/components/schemas/LimitMetric'}
+        limit: {type: integer, description: Requests or tokens; absent for a cost metric.}
+        amount: {type: string, description: The budget as a decimal; absent unless a cost metric.}
+        currency: {type: string, description: Absent unless a cost metric.}
+        enforce: {type: boolean, description: false means the rule never refuses and only records its thresholds.}
+        thresholds: {type: array, description: 'Percentages of the limit at which an event is recorded, ascending.', maxItems: 4, uniqueItems: true, items: {type: integer, minimum: 1, maximum: 100}}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    OrganizationLimitCreate:
+      type: object
+      additionalProperties: false
+      required: [metric]
+      properties:
+        tenant: {$ref: '#/components/schemas/Name', description: The tenant the rule is for, by name or ID; absent for the default of every tenant.}
+        reason: {type: string, maxLength: 500, description: Recorded in the audit log.}
+        provider: {$ref: '#/components/schemas/ProviderName'}
+        model: {$ref: '#/components/schemas/ModelName'}
+        metric: {$ref: '#/components/schemas/LimitMetric'}
+        limit: {type: integer, minimum: 1, maximum: 1000000000000}
+        amount: {$ref: '#/components/schemas/LimitAmount'}
+        currency: {$ref: '#/components/schemas/Currency'}
+        enforce: {type: boolean, default: true}
+        thresholds: {type: array, description: 'Percentages of the limit at which an event is recorded, ascending.', maxItems: 4, uniqueItems: true, items: {type: integer, minimum: 1, maximum: 100}}
+    OrganizationLimitList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/OrganizationLimit'}
+        next_cursor: {type: string, description: Absent on the last page.}
+    AppliedCeilingLevel: {type: string, enum: [organization, platform]}
+    AppliedCeiling:
+      type: object
+      additionalProperties: false
+      required: [id, level, default, metric, enforce, thresholds]
+      properties:
+        id: {$ref: '#/components/schemas/ID'}
+        level: {$ref: '#/components/schemas/AppliedCeilingLevel'}
+        default: {type: boolean, description: Whether the rule is the default for every tenant (or for every organization at the platform level).}
+        provider: {type: string, description: Absent when the rule is not scoped to a provider.}
+        model: {type: string, description: Absent when the rule is not scoped to a model.}
+        metric: {$ref: '#/components/schemas/LimitMetric'}
+        limit: {type: integer, description: Requests or tokens; absent for a cost metric.}
+        amount: {type: string, description: The budget as a decimal; absent unless a cost metric.}
+        currency: {type: string, description: Absent unless a cost metric.}
+        enforce: {type: boolean, description: false means the rule never refuses and only records its thresholds.}
+        thresholds: {type: array, description: 'Percentages of the limit at which an event is recorded, ascending.', maxItems: 4, uniqueItems: true, items: {type: integer, minimum: 1, maximum: 100}}
+    AppliedCeilingList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/AppliedCeiling'}
+        next_cursor: {type: string, description: Absent on the last page.}
+    OrganizationLimitTimeZone:
+      type: object
+      additionalProperties: false
+      required: [time_zone]
+      properties:
+        time_zone: {type: string, minLength: 1, maxLength: 64, pattern: '^[A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,31}){0,2}$', description: An IANA time zone name.}
+    UsageTotalsReadBy: {type: string, enum: [platform, organization]}
+    UsageTotalPeriod: {type: string, enum: [hour, day, month, total], default: day}
+    OrganizationUsageRow:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, tenant_name, period_start, provider, model, currency, billing_currency, requests, input_tokens, output_tokens, cost, unpriced_requests]
+      properties:
+        tenant_id: {$ref: '#/components/schemas/ID'}
+        tenant_name: {$ref: '#/components/schemas/Name'}
+        period_start: {type: string, format: date-time}
+        provider: {type: string}
+        model: {type: string}
+        currency: {type: string, description: Empty for requests without a cost.}
+        billing_currency: {type: boolean, description: Whether currency is the billing currency of the organization.}
+        requests: {type: integer, format: int64}
+        input_tokens: {type: integer, format: int64}
+        output_tokens: {type: integer, format: int64}
+        cost: {type: string, description: Decimal amount in currency.}
+        unpriced_requests: {type: integer, format: int64, description: Requests whose cost could not be computed.}
+    PlatformUsageRow:
+      type: object
+      additionalProperties: false
+      required: [organization_id, organization_name, period_start, provider, model, currency, billing_currency, requests, input_tokens, output_tokens, cost, unpriced_requests]
+      properties:
+        organization_id: {$ref: '#/components/schemas/ID'}
+        organization_name: {$ref: '#/components/schemas/Name'}
+        period_start: {type: string, format: date-time}
+        provider: {type: string}
+        model: {type: string}
+        currency: {type: string, description: Empty for requests without a cost.}
+        billing_currency: {type: boolean, description: Whether currency is the billing currency of the organization.}
+        requests: {type: integer, format: int64}
+        input_tokens: {type: integer, format: int64}
+        output_tokens: {type: integer, format: int64}
+        cost: {type: string, description: Decimal amount in currency.}
+        unpriced_requests: {type: integer, format: int64, description: Requests whose cost could not be computed.}
+    OrganizationUsageReport:
+      type: object
+      additionalProperties: false
+      required: [from, to, period, rows]
+      properties:
+        from: {type: string, format: date-time}
+        to: {type: string, format: date-time}
+        period: {$ref: '#/components/schemas/UsageTotalPeriod'}
+        complete_until: {type: string, format: date-time, description: The totals before this instant are complete; those after it may still change.}
+        rows:
+          type: array
+          items: {$ref: '#/components/schemas/OrganizationUsageRow'}
+    PlatformUsageReport:
+      type: object
+      additionalProperties: false
+      required: [from, to, period, rows]
+      properties:
+        from: {type: string, format: date-time}
+        to: {type: string, format: date-time}
+        period: {$ref: '#/components/schemas/UsageTotalPeriod'}
+        complete_until: {type: string, format: date-time, description: The totals before this instant are complete; those after it may still change.}
+        rows:
+          type: array
+          items: {$ref: '#/components/schemas/PlatformUsageRow'}
+    OrganizationEventWebhook:
+      type: object
+      additionalProperties: false
+      required: [url, enabled, secret_created_at, cursor_seq, failures, next_attempt_at, skipped_events, created_at, updated_at]
+      properties:
+        url: {$ref: '#/components/schemas/WebhookURL'}
+        enabled: {type: boolean}
+        secret_created_at: {type: string, format: date-time}
+        previous_secret_expires_at: {type: string, format: date-time, description: Present while a replaced secret still signs.}
+        cursor_seq: {type: integer, format: int64, description: Every event up to this sequence number is settled for the webhook.}
+        failures: {type: integer, description: Consecutive failed attempts of the event at the head of the queue.}
+        failing_since: {type: string, format: date-time}
+        next_attempt_at: {type: string, format: date-time}
+        last_success_at: {type: string, format: date-time}
+        last_failure_at: {type: string, format: date-time}
+        last_error: {type: string, description: 'The outcome of the last failed request; absent when none.'}
+        last_status: {type: integer}
+        skipped_events: {type: integer, format: int64, description: Events skipped after their last attempt; the export has them.}
+        last_skipped_seq: {type: integer, format: int64}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    OrganizationEventWebhookCreated:
+      type: object
+      additionalProperties: false
+      required: [url, enabled, secret_created_at, cursor_seq, failures, next_attempt_at, skipped_events, created_at, updated_at]
+      properties:
+        url: {$ref: '#/components/schemas/WebhookURL'}
+        enabled: {type: boolean}
+        secret_created_at: {type: string, format: date-time}
+        previous_secret_expires_at: {type: string, format: date-time, description: Present while a replaced secret still signs.}
+        cursor_seq: {type: integer, format: int64, description: Every event up to this sequence number is settled for the webhook.}
+        failures: {type: integer, description: Consecutive failed attempts of the event at the head of the queue.}
+        failing_since: {type: string, format: date-time}
+        next_attempt_at: {type: string, format: date-time}
+        last_success_at: {type: string, format: date-time}
+        last_failure_at: {type: string, format: date-time}
+        last_error: {type: string, description: 'The outcome of the last failed request; absent when none.'}
+        last_status: {type: integer}
+        skipped_events: {type: integer, format: int64, description: Events skipped after their last attempt; the export has them.}
+        last_skipped_seq: {type: integer, format: int64}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        secret: {type: string, description: 'The signing secret (whsec_...). It is returned by the first response only; absent on a change and on an idempotent replay.'}
+    OrganizationEventWebhookPut:
+      type: object
+      additionalProperties: false
+      required: [url]
+      properties:
+        url: {$ref: '#/components/schemas/WebhookURL'}
+        enabled: {type: boolean, default: true}
+    OrganizationEventWebhookRotate:
+      type: object
+      x-pandokos-presence: true
+      additionalProperties: false
+      properties:
+        previous_valid_for_seconds: {type: integer, minimum: 0, maximum: 604800, default: 86400}
+    OrganizationEvent:
+      type: object
+      description: A CloudEvents 1.0 document of the organization's log; docs/reference/events.md has the types and their schemas.
+      additionalProperties: false
+      required: [specversion, id, source, type, time, organizationid, sequence, data]
+      properties:
+        specversion: {type: string, pattern: '^1\.0$'}
+        id: {type: string}
+        source: {type: string}
+        type: {type: string}
+        time: {type: string, format: date-time}
+        subject: {type: string}
+        datacontenttype: {type: string}
+        organizationid: {type: string}
+        tenantid: {type: string}
+        sequence: {type: string, pattern: '^[0-9]+$'}
+        data: {$ref: '#/components/schemas/RawObject'}
     ReportPeriod: {type: string, enum: [day, month, total], default: month}
     ExportFormat: {type: string, enum: [ndjson, csv], default: ndjson}
     AuditActorType: {type: string, enum: [platform, service_account, user, anonymous, host]}

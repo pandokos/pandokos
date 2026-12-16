@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -92,10 +91,8 @@ func TestTenantSeesItsOrganization(t *testing.T) {
 	if text(organization, "id") != w.org.ID || text(organization, "name") == "" {
 		t.Errorf("getMe organization: %v", me["organization"])
 	}
-	if by, _ := me["usage_totals_read_by"].(string); by != w.org.ID {
-		if list, _ := me["usage_totals_read_by"].([]any); len(list) == 0 {
-			t.Errorf("getMe does not say who reads the totals: %v", me)
-		}
+	if by := text(me, "usage_totals_read_by"); by != "organization" {
+		t.Errorf("getMe says that %q reads the totals, want the organization: %v", by, me)
 	}
 	own := object(t, "own organization", w.api.Owner(t, w.a).Do(t, http.MethodGet, "/v1/organization", nil, nil), http.StatusOK)
 	if text(own, "id") != w.org.ID {
@@ -131,7 +128,7 @@ func TestOrganizationWebhookAPI(t *testing.T) {
 		t.Errorf("rotate: %v", rot)
 	}
 	w.api.Track(next)
-	if _, ok := rot["previous_valid_until"]; !ok {
+	if _, ok := rot["previous_secret_expires_at"]; !ok {
 		t.Errorf("rotate does not say until when the previous secret is valid: %v", rot)
 	}
 	status(t, "delete", w.org.Do(t, http.MethodDelete, path, nil, nil), http.StatusOK)
@@ -164,13 +161,13 @@ func TestOrganizationEventExport(t *testing.T) {
 		t.Fatalf("limit=1 gave %d lines", len(lines))
 	}
 	var first struct {
-		Sequence int64  `json:"sequence"`
+		Sequence string `json:"sequence"`
 		Type     string `json:"type"`
 	}
-	if err := json.Unmarshal([]byte(lines[0]), &first); err != nil || first.Sequence == 0 {
+	if err := json.Unmarshal([]byte(lines[0]), &first); err != nil || first.Sequence == "" {
 		t.Fatalf("the first line: %v %q", err, lines[0])
 	}
-	after := w.org.Do(t, http.MethodGet, "/events/export?after="+strconv.FormatInt(first.Sequence, 10), nil, nil)
+	after := w.org.Do(t, http.MethodGet, "/events/export?after="+first.Sequence, nil, nil)
 	status(t, "after", after, http.StatusOK)
 	status(t, "limit out of range", w.org.Do(t, http.MethodGet, "/events/export?limit=0", nil, nil), http.StatusBadRequest)
 	status(t, "after that is not a sequence", w.org.Do(t, http.MethodGet, "/events/export?after=x", nil, nil), http.StatusBadRequest)

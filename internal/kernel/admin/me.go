@@ -45,7 +45,7 @@ func (s *server) GetMe(ctx context.Context, _ adminapi.GetMeInput) (*adminapi.Me
 		Roles: NonNil(append([]string(nil), p.Roles...)), Permissions: NonNil(p.Effective()),
 	}
 	if !p.OrganizationID.IsZero() {
-		m.Organization = &adminapi.NamedRef{ID: p.OrganizationID.String(), Name: p.OrganizationName}
+		m.Organization = &adminapi.OrganizationRef{ID: p.OrganizationID.String(), Name: p.OrganizationName}
 	}
 	if p.Kind == authz.KindServiceAccount && !p.TenantID.IsZero() { // the principal of an organization key has no tenant
 		m.Tenant = &adminapi.TenantRef{ID: p.TenantID.String(), Name: p.TenantName, State: adminapi.TenantState(p.TenantState)}

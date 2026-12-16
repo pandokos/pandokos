@@ -557,19 +557,15 @@ var catalogueCommands = []command{
 
 	{[]string{"model", "grant"}, "grantModel", func(a *app, args []string) error {
 		fs := a.flags("model grant")
-		tenantFlag := fs.String("tenant", "", "tenant ID or name (required)")
+		organizationFlag := fs.String("organization", "", "organization ID or name (required)")
 		id, _, err := a.modelTarget(fs, args, 0)
 		if err != nil {
 			return err
 		}
-		if *tenantFlag == "" {
-			return usagef("model grant needs --tenant")
+		if *organizationFlag == "" {
+			return usagef("model grant needs --organization")
 		}
-		tid, err := a.resolveTenant(*tenantFlag)
-		if err != nil {
-			return err
-		}
-		g, err := a.client.GrantModel(a.ctx, adminapi.GrantModelInput{Model: id, Tenant: tid})
+		g, err := a.client.GrantModel(a.ctx, adminapi.GrantModelInput{Model: id, Organization: *organizationFlag})
 		if err != nil {
 			return err
 		}
@@ -578,19 +574,15 @@ var catalogueCommands = []command{
 
 	{[]string{"model", "revoke-grant"}, "revokeModelGrant", func(a *app, args []string) error {
 		fs := a.flags("model revoke-grant")
-		tenantFlag := fs.String("tenant", "", "tenant ID or name (required)")
+		organizationFlag := fs.String("organization", "", "organization ID or name (required)")
 		id, _, err := a.modelTarget(fs, args, 0)
 		if err != nil {
 			return err
 		}
-		if *tenantFlag == "" {
-			return usagef("model revoke-grant needs --tenant")
+		if *organizationFlag == "" {
+			return usagef("model revoke-grant needs --organization")
 		}
-		tid, err := a.resolveTenant(*tenantFlag)
-		if err != nil {
-			return err
-		}
-		g, err := a.client.RevokeModelGrant(a.ctx, adminapi.RevokeModelGrantInput{Model: id, Tenant: tid})
+		g, err := a.client.RevokeModelGrant(a.ctx, adminapi.RevokeModelGrantInput{Model: id, Organization: *organizationFlag})
 		if err != nil {
 			return err
 		}

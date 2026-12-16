@@ -273,8 +273,8 @@ func platformState() map[string]any {
 			adminapi.PriceVersion{ID: "0192f0f0-bbbb-7000-8000-0000000000a1", ModelID: modelGPT, ValidFrom: at("2026-03-01T00:00:00Z"), Currency: "USD", Source: adminapi.PriceSourceOverride, Note: "negotiated", Rates: rates("input", "0", "2.00", "output", "0", "8.00"), CreatedAt: t0},
 			adminapi.PriceVersion{ID: "0192f0f0-bbbb-7000-8000-0000000000a2", ModelID: modelGPT, ValidFrom: at("2026-02-01T00:00:00Z"), Currency: "USD", Source: adminapi.PriceSourceImport, Rates: rates("input", "0", "2.50", "output", "0", "10.00"), CreatedAt: t0}),
 		"/v1/platform-limits": items(
-			adminapi.PlatformLimitRule{ID: "0192f0f0-cccc-7000-8000-0000000000a1", Tenant: tidAcme, Provider: "openai", Metric: adminapi.LimitMetricTokensPerDay, Limit: 5000000, Enforce: true, Thresholds: []int{}},
-			adminapi.PlatformLimitRule{ID: "0192f0f0-cccc-7000-8000-0000000000a2", Metric: adminapi.LimitMetricRequestsPerMinute, Limit: 600, Enforce: true, Thresholds: []int{}}),
+			adminapi.PlatformLimit{ID: "0192f0f0-cccc-7000-8000-0000000000a1", OrganizationID: tidAcme, Provider: "openai", Metric: adminapi.LimitMetricTokensPerDay, Limit: 5000000, Enforce: true, Thresholds: []int{}},
+			adminapi.PlatformLimit{ID: "0192f0f0-cccc-7000-8000-0000000000a2", Metric: adminapi.LimitMetricRequestsPerMinute, Limit: 600, Enforce: true, Thresholds: []int{}}),
 	}
 }
 

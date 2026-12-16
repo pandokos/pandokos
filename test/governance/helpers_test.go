@@ -51,6 +51,19 @@ func items(t *testing.T, what string, r *apitest.Response) []map[string]any {
 	return out
 }
 
+// grantedTo reports whether a model of the organization's grants is granted to the tenant.
+func grantedTo(list []map[string]any, tenantID string) bool {
+	for _, o := range list {
+		tenants, _ := o["tenants"].([]any)
+		for _, v := range tenants {
+			if m, _ := v.(map[string]any); text(m, "tenant_id") == tenantID {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func hasItem(list []map[string]any, key, value string) bool {
 	for _, o := range list {
 		if text(o, key) == value {

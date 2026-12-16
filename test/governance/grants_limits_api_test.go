@@ -13,18 +13,18 @@ func TestPlatformGrantsToOrganizations(t *testing.T) {
 	apitest.NeedGovernance(t, "C3", "listModelGrants", "grantModel", "revokeModelGrant", "listOrganizationModelGrants")
 	w := newWorld(t)
 	w.converted(t)
-	model := w.cat.Selected.Name
+	model := w.cat.Selected.ID
 	path := "/v1/models/" + model + "/grants/" + w.org.ID
 
 	status(t, "grant", w.platform.Do(t, http.MethodPut, path, map[string]any{}, idem()), http.StatusOK)
-	if !hasItem(items(t, "list", w.platform.Do(t, http.MethodGet, "/v1/models/"+model+"/grants", nil, nil)), "organization", w.org.ID) {
+	if !hasItem(items(t, "list", w.platform.Do(t, http.MethodGet, "/v1/models/"+model+"/grants", nil, nil)), "organization_id", w.org.ID) {
 		t.Error("the grants of the model do not list the organization")
 	}
 	status(t, "grant to an unknown organization", w.platform.Do(t, http.MethodPut, "/v1/models/"+model+"/grants/"+apitest.RandomUUID(), map[string]any{}, idem()), http.StatusNotFound)
 
 	status(t, "the organization grants the model to a tenant", w.org.Do(t, http.MethodPut, "/model-grants/"+model+"/tenants/"+w.a, map[string]any{}, idem()), http.StatusOK)
 	status(t, "revoke", w.platform.Do(t, http.MethodDelete, path, nil, nil), http.StatusOK)
-	if got := items(t, "organization grants after the cascade", w.org.Do(t, http.MethodGet, "/model-grants", nil, nil)); hasItem(got, "tenant", w.a) {
+	if got := items(t, "organization grants after the cascade", w.org.Do(t, http.MethodGet, "/model-grants", nil, nil)); grantedTo(got, w.a) {
 		t.Errorf("the tenant keeps a grant the organization lost: %v", got)
 	}
 	if !hasAction(w.api.DB.PlatformAuditRows(t), "model_grant.revoke", w.org.ID) || !hasAction(w.api.DB.OrganizationAuditRows(t, w.org.ID), "model_grant.revoke", w.org.ID) {
@@ -37,13 +37,13 @@ func TestOrganizationGrantsToTenants(t *testing.T) {
 	apitest.NeedGovernance(t, "C3", "listOrganizationModelGrants", "grantOrganizationModel", "revokeOrganizationModel")
 	w := newWorld(t)
 	w.converted(t)
-	model := w.cat.Selected.Name
+	model := w.cat.Selected.ID
 	grant := "/model-grants/" + model + "/tenants/"
 
 	status(t, "the organization does not hold the model", w.org.Do(t, http.MethodPut, grant+w.a, map[string]any{}, idem()), http.StatusConflict, "model_not_granted")
 	status(t, "platform grant", w.platform.Do(t, http.MethodPut, "/v1/models/"+model+"/grants/"+w.org.ID, map[string]any{}, idem()), http.StatusOK)
 	status(t, "grant", w.org.Do(t, http.MethodPut, grant+w.a, map[string]any{}, idem()), http.StatusOK)
-	if !hasItem(items(t, "list", w.org.Do(t, http.MethodGet, "/model-grants", nil, nil)), "tenant", w.a) {
+	if !grantedTo(items(t, "list", w.org.Do(t, http.MethodGet, "/model-grants", nil, nil)), w.a) {
 		t.Error("the list does not hold the grant")
 	}
 	foreign, _ := w.other.Tenant(t, apitest.UniqueName("foreign"))
@@ -66,7 +66,7 @@ func TestPlatformLimitsOnOrganizations(t *testing.T) {
 	status(t, "a tenant member", w.platform.Do(t, http.MethodPost, base, map[string]any{"tenant": w.a, "metric": "tokens_per_day", "limit": 1}, idem()), http.StatusBadRequest)
 	status(t, "a cost in a currency that is not the billing one", w.platform.Do(t, http.MethodPost, base, map[string]any{"organization": w.org.ID, "metric": "cost_per_day", "currency": "ZZZ", "limit": 1}, idem()), http.StatusBadRequest)
 	status(t, "unknown organization", w.platform.Do(t, http.MethodPost, base, map[string]any{"organization": apitest.RandomUUID(), "metric": "tokens_per_day", "limit": 1}, idem()), http.StatusNotFound)
-	if got := object(t, "get", w.platform.Do(t, http.MethodGet, base+"/"+id, nil, nil), http.StatusOK); text(got, "organization") != w.org.ID {
+	if got := object(t, "get", w.platform.Do(t, http.MethodGet, base+"/"+id, nil, nil), http.StatusOK); text(got, "organization_id") != w.org.ID {
 		t.Errorf("get: %v", got)
 	}
 	status(t, "update", w.platform.Do(t, http.MethodPatch, base+"/"+id, map[string]any{"limit": 2000}, nil), http.StatusOK)
@@ -156,7 +156,7 @@ func TestCeilingReadViews(t *testing.T) {
 func TestGovernanceBeforeTheConversion(t *testing.T) {
 	apitest.NeedGovernance(t, "C3", "grantOrganizationModel", "createOrganizationLimit", "createPlatformLimit", "putOrganizationEventWebhook")
 	w := newWorld(t)
-	model := w.cat.Selected.Name
+	model := w.cat.Selected.ID
 	writes := []struct {
 		name, method, path string
 		caller             *apitest.Caller
@@ -188,6 +188,7 @@ func TestSelectedModelNeedsBothGrants(t *testing.T) {
 	w := newWorld(t)
 	w.converted(t)
 	model := w.cat.Selected.Name
+	modelID := w.cat.Selected.ID
 	sees := func(tn string) bool {
 		t.Helper()
 		var found bool
@@ -201,16 +202,16 @@ func TestSelectedModelNeedsBothGrants(t *testing.T) {
 	if sees(w.a) {
 		t.Fatal("a selected model is visible with no grant")
 	}
-	status(t, "organization grants first", w.org.Do(t, http.MethodPut, "/model-grants/"+model+"/tenants/"+w.a, map[string]any{}, idem()), http.StatusConflict, "model_not_granted")
-	status(t, "platform grant", w.platform.Do(t, http.MethodPut, "/v1/models/"+model+"/grants/"+w.org.ID, map[string]any{}, idem()), http.StatusOK)
+	status(t, "organization grants first", w.org.Do(t, http.MethodPut, "/model-grants/"+modelID+"/tenants/"+w.a, map[string]any{}, idem()), http.StatusConflict, "model_not_granted")
+	status(t, "platform grant", w.platform.Do(t, http.MethodPut, "/v1/models/"+modelID+"/grants/"+w.org.ID, map[string]any{}, idem()), http.StatusOK)
 	if sees(w.a) {
 		t.Error("the model is visible with the organization's grant only")
 	}
-	status(t, "organization grant", w.org.Do(t, http.MethodPut, "/model-grants/"+model+"/tenants/"+w.a, map[string]any{}, idem()), http.StatusOK)
+	status(t, "organization grant", w.org.Do(t, http.MethodPut, "/model-grants/"+modelID+"/tenants/"+w.a, map[string]any{}, idem()), http.StatusOK)
 	if !sees(w.a) || sees(w.b) {
 		t.Errorf("with both grants A sees %v and B sees %v, want true and false", sees(w.a), sees(w.b))
 	}
-	status(t, "platform revoke", w.platform.Do(t, http.MethodDelete, "/v1/models/"+model+"/grants/"+w.org.ID, nil, nil), http.StatusOK)
+	status(t, "platform revoke", w.platform.Do(t, http.MethodDelete, "/v1/models/"+modelID+"/grants/"+w.org.ID, nil, nil), http.StatusOK)
 	if sees(w.a) {
 		t.Error("the model stays visible after the platform's revoke")
 	}

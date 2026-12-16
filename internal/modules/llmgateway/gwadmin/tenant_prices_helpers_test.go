@@ -31,9 +31,7 @@ func newPW(t *testing.T) *pw {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := plat.GrantModel(ctx(t), adminapi.GrantModelInput{Model: granted.ID, Tenant: p.a.ID}); err != nil {
-		t.Fatal(err)
-	}
+	p.api.DB.GrantModelToTenant(t, granted.ID, p.a.ID)
 	p.granted = *granted
 	retired, err := plat.CreateModel(ctx(t), adminapi.CreateModelInput{Body: adminapi.ModelCreate{
 		Provider: p.cat.Provider.Name, Name: apitest.UniqueName("synthetic-retired"), Availability: adminapi.ModelAvailabilityAll}})

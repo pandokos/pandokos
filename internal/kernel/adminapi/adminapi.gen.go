@@ -45,19 +45,20 @@ var (
 	re20 = regexp.MustCompile("^https://[^\\s?#@]+$")
 	re21 = regexp.MustCompile("^(RS256|RS384|RS512|PS256|PS384|PS512|ES256|ES384|ES512|EdDSA)$")
 	re22 = regexp.MustCompile("^[A-Za-z0-9_.:/-]{1,64}$")
-	re23 = regexp.MustCompile("^[^\\x00-\\x1f\\x7f]*$")
-	re24 = regexp.MustCompile("^([A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,31}){0,2})?$")
-	re25 = regexp.MustCompile("^([A-Za-z0-9_.:/-]{1,64})?$")
-	re26 = regexp.MustCompile("^p[a-z2-7]{16}$")
-	re27 = regexp.MustCompile("^(0|[1-9][0-9]{0,6})(\\.[0-9]{1,12})?$")
-	re28 = regexp.MustCompile("^[a-z0-9][a-z0-9_.-]{0,62}$")
-	re29 = regexp.MustCompile("^([a-z0-9][a-z0-9_.-]{0,62})?$")
-	re30 = regexp.MustCompile("^t[a-z2-7]{16}$")
-	re31 = regexp.MustCompile("^[a-z_]+\\.([a-z_]+)?$")
-	re32 = regexp.MustCompile("^[a-z_]{1,64}$")
-	re33 = regexp.MustCompile("^[A-Za-z0-9_-]{1,64}$")
-	re34 = regexp.MustCompile("^[0-9a-f]{32}$")
-	re35 = regexp.MustCompile("^(provider|model|caller|key)(,(provider|model|caller|key)){0,3}$")
+	re23 = regexp.MustCompile("^[A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,31}){0,2}$")
+	re24 = regexp.MustCompile("^[^\\x00-\\x1f\\x7f]*$")
+	re25 = regexp.MustCompile("^([A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,31}){0,2})?$")
+	re26 = regexp.MustCompile("^([A-Za-z0-9_.:/-]{1,64})?$")
+	re27 = regexp.MustCompile("^p[a-z2-7]{16}$")
+	re28 = regexp.MustCompile("^(0|[1-9][0-9]{0,6})(\\.[0-9]{1,12})?$")
+	re29 = regexp.MustCompile("^[a-z0-9][a-z0-9_.-]{0,62}$")
+	re30 = regexp.MustCompile("^([a-z0-9][a-z0-9_.-]{0,62})?$")
+	re31 = regexp.MustCompile("^t[a-z2-7]{16}$")
+	re32 = regexp.MustCompile("^[a-z_]+\\.([a-z_]+)?$")
+	re33 = regexp.MustCompile("^[a-z_]{1,64}$")
+	re34 = regexp.MustCompile("^[A-Za-z0-9_-]{1,64}$")
+	re35 = regexp.MustCompile("^[0-9a-f]{32}$")
+	re36 = regexp.MustCompile("^(provider|model|caller|key)(,(provider|model|caller|key)){0,3}$")
 )
 
 // ActiveCurrency is a schema of the administration API.
@@ -128,6 +129,100 @@ func (v ApiFamily) Valid() bool {
 		return true
 	}
 	return false
+}
+
+// AppliedCeiling is a schema of the administration API.
+type AppliedCeiling struct {
+	ID    string              `json:"id"`
+	Level AppliedCeilingLevel `json:"level"`
+	// Whether the rule is the default for every tenant (or for every organization at the platform level).
+	Default bool `json:"default"`
+	// Absent when the rule is not scoped to a provider.
+	Provider string `json:"provider,omitempty"`
+	// Absent when the rule is not scoped to a model.
+	Model  string      `json:"model,omitempty"`
+	Metric LimitMetric `json:"metric"`
+	// Requests or tokens; absent for a cost metric.
+	Limit int `json:"limit,omitempty"`
+	// The budget as a decimal; absent unless a cost metric.
+	Amount string `json:"amount,omitempty"`
+	// Absent unless a cost metric.
+	Currency string `json:"currency,omitempty"`
+	// false means the rule never refuses and only records its thresholds.
+	Enforce bool `json:"enforce"`
+	// Percentages of the limit at which an event is recorded, ascending.
+	Thresholds []int `json:"thresholds"`
+}
+
+var requiredAppliedCeiling = []string{"id", "level", "default", "metric", "enforce", "thresholds"}
+
+var nestedAppliedCeiling []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *AppliedCeiling) Validate() []FieldError {
+	var errs []FieldError
+	if !re2.MatchString(v.ID) {
+		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
+	}
+	if !v.Level.Valid() {
+		errs = append(errs, FieldError{Field: "level", Message: "must be one of organization, platform"})
+	}
+	if !v.Metric.Valid() {
+		errs = append(errs, FieldError{Field: "metric", Message: "must be one of concurrent_requests, requests_per_minute, tokens_per_minute, requests_per_day, requests_per_month, tokens_per_day, tokens_per_month, cost_per_day, cost_per_month"})
+	}
+	if len(v.Thresholds) > 4 {
+		errs = append(errs, FieldError{Field: "thresholds", Message: "must have at most 4 items"})
+	}
+	if !unique(v.Thresholds) {
+		errs = append(errs, FieldError{Field: "thresholds", Message: "must not repeat an item"})
+	}
+	if anyBelow(v.Thresholds, 1) {
+		errs = append(errs, FieldError{Field: "thresholds", Message: "every item must be at least 1"})
+	}
+	if anyAbove(v.Thresholds, 100) {
+		errs = append(errs, FieldError{Field: "thresholds", Message: "every item must be at most 100"})
+	}
+	return errs
+}
+
+// AppliedCeilingLevel is an enumeration of the administration API.
+type AppliedCeilingLevel string
+
+// Values of AppliedCeilingLevel.
+const (
+	AppliedCeilingLevelOrganization AppliedCeilingLevel = "organization"
+	AppliedCeilingLevelPlatform     AppliedCeilingLevel = "platform"
+)
+
+// Valid reports whether v is a value of the enumeration.
+func (v AppliedCeilingLevel) Valid() bool {
+	switch v {
+	case AppliedCeilingLevelOrganization, AppliedCeilingLevelPlatform:
+		return true
+	}
+	return false
+}
+
+// AppliedCeilingList is a schema of the administration API.
+type AppliedCeilingList struct {
+	Items []AppliedCeiling `json:"items"`
+	// Absent on the last page.
+	NextCursor string `json:"next_cursor,omitempty"`
+}
+
+var requiredAppliedCeilingList = []string{"items"}
+
+var nestedAppliedCeilingList = []nestedSpec{{Name: "items", Many: true, Required: requiredAppliedCeiling, Nested: nestedAppliedCeiling}}
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *AppliedCeilingList) Validate() []FieldError {
+	var errs []FieldError
+	for i := range v.Items {
+		for _, e := range v.Items[i].Validate() {
+			errs = append(errs, FieldError{Field: "items[" + strconv.Itoa(i) + "]." + e.Field, Message: e.Message})
+		}
+	}
+	return errs
 }
 
 // AuditActorType is an enumeration of the administration API.
@@ -2083,8 +2178,10 @@ type Me struct {
 	// The tenants a user is a member of, with its roles in each; present for a user.
 	Memberships []Membership `json:"memberships,omitempty"`
 	Tenant      *TenantRef   `json:"tenant,omitempty"`
-	// The organization of the caller; present for an organization principal and for a member of one of its tenants.
-	Organization *NamedRef `json:"organization,omitempty"`
+	// The organization of the caller; present for an organization principal and for a principal of one of its tenants.
+	Organization *OrganizationRef `json:"organization,omitempty"`
+	// Who reads the usage totals of the tenant: its organization. Present for a principal of a tenant.
+	UsageTotalsReadBy UsageTotalsReadBy `json:"usage_totals_read_by,omitempty"`
 	// The service account behind a key or a token; present for a program.
 	ServiceAccount *NamedRef `json:"service_account,omitempty"`
 	// The open support actions of the caller; present for a platform principal.
@@ -2096,7 +2193,7 @@ type Me struct {
 
 var requiredMe = []string{"principal_type", "id", "name", "key_id", "bootstrap", "roles", "permissions"}
 
-var nestedMe = []nestedSpec{{Name: "session", Required: requiredSession, Nested: nestedSession}, {Name: "memberships", Many: true, Required: requiredMembership, Nested: nestedMembership}, {Name: "tenant", Required: requiredTenantRef, Nested: nestedTenantRef}, {Name: "organization", Required: requiredNamedRef, Nested: nestedNamedRef}, {Name: "service_account", Required: requiredNamedRef, Nested: nestedNamedRef}, {Name: "support_actions", Many: true, Required: requiredSupportGrant, Nested: nestedSupportGrant}}
+var nestedMe = []nestedSpec{{Name: "session", Required: requiredSession, Nested: nestedSession}, {Name: "memberships", Many: true, Required: requiredMembership, Nested: nestedMembership}, {Name: "tenant", Required: requiredTenantRef, Nested: nestedTenantRef}, {Name: "organization", Required: requiredOrganizationRef, Nested: nestedOrganizationRef}, {Name: "service_account", Required: requiredNamedRef, Nested: nestedNamedRef}, {Name: "support_actions", Many: true, Required: requiredSupportGrant, Nested: nestedSupportGrant}}
 
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *Me) Validate() []FieldError {
@@ -2123,6 +2220,9 @@ func (v *Me) Validate() []FieldError {
 		for _, e := range v.Organization.Validate() {
 			errs = append(errs, FieldError{Field: "organization." + e.Field, Message: e.Message})
 		}
+	}
+	if v.UsageTotalsReadBy != "" && !v.UsageTotalsReadBy.Valid() {
+		errs = append(errs, FieldError{Field: "usage_totals_read_by", Message: "must be one of platform, organization"})
 	}
 	if v.ServiceAccount != nil {
 		for _, e := range v.ServiceAccount.Validate() {
@@ -2610,28 +2710,6 @@ func (v *ModelGrant) Validate() []FieldError {
 	return errs
 }
 
-// ModelGrantList is a schema of the administration API.
-type ModelGrantList struct {
-	Items []ModelGrant `json:"items"`
-	// Absent on the last page.
-	NextCursor string `json:"next_cursor,omitempty"`
-}
-
-var requiredModelGrantList = []string{"items"}
-
-var nestedModelGrantList = []nestedSpec{{Name: "items", Many: true, Required: requiredModelGrant, Nested: nestedModelGrant}}
-
-// Validate returns the rules of the document that v breaks. A message never repeats a value.
-func (v *ModelGrantList) Validate() []FieldError {
-	var errs []FieldError
-	for i := range v.Items {
-		for _, e := range v.Items[i].Validate() {
-			errs = append(errs, FieldError{Field: "items[" + strconv.Itoa(i) + "]." + e.Field, Message: e.Message})
-		}
-	}
-	return errs
-}
-
 // ModelList is a schema of the administration API.
 type ModelList struct {
 	Items []Model `json:"items"`
@@ -2645,6 +2723,51 @@ var nestedModelList = []nestedSpec{{Name: "items", Many: true, Required: require
 
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *ModelList) Validate() []FieldError {
+	var errs []FieldError
+	for i := range v.Items {
+		for _, e := range v.Items[i].Validate() {
+			errs = append(errs, FieldError{Field: "items[" + strconv.Itoa(i) + "]." + e.Field, Message: e.Message})
+		}
+	}
+	return errs
+}
+
+// ModelOrganizationGrant is a schema of the administration API.
+type ModelOrganizationGrant struct {
+	OrganizationID   string    `json:"organization_id"`
+	OrganizationName string    `json:"organization_name"`
+	CreatedAt        time.Time `json:"created_at"`
+}
+
+var requiredModelOrganizationGrant = []string{"organization_id", "organization_name", "created_at"}
+
+var nestedModelOrganizationGrant []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *ModelOrganizationGrant) Validate() []FieldError {
+	var errs []FieldError
+	if !re2.MatchString(v.OrganizationID) {
+		errs = append(errs, FieldError{Field: "organization_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
+	}
+	if !re9.MatchString(v.OrganizationName) {
+		errs = append(errs, FieldError{Field: "organization_name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
+	}
+	return errs
+}
+
+// ModelOrganizationGrantList is a schema of the administration API.
+type ModelOrganizationGrantList struct {
+	Items []ModelOrganizationGrant `json:"items"`
+	// Absent on the last page.
+	NextCursor string `json:"next_cursor,omitempty"`
+}
+
+var requiredModelOrganizationGrantList = []string{"items"}
+
+var nestedModelOrganizationGrantList = []nestedSpec{{Name: "items", Many: true, Required: requiredModelOrganizationGrant, Nested: nestedModelOrganizationGrant}}
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *ModelOrganizationGrantList) Validate() []FieldError {
 	var errs []FieldError
 	for i := range v.Items {
 		for _, e := range v.Items[i].Validate() {
@@ -2882,10 +3005,12 @@ type Organization struct {
 	MaxTenants      int               `json:"max_tenants"`
 	BillingCurrency string            `json:"billing_currency"`
 	// The number of its tenants that are not deleted.
-	Tenants        int       `json:"tenants"`
-	CreatedAt      time.Time `json:"created_at"`
-	UpdatedAt      time.Time `json:"updated_at"`
-	StateChangedAt time.Time `json:"state_changed_at"`
+	Tenants int `json:"tenants"`
+	// Who reads the usage totals of the organization: the platform.
+	UsageTotalsReadBy UsageTotalsReadBy `json:"usage_totals_read_by,omitempty"`
+	CreatedAt         time.Time         `json:"created_at"`
+	UpdatedAt         time.Time         `json:"updated_at"`
+	StateChangedAt    time.Time         `json:"state_changed_at"`
 }
 
 var requiredOrganization = []string{"id", "name", "display_name", "state", "max_tenants", "billing_currency", "tenants", "created_at", "updated_at", "state_changed_at"}
@@ -2906,6 +3031,9 @@ func (v *Organization) Validate() []FieldError {
 	}
 	if !re0.MatchString(v.BillingCurrency) {
 		errs = append(errs, FieldError{Field: "billing_currency", Message: "must match ^([A-Z]{3})?$"})
+	}
+	if v.UsageTotalsReadBy != "" && !v.UsageTotalsReadBy.Valid() {
+		errs = append(errs, FieldError{Field: "usage_totals_read_by", Message: "must be one of platform, organization"})
 	}
 	return errs
 }
@@ -3259,6 +3387,166 @@ func (v *OrganizationDeletionRequest) Validate() []FieldError {
 	return errs
 }
 
+// OrganizationEvent: A CloudEvents 1.0 document of the organization's log; docs/reference/events.md has the types and their schemas.
+type OrganizationEvent struct {
+	Specversion     string          `json:"specversion"`
+	ID              string          `json:"id"`
+	Source          string          `json:"source"`
+	Type            string          `json:"type"`
+	Time            time.Time       `json:"time"`
+	Subject         string          `json:"subject,omitempty"`
+	Datacontenttype string          `json:"datacontenttype,omitempty"`
+	Organizationid  string          `json:"organizationid"`
+	Tenantid        string          `json:"tenantid,omitempty"`
+	Sequence        string          `json:"sequence"`
+	Data            json.RawMessage `json:"data"`
+}
+
+var requiredOrganizationEvent = []string{"specversion", "id", "source", "type", "time", "organizationid", "sequence", "data"}
+
+var nestedOrganizationEvent []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OrganizationEvent) Validate() []FieldError {
+	var errs []FieldError
+	if !re7.MatchString(v.Specversion) {
+		errs = append(errs, FieldError{Field: "specversion", Message: "must match ^1\\.0$"})
+	}
+	if !re8.MatchString(v.Sequence) {
+		errs = append(errs, FieldError{Field: "sequence", Message: "must match ^[0-9]+$"})
+	}
+	return errs
+}
+
+// OrganizationEventWebhook is a schema of the administration API.
+type OrganizationEventWebhook struct {
+	URL             string    `json:"url"`
+	Enabled         bool      `json:"enabled"`
+	SecretCreatedAt time.Time `json:"secret_created_at"`
+	// Present while a replaced secret still signs.
+	PreviousSecretExpiresAt *time.Time `json:"previous_secret_expires_at,omitempty"`
+	// Every event up to this sequence number is settled for the webhook.
+	CursorSeq int `json:"cursor_seq"`
+	// Consecutive failed attempts of the event at the head of the queue.
+	Failures      int        `json:"failures"`
+	FailingSince  *time.Time `json:"failing_since,omitempty"`
+	NextAttemptAt time.Time  `json:"next_attempt_at"`
+	LastSuccessAt *time.Time `json:"last_success_at,omitempty"`
+	LastFailureAt *time.Time `json:"last_failure_at,omitempty"`
+	// The outcome of the last failed request; absent when none.
+	LastError  string `json:"last_error,omitempty"`
+	LastStatus int    `json:"last_status,omitempty"`
+	// Events skipped after their last attempt; the export has them.
+	SkippedEvents  int       `json:"skipped_events"`
+	LastSkippedSeq int       `json:"last_skipped_seq,omitempty"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
+}
+
+var requiredOrganizationEventWebhook = []string{"url", "enabled", "secret_created_at", "cursor_seq", "failures", "next_attempt_at", "skipped_events", "created_at", "updated_at"}
+
+var nestedOrganizationEventWebhook []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OrganizationEventWebhook) Validate() []FieldError {
+	var errs []FieldError
+	if runeCount(v.URL) < 9 {
+		errs = append(errs, FieldError{Field: "url", Message: "length must be at least 9"})
+	}
+	if runeCount(v.URL) > 2048 {
+		errs = append(errs, FieldError{Field: "url", Message: "length must be at most 2048"})
+	}
+	return errs
+}
+
+// OrganizationEventWebhookCreated is a schema of the administration API.
+type OrganizationEventWebhookCreated struct {
+	URL             string    `json:"url"`
+	Enabled         bool      `json:"enabled"`
+	SecretCreatedAt time.Time `json:"secret_created_at"`
+	// Present while a replaced secret still signs.
+	PreviousSecretExpiresAt *time.Time `json:"previous_secret_expires_at,omitempty"`
+	// Every event up to this sequence number is settled for the webhook.
+	CursorSeq int `json:"cursor_seq"`
+	// Consecutive failed attempts of the event at the head of the queue.
+	Failures      int        `json:"failures"`
+	FailingSince  *time.Time `json:"failing_since,omitempty"`
+	NextAttemptAt time.Time  `json:"next_attempt_at"`
+	LastSuccessAt *time.Time `json:"last_success_at,omitempty"`
+	LastFailureAt *time.Time `json:"last_failure_at,omitempty"`
+	// The outcome of the last failed request; absent when none.
+	LastError  string `json:"last_error,omitempty"`
+	LastStatus int    `json:"last_status,omitempty"`
+	// Events skipped after their last attempt; the export has them.
+	SkippedEvents  int       `json:"skipped_events"`
+	LastSkippedSeq int       `json:"last_skipped_seq,omitempty"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
+	// The signing secret (whsec_...). It is returned by the first response only; absent on a change and on an idempotent replay.
+	Secret string `json:"secret,omitempty"`
+}
+
+var requiredOrganizationEventWebhookCreated = []string{"url", "enabled", "secret_created_at", "cursor_seq", "failures", "next_attempt_at", "skipped_events", "created_at", "updated_at"}
+
+var nestedOrganizationEventWebhookCreated []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OrganizationEventWebhookCreated) Validate() []FieldError {
+	var errs []FieldError
+	if runeCount(v.URL) < 9 {
+		errs = append(errs, FieldError{Field: "url", Message: "length must be at least 9"})
+	}
+	if runeCount(v.URL) > 2048 {
+		errs = append(errs, FieldError{Field: "url", Message: "length must be at most 2048"})
+	}
+	return errs
+}
+
+// OrganizationEventWebhookPut is a schema of the administration API.
+type OrganizationEventWebhookPut struct {
+	URL     string `json:"url"`
+	Enabled bool   `json:"enabled"`
+}
+
+var requiredOrganizationEventWebhookPut = []string{"url"}
+
+var nestedOrganizationEventWebhookPut []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OrganizationEventWebhookPut) Validate() []FieldError {
+	var errs []FieldError
+	if runeCount(v.URL) < 9 {
+		errs = append(errs, FieldError{Field: "url", Message: "length must be at least 9"})
+	}
+	if runeCount(v.URL) > 2048 {
+		errs = append(errs, FieldError{Field: "url", Message: "length must be at most 2048"})
+	}
+	return errs
+}
+
+// OrganizationEventWebhookRotate is a schema of the administration API.
+type OrganizationEventWebhookRotate struct {
+	PreviousValidForSeconds Optional[int] `json:"previous_valid_for_seconds,omitzero"`
+}
+
+var requiredOrganizationEventWebhookRotate = []string{}
+
+var nestedOrganizationEventWebhookRotate []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OrganizationEventWebhookRotate) Validate() []FieldError {
+	var errs []FieldError
+	if v.PreviousValidForSeconds.Set {
+		if v.PreviousValidForSeconds.Value < 0 {
+			errs = append(errs, FieldError{Field: "previous_valid_for_seconds", Message: "must be at least 0"})
+		}
+		if v.PreviousValidForSeconds.Value > 604800 {
+			errs = append(errs, FieldError{Field: "previous_valid_for_seconds", Message: "must be at most 604800"})
+		}
+	}
+	return errs
+}
+
 // OrganizationIssuer is a schema of the administration API.
 type OrganizationIssuer struct {
 	ID          string `json:"id"`
@@ -3602,6 +3890,178 @@ func (v *OrganizationKeyVersionList) Validate() []FieldError {
 	return errs
 }
 
+// OrganizationLimit is a schema of the administration API.
+type OrganizationLimit struct {
+	ID string `json:"id"`
+	// The tenant the rule is for; absent for the default of every tenant.
+	TenantID   string `json:"tenant_id,omitempty"`
+	TenantName string `json:"tenant_name,omitempty"`
+	// Absent when the rule is not scoped to a provider.
+	Provider string `json:"provider,omitempty"`
+	// Absent when the rule is not scoped to a model.
+	Model  string      `json:"model,omitempty"`
+	Metric LimitMetric `json:"metric"`
+	// Requests or tokens; absent for a cost metric.
+	Limit int `json:"limit,omitempty"`
+	// The budget as a decimal; absent unless a cost metric.
+	Amount string `json:"amount,omitempty"`
+	// Absent unless a cost metric.
+	Currency string `json:"currency,omitempty"`
+	// false means the rule never refuses and only records its thresholds.
+	Enforce bool `json:"enforce"`
+	// Percentages of the limit at which an event is recorded, ascending.
+	Thresholds []int     `json:"thresholds"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
+}
+
+var requiredOrganizationLimit = []string{"id", "metric", "enforce", "thresholds", "created_at", "updated_at"}
+
+var nestedOrganizationLimit []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OrganizationLimit) Validate() []FieldError {
+	var errs []FieldError
+	if !re2.MatchString(v.ID) {
+		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
+	}
+	if v.TenantID != "" && !re2.MatchString(v.TenantID) {
+		errs = append(errs, FieldError{Field: "tenant_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
+	}
+	if v.TenantName != "" && !re9.MatchString(v.TenantName) {
+		errs = append(errs, FieldError{Field: "tenant_name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
+	}
+	if !v.Metric.Valid() {
+		errs = append(errs, FieldError{Field: "metric", Message: "must be one of concurrent_requests, requests_per_minute, tokens_per_minute, requests_per_day, requests_per_month, tokens_per_day, tokens_per_month, cost_per_day, cost_per_month"})
+	}
+	if len(v.Thresholds) > 4 {
+		errs = append(errs, FieldError{Field: "thresholds", Message: "must have at most 4 items"})
+	}
+	if !unique(v.Thresholds) {
+		errs = append(errs, FieldError{Field: "thresholds", Message: "must not repeat an item"})
+	}
+	if anyBelow(v.Thresholds, 1) {
+		errs = append(errs, FieldError{Field: "thresholds", Message: "every item must be at least 1"})
+	}
+	if anyAbove(v.Thresholds, 100) {
+		errs = append(errs, FieldError{Field: "thresholds", Message: "every item must be at most 100"})
+	}
+	return errs
+}
+
+// OrganizationLimitCreate is a schema of the administration API.
+type OrganizationLimitCreate struct {
+	// The tenant the rule is for
+	Tenant string `json:"tenant,omitempty"`
+	// Recorded in the audit log.
+	Reason   string      `json:"reason,omitempty"`
+	Provider string      `json:"provider,omitempty"`
+	Model    string      `json:"model,omitempty"`
+	Metric   LimitMetric `json:"metric"`
+	Limit    int         `json:"limit,omitempty"`
+	Amount   string      `json:"amount,omitempty"`
+	Currency string      `json:"currency,omitempty"`
+	Enforce  bool        `json:"enforce"`
+	// Percentages of the limit at which an event is recorded, ascending.
+	Thresholds []int `json:"thresholds,omitempty"`
+}
+
+var requiredOrganizationLimitCreate = []string{"metric"}
+
+var nestedOrganizationLimitCreate []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OrganizationLimitCreate) Validate() []FieldError {
+	var errs []FieldError
+	if v.Tenant != "" && !re9.MatchString(v.Tenant) {
+		errs = append(errs, FieldError{Field: "tenant", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
+	}
+	if runeCount(v.Reason) > 500 {
+		errs = append(errs, FieldError{Field: "reason", Message: "length must be at most 500"})
+	}
+	if v.Provider != "" && !re3.MatchString(v.Provider) {
+		errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
+	}
+	if v.Model != "" && !re5.MatchString(v.Model) {
+		errs = append(errs, FieldError{Field: "model", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
+	}
+	if !v.Metric.Valid() {
+		errs = append(errs, FieldError{Field: "metric", Message: "must be one of concurrent_requests, requests_per_minute, tokens_per_minute, requests_per_day, requests_per_month, tokens_per_day, tokens_per_month, cost_per_day, cost_per_month"})
+	}
+	if v.Limit != 0 && v.Limit < 1 {
+		errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+	}
+	if v.Limit > 1000000000000 {
+		errs = append(errs, FieldError{Field: "limit", Message: "must be at most 1000000000000"})
+	}
+	if v.Amount != "" && !re13.MatchString(v.Amount) {
+		errs = append(errs, FieldError{Field: "amount", Message: "must match ^(0|[1-9][0-9]{0,9})(\\.[0-9]{1,6})?$"})
+	}
+	if v.Currency != "" && !re1.MatchString(v.Currency) {
+		errs = append(errs, FieldError{Field: "currency", Message: "must match ^[A-Z]{3}$"})
+	}
+	if len(v.Thresholds) > 4 {
+		errs = append(errs, FieldError{Field: "thresholds", Message: "must have at most 4 items"})
+	}
+	if !unique(v.Thresholds) {
+		errs = append(errs, FieldError{Field: "thresholds", Message: "must not repeat an item"})
+	}
+	if anyBelow(v.Thresholds, 1) {
+		errs = append(errs, FieldError{Field: "thresholds", Message: "every item must be at least 1"})
+	}
+	if anyAbove(v.Thresholds, 100) {
+		errs = append(errs, FieldError{Field: "thresholds", Message: "every item must be at most 100"})
+	}
+	return errs
+}
+
+// OrganizationLimitList is a schema of the administration API.
+type OrganizationLimitList struct {
+	Items []OrganizationLimit `json:"items"`
+	// Absent on the last page.
+	NextCursor string `json:"next_cursor,omitempty"`
+}
+
+var requiredOrganizationLimitList = []string{"items"}
+
+var nestedOrganizationLimitList = []nestedSpec{{Name: "items", Many: true, Required: requiredOrganizationLimit, Nested: nestedOrganizationLimit}}
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OrganizationLimitList) Validate() []FieldError {
+	var errs []FieldError
+	for i := range v.Items {
+		for _, e := range v.Items[i].Validate() {
+			errs = append(errs, FieldError{Field: "items[" + strconv.Itoa(i) + "]." + e.Field, Message: e.Message})
+		}
+	}
+	return errs
+}
+
+// OrganizationLimitTimeZone is a schema of the administration API.
+type OrganizationLimitTimeZone struct {
+	// An IANA time zone name.
+	TimeZone string `json:"time_zone"`
+}
+
+var requiredOrganizationLimitTimeZone = []string{"time_zone"}
+
+var nestedOrganizationLimitTimeZone []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OrganizationLimitTimeZone) Validate() []FieldError {
+	var errs []FieldError
+	if !re23.MatchString(v.TimeZone) {
+		errs = append(errs, FieldError{Field: "time_zone", Message: "must match ^[A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,31}){0,2}$"})
+	}
+	if runeCount(v.TimeZone) < 1 {
+		errs = append(errs, FieldError{Field: "time_zone", Message: "length must be at least 1"})
+	}
+	if runeCount(v.TimeZone) > 64 {
+		errs = append(errs, FieldError{Field: "time_zone", Message: "length must be at most 64"})
+	}
+	return errs
+}
+
 // OrganizationList is a schema of the administration API.
 type OrganizationList struct {
 	Items []Organization `json:"items"`
@@ -3620,6 +4080,106 @@ func (v *OrganizationList) Validate() []FieldError {
 		for _, e := range v.Items[i].Validate() {
 			errs = append(errs, FieldError{Field: "items[" + strconv.Itoa(i) + "]." + e.Field, Message: e.Message})
 		}
+	}
+	return errs
+}
+
+// OrganizationModelGrant is a schema of the administration API.
+type OrganizationModelGrant struct {
+	ModelID  string                         `json:"model_id"`
+	Provider string                         `json:"provider"`
+	Model    string                         `json:"model"`
+	Tenants  []OrganizationModelGrantTenant `json:"tenants"`
+}
+
+var requiredOrganizationModelGrant = []string{"model_id", "provider", "model", "tenants"}
+
+var nestedOrganizationModelGrant = []nestedSpec{{Name: "tenants", Many: true, Required: requiredOrganizationModelGrantTenant, Nested: nestedOrganizationModelGrantTenant}}
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OrganizationModelGrant) Validate() []FieldError {
+	var errs []FieldError
+	if !re2.MatchString(v.ModelID) {
+		errs = append(errs, FieldError{Field: "model_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
+	}
+	if !re3.MatchString(v.Provider) {
+		errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
+	}
+	if !re5.MatchString(v.Model) {
+		errs = append(errs, FieldError{Field: "model", Message: "must match ^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$"})
+	}
+	for i := range v.Tenants {
+		for _, e := range v.Tenants[i].Validate() {
+			errs = append(errs, FieldError{Field: "tenants[" + strconv.Itoa(i) + "]." + e.Field, Message: e.Message})
+		}
+	}
+	return errs
+}
+
+// OrganizationModelGrantList is a schema of the administration API.
+type OrganizationModelGrantList struct {
+	Items []OrganizationModelGrant `json:"items"`
+	// Absent on the last page.
+	NextCursor string `json:"next_cursor,omitempty"`
+}
+
+var requiredOrganizationModelGrantList = []string{"items"}
+
+var nestedOrganizationModelGrantList = []nestedSpec{{Name: "items", Many: true, Required: requiredOrganizationModelGrant, Nested: nestedOrganizationModelGrant}}
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OrganizationModelGrantList) Validate() []FieldError {
+	var errs []FieldError
+	for i := range v.Items {
+		for _, e := range v.Items[i].Validate() {
+			errs = append(errs, FieldError{Field: "items[" + strconv.Itoa(i) + "]." + e.Field, Message: e.Message})
+		}
+	}
+	return errs
+}
+
+// OrganizationModelGrantTenant is a schema of the administration API.
+type OrganizationModelGrantTenant struct {
+	TenantID   string    `json:"tenant_id"`
+	TenantName string    `json:"tenant_name"`
+	CreatedAt  time.Time `json:"created_at"`
+}
+
+var requiredOrganizationModelGrantTenant = []string{"tenant_id", "tenant_name", "created_at"}
+
+var nestedOrganizationModelGrantTenant []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OrganizationModelGrantTenant) Validate() []FieldError {
+	var errs []FieldError
+	if !re2.MatchString(v.TenantID) {
+		errs = append(errs, FieldError{Field: "tenant_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
+	}
+	if !re9.MatchString(v.TenantName) {
+		errs = append(errs, FieldError{Field: "tenant_name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
+	}
+	return errs
+}
+
+// OrganizationRef is a schema of the administration API.
+type OrganizationRef struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	DisplayName string `json:"display_name"`
+}
+
+var requiredOrganizationRef = []string{"id", "name", "display_name"}
+
+var nestedOrganizationRef []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OrganizationRef) Validate() []FieldError {
+	var errs []FieldError
+	if !re2.MatchString(v.ID) {
+		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
+	}
+	if !re9.MatchString(v.Name) {
+		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	return errs
 }
@@ -3909,13 +4469,13 @@ func (v *OrganizationTenant) Validate() []FieldError {
 	if !v.State.Valid() {
 		errs = append(errs, FieldError{Field: "state", Message: "must be one of provisioning, active, suspended, deleting, deleted"})
 	}
-	if !re23.MatchString(v.ExternalReference) {
+	if !re24.MatchString(v.ExternalReference) {
 		errs = append(errs, FieldError{Field: "external_reference", Message: "must match ^[^\\x00-\\x1f\\x7f]*$"})
 	}
 	if runeCount(v.ExternalReference) > 255 {
 		errs = append(errs, FieldError{Field: "external_reference", Message: "length must be at most 255"})
 	}
-	if !re24.MatchString(v.TimeZone) {
+	if !re25.MatchString(v.TimeZone) {
 		errs = append(errs, FieldError{Field: "time_zone", Message: "must match ^([A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,31}){0,2})?$"})
 	}
 	if runeCount(v.TimeZone) > 64 {
@@ -3957,7 +4517,7 @@ func (v *OrganizationTenantCreate) Validate() []FieldError {
 	if runeCount(v.DisplayName) > 200 {
 		errs = append(errs, FieldError{Field: "display_name", Message: "length must be at most 200"})
 	}
-	if v.TimeZone != "" && !re24.MatchString(v.TimeZone) {
+	if v.TimeZone != "" && !re25.MatchString(v.TimeZone) {
 		errs = append(errs, FieldError{Field: "time_zone", Message: "must match ^([A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,31}){0,2})?$"})
 	}
 	if runeCount(v.TimeZone) > 64 {
@@ -3966,7 +4526,7 @@ func (v *OrganizationTenantCreate) Validate() []FieldError {
 	if v.AdminServiceAccountName != "" && !re9.MatchString(v.AdminServiceAccountName) {
 		errs = append(errs, FieldError{Field: "admin_service_account_name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
-	if v.ExternalReference != "" && !re23.MatchString(v.ExternalReference) {
+	if v.ExternalReference != "" && !re24.MatchString(v.ExternalReference) {
 		errs = append(errs, FieldError{Field: "external_reference", Message: "must match ^[^\\x00-\\x1f\\x7f]*$"})
 	}
 	if runeCount(v.ExternalReference) > 255 {
@@ -4089,7 +4649,7 @@ func (v *OrganizationTenantUpdate) Validate() []FieldError {
 		}
 	}
 	if v.TimeZone.Set {
-		if !re24.MatchString(v.TimeZone.Value) {
+		if !re25.MatchString(v.TimeZone.Value) {
 			errs = append(errs, FieldError{Field: "time_zone", Message: "must match ^([A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,31}){0,2})?$"})
 		}
 		if runeCount(v.TimeZone.Value) > 64 {
@@ -4097,7 +4657,7 @@ func (v *OrganizationTenantUpdate) Validate() []FieldError {
 		}
 	}
 	if v.ExternalReference.Set {
-		if !re23.MatchString(v.ExternalReference.Value) {
+		if !re24.MatchString(v.ExternalReference.Value) {
 			errs = append(errs, FieldError{Field: "external_reference", Message: "must match ^[^\\x00-\\x1f\\x7f]*$"})
 		}
 		if runeCount(v.ExternalReference.Value) > 255 {
@@ -4144,6 +4704,70 @@ func (v *OrganizationUpdate) Validate() []FieldError {
 		if !re0.MatchString(v.BillingCurrency.Value) {
 			errs = append(errs, FieldError{Field: "billing_currency", Message: "must match ^([A-Z]{3})?$"})
 		}
+	}
+	return errs
+}
+
+// OrganizationUsageReport is a schema of the administration API.
+type OrganizationUsageReport struct {
+	From   time.Time        `json:"from"`
+	To     time.Time        `json:"to"`
+	Period UsageTotalPeriod `json:"period"`
+	// The totals before this instant are complete; those after it may still change.
+	CompleteUntil *time.Time             `json:"complete_until,omitempty"`
+	Rows          []OrganizationUsageRow `json:"rows"`
+}
+
+var requiredOrganizationUsageReport = []string{"from", "to", "period", "rows"}
+
+var nestedOrganizationUsageReport = []nestedSpec{{Name: "rows", Many: true, Required: requiredOrganizationUsageRow, Nested: nestedOrganizationUsageRow}}
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OrganizationUsageReport) Validate() []FieldError {
+	var errs []FieldError
+	if !v.Period.Valid() {
+		errs = append(errs, FieldError{Field: "period", Message: "must be one of hour, day, month, total"})
+	}
+	for i := range v.Rows {
+		for _, e := range v.Rows[i].Validate() {
+			errs = append(errs, FieldError{Field: "rows[" + strconv.Itoa(i) + "]." + e.Field, Message: e.Message})
+		}
+	}
+	return errs
+}
+
+// OrganizationUsageRow is a schema of the administration API.
+type OrganizationUsageRow struct {
+	TenantID    string    `json:"tenant_id"`
+	TenantName  string    `json:"tenant_name"`
+	PeriodStart time.Time `json:"period_start"`
+	Provider    string    `json:"provider"`
+	Model       string    `json:"model"`
+	// Empty for requests without a cost.
+	Currency string `json:"currency"`
+	// Whether currency is the billing currency of the organization.
+	BillingCurrency bool `json:"billing_currency"`
+	Requests        int  `json:"requests"`
+	InputTokens     int  `json:"input_tokens"`
+	OutputTokens    int  `json:"output_tokens"`
+	// Decimal amount in currency.
+	Cost string `json:"cost"`
+	// Requests whose cost could not be computed.
+	UnpricedRequests int `json:"unpriced_requests"`
+}
+
+var requiredOrganizationUsageRow = []string{"tenant_id", "tenant_name", "period_start", "provider", "model", "currency", "billing_currency", "requests", "input_tokens", "output_tokens", "cost", "unpriced_requests"}
+
+var nestedOrganizationUsageRow []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OrganizationUsageRow) Validate() []FieldError {
+	var errs []FieldError
+	if !re2.MatchString(v.TenantID) {
+		errs = append(errs, FieldError{Field: "tenant_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
+	}
+	if !re9.MatchString(v.TenantName) {
+		errs = append(errs, FieldError{Field: "tenant_name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	return errs
 }
@@ -4903,7 +5527,7 @@ func (v *PlatformIssuerUpdate) Validate() []FieldError {
 		}
 	}
 	if v.TenantClaim.Set {
-		if !re25.MatchString(v.TenantClaim.Value) {
+		if !re26.MatchString(v.TenantClaim.Value) {
 			errs = append(errs, FieldError{Field: "tenant_claim", Message: "must match ^([A-Za-z0-9_.:/-]{1,64})?$"})
 		}
 	}
@@ -4951,7 +5575,7 @@ var nestedPlatformKey = []nestedSpec{{Name: "service_account", Required: require
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *PlatformKey) Validate() []FieldError {
 	var errs []FieldError
-	if !re26.MatchString(v.ID) {
+	if !re27.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^p[a-z2-7]{16}$"})
 	}
 	if v.ServiceAccount != nil {
@@ -5036,26 +5660,23 @@ func (v *PlatformKeyList) Validate() []FieldError {
 	return errs
 }
 
-// PlatformLimitRule is a schema of the administration API.
-type PlatformLimitRule struct {
+// PlatformLimit is a schema of the administration API.
+type PlatformLimit struct {
 	ID string `json:"id"`
-	// The tenant the rule is for; empty for the default of every tenant.
-	Tenant string `json:"tenant"`
-	// Empty when the rule is not scoped to a provider.
-	Provider string `json:"provider"`
-	// Empty when the rule is not scoped to a provider (a model).
-	ProviderID string `json:"provider_id"`
-	// Empty when the rule is not scoped to a model.
-	Model string `json:"model"`
-	// Empty when the rule is not scoped to a provider (a model).
-	ModelID string      `json:"model_id"`
-	Metric  LimitMetric `json:"metric"`
-	// Requests or tokens; 0 for a cost metric.
-	Limit int `json:"limit"`
-	// The budget as a decimal; empty unless a cost metric.
-	Amount string `json:"amount"`
-	// Empty unless a cost metric.
-	Currency string `json:"currency"`
+	// The organization the rule is for; absent for the default of every organization.
+	OrganizationID   string `json:"organization_id,omitempty"`
+	OrganizationName string `json:"organization_name,omitempty"`
+	// Absent when the rule is not scoped to a provider.
+	Provider string `json:"provider,omitempty"`
+	// Absent when the rule is not scoped to a model.
+	Model  string      `json:"model,omitempty"`
+	Metric LimitMetric `json:"metric"`
+	// Requests or tokens; absent for a cost metric.
+	Limit int `json:"limit,omitempty"`
+	// The budget as a decimal; absent unless a cost metric.
+	Amount string `json:"amount,omitempty"`
+	// Absent unless a cost metric.
+	Currency string `json:"currency,omitempty"`
 	// false means the rule never refuses and only records its thresholds.
 	Enforce bool `json:"enforce"`
 	// Percentages of the limit at which an event is recorded, ascending.
@@ -5064,15 +5685,21 @@ type PlatformLimitRule struct {
 	UpdatedAt  time.Time `json:"updated_at"`
 }
 
-var requiredPlatformLimitRule = []string{"id", "tenant", "provider", "provider_id", "model", "model_id", "metric", "limit", "amount", "currency", "enforce", "thresholds", "created_at", "updated_at"}
+var requiredPlatformLimit = []string{"id", "metric", "enforce", "thresholds", "created_at", "updated_at"}
 
-var nestedPlatformLimitRule []nestedSpec
+var nestedPlatformLimit []nestedSpec
 
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
-func (v *PlatformLimitRule) Validate() []FieldError {
+func (v *PlatformLimit) Validate() []FieldError {
 	var errs []FieldError
 	if !re2.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
+	}
+	if v.OrganizationID != "" && !re2.MatchString(v.OrganizationID) {
+		errs = append(errs, FieldError{Field: "organization_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
+	}
+	if v.OrganizationName != "" && !re9.MatchString(v.OrganizationName) {
+		errs = append(errs, FieldError{Field: "organization_name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	if !v.Metric.Valid() {
 		errs = append(errs, FieldError{Field: "metric", Message: "must be one of concurrent_requests, requests_per_minute, tokens_per_minute, requests_per_day, requests_per_month, tokens_per_day, tokens_per_month, cost_per_day, cost_per_month"})
@@ -5092,11 +5719,12 @@ func (v *PlatformLimitRule) Validate() []FieldError {
 	return errs
 }
 
-// PlatformLimitRuleCreate is a schema of the administration API.
-type PlatformLimitRuleCreate struct {
+// PlatformLimitCreate is a schema of the administration API.
+type PlatformLimitCreate struct {
+	// The organization the rule is for
+	Organization string `json:"organization,omitempty"`
 	// Recorded in the audit log.
 	Reason   string      `json:"reason,omitempty"`
-	Tenant   string      `json:"tenant,omitempty"`
 	Provider string      `json:"provider,omitempty"`
 	Model    string      `json:"model,omitempty"`
 	Metric   LimitMetric `json:"metric"`
@@ -5108,18 +5736,18 @@ type PlatformLimitRuleCreate struct {
 	Thresholds []int `json:"thresholds,omitempty"`
 }
 
-var requiredPlatformLimitRuleCreate = []string{"metric"}
+var requiredPlatformLimitCreate = []string{"metric"}
 
-var nestedPlatformLimitRuleCreate []nestedSpec
+var nestedPlatformLimitCreate []nestedSpec
 
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
-func (v *PlatformLimitRuleCreate) Validate() []FieldError {
+func (v *PlatformLimitCreate) Validate() []FieldError {
 	var errs []FieldError
+	if v.Organization != "" && !re9.MatchString(v.Organization) {
+		errs = append(errs, FieldError{Field: "organization", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
+	}
 	if runeCount(v.Reason) > 500 {
 		errs = append(errs, FieldError{Field: "reason", Message: "length must be at most 500"})
-	}
-	if v.Tenant != "" && !re2.MatchString(v.Tenant) {
-		errs = append(errs, FieldError{Field: "tenant", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
 	if v.Provider != "" && !re3.MatchString(v.Provider) {
 		errs = append(errs, FieldError{Field: "provider", Message: "must match ^[a-z][a-z0-9-]{0,62}$"})
@@ -5157,19 +5785,19 @@ func (v *PlatformLimitRuleCreate) Validate() []FieldError {
 	return errs
 }
 
-// PlatformLimitRuleList is a schema of the administration API.
-type PlatformLimitRuleList struct {
-	Items []PlatformLimitRule `json:"items"`
+// PlatformLimitList is a schema of the administration API.
+type PlatformLimitList struct {
+	Items []PlatformLimit `json:"items"`
 	// Absent on the last page.
 	NextCursor string `json:"next_cursor,omitempty"`
 }
 
-var requiredPlatformLimitRuleList = []string{"items"}
+var requiredPlatformLimitList = []string{"items"}
 
-var nestedPlatformLimitRuleList = []nestedSpec{{Name: "items", Many: true, Required: requiredPlatformLimitRule, Nested: nestedPlatformLimitRule}}
+var nestedPlatformLimitList = []nestedSpec{{Name: "items", Many: true, Required: requiredPlatformLimit, Nested: nestedPlatformLimit}}
 
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
-func (v *PlatformLimitRuleList) Validate() []FieldError {
+func (v *PlatformLimitList) Validate() []FieldError {
 	var errs []FieldError
 	for i := range v.Items {
 		for _, e := range v.Items[i].Validate() {
@@ -5407,6 +6035,70 @@ func (v *PlatformSubjectMappingList) Validate() []FieldError {
 		for _, e := range v.Items[i].Validate() {
 			errs = append(errs, FieldError{Field: "items[" + strconv.Itoa(i) + "]." + e.Field, Message: e.Message})
 		}
+	}
+	return errs
+}
+
+// PlatformUsageReport is a schema of the administration API.
+type PlatformUsageReport struct {
+	From   time.Time        `json:"from"`
+	To     time.Time        `json:"to"`
+	Period UsageTotalPeriod `json:"period"`
+	// The totals before this instant are complete; those after it may still change.
+	CompleteUntil *time.Time         `json:"complete_until,omitempty"`
+	Rows          []PlatformUsageRow `json:"rows"`
+}
+
+var requiredPlatformUsageReport = []string{"from", "to", "period", "rows"}
+
+var nestedPlatformUsageReport = []nestedSpec{{Name: "rows", Many: true, Required: requiredPlatformUsageRow, Nested: nestedPlatformUsageRow}}
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *PlatformUsageReport) Validate() []FieldError {
+	var errs []FieldError
+	if !v.Period.Valid() {
+		errs = append(errs, FieldError{Field: "period", Message: "must be one of hour, day, month, total"})
+	}
+	for i := range v.Rows {
+		for _, e := range v.Rows[i].Validate() {
+			errs = append(errs, FieldError{Field: "rows[" + strconv.Itoa(i) + "]." + e.Field, Message: e.Message})
+		}
+	}
+	return errs
+}
+
+// PlatformUsageRow is a schema of the administration API.
+type PlatformUsageRow struct {
+	OrganizationID   string    `json:"organization_id"`
+	OrganizationName string    `json:"organization_name"`
+	PeriodStart      time.Time `json:"period_start"`
+	Provider         string    `json:"provider"`
+	Model            string    `json:"model"`
+	// Empty for requests without a cost.
+	Currency string `json:"currency"`
+	// Whether currency is the billing currency of the organization.
+	BillingCurrency bool `json:"billing_currency"`
+	Requests        int  `json:"requests"`
+	InputTokens     int  `json:"input_tokens"`
+	OutputTokens    int  `json:"output_tokens"`
+	// Decimal amount in currency.
+	Cost string `json:"cost"`
+	// Requests whose cost could not be computed.
+	UnpricedRequests int `json:"unpriced_requests"`
+}
+
+var requiredPlatformUsageRow = []string{"organization_id", "organization_name", "period_start", "provider", "model", "currency", "billing_currency", "requests", "input_tokens", "output_tokens", "cost", "unpriced_requests"}
+
+var nestedPlatformUsageRow []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *PlatformUsageRow) Validate() []FieldError {
+	var errs []FieldError
+	if !re2.MatchString(v.OrganizationID) {
+		errs = append(errs, FieldError{Field: "organization_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
+	}
+	if !re9.MatchString(v.OrganizationName) {
+		errs = append(errs, FieldError{Field: "organization_name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
 	}
 	return errs
 }
@@ -5668,7 +6360,7 @@ func (v *PriceRate) Validate() []FieldError {
 	if v.Threshold > 100000000 {
 		errs = append(errs, FieldError{Field: "threshold", Message: "must be at most 100000000"})
 	}
-	if !re27.MatchString(v.Rate) {
+	if !re28.MatchString(v.Rate) {
 		errs = append(errs, FieldError{Field: "rate", Message: "must match ^(0|[1-9][0-9]{0,6})(\\.[0-9]{1,12})?$"})
 	}
 	return errs
@@ -5796,7 +6488,7 @@ var nestedProblem = []nestedSpec{{Name: "errors", Many: true, Required: required
 func (v *Problem) Validate() []FieldError {
 	var errs []FieldError
 	if !v.Code.Valid() {
-		errs = append(errs, FieldError{Field: "code", Message: "must be one of invalid_request, unauthenticated, forbidden, tenant_suspended, not_found, conflict, invalid_state, request_too_large, unsupported_media_type, internal, unavailable, credential_rejected, validation_unavailable, price_source_unavailable, price_dataset_invalid, too_many_attempts, password_change_required, csrf_rejected, sign_in_disabled, idempotency_key_reused, idempotency_in_progress, idempotency_response_lost, escalation_refused, support_disabled, role_in_use, cell_pinned, organization_suspended, tenant_limit_reached, suspended_by_platform, organization_has_tenants, organization_state, upgrade_pending, identity_already_mapped, issuer_legacy, issuer_not_convertible, issuer_in_use"})
+		errs = append(errs, FieldError{Field: "code", Message: "must be one of invalid_request, unauthenticated, forbidden, tenant_suspended, not_found, conflict, invalid_state, request_too_large, unsupported_media_type, internal, unavailable, credential_rejected, validation_unavailable, price_source_unavailable, model_not_granted, price_dataset_invalid, too_many_attempts, password_change_required, csrf_rejected, sign_in_disabled, idempotency_key_reused, idempotency_in_progress, idempotency_response_lost, escalation_refused, support_disabled, role_in_use, cell_pinned, organization_suspended, tenant_limit_reached, suspended_by_platform, organization_has_tenants, organization_state, upgrade_pending, identity_already_mapped, issuer_legacy, issuer_not_convertible, issuer_in_use"})
 	}
 	for i := range v.Errors {
 		for _, e := range v.Errors[i].Validate() {
@@ -5825,6 +6517,7 @@ const (
 	ProblemCodeCredentialRejected      ProblemCode = "credential_rejected"
 	ProblemCodeValidationUnavailable   ProblemCode = "validation_unavailable"
 	ProblemCodePriceSourceUnavailable  ProblemCode = "price_source_unavailable"
+	ProblemCodeModelNotGranted         ProblemCode = "model_not_granted"
 	ProblemCodePriceDatasetInvalid     ProblemCode = "price_dataset_invalid"
 	ProblemCodeTooManyAttempts         ProblemCode = "too_many_attempts"
 	ProblemCodePasswordChangeRequired  ProblemCode = "password_change_required"
@@ -5852,7 +6545,7 @@ const (
 // Valid reports whether v is a value of the enumeration.
 func (v ProblemCode) Valid() bool {
 	switch v {
-	case ProblemCodeInvalidRequest, ProblemCodeUnauthenticated, ProblemCodeForbidden, ProblemCodeTenantSuspended, ProblemCodeNotFound, ProblemCodeConflict, ProblemCodeInvalidState, ProblemCodeRequestTooLarge, ProblemCodeUnsupportedMediaType, ProblemCodeInternal, ProblemCodeUnavailable, ProblemCodeCredentialRejected, ProblemCodeValidationUnavailable, ProblemCodePriceSourceUnavailable, ProblemCodePriceDatasetInvalid, ProblemCodeTooManyAttempts, ProblemCodePasswordChangeRequired, ProblemCodeCsrfRejected, ProblemCodeSignInDisabled, ProblemCodeIdempotencyKeyReused, ProblemCodeIdempotencyInProgress, ProblemCodeIdempotencyResponseLost, ProblemCodeEscalationRefused, ProblemCodeSupportDisabled, ProblemCodeRoleInUse, ProblemCodeCellPinned, ProblemCodeOrganizationSuspended, ProblemCodeTenantLimitReached, ProblemCodeSuspendedByPlatform, ProblemCodeOrganizationHasTenants, ProblemCodeOrganizationState, ProblemCodeUpgradePending, ProblemCodeIdentityAlreadyMapped, ProblemCodeIssuerLegacy, ProblemCodeIssuerNotConvertible, ProblemCodeIssuerInUse:
+	case ProblemCodeInvalidRequest, ProblemCodeUnauthenticated, ProblemCodeForbidden, ProblemCodeTenantSuspended, ProblemCodeNotFound, ProblemCodeConflict, ProblemCodeInvalidState, ProblemCodeRequestTooLarge, ProblemCodeUnsupportedMediaType, ProblemCodeInternal, ProblemCodeUnavailable, ProblemCodeCredentialRejected, ProblemCodeValidationUnavailable, ProblemCodePriceSourceUnavailable, ProblemCodeModelNotGranted, ProblemCodePriceDatasetInvalid, ProblemCodeTooManyAttempts, ProblemCodePasswordChangeRequired, ProblemCodeCsrfRejected, ProblemCodeSignInDisabled, ProblemCodeIdempotencyKeyReused, ProblemCodeIdempotencyInProgress, ProblemCodeIdempotencyResponseLost, ProblemCodeEscalationRefused, ProblemCodeSupportDisabled, ProblemCodeRoleInUse, ProblemCodeCellPinned, ProblemCodeOrganizationSuspended, ProblemCodeTenantLimitReached, ProblemCodeSuspendedByPlatform, ProblemCodeOrganizationHasTenants, ProblemCodeOrganizationState, ProblemCodeUpgradePending, ProblemCodeIdentityAlreadyMapped, ProblemCodeIssuerLegacy, ProblemCodeIssuerNotConvertible, ProblemCodeIssuerInUse:
 		return true
 	}
 	return false
@@ -5924,7 +6617,7 @@ func (v *ProviderCreate) Validate() []FieldError {
 	if runeCount(v.Description) > 500 {
 		errs = append(errs, FieldError{Field: "description", Message: "length must be at most 500"})
 	}
-	if v.DatasetProvider != "" && !re28.MatchString(v.DatasetProvider) {
+	if v.DatasetProvider != "" && !re29.MatchString(v.DatasetProvider) {
 		errs = append(errs, FieldError{Field: "dataset_provider", Message: "must match ^[a-z0-9][a-z0-9_.-]{0,62}$"})
 	}
 	if v.StreamUsageOption != "" && !v.StreamUsageOption.Valid() {
@@ -5985,7 +6678,7 @@ func (v *ProviderUpdate) Validate() []FieldError {
 	if v.Enabled.Set {
 	}
 	if v.DatasetProvider.Set {
-		if !re29.MatchString(v.DatasetProvider.Value) {
+		if !re30.MatchString(v.DatasetProvider.Value) {
 			errs = append(errs, FieldError{Field: "dataset_provider", Message: "must match ^([a-z0-9][a-z0-9_.-]{0,62})?$"})
 		}
 	}
@@ -7023,7 +7716,7 @@ func (v *Tenant) Validate() []FieldError {
 	if !v.State.Valid() {
 		errs = append(errs, FieldError{Field: "state", Message: "must be one of provisioning, active, suspended, deleting, deleted"})
 	}
-	if !re24.MatchString(v.TimeZone) {
+	if !re25.MatchString(v.TimeZone) {
 		errs = append(errs, FieldError{Field: "time_zone", Message: "must match ^([A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,31}){0,2})?$"})
 	}
 	if runeCount(v.TimeZone) > 64 {
@@ -7032,7 +7725,7 @@ func (v *Tenant) Validate() []FieldError {
 	if !re0.MatchString(v.ActiveCurrency) {
 		errs = append(errs, FieldError{Field: "active_currency", Message: "must match ^([A-Z]{3})?$"})
 	}
-	if !re23.MatchString(v.ExternalReference) {
+	if !re24.MatchString(v.ExternalReference) {
 		errs = append(errs, FieldError{Field: "external_reference", Message: "must match ^[^\\x00-\\x1f\\x7f]*$"})
 	}
 	if runeCount(v.ExternalReference) > 255 {
@@ -7080,7 +7773,7 @@ func (v *TenantDeletion) Validate() []FieldError {
 	if !re2.MatchString(v.TenantID) {
 		errs = append(errs, FieldError{Field: "tenant_id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re23.MatchString(v.ExternalReference) {
+	if !re24.MatchString(v.ExternalReference) {
 		errs = append(errs, FieldError{Field: "external_reference", Message: "must match ^[^\\x00-\\x1f\\x7f]*$"})
 	}
 	if runeCount(v.ExternalReference) > 255 {
@@ -7421,86 +8114,6 @@ func (v *TenantPlatformIssuerList) Validate() []FieldError {
 	return errs
 }
 
-// TenantPlatformLimitRule is a schema of the administration API.
-type TenantPlatformLimitRule struct {
-	ID string `json:"id"`
-	// The tenant the rule is for; empty for the default of every tenant.
-	Tenant string `json:"tenant"`
-	// Empty when the rule is not scoped to a provider.
-	Provider string `json:"provider"`
-	// Empty when the rule is not scoped to a provider (a model).
-	ProviderID string `json:"provider_id"`
-	// Empty when the rule is not scoped to a model.
-	Model string `json:"model"`
-	// Empty when the rule is not scoped to a provider (a model).
-	ModelID string      `json:"model_id"`
-	Metric  LimitMetric `json:"metric"`
-	// Requests or tokens; 0 for a cost metric.
-	Limit int `json:"limit"`
-	// The budget as a decimal; empty unless a cost metric.
-	Amount string `json:"amount"`
-	// Empty unless a cost metric.
-	Currency string `json:"currency"`
-	// false means the rule never refuses and only records its thresholds.
-	Enforce bool `json:"enforce"`
-	// Percentages of the limit at which an event is recorded, ascending.
-	Thresholds []int `json:"thresholds"`
-	// Whether the ceiling applies to the tenant in its active currency in force: always present, true or false (a count ceiling is always active).
-	Active    bool      `json:"active"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
-}
-
-var requiredTenantPlatformLimitRule = []string{"id", "tenant", "provider", "provider_id", "model", "model_id", "metric", "limit", "amount", "currency", "enforce", "thresholds", "active", "created_at", "updated_at"}
-
-var nestedTenantPlatformLimitRule []nestedSpec
-
-// Validate returns the rules of the document that v breaks. A message never repeats a value.
-func (v *TenantPlatformLimitRule) Validate() []FieldError {
-	var errs []FieldError
-	if !re2.MatchString(v.ID) {
-		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
-	}
-	if !v.Metric.Valid() {
-		errs = append(errs, FieldError{Field: "metric", Message: "must be one of concurrent_requests, requests_per_minute, tokens_per_minute, requests_per_day, requests_per_month, tokens_per_day, tokens_per_month, cost_per_day, cost_per_month"})
-	}
-	if len(v.Thresholds) > 4 {
-		errs = append(errs, FieldError{Field: "thresholds", Message: "must have at most 4 items"})
-	}
-	if !unique(v.Thresholds) {
-		errs = append(errs, FieldError{Field: "thresholds", Message: "must not repeat an item"})
-	}
-	if anyBelow(v.Thresholds, 1) {
-		errs = append(errs, FieldError{Field: "thresholds", Message: "every item must be at least 1"})
-	}
-	if anyAbove(v.Thresholds, 100) {
-		errs = append(errs, FieldError{Field: "thresholds", Message: "every item must be at most 100"})
-	}
-	return errs
-}
-
-// TenantPlatformLimitRuleList is a schema of the administration API.
-type TenantPlatformLimitRuleList struct {
-	Items []TenantPlatformLimitRule `json:"items"`
-	// Absent on the last page.
-	NextCursor string `json:"next_cursor,omitempty"`
-}
-
-var requiredTenantPlatformLimitRuleList = []string{"items"}
-
-var nestedTenantPlatformLimitRuleList = []nestedSpec{{Name: "items", Many: true, Required: requiredTenantPlatformLimitRule, Nested: nestedTenantPlatformLimitRule}}
-
-// Validate returns the rules of the document that v breaks. A message never repeats a value.
-func (v *TenantPlatformLimitRuleList) Validate() []FieldError {
-	var errs []FieldError
-	for i := range v.Items {
-		for _, e := range v.Items[i].Validate() {
-			errs = append(errs, FieldError{Field: "items[" + strconv.Itoa(i) + "]." + e.Field, Message: e.Message})
-		}
-	}
-	return errs
-}
-
 // TenantPriceCreate is a schema of the administration API.
 type TenantPriceCreate struct {
 	Provider string          `json:"provider"`
@@ -7747,7 +8360,7 @@ var nestedTenantTimeZone []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *TenantTimeZone) Validate() []FieldError {
 	var errs []FieldError
-	if !re24.MatchString(v.TimeZone) {
+	if !re25.MatchString(v.TimeZone) {
 		errs = append(errs, FieldError{Field: "time_zone", Message: "must match ^([A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,31}){0,2})?$"})
 	}
 	if runeCount(v.TimeZone) > 64 {
@@ -7768,7 +8381,7 @@ var nestedTenantTimeZoneSet []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *TenantTimeZoneSet) Validate() []FieldError {
 	var errs []FieldError
-	if !re24.MatchString(v.TimeZone) {
+	if !re25.MatchString(v.TimeZone) {
 		errs = append(errs, FieldError{Field: "time_zone", Message: "must match ^([A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,31}){0,2})?$"})
 	}
 	if runeCount(v.TimeZone) > 64 {
@@ -8059,6 +8672,44 @@ func (v *UsageReportRow) Validate() []FieldError {
 	return errs
 }
 
+// UsageTotalPeriod is an enumeration of the administration API.
+type UsageTotalPeriod string
+
+// Values of UsageTotalPeriod.
+const (
+	UsageTotalPeriodHour  UsageTotalPeriod = "hour"
+	UsageTotalPeriodDay   UsageTotalPeriod = "day"
+	UsageTotalPeriodMonth UsageTotalPeriod = "month"
+	UsageTotalPeriodTotal UsageTotalPeriod = "total"
+)
+
+// Valid reports whether v is a value of the enumeration.
+func (v UsageTotalPeriod) Valid() bool {
+	switch v {
+	case UsageTotalPeriodHour, UsageTotalPeriodDay, UsageTotalPeriodMonth, UsageTotalPeriodTotal:
+		return true
+	}
+	return false
+}
+
+// UsageTotalsReadBy is an enumeration of the administration API.
+type UsageTotalsReadBy string
+
+// Values of UsageTotalsReadBy.
+const (
+	UsageTotalsReadByPlatform     UsageTotalsReadBy = "platform"
+	UsageTotalsReadByOrganization UsageTotalsReadBy = "organization"
+)
+
+// Valid reports whether v is a value of the enumeration.
+func (v UsageTotalsReadBy) Valid() bool {
+	switch v {
+	case UsageTotalsReadByPlatform, UsageTotalsReadByOrganization:
+		return true
+	}
+	return false
+}
+
 // User is a schema of the administration API.
 type User struct {
 	ID       string       `json:"id"`
@@ -8303,7 +8954,7 @@ var nestedVirtualKey []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *VirtualKey) Validate() []FieldError {
 	var errs []FieldError
-	if !re30.MatchString(v.ID) {
+	if !re31.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^t[a-z2-7]{16}$"})
 	}
 	if !re2.MatchString(v.TenantID) {
@@ -8445,8 +9096,8 @@ var Operations = []Operation{
 	{ID: "deleteModel", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/models/{model}", Permission: "catalog:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "model", Pattern: re2}}},
 	{ID: "clearPriceOverride", Owner: "llm-gateway", Method: "POST", Path: "/v1/models/{model}/clear-price-override", Permission: "catalog:price", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "model", Pattern: re2}}},
 	{ID: "listModelGrants", Owner: "llm-gateway", Method: "GET", Path: "/v1/models/{model}/grants", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "model", Pattern: re2}}},
-	{ID: "grantModel", Owner: "llm-gateway", Method: "PUT", Path: "/v1/models/{model}/grants/{tenant}", Permission: "catalog:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "model", Pattern: re2}, {Name: "tenant", Pattern: re2}}},
-	{ID: "revokeModelGrant", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/models/{model}/grants/{tenant}", Permission: "catalog:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "model", Pattern: re2}, {Name: "tenant", Pattern: re2}}},
+	{ID: "grantModel", Owner: "llm-gateway", Method: "PUT", Path: "/v1/models/{model}/grants/{organization}", Permission: "catalog:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "model", Pattern: re2}, {Name: "organization", Pattern: re9}}},
+	{ID: "revokeModelGrant", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/models/{model}/grants/{organization}", Permission: "catalog:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "model", Pattern: re2}, {Name: "organization", Pattern: re9}}},
 	{ID: "listPriceVersions", Owner: "llm-gateway", Method: "GET", Path: "/v1/models/{model}/prices", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "model", Pattern: re2}}},
 	{ID: "createPriceOverride", Owner: "llm-gateway", Method: "POST", Path: "/v1/models/{model}/prices", Permission: "catalog:price", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "model", Pattern: re2}}},
 	{ID: "deletePriceVersion", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/models/{model}/prices/{price_version}", Permission: "catalog:price", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "model", Pattern: re2}, {Name: "price_version", Pattern: re2}}},
@@ -8460,11 +9111,27 @@ var Operations = []Operation{
 	{ID: "exportOrganizationAudit", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/audit/export", Permission: "organization_audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
 	{ID: "getOrganizationAuditHead", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/audit/head", Permission: "organization_audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
 	{ID: "requestOrganizationDeletion", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/deletion", Permission: "organization:delete", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
+	{ID: "getOrganizationEventWebhook", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/event-webhook", Permission: "organization_event:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
+	{ID: "putOrganizationEventWebhook", Owner: "kernel", Method: "PUT", Path: "/v1/organizations/{organization}/event-webhook", Permission: "organization_event:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
+	{ID: "deleteOrganizationEventWebhook", Owner: "kernel", Method: "DELETE", Path: "/v1/organizations/{organization}/event-webhook", Permission: "organization_event:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
+	{ID: "rotateOrganizationEventWebhookSecret", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/event-webhook/rotate-secret", Permission: "organization_event:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
+	{ID: "exportOrganizationEvents", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/events/export", Permission: "organization_event:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
 	{ID: "listOrganizationKeyVersions", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/key-versions", Permission: "kek:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
 	{ID: "rotateOrganizationKey", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/key-versions", Permission: "kek:rotate", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
 	{ID: "listOrganizationKeys", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/keys", Permission: "organization_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
 	{ID: "createOrganizationKey", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/keys", Permission: "organization_key:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
 	{ID: "revokeOrganizationKey", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/keys/{key}/revoke", Permission: "organization_key:revoke", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "key", Pattern: re19}}},
+	{ID: "getOrganizationLimitTimeZone", Owner: "llm-gateway", Method: "GET", Path: "/v1/organizations/{organization}/limit-time-zone", Permission: "platform_limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
+	{ID: "setOrganizationLimitTimeZone", Owner: "llm-gateway", Method: "PUT", Path: "/v1/organizations/{organization}/limit-time-zone", Permission: "platform_limit:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
+	{ID: "listOrganizationLimits", Owner: "llm-gateway", Method: "GET", Path: "/v1/organizations/{organization}/limits", Permission: "organization_limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
+	{ID: "createOrganizationLimit", Owner: "llm-gateway", Method: "POST", Path: "/v1/organizations/{organization}/limits", Permission: "organization_limit:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
+	{ID: "getOrganizationLimit", Owner: "llm-gateway", Method: "GET", Path: "/v1/organizations/{organization}/limits/{rule}", Permission: "organization_limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "rule", Pattern: re2}}},
+	{ID: "updateOrganizationLimit", Owner: "llm-gateway", Method: "PATCH", Path: "/v1/organizations/{organization}/limits/{rule}", Permission: "organization_limit:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "rule", Pattern: re2}}},
+	{ID: "deleteOrganizationLimit", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/organizations/{organization}/limits/{rule}", Permission: "organization_limit:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "rule", Pattern: re2}}},
+	{ID: "listOrganizationModelGrants", Owner: "llm-gateway", Method: "GET", Path: "/v1/organizations/{organization}/model-grants", Permission: "organization_grant:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
+	{ID: "grantOrganizationModel", Owner: "llm-gateway", Method: "PUT", Path: "/v1/organizations/{organization}/model-grants/{model}/tenants/{tenant}", Permission: "organization_grant:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "model", Pattern: re2}, {Name: "tenant", Pattern: re2}}},
+	{ID: "revokeOrganizationModel", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/organizations/{organization}/model-grants/{model}/tenants/{tenant}", Permission: "organization_grant:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "model", Pattern: re2}, {Name: "tenant", Pattern: re2}}},
+	{ID: "listOrganizationPlatformLimits", Owner: "llm-gateway", Method: "GET", Path: "/v1/organizations/{organization}/platform-limits", Permission: "organization_limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
 	{ID: "reactivateOrganization", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/reactivate", Permission: "organization:suspend", Public: false, Idempotent: false, ReasonRequired: true, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
 	{ID: "listOrganizationServiceAccounts", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/service-accounts", Permission: "organization_service_account:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
 	{ID: "createOrganizationServiceAccount", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/service-accounts", Permission: "organization_service_account:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
@@ -8499,6 +9166,8 @@ var Operations = []Operation{
 	{ID: "getOrganizationIssuer", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/token-issuers/{issuer}", Permission: "organization_issuer:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "issuer", Pattern: re9}}},
 	{ID: "updateOrganizationIssuer", Owner: "kernel", Method: "PATCH", Path: "/v1/organizations/{organization}/token-issuers/{issuer}", Permission: "organization_issuer:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "issuer", Pattern: re9}}},
 	{ID: "deleteOrganizationIssuer", Owner: "kernel", Method: "DELETE", Path: "/v1/organizations/{organization}/token-issuers/{issuer}", Permission: "organization_issuer:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 204, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "issuer", Pattern: re9}}},
+	{ID: "exportOrganizationUsage", Owner: "llm-gateway", Method: "GET", Path: "/v1/organizations/{organization}/usage-export", Permission: "organization_usage:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
+	{ID: "getOrganizationUsageReport", Owner: "llm-gateway", Method: "GET", Path: "/v1/organizations/{organization}/usage-report", Permission: "organization_usage:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
 	{ID: "listOrganizationUsers", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/users", Permission: "organization_user:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
 	{ID: "createOrganizationUser", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/users", Permission: "organization_user:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
 	{ID: "getOrganizationUser", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/users/{user}", Permission: "organization_user:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "user", Pattern: re14}}},
@@ -8526,8 +9195,8 @@ var Operations = []Operation{
 	{ID: "deletePlatformIssuerTenant", Owner: "kernel", Method: "DELETE", Path: "/v1/platform-issuers/{issuer}/tenants/{tenant}", Permission: "platform_issuer:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "issuer", Pattern: re2}, {Name: "tenant", Pattern: re2}}},
 	{ID: "listPlatformKeys", Owner: "kernel", Method: "GET", Path: "/v1/platform-keys", Permission: "platform_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "createPlatformKey", Owner: "kernel", Method: "POST", Path: "/v1/platform-keys", Permission: "platform_key:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
-	{ID: "getPlatformKey", Owner: "kernel", Method: "GET", Path: "/v1/platform-keys/{key}", Permission: "platform_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "key", Pattern: re26}}},
-	{ID: "revokePlatformKey", Owner: "kernel", Method: "POST", Path: "/v1/platform-keys/{key}/revoke", Permission: "platform_key:revoke", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "key", Pattern: re26}}},
+	{ID: "getPlatformKey", Owner: "kernel", Method: "GET", Path: "/v1/platform-keys/{key}", Permission: "platform_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "key", Pattern: re27}}},
+	{ID: "revokePlatformKey", Owner: "kernel", Method: "POST", Path: "/v1/platform-keys/{key}/revoke", Permission: "platform_key:revoke", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "key", Pattern: re27}}},
 	{ID: "listPlatformLimits", Owner: "llm-gateway", Method: "GET", Path: "/v1/platform-limits", Permission: "platform_limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "createPlatformLimit", Owner: "llm-gateway", Method: "POST", Path: "/v1/platform-limits", Permission: "platform_limit:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
 	{ID: "getPlatformLimit", Owner: "llm-gateway", Method: "GET", Path: "/v1/platform-limits/{rule}", Permission: "platform_limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "rule", Pattern: re2}}},
@@ -8543,6 +9212,8 @@ var Operations = []Operation{
 	{ID: "createPlatformSubjectMapping", Owner: "kernel", Method: "POST", Path: "/v1/platform-subject-mappings", Permission: "platform_subject_mapping:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
 	{ID: "getPlatformSubjectMapping", Owner: "kernel", Method: "GET", Path: "/v1/platform-subject-mappings/{mapping}", Permission: "platform_subject_mapping:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "mapping", Pattern: re2}}},
 	{ID: "deletePlatformSubjectMapping", Owner: "kernel", Method: "DELETE", Path: "/v1/platform-subject-mappings/{mapping}", Permission: "platform_subject_mapping:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 204, HasBody: false, PathParams: []PathParam{{Name: "mapping", Pattern: re2}}},
+	{ID: "exportPlatformUsage", Owner: "llm-gateway", Method: "GET", Path: "/v1/platform-usage-export", Permission: "platform_usage:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
+	{ID: "getPlatformUsageReport", Owner: "llm-gateway", Method: "GET", Path: "/v1/platform-usage-report", Permission: "platform_usage:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "listPriceImports", Owner: "llm-gateway", Method: "GET", Path: "/v1/price-imports", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "runPriceImport", Owner: "llm-gateway", Method: "POST", Path: "/v1/price-imports", Permission: "catalog:price", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
 	{ID: "getPriceImport", Owner: "llm-gateway", Method: "GET", Path: "/v1/price-imports/{price_import}", Permission: "catalog:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "price_import", Pattern: re2}}},
@@ -8624,8 +9295,8 @@ var Operations = []Operation{
 	{ID: "setModelRestriction", Owner: "llm-gateway", Method: "PUT", Path: "/v1/tenants/{tenant}/model-restriction", Permission: "model:restrict", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "clearModelRestriction", Owner: "llm-gateway", Method: "DELETE", Path: "/v1/tenants/{tenant}/model-restriction", Permission: "model:restrict", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "listTenantModels", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/models", Permission: "model:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "listTenantOrganizationLimits", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/organization-limits", Permission: "limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "listTenantPlatformIssuers", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/platform-issuers", Permission: "token_issuer:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "listTenantPlatformLimits", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/platform-limits", Permission: "limit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "listPriceLists", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/price-lists", Permission: "price_list:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "listPriceListVersions", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/prices", Permission: "price_list:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "createPriceListVersion", Owner: "llm-gateway", Method: "POST", Path: "/v1/tenants/{tenant}/prices", Permission: "price_list:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
@@ -8662,8 +9333,8 @@ var Operations = []Operation{
 	{ID: "getUsageReport", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/usage-report", Permission: "usage:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "listVirtualKeys", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/virtual-keys", Permission: "virtual_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "createVirtualKey", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/virtual-keys", Permission: "virtual_key:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
-	{ID: "getVirtualKey", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/virtual-keys/{key}", Permission: "virtual_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "key", Pattern: re30}}},
-	{ID: "revokeVirtualKey", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/virtual-keys/{key}/revoke", Permission: "virtual_key:revoke", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "key", Pattern: re30}}},
+	{ID: "getVirtualKey", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/virtual-keys/{key}", Permission: "virtual_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "key", Pattern: re31}}},
+	{ID: "revokeVirtualKey", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/virtual-keys/{key}/revoke", Permission: "virtual_key:revoke", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "key", Pattern: re31}}},
 	{ID: "listUsers", Owner: "kernel", Method: "GET", Path: "/v1/users", Permission: "user:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "createUser", Owner: "kernel", Method: "POST", Path: "/v1/users", Permission: "user:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
 	{ID: "getUser", Owner: "kernel", Method: "GET", Path: "/v1/users/{user}", Permission: "user:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "user", Pattern: re2}}},
@@ -8775,14 +9446,14 @@ type ListModelGrantsInput struct {
 
 // GrantModelInput is the input of grantModel.
 type GrantModelInput struct {
-	Model  string // path
-	Tenant string // path
+	Model        string // path
+	Organization string // path
 }
 
 // RevokeModelGrantInput is the input of revokeModelGrant.
 type RevokeModelGrantInput struct {
-	Model  string // path
-	Tenant string // path
+	Model        string // path
+	Organization string // path
 }
 
 // ListPriceVersionsInput is the input of listPriceVersions.
@@ -8877,6 +9548,36 @@ type RequestOrganizationDeletionInput struct {
 	Body         OrganizationDeletionRequest
 }
 
+// GetOrganizationEventWebhookInput is the input of getOrganizationEventWebhook.
+type GetOrganizationEventWebhookInput struct {
+	Organization string // path
+}
+
+// PutOrganizationEventWebhookInput is the input of putOrganizationEventWebhook.
+type PutOrganizationEventWebhookInput struct {
+	Organization string // path
+	Body         OrganizationEventWebhookPut
+}
+
+// DeleteOrganizationEventWebhookInput is the input of deleteOrganizationEventWebhook.
+type DeleteOrganizationEventWebhookInput struct {
+	Organization string // path
+}
+
+// RotateOrganizationEventWebhookSecretInput is the input of rotateOrganizationEventWebhookSecret.
+type RotateOrganizationEventWebhookSecretInput struct {
+	Organization   string // path
+	IdempotencyKey string // header Idempotency-Key; checked by the hook, not by the router
+	Body           OrganizationEventWebhookRotate
+}
+
+// ExportOrganizationEventsInput is the input of exportOrganizationEvents.
+type ExportOrganizationEventsInput struct {
+	Organization string // path
+	After        int    // query; the zero value means absent
+	Limit        int    // query; the zero value means absent
+}
+
 // ListOrganizationKeyVersionsInput is the input of listOrganizationKeyVersions.
 type ListOrganizationKeyVersionsInput struct {
 	Organization string // path
@@ -8908,6 +9609,81 @@ type RevokeOrganizationKeyInput struct {
 	Organization string // path
 	Key          string // path
 	Body         Reason
+}
+
+// GetOrganizationLimitTimeZoneInput is the input of getOrganizationLimitTimeZone.
+type GetOrganizationLimitTimeZoneInput struct {
+	Organization string // path
+}
+
+// SetOrganizationLimitTimeZoneInput is the input of setOrganizationLimitTimeZone.
+type SetOrganizationLimitTimeZoneInput struct {
+	Organization string // path
+	Body         OrganizationLimitTimeZone
+}
+
+// ListOrganizationLimitsInput is the input of listOrganizationLimits.
+type ListOrganizationLimitsInput struct {
+	Organization string      // path
+	Limit        int         // query; the zero value means absent
+	Cursor       string      // query; the zero value means absent
+	Sort         Sort        // query; the zero value means absent
+	AppliesTo    string      // query; the zero value means absent
+	Metric       LimitMetric // query; the zero value means absent
+}
+
+// CreateOrganizationLimitInput is the input of createOrganizationLimit.
+type CreateOrganizationLimitInput struct {
+	Organization   string // path
+	IdempotencyKey string // header Idempotency-Key; checked by the hook, not by the router
+	Body           OrganizationLimitCreate
+}
+
+// GetOrganizationLimitInput is the input of getOrganizationLimit.
+type GetOrganizationLimitInput struct {
+	Organization string // path
+	Rule         string // path
+}
+
+// UpdateOrganizationLimitInput is the input of updateOrganizationLimit.
+type UpdateOrganizationLimitInput struct {
+	Organization string // path
+	Rule         string // path
+	Body         LimitRuleUpdate
+}
+
+// DeleteOrganizationLimitInput is the input of deleteOrganizationLimit.
+type DeleteOrganizationLimitInput struct {
+	Organization string // path
+	Rule         string // path
+}
+
+// ListOrganizationModelGrantsInput is the input of listOrganizationModelGrants.
+type ListOrganizationModelGrantsInput struct {
+	Organization string // path
+	Limit        int    // query; the zero value means absent
+	Cursor       string // query; the zero value means absent
+}
+
+// GrantOrganizationModelInput is the input of grantOrganizationModel.
+type GrantOrganizationModelInput struct {
+	Organization string // path
+	Model        string // path
+	Tenant       string // path
+}
+
+// RevokeOrganizationModelInput is the input of revokeOrganizationModel.
+type RevokeOrganizationModelInput struct {
+	Organization string // path
+	Model        string // path
+	Tenant       string // path
+}
+
+// ListOrganizationPlatformLimitsInput is the input of listOrganizationPlatformLimits.
+type ListOrganizationPlatformLimitsInput struct {
+	Organization string // path
+	Limit        int    // query; the zero value means absent
+	Cursor       string // query; the zero value means absent
 }
 
 // ReactivateOrganizationInput is the input of reactivateOrganization.
@@ -9159,6 +9935,23 @@ type DeleteOrganizationIssuerInput struct {
 	Issuer       string // path
 }
 
+// ExportOrganizationUsageInput is the input of exportOrganizationUsage.
+type ExportOrganizationUsageInput struct {
+	Organization string           // path
+	From         string           // query; the zero value means absent
+	To           string           // query; the zero value means absent
+	Period       UsageTotalPeriod // query; the zero value means absent
+	Format       ExportFormat     // query; the zero value means absent
+}
+
+// GetOrganizationUsageReportInput is the input of getOrganizationUsageReport.
+type GetOrganizationUsageReportInput struct {
+	Organization string           // path
+	From         string           // query; the zero value means absent
+	To           string           // query; the zero value means absent
+	Period       UsageTotalPeriod // query; the zero value means absent
+}
+
 // ListOrganizationUsersInput is the input of listOrganizationUsers.
 type ListOrganizationUsersInput struct {
 	Organization string    // path
@@ -9370,7 +10163,7 @@ type ListPlatformLimitsInput struct {
 // CreatePlatformLimitInput is the input of createPlatformLimit.
 type CreatePlatformLimitInput struct {
 	IdempotencyKey string // header Idempotency-Key; checked by the hook, not by the router
-	Body           PlatformLimitRuleCreate
+	Body           PlatformLimitCreate
 }
 
 // GetPlatformLimitInput is the input of getPlatformLimit.
@@ -9451,6 +10244,23 @@ type GetPlatformSubjectMappingInput struct {
 // DeletePlatformSubjectMappingInput is the input of deletePlatformSubjectMapping.
 type DeletePlatformSubjectMappingInput struct {
 	Mapping string // path
+}
+
+// ExportPlatformUsageInput is the input of exportPlatformUsage.
+type ExportPlatformUsageInput struct {
+	From         string           // query; the zero value means absent
+	To           string           // query; the zero value means absent
+	Period       UsageTotalPeriod // query; the zero value means absent
+	Organization string           // query; the zero value means absent
+	Format       ExportFormat     // query; the zero value means absent
+}
+
+// GetPlatformUsageReportInput is the input of getPlatformUsageReport.
+type GetPlatformUsageReportInput struct {
+	From         string           // query; the zero value means absent
+	To           string           // query; the zero value means absent
+	Period       UsageTotalPeriod // query; the zero value means absent
+	Organization string           // query; the zero value means absent
 }
 
 // ListPriceImportsInput is the input of listPriceImports.
@@ -10003,19 +10813,19 @@ type ListTenantModelsInput struct {
 	Provider string // query; the zero value means absent
 }
 
+// ListTenantOrganizationLimitsInput is the input of listTenantOrganizationLimits.
+type ListTenantOrganizationLimitsInput struct {
+	Tenant string // path
+	Limit  int    // query; the zero value means absent
+	Cursor string // query; the zero value means absent
+}
+
 // ListTenantPlatformIssuersInput is the input of listTenantPlatformIssuers.
 type ListTenantPlatformIssuersInput struct {
 	Tenant string // path
 	Limit  int    // query; the zero value means absent
 	Cursor string // query; the zero value means absent
 	Sort   Sort   // query; the zero value means absent
-}
-
-// ListTenantPlatformLimitsInput is the input of listTenantPlatformLimits.
-type ListTenantPlatformLimitsInput struct {
-	Tenant string // path
-	Limit  int    // query; the zero value means absent
-	Cursor string // query; the zero value means absent
 }
 
 // ListPriceListsInput is the input of listPriceLists.
@@ -10398,6 +11208,16 @@ type KernelServer interface {
 	GetOrganizationAuditHead(ctx context.Context, in GetOrganizationAuditHeadInput) (*AuditHead, error)
 	// RequestOrganizationDeletion: POST /v1/organizations/{organization}/deletion. Request the deletion of an organization
 	RequestOrganizationDeletion(ctx context.Context, in RequestOrganizationDeletionInput) (*Organization, error)
+	// GetOrganizationEventWebhook: GET /v1/organizations/{organization}/event-webhook. Read the event webhook of the organization and the state of its delivery
+	GetOrganizationEventWebhook(ctx context.Context, in GetOrganizationEventWebhookInput) (*OrganizationEventWebhook, error)
+	// PutOrganizationEventWebhook: PUT /v1/organizations/{organization}/event-webhook. Set the address of the event webhook of the organization
+	PutOrganizationEventWebhook(ctx context.Context, in PutOrganizationEventWebhookInput) (*OrganizationEventWebhookCreated, error)
+	// DeleteOrganizationEventWebhook: DELETE /v1/organizations/{organization}/event-webhook. Delete the event webhook of the organization
+	DeleteOrganizationEventWebhook(ctx context.Context, in DeleteOrganizationEventWebhookInput) (*OrganizationEventWebhook, error)
+	// RotateOrganizationEventWebhookSecret: POST /v1/organizations/{organization}/event-webhook/rotate-secret. Replace the signing secret of the event webhook; the new one is returned once
+	RotateOrganizationEventWebhookSecret(ctx context.Context, in RotateOrganizationEventWebhookSecretInput) (*OrganizationEventWebhookCreated, error)
+	// ExportOrganizationEvents: GET /v1/organizations/{organization}/events/export. Export the events of the organization, oldest first, as NDJSON
+	ExportOrganizationEvents(ctx context.Context, in ExportOrganizationEventsInput) (*Stream, error)
 	// ListOrganizationKeyVersions: GET /v1/organizations/{organization}/key-versions. List the versions of the key-encryption key of an organization
 	ListOrganizationKeyVersions(ctx context.Context, in ListOrganizationKeyVersionsInput) (*OrganizationKeyVersionList, error)
 	// RotateOrganizationKey: POST /v1/organizations/{organization}/key-versions. Rotate the key-encryption key of an organization
@@ -10712,18 +11532,40 @@ type LlmGatewayServer interface {
 	DeleteModel(ctx context.Context, in DeleteModelInput) (*Model, error)
 	// ClearPriceOverride: POST /v1/models/{model}/clear-price-override. Let imports price the model again
 	ClearPriceOverride(ctx context.Context, in ClearPriceOverrideInput) (*Model, error)
-	// ListModelGrants: GET /v1/models/{model}/grants. List the tenants a model is granted to
-	ListModelGrants(ctx context.Context, in ListModelGrantsInput) (*ModelGrantList, error)
-	// GrantModel: PUT /v1/models/{model}/grants/{tenant}. Grant a model to a tenant
-	GrantModel(ctx context.Context, in GrantModelInput) (*ModelGrant, error)
-	// RevokeModelGrant: DELETE /v1/models/{model}/grants/{tenant}. Revoke the grant of a model to a tenant
-	RevokeModelGrant(ctx context.Context, in RevokeModelGrantInput) (*ModelGrant, error)
+	// ListModelGrants: GET /v1/models/{model}/grants. List the organizations a model is granted to
+	ListModelGrants(ctx context.Context, in ListModelGrantsInput) (*ModelOrganizationGrantList, error)
+	// GrantModel: PUT /v1/models/{model}/grants/{organization}. Grant a model to an organization
+	GrantModel(ctx context.Context, in GrantModelInput) (*ModelOrganizationGrant, error)
+	// RevokeModelGrant: DELETE /v1/models/{model}/grants/{organization}. Revoke the grant of a model to an organization
+	RevokeModelGrant(ctx context.Context, in RevokeModelGrantInput) (*ModelOrganizationGrant, error)
 	// ListPriceVersions: GET /v1/models/{model}/prices. List the price versions of a model, newest first
 	ListPriceVersions(ctx context.Context, in ListPriceVersionsInput) (*PriceVersionList, error)
 	// CreatePriceOverride: POST /v1/models/{model}/prices. Set an operator price for a model
 	CreatePriceOverride(ctx context.Context, in CreatePriceOverrideInput) (*PriceVersion, error)
 	// DeletePriceVersion: DELETE /v1/models/{model}/prices/{price_version}. Remove a price version that has not started
 	DeletePriceVersion(ctx context.Context, in DeletePriceVersionInput) (*PriceVersion, error)
+	// GetOrganizationLimitTimeZone: GET /v1/organizations/{organization}/limit-time-zone. Read the time zone in which the days and months of the organization's ceilings start
+	GetOrganizationLimitTimeZone(ctx context.Context, in GetOrganizationLimitTimeZoneInput) (*OrganizationLimitTimeZone, error)
+	// SetOrganizationLimitTimeZone: PUT /v1/organizations/{organization}/limit-time-zone. Set the time zone in which the days and months of the organization's ceilings start
+	SetOrganizationLimitTimeZone(ctx context.Context, in SetOrganizationLimitTimeZoneInput) (*OrganizationLimitTimeZone, error)
+	// ListOrganizationLimits: GET /v1/organizations/{organization}/limits. List the ceilings the organization sets for its tenants
+	ListOrganizationLimits(ctx context.Context, in ListOrganizationLimitsInput) (*OrganizationLimitList, error)
+	// CreateOrganizationLimit: POST /v1/organizations/{organization}/limits. Create a ceiling for every tenant of the organization or for one
+	CreateOrganizationLimit(ctx context.Context, in CreateOrganizationLimitInput) (*OrganizationLimit, error)
+	// GetOrganizationLimit: GET /v1/organizations/{organization}/limits/{rule}. Read a ceiling of the organization
+	GetOrganizationLimit(ctx context.Context, in GetOrganizationLimitInput) (*OrganizationLimit, error)
+	// UpdateOrganizationLimit: PATCH /v1/organizations/{organization}/limits/{rule}. Change the value, the enforcement or the thresholds of a ceiling of the organization
+	UpdateOrganizationLimit(ctx context.Context, in UpdateOrganizationLimitInput) (*OrganizationLimit, error)
+	// DeleteOrganizationLimit: DELETE /v1/organizations/{organization}/limits/{rule}. Delete a ceiling of the organization
+	DeleteOrganizationLimit(ctx context.Context, in DeleteOrganizationLimitInput) (*OrganizationLimit, error)
+	// ListOrganizationModelGrants: GET /v1/organizations/{organization}/model-grants. List the models the organization holds and the tenants that were granted them
+	ListOrganizationModelGrants(ctx context.Context, in ListOrganizationModelGrantsInput) (*OrganizationModelGrantList, error)
+	// GrantOrganizationModel: PUT /v1/organizations/{organization}/model-grants/{model}/tenants/{tenant}. Grant a model of the organization to one of its tenants
+	GrantOrganizationModel(ctx context.Context, in GrantOrganizationModelInput) (*ModelGrant, error)
+	// RevokeOrganizationModel: DELETE /v1/organizations/{organization}/model-grants/{model}/tenants/{tenant}. Revoke the grant of a model to a tenant of the organization
+	RevokeOrganizationModel(ctx context.Context, in RevokeOrganizationModelInput) (*ModelGrant, error)
+	// ListOrganizationPlatformLimits: GET /v1/organizations/{organization}/platform-limits. List the ceilings the platform sets for the organization
+	ListOrganizationPlatformLimits(ctx context.Context, in ListOrganizationPlatformLimitsInput) (*PlatformLimitList, error)
 	// ListOrganizationTenantCredentials: GET /v1/organizations/{organization}/tenants/{tenant}/credentials. List the credentials of a tenant of the organization
 	ListOrganizationTenantCredentials(ctx context.Context, in ListOrganizationTenantCredentialsInput) (*CredentialList, error)
 	// GetOrganizationTenantCredential: GET /v1/organizations/{organization}/tenants/{tenant}/credentials/{credential}. Read the metadata of a credential of a tenant of the organization
@@ -10732,16 +11574,24 @@ type LlmGatewayServer interface {
 	DisableOrganizationTenantCredential(ctx context.Context, in DisableOrganizationTenantCredentialInput) (*Credential, error)
 	// RevokeOrganizationTenantCredential: POST /v1/organizations/{organization}/tenants/{tenant}/credentials/{credential}/revoke. Revoke a credential of a tenant of the organization
 	RevokeOrganizationTenantCredential(ctx context.Context, in RevokeOrganizationTenantCredentialInput) (*Credential, error)
-	// ListPlatformLimits: GET /v1/platform-limits. List the ceilings the platform sets for tenants
-	ListPlatformLimits(ctx context.Context, in ListPlatformLimitsInput) (*PlatformLimitRuleList, error)
-	// CreatePlatformLimit: POST /v1/platform-limits. Create a ceiling for every tenant or for one
-	CreatePlatformLimit(ctx context.Context, in CreatePlatformLimitInput) (*PlatformLimitRule, error)
-	// GetPlatformLimit: GET /v1/platform-limits/{rule}. Read a platform ceiling
-	GetPlatformLimit(ctx context.Context, in GetPlatformLimitInput) (*PlatformLimitRule, error)
+	// ExportOrganizationUsage: GET /v1/organizations/{organization}/usage-export. Export the usage totals of the organization per tenant as NDJSON or CSV
+	ExportOrganizationUsage(ctx context.Context, in ExportOrganizationUsageInput) (*Stream, error)
+	// GetOrganizationUsageReport: GET /v1/organizations/{organization}/usage-report. Report the usage totals of the organization per tenant
+	GetOrganizationUsageReport(ctx context.Context, in GetOrganizationUsageReportInput) (*OrganizationUsageReport, error)
+	// ListPlatformLimits: GET /v1/platform-limits. List the ceilings the platform sets for organizations
+	ListPlatformLimits(ctx context.Context, in ListPlatformLimitsInput) (*PlatformLimitList, error)
+	// CreatePlatformLimit: POST /v1/platform-limits. Create a ceiling for every organization or for one
+	CreatePlatformLimit(ctx context.Context, in CreatePlatformLimitInput) (*PlatformLimit, error)
+	// GetPlatformLimit: GET /v1/platform-limits/{rule}. Read a ceiling of the platform
+	GetPlatformLimit(ctx context.Context, in GetPlatformLimitInput) (*PlatformLimit, error)
 	// UpdatePlatformLimit: PATCH /v1/platform-limits/{rule}. Change the value, the enforcement or the thresholds of a platform ceiling
-	UpdatePlatformLimit(ctx context.Context, in UpdatePlatformLimitInput) (*PlatformLimitRule, error)
+	UpdatePlatformLimit(ctx context.Context, in UpdatePlatformLimitInput) (*PlatformLimit, error)
 	// DeletePlatformLimit: DELETE /v1/platform-limits/{rule}. Delete a platform ceiling
-	DeletePlatformLimit(ctx context.Context, in DeletePlatformLimitInput) (*PlatformLimitRule, error)
+	DeletePlatformLimit(ctx context.Context, in DeletePlatformLimitInput) (*PlatformLimit, error)
+	// ExportPlatformUsage: GET /v1/platform-usage-export. Export the usage totals of the installation per organization as NDJSON or CSV
+	ExportPlatformUsage(ctx context.Context, in ExportPlatformUsageInput) (*Stream, error)
+	// GetPlatformUsageReport: GET /v1/platform-usage-report. Report the usage totals of the installation per organization
+	GetPlatformUsageReport(ctx context.Context, in GetPlatformUsageReportInput) (*PlatformUsageReport, error)
 	// ListPriceImports: GET /v1/price-imports. List price imports, newest first
 	ListPriceImports(ctx context.Context, in ListPriceImportsInput) (*PriceImportList, error)
 	// RunPriceImport: POST /v1/price-imports. Import prices now
@@ -10830,8 +11680,8 @@ type LlmGatewayServer interface {
 	ClearModelRestriction(ctx context.Context, in ClearModelRestrictionInput) (*ModelRestriction, error)
 	// ListTenantModels: GET /v1/tenants/{tenant}/models. List the models available to the tenant
 	ListTenantModels(ctx context.Context, in ListTenantModelsInput) (*TenantModelList, error)
-	// ListTenantPlatformLimits: GET /v1/tenants/{tenant}/platform-limits. List the ceilings the platform sets for a tenant
-	ListTenantPlatformLimits(ctx context.Context, in ListTenantPlatformLimitsInput) (*TenantPlatformLimitRuleList, error)
+	// ListTenantOrganizationLimits: GET /v1/tenants/{tenant}/organization-limits. List the ceilings of the organization that apply to a tenant
+	ListTenantOrganizationLimits(ctx context.Context, in ListTenantOrganizationLimitsInput) (*AppliedCeilingList, error)
 	// ListPriceLists: GET /v1/tenants/{tenant}/price-lists. List the price lists of the tenant, one per currency
 	ListPriceLists(ctx context.Context, in ListPriceListsInput) (*TenantPriceListList, error)
 	// ListPriceListVersions: GET /v1/tenants/{tenant}/prices. List the price versions of the tenant's price lists, newest first
@@ -11314,7 +12164,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.Action = v
 			}
-			if in.Action != "" && !re31.MatchString(in.Action) {
+			if in.Action != "" && !re32.MatchString(in.Action) {
 				errs = append(errs, FieldError{Field: "action", Message: "must match ^[a-z_]+\\.([a-z_]+)?$"})
 			}
 			if v, ok := q["resource_type"]; ok {
@@ -11323,7 +12173,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.ResourceType = v
 			}
-			if in.ResourceType != "" && !re32.MatchString(in.ResourceType) {
+			if in.ResourceType != "" && !re33.MatchString(in.ResourceType) {
 				errs = append(errs, FieldError{Field: "resource_type", Message: "must match ^[a-z_]{1,64}$"})
 			}
 			if v, ok := q["resource_id"]; ok {
@@ -11350,7 +12200,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.ActorID = v
 			}
-			if in.ActorID != "" && !re33.MatchString(in.ActorID) {
+			if in.ActorID != "" && !re34.MatchString(in.ActorID) {
 				errs = append(errs, FieldError{Field: "actor_id", Message: "must match ^[A-Za-z0-9_-]{1,64}$"})
 			}
 			if v, ok := q["outcome"]; ok {
@@ -11365,7 +12215,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.RequestID = v
 			}
-			if in.RequestID != "" && !re34.MatchString(in.RequestID) {
+			if in.RequestID != "" && !re35.MatchString(in.RequestID) {
 				errs = append(errs, FieldError{Field: "request_id", Message: "must match ^[0-9a-f]{32}$"})
 			}
 			if len(errs) > 0 {
@@ -11460,6 +12310,127 @@ func KernelRoutes(s KernelServer) Routes {
 				return
 			}
 			writeJSON(w, 200, out)
+		},
+		"getOrganizationEventWebhook": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetOrganizationEventWebhookInput
+			in.Organization = params["organization"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetOrganizationEventWebhook(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"putOrganizationEventWebhook": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in PutOrganizationEventWebhookInput
+			in.Organization = params["organization"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			in.Body.Enabled = true
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredOrganizationEventWebhookPut, nestedOrganizationEventWebhookPut, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.PutOrganizationEventWebhook(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"deleteOrganizationEventWebhook": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in DeleteOrganizationEventWebhookInput
+			in.Organization = params["organization"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.DeleteOrganizationEventWebhook(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"rotateOrganizationEventWebhookSecret": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in RotateOrganizationEventWebhookSecretInput
+			in.Organization = params["organization"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			in.IdempotencyKey = r.Header.Get("Idempotency-Key")
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, false, requiredOrganizationEventWebhookRotate, nestedOrganizationEventWebhookRotate, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.RotateOrganizationEventWebhookSecret(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"exportOrganizationEvents": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ExportOrganizationEventsInput
+			in.Organization = params["organization"]
+			q, err := parseQuery(r, "after", "limit")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			in.After = 0
+			if v, ok := q["after"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "after", Message: "must be an integer"})
+				} else {
+					in.After = n
+				}
+			}
+			if in.After < 0 {
+				errs = append(errs, FieldError{Field: "after", Message: "must be at least 0"})
+			}
+			in.Limit = 100
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 1000 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 1000"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ExportOrganizationEvents(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			h.writeStream(w, r, op, out)
 		},
 		"listOrganizationKeyVersions": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
 			var in ListOrganizationKeyVersionsInput
@@ -12836,7 +13807,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.Action = v
 			}
-			if in.Action != "" && !re31.MatchString(in.Action) {
+			if in.Action != "" && !re32.MatchString(in.Action) {
 				errs = append(errs, FieldError{Field: "action", Message: "must match ^[a-z_]+\\.([a-z_]+)?$"})
 			}
 			if v, ok := q["resource_type"]; ok {
@@ -12845,7 +13816,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.ResourceType = v
 			}
-			if in.ResourceType != "" && !re32.MatchString(in.ResourceType) {
+			if in.ResourceType != "" && !re33.MatchString(in.ResourceType) {
 				errs = append(errs, FieldError{Field: "resource_type", Message: "must match ^[a-z_]{1,64}$"})
 			}
 			if v, ok := q["resource_id"]; ok {
@@ -12872,7 +13843,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.ActorID = v
 			}
-			if in.ActorID != "" && !re33.MatchString(in.ActorID) {
+			if in.ActorID != "" && !re34.MatchString(in.ActorID) {
 				errs = append(errs, FieldError{Field: "actor_id", Message: "must match ^[A-Za-z0-9_-]{1,64}$"})
 			}
 			if v, ok := q["outcome"]; ok {
@@ -12887,7 +13858,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.RequestID = v
 			}
-			if in.RequestID != "" && !re34.MatchString(in.RequestID) {
+			if in.RequestID != "" && !re35.MatchString(in.RequestID) {
 				errs = append(errs, FieldError{Field: "request_id", Message: "must match ^[0-9a-f]{32}$"})
 			}
 			if len(errs) > 0 {
@@ -14005,7 +14976,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.Action = v
 			}
-			if in.Action != "" && !re31.MatchString(in.Action) {
+			if in.Action != "" && !re32.MatchString(in.Action) {
 				errs = append(errs, FieldError{Field: "action", Message: "must match ^[a-z_]+\\.([a-z_]+)?$"})
 			}
 			if v, ok := q["resource_type"]; ok {
@@ -14014,7 +14985,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.ResourceType = v
 			}
-			if in.ResourceType != "" && !re32.MatchString(in.ResourceType) {
+			if in.ResourceType != "" && !re33.MatchString(in.ResourceType) {
 				errs = append(errs, FieldError{Field: "resource_type", Message: "must match ^[a-z_]{1,64}$"})
 			}
 			if v, ok := q["resource_id"]; ok {
@@ -14041,7 +15012,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.ActorID = v
 			}
-			if in.ActorID != "" && !re33.MatchString(in.ActorID) {
+			if in.ActorID != "" && !re34.MatchString(in.ActorID) {
 				errs = append(errs, FieldError{Field: "actor_id", Message: "must match ^[A-Za-z0-9_-]{1,64}$"})
 			}
 			if v, ok := q["outcome"]; ok {
@@ -14056,7 +15027,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.RequestID = v
 			}
-			if in.RequestID != "" && !re34.MatchString(in.RequestID) {
+			if in.RequestID != "" && !re35.MatchString(in.RequestID) {
 				errs = append(errs, FieldError{Field: "request_id", Message: "must match ^[0-9a-f]{32}$"})
 			}
 			if v, ok := q["support_action_id"]; ok {
@@ -16228,7 +17199,7 @@ func LlmGatewayRoutes(s LlmGatewayServer) Routes {
 		"grantModel": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
 			var in GrantModelInput
 			in.Model = params["model"]
-			in.Tenant = params["tenant"]
+			in.Organization = params["organization"]
 			if _, err := parseQuery(r); err != nil {
 				h.fail(w, r, op, err)
 				return
@@ -16243,7 +17214,7 @@ func LlmGatewayRoutes(s LlmGatewayServer) Routes {
 		"revokeModelGrant": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
 			var in RevokeModelGrantInput
 			in.Model = params["model"]
-			in.Tenant = params["tenant"]
+			in.Organization = params["organization"]
 			if _, err := parseQuery(r); err != nil {
 				h.fail(w, r, op, err)
 				return
@@ -16346,6 +17317,317 @@ func LlmGatewayRoutes(s LlmGatewayServer) Routes {
 				return
 			}
 			out, err := s.DeletePriceVersion(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"getOrganizationLimitTimeZone": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetOrganizationLimitTimeZoneInput
+			in.Organization = params["organization"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetOrganizationLimitTimeZone(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"setOrganizationLimitTimeZone": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in SetOrganizationLimitTimeZoneInput
+			in.Organization = params["organization"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredOrganizationLimitTimeZone, nestedOrganizationLimitTimeZone, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.SetOrganizationLimitTimeZone(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"listOrganizationLimits": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListOrganizationLimitsInput
+			in.Organization = params["organization"]
+			q, err := parseQuery(r, "limit", "cursor", "sort", "applies_to", "metric")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			in.Sort = Sort("created_at")
+			if v, ok := q["sort"]; ok {
+				in.Sort = Sort(v)
+			}
+			if in.Sort != "" && !in.Sort.Valid() {
+				errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at"})
+			}
+			if v, ok := q["applies_to"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "applies_to", Message: "must not be empty"})
+				}
+				in.AppliesTo = v
+			}
+			if in.AppliesTo != "" && runeCount(in.AppliesTo) < 1 {
+				errs = append(errs, FieldError{Field: "applies_to", Message: "length must be at least 1"})
+			}
+			if runeCount(in.AppliesTo) > 36 {
+				errs = append(errs, FieldError{Field: "applies_to", Message: "length must be at most 36"})
+			}
+			if v, ok := q["metric"]; ok {
+				in.Metric = LimitMetric(v)
+			}
+			if in.Metric != "" && !in.Metric.Valid() {
+				errs = append(errs, FieldError{Field: "metric", Message: "must be one of concurrent_requests, requests_per_minute, tokens_per_minute, requests_per_day, requests_per_month, tokens_per_day, tokens_per_month, cost_per_day, cost_per_month"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListOrganizationLimits(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"createOrganizationLimit": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in CreateOrganizationLimitInput
+			in.Organization = params["organization"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			in.IdempotencyKey = r.Header.Get("Idempotency-Key")
+			in.Body.Enforce = true
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredOrganizationLimitCreate, nestedOrganizationLimitCreate, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.CreateOrganizationLimit(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 201, out)
+		},
+		"getOrganizationLimit": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetOrganizationLimitInput
+			in.Organization = params["organization"]
+			in.Rule = params["rule"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetOrganizationLimit(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"updateOrganizationLimit": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in UpdateOrganizationLimitInput
+			in.Organization = params["organization"]
+			in.Rule = params["rule"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredLimitRuleUpdate, nestedLimitRuleUpdate, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.UpdateOrganizationLimit(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"deleteOrganizationLimit": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in DeleteOrganizationLimitInput
+			in.Organization = params["organization"]
+			in.Rule = params["rule"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.DeleteOrganizationLimit(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"listOrganizationModelGrants": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListOrganizationModelGrantsInput
+			in.Organization = params["organization"]
+			q, err := parseQuery(r, "limit", "cursor")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListOrganizationModelGrants(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"grantOrganizationModel": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GrantOrganizationModelInput
+			in.Organization = params["organization"]
+			in.Model = params["model"]
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GrantOrganizationModel(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"revokeOrganizationModel": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in RevokeOrganizationModelInput
+			in.Organization = params["organization"]
+			in.Model = params["model"]
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.RevokeOrganizationModel(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"listOrganizationPlatformLimits": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListOrganizationPlatformLimitsInput
+			in.Organization = params["organization"]
+			q, err := parseQuery(r, "limit", "cursor")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListOrganizationPlatformLimits(r.Context(), in)
 			if err != nil {
 				h.fail(w, r, op, err)
 				return
@@ -16494,6 +17776,115 @@ func LlmGatewayRoutes(s LlmGatewayServer) Routes {
 			}
 			writeJSON(w, 200, out)
 		},
+		"exportOrganizationUsage": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ExportOrganizationUsageInput
+			in.Organization = params["organization"]
+			q, err := parseQuery(r, "from", "to", "period", "format")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			if v, ok := q["from"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "from", Message: "must not be empty"})
+				}
+				in.From = v
+			}
+			if in.From != "" && runeCount(in.From) < 1 {
+				errs = append(errs, FieldError{Field: "from", Message: "length must be at least 1"})
+			}
+			if runeCount(in.From) > 64 {
+				errs = append(errs, FieldError{Field: "from", Message: "length must be at most 64"})
+			}
+			if v, ok := q["to"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "to", Message: "must not be empty"})
+				}
+				in.To = v
+			}
+			if in.To != "" && runeCount(in.To) < 1 {
+				errs = append(errs, FieldError{Field: "to", Message: "length must be at least 1"})
+			}
+			if runeCount(in.To) > 64 {
+				errs = append(errs, FieldError{Field: "to", Message: "length must be at most 64"})
+			}
+			in.Period = UsageTotalPeriod("day")
+			if v, ok := q["period"]; ok {
+				in.Period = UsageTotalPeriod(v)
+			}
+			if in.Period != "" && !in.Period.Valid() {
+				errs = append(errs, FieldError{Field: "period", Message: "must be one of hour, day, month, total"})
+			}
+			in.Format = ExportFormat("ndjson")
+			if v, ok := q["format"]; ok {
+				in.Format = ExportFormat(v)
+			}
+			if in.Format != "" && !in.Format.Valid() {
+				errs = append(errs, FieldError{Field: "format", Message: "must be one of ndjson, csv"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ExportOrganizationUsage(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			h.writeStream(w, r, op, out)
+		},
+		"getOrganizationUsageReport": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetOrganizationUsageReportInput
+			in.Organization = params["organization"]
+			q, err := parseQuery(r, "from", "to", "period")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			if v, ok := q["from"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "from", Message: "must not be empty"})
+				}
+				in.From = v
+			}
+			if in.From != "" && runeCount(in.From) < 1 {
+				errs = append(errs, FieldError{Field: "from", Message: "length must be at least 1"})
+			}
+			if runeCount(in.From) > 64 {
+				errs = append(errs, FieldError{Field: "from", Message: "length must be at most 64"})
+			}
+			if v, ok := q["to"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "to", Message: "must not be empty"})
+				}
+				in.To = v
+			}
+			if in.To != "" && runeCount(in.To) < 1 {
+				errs = append(errs, FieldError{Field: "to", Message: "length must be at least 1"})
+			}
+			if runeCount(in.To) > 64 {
+				errs = append(errs, FieldError{Field: "to", Message: "length must be at most 64"})
+			}
+			in.Period = UsageTotalPeriod("day")
+			if v, ok := q["period"]; ok {
+				in.Period = UsageTotalPeriod(v)
+			}
+			if in.Period != "" && !in.Period.Valid() {
+				errs = append(errs, FieldError{Field: "period", Message: "must be one of hour, day, month, total"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.GetOrganizationUsageReport(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
 		"listPlatformLimits": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
 			var in ListPlatformLimitsInput
 			q, err := parseQuery(r, "limit", "cursor", "sort", "applies_to", "metric")
@@ -16573,7 +17964,7 @@ func LlmGatewayRoutes(s LlmGatewayServer) Routes {
 			}
 			in.IdempotencyKey = r.Header.Get("Idempotency-Key")
 			in.Body.Enforce = true
-			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredPlatformLimitRuleCreate, nestedPlatformLimitRuleCreate, &in.Body); err != nil {
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredPlatformLimitCreate, nestedPlatformLimitCreate, &in.Body); err != nil {
 				h.fail(w, r, op, err)
 				return
 			}
@@ -16632,6 +18023,137 @@ func LlmGatewayRoutes(s LlmGatewayServer) Routes {
 				return
 			}
 			out, err := s.DeletePlatformLimit(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"exportPlatformUsage": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ExportPlatformUsageInput
+			q, err := parseQuery(r, "from", "to", "period", "organization", "format")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			if v, ok := q["from"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "from", Message: "must not be empty"})
+				}
+				in.From = v
+			}
+			if in.From != "" && runeCount(in.From) < 1 {
+				errs = append(errs, FieldError{Field: "from", Message: "length must be at least 1"})
+			}
+			if runeCount(in.From) > 64 {
+				errs = append(errs, FieldError{Field: "from", Message: "length must be at most 64"})
+			}
+			if v, ok := q["to"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "to", Message: "must not be empty"})
+				}
+				in.To = v
+			}
+			if in.To != "" && runeCount(in.To) < 1 {
+				errs = append(errs, FieldError{Field: "to", Message: "length must be at least 1"})
+			}
+			if runeCount(in.To) > 64 {
+				errs = append(errs, FieldError{Field: "to", Message: "length must be at most 64"})
+			}
+			in.Period = UsageTotalPeriod("day")
+			if v, ok := q["period"]; ok {
+				in.Period = UsageTotalPeriod(v)
+			}
+			if in.Period != "" && !in.Period.Valid() {
+				errs = append(errs, FieldError{Field: "period", Message: "must be one of hour, day, month, total"})
+			}
+			if v, ok := q["organization"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "organization", Message: "must not be empty"})
+				}
+				in.Organization = v
+			}
+			if in.Organization != "" && runeCount(in.Organization) < 1 {
+				errs = append(errs, FieldError{Field: "organization", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Organization) > 64 {
+				errs = append(errs, FieldError{Field: "organization", Message: "length must be at most 64"})
+			}
+			in.Format = ExportFormat("ndjson")
+			if v, ok := q["format"]; ok {
+				in.Format = ExportFormat(v)
+			}
+			if in.Format != "" && !in.Format.Valid() {
+				errs = append(errs, FieldError{Field: "format", Message: "must be one of ndjson, csv"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ExportPlatformUsage(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			h.writeStream(w, r, op, out)
+		},
+		"getPlatformUsageReport": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetPlatformUsageReportInput
+			q, err := parseQuery(r, "from", "to", "period", "organization")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			if v, ok := q["from"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "from", Message: "must not be empty"})
+				}
+				in.From = v
+			}
+			if in.From != "" && runeCount(in.From) < 1 {
+				errs = append(errs, FieldError{Field: "from", Message: "length must be at least 1"})
+			}
+			if runeCount(in.From) > 64 {
+				errs = append(errs, FieldError{Field: "from", Message: "length must be at most 64"})
+			}
+			if v, ok := q["to"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "to", Message: "must not be empty"})
+				}
+				in.To = v
+			}
+			if in.To != "" && runeCount(in.To) < 1 {
+				errs = append(errs, FieldError{Field: "to", Message: "length must be at least 1"})
+			}
+			if runeCount(in.To) > 64 {
+				errs = append(errs, FieldError{Field: "to", Message: "length must be at most 64"})
+			}
+			in.Period = UsageTotalPeriod("day")
+			if v, ok := q["period"]; ok {
+				in.Period = UsageTotalPeriod(v)
+			}
+			if in.Period != "" && !in.Period.Valid() {
+				errs = append(errs, FieldError{Field: "period", Message: "must be one of hour, day, month, total"})
+			}
+			if v, ok := q["organization"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "organization", Message: "must not be empty"})
+				}
+				in.Organization = v
+			}
+			if in.Organization != "" && runeCount(in.Organization) < 1 {
+				errs = append(errs, FieldError{Field: "organization", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Organization) > 64 {
+				errs = append(errs, FieldError{Field: "organization", Message: "length must be at most 64"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.GetPlatformUsageReport(r.Context(), in)
 			if err != nil {
 				h.fail(w, r, op, err)
 				return
@@ -17839,8 +19361,8 @@ func LlmGatewayRoutes(s LlmGatewayServer) Routes {
 			}
 			writeJSON(w, 200, out)
 		},
-		"listTenantPlatformLimits": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
-			var in ListTenantPlatformLimitsInput
+		"listTenantOrganizationLimits": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListTenantOrganizationLimitsInput
 			in.Tenant = params["tenant"]
 			q, err := parseQuery(r, "limit", "cursor")
 			if err != nil {
@@ -17879,7 +19401,7 @@ func LlmGatewayRoutes(s LlmGatewayServer) Routes {
 				h.fail(w, r, op, invalid(errs))
 				return
 			}
-			out, err := s.ListTenantPlatformLimits(r.Context(), in)
+			out, err := s.ListTenantOrganizationLimits(r.Context(), in)
 			if err != nil {
 				h.fail(w, r, op, err)
 				return
@@ -18255,7 +19777,7 @@ func LlmGatewayRoutes(s LlmGatewayServer) Routes {
 				}
 				in.GroupBy = v
 			}
-			if in.GroupBy != "" && !re35.MatchString(in.GroupBy) {
+			if in.GroupBy != "" && !re36.MatchString(in.GroupBy) {
 				errs = append(errs, FieldError{Field: "group_by", Message: "must match ^(provider|model|caller|key)(,(provider|model|caller|key)){0,3}$"})
 			}
 			if v, ok := q["provider"]; ok {
@@ -18508,8 +20030,8 @@ func (c *Client) ClearPriceOverride(ctx context.Context, in ClearPriceOverrideIn
 	return &out, nil
 }
 
-// ListModelGrants calls GET /v1/models/{model}/grants. List the tenants a model is granted to
-func (c *Client) ListModelGrants(ctx context.Context, in ListModelGrantsInput) (*ModelGrantList, error) {
+// ListModelGrants calls GET /v1/models/{model}/grants. List the organizations a model is granted to
+func (c *Client) ListModelGrants(ctx context.Context, in ListModelGrantsInput) (*ModelOrganizationGrantList, error) {
 	q := url.Values{}
 	if in.Limit != 0 {
 		q.Set("limit", strconv.Itoa(in.Limit))
@@ -18517,28 +20039,28 @@ func (c *Client) ListModelGrants(ctx context.Context, in ListModelGrantsInput) (
 	if in.Cursor != "" {
 		q.Set("cursor", string(in.Cursor))
 	}
-	var out ModelGrantList
+	var out ModelOrganizationGrantList
 	if err := c.do(ctx, "GET", "/v1/models/"+url.PathEscape(in.Model)+"/grants", q, nil, 200, &out, nil); err != nil {
 		return nil, err
 	}
 	return &out, nil
 }
 
-// GrantModel calls PUT /v1/models/{model}/grants/{tenant}. Grant a model to a tenant
-func (c *Client) GrantModel(ctx context.Context, in GrantModelInput) (*ModelGrant, error) {
+// GrantModel calls PUT /v1/models/{model}/grants/{organization}. Grant a model to an organization
+func (c *Client) GrantModel(ctx context.Context, in GrantModelInput) (*ModelOrganizationGrant, error) {
 	q := url.Values{}
-	var out ModelGrant
-	if err := c.do(ctx, "PUT", "/v1/models/"+url.PathEscape(in.Model)+"/grants/"+url.PathEscape(in.Tenant)+"", q, nil, 200, &out, nil); err != nil {
+	var out ModelOrganizationGrant
+	if err := c.do(ctx, "PUT", "/v1/models/"+url.PathEscape(in.Model)+"/grants/"+url.PathEscape(in.Organization)+"", q, nil, 200, &out, nil); err != nil {
 		return nil, err
 	}
 	return &out, nil
 }
 
-// RevokeModelGrant calls DELETE /v1/models/{model}/grants/{tenant}. Revoke the grant of a model to a tenant
-func (c *Client) RevokeModelGrant(ctx context.Context, in RevokeModelGrantInput) (*ModelGrant, error) {
+// RevokeModelGrant calls DELETE /v1/models/{model}/grants/{organization}. Revoke the grant of a model to an organization
+func (c *Client) RevokeModelGrant(ctx context.Context, in RevokeModelGrantInput) (*ModelOrganizationGrant, error) {
 	q := url.Values{}
-	var out ModelGrant
-	if err := c.do(ctx, "DELETE", "/v1/models/"+url.PathEscape(in.Model)+"/grants/"+url.PathEscape(in.Tenant)+"", q, nil, 200, &out, nil); err != nil {
+	var out ModelOrganizationGrant
+	if err := c.do(ctx, "DELETE", "/v1/models/"+url.PathEscape(in.Model)+"/grants/"+url.PathEscape(in.Organization)+"", q, nil, 200, &out, nil); err != nil {
 		return nil, err
 	}
 	return &out, nil
@@ -18745,6 +20267,62 @@ func (c *Client) RequestOrganizationDeletion(ctx context.Context, in RequestOrga
 	return &out, nil
 }
 
+// GetOrganizationEventWebhook calls GET /v1/organizations/{organization}/event-webhook. Read the event webhook of the organization and the state of its delivery
+func (c *Client) GetOrganizationEventWebhook(ctx context.Context, in GetOrganizationEventWebhookInput) (*OrganizationEventWebhook, error) {
+	q := url.Values{}
+	var out OrganizationEventWebhook
+	if err := c.do(ctx, "GET", "/v1/organizations/"+url.PathEscape(in.Organization)+"/event-webhook", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// PutOrganizationEventWebhook calls PUT /v1/organizations/{organization}/event-webhook. Set the address of the event webhook of the organization
+func (c *Client) PutOrganizationEventWebhook(ctx context.Context, in PutOrganizationEventWebhookInput) (*OrganizationEventWebhookCreated, error) {
+	q := url.Values{}
+	var out OrganizationEventWebhookCreated
+	if err := c.do(ctx, "PUT", "/v1/organizations/"+url.PathEscape(in.Organization)+"/event-webhook", q, &in.Body, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DeleteOrganizationEventWebhook calls DELETE /v1/organizations/{organization}/event-webhook. Delete the event webhook of the organization
+func (c *Client) DeleteOrganizationEventWebhook(ctx context.Context, in DeleteOrganizationEventWebhookInput) (*OrganizationEventWebhook, error) {
+	q := url.Values{}
+	var out OrganizationEventWebhook
+	if err := c.do(ctx, "DELETE", "/v1/organizations/"+url.PathEscape(in.Organization)+"/event-webhook", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// RotateOrganizationEventWebhookSecret calls POST /v1/organizations/{organization}/event-webhook/rotate-secret. Replace the signing secret of the event webhook; the new one is returned once
+func (c *Client) RotateOrganizationEventWebhookSecret(ctx context.Context, in RotateOrganizationEventWebhookSecretInput) (*OrganizationEventWebhookCreated, error) {
+	q := url.Values{}
+	var hdr map[string]string
+	if in.IdempotencyKey != "" {
+		hdr = map[string]string{"Idempotency-Key": in.IdempotencyKey}
+	}
+	var out OrganizationEventWebhookCreated
+	if err := c.do(ctx, "POST", "/v1/organizations/"+url.PathEscape(in.Organization)+"/event-webhook/rotate-secret", q, &in.Body, 200, &out, hdr); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ExportOrganizationEvents calls GET /v1/organizations/{organization}/events/export. Export the events of the organization, oldest first, as NDJSON
+func (c *Client) ExportOrganizationEvents(ctx context.Context, in ExportOrganizationEventsInput) (*StreamBody, error) {
+	q := url.Values{}
+	if in.After != 0 {
+		q.Set("after", strconv.Itoa(in.After))
+	}
+	if in.Limit != 0 {
+		q.Set("limit", strconv.Itoa(in.Limit))
+	}
+	return c.doStream(ctx, "/v1/organizations/"+url.PathEscape(in.Organization)+"/events/export", q, "application/x-ndjson")
+}
+
 // ListOrganizationKeyVersions calls GET /v1/organizations/{organization}/key-versions. List the versions of the key-encryption key of an organization
 func (c *Client) ListOrganizationKeyVersions(ctx context.Context, in ListOrganizationKeyVersionsInput) (*OrganizationKeyVersionList, error) {
 	q := url.Values{}
@@ -18806,6 +20384,147 @@ func (c *Client) RevokeOrganizationKey(ctx context.Context, in RevokeOrganizatio
 	q := url.Values{}
 	var out OrganizationAPIKey
 	if err := c.do(ctx, "POST", "/v1/organizations/"+url.PathEscape(in.Organization)+"/keys/"+url.PathEscape(in.Key)+"/revoke", q, &in.Body, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetOrganizationLimitTimeZone calls GET /v1/organizations/{organization}/limit-time-zone. Read the time zone in which the days and months of the organization's ceilings start
+func (c *Client) GetOrganizationLimitTimeZone(ctx context.Context, in GetOrganizationLimitTimeZoneInput) (*OrganizationLimitTimeZone, error) {
+	q := url.Values{}
+	var out OrganizationLimitTimeZone
+	if err := c.do(ctx, "GET", "/v1/organizations/"+url.PathEscape(in.Organization)+"/limit-time-zone", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// SetOrganizationLimitTimeZone calls PUT /v1/organizations/{organization}/limit-time-zone. Set the time zone in which the days and months of the organization's ceilings start
+func (c *Client) SetOrganizationLimitTimeZone(ctx context.Context, in SetOrganizationLimitTimeZoneInput) (*OrganizationLimitTimeZone, error) {
+	q := url.Values{}
+	var out OrganizationLimitTimeZone
+	if err := c.do(ctx, "PUT", "/v1/organizations/"+url.PathEscape(in.Organization)+"/limit-time-zone", q, &in.Body, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ListOrganizationLimits calls GET /v1/organizations/{organization}/limits. List the ceilings the organization sets for its tenants
+func (c *Client) ListOrganizationLimits(ctx context.Context, in ListOrganizationLimitsInput) (*OrganizationLimitList, error) {
+	q := url.Values{}
+	if in.Limit != 0 {
+		q.Set("limit", strconv.Itoa(in.Limit))
+	}
+	if in.Cursor != "" {
+		q.Set("cursor", string(in.Cursor))
+	}
+	if in.Sort != "" {
+		q.Set("sort", string(in.Sort))
+	}
+	if in.AppliesTo != "" {
+		q.Set("applies_to", string(in.AppliesTo))
+	}
+	if in.Metric != "" {
+		q.Set("metric", string(in.Metric))
+	}
+	var out OrganizationLimitList
+	if err := c.do(ctx, "GET", "/v1/organizations/"+url.PathEscape(in.Organization)+"/limits", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// CreateOrganizationLimit calls POST /v1/organizations/{organization}/limits. Create a ceiling for every tenant of the organization or for one
+func (c *Client) CreateOrganizationLimit(ctx context.Context, in CreateOrganizationLimitInput) (*OrganizationLimit, error) {
+	q := url.Values{}
+	var hdr map[string]string
+	if in.IdempotencyKey != "" {
+		hdr = map[string]string{"Idempotency-Key": in.IdempotencyKey}
+	}
+	var out OrganizationLimit
+	if err := c.do(ctx, "POST", "/v1/organizations/"+url.PathEscape(in.Organization)+"/limits", q, &in.Body, 201, &out, hdr); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetOrganizationLimit calls GET /v1/organizations/{organization}/limits/{rule}. Read a ceiling of the organization
+func (c *Client) GetOrganizationLimit(ctx context.Context, in GetOrganizationLimitInput) (*OrganizationLimit, error) {
+	q := url.Values{}
+	var out OrganizationLimit
+	if err := c.do(ctx, "GET", "/v1/organizations/"+url.PathEscape(in.Organization)+"/limits/"+url.PathEscape(in.Rule)+"", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// UpdateOrganizationLimit calls PATCH /v1/organizations/{organization}/limits/{rule}. Change the value, the enforcement or the thresholds of a ceiling of the organization
+func (c *Client) UpdateOrganizationLimit(ctx context.Context, in UpdateOrganizationLimitInput) (*OrganizationLimit, error) {
+	q := url.Values{}
+	var out OrganizationLimit
+	if err := c.do(ctx, "PATCH", "/v1/organizations/"+url.PathEscape(in.Organization)+"/limits/"+url.PathEscape(in.Rule)+"", q, &in.Body, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DeleteOrganizationLimit calls DELETE /v1/organizations/{organization}/limits/{rule}. Delete a ceiling of the organization
+func (c *Client) DeleteOrganizationLimit(ctx context.Context, in DeleteOrganizationLimitInput) (*OrganizationLimit, error) {
+	q := url.Values{}
+	var out OrganizationLimit
+	if err := c.do(ctx, "DELETE", "/v1/organizations/"+url.PathEscape(in.Organization)+"/limits/"+url.PathEscape(in.Rule)+"", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ListOrganizationModelGrants calls GET /v1/organizations/{organization}/model-grants. List the models the organization holds and the tenants that were granted them
+func (c *Client) ListOrganizationModelGrants(ctx context.Context, in ListOrganizationModelGrantsInput) (*OrganizationModelGrantList, error) {
+	q := url.Values{}
+	if in.Limit != 0 {
+		q.Set("limit", strconv.Itoa(in.Limit))
+	}
+	if in.Cursor != "" {
+		q.Set("cursor", string(in.Cursor))
+	}
+	var out OrganizationModelGrantList
+	if err := c.do(ctx, "GET", "/v1/organizations/"+url.PathEscape(in.Organization)+"/model-grants", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GrantOrganizationModel calls PUT /v1/organizations/{organization}/model-grants/{model}/tenants/{tenant}. Grant a model of the organization to one of its tenants
+func (c *Client) GrantOrganizationModel(ctx context.Context, in GrantOrganizationModelInput) (*ModelGrant, error) {
+	q := url.Values{}
+	var out ModelGrant
+	if err := c.do(ctx, "PUT", "/v1/organizations/"+url.PathEscape(in.Organization)+"/model-grants/"+url.PathEscape(in.Model)+"/tenants/"+url.PathEscape(in.Tenant)+"", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// RevokeOrganizationModel calls DELETE /v1/organizations/{organization}/model-grants/{model}/tenants/{tenant}. Revoke the grant of a model to a tenant of the organization
+func (c *Client) RevokeOrganizationModel(ctx context.Context, in RevokeOrganizationModelInput) (*ModelGrant, error) {
+	q := url.Values{}
+	var out ModelGrant
+	if err := c.do(ctx, "DELETE", "/v1/organizations/"+url.PathEscape(in.Organization)+"/model-grants/"+url.PathEscape(in.Model)+"/tenants/"+url.PathEscape(in.Tenant)+"", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ListOrganizationPlatformLimits calls GET /v1/organizations/{organization}/platform-limits. List the ceilings the platform sets for the organization
+func (c *Client) ListOrganizationPlatformLimits(ctx context.Context, in ListOrganizationPlatformLimitsInput) (*PlatformLimitList, error) {
+	q := url.Values{}
+	if in.Limit != 0 {
+		q.Set("limit", strconv.Itoa(in.Limit))
+	}
+	if in.Cursor != "" {
+		q.Set("cursor", string(in.Cursor))
+	}
+	var out PlatformLimitList
+	if err := c.do(ctx, "GET", "/v1/organizations/"+url.PathEscape(in.Organization)+"/platform-limits", q, nil, 200, &out, nil); err != nil {
 		return nil, err
 	}
 	return &out, nil
@@ -19252,6 +20971,47 @@ func (c *Client) DeleteOrganizationIssuer(ctx context.Context, in DeleteOrganiza
 	return &out, nil
 }
 
+// ExportOrganizationUsage calls GET /v1/organizations/{organization}/usage-export. Export the usage totals of the organization per tenant as NDJSON or CSV
+func (c *Client) ExportOrganizationUsage(ctx context.Context, in ExportOrganizationUsageInput) (*StreamBody, error) {
+	q := url.Values{}
+	if in.From != "" {
+		q.Set("from", string(in.From))
+	}
+	if in.To != "" {
+		q.Set("to", string(in.To))
+	}
+	if in.Period != "" {
+		q.Set("period", string(in.Period))
+	}
+	if in.Format != "" {
+		q.Set("format", string(in.Format))
+	}
+	accept := "application/x-ndjson"
+	if in.Format == ExportFormatCsv {
+		accept = "text/csv"
+	}
+	return c.doStream(ctx, "/v1/organizations/"+url.PathEscape(in.Organization)+"/usage-export", q, accept)
+}
+
+// GetOrganizationUsageReport calls GET /v1/organizations/{organization}/usage-report. Report the usage totals of the organization per tenant
+func (c *Client) GetOrganizationUsageReport(ctx context.Context, in GetOrganizationUsageReportInput) (*OrganizationUsageReport, error) {
+	q := url.Values{}
+	if in.From != "" {
+		q.Set("from", string(in.From))
+	}
+	if in.To != "" {
+		q.Set("to", string(in.To))
+	}
+	if in.Period != "" {
+		q.Set("period", string(in.Period))
+	}
+	var out OrganizationUsageReport
+	if err := c.do(ctx, "GET", "/v1/organizations/"+url.PathEscape(in.Organization)+"/usage-report", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // ListOrganizationUsers calls GET /v1/organizations/{organization}/users. List the users of the organization
 func (c *Client) ListOrganizationUsers(ctx context.Context, in ListOrganizationUsersInput) (*OrganizationUserList, error) {
 	q := url.Values{}
@@ -19645,8 +21405,8 @@ func (c *Client) RevokePlatformKey(ctx context.Context, in RevokePlatformKeyInpu
 	return &out, nil
 }
 
-// ListPlatformLimits calls GET /v1/platform-limits. List the ceilings the platform sets for tenants
-func (c *Client) ListPlatformLimits(ctx context.Context, in ListPlatformLimitsInput) (*PlatformLimitRuleList, error) {
+// ListPlatformLimits calls GET /v1/platform-limits. List the ceilings the platform sets for organizations
+func (c *Client) ListPlatformLimits(ctx context.Context, in ListPlatformLimitsInput) (*PlatformLimitList, error) {
 	q := url.Values{}
 	if in.Limit != 0 {
 		q.Set("limit", strconv.Itoa(in.Limit))
@@ -19663,31 +21423,31 @@ func (c *Client) ListPlatformLimits(ctx context.Context, in ListPlatformLimitsIn
 	if in.Metric != "" {
 		q.Set("metric", string(in.Metric))
 	}
-	var out PlatformLimitRuleList
+	var out PlatformLimitList
 	if err := c.do(ctx, "GET", "/v1/platform-limits", q, nil, 200, &out, nil); err != nil {
 		return nil, err
 	}
 	return &out, nil
 }
 
-// CreatePlatformLimit calls POST /v1/platform-limits. Create a ceiling for every tenant or for one
-func (c *Client) CreatePlatformLimit(ctx context.Context, in CreatePlatformLimitInput) (*PlatformLimitRule, error) {
+// CreatePlatformLimit calls POST /v1/platform-limits. Create a ceiling for every organization or for one
+func (c *Client) CreatePlatformLimit(ctx context.Context, in CreatePlatformLimitInput) (*PlatformLimit, error) {
 	q := url.Values{}
 	var hdr map[string]string
 	if in.IdempotencyKey != "" {
 		hdr = map[string]string{"Idempotency-Key": in.IdempotencyKey}
 	}
-	var out PlatformLimitRule
+	var out PlatformLimit
 	if err := c.do(ctx, "POST", "/v1/platform-limits", q, &in.Body, 201, &out, hdr); err != nil {
 		return nil, err
 	}
 	return &out, nil
 }
 
-// GetPlatformLimit calls GET /v1/platform-limits/{rule}. Read a platform ceiling
-func (c *Client) GetPlatformLimit(ctx context.Context, in GetPlatformLimitInput) (*PlatformLimitRule, error) {
+// GetPlatformLimit calls GET /v1/platform-limits/{rule}. Read a ceiling of the platform
+func (c *Client) GetPlatformLimit(ctx context.Context, in GetPlatformLimitInput) (*PlatformLimit, error) {
 	q := url.Values{}
-	var out PlatformLimitRule
+	var out PlatformLimit
 	if err := c.do(ctx, "GET", "/v1/platform-limits/"+url.PathEscape(in.Rule)+"", q, nil, 200, &out, nil); err != nil {
 		return nil, err
 	}
@@ -19695,9 +21455,9 @@ func (c *Client) GetPlatformLimit(ctx context.Context, in GetPlatformLimitInput)
 }
 
 // UpdatePlatformLimit calls PATCH /v1/platform-limits/{rule}. Change the value, the enforcement or the thresholds of a platform ceiling
-func (c *Client) UpdatePlatformLimit(ctx context.Context, in UpdatePlatformLimitInput) (*PlatformLimitRule, error) {
+func (c *Client) UpdatePlatformLimit(ctx context.Context, in UpdatePlatformLimitInput) (*PlatformLimit, error) {
 	q := url.Values{}
-	var out PlatformLimitRule
+	var out PlatformLimit
 	if err := c.do(ctx, "PATCH", "/v1/platform-limits/"+url.PathEscape(in.Rule)+"", q, &in.Body, 200, &out, nil); err != nil {
 		return nil, err
 	}
@@ -19705,9 +21465,9 @@ func (c *Client) UpdatePlatformLimit(ctx context.Context, in UpdatePlatformLimit
 }
 
 // DeletePlatformLimit calls DELETE /v1/platform-limits/{rule}. Delete a platform ceiling
-func (c *Client) DeletePlatformLimit(ctx context.Context, in DeletePlatformLimitInput) (*PlatformLimitRule, error) {
+func (c *Client) DeletePlatformLimit(ctx context.Context, in DeletePlatformLimitInput) (*PlatformLimit, error) {
 	q := url.Values{}
-	var out PlatformLimitRule
+	var out PlatformLimit
 	if err := c.do(ctx, "DELETE", "/v1/platform-limits/"+url.PathEscape(in.Rule)+"", q, nil, 200, &out, nil); err != nil {
 		return nil, err
 	}
@@ -19850,6 +21610,53 @@ func (c *Client) DeletePlatformSubjectMapping(ctx context.Context, in DeletePlat
 	q := url.Values{}
 	var out NoContent
 	if err := c.do(ctx, "DELETE", "/v1/platform-subject-mappings/"+url.PathEscape(in.Mapping)+"", q, nil, 204, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ExportPlatformUsage calls GET /v1/platform-usage-export. Export the usage totals of the installation per organization as NDJSON or CSV
+func (c *Client) ExportPlatformUsage(ctx context.Context, in ExportPlatformUsageInput) (*StreamBody, error) {
+	q := url.Values{}
+	if in.From != "" {
+		q.Set("from", string(in.From))
+	}
+	if in.To != "" {
+		q.Set("to", string(in.To))
+	}
+	if in.Period != "" {
+		q.Set("period", string(in.Period))
+	}
+	if in.Organization != "" {
+		q.Set("organization", string(in.Organization))
+	}
+	if in.Format != "" {
+		q.Set("format", string(in.Format))
+	}
+	accept := "application/x-ndjson"
+	if in.Format == ExportFormatCsv {
+		accept = "text/csv"
+	}
+	return c.doStream(ctx, "/v1/platform-usage-export", q, accept)
+}
+
+// GetPlatformUsageReport calls GET /v1/platform-usage-report. Report the usage totals of the installation per organization
+func (c *Client) GetPlatformUsageReport(ctx context.Context, in GetPlatformUsageReportInput) (*PlatformUsageReport, error) {
+	q := url.Values{}
+	if in.From != "" {
+		q.Set("from", string(in.From))
+	}
+	if in.To != "" {
+		q.Set("to", string(in.To))
+	}
+	if in.Period != "" {
+		q.Set("period", string(in.Period))
+	}
+	if in.Organization != "" {
+		q.Set("organization", string(in.Organization))
+	}
+	var out PlatformUsageReport
+	if err := c.do(ctx, "GET", "/v1/platform-usage-report", q, nil, 200, &out, nil); err != nil {
 		return nil, err
 	}
 	return &out, nil
@@ -20905,6 +22712,22 @@ func (c *Client) ListTenantModels(ctx context.Context, in ListTenantModelsInput)
 	return &out, nil
 }
 
+// ListTenantOrganizationLimits calls GET /v1/tenants/{tenant}/organization-limits. List the ceilings of the organization that apply to a tenant
+func (c *Client) ListTenantOrganizationLimits(ctx context.Context, in ListTenantOrganizationLimitsInput) (*AppliedCeilingList, error) {
+	q := url.Values{}
+	if in.Limit != 0 {
+		q.Set("limit", strconv.Itoa(in.Limit))
+	}
+	if in.Cursor != "" {
+		q.Set("cursor", string(in.Cursor))
+	}
+	var out AppliedCeilingList
+	if err := c.do(ctx, "GET", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/organization-limits", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // ListTenantPlatformIssuers calls GET /v1/tenants/{tenant}/platform-issuers. List the platform-level token issuers that list the tenant
 func (c *Client) ListTenantPlatformIssuers(ctx context.Context, in ListTenantPlatformIssuersInput) (*TenantPlatformIssuerList, error) {
 	q := url.Values{}
@@ -20919,22 +22742,6 @@ func (c *Client) ListTenantPlatformIssuers(ctx context.Context, in ListTenantPla
 	}
 	var out TenantPlatformIssuerList
 	if err := c.do(ctx, "GET", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/platform-issuers", q, nil, 200, &out, nil); err != nil {
-		return nil, err
-	}
-	return &out, nil
-}
-
-// ListTenantPlatformLimits calls GET /v1/tenants/{tenant}/platform-limits. List the ceilings the platform sets for a tenant
-func (c *Client) ListTenantPlatformLimits(ctx context.Context, in ListTenantPlatformLimitsInput) (*TenantPlatformLimitRuleList, error) {
-	q := url.Values{}
-	if in.Limit != 0 {
-		q.Set("limit", strconv.Itoa(in.Limit))
-	}
-	if in.Cursor != "" {
-		q.Set("cursor", string(in.Cursor))
-	}
-	var out TenantPlatformLimitRuleList
-	if err := c.do(ctx, "GET", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/platform-limits", q, nil, 200, &out, nil); err != nil {
 		return nil, err
 	}
 	return &out, nil

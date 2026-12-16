@@ -122,9 +122,7 @@ func newAPIWorld(t *testing.T) *apiWorld {
 		t.Fatal(err)
 	}
 	w.onlyB = *only
-	if _, err := platform.GrantModel(ctx(t), adminapi.GrantModelInput{Model: only.ID, Tenant: w.b.tenant.ID}); err != nil {
-		t.Fatal(err)
-	}
+	w.api.DB.GrantModelToTenant(t, only.ID, w.b.tenant.ID)
 	pv, err := platform.CreatePriceOverride(ctx(t), adminapi.CreatePriceOverrideInput{Model: w.cat.All.ID, Body: adminapi.PriceOverride{
 		Currency: "USD", Rates: []adminapi.PriceRate{{Category: adminapi.PriceCategoryInput, Rate: "1"}}}})
 	if err != nil {
@@ -304,6 +302,29 @@ var platformAndSelf = map[string]string{
 	"listOrganizationAuditEvents":       "organization",
 	"getOrganizationAuditHead":          "organization",
 	"exportOrganizationAudit":           "organization",
+
+	// Sprint 13.3: governance. The platform reads the totals per organization and sets the time zone of an organization's ceilings;
+	// an organization makes the rest.
+	"getPlatformUsageReport":               "platform",
+	"exportPlatformUsage":                  "platform",
+	"getOrganizationLimitTimeZone":         "platform",
+	"setOrganizationLimitTimeZone":         "platform",
+	"listOrganizationModelGrants":          "organization",
+	"grantOrganizationModel":               "organization",
+	"revokeOrganizationModel":              "organization",
+	"listOrganizationPlatformLimits":       "organization",
+	"listOrganizationLimits":               "organization",
+	"createOrganizationLimit":              "organization",
+	"getOrganizationLimit":                 "organization",
+	"updateOrganizationLimit":              "organization",
+	"deleteOrganizationLimit":              "organization",
+	"getOrganizationUsageReport":           "organization",
+	"exportOrganizationUsage":              "organization",
+	"getOrganizationEventWebhook":          "organization",
+	"putOrganizationEventWebhook":          "organization",
+	"deleteOrganizationEventWebhook":       "organization",
+	"rotateOrganizationEventWebhookSecret": "organization",
+	"exportOrganizationEvents":             "organization",
 
 	// Sprint 13.2: identity. The platform makes the operations on its own accounts and mappings, on the conversion of an
 	// issuer and on the administrators of an organization; an organization makes those on its accounts, issuers, mappings,

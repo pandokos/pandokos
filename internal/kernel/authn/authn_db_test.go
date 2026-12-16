@@ -540,9 +540,7 @@ func TestPrincipalCarriesTheModels(t *testing.T) {
 	c := newKey(t, api, "listed", authz.RoleInference)
 	cl := api.Client(c.admin)
 	cat := api.Catalog(t)
-	if _, err := api.Client(api.PlatformKey()).GrantModel(ctx(t), adminapi.GrantModelInput{Model: cat.Selected.ID, Tenant: c.tenant.ID}); err != nil {
-		t.Fatal(err)
-	}
+	api.DB.GrantModelToTenant(t, cat.Selected.ID, c.tenant.ID)
 
 	listed, err := cl.CreateVirtualKey(ctx(t), adminapi.CreateVirtualKeyInput{Tenant: c.tenant.ID, Body: adminapi.VirtualKeyCreate{ServiceAccountID: c.sa.ID, Models: []string{cat.Selected.Ref, "openai/gpt-4o"}}})
 	if err != nil {

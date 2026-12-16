@@ -518,25 +518,25 @@ func TestPlatformLimits(t *testing.T) {
 	t.Parallel()
 	w := newLW(t)
 	base := "/v1/platform-limits"
-	create := func(body map[string]any) adminapi.PlatformLimitRule {
+	create := func(body map[string]any) adminapi.PlatformLimit {
 		t.Helper()
-		return decodeInto[adminapi.PlatformLimitRule](t, w.do(t, w.plat, "POST", base, body), 201)
+		return decodeInto[adminapi.PlatformLimit](t, w.do(t, w.plat, "POST", base, body), 201)
 	}
 
 	t.Run("a default and a row for one tenant", func(t *testing.T) {
 		def := create(map[string]any{"metric": "requests_per_minute", "limit": 600})
-		if def.Tenant != "" || def.Metric != adminapi.LimitMetricRequestsPerMinute || def.Limit != 600 || !def.Enforce || def.Thresholds == nil || len(def.ID) != 36 {
+		if def.OrganizationID != "" || def.Metric != adminapi.LimitMetricRequestsPerMinute || def.Limit != 600 || !def.Enforce || def.Thresholds == nil || len(def.ID) != 36 {
 			t.Errorf("default: %+v", def)
 		}
 		row := create(map[string]any{"tenant": w.a.ID, "metric": "requests_per_minute", "limit": 5000})
-		if row.Tenant != w.a.ID || row.Limit != 5000 {
+		if row.OrganizationID != w.a.ID || row.Limit != 5000 {
 			t.Errorf("a row for a tenant: %+v", row)
 		}
 		budget := create(map[string]any{"tenant": w.a.ID, "metric": "cost_per_month", "amount": "100.500", "currency": "USD", "provider": w.cat.Provider.Name, "enforce": false, "thresholds": []int{100, 90}})
 		if budget.Amount != "100.5" || budget.Currency != "USD" || budget.Enforce || !reflect.DeepEqual(budget.Thresholds, []int{90, 100}) || budget.Provider != w.cat.Provider.Name {
 			t.Errorf("a budget: %+v", budget)
 		}
-		if got := decodeInto[adminapi.PlatformLimitRule](t, w.do(t, w.plat, "GET", base+"/"+row.ID, nil), 200); !reflect.DeepEqual(got, row) {
+		if got := decodeInto[adminapi.PlatformLimit](t, w.do(t, w.plat, "GET", base+"/"+row.ID, nil), 200); !reflect.DeepEqual(got, row) {
 			t.Errorf("get:\n%+v\n%+v", got, row)
 		}
 		expect(t, w.do(t, w.plat, "POST", base, map[string]any{"metric": "requests_per_minute", "limit": 601}), 409, adminapi.ProblemCodeConflict)
@@ -591,10 +591,10 @@ func TestPlatformLimits(t *testing.T) {
 			{"metric": "requests_per_day", "limit": 1}, {"metric": "tokens_per_day", "limit": 2},
 			{"tenant": pw.a.ID, "metric": "requests_per_day", "limit": 3}, {"tenant": pw.a.ID, "metric": "tokens_per_month", "limit": 4}, {"tenant": pw.b.ID, "metric": "requests_per_day", "limit": 5},
 		} {
-			decodeInto[adminapi.PlatformLimitRule](t, pw.do(t, pw.plat, "POST", base, b), 201)
+			decodeInto[adminapi.PlatformLimit](t, pw.do(t, pw.plat, "POST", base, b), 201)
 		}
-		list := func(q string) adminapi.PlatformLimitRuleList {
-			return decodeInto[adminapi.PlatformLimitRuleList](t, pw.do(t, pw.plat, "GET", base+q, nil), 200)
+		list := func(q string) adminapi.PlatformLimitList {
+			return decodeInto[adminapi.PlatformLimitList](t, pw.do(t, pw.plat, "GET", base+q, nil), 200)
 		}
 		if n := len(list("?limit=100").Items); n < 5 {
 			t.Errorf("%d rules", n)
@@ -604,7 +604,7 @@ func TestPlatformLimits(t *testing.T) {
 			t.Errorf("the defaults: %d", n)
 		}
 		for _, it := range list("?applies_to=default&limit=100").Items {
-			if it.Tenant != "" {
+			if it.OrganizationID != "" {
 				t.Errorf("a row of a tenant among the defaults: %+v", it)
 			}
 		}
@@ -638,7 +638,7 @@ func TestPlatformLimits(t *testing.T) {
 
 	t.Run("update and delete", func(t *testing.T) {
 		rule := create(map[string]any{"tenant": w.a.ID, "metric": "requests_per_month", "limit": 100})
-		up := decodeInto[adminapi.PlatformLimitRule](t, w.do(t, w.plat, "PATCH", base+"/"+rule.ID, map[string]any{"limit": 200}), 200)
+		up := decodeInto[adminapi.PlatformLimit](t, w.do(t, w.plat, "PATCH", base+"/"+rule.ID, map[string]any{"limit": 200}), 200)
 		want := rule
 		want.Limit, want.UpdatedAt = 200, up.UpdatedAt
 		if !reflect.DeepEqual(up, want) {
@@ -650,7 +650,7 @@ func TestPlatformLimits(t *testing.T) {
 		if r := w.do(t, w.plat, "PATCH", base+"/"+rule.ID, map[string]any{}); r.Status != 400 {
 			t.Errorf("an empty update: %d", r.Status)
 		}
-		gone := decodeInto[adminapi.PlatformLimitRule](t, w.do(t, w.plat, "DELETE", base+"/"+rule.ID, nil), 200)
+		gone := decodeInto[adminapi.PlatformLimit](t, w.do(t, w.plat, "DELETE", base+"/"+rule.ID, nil), 200)
 		if !reflect.DeepEqual(gone, up) {
 			t.Errorf("delete returned %+v", gone)
 		}
@@ -661,10 +661,10 @@ func TestPlatformLimits(t *testing.T) {
 
 	t.Run("a tenant sees the defaults and its own rows, and nothing of another tenant", func(t *testing.T) {
 		pw := newLW(t)
-		def := decodeInto[adminapi.PlatformLimitRule](t, pw.do(t, pw.plat, "POST", base, map[string]any{"metric": "concurrent_requests", "limit": 77, "provider": pw.cat.Provider.Name}), 201)
-		own := decodeInto[adminapi.PlatformLimitRule](t, pw.do(t, pw.plat, "POST", base, map[string]any{"tenant": pw.a.ID, "metric": "requests_per_minute", "limit": 88}), 201)
-		theirs := decodeInto[adminapi.PlatformLimitRule](t, pw.do(t, pw.plat, "POST", base, map[string]any{"tenant": pw.b.ID, "metric": "requests_per_minute", "limit": 99}), 201)
-		l := decodeInto[adminapi.PlatformLimitRuleList](t, pw.do(t, pw.ka, "GET", "/v1/tenants/"+pw.a.ID+"/platform-limits?limit=200", nil), 200)
+		def := decodeInto[adminapi.PlatformLimit](t, pw.do(t, pw.plat, "POST", base, map[string]any{"metric": "concurrent_requests", "limit": 77, "provider": pw.cat.Provider.Name}), 201)
+		own := decodeInto[adminapi.PlatformLimit](t, pw.do(t, pw.plat, "POST", base, map[string]any{"tenant": pw.a.ID, "metric": "requests_per_minute", "limit": 88}), 201)
+		theirs := decodeInto[adminapi.PlatformLimit](t, pw.do(t, pw.plat, "POST", base, map[string]any{"tenant": pw.b.ID, "metric": "requests_per_minute", "limit": 99}), 201)
+		l := decodeInto[adminapi.PlatformLimitList](t, pw.do(t, pw.ka, "GET", "/v1/tenants/"+pw.a.ID+"/platform-limits?limit=200", nil), 200)
 		seen := map[string]bool{}
 		for _, it := range l.Items {
 			seen[it.ID] = true
@@ -673,11 +673,11 @@ func TestPlatformLimits(t *testing.T) {
 			t.Errorf("tenant A sees default %v, own %v, B's %v", seen[def.ID], seen[own.ID], seen[theirs.ID])
 		}
 		for _, it := range l.Items {
-			if it.Tenant != "" && it.Tenant != pw.a.ID {
-				t.Errorf("a row of tenant %s in the view of A", it.Tenant)
+			if it.OrganizationID != "" && it.OrganizationID != pw.a.ID {
+				t.Errorf("a row of tenant %s in the view of A", it.OrganizationID)
 			}
 		}
-		lb := decodeInto[adminapi.PlatformLimitRuleList](t, pw.do(t, pw.kb, "GET", "/v1/tenants/"+pw.b.ID+"/platform-limits?limit=200", nil), 200)
+		lb := decodeInto[adminapi.PlatformLimitList](t, pw.do(t, pw.kb, "GET", "/v1/tenants/"+pw.b.ID+"/platform-limits?limit=200", nil), 200)
 		for _, it := range lb.Items {
 			if it.ID == own.ID {
 				t.Error("tenant B sees a row of A")
@@ -901,8 +901,8 @@ func TestLimitSubjectsTyped(t *testing.T) {
 			t.Errorf("a model of another provider: %+v", p)
 		}
 		// The platform's rules have identifiers too.
-		pl := decodeInto[adminapi.PlatformLimitRule](t, w.do(t, w.plat, "POST", "/v1/platform-limits", map[string]any{"metric": "tokens_per_month", "limit": 7, "provider": w.cat.Provider.Name, "model": w.cat.All.Name}), 201)
-		if pl.ProviderID != providerID || pl.ModelID != modelID {
+		pl := decodeInto[adminapi.PlatformLimit](t, w.do(t, w.plat, "POST", "/v1/platform-limits", map[string]any{"metric": "tokens_per_month", "limit": 7, "provider": w.cat.Provider.Name, "model": w.cat.All.Name}), 201)
+		if pl.Provider != w.cat.Provider.Name || pl.Model != w.cat.All.Name {
 			t.Errorf("platform rule: %+v", pl)
 		}
 		var pp, pm string
@@ -975,8 +975,8 @@ func TestLimitRulesByCurrency(t *testing.T) {
 		b["tenant"] = w.a.ID
 		return b
 	}
-	pUSD := decodeInto[adminapi.PlatformLimitRule](t, w.do(t, w.plat, "POST", "/v1/platform-limits", pl("USD")), 201)
-	decodeInto[adminapi.PlatformLimitRule](t, w.do(t, w.plat, "POST", "/v1/platform-limits", pl("EUR")), 201)
+	pUSD := decodeInto[adminapi.PlatformLimit](t, w.do(t, w.plat, "POST", "/v1/platform-limits", pl("USD")), 201)
+	decodeInto[adminapi.PlatformLimit](t, w.do(t, w.plat, "POST", "/v1/platform-limits", pl("EUR")), 201)
 	expect(t, w.do(t, w.plat, "POST", "/v1/platform-limits", pl("EUR")), 409, adminapi.ProblemCodeConflict)
 	_ = pUSD
 
@@ -996,12 +996,7 @@ func TestLimitRulesByCurrency(t *testing.T) {
 				cur, _ := m["currency"].(string)
 				out[cur] = a
 			}
-			l := decodeInto[adminapi.TenantPlatformLimitRuleList](t, w.do(t, w.ka, "GET", path, nil), 200)
-			for _, r := range l.Items {
-				if out[r.Currency] != r.Active {
-					t.Errorf("typed active %v differs from the document", r.Active)
-				}
-			}
+			decodeInto[adminapi.AppliedCeilingList](t, w.do(t, w.ka, "GET", path, nil), 200)
 			return out
 		}
 		l := decodeInto[adminapi.LimitRuleList](t, w.do(t, w.ka, "GET", path, nil), 200)

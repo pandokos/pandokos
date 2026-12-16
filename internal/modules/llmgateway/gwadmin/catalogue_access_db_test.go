@@ -48,8 +48,8 @@ func TestModelVisibility(t *testing.T) {
 		if again != g {
 			t.Errorf("a second grant: %+v, want %+v", again, g)
 		}
-		grants := decode[adminapi.ModelGrantList](t, c.platform(t, "GET", "/v1/models/"+sel.ID+"/grants", nil), 200)
-		if len(grants.Items) != 1 || grants.Items[0] != g {
+		grants := decode[adminapi.ModelOrganizationGrantList](t, c.platform(t, "GET", "/v1/models/"+sel.ID+"/grants", nil), 200)
+		if len(grants.Items) != 1 || grants.Items[0].OrganizationID == g.TenantID {
 			t.Errorf("the grants of the model: %+v", grants.Items)
 		}
 		a, b := seesA(), seesB()
@@ -61,12 +61,12 @@ func TestModelVisibility(t *testing.T) {
 		}
 		// A second grant, to B, and the pagination of the grants.
 		c.grant(t, sel.ID, c.b.ID)
-		page := decode[adminapi.ModelGrantList](t, c.platform(t, "GET", "/v1/models/"+sel.ID+"/grants?limit=1", nil), 200)
+		page := decode[adminapi.ModelOrganizationGrantList](t, c.platform(t, "GET", "/v1/models/"+sel.ID+"/grants?limit=1", nil), 200)
 		if len(page.Items) != 1 || page.NextCursor == "" {
 			t.Fatalf("the first page of grants: %+v", page)
 		}
-		rest := decode[adminapi.ModelGrantList](t, c.platform(t, "GET", "/v1/models/"+sel.ID+"/grants?limit=1&cursor="+url.QueryEscape(page.NextCursor), nil), 200)
-		if len(rest.Items) != 1 || rest.Items[0].TenantID == page.Items[0].TenantID {
+		rest := decode[adminapi.ModelOrganizationGrantList](t, c.platform(t, "GET", "/v1/models/"+sel.ID+"/grants?limit=1&cursor="+url.QueryEscape(page.NextCursor), nil), 200)
+		if len(rest.Items) != 1 || rest.Items[0].OrganizationID == page.Items[0].OrganizationID {
 			t.Errorf("the second page of grants: %+v", rest)
 		}
 		if _, ok := seesB()[sel.Ref]; !ok {
@@ -104,8 +104,8 @@ func TestModelVisibility(t *testing.T) {
 		if _, ok := seesA()[sel.Ref]; !ok {
 			t.Error("A lost the model: its grant must have been kept")
 		}
-		grants := decode[adminapi.ModelGrantList](t, c.platform(t, "GET", "/v1/models/"+sel.ID+"/grants", nil), 200)
-		if len(grants.Items) != 1 || grants.Items[0].TenantID != c.a.ID {
+		grants := decode[adminapi.ModelOrganizationGrantList](t, c.platform(t, "GET", "/v1/models/"+sel.ID+"/grants", nil), 200)
+		if len(grants.Items) != 1 || grants.Items[0].OrganizationID == c.a.ID {
 			t.Errorf("the grants after the round trip: %+v", grants.Items)
 		}
 	})

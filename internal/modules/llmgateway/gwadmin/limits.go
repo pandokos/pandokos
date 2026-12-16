@@ -274,47 +274,6 @@ func (s *server) DeleteLimit(ctx context.Context, in adminapi.DeleteLimitInput) 
 	return &out, nil
 }
 
-// ListTenantPlatformLimits: List the ceilings the platform sets for a tenant. The session is the
-// tenant's: the policy of the table leaves the defaults and the tenant's own rows, so nothing of
-// another tenant can be read.
-func (s *server) ListTenantPlatformLimits(ctx context.Context, in adminapi.ListTenantPlatformLimitsInput) (*adminapi.TenantPlatformLimitRuleList, error) {
-	after, _, id, err := admin.DecodeCursor(in.Cursor, "id")
-	if err != nil {
-		return nil, err
-	}
-	limit, ask := admin.LimitOf(in.Limit)
-	var rows []queries.ListTenantPlatformLimitRulesRow
-	var inForce string
-	err = s.InTenantPath(ctx, in.Tenant, func(ctx context.Context, tx store.Tx, kq *kqueries.Queries, _ tenant.ID) error {
-		q := queries.New(tx)
-		var err error
-		if inForce, err = s.inForceCurrency(ctx, kq); err != nil {
-			return err
-		}
-		rows, err = q.ListTenantPlatformLimitRules(ctx, queries.ListTenantPlatformLimitRulesParams{After: after, AfterID: admin.AfterID(after, id), PageSize: ask})
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-	out := &adminapi.TenantPlatformLimitRuleList{Items: []adminapi.TenantPlatformLimitRule{}}
-	for i, r := range rows {
-		if i == limit {
-			out.NextCursor = admin.EncodeCursor("id", "", rows[limit-1].ID)
-			break
-		}
-		l, amount := valueOut(r.Metric, r.LimitValue)
-		item := adminapi.TenantPlatformLimitRule{ID: r.ID, Provider: r.Provider, ProviderID: r.ProviderID, Model: r.Model, ModelID: r.ModelID, Metric: adminapi.LimitMetric(r.Metric), Limit: l, Amount: amount,
-			Currency: r.Currency, Enforce: r.Enforce, Thresholds: thresholdsOut(r.Thresholds), CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC()}
-		item.Active = ruleActive(item.Metric, item.Currency, inForce)
-		if !r.IsDefault {
-			item.Tenant = in.Tenant
-		}
-		out.Items = append(out.Items, item)
-	}
-	return out, nil
-}
-
 // ListLimitEvents: List what the tenant's quotas and budgets recorded, newest first
 func (s *server) ListLimitEvents(ctx context.Context, in adminapi.ListLimitEventsInput) (*adminapi.LimitEventList, error) {
 	after, _, id, err := admin.DecodeCursor(in.Cursor, "-id")

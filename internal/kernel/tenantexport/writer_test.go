@@ -27,7 +27,7 @@ const tenantID = "0192f0f0-1111-7000-8000-000000000001"
 // listKinds maps a kind of the export to the operation that lists it.
 var listKinds = map[string]string{
 	"service_account": "listServiceAccounts", "virtual_key": "listVirtualKeys", "credential": "listCredentials", "token_issuer": "listTokenIssuers",
-	"subject_mapping": "listSubjectMappings", "platform_issuer": "listTenantPlatformIssuers", "limit": "listLimits", "platform_limit": "listTenantPlatformLimits",
+	"subject_mapping": "listSubjectMappings", "platform_issuer": "listTenantPlatformIssuers", "limit": "listLimits", "platform_limit": "listTenantOrganizationLimits",
 	"limit_event": "listLimitEvents", "price_list_version": "listPriceListVersions", "member": "listMembers", "role": "listRoles", "support_action": "listSupportActions",
 }
 

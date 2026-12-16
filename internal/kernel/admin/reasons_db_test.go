@@ -307,7 +307,7 @@ func TestReasonRequired(t *testing.T) {
 			t.Errorf("updateLimit without a reason: %d", r.Status)
 		}
 		pReason := apitest.Reason("platform limit create")
-		pRule := decode[adminapi.PlatformLimitRule](t, w.key.Do(t, "POST", "/v1/platform-limits", map[string]any{"metric": "requests_per_day", "limit": 50000, "reason": pReason}, nil), 201)
+		pRule := decode[adminapi.PlatformLimit](t, w.key.Do(t, "POST", "/v1/platform-limits", map[string]any{"metric": "requests_per_day", "limit": 50000, "reason": pReason}, nil), 201)
 		pUpdate := apitest.Reason("platform limit update")
 		if r := w.key.Do(t, "PATCH", "/v1/platform-limits/"+pRule.ID, map[string]any{"limit": 60000, "reason": pUpdate}, nil); r.Status != 200 {
 			t.Fatalf("updatePlatformLimit: %d %s", r.Status, short(r))

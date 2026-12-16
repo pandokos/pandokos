@@ -40,7 +40,7 @@ func TestGovernanceRoutesAreIsolated(t *testing.T) {
 			t.Errorf("%s %s is under the organization and is not in the list of T-1575", op.Method, op.Path)
 		}
 	}
-	params := apitest.Params{Organization: w.org.ID, Tenant: w.a, Model: w.cat.Selected.Name}
+	params := apitest.Params{Organization: w.org.ID, Tenant: w.a, Model: w.cat.Selected.ID}
 	for _, id := range organizationRoutes {
 		op := ops[id]
 		if op.Permission == "" {

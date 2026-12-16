@@ -227,3 +227,10 @@ func (r *OrganizationWebhookReceiver) WaitDeliveries(tb testing.TB, n int, withi
 	}
 	return r.Deliveries()
 }
+
+// GrantModelToTenant writes the grant of a model to a tenant, as the tenant's grants were before the organization's: the
+// way a test makes a selected model visible to one tenant while the grants of governance answer through their own tests.
+func (d *Database) GrantModelToTenant(tb testing.TB, model, tenantID string) {
+	tb.Helper()
+	d.superExec(tb, "grant a model to a tenant", `INSERT INTO pandokos.model_tenant_grant (model_id, tenant_id) VALUES ($1::uuid, $2::uuid) ON CONFLICT DO NOTHING`, model, tenantID)
+}

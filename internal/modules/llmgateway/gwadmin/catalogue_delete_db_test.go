@@ -71,7 +71,7 @@ func TestCatalogueDeleteRefused(t *testing.T) {
 
 	t.Run("a model that a ceiling of the platform names", func(t *testing.T) {
 		c, path := model(t)
-		pl := decodeInto[adminapi.PlatformLimitRule](t, w.do(t, w.plat, "POST", "/v1/platform-limits", map[string]any{"metric": "tokens_per_day", "limit": 5, "provider": c.Provider.Name, "model": c.All.Name}), 201)
+		pl := decodeInto[adminapi.PlatformLimit](t, w.do(t, w.plat, "POST", "/v1/platform-limits", map[string]any{"metric": "tokens_per_day", "limit": 5, "provider": c.Provider.Name, "model": c.All.Name}), 201)
 		refused(t, "the platform's ceiling", path, modelMsg)
 		w.do(t, w.plat, "DELETE", "/v1/platform-limits/"+pl.ID, nil)
 		newRows(t, api, seen)
@@ -93,7 +93,7 @@ func TestCatalogueDeleteRefused(t *testing.T) {
 				r := decodeInto[adminapi.LimitRule](t, w.do(t, w.kb, "POST", "/v1/tenants/"+w.b.ID+"/limits", map[string]any{"metric": "tokens_per_day", "limit": 5, "provider": name}), 201)
 				delete = func() { w.do(t, w.kb, "DELETE", "/v1/tenants/"+w.b.ID+"/limits/"+r.ID, nil) }
 			default:
-				r := decodeInto[adminapi.PlatformLimitRule](t, w.do(t, w.plat, "POST", "/v1/platform-limits", map[string]any{"metric": "tokens_per_day", "limit": 5, "provider": name}), 201)
+				r := decodeInto[adminapi.PlatformLimit](t, w.do(t, w.plat, "POST", "/v1/platform-limits", map[string]any{"metric": "tokens_per_day", "limit": 5, "provider": name}), 201)
 				delete = func() { w.do(t, w.plat, "DELETE", "/v1/platform-limits/"+r.ID, nil) }
 			}
 			refused(t, "a provider named by a rule of "+kind, "/v1/providers/"+name, providerMsg)

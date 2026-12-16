@@ -176,7 +176,7 @@ func TestBudgetCurrency(t *testing.T) {
 		later := time.Now().Add(7 * 24 * time.Hour)
 		version := w.api.DB.SeedPrice(t, p, m.Name, "EUR", later)
 		rule := decodeInto[adminapi.LimitRule](t, tenantPost(budget(p, m.Name, "EUR", nil)), 201)
-		pl := decodeInto[adminapi.PlatformLimitRule](t, platPost(budget(p, m.Name, "EUR", map[string]any{"metric": "cost_per_month"})), 201)
+		pl := decodeInto[adminapi.PlatformLimit](t, platPost(budget(p, m.Name, "EUR", map[string]any{"metric": "cost_per_month"})), 201)
 		if r := w.do(t, w.ka, "PATCH", w.baseA+"/"+rule.ID, map[string]any{"amount": "6"}); r.Status != 200 {
 			t.Fatalf("an update while the price is there: %d\n%s", r.Status, r.Body)
 		}

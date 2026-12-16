@@ -752,6 +752,8 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, _ *adminapi.Operat
 		code = adminapi.ProblemCodeOrganizationSuspended
 	case errors.Is(err, errOrganizationDeleting):
 		code = adminapi.ProblemCodeOrganizationState
+	case errors.Is(err, ErrNotImplemented):
+		code = codeNotImplemented
 	case errors.Is(err, errUpgradePending):
 		code = adminapi.ProblemCodeUpgradePending
 	case errors.Is(err, errIssuerInUse):

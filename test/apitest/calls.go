@@ -201,12 +201,23 @@ func CallFor(tb testing.TB, op adminapi.Operation, p Params) Call {
 			"audience": "created-platform-" + strconv.FormatInt(n, 10), "tenant_claim": "org"}
 	case "createSubjectMapping":
 		body = map[string]any{"issuer": p.TokenIssuer, "subject": UniqueName("subject"), "service_account": p.ServiceAccount}
-	case "listLimits", "getLimit", "deleteLimit", "listTenantPlatformLimits", "listLimitEvents",
+	case "listLimits", "getLimit", "deleteLimit", "listTenantOrganizationLimits", "listLimitEvents",
 		"listPlatformLimits", "getPlatformLimit", "deletePlatformLimit":
-	case "createLimit", "createPlatformLimit":
+	case "createLimit", "createPlatformLimit", "createOrganizationLimit":
 		body = map[string]any{"metric": "requests_per_day", "limit": 1000}
-	case "updateLimit", "updatePlatformLimit":
+	case "updateLimit", "updatePlatformLimit", "updateOrganizationLimit":
 		body = map[string]any{"limit": 2000}
+	case "listOrganizationModelGrants", "revokeOrganizationModel", "getOrganizationLimitTimeZone", "listOrganizationPlatformLimits", "listOrganizationLimits",
+		"getOrganizationLimit", "deleteOrganizationLimit", "getOrganizationEventWebhook", "deleteOrganizationEventWebhook", "exportOrganizationEvents":
+		// Sprint 13.3: the grants, ceilings and webhook of an organization; the reads, and the deletes that a refused call leaves alone.
+	case "grantOrganizationModel", "rotateOrganizationEventWebhookSecret":
+		body = map[string]any{}
+	case "setOrganizationLimitTimeZone":
+		body = map[string]any{"time_zone": "UTC"}
+	case "putOrganizationEventWebhook":
+		body = map[string]any{"url": "https://hooks.example.test/in"}
+	case "getOrganizationUsageReport", "exportOrganizationUsage", "getPlatformUsageReport", "exportPlatformUsage":
+		query = "?from=2026-01-01T00:00:00Z&to=2026-02-01T00:00:00Z&period=total"
 	case "getTenantTimeZone":
 	case "setTenantTimeZone":
 		body = map[string]any{"time_zone": ""}
