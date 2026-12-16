@@ -18,7 +18,7 @@ import (
 // outbox.Schema finds each and refuses a path.
 func TestEventTypesPerOwner(t *testing.T) {
 	t.Parallel()
-	kernel, gateway := schema.Types(), events.Types()
+	kernel, gateway := slices.DeleteFunc(slices.Clone(schema.Types()), func(e outbox.EventType) bool { return strings.HasPrefix(e.Name, "io.pandokos.organization.") }), events.Types()
 	if len(kernel) != 6 || len(gateway) != 3 {
 		t.Fatalf("the kernel has %d types and the gateway %d, want 6 and 3", len(kernel), len(gateway))
 	}

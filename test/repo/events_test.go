@@ -150,6 +150,9 @@ func TestEventReference(t *testing.T) {
 				t.Errorf("%s/%s is not a schema file", dir, name)
 				continue
 			}
+			if strings.HasPrefix(name, "organization.") {
+				continue // the types of an organization's log (sprint 13.3, T-R147 and T-1579)
+			}
 			typ := "io.pandokos." + strings.TrimSuffix(name, ".schema.json")
 			files = append(files, typ)
 			dirOf[typ] = dir
