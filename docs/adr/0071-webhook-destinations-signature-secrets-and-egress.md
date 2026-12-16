@@ -81,3 +81,4 @@ never do.
 - 2026-11-23: proposed with sprint 6.4.
 - 2026-11-24: accepted by the maintainer after review.
 - 2026-11-24: sprint 12.1 delivers the consequence about the data key cache: the event relay opens signing secrets through `vault.UnwrapCache` when a key service is configured ([ADR 0073](0073-the-transit-key-provider.md)).
+- 2026-12-16: amended by sprint 13.3 ([ADR 0094](0094-the-event-log-and-the-webhook-of-an-organization.md)): an organization has one webhook of its own with the same request, signature, egress rules and `events.webhook.private_hosts`; its secret is sealed under the organization's key, not under a data key, and `localhost` and `*.localhost` are refused at registration unless listed. No configuration key is added.

@@ -45,7 +45,7 @@ mode 0600.
 | `virtual_keys.ndjson` | keys, metadata only | `listVirtualKeys` |
 | `credentials.ndjson` | provider credentials, metadata only (fingerprint, hint; never the secret) | `listCredentials` |
 | `token_issuers.ndjson`, `subject_mappings.ndjson`, `platform_issuers.ndjson` | the registrations of the tenant's organization that the tenant maps identities of (with `require_certificate_binding` and the certificate authorities, which are public certificates), the tenant's mappings, and the legacy platform issuers that list the tenant (with the flag only: the tenant does not read their authorities) | `listTokenIssuers`, `listSubjectMappings`, `listTenantPlatformIssuers` |
-| `limits.ndjson`, `platform_limits.ndjson`, `limit_events.ndjson` | rules, the ceilings that apply, limit events | `listLimits`, `listTenantPlatformLimits`, `listLimitEvents` |
+| `limits.ndjson`, `platform_limits.ndjson`, `limit_events.ndjson` | rules, the ceilings of the organization that apply (the file keeps its name `platform_limits.ndjson`), limit events | `listLimits`, `listTenantOrganizationLimits`, `listLimitEvents` |
 | `price_list_versions.ndjson` | every version of every price list with its rates | `listPriceListVersions` |
 | `members.ndjson`, `roles.ndjson`, `support_actions.ndjson` | members with their roles, custom roles, support actions | `listMembers`, `listRoles`, `listSupportActions` |
 | `usage_records.ndjson` | the ledger, oldest first (`certificate_bound` is absent for a request that was not authenticated by a token) | `exportUsageRecords`, in windows of 31 days from `--usage-from` (default 60 months ago) to the time of the export |

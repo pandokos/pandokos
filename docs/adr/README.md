@@ -97,6 +97,9 @@ A record is *proposed* until the maintainer accepts it, by merging its pull requ
 | [0089](0089-organizations-the-third-scope-of-isolation-and-authorization.md) | Organizations: the third scope of isolation and authorization | proposed |
 | [0090](0090-a-key-encryption-key-per-organization.md) | A key-encryption key per organization | proposed |
 | [0091](0091-identity-by-level-service-accounts-organization-issuers-and-one-identity-one-account.md) | Identity by level: service accounts, organization issuers and one identity, one account | proposed |
+| [0092](0092-ceilings-by-level-and-the-counters-of-an-organization.md) | Ceilings by level and the counters of an organization | proposed |
+| [0093](0093-usage-totals-by-level.md) | Usage totals by level | proposed |
+| [0094](0094-the-event-log-and-the-webhook-of-an-organization.md) | The event log and the webhook of an organization | proposed |
 
 ## Questions from SOW 0.1 and where they were decided
 
@@ -114,9 +117,9 @@ A record is *proposed* until the maintainer accepts it, by merging its pull requ
 | 11, 12. Provider APIs and degree of transparency | 0009 |
 | 13. Token extraction, streaming | 0010 |
 | 14. Price list source and versioning | 0011 |
-| 15. Budget reservation under concurrency | 0012, 0078 |
+| 15. Budget reservation under concurrency | 0012, 0078, 0092 |
 | 16. Audit retention and immutability | 0013 |
-| 17, 18. Events for external systems | 0014, 0070, 0071, 0072 |
+| 17, 18. Events for external systems | 0014, 0070, 0071, 0072, 0094 |
 | 19. Kubernetes topologies and silos | 0016, 0084, 0085, 0079 (replicas behind a load balancer), 0081, 0082, 0083 (separate roles, the rolling upgrade, the Helm chart) |
 | 20. Service-level objectives | Targets in requirement GW-17; validated in epic 10 |
 | 21. Backup, recovery, cryptographic erasure | 0008, 0073, 0075, 0076, data model; the restore is drilled ([record](../operations/restore-drill-2026-12.md)) |

@@ -179,7 +179,14 @@ func TestEventReference(t *testing.T) {
 		}
 	}
 	// The reference lists every type.
-	if got := setOf(read(t, "docs/reference/events.md")); !sameStrings(got, want) {
+	// The types of an organization's log are listed there too and are checked by T-R147.
+	var named []string
+	for _, typ := range setOf(read(t, "docs/reference/events.md")) {
+		if !strings.HasPrefix(typ, "io.pandokos.organization.") {
+			named = append(named, typ)
+		}
+	}
+	if got := named; !sameStrings(got, want) {
 		t.Errorf("docs/reference/events.md names the types %v, want %v", got, want)
 	}
 	// The OpenAPI enumerations: EventType (a tenant's) and PlatformEventType.

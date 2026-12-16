@@ -75,3 +75,4 @@ protections.
 - 2026-11-23: proposed with sprint 6.4.
 - 2026-11-24: accepted by the maintainer after review.
 - 2026-11-25: sprint 12.3 puts destinations and the external reference in `export` and `apply`, and the recovery script disables a destination whose secret a lost key sealed ([ADR 0077](0077-an-instance-defined-by-configuration-alone.md), [ADR 0076](0076-the-restore-drill-its-record-and-recovery-after-a-lost-key.md)).
+- 2026-12-16: amended by sprint 13.3 ([ADR 0094](0094-the-event-log-and-the-webhook-of-an-organization.md)): a third log, the organization's, with eight types `io.pandokos.organization.…` and the envelope attribute `organizationid`; its sequence is assigned after commit by a sequencer and read by pull (`exportOrganizationEvents`) or by the organization's webhook.

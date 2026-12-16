@@ -986,3 +986,55 @@ gateway role gets read access to the link and to the tenant's own organization k
 administration and worker roles the grants on the new tables as listed in the migration, and no runtime role may write
 `upgrade_completed` except through its function. `pandokos migrate` records the upgrade as complete when it creates the
 schema from nothing.
+
+## 25. Migrations 0023 to 0025: governance
+
+Sprint 13.3 adds one migration to the kernel and two to the gateway, all `compatible-from 20`: binaries built for schema 20 keep
+working and the upgrade rolls ([ADR 0092](../adr/0092-ceilings-by-level-and-the-counters-of-an-organization.md),
+[ADR 0093](../adr/0093-usage-totals-by-level.md), [ADR 0094](../adr/0094-the-event-log-and-the-webhook-of-an-organization.md)). The gateway's constraint-trigger
+migration of sprint 13.2 is `0024_limit_identity` (it was `0023` before the release; nothing above 0020 was released), and the probe module's is `0026`.
+
+**`0023_organization_events` (kernel).**
+
+- Tables `organization_outbox_stream`, `organization_outbox_event` (append-only for every role, the owner included, and no
+  truncate) and `organization_event_webhook`, all under the policy `organization_isolation`. The admin role cannot read the sealed
+  secret columns of the webhook; a guard keeps the replaced secret as the previous one.
+- Writers of the log: `organization_outbox_append` (a row with `seq` NULL, in the writer's transaction), `organization_tenant_outbox`
+  (trigger on the link of a tenant to its organization), `organization_tenant_event` (called by `tenant_guard`, which is replaced:
+  same signature, body verbatim plus one call; it refuses a call that does not come from a trigger), `tenant_deletion_outbox` and
+  `limit_event_outbox` (replaced to write the organization's events) and `organization_limit_event_append` (the one function the
+  gateway's migration calls to record a ceiling of level `platform`).
+- The sequencer `organization_outbox_sequence()`, the retention `organization_outbox_retention(before)` and `organization_webhooks_due(n)`
+  (platform scope; returns organization identifiers only).
+- **The functions a module may call** instead of naming a table of the kernel: `organization_of_tenant`, `organization_tenant_links`,
+  `organization_state`, `organization_time_zones`, `upgrade_is_complete`, `tenant_is_closed`, `tenant_organization_id` (invoker, over
+  the policy `organization_tenant_self`), `tenant_organization()` (definer: the tenant reads its organization's id, names and billing
+  currency, and nothing else), `organization_known` and `organization_session_kek`. `organization_erase` and `organization_kek_retire` are
+  replaced: the erasure deletes the webhook and the log before the keys, and a key version that still seals a webhook secret is not retired.
+
+**`0024_limit_identity` (gateway)** is the migration of sprint 13.2, renumbered.
+
+**`0025_governance` (gateway).**
+
+- Tables: `governance_state` (one row; `converted_at` set when the conversion is final), `model_organization_grant`,
+  `platform_organization_limit`, `organization_limit_setting` (the time zone of the organization's counters) and `organization_limit_rule`.
+  Each organization-scoped table has `organization_isolation`; no policy of a tenant-scoped or global table names the organization
+  scope, and the tenant reads the ceilings that apply to it through `tenant_organization_id()`. `platform_limit_rule` and
+  `model_tenant_grant` stay: a v0.4.1 binary reads and writes them, and `model_tenant_grant` remains the table the gateway reads for a tenant's grants.
+- The conversion: `governance_wanted`, `governance_convert()` (the mirror before completion, the last mirror at completion; idempotent) and
+  `governance_purge()` (the rows of deleted organizations), with triggers that keep the invariant "a tenant grant implies an
+  organization grant".
+- Writes of an organization on its tenants and of the platform on organizations go through definer functions that start by turning the
+  erasure and retention settings off, have a fixed search path, are executable by no one but the roles that need them and check that the
+  organization owns the tenant: `organization_grant_set`, `platform_grant_revoke`, `organization_tenant_grants`,
+  `organization_limit_rule_guard` (a trigger that refuses a row whose tenant is not the organization's).
+- **Totals and counters.** `tenant_usage_totals`, `organization_usage_report` and `platform_usage_report` return sums from `usage_rollup` only: no
+  principal, key or request, and the platform's function returns no tenant row or column (decision 2 of ADR 0093). The ledger of an
+  organization's counters is `organization_usage_for_limits(from, live_from, to)`, the sum over the organization's tenants by minute,
+  provider, model and currency; it needs an organization session and is executable by the **worker** (to load counters) and by the
+  **admin role** (so that `getCapability` evaluates the platform's ceilings against the organization's sum). `tenant_usage_for_limits`
+  is the tenant's own. `organization_ceiling_event` writes the event of a ceiling of level `platform` once for each rule, period, kind and percent.
+- The check on `limit_event.rule_level` gains `organization` (a superset).
+
+A repository test (T-R144) keeps every function of a module's migration from naming a table of the kernel, and (T-R146) the owners of the
+eight tables.

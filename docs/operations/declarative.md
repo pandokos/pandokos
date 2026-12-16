@@ -25,16 +25,20 @@ computed states). Rates and amounts are decimal strings and are never converted.
 | `platform` | `providers` | `name` | `api_family`, `display_name`, `description`, `dataset_provider`, `stream_usage_option`, `endpoints` |
 | | `providers[].endpoints` | `name` within the provider | `base_url`, `region`, `private`, `is_default`, `description` |
 | | `models` | `provider`, `name` | `upstream_id`, `display_name`, `description`, `status`, `availability`, `capabilities`, `context_window`, `max_output_tokens`, `default_output_tokens` |
-| | `model_grants` | `provider`, `model`, `tenant` (the tenant's **name**) | none |
+| | `model_grants` | `provider`, `model` | `organizations` (the **names** of the organizations the platform grants the model to; a member `tenant` or `tenants` is rejected with its path) |
 | | `price_overrides` | `provider`, `model`, `valid_from` | `note`, `currency`, `rates` |
 | | `organizations` | `name` | `display_name`, `max_tenants`, `billing_currency` (apply updates; it never creates an organization) |
-| | `platform_limits` | `tenant` (a name, or `default`), `provider`, `model`, `metric`, `currency` | `limit` or `amount`, `enforce`, `thresholds` |
+| | `platform_limits` | `organization` (a name, or `default`), `provider`, `model`, `metric`, `currency` | `limit` or `amount`, `enforce`, `thresholds` (a member `tenant` is rejected with its path) |
+| | `organization_limit_time_zones` | `organization` | `time_zone` |
 | | `platform_issuers` | `name` | `description`, `issuer`, `audience`, `jwks_uri`, `algorithms`, `subject_claim`, `tenant_claim`, `required_claims`, `enabled`, `require_certificate_binding`, `client_certificate_authorities`. A document that lists `tenants` on a platform issuer is refused with a message that names the organization document |
 | | `service_accounts` | `name` | `description`, `valid_from`, `valid_until`, `roles` (platform roles); never a key |
 | | `subject_mappings` | `issuer` (a name), `subject` | `service_account` (a name of the platform), `description` |
 | `organization` | `service_accounts` | `name` | `description`, `valid_from`, `valid_until`, `roles` (organization roles); never a key |
 | | `token_issuers` | `name` | `description`, `issuer`, `audience`, `jwks_uri`, `algorithms`, `subject_claim`, `required_claims`, `enabled`, `require_certificate_binding`, `client_certificate_authorities` |
 | | `subject_mappings` | `issuer` (a name), `subject` | `service_account` (a name of the organization), `description`: the mappings onto the organization's own accounts only |
+| | `model_grants` | `provider`, `model` | `tenants` (the **names** of the organization's tenants it grants the model to) |
+| | `limits` | `tenant` (a name, or `default`), `provider`, `model`, `metric`, `currency` | `limit` or `amount`, `enforce`, `thresholds`: the organization's ceilings on its tenants |
+| | `event_webhook` | none | `url`, `enabled`; **the signing secret is never in a document**: `apply` writes the one it creates once to the file `organization-event-webhook` of `--secrets-out`, and without `--secrets-out` an absent webhook is skipped and the plan says so |
 | | `tenants` | `name` | `external_reference`. This section **never creates a tenant**: a name that is not a tenant of the organization is a `conflict`, and the reference is the one member the organization sets |
 | `tenant` | `settings` | none | `time_zone`, `active_currency`, `metadata_keys` |
 | | `model_restriction` | none | `models` (`provider/model` references) |
@@ -153,7 +157,7 @@ models:
 model_grants:
   - provider: openai
     model: gpt-4o
-    tenant: acme
+    organizations: [acme-corp]
 price_overrides:
   - provider: openai
     model: gpt-4o
@@ -163,7 +167,7 @@ price_overrides:
       - {category: input, threshold: 0, rate: "2.00"}
       - {category: output, threshold: 0, rate: "8.00"}
 platform_limits:
-  - tenant: default
+  - organization: default
     metric: requests_per_minute
     limit: 600
     enforce: true

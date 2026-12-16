@@ -140,6 +140,26 @@ migration `0022_identity.sql`, rolling, compatible from 20).
 - **Erasure.** An erased organization loses its mappings, issuers, keys, accounts and local accounts; the `app_user` rows
   of its users stay, disabled and emptied, as audit actors. A tenant's identities cascade with its accounts.
 
+## Governance (sprint 13.3)
+
+Migrations 0023 (kernel) and 0025 (gateway); [ADR 0092](../adr/0092-ceilings-by-level-and-the-counters-of-an-organization.md),
+[ADR 0093](../adr/0093-usage-totals-by-level.md), [ADR 0094](../adr/0094-the-event-log-and-the-webhook-of-an-organization.md), the
+[database guide](../operations/database.md#25-migrations-0023-to-0025-governance).
+
+| Table | Owner | Scope | Holds |
+|---|---|---|---|
+| `model_organization_grant` | llm-gateway | organization | the models the platform granted to an organization (`model_tenant_grant` is, from now on, the organization's grant to its tenant; a row there implies a row here) |
+| `platform_organization_limit` | llm-gateway | organization | the platform's ceilings on an organization, or the default for every organization (level `platform`) |
+| `organization_limit_rule` | llm-gateway | organization | the organization's ceilings on a tenant, or the default for its tenants (level `organization`) |
+| `organization_limit_setting` | llm-gateway | organization | the time zone of the organization's counters |
+| `governance_state` | llm-gateway | global | whether the conversion of the upgrade is final |
+| `organization_outbox_event`, `organization_outbox_stream` | kernel | organization | the organization's event log (`seq` assigned after commit) and its sequencer |
+| `organization_event_webhook` | kernel | organization | the one webhook: address, sealed secret (form `0x04`), cursor, back-off, lease, outcome |
+
+`platform_limit_rule` and `model_tenant_grant` stay and are mirrored until the upgrade is complete. The counters of an organization are
+not tables: they are in the counter store, owned by the organization's identifier, and loaded from the sum of its tenants' ledgers
+(`organization_usage_for_limits`). Totals are read from `usage_rollup` by `organization_usage_report` and `platform_usage_report`.
+
 ## The catalogue (sprint 2.2)
 
 The catalogue tables of the platform group (`provider`, `provider_endpoint`, `model`,

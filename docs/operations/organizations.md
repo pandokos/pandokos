@@ -28,7 +28,7 @@ complete, section 6) and rows in both audit logs are written. The operation take
 
 An organization key belongs to a **service account of the organization**, and holds that account's roles:
 `organization-admin` (every permission of the scope), `organization-auditor` (every read) and `organization-billing`
-(listed, no permission until sprint 13.3). Whoever creates an account, a key or a user holds every permission of the roles
+(usage totals, ceilings and the read of grants, sprint 13.3, section 8). Whoever creates an account, a key or a user holds every permission of the roles
 it gives. Keys created by v0.4 and 13.1 became accounts (the account takes the key's identifier and roles); a key and a
 token mapped onto the same account do the same things (section 7).
 
@@ -142,7 +142,30 @@ while a tenant's limit rule names one of its identities: the organization asks t
 **Erasure.** An erased organization loses its issuers, mappings, accounts, keys and local accounts; the rows of its users
 stay, disabled and emptied, so that the audit log still names an actor.
 
-## 8. Cells and moves
+## 8. Governance: models, ceilings, totals and events
+
+The organization governs what its tenants may use and spend, and each level sees the level below it and nothing further down
+([ADR 0092](../adr/0092-ceilings-by-level-and-the-counters-of-an-organization.md),
+[ADR 0093](../adr/0093-usage-totals-by-level.md), [ADR 0094](../adr/0094-the-event-log-and-the-webhook-of-an-organization.md)).
+
+| What | The platform | The organization | The tenant |
+|---|---|---|---|
+| Models | grants a model to an organization (`model grant MODEL --organization O`) | grants what it holds to its tenants (`organization grants`) | restricts further (`model-restriction`) |
+| Ceilings | caps the organization as a whole, and sets its time zone (`platform-limit`) | caps each tenant (`organization limits`); reads the platform's ceilings (`organization platform-limits list`) | sets its own rules; reads the organization's ceilings on it (`limit organization`) |
+| Usage | reads totals per organization (`platform usage`) | reads totals per tenant (`organization usage`) | reads its own detail; reads that the organization reads its totals |
+| Events | none of the organization's | its log and one signed webhook (`organization events`, `organization webhook`) | its own |
+
+- **Models.** An organization can grant a tenant only a model the platform granted to it (`409 model_not_granted`); taking a model back
+  from an organization takes it back from its tenants. A model of availability `all` reaches every tenant and cannot be withheld.
+  Grants, ceilings and the time zone are written only for organizations and tenants that are `active` or `suspended`.
+- **Ceilings** are explained in the [limits guide](limits.md#18-the-three-levels): the order of the checks, the refusal of level
+  `platform` that carries no limit and no remaining, currencies and time zones.
+- **Totals** are explained in the [usage guide](usage.md#17-totals-by-level). `organization-billing` reads them, with the ceilings and
+  the grants, and writes ceilings; `organization-auditor` reads them and the events; only `organization-admin` writes grants and the webhook.
+- **Events** are explained in the [events guide](events.md#the-webhook-of-an-organization).
+- Everything that writes before `pandokos upgrade complete` is `409 upgrade_pending` ([upgrade guide](upgrade.md#governance-in-the-upgrade-to-v05)).
+
+## 9. Cells and moves
 
 A cell pinned to a tenant reaches only that tenant's organization and creates none (`cell_pinned`); the organization
-pin comes with sprint 13.4. A tenant moves between cells as before ([tenant move guide](tenant-move.md#organizations)); its identity mappings travel in the form of v0.4 and the destination converts them (until sprint 13.4).
+pin comes with sprint 13.4. A tenant moves between cells as before ([tenant move guide](tenant-move.md#organizations)); its identity mappings travel in the form of v0.4 and the destination converts them (until sprint 13.4). Its model grants travel; the organization's ceilings on it do not, and the report of the move says so.

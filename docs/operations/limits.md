@@ -12,7 +12,8 @@ sprint 5.3 (the amendments of ADR 0049, 0050 and 0052): rules that reference the
 scope, the time zone of a tenant, the currency check of budgets, `limit_state`; and sprint 5.4
 ([ADR 0053](../adr/0053-tenant-price-lists-and-active-currency.md), [ADR 0054](../adr/0054-usage-data-is-the-tenants.md),
 the amendments of 0049, 0050 and 0052 again): the active currency of a tenant, one rule per currency,
-and the usage details that the log no longer carries.
+and the usage details that the log no longer carries; and sprint 13.3 ([ADR 0092](../adr/0092-ceilings-by-level-and-the-counters-of-an-organization.md)):
+ceilings at three levels, set by the platform on organizations and by organizations on their tenants ([section 18](#18-the-three-levels)).
 
 > **Where the counters live decides what several instances guarantee.** With `limits.store.kind: valkey`
 > every instance counts in one shared store and a tenant's limits are the tenant's, as one instance would
@@ -56,7 +57,7 @@ limit must admit it: a rule can take room away and never add it.
 
 | Subject (`subject_kind`) | What it names | Counter | Value in force |
 |---|---|---|---|
-| `tenant` | the calling tenant as a whole | the tenant | the smaller of the platform ceiling and the tenant's own rule, whichever exist. The platform ceiling is the platform row of that tenant if there is one, else the platform default |
+| `tenant` | the calling tenant as a whole | the tenant | the smaller of the organization's ceiling on the tenant and the tenant's own rule, whichever exist. The ceiling is the organization's row for that tenant if there is one, else the organization's default for its tenants. The platform's ceiling on the organization as a whole is a second limit on the organization's counter ([section 18](#18-the-three-levels)) |
 | `service_account` | one service account of the tenant | the service account's ID | the tenant's rule for that service account |
 | `key` | one virtual key, or, for a caller that presents a token, its subject mapping | the key ID, or the mapping ID for a token | the tenant's rule for that key |
 
@@ -69,15 +70,15 @@ a subject mapping, a registration or a platform-level registration deletes the r
 the same transaction, each with an audit row ([section 13](#13-managing-rules)). A disabled service
 account keeps its rules. A key rule above the tenant's limit is valid and has no effect. The platform can
 raise a tenant's ceiling with a row for that tenant that replaces the default; a tenant cannot
-loosen what the platform set. A platform ceiling counts each tenant on its own: a limit on the sum
-over all tenants cannot be expressed. The platform ceiling and the tenant's own rule share one
+loosen what its organization set. A ceiling of the organization counts each tenant on its own; a limit on the sum of the
+tenants is a ceiling of the platform on the organization ([section 18](#18-the-three-levels)). The organization's ceiling and the tenant's own rule share one
 counter when they are in the same currency (for a budget); the value in force is the smaller of the
 enforced values and the thresholds of both are kept.
 
 Rules live in two tables ([database guide](database.md)). Counters exist only for subjects that
 have a rule and traffic.
 
-**Example 1: a platform default with one tenant raised.** The platform sets a default of
+**Example 1: a default with one tenant raised.** The organization sets a default of
 `requests_per_minute` 600 and, for tenant `acme`, a row of 1200. Tenant `globex` has no row of its
 own: its ceiling is 600. `acme` has no rule of its own either: its ceiling is 1200. If `acme` adds
 a tenant rule of 300, its limit in force is 300, the smaller value; if it adds 5000, the limit
@@ -259,8 +260,8 @@ amended in sprint 5.4; [ADR 0053](../adr/0053-tenant-price-lists-and-active-curr
 - **Which rules are inactive.** Every rule resource has `active`: `false` for a cost rule whose currency
   is not the tenant's active currency now, `true` otherwise (on a platform ceiling the member is omitted
   instead of `false`, and the CLI prints it as `false`). `limit list --tenant T` shows the column,
-  and so does `limit platform --tenant T` for the platform's ceilings that apply to the tenant. The
-  platform's own list (`platform-limit list`) has no `active`: it compares the ceiling's currency with
+  and so does `limit organization --tenant T` for the organization's ceilings that apply to the tenant. The
+  organization's own list (`organization limits list`) has no `active`: it compares the ceiling's currency with
   the tenant's `active_currency_in_force` on the `Tenant` resource.
 - **One rule per currency.** A rule is one per subject, scope, metric **and currency**, so a budget in the
   active currency and one prepared in another coexist (409 `conflict` only for the same four). A
@@ -303,13 +304,13 @@ amended in sprint 5.4; [ADR 0053](../adr/0053-tenant-price-lists-and-active-curr
   at **the tenant's price**, one cost per request ([ADR 0048](../adr/0048-reserve-and-settle.md)): where
   the tenant's list prices the model, the tenant's price; otherwise the catalogue's. Under BYOK the tenant
   pays its provider; a tenant list that is wrong makes the tenant's own figures wrong.
-- **A tenant can step out of the platform's cost ceilings by changing its currency.** From the next
-  month the ceilings in the old currency are inactive for it. The platform sees the pending change on
-  the `Tenant` resource (`active_currency`, `active_currency_in_force`, `active_currency_effective_from`;
+- **A tenant can step out of its organization's cost ceilings by changing its currency.** From the next
+  month the ceilings in the old currency are inactive for it. The organization sees the pending change on
+  the tenant (`active_currency`, `active_currency_in_force`, `active_currency_effective_from`;
   `pandokos tenant get`) and can write a ceiling for that tenant in the new currency before it takes effect
-  (`platform-limit create --for-tenant T --currency EUR ...`, accepted for the tenant's active or pending
-  currency). **Ceilings in requests and tokens do not depend on currencies and cannot be stepped out of**:
-  a platform that needs a limit no tenant can leave sets it in tokens.
+  (`organization limits create --tenant T --currency EUR ...`, accepted in the organization's billing currency). **Ceilings in requests and tokens do not depend on currencies and cannot be stepped out of**:
+  an organization that needs a limit no tenant can leave sets it in tokens. The platform's cost ceiling on an
+  organization does not count the tenants whose active currency is another one ([section 18](#18-the-three-levels)).
 - **Catalogue prices are set by the platform, for every tenant** (imported or overridden); since sprint 5.4 a
   tenant can add prices of its own, which take precedence in its active currency, and cannot change the
   catalogue's. **A catalogue price in another currency.** An override in another currency
@@ -503,12 +504,12 @@ recorded as **events**, once per rule and period, in the append-only table `limi
 - `threshold_reached`: what was *used* passed a threshold. Thresholds follow what was consumed, not
   what is reserved, so an estimate that is returned at settlement does not raise an alarm.
 - `exhausted`: an enforced period limit refused a request for the first time in the period. It is
-  recorded for platform ceilings too, and the tenant sees it.
+  recorded for the organization's ceilings too, and the tenant sees it.
 
 A rule that is **soft** (`enforce: false`) never refuses; it only records its thresholds, so it
 needs at least one. The three metrics of sprint 5.1 are always enforced and take no thresholds.
 
-An event holds the rule and its level (`tenant` or `platform`), the subject, scope, metric,
+An event holds the rule and its level (`tenant` or `organization`; a ceiling of the platform on the organization writes its event in the organization's log, [section 18](#18-the-three-levels)), the subject, scope, metric,
 currency, the period, the rule's value and the value observed. It names no request, caller or
 content. Recording is idempotent: the key is the tenant, the rule, the period start, the kind and
 the percentage, so a restart, which finds the same threshold passed again, inserts nothing. The
@@ -660,17 +661,19 @@ returns an error:
 
 Rules are written through the administration API ([reference](../reference/admin-api.md)) and the
 CLI; each command maps to one operation. A tenant administrator manages the tenant's rules with
-`limit:read`, `limit:write` and `limit:delete`; a platform administrator manages ceilings with the
-`platform_limit:*` permissions ([permissions](../reference/permissions.md)). A rule body may carry an optional
+`limit:read`, `limit:write` and `limit:delete`; an organization manages the ceilings on its tenants with `organization_limit:read|write|delete`
+and the platform those on organizations with the `platform_limit:*` permissions ([permissions](../reference/permissions.md)). A rule body may carry an optional
 `reason` (`--reason`), recorded in the audit row of the change; a reason alone, without a change, is refused. Every change is audited
 in the transaction of the change. A change reaches the gateway at once through a database
 notification and at the latest after `cache.limits_ttl`; counters are not reset by it.
 
 ```
 pandokos limit list|get|create|update|delete      --tenant T [RULE_ID]
-pandokos limit platform --tenant T                 the platform ceilings that apply to the tenant
+pandokos limit organization --tenant T            the organization's ceilings that apply to the tenant
 pandokos limit events   --tenant T [--kind K] [--rule ID]
+pandokos organization limits list|get|create|update|delete --organization O [RULE_ID]
 pandokos platform-limit list|get|create|update|delete [RULE_ID]
+pandokos platform-limit time-zone show|set --organization O
 ```
 
 The examples name the tenant (`--tenant acme`), as a platform administrator would. With a key of the tenant
@@ -680,8 +683,9 @@ may not do, and is answered with `forbidden` ([the CLI's variables](configuratio
 `create` takes `--metric` (required), `--limit N` for a count or `--amount DECIMAL --currency CCC`
 for a budget, `--subject tenant|service-account|key` with `--service-account ID_OR_NAME` or
 `--key KEY_ID` (the tenant by default), `--provider`, `--model`, `--soft` (never refuse) and
-`--threshold N` (repeatable); `platform-limit create` takes `--for-tenant T` (absent: the default for
-every tenant). `update` takes `--limit`, `--amount`, `--soft`, `--enforce`, `--threshold` (replaces the
+`--threshold N` (repeatable); `organization limits create` takes `--tenant T` (absent: the default for
+every tenant of the organization) and `platform-limit create` takes `--organization O` (absent: the default for
+every organization). `update` takes `--limit`, `--amount`, `--soft`, `--enforce`, `--threshold` (replaces the
 set) and `--no-thresholds`; the subject, scope, metric and currency never change: delete and create.
 
 **A rate rule.** A key of a batch job may use 30,000 tokens a minute:
@@ -705,12 +709,12 @@ pandokos limit create --tenant acme --metric tokens_per_day --limit 2000000 \
     --provider openai --model gpt-4o
 ```
 
-**A platform default concurrency.** Every tenant may have 50 requests in flight unless a row for the
-tenant says otherwise:
+**A default concurrency of the organization.** Every tenant of the organization may have 50 requests in flight unless a row for
+the tenant says otherwise:
 
 ```
-pandokos platform-limit create --metric concurrent_requests --limit 50
-pandokos platform-limit create --for-tenant acme --metric concurrent_requests --limit 200
+pandokos organization limits create --organization acme-corp --metric concurrent_requests --limit 50
+pandokos organization limits create --organization acme-corp --tenant acme --metric concurrent_requests --limit 200
 ```
 
 **A soft rule.** Only record when a team passes half and nine tenths of 10,000 requests a day:
@@ -802,6 +806,7 @@ settings. No line names a tenant, a body, a header value, a credential or a subj
 | 429 `rate_limited` on `requests_per_minute` (header `X-Pandokos-Limit-Metric`) | the caller's rate against the limit; the subject says whether it is the key, the service account or the tenant |
 | 429 `rate_limited` on `tokens_per_minute` and a small `Remaining` | the output limit the callers set: without one every request reserves the default; an estimate larger than the limit cannot be cured by waiting |
 | 429 `rate_limited` with `limit_metric` `concurrent_requests` | slow or hanging requests; `limits.max_request_duration` ends them |
+| 429 with no `X-Pandokos-Limit` headers | a ceiling of the platform on the organization (level `platform`): the total of the tenants is the organization's, and the answer holds no limit and no remaining ([section 18](#18-the-three-levels)) |
 | 429 `quota_exceeded` | the metric, scope and `Retry-After`: the quota or budget resets at the end of the period in the tenant's time zone; raise the rule or wait. `limit events --kind exhausted` shows when it was first reached |
 | 409 `no_price` | the model has no price in the tenant's **active currency** while a budget or ceiling in it applies. With the tenant's tools: `tenant-model list` (`price`, `tenant_price`, `price_source`), `limit list` (`active`), `price-list currency get`. The tenant adds a price in its active currency, narrows the budget to a scope with prices, or the operator sets `limits.on_unknown_price` to `allow` |
 | A budget that never refuses | `active` in `limit list`: its currency may not be the tenant's active currency (`price-list currency get`), or the change of currency has not taken effect yet (`effective_from`) |
@@ -840,6 +845,59 @@ fails is tried again by a later request, at most once per tenant every ten secon
 missing only if the database could not be written from the first unlimited request to the end of the
 day. After a restart the first unlimited request of each tenant costs one call that inserts nothing.
 Seeing the row for a tenant you meant to limit is the signal to write a rule.
+
+## 18. The three levels
+
+Since sprint 13.3 a limit has a **level** ([ADR 0092](../adr/0092-ceilings-by-level-and-the-counters-of-an-organization.md)):
+
+| Level | Set by, with | On | Counted on | Read by |
+|---|---|---|---|---|
+| `platform` | the platform, `platform_limit:*` (`platform-limit …`) | an organization as a whole: the sum of its tenants (or a default for every organization) | counters of the **organization** | the platform; the organization, read-only (`organization platform-limits list`) |
+| `organization` | the organization, `organization_limit:*` (`organization limits …`) | each of its tenants (or a default for all of them) | the **tenant's** counters | the organization; the tenant, read-only (`limit organization`) |
+| `tenant` | the tenant, `limit:*` (`limit …`) | its own subjects | the tenant's counters | the tenant |
+
+A request is admitted only if every level admits it. A child never exceeds its parent, and the sum of the children's ceilings
+may exceed the parent's.
+
+- **Admission.** The platform's ceiling on the organization is reserved first (one more store round trip, only for tenants whose
+  organization has a ceiling), then the tenant's counters; a refusal by the second releases the first. Settlement goes to both.
+  Under a storm of refusals at the tenant a short spike may be seen on the organization's per-minute counter, for the length of a
+  round trip.
+- **The refusal names its level in the log and in M10 (`pandokos.limit.level`)**, never in the answer. A refusal of level
+  `organization` or `tenant` is the answer of section 8. A refusal of level `platform` has the same code and the headers
+  `Retry-After`, `X-Pandokos-Limit-Subject`, `-Metric`, `-Scope` and `-Reset`, and **no `X-Pandokos-Limit`,
+  `X-Pandokos-Limit-Remaining` or `X-Pandokos-Limit-Currency`**: they would give the organization's total, which is the sum of
+  its other tenants' usage. A tenant that is refused without them knows only that its organization's ceiling is reached.
+- **Currency.** A cost ceiling of level `platform` or `organization` is created only in the organization's billing currency, and
+  while the organization has none it is refused. A cost ceiling of the platform counts only the tenants whose active currency
+  is that one: the others are neither counted nor refused (their usage is in their own currency in the totals,
+  [usage guide](usage.md#17-totals-by-level)). The organization's cost ceiling on a tenant applies while the tenant's active
+  currency is that one, like every cost rule ([section 5](#5-budgets)). A converted cost ceiling in another currency keeps working;
+  `pandokos upgrade status` counts them and the API does not create such a ceiling again.
+- **Time zone.** The days and months of a ceiling of level `platform` start in the organization's own zone, set by the platform
+  with `platform-limit time-zone set --organization O --time-zone Europe/Rome` (`organization_limit_time_zone.set`), UTC until
+  then. The conversion of the upgrade gives an organization the zone of its first tenant, so that the boundary of a converted ceiling
+  does not move. The tenant's own rules follow the tenant's zone.
+- **Counters.** The organization's counters live in the same store as the tenants' (an organization's identifier is never a
+  tenant's) and are loaded from the sum of its tenants' ledgers: after a flush or a restart they are rebuilt, and the periodic
+  rebase replaces them by the ledger's sum. Erasing a tenant removes its usage from the organization's current period at the next
+  rebase. The capability check (`capability check`) evaluates the platform's ceilings against the same sum.
+- **Who may be a target.** Grants, ceilings and the time zone are written only for an organization and a tenant that are `active` or
+  `suspended`; a deleting or deleted one answers `404`.
+- **Events.** A threshold or exhaustion of a ceiling of level `organization` is an event in the tenant's log (`rule_level`
+  `organization`) and in the organization's log; one of level `platform` is in the organization's log only, once for each rule,
+  period, kind and percent whatever instance sees it ([events guide](events.md#the-webhook-of-an-organization)).
+- **Grants** follow the same cascade: the platform grants a model to an organization (`model grant MODEL --organization O`) and the
+  organization to its tenants (`organization grants grant --organization O --tenant T MODEL`); taking a model back from an
+  organization takes it back from its tenants, and a model of availability `all` cannot be withheld ([catalogue guide](catalogue.md)).
+
+**During the roll-out.** Until `pandokos upgrade complete` the rows of v0.4 are mirrored into the new tables and governance writes
+are `409 upgrade_pending` ([upgrade guide](upgrade.md#governance-in-the-upgrade-to-v05)). A v0.4.1 gateway counts the platform's ceiling
+on the tenant's counters and a v0.5 gateway on the organization's. **Day and month ceilings agree** (both are rebuilt from the
+ledger), but **per-minute and concurrency ceilings of the platform are counted separately by each group of instances** until the last
+v0.4.1 instance has stopped: for that length of time such a ceiling can admit up to twice its value. For an organization made from
+one tenant nothing else changes meaning. If several tenants of an organization created during the roll-out carried the same old
+rule, the organization gets the lowest of them (tighter than before); create multi-tenant organizations after completion.
 
 ## 17. The cost of the shared store
 

@@ -111,7 +111,8 @@ step more, which you take when no v0.4 instance runs any more:
    keys under the key of the tenant's organization, creates the missing organization keys, and the worker wraps every
    existing data key; a v0.4 instance cannot open such a key and must never be started again. Going back is a
    restore of a backup taken before completion ([ADR 0075](../adr/0075-upgrade-policy-and-the-tested-upgrade.md)).
-   What this step also does to identity is in [the identity upgrade](#identity-in-the-upgrade-to-v05) below.
+   What this step also does to identity is in [the identity upgrade](#identity-in-the-upgrade-to-v05) below, and to grants and
+   ceilings in [governance in the upgrade](#governance-in-the-upgrade-to-v05).
 5. Wait until `pandokos_vault_installation_data_keys` (M79) reaches 0, and `upgrade status` shows no data key in the
    installation form and no tenant without an organization.
 
@@ -188,6 +189,43 @@ see [tokens](tokens.md#14-bearer-tokens-on-platform-and-organization-accounts).
 this release a Helm hook does not run the step; you do. The upgrade to v0.5 is also the one that removes `createTenant`,
 `updateTenant` and the permission `tenant:write`, and the issuer operations of tenants and `putPlatformIssuerTenant`
 (with `token_issuer:write` and `token_issuer:delete`); see the [release notes](../releases/v0.5.0-draft.md).
+
+### Governance in the upgrade to v0.5
+
+Sprint 13.3 moves grants and ceilings to the organization level
+([ADR 0092](../adr/0092-ceilings-by-level-and-the-counters-of-an-organization.md), [limits guide](limits.md#18-the-three-levels)). Its
+migrations (`0023` of the kernel, `0024` and `0025` of the gateway) roll, and need no step of yours besides the completion above.
+What happens:
+
+- **Before completion** the new tables (`model_organization_grant`, `platform_organization_limit`, `organization_limit_setting`) are a
+  **mirror** of the old ones (`model_tenant_grant`, `platform_limit_rule`), filled by the migration and followed by the worker at every
+  pass, so that a v0.4.1 instance that still grants a model to a tenant or writes a platform limit is followed within a pass. Each
+  organization holds every model one of its tenants holds, the platform's rule on a tenant is the ceiling on the tenant's organization
+  (same identifier), the platform's default for tenants is the default for organizations, and an organization counts days and months in
+  the time zone of its first tenant. v0.5 enforces the mirrored ceilings and reads the new tables; **every governance write answers
+  `409 upgrade_pending`** (grants of an organization, ceilings, the time zone, the webhook); reads work.
+- **The rolling window (R-1).** While v0.4.1 and v0.5 gateways run together, day and month ceilings agree, because both count from
+  the same ledger. **Per-minute and concurrency ceilings of the platform are counted separately by the two groups of instances**
+  (v0.4.1 on the tenant's counter, v0.5 on the organization's), so for the length of the roll-out such a ceiling can admit up to
+  **twice** its value. It stops when the last v0.4.1 instance stops; roll out promptly, or lower those ceilings for the window.
+- **An organization with several tenants created during the roll-out (R-3).** If its tenants carried the same old platform rule, the
+  organization gets the **lowest** of them as its ceiling, tighter than before. Create multi-tenant organizations after completion.
+- **`pandokos upgrade complete`** adopts the tenants that have no organization, completes the conversion of identity
+  and then **converts governance**: the last mirror, then it records the conversion as final (`governance_state`)
+  and writes the audit row `governance.convert` with the counts. The conversion runs up to **five passes** (a tenant created while it runs
+  needs another) and prints a line `governance: <what was converted>` for each pass that converted something, or `governance: nothing
+  left to convert`; if a tenant still holds a ceiling or a grant without an organization after five passes the command fails and says
+  so, and running it again continues. From then on governance writes open and `platform_limit_rule` is never read again (`model_tenant_grant` stays the
+  table the gateway reads: it is now the grant of an organization to its tenant). As with the rest of completion, a v0.4.1 instance
+  must not run again.
+- **`pandokos upgrade status`** prints `governance: mirrored` until the conversion is final and `governance: converted` after, and
+  `N cost ceilings in a currency other than the billing currency of their organization`. Such a converted ceiling keeps working;
+  the API does not create another like it (a cost ceiling of the platform or of an organization is in the organization's billing
+  currency), so list them, and replace them when convenient. The worker logs `governance converted` when a pass converts something.
+- **Tenant names stay unique in the installation** through v0.5 (a v0.4.1 binary finds tenants by name); the first non-rolling migration
+  decides whether they become unique per organization.
+- **A tenant moved between cells** (the v0.4 tool, [tenant move guide](tenant-move.md)) carries its model grants and none of the
+  organization's ceilings on it, and says so in its report.
 
 ## 5. If you forget to stop an instance
 

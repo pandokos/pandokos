@@ -266,6 +266,10 @@ needed until sprint 13.4 moves whole organizations ([ADR 0090](../adr/0090-a-key
   (an issuer whose name the tenant already holds is written under a name made of its identifier); a mirror of v0.4 is not
   repeated. The destination's conversion places them in the organization the tenant is adopted into, with the identifiers
   they had. Organization service accounts, organization users and the organization's own mappings do not travel.
+- **Grants and ceilings** (sprint 13.3, [ADR 0092](../adr/0092-ceilings-by-level-and-the-counters-of-an-organization.md)): the tenant's rows of
+  `model_tenant_grant` travel as they are, and the organization's ceilings on the tenant (`organization_limit_rule`) do **not**: the
+  organization keeps them, `release` removes those that name the tenant, and the report says `organization ceilings are not carried: N`.
+  The destination's organization has its own ceilings; sprint 13.4 moves organizations whole.
 - `release` deletes the tenant's identities (`identity_mapping`) and the issuers that mirror its issuers of v0.4, and the tenant's row and, with it, the link to its organization on the source (the one case where a link
   is removed). The organization stays behind, usually with no tenant left and `max_tenants` unchanged; the platform
   deletes it with `organization delete` when it is no longer wanted.

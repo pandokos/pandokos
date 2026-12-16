@@ -13,14 +13,21 @@ This page is a contract checked by tests: a message or a field that is not liste
 | Field | Type | Meaning |
 |---|---|---|
 | `Attributes` | object | The attributes of an OpenTelemetry meter scope. |
+| `grants` | integer | Grants converted by a pass of the conversion of governance (an organization's grants of models to its tenants). |
+| `limits` | integer | Ceilings converted by a pass of the conversion of governance (the platform's ceilings on tenants, now on their organizations). |
 | `Name` | string | The name of an OpenTelemetry meter scope. |
+| `organization_id` | string | The organization an event of its log or its webhook concerns: the identifier of the organization, which names no tenant ([ADR 0094](../adr/0094-the-event-log-and-the-webhook-of-an-organization.md)). |
 | `Readers` | array | The readers of an OpenTelemetry meter provider, as the SDK reports them. |
 | `Resource` | array | The resource of an OpenTelemetry meter provider: the attributes of the process, no value of a secret. |
 | `SchemaURL` | string | The schema URL of an OpenTelemetry meter scope. |
+| `seq` | integer | The sequence number of an event in the log of an organization. |
+| `time_zones` | integer | Time zones of organizations set by a pass of the conversion of governance (the zone of the organization's first tenant). |
+| `type` | string | The CloudEvents type of an event, for example `io.pandokos.organization.tenant_created.v1`; it holds no data of the event. |
 | `Version` | string | The version of an OpenTelemetry meter scope. |
 | `Views` | array | The views of an OpenTelemetry meter provider, as the SDK reports them. |
 | `address` | string | The address a listener is bound to, or an address the egress guard refused. |
 | `attributes` | object | The attributes of an OpenTelemetry scope. |
+| `attempt` | integer | The number of consecutive failed attempts to deliver the event at the head of an organization's queue. |
 | `audit_events` | integer | Audit events of the tenants removed by a retention run, in total over the installation. |
 | `audit_months` | integer | The configured retention of the audit logs, in months; 0 keeps them. |
 | `audited` | boolean | Whether the failure was recorded in the audit log. |
@@ -52,7 +59,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `error` | string | The text of an error that holds nothing of a tenant or a secret. |
 | `error_class` | string | The class of a failure: a short word, never the error text. |
 | `error_code` | string | The Pandokos error code of the answer. |
-| `events` | integer | Events removed by a pass of the event janitor, in total over the installation. |
+| `events` | integer | Events removed by a pass of the event janitor, in total over the installation; for `organization event retention applied`, the events of the organizations' logs removed. |
 | `expired` | integer | Events removed before an enabled destination passed them, in total over the installation. |
 | `expires_at` | string | A time in RFC 3339. |
 | `expires_in_seconds` | integer | The seconds left of the lifetime of the key service token. |
@@ -155,7 +162,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `usage_reader` | string | failed when the reader of the answer gave up. |
 | `usage_records` | integer | Usage records removed by a retention run, in total over the installation. |
 | `users` | integer | Users: split by organization by a pass, or left because their username is taken. |
-| `version` | string | The build version. |
+| `version` | string | The build version; for `organization webhook secret resealed`, the number of the key version that now seals the secret. |
 | `waited_seconds` | integer | How long a gateway has waited for its first worker, in seconds. |
 | `warning` | string | The text of a configuration warning; never a value. |
 | `workers` | integer | Destinations the event relay delivers to at once (event relay), or the live workers a gateway sees (the lines about workers). |
@@ -786,6 +793,13 @@ Fields: `reason`
 
 The cache of opened credentials was emptied, on a change or because it was full; at debug.
 
+### `organization webhook secret resealed`
+
+Level: info
+Fields: `organization_id`, `version`
+
+The re-wrap pass sealed the secret of an organization's webhook again under the active version of the organization's key (`version`), so that the older version can be retired ([key guide](../operations/vault.md#6b-organization-keys)).
+
 ## Gateway
 
 ### `egress blocked`
@@ -970,6 +984,57 @@ Level: warn
 Fields: `error_class`, `sqlstate`, `failures`
 
 A pass of the janitor failed in the whole or in part; the next pass tries again. At most once an hour.
+
+### `organization event retention applied`
+
+Level: info
+Fields: `events`
+
+A pass of the janitor removed events from the logs of organizations (`events.retention`); `events` is the total over the installation.
+
+### `organization event relay failing`
+
+Level: warn
+Fields: `error_class`, `sqlstate`
+
+A pass of the delivery of organizations' events failed in the database (the list of organizations that are due, a lease, a read or a settle). At most once a minute; no organization, address or event is named. The next pass tries again.
+
+### `organization webhook delivery failed`
+
+Level: warn
+Fields: `organization_id`, `status`, `error`, `attempt`
+
+A request to the webhook of an organization did not succeed; `status` is the HTTP status (0 when there was none), `error` the outcome (a fixed word such as `status`, `redirect`, `timeout`, `connection`, `tls` or `blocked`) and `attempt` the consecutive failures of the event at the head. The retries follow the back-off of the destinations of tenants. The address, the body and the secret are never written. See the [events guide](../operations/events.md#the-webhook-of-an-organization).
+
+### `organization event skipped`
+
+Level: warn
+Fields: `organization_id`, `seq`, `type`, `outcome`
+
+The event at the head of an organization's queue failed its last attempt (`events.delivery.max_attempts`) and was skipped: the cursor moved on, the webhook's `skipped_events` grew and M82 counted it as `skipped`. The organization recovers the event from the export (`exportOrganizationEvents`, `after=<seq - 1>`); nothing is replayed.
+
+### `organization webhook secret cannot be opened`
+
+Level: warn
+Fields: `organization_id`
+
+The worker could not open the sealed secret of an organization's webhook (the organization's key version is not available to this process, or the key service did not answer). The webhook backs off for a minute and the failure does not count towards a skip; nothing is sent unsigned. Check the key provider and the configured key versions ([keys guide](../operations/keys.md)).
+
+## Governance
+
+### `governance job failing`
+
+Level: warn
+Fields: `error_class`
+
+A pass of the worker's job for governance failed (the conversion of grants and ceilings while the upgrade is pending, then the purge of the rows of deleted organizations). `error_class` is `timeout`, `unavailable`, `database` or `other`. The next pass tries again.
+
+### `governance converted`
+
+Level: info
+Fields: `complete`, `grants`, `limits`, `time_zones`
+
+A pass of the conversion of governance changed something, or completed it: `grants`, `limits` and `time_zones` are what the pass converted from the tables of v0.4; `complete` says that the upgrade is complete and the conversion final. Passes that find nothing to convert write nothing ([upgrade guide](../operations/upgrade.md#governance-in-the-upgrade-to-v05)).
 
 ## Oidc
 
