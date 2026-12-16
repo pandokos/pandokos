@@ -17,6 +17,7 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/catalog"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/gwadmin"
 	"github.com/pandokos/pandokos/test/apitest"
+	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/testutil"
 )
 
@@ -168,12 +169,18 @@ func (w *world) fill(t *testing.T, name string) {
 	w.limitRule = w.api.SeedLimitRule(t, w.tenant.ID)
 	w.platformLimit = w.api.SeedPlatformOrganizationLimit(t, w.org.ID)
 	w.organizationLimit = w.api.SeedOrganizationLimit(t, w.org.ID)
-	w.api.SeedPlatformLimit(t, w.tenant.ID) // the cost ceiling of the old table, for the count of inactive limits of setActiveCurrency until the engine reads the new ones
 	w.destination = w.api.SeedEventDestination(t, w.tenant.ID)
 	tid, err := tenant.ParseID(w.tenant.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
+	oid, err := organization.ParseID(w.org.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A cost ceiling of the organization on the tenant, in a currency that is not the one setActiveCurrency sets: the
+	// count of inactive limits of that operation (inactive_limits: 1).
+	w.api.DB.SeedOrganizationLimit(t, oid, &tid, "cost_per_day", 1_000_000, dbtest.LimitOptions{Currency: "USD"})
 	w.seedIdentities(t, tid)
 	w.tenantPrice = w.api.DB.SeedTenantPrice(t, tid, "CHF", w.cat.Provider.Name, w.cat.All.Name, time.Now().Add(72*time.Hour))
 }
