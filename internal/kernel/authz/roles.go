@@ -148,8 +148,8 @@ func buildRoles() []Role {
 			"Administers one organization: its tenants, its keys and its audit log"},
 		{RoleOrganizationAuditor, ScopeOrganization, false, sorted(organizationAuditor...),
 			"Reads everything of the organization that can be read"},
-		{RoleOrganizationBilling, ScopeOrganization, false, []string{},
-			"Reserved for the billing of the organization; holds no permission until sprint 13.3"},
+		{RoleOrganizationBilling, ScopeOrganization, false, heldBy(RoleOrganizationBilling),
+			"Reads the organization's usage totals and grants; sets the ceilings of its tenants"},
 	}
 }
 

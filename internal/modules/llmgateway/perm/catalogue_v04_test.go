@@ -72,7 +72,17 @@ var (
 	}
 )
 
-// without131 returns the catalogue document without the differences of sprints 13.1 and 13.2, so that everything else is
+// sprint133 are the documented differences of sprint 13.3 from v0.4: the nine permissions of governance, and four
+// permissions that keep their name and now name organizations in their description.
+var (
+	sprint133Permissions = []string{
+		"organization_grant:read", "organization_grant:write", "organization_limit:read", "organization_limit:write", "organization_limit:delete",
+		"organization_usage:read", "platform_usage:read", "organization_event:read", "organization_event:write",
+	}
+	sprint133Redescribed = []string{"catalog:write", "platform_limit:read", "platform_limit:write", "platform_limit:delete"}
+)
+
+// without131 returns the catalogue document without the differences of sprints 13.1, 13.2 and 13.3, so that everything else is
 // compared with the fixture exactly.
 func without131(t *testing.T, doc []byte) []byte {
 	t.Helper()
@@ -85,10 +95,10 @@ func without131(t *testing.T, doc []byte) []byte {
 	}
 	d.Permissions = slices.DeleteFunc(d.Permissions, func(p map[string]any) bool {
 		n, _ := p["Name"].(string)
-		return slices.Contains(sprint131Permissions, n) || slices.Contains(sprint132Permissions, n)
+		return slices.Contains(sprint131Permissions, n) || slices.Contains(sprint132Permissions, n) || slices.Contains(sprint133Permissions, n)
 	})
 	for _, p := range d.Permissions {
-		if n, _ := p["Name"].(string); slices.Contains(sprint132Redescribed, n) {
+		if n, _ := p["Name"].(string); slices.Contains(sprint132Redescribed, n) || slices.Contains(sprint133Redescribed, n) {
 			delete(p, "Description")
 		}
 	}
@@ -97,7 +107,7 @@ func without131(t *testing.T, doc []byte) []byte {
 		perms, _ := r["Permissions"].([]any)
 		r["Permissions"] = slices.DeleteFunc(perms, func(p any) bool {
 			n, _ := p.(string)
-			return slices.Contains(sprint131Permissions, n) || slices.Contains(sprint132Permissions, n)
+			return slices.Contains(sprint131Permissions, n) || slices.Contains(sprint132Permissions, n) || slices.Contains(sprint133Permissions, n)
 		})
 	}
 	out, err := json.Marshal(d)
