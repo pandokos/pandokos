@@ -5,8 +5,7 @@
 -- service account ID, the key ID of the virtual key, or the ID of the subject mapping) and the
 -- names of the provider and the model, read through the foreign keys.
 
--- Gateway pool, session of the tenant whose rules are loaded. platform_limit_rule shows the
--- defaults and the tenant's own rows in that session.
+-- Gateway pool, session of the tenant whose rules are loaded.
 
 -- name: ListLimitRules :many
 SELECT r.id, r.subject_kind,
@@ -20,16 +19,6 @@ SELECT r.id, r.subject_kind,
   LEFT JOIN pandokos.model m ON m.id = r.model_id
  ORDER BY r.id
  LIMIT 5001;
-
--- name: ListPlatformLimitRules :many
-SELECT r.id, (r.tenant_id IS NULL)::boolean AS is_default,
-       COALESCE(r.provider_id::text, '')::text AS provider_id, COALESCE(r.model_id::text, '')::text AS model_id,
-       COALESCE(p.name, '')::text AS provider, COALESCE(m.name, '')::text AS model,
-       r.metric, r.limit_value, r.currency, r.enforce, r.thresholds
-  FROM pandokos.platform_limit_rule r
-  LEFT JOIN pandokos.provider p ON p.id = r.provider_id
-  LEFT JOIN pandokos.model m ON m.id = r.model_id
- ORDER BY r.tenant_id NULLS FIRST, r.id;
 
 -- Gateway pool, session of the tenant. A row that exists already is left alone: recording is
 -- idempotent per rule, period, kind and percentage.

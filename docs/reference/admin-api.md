@@ -801,8 +801,9 @@ section 7 ([ADR 0053](../adr/0053-tenant-price-lists-and-active-currency.md)).
 - `getActiveCurrency` and `setActiveCurrency` (`PUT {"currency": "EUR"}`; `""` is the default of the
   installation): `ActiveCurrency` has `currency` (as set), `in_force` (the code in force now) and
   `effective_from` (while a change is pending); the answer to a change adds `inactive_limits` (at most 100:
-  `level` `tenant` or `platform`, `rule_id`, `metric`, `currency`): the cost rules and ceilings that stop
-  applying when it takes effect. A currency other than the default needs a list (400 on `currency`: `no price
+  `level` `tenant` or `organization`, `rule_id`, `metric`, `currency`): the cost rules of the tenant and the
+  ceilings of its organization on it that stop applying when it takes effect (the platform's ceilings are on the
+  organization, in its billing currency). A currency other than the default needs a list (400 on `currency`: `no price
   list in this currency: add prices in it first`). The change takes effect at the start of the next month in
   the tenant's time zone; a second change before then replaces the pending currency and keeps the instant.
 - **Audit.** Three actions in the tenant's log, written in the transaction of the change, with the tenant

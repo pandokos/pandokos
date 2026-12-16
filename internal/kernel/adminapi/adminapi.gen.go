@@ -1530,7 +1530,7 @@ func (v *FieldError) Validate() []FieldError {
 
 // InactiveLimit is a schema of the administration API.
 type InactiveLimit struct {
-	// platform (a ceiling) or tenant (a rule of the tenant).
+	// organization (a ceiling of the organization on the tenant) or tenant (a rule of the tenant).
 	Level    string      `json:"level"`
 	RuleID   string      `json:"rule_id"`
 	Metric   LimitMetric `json:"metric"`

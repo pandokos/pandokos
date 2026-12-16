@@ -331,7 +331,7 @@
           "$ref": "#/$defs/Currency"
         },
         "level": {
-          "description": "platform (a ceiling) or tenant (a rule of the tenant).",
+          "description": "organization (a ceiling of the organization on the tenant) or tenant (a rule of the tenant).",
           "type": "string"
         },
         "metric": {

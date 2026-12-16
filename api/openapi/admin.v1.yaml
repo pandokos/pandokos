@@ -7201,7 +7201,7 @@ components:
       additionalProperties: false
       required: [level, rule_id, metric, currency]
       properties:
-        level: {type: string, description: 'platform (a ceiling) or tenant (a rule of the tenant).'}
+        level: {type: string, description: 'organization (a ceiling of the organization on the tenant) or tenant (a rule of the tenant).'}
         rule_id: {$ref: '#/components/schemas/ID'}
         metric: {$ref: '#/components/schemas/LimitMetric'}
         currency: {$ref: '#/components/schemas/Currency'}

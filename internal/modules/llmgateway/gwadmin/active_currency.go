@@ -128,16 +128,17 @@ func (s *server) SetActiveCurrency(ctx context.Context, in adminapi.SetActiveCur
 	return &out, nil
 }
 
-// inactiveLimits lists, for a new currency, the cost rules of the tenant and the ceilings of the platform
-// that apply to it whose currency is another: from the change they count and refuse nothing. A default
-// ceiling the tenant's own ceiling of the same scope, metric and currency replaces is left out. Ordered
-// by level, then rule ID; at most the first 100 are returned, and the count is of all of them. Both lists are read in the session of the tenant.
+// inactiveLimits lists, for a new currency, the cost rules of the tenant and the ceilings of its organization on it
+// (level organization) whose currency is another: from the change they count and refuse nothing. A default ceiling
+// the tenant's own ceiling of the same scope, metric and currency replaces is left out. Ordered by level, then rule
+// ID; at most the first 100 are returned, and the count is of all of them. Both lists are read in the session of the
+// tenant. The platform's ceilings are on the organization, in its billing currency, not on the tenant.
 func (s *server) inactiveLimits(ctx context.Context, q *queries.Queries, currency string) (list []adminapi.InactiveLimit, total int, err error) {
 	rules, err := q.ListLimitRules(ctx)
 	if err != nil {
 		return nil, 0, err
 	}
-	ceilings, err := q.ListPlatformLimitRules(ctx)
+	ceilings, err := q.ListOrganizationLimitRules(ctx)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -159,7 +160,7 @@ func (s *server) inactiveLimits(ctx context.Context, q *queries.Queries, currenc
 		if !costMetric(m) || r.Currency == currency || (r.IsDefault && own[slot{r.ProviderID, r.ModelID, r.Metric, r.Currency}]) {
 			continue
 		}
-		out = append(out, adminapi.InactiveLimit{Level: "platform", RuleID: r.ID, Metric: m, Currency: r.Currency})
+		out = append(out, adminapi.InactiveLimit{Level: "organization", RuleID: r.ID, Metric: m, Currency: r.Currency})
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].Level != out[j].Level {

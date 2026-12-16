@@ -635,8 +635,7 @@ type ListLimitRulesRow struct {
 // identifier (migration 0011); every statement that returns a rule also returns subject_id (the
 // service account ID, the key ID of the virtual key, or the ID of the subject mapping) and the
 // names of the provider and the model, read through the foreign keys.
-// Gateway pool, session of the tenant whose rules are loaded. platform_limit_rule shows the
-// defaults and the tenant's own rows in that session.
+// Gateway pool, session of the tenant whose rules are loaded.
 func (q *Queries) ListLimitRules(ctx context.Context) ([]ListLimitRulesRow, error) {
 	rows, err := q.db.Query(ctx, listLimitRules)
 	if err != nil {
@@ -761,63 +760,6 @@ func (q *Queries) ListLimitRulesPage(ctx context.Context, arg ListLimitRulesPage
 			&i.Thresholds,
 			&i.CreatedAt,
 			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listPlatformLimitRules = `-- name: ListPlatformLimitRules :many
-SELECT r.id, (r.tenant_id IS NULL)::boolean AS is_default,
-       COALESCE(r.provider_id::text, '')::text AS provider_id, COALESCE(r.model_id::text, '')::text AS model_id,
-       COALESCE(p.name, '')::text AS provider, COALESCE(m.name, '')::text AS model,
-       r.metric, r.limit_value, r.currency, r.enforce, r.thresholds
-  FROM pandokos.platform_limit_rule r
-  LEFT JOIN pandokos.provider p ON p.id = r.provider_id
-  LEFT JOIN pandokos.model m ON m.id = r.model_id
- ORDER BY r.tenant_id NULLS FIRST, r.id
-`
-
-type ListPlatformLimitRulesRow struct {
-	ID         string
-	IsDefault  bool
-	ProviderID string
-	ModelID    string
-	Provider   string
-	Model      string
-	Metric     string
-	LimitValue int64
-	Currency   string
-	Enforce    bool
-	Thresholds []int16
-}
-
-func (q *Queries) ListPlatformLimitRules(ctx context.Context) ([]ListPlatformLimitRulesRow, error) {
-	rows, err := q.db.Query(ctx, listPlatformLimitRules)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListPlatformLimitRulesRow{}
-	for rows.Next() {
-		var i ListPlatformLimitRulesRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.IsDefault,
-			&i.ProviderID,
-			&i.ModelID,
-			&i.Provider,
-			&i.Model,
-			&i.Metric,
-			&i.LimitValue,
-			&i.Currency,
-			&i.Enforce,
-			&i.Thresholds,
 		); err != nil {
 			return nil, err
 		}

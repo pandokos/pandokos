@@ -15,9 +15,9 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/queries"
 )
 
-// limitStatements covers the two statements of sprint 5.1: the limit rules of a tenant and the
-// platform ceilings a tenant's session sees (its own and the defaults), read in the session of the
-// tenant by the gateway role. The rows are written by the admin role and removed again.
+// limitStatements covers the statement of sprint 5.1 that stays: the limit rules of a tenant, read in the session
+// of the tenant by the gateway role (the platform's ceilings on a tenant are the organization's since sprint 13.3,
+// read by ListOrganizationLimitRules). The rows are written by the admin role.
 func limitStatements(c context.Context, t *testing.T, admin, gateway *store.DB, tid tenant.ID, tenantID, keyID string, called map[string]bool) {
 	t.Helper()
 	must := func(what string, err error) {
@@ -44,28 +44,6 @@ func limitStatements(c context.Context, t *testing.T, admin, gateway *store.DB, 
 		}
 		return nil
 	}))
-	must("platform rules written", admin.Platform(c, func(c context.Context, tx store.Tx) error {
-		for _, r := range []struct {
-			tenant *string
-			metric string
-			value  int64
-		}{
-			{nil, "concurrent_requests", 100},
-			{&tenantID, "requests_per_minute", 500},
-		} {
-			if _, err := tx.Exec(c, `INSERT INTO pandokos.platform_limit_rule (tenant_id, metric, limit_value) VALUES ($1::uuid, $2, $3)`, r.tenant, r.metric, r.value); err != nil {
-				return err
-			}
-		}
-		return nil
-	}))
-	defer func() {
-		must("platform rules removed", admin.Platform(c, func(c context.Context, tx store.Tx) error {
-			_, err := tx.Exec(c, `DELETE FROM pandokos.platform_limit_rule`)
-			return err
-		}))
-	}()
-
 	must("rules read", gateway.WithTenant(c, tid, func(c context.Context, tx store.Tx) error {
 		q := queries.New(tx)
 		called["ListLimitRules"] = true
@@ -88,23 +66,6 @@ func limitStatements(c context.Context, t *testing.T, admin, gateway *store.DB, 
 		}
 		if !reflect.DeepEqual(rules, want) {
 			t.Errorf("ListLimitRules: %+v, want %+v", rules, want)
-		}
-		called["ListPlatformLimitRules"] = true
-		platform, err := q.ListPlatformLimitRules(c)
-		if err != nil {
-			return err
-		}
-		wantPlatform := []queries.ListPlatformLimitRulesRow{
-			{IsDefault: true, Metric: "concurrent_requests", LimitValue: 100, Enforce: true, Thresholds: []int16{}},
-			{IsDefault: false, Metric: "requests_per_minute", LimitValue: 500, Enforce: true, Thresholds: []int16{}},
-		}
-		for i := range wantPlatform {
-			if i < len(platform) {
-				wantPlatform[i].ID = platform[i].ID
-			}
-		}
-		if !reflect.DeepEqual(platform, wantPlatform) {
-			t.Errorf("ListPlatformLimitRules: %+v, want %+v", platform, wantPlatform)
 		}
 		return nil
 	}))
