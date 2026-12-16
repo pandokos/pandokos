@@ -231,7 +231,7 @@ func (r *OrganizationRelay) round(ctx context.Context, org organization.ID) (int
 	}
 
 	if unsecret {
-		return r.settleSecret(ctx, org, row, token)
+		return 0, r.settleSecret(ctx, org, row, token)
 	}
 	// No request starts after half the lease, nor so late that the settle would come after the lease: the last request
 	// may last the delivery timeout, and a wave the same (as the relay of the tenants).
@@ -319,7 +319,7 @@ func (r *OrganizationRelay) settle(ctx context.Context, org organization.ID, set
 
 // settleSecret records a round whose secret cannot be opened (damaged, or the key service is down) as a failure with a
 // back-off. It is not an attempt to deliver the head event: the failures that decide a skip stay as they are.
-func (r *OrganizationRelay) settleSecret(ctx context.Context, org organization.ID, row queries.GetOrganizationEventWebhookForDeliveryRow, token string) (int, error) {
+func (r *OrganizationRelay) settleSecret(ctx context.Context, org organization.ID, row queries.GetOrganizationEventWebhookForDeliveryRow, token string) error {
 	now := r.now()
 	set := queries.SettleOrganizationEventWebhookParams{
 		CursorSeq: row.CursorSeq, Failures: row.Failures, NextAttemptAt: now.Add(min(time.Minute, r.maxBackoff())),
@@ -327,12 +327,12 @@ func (r *OrganizationRelay) settleSecret(ctx context.Context, org organization.I
 	}
 	settled, err := r.settle(ctx, org, set)
 	if err != nil {
-		return 0, err
+		return err
 	}
 	if settled {
 		r.log().Warn("organization webhook secret cannot be opened", slog.String("organization_id", org.String()))
 	}
-	return 0, nil
+	return nil
 }
 
 // OrganizationEvent is a row of the log of an organization as the renderer takes it.
