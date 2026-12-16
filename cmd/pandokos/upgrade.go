@@ -13,9 +13,12 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/config"
+	"github.com/pandokos/pandokos/internal/kernel/orgjob"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/governance"
 )
 
 const upgradeUsage = "usage: pandokos upgrade status [--config FILE]\n" +
@@ -119,6 +122,10 @@ func runUpgrade(ctx context.Context, args []string, stdout, stderr io.Writer, en
 			fmt.Fprintf(stdout, "  organization %s: %d users split\n", r.Organization, r.Users)
 		}
 		printLegacy(stdout, legacy)
+		if err := convertModules(cctx, db, stdout); err != nil {
+			fmt.Fprintf(stderr, "error: %v\n", err)
+			return 1
+		}
 		return 0
 	}
 
@@ -177,7 +184,66 @@ func runUpgrade(ctx context.Context, args []string, stdout, stderr io.Writer, en
 	fmt.Fprintf(stdout, "%d identities in several tenants\n", identities)
 	fmt.Fprintf(stdout, "%d federated members\n", federated)
 	fmt.Fprintf(stdout, "%d users to split\n", toSplit)
+	converted, err := governance.Converted(cctx, db)
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return 1
+	}
+	if converted {
+		fmt.Fprintln(stdout, "governance: converted")
+	} else {
+		fmt.Fprintln(stdout, "governance: mirrored")
+	}
+	mismatched, err := governance.CurrencyMismatches(cctx, db)
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return 1
+	}
+	fmt.Fprintf(stdout, "%d cost ceilings in a currency other than the billing currency of their organization\n", mismatched)
 	return 0
+}
+
+// maxConversionPasses bounds the conversion of the modules' data: it completes in one pass once every tenant has
+// an organization, so a few more only cover a tenant created while it runs.
+const maxConversionPasses = 5
+
+// convertModules gives the tenants that have no organization one and runs the conversion of each module until
+// every module says it is done, printing what each pass converted.
+func convertModules(ctx context.Context, db *store.DB, stdout io.Writer) error {
+	printed := false
+	for range maxConversionPasses {
+		if _, err := orgjob.AdoptTenants(ctx, db); err != nil {
+			return fmt.Errorf("cannot adopt the tenants: %w", err)
+		}
+		complete := true
+		for _, m := range modules(llmgateway.Options{}) {
+			convert := m.Lifecycle().Convert
+			if convert == nil {
+				continue
+			}
+			var summary string
+			var done bool
+			if err := db.Platform(ctx, func(c context.Context, tx store.Tx) error {
+				var err error
+				summary, done, err = convert(c, tx)
+				return err
+			}); err != nil {
+				return fmt.Errorf("cannot convert %s: %w", m.Name(), err)
+			}
+			if summary != "" {
+				fmt.Fprintf(stdout, "governance: %s\n", summary)
+				printed = true
+			}
+			complete = complete && done
+		}
+		if complete {
+			if !printed {
+				fmt.Fprintln(stdout, "governance: nothing left to convert")
+			}
+			return nil
+		}
+	}
+	return fmt.Errorf("the conversion is not complete after %d passes: a tenant keeps a ceiling or a grant without an organization", maxConversionPasses)
 }
 
 // listLegacy reads what stays in the model of v0.4 (the list of GET /v1/identity/legacy).

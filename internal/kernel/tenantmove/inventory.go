@@ -63,6 +63,9 @@ type Part struct {
 	// v0.4 is fixed): release deletes the rows of each with its Delete and counts the rest with its Count, and
 	// they are not carried.
 	Released []Table
+	// ExportWarnings returns what the owner holds of the tenant that the bundle does not carry, one line each;
+	// the export's report lists them. Nil for none.
+	ExportWarnings func(ctx context.Context, tx pgx.Tx) ([]string, error)
 	// Masked returns the columns of a table that the comparison leaves out (nil for none).
 	Masked func(table string, withoutSecrets bool) []string
 }

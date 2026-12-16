@@ -68,17 +68,18 @@ const (
 // Part is the gateway's part of the move.
 func Part() tenantmove.Part {
 	return tenantmove.Part{
-		Owner:         Owner,
-		Tables:        append([]tenantmove.Table(nil), tables...),
-		Columns:       map[string][]string{"provider_credential": columnsCredential},
-		Manifest:      manifest,
-		BeforeImport:  ensurePartitions,
-		Preflight:     preflight,
-		AfterImport:   revokeCredentials,
-		CheckImported: dependenciesThere,
-		CheckSecrets:  CheckSecrets,
-		Masked:        masked,
-		Released:      released,
+		Owner:          Owner,
+		Tables:         append([]tenantmove.Table(nil), tables...),
+		Columns:        map[string][]string{"provider_credential": columnsCredential},
+		Manifest:       manifest,
+		BeforeImport:   ensurePartitions,
+		Preflight:      preflight,
+		AfterImport:    revokeCredentials,
+		CheckImported:  dependenciesThere,
+		CheckSecrets:   CheckSecrets,
+		Masked:         masked,
+		Released:       released,
+		ExportWarnings: exportWarnings,
 	}
 }
 
@@ -93,6 +94,18 @@ func manifest(ctx context.Context, tx pgx.Tx, m *tenantmove.Manifest) error {
 		m.Usage = tenantmove.UsageRange{FirstMonth: *first, LastMonth: *last}
 	}
 	return nil
+}
+
+// exportWarnings says how many ceilings of the tenant's organization name the tenant: they are not carried.
+func exportWarnings(ctx context.Context, tx pgx.Tx) ([]string, error) {
+	var n int64
+	if err := tx.QueryRow(ctx, released[0].Count).Scan(&n); err != nil {
+		return nil, fmt.Errorf("cannot count the ceilings of the organization: %w", err)
+	}
+	if n == 0 {
+		return nil, nil
+	}
+	return []string{fmt.Sprintf("organization ceilings are not carried: %d", n)}, nil
 }
 
 // ensurePartitions creates the monthly partitions of the usage range of the bundle.

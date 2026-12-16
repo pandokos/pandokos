@@ -16,6 +16,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/vault"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/credentials"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/events"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/governance"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/gwadmin"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/gwdeclare"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/gwmove"
@@ -98,7 +99,7 @@ func (*gateway) EventTypes() []outbox.EventType   { return events.Types() }
 func (*gateway) Sections() []declare.Section      { return gwdeclare.Sections() }
 func (*gateway) ExportKinds() []tenantexport.Kind { return slices.Clone(exportKinds) }
 func (*gateway) Lifecycle() module.Lifecycle {
-	return module.Lifecycle{Erase: eraseOrganizationLimits, Move: gwmove.Part()}
+	return module.Lifecycle{Erase: eraseOrganizationLimits, Move: gwmove.Part(), Convert: convertGovernance}
 }
 
 // eraseOrganizationLimits removes the ceilings of an organization that name the tenant of the session: the shared
@@ -108,10 +109,20 @@ func eraseOrganizationLimits(ctx context.Context, tx store.Tx, _ int) (int64, er
 	return 0, err
 }
 
+// convertGovernance is the module's conversion of v0.4 grants and ceilings.
+func convertGovernance(ctx context.Context, tx store.Tx) (string, bool, error) {
+	c, err := governance.Convert(ctx, tx)
+	return c.Summary(), c.Complete, err
+}
+
 // Register builds the module's administration part when the process has the admin role: its handlers over
 // the kit, a sealer in the module's key domain, a validator over the egress guard, and a ledger over the
 // admin pool.
 func (g *gateway) Register(k module.Kernel, r module.Registrar) error {
+	if db := k.DB[module.RoleWorker]; db != nil {
+		job := &governance.Job{DB: db, Log: k.Logger}
+		r.Job(module.RoleWorker, "governance", job.Run)
+	}
 	if k.Admin == nil {
 		return nil
 	}

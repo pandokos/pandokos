@@ -86,3 +86,32 @@ func TestUpgradeCommandsIdentityLines(t *testing.T) {
 		t.Errorf("status after: %d\n%s", code, out)
 	}
 }
+
+// The governance lines of pandokos upgrade status and upgrade complete: mirrored before, a line for the conversion
+// at complete, converted after, and the count of ceilings in another currency.
+func TestUpgradeCommandsGovernanceLines(t *testing.T) {
+	t.Parallel()
+	tree := instance.Build(t)
+	d := dbtest.NewMigrated(t)
+	d.SeedLegacyWorld(t)
+	run := func(args ...string) (int, string) {
+		code, out, errs := tree.Run(t, d.Env(t), args...)
+		return code, out + errs
+	}
+	code, out := run("upgrade", "status")
+	if code != 0 || !strings.Contains(out, "governance: mirrored") || !strings.Contains(out, "cost ceilings in a currency other than") {
+		t.Fatalf("status before: %d\n%s", code, out)
+	}
+	code, out = run("upgrade", "complete")
+	if code != 0 || !strings.Contains(out, "governance: ") {
+		t.Fatalf("complete: %d\n%s", code, out)
+	}
+	code, out = run("upgrade", "status")
+	if code != 0 || !strings.Contains(out, "governance: converted") {
+		t.Fatalf("status after: %d\n%s", code, out)
+	}
+	code, out = run("upgrade", "complete")
+	if code != 0 || !strings.Contains(out, "governance: nothing left to convert") {
+		t.Fatalf("second complete: %d\n%s", code, out)
+	}
+}
