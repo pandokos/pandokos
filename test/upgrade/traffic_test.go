@@ -408,12 +408,13 @@ func TestUpgradeWithTraffic(t *testing.T) {
 }
 
 // stableHeaders is the headers of a refusal that a person reads, without the ones that differ by
-// time or by request (the seconds until the reset among them), in one text.
+// time or by request (the seconds until the reset among them) and the one that v0.5 adds (the level of the
+// ceiling), in one text.
 func stableHeaders(h http.Header) string {
 	var out []string
 	for k, v := range h {
 		switch http.CanonicalHeaderKey(k) {
-		case "Date", "Content-Length", "X-Request-Id", "X-Pandokos-Request-Id", "Retry-After", "X-Pandokos-Limit-Reset":
+		case "Date", "Content-Length", "X-Request-Id", "X-Pandokos-Request-Id", "Retry-After", "X-Pandokos-Limit-Reset", "X-Pandokos-Limit-Level":
 			continue
 		}
 		out = append(out, k+": "+strings.Join(v, ","))
