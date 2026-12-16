@@ -32,7 +32,7 @@ func TestCompatibleProviderByConfiguration(t *testing.T) {
 	id, admin := p.newTenant(t, boot, "compat-tenant")
 	_, key := p.newInferenceKey(t, admin, id)
 	for _, m := range []string{fakeprovider.ModelCompatRefusesOption, fakeprovider.ModelCompatUsageLastChunk, fakeprovider.ModelBasic} {
-		p.mustCLI(t, boot, "model", "grant", "--tenant", id, "compat/"+m)
+		p.grantModel(t, boot, id, "compat/"+m)
 	}
 	p.addCredential(t, admin, "compat", secret)
 

@@ -30,6 +30,12 @@ Commands:
   kek-version list
   kek list|rotate --organization ORG
   organization list|get|create|update|suspend|reactivate|delete|administrator
+  organization grants list|grant|revoke --tenant T MODEL
+  organization limits list|create|get|update|delete
+  organization platform-limits list
+  organization usage report|export [--from T --to T] [--period P]
+  organization events export [--after N] [--limit N] [--out FILE]
+  organization webhook show|set|rotate-secret|delete
   service-account list|create|get|update|disable|enable
   key list|create|get|revoke
   platform-key list|create|get|revoke
@@ -37,7 +43,7 @@ Commands:
   tenant-credential list|get|disable|revoke
   provider list|create|get|update|delete
   endpoint list|create|get|update|delete
-  model list|create|get|update|delete|grants|grant|revoke-grant
+  model list|create|get|update|delete|grants|grant|revoke
   price list|override|delete|clear-override
   price-import list|get|run
   price-list lists|list|get|set|delete|currency get|currency set
@@ -61,8 +67,9 @@ Commands:
   organization-user list|create|get|update|disable|enable|unlock|reset-password|revoke-sessions|set-membership|remove-membership
   organization-support list|open|get|close
   organization-credential list|get|disable|revoke
-  limit list|create|get|update|delete|platform|events|usage
-  platform-limit list|create|get|update|delete
+  limit list|create|get|update|delete|organization|events|usage
+  platform-limit list|create|get|update|delete|time-zone show|set --organization ORG
+  platform usage report|export [--organization ORG] [--from T --to T] [--period P]
   platform-user list|create|get|update|disable|enable|reset-password|unlock|revoke-sessions
   member list|add|get|update|remove|disable|enable|reset-password|unlock|revoke-sessions
   permission list

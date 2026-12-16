@@ -146,13 +146,20 @@ func (p Plan) Apply(ctx context.Context, c *adminapi.Client) (Result, error) {
 	return r, nil
 }
 
-// NewDestinations lists the names of the event destinations the plan creates, so that the caller
-// can see before any call that the files for their secrets are free.
-func (p Plan) NewDestinations() []string {
+// NewSecrets lists the names under which the plan hands a signing secret to the sink (those of the event
+// destinations and of the event webhook it creates), so that the caller can see before any call that the files
+// for them are free.
+func (p Plan) NewSecrets() []string {
 	var out []string
 	for _, ch := range p.Changes {
-		if ch.Action == "create" && ch.run != nil && strings.HasPrefix(ch.Resource, "event_destination ") {
-			out = append(out, strings.TrimPrefix(ch.Resource, "event_destination "))
+		if ch.Action != "create" || ch.run == nil {
+			continue
+		}
+		switch {
+		case strings.HasPrefix(ch.Resource, "event_destination "):
+			out = append(out, secretDestination+strings.TrimPrefix(ch.Resource, "event_destination "))
+		case ch.Resource == "event_webhook":
+			out = append(out, secretWebhook)
 		}
 	}
 	return out

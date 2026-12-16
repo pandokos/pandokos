@@ -446,7 +446,7 @@ commands that return a generated password print it once on standard output, or w
 | `tenant-credential list`, `get`, `disable`, `revoke` (`--reason` required on the last two) | `listTenantCredentials`, `getTenantCredential`, `disableTenantCredential`, `revokeTenantCredential` |
 | `provider list`, `create`, `get`, `update`, `delete` | `listProviders`, `createProvider`, `getProvider`, `updateProvider`, `deleteProvider` |
 | `endpoint list`, `create`, `get`, `update`, `delete` (after `PROVIDER`) | `listEndpoints`, `createEndpoint`, `getEndpoint`, `updateEndpoint`, `deleteEndpoint` |
-| `model list`, `create`, `get`, `update`, `delete`, `grants`, `grant`, `revoke-grant` | `listModels`, `createModel`, `getModel`, `updateModel`, `deleteModel`, `listModelGrants`, `grantModel`, `revokeModelGrant` |
+| `model list`, `create`, `get`, `update`, `delete`, `grants`, `grant`, `revoke` | `listModels`, `createModel`, `getModel`, `updateModel`, `deleteModel`, `listModelGrants`, `grantModel`, `revokeModelGrant` |
 | `price list`, `override`, `delete`, `clear-override` (after `MODEL`) | `listPriceVersions`, `createPriceOverride`, `deletePriceVersion`, `clearPriceOverride` |
 | `price-import list`, `get`, `run` | `listPriceImports`, `getPriceImport`, `runPriceImport` |
 | `tenant-model list` | `listTenantModels` |
@@ -803,7 +803,7 @@ reference `provider/name` wherever it takes a model.
 Flags of the catalogue commands: `provider create NAME --family F [--display-name --description
 --dataset-provider --stream-usage-option add|omit]`; `endpoint create PROVIDER NAME --base-url U [--region --private --default]`;
 `model create REF [--upstream-id --availability --status --capability ...  --context-window
---max-output-tokens --default-output-tokens]`; `model grant|revoke-grant MODEL --tenant T`; `price override MODEL --currency C
+--max-output-tokens --default-output-tokens]`; `model grant|revoke MODEL --organization O`; `price override MODEL --currency C
 --rate category[@threshold]=amount ... [--valid-from --note]`; `price clear-override MODEL --reason R`;
 `price-import run [--source embedded|remote] [--dry-run]`; `model-restriction set --tenant T --model REF
 ...` or `--none`. Update commands clear an optional text member with `--flag ""`; booleans are set with

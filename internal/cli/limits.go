@@ -434,7 +434,7 @@ var limitCommands = []command{
 
 	{[]string{"platform-limit", "update"}, "updatePlatformLimit", func(a *app, args []string) error {
 		fs := a.flags("platform-limit update")
-		limit := fs.Int("limit", 0, "requests or tokens")
+		limit := fs.Int("limit", 0, "requests or tokens (the organization of a rule is fixed: delete it and create one with --organization)")
 		amount := fs.String("amount", "", "the budget as a decimal")
 		soft := fs.Bool("soft", false, "never refuse: only record the thresholds")
 		enforce := fs.Bool("enforce", false, "refuse at the limit")

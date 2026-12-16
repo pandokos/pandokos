@@ -572,15 +572,15 @@ var catalogueCommands = []command{
 		return a.printResource(g)
 	}},
 
-	{[]string{"model", "revoke-grant"}, "revokeModelGrant", func(a *app, args []string) error {
-		fs := a.flags("model revoke-grant")
+	{[]string{"model", "revoke"}, "revokeModelGrant", func(a *app, args []string) error {
+		fs := a.flags("model revoke")
 		organizationFlag := fs.String("organization", "", "organization ID or name (required)")
 		id, _, err := a.modelTarget(fs, args, 0)
 		if err != nil {
 			return err
 		}
 		if *organizationFlag == "" {
-			return usagef("model revoke-grant needs --organization")
+			return usagef("model revoke needs --organization")
 		}
 		g, err := a.client.RevokeModelGrant(a.ctx, adminapi.RevokeModelGrantInput{Model: id, Organization: *organizationFlag})
 		if err != nil {

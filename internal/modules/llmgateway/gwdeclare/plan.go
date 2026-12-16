@@ -227,13 +227,48 @@ func planModels(p *declare.Planner, st *declare.State, v any) error {
 	return nil
 }
 
-// errOrganizationDocument is the answer to a member of the platform document that names organizations from sprint 13.3.
-var errOrganizationDocument = errors.New("gwdeclare: model_grants and platform_limits of the platform document name organizations from sprint 13.3, and are applied by part C9")
-
 // planGrants plans the grants of models to organizations.
-func planGrants(_ *declare.Planner, _ *declare.State, v any) error {
-	if len(v.([]ModelGrant)) > 0 {
-		return errOrganizationDocument
+func planGrants(p *declare.Planner, st *declare.State, v any) error {
+	g := gwState(st)
+	type grantKey struct{ ref, org string }
+	have := map[grantKey]bool{}
+	for _, m := range g.models {
+		for _, gr := range g.grants[m.ID] {
+			have[grantKey{m.Provider + "/" + m.Name, gr.OrganizationName}] = true
+		}
+	}
+	docGrants := slices.Clone(v.([]ModelGrant))
+	slices.SortFunc(docGrants, func(a, b ModelGrant) int {
+		return cmp.Or(cmp.Compare(a.Provider, b.Provider), cmp.Compare(a.Model, b.Model))
+	})
+	inDoc := map[grantKey]bool{}
+	for _, d := range docGrants {
+		ref := d.Provider + "/" + d.Model
+		for _, org := range declare.Sorted(d.Organizations) {
+			k := grantKey{ref, org}
+			inDoc[k] = true
+			if have[k] {
+				continue
+			}
+			p.Create("model_grant "+ref+" "+org, func(ctx context.Context, c *adminapi.Client) error {
+				id := p.Ref("model")[ref]
+				if id == "" {
+					return errors.New("the model has no ID")
+				}
+				_, err := c.GrantModel(ctx, adminapi.GrantModelInput{Model: id, Organization: org})
+				return err
+			})
+		}
+	}
+	var keys []grantKey
+	for k := range have {
+		keys = append(keys, k)
+	}
+	slices.SortFunc(keys, func(a, b grantKey) int { return cmp.Or(cmp.Compare(a.ref, b.ref), cmp.Compare(a.org, b.org)) })
+	for _, k := range keys {
+		if !inDoc[k] {
+			p.NotInDocument("model_grant " + k.ref + " " + k.org)
+		}
 	}
 	return nil
 }
@@ -297,10 +332,44 @@ func planOverrides(p *declare.Planner, st *declare.State, v any) error {
 	return nil
 }
 
-// planCeilings plans the platform ceilings on organizations.
-func planCeilings(_ *declare.Planner, _ *declare.State, v any) error {
-	if len(v.([]Limit)) > 0 {
-		return errOrganizationDocument
+// planCeilings plans the ceilings of the platform on organizations.
+func planCeilings(p *declare.Planner, st *declare.State, v any) error {
+	g := gwState(st)
+	have := map[string]adminapi.PlatformLimit{}
+	for _, r := range g.ceilings {
+		name := cmp.Or(r.OrganizationName, "default")
+		have[limitKey(name, Limit{Provider: r.Provider, Model: r.Model, Metric: string(r.Metric), Currency: r.Currency})] = r
+	}
+	docLimits := slices.Clone(v.([]Limit))
+	slices.SortFunc(docLimits, func(a, b Limit) int { return cmp.Compare(limitKey(a.orgRef(), a), limitKey(b.orgRef(), b)) })
+	seen := map[string]bool{}
+	for _, l := range docLimits {
+		key := limitKey(l.orgRef(), l)
+		seen[key] = true
+		res := "platform_limit " + limitResource(l.orgRef(), l)
+		cur, ok := have[key]
+		if !ok {
+			p.Create(res, func(ctx context.Context, c *adminapi.Client) error {
+				_, err := c.CreatePlatformLimit(ctx, adminapi.CreatePlatformLimitInput{Body: adminapi.PlatformLimitCreate{Organization: l.Organization, Provider: l.Provider, Model: l.Model,
+					Metric: adminapi.LimitMetric(l.Metric), Limit: l.Limit, Amount: l.Amount, Currency: l.Currency, Enforce: l.Enforce, Thresholds: l.Thresholds}})
+				return err
+			})
+			continue
+		}
+		body, changed := limitUpdate(l, cur.Limit, cur.Amount, cur.Enforce, cur.Thresholds)
+		if len(changed) > 0 {
+			id := cur.ID
+			p.Update(res, declare.Join(changed), func(ctx context.Context, c *adminapi.Client) error {
+				_, err := c.UpdatePlatformLimit(ctx, adminapi.UpdatePlatformLimitInput{Rule: id, Body: body})
+				return err
+			})
+		}
+	}
+	for _, k := range declare.SortedKeys(have) {
+		if !seen[k] {
+			r := have[k]
+			p.NotInDocument("platform_limit " + limitResource(cmp.Or(r.OrganizationName, "default"), Limit{Provider: r.Provider, Model: r.Model, Metric: string(r.Metric), Currency: r.Currency}))
+		}
 	}
 	return nil
 }

@@ -543,7 +543,7 @@ func TestReferenceDocuments(t *testing.T) {
 		api := read(t, "docs/reference/admin-api.md")
 		for _, w := range []string{
 			"`price_source_unavailable`", "`price_dataset_invalid`", "502", "422",
-			"import-prices", "price-import", "tenant-model", "model-restriction", "revoke-grant", "clear-override",
+			"import-prices", "price-import", "tenant-model", "model-restriction", "`revoke`", "clear-override",
 		} {
 			if !strings.Contains(api, w) {
 				t.Errorf("admin-api.md lacks %q", w)

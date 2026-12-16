@@ -25,6 +25,7 @@ const (
 	orderOrganizationServiceAccounts = 20
 	orderOrganizationIssuers         = 30
 	orderOrganizationMappings        = 40
+	orderEventWebhook                = 70 // after the gateway's members (50, 60)
 	// Tenant document.
 	orderRoles           = 30
 	orderServiceAccounts = 40
@@ -43,6 +44,7 @@ const (
 	stepOrganizationServiceAccounts = 20
 	stepOrganizationIssuers         = 30
 	stepOrganizationMappings        = 40
+	stepEventWebhook                = 70 // after the gateway's steps (50, 60)
 	// Plan of a tenant document: the first half of the settings is 10, the model restriction 40, the limits 70,
 	// the price lists 80, the second half of the settings 90 (the gateway's).
 	stepRoles           = 20
@@ -50,6 +52,12 @@ const (
 	stepTokenIssuers    = 50
 	stepSubjectMappings = 60
 	stepDestinations    = 100
+)
+
+// The names under which a signing secret goes to the sink of the options.
+const (
+	secretDestination = "event-destination-"
+	secretWebhook     = "organization-event-webhook"
 )
 
 // KernelSections are the members of a document that the kernel owns: the tenants of an organization, the organizations, the platform issuers, the
@@ -68,6 +76,8 @@ func KernelSections() []Section {
 			Validate: validateOrganizationIssuers, Read: readOrganizationIssuers, Export: exportOrganizationIssuers, Steps: []Step{{Order: stepOrganizationIssuers, Plan: planOrganizationIssuers}}},
 		{Key: "subject_mappings", Kind: KindOrganization, Order: orderOrganizationMappings, New: func() any { return new([]SubjectMapping) },
 			Validate: validateOrganizationMappings, Read: readOrganizationMappings, Export: exportOrganizationMappings, Steps: []Step{{Order: stepOrganizationMappings, Plan: planOrganizationMappings}}},
+		{Key: "event_webhook", Kind: KindOrganization, Order: orderEventWebhook, New: func() any { return new(*EventWebhook) },
+			Validate: validateEventWebhook, Read: readEventWebhook, Export: exportEventWebhook, Steps: []Step{{Order: stepEventWebhook, Plan: planEventWebhook}}},
 		{Key: "service_accounts", Kind: KindPlatform, Order: orderPlatformServiceAccounts, New: func() any { return new([]ServiceAccount) },
 			Validate: validatePlatformAccounts, Read: readPlatformAccounts, Export: exportPlatformAccounts, Steps: []Step{{Order: stepPlatformServiceAccounts, Plan: planPlatformAccounts}}},
 		{Key: "subject_mappings", Kind: KindPlatform, Order: orderPlatformSubjectMappings, New: func() any { return new([]SubjectMapping) },
@@ -873,7 +883,7 @@ func planDestinations(p *Planner, st *State, v any) error {
 				}
 				secret := []byte(made.Secret)
 				defer clear(secret)
-				if err := sink("event-destination-"+d.Name, secret); err != nil {
+				if err := sink(secretDestination+d.Name, secret); err != nil {
 					return fmt.Errorf("the destination was created and its signing secret could not be written (run event-destination rotate-secret to obtain one): %w", err)
 				}
 				return nil
@@ -961,4 +971,84 @@ func bindingBundle(require bool, bundle string) *string {
 		return nil
 	}
 	return Ptr(bundle)
+}
+
+// ---- event webhook (organization document)
+
+func validateEventWebhook(_ *Document, v any) error {
+	if w := v.(*EventWebhook); w != nil && w.URL == "" {
+		return Invalidf("the event webhook needs a url")
+	}
+	return nil
+}
+
+func readEventWebhook(ctx context.Context, c *adminapi.Client, st *State) error {
+	w, err := Soft(c.GetOrganizationEventWebhook(ctx, adminapi.GetOrganizationEventWebhookInput{Organization: st.Organization()}))
+	if err != nil {
+		return err
+	}
+	st.Put(keyEventWebhook, w)
+	return nil
+}
+
+func exportEventWebhook(st *State) (any, []string) {
+	w := StateGet[*adminapi.OrganizationEventWebhook](st, keyEventWebhook)
+	if w == nil {
+		return (*EventWebhook)(nil), nil
+	}
+	return &EventWebhook{URL: w.URL, Enabled: Ptr(w.Enabled)}, nil
+}
+
+// planEventWebhook plans the address and the state of the webhook of an organization. An absent webhook is created
+// only when there is a sink for its signing secret, which the answer carries once; without a sink it is skipped.
+func planEventWebhook(p *Planner, st *State, v any) error {
+	d := v.(*EventWebhook)
+	cur := StateGet[*adminapi.OrganizationEventWebhook](st, keyEventWebhook)
+	org := p.Target.Organization
+	const res = "event_webhook"
+	switch {
+	case d == nil && cur != nil:
+		p.NotInDocument(res)
+	case d == nil:
+	case cur == nil:
+		sink := p.opts.SecretSink
+		if sink == nil {
+			p.changes = append(p.changes, Change{Action: "skipped", Resource: res, Detail: "needs --secrets-out", alone: true})
+			return nil
+		}
+		p.Create(res, func(ctx context.Context, c *adminapi.Client) error {
+			made, err := c.PutOrganizationEventWebhook(ctx, adminapi.PutOrganizationEventWebhookInput{Organization: org,
+				Body: adminapi.OrganizationEventWebhookPut{URL: d.URL, Enabled: d.Enabled == nil || *d.Enabled}})
+			if err != nil {
+				return err
+			}
+			if made.Secret == "" {
+				return errors.New("the webhook was created and the answer holds no signing secret: run organization webhook rotate-secret to obtain one")
+			}
+			secret := []byte(made.Secret)
+			defer clear(secret)
+			if err := sink(secretWebhook, secret); err != nil {
+				return fmt.Errorf("the webhook was created and its signing secret could not be written (run organization webhook rotate-secret to obtain one): %w", err)
+			}
+			return nil
+		})
+	default:
+		enabled := cur.Enabled
+		var changed []string
+		if d.URL != cur.URL {
+			changed = append(changed, "url")
+		}
+		if d.Enabled != nil && *d.Enabled != cur.Enabled {
+			enabled = *d.Enabled
+			changed = append(changed, "enabled")
+		}
+		if len(changed) > 0 {
+			p.Update(res, Join(changed), func(ctx context.Context, c *adminapi.Client) error {
+				_, err := c.PutOrganizationEventWebhook(ctx, adminapi.PutOrganizationEventWebhookInput{Organization: org,
+					Body: adminapi.OrganizationEventWebhookPut{URL: d.URL, Enabled: enabled}})
+				return err
+			})
+		}
+	}
+	return nil
 }

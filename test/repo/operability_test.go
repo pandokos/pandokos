@@ -752,7 +752,7 @@ func TestDeclarativeDocuments(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, l := range platformLimits {
-			ceiling = ceiling || (l.Tenant == "default" && l.Metric == "concurrent_requests" && l.Limit == 256 && l.Enforce)
+			ceiling = ceiling || (l.Organization == "" && l.Tenant == "" && l.Metric == "concurrent_requests" && l.Limit == 256 && l.Enforce)
 		}
 		if !ceiling {
 			t.Errorf("the example has no default ceiling of 256 concurrent requests: %+v", platformLimits)

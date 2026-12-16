@@ -38,9 +38,18 @@ func fixture(t *testing.T, name, got string) {
 // member (the top-level one) and a platform plan has no line on a tenant; and identity by level (sprint 13.2) moved
 // the token issuers to the organization document and removed the tenants a platform issuer lists, so the tenant export
 // has no `token_issuers:` member, the platform export no `tenants:` member of an issuer, and a plan has no line on a
-// token issuer of a tenant or on a tenant of a platform issuer. The fixtures are not rewritten; the lines are left out
+// token issuer of a tenant or on a tenant of a platform issuer; governance (sprint 13.3) made the grants and the
+// ceilings of the platform name organizations, which the lines of the platform fixture are rewritten to. The fixtures are not rewritten; the lines are left out
 // of what they are compared with.
 func movedSection(name string, want []byte) []byte {
+	if name == "platform.yaml" {
+		// Governance (sprint 13.3): the grants and the ceilings of the platform name organizations, the default ceiling
+		// has no organization.
+		want = []byte(strings.NewReplacer(
+			"    model: gpt-4o\n    tenant: acme\n", "    model: gpt-4o\n    organizations:\n      - acme\n",
+			"  - tenant: acme\n", "  - organization: acme\n",
+			"  - tenant: default\n    metric:", "  - metric:").Replace(string(want)))
+	}
 	var out []string
 	drop := ""   // the member that begins the skipped lines
 	indent := "" // the indentation of that member
@@ -138,7 +147,7 @@ func TestDeclareOfV04(t *testing.T) {
 		differing.PriceOverrides = append(differing.PriceOverrides, gwdeclare.PriceVersion{Provider: "openai", Model: "gpt-4o", ValidFrom: "2099-01-01T00:00:00Z", Note: "renewal", Currency: "USD",
 			Rates: []gwdeclare.Rate{{Category: "input", Threshold: 0, Rate: "1.90"}, {Category: "output", Threshold: 0, Rate: "7.50"}}})
 		differing.PlatformLimits[0].Limit = 6000000
-		differing.PlatformLimits = append(differing.PlatformLimits, gwdeclare.Limit{Tenant: "globex", Metric: "requests_per_minute", Limit: 120, Enforce: true})
+		differing.PlatformLimits = append(differing.PlatformLimits, gwdeclare.Limit{Organization: "globex", Metric: "requests_per_minute", Limit: 120, Enforce: true})
 		differing.PlatformIssuers[0].Description = "Another description"
 		fixture(t, "plan-differing-platform.txt", planLines(t, newFake(t, platformStateFull()), platform, differing))
 

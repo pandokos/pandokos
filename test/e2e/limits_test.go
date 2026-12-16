@@ -365,7 +365,8 @@ func TestLimitAdministration(t *testing.T) {
 	quota := create("--metric", "requests_per_day", "--limit", "3")
 	scoped := create("--metric", "tokens_per_month", "--limit", "9000000", "--provider", "openai", "--model", "fake-basic")
 	soft := create("--metric", "cost_per_month", "--amount", "0.0003", "--currency", "USD", "--soft", "--threshold", "80", "--threshold", "100")
-	platform := limitRuleID(t, p.mustCLI(t, boot, "platform-limit", "create", "--for-tenant", tn.idStr, "--metric", "concurrent_requests", "--limit", "50"))
+	orgName, _ := orgOf(t, tn.idStr)
+	platform := limitRuleID(t, p.mustCLI(t, boot, "platform-limit", "create", "--organization", orgName, "--metric", "concurrent_requests", "--limit", "50"))
 
 	list := p.mustCLI(t, tn.admin, "limit", "list", "--tenant", tn.idStr, "-o", "json")
 	var doc struct {
@@ -386,8 +387,8 @@ func TestLimitAdministration(t *testing.T) {
 			}
 		}
 	}
-	if out := p.mustCLI(t, tn.admin, "limit", "platform", "--tenant", tn.idStr, "-o", "json"); !strings.Contains(out, platform) {
-		t.Errorf("limit platform does not show the ceiling of the tenant:\n%s", out)
+	if out := p.mustCLI(t, tn.admin, "limit", "organization", "--tenant", tn.idStr, "-o", "json"); !strings.Contains(out, platform) {
+		t.Errorf("limit organization does not show the ceiling of the tenant:\n%s", out)
 	}
 	if out := p.mustCLI(t, boot, "platform-limit", "list", "-o", "json"); !strings.Contains(out, platform) {
 		t.Errorf("platform-limit list lacks the rule:\n%s", out)

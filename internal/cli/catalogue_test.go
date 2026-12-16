@@ -267,7 +267,7 @@ func TestCatalogueCommands(t *testing.T) {
 			{"deleteModel", []string{"model", "delete"}, adminapi.DeleteModelInput{Model: mid}},
 			{"listModelGrants", []string{"model", "grants", "--limit", "2"}, adminapi.ListModelGrantsInput{Model: mid, Limit: 2}},
 			{"grantModel", []string{"model", "grant", "--organization", "acme-org"}, adminapi.GrantModelInput{Model: mid, Organization: "acme-org"}},
-			{"revokeModelGrant", []string{"model", "revoke-grant", "--organization", "acme-org"}, adminapi.RevokeModelGrantInput{Model: mid, Organization: "acme-org"}},
+			{"revokeModelGrant", []string{"model", "revoke", "--organization", "acme-org"}, adminapi.RevokeModelGrantInput{Model: mid, Organization: "acme-org"}},
 		} {
 			// every command takes the model as an ID or as a reference
 			for _, ref := range []string{mid, "openai/gpt-4o"} {

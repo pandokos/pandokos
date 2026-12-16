@@ -34,7 +34,8 @@ models:
 model_grants:
   - provider: openai
     model: gpt-4o
-    tenant: acme
+    organizations:
+      - acme
 price_overrides:
   - provider: openai
     model: gpt-4o
@@ -49,13 +50,12 @@ price_overrides:
         threshold: 0
         rate: "8.00"
 platform_limits:
-  - tenant: acme
+  - organization: acme
     provider: openai
     metric: tokens_per_day
     limit: 5000000
     enforce: true
-  - tenant: default
-    metric: requests_per_minute
+  - metric: requests_per_minute
     limit: 600
     enforce: true
 platform_issuers:

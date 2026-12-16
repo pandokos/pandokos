@@ -268,12 +268,12 @@ func platformState() map[string]any {
 				Availability: adminapi.ModelAvailabilityAll, Capabilities: []string{"chat"}, ContextWindow: 128000, MaxOutputTokens: 16384, CreatedAt: t0, UpdatedAt: t0},
 			adminapi.Model{ID: modelGPT, Provider: "openai", ApiFamily: adminapi.ApiFamilyOpenai, Name: "gpt-4o", Ref: "openai/gpt-4o", UpstreamID: "gpt-4o-2024-11-20", DisplayName: "GPT-4o", Status: adminapi.ModelStatusActive,
 				Availability: adminapi.ModelAvailabilitySelected, Capabilities: []string{"chat", "vision"}, ContextWindow: 128000, MaxOutputTokens: 16384, PriceOverride: true, CreatedAt: t0, UpdatedAt: t0}),
-		"/v1/models/" + modelGPT + "/grants": items(adminapi.ModelGrant{ModelID: modelGPT, TenantID: tidAcme, TenantName: "acme", CreatedAt: t0}),
+		"/v1/models/" + modelGPT + "/grants": items(adminapi.ModelOrganizationGrant{OrganizationID: tidAcme, OrganizationName: "acme", CreatedAt: t0}),
 		"/v1/models/" + modelGPT + "/prices": items(
 			adminapi.PriceVersion{ID: "0192f0f0-bbbb-7000-8000-0000000000a1", ModelID: modelGPT, ValidFrom: at("2026-03-01T00:00:00Z"), Currency: "USD", Source: adminapi.PriceSourceOverride, Note: "negotiated", Rates: rates("input", "0", "2.00", "output", "0", "8.00"), CreatedAt: t0},
 			adminapi.PriceVersion{ID: "0192f0f0-bbbb-7000-8000-0000000000a2", ModelID: modelGPT, ValidFrom: at("2026-02-01T00:00:00Z"), Currency: "USD", Source: adminapi.PriceSourceImport, Rates: rates("input", "0", "2.50", "output", "0", "10.00"), CreatedAt: t0}),
 		"/v1/platform-limits": items(
-			adminapi.PlatformLimit{ID: "0192f0f0-cccc-7000-8000-0000000000a1", OrganizationID: tidAcme, Provider: "openai", Metric: adminapi.LimitMetricTokensPerDay, Limit: 5000000, Enforce: true, Thresholds: []int{}},
+			adminapi.PlatformLimit{ID: "0192f0f0-cccc-7000-8000-0000000000a1", OrganizationID: tidAcme, OrganizationName: "acme", Provider: "openai", Metric: adminapi.LimitMetricTokensPerDay, Limit: 5000000, Enforce: true, Thresholds: []int{}},
 			adminapi.PlatformLimit{ID: "0192f0f0-cccc-7000-8000-0000000000a2", Metric: adminapi.LimitMetricRequestsPerMinute, Limit: 600, Enforce: true, Thresholds: []int{}}),
 	}
 }

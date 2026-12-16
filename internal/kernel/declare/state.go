@@ -58,10 +58,16 @@ const (
 	keyTenantPlatformIssuers = "tenant_platform_issuers"
 	keyMappings              = "subject_mappings"
 	keyDestinations          = "event_destinations"
+	keyEventWebhook          = "organization_event_webhook"
 )
 
 // Tenants are the tenants of the installation (a platform document's state).
 func (s *State) Tenants() []adminapi.Tenant { return StateGet[[]adminapi.Tenant](s, keyTenants) }
+
+// OrganizationTenants are the tenants of the organization an organization document is read for.
+func (s *State) OrganizationTenants() []adminapi.OrganizationTenant {
+	return StateGet[[]adminapi.OrganizationTenant](s, keyOrganizationTenants)
+}
 
 // ServiceAccounts are the service accounts of the tenant.
 func (s *State) ServiceAccounts() []adminapi.ServiceAccount {

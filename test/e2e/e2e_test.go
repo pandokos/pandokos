@@ -1576,6 +1576,15 @@ func (p *proc) createTenantCLI(t *testing.T, platformFile, name string, flags ..
 	return code, out, errs
 }
 
+// grantModel grants a model to the organization of a tenant that createTenant made, and its organization grants it to
+// the tenant (sprint 13.3: the grants are in cascade).
+func (p *proc) grantModel(t *testing.T, platformFile, tenantID, ref string) {
+	t.Helper()
+	org, orgKey := orgOf(t, tenantID)
+	p.mustCLI(t, platformFile, "model", "grant", "--organization", org, ref)
+	p.mustCLI(t, orgKey, "organization", "grants", "grant", "--organization", org, "--tenant", tenantID, ref)
+}
+
 // orgSeq numbers the organizations that createTenant makes; orgOfTenant maps a tenant to the name and the
 // administrator's key file of its organization.
 var (

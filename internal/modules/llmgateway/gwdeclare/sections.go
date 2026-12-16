@@ -1,5 +1,5 @@
 // Package gwdeclare is llm-gateway's part of a declarative document: its members (providers, models, grants,
-// price overrides, ceilings, settings, model restriction, limits and price lists), how each is validated, read,
+// price overrides, ceilings, time zones of the organizations' ceilings, settings, model restriction, limits and price lists), how each is validated, read,
 // planned and exported. The kernel's declare package runs them with its own, in the order of v0.4.
 package gwdeclare
 
@@ -17,12 +17,17 @@ const (
 	orderGrants         = 30
 	orderPriceOverrides = 40
 	orderCeilings       = 50
+	orderTimeZones      = 55
 	// Tenant document: settings 10, model restriction 20; the kernel's roles (30) and service accounts (40);
 	// limits 50, price lists 60; the kernel's token issuers (70), mappings (80) and destinations (90).
 	orderSettings         = 10
 	orderModelRestriction = 20
 	orderLimits           = 50
 	orderPriceLists       = 60
+	// Organization document: the kernel's tenants (10), service accounts (20), token issuers (30) and mappings (40);
+	// grants 50, limits 60; the kernel's event webhook (70).
+	orderOrganizationGrants = 50
+	orderOrganizationLimits = 60
 	// v0.4 validated the price lists last, after the kernel's destinations (90).
 	validatePriceListsOrder = 100
 
@@ -34,6 +39,7 @@ const (
 	stepGrants    = 40
 	stepOverrides = 50
 	stepCeilings  = 60
+	stepTimeZones = 65
 	// Plan of a tenant document: settings 10, the kernel's roles (20) and service accounts (30), the model
 	// restriction 40, the kernel's token issuers (50) and mappings (60), limits 70, price lists 80, the
 	// active currency 90, the kernel's event destinations (100).
@@ -42,6 +48,10 @@ const (
 	stepLimits           = 70
 	stepPrices           = 80
 	stepCurrency         = 90
+	// Plan of an organization document: the kernel's steps 10 to 40, grants 50, limits 60; the kernel's event
+	// webhook (70).
+	stepOrganizationGrants = 50
+	stepOrganizationLimits = 60
 )
 
 // Sections are the members of a document that llm-gateway owns.
@@ -62,6 +72,16 @@ func Sections() []declare.Section {
 		{Key: "platform_limits", Kind: declare.KindPlatform, Order: orderCeilings, AnyKind: true, New: func() any { return new([]Limit) },
 			Precheck: precheckCeilings, Validate: validateCeilings, Read: readCeilings, Export: exportCeilings,
 			Steps: []declare.Step{{Order: stepCeilings, Plan: planCeilings}}},
+		{Key: "organization_limit_time_zones", Kind: declare.KindPlatform, Order: orderTimeZones, New: func() any { return new([]OrganizationTimeZone) },
+			Validate: validateTimeZones, Read: readTimeZones, Export: exportTimeZones,
+			Steps: []declare.Step{{Order: stepTimeZones, Plan: planTimeZones}}},
+
+		{Key: "model_grants", Kind: declare.KindOrganization, Order: orderOrganizationGrants, New: func() any { return new([]ModelGrant) },
+			Validate: validateOrganizationGrants, Read: readOrganizationGrants, Export: exportOrganizationGrants,
+			Steps: []declare.Step{{Order: stepOrganizationGrants, Plan: planOrganizationGrants}}},
+		{Key: "limits", Kind: declare.KindOrganization, Order: orderOrganizationLimits, New: func() any { return new([]Limit) },
+			Validate: validateOrganizationLimits, Read: readOrganizationLimits, Export: exportOrganizationLimits,
+			Steps: []declare.Step{{Order: stepOrganizationLimits, Plan: planOrganizationLimits}}},
 
 		{Key: "settings", Kind: declare.KindTenant, Order: orderSettings, AnyKind: true, New: func() any { return new(*Settings) },
 			Read: readSettings, Export: exportSettings,
