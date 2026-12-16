@@ -571,7 +571,7 @@ GRANT EXECUTE ON FUNCTION pandokos.organization_ceiling_event(uuid, text, uuid, 
 
 -- 8. The conversion of v0.4 (ADR 0092). In platform scope. Until it has run after the upgrade is declared
 --    complete, the new tables mirror the old ones, which a binary built for schema 20 still writes: an
---    organization holds every model one of its tenants holds; the ceiling of the platform on a tenant is the
+--    organization holds every model one of its tenants holds, and no other; the ceiling of the platform on a tenant is the
 --    ceiling on the tenant's organization, with the identifier of the rule it converts (the lowest when an
 --    organization has several tenants with the same rule); the default for tenants is the default for
 --    organizations; an organization counts its days in the time zone of its first tenant. Afterwards it does
@@ -601,6 +601,7 @@ DECLARE
     v_grants   integer := 0;
     v_limits   integer := 0;
     v_zones    integer := 0;
+    v_revoked  integer := 0;
     v_complete boolean;
 BEGIN
     IF NOT pandokos.platform_scope() THEN
@@ -617,6 +618,12 @@ BEGIN
      WHERE pandokos.organization_of_tenant(g.tenant_id) IS NOT NULL
     ON CONFLICT DO NOTHING;
     GET DIAGNOSTICS v_grants = ROW_COUNT;
+    -- A grant that no tenant of the organization holds any more goes: a v0.4.1 instance revoked it.
+    DELETE FROM pandokos.model_organization_grant o
+     WHERE NOT EXISTS (SELECT 1 FROM pandokos.model_tenant_grant g
+                        WHERE g.model_id = o.model_id AND pandokos.organization_of_tenant(g.tenant_id) = o.organization_id);
+    GET DIAGNOSTICS v_revoked = ROW_COUNT;
+    v_grants := v_grants + v_revoked;
 
     INSERT INTO pandokos.organization_limit_setting (organization_id, time_zone)
     SELECT z.organization_id, z.time_zone FROM pandokos.organization_time_zones() z WHERE z.time_zone <> ''

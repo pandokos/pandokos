@@ -34,7 +34,7 @@ func (w *world) convert(db *store.DB) conversion {
 }
 
 // T-1538 is the conversion of v0.4: the mirror of a seeded v0.4 database; a second run that rewrites and notifies
-// nothing; the inserts, updates and deletes of the old tables followed until completion; the lowest rule of several
+// nothing; the inserts, updates and deletes of the old tables followed until completion (a revoke of a grant too); the lowest rule of several
 // tenants; the final state after completion, when later changes are ignored; and the refusals of scope and role.
 func TestGovernanceConvert(t *testing.T) {
 	t.Parallel()
@@ -197,6 +197,28 @@ func TestGovernanceConvert(t *testing.T) {
 		})
 		if r := w.convert(w.worker); r.Grants != 1 {
 			t.Errorf("the grant of a tenant of the other organization: %+v, want 1 grant", r)
+		}
+		// A revoke of v0.4.1: the organization no tenant of which holds the model any more loses its grant; the other
+		// organization, whose tenant still holds it, keeps its own.
+		d.WithSuper(t, func(ctx context.Context, conn *dbtest.SuperConn) {
+			if _, err := conn.Exec(ctx, `DELETE FROM pandokos.model_tenant_grant WHERE model_id = $1::uuid AND tenant_id = $2::uuid`, m1, w.a.String()); err != nil {
+				t.Fatal(err)
+			}
+		})
+		if r := w.convert(w.worker); r.Grants != 1 {
+			t.Errorf("the revoke of the grant of the organization's only holder: %+v, want 1 grant", r)
+		}
+		held := func(org string) int {
+			return d.Count(t, `SELECT count(*)::int FROM pandokos.model_organization_grant WHERE model_id = $1::uuid AND organization_id = $2::uuid`, m1, org)
+		}
+		if held(w.org.String()) != 0 {
+			t.Error("the organization still holds a model none of its tenants holds after a revoke of v0.4.1")
+		}
+		if held(w.other.String()) != 1 {
+			t.Error("the organization whose tenant holds the model lost its grant")
+		}
+		if r := w.convert(w.worker); r.Grants != 0 {
+			t.Errorf("a pass after the revoke: %+v, want nothing", r)
 		}
 	})
 
