@@ -98,7 +98,7 @@ func (s *server) ExportUsageRecords(ctx context.Context, in adminapi.ExportUsage
 		for _, r := range rows {
 			item := usageRecordOut(queries.ListUsageRecordsRow(r))
 			if cw != nil {
-				_ = cw.Write(usageCSVRow(item, csvFields))
+				_ = cw.Write(csvCells(item, csvFields))
 				continue
 			}
 			b, err := json.Marshal(item)
@@ -131,7 +131,11 @@ func (s *server) ExportUsageRecords(ctx context.Context, in adminapi.ExportUsage
 // usageCSVColumns returns the header of the CSV of usage records: the members of the UsageRecord
 // schema in the order of its definition, and the index of each field.
 func usageCSVColumns() ([]string, []int) {
-	typ := reflect.TypeOf(adminapi.UsageRecord{})
+	return structColumns(reflect.TypeOf(adminapi.UsageRecord{}))
+}
+
+// structColumns returns the JSON member names of a struct in the order of its definition, and the index of each field.
+func structColumns(typ reflect.Type) ([]string, []int) {
 	var names []string
 	var idx []int
 	for i := 0; i < typ.NumField(); i++ {
@@ -145,9 +149,9 @@ func usageCSVColumns() ([]string, []int) {
 	return names, idx
 }
 
-// usageCSVRow writes a record as the cells of a CSV line: text, numbers and times as text, arrays
+// csvCells writes the fields of a struct at idx as the cells of a CSV line: text, numbers and times as text, arrays
 // as their JSON text in one cell, a cost as its decimal string, empty when there is none.
-func usageCSVRow(r adminapi.UsageRecord, idx []int) []string {
+func csvCells(r any, idx []int) []string {
 	v := reflect.ValueOf(r)
 	out := make([]string, 0, len(idx))
 	for _, i := range idx {

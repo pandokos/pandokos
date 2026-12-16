@@ -954,8 +954,15 @@ func TestEveryChangeIsAudited(t *testing.T) {
 			t.Errorf("%s: status %d, want %d\n%s", op.ID, resp.Status, want, resp.Body)
 		}
 	}
-	if rows := newRows(t, api, seen); len(rows) != 0 {
-		t.Errorf("a read wrote audit rows: %+v", rows)
+	var written []auditRow
+	for _, r := range newRows(t, api, seen) {
+		// The exports of usage totals are recorded by design (sprint 13.3, section 5.7).
+		if r.Action != "organization_usage.export" && r.Action != "platform_usage.export" {
+			written = append(written, r)
+		}
+	}
+	if len(written) != 0 {
+		t.Errorf("a read wrote audit rows: %+v", written)
 	}
 	// And nothing in the logs of the rows holds a key.
 	for _, r := range auditRows(t, api) {

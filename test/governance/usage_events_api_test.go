@@ -1,11 +1,14 @@
 package governance_test
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/pandokos/pandokos/test/apitest"
 )
@@ -17,9 +20,31 @@ func TestOrganizationUsageReport(t *testing.T) {
 	apitest.NeedGovernance(t, "C3", "getOrganizationUsageReport", "exportOrganizationUsage")
 	w := newWorld(t)
 	w.converted(t)
+	w.api.DB.WithSuper(t, func(ctx context.Context, c *pgx.Conn) {
+		for _, q := range []string{
+			`INSERT INTO pandokos.usage_rollup (tenant_id, hour, principal_kind, principal_id, key_id, provider, model, model_id, currency, price_source,
+				outcome, credential, requests, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens,
+				estimated_input_tokens, estimated_output_tokens, cost, cost_known, cost_unknown)
+			VALUES ($1::uuid, '2026-01-10T00:00:00Z', '', '', '', 'p', 'm', '', 'EUR', '', '', true, 2, 3, 4, 0, 0, 0, 0, 0, 1.5, 2, 0)`,
+			`INSERT INTO pandokos.usage_rollup_state (tenant_id, watermark) VALUES ($1::uuid, '2026-01-15T00:00:00Z')`,
+		} {
+			if _, err := c.Exec(ctx, q, w.a); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
 	rep := object(t, "report", w.org.Do(t, http.MethodGet, "/usage-report"+reportQuery, nil, nil), http.StatusOK)
 	if _, ok := rep["complete_until"]; !ok {
 		t.Errorf("the report has no complete_until: %v", rep)
+	}
+	if rows, _ := rep["rows"].([]any); len(rows) != 1 {
+		t.Errorf("the report has %d rows, want the one of tenant a: %v", len(rows), rep)
+	} else if row, _ := rows[0].(map[string]any); text(row, "tenant_id") != w.a || text(row, "cost") != "1.5" {
+		t.Errorf("the row of tenant a: %v", row)
+	}
+	days := w.org.Do(t, http.MethodGet, "/usage-export?from=2026-01-01T00:00:00Z&to=2026-02-01T00:00:00Z&period=day&format=csv", nil, nil)
+	if lines := strings.Split(strings.TrimSpace(string(days.Body)), "\n"); len(lines) != 2 {
+		t.Errorf("the daily csv has %d lines, want the header and one row: %s", len(lines), days.Body)
 	}
 	for _, q := range []string{"", "?from=bad&to=2026-02-01T00:00:00Z&period=total", "?from=2026-02-01T00:00:00Z&to=2026-01-01T00:00:00Z&period=total", reportQuery + "&group_by=key"} {
 		status(t, "query "+q, w.org.Do(t, http.MethodGet, "/usage-report"+q, nil, nil), http.StatusBadRequest)
@@ -94,8 +119,8 @@ func TestTenantSeesItsOrganization(t *testing.T) {
 	if by := text(me, "usage_totals_read_by"); by != "organization" {
 		t.Errorf("getMe says that %q reads the totals, want the organization: %v", by, me)
 	}
-	own := object(t, "own organization", w.api.Owner(t, w.a).Do(t, http.MethodGet, "/v1/organization", nil, nil), http.StatusOK)
-	if text(own, "id") != w.org.ID {
+	own := object(t, "own organization", w.org.Admin.Do(t, http.MethodGet, "/v1/organization", nil, nil), http.StatusOK)
+	if text(own, "id") != w.org.ID || text(own, "usage_totals_read_by") != "platform" {
 		t.Errorf("getOwnOrganization: %v", own)
 	}
 }

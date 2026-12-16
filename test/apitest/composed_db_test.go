@@ -69,7 +69,11 @@ func TestComposedHandler(t *testing.T) {
 			if perm, _ := authz.Lookup(op.Permission); perm.Scope == authz.ScopeOrganization {
 				key = org.AdminKey // the reads of an organization's own are made with its administrator's key
 			}
-			r := a.Do(t, http.MethodGet, op.Path, key, nil, nil)
+			path := op.Path
+			if op.ID == "getPlatformUsageReport" || op.ID == "exportPlatformUsage" {
+				path += "?from=2026-01-01T00:00:00Z&to=2026-02-01T00:00:00Z" // the window is required
+			}
+			r := a.Do(t, http.MethodGet, path, key, nil, nil)
 			if r.Status != http.StatusOK {
 				t.Errorf("GET %s (%s, owner %s) with a platform key: status %d, want 200 from its handler: %s", op.Path, op.ID, op.Owner, r.Status, r.Body)
 				continue
