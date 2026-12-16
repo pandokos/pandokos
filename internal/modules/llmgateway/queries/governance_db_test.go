@@ -53,6 +53,10 @@ func governanceStatements(c context.Context, t *testing.T, d *dbtest.Database, a
 		if n, err := q.GrantModelToOrganization(c, queries.GrantModelToOrganizationParams{ModelID: modelID, OrganizationID: org.String()}); err != nil || n != 1 {
 			t.Errorf("GrantModelToOrganization: %d %v, want 1", n, err)
 		}
+		mark("GetModelOrganizationGrant")
+		if g, err := q.GetModelOrganizationGrant(c, queries.GetModelOrganizationGrantParams{ModelID: modelID, OrganizationID: org.String()}); err != nil || g.OrganizationID != org.String() {
+			t.Errorf("GetModelOrganizationGrant: %+v %v", g, err)
+		}
 		mark("ListModelOrganizationGrants")
 		if g, err := q.ListModelOrganizationGrants(c, queries.ListModelOrganizationGrantsParams{ModelID: modelID, AfterID: zeroID, PageSize: 10}); err != nil || len(g) != 1 || g[0].OrganizationID != org.String() {
 			t.Errorf("ListModelOrganizationGrants: %+v %v", g, err)
@@ -127,6 +131,10 @@ func governanceStatements(c context.Context, t *testing.T, d *dbtest.Database, a
 		mark("SetOrganizationGrant")
 		if ch, err := q.SetOrganizationGrant(c, queries.SetOrganizationGrantParams{ModelID: modelID, TenantID: tid.String(), Granted: true}); err != nil || !ch {
 			t.Errorf("SetOrganizationGrant: %v %v, want changed", ch, err)
+		}
+		mark("OrganizationCanSeeModel")
+		if v, err := q.OrganizationCanSeeModel(c, modelID); err != nil || !v {
+			t.Errorf("OrganizationCanSeeModel: %v %v, want visible: the organization holds the model", v, err)
 		}
 		mark("ListOrganizationTenantGrants")
 		if g, err := q.ListOrganizationTenantGrants(c); err != nil || len(g) != 1 || g[0].TenantID != tid.String() {

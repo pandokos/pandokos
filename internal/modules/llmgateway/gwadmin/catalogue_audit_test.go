@@ -47,15 +47,15 @@ func TestCatalogAudit(t *testing.T) {
 		used := make([]bool, len(got))
 		for _, w := range want {
 			found := false
+			log := w.log
+			if log == "" {
+				log = "platform"
+			}
 			for i, g := range got {
-				if used[i] || g.Action != w.action {
+				if used[i] || g.Action != w.action || g.Log != log {
 					continue
 				}
 				used[i], found = true, true
-				log := w.log
-				if log == "" {
-					log = "platform"
-				}
 				if g.Log != log || g.ResourceType != w.resourceType || g.Outcome != "success" || g.RequestID != r.Header.Get("X-Pandokos-Request-Id") {
 					t.Errorf("%s: row %+v, want log %s, resource %s, success, request %s", what, g, log, w.resourceType, r.Header.Get("X-Pandokos-Request-Id"))
 				}
@@ -117,14 +117,43 @@ func TestCatalogAudit(t *testing.T) {
 		detail: map[string]any{"provider": "synthetic-audit", "name": "audited-model", "status": map[string]any{"from": "active", "to": "deprecated"}, "context_window": map[string]any{"from": float64(0), "to": float64(4096)}}})
 	nothing("updateModel to the same values", c.platform(t, "PATCH", "/v1/models/"+mid, map[string]any{"status": "deprecated", "context_window": 4096}), 200)
 
-	r = c.platform(t, "PUT", "/v1/models/"+mid+"/grants/"+c.a.ID, nil)
-	check("grantModel", r, 200, wantRow{action: "model_grant.create", resourceType: "model", resourceID: mid,
-		detail: map[string]any{"provider": "synthetic-audit", "name": "audited-model", "tenant_id": c.a.ID, "tenant_name": c.a.Name}})
-	nothing("grantModel again", c.platform(t, "PUT", "/v1/models/"+mid+"/grants/"+c.a.ID, nil), 200)
-	r = c.platform(t, "DELETE", "/v1/models/"+mid+"/grants/"+c.a.ID, nil)
-	check("revokeModelGrant", r, 200, wantRow{action: "model_grant.delete", resourceType: "model", resourceID: mid,
-		detail: map[string]any{"provider": "synthetic-audit", "name": "audited-model", "tenant_id": c.a.ID, "tenant_name": c.a.Name}})
-	nothing("revokeModelGrant again", c.platform(t, "DELETE", "/v1/models/"+mid+"/grants/"+c.a.ID, nil), 404)
+	grantDetail := map[string]any{"provider": "synthetic-audit", "name": "audited-model", "organization_id": c.org.ID, "organization_name": c.org.Name}
+	r = c.platform(t, "PUT", "/v1/models/"+mid+"/grants/"+c.org.ID, nil)
+	check("grantModel", r, 200,
+		wantRow{action: "model_grant.grant", resourceType: "model", resourceID: mid, detail: grantDetail},
+		wantRow{log: "organization", action: "model_grant.grant", resourceType: "model", resourceID: mid, detail: grantDetail})
+	nothing("grantModel again", c.platform(t, "PUT", "/v1/models/"+mid+"/grants/"+c.org.ID, nil), 200)
+	// The organization grants the model to one of its tenants and takes it back: its own log and the tenant's log hold each change.
+	orgRows := func(step string, r *apitest.Response, action string) {
+		t.Helper()
+		if r.Status != 200 {
+			t.Fatalf("%s: status %d\n%s", step, r.Status, r.Body)
+		}
+		rows := newRows(t, api, seen)
+		if len(rows) != 2 || rows[0].Log != "organization" || rows[1].Log != "tenant" {
+			t.Fatalf("%s: want a row in the log of the organization and one in the tenant's: %+v", step, rows)
+		}
+		for _, row := range rows {
+			if row.Action != action || row.ResourceType != "model" || row.ResourceID != mid || row.Outcome != "success" || row.RequestID != r.Header.Get("X-Pandokos-Request-Id") {
+				t.Errorf("%s: row %+v", step, row)
+			}
+			if row.Detail["tenant_id"] != c.a.ID || row.Detail["tenant_name"] == "" {
+				t.Errorf("%s: detail %v", step, row.Detail)
+			}
+		}
+		if rows[0].TenantID != c.org.ID || rows[1].TenantID != c.a.ID || rows[0].ActorID != rows[1].ActorID {
+			t.Errorf("%s: the rows are for %s and %s, by %s and %s", step, rows[0].TenantID, rows[1].TenantID, rows[0].ActorID, rows[1].ActorID)
+		}
+	}
+	orgRows("grantOrganizationModel", c.org.Do(t, "PUT", "/model-grants/"+mid+"/tenants/"+c.a.ID, nil, nil), "organization_grant.grant")
+	nothing("grantOrganizationModel again", c.org.Do(t, "PUT", "/model-grants/"+mid+"/tenants/"+c.a.ID, nil, nil), 200)
+	orgRows("revokeOrganizationModel", c.org.Do(t, "DELETE", "/model-grants/"+mid+"/tenants/"+c.a.ID, nil, nil), "organization_grant.revoke")
+	revokeDetail := map[string]any{"provider": "synthetic-audit", "name": "audited-model", "organization_id": c.org.ID, "organization_name": c.org.Name, "tenant_grants_removed": float64(0)}
+	r = c.platform(t, "DELETE", "/v1/models/"+mid+"/grants/"+c.org.ID, nil)
+	check("revokeModelGrant", r, 200,
+		wantRow{action: "model_grant.revoke", resourceType: "model", resourceID: mid, detail: revokeDetail},
+		wantRow{log: "organization", action: "model_grant.revoke", resourceType: "model", resourceID: mid, detail: revokeDetail})
+	nothing("revokeModelGrant again", c.platform(t, "DELETE", "/v1/models/"+mid+"/grants/"+c.org.ID, nil), 404)
 
 	// Prices.
 	r = c.platform(t, "POST", "/v1/models/"+mid+"/prices", map[string]any{"currency": "USD", "note": "n", "rates": []map[string]any{
@@ -198,7 +227,7 @@ func TestCatalogAudit(t *testing.T) {
 
 	// The tenant's log: restrictions and the model list of a key.
 	path := "/v1/tenants/" + c.a.ID + "/model-restriction"
-	c.platform(t, "PUT", "/v1/models/"+mid+"/grants/"+c.a.ID, nil)
+	c.grant(t, mid, c.a.ID)
 	newRows(t, api, seen)
 	r = c.do(t, "PUT", path, c.ka, map[string]any{"models": []string{"openai/gpt-4o", "synthetic-audit/audited-model"}})
 	check("setModelRestriction", r, 200, wantRow{log: "tenant", action: "model_restriction.set", resourceType: "model_restriction",
@@ -244,6 +273,7 @@ func TestCatalogAudit(t *testing.T) {
 		spare := f.createModel(t, p.Name, map[string]any{"name": "atomic-spare"})
 		disposable := f.createProvider(t, nil)
 		f.grant(t, spare.ID, f.b.ID)
+		granted := f.createModel(t, p.Name, map[string]any{"name": "atomic-granted"})
 		futureAt := time.Now().Add(4 * time.Hour).UTC().Truncate(time.Second).Format(time.RFC3339)
 		decode[adminapi.PriceVersion](t, f.platform(t, "POST", "/v1/models/"+model.ID+"/prices", map[string]any{"currency": "USD", "rates": []map[string]any{{"category": "input", "threshold": 0, "rate": "1"}}}), 201)
 		fut := decode[adminapi.PriceVersion](t, f.platform(t, "POST", "/v1/models/"+model.ID+"/prices", map[string]any{"currency": "USD", "valid_from": futureAt, "rates": []map[string]any{{"category": "input", "threshold": 0, "rate": "2"}}}), 201)
@@ -277,9 +307,11 @@ func TestCatalogAudit(t *testing.T) {
 				return f.platform(t, "PATCH", "/v1/models/"+model.ID, map[string]any{"description": "changed"})
 			},
 			"deleteModel": func() *apitest.Response { return f.platform(t, "DELETE", "/v1/models/"+spare.ID, nil) },
-			"grantModel":  func() *apitest.Response { return f.platform(t, "PUT", "/v1/models/"+spare.ID+"/grants/"+f.a.ID, nil) },
+			"grantModel": func() *apitest.Response {
+				return f.platform(t, "PUT", "/v1/models/"+granted.ID+"/grants/"+f.org.ID, nil)
+			},
 			"revokeModelGrant": func() *apitest.Response {
-				return f.platform(t, "DELETE", "/v1/models/"+spare.ID+"/grants/"+f.b.ID, nil)
+				return f.platform(t, "DELETE", "/v1/models/"+spare.ID+"/grants/"+f.org.ID, nil)
 			},
 			"createPriceOverride": func() *apitest.Response {
 				return f.platform(t, "POST", "/v1/models/"+spare.ID+"/prices", map[string]any{"currency": "USD", "rates": []map[string]any{{"category": "input", "threshold": 0, "rate": "1"}}})

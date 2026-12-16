@@ -12,14 +12,14 @@ import (
 // organizationRoutes are the operations of sprint 13.3 under /v1/organizations/{organization}.
 var organizationRoutes = []string{
 	"listOrganizationModelGrants", "grantOrganizationModel", "revokeOrganizationModel",
-	"getOrganizationLimitTimeZone", "setOrganizationLimitTimeZone", "listOrganizationPlatformLimits",
+	"listOrganizationPlatformLimits",
 	"listOrganizationLimits", "createOrganizationLimit", "getOrganizationLimit", "updateOrganizationLimit", "deleteOrganizationLimit",
 	"getOrganizationUsageReport", "exportOrganizationUsage",
 	"getOrganizationEventWebhook", "putOrganizationEventWebhook", "deleteOrganizationEventWebhook", "rotateOrganizationEventWebhookSecret",
 	"exportOrganizationEvents",
 }
 
-// platformRoutes are the operations of sprint 13.3 that only the platform makes.
+// platformRoutes are the operations of sprint 13.3 that only the platform makes, two of them under an organization's path.
 var platformRoutes = []string{"getPlatformUsageReport", "exportPlatformUsage", "getOrganizationLimitTimeZone", "setOrganizationLimitTimeZone"}
 
 // T-1575 is the cross-organization test: every route of 13.3 under /v1/organizations/{organization} refuses another
@@ -30,7 +30,7 @@ func TestGovernanceRoutesAreIsolated(t *testing.T) {
 	w := newWorld(t)
 	w.converted(t)
 	known := map[string]bool{}
-	for _, id := range organizationRoutes {
+	for _, id := range append(append([]string{}, organizationRoutes...), platformRoutes...) {
 		known[id] = true
 	}
 	ops := map[string]adminapi.Operation{}
@@ -63,7 +63,7 @@ func TestGovernanceRoutesAreIsolated(t *testing.T) {
 
 // sprintGovernance names the routes that carry what 13.3 adds: grants, limits, usage, events, webhook.
 func sprintGovernance(path string) bool {
-	for _, part := range []string{"/model-grants", "/limits", "/platform-limits", "/limit-time-zone", "/usage-", "/event-webhook", "/events"} {
+	for _, part := range []string{"/model-grants", "/limits", "/platform-limits", "/limit-time-zone", "/usage-", "/event-webhook", "/events/export"} {
 		if strings.Contains(path, part) {
 			return true
 		}

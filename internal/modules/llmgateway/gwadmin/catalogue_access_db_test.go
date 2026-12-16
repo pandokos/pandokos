@@ -39,18 +39,33 @@ func TestModelVisibility(t *testing.T) {
 	})
 
 	t.Run("the grant", func(t *testing.T) {
+		// The platform grants the model to the organization of the tenants: that alone reaches no tenant.
+		og := c.grantOrganization(t, sel.ID)
+		if og.OrganizationID != c.org.ID || og.OrganizationName != c.org.Name || og.CreatedAt.IsZero() {
+			t.Errorf("the grant to the organization: %+v", og)
+		}
+		if again := c.grantOrganization(t, sel.ID); again != og {
+			t.Errorf("a second grant: %+v, want %+v", again, og)
+		}
+		if a, b := seesA(), seesB(); a[sel.Ref].Model.ID != "" || b[sel.Ref].Model.ID != "" {
+			t.Errorf("the organization's grant alone makes the model visible: A %v, B %v", a[sel.Ref].Model.ID, b[sel.Ref].Model.ID)
+		}
+		// The organization grants it to a tenant.
 		g := c.grant(t, sel.ID, c.a.ID)
 		if g.ModelID != sel.ID || g.TenantID != c.a.ID || g.TenantName != c.a.Name || g.CreatedAt.IsZero() {
 			t.Errorf("the grant: %+v", g)
 		}
 		// Idempotent: the same grant, the same time, one row.
-		again := c.grant(t, sel.ID, c.a.ID)
-		if again != g {
+		if again := c.grant(t, sel.ID, c.a.ID); again != g {
 			t.Errorf("a second grant: %+v, want %+v", again, g)
 		}
 		grants := decode[adminapi.ModelOrganizationGrantList](t, c.platform(t, "GET", "/v1/models/"+sel.ID+"/grants", nil), 200)
-		if len(grants.Items) != 1 || grants.Items[0].OrganizationID == g.TenantID {
+		if len(grants.Items) != 1 || grants.Items[0] != og {
 			t.Errorf("the grants of the model: %+v", grants.Items)
+		}
+		held := decode[adminapi.OrganizationModelGrantList](t, c.org.Do(t, "GET", "/model-grants", nil, nil), 200)
+		if len(held.Items) != 1 || held.Items[0].ModelID != sel.ID || len(held.Items[0].Tenants) != 1 || held.Items[0].Tenants[0].TenantID != c.a.ID || held.Items[0].Tenants[0].TenantName != c.a.Name {
+			t.Errorf("the grants of the organization: %+v", held.Items)
 		}
 		a, b := seesA(), seesB()
 		if m, ok := a[sel.Ref]; !ok || !m.Allowed || m.Model.Availability != adminapi.ModelAvailabilitySelected {
@@ -59,8 +74,9 @@ func TestModelVisibility(t *testing.T) {
 		if _, ok := b[sel.Ref]; ok {
 			t.Error("B sees a model that was granted to A only")
 		}
-		// A second grant, to B, and the pagination of the grants.
-		c.grant(t, sel.ID, c.b.ID)
+		// A second organization, and the pagination of the grants of the model.
+		other := c.api.Organization(t, apitest.UniqueName("grant"), 10)
+		decode[adminapi.ModelOrganizationGrant](t, c.platform(t, "PUT", "/v1/models/"+sel.ID+"/grants/"+other.ID, nil), 200)
 		page := decode[adminapi.ModelOrganizationGrantList](t, c.platform(t, "GET", "/v1/models/"+sel.ID+"/grants?limit=1", nil), 200)
 		if len(page.Items) != 1 || page.NextCursor == "" {
 			t.Fatalf("the first page of grants: %+v", page)
@@ -69,27 +85,36 @@ func TestModelVisibility(t *testing.T) {
 		if len(rest.Items) != 1 || rest.Items[0].OrganizationID == page.Items[0].OrganizationID {
 			t.Errorf("the second page of grants: %+v", rest)
 		}
+		// The organization grants B too.
+		c.grant(t, sel.ID, c.b.ID)
 		if _, ok := seesB()[sel.Ref]; !ok {
 			t.Error("B does not see the model granted to it")
 		}
 
 		// Revoking returns the grant as it was; a second revocation is not_found; the tenant loses the model.
-		rv := decode[adminapi.ModelGrant](t, c.platform(t, "DELETE", "/v1/models/"+sel.ID+"/grants/"+c.b.ID, nil), 200)
+		rv := decode[adminapi.ModelGrant](t, c.org.Do(t, "DELETE", "/model-grants/"+sel.ID+"/tenants/"+c.b.ID, nil, nil), 200)
 		if rv.TenantID != c.b.ID || rv.TenantName != c.b.Name || rv.ModelID != sel.ID {
 			t.Errorf("the revoked grant: %+v", rv)
 		}
-		expect(t, c.platform(t, "DELETE", "/v1/models/"+sel.ID+"/grants/"+c.b.ID, nil), 404, adminapi.ProblemCodeNotFound)
+		expect(t, c.org.Do(t, "DELETE", "/model-grants/"+sel.ID+"/tenants/"+c.b.ID, nil, nil), 404, adminapi.ProblemCodeNotFound)
 		if _, ok := seesB()[sel.Ref]; ok {
 			t.Error("B still sees a model whose grant was revoked")
 		}
 		if _, ok := seesA()[sel.Ref]; !ok {
 			t.Error("A lost its model because B's grant was revoked")
 		}
-		// Unknown model or tenant.
-		expect(t, c.platform(t, "PUT", "/v1/models/0192f0f0-0000-7000-8000-00000000beef/grants/"+c.a.ID, nil), 404, adminapi.ProblemCodeNotFound)
+		// The platform's revoke takes the model from the organization and from its tenants, and returns the grant as it was.
+		rg := decode[adminapi.ModelOrganizationGrant](t, c.platform(t, "DELETE", "/v1/models/"+sel.ID+"/grants/"+other.ID, nil), 200)
+		if rg.OrganizationID != other.ID || rg.OrganizationName != other.Name {
+			t.Errorf("the revoked grant of the organization: %+v", rg)
+		}
+		expect(t, c.platform(t, "DELETE", "/v1/models/"+sel.ID+"/grants/"+other.ID, nil), 404, adminapi.ProblemCodeNotFound)
+		// Unknown model, organization or tenant.
+		expect(t, c.platform(t, "PUT", "/v1/models/0192f0f0-0000-7000-8000-00000000beef/grants/"+c.org.ID, nil), 404, adminapi.ProblemCodeNotFound)
 		expect(t, c.platform(t, "PUT", "/v1/models/"+sel.ID+"/grants/0192f0f0-0000-7000-8000-00000000beef", nil), 404, adminapi.ProblemCodeNotFound)
 		expect(t, c.platform(t, "DELETE", "/v1/models/"+sel.ID+"/grants/0192f0f0-0000-7000-8000-00000000beef", nil), 404, adminapi.ProblemCodeNotFound)
 		expect(t, c.platform(t, "GET", "/v1/models/0192f0f0-0000-7000-8000-00000000beef/grants", nil), 404, adminapi.ProblemCodeNotFound)
+		expect(t, c.org.Do(t, "PUT", "/model-grants/"+sel.ID+"/tenants/0192f0f0-0000-7000-8000-00000000beef", nil, nil), 404, adminapi.ProblemCodeNotFound)
 	})
 
 	t.Run("availability all shows it to everybody, selected hides it again, grants are kept", func(t *testing.T) {
@@ -105,7 +130,7 @@ func TestModelVisibility(t *testing.T) {
 			t.Error("A lost the model: its grant must have been kept")
 		}
 		grants := decode[adminapi.ModelOrganizationGrantList](t, c.platform(t, "GET", "/v1/models/"+sel.ID+"/grants", nil), 200)
-		if len(grants.Items) != 1 || grants.Items[0].OrganizationID == c.a.ID {
+		if len(grants.Items) != 1 || grants.Items[0].OrganizationID != c.org.ID {
 			t.Errorf("the grants after the round trip: %+v", grants.Items)
 		}
 	})
@@ -386,7 +411,7 @@ func TestModelRestrictions(t *testing.T) {
 		extra := c.createModel(t, p.Name, map[string]any{"name": "synthetic-extra"})
 		c.grant(t, extra.ID, c.a.ID)
 		decode[adminapi.ModelRestriction](t, c.do(t, "PUT", path, c.ka, map[string]any{"models": []string{extra.Ref}}), 200)
-		decode[adminapi.ModelGrant](t, c.platform(t, "DELETE", "/v1/models/"+extra.ID+"/grants/"+c.a.ID, nil), 200)
+		decode[adminapi.ModelGrant](t, c.org.Do(t, "DELETE", "/model-grants/"+extra.ID+"/tenants/"+c.a.ID, nil, nil), 200)
 		// A reference that stopped matching just stops matching: nothing is rewritten.
 		if g := decode[adminapi.ModelRestriction](t, c.do(t, "GET", path, c.ka, nil), 200); len(g.Models) != 1 || g.Models[0] != extra.Ref {
 			t.Errorf("%+v", g)

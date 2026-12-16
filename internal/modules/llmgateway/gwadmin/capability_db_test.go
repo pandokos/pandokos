@@ -518,7 +518,7 @@ func TestCapabilityBudget(t *testing.T) {
 
 	t.Run("a platform ceiling counts, and another tenant's usage does not", func(t *testing.T) {
 		p, m := newModel(t, true)
-		pl := decode[adminapi.PlatformLimit](t, c.platform(t, "POST", "/v1/platform-limits", map[string]any{"tenant": c.a.ID, "metric": "requests_per_day", "limit": 2, "provider": p}), 201)
+		pl := decode[adminapi.PlatformLimit](t, c.platform(t, "POST", "/v1/platform-limits", map[string]any{"organization": c.api.TenantsOrganization(t).ID, "metric": "requests_per_day", "limit": 2, "provider": p}), 201)
 		btn, _ := tenant.ParseID(c.b.ID)
 		c.api.DB.SeedUsage(t, btn, usageRows(p, m.Name, 5, 1, "", "")...)
 		want(t, budget(t, p, m), adminapi.BudgetAvailabilityAvailable, true)

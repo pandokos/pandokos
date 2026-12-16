@@ -127,6 +127,32 @@ func (a *API) SeedPlatformLimit(tb testing.TB, tenantID string) string {
 	return id
 }
 
+// SeedPlatformOrganizationLimit inserts a ceiling of the platform on an organization (sprint 13.3), as superuser, and returns its
+// ID: a daily count of tokens, which has no currency to match.
+func (a *API) SeedPlatformOrganizationLimit(tb testing.TB, organizationID string) string {
+	tb.Helper()
+	var id string
+	err := a.Super(tb).QueryRow(seedCtx(tb), `INSERT INTO pandokos.platform_organization_limit (organization_id, metric, limit_value)
+		VALUES ($1::uuid, 'tokens_per_day', 1000000) RETURNING id::text`, organizationID).Scan(&id)
+	if err != nil {
+		tb.Fatalf("seed platform ceiling on an organization: %v", err)
+	}
+	return id
+}
+
+// SeedOrganizationLimit inserts a ceiling of an organization for every one of its tenants (sprint 13.3), as superuser, and
+// returns its ID.
+func (a *API) SeedOrganizationLimit(tb testing.TB, organizationID string) string {
+	tb.Helper()
+	var id string
+	err := a.Super(tb).QueryRow(seedCtx(tb), `INSERT INTO pandokos.organization_limit_rule (organization_id, metric, limit_value)
+		VALUES ($1::uuid, 'tokens_per_day', 1000000) RETURNING id::text`, organizationID).Scan(&id)
+	if err != nil {
+		tb.Fatalf("seed organization ceiling: %v", err)
+	}
+	return id
+}
+
 // SeedEventDestination inserts an event destination of the tenant, as superuser, and returns its
 // ID. The sealed secret is a placeholder: the destination is there to be named, not to deliver
 // (sprint 6.4; a test that delivers uses dbtest.SeedEventDestination).

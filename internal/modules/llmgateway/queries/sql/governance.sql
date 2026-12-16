@@ -27,6 +27,11 @@ SELECT g.organization_id, g.created_at
  ORDER BY g.organization_id
  LIMIT sqlc.arg(page_size)::integer;
 
+-- name: GetModelOrganizationGrant :one
+SELECT g.organization_id, g.created_at
+  FROM pandokos.model_organization_grant g
+ WHERE g.model_id = sqlc.arg(model_id)::uuid AND g.organization_id = sqlc.arg(organization_id)::uuid;
+
 -- name: GrantModelToOrganization :execrows
 INSERT INTO pandokos.model_organization_grant (model_id, organization_id)
 VALUES (sqlc.arg(model_id)::uuid, sqlc.arg(organization_id)::uuid)
@@ -47,6 +52,13 @@ SELECT g.model_id, p.name AS provider, m.name AS model, g.created_at
  WHERE (NOT sqlc.arg(after)::boolean OR g.model_id > sqlc.arg(after_id)::uuid)
  ORDER BY g.model_id
  LIMIT sqlc.arg(page_size)::integer;
+
+-- Whether a model is one the organization can give its tenants: available to all, or held. Organization session, admin pool.
+
+-- name: OrganizationCanSeeModel :one
+SELECT EXISTS (SELECT 1 FROM pandokos.model m
+                WHERE m.id = sqlc.arg(model_id)::uuid
+                  AND (m.availability = 'all' OR EXISTS (SELECT 1 FROM pandokos.model_organization_grant g WHERE g.model_id = m.id)))::boolean AS visible;
 
 -- The grants of its tenants. Organization session, admin pool.
 

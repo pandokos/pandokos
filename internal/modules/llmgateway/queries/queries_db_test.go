@@ -44,7 +44,7 @@ func equalTime(t *testing.T, what string, got *time.Time, want *time.Time) {
 }
 
 // TestEveryStatement is T-230, extended by T-323 and by T-393, for the gateway's statements (sprint 14.3: the
-// package of the kernel has its own): each of the generated methods (140) is called through a store helper,
+// package of the kernel has its own): each of the generated methods (142) is called through a store helper,
 // directly and through the pooler. The rows of the kernel the statements point at (a tenant, a service account,
 // two keys, a data key) are made with the kernel's statements.
 func TestEveryStatement(t *testing.T) {
@@ -147,8 +147,8 @@ func TestEveryStatement(t *testing.T) {
 			}
 		}
 		sort.Strings(names)
-		if len(names) != 140 {
-			t.Errorf("the generated package has %d statements, want 140: %v", len(names), names)
+		if len(names) != 142 {
+			t.Errorf("the generated package has %d statements, want 142: %v", len(names), names)
 		}
 		for _, name := range names {
 			if !called[name] {

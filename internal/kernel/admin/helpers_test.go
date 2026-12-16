@@ -20,6 +20,7 @@ var catalogueMutations = map[string]bool{
 	"createEndpoint": true, "updateEndpoint": true, "deleteEndpoint": true,
 	"createModel": true, "updateModel": true, "deleteModel": true,
 	"grantModel": true, "revokeModelGrant": true,
+	"grantOrganizationModel": true, "revokeOrganizationModel": true, // sprint 13.3: gwadmin TestCatalogAudit covers them
 	"createPriceOverride": true, "deletePriceVersion": true, "clearPriceOverride": true, "runPriceImport": true,
 	"setModelRestriction": true, "clearModelRestriction": true,
 }

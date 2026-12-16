@@ -31,6 +31,7 @@ func newLW(t *testing.T) *lw { return newLWWith(t, true) }
 func newLWWith(t *testing.T, priced bool) *lw {
 	t.Helper()
 	w := &lw{iw: newIW(t)}
+	converted(t, w.api)
 	w.cat = w.api.Catalog(t)
 	if priced {
 		w.price(t)
@@ -501,8 +502,8 @@ func TestLimits(t *testing.T) {
 		if strings.Contains(strings.ToLower(p.Detail), "6") {
 			t.Errorf("the detail names the bound: %q (problem details are constant per code)", p.Detail)
 		}
-		// The platform rules of the tenant do not count against its rules.
-		if r := cw.do(t, cw.plat, "POST", "/v1/platform-limits", map[string]any{"tenant": cw.a.ID, "metric": "requests_per_minute", "limit": 100}); r.Status != 201 {
+		// The ceilings of the platform on the organization do not count against the rules of the tenant.
+		if r := cw.do(t, cw.plat, "POST", "/v1/platform-limits", map[string]any{"organization": cw.api.TenantsOrganization(t).ID, "metric": "requests_per_minute", "limit": 100}); r.Status != 201 {
 			t.Errorf("a platform rule for the tenant: %d\n%s", r.Status, r.Body)
 		}
 		// Deleting one makes room.
@@ -513,26 +514,28 @@ func TestLimits(t *testing.T) {
 	})
 }
 
-// TestPlatformLimits is T-676: the five platform operations and the view of a tenant.
+// TestPlatformLimits is T-676: the five platform operations on organizations and the view of an organization.
 func TestPlatformLimits(t *testing.T) {
 	t.Parallel()
 	w := newLW(t)
+	orgA := w.api.TenantsOrganization(t)
+	orgB := w.api.Organization(t, apitest.UniqueName("org-b"), 10)
 	base := "/v1/platform-limits"
 	create := func(body map[string]any) adminapi.PlatformLimit {
 		t.Helper()
 		return decodeInto[adminapi.PlatformLimit](t, w.do(t, w.plat, "POST", base, body), 201)
 	}
 
-	t.Run("a default and a row for one tenant", func(t *testing.T) {
+	t.Run("a default and a row for one organization", func(t *testing.T) {
 		def := create(map[string]any{"metric": "requests_per_minute", "limit": 600})
 		if def.OrganizationID != "" || def.Metric != adminapi.LimitMetricRequestsPerMinute || def.Limit != 600 || !def.Enforce || def.Thresholds == nil || len(def.ID) != 36 {
 			t.Errorf("default: %+v", def)
 		}
-		row := create(map[string]any{"tenant": w.a.ID, "metric": "requests_per_minute", "limit": 5000})
-		if row.OrganizationID != w.a.ID || row.Limit != 5000 {
+		row := create(map[string]any{"organization": orgA.ID, "metric": "requests_per_minute", "limit": 5000})
+		if row.OrganizationID != orgA.ID || row.Limit != 5000 {
 			t.Errorf("a row for a tenant: %+v", row)
 		}
-		budget := create(map[string]any{"tenant": w.a.ID, "metric": "cost_per_month", "amount": "100.500", "currency": "USD", "provider": w.cat.Provider.Name, "enforce": false, "thresholds": []int{100, 90}})
+		budget := create(map[string]any{"metric": "cost_per_month", "amount": "100.500", "currency": "USD", "provider": w.cat.Provider.Name, "enforce": false, "thresholds": []int{100, 90}})
 		if budget.Amount != "100.5" || budget.Currency != "USD" || budget.Enforce || !reflect.DeepEqual(budget.Thresholds, []int{90, 100}) || budget.Provider != w.cat.Provider.Name {
 			t.Errorf("a budget: %+v", budget)
 		}
@@ -540,22 +543,20 @@ func TestPlatformLimits(t *testing.T) {
 			t.Errorf("get:\n%+v\n%+v", got, row)
 		}
 		expect(t, w.do(t, w.plat, "POST", base, map[string]any{"metric": "requests_per_minute", "limit": 601}), 409, adminapi.ProblemCodeConflict)
-		expect(t, w.do(t, w.plat, "POST", base, map[string]any{"tenant": w.a.ID, "metric": "requests_per_minute", "limit": 1}), 409, adminapi.ProblemCodeConflict)
-		// The default and the row of a tenant are different rules; another tenant may have its own.
-		if r := w.do(t, w.plat, "POST", base, map[string]any{"tenant": w.b.ID, "metric": "requests_per_minute", "limit": 1}); r.Status != 201 {
-			t.Errorf("the same metric for another tenant: %d\n%s", r.Status, r.Body)
+		expect(t, w.do(t, w.plat, "POST", base, map[string]any{"organization": orgA.ID, "metric": "requests_per_minute", "limit": 1}), 409, adminapi.ProblemCodeConflict)
+		// The default and the row of an organization are different rules; another organization may have its own.
+		if r := w.do(t, w.plat, "POST", base, map[string]any{"organization": orgB.ID, "metric": "requests_per_minute", "limit": 1}); r.Status != 201 {
+			t.Errorf("the same metric for another organization: %d\n%s", r.Status, r.Body)
 		}
 	})
 
-	t.Run("the same rules of validation, and a tenant that must exist", func(t *testing.T) {
+	t.Run("the same rules of validation, and an organization that must exist", func(t *testing.T) {
 		before := w.api.Snapshot(t)
 		for _, c := range []struct {
 			what  string
 			body  map[string]any
 			field string
 		}{
-			{"an unknown tenant", map[string]any{"tenant": "0192f0f0-0000-7000-8000-0000000000ee", "metric": "tokens_per_day", "limit": 5}, "tenant"},
-			{"a tenant that is not an ID", map[string]any{"tenant": "acme", "metric": "tokens_per_day", "limit": 5}, "tenant"},
 			{"an unknown metric", map[string]any{"metric": "tokens_per_hour", "limit": 5}, "metric"},
 			{"a count without a limit", map[string]any{"metric": "tokens_per_day"}, "limit"},
 			{"an amount on a count", map[string]any{"metric": "tokens_per_day", "limit": 5, "amount": "5"}, "amount"},
@@ -579,6 +580,13 @@ func TestPlatformLimits(t *testing.T) {
 		if w.api.Snapshot(t) != before {
 			t.Error("a refused creation changed a row")
 		}
+		// An organization that does not exist is 404, as the design says (the old body named a tenant and was 400).
+		for _, ref := range []string{"0192f0f0-0000-7000-8000-0000000000ee", "acme-no-such-organization"} {
+			expect(t, w.do(t, w.plat, "POST", base, map[string]any{"organization": ref, "metric": "tokens_per_day", "limit": 5}), 404, adminapi.ProblemCodeNotFound)
+		}
+		if w.api.Snapshot(t) != before {
+			t.Error("a refused creation changed a row")
+		}
 		// For a platform rule a model need only exist, whoever can see it.
 		if r := w.do(t, w.plat, "POST", base, map[string]any{"metric": "tokens_per_month", "limit": 5, "provider": w.cat.Provider.Name, "model": w.cat.Selected.Name}); r.Status != 201 {
 			t.Errorf("a model that is not generally available: %d\n%s", r.Status, r.Body)
@@ -587,9 +595,10 @@ func TestPlatformLimits(t *testing.T) {
 
 	t.Run("list, filters, pagination", func(t *testing.T) {
 		pw := newLW(t)
+		pwA, pwB := pw.api.TenantsOrganization(t), pw.api.Organization(t, apitest.UniqueName("org-b"), 10)
 		for _, b := range []map[string]any{
 			{"metric": "requests_per_day", "limit": 1}, {"metric": "tokens_per_day", "limit": 2},
-			{"tenant": pw.a.ID, "metric": "requests_per_day", "limit": 3}, {"tenant": pw.a.ID, "metric": "tokens_per_month", "limit": 4}, {"tenant": pw.b.ID, "metric": "requests_per_day", "limit": 5},
+			{"organization": pwA.ID, "metric": "requests_per_day", "limit": 3}, {"organization": pwA.ID, "metric": "tokens_per_month", "limit": 4}, {"organization": pwB.ID, "metric": "requests_per_day", "limit": 5},
 		} {
 			decodeInto[adminapi.PlatformLimit](t, pw.do(t, pw.plat, "POST", base, b), 201)
 		}
@@ -605,14 +614,14 @@ func TestPlatformLimits(t *testing.T) {
 		}
 		for _, it := range list("?applies_to=default&limit=100").Items {
 			if it.OrganizationID != "" {
-				t.Errorf("a row of a tenant among the defaults: %+v", it)
+				t.Errorf("a row of an organization among the defaults: %+v", it)
 			}
 		}
-		if n := count("?applies_to=" + pw.a.ID); n != 2 {
-			t.Errorf("rows of tenant A: %d, want 2", n)
+		if n := count("?applies_to=" + pwA.ID); n != 2 {
+			t.Errorf("rows of organization A: %d, want 2", n)
 		}
-		if n := count("?applies_to=" + pw.a.ID + "&metric=tokens_per_month"); n != 1 {
-			t.Errorf("rows of tenant A for a metric: %d, want 1", n)
+		if n := count("?applies_to=" + pwA.ID + "&metric=tokens_per_month"); n != 1 {
+			t.Errorf("rows of organization A for a metric: %d, want 1", n)
 		}
 		var got []string
 		cursor := ""
@@ -637,15 +646,15 @@ func TestPlatformLimits(t *testing.T) {
 	})
 
 	t.Run("update and delete", func(t *testing.T) {
-		rule := create(map[string]any{"tenant": w.a.ID, "metric": "requests_per_month", "limit": 100})
+		rule := create(map[string]any{"organization": orgA.ID, "metric": "requests_per_month", "limit": 100})
 		up := decodeInto[adminapi.PlatformLimit](t, w.do(t, w.plat, "PATCH", base+"/"+rule.ID, map[string]any{"limit": 200}), 200)
 		want := rule
 		want.Limit, want.UpdatedAt = 200, up.UpdatedAt
 		if !reflect.DeepEqual(up, want) {
 			t.Errorf("updated:\n%+v\nwant\n%+v", up, want)
 		}
-		if r := w.do(t, w.plat, "PATCH", base+"/"+rule.ID, map[string]any{"tenant": w.b.ID}); r.Status != 400 {
-			t.Errorf("a change of the tenant: %d", r.Status)
+		if r := w.do(t, w.plat, "PATCH", base+"/"+rule.ID, map[string]any{"organization": orgB.ID}); r.Status != 400 {
+			t.Errorf("a change of the organization: %d", r.Status)
 		}
 		if r := w.do(t, w.plat, "PATCH", base+"/"+rule.ID, map[string]any{}); r.Status != 400 {
 			t.Errorf("an empty update: %d", r.Status)
@@ -659,34 +668,37 @@ func TestPlatformLimits(t *testing.T) {
 		expect(t, w.do(t, w.plat, "PATCH", base+"/0192f0f0-0000-7000-8000-0000000000ee", map[string]any{"limit": 1}), 404, adminapi.ProblemCodeNotFound)
 	})
 
-	t.Run("a tenant sees the defaults and its own rows, and nothing of another tenant", func(t *testing.T) {
+	t.Run("an organization sees the defaults and its own rows, and nothing of another organization", func(t *testing.T) {
 		pw := newLW(t)
+		pwA, pwB := pw.api.TenantsOrganization(t), pw.api.Organization(t, apitest.UniqueName("org-b"), 10)
 		def := decodeInto[adminapi.PlatformLimit](t, pw.do(t, pw.plat, "POST", base, map[string]any{"metric": "concurrent_requests", "limit": 77, "provider": pw.cat.Provider.Name}), 201)
-		own := decodeInto[adminapi.PlatformLimit](t, pw.do(t, pw.plat, "POST", base, map[string]any{"tenant": pw.a.ID, "metric": "requests_per_minute", "limit": 88}), 201)
-		theirs := decodeInto[adminapi.PlatformLimit](t, pw.do(t, pw.plat, "POST", base, map[string]any{"tenant": pw.b.ID, "metric": "requests_per_minute", "limit": 99}), 201)
-		l := decodeInto[adminapi.PlatformLimitList](t, pw.do(t, pw.ka, "GET", "/v1/tenants/"+pw.a.ID+"/platform-limits?limit=200", nil), 200)
+		own := decodeInto[adminapi.PlatformLimit](t, pw.do(t, pw.plat, "POST", base, map[string]any{"organization": pwA.ID, "metric": "requests_per_minute", "limit": 88}), 201)
+		theirs := decodeInto[adminapi.PlatformLimit](t, pw.do(t, pw.plat, "POST", base, map[string]any{"organization": pwB.ID, "metric": "requests_per_minute", "limit": 99}), 201)
+		l := decodeInto[adminapi.PlatformLimitList](t, pwA.Do(t, "GET", "/platform-limits?limit=200", nil, nil), 200)
 		seen := map[string]bool{}
 		for _, it := range l.Items {
 			seen[it.ID] = true
 		}
 		if !seen[def.ID] || !seen[own.ID] || seen[theirs.ID] {
-			t.Errorf("tenant A sees default %v, own %v, B's %v", seen[def.ID], seen[own.ID], seen[theirs.ID])
+			t.Errorf("organization A sees default %v, own %v, B's %v", seen[def.ID], seen[own.ID], seen[theirs.ID])
 		}
 		for _, it := range l.Items {
-			if it.OrganizationID != "" && it.OrganizationID != pw.a.ID {
-				t.Errorf("a row of tenant %s in the view of A", it.OrganizationID)
+			if it.OrganizationID != "" && it.OrganizationID != pwA.ID {
+				t.Errorf("a row of organization %s in the view of A", it.OrganizationID)
 			}
 		}
-		lb := decodeInto[adminapi.PlatformLimitList](t, pw.do(t, pw.kb, "GET", "/v1/tenants/"+pw.b.ID+"/platform-limits?limit=200", nil), 200)
+		lb := decodeInto[adminapi.PlatformLimitList](t, pwB.Do(t, "GET", "/platform-limits?limit=200", nil, nil), 200)
 		for _, it := range lb.Items {
 			if it.ID == own.ID {
-				t.Error("tenant B sees a row of A")
+				t.Error("organization B sees a row of A")
 			}
 		}
-		// The tenant cannot write them; the platform key does not read through the tenant path.
+		// An organization cannot write them, cannot read the ones of another organization, and the platform does not read through the organization's path.
+		expect(t, pwA.Admin.Do(t, "POST", "/v1/platform-limits", map[string]any{"metric": "tokens_per_day", "limit": 5}, nil), 403, adminapi.ProblemCodeForbidden)
 		expect(t, pw.do(t, pw.ka, "POST", base, map[string]any{"metric": "tokens_per_day", "limit": 5}), 403, adminapi.ProblemCodeForbidden)
-		expect(t, pw.do(t, pw.plat, "GET", "/v1/tenants/"+pw.a.ID+"/platform-limits", nil), 403, adminapi.ProblemCodeForbidden)
-		if r := pw.do(t, pw.ka, "GET", "/v1/tenants/"+pw.a.ID+"/platform-limits?limit=0", nil); r.Status != 400 {
+		expect(t, pwB.Admin.Do(t, "GET", pwA.Path("/platform-limits"), nil, nil), 404, adminapi.ProblemCodeNotFound)
+		expect(t, pw.do(t, pw.plat, "GET", pwA.Path("/platform-limits"), nil), 403, adminapi.ProblemCodeForbidden)
+		if r := pwA.Do(t, "GET", "/platform-limits?limit=0", nil, nil); r.Status != 400 {
 			t.Errorf("limit=0: %d", r.Status)
 		}
 	})
@@ -906,7 +918,7 @@ func TestLimitSubjectsTyped(t *testing.T) {
 			t.Errorf("platform rule: %+v", pl)
 		}
 		var pp, pm string
-		if err := super.QueryRow(ctx(t), `SELECT provider_id::text, model_id::text FROM pandokos.platform_limit_rule WHERE id = $1::uuid`, pl.ID).Scan(&pp, &pm); err != nil || pp != providerID || pm != modelID {
+		if err := super.QueryRow(ctx(t), `SELECT provider_id::text, model_id::text FROM pandokos.platform_organization_limit WHERE id = $1::uuid`, pl.ID).Scan(&pp, &pm); err != nil || pp != providerID || pm != modelID {
 			t.Errorf("platform row %s %s %v", pp, pm, err)
 		}
 		r = w.do(t, w.plat, "POST", "/v1/platform-limits", map[string]any{"metric": "tokens_per_month", "limit": 7, "provider": w.cat.Provider.Name, "model": other.All.Name})
@@ -969,11 +981,10 @@ func TestLimitRulesByCurrency(t *testing.T) {
 		t.Errorf("the audit details name the currency: %+v", rows)
 	}
 
-	// The same for the platform: a ceiling for the tenant in both currencies, a conflict for the same one.
+	// The same for the platform: a ceiling on the organization in both currencies is one rule per currency; a conflict for the same one.
+	// A cost ceiling on an organization is in its billing currency, so the rules here are defaults of the platform.
 	pl := func(currency string) map[string]any {
-		b := mk(currency, "50")
-		b["tenant"] = w.a.ID
-		return b
+		return mk(currency, "50")
 	}
 	pUSD := decodeInto[adminapi.PlatformLimit](t, w.do(t, w.plat, "POST", "/v1/platform-limits", pl("USD")), 201)
 	decodeInto[adminapi.PlatformLimit](t, w.do(t, w.plat, "POST", "/v1/platform-limits", pl("EUR")), 201)
@@ -983,22 +994,6 @@ func TestLimitRulesByCurrency(t *testing.T) {
 	active := func(path string) map[string]bool {
 		t.Helper()
 		out := map[string]bool{}
-		if strings.HasSuffix(path, "/platform-limits") {
-			// The tenant's view of the ceilings always carries active, true or false.
-			raw := rawJSON(t, w.do(t, w.ka, "GET", path, nil))
-			items, _ := raw["items"].([]any)
-			for _, it := range items {
-				m, _ := it.(map[string]any)
-				a, ok := m["active"].(bool)
-				if !ok {
-					t.Errorf("a ceiling in the tenant's view has no boolean active: %v", m)
-				}
-				cur, _ := m["currency"].(string)
-				out[cur] = a
-			}
-			decodeInto[adminapi.AppliedCeilingList](t, w.do(t, w.ka, "GET", path, nil), 200)
-			return out
-		}
 		l := decodeInto[adminapi.LimitRuleList](t, w.do(t, w.ka, "GET", path, nil), 200)
 		for _, r := range l.Items {
 			out[r.Currency] = r.Active
@@ -1007,7 +1002,9 @@ func TestLimitRulesByCurrency(t *testing.T) {
 	}
 	check := func(when, inForce string) {
 		t.Helper()
-		for _, path := range []string{rules, "/v1/tenants/" + w.a.ID + "/platform-limits"} {
+		// The tenant's view of the ceilings of its organization does not carry active: a ceiling is in the billing currency of the organization.
+		decodeInto[adminapi.AppliedCeilingList](t, w.do(t, w.ka, "GET", "/v1/tenants/"+w.a.ID+"/organization-limits", nil), 200)
+		for _, path := range []string{rules} {
 			got := active(path)
 			for _, cur := range []string{"USD", "EUR"} {
 				if got[cur] != (cur == inForce) {

@@ -348,6 +348,29 @@ func (q *Queries) DeletePlatformOrganizationLimit(ctx context.Context, id string
 	return i, err
 }
 
+const getModelOrganizationGrant = `-- name: GetModelOrganizationGrant :one
+SELECT g.organization_id, g.created_at
+  FROM pandokos.model_organization_grant g
+ WHERE g.model_id = $1::uuid AND g.organization_id = $2::uuid
+`
+
+type GetModelOrganizationGrantParams struct {
+	ModelID        string
+	OrganizationID string
+}
+
+type GetModelOrganizationGrantRow struct {
+	OrganizationID string
+	CreatedAt      time.Time
+}
+
+func (q *Queries) GetModelOrganizationGrant(ctx context.Context, arg GetModelOrganizationGrantParams) (GetModelOrganizationGrantRow, error) {
+	row := q.db.QueryRow(ctx, getModelOrganizationGrant, arg.ModelID, arg.OrganizationID)
+	var i GetModelOrganizationGrantRow
+	err := row.Scan(&i.OrganizationID, &i.CreatedAt)
+	return i, err
+}
+
 const getOrganizationLimitRule = `-- name: GetOrganizationLimitRule :one
 SELECT r.id, r.tenant_id,
        COALESCE(r.provider_id::text, '')::text AS provider_id, COALESCE(r.model_id::text, '')::text AS model_id,
@@ -1097,6 +1120,21 @@ func (q *Queries) LockPlatformOrganizationLimit(ctx context.Context, id string) 
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const organizationCanSeeModel = `-- name: OrganizationCanSeeModel :one
+
+SELECT EXISTS (SELECT 1 FROM pandokos.model m
+                WHERE m.id = $1::uuid
+                  AND (m.availability = 'all' OR EXISTS (SELECT 1 FROM pandokos.model_organization_grant g WHERE g.model_id = m.id)))::boolean AS visible
+`
+
+// Whether a model is one the organization can give its tenants: available to all, or held. Organization session, admin pool.
+func (q *Queries) OrganizationCanSeeModel(ctx context.Context, modelID string) (bool, error) {
+	row := q.db.QueryRow(ctx, organizationCanSeeModel, modelID)
+	var visible bool
+	err := row.Scan(&visible)
+	return visible, err
 }
 
 const organizationUsageReport = `-- name: OrganizationUsageReport :many

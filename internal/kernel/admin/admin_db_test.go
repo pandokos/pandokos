@@ -106,7 +106,7 @@ type world struct {
 
 	// The limit rules of sprint 5.2, seeded as superuser: a rule of the tenant and a platform rule
 	// for it.
-	limitRule, platformLimit string
+	limitRule, platformLimit, organizationLimit string
 
 	// A scheduled price version of the tenant's own price lists (sprint 5.4), seeded as superuser.
 	tenantPrice string
@@ -166,7 +166,9 @@ func (w *world) fill(t *testing.T, name string) {
 	w.platformIssuer = w.api.SeedPlatformIssuer(t)
 	w.api.SeedPlatformIssuerTenant(t, w.platformIssuer, w.tenant.ID)
 	w.limitRule = w.api.SeedLimitRule(t, w.tenant.ID)
-	w.platformLimit = w.api.SeedPlatformLimit(t, w.tenant.ID)
+	w.platformLimit = w.api.SeedPlatformOrganizationLimit(t, w.org.ID)
+	w.organizationLimit = w.api.SeedOrganizationLimit(t, w.org.ID)
+	w.api.SeedPlatformLimit(t, w.tenant.ID) // the cost ceiling of the old table, for the count of inactive limits of setActiveCurrency until the engine reads the new ones
 	w.destination = w.api.SeedEventDestination(t, w.tenant.ID)
 	tid, err := tenant.ParseID(w.tenant.ID)
 	if err != nil {
@@ -180,7 +182,7 @@ func (w *world) params() apitest.Params {
 	return apitest.Params{Tenant: w.tenant.ID, Organization: w.org.ID, ServiceAccount: w.sa.ID, VirtualKey: w.key.Key.ID, PlatformKey: w.platformK.Key.ID, Credential: w.cred.ID,
 		Provider: w.cat.Provider.Name, Endpoint: w.cat.Endpoint.Name, Model: w.cat.All.ID, PriceVersion: w.pv.ID, PriceImport: w.imp,
 		TokenIssuer: w.tokenIssuer, SubjectMapping: w.mapping, PlatformIssuer: w.platformIssuer,
-		LimitRule: w.limitRule, PlatformLimit: w.platformLimit, TenantPrice: w.tenantPrice, Destination: w.destination,
+		LimitRule: w.limitRule, PlatformLimit: w.platformLimit, OrganizationLimit: w.organizationLimit, TenantPrice: w.tenantPrice, Destination: w.destination,
 		PlatformAccount: w.platformAccount, PlatformMapping: w.platformMapping, PlatformMappingIssuer: w.platformMappingIssuer, OrganizationAccount: w.orgAccount, OrganizationIssuer: w.orgIssuer,
 		OrganizationMapping: w.orgMapping, OrganizationUser: w.orgUser}
 }

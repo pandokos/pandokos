@@ -24,6 +24,7 @@ type pw struct {
 func newPW(t *testing.T) *pw {
 	t.Helper()
 	p := &pw{iw: newIW(t)}
+	converted(t, p.api)
 	p.cat = p.api.Catalog(t)
 	plat := p.api.Client(p.plat)
 	granted, err := plat.CreateModel(ctx(t), adminapi.CreateModelInput{Body: adminapi.ModelCreate{

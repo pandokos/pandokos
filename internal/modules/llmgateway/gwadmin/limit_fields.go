@@ -18,13 +18,12 @@ import (
 // Bounds of a rule (sprint 5.2, section 5.11): a count in requests or tokens, a budget in millionths
 // of its currency, at most four thresholds of 1 to 100 percent.
 const (
-	maxLimitCount    = 1_000_000_000_000
-	maxLimitMicros   = 1_000_000_000_000_000
-	maxThresholds    = 4
-	microsPerUnit    = 6 // fraction digits of an amount
-	scaleMessage     = "must be a decimal number greater than 0 and at most 1000000000, with at most six fraction digits"
-	noSuchRuleSubj   = "must name a service account, a virtual key or a subject mapping of this tenant"
-	noSuchRuleTenant = "must name a tenant"
+	maxLimitCount  = 1_000_000_000_000
+	maxLimitMicros = 1_000_000_000_000_000
+	maxThresholds  = 4
+	microsPerUnit  = 6 // fraction digits of an amount
+	scaleMessage   = "must be a decimal number greater than 0 and at most 1000000000, with at most six fraction digits"
+	noSuchRuleSubj = "must name a service account, a virtual key or a subject mapping of this tenant"
 )
 
 // costMetric and rateMetric classify the nine metrics: the budgets and the three of sprint 5.1.
@@ -287,29 +286,30 @@ func (c ruleChange) apply(cur ruleFields) (ruleFields, map[string]any, error) {
 	return next, detail, nil
 }
 
-// mapLimitError turns what the database refuses into the answers of section 5.11: a rule of the
-// same subject, scope and metric is a conflict; a platform rule for a tenant that does not exist is
-// a 400 on tenant. A check that validation should have caught stays an internal error.
+// mapLimitError turns what the database refuses into the answers of section 5.11: a rule of the same subject, scope and metric is a
+// conflict, and so is a rule past the cap of an organization. A check that validation should have caught stays an internal error.
 func mapLimitError(err error) error {
 	kind, name, ok := store.ConstraintViolation(err)
 	if !ok {
 		return err
 	}
 	switch {
-	case kind == "unique" && (name == "limit_rule_key" || name == "platform_limit_rule_key"):
+	case kind == "unique" && (name == "limit_rule_key" || name == "platform_organization_limit_key" || name == "organization_limit_rule_key"):
 		return admin.ErrConflict
+	case kind == "check" && name == "organization_limit_rule_limit":
+		return admin.ErrInvalidState
 	case kind == "foreign_key" && (name == "limit_rule_service_account_fkey" || name == "limit_rule_virtual_key_fkey" || name == "limit_rule_subject_mapping_fkey"):
 		return admin.Invalid("subject_id", noSuchRuleSubj)
-	case kind == "foreign_key" && (name == "limit_rule_provider_fkey" || name == "platform_limit_rule_provider_fkey"):
+	case kind == "foreign_key" && (name == "limit_rule_provider_fkey" || name == "platform_organization_limit_provider_fkey" || name == "organization_limit_rule_provider_fkey"):
 		return admin.Invalid("provider", "must name a provider")
 	case kind == "foreign_key" && name == "limit_rule_model_fkey":
 		return admin.Invalid("model", "must name a model available to this tenant")
-	case kind == "foreign_key" && name == "platform_limit_rule_model_fkey":
+	case kind == "foreign_key" && (name == "platform_organization_limit_model_fkey" || name == "organization_limit_rule_model_fkey"):
 		return admin.Invalid("model", "must name a model of the provider")
 	case kind == "check" && store.ErrorMessage(err) == "a revoked key takes no limit rule":
 		return admin.Invalid("subject_id", noSuchRuleSubj)
-	case kind == "foreign_key" && strings.HasPrefix(name, "platform_limit_rule_tenant"):
-		return admin.Invalid("tenant", noSuchRuleTenant)
+	case kind == "foreign_key" && (name == "platform_organization_limit_organization_fkey" || name == "organization_limit_rule_tenant_owned" || name == "organization_limit_rule_tenant_fkey"):
+		return admin.ErrNotFound
 	}
 	return err
 }

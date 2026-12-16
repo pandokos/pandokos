@@ -19,6 +19,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/vault"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/catalog"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/credentials"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/governance"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/limits"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/queries"
 )
@@ -80,7 +81,9 @@ type server struct {
 	validator       credentials.Validator
 	snapshot        []byte
 	refresh         RefreshOptions
-	limits          struct {
+	// gate holds the writes of grants and ceilings until the conversion of governance is complete.
+	gate   *governance.Gate
+	limits struct {
 		OnUnknownPrice string
 		Zones          *limits.Zones
 		Ledger         limits.Ledger
@@ -107,7 +110,8 @@ func New(o Options) (*Handlers, error) {
 		return nil, errors.New("gwadmin: Ledger is required")
 	}
 	s := &server{Base: o.Base, log: o.Base.Logger(), db: o.Base.DB(), now: o.Base.Now, defaultCurrency: o.Base.DefaultCurrency(),
-		sealer: o.Sealer, validator: o.Validator, snapshot: o.Snapshot, refresh: o.Refresh}
+		sealer: o.Sealer, validator: o.Validator, snapshot: o.Snapshot, refresh: o.Refresh,
+		gate: governance.NewGate(o.Base.DB())}
 	s.limits.OnUnknownPrice, s.limits.Zones, s.limits.Ledger = o.OnUnknownPrice, o.Zones, o.Ledger
 	return &Handlers{s: s}, nil
 }
