@@ -254,7 +254,7 @@ func TestRateLimited(t *testing.T) {
 				for k := range c.header {
 					if strings.HasPrefix(k, "X-Pandokos-Limit") {
 						switch k {
-						case family.HeaderLimitSubject, family.HeaderLimitScope, family.HeaderLimitMetric, family.HeaderLimit, family.HeaderLimitRemaining, family.HeaderLimitReset:
+						case family.HeaderLimitSubject, family.HeaderLimitScope, family.HeaderLimitMetric, family.HeaderLimit, family.HeaderLimitRemaining, family.HeaderLimitReset, family.HeaderLimitLevel:
 						default:
 							t.Errorf("unexpected header %s", k)
 						}

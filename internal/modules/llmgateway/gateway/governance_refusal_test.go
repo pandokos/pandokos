@@ -37,7 +37,7 @@ func TestRefusalOfEachLevel(t *testing.T) {
 				if got.status != http.StatusTooManyRequests {
 					t.Fatalf("%d %s", got.status, got.body)
 				}
-				for header, want := range map[string]string{"Retry-After": "30", family.HeaderLimitMetric: "requests_per_minute", family.HeaderLimitSubject: "tenant", family.HeaderLimitScope: "all", family.HeaderLimitReset: "45"} {
+				for header, want := range map[string]string{"Retry-After": "30", family.HeaderLimitMetric: "requests_per_minute", family.HeaderLimitSubject: "tenant", family.HeaderLimitScope: "all", family.HeaderLimitReset: "45", family.HeaderLimitLevel: c.level} {
 					if v := got.header.Get(header); v != want {
 						t.Errorf("%s: %q, want %q", header, v, want)
 					}

@@ -83,9 +83,10 @@ Three constraints shape the answer:
    `exhausted` for a tenant whose organization has none left.
 5. **The refusal of level `platform` (D-7, ORG-19).** `gateway.LimitRefusal.Level` is `platform`, `organization` or `tenant`.
    For the last two the answer is that of today. A refusal at level `platform` keeps the problem code (no new code) and the
-   headers `Retry-After`, `X-Pandokos-Limit-Subject`, `-Metric`, `-Scope` and `-Reset`, and **carries no `limit`, `remaining`
-   or currency**: they are the organization's total, which is the sum of the sibling tenants' usage. The level is in the
-   log line of the refusal and the label `pandokos.limit.level` of M10, not in the answer. Level `platform` is also in no
+   headers `Retry-After`, `X-Pandokos-Limit-Subject`, `-Metric`, `-Scope`, `-Level` and `-Reset`, and **carries no `limit`, `remaining`
+   or currency**: they are the organization's total, which is the sum of the sibling tenants' usage. The level (`platform`, `organization` or `tenant`) is in the
+   header `X-Pandokos-Limit-Level` of every refusal that carries the limit headers (not `no_price`), in the log line of the
+   refusal and in the label `pandokos.limit.level` of M10. Level `platform` is also in no
    tenant's log: its events are the organization's (ADR 0094).
 6. **Currency (D-8, ORG-20).** A cost counter counts usage in the currency of its rule, as today. The API accepts a cost
    ceiling of level `platform` or `organization` only in the organization's billing currency and refuses one while the

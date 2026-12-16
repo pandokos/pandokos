@@ -437,6 +437,7 @@ X-Pandokos-Request-Id: <request id>
 X-Pandokos-Limit-Subject: key
 X-Pandokos-Limit-Metric: requests_per_minute
 X-Pandokos-Limit-Scope: all
+X-Pandokos-Limit-Level: tenant
 X-Pandokos-Limit: 60
 X-Pandokos-Limit-Remaining: 0
 X-Pandokos-Limit-Reset: 17
@@ -453,6 +454,7 @@ X-Pandokos-Error: quota_exceeded
 X-Pandokos-Limit-Subject: tenant
 X-Pandokos-Limit-Metric: cost_per_month
 X-Pandokos-Limit-Scope: provider
+X-Pandokos-Limit-Level: tenant
 X-Pandokos-Limit: 500
 X-Pandokos-Limit-Remaining: 0.0125
 X-Pandokos-Limit-Currency: USD
@@ -469,6 +471,7 @@ X-Pandokos-Limit-Reset: 1036800
 | `X-Pandokos-Limit-Subject` | `tenant`, `service_account` or `key`: never an ID |
 | `X-Pandokos-Limit-Metric` | one of the nine metrics |
 | `X-Pandokos-Limit-Scope` | `all`, `provider` or `model`: how narrow the rule that refused is |
+| `X-Pandokos-Limit-Level` | `platform`, `organization` or `tenant`: the level of the rule that refused ([section 18](#18-the-three-levels)) |
 | `X-Pandokos-Limit` | the limit in force for that subject, scope and metric (a decimal in the currency for a budget) |
 | `X-Pandokos-Limit-Remaining` | what is left of it now, 0 or more (for tokens it can be positive and smaller than the request) |
 | `X-Pandokos-Limit-Currency` | the currency of a budget; absent otherwise |
@@ -863,9 +866,9 @@ may exceed the parent's.
   organization has a ceiling), then the tenant's counters; a refusal by the second releases the first. Settlement goes to both.
   Under a storm of refusals at the tenant a short spike may be seen on the organization's per-minute counter, for the length of a
   round trip.
-- **The refusal names its level in the log and in M10 (`pandokos.limit.level`)**, never in the answer. A refusal of level
+- **The refusal names its level in the header `X-Pandokos-Limit-Level` (`platform`, `organization` or `tenant`), in the log and in M10 (`pandokos.limit.level`).** A refusal of level
   `organization` or `tenant` is the answer of section 8. A refusal of level `platform` has the same code and the headers
-  `Retry-After`, `X-Pandokos-Limit-Subject`, `-Metric`, `-Scope` and `-Reset`, and **no `X-Pandokos-Limit`,
+  `Retry-After`, `X-Pandokos-Limit-Subject`, `-Metric`, `-Scope`, `-Level` and `-Reset`, and **no `X-Pandokos-Limit`,
   `X-Pandokos-Limit-Remaining` or `X-Pandokos-Limit-Currency`**: they would give the organization's total, which is the sum of
   its other tenants' usage. A tenant that is refused without them knows only that its organization's ceiling is reached.
 - **Currency.** A cost ceiling of level `platform` or `organization` is created only in the organization's billing currency, and

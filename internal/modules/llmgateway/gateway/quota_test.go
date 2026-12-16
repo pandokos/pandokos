@@ -138,7 +138,7 @@ func TestQuotaExceeded(t *testing.T) {
 					if strings.HasPrefix(k, "X-Pandokos-Limit") {
 						switch k {
 						case family.HeaderLimitSubject, family.HeaderLimitScope, family.HeaderLimitMetric, family.HeaderLimit,
-							family.HeaderLimitRemaining, family.HeaderLimitReset, family.HeaderLimitCurrency:
+							family.HeaderLimitRemaining, family.HeaderLimitReset, family.HeaderLimitCurrency, family.HeaderLimitLevel:
 						default:
 							t.Errorf("unexpected header %s", k)
 						}

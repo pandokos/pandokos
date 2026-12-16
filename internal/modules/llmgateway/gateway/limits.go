@@ -59,6 +59,9 @@ func (h *Handler) reserve(st *reqState, bound family.OutputBound) bool {
 				hd.Set(family.HeaderLimit, strconv.FormatInt(ref.Limit, 10))
 				hd.Set(family.HeaderLimitRemaining, strconv.FormatInt(ref.Remaining, 10))
 			}
+			if ref.Level != "" {
+				hd.Set(family.HeaderLimitLevel, ref.Level)
+			}
 			if ref.Scope != "" {
 				hd.Set(family.HeaderLimitScope, ref.Scope)
 			}
