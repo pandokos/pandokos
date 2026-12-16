@@ -324,8 +324,10 @@ SELECT r.id, r.organization_id,
  LIMIT sqlc.arg(page_size)::integer;
 
 -- The ceilings of the platform that apply to the organization of the tenant of the session (the defaults and its own
--- rows), each with the organization's time zone and identifier ('' without an organization: no row either). Gateway
--- or worker pool, in the session of the tenant.
+-- rows), each with the organization's time zone and identifier ('' without an organization: no row either). A default
+-- cost ceiling applies only in the organization's billing currency, as the organization sees the defaults
+-- (ListOrganizationPlatformCeilings); a row of its own in another currency (converted from v0.4) applies. Gateway or
+-- worker pool, in the session of the tenant.
 
 -- name: LoadOrganizationCeilings :many
 SELECT r.id, (r.organization_id IS NULL)::boolean AS is_default,
@@ -338,6 +340,8 @@ SELECT r.id, (r.organization_id IS NULL)::boolean AS is_default,
   LEFT JOIN pandokos.provider p ON p.id = r.provider_id
   LEFT JOIN pandokos.model m ON m.id = r.model_id
  WHERE pandokos.tenant_organization_id() IS NOT NULL
+   AND (r.organization_id IS NOT NULL OR r.currency = ''
+        OR r.currency = (SELECT o.billing_currency FROM pandokos.tenant_organization() o))
  ORDER BY r.organization_id NULLS FIRST, r.id;
 
 -- Worker pool, session of an organization: what the ledgers of its tenants hold for the requests that started in

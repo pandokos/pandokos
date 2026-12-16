@@ -457,6 +457,33 @@ func TestLoadRulesCurrency(t *testing.T) {
 				t.Errorf("currency %+v (%v)", set.Currency, err)
 			}
 		})
+		t.Run("the platform's default cost ceilings in the billing currency of the organization", func(t *testing.T) {
+			// T-1550 on the database: a default the organization cannot see (another currency than its billing one) is
+			// not enforced on it; a default in its billing currency, and a row of its own in another currency (converted
+			// from v0.4, R-9), are.
+			org := dbtest.NewOrganization(t, d)
+			tn := d.SeedOrganizationTenant(t, org, "cur-ceilings")
+			d.SuperExecReplica(t, "set the billing currency", `UPDATE pandokos.organization SET billing_currency = 'EUR' WHERE id = $1::uuid`, org.String())
+			d.SeedOrganizationCeiling(t, nil, "cost_per_day", 1_000_000, dbtest.LimitOptions{Currency: "USD"})
+			d.SeedOrganizationCeiling(t, nil, "cost_per_month", 2_000_000, dbtest.LimitOptions{Currency: "EUR"})
+			d.SeedOrganizationCeiling(t, &org, "cost_per_month", 3_000_000, dbtest.LimitOptions{Currency: "USD"})
+			set, err := limits.LoadRules(ctx, gw, tn, zones, "USD")
+			if err != nil {
+				t.Fatal(err)
+			}
+			parent := set.Parent()
+			if parent == nil {
+				t.Fatal("no ceiling on the organization")
+			}
+			got := map[string]int64{}
+			for _, l := range parent.For(limits.Query{Start: start}) {
+				got[string(l.Metric)+" "+l.Currency] = l.Max
+			}
+			want := map[string]int64{"cost_per_month EUR": 2_000_000, "cost_per_month USD": 3_000_000}
+			if len(got) != len(want) || got["cost_per_month EUR"] != want["cost_per_month EUR"] || got["cost_per_month USD"] != want["cost_per_month USD"] {
+				t.Errorf("the ceilings on the organization: %v, want %v (not the default in USD, which the organization cannot see)", got, want)
+			}
+		})
 		t.Run("both tables with two currencies", func(t *testing.T) {
 			org := dbtest.NewOrganization(t, d)
 			tn := d.SeedOrganizationTenant(t, org, "cur-rules")
