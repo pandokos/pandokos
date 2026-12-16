@@ -133,6 +133,14 @@ func TestOrganizationWebhookAPI(t *testing.T) {
 	w := newWorld(t)
 	w.converted(t)
 	const path = "/event-webhook"
+	keys := func() int {
+		return w.api.DB.Count(t, `SELECT count(*)::int FROM pandokos.organization_kek WHERE organization_id = $1::uuid`, w.org.ID)
+	}
+	before := keys()
+	status(t, "rotate without a webhook", w.org.Do(t, http.MethodPost, path+"/rotate-secret", map[string]any{}, idem()), http.StatusNotFound)
+	if keys() != before {
+		t.Error("a rotation that finds no webhook made a key for the organization")
+	}
 	put := object(t, "put", w.org.Do(t, http.MethodPut, path, map[string]any{"url": hookURL}, nil), http.StatusOK)
 	secret := text(put, "secret")
 	if !strings.HasPrefix(secret, "whsec_") {
@@ -143,6 +151,10 @@ func TestOrganizationWebhookAPI(t *testing.T) {
 	status(t, "get", got, http.StatusOK)
 	if strings.Contains(string(got.Body), secret) || strings.Contains(string(got.Body), `"secret"`) {
 		t.Errorf("get shows the secret: %s", got.Body)
+	}
+	again := object(t, "second put", w.org.Do(t, http.MethodPut, path, map[string]any{"url": hookURL + "/2"}, nil), http.StatusOK)
+	if _, ok := again["secret"]; ok || text(again, "url") != hookURL+"/2" {
+		t.Errorf("a second put shows a secret or does not change the address: %v", again)
 	}
 	for _, bad := range []string{"http://hooks.example.test/x", "https://127.0.0.1/x", "https://localhost/x", "https://user:pw@hooks.example.test/x", "not a url", "https://169.254.169.254/x"} {
 		status(t, "address "+bad, w.org.Do(t, http.MethodPut, path, map[string]any{"url": bad}, nil), http.StatusBadRequest)
@@ -192,8 +204,23 @@ func TestOrganizationEventExport(t *testing.T) {
 	if err := json.Unmarshal([]byte(lines[0]), &first); err != nil || first.Sequence == "" {
 		t.Fatalf("the first line: %v %q", err, lines[0])
 	}
+	// a webhook that skipped the events: the cursor is past them, and the export still has them all
+	object(t, "put", w.org.Do(t, http.MethodPut, "/event-webhook", map[string]any{"url": hookURL}, nil), http.StatusOK)
+	if _, err := w.api.DB.Super(t).Exec(context.Background(), `UPDATE pandokos.organization_event_webhook SET cursor_seq = 1000, skipped_events = 2, last_skipped_seq = 1000 WHERE organization_id = $1::uuid`, w.org.ID); err != nil {
+		t.Fatal(err)
+	}
+	all := w.org.Do(t, http.MethodGet, "/events/export", nil, nil)
+	status(t, "export of everything", all, http.StatusOK)
+	every := strings.Split(strings.TrimSpace(string(all.Body)), "\n")
+	if len(every) < 2 || every[0] != lines[0] {
+		t.Fatalf("the export after the skip has %d lines and starts with %q, want the events from the first (%q)", len(every), every[0], lines[0])
+	}
 	after := w.org.Do(t, http.MethodGet, "/events/export?after="+first.Sequence, nil, nil)
 	status(t, "after", after, http.StatusOK)
+	rest := strings.Split(strings.TrimSpace(string(after.Body)), "\n")
+	if len(rest) != len(every)-1 || strings.Join(rest, "\n") != strings.Join(every[1:], "\n") || strings.Contains(string(after.Body), `"sequence":"`+first.Sequence+`"`) {
+		t.Errorf("after=%s gave %d lines, want the %d that follow the first, none of them the first", first.Sequence, len(rest), len(every)-1)
+	}
 	status(t, "limit out of range", w.org.Do(t, http.MethodGet, "/events/export?limit=0", nil, nil), http.StatusBadRequest)
 	status(t, "after that is not a sequence", w.org.Do(t, http.MethodGet, "/events/export?after=x", nil, nil), http.StatusBadRequest)
 	if !hasAction(w.api.DB.OrganizationAuditRows(t, w.org.ID), "organization_event.export", "") {

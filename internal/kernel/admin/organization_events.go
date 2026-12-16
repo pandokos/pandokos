@@ -135,16 +135,24 @@ func (s *server) PutOrganizationEventWebhook(ctx context.Context, in adminapi.Pu
 	}
 	var out adminapi.OrganizationEventWebhookCreated
 	err = s.db.WithOrganization(ctx, org, func(ctx context.Context, tx store.Tx) error {
-		sealed, version, err := s.sealWebhookSecret(ctx, tx, org, key)
-		if err != nil {
-			return err
-		}
 		q := queries.New(tx)
-		created, err := q.PutOrganizationEventWebhook(ctx, queries.PutOrganizationEventWebhookParams{
-			Url: in.Body.URL, Enabled: in.Body.Enabled, Secret: sealed, SecretKeyVersion: version,
-		})
-		if err != nil {
-			return err
+		// The write holds only if the version that sealed the secret is still the active one: a rewrap that retired it
+		// meanwhile would leave the secret sealed under a key that is gone. Once more, then give up.
+		var created bool
+		for attempt := 0; ; attempt++ {
+			sealed, version, err := s.sealWebhookSecret(ctx, tx, org, key)
+			if err != nil {
+				return err
+			}
+			created, err = q.PutOrganizationEventWebhook(ctx, queries.PutOrganizationEventWebhookParams{
+				Url: in.Body.URL, Enabled: in.Body.Enabled, Secret: sealed, SecretKeyVersion: version,
+			})
+			if err == nil {
+				break
+			}
+			if !IsNoRowsErr(err) || attempt > 0 {
+				return err
+			}
 		}
 		row, err := q.GetOrganizationEventWebhook(ctx)
 		if err != nil {
@@ -198,6 +206,16 @@ func (s *server) RotateOrganizationEventWebhookSecret(ctx context.Context, in ad
 		seconds = in.Body.PreviousValidForSeconds.Value
 	}
 	org := PrincipalOf(ctx).OrganizationID
+	err := s.db.WithOrganization(ctx, org, func(ctx context.Context, tx store.Tx) error { // before a key is made for it
+		_, err := queries.New(tx).GetOrganizationEventWebhook(ctx)
+		if IsNoRowsErr(err) {
+			return ErrNotFound
+		}
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
 	if err := s.ensureOrganizationKey(ctx, org); err != nil {
 		return nil, err
 	}
@@ -208,21 +226,25 @@ func (s *server) RotateOrganizationEventWebhookSecret(ctx context.Context, in ad
 	var out adminapi.OrganizationEventWebhookCreated
 	err = s.db.WithOrganization(ctx, org, func(ctx context.Context, tx store.Tx) error {
 		q := queries.New(tx)
-		if _, err := q.GetOrganizationEventWebhook(ctx); IsNoRowsErr(err) {
-			return ErrNotFound
-		} else if err != nil {
-			return err
-		}
-		sealed, version, err := s.sealWebhookSecret(ctx, tx, org, key)
-		if err != nil {
-			return err
-		}
-		if n, err := q.RotateOrganizationEventWebhookSecret(ctx, queries.RotateOrganizationEventWebhookSecretParams{
-			Secret: sealed, SecretKeyVersion: version, PreviousSeconds: int32(seconds), //nolint:gosec // at most 604800 by the API document
-		}); err != nil {
-			return err
-		} else if n == 0 {
-			return ErrNotFound
+		// 0 rows: the webhook was deleted meanwhile, or the version that sealed the secret is not the active one any
+		// more (see PutOrganizationEventWebhook): once more, then give up.
+		for attempt := 0; ; attempt++ {
+			sealed, version, err := s.sealWebhookSecret(ctx, tx, org, key)
+			if err != nil {
+				return err
+			}
+			n, err := q.RotateOrganizationEventWebhookSecret(ctx, queries.RotateOrganizationEventWebhookSecretParams{
+				Secret: sealed, SecretKeyVersion: version, PreviousSeconds: int32(seconds), //nolint:gosec // at most 604800 by the API document
+			})
+			if err != nil {
+				return err
+			}
+			if n > 0 {
+				break
+			}
+			if attempt > 0 {
+				return ErrNotFound
+			}
 		}
 		row, err := q.GetOrganizationEventWebhook(ctx)
 		if err != nil {

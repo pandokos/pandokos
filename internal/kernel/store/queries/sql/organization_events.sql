@@ -39,11 +39,13 @@ SELECT w.secret, w.secret_key_version, w.previous_secret, w.previous_secret_key_
   FROM pandokos.organization_event_webhook w;
 
 -- (A) creates the webhook with the secret the caller sealed, or changes its address and its state; enabling it again
--- clears the failure state. created tells which: the secret is shown once, on creation only.
+-- clears the failure state. created tells which: the secret is shown once, on creation only. No row: the version
+-- that sealed the secret is not the active one any more (a rewrap may have retired it); the caller seals again.
 -- name: PutOrganizationEventWebhook :one
 INSERT INTO pandokos.organization_event_webhook AS w (organization_id, url, enabled, secret, secret_key_version)
-VALUES (pandokos.current_organization_id(), sqlc.arg(url)::text, sqlc.arg(enabled)::boolean, sqlc.arg(secret)::bytea,
-        sqlc.arg(secret_key_version)::integer)
+SELECT pandokos.current_organization_id(), sqlc.arg(url)::text, sqlc.arg(enabled)::boolean, sqlc.arg(secret)::bytea,
+       sqlc.arg(secret_key_version)::integer
+ WHERE EXISTS (SELECT 1 FROM pandokos.organization_session_kek(NULL) k WHERE k.version = sqlc.arg(secret_key_version)::integer)
 ON CONFLICT (organization_id) DO UPDATE
    SET url = EXCLUDED.url, enabled = EXCLUDED.enabled, updated_at = clock_timestamp(),
        failures = CASE WHEN EXCLUDED.enabled AND NOT w.enabled THEN 0 ELSE w.failures END,
@@ -51,13 +53,15 @@ ON CONFLICT (organization_id) DO UPDATE
        next_attempt_at = CASE WHEN EXCLUDED.enabled AND NOT w.enabled THEN now() ELSE w.next_attempt_at END
 RETURNING (w.created_at = w.updated_at)::boolean AS created;
 
--- (A) the trigger keeps the replaced secret when an expiry is given
+-- (A) the trigger keeps the replaced secret when an expiry is given. 0 rows: no webhook, or the version that sealed the
+-- secret is not the active one any more; the caller tells them apart.
 -- name: RotateOrganizationEventWebhookSecret :execrows
 UPDATE pandokos.organization_event_webhook
    SET secret = sqlc.arg(secret)::bytea, secret_key_version = sqlc.arg(secret_key_version)::integer, updated_at = now(),
        previous_secret_expires_at = CASE WHEN sqlc.arg(previous_seconds)::integer > 0
                                          THEN now() + make_interval(secs => sqlc.arg(previous_seconds)::integer) END
- WHERE organization_id = pandokos.current_organization_id();
+ WHERE organization_id = pandokos.current_organization_id()
+   AND EXISTS (SELECT 1 FROM pandokos.organization_session_kek(NULL) k WHERE k.version = sqlc.arg(secret_key_version)::integer);
 
 -- (A)
 -- name: DeleteOrganizationEventWebhook :execrows

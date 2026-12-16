@@ -4,8 +4,11 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"errors"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/store/queries"
@@ -43,6 +46,10 @@ func organizationEventStatements(c context.Context, t *testing.T, d *dbtest.Data
 		}
 		if created, err = q.PutOrganizationEventWebhook(c, queries.PutOrganizationEventWebhookParams{Url: "https://events.example.test/other", Enabled: true, Secret: secret, SecretKeyVersion: 1}); err != nil || created {
 			t.Errorf("a second PutOrganizationEventWebhook: %v %v, want an update", created, err)
+		}
+		// a secret sealed under a version that is not the active one is not written: the rewrap may have retired it
+		if _, err := q.PutOrganizationEventWebhook(c, queries.PutOrganizationEventWebhookParams{Url: "https://events.example.test/other", Enabled: true, Secret: secret, SecretKeyVersion: 2}); !errors.Is(err, pgx.ErrNoRows) {
+			t.Errorf("PutOrganizationEventWebhook under a version that is not active: %v, want no rows", err)
 		}
 		mark("GetOrganizationEventWebhook")
 		w, err := q.GetOrganizationEventWebhook(c)
@@ -116,6 +123,9 @@ func organizationEventStatements(c context.Context, t *testing.T, d *dbtest.Data
 		mark("RotateOrganizationEventWebhookSecret")
 		if n, err := q.RotateOrganizationEventWebhookSecret(c, queries.RotateOrganizationEventWebhookSecretParams{Secret: append([]byte{0}, secret...), SecretKeyVersion: 1, PreviousSeconds: 60}); err != nil || n != 1 {
 			t.Errorf("RotateOrganizationEventWebhookSecret: %d %v, want 1", n, err)
+		}
+		if n, err := q.RotateOrganizationEventWebhookSecret(c, queries.RotateOrganizationEventWebhookSecretParams{Secret: append([]byte{0}, secret...), SecretKeyVersion: 2, PreviousSeconds: 60}); err != nil || n != 0 {
+			t.Errorf("RotateOrganizationEventWebhookSecret under a version that is not active: %d %v, want 0", n, err)
 		}
 		if w, err = q.GetOrganizationEventWebhook(c); err != nil || w.PreviousSecretExpiresAt == nil {
 			t.Errorf("GetOrganizationEventWebhook after the rotation: %+v %v, want a previous secret with an expiry", w, err)

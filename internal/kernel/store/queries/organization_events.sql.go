@@ -322,8 +322,9 @@ func (q *Queries) OrganizationKnown(ctx context.Context, id string) (bool, error
 
 const putOrganizationEventWebhook = `-- name: PutOrganizationEventWebhook :one
 INSERT INTO pandokos.organization_event_webhook AS w (organization_id, url, enabled, secret, secret_key_version)
-VALUES (pandokos.current_organization_id(), $1::text, $2::boolean, $3::bytea,
-        $4::integer)
+SELECT pandokos.current_organization_id(), $1::text, $2::boolean, $3::bytea,
+       $4::integer
+ WHERE EXISTS (SELECT 1 FROM pandokos.organization_session_kek(NULL) k WHERE k.version = $4::integer)
 ON CONFLICT (organization_id) DO UPDATE
    SET url = EXCLUDED.url, enabled = EXCLUDED.enabled, updated_at = clock_timestamp(),
        failures = CASE WHEN EXCLUDED.enabled AND NOT w.enabled THEN 0 ELSE w.failures END,
@@ -340,7 +341,8 @@ type PutOrganizationEventWebhookParams struct {
 }
 
 // (A) creates the webhook with the secret the caller sealed, or changes its address and its state; enabling it again
-// clears the failure state. created tells which: the secret is shown once, on creation only.
+// clears the failure state. created tells which: the secret is shown once, on creation only. No row: the version
+// that sealed the secret is not the active one any more (a rewrap may have retired it); the caller seals again.
 func (q *Queries) PutOrganizationEventWebhook(ctx context.Context, arg PutOrganizationEventWebhookParams) (bool, error) {
 	row := q.db.QueryRow(ctx, putOrganizationEventWebhook,
 		arg.Url,
@@ -402,6 +404,7 @@ UPDATE pandokos.organization_event_webhook
        previous_secret_expires_at = CASE WHEN $3::integer > 0
                                          THEN now() + make_interval(secs => $3::integer) END
  WHERE organization_id = pandokos.current_organization_id()
+   AND EXISTS (SELECT 1 FROM pandokos.organization_session_kek(NULL) k WHERE k.version = $2::integer)
 `
 
 type RotateOrganizationEventWebhookSecretParams struct {
@@ -410,7 +413,8 @@ type RotateOrganizationEventWebhookSecretParams struct {
 	PreviousSeconds  int32
 }
 
-// (A) the trigger keeps the replaced secret when an expiry is given
+// (A) the trigger keeps the replaced secret when an expiry is given. 0 rows: no webhook, or the version that sealed the
+// secret is not the active one any more; the caller tells them apart.
 func (q *Queries) RotateOrganizationEventWebhookSecret(ctx context.Context, arg RotateOrganizationEventWebhookSecretParams) (int64, error) {
 	result, err := q.db.Exec(ctx, rotateOrganizationEventWebhookSecret, arg.Secret, arg.SecretKeyVersion, arg.PreviousSeconds)
 	if err != nil {

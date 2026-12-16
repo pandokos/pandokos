@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -187,9 +188,14 @@ func TestOrganizationWebhookFollowsTheKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rewrapper := &vault.Rewrapper{DB: o.relay.DB, Keyring: keyring}
+	rewrapper := &vault.Rewrapper{DB: o.relay.DB, Keyring: keyring, Logger: o.relay.Log}
 	if err := rewrapper.Pass(context.Background()); err != nil {
 		t.Fatal(err)
+	}
+	for _, want := range []string{"organization webhook secret resealed", `"organization_id":"` + o.org.String() + `"`, `"version":2`} {
+		if !strings.Contains(o.logs.String(), want) {
+			t.Errorf("no %q in the logs of the reseal", want)
+		}
 	}
 	var version int32
 	var resealed *time.Time

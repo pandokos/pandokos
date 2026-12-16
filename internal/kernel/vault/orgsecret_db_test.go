@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
+	"sync"
 	"testing"
 
 	"github.com/pandokos/pandokos/internal/kernel/organization"
@@ -92,5 +93,57 @@ func TestOrganizationSecret(t *testing.T) {
 	})
 	if !errors.Is(err, vault.ErrKeyVersionUnknown) || bytes.Contains([]byte(err.Error()), []byte(canary)) {
 		t.Errorf("an organization without a key: %v", err)
+	}
+}
+
+// A webhook secret that cannot be sealed again is reported, and the data keys of the organization's tenants still move
+// under the active version; the old version is not retired while a secret is sealed under it.
+func TestRewrapMovesTenantsWhenTheWebhookCannotBeResealed(t *testing.T) {
+	k := newKWorld(t)
+	k.d.CompleteUpgrade(t)
+	org, tid := k.newOrgTenant(t, "reseal-fail")
+	id := k.credential(t, tid, "synthetic-reseal-value")
+	saved := k.dataKey(t, tid)
+	if _, err := k.d.Super(t).Exec(ctx(t), `INSERT INTO pandokos.organization_event_webhook (organization_id, url, secret, secret_key_version) VALUES ($1::uuid, 'https://events.example.test/in', decode(repeat('ab', 40), 'hex'), 1)`, org.String()); err != nil {
+		t.Fatal(err)
+	}
+	k.rotateOrganization(t, org, 1)
+	rw := k.rewrapper()
+	if err := rw.Pass(ctx(t)); err == nil && rw.Stats().Failed == 0 {
+		t.Error("a webhook secret that cannot be resealed is not reported")
+	}
+	if bytes.Equal(k.dataKey(t, tid), saved) {
+		t.Error("the data key of the tenant did not move: the failed reseal stopped the organization")
+	}
+	if err := k.opens(t, k.kr, tid, id, "synthetic-reseal-value"); err != nil {
+		t.Errorf("after the pass: %v", err)
+	}
+	if n := k.d.Count(t, `SELECT count(*)::int FROM pandokos.organization_kek WHERE organization_id = $1::uuid AND version = 1 AND state = 'retiring'`, org.String()); n != 1 {
+		t.Errorf("the version that seals the secret is not still retiring")
+	}
+}
+
+// Workers that find an organization without a key at the same time end with one active version and no error.
+func TestEnsureOrganizationKeyRace(t *testing.T) {
+	k := newKWorld(t)
+	org := dbtest.NewOrganization(t, k.d)
+	var wg sync.WaitGroup
+	errs := make(chan error, 8)
+	for i := 0; i < cap(errs); i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			errs <- k.kr.EnsureOrganizationKey(ctx(t), org)
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Errorf("EnsureOrganizationKey: %v", err)
+		}
+	}
+	if n := k.d.Count(t, `SELECT count(*)::int FROM pandokos.organization_kek WHERE organization_id = $1::uuid AND state = 'active'`, org.String()); n != 1 {
+		t.Errorf("%d active versions, want 1", n)
 	}
 }
