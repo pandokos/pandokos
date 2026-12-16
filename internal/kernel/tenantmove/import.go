@@ -135,6 +135,12 @@ func Import(ctx context.Context, o ImportOptions) (*ImportReport, error) {
 			return nil, err
 		}
 		want := f.Rows
+		text, dropped, notes, err := keptRows(ctx, tx, o.Parts, t.Name, text)
+		if err != nil {
+			return nil, err
+		}
+		want -= int64(dropped)
+		rep.LeftBehind = append(rep.LeftBehind, notes...)
 		if userTables[t.Name] {
 			var dropped int
 			if text, dropped, err = filterUsers(ctx, tx, t.Name, text, known); err != nil {

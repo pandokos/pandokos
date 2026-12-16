@@ -33,6 +33,13 @@ var credentialDomain = func() vault.Domain {
 var columnsCredential = []string{"tenant_id", "id", "provider", "label", "description", "state", "is_default", "key_version", "secret",
 	"fingerprint", "hint", "expires_at", "validated_at", "rotated_at", "state_changed_at", "state_changed_by", "state_reason", "created_at", "updated_at"}
 
+// columnsGrant are the columns of model_tenant_grant, which the move reads by position: the model is the first.
+var columnsGrant = []string{"model_id", "tenant_id", "created_at"}
+
+// grantDropped is why the import drops a grant of the tenant: in a cell whose governance is converted, a tenant holds
+// only the models its organization holds, and at the import the tenant has no organization there yet.
+const grantDropped = "the tenant's organization in this cell does not hold the model (the platform grants a model to the organization, the organization to its tenants)"
+
 // maskRevoked is what the comparison leaves out of the credentials of a bundle imported without its secrets:
 // they arrive revoked.
 var maskRevoked = []string{"secret", "state", "state_changed_at", "state_changed_by", "state_reason", "updated_at"}
@@ -60,6 +67,14 @@ const (
 	sqlModelThere    = "SELECT count(*) FROM pandokos.model WHERE id = $1::uuid AND provider_id = $2::uuid AND name = $3 AND upstream_id = $4"
 
 	// --without-secrets: the credentials arrive revoked, with no secret.
+	// sqlGrantKept says whether the cell keeps a grant of the tenant: it does while its governance is not converted
+	// (the conversion mirrors every grant of a tenant to its organization), and afterwards only for a model the
+	// tenant's organization holds.
+	sqlGrantKept = "SELECT NOT EXISTS (SELECT 1 FROM pandokos.governance_state s WHERE s.converted_at IS NOT NULL)" +
+		" OR EXISTS (SELECT 1 FROM pandokos.model_organization_grant g" +
+		" JOIN pandokos.organization_tenant l ON l.organization_id = g.organization_id" +
+		" WHERE l." + byTenant + " AND g.model_id = $1::uuid)"
+
 	sqlRevokeCredentials = "UPDATE pandokos.provider_credential SET state = 'revoked', secret = NULL, state_changed_at = now()," +
 		" state_changed_by = 'platform', state_reason = 'moved without its secret', updated_at = now()" +
 		" WHERE " + byTenant + " AND state <> 'revoked'"
@@ -70,7 +85,8 @@ func Part() tenantmove.Part {
 	return tenantmove.Part{
 		Owner:          Owner,
 		Tables:         append([]tenantmove.Table(nil), tables...),
-		Columns:        map[string][]string{"provider_credential": columnsCredential},
+		Columns:        map[string][]string{"provider_credential": columnsCredential, "model_tenant_grant": columnsGrant},
+		Keep:           map[string]func(context.Context, pgx.Tx, tenantmove.Row) (string, error){"model_tenant_grant": keepGrant},
 		Manifest:       manifest,
 		BeforeImport:   ensurePartitions,
 		Preflight:      preflight,
@@ -81,6 +97,21 @@ func Part() tenantmove.Part {
 		Released:       released,
 		ExportWarnings: exportWarnings,
 	}
+}
+
+// keepGrant keeps a grant of the tenant the cell allows, and gives the reason it drops one it does not.
+func keepGrant(ctx context.Context, tx pgx.Tx, r tenantmove.Row) (string, error) {
+	if len(r) != len(columnsGrant) {
+		return "", fmt.Errorf("gwmove: a grant of %d fields, want %d", len(r), len(columnsGrant))
+	}
+	var kept bool
+	if err := tx.QueryRow(ctx, sqlGrantKept, string(r[0])).Scan(&kept); err != nil {
+		return "", fmt.Errorf("gwmove: cannot check a grant: %w", err)
+	}
+	if kept {
+		return "", nil
+	}
+	return grantDropped, nil
 }
 
 // manifest writes the first and the last month of the tenant's usage in the manifest; a tenant with none keeps

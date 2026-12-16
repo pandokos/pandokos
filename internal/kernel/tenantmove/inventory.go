@@ -68,6 +68,11 @@ type Part struct {
 	ExportWarnings func(ctx context.Context, tx pgx.Tx) ([]string, error)
 	// Masked returns the columns of a table that the comparison leaves out (nil for none).
 	Masked func(table string, withoutSecrets bool) []string
+	// Keep says, for the tables of the owner it names, whether the cell keeps a row of the bundle: drop is "" to
+	// keep it, else the reason the row is dropped. The import copies the rows kept only and reports the others
+	// ("<table>: <n> rows dropped: <reason>"), and the comparison expects the rows kept only. A table it does not
+	// name keeps every row.
+	Keep map[string]func(ctx context.Context, tx pgx.Tx, r Row) (drop string, err error)
 }
 
 // The tenant filters. The tenant is the one the transaction set with set_config('app.tenant_id', $1, true):
