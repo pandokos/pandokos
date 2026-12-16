@@ -11,7 +11,6 @@ import (
 // here the rules and grants exist.
 
 func TestCeilingsOfOneOrganizationAreNotReachedByAnother(t *testing.T) {
-	apitest.NeedGovernance(t, "C4", "createOrganizationLimit", "getOrganizationLimit", "updateOrganizationLimit", "deleteOrganizationLimit", "grantOrganizationModel")
 	w := newWorld(t)
 	w.converted(t)
 	rule := object(t, "create", w.org.Do(t, http.MethodPost, "/limits", map[string]any{"tenant": w.a, "metric": "requests_per_day", "limit": 50}, idem()), http.StatusCreated)
@@ -46,7 +45,6 @@ func TestCeilingsOfOneOrganizationAreNotReachedByAnother(t *testing.T) {
 }
 
 func TestEachLevelWritesOnlyBelowItself(t *testing.T) {
-	apitest.NeedGovernance(t, "C4", "createPlatformLimit", "createOrganizationLimit", "grantModel", "grantOrganizationModel", "setOrganizationLimitTimeZone")
 	w := newWorld(t)
 	w.converted(t)
 	model := w.cat.Selected.ID

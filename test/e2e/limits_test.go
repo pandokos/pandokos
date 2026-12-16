@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
+	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/test/fakeprovider"
 	"github.com/pandokos/pandokos/test/fixtures"
@@ -192,7 +193,7 @@ func TestLimitsPerTenant(t *testing.T) {
 	})
 
 	t.Run("a platform default applies to both", func(t *testing.T) {
-		p.db.SeedPlatformLimit(t, nil, "requests_per_minute", 4)
+		p.db.SeedOrganizationCeiling(t, nil, "requests_per_minute", 4)
 		c, d := p.newLimitsTenant(t, boot, "limit-c"), p.newLimitsTenant(t, boot, "limit-d")
 		for _, tn := range []limitsTenant{c, d} {
 			if n := admitted(t, tn, 10); n != 4 {
@@ -203,7 +204,15 @@ func TestLimitsPerTenant(t *testing.T) {
 
 	t.Run("a platform row for one tenant changes that tenant only", func(t *testing.T) {
 		e, f := p.newLimitsTenant(t, boot, "limit-e"), p.newLimitsTenant(t, boot, "limit-f")
-		p.db.SeedPlatformLimit(t, &e.id, "requests_per_minute", 2)
+		// The platform's ceiling is on the organization of the tenant (every tenant has one of its own).
+		name, _ := orgOf(t, e.idStr)
+		var oid string
+		p.db.SuperQueryRow(t, `SELECT id::text FROM pandokos.organization WHERE name = $1`, &oid, name)
+		org, err := organization.ParseID(oid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.db.SeedOrganizationCeiling(t, &org, "requests_per_minute", 2)
 		if n := admitted(t, e, 10); n != 2 {
 			t.Errorf("E: %d admitted, want 2", n)
 		}
@@ -365,7 +374,7 @@ func TestLimitAdministration(t *testing.T) {
 	quota := create("--metric", "requests_per_day", "--limit", "3")
 	scoped := create("--metric", "tokens_per_month", "--limit", "9000000", "--provider", "openai", "--model", "fake-basic")
 	soft := create("--metric", "cost_per_month", "--amount", "0.0003", "--currency", "USD", "--soft", "--threshold", "80", "--threshold", "100")
-	orgName, _ := orgOf(t, tn.idStr)
+	orgName, orgKey := orgOf(t, tn.idStr)
 	platform := limitRuleID(t, p.mustCLI(t, boot, "platform-limit", "create", "--organization", orgName, "--metric", "concurrent_requests", "--limit", "50"))
 
 	list := p.mustCLI(t, tn.admin, "limit", "list", "--tenant", tn.idStr, "-o", "json")
@@ -387,8 +396,13 @@ func TestLimitAdministration(t *testing.T) {
 			}
 		}
 	}
-	if out := p.mustCLI(t, tn.admin, "limit", "organization", "--tenant", tn.idStr, "-o", "json"); !strings.Contains(out, platform) {
-		t.Errorf("limit organization does not show the ceiling of the tenant:\n%s", out)
+	// The tenant reads the ceilings of its organization; the organization reads those of the platform on it.
+	orgCeiling := limitRuleID(t, p.mustCLI(t, orgKey, "organization", "limits", "create", "--organization", orgName, "--metric", "concurrent_requests", "--limit", "80"))
+	if out := p.mustCLI(t, tn.admin, "limit", "organization", "--tenant", tn.idStr, "-o", "json"); !strings.Contains(out, orgCeiling) {
+		t.Errorf("limit organization does not show the ceiling of the organization:\n%s", out)
+	}
+	if out := p.mustCLI(t, orgKey, "organization", "platform-limits", "list", "--organization", orgName, "-o", "json"); !strings.Contains(out, platform) {
+		t.Errorf("organization platform-limits list does not show the ceiling of the platform:\n%s", out)
 	}
 	if out := p.mustCLI(t, boot, "platform-limit", "list", "-o", "json"); !strings.Contains(out, platform) {
 		t.Errorf("platform-limit list lacks the rule:\n%s", out)

@@ -161,19 +161,20 @@ func (o eventOpts) env() []string {
 }
 
 type proc struct {
-	cmd       *exec.Cmd
-	stdout    *testutil.LogBuffer
-	stderr    *testutil.LogBuffer
-	exited    chan struct{}
-	code      int
-	addr      string // inference listener
-	adminAddr string
-	scheme    string // "http" or "https", the same for both listeners
-	caFile    string // with TLS: the authority of the certificate
-	client    *http.Client
-	cfg       string
-	env       []string
-	db        *dbtest.Database
+	governance sync.Once // openGovernance
+	cmd        *exec.Cmd
+	stdout     *testutil.LogBuffer
+	stderr     *testutil.LogBuffer
+	exited     chan struct{}
+	code       int
+	addr       string // inference listener
+	adminAddr  string
+	scheme     string // "http" or "https", the same for both listeners
+	caFile     string // with TLS: the authority of the certificate
+	client     *http.Client
+	cfg        string
+	env        []string
+	db         *dbtest.Database
 
 	platformFile string // the key file of the bootstrap key, once init ran
 	tenantKey    string // an inference key of a tenant made by inferenceKey
@@ -520,9 +521,39 @@ func (p *proc) bootstrap(t *testing.T) string {
 	return file
 }
 
+// writesGovernance reports whether a command writes grants or ceilings by level: until the operator has declared the upgrade complete
+// and the conversion is done, those writes answer upgrade_pending.
+func writesGovernance(args []string) bool {
+	if len(args) < 2 {
+		return false
+	}
+	switch args[0] {
+	case "model":
+		return args[1] == "grant" || args[1] == "revoke"
+	case "platform-limit", "apply":
+		return true
+	case "organization":
+		return args[1] == "grants" || args[1] == "limits"
+	}
+	return false
+}
+
+// openGovernance is the operator's `pandokos upgrade complete` for a process whose database a test migrated: once, it records the upgrade
+// as complete and converts grants and ceilings (the worker would at its next pass).
+func (p *proc) openGovernance(t *testing.T) {
+	t.Helper()
+	p.governance.Do(func() {
+		p.db.CompleteUpgrade(t)
+		p.db.ConvertGovernance(t)
+	})
+}
+
 // cli runs an API command of the binary against the admin listener of the process.
 func (p *proc) cli(t *testing.T, keyFile string, args ...string) (code int, stdout, stderr string) {
 	t.Helper()
+	if writesGovernance(args) {
+		p.openGovernance(t)
+	}
 	env := []string{"PANDOKOS_CLI_SERVER=" + p.scheme + "://" + p.adminAddr, "PANDOKOS_CLI_KEY_FILE=" + keyFile}
 	if p.caFile != "" {
 		env = append(env, "PANDOKOS_CLI_CA_FILE="+p.caFile)

@@ -483,7 +483,7 @@ func organizationGrant(a *app, name string, args []string, call func(org, model,
 	if err != nil {
 		return err
 	}
-	mid, err := a.resolveModel(pos[0])
+	mid, err := a.resolveHeldModel(oid, pos[0])
 	if err != nil {
 		return err
 	}
@@ -492,6 +492,34 @@ func organizationGrant(a *app, name string, args []string, call func(org, model,
 		return err
 	}
 	return a.printResource(g)
+}
+
+// resolveHeldModel is resolveModel for the administrator of an organization, who cannot list the catalogue: a reference
+// provider/name is looked for among the models the organization holds.
+func (a *app) resolveHeldModel(org, v string) (string, error) {
+	if reUUID.MatchString(v) {
+		return v, nil
+	}
+	p, n, ok := splitRef(v)
+	if !ok {
+		return "", usagef("a model is an ID or a reference provider/name")
+	}
+	cursor := ""
+	for {
+		l, err := a.client.ListOrganizationModelGrants(a.ctx, adminapi.ListOrganizationModelGrantsInput{Organization: org, Limit: 200, Cursor: cursor})
+		if err != nil {
+			return "", err
+		}
+		for _, m := range l.Items {
+			if m.Provider == p && m.Model == n {
+				return m.ModelID, nil
+			}
+		}
+		if l.NextCursor == "" {
+			return "", fmt.Errorf("the organization holds no model %q", v)
+		}
+		cursor = l.NextCursor
+	}
 }
 
 // totalsWindow are the flags of the window of a usage report or export of totals.

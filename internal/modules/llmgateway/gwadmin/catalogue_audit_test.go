@@ -274,6 +274,10 @@ func TestCatalogAudit(t *testing.T) {
 		disposable := f.createProvider(t, nil)
 		f.grant(t, spare.ID, f.b.ID)
 		granted := f.createModel(t, p.Name, map[string]any{"name": "atomic-granted"})
+		held := f.createModel(t, p.Name, map[string]any{"name": "atomic-held"})
+		f.grant(t, held.ID, f.a.ID) // revoked from the tenant by revokeOrganizationModel
+		offered := f.createModel(t, p.Name, map[string]any{"name": "atomic-offered"})
+		f.grantOrganization(t, offered.ID) // held by the organization, granted to the tenant by grantOrganizationModel
 		futureAt := time.Now().Add(4 * time.Hour).UTC().Truncate(time.Second).Format(time.RFC3339)
 		decode[adminapi.PriceVersion](t, f.platform(t, "POST", "/v1/models/"+model.ID+"/prices", map[string]any{"currency": "USD", "rates": []map[string]any{{"category": "input", "threshold": 0, "rate": "1"}}}), 201)
 		fut := decode[adminapi.PriceVersion](t, f.platform(t, "POST", "/v1/models/"+model.ID+"/prices", map[string]any{"currency": "USD", "valid_from": futureAt, "rates": []map[string]any{{"category": "input", "threshold": 0, "rate": "2"}}}), 201)
@@ -312,6 +316,12 @@ func TestCatalogAudit(t *testing.T) {
 			},
 			"revokeModelGrant": func() *apitest.Response {
 				return f.platform(t, "DELETE", "/v1/models/"+spare.ID+"/grants/"+f.org.ID, nil)
+			},
+			"grantOrganizationModel": func() *apitest.Response {
+				return f.org.Do(t, "PUT", "/model-grants/"+offered.ID+"/tenants/"+f.a.ID, nil, nil)
+			},
+			"revokeOrganizationModel": func() *apitest.Response {
+				return f.org.Do(t, "DELETE", "/model-grants/"+held.ID+"/tenants/"+f.a.ID, nil, nil)
 			},
 			"createPriceOverride": func() *apitest.Response {
 				return f.platform(t, "POST", "/v1/models/"+spare.ID+"/prices", map[string]any{"currency": "USD", "rates": []map[string]any{{"category": "input", "threshold": 0, "rate": "1"}}})
@@ -364,12 +374,25 @@ func TestCatalogAudit(t *testing.T) {
 				t.Errorf("%s: a table changed although the audit record could not be written", op)
 			}
 		}
-		for _, q := range []string{`DROP TRIGGER a_fail ON pandokos.audit_event`, `DROP TRIGGER a_fail ON pandokos.platform_audit_event`} {
+		// The grants are in the log of the organization as well: when it alone fails, nothing changes either.
+		for _, q := range []string{`DROP TRIGGER a_fail ON pandokos.audit_event`, `DROP TRIGGER a_fail ON pandokos.platform_audit_event`,
+			`CREATE TRIGGER a_fail BEFORE INSERT ON pandokos.organization_audit_event FOR EACH ROW EXECUTE FUNCTION pandokos.zz_fail()`} {
 			if _, err := super.Exec(ctx(t), q); err != nil {
 				t.Fatal(err)
 			}
 		}
-		for _, op := range []string{"updateProvider", "createModel", "grantModel", "setModelRestriction"} {
+		for _, op := range []string{"grantModel", "revokeModelGrant", "grantOrganizationModel", "revokeOrganizationModel"} {
+			before := fapi.Snapshot(t)
+			resp := calls[op]()
+			expect(t, resp, 500, adminapi.ProblemCodeInternal)
+			if after := fapi.Snapshot(t); after != before {
+				t.Errorf("%s: a table changed although the organization's audit record could not be written", op)
+			}
+		}
+		if _, err := super.Exec(ctx(t), `DROP TRIGGER a_fail ON pandokos.organization_audit_event`); err != nil {
+			t.Fatal(err)
+		}
+		for _, op := range []string{"updateProvider", "createModel", "grantModel", "grantOrganizationModel", "setModelRestriction"} {
 			if resp := calls[op](); resp.Status != 200 && resp.Status != 201 {
 				t.Errorf("%s after the trigger is gone: %d %s", op, resp.Status, resp.Body)
 			}

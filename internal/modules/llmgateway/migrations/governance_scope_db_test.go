@@ -4,10 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/test/dbtest"
 )
 
 // T-1534 is what a tenant session reads of the ceilings: the platform's defaults and the ceilings of its own
@@ -69,7 +68,7 @@ func TestTenantSessionReadsItsCeilings(t *testing.T) {
 		db   *store.DB
 	}{{"gateway", w.gateway}, {"admin", w.admin}, {"worker", w.worker}} {
 		t.Run("tenant a as "+role.name, func(t *testing.T) {
-			err := role.db.WithTenant(gctx(t), a, func(c context.Context, tx store.Tx) error {
+			err := role.db.WithTenant(gctx(t), a, func(_ context.Context, tx store.Tx) error {
 				same("ceilings of the platform", ids(tx, `SELECT id::text FROM pandokos.platform_organization_limit`), defaultCeiling, ownCeiling)
 				same("ceilings of the organization", ids(tx, `SELECT id::text FROM pandokos.organization_limit_rule`), orgDefault, onA)
 				same("time zone", ids(tx, `SELECT time_zone FROM pandokos.organization_limit_setting`), "Europe/Rome")
@@ -84,7 +83,7 @@ func TestTenantSessionReadsItsCeilings(t *testing.T) {
 		})
 	}
 	t.Run("tenant c reads its own organization", func(t *testing.T) {
-		err := w.gateway.WithTenant(gctx(t), c, func(c context.Context, tx store.Tx) error {
+		err := w.gateway.WithTenant(gctx(t), c, func(_ context.Context, tx store.Tx) error {
 			same("ceilings of the platform", ids(tx, `SELECT id::text FROM pandokos.platform_organization_limit`), defaultCeiling, otherCeiling)
 			same("ceilings of the organization", ids(tx, `SELECT id::text FROM pandokos.organization_limit_rule`), otherDefault, onC)
 			same("time zone", ids(tx, `SELECT time_zone FROM pandokos.organization_limit_setting`), "Asia/Tokyo")
@@ -98,7 +97,7 @@ func TestTenantSessionReadsItsCeilings(t *testing.T) {
 	t.Run("without a session nothing is read", func(t *testing.T) {
 		for _, tbl := range []string{"platform_organization_limit", "organization_limit_rule", "organization_limit_setting"} {
 			for _, db := range []*store.DB{w.gateway, w.worker} {
-				err := db.Unscoped(gctx(t), func(c context.Context, tx store.Tx) error {
+				err := db.Unscoped(gctx(t), func(_ context.Context, tx store.Tx) error {
 					if n := count(t, tx, `SELECT count(*)::int FROM pandokos.`+tbl); n != 0 {
 						t.Errorf("%s: %d rows without a session on the %s pool", tbl, n, db.Role())
 					}
@@ -142,17 +141,17 @@ func TestOrganizationLimitRule(t *testing.T) {
 	rule := d.SeedOrganizationLimit(t, w.org, &w.a, "requests_per_day", 100)
 
 	t.Run("a tenant of another organization is refused", func(t *testing.T) {
-		err := w.inOrg(w.org, func(c context.Context, tx store.Tx) error {
+		err := w.inOrg(w.org, func(_ context.Context, tx store.Tx) error {
 			return insert(tx, w.org.String(), w.c.String(), "requests_per_day", 5, "")
 		})
 		wantState(t, "foreign tenant", err, "23503", "organization_limit_rule_tenant_owned")
-		err = w.inOrg(w.org, func(c context.Context, tx store.Tx) error {
+		err = w.inOrg(w.org, func(_ context.Context, tx store.Tx) error {
 			return insert(tx, w.org.String(), tenant.ID{}.String(), "requests_per_day", 5, "")
 		})
 		wantState(t, "a tenant that does not exist", err, "23503", "organization_limit_rule_tenant_owned")
 	})
 	t.Run("a closed tenant of another organization answers as an unknown one", func(t *testing.T) {
-		d.WithSuper(t, func(c context.Context, conn *pgx.Conn) {
+		d.WithSuper(t, func(c context.Context, conn *dbtest.SuperConn) {
 			if _, err := conn.Exec(c, `INSERT INTO pandokos.tenant_closed (tenant_id) VALUES ($1::uuid)`, w.c.String()); err != nil {
 				t.Fatal(err)
 			}
@@ -170,13 +169,13 @@ func TestOrganizationLimitRule(t *testing.T) {
 		wantState(t, "a closed foreign tenant", err, "23503", "organization_limit_rule_tenant_owned")
 	})
 	t.Run("the rows of another organization cannot be written", func(t *testing.T) {
-		err := w.inOrg(w.org, func(c context.Context, tx store.Tx) error {
+		err := w.inOrg(w.org, func(_ context.Context, tx store.Tx) error {
 			return insert(tx, w.other.String(), nil, "requests_per_day", 5, "")
 		})
 		wantState(t, "a row of another organization", err, "42501", "")
 	})
 	t.Run("the tenant of a rule is immutable", func(t *testing.T) {
-		d.WithSuper(t, func(c context.Context, conn *pgx.Conn) {
+		d.WithSuper(t, func(c context.Context, conn *dbtest.SuperConn) {
 			_, err := conn.Exec(c, `UPDATE pandokos.organization_limit_rule SET tenant_id = $2::uuid WHERE id = $1::uuid`, rule, w.b.String())
 			wantState(t, "changing the tenant", err, "23514", "")
 		})
@@ -212,17 +211,17 @@ func TestOrganizationLimitRule(t *testing.T) {
 		}
 	})
 	t.Run("at most 200 rules", func(t *testing.T) {
-		d.WithSuper(t, func(c context.Context, conn *pgx.Conn) {
+		d.WithSuper(t, func(c context.Context, conn *dbtest.SuperConn) {
 			if _, err := conn.Exec(c, `INSERT INTO pandokos.organization_limit_rule (organization_id, metric, limit_value, currency)
 				SELECT $1::uuid, 'cost_per_day', 1, chr(65 + g / 26) || chr(65 + g % 26) || 'X' FROM generate_series(0, 198) g`, w.org.String()); err != nil {
 				t.Fatalf("filling up to 200: %v", err)
 			}
 		})
-		err := w.inOrg(w.org, func(c context.Context, tx store.Tx) error {
+		err := w.inOrg(w.org, func(_ context.Context, tx store.Tx) error {
 			return insert(tx, w.org.String(), nil, "cost_per_month", 1, "EUR")
 		})
 		wantState(t, "the 201st rule", err, "23514", "organization_limit_rule_limit")
-		if err := w.inOrg(w.other, func(c context.Context, tx store.Tx) error {
+		if err := w.inOrg(w.other, func(_ context.Context, tx store.Tx) error {
 			return insert(tx, w.other.String(), nil, "requests_per_day", 1, "")
 		}); err != nil {
 			t.Errorf("the cap of one organization counts the rows of another: %v", err)
@@ -240,7 +239,7 @@ func TestPlatformScopeReadsNothingOfOrganizations(t *testing.T) {
 	if n := d.Count(t, `SELECT count(*)::int FROM pandokos.organization_outbox_event`); n == 0 {
 		t.Fatal("the seeds wrote no event of an organization: the test would prove nothing")
 	}
-	d.WithSuper(t, func(c context.Context, conn *pgx.Conn) {
+	d.WithSuper(t, func(c context.Context, conn *dbtest.SuperConn) {
 		if _, err := conn.Exec(c, `INSERT INTO pandokos.organization_event_webhook (organization_id, url, secret, secret_key_version)
 			VALUES ($1::uuid, 'https://hooks.example.test/x', decode(repeat('ab', 40), 'hex'), 1)`, w.org.String()); err != nil {
 			t.Fatal(err)
@@ -250,7 +249,7 @@ func TestPlatformScopeReadsNothingOfOrganizations(t *testing.T) {
 		}
 	})
 	for _, db := range []*store.DB{w.admin, w.worker} {
-		err := db.Platform(gctx(t), func(c context.Context, tx store.Tx) error {
+		err := db.Platform(gctx(t), func(_ context.Context, tx store.Tx) error {
 			for _, tbl := range []string{"organization_limit_rule", "organization_outbox_event", "organization_outbox_stream", "organization_event_webhook"} {
 				if n := count(t, tx, `SELECT count(*)::int FROM pandokos.`+tbl); n != 0 {
 					t.Errorf("the platform scope on the %s pool reads %d rows of %s", db.Role(), n, tbl)

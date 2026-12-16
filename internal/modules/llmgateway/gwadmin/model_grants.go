@@ -162,11 +162,15 @@ func (s *server) ListOrganizationModelGrants(ctx context.Context, in adminapi.Li
 		if len(models) == 0 {
 			return nil
 		}
-		grants, err := q.ListOrganizationTenantGrants(ctx)
+		ids := make([]string, len(models))
+		for i, m := range models {
+			ids[i] = m.ModelID
+		}
+		grants, err := q.ListOrganizationTenantGrantsOf(ctx, queries.ListOrganizationTenantGrantsOfParams{ModelIds: ids})
 		if err != nil {
 			return err
 		}
-		byModel := map[string][]queries.ListOrganizationTenantGrantsRow{}
+		byModel := map[string][]queries.ListOrganizationTenantGrantsOfRow{}
 		for _, g := range grants {
 			byModel[g.ModelID] = append(byModel[g.ModelID], g)
 		}
@@ -212,17 +216,17 @@ func mapOrganizationGrantError(err error) error {
 }
 
 // tenantGrant is the grant of a model to a tenant of the organization of the session, as organization_tenant_grants lists it.
-func tenantGrant(ctx context.Context, q *queries.Queries, model, tenantID string) (queries.ListOrganizationTenantGrantsRow, bool, error) {
-	grants, err := q.ListOrganizationTenantGrants(ctx)
+func tenantGrant(ctx context.Context, q *queries.Queries, model, tenantID string) (queries.ListOrganizationTenantGrantsOfRow, bool, error) {
+	grants, err := q.ListOrganizationTenantGrantsOf(ctx, queries.ListOrganizationTenantGrantsOfParams{ModelIds: []string{model}, TenantID: &tenantID})
 	if err != nil {
-		return queries.ListOrganizationTenantGrantsRow{}, false, err
+		return queries.ListOrganizationTenantGrantsOfRow{}, false, err
 	}
 	for _, g := range grants {
 		if g.ModelID == model && g.TenantID == tenantID {
 			return g, true, nil
 		}
 	}
-	return queries.ListOrganizationTenantGrantsRow{}, false, nil
+	return queries.ListOrganizationTenantGrantsOfRow{}, false, nil
 }
 
 // setOrganizationGrant gives a tenant of the organization of the caller a model the organization holds, or takes it back, and

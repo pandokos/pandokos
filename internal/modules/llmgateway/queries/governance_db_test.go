@@ -124,6 +124,10 @@ func governanceStatements(c context.Context, t *testing.T, d *dbtest.Database, a
 	var rule queries.CreateOrganizationLimitRuleRow
 	must("organization session (administration)", admin.WithOrganization(c, org, func(c context.Context, tx store.Tx) error {
 		q := queries.New(tx)
+		mark("ListOrganizationPlatformCeilings")
+		if l, err := q.ListOrganizationPlatformCeilings(c, queries.ListOrganizationPlatformCeilingsParams{AfterID: zeroID, PageSize: 10, BillingCurrency: "EUR"}); err != nil || len(l) == 0 {
+			t.Errorf("ListOrganizationPlatformCeilings: %+v %v", l, err)
+		}
 		mark("ListOrganizationModelGrants")
 		if g, err := q.ListOrganizationModelGrants(c, queries.ListOrganizationModelGrantsParams{AfterID: zeroID, PageSize: 10}); err != nil || len(g) != 1 || g[0].ModelID != modelID {
 			t.Errorf("ListOrganizationModelGrants: %+v %v", g, err)
@@ -136,9 +140,16 @@ func governanceStatements(c context.Context, t *testing.T, d *dbtest.Database, a
 		if v, err := q.OrganizationCanSeeModel(c, modelID); err != nil || !v {
 			t.Errorf("OrganizationCanSeeModel: %v %v, want visible: the organization holds the model", v, err)
 		}
-		mark("ListOrganizationTenantGrants")
-		if g, err := q.ListOrganizationTenantGrants(c); err != nil || len(g) != 1 || g[0].TenantID != tid.String() {
-			t.Errorf("ListOrganizationTenantGrants: %+v %v", g, err)
+		mark("ListOrganizationTenantGrantsOf")
+		if g, err := q.ListOrganizationTenantGrantsOf(c, queries.ListOrganizationTenantGrantsOfParams{ModelIds: []string{modelID}}); err != nil || len(g) != 1 || g[0].TenantID != tid.String() {
+			t.Errorf("ListOrganizationTenantGrantsOf: %+v %v", g, err)
+		}
+		other := "0192f0f0-0000-7000-8000-0000000000aa"
+		if g, err := q.ListOrganizationTenantGrantsOf(c, queries.ListOrganizationTenantGrantsOfParams{ModelIds: []string{modelID}, TenantID: &other}); err != nil || len(g) != 0 {
+			t.Errorf("ListOrganizationTenantGrantsOf of another tenant: %+v %v", g, err)
+		}
+		if g, err := q.ListOrganizationTenantGrantsOf(c, queries.ListOrganizationTenantGrantsOfParams{ModelIds: []string{other}}); err != nil || len(g) != 0 {
+			t.Errorf("ListOrganizationTenantGrantsOf of another model: %+v %v", g, err)
 		}
 
 		mark("CreateOrganizationLimitRule")

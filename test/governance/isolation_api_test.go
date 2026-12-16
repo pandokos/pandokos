@@ -26,7 +26,6 @@ var platformRoutes = []string{"getPlatformUsageReport", "exportPlatformUsage", "
 // organization's principal as not found, and the routes of the platform refuse an organization's principal. The set is
 // checked against the document: a route under the organization that the list does not name fails the test.
 func TestGovernanceRoutesAreIsolated(t *testing.T) {
-	apitest.NeedGovernance(t, "C3", organizationRoutes...)
 	w := newWorld(t)
 	w.converted(t)
 	known := map[string]bool{}
@@ -63,10 +62,11 @@ func TestGovernanceRoutesAreIsolated(t *testing.T) {
 
 // sprintGovernance names the routes that carry what 13.3 adds: grants, limits, usage, events, webhook.
 func sprintGovernance(path string) bool {
-	for _, part := range []string{"/model-grants", "/limits", "/platform-limits", "/limit-time-zone", "/usage-", "/event-webhook", "/events/export"} {
+	for _, part := range []string{"/model-grants", "/limits", "/platform-limits", "/limit-time-zone", "/usage-", "/event-webhook"} {
 		if strings.Contains(path, part) {
 			return true
 		}
 	}
-	return false
+	// The events of an organization, not its audit log.
+	return strings.Contains(path, "/events") && !strings.Contains(path, "/audit/events")
 }

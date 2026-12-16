@@ -2,7 +2,6 @@ package migrations_test
 
 import (
 	"context"
-	"github.com/jackc/pgx/v5"
 	"io"
 	"log/slog"
 	"math/big"
@@ -58,7 +57,7 @@ type totalRow struct {
 	CompleteUntil                            *time.Time
 }
 
-func readTotals(t *testing.T, tx store.Tx, c context.Context, sql string, args ...any) ([]totalRow, []string) {
+func readTotals(c context.Context, t *testing.T, tx store.Tx, sql string, args ...any) ([]totalRow, []string) {
 	t.Helper()
 	rows, err := tx.Query(c, sql, args...)
 	if err != nil {
@@ -100,7 +99,7 @@ func TestUsageTotals(t *testing.T) {
 
 	t.Run("an organization reads one row per own tenant", func(t *testing.T) {
 		err := w.inOrg(w.org, func(c context.Context, tx store.Tx) error {
-			rows, cols := readTotals(t, tx, c, orgReport, from, to, "day")
+			rows, cols := readTotals(c, t, tx, orgReport, from, to, "day")
 			for _, col := range cols {
 				if col == "principal_id" || col == "key_id" || col == "organization_id" {
 					t.Errorf("the report has the column %s", col)
@@ -135,7 +134,7 @@ func TestUsageTotals(t *testing.T) {
 
 	t.Run("the platform reads one row per organization and no tenant", func(t *testing.T) {
 		err := w.inPlatform(w.admin, func(c context.Context, tx store.Tx) error {
-			rows, cols := readTotals(t, tx, c, platformReport, from, to, "day", nil)
+			rows, cols := readTotals(c, t, tx, platformReport, from, to, "day", nil)
 			for _, col := range cols {
 				if col == "tenant_id" || col == "principal_id" || col == "key_id" {
 					t.Errorf("the platform's report has the column %s", col)
@@ -155,7 +154,7 @@ func TestUsageTotals(t *testing.T) {
 			if orgEUR == nil || orgEUR.Requests != 3 || orgEUR.Input != 600 || orgEUR.Output != 60 {
 				t.Errorf("the two tenants of the organization are not summed into one row: %+v", orgEUR)
 			}
-			filtered, _ := readTotals(t, tx, c, platformReport, from, to, "day", w.other.String())
+			filtered, _ := readTotals(c, t, tx, platformReport, from, to, "day", w.other.String())
 			for _, r := range filtered {
 				if r.Owner != w.other.String() {
 					t.Errorf("the filter lets %s through", r.Owner)
@@ -175,7 +174,7 @@ func TestUsageTotals(t *testing.T) {
 		count := func(period string) int {
 			var n int
 			err := w.inOrg(w.org, func(c context.Context, tx store.Tx) error {
-				rows, _ := readTotals(t, tx, c, orgReport, from, to, period)
+				rows, _ := readTotals(c, t, tx, orgReport, from, to, period)
 				n = len(rows)
 				return nil
 			})
@@ -203,13 +202,13 @@ func TestUsageTotals(t *testing.T) {
 
 	t.Run("complete_until is the lowest watermark of the tenants read", func(t *testing.T) {
 		early := time.Now().UTC().Truncate(time.Hour).Add(-10 * time.Hour)
-		w.d.WithSuper(t, func(c context.Context, conn *pgx.Conn) {
+		w.d.WithSuper(t, func(c context.Context, conn *dbtest.SuperConn) {
 			if _, err := conn.Exec(c, `UPDATE pandokos.usage_rollup_state SET watermark = $2 WHERE tenant_id = $1::uuid`, w.b.String(), early); err != nil {
 				t.Fatal(err)
 			}
 		})
 		err := w.inOrg(w.org, func(c context.Context, tx store.Tx) error {
-			rows, _ := readTotals(t, tx, c, orgReport, from, to, "day")
+			rows, _ := readTotals(c, t, tx, orgReport, from, to, "day")
 			for _, r := range rows {
 				if r.CompleteUntil == nil || !r.CompleteUntil.Equal(early) {
 					t.Errorf("complete_until %v, want %v", r.CompleteUntil, early)

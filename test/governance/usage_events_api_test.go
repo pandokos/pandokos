@@ -17,7 +17,6 @@ const reportQuery = "?from=2026-01-01T00:00:00Z&to=2026-02-01T00:00:00Z&period=t
 
 // T-1566 is the usage report and the export of an organization: rows per tenant, billing_currency flag, complete_until, validation.
 func TestOrganizationUsageReport(t *testing.T) {
-	apitest.NeedGovernance(t, "C3", "getOrganizationUsageReport", "exportOrganizationUsage")
 	w := newWorld(t)
 	w.converted(t)
 	w.api.DB.WithSuper(t, func(ctx context.Context, c *pgx.Conn) {
@@ -65,7 +64,6 @@ func TestOrganizationUsageReport(t *testing.T) {
 
 // T-1567 is the usage report and the export of the platform: rows per organization, no tenant in any row, a filter.
 func TestPlatformUsageReport(t *testing.T) {
-	apitest.NeedGovernance(t, "C3", "getPlatformUsageReport", "exportPlatformUsage")
 	w := newWorld(t)
 	w.converted(t)
 	r := w.platform.Do(t, http.MethodGet, "/v1/platform-usage-report"+reportQuery, nil, nil)
@@ -86,7 +84,6 @@ func TestPlatformUsageReport(t *testing.T) {
 // T-1568 is ORG-21 as negatives: no organization role reaches a usage record, a principal, a key, metadata, a tenant's limit
 // event or its price list, and the schema of the report has no such member.
 func TestOrganizationReadsNoDetail(t *testing.T) {
-	apitest.NeedGovernance(t, "C3", "getOrganizationUsageReport")
 	w := newWorld(t)
 	w.converted(t)
 	billing := w.org.CallerWith(t, "organization-billing")
@@ -109,7 +106,6 @@ func TestOrganizationReadsNoDetail(t *testing.T) {
 
 // T-1569 is the transparency to the tenant: getMe of a tenant principal and getOwnOrganization.
 func TestTenantSeesItsOrganization(t *testing.T) {
-	apitest.NeedGovernance(t, "C3", "getMe", "getOwnOrganization")
 	w := newWorld(t)
 	me := object(t, "me", w.api.Owner(t, w.a).Do(t, http.MethodGet, "/v1/me", nil, nil), http.StatusOK)
 	organization, _ := me["organization"].(map[string]any)
@@ -129,7 +125,6 @@ const hookURL = "https://hooks.example.test/pandokos"
 
 // T-1570 is the webhook: put returns the secret once, get never, rotate keeps the previous valid until, delete; address checks; the audit without the secret.
 func TestOrganizationWebhookAPI(t *testing.T) {
-	apitest.NeedGovernance(t, "C3", "putOrganizationEventWebhook", "getOrganizationEventWebhook", "rotateOrganizationEventWebhookSecret", "deleteOrganizationEventWebhook")
 	w := newWorld(t)
 	w.converted(t)
 	const path = "/event-webhook"
@@ -185,7 +180,6 @@ func TestOrganizationWebhookAPI(t *testing.T) {
 
 // T-1572 is the export of events: after, limit, the skipped events too, the sequences first.
 func TestOrganizationEventExport(t *testing.T) {
-	apitest.NeedGovernance(t, "C3", "exportOrganizationEvents")
 	w := newWorld(t)
 	w.converted(t)
 	if _, key := w.org.Tenant(t, apitest.UniqueName("t3")); key == "" {
@@ -231,7 +225,6 @@ func TestOrganizationEventExport(t *testing.T) {
 // T-1573 is the canary: the secret of the webhook is in no log, problem, audit detail, metric, notification or export, and
 // not in clear in the database.
 func TestOrganizationWebhookCanary(t *testing.T) {
-	apitest.NeedGovernance(t, "C3", "putOrganizationEventWebhook", "rotateOrganizationEventWebhookSecret", "exportOrganizationEvents")
 	w := newWorld(t)
 	w.converted(t)
 	put := object(t, "put", w.org.Do(t, http.MethodPut, "/event-webhook", map[string]any{"url": hookURL}, nil), http.StatusOK)

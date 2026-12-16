@@ -261,6 +261,10 @@ func TestLimitAudit(t *testing.T) {
 	t.Run("an audit record that cannot be written leaves the tables as they were", func(t *testing.T) {
 		keep := w.create(t, map[string]any{"metric": "requests_per_month", "limit": 8})
 		pk := decodeInto[adminapi.PlatformLimit](t, w.do(t, w.plat, "POST", "/v1/platform-limits", map[string]any{"metric": "requests_per_month", "limit": 8}), 201)
+		org := api.TenantsOrganization(t)
+		olTenant := decodeInto[adminapi.OrganizationLimit](t, org.Do(t, "POST", "/limits", map[string]any{"tenant": tid, "metric": "requests_per_month", "limit": 8}, nil), 201)
+		olAll := decodeInto[adminapi.OrganizationLimit](t, org.Do(t, "POST", "/limits", map[string]any{"metric": "requests_per_month", "limit": 8}, nil), 201)
+		po := decodeInto[adminapi.PlatformLimit](t, w.do(t, w.plat, "POST", "/v1/platform-limits", map[string]any{"organization": org.ID, "metric": "requests_per_month", "limit": 8}), 201)
 		newRows(t, api, seen)
 		super := api.Super(t)
 		for _, q := range []string{
@@ -272,7 +276,11 @@ func TestLimitAudit(t *testing.T) {
 				t.Fatalf("%s: %v", q, err)
 			}
 		}
-		for op, call := range map[string]func() *apitest.Response{
+		setZone := func() *apitest.Response {
+			return w.do(t, w.plat, "PUT", "/v1/organizations/"+org.ID+"/limit-time-zone", map[string]any{"time_zone": "Asia/Tokyo"})
+		}
+		// The platform's log and the tenant's fail: the ceilings of a tenant and of the platform, and the time zone.
+		pass1 := map[string]func() *apitest.Response{
 			"createLimit": func() *apitest.Response {
 				return w.do(t, w.ka, "POST", w.baseA, map[string]any{"metric": "tokens_per_day", "limit": 3})
 			},
@@ -287,21 +295,61 @@ func TestLimitAudit(t *testing.T) {
 				return w.do(t, w.plat, "PATCH", "/v1/platform-limits/"+pk.ID, map[string]any{"limit": 99})
 			},
 			"deletePlatformLimit": func() *apitest.Response { return w.do(t, w.plat, "DELETE", "/v1/platform-limits/"+pk.ID, nil) },
-		} {
-			before := api.Snapshot(t)
-			resp := call()
-			p := expect(t, resp, 500, adminapi.ProblemCodeInternal)
-			if strings.Contains(string(resp.Body), "audit is down") || p.Detail != "Internal error." {
-				t.Errorf("%s: the failure leaks: %s", op, resp.Body)
-			}
-			if after := api.Snapshot(t); after != before {
-				t.Errorf("%s: a table changed although the audit record could not be written", op)
+			"createOrganizationLimit": func() *apitest.Response {
+				return org.Do(t, "POST", "/limits", map[string]any{"tenant": tid, "metric": "tokens_per_day", "limit": 3}, nil)
+			},
+			"updateOrganizationLimit": func() *apitest.Response {
+				return org.Do(t, "PATCH", "/limits/"+olTenant.ID, map[string]any{"limit": 99}, nil)
+			},
+			"deleteOrganizationLimit":      func() *apitest.Response { return org.Do(t, "DELETE", "/limits/"+olTenant.ID, nil, nil) },
+			"setOrganizationLimitTimeZone": setZone,
+		}
+		// The log of the organization fails: a ceiling that names an organization and one of the organization for every tenant
+		// (no row in a tenant's log) are in it first.
+		pass2 := map[string]func() *apitest.Response{
+			"createPlatformLimit (organization)": func() *apitest.Response {
+				return w.do(t, w.plat, "POST", "/v1/platform-limits", map[string]any{"organization": org.ID, "metric": "tokens_per_day", "limit": 3})
+			},
+			"updatePlatformLimit (organization)": func() *apitest.Response {
+				return w.do(t, w.plat, "PATCH", "/v1/platform-limits/"+po.ID, map[string]any{"limit": 99})
+			},
+			"deletePlatformLimit (organization)": func() *apitest.Response { return w.do(t, w.plat, "DELETE", "/v1/platform-limits/"+po.ID, nil) },
+			"createOrganizationLimit (every tenant)": func() *apitest.Response {
+				return org.Do(t, "POST", "/limits", map[string]any{"metric": "tokens_per_day", "limit": 3}, nil)
+			},
+			"updateOrganizationLimit (every tenant)": func() *apitest.Response {
+				return org.Do(t, "PATCH", "/limits/"+olAll.ID, map[string]any{"limit": 99}, nil)
+			},
+			"deleteOrganizationLimit (every tenant)": func() *apitest.Response { return org.Do(t, "DELETE", "/limits/"+olAll.ID, nil, nil) },
+			"createOrganizationLimit (a tenant)": func() *apitest.Response {
+				return org.Do(t, "POST", "/limits", map[string]any{"tenant": tid, "metric": "tokens_per_day", "limit": 3}, nil)
+			},
+			"setOrganizationLimitTimeZone": setZone,
+		}
+		failing := func(calls map[string]func() *apitest.Response) {
+			t.Helper()
+			for op, call := range calls {
+				before := api.Snapshot(t)
+				resp := call()
+				p := expect(t, resp, 500, adminapi.ProblemCodeInternal)
+				if strings.Contains(string(resp.Body), "audit is down") || p.Detail != "Internal error." {
+					t.Errorf("%s: the failure leaks: %s", op, resp.Body)
+				}
+				if after := api.Snapshot(t); after != before {
+					t.Errorf("%s: a table changed although the audit record could not be written", op)
+				}
 			}
 		}
-		for _, q := range []string{`DROP TRIGGER a_fail ON pandokos.audit_event`, `DROP TRIGGER a_fail ON pandokos.platform_audit_event`} {
+		failing(pass1)
+		for _, q := range []string{`DROP TRIGGER a_fail ON pandokos.audit_event`, `DROP TRIGGER a_fail ON pandokos.platform_audit_event`,
+			`CREATE TRIGGER a_fail BEFORE INSERT ON pandokos.organization_audit_event FOR EACH ROW EXECUTE FUNCTION pandokos.zz_fail_limits()`} {
 			if _, err := super.Exec(ctx(t), q); err != nil {
 				t.Fatal(err)
 			}
+		}
+		failing(pass2)
+		if _, err := super.Exec(ctx(t), `DROP TRIGGER a_fail ON pandokos.organization_audit_event`); err != nil {
+			t.Fatal(err)
 		}
 		if r := w.do(t, w.ka, "PATCH", w.baseA+"/"+keep.ID, map[string]any{"limit": 99}); r.Status != 200 {
 			t.Errorf("the same update once the trigger is gone: %d %s", r.Status, r.Body)

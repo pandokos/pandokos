@@ -1,6 +1,5 @@
-// Package governance_test holds the API tests of sprint 13.3. They skip, through apitest.NeedGovernance, until the part that adds
-// their operations has landed; with PANDOKOS_STRICT_13_3=1 they run and fail for the missing operation. They follow the
-// document of part C3.
+// Package governance_test holds the API tests of sprint 13.3: grants and ceilings by level, usage totals, the event webhook and the
+// export of events. They follow the document of part C3.
 package governance_test
 
 import (

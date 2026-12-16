@@ -765,28 +765,121 @@ func (q *Queries) ListOrganizationModelGrants(ctx context.Context, arg ListOrgan
 	return items, nil
 }
 
-const listOrganizationTenantGrants = `-- name: ListOrganizationTenantGrants :many
+const listOrganizationPlatformCeilings = `-- name: ListOrganizationPlatformCeilings :many
+
+SELECT r.id, r.organization_id,
+       COALESCE(r.provider_id::text, '')::text AS provider_id, COALESCE(r.model_id::text, '')::text AS model_id,
+       COALESCE(p.name, '')::text AS provider, COALESCE(m.name, '')::text AS model,
+       r.metric, r.limit_value, r.currency, r.enforce, r.thresholds, r.created_at, r.updated_at
+  FROM pandokos.platform_organization_limit r
+  LEFT JOIN pandokos.provider p ON p.id = r.provider_id
+  LEFT JOIN pandokos.model m ON m.id = r.model_id
+ WHERE (NOT $1::boolean OR r.id > $2::uuid)
+   AND (r.organization_id IS NOT NULL OR (
+            (r.currency = '' OR r.currency = $3::text)
+            AND NOT EXISTS (
+                SELECT 1 FROM pandokos.platform_organization_limit o
+                 WHERE o.organization_id IS NOT NULL
+                   AND o.provider_id IS NOT DISTINCT FROM r.provider_id AND o.model_id IS NOT DISTINCT FROM r.model_id
+                   AND o.metric = r.metric AND o.currency = r.currency)))
+ ORDER BY r.id
+ LIMIT $4::integer
+`
+
+type ListOrganizationPlatformCeilingsParams struct {
+	After           bool
+	AfterID         string
+	BillingCurrency string
+	PageSize        int32
+}
+
+type ListOrganizationPlatformCeilingsRow struct {
+	ID             string
+	OrganizationID *string
+	ProviderID     string
+	ModelID        string
+	Provider       string
+	Model          string
+	Metric         string
+	LimitValue     int64
+	Currency       string
+	Enforce        bool
+	Thresholds     []int16
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+}
+
+// The ceilings of the platform on the organization of the session, as the organization reads them: its own rows and the defaults
+// that none of its rows replaces (same provider, model, metric and currency), the cost defaults only in its billing currency.
+// Organization session.
+func (q *Queries) ListOrganizationPlatformCeilings(ctx context.Context, arg ListOrganizationPlatformCeilingsParams) ([]ListOrganizationPlatformCeilingsRow, error) {
+	rows, err := q.db.Query(ctx, listOrganizationPlatformCeilings,
+		arg.After,
+		arg.AfterID,
+		arg.BillingCurrency,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListOrganizationPlatformCeilingsRow{}
+	for rows.Next() {
+		var i ListOrganizationPlatformCeilingsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrganizationID,
+			&i.ProviderID,
+			&i.ModelID,
+			&i.Provider,
+			&i.Model,
+			&i.Metric,
+			&i.LimitValue,
+			&i.Currency,
+			&i.Enforce,
+			&i.Thresholds,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOrganizationTenantGrantsOf = `-- name: ListOrganizationTenantGrantsOf :many
 
 SELECT r.model_id::uuid AS model_id, r.tenant_id::uuid AS tenant_id, r.created_at::timestamptz AS created_at
   FROM pandokos.organization_tenant_grants() r
+ WHERE r.model_id = ANY($1::uuid[])
+   AND ($2::uuid IS NULL OR r.tenant_id = $2::uuid)
 `
 
-type ListOrganizationTenantGrantsRow struct {
+type ListOrganizationTenantGrantsOfParams struct {
+	ModelIds []string
+	TenantID *string
+}
+
+type ListOrganizationTenantGrantsOfRow struct {
 	ModelID   string
 	TenantID  string
 	CreatedAt time.Time
 }
 
-// The grants of its tenants. Organization session, admin pool.
-func (q *Queries) ListOrganizationTenantGrants(ctx context.Context) ([]ListOrganizationTenantGrantsRow, error) {
-	rows, err := q.db.Query(ctx, listOrganizationTenantGrants)
+// The grants of its tenants for the models given, and for one tenant when tenant_id is set. Organization session, admin pool.
+func (q *Queries) ListOrganizationTenantGrantsOf(ctx context.Context, arg ListOrganizationTenantGrantsOfParams) ([]ListOrganizationTenantGrantsOfRow, error) {
+	rows, err := q.db.Query(ctx, listOrganizationTenantGrantsOf, arg.ModelIds, arg.TenantID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListOrganizationTenantGrantsRow{}
+	items := []ListOrganizationTenantGrantsOfRow{}
 	for rows.Next() {
-		var i ListOrganizationTenantGrantsRow
+		var i ListOrganizationTenantGrantsOfRow
 		if err := rows.Scan(&i.ModelID, &i.TenantID, &i.CreatedAt); err != nil {
 			return nil, err
 		}
@@ -896,6 +989,11 @@ SELECT r.id, (r.tenant_id IS NULL)::boolean AS is_default,
   LEFT JOIN pandokos.provider p ON p.id = r.provider_id
   LEFT JOIN pandokos.model m ON m.id = r.model_id
  WHERE (NOT $1::boolean OR r.id > $2::uuid)
+   AND NOT (r.tenant_id IS NULL AND EXISTS (
+            SELECT 1 FROM pandokos.organization_limit_rule o
+             WHERE o.tenant_id IS NOT NULL
+               AND o.provider_id IS NOT DISTINCT FROM r.provider_id AND o.model_id IS NOT DISTINCT FROM r.model_id
+               AND o.metric = r.metric AND o.currency = r.currency))
  ORDER BY r.id
  LIMIT $3::integer
 `

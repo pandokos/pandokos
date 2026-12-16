@@ -67,7 +67,7 @@ func TestOrganizationWebhookTable(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		mustExec(t, d, `SELECT pandokos.organization_outbox_append($1::uuid, 'io.pandokos.organization.limit_exhausted.v1', NULL, $2, NULL, '', '{}'::jsonb)`, org.String(), string(rune('a'+i)))
 	}
-	if err := e.inOrg(e.worker, org, func(c context.Context, tx store.Tx, q *queries.Queries) error {
+	if err := e.inOrg(e.worker, org, func(c context.Context, _ store.Tx, q *queries.Queries) error {
 		_, err := q.SequenceOrganizationEvents(c)
 		return err
 	}); err != nil {
@@ -260,7 +260,7 @@ func TestOrganizationWebhookTable(t *testing.T) {
 	t.Run("organization_webhooks_due", func(t *testing.T) {
 		due := func() []string {
 			var out []string
-			if err := e.inPlatform(e.worker, func(c context.Context, tx store.Tx, q *queries.Queries) error {
+			if err := e.inPlatform(e.worker, func(c context.Context, _ store.Tx, q *queries.Queries) error {
 				var err error
 				out, err = q.ListOrganizationWebhooksDue(c, 10)
 				return err
@@ -407,7 +407,7 @@ func TestOrganizationWebhookEndOfLife(t *testing.T) {
 		}
 	})
 	t.Run("the erasure of the organization removes the webhook, the log and the stream", func(t *testing.T) {
-		if err := e.inOrg(e.worker, org, func(c context.Context, tx store.Tx, q *queries.Queries) error {
+		if err := e.inOrg(e.worker, org, func(c context.Context, _ store.Tx, q *queries.Queries) error {
 			_, err := q.SequenceOrganizationEvents(c)
 			return err
 		}); err != nil {

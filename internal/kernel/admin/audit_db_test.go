@@ -600,6 +600,31 @@ func (f *fixt) steps(t *testing.T) []step {
 				return []auditRow{f.orgActor(auditRow{Action: "organization_key.revoke", ResourceType: "organization_key", ResourceID: orgReader.KeyID, RequestID: rid(r), Reason: "rotated",
 					Detail: map[string]any{"roles": []any{"organization-auditor"}}}, newOrg.Organization.ID, newOrg.AdministratorKey.KeyID)}
 			}},
+		// Sprint 13.3: the event webhook of an organization. The row holds the host of the address and the state, never the address or a secret.
+		{"putOrganizationEventWebhook",
+			func() *apitest.Response {
+				return w.api.Do(t, "PUT", "/v1/organizations/"+w.org.ID+"/event-webhook", w.org.AdminKey, map[string]any{"url": "https://hooks.example.test/audited"}, nil)
+			},
+			func(r *apitest.Response) []auditRow {
+				return []auditRow{f.orgActor(auditRow{Action: "organization_event_webhook.put", ResourceType: "organization_event_webhook", ResourceID: w.org.ID, RequestID: rid(r),
+					Detail: map[string]any{"url_host": "hooks.example.test", "enabled": true}}, w.org.ID, w.org.AdminKeyID)}
+			}},
+		{"rotateOrganizationEventWebhookSecret",
+			func() *apitest.Response {
+				return w.api.Do(t, "POST", "/v1/organizations/"+w.org.ID+"/event-webhook/rotate-secret", w.org.AdminKey, map[string]any{}, nil)
+			},
+			func(r *apitest.Response) []auditRow {
+				return []auditRow{f.orgActor(auditRow{Action: "organization_event_webhook.rotate", ResourceType: "organization_event_webhook", ResourceID: w.org.ID, RequestID: rid(r),
+					Detail: map[string]any{"url_host": "hooks.example.test", "enabled": true}}, w.org.ID, w.org.AdminKeyID)}
+			}},
+		{"deleteOrganizationEventWebhook",
+			func() *apitest.Response {
+				return w.api.Do(t, "DELETE", "/v1/organizations/"+w.org.ID+"/event-webhook", w.org.AdminKey, nil, nil)
+			},
+			func(r *apitest.Response) []auditRow {
+				return []auditRow{f.orgActor(auditRow{Action: "organization_event_webhook.delete", ResourceType: "organization_event_webhook", ResourceID: w.org.ID, RequestID: rid(r),
+					Detail: map[string]any{"url_host": "hooks.example.test", "enabled": true}}, w.org.ID, w.org.AdminKeyID)}
+			}},
 		{"suspendOrganization",
 			func() *apitest.Response {
 				return w.api.Do(t, "POST", "/v1/organizations/"+newOrg.Organization.ID+"/suspend", w.platform, map[string]any{"reason": "unpaid"}, nil)
@@ -947,7 +972,8 @@ func TestEveryChangeIsAudited(t *testing.T) {
 		}
 		c := apitest.CallFor(t, op, params)
 		// The tenant of the fixture is active: it has no deletion (404), and no log kept for a deleted tenant (409).
-		want := map[string]int{"getTenantDeletion": 404, "getOrganizationTenantDeletion": 404, "getDeletedTenantAuditHead": 409, "exportDeletedTenantAuditEvents": 409}[op.ID]
+		// The webhook of the steps is deleted by the last of them (404).
+		want := map[string]int{"getTenantDeletion": 404, "getOrganizationTenantDeletion": 404, "getDeletedTenantAuditHead": 409, "exportDeletedTenantAuditEvents": 409, "getOrganizationEventWebhook": 404}[op.ID]
 		if want == 0 {
 			want = 200
 		}
@@ -957,8 +983,8 @@ func TestEveryChangeIsAudited(t *testing.T) {
 	}
 	var written []auditRow
 	for _, r := range newRows(t, api, seen) {
-		// The exports of usage totals are recorded by design (sprint 13.3, section 5.7).
-		if r.Action != "organization_usage.export" && r.Action != "platform_usage.export" {
+		// The exports of usage totals and of the events of an organization are recorded by design (sprint 13.3, sections 5.7 and 5.9).
+		if r.Action != "organization_usage.export" && r.Action != "platform_usage.export" && r.Action != "organization_event.export" {
 			written = append(written, r)
 		}
 	}
@@ -1014,6 +1040,8 @@ func TestAuditIsAtomic(t *testing.T) {
 	}
 	atomicAccount := w.api.DB.SeedOrganizationServiceAccount(t, atomicOrgID, "atomic-reader", "organization-auditor")
 	atomicOrgKey := decode[adminapi.OrganizationAPIKeyCreated](t, w.org.Do(t, "POST", "/keys", map[string]any{"description": "atomic", "service_account": atomicAccount}, nil), 201)
+	// The webhook exists, and so does the key of the organization that sealed its secret: the calls below change nothing else.
+	decode[adminapi.OrganizationEventWebhookCreated](t, w.org.Do(t, "PUT", "/event-webhook", map[string]any{"url": "https://hooks.example.test/atomic"}, nil), 200)
 
 	// What the role and support calls act on, made before the failing trigger exists.
 	if r := api.Do(t, "POST", "/v1/tenants/"+tid+"/roles", f.w.adminKey, map[string]any{"name": "atomic-role", "permissions": []string{"usage:read"}}, nil); r.Status != 201 {
@@ -1107,6 +1135,15 @@ func TestAuditIsAtomic(t *testing.T) {
 		},
 		"revokeOrganizationKey": func() *apitest.Response {
 			return w.org.Do(t, "POST", "/keys/"+atomicOrgKey.KeyID+"/revoke", nil, nil)
+		},
+		"putOrganizationEventWebhook": func() *apitest.Response {
+			return w.org.Do(t, "PUT", "/event-webhook", map[string]any{"url": "https://hooks.example.test/atomic-changed", "enabled": false}, nil)
+		},
+		"rotateOrganizationEventWebhookSecret": func() *apitest.Response {
+			return w.org.Do(t, "POST", "/event-webhook/rotate-secret", map[string]any{}, nil)
+		},
+		"deleteOrganizationEventWebhook": func() *apitest.Response {
+			return w.org.Do(t, "DELETE", "/event-webhook", nil, nil)
 		},
 		"updateOrganizationTenant": func() *apitest.Response {
 			return api.PatchTenant(t, tid, map[string]any{"display_name": "atomic"})

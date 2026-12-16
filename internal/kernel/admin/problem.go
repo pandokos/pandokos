@@ -9,9 +9,6 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 )
 
-// codeNotImplemented is the code of a 501, which no document lists: an operation of sprint 13.3 whose part has not landed.
-const codeNotImplemented adminapi.ProblemCode = "not_implemented"
-
 type problemSpec struct {
 	status        int
 	title, detail string
@@ -64,8 +61,7 @@ var problems = map[adminapi.ProblemCode]problemSpec{
 	adminapi.ProblemCodeOrganizationState:      {409, "Organization state", "The organization is in a state that does not allow this operation."},
 	adminapi.ProblemCodeUpgradePending:         {409, "Upgrade pending", "The upgrade of the installation is not complete."},
 
-	// Sprint 13.3: governance. not_implemented is no code of the document: it answers the operations whose handlers land with their parts.
-	codeNotImplemented:                  {501, "Not implemented", "The operation is not implemented yet."},
+	// Sprint 13.3: governance.
 	adminapi.ProblemCodeModelNotGranted: {409, "Model not granted", "The organization does not hold the model."},
 
 	// The codes of identity by level (sprint 13.2).
@@ -90,8 +86,6 @@ var (
 	errOrganizationState = errors.New("admin: organization not active")
 	// errOrganizationDeleting is a deletion of a tenant that cannot be cancelled: its organization is being deleted.
 	errOrganizationDeleting = errors.New("admin: the organization is being deleted")
-	// ErrNotImplemented is the answer of an operation of sprint 13.3 whose handler has not landed: 501.
-	ErrNotImplemented = errors.New("admin: not implemented")
 	// errUpgradePending is an operation that needs the upgrade to organizations to be complete (D-4).
 	errUpgradePending = errors.New("admin: the upgrade to organizations is not complete")
 	// errIssuerInUse is the deletion of an organization issuer whose identities tenant limit rules name.

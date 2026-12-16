@@ -3,11 +3,11 @@ package migrations_test
 import (
 	"context"
 	"encoding/json"
-	"github.com/jackc/pgx/v5"
 	"testing"
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/store"
+	"github.com/pandokos/pandokos/test/dbtest"
 )
 
 type conversion struct {
@@ -46,7 +46,7 @@ func TestGovernanceConvert(t *testing.T) {
 	d.SetTenantZone(t, w.b, "Asia/Tokyo", "UTC", time.Now().Add(-time.Hour))
 	d.SetTenantZone(t, w.c, "America/Lima", "UTC", time.Now().Add(-time.Hour))
 	// What a v0.4.1 binary wrote: a grant to a tenant, a rule on each tenant, a default, and the time zones of tenants.
-	d.WithSuper(t, func(c context.Context, conn *pgx.Conn) {
+	d.WithSuper(t, func(c context.Context, conn *dbtest.SuperConn) {
 		for _, q := range []struct {
 			sql  string
 			args []any
@@ -61,7 +61,7 @@ func TestGovernanceConvert(t *testing.T) {
 	rule := func(tn *string, metric string, value int64) string {
 		t.Helper()
 		var id string
-		d.WithSuper(t, func(c context.Context, conn *pgx.Conn) {
+		d.WithSuper(t, func(c context.Context, conn *dbtest.SuperConn) {
 			if err := conn.QueryRow(c, `INSERT INTO pandokos.platform_limit_rule (tenant_id, metric, limit_value) VALUES ($1::uuid, $2, $3) RETURNING id::text`, tn, metric, value).Scan(&id); err != nil {
 				t.Fatal(err)
 			}
@@ -76,7 +76,7 @@ func TestGovernanceConvert(t *testing.T) {
 	ceilings := func() map[string]string { // id -> organization:metric:value
 		t.Helper()
 		out := map[string]string{}
-		d.WithSuper(t, func(ctx context.Context, conn *pgx.Conn) {
+		d.WithSuper(t, func(ctx context.Context, conn *dbtest.SuperConn) {
 			rows, err := conn.Query(ctx, `SELECT id::text, COALESCE(organization_id::text, 'default') || ':' || metric || ':' || limit_value FROM pandokos.platform_organization_limit`)
 			if err != nil {
 				t.Fatal(err)
@@ -165,7 +165,7 @@ func TestGovernanceConvert(t *testing.T) {
 	})
 
 	t.Run("inserts, updates and deletes of the old tables are followed", func(t *testing.T) {
-		d.WithSuper(t, func(ctx context.Context, conn *pgx.Conn) {
+		d.WithSuper(t, func(ctx context.Context, conn *dbtest.SuperConn) {
 			for _, q := range []string{
 				`UPDATE pandokos.platform_limit_rule SET limit_value = 700 WHERE id = '` + ruleB + `'`, // the lowest is now a's
 				`DELETE FROM pandokos.platform_limit_rule WHERE id = '` + ruleC + `'`,
@@ -177,7 +177,7 @@ func TestGovernanceConvert(t *testing.T) {
 			}
 		})
 		var added string
-		d.WithSuper(t, func(ctx context.Context, conn *pgx.Conn) {
+		d.WithSuper(t, func(ctx context.Context, conn *dbtest.SuperConn) {
 			if err := conn.QueryRow(ctx, `INSERT INTO pandokos.platform_limit_rule (tenant_id, metric, limit_value) VALUES ($1::uuid, 'tokens_per_month', 77) RETURNING id::text`, w.c.String()).Scan(&added); err != nil {
 				t.Fatal(err)
 			}
@@ -190,7 +190,7 @@ func TestGovernanceConvert(t *testing.T) {
 			added:       w.other.String() + ":tokens_per_month:77",
 			ruleDefault: "default:requests_per_minute:90",
 		})
-		d.WithSuper(t, func(ctx context.Context, conn *pgx.Conn) {
+		d.WithSuper(t, func(ctx context.Context, conn *dbtest.SuperConn) {
 			if _, err := conn.Exec(ctx, `INSERT INTO pandokos.model_tenant_grant (model_id, tenant_id) VALUES ($1::uuid, $2::uuid)`, m1, w.c.String()); err != nil {
 				t.Fatal(err)
 			}
@@ -212,7 +212,7 @@ func TestGovernanceConvert(t *testing.T) {
 			t.Error("converted_at is not set")
 		}
 		before := ceilings()
-		d.WithSuper(t, func(ctx context.Context, conn *pgx.Conn) {
+		d.WithSuper(t, func(ctx context.Context, conn *dbtest.SuperConn) {
 			if _, err := conn.Exec(ctx, `INSERT INTO pandokos.platform_limit_rule (tenant_id, metric, limit_value) VALUES ($1::uuid, 'requests_per_month', 1)`, w.a.String()); err != nil {
 				t.Fatal(err)
 			}
@@ -253,7 +253,7 @@ func TestGovernanceConvertWaitsForAdoption(t *testing.T) {
 	d.SeedProvider(t, "t1538b")
 	m1 := d.SeedSelectedModel(t, "t1538b", "m1")
 	loose := d.SeedTenant(t, "gov-loose")
-	d.WithSuper(t, func(c context.Context, conn *pgx.Conn) {
+	d.WithSuper(t, func(c context.Context, conn *dbtest.SuperConn) {
 		if _, err := conn.Exec(c, `INSERT INTO pandokos.model_tenant_grant (model_id, tenant_id) VALUES ($1::uuid, $2::uuid)`, m1, loose.String()); err != nil {
 			t.Fatal(err)
 		}

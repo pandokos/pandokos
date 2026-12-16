@@ -44,7 +44,7 @@ func equalTime(t *testing.T, what string, got *time.Time, want *time.Time) {
 }
 
 // TestEveryStatement is T-230, extended by T-323 and by T-393, for the gateway's statements (sprint 14.3: the
-// package of the kernel has its own): each of the generated methods (142) is called through a store helper,
+// package of the kernel has its own): each of the generated methods (132) is called through a store helper,
 // directly and through the pooler. The rows of the kernel the statements point at (a tenant, a service account,
 // two keys, a data key) are made with the kernel's statements.
 func TestEveryStatement(t *testing.T) {
@@ -92,7 +92,7 @@ func TestEveryStatement(t *testing.T) {
 		// Sprint 2.1: credentials and the pin of a key (the data key and the key versions are the kernel's).
 		vaultStatements(c, t, admin, gateway, tid, ten.ID, sa.ID, hash, called)
 		// Sprint 2.2: the catalogue, the model access and the prices.
-		catalogStatements(c, t, admin, gateway, tid, ten.ID, sa.ID, hash, called)
+		catalogStatements(c, t, d, admin, gateway, tid, ten.ID, sa.ID, hash, called)
 		// Sprint 5.1: the limit rules and the platform ceilings.
 		limitStatements(c, t, admin, gateway, tid, ten.ID, keyUnscoped, called)
 		// Sprint 5.2: the administration of limit rules, the limit events and the ledger aggregate.
@@ -147,8 +147,8 @@ func TestEveryStatement(t *testing.T) {
 			}
 		}
 		sort.Strings(names)
-		if len(names) != 142 {
-			t.Errorf("the generated package has %d statements, want 142: %v", len(names), names)
+		if len(names) != 132 {
+			t.Errorf("the generated package has %d statements, want 132: %v", len(names), names)
 		}
 		for _, name := range names {
 			if !called[name] {

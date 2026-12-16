@@ -323,37 +323,6 @@ func (q *Queries) GetModel(ctx context.Context, id string) (GetModelRow, error) 
 	return i, err
 }
 
-const getModelGrant = `-- name: GetModelGrant :one
-SELECT g.model_id, g.tenant_id, t.name AS tenant_name, g.created_at
-  FROM pandokos.model_tenant_grant g
-  JOIN pandokos.tenant t ON t.id = g.tenant_id
- WHERE g.model_id = $1::uuid AND g.tenant_id = $2::uuid
-`
-
-type GetModelGrantParams struct {
-	ModelID  string
-	TenantID string
-}
-
-type GetModelGrantRow struct {
-	ModelID    string
-	TenantID   string
-	TenantName string
-	CreatedAt  time.Time
-}
-
-func (q *Queries) GetModelGrant(ctx context.Context, arg GetModelGrantParams) (GetModelGrantRow, error) {
-	row := q.db.QueryRow(ctx, getModelGrant, arg.ModelID, arg.TenantID)
-	var i GetModelGrantRow
-	err := row.Scan(
-		&i.ModelID,
-		&i.TenantID,
-		&i.TenantName,
-		&i.CreatedAt,
-	)
-	return i, err
-}
-
 const getModelRestriction = `-- name: GetModelRestriction :one
 SELECT r.models, r.updated_at
   FROM pandokos.tenant_model_restriction r
@@ -424,25 +393,6 @@ func (q *Queries) GetProviderForUpdate(ctx context.Context, name string) (Pandok
 	return i, err
 }
 
-const grantModel = `-- name: GrantModel :execrows
-INSERT INTO pandokos.model_tenant_grant (model_id, tenant_id)
-VALUES ($1::uuid, $2::uuid)
-ON CONFLICT (model_id, tenant_id) DO NOTHING
-`
-
-type GrantModelParams struct {
-	ModelID  string
-	TenantID string
-}
-
-func (q *Queries) GrantModel(ctx context.Context, arg GrantModelParams) (int64, error) {
-	result, err := q.db.Exec(ctx, grantModel, arg.ModelID, arg.TenantID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const listEndpoints = `-- name: ListEndpoints :many
 SELECT e.id, e.provider_id, e.name, e.base_url, e.region, e.private, e.enabled, e.is_default, e.description, e.created_at, e.updated_at
   FROM pandokos.provider_endpoint e
@@ -485,60 +435,6 @@ func (q *Queries) ListEndpoints(ctx context.Context, arg ListEndpointsParams) ([
 			&i.Description,
 			&i.CreatedAt,
 			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listModelGrants = `-- name: ListModelGrants :many
-SELECT g.model_id, g.tenant_id, t.name AS tenant_name, g.created_at
-  FROM pandokos.model_tenant_grant g
-  JOIN pandokos.tenant t ON t.id = g.tenant_id
- WHERE g.model_id = $1::uuid
-   AND (NOT $2::boolean OR g.tenant_id > $3::uuid)
- ORDER BY g.tenant_id
- LIMIT $4::integer
-`
-
-type ListModelGrantsParams struct {
-	ModelID  string
-	After    bool
-	AfterID  string
-	PageSize int32
-}
-
-type ListModelGrantsRow struct {
-	ModelID    string
-	TenantID   string
-	TenantName string
-	CreatedAt  time.Time
-}
-
-func (q *Queries) ListModelGrants(ctx context.Context, arg ListModelGrantsParams) ([]ListModelGrantsRow, error) {
-	rows, err := q.db.Query(ctx, listModelGrants,
-		arg.ModelID,
-		arg.After,
-		arg.AfterID,
-		arg.PageSize,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListModelGrantsRow{}
-	for rows.Next() {
-		var i ListModelGrantsRow
-		if err := rows.Scan(
-			&i.ModelID,
-			&i.TenantID,
-			&i.TenantName,
-			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -965,24 +861,6 @@ func (q *Queries) LockModel(ctx context.Context, id string) (LockModelRow, error
 		&i.DefaultOutputTokens,
 	)
 	return i, err
-}
-
-const revokeModelGrant = `-- name: RevokeModelGrant :execrows
-DELETE FROM pandokos.model_tenant_grant
- WHERE model_id = $1::uuid AND tenant_id = $2::uuid
-`
-
-type RevokeModelGrantParams struct {
-	ModelID  string
-	TenantID string
-}
-
-func (q *Queries) RevokeModelGrant(ctx context.Context, arg RevokeModelGrantParams) (int64, error) {
-	result, err := q.db.Exec(ctx, revokeModelGrant, arg.ModelID, arg.TenantID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
 }
 
 const setModelPriceOverride = `-- name: SetModelPriceOverride :execrows

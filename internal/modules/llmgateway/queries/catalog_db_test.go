@@ -12,13 +12,14 @@ import (
 	kqueries "github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/queries"
+	"github.com/pandokos/pandokos/test/dbtest"
 )
 
 // catalogStatements is the part of T-393 that covers the 45 statements of sprint 2.2 and the
 // model columns of the key statements: providers, endpoints, models, grants, restrictions, price
 // imports, versions and rates, directly and through the pooler. A value that goes in comes back
 // unchanged: nullable bigints, arrays, rates as decimal text, timestamps.
-func catalogStatements(c context.Context, t *testing.T, admin, gateway *store.DB, tid tenant.ID, tenantID, serviceAccountID string, hash []byte, called map[string]bool) {
+func catalogStatements(c context.Context, t *testing.T, d *dbtest.Database, admin, gateway *store.DB, tid tenant.ID, tenantID, serviceAccountID string, hash []byte, called map[string]bool) {
 	t.Helper()
 	mark := func(name string) { called[name] = true }
 	must := func(what string, err error) {
@@ -222,41 +223,6 @@ func catalogStatements(c context.Context, t *testing.T, admin, gateway *store.DB
 			t.Errorf("SetModelPriceOverride back: %d %v", n, err)
 		}
 
-		// Grants.
-		mark("GrantModel")
-		if n, err := q.GrantModel(c, queries.GrantModelParams{ModelID: model1, TenantID: tenantID}); err != nil || n != 1 {
-			t.Errorf("GrantModel: %d %v", n, err)
-		}
-		if n, err := q.GrantModel(c, queries.GrantModelParams{ModelID: model1, TenantID: tenantID}); err != nil || n != 0 {
-			t.Errorf("GrantModel again (idempotent): %d %v", n, err)
-		}
-		mark("GetModelGrant")
-		g, err := q.GetModelGrant(c, queries.GetModelGrantParams{ModelID: model1, TenantID: tenantID})
-		if err != nil || g.ModelID != model1 || g.TenantID != tenantID || g.TenantName != "tenant-230" || g.CreatedAt.IsZero() {
-			t.Errorf("GetModelGrant: %+v %v", g, err)
-		}
-		mark("ListModelGrants")
-		gs, err := q.ListModelGrants(c, queries.ListModelGrantsParams{ModelID: model1, AfterID: zeroID, PageSize: 10})
-		if err != nil || len(gs) != 1 || gs[0].TenantID != tenantID || gs[0].TenantName != "tenant-230" {
-			t.Errorf("ListModelGrants: %+v %v", gs, err)
-		}
-		if none, err := q.ListModelGrants(c, queries.ListModelGrantsParams{ModelID: model1, After: true, AfterID: tenantID, PageSize: 10}); err != nil || len(none) != 0 {
-			t.Errorf("ListModelGrants after the only grant: %+v %v", none, err)
-		}
-		mark("RevokeModelGrant")
-		if n, err := q.RevokeModelGrant(c, queries.RevokeModelGrantParams{ModelID: model1, TenantID: tenantID}); err != nil || n != 1 {
-			t.Errorf("RevokeModelGrant: %d %v", n, err)
-		}
-		if n, err := q.RevokeModelGrant(c, queries.RevokeModelGrantParams{ModelID: model1, TenantID: tenantID}); err != nil || n != 0 {
-			t.Errorf("RevokeModelGrant again: %d %v", n, err)
-		}
-		if _, err := q.GetModelGrant(c, queries.GetModelGrantParams{ModelID: model1, TenantID: tenantID}); !errors.Is(err, store.ErrNoRows) {
-			t.Errorf("GetModelGrant of a revoked grant: %v", err)
-		}
-		if n, err := q.GrantModel(c, queries.GrantModelParams{ModelID: model1, TenantID: tenantID}); err != nil || n != 1 {
-			t.Errorf("GrantModel again after the revocation: %d %v", n, err)
-		}
-
 		// Price imports.
 		mark("LockPriceImports")
 		if err := q.LockPriceImports(c); err != nil {
@@ -439,6 +405,10 @@ func catalogStatements(c context.Context, t *testing.T, admin, gateway *store.DB
 		}
 		return nil
 	}))
+
+	// The grant of a model to a tenant is the one the organization's function writes (not this binary's statements, which no longer
+	// write the table of v0.4): the test gives the tenant the grant as the owner.
+	d.SuperExecReplica(t, "grant the model to the tenant", `INSERT INTO pandokos.model_tenant_grant (model_id, tenant_id) VALUES ($1::uuid, $2::uuid)`, model1, tenantID)
 
 	// Tenant statements: the restriction and the grants, in the tenant's own session.
 	for _, db := range []*store.DB{admin, gateway} {

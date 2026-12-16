@@ -53,6 +53,7 @@ packages:
     - internal/modules/llmgateway/family/openai
     - internal/modules/llmgateway/family/sse
     - internal/modules/llmgateway/gateway
+    - internal/modules/llmgateway/governance
     - internal/modules/llmgateway/gwadmin
     - internal/modules/llmgateway/gwdeclare
     - internal/modules/llmgateway/gwmove

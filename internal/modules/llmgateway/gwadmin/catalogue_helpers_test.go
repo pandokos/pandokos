@@ -17,6 +17,7 @@ var catalogueMutations = map[string]bool{
 	"createEndpoint": true, "updateEndpoint": true, "deleteEndpoint": true,
 	"createModel": true, "updateModel": true, "deleteModel": true,
 	"grantModel": true, "revokeModelGrant": true,
+	"grantOrganizationModel": true, "revokeOrganizationModel": true,
 	"createPriceOverride": true, "deletePriceVersion": true, "clearPriceOverride": true, "runPriceImport": true,
 	"setModelRestriction": true, "clearModelRestriction": true,
 }

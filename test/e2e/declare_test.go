@@ -381,8 +381,10 @@ func TestExamplePlatformDocument(t *testing.T) {
 	if !strings.Contains(out, "create ") {
 		t.Fatalf("the example document created nothing on a fresh installation:\n%s", out)
 	}
-	id, admin := p.newTenant(t, boot, "ceiling")
-	list := cliJSON(t, p, admin, "limit", "organization", "--tenant", id)
+	id, _ := p.newTenant(t, boot, "ceiling")
+	// The ceilings of the platform are read by the organization of the tenant (a tenant reads those of its organization).
+	org, orgKey := orgOf(t, id)
+	list := cliJSON(t, p, orgKey, "organization", "platform-limits", "list", "--organization", org)
 	var found bool
 	for _, it := range list["items"].([]any) {
 		m, _ := it.(map[string]any)

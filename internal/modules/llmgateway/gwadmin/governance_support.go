@@ -44,8 +44,20 @@ func modelNotGranted() error {
 	return &adminapi.RequestError{Status: http.StatusConflict, Code: adminapi.ProblemCodeModelNotGranted}
 }
 
-// organizationByRef reads the organization that a path or a body names, by ID or by name, in platform scope.
+// organizationByRef reads the organization that a path or a body names, by ID or by name, in platform scope. Only an active or a
+// suspended organization is a target of a write: a deleted or a deleting one is not found, by ID as by name.
 func organizationByRef(ctx context.Context, kq *kqueries.Queries, ref string) (kqueries.PandokosOrganization, error) {
+	row, err := readOrganizationByRef(ctx, kq, ref)
+	if err != nil {
+		return row, err
+	}
+	if row.State != "active" && row.State != "suspended" {
+		return kqueries.PandokosOrganization{}, admin.ErrNotFound
+	}
+	return row, nil
+}
+
+func readOrganizationByRef(ctx context.Context, kq *kqueries.Queries, ref string) (kqueries.PandokosOrganization, error) {
 	if id, err := organization.ParseID(ref); err == nil {
 		row, err := kq.GetOrganization(ctx, id.String())
 		if err == nil || !admin.IsNoRowsErr(err) {

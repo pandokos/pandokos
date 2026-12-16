@@ -2,11 +2,8 @@ package migrations_test
 
 import (
 	"context"
-	"errors"
 	"testing"
 	"time"
-
-	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/store"
@@ -75,21 +72,9 @@ func count(t testing.TB, tx store.Tx, sql string, args ...any) int {
 	return n
 }
 
-func sqlState(err error) string {
-	var pe *pgconn.PgError
-	if errors.As(err, &pe) {
-		return pe.Code
-	}
-	return ""
-}
+func sqlState(err error) string { return store.SQLState(err) }
 
-func constraint(err error) string {
-	var pe *pgconn.PgError
-	if errors.As(err, &pe) {
-		return pe.ConstraintName
-	}
-	return ""
-}
+func constraint(err error) string { return store.ErrorConstraint(err) }
 
 // wantState fails unless err is a database error with the SQLSTATE and, when constraint is not empty, the constraint.
 func wantState(t testing.TB, what string, err error, code, name string) {

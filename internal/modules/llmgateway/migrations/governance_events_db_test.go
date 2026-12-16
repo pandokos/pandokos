@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/jackc/pgx/v5"
 	"os/exec"
 	"regexp"
 	"strings"
@@ -13,6 +12,7 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/test/dbtest"
 )
 
 type loggedEvent struct {
@@ -25,7 +25,7 @@ type loggedEvent struct {
 func (w *world) organizationEvents(org string, typePrefix string) []loggedEvent {
 	w.t.Helper()
 	var out []loggedEvent
-	w.d.WithSuper(w.t, func(c context.Context, conn *pgx.Conn) {
+	w.d.WithSuper(w.t, func(c context.Context, conn *dbtest.SuperConn) {
 		rows, err := conn.Query(c, `SELECT type, subject, COALESCE(tenant_id::text, ''), data::text FROM pandokos.organization_outbox_event
 			WHERE organization_id = $1::uuid AND type LIKE $2 ORDER BY recorded_at, id`, org, typePrefix+"%")
 		if err != nil {
@@ -50,7 +50,7 @@ func (w *world) organizationEvents(org string, typePrefix string) []loggedEvent 
 func (w *world) tenantEventTypes(tn tenant.ID) []string {
 	w.t.Helper()
 	var out []string
-	w.d.WithSuper(w.t, func(c context.Context, conn *pgx.Conn) {
+	w.d.WithSuper(w.t, func(c context.Context, conn *dbtest.SuperConn) {
 		rows, err := conn.Query(c, `SELECT type FROM pandokos.outbox_event WHERE tenant_id = $1::uuid ORDER BY seq`, tn.String())
 		if err != nil {
 			w.t.Fatal(err)
@@ -182,7 +182,7 @@ func TestOrganizationCeilingEvent(t *testing.T) {
 	if ok, err := foreign(w.b, w.org.String(), def, start.Add(48*time.Hour)); err != nil || !ok {
 		t.Errorf("a tenant of the organization: %v %v, want written", ok, err)
 	}
-	w.d.WithSuper(t, func(c context.Context, conn *pgx.Conn) {
+	w.d.WithSuper(t, func(c context.Context, conn *dbtest.SuperConn) {
 		if _, err := conn.Exec(c, `UPDATE pandokos.organization SET state = 'deleting' WHERE id = $1::uuid`, w.other.String()); err != nil {
 			t.Fatal(err)
 		}

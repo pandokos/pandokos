@@ -185,39 +185,14 @@ func quotaStatements(c context.Context, t *testing.T, admin, gateway *store.DB, 
 		return nil
 	}))
 
-	var platform queries.CreatePlatformLimitRuleRow
-	must("platform ceilings administered", admin.Platform(c, func(c context.Context, tx store.Tx) error {
-		q := queries.New(tx)
-		called["CreatePlatformLimitRule"] = true
-		var err error
-		platform, err = q.CreatePlatformLimitRule(c, queries.CreatePlatformLimitRuleParams{Metric: "tokens_per_month", LimitValue: 5000000, Enforce: true, Thresholds: []int16{90}})
-		if err != nil {
-			return err
-		}
-		if platform.ID == "" || platform.TenantID != nil || platform.Metric != "tokens_per_month" || !reflect.DeepEqual(platform.Thresholds, []int16{90}) {
-			fail("CreatePlatformLimitRule: %+v", platform)
-		}
-		called["GetPlatformLimitRule"] = true
-		if g, err := q.GetPlatformLimitRule(c, platform.ID); err != nil || g.ID != platform.ID {
-			fail("GetPlatformLimitRule: %+v %v", g, err)
-		}
-		called["LockPlatformLimitRule"] = true
-		if l, err := q.LockPlatformLimitRule(c, platform.ID); err != nil || l.ID != platform.ID {
-			fail("LockPlatformLimitRule: %+v %v", l, err)
-		}
-		called["ListPlatformLimitRulesPage"] = true
-		page, err := q.ListPlatformLimitRulesPage(c, queries.ListPlatformLimitRulesPageParams{AppliesTo: "default", Metric: "tokens_per_month", Sort: "-created_at", AfterID: noID, PageSize: 10})
-		if err != nil || len(page) != 1 || page[0].ID != platform.ID {
-			fail("ListPlatformLimitRulesPage: %+v %v", page, err)
-		}
-		return nil
-	}))
+	// The platform_limit_rule table of v0.4 is not written by this binary; an event of level platform names a rule by its ID alone.
+	const platformRule = "0192f0f0-0000-7000-8000-0000000000dd"
 
-	must("a tenant sees the ceiling and records an event", gateway.WithTenant(c, tid, func(c context.Context, tx store.Tx) error {
+	must("a tenant records an event", gateway.WithTenant(c, tid, func(c context.Context, tx store.Tx) error {
 		q := queries.New(tx)
 		called["InsertLimitEvent"] = true
 		start := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
-		ev := queries.InsertLimitEventParams{Kind: "threshold_reached", RuleID: platform.ID, RuleLevel: "platform", SubjectKind: "tenant", Metric: "tokens_per_month",
+		ev := queries.InsertLimitEventParams{Kind: "threshold_reached", RuleID: platformRule, RuleLevel: "platform", SubjectKind: "tenant", Metric: "tokens_per_month",
 			PeriodStart: start, PeriodEnd: start.AddDate(0, 1, 0), Percent: 90, LimitValue: 5000000, Observed: "4500000"}
 		for i, want := range []int64{1, 0} { // the second insert of the same event is left alone
 			if n, err := q.InsertLimitEvent(c, ev); err != nil || n != want {
@@ -226,22 +201,10 @@ func quotaStatements(c context.Context, t *testing.T, admin, gateway *store.DB, 
 		}
 		return nil
 	}))
-	must("the ceiling and the event are read", admin.WithTenant(c, tid, func(c context.Context, tx store.Tx) error {
+	must("the event is read", admin.WithTenant(c, tid, func(c context.Context, tx store.Tx) error {
 		q := queries.New(tx)
-		called["ListTenantPlatformLimitRules"] = true
-		seen, err := q.ListTenantPlatformLimitRules(c, queries.ListTenantPlatformLimitRulesParams{AfterID: noID, PageSize: 50})
-		if err != nil {
-			return err
-		}
-		found := false
-		for _, r := range seen {
-			found = found || (r.ID == platform.ID && r.IsDefault)
-		}
-		if !found {
-			fail("ListTenantPlatformLimitRules does not show the default: %+v", seen)
-		}
 		called["ListLimitEvents"] = true
-		evs, err := q.ListLimitEvents(c, queries.ListLimitEventsParams{Kind: "threshold_reached", RuleID: platform.ID, AfterID: noID, PageSize: 10})
+		evs, err := q.ListLimitEvents(c, queries.ListLimitEventsParams{Kind: "threshold_reached", RuleID: platformRule, AfterID: noID, PageSize: 10})
 		if err != nil || len(evs) != 1 || evs[0].Percent != 90 || evs[0].Observed != "4500000.000000000000000000" {
 			fail("ListLimitEvents: %+v %v", evs, err)
 		}
@@ -249,21 +212,6 @@ func quotaStatements(c context.Context, t *testing.T, admin, gateway *store.DB, 
 		now := time.Now().UTC()
 		if _, err := q.AggregateUsageForLimits(c, queries.AggregateUsageForLimitsParams{LiveFrom: now.Add(-time.Hour), FromTime: now.Add(-24 * time.Hour), ToTime: now}); err != nil {
 			return err
-		}
-		return nil
-	}))
-
-	must("the ceiling is changed and removed", admin.Platform(c, func(c context.Context, tx store.Tx) error {
-		q := queries.New(tx)
-		called["UpdatePlatformLimitRule"] = true
-		up, err := q.UpdatePlatformLimitRule(c, queries.UpdatePlatformLimitRuleParams{ID: platform.ID, LimitValue: 6000000, Enforce: false, Thresholds: []int16{50}})
-		if err != nil || up.LimitValue != 6000000 || up.Enforce {
-			fail("UpdatePlatformLimitRule: %+v %v", up, err)
-		}
-		called["DeletePlatformLimitRule"] = true
-		del, err := q.DeletePlatformLimitRule(c, platform.ID)
-		if err != nil || del.ID != platform.ID {
-			fail("DeletePlatformLimitRule: %+v %v", del, err)
 		}
 		return nil
 	}))

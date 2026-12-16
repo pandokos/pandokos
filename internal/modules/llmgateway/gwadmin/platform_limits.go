@@ -305,13 +305,17 @@ func (s *server) ListOrganizationPlatformLimits(ctx context.Context, in adminapi
 	limit, ask := admin.LimitOf(in.Limit)
 	out := &adminapi.PlatformLimitList{Items: []adminapi.PlatformLimit{}}
 	err = s.inOwnOrganization(ctx, in.Organization, func(ctx context.Context, tx store.Tx) error {
-		rows, err := queries.New(tx).ListPlatformOrganizationLimitsPage(ctx, queries.ListPlatformOrganizationLimitsPageParams{
-			After: after, Sort: "created_at", AfterID: admin.AfterID(after, id), PageSize: ask,
+		own := admin.PrincipalOf(ctx)
+		org, err := kqueries.New(tx).GetOrganization(ctx, own.OrganizationID.String())
+		if err != nil {
+			return err
+		}
+		rows, err := queries.New(tx).ListOrganizationPlatformCeilings(ctx, queries.ListOrganizationPlatformCeilingsParams{
+			After: after, AfterID: admin.AfterID(after, id), PageSize: ask, BillingCurrency: org.BillingCurrency,
 		})
 		if err != nil {
 			return err
 		}
-		own := admin.PrincipalOf(ctx)
 		for i, r := range rows {
 			if i == limit {
 				out.NextCursor = admin.EncodeCursor("created_at", "", rows[limit-1].ID)
