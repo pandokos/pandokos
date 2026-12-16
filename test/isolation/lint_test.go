@@ -348,7 +348,7 @@ func TestDefaultSpecMatchesDesign(t *testing.T) {
 			},
 			"platform_organization_limit": {
 				"pandokos_gateway": {"SELECT"},
-				"pandokos_admin":   {"DELETE", "INSERT(currency,enforce,limit_value,metric,model_id,organization_id,provider_id,thresholds)", "SELECT", "UPDATE(enforce,limit_value,thresholds,updated_at)"},
+				"pandokos_admin":   {"DELETE", "INSERT(currency,enforce,limit_value,metric,model_id,organization_id,provider_id,thresholds)", "SELECT", "UPDATE(enforce,limit_value,thresholds)"},
 				"pandokos_worker":  {"SELECT"},
 			},
 			"organization_limit_setting": {
@@ -358,7 +358,7 @@ func TestDefaultSpecMatchesDesign(t *testing.T) {
 			},
 			"organization_limit_rule": {
 				"pandokos_gateway": {"SELECT"},
-				"pandokos_admin":   {"DELETE", "INSERT(currency,enforce,limit_value,metric,model_id,organization_id,provider_id,tenant_id,thresholds)", "SELECT", "UPDATE(enforce,limit_value,thresholds,updated_at)"},
+				"pandokos_admin":   {"DELETE", "INSERT(currency,enforce,limit_value,metric,model_id,organization_id,provider_id,tenant_id,thresholds)", "SELECT", "UPDATE(enforce,limit_value,thresholds)"},
 				"pandokos_worker":  {"DELETE", "SELECT"},
 			},
 			"organization_outbox_stream": {

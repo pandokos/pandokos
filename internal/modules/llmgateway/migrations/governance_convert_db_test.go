@@ -243,3 +243,44 @@ func TestGovernanceConvert(t *testing.T) {
 		attempt("the gateway role without a scope", func(fn func(c context.Context, tx store.Tx) error) error { return w.inNoScope(w.gateway, fn) }, "42501")
 	})
 }
+
+// T-1538b: the conversion is not final while a ceiling or a grant names a tenant that has no organization: the
+// adoption of the tenant comes first, and then the ceiling and the grant convert.
+func TestGovernanceConvertWaitsForAdoption(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	d := w.d
+	d.SeedProvider(t, "t1538b")
+	m1 := d.SeedSelectedModel(t, "t1538b", "m1")
+	loose := d.SeedTenant(t, "gov-loose")
+	d.WithSuper(t, func(c context.Context, conn *pgx.Conn) {
+		if _, err := conn.Exec(c, `INSERT INTO pandokos.model_tenant_grant (model_id, tenant_id) VALUES ($1::uuid, $2::uuid)`, m1, loose.String()); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := conn.Exec(c, `INSERT INTO pandokos.platform_limit_rule (tenant_id, metric, limit_value) VALUES ($1::uuid, 'requests_per_day', 42)`, loose.String()); err != nil {
+			t.Fatal(err)
+		}
+	})
+	d.CompleteUpgrade(t)
+	converted := func() bool {
+		var set bool
+		d.SuperQueryRow(t, `SELECT converted_at IS NOT NULL FROM pandokos.governance_state`, &set)
+		return set
+	}
+	if r := w.convert(w.worker); r.Complete || converted() {
+		t.Fatalf("a tenant without an organization holds a ceiling: %+v, converted %v, want incomplete", r, converted())
+	}
+	if n := d.AdoptTenants(t); n < 1 {
+		t.Fatalf("adopted %d organizations, want the loose tenant's", n)
+	}
+	r := w.convert(w.worker)
+	if r.Grants != 1 || r.Limits == 0 {
+		t.Errorf("the pass after the adoption: %+v, want the grant and the ceiling converted", r)
+	}
+	if n := d.Count(t, `SELECT count(*)::int FROM pandokos.platform_organization_limit WHERE limit_value = 42 AND organization_id = pandokos.organization_of_tenant($1::uuid)`, loose.String()); n != 1 {
+		t.Errorf("the ceiling of the adopted tenant is not on its organization")
+	}
+	if r := w.convert(w.worker); !r.Complete || !converted() {
+		t.Errorf("the pass after the conversion: %+v, converted %v, want complete", r, converted())
+	}
+}

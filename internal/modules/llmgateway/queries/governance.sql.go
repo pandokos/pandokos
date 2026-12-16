@@ -1338,8 +1338,7 @@ WITH r AS (
     UPDATE pandokos.organization_limit_rule
        SET limit_value = $1::bigint,
            enforce     = $2::boolean,
-           thresholds  = $3::smallint[],
-           updated_at  = now()
+           thresholds  = $3::smallint[]
      WHERE id = $4::uuid
     RETURNING organization_id, id, tenant_id, provider_id, model_id, metric, limit_value, currency, enforce, thresholds, created_at, updated_at
 )
@@ -1406,8 +1405,7 @@ WITH r AS (
     UPDATE pandokos.platform_organization_limit
        SET limit_value = $1::bigint,
            enforce     = $2::boolean,
-           thresholds  = $3::smallint[],
-           updated_at  = now()
+           thresholds  = $3::smallint[]
      WHERE id = $4::uuid
     RETURNING id, organization_id, provider_id, model_id, metric, limit_value, currency, enforce, thresholds, created_at, updated_at
 )

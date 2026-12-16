@@ -127,8 +127,7 @@ WITH r AS (
     UPDATE pandokos.platform_organization_limit
        SET limit_value = sqlc.arg(limit_value)::bigint,
            enforce     = sqlc.arg(enforce)::boolean,
-           thresholds  = sqlc.arg(thresholds)::smallint[],
-           updated_at  = now()
+           thresholds  = sqlc.arg(thresholds)::smallint[]
      WHERE id = sqlc.arg(id)::uuid
     RETURNING *
 )
@@ -231,8 +230,7 @@ WITH r AS (
     UPDATE pandokos.organization_limit_rule
        SET limit_value = sqlc.arg(limit_value)::bigint,
            enforce     = sqlc.arg(enforce)::boolean,
-           thresholds  = sqlc.arg(thresholds)::smallint[],
-           updated_at  = now()
+           thresholds  = sqlc.arg(thresholds)::smallint[]
      WHERE id = sqlc.arg(id)::uuid
     RETURNING *
 )

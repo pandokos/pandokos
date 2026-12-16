@@ -90,7 +90,9 @@ $$;
 REVOKE ALL ON FUNCTION pandokos.organization_time_zones() FROM PUBLIC;
 
 -- Whether a tenant is being deleted or is deleted (ORG-06, ADR 0090): a module's guard on a row that names a tenant
--- refuses it for a closed tenant, as the guards of the kernel do, without naming tenant_closed.
+-- refuses it for a closed tenant, as the guards of the kernel do, without naming tenant_closed. It answers only for
+-- a tenant of the organization of the transaction, the tenant of the session, or in platform scope: false for any
+-- other tenant, as for one that does not exist.
 CREATE FUNCTION pandokos.tenant_is_closed(p_tenant uuid) RETURNS boolean
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path = pg_catalog, pg_temp
@@ -99,7 +101,8 @@ DECLARE
     v_settings text[] := pandokos.definer_settings_off();
     v_closed   boolean;
 BEGIN
-    v_closed := EXISTS (SELECT 1 FROM pandokos.tenant_closed x WHERE x.tenant_id = p_tenant);
+    v_closed := (pandokos.platform_scope() OR pandokos.organization_owns_tenant(p_tenant) OR p_tenant IS NOT DISTINCT FROM pandokos.current_tenant_id())
+                AND EXISTS (SELECT 1 FROM pandokos.tenant_closed x WHERE x.tenant_id = p_tenant);
     PERFORM pandokos.definer_settings_restore(v_settings);
     RETURN v_closed;
 END
@@ -555,7 +558,8 @@ CREATE TABLE pandokos.organization_event_webhook (
 -- The webhook starts at the head of the log. When the administration replaces the secret, the trigger keeps
 -- the replaced one as the previous secret if the statement gives it an expiry, and drops it otherwise. When
 -- the worker seals the same secrets again under another key version it says so with resealed_at, a column
--- the administration cannot write: the trigger then leaves the four columns as the statement gives them.
+-- the administration cannot write: the trigger then leaves the four columns as the statement gives them, except
+-- that a previous secret whose expiry has passed is removed.
 CREATE FUNCTION pandokos.organization_event_webhook_guard() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path = pg_catalog, pg_temp
@@ -566,6 +570,9 @@ BEGIN
         NEW.updated_at := NEW.created_at;
         NEW.secret_created_at := NEW.created_at;
         NEW.resealed_at := NULL;
+        IF pandokos.organization_scope() AND NEW.organization_id = pandokos.current_organization_id() THEN
+            PERFORM pandokos.organization_outbox_sequence(); -- the events recorded so far are behind the cursor
+        END IF;
         NEW.cursor_seq := COALESCE((SELECT s.last_seq FROM pandokos.organization_outbox_stream s
                                      WHERE s.organization_id = NEW.organization_id), 0);
         NEW.failures := 0;
@@ -584,6 +591,11 @@ BEGIN
     IF NEW.resealed_at IS DISTINCT FROM OLD.resealed_at THEN
         NEW.secret_created_at := OLD.secret_created_at;
         NEW.previous_secret_expires_at := OLD.previous_secret_expires_at;
+        IF NEW.previous_secret_expires_at <= pg_catalog.now() THEN -- the end of the previous secret
+            NEW.previous_secret := NULL;
+            NEW.previous_secret_key_version := NULL;
+            NEW.previous_secret_expires_at := NULL;
+        END IF;
         RETURN NEW;
     END IF;
     IF NEW.secret IS DISTINCT FROM OLD.secret THEN

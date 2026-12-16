@@ -62,7 +62,7 @@ func (d *Database) SeedOrganizationCeiling(tb testing.TB, org *organization.ID, 
 		if err != nil {
 			return err
 		}
-		err = tx.QueryRow(c, `UPDATE pandokos.platform_organization_limit SET limit_value = $3, enforce = $7, thresholds = $8::smallint[], updated_at = now()
+		err = tx.QueryRow(c, `UPDATE pandokos.platform_organization_limit SET limit_value = $3, enforce = $7, thresholds = $8::smallint[]
 			WHERE organization_id IS NOT DISTINCT FROM $1::uuid AND metric = $2 AND provider_id IS NOT DISTINCT FROM $4::uuid
 			  AND model_id IS NOT DISTINCT FROM $5::uuid AND currency = $6 RETURNING id::text`,
 			arg, metric, value, prov, mod, o.Currency, !o.NoEnforce, o.thresholds()).Scan(&id)
@@ -96,7 +96,7 @@ func (d *Database) SeedOrganizationLimit(tb testing.TB, org organization.ID, tn 
 		if err != nil {
 			return err
 		}
-		err = tx.QueryRow(c, `UPDATE pandokos.organization_limit_rule SET limit_value = $3, enforce = $7, thresholds = $8::smallint[], updated_at = now()
+		err = tx.QueryRow(c, `UPDATE pandokos.organization_limit_rule SET limit_value = $3, enforce = $7, thresholds = $8::smallint[]
 			WHERE tenant_id IS NOT DISTINCT FROM $1::uuid AND metric = $2 AND provider_id IS NOT DISTINCT FROM $4::uuid
 			  AND model_id IS NOT DISTINCT FROM $5::uuid AND currency = $6 RETURNING id::text`,
 			arg, metric, value, prov, mod, o.Currency, !o.NoEnforce, o.thresholds()).Scan(&id)

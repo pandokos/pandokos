@@ -429,3 +429,51 @@ func TestOrganizationWebhookEndOfLife(t *testing.T) {
 		}
 	})
 }
+
+// T-1546b is the head of the log and the end of a previous secret: an event recorded before the webhook exists, and
+// not yet numbered, is not owed to it; a reseal removes a previous secret whose expiry has passed.
+func TestOrganizationWebhookHeadAndExpiry(t *testing.T) {
+	t.Parallel()
+	e := newOrgEnv(t)
+	d := e.d
+	org := dbtest.NewOrganization(t, d)
+	d.SeedOrganizationKEK(t, org)
+	mustExec(t, d, `SELECT pandokos.organization_outbox_append($1::uuid, 'io.pandokos.organization.limit_exhausted.v1', NULL, 'before', NULL, '', '{}'::jsonb)`, org.String())
+	if err := e.putWebhook(org, "https://hooks.example.test/events", sealedBytes(0x11), 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.inOrg(e.worker, org, func(c context.Context, _ store.Tx, q *queries.Queries) error {
+		_, err := q.SequenceOrganizationEvents(c)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var behind int
+	d.SuperQueryRow(t, `SELECT count(*)::int FROM pandokos.organization_outbox_event e JOIN pandokos.organization_event_webhook w USING (organization_id)
+		WHERE e.organization_id = $1::uuid AND e.seq > w.cursor_seq`, &behind, org.String())
+	if behind != 0 {
+		t.Errorf("%d events recorded before the webhook are due to it", behind)
+	}
+
+	// A previous secret that has expired goes at the next reseal.
+	if err := e.webhook(org, e.admin, func(c context.Context, tx store.Tx) error {
+		_, err := tx.Exec(c, `UPDATE pandokos.organization_event_webhook SET secret = $1, previous_secret_expires_at = now() + interval '1 hour', updated_at = now()`, sealedBytes(0x22))
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, d, `UPDATE pandokos.organization_event_webhook SET previous_secret_expires_at = now() - interval '1 minute' WHERE organization_id = $1::uuid`, org.String())
+	if h := e.hook(org); h.previous == nil {
+		t.Fatal("the rotation kept no previous secret")
+	}
+	if err := e.webhook(org, e.worker, func(c context.Context, tx store.Tx) error {
+		_, err := tx.Exec(c, `UPDATE pandokos.organization_event_webhook SET secret = $1, secret_key_version = 1, previous_secret = $2, previous_secret_key_version = 1, resealed_at = now()`,
+			sealedBytes(0x33), sealedBytes(0x44))
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if h := e.hook(org); h.previous != nil || h.previousVersion != nil || h.previousExpires != nil || !bytes.Equal(h.secret, sealedBytes(0x33)) {
+		t.Errorf("the reseal after the expiry: %+v, want no previous secret", h)
+	}
+}

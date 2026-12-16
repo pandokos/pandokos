@@ -151,6 +151,24 @@ func TestOrganizationLimitRule(t *testing.T) {
 		})
 		wantState(t, "a tenant that does not exist", err, "23503", "organization_limit_rule_tenant_owned")
 	})
+	t.Run("a closed tenant of another organization answers as an unknown one", func(t *testing.T) {
+		d.WithSuper(t, func(c context.Context, conn *pgx.Conn) {
+			if _, err := conn.Exec(c, `INSERT INTO pandokos.tenant_closed (tenant_id) VALUES ($1::uuid)`, w.c.String()); err != nil {
+				t.Fatal(err)
+			}
+		})
+		var closed bool
+		err := w.inOrg(w.org, func(c context.Context, tx store.Tx) error {
+			return tx.QueryRow(c, `SELECT pandokos.tenant_is_closed($1::uuid)`, w.c.String()).Scan(&closed)
+		})
+		if err != nil || closed {
+			t.Errorf("tenant_is_closed of a foreign closed tenant: %v %v, want false", closed, err)
+		}
+		err = w.inOrg(w.org, func(_ context.Context, tx store.Tx) error {
+			return insert(tx, w.org.String(), w.c.String(), "requests_per_month", 5, "")
+		})
+		wantState(t, "a closed foreign tenant", err, "23503", "organization_limit_rule_tenant_owned")
+	})
 	t.Run("the rows of another organization cannot be written", func(t *testing.T) {
 		err := w.inOrg(w.org, func(c context.Context, tx store.Tx) error {
 			return insert(tx, w.other.String(), nil, "requests_per_day", 5, "")

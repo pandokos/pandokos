@@ -116,7 +116,7 @@ CREATE POLICY platform_organization_limit_platform ON pandokos.platform_organiza
 GRANT SELECT ON pandokos.platform_organization_limit TO pandokos_gateway, pandokos_admin, pandokos_worker;
 GRANT INSERT (organization_id, provider_id, model_id, metric, limit_value, currency, enforce, thresholds)
     ON pandokos.platform_organization_limit TO pandokos_admin;
-GRANT UPDATE (limit_value, enforce, thresholds, updated_at) ON pandokos.platform_organization_limit TO pandokos_admin;
+GRANT UPDATE (limit_value, enforce, thresholds) ON pandokos.platform_organization_limit TO pandokos_admin;
 GRANT DELETE ON pandokos.platform_organization_limit TO pandokos_admin;
 
 -- The time zone of the days and months of an organization's counters; no row is UTC. Set by the platform.
@@ -244,7 +244,7 @@ CREATE POLICY organization_limit_rule_tenant_erase ON pandokos.organization_limi
 GRANT SELECT ON pandokos.organization_limit_rule TO pandokos_gateway, pandokos_admin, pandokos_worker;
 GRANT INSERT (organization_id, tenant_id, provider_id, model_id, metric, limit_value, currency, enforce, thresholds)
     ON pandokos.organization_limit_rule TO pandokos_admin;
-GRANT UPDATE (limit_value, enforce, thresholds, updated_at) ON pandokos.organization_limit_rule TO pandokos_admin;
+GRANT UPDATE (limit_value, enforce, thresholds) ON pandokos.organization_limit_rule TO pandokos_admin;
 GRANT DELETE ON pandokos.organization_limit_rule TO pandokos_admin, pandokos_worker;
 
 -- A limit event of a tenant may name a ceiling of its organization: the same constraint with one more value.
@@ -517,7 +517,8 @@ GRANT EXECUTE ON FUNCTION pandokos.platform_usage_report(timestamptz, timestampt
 
 -- 7. A ceiling of the platform reached by an organization: the event in the organization's log. Called by
 --    the gateway and the worker when the counter of the organization crosses a threshold or is exhausted;
---    the rule must be one that applies to the organization, and the same fact is written once.
+--    the rule must be one that applies to the organization, the organization must not be going away, a tenant's
+--    session writes to the log of its own organization only, and the same fact is written once.
 CREATE FUNCTION pandokos.organization_ceiling_event(p_organization uuid, p_kind text, p_rule_id uuid, p_period_start timestamptz,
                                                     p_period_end timestamptz, p_percent smallint, p_observed numeric) RETURNS boolean
     LANGUAGE plpgsql SECURITY DEFINER
@@ -532,6 +533,12 @@ BEGIN
     IF p_kind IS NULL OR p_kind NOT IN ('threshold_reached', 'exhausted') OR p_period_start IS NULL OR p_period_end IS NULL
        OR p_period_end <= p_period_start OR p_percent IS NULL OR p_percent NOT BETWEEN 0 AND 100 OR p_observed IS NULL OR p_observed < 0 THEN
         RAISE EXCEPTION 'invalid ceiling event' USING ERRCODE = 'check_violation';
+    END IF;
+    IF COALESCE(pandokos.organization_state(p_organization), 'deleted') NOT IN ('active', 'suspended')
+       OR (pandokos.current_tenant_id() IS NOT NULL
+           AND p_organization IS DISTINCT FROM pandokos.organization_of_tenant(pandokos.current_tenant_id())) THEN
+        PERFORM pandokos.definer_settings_restore(v_settings);
+        RETURN false;
     END IF;
     SELECT c.metric, c.limit_value, c.currency,
            COALESCE((SELECT p.name FROM pandokos.provider p WHERE p.id = c.provider_id), '') AS provider,
@@ -630,7 +637,12 @@ BEGIN
         GET DIAGNOSTICS v_limits = ROW_COUNT;
     END IF;
 
-    v_complete := pandokos.upgrade_is_complete();
+    -- A tenant that has no organization yet (its adoption has not run) keeps the conversion open: its ceiling and
+    -- its grants would be dropped otherwise.
+    v_complete := pandokos.upgrade_is_complete()
+        AND NOT EXISTS (SELECT 1 FROM pandokos.platform_limit_rule r
+                         WHERE r.tenant_id IS NOT NULL AND pandokos.organization_of_tenant(r.tenant_id) IS NULL)
+        AND NOT EXISTS (SELECT 1 FROM pandokos.model_tenant_grant g WHERE pandokos.organization_of_tenant(g.tenant_id) IS NULL);
     IF v_complete THEN
         UPDATE pandokos.governance_state SET converted_at = pg_catalog.now() WHERE id = 1;
     END IF;

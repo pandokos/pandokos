@@ -167,9 +167,36 @@ func TestOrganizationCeilingEvent(t *testing.T) {
 		t.Errorf("a rule that does not exist: %v %v, want nothing written", ok, err)
 	}
 
+	// The tenant session writes only to the log of its own organization; an organization that is going is not written to.
+	foreign := func(tn tenant.ID, org, id string, start time.Time) (bool, error) {
+		var written bool
+		err := w.inTenant(w.gateway, tn, func(c context.Context, tx store.Tx) error {
+			return tx.QueryRow(c, `SELECT pandokos.organization_ceiling_event($1::uuid, 'exhausted', $2::uuid, $3, $4, 0::smallint, 1::numeric)`,
+				org, id, start, start.Add(24*time.Hour)).Scan(&written)
+		})
+		return written, err
+	}
+	if ok, err := foreign(w.c, w.org.String(), def, start.Add(48*time.Hour)); err != nil || ok {
+		t.Errorf("a tenant of another organization writing to this one: %v %v, want nothing written", ok, err)
+	}
+	if ok, err := foreign(w.b, w.org.String(), def, start.Add(48*time.Hour)); err != nil || !ok {
+		t.Errorf("a tenant of the organization: %v %v, want written", ok, err)
+	}
+	w.d.WithSuper(t, func(c context.Context, conn *pgx.Conn) {
+		if _, err := conn.Exec(c, `UPDATE pandokos.organization SET state = 'deleting' WHERE id = $1::uuid`, w.other.String()); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if ok, err := call(w.worker, w.other.String(), "exhausted", def, start, 0, "50"); err != nil || ok {
+		t.Errorf("an organization being deleted: %v %v, want nothing written", ok, err)
+	}
+	if got := w.organizationEvents(w.other.String(), "io.pandokos.organization.limit_"); len(got) != 0 {
+		t.Errorf("the log of an organization being deleted holds %+v", got)
+	}
+
 	events := w.organizationEvents(w.org.String(), "io.pandokos.organization.limit_")
-	if len(events) != 5 {
-		t.Fatalf("%d events, want 5: %+v", len(events), events)
+	if len(events) != 6 {
+		t.Fatalf("%d events, want 6: %+v", len(events), events)
 	}
 	first := events[0]
 	if first.Subject != rule || first.Tenant != "" || first.Data["level"] != "platform" || first.Data["metric"] != "tokens_per_day" ||

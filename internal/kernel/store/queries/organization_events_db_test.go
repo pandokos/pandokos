@@ -46,7 +46,7 @@ func organizationEventStatements(c context.Context, t *testing.T, d *dbtest.Data
 		}
 		mark("GetOrganizationEventWebhook")
 		w, err := q.GetOrganizationEventWebhook(c)
-		if err != nil || w.OrganizationID != org.String() || w.Url != "https://events.example.test/other" || !w.Enabled || w.CursorSeq != 0 || w.HeadSeq != 0 || w.SkippedEvents != 0 {
+		if err != nil || w.OrganizationID != org.String() || w.Url != "https://events.example.test/other" || !w.Enabled || w.CursorSeq != 1 || w.HeadSeq != 1 || w.SkippedEvents != 0 {
 			t.Errorf("GetOrganizationEventWebhook: %+v %v", w, err)
 		}
 		mark("SequenceOrganizationEvents")
@@ -81,7 +81,7 @@ func organizationEventStatements(c context.Context, t *testing.T, d *dbtest.Data
 		}
 		mark("GetOrganizationEventWebhookForDelivery")
 		w, err := q.GetOrganizationEventWebhookForDelivery(c, token)
-		if err != nil || !bytes.Equal(w.Secret, secret) || w.SecretKeyVersion != 1 || w.CursorSeq != 0 || w.PreviousSecret != nil {
+		if err != nil || !bytes.Equal(w.Secret, secret) || w.SecretKeyVersion != 1 || w.CursorSeq != 1 || w.PreviousSecret != nil {
 			t.Errorf("GetOrganizationEventWebhookForDelivery: %+v %v", w, err)
 		}
 		mark("ResealOrganizationEventWebhook")
