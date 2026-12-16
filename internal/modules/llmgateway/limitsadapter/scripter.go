@@ -40,8 +40,8 @@ func (s *scripter) Do(ctx context.Context, cmd ...string) (limits.Reply, error) 
 }
 
 // BlockingPop makes the adapter a limits.BlockingPopper: the worker's load server waits on the queue with it.
-func (s *scripter) BlockingPop(ctx context.Context, key string, wait time.Duration) (string, bool, error) {
-	return s.c.BlockingPop(ctx, key, wait)
+func (s *scripter) BlockingPop(ctx context.Context, wait time.Duration, keys ...string) (key, value string, ok bool, err error) {
+	return s.c.BlockingPop(ctx, wait, keys...)
 }
 
 var _ limits.BlockingPopper = (*scripter)(nil)

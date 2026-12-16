@@ -937,11 +937,11 @@ func TestSharedACL(t *testing.T) {
 
 // TestSharedKeysExpire is the proof of TM-64 that the threat model review of December 2026 added: after every
 // script has run (a heartbeat of a gateway and worker, an install, reserves of each kind of limit with one left
-// outstanding, a settle, a fold, a rebase, a sweep and a load request on the queue), every key of the prefix has
-// a lifetime but the two indexes of the installation, P:exp and P:pt, whose entries are removed by the scripts
-// (section 5.3 of sprint 8.1, section 5.6 of sprint 8.2): an entry of P:exp by the settle or the release of its
-// reservation (or the sweep), an entry of P:pt by the fold that finds the tenant's state gone. A key without
-// either would stay until the store is flushed: a store that fills.
+// outstanding, a settle, a fold, a rebase, a sweep and a load request on each queue), every key of the prefix has
+// a lifetime but the indexes of the installation, P:exp, P:pt and P:po, whose entries are removed by the scripts
+// (section 5.3 of sprint 8.1, section 5.6 of sprint 8.2, sprint 13.3): an entry of P:exp by the settle or the release
+// of its reservation (or the sweep), an entry of P:pt or P:po by the fold that finds the owner's state gone. A key
+// without either would stay until the store is flushed: a store that fills.
 func TestSharedKeysExpire(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -962,6 +962,10 @@ func TestSharedKeysExpire(t *testing.T) {
 	per := perLimit(a, SubjectTenant, "", RequestsPerDay, 100, day)
 	cost := costLimit(a, CostPerDay, "EUR", 5_000_000, day)
 	installEmpty(t, s, a, []Limit{per, cost}, clk.now().Add(-time.Hour).Truncate(time.Minute))
+	org := tid(2) // an owner that is an organization: the platform's ceiling on it
+	orgPer := perLimit(org, SubjectTenant, "", RequestsPerDay, 100, day)
+	orgPer.Level = LevelPlatform
+	installEmpty(t, s, org, []Limit{orgPer}, clk.now().Add(-time.Hour).Truncate(time.Minute))
 	ls := []Limit{lim(a, SubjectTenant, "", ConcurrentRequests, 3), lim(a, SubjectTenant, "", RequestsPerMinute, 10), lim(a, SubjectTenant, "", TokensPerMinute, 1000), per, cost}
 	settled, ref, err := s.Reserve(ctx, periodReq("ttl-1", clk.now(), time.Minute, 10, known("EUR", micro(1000)), ls...))
 	if err != nil || ref != nil {
@@ -988,8 +992,11 @@ func TestSharedKeysExpire(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.pushLoad(ctx, raw); err != nil {
+	if err := s.pushLoad(ctx, raw, false); err != nil {
 		t.Fatalf("a load request: %v", err)
+	}
+	if err := s.pushLoad(ctx, raw, true); err != nil {
+		t.Fatalf("a load request of an organization: %v", err)
 	}
 
 	keys := srv.Keys(t)
@@ -997,7 +1004,7 @@ func TestSharedKeysExpire(t *testing.T) {
 		t.Fatalf("%d keys in the prefix after every script: the test exercised too little", len(keys))
 	}
 	admin := srv.Admin(t)
-	indexes := map[string]bool{s.keys.exp(): true, s.keys.periodTenants(): true}
+	indexes := map[string]bool{s.keys.exp(): true, s.keys.periodTenants(): true, s.keys.periodOrganizations(): true}
 	for k := range keys {
 		r, err := admin.Do(ctx, "PTTL", k)
 		if err != nil {
@@ -1043,6 +1050,20 @@ func TestSharedKeysExpire(t *testing.T) {
 	}
 	if exists(s.keys.periodTenants()) {
 		t.Errorf("%s still exists after the fold of the only tenant, whose state is gone", s.keys.periodTenants())
+	}
+	// The same for the organization, from the index of organizations, once the reconciler's read of the indexes has
+	// named it.
+	if _, err := admin.Do(ctx, "DEL", s.keys.state(org)); err != nil {
+		t.Fatal(err)
+	}
+	if owners, err := s.PeriodTenants(ctx); err != nil || len(owners) != 1 || owners[0] != org {
+		t.Fatalf("the owners to fold: %v, %v, want the organization alone", owners, err)
+	}
+	if _, err := s.Fold(ctx, org, nil, clk.now().Truncate(time.Minute)); err != nil {
+		t.Fatalf("fold of an organization without state: %v", err)
+	}
+	if exists(s.keys.periodOrganizations()) {
+		t.Errorf("%s still exists after the fold of the only organization, whose state is gone", s.keys.periodOrganizations())
 	}
 }
 

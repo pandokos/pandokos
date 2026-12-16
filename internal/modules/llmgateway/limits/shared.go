@@ -114,6 +114,7 @@ type Shared struct {
 	checked    bool                    // the settings of the members were compared once
 	differing  string                  // the difference set last warned about; "" when there is none
 	cutSeen    map[tenant.ID]int64     // the cut of a tenant this instance last read or reached (Unix s): a rebase is made on it
+	orgOwners  map[tenant.ID]struct{}  // the owners of the index of organizations, as the last read of the indexes or an install found them
 }
 
 var _ PeriodStore = (*Shared)(nil)
@@ -162,7 +163,7 @@ func NewShared(o SharedOptions) (*Shared, error) {
 		o.Timeout = 100 * time.Millisecond
 	}
 	s := &Shared{o: o, roles: roles, worker: strings.Contains(roles, "w"), gatewayRole: strings.Contains(roles, "g"), keys: keyspace{prefix: o.Prefix}, scripts: map[string]Script{}, missing: map[counterKey]struct{}{},
-		loaded: map[counterKey]struct{}{}, offered: map[offerKey]struct{}{}, noState: map[tenant.ID]struct{}{}, cutSeen: map[tenant.ID]int64{}}
+		loaded: map[counterKey]struct{}{}, offered: map[offerKey]struct{}{}, noState: map[tenant.ID]struct{}{}, cutSeen: map[tenant.ID]int64{}, orgOwners: map[tenant.ID]struct{}{}}
 	for _, name := range ScriptNames() {
 		body, ok := ScriptSource(name)
 		if !ok {
@@ -407,10 +408,15 @@ func (s *Shared) serverNow() time.Time {
 	return s.clock()
 }
 
-// pushLoad puts a load request on the queue of the workers (the script loadreq). ErrLoadQueueFull when the
-// queue holds loadQueueMax requests.
-func (s *Shared) pushLoad(ctx context.Context, raw []byte) error {
-	rep, err := s.runWithin(ctx, s.background(), "loadreq", []string{s.keys.loadQueue()},
+// pushLoad puts a load request on the queue of the workers (the script loadreq): the queue of the owners that are
+// organizations when org is true, which only workers of v0.5 or later serve (ADR 0092 point 12). ErrLoadQueueFull
+// when the queue holds loadQueueMax requests.
+func (s *Shared) pushLoad(ctx context.Context, raw []byte, org bool) error {
+	queue := s.keys.loadQueue()
+	if org {
+		queue = s.keys.organizationLoadQueue()
+	}
+	rep, err := s.runWithin(ctx, s.background(), "loadreq", []string{queue},
 		[]string{string(raw), strconv.Itoa(loadQueueMax), strconv.FormatInt(loadQueueLife.Milliseconds(), 10)})
 	if err != nil {
 		return err

@@ -6,6 +6,7 @@ import (
 	"context"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -91,12 +92,15 @@ func upgradeStatus(t *testing.T, w *world) string {
 // and the default) to governance by organizations: the roll-out with a gateway of each binary on one database
 // and one counter store, then `upgrade complete`. What v0.4.1 enforced is enforced by both binaries, v0.4.1
 // keeps reading and writing the old tables and its writes are followed by the new ones within a worker pass,
-// and after completion the ceilings and grants are on organizations with their identifiers and their days
-// unchanged.
+// a worker of v0.4.1 never loads, folds or rebases the counters of an organization (ADR 0092 point 12), and after
+// completion the ceilings and grants are on organizations with their identifiers and their days unchanged.
 func TestGovernanceUpgrade(t *testing.T) {
 	t.Parallel()
 	vk := valkeytest.New(t)
-	w := newWorld(t, append(vk.Env(vk.Addr()), jobEnv...)...)
+	// A horizon of the reconciliation of about two minutes (1 s + 2 s + 2 min), so that a fold passes the requests of
+	// the test within it.
+	short := []string{"PANDOKOS_LIMITS_REQUEST_BODY_READ_TIMEOUT=1s", "PANDOKOS_LIMITS_MAX_REQUEST_DURATION=2s"}
+	w := newWorld(t, append(append(vk.Env(vk.Addr()), jobEnv...), short...)...)
 	a, b, c := w.tenants["a"], w.tenants["b"], w.tenants["c"]
 
 	// The world of v0.4.1: a model that needs a grant (held by tenant a), the default ceiling of every tenant,
@@ -209,6 +213,38 @@ func TestGovernanceUpgrade(t *testing.T) {
 	if n := w.usageCount(b.ID, "ok") + w.usageCount(c.ID, "ok"); n != 7 {
 		t.Errorf("the two binaries admitted %d requests of b and c in all, want 3 and 4", n)
 	}
+
+	// A worker of v0.4.1 beside a gateway of v0.5 that has no worker role: the v0.4.1 instance is the only worker.
+	// It reads the ledger of a tenant for whatever identifier it is given, so if it loaded or folded the
+	// organization's counters it would put nothing in place of what they count. Across its folds, past every
+	// request of the test, the platform's day ceiling on the organizations stays enforced by v0.5.
+	fresh.Stop(t)
+	gw := cur.Serve(t, w.env, "--role", "gateway")
+	gw.Ready(t)
+	refused("the v0.5 gateway", gw, "b")
+	refused("the v0.5 gateway", gw, "c")
+	past := time.Now().Add(time.Minute).Unix()
+	state := vk.Prefix() + ":1:{" + b.ID + "}:m"
+	store := vk.Admin(t)
+	testutil.Eventually(t, 5*time.Minute, "a fold of the v0.4.1 worker past the requests of the test", func() bool {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		r, err := store.Do(ctx, "HGET", state, "c")
+		if err != nil {
+			t.Fatal(err)
+		}
+		cut, err := strconv.ParseInt(r.Str, 10, 64)
+		return err == nil && cut >= past
+	})
+	time.Sleep(reconcile) // the pass that folded the tenant has gone through every owner of the index it reads
+	refused("the v0.5 gateway after the folds of the v0.4.1 worker", gw, "b")
+	refused("the v0.5 gateway after the folds of the v0.4.1 worker", gw, "c")
+	if n := w.usageCount(b.ID, "ok") + w.usageCount(c.ID, "ok"); n != 7 {
+		t.Errorf("after the folds of the v0.4.1 worker the binaries admitted %d requests of b and c in all, want 3 and 4", n)
+	}
+	gw.Stop(t)
+	fresh = cur.Serve(t, w.env)
+	fresh.Ready(t)
 
 	// Completion: v0.4.1 stops, the last mirror is made and the conversion is final.
 	old.Stop(t)

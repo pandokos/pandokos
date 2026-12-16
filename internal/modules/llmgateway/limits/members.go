@@ -19,14 +19,36 @@ func (s *Shared) MinSafe() (time.Time, bool) {
 // periodTenantsPage is how many tenants of the index one read returns.
 const periodTenantsPage = 1000
 
-// PeriodTenants returns the tenants of the index of tenants to fold, which every install adds to (sprint 8.2,
-// section 5.6): a worker folds every tenant that has period counters, whichever process loaded them. A tenant
-// leaves the index when a fold finds that the store holds no state of it (the state expires an hour after the
-// last use, as a tenant idle for an hour leaves Memory); a load brings it back. The index is read in pages.
+// PeriodTenants returns the owners of the indexes of owners to fold, which every install adds to (sprint 8.2,
+// section 5.6): the index of tenants, then the index of organizations (sprint 13.3), which a worker of v0.4 does not
+// read. A worker folds every owner that has period counters, whichever process loaded them. An owner leaves its index
+// when a fold finds that the store holds no state of it (the state expires an hour after the last use, as a tenant
+// idle for an hour leaves Memory); a load brings it back. The indexes are read in pages; what the index of
+// organizations held is remembered, for the fold to name it.
 func (s *Shared) PeriodTenants(ctx context.Context) ([]tenant.ID, error) {
+	out, err := s.periodIndex(ctx, s.keys.periodTenants())
+	if err != nil {
+		return nil, err
+	}
+	orgs, err := s.periodIndex(ctx, s.keys.periodOrganizations())
+	if err != nil {
+		return nil, err
+	}
+	known := make(map[tenant.ID]struct{}, len(orgs))
+	for _, o := range orgs {
+		known[o] = struct{}{}
+	}
+	s.mu.Lock()
+	s.orgOwners = known
+	s.mu.Unlock()
+	return append(out, orgs...), nil
+}
+
+// periodIndex reads one index of owners to fold.
+func (s *Shared) periodIndex(ctx context.Context, key string) ([]tenant.ID, error) {
 	var out []tenant.ID
 	for from := 0; ; from += periodTenantsPage {
-		r, err := s.doOp(ctx, "load", "ZRANGE", s.keys.periodTenants(), strconv.Itoa(from), strconv.Itoa(from+periodTenantsPage-1))
+		r, err := s.doOp(ctx, "load", "ZRANGE", key, strconv.Itoa(from), strconv.Itoa(from+periodTenantsPage-1))
 		if err != nil {
 			return nil, err
 		}
@@ -47,6 +69,21 @@ func (s *Shared) PeriodTenants(ctx context.Context) ([]tenant.ID, error) {
 			return out, nil
 		}
 	}
+}
+
+// noteOrganization remembers that the owner is an organization: its install put it in the index of organizations.
+func (s *Shared) noteOrganization(t tenant.ID) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.orgOwners[t] = struct{}{}
+}
+
+// isOrganization reports whether the owner is in the index of organizations, as this instance last saw it.
+func (s *Shared) isOrganization(t tenant.ID) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, ok := s.orgOwners[t]
+	return ok
 }
 
 // forgetTenant drops a tenant the store holds no state for.
