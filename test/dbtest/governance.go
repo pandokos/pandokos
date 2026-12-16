@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -157,6 +158,29 @@ func NewOrganizationWebhookReceiver(tb testing.TB, secrets ...string) *Organizat
 	r.URL = r.srv.URL + "/events"
 	tb.Cleanup(r.srv.Close)
 	return r
+}
+
+// NewOrganizationWebhookReceiverOn is NewOrganizationWebhookReceiver listening on addr (for a receiver that a
+// container reaches through the host: "0.0.0.0:0"); URL then names the port on the loopback address, and Port
+// gives the port for the address the sender uses.
+func NewOrganizationWebhookReceiverOn(tb testing.TB, addr string, secrets ...string) *OrganizationWebhookReceiver {
+	tb.Helper()
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		tb.Fatalf("listen for the webhook receiver: %v", err)
+	}
+	r := &OrganizationWebhookReceiver{secrets: secrets}
+	r.srv = httptest.NewUnstartedServer(http.HandlerFunc(r.serve))
+	r.srv.Listener = ln
+	r.srv.Start()
+	r.URL = "http://127.0.0.1:" + strconv.Itoa(r.Port()) + "/events"
+	tb.Cleanup(r.srv.Close)
+	return r
+}
+
+// Port is the port the receiver listens on.
+func (r *OrganizationWebhookReceiver) Port() int {
+	return r.srv.Listener.Addr().(*net.TCPAddr).Port
 }
 
 // Accept adds a secret to the ones that verify.

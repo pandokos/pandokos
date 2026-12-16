@@ -538,6 +538,26 @@ func TestLostKeyRecovery(t *testing.T) {
 	}
 	keptBefore := destState(dKept)
 
+	// Sprint 13.3: the webhook of an organization is sealed under the organization's key. One whose key the lost
+	// version wraps, with a previous secret in force, and one of the organization whose key is kept.
+	webhookState := func(org string) (enabled, previous bool) {
+		if err := w.d.Super(t).QueryRow(ctx(t), `SELECT enabled, previous_secret IS NOT NULL FROM pandokos.organization_event_webhook WHERE organization_id = $1::uuid`, org).
+			Scan(&enabled, &previous); err != nil {
+			t.Fatal(err)
+		}
+		return enabled, previous
+	}
+	for _, org := range []string{orgLost.String(), orgKept.String()} {
+		if _, err := w.d.Super(t).Exec(ctx(t), `INSERT INTO pandokos.organization_event_webhook (organization_id, url, secret, secret_key_version)
+			VALUES ($1::uuid, 'https://hooks.example.test/organization', decode(repeat('ef', 40), 'hex'), 1)`, org); err != nil {
+			t.Fatalf("seed an organization webhook: %v", err)
+		}
+		if _, err := w.d.Super(t).Exec(ctx(t), `UPDATE pandokos.organization_event_webhook SET previous_secret = secret, previous_secret_key_version = 1,
+			previous_secret_expires_at = now() + interval '1 hour' WHERE organization_id = $1::uuid`, org); err != nil {
+			t.Fatalf("seed the previous secret of an organization webhook: %v", err)
+		}
+	}
+
 	// The script, with its one variable replaced by a quoted literal.
 	script, err := os.ReadFile(filepath.Join(testutil.RepoRoot(t), "deploy", "postgres", "recover-lost-kek.sql"))
 	if err != nil {
@@ -571,6 +591,14 @@ func TestLostKeyRecovery(t *testing.T) {
 	}
 	if n := count(t, w, `SELECT count(*) FROM pandokos.event_destination WHERE id = $1::uuid`, dLost); n != 1 {
 		t.Error("the destination was deleted: its URL, types and cursor are configuration the owner keeps")
+	}
+	// The webhook sealed under the organization key that the lost version wrapped is disabled with its previous
+	// secret dropped and its row kept; the other one is untouched.
+	if enabled, previous := webhookState(orgLost.String()); enabled || previous {
+		t.Errorf("the webhook of the organization whose key was lost: enabled %v, previous secret %v, want disabled and none", enabled, previous)
+	}
+	if enabled, previous := webhookState(orgKept.String()); !enabled || !previous {
+		t.Errorf("the webhook of the organization whose key is kept: enabled %v, previous secret %v, want it untouched", enabled, previous)
 	}
 	// The script run twice changes nothing more.
 	afterOnce := destState(dLost)

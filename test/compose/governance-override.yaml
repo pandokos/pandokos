@@ -1,0 +1,12 @@
+# The override of the governance scenario (T-1581): the image under test, a way to reach the fake provider and the
+# receiver of the organization's webhook that run on the host, the receiver's name among the hosts the webhook
+# may address although they resolve to a private range, and a short interval for the event relay.
+services:
+  migrate:
+    image: ${PANDOKOS_TEST_IMAGE:?}
+  pandokos:
+    image: ${PANDOKOS_TEST_IMAGE:?}
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    environment:
+      PANDOKOS_EVENTS_WEBHOOK_PRIVATE_HOSTS: host.docker.internal
+      PANDOKOS_EVENTS_RELAY_INTERVAL: 500ms
