@@ -3,6 +3,7 @@ package governance_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -66,8 +67,42 @@ func TestOrganizationUsageReport(t *testing.T) {
 func TestPlatformUsageReport(t *testing.T) {
 	w := newWorld(t)
 	w.converted(t)
+	w.api.DB.WithSuper(t, func(ctx context.Context, c *pgx.Conn) {
+		for _, tn := range []string{w.a, w.b} {
+			for _, q := range []string{
+				`INSERT INTO pandokos.usage_rollup (tenant_id, hour, principal_kind, principal_id, key_id, provider, model, model_id, currency, price_source,
+					outcome, credential, requests, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens,
+					estimated_input_tokens, estimated_output_tokens, cost, cost_known, cost_unknown)
+				VALUES ($1::uuid, '2026-01-10T00:00:00Z', '', '', '', 'p', 'm', '', 'EUR', '', '', true, 2, 3, 4, 0, 0, 0, 0, 0, 1.5, 2, 0)`,
+				`INSERT INTO pandokos.usage_rollup_state (tenant_id, watermark) VALUES ($1::uuid, '2026-01-15T00:00:00Z')`,
+			} {
+				if _, err := c.Exec(ctx, q, tn); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+	})
 	r := w.platform.Do(t, http.MethodGet, "/v1/platform-usage-report"+reportQuery, nil, nil)
 	status(t, "report", r, http.StatusOK)
+	// The two tenants of the organization are one row of totals, the sum of both.
+	var rep struct {
+		Rows []map[string]any `json:"rows"`
+	}
+	if err := json.Unmarshal(r.Body, &rep); err != nil {
+		t.Fatalf("the report: %v: %s", err, r.Body)
+	}
+	var mine int
+	for _, row := range rep.Rows {
+		if text(row, "organization_id") == w.org.ID {
+			mine++
+			if fmt.Sprint(row["cost"]) != "3" || fmt.Sprint(row["requests"]) != "4" {
+				t.Errorf("the row of the organization is not the sum of its tenants: %v", row)
+			}
+		}
+	}
+	if mine != 1 {
+		t.Errorf("the report has %d rows of the organization, want one: %s", mine, r.Body)
+	}
 	for _, forbidden := range []string{w.a, w.b, `"tenant"`} {
 		if strings.Contains(string(r.Body), forbidden) {
 			t.Errorf("the platform's report names %s: %s", forbidden, r.Body)
