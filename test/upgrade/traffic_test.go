@@ -424,7 +424,7 @@ func stableHeaders(h http.Header) string {
 	var out []string
 	for k, v := range h {
 		switch http.CanonicalHeaderKey(k) {
-		case "Date", "Content-Length", "X-Request-Id", "X-Pandokos-Request-Id", "Retry-After", "X-Pandokos-Limit-Reset", "X-Pandokos-Limit-Level":
+		case "Date", "Content-Length", "X-Request-Id", "X-Pandokos-Request-Id", "Retry-After", "X-Pandokos-Limit-Reset":
 			continue
 		}
 		out = append(out, k+": "+strings.Join(v, ","))
