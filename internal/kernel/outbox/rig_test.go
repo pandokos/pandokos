@@ -434,7 +434,7 @@ func eventIDs(t *testing.T, d *dbtest.Database, id tenant.ID) []string {
 var (
 	writesLog   = regexp.MustCompile(`(?i)\b(insert\s+into|update|delete\s+from|truncate(\s+table)?)\s+(only\s+)?(pandokos\.)?(outbox_event|outbox_stream|platform_outbox_event|platform_outbox_stream)\b`)
 	sessionStmt = regexp.MustCompile(`(?i)^(begin|commit|rollback|reset|set |select pg_catalog\.set_config|select set_config|discard|deallocate|select 1\b|;?$)`)
-	relayStmts  = []string{"outbox_relay_claim", "outbox_relay_state", "tenant_outbox_retention", "pandokos.event_destination", "pandokos.outbox_dead_letter", "pandokos.outbox_event", "pandokos.outbox_stream", "pandokos.tenant"}
+	relayStmts  = []string{"outbox_relay_claim", "outbox_relay_state", "tenant_outbox_retention", "organization_outbox_retention", "pandokos.event_destination", "pandokos.outbox_dead_letter", "pandokos.outbox_event", "pandokos.outbox_stream", "pandokos.tenant"}
 )
 
 func checkStatements(t *testing.T, stmts []string) {

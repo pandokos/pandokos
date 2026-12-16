@@ -266,7 +266,7 @@ type instruments struct {
 	loadServed                                      metric.Int64Counter
 	cellRefusals                                    metric.Int64Counter
 	upgradePending, installationDEK, identityLegacy metric.Int64Gauge
-	legacyTokens                                    metric.Int64Counter
+	legacyTokens, organizationEvents                metric.Int64Counter
 
 	mu   sync.RWMutex
 	sets map[setKey]metric.MeasurementOption // the options of the attribute sets seen, kept boxed once
@@ -304,6 +304,7 @@ func newInstruments(k *maker) *instruments {
 	in.installationDEK = k.int64Gauge(nameInstallationDEK)
 	in.identityLegacy = k.int64Gauge(nameIdentityLegacy)
 	in.legacyTokens = k.int64Counter(nameAuthnLegacy)
+	in.organizationEvents = k.int64Counter(nameOrgEvents)
 	return in
 }
 

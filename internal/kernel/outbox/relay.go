@@ -139,6 +139,9 @@ func (r *Relay) lease() time.Duration {
 	return min(max(minLease, 6*r.Deliverer.Timeout), maxLease)
 }
 
+// Lease is how long a worker holds a destination: the lease of one round.
+func (r *Relay) Lease() time.Duration { return r.lease() }
+
 // Run passes until ctx ends: every Interval, and again at once while a pass found a full batch.
 // The gauges are refreshed once a minute, after a pass.
 func (r *Relay) Run(ctx context.Context) {

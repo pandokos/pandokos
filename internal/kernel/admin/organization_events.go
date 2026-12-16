@@ -3,7 +3,6 @@ package admin
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"net/url"
 	"slices"
 	"strings"
@@ -14,7 +13,6 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/outbox"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/store/queries"
-	"github.com/pandokos/pandokos/internal/kernel/tenant"
 )
 
 // The event webhook of an organization and the export of its events (sprint 13.3, section 5.9). The signing secret is
@@ -289,27 +287,10 @@ func (s *server) ExportOrganizationEvents(ctx context.Context, in adminapi.Expor
 
 // organizationEventOf is a row of the log as the renderer takes it.
 func organizationEventOf(r queries.ListOrganizationEventsRow) outbox.Event {
-	e := outbox.Event{ID: r.ID, Type: r.Type, Subject: r.Subject, Time: r.OccurredAt, Data: json.RawMessage(r.Data)}
-	if r.Seq != nil {
-		e.Seq = *r.Seq
-	}
-	return e
+	return outbox.OrganizationEvent(r)
 }
 
-// organizationEnvelope is the envelope of an event of an organization: the source, the organization and, for an event
-// of a tenant, the tenant with the external reference that the event carries.
+// organizationEnvelope is the envelope of an event of an organization, the one the delivery renders too.
 func (s *server) organizationEnvelope(org organization.ID, r queries.ListOrganizationEventsRow) outbox.Envelope {
-	env := outbox.Envelope{Source: s.events.source, OrganizationID: org}
-	if r.TenantID != nil {
-		if tid, err := tenant.ParseID(*r.TenantID); err == nil {
-			env.TenantID = tid
-			var d struct {
-				ExternalReference string `json:"external_reference"`
-			}
-			if json.Unmarshal([]byte(r.Data), &d) == nil {
-				env.TenantRef = d.ExternalReference
-			}
-		}
-	}
-	return env
+	return outbox.OrganizationEnvelope(s.events.source, org, r)
 }

@@ -84,6 +84,10 @@ func organizationEventStatements(c context.Context, t *testing.T, d *dbtest.Data
 		if err != nil || !bytes.Equal(w.Secret, secret) || w.SecretKeyVersion != 1 || w.CursorSeq != 1 || w.PreviousSecret != nil {
 			t.Errorf("GetOrganizationEventWebhookForDelivery: %+v %v", w, err)
 		}
+		mark("GetOrganizationEventWebhookSecrets")
+		if sealed, err := q.GetOrganizationEventWebhookSecrets(c); err != nil || !bytes.Equal(sealed.Secret, secret) || sealed.SecretKeyVersion != 1 || !sealed.SecretCreatedAt.Equal(w.SecretCreatedAt) {
+			t.Errorf("GetOrganizationEventWebhookSecrets: %+v %v", sealed, err)
+		}
 		mark("ResealOrganizationEventWebhook")
 		if n, err := q.ResealOrganizationEventWebhook(c, queries.ResealOrganizationEventWebhookParams{Secret: secret, SecretKeyVersion: 1, SecretCreatedAt: w.SecretCreatedAt}); err != nil || n != 1 {
 			t.Errorf("ResealOrganizationEventWebhook: %d %v, want 1", n, err)

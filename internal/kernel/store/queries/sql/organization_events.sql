@@ -31,6 +31,13 @@ SELECT w.url, w.enabled, w.secret, w.secret_key_version, w.previous_secret, w.pr
   FROM pandokos.organization_event_webhook w
  WHERE w.lease_token = sqlc.arg(token)::uuid;
 
+-- (W) the sealed secrets of the webhook of the organization of the session, for the reseal after a rotation of its key;
+-- no lease: a disabled webhook is resealed too
+-- name: GetOrganizationEventWebhookSecrets :one
+SELECT w.secret, w.secret_key_version, w.previous_secret, w.previous_secret_key_version, w.previous_secret_expires_at,
+       w.secret_created_at
+  FROM pandokos.organization_event_webhook w;
+
 -- (A) creates the webhook with the secret the caller sealed, or changes its address and its state; enabling it again
 -- clears the failure state. created tells which: the secret is shown once, on creation only.
 -- name: PutOrganizationEventWebhook :one

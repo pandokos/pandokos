@@ -1,5 +1,3 @@
-//go:build governance
-
 // The tests of the delivery of an organization's events (T-1571, T-1574, sprint 13.3). They use the OrganizationRelay of part C8
 // and the sealing of part C7, and do not compile before them; part C8 removes the build tag.
 package outbox
@@ -18,6 +16,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
 	"github.com/pandokos/pandokos/test/dbtest"
+	"github.com/pandokos/pandokos/test/vaulttest"
 )
 
 type orgRig struct {
@@ -54,8 +53,17 @@ func newOrgRig(t *testing.T, recv *dbtest.OrganizationWebhookReceiver, secretTex
 	if err != nil {
 		t.Fatal(err)
 	}
-	o.relay = &OrganizationRelay{DB: r.relay.DB, Keys: r.relay.Keyring, Deliver: r.deliv, Source: "urn:pandokos", MaxAttempts: 3, MaxBackoff: time.Second, Lease: time.Minute, Batch: 10, Log: r.relay.Logger, Now: time.Now}
+	o.relay = o.newRelay()
 	return o
+}
+
+// newRelay makes a relay of its own on the same database: another worker.
+// The receiver listens on 127.0.0.1, which the rig's deliverer (private host "localhost") would refuse: the relay's own
+// deliverer lists the address.
+func (o *orgRig) newRelay() *OrganizationRelay {
+	deliv := *o.deliv
+	deliv.PrivateHosts = []string{"localhost", "127.0.0.1"}
+	return &OrganizationRelay{DB: o.rig.relay.DB, Keys: o.rig.relay.Keyring, Deliver: &deliv, Source: "urn:pandokos", MaxAttempts: 3, MaxBackoff: time.Second, Lease: time.Minute, Batch: 10, Log: o.rig.relay.Logger, Now: time.Now}
 }
 
 func (o *orgRig) append(t *testing.T, n int) {
@@ -99,7 +107,7 @@ func TestOrganizationDelivery(t *testing.T) {
 			var env struct {
 				Type           string `json:"type"`
 				OrganizationID string `json:"organizationid"`
-				Seq            int64  `json:"sequence"`
+				Seq            int64  `json:"sequence,string"`
 			}
 			if err := json.Unmarshal(d.Body, &env); err != nil || env.OrganizationID != o.org.String() || env.Type != "io.pandokos.organization.limit_exhausted.v1" {
 				t.Errorf("envelope %s: %v", d.Body, err)
@@ -144,11 +152,11 @@ func TestOrganizationDelivery(t *testing.T) {
 		o := newOrgRig(t, one, secretText)
 		o.append(t, 5)
 		var wg sync.WaitGroup
-		for i := 0; i < 2; i++ {
+		for _, relay := range []*OrganizationRelay{o.relay, o.newRelay()} {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				_, _ = o.relay.Pass(context.Background())
+				_, _ = relay.Pass(context.Background())
 			}()
 		}
 		wg.Wait()
@@ -174,7 +182,12 @@ func TestOrganizationWebhookFollowsTheKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rewrapper := &vault.Rewrapper{DB: o.relay.DB, Keyring: o.relay.Keys}
+	o.d.CompleteUpgrade(t)                                                                                          // the pass of the organizations' keys runs after the upgrade is complete
+	keyring, err := vault.NewKeyring(vault.KeyringOptions{DB: o.relay.DB, Provider: vaulttest.ProviderFor(t, o.d)}) // the rig's keyring has no database to ask whether it is
+	if err != nil {
+		t.Fatal(err)
+	}
+	rewrapper := &vault.Rewrapper{DB: o.relay.DB, Keyring: keyring}
 	if err := rewrapper.Pass(context.Background()); err != nil {
 		t.Fatal(err)
 	}

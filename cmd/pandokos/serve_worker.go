@@ -29,6 +29,7 @@ type workerParts struct {
 	retention     *reports.Retention
 	eventRelay    *outbox.Relay
 	eventJanitor  *outbox.Janitor
+	orgRelay      *outbox.OrganizationRelay
 	refresher     *catalog.Refresher // nil while pricing.refresh.enabled is false
 	loadServer    *limits.LoadServer // nil with limits.store.kind memory
 	relayKeys     *vault.Keyring     // the relay's keyring when it is not p.keys (the key service is Transit)
@@ -81,6 +82,12 @@ func (p *process) setupWorker() error {
 		Interval: time.Duration(cfg.Events.Relay.Interval), Workers: cfg.Events.Relay.Workers, BatchSize: cfg.Events.Relay.BatchSize,
 		MaxAttempts: cfg.Events.Delivery.MaxAttempts, BackoffMax: time.Duration(cfg.Events.Delivery.BackoffMax),
 		Logger: logger,
+	}
+	w.orgRelay = &outbox.OrganizationRelay{
+		DB: db, Keys: relayKeys, Deliver: w.eventRelay.Deliverer, Source: cfg.Events.Source,
+		MaxAttempts: cfg.Events.Delivery.MaxAttempts, MaxBackoff: time.Duration(cfg.Events.Delivery.BackoffMax),
+		Lease: w.eventRelay.Lease(), Batch: cfg.Events.Relay.BatchSize, Workers: cfg.Events.Relay.Workers,
+		Interval: time.Duration(cfg.Events.Relay.Interval), Log: logger,
 	}
 	w.eventJanitor = &outbox.Janitor{DB: db, Retention: time.Duration(cfg.Events.Retention), UsageMonths: cfg.Retention.UsageMonths, Logger: logger}
 	if cfg.Pricing.Refresh.Enabled {
@@ -136,6 +143,7 @@ func (p *process) startWorker() {
 	logger.Info("event relay ready", "interval", time.Duration(cfg.Events.Relay.Interval).String(), "workers", cfg.Events.Relay.Workers,
 		"batch_size", cfg.Events.Relay.BatchSize, "max_attempts", cfg.Events.Delivery.MaxAttempts, "retention", time.Duration(cfg.Events.Retention).String())
 	p.run(jobWorker, "Event relay", w.eventRelay.Run)
+	p.run(jobWorker, "Organization event relay", w.orgRelay.Run)
 	p.run(jobWorker, "Event retention", w.eventJanitor.Run)
 	logger.Info("tenant deletion ready", "grace_period", time.Duration(cfg.TenantDeletion.GracePeriod).String(), "interval", time.Duration(cfg.TenantDeletion.Interval).String())
 	p.run(jobWorker, "Tenant deletion", w.deleter.Run)

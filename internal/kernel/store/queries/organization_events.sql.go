@@ -124,6 +124,37 @@ func (q *Queries) GetOrganizationEventWebhookForDelivery(ctx context.Context, to
 	return i, err
 }
 
+const getOrganizationEventWebhookSecrets = `-- name: GetOrganizationEventWebhookSecrets :one
+SELECT w.secret, w.secret_key_version, w.previous_secret, w.previous_secret_key_version, w.previous_secret_expires_at,
+       w.secret_created_at
+  FROM pandokos.organization_event_webhook w
+`
+
+type GetOrganizationEventWebhookSecretsRow struct {
+	Secret                   []byte
+	SecretKeyVersion         int32
+	PreviousSecret           []byte
+	PreviousSecretKeyVersion *int32
+	PreviousSecretExpiresAt  *time.Time
+	SecretCreatedAt          time.Time
+}
+
+// (W) the sealed secrets of the webhook of the organization of the session, for the reseal after a rotation of its key;
+// no lease: a disabled webhook is resealed too
+func (q *Queries) GetOrganizationEventWebhookSecrets(ctx context.Context) (GetOrganizationEventWebhookSecretsRow, error) {
+	row := q.db.QueryRow(ctx, getOrganizationEventWebhookSecrets)
+	var i GetOrganizationEventWebhookSecretsRow
+	err := row.Scan(
+		&i.Secret,
+		&i.SecretKeyVersion,
+		&i.PreviousSecret,
+		&i.PreviousSecretKeyVersion,
+		&i.PreviousSecretExpiresAt,
+		&i.SecretCreatedAt,
+	)
+	return i, err
+}
+
 const getOrganizationSessionKEK = `-- name: GetOrganizationSessionKEK :one
 SELECT r.organization_id::uuid AS organization_id, r.version::integer AS version, r.state::text AS state,
        r.kek_version::text AS kek_version, r.wrapped_key::bytea AS wrapped_key
