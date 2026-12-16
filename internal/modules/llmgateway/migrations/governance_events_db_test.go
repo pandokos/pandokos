@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -240,11 +242,19 @@ func previousStatement(t *testing.T, file, name string) (string, []string) {
 	}
 	commit := strings.TrimSpace(string(pin))
 	if err := exec.Command("git", "-C", dir, "cat-file", "-e", commit+"^{commit}").Run(); err != nil {
-		t.Skipf("the previous release %s is not in this clone", commit)
+		// A shallow checkout (CI) does not hold the commit: fetch it, as make previous-binary does.
+		if out, err := exec.Command("git", "-C", dir, "fetch", "--quiet", "--depth=1", "origin", commit).CombinedOutput(); err != nil {
+			t.Logf("git fetch of the previous release %s: %v\n%s", commit, err, out)
+		}
 	}
 	out, err := exec.Command("git", "-C", dir, "show", commit+":internal/store/queries/sql/"+file).Output()
 	if err != nil {
-		t.Fatalf("the queries of the previous release: %v", err)
+		// The checkout make previous-binary made, when the commit cannot be fetched.
+		local, lerr := os.ReadFile(filepath.Join(dir, "local", "previous", "src", "internal", "store", "queries", "sql", file))
+		if lerr != nil {
+			t.Fatalf("the queries of the previous release %s: not in this checkout (%v) and make previous-binary has not run (%v)", commit, err, lerr)
+		}
+		out = local
 	}
 	text := string(out)
 	i := strings.Index(text, "-- name: "+name+" ")
@@ -285,7 +295,7 @@ func TestPreviousBinaryStatements(t *testing.T) {
 	d := w.d
 	d.SeedProvider(t, "t1548")
 	model := d.SeedSelectedModel(t, "t1548", "m")
-	run := func(file, name string, db *store.DB, scope string, args map[string]any) pgxRows {
+	run := func(t *testing.T, file, name string, db *store.DB, scope string, args map[string]any) pgxRows {
 		t.Helper()
 		sql, names := previousStatement(t, file, name)
 		vals := make([]any, len(names))
@@ -326,37 +336,37 @@ func TestPreviousBinaryStatements(t *testing.T) {
 	}
 
 	t.Run("a tenant is created and suspended", func(t *testing.T) {
-		row := run("tenants.sql", "CreateTenant", w.admin, "platform", map[string]any{"name": "prev-created", "display_name": "", "time_zone": "UTC", "external_reference": ""})
+		row := run(t, "tenants.sql", "CreateTenant", w.admin, "platform", map[string]any{"name": "prev-created", "display_name": "", "time_zone": "UTC", "external_reference": ""})
 		id := uuidText(row[0][0])
 		for _, state := range []string{"active", "suspended", "active"} {
-			run("tenants.sql", "SetTenantState", w.admin, "platform", map[string]any{"id": id, "state": state})
+			run(t, "tenants.sql", "SetTenantState", w.admin, "platform", map[string]any{"id": id, "state": state})
 		}
 		if n := d.Count(t, `SELECT count(*)::int FROM pandokos.organization_tenant WHERE tenant_id = $1::uuid`, id); n != 0 {
 			t.Errorf("a tenant created by the previous binary has an organization before its adoption")
 		}
 	})
 	t.Run("a tenant of an organization is suspended and its organization is told", func(t *testing.T) {
-		run("tenants.sql", "SetTenantState", w.admin, "platform", map[string]any{"id": w.a.String(), "state": "suspended"})
+		run(t, "tenants.sql", "SetTenantState", w.admin, "platform", map[string]any{"id": w.a.String(), "state": "suspended"})
 		got := w.organizationEvents(w.org.String(), "io.pandokos.organization.tenant_suspended")
 		if len(got) != 1 || got[0].Subject != w.a.String() {
 			t.Errorf("events after the suspension: %+v", got)
 		}
-		run("tenants.sql", "SetTenantState", w.admin, "platform", map[string]any{"id": w.a.String(), "state": "active"})
+		run(t, "tenants.sql", "SetTenantState", w.admin, "platform", map[string]any{"id": w.a.String(), "state": "active"})
 	})
 	t.Run("the platform's limits and the tenants' grants are followed by the mirror", func(t *testing.T) {
-		row := run("limits.sql", "CreatePlatformLimitRule", w.admin, "platform", map[string]any{"tenant_id": w.a.String(), "provider_id": nil, "model_id": nil,
+		row := run(t, "limits.sql", "CreatePlatformLimitRule", w.admin, "platform", map[string]any{"tenant_id": w.a.String(), "provider_id": nil, "model_id": nil,
 			"metric": "requests_per_day", "limit_value": int64(500), "currency": "", "enforce": true, "thresholds": []int16{}})
 		rule := uuidText(row[0][0])
-		run("limits.sql", "UpdatePlatformLimitRule", w.admin, "platform", map[string]any{"id": rule, "limit_value": int64(400), "enforce": true, "thresholds": []int16{}})
-		run("catalog.sql", "GrantModel", w.admin, "platform", map[string]any{"model_id": model, "tenant_id": w.a.String()})
+		run(t, "limits.sql", "UpdatePlatformLimitRule", w.admin, "platform", map[string]any{"id": rule, "limit_value": int64(400), "enforce": true, "thresholds": []int16{}})
+		run(t, "catalog.sql", "GrantModel", w.admin, "platform", map[string]any{"model_id": model, "tenant_id": w.a.String()})
 		if r := w.convert(w.worker); r.Limits == 0 || r.Grants != 1 {
 			t.Errorf("the mirror after the previous binary's writes: %+v", r)
 		}
 		if n := d.Count(t, `SELECT count(*)::int FROM pandokos.platform_organization_limit WHERE id = $1::uuid AND limit_value = 400 AND organization_id = $2::uuid`, rule, w.org.String()); n != 1 {
 			t.Errorf("the ceiling of the platform is not the organization's")
 		}
-		run("catalog.sql", "RevokeModelGrant", w.admin, "platform", map[string]any{"model_id": model, "tenant_id": w.a.String()})
-		run("limits.sql", "DeletePlatformLimitRule", w.admin, "platform", map[string]any{"id": rule})
+		run(t, "catalog.sql", "RevokeModelGrant", w.admin, "platform", map[string]any{"model_id": model, "tenant_id": w.a.String()})
+		run(t, "limits.sql", "DeletePlatformLimitRule", w.admin, "platform", map[string]any{"id": rule})
 		w.convert(w.worker)
 		if n := d.Count(t, `SELECT count(*)::int FROM pandokos.platform_organization_limit WHERE id = $1::uuid`, rule); n != 0 {
 			t.Errorf("the ceiling stays after the previous binary deleted its rule")
@@ -364,7 +374,7 @@ func TestPreviousBinaryStatements(t *testing.T) {
 	})
 	t.Run("a limit event of level platform is recorded", func(t *testing.T) {
 		start := time.Now().UTC().Truncate(24 * time.Hour)
-		run("limits.sql", "InsertLimitEvent", w.gateway, "tenant", map[string]any{"kind": "exhausted", "rule_id": "0192f0f0-0000-7000-8000-0000000000dd", "rule_level": "platform",
+		run(t, "limits.sql", "InsertLimitEvent", w.gateway, "tenant", map[string]any{"kind": "exhausted", "rule_id": "0192f0f0-0000-7000-8000-0000000000dd", "rule_level": "platform",
 			"subject_kind": "tenant", "subject_id": "", "provider": "", "model": "", "metric": "requests_per_day", "currency": "", "period_start": start,
 			"period_end": start.Add(24 * time.Hour), "percent": int16(0), "limit_value": int64(10), "observed": "10"})
 		if got := w.tenantEventTypes(w.a); len(got) != 1 || got[0] != "io.pandokos.limit.exhausted.v1" {
