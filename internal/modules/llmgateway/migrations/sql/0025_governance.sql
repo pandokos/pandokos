@@ -398,7 +398,7 @@ END
 $$;
 REVOKE ALL ON FUNCTION pandokos.tenant_usage_for_limits(uuid, timestamptz, timestamptz, timestamptz) FROM PUBLIC;
 
--- In the session of an organization, by the worker: what the ledgers of its tenants hold for the requests
+-- In the session of an organization, by the worker and the admin role: what the ledgers of its tenants hold for the requests
 -- that started in [p_from, p_to), by minute, provider, model and currency. The counters of the organization
 -- are loaded and rebased from it (ADR 0092).
 CREATE FUNCTION pandokos.organization_usage_for_limits(p_from timestamptz, p_live_from timestamptz, p_to timestamptz)
@@ -423,7 +423,8 @@ BEGIN
 END
 $$;
 REVOKE ALL ON FUNCTION pandokos.organization_usage_for_limits(timestamptz, timestamptz, timestamptz) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION pandokos.organization_usage_for_limits(timestamptz, timestamptz, timestamptz) TO pandokos_worker;
+-- The admin role reads it too: the capability check evaluates the ceilings of the platform against the same sum.
+GRANT EXECUTE ON FUNCTION pandokos.organization_usage_for_limits(timestamptz, timestamptz, timestamptz) TO pandokos_worker, pandokos_admin;
 
 -- One tenant's totals from its hourly rollup, by period (hour, day or month in UTC, or total), provider,
 -- model and currency, with the time up to which the rollup is complete. Called by the owner only.

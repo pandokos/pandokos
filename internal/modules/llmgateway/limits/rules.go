@@ -177,9 +177,10 @@ type Ceilings struct {
 // NewScopedRuleSet builds the RuleSet of a tenant from rules that carry a scope, a currency, an
 // enforcement and thresholds (sprint 5.2): the upper default rows, the upper rows of this
 // tenant (the subject of an upper rule is ignored; a row of the tenant replaces the default of
-// its scope and metric) and the tenant's own rules. The upper rules are of level platform. Invalid rules are ignored.
+// its scope and metric) and the tenant's own rules. The upper rules are of level organization, as in a hierarchy (a
+// tenant's counters never carry level platform: that belongs to the organization's own set). Invalid rules are ignored.
 func NewScopedRuleSet(t tenant.ID, platformDefault, platformTenant, rules []Rule) RuleSet {
-	return newRuleSet(t, LevelPlatform, platformDefault, platformTenant, rules)
+	return newRuleSet(t, LevelOrganization, platformDefault, platformTenant, rules)
 }
 
 // NewHierarchyRuleSet builds the RuleSet of a tenant under its organization: orgDefault and orgTenant are the

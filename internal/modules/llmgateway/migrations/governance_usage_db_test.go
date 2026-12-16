@@ -281,8 +281,8 @@ func TestUsageTotals(t *testing.T) {
 }
 
 // T-1540 is organization_usage_for_limits: it equals the sum of the tenants' ledger query across the rollup watermark,
-// by minute, provider, model and currency, without principal and key; and only the worker, in an organization session,
-// may call it.
+// by minute, provider, model and currency, without principal and key; and only the worker and the admin role (the capability
+// check), in an organization session, may call it.
 func TestOrganizationUsageForLimits(t *testing.T) {
 	t.Parallel()
 	w, day := usageWorld(t)
@@ -380,9 +380,17 @@ func TestOrganizationUsageForLimits(t *testing.T) {
 		case "tenant":
 			err = w.inTenant(db, w.a, run)
 		}
+		if code == "" {
+			if err != nil {
+				t.Errorf("%s: %v, want it to succeed", what, err)
+			}
+			return
+		}
 		wantState(t, what, err, code, "")
 	}
-	call("the admin role", w.admin, "organization", "42501")
+	call("the admin role in an organization session", w.admin, "organization", "")
+	call("the admin role in a tenant session", w.admin, "tenant", "42501")
+	call("the admin role in platform scope", w.admin, "platform", "42501")
 	call("the gateway role", w.gateway, "tenant", "42501")
 	call("the worker in platform scope", w.worker, "platform", "42501")
 	call("the worker in a tenant session", w.worker, "tenant", "42501")

@@ -40,7 +40,7 @@ func TestTenantSessionUnderAnOrganizationSupportAction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := gwadmin.New(gwadmin.Options{Base: base, Sealer: api.Sealer, Snapshot: genaiprices.Snapshot(), Zones: zones, Ledger: limits.NewLedger(api.Admin)})
+	h, err := gwadmin.New(gwadmin.Options{Base: base, Sealer: api.Sealer, Snapshot: genaiprices.Snapshot(), Zones: zones, Ledger: limits.NewLedger(api.Admin), OrganizationLedger: limits.NewOrganizationLedger(api.Admin)})
 	if err != nil {
 		t.Fatal(err)
 	}

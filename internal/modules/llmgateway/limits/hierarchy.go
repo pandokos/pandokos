@@ -71,7 +71,7 @@ func OrganizationKnown(db *store.DB) func(ctx context.Context, id tenant.ID) (bo
 type organizationLedger struct{ db *store.DB }
 
 // NewOrganizationLedger returns the reader of the ledgers of the tenants of an organization, summed, on a pool that has
-// the organization scope (the worker pool).
+// the organization scope (the worker pool, or the admin pool for the capability check).
 func NewOrganizationLedger(db *store.DB) Ledger { return &organizationLedger{db: db} }
 
 // Usage runs AggregateOrganizationUsageForLimits in the session of the organization the owner identifies.

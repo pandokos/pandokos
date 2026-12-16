@@ -103,8 +103,8 @@ func (s *server) GetCapability(ctx context.Context, in adminapi.GetCapabilityInp
 }
 
 // budgetCheck is checks.budget (sprint 5.2, section 5.13): the enforced period limits of the tenant
-// that match the provider and the model, read from the ledger on the worker pool (inside the tenant session, under RLS), never from the
-// counters of the gateway. As the rest of the check it describes a key of the tenant without pin
+// that match the provider and the model, and the ceilings of its organization, read from the ledger on the admin pool (inside the
+// tenant session, under RLS, or the organization's), never from the counters of the gateway. As the rest of the check it describes a key of the tenant without pin
 // and model list, so the rules of service accounts and keys, soft rules and rate limits take no
 // part; requests in flight are not counted.
 func (s *server) budgetCheck(ctx context.Context, tid tenant.ID, snap *catalog.Snapshot, ta catalog.TenantAccess, m catalog.Model, resolved bool,
@@ -126,10 +126,30 @@ func (s *server) budgetCheck(ctx context.Context, tid tenant.ID, snap *catalog.S
 			q.ModelID = m.ID
 		}
 	}
-	var matching []limits.Limit
+	// What is counted: the tenant's own limits on the tenant's ledger and, when the platform set ceilings on its
+	// organization, those ceilings on the sum of the organization's tenants (sprint 13.3, section 5.3). A cost ceiling
+	// is that of its own currency: a tenant in another currency is not counted by it.
+	type counted struct {
+		limits.Limit
+		owner  tenant.ID
+		ledger limits.Ledger
+	}
+	var matching []counted
 	for _, l := range rules.For(q) {
 		if _, period := l.Metric.Period(); period && l.Max > 0 && l.Subject == limits.SubjectTenant {
-			matching = append(matching, l)
+			matching = append(matching, counted{l, tid, s.limits.Ledger})
+		}
+	}
+	if ps := rules.Parent(); ps != nil {
+		active := rules.Currency.At(now)
+		for _, l := range ps.For(q) {
+			if _, period := l.Metric.Period(); !period || l.Max <= 0 || l.Subject != limits.SubjectTenant {
+				continue
+			}
+			if l.Metric.Cost() && active != "" && l.Currency != active {
+				continue
+			}
+			matching = append(matching, counted{l, ps.Tenant, s.limits.OrganizationLedger})
 		}
 	}
 	if len(matching) == 0 {
@@ -148,17 +168,21 @@ func (s *server) budgetCheck(ctx context.Context, tid tenant.ID, snap *catalog.S
 		}
 	}
 	exhausted := false
-	ledger := s.limits.Ledger
-	byPeriod := map[limits.Period][]limits.UsageGroup{}
+	type readKey struct {
+		owner  tenant.ID
+		period limits.Period
+	}
+	byPeriod := map[readKey][]limits.UsageGroup{}
 	for _, l := range matching {
-		rows, read := byPeriod[l.Period]
+		k := readKey{l.owner, l.Period}
+		rows, read := byPeriod[k]
 		if !read {
-			if rows, err = ledger.Usage(ctx, tid, l.Period.Start, now, now); err != nil {
+			if rows, err = l.ledger.Usage(ctx, l.owner, l.Period.Start, now, now); err != nil {
 				return "", nil, err
 			}
-			byPeriod[l.Period] = rows
+			byPeriod[k] = rows
 		}
-		used := limits.Sum(l, rows)
+		used := limits.Sum(l.Limit, rows)
 		if l.Metric.Cost() {
 			exhausted = exhausted || used.Cost.Cmp(amountDecimal(l.Max)) >= 0
 		} else {

@@ -72,6 +72,9 @@ type Options struct {
 	// Ledger reads the usage of the current periods for the capability check: the composition root builds it
 	// over the admin role's pool (required when the process has the admin role).
 	Ledger limits.Ledger
+	// OrganizationLedger reads the sum of the usage of the tenants of an organization for the capability check
+	// (required when the process has the admin role).
+	OrganizationLedger limits.Ledger
 }
 
 // validationTimeout bounds the presentation of a credential to its provider for validate: true.
@@ -134,7 +137,7 @@ func (g *gateway) Register(k module.Kernel, r module.Registrar) error {
 		Base: k.Admin, Sealer: sealer,
 		Validator: credentials.NewValidator(k.Egress.Transport(false), k.Egress.Transport(true), validationTimeout),
 		Snapshot:  g.o.Snapshot, Refresh: g.o.Refresh, OnUnknownPrice: g.o.OnUnknownPrice, Zones: g.o.Zones,
-		Ledger: g.o.Ledger,
+		Ledger: g.o.Ledger, OrganizationLedger: g.o.OrganizationLedger,
 	})
 	if err != nil {
 		return fmt.Errorf("administration: %w", err)
