@@ -2,6 +2,8 @@ package governance_test
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -279,8 +281,17 @@ func TestOrganizationWebhookCanary(t *testing.T) {
 			t.Errorf("GET %s carries a secret", p)
 		}
 	}
-	if logs := w.api.Logs.String(); strings.Contains(logs, secret) || strings.Contains(logs, next) {
-		t.Error("a secret is in the log of the handler")
+	logs := w.api.Logs.String()
+	for _, sec := range []string{secret, next} { // the secret as it is, without its prefix, and as hex
+		forms := []string{sec, strings.TrimPrefix(sec, "whsec_")}
+		if raw, err := base64.StdEncoding.DecodeString(forms[1]); err == nil {
+			forms = append(forms, hex.EncodeToString(raw))
+		}
+		for _, form := range forms {
+			if strings.Contains(logs, form) {
+				t.Errorf("a secret is in the log of the handler, as %.6s...", form)
+			}
+		}
 	}
 	if snap := w.api.Snapshot(t); strings.Contains(snap, secret) || strings.Contains(snap, next) {
 		t.Error("a secret is in clear in the database")
