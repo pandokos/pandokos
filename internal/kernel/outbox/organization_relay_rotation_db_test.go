@@ -130,6 +130,11 @@ func TestOrganizationSkipAfterTheLastAttempt(t *testing.T) {
 	if counts["failed"] != 3 || counts["skipped"] != 1 || counts["delivered"] != 1 {
 		t.Errorf("outcomes %v, want 3 failed, 1 skipped, 1 delivered", counts)
 	}
+	for _, want := range []string{"organization webhook delivery failed", `"organization_id":"` + o.org.String() + `"`, `"attempt":3`, `"status":500`, `"error":"status"`} {
+		if !strings.Contains(o.logs.String(), want) {
+			t.Errorf("no %q in the logs of the failed attempts", want)
+		}
+	}
 	if !strings.Contains(o.logs.String(), "organization event skipped") {
 		t.Error("no line for the skipped event")
 	}

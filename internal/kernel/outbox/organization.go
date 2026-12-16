@@ -185,11 +185,13 @@ func (r *OrganizationRelay) Pass(ctx context.Context) (int, error) {
 // round delivers to one organization: lease and read, send, settle. It returns the events it settled.
 func (r *OrganizationRelay) round(ctx context.Context, org organization.ID) (int, error) {
 	token := newToken()
+	started := r.now()
 	var (
-		row    queries.GetOrganizationEventWebhookForDeliveryRow
-		events []queries.ListOrganizationEventsRow
-		keys   []Key
-		leased bool
+		row      queries.GetOrganizationEventWebhookForDeliveryRow
+		events   []queries.ListOrganizationEventsRow
+		keys     []Key
+		leased   bool
+		unsecret bool // the secret could not be opened
 	)
 	defer func() { // the signing keys live for one round
 		for i := range keys {
@@ -213,7 +215,11 @@ func (r *OrganizationRelay) round(ctx context.Context, org organization.ID) (int
 			return &relayError{cause: "read", err: err}
 		}
 		if keys, err = r.openKeys(c, tx, org, row); err != nil {
-			return &relayError{cause: "secret", err: err}
+			if c.Err() != nil {
+				return err
+			}
+			unsecret = true // settled below as a failure of the round, not of an event
+			return nil
 		}
 		if events, err = q.ListOrganizationEvents(c, queries.ListOrganizationEventsParams{After: row.CursorSeq, Max: int32(r.batch())}); err != nil { //nolint:gosec // bounded by the configuration
 			return &relayError{cause: "read", err: err}
@@ -224,8 +230,12 @@ func (r *OrganizationRelay) round(ctx context.Context, org organization.ID) (int
 		return 0, err
 	}
 
-	started := r.now()
-	deadline := started.Add(r.lease() / 2)
+	if unsecret {
+		return r.settleSecret(ctx, org, row, token)
+	}
+	// No request starts after half the lease, nor so late that the settle would come after the lease: the last request
+	// may last the delivery timeout, and a wave the same (as the relay of the tenants).
+	deadline := minTime(started.Add(r.lease()/2), started.Add(r.lease()-2*r.Deliver.Timeout))
 	set := queries.SettleOrganizationEventWebhookParams{
 		CursorSeq: row.CursorSeq, Failures: row.Failures, NextAttemptAt: row.NextAttemptAt, LastError: row.LastError,
 		LastStatus: row.LastStatus, Token: token,
@@ -245,6 +255,9 @@ func (r *OrganizationRelay) round(ctx context.Context, org organization.ID) (int
 		r.event("delivered")
 		delivered++
 	}
+	if err := ctx.Err(); err != nil { // a worker that stops settles nothing: the lease expires
+		return 0, err
+	}
 	now := r.now()
 	if delivered > 0 {
 		set.CursorSeq = *events[delivered-1].Seq
@@ -257,15 +270,14 @@ func (r *OrganizationRelay) round(ctx context.Context, org organization.ID) (int
 			set.Failures = row.Failures + 1
 		}
 		set.LastError, set.LastStatus, set.LastFailureAt = string(failed.Outcome), statusPtr(*failed), &now
+		r.log().Warn("organization webhook delivery failed", slog.String("organization_id", org.String()), slog.Int("status", failed.Status),
+			slog.String("error", string(failed.Outcome)), slog.Int("attempt", int(set.Failures)))
 		if int(set.Failures) >= r.maxAttempts() {
 			e := events[delivered]
 			seq := *e.Seq
 			set.CursorSeq, set.Failures, set.NextAttemptAt = seq, 0, now
 			set.Skipped, set.SkippedSeq = 1, &seq
 			skipped = 1
-			r.event("skipped")
-			r.log().Warn("organization event skipped", slog.String("organization_id", org.String()), slog.Int64("seq", seq),
-				slog.String("type", e.Type), slog.String("outcome", string(failed.Outcome)))
 		} else {
 			set.NextAttemptAt = now.Add(Backoff(int(set.Failures), r.maxBackoff(), nil))
 		}
@@ -276,17 +288,51 @@ func (r *OrganizationRelay) round(ctx context.Context, org organization.ID) (int
 			r.more.Store(true)
 		}
 	}
-	if err := ctx.Err(); err != nil { // a worker that stops settles nothing: the lease expires
+	settled, err := r.settle(ctx, org, set)
+	if err != nil {
 		return 0, err
 	}
-	err = r.DB.WithOrganization(ctx, org, func(c context.Context, tx store.Tx) error {
-		_, err := queries.New(tx).SettleOrganizationEventWebhook(c, set) // 0 rows: the lease is not ours any more
+	if !settled { // the lease is not ours any more: nothing of this round is recorded, nothing is counted
+		return 0, nil
+	}
+	if skipped > 0 {
+		e := events[delivered]
+		r.event("skipped")
+		r.log().Warn("organization event skipped", slog.String("organization_id", org.String()), slog.Int64("seq", *e.Seq),
+			slog.String("type", e.Type), slog.String("outcome", string(failed.Outcome)))
+	}
+	return delivered + skipped, nil
+}
+
+// settle records the round; false when the lease is not ours any more.
+func (r *OrganizationRelay) settle(ctx context.Context, org organization.ID, set queries.SettleOrganizationEventWebhookParams) (bool, error) {
+	var n int64
+	err := r.DB.WithOrganization(ctx, org, func(c context.Context, tx store.Tx) (err error) {
+		n, err = queries.New(tx).SettleOrganizationEventWebhook(c, set)
 		return err
 	})
 	if err != nil {
-		return 0, &relayError{cause: "settle", err: err}
+		return false, &relayError{cause: "settle", err: err}
 	}
-	return delivered + skipped, nil
+	return n == 1, nil
+}
+
+// settleSecret records a round whose secret cannot be opened (damaged, or the key service is down) as a failure with a
+// back-off. It is not an attempt to deliver the head event: the failures that decide a skip stay as they are.
+func (r *OrganizationRelay) settleSecret(ctx context.Context, org organization.ID, row queries.GetOrganizationEventWebhookForDeliveryRow, token string) (int, error) {
+	now := r.now()
+	set := queries.SettleOrganizationEventWebhookParams{
+		CursorSeq: row.CursorSeq, Failures: row.Failures, NextAttemptAt: now.Add(min(time.Minute, r.maxBackoff())),
+		LastError: "secret", LastStatus: nil, LastFailureAt: &now, Token: token,
+	}
+	settled, err := r.settle(ctx, org, set)
+	if err != nil {
+		return 0, err
+	}
+	if settled {
+		r.log().Warn("organization webhook secret cannot be opened", slog.String("organization_id", org.String()))
+	}
+	return 0, nil
 }
 
 // OrganizationEvent is a row of the log of an organization as the renderer takes it.
