@@ -41,7 +41,7 @@ func (p *process) setupWorker() error {
 	w := &workerParts{}
 	p.wk = w
 	reconcilerOpts := limits.ReconcilerOptions{
-		Store: limits.Local(p.memory), Ledger: limits.NewLedger(db),
+		Store: limits.Local(p.memory), Ledger: &limits.OwnerLedger{Tenant: limits.NewLedger(db), Organization: limits.NewOrganizationLedger(db), Known: limits.OrganizationKnown(db)},
 		Pending: p.pending, Horizon: p.horizon,
 		Interval: time.Duration(cfg.Limits.ReconcileInterval), Logger: logger,
 	}

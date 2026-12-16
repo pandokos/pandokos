@@ -58,7 +58,8 @@ func TestEventsOfTheOrganizationLevels(t *testing.T) {
 
 	t.Run("the platform level, from two gateways, once", func(t *testing.T) {
 		before := countEvents(t, d, a)
-		e := eventFor(tenant.ID(org), ruleUUID(12), 80, nov)
+		ceiling := d.SeedOrganizationCeiling(t, &org, "cost_per_month", 250_500_000, dbtest.LimitOptions{Currency: "EUR"})
+		e := eventFor(tenant.ID(org), ceiling, 80, nov)
 		e.Level, e.Subject, e.SubjectID = limits.LevelPlatform, limits.SubjectTenant, ""
 		e.Provider, e.Model = "", ""
 		if !one.Offer(e) || !two.Offer(e) {

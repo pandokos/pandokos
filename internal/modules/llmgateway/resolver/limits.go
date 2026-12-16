@@ -95,29 +95,34 @@ type noReservation struct{}
 func (noReservation) Settle(gateway.LimitUsage) {}
 func (noReservation) Release()                  {}
 
-// reservation ends a reservation of the store. It uses a context of its own: the request's is
-// often cancelled by the time the request ends.
+// reservation ends the reservations of the store, the tenant's first and the organization's last. It uses a context
+// of its own: the request's is often cancelled by the time the request ends.
 type reservation struct {
 	l   *Limits
 	id  string
-	res limits.Reservation
+	res []limits.Reservation
 }
 
 func (r *reservation) Settle(u gateway.LimitUsage) {
-	ctx, cancel := context.WithTimeout(context.Background(), settleTimeout)
-	defer cancel()
-	r.log(r.l.store.Settle(ctx, r.res, limits.Amounts{Tokens: u.Tokens, Cost: u.Cost}))
+	r.l.endReservations(r.id, r.res, &limits.Amounts{Tokens: u.Tokens, Cost: u.Cost})
 }
 
-func (r *reservation) Release() {
+func (r *reservation) Release() { r.l.endReservations(r.id, r.res, nil) }
+
+// endReservations settles the reservations with the amounts, or releases them without.
+func (l *Limits) endReservations(id string, res []limits.Reservation, a *limits.Amounts) {
 	ctx, cancel := context.WithTimeout(context.Background(), settleTimeout)
 	defer cancel()
-	r.log(r.l.store.Release(ctx, r.res))
-}
-
-func (r *reservation) log(err error) {
-	if err != nil {
-		r.l.log.Error("limit settle failed", "request_id", r.id, "error", err.Error())
+	for _, r := range res {
+		var err error
+		if a != nil {
+			err = l.store.Settle(ctx, r, *a)
+		} else {
+			err = l.store.Release(ctx, r)
+		}
+		if err != nil {
+			l.log.Error("limit settle failed", "request_id", id, "error", err.Error())
+		}
 	}
 }
 
@@ -224,18 +229,86 @@ func (l *Limits) reserve(ctx context.Context, p authz.Principal, e gateway.Limit
 	if err != nil {
 		return nil, nil, gateway.LimitStateUnverified, err
 	}
-	ls := rules.For(limits.Query{ServiceAccountID: p.ID, KeyID: p.KeyID, ProviderID: e.ProviderID, ModelID: e.ModelID, Provider: e.Provider, Model: e.Model, Start: e.Start})
-	if len(ls) == 0 {
+	q := limits.Query{ServiceAccountID: p.ID, KeyID: p.KeyID, ProviderID: e.ProviderID, ModelID: e.ModelID, Provider: e.Provider, Model: e.Model, Start: e.Start}
+
+	// The organization's counters first, then the tenant's: a reservation is held at the parent before the child is asked.
+	var parent, own ownerAdmission
+	if ps := rules.Parent(); ps != nil {
+		parent, err = l.reserveOwner(ctx, ps, q, e)
+		if err != nil {
+			return nil, nil, gateway.LimitStateUnverified, err
+		}
+		if parent.ref != nil {
+			if parent.ref.Code != string(family.CodeNoPrice) {
+				parent.ref.Level, parent.ref.Limit, parent.ref.Remaining = limits.LevelPlatform, 0, 0
+			}
+			return nil, parent.ref, stateOf(parent.unverified), nil
+		}
+	}
+	own, err = l.reserveOwner(ctx, &rules, q, e)
+	if err != nil || own.ref != nil {
+		if parent.held {
+			l.endReservations(e.RequestID, []limits.Reservation{parent.res}, nil)
+		}
+		if err != nil {
+			return nil, nil, gateway.LimitStateUnverified, err
+		}
+		return nil, own.ref, stateOf(parent.unverified || own.unverified), nil
+	}
+	if !parent.matched && !own.matched {
 		l.noteUnlimited(p.TenantID, rules, e)
 		return noReservation{}, nil, gateway.LimitStateUnlimited, nil
 	}
 
+	unpriced, unverified := parent.unpriced || own.unpriced, parent.unverified || own.unverified
+	state := stateOf(unverified)
+	var held []limits.Reservation // the tenant's first: settled and released with the parent last
+	if own.held {
+		held = append(held, own.res)
+	}
+	if parent.held {
+		held = append(held, parent.res)
+	}
+	if len(held) == 0 {
+		return wrap(noReservation{}, unpriced, unverified), nil, state, nil
+	}
+	return wrap(&reservation{l: l, id: e.RequestID, res: held}, unpriced, unverified), nil, state, nil
+}
+
+// stateOf is the state of a request whose limits were evaluated.
+func stateOf(unverified bool) gateway.LimitState {
+	if unverified {
+		return gateway.LimitStateUnverified
+	}
+	return gateway.LimitStateLimited
+}
+
+// ownerAdmission is what one owner of counters, the organization or the tenant, made of a request.
+type ownerAdmission struct {
+	res                  limits.Reservation
+	held                 bool // res is a reservation of the store
+	matched              bool // a rule of this owner matched the request
+	unpriced, unverified bool
+	ref                  *gateway.LimitRefusal
+}
+
+// reserveOwner runs the half "rules, unpriced filter, Ensure, Reserve" for the counters of one rule set. A refusal
+// is in the result; an error is the caller's to return.
+func (l *Limits) reserveOwner(ctx context.Context, set *limits.RuleSet, q limits.Query, e gateway.LimitEstimate) (ownerAdmission, error) {
+	var out ownerAdmission
+	owner := set.Tenant
+	ls := set.For(q)
+	if len(ls) == 0 {
+		return out, nil
+	}
+	out.matched = true
+
 	// Unpriced: a cost limit whose currency the estimate cannot be priced in.
-	var unpriced, enforced bool
+	var enforced bool
 	var budgetCurrency string
 	for _, x := range ls {
 		if cannotMeasure(x, e) {
-			unpriced = true
+			out.unpriced = true
 			// An unenforced budget (threshold events only) never refuses: enforce false.
 			if x.Max > 0 && !enforced {
 				budgetCurrency = x.Currency
@@ -243,9 +316,10 @@ func (l *Limits) reserve(ctx context.Context, p authz.Principal, e gateway.Limit
 			enforced = enforced || x.Max > 0
 		}
 	}
-	if unpriced {
+	if out.unpriced {
 		if l.refusePrice && enforced {
-			return nil, &gateway.LimitRefusal{Code: string(family.CodeNoPrice), Currency: budgetCurrency, PriceCurrency: e.Cost.Currency, PriceSource: e.Cost.Source}, gateway.LimitStateLimited, nil
+			out.ref = &gateway.LimitRefusal{Code: string(family.CodeNoPrice), Currency: budgetCurrency, PriceCurrency: e.Cost.Currency, PriceSource: e.Cost.Source}
+			return out, nil
 		}
 		l.admittedUnpriced.Add(1)
 		kept := make([]limits.Limit, 0, len(ls))
@@ -257,7 +331,6 @@ func (l *Limits) reserve(ctx context.Context, p authz.Principal, e gateway.Limit
 		ls = kept
 	}
 
-	unverified := false
 	ensureFailed := false
 	hasPeriod := false
 	for _, x := range ls {
@@ -267,24 +340,20 @@ func (l *Limits) reserve(ctx context.Context, p authz.Principal, e gateway.Limit
 		}
 	}
 	if hasPeriod && l.ensurer != nil {
-		if err := l.ensurer.Ensure(ctx, p.TenantID, ls); err != nil {
+		if err := l.ensurer.Ensure(ctx, owner, ls); err != nil {
 			if l.refuseStore || ctx.Err() != nil {
-				return nil, nil, gateway.LimitStateUnverified, err
+				return out, err
 			}
-			l.unavailable(p.TenantID, err)
-			unverified = true
+			l.unavailable(owner, err)
+			out.unverified = true
 			ensureFailed = true
 			if ms, ok := l.store.(missingStore); ok {
 				ls = without(ls, ms.Missing(ls))
 			}
 		}
 	}
-	state := gateway.LimitStateLimited
-	if unverified {
-		state = gateway.LimitStateUnverified
-	}
 	if len(ls) == 0 {
-		return wrap(noReservation{}, unpriced, unverified), nil, state, nil
+		return out, nil
 	}
 
 	req := limits.Request{
@@ -305,7 +374,7 @@ func (l *Limits) reserve(ctx context.Context, p authz.Principal, e gateway.Limit
 					res, ref, err = l.store.Reserve(ctx, req)
 				}
 			}
-		} else if err = l.ensurer.Ensure(ctx, p.TenantID, ls); err == nil {
+		} else if err = l.ensurer.Ensure(ctx, owner, ls); err == nil {
 			// A sweep dropped the counter or the cut between the load and the reservation: load it
 			// again, once, before the failure policy applies.
 			res, ref, err = l.store.Reserve(ctx, req)
@@ -314,12 +383,13 @@ func (l *Limits) reserve(ctx context.Context, p authz.Principal, e gateway.Limit
 	switch {
 	case err != nil:
 		if l.refuseStore || ctx.Err() != nil {
-			return nil, nil, gateway.LimitStateUnverified, err
+			return out, err
 		}
-		l.unavailable(p.TenantID, err)
-		return wrap(noReservation{}, unpriced, true), nil, gateway.LimitStateUnverified, nil
+		l.unavailable(owner, err)
+		out.unverified = true
+		return out, nil
 	case ref != nil:
-		out := &gateway.LimitRefusal{
+		out.ref = &gateway.LimitRefusal{
 			Code:  string(family.CodeRateLimited),
 			Level: ref.Limit.Level, Subject: string(ref.Limit.Subject), Metric: string(ref.Limit.Metric),
 			Scope: scopeOf(ref.Limit),
@@ -327,20 +397,20 @@ func (l *Limits) reserve(ctx context.Context, p authz.Principal, e gateway.Limit
 			OverLimit: ref.OverLimit,
 		}
 		if _, ok := ref.Limit.Metric.Period(); ok {
-			out.Code = string(family.CodeQuotaExceeded)
+			out.ref.Code = string(family.CodeQuotaExceeded)
 		}
 		if ref.Limit.Metric.Cost() {
-			out.Currency = ref.Limit.Currency
+			out.ref.Currency = ref.Limit.Currency
 		}
-		return nil, out, state, nil
+		return out, nil
 	}
 	// An admission from this instance's own counters, while the shared store cannot be reached, is unverified
 	// (sprint 8.1, section 5.12): the limits were not checked against what the other instances admitted.
 	if res.Degraded || (l.degraded != nil && l.degraded()) {
-		unverified = true
-		state = gateway.LimitStateUnverified
+		out.unverified = true
 	}
-	return wrap(&reservation{l: l, id: e.RequestID, res: res}, unpriced, unverified), nil, state, nil
+	out.res, out.held = res, true
+	return out, nil
 }
 
 // noteUnlimited tells the unlimited-traffic recorder, if there is one, that the request met no

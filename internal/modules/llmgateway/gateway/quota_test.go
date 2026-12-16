@@ -73,7 +73,7 @@ func quotaRefusal(metric string) gateway.LimitRefusal {
 		return gateway.LimitRefusal{Code: "quota_exceeded", Scope: "model", Level: "tenant", Subject: "key", Metric: metric,
 			Limit: 5000, Remaining: 17, RetryAfter: 19*24*time.Hour + 5*time.Second, Reset: 19*24*time.Hour + 5*time.Second}
 	case "tokens_per_day":
-		return gateway.LimitRefusal{Code: "quota_exceeded", Scope: "provider", Level: "platform", Subject: "service_account", Metric: metric,
+		return gateway.LimitRefusal{Code: "quota_exceeded", Scope: "provider", Level: "organization", Subject: "service_account", Metric: metric,
 			Limit: 2_000_000, Remaining: 1500, RetryAfter: 7261 * time.Second, Reset: 7261 * time.Second}
 	case "tokens_per_month":
 		return gateway.LimitRefusal{Code: "quota_exceeded", Scope: "all", Level: "tenant", Subject: "tenant", Metric: metric,
@@ -82,7 +82,7 @@ func quotaRefusal(metric string) gateway.LimitRefusal {
 		return gateway.LimitRefusal{Code: "quota_exceeded", Scope: "model", Level: "tenant", Subject: "tenant", Metric: metric, Currency: "EUR",
 			Limit: 250_500_000, Remaining: 0, RetryAfter: 41_000 * time.Second, Reset: 41_000 * time.Second}
 	}
-	return gateway.LimitRefusal{Code: "quota_exceeded", Scope: "provider", Level: "platform", Subject: "tenant", Metric: metric, Currency: "USD",
+	return gateway.LimitRefusal{Code: "quota_exceeded", Scope: "provider", Level: "organization", Subject: "tenant", Metric: metric, Currency: "USD",
 		Limit: 1_234_567, Remaining: 100_000, RetryAfter: 86_400 * time.Second, Reset: 86_400 * time.Second}
 }
 

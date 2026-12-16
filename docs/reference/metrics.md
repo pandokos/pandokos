@@ -23,7 +23,7 @@ Kinds: `H` histogram, `C` counter, `G` gauge, `OC` counter read at collection. A
 | `pandokos.gen_ai.client.cost` | M7 | C | `{cost}` | `gen_ai.operation.name`, `gen_ai.provider.name`, `gen_ai.request.model`, `pandokos.currency` | `pandokos_gen_ai_client_cost_total` | The recorded cost of each request that has a known price, in the currency of the price. |
 | `pandokos.gen_ai.client.cost_unknown` | M8 | C | `{request}` | `gen_ai.operation.name`, `gen_ai.provider.name`, `gen_ai.request.model`, `pandokos.cost.reason` | `pandokos_gen_ai_client_cost_unknown_total` | Each request with usage whose cost could not be computed. |
 | `pandokos.provider.rate_limited` | M9 | C | `{response}` | `gen_ai.provider.name`, `pandokos.credential.id` | `pandokos_provider_rate_limited_total` | Each answer of 429 from a provider. The one metric that names an identifier: the provider credential ID. |
-| `pandokos.limits.refusals` | M10 | C | `{request}` | `pandokos.limit.code`, `pandokos.limit.metric`, `pandokos.limit.level`, `pandokos.limit.subject`, `pandokos.limit.scope` | `pandokos_limits_refusals_total` | Each request refused by a limit. The subject is its kind (`tenant`, `service_account`, `key`), never an ID. |
+| `pandokos.limits.refusals` | M10 | C | `{request}` | `pandokos.limit.code`, `pandokos.limit.metric`, `pandokos.limit.level`, `pandokos.limit.subject`, `pandokos.limit.scope` | `pandokos_limits_refusals_total` | Each request refused by a limit. The level is the one that set it: `platform` for a ceiling the platform set on the organization, `organization`, or `tenant`. The subject is its kind (`tenant`, `service_account`, `key`), never an ID. |
 | `pandokos.limits.estimate_ratio` | M11 | H | `1` | `pandokos.limit.quantity` | `pandokos_limits_estimate_ratio` | For each request with an estimate: settled divided by reserved, per quantity, when something was reserved. |
 | `pandokos.ledger.records` | M12 | OC | `{record}` | `pandokos.result` | `pandokos_ledger_records_total` | Read at collection: usage records written, rejected by the database, and lost at shutdown. |
 | `pandokos.ledger.admission_refused` | M13 | OC | `{request}` | none | `pandokos_ledger_admission_refused_total` | Read at collection: requests the ledger refused because its buffer was full. |
@@ -142,7 +142,7 @@ The duration of the HTTP server uses the boundaries of the GenAI durations, not 
 | `pandokos.credential.id` | the ID of a provider credential, only on the 429 counter |
 | `pandokos.limit.code` | `rate_limited`, `quota_exceeded`, `no_price` |
 | `pandokos.limit.metric` | `concurrent_requests`, `requests_per_minute`, `tokens_per_minute`, `requests_per_day`, `requests_per_month`, `tokens_per_day`, `tokens_per_month`, `cost_per_day`, `cost_per_month` |
-| `pandokos.limit.level` | `platform`, `tenant` |
+| `pandokos.limit.level` | `platform`, `organization`, `tenant` |
 | `pandokos.limit.subject` | the kind of the subject: `tenant`, `service_account`, `key` |
 | `pandokos.limit.scope` | `all`, `provider`, `model` |
 | `pandokos.limit.quantity` | `tokens`, `cost` |

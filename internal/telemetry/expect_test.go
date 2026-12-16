@@ -139,7 +139,7 @@ var (
 	tokenTypes  = []string{"input", "output"}
 	costReasons = []string{"no_price", "category_unpriced", "inconsistent_usage"}
 	limitCodes  = []string{"rate_limited", "quota_exceeded", "no_price"}
-	limitLevels = []string{"platform", "tenant"}
+	limitLevels = []string{"platform", "organization", "tenant"}
 	limitKinds  = []string{"tenant", "service_account", "key"}
 	limitScopes = []string{"all", "provider", "model"}
 	quantities  = []string{"tokens", "cost"}

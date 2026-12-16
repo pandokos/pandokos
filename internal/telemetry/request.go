@@ -77,7 +77,7 @@ var (
 	closedLimitCodes = set("rate_limited", "quota_exceeded", "no_price")
 	closedMetrics    = set("concurrent_requests", "requests_per_minute", "tokens_per_minute", "requests_per_day", "requests_per_month",
 		"tokens_per_day", "tokens_per_month", "cost_per_day", "cost_per_month")
-	closedLevels = set("platform", "tenant")
+	closedLevels = set("platform", "organization", "tenant")
 	closedKinds  = set("tenant", "service_account", "key")
 	closedScopes = set("all", "provider", "model")
 	closedErrors = set(

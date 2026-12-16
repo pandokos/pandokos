@@ -10,6 +10,9 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/usage"
 )
 
+// levelPlatform is the level of a refusal by the ceiling of the platform on an organization.
+const levelPlatform = "platform"
+
 // seconds rounds a duration up to whole seconds.
 func seconds(d time.Duration) int64 {
 	return int64((d + time.Second - 1) / time.Second)
@@ -45,11 +48,14 @@ func (h *Handler) reserve(st *reqState, bound family.OutputBound) bool {
 			hd.Set("Retry-After", strconv.FormatInt(seconds(ref.RetryAfter), 10))
 			hd.Set(family.HeaderLimitSubject, ref.Subject)
 			hd.Set(family.HeaderLimitMetric, ref.Metric)
-			if ref.Currency != "" {
+			switch {
+			case ref.Level == levelPlatform:
+				// The ceiling of the platform on an organization: its total is the sum of the sibling tenants' usage.
+			case ref.Currency != "":
 				hd.Set(family.HeaderLimit, millionths(ref.Limit))
 				hd.Set(family.HeaderLimitRemaining, millionths(ref.Remaining))
 				hd.Set(family.HeaderLimitCurrency, ref.Currency)
-			} else {
+			default:
 				hd.Set(family.HeaderLimit, strconv.FormatInt(ref.Limit, 10))
 				hd.Set(family.HeaderLimitRemaining, strconv.FormatInt(ref.Remaining, 10))
 			}

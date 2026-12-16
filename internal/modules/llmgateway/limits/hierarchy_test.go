@@ -1,8 +1,5 @@
-//go:build governance
-
 // The tests of the three levels of ceilings (T-1549, T-1550, T-1554, sprint 13.3). They use the signatures of part C2
-// (NewHierarchyRuleSet, Ceilings, Parent, OwnerLedger, LevelOrganization) and do not compile before it; part C2 removes the
-// build tag.
+// (NewHierarchyRuleSet, Ceilings, Parent, OwnerLedger, LevelOrganization).
 package limits
 
 import (
@@ -178,6 +175,7 @@ func TestOrganizationOwnerCounters(t *testing.T) {
 	m, _ := newMemory(t, clk)
 	l := perLimit(org, SubjectTenant, "", RequestsPerDay, 5, utcCal.Of(PerDay, clk.now()))
 	l.Level = LevelPlatform
+	m.Install(org, time.Time{}, []PeriodLoad{{Period: l.Period, Limits: []Limit{l}}}) // what a reconciler does on a cold store
 	for i := 0; i < 5; i++ {
 		mustReserve(t, m, request("r"+string(rune('a'+i)), time.Minute, 0, l))
 	}

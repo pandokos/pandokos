@@ -1,7 +1,4 @@
-//go:build governance
-
-// The tests of admission at three levels (T-1551, T-1552, T-1558, sprint 13.3). They use the signatures of part C2 and do
-// not compile before it; part C2 removes the build tag.
+// The tests of admission at three levels (T-1551, T-1552, T-1558, sprint 13.3). They use the signatures of part C2.
 package resolver_test
 
 import (
@@ -19,6 +16,7 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/gateway"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/limits"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/resolver"
+	"github.com/pandokos/pandokos/test/limitstest"
 )
 
 // ownerStore is a limits.Store that admits, refuses or fails by the owner of the counters of a request, and records the order
@@ -165,11 +163,7 @@ func TestHierarchyUnderConcurrency(t *testing.T) {
 	t.Parallel()
 	const ceiling, perTenant, callers = 10, 8, 30
 	org := organization.ID{0xA0, 2}
-	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
-	store, err := limits.NewMemory(limits.MemoryOptions{Logger: quiet})
-	if err != nil {
-		t.Fatal(err)
-	}
+	store := limitstest.NewMemory(t)
 	c := limits.Ceilings{Organization: org, Default: []limits.Rule{perMinute("pc", ceiling)}}
 	var admitted atomic.Int64
 	var wg sync.WaitGroup

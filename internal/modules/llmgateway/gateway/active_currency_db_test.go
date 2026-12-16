@@ -217,7 +217,8 @@ func TestActiveCurrencyBudget(t *testing.T) {
 	d := dbtest.NewMigrated(t)
 	w := newPriceWorld(t, d)
 	estUSD, estEUR := estimates()
-	a, b := d.SeedTenant(t, "cur-a"), d.SeedTenant(t, "cur-b")
+	org := dbtest.NewOrganization(t, d)
+	a, b := d.SeedOrganizationTenant(t, org, "cur-a"), d.SeedOrganizationTenant(t, org, "cur-b")
 
 	// A: a list in EUR (4 / 8), a USD budget that admits three requests and a EUR budget of one
 	// millionth, which would refuse everything if it applied. The platform's default ceiling in USD is
@@ -226,14 +227,14 @@ func TestActiveCurrencyBudget(t *testing.T) {
 	d.SeedLimitRule(t, a, "tenant", "", "cost_per_month", estUSD+3*catalogueCost-1, dbtest.LimitOptions{Currency: "USD"})
 	d.SeedLimitRule(t, a, "tenant", "", "cost_per_month", 1, dbtest.LimitOptions{Currency: "EUR"})
 	d.SeedLimitRule(t, b, "tenant", "", "cost_per_month", estUSD+3*catalogueCost-1, dbtest.LimitOptions{Currency: "USD"})
-	d.SeedPlatformLimit(t, nil, "cost_per_day", 1, dbtest.LimitOptions{Currency: "USD"}) // a default ceiling of one millionth
+	d.SeedOrganizationLimit(t, org, nil, "cost_per_day", 1, dbtest.LimitOptions{Currency: "USD"}) // a default ceiling of one millionth
 
 	sa := w.stack(t, a, priceOptions{stackOptions: stackOptions{ledger: true}, listener: true})
 	sb := w.stack(t, b, priceOptions{stackOptions: stackOptions{ledger: true}, listener: true})
 
 	t.Run("before the switch A is priced in USD and only the USD budget counts", func(t *testing.T) {
 		// The default ceiling of one millionth in USD applies to both while they are in USD: lift it for the phase.
-		if _, err := d.Super(t).Exec(context.Background(), `UPDATE pandokos.platform_limit_rule SET limit_value = 1000000000000 WHERE tenant_id IS NULL`); err != nil {
+		if _, err := d.Super(t).Exec(context.Background(), `UPDATE pandokos.organization_limit_rule SET limit_value = 1000000000000 WHERE tenant_id IS NULL`); err != nil {
 			t.Fatal(err)
 		}
 		sa.cache.Flush()
@@ -292,7 +293,7 @@ func TestActiveCurrencyBudget(t *testing.T) {
 
 	t.Run("tenant B keeps the catalogue's USD price and its USD budget", func(t *testing.T) {
 		// The default ceiling in USD applies to B (B is in USD) and is of one millionth.
-		if _, err := d.Super(t).Exec(context.Background(), `UPDATE pandokos.platform_limit_rule SET limit_value = 1000000000000 WHERE tenant_id IS NULL`); err != nil {
+		if _, err := d.Super(t).Exec(context.Background(), `UPDATE pandokos.organization_limit_rule SET limit_value = 1000000000000 WHERE tenant_id IS NULL`); err != nil {
 			t.Fatal(err)
 		}
 		sb.cache.Flush()
@@ -312,11 +313,11 @@ func TestActiveCurrencyBudget(t *testing.T) {
 	})
 
 	t.Run("a default USD ceiling does not apply to A; A's own EUR ceiling does and counts the tenant's price", func(t *testing.T) {
-		tc := d.SeedTenant(t, "cur-c")
+		tc := d.SeedOrganizationTenant(t, org, "cur-c")
 		d.SeedTenantPrice(t, tc, "EUR", "openai", "fake-basic", time.Time{}, dbtest.Rate{Category: "input", Rate: "4"}, dbtest.Rate{Category: "output", Rate: "8"})
 		d.SetTenantCurrency(t, tc, "EUR", "", time.Time{})
-		d.SeedPlatformLimit(t, &tc, "cost_per_day", estEUR+tenantCost-1, dbtest.LimitOptions{Currency: "EUR"}) // admits one request
-		if _, err := d.Super(t).Exec(context.Background(), `UPDATE pandokos.platform_limit_rule SET limit_value = 1 WHERE tenant_id IS NULL`); err != nil {
+		d.SeedOrganizationLimit(t, org, &tc, "cost_per_day", estEUR+tenantCost-1, dbtest.LimitOptions{Currency: "EUR"}) // admits one request
+		if _, err := d.Super(t).Exec(context.Background(), `UPDATE pandokos.organization_limit_rule SET limit_value = 1 WHERE tenant_id IS NULL`); err != nil {
 			t.Fatal(err)
 		}
 		sc := w.stack(t, tc, priceOptions{stackOptions: stackOptions{ledger: true}, listener: true})

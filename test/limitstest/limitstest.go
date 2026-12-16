@@ -408,3 +408,13 @@ func (r *Real) Tick(ctx context.Context) {
 		r.Reconciler.Tick(ctx)
 	}
 }
+
+// NewMemory returns an in-process counter store, for the tests that drive resolver.Limits directly.
+func NewMemory(tb testing.TB) limits.Store {
+	tb.Helper()
+	mem, err := limits.NewMemory(limits.MemoryOptions{Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	if err != nil {
+		tb.Fatal(err)
+	}
+	return mem
+}
