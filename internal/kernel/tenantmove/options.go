@@ -38,6 +38,7 @@ type ExportReport struct {
 	ManifestSHA256 string       `json:"manifest_sha256"`
 	Tables         []TableCount `json:"tables"`
 	AuditHead      AuditHead    `json:"audit_head"`
+	Warnings       []string     `json:"warnings,omitempty"`
 }
 
 // RewrapOptions are the options of Rewrap: the two configurations, of which only the vault.kek keys are

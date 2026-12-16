@@ -64,7 +64,7 @@ func (f limFam) send(t *testing.T, h *harness, body []byte) captured {
 func refusalOf(metric string) gateway.LimitRefusal {
 	switch metric {
 	case "tokens_per_minute":
-		return gateway.LimitRefusal{Code: "rate_limited", Scope: "provider", Level: "platform", Subject: "service_account", Metric: metric, Limit: 1000, Remaining: 12,
+		return gateway.LimitRefusal{Code: "rate_limited", Scope: "provider", Level: "organization", Subject: "service_account", Metric: metric, Limit: 1000, Remaining: 12,
 			RetryAfter: 17 * time.Second, Reset: 44 * time.Second}
 	case "concurrent_requests":
 		return gateway.LimitRefusal{Code: "rate_limited", Scope: "model", Level: "tenant", Subject: "key", Metric: metric, Limit: 3, Remaining: 0, RetryAfter: time.Second}
@@ -254,7 +254,7 @@ func TestRateLimited(t *testing.T) {
 				for k := range c.header {
 					if strings.HasPrefix(k, "X-Pandokos-Limit") {
 						switch k {
-						case family.HeaderLimitSubject, family.HeaderLimitScope, family.HeaderLimitMetric, family.HeaderLimit, family.HeaderLimitRemaining, family.HeaderLimitReset:
+						case family.HeaderLimitSubject, family.HeaderLimitScope, family.HeaderLimitMetric, family.HeaderLimit, family.HeaderLimitRemaining, family.HeaderLimitReset, family.HeaderLimitLevel:
 						default:
 							t.Errorf("unexpected header %s", k)
 						}

@@ -15,8 +15,13 @@
 -- and its cursor stay, so the events the log still holds are delivered when it is enabled again),
 -- and a previous secret sealed under one is dropped; the owner of the destination runs
 -- `pandokos event-destination rotate-secret`, gives the receiver the new secret and enables it.
+-- The signing secret of an organization's webhook is sealed under the organization key itself: it is lost
+-- with that key. The webhook is disabled (its URL and its cursor stay) and a previous secret is dropped; an
+-- administrator of the organization runs `pandokos organization webhook rotate-secret`, gives the receiver the
+-- new secret (sealed under the new organization key version) and enables the webhook again.
 -- It ends by printing the number of credentials revoked, of destinations disabled, of previous
--- secrets dropped, of organization key versions destroyed and of data keys relabelled. Run for a version that does not exist, or run again, it changes nothing.
+-- secrets dropped, of organization webhooks disabled, of their previous secrets dropped, of organization key
+-- versions destroyed and of data keys relabelled. Run for a version that does not exist, or run again, it changes nothing.
 -- After it, no version may be active, and the next start of `serve` activates the new key.
 BEGIN;
 CREATE TEMPORARY TABLE IF NOT EXISTS pg_temp.lost_kek_report (what text PRIMARY KEY, n bigint NOT NULL);
@@ -75,6 +80,23 @@ WITH relabelled AS (
 INSERT INTO pg_temp.lost_kek_report SELECT 'data keys relabelled', count(*) FROM relabelled;
 SET LOCAL session_replication_role = origin;
 DELETE FROM pandokos.tenant_data_key d WHERE EXISTS (SELECT 1 FROM pg_temp.lost_data_key l WHERE l.tenant_id = d.tenant_id AND l.version = d.version);
+-- The webhook of an organization whose secret is sealed under an organization key that the lost version wraps:
+-- disabled; a previous secret sealed under such a key: dropped (the guard of the table clears it when its expiry
+-- is null). This comes before the organization keys are retired, which is what makes them unreadable.
+WITH disabled AS (
+    UPDATE pandokos.organization_event_webhook w SET enabled = false
+     WHERE w.enabled
+       AND EXISTS (SELECT 1 FROM pandokos.organization_kek k
+                    WHERE k.organization_id = w.organization_id AND k.version = w.secret_key_version AND k.kek_version = :'kek_version')
+ RETURNING 1)
+INSERT INTO pg_temp.lost_kek_report SELECT 'organization webhooks disabled', count(*) FROM disabled;
+WITH dropped AS (
+    UPDATE pandokos.organization_event_webhook w SET previous_secret_expires_at = NULL
+     WHERE w.previous_secret_key_version IS NOT NULL
+       AND EXISTS (SELECT 1 FROM pandokos.organization_kek k
+                    WHERE k.organization_id = w.organization_id AND k.version = w.previous_secret_key_version AND k.kek_version = :'kek_version')
+ RETURNING 1)
+INSERT INTO pg_temp.lost_kek_report SELECT 'organization webhook previous secrets dropped', count(*) FROM dropped;
 -- The organization keys that the lost version wraps: retired (the guard of the table removes the wrapped key
 -- and the label); the version is not deleted, the audit and the usage counts keep naming it.
 WITH retired AS (

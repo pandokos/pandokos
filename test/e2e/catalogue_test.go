@@ -80,7 +80,7 @@ func TestCatalogue(t *testing.T) {
 	p.mustCLI(t, platform, "model", "create", "--availability", "all", "synthetic/synthetic-tiered")
 	tenantID, adminFile := p.newTenant(t, platform, "acme")
 	other, otherAdmin := p.newTenant(t, platform, "other")
-	p.mustCLI(t, platform, "model", "grant", "--tenant", tenantID, "synthetic/synthetic-chat")
+	p.grantModel(t, platform, tenantID, "synthetic/synthetic-chat")
 	refs := func(adminFile, id string) map[string]bool {
 		t.Helper()
 		var list struct {

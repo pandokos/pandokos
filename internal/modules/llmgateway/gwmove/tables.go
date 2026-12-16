@@ -114,3 +114,11 @@ var tables = []tenantmove.Table{
 	{Name: "price_rate", Class: tenantmove.ClassExcluded, Order: 500},
 	{Name: "price_import", Class: tenantmove.ClassExcluded, Order: 510},
 }
+
+// released are the ceilings of the tenant's organization (sprint 13.3): the organization keeps its own, they
+// are removed at release and not carried.
+var released = []tenantmove.Table{{
+	Name:   "organization_limit_rule",
+	Delete: "DELETE FROM pandokos.organization_limit_rule WHERE " + byTenant,
+	Count:  "SELECT count(*) FROM pandokos.organization_limit_rule WHERE " + byTenant,
+}}

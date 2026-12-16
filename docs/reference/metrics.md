@@ -23,7 +23,7 @@ Kinds: `H` histogram, `C` counter, `G` gauge, `OC` counter read at collection. A
 | `pandokos.gen_ai.client.cost` | M7 | C | `{cost}` | `gen_ai.operation.name`, `gen_ai.provider.name`, `gen_ai.request.model`, `pandokos.currency` | `pandokos_gen_ai_client_cost_total` | The recorded cost of each request that has a known price, in the currency of the price. |
 | `pandokos.gen_ai.client.cost_unknown` | M8 | C | `{request}` | `gen_ai.operation.name`, `gen_ai.provider.name`, `gen_ai.request.model`, `pandokos.cost.reason` | `pandokos_gen_ai_client_cost_unknown_total` | Each request with usage whose cost could not be computed. |
 | `pandokos.provider.rate_limited` | M9 | C | `{response}` | `gen_ai.provider.name`, `pandokos.credential.id` | `pandokos_provider_rate_limited_total` | Each answer of 429 from a provider. The one metric that names an identifier: the provider credential ID. |
-| `pandokos.limits.refusals` | M10 | C | `{request}` | `pandokos.limit.code`, `pandokos.limit.metric`, `pandokos.limit.level`, `pandokos.limit.subject`, `pandokos.limit.scope` | `pandokos_limits_refusals_total` | Each request refused by a limit. The subject is its kind (`tenant`, `service_account`, `key`), never an ID. |
+| `pandokos.limits.refusals` | M10 | C | `{request}` | `pandokos.limit.code`, `pandokos.limit.metric`, `pandokos.limit.level`, `pandokos.limit.subject`, `pandokos.limit.scope` | `pandokos_limits_refusals_total` | Each request refused by a limit. The level is the one that set it: `platform` for a ceiling the platform set on the organization, `organization`, or `tenant`. The subject is its kind (`tenant`, `service_account`, `key`), never an ID. |
 | `pandokos.limits.estimate_ratio` | M11 | H | `1` | `pandokos.limit.quantity` | `pandokos_limits_estimate_ratio` | For each request with an estimate: settled divided by reserved, per quantity, when something was reserved. |
 | `pandokos.ledger.records` | M12 | OC | `{record}` | `pandokos.result` | `pandokos_ledger_records_total` | Read at collection: usage records written, rejected by the database, and lost at shutdown. |
 | `pandokos.ledger.admission_refused` | M13 | OC | `{request}` | none | `pandokos_ledger_admission_refused_total` | Read at collection: requests the ledger refused because its buffer was full. |
@@ -95,6 +95,7 @@ Kinds: `H` histogram, `C` counter, `G` gauge, `OC` counter read at collection. A
 | `pandokos.vault.installation_data_keys` | M79 | G | `{key}` | none | `pandokos_vault_installation_data_keys` | Recorded by the worker at each pass of the re-wrap job: the data keys not yet wrapped by an organization key; it reaches 0 once the upgrade is complete and every data key is under the key of its organization. Absent before the first pass after completion. |
 | `pandokos.identity.legacy` | M80 | G | `{entry}` | `kind` | `pandokos_identity_legacy` | Recorded by the worker at each pass of the job for organizations: what stays in the model of v0.4 after the upgrade to identity by level, by kind (`platform_issuer`, `identity`, `tenant_issuer`, `user`, `federated_users`); 0 once nothing of that kind is left. `federated_users` counts users, the other kinds count entries; `identity` counts every entry of that kind whatever the reason. Absent before the first pass. `pandokos upgrade status` and the list of legacy identities say which. |
 | `pandokos.authn.legacy_tokens` | M81 | C | `{token}` | none | `pandokos_authn_legacy_tokens_total` | Recorded as it happens, by every process that authenticates tokens: each token served by the path of v0.4, with the tenant claim. It stops growing when the identities that use it are converted. |
+| `pandokos.organization.events` | M82 | C | `{event}` | `outcome` | `pandokos_organization_events_total` | Recorded as it happens by the worker that delivers the events of an organization to its webhook: `delivered` for an event the receiver accepted, `failed` for an attempt that did not succeed, `skipped` for an event the delivery gave up after the last attempt (`events.delivery.max_attempts`); the organization recovers it from the export. It carries no organization attribute. |
 
 `target_info` (the resource of the process as labels, value 1) is added by the scrape endpoint and by the OTLP receiver of Prometheus.
 
@@ -141,7 +142,7 @@ The duration of the HTTP server uses the boundaries of the GenAI durations, not 
 | `pandokos.credential.id` | the ID of a provider credential, only on the 429 counter |
 | `pandokos.limit.code` | `rate_limited`, `quota_exceeded`, `no_price` |
 | `pandokos.limit.metric` | `concurrent_requests`, `requests_per_minute`, `tokens_per_minute`, `requests_per_day`, `requests_per_month`, `tokens_per_day`, `tokens_per_month`, `cost_per_day`, `cost_per_month` |
-| `pandokos.limit.level` | `platform`, `tenant` |
+| `pandokos.limit.level` | `platform`, `organization`, `tenant` |
 | `pandokos.limit.subject` | the kind of the subject: `tenant`, `service_account`, `key` |
 | `pandokos.limit.scope` | `all`, `provider`, `model` |
 | `pandokos.limit.quantity` | `tokens`, `cost` |

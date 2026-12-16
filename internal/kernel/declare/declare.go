@@ -199,12 +199,19 @@ type EventDestination struct {
 	Enabled     *bool     `yaml:"enabled,omitempty"`
 }
 
+// EventWebhook is the event webhook of an organization: its address and whether it delivers, never its signing
+// secret.
+type EventWebhook struct {
+	URL     string `yaml:"url"`
+	Enabled *bool  `yaml:"enabled,omitempty"`
+}
+
 // Options are what the caller gives Diff and Apply beyond the document.
 type Options struct {
 	// SecretSink receives the signing secret of an event destination that apply creates, under the
-	// name "event-destination-<destination>", once; the secret is in no document, plan line or
-	// error. With no sink an absent destination is not created: it is skipped, and the plan line
-	// says so.
+	// name "event-destination-<destination>", and that of the event webhook of an organization, under the
+	// name "organization-event-webhook", once; the secret is in no document, plan line or error. With no sink an
+	// absent destination or webhook is not created: it is skipped, and the plan line says so.
 	SecretSink func(name string, secret []byte) error
 }
 

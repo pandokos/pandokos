@@ -59,8 +59,20 @@ type Part struct {
 	// CheckSecrets opens, in memory, the sealed secrets of the owner's files in the bundle at dir and returns
 	// how many opened. open gives the data key of a key version in the domain asked for.
 	CheckSecrets func(dir string, open func(d vault.Domain, keyVersion string) (*vault.DataKey, error)) (int, error)
+	// Released lists the tables of the owner that name the tenant and are not in the inventory (the inventory of
+	// v0.4 is fixed): release deletes the rows of each with its Delete and counts the rest with its Count, and
+	// they are not carried.
+	Released []Table
+	// ExportWarnings returns what the owner holds of the tenant that the bundle does not carry, one line each;
+	// the export's report lists them. Nil for none.
+	ExportWarnings func(ctx context.Context, tx pgx.Tx) ([]string, error)
 	// Masked returns the columns of a table that the comparison leaves out (nil for none).
 	Masked func(table string, withoutSecrets bool) []string
+	// Keep says, for the tables of the owner it names, whether the cell keeps a row of the bundle: drop is "" to
+	// keep it, else the reason the row is dropped. The import copies the rows kept only and reports the others
+	// ("<table>: <n> rows dropped: <reason>"), and the comparison expects the rows kept only. A table it does not
+	// name keeps every row.
+	Keep map[string]func(ctx context.Context, tx pgx.Tx, r Row) (drop string, err error)
 }
 
 // The tenant filters. The tenant is the one the transaction set with set_config('app.tenant_id', $1, true):

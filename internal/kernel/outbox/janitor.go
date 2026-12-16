@@ -89,6 +89,9 @@ func (j *Janitor) Pass(ctx context.Context) (err error) {
 			}
 		}
 	}
+	if oerr := j.organizations(ctx); err == nil {
+		err = oerr
+	}
 	j.mu.Lock()
 	j.stats.Events += events
 	j.stats.Expired += expired
@@ -114,6 +117,19 @@ func (j *Janitor) Pass(ctx context.Context) (err error) {
 	}
 	if events+limitEvents > 0 {
 		j.log().Info("event retention applied", slog.Uint64("events", events), slog.Uint64("expired", expired), slog.Uint64("limit_events", limitEvents))
+	}
+	return err
+}
+
+// organizations removes the events of every organization recorded before the retention.
+func (j *Janitor) organizations(ctx context.Context) error {
+	var removed int64
+	err := j.DB.Platform(ctx, func(c context.Context, tx store.Tx) (err error) {
+		removed, err = queries.New(tx).RetainOrganizationEvents(c, time.Now().Add(-j.Retention))
+		return err
+	})
+	if removed > 0 {
+		j.log().Info("organization event retention applied", slog.Int64("events", removed))
 	}
 	return err
 }

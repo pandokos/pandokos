@@ -92,7 +92,6 @@ func TestWritesRefusedForAClosedTenant(t *testing.T) {
 	t.Parallel()
 	api := apitest.New(t)
 	plat := api.PlatformCaller()
-	cat := api.Catalog(t)
 
 	deleting, deletingKey := api.Tenant(t, apitest.UniqueName("closed-ing"))
 	deleted, _ := api.Tenant(t, apitest.UniqueName("closed-ed"))
@@ -102,12 +101,6 @@ func TestWritesRefusedForAClosedTenant(t *testing.T) {
 
 	// The operations that write a row for a tenant, with a valid call each.
 	writes := map[string]func(id string) *apitest.Response{
-		"grantModel": func(id string) *apitest.Response {
-			return plat.Do(t, "PUT", "/v1/models/"+cat.Selected.ID+"/grants/"+id, nil, nil)
-		},
-		"createPlatformLimit": func(id string) *apitest.Response {
-			return plat.Do(t, "POST", "/v1/platform-limits", map[string]any{"tenant": id, "metric": "requests_per_day", "limit": 1000, "enforce": true}, nil)
-		},
 		"openSupportAction": func(id string) *apitest.Response {
 			return plat.Do(t, "POST", "/v1/tenant-support/"+id+"/actions", map[string]any{"reason": apitest.Reason("open"), "permissions": []string{authz.MemberRead}}, nil)
 		},
@@ -116,10 +109,10 @@ func TestWritesRefusedForAClosedTenant(t *testing.T) {
 	// it, or only change one that exists: they are covered by their own tests. Any other one must be
 	// classified here.
 	changes := map[string]bool{"suspendTenant": true, "reactivateTenant": true, "requestTenantDeletion": true, "cancelTenantDeletion": true,
-		"disableTenantCredential": true, "revokeTenantCredential": true, "closeSupportAction": true, "revokeModelGrant": true, "deletePlatformIssuerTenant": true}
+		"disableTenantCredential": true, "revokeTenantCredential": true, "closeSupportAction": true, "deletePlatformIssuerTenant": true}
 	inBody := bodyNamesTenant(t)
-	if !inBody["createPlatformLimit"] {
-		t.Fatalf("the body of createPlatformLimit names no tenant in the specification: the derivation is broken (%v)", inBody)
+	if !inBody["createOrganizationLimit"] {
+		t.Fatalf("the body of createOrganizationLimit names no tenant in the specification: the derivation is broken (%v)", inBody)
 	}
 	for _, op := range adminapi.Operations {
 		if op.Method == "GET" || !strings.Contains(op.Path, "{tenant}") && !inBody[op.ID] {

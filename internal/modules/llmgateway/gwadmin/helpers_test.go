@@ -365,7 +365,7 @@ type world struct {
 
 	// The limit rules of sprint 5.2, seeded as superuser: a rule of the tenant and a platform rule
 	// for it.
-	limitRule, platformLimit string
+	limitRule, platformLimit, organizationLimit string
 
 	// A scheduled price version of the tenant's own price lists (sprint 5.4), seeded as superuser.
 	tenantPrice string
@@ -411,7 +411,8 @@ func (w *world) fill(t *testing.T, name string) {
 	w.platformIssuer = w.api.SeedPlatformIssuer(t)
 	w.api.SeedPlatformIssuerTenant(t, w.platformIssuer, w.tenant.ID)
 	w.limitRule = w.api.SeedLimitRule(t, w.tenant.ID)
-	w.platformLimit = w.api.SeedPlatformLimit(t, w.tenant.ID)
+	w.platformLimit = w.api.SeedPlatformOrganizationLimit(t, w.api.TenantsOrganization(t).ID)
+	w.organizationLimit = w.api.SeedOrganizationLimit(t, w.api.TenantsOrganization(t).ID)
 	w.destination = w.api.SeedEventDestination(t, w.tenant.ID)
 	tid, err := tenant.ParseID(w.tenant.ID)
 	if err != nil {
@@ -424,5 +425,22 @@ func (w *world) params() apitest.Params {
 	return apitest.Params{Tenant: w.tenant.ID, ServiceAccount: w.sa.ID, VirtualKey: w.key.Key.ID, PlatformKey: w.platformK.Key.ID, Credential: w.cred.ID,
 		Provider: w.cat.Provider.Name, Endpoint: w.cat.Endpoint.Name, Model: w.cat.All.ID, PriceVersion: w.pv.ID, PriceImport: w.imp,
 		TokenIssuer: w.tokenIssuer, SubjectMapping: w.mapping, PlatformIssuer: w.platformIssuer,
-		LimitRule: w.limitRule, PlatformLimit: w.platformLimit, TenantPrice: w.tenantPrice, Destination: w.destination}
+		LimitRule: w.limitRule, PlatformLimit: w.platformLimit, OrganizationLimit: w.organizationLimit, TenantPrice: w.tenantPrice, Destination: w.destination}
+}
+
+// converted completes the upgrade and converts governance, as `pandokos upgrade complete` does, so that the writes of grants and
+// ceilings are open.
+func converted(t testing.TB, api *apitest.API) {
+	t.Helper()
+	api.DB.CompleteUpgrade(t)
+	api.DB.ConvertGovernance(t)
+}
+
+// grantToTenant makes a selected model reach a tenant: the platform grants it to the organization of the tenants and the
+// organization to the tenant.
+func grantToTenant(t testing.TB, api *apitest.API, model, tenantID string) {
+	t.Helper()
+	org := api.TenantsOrganization(t)
+	ok(t, api.Do(t, "PUT", "/v1/models/"+model+"/grants/"+org.ID, api.PlatformKey(), nil, nil), 200, nil)
+	ok(t, org.Do(t, "PUT", "/model-grants/"+model+"/tenants/"+tenantID, nil, nil), 200, nil)
 }

@@ -240,4 +240,6 @@ const (
 	// rule is: all, provider or model (sprint 5.2 section 5.8).
 	HeaderLimitCurrency = "X-Pandokos-Limit-Currency"
 	HeaderLimitScope    = "X-Pandokos-Limit-Scope"
+	// HeaderLimitLevel names the level of the rule that refused: platform, organization or tenant.
+	HeaderLimitLevel = "X-Pandokos-Limit-Level"
 )

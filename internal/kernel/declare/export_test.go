@@ -70,12 +70,12 @@ func wantPlatform() *tdoc {
 			{Provider: "openai", Name: "gpt-4o", UpstreamID: "gpt-4o-2024-11-20", DisplayName: "GPT-4o", Status: "active", Availability: "selected", Capabilities: []string{"chat", "vision"}, ContextWindow: 128000, MaxOutputTokens: 16384},
 			{Provider: "openai", Name: "gpt-4o-mini", UpstreamID: "gpt-4o-mini", Status: "active", Availability: "all", Capabilities: []string{"chat"}, ContextWindow: 128000, MaxOutputTokens: 16384},
 		},
-		ModelGrants: []gwdeclare.ModelGrant{{Provider: "openai", Model: "gpt-4o", Tenant: "acme"}},
+		ModelGrants: []gwdeclare.ModelGrant{{Provider: "openai", Model: "gpt-4o", Organizations: []string{"acme"}}},
 		PriceOverrides: []gwdeclare.PriceVersion{{Provider: "openai", Model: "gpt-4o", ValidFrom: "2026-03-01T00:00:00Z", Note: "negotiated", Currency: "USD",
 			Rates: []gwdeclare.Rate{{Category: "input", Threshold: 0, Rate: "2.00"}, {Category: "output", Threshold: 0, Rate: "8.00"}}}},
 		PlatformLimits: []gwdeclare.Limit{
-			{Tenant: "acme", Provider: "openai", Metric: "tokens_per_day", Limit: 5000000, Enforce: true},
-			{Tenant: "default", Metric: "requests_per_minute", Limit: 600, Enforce: true},
+			{Organization: "acme", Provider: "openai", Metric: "tokens_per_day", Limit: 5000000, Enforce: true},
+			{Metric: "requests_per_minute", Limit: 600, Enforce: true},
 		},
 	}
 }

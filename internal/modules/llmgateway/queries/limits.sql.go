@@ -271,83 +271,6 @@ func (q *Queries) CreateLimitRule(ctx context.Context, arg CreateLimitRuleParams
 	return i, err
 }
 
-const createPlatformLimitRule = `-- name: CreatePlatformLimitRule :one
-
-WITH r AS (
-    INSERT INTO pandokos.platform_limit_rule (tenant_id, provider_id, model_id, metric, limit_value, currency, enforce,
-                                              thresholds)
-    VALUES ($1::uuid, $2::uuid, $3::uuid,
-            $4::text, $5::bigint, $6::text,
-            $7::boolean, $8::smallint[])
-    RETURNING id, tenant_id, metric, limit_value, created_at, updated_at, currency, enforce, thresholds, provider_id, model_id
-)
-SELECT r.id, r.tenant_id,
-       COALESCE(r.provider_id::text, '')::text AS provider_id, COALESCE(r.model_id::text, '')::text AS model_id,
-       COALESCE(p.name, '')::text AS provider, COALESCE(m.name, '')::text AS model,
-       r.metric, r.limit_value, r.currency, r.enforce, r.thresholds, r.created_at, r.updated_at
-  FROM r
-  LEFT JOIN pandokos.provider p ON p.id = r.provider_id
-  LEFT JOIN pandokos.model m ON m.id = r.model_id
-`
-
-type CreatePlatformLimitRuleParams struct {
-	TenantID   *string
-	ProviderID *string
-	ModelID    *string
-	Metric     string
-	LimitValue int64
-	Currency   string
-	Enforce    bool
-	Thresholds []int16
-}
-
-type CreatePlatformLimitRuleRow struct {
-	ID         string
-	TenantID   *string
-	ProviderID string
-	ModelID    string
-	Provider   string
-	Model      string
-	Metric     string
-	LimitValue int64
-	Currency   string
-	Enforce    bool
-	Thresholds []int16
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
-}
-
-// Administration API, platform session (admin pool).
-func (q *Queries) CreatePlatformLimitRule(ctx context.Context, arg CreatePlatformLimitRuleParams) (CreatePlatformLimitRuleRow, error) {
-	row := q.db.QueryRow(ctx, createPlatformLimitRule,
-		arg.TenantID,
-		arg.ProviderID,
-		arg.ModelID,
-		arg.Metric,
-		arg.LimitValue,
-		arg.Currency,
-		arg.Enforce,
-		arg.Thresholds,
-	)
-	var i CreatePlatformLimitRuleRow
-	err := row.Scan(
-		&i.ID,
-		&i.TenantID,
-		&i.ProviderID,
-		&i.ModelID,
-		&i.Provider,
-		&i.Model,
-		&i.Metric,
-		&i.LimitValue,
-		&i.Currency,
-		&i.Enforce,
-		&i.Thresholds,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
 const deleteLimitRule = `-- name: DeleteLimitRule :one
 WITH r AS (
     DELETE FROM pandokos.limit_rule
@@ -488,58 +411,6 @@ func (q *Queries) DeleteLimitRulesOfSubject(ctx context.Context, arg DeleteLimit
 	return items, nil
 }
 
-const deletePlatformLimitRule = `-- name: DeletePlatformLimitRule :one
-WITH r AS (
-    DELETE FROM pandokos.platform_limit_rule
-     WHERE id = $1::uuid
-    RETURNING id, tenant_id, metric, limit_value, created_at, updated_at, currency, enforce, thresholds, provider_id, model_id
-)
-SELECT r.id, r.tenant_id,
-       COALESCE(r.provider_id::text, '')::text AS provider_id, COALESCE(r.model_id::text, '')::text AS model_id,
-       COALESCE(p.name, '')::text AS provider, COALESCE(m.name, '')::text AS model,
-       r.metric, r.limit_value, r.currency, r.enforce, r.thresholds, r.created_at, r.updated_at
-  FROM r
-  LEFT JOIN pandokos.provider p ON p.id = r.provider_id
-  LEFT JOIN pandokos.model m ON m.id = r.model_id
-`
-
-type DeletePlatformLimitRuleRow struct {
-	ID         string
-	TenantID   *string
-	ProviderID string
-	ModelID    string
-	Provider   string
-	Model      string
-	Metric     string
-	LimitValue int64
-	Currency   string
-	Enforce    bool
-	Thresholds []int16
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
-}
-
-func (q *Queries) DeletePlatformLimitRule(ctx context.Context, id string) (DeletePlatformLimitRuleRow, error) {
-	row := q.db.QueryRow(ctx, deletePlatformLimitRule, id)
-	var i DeletePlatformLimitRuleRow
-	err := row.Scan(
-		&i.ID,
-		&i.TenantID,
-		&i.ProviderID,
-		&i.ModelID,
-		&i.Provider,
-		&i.Model,
-		&i.Metric,
-		&i.LimitValue,
-		&i.Currency,
-		&i.Enforce,
-		&i.Thresholds,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
 const getLimitRule = `-- name: GetLimitRule :one
 SELECT r.id, r.subject_kind,
        COALESCE(r.service_account_id::text, k.key_id, r.subject_mapping_id::text, '')::text AS subject_id,
@@ -577,54 +448,6 @@ func (q *Queries) GetLimitRule(ctx context.Context, id string) (GetLimitRuleRow,
 		&i.ID,
 		&i.SubjectKind,
 		&i.SubjectID,
-		&i.ProviderID,
-		&i.ModelID,
-		&i.Provider,
-		&i.Model,
-		&i.Metric,
-		&i.LimitValue,
-		&i.Currency,
-		&i.Enforce,
-		&i.Thresholds,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
-const getPlatformLimitRule = `-- name: GetPlatformLimitRule :one
-SELECT r.id, r.tenant_id,
-       COALESCE(r.provider_id::text, '')::text AS provider_id, COALESCE(r.model_id::text, '')::text AS model_id,
-       COALESCE(p.name, '')::text AS provider, COALESCE(m.name, '')::text AS model,
-       r.metric, r.limit_value, r.currency, r.enforce, r.thresholds, r.created_at, r.updated_at
-  FROM pandokos.platform_limit_rule r
-  LEFT JOIN pandokos.provider p ON p.id = r.provider_id
-  LEFT JOIN pandokos.model m ON m.id = r.model_id
- WHERE r.id = $1::uuid
-`
-
-type GetPlatformLimitRuleRow struct {
-	ID         string
-	TenantID   *string
-	ProviderID string
-	ModelID    string
-	Provider   string
-	Model      string
-	Metric     string
-	LimitValue int64
-	Currency   string
-	Enforce    bool
-	Thresholds []int16
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
-}
-
-func (q *Queries) GetPlatformLimitRule(ctx context.Context, id string) (GetPlatformLimitRuleRow, error) {
-	row := q.db.QueryRow(ctx, getPlatformLimitRule, id)
-	var i GetPlatformLimitRuleRow
-	err := row.Scan(
-		&i.ID,
-		&i.TenantID,
 		&i.ProviderID,
 		&i.ModelID,
 		&i.Provider,
@@ -812,8 +635,7 @@ type ListLimitRulesRow struct {
 // identifier (migration 0011); every statement that returns a rule also returns subject_id (the
 // service account ID, the key ID of the virtual key, or the ID of the subject mapping) and the
 // names of the provider and the model, read through the foreign keys.
-// Gateway pool, session of the tenant whose rules are loaded. platform_limit_rule shows the
-// defaults and the tenant's own rows in that session.
+// Gateway pool, session of the tenant whose rules are loaded.
 func (q *Queries) ListLimitRules(ctx context.Context) ([]ListLimitRulesRow, error) {
 	rows, err := q.db.Query(ctx, listLimitRules)
 	if err != nil {
@@ -949,152 +771,6 @@ func (q *Queries) ListLimitRulesPage(ctx context.Context, arg ListLimitRulesPage
 	return items, nil
 }
 
-const listPlatformLimitRules = `-- name: ListPlatformLimitRules :many
-SELECT r.id, (r.tenant_id IS NULL)::boolean AS is_default,
-       COALESCE(r.provider_id::text, '')::text AS provider_id, COALESCE(r.model_id::text, '')::text AS model_id,
-       COALESCE(p.name, '')::text AS provider, COALESCE(m.name, '')::text AS model,
-       r.metric, r.limit_value, r.currency, r.enforce, r.thresholds
-  FROM pandokos.platform_limit_rule r
-  LEFT JOIN pandokos.provider p ON p.id = r.provider_id
-  LEFT JOIN pandokos.model m ON m.id = r.model_id
- ORDER BY r.tenant_id NULLS FIRST, r.id
-`
-
-type ListPlatformLimitRulesRow struct {
-	ID         string
-	IsDefault  bool
-	ProviderID string
-	ModelID    string
-	Provider   string
-	Model      string
-	Metric     string
-	LimitValue int64
-	Currency   string
-	Enforce    bool
-	Thresholds []int16
-}
-
-func (q *Queries) ListPlatformLimitRules(ctx context.Context) ([]ListPlatformLimitRulesRow, error) {
-	rows, err := q.db.Query(ctx, listPlatformLimitRules)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListPlatformLimitRulesRow{}
-	for rows.Next() {
-		var i ListPlatformLimitRulesRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.IsDefault,
-			&i.ProviderID,
-			&i.ModelID,
-			&i.Provider,
-			&i.Model,
-			&i.Metric,
-			&i.LimitValue,
-			&i.Currency,
-			&i.Enforce,
-			&i.Thresholds,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listPlatformLimitRulesPage = `-- name: ListPlatformLimitRulesPage :many
-
-SELECT r.id, r.tenant_id,
-       COALESCE(r.provider_id::text, '')::text AS provider_id, COALESCE(r.model_id::text, '')::text AS model_id,
-       COALESCE(p.name, '')::text AS provider, COALESCE(m.name, '')::text AS model,
-       r.metric, r.limit_value, r.currency, r.enforce, r.thresholds, r.created_at, r.updated_at
-  FROM pandokos.platform_limit_rule r
-  LEFT JOIN pandokos.provider p ON p.id = r.provider_id
-  LEFT JOIN pandokos.model m ON m.id = r.model_id
- WHERE ($1::text = ''
-        OR ($1::text = 'default' AND r.tenant_id IS NULL)
-        OR r.tenant_id::text = $1::text)
-   AND ($2::text = '' OR r.metric = $2::text)
-   AND (NOT $3::boolean OR CASE $4::text
-            WHEN 'created_at'  THEN r.id > $5::uuid
-            WHEN '-created_at' THEN r.id < $5::uuid
-            ELSE false END)
- ORDER BY CASE WHEN $4::text = 'created_at'  THEN r.id END ASC,
-          CASE WHEN $4::text = '-created_at' THEN r.id END DESC
- LIMIT $6::integer
-`
-
-type ListPlatformLimitRulesPageParams struct {
-	AppliesTo string
-	Metric    string
-	After     bool
-	Sort      string
-	AfterID   string
-	PageSize  int32
-}
-
-type ListPlatformLimitRulesPageRow struct {
-	ID         string
-	TenantID   *string
-	ProviderID string
-	ModelID    string
-	Provider   string
-	Model      string
-	Metric     string
-	LimitValue int64
-	Currency   string
-	Enforce    bool
-	Thresholds []int16
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
-}
-
-// applies_to: ” every row, 'default' the rows without tenant, otherwise a tenant ID.
-func (q *Queries) ListPlatformLimitRulesPage(ctx context.Context, arg ListPlatformLimitRulesPageParams) ([]ListPlatformLimitRulesPageRow, error) {
-	rows, err := q.db.Query(ctx, listPlatformLimitRulesPage,
-		arg.AppliesTo,
-		arg.Metric,
-		arg.After,
-		arg.Sort,
-		arg.AfterID,
-		arg.PageSize,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListPlatformLimitRulesPageRow{}
-	for rows.Next() {
-		var i ListPlatformLimitRulesPageRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.TenantID,
-			&i.ProviderID,
-			&i.ModelID,
-			&i.Provider,
-			&i.Model,
-			&i.Metric,
-			&i.LimitValue,
-			&i.Currency,
-			&i.Enforce,
-			&i.Thresholds,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listPriceCurrenciesForScope = `-- name: ListPriceCurrenciesForScope :many
 
 SELECT DISTINCT v.currency
@@ -1136,77 +812,6 @@ func (q *Queries) ListPriceCurrenciesForScope(ctx context.Context, arg ListPrice
 			return nil, err
 		}
 		items = append(items, currency)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listTenantPlatformLimitRules = `-- name: ListTenantPlatformLimitRules :many
-
-SELECT r.id, (r.tenant_id IS NULL)::boolean AS is_default,
-       COALESCE(r.provider_id::text, '')::text AS provider_id, COALESCE(r.model_id::text, '')::text AS model_id,
-       COALESCE(p.name, '')::text AS provider, COALESCE(m.name, '')::text AS model,
-       r.metric, r.limit_value, r.currency, r.enforce, r.thresholds, r.created_at, r.updated_at
-  FROM pandokos.platform_limit_rule r
-  LEFT JOIN pandokos.provider p ON p.id = r.provider_id
-  LEFT JOIN pandokos.model m ON m.id = r.model_id
- WHERE (NOT $1::boolean OR r.id > $2::uuid)
- ORDER BY r.id
- LIMIT $3::integer
-`
-
-type ListTenantPlatformLimitRulesParams struct {
-	After    bool
-	AfterID  string
-	PageSize int32
-}
-
-type ListTenantPlatformLimitRulesRow struct {
-	ID         string
-	IsDefault  bool
-	ProviderID string
-	ModelID    string
-	Provider   string
-	Model      string
-	Metric     string
-	LimitValue int64
-	Currency   string
-	Enforce    bool
-	Thresholds []int16
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
-}
-
-// The ceilings that apply to the tenant of the session: the defaults and its own rows.
-func (q *Queries) ListTenantPlatformLimitRules(ctx context.Context, arg ListTenantPlatformLimitRulesParams) ([]ListTenantPlatformLimitRulesRow, error) {
-	rows, err := q.db.Query(ctx, listTenantPlatformLimitRules, arg.After, arg.AfterID, arg.PageSize)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListTenantPlatformLimitRulesRow{}
-	for rows.Next() {
-		var i ListTenantPlatformLimitRulesRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.IsDefault,
-			&i.ProviderID,
-			&i.ModelID,
-			&i.Provider,
-			&i.Model,
-			&i.Metric,
-			&i.LimitValue,
-			&i.Currency,
-			&i.Enforce,
-			&i.Thresholds,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -1280,55 +885,6 @@ SELECT pg_catalog.pg_advisory_xact_lock(
 func (q *Queries) LockLimitRules(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, lockLimitRules)
 	return err
-}
-
-const lockPlatformLimitRule = `-- name: LockPlatformLimitRule :one
-SELECT r.id, r.tenant_id,
-       COALESCE(r.provider_id::text, '')::text AS provider_id, COALESCE(r.model_id::text, '')::text AS model_id,
-       COALESCE(p.name, '')::text AS provider, COALESCE(m.name, '')::text AS model,
-       r.metric, r.limit_value, r.currency, r.enforce, r.thresholds, r.created_at, r.updated_at
-  FROM pandokos.platform_limit_rule r
-  LEFT JOIN pandokos.provider p ON p.id = r.provider_id
-  LEFT JOIN pandokos.model m ON m.id = r.model_id
- WHERE r.id = $1::uuid
-   FOR UPDATE OF r
-`
-
-type LockPlatformLimitRuleRow struct {
-	ID         string
-	TenantID   *string
-	ProviderID string
-	ModelID    string
-	Provider   string
-	Model      string
-	Metric     string
-	LimitValue int64
-	Currency   string
-	Enforce    bool
-	Thresholds []int16
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
-}
-
-func (q *Queries) LockPlatformLimitRule(ctx context.Context, id string) (LockPlatformLimitRuleRow, error) {
-	row := q.db.QueryRow(ctx, lockPlatformLimitRule, id)
-	var i LockPlatformLimitRuleRow
-	err := row.Scan(
-		&i.ID,
-		&i.TenantID,
-		&i.ProviderID,
-		&i.ModelID,
-		&i.Provider,
-		&i.Model,
-		&i.Metric,
-		&i.LimitValue,
-		&i.Currency,
-		&i.Enforce,
-		&i.Thresholds,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
 }
 
 const recordUnlimitedTraffic = `-- name: RecordUnlimitedTraffic :one
@@ -1445,73 +1001,6 @@ func (q *Queries) UpdateLimitRule(ctx context.Context, arg UpdateLimitRuleParams
 		&i.ID,
 		&i.SubjectKind,
 		&i.SubjectID,
-		&i.ProviderID,
-		&i.ModelID,
-		&i.Provider,
-		&i.Model,
-		&i.Metric,
-		&i.LimitValue,
-		&i.Currency,
-		&i.Enforce,
-		&i.Thresholds,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
-const updatePlatformLimitRule = `-- name: UpdatePlatformLimitRule :one
-WITH r AS (
-    UPDATE pandokos.platform_limit_rule
-       SET limit_value = $1::bigint,
-           enforce     = $2::boolean,
-           thresholds  = $3::smallint[]
-     WHERE id = $4::uuid
-    RETURNING id, tenant_id, metric, limit_value, created_at, updated_at, currency, enforce, thresholds, provider_id, model_id
-)
-SELECT r.id, r.tenant_id,
-       COALESCE(r.provider_id::text, '')::text AS provider_id, COALESCE(r.model_id::text, '')::text AS model_id,
-       COALESCE(p.name, '')::text AS provider, COALESCE(m.name, '')::text AS model,
-       r.metric, r.limit_value, r.currency, r.enforce, r.thresholds, r.created_at, r.updated_at
-  FROM r
-  LEFT JOIN pandokos.provider p ON p.id = r.provider_id
-  LEFT JOIN pandokos.model m ON m.id = r.model_id
-`
-
-type UpdatePlatformLimitRuleParams struct {
-	LimitValue int64
-	Enforce    bool
-	Thresholds []int16
-	ID         string
-}
-
-type UpdatePlatformLimitRuleRow struct {
-	ID         string
-	TenantID   *string
-	ProviderID string
-	ModelID    string
-	Provider   string
-	Model      string
-	Metric     string
-	LimitValue int64
-	Currency   string
-	Enforce    bool
-	Thresholds []int16
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
-}
-
-func (q *Queries) UpdatePlatformLimitRule(ctx context.Context, arg UpdatePlatformLimitRuleParams) (UpdatePlatformLimitRuleRow, error) {
-	row := q.db.QueryRow(ctx, updatePlatformLimitRule,
-		arg.LimitValue,
-		arg.Enforce,
-		arg.Thresholds,
-		arg.ID,
-	)
-	var i UpdatePlatformLimitRuleRow
-	err := row.Scan(
-		&i.ID,
-		&i.TenantID,
 		&i.ProviderID,
 		&i.ModelID,
 		&i.Provider,

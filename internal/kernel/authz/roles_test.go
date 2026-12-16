@@ -56,8 +56,8 @@ func TestCatalogueAdditions(t *testing.T) {
 			support = append(support, p)
 		}
 	}
-	if count[authz.ScopeTenant] != 37 || count[authz.ScopePlatform] != 35 || count[authz.ScopeSelf] != 2 || count[authz.ScopeOrganization] != 23 || len(authz.Catalogue()) != 97 {
-		t.Errorf("scopes %v (%d permissions), want 37 tenant, 35 platform, 2 self, 23 organization (97)", count, len(authz.Catalogue()))
+	if count[authz.ScopeTenant] != 37 || count[authz.ScopePlatform] != 36 || count[authz.ScopeSelf] != 2 || count[authz.ScopeOrganization] != 31 || len(authz.Catalogue()) != 106 {
+		t.Errorf("scopes %v (%d permissions), want 37 tenant, 35 platform, 2 self, 31 organization (106)", count, len(authz.Catalogue()))
 	}
 	wantInTenant := []string{"tenant_credential:read", "tenant_credential:revoke", "tenant_support:open", "tenant_support:read"}
 	if got := names(inTenant); !reflect.DeepEqual(got, wantInTenant) {
@@ -252,9 +252,9 @@ func TestEffectiveGranted(t *testing.T) {
 		{"granted counts for a member", authz.Principal{Kind: authz.KindUser, TenantID: a, TenantState: tenant.StateActive, Roles: []string{authz.RoleUsageViewer, "custom"}, Granted: []string{authz.RoleRead}},
 			[]string{authz.EventRead, authz.IdentityRead, perm.LimitRead, perm.ModelRead, perm.PriceListRead, authz.RoleRead, authz.SessionSelf, perm.UsageRead}},
 		{"granted does not count for a platform principal", authz.Principal{Kind: authz.KindPlatform, Roles: []string{authz.RolePlatformAuditor}, Granted: []string{authz.MemberRead, authz.RoleRead}},
-			[]string{perm.CatalogRead, authz.IdentityRead, authz.KEKRead, authz.MetricsRead, authz.PlatformAuditRead, authz.PlatformEventRead, authz.PlatformIssuerRead, authz.PlatformKeyRead, perm.PlatformLimitRead, authz.PlatformOrganizationRead, authz.PlatformServiceAccountRead, authz.PlatformSubjectMappingRead, authz.TenantRead, authz.TenantSupportRead, authz.UserRead}},
+			[]string{perm.CatalogRead, authz.IdentityRead, authz.KEKRead, authz.MetricsRead, authz.PlatformAuditRead, authz.PlatformEventRead, authz.PlatformIssuerRead, authz.PlatformKeyRead, perm.PlatformLimitRead, perm.PlatformUsageRead, authz.PlatformOrganizationRead, authz.PlatformServiceAccountRead, authz.PlatformSubjectMappingRead, authz.TenantRead, authz.TenantSupportRead, authz.UserRead}},
 		{"granted does not count for a platform user", authz.Principal{Kind: authz.KindUser, Roles: []string{authz.RolePlatformAuditor}, Granted: []string{authz.MemberRead}},
-			[]string{perm.CatalogRead, authz.IdentityRead, authz.KEKRead, authz.MetricsRead, authz.PlatformAuditRead, authz.PlatformEventRead, authz.PlatformIssuerRead, authz.PlatformKeyRead, perm.PlatformLimitRead, authz.PlatformOrganizationRead, authz.PlatformServiceAccountRead, authz.PlatformSubjectMappingRead, authz.SessionSelf, authz.TenantRead, authz.TenantSupportRead, authz.UserRead}},
+			[]string{perm.CatalogRead, authz.IdentityRead, authz.KEKRead, authz.MetricsRead, authz.PlatformAuditRead, authz.PlatformEventRead, authz.PlatformIssuerRead, authz.PlatformKeyRead, perm.PlatformLimitRead, perm.PlatformUsageRead, authz.PlatformOrganizationRead, authz.PlatformServiceAccountRead, authz.PlatformSubjectMappingRead, authz.SessionSelf, authz.TenantRead, authz.TenantSupportRead, authz.UserRead}},
 		{"a principal without tenant roles gets nothing from granted", authz.Principal{Kind: authz.KindServiceAccount, TenantID: a, Roles: nil, Granted: []string{authz.MemberRead}}, nil},
 		{"an unknown name, a platform and a self permission are dropped", authz.Principal{Kind: authz.KindServiceAccount, TenantID: a, Roles: []string{authz.RoleInference},
 			Granted: []string{"ghost:thing", authz.TenantRead, authz.IdentityRead, authz.SessionSelf, "not-a-permission", authz.MemberRead}},

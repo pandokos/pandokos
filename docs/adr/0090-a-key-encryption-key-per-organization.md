@@ -92,3 +92,4 @@ upgrade is rolling, and a v0.4 instance cannot open a data key wrapped any other
 ## History
 
 - 2026-12-14: proposed with sprint 13.1.
+- 2026-12-16: amended by sprint 13.3 ([ADR 0094](0094-the-event-log-and-the-webhook-of-an-organization.md)): the organization's key also seals the organization's own secrets directly, form `0x04 ‖ key version ‖ nonce ‖ ciphertext ‖ tag` with associated data `"pandokos/osec/v1"` ‖ the organization ‖ the purpose ‖ the version (the first is the webhook's signing secret). The rewrap pass seals them again under the active version, and `organization_kek_retire` does not retire a version that still seals one.

@@ -270,6 +270,9 @@ func printMoveReport(sub string, report any, output string, stdout, stderr io.Wr
 	case *tenantmove.ExportReport:
 		fmt.Fprintf(stdout, "exported: manifest %s, audit head %d\n", r.ManifestSHA256, r.AuditHead.Seq)
 		tables(r.Tables)
+		for _, w := range r.Warnings {
+			fmt.Fprintf(stdout, "warning: %s\n", w)
+		}
 	case *tenantmove.RewrapReport:
 		if r.Changed {
 			fmt.Fprintf(stdout, "re-wrapped %d data keys; %d secrets opened; manifest %s\n", r.DataKeys, r.SecretsChecked, r.ManifestSHA256)

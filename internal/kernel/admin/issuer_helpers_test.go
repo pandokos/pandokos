@@ -158,6 +158,8 @@ func clip(s string) string {
 var limitMutations = map[string]bool{
 	"createLimit": true, "updateLimit": true, "deleteLimit": true,
 	"createPlatformLimit": true, "updatePlatformLimit": true, "deletePlatformLimit": true,
+	// Sprint 13.3: the ceilings of an organization on its tenants and the time zone of its counters; gwadmin TestLimitAudit covers them.
+	"createOrganizationLimit": true, "updateOrganizationLimit": true, "deleteOrganizationLimit": true, "setOrganizationLimitTimeZone": true,
 }
 
 // reportsMutations are the mutating operations of sprint 6.2 (the metadata keys a tenant accepts)

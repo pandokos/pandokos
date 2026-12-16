@@ -1,6 +1,7 @@
 package gwdeclare
 
 import (
+	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/declare"
 )
 
@@ -40,8 +41,47 @@ func validateModels(_ *declare.Document, v any) error {
 
 func validateGrants(_ *declare.Document, v any) error {
 	once := declare.Once()
-	for _, g := range v.([]ModelGrant) {
-		if err := once("model grant", g.Provider+"/"+g.Model+" "+g.Tenant); err != nil {
+	for i, g := range v.([]ModelGrant) {
+		switch {
+		case g.Tenant != "":
+			return declare.Invalidf("model_grants[%d].tenant: a grant of the platform names organizations: write organizations", i)
+		case len(g.Tenants) > 0:
+			return declare.Invalidf("model_grants[%d].tenants: a grant of the platform names organizations: write organizations; tenants belong to the document of the organization", i)
+		}
+		for _, o := range g.Organizations {
+			if err := once("model grant", g.Provider+"/"+g.Model+" "+o); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func validateOrganizationGrants(_ *declare.Document, v any) error {
+	once := declare.Once()
+	for i, g := range v.([]ModelGrant) {
+		switch {
+		case g.Tenant != "":
+			return declare.Invalidf("model_grants[%d].tenant: a grant of an organization names tenants: write tenants", i)
+		case len(g.Organizations) > 0:
+			return declare.Invalidf("model_grants[%d].organizations: the organization grants a model to its tenants: write tenants; the platform grants it to organizations", i)
+		}
+		for _, t := range g.Tenants {
+			if err := once("model grant", g.Provider+"/"+g.Model+" "+t); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func validateTimeZones(_ *declare.Document, v any) error {
+	once := declare.Once()
+	for i, z := range v.([]OrganizationTimeZone) {
+		if z.Organization == "" || z.TimeZone == "" {
+			return declare.Invalidf("organization_limit_time_zones[%d] needs organization and time_zone", i)
+		}
+		if err := once("organization time zone", z.Organization); err != nil {
 			return err
 		}
 	}
@@ -73,12 +113,34 @@ func precheckCeilings(_ *declare.Document, v any) error {
 
 func validateCeilings(_ *declare.Document, v any) error {
 	once := declare.Once()
-	ls := v.([]Limit)
-	for _, l := range ls {
+	for i, l := range v.([]Limit) {
 		if l.Metric == "" {
 			return declare.Invalidf("a platform limit has no metric")
 		}
-		if err := once("platform limit", limitKey(l.tenantRef(), l)); err != nil {
+		if l.Tenant != "" {
+			return declare.Invalidf("platform_limits[%d].tenant: a ceiling of the platform names an organization: write organization", i)
+		}
+		if err := once("platform limit", limitKey(l.orgRef(), l)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func validateOrganizationLimits(_ *declare.Document, v any) error {
+	once := declare.Once()
+	for i, l := range v.([]Limit) {
+		switch {
+		case l.Metric == "":
+			return declare.Invalidf("a limit has no metric")
+		case !adminapi.LimitMetric(l.Metric).Valid():
+			return declare.Invalidf("limits[%d].metric is not a metric of limits", i)
+		case l.Subject != "" || l.Mapping != nil:
+			return declare.Invalidf("limits[%d].subject: a ceiling of an organization is on a tenant: write tenant, or none for the default of every tenant", i)
+		case l.Organization != "":
+			return declare.Invalidf("limits[%d].organization: the limits are those of the organization of the document", i)
+		}
+		if err := once("limit", limitKey(l.tenantRef(), l)); err != nil {
 			return err
 		}
 	}
@@ -87,9 +149,12 @@ func validateCeilings(_ *declare.Document, v any) error {
 
 func validateLimits(_ *declare.Document, v any) error {
 	once := declare.Once()
-	for _, l := range v.([]Limit) {
+	for i, l := range v.([]Limit) {
 		if l.Metric == "" {
 			return declare.Invalidf("a limit has no metric")
+		}
+		if l.Organization != "" {
+			return declare.Invalidf("limits[%d].organization: a limit of a tenant has a subject", i)
 		}
 		if l.Mapping != nil {
 			m := l.Mapping

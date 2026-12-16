@@ -30,7 +30,7 @@ default is deny: a request is allowed only when a role of the caller grants the 
 | `tenant_credential:read` | platform | in tenant | Reading and listing the credentials of a tenant (metadata) | `getTenantCredential`, `listTenantCredentials` | `platform-admin` |
 | `tenant_credential:revoke` | platform | in tenant | Disabling or revoking a credential of a tenant, with a reason | `disableTenantCredential`, `revokeTenantCredential` | `platform-admin` |
 | `catalog:read` | platform | - | Reading providers, endpoints, models, model grants, price versions and price imports | `getEndpoint`, `getModel`, `getPriceImport`, `getProvider`, `listEndpoints`, `listModelGrants`, `listModels`, `listPriceImports`, `listPriceVersions`, `listProviders` | `platform-admin`, `platform-auditor` |
-| `catalog:write` | platform | - | Creating, changing and deleting providers, endpoints and models; granting models to tenants and revoking grants | `createEndpoint`, `createModel`, `createProvider`, `deleteEndpoint`, `deleteModel`, `deleteProvider`, `grantModel`, `revokeModelGrant`, `updateEndpoint`, `updateModel`, `updateProvider` | `platform-admin` |
+| `catalog:write` | platform | - | Creating, changing and deleting providers, endpoints and models; granting models to organizations and revoking grants | `createEndpoint`, `createModel`, `createProvider`, `deleteEndpoint`, `deleteModel`, `deleteProvider`, `grantModel`, `revokeModelGrant`, `updateEndpoint`, `updateModel`, `updateProvider` | `platform-admin` |
 | `catalog:price` | platform | - | Setting and removing price overrides; running a price import | `clearPriceOverride`, `createPriceOverride`, `deletePriceVersion`, `runPriceImport` | `platform-admin` |
 | `model:read` | tenant | - | Listing the models available to the tenant, with the prices that apply to it; reading the tenant's model restriction | `getCapability`, `getModelRestriction`, `listTenantModels` | `owner`, `tenant-admin`, `credential-manager`, `usage-viewer`, `auditor`, `developer`, `read-only` |
 | `model:restrict` | tenant | - | Setting and clearing the tenant's model restriction | `clearModelRestriction`, `setModelRestriction` | `owner`, `tenant-admin` |
@@ -42,12 +42,12 @@ default is deny: a request is allowed only when a role of the caller grants the 
 | `platform_issuer:read` | platform | - | Reading and listing the token issuers of the platform's programs and the legacy ones that list tenants | `getPlatformIssuer`, `listLegacyIdentities`, `listPlatformIssuerTenants`, `listPlatformIssuers` | `platform-admin`, `platform-auditor` |
 | `platform_issuer:write` | platform | - | Registering and changing a token issuer of the platform's programs; converting a legacy one | `convertPlatformIssuer`, `createPlatformIssuer`, `deletePlatformIssuerTenant`, `updatePlatformIssuer` | `platform-admin` |
 | `platform_issuer:delete` | platform | - | Deleting a token issuer of the platform's programs with its mappings | `deletePlatformIssuer` | `platform-admin` |
-| `limit:read` | tenant | - | Reading and listing the tenant's limit rules, the platform ceilings that apply to it, its limit events and the tenant's time zone | `getLimit`, `getTenantTimeZone`, `listLimitEvents`, `listLimits`, `listTenantPlatformLimits` | `owner`, `tenant-admin`, `usage-viewer`, `auditor`, `developer`, `read-only` |
+| `limit:read` | tenant | - | Reading and listing the tenant's limit rules, the platform ceilings that apply to it, its limit events and the tenant's time zone | `getLimit`, `getTenantTimeZone`, `listLimitEvents`, `listLimits`, `listTenantOrganizationLimits` | `owner`, `tenant-admin`, `usage-viewer`, `auditor`, `developer`, `read-only` |
 | `limit:write` | tenant | - | Creating and changing a limit rule of the tenant | `createLimit`, `updateLimit` | `owner`, `tenant-admin` |
 | `limit:delete` | tenant | - | Deleting a limit rule of the tenant | `deleteLimit` | `owner`, `tenant-admin` |
-| `platform_limit:read` | platform | - | Reading and listing the ceilings the platform sets for tenants | `getPlatformLimit`, `listPlatformLimits` | `platform-admin`, `platform-auditor` |
-| `platform_limit:write` | platform | - | Creating and changing the ceilings the platform sets for tenants | `createPlatformLimit`, `updatePlatformLimit` | `platform-admin` |
-| `platform_limit:delete` | platform | - | Deleting a ceiling the platform sets for tenants | `deletePlatformLimit` | `platform-admin` |
+| `platform_limit:read` | platform | - | Reading and listing the ceilings the platform sets for organizations | `getOrganizationLimitTimeZone`, `getPlatformLimit`, `listPlatformLimits` | `platform-admin`, `platform-auditor` |
+| `platform_limit:write` | platform | - | Creating and changing the ceilings the platform sets for organizations | `createPlatformLimit`, `setOrganizationLimitTimeZone`, `updatePlatformLimit` | `platform-admin` |
+| `platform_limit:delete` | platform | - | Deleting a ceiling the platform sets for organizations | `deletePlatformLimit` | `platform-admin` |
 | `price_list:read` | tenant | - | Reading the tenant's price lists and their versions, and the tenant's active currency | `getActiveCurrency`, `getPriceListVersion`, `listPriceListVersions`, `listPriceLists` | `owner`, `tenant-admin`, `usage-viewer`, `read-only` |
 | `price_list:write` | tenant | - | Adding a price version to one of the tenant's price lists | `createPriceListVersion` | `owner`, `tenant-admin` |
 | `price_list:delete` | tenant | - | Removing a price version of the tenant's lists that has not started | `deletePriceListVersion` | `owner`, `tenant-admin` |
@@ -106,6 +106,15 @@ default is deny: a request is allowed only when a role of the caller grants the 
 | `organization_support:open` | organization | - | Opening a support action in a tenant of the organization, with a reason, and closing it | `closeOrganizationSupportAction`, `openOrganizationSupportAction` | `organization-admin` |
 | `organization_credential:read` | organization | - | Reading and listing the credentials of the tenants of the organization (metadata) | `getOrganizationTenantCredential`, `listOrganizationTenantCredentials` | `organization-admin`, `organization-auditor` |
 | `organization_credential:revoke` | organization | - | Disabling or revoking a credential of a tenant of the organization, with a reason | `disableOrganizationTenantCredential`, `revokeOrganizationTenantCredential` | `organization-admin` |
+| `organization_grant:read` | organization | - | Reading the models the organization holds and the tenants that were granted them | `listOrganizationModelGrants` | `organization-admin`, `organization-auditor`, `organization-billing` |
+| `organization_grant:write` | organization | - | Granting a model of the organization to a tenant and revoking the grant | `grantOrganizationModel`, `revokeOrganizationModel` | `organization-admin` |
+| `organization_limit:read` | organization | - | Reading and listing the ceilings the organization sets for its tenants and the ceilings the platform sets for the organization | `getOrganizationLimit`, `listOrganizationLimits`, `listOrganizationPlatformLimits` | `organization-admin`, `organization-auditor`, `organization-billing` |
+| `organization_limit:write` | organization | - | Creating and changing a ceiling the organization sets for its tenants | `createOrganizationLimit`, `updateOrganizationLimit` | `organization-admin`, `organization-billing` |
+| `organization_limit:delete` | organization | - | Deleting a ceiling the organization sets for its tenants | `deleteOrganizationLimit` | `organization-admin`, `organization-billing` |
+| `organization_usage:read` | organization | - | Reading and exporting the usage totals of the organization per tenant | `exportOrganizationUsage`, `getOrganizationUsageReport` | `organization-admin`, `organization-auditor`, `organization-billing` |
+| `platform_usage:read` | platform | - | Reading and exporting the usage totals of the installation per organization | `exportPlatformUsage`, `getPlatformUsageReport` | `platform-admin`, `platform-auditor` |
+| `organization_event:read` | organization | - | Reading the organization's event webhook and exporting the organization's events | `exportOrganizationEvents`, `getOrganizationEventWebhook` | `organization-admin`, `organization-auditor` |
+| `organization_event:write` | organization | - | Setting, rotating the secret of and deleting the organization's event webhook | `deleteOrganizationEventWebhook`, `putOrganizationEventWebhook`, `rotateOrganizationEventWebhookSecret` | `organization-admin` |
 
 ## Built-in roles
 
@@ -119,11 +128,11 @@ default is deny: a request is allowed only when a role of the caller grants the 
 | `developer` | tenant | yes | Issues virtual keys and calls models | `credential:read`, `credential:use`, `identity:read`, `limit:read`, `model:invoke`, `model:read`, `service_account:read`, `usage:read`, `virtual_key:read`, `virtual_key:revoke`, `virtual_key:write` |
 | `inference` | tenant | no | Calls models through the inference listener | `credential:use`, `model:invoke` |
 | `read-only` | tenant | yes | Reads everything of the tenant that can be read | `credential:read`, `event:read`, `event_destination:read`, `identity:read`, `limit:read`, `member:read`, `model:read`, `price_list:read`, `role:read`, `service_account:read`, `subject_mapping:read`, `support_action:read`, `token_issuer:read`, `usage:read`, `virtual_key:read` |
-| `platform-admin` | platform | yes | Administers the installation: tenants and platform keys | `catalog:price`, `catalog:read`, `catalog:write`, `identity:read`, `kek:read`, `kek:rotate`, `metrics:read`, `organization:delete`, `organization:suspend`, `organization:write`, `platform_audit:read`, `platform_event:read`, `platform_issuer:delete`, `platform_issuer:read`, `platform_issuer:write`, `platform_key:read`, `platform_key:revoke`, `platform_key:write`, `platform_limit:delete`, `platform_limit:read`, `platform_limit:write`, `platform_organization:read`, `platform_service_account:read`, `platform_service_account:write`, `platform_subject_mapping:delete`, `platform_subject_mapping:read`, `platform_subject_mapping:write`, `tenant:delete`, `tenant:read`, `tenant:suspend`, `tenant_credential:read`, `tenant_credential:revoke`, `tenant_support:open`, `tenant_support:read`, `user:read`, `user:write` |
-| `platform-auditor` | platform | yes | Reads the installation: tenants, keys, catalogue, issuers, limits, users, support actions and the platform's audit log | `catalog:read`, `identity:read`, `kek:read`, `metrics:read`, `platform_audit:read`, `platform_event:read`, `platform_issuer:read`, `platform_key:read`, `platform_limit:read`, `platform_organization:read`, `platform_service_account:read`, `platform_subject_mapping:read`, `tenant:read`, `tenant_support:read`, `user:read` |
-| `organization-admin` | organization | no | Administers one organization: its tenants, its keys and its audit log | `organization:read`, `organization_audit:read`, `organization_credential:read`, `organization_credential:revoke`, `organization_issuer:delete`, `organization_issuer:read`, `organization_issuer:write`, `organization_key:read`, `organization_key:revoke`, `organization_key:write`, `organization_service_account:read`, `organization_service_account:write`, `organization_subject_mapping:delete`, `organization_subject_mapping:read`, `organization_subject_mapping:write`, `organization_support:open`, `organization_support:read`, `organization_tenant:delete`, `organization_tenant:read`, `organization_tenant:suspend`, `organization_tenant:write`, `organization_user:read`, `organization_user:write` |
-| `organization-auditor` | organization | no | Reads everything of the organization that can be read | `organization:read`, `organization_audit:read`, `organization_credential:read`, `organization_issuer:read`, `organization_key:read`, `organization_service_account:read`, `organization_subject_mapping:read`, `organization_support:read`, `organization_tenant:read`, `organization_user:read` |
-| `organization-billing` | organization | no | Reserved for the billing of the organization; holds no permission until sprint 13.3 |  |
+| `platform-admin` | platform | yes | Administers the installation: tenants and platform keys | `catalog:price`, `catalog:read`, `catalog:write`, `identity:read`, `kek:read`, `kek:rotate`, `metrics:read`, `organization:delete`, `organization:suspend`, `organization:write`, `platform_audit:read`, `platform_event:read`, `platform_issuer:delete`, `platform_issuer:read`, `platform_issuer:write`, `platform_key:read`, `platform_key:revoke`, `platform_key:write`, `platform_limit:delete`, `platform_limit:read`, `platform_limit:write`, `platform_organization:read`, `platform_service_account:read`, `platform_service_account:write`, `platform_subject_mapping:delete`, `platform_subject_mapping:read`, `platform_subject_mapping:write`, `platform_usage:read`, `tenant:delete`, `tenant:read`, `tenant:suspend`, `tenant_credential:read`, `tenant_credential:revoke`, `tenant_support:open`, `tenant_support:read`, `user:read`, `user:write` |
+| `platform-auditor` | platform | yes | Reads the installation: tenants, keys, catalogue, issuers, limits, users, support actions and the platform's audit log | `catalog:read`, `identity:read`, `kek:read`, `metrics:read`, `platform_audit:read`, `platform_event:read`, `platform_issuer:read`, `platform_key:read`, `platform_limit:read`, `platform_organization:read`, `platform_service_account:read`, `platform_subject_mapping:read`, `platform_usage:read`, `tenant:read`, `tenant_support:read`, `user:read` |
+| `organization-admin` | organization | no | Administers one organization: its tenants, its keys and its audit log | `organization:read`, `organization_audit:read`, `organization_credential:read`, `organization_credential:revoke`, `organization_event:read`, `organization_event:write`, `organization_grant:read`, `organization_grant:write`, `organization_issuer:delete`, `organization_issuer:read`, `organization_issuer:write`, `organization_key:read`, `organization_key:revoke`, `organization_key:write`, `organization_limit:delete`, `organization_limit:read`, `organization_limit:write`, `organization_service_account:read`, `organization_service_account:write`, `organization_subject_mapping:delete`, `organization_subject_mapping:read`, `organization_subject_mapping:write`, `organization_support:open`, `organization_support:read`, `organization_tenant:delete`, `organization_tenant:read`, `organization_tenant:suspend`, `organization_tenant:write`, `organization_usage:read`, `organization_user:read`, `organization_user:write` |
+| `organization-auditor` | organization | no | Reads everything of the organization that can be read | `organization:read`, `organization_audit:read`, `organization_credential:read`, `organization_event:read`, `organization_grant:read`, `organization_issuer:read`, `organization_key:read`, `organization_limit:read`, `organization_service_account:read`, `organization_subject_mapping:read`, `organization_support:read`, `organization_tenant:read`, `organization_usage:read`, `organization_user:read` |
+| `organization-billing` | organization | no | Reads the organization's usage totals and grants; sets the ceilings of its tenants | `organization_grant:read`, `organization_limit:delete`, `organization_limit:read`, `organization_limit:write`, `organization_usage:read` |
 
 ## Permissions by tenant role
 
@@ -180,14 +189,14 @@ default is deny: a request is allowed only when a role of the caller grants the 
 | `tenant_credential:read` | x | - | Reading and listing the credentials of a tenant (metadata) |
 | `tenant_credential:revoke` | x | - | Disabling or revoking a credential of a tenant, with a reason |
 | `catalog:read` | x | x | Reading providers, endpoints, models, model grants, price versions and price imports |
-| `catalog:write` | x | - | Creating, changing and deleting providers, endpoints and models; granting models to tenants and revoking grants |
+| `catalog:write` | x | - | Creating, changing and deleting providers, endpoints and models; granting models to organizations and revoking grants |
 | `catalog:price` | x | - | Setting and removing price overrides; running a price import |
 | `platform_issuer:read` | x | x | Reading and listing the token issuers of the platform's programs and the legacy ones that list tenants |
 | `platform_issuer:write` | x | - | Registering and changing a token issuer of the platform's programs; converting a legacy one |
 | `platform_issuer:delete` | x | - | Deleting a token issuer of the platform's programs with its mappings |
-| `platform_limit:read` | x | x | Reading and listing the ceilings the platform sets for tenants |
-| `platform_limit:write` | x | - | Creating and changing the ceilings the platform sets for tenants |
-| `platform_limit:delete` | x | - | Deleting a ceiling the platform sets for tenants |
+| `platform_limit:read` | x | x | Reading and listing the ceilings the platform sets for organizations |
+| `platform_limit:write` | x | - | Creating and changing the ceilings the platform sets for organizations |
+| `platform_limit:delete` | x | - | Deleting a ceiling the platform sets for organizations |
 | `user:read` | x | x | Reading and listing the users that the platform manages, with their platform roles |
 | `user:write` | x | - | Creating and changing such users; disabling and enabling them; resetting their password; unlocking them; ending their sessions; assigning platform roles |
 | `tenant_support:open` | x | - | Opening a support action in a tenant, with a reason, and closing support actions |
@@ -206,6 +215,7 @@ default is deny: a request is allowed only when a role of the caller grants the 
 | `platform_subject_mapping:read` | x | x | Reading and listing the mappings of identities onto service accounts of the platform |
 | `platform_subject_mapping:write` | x | - | Letting an identity of a platform issuer act as a service account of the platform, with all its roles |
 | `platform_subject_mapping:delete` | x | - | Deleting the mapping of an identity onto a service account of the platform |
+| `platform_usage:read` | x | x | Reading and exporting the usage totals of the installation per organization |
 
 ## Permissions by organization role
 
@@ -234,6 +244,14 @@ default is deny: a request is allowed only when a role of the caller grants the 
 | `organization_support:open` | x | - | - | Opening a support action in a tenant of the organization, with a reason, and closing it |
 | `organization_credential:read` | x | x | - | Reading and listing the credentials of the tenants of the organization (metadata) |
 | `organization_credential:revoke` | x | - | - | Disabling or revoking a credential of a tenant of the organization, with a reason |
+| `organization_grant:read` | x | x | x | Reading the models the organization holds and the tenants that were granted them |
+| `organization_grant:write` | x | - | - | Granting a model of the organization to a tenant and revoking the grant |
+| `organization_limit:read` | x | x | x | Reading and listing the ceilings the organization sets for its tenants and the ceilings the platform sets for the organization |
+| `organization_limit:write` | x | - | x | Creating and changing a ceiling the organization sets for its tenants |
+| `organization_limit:delete` | x | - | x | Deleting a ceiling the organization sets for its tenants |
+| `organization_usage:read` | x | x | x | Reading and exporting the usage totals of the organization per tenant |
+| `organization_event:read` | x | x | - | Reading the organization's event webhook and exporting the organization's events |
+| `organization_event:write` | x | - | - | Setting, rotating the secret of and deleting the organization's event webhook |
 
 ## Operations that require a reason
 
@@ -266,8 +284,8 @@ The request body must carry a `reason` that is not empty after trimming; it is r
 The six limit permissions: `owner` and `tenant-admin` have `limit:read`, `limit:write` and
 `limit:delete`; `platform-admin` has `platform_limit:read`, `platform_limit:write` and
 `platform_limit:delete`. The role `inference` has none. A platform principal cannot write a tenant's own
-rules and a tenant principal can neither read nor write platform rules beyond the ceilings that apply to
-its own tenant (`listTenantPlatformLimits`, under `limit:read`). The holders are those of the tables above ([limits guide](../operations/limits.md)). The organization of a tenant sets its time zone with `organization_tenant:write` (sprint 13.1). A tenant sets its own time zone and its active currency with `tenant_setting:write`, which sprint 4.3 split from `limit:write` and `price_list:write`. **No platform permission reads or writes a tenant's usage records, limit events or price lists**, and no platform role is a usage viewer, not even under a support action ([ADR 0054](../adr/0054-usage-data-is-the-tenants.md)): what a platform principal reads of a tenant is its setting (the active currency on the `Tenant` resource), never what it consumes or pays.
+rules and a tenant principal can neither read nor write platform rules, and reads of its organization's
+rules only the organization's ceilings on its own tenant (`listTenantOrganizationLimits`, under `limit:read`). The holders are those of the tables above ([limits guide](../operations/limits.md)). The organization of a tenant sets its time zone with `organization_tenant:write` (sprint 13.1). A tenant sets its own time zone and its active currency with `tenant_setting:write`, which sprint 4.3 split from `limit:write` and `price_list:write`. **No platform permission reads or writes a tenant's usage records, limit events or price lists**, and no platform role is a usage viewer, not even under a support action ([ADR 0054](../adr/0054-usage-data-is-the-tenants.md)): what a platform principal reads of a tenant is its setting (the active currency on the `Tenant` resource), never what it consumes or pays.
 
 Every operation of an inference family needs the same pair of permissions, `model:invoke` and `credential:use`, and both are
 required: `chat.completions`, `responses` and `embeddings` for `openai`; `messages` and `messages.count_tokens` for `anthropic`.

@@ -84,7 +84,8 @@ Errors are RFC 9457 problems (`application/problem+json`) with a fixed sentence 
 | `suspended_by_platform` | 409 | the organization reactivates a tenant, or cancels a deletion, that the platform requested |
 | `organization_has_tenants` | 409 | the deletion of an organization with a tenant that is not being deleted |
 | `organization_state` | 409 | the organization is in a state that does not allow the change |
-| `upgrade_pending` | 409 | an operation that must wait for `pandokos upgrade complete`: rotating the key of an organization, changing or deleting an issuer or a mapping that mirrors one of v0.4, disabling a platform service account, creating an organization user or an administrator of kind `user` (v0.4.1 would read an organization user as a platform-managed one) |
+| `upgrade_pending` | 409 | an operation that must wait for `pandokos upgrade complete`: rotating the key of an organization, changing or deleting an issuer or a mapping that mirrors one of v0.4, disabling a platform service account, creating an organization user or an administrator of kind `user` (v0.4.1 would read an organization user as a platform-managed one), and every write of governance: grants, ceilings, the time zone of an organization (sprint 13.3; reads work) |
+| `model_not_granted` | 409 | `grantOrganizationModel` for a model the platform has not granted to the organization |
 | `identity_already_mapped` | 409 | the identity (issuer and subject) is already mapped onto an account: in the organization for an organization issuer, in the installation for the platform issuer. The answer says no more |
 | `issuer_legacy` | 409 | `createPlatformSubjectMapping` on a platform issuer that still lists tenants: it belongs to the model of v0.4 |
 | `issuer_not_convertible` | 409 | `convertPlatformIssuer` on an issuer that cannot become an organization's; the problem carries the field `reason`: `several_organizations`, `identity_in_several_tenants`, `has_platform_mappings`, `tenant_without_organization` or `tenant_closing` |
@@ -411,6 +412,80 @@ principal as actor. Details name identifiers, names, roles and counts, never a s
 [tokens](../operations/tokens.md), [organizations](../operations/organizations.md), [sign-in](../operations/sign-in.md)
 and [upgrade](../operations/upgrade.md).
 
+## Governance (sprint 13.3)
+
+Grants, ceilings, usage totals and events by level ([limits guide](../operations/limits.md#18-the-three-levels), [usage guide](../operations/usage.md#17-totals-by-level), [events guide](../operations/events.md#the-webhook-of-an-organization), [ADR 0092](../adr/0092-ceilings-by-level-and-the-counters-of-an-organization.md), [ADR 0093](../adr/0093-usage-totals-by-level.md), [ADR 0094](../adr/0094-the-event-log-and-the-webhook-of-an-organization.md)).
+Every write before `pandokos upgrade complete` is `409 upgrade_pending` (reads work). Every route under
+`/v1/organizations/{organization}` answers `404` for an organization that is not the caller's, and the writes below
+answer `404` for an organization or a tenant that is not `active` or `suspended` (a deleting or deleted one is not a target).
+
+| Operation | Method and path | Permission | Answer |
+|---|---|---|---|
+| `listModelGrants` | `GET /v1/models/{model}/grants` | `catalog:read` | the organizations the platform granted the model to, with the tenants' grants counted (changed: it lists organizations) |
+| `grantModel`, `revokeModelGrant` | `PUT`, `DELETE /v1/models/{model}/grants/{organization}` | `catalog:write` | the grant of the model to an organization; revoking it also removes the grants of its tenants in the same transaction (`tenant_grants_removed` in the audit row); idempotent. A model of availability `all` reaches every tenant and needs no grant |
+| `listOrganizationModelGrants` | `GET /v1/organizations/{organization}/model-grants` | `organization_grant:read` | the models the organization holds, each with the tenants that were granted it |
+| `grantOrganizationModel`, `revokeOrganizationModel` | `PUT`, `DELETE /v1/organizations/{organization}/model-grants/{model}/tenants/{tenant}` | `organization_grant:write` | the grant of a model to one of the organization's tenants; `409 model_not_granted` while the organization does not hold the model; revoking returns the grant as it was, `404` when there is none |
+| `listPlatformLimits`, `createPlatformLimit`, `getPlatformLimit`, `updatePlatformLimit`, `deletePlatformLimit` | `/v1/platform-limits`, `/v1/platform-limits/{rule}` | `platform_limit:read`, `:write`, `:delete` | the platform's ceilings on **organizations** (changed: the member `organization` replaces `tenant`; absent, the rule is the default for every organization) |
+| `getOrganizationLimitTimeZone`, `setOrganizationLimitTimeZone` | `GET`, `PUT /v1/organizations/{organization}/limit-time-zone` | `platform_limit:read`, `platform_limit:write` | the IANA zone in which the days and months of the organization's ceilings of level `platform` start; UTC until set |
+| `listOrganizationPlatformLimits` | `GET /v1/organizations/{organization}/platform-limits` | `organization_limit:read` | the ceilings the platform set for the organization (its defaults and its own rows), read-only |
+| `listOrganizationLimits`, `createOrganizationLimit` | `GET`, `POST /v1/organizations/{organization}/limits` | `organization_limit:read`, `organization_limit:write` | the organization's ceilings on its tenants; `tenant` (name or ID) on creation, absent for the default of every tenant |
+| `getOrganizationLimit`, `updateOrganizationLimit`, `deleteOrganizationLimit` | `GET`, `PATCH`, `DELETE …/limits/{rule}` | `organization_limit:read`, `:write`, `:delete` | the rule; `PATCH` as `updateLimit` |
+| `listTenantOrganizationLimits` | `GET /v1/tenants/{tenant}/organization-limits` | `limit:read` | what a tenant sees: the organization's defaults and its rows for the tenant (a row replaces the default of the same scope and metric); replaces `listTenantPlatformLimits`, removed |
+| `getOrganizationUsageReport`, `exportOrganizationUsage` | `GET /v1/organizations/{organization}/usage-report`, `…/usage-export` | `organization_usage:read` | totals per tenant, provider, model, currency and period |
+| `getPlatformUsageReport`, `exportPlatformUsage` | `GET /v1/platform-usage-report`, `/v1/platform-usage-export` | `platform_usage:read` | totals per organization, provider, model, currency and period; no row or column names a tenant; `organization` (name or ID) filters |
+| `getOrganizationEventWebhook`, `putOrganizationEventWebhook`, `deleteOrganizationEventWebhook` | `GET`, `PUT`, `DELETE /v1/organizations/{organization}/event-webhook` | `organization_event:read`, `organization_event:write` | the webhook and the state of its delivery; the first `PUT` creates it and returns the signing secret once; `DELETE` returns it as it was |
+| `rotateOrganizationEventWebhookSecret` | `POST …/event-webhook/rotate-secret` | `organization_event:write` | `200`, the new secret once; the previous one keeps signing for `previous_valid_for_seconds` (default 86400, at most 604800); takes `Idempotency-Key` |
+| `exportOrganizationEvents` | `GET /v1/organizations/{organization}/events/export` | `organization_event:read` | NDJSON, oldest first, one CloudEvents document per line; `after` (a sequence number) and `limit` (1 to 1000, default 100) |
+| `getMe`, `getOwnOrganization` | `GET /v1/me`, `GET /v1/organization` | as before | `getMe` of a tenant principal gains `organization` {`id`, `name`, `display_name`} and `usage_totals_read_by: "organization"`; `getOwnOrganization` gains `usage_totals_read_by: "platform"` |
+
+- **Removed at once, everywhere:** `listTenantPlatformLimits`, the member `tenant` of platform limits and the tenant in the
+  path of model grants. The CLI answers a removed command with the new one.
+- **Ceilings.** A rule has the members of a tenant's rule (section "Limits"), without a subject. A cost ceiling of level
+  `platform` or `organization` is accepted only in the **billing currency** of the organization and refused while it has none
+  (`400` on `currency`). A converted cost ceiling in another currency keeps working; it cannot be created again
+  (`pandokos upgrade status` counts them). The writes name only an organization or tenant that is `active` or `suspended`.
+- **Totals.** `from` and `to` are RFC 3339 instants on a whole hour, at most 400 days apart; `period` is `hour`, `day`, `month`
+  (UTC; default `day`) or `total`. A row holds `period_start`, `provider`, `model`, `currency`, `billing_currency` (whether the
+  currency is the organization's billing currency), `requests`, `input_tokens`, `output_tokens`, `cost` (a decimal string) and
+  `unpriced_requests`, and the tenant (`tenant_id`, `tenant_name`) in the organization's report or the organization
+  (`organization_id`, `organization_name`) in the platform's. Nothing is converted or added across currencies. The report is a
+  JSON page with `complete_until`, the lowest rollup watermark among the tenants read: totals before it are complete, those
+  after it may still change. The export is the same rows as NDJSON or CSV (`format`), streamed. They read the hourly rollups
+  only and never `usage_record` (a record, principal, key or request is not reachable by an organization or the platform).
+  The cost of a report over thousands of tenants is in the [usage guide](../operations/usage.md#17-totals-by-level).
+- **The webhook.** `PUT` takes `url` and `enabled` (default `true`). The address passes the checks of a tenant's destination
+  (scheme `https`, no credentials or fragment, resolution, no private range, no redirects) at the write and at every delivery;
+  `localhost` and `*.localhost` are refused at registration unless listed in `events.webhook.private_hosts`. The address is
+  readable by every holder of `organization_event:read`: it carries no secret, and the audit row names its host only
+  (`url_host`, `enabled`). The webhook needs the organization's key, so a write before `pandokos upgrade complete` is
+  `409 upgrade_pending`. The secret
+  (`whsec_…`) is shown once by the call that creates or rotates it, is sealed with the organization's key and is never in a
+  later response, an audit detail, a log line, a metric or an export. The webhook's state shows `cursor_seq`, `failures`,
+  `failing_since`, `next_attempt_at`, the last success and failure, `last_error`, `last_status`, `skipped_events` and
+  `last_skipped_seq`.
+- **Audit.** A platform write on an organization's grants or ceilings is a row in the platform's log and in the
+  organization's; an organization's write on a tenant's grants or ceilings is a row in the organization's log and in the
+  tenant's; the webhook's writes and the exports are rows of the organization's log. Sixteen actions are new:
+  `model_grant.grant` and `model_grant.revoke` (platform and organization logs; resource `model`; `tenant_grants_removed`
+  on a revoke), `organization_grant.grant` and `organization_grant.revoke` (organization and tenant logs),
+  `platform_limit.create`, `platform_limit.update`, `platform_limit.delete` (platform and organization logs; the detail names the organization, not a tenant),
+  `organization_limit_time_zone.set` (platform and organization logs), `organization_limit.create`, `organization_limit.update`, `organization_limit.delete`
+  (organization and tenant logs), `organization_event_webhook.put`, `organization_event_webhook.rotate`,
+  `organization_event_webhook.delete` (organization log; no secret),
+  `organization_usage.export` (organization log), `platform_usage.export` (platform log) and `organization_event.export`
+  (organization log), and `governance.convert` (platform log, once, written by the conversion with the counts). Reading
+  a report is not audited, an export is.
+- **CLI.** `organization grants list|grant|revoke --organization O [--tenant T] [MODEL]`;
+  `organization limits list|create|get|update|delete` (as `limit …` with `--tenant` naming the tenant the ceiling is for);
+  `organization platform-limits list`; `organization usage report|export` and `platform usage report|export` (`--from`,
+  `--to`, `--period`, `--format ndjson|csv`, `--out`; `--organization` on the platform's);
+  `organization events export [--after N] [--limit N] [--out FILE]`;
+  `organization webhook show|set|rotate-secret|delete` (`set --url U [--disabled] [--secret-out FILE]`;
+  `rotate-secret [--previous-valid-for SECONDS] [--secret-out FILE]`; the secret is written only to a new file of mode 0600);
+  `platform-limit time-zone show|set --organization O`; `limit organization --tenant T` shows the ceilings that apply to the
+  tenant. Changed: `model grant|revoke MODEL --organization O` (`revoke-grant` and `--tenant` are gone),
+  `platform-limit create --organization O` (`--for-tenant` is gone) and `limit platform` is now `limit organization`.
+
 ## The accepted subset of OpenAPI 3.1
 
 `internal/apigen` accepts a deliberate subset and fails on anything else: `openapi: 3.1.0`; path
@@ -446,7 +521,7 @@ commands that return a generated password print it once on standard output, or w
 | `tenant-credential list`, `get`, `disable`, `revoke` (`--reason` required on the last two) | `listTenantCredentials`, `getTenantCredential`, `disableTenantCredential`, `revokeTenantCredential` |
 | `provider list`, `create`, `get`, `update`, `delete` | `listProviders`, `createProvider`, `getProvider`, `updateProvider`, `deleteProvider` |
 | `endpoint list`, `create`, `get`, `update`, `delete` (after `PROVIDER`) | `listEndpoints`, `createEndpoint`, `getEndpoint`, `updateEndpoint`, `deleteEndpoint` |
-| `model list`, `create`, `get`, `update`, `delete`, `grants`, `grant`, `revoke-grant` | `listModels`, `createModel`, `getModel`, `updateModel`, `deleteModel`, `listModelGrants`, `grantModel`, `revokeModelGrant` |
+| `model list`, `create`, `get`, `update`, `delete`, `grants`, `grant`, `revoke` (`--organization`; replaces `revoke-grant`) | `listModels`, `createModel`, `getModel`, `updateModel`, `deleteModel`, `listModelGrants`, `grantModel`, `revokeModelGrant` |
 | `price list`, `override`, `delete`, `clear-override` (after `MODEL`) | `listPriceVersions`, `createPriceOverride`, `deletePriceVersion`, `clearPriceOverride` |
 | `price-import list`, `get`, `run` | `listPriceImports`, `getPriceImport`, `runPriceImport` |
 | `tenant-model list` | `listTenantModels` |
@@ -600,15 +675,16 @@ guide](../operations/certificate-bound-tokens.md)).
 
 ### Limits
 
-A tenant administrator writes the tenant's limit rules and reads the platform ceilings that apply to
-it; a platform administrator writes ceilings for every tenant or for one. What the rules mean and how
+A tenant administrator writes the tenant's limit rules and reads the ceilings its organization sets for it; an organization
+writes ceilings for its tenants and the platform writes ceilings for its organizations
+([Governance](#governance-sprint-133)). What the rules mean and how
 they are enforced is in the [limits guide](../operations/limits.md).
 
 | Operation | Method and path | Permission |
 |---|---|---|
 | `listLimits`, `createLimit` | `GET`, `POST /v1/tenants/{tenant}/limits` | `limit:read`, `limit:write` |
 | `getLimit`, `updateLimit`, `deleteLimit` | `GET`, `PATCH`, `DELETE .../limits/{rule}` | `limit:read`, `limit:write`, `limit:delete` |
-| `listTenantPlatformLimits` | `GET /v1/tenants/{tenant}/platform-limits` | `limit:read` |
+| `listTenantOrganizationLimits` | `GET /v1/tenants/{tenant}/organization-limits` | `limit:read` |
 | `listLimitEvents` | `GET /v1/tenants/{tenant}/limit-events` | `limit:read` |
 | `getTenantTimeZone`, `setTenantTimeZone` | `GET`, `PUT /v1/tenants/{tenant}/time-zone` | `limit:read`, `limit:write` |
 | `listPriceLists` | `GET /v1/tenants/{tenant}/price-lists` | `price_list:read` |
@@ -624,12 +700,11 @@ they are enforced is in the [limits guide](../operations/limits.md).
   string with at most six fraction digits; empty unless a cost metric), `currency`, `enforce`,
   `thresholds` (up to four percentages, ascending), `active` (a cost rule counts only while its currency is the
   tenant's active currency in force; `false` otherwise. On a platform ceiling the member is always present,
-  `true` or `false`, in the answer of `listTenantPlatformLimits` (the tenant's view), and always absent from
-  `listPlatformLimits` and the other platform operations, which compare with `active_currency_in_force` of the
-  tenant instead), `created_at` and `updated_at`. A platform rule has
-  `tenant` (an ID; empty for a default of every tenant) in place of the subject. `listLimits` filters
-  by `subject_kind`, `subject_id`, `metric`, `provider` and `model`; `listPlatformLimits` by the tenant
-  it applies to and `metric`.
+  `true` or `false`, in the answer of `listTenantOrganizationLimits` (the tenant's view), and always absent from
+  the operations on ceilings, which compare with `active_currency_in_force` of the tenant instead), `created_at` and
+  `updated_at`. A ceiling has `tenant_id` (organization rules) or `organization_id` (platform rules; empty for a default)
+  in place of the subject. `listLimits` filters by `subject_kind`, `subject_id`, `metric`, `provider` and `model`;
+  `listOrganizationLimits` by `applies_to` and `metric`; `listPlatformLimits` by the organization it applies to and `metric`.
 - **Validation** (400 `invalid_request` naming the field; 409 `conflict` when a rule of the same
   subject, scope, metric and currency exists). A count metric needs `limit` (1 to 1,000,000,000,000) and takes no
   `amount` or `currency`; a cost metric needs `amount` (greater than 0, at most 1,000,000,000, at most
@@ -640,11 +715,11 @@ they are enforced is in the [limits guide](../operations/limits.md).
   tenant**: a service account by ID, or for `key` a virtual key by key ID (not a revoked one) or a subject
   mapping by ID. The rule stores identifiers, and the database holds them with foreign keys.
   `model` needs `provider`; the provider must exist and the model must be one the tenant can see (for
-  a platform rule, one that exists). The message is the same whether an ID exists in another tenant or
-  nowhere. A platform rule with a `tenant` needs an existing tenant. **A budget's currency** must be one
+  a ceiling, one that exists). The message is the same whether an ID exists in another tenant or
+  nowhere. A platform rule with an `organization` needs an existing organization, and an organization rule with a `tenant` one of its own tenants. **A budget's currency** must be one
   that has a list for its scope: for a tenant rule, a currency of the tenant's own prices or of the
   catalogue's for a model of the scope; for a ceiling of one tenant, the catalogue's or the tenant's active or
-  pending currency; for a default ceiling, the catalogue's (400 on `currency`: `must be a currency the prices
+  pending currency (and, for a ceiling of the platform or of an organization, the organization's billing currency only); for a default ceiling, the catalogue's (400 on `currency`: `must be a currency the prices
   of this scope use: EUR, USD`, sorted, or `no model of this scope has a price`). The check applies to the
   creation and the update of tenant and platform budgets, and not to count metrics; it does not ask that the
   currency be the active one ([limits guide](../operations/limits.md), section 5).
@@ -653,14 +728,14 @@ they are enforced is in the [limits guide](../operations/limits.md).
 - `PATCH` takes `limit` or `amount`, `enforce` and `thresholds` (at least one, and the result must
   satisfy the rules above; `limit: 0` counts as absent). The subject, scope, metric and currency never
   change: delete the rule and create another. `DELETE` returns the rule as it was.
-- `listTenantPlatformLimits` shows a tenant the defaults and its own platform rows, and nothing of
-  another tenant. `listLimitEvents` returns the events of the tenant newest first, with the filters
+- `listTenantOrganizationLimits` shows a tenant the defaults of its organization and its rows for the tenant, and nothing of
+  another tenant; it shows no ceiling of the platform on the organization (those are the organization's). `listLimitEvents` returns the events of the tenant newest first, with the filters
   `kind` (`threshold_reached` or `exhausted`) and `rule`; an event holds the rule, its level, the
   subject, scope, metric, currency, the period, the value of the rule, `observed` and `percent`.
 - **Audit.** Every write is audited in the transaction of the change; a refused write records
   nothing. Six actions: `limit.create`, `limit.update` and `limit.delete` in the tenant's log
   (resource `limit_rule`) and `platform_limit.create`, `platform_limit.update` and
-  `platform_limit.delete` in the platform log (resource `platform_limit_rule`). A create or delete
+  `platform_limit.delete` in the platform log (resource `platform_limit`; from sprint 13.3 also in the log of the organization). A create or delete
   records every field of the rule, an update the `from` and `to` of each changed field and the rule's
   subject, scope and metric; platform records also hold the `tenant`. `default_output_tokens` appears
   in the detail of `model.create` and `model.update`.
@@ -692,11 +767,11 @@ they are enforced is in the [limits guide](../operations/limits.md).
   covered ([limits guide](../operations/limits.md), section 15).
 - A change reaches the gateway at once through a notification and at the latest after
   `cache.limits_ttl`; counters are not reset.
-- CLI: `limit list|get|create|update|delete`, `limit platform`, `limit events` and
+- CLI: `limit list|get|create|update|delete`, `limit organization`, `limit events` and
   `platform-limit list|get|create|update|delete`, each with `--tenant` where the route has one.
   `limit create` takes `--metric`, `--limit` or `--amount` with `--currency`, `--subject
   tenant|service-account|key` with `--service-account ID_OR_NAME` or `--key KEY_ID`, `--provider`,
-  `--model`, `--soft` and a repeatable `--threshold`; `platform-limit create` takes `--for-tenant`;
+  `--model`, `--soft` and a repeatable `--threshold`; `platform-limit create` takes `--organization` (absent: the default for every organization);
   `update` takes `--limit`, `--amount`, `--soft`, `--enforce`, `--threshold` and `--no-thresholds`.
   `limit events` takes `--kind` and `--rule`. `limit time-zone get --tenant T` and `limit time-zone set --tenant T ZONE|--default` call `getTenantTimeZone` and `setTenantTimeZone` (a zone and `--default` are exclusive).
 
@@ -726,8 +801,9 @@ section 7 ([ADR 0053](../adr/0053-tenant-price-lists-and-active-currency.md)).
 - `getActiveCurrency` and `setActiveCurrency` (`PUT {"currency": "EUR"}`; `""` is the default of the
   installation): `ActiveCurrency` has `currency` (as set), `in_force` (the code in force now) and
   `effective_from` (while a change is pending); the answer to a change adds `inactive_limits` (at most 100:
-  `level` `tenant` or `platform`, `rule_id`, `metric`, `currency`): the cost rules and ceilings that stop
-  applying when it takes effect. A currency other than the default needs a list (400 on `currency`: `no price
+  `level` `tenant` or `organization`, `rule_id`, `metric`, `currency`): the cost rules of the tenant and the
+  ceilings of its organization on it that stop applying when it takes effect (the platform's ceilings are on the
+  organization, in its billing currency). A currency other than the default needs a list (400 on `currency`: `no price
   list in this currency: add prices in it first`). The change takes effect at the start of the next month in
   the tenant's time zone; a second change before then replaces the pending currency and keeps the instant.
 - **Audit.** Three actions in the tenant's log, written in the transaction of the change, with the tenant
@@ -762,7 +838,7 @@ reference `provider/name` wherever it takes a model.
 | `listModels`, `createModel` | `GET`, `POST /v1/models` | `catalog:read`, `catalog:write` |
 | `getModel`, `updateModel`, `deleteModel` | `GET`, `PATCH`, `DELETE /v1/models/{model}` | `catalog:read`, `catalog:write`, `catalog:write` |
 | `listModelGrants` | `GET /v1/models/{model}/grants` | `catalog:read` |
-| `grantModel`, `revokeModelGrant` | `PUT`, `DELETE /v1/models/{model}/grants/{tenant}` | `catalog:write` |
+| `grantModel`, `revokeModelGrant` | `PUT`, `DELETE /v1/models/{model}/grants/{organization}` | `catalog:write` |
 | `listPriceVersions`, `createPriceOverride` | `GET`, `POST /v1/models/{model}/prices` | `catalog:read`, `catalog:price` |
 | `deletePriceVersion` | `DELETE /v1/models/{model}/prices/{price_version}` | `catalog:price` |
 | `clearPriceOverride` | `POST /v1/models/{model}/clear-price-override` | `catalog:price` |
@@ -779,7 +855,7 @@ reference `provider/name` wherever it takes a model.
 - Collections: `listModels` filters by `provider`, `name`, `status` and `availability`. `createModel`
   takes `availability` `selected` unless told otherwise. `listPriceVersions` takes `at` (RFC 3339) and
   returns the version in force then, at most one.
-- `grantModel` and `revokeModelGrant` are idempotent; an unknown tenant is `not_found`. Setting a
+- `grantModel` and `revokeModelGrant` are idempotent and name an organization (since sprint 13.3); an unknown organization is `not_found`. Setting a
   tenant's restriction needs every reference to name a model visible to the tenant; clearing a
   restriction twice, or one that does not exist, returns 200.
 - `runPriceImport` takes `{source: embedded | remote, dry_run}`, runs synchronously and returns 201 with
@@ -803,7 +879,7 @@ reference `provider/name` wherever it takes a model.
 Flags of the catalogue commands: `provider create NAME --family F [--display-name --description
 --dataset-provider --stream-usage-option add|omit]`; `endpoint create PROVIDER NAME --base-url U [--region --private --default]`;
 `model create REF [--upstream-id --availability --status --capability ...  --context-window
---max-output-tokens --default-output-tokens]`; `model grant|revoke-grant MODEL --tenant T`; `price override MODEL --currency C
+--max-output-tokens --default-output-tokens]`; `model grant|revoke MODEL --organization O`; `price override MODEL --currency C
 --rate category[@threshold]=amount ... [--valid-from --note]`; `price clear-override MODEL --reason R`;
 `price-import run [--source embedded|remote] [--dry-run]`; `model-restriction set --tenant T --model REF
 ...` or `--none`. Update commands clear an optional text member with `--flag ""`; booleans are set with

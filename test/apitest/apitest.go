@@ -145,7 +145,7 @@ func NewWithServer(tb testing.TB, d *dbtest.Database, configure func(*http.Serve
 	// WithGateway, and the handler is composed again from what they left).
 	st := &build{
 		base: admin.BaseOptions{Logger: logger, DB: a.Admin, Zones: gwadmin.Zones(zones), PriceDetailRead: perm.PriceListRead},
-		gw:   gwadmin.Options{Sealer: a.Sealer, Snapshot: genaiprices.Snapshot(), Zones: zones, Ledger: limits.NewLedger(a.Admin)},
+		gw:   gwadmin.Options{Sealer: a.Sealer, Snapshot: genaiprices.Snapshot(), Zones: zones, Ledger: limits.NewLedger(a.Admin), OrganizationLedger: limits.NewOrganizationLedger(a.Admin)},
 	}
 	o := admin.Options{Authenticator: auth, Sealer: kernelSealer, Keyring: a.Keyring}
 	o.Events.Types = outbox.Types(events.Types())

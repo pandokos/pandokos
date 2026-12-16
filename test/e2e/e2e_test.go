@@ -161,19 +161,20 @@ func (o eventOpts) env() []string {
 }
 
 type proc struct {
-	cmd       *exec.Cmd
-	stdout    *testutil.LogBuffer
-	stderr    *testutil.LogBuffer
-	exited    chan struct{}
-	code      int
-	addr      string // inference listener
-	adminAddr string
-	scheme    string // "http" or "https", the same for both listeners
-	caFile    string // with TLS: the authority of the certificate
-	client    *http.Client
-	cfg       string
-	env       []string
-	db        *dbtest.Database
+	governance sync.Once // openGovernance
+	cmd        *exec.Cmd
+	stdout     *testutil.LogBuffer
+	stderr     *testutil.LogBuffer
+	exited     chan struct{}
+	code       int
+	addr       string // inference listener
+	adminAddr  string
+	scheme     string // "http" or "https", the same for both listeners
+	caFile     string // with TLS: the authority of the certificate
+	client     *http.Client
+	cfg        string
+	env        []string
+	db         *dbtest.Database
 
 	platformFile string // the key file of the bootstrap key, once init ran
 	tenantKey    string // an inference key of a tenant made by inferenceKey
@@ -520,9 +521,39 @@ func (p *proc) bootstrap(t *testing.T) string {
 	return file
 }
 
+// writesGovernance reports whether a command writes grants or ceilings by level: until the operator has declared the upgrade complete
+// and the conversion is done, those writes answer upgrade_pending.
+func writesGovernance(args []string) bool {
+	if len(args) < 2 {
+		return false
+	}
+	switch args[0] {
+	case "model":
+		return args[1] == "grant" || args[1] == "revoke"
+	case "platform-limit", "apply":
+		return true
+	case "organization":
+		return args[1] == "grants" || args[1] == "limits"
+	}
+	return false
+}
+
+// openGovernance is the operator's `pandokos upgrade complete` for a process whose database a test migrated: once, it records the upgrade
+// as complete and converts grants and ceilings (the worker would at its next pass).
+func (p *proc) openGovernance(t *testing.T) {
+	t.Helper()
+	p.governance.Do(func() {
+		p.db.CompleteUpgrade(t)
+		p.db.ConvertGovernance(t)
+	})
+}
+
 // cli runs an API command of the binary against the admin listener of the process.
 func (p *proc) cli(t *testing.T, keyFile string, args ...string) (code int, stdout, stderr string) {
 	t.Helper()
+	if writesGovernance(args) {
+		p.openGovernance(t)
+	}
 	env := []string{"PANDOKOS_CLI_SERVER=" + p.scheme + "://" + p.adminAddr, "PANDOKOS_CLI_KEY_FILE=" + keyFile}
 	if p.caFile != "" {
 		env = append(env, "PANDOKOS_CLI_CA_FILE="+p.caFile)
@@ -838,20 +869,20 @@ func TestMigrateCommand(t *testing.T) { // T-160
 	}
 
 	code, out, errs := runBinary(t, env, "migrate", "status")
-	if code != 1 || errs != "" || out != "0001_init  pending\n0002_identity_audit  pending\n0003_vault  pending\n0004_catalogue  pending\n0005_gateway_auth_failures  pending\n0006_usage_ledger  pending\n0007_provider_stream_usage  pending\n0008_trusted_issuers  pending\n0009_limit_rules  pending\n0010_quotas_budgets  pending\n0011_limit_integrity  pending\n0012_tenant_price_lists  pending\n0013_users_sessions  pending\n0014_roles_support  pending\n0015_reports_audit  pending\n0016_tenant_deletion_kek_rotation  pending\n0017_events  pending\n0018_schema_compatibility  pending\n0019_cells_mutual_tls  pending\n0020_certificate_bound_tokens  pending\n0021_organizations  pending\n0022_identity  pending\n0023_limit_identity  pending\nschema is at version 0; this binary needs version 23\n" {
+	if code != 1 || errs != "" || out != "0001_init  pending\n0002_identity_audit  pending\n0003_vault  pending\n0004_catalogue  pending\n0005_gateway_auth_failures  pending\n0006_usage_ledger  pending\n0007_provider_stream_usage  pending\n0008_trusted_issuers  pending\n0009_limit_rules  pending\n0010_quotas_budgets  pending\n0011_limit_integrity  pending\n0012_tenant_price_lists  pending\n0013_users_sessions  pending\n0014_roles_support  pending\n0015_reports_audit  pending\n0016_tenant_deletion_kek_rotation  pending\n0017_events  pending\n0018_schema_compatibility  pending\n0019_cells_mutual_tls  pending\n0020_certificate_bound_tokens  pending\n0021_organizations  pending\n0022_identity  pending\n0023_organization_events  pending\n0024_limit_identity  pending\n0025_governance  pending\nschema is at version 0; this binary needs version 25\n" {
 		t.Fatalf("status before: code %d, stdout %q, stderr %q", code, out, errs)
 	}
 	code, out, errs = runBinary(t, env, "migrate")
-	if code != 0 || errs != "" || out != "applied 0001_init\napplied 0002_identity_audit\napplied 0003_vault\napplied 0004_catalogue\napplied 0005_gateway_auth_failures\napplied 0006_usage_ledger\napplied 0007_provider_stream_usage\napplied 0008_trusted_issuers\napplied 0009_limit_rules\napplied 0010_quotas_budgets\napplied 0011_limit_integrity\napplied 0012_tenant_price_lists\napplied 0013_users_sessions\napplied 0014_roles_support\napplied 0015_reports_audit\napplied 0016_tenant_deletion_kek_rotation\napplied 0017_events\napplied 0018_schema_compatibility\napplied 0019_cells_mutual_tls\napplied 0020_certificate_bound_tokens\napplied 0021_organizations\napplied 0022_identity\napplied 0023_limit_identity\nschema is at version 23\n" {
+	if code != 0 || errs != "" || out != "applied 0001_init\napplied 0002_identity_audit\napplied 0003_vault\napplied 0004_catalogue\napplied 0005_gateway_auth_failures\napplied 0006_usage_ledger\napplied 0007_provider_stream_usage\napplied 0008_trusted_issuers\napplied 0009_limit_rules\napplied 0010_quotas_budgets\napplied 0011_limit_integrity\napplied 0012_tenant_price_lists\napplied 0013_users_sessions\napplied 0014_roles_support\napplied 0015_reports_audit\napplied 0016_tenant_deletion_kek_rotation\napplied 0017_events\napplied 0018_schema_compatibility\napplied 0019_cells_mutual_tls\napplied 0020_certificate_bound_tokens\napplied 0021_organizations\napplied 0022_identity\napplied 0023_organization_events\napplied 0024_limit_identity\napplied 0025_governance\nschema is at version 25\n" {
 		t.Fatalf("migrate: code %d, stdout %q, stderr %q", code, out, errs)
 	}
 	code, out, errs = runBinary(t, env, "migrate")
-	if code != 0 || errs != "" || out != "schema is at version 23\n" {
+	if code != 0 || errs != "" || out != "schema is at version 25\n" {
 		t.Fatalf("second migrate: code %d, stdout %q, stderr %q", code, out, errs)
 	}
 	code, out, errs = runBinary(t, env, "migrate", "status")
 	lines := strings.Split(strings.TrimSpace(out), "\n")
-	if code != 0 || errs != "" || len(lines) != 24 || !applied("0001_init").MatchString(lines[0]) || !applied("0002_identity_audit").MatchString(lines[1]) || !applied("0003_vault").MatchString(lines[2]) || !applied("0004_catalogue").MatchString(lines[3]) || !applied("0005_gateway_auth_failures").MatchString(lines[4]) || !applied("0006_usage_ledger").MatchString(lines[5]) || !applied("0007_provider_stream_usage").MatchString(lines[6]) || !applied("0008_trusted_issuers").MatchString(lines[7]) || !applied("0009_limit_rules").MatchString(lines[8]) || !applied("0010_quotas_budgets").MatchString(lines[9]) || !applied("0011_limit_integrity").MatchString(lines[10]) || !applied("0012_tenant_price_lists").MatchString(lines[11]) || !applied("0013_users_sessions").MatchString(lines[12]) || !applied("0014_roles_support").MatchString(lines[13]) || !applied("0015_reports_audit").MatchString(lines[14]) || !applied("0016_tenant_deletion_kek_rotation").MatchString(lines[15]) || !applied("0017_events").MatchString(lines[16]) || !applied("0018_schema_compatibility").MatchString(lines[17]) || !applied("0019_cells_mutual_tls").MatchString(lines[18]) || !applied("0020_certificate_bound_tokens").MatchString(lines[19]) || !applied("0021_organizations").MatchString(lines[20]) || !applied("0022_identity").MatchString(lines[21]) || !applied("0023_limit_identity").MatchString(lines[22]) || lines[23] != "schema is at version 23; this binary needs version 23" {
+	if code != 0 || errs != "" || len(lines) != 26 || !applied("0001_init").MatchString(lines[0]) || !applied("0002_identity_audit").MatchString(lines[1]) || !applied("0003_vault").MatchString(lines[2]) || !applied("0004_catalogue").MatchString(lines[3]) || !applied("0005_gateway_auth_failures").MatchString(lines[4]) || !applied("0006_usage_ledger").MatchString(lines[5]) || !applied("0007_provider_stream_usage").MatchString(lines[6]) || !applied("0008_trusted_issuers").MatchString(lines[7]) || !applied("0009_limit_rules").MatchString(lines[8]) || !applied("0010_quotas_budgets").MatchString(lines[9]) || !applied("0011_limit_integrity").MatchString(lines[10]) || !applied("0012_tenant_price_lists").MatchString(lines[11]) || !applied("0013_users_sessions").MatchString(lines[12]) || !applied("0014_roles_support").MatchString(lines[13]) || !applied("0015_reports_audit").MatchString(lines[14]) || !applied("0016_tenant_deletion_kek_rotation").MatchString(lines[15]) || !applied("0017_events").MatchString(lines[16]) || !applied("0018_schema_compatibility").MatchString(lines[17]) || !applied("0019_cells_mutual_tls").MatchString(lines[18]) || !applied("0020_certificate_bound_tokens").MatchString(lines[19]) || !applied("0021_organizations").MatchString(lines[20]) || !applied("0022_identity").MatchString(lines[21]) || !applied("0023_organization_events").MatchString(lines[22]) || !applied("0024_limit_identity").MatchString(lines[23]) || !applied("0025_governance").MatchString(lines[24]) || lines[25] != "schema is at version 25; this binary needs version 25" {
 		t.Fatalf("status after: code %d, stdout %q, stderr %q", code, out, errs)
 	}
 	testutil.AssertAbsent(t, "migrate output", out+errs, d.Passwords()...)
@@ -941,7 +972,7 @@ func TestServeBehindPooler(t *testing.T) { // T-163
 	d := dbtest.New(t)
 	pooled := d.Pooled(t)
 	code, out, errs := runBinary(t, pooled.Env(t), "migrate")
-	if code != 0 || !strings.Contains(out, "schema is at version 23") {
+	if code != 0 || !strings.Contains(out, "schema is at version 25") {
 		t.Fatalf("migrate through the pooler: code %d, stdout %q, stderr %q", code, out, errs)
 	}
 	up := fakeprovider.New(t)
@@ -1574,6 +1605,15 @@ func (p *proc) createTenantCLI(t *testing.T, platformFile, name string, flags ..
 		orgOfTenant.Store(m[1], [2]string{org, orgKey})
 	}
 	return code, out, errs
+}
+
+// grantModel grants a model to the organization of a tenant that createTenant made, and its organization grants it to
+// the tenant (sprint 13.3: the grants are in cascade).
+func (p *proc) grantModel(t *testing.T, platformFile, tenantID, ref string) {
+	t.Helper()
+	org, orgKey := orgOf(t, tenantID)
+	p.mustCLI(t, platformFile, "model", "grant", "--organization", org, ref)
+	p.mustCLI(t, orgKey, "organization", "grants", "grant", "--organization", org, "--tenant", tenantID, ref)
 }
 
 // orgSeq numbers the organizations that createTenant makes; orgOfTenant maps a tenant to the name and the

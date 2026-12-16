@@ -50,7 +50,7 @@ from v0.4 without stopping the installation ([ADR 0082](0082-rolling-minor-upgra
    `organization_tenant:read|write|suspend|delete`, `organization_key:read|write|revoke`, `organization_audit:read`)
    and five of the platform (`platform_organization:read`, `organization:write|suspend|delete`, `kek:rotate`), ranks
    680 to 810; the platform's permissions are never reused for the organization. Roles `organization-admin` (every
-   permission of the scope), `organization-auditor` (every read) and `organization-billing` (listed, empty until 13.3).
+   permission of the scope), `organization-auditor` (every read) and `organization-billing` (listed, empty until 13.3; from 13.3 it holds usage totals, ceilings and the read of grants, [ADR 0092](0092-ceilings-by-level-and-the-counters-of-an-organization.md)).
    `Decide` gives a permission of the organization scope only to a principal of that organization and a platform
    principal none of them. `tenant:write` is removed, not deprecated: the platform has no permission to create a
    tenant, and `createTenant` and `updateTenant` are removed from the API (replaced by `createOrganizationTenant` and

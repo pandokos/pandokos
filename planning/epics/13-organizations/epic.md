@@ -97,6 +97,12 @@ account is refused on the inference API.
   and an export at each level, transparency towards the tenant, and the decision record that amends
   ADR 0054 (section 8, M-4, M-18).
 - The organization's event stream to a signed webhook (section 9).
+- Decided by the maintainer (2026-12-15, [sprint 13.3](13.3-governance/sprint.md) O-1 to O-9): the double count of the platform's
+  per-minute and concurrency ceilings during the roll-out is accepted; a time zone per organization; tenant names stay unique in the
+  installation through v0.5; a model of availability `all` cannot be withheld; the webhook skips after its last attempt and recovers by
+  export; `organization_event:write` is the organization administrator's alone; `platform-auditor` reads totals per organization. Records:
+  [ADR 0092](../../../docs/adr/0092-ceilings-by-level-and-the-counters-of-an-organization.md),
+  [0093](../../../docs/adr/0093-usage-totals-by-level.md), [0094](../../../docs/adr/0094-the-event-log-and-the-webhook-of-an-organization.md).
 
 Requirements: ORG-18 to ORG-22, ORG-24; LIM-04, USE-06, USE-07, CAT-05, AUD-05 (reworked).
 

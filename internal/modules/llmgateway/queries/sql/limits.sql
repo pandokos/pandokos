@@ -5,8 +5,7 @@
 -- service account ID, the key ID of the virtual key, or the ID of the subject mapping) and the
 -- names of the provider and the model, read through the foreign keys.
 
--- Gateway pool, session of the tenant whose rules are loaded. platform_limit_rule shows the
--- defaults and the tenant's own rows in that session.
+-- Gateway pool, session of the tenant whose rules are loaded.
 
 -- name: ListLimitRules :many
 SELECT r.id, r.subject_kind,
@@ -20,16 +19,6 @@ SELECT r.id, r.subject_kind,
   LEFT JOIN pandokos.model m ON m.id = r.model_id
  ORDER BY r.id
  LIMIT 5001;
-
--- name: ListPlatformLimitRules :many
-SELECT r.id, (r.tenant_id IS NULL)::boolean AS is_default,
-       COALESCE(r.provider_id::text, '')::text AS provider_id, COALESCE(r.model_id::text, '')::text AS model_id,
-       COALESCE(p.name, '')::text AS provider, COALESCE(m.name, '')::text AS model,
-       r.metric, r.limit_value, r.currency, r.enforce, r.thresholds
-  FROM pandokos.platform_limit_rule r
-  LEFT JOIN pandokos.provider p ON p.id = r.provider_id
-  LEFT JOIN pandokos.model m ON m.id = r.model_id
- ORDER BY r.tenant_id NULLS FIRST, r.id;
 
 -- Gateway pool, session of the tenant. A row that exists already is left alone: recording is
 -- idempotent per rule, period, kind and percentage.
@@ -291,20 +280,6 @@ SELECT r.id, r.subject_kind,
   LEFT JOIN pandokos.model m ON m.id = r.model_id
  ORDER BY r.id;
 
--- The ceilings that apply to the tenant of the session: the defaults and its own rows.
-
--- name: ListTenantPlatformLimitRules :many
-SELECT r.id, (r.tenant_id IS NULL)::boolean AS is_default,
-       COALESCE(r.provider_id::text, '')::text AS provider_id, COALESCE(r.model_id::text, '')::text AS model_id,
-       COALESCE(p.name, '')::text AS provider, COALESCE(m.name, '')::text AS model,
-       r.metric, r.limit_value, r.currency, r.enforce, r.thresholds, r.created_at, r.updated_at
-  FROM pandokos.platform_limit_rule r
-  LEFT JOIN pandokos.provider p ON p.id = r.provider_id
-  LEFT JOIN pandokos.model m ON m.id = r.model_id
- WHERE (NOT sqlc.arg(after)::boolean OR r.id > sqlc.arg(after_id)::uuid)
- ORDER BY r.id
- LIMIT sqlc.arg(page_size)::integer;
-
 -- name: ListLimitEvents :many
 SELECT e.id, e.kind, e.rule_id, e.rule_level, e.subject_kind, e.subject_id, e.provider, e.model, e.metric,
        e.currency, e.period_start, e.period_end, e.percent, e.limit_value, e.observed, e.occurred_at
@@ -314,97 +289,3 @@ SELECT e.id, e.kind, e.rule_id, e.rule_level, e.subject_kind, e.subject_id, e.pr
    AND (NOT sqlc.arg(after)::boolean OR e.id < sqlc.arg(after_id)::uuid)
  ORDER BY e.id DESC
  LIMIT sqlc.arg(page_size)::integer;
-
--- Administration API, platform session (admin pool).
-
--- name: CreatePlatformLimitRule :one
-WITH r AS (
-    INSERT INTO pandokos.platform_limit_rule (tenant_id, provider_id, model_id, metric, limit_value, currency, enforce,
-                                              thresholds)
-    VALUES (sqlc.narg(tenant_id)::uuid, sqlc.narg(provider_id)::uuid, sqlc.narg(model_id)::uuid,
-            sqlc.arg(metric)::text, sqlc.arg(limit_value)::bigint, sqlc.arg(currency)::text,
-            sqlc.arg(enforce)::boolean, sqlc.arg(thresholds)::smallint[])
-    RETURNING *
-)
-SELECT r.id, r.tenant_id,
-       COALESCE(r.provider_id::text, '')::text AS provider_id, COALESCE(r.model_id::text, '')::text AS model_id,
-       COALESCE(p.name, '')::text AS provider, COALESCE(m.name, '')::text AS model,
-       r.metric, r.limit_value, r.currency, r.enforce, r.thresholds, r.created_at, r.updated_at
-  FROM r
-  LEFT JOIN pandokos.provider p ON p.id = r.provider_id
-  LEFT JOIN pandokos.model m ON m.id = r.model_id;
-
--- name: GetPlatformLimitRule :one
-SELECT r.id, r.tenant_id,
-       COALESCE(r.provider_id::text, '')::text AS provider_id, COALESCE(r.model_id::text, '')::text AS model_id,
-       COALESCE(p.name, '')::text AS provider, COALESCE(m.name, '')::text AS model,
-       r.metric, r.limit_value, r.currency, r.enforce, r.thresholds, r.created_at, r.updated_at
-  FROM pandokos.platform_limit_rule r
-  LEFT JOIN pandokos.provider p ON p.id = r.provider_id
-  LEFT JOIN pandokos.model m ON m.id = r.model_id
- WHERE r.id = sqlc.arg(id)::uuid;
-
--- name: LockPlatformLimitRule :one
-SELECT r.id, r.tenant_id,
-       COALESCE(r.provider_id::text, '')::text AS provider_id, COALESCE(r.model_id::text, '')::text AS model_id,
-       COALESCE(p.name, '')::text AS provider, COALESCE(m.name, '')::text AS model,
-       r.metric, r.limit_value, r.currency, r.enforce, r.thresholds, r.created_at, r.updated_at
-  FROM pandokos.platform_limit_rule r
-  LEFT JOIN pandokos.provider p ON p.id = r.provider_id
-  LEFT JOIN pandokos.model m ON m.id = r.model_id
- WHERE r.id = sqlc.arg(id)::uuid
-   FOR UPDATE OF r;
-
--- applies_to: '' every row, 'default' the rows without tenant, otherwise a tenant ID.
-
--- name: ListPlatformLimitRulesPage :many
-SELECT r.id, r.tenant_id,
-       COALESCE(r.provider_id::text, '')::text AS provider_id, COALESCE(r.model_id::text, '')::text AS model_id,
-       COALESCE(p.name, '')::text AS provider, COALESCE(m.name, '')::text AS model,
-       r.metric, r.limit_value, r.currency, r.enforce, r.thresholds, r.created_at, r.updated_at
-  FROM pandokos.platform_limit_rule r
-  LEFT JOIN pandokos.provider p ON p.id = r.provider_id
-  LEFT JOIN pandokos.model m ON m.id = r.model_id
- WHERE (sqlc.arg(applies_to)::text = ''
-        OR (sqlc.arg(applies_to)::text = 'default' AND r.tenant_id IS NULL)
-        OR r.tenant_id::text = sqlc.arg(applies_to)::text)
-   AND (sqlc.arg(metric)::text = '' OR r.metric = sqlc.arg(metric)::text)
-   AND (NOT sqlc.arg(after)::boolean OR CASE sqlc.arg(sort)::text
-            WHEN 'created_at'  THEN r.id > sqlc.arg(after_id)::uuid
-            WHEN '-created_at' THEN r.id < sqlc.arg(after_id)::uuid
-            ELSE false END)
- ORDER BY CASE WHEN sqlc.arg(sort)::text = 'created_at'  THEN r.id END ASC,
-          CASE WHEN sqlc.arg(sort)::text = '-created_at' THEN r.id END DESC
- LIMIT sqlc.arg(page_size)::integer;
-
--- name: UpdatePlatformLimitRule :one
-WITH r AS (
-    UPDATE pandokos.platform_limit_rule
-       SET limit_value = sqlc.arg(limit_value)::bigint,
-           enforce     = sqlc.arg(enforce)::boolean,
-           thresholds  = sqlc.arg(thresholds)::smallint[]
-     WHERE id = sqlc.arg(id)::uuid
-    RETURNING *
-)
-SELECT r.id, r.tenant_id,
-       COALESCE(r.provider_id::text, '')::text AS provider_id, COALESCE(r.model_id::text, '')::text AS model_id,
-       COALESCE(p.name, '')::text AS provider, COALESCE(m.name, '')::text AS model,
-       r.metric, r.limit_value, r.currency, r.enforce, r.thresholds, r.created_at, r.updated_at
-  FROM r
-  LEFT JOIN pandokos.provider p ON p.id = r.provider_id
-  LEFT JOIN pandokos.model m ON m.id = r.model_id;
-
--- name: DeletePlatformLimitRule :one
-WITH r AS (
-    DELETE FROM pandokos.platform_limit_rule
-     WHERE id = sqlc.arg(id)::uuid
-    RETURNING *
-)
-SELECT r.id, r.tenant_id,
-       COALESCE(r.provider_id::text, '')::text AS provider_id, COALESCE(r.model_id::text, '')::text AS model_id,
-       COALESCE(p.name, '')::text AS provider, COALESCE(m.name, '')::text AS model,
-       r.metric, r.limit_value, r.currency, r.enforce, r.thresholds, r.created_at, r.updated_at
-  FROM r
-  LEFT JOIN pandokos.provider p ON p.id = r.provider_id
-  LEFT JOIN pandokos.model m ON m.id = r.model_id;
-

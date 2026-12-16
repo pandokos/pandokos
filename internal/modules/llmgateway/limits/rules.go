@@ -4,6 +4,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing"
 )
@@ -55,6 +56,9 @@ type RuleSet struct {
 	// (rule sets built without a tenant row).
 	Currency pricing.Active
 	subjects map[subjectRef]map[scopeKey]*scopeLimits
+	// level is the level of the rules above the tenant's own: platform in a set of v0.4, organization in a hierarchy.
+	level  string
+	parent *RuleSet
 }
 
 const metricCount = 9
@@ -150,8 +154,8 @@ func NewRuleSet(t tenant.ID, platformDefault, platformTenant map[Metric]int64, r
 	return NewScopedRuleSet(t, conv(platformDefault), conv(platformTenant), own)
 }
 
-// ruleSlot is what applies to one (subject, scope, metric): at most one platform rule and one
-// tenant rule.
+// ruleSlot is what applies to one (subject, scope, metric): at most one rule from above (the platform's in
+// v0.4, the organization's) and one tenant rule.
 type ruleSlot struct{ plat, own *Rule }
 
 type slotKey struct {
@@ -163,11 +167,54 @@ type slotKey struct {
 	currency string
 }
 
+// Ceilings is what the platform sets on the organization of a tenant.
+type Ceilings struct {
+	Organization organization.ID
+	Zone         *time.Location // organization_limit_setting; UTC without a row
+	Default, Own []Rule         // platform_organization_limit: organization_id NULL, = Organization
+}
+
 // NewScopedRuleSet builds the RuleSet of a tenant from rules that carry a scope, a currency, an
-// enforcement and thresholds (sprint 5.2): the platform default rows, the platform rows of this
-// tenant (the subject of a platform rule is ignored; a row of the tenant replaces the default of
-// its scope and metric) and the tenant's own rules. Invalid rules are ignored.
+// enforcement and thresholds (sprint 5.2): the upper default rows, the upper rows of this
+// tenant (the subject of an upper rule is ignored; a row of the tenant replaces the default of
+// its scope and metric) and the tenant's own rules. The upper rules are of level organization, as in a hierarchy (a
+// tenant's counters never carry level platform: that belongs to the organization's own set). Invalid rules are ignored.
 func NewScopedRuleSet(t tenant.ID, platformDefault, platformTenant, rules []Rule) RuleSet {
+	return newRuleSet(t, LevelOrganization, platformDefault, platformTenant, rules)
+}
+
+// NewHierarchyRuleSet builds the RuleSet of a tenant under its organization: orgDefault and orgTenant are the
+// organization's rules (organization_limit_rule: tenant_id NULL, = t); they take the place the platform's rules on a
+// tenant had, with level LevelOrganization, and share the tenant's counters. c may be the zero value (a tenant without
+// an organization); with ceilings, Parent is the organization's own set.
+func NewHierarchyRuleSet(t tenant.ID, c Ceilings, orgDefault, orgTenant, rules []Rule) *RuleSet {
+	s := newRuleSet(t, LevelOrganization, orgDefault, orgTenant, rules)
+	if c.Organization.IsZero() {
+		return &s
+	}
+	p := newRuleSet(tenant.ID(c.Organization), LevelPlatform, c.Default, c.Own, nil)
+	if len(p.subjects) == 0 {
+		return &s
+	}
+	zone := c.Zone
+	if zone == nil {
+		zone = time.UTC
+	}
+	cal, err := NewCalendar(zone)
+	if err != nil {
+		cal, _ = NewCalendar(time.UTC)
+	}
+	p.Calendar = TenantCalendar{Current: cal}
+	s.parent = &p
+	return &s
+}
+
+// Parent is the rule set of the organization of the tenant: its limits have Tenant set to the organization (the owner
+// of the counters), the tenant subject, level LevelPlatform and periods in the organization's zone. It is nil when the
+// organization has no ceiling.
+func (s *RuleSet) Parent() *RuleSet { return s.parent }
+
+func newRuleSet(t tenant.ID, level string, platformDefault, platformTenant, rules []Rule) RuleSet {
 	slots := map[slotKey]*ruleSlot{}
 	var order []slotKey // first use, so that the limits come in a fixed order
 	slot := func(k slotKey) *ruleSlot {
@@ -208,7 +255,7 @@ func NewScopedRuleSet(t tenant.ID, platformDefault, platformTenant, rules []Rule
 		ref := subjectRef{r.SubjectKind, r.SubjectID}
 		slot(slotKey{ref, scopeKey{r.ProviderID, r.ModelID}, metricIndex9(r.Metric), r.Currency}).own = &r
 	}
-	s := RuleSet{Tenant: t}
+	s := RuleSet{Tenant: t, level: level}
 	for _, k := range order {
 		sl := slots[k]
 		if s.subjects == nil {
@@ -240,7 +287,7 @@ type leveled struct {
 func (s RuleSet) counters(sub subjectRef, sc scopeKey, m Metric, sl *ruleSlot) []Limit {
 	var rules []leveled // platform first
 	if sl.plat != nil {
-		rules = append(rules, leveled{sl.plat, LevelPlatform})
+		rules = append(rules, leveled{sl.plat, s.level})
 	}
 	if sl.own != nil {
 		rules = append(rules, leveled{sl.own, LevelTenant})
@@ -287,10 +334,10 @@ func (s RuleSet) counter(sub subjectRef, sc scopeKey, m Metric, currency string,
 		case a.At != b.At:
 			return cmpInt(a.At, b.At)
 		case a.Level != b.Level:
-			if a.Level == LevelPlatform {
-				return -1
+			if a.Level == LevelTenant {
+				return 1
 			}
-			return 1
+			return -1
 		}
 		return cmpInt(int64(a.Percent), int64(b.Percent))
 	})

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/pandokos/pandokos/internal/kernel/outbox"
@@ -16,7 +17,8 @@ func TestSchemas(t *testing.T) {
 	if got, want := outbox.Types(events.Types()), []string{"io.pandokos.limit.exhausted.v1", "io.pandokos.limit.threshold_reached.v1", "io.pandokos.usage.recorded.v1"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("Types(events.Types()) = %v, want the three types of a tenant's log, sorted", got)
 	}
-	all := slices.Concat(events.Types(), schema.Types())
+	// the organization types (sprint 13.3) have their own test (TestOrganizationEventSchemas)
+	all := slices.Concat(events.Types(), slices.DeleteFunc(slices.Clone(schema.Types()), func(e outbox.EventType) bool { return strings.HasPrefix(e.Name, "io.pandokos.organization.") }))
 	if len(all) != 9 {
 		t.Fatalf("%d types, want the nine", len(all))
 	}

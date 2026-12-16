@@ -103,8 +103,9 @@ func zoneNoMidnight(now time.Time) string {
 	return "UTC"
 }
 
-// newWorld builds the installation with the previous binary and leaves its server running.
-func newWorld(t *testing.T) *world {
+// newWorld builds the installation with the previous binary and leaves its server running. extra is added to the
+// configuration of every process (the counter store of a test that runs several gateways).
+func newWorld(t *testing.T, extra ...string) *world {
 	t.Helper()
 	w := &world{t: t, tenants: map[string]*tenantW{}, heads: map[string]head{}, user: "upgrade.admin", zone: zoneNoMidnight(time.Now())}
 	w.db = dbtest.New(t) // empty: the previous binary's migrate creates the schema
@@ -113,6 +114,7 @@ func newWorld(t *testing.T) *world {
 	w.env = append(w.db.Env(t),
 		"PANDOKOS_LOG_LEVEL=info", "PANDOKOS_SHUTDOWN_DRAIN_TIMEOUT=20s", "PANDOKOS_LIMITS_TIME_ZONE="+w.zone,
 		"PANDOKOS_TOKENS_PRIVATE_HOSTS=localhost", "PANDOKOS_UPSTREAM_TLS_CA_FILE="+w.idp.CAFile())
+	w.env = append(w.env, extra...)
 	old := instance.Previous(t)
 	w.inst = instance.NewInstallation(old, w.env)
 

@@ -108,6 +108,12 @@ func (r *splitRig) client() *valkey.Client {
 // load wait for it (a worker that took a request and does not finish).
 func (r *splitRig) addWorker(name string, serve bool, block chan struct{}) *splitWorker {
 	r.t.Helper()
+	return r.addWorkerLedger(name, serve, block, r.watched)
+}
+
+// addWorkerLedger is addWorker with the ledger the worker's reconciler reads.
+func (r *splitRig) addWorkerLedger(name string, serve bool, block chan struct{}, ledger limits.Ledger) *splitWorker {
+	r.t.Helper()
 	w := &splitWorker{name: name, logs: &safeBuf{}, done: make(chan struct{})}
 	w.spy = &spyConn{inner: limitsadapter.Scripter(r.client())}
 	var err error
@@ -117,7 +123,7 @@ func (r *splitRig) addWorker(name string, serve bool, block chan struct{}) *spli
 		r.t.Fatalf("NewShared: %v", err)
 	}
 	limits.SetSharedClocks(w.sh, r.clk.now, r.clk.now)
-	w.rec, err = limits.NewReconciler(limits.ReconcilerOptions{Store: w.sh, Ledger: r.watched, Horizon: testHorizon, Interval: testInterval,
+	w.rec, err = limits.NewReconciler(limits.ReconcilerOptions{Store: w.sh, Ledger: ledger, Horizon: testHorizon, Interval: testInterval,
 		Logger: debugLogger(w.logs), Now: r.clk.now, Pending: func() (time.Time, bool) { return time.Time{}, false }})
 	if err != nil {
 		r.t.Fatal(err)

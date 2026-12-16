@@ -29,6 +29,75 @@
       ],
       "type": "object"
     },
+    "AppliedCeiling": {
+      "additionalProperties": false,
+      "properties": {
+        "amount": {
+          "description": "The budget as a decimal; absent unless a cost metric.",
+          "type": "string"
+        },
+        "currency": {
+          "description": "Absent unless a cost metric.",
+          "type": "string"
+        },
+        "default": {
+          "description": "Whether the rule is the default for every tenant (or for every organization at the platform level).",
+          "type": "boolean"
+        },
+        "enforce": {
+          "description": "false means the rule never refuses and only records its thresholds.",
+          "type": "boolean"
+        },
+        "id": {
+          "$ref": "#/$defs/ID"
+        },
+        "level": {
+          "$ref": "#/$defs/AppliedCeilingLevel"
+        },
+        "limit": {
+          "description": "Requests or tokens; absent for a cost metric.",
+          "type": "integer"
+        },
+        "metric": {
+          "$ref": "#/$defs/LimitMetric"
+        },
+        "model": {
+          "description": "Absent when the rule is not scoped to a model.",
+          "type": "string"
+        },
+        "provider": {
+          "description": "Absent when the rule is not scoped to a provider.",
+          "type": "string"
+        },
+        "thresholds": {
+          "description": "Percentages of the limit at which an event is recorded, ascending.",
+          "items": {
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "maxItems": 4,
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "id",
+        "level",
+        "default",
+        "metric",
+        "enforce",
+        "thresholds"
+      ],
+      "type": "object"
+    },
+    "AppliedCeilingLevel": {
+      "enum": [
+        "organization",
+        "platform"
+      ],
+      "type": "string"
+    },
     "AuditEvent": {
       "additionalProperties": false,
       "properties": {
@@ -262,7 +331,7 @@
           "$ref": "#/$defs/Currency"
         },
         "level": {
-          "description": "platform (a ceiling) or tenant (a rule of the tenant).",
+          "description": "organization (a ceiling of the organization on the tenant) or tenant (a rule of the tenant).",
           "type": "string"
         },
         "metric": {
@@ -1082,94 +1151,6 @@
       ],
       "type": "object"
     },
-    "TenantPlatformLimitRule": {
-      "additionalProperties": false,
-      "properties": {
-        "active": {
-          "description": "Whether the ceiling applies to the tenant in its active currency in force: always present, true or false (a count ceiling is always active).",
-          "type": "boolean"
-        },
-        "amount": {
-          "description": "The budget as a decimal; empty unless a cost metric.",
-          "type": "string"
-        },
-        "created_at": {
-          "format": "date-time",
-          "type": "string"
-        },
-        "currency": {
-          "description": "Empty unless a cost metric.",
-          "type": "string"
-        },
-        "enforce": {
-          "description": "false means the rule never refuses and only records its thresholds.",
-          "type": "boolean"
-        },
-        "id": {
-          "$ref": "#/$defs/ID"
-        },
-        "limit": {
-          "description": "Requests or tokens; 0 for a cost metric.",
-          "type": "integer"
-        },
-        "metric": {
-          "$ref": "#/$defs/LimitMetric"
-        },
-        "model": {
-          "description": "Empty when the rule is not scoped to a model.",
-          "type": "string"
-        },
-        "model_id": {
-          "description": "Empty when the rule is not scoped to a provider (a model).",
-          "type": "string"
-        },
-        "provider": {
-          "description": "Empty when the rule is not scoped to a provider.",
-          "type": "string"
-        },
-        "provider_id": {
-          "description": "Empty when the rule is not scoped to a provider (a model).",
-          "type": "string"
-        },
-        "tenant": {
-          "description": "The tenant the rule is for; empty for the default of every tenant.",
-          "type": "string"
-        },
-        "thresholds": {
-          "description": "Percentages of the limit at which an event is recorded, ascending.",
-          "items": {
-            "maximum": 100,
-            "minimum": 1,
-            "type": "integer"
-          },
-          "maxItems": 4,
-          "type": "array",
-          "uniqueItems": true
-        },
-        "updated_at": {
-          "format": "date-time",
-          "type": "string"
-        }
-      },
-      "required": [
-        "id",
-        "tenant",
-        "provider",
-        "provider_id",
-        "model",
-        "model_id",
-        "metric",
-        "limit",
-        "amount",
-        "currency",
-        "enforce",
-        "thresholds",
-        "active",
-        "created_at",
-        "updated_at"
-      ],
-      "type": "object"
-    },
     "TenantPriceKind": {
       "description": "price carries rates; end carries none, and from its start the list does not price the model.",
       "enum": [
@@ -1639,7 +1620,7 @@
       "$ref": "#/$defs/TenantPlatformIssuer"
     },
     "platform_limit": {
-      "$ref": "#/$defs/TenantPlatformLimitRule"
+      "$ref": "#/$defs/AppliedCeiling"
     },
     "price_list_version": {
       "$ref": "#/$defs/TenantPriceVersion"

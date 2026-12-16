@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
+	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/family"
@@ -36,6 +37,7 @@ import (
 type levelsEnv struct {
 	h      *harness
 	d      *dbtest.Database
+	org    organization.ID
 	tenant tenant.ID
 	hdrs   map[string]http.Header // by caller name
 	keyOf  map[string]string      // the key ID a caller carries (the mapping ID for the token), by caller name
@@ -44,7 +46,8 @@ type levelsEnv struct {
 
 func newLevelsEnv(t *testing.T, d *dbtest.Database) *levelsEnv {
 	t.Helper()
-	tn := d.SeedTenant(t, "levels-"+testutil.RandomUUID()[:8])
+	org := dbtest.NewOrganization(t, d)
+	tn := d.SeedOrganizationTenant(t, org, "levels-"+testutil.RandomUUID()[:8])
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
 	logs := &testutil.LogBuffer{}
 	zones, err := limits.NewZones(time.UTC)
@@ -96,7 +99,7 @@ func newLevelsEnv(t *testing.T, d *dbtest.Database) *levelsEnv {
 		o.Authenticator = testutil.StaticAuthenticator(principals)
 		o.Limits = l
 	})
-	return &levelsEnv{h: h, d: d, tenant: tn, hdrs: hdrs, keyOf: keyOf, sa1: sa1}
+	return &levelsEnv{h: h, d: d, org: org, tenant: tn, hdrs: hdrs, keyOf: keyOf, sa1: sa1}
 }
 
 func (e *levelsEnv) call(t *testing.T, who string) captured {
@@ -128,9 +131,9 @@ func TestLevels(t *testing.T) {
 	t.Parallel()
 	d := dbtest.NewMigrated(t)
 
-	t.Run("a platform ceiling below the tenant rule wins", func(t *testing.T) {
+	t.Run("an organization ceiling below the tenant rule wins", func(t *testing.T) {
 		e := newLevelsEnv(t, d)
-		d.SeedPlatformLimit(t, &e.tenant, "requests_per_minute", 2)
+		d.SeedOrganizationLimit(t, e.org, &e.tenant, "requests_per_minute", 2)
 		d.SeedLimitRule(t, e.tenant, "tenant", "", "requests_per_minute", 5)
 		n, ref := e.admits(t, "key-1", 10)
 		if n != 2 || ref == nil || ref.header.Get("X-Pandokos-Limit") != "2" || ref.header.Get("X-Pandokos-Limit-Subject") != "tenant" {
@@ -138,19 +141,19 @@ func TestLevels(t *testing.T) {
 		}
 	})
 
-	t.Run("a tenant rule below the platform ceiling wins", func(t *testing.T) {
+	t.Run("a tenant rule below the organization ceiling wins", func(t *testing.T) {
 		e := newLevelsEnv(t, d)
-		d.SeedPlatformLimit(t, &e.tenant, "requests_per_minute", 5)
+		d.SeedOrganizationLimit(t, e.org, &e.tenant, "requests_per_minute", 5)
 		d.SeedLimitRule(t, e.tenant, "tenant", "", "requests_per_minute", 2)
 		if n, ref := e.admits(t, "key-1", 10); n != 2 || ref == nil || ref.header.Get("X-Pandokos-Limit") != "2" {
 			t.Fatalf("%d admitted, refusal %v", n, ref)
 		}
 	})
 
-	t.Run("a platform default applies to a tenant without a rule", func(t *testing.T) {
+	t.Run("an organization default applies to a tenant without a rule", func(t *testing.T) {
 		e := newLevelsEnv(t, d)
-		d.SeedPlatformLimit(t, nil, "concurrent_requests", 100)
-		d.SeedPlatformLimit(t, &e.tenant, "requests_per_minute", 3)
+		d.SeedOrganizationLimit(t, e.org, nil, "concurrent_requests", 100)
+		d.SeedOrganizationLimit(t, e.org, &e.tenant, "requests_per_minute", 3)
 		if n, _ := e.admits(t, "key-1", 10); n != 3 {
 			t.Fatalf("%d admitted, want 3", n)
 		}
@@ -227,13 +230,13 @@ func TestLevels(t *testing.T) {
 		testutil.Eventually(t, 2*time.Second, "the removal of the rule to apply", func() bool { return e.call(t, "key-1").status == 200 })
 	})
 
-	t.Run("a platform change applies after its notification", func(t *testing.T) {
+	t.Run("an organization change applies after its notification", func(t *testing.T) {
 		e := newLevelsEnv(t, d)
-		d.SeedPlatformLimit(t, &e.tenant, "requests_per_minute", 1)
+		d.SeedOrganizationLimit(t, e.org, &e.tenant, "requests_per_minute", 1)
 		if n, ref := e.admits(t, "key-1", 5); n != 1 || ref == nil {
 			t.Fatalf("%d admitted, refusal %v", n, ref)
 		}
-		d.SeedPlatformLimit(t, &e.tenant, "requests_per_minute", 50)
+		d.SeedOrganizationLimit(t, e.org, &e.tenant, "requests_per_minute", 50)
 		testutil.Eventually(t, 2*time.Second, "the raised ceiling to apply", func() bool { return e.call(t, "key-1").status == 200 })
 	})
 }

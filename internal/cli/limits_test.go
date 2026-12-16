@@ -28,26 +28,26 @@ func (f *fakeAPI) UpdateLimit(_ context.Context, in adminapi.UpdateLimitInput) (
 func (f *fakeAPI) DeleteLimit(_ context.Context, in adminapi.DeleteLimitInput) (*adminapi.LimitRule, error) {
 	return pick[adminapi.LimitRule](f, "deleteLimit"), f.rec("deleteLimit", in)
 }
-func (f *fakeAPI) ListTenantPlatformLimits(_ context.Context, in adminapi.ListTenantPlatformLimitsInput) (*adminapi.TenantPlatformLimitRuleList, error) {
-	return pick[adminapi.TenantPlatformLimitRuleList](f, "listTenantPlatformLimits"), f.rec("listTenantPlatformLimits", in)
+func (f *fakeAPI) ListTenantOrganizationLimits(_ context.Context, in adminapi.ListTenantOrganizationLimitsInput) (*adminapi.AppliedCeilingList, error) {
+	return pick[adminapi.AppliedCeilingList](f, "listTenantOrganizationLimits"), f.rec("listTenantOrganizationLimits", in)
 }
 func (f *fakeAPI) ListLimitEvents(_ context.Context, in adminapi.ListLimitEventsInput) (*adminapi.LimitEventList, error) {
 	return pick[adminapi.LimitEventList](f, "listLimitEvents"), f.rec("listLimitEvents", in)
 }
-func (f *fakeAPI) ListPlatformLimits(_ context.Context, in adminapi.ListPlatformLimitsInput) (*adminapi.PlatformLimitRuleList, error) {
-	return pick[adminapi.PlatformLimitRuleList](f, "listPlatformLimits"), f.rec("listPlatformLimits", in)
+func (f *fakeAPI) ListPlatformLimits(_ context.Context, in adminapi.ListPlatformLimitsInput) (*adminapi.PlatformLimitList, error) {
+	return pick[adminapi.PlatformLimitList](f, "listPlatformLimits"), f.rec("listPlatformLimits", in)
 }
-func (f *fakeAPI) CreatePlatformLimit(_ context.Context, in adminapi.CreatePlatformLimitInput) (*adminapi.PlatformLimitRule, error) {
-	return pick[adminapi.PlatformLimitRule](f, "createPlatformLimit"), f.rec("createPlatformLimit", in)
+func (f *fakeAPI) CreatePlatformLimit(_ context.Context, in adminapi.CreatePlatformLimitInput) (*adminapi.PlatformLimit, error) {
+	return pick[adminapi.PlatformLimit](f, "createPlatformLimit"), f.rec("createPlatformLimit", in)
 }
-func (f *fakeAPI) GetPlatformLimit(_ context.Context, in adminapi.GetPlatformLimitInput) (*adminapi.PlatformLimitRule, error) {
-	return pick[adminapi.PlatformLimitRule](f, "getPlatformLimit"), f.rec("getPlatformLimit", in)
+func (f *fakeAPI) GetPlatformLimit(_ context.Context, in adminapi.GetPlatformLimitInput) (*adminapi.PlatformLimit, error) {
+	return pick[adminapi.PlatformLimit](f, "getPlatformLimit"), f.rec("getPlatformLimit", in)
 }
-func (f *fakeAPI) UpdatePlatformLimit(_ context.Context, in adminapi.UpdatePlatformLimitInput) (*adminapi.PlatformLimitRule, error) {
-	return pick[adminapi.PlatformLimitRule](f, "updatePlatformLimit"), f.rec("updatePlatformLimit", in)
+func (f *fakeAPI) UpdatePlatformLimit(_ context.Context, in adminapi.UpdatePlatformLimitInput) (*adminapi.PlatformLimit, error) {
+	return pick[adminapi.PlatformLimit](f, "updatePlatformLimit"), f.rec("updatePlatformLimit", in)
 }
-func (f *fakeAPI) DeletePlatformLimit(_ context.Context, in adminapi.DeletePlatformLimitInput) (*adminapi.PlatformLimitRule, error) {
-	return pick[adminapi.PlatformLimitRule](f, "deletePlatformLimit"), f.rec("deletePlatformLimit", in)
+func (f *fakeAPI) DeletePlatformLimit(_ context.Context, in adminapi.DeletePlatformLimitInput) (*adminapi.PlatformLimit, error) {
+	return pick[adminapi.PlatformLimit](f, "deletePlatformLimit"), f.rec("deletePlatformLimit", in)
 }
 
 const (
@@ -92,8 +92,8 @@ func TestLimitCommands(t *testing.T) {
 			adminapi.ListLimitsInput{Tenant: tid, Limit: 50, Sort: adminapi.SortCreatedAt})
 		check(t, "get", call(t, "getLimit", "limit", "get", "--tenant", tid, ruleID), adminapi.GetLimitInput{Tenant: tid, Rule: ruleID})
 		check(t, "delete", call(t, "deleteLimit", "limit", "delete", "--tenant", tid, ruleID), adminapi.DeleteLimitInput{Tenant: tid, Rule: ruleID})
-		check(t, "platform", call(t, "listTenantPlatformLimits", "limit", "platform", "--tenant", tid, "--limit", "3"),
-			adminapi.ListTenantPlatformLimitsInput{Tenant: tid, Limit: 3})
+		check(t, "organization", call(t, "listTenantOrganizationLimits", "limit", "organization", "--tenant", tid, "--limit", "3"),
+			adminapi.ListTenantOrganizationLimitsInput{Tenant: tid, Limit: 3})
 		check(t, "events", call(t, "listLimitEvents", "limit", "events", "--tenant", tid, "--kind", "threshold_reached", "--rule", ruleID, "--limit", "2"),
 			adminapi.ListLimitEventsInput{Tenant: tid, Limit: 2, Kind: adminapi.LimitEventKind("threshold_reached"), Rule: ruleID})
 		check(t, "events defaults", call(t, "listLimitEvents", "limit", "events", "--tenant", tid), adminapi.ListLimitEventsInput{Tenant: tid, Limit: 50})
@@ -198,9 +198,9 @@ func TestLimitCommands(t *testing.T) {
 		check(t, "get", call(t, "getPlatformLimit", "platform-limit", "get", ruleID), adminapi.GetPlatformLimitInput{Rule: ruleID})
 		check(t, "delete", call(t, "deletePlatformLimit", "platform-limit", "delete", ruleID), adminapi.DeletePlatformLimitInput{Rule: ruleID})
 		check(t, "a default", call(t, "createPlatformLimit", "platform-limit", "create", "--metric", "requests_per_minute", "--limit", "600"),
-			adminapi.CreatePlatformLimitInput{Body: adminapi.PlatformLimitRuleCreate{Metric: adminapi.LimitMetricRequestsPerMinute, Limit: 600, Enforce: true}})
-		check(t, "for a tenant, a budget, a scope", call(t, "createPlatformLimit", "platform-limit", "create", "--for-tenant", tid, "--metric", "cost_per_month", "--amount", "1000", "--currency", "USD", "--provider", "openai", "--soft", "--threshold", "90"),
-			adminapi.CreatePlatformLimitInput{Body: adminapi.PlatformLimitRuleCreate{Tenant: tid, Metric: adminapi.LimitMetricCostPerMonth, Amount: "1000", Currency: "USD", Provider: "openai", Enforce: false, Thresholds: []int{90}}})
+			adminapi.CreatePlatformLimitInput{Body: adminapi.PlatformLimitCreate{Metric: adminapi.LimitMetricRequestsPerMinute, Limit: 600, Enforce: true}})
+		check(t, "for an organization, a budget, a scope", call(t, "createPlatformLimit", "platform-limit", "create", "--organization", "acme-org", "--metric", "cost_per_month", "--amount", "1000", "--currency", "USD", "--provider", "openai", "--soft", "--threshold", "90"),
+			adminapi.CreatePlatformLimitInput{Body: adminapi.PlatformLimitCreate{Organization: "acme-org", Metric: adminapi.LimitMetricCostPerMonth, Amount: "1000", Currency: "USD", Provider: "openai", Enforce: false, Thresholds: []int{90}}})
 		check(t, "update", call(t, "updatePlatformLimit", "platform-limit", "update", "--limit", "900", "--no-thresholds", ruleID),
 			adminapi.UpdatePlatformLimitInput{Rule: ruleID, Body: adminapi.LimitRuleUpdate{Limit: adminapi.Some(900), Thresholds: adminapi.Some([]int{})}})
 

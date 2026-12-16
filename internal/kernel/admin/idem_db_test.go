@@ -70,6 +70,7 @@ func TestIdempotencyEveryCreate(t *testing.T) {
 	w := &world{api: apitest.NewPeople(t, apitest.PeopleConfig{})}
 	w.fill(t, "idem")
 	w.api.DB.CompleteUpgrade(t) // an organization user is made once the upgrade is complete
+	w.api.DB.ConvertGovernance(t)
 	n := 0
 	for _, op := range adminapi.Operations {
 		if op.Status != 201 {
@@ -136,7 +137,7 @@ func TestIdempotencyEveryCreate(t *testing.T) {
 	// the signing secret of an event destination (sprint 6.4): it answers 200 and shows the new
 	// secret once, so a repeated request must not make a second secret (ADR 0059). T-1041 covers it.
 	for _, op := range adminapi.Operations {
-		if op.Status != 201 && op.Idempotent && op.ID != "rotateEventDestinationSecret" {
+		if op.Status != 201 && op.Idempotent && op.ID != "rotateEventDestinationSecret" && op.ID != "rotateOrganizationEventWebhookSecret" {
 			t.Errorf("%s declares the Idempotency-Key header and answers %d", op.ID, op.Status)
 		}
 	}

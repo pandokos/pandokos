@@ -334,8 +334,13 @@ The usage records, the limit events and the price lists of a tenant are **the te
   (`limit events`) and `price_list:read`, all tenant-scoped permissions of `tenant-admin`. No platform
   role reads usage, limit events or prices of a tenant, no platform operation returns them and no
   platform role is a usage viewer ([permissions](../reference/permissions.md)). In the database the
-  platform scope and a session without a scope see no row of these tables.
-- What the platform sees are operational indicators of the installation (requests, errors, latency,
+  platform scope, the organization scope and a session without a scope see no row of these tables.
+- **From v0.5 each level above reads the totals of the level directly below it, and nothing further down**
+  ([section 17](#17-totals-by-level), [ADR 0093](../adr/0093-usage-totals-by-level.md)): an organization reads, per tenant,
+  provider, model, currency and period, the requests, the token sums and the cost of its tenants; the platform reads the same per
+  organization and nothing per tenant. A tenant reads which organization it belongs to and that the organization reads its
+  totals (`pandokos whoami`, `GET /v1/me`).
+- What the platform sees besides are operational indicators of the installation (requests, errors, latency,
   saturation) with no tenant and no cost, and the ceilings it set, not what was counted against them.
 - **What the operator's logs and traces carry.** Nothing of the tenant
   ([ADR 0055](../adr/0055-operational-telemetry-holds-no-tenant-data.md)): no tenant, caller, key,
@@ -489,3 +494,39 @@ IDs, `limit_state` and the caller's metadata, and **no content**. Tenants receiv
 ([events guide](events.md), [event reference](../reference/events.md)); events are kept for `events.retention`,
 the ledger for `retention.usage_months`, so the ledger and its export stay the record. The event doubles the rows
 of a ledger batch: the cost is measured and written in the [events guide](events.md#11-the-cost-on-the-ledger).
+
+## 17. Totals by level
+
+An organization and the platform read **totals**, never records ([ADR 0093](../adr/0093-usage-totals-by-level.md)):
+
+| Level | Operation (CLI) | Permission | Rows |
+|---|---|---|---|
+| organization | `getOrganizationUsageReport`, `exportOrganizationUsage` (`organization usage report\|export`) | `organization_usage:read` | per tenant, period, provider, model, currency |
+| platform | `getPlatformUsageReport`, `exportPlatformUsage` (`platform usage report\|export`) | `platform_usage:read` | per organization, period, provider, model, currency; **never a tenant** |
+
+```sh
+pandokos organization usage report --organization acme-corp --from 2026-12-01T00:00:00Z --to 2026-12-16T00:00:00Z --period day
+pandokos platform usage export --from 2026-12-01T00:00:00Z --to 2026-12-16T00:00:00Z --period month --format csv --out totals.csv
+```
+
+- **Window and periods.** `from` and `to` are RFC 3339 instants on a whole hour, at most 400 days apart; the periods are `hour`, `day`
+  (the default), `month` (all in UTC) or `total`. The tenants' own reports use the tenant's zone (section 11); totals by level do not.
+- **Rows.** `period_start`, `provider`, `model`, `currency`, `billing_currency` (`true` when the currency is the organization's
+  billing currency), `requests`, `input_tokens`, `output_tokens`, `cost` (a decimal string in `currency`) and `unpriced_requests`,
+  with the tenant or the organization. **Nothing is converted or added across currencies**: a tenant whose active currency
+  is not the billing currency appears on rows of its own currency with `billing_currency: false`.
+- **`complete_until`.** The totals come from the hourly rollups, which the worker writes after the ledger. The report says up to
+  when the totals are complete (the lowest watermark among the tenants read); totals after it may still change. Ask for a window that
+  ends before it for a closing figure.
+- **What they are not.** Not a record of the ledger, a principal, a key, a caller's metadata, a limit event or a price list of a
+  tenant: the organization has no policy and no route for them (section 10). They are not metrics: operational telemetry carries no
+  cost or token count per tenant or organization ([ADR 0055](../adr/0055-operational-telemetry-holds-no-tenant-data.md)).
+- **Exports** are NDJSON (default) or CSV with the guard of section 12, streamed; each export is audited
+  (`organization_usage.export` in the organization's log, `platform_usage.export` in the platform's), a report is not.
+- **Cost of the platform's report.** The report sums the rollups of every tenant in the window and is dominated by that aggregation.
+  Measured on the test rig with 2 000 tenants and 30 days of hourly rollups (1.44 million rows) it took about 5.5 s. For an
+  installation of that size ask for a narrower window, a coarser `period` or one organization (`--organization`); the export
+  streams. If an installation needs the whole at once, a daily rollup is the path, and it is not built yet.
+- **Platform auditors read totals.** `platform-auditor` holds `platform_usage:read`, as it holds the read permissions of limits and the
+  catalogue: cost totals per organization are the platform's own data. An organization's auditors and billing role read its totals
+  (`organization_usage:read`).

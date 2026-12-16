@@ -279,8 +279,8 @@ var limitCommands = []command{
 		return a.printResource(out)
 	}},
 
-	{[]string{"limit", "platform"}, "listTenantPlatformLimits", func(a *app, args []string) error {
-		fs := a.flags("limit platform")
+	{[]string{"limit", "organization"}, "listTenantOrganizationLimits", func(a *app, args []string) error {
+		fs := a.flags("limit organization")
 		var l listFlags
 		l.registerPaging(fs)
 		tenantFlag := fs.String("tenant", "", "tenant ID or name")
@@ -292,7 +292,7 @@ var limitCommands = []command{
 			return err
 		}
 		return a.paged(&l, func(cursor string) ([]any, string, error) {
-			out, err := a.client.ListTenantPlatformLimits(a.ctx, adminapi.ListTenantPlatformLimitsInput{Tenant: tid, Limit: l.limit, Cursor: cursor})
+			out, err := a.client.ListTenantOrganizationLimits(a.ctx, adminapi.ListTenantOrganizationLimitsInput{Tenant: tid, Limit: l.limit, Cursor: cursor})
 			if err != nil {
 				return nil, "", err
 			}
@@ -401,7 +401,7 @@ var limitCommands = []command{
 		fs := a.flags("platform-limit create")
 		var r ruleFlags
 		r.register(fs)
-		forTenant := fs.String("for-tenant", "", "the tenant the ceiling is for: ID or name (absent: the default of every tenant)")
+		forOrganization := fs.String("organization", "", "the organization the ceiling is for: ID or name (absent: the default of every organization)")
 		if _, err := parse(fs, args, 0); err != nil {
 			return err
 		}
@@ -411,15 +411,8 @@ var limitCommands = []command{
 		if err := a.connect(); err != nil {
 			return err
 		}
-		tid := ""
-		if *forTenant != "" {
-			var err error
-			if tid, err = a.resolveTenant(*forTenant); err != nil {
-				return err
-			}
-		}
-		out, err := a.client.CreatePlatformLimit(a.ctx, adminapi.CreatePlatformLimitInput{Body: adminapi.PlatformLimitRuleCreate{
-			Tenant: tid, Provider: r.provider, Model: r.model, Metric: adminapi.LimitMetric(r.metric), Limit: r.limit, Amount: r.amount,
+		out, err := a.client.CreatePlatformLimit(a.ctx, adminapi.CreatePlatformLimitInput{Body: adminapi.PlatformLimitCreate{
+			Organization: *forOrganization, Provider: r.provider, Model: r.model, Metric: adminapi.LimitMetric(r.metric), Limit: r.limit, Amount: r.amount,
 			Currency: r.currency, Enforce: !r.soft, Thresholds: r.thresholds.values}})
 		if err != nil {
 			return err
@@ -441,7 +434,7 @@ var limitCommands = []command{
 
 	{[]string{"platform-limit", "update"}, "updatePlatformLimit", func(a *app, args []string) error {
 		fs := a.flags("platform-limit update")
-		limit := fs.Int("limit", 0, "requests or tokens")
+		limit := fs.Int("limit", 0, "requests or tokens (the organization of a rule is fixed: delete it and create one with --organization)")
 		amount := fs.String("amount", "", "the budget as a decimal")
 		soft := fs.Bool("soft", false, "never refuse: only record the thresholds")
 		enforce := fs.Bool("enforce", false, "refuse at the limit")

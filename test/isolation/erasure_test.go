@@ -33,7 +33,10 @@ var erasureGroups = map[string][]string{
 	"secrets": {"tenant_data_key", "provider_credential"},
 	"configuration": {"platform_limit_rule", "model_tenant_grant", "tenant_model_restriction", "metadata_key_policy", "tenant_price_rate", "tenant_price_version", "limit_event", "usage_rollup", "usage_rollup_state",
 		"outbox_event", "outbox_stream"},
-	"kept": {"usage_record", "audit_event", "audit_chain", "tenant", "tenant_deletion", "tenant_closed", "platform_outbox_event", "organization_tenant"},
+	"kept": {"usage_record", "audit_event", "audit_chain", "tenant", "tenant_deletion", "tenant_closed", "platform_outbox_event", "organization_tenant",
+		// the events of an organization about the tenant stay until the retention; the ceilings an organization set on the
+		// tenant are removed by the gateway's own erasure step, in the tenant's session (D-20)
+		"organization_outbox_event", "organization_limit_rule"},
 }
 
 // noTenantColumn are the tables of the groups that have no tenant_id column: they refer to the

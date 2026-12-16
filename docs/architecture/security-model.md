@@ -488,6 +488,25 @@ boundaries; the review of the threat model is in [the record of 2026-12](threat-
 - **Owner policies** of migration 0022 serve its definer functions only; the gateway reaches the platform's and the
   organization's logs only through `record_organization_token_failure`.
 
+## Governance (sprint 13.3)
+
+[ADR 0092](../adr/0092-ceilings-by-level-and-the-counters-of-an-organization.md), [ADR 0093](../adr/0093-usage-totals-by-level.md) and
+[ADR 0094](../adr/0094-the-event-log-and-the-webhook-of-an-organization.md) change three boundaries; the review is in
+[the record of 2026-12](threat-model-review-2026-12.md#sprint-133-governance).
+
+- **Each level reads the totals of the level below it and nothing further down.** Totals are sums from the hourly rollups through definer
+  functions; the platform's function returns no tenant. No organization policy exists on `usage_record`, and the organization has no route to
+  a principal, a key, caller metadata, a tenant's limit events or price lists. A tenant can read which organization it belongs to and that
+  the organization reads its totals.
+- **A refusal does not reveal the siblings.** A request refused by the platform's ceiling on its organization gets no `limit` and no
+  `remaining`: they are the organization's total. The level is in the operator's log and in M10, not in the answer.
+- **Counters have two kinds of owner.** The organization's counters are keyed by the organization's identifier in the store the tenants use; an
+  identifier is never both. The gateway never reads an organization's ledger: the worker loads it through the load queue.
+- **A new outbound channel with its own secret.** The webhook of an organization goes through the egress guard like a destination, with the
+  secret sealed under the organization's key and shown once; see the review for what holds it.
+- **The kernel is the contract of the module's SQL.** The gateway's migration reads the organization of a tenant, its state and the
+  completion of the upgrade through functions of the kernel and names no table of the kernel (T-R144).
+
 ## Key hierarchy
 
 ```mermaid

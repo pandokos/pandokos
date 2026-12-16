@@ -128,6 +128,8 @@ const (
 	OrganizationUserWrite            = "organization_user:write"
 	OrganizationSupportRead          = "organization_support:read"
 	OrganizationSupportOpen          = "organization_support:open"
+	OrganizationEventRead            = "organization_event:read"
+	OrganizationEventWrite           = "organization_event:write"
 )
 
 func init() {
@@ -203,6 +205,8 @@ func init() {
 		Permission{Name: OrganizationUserWrite, Description: "Creating and changing users of the organization; disabling and enabling them; resetting their password; unlocking them; ending their sessions; assigning organization roles and memberships in its tenants", Scope: ScopeOrganization, Rank: 960},
 		Permission{Name: OrganizationSupportRead, Description: "Reading and listing the support actions the organization opened in its tenants", Scope: ScopeOrganization, Rank: 970},
 		Permission{Name: OrganizationSupportOpen, Description: "Opening a support action in a tenant of the organization, with a reason, and closing it", Scope: ScopeOrganization, Rank: 980},
+		Permission{Name: OrganizationEventRead, Description: "Reading the organization's event webhook and exporting the organization's events", Scope: ScopeOrganization, Rank: 1080},
+		Permission{Name: OrganizationEventWrite, Description: "Setting, rotating the secret of and deleting the organization's event webhook", Scope: ScopeOrganization, Rank: 1090},
 	)
 }
 

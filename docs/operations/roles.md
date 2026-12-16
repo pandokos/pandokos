@@ -17,7 +17,7 @@ The tables of permissions and roles are generated from the code and are in the
 
 Besides the roles below, the organization scope has three built-in roles, held by organization keys: `organization-admin`
 (every permission of the scope: its tenants, keys and audit log), `organization-auditor` (every read of it) and
-`organization-billing` (reserved, no permission until sprint 13.3). They are listed, with their permissions, in the
+`organization-billing` (usage totals, ceilings and the read of grants). They are listed, with their permissions, in the
 [permissions reference](../reference/permissions.md) and described in the [organizations guide](organizations.md). The
 rule against escalation (section 4) applies to them: whoever creates an organization key holds every permission of the
 roles it gives. The platform roles no longer hold `tenant:write`: a platform administrator creates no tenant.
@@ -37,10 +37,10 @@ role can be given to a service account.
 | `inference` | tenant | Calls models: `model:invoke` and `credential:use`. A workload role; a person cannot hold it |
 | `read-only` | tenant | Every tenant permission whose action is `read` |
 | `platform-admin` | platform | Administers the installation: every platform permission |
-| `platform-auditor` | platform | Reads the installation: tenants, keys, catalogue, issuers, limits, users, support actions and the platform's audit log (`platform_audit:read`); reads no credential of a tenant |
+| `platform-auditor` | platform | Reads the installation: tenants, keys, catalogue, issuers, limits, users, support actions, the platform's audit log (`platform_audit:read`) and the usage totals per organization (`platform_usage:read`); reads no credential of a tenant and no usage of a tenant |
 | `organization-admin` | organization | Administers one organization: every permission of the organization scope. Held by keys of the organization (`pdk_o…`) only |
 | `organization-auditor` | organization | Reads what an organization holds: every `:read` permission of its scope |
-| `organization-billing` | organization | Reserved for the billing of the organization; holds no permission until sprint 13.3 |
+| `organization-billing` | organization | Billing of the organization: reads its tenants' usage totals (`organization_usage:read`), reads grants, reads and writes its ceilings (`organization_limit:read`, `:write`, `:delete`); no other permission. `organization_event:write` and `organization_grant:write` are `organization-admin`'s alone |
 
 `credential-manager` has no `credential:use` because that permission is for callers and has an
 effect only together with `model:invoke`. `developer` issues keys, but only for service accounts that

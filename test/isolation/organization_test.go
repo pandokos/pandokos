@@ -320,6 +320,29 @@ var newDefiners = map[string]string{
 	"upgrade_complete":                     "text",
 }
 
+// governanceDefiners are the definer functions of sprint 13.3 (migrations 0023 and 0025) with what each returns.
+var governanceDefiners = map[string]string{
+	"governance_convert":            "jsonb",
+	"governance_purge":              "bigint",
+	"organization_ceiling_event":    "boolean",
+	"organization_grant_set":        "boolean",
+	"organization_known":            "boolean",
+	"organization_outbox_retention": "bigint",
+	"organization_outbox_sequence":  "bigint",
+	"organization_session_kek":      "TABLE(organization_id uuid, version integer, state text, kek_version text, wrapped_key bytea)",
+	"organization_tenant_event":     "void",
+	"organization_tenant_grants":    "TABLE(model_id uuid, tenant_id uuid, created_at timestamp with time zone)",
+	"organization_tenant_outbox":    "trigger",
+	"organization_time_zones":       "TABLE(organization_id uuid, time_zone text)",
+	"organization_usage_for_limits": "TABLE(minute bigint, provider_id text, model_id text, currency text, requests bigint, tokens numeric, cost numeric)",
+	"organization_usage_report":     "TABLE(tenant_id uuid, period_start timestamp with time zone, provider text, model text, currency text, requests bigint, input_tokens bigint, output_tokens bigint, cost numeric, unpriced_requests bigint, complete_until timestamp with time zone)",
+	"organization_webhooks_due":     "SETOF uuid",
+	"platform_grant_revoke":         "integer",
+	"platform_usage_report":         "TABLE(organization_id uuid, period_start timestamp with time zone, provider text, model text, currency text, requests bigint, input_tokens bigint, output_tokens bigint, cost numeric, unpriced_requests bigint, complete_until timestamp with time zone)",
+	"tenant_is_closed":              "boolean",
+	"tenant_organization":           "TABLE(id uuid, name text, display_name text, billing_currency text)",
+}
+
 // identityDefiners are the definer functions of migration 0022 that the organization lints reach by name, with
 // what each returns. They are kept apart from newDefiners: the gateway-grant test reads that one.
 var identityDefiners = map[string]string{
@@ -408,6 +431,7 @@ func TestOrganizationDefinerFunctions(t *testing.T) {
 		listed := map[string]string{}
 		maps.Copy(listed, newDefiners)
 		maps.Copy(listed, identityDefiners)
+		maps.Copy(listed, governanceDefiners)
 		for name, result := range listed {
 			if !slices.Contains(spec.SecurityDefiner, name) {
 				t.Errorf("%s is not in Spec.SecurityDefiner", name)

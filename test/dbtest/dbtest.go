@@ -474,11 +474,14 @@ func (d *Database) Super(tb testing.TB) *pgx.Conn {
 	return d.connect(tb, cfg)
 }
 
+// SuperConn is the connection of the superuser that WithSuper gives its callback: a test outside the store names the type through it.
+type SuperConn = pgx.Conn
+
 // WithSuper calls fn with a superuser connection to this database (always direct) and closes the
 // connection when fn returns. Super keeps its connection until the test ends, which is too long
 // for a helper that a test calls in a polling loop: thousands of calls would hold thousands of
 // connections of a server that has a few hundred.
-func (d *Database) WithSuper(tb testing.TB, fn func(ctx context.Context, c *pgx.Conn)) {
+func (d *Database) WithSuper(tb testing.TB, fn func(ctx context.Context, c *SuperConn)) {
 	tb.Helper()
 	ctx, cancel := ctx30()
 	defer cancel()

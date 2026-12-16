@@ -45,15 +45,20 @@ func (s *server) GetMe(ctx context.Context, _ adminapi.GetMeInput) (*adminapi.Me
 		Roles: NonNil(append([]string(nil), p.Roles...)), Permissions: NonNil(p.Effective()),
 	}
 	if !p.OrganizationID.IsZero() {
-		m.Organization = &adminapi.NamedRef{ID: p.OrganizationID.String(), Name: p.OrganizationName}
+		m.Organization = &adminapi.OrganizationRef{ID: p.OrganizationID.String(), Name: p.OrganizationName}
 	}
 	if p.Kind == authz.KindServiceAccount && !p.TenantID.IsZero() { // the principal of an organization key has no tenant
 		m.Tenant = &adminapi.TenantRef{ID: p.TenantID.String(), Name: p.TenantName, State: adminapi.TenantState(p.TenantState)}
 		// In the tenant's own session the tenant reads the organization it belongs to (ORG-21, first half).
 		err := s.db.WithTenant(ctx, p.TenantID, func(ctx context.Context, tx store.Tx) error {
-			var err error
-			m.Tenant.OrganizationID, err = queries.New(tx).OrganizationOfTenant(ctx, p.TenantID.String())
-			return err
+			o, err := queries.New(tx).GetTenantOrganization(ctx)
+			if err != nil {
+				return err
+			}
+			m.Tenant.OrganizationID = o.ID
+			m.Organization = &adminapi.OrganizationRef{ID: o.ID, Name: o.Name, DisplayName: o.DisplayName}
+			m.UsageTotalsReadBy = adminapi.UsageTotalsReadByOrganization
+			return nil
 		})
 		if err != nil && !IsNoRowsErr(err) { // no row: the tenant is not adopted yet
 			return nil, err

@@ -133,7 +133,8 @@ func (s *Shared) NeedsLoad(ctx context.Context, ls []Limit) ([]Limit, error) {
 	return out, nil
 }
 
-// Install gives the tenant its cut and creates the counters of every load.
+// Install gives the tenant its cut and creates the counters of every load. The counters of an organization (limits
+// of level platform) put their owner in the index of organizations, which a worker of v0.4 does not fold.
 func (s *Shared) Install(ctx context.Context, t tenant.ID, cut time.Time, loads []PeriodLoad) error {
 	type counter struct {
 		l    Limit
@@ -142,6 +143,10 @@ func (s *Shared) Install(ctx context.Context, t tenant.ID, cut time.Time, loads 
 	}
 	var cs []counter
 	seen := map[counterKey]struct{}{}
+	org := false
+	for _, ld := range loads {
+		org = org || organizationOwned(ld.Limits)
+	}
 	for _, ld := range loads {
 		for _, l := range ld.Limits {
 			if l.Tenant != t || !isPeriod(l.Metric) || !l.Period.Start.Equal(ld.Period.Start) {
@@ -157,7 +162,7 @@ func (s *Shared) Install(ctx context.Context, t tenant.ID, cut time.Time, loads 
 		}
 	}
 	keys := make([]string, 0, 3+len(cs))
-	keys = append(keys, s.keys.gen(), s.keys.state(t), s.keys.periodTenants())
+	keys = append(keys, s.keys.gen(), s.keys.state(t), s.keys.periodIndex(org))
 	args := make([]string, 0, 5+7*len(cs))
 	args = append(args, s.clockArg(), s.o.Instance, strconv.FormatInt(cut.Unix(), 10), strconv.Itoa(len(cs)), t.String())
 	for _, c := range cs {
@@ -198,6 +203,9 @@ func (s *Shared) Install(ctx context.Context, t tenant.ID, cut time.Time, loads 
 		loaded[i] = c.l
 	}
 	s.noteLoaded(loaded)
+	if org {
+		s.noteOrganization(t)
+	}
 	s.mu.Lock()
 	delete(s.noState, t)
 	s.mu.Unlock()
@@ -437,7 +445,7 @@ func (s *Shared) foldCounters(ctx context.Context, t tenant.ID, v stateView) ([]
 // beginFold takes the tenant's lease. held is true when another instance has it; none when the tenant has no
 // state in this generation: either way there is nothing for this instance to do.
 func (s *Shared) beginFold(ctx context.Context, t tenant.ID) (b foldBeginResult, skip bool, err error) {
-	rep, err := s.runWithin(ctx, s.background(), "foldbegin", []string{s.keys.gen(), s.keys.state(t), s.keys.lease(t), s.keys.periodTenants()},
+	rep, err := s.runWithin(ctx, s.background(), "foldbegin", []string{s.keys.gen(), s.keys.state(t), s.keys.lease(t), s.keys.periodIndex(s.isOrganization(t))},
 		[]string{s.clockArg(), s.o.Instance, strconv.FormatInt(foldLease.Milliseconds(), 10), t.String()})
 	if err != nil {
 		return foldBeginResult{}, false, err

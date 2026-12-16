@@ -190,6 +190,16 @@ func (w *EventWriter) insert(ctx context.Context, e Event) error {
 	ctx, cancel := context.WithTimeout(ctx, eventAttempt)
 	defer cancel()
 	pct := int16(min(max(e.Percent, 0), 100)) //nolint:gosec // clamped to 0..100
+	if e.Level == LevelPlatform {
+		// The ceiling of the platform on an organization: the owner is the organization, the event is in its log and
+		// in no tenant's.
+		return w.o.DB.Unscoped(ctx, func(ctx context.Context, tx store.Tx) (err error) {
+			_, err = queries.New(tx).RecordOrganizationCeilingEvent(ctx, queries.RecordOrganizationCeilingEventParams{
+				OrganizationID: e.Tenant.String(), Kind: e.Kind, RuleID: e.RuleID, PeriodStart: e.Period.Start, PeriodEnd: e.Period.End,
+				Percent: pct, Observed: e.Observed.String()})
+			return err
+		})
+	}
 	err := w.o.DB.WithTenant(ctx, e.Tenant, func(ctx context.Context, tx store.Tx) (err error) {
 		_, err = queries.New(tx).InsertLimitEvent(ctx, queries.InsertLimitEventParams{
 			Kind: e.Kind, RuleID: e.RuleID, RuleLevel: e.Level, SubjectKind: string(e.Subject), SubjectID: e.SubjectID,

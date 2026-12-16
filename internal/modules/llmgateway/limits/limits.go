@@ -72,8 +72,9 @@ func SubjectKinds() []SubjectKind {
 
 // The levels that can set the value of a limit in force.
 const (
-	LevelPlatform = "platform"
-	LevelTenant   = "tenant"
+	LevelPlatform     = "platform"
+	LevelOrganization = "organization"
+	LevelTenant       = "tenant"
 )
 
 // ErrNotOutstanding is returned by Settle and Release for a reservation that was already

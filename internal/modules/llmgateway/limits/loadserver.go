@@ -14,8 +14,9 @@ import (
 // The adapter of cmd/pandokos returns a Scripter that also implements it; internal/modules/llmgateway/limits imports neither
 // the client library nor internal/valkey.
 type BlockingPopper interface {
-	// BlockingPop removes and returns the head of the list at key, waiting up to wait for one.
-	BlockingPop(ctx context.Context, key string, wait time.Duration) (value string, ok bool, err error)
+	// BlockingPop removes and returns the head of the first of the lists at keys that is not empty, in the order
+	// given, waiting up to wait for one; key is the list it came from.
+	BlockingPop(ctx context.Context, wait time.Duration, keys ...string) (key, value string, ok bool, err error)
 }
 
 // LoadServerOptions configure a LoadServer.
@@ -64,21 +65,24 @@ func NewLoadServer(o LoadServerOptions) (*LoadServer, error) {
 	return &LoadServer{o: o, logged: map[string]time.Time{}}, nil
 }
 
-// Run serves requests until ctx ends: it pops with a wait of one second on the connection it was given, and
-// hands each request to one of four goroutines; it pops no more while four are busy. A request that is past
+// Run serves requests until ctx ends: it pops with a wait of one second on the connection it was given, from the
+// queue of tenants and the queue of organizations (whose order it swaps at every pop, so that neither waits behind
+// the other), and hands each request to one of four goroutines; it pops no more while four are busy. A request that is past
 // its deadline, or malformed, is dropped and counted. A request served twice (two workers, or the gateway's
 // second push) is harmless: install leaves an existing counter alone.
 func (s *LoadServer) Run(ctx context.Context) {
 	sem := make(chan struct{}, maxConcurrentLoads)
 	var wg sync.WaitGroup
 	defer wg.Wait()
+	queues := []string{s.o.Store.keys.loadQueue(), s.o.Store.keys.organizationLoadQueue()}
 	for ctx.Err() == nil {
 		select {
 		case sem <- struct{}{}:
 		case <-ctx.Done():
 			return
 		}
-		raw, ok, err := s.o.Queue.BlockingPop(ctx, s.o.Store.keys.loadQueue(), popWait)
+		queues[0], queues[1] = queues[1], queues[0]
+		queue, raw, ok, err := s.o.Queue.BlockingPop(ctx, popWait, queues...)
 		if err != nil || !ok {
 			<-sem
 			if err != nil && ctx.Err() == nil {
@@ -93,12 +97,14 @@ func (s *LoadServer) Run(ctx context.Context) {
 		go func() {
 			defer wg.Done()
 			defer func() { <-sem }()
-			s.serve(ctx, raw)
+			s.serve(ctx, raw, queue == s.o.Store.keys.organizationLoadQueue())
 		}()
 	}
 }
 
-func (s *LoadServer) serve(ctx context.Context, raw string) {
+// serve loads the counters of one request; org is true for a request of the queue of organizations, whose limits
+// are the organization's (level platform: Install puts the owner in the index of organizations).
+func (s *LoadServer) serve(ctx context.Context, raw string, org bool) {
 	req, err := decodeLoadRequest([]byte(raw))
 	if err != nil {
 		s.drop("malformed")
@@ -122,6 +128,9 @@ func (s *LoadServer) serve(ctx context.Context, raw string) {
 		}
 		ls[i] = Limit{Tenant: t, Subject: k.kind, ID: k.id, ProviderID: k.provider, ModelID: k.model, Metric: k.metric, Currency: k.currency,
 			Period: Period{Start: time.Unix(k.periodStart, 0).UTC(), End: time.Unix(c.PeriodEnd, 0).UTC()}}
+		if org {
+			ls[i].Level = LevelPlatform
+		}
 	}
 	s.o.Store.forgetLoaded(ls) // ask the store, not this worker's memory of what it installed
 	result := "loaded"

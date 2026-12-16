@@ -77,10 +77,10 @@ func TestRefusalObservation(t *testing.T) {
 		noIdentifiers(t, o, ruleID, testPrincipal.KeyID, testPrincipal.ID, testPrincipal.TenantID.String())
 	})
 
-	t.Run("a platform ceiling", func(t *testing.T) {
+	t.Run("an upper (organization) ceiling", func(t *testing.T) {
 		rule := limits.Rule{ID: ruleID + "-platform", SubjectKind: limits.SubjectTenant, Metric: limits.RequestsPerMinute, Value: limit, Enforce: true}
 		o := refused(t, limitstest.Options{PlatformDefault: []limits.Rule{rule}})
-		want := gateway.LimitRefusalObservation{Code: "rate_limited", Metric: "requests_per_minute", Level: "platform", SubjectKind: "tenant", Scope: "all"}
+		want := gateway.LimitRefusalObservation{Code: "rate_limited", Metric: "requests_per_minute", Level: "organization", SubjectKind: "tenant", Scope: "all"}
 		if *o.Refusal != want {
 			t.Errorf("refusal %+v, want %+v", *o.Refusal, want)
 		}

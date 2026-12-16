@@ -5,7 +5,8 @@ its `data`, the published schemas and the rule that versions them. How to receiv
 [events guide](../operations/events.md); the decisions are
 [ADR 0070](../adr/0070-the-outbox-as-a-log-relay-by-destination-and-retention.md),
 [ADR 0071](../adr/0071-webhook-destinations-signature-secrets-and-egress.md) and
-[ADR 0072](../adr/0072-event-types-the-envelope-the-external-reference-and-platform-events.md).
+[ADR 0072](../adr/0072-event-types-the-envelope-the-external-reference-and-platform-events.md); the eight types of an
+organization's log are [ADR 0094](../adr/0094-the-event-log-and-the-webhook-of-an-organization.md).
 
 A webhook request body and a line of an export are the same document: a CloudEvents 1.0 event in the
 structured JSON mode. A repository test (T-R82) keeps this page, the schemas, the table check of migration 0017
@@ -31,9 +32,10 @@ and the enumerations of the OpenAPI document as one set of types.
 | `time` | When the fact was recorded (`recorded_at` of the usage record, `occurred_at` of the limit event), UTC, with microseconds |
 | `subject` | The request ID (usage), the rule ID (limits), the tenant ID or the key version (platform) |
 | `datacontenttype` | `application/json` |
-| `tenantid` | Extension: the tenant. Absent on the two `kek` types |
+| `organizationid` | Extension: the organization, on the types of an organization's log (section 2a); absent on every other type |
+| `tenantid` | Extension: the tenant. Absent on the two `kek` types and on the two limit types of level `platform` |
 | `tenantref` | Extension: the tenant's external reference as it is when the document is rendered (set by the tenant's organization with `tenant create --organization <organization> --external-reference`); absent when empty and on the two `kek` types |
-| `sequence` | Extension, a string of digits: `seq` in the tenant's log, or in the platform's; absent on a test event. A rollback leaves no gap, but a gap is not a loss (type filters and retention leave holes), so a consumer does not rely on gaplessness; the pull export asks for `after=<sequence>` |
+| `sequence` | Extension, a string of digits: `seq` in the tenant's log, in the organization's or in the platform's; absent on a test event. A rollback leaves no gap, but a gap is not a loss (type filters and retention leave holes), so a consumer does not rely on gaplessness; the pull export asks for `after=<sequence>` |
 | `data` | Stored with the event when it is written and never changed. Members with no value are absent |
 
 Over webhook the request has `Content-Type: application/cloudevents+json; charset=utf-8`; over the pull export
@@ -74,6 +76,28 @@ Rules that hold for every type:
   attempts and audit rows. Audit rows are read with the audit export.
 - The platform's events hold no figure of usage and name no person.
 
+## 2a. The types of an organization
+
+Eight types, written to the **organization's log** (webhook and pull export of the organization; section 4). The
+type is `io.pandokos.organization.<name>.v1`. An organization's events are those of the organization and of its
+tenants' lifecycle and ceilings; they carry `organizationid` and, for a fact about one tenant, `tenantid` and
+`tenantref`. A tenant sees none of them and the organization sees nothing else of a tenant.
+
+| Name | When | `data` |
+|---|---|---|
+| `tenant_created` | a tenant of the organization is created (an adopted tenant writes it at its adoption) | `tenant_id`, `name`, `external_reference` |
+| `tenant_suspended`, `tenant_reactivated` | a tenant moves between `active` and `suspended`, whoever does it | `tenant_id`, `name`, `external_reference` |
+| `tenant_deletion_requested` | a deletion of a tenant is requested | `tenant_id`, `external_reference`, `requested_at`, `not_before` |
+| `tenant_deletion_cancelled` | the deletion is cancelled | `tenant_id`, `external_reference`, `requested_at` |
+| `tenant_deleted` | the deletion is completed | `tenant_id`, `external_reference`, `requested_at`, `completed_at` |
+| `limit_threshold_reached` | a threshold of a ceiling of level `organization` (on a tenant) or `platform` (on the organization) was passed | `level`, `tenant_id` (level `organization`), `limit_event_id` (level `organization`), `rule_id`, `provider`, `model`, `metric`, `currency`, `period` {`start`, `end`}, `percent`, `limit` or `amount`, `observed` |
+| `limit_exhausted` | an enforced ceiling of level `organization` or `platform` refused a request for the first time in its period | as `limit_threshold_reached`, without `percent` |
+
+A ceiling of level `platform` is counted on the organization as a whole: its event names no tenant, and `observed`
+is the organization's total. The same fact of a ceiling of level `organization` is also in the tenant's log as
+`io.pandokos.limit.*` with `rule_level` `organization`. Members with no value are absent, and `data` holds no
+secret, principal, key or request.
+
 ## 3. The schemas
 
 A JSON Schema (draft 2020-12) of each type, **envelope included**, is published in
@@ -90,6 +114,14 @@ A JSON Schema (draft 2020-12) of each type, **envelope included**, is published 
 | `io.pandokos.kek.version_activated.v1` | [`kek.version_activated.v1.schema.json`](events/kek.version_activated.v1.schema.json) |
 | `io.pandokos.kek.version_retired.v1` | [`kek.version_retired.v1.schema.json`](events/kek.version_retired.v1.schema.json) |
 | `io.pandokos.destination.test.v1` | [`destination.test.v1.schema.json`](events/destination.test.v1.schema.json) |
+| `io.pandokos.organization.tenant_created.v1` | [`organization.tenant_created.v1.schema.json`](events/organization.tenant_created.v1.schema.json) |
+| `io.pandokos.organization.tenant_suspended.v1` | [`organization.tenant_suspended.v1.schema.json`](events/organization.tenant_suspended.v1.schema.json) |
+| `io.pandokos.organization.tenant_reactivated.v1` | [`organization.tenant_reactivated.v1.schema.json`](events/organization.tenant_reactivated.v1.schema.json) |
+| `io.pandokos.organization.tenant_deletion_requested.v1` | [`organization.tenant_deletion_requested.v1.schema.json`](events/organization.tenant_deletion_requested.v1.schema.json) |
+| `io.pandokos.organization.tenant_deletion_cancelled.v1` | [`organization.tenant_deletion_cancelled.v1.schema.json`](events/organization.tenant_deletion_cancelled.v1.schema.json) |
+| `io.pandokos.organization.tenant_deleted.v1` | [`organization.tenant_deleted.v1.schema.json`](events/organization.tenant_deleted.v1.schema.json) |
+| `io.pandokos.organization.limit_threshold_reached.v1` | [`organization.limit_threshold_reached.v1.schema.json`](events/organization.limit_threshold_reached.v1.schema.json) |
+| `io.pandokos.organization.limit_exhausted.v1` | [`organization.limit_exhausted.v1.schema.json`](events/organization.limit_exhausted.v1.schema.json) |
 
 The files are the ones embedded in the binary: `make generate` copies `internal/kernel/outbox/schema/*.schema.json` and
 `internal/modules/llmgateway/events/*.schema.json` here, and a repository test compares the two. `pandokos event schema` lists the types and
@@ -97,15 +129,15 @@ The files are the ones embedded in the binary: `make generate` copies `internal/
 project publishes no URL for the schemas yet. The tests validate real events (a usage record written through the
 ledger, a limit event, a platform event) against them.
 
-## 4. The two logs
+## 4. The three logs
 
-| | The tenant's log | The platform's log |
-|---|---|---|
-| Types | `usage.recorded`, `limit.threshold_reached`, `limit.exhausted` | `tenant.deletion_requested`, `tenant.deletion_cancelled`, `tenant.deleted`, `kek.version_activated`, `kek.version_retired` |
-| Written by | Triggers of `usage_record` and `limit_event`, in the transaction of the fact | Triggers of `tenant_deletion` and `kek_version`, in the transaction of the fact |
-| Sequence | One for each tenant; follows the order of commits | One for the installation |
-| Read by | The tenant: webhook destinations and `exportEvents` (`event:read`) | The platform: `exportPlatformEvents` (`platform_event:read`) |
-| Kept | `events.retention` (168 h by default) | Always |
+| | The tenant's log | The organization's log | The platform's log |
+|---|---|---|---|
+| Types | `usage.recorded`, `limit.threshold_reached`, `limit.exhausted` | the eight `organization.*` types of section 2a | `tenant.deletion_requested`, `tenant.deletion_cancelled`, `tenant.deleted`, `kek.version_activated`, `kek.version_retired` |
+| Written by | Triggers of `usage_record` and `limit_event`, in the transaction of the fact | Triggers of the tenant's lifecycle and of `limit_event`, and the function that records a ceiling of level `platform`, in the transaction of the fact | Triggers of `tenant_deletion` and `kek_version`, in the transaction of the fact |
+| Sequence | One for each tenant; follows the order of commits | One for each organization, numbered after commit (so a read never misses a row) | One for the installation |
+| Read by | The tenant: webhook destinations and `exportEvents` (`event:read`) | The organization: its one webhook and `exportOrganizationEvents` (`organization_event:read`) | The platform: `exportPlatformEvents` (`platform_event:read`) |
+| Kept | `events.retention` (168 h by default) | `events.retention` | Always |
 
 A tenant's events are the tenant's ([ADR 0054](../adr/0054-usage-data-is-the-tenants.md)): no platform
 permission, operation or function returns one, or the count of one tenant's.
@@ -127,6 +159,7 @@ permission, operation or function returns one, or the count of one tenant's.
 | What | Where |
 |---|---|
 | Destinations, retries, replay, rewind, the signature, the export | [events guide](../operations/events.md) |
+| The webhook of an organization, its skipped events and its export | [events guide](../operations/events.md#the-webhook-of-an-organization) |
 | The operations and their audit actions | [administration API](admin-api.md#events-and-event-destinations-sprint-64) |
 | The permissions | [permissions](permissions.md) |
 | Keys, log lines, instruments | [configuration](../operations/configuration.md), [logs](logs.md#events), [metrics](metrics.md) |

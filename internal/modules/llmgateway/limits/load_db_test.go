@@ -19,13 +19,14 @@ func TestLoadRules(t *testing.T) {
 	dbtest.EachMode(t, func(t *testing.T, d *dbtest.Database) {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		a, b := d.SeedTenant(t, "load-a"), d.SeedTenant(t, "load-b")
+		org := dbtest.NewOrganization(t, d)
+		a, b := d.SeedOrganizationTenant(t, org, "load-a"), d.SeedOrganizationTenant(t, org, "load-b")
 		gw := d.Open(t, store.RoleGateway)
 
-		d.SeedPlatformLimit(t, nil, "requests_per_minute", 1000)
-		d.SeedPlatformLimit(t, nil, "tokens_per_minute", 5000)
-		d.SeedPlatformLimit(t, &a, "requests_per_minute", 50) // replaces the default for A
-		d.SeedPlatformLimit(t, &b, "concurrent_requests", 1)  // never seen by A
+		d.SeedOrganizationLimit(t, org, nil, "requests_per_minute", 1000)
+		d.SeedOrganizationLimit(t, org, nil, "tokens_per_minute", 5000)
+		d.SeedOrganizationLimit(t, org, &a, "requests_per_minute", 50) // replaces the default for A
+		d.SeedOrganizationLimit(t, org, &b, "concurrent_requests", 1)  // never seen by A
 		sa1 := d.SeedServiceAccount(t, a, "sa-1")
 		k1, _ := d.SeedVirtualKey(t, a, sa1)
 		sab := d.SeedServiceAccount(t, b, "sa-b")
@@ -40,13 +41,16 @@ func TestLoadRules(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := limits.NewRuleSet(a,
-			map[limits.Metric]int64{limits.RequestsPerMinute: 1000, limits.TokensPerMinute: 5000},
-			map[limits.Metric]int64{limits.RequestsPerMinute: 50},
+		perMinute := func(m limits.Metric, v int64) limits.Rule {
+			return limits.Rule{SubjectKind: limits.SubjectTenant, Metric: m, Value: v, Enforce: true}
+		}
+		want := limits.NewHierarchyRuleSet(a, limits.Ceilings{},
+			[]limits.Rule{perMinute(limits.RequestsPerMinute, 1000), perMinute(limits.TokensPerMinute, 5000)},
+			[]limits.Rule{perMinute(limits.RequestsPerMinute, 50)},
 			[]limits.Rule{
-				{SubjectKind: limits.SubjectTenant, SubjectID: "", Metric: limits.TokensPerMinute, Value: 3000},
-				{SubjectKind: limits.SubjectServiceAccount, SubjectID: sa1, Metric: limits.RequestsPerMinute, Value: 5},
-				{SubjectKind: limits.SubjectKey, SubjectID: k1, Metric: limits.ConcurrentRequests, Value: 2},
+				{SubjectKind: limits.SubjectTenant, SubjectID: "", Metric: limits.TokensPerMinute, Value: 3000, Enforce: true},
+				{SubjectKind: limits.SubjectServiceAccount, SubjectID: sa1, Metric: limits.RequestsPerMinute, Value: 5, Enforce: true},
+				{SubjectKind: limits.SubjectKey, SubjectID: k1, Metric: limits.ConcurrentRequests, Value: 2, Enforce: true},
 			})
 		g, w := got.For(limits.Query{ServiceAccountID: sa1, KeyID: k1}), want.For(limits.Query{ServiceAccountID: sa1, KeyID: k1})
 		if len(g) != 4 || len(g) != len(w) {
@@ -84,7 +88,7 @@ func TestLoadRules(t *testing.T) {
 		}
 
 		t.Run("a tenant without rules gets the defaults", func(t *testing.T) {
-			c := d.SeedTenant(t, "load-c")
+			c := d.SeedOrganizationTenant(t, org, "load-c")
 			set, err := limits.LoadRules(ctx, gw, c, zonesOf(t), "USD")
 			if err != nil {
 				t.Fatal(err)
@@ -154,7 +158,8 @@ func TestLoadRulesColumns(t *testing.T) {
 	dbtest.EachMode(t, func(t *testing.T, d *dbtest.Database) {
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		defer cancel()
-		a := d.SeedTenant(t, "cols-a")
+		org := dbtest.NewOrganization(t, d)
+		a := d.SeedOrganizationTenant(t, org, "cols-a")
 		d.SetTenantCurrency(t, a, "EUR", "", time.Time{}) // sprint 5.4: a cost limit applies in the active currency only; the budgets below are in EUR
 		gw := d.Open(t, store.RoleGateway)
 		cal, err := limits.NewCalendar(time.UTC)
@@ -163,9 +168,9 @@ func TestLoadRulesColumns(t *testing.T) {
 		}
 		start := time.Date(2026, 11, 17, 12, 0, 0, 0, time.UTC)
 
-		d.SeedPlatformLimit(t, nil, "cost_per_month", 9_000_000_000, dbtest.LimitOptions{Currency: "EUR", Thresholds: []int{90}})
-		d.SeedPlatformLimit(t, nil, "tokens_per_day", 5_000_000, dbtest.LimitOptions{Provider: "openai"})
-		d.SeedPlatformLimit(t, &a, "tokens_per_day", 1_000_000, dbtest.LimitOptions{Provider: "openai"}) // replaces the default of that scope
+		d.SeedOrganizationLimit(t, org, nil, "cost_per_month", 9_000_000_000, dbtest.LimitOptions{Currency: "EUR", Thresholds: []int{90}})
+		d.SeedOrganizationLimit(t, org, nil, "tokens_per_day", 5_000_000, dbtest.LimitOptions{Provider: "openai"})
+		d.SeedOrganizationLimit(t, org, &a, "tokens_per_day", 1_000_000, dbtest.LimitOptions{Provider: "openai"}) // replaces the default of that scope
 		d.SeedModel(t, "openai", "gpt-4")
 		prov, model, anthID := d.ProviderID(t, "openai"), d.ModelID(t, "openai", "gpt-4"), d.ProviderID(t, "anthropic")
 		sa1 := d.SeedServiceAccount(t, a, "sa-1")
@@ -184,15 +189,15 @@ func TestLoadRulesColumns(t *testing.T) {
 		for _, l := range got {
 			byKey[fmt.Sprintf("%s/%s/%s/%s", l.Subject, l.Provider, l.Model, l.Metric)] = l
 		}
-		if l := byKey["tenant/openai//tokens_per_day"]; l.Max != 1_000_000 || l.Level != limits.LevelPlatform {
-			t.Errorf("platform row of the tenant for the provider scope: %+v, want 1,000,000 from the platform", l)
+		if l := byKey["tenant/openai//tokens_per_day"]; l.Max != 1_000_000 || l.Level != limits.LevelOrganization {
+			t.Errorf("organization row of the tenant for the provider scope: %+v, want 1,000,000 from the organization", l)
 		}
 		if l := byKey["tenant/openai/gpt-4/tokens_per_day"]; l.Max != 400_000 || l.Level != limits.LevelTenant || len(l.Marks) != 2 || l.Marks[0].At != 200_000 || l.Marks[1].At != 320_000 {
 			t.Errorf("model scope with thresholds: %+v", l)
 		}
 		l := byKey["tenant///"+string(limits.CostPerMonth)]
 		if l.Currency != "EUR" || l.Max != 9_000_000_000 || len(l.Marks) != 2 {
-			t.Errorf("a platform ceiling and an unenforced tenant budget on one counter: %+v, want Max 9e9 (the enforced one), two marks", l)
+			t.Errorf("an organization ceiling and an unenforced tenant budget on one counter: %+v, want Max 9e9 (the enforced one), two marks", l)
 		}
 		if l.Period != cal.Of(limits.PerMonth, start) {
 			t.Errorf("period %v", l.Period)
@@ -215,7 +220,7 @@ func TestLoadRulesColumns(t *testing.T) {
 		}
 
 		t.Run("a row this version does not know is skipped", func(t *testing.T) {
-			c := d.SeedTenant(t, "cols-unknown")
+			c := d.SeedOrganizationTenant(t, org, "cols-unknown")
 			super := d.Super(t)
 			for _, stmt := range []string{
 				`ALTER TABLE pandokos.limit_rule DROP CONSTRAINT limit_rule_metric_valid`,
@@ -233,7 +238,7 @@ func TestLoadRulesColumns(t *testing.T) {
 			}
 			var ls []limits.Limit
 			for _, l := range set.For(limits.Query{Start: start}) {
-				if l.Level == limits.LevelTenant { // the platform default seeded above applies to every tenant
+				if l.Level == limits.LevelTenant { // the organization default seeded above applies to every tenant
 					ls = append(ls, l)
 				}
 			}
@@ -252,7 +257,8 @@ func TestLoadRulesTyped(t *testing.T) {
 	dbtest.EachMode(t, func(t *testing.T, d *dbtest.Database) {
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		defer cancel()
-		a := d.SeedTenant(t, "typed-a")
+		org := dbtest.NewOrganization(t, d)
+		a := d.SeedOrganizationTenant(t, org, "typed-a")
 		gw := d.Open(t, store.RoleGateway)
 		zones, err := limits.NewZones(time.UTC)
 		if err != nil {
@@ -268,8 +274,8 @@ func TestLoadRulesTyped(t *testing.T) {
 		issuer := d.SeedTrustedIssuer(t, a, "typed-issuer")
 		mapping := d.SeedSubjectMapping(t, a, issuer, false, sa, "typed-subject")
 
-		d.SeedPlatformLimit(t, nil, "tokens_per_day", 5_000_000, dbtest.LimitOptions{Provider: "openai", Model: "typed-model"})
-		d.SeedPlatformLimit(t, &a, "requests_per_day", 900, dbtest.LimitOptions{Provider: "anthropic"})
+		d.SeedOrganizationLimit(t, org, nil, "tokens_per_day", 5_000_000, dbtest.LimitOptions{Provider: "openai", Model: "typed-model"})
+		d.SeedOrganizationLimit(t, org, &a, "requests_per_day", 900, dbtest.LimitOptions{Provider: "anthropic"})
 		d.SeedLimitRule(t, a, "service_account", sa, "requests_per_month", 70)
 		d.SeedLimitRule(t, a, "key", keyID, "requests_per_day", 7, dbtest.LimitOptions{Provider: "openai", Model: "typed-model"})
 		d.SeedLimitRule(t, a, "key", mapping, "tokens_per_day", 77, dbtest.LimitOptions{Provider: "anthropic"})
@@ -292,18 +298,18 @@ func TestLoadRulesTyped(t *testing.T) {
 			if l, ok := byKey[fmt.Sprintf("service_account/%s/requests_per_month", sa)]; !ok || l.Max != 70 || l.ProviderID != "" || l.ModelID != "" {
 				t.Errorf("the service account rule: %+v", l)
 			}
-			if l, ok := byKey["tenant//tokens_per_day"]; !ok || l.Max != 5_000_000 || l.Level != limits.LevelPlatform || l.ProviderID != prov || l.ModelID != model {
-				t.Errorf("the platform default with a scope: %+v", l)
+			if l, ok := byKey["tenant//tokens_per_day"]; !ok || l.Max != 5_000_000 || l.Level != limits.LevelOrganization || l.ProviderID != prov || l.ModelID != model {
+				t.Errorf("the organization default with a scope: %+v", l)
 			}
 			// The mapping ID is what a token's principal carries as KeyID.
 			tok := set.For(limits.Query{KeyID: mapping, ProviderID: anth, Provider: "anthropic", Start: start})
 			var found, platform bool
 			for _, l := range tok {
 				found = found || (l.Subject == limits.SubjectKey && l.ID == mapping && l.Max == 77 && l.ProviderID == anth)
-				platform = platform || (l.Level == limits.LevelPlatform && l.Metric == limits.RequestsPerDay && l.Max == 900 && l.ProviderID == anth)
+				platform = platform || (l.Level == limits.LevelOrganization && l.Metric == limits.RequestsPerDay && l.Max == 900 && l.ProviderID == anth)
 			}
 			if !found || !platform {
-				t.Errorf("the mapping rule found %v, the platform row of the tenant found %v in %+v", found, platform, tok)
+				t.Errorf("the mapping rule found %v, the organization row of the tenant found %v in %+v", found, platform, tok)
 			}
 			// Another tenant's loader sees none of it.
 			b := d.SeedTenant(t, "typed-b")
@@ -451,10 +457,38 @@ func TestLoadRulesCurrency(t *testing.T) {
 				t.Errorf("currency %+v (%v)", set.Currency, err)
 			}
 		})
+		t.Run("the platform's default cost ceilings in the billing currency of the organization", func(t *testing.T) {
+			// T-1550 on the database: a default the organization cannot see (another currency than its billing one) is
+			// not enforced on it; a default in its billing currency, and a row of its own in another currency (converted
+			// from v0.4, R-9), are.
+			org := dbtest.NewOrganization(t, d)
+			tn := d.SeedOrganizationTenant(t, org, "cur-ceilings")
+			d.SuperExecReplica(t, "set the billing currency", `UPDATE pandokos.organization SET billing_currency = 'EUR' WHERE id = $1::uuid`, org.String())
+			d.SeedOrganizationCeiling(t, nil, "cost_per_day", 1_000_000, dbtest.LimitOptions{Currency: "USD"})
+			d.SeedOrganizationCeiling(t, nil, "cost_per_month", 2_000_000, dbtest.LimitOptions{Currency: "EUR"})
+			d.SeedOrganizationCeiling(t, &org, "cost_per_month", 3_000_000, dbtest.LimitOptions{Currency: "USD"})
+			set, err := limits.LoadRules(ctx, gw, tn, zones, "USD")
+			if err != nil {
+				t.Fatal(err)
+			}
+			parent := set.Parent()
+			if parent == nil {
+				t.Fatal("no ceiling on the organization")
+			}
+			got := map[string]int64{}
+			for _, l := range parent.For(limits.Query{Start: start}) {
+				got[string(l.Metric)+" "+l.Currency] = l.Max
+			}
+			want := map[string]int64{"cost_per_month EUR": 2_000_000, "cost_per_month USD": 3_000_000}
+			if len(got) != len(want) || got["cost_per_month EUR"] != want["cost_per_month EUR"] || got["cost_per_month USD"] != want["cost_per_month USD"] {
+				t.Errorf("the ceilings on the organization: %v, want %v (not the default in USD, which the organization cannot see)", got, want)
+			}
+		})
 		t.Run("both tables with two currencies", func(t *testing.T) {
-			tn := d.SeedTenant(t, "cur-rules")
-			d.SeedPlatformLimit(t, &tn, "cost_per_month", 9_000_000, dbtest.LimitOptions{Currency: "USD"})
-			d.SeedPlatformLimit(t, &tn, "cost_per_month", 8_000_000, dbtest.LimitOptions{Currency: "EUR"})
+			org := dbtest.NewOrganization(t, d)
+			tn := d.SeedOrganizationTenant(t, org, "cur-rules")
+			d.SeedOrganizationLimit(t, org, &tn, "cost_per_month", 9_000_000, dbtest.LimitOptions{Currency: "USD"})
+			d.SeedOrganizationLimit(t, org, &tn, "cost_per_month", 8_000_000, dbtest.LimitOptions{Currency: "EUR"})
 			d.SeedLimitRule(t, tn, "tenant", "", "cost_per_month", 5_000_000, dbtest.LimitOptions{Currency: "USD"})
 			d.SeedLimitRule(t, tn, "tenant", "", "cost_per_month", 4_000_000, dbtest.LimitOptions{Currency: "EUR"})
 			q := limits.Query{Start: start}

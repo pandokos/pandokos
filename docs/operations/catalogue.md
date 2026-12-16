@@ -42,7 +42,8 @@ pandokos endpoint create vllm main --base-url http://models.internal:8000 --priv
 pandokos model create vllm/llama-3-70b --upstream-id meta-llama/Llama-3-70b-instruct \
     --availability selected
 pandokos credential create --tenant ACME --provider vllm --secret-file ./vllm.key "vllm for ACME"
-pandokos model grant vllm/llama-3-70b --tenant ACME
+pandokos model grant vllm/llama-3-70b --organization ACME-CORP          # the platform grants it to the organization
+pandokos organization grants grant --organization ACME-CORP --tenant ACME vllm/llama-3-70b   # the organization grants it on
 ```
 
 **`stream_usage_option`.** Each provider of the `openai` family has this setting: `add` (default) makes
@@ -103,12 +104,19 @@ models.
 
 | To | Command | Permission |
 |---|---|---|
-| Make a model available to all or to selected tenants | `model update REF --availability all\|selected` | `catalog:write` |
-| Grant or take back a model | `model grant REF --tenant T`, `model revoke-grant REF --tenant T`, `model grants REF` | `catalog:write`, `catalog:read` |
+| Make a model available to all or to selected organizations | `model update REF --availability all\|selected` | `catalog:write` |
+| Grant a model to an organization, or take it back | `model grant REF --organization O`, `model revoke REF --organization O`, `model grants REF` | `catalog:write`, `catalog:read` |
+| Grant a model the organization holds to one of its tenants, or take it back | `organization grants grant\|revoke --organization O --tenant T REF`, `organization grants list --organization O` | `organization_grant:write`, `organization_grant:read` |
 | Retire or deprecate a model | `model update REF --status retired\|deprecated` | `catalog:write` |
 | Narrow a tenant to a list | `model-restriction set --tenant T --model REF ...` (`--none`: no model), `model-restriction clear --tenant T`, `model-restriction get --tenant T` | `model:restrict`, `model:read` (tenant) |
 | See what a tenant may use, with prices | `tenant-model list --tenant T` | `model:read` |
 | Narrow one key | `key create --model REF ...` ([keys](keys.md)) | `virtual_key:write` |
+
+**Grants cascade (sprint 13.3, [ADR 0092](../adr/0092-ceilings-by-level-and-the-counters-of-an-organization.md)).** A model of availability
+`selected` reaches a tenant when the platform granted it to the tenant's organization **and** the organization granted it to the tenant;
+the organization can grant only what it holds (`409 model_not_granted`), and taking a model back from an organization takes it back from its tenants in the same
+transaction. A model of availability `all` reaches every tenant of every organization without grants, and an organization cannot withhold it:
+use `selected` when organizations should choose. The tenant's own restriction narrows further.
 
 Granting is idempotent, and so are revoking a grant and clearing a restriction. Switching a model
 between `all` and `selected` keeps its grants; they matter again when it returns to `selected`. A

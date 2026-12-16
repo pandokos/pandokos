@@ -106,8 +106,8 @@ func TestRoleMatrix(t *testing.T) {
 				}
 			}
 		}
-		// inference holds no permission that an operation of the administration API needs, and organization-billing holds none until sprint 13.3.
-		if (allowed < 2 && role.Name != authz.RoleInference && role.Name != authz.RoleOrganizationBilling) || refused < 20 {
+		// inference holds no permission that an operation of the administration API needs.
+		if (allowed < 2 && role.Name != authz.RoleInference) || refused < 20 {
 			t.Errorf("%s %s: %d allowed and %d refused operations: the test proves nothing", role.Name, kind, allowed, refused)
 		}
 	}

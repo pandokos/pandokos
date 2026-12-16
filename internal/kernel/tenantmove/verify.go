@@ -140,6 +140,58 @@ func knownUsers(dir string) (userKnown, error) {
 	}, nil
 }
 
+// keeps returns the functions of the parts that filter the rows of a table (Part.Keep).
+func keeps(parts []Part, table string) []func(context.Context, pgx.Tx, Row) (string, error) {
+	var out []func(context.Context, pgx.Tx, Row) (string, error)
+	for _, p := range parts {
+		if k := p.Keep[table]; k != nil {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+// keptRows returns the rows of the file of a table that the parts keep (Part.Keep), how many it dropped, and one
+// line for each reason rows were dropped, with their count.
+func keptRows(ctx context.Context, tx pgx.Tx, parts []Part, table string, text []byte) (kept []byte, dropped int, notes []string, err error) {
+	ks := keeps(parts, table)
+	if len(ks) == 0 {
+		return text, 0, nil, nil
+	}
+	lines, err := rows(text)
+	if err != nil {
+		return nil, 0, nil, err
+	}
+	var out [][]byte
+	byReason := map[string]int{}
+	var reasons []string
+next:
+	for _, l := range lines {
+		for _, keep := range ks {
+			drop, err := keep(ctx, tx, splitRow(l))
+			if err != nil {
+				return nil, 0, nil, err
+			}
+			if drop != "" {
+				if byReason[drop] == 0 {
+					reasons = append(reasons, drop)
+				}
+				byReason[drop]++
+				dropped++
+				continue next
+			}
+		}
+		out = append(out, l)
+	}
+	if dropped == 0 {
+		return text, 0, nil, nil
+	}
+	for _, r := range reasons {
+		notes = append(notes, fmt.Sprintf("%s: %d rows dropped: %s", table, byReason[r], r))
+	}
+	return joinRows(out), dropped, notes, nil
+}
+
 // filterUsers keeps the rows of a file whose user is known and counts the ones it drops. The column is the
 // position of user_id in the table, from the catalogue.
 func filterUsers(ctx context.Context, tx pgx.Tx, table string, text []byte, known userKnown) (kept []byte, dropped int, err error) {
@@ -216,8 +268,8 @@ func masked(ctx context.Context, tx pgx.Tx, table string, text []byte, mask []st
 // the state files and audit_chain), through the same statements the export used. A record file equals the
 // live rows byte for byte; the audit log is compared up to the head of the manifest; the data keys and, for
 // a bundle imported without its secrets, the credentials are compared without the columns a move changes;
-// the rows of users that do not exist at the destination are left out of the expectation, as the import
-// left them out.
+// the rows of users that do not exist at the destination, and the rows a part does not keep, are left out of the
+// expectation, as the import left them out.
 func compareBundle(ctx context.Context, tx pgx.Tx, dir string, m *Manifest, mode compareMode, parts []Part) (*comparison, error) {
 	if _, err := tx.Exec(ctx, sqlSetConfig, "pandokos_move.head", strconv.FormatInt(m.AuditHead.Seq, 10)); err != nil {
 		return nil, fmt.Errorf("cannot set the head: %w", err)
@@ -259,13 +311,16 @@ func compareBundle(ctx context.Context, tx pgx.Tx, dir string, m *Manifest, mode
 		var live int64
 		var same bool
 		switch {
-		case mask != nil || userTables[t.Name]:
+		case mask != nil || userTables[t.Name] || len(keeps(parts, t.Name)) > 0:
 			var buf bytes.Buffer
 			if live, err = copyOut(ctx, tx, &buf, statement); err != nil {
 				return nil, fmt.Errorf("%s: %w", t.Name, err)
 			}
 			want, err := readTable(dir, t.Name)
 			if err != nil {
+				return nil, err
+			}
+			if want, _, _, err = keptRows(ctx, tx, parts, t.Name, want); err != nil {
 				return nil, err
 			}
 			have := buf.Bytes()

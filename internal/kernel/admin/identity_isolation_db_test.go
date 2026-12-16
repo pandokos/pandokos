@@ -2,6 +2,7 @@ package admin_test
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -32,6 +33,28 @@ var organizationOperations13_2 = []string{
 	"putOrganizationUserMembership", "deleteOrganizationUserMembership", "listOrganizationSupportActions", "getOrganizationSupportAction",
 	"openOrganizationSupportAction", "closeOrganizationSupportAction", "listOrganizationTenantCredentials", "getOrganizationTenantCredential",
 	"disableOrganizationTenantCredential", "revokeOrganizationTenantCredential", "createOrganizationAdministrator",
+}
+
+// organizationOperations13_3 are the operations under /v1/organizations/{organization} that sprint 13.3 adds: T-1575 walks them.
+var organizationOperations13_3 = []string{
+	"listOrganizationModelGrants",
+	"grantOrganizationModel",
+	"revokeOrganizationModel",
+	"getOrganizationLimitTimeZone",
+	"setOrganizationLimitTimeZone",
+	"listOrganizationPlatformLimits",
+	"listOrganizationLimits",
+	"createOrganizationLimit",
+	"getOrganizationLimit",
+	"updateOrganizationLimit",
+	"deleteOrganizationLimit",
+	"getOrganizationUsageReport",
+	"exportOrganizationUsage",
+	"getOrganizationEventWebhook",
+	"putOrganizationEventWebhook",
+	"deleteOrganizationEventWebhook",
+	"rotateOrganizationEventWebhookSecret",
+	"exportOrganizationEvents",
 }
 
 // identityWorld is what one organization has: an account, an issuer, a mapping, a user, a support action, a credential.
@@ -95,7 +118,7 @@ func TestIdentityOperationsAreIsolated(t *testing.T) {
 	prefix := "/v1/organizations/{organization}"
 	walked := 0
 	for _, op := range adminapi.Operations {
-		if !strings.HasPrefix(op.Path, prefix) || organizationOperations13_1[op.ID] {
+		if !strings.HasPrefix(op.Path, prefix) || organizationOperations13_1[op.ID] || slices.Contains(organizationOperations13_3, op.ID) {
 			continue
 		}
 		if !known[op.ID] {

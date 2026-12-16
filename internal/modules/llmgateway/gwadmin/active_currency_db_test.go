@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
+	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/test/apitest"
 	"github.com/pandokos/pandokos/test/dbtest"
 )
@@ -15,9 +16,9 @@ import (
 // the instant; the instant is limits.NextChange in the zone in force, also with a zone change pending; a
 // currency without a list is 400, with a tenant price or a catalogue price it is accepted, a scheduled
 // price counts; the default is always accepted; in_force resolves the default; inactive_limits names the
-// tenant's cost rules of every subject and the ceilings that apply, not those in the new currency, not
-// count rules, not a default replaced by the tenant's ceiling; the audit row; the unchanged value writes
-// nothing.
+// tenant's cost rules of every subject and the organization's ceilings on the tenant that apply (level organization,
+// never the frozen table of v0.4), not those in the new currency, not count rules, not a default replaced by the
+// tenant's ceiling, not another tenant's; the audit row; the unchanged value writes nothing.
 func TestActiveCurrency(t *testing.T) {
 	t.Parallel()
 	w := newPW(t)
@@ -175,11 +176,22 @@ func TestActiveCurrency(t *testing.T) {
 		d.SeedLimitRule(t, a, "tenant", "", "cost_per_day", 1_000, dbtest.LimitOptions{Currency: "USD"})                   // listed
 		d.SeedLimitRule(t, a, "service_account", pe.saA.ID, "cost_per_month", 1_000, dbtest.LimitOptions{Currency: "USD"}) // listed: any subject
 		d.SeedLimitRule(t, a, "tenant", "", "requests_per_day", 10)                                                        // a count rule: not listed
-		d.SeedPlatformLimit(t, nil, "cost_per_month", 5_000, dbtest.LimitOptions{Currency: "USD"})                         // a default that applies: listed
-		d.SeedPlatformLimit(t, nil, "cost_per_day", 5_000, dbtest.LimitOptions{Currency: "USD"})                           // a default replaced by the tenant's own row: not listed
-		d.SeedPlatformLimit(t, &a, "cost_per_day", 4_000, dbtest.LimitOptions{Currency: "USD"})                            // the tenant's own row in USD: listed
-		d.SeedPlatformLimit(t, &a, "cost_per_month", 4_000, dbtest.LimitOptions{Currency: "EUR"})                          // in the new currency: not listed
-		d.SeedPlatformLimit(t, nil, "tokens_per_day", 5_000)                                                               // a count default: not listed
+		// The organization's ceilings on its tenants.
+		org, err := organization.ParseID(pe.api.TenantsOrganization(t).ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b := pe.idB
+		usd := dbtest.LimitOptions{Currency: "USD"}
+		d.SeedOrganizationLimit(t, org, nil, "cost_per_month", 5_000, usd)                                 // a default that applies: listed
+		d.SeedOrganizationLimit(t, org, nil, "cost_per_day", 5_000, usd)                                   // a default replaced by the tenant's own row: not listed
+		d.SeedOrganizationLimit(t, org, &a, "cost_per_day", 4_000, usd)                                    // the tenant's own row in USD: listed
+		d.SeedOrganizationLimit(t, org, &a, "cost_per_month", 4_000, dbtest.LimitOptions{Currency: "EUR"}) // in the new currency: not listed
+		d.SeedOrganizationLimit(t, org, &b, "cost_per_month", 4_000, usd)                                  // another tenant's row: not listed
+		d.SeedOrganizationLimit(t, org, nil, "tokens_per_day", 5_000)                                      // a count default: not listed
+		// The table of v0.4, frozen since the conversion: never read.
+		d.SeedPlatformLimit(t, nil, "cost_per_month", 5_000, dbtest.LimitOptions{Currency: "GBP"})
+		d.SeedPlatformLimit(t, &a, "cost_per_day", 4_000, dbtest.LimitOptions{Currency: "GBP"})
 		c := decodeInto[adminapi.ActiveCurrency](t, pe.do(t, pe.ka, "PUT", "/v1/tenants/"+pe.a.ID+"/active-currency", map[string]any{"currency": "EUR"}), 200)
 		type key struct{ level, metric, currency string }
 		got := map[key]int{}
@@ -191,7 +203,7 @@ func TestActiveCurrency(t *testing.T) {
 		}
 		want := map[key]int{
 			{"tenant", "cost_per_day", "USD"}: 1, {"tenant", "cost_per_month", "USD"}: 1,
-			{"platform", "cost_per_month", "USD"}: 1, {"platform", "cost_per_day", "USD"}: 1,
+			{"organization", "cost_per_month", "USD"}: 1, {"organization", "cost_per_day", "USD"}: 1,
 		}
 		if len(c.InactiveLimits) != 4 {
 			t.Errorf("%d inactive limits: %+v, want 4", len(c.InactiveLimits), c.InactiveLimits)
@@ -238,8 +250,12 @@ func TestActiveCurrency(t *testing.T) {
 		pg := newPW(t)
 		pg.createPrice(t, priceBody(pg.cat.All, pg.cat.Provider.Name, "EUR", nil, map[string]any{"valid_from": scheduled(3, 0)}))
 		const total = 101
+		org, err := organization.ParseID(pg.api.TenantsOrganization(t).ID)
+		if err != nil {
+			t.Fatal(err)
+		}
 		for i := 0; i < total; i++ {
-			pg.api.DB.SeedPlatformLimit(t, nil, "cost_per_month", 5_000, dbtest.LimitOptions{Currency: fmt.Sprintf("X%c%c", 'A'+i/26, 'A'+i%26)})
+			pg.api.DB.SeedOrganizationLimit(t, org, nil, "cost_per_month", 5_000, dbtest.LimitOptions{Currency: fmt.Sprintf("X%c%c", 'A'+i/26, 'A'+i%26)})
 		}
 		c := decodeInto[adminapi.ActiveCurrency](t, pg.do(t, pg.ka, "PUT", "/v1/tenants/"+pg.a.ID+"/active-currency", map[string]any{"currency": "EUR"}), 200)
 		if len(c.InactiveLimits) != 100 {

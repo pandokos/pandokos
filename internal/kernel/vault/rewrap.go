@@ -568,6 +568,13 @@ func (r *Rewrapper) rewrapOrganization(ctx context.Context, org organization.ID,
 		r.count(map[string]int64{from: 1})
 	}
 
+	// A secret that cannot be sealed again does not hold the tenants back: the database does not retire the version that
+	// still seals it, and the failure is reported when the organization is done.
+	resealErr := r.resealWebhook(ctx, org)
+	if resealErr != nil && ctx.Err() != nil {
+		return inInstallationForm, resealErr
+	}
+
 	var tenants []string
 	err = r.DB.Platform(ctx, func(c context.Context, tx store.Tx) error {
 		var err error
@@ -609,7 +616,30 @@ func (r *Rewrapper) rewrapOrganization(ctx context.Context, org organization.ID,
 	if retired > 0 {
 		r.Keyring.Invalidate(org) // this process forgets the keys that were destroyed
 	}
+	if err == nil {
+		err = resealErr
+	}
 	return max(inInstallationForm, 0), err
+}
+
+// resealWebhook seals the secrets of the organization's event webhook again under the active key version, before a
+// retiring version is retired: the database refuses to retire a version that still seals one.
+func (r *Rewrapper) resealWebhook(ctx context.Context, org organization.ID) error {
+	var (
+		resealed bool
+		version  int32
+	)
+	err := r.DB.WithOrganization(ctx, org, func(c context.Context, tx store.Tx) (err error) {
+		resealed, version, err = r.Keyring.ResealOrganizationWebhook(c, tx, org, time.Now())
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	if resealed {
+		r.logger().Info("organization webhook secret resealed", slog.String("organization_id", org.String()), slog.Int("version", int(version)))
+	}
+	return nil
 }
 
 // isOrganizationClosed reports whether a key was refused because the organization is deleting or deleted.

@@ -25,6 +25,32 @@ func (k keyspace) sweepLock() string { return k.prefix + ":lk:sweep" }
 func (k keyspace) periodTenants() string { return k.prefix + ":pt" }
 func (k keyspace) loadQueue() string     { return k.prefix + ":lq" }
 
+// periodOrganizations and organizationLoadQueue are the same for the owners that are organizations (sprint 13.3):
+// keys a worker of v0.4 never reads, so that in a mixed fleet only a worker that reads the ledger of an organization
+// (OwnerLedger) loads, folds or rebases its counters (ADR 0092 point 12). The counters themselves are keyed as a
+// tenant's, under the organization's identifier.
+func (k keyspace) periodOrganizations() string   { return k.prefix + ":po" }
+func (k keyspace) organizationLoadQueue() string { return k.prefix + ":lo" }
+
+// periodIndex is the index of owners to fold that the owner belongs to.
+func (k keyspace) periodIndex(org bool) string {
+	if org {
+		return k.periodOrganizations()
+	}
+	return k.periodTenants()
+}
+
+// organizationOwned reports whether the limits are counted on an organization: the rule set's Parent, whose limits
+// alone carry level platform (a tenant's counters never do: NewScopedRuleSet, NewHierarchyRuleSet).
+func organizationOwned(ls []Limit) bool {
+	for _, l := range ls {
+		if l.Level == LevelPlatform {
+			return true
+		}
+	}
+	return false
+}
+
 func (k keyspace) tag(t tenant.ID) string { return k.prefix + ":{" + t.String() + "}" }
 
 // state is the tenant's period state: generation, epoch, cut, since.

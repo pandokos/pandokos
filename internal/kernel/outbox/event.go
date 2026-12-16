@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 )
 
@@ -21,11 +22,12 @@ type Event struct {
 
 // Envelope is what the rendering adds to an event: the source of the installation and, for an
 // event of a tenant, the tenant and its external reference as they are when the document is
-// rendered.
+// rendered; for an event of an organization, the organization (the extension attribute organizationid).
 type Envelope struct {
-	Source    string
-	TenantID  tenant.ID // the zero value: no tenant attributes
-	TenantRef string
+	Source         string
+	OrganizationID organization.ID // the zero value: no organization attribute
+	TenantID       tenant.ID       // the zero value: no tenant attributes
+	TenantRef      string
 }
 
 // Render returns the CloudEvents 1.0 document of e (sprint 6.4, section 5.3): structured JSON, the
@@ -48,6 +50,9 @@ func Render(e Event, env Envelope) []byte {
 		writeString(&b, e.Subject)
 	}
 	b.WriteString(`,"datacontenttype":"application/json"`)
+	if env.OrganizationID != (organization.ID{}) {
+		b.WriteString(`,"organizationid":"` + env.OrganizationID.String() + `"`)
+	}
 	if env.TenantID != (tenant.ID{}) {
 		b.WriteString(`,"tenantid":"` + env.TenantID.String() + `"`)
 		if env.TenantRef != "" {

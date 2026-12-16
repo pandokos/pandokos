@@ -48,7 +48,7 @@ func TestResolve(t *testing.T) {
 				name: "a platform default alone limits the tenant",
 				set:  NewRuleSet(a, mm(TokensPerMinute, int64(1000)), nil, nil), wantCnt: 1,
 				wantMax:  map[string]int64{"tenant/tokens_per_minute": 1000},
-				wantLvls: map[string]string{"tenant/tokens_per_minute": LevelPlatform},
+				wantLvls: map[string]string{"tenant/tokens_per_minute": LevelOrganization},
 			},
 			{
 				name: "a tenant rule below the platform default wins",
@@ -60,7 +60,7 @@ func TestResolve(t *testing.T) {
 				name: "a tenant rule above the platform default has no effect",
 				set:  NewRuleSet(a, mm(TokensPerMinute, int64(1000)), nil, []Rule{{SubjectKind: SubjectTenant, Metric: TokensPerMinute, Value: 2000}}), wantCnt: 1,
 				wantMax:  map[string]int64{"tenant/tokens_per_minute": 1000},
-				wantLvls: map[string]string{"tenant/tokens_per_minute": LevelPlatform},
+				wantLvls: map[string]string{"tenant/tokens_per_minute": LevelOrganization},
 			},
 			{
 				name: "a platform row for the tenant raises the default",
@@ -454,7 +454,7 @@ func TestResolveScopes(t *testing.T) {
 		}
 		wantMarks := []Mark{
 			{At: 300, Percent: 50, RuleID: "te", Level: LevelTenant, Value: 600},
-			{At: 800, Percent: 80, RuleID: "pl", Level: LevelPlatform, Value: 1000},
+			{At: 800, Percent: 80, RuleID: "pl", Level: LevelOrganization, Value: 1000},
 		}
 		if !reflect.DeepEqual(l.Marks, wantMarks) {
 			t.Errorf("marks %+v, want %+v", l.Marks, wantMarks)
@@ -462,7 +462,7 @@ func TestResolveScopes(t *testing.T) {
 		// The tenant's rule above the ceiling: the ceiling stays, both sets of marks are kept.
 		ten[0].Value = 2000
 		l = mustOne(t, NewScopedRuleSet(a, plat, nil, ten).forCal(q, utcCal))
-		if l.Max != 1000 || l.Level != LevelPlatform || l.RuleID != "pl" {
+		if l.Max != 1000 || l.Level != LevelOrganization || l.RuleID != "pl" {
 			t.Errorf("limit %+v, want the ceiling of 1000", l)
 		}
 		if len(l.Marks) != 2 || l.Marks[0].At != 800 || l.Marks[0].RuleID != "pl" || l.Marks[1].At != 1000 || l.Marks[1].RuleID != "te" {
@@ -916,7 +916,7 @@ func TestActiveCurrencyRules(t *testing.T) {
 		if l := build(usd, defaults, own, nil).For(q); len(l) != 1 || l[0].RuleID != "d-usd" {
 			t.Errorf("USD in force: %+v, want the default of USD", l)
 		}
-		if l := build(eur, defaults, own, nil).For(q); len(l) != 1 || l[0].RuleID != "o-eur" || l[0].Level != LevelPlatform {
+		if l := build(eur, defaults, own, nil).For(q); len(l) != 1 || l[0].RuleID != "o-eur" || l[0].Level != LevelOrganization {
 			t.Errorf("EUR in force: %+v, want the tenant's ceiling", l)
 		}
 	})

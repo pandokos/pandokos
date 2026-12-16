@@ -35,13 +35,14 @@ func TestLimitsImports(t *testing.T) {
 		}
 	})
 
-	t.Run("internal/modules/llmgateway/limits imports the standard library, tenant, pricing, store and the generated queries", func(t *testing.T) {
+	t.Run("internal/modules/llmgateway/limits imports the standard library, tenant, organization, pricing, store and the generated queries", func(t *testing.T) {
 		files := nonTestGoFiles(t, []string{"internal/modules/llmgateway/limits"})
 		if len(files) < 5 {
 			t.Fatalf("%d files in internal/modules/llmgateway/limits", len(files))
 		}
 		allowed := map[string]bool{
 			modulePath + "/internal/kernel/tenant":              true,
+			modulePath + "/internal/kernel/organization":        true,
 			modulePath + "/internal/modules/llmgateway/pricing": true,
 			modulePath + "/internal/kernel/store":               true,
 			modulePath + "/internal/kernel/store/queries":       true,

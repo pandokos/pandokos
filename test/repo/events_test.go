@@ -105,11 +105,11 @@ func TestEventsOffTheRequestPath(t *testing.T) {
 	// Only migration 0017 creates the triggers and functions that write the logs.
 	for _, f := range migrationSQLFiles(t) {
 		base := filepath.Base(f)
-		if strings.HasPrefix(base, "0017_") {
+		if strings.HasPrefix(base, "0017_") || strings.HasPrefix(base, "0023_") { // 0023 (sprint 13.3): limit_event_outbox, replaced to write the log of the organization as well
 			continue
 		}
 		if m := write.FindString(read(t, relPath(t, f))); m != "" {
-			t.Errorf("%s writes the log of events (%q): only migration 0017 does", base, strings.Join(strings.Fields(m), " "))
+			t.Errorf("%s writes the log of events (%q): only migrations 0017 and 0023 do", base, strings.Join(strings.Fields(m), " "))
 		}
 	}
 }
@@ -150,6 +150,9 @@ func TestEventReference(t *testing.T) {
 				t.Errorf("%s/%s is not a schema file", dir, name)
 				continue
 			}
+			if strings.HasPrefix(name, "organization.") {
+				continue // the types of an organization's log (sprint 13.3, T-R147 and T-1579)
+			}
 			typ := "io.pandokos." + strings.TrimSuffix(name, ".schema.json")
 			files = append(files, typ)
 			dirOf[typ] = dir
@@ -176,7 +179,14 @@ func TestEventReference(t *testing.T) {
 		}
 	}
 	// The reference lists every type.
-	if got := setOf(read(t, "docs/reference/events.md")); !sameStrings(got, want) {
+	// The types of an organization's log are listed there too and are checked by T-R147.
+	var named []string
+	for _, typ := range setOf(read(t, "docs/reference/events.md")) {
+		if !strings.HasPrefix(typ, "io.pandokos.organization.") {
+			named = append(named, typ)
+		}
+	}
+	if got := named; !sameStrings(got, want) {
 		t.Errorf("docs/reference/events.md names the types %v, want %v", got, want)
 	}
 	// The OpenAPI enumerations: EventType (a tenant's) and PlatformEventType.

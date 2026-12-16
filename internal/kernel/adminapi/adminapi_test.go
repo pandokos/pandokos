@@ -530,9 +530,89 @@ func (f *fake) DeleteLimit(_ context.Context, in adminapi.DeleteLimitInput) (*ad
 	f.rec("deleteLimit", in)
 	return &adminapi.LimitRule{}, nil
 }
-func (f *fake) ListTenantPlatformLimits(_ context.Context, in adminapi.ListTenantPlatformLimitsInput) (*adminapi.TenantPlatformLimitRuleList, error) {
-	f.rec("listTenantPlatformLimits", in)
-	return &adminapi.TenantPlatformLimitRuleList{}, nil
+func (f *fake) ListTenantOrganizationLimits(_ context.Context, in adminapi.ListTenantOrganizationLimitsInput) (*adminapi.AppliedCeilingList, error) {
+	f.rec("listTenantOrganizationLimits", in)
+	return &adminapi.AppliedCeilingList{}, nil
+}
+func (f *fake) ListOrganizationModelGrants(_ context.Context, in adminapi.ListOrganizationModelGrantsInput) (*adminapi.OrganizationModelGrantList, error) {
+	f.rec("listOrganizationModelGrants", in)
+	return &adminapi.OrganizationModelGrantList{}, nil
+}
+func (f *fake) GrantOrganizationModel(_ context.Context, in adminapi.GrantOrganizationModelInput) (*adminapi.ModelGrant, error) {
+	f.rec("grantOrganizationModel", in)
+	return &adminapi.ModelGrant{}, nil
+}
+func (f *fake) RevokeOrganizationModel(_ context.Context, in adminapi.RevokeOrganizationModelInput) (*adminapi.ModelGrant, error) {
+	f.rec("revokeOrganizationModel", in)
+	return &adminapi.ModelGrant{}, nil
+}
+func (f *fake) GetOrganizationLimitTimeZone(_ context.Context, in adminapi.GetOrganizationLimitTimeZoneInput) (*adminapi.OrganizationLimitTimeZone, error) {
+	f.rec("getOrganizationLimitTimeZone", in)
+	return &adminapi.OrganizationLimitTimeZone{}, nil
+}
+func (f *fake) SetOrganizationLimitTimeZone(_ context.Context, in adminapi.SetOrganizationLimitTimeZoneInput) (*adminapi.OrganizationLimitTimeZone, error) {
+	f.rec("setOrganizationLimitTimeZone", in)
+	return &adminapi.OrganizationLimitTimeZone{}, nil
+}
+func (f *fake) ListOrganizationPlatformLimits(_ context.Context, in adminapi.ListOrganizationPlatformLimitsInput) (*adminapi.PlatformLimitList, error) {
+	f.rec("listOrganizationPlatformLimits", in)
+	return &adminapi.PlatformLimitList{}, nil
+}
+func (f *fake) ListOrganizationLimits(_ context.Context, in adminapi.ListOrganizationLimitsInput) (*adminapi.OrganizationLimitList, error) {
+	f.rec("listOrganizationLimits", in)
+	return &adminapi.OrganizationLimitList{}, nil
+}
+func (f *fake) CreateOrganizationLimit(_ context.Context, in adminapi.CreateOrganizationLimitInput) (*adminapi.OrganizationLimit, error) {
+	f.rec("createOrganizationLimit", in)
+	return &adminapi.OrganizationLimit{}, nil
+}
+func (f *fake) GetOrganizationLimit(_ context.Context, in adminapi.GetOrganizationLimitInput) (*adminapi.OrganizationLimit, error) {
+	f.rec("getOrganizationLimit", in)
+	return &adminapi.OrganizationLimit{}, nil
+}
+func (f *fake) UpdateOrganizationLimit(_ context.Context, in adminapi.UpdateOrganizationLimitInput) (*adminapi.OrganizationLimit, error) {
+	f.rec("updateOrganizationLimit", in)
+	return &adminapi.OrganizationLimit{}, nil
+}
+func (f *fake) DeleteOrganizationLimit(_ context.Context, in adminapi.DeleteOrganizationLimitInput) (*adminapi.OrganizationLimit, error) {
+	f.rec("deleteOrganizationLimit", in)
+	return &adminapi.OrganizationLimit{}, nil
+}
+func (f *fake) GetOrganizationUsageReport(_ context.Context, in adminapi.GetOrganizationUsageReportInput) (*adminapi.OrganizationUsageReport, error) {
+	f.rec("getOrganizationUsageReport", in)
+	return &adminapi.OrganizationUsageReport{}, nil
+}
+func (f *fake) ExportOrganizationUsage(_ context.Context, in adminapi.ExportOrganizationUsageInput) (*adminapi.Stream, error) {
+	f.rec("exportOrganizationUsage", in)
+	return f.stream("exportOrganizationUsage", "application/x-ndjson")
+}
+func (f *fake) GetPlatformUsageReport(_ context.Context, in adminapi.GetPlatformUsageReportInput) (*adminapi.PlatformUsageReport, error) {
+	f.rec("getPlatformUsageReport", in)
+	return &adminapi.PlatformUsageReport{}, nil
+}
+func (f *fake) ExportPlatformUsage(_ context.Context, in adminapi.ExportPlatformUsageInput) (*adminapi.Stream, error) {
+	f.rec("exportPlatformUsage", in)
+	return f.stream("exportPlatformUsage", "application/x-ndjson")
+}
+func (f *fake) GetOrganizationEventWebhook(_ context.Context, in adminapi.GetOrganizationEventWebhookInput) (*adminapi.OrganizationEventWebhook, error) {
+	f.rec("getOrganizationEventWebhook", in)
+	return &adminapi.OrganizationEventWebhook{}, nil
+}
+func (f *fake) PutOrganizationEventWebhook(_ context.Context, in adminapi.PutOrganizationEventWebhookInput) (*adminapi.OrganizationEventWebhookCreated, error) {
+	f.rec("putOrganizationEventWebhook", in)
+	return &adminapi.OrganizationEventWebhookCreated{}, nil
+}
+func (f *fake) DeleteOrganizationEventWebhook(_ context.Context, in adminapi.DeleteOrganizationEventWebhookInput) (*adminapi.OrganizationEventWebhook, error) {
+	f.rec("deleteOrganizationEventWebhook", in)
+	return &adminapi.OrganizationEventWebhook{}, nil
+}
+func (f *fake) RotateOrganizationEventWebhookSecret(_ context.Context, in adminapi.RotateOrganizationEventWebhookSecretInput) (*adminapi.OrganizationEventWebhookCreated, error) {
+	f.rec("rotateOrganizationEventWebhookSecret", in)
+	return &adminapi.OrganizationEventWebhookCreated{}, nil
+}
+func (f *fake) ExportOrganizationEvents(_ context.Context, in adminapi.ExportOrganizationEventsInput) (*adminapi.Stream, error) {
+	f.rec("exportOrganizationEvents", in)
+	return f.stream("exportOrganizationEvents", "application/x-ndjson")
 }
 func (f *fake) ListLimitEvents(_ context.Context, in adminapi.ListLimitEventsInput) (*adminapi.LimitEventList, error) {
 	f.rec("listLimitEvents", in)
@@ -574,25 +654,25 @@ func (f *fake) DeletePriceListVersion(_ context.Context, in adminapi.DeletePrice
 	f.rec("deletePriceListVersion", in)
 	return &adminapi.TenantPriceVersion{}, nil
 }
-func (f *fake) ListPlatformLimits(_ context.Context, in adminapi.ListPlatformLimitsInput) (*adminapi.PlatformLimitRuleList, error) {
+func (f *fake) ListPlatformLimits(_ context.Context, in adminapi.ListPlatformLimitsInput) (*adminapi.PlatformLimitList, error) {
 	f.rec("listPlatformLimits", in)
-	return &adminapi.PlatformLimitRuleList{}, nil
+	return &adminapi.PlatformLimitList{}, nil
 }
-func (f *fake) CreatePlatformLimit(_ context.Context, in adminapi.CreatePlatformLimitInput) (*adminapi.PlatformLimitRule, error) {
+func (f *fake) CreatePlatformLimit(_ context.Context, in adminapi.CreatePlatformLimitInput) (*adminapi.PlatformLimit, error) {
 	f.rec("createPlatformLimit", in)
-	return &adminapi.PlatformLimitRule{}, nil
+	return &adminapi.PlatformLimit{}, nil
 }
-func (f *fake) GetPlatformLimit(_ context.Context, in adminapi.GetPlatformLimitInput) (*adminapi.PlatformLimitRule, error) {
+func (f *fake) GetPlatformLimit(_ context.Context, in adminapi.GetPlatformLimitInput) (*adminapi.PlatformLimit, error) {
 	f.rec("getPlatformLimit", in)
-	return &adminapi.PlatformLimitRule{}, nil
+	return &adminapi.PlatformLimit{}, nil
 }
-func (f *fake) UpdatePlatformLimit(_ context.Context, in adminapi.UpdatePlatformLimitInput) (*adminapi.PlatformLimitRule, error) {
+func (f *fake) UpdatePlatformLimit(_ context.Context, in adminapi.UpdatePlatformLimitInput) (*adminapi.PlatformLimit, error) {
 	f.rec("updatePlatformLimit", in)
-	return &adminapi.PlatformLimitRule{}, nil
+	return &adminapi.PlatformLimit{}, nil
 }
-func (f *fake) DeletePlatformLimit(_ context.Context, in adminapi.DeletePlatformLimitInput) (*adminapi.PlatformLimitRule, error) {
+func (f *fake) DeletePlatformLimit(_ context.Context, in adminapi.DeletePlatformLimitInput) (*adminapi.PlatformLimit, error) {
 	f.rec("deletePlatformLimit", in)
-	return &adminapi.PlatformLimitRule{}, nil
+	return &adminapi.PlatformLimit{}, nil
 }
 
 // The catalogue operations of sprint 2.2 (the fake used to panic on them).
@@ -660,17 +740,17 @@ func (f *fake) ClearPriceOverride(_ context.Context, in adminapi.ClearPriceOverr
 	f.rec("clearPriceOverride", in)
 	return &adminapi.Model{}, nil
 }
-func (f *fake) ListModelGrants(_ context.Context, in adminapi.ListModelGrantsInput) (*adminapi.ModelGrantList, error) {
+func (f *fake) ListModelGrants(_ context.Context, in adminapi.ListModelGrantsInput) (*adminapi.ModelOrganizationGrantList, error) {
 	f.rec("listModelGrants", in)
-	return &adminapi.ModelGrantList{}, nil
+	return &adminapi.ModelOrganizationGrantList{}, nil
 }
-func (f *fake) GrantModel(_ context.Context, in adminapi.GrantModelInput) (*adminapi.ModelGrant, error) {
+func (f *fake) GrantModel(_ context.Context, in adminapi.GrantModelInput) (*adminapi.ModelOrganizationGrant, error) {
 	f.rec("grantModel", in)
-	return &adminapi.ModelGrant{}, nil
+	return &adminapi.ModelOrganizationGrant{}, nil
 }
-func (f *fake) RevokeModelGrant(_ context.Context, in adminapi.RevokeModelGrantInput) (*adminapi.ModelGrant, error) {
+func (f *fake) RevokeModelGrant(_ context.Context, in adminapi.RevokeModelGrantInput) (*adminapi.ModelOrganizationGrant, error) {
 	f.rec("revokeModelGrant", in)
-	return &adminapi.ModelGrant{}, nil
+	return &adminapi.ModelOrganizationGrant{}, nil
 }
 func (f *fake) ListPriceVersions(_ context.Context, in adminapi.ListPriceVersionsInput) (*adminapi.PriceVersionList, error) {
 	f.rec("listPriceVersions", in)
@@ -1394,11 +1474,11 @@ func TestRouterAndClient(t *testing.T) {
 			add("listModelGrants", in, func() error { _, err := c.ListModelGrants(ctx, in); return err })
 		}
 		{
-			in := adminapi.GrantModelInput{Model: mid, Tenant: tid}
+			in := adminapi.GrantModelInput{Model: mid, Organization: "acme-org"}
 			add("grantModel", in, func() error { _, err := c.GrantModel(ctx, in); return err })
 		}
 		{
-			in := adminapi.RevokeModelGrantInput{Model: mid, Tenant: tid}
+			in := adminapi.RevokeModelGrantInput{Model: mid, Organization: "acme-org"}
 			add("revokeModelGrant", in, func() error { _, err := c.RevokeModelGrant(ctx, in); return err })
 		}
 		{
@@ -1529,8 +1609,8 @@ func TestRouterAndClient(t *testing.T) {
 			add("deleteLimit", in, func() error { _, err := c.DeleteLimit(ctx, in); return err })
 		}
 		{
-			in := adminapi.ListTenantPlatformLimitsInput{Tenant: tid, Limit: 2, Cursor: "abc"}
-			add("listTenantPlatformLimits", in, func() error { _, err := c.ListTenantPlatformLimits(ctx, in); return err })
+			in := adminapi.ListTenantOrganizationLimitsInput{Tenant: tid, Limit: 2, Cursor: "abc"}
+			add("listTenantOrganizationLimits", in, func() error { _, err := c.ListTenantOrganizationLimits(ctx, in); return err })
 		}
 		{
 			in := adminapi.ListLimitEventsInput{Tenant: tid, Limit: 2, Cursor: "abc", Kind: adminapi.LimitEventKindExhausted, Rule: cid}
@@ -1541,7 +1621,7 @@ func TestRouterAndClient(t *testing.T) {
 			add("listPlatformLimits", in, func() error { _, err := c.ListPlatformLimits(ctx, in); return err })
 		}
 		{
-			in := adminapi.CreatePlatformLimitInput{Body: adminapi.PlatformLimitRuleCreate{Tenant: tid, Metric: adminapi.LimitMetricRequestsPerMonth, Limit: 100, Enforce: true}}
+			in := adminapi.CreatePlatformLimitInput{Body: adminapi.PlatformLimitCreate{Organization: "acme-org", Metric: adminapi.LimitMetricRequestsPerMonth, Limit: 100, Enforce: true}}
 			add("createPlatformLimit", in, func() error { _, err := c.CreatePlatformLimit(ctx, in); return err })
 		}
 		{
@@ -1993,6 +2073,86 @@ func TestRouterAndClient(t *testing.T) {
 			add("listOrganizationAuditEvents", in, func() error { _, err := c.ListOrganizationAuditEvents(ctx, in); return err })
 		}
 		{
+			in := adminapi.ListOrganizationModelGrantsInput{Organization: "acme-org", Limit: 2, Cursor: "abc"}
+			add("listOrganizationModelGrants", in, func() error { _, err := c.ListOrganizationModelGrants(ctx, in); return err })
+		}
+		{
+			in := adminapi.GrantOrganizationModelInput{Organization: "acme-org", Model: mid, Tenant: tid}
+			add("grantOrganizationModel", in, func() error { _, err := c.GrantOrganizationModel(ctx, in); return err })
+		}
+		{
+			in := adminapi.RevokeOrganizationModelInput{Organization: "acme-org", Model: mid, Tenant: tid}
+			add("revokeOrganizationModel", in, func() error { _, err := c.RevokeOrganizationModel(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetOrganizationLimitTimeZoneInput{Organization: "acme-org"}
+			add("getOrganizationLimitTimeZone", in, func() error { _, err := c.GetOrganizationLimitTimeZone(ctx, in); return err })
+		}
+		{
+			in := adminapi.SetOrganizationLimitTimeZoneInput{Organization: "acme-org", Body: adminapi.OrganizationLimitTimeZone{TimeZone: "Europe/Rome"}}
+			add("setOrganizationLimitTimeZone", in, func() error { _, err := c.SetOrganizationLimitTimeZone(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListOrganizationPlatformLimitsInput{Organization: "acme-org", Limit: 2, Cursor: "abc"}
+			add("listOrganizationPlatformLimits", in, func() error { _, err := c.ListOrganizationPlatformLimits(ctx, in); return err })
+		}
+		{
+			in := adminapi.ListOrganizationLimitsInput{Organization: "acme-org", Limit: 2, Cursor: "abc", Sort: adminapi.SortMinusCreatedAt, AppliesTo: "default", Metric: adminapi.LimitMetricTokensPerDay}
+			add("listOrganizationLimits", in, func() error { _, err := c.ListOrganizationLimits(ctx, in); return err })
+		}
+		{
+			in := adminapi.CreateOrganizationLimitInput{Organization: "acme-org", Body: adminapi.OrganizationLimitCreate{Tenant: "acme", Metric: adminapi.LimitMetricRequestsPerMonth, Limit: 100, Enforce: true}}
+			add("createOrganizationLimit", in, func() error { _, err := c.CreateOrganizationLimit(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetOrganizationLimitInput{Organization: "acme-org", Rule: cid}
+			add("getOrganizationLimit", in, func() error { _, err := c.GetOrganizationLimit(ctx, in); return err })
+		}
+		{
+			in := adminapi.UpdateOrganizationLimitInput{Organization: "acme-org", Rule: cid, Body: adminapi.LimitRuleUpdate{Limit: adminapi.Some(7)}}
+			add("updateOrganizationLimit", in, func() error { _, err := c.UpdateOrganizationLimit(ctx, in); return err })
+		}
+		{
+			in := adminapi.DeleteOrganizationLimitInput{Organization: "acme-org", Rule: cid}
+			add("deleteOrganizationLimit", in, func() error { _, err := c.DeleteOrganizationLimit(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetOrganizationUsageReportInput{Organization: "acme-org", From: "2026-11-01T00:00:00Z", To: "2026-11-08T00:00:00Z", Period: adminapi.UsageTotalPeriodDay}
+			add("getOrganizationUsageReport", in, func() error { _, err := c.GetOrganizationUsageReport(ctx, in); return err })
+		}
+		{
+			in := adminapi.ExportOrganizationUsageInput{Organization: "acme-org", From: "2026-11-01T00:00:00Z", To: "2026-11-08T00:00:00Z", Period: adminapi.UsageTotalPeriodTotal, Format: adminapi.ExportFormatNdjson}
+			add("exportOrganizationUsage", in, readAll("exportOrganizationUsage", func() (*adminapi.StreamBody, error) { return c.ExportOrganizationUsage(ctx, in) }))
+		}
+		{
+			in := adminapi.GetPlatformUsageReportInput{From: "2026-11-01T00:00:00Z", To: "2026-11-08T00:00:00Z", Period: adminapi.UsageTotalPeriodMonth, Organization: "acme-org"}
+			add("getPlatformUsageReport", in, func() error { _, err := c.GetPlatformUsageReport(ctx, in); return err })
+		}
+		{
+			in := adminapi.ExportPlatformUsageInput{From: "2026-11-01T00:00:00Z", To: "2026-11-08T00:00:00Z", Period: adminapi.UsageTotalPeriodHour, Organization: "acme-org", Format: adminapi.ExportFormatNdjson}
+			add("exportPlatformUsage", in, readAll("exportPlatformUsage", func() (*adminapi.StreamBody, error) { return c.ExportPlatformUsage(ctx, in) }))
+		}
+		{
+			in := adminapi.GetOrganizationEventWebhookInput{Organization: "acme-org"}
+			add("getOrganizationEventWebhook", in, func() error { _, err := c.GetOrganizationEventWebhook(ctx, in); return err })
+		}
+		{
+			in := adminapi.PutOrganizationEventWebhookInput{Organization: "acme-org", Body: adminapi.OrganizationEventWebhookPut{URL: "https://hooks.example.test/in"}}
+			add("putOrganizationEventWebhook", in, func() error { _, err := c.PutOrganizationEventWebhook(ctx, in); return err })
+		}
+		{
+			in := adminapi.DeleteOrganizationEventWebhookInput{Organization: "acme-org"}
+			add("deleteOrganizationEventWebhook", in, func() error { _, err := c.DeleteOrganizationEventWebhook(ctx, in); return err })
+		}
+		{
+			in := adminapi.RotateOrganizationEventWebhookSecretInput{Organization: "acme-org", IdempotencyKey: "k-1", Body: adminapi.OrganizationEventWebhookRotate{PreviousValidForSeconds: adminapi.Some(60)}}
+			add("rotateOrganizationEventWebhookSecret", in, func() error { _, err := c.RotateOrganizationEventWebhookSecret(ctx, in); return err })
+		}
+		{
+			in := adminapi.ExportOrganizationEventsInput{Organization: "acme-org", After: 3, Limit: 10}
+			add("exportOrganizationEvents", in, readAll("exportOrganizationEvents", func() (*adminapi.StreamBody, error) { return c.ExportOrganizationEvents(ctx, in) }))
+		}
+		{
 			in := adminapi.GetOrganizationAuditHeadInput{Organization: "acme-org"}
 			add("getOrganizationAuditHead", in, func() error { _, err := c.GetOrganizationAuditHead(ctx, in); return err })
 		}
@@ -2192,8 +2352,8 @@ func TestRouterAndClient(t *testing.T) {
 			in := adminapi.RevokeOrganizationTenantCredentialInput{Organization: "acme-org", Tenant: tid, Credential: sid, Body: adminapi.RequiredReason{Reason: "why"}}
 			add("revokeOrganizationTenantCredential", in, func() error { _, err := c.RevokeOrganizationTenantCredential(ctx, in); return err })
 		}
-		if len(adminapi.Operations) != 246 {
-			t.Fatalf("%d operations, want 246 (the 203 of sprint 13.1 less the five removed in sprint 13.2, plus the forty-eight of identity by level)", len(adminapi.Operations))
+		if len(adminapi.Operations) != 266 {
+			t.Fatalf("%d operations, want 266 (the 203 of sprint 13.1 less the five removed in sprint 13.2, plus the forty-eight of identity by level, less one and plus the twenty-one of sprint 13.3)", len(adminapi.Operations))
 		}
 		for _, op := range adminapi.Operations {
 			tc, ok := calls[op.ID]

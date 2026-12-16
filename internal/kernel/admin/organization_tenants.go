@@ -333,6 +333,7 @@ func (s *server) GetOwnOrganization(ctx context.Context, _ adminapi.GetOwnOrgani
 	if err != nil {
 		return nil, err
 	}
+	out.UsageTotalsReadBy = adminapi.UsageTotalsReadByPlatform
 	return &out, nil
 }
 

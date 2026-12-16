@@ -823,8 +823,8 @@ func countedOf(tb testing.TB, s PeriodStore, l Limit) (Amount, bool) {
 // ---- the store pair of sprint 8.2: a gateway with a Remote, a worker with a LoadServer ----
 
 // BlockingPop makes the test scripter a BlockingPopper, as the adapter of cmd/pandokos is.
-func (s *testScripter) BlockingPop(ctx context.Context, key string, wait time.Duration) (string, bool, error) {
-	return s.c.BlockingPop(ctx, key, wait)
+func (s *testScripter) BlockingPop(ctx context.Context, wait time.Duration, keys ...string) (key, value string, ok bool, err error) {
+	return s.c.BlockingPop(ctx, wait, keys...)
 }
 
 // splitStore is the PeriodStore of an installation with separate roles: what a request meets (reserve, settle,

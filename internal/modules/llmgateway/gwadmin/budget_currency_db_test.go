@@ -74,10 +74,13 @@ func TestBudgetCurrency(t *testing.T) {
 		}
 		refusedWith(t, "another currency", tenantPost(budget(p, m.Name, "USD", nil)), "EUR") // the USD price is another model's
 		refusedWith(t, "an unenforced budget is checked too", tenantPost(budget(p, m.Name, "USD", map[string]any{"metric": "cost_per_month", "enforce": false, "thresholds": []int{80}})), "EUR")
+		// A default of the platform is in any currency: it applies to the organizations that bill in it, whatever the prices.
 		if r := platPost(budget(p, other.Name, "USD", nil)); r.Status != 201 {
-			t.Errorf("a platform ceiling in the currency of the model: %d\n%s", r.Status, r.Body)
+			t.Errorf("a platform default in the currency of the model: %d\n%s", r.Status, r.Body)
 		}
-		refusedWith(t, "a platform ceiling in another", platPost(budget(p, other.Name, "EUR", map[string]any{"metric": "cost_per_month"})), "USD")
+		if r := platPost(budget(p, other.Name, "EUR", map[string]any{"metric": "cost_per_month"})); r.Status != 201 {
+			t.Errorf("a platform default in another currency: %d\n%s", r.Status, r.Body)
+		}
 	})
 
 	t.Run("a provider scope and the scope of every model", func(t *testing.T) {
@@ -148,9 +151,7 @@ func TestBudgetCurrency(t *testing.T) {
 			t.Errorf("the platform in the currency of a selected model: %d\n%s", r.Status, r.Body)
 		}
 		// Granted to the tenant, the model is in its set.
-		if r := w.do(t, w.plat, "PUT", "/v1/models/"+closed.ID+"/grants/"+w.a.ID, map[string]any{}); r.Status != 200 {
-			t.Fatalf("grant: %d\n%s", r.Status, r.Body)
-		}
+		grantToTenant(t, w.api, closed.ID, w.a.ID)
 		if r := tenantPost(budget(p, "", "JPY", nil)); r.Status != 201 {
 			t.Errorf("after the grant: %d\n%s", r.Status, r.Body)
 		}
@@ -161,7 +162,9 @@ func TestBudgetCurrency(t *testing.T) {
 		m := newModel(t, p, "all")
 		refusedWith(t, "a provider with a model and no price", tenantPost(budget(p, "", "EUR", nil)), "")
 		refusedWith(t, "a model without a price", tenantPost(budget(p, m.Name, "EUR", nil)), "")
-		refusedWith(t, "a platform ceiling on it", platPost(budget(p, m.Name, "EUR", nil)), "")
+		if r := platPost(budget(p, m.Name, "EUR", nil)); r.Status != 201 {
+			t.Errorf("a platform default is not checked against prices: %d\n%s", r.Status, r.Body)
+		}
 		if r := tenantPost(map[string]any{"metric": "tokens_per_day", "limit": 5, "provider": p, "model": m.Name}); r.Status != 201 {
 			t.Errorf("a count metric on a scope without prices: %d\n%s", r.Status, r.Body)
 		}
@@ -176,7 +179,7 @@ func TestBudgetCurrency(t *testing.T) {
 		later := time.Now().Add(7 * 24 * time.Hour)
 		version := w.api.DB.SeedPrice(t, p, m.Name, "EUR", later)
 		rule := decodeInto[adminapi.LimitRule](t, tenantPost(budget(p, m.Name, "EUR", nil)), 201)
-		pl := decodeInto[adminapi.PlatformLimitRule](t, platPost(budget(p, m.Name, "EUR", map[string]any{"metric": "cost_per_month"})), 201)
+		pl := decodeInto[adminapi.PlatformLimit](t, platPost(budget(p, m.Name, "EUR", map[string]any{"metric": "cost_per_month"})), 201)
 		if r := w.do(t, w.ka, "PATCH", w.baseA+"/"+rule.ID, map[string]any{"amount": "6"}); r.Status != 200 {
 			t.Fatalf("an update while the price is there: %d\n%s", r.Status, r.Body)
 		}
@@ -185,7 +188,9 @@ func TestBudgetCurrency(t *testing.T) {
 			t.Fatalf("delete of a version that has not started: %d\n%s", r.Status, r.Body)
 		}
 		refusedWith(t, "an update of a budget whose currency has no price", w.do(t, w.ka, "PATCH", w.baseA+"/"+rule.ID, map[string]any{"amount": "7"}), "")
-		refusedWith(t, "a platform update", w.do(t, w.plat, "PATCH", "/v1/platform-limits/"+pl.ID, map[string]any{"amount": "7"}), "")
+		if r := w.do(t, w.plat, "PATCH", "/v1/platform-limits/"+pl.ID, map[string]any{"amount": "7"}); r.Status != 200 {
+			t.Errorf("a platform update is not checked against prices: %d\n%s", r.Status, r.Body)
+		}
 		// A count rule's update is not checked.
 		cnt := decodeInto[adminapi.LimitRule](t, tenantPost(map[string]any{"metric": "tokens_per_month", "limit": 5, "provider": p, "model": m.Name}), 201)
 		if r := w.do(t, w.ka, "PATCH", w.baseA+"/"+cnt.ID, map[string]any{"limit": 6}); r.Status != 200 {
@@ -261,29 +266,38 @@ func TestBudgetCurrencyLists(t *testing.T) {
 		}
 	})
 
-	t.Run("a ceiling for one tenant: the catalogue's set plus its active and pending currency", func(t *testing.T) {
+	t.Run("a ceiling of the platform on an organization is in its billing currency; a default is in any currency", func(t *testing.T) {
 		pb := newPW(t)
-		post := func(currency string) *apitest.Response {
-			return pb.do(t, pb.plat, "POST", "/v1/platform-limits", map[string]any{"tenant": pb.a.ID, "metric": "cost_per_month", "amount": "9", "currency": currency, "provider": pb.cat.Provider.Name})
+		org := pb.api.TenantsOrganization(t)
+		post := func(organization, currency string) *apitest.Response {
+			body := map[string]any{"metric": "cost_per_month", "amount": "9", "currency": currency, "provider": pb.cat.Provider.Name}
+			if organization != "" {
+				body["organization"] = organization
+			}
+			return pb.do(t, pb.plat, "POST", "/v1/platform-limits", body)
 		}
-		// The tenant has a list in CHF that it does not use, and is in EUR with GBP pending.
 		pb.createPrice(t, priceBody(pb.cat.All, pb.cat.Provider.Name, "CHF", nil, nil))
-		pb.api.DB.SetTenantCurrency(t, pb.idA, "GBP", "EUR", time.Now().Add(48*time.Hour))
-		for _, cur := range []string{"EUR", "GBP"} {
-			if r := post(cur); r.Status != 201 {
-				t.Errorf("the tenant's %s: %d\n%s", cur, r.Status, r.Body)
+		// An organization that bills in no currency takes no cost ceiling.
+		if m := currencies(t, post(org.ID, "EUR")); m == "" {
+			t.Error("a ceiling on an organization with no billing currency is refused without a message")
+		}
+		if r := pb.do(t, pb.plat, "PATCH", "/v1/organizations/"+org.ID, map[string]any{"billing_currency": "EUR"}); r.Status != 200 {
+			t.Fatalf("billing currency: %d\n%s", r.Status, r.Body)
+		}
+		if r := post(org.ID, "EUR"); r.Status != 201 {
+			t.Errorf("the billing currency: %d\n%s", r.Status, r.Body)
+		}
+		// Neither a currency the tenants' lists use nor one the catalogue prices in is the billing currency.
+		for _, cur := range []string{"CHF", "USD", "GBP"} {
+			if m := currencies(t, post(org.ID, cur)); m != "must be the billing currency of the organization: EUR" {
+				t.Errorf("%s: %q", cur, m)
 			}
 		}
-		if m := currencies(t, post("CHF")); !strings.HasPrefix(m, prefix) || strings.Contains(m, "CHF") {
-			t.Errorf("a list the tenant does not use: %q: the platform does not read the tenant's lists", m)
-		}
-		// A default ceiling: the catalogue's set, as in 5.3.
-		pb.api.DB.SeedPrice(t, pb.cat.Provider.Name, pb.cat.All.Name, "USD", time.Time{})
-		if r := pb.do(t, pb.plat, "POST", "/v1/platform-limits", map[string]any{"metric": "cost_per_month", "amount": "9", "currency": "USD", "provider": pb.cat.Provider.Name}); r.Status != 201 {
-			t.Errorf("a default ceiling in the catalogue's currency: %d\n%s", r.Status, r.Body)
-		}
-		if r := pb.do(t, pb.plat, "POST", "/v1/platform-limits", map[string]any{"metric": "cost_per_month", "amount": "9", "currency": "EUR", "provider": pb.cat.Provider.Name}); r.Status != 400 {
-			t.Errorf("a default ceiling in a currency of no catalogue price: %d", r.Status)
+		// A default applies to the organizations that bill in its currency, whatever the prices.
+		for _, cur := range []string{"USD", "EUR", "GBP"} {
+			if r := post("", cur); r.Status != 201 {
+				t.Errorf("a default in %s: %d\n%s", cur, r.Status, r.Body)
+			}
 		}
 	})
 }

@@ -19,6 +19,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/vault"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/catalog"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/credentials"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/governance"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/limits"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/queries"
 )
@@ -66,6 +67,9 @@ type Options struct {
 	// Ledger reads the usage of the current periods for the capability check; the composition root builds
 	// it over the admin role's pool, which holds SELECT on usage_record, in every topology (required).
 	Ledger limits.Ledger
+	// OrganizationLedger reads the sum of the usage of the tenants of an organization, for the ceilings the platform
+	// sets on it: the composition root builds it over the admin role's pool (required).
+	OrganizationLedger limits.Ledger
 }
 
 type server struct {
@@ -80,10 +84,14 @@ type server struct {
 	validator       credentials.Validator
 	snapshot        []byte
 	refresh         RefreshOptions
-	limits          struct {
+	// gate holds the writes of grants and ceilings until the conversion of governance is complete.
+	gate   *governance.Gate
+	limits struct {
 		OnUnknownPrice string
 		Zones          *limits.Zones
 		Ledger         limits.Ledger
+		// OrganizationLedger is the ledger of the organization's counters.
+		OrganizationLedger limits.Ledger
 	}
 }
 
@@ -105,10 +113,13 @@ func New(o Options) (*Handlers, error) {
 		return nil, errors.New("gwadmin: Zones is required")
 	case o.Ledger == nil:
 		return nil, errors.New("gwadmin: Ledger is required")
+	case o.OrganizationLedger == nil:
+		return nil, errors.New("gwadmin: OrganizationLedger is required")
 	}
 	s := &server{Base: o.Base, log: o.Base.Logger(), db: o.Base.DB(), now: o.Base.Now, defaultCurrency: o.Base.DefaultCurrency(),
-		sealer: o.Sealer, validator: o.Validator, snapshot: o.Snapshot, refresh: o.Refresh}
-	s.limits.OnUnknownPrice, s.limits.Zones, s.limits.Ledger = o.OnUnknownPrice, o.Zones, o.Ledger
+		sealer: o.Sealer, validator: o.Validator, snapshot: o.Snapshot, refresh: o.Refresh,
+		gate: governance.NewGate(o.Base.DB())}
+	s.limits.OnUnknownPrice, s.limits.Zones, s.limits.Ledger, s.limits.OrganizationLedger = o.OnUnknownPrice, o.Zones, o.Ledger, o.OrganizationLedger
 	return &Handlers{s: s}, nil
 }
 

@@ -17,6 +17,7 @@ var catalogueMutations = map[string]bool{
 	"createEndpoint": true, "updateEndpoint": true, "deleteEndpoint": true,
 	"createModel": true, "updateModel": true, "deleteModel": true,
 	"grantModel": true, "revokeModelGrant": true,
+	"grantOrganizationModel": true, "revokeOrganizationModel": true,
 	"createPriceOverride": true, "deletePriceVersion": true, "clearPriceOverride": true, "runPriceImport": true,
 	"setModelRestriction": true, "clearModelRestriction": true,
 }
@@ -24,7 +25,8 @@ var catalogueMutations = map[string]bool{
 // cat is an API with two tenants, for the tests of the catalogue.
 type cat struct {
 	api    *apitest.API
-	plat   string // the platform key
+	org    *apitest.Organization // the organization of both tenants
+	plat   string                // the platform key
 	a, b   adminapi.Tenant
 	ka, kb string // the keys of their administrators
 }
@@ -32,6 +34,8 @@ type cat struct {
 func newCat(t *testing.T, opts ...func(*admin.Options)) *cat {
 	t.Helper()
 	c := &cat{api: apitest.New(t, opts...)}
+	converted(t, c.api)
+	c.org = c.api.TenantsOrganization(t)
 	c.plat = c.api.PlatformKey()
 	c.a, c.ka = c.api.Tenant(t, "cat-a")
 	c.b, c.kb = c.api.Tenant(t, "cat-b")
@@ -101,10 +105,17 @@ func (c *cat) createModel(t testing.TB, provider string, body map[string]any) ad
 	return decode[adminapi.Model](t, c.platform(t, "POST", "/v1/models", body), 201)
 }
 
-// grant grants a model to a tenant.
+// grantOrganization grants a model to the organization of the tenants, as the platform does.
+func (c *cat) grantOrganization(t testing.TB, model string) adminapi.ModelOrganizationGrant {
+	t.Helper()
+	return decode[adminapi.ModelOrganizationGrant](t, c.platform(t, "PUT", "/v1/models/"+model+"/grants/"+c.org.ID, nil), 200)
+}
+
+// grant makes a selected model reach a tenant: the platform grants it to the organization and the organization to the tenant.
 func (c *cat) grant(t testing.TB, model, tenant string) adminapi.ModelGrant {
 	t.Helper()
-	return decode[adminapi.ModelGrant](t, c.platform(t, "PUT", "/v1/models/"+model+"/grants/"+tenant, nil), 200)
+	c.grantOrganization(t, model)
+	return decode[adminapi.ModelGrant](t, c.org.Do(t, "PUT", "/model-grants/"+model+"/tenants/"+tenant, nil, nil), 200)
 }
 
 // visible returns the references of the models the tenant sees (every page).

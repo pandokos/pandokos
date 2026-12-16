@@ -227,54 +227,47 @@ func planModels(p *declare.Planner, st *declare.State, v any) error {
 	return nil
 }
 
-// planGrants plans the grants of models to tenants.
+// planGrants plans the grants of models to organizations.
 func planGrants(p *declare.Planner, st *declare.State, v any) error {
 	g := gwState(st)
-	_ = g
-	members := v.([]ModelGrant)
-	// Grants.
-	type grantKey struct{ ref, tenant string }
-	haveGrant := map[grantKey]bool{}
+	type grantKey struct{ ref, org string }
+	have := map[grantKey]bool{}
 	for _, m := range g.models {
-		for _, g := range g.grants[m.ID] {
-			haveGrant[grantKey{m.Provider + "/" + m.Name, g.TenantName}] = true
+		for _, gr := range g.grants[m.ID] {
+			have[grantKey{m.Provider + "/" + m.Name, gr.OrganizationName}] = true
 		}
 	}
-	docGrants := slices.Clone(members)
+	docGrants := slices.Clone(v.([]ModelGrant))
 	slices.SortFunc(docGrants, func(a, b ModelGrant) int {
-		return cmp.Or(cmp.Compare(a.Provider, b.Provider), cmp.Compare(a.Model, b.Model), cmp.Compare(a.Tenant, b.Tenant))
+		return cmp.Or(cmp.Compare(a.Provider, b.Provider), cmp.Compare(a.Model, b.Model))
 	})
-	inDocGrant := map[grantKey]bool{}
-	for _, g := range docGrants {
-		ref := g.Provider + "/" + g.Model
-		k := grantKey{ref, g.Tenant}
-		inDocGrant[k] = true
-		if haveGrant[k] {
-			continue
-		}
-		res := "model_grant " + ref + " " + g.Tenant
-		tid, ok := p.Ref("tenant")[g.Tenant]
-		if !ok {
-			p.Conflict(res, "the tenant does not exist")
-			continue
-		}
-		p.Create(res, func(ctx context.Context, c *adminapi.Client) error {
-			id := p.Ref("model")[ref]
-			if id == "" {
-				return errors.New("the model has no ID")
+	inDoc := map[grantKey]bool{}
+	for _, d := range docGrants {
+		ref := d.Provider + "/" + d.Model
+		for _, org := range declare.Sorted(d.Organizations) {
+			k := grantKey{ref, org}
+			inDoc[k] = true
+			if have[k] {
+				continue
 			}
-			_, err := c.GrantModel(ctx, adminapi.GrantModelInput{Model: id, Tenant: tid})
-			return err
-		})
+			p.Create("model_grant "+ref+" "+org, func(ctx context.Context, c *adminapi.Client) error {
+				id := p.Ref("model")[ref]
+				if id == "" {
+					return errors.New("the model has no ID")
+				}
+				_, err := c.GrantModel(ctx, adminapi.GrantModelInput{Model: id, Organization: org})
+				return err
+			})
+		}
 	}
-	var grantKeys []grantKey
-	for k := range haveGrant {
-		grantKeys = append(grantKeys, k)
+	var keys []grantKey
+	for k := range have {
+		keys = append(keys, k)
 	}
-	slices.SortFunc(grantKeys, func(a, b grantKey) int { return cmp.Or(cmp.Compare(a.ref, b.ref), cmp.Compare(a.tenant, b.tenant)) })
-	for _, k := range grantKeys {
-		if !inDocGrant[k] {
-			p.NotInDocument("model_grant " + k.ref + " " + k.tenant)
+	slices.SortFunc(keys, func(a, b grantKey) int { return cmp.Or(cmp.Compare(a.ref, b.ref), cmp.Compare(a.org, b.org)) })
+	for _, k := range keys {
+		if !inDoc[k] {
+			p.NotInDocument("model_grant " + k.ref + " " + k.org)
 		}
 	}
 	return nil
@@ -339,40 +332,25 @@ func planOverrides(p *declare.Planner, st *declare.State, v any) error {
 	return nil
 }
 
-// planCeilings plans the platform ceilings.
+// planCeilings plans the ceilings of the platform on organizations.
 func planCeilings(p *declare.Planner, st *declare.State, v any) error {
 	g := gwState(st)
-	_ = g
-	members := v.([]Limit)
-	// Ceilings.
-	have := map[string]adminapi.PlatformLimitRule{}
-	for _, r := range g.platformLimits {
-		name, ok := tenantName(st, r.Tenant)
-		if !ok {
-			continue
-		}
+	have := map[string]adminapi.PlatformLimit{}
+	for _, r := range g.ceilings {
+		name := cmp.Or(r.OrganizationName, "default")
 		have[limitKey(name, Limit{Provider: r.Provider, Model: r.Model, Metric: string(r.Metric), Currency: r.Currency})] = r
 	}
-	docLimits := slices.Clone(members)
-	slices.SortFunc(docLimits, func(a, b Limit) int { return cmp.Compare(limitKey(a.tenantRef(), a), limitKey(b.tenantRef(), b)) })
+	docLimits := slices.Clone(v.([]Limit))
+	slices.SortFunc(docLimits, func(a, b Limit) int { return cmp.Compare(limitKey(a.orgRef(), a), limitKey(b.orgRef(), b)) })
 	seen := map[string]bool{}
 	for _, l := range docLimits {
-		key := limitKey(l.tenantRef(), l)
+		key := limitKey(l.orgRef(), l)
 		seen[key] = true
-		res := "platform_limit " + limitResource(l.tenantRef(), l)
+		res := "platform_limit " + limitResource(l.orgRef(), l)
 		cur, ok := have[key]
 		if !ok {
-			tenantID := ""
-			if l.tenantRef() != "default" {
-				id, found := p.Ref("tenant")[l.Tenant]
-				if !found {
-					p.Conflict(res, "the tenant does not exist")
-					continue
-				}
-				tenantID = id
-			}
 			p.Create(res, func(ctx context.Context, c *adminapi.Client) error {
-				_, err := c.CreatePlatformLimit(ctx, adminapi.CreatePlatformLimitInput{Body: adminapi.PlatformLimitRuleCreate{Tenant: tenantID, Provider: l.Provider, Model: l.Model,
+				_, err := c.CreatePlatformLimit(ctx, adminapi.CreatePlatformLimitInput{Body: adminapi.PlatformLimitCreate{Organization: l.Organization, Provider: l.Provider, Model: l.Model,
 					Metric: adminapi.LimitMetric(l.Metric), Limit: l.Limit, Amount: l.Amount, Currency: l.Currency, Enforce: l.Enforce, Thresholds: l.Thresholds}})
 				return err
 			})
@@ -390,8 +368,7 @@ func planCeilings(p *declare.Planner, st *declare.State, v any) error {
 	for _, k := range declare.SortedKeys(have) {
 		if !seen[k] {
 			r := have[k]
-			name, _ := tenantName(st, r.Tenant)
-			p.NotInDocument("platform_limit " + limitResource(name, Limit{Provider: r.Provider, Model: r.Model, Metric: string(r.Metric), Currency: r.Currency}))
+			p.NotInDocument("platform_limit " + limitResource(cmp.Or(r.OrganizationName, "default"), Limit{Provider: r.Provider, Model: r.Model, Metric: string(r.Metric), Currency: r.Currency}))
 		}
 	}
 	return nil

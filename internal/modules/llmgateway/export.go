@@ -17,7 +17,7 @@ var exportKinds = []tenantexport.Kind{
 	{Name: "settings", File: "settings.json", Def: "settings", Order: 10, Write: writeSettings},
 	{Name: "credential", File: "credentials.ndjson", Def: "credential", Order: 40, List: "listCredentials"},
 	{Name: "limit", File: "limits.ndjson", Def: "limit", Order: 80, List: "listLimits"},
-	{Name: "platform_limit", File: "platform_limits.ndjson", Def: "platform_limit", Order: 90, List: "listTenantPlatformLimits"},
+	{Name: "platform_limit", File: "platform_limits.ndjson", Def: "platform_limit", Order: 90, List: "listTenantOrganizationLimits"},
 	{Name: "limit_event", File: "limit_events.ndjson", Def: "limit_event", Order: 100, List: "listLimitEvents"},
 	{Name: "price_list_version", File: "price_list_versions.ndjson", Def: "price_list_version", Order: 110, List: "listPriceListVersions"},
 	{Name: "usage_record", File: "usage_records.ndjson", Def: "usage_record", Order: 150, Write: writeUsage, Stream: "exportUsageRecords"},

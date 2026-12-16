@@ -51,6 +51,8 @@ func exercise(t *testing.T, r *rig) {
 	// M80 and M81: what stays legacy in identity by level (sprint 13.2).
 	r.m.IdentityLegacy("identity", 1)
 	r.m.LegacyToken()
+	// M82: the events of an organization (sprint 13.3).
+	r.m.OrganizationEvent("delivered")
 }
 
 // exerciseRequests is a table of observations that touches every pushed instrument.

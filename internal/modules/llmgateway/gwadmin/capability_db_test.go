@@ -516,18 +516,24 @@ func TestCapabilityBudget(t *testing.T) {
 		want(t, budget(t, p, m), adminapi.BudgetAvailabilityNotEnforced, true)
 	})
 
-	t.Run("a platform ceiling counts, and another tenant's usage does not", func(t *testing.T) {
+	t.Run("a platform ceiling counts the usage of the organization's tenants, not another organization's", func(t *testing.T) {
 		p, m := newModel(t, true)
-		pl := decode[adminapi.PlatformLimitRule](t, c.platform(t, "POST", "/v1/platform-limits", map[string]any{"tenant": c.a.ID, "metric": "requests_per_day", "limit": 2, "provider": p}), 201)
-		btn, _ := tenant.ParseID(c.b.ID)
-		c.api.DB.SeedUsage(t, btn, usageRows(p, m.Name, 5, 1, "", "")...)
+		pl := decode[adminapi.PlatformLimit](t, c.platform(t, "POST", "/v1/platform-limits", map[string]any{"organization": c.api.TenantsOrganization(t).ID, "metric": "requests_per_day", "limit": 2, "provider": p}), 201)
+		// A tenant of another organization: its usage is not the organization's.
+		otherID, _ := c.api.Organization(t, "capability-other", 5).Tenant(t, "cap-other")
+		otn, _ := tenant.ParseID(otherID)
+		c.api.DB.SeedUsage(t, otn, usageRows(p, m.Name, 5, 1, "", "")...)
 		want(t, budget(t, p, m), adminapi.BudgetAvailabilityAvailable, true)
-		c.api.DB.SeedUsage(t, tn, usageRows(p, m.Name, 2, 1, "", "")...)
+		// A sibling tenant of the same organization counts (sprint 13.3, section 5.3).
+		btn, _ := tenant.ParseID(c.b.ID)
+		c.api.DB.SeedUsage(t, btn, usageRows(p, m.Name, 1, 1, "", "")...)
+		want(t, budget(t, p, m), adminapi.BudgetAvailabilityAvailable, true)
+		c.api.DB.SeedUsage(t, tn, usageRows(p, m.Name, 1, 1, "", "")...)
 		want(t, budget(t, p, m), adminapi.BudgetAvailabilityExhausted, false, "budget_exhausted")
 		// A tenant rule above the ceiling does not lift it.
 		rule(t, map[string]any{"metric": "requests_per_day", "limit": 50, "provider": p})
 		want(t, budget(t, p, m), adminapi.BudgetAvailabilityExhausted, false, "budget_exhausted")
-		decode[adminapi.PlatformLimitRule](t, c.platform(t, "DELETE", "/v1/platform-limits/"+pl.ID, nil), 200)
+		decode[adminapi.PlatformLimit](t, c.platform(t, "DELETE", "/v1/platform-limits/"+pl.ID, nil), 200)
 		want(t, budget(t, p, m), adminapi.BudgetAvailabilityAvailable, true)
 	})
 

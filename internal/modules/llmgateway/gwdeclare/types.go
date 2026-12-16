@@ -44,11 +44,22 @@ type Model struct {
 	DefaultOutputTokens int      `yaml:"default_output_tokens,omitempty"`
 }
 
-// ModelGrant grants a model to a tenant. Natural key: provider, model and the tenant's name.
+// ModelGrant is the grants of a model: to organizations in the platform document, to tenants in an organization's.
+// Natural key of a grant: provider, model and the name of the organization or of the tenant. Tenant is the member
+// of v0.4, which a document refuses.
 type ModelGrant struct {
-	Provider string `yaml:"provider"`
-	Model    string `yaml:"model"`
-	Tenant   string `yaml:"tenant"`
+	Provider      string   `yaml:"provider"`
+	Model         string   `yaml:"model"`
+	Organizations []string `yaml:"organizations,omitempty"`
+	Tenants       []string `yaml:"tenants,omitempty"`
+	Tenant        string   `yaml:"tenant,omitempty"`
+}
+
+// OrganizationTimeZone is the time zone in which the days and months of the ceilings of an organization start.
+// Natural key: organization.
+type OrganizationTimeZone struct {
+	Organization string `yaml:"organization"`
+	TimeZone     string `yaml:"time_zone"`
 }
 
 // PriceVersion is a price version of a model (an override) or of a tenant's price list. Natural
@@ -70,22 +81,25 @@ type Rate struct {
 	Rate      string `yaml:"rate"`
 }
 
-// Limit is a limit rule, of a tenant or a platform ceiling. Natural key: subject, provider, model,
-// metric and currency. Subject is "tenant", "service_account: <name>" or "key: <key ID>" in a tenant
-// document, or the mapping form (Mapping, written as subject: {mapping: {scope, issuer, subject}}); a
-// platform ceiling names a tenant by name or "default".
+// Limit is a limit rule: of a tenant, a ceiling of the platform on an organization or a ceiling of an organization
+// on a tenant. Natural key: subject, provider, model, metric and currency. Subject is "tenant",
+// "service_account: <name>" or "key: <key ID>" in a tenant document, or the mapping form (Mapping, written as
+// subject: {mapping: {scope, issuer, subject}}); a ceiling of the platform names an organization, a ceiling of an
+// organization a tenant, each absent for the default of every one. Tenant of a platform ceiling is the member
+// of v0.4, which a document refuses.
 type Limit struct {
-	Subject    string                  `yaml:"subject,omitempty"`
-	Mapping    *declare.MappingSubject `yaml:"-"` // the subject of the mapping form; then Subject is empty
-	Tenant     string                  `yaml:"tenant,omitempty"`
-	Provider   string                  `yaml:"provider,omitempty"`
-	Model      string                  `yaml:"model,omitempty"`
-	Metric     string                  `yaml:"metric"`
-	Limit      int                     `yaml:"limit,omitempty"`
-	Amount     string                  `yaml:"amount,omitempty"`
-	Currency   string                  `yaml:"currency,omitempty"`
-	Enforce    bool                    `yaml:"enforce"`
-	Thresholds []int                   `yaml:"thresholds,omitempty"`
+	Subject      string                  `yaml:"subject,omitempty"`
+	Mapping      *declare.MappingSubject `yaml:"-"` // the subject of the mapping form; then Subject is empty
+	Organization string                  `yaml:"organization,omitempty"`
+	Tenant       string                  `yaml:"tenant,omitempty"`
+	Provider     string                  `yaml:"provider,omitempty"`
+	Model        string                  `yaml:"model,omitempty"`
+	Metric       string                  `yaml:"metric"`
+	Limit        int                     `yaml:"limit,omitempty"`
+	Amount       string                  `yaml:"amount,omitempty"`
+	Currency     string                  `yaml:"currency,omitempty"`
+	Enforce      bool                    `yaml:"enforce"`
+	Thresholds   []int                   `yaml:"thresholds,omitempty"`
 }
 
 // Settings are the settings of a tenant.
@@ -108,7 +122,7 @@ type PriceList struct {
 	Versions []PriceVersion `yaml:"versions"`
 }
 
-var limitMembers = map[string]bool{"subject": true, "tenant": true, "provider": true, "model": true, "metric": true,
+var limitMembers = map[string]bool{"subject": true, "organization": true, "tenant": true, "provider": true, "model": true, "metric": true,
 	"limit": true, "amount": true, "currency": true, "enforce": true, "thresholds": true}
 
 // UnmarshalYAML decodes a limit whose subject is a string or the mapping form. The members are
@@ -159,18 +173,19 @@ func (l *Limit) UnmarshalYAML(n *yaml.Node) error {
 // MarshalYAML writes a limit with its members in order, the mapping form as subject: {mapping: …}.
 func (l Limit) MarshalYAML() (any, error) {
 	type out struct {
-		Subject    any    `yaml:"subject,omitempty"`
-		Tenant     string `yaml:"tenant,omitempty"`
-		Provider   string `yaml:"provider,omitempty"`
-		Model      string `yaml:"model,omitempty"`
-		Metric     string `yaml:"metric"`
-		Limit      int    `yaml:"limit,omitempty"`
-		Amount     string `yaml:"amount,omitempty"`
-		Currency   string `yaml:"currency,omitempty"`
-		Enforce    bool   `yaml:"enforce"`
-		Thresholds []int  `yaml:"thresholds,omitempty"`
+		Subject      any    `yaml:"subject,omitempty"`
+		Organization string `yaml:"organization,omitempty"`
+		Tenant       string `yaml:"tenant,omitempty"`
+		Provider     string `yaml:"provider,omitempty"`
+		Model        string `yaml:"model,omitempty"`
+		Metric       string `yaml:"metric"`
+		Limit        int    `yaml:"limit,omitempty"`
+		Amount       string `yaml:"amount,omitempty"`
+		Currency     string `yaml:"currency,omitempty"`
+		Enforce      bool   `yaml:"enforce"`
+		Thresholds   []int  `yaml:"thresholds,omitempty"`
 	}
-	o := out{Tenant: l.Tenant, Provider: l.Provider, Model: l.Model, Metric: l.Metric, Limit: l.Limit, Amount: l.Amount,
+	o := out{Organization: l.Organization, Tenant: l.Tenant, Provider: l.Provider, Model: l.Model, Metric: l.Metric, Limit: l.Limit, Amount: l.Amount,
 		Currency: l.Currency, Enforce: l.Enforce, Thresholds: l.Thresholds}
 	switch {
 	case l.Mapping != nil:

@@ -114,9 +114,10 @@ func TestCapabilityAgreesWithGateway(t *testing.T) {
 		e := newState(t, true, "selected")
 		credential(t, e)
 		agree(t, "not granted", e, e.model, false)
-		p.mustCLI(t, boot, "model", "grant", "--tenant", e.tenant, e.provider+"/"+e.model)
+		p.grantModel(t, boot, e.tenant, e.provider+"/"+e.model)
 		agree(t, "granted", e, e.model, true)
-		p.mustCLI(t, boot, "model", "revoke-grant", "--tenant", e.tenant, e.provider+"/"+e.model)
+		org, orgKey := orgOf(t, e.tenant)
+		p.mustCLI(t, orgKey, "organization", "grants", "revoke", "--organization", org, "--tenant", e.tenant, e.provider+"/"+e.model)
 		agree(t, "revoked grant", e, e.model, false)
 	})
 	t.Run("a restriction of the tenant", func(t *testing.T) {

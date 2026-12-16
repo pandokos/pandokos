@@ -20,7 +20,7 @@ var update = flag.Bool("update", false, "rewrite test/fixtures/v0.4/event-types.
 // fixture is written from the code of v0.4 with -update and never again.
 func TestEventTypesOfV04(t *testing.T) {
 	const path = "../../../../test/fixtures/v0.4/event-types.txt"
-	got := strings.Join(outbox.Types(slices.Concat(schema.Types(), events.Types())), "\n") + "\n"
+	got := strings.Join(outbox.Types(slices.Concat(slices.DeleteFunc(slices.Clone(schema.Types()), func(e outbox.EventType) bool { return strings.HasPrefix(e.Name, "io.pandokos.organization.") }), events.Types())), "\n") + "\n"
 	if *update {
 		if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
 			t.Fatal(err)

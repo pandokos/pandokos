@@ -61,6 +61,9 @@ var problems = map[adminapi.ProblemCode]problemSpec{
 	adminapi.ProblemCodeOrganizationState:      {409, "Organization state", "The organization is in a state that does not allow this operation."},
 	adminapi.ProblemCodeUpgradePending:         {409, "Upgrade pending", "The upgrade of the installation is not complete."},
 
+	// Sprint 13.3: governance.
+	adminapi.ProblemCodeModelNotGranted: {409, "Model not granted", "The organization does not hold the model."},
+
 	// The codes of identity by level (sprint 13.2).
 	adminapi.ProblemCodeIdentityAlreadyMapped: {409, "Identity already mapped", "The issuer and subject are already mapped onto an account."},
 	adminapi.ProblemCodeIssuerLegacy:          {409, "Issuer legacy", "The issuer belongs to the model of v0.4, which no longer allows this change."},

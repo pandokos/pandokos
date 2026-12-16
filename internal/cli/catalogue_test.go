@@ -61,14 +61,14 @@ func (f *fakeAPI) DeleteModel(_ context.Context, in adminapi.DeleteModelInput) (
 func (f *fakeAPI) ClearPriceOverride(_ context.Context, in adminapi.ClearPriceOverrideInput) (*adminapi.Model, error) {
 	return pick[adminapi.Model](f, "clearPriceOverride"), f.rec("clearPriceOverride", in)
 }
-func (f *fakeAPI) ListModelGrants(_ context.Context, in adminapi.ListModelGrantsInput) (*adminapi.ModelGrantList, error) {
-	return pick[adminapi.ModelGrantList](f, "listModelGrants"), f.rec("listModelGrants", in)
+func (f *fakeAPI) ListModelGrants(_ context.Context, in adminapi.ListModelGrantsInput) (*adminapi.ModelOrganizationGrantList, error) {
+	return pick[adminapi.ModelOrganizationGrantList](f, "listModelGrants"), f.rec("listModelGrants", in)
 }
-func (f *fakeAPI) GrantModel(_ context.Context, in adminapi.GrantModelInput) (*adminapi.ModelGrant, error) {
-	return pick[adminapi.ModelGrant](f, "grantModel"), f.rec("grantModel", in)
+func (f *fakeAPI) GrantModel(_ context.Context, in adminapi.GrantModelInput) (*adminapi.ModelOrganizationGrant, error) {
+	return pick[adminapi.ModelOrganizationGrant](f, "grantModel"), f.rec("grantModel", in)
 }
-func (f *fakeAPI) RevokeModelGrant(_ context.Context, in adminapi.RevokeModelGrantInput) (*adminapi.ModelGrant, error) {
-	return pick[adminapi.ModelGrant](f, "revokeModelGrant"), f.rec("revokeModelGrant", in)
+func (f *fakeAPI) RevokeModelGrant(_ context.Context, in adminapi.RevokeModelGrantInput) (*adminapi.ModelOrganizationGrant, error) {
+	return pick[adminapi.ModelOrganizationGrant](f, "revokeModelGrant"), f.rec("revokeModelGrant", in)
 }
 func (f *fakeAPI) ListPriceVersions(_ context.Context, in adminapi.ListPriceVersionsInput) (*adminapi.PriceVersionList, error) {
 	return pick[adminapi.PriceVersionList](f, "listPriceVersions"), f.rec("listPriceVersions", in)
@@ -266,8 +266,8 @@ func TestCatalogueCommands(t *testing.T) {
 		}{
 			{"deleteModel", []string{"model", "delete"}, adminapi.DeleteModelInput{Model: mid}},
 			{"listModelGrants", []string{"model", "grants", "--limit", "2"}, adminapi.ListModelGrantsInput{Model: mid, Limit: 2}},
-			{"grantModel", []string{"model", "grant", "--tenant", tid}, adminapi.GrantModelInput{Model: mid, Tenant: tid}},
-			{"revokeModelGrant", []string{"model", "revoke-grant", "--tenant", tid}, adminapi.RevokeModelGrantInput{Model: mid, Tenant: tid}},
+			{"grantModel", []string{"model", "grant", "--organization", "acme-org"}, adminapi.GrantModelInput{Model: mid, Organization: "acme-org"}},
+			{"revokeModelGrant", []string{"model", "revoke", "--organization", "acme-org"}, adminapi.RevokeModelGrantInput{Model: mid, Organization: "acme-org"}},
 		} {
 			// every command takes the model as an ID or as a reference
 			for _, ref := range []string{mid, "openai/gpt-4o"} {
@@ -276,11 +276,10 @@ func TestCatalogueCommands(t *testing.T) {
 				check(t, r.f.only(t, c.id), c.want)
 			}
 		}
-		// A tenant by name is resolved like everywhere else.
+		// An organization is named as the path takes it: by name or ID.
 		r = withModel(t)
-		r.f.out["listTenants"] = &adminapi.TenantList{Items: []adminapi.Tenant{tenant}}
-		mustRun(t, r, "model", "grant", "--tenant", "acme", mid)
-		check(t, r.f.only(t, "grantModel"), adminapi.GrantModelInput{Model: mid, Tenant: tid})
+		mustRun(t, r, "model", "grant", "--organization", "acme-org", mid)
+		check(t, r.f.only(t, "grantModel"), adminapi.GrantModelInput{Model: mid, Organization: "acme-org"})
 
 		// update: absent is not sent, empty clears, 0 clears a bound, the capabilities are replaced.
 		check(t, call(t, "updateModel", "model", "update", "--status", "retired", mid), adminapi.UpdateModelInput{Model: mid, Body: adminapi.ModelUpdate{Status: adminapi.Some(adminapi.ModelStatusRetired)}})

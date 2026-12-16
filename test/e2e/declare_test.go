@@ -46,6 +46,15 @@ func stateWithoutIDs(s string) string {
 	return strings.Join(out, "\n")
 }
 
+func readFile(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
 // dropOrganizations removes the member organizations from a platform document file.
 func dropOrganizations(t *testing.T, file string) {
 	t.Helper()
@@ -112,9 +121,10 @@ func TestExportApplyRoundTrip(t *testing.T) {
 	p.mustCLI(t, ops, "endpoint", "create", "--base-url", "https://declared.example.test", "declared", "main")
 	p.mustCLI(t, ops, "model", "create", "--availability", "selected", "declared/model-one")
 	p.mustCLI(t, ops, "model", "create", "--availability", "all", "declared/model-two")
-	p.mustCLI(t, ops, "model", "grant", "--tenant", idA, "declared/model-one")
+	p.grantModel(t, ops, idA, "declared/model-one")
 	p.mustCLI(t, ops, "price", "override", "--currency", "USD", "--rate", "input=3", "--rate", "output=6", model)
-	p.mustCLI(t, ops, "platform-limit", "create", "--for-tenant", idA, "--metric", "tokens_per_day", "--limit", "9000000")
+	orgOfA, _ := orgOf(t, idA)
+	p.mustCLI(t, ops, "platform-limit", "create", "--organization", orgOfA, "--metric", "tokens_per_day", "--limit", "9000000")
 
 	// The tenant: zone, metadata keys, a restriction, a custom role, two service accounts with roles, rules on the tenant, a
 	// service account and a key, a price list of two versions, the active currency.
@@ -278,7 +288,13 @@ func TestExportApplyIssuersRoundTrip(t *testing.T) {
 	if err := os.Mkdir(secrets, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	out := two.run(t, two.boot, "apply", "--platform", "--file", platformDoc)
+	// The grants and the ceilings of the platform name the organization of the first installation; on the second they
+	// name its own.
+	platformDocTwo := filepath.Join(dir, "platform-two.yaml")
+	if err := os.WriteFile(platformDocTwo, []byte(strings.ReplaceAll(readFile(t, platformDoc), orgA, orgB)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out := two.run(t, two.boot, "apply", "--platform", "--file", platformDocTwo)
 	out += two.run(t, orgBKey, "apply", "--organization", orgB, "--file", orgDoc)
 	out += two.run(t, b.admin, "apply", "--tenant", b.id, "--file", tenantDoc, "--secrets-out", secrets)
 	if strings.Contains(out, "0 changes") && !strings.Contains(out, "create ") {
@@ -298,6 +314,9 @@ func TestExportApplyIssuersRoundTrip(t *testing.T) {
 			two.run(t, b.admin, "export", "--tenant", b.id, "--out", second)
 		}
 		first, _ := os.ReadFile(doc)
+		if name == "platform" {
+			first = []byte(strings.ReplaceAll(string(first), orgA, orgB))
+		}
 		got, _ := os.ReadFile(second)
 		if string(first) != string(got) {
 			t.Errorf("the %s export of the second installation differs from the first's:\n%s\n---\n%s", name, got, first)
@@ -326,7 +345,7 @@ func TestExportApplyIssuersRoundTrip(t *testing.T) {
 	testutil.Eventually(t, 60*time.Second, "an event to arrive and verify with the secret of the file", func() bool { return recv.store.size() > 0 })
 
 	// A second apply plans nothing, and the secret is in no output or log.
-	for _, args := range [][]string{{"apply", "--platform", "--file", platformDoc}, {"apply", "--organization", orgB, "--file", orgDoc}, {"apply", "--tenant", b.id, "--file", tenantDoc, "--secrets-out", secrets}} {
+	for _, args := range [][]string{{"apply", "--platform", "--file", platformDocTwo}, {"apply", "--organization", orgB, "--file", orgDoc}, {"apply", "--tenant", b.id, "--file", tenantDoc, "--secrets-out", secrets}} {
 		key := two.boot
 		switch args[1] {
 		case "--tenant":
@@ -362,8 +381,10 @@ func TestExamplePlatformDocument(t *testing.T) {
 	if !strings.Contains(out, "create ") {
 		t.Fatalf("the example document created nothing on a fresh installation:\n%s", out)
 	}
-	id, admin := p.newTenant(t, boot, "ceiling")
-	list := cliJSON(t, p, admin, "limit", "platform", "--tenant", id)
+	id, _ := p.newTenant(t, boot, "ceiling")
+	// The ceilings of the platform are read by the organization of the tenant (a tenant reads those of its organization).
+	org, orgKey := orgOf(t, id)
+	list := cliJSON(t, p, orgKey, "organization", "platform-limits", "list", "--organization", org)
 	var found bool
 	for _, it := range list["items"].([]any) {
 		m, _ := it.(map[string]any)

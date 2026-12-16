@@ -16,29 +16,30 @@ import (
 
 // Params names the resources a call is made on.
 type Params struct {
-	Tenant          string // {tenant}
-	Organization    string // {organization}, an ID or a name; NoOrganization when empty
-	ServiceAccount  string // {service_account}, and the service_account_id of a new key
-	VirtualKey      string // {key} of a virtual key
-	OrganizationKey string // {key} of an organization key; NoOrganizationKey when empty
-	PlatformKey     string // {key} of a platform key
-	Credential      string // {credential}
-	Provider        string // {provider} (a name)
-	Endpoint        string // {endpoint} (a name), and the endpoint of {provider}
-	Model           string // {model} (an identifier), and the model of a new price override
-	PriceVersion    string // {price_version}
-	PriceImport     string // {price_import}
-	TokenIssuer     string // {issuer} of a tenant-bound trusted issuer, and the issuer of a new mapping
-	SubjectMapping  string // {mapping}
-	PlatformIssuer  string // {issuer} of a platform-level issuer
-	LimitRule       string // {rule} of a limit rule of the tenant
-	PlatformLimit   string // {rule} of a platform limit rule
-	TenantPrice     string // {price} of a scheduled price version of the tenant's price lists
-	User            string // {user}; NoUser when empty
-	Session         string // {session}; NoUser when empty
-	Role            string // {role}, a custom role name; NoRole when empty
-	SupportAction   string // {action}; NoUser when empty (a well-formed identifier that no row has)
-	Destination     string // {destination} of an event destination; NoUser when empty
+	Tenant            string // {tenant}
+	Organization      string // {organization}, an ID or a name; NoOrganization when empty
+	ServiceAccount    string // {service_account}, and the service_account_id of a new key
+	VirtualKey        string // {key} of a virtual key
+	OrganizationKey   string // {key} of an organization key; NoOrganizationKey when empty
+	PlatformKey       string // {key} of a platform key
+	Credential        string // {credential}
+	Provider          string // {provider} (a name)
+	Endpoint          string // {endpoint} (a name), and the endpoint of {provider}
+	Model             string // {model} (an identifier), and the model of a new price override
+	PriceVersion      string // {price_version}
+	PriceImport       string // {price_import}
+	TokenIssuer       string // {issuer} of a tenant-bound trusted issuer, and the issuer of a new mapping
+	SubjectMapping    string // {mapping}
+	PlatformIssuer    string // {issuer} of a platform-level issuer
+	LimitRule         string // {rule} of a limit rule of the tenant
+	PlatformLimit     string // {rule} of a platform limit rule
+	OrganizationLimit string // {rule} of a ceiling of an organization (sprint 13.3)
+	TenantPrice       string // {price} of a scheduled price version of the tenant's price lists
+	User              string // {user}; NoUser when empty
+	Session           string // {session}; NoUser when empty
+	Role              string // {role}, a custom role name; NoRole when empty
+	SupportAction     string // {action}; NoUser when empty (a well-formed identifier that no row has)
+	Destination       string // {destination} of an event destination; NoUser when empty
 
 	// The identities of sprint 13.2; each is NoUser when empty.
 	PlatformAccount string // {service_account} of /v1/platform-service-accounts
@@ -201,12 +202,23 @@ func CallFor(tb testing.TB, op adminapi.Operation, p Params) Call {
 			"audience": "created-platform-" + strconv.FormatInt(n, 10), "tenant_claim": "org"}
 	case "createSubjectMapping":
 		body = map[string]any{"issuer": p.TokenIssuer, "subject": UniqueName("subject"), "service_account": p.ServiceAccount}
-	case "listLimits", "getLimit", "deleteLimit", "listTenantPlatformLimits", "listLimitEvents",
+	case "listLimits", "getLimit", "deleteLimit", "listTenantOrganizationLimits", "listLimitEvents",
 		"listPlatformLimits", "getPlatformLimit", "deletePlatformLimit":
-	case "createLimit", "createPlatformLimit":
+	case "createLimit", "createPlatformLimit", "createOrganizationLimit":
 		body = map[string]any{"metric": "requests_per_day", "limit": 1000}
-	case "updateLimit", "updatePlatformLimit":
+	case "updateLimit", "updatePlatformLimit", "updateOrganizationLimit":
 		body = map[string]any{"limit": 2000}
+	case "listOrganizationModelGrants", "revokeOrganizationModel", "getOrganizationLimitTimeZone", "listOrganizationPlatformLimits", "listOrganizationLimits",
+		"getOrganizationLimit", "deleteOrganizationLimit", "getOrganizationEventWebhook", "deleteOrganizationEventWebhook", "exportOrganizationEvents":
+		// Sprint 13.3: the grants, ceilings and webhook of an organization; the reads, and the deletes that a refused call leaves alone.
+	case "grantOrganizationModel", "rotateOrganizationEventWebhookSecret":
+		body = map[string]any{}
+	case "setOrganizationLimitTimeZone":
+		body = map[string]any{"time_zone": "UTC"}
+	case "putOrganizationEventWebhook":
+		body = map[string]any{"url": "https://hooks.example.test/in"}
+	case "getOrganizationUsageReport", "exportOrganizationUsage", "getPlatformUsageReport", "exportPlatformUsage":
+		query = "?from=2026-01-01T00:00:00Z&to=2026-02-01T00:00:00Z&period=total"
 	case "getTenantTimeZone":
 	case "setTenantTimeZone":
 		body = map[string]any{"time_zone": ""}
@@ -325,6 +337,9 @@ func CallFor(tb testing.TB, op adminapi.Operation, p Params) Call {
 	rule := p.LimitRule
 	if strings.HasPrefix(op.Path, "/v1/platform-limits/") {
 		rule = p.PlatformLimit
+	}
+	if strings.HasPrefix(op.Path, "/v1/organizations/{organization}/limits/") {
+		rule = p.OrganizationLimit
 	}
 	if rule == "" {
 		rule = NoLimitRule

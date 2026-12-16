@@ -38,6 +38,9 @@ type Lifecycle struct {
 	Erase func(ctx context.Context, tx store.Tx, batch int) (left int64, err error)
 	// Move is the module's part of the move between cells; the zero value moves nothing.
 	Move tenantmove.Part
+	// Convert runs the module's conversion of the previous release's data in platform scope; summary says
+	// what the call did (empty when nothing) and done that nothing is left to convert. Nil converts nothing.
+	Convert func(ctx context.Context, tx store.Tx) (summary string, done bool, err error)
 }
 
 // Role is a role of a process: the gateway, the administration plane or the worker.

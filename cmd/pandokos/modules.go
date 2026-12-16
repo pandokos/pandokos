@@ -71,6 +71,7 @@ func (p *process) moduleOptions() llmgateway.Options {
 	if p.roles.Has(config.RoleAdmin) {
 		// The capability check reads the ledger with the admin role's own grant, in every topology (design D-4).
 		o.Ledger = limits.NewLedger(p.adminDB)
+		o.OrganizationLedger = limits.NewOrganizationLedger(p.adminDB)
 	}
 	if cfg.Pricing.Refresh.Enabled {
 		o.Refresh = gwadmin.RefreshOptions{Enabled: true, URL: cfg.Pricing.Refresh.ParsedURL.String(), Fetch: p.fetchPrices}

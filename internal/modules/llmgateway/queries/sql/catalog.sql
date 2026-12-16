@@ -151,30 +151,6 @@ UPDATE pandokos.model
 DELETE FROM pandokos.model
  WHERE id = sqlc.arg(id)::uuid;
 
--- name: ListModelGrants :many
-SELECT g.model_id, g.tenant_id, t.name AS tenant_name, g.created_at
-  FROM pandokos.model_tenant_grant g
-  JOIN pandokos.tenant t ON t.id = g.tenant_id
- WHERE g.model_id = sqlc.arg(model_id)::uuid
-   AND (NOT sqlc.arg(after)::boolean OR g.tenant_id > sqlc.arg(after_id)::uuid)
- ORDER BY g.tenant_id
- LIMIT sqlc.arg(page_size)::integer;
-
--- name: GrantModel :execrows
-INSERT INTO pandokos.model_tenant_grant (model_id, tenant_id)
-VALUES (sqlc.arg(model_id)::uuid, sqlc.arg(tenant_id)::uuid)
-ON CONFLICT (model_id, tenant_id) DO NOTHING;
-
--- name: GetModelGrant :one
-SELECT g.model_id, g.tenant_id, t.name AS tenant_name, g.created_at
-  FROM pandokos.model_tenant_grant g
-  JOIN pandokos.tenant t ON t.id = g.tenant_id
- WHERE g.model_id = sqlc.arg(model_id)::uuid AND g.tenant_id = sqlc.arg(tenant_id)::uuid;
-
--- name: RevokeModelGrant :execrows
-DELETE FROM pandokos.model_tenant_grant
- WHERE model_id = sqlc.arg(model_id)::uuid AND tenant_id = sqlc.arg(tenant_id)::uuid;
-
 -- name: ListTenantGrants :many
 SELECT g.model_id
   FROM pandokos.model_tenant_grant g

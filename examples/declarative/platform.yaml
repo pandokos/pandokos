@@ -25,10 +25,9 @@ models:
     availability: all
     capabilities: [text, vision, tools, streaming]
 
-# The default ceiling: a tenant that has no rule of its own is limited to 256 requests in flight.
+# The default ceiling: an organization that has no rule of its own is limited to 256 requests in flight.
 # Pandokos does not create it by itself (an upgrade must not start refusing traffic): this line does.
 platform_limits:
-  - tenant: default
-    metric: concurrent_requests
+  - metric: concurrent_requests
     limit: 256
     enforce: true

@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
+	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	kqueries "github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
@@ -16,7 +18,8 @@ import (
 const MaxRulesPerTenant = 5000
 
 // LoadRules reads the rules of one tenant in one tenant transaction on the gateway pool: the
-// platform rules (the defaults and the tenant's own row), then the tenant's rules. A metric or
+// tenant's rules, the rules of its organization on tenants (the defaults and the tenant's own row) and the
+// ceilings of the platform on the organization (the rule set's Parent). A metric or
 // subject kind this version does not know (a newer schema during an upgrade) is skipped; the
 // rule cache logs how many in one debug line.
 //
@@ -37,10 +40,6 @@ func loadRules(ctx context.Context, db *store.DB, id tenant.ID, zones *Zones, de
 	skipped := 0
 	err := db.WithTenant(ctx, id, func(ctx context.Context, tx store.Tx) error {
 		q := queries.New(tx)
-		plat, err := q.ListPlatformLimitRules(ctx)
-		if err != nil {
-			return err
-		}
 		rows, err := q.ListLimitRules(ctx)
 		if err != nil {
 			return err
@@ -48,23 +47,53 @@ func loadRules(ctx context.Context, db *store.DB, id tenant.ID, zones *Zones, de
 		if len(rows) > MaxRulesPerTenant {
 			return fmt.Errorf("a tenant has more than %d limit rules (%d read)", MaxRulesPerTenant, len(rows))
 		}
+		orgRows, err := q.ListOrganizationLimitRules(ctx)
+		if err != nil {
+			return err
+		}
+		ceilingRows, err := q.LoadOrganizationCeilings(ctx)
+		if err != nil {
+			return err
+		}
 		toRule := func(r Rule) (Rule, bool) {
 			if !knownMetric(r.Metric) || (r.SubjectKind != "" && !knownSubject(r.SubjectKind)) || !validRule(r) {
 				return r, false
 			}
 			return r, true
 		}
-		var def, own []Rule
-		for _, r := range plat {
+		var orgDef, orgOwn []Rule
+		for _, r := range orgRows {
 			rule, ok := toRule(Rule{ID: r.ID, SubjectKind: SubjectTenant, ProviderID: r.ProviderID, ModelID: r.ModelID, Provider: r.Provider, Model: r.Model,
 				Metric: Metric(r.Metric), Value: r.LimitValue, Currency: r.Currency, Enforce: r.Enforce, Thresholds: percents(r.Thresholds)})
 			switch {
 			case !ok:
 				skipped++
 			case r.IsDefault:
-				def = append(def, rule)
+				orgDef = append(orgDef, rule)
 			default:
-				own = append(own, rule)
+				orgOwn = append(orgOwn, rule)
+			}
+		}
+		var ceilings Ceilings
+		for _, r := range ceilingRows {
+			rule, ok := toRule(Rule{ID: r.ID, SubjectKind: SubjectTenant, ProviderID: r.ProviderID, ModelID: r.ModelID, Provider: r.Provider, Model: r.Model,
+				Metric: Metric(r.Metric), Value: r.LimitValue, Currency: r.Currency, Enforce: r.Enforce, Thresholds: percents(r.Thresholds)})
+			if !ok {
+				skipped++
+				continue
+			}
+			if ceilings.Organization.IsZero() {
+				if ceilings.Organization, err = organization.ParseID(r.OrganizationID); err != nil {
+					return err
+				}
+				if ceilings.Zone, err = organizationZone(zones, r.TimeZone); err != nil {
+					return err
+				}
+			}
+			if r.IsDefault {
+				ceilings.Default = append(ceilings.Default, rule)
+			} else {
+				ceilings.Own = append(ceilings.Own, rule)
 			}
 		}
 		rules := make([]Rule, 0, len(rows))
@@ -89,7 +118,7 @@ func loadRules(ctx context.Context, db *store.DB, id tenant.ID, zones *Zones, de
 		if err != nil {
 			return err
 		}
-		set = NewScopedRuleSet(id, def, own, rules)
+		set = *NewHierarchyRuleSet(id, ceilings, orgDef, orgOwn, rules)
 		set.Calendar = cal
 		set.Currency = pricing.ResolveActive(ac.ActiveCurrency, ac.ActiveCurrencyPrevious, ac.ActiveCurrencyEffectiveFrom, defaultCurrency)
 		return nil
@@ -98,6 +127,18 @@ func loadRules(ctx context.Context, db *store.DB, id tenant.ID, zones *Zones, de
 		return RuleSet{}, 0, fmt.Errorf("limits: load rules: %w", err)
 	}
 	return set, skipped, nil
+}
+
+// organizationZone is the zone an organization counts its days and months in: UTC without a setting.
+func organizationZone(zones *Zones, name string) (*time.Location, error) {
+	if name == "" {
+		return time.UTC, nil
+	}
+	cal, err := zones.Calendar(name)
+	if err != nil {
+		return nil, err
+	}
+	return cal.loc, nil
 }
 
 // tenantCalendar builds the calendar of a tenant from the three columns: Current from time_zone;

@@ -128,6 +128,16 @@ func Export(ctx context.Context, o ExportOptions) (*ExportReport, error) {
 		return nil, err
 	}
 	rep.AuditHead = m.AuditHead
+	for _, p := range o.Parts {
+		if p.ExportWarnings == nil {
+			continue
+		}
+		w, err := p.ExportWarnings(ctx, tx)
+		if err != nil {
+			return nil, err
+		}
+		rep.Warnings = append(rep.Warnings, w...)
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, fmt.Errorf("cannot end the snapshot: %w", err)
 	}

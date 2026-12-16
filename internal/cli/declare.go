@@ -56,7 +56,7 @@ var declareCommands = []command{
 		tenantFlag := fs.String("tenant", "", "apply to this tenant (ID or name)")
 		orgFlag := fs.String("organization", "", "apply to this organization (ID or name; the organization of the key)")
 		dry := fs.Bool("dry-run", false, "print the plan and change nothing")
-		secretsOut := fs.String("secrets-out", "", "a private directory for the signing secrets of the event destinations apply creates (without it none is created)")
+		secretsOut := fs.String("secrets-out", "", "a private directory for the signing secrets of the event destinations and of the event webhook apply creates (without it none is created)")
 		if _, err := parse(fs, args, 0); err != nil {
 			return err
 		}
@@ -105,7 +105,7 @@ var declareCommands = []command{
 		}
 		if sink != nil {
 			// Before anything is created: a secret that cannot be written must not be lost.
-			if err := sink.free(plan.NewDestinations()); err != nil {
+			if err := sink.free(plan.NewSecrets()); err != nil {
 				return err
 			}
 		}
@@ -204,17 +204,16 @@ func errText(err error) string {
 }
 
 func (s *secretSink) path(name string) (string, error) {
-	file := "event-destination-" + name
-	if name == "" || file != filepath.Base(file) || strings.ContainsAny(name, "/\\\x00") {
-		return "", fmt.Errorf("the name of the destination cannot be a file name")
+	if name == "" || name != filepath.Base(name) || strings.ContainsAny(name, "/\\\x00") {
+		return "", fmt.Errorf("the name of the secret cannot be a file name")
 	}
-	return filepath.Join(s.dir, file), nil
+	return filepath.Join(s.dir, name), nil
 }
 
-// free fails, as a usage error, when a file for a destination that will be created exists.
-func (s *secretSink) free(destinations []string) error {
-	for _, d := range destinations {
-		p, err := s.path(d)
+// free fails, as a usage error, when a file for a secret that will be written exists.
+func (s *secretSink) free(names []string) error {
+	for _, n := range names {
+		p, err := s.path(n)
 		if err != nil {
 			return usagef("--secrets-out: %s", err)
 		}
@@ -227,9 +226,9 @@ func (s *secretSink) free(destinations []string) error {
 	return nil
 }
 
-// write is the declare.Options sink: name is "event-destination-<destination>".
+// write is the declare.Options sink: name is "event-destination-<destination>" or "organization-event-webhook".
 func (s *secretSink) write(name string, secret []byte) (err error) {
-	p, err := s.path(strings.TrimPrefix(name, "event-destination-"))
+	p, err := s.path(name)
 	if err != nil {
 		return err
 	}

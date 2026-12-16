@@ -16,12 +16,16 @@ import (
 // state is what the gateway's sections read, kept in the declare.State under one key.
 type state struct {
 	// Platform.
-	providers      []adminapi.Provider
-	endpoints      map[string][]adminapi.Endpoint // by provider name
-	models         []adminapi.Model
-	grants         map[string][]adminapi.ModelGrant // by model ID
-	overrides      map[string][]adminapi.PriceVersion
-	platformLimits []adminapi.PlatformLimitRule
+	providers []adminapi.Provider
+	endpoints map[string][]adminapi.Endpoint // by provider name
+	models    []adminapi.Model
+	overrides map[string][]adminapi.PriceVersion
+	grants    map[string][]adminapi.ModelOrganizationGrant // by model ID
+	ceilings  []adminapi.PlatformLimit
+	zones     map[string]string // the time zone of the ceilings of an organization, by name
+	// Organization.
+	orgGrants []adminapi.OrganizationModelGrant
+	orgLimits []adminapi.OrganizationLimit
 	// Tenant.
 	zone, currency  string
 	metadataKeys    []string
@@ -38,7 +42,7 @@ const stateKey = "llm-gateway"
 func gwState(st *declare.State) *state {
 	g := declare.StateGet[*state](st, stateKey)
 	if g == nil {
-		g = &state{endpoints: map[string][]adminapi.Endpoint{}, grants: map[string][]adminapi.ModelGrant{}, overrides: map[string][]adminapi.PriceVersion{}}
+		g = &state{endpoints: map[string][]adminapi.Endpoint{}, overrides: map[string][]adminapi.PriceVersion{}, grants: map[string][]adminapi.ModelOrganizationGrant{}, zones: map[string]string{}}
 		st.Put(stateKey, g)
 	}
 	return g
@@ -117,7 +121,7 @@ func readGrants(ctx context.Context, c *adminapi.Client, st *declare.State) erro
 	for _, m := range g.models {
 		id, ref := m.ID, m.Provider+"/"+m.Name
 		if m.Availability == adminapi.ModelAvailabilitySelected || wanted[ref] {
-			gs, err := declare.Drain(func(cur string) ([]adminapi.ModelGrant, string, error) {
+			gs, err := declare.Drain(func(cur string) ([]adminapi.ModelOrganizationGrant, string, error) {
 				l, err := c.ListModelGrants(ctx, adminapi.ListModelGrantsInput{Model: id, Cursor: cur})
 				if err != nil {
 					return nil, "", err
@@ -163,7 +167,7 @@ func readOverrides(ctx context.Context, c *adminapi.Client, st *declare.State) e
 func readCeilings(ctx context.Context, c *adminapi.Client, st *declare.State) error {
 	g := gwState(st)
 	var err error
-	g.platformLimits, err = declare.Drain(func(cur string) ([]adminapi.PlatformLimitRule, string, error) {
+	g.ceilings, err = declare.Drain(func(cur string) ([]adminapi.PlatformLimit, string, error) {
 		l, err := c.ListPlatformLimits(ctx, adminapi.ListPlatformLimitsInput{Cursor: cur})
 		if err != nil {
 			return nil, "", err
@@ -271,12 +275,16 @@ func exportGrants(st *declare.State) (any, []string) {
 	g := gwState(st)
 	var out []ModelGrant
 	for _, m := range g.models {
+		var orgs []string
 		for _, gr := range g.grants[m.ID] {
-			out = append(out, ModelGrant{Provider: m.Provider, Model: m.Name, Tenant: gr.TenantName})
+			orgs = append(orgs, gr.OrganizationName)
+		}
+		if len(orgs) > 0 {
+			out = append(out, ModelGrant{Provider: m.Provider, Model: m.Name, Organizations: declare.Sorted(orgs)})
 		}
 	}
 	slices.SortFunc(out, func(a, b ModelGrant) int {
-		return cmp.Or(cmp.Compare(a.Provider, b.Provider), cmp.Compare(a.Model, b.Model), cmp.Compare(a.Tenant, b.Tenant))
+		return cmp.Or(cmp.Compare(a.Provider, b.Provider), cmp.Compare(a.Model, b.Model))
 	})
 	return out, nil
 }
@@ -298,18 +306,12 @@ func exportOverrides(st *declare.State) (any, []string) {
 func exportCeilings(st *declare.State) (any, []string) {
 	g := gwState(st)
 	var out []Limit
-	var left []string
-	for _, r := range g.platformLimits {
-		name, ok := tenantName(st, r.Tenant)
-		if !ok {
-			left = append(left, fmt.Sprintf("a ceiling (%s) of a tenant that is not listed is not in the document", r.Metric))
-			continue
-		}
-		out = append(out, Limit{Tenant: name, Provider: r.Provider, Model: r.Model, Metric: string(r.Metric), Limit: r.Limit, Amount: r.Amount,
+	for _, r := range g.ceilings {
+		out = append(out, Limit{Organization: r.OrganizationName, Provider: r.Provider, Model: r.Model, Metric: string(r.Metric), Limit: r.Limit, Amount: r.Amount,
 			Currency: r.Currency, Enforce: r.Enforce, Thresholds: declare.NonEmptyInts(r.Thresholds)})
 	}
-	sortLimits(out, func(l Limit) string { return limitKey(l.tenantRef(), l) })
-	return out, left
+	sortLimits(out, func(l Limit) string { return limitKey(l.orgRef(), l) })
+	return out, nil
 }
 
 func exportSettings(st *declare.State) (any, []string) {
@@ -450,11 +452,20 @@ func (l Limit) subjectText() string {
 	return l.Subject
 }
 
+// tenantRef is the tenant a ceiling of an organization is on: "default" for every tenant.
 func (l Limit) tenantRef() string {
 	if l.Tenant == "" {
 		return "default"
 	}
 	return l.Tenant
+}
+
+// orgRef is the organization a ceiling of the platform is on: "default" for every organization.
+func (l Limit) orgRef() string {
+	if l.Organization == "" {
+		return "default"
+	}
+	return l.Organization
 }
 
 // limitKey is the natural key of a limit rule: its subject (or tenant), provider, model, metric and currency.
@@ -466,19 +477,6 @@ func subjectKey(l Limit) string { return limitKey(l.subjectText(), l) }
 
 func sortLimits(in []Limit, key func(Limit) string) {
 	slices.SortFunc(in, func(a, b Limit) int { return cmp.Compare(key(a), key(b)) })
-}
-
-// tenantName is the name of the tenant of a ceiling: "default" for none.
-func tenantName(st *declare.State, id string) (string, bool) {
-	if id == "" {
-		return "default", true
-	}
-	for _, t := range st.Tenants() {
-		if t.ID == id {
-			return t.Name, true
-		}
-	}
-	return "", false
 }
 
 // limitSubject is the subject of a rule as a document writes it: a string, or a mapping; ok is

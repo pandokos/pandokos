@@ -174,9 +174,10 @@ func (r *Remote) load(ctx context.Context, t tenant.ID, needs []Limit) error {
 		}
 		raws[i] = b
 	}
+	org := organizationOwned(needs)
 	push := func() error {
 		for _, b := range raws {
-			if err := st.pushLoad(ctx, b); err != nil {
+			if err := st.pushLoad(ctx, b, org); err != nil {
 				return err
 			}
 		}

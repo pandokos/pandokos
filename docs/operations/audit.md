@@ -29,6 +29,15 @@ There are three logs: each tenant's, each organization's, and the platform's.
   (also in the platform's log) and the completion of its deletion. What happens inside a tenant is in the tenant's log.
   The platform reads nothing of it, and nothing reads the log of a deleted organization before retention removes it.
   `upgrade.complete` is in the platform's log only.
+- **Grants, ceilings and the organization's webhook** (sprint 13.3) are rows of the level that wrote and of the level it
+  wrote about. A platform write on an organization (`model_grant.grant|revoke`, `platform_limit.create|update|delete`,
+  `organization_limit_time_zone.set`) is in the platform's log and in the organization's; an organization's write on a
+  tenant (`organization_grant.grant|revoke`, `organization_limit.create|update|delete`) is in the organization's log and
+  in the tenant's, so the tenant sees which of its ceilings and grants changed and why. `organization_event_webhook.put|rotate|delete`
+  and `organization_event.export` are in the organization's log (the detail holds the host of the address and its state,
+  never the address or the secret), `organization_usage.export` in the organization's and `platform_usage.export` in the
+  platform's. `governance.convert` is in the platform's log only, written once when the conversion of the upgrade completes,
+  with the counts of grants, ceilings and time zones it converted. Reading a report is not audited; an export is.
 - Reading is not audited.
 
 ## 2. Reading and filtering

@@ -302,7 +302,7 @@ func TestInitAndClientUsage(t *testing.T) {
 			"tenant-credential list|get|disable|revoke",
 			"provider list|create|get|update|delete",
 			"endpoint list|create|get|update|delete",
-			"model list|create|get|update|delete|grants|grant|revoke-grant",
+			"model list|create|get|update|delete|grants|grant|revoke",
 			"price list|override|delete|clear-override",
 			"price-import list|get|run",
 			"tenant-model list",
