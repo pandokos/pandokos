@@ -292,7 +292,8 @@ amended in sprint 5.4; [ADR 0053](../adr/0053-tenant-price-lists-and-active-curr
      count nothing until the change.
   3. Set the currency: `pandokos price-list currency set --tenant ACME EUR`. It takes effect at the start
      of the next month in the tenant's time zone, never at once; the answer gives `effective_from` and
-     `inactive_limits`, the rules (of the tenant and of the platform) that will stop applying. Until then
+     `inactive_limits`, the rules (of the tenant, level `tenant`, and the ceilings of its organization on it,
+     level `organization`) that will stop applying. Until then
      nothing changes. Setting the currency in force again withdraws the change.
   4. From that instant the EUR budgets start whole periods, counted from the ledger over their range like
      any counter: the costs recorded before are in the old currency and are not theirs. The USD rules stay
@@ -874,7 +875,8 @@ may exceed the parent's.
 - **Currency.** A cost ceiling of level `platform` or `organization` is created only in the organization's billing currency, and
   while the organization has none it is refused. A cost ceiling of the platform counts only the tenants whose active currency
   is that one: the others are neither counted nor refused (their usage is in their own currency in the totals,
-  [usage guide](usage.md#17-totals-by-level)). The organization's cost ceiling on a tenant applies while the tenant's active
+  [usage guide](usage.md#17-totals-by-level)). A **default** cost ceiling of the platform applies only to the organizations whose
+  billing currency it is, the ones that see it in their list. The organization's cost ceiling on a tenant applies while the tenant's active
   currency is that one, like every cost rule ([section 5](#5-budgets)). A converted cost ceiling in another currency keeps working;
   `pandokos upgrade status` counts them and the API does not create such a ceiling again.
 - **Time zone.** The days and months of a ceiling of level `platform` start in the organization's own zone, set by the platform

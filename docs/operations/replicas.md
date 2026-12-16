@@ -385,12 +385,13 @@ shows in every process.
 
 **Who loads, folds and sweeps.** Only a process with the worker role reads the ledger for period counters. A
 gateway that has the worker role (a process with every role) loads them itself, as before. A gateway without it
-puts a request on a list in the counter store (`P:lq` under the installation's prefix) and asks again every few
+puts a request on a list in the counter store (`P:lq` under the installation's prefix; `P:lo` for the counters of an
+organization, which a v0.4 worker does not read) and asks again every few
 milliseconds until a worker has loaded the counters or **5 s** have passed; the request names a tenant, counter
 identifiers and period ends, no amount and no secret. A worker takes requests with a blocking pop, serves at most
 four at a time, and installs what the ledger says; a request served twice is harmless. The fold, the rebase and the
-sweep of expired reservations run in every worker, for **every tenant of an index the store keeps** (not only the
-tenants that worker served), under the lease of each tenant, so several workers share the work. With one process
+sweep of expired reservations run in every worker, for **every owner of the indexes the store keeps** (`P:pt` for
+tenants, `P:po` for organizations; not only the owners that worker served), under the lease of each tenant, so several workers share the work. With one process
 holding every role the index and the lease are the same code, and the other replicas find the lease taken. The
 ACL of the store's user gains four commands for this (`rpush`, `lpop`, `blpop`, `llen`: [section 2](#2-the-counter-store)).
 

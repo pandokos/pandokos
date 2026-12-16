@@ -91,7 +91,8 @@ Three constraints shape the answer:
 6. **Currency (D-8, ORG-20).** A cost counter counts usage in the currency of its rule, as today. The API accepts a cost
    ceiling of level `platform` or `organization` only in the organization's billing currency and refuses one while the
    organization has none. A ceiling of the platform counts the tenants whose active currency is that currency: the usage of
-   the others is neither counted nor refused (their totals appear on rows of their own currency, ADR 0093). An
+   the others is neither counted nor refused (their totals appear on rows of their own currency, ADR 0093). A default cost
+   ceiling of the platform applies only to the organizations whose billing currency it is, which are those that see it. An
    organization's ceiling on a tenant applies when the tenant's active currency is that currency, as every cost rule does
    (ADR 0049, amendment of sprint 5.4). Converted rules keep the currency they had (R-9).
 7. **Time zone (D-9, O-3).** `organization_limit_setting` gives an organization the time zone in which the days and months of
@@ -105,7 +106,8 @@ Three constraints shape the answer:
    tenants holds, turns the platform's rule on a tenant into the ceiling on the tenant's organization keeping its
    identifier, the default for tenants into the default for organizations, and takes the time zone from the first tenant. An
    organization created by v0.5 during the roll-out with several tenants that carry the same old rule gets the lowest of
-   them (R-3). `platform_limit_rule` is never read again after the conversion. Only `active` and `suspended` organizations and
+   them (R-3); the audit row records the counts of what was converted (grants, limits, time zones), not which rules were
+   merged. `platform_limit_rule` is never read again after the conversion. Only `active` and `suspended` organizations and
    tenants are targets of grants, ceilings and the time zone: a deleting or deleted one answers `404`.
 9. **Purge and erasure (D-20).** The kernel's erasure cannot name a module's table, so the gateway's worker job `governance`
    removes the grants, ceilings and settings of deleted organizations (`governance_purge`) and the gateway's
@@ -126,6 +128,17 @@ Three constraints shape the answer:
     concurrency ceilings of the platform are counted separately by each group of instances for its own requests until the last
     v0.4.1 instance stops, so up to twice the ceiling is admitted for the length of the roll-out (R-1). The maintainer accepted
     this rather than a second rule path in v0.5 that the same release would throw away; the upgrade guide states it.
+    **A worker of v0.4.1 never touches the counters of an organization.** It would read the ledger of a tenant for the
+    organization's identifier (the tenant session does not check that the tenant exists), find nothing and put nothing in
+    place of the organization's usage at every load, fold and rebase. So the owners that are organizations have their own
+    load queue (`P:lo`) and their own index of owners to fold (`P:po`), keys v0.4.1 does not read: a v0.5 gateway puts the
+    load request of an organization's counters on `P:lo`, an install of them adds the owner to `P:po`, and only a v0.5
+    worker (whose ledger reads an organization's tenants, summed) pops `P:lo` and folds and rebases what `P:po` lists. The
+    counters themselves, and the scripts, are those of a tenant under the organization's identifier. The consequence: until a
+    worker of v0.5 runs, a v0.5 gateway without the worker role cannot load an organization's day and month counters
+    (`limits.on_store_failure` applies after the wait of a load), so the guide rolls a worker out first. The alternative, v0.5
+    counting the platform's ceilings on the tenant's counters until the upgrade is complete, was rejected: organizations of
+    several tenants exist before completion (R-3), and their ceilings would be counted per tenant, not on the sum.
 
 ## Consequences
 
@@ -140,7 +153,9 @@ Three constraints shape the answer:
 - A tenant sees the ceilings its organization set for it (`listTenantOrganizationLimits`) and never the platform's on the
   organization; the organization sees the platform's on itself (`listOrganizationPlatformLimits`).
 - The move of a tenant between cells (v0.4 tool) carries `model_tenant_grant` and does not carry the organization's ceilings on
-  the tenant, and says so in its report; sprint 13.4 moves organizations whole.
+  the tenant, and says so in its report; sprint 13.4 moves organizations whole. At a destination whose governance is converted
+  the import drops the grants of models the tenant's organization there does not hold (the tenant has none yet), so that
+  decision 1 holds, and reports them as it reports the ceilings not carried.
 - The first migration that is not rolling drops `platform_limit_rule` and `governance_state` and may make tenant names unique
   per organization; until then tenant names stay unique in the installation (O-4).
 

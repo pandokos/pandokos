@@ -205,11 +205,19 @@ What happens:
   the time zone of its first tenant. v0.5 enforces the mirrored ceilings and reads the new tables; **every governance write answers
   `409 upgrade_pending`** (grants of an organization, ceilings, the time zone, the webhook); reads work.
 - **The rolling window (R-1).** While v0.4.1 and v0.5 gateways run together, day and month ceilings agree, because both count from
-  the same ledger. **Per-minute and concurrency ceilings of the platform are counted separately by the two groups of instances**
+  the same ledger: v0.4.1 on the tenant's counters, rebuilt from the tenant's ledger, v0.5 on the organization's, rebuilt from the
+  ledgers of its tenants. **Per-minute and concurrency ceilings of the platform are counted separately by the two groups of instances**
   (v0.4.1 on the tenant's counter, v0.5 on the organization's), so for the length of the roll-out such a ceiling can admit up to
   **twice** its value. It stops when the last v0.4.1 instance stops; roll out promptly, or lower those ceilings for the window.
+- **Roll out a worker first.** The counters of an organization are loaded, folded and rebased only by a v0.5 instance with the worker
+  role: the organization's loads go on a queue of their own and its owners on an index of their own in the counter store, which a
+  v0.4.1 worker does not read ([ADR 0092](../adr/0092-ceilings-by-level-and-the-counters-of-an-organization.md) point 12), so a
+  v0.4.1 worker never replaces the organization's usage with nothing. A v0.5 gateway without the worker role, while no v0.5 worker
+  runs, waits the 5 s of a load for an organization's day and month counters and then applies `limits.on_store_failure` to those
+  ceilings ([replicas guide](replicas.md)). Upgrade one worker (or one instance with every role) before the gateways.
 - **An organization with several tenants created during the roll-out (R-3).** If its tenants carried the same old platform rule, the
-  organization gets the **lowest** of them as its ceiling, tighter than before. Create multi-tenant organizations after completion.
+  organization gets the **lowest** of them as its ceiling, tighter than before. The audit row of the conversion records counts only
+  (grants, limits, time zones), not which rules were merged. Create multi-tenant organizations after completion.
 - **`pandokos upgrade complete`** adopts the tenants that have no organization, completes the conversion of identity
   and then **converts governance**: the last mirror, then it records the conversion as final (`governance_state`)
   and writes the audit row `governance.convert` with the counts. The conversion runs up to **five passes** (a tenant created while it runs
@@ -225,7 +233,8 @@ What happens:
 - **Tenant names stay unique in the installation** through v0.5 (a v0.4.1 binary finds tenants by name); the first non-rolling migration
   decides whether they become unique per organization.
 - **A tenant moved between cells** (the v0.4 tool, [tenant move guide](tenant-move.md)) carries its model grants and none of the
-  organization's ceilings on it, and says so in its report.
+  organization's ceilings on it, and says so in its report. At a destination whose governance is converted, the import drops the
+  grants of models the tenant's organization there does not hold, and lists them in its report.
 
 ## 5. If you forget to stop an instance
 
