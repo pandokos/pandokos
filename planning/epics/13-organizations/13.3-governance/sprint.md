@@ -631,3 +631,87 @@ reservation on Valkey; a real v0.4.1 binary against schema 25 (its statements we
 | O-7 | **Separate permission `organization_event:write`**, held by `organization-admin` only |
 | O-8 | **One sprint** |
 | O-9 | **Yes**: `platform-auditor` holds `platform_usage:read` |
+
+## 13. As built
+
+Decisions taken while implementing and reviewing the sprint, for the maintainer to validate. The migrations above
+0020 are unreleased and were edited in place.
+
+### Part A and its review
+
+- **The conversion waits for every tenant to have an organization.** `governance_convert()` does not set
+  `converted_at` while a tenant-scoped row of `platform_limit_rule` or `model_tenant_grant` names a tenant with no
+  organization (a tenant a v0.4.1 instance created after the last adoption). `pandokos upgrade complete` and the
+  worker's job adopt the tenants first, then convert; the command repeats the pair up to five times and fails with
+  a clear error if the conversion is still open.
+- **`organization_ceiling_event`** writes only for an organization that is `active` or `suspended`, and, in a
+  tenant session, only for the tenant's own organization.
+- **`tenant_is_closed()`** (new) answers only in platform scope, for a tenant the organization owns, or for the
+  session's own tenant; any other tenant reads as open, like an unknown one. The order of the checks in the ceiling
+  guard is unchanged, because the platform scope must still see `tenant_open`.
+- **A new webhook starts at the head of the log**: the guard numbers the log before it takes the cursor. A reseal
+  drops a previous secret that has expired.
+- **The foreign key from `organization_outbox_event.tenant_id` to `tenant` is dropped**: the release of a moved
+  tenant removes its row and the organization's log keeps what it recorded.
+- `PutOrganizationEventWebhook` tells a creation by `created_at = updated_at` (the admin role cannot select `xmax`).
+- The two new rule tables keep the UPDATE grants of the design; the row guards set `updated_at`.
+
+### Implementation
+
+- **The upgrade-pending gate** is `governance.Gate`, which delegates to `governance.Converted` and caches only
+  `true` (the state is final).
+- **A model of availability `all`** can be granted (the grant matters if it becomes `selected`) and cannot be
+  withheld (O-5).
+- **Write targets.** Grants, ceilings and the time zone are written only on an `active` or `suspended`
+  organization; `deleting` and `deleted` answer 404, by identifier as by name.
+- **Read views.** A row of the tenant or of the organization hides the default of the same provider, model, metric
+  and currency; the organization's view of the platform's defaults lists cost defaults only in its billing
+  currency.
+- **Currencies.** A cost ceiling of an organization is in its billing currency (400 otherwise, and for an
+  organization with none). A cost ceiling of the platform counts only the tenants whose active currency is its
+  currency; other tenants are neither counted nor refused. The loader keeps a platform cost default only in the
+  organization's billing currency.
+- **Refusals name the level** in a new header, `X-Pandokos-Limit-Level` (`platform`, `organization`, `tenant`), on
+  every limit refusal that carries the limit headers. It is additive: the upgrade test asserts that a refusal after
+  the upgrade equals the one before plus that header. A refusal of level `platform` carries no limit, remaining or
+  currency.
+- **The capability check** evaluates the organization's ceilings against the organization's sum:
+  `organization_usage_for_limits` is also executable by `pandokos_admin`, in organization scope only, through a
+  required `OrganizationLedger` option. The answer stays `available`/`exhausted` with no figures.
+- **The organization's counters are out of reach of a v0.4.1 worker** (sprint review, finding 1): organization
+  owners have their own load queue and period index in the counter store, which v0.4.1 workers never read. The
+  roll-out guide requires one v0.5 worker before the first v0.5 gateway; without one, a load of an organization's
+  counters times out and `limits.on_store_failure` applies. Counting the platform's ceilings on the tenants'
+  counters until completion was rejected: organizations with several tenants can exist before completion.
+- **The mirror follows revokes**: before the conversion, an organization grant that no tenant of the organization
+  holds is removed.
+- **Tenant move.** At import, the grants of the tenant that the destination organization does not hold are dropped
+  and listed in the report, like the organization ceilings that are not carried.
+- **The organization's key** is created on demand (`Keyring.EnsureOrganizationKey`) by the first webhook put or
+  rotation, after the upgrade is complete; a write of the sealed secret happens only while its key version is
+  active.
+- **Webhook.** `localhost` and `*.localhost` are refused at registration unless listed in
+  `events.webhook.private_hosts` (stricter than tenant destinations; delivery uses the same egress guard). A secret
+  that cannot be opened backs off one minute and does not count towards the skip. A skip, the failure line and
+  M82 are emitted only once the settle is recorded. The export counts under the existing `event` export kind and
+  takes `tenantref` from the event's data.
+- **The recovery script of a lost key** disables an organization's webhook (its secret is lost with the key) and
+  reports two new counts.
+- **Removed:** the internal `not_implemented` answer used while parts were stubbed, the statements of the v0.4
+  tables that v0.5 no longer calls (the SQL mirror follows a v0.4.1 instance), and the `PANDOKOS_STRICT_13_3` gate
+  of the API tests.
+- **R-6 accepted.** The platform's usage report took about 5.5 s for 2 000 tenants with 30 days of hourly rollups
+  (1.44 M rows), dominated by aggregation, not by the number of tenants. The usage guide advises a narrower range
+  or the organization filter; a daily rollup is the path if installations need more.
+- **R-3.** The conversion's audit row records counts only; the upgrade guide says so.
+
+### Reviews
+
+- Part A: 1 major, 3 minor, 3 nits; round 2 none.
+- C7 and C8: 6 minor, 3 nits; round 2 none.
+- C4: 4 minor, 3 nits (fixed with the integration).
+- C2: 2 major (a tenant in another currency refused on every request; the capability check blind to the
+  platform's ceilings), 3 minor, 1 nit; round 2 none.
+- Sprint: 1 major (finding 1 above), 5 minor, 3 nits; round 2 none.
+- Part F: 12 probes, all caught; two were caught only below the API, and tests were added at the API (the
+  platform's usage report per organization; the canary of the webhook secret in the handler's log).
