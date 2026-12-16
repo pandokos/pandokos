@@ -41,7 +41,11 @@ func TestGovernanceRoutesAreIsolated(t *testing.T) {
 	}
 	params := apitest.Params{Organization: w.org.ID, Tenant: w.a, Model: w.cat.Selected.ID}
 	for _, id := range organizationRoutes {
-		op := ops[id]
+		op, ok := ops[id]
+		if !ok {
+			t.Errorf("%s is in the list of T-1575 and not in the document", id)
+			continue
+		}
 		if op.Permission == "" {
 			continue
 		}
@@ -54,6 +58,10 @@ func TestGovernanceRoutesAreIsolated(t *testing.T) {
 		}
 	}
 	for _, id := range platformRoutes {
+		if _, ok := ops[id]; !ok {
+			t.Errorf("%s is in the list of T-1575 and not in the document", id)
+			continue
+		}
 		if r := apitest.Probe(t, w.org.Admin, ops[id], params); r.Status != http.StatusForbidden && r.Status != http.StatusNotFound {
 			t.Errorf("%s as an organization's administrator: %d %s", id, r.Status, r.Body)
 		}
