@@ -1,0 +1,72 @@
+package governance_test
+
+import (
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/pandokos/pandokos/internal/kernel/adminapi"
+	"github.com/pandokos/pandokos/test/apitest"
+)
+
+// organizationRoutes are the operations of sprint 13.3 under /v1/organizations/{organization}.
+var organizationRoutes = []string{
+	"listOrganizationModelGrants", "grantOrganizationModel", "revokeOrganizationModel",
+	"getOrganizationLimitTimeZone", "setOrganizationLimitTimeZone", "listOrganizationPlatformLimits",
+	"listOrganizationLimits", "createOrganizationLimit", "getOrganizationLimit", "updateOrganizationLimit", "deleteOrganizationLimit",
+	"getOrganizationUsageReport", "exportOrganizationUsage",
+	"getOrganizationEventWebhook", "putOrganizationEventWebhook", "deleteOrganizationEventWebhook", "rotateOrganizationEventWebhookSecret",
+	"exportOrganizationEvents",
+}
+
+// platformRoutes are the operations of sprint 13.3 that only the platform makes.
+var platformRoutes = []string{"getPlatformUsageReport", "exportPlatformUsage", "getOrganizationLimitTimeZone", "setOrganizationLimitTimeZone"}
+
+// T-1575 is the cross-organization test: every route of 13.3 under /v1/organizations/{organization} refuses another
+// organization's principal as not found, and the routes of the platform refuse an organization's principal. The set is
+// checked against the document: a route under the organization that the list does not name fails the test.
+func TestGovernanceRoutesAreIsolated(t *testing.T) {
+	apitest.NeedGovernance(t, "C3", organizationRoutes...)
+	w := newWorld(t)
+	w.converted(t)
+	known := map[string]bool{}
+	for _, id := range organizationRoutes {
+		known[id] = true
+	}
+	ops := map[string]adminapi.Operation{}
+	for _, op := range adminapi.Operations {
+		ops[op.ID] = op
+		if strings.HasPrefix(op.Path, "/v1/organizations/{organization}/") && !known[op.ID] && sprintGovernance(op.Path) {
+			t.Errorf("%s %s is under the organization and is not in the list of T-1575", op.Method, op.Path)
+		}
+	}
+	params := apitest.Params{Organization: w.org.ID, Tenant: w.a, Model: w.cat.Selected.Name}
+	for _, id := range organizationRoutes {
+		op := ops[id]
+		if op.Permission == "" {
+			continue
+		}
+		if op.Owner == "" {
+			t.Errorf("%s has no owner", id)
+		}
+		r := apitest.Probe(t, w.other.Admin, op, params)
+		if r.Status != http.StatusNotFound {
+			t.Errorf("%s as another organization's administrator: %d %s, want 404", id, r.Status, r.Body)
+		}
+	}
+	for _, id := range platformRoutes {
+		if r := apitest.Probe(t, w.org.Admin, ops[id], params); r.Status != http.StatusForbidden && r.Status != http.StatusNotFound {
+			t.Errorf("%s as an organization's administrator: %d %s", id, r.Status, r.Body)
+		}
+	}
+}
+
+// sprintGovernance names the routes that carry what 13.3 adds: grants, limits, usage, events, webhook.
+func sprintGovernance(path string) bool {
+	for _, part := range []string{"/model-grants", "/limits", "/platform-limits", "/limit-time-zone", "/usage-", "/event-webhook", "/events"} {
+		if strings.Contains(path, part) {
+			return true
+		}
+	}
+	return false
+}

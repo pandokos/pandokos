@@ -1,0 +1,204 @@
+package governance_test
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/pandokos/pandokos/test/apitest"
+)
+
+const reportQuery = "?from=2026-01-01T00:00:00Z&to=2026-02-01T00:00:00Z&period=total"
+
+// T-1566 is the usage report and the export of an organization: rows per tenant, billing_currency flag, complete_until, validation.
+func TestOrganizationUsageReport(t *testing.T) {
+	apitest.NeedGovernance(t, "C3", "getOrganizationUsageReport", "exportOrganizationUsage")
+	w := newWorld(t)
+	w.converted(t)
+	rep := object(t, "report", w.org.Do(t, http.MethodGet, "/usage-report"+reportQuery, nil, nil), http.StatusOK)
+	if _, ok := rep["complete_until"]; !ok {
+		t.Errorf("the report has no complete_until: %v", rep)
+	}
+	for _, q := range []string{"", "?from=bad&to=2026-02-01T00:00:00Z&period=total", "?from=2026-02-01T00:00:00Z&to=2026-01-01T00:00:00Z&period=total", reportQuery + "&group_by=key"} {
+		status(t, "query "+q, w.org.Do(t, http.MethodGet, "/usage-report"+q, nil, nil), http.StatusBadRequest)
+	}
+	for _, format := range []string{"ndjson", "csv"} {
+		r := w.org.Do(t, http.MethodGet, "/usage-export"+reportQuery+"&format="+format, nil, nil)
+		status(t, "export "+format, r, http.StatusOK)
+		if format == "csv" && !strings.Contains(strings.SplitN(string(r.Body), "\n", 2)[0], "tenant") {
+			t.Errorf("the csv header names no tenant: %q", r.Body)
+		}
+	}
+	status(t, "another organization's report", w.other.Do(t, http.MethodGet, "/usage-report"+reportQuery, nil, nil), http.StatusOK)
+	status(t, "report of an organization that is not the caller's", w.other.Admin.Do(t, http.MethodGet, w.org.Path("/usage-report"+reportQuery), nil, nil), http.StatusNotFound)
+	if !hasAction(w.api.DB.OrganizationAuditRows(t, w.org.ID), "organization_usage.export", "") {
+		t.Error("the export is not in the organization's log")
+	}
+}
+
+// T-1567 is the usage report and the export of the platform: rows per organization, no tenant in any row, a filter.
+func TestPlatformUsageReport(t *testing.T) {
+	apitest.NeedGovernance(t, "C3", "getPlatformUsageReport", "exportPlatformUsage")
+	w := newWorld(t)
+	w.converted(t)
+	r := w.platform.Do(t, http.MethodGet, "/v1/platform-usage-report"+reportQuery, nil, nil)
+	status(t, "report", r, http.StatusOK)
+	for _, forbidden := range []string{w.a, w.b, `"tenant"`} {
+		if strings.Contains(string(r.Body), forbidden) {
+			t.Errorf("the platform's report names %s: %s", forbidden, r.Body)
+		}
+	}
+	status(t, "filter by organization", w.platform.Do(t, http.MethodGet, "/v1/platform-usage-report"+reportQuery+"&organization="+url.QueryEscape(w.org.ID), nil, nil), http.StatusOK)
+	status(t, "export", w.platform.Do(t, http.MethodGet, "/v1/platform-usage-export"+reportQuery, nil, nil), http.StatusOK)
+	status(t, "an organization principal", w.org.Admin.Do(t, http.MethodGet, "/v1/platform-usage-report"+reportQuery, nil, nil), http.StatusForbidden)
+	if !hasAction(w.api.DB.PlatformAuditRows(t), "platform_usage.export", "") {
+		t.Error("the export is not in the platform's log")
+	}
+}
+
+// T-1568 is ORG-21 as negatives: no organization role reaches a usage record, a principal, a key, metadata, a tenant's limit
+// event or its price list, and the schema of the report has no such member.
+func TestOrganizationReadsNoDetail(t *testing.T) {
+	apitest.NeedGovernance(t, "C3", "getOrganizationUsageReport")
+	w := newWorld(t)
+	w.converted(t)
+	billing := w.org.CallerWith(t, "organization-billing")
+	for _, c := range []*apitest.Caller{w.org.Admin, billing} {
+		for _, p := range []string{"/usage", "/usage/records", "/limit-events", "/prices", "/price-lists", "/virtual-keys", "/metadata-keys", "/service-accounts/" + apitest.RandomUUID() + "/usage"} {
+			for _, base := range []string{"/v1/tenants/" + w.a, w.org.Path("/tenants/" + w.a)} {
+				if r := c.Do(t, http.MethodGet, base+p, nil, nil); r.Status == http.StatusOK && !strings.Contains(p, "service-accounts") {
+					t.Errorf("%s reads %s%s", c.Name, base, p)
+				}
+			}
+		}
+	}
+	rep := w.org.Do(t, http.MethodGet, "/usage-report"+reportQuery, nil, nil)
+	for _, member := range []string{"principal", "key_id", "metadata", "request_id", "limit_event", "price"} {
+		if strings.Contains(string(rep.Body), `"`+member+`"`) {
+			t.Errorf("the report has the member %s", member)
+		}
+	}
+}
+
+// T-1569 is the transparency to the tenant: getMe of a tenant principal and getOwnOrganization.
+func TestTenantSeesItsOrganization(t *testing.T) {
+	apitest.NeedGovernance(t, "C3", "getMe", "getOwnOrganization")
+	w := newWorld(t)
+	me := object(t, "me", w.api.Owner(t, w.a).Do(t, http.MethodGet, "/v1/me", nil, nil), http.StatusOK)
+	organization, _ := me["organization"].(map[string]any)
+	if text(organization, "id") != w.org.ID || text(organization, "name") == "" {
+		t.Errorf("getMe organization: %v", me["organization"])
+	}
+	if by, _ := me["usage_totals_read_by"].(string); by != w.org.ID {
+		if list, _ := me["usage_totals_read_by"].([]any); len(list) == 0 {
+			t.Errorf("getMe does not say who reads the totals: %v", me)
+		}
+	}
+	own := object(t, "own organization", w.api.Owner(t, w.a).Do(t, http.MethodGet, "/v1/organization", nil, nil), http.StatusOK)
+	if text(own, "id") != w.org.ID {
+		t.Errorf("getOwnOrganization: %v", own)
+	}
+}
+
+const hookURL = "https://hooks.example.test/pandokos"
+
+// T-1570 is the webhook: put returns the secret once, get never, rotate keeps the previous valid until, delete; address checks; the audit without the secret.
+func TestOrganizationWebhookAPI(t *testing.T) {
+	apitest.NeedGovernance(t, "C3", "putOrganizationEventWebhook", "getOrganizationEventWebhook", "rotateOrganizationEventWebhookSecret", "deleteOrganizationEventWebhook")
+	w := newWorld(t)
+	w.converted(t)
+	const path = "/event-webhook"
+	put := object(t, "put", w.org.Do(t, http.MethodPut, path, map[string]any{"url": hookURL}, nil), http.StatusOK)
+	secret := text(put, "secret")
+	if !strings.HasPrefix(secret, "whsec_") {
+		t.Fatalf("put returns no secret once: %v", put)
+	}
+	w.api.Track(secret)
+	got := w.org.Do(t, http.MethodGet, path, nil, nil)
+	status(t, "get", got, http.StatusOK)
+	if strings.Contains(string(got.Body), secret) || strings.Contains(string(got.Body), `"secret"`) {
+		t.Errorf("get shows the secret: %s", got.Body)
+	}
+	for _, bad := range []string{"http://hooks.example.test/x", "https://127.0.0.1/x", "https://localhost/x", "https://user:pw@hooks.example.test/x", "not a url", "https://169.254.169.254/x"} {
+		status(t, "address "+bad, w.org.Do(t, http.MethodPut, path, map[string]any{"url": bad}, nil), http.StatusBadRequest)
+	}
+	rot := object(t, "rotate", w.org.Do(t, http.MethodPost, path+"/rotate-secret", map[string]any{}, idem()), http.StatusOK)
+	next := text(rot, "secret")
+	if next == "" || next == secret {
+		t.Errorf("rotate: %v", rot)
+	}
+	w.api.Track(next)
+	if _, ok := rot["previous_valid_until"]; !ok {
+		t.Errorf("rotate does not say until when the previous secret is valid: %v", rot)
+	}
+	status(t, "delete", w.org.Do(t, http.MethodDelete, path, nil, nil), http.StatusOK)
+	status(t, "get after delete", w.org.Do(t, http.MethodGet, path, nil, nil), http.StatusNotFound)
+	rows := w.api.DB.OrganizationAuditRows(t, w.org.ID)
+	for _, a := range []string{"organization_event_webhook.put", "organization_event_webhook.rotate", "organization_event_webhook.delete"} {
+		if !hasAction(rows, a, "") {
+			t.Errorf("the organization's log has no %s row", a)
+		}
+	}
+	for _, r := range rows {
+		if strings.Contains(r.Raw, secret) || strings.Contains(r.Raw, next) {
+			t.Errorf("an audit row carries a secret: %s", r.Action)
+		}
+	}
+}
+
+// T-1572 is the export of events: after, limit, the skipped events too, the sequences first.
+func TestOrganizationEventExport(t *testing.T) {
+	apitest.NeedGovernance(t, "C3", "exportOrganizationEvents")
+	w := newWorld(t)
+	w.converted(t)
+	if _, key := w.org.Tenant(t, apitest.UniqueName("t3")); key == "" {
+		t.Fatal("no tenant")
+	}
+	r := w.org.Do(t, http.MethodGet, "/events/export?limit=1", nil, nil)
+	status(t, "export", r, http.StatusOK)
+	lines := strings.Split(strings.TrimSpace(string(r.Body)), "\n")
+	if len(lines) != 1 {
+		t.Fatalf("limit=1 gave %d lines", len(lines))
+	}
+	var first struct {
+		Sequence int64  `json:"sequence"`
+		Type     string `json:"type"`
+	}
+	if err := json.Unmarshal([]byte(lines[0]), &first); err != nil || first.Sequence == 0 {
+		t.Fatalf("the first line: %v %q", err, lines[0])
+	}
+	after := w.org.Do(t, http.MethodGet, "/events/export?after="+strconv.FormatInt(first.Sequence, 10), nil, nil)
+	status(t, "after", after, http.StatusOK)
+	status(t, "limit out of range", w.org.Do(t, http.MethodGet, "/events/export?limit=0", nil, nil), http.StatusBadRequest)
+	status(t, "after that is not a sequence", w.org.Do(t, http.MethodGet, "/events/export?after=x", nil, nil), http.StatusBadRequest)
+	if !hasAction(w.api.DB.OrganizationAuditRows(t, w.org.ID), "organization_event.export", "") {
+		t.Error("the export is not in the organization's log")
+	}
+}
+
+// T-1573 is the canary: the secret of the webhook is in no log, problem, audit detail, metric, notification or export, and
+// not in clear in the database.
+func TestOrganizationWebhookCanary(t *testing.T) {
+	apitest.NeedGovernance(t, "C3", "putOrganizationEventWebhook", "rotateOrganizationEventWebhookSecret", "exportOrganizationEvents")
+	w := newWorld(t)
+	w.converted(t)
+	put := object(t, "put", w.org.Do(t, http.MethodPut, "/event-webhook", map[string]any{"url": hookURL}, nil), http.StatusOK)
+	secret := text(put, "secret")
+	w.api.Track(secret)
+	status(t, "rejected put", w.org.Do(t, http.MethodPut, "/event-webhook", map[string]any{"url": "http://" + secret}, nil), http.StatusBadRequest)
+	rot := object(t, "rotate", w.org.Do(t, http.MethodPost, "/event-webhook/rotate-secret", map[string]any{}, idem()), http.StatusOK)
+	next := text(rot, "secret")
+	w.api.Track(next)
+
+	for _, p := range []string{"/event-webhook", "/events/export", "/usage-export" + reportQuery} {
+		if r := w.org.Do(t, http.MethodGet, p, nil, nil); strings.Contains(string(r.Body), secret) || strings.Contains(string(r.Body), next) {
+			t.Errorf("GET %s carries a secret", p)
+		}
+	}
+	if snap := w.api.Snapshot(t); strings.Contains(snap, secret) || strings.Contains(snap, next) {
+		t.Error("a secret is in clear in the database")
+	}
+}
