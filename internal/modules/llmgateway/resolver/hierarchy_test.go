@@ -26,6 +26,7 @@ type ownerStore struct {
 	calls    []string // "reserve <owner>", "settle <owner>", "release <owner>"
 	refuse   map[tenant.ID]*limits.Refusal
 	fail     map[tenant.ID]error
+	panicOn  tenant.ID // Reserve panics for this owner
 	reserved int
 }
 
@@ -45,6 +46,9 @@ func (s *ownerStore) note(verb string, owner tenant.ID) {
 func (s *ownerStore) Reserve(_ context.Context, r limits.Request) (limits.Reservation, *limits.Refusal, error) {
 	owner := ownerOf(r.Limits)
 	s.note("reserve", owner)
+	if owner == s.panicOn {
+		panic("store panic")
+	}
 	if err := s.fail[owner]; err != nil {
 		return limits.Reservation{}, nil, err
 	}
@@ -165,24 +169,52 @@ func TestHierarchyUnderConcurrency(t *testing.T) {
 	org := organization.ID{0xA0, 2}
 	store := limitstest.NewMemory(t)
 	c := limits.Ceilings{Organization: org, Default: []limits.Rule{perMinute("pc", ceiling)}}
+	tenants := []tenant.ID{limitTenantID(1), limitTenantID(2)}
+	est := gateway.LimitEstimate{RequestID: "r", InputTokens: 1, OutputTokens: 1, Start: time.Date(2026, 11, 17, 12, 0, 30, 0, time.UTC)}
 	var admitted atomic.Int64
+	per := map[tenant.ID]*atomic.Int64{tenants[0]: {}, tenants[1]: {}}
 	var wg sync.WaitGroup
-	for _, tn := range []tenant.ID{limitTenantID(1), limitTenantID(2)} {
-		l := hierarchyAdapter(t, c, nil, []limits.Rule{perMinute("tr", perTenant)}, store)
+	adapters := map[tenant.ID]*resolver.Limits{}
+	ask := func(tn tenant.ID) bool {
+		_, ref, _, err := adapters[tn].Reserve(context.Background(), limitPrincipal(tn, "sa", "k", ""), est)
+		if err == nil && ref == nil {
+			admitted.Add(1)
+			per[tn].Add(1)
+			return true
+		}
+		return false
+	}
+	for _, tn := range tenants {
+		adapters[tn] = hierarchyAdapter(t, c, nil, []limits.Rule{perMinute("tr", perTenant)}, store)
+	}
+	for _, tn := range tenants {
 		for i := 0; i < callers; i++ {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				_, ref, _, err := l.Reserve(context.Background(), limitPrincipal(tn, "sa", "k", ""), gateway.LimitEstimate{RequestID: "r", InputTokens: 1, OutputTokens: 1})
-				if err == nil && ref == nil {
-					admitted.Add(1)
-				}
+				ask(tn)
 			}()
 		}
 	}
 	wg.Wait()
-	if got := admitted.Load(); got > ceiling || got < ceiling-1 {
-		t.Errorf("%d admitted, want the platform's ceiling %d, though the tenants' ceilings sum to %d", got, ceiling, 2*perTenant)
+	// A tenant's refusal gives back what the organization held for it, so a racing request may have been refused by the
+	// organization for a reservation about to be released: the concurrent phase is bounded above only.
+	got := admitted.Load()
+	if got < perTenant || got > ceiling {
+		t.Errorf("%d admitted, want between %d and the platform's ceiling %d, though the tenants' ceilings sum to %d", got, perTenant, ceiling, 2*perTenant)
+	}
+	for _, tn := range tenants {
+		if n := per[tn].Load(); n > perTenant {
+			t.Errorf("tenant %s admitted %d, over its own ceiling %d", tn, n, perTenant)
+		}
+	}
+	// Sequentially, in the same minute, the organization's counter reaches exactly the ceiling.
+	for _, tn := range tenants {
+		for ask(tn) {
+		}
+	}
+	if got := admitted.Load(); got != ceiling {
+		t.Errorf("%d admitted in all, want exactly the platform's ceiling %d", got, ceiling)
 	}
 }
 

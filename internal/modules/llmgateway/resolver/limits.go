@@ -233,8 +233,11 @@ func (l *Limits) reserve(ctx context.Context, p authz.Principal, e gateway.Limit
 
 	// The organization's counters first, then the tenant's: a reservation is held at the parent before the child is asked.
 	var parent, own ownerAdmission
+	handedOver := false
 	if ps := rules.Parent(); ps != nil {
-		parent, err = l.reserveOwner(ctx, ps, q, e)
+		// A cost ceiling counts only the tenants whose active currency is its own: the others are neither counted nor
+		// refused. A tenant without an active currency is counted by every ceiling.
+		parent, err = l.reserveOwner(ctx, ps, q, e, rules.Currency.At(e.Start))
 		if err != nil {
 			return nil, nil, gateway.LimitStateUnverified, err
 		}
@@ -245,11 +248,14 @@ func (l *Limits) reserve(ctx context.Context, p authz.Principal, e gateway.Limit
 			return nil, parent.ref, stateOf(parent.unverified), nil
 		}
 	}
-	own, err = l.reserveOwner(ctx, &rules, q, e)
-	if err != nil || own.ref != nil {
-		if parent.held {
+	// A panic of the tenant's admission gives back the organization's reservation, unless the result holds it.
+	defer func() {
+		if parent.held && !handedOver {
 			l.endReservations(e.RequestID, []limits.Reservation{parent.res}, nil)
 		}
+	}()
+	own, err = l.reserveOwner(ctx, &rules, q, e, "")
+	if err != nil || own.ref != nil {
 		if err != nil {
 			return nil, nil, gateway.LimitStateUnverified, err
 		}
@@ -261,6 +267,9 @@ func (l *Limits) reserve(ctx context.Context, p authz.Principal, e gateway.Limit
 	}
 
 	unpriced, unverified := parent.unpriced || own.unpriced, parent.unverified || own.unverified
+	if unpriced {
+		l.admittedUnpriced.Add(1)
+	}
 	state := stateOf(unverified)
 	var held []limits.Reservation // the tenant's first: settled and released with the parent last
 	if own.held {
@@ -272,6 +281,7 @@ func (l *Limits) reserve(ctx context.Context, p authz.Principal, e gateway.Limit
 	if len(held) == 0 {
 		return wrap(noReservation{}, unpriced, unverified), nil, state, nil
 	}
+	handedOver = true
 	return wrap(&reservation{l: l, id: e.RequestID, res: held}, unpriced, unverified), nil, state, nil
 }
 
@@ -294,10 +304,19 @@ type ownerAdmission struct {
 
 // reserveOwner runs the half "rules, unpriced filter, Ensure, Reserve" for the counters of one rule set. A refusal
 // is in the result; an error is the caller's to return.
-func (l *Limits) reserveOwner(ctx context.Context, set *limits.RuleSet, q limits.Query, e gateway.LimitEstimate) (ownerAdmission, error) {
+func (l *Limits) reserveOwner(ctx context.Context, set *limits.RuleSet, q limits.Query, e gateway.LimitEstimate, onlyCurrency string) (ownerAdmission, error) {
 	var out ownerAdmission
 	owner := set.Tenant
 	ls := set.For(q)
+	if onlyCurrency != "" {
+		kept := make([]limits.Limit, 0, len(ls))
+		for _, x := range ls {
+			if !x.Metric.Cost() || x.Currency == onlyCurrency {
+				kept = append(kept, x)
+			}
+		}
+		ls = kept
+	}
 	if len(ls) == 0 {
 		return out, nil
 	}
@@ -321,7 +340,6 @@ func (l *Limits) reserveOwner(ctx context.Context, set *limits.RuleSet, q limits
 			out.ref = &gateway.LimitRefusal{Code: string(family.CodeNoPrice), Currency: budgetCurrency, PriceCurrency: e.Cost.Currency, PriceSource: e.Cost.Source}
 			return out, nil
 		}
-		l.admittedUnpriced.Add(1)
 		kept := make([]limits.Limit, 0, len(ls))
 		for _, x := range ls {
 			if !cannotMeasure(x, e) {
