@@ -265,7 +265,11 @@ func TestOrganizationWebhookCanary(t *testing.T) {
 	put := object(t, "put", w.org.Do(t, http.MethodPut, "/event-webhook", map[string]any{"url": hookURL}, nil), http.StatusOK)
 	secret := text(put, "secret")
 	w.api.Track(secret)
-	status(t, "rejected put", w.org.Do(t, http.MethodPut, "/event-webhook", map[string]any{"url": "http://" + secret}, nil), http.StatusBadRequest)
+	rejected := w.org.Do(t, http.MethodPut, "/event-webhook", map[string]any{"url": "http://" + secret}, nil)
+	status(t, "rejected put", rejected, http.StatusBadRequest)
+	if strings.Contains(string(rejected.Body), secret) {
+		t.Errorf("the problem of a rejected put carries the secret: %s", rejected.Body)
+	}
 	rot := object(t, "rotate", w.org.Do(t, http.MethodPost, "/event-webhook/rotate-secret", map[string]any{}, idem()), http.StatusOK)
 	next := text(rot, "secret")
 	w.api.Track(next)
@@ -274,6 +278,9 @@ func TestOrganizationWebhookCanary(t *testing.T) {
 		if r := w.org.Do(t, http.MethodGet, p, nil, nil); strings.Contains(string(r.Body), secret) || strings.Contains(string(r.Body), next) {
 			t.Errorf("GET %s carries a secret", p)
 		}
+	}
+	if logs := w.api.Logs.String(); strings.Contains(logs, secret) || strings.Contains(logs, next) {
+		t.Error("a secret is in the log of the handler")
 	}
 	if snap := w.api.Snapshot(t); strings.Contains(snap, secret) || strings.Contains(snap, next) {
 		t.Error("a secret is in clear in the database")
