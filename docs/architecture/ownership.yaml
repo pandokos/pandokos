@@ -99,10 +99,13 @@ tables:
     - organization
     - organization_audit_chain
     - organization_audit_event
+    - organization_event_webhook
     - organization_issuer
     - organization_kek
     - organization_key
     - organization_local_account
+    - organization_outbox_event
+    - organization_outbox_stream
     - organization_service_account
     - organization_tenant
     - organization_user
@@ -138,12 +141,17 @@ tables:
     - virtual_key
     - virtual_key_directory
   llm-gateway:
+    - governance_state
     - limit_event
     - limit_rule
     - metadata_key_policy
     - model
+    - model_organization_grant
     - model_tenant_grant
+    - organization_limit_rule
+    - organization_limit_setting
     - platform_limit_rule
+    - platform_organization_limit
     - price_import
     - price_rate
     - price_version

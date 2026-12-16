@@ -140,6 +140,17 @@ func Release(ctx context.Context, o ReleaseOptions) (*ReleaseReport, error) {
 	} else if tag.RowsAffected() > 0 {
 		rep.Removed = append(rep.Removed, TableCount{Table: "organization_tenant", Rows: tag.RowsAffected()})
 	}
+	for _, p := range o.Parts {
+		for _, t := range p.Released {
+			tag, err := tx.Exec(ctx, t.Delete)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", t.Name, err)
+			}
+			if tag.RowsAffected() > 0 {
+				rep.Removed = append(rep.Removed, TableCount{Table: t.Name, Rows: tag.RowsAffected()})
+			}
+		}
+	}
 	// The identities of the organization's issuers that name the tenant's accounts go with the tenant's accounts.
 	if tag, err := tx.Exec(ctx, sqlDeleteIdentityMapping); err != nil {
 		return nil, fmt.Errorf("identity_mapping: %w", err)
@@ -248,6 +259,13 @@ func zeroCount(ctx context.Context, tx pgx.Tx, parts []Part) error {
 	// The link of the tenant to its organization (sprint 13.1) is no table of the inventory, which is the one of
 	// v0.4: the release deleted it, and a link that is still there fails the count as any row left.
 	counts["organization_tenant"] = "SELECT count(*) FROM pandokos.organization_tenant WHERE " + ByTenant
+	for _, p := range parts {
+		for _, t := range p.Released {
+			counts[t.Name] = t.Count
+		}
+	}
+	// The log of an organization keeps what it recorded about the tenant: nothing to count.
+	counts["organization_outbox_event"] = "SELECT 0::bigint"
 	counts["identity_mapping"] = "SELECT count(*) FROM pandokos.identity_mapping WHERE " + ByTenant
 	counts["organization_issuer"] = "SELECT count(*) FROM pandokos.organization_issuer WHERE legacy_tenant_id = (SELECT pandokos.current_tenant_id())"
 	rs, err := tx.Query(ctx, sqlTenantIDTables)

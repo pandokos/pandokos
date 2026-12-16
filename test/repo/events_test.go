@@ -105,11 +105,11 @@ func TestEventsOffTheRequestPath(t *testing.T) {
 	// Only migration 0017 creates the triggers and functions that write the logs.
 	for _, f := range migrationSQLFiles(t) {
 		base := filepath.Base(f)
-		if strings.HasPrefix(base, "0017_") {
+		if strings.HasPrefix(base, "0017_") || strings.HasPrefix(base, "0023_") { // 0023 (sprint 13.3): limit_event_outbox, replaced to write the log of the organization as well
 			continue
 		}
 		if m := write.FindString(read(t, relPath(t, f))); m != "" {
-			t.Errorf("%s writes the log of events (%q): only migration 0017 does", base, strings.Join(strings.Fields(m), " "))
+			t.Errorf("%s writes the log of events (%q): only migrations 0017 and 0023 do", base, strings.Join(strings.Fields(m), " "))
 		}
 	}
 }

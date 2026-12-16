@@ -207,6 +207,26 @@ func TestPlatformSeesNoTenantUsage(t *testing.T) {
 				"platform_keys_adopt":                  "integer",
 				"record_organization_token_failure":    "boolean",
 				"tenant_organization_issuers":          "TABLE(id uuid, name text, description text, issuer text, audience text, subject_claim text, enabled boolean, require_certificate_binding boolean, created_at timestamp with time zone, updated_at timestamp with time zone)",
+				// Sprint 13.3: the event log and the grants and ceilings of organizations, the totals of usage and the conversion of v0.4.
+				"governance_convert":            "jsonb",
+				"governance_purge":              "bigint",
+				"organization_ceiling_event":    "boolean",
+				"organization_grant_set":        "boolean",
+				"organization_known":            "boolean",
+				"organization_outbox_retention": "bigint",
+				"organization_outbox_sequence":  "bigint",
+				"organization_session_kek":      "TABLE(organization_id uuid, version integer, state text, kek_version text, wrapped_key bytea)",
+				"organization_tenant_event":     "void",
+				"organization_tenant_grants":    "TABLE(model_id uuid, tenant_id uuid, created_at timestamp with time zone)",
+				"organization_tenant_outbox":    "trigger",
+				"organization_time_zones":       "TABLE(organization_id uuid, time_zone text)",
+				"organization_usage_for_limits": "TABLE(minute bigint, provider_id text, model_id text, currency text, requests bigint, tokens numeric, cost numeric)",
+				"organization_usage_report":     "TABLE(tenant_id uuid, period_start timestamp with time zone, provider text, model text, currency text, requests bigint, input_tokens bigint, output_tokens bigint, cost numeric, unpriced_requests bigint, complete_until timestamp with time zone)",
+				"organization_webhooks_due":     "SETOF uuid",
+				"platform_grant_revoke":         "integer",
+				"platform_usage_report":         "TABLE(organization_id uuid, period_start timestamp with time zone, provider text, model text, currency text, requests bigint, input_tokens bigint, output_tokens bigint, cost numeric, unpriced_requests bigint, complete_until timestamp with time zone)",
+				"tenant_is_closed":              "boolean",
+				"tenant_organization":           "TABLE(id uuid, name text, display_name text, billing_currency text)",
 			}
 			got := map[string]string{}
 			for rows.Next() {
@@ -219,13 +239,13 @@ func TestPlatformSeesNoTenantUsage(t *testing.T) {
 					// The two retention functions name usage_record: they return counts only, and the
 					// platform one drops partitions (sprint 6.2, section 5.10).
 					nameable := name == "ensure_usage_partitions" || name == "platform_retention" || name == "tenant_retention" || name == "deleted_tenant_retention" ||
-						(tbl == "usage_record" && name == "usage_record_outbox") || (tbl == "limit_event" && (name == "limit_event_outbox" || name == "tenant_outbox_retention"))
+						(tbl == "usage_record" && name == "usage_record_outbox") || (tbl == "limit_event" && (name == "limit_event_outbox" || name == "tenant_outbox_retention" || name == "organization_ceiling_event"))
 					if strings.Contains(body, tbl) && !nameable {
 						t.Errorf("the body of %s names %s", name, tbl)
 					}
 				}
 				for _, tbl := range []string{"tenant_price_version", "tenant_price_rate", "limit_event"} {
-					nameable := tbl == "limit_event" && (name == "limit_event_outbox" || name == "tenant_outbox_retention")
+					nameable := tbl == "limit_event" && (name == "limit_event_outbox" || name == "tenant_outbox_retention" || name == "organization_ceiling_event") // the last one calls organization_limit_event_append
 					if strings.Contains(body, tbl) && !nameable {
 						t.Errorf("the body of %s names %s", name, tbl)
 					}

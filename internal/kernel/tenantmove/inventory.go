@@ -59,6 +59,10 @@ type Part struct {
 	// CheckSecrets opens, in memory, the sealed secrets of the owner's files in the bundle at dir and returns
 	// how many opened. open gives the data key of a key version in the domain asked for.
 	CheckSecrets func(dir string, open func(d vault.Domain, keyVersion string) (*vault.DataKey, error)) (int, error)
+	// Released lists the tables of the owner that name the tenant and are not in the inventory (the inventory of
+	// v0.4 is fixed): release deletes the rows of each with its Delete and counts the rest with its Count, and
+	// they are not carried.
+	Released []Table
 	// Masked returns the columns of a table that the comparison leaves out (nil for none).
 	Masked func(table string, withoutSecrets bool) []string
 }

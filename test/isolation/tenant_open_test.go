@@ -30,6 +30,7 @@ func constraintOf(err error) string {
 // the guard on them is a row trigger (D-5).
 var tenantOpenGlobals = map[string]bool{
 	"app_user": true, "identity_mapping": true, "model_tenant_grant": true, "platform_issuer_tenant": true, "platform_limit_rule": true, "support_action": true,
+	"organization_limit_rule": true,
 }
 
 // insertableTables lists, from the catalogue, the tables (partitions excluded) on which the role has
@@ -328,6 +329,25 @@ var definerCalls = map[string]definerCall{
 	"platform_issuer_convert":           {sql: `SELECT pandokos.platform_issuer_convert('0192f0f0-5555-7000-8000-000000000002'::uuid), $1::uuid, $2::uuid, $3, $4`},
 	"platform_keys_adopt":               {sql: `SELECT pandokos.platform_keys_adopt(), $1::uuid, $2::uuid, $3, $4`},
 	"tenant_organization_issuers":       {sql: `SELECT r.* FROM pandokos.tenant_organization_issuers() r, $1::uuid, $2::uuid, $3, $4`},
+	// Sprint 13.3: the grants, ceilings, totals and event log of organizations. In the session of a closed tenant none has the
+	// scope it needs, so each refuses and writes nothing; the answers of the lookups name no row of the tenant.
+	"tenant_organization":           {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.tenant_organization() r`},
+	"tenant_is_closed":              {sql: `SELECT pandokos.tenant_is_closed($1::uuid), $2::uuid, $3, $4`},
+	"organization_known":            {sql: `SELECT pandokos.organization_known('0192f0f0-5555-7000-8000-000000000005'::uuid), $1::uuid, $2::uuid, $3, $4`},
+	"organization_ceiling_event":    {sql: `SELECT pandokos.organization_ceiling_event('0192f0f0-5555-7000-8000-000000000005'::uuid, 'exhausted', '0192f0f0-5555-7000-8000-000000000008'::uuid, now() - interval '1 day', now(), 0::smallint, 0), $1::uuid, $2::uuid, $3, $4`},
+	"governance_convert":            {sql: `SELECT pandokos.governance_convert(), $1::uuid, $2::uuid, $3, $4`},
+	"governance_purge":              {sql: `SELECT pandokos.governance_purge(), $1::uuid, $2::uuid, $3, $4`},
+	"organization_grant_set":        {sql: `SELECT pandokos.organization_grant_set('0192f0f0-5555-7000-8000-000000000009'::uuid, $1::uuid, true), $2::uuid, $3, $4`},
+	"organization_outbox_sequence":  {sql: `SELECT pandokos.organization_outbox_sequence(), $1::uuid, $2::uuid, $3, $4`},
+	"organization_outbox_retention": {sql: `SELECT pandokos.organization_outbox_retention(now() - interval '1 day'), $1::uuid, $2::uuid, $3, $4`},
+	"organization_session_kek":      {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.organization_session_kek(NULL::integer) r`},
+	"organization_tenant_event":     {sql: `SELECT pandokos.organization_tenant_event($1::uuid, 'suspended', 'n', ''), $2::uuid, $3, $4`},
+	"organization_tenant_grants":    {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.organization_tenant_grants() r`},
+	"organization_usage_for_limits": {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.organization_usage_for_limits(now() - interval '1 day', now(), now()) r`},
+	"organization_usage_report":     {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.organization_usage_report(now() - interval '1 day', now(), 'day') r`},
+	"organization_webhooks_due":     {sql: `SELECT r, $1::uuid, $2::uuid, $3, $4 FROM pandokos.organization_webhooks_due(10) r`},
+	"platform_grant_revoke":         {sql: `SELECT pandokos.platform_grant_revoke('0192f0f0-5555-7000-8000-000000000009'::uuid, '0192f0f0-5555-7000-8000-000000000005'::uuid), $1::uuid, $2::uuid, $3, $4`},
+	"platform_usage_report":         {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.platform_usage_report(now() - interval '1 day', now(), 'day', NULL::uuid) r`},
 }
 
 // TestTenantOpenDefinerFunctions is the part of T-977 about the definer functions: a runtime role

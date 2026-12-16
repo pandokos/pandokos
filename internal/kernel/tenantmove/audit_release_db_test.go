@@ -239,6 +239,9 @@ func TestRelease(t *testing.T) {
 		t.Errorf("the tail was not saved: %v", err)
 	}
 	for table, n := range tenantTables(t, src) {
+		if table == "organization_outbox_event" {
+			continue // the log of an organization keeps what it recorded
+		}
 		if c := src.w.DB.Count(t, `SELECT count(*)::int FROM pandokos.`+table+` WHERE tenant_id = $1::uuid`, tn.ID); c != 0 {
 			t.Errorf("%s still holds %d rows of the tenant", table, c)
 		}

@@ -78,6 +78,7 @@ func Part() tenantmove.Part {
 		CheckImported: dependenciesThere,
 		CheckSecrets:  CheckSecrets,
 		Masked:        masked,
+		Released:      released,
 	}
 }
 

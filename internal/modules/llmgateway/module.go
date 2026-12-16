@@ -1,6 +1,7 @@
 package llmgateway
 
 import (
+	"context"
 	"fmt"
 	"io/fs"
 	"slices"
@@ -10,6 +11,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/declare"
 	"github.com/pandokos/pandokos/internal/kernel/module"
 	"github.com/pandokos/pandokos/internal/kernel/outbox"
+	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenantexport"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/credentials"
@@ -20,6 +22,7 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/limits"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/migrations"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/queries"
 )
 
 // Name is the name of the module: the owner of its permissions, tables and packages in the ownership map.
@@ -27,12 +30,17 @@ const Name = "llm-gateway"
 
 // tables are the tables of the module, sorted: the ones the ownership map gives to llm-gateway.
 var tables = []string{
+	"governance_state",
 	"limit_event",
 	"limit_rule",
 	"metadata_key_policy",
 	"model",
+	"model_organization_grant",
 	"model_tenant_grant",
+	"organization_limit_rule",
+	"organization_limit_setting",
 	"platform_limit_rule",
+	"platform_organization_limit",
 	"price_import",
 	"price_rate",
 	"price_version",
@@ -89,7 +97,16 @@ func (*gateway) Tables() []string                 { return append([]string(nil),
 func (*gateway) EventTypes() []outbox.EventType   { return events.Types() }
 func (*gateway) Sections() []declare.Section      { return gwdeclare.Sections() }
 func (*gateway) ExportKinds() []tenantexport.Kind { return slices.Clone(exportKinds) }
-func (*gateway) Lifecycle() module.Lifecycle      { return module.Lifecycle{Move: gwmove.Part()} }
+func (*gateway) Lifecycle() module.Lifecycle {
+	return module.Lifecycle{Erase: eraseOrganizationLimits, Move: gwmove.Part()}
+}
+
+// eraseOrganizationLimits removes the ceilings of an organization that name the tenant of the session: the shared
+// history of the erasure does not know the table, and a tenant has a handful of them.
+func eraseOrganizationLimits(ctx context.Context, tx store.Tx, _ int) (int64, error) {
+	_, err := queries.New(tx).DeleteOrganizationLimitsOfTenant(ctx)
+	return 0, err
+}
 
 // Register builds the module's administration part when the process has the admin role: its handlers over
 // the kit, a sealer in the module's key domain, a validator over the egress guard, and a ledger over the

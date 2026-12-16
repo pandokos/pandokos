@@ -95,6 +95,7 @@ func DefaultSpec() Spec {
 			"platform_outbox_event":       {Reason: "the platform's events (tenant deletion, key versions); read by the admin role in platform scope, never changed and not removed; protected by its own policies", Restricted: true},
 			"tenant_closed":               {Reason: "the tenants that take no new row; a session reads its own tenant's row, the platform scope all; written by the erasure function", Restricted: true},
 			"organization":                {Reason: "organizations; the platform scope reads and writes them (the state through functions only), the organization scope reads its own row; protected by its own policies", Restricted: true, OrganizationPolicy: "the organization scope reads the row of its own organization"},
+			"governance_state":            {Reason: "one row: the record of the conversion", Restricted: true},
 			"upgrade_completed":           {Reason: "the schema versions the operator declared complete; read by every runtime role, written by upgrade_complete only"},
 			"membership_directory":        {Reason: "which tenants a user is a member of, for the lookup function; no runtime role has any privilege on it"},
 			"platform_service_account":    {Reason: "service accounts of the platform and the roles they hold; platform scope only", Restricted: true},
@@ -418,6 +419,49 @@ func DefaultSpec() Spec {
 				"pandokos_admin":   {"SELECT"},
 				"pandokos_worker":  {"SELECT"},
 			},
+			"governance_state": {
+				"pandokos_gateway": {"SELECT"},
+				"pandokos_admin":   {"SELECT"},
+				"pandokos_worker":  {"SELECT"},
+			},
+			"model_organization_grant": {
+				"pandokos_admin": {"INSERT(model_id,organization_id)", "SELECT"},
+			},
+			"platform_organization_limit": {
+				"pandokos_gateway": {"SELECT"},
+				"pandokos_admin":   {"DELETE", "INSERT(currency,enforce,limit_value,metric,model_id,organization_id,provider_id,thresholds)", "SELECT", "UPDATE(enforce,limit_value,thresholds,updated_at)"},
+				"pandokos_worker":  {"SELECT"},
+			},
+			"organization_limit_setting": {
+				"pandokos_gateway": {"SELECT"},
+				"pandokos_admin":   {"DELETE", "INSERT(organization_id,time_zone)", "SELECT", "UPDATE(time_zone,updated_at)"},
+				"pandokos_worker":  {"SELECT"},
+			},
+			"organization_limit_rule": {
+				"pandokos_gateway": {"SELECT"},
+				"pandokos_admin":   {"DELETE", "INSERT(currency,enforce,limit_value,metric,model_id,organization_id,provider_id,tenant_id,thresholds)", "SELECT", "UPDATE(enforce,limit_value,thresholds,updated_at)"},
+				"pandokos_worker":  {"DELETE", "SELECT"},
+			},
+			"organization_outbox_stream": {
+				"pandokos_admin":  {"SELECT"},
+				"pandokos_worker": {"SELECT"},
+			},
+			"organization_outbox_event": {
+				"pandokos_admin":  {"SELECT"},
+				"pandokos_worker": {"SELECT"},
+			},
+			"organization_event_webhook": {
+				"pandokos_admin": {
+					"DELETE",
+					"INSERT(enabled,organization_id,secret,secret_key_version,url)",
+					"SELECT(created_at,cursor_seq,enabled,failing_since,failures,last_error,last_failure_at,last_skipped_seq,last_status,last_success_at,lease_token,lease_until,next_attempt_at,organization_id,previous_secret_expires_at,previous_secret_key_version,resealed_at,secret_created_at,secret_key_version,skipped_events,updated_at,url)",
+					"UPDATE(enabled,failing_since,failures,lease_token,lease_until,next_attempt_at,previous_secret_expires_at,secret,secret_key_version,updated_at,url)",
+				},
+				"pandokos_worker": {
+					"SELECT",
+					"UPDATE(cursor_seq,failing_since,failures,last_error,last_failure_at,last_skipped_seq,last_status,last_success_at,lease_token,lease_until,next_attempt_at,previous_secret,previous_secret_key_version,resealed_at,secret,secret_key_version,skipped_events)",
+				},
+			},
 			"limit_event": {
 				"pandokos_gateway": {"INSERT(currency,kind,limit_value,metric,model,observed,percent,period_end,period_start,provider,rule_id,rule_level,subject_id,subject_kind,tenant_id)"},
 				"pandokos_admin":   {"SELECT"},
@@ -671,6 +715,71 @@ SELECT $1::uuid, 1, v.id, decode(repeat('00', 61), 'hex') FROM pandokos.kek_vers
 				Access:   map[string]string{"admin/platform": "SIU", "worker/platform": "SIU"},
 				NoPolicy: "the platform holds the key: it is read and written in platform scope by the admin and worker roles, and a tenant's session gets its own organization's row through tenant_organization_kek",
 			},
+			{
+				Table: "model_organization_grant",
+				Insert: `INSERT INTO pandokos.model_organization_grant (model_id, organization_id)
+SELECT m.id, $1::uuid FROM pandokos.model m ORDER BY m.id LIMIT 1 RETURNING organization_id::text`,
+				Key:    "organization_id",
+				Update: `created_at = now()`,
+				Access: map[string]string{"admin/platform": "SI", "admin/organization": "S"},
+			},
+			{
+				Table: "platform_organization_limit",
+				Insert: `INSERT INTO pandokos.platform_organization_limit (organization_id, metric, limit_value)
+VALUES ($1::uuid, 'requests_per_day', 1000) RETURNING id::text`,
+				Update: `limit_value = 2000`,
+				Access: map[string]string{
+					"admin/platform": "SIUD", "admin/organization": "S",
+					"gateway/tenant": "S", "admin/tenant": "S", "worker/tenant": "S",
+				},
+			},
+			{
+				Table: "organization_limit_setting",
+				Insert: `INSERT INTO pandokos.organization_limit_setting (organization_id, time_zone)
+VALUES ($1::uuid, 'Europe/Rome') RETURNING organization_id::text`,
+				Key:    "organization_id",
+				Update: `time_zone = 'UTC'`,
+				Access: map[string]string{
+					"admin/platform": "SIUD", "admin/organization": "S", "worker/organization": "S",
+					"gateway/tenant": "S", "admin/tenant": "S", "worker/tenant": "S",
+				},
+			},
+			{
+				// The rows of the fixture are defaults for the tenants of the organization (tenant_id null); the
+				// erasure of a tenant removes the rows that name it, in the tenant's session, and is tested apart.
+				Table: "organization_limit_rule",
+				Insert: `INSERT INTO pandokos.organization_limit_rule (organization_id, metric, limit_value)
+VALUES ($1::uuid, 'requests_per_day', 1000) ON CONFLICT DO NOTHING RETURNING id::text`,
+				Update: `limit_value = 2000`,
+				Access: map[string]string{
+					"admin/organization": "SIUD",
+					"gateway/tenant":     "S", "admin/tenant": "S", "worker/tenant": "S",
+				},
+			},
+			{
+				Table:  "organization_outbox_stream",
+				Insert: `INSERT INTO pandokos.organization_outbox_stream (organization_id) VALUES ($1::uuid) ON CONFLICT (organization_id) DO UPDATE SET organization_id = EXCLUDED.organization_id RETURNING organization_id::text`,
+				Key:    "organization_id",
+				Update: `last_seq = 1`,
+				Access: map[string]string{"admin/organization": "S", "worker/organization": "S"},
+			},
+			{
+				Table: "organization_outbox_event",
+				Insert: `INSERT INTO pandokos.organization_outbox_event (organization_id, type, data)
+VALUES ($1::uuid, 'io.pandokos.organization.fixture.v1', '{}') RETURNING id::text`,
+				Update: `subject = 'changed'`,
+				Access: map[string]string{"admin/organization": "S", "worker/organization": "S"},
+			},
+			{
+				// Listed after organization_kek: the version 1 of the key of the organization is the one its fixture creates.
+				Table: "organization_event_webhook",
+				Insert: `INSERT INTO pandokos.organization_event_webhook (organization_id, url, secret, secret_key_version)
+VALUES ($1::uuid, 'https://fixture.example/events', decode(repeat('00', 40), 'hex'), 1)
+ON CONFLICT (organization_id) DO NOTHING RETURNING organization_id::text`,
+				Key:    "organization_id",
+				Update: `next_attempt_at = now()`,
+				Access: map[string]string{"admin/organization": "SIUD", "worker/organization": "SU"},
+			},
 		},
 		SecurityDefiner: []string{"virtual_key_lookup", "virtual_key_directory_add", "record_auth_failure", "ensure_usage_partitions",
 			"issuer_lookup", "platform_issuer_tenant_lookup", "record_token_auth_failure", "issuer_directory_sync", "platform_issuer_mapping_count",
@@ -690,7 +799,11 @@ SELECT $1::uuid, 1, v.id, decode(repeat('00', 61), 'hex') FROM pandokos.kek_vers
 			"tenant_organization_issuers", "identity_mapping_guard", "identity_lookup", "record_organization_token_failure", "organization_support_open",
 			"platform_issuer_convert", "organization_user_create", "organization_user_update", "organization_user_release", "organization_users",
 			"organization_user_tenants", "identity_convert", "identity_legacy", "identity_split_pending",
-			"organization_issuer_mapping_count", "limit_rule_identity", "limit_rule_identity_check"},
+			"organization_issuer_mapping_count", "limit_rule_identity", "limit_rule_identity_check",
+			"tenant_organization", "organization_time_zones", "organization_known", "organization_outbox_sequence", "organization_outbox_retention",
+			"organization_tenant_outbox", "organization_tenant_event", "organization_webhooks_due", "organization_session_kek",
+			"tenant_is_closed", "platform_grant_revoke", "organization_grant_set", "organization_tenant_grants", "organization_usage_for_limits",
+			"organization_usage_report", "platform_usage_report", "organization_ceiling_event", "governance_convert", "governance_purge"},
 		Views:      []string{"provider_credential_metadata"},
 		AppendOnly: []string{"audit_event", "platform_audit_event", "price_import", "usage_record", "limit_event", "outbox_event", "platform_outbox_event", "organization_audit_event"},
 	}

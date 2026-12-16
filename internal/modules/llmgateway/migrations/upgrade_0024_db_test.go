@@ -13,18 +13,18 @@ import (
 	"github.com/pandokos/pandokos/test/isolation"
 )
 
-// TestUpgrade0023 is the upgrade test of the rolling rule for the gateway's first migration (sprint 13.2, section
-// 13): on a database at 22 with a limit rule on a mapping of v0.4, migration 0023 keeps the rule; the key
+// TestUpgrade0024 is the upgrade test of the rolling rule for the gateway's first migration (sprint 13.2, section
+// 13): on a database at 23 with a limit rule on a mapping of v0.4, migration 0024 keeps the rule; the key
 // limit_rule_subject_mapping_fkey is now constraint triggers of the same name, which still refuse to delete the
 // mapping; the ledger row declares compatible-from 20; a second run applies nothing; the lint of rule L-24 accepts
 // the file.
-func TestUpgrade0023(t *testing.T) {
+func TestUpgrade0024(t *testing.T) {
 	ms, err := module.Migrations([]module.Module{llmgateway.New(llmgateway.Options{})})
 	if err != nil {
 		t.Fatal(err)
 	}
 	d := dbtest.New(t)
-	d.MigrateTo(t, 22)
+	d.MigrateTo(t, 23)
 	super := d.Super(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
@@ -43,8 +43,8 @@ func TestUpgrade0023(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	res, err := migrate.Apply(ctx, d.Connect(t, "owner"), ms[:23], "v-test")
-	if err != nil || len(res.Applied) != 1 || res.Applied[0].Version != 23 {
+	res, err := migrate.Apply(ctx, d.Connect(t, "owner"), ms[:24], "v-test")
+	if err != nil || len(res.Applied) != 1 || res.Applied[0].Version != 24 {
 		t.Fatalf("the upgrade: %+v %v", res, err)
 	}
 
@@ -63,10 +63,10 @@ func TestUpgrade0023(t *testing.T) {
 
 	t.Run("the ledger declares the upgrade as rolling and a second run applies nothing", func(t *testing.T) {
 		var row string
-		if err := super.QueryRow(ctx, `SELECT name || ':' || compatible_from FROM pandokos.schema_migration WHERE version = 23`).Scan(&row); err != nil || row != "limit_identity:20" {
-			t.Errorf("row 23 is %q (%v), want limit_identity:20", row, err)
+		if err := super.QueryRow(ctx, `SELECT name || ':' || compatible_from FROM pandokos.schema_migration WHERE version = 24`).Scan(&row); err != nil || row != "limit_identity:20" {
+			t.Errorf("row 24 is %q (%v), want limit_identity:20", row, err)
 		}
-		res, err := migrate.Apply(ctx, d.Connect(t, "owner"), ms[:23], "v-test")
+		res, err := migrate.Apply(ctx, d.Connect(t, "owner"), ms[:24], "v-test")
 		if err != nil || len(res.Applied) != 0 {
 			t.Fatalf("a second run: %+v %v, want nothing applied", res, err)
 		}
@@ -75,9 +75,9 @@ func TestUpgrade0023(t *testing.T) {
 	t.Run("the lint accepts the file (L-24)", func(t *testing.T) {
 		var earlier []string
 		for _, m := range ms {
-			if m.Version == 23 {
+			if m.Version == 24 {
 				if m.CompatibleFrom != 20 {
-					t.Errorf("0023 declares compatible-from %d, want 20", m.CompatibleFrom)
+					t.Errorf("0024 declares compatible-from %d, want 20", m.CompatibleFrom)
 				}
 				if fs := isolation.LintRollingMigration(m.Version, m.CompatibleFrom, m.SQL, earlier); len(fs) != 0 {
 					t.Errorf("L-24 findings: %+v", fs)
