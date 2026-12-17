@@ -273,8 +273,8 @@ func TestOrganizationIdentities(t *testing.T) {
 // TestOrganizationRefusals is T-1633: a refusal is audited where the organization is known and says nothing of why.
 func TestOrganizationRefusals(t *testing.T) {
 	t.Parallel()
-	idp := dbtest.FakeOrganizationIDP(t, people)
-	w := NewWorld(t, Config{}, idp)
+	idp, away := dbtest.FakeOrganizationIDP(t, people), dbtest.FakeOrganizationIDP(t, people)
+	w := NewWorld(t, Config{}, idp, away)
 	// The start answers the same redirect to whatever the cause.
 	t.Run("the start", func(t *testing.T) {
 		none, off, suspended, deleted := w.Organization(t), w.Organization(t), w.Organization(t), w.Organization(t)
@@ -390,10 +390,14 @@ func TestOrganizationRefusals(t *testing.T) {
 		idp.Stop()
 		hops = br.Navigate(t, "/v1/auth/oidc/callback?"+q.Encode())
 		expect("a provider that is away at the callback", br, hops, "")
-		br = w.API.NewBrowser()
-		hop := w.Start(t, br, org.Name)
-		expect("a provider that is away at the start", br, []apitest.Hop{hop}, "")
 		idp.Resume()
+		// The metadata of a provider that was reached is kept: the start of one that never was reached finds it away.
+		gone := w.Organization(t)
+		w.Seed(t, gone, away)
+		away.Stop()
+		br = w.API.NewBrowser()
+		hop := w.Start(t, br, gone.Name)
+		expect("a provider that is away at the start", br, []apitest.Hop{hop}, "")
 	})
 }
 

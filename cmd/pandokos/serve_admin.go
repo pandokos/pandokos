@@ -58,6 +58,9 @@ func (p *process) setupAdmin() error {
 	opts.Sessions, opts.Accounts, opts.Idempotency = a.people.sessions, a.people.accounts, a.people.idempotency
 	opts.Origin, opts.Auth = adminOrigin(cfg), adminAuthOptions(cfg)
 	opts.OrganizationOIDC = admin.OrganizationOIDCOptions{Enabled: cfg.OrganizationOIDCActive(), PrivateHosts: cfg.Auth.OrganizationOIDC.PrivateHosts, Guard: p.guard}
+	j := cfg.Tokens.JWKS
+	opts.OrganizationOIDC.JWKS.FetchTimeout, opts.OrganizationOIDC.JWKS.RefreshInterval = time.Duration(j.FetchTimeout), time.Duration(j.RefreshInterval)
+	opts.OrganizationOIDC.JWKS.MinRefetchInterval, opts.OrganizationOIDC.JWKS.MaxStale = time.Duration(j.MinRefetchInterval), time.Duration(j.MaxStale)
 	if opts.OIDC, opts.Auth.GroupRules, err = newOIDC(cfg, p.guard, logger); err != nil {
 		return err
 	}

@@ -470,7 +470,7 @@ func decodeBody(r *http.Request, limit int64, bodyRequired bool, required []stri
 	return nil
 }
 
-// carriesSecret reports whether the body type has a member named secret: the unknown
+// carriesSecret reports whether the body type has a member named secret or ending in _secret: the unknown
 // members of such a body are not quoted, because a caller may have put the secret where a name
 // belongs. The bodies of sign-in and of a password change (members password, current_password and
 // new_password) are not among them: their unknown members are named, never their values (T-790).
@@ -481,8 +481,7 @@ func carriesSecret(dst any) bool {
 	}
 	st := t.Elem()
 	for i := range st.NumField() {
-		switch name, _, _ := strings.Cut(st.Field(i).Tag.Get("json"), ","); name {
-		case "secret":
+		if name, _, _ := strings.Cut(st.Field(i).Tag.Get("json"), ","); name == "secret" || strings.HasSuffix(name, "_secret") {
 			return true
 		}
 	}

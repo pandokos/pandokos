@@ -2,6 +2,7 @@ package queries_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -108,6 +109,26 @@ func organizationSigninStatements(c context.Context, t *testing.T, d *dbtest.Dat
 	})
 	if err != nil {
 		t.Fatalf("the removal of the provider: %v", err)
+	}
+
+	err = admin.Platform(c, func(c context.Context, tx store.Tx) error {
+		q := queries.New(tx)
+		var id string
+		if err := tx.QueryRow(c, `SELECT user_id::text FROM pandokos.organization_user WHERE organization_id = $1::uuid LIMIT 1`, org.String()).Scan(&id); err != nil {
+			t.Errorf("the user of the organization: %v", err)
+			return nil
+		}
+		mark("LockOrganizationFederatedUser")
+		if l, err := q.LockOrganizationFederatedUser(c, id); err != nil || l.ID != id || l.State != "active" {
+			t.Errorf("LockOrganizationFederatedUser: %+v %v", l, err)
+		}
+		if _, err := q.LockOrganizationFederatedUser(c, "00000000-0000-4000-8000-000000000000"); !errors.Is(err, store.ErrNoRows) {
+			t.Errorf("LockOrganizationFederatedUser of a user that is not of an organization: %v", err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("the lock of a federated user: %v", err)
 	}
 
 	hash := func(b byte) []byte {

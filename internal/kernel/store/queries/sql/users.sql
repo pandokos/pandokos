@@ -80,6 +80,15 @@ SELECT u.id, u.sign_in, u.tenant_id, u.display_name, u.email, u.state, u.state_c
  WHERE u.id = sqlc.arg(id)::uuid
    AND NOT EXISTS (SELECT 1 FROM pandokos.organization_user ou WHERE ou.user_id = u.id);
 
+-- name: LockOrganizationFederatedUser :one
+-- Platform scope: the state of a user of an organization, held until the transaction ends so that a disable waits for the
+-- session that is being made.
+SELECT u.id, u.state
+  FROM pandokos.app_user u
+ WHERE u.id = sqlc.arg(id)::uuid
+   AND EXISTS (SELECT 1 FROM pandokos.organization_user ou WHERE ou.user_id = u.id)
+   FOR UPDATE OF u;
+
 -- name: LockUser :one
 -- A user of an organization is never found here: the platform and the tenants manage no such user.
 SELECT u.id, u.sign_in, u.tenant_id, u.state

@@ -465,7 +465,7 @@ func authWarnings(c *Config) []Warning {
 	if o := c.Auth.OIDC; o.Enabled {
 		for _, m := range o.GroupMappings {
 			if strings.HasPrefix(strings.TrimSpace(m), "tenant:") {
-				ws = append(ws, Warning{Key: "auth.oidc.group_mappings", Message: "tenant: targets are deprecated: they give roles to federated users only, and an organization sets the roles of its own people"})
+				ws = append(ws, Warning{Key: "auth.oidc.group_mappings", Message: "tenant: targets are deprecated: they give roles to federated users only, and an organization sets the roles of its own people; they are removed in v1.0.0"})
 				break
 			}
 		}

@@ -290,6 +290,15 @@ func (s *server) UpdateOrganizationUser(ctx context.Context, in adminapi.UpdateO
 		if b.Roles.Set {
 			want, have := sortedCopy(b.Roles.Value), sortedCopy(cur.Roles)
 			if !SameStrings(want, have) {
+				if cur.SignIn == "oidc" {
+					owned, err := signinRulesOwnRolesOf(ctx, q, p.OrganizationID)
+					if err != nil {
+						return err
+					}
+					if owned {
+						return ErrConflict
+					}
+				}
 				if err := s.guardGrant(ctx, p, organizationRolePermissions(difference(want, have)), organizationRolePermissions(difference(have, want))); err != nil {
 					return err
 				}
@@ -384,6 +393,9 @@ func (s *server) ResetOrganizationUserPassword(ctx context.Context, in adminapi.
 	}
 	var password string
 	err = s.organizationUser(ctx, in.User, func(ctx context.Context, tx store.Tx, _ *queries.Queries, cur queries.ListOrganizationUsersRow) error {
+		if cur.SignIn == "oidc" {
+			return ErrConflict // a person of the provider has no password
+		}
 		// Whoever gets the sign-in of the user gets what its roles give.
 		target := authz.Principal{Kind: authz.KindUser, OrganizationID: p.OrganizationID, Roles: cur.Roles}
 		if err := s.guardGrant(ctx, p, target.Effective()); err != nil {

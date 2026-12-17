@@ -767,6 +767,28 @@ func (q *Queries) LockLocalAccount(ctx context.Context, id string) (LockLocalAcc
 	return i, err
 }
 
+const lockOrganizationFederatedUser = `-- name: LockOrganizationFederatedUser :one
+SELECT u.id, u.state
+  FROM pandokos.app_user u
+ WHERE u.id = $1::uuid
+   AND EXISTS (SELECT 1 FROM pandokos.organization_user ou WHERE ou.user_id = u.id)
+   FOR UPDATE OF u
+`
+
+type LockOrganizationFederatedUserRow struct {
+	ID    string
+	State string
+}
+
+// Platform scope: the state of a user of an organization, held until the transaction ends so that a disable waits for the
+// session that is being made.
+func (q *Queries) LockOrganizationFederatedUser(ctx context.Context, id string) (LockOrganizationFederatedUserRow, error) {
+	row := q.db.QueryRow(ctx, lockOrganizationFederatedUser, id)
+	var i LockOrganizationFederatedUserRow
+	err := row.Scan(&i.ID, &i.State)
+	return i, err
+}
+
 const lockUser = `-- name: LockUser :one
 SELECT u.id, u.sign_in, u.tenant_id, u.state
   FROM pandokos.app_user u

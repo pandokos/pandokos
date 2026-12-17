@@ -141,6 +141,11 @@ func (j *Job) Pass(ctx context.Context) error {
 		}); err != nil {
 			errs = append(errs, err)
 		}
+		if o.State == string(organization.StateActive) {
+			if _, err := j.DB.OrganizationAdoptFederated(ctx, id); err != nil {
+				errs = append(errs, err)
+			}
+		}
 		if o.State != string(organization.StateDeleting) {
 			continue
 		}

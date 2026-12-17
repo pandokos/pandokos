@@ -119,6 +119,7 @@ type server struct {
 	origin      OriginOptions
 	authOpts    AuthOptions
 	orgOIDC     OrganizationOIDCOptions
+	orgRP       *signinRelyingParties
 
 	// deletionGrace is Options.TenantDeletionGrace.
 	deletionGrace time.Duration
@@ -199,6 +200,10 @@ func New(o Options) (*Handler, error) {
 	}
 	s := &server{Base: o.Base, auth: o.Authenticator, sealer: o.Sealer, keys: o.Keyring,
 		sessions: o.Sessions, accounts: o.Accounts, oidc: o.OIDC, idempotency: o.Idempotency, origin: o.Origin, authOpts: o.Auth, orgOIDC: o.OrganizationOIDC}
+	var err error
+	if s.orgRP, err = newSigninRelyingParties(o.OrganizationOIDC, s); err != nil {
+		return nil, err
+	}
 	s.support.enabled, s.support.maxDuration = o.Support.Enabled, o.Support.MaxDuration
 	s.events.source, s.events.privateHosts = o.Events.Source, slices.Clone(o.Events.PrivateHosts)
 	s.events.types = slices.Clone(o.Events.Types)

@@ -16,6 +16,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/audit"
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/oidc"
+	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/secret"
 	"github.com/pandokos/pandokos/internal/kernel/session"
 	"github.com/pandokos/pandokos/internal/kernel/store"
@@ -24,10 +25,17 @@ import (
 )
 
 // GetAuthMethods says which ways of signing in the listener offers. The people of an organization sign in with a
-// password: for any organization name, known or not, the answer is the local method alone.
-func (s *server) GetAuthMethods(_ context.Context, in adminapi.GetAuthMethodsInput) (*adminapi.AuthMethods, error) {
+// password, and through the provider of its organization when it has one: a name that is unknown, inactive or without an
+// enabled provider is told as the local method alone.
+func (s *server) GetAuthMethods(ctx context.Context, in adminapi.GetAuthMethodsInput) (*adminapi.AuthMethods, error) {
 	m := &adminapi.AuthMethods{Local: adminapi.LocalAuthMethod{Enabled: s.authOpts.LocalEnabled}}
-	if s.oidc != nil && in.Organization == "" {
+	switch {
+	case in.Organization != "":
+		var err error
+		if m.Oidc, err = s.organizationMethod(ctx, in.Organization); err != nil {
+			return nil, err
+		}
+	case s.oidc != nil:
 		m.Oidc = adminapi.OidcAuthMethod{Enabled: true, DisplayName: s.authOpts.OIDCDisplayName, StartPath: "/v1/auth/oidc/start"}
 	}
 	return m, nil
@@ -41,8 +49,8 @@ const (
 
 // StartOidcSignIn sends the browser to the identity provider (section 5.8): one transaction row, the
 // seed in a cookie that binds the flow to this browser, and a 303 to the authorization endpoint.
-func (s *server) StartOidcSignIn(ctx context.Context, _ adminapi.StartOidcSignInInput) (*adminapi.Redirect, error) {
-	if s.oidc == nil {
+func (s *server) StartOidcSignIn(ctx context.Context, in adminapi.StartOidcSignInInput) (*adminapi.Redirect, error) {
+	if s.oidc == nil && !s.organizationSigninOn() {
 		return nil, errSignInDisabled
 	}
 	var live int32
@@ -57,12 +65,29 @@ func (s *server) StartOidcSignIn(ctx context.Context, _ adminapi.StartOidcSignIn
 	if live >= maxOidcLogins {
 		return nil, &retryError{code: adminapi.ProblemCodeTooManyAttempts, after: time.Minute}
 	}
-	redirect, seed, hash, err := s.oidc.Start(ctx)
+	rp, org := s.oidc, organization.ID{}
+	if in.Organization != "" {
+		// Whatever the cause, the person is sent back with the redirect of an outage and told nothing of why.
+		if rp, org, err = s.startOrganizationSignIn(ctx, stateOf(ctx), in.Organization); err != nil {
+			return s.oidcUnavailable(stateOf(ctx), unavailableCause(err)), nil
+		}
+	} else if rp == nil {
+		return nil, errSignInDisabled
+	}
+	redirect, seed, hash, err := rp.Start(ctx)
 	if err != nil {
+		if in.Organization != "" {
+			return s.oidcUnavailable(stateOf(ctx), err), nil
+		}
 		return nil, err
 	}
+	var orgRef *string
+	if !org.IsZero() {
+		id := org.String()
+		orgRef = &id
+	}
 	err = s.db.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
-		return queries.New(tx).CreateOidcLogin(ctx, queries.CreateOidcLoginParams{StateHash: hash[:], ExpiresAt: s.now().Add(oidcStateTTL)})
+		return queries.New(tx).CreateOidcLogin(ctx, queries.CreateOidcLoginParams{StateHash: hash[:], ExpiresAt: s.now().Add(oidcStateTTL), OrganizationID: orgRef})
 	})
 	if err != nil {
 		return nil, err
@@ -76,7 +101,7 @@ func (s *server) StartOidcSignIn(ctx context.Context, _ adminapi.StartOidcSignIn
 // always answers a redirect and clears the seed cookie; nothing of the provider's answer reaches the
 // response.
 func (s *server) CompleteOidcSignIn(ctx context.Context, in adminapi.CompleteOidcSignInInput) (*adminapi.Redirect, error) {
-	if s.oidc == nil {
+	if s.oidc == nil && !s.organizationSigninOn() {
 		return nil, errSignInDisabled
 	}
 	st := stateOf(ctx)
@@ -97,19 +122,28 @@ func (s *server) CompleteOidcSignIn(ctx context.Context, in adminapi.CompleteOid
 		return failed(oidcReason(err), "", tenant.ID{})
 	}
 	var taken bool
+	var orgRef *string // the organization the transaction was started for; nil: the platform's provider
 	err = s.db.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
-		org, err := queries.New(tx).TakeOidcLogin(ctx, hash[:])
+		var err error
+		orgRef, err = queries.New(tx).TakeOidcLogin(ctx, hash[:])
 		if errors.Is(err, store.ErrNoRows) {
 			return nil
 		}
-		taken = err == nil && org == nil // a transaction started for an organization is not the platform's
+		taken = err == nil
 		return err
 	})
 	if err != nil {
 		return s.oidcUnavailable(st, err), nil
 	}
-	if !taken {
+	if !taken || (orgRef == nil && s.oidc == nil) {
 		return failed("state_unknown", "", tenant.ID{})
+	}
+	if orgRef != nil {
+		org, err := organization.ParseID(*orgRef)
+		if err != nil {
+			return s.oidcUnavailable(st, err), nil
+		}
+		return s.completeOrganizationSignIn(ctx, st, query, org)
 	}
 	id, err := s.oidc.Complete(ctx, st.seed, query)
 	if err != nil {
@@ -141,6 +175,15 @@ func (s *server) CompleteOidcSignIn(ctx context.Context, in adminapi.CompleteOid
 	s.stats.oidc.Add("oidc", account.SignInOK)
 	setCookie(ctx, session.Cookie(res.Token))
 	return &adminapi.Redirect{Location: s.postSignInPath()}, nil
+}
+
+// unavailableCause is err when the outage redirect says what it is, and an outage otherwise: a refusal of the start of an
+// organization is not told.
+func unavailableCause(err error) error {
+	if errors.Is(err, errNoSigninProvider) {
+		return errSigninOff
+	}
+	return err
 }
 
 func oidcReason(err error) string {
@@ -262,27 +305,16 @@ func (s *server) federatedInput(ctx context.Context, id oidc.Identity, presented
 	// The roles are read again in the transaction that assigns them: a custom role deleted or
 	// deactivated since the read above is not assigned.
 	in.Assignable = func(ctx context.Context, q *queries.Queries, tid tenant.ID, roles []string) ([]string, error) {
-		var custom []string
-		for _, role := range roles {
-			if _, builtin := authz.RoleByName(role); !builtin {
-				custom = append(custom, role)
-			}
-		}
-		states, err := lockCustomRoles(ctx, q, custom)
-		if err != nil {
-			return nil, err
-		}
-		out := make([]string, 0, len(roles))
-		for _, role := range roles {
-			if _, builtin := authz.RoleByName(role); builtin || states[role] == "active" {
-				out = append(out, role)
-				continue
-			}
+		out, dropped, err := keepAssignable(ctx, q, roles)
+		for _, role := range dropped {
 			for i, r := range live {
 				if !r.Platform && r.Role == role && ids[r.Tenant] == tid.String() {
 					ruleSkipped(s.log, position[i], requestID)
 				}
 			}
+		}
+		if err != nil {
+			return nil, err
 		}
 		return out, nil
 	}

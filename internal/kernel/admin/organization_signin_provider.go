@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/audit"
@@ -32,6 +33,9 @@ type OrganizationOIDCOptions struct {
 	PrivateHosts []string
 	// Guard is the egress of the metadata, the key set and the token endpoint of a provider; it follows no redirect.
 	Guard *egress.Guard
+	// JWKS are the timings of the key cache of the providers (tokens.jwks.*); a member that is zero takes the default of the
+	// configuration.
+	JWKS struct{ FetchTimeout, RefreshInterval, MinRefetchInterval, MaxStale time.Duration }
 }
 
 const (
