@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/move"
+	"github.com/pandokos/pandokos/internal/kernel/store"
+	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 )
 
@@ -213,6 +215,80 @@ func TestOrganizationRelease(t *testing.T) {
 	src.rewrapTo(t, dst, back)
 	if _, err := src.importOrganization(t, back, tenant.Pin{}); err != nil {
 		t.Fatalf("importing the organization again at the source: %v", err)
+	}
+}
+
+// TestMoveSurvivesEventRetention: the retention of the outbox runs every hour for every organization, suspended or not.
+// One pass between the export and the verification at the destination, and another at the source before the release,
+// trims the oldest events; the comparison is of the window that still exists, so the verification and the release go on.
+func TestMoveSurvivesEventRetention(t *testing.T) {
+	src, dst := newCell(t), newCell(t)
+	org := src.organization(t, "rt-a", "rt-b")
+	dst.w.DB.CompleteUpgrade(t)
+	ctx := context.Background()
+	dir := src.exportOrganization(t, org)
+
+	// retain ages every event but the newest of the organization and of its tenants by two hours, as time would, and runs
+	// the retention of one hour of the cell as its worker does.
+	retain := func(c *cell) {
+		t.Helper()
+		sup := c.w.DB.Super(t)
+		for _, q := range []string{
+			`ALTER TABLE pandokos.organization_outbox_event DISABLE TRIGGER organization_outbox_event_guard`,
+			`UPDATE pandokos.organization_outbox_event e SET recorded_at = recorded_at - interval '2 hours'
+				WHERE organization_id = '` + org.ID.String() + `' AND id::text < (SELECT max(id::text) FROM pandokos.organization_outbox_event WHERE organization_id = e.organization_id)`,
+			`ALTER TABLE pandokos.organization_outbox_event ENABLE TRIGGER organization_outbox_event_guard`,
+		} {
+			if _, err := sup.Exec(ctx, q); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, tn := range org.Tenants {
+			var head int64
+			c.w.DB.QueryRow(t, `SELECT COALESCE(max(seq), 0) FROM pandokos.outbox_event WHERE tenant_id = $1::uuid`, &head, tn.ID)
+			c.w.DB.AgeOutboxUpTo(t, tn.UUID, 2*time.Hour, head-1)
+		}
+		db := c.w.DB.Open(t, store.RoleWorker)
+		if err := db.Platform(ctx, func(c context.Context, tx store.Tx) error {
+			_, err := queries.New(tx).RetainOrganizationEvents(c, time.Now().Add(-time.Hour))
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		for _, tn := range org.Tenants {
+			if err := db.WithTenant(ctx, tn.UUID, func(c context.Context, tx store.Tx) error {
+				_, err := queries.New(tx).TenantOutboxRetention(c, queries.TenantOutboxRetentionParams{EventHours: 1, Batch: 1000})
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	countOf := func(c *cell) (orgEvents, tenantEvents int) {
+		ids := []string{org.Tenants[0].ID, org.Tenants[1].ID}
+		c.w.DB.QueryRow(t, `SELECT count(*)::int FROM pandokos.organization_outbox_event WHERE organization_id = $1::uuid`, &orgEvents, org.ID.String())
+		c.w.DB.QueryRow(t, `SELECT count(*)::int FROM pandokos.outbox_event WHERE tenant_id = ANY($1::uuid[])`, &tenantEvents, ids)
+		return orgEvents, tenantEvents
+	}
+	o0, t0 := countOf(src)
+	if o0 < 2 || t0 < 2 {
+		t.Fatalf("the fixture has %d organization events and %d tenant events, want at least two of each to leave a window", o0, t0)
+	}
+
+	dst.rewrapTo(t, src, dir)
+	if _, err := dst.importOrganization(t, dir, tenant.Pin{}); err != nil {
+		t.Fatalf("import: %v", err)
+	}
+	retain(dst)
+	if rep, err := move.Verify(ctx, move.VerifyOptions{Parts: moveParts(), Target: dst.target("destination", tenant.Pin{}), BundleDir: dir, Version: "test"}); err != nil || len(rep.Differences) != 0 {
+		t.Fatalf("verify at the destination after a retention pass: %+v %v", rep, err)
+	}
+	retain(src)
+	if o1, t1 := countOf(src); o1 >= o0 || t1 >= t0 {
+		t.Fatalf("the retention removed nothing at the source (%d to %d organization events, %d to %d tenant events)", o0, o1, t0, t1)
+	}
+	if _, err := src.releaseOrganization(t, dir, org.Name, true); err != nil {
+		t.Fatalf("release after a retention pass: %v", err)
 	}
 }
 

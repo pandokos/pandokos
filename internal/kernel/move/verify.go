@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strconv"
 	"time"
 
@@ -267,6 +268,37 @@ func (c *comparer) setHeads(audit, outbox int64) error {
 	return nil
 }
 
+// retained are the event logs that the retention of the outbox trims from the oldest end at any time, also for a
+// suspended organization and a tenant being moved: a comparison of them is of the window that still exists.
+var retained = map[string]bool{"outbox_event": true, "organization_outbox_event": true}
+
+// window compares an event log that retention may have trimmed since the export: the live rows (up to the head of the
+// manifest) must be the last rows of the bundle's file, in its order (the order of the sequence, or of the identifier
+// for an event that has no number yet), byte for byte. A log that retention emptied has nothing left to compare and
+// passes. Retention removes by age, which is the order of both keys up to events written in the same instant.
+func (c *comparer) window(table, statement string, f File) (live int64, same bool, err error) {
+	var buf bytes.Buffer
+	if live, err = copyOut(c.ctx, c.tx, &buf, statement); err != nil {
+		return 0, false, fmt.Errorf("%s: %w", table, err)
+	}
+	have, err := rows(buf.Bytes())
+	if err != nil {
+		return 0, false, err
+	}
+	text, err := readFile(c.dir, f)
+	if err != nil {
+		return 0, false, err
+	}
+	want, err := rows(text)
+	if err != nil {
+		return 0, false, err
+	}
+	if len(have) > len(want) {
+		return live, false, nil
+	}
+	return live, slices.EqualFunc(have, want[len(want)-len(have):], bytes.Equal), nil
+}
+
 // inventory compares the files of the tables of an inventory. prefix names the statements that stand for the full
 // export of a table, and chain the table that only the import compares: the chain moves with the rows the move writes.
 func (c *comparer) inventory(inv []Table, files []File, prefix map[string]string, chain string) error {
@@ -289,7 +321,11 @@ func (c *comparer) inventory(inv []Table, files []File, prefix map[string]string
 		var live int64
 		var same bool
 		var err error
-		if mask != nil || userTables[t.Name] {
+		if retained[t.Name] {
+			if live, same, err = c.window(t.Name, statement, f); err != nil {
+				return err
+			}
+		} else if mask != nil || userTables[t.Name] {
 			var buf bytes.Buffer
 			if live, err = copyOut(c.ctx, c.tx, &buf, statement); err != nil {
 				return fmt.Errorf("%s: %w", t.Name, err)
