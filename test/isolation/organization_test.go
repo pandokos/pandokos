@@ -229,7 +229,7 @@ func TestOrganizationTableMatrix(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		listed := map[string]bool{"idempotency_key": true, "support_action": true} // tables of Spec.Global with a nullable organization column (L-26)
+		listed := map[string]bool{"idempotency_key": true, "support_action": true, "oidc_login": true} // tables of Spec.Global with a nullable organization column (L-26)
 		for _, o := range spec.Organization {
 			listed[o.Table] = true
 		}
@@ -320,11 +320,13 @@ var newDefiners = map[string]string{
 	"upgrade_complete":                     "text",
 }
 
-// cellDefiners are the definer functions of migration 0026 with what each returns.
+// cellDefiners are the definer functions of sprint 13.4 (migrations 0026 and 0027) with what each returns.
 var cellDefiners = map[string]string{
-	"cell_organization_of":      "uuid",
-	"cell_organization_holds":   "boolean",
-	"cell_outside_organization": "bigint",
+	"organization_signin_user":        "TABLE(o_user_id uuid, o_state text, o_created boolean, o_previous_roles text[])",
+	"organization_signin_adopt_users": "integer",
+	"cell_organization_of":            "uuid",
+	"cell_organization_holds":         "boolean",
+	"cell_outside_organization":       "bigint",
 }
 
 // governanceDefiners are the definer functions of sprint 13.3 (migrations 0023 and 0025) with what each returns.
@@ -361,7 +363,7 @@ var identityDefiners = map[string]string{
 	"organization_user_release":         "integer",
 	"organization_user_tenants":         "SETOF uuid",
 	"organization_user_update":          "text",
-	"organization_users":                "TABLE(id uuid, display_name text, email text, state text, state_changed_at timestamp with time zone, roles text[], username text, must_change boolean, password_expires_at timestamp with time zone, split boolean, created_at timestamp with time zone, updated_at timestamp with time zone)",
+	"organization_users":                "TABLE(id uuid, display_name text, email text, state text, state_changed_at timestamp with time zone, roles text[], username text, must_change boolean, password_expires_at timestamp with time zone, split boolean, created_at timestamp with time zone, updated_at timestamp with time zone, sign_in text)",
 	"record_organization_token_failure": "boolean",
 	"tenant_organization_issuers":       "TABLE(id uuid, name text, description text, issuer text, audience text, subject_claim text, enabled boolean, require_certificate_binding boolean, created_at timestamp with time zone, updated_at timestamp with time zone)",
 }

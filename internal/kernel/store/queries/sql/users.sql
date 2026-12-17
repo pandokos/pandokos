@@ -45,8 +45,14 @@ SELECT COALESCE(pandokos.platform_user_lookup(sqlc.narg(user_id), sqlc.narg(user
 DELETE FROM pandokos.oidc_login WHERE state_hash = $1 AND expires_at > now();
 
 -- name: CreateOidcLogin :exec
-INSERT INTO pandokos.oidc_login (state_hash, expires_at)
-VALUES (sqlc.arg(state_hash)::bytea, sqlc.arg(expires_at)::timestamptz);
+-- organization_id is NULL for the platform's provider.
+INSERT INTO pandokos.oidc_login (state_hash, expires_at, organization_id)
+VALUES (sqlc.arg(state_hash)::bytea, sqlc.arg(expires_at)::timestamptz, sqlc.narg(organization_id)::uuid);
+
+-- name: TakeOidcLoginOrganization :one
+-- Takes the transaction like TakeOidcLogin and answers its organization, NULL for the platform's provider; no row when
+-- it is unknown or expired.
+DELETE FROM pandokos.oidc_login WHERE state_hash = $1 AND expires_at > now() RETURNING organization_id;
 
 -- name: CountOidcLogins :one
 SELECT count(*)::integer AS live FROM pandokos.oidc_login WHERE expires_at > now();

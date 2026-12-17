@@ -398,14 +398,17 @@ CREATE POLICY organization_isolation ON pandokos.organization_user_identity
 GRANT SELECT ON pandokos.organization_user_identity TO pandokos_admin;
 
 -- 3. A sign-in transaction started for an organization names it; NULL is the platform's provider, the only
---    kind a binary of v0.4 writes.
+--    kind a binary of v0.4 writes. The column has no foreign key (rule L-24 refuses one in a rolling migration):
+--    a transaction lives an hour at most and the erasure of the organization removes what names it.
 ALTER TABLE pandokos.oidc_login ADD COLUMN organization_id uuid;
-ALTER TABLE pandokos.oidc_login ADD CONSTRAINT oidc_login_organization_fkey
-    FOREIGN KEY (organization_id) REFERENCES pandokos.organization (id);
 GRANT INSERT (organization_id) ON pandokos.oidc_login TO pandokos_admin;
 
 -- The functions below move an identity of the platform's provider; user_identity has no such policy for the owner.
 CREATE POLICY user_identity_signin ON pandokos.user_identity FOR ALL TO pandokos_owner USING (true) WITH CHECK (true);
+-- The adoption writes its action in the platform's log, as the owner, inside its function.
+CREATE POLICY platform_audit_event_signin_insert ON pandokos.platform_audit_event
+    FOR INSERT TO pandokos_owner
+    WITH CHECK (action = 'identity.federated_adopt');
 
 -- 4. The user of a sign-in, in the session of the organization. It finds the identity, or makes the user when
 --    p_provision says so (the caller decided that the rules give a role); it follows the display attributes;

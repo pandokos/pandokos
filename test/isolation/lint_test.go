@@ -251,7 +251,7 @@ func TestDefaultSpecMatchesDesign(t *testing.T) {
 				"pandokos_admin": {"DELETE", "INSERT(failures,key,kind,last_failure_at,locked_until,window_started_at)", "SELECT", "UPDATE(failures,last_failure_at,locked_until,window_started_at)"},
 			},
 			"oidc_login": {
-				"pandokos_admin": {"DELETE", "INSERT(expires_at,state_hash)", "SELECT"},
+				"pandokos_admin": {"DELETE", "INSERT(expires_at,organization_id,state_hash)", "SELECT"},
 			},
 			"idempotency_key": {
 				"pandokos_admin": {"DELETE", "INSERT(expires_at,key,locked_until,operation,organization_id,principal_id,principal_kind,request_hash,salt,tenant_id)", "SELECT",
@@ -328,6 +328,18 @@ func TestDefaultSpecMatchesDesign(t *testing.T) {
 			},
 			"organization_local_account": {
 				"pandokos_admin": {"INSERT(must_change,organization_id,password_expires_at,password_hash,user_id,username)", "SELECT", "UPDATE(must_change,password_changed_at,password_expires_at,password_hash)"},
+			},
+			"organization_signin_provider": {
+				"pandokos_admin": {
+					"DELETE",
+					"INSERT(algorithms,auto_provision,client_auth,client_id,client_secret,client_secret_key_version,display_name,email_claim,enabled,group_rules,groups_claim,issuer,name_claim,organization_id,scopes)",
+					"SELECT",
+					"UPDATE(algorithms,auto_provision,client_auth,client_id,client_secret,client_secret_key_version,display_name,email_claim,enabled,group_rules,groups_claim,issuer,name_claim,scopes)",
+				},
+				"pandokos_worker": {"SELECT", "UPDATE(client_secret,client_secret_key_version,resealed_at)"},
+			},
+			"organization_user_identity": {
+				"pandokos_admin": {"SELECT"},
 			},
 			"organization_kek": {
 				"pandokos_admin":  {"INSERT(kek_version,organization_id,version,wrapped_key)", "SELECT", "UPDATE(kek_version,state,wrapped_key)"},
@@ -696,6 +708,26 @@ SELECT $1::uuid, 1, v.id, decode(repeat('00', 61), 'hex') FROM pandokos.kek_vers
 				NoPolicy: "the platform holds the key: it is read and written in platform scope by the admin and worker roles, and a tenant's session gets its own organization's row through tenant_organization_kek",
 			},
 			{
+				// Listed after organization_kek: the version 1 of the key of the organization is the one its fixture creates.
+				Table: "organization_signin_provider",
+				Insert: `INSERT INTO pandokos.organization_signin_provider (organization_id, issuer, client_id, client_secret, client_secret_key_version)
+VALUES ($1::uuid, 'https://fixture.example', 'fixture', decode(repeat('00', 40), 'hex'), 1)
+ON CONFLICT (organization_id) DO NOTHING RETURNING organization_id::text`,
+				Key:    "organization_id",
+				Update: `client_secret_key_version = 1`,
+				Access: map[string]string{"admin/organization": "SIUD", "worker/organization": "SU"},
+			},
+			{
+				Table: "organization_user_identity",
+				Insert: `WITH u AS (INSERT INTO pandokos.app_user (sign_in) VALUES ('oidc') RETURNING id),
+ o AS (INSERT INTO pandokos.organization_user (organization_id, user_id) SELECT $1::uuid, u.id FROM u RETURNING user_id)
+INSERT INTO pandokos.organization_user_identity (organization_id, user_id, issuer, subject)
+SELECT $1::uuid, o.user_id, 'https://fixture.example', 'fx-' || substr(md5(random()::text), 1, 12) FROM o RETURNING user_id::text`,
+				Key:    "user_id",
+				Update: `subject = 'changed'`,
+				Access: map[string]string{"admin/organization": "S"},
+			},
+			{
 				Table: "organization_transit_key",
 				Insert: `INSERT INTO pandokos.organization_transit_key (organization_id, name)
 VALUES ($1::uuid, 'fx-' || substr(md5(random()::text), 1, 12)) RETURNING organization_id::text`,
@@ -779,6 +811,7 @@ ON CONFLICT (organization_id) DO NOTHING RETURNING organization_id::text`,
 			"usage_record_outbox", "limit_event_outbox", "tenant_deletion_outbox", "kek_version_outbox", "event_destination_directory_sync",
 			"outbox_relay_claim", "outbox_relay_state", "tenant_outbox_retention",
 			"cell_other_tenants", "cell_organization_of", "cell_organization_holds", "cell_outside_organization",
+			"organization_signin_user", "organization_signin_adopt_users",
 			"audit_seal_organization", "organization_retention", "organization_key_lookup", "record_organization_auth_failure",
 			"tenant_organization_kek", "organization_kek_hold", "organization_kek_open", "organization_kek_stale", "organization_kek_usage", "organization_kek_retire",
 			"organization_adopt_tenants", "organization_tenant_create", "organization_tenant_update", "organization_tenant_set_state",

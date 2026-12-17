@@ -339,7 +339,7 @@ func TestIdentityNewTablesAreAllCovered(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	known := map[string]bool{"service_account": true, "subject_mapping": true} // tables of v0.4 that the patterns also match
+	known := map[string]bool{"service_account": true, "subject_mapping": true, "organization_user_identity": true} // tables of v0.4 that the patterns also match, and the identities of sprint 13.4, which Spec.Organization covers
 	for _, n := range names {
 		if !slices.Contains(covered, n) && !known[n] {
 			t.Errorf("table %s looks like an identity table and the matrix of T-1472 does not name it", n)
@@ -452,7 +452,7 @@ func TestIdentityDefinerFunctions(t *testing.T) {
 			for _, f := range rows.FieldDescriptions() {
 				cols = append(cols, f.Name)
 			}
-			want := []string{"id", "display_name", "email", "state", "state_changed_at", "roles", "username", "must_change", "password_expires_at", "split", "created_at", "updated_at"}
+			want := []string{"id", "display_name", "email", "state", "state_changed_at", "roles", "username", "must_change", "password_expires_at", "split", "created_at", "updated_at", "sign_in"}
 			if !slices.Equal(cols, want) {
 				t.Errorf("columns %v, want %v", cols, want)
 			}

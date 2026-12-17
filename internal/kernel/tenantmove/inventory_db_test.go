@@ -73,9 +73,9 @@ func scoped(t *testing.T, d *dbtest.Database) (scoped, all []string) {
 	}
 	for n := range lead {
 		// The link to an organization (sprint 13.1), the people of an organization and the identity mappings
-		// (sprint 13.2) are not in the inventory of v0.4.
+		// (sprint 13.2) are not in the inventory of v0.4; nor are the identities of those people (sprint 13.4).
 		if n == "organization_tenant" || n == "identity_mapping" || n == "organization_user" || n == "organization_local_account" ||
-			n == "organization_outbox_event" || n == "organization_limit_rule" {
+			n == "organization_user_identity" || n == "organization_outbox_event" || n == "organization_limit_rule" {
 			continue
 		}
 		scoped = append(scoped, n)

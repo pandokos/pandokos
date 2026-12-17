@@ -178,17 +178,19 @@ func (q *Queries) CreateMembership(ctx context.Context, arg CreateMembershipPara
 }
 
 const createOidcLogin = `-- name: CreateOidcLogin :exec
-INSERT INTO pandokos.oidc_login (state_hash, expires_at)
-VALUES ($1::bytea, $2::timestamptz)
+INSERT INTO pandokos.oidc_login (state_hash, expires_at, organization_id)
+VALUES ($1::bytea, $2::timestamptz, $3::uuid)
 `
 
 type CreateOidcLoginParams struct {
-	StateHash []byte
-	ExpiresAt time.Time
+	StateHash      []byte
+	ExpiresAt      time.Time
+	OrganizationID *string
 }
 
+// organization_id is NULL for the platform's provider.
 func (q *Queries) CreateOidcLogin(ctx context.Context, arg CreateOidcLoginParams) error {
-	_, err := q.db.Exec(ctx, createOidcLogin, arg.StateHash, arg.ExpiresAt)
+	_, err := q.db.Exec(ctx, createOidcLogin, arg.StateHash, arg.ExpiresAt, arg.OrganizationID)
 	return err
 }
 
@@ -941,6 +943,19 @@ func (q *Queries) TakeOidcLogin(ctx context.Context, stateHash []byte) (int64, e
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const takeOidcLoginOrganization = `-- name: TakeOidcLoginOrganization :one
+DELETE FROM pandokos.oidc_login WHERE state_hash = $1 AND expires_at > now() RETURNING organization_id
+`
+
+// Takes the transaction like TakeOidcLogin and answers its organization, NULL for the platform's provider; no row when
+// it is unknown or expired.
+func (q *Queries) TakeOidcLoginOrganization(ctx context.Context, stateHash []byte) (*string, error) {
+	row := q.db.QueryRow(ctx, takeOidcLoginOrganization, stateHash)
+	var organization_id *string
+	err := row.Scan(&organization_id)
+	return organization_id, err
 }
 
 const tenantIDsByName = `-- name: TenantIDsByName :many

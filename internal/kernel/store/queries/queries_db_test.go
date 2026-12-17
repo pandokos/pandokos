@@ -477,6 +477,9 @@ func TestEveryStatement(t *testing.T) {
 		// Sprint 13.4: the pin of a cell to an organization and the key of an organization in the key service.
 		organizationCellStatements(c, t, d, called)
 
+		// Sprint 13.4: the sign-in provider of an organization.
+		organizationSigninStatements(c, t, d, called)
+
 		// The kernel's statements, and nothing was prepared on the server.
 		var names []string
 		typ := reflect.TypeOf(&queries.Queries{})
@@ -486,8 +489,8 @@ func TestEveryStatement(t *testing.T) {
 			}
 		}
 		sort.Strings(names)
-		if len(names) != 338 {
-			t.Errorf("the generated package has %d statements, want 338: %v", len(names), names)
+		if len(names) != 346 {
+			t.Errorf("the generated package has %d statements, want 346: %v", len(names), names)
 		}
 		for _, name := range names {
 			if !called[name] {
