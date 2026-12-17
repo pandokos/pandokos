@@ -179,6 +179,12 @@ func (db *DB) PinAllowsTenant(ctx context.Context, id tenant.ID) (bool, error) {
 // PinAllowsTenantFor is PinAllowsTenant for a pin the caller holds: the authenticator and the administration
 // server carry their own copy of the pin of the pool.
 func (db *DB) PinAllowsTenantFor(ctx context.Context, pin tenant.Pin, id tenant.ID) (bool, error) {
+	return db.pinAllowsOn(ctx, pin, id, nil)
+}
+
+// pinAllowsOn answers PinAllowsTenantFor. With a transaction t it asks the database on t and remembers nothing; with
+// none it asks on a transaction of its own, which has ended when the answer is known, and remembers a yes.
+func (db *DB) pinAllowsOn(ctx context.Context, pin tenant.Pin, id tenant.ID, t Tx) (bool, error) {
 	if pin.Kind() != tenant.PinOrganization {
 		return pin.Allows(id), nil
 	}
@@ -189,17 +195,25 @@ func (db *DB) PinAllowsTenantFor(ctx context.Context, pin tenant.Pin, id tenant.
 	if _, ok := db.allowed.Load(key); ok {
 		return true, nil
 	}
+	ask := func(ctx context.Context, q Tx) (bool, error) {
+		return queries.New(q).CellOrganizationHolds(ctx, queries.CellOrganizationHoldsParams{Organization: pin.Organization().String(), Tenant: id.String()})
+	}
 	var holds bool
-	err := db.Unscoped(ctx, func(ctx context.Context, tx Tx) error {
-		var err error
-		holds, err = queries.New(tx).CellOrganizationHolds(ctx, queries.CellOrganizationHoldsParams{Organization: pin.Organization().String(), Tenant: id.String()})
-		return err
-	})
+	var err error
+	if t != nil {
+		holds, err = ask(ctx, t)
+	} else {
+		err = db.Unscoped(ctx, func(ctx context.Context, tx Tx) error {
+			var err error
+			holds, err = ask(ctx, tx)
+			return err
+		})
+		if err == nil && holds {
+			db.allowed.Store(key, struct{}{})
+		}
+	}
 	if err != nil {
 		return false, fmt.Errorf("store: check the pin: %w", err)
-	}
-	if holds {
-		db.allowed.Store(key, struct{}{})
 	}
 	return holds, nil
 }

@@ -66,7 +66,20 @@ type tx struct {
 	db *DB
 }
 
-func (x tx) pinCheck(ctx context.Context, id tenant.ID) error { return x.db.checkPin(ctx, id) }
+// pinCheck asks the database on the transaction that is already held: a second pool connection would not see a
+// tenant this transaction created and has not committed, and would hold two connections at once. The answer of
+// an organization pin is not remembered here: the transaction may still roll back.
+func (x tx) pinCheck(ctx context.Context, id tenant.ID) error {
+	ok, err := x.db.pinAllowsOn(ctx, x.db.pin, id, x)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		x.db.refuse()
+		return ErrTenantNotPinned
+	}
+	return nil
+}
 
 func (x tx) Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
 	return x.t.Exec(ctx, sql, args...)

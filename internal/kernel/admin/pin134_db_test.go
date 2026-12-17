@@ -9,6 +9,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/admin"
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/organization"
+	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/test/apitest"
 )
@@ -33,6 +34,9 @@ func TestOrganizationPinnedCellAdministration(t *testing.T) {
 	}
 	api := apitest.NewOn(t, base.DB, apitest.WithBase(func(o *admin.BaseOptions) {
 		o.Pin = tenant.PinToOrganization(id)
+		// The store of the server is pinned too, as the one of a cell is: the tenant that the organization creates
+		// after the start is checked on the transaction that creates it, before it is committed.
+		o.DB = base.DB.OpenPinned(t, store.RoleAdmin, tenant.PinToOrganization(id), nil)
 		o.OnPinRefusal = func(g string) { mu.Lock(); guards = append(guards, g); mu.Unlock() }
 	}))
 	count := func(guard string) int {

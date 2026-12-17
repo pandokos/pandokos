@@ -9,6 +9,7 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/store"
+	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/test/dbtest"
 )
@@ -151,6 +152,57 @@ func TestOrganizationPin(t *testing.T) {
 		fresh := d.SeedOrganizationTenant(t, orgA, "pin-fresh")
 		if err := db.WithTenant(ctx(t), fresh, noop); err != nil {
 			t.Errorf("a tenant the organization created after the start: %v", err)
+		}
+	})
+
+	t.Run("a tenant created and bound in the same transaction is allowed, and a rollback leaves nothing remembered", func(t *testing.T) {
+		db := openPinned(t, d, store.RoleAdmin, tenant.PinToOrganization(orgA), refused)
+		reset()
+		var created tenant.ID
+		create := func(c context.Context, tx store.Tx, name string) (tenant.ID, error) {
+			text, err := queries.New(tx).CreateOrganizationTenant(c, queries.CreateOrganizationTenantParams{Name: name})
+			if err != nil {
+				return tenant.ID{}, err
+			}
+			return tenant.ParseID(text)
+		}
+		errRollBack := errors.New("roll back")
+		err := db.WithOrganization(ctx(t), orgA, func(c context.Context, tx store.Tx) error {
+			id, err := create(c, tx, "pin-uncommitted")
+			if err != nil {
+				return err
+			}
+			created = id
+			if err := store.BindOrganizationTenant(c, tx, id); err != nil {
+				return err
+			}
+			return errRollBack
+		})
+		if !errors.Is(err, errRollBack) {
+			t.Fatalf("a tenant created and bound in one transaction: %v, want the rollback", err)
+		}
+		if ok, err := db.PinAllowsTenant(ctx(t), created); err != nil || ok {
+			t.Errorf("the tenant of a rolled back transaction: %v, %v; want false", ok, err)
+		}
+		if g := refusals(); len(g) != 0 {
+			t.Errorf("the creation was counted as a refusal: %v", g)
+		}
+		// Within one connection: a pool of one cannot serve a second transaction while this one is open.
+		one, err := store.Open(store.Options{Conn: d.ConnOptions(string(store.RoleAdmin)), Role: store.RoleAdmin, MaxConns: 1, Migrations: realSet(t), Pin: tenant.PinToOrganization(orgA)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(one.Close)
+		c, stop := context.WithTimeout(ctx(t), 10*time.Second)
+		defer stop()
+		if err := one.WithOrganization(c, orgA, func(c context.Context, tx store.Tx) error {
+			id, err := create(c, tx, "pin-one-connection")
+			if err != nil {
+				return err
+			}
+			return store.BindOrganizationTenant(c, tx, id)
+		}); err != nil {
+			t.Errorf("a pool of one connection creates and binds a tenant: %v", err)
 		}
 	})
 

@@ -229,6 +229,21 @@ func TestOrganizationMovesBetweenCells(t *testing.T) {
 	if code, _ := api(t, p, "old.test", http.MethodGet, "/v1/organizations/"+orgID+"/token-issuers", secret(alpha.OrgKey), nil); code != http.StatusUnauthorized && code != http.StatusNotFound {
 		t.Errorf("the organization's key at the source: status %d, want 401 or 404", code)
 	}
+	// The pinned process itself creates a tenant of the organization: it is served at once, with no restart.
+	code, created := api(t, p, PoolHost, http.MethodPost, "/v1/organizations/"+orgID+"/tenants", secret(alpha.OrgKey), map[string]any{"name": "created-after-the-move"})
+	if code != http.StatusCreated {
+		t.Fatalf("the pinned cell creates a tenant of its organization: status %d %s", code, created)
+	}
+	var made struct {
+		Tenant   struct{ ID string }     `json:"tenant"`
+		AdminKey struct{ Secret string } `json:"admin_key"`
+	}
+	if err := json.Unmarshal(created, &made); err != nil {
+		t.Fatal(err)
+	}
+	if code, b := api(t, p, PoolHost, http.MethodGet, "/v1/tenants/"+made.Tenant.ID+"/credentials", made.AdminKey.Secret, nil); code != http.StatusOK {
+		t.Errorf("the tenant created in the pinned cell, through its own key: status %d %s, want 200", code, b)
+	}
 	// The cell that is not pinned (the pool) still serves another organization.
 	resumeOrganization(p.Pool, gamma, gamma)
 	if code, body := chat(t, p, "old.test", gamma.Key); code != http.StatusOK {
