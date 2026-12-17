@@ -1,5 +1,3 @@
-//go:build sprint134
-
 package signin
 
 import (
@@ -68,15 +66,15 @@ func TestOrganizationSignIn(t *testing.T) {
 		t.Errorf("federated users %v", list)
 	}
 
-	signins := rowsOf(t, w, org.ID, signInActions...)
+	entries := rowsOf(t, w, org.ID, signInActions...)
 	var ok bool
-	for _, r := range signins {
+	for _, r := range entries {
 		if r.Outcome == "success" && r.Detail["method"] == "oidc" {
 			ok = true
 		}
 	}
 	if !ok {
-		t.Errorf("no sign-in row of the method oidc in the organization's log: %+v", signins)
+		t.Errorf("no sign-in row of the method oidc in the organization's log: %+v", entries)
 	}
 	for _, r := range w.DB.PlatformAuditRows(t) {
 		if r.Detail["method"] == "oidc" {

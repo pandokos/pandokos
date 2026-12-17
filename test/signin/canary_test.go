@@ -1,5 +1,3 @@
-//go:build sprint134
-
 package signin
 
 import (
@@ -69,7 +67,7 @@ func TestSigninCanary(t *testing.T) {
 	}
 	record("me", br.Do(t, "GET", "/v1/me", nil, nil))
 	record("users", org.Do(t, "GET", "/users", nil, nil))
-	br, hops = w.SignIn(t, org.Name, idp, "carl")
+	_, hops = w.SignIn(t, org.Name, idp, "carl")
 	for i, h := range hops {
 		outs = append(outs, output{fmt.Sprintf("refused hop %d", i), h.URL + h.Location + fmt.Sprint(h.Header) + string(h.Body)})
 	}

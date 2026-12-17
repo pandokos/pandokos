@@ -1,5 +1,3 @@
-//go:build sprint134
-
 package signin
 
 import (
@@ -124,13 +122,6 @@ func rowsOf(t testing.TB, w *World, orgID string, actions ...string) []dbtest.Au
 // signInActions are the audit actions of a sign-in of the organization's log: the design names auth.signin, the
 // product's existing actions are auth.sign_in and auth.failure.
 var signInActions = []string{"auth.signin", "auth.sign_in", "auth.failure"}
-
-func orgOf(t testing.TB, w *World, name string) string {
-	t.Helper()
-	var id string
-	w.DB.SuperQueryRow(t, `SELECT id::text FROM pandokos.organization WHERE name = $1`, &id, name)
-	return id
-}
 
 type tenantID = tenant.ID
 

@@ -1,5 +1,3 @@
-//go:build sprint134
-
 package authn_test
 
 import (

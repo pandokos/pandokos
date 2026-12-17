@@ -1,5 +1,3 @@
-//go:build sprint134
-
 package cli_test
 
 import (
