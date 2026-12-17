@@ -168,13 +168,14 @@ func TestOrganizationSigninRules(t *testing.T) {
 		if got, err := call(tx1); err != nil || got != "true" {
 			t.Fatalf("the first sign-in: %q %v", got, err)
 		}
+		second := d.Super(t) // a connection of its own: a pgx connection is not for two goroutines
 		var wg sync.WaitGroup
 		var got2 string
 		var err2 error
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			err2 = pgx.BeginFunc(ctx, super, func(tx pgx.Tx) error {
+			err2 = pgx.BeginFunc(ctx, second, func(tx pgx.Tx) error {
 				var err error
 				got2, err = call(tx)
 				return err
