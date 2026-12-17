@@ -1,4 +1,4 @@
-//go:build upgrade && sprint134
+//go:build upgrade
 
 // The tests of the upgrade for cells (T-1641, T-1642).
 package upgrade
@@ -24,7 +24,7 @@ const (
 // tenancy.pinned_organization (the organization its tenant was adopted into) serves the same tenant.
 func TestPinnedSiloUpgrades(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newSiloWorld(t)
 	a := w.tenants["a"]
 	pinned := append(append([]string{}, w.env...), pinnedTenantEnv+a.ID)
 

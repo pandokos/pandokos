@@ -1,4 +1,4 @@
-//go:build upgrade && sprint134
+//go:build upgrade
 
 package upgrade
 

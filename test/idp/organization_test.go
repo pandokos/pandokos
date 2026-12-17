@@ -1,4 +1,4 @@
-//go:build idp && sprint134
+//go:build idp
 
 package idp
 
@@ -180,11 +180,9 @@ func TestKeycloakOrganizationSignIn(t *testing.T) {
 		t.Errorf("the auditor creates a tenant: %d", r.Status)
 	}
 
-	// A person in no group of the rules is refused and nothing says why.
-	if err := kc.setGroup(who.username, groupOrgAuditors, false); err != nil {
-		t.Fatal(err)
-	}
-	b3, end := o.signIn(t, login)
+	// A person that is new and in no group of the rules is refused and nothing says why.
+	stranger := person(t, "bob")
+	b3, end := o.signIn(t, func(authURL string) string { return kcLogin(t, authURL, stranger) })
 	if signedIn(end) || b3.Token() != "" {
 		t.Errorf("a person with no group signed in: %d %q", end.Status, end.Location)
 	}
@@ -333,25 +331,55 @@ func authentikLogin(t *testing.T, authURL, user, password string) string {
 	}
 	slug := strings.Trim(strings.TrimPrefix(flow.Path, "/if/flow/"), "/")
 	executor := flow.Scheme + "://" + flow.Host + "/api/v3/flows/executor/" + slug + "/?query=" + url.QueryEscape(flow.RawQuery)
-	post := func(body map[string]any) map[string]any {
-		b, _ := json.Marshal(body)
-		resp, err := client.Post(executor, "application/json", bytes.NewReader(b))
-		if err != nil {
-			t.Fatalf("authentik flow: %v", err)
+	// The executor answers an answer to a stage with a redirect to the next challenge: a request follows it by hand, as a GET.
+	do := func(method string, body map[string]any) map[string]any {
+		target := executor
+		for hops := 0; hops < 4; hops++ {
+			var rd io.Reader
+			if body != nil {
+				b, _ := json.Marshal(body)
+				rd = bytes.NewReader(b)
+			}
+			req, err := http.NewRequest(method, target, rd)
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Header.Set("Content-Type", "application/json")
+			resp, err := client.Do(req)
+			if err != nil {
+				t.Fatalf("authentik flow: %v", err)
+			}
+			var out map[string]any
+			_ = json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&out)
+			resp.Body.Close()
+			if loc := resp.Header.Get("Location"); resp.StatusCode/100 == 3 && loc != "" {
+				next, err := resp.Request.URL.Parse(loc)
+				if err != nil {
+					t.Fatal(err)
+				}
+				target, method, body = next.String(), http.MethodGet, nil
+				continue
+			}
+			return out
 		}
-		defer resp.Body.Close()
-		var out map[string]any
-		_ = json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&out)
-		return out
+		t.Fatal("authentik flow: too many redirects")
+		return nil
 	}
-	resp, err := client.Get(executor)
-	if err != nil {
-		t.Fatal(err)
+	// The stages of the default authentication flow: identification, then password; any other stage is answered empty.
+	to := ""
+	ch := do(http.MethodGet, nil)
+	for i := 0; i < 6 && to == ""; i++ {
+		switch component, _ := ch["component"].(string); component {
+		case "ak-stage-identification":
+			ch = do(http.MethodPost, map[string]any{"uid_field": user})
+		case "ak-stage-password":
+			ch = do(http.MethodPost, map[string]any{"password": password})
+		case "xak-flow-redirect":
+			to, _ = ch["to"].(string)
+		default:
+			ch = do(http.MethodPost, map[string]any{"component": component})
+		}
 	}
-	resp.Body.Close()
-	ch := post(map[string]any{"uid_field": user})
-	ch = post(map[string]any{"password": password})
-	to, _ := ch["to"].(string)
 	if to == "" {
 		return ""
 	}
@@ -359,7 +387,7 @@ func authentikLogin(t *testing.T, authURL, user, password string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp, err = client.Get(toURL.String())
+	resp, err := client.Get(toURL.String())
 	if err != nil {
 		t.Fatal(err)
 	}
