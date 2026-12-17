@@ -139,6 +139,10 @@ func (s *server) CompleteOidcSignIn(ctx context.Context, in adminapi.CompleteOid
 		return failed("state_unknown", "", tenant.ID{})
 	}
 	if orgRef != nil {
+		if !s.organizationSigninOn() {
+			// The transaction was started by a process on which the sign-in of organizations is on.
+			return failed("state_unknown", "", tenant.ID{})
+		}
 		org, err := organization.ParseID(*orgRef)
 		if err != nil {
 			return s.oidcUnavailable(st, err), nil

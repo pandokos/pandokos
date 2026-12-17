@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/pandokos/pandokos/internal/kernel/admin"
 	"github.com/pandokos/pandokos/test/apitest"
 	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/fakeidp"
@@ -406,4 +407,46 @@ func mustTenant(t testing.TB, id string) tenantID {
 		t.Fatal(err)
 	}
 	return tid
+}
+
+// TestOrganizationTransactionWithTheSigninOff: a transaction that names an organization, taken by a process on which the
+// sign-in of organizations is off (a rolling change of auth.organization_oidc.enabled), is an unknown state and not a
+// failure of the process.
+func TestOrganizationTransactionWithTheSigninOff(t *testing.T) {
+	t.Parallel()
+	idp := dbtest.FakeOrganizationIDP(t, people)
+	on := NewWorld(t, Config{}, idp)
+	org := on.Organization(t)
+	on.MustRegister(t, org, idp, nil)
+	idp.SignInAs("ada")
+	start := on.Start(t, on.API.NewBrowser(), org.Name)
+	if start.Status != http.StatusSeeOther || !strings.HasPrefix(start.Location, idp.AuthorizeURL()) {
+		t.Fatalf("the start: %d %q", start.Status, start.Location)
+	}
+	var cookie string
+	for _, c := range start.Header.Values("Set-Cookie") {
+		if strings.HasPrefix(c, "__Host-pandokos_oidc=") {
+			cookie = strings.SplitN(c, ";", 2)[0]
+		}
+	}
+	if cookie == "" {
+		t.Fatal("the start sets no binding cookie")
+	}
+	q, _ := idp.Authorize(start.Location)
+
+	// The process has the platform's provider (the nil dereference was on the organization's relying party) and not the
+	// organizations'.
+	_, platform := apitest.NewPeopleOIDC(t, apitest.PeopleConfig{}, apitest.OIDCConfig{})
+	off := &World{API: apitest.NewPeopleOn(t, on.DB, apitest.PeopleConfig{Admin: func(o *admin.Options) {
+		o.OIDC = platform.Provider
+		o.Auth.PostSignInPath = "/console"
+		o.Origin.Public = apitest.PublicOrigin
+		o.OrganizationOIDC = admin.OrganizationOIDCOptions{Enabled: false}
+	}}), DB: on.DB}
+	br := off.API.NewBrowser()
+	br.Header = http.Header{"Cookie": {cookie}}
+	hops := br.Navigate(t, "/v1/auth/oidc/callback?"+q.Encode())
+	if refused, shown := Refused(br, hops); !refused || shown != "state_unknown" && shown != "sign_in_failed" {
+		t.Errorf("the callback at a process with the sign-in off: %+v, want a refusal redirect and no panic", Last(hops))
+	}
 }
