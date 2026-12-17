@@ -65,6 +65,19 @@ func (w *World) Command(extra []string, args ...string) (code int, stdout, stder
 	return w.Inst.Bin.Run(w.tb, w.Env(extra...), args...)
 }
 
+// OrganizationPinEnv is the environment that pins a process to an organization: the value of
+// tenancy.pinned_organization and a cell name.
+func OrganizationPinEnv(organizationID, cellName string) []string {
+	var env []string
+	if organizationID != "" {
+		env = append(env, "PANDOKOS_TENANCY_PINNED_ORGANIZATION="+organizationID)
+	}
+	if cellName != "" {
+		env = append(env, "PANDOKOS_TENANCY_CELL_NAME="+strings.ToLower(cellName))
+	}
+	return env
+}
+
 // PinEnv is the environment that pins a process to a tenant: the value of tenancy.pinned_tenant and a cell
 // name.
 func PinEnv(tenantID, cellName string) []string {

@@ -50,13 +50,19 @@ func (d *doubleTarget) scopeOf(path string) (ns, rest string) {
 	return ns, rest
 }
 
-var rePolicyPath = regexp.MustCompile(`path\s+"([^"]+)"\s*\{\s*capabilities\s*=\s*\[\s*"([a-z]+)"`)
+var (
+	rePolicyPath = regexp.MustCompile(`path\s+"([^"]+)"\s*\{\s*capabilities\s*=\s*\[([^\]]*)\]`)
+	reCapability = regexp.MustCompile(`"([a-z]+)"`)
+)
 
-// parsePolicy reads the stanzas of a policy of the form of the repository's file.
+// parsePolicy reads the stanzas of a policy of the form of the repository's files: a path, possibly ending in *, and its
+// capabilities.
 func parsePolicy(text string) []transittest.Path {
 	var out []transittest.Path
 	for _, m := range rePolicyPath.FindAllStringSubmatch(text, -1) {
-		out = append(out, transittest.Path{Path: m[1], Capability: m[2]})
+		for _, c := range reCapability.FindAllStringSubmatch(m[2], -1) {
+			out = append(out, transittest.Path{Path: m[1], Capability: c[1]})
+		}
 	}
 	return out
 }
@@ -154,6 +160,9 @@ func (d *doubleTarget) Admin(tb testing.TB, method, path string, body any) (int,
 			sc.Rotate(mount, name)
 			return ok(nil)
 		case "config":
+			if _, ok := in["deletion_allowed"]; ok {
+				break
+			}
 			sc.Configure(mount, name, asInt(in["min_decryption_version"]), asInt(in["min_encryption_version"]))
 			return ok(nil)
 		case "trim":
@@ -197,4 +206,9 @@ func (d *doubleTarget) Admin(tb testing.TB, method, path string, body any) (int,
 // so that the double is held to what the real services do.
 func TestConformanceDouble(t *testing.T) {
 	RunConformance(t, newDoubleTarget(t))
+}
+
+// TestKeyFactsDouble is T-1612 and T-1613 at the level of the requests against the double.
+func TestKeyFactsDouble(t *testing.T) {
+	RunKeyFacts(t, newDoubleTarget(t))
 }

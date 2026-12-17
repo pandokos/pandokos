@@ -80,6 +80,13 @@ func TestConformance(t *testing.T) {
 	RunConformance(t, newRealTarget(t))
 }
 
+// TestKeyFacts is T-1612 and T-1613 at the level of the requests against the real service: the facts the provider
+// of sprint 13.4 builds on (the capability that creates a key, the preconditions of a delete, the status of deleting a
+// missing key, the reach of a path with a trailing star), held on both vendors.
+func TestKeyFacts(t *testing.T) {
+	RunKeyFacts(t, newRealTarget(t))
+}
+
 // soak makes wraps and unwraps for d and fails on the first error.
 func soak(t *testing.T, p *vault.TransitProvider, d time.Duration) {
 	t.Helper()

@@ -286,6 +286,12 @@ func (w *World) Catalogue() {
 // through the admin process.
 func (w *World) AddTenant(name string) *Tenant { w.tb.Helper(); return w.Tenants.Add(name) }
 
+// AddTenantIn adds a tenant to the organization of first.
+func (w *World) AddTenantIn(first *Tenant, name string) *Tenant {
+	w.tb.Helper()
+	return w.Tenants.AddIn(first, name)
+}
+
 // SetLimit makes a limit rule of the tenant (metric as the API names it) and returns its ID.
 func (w *World) SetLimit(t *Tenant, metric string, value int) string {
 	w.tb.Helper()
