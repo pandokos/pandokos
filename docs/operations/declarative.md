@@ -39,6 +39,7 @@ computed states). Rates and amounts are decimal strings and are never converted.
 | | `model_grants` | `provider`, `model` | `tenants` (the **names** of the organization's tenants it grants the model to) |
 | | `limits` | `tenant` (a name, or `default`), `provider`, `model`, `metric`, `currency` | `limit` or `amount`, `enforce`, `thresholds`: the organization's ceilings on its tenants |
 | | `event_webhook` | none | `url`, `enabled`; **the signing secret is never in a document**: `apply` writes the one it creates once to the file `organization-event-webhook` of `--secrets-out`, and without `--secrets-out` an absent webhook is skipped and the plan says so |
+| | `signin_provider` | none | `issuer`, `client_id`, `client_auth`, `scopes`, `algorithms`, `name_claim`, `email_claim`, `groups_claim`, `group_rules`, `auto_provision`, `display_name`, `enabled`; **the client secret is never in a document** (a document that carries it is refused): `apply` changes a registered provider and keeps its secret, a provider the cell does not have is a conflict ("register it with its client secret first", `organization signin-provider set`), and a document without the section leaves the provider alone |
 | | `tenants` | `name` | `external_reference`. This section **never creates a tenant**: a name that is not a tenant of the organization is a `conflict`, and the reference is the one member the organization sets |
 | `tenant` | `settings` | none | `time_zone`, `active_currency`, `metadata_keys` |
 | | `model_restriction` | none | `models` (`provider/model` references) |

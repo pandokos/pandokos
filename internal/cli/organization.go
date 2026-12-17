@@ -3,9 +3,11 @@ package cli
 import (
 	"fmt"
 	"io"
+	"os"
 	"strings"
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
+	"github.com/pandokos/pandokos/internal/kernel/secret"
 )
 
 func init() { commands = append(commands, organizationCommands...) }
@@ -483,4 +485,100 @@ var alsoServes = map[string]string{
 	"cancelTenantDeletion":  "cancelOrganizationTenantDeletion",
 	"getOrganization":       "getOwnOrganization",
 	"getOrganizationUser":   "getOrganizationUserMembership",
+}
+
+func init() { commands = append(commands, signinProviderCommands...) }
+
+// repeated is a flag that may be given more than once.
+type repeated []string
+
+func (r *repeated) String() string     { return strings.Join(*r, ",") }
+func (r *repeated) Set(v string) error { *r = append(*r, v); return nil }
+
+// readSigninSecret reads the client secret from the file, or from standard input for "-". It is the only way a
+// command receives it: no flag carries the secret.
+func readSigninSecret(path string) (string, error) {
+	var (
+		sec secret.Secret
+		err error
+	)
+	if path == "-" {
+		sec, err = secret.Read(os.Stdin)
+	} else {
+		sec, err = secret.ReadFile(path)
+	}
+	if err != nil {
+		return "", usagef("--client-secret-file: %v", err)
+	}
+	return sec.Reveal(), nil // the request body is the one place where the secret is revealed
+}
+
+// signinProviderCommands are the commands of an organization on its sign-in provider (sprint 13.4).
+var signinProviderCommands = []command{
+	{[]string{"organization", "signin-provider", "show"}, "getOrganizationSigninProvider", func(a *app, args []string) error {
+		fs := a.flags("organization signin-provider show")
+		pos, err := a.begin(fs, args, 1)
+		if err != nil {
+			return err
+		}
+		p, err := a.client.GetOrganizationSigninProvider(a.ctx, adminapi.GetOrganizationSigninProviderInput{Organization: pos[0]})
+		if err != nil {
+			return err
+		}
+		return a.printResource(p)
+	}},
+
+	{[]string{"organization", "signin-provider", "set"}, "putOrganizationSigninProvider", func(a *app, args []string) error {
+		fs := a.flags("organization signin-provider set")
+		issuer := fs.String("issuer", "", "issuer URL of the provider (required)")
+		clientID := fs.String("client-id", "", "client ID registered at the provider (required)")
+		secretFile := fs.String("client-secret-file", "", "file with the client secret, - for standard input (required the first time; left out, the secret is kept)")
+		clientAuth := fs.String("client-auth", "", "how the client authenticates: basic (default) or post")
+		var scopes, algorithms, rules repeated
+		fs.Var(&scopes, "scope", "scope to request; repeat for several (default openid, profile, email)")
+		fs.Var(&algorithms, "algorithm", "accepted signing algorithm; repeat for several (default RS256, ES256)")
+		nameClaim := fs.String("name-claim", "", "claim with the display name")
+		emailClaim := fs.String("email-claim", "", "claim with the email address")
+		groupsClaim := fs.String("groups-claim", "", "claim with the groups")
+		fs.Var(&rules, "rule", "group rule, organization:ROLE=GROUP or tenant:TENANT:ROLE=GROUP; repeat for several")
+		autoProvision := fs.Bool("auto-provision", false, "create the people who sign in for the first time")
+		display := fs.String("display-name", "", "name of the provider on the sign-in page")
+		disabled := fs.Bool("disabled", false, "register the provider switched off")
+		pos, err := parse(fs, args, 1)
+		if err != nil {
+			return err
+		}
+		if *issuer == "" || *clientID == "" {
+			return usagef("organization signin-provider set needs --issuer and --client-id")
+		}
+		body := adminapi.OrganizationSigninProviderPut{Issuer: *issuer, ClientID: *clientID, ClientAuth: adminapi.SigninClientAuth(*clientAuth),
+			Scopes: scopes, Algorithms: algorithms, NameClaim: *nameClaim, EmailClaim: *emailClaim, GroupsClaim: *groupsClaim, GroupRules: rules,
+			AutoProvision: *autoProvision, DisplayName: *display, Enabled: !*disabled}
+		if *secretFile != "" {
+			if body.ClientSecret, err = readSigninSecret(*secretFile); err != nil {
+				return err
+			}
+		}
+		if err := a.connect(); err != nil {
+			return err
+		}
+		p, err := a.client.PutOrganizationSigninProvider(a.ctx, adminapi.PutOrganizationSigninProviderInput{Organization: pos[0], Body: body})
+		if err != nil {
+			return err
+		}
+		return a.printResource(p)
+	}},
+
+	{[]string{"organization", "signin-provider", "delete"}, "deleteOrganizationSigninProvider", func(a *app, args []string) error {
+		fs := a.flags("organization signin-provider delete")
+		pos, err := a.begin(fs, args, 1)
+		if err != nil {
+			return err
+		}
+		p, err := a.client.DeleteOrganizationSigninProvider(a.ctx, adminapi.DeleteOrganizationSigninProviderInput{Organization: pos[0]})
+		if err != nil {
+			return err
+		}
+		return a.printResource(p)
+	}},
 }

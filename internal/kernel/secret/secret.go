@@ -65,7 +65,12 @@ func ReadFile(path string) (Secret, error) {
 		return Secret{}, fmt.Errorf("cannot read secret file: %w", err)
 	}
 	defer f.Close()
-	b, err := io.ReadAll(io.LimitReader(f, maxFileBytes+1))
+	return Read(f)
+}
+
+// Read reads a secret from r, with the rules of ReadFile. Errors never contain what was read.
+func Read(r io.Reader) (Secret, error) {
+	b, err := io.ReadAll(io.LimitReader(r, maxFileBytes+1))
 	if err != nil {
 		return Secret{}, fmt.Errorf("cannot read secret file: %w", err)
 	}
