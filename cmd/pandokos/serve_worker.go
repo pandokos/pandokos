@@ -59,7 +59,11 @@ func (p *process) setupWorker() error {
 	w.rollup = &reports.Rollup{DB: db, Interval: time.Duration(cfg.Reports.RollupInterval), Logger: logger}
 	w.rewrapper = &vault.Rewrapper{DB: db, Keyring: p.keys, Logger: logger}
 	w.organizations = &orgjob.Job{DB: db, AuditMonths: cfg.Retention.AuditMonths, Logger: logger, Invalidate: p.invalidateOrganization,
-		AfterErasures: func(ctx context.Context) error { _, err := p.keys.DestroyOrganizationTransitKeys(ctx, 50); return err }}
+		AfterErasures: func(ctx context.Context) error {
+			_, nerr := p.keys.CheckOrganizationKeyNames(ctx)
+			_, err := p.keys.DestroyOrganizationTransitKeys(ctx, 50)
+			return errors.Join(nerr, err)
+		}}
 	w.deleter = &lifecycle.Deleter{DB: db, Interval: time.Duration(cfg.TenantDeletion.Interval), Logger: logger, Erasers: erasers(p.modules)}
 	w.retention = &reports.Retention{DB: db, UsageMonths: cfg.Retention.UsageMonths, AuditMonths: cfg.Retention.AuditMonths, Logger: logger}
 	relayKeys := p.keys

@@ -15,6 +15,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
 	"github.com/pandokos/pandokos/internal/kernel/vault/transittest"
+	"github.com/pandokos/pandokos/test/vaulttest"
 )
 
 // T-1611 is the form 0x05: 0x05, the version of the transit key as four bytes big endian, the payload; short or
@@ -293,5 +294,37 @@ func TestOrganizationTransitErasure(t *testing.T) {
 	}
 	if _, err := w.svc.UnwrapWith(ctx(t), name, backup, aad); err == nil {
 		t.Error("a copy of the database from before the erasure still opens the organization key")
+	}
+}
+
+// TestOrganizationTransitKeyName: a row of organization_transit_key whose name is not the one the configuration gives
+// the organization (the prefix changed after keys existed) is an error with a fixed text, when a version is wrapped and
+// when the names are checked, and nothing is wrapped under another name.
+func TestOrganizationTransitKeyName(t *testing.T) {
+	w := newOrgKeyWorld(t)
+	org, _ := w.organization(t, "renamed")
+	good, err := w.kr.CheckOrganizationKeyNames(ctx(t))
+	if err != nil || good != 0 {
+		t.Fatalf("names that agree: %d %v", good, err)
+	}
+	// The prefix changes after the key exists.
+	moved := w.keyring(t, w.admin, vaulttest.TransitProvider(t, w.s, w.f, withOrganizationKeys("pandokos-org-new-")))
+	n, err := moved.CheckOrganizationKeyNames(ctx(t))
+	if n != 1 || !errors.Is(err, vault.ErrOrganizationKeyName) {
+		t.Errorf("a name that differs: %d %v, want 1 and ErrOrganizationKeyName", n, err)
+	}
+	if err != nil && strings.Contains(err.Error(), org.String()) {
+		t.Errorf("the error names the organization: %v", err)
+	}
+	w.s.Reset()
+	err = w.admin.Platform(ctx(t), func(c context.Context, tx store.Tx) error {
+		_, err := moved.CreateOrganizationKey(c, tx, org)
+		return err
+	})
+	if !errors.Is(err, vault.ErrOrganizationKeyName) {
+		t.Errorf("a new version under a prefix that changed: %v, want ErrOrganizationKeyName", err)
+	}
+	if c := w.s.Count(transittest.OpKeyCreate) + w.s.Count(transittest.OpWrap); c != 0 {
+		t.Errorf("%d requests that create a key or wrap before the refusal", c)
 	}
 }

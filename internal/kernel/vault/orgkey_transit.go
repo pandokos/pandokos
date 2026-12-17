@@ -59,18 +59,28 @@ func (k *Keyring) wrapOrganizationKey(ctx context.Context, tx store.Tx, org orga
 	}
 	q := queries.New(tx)
 	name := k.orgKeys.KeyName(org)
+	row, err := q.GetOrganizationTransitKey(ctx, org.String())
+	switch {
+	case err == nil:
+		// A name the configuration no longer gives the organization (the prefix changed) is never wrapped under: a new
+		// name would split the versions of one key in two, and the erasure would destroy only one of them.
+		if row.Name != name {
+			return "", nil, ErrOrganizationKeyName
+		}
+	case errors.Is(err, store.ErrNoRows):
+	default:
+		return "", nil, err
+	}
 	if _, err := k.orgKeys.EnsureKey(ctx, name); err != nil {
 		return "", nil, err
 	}
-	if _, err := q.GetOrganizationTransitKey(ctx, org.String()); errors.Is(err, store.ErrNoRows) {
+	if errors.Is(err, store.ErrNoRows) {
 		if err := q.CreateOrganizationTransitKey(ctx, queries.CreateOrganizationTransitKeyParams{Organization: org.String(), Name: name}); err != nil {
 			return "", nil, err
 		}
 		if err := recordTransitAudit(ctx, q, actionTransitCreate, org); err != nil {
 			return "", nil, err
 		}
-	} else if err != nil {
-		return "", nil, err
 	}
 	wrapped, err := k.orgKeys.WrapWith(ctx, name, key, aad)
 	if err != nil {
@@ -81,6 +91,39 @@ func (k *Keyring) wrapOrganizationKey(ctx context.Context, tx store.Tx, org orga
 		return "", nil, err
 	}
 	return active, wrapped, nil
+}
+
+// ErrOrganizationKeyName is an organization whose transit key is recorded under a name that the configuration does not
+// give it: the prefix of the names changed after keys existed. The text is fixed; it names neither key nor organization.
+var ErrOrganizationKeyName = errors.New("vault: the transit key of an organization has a name that differs from the configured one")
+
+// CheckOrganizationKeyNames counts the transit keys, not destroyed, whose recorded name differs from the one the
+// configuration gives the organization, and returns ErrOrganizationKeyName when there is one. Without the service it
+// has nothing to check. It runs in the worker, before the erasures.
+func (k *Keyring) CheckOrganizationKeyNames(ctx context.Context) (int, error) {
+	if k.orgKeys == nil || k.db == nil {
+		return 0, nil
+	}
+	var rows []queries.PandokosOrganizationTransitKey
+	err := k.db.Platform(ctx, func(c context.Context, tx store.Tx) error {
+		var err error
+		rows, err = queries.New(tx).ListOrganizationTransitKeys(c)
+		return err
+	})
+	if err != nil {
+		return 0, fmt.Errorf("vault: cannot list the transit keys: %w", err)
+	}
+	differ := 0
+	for _, r := range rows {
+		org, perr := organization.ParseID(r.OrganizationID)
+		if r.DestroyedAt == nil && (perr != nil || r.Name != k.orgKeys.KeyName(org)) {
+			differ++
+		}
+	}
+	if differ > 0 {
+		return differ, ErrOrganizationKeyName
+	}
+	return 0, nil
 }
 
 // openStoredOrganizationKey opens a wrapped organization key by its first byte: the form 0x05 with the service, or,
