@@ -72,7 +72,7 @@ func TestAuth(t *testing.T) {
 			t.Errorf("defaults %+v", c.Auth)
 		}
 		for key, msg := range ws {
-			if strings.HasPrefix(key, "auth.") {
+			if strings.HasPrefix(key, "auth.") && key != "auth.organization_oidc.enabled" { // on by default, and says it needs an origin
 				t.Errorf("a warning about %s with the defaults: %s", key, msg)
 			}
 		}

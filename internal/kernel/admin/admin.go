@@ -63,6 +63,8 @@ type Options struct {
 	Idempotency *idem.Store
 	Origin      OriginOptions
 	Auth        AuthOptions
+	// OrganizationOIDC are the settings of the sign-in providers of organizations (sprint 13.4); the zero value is off.
+	OrganizationOIDC OrganizationOIDCOptions
 	// TenantDeletionGrace is tenant_deletion.grace_period: the time between a request for the
 	// deletion of a tenant and its start; 168 hours when nil.
 	TenantDeletionGrace *time.Duration
@@ -116,6 +118,7 @@ type server struct {
 	idempotency *idem.Store
 	origin      OriginOptions
 	authOpts    AuthOptions
+	orgOIDC     OrganizationOIDCOptions
 
 	// deletionGrace is Options.TenantDeletionGrace.
 	deletionGrace time.Duration
@@ -195,7 +198,7 @@ func New(o Options) (*Handler, error) {
 		return nil, err
 	}
 	s := &server{Base: o.Base, auth: o.Authenticator, sealer: o.Sealer, keys: o.Keyring,
-		sessions: o.Sessions, accounts: o.Accounts, oidc: o.OIDC, idempotency: o.Idempotency, origin: o.Origin, authOpts: o.Auth}
+		sessions: o.Sessions, accounts: o.Accounts, oidc: o.OIDC, idempotency: o.Idempotency, origin: o.Origin, authOpts: o.Auth, orgOIDC: o.OrganizationOIDC}
 	s.support.enabled, s.support.maxDuration = o.Support.Enabled, o.Support.MaxDuration
 	s.events.source, s.events.privateHosts = o.Events.Source, slices.Clone(o.Events.PrivateHosts)
 	s.events.types = slices.Clone(o.Events.Types)

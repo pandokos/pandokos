@@ -134,6 +134,24 @@ has two accounts to sign in with, each naming its organization: tell them. A use
 holds is not split there; `pandokos upgrade status` and `GET /v1/identity/legacy` list it as `username_taken`.
 Federated users with memberships are not split.
 
+## 3c. The sign-in provider of an organization
+
+An organization registers one OpenID Connect provider for its own people with `PUT /v1/organizations/{organization}/signin-provider`
+(`organization_signin_provider:write`, held by `organization-admin`; the auditor reads it). The client secret is
+sealed under the organization's key with the purpose `signin-provider`, as the secret of the event webhook, and appears in no
+response, log line, audit row, metric or export; the response shows when it was set (`client_secret_set_at`) and the
+`redirect_uri` to register at the provider, `auth.public_origin` followed by `/v1/auth/oidc/callback`. Registration answers
+`409 upgrade_pending` before `pandokos upgrade complete` and `409 conflict` when the installation disables it.
+
+- `auth.organization_oidc.enabled` (default `true`) allows providers of organizations and sign-in through them; it needs
+  `auth.public_origin` and reads as `false` without it, and `pandokos config check` says so.
+- `auth.organization_oidc.private_hosts` lists the hosts whose issuer, metadata, key set and token endpoint may resolve to
+  private addresses, in the format of `auth.oidc.private_hosts`; any other address a provider names must be public.
+- The group rules are `organization:<role>=<group>` for `organization-admin`, `organization-auditor` or `organization-billing`, and
+  `tenant:<tenant name>:<role>=<group>`; at most 200, and a rule that gives an organization role needs a caller who holds every
+  permission of it (`403 escalation_refused`). `platform:` rules are refused.
+- When the organization's key rotates the worker seals the secret again (`organization signin secret resealed`).
+
 ## 4. What is stored about a person
 
 A user record holds the display name and e-mail address, a local account a username and the hash of its

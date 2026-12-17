@@ -113,6 +113,14 @@ GRANT UPDATE (issuer, client_id, client_auth, client_secret, client_secret_key_v
 GRANT DELETE ON pandokos.organization_signin_provider TO pandokos_admin;
 GRANT UPDATE (client_secret, client_secret_key_version, resealed_at) ON pandokos.organization_signin_provider TO pandokos_worker;
 
+-- The worker records in the organization's log that it sealed the secret again, in the session of the organization.
+CREATE POLICY organization_audit_event_reseal_insert ON pandokos.organization_audit_event
+    FOR INSERT TO pandokos_worker
+    WITH CHECK ((SELECT pandokos.organization_scope()) AND organization_id = (SELECT pandokos.current_organization_id())
+                AND action = 'organization_signin_provider.reseal');
+GRANT INSERT (organization_id, actor_type, actor_id, actor_name, key_id, action, resource_type, resource_id, outcome, request_id, reason, detail)
+    ON pandokos.organization_audit_event TO pandokos_worker;
+
 -- 2. The identities of the organization's federated users (organization-scoped table). The pair of issuer
 --    and subject is unique within the organization: the same person in two organizations is two users.
 

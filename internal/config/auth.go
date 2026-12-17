@@ -26,6 +26,20 @@ type Auth struct {
 	Local        AuthLocal   `yaml:"local"`
 	Session      AuthSession `yaml:"session"`
 	OIDC         AuthOIDC    `yaml:"oidc"`
+
+	OrganizationOIDC AuthOrganizationOIDC `yaml:"organization_oidc"`
+}
+
+// AuthOrganizationOIDC configures the sign-in providers that organizations register for their own people.
+type AuthOrganizationOIDC struct {
+	Enabled      bool     `yaml:"enabled"`
+	PrivateHosts []string `yaml:"private_hosts"` // lower-cased by Load
+}
+
+// OrganizationOIDCActive reports whether organizations may register a sign-in provider and their people sign in through
+// it: the key is on and auth.public_origin names the address of the callback.
+func (c *Config) OrganizationOIDCActive() bool {
+	return c.Auth.OrganizationOIDC.Enabled && c.Auth.PublicOrigin != ""
 }
 
 // AuthLocal configures local accounts: password policy, throttling and the Argon2id parameters.
@@ -113,6 +127,7 @@ func authDefaults() Auth {
 			PrivateHosts:   []string{},
 			PostSignInPath: "/",
 		},
+		OrganizationOIDC: AuthOrganizationOIDC{Enabled: true, PrivateHosts: []string{}},
 	}
 }
 
@@ -202,6 +217,10 @@ func authKeys() []keyDef {
 			func(c *Config, v string) error { c.Auth.OIDC.PrivateHosts = listValue(v); return nil }),
 		serveDef("auth.oidc.post_sign_in_path", "path", "/", "Where the browser goes after sign-in through the identity provider: starts with one /, no //, no \\, no control character",
 			setString(func(c *Config) *string { return &c.Auth.OIDC.PostSignInPath })),
+		serveDef("auth.organization_oidc.enabled", "boolean", "true", "Allow organizations to register a sign-in provider for their own people, and those people to sign in through it; needs auth.public_origin, without which it reads as false",
+			setBool(func(c *Config) *bool { return &c.Auth.OrganizationOIDC.Enabled })),
+		serveDef("auth.organization_oidc.private_hosts", "list", "", "Host names, separated by commas in the environment, whose URLs may resolve to private addresses for the providers of organizations, as auth.oidc.private_hosts; at most 32 lower-case DNS names, no address literal, no wildcard",
+			func(c *Config, v string) error { c.Auth.OrganizationOIDC.PrivateHosts = listValue(v); return nil }),
 		serveDef("idempotency.retention", "duration", "24h", "Time an idempotency key is kept; 1h to 7d",
 			setDuration(func(c *Config) *Duration { return &c.Idempotency.Retention })),
 		serveDef("support.enabled", "boolean", "true", "Allow the platform to open support actions inside a tenant ; false: none can be opened and none is honoured",
@@ -417,6 +436,7 @@ func validateAuth(c *Config) []Problem {
 		}
 	}
 	ps = append(ps, validateOIDC(c)...)
+	a.OrganizationOIDC.PrivateHosts = validatePrivateHosts("auth.organization_oidc.private_hosts", a.OrganizationOIDC.PrivateHosts, add)
 	if !l.Enabled && !a.OIDC.Enabled {
 		add("auth.local.enabled", "local accounts cannot be switched off unless auth.oidc.enabled is true: nobody could sign in")
 	}
@@ -432,6 +452,9 @@ func authWarnings(c *Config) []Warning {
 	a := c.Listeners.Admin
 	if host, _, err := net.SplitHostPort(a.Address); err == nil && a.AllowPlaintext && !isLoopback(host) && (a.TLS.CertFile == "" || a.TLS.KeyFile == "") && c.Auth.PublicOrigin == "" {
 		ws = append(ws, Warning{Key: "auth.public_origin", Message: "the administration listener is served without TLS and no HTTPS origin is named: nobody can sign in; set auth.public_origin to the origin that browsers use"})
+	}
+	if c.Auth.OrganizationOIDC.Enabled && c.Auth.PublicOrigin == "" {
+		ws = append(ws, Warning{Key: "auth.organization_oidc.enabled", Message: "organization sign-in is off until auth.public_origin is set: the callback address of a provider is built from it"})
 	}
 	if !c.Support.Enabled {
 		ws = append(ws, Warning{Key: "support.enabled", Message: "support actions are off: a tenant that loses its administrators cannot be recovered through the API"})

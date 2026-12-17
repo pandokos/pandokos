@@ -291,7 +291,8 @@ func TestDefaultSpecMatchesDesign(t *testing.T) {
 				"pandokos_worker":  {"SELECT"},
 			},
 			"organization_audit_event": {
-				"pandokos_admin": {"INSERT(action,actor_id,actor_name,actor_type,detail,key_id,organization_id,outcome,reason,request_id,resource_id,resource_type)", "SELECT"},
+				"pandokos_admin":  {"INSERT(action,actor_id,actor_name,actor_type,detail,key_id,organization_id,outcome,reason,request_id,resource_id,resource_type)", "SELECT"},
+				"pandokos_worker": {"INSERT(action,actor_id,actor_name,actor_type,detail,key_id,organization_id,outcome,reason,request_id,resource_id,resource_type)"},
 			},
 			"organization_audit_chain": {
 				"pandokos_admin": {"SELECT"},

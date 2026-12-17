@@ -163,7 +163,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `usage_reader` | string | failed when the reader of the answer gave up. |
 | `usage_records` | integer | Usage records removed by a retention run, in total over the installation. |
 | `users` | integer | Users: split by organization by a pass, or left because their username is taken. |
-| `version` | string | The build version; for `organization webhook secret resealed`, the number of the key version that now seals the secret. |
+| `version` | string | The build version; for `organization webhook secret resealed` and `organization signin secret resealed`, the number of the key version that now seals the secret. |
 | `waited_seconds` | integer | How long a gateway has waited for its first worker, in seconds. |
 | `warning` | string | The text of a configuration warning; never a value. |
 | `workers` | integer | Destinations the event relay delivers to at once (event relay), or the live workers a gateway sees (the lines about workers). |
@@ -820,6 +820,13 @@ Level: info
 Fields: `organization_id`, `version`
 
 The re-wrap pass sealed the secret of an organization's webhook again under the active version of the organization's key (`version`), so that the older version can be retired ([key guide](../operations/vault.md#6b-organization-keys)).
+
+### `organization signin secret resealed`
+
+Level: info
+Fields: `organization_id`, `version`
+
+The re-wrap pass sealed the client secret of an organization's sign-in provider again under the active version of the organization's key (`version`), so that the older version can be retired; both logs record it as `organization_signin_provider.reseal`.
 
 ## Gateway
 

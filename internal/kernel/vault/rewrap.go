@@ -598,7 +598,7 @@ func (r *Rewrapper) rewrapOrganization(ctx context.Context, org organization.ID,
 
 	// A secret that cannot be sealed again does not hold the tenants back: the database does not retire the version that
 	// still seals it, and the failure is reported when the organization is done.
-	resealErr := r.resealWebhook(ctx, org)
+	resealErr := errors.Join(r.resealWebhook(ctx, org), r.resealSigninProvider(ctx, org))
 	if resealErr != nil && ctx.Err() != nil {
 		return inInstallationForm, resealErr
 	}
@@ -668,6 +668,30 @@ func (r *Rewrapper) resealWebhook(ctx context.Context, org organization.ID) erro
 		r.logger().Info("organization webhook secret resealed", slog.String("organization_id", org.String()), slog.Int("version", int(version)))
 	}
 	return nil
+}
+
+// resealSigninProvider seals the client secret of the organization's sign-in provider again under the active key
+// version, for the same reason, and records it in the platform's log as it did in the organization's.
+func (r *Rewrapper) resealSigninProvider(ctx context.Context, org organization.ID) error {
+	var (
+		resealed bool
+		version  int32
+	)
+	err := r.DB.WithOrganization(ctx, org, func(c context.Context, tx store.Tx) (err error) {
+		resealed, version, err = r.Keyring.ResealOrganizationSigninProvider(c, tx, org)
+		return err
+	})
+	if err != nil || !resealed {
+		return err
+	}
+	err = r.DB.Platform(ctx, func(c context.Context, tx store.Tx) error {
+		return queries.New(tx).InsertPlatformAuditEvent(c, queries.InsertPlatformAuditEventParams{
+			ActorType: "host", ActorName: "organization key", Action: ResealAuditAction, ResourceType: "organization_signin_provider",
+			ResourceID: org.String(), Outcome: "success", Detail: resealDetail(version),
+		})
+	})
+	r.logger().Info("organization signin secret resealed", slog.String("organization_id", org.String()), slog.Int("version", int(version)))
+	return err
 }
 
 // isOrganizationClosed reports whether a key was refused because the organization is deleting or deleted.

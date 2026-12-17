@@ -152,6 +152,7 @@ func NewWithServer(tb testing.TB, d *dbtest.Database, configure func(*http.Serve
 	// The defaults of the installation (sprint 4.3): support actions on, one hour by default; a test
 	// of the switch changes them in its mutate function.
 	o.Support.Enabled, o.Support.MaxDuration = true, time.Hour
+	o.OrganizationOIDC = admin.OrganizationOIDCOptions{Enabled: true}
 	st.compose(tb, &o)
 	states.Store(&o, st)
 	defer states.Delete(&o)
