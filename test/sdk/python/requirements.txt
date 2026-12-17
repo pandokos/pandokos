@@ -2,9 +2,9 @@ annotated-types==0.8.0 \
     --hash=sha256:13b2beaad985e05e2d6407ee4c4f35590b11f8d693a258a561055cac8f64cab7 \
     --hash=sha256:f072f4d804ea359e4eaf198b1af7a8b0943881a87f31bb764f8bf219bb9419e0
     # via pydantic
-anthropic==2.17.0 \
-    --hash=sha256:0fdabdad0430b23d10329ffbc6f1704bdef5c98e262898ecd210161623b0668a \
-    --hash=sha256:1be6bc44c4eca7e439432737e4af5c7a2d4935c5ebbf7b24cb75560c238a5934
+anthropic==2.20.0 \
+    --hash=sha256:0aeaf59a2136432f2eb56cb99c4567c0e3fb1f844f6a6809fa4b49ab562f88f9 \
+    --hash=sha256:ccea8215a31c3bf5d81eb583c68a4017e1508cb605d2462f65a5cc41ea2d0281
     # via -r requirements.in
 anyio==4.16.0 \
     --hash=sha256:59bb03251907983d1603d27c3087ddb1e93299ea2163adcdba37899a4fb12ffb \
@@ -150,9 +150,9 @@ jiter==0.19.0 \
     # via
     #   anthropic
     #   openai
-openai==3.65.0 \
-    --hash=sha256:953c1ec4eb649e41f34fce91cba613b92179bcd2d2eda63cf039f6697ac1215c \
-    --hash=sha256:aa1549ac5fca834d2dce3d03974d11d4592b683dc458fb7a122806cc0d466144
+openai==3.68.0 \
+    --hash=sha256:02f47b83d2cb76bc9b6717a41910d142ab5e99c5e1eeed66b1577bcb09f400aa \
+    --hash=sha256:a04a68c6806814da43fef48d889533437f7407b0ac676444447604b6032e006a
     # via -r requirements.in
 opentelemetry-api==1.45.2 \
     --hash=sha256:2cbd737377e710ee740d261c94e93fa0f08e6d037c18f17513cc0a2d94479a34 \
