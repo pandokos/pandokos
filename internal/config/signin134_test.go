@@ -53,6 +53,27 @@ func TestOrganizationSigninKeys(t *testing.T) {
 		}
 	})
 
+	t.Run("only serve and config check say it: a default does not warn on every command", func(t *testing.T) {
+		src := validSource(t)
+		for _, name := range []string{"worker", "gateway,worker"} {
+			role, err := ParseRoles(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			src.Roles = role
+			if _, ws, err := Load(src); err != nil || hasKey(ws, enabled) {
+				t.Errorf("roles %v: err %v, warning %v", role, err, hasKey(ws, enabled))
+			}
+		}
+		for _, p := range []Purpose{PurposeMigrate, PurposeInit} {
+			src := validInitSource(t)
+			src.Purpose = p
+			if _, ws, err := Load(src); err == nil && hasKey(ws, enabled) {
+				t.Errorf("purpose %v warns about %s", p, enabled)
+			}
+		}
+	})
+
 	t.Run("with auth.public_origin it is active; switched off it is not and says nothing", func(t *testing.T) {
 		src := validSource(t)
 		src.Environ = append(src.Environ, "PANDOKOS_AUTH_PUBLIC_ORIGIN=https://pandokos.example.test")
@@ -99,4 +120,13 @@ func TestOrganizationSigninKeys(t *testing.T) {
 			}
 		}
 	})
+}
+
+func hasKey(ws []Warning, key string) bool {
+	for _, w := range ws {
+		if w.Key == key {
+			return true
+		}
+	}
+	return false
 }

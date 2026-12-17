@@ -217,7 +217,7 @@ func authKeys() []keyDef {
 			func(c *Config, v string) error { c.Auth.OIDC.PrivateHosts = listValue(v); return nil }),
 		serveDef("auth.oidc.post_sign_in_path", "path", "/", "Where the browser goes after sign-in through the identity provider: starts with one /, no //, no \\, no control character",
 			setString(func(c *Config) *string { return &c.Auth.OIDC.PostSignInPath })),
-		serveDef("auth.organization_oidc.enabled", "boolean", "true", "Allow organizations to register a sign-in provider for their own people, and those people to sign in through it; needs auth.public_origin, without which it reads as false",
+		serveDef("auth.organization_oidc.enabled", "boolean", "true", "Allow organizations to register a sign-in provider for their own people, and those people to sign in through it; needs auth.public_origin, without which it reads as false; serve and config check warn about it when the key is on and the origin is not set, other commands do not",
 			setBool(func(c *Config) *bool { return &c.Auth.OrganizationOIDC.Enabled })),
 		serveDef("auth.organization_oidc.private_hosts", "list", "", "Host names, separated by commas in the environment, whose URLs may resolve to private addresses for the providers of organizations, as auth.oidc.private_hosts; at most 32 lower-case DNS names, no address literal, no wildcard",
 			func(c *Config, v string) error { c.Auth.OrganizationOIDC.PrivateHosts = listValue(v); return nil }),
@@ -453,9 +453,6 @@ func authWarnings(c *Config) []Warning {
 	if host, _, err := net.SplitHostPort(a.Address); err == nil && a.AllowPlaintext && !isLoopback(host) && (a.TLS.CertFile == "" || a.TLS.KeyFile == "") && c.Auth.PublicOrigin == "" {
 		ws = append(ws, Warning{Key: "auth.public_origin", Message: "the administration listener is served without TLS and no HTTPS origin is named: nobody can sign in; set auth.public_origin to the origin that browsers use"})
 	}
-	if c.Auth.OrganizationOIDC.Enabled && c.Auth.PublicOrigin == "" {
-		ws = append(ws, Warning{Key: "auth.organization_oidc.enabled", Message: "organization sign-in is off until auth.public_origin is set: the callback address of a provider is built from it"})
-	}
 	if !c.Support.Enabled {
 		ws = append(ws, Warning{Key: "support.enabled", Message: "support actions are off: a tenant that loses its administrators cannot be recovered through the API"})
 	}
@@ -524,4 +521,14 @@ func checkPublicOrigin(v string) string {
 		return "http is allowed for a loopback host only (localhost, 127.0.0.1, [::1])"
 	}
 	return ""
+}
+
+// organizationSigninWarnings says that organization sign-in, on by default, is off because the callback address of a
+// provider is built from auth.public_origin. It concerns the process that serves the administration API, so only
+// serve and config check say it; the other commands do not warn about a default.
+func organizationSigninWarnings(c *Config, src Source) []Warning {
+	if src.Purpose != PurposeServe || !src.Roles.Has(RoleAdmin) || !c.Auth.OrganizationOIDC.Enabled || c.Auth.PublicOrigin != "" {
+		return nil
+	}
+	return []Warning{{Key: "auth.organization_oidc.enabled", Message: "organization sign-in is off until auth.public_origin is set: the callback address of a provider is built from it"}}
 }

@@ -82,7 +82,10 @@ var (
 	sprint133Redescribed = []string{"catalog:write", "platform_limit:read", "platform_limit:write", "platform_limit:delete"}
 )
 
-// without131 returns the catalogue document without the differences of sprints 13.1, 13.2 and 13.3, so that everything else is
+// sprint134 are the two permissions of sprint 13.4 for the sign-in provider of an organization.
+var sprint134Permissions = []string{"organization_signin_provider:read", "organization_signin_provider:write"}
+
+// without131 returns the catalogue document without the differences of sprints 13.1 to 13.4, so that everything else is
 // compared with the fixture exactly.
 func without131(t *testing.T, doc []byte) []byte {
 	t.Helper()
@@ -95,7 +98,7 @@ func without131(t *testing.T, doc []byte) []byte {
 	}
 	d.Permissions = slices.DeleteFunc(d.Permissions, func(p map[string]any) bool {
 		n, _ := p["Name"].(string)
-		return slices.Contains(sprint131Permissions, n) || slices.Contains(sprint132Permissions, n) || slices.Contains(sprint133Permissions, n)
+		return slices.Contains(sprint131Permissions, n) || slices.Contains(sprint132Permissions, n) || slices.Contains(sprint133Permissions, n) || slices.Contains(sprint134Permissions, n)
 	})
 	for _, p := range d.Permissions {
 		if n, _ := p["Name"].(string); slices.Contains(sprint132Redescribed, n) || slices.Contains(sprint133Redescribed, n) {
@@ -107,7 +110,7 @@ func without131(t *testing.T, doc []byte) []byte {
 		perms, _ := r["Permissions"].([]any)
 		r["Permissions"] = slices.DeleteFunc(perms, func(p any) bool {
 			n, _ := p.(string)
-			return slices.Contains(sprint131Permissions, n) || slices.Contains(sprint132Permissions, n) || slices.Contains(sprint133Permissions, n)
+			return slices.Contains(sprint131Permissions, n) || slices.Contains(sprint132Permissions, n) || slices.Contains(sprint133Permissions, n) || slices.Contains(sprint134Permissions, n)
 		})
 	}
 	out, err := json.Marshal(d)

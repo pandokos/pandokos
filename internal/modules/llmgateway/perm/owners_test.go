@@ -33,8 +33,8 @@ func TestCatalogueOwners(t *testing.T) {
 		}
 		prev = p.Rank
 	}
-	if count["kernel"] != 73 || count["llm-gateway"] != 33 || len(count) != 2 {
-		t.Fatalf("owners = %v, want kernel 73 and llm-gateway 33", count)
+	if count["kernel"] != 75 || count["llm-gateway"] != 33 || len(count) != 2 {
+		t.Fatalf("owners = %v, want kernel 75 and llm-gateway 33", count)
 	}
 	for _, name := range []string{perm.ModelInvoke} {
 		p, ok := authz.Lookup(name)
