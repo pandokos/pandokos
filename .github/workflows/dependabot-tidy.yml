@@ -1,0 +1,61 @@
+name: dependabot-tidy
+
+# A Dependabot pull request for the product's go.mod cannot update test/sdk/go.mod, which follows it through
+# a replace directive: the job sdk of ci.yml then fails on "go: updates to go.mod needed". This workflow runs
+# go mod tidy in test/sdk on the pull requests of Dependabot and commits what it changes.
+#
+# The token of a run started by Dependabot is read-only, and a push made with GITHUB_TOKEN would not start the
+# workflows again. The commit is pushed with the Dependabot secret TIDY_TOKEN (a fine-grained token with
+# Contents: write on this repository), whose push starts ci.yml on the new commit. Without the secret the
+# job fails in its first step, which says what is missing.
+
+on:
+  pull_request:
+    paths:
+      - go.mod
+      - go.sum
+      - test/sdk/go.mod
+      - test/sdk/go.sum
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependabot-tidy-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  tidy:
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check the secret
+        env:
+          TIDY_TOKEN: ${{ secrets.TIDY_TOKEN }}
+        run: |
+          if [ -z "$TIDY_TOKEN" ]; then
+            echo "::error::The Dependabot secret TIDY_TOKEN is not set (see the header of this workflow)"
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+          token: ${{ secrets.TIDY_TOKEN }}
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: .go-version
+          cache-dependency-path: test/sdk/go.sum
+      - name: go mod tidy in test/sdk
+        working-directory: test/sdk
+        run: go mod tidy
+      - name: Commit what changed
+        run: |
+          if git diff --quiet -- test/sdk/go.mod test/sdk/go.sum; then
+            echo "test/sdk is already tidy"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add test/sdk/go.mod test/sdk/go.sum
+          git commit -m "build(deps): go mod tidy in test/sdk"
+          git push
