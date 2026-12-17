@@ -75,7 +75,7 @@ func TestOptionalPort(t *testing.T) {
 	})
 	t.Run("the contract imports no module", func(t *testing.T) {
 		t.Parallel()
-		for _, dir := range []string{".", "../admin", "../declare", "../tenantexport", "../tenantmove", "../lifecycle"} {
+		for _, dir := range []string{".", "../admin", "../declare", "../tenantexport", "../move", "../lifecycle"} {
 			pkgs, err := parser.ParseDir(token.NewFileSet(), dir, nil, parser.ImportsOnly)
 			if err != nil {
 				t.Fatal(err)

@@ -26,6 +26,7 @@ packages:
     - internal/kernel/jwks
     - internal/kernel/lifecycle
     - internal/kernel/module
+    - internal/kernel/move
     - internal/kernel/oidc
     - internal/kernel/organization
     - internal/kernel/orgjob
@@ -40,7 +41,6 @@ packages:
     - internal/kernel/store/queries
     - internal/kernel/tenant
     - internal/kernel/tenantexport
-    - internal/kernel/tenantmove
     - internal/kernel/vault
     - internal/kernel/vault/transittest
   llm-gateway:

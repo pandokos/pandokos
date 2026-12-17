@@ -10,10 +10,10 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/declare"
 	"github.com/pandokos/pandokos/internal/kernel/egress"
+	"github.com/pandokos/pandokos/internal/kernel/move"
 	"github.com/pandokos/pandokos/internal/kernel/outbox"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenantexport"
-	"github.com/pandokos/pandokos/internal/kernel/tenantmove"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
 )
 
@@ -37,7 +37,7 @@ type Lifecycle struct {
 	// every table of the module is erased by the shared history.
 	Erase func(ctx context.Context, tx store.Tx, batch int) (left int64, err error)
 	// Move is the module's part of the move between cells; the zero value moves nothing.
-	Move tenantmove.Part
+	Move move.Part
 	// Convert runs the module's conversion of the previous release's data in platform scope; summary says
 	// what the call did (empty when nothing) and done that nothing is left to convert. Nil converts nothing.
 	Convert func(ctx context.Context, tx store.Tx) (summary string, done bool, err error)

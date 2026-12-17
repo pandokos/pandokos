@@ -410,7 +410,7 @@ internal/
     internal/kernel/module                              the module contract: what a module declares, the registrar, the checks, the merged migrations
     audit/  auditchain/  outbox/  idem/                 the audit log and its chain; events and destinations; idempotency keys
     egress/  secret/                                    outbound connections and their address checks; a string type that cannot be printed
-    lifecycle/  tenantexport/  tenantmove/  declare/    deletion, export and move of a tenant's data; declarative export and apply
+    lifecycle/  tenantexport/  move/  declare/          deletion, export and move of a tenant's data; declarative export and apply
     admin/  adminapi/                                   administration API handlers; generated types, router and client
     store/                                              database access: pools per role, tenant transactions, migrator, migrations, queries
   kernel/internal/certbundle/                           marked internal: usable by the kernel only

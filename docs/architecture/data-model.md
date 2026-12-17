@@ -602,7 +602,7 @@ They are columns of `trusted_issuer` and `platform_issuer`, so the tables keep t
 `usage_record.certificate_bound` is a nullable boolean: whether the token that authenticated the request was bound.
 Client certificates are not stored anywhere ([ADR 0087](../adr/0087-certificate-bound-tokens-and-certificate-authorities-per-issuer.md)).
 A pinned cell asks the database for `cell_other_tenants(pin)`, which counts every tenant
-but the pinned one in any state; a move of a tenant copies the inventory of `internal/kernel/tenantmove` (records, state,
+but the pinned one in any state; a move of a tenant copies the inventory of `internal/kernel/move` (records, state,
 dependencies; the directories are rebuilt and the cell's own tables stay), see the [move guide](../operations/tenant-move.md)
 and [ADR 0085](../adr/0085-moving-a-tenant-between-cells.md).
 

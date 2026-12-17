@@ -11,14 +11,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pandokos/pandokos/internal/kernel/tenantmove"
+	"github.com/pandokos/pandokos/internal/kernel/move"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway"
 )
 
 const (
 	cellsGuide    = "docs/operations/cells.md"
 	moveGuide     = "docs/operations/tenant-move.md"
-	inventoryFile = "internal/kernel/tenantmove/inventory.go"
+	inventoryFile = "internal/kernel/move/inventory.go"
 	// gatewayTables is the gateway's part of the inventory (sprint 14.3, section 5.10): its statements are
 	// constants too, and T-R119 holds them as it holds the kernel's.
 	gatewayTables = "internal/modules/llmgateway/gwmove/tables.go"
@@ -112,7 +112,7 @@ func TestCellsGuide(t *testing.T) {
 }
 
 // TestMoveGuideInventory is T-R118: the table of the move guide that says what moves, in the order of the import, is
-// the inventory of internal/kernel/tenantmove, table by table, class by class, and the guide says which tables are
+// the inventory of internal/kernel/move, table by table, class by class, and the guide says which tables are
 // rebuilt and which stay with the cell.
 func TestMoveGuideInventory(t *testing.T) {
 	guide := read(t, moveGuide)
@@ -120,9 +120,9 @@ func TestMoveGuideInventory(t *testing.T) {
 	if len(rows) == 0 {
 		t.Fatalf("%s has no table whose header starts with | Table | Class |", moveGuide)
 	}
-	inventory := tenantmove.Inventory([]tenantmove.Part{llmgateway.New(llmgateway.Options{}).Lifecycle().Move})
+	inventory := move.Inventory([]move.Part{llmgateway.New(llmgateway.Options{}).Lifecycle().Move})
 	if len(inventory) == 0 {
-		t.Fatal("the inventory of internal/kernel/tenantmove is empty")
+		t.Fatal("the inventory of internal/kernel/move is empty")
 	}
 	if len(rows) != len(inventory) {
 		t.Errorf("the guide's table has %d rows, the inventory %d tables", len(rows), len(inventory))
@@ -145,8 +145,8 @@ func TestMoveGuideInventory(t *testing.T) {
 }
 
 // TestRowRemovalOnlyInTenantMove is T-R119 (sprint 8.3, D-9): outside the code sqlc generates, a Go string that holds
-// "DELETE FROM pandokos.", "COPY " or "session_replication_role" is a constant of internal/kernel/tenantmove/inventory.go
-// (or of the file that sets the session); internal/kernel/tenantmove imports no HTTP server package and only cmd/pandokos
+// "DELETE FROM pandokos.", "COPY " or "session_replication_role" is a constant of internal/kernel/move/inventory.go
+// (or of the file that sets the session); internal/kernel/move imports no HTTP server package and only cmd/pandokos
 // imports it.
 func TestRowRemovalOnlyInTenantMove(t *testing.T) {
 	banned := []string{"DELETE FROM pandokos.", "COPY ", "session_replication_role"}
@@ -201,17 +201,17 @@ func TestRowRemovalOnlyInTenantMove(t *testing.T) {
 			t.Fatal(err)
 		}
 		text := string(b)
-		if strings.HasPrefix(rel, "internal/kernel/tenantmove/") {
+		if strings.HasPrefix(rel, "internal/kernel/move/") {
 			for _, p := range serverPackages {
 				if strings.Contains(text, p) {
 					t.Errorf("%s imports %s: the move is a command line tool, not a server", rel, p)
 				}
 			}
 		}
-		if strings.Contains(text, `"github.com/pandokos/pandokos/internal/kernel/tenantmove"`) && !strings.HasPrefix(rel, "cmd/pandokos/") && !strings.HasPrefix(rel, "internal/kernel/tenantmove/") &&
+		if strings.Contains(text, `"github.com/pandokos/pandokos/internal/kernel/move"`) && !strings.HasPrefix(rel, "cmd/pandokos/") && !strings.HasPrefix(rel, "internal/kernel/move/") &&
 			// The contract names the move's part (sprint 14.3); the probe module of the tests fills it.
 			!strings.HasPrefix(rel, "internal/kernel/module/") && !strings.HasPrefix(rel, "internal/modules/llmgateway/gwmove/") && !strings.HasPrefix(rel, "test/probe/") {
-			t.Errorf("%s imports internal/kernel/tenantmove: only cmd/pandokos and the module contract may", rel)
+			t.Errorf("%s imports internal/kernel/move: only cmd/pandokos and the module contract may", rel)
 		}
 	}
 }
@@ -260,11 +260,11 @@ var proofsOfSprint84 = map[string][]string{
 	"TM-72": {"gateway.TestPeerCertificates"},
 	"TM-73": {"gateway.TestPeerCertificates"},
 	"TM-74": {"main.TestPinnedStartRefusesOtherTenants", "main.TestPinCheckWhileRunning", "cells.TestSiloRejectsAnotherTenantsCredential"},
-	"TM-75": {"tenantmove.TestExportHoldsOnlyTheTenant", "cells.TestMoveCanary"},
-	"TM-76": {"tenantmove.TestExportRefusals", "main.TestTenantMoveCommand"},
-	"TM-77": {"tenantmove.TestRelease"},
-	"TM-78": {"tenantmove.TestRewrap"},
-	"TM-79": {"tenantmove.TestImportPreflight"},
+	"TM-75": {"move.TestExportHoldsOnlyTheTenant", "cells.TestMoveCanary"},
+	"TM-76": {"move.TestExportRefusals", "main.TestTenantMoveCommand"},
+	"TM-77": {"move.TestRelease"},
+	"TM-78": {"move.TestRewrap"},
+	"TM-79": {"move.TestImportPreflight"},
 	"TM-80": {"authn.TestTokenBinding"},
 	"TM-81": {"authn.TestTokenBinding", "authn.TestBoundTokenWithoutConnection", "e2e.TestCertificateBoundToken"},
 	"TM-82": {"authn.TestConfirmationClaim", "authn.TestTokenBinding"},

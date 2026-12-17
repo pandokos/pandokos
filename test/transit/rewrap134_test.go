@@ -11,11 +11,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/pandokos/pandokos/internal/kernel/move"
 	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/secret"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	tenantpkg "github.com/pandokos/pandokos/internal/kernel/tenant"
-	"github.com/pandokos/pandokos/internal/kernel/tenantmove"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
 	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/fixture"
@@ -108,11 +108,11 @@ func TestOrganizationRewrapAcrossKeyServices(t *testing.T) {
 			dir := filepath.Join(t.TempDir(), "bundle")
 			conn := store.ConnOptions{Host: src.w.DB.Host, Port: src.w.DB.Port, Database: src.w.DB.Name, User: user,
 				Password: secret.New(fixture.ReadTrim(pwFile)), TLSMode: "disable"}
-			if _, err := tenantmove.Export(context.Background(), tenantmove.ExportOptions{
-				Target: tenantmove.Target{Conn: conn, CellName: "source", Pin: tenantpkg.Pin{}}, Organization: org, OutDir: dir, Version: "test"}); err != nil {
+			if _, err := move.Export(context.Background(), move.ExportOptions{
+				Target: move.Target{Conn: conn, CellName: "source", Pin: tenantpkg.Pin{}}, Organization: org, OutDir: dir, Version: "test"}); err != nil {
 				t.Fatalf("export: %v", err)
 			}
-			rep, err := tenantmove.Rewrap(context.Background(), tenantmove.RewrapOptions{From: src.config(t), To: dst.config(t),
+			rep, err := move.Rewrap(context.Background(), move.RewrapOptions{From: src.config(t), To: dst.config(t),
 				FromCell: "source", ToCell: "destination", BundleDir: dir})
 			if err != nil {
 				t.Fatalf("rewrap: %v", err)
@@ -120,7 +120,7 @@ func TestOrganizationRewrapAcrossKeyServices(t *testing.T) {
 			if !rep.Changed {
 				t.Errorf("the report: %+v", rep)
 			}
-			m, _, err := tenantmove.ReadManifest(dir)
+			m, _, err := move.ReadManifest(dir)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -185,21 +185,21 @@ func TestReleaseDestroysTheTransitKey(t *testing.T) {
 			user, pwFile := dbtest.TransferUser(t, src.w.DB)
 			duser, dpwFile := dbtest.TransferUser(t, dst.w.DB)
 			dir := filepath.Join(t.TempDir(), "bundle")
-			srcTarget := tenantmove.Target{Conn: store.ConnOptions{Host: src.w.DB.Host, Port: src.w.DB.Port, Database: src.w.DB.Name, User: user,
+			srcTarget := move.Target{Conn: store.ConnOptions{Host: src.w.DB.Host, Port: src.w.DB.Port, Database: src.w.DB.Name, User: user,
 				Password: secret.New(fixture.ReadTrim(pwFile)), TLSMode: "disable"}, CellName: "source"}
-			dstTarget := tenantmove.Target{Conn: store.ConnOptions{Host: dst.w.DB.Host, Port: dst.w.DB.Port, Database: dst.w.DB.Name, User: duser,
+			dstTarget := move.Target{Conn: store.ConnOptions{Host: dst.w.DB.Host, Port: dst.w.DB.Port, Database: dst.w.DB.Name, User: duser,
 				Password: secret.New(fixture.ReadTrim(dpwFile)), TLSMode: "disable"}, CellName: "destination"}
 			ctx := context.Background()
-			if _, err := tenantmove.Export(ctx, tenantmove.ExportOptions{Target: srcTarget, Organization: org, OutDir: dir, Version: "test"}); err != nil {
+			if _, err := move.Export(ctx, move.ExportOptions{Target: srcTarget, Organization: org, OutDir: dir, Version: "test"}); err != nil {
 				t.Fatalf("export: %v", err)
 			}
-			if _, err := tenantmove.Rewrap(ctx, tenantmove.RewrapOptions{From: src.config(t), To: dst.config(t), FromCell: "source", ToCell: "destination", BundleDir: dir}); err != nil {
+			if _, err := move.Rewrap(ctx, move.RewrapOptions{From: src.config(t), To: dst.config(t), FromCell: "source", ToCell: "destination", BundleDir: dir}); err != nil {
 				t.Fatalf("rewrap: %v", err)
 			}
-			if _, err := tenantmove.Import(ctx, tenantmove.ImportOptions{Target: dstTarget, BundleDir: dir, Version: "test"}); err != nil {
+			if _, err := move.Import(ctx, move.ImportOptions{Target: dstTarget, BundleDir: dir, Version: "test"}); err != nil {
 				t.Fatalf("import: %v", err)
 			}
-			rep, err := tenantmove.Release(ctx, tenantmove.ReleaseOptions{Target: srcTarget, BundleDir: dir, Confirm: orgName, Config: src.config(t), DestroyTransitKey: destroy})
+			rep, err := move.Release(ctx, move.ReleaseOptions{Target: srcTarget, BundleDir: dir, Confirm: orgName, Config: src.config(t), DestroyTransitKey: destroy})
 			if err != nil {
 				t.Fatalf("release: %v", err)
 			}

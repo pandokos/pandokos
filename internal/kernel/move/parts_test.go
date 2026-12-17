@@ -1,0 +1,80 @@
+package move_test
+
+import (
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/pandokos/pandokos/internal/kernel/move"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway"
+	"github.com/pandokos/pandokos/test/probe"
+)
+
+// moveParts is the parts of the cells of these tests: the gateway's.
+func moveParts() []move.Part {
+	return []move.Part{llmgateway.New(llmgateway.Options{}).Lifecycle().Move}
+}
+
+// inventoryText is the inventory in the form of test/fixtures/v0.4/move/inventory.txt.
+func inventoryText(parts []move.Part) string {
+	var b strings.Builder
+	for _, tb := range move.Inventory(parts) {
+		b.WriteString(tb.Name + " " + string(tb.Class) + "\n")
+	}
+	return b.String()
+}
+
+// sinceV04 is the fixture of v0.4 as the inventory of a tenant stands since sprint 13.4: the kept records of a deleted
+// tenant travel (they are records), and the platform rows the gateway's tables point at are the organization's
+// dependencies, which are not in the tenant's inventory.
+func sinceV04(fixture string) string {
+	var out []string
+	for _, l := range strings.Split(strings.TrimSuffix(fixture, "\n"), "\n") {
+		switch l {
+		case "provider dependency", "provider_endpoint dependency", "model dependency":
+			continue
+		case "tenant_deletion excluded", "tenant_closed excluded":
+			l = strings.Replace(l, "excluded", "record", 1)
+		}
+		out = append(out, l)
+	}
+	return strings.Join(out, "\n") + "\n"
+}
+
+// TestInventoryOfParts is the part of T-1394 that needs no database: the kernel's tables and the gateway's
+// part give the 57 of v0.4, as sinceV04 changes them, in the order of the fixture, whatever the order of the parts;
+// the probe's table comes after them; a table of a part is placed by its Order among the others.
+func TestInventoryOfParts(t *testing.T) {
+	t.Parallel()
+	fixture, err := os.ReadFile("../../../test/fixtures/v0.4/move/inventory.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := sinceV04(string(fixture))
+	gw := llmgateway.New(llmgateway.Options{}).Lifecycle().Move
+	if got := inventoryText([]move.Part{gw}); got != want {
+		t.Fatalf("the inventory of the kernel and the gateway is\n%s\nwant the 57 of v0.4 as sprint 13.4 changes them\n%s", got, want)
+	}
+	if got := inventoryText([]move.Part{{}, gw}); got != want {
+		t.Fatal("an empty part changed the inventory")
+	}
+
+	pr := probe.New(probe.Options{Move: true}).Lifecycle().Move
+	if pr.Owner != "probe" || len(pr.Tables) != 1 || pr.Tables[0].Name != "probe_item" {
+		t.Fatalf("the probe's part is %+v", pr)
+	}
+	with := inventoryText([]move.Part{gw, pr})
+	if with != want+"probe_item "+string(pr.Tables[0].Class)+"\n" {
+		t.Fatalf("with the probe's part the inventory is\n%s\nwant the fixture's lines and the probe's table last", with)
+	}
+	if inventoryText([]move.Part{pr, gw}) != with {
+		t.Fatal("the order of the parts changed the inventory: it is the tables' Order")
+	}
+
+	// A table with a small Order goes between kernel tables, wherever its part stands in the list.
+	early := move.Part{Owner: "early", Tables: []move.Table{{Name: "early_item", Class: pr.Tables[0].Class, Order: 15}}}
+	lines := strings.Split(strings.TrimSpace(inventoryText([]move.Part{gw, early})), "\n")
+	if len(lines) != 55 || !strings.HasPrefix(lines[1], "early_item ") {
+		t.Fatalf("a table with Order 15 is not second: %q", lines[:3])
+	}
+}

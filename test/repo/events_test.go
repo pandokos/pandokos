@@ -94,7 +94,7 @@ func TestEventsOffTheRequestPath(t *testing.T) {
 			if strings.HasPrefix(rel, "internal/kernel/store/migrations/") || strings.HasPrefix(rel, "internal/kernel/store/queries/") || strings.HasPrefix(rel, "internal/modules/llmgateway/queries/") {
 				continue
 			}
-			if rel == "internal/kernel/tenantmove/inventory.go" {
+			if rel == "internal/kernel/move/inventory.go" {
 				continue // the one named exception (sprint 8.3, D-9): release removes the log of events of the moved tenant with its other rows; T-R119 holds that these statements are constants of this file
 			}
 			if m := write.FindString(read(t, rel)); m != "" {

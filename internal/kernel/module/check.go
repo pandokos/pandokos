@@ -3,13 +3,14 @@ package module
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/declare"
+	"github.com/pandokos/pandokos/internal/kernel/move"
 	"github.com/pandokos/pandokos/internal/kernel/outbox/schema"
 	"github.com/pandokos/pandokos/internal/kernel/tenantexport"
-	"github.com/pandokos/pandokos/internal/kernel/tenantmove"
 )
 
 // kernelOwner is the owner label of what the kernel itself declares.
@@ -33,6 +34,8 @@ func Check(ms []Module) error {
 	kindOrders := map[int]string{}       // export order -> kind name
 	moveTables := map[string]bool{}      // move table names
 	moveOrders := map[int]string{}       // move order -> table name
+	orgTables := map[string]bool{}       // move table names of an organization
+	orgOrders := map[int]string{}        // move order of an organization -> table name
 	// What the kernel declares is taken: a module cannot reuse a key, a name or an order of it.
 	for _, s := range declare.KernelSections() {
 		sectionKeys[[2]string{s.Kind, s.Key}] = true
@@ -48,9 +51,13 @@ func Check(ms []Module) error {
 		kinds[k.Name] = true
 		kindOrders[k.Order] = k.Name
 	}
-	for _, t := range tenantmove.Inventory(nil) {
+	for _, t := range move.Inventory(nil) {
 		moveTables[t.Name] = true
 		moveOrders[t.Order] = t.Name
+	}
+	for _, t := range move.OrganizationInventory(nil) {
+		orgTables[t.Name] = true
+		orgOrders[t.Order] = t.Name
 	}
 	for _, m := range ms {
 		name := m.Name()
@@ -133,7 +140,7 @@ func Check(ms []Module) error {
 		}
 
 		part := m.Lifecycle().Move
-		if part.Owner != "" || len(part.Tables) > 0 {
+		if part.Owner != "" || len(part.Tables) > 0 || len(part.OrganizationTables) > 0 {
 			if part.Owner != name {
 				return fmt.Errorf("module: %q: the move part names owner %q", name, part.Owner)
 			}
@@ -147,6 +154,16 @@ func Check(ms []Module) error {
 				return fmt.Errorf("module: %q: move table %q has order %d, which %q has", name, t.Name, t.Order, other)
 			}
 			moveOrders[t.Order] = t.Name
+		}
+		for _, t := range append(slices.Clone(part.OrganizationTables), part.OrganizationDependencies...) {
+			if orgTables[t.Name] {
+				return fmt.Errorf("module: %q: move table of an organization %q is declared twice", name, t.Name)
+			}
+			orgTables[t.Name] = true
+			if other, ok := orgOrders[t.Order]; ok {
+				return fmt.Errorf("module: %q: move table of an organization %q has order %d, which %q has", name, t.Name, t.Order, other)
+			}
+			orgOrders[t.Order] = t.Name
 		}
 	}
 

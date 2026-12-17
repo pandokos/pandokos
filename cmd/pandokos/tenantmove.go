@@ -14,9 +14,9 @@ import (
 
 	"github.com/pandokos/pandokos/internal/buildinfo"
 	"github.com/pandokos/pandokos/internal/config"
+	"github.com/pandokos/pandokos/internal/kernel/move"
+	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/secret"
-	"github.com/pandokos/pandokos/internal/kernel/tenant"
-	"github.com/pandokos/pandokos/internal/kernel/tenantmove"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway"
 )
 
@@ -114,11 +114,11 @@ func runTenantMove(ctx context.Context, args []string, stdout, stderr io.Writer,
 		fmt.Fprintf(stderr, "pandokos: tenant-move %s: %s\n", sub, msg)
 		return moveUsage
 	}
-	var id tenant.ID
+	var id organization.ID
 	if sub == "export" {
 		var err error
-		if id, err = tenant.ParseID(f.tenantID); err != nil {
-			fmt.Fprintln(stderr, "pandokos: tenant-move export: --tenant is the tenant's ID")
+		if id, err = organization.ParseID(f.tenantID); err != nil {
+			fmt.Fprintln(stderr, "pandokos: tenant-move export: --tenant is the ID of the organization (part C6 renames the command)")
 			return moveUsage
 		}
 	}
@@ -142,7 +142,7 @@ func runTenantMove(ctx context.Context, args []string, stdout, stderr io.Writer,
 		if from == nil {
 			return code
 		}
-		report, err = tenantmove.Rewrap(ctx, tenantmove.RewrapOptions{Parts: parts, From: from, To: cfg,
+		report, err = move.Rewrap(ctx, move.RewrapOptions{Parts: parts, From: from, To: cfg,
 			FromCell: from.Tenancy.CellName, ToCell: cfg.Tenancy.CellName, BundleDir: f.bundle})
 	default:
 		target, err2 := f.target(cfg)
@@ -152,11 +152,11 @@ func runTenantMove(ctx context.Context, args []string, stdout, stderr io.Writer,
 		}
 		switch sub {
 		case "export":
-			report, err = tenantmove.Export(ctx, tenantmove.ExportOptions{Parts: parts, Target: target, Tenant: id, OutDir: f.out, Version: buildinfo.Version})
+			report, err = move.Export(ctx, move.ExportOptions{Parts: parts, Target: target, Organization: id, OutDir: f.out, Version: buildinfo.Version})
 		case "import":
-			opts := tenantmove.ImportOptions{Parts: parts, Target: target, BundleDir: f.bundle, WithoutSecrets: f.noSecrets, Version: buildinfo.Version}
+			opts := move.ImportOptions{Parts: parts, Target: target, BundleDir: f.bundle, WithoutSecrets: f.noSecrets, Version: buildinfo.Version}
 			if !f.noSecrets {
-				provider, closeProvider, perr := tenantmove.Providers(ctx, cfg)
+				provider, closeProvider, perr := move.Providers(ctx, cfg)
 				if perr != nil {
 					fmt.Fprintf(stderr, "pandokos: tenant-move import: %v\n", perr)
 					return moveFailed
@@ -164,15 +164,15 @@ func runTenantMove(ctx context.Context, args []string, stdout, stderr io.Writer,
 				defer closeProvider()
 				opts.Provider = provider
 			}
-			report, err = tenantmove.Import(ctx, opts)
+			report, err = move.Import(ctx, opts)
 		case "verify":
-			report, err = tenantmove.Verify(ctx, tenantmove.VerifyOptions{Parts: parts, Target: target, BundleDir: f.bundle, Version: buildinfo.Version})
+			report, err = move.Verify(ctx, move.VerifyOptions{Parts: parts, Target: target, BundleDir: f.bundle, Version: buildinfo.Version})
 		case "release":
-			report, err = tenantmove.Release(ctx, tenantmove.ReleaseOptions{Parts: parts, Target: target, BundleDir: f.bundle, Confirm: f.confirm, DiscardPlatformEvents: f.discard})
+			report, err = move.Release(ctx, move.ReleaseOptions{Parts: parts, Target: target, BundleDir: f.bundle, Confirm: f.confirm, DiscardPlatformEvents: f.discard})
 		}
 	}
 	if err != nil {
-		var refusal *tenantmove.Refusal
+		var refusal *move.Refusal
 		if errors.As(err, &refusal) {
 			fmt.Fprintf(stderr, "pandokos: tenant-move %s: refused, nothing was changed\n", sub)
 			for _, r := range refusal.Reasons {
@@ -235,19 +235,19 @@ func loadMoveConfig(file string, environ []string, stderr io.Writer) (*config.Co
 
 // target is the cell the command works on: the database's own address (database.direct_address when it is
 // set, never a pooler), as the transfer user whose password is in the file.
-func (f *moveFlags) target(cfg *config.Config) (tenantmove.Target, error) {
+func (f *moveFlags) target(cfg *config.Config) (move.Target, error) {
 	b, err := os.ReadFile(f.passwordFile)
 	if err != nil {
-		return tenantmove.Target{}, errors.New("cannot read the password file")
+		return move.Target{}, errors.New("cannot read the password file")
 	}
 	pw := strings.TrimRight(string(b), "\r\n")
 	clear(b)
 	if pw == "" {
-		return tenantmove.Target{}, errors.New("the password file is empty")
+		return move.Target{}, errors.New("the password file is empty")
 	}
 	conn := connOptions(cfg, f.user, secret.New(pw))
 	conn.Host, conn.Port = cfg.Database.DirectHost, cfg.Database.DirectPort
-	return tenantmove.Target{Conn: conn, CellName: cfg.Tenancy.CellName, Pin: cfg.Pin()}, nil
+	return move.Target{Conn: conn, CellName: cfg.Tenancy.CellName, Pin: cfg.Pin()}, nil
 }
 
 // printMoveReport writes the report of a subcommand: JSON with -o json, a few lines otherwise.
@@ -261,25 +261,22 @@ func printMoveReport(sub string, report any, output string, stdout, stderr io.Wr
 		}
 		return reportExit(report)
 	}
-	tables := func(list []tenantmove.TableCount) {
+	tables := func(list []move.TableCount) {
 		for _, c := range list {
 			fmt.Fprintf(stdout, "  %-28s %d\n", c.Table, c.Rows)
 		}
 	}
 	switch r := report.(type) {
-	case *tenantmove.ExportReport:
+	case *move.ExportReport:
 		fmt.Fprintf(stdout, "exported: manifest %s, audit head %d\n", r.ManifestSHA256, r.AuditHead.Seq)
 		tables(r.Tables)
-		for _, w := range r.Warnings {
-			fmt.Fprintf(stdout, "warning: %s\n", w)
-		}
-	case *tenantmove.RewrapReport:
+	case *move.RewrapReport:
 		if r.Changed {
 			fmt.Fprintf(stdout, "re-wrapped %d data keys; %d secrets opened; manifest %s\n", r.DataKeys, r.SecretsChecked, r.ManifestSHA256)
 		} else {
 			fmt.Fprintf(stdout, "already re-wrapped for this cell: %d data keys; manifest %s\n", r.DataKeys, r.ManifestSHA256)
 		}
-	case *tenantmove.ImportReport:
+	case *move.ImportReport:
 		fmt.Fprintf(stdout, "imported: manifest %s, audit head %d\n", r.ManifestSHA256, r.AuditHead.Seq)
 		tables(r.Tables)
 		for k, n := range r.Dropped {
@@ -288,7 +285,7 @@ func printMoveReport(sub string, report any, output string, stdout, stderr io.Wr
 		for _, l := range r.LeftBehind {
 			fmt.Fprintf(stdout, "left behind: %s\n", l)
 		}
-	case *tenantmove.VerifyReport:
+	case *move.VerifyReport:
 		if len(r.Differences) == 0 {
 			fmt.Fprintln(stdout, "verified: the cell's rows are the bundle's")
 		}
@@ -299,7 +296,7 @@ func printMoveReport(sub string, report any, output string, stdout, stderr io.Wr
 			fmt.Fprintln(stdout, "receipt written again: the bundle had none and this cell holds the move_in row of its manifest")
 		}
 		tables(r.Tables)
-	case *tenantmove.ReleaseReport:
+	case *move.ReleaseReport:
 		fmt.Fprintf(stdout, "released: the tenant's rows are removed from this cell; %d audit rows after the head saved\n", r.TailRows)
 		tables(r.Removed)
 	}
@@ -308,7 +305,7 @@ func printMoveReport(sub string, report any, output string, stdout, stderr io.Wr
 
 // reportExit is 1 for a verification that found a difference, 0 for everything else.
 func reportExit(report any) int {
-	if r, ok := report.(*tenantmove.VerifyReport); ok && len(r.Differences) > 0 {
+	if r, ok := report.(*move.VerifyReport); ok && len(r.Differences) > 0 {
 		return moveFailed
 	}
 	return moveDone

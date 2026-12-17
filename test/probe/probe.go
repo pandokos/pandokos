@@ -14,10 +14,10 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/declare"
 	"github.com/pandokos/pandokos/internal/kernel/module"
+	"github.com/pandokos/pandokos/internal/kernel/move"
 	"github.com/pandokos/pandokos/internal/kernel/outbox"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenantexport"
-	"github.com/pandokos/pandokos/internal/kernel/tenantmove"
 )
 
 //go:embed sql/*.sql
@@ -149,7 +149,7 @@ func (p *probe) Lifecycle() module.Lifecycle {
 		l.Erase = erase
 	}
 	if p.o.Move {
-		l.Move = tenantmove.Part{Owner: Name, Tables: []tenantmove.Table{{Name: Table, Class: tenantmove.ClassState, Order: orderTable}}}
+		l.Move = move.Part{Owner: Name, Tables: []move.Table{{Name: Table, Class: move.ClassState, Order: orderTable}}}
 	}
 	return l
 }

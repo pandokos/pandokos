@@ -1,3 +1,7 @@
+//go:build legacytenantmove
+
+// The test of the tenant-move command that part C6 replaces by the one of organization-move (the tag is never set until then).
+
 package main
 
 import (

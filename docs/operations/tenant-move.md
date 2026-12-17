@@ -220,9 +220,6 @@ removes in the reverse.
 | `outbox_dead_letter` | `state` | sealed; not imported with `--without-secrets` |
 | `usage_rollup` | `state` | copied as it is |
 | `usage_rollup_state` | `state` | copied as it is |
-| `provider` | `dependency` | inserted when absent; an identifier or a name that exists with another meaning refuses the import |
-| `provider_endpoint` | `dependency` | as `provider` |
-| `model` | `dependency` | every model the tenant can see, so that limit rules and the ledger keep their meaning |
 | `platform_issuer` | `dependency` | the platform issuers that list the tenant; one that exists at the destination must agree with the bundle, including its flag and authorities |
 | `virtual_key_directory` | `rebuilt` | rebuilt from the copied keys |
 | `issuer_directory` | `rebuilt` | rebuilt from the copied issuers |
@@ -233,8 +230,8 @@ removes in the reverse.
 | `signin_throttle` | `excluded` | the cell's own |
 | `oidc_login` | `excluded` | the cell's own |
 | `platform_role_assignment` | `excluded` | the platform's own |
-| `tenant_deletion` | `excluded` | a tenant being deleted is not moved |
-| `tenant_closed` | `excluded` | a closed tenant is not moved |
+| `tenant_deletion` | `record` | the kept record of a deleted tenant travels with its organization |
+| `tenant_closed` | `record` | the kept record of a deleted tenant travels with its organization |
 | `price_version` | `excluded` | the prices of the platform are the cell's own |
 | `price_rate` | `excluded` | as `price_version` |
 | `price_import` | `excluded` | as `price_version` |
