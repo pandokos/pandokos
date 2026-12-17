@@ -578,7 +578,7 @@ const (
 		" FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace" +
 		" WHERE n.nspname = 'pandokos' AND c.relkind IN ('r', 'p') AND NOT c.relispartition ORDER BY 1"
 
-	sqlHasTransitKey = "SELECT count(*) FROM pandokos.organization_transit_key WHERE " + ByOrganization
+	sqlTransitKeyName = "SELECT name FROM pandokos.organization_transit_key WHERE " + ByOrganization + " AND destroyed_at IS NULL"
 )
 
 // extra is what release removes and counts that no table of an inventory carries: the rows of the cell's own tables

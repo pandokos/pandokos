@@ -125,6 +125,19 @@ func TestOrganizationReleaseGuards(t *testing.T) {
 		refused(t, "an active organization", dir, org.Name)
 		src.w.DB.SuperExecReplica(t, "suspend", `UPDATE pandokos.organization SET state = 'suspended' WHERE id = $1::uuid`, org.ID.String())
 	})
+	t.Run("the key of the organization that the configuration cannot reach", func(t *testing.T) {
+		src.w.DB.SuperExecReplica(t, "a key in the service", `INSERT INTO pandokos.organization_transit_key (organization_id, name) VALUES ($1::uuid, $2)`, org.ID.String(), "pandokos-org-"+org.ID.String())
+		defer src.w.DB.SuperExecReplica(t, "undo", `DELETE FROM pandokos.organization_transit_key WHERE organization_id = $1::uuid`, org.ID.String())
+		before := src.w.DB.OrganizationDigests(t, org.ID, org.tenantIDs())
+		_, err := move.Release(context.Background(), move.ReleaseOptions{Parts: moveParts(), Target: src.target("source", tenant.Pin{}),
+			BundleDir: dir, Confirm: org.Name, DiscardPlatformEvents: true, DestroyTransitKey: true})
+		if got := joined(refusal(t, err)); !strings.Contains(got, "--destroy-transit-key") || !strings.Contains(got, "cannot reach") {
+			t.Errorf("the refusal does not say that the key cannot be reached: %s", got)
+		}
+		if !equalDigests(before, src.w.DB.OrganizationDigests(t, org.ID, org.tenantIDs())) {
+			t.Error("a refused release changed the source")
+		}
+	})
 	t.Run("a platform event a consumer may not have read", func(t *testing.T) {
 		if _, err := src.w.DB.Super(t).Exec(context.Background(), `SELECT pandokos.platform_outbox_append('io.pandokos.tenant.deletion_cancelled.v1', $1::uuid, $1::text, '{}'::jsonb)`, org.Tenants[0].ID); err != nil {
 			t.Fatal(err)
@@ -158,9 +171,13 @@ func TestOrganizationRelease(t *testing.T) {
 	// A refused credential of the suspended organization still writes a row after the head.
 	src.w.DB.SealedOrganizationRow(t, org.ID, time.Now().UTC(), "auth.failure")
 	src.w.DB.SealedRow(t, org.Tenants[0].UUID, time.Now().UTC(), "auth.failure")
+	src.w.DB.SuperExecReplica(t, "a key in the service", `INSERT INTO pandokos.organization_transit_key (organization_id, name) VALUES ($1::uuid, $2)`, org.ID.String(), "pandokos-org-"+org.ID.String())
 	rep, err := src.releaseOrganization(t, dir, org.Name, true)
 	if err != nil {
 		t.Fatalf("release: %v", err)
+	}
+	if rep.TransitKey == nil || rep.TransitKey.Name != "pandokos-org-"+org.ID.String() || rep.TransitKey.Destroyed {
+		t.Errorf("the report of the key, from the database and without a configuration: %+v", rep.TransitKey)
 	}
 	if rep.PlatformEvents != 1 {
 		t.Errorf("the release reports %d platform events removed, want 1", rep.PlatformEvents)

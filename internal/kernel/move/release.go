@@ -100,6 +100,15 @@ func Release(ctx context.Context, o ReleaseOptions) (*ReleaseReport, error) {
 	if err != nil {
 		return nil, err
 	}
+	// The key the organization has in the key service is the one the database records, whatever the configuration says.
+	keyName := ""
+	switch err := tx.QueryRow(ctx, sqlTransitKeyName).Scan(&keyName); {
+	case errors.Is(err, pgx.ErrNoRows):
+	case err != nil:
+		return nil, fmt.Errorf("cannot read the organization's key: %w", err)
+	case o.DestroyTransitKey && (keys == nil || keys.orgKeys == nil):
+		reasons = append(reasons, "--destroy-transit-key was asked and the configuration of the source cannot reach the organization's key in the key service (give --config with organization_keys on)")
+	}
 	if len(reasons) == 0 {
 		cmp, err := compareBundle(ctx, tx, o.BundleDir, m, org, compareMode{}, o.Parts)
 		if err != nil {
@@ -117,16 +126,8 @@ func Release(ctx context.Context, o ReleaseOptions) (*ReleaseReport, error) {
 	if err := saveTails(ctx, tx, o, m, org, tenants, rep); err != nil {
 		return nil, err
 	}
-	keyName := ""
-	if keys != nil && keys.orgKeys != nil {
-		var n int
-		if err := tx.QueryRow(ctx, sqlHasTransitKey).Scan(&n); err != nil {
-			return nil, fmt.Errorf("cannot read the organization's key: %w", err)
-		}
-		if n > 0 {
-			keyName = keys.orgKeys.KeyName(org)
-			rep.TransitKey = &TransitKeyReport{Name: keyName}
-		}
+	if keyName != "" {
+		rep.TransitKey = &TransitKeyReport{Name: keyName}
 	}
 
 	if _, err := tx.Exec(ctx, sqlSetReplica); err != nil {
@@ -211,7 +212,7 @@ func Release(ctx context.Context, o ReleaseOptions) (*ReleaseReport, error) {
 		return nil, fmt.Errorf("the release was not committed: %w", err)
 	}
 
-	if rep.TransitKey != nil && o.DestroyTransitKey {
+	if rep.TransitKey != nil && o.DestroyTransitKey && keys != nil && keys.orgKeys != nil {
 		if err := keys.orgKeys.DestroyKey(ctx, keyName); err != nil {
 			return rep, fmt.Errorf("the organization was released, but its key %s in the key service was not destroyed: %w", keyName, err)
 		}
