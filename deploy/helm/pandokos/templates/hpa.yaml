@@ -1,0 +1,45 @@
+{{- /* Horizontal autoscaling of the gateway; the deployment then carries no replicas. */ -}}
+{{- with .Values.gateway.autoscaling }}
+{{- if .enabled }}
+{{- if ne $.Values.topology "split" }}{{ fail "gateway.autoscaling needs topology split, not single" }}{{ end }}
+{{- if or (lt (int .minReplicas) 1) (gt (int .minReplicas) (int .maxReplicas)) }}{{ fail "gateway.autoscaling.minReplicas must be between 1 and maxReplicas" }}{{ end }}
+{{- $requests := dig "resources" "requests" dict $.Values.gateway }}
+{{- if and .targetCPUUtilizationPercentage (not $requests.cpu) }}{{ fail "gateway.autoscaling with a CPU target needs gateway.resources.requests.cpu" }}{{ end }}
+{{- if and .targetMemoryUtilizationPercentage (not $requests.memory) }}{{ fail "gateway.autoscaling with a memory target needs gateway.resources.requests.memory" }}{{ end }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ include "pandokos.deploymentName" (dict "root" $ "component" "gateway") }}
+  labels:
+    {{- include "pandokos.componentLabels" (dict "root" $ "component" "gateway") | nindent 4 }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ include "pandokos.deploymentName" (dict "root" $ "component" "gateway") }}
+  minReplicas: {{ .minReplicas }}
+  maxReplicas: {{ .maxReplicas }}
+  metrics:
+    {{- if .targetCPUUtilizationPercentage }}
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ .targetCPUUtilizationPercentage }}
+    {{- end }}
+    {{- if .targetMemoryUtilizationPercentage }}
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: {{ .targetMemoryUtilizationPercentage }}
+    {{- end }}
+  {{- with .behavior }}
+  behavior:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+{{- end }}
+{{- end }}

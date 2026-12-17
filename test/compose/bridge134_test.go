@@ -1,4 +1,4 @@
-//go:build compose && sprint134
+//go:build compose
 
 package compose
 

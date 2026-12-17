@@ -60,12 +60,17 @@ app.kubernetes.io/component: {{ .component }}
 {{- end -}}
 {{- end -}}
 
+{{/* The replicas of the gateway the budget counts: minReplicas when the autoscaler owns them. */}}
+{{- define "pandokos.gatewayReplicas" -}}
+{{- if .Values.gateway.autoscaling.enabled }}{{ .Values.gateway.autoscaling.minReplicas }}{{ else }}{{ .Values.gateway.replicas }}{{ end -}}
+{{- end -}}
+
 {{/* The components of the topology, as a YAML list of {name, role, replicas}. */}}
 {{- define "pandokos.components" -}}
 {{- if eq .Values.topology "single" -}}
 - {name: single, replicas: {{ .Values.single.replicas }}}
 {{- else -}}
-- {name: gateway, replicas: {{ .Values.gateway.replicas }}}
+- {name: gateway, replicas: {{ include "pandokos.gatewayReplicas" . }}}
 - {name: admin, replicas: {{ .Values.admin.replicas }}}
 - {name: worker, replicas: {{ .Values.worker.replicas }}}
 {{- end -}}

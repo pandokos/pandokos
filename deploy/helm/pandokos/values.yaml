@@ -23,8 +23,17 @@ topology: split
 
 # The scheduling fields below are the same for gateway, admin, worker and single.
 gateway:
-  # Number of gateway pods.
+  # Number of gateway pods. Not used when gateway.autoscaling.enabled is true.
   replicas: 2
+  # Horizontal autoscaling of the gateway (topology split only). Needs a metrics API in the cluster and a
+  # CPU request on the gateway. When enabled, gateway.replicas is not used.
+  autoscaling:
+    enabled: false
+    minReplicas: 2
+    maxReplicas: 6
+    targetCPUUtilizationPercentage: 70
+    # targetMemoryUtilizationPercentage: 80
+    behavior: {}
   # Container resources (requests and limits), as Kubernetes writes them.
   resources: {}
   # Annotations added to the pods.

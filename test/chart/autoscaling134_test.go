@@ -1,4 +1,4 @@
-//go:build chart && sprint134
+//go:build chart
 
 package chart
 

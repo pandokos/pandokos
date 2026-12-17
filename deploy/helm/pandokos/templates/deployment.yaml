@@ -19,7 +19,9 @@ metadata:
   labels:
     {{- include "pandokos.componentLabels" (dict "root" $ "component" $name) | nindent 4 }}
 spec:
+  {{- if not (and (eq $name "gateway") $.Values.gateway.autoscaling.enabled) }}
   replicas: {{ $comp.replicas }}
+  {{- end }}
   {{- if and (eq $name "single") $memory }}
   {{- /* The counters live in each process: an old and a new pod side by side would each count alone. */}}
   minReadySeconds: 5
