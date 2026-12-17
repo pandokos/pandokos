@@ -132,7 +132,8 @@ func TestAutoscalerOn(t *testing.T) {
 			"the single topology":           {"single.yaml", onWithCPU, "single"},
 			"an inverted range":             {"split.yaml", append([]string{"gateway.autoscaling.minReplicas=5", "gateway.autoscaling.maxReplicas=3"}, onWithCPU...), "minReplicas"},
 			"a minimum below one":           {"split.yaml", append([]string{"gateway.autoscaling.minReplicas=0"}, onWithCPU...), "minReplicas"},
-			"no CPU request":                {"split.yaml", []string{"gateway.autoscaling.enabled=true"}, "cpu"},
+			"no CPU request":                {"split.yaml", []string{"gateway.autoscaling.enabled=true", "gateway.autoscaling.targetCPUUtilizationPercentage=70"}, "requests.cpu"},
+			"no target":                     {"split.yaml", []string{"gateway.autoscaling.enabled=true", "gateway.autoscaling.targetCPUUtilizationPercentage=null", "gateway.resources.requests.cpu=500m"}, "needs a target"},
 			"an unknown member":             {"split.yaml", append([]string{"gateway.autoscaling.nonsense=1"}, onWithCPU...), "nonsense"},
 			"a target that is not a number": {"split.yaml", append([]string{"gateway.autoscaling.targetCPUUtilizationPercentage=high"}, onWithCPU...), "targetCPUUtilizationPercentage"},
 		} {

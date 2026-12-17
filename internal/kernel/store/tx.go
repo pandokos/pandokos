@@ -308,7 +308,7 @@ func (db *DB) Provision(ctx context.Context, fn func(ctx context.Context, tx Tx,
 			if id.IsZero() {
 				return ErrNoTenant
 			}
-			if err := db.checkPin(ctx, id); err != nil {
+			if err := (tx{t: t, db: db}).pinCheck(ctx, id); err != nil {
 				return err
 			}
 			if bound {

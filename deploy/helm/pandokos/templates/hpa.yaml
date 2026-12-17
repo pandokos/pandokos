@@ -4,6 +4,7 @@
 {{- if ne $.Values.topology "split" }}{{ fail "gateway.autoscaling needs topology split, not single" }}{{ end }}
 {{- if or (lt (int .minReplicas) 1) (gt (int .minReplicas) (int .maxReplicas)) }}{{ fail "gateway.autoscaling.minReplicas must be between 1 and maxReplicas" }}{{ end }}
 {{- $requests := dig "resources" "requests" dict $.Values.gateway }}
+{{- if not (or .targetCPUUtilizationPercentage .targetMemoryUtilizationPercentage) }}{{ fail "gateway.autoscaling needs a target: set targetCPUUtilizationPercentage or targetMemoryUtilizationPercentage" }}{{ end }}
 {{- if and .targetCPUUtilizationPercentage (not $requests.cpu) }}{{ fail "gateway.autoscaling with a CPU target needs gateway.resources.requests.cpu" }}{{ end }}
 {{- if and .targetMemoryUtilizationPercentage (not $requests.memory) }}{{ fail "gateway.autoscaling with a memory target needs gateway.resources.requests.memory" }}{{ end }}
 ---
