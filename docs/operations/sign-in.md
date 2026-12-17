@@ -136,21 +136,7 @@ Federated users with memberships are not split.
 
 ## 3c. The sign-in provider of an organization
 
-An organization registers one OpenID Connect provider for its own people with `PUT /v1/organizations/{organization}/signin-provider`
-(`organization_signin_provider:write`, held by `organization-admin`; the auditor reads it). The client secret is
-sealed under the organization's key with the purpose `signin-provider`, as the secret of the event webhook, and appears in no
-response, log line, audit row, metric or export; the response shows when it was set (`client_secret_set_at`) and the
-`redirect_uri` to register at the provider, `auth.public_origin` followed by `/v1/auth/oidc/callback`. Registration answers
-`409 upgrade_pending` before `pandokos upgrade complete` and `409 conflict` when the installation disables it.
-
-- `auth.organization_oidc.enabled` (default `true`) allows providers of organizations and sign-in through them; it needs
-  `auth.public_origin` and reads as `false` without it, and `pandokos config check` says so.
-- `auth.organization_oidc.private_hosts` lists the hosts whose issuer, metadata, key set and token endpoint may resolve to
-  private addresses, in the format of `auth.oidc.private_hosts`; any other address a provider names must be public.
-- The group rules are `organization:<role>=<group>` for `organization-admin`, `organization-auditor` or `organization-billing`, and
-  `tenant:<tenant name>:<role>=<group>`; at most 200, and a rule that gives an organization role needs a caller who holds every
-  permission of it (`403 escalation_refused`). `platform:` rules are refused.
-- When the organization's key rotates the worker seals the secret again (`organization signin secret resealed`).
+An organization can register an OpenID Connect provider for its own people: see [section 9b](#9b-the-provider-of-an-organization).
 
 ## 4. What is stored about a person
 
@@ -378,6 +364,102 @@ the refusals that follow (`unmapped_subject`, `user_disabled`) and never in the 
 Local sign-in switched off (`auth.local.enabled: false`) is audited as `auth.failure` with the reason
 `local_disabled`, within the same cap and without a user or a username.
 
+## 9b. The provider of an organization
+
+An organization registers **one** OpenID Connect provider for its own people, as data, with
+`PUT /v1/organizations/{organization}/signin-provider` or the CLI. Its people sign in **naming the organization**, and
+group rules give them the organization's roles and roles in its tenants. The platform's provider of section 9 is
+unchanged and stays the way platform administrators and tenant-managed users sign in. The decision is
+[ADR 0096](../adr/0096-the-sign-in-provider-of-an-organization.md); a provider is not a token issuer (an organization's
+[issuers](tokens.md) authenticate workloads and are another object with other permissions).
+
+**What the installation decides.** Providers of organizations need the completed upgrade (`409 upgrade_pending` before
+`pandokos upgrade complete`: the client secret needs the organization's key) and `auth.public_origin`.
+`auth.organization_oidc.enabled` (default `true`) allows registration and sign-in through them; `false` answers
+`409 conflict` to a registration and the one outage redirect to a sign-in. `auth.organization_oidc.private_hosts` lists the
+hosts whose issuer, metadata, key set and token endpoint may resolve to private addresses, in the format of
+`auth.oidc.private_hosts`: an organization supplies the address, so every other address must be public
+([ADR 0071](../adr/0071-webhook-destinations-signature-secrets-and-egress.md)), and a literal private or local address
+is refused at registration. Pandokos does not contact the provider when it is registered: a wrong issuer shows at the first sign-in.
+
+**What the organization registers at its provider.**
+
+| Item | Value |
+|---|---|
+| Client type | confidential, authorization code flow, PKCE S256, direct grants off |
+| Redirect URI | `auth.public_origin` + `/v1/auth/oidc/callback`: **one address for the installation**, the same as the platform's provider; the response of the registration shows it as `redirect_uri` |
+| Client authentication | `client_secret_basic` (`client_auth: basic`, the default) or the secret in the body (`post`) |
+| Scopes | `openid` and what the claims need (default `openid profile email`) |
+| ID token signature | one of the accepted algorithms (default `RS256 ES256`; a subset of `auth.oidc.algorithms`) |
+| Claims | the person's name, e-mail and groups (`name_claim`, `email_claim`, `groups_claim`, with the defaults of section 9) |
+
+**Registering it.** The administrator of the organization (`organization_signin_provider:write`, held by
+`organization-admin`; the auditor reads) runs, with the secret in a file or on standard input (there is no flag that
+takes the secret itself):
+
+```sh
+pandokos organization signin-provider set acme-org \
+  --issuer https://idp.acme.example/realms/acme --client-id pandokos --client-secret-file ./client-secret \
+  --rule organization:organization-admin=acme-admins \
+  --rule organization:organization-auditor=acme-auditors \
+  --rule tenant:payments:tenant-admin=payments-leads \
+  --auto-provision --display-name "Acme single sign-on"
+pandokos organization signin-provider show acme-org
+pandokos organization signin-provider delete acme-org
+```
+
+`PUT` creates or replaces the provider. The client secret is required the first time and optional afterwards (left out,
+it is kept). It is sealed under the organization's key with the purpose `signin-provider`, as the secret of the event
+webhook, and appears in no response, log line, audit row, metric, notification, export or
+[declarative document](declarative.md); the response shows when it was set (`client_secret_set_at`). When the
+organization's key rotates, the worker seals the secret again. `DELETE` answers the provider as it was: the organization's
+federated users stay, and cannot sign in until a provider with the same issuer exists again. `declarative.md` describes the
+`signin_provider` section of `export` and `apply`, which carries everything but the secret.
+
+**Group rules.** `organization:<role>=<group>` for `organization-admin`, `organization-auditor` or
+`organization-billing`; `tenant:<tenant name>:<role>=<group>` for a tenant of the organization and a built-in or custom role
+of it. At most 200. `platform:` rules are refused. Whoever writes a rule that gives an organization role must hold every
+permission of that role (`403 escalation_refused`, [roles guide](roles.md)), and only `organization-admin` holds
+`organization_signin_provider:write`. A rule for a tenant or a role that does not exist when someone signs in gives nothing
+and is logged without the group (`group rule skipped`).
+
+**The sign-in.** The person (or the browser client) starts with `GET /v1/auth/oidc/start?organization=NAME`, the page
+asks `GET /v1/auth/methods?organization=NAME` whether to offer it: when the organization has an enabled provider the
+answer has `oidc.enabled`, the provider's display name and `start_path`. That tells an anonymous caller that an
+organization of that name has a provider and nothing about its local accounts. The organization of a sign-in is stored
+with the transaction, never read from the callback request, so the callback address is the same for everyone. A
+missing organization, no provider, a disabled one, a suspended or closing organization and a provider that cannot be
+reached all give the one redirect of a provider outage (`?sign_in_error=unavailable`), whatever the cause; the callback
+gives `sign_in_failed` or `unavailable` and never says why: the reason is in the audit log of the organization
+(`auth.failure`, method `oidc`).
+
+**The people it makes.** The identity of a person is the triple (organization, issuer, subject): the same subject at the
+same issuer in two organizations is two users. An unknown identity is created (a user of the organization with
+`sign_in: oidc`) when `auto_provision` is set and the rules give at least one role; otherwise the sign-in is refused as
+`unmapped_subject`. A known, disabled user is refused as `user_disabled`. When the organization has rules, the user's
+organization roles are **exactly what the rules give** at each sign-in, and its memberships in the organization's tenants
+of source `idp` follow the tenant rules; `updateOrganizationUser` therefore answers `409 conflict` to a change of roles
+of a federated user while rules exist, and a password reset is refused for it. Removing a person at the provider stops
+new sign-ins at once; a session already open lasts until its lifetime, as in section 9: disable the user in Pandokos to
+cut it. The session is the session of an organization user ([section 3b](#3b-people-of-an-organization)).
+
+**Federated platform users of v0.4.** A federated platform user whose memberships are all in tenants of one organization,
+and who holds no platform role, becomes a user of that organization when it registers a provider whose issuer is the
+platform provider's: same account and memberships, identity moved, sessions ended, audit row `identity.federated_adopt`
+in both logs. Anyone else stays a legacy platform user, listed by `pandokos upgrade status` until v1.0.0
+([the list](upgrade.md#deprecated-in-v05)), and the `tenant:` rules of `auth.oidc.group_mappings` warn at start.
+
+**Troubleshooting.**
+
+| Symptom | Likely cause |
+|---|---|
+| `409 upgrade_pending` registering | run `pandokos upgrade complete` |
+| `409 conflict` registering | `auth.organization_oidc.enabled` is false, or `auth.public_origin` is not set |
+| `400 invalid_request` with a private host | the issuer is a private or local address: list the host in `auth.organization_oidc.private_hosts` |
+| `403 escalation_refused` | the caller does not hold every permission of a role a rule gives |
+| `?sign_in_error=unavailable` | the organization has no enabled provider, is suspended, or the provider cannot be reached; look at the log of the process |
+| `?sign_in_error=sign_in_failed` | read the reason in the organization's audit log: `unmapped_subject` (no rule matched, or `auto_provision` is off), `user_disabled`, `nonce_mismatch`, a rejected code (the redirect URI or the client secret at the provider) |
+
 ## 10. Building a browser client
 
 The contract is tested in headless Chrome with a minimal page (`test/browser/page/index.html`), which is
@@ -447,7 +529,7 @@ used again. A replay writes no audit row.
 Multi-factor authentication, recovery by e-mail, self-registration, password history, social login
 (all excluded by [ADR 0022](../adr/0022-local-accounts-and-sessions.md)); a check of passwords against
 breached-password lists; provider-initiated logout, refresh tokens and step-up authentication; more than
-one identity provider, or one per tenant or per organization (the sign-in provider of an organization is planned for sprint 13.4); a bearer token that acts as a user; deleting a user; a page
+more than one identity provider for an organization, or one per tenant; a bearer token that acts as a user; deleting a user; a page
 served by the binary; sessions in the CLI (it uses keys).
 
 **Recommendation for production.** A local account has one factor and the throttle can be used to lock a
