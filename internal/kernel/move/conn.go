@@ -16,7 +16,7 @@ import (
 
 // connect opens the connection of the transfer user and closes it when the returned function is called.
 func connect(ctx context.Context, t Target) (*pgx.Conn, func(), error) {
-	conn, err := store.ConnectDirect(ctx, t.Conn, "pandokos-tenant-move")
+	conn, err := store.ConnectDirect(ctx, t.Conn, "pandokos-organization-move")
 	if err != nil {
 		return nil, nil, err
 	}

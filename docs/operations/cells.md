@@ -3,7 +3,7 @@
 A **cell** is one installation of Pandokos: its processes, its PostgreSQL database, its counter store and its
 key-encryption key. This guide is about the two tiers a cell can have, the key that makes a cell a silo, and the
 bridge that sends each tenant's callers to the cell that holds the tenant. Moving a tenant from one cell to another
-is [its own guide](tenant-move.md); tokens bound to client certificates are in the [certificate-bound tokens guide](certificate-bound-tokens.md). The decisions
+is [its own guide](organization-move.md); tokens bound to client certificates are in the [certificate-bound tokens guide](certificate-bound-tokens.md). The decisions
 are [ADR 0084](../adr/0084-the-pin-of-a-silo-cell-and-the-bridge.md) and
 [ADR 0085](../adr/0085-moving-a-tenant-between-cells.md).
 
@@ -68,7 +68,7 @@ kept records of a deleted tenant are another tenant's data at rest, and a databa
   tenant meanwhile. A database error leaves the last verdict as it was.
 
 A silo does not delete or hide what it finds: removing the other tenant is for an operator, with the
-[tenant deletion](tenant-deletion.md) procedure or by [moving it](tenant-move.md) to its own cell.
+[tenant deletion](tenant-deletion.md) procedure or by [moving it](organization-move.md) to its own cell.
 The metric and the lines are in the [metrics](../reference/metrics.md) and [log](../reference/logs.md) references.
 
 ## 4. How a silo gets its tenant
@@ -76,10 +76,10 @@ The metric and the lines are in the [metrics](../reference/metrics.md) and [log]
 No route creates a tenant with an ID the caller chooses (IDs are the database's), and a pinned cell refuses
 `createOrganization` and `createOrganizationTenant` altogether. A silo's tenant arrives in one of two ways.
 
-1. **A move.** The tenant is moved in from the pool (or from another silo) with
-   [`pandokos tenant-move`](tenant-move.md), which keeps its ID, its keys and its history. This is the way for a
+1. **A move.** The organization and its tenants are moved in from the pool (or from another silo) with
+   [`pandokos organization-move`](organization-move.md), which keeps its ID, its keys and its history. This is the way for a
    tenant that exists. The silo is started with the pin set from the beginning: it is empty and accepts only that
-   tenant.
+   organization (`tenancy.pinned_organization`).
 2. **A tenant created in the silo.** Start the cell **without** the pin, create the organization (`pandokos organization create`) and then the tenant in it, set
    `tenancy.pinned_tenant` to the ID that the creation returned and restart the cell. Nothing but that tenant may
    be created in between: the next start counts.
@@ -151,7 +151,7 @@ domain, and add a backend and its `-tls` twin for each cell.
 
 ### The cut-over of a tenant
 
-When a tenant is moved ([tenant-move guide](tenant-move.md)): bring the cell up with the pin, move the data, add the
+When a tenant is moved ([move guide](organization-move.md)): bring the cell up with the pin, move the data, add the
 tenant's host to the map (or point its DNS name at the silo), resume the tenant at the silo, and check one
 request through the edge before you release the source. Until the host changes the callers reach the pool, where
 the suspended tenant answers as a suspended tenant does; after it they reach the silo. Keep the pool's host

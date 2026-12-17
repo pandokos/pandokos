@@ -1,5 +1,3 @@
-//go:build sprint134
-
 package cells
 
 import (
@@ -141,7 +139,8 @@ func TestOrganizationMoveCommand(t *testing.T) {
 	if code, out, errs := m.importIn(); code != 0 {
 		t.Fatalf("import into the cell pinned to the organization: exit %d\n%s%s", code, out, errs)
 	}
-	if code, out, errs := m.run(p.Silo, m.pin, "verify", "--config", p.Silo.ConfigFile(), "--bundle", m.bundle); code != 0 {
+	verifyUser, verifyPW := m.user(p.Silo)
+	if code, out, errs := m.run(p.Silo, m.pin, "verify", "--config", p.Silo.ConfigFile(), "--user", verifyUser, "--password-file", verifyPW, "--bundle", m.bundle); code != 0 {
 		t.Errorf("verify: exit %d\n%s%s", code, out, errs)
 	}
 	var released struct {
@@ -224,10 +223,10 @@ func TestOrganizationMovesBetweenCells(t *testing.T) {
 		}
 	}
 	// The organization's own administration is served at the destination, and the pool does not know it.
-	if code, _ := api(t, p, PoolHost, http.MethodGet, "/v1/organizations/"+orgID, secret(alpha.OrgKey), nil); code != http.StatusOK {
-		t.Errorf("the organization's key at the destination: status %d, want 200", code)
+	if code, b := api(t, p, PoolHost, http.MethodGet, "/v1/organizations/"+orgID+"/token-issuers", secret(alpha.OrgKey), nil); code != http.StatusOK {
+		t.Errorf("the organization's key at the destination: status %d, want 200 %s", code, b)
 	}
-	if code, _ := api(t, p, "old.test", http.MethodGet, "/v1/organizations/"+orgID, secret(alpha.OrgKey), nil); code != http.StatusUnauthorized && code != http.StatusNotFound {
+	if code, _ := api(t, p, "old.test", http.MethodGet, "/v1/organizations/"+orgID+"/token-issuers", secret(alpha.OrgKey), nil); code != http.StatusUnauthorized && code != http.StatusNotFound {
 		t.Errorf("the organization's key at the source: status %d, want 401 or 404", code)
 	}
 	// The cell that is not pinned (the pool) still serves another organization.

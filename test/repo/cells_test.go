@@ -17,7 +17,7 @@ import (
 
 const (
 	cellsGuide    = "docs/operations/cells.md"
-	moveGuide     = "docs/operations/tenant-move.md"
+	moveGuide     = "docs/operations/organization-move.md"
 	inventoryFile = "internal/kernel/move/inventory.go"
 	// gatewayTables is the gateway's part of the inventory (sprint 14.3, section 5.10): its statements are
 	// constants too, and T-R119 holds them as it holds the kernel's.
@@ -260,11 +260,11 @@ var proofsOfSprint84 = map[string][]string{
 	"TM-72": {"gateway.TestPeerCertificates"},
 	"TM-73": {"gateway.TestPeerCertificates"},
 	"TM-74": {"main.TestPinnedStartRefusesOtherTenants", "main.TestPinCheckWhileRunning", "cells.TestSiloRejectsAnotherTenantsCredential"},
-	"TM-75": {"move.TestExportHoldsOnlyTheTenant", "cells.TestMoveCanary"},
-	"TM-76": {"move.TestExportRefusals", "main.TestTenantMoveCommand"},
-	"TM-77": {"move.TestRelease"},
-	"TM-78": {"move.TestRewrap"},
-	"TM-79": {"move.TestImportPreflight"},
+	"TM-75": {"move.TestOrganizationExport", "cells.TestMoveCanary"},
+	"TM-76": {"move.TestOrganizationExportPreconditions", "main.TestOrganizationMoveCommand"},
+	"TM-77": {"move.TestOrganizationReleaseGuards", "move.TestOrganizationRelease"},
+	"TM-78": {"move.TestOrganizationRewrap"},
+	"TM-79": {"move.TestOrganizationImportPreflight"},
 	"TM-80": {"authn.TestTokenBinding"},
 	"TM-81": {"authn.TestTokenBinding", "authn.TestBoundTokenWithoutConnection", "e2e.TestCertificateBoundToken"},
 	"TM-82": {"authn.TestConfirmationClaim", "authn.TestTokenBinding"},

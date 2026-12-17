@@ -146,7 +146,7 @@ log first when it must be kept. The setting is installation-wide, not per tenant
 
 ## 6b. A tenant that moved between cells
 
-When a tenant is [moved](tenant-move.md) the tenant's chain is copied as it is: its hash covers the tenant and the row,
+When a tenant is [moved](organization-move.md) the tenant's chain is copied as it is: its hash covers the tenant and the row,
 not the installation, so a head you kept before the move still verifies after it, from the same anchor. The first row
 written at the destination is `tenant.move_in`, the next link of the chain. Each platform log is its own and is not
 moved; it records its side with the manifest digest and the cell names: `tenant.export_for_move` and `tenant.move_out`

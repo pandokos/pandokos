@@ -410,6 +410,6 @@ Install each cell in its own namespace, with its own Secrets, and give each rele
 [bridge](cells.md#5-the-bridge) routes them). The chart renders nothing else for a silo: the same Deployments, Services
 and policies. PostgreSQL privilege roles are cluster-wide, so two releases that use one PostgreSQL cluster share
 those roles and their passwords; a silo that must be separate in the database too has a cluster of its own. A tenant
-arrives in a silo by a [move](tenant-move.md), run with the commands of the image against the two databases, or by
+arrives in a silo by a [move](organization-move.md), run with the commands of the image against the two databases, or by
 creating it in the unpinned release first and then setting the pin (see the cells guide, section 4). Until the tenant
 is there the pinned release is ready and empty.

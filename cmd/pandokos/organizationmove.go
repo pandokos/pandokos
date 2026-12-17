@@ -20,7 +20,7 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/llmgateway"
 )
 
-// The exit codes of tenant-move (sprint 8.3, section 5.6).
+// The exit codes of organization-move (sprint 13.4, section 5.4; those of tenant-move before it).
 const (
 	moveDone    = 0
 	moveFailed  = 1 // an error: nothing was changed, or the command says what was
@@ -28,12 +28,13 @@ const (
 	moveRefused = 3 // a preflight stopped the command; every reason is on a line of its own
 )
 
-const tenantMoveUsage = `usage:
-  pandokos tenant-move export  --config FILE --user USER --password-file FILE --tenant ID --out DIR [-o json]
-  pandokos tenant-move rewrap  --config FILE --from-config FILE --bundle DIR [-o json]
-  pandokos tenant-move import  --config FILE --user USER --password-file FILE --bundle DIR [-o json]
-  pandokos tenant-move verify  --config FILE --user USER --password-file FILE --bundle DIR [-o json]
-  pandokos tenant-move release --config FILE --user USER --password-file FILE --bundle DIR --confirm NAME [--discard-platform-events] [-o json]
+const organizationMoveUsage = `usage:
+  pandokos organization-move export  --config FILE --user USER --password-file FILE --organization ID --out DIR [-o json]
+  pandokos organization-move rewrap  --config FILE --from-config FILE --bundle DIR [-o json]
+  pandokos organization-move import  --config FILE --user USER --password-file FILE --bundle DIR [-o json]
+  pandokos organization-move verify  --config FILE --user USER --password-file FILE --bundle DIR [-o json]
+  pandokos organization-move release --config FILE --user USER --password-file FILE --bundle DIR --confirm NAME
+                                 [--discard-platform-events] [--destroy-transit-key] [-o json]
 `
 
 // moveFlags are the flags of the five subcommands; each subcommand declares the ones it takes.
@@ -43,23 +44,24 @@ type moveFlags struct {
 	fromConfig   string
 	user         string
 	passwordFile string
-	tenantID     string
+	organization string
 	out          string
 	bundle       string
 	confirm      string
 	discard      bool
+	destroyKey   bool
 	output       string
 }
 
-// runTenantMove is the command tenant-move: the move of a tenant between two cells, in five steps. The
+// runOrganizationMove is the command organization-move: the move of an organization and its tenants between two cells, in five steps. The
 // database user is the transfer user, and its password is read from a file, never from a flag.
-func runTenantMove(ctx context.Context, args []string, stdout, stderr io.Writer, environ []string) int {
+func runOrganizationMove(ctx context.Context, args []string, stdout, stderr io.Writer, environ []string) int {
 	if len(args) == 0 {
-		fmt.Fprint(stderr, tenantMoveUsage)
+		fmt.Fprint(stderr, organizationMoveUsage)
 		return moveUsage
 	}
 	sub, args := args[0], args[1:]
-	f := &moveFlags{fs: flag.NewFlagSet("tenant-move "+sub, flag.ContinueOnError)}
+	f := &moveFlags{fs: flag.NewFlagSet("organization-move "+sub, flag.ContinueOnError)}
 	f.fs.SetOutput(stderr)
 	f.fs.StringVar(&f.config, "config", "", "configuration file of this cell")
 	f.fs.StringVar(&f.output, "o", "text", "output format: text or json")
@@ -70,7 +72,7 @@ func runTenantMove(ctx context.Context, args []string, stdout, stderr io.Writer,
 	switch sub {
 	case "export":
 		database()
-		f.fs.StringVar(&f.tenantID, "tenant", "", "the tenant to export")
+		f.fs.StringVar(&f.organization, "organization", "", "the ID of the organization to export")
 		f.fs.StringVar(&f.out, "out", "", "the bundle directory to create")
 	case "rewrap":
 		f.fs.StringVar(&f.fromConfig, "from-config", "", "configuration file of the source cell")
@@ -84,14 +86,15 @@ func runTenantMove(ctx context.Context, args []string, stdout, stderr io.Writer,
 	case "release":
 		database()
 		f.fs.StringVar(&f.bundle, "bundle", "", "the bundle directory")
-		f.fs.StringVar(&f.confirm, "confirm", "", "the name of the tenant, to confirm the release")
-		f.fs.BoolVar(&f.discard, "discard-platform-events", false, "remove the platform's events that name the tenant (they are saved in the bundle first)")
+		f.fs.StringVar(&f.confirm, "confirm", "", "the name of the organization, to confirm the release")
+		f.fs.BoolVar(&f.discard, "discard-platform-events", false, "remove the platform's events that name the organization's tenants (they are saved in the bundle first)")
+		f.fs.BoolVar(&f.destroyKey, "destroy-transit-key", false, "destroy the organization's key in the source's key service")
 	case "help", "-h", "--help":
-		fmt.Fprint(stdout, tenantMoveUsage)
+		fmt.Fprint(stdout, organizationMoveUsage)
 		return moveDone
 	default:
-		fmt.Fprintf(stderr, "pandokos: tenant-move: unknown subcommand %q\n", sub)
-		fmt.Fprint(stderr, tenantMoveUsage)
+		fmt.Fprintf(stderr, "pandokos: organization-move: unknown subcommand %q\n", sub)
+		fmt.Fprint(stderr, organizationMoveUsage)
 		return moveUsage
 	}
 	if err := f.fs.Parse(args); err != nil {
@@ -101,22 +104,22 @@ func runTenantMove(ctx context.Context, args []string, stdout, stderr io.Writer,
 		return moveUsage
 	}
 	if f.fs.NArg() > 0 {
-		fmt.Fprintf(stderr, "pandokos: tenant-move %s takes no argument\n", sub)
+		fmt.Fprintf(stderr, "pandokos: organization-move %s takes no argument\n", sub)
 		return moveUsage
 	}
 	if f.output != "text" && f.output != "json" {
-		fmt.Fprintln(stderr, "pandokos: tenant-move: -o is text or json")
+		fmt.Fprintln(stderr, "pandokos: organization-move: -o is text or json")
 		return moveUsage
 	}
 	if msg := f.missing(sub); msg != "" {
-		fmt.Fprintf(stderr, "pandokos: tenant-move %s: %s\n", sub, msg)
+		fmt.Fprintf(stderr, "pandokos: organization-move %s: %s\n", sub, msg)
 		return moveUsage
 	}
 	var id organization.ID
 	if sub == "export" {
 		var err error
-		if id, err = organization.ParseID(f.tenantID); err != nil {
-			fmt.Fprintln(stderr, "pandokos: tenant-move export: --tenant is the ID of the organization (part C6 renames the command)")
+		if id, err = organization.ParseID(f.organization); err != nil {
+			fmt.Fprintln(stderr, "pandokos: organization-move export: --organization is the ID of the organization")
 			return moveUsage
 		}
 	}
@@ -145,7 +148,7 @@ func runTenantMove(ctx context.Context, args []string, stdout, stderr io.Writer,
 	default:
 		target, err2 := f.target(cfg)
 		if err2 != nil {
-			fmt.Fprintf(stderr, "pandokos: tenant-move %s: %v\n", sub, err2)
+			fmt.Fprintf(stderr, "pandokos: organization-move %s: %v\n", sub, err2)
 			return moveFailed
 		}
 		switch sub {
@@ -155,7 +158,7 @@ func runTenantMove(ctx context.Context, args []string, stdout, stderr io.Writer,
 			opts := move.ImportOptions{Parts: parts, Target: target, BundleDir: f.bundle, Version: buildinfo.Version}
 			provider, closeProvider, perr := move.Providers(ctx, cfg)
 			if perr != nil {
-				fmt.Fprintf(stderr, "pandokos: tenant-move import: %v\n", perr)
+				fmt.Fprintf(stderr, "pandokos: organization-move import: %v\n", perr)
 				return moveFailed
 			}
 			defer closeProvider()
@@ -164,22 +167,27 @@ func runTenantMove(ctx context.Context, args []string, stdout, stderr io.Writer,
 		case "verify":
 			report, err = move.Verify(ctx, move.VerifyOptions{Parts: parts, Target: target, BundleDir: f.bundle, Version: buildinfo.Version})
 		case "release":
-			report, err = move.Release(ctx, move.ReleaseOptions{Parts: parts, Target: target, BundleDir: f.bundle, Confirm: f.confirm, DiscardPlatformEvents: f.discard})
+			report, err = move.Release(ctx, move.ReleaseOptions{Parts: parts, Target: target, BundleDir: f.bundle, Confirm: f.confirm, DiscardPlatformEvents: f.discard,
+				DestroyTransitKey: f.destroyKey, Config: cfg})
 		}
 	}
 	if err != nil {
+		if r, ok := report.(*move.ReleaseReport); ok && r != nil {
+			// The release committed; what failed came after it.
+			printMoveReport(sub, r, moveBundle(f), f.output, stdout, stderr)
+		}
 		var refusal *move.Refusal
 		if errors.As(err, &refusal) {
-			fmt.Fprintf(stderr, "pandokos: tenant-move %s: refused, nothing was changed\n", sub)
+			fmt.Fprintf(stderr, "pandokos: organization-move %s: refused, nothing was changed\n", sub)
 			for _, r := range refusal.Reasons {
 				fmt.Fprintf(stderr, "refused: %s\n", r)
 			}
 			return moveRefused
 		}
-		fmt.Fprintf(stderr, "pandokos: tenant-move %s: %v\n", sub, err)
+		fmt.Fprintf(stderr, "pandokos: organization-move %s: %v\n", sub, err)
 		return moveFailed
 	}
-	return printMoveReport(sub, report, f.output, stdout, stderr)
+	return printMoveReport(sub, report, moveBundle(f), f.output, stdout, stderr)
 }
 
 // missing names the flag a subcommand needs and was not given, or returns "".
@@ -193,7 +201,7 @@ func (f *moveFlags) missing(sub string) string {
 	var checks []string
 	switch sub {
 	case "export":
-		checks = []string{need("user", f.user), need("password-file", f.passwordFile), need("tenant", f.tenantID), need("out", f.out)}
+		checks = []string{need("user", f.user), need("password-file", f.passwordFile), need("organization", f.organization), need("out", f.out)}
 	case "rewrap":
 		checks = []string{need("config", f.config), need("from-config", f.fromConfig), need("bundle", f.bundle)}
 	case "import", "verify":
@@ -246,16 +254,53 @@ func (f *moveFlags) target(cfg *config.Config) (move.Target, error) {
 	return move.Target{Conn: conn, CellName: cfg.Tenancy.CellName, Pin: cfg.Pin()}, nil
 }
 
+// moveBundle is the directory of the bundle the subcommand works on.
+func moveBundle(f *moveFlags) string {
+	if f.out != "" {
+		return f.out
+	}
+	return f.bundle
+}
+
+// movedOrganization is the organization and its tenants as the bundle's manifest names them: the members every JSON
+// report carries beside its own.
+func movedOrganization(bundle string) (map[string]any, []map[string]any) {
+	m, _, err := move.ReadManifest(bundle)
+	if err != nil {
+		return nil, nil
+	}
+	tenants := make([]map[string]any, 0, len(m.Tenants))
+	for _, t := range m.Tenants {
+		tenants = append(tenants, map[string]any{"id": t.TenantID, "name": t.TenantName, "state": t.State})
+	}
+	return map[string]any{"id": m.OrganizationID, "name": m.OrganizationName}, tenants
+}
+
 // printMoveReport writes the report of a subcommand: JSON with -o json, a few lines otherwise.
-func printMoveReport(sub string, report any, output string, stdout, stderr io.Writer) int {
+func printMoveReport(sub string, report any, bundle, output string, stdout, stderr io.Writer) int {
+	org, tenants := movedOrganization(bundle)
 	if output == "json" {
+		doc, err := json.Marshal(report)
+		var members map[string]any
+		if err == nil {
+			err = json.Unmarshal(doc, &members)
+		}
+		if err == nil && org != nil {
+			members["organization"], members["tenants"] = org, tenants
+		}
 		enc := json.NewEncoder(stdout)
 		enc.SetIndent("", "  ")
-		if err := enc.Encode(report); err != nil {
-			fmt.Fprintf(stderr, "pandokos: tenant-move %s: %v\n", sub, err)
+		if err == nil {
+			err = enc.Encode(members)
+		}
+		if err != nil {
+			fmt.Fprintf(stderr, "pandokos: organization-move %s: %v\n", sub, err)
 			return moveFailed
 		}
 		return reportExit(report)
+	}
+	if org != nil {
+		fmt.Fprintf(stdout, "organization %s (%s), %d tenants\n", org["name"], org["id"], len(tenants))
 	}
 	tables := func(list []move.TableCount) {
 		for _, c := range list {
@@ -290,8 +335,15 @@ func printMoveReport(sub string, report any, output string, stdout, stderr io.Wr
 		}
 		tables(r.Tables)
 	case *move.ReleaseReport:
-		fmt.Fprintf(stdout, "released: the tenant's rows are removed from this cell; %d audit rows after the head saved\n", r.TailRows)
+		fmt.Fprintf(stdout, "released: the organization's and its tenants' rows are removed from this cell; %d audit rows after the heads saved\n", r.TailRows)
 		tables(r.Removed)
+		if k := r.TransitKey; k != nil {
+			if k.Destroyed {
+				fmt.Fprintf(stdout, "the organization's key %s in the key service is destroyed\n", k.Name)
+			} else {
+				fmt.Fprintf(stdout, "the organization's key %s is still in the key service: destroy it with --destroy-transit-key, or delete it there\n", k.Name)
+			}
+		}
 	}
 	return reportExit(report)
 }

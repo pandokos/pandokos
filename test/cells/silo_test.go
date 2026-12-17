@@ -30,6 +30,8 @@ import (
 // nothing else: the token of B's registration of the issuer.
 func TestSiloRejectsAnotherTenantsCredential(t *testing.T) {
 	p := NewPair(t)
+	p.Pool.DB.CompleteUpgrade(t) // an organization moves after the upgrade is complete
+	p.Silo.DB.CompleteUpgrade(t)
 	idp := fakeidp.Start(t, fakeidp.Options{})
 	serverCA, serverCert, serverKey := testcert.Files(t, []string{"localhost"}, []net.IP{net.ParseIP("127.0.0.1")})
 	roots := x509.NewCertPool()
@@ -71,11 +73,11 @@ func TestSiloRejectsAnotherTenantsCredential(t *testing.T) {
 	}
 
 	// B arrives as an import does: through the tool, which is not pinned. The silo's process runs on.
-	p.Pool.CLI(p.Pool.Inst.PlatformKey, "tenant", "suspend", "--reason", "move", b.ID)
+	suspendOrganization(p.Pool, b, b)
 	Move(t, p.Pool, p.Silo, b.ID)
 	before := p.Silo.DB.Count(t, `SELECT count(*)::int FROM pandokos.audit_event WHERE tenant_id = $1::uuid`, b.ID)
 	usageBefore := p.Silo.DB.Count(t, `SELECT count(*)::int FROM pandokos.usage_record WHERE tenant_id = $1::uuid`, b.ID)
-	p.Pool.CLI(p.Pool.Inst.PlatformKey, "tenant", "reactivate", "--reason", "move", b.ID)
+	resumeOrganization(p.Pool, b, b)
 	// The silo's administration refuses B's routes, so the tenant is made active in the silo's database
 	// directly: were the cell not pinned, B would be served from here on.
 	p.Silo.DB.SuperExecReplica(t, "make the imported tenant active", "UPDATE pandokos.tenant SET state = 'active' WHERE id = $1::uuid", b.ID)
@@ -218,7 +220,7 @@ func report(t *testing.T, p *Pair, host string, tn *topology.Tenant) map[string]
 
 func moveOut(t *testing.T, p *Pair, tn *topology.Tenant, from, to *topology.World, _ string, opts ...MoveOption) *MoveResult {
 	t.Helper()
-	from.CLI(from.Inst.PlatformKey, "tenant", "suspend", "--reason", "move", tn.ID)
+	suspendOrganization(from, tn, tn)
 	waitLedger()            // the guide's order: the ledger's flush before the export
 	p.shareCatalogue(false) // the silo's own endpoint would call the provider on the internet
 	return Move(t, from, to, tn.ID, opts...)
@@ -227,7 +229,7 @@ func moveOut(t *testing.T, p *Pair, tn *topology.Tenant, from, to *topology.Worl
 // resume reactivates the tenant at the cell that now holds it, through the administration API as the guide
 // says, once a process of the cell runs.
 func resume(w *topology.World, tn *topology.Tenant) {
-	w.CLI(w.Inst.PlatformKey, "tenant", "reactivate", "--reason", "move", tn.ID)
+	resumeOrganization(w, tn, tn)
 }
 
 // waitLedger waits for the ledger of the cell to write what is in memory: a usage record lands about 100 ms
@@ -242,6 +244,8 @@ func waitLedger() { time.Sleep(500 * time.Millisecond) }
 // equal the ones taken before, and an event reaches the destination from the moved cursor.
 func TestMovePoolToSilo(t *testing.T) {
 	p := NewPair(t)
+	p.Pool.DB.CompleteUpgrade(t) // an organization moves after the upgrade is complete
+	p.Silo.DB.CompleteUpgrade(t)
 	tn := p.Pool.AddTenant("mover")
 	_, received := seedHistory(t, p.Pool, tn)
 	if code, _ := chat(t, p, PoolHost, tn.Key); code != http.StatusOK {
@@ -253,7 +257,7 @@ func TestMovePoolToSilo(t *testing.T) {
 
 	// The silo is not running: the tool needs only its database. It starts pinned to the tenant afterwards.
 	// The pool releases the tenant, so nothing the pool sends can be taken for the silo's delivery.
-	moveOut(t, p, tn, p.Pool, p.Silo, PoolHost, WithRelease(tn.Name))
+	moveOut(t, p, tn, p.Pool, p.Silo, PoolHost, WithRelease(tn.Organization))
 	time.Sleep(time.Second) // a delivery of the pool that was in flight at the release
 	delivered := received()
 	p.StartSilo(tn.UUID, jobEnv...)
@@ -291,9 +295,11 @@ func TestMovePoolToSilo(t *testing.T) {
 // in the silo.
 func TestMoveBackToPool(t *testing.T) {
 	p := NewPair(t)
+	p.Pool.DB.CompleteUpgrade(t) // an organization moves after the upgrade is complete
+	p.Silo.DB.CompleteUpgrade(t)
 	tn := p.Pool.AddTenant("mover")
 	seedHistory(t, p.Pool, tn)
-	moveOut(t, p, tn, p.Pool, p.Silo, PoolHost, WithRelease(tn.Name))
+	moveOut(t, p, tn, p.Pool, p.Silo, PoolHost, WithRelease(tn.Organization))
 	p.StartSilo(tn.UUID, jobEnv...)
 	resume(p.Silo, tn)
 	p.SetRoute(PoolHost, p.Silo)
@@ -305,7 +311,7 @@ func TestMoveBackToPool(t *testing.T) {
 	inSilo := p.Silo.DB.Count(t, `SELECT count(*)::int FROM pandokos.usage_record WHERE tenant_id = $1::uuid`, tn.ID)
 	siloReport := report(t, p, PoolHost, tn)
 
-	moveOut(t, p, tn, p.Silo, p.Pool, PoolHost, WithRelease(tn.Name))
+	moveOut(t, p, tn, p.Silo, p.Pool, PoolHost, WithRelease(tn.Organization))
 	resume(p.Pool, tn)
 	p.SetRoute(PoolHost, p.Pool)
 	if code, body := chat(t, p, PoolHost, tn.Key); code != http.StatusOK {
@@ -327,12 +333,14 @@ func TestMoveBackToPool(t *testing.T) {
 // no canary: no key, no provider credential, no key-encryption key, no transfer password.
 func TestMoveCanary(t *testing.T) {
 	p := NewPair(t)
+	p.Pool.DB.CompleteUpgrade(t) // an organization moves after the upgrade is complete
+	p.Silo.DB.CompleteUpgrade(t)
 	tn := p.Pool.AddTenant("mover")
 	seedHistory(t, p.Pool, tn)
 	if code, _ := chat(t, p, PoolHost, tn.Key); code != http.StatusOK {
 		t.Fatalf("before the move: status %d", code)
 	}
-	res := moveOut(t, p, tn, p.Pool, p.Silo, PoolHost, WithRelease(tn.Name))
+	res := moveOut(t, p, tn, p.Pool, p.Silo, PoolHost, WithRelease(tn.Organization))
 	silo := p.StartSilo(tn.UUID, jobEnv...)
 	resume(p.Silo, tn)
 	p.SetRoute(PoolHost, p.Silo)

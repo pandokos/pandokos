@@ -168,4 +168,4 @@ The organization governs what its tenants may use and spend, and each level sees
 ## 9. Cells and moves
 
 A cell pinned to a tenant reaches only that tenant's organization and creates none (`cell_pinned`); the organization
-pin comes with sprint 13.4. A tenant moves between cells as before ([tenant move guide](tenant-move.md#organizations)); its identity mappings travel in the form of v0.4 and the destination converts them (until sprint 13.4). Its model grants travel; the organization's ceilings on it do not, and the report of the move says so.
+pin comes with sprint 13.4. A tenant moves between cells as before ([tenant move guide](organization-move.md)); its identity mappings travel in the form of v0.4 and the destination converts them (until sprint 13.4). Its model grants travel; the organization's ceilings on it do not, and the report of the move says so.

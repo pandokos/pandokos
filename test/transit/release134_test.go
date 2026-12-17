@@ -1,7 +1,3 @@
-//go:build sprint134
-
-// T-1607 needs the release of part C6: untagged with it.
-
 package transit
 
 import (
@@ -13,6 +9,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/move"
 	"github.com/pandokos/pandokos/internal/kernel/secret"
 	"github.com/pandokos/pandokos/internal/kernel/store"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway"
 	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/fixture"
 )
@@ -21,6 +18,7 @@ import (
 // the source's key service; without it the report names the key and the key exists.
 func TestReleaseDestroysTheTransitKey(t *testing.T) {
 	target := newDoubleTarget(t)
+	parts := []move.Part{llmgateway.New(llmgateway.Options{}).Lifecycle().Move}
 	src := newTransitCell(t, target, true)
 	src.withOrganizationKeys(t, target)
 	dst := newTransitCell(t, target, false)
@@ -45,16 +43,16 @@ func TestReleaseDestroysTheTransitKey(t *testing.T) {
 			dstTarget := move.Target{Conn: store.ConnOptions{Host: dst.w.DB.Host, Port: dst.w.DB.Port, Database: dst.w.DB.Name, User: duser,
 				Password: secret.New(fixture.ReadTrim(dpwFile)), TLSMode: "disable"}, CellName: "destination"}
 			ctx := context.Background()
-			if _, err := move.Export(ctx, move.ExportOptions{Target: srcTarget, Organization: org, OutDir: dir, Version: "test"}); err != nil {
+			if _, err := move.Export(ctx, move.ExportOptions{Parts: parts, Target: srcTarget, Organization: org, OutDir: dir, Version: "test"}); err != nil {
 				t.Fatalf("export: %v", err)
 			}
-			if _, err := move.Rewrap(ctx, move.RewrapOptions{From: src.config(t), To: dst.config(t), FromCell: "source", ToCell: "destination", BundleDir: dir}); err != nil {
+			if _, err := move.Rewrap(ctx, move.RewrapOptions{Parts: parts, From: src.config(t), To: dst.config(t), FromCell: "source", ToCell: "destination", BundleDir: dir}); err != nil {
 				t.Fatalf("rewrap: %v", err)
 			}
-			if _, err := move.Import(ctx, move.ImportOptions{Target: dstTarget, BundleDir: dir, Version: "test"}); err != nil {
+			if _, err := move.Import(ctx, move.ImportOptions{Parts: parts, Target: dstTarget, BundleDir: dir, Version: "test"}); err != nil {
 				t.Fatalf("import: %v", err)
 			}
-			rep, err := move.Release(ctx, move.ReleaseOptions{Target: srcTarget, BundleDir: dir, Confirm: orgName, Config: src.config(t), DestroyTransitKey: destroy})
+			rep, err := move.Release(ctx, move.ReleaseOptions{Parts: parts, Target: srcTarget, BundleDir: dir, Confirm: orgName, Config: src.config(t), DestroyTransitKey: destroy})
 			if err != nil {
 				t.Fatalf("release: %v", err)
 			}

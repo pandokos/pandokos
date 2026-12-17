@@ -21,7 +21,7 @@ const siloRelease = "pandokos-silo"
 // of its own and the pool tenant's ID as its pin, turns ready (helm install --wait, which includes the
 // migration hook and the readiness of every pod), says in its log that it is a silo, and refuses a key of
 // the pool's tenant, which is the one thing a pinned cell that does not hold the tenant must do. Moving the
-// tenant into the cell is the procedure of the tenant-move guide and is proven at process level (T-1312);
+// tenant into the cell is the procedure of the organization-move guide and is proven at process level (T-1312);
 // the cluster proves what only a cluster shows: that the release of the silo's values file installs next to
 // the pool's. It only has to compile here: it runs in CI, on a cluster.
 func TestChartSiloRelease(t *testing.T) {

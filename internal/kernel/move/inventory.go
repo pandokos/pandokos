@@ -558,3 +558,44 @@ const (
 		" resource_id, outcome, request_id, reason, detail)" +
 		" VALUES ('host', '', 'organization-move', '', $1, 'organization', $2, 'success', '', '', $3::text::jsonb)"
 )
+
+// The statements of the release that are not a table's own.
+const (
+	sqlLockOrganization = "SELECT 1 FROM pandokos.organization WHERE " + ByOrganizationID + " FOR UPDATE"
+
+	sqlOrganizationAuditTail = "COPY (SELECT * FROM pandokos.organization_audit_event WHERE " + ByOrganization +
+		" AND seq > (SELECT current_setting('pandokos_move.head')::bigint) ORDER BY organization_id, seq) TO STDOUT"
+	sqlAuditTail = "COPY (SELECT * FROM pandokos.audit_event WHERE " + ByTenant +
+		" AND seq > (SELECT current_setting('pandokos_move.head')::bigint) ORDER BY tenant_id, seq) TO STDOUT"
+	sqlPlatformEvents     = "SELECT count(*), COALESCE(min(seq), 0), COALESCE(max(seq), 0) FROM pandokos.platform_outbox_event WHERE " + ByTenant
+	sqlPlatformEventsTail = "COPY (SELECT * FROM pandokos.platform_outbox_event WHERE " + ByTenant + " ORDER BY seq) TO STDOUT"
+
+	// The tables of the schema that name an organization or a tenant, from the catalogue: partitions are their
+	// parent's.
+	sqlScopedTables = "SELECT c.relname::text," +
+		" EXISTS (SELECT 1 FROM pg_catalog.pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'organization_id' AND a.attnum > 0 AND NOT a.attisdropped)," +
+		" EXISTS (SELECT 1 FROM pg_catalog.pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'tenant_id' AND a.attnum > 0 AND NOT a.attisdropped)" +
+		" FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace" +
+		" WHERE n.nspname = 'pandokos' AND c.relkind IN ('r', 'p') AND NOT c.relispartition ORDER BY 1"
+
+	sqlHasTransitKey = "SELECT count(*) FROM pandokos.organization_transit_key WHERE " + ByOrganization
+)
+
+// extra is what release removes and counts that no table of an inventory carries: the rows of the cell's own tables
+// that name the organization or one of its tenants, which a move does not carry. A statement may be empty.
+type extra struct{ name, delete, count string }
+
+// organizationExtras are the organization's, in the order they are deleted, before the organization's tables: the
+// sessions of its users go before the users, and its issuers' directory rows before the issuers.
+var organizationExtras = []extra{
+	{"issuer_directory", "DELETE FROM pandokos.issuer_directory WHERE scope = 'organization' AND issuer_id IN" +
+		" (SELECT i.id FROM pandokos.organization_issuer i WHERE i." + ByOrganization + ")", ""},
+	{"user_session", "DELETE FROM pandokos.user_session WHERE user_id IN " + usersOfOrganization, ""},
+	{"idempotency_key", "DELETE FROM pandokos.idempotency_key WHERE " + ByOrganization,
+		"SELECT count(*) FROM pandokos.idempotency_key WHERE " + ByOrganization},
+	{"oidc_login", "DELETE FROM pandokos.oidc_login WHERE " + ByOrganization,
+		"SELECT count(*) FROM pandokos.oidc_login WHERE " + ByOrganization},
+	{"organization_transit_key", "DELETE FROM pandokos.organization_transit_key WHERE " + ByOrganization,
+		"SELECT count(*) FROM pandokos.organization_transit_key WHERE " + ByOrganization},
+	{"support_action", "", "SELECT count(*) FROM pandokos.support_action WHERE " + ByOrganization},
+}
