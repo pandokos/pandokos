@@ -109,6 +109,7 @@ tables:
     - organization_outbox_stream
     - organization_service_account
     - organization_tenant
+    - organization_transit_key
     - organization_user
     - outbox_dead_letter
     - outbox_event

@@ -13,9 +13,9 @@ import (
 //go:embed sql/*.sql
 var files embed.FS
 
-// Load returns the kernel's embedded migrations, in order, and requires 1..n without a gap. It is the kernel's
-// alone: the schema of a binary is Merge.
-func Load() ([]migrate.Migration, error) { return migrate.Load(files, "sql") }
+// Load returns the kernel's embedded migrations, in order. It is the kernel's alone: a release may number a
+// kernel file above a module's, so the list can have gaps, and the schema of a binary is Merge.
+func Load() ([]migrate.Migration, error) { return migrate.Read(files, "sql") }
 
 // SharedHistory is the number of the last migration of the shared history: the files 0001 to 0020 that every
 // installation has applied. A module file is numbered above it.

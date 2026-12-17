@@ -58,13 +58,15 @@ func TestErasureOnlyInTheDatabase(t *testing.T) {
 		// Sprint 13.2: migration 0022 names it too (the erasure of the access of a tenant, with the identity mappings).
 		// Sprint 13.3: migration 0023 names it too (the time zones of organizations, the erasure of an organization with its log
 		// and webhook, and the retention of the log).
-		if !strings.HasPrefix(base, "0015_") && !strings.HasPrefix(base, "0016_") && !strings.HasPrefix(base, "0017_") && !strings.HasPrefix(base, "0019_") && !strings.HasPrefix(base, "0021_") && !strings.HasPrefix(base, "0022_") && !strings.HasPrefix(base, "0023_") {
-			t.Errorf("%s names a setting of the erasure: only migrations 0015, 0016, 0017, 0019, 0021, 0022 and 0023 do", rel)
+		// Sprint 13.4: migration 0026 names it too (the count of what a cell holds outside its organization, which reads the tenants
+		// of every state).
+		if !strings.HasPrefix(base, "0015_") && !strings.HasPrefix(base, "0016_") && !strings.HasPrefix(base, "0017_") && !strings.HasPrefix(base, "0019_") && !strings.HasPrefix(base, "0021_") && !strings.HasPrefix(base, "0022_") && !strings.HasPrefix(base, "0023_") && !strings.HasPrefix(base, "0026_") {
+			t.Errorf("%s names a setting of the erasure: only migrations 0015, 0016, 0017, 0019, 0021, 0022, 0023 and 0026 do", rel)
 		}
 		found[base[:4]] = true
 	}
-	if !found["0015"] || !found["0016"] || !found["0017"] || !found["0019"] || !found["0021"] || !found["0022"] || !found["0023"] {
-		t.Errorf("the settings are in %v: they are set by migrations 0015, 0016, 0017, 0019, 0021, 0022 and 0023", found)
+	if !found["0015"] || !found["0016"] || !found["0017"] || !found["0019"] || !found["0021"] || !found["0022"] || !found["0023"] || !found["0026"] {
+		t.Errorf("the settings are in %v: they are set by migrations 0015, 0016, 0017, 0019, 0021, 0022, 0023 and 0026", found)
 	}
 
 	// The deletion job: three statements, no SQL of its own.

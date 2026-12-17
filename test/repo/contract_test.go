@@ -372,8 +372,8 @@ func contractReadMigrations(t *testing.T, m *ownership.Map) []contractMigration 
 
 // TestMigrationsPerOwner is T-R140: one directory per owner; versions unique and without gap across them; a
 // module's files are above 0020; among the files above the highest version of the previous release (read from
-// local/previous/schema-version when present, else skipped with a message) the kernel's come first, then each module's in
-// the order of the list; above 0020 a kernel file names no module table and a module file creates, alters and
+// local/previous/schema-version when present, else skipped with a message) each module's come in the order of the list
+// (a kernel file may follow a module's: sprint 13.4 adds 0026 after the gateway's 0024 and 0025); above 0020 a kernel file names no module table and a module file creates, alters and
 // drops only its own; each directory with SQL has a migrations.sum that matches.
 func TestMigrationsPerOwner(t *testing.T) {
 	m := contractMap(t)
@@ -423,15 +423,18 @@ func TestMigrationsPerOwner(t *testing.T) {
 		if err != nil {
 			t.Fatalf("local/previous/schema-version: %v", err)
 		}
-		rank := map[string]int{"kernel": 0}
+		rank := map[string]int{}
 		for i, mod := range m.Modules {
 			rank[mod.Name] = i + 1
 		}
 		last := -1
 		for v := prev + 1; v <= top; v++ {
 			f := byVersion[v]
+			if f.owner == "kernel" {
+				continue
+			}
 			if rank[f.owner] < last {
-				t.Errorf("%s/%s (version %d) is a file of %s after a file of an owner that comes later in the list", f.dir, f.name, v, f.owner)
+				t.Errorf("%s/%s (version %d) is a file of %s after a file of a module that comes later in the list", f.dir, f.name, v, f.owner)
 			}
 			last = max(last, rank[f.owner])
 		}

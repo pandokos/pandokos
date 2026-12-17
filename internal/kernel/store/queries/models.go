@@ -73,6 +73,13 @@ type PandokosOrganizationServiceAccount struct {
 	UpdatedAt      time.Time
 }
 
+type PandokosOrganizationTransitKey struct {
+	OrganizationID string
+	Name           string
+	CreatedAt      time.Time
+	DestroyedAt    *time.Time
+}
+
 type PandokosPlatformServiceAccount struct {
 	ID          string
 	Name        string

@@ -320,6 +320,13 @@ var newDefiners = map[string]string{
 	"upgrade_complete":                     "text",
 }
 
+// cellDefiners are the definer functions of migration 0026 with what each returns.
+var cellDefiners = map[string]string{
+	"cell_organization_of":      "uuid",
+	"cell_organization_holds":   "boolean",
+	"cell_outside_organization": "bigint",
+}
+
 // governanceDefiners are the definer functions of sprint 13.3 (migrations 0023 and 0025) with what each returns.
 var governanceDefiners = map[string]string{
 	"governance_convert":            "jsonb",
@@ -432,6 +439,7 @@ func TestOrganizationDefinerFunctions(t *testing.T) {
 		maps.Copy(listed, newDefiners)
 		maps.Copy(listed, identityDefiners)
 		maps.Copy(listed, governanceDefiners)
+		maps.Copy(listed, cellDefiners)
 		for name, result := range listed {
 			if !slices.Contains(spec.SecurityDefiner, name) {
 				t.Errorf("%s is not in Spec.SecurityDefiner", name)

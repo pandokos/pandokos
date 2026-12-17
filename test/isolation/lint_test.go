@@ -333,6 +333,10 @@ func TestDefaultSpecMatchesDesign(t *testing.T) {
 				"pandokos_admin":  {"INSERT(kek_version,organization_id,version,wrapped_key)", "SELECT", "UPDATE(kek_version,state,wrapped_key)"},
 				"pandokos_worker": {"INSERT(kek_version,organization_id,version,wrapped_key)", "SELECT", "UPDATE(kek_version,state,wrapped_key)"},
 			},
+			"organization_transit_key": {
+				"pandokos_admin":  {"INSERT(name,organization_id)", "SELECT"},
+				"pandokos_worker": {"INSERT(name,organization_id)", "SELECT", "UPDATE(destroyed_at)"},
+			},
 			"upgrade_completed": {
 				"pandokos_gateway": {"SELECT"},
 				"pandokos_admin":   {"SELECT"},
@@ -692,6 +696,15 @@ SELECT $1::uuid, 1, v.id, decode(repeat('00', 61), 'hex') FROM pandokos.kek_vers
 				NoPolicy: "the platform holds the key: it is read and written in platform scope by the admin and worker roles, and a tenant's session gets its own organization's row through tenant_organization_kek",
 			},
 			{
+				Table: "organization_transit_key",
+				Insert: `INSERT INTO pandokos.organization_transit_key (organization_id, name)
+VALUES ($1::uuid, 'fx-' || substr(md5(random()::text), 1, 12)) RETURNING organization_id::text`,
+				Key:      "organization_id",
+				Update:   `destroyed_at = now()`,
+				Access:   map[string]string{"admin/platform": "SI", "worker/platform": "SIU"},
+				NoPolicy: "the platform holds the keys of the organizations in the key service: the record is read and written in platform scope by the admin and worker roles, and no organization's session reads it",
+			},
+			{
 				Table: "model_organization_grant",
 				Insert: `INSERT INTO pandokos.model_organization_grant (model_id, organization_id)
 SELECT m.id, $1::uuid FROM pandokos.model m ORDER BY m.id LIMIT 1 RETURNING organization_id::text`,
@@ -765,7 +778,7 @@ ON CONFLICT (organization_id) DO NOTHING RETURNING organization_id::text`,
 			"kek_activate", "kek_retire", "tenant_deletion_holds", "tenant_erasure_step", "deleted_tenant_retention",
 			"usage_record_outbox", "limit_event_outbox", "tenant_deletion_outbox", "kek_version_outbox", "event_destination_directory_sync",
 			"outbox_relay_claim", "outbox_relay_state", "tenant_outbox_retention",
-			"cell_other_tenants",
+			"cell_other_tenants", "cell_organization_of", "cell_organization_holds", "cell_outside_organization",
 			"audit_seal_organization", "organization_retention", "organization_key_lookup", "record_organization_auth_failure",
 			"tenant_organization_kek", "organization_kek_hold", "organization_kek_open", "organization_kek_stale", "organization_kek_usage", "organization_kek_retire",
 			"organization_adopt_tenants", "organization_tenant_create", "organization_tenant_update", "organization_tenant_set_state",

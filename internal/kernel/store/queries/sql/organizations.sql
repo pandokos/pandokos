@@ -318,3 +318,44 @@ SELECT l.organization_id::uuid AS organization_id, count(*)::integer AS tenants
 SELECT l.tenant_id::uuid AS tenant_id, l.organization_id::uuid AS organization_id
   FROM pandokos.organization_tenant l
  WHERE l.tenant_id = ANY(sqlc.arg(tenants)::uuid[]);
+
+-- name: CreateOrganizationTransitKey :exec
+-- Platform scope, admin and worker roles. The name of the key an organization has in the key service; written once.
+INSERT INTO pandokos.organization_transit_key (organization_id, name)
+VALUES (sqlc.arg(organization)::uuid, sqlc.arg(name)::text)
+ON CONFLICT (organization_id) DO NOTHING;
+
+-- name: GetOrganizationTransitKey :one
+-- Platform scope.
+SELECT organization_id, name, created_at, destroyed_at
+  FROM pandokos.organization_transit_key
+ WHERE organization_id = sqlc.arg(organization)::uuid;
+
+-- name: ListOrganizationTransitKeysToDestroy :many
+-- Platform scope, worker role: the keys of the organizations that are deleted and whose key is not yet destroyed.
+SELECT k.organization_id, k.name, k.created_at, k.destroyed_at
+  FROM pandokos.organization_transit_key k
+  JOIN pandokos.organization o ON o.id = k.organization_id
+ WHERE o.state = 'deleted' AND k.destroyed_at IS NULL
+ ORDER BY k.organization_id
+ LIMIT sqlc.arg(max_rows)::integer;
+
+-- name: MarkOrganizationTransitKeyDestroyed :execrows
+-- Platform scope, worker role.
+UPDATE pandokos.organization_transit_key
+   SET destroyed_at = now()
+ WHERE organization_id = sqlc.arg(organization)::uuid AND destroyed_at IS NULL;
+
+-- name: ListOrganizationTransitKeys :many
+-- Platform scope.
+SELECT organization_id, name, created_at, destroyed_at
+  FROM pandokos.organization_transit_key
+ ORDER BY organization_id;
+
+-- name: CountOrganizationKEKsByForm :many
+-- Platform scope: the first byte of the wrapped key (its form) of the versions not retired, with a count.
+SELECT get_byte(wrapped_key, 0)::integer AS form, count(*)::bigint AS versions
+  FROM pandokos.organization_kek
+ WHERE state <> 'retired'
+ GROUP BY 1
+ ORDER BY 1;
