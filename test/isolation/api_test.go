@@ -325,6 +325,9 @@ var platformAndSelf = map[string]string{
 	"deleteOrganizationEventWebhook":       "organization",
 	"rotateOrganizationEventWebhookSecret": "organization",
 	"exportOrganizationEvents":             "organization",
+	"getOrganizationSigninProvider":        "organization",
+	"putOrganizationSigninProvider":        "organization",
+	"deleteOrganizationSigninProvider":     "organization",
 
 	// Sprint 13.2: identity. The platform makes the operations on its own accounts and mappings, on the conversion of an
 	// issuer and on the administrators of an organization; an organization makes those on its accounts, issuers, mappings,

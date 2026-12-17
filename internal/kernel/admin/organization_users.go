@@ -22,7 +22,7 @@ import (
 
 func organizationUserOut(r queries.ListOrganizationUsersRow, locked *time.Time) adminapi.OrganizationUser {
 	return adminapi.OrganizationUser{
-		ID: r.ID, Username: r.Username, DisplayName: r.DisplayName, Email: r.Email, State: adminapi.UserState(r.State),
+		ID: r.ID, SignIn: adminapi.SignInMethod(r.SignIn), Username: r.Username, DisplayName: r.DisplayName, Email: r.Email, State: adminapi.UserState(r.State),
 		Roles: sortedCopy(r.Roles), MustChangePassword: r.MustChange, Split: r.Split, LockedUntil: utc(locked),
 		CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(),
 	}

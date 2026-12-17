@@ -606,6 +606,18 @@ func (f *fake) DeleteOrganizationEventWebhook(_ context.Context, in adminapi.Del
 	f.rec("deleteOrganizationEventWebhook", in)
 	return &adminapi.OrganizationEventWebhook{}, nil
 }
+func (f *fake) GetOrganizationSigninProvider(_ context.Context, in adminapi.GetOrganizationSigninProviderInput) (*adminapi.OrganizationSigninProvider, error) {
+	f.rec("getOrganizationSigninProvider", in)
+	return &adminapi.OrganizationSigninProvider{}, nil
+}
+func (f *fake) PutOrganizationSigninProvider(_ context.Context, in adminapi.PutOrganizationSigninProviderInput) (*adminapi.OrganizationSigninProvider, error) {
+	f.rec("putOrganizationSigninProvider", in)
+	return &adminapi.OrganizationSigninProvider{}, nil
+}
+func (f *fake) DeleteOrganizationSigninProvider(_ context.Context, in adminapi.DeleteOrganizationSigninProviderInput) (*adminapi.OrganizationSigninProvider, error) {
+	f.rec("deleteOrganizationSigninProvider", in)
+	return &adminapi.OrganizationSigninProvider{}, nil
+}
 func (f *fake) RotateOrganizationEventWebhookSecret(_ context.Context, in adminapi.RotateOrganizationEventWebhookSecretInput) (*adminapi.OrganizationEventWebhookCreated, error) {
 	f.rec("rotateOrganizationEventWebhookSecret", in)
 	return &adminapi.OrganizationEventWebhookCreated{}, nil
@@ -2145,6 +2157,18 @@ func TestRouterAndClient(t *testing.T) {
 			add("deleteOrganizationEventWebhook", in, func() error { _, err := c.DeleteOrganizationEventWebhook(ctx, in); return err })
 		}
 		{
+			in := adminapi.GetOrganizationSigninProviderInput{Organization: "acme-org"}
+			add("getOrganizationSigninProvider", in, func() error { _, err := c.GetOrganizationSigninProvider(ctx, in); return err })
+		}
+		{
+			in := adminapi.PutOrganizationSigninProviderInput{Organization: "acme-org", Body: adminapi.OrganizationSigninProviderPut{Issuer: "https://idp.example.test", ClientID: "pandokos"}}
+			add("putOrganizationSigninProvider", in, func() error { _, err := c.PutOrganizationSigninProvider(ctx, in); return err })
+		}
+		{
+			in := adminapi.DeleteOrganizationSigninProviderInput{Organization: "acme-org"}
+			add("deleteOrganizationSigninProvider", in, func() error { _, err := c.DeleteOrganizationSigninProvider(ctx, in); return err })
+		}
+		{
 			in := adminapi.RotateOrganizationEventWebhookSecretInput{Organization: "acme-org", IdempotencyKey: "k-1", Body: adminapi.OrganizationEventWebhookRotate{PreviousValidForSeconds: adminapi.Some(60)}}
 			add("rotateOrganizationEventWebhookSecret", in, func() error { _, err := c.RotateOrganizationEventWebhookSecret(ctx, in); return err })
 		}
@@ -2352,8 +2376,8 @@ func TestRouterAndClient(t *testing.T) {
 			in := adminapi.RevokeOrganizationTenantCredentialInput{Organization: "acme-org", Tenant: tid, Credential: sid, Body: adminapi.RequiredReason{Reason: "why"}}
 			add("revokeOrganizationTenantCredential", in, func() error { _, err := c.RevokeOrganizationTenantCredential(ctx, in); return err })
 		}
-		if len(adminapi.Operations) != 266 {
-			t.Fatalf("%d operations, want 266 (the 203 of sprint 13.1 less the five removed in sprint 13.2, plus the forty-eight of identity by level, less one and plus the twenty-one of sprint 13.3)", len(adminapi.Operations))
+		if len(adminapi.Operations) != 269 {
+			t.Fatalf("%d operations, want 269 (the 203 of sprint 13.1 less the five removed in sprint 13.2, plus the forty-eight of identity by level, less one and plus the twenty-one of sprint 13.3 and the three of sprint 13.4)", len(adminapi.Operations))
 		}
 		for _, op := range adminapi.Operations {
 			tc, ok := calls[op.ID]

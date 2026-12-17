@@ -148,8 +148,8 @@ func TestOrganizationOperationsAreIsolated(t *testing.T) {
 	prefix := "/v1/organizations/{organization}"
 	n, compared := 0, 0
 	for _, op := range adminapi.Operations {
-		if !strings.HasPrefix(op.Path, prefix) || slices.Contains(organizationOperations13_2, op.ID) || slices.Contains(organizationOperations13_3, op.ID) {
-			continue // the operations of sprint 13.2 are walked by TestIdentityOperationsAreIsolated (T-1513), those of 13.3 by T-1575
+		if !strings.HasPrefix(op.Path, prefix) || slices.Contains(organizationOperations13_2, op.ID) || slices.Contains(organizationOperations13_3, op.ID) || slices.Contains(organizationOperations13_4, op.ID) {
+			continue // the operations of sprint 13.2 are walked by TestIdentityOperationsAreIsolated (T-1513), those of 13.3 by T-1575, those of 13.4 by T-1626
 		}
 		if _, known := bodies[op.ID]; !known && op.HasBody {
 			t.Errorf("operation %s has a body and no entry in the table of T-1453", op.ID)
