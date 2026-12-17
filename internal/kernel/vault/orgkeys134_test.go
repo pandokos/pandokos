@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
@@ -26,7 +27,11 @@ func TestOrganizationTransitForm(t *testing.T) {
 	if svc == nil {
 		t.Fatal("no service for the keys of organizations")
 	}
-	name := svc.KeyName("0a000000-0000-4000-8000-000000000001")
+	id, err := organization.ParseID("0a000000-0000-4000-8000-000000000001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := svc.KeyName(id)
 	if name != orgKeyPrefix+"0a000000-0000-4000-8000-000000000001" {
 		t.Fatalf("KeyName = %q, want the prefix and the ID", name)
 	}

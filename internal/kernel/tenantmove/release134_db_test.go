@@ -1,0 +1,218 @@
+//go:build sprint134
+
+package tenantmove_test
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
+)
+
+// zeroOf is, for every table of the schema that has an organization_id or a tenant_id column, the rows that name the
+// organization or one of its tenants, and those of the tables of their own rows.
+func zeroOf(t *testing.T, c *cell, org *orgSet) map[string]int {
+	t.Helper()
+	ctx := context.Background()
+	rows, err := c.w.DB.Super(t).Query(ctx, `SELECT c.relname,
+			EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'organization_id' AND a.attnum > 0 AND NOT a.attisdropped),
+			EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'tenant_id' AND a.attnum > 0 AND NOT a.attisdropped)
+		FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'pandokos' AND c.relkind IN ('r','p') AND NOT c.relispartition ORDER BY 1`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type tab struct {
+		name        string
+		byOrg, byTn bool
+	}
+	var tabs []tab
+	for rows.Next() {
+		var x tab
+		if err := rows.Scan(&x.name, &x.byOrg, &x.byTn); err != nil {
+			t.Fatal(err)
+		}
+		tabs = append(tabs, x)
+	}
+	rows.Close()
+	ids := []string{}
+	for _, tn := range org.Tenants {
+		ids = append(ids, tn.ID)
+	}
+	out := map[string]int{}
+	for _, x := range tabs {
+		var n int
+		var err error
+		switch {
+		case x.name == "organization":
+			err = c.w.DB.Super(t).QueryRow(ctx, `SELECT count(*) FROM pandokos.organization WHERE id = $1::uuid`, org.ID.String()).Scan(&n)
+		case x.name == "tenant":
+			err = c.w.DB.Super(t).QueryRow(ctx, `SELECT count(*) FROM pandokos.tenant WHERE id = ANY($1::uuid[])`, ids).Scan(&n)
+		case x.name == "app_user":
+			err = c.w.DB.Super(t).QueryRow(ctx, `SELECT count(*) FROM pandokos.app_user WHERE tenant_id = ANY($1::uuid[]) OR id IN (SELECT user_id FROM pandokos.organization_user WHERE organization_id = $2::uuid)`, ids, org.ID.String()).Scan(&n)
+		case x.byOrg && x.byTn:
+			err = c.w.DB.Super(t).QueryRow(ctx, `SELECT count(*) FROM pandokos.`+x.name+` WHERE organization_id = $1::uuid OR tenant_id = ANY($2::uuid[])`, org.ID.String(), ids).Scan(&n)
+		case x.byOrg:
+			err = c.w.DB.Super(t).QueryRow(ctx, `SELECT count(*) FROM pandokos.`+x.name+` WHERE organization_id = $1::uuid`, org.ID.String()).Scan(&n)
+		case x.byTn:
+			err = c.w.DB.Super(t).QueryRow(ctx, `SELECT count(*) FROM pandokos.`+x.name+` WHERE tenant_id = ANY($1::uuid[])`, ids).Scan(&n)
+		default:
+			continue
+		}
+		if err != nil {
+			t.Fatalf("%s: %v", x.name, err)
+		}
+		out[x.name] = n
+	}
+	return out
+}
+
+// TestOrganizationReleaseGuards is T-1605: no receipt, the receipt of another manifest, a record that changed, an
+// organization that is not suspended and a wrong name are each refused, and nothing is deleted.
+func TestOrganizationReleaseGuards(t *testing.T) {
+	src, dst := newCell(t), newCell(t)
+	org := src.organization(t, "rg-a", "rg-b")
+	dst.w.DB.CompleteUpgrade(t)
+	dir := movedOrganization(t, src, dst, org)
+
+	refused := func(t *testing.T, what, bundle, confirm string) {
+		t.Helper()
+		before := src.w.DB.OrganizationDigests(t, org.ID, org.tenantIDs())
+		if _, err := src.releaseOrganization(t, bundle, confirm, true); err == nil {
+			t.Fatalf("%s: release succeeded", what)
+		}
+		if !equalDigests(before, src.w.DB.OrganizationDigests(t, org.ID, org.tenantIDs())) {
+			t.Errorf("%s: a refused release changed the source", what)
+		}
+	}
+	t.Run("without a receipt", func(t *testing.T) {
+		bare := copyDir(t, dir)
+		if err := os.Remove(filepath.Join(bare, "receipt.json")); err != nil {
+			t.Fatal(err)
+		}
+		refused(t, "no receipt", bare, org.Name)
+	})
+	t.Run("with the receipt of another manifest", func(t *testing.T) {
+		other := copyDir(t, dir)
+		b := readFile(t, filepath.Join(other, "receipt.json"))
+		forged := strings.Replace(strings.Replace(b, `"manifest_sha256": "`, `"manifest_sha256": "0`, 1), `"manifest_sha256":"`, `"manifest_sha256":"0`, 1)
+		if forged == b {
+			t.Fatal("the receipt has no manifest_sha256")
+		}
+		if err := os.WriteFile(filepath.Join(other, "receipt.json"), []byte(forged), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		refused(t, "another manifest's receipt", other, org.Name)
+	})
+	t.Run("with a wrong name", func(t *testing.T) { refused(t, "a wrong name", dir, org.Name+"x") })
+	t.Run("with the name of a tenant", func(t *testing.T) { refused(t, "the name of a tenant", dir, org.Tenants[0].Name) })
+	t.Run("a record changed since the export", func(t *testing.T) {
+		src.w.DB.SuperExecReplica(t, "a change", `UPDATE pandokos.organization_service_account SET name = name || '-x' WHERE organization_id = $1::uuid`, org.ID.String())
+		refused(t, "a record of the organization changed", dir, org.Name)
+		src.w.DB.SuperExecReplica(t, "undo", `UPDATE pandokos.organization_service_account SET name = left(name, length(name) - 2) WHERE organization_id = $1::uuid`, org.ID.String())
+	})
+	t.Run("a tenant's record changed since the export", func(t *testing.T) {
+		src.w.DB.SeedUsageRecords(t, org.Tenants[1].UUID, 1)
+		refused(t, "a usage record written after the export", dir, org.Name)
+		src.w.DB.SuperExecReplica(t, "undo", `DELETE FROM pandokos.usage_record WHERE id = (SELECT id FROM pandokos.usage_record WHERE tenant_id = $1::uuid ORDER BY recorded_at DESC LIMIT 1)`, org.Tenants[1].ID)
+	})
+	t.Run("an organization that is not suspended", func(t *testing.T) {
+		src.w.DB.SuperExecReplica(t, "activate", `UPDATE pandokos.organization SET state = 'active' WHERE id = $1::uuid`, org.ID.String())
+		refused(t, "an active organization", dir, org.Name)
+		src.w.DB.SuperExecReplica(t, "suspend", `UPDATE pandokos.organization SET state = 'suspended' WHERE id = $1::uuid`, org.ID.String())
+	})
+	t.Run("a platform event a consumer may not have read", func(t *testing.T) {
+		if _, err := src.w.DB.Super(t).Exec(context.Background(), `SELECT pandokos.platform_outbox_append('io.pandokos.tenant.deletion_cancelled.v1', $1::uuid, $1::text, '{}'::jsonb)`, org.Tenants[0].ID); err != nil {
+			t.Fatal(err)
+		}
+		_, err := src.releaseOrganization(t, dir, org.Name, false)
+		r := refusal(t, err)
+		if got := joined(r); !strings.Contains(got, "platform event") || !strings.Contains(got, "--discard-platform-events") {
+			t.Errorf("the refusal does not name the platform events and the flag: %s", got)
+		}
+	})
+}
+
+// TestOrganizationRelease is T-1606: after the release every table with an organization or a tenant column counts zero
+// for them, the tail is saved, the platform events as the flag says, the platform's log holds organization.move_out,
+// and another organization of the cell is byte for byte unchanged.
+func TestOrganizationRelease(t *testing.T) {
+	src, dst := newCell(t), newCell(t)
+	bystander := src.organization(t, "rl-other")
+	org := src.organization(t, "rl-a", "rl-b")
+	dst.w.DB.CompleteUpgrade(t)
+	if _, err := src.w.DB.Super(t).Exec(context.Background(), `SELECT pandokos.platform_outbox_append('io.pandokos.tenant.deletion_cancelled.v1', $1::uuid, $1::text, '{}'::jsonb)`, org.Tenants[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	dir := movedOrganization(t, src, dst, org)
+	if before := zeroOf(t, src, org); before["organization"] != 1 || before["tenant"] != 2 {
+		t.Fatalf("the source holds %v before the release", before)
+	}
+	bystanderBefore := src.w.DB.OrganizationDigests(t, bystander.ID, bystander.tenantIDs())
+	otherRows := zeroOf(t, src, bystander)
+
+	// A refused credential of the suspended organization still writes a row after the head.
+	src.w.DB.SealedOrganizationRow(t, org.ID, time.Now().UTC(), "auth.failure")
+	src.w.DB.SealedRow(t, org.Tenants[0].UUID, time.Now().UTC(), "auth.failure")
+	rep, err := src.releaseOrganization(t, dir, org.Name, true)
+	if err != nil {
+		t.Fatalf("release: %v", err)
+	}
+	if rep.PlatformEvents != 1 {
+		t.Errorf("the release reports %d platform events removed, want 1", rep.PlatformEvents)
+	}
+	if b := readFile(t, filepath.Join(dir, "tail", "platform_outbox_event.copy")); !strings.Contains(b, "deletion_cancelled") {
+		t.Error("the platform events were not saved before they were removed")
+	}
+	if rep.TailRows < 2 || rep.TailSaved == "" {
+		t.Errorf("the tail: %d rows saved in %q, want the two written after the heads", rep.TailRows, rep.TailSaved)
+	}
+	if b := readFile(t, filepath.Join(dir, "tail", "organization_audit_event.copy")); !strings.Contains(b, "auth.failure") {
+		t.Error("the tail of the organization's log was not saved")
+	}
+	if b := readFile(t, filepath.Join(dir, "tail", "tenants", org.Tenants[0].ID, "audit_event.copy")); !strings.Contains(b, "auth.failure") {
+		t.Error("the tail of the tenant's log was not saved")
+	}
+	for table, n := range zeroOf(t, src, org) {
+		if n != 0 {
+			t.Errorf("%s still holds %d rows of the organization or of its tenants", table, n)
+		}
+	}
+	if n := src.w.DB.Count(t, `SELECT count(*)::int FROM pandokos.issuer_directory WHERE tenant_id = ANY($1::uuid[])`, []string{org.Tenants[0].ID, org.Tenants[1].ID}); n != 0 {
+		t.Errorf("the issuer directory holds %d rows of the organization's tenants", n)
+	}
+	var out, outDetail int
+	src.w.DB.QueryRow(t, `SELECT count(*)::int FROM pandokos.platform_audit_event WHERE action = 'organization.move_out' AND resource_id = $1`, &out, org.ID.String())
+	src.w.DB.QueryRow(t, `SELECT count(*)::int FROM pandokos.platform_audit_event WHERE action IN ('organization.export_for_move', 'organization.move_out') AND resource_id = $1`, &outDetail, org.ID.String())
+	if out != 1 || outDetail != 2 {
+		t.Errorf("the platform's log holds %d rows organization.move_out and %d rows of the move: want 1 and 2", out, outDetail)
+	}
+	if n := src.w.DB.Count(t, `SELECT count(*)::int FROM pandokos.organization WHERE id = $1::uuid`, org.ID.String()); n != 0 {
+		t.Error("an organization row remains at the source: the organization exists elsewhere, no row in state deleted stays")
+	}
+	if res, _ := src.w.DB.VerifyAuditChain(t, "platform"); len(res.Breaks) != 0 {
+		t.Errorf("the platform's chain breaks at the source: %+v", res.Breaks)
+	}
+
+	bystanderAfter := src.w.DB.OrganizationDigests(t, bystander.ID, bystander.tenantIDs())
+	for table, was := range bystanderBefore {
+		if _, filtered := otherRows[table]; !filtered {
+			continue // a table of the whole platform: it holds the released organization's rows too
+		}
+		if bystanderAfter[table] != was {
+			t.Errorf("release changed %s of another organization of the cell", table)
+		}
+	}
+	if src.w.DB.Count(t, `SELECT count(*)::int FROM pandokos.provider`) == 0 || src.w.DB.Count(t, `SELECT count(*)::int FROM pandokos.model`) == 0 {
+		t.Error("release removed dependencies")
+	}
+	// Moved, not deleted: it can come back.
+	back := dst.exportOrganization(t, org)
+	src.rewrapTo(t, dst, back)
+	if _, err := src.importOrganization(t, back, tenant.Pin{}); err != nil {
+		t.Fatalf("importing the organization again at the source: %v", err)
+	}
+}

@@ -1,0 +1,924 @@
+---
+# Source: pandokos/templates/networkpolicy.yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: pandokos-gateway
+  labels:
+    app.kubernetes.io/name: pandokos
+    app.kubernetes.io/instance: pandokos
+    app.kubernetes.io/version: "0.4.1"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: pandokos-0.6.1
+    app.kubernetes.io/component: gateway
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: pandokos
+      app.kubernetes.io/instance: pandokos
+      app.kubernetes.io/component: gateway
+  policyTypes: [Ingress, Egress]
+  ingress:
+  egress:
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+    
+    
+    
+    
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 169.254.0.0/16
+      ports:
+        - {port: 443, protocol: TCP}
+---
+# Source: pandokos/templates/networkpolicy.yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: pandokos-admin
+  labels:
+    app.kubernetes.io/name: pandokos
+    app.kubernetes.io/instance: pandokos
+    app.kubernetes.io/version: "0.4.1"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: pandokos-0.6.1
+    app.kubernetes.io/component: admin
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: pandokos
+      app.kubernetes.io/instance: pandokos
+      app.kubernetes.io/component: admin
+  policyTypes: [Ingress, Egress]
+  ingress:
+  egress:
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+    
+    
+    
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 169.254.0.0/16
+      ports:
+        - {port: 443, protocol: TCP}
+---
+# Source: pandokos/templates/networkpolicy.yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: pandokos-worker
+  labels:
+    app.kubernetes.io/name: pandokos
+    app.kubernetes.io/instance: pandokos
+    app.kubernetes.io/version: "0.4.1"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: pandokos-0.6.1
+    app.kubernetes.io/component: worker
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: pandokos
+      app.kubernetes.io/instance: pandokos
+      app.kubernetes.io/component: worker
+  policyTypes: [Ingress, Egress]
+  ingress:
+  egress:
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+    
+    
+    
+    
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 169.254.0.0/16
+      ports:
+        - {port: 443, protocol: TCP}
+---
+# Source: pandokos/templates/pdb.yaml
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: pandokos-gateway
+  labels:
+    app.kubernetes.io/name: pandokos
+    app.kubernetes.io/instance: pandokos
+    app.kubernetes.io/version: "0.4.1"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: pandokos-0.6.1
+    app.kubernetes.io/component: gateway
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: pandokos
+      app.kubernetes.io/instance: pandokos
+      app.kubernetes.io/component: gateway
+---
+# Source: pandokos/templates/serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: pandokos
+  labels:
+    app.kubernetes.io/name: pandokos
+    app.kubernetes.io/instance: pandokos
+    app.kubernetes.io/version: "0.4.1"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: pandokos-0.6.1
+# No token is mounted in any pod.
+automountServiceAccountToken: false
+---
+# Source: pandokos/templates/configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pandokos-config
+  labels:
+    app.kubernetes.io/name: pandokos
+    app.kubernetes.io/instance: pandokos
+    app.kubernetes.io/version: "0.4.1"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: pandokos-0.6.1
+data:
+  config.yaml: |
+    database:
+      address: postgres.example.internal:5432
+      admin:
+        password_file: /run/pandokos/secrets/db-admin/password
+      gateway:
+        password_file: /run/pandokos/secrets/db-gateway/password
+      name: pandokos_acme
+      tls:
+        ca_file: /run/pandokos/secrets/db-ca/ca.crt
+      worker:
+        password_file: /run/pandokos/secrets/db-worker/password
+    limits:
+      store:
+        kind: valkey
+        valkey:
+          addresses:
+          - valkey.example.internal:6379
+          key_prefix: pandokos-acme
+          password_file: /run/pandokos/secrets/counter-store/password
+          tls:
+            ca_file: /run/pandokos/secrets/counter-store-ca/ca.crt
+    listeners:
+      admin:
+        address: 0.0.0.0:8081
+        tls:
+          cert_file: /run/pandokos/secrets/tls-admin/tls.crt
+          key_file: /run/pandokos/secrets/tls-admin/tls.key
+      health:
+        address: 0.0.0.0:8082
+        metrics_token_file: /run/pandokos/secrets/scrape-token/token
+      inference:
+        address: 0.0.0.0:8080
+        tls:
+          cert_file: /run/pandokos/secrets/tls-inference/tls.crt
+          key_file: /run/pandokos/secrets/tls-inference/tls.key
+    shutdown:
+      readiness_delay: 10s
+    telemetry:
+      metrics:
+        prometheus: true
+    tenancy:
+      cell_name: silo-acme
+      pinned_tenant: 11111111-2222-4333-8444-555555555555
+    vault:
+      kek:
+        local:
+          key_file: /run/pandokos/secrets/kek-local/kek
+---
+# Source: pandokos/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: pandokos-inference
+  labels:
+    app.kubernetes.io/name: pandokos
+    app.kubernetes.io/instance: pandokos
+    app.kubernetes.io/version: "0.4.1"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: pandokos-0.6.1
+    app.kubernetes.io/component: inference
+spec:
+  type: ClusterIP
+  sessionAffinity: None
+  selector:
+    app.kubernetes.io/name: pandokos
+    app.kubernetes.io/instance: pandokos
+    app.kubernetes.io/component: gateway
+  ports:
+    - name: inference
+      port: 8080
+      targetPort: inference
+      protocol: TCP
+---
+# Source: pandokos/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: pandokos-admin
+  labels:
+    app.kubernetes.io/name: pandokos
+    app.kubernetes.io/instance: pandokos
+    app.kubernetes.io/version: "0.4.1"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: pandokos-0.6.1
+    app.kubernetes.io/component: admin
+spec:
+  type: ClusterIP
+  sessionAffinity: None
+  selector:
+    app.kubernetes.io/name: pandokos
+    app.kubernetes.io/instance: pandokos
+    app.kubernetes.io/component: admin
+  ports:
+    - name: admin
+      port: 8081
+      targetPort: admin
+      protocol: TCP
+---
+# Source: pandokos/templates/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pandokos-gateway
+  labels:
+    app.kubernetes.io/name: pandokos
+    app.kubernetes.io/instance: pandokos
+    app.kubernetes.io/version: "0.4.1"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: pandokos-0.6.1
+    app.kubernetes.io/component: gateway
+spec:
+  replicas: 2
+  minReadySeconds: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: pandokos
+      app.kubernetes.io/instance: pandokos
+      app.kubernetes.io/component: gateway
+  template:
+    metadata:
+      annotations:
+        # A change of the configuration rolls the pods; a change of a Secret does not (kubectl rollout restart).
+        checksum/config: 5a8a01584049fafe9f5ba1214a215d609212473244264fdfb6c74d1e21b6e840
+      labels:
+        app.kubernetes.io/name: pandokos
+        app.kubernetes.io/instance: pandokos
+        app.kubernetes.io/component: gateway
+        app.kubernetes.io/version: "0.4.1"
+    spec:
+      serviceAccountName: pandokos
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      # The readiness delay, the drain, the ledger's flush and 10 s of margin.
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: pandokos
+          image: "ghcr.io/pandokos/pandokos:0.4.1"
+          imagePullPolicy: IfNotPresent
+          args:
+            - serve
+            - --role
+            - gateway
+          env:
+            - name: PANDOKOS_CONFIG
+              value: /etc/pandokos/config.yaml
+          ports:
+            - {name: inference, containerPort: 8080, protocol: TCP}
+            - {name: health, containerPort: 8082, protocol: TCP}
+          startupProbe:
+            httpGet: {path: /healthz, port: health}
+            periodSeconds: 5
+            failureThreshold: 30
+          livenessProbe:
+            httpGet: {path: /healthz, port: health}
+            periodSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet: {path: /readyz, port: health}
+            periodSeconds: 2
+            failureThreshold: 2
+            successThreshold: 1
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - name: config
+              mountPath: /etc/pandokos
+              readOnly: true
+            
+            - name: db-gateway
+              mountPath: /run/pandokos/secrets/db-gateway
+              readOnly: true
+            - name: db-ca
+              mountPath: /run/pandokos/secrets/db-ca
+              readOnly: true
+            - name: kek-local
+              mountPath: /run/pandokos/secrets/kek-local
+              readOnly: true
+            - name: counter-store
+              mountPath: /run/pandokos/secrets/counter-store
+              readOnly: true
+            - name: counter-store-ca
+              mountPath: /run/pandokos/secrets/counter-store-ca
+              readOnly: true
+            - name: tls-inference
+              mountPath: /run/pandokos/secrets/tls-inference
+              readOnly: true
+            - name: scrape-token
+              mountPath: /run/pandokos/secrets/scrape-token
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: pandokos-config
+        
+        - name: db-gateway
+          secret:
+            secretName: "pandokos-db-gateway"
+            # 0440: readable by the group the pod's fsGroup gives, by nobody else.
+            defaultMode: 288
+            items:
+              - key: "password"
+                path: "password"
+        - name: db-ca
+          secret:
+            secretName: "pandokos-db-ca"
+            # 0440: readable by the group the pod's fsGroup gives, by nobody else.
+            defaultMode: 288
+            items:
+              - key: "ca.crt"
+                path: "ca.crt"
+        - name: kek-local
+          secret:
+            secretName: "pandokos-kek-acme"
+            # 0440: readable by the group the pod's fsGroup gives, by nobody else.
+            defaultMode: 288
+            items:
+              - key: "kek"
+                path: "kek"
+        - name: counter-store
+          secret:
+            secretName: "pandokos-valkey"
+            # 0440: readable by the group the pod's fsGroup gives, by nobody else.
+            defaultMode: 288
+            items:
+              - key: "password"
+                path: "password"
+        - name: counter-store-ca
+          secret:
+            secretName: "pandokos-valkey-ca"
+            # 0440: readable by the group the pod's fsGroup gives, by nobody else.
+            defaultMode: 288
+            items:
+              - key: "ca.crt"
+                path: "ca.crt"
+        - name: tls-inference
+          secret:
+            secretName: "pandokos-tls-inference"
+            # 0440: readable by the group the pod's fsGroup gives, by nobody else.
+            defaultMode: 288
+            items:
+              - key: "tls.crt"
+                path: "tls.crt"
+              - key: "tls.key"
+                path: "tls.key"
+        - name: scrape-token
+          secret:
+            secretName: "pandokos-scrape"
+            # 0440: readable by the group the pod's fsGroup gives, by nobody else.
+            defaultMode: 288
+            items:
+              - key: "token"
+                path: "token"
+---
+# Source: pandokos/templates/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pandokos-admin
+  labels:
+    app.kubernetes.io/name: pandokos
+    app.kubernetes.io/instance: pandokos
+    app.kubernetes.io/version: "0.4.1"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: pandokos-0.6.1
+    app.kubernetes.io/component: admin
+spec:
+  replicas: 1
+  minReadySeconds: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: pandokos
+      app.kubernetes.io/instance: pandokos
+      app.kubernetes.io/component: admin
+  template:
+    metadata:
+      annotations:
+        # A change of the configuration rolls the pods; a change of a Secret does not (kubectl rollout restart).
+        checksum/config: 5a8a01584049fafe9f5ba1214a215d609212473244264fdfb6c74d1e21b6e840
+      labels:
+        app.kubernetes.io/name: pandokos
+        app.kubernetes.io/instance: pandokos
+        app.kubernetes.io/component: admin
+        app.kubernetes.io/version: "0.4.1"
+    spec:
+      serviceAccountName: pandokos
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      # The readiness delay, the drain, the ledger's flush and 10 s of margin.
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: pandokos
+          image: "ghcr.io/pandokos/pandokos:0.4.1"
+          imagePullPolicy: IfNotPresent
+          args:
+            - serve
+            - --role
+            - admin
+          env:
+            - name: PANDOKOS_CONFIG
+              value: /etc/pandokos/config.yaml
+          ports:
+            - {name: admin, containerPort: 8081, protocol: TCP}
+            - {name: health, containerPort: 8082, protocol: TCP}
+          startupProbe:
+            httpGet: {path: /healthz, port: health}
+            periodSeconds: 5
+            failureThreshold: 30
+          livenessProbe:
+            httpGet: {path: /healthz, port: health}
+            periodSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet: {path: /readyz, port: health}
+            periodSeconds: 2
+            failureThreshold: 2
+            successThreshold: 1
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - name: config
+              mountPath: /etc/pandokos
+              readOnly: true
+            
+            - name: db-admin
+              mountPath: /run/pandokos/secrets/db-admin
+              readOnly: true
+            - name: db-ca
+              mountPath: /run/pandokos/secrets/db-ca
+              readOnly: true
+            - name: kek-local
+              mountPath: /run/pandokos/secrets/kek-local
+              readOnly: true
+            - name: tls-admin
+              mountPath: /run/pandokos/secrets/tls-admin
+              readOnly: true
+            - name: scrape-token
+              mountPath: /run/pandokos/secrets/scrape-token
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: pandokos-config
+        
+        - name: db-admin
+          secret:
+            secretName: "pandokos-db-admin"
+            # 0440: readable by the group the pod's fsGroup gives, by nobody else.
+            defaultMode: 288
+            items:
+              - key: "password"
+                path: "password"
+        - name: db-ca
+          secret:
+            secretName: "pandokos-db-ca"
+            # 0440: readable by the group the pod's fsGroup gives, by nobody else.
+            defaultMode: 288
+            items:
+              - key: "ca.crt"
+                path: "ca.crt"
+        - name: kek-local
+          secret:
+            secretName: "pandokos-kek-acme"
+            # 0440: readable by the group the pod's fsGroup gives, by nobody else.
+            defaultMode: 288
+            items:
+              - key: "kek"
+                path: "kek"
+        - name: tls-admin
+          secret:
+            secretName: "pandokos-tls-admin"
+            # 0440: readable by the group the pod's fsGroup gives, by nobody else.
+            defaultMode: 288
+            items:
+              - key: "tls.crt"
+                path: "tls.crt"
+              - key: "tls.key"
+                path: "tls.key"
+        - name: scrape-token
+          secret:
+            secretName: "pandokos-scrape"
+            # 0440: readable by the group the pod's fsGroup gives, by nobody else.
+            defaultMode: 288
+            items:
+              - key: "token"
+                path: "token"
+---
+# Source: pandokos/templates/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pandokos-worker
+  labels:
+    app.kubernetes.io/name: pandokos
+    app.kubernetes.io/instance: pandokos
+    app.kubernetes.io/version: "0.4.1"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: pandokos-0.6.1
+    app.kubernetes.io/component: worker
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: pandokos
+      app.kubernetes.io/instance: pandokos
+      app.kubernetes.io/component: worker
+  template:
+    metadata:
+      annotations:
+        # A change of the configuration rolls the pods; a change of a Secret does not (kubectl rollout restart).
+        checksum/config: 5a8a01584049fafe9f5ba1214a215d609212473244264fdfb6c74d1e21b6e840
+      labels:
+        app.kubernetes.io/name: pandokos
+        app.kubernetes.io/instance: pandokos
+        app.kubernetes.io/component: worker
+        app.kubernetes.io/version: "0.4.1"
+    spec:
+      serviceAccountName: pandokos
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      # No readiness delay and no drain: the ledger's flush, the 10 s the jobs may take, one second to leave the
+      # members and 10 s of margin.
+      terminationGracePeriodSeconds: 31
+      containers:
+        - name: pandokos
+          image: "ghcr.io/pandokos/pandokos:0.4.1"
+          imagePullPolicy: IfNotPresent
+          args:
+            - serve
+            - --role
+            - worker
+          env:
+            - name: PANDOKOS_CONFIG
+              value: /etc/pandokos/config.yaml
+          ports:
+            - {name: health, containerPort: 8082, protocol: TCP}
+          startupProbe:
+            httpGet: {path: /healthz, port: health}
+            periodSeconds: 5
+            failureThreshold: 30
+          livenessProbe:
+            httpGet: {path: /healthz, port: health}
+            periodSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet: {path: /readyz, port: health}
+            periodSeconds: 2
+            failureThreshold: 2
+            successThreshold: 1
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - name: config
+              mountPath: /etc/pandokos
+              readOnly: true
+            
+            - name: db-worker
+              mountPath: /run/pandokos/secrets/db-worker
+              readOnly: true
+            - name: db-ca
+              mountPath: /run/pandokos/secrets/db-ca
+              readOnly: true
+            - name: kek-local
+              mountPath: /run/pandokos/secrets/kek-local
+              readOnly: true
+            - name: counter-store
+              mountPath: /run/pandokos/secrets/counter-store
+              readOnly: true
+            - name: counter-store-ca
+              mountPath: /run/pandokos/secrets/counter-store-ca
+              readOnly: true
+            - name: scrape-token
+              mountPath: /run/pandokos/secrets/scrape-token
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: pandokos-config
+        
+        - name: db-worker
+          secret:
+            secretName: "pandokos-db-worker"
+            # 0440: readable by the group the pod's fsGroup gives, by nobody else.
+            defaultMode: 288
+            items:
+              - key: "password"
+                path: "password"
+        - name: db-ca
+          secret:
+            secretName: "pandokos-db-ca"
+            # 0440: readable by the group the pod's fsGroup gives, by nobody else.
+            defaultMode: 288
+            items:
+              - key: "ca.crt"
+                path: "ca.crt"
+        - name: kek-local
+          secret:
+            secretName: "pandokos-kek-acme"
+            # 0440: readable by the group the pod's fsGroup gives, by nobody else.
+            defaultMode: 288
+            items:
+              - key: "kek"
+                path: "kek"
+        - name: counter-store
+          secret:
+            secretName: "pandokos-valkey"
+            # 0440: readable by the group the pod's fsGroup gives, by nobody else.
+            defaultMode: 288
+            items:
+              - key: "password"
+                path: "password"
+        - name: counter-store-ca
+          secret:
+            secretName: "pandokos-valkey-ca"
+            # 0440: readable by the group the pod's fsGroup gives, by nobody else.
+            defaultMode: 288
+            items:
+              - key: "ca.crt"
+                path: "ca.crt"
+        - name: scrape-token
+          secret:
+            secretName: "pandokos-scrape"
+            # 0440: readable by the group the pod's fsGroup gives, by nobody else.
+            defaultMode: 288
+            items:
+              - key: "token"
+                path: "token"
+---
+# Source: pandokos/templates/networkpolicy.yaml
+# The job's policy is a hook, like the job: on the first install the policies of the release do not exist yet.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: pandokos-migrate
+  labels:
+    app.kubernetes.io/name: pandokos
+    app.kubernetes.io/instance: pandokos
+    app.kubernetes.io/version: "0.4.1"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: pandokos-0.6.1
+    app.kubernetes.io/component: migrate
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-10"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: pandokos
+      app.kubernetes.io/component: migrate
+      pandokos.io/release: pandokos
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+---
+# Source: pandokos/templates/job-migrate.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pandokos-migrate-config
+  labels:
+    app.kubernetes.io/name: pandokos
+    app.kubernetes.io/instance: pandokos
+    app.kubernetes.io/version: "0.4.1"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: pandokos-0.6.1
+    app.kubernetes.io/component: migrate
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-5"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+data:
+  config.yaml: |
+    database:
+      address: postgres.example.internal:5432
+      name: pandokos_acme
+      owner:
+        password_file: /run/pandokos/secrets/db-owner/password
+      tls:
+        ca_file: /run/pandokos/secrets/db-ca/ca.crt
+    limits:
+      store:
+        kind: valkey
+        valkey:
+          addresses:
+          - valkey.example.internal:6379
+          key_prefix: pandokos-acme
+    shutdown:
+      readiness_delay: 10s
+    tenancy:
+      cell_name: silo-acme
+      pinned_tenant: 11111111-2222-4333-8444-555555555555
+---
+# Source: pandokos/templates/job-migrate.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: pandokos-migrate
+  labels:
+    app.kubernetes.io/name: pandokos
+    app.kubernetes.io/instance: pandokos
+    app.kubernetes.io/version: "0.4.1"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: pandokos-0.6.1
+    app.kubernetes.io/component: migrate
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: pandokos
+        app.kubernetes.io/component: migrate
+        pandokos.io/release: pandokos
+        app.kubernetes.io/version: "0.4.1"
+    spec:
+      restartPolicy: Never
+      # The release's service account does not exist yet on the first install: the job uses the default one,
+      # without its token.
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: migrate
+          image: "ghcr.io/pandokos/pandokos:0.4.1"
+          imagePullPolicy: IfNotPresent
+          args:
+            - migrate
+          env:
+            - name: PANDOKOS_CONFIG
+              value: /etc/pandokos/config.yaml
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - name: config
+              mountPath: /etc/pandokos
+              readOnly: true
+            
+            - name: db-owner
+              mountPath: /run/pandokos/secrets/db-owner
+              readOnly: true
+            - name: db-ca
+              mountPath: /run/pandokos/secrets/db-ca
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: pandokos-migrate-config
+        
+        - name: db-owner
+          secret:
+            secretName: "pandokos-db-owner"
+            # 0440: readable by the group the pod's fsGroup gives, by nobody else.
+            defaultMode: 288
+            items:
+              - key: "password"
+                path: "password"
+        - name: db-ca
+          secret:
+            secretName: "pandokos-db-ca"
+            # 0440: readable by the group the pod's fsGroup gives, by nobody else.
+            defaultMode: 288
+            items:
+              - key: "ca.crt"
+                path: "ca.crt"
