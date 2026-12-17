@@ -1,5 +1,3 @@
-//go:build sprint134 || legacytenantmove
-
 package transit
 
 import (
@@ -88,15 +86,4 @@ func (c *transitCell) provider(t *testing.T, target Target) vault.KeyProvider {
 		return p
 	}
 	return Started(t, target, &Options{Mount: c.mount, Key: c.key, Token: c.token})
-}
-
-// tenant makes a tenant through an administration process that holds the cell's key.
-func (c *transitCell) tenant(t *testing.T, name string) *topology.Tenant {
-	t.Helper()
-	p := c.w.Start("admin", c.env...)
-	c.w.Catalogue()
-	tn := c.w.AddTenant(name)
-	c.w.CLI(c.w.Inst.PlatformKey, "tenant", "suspend", "--reason", "move", tn.ID)
-	c.w.Stop(p)
-	return tn
 }

@@ -135,14 +135,19 @@ func columns(ctx context.Context, tx pgx.Tx, table string) ([]string, error) {
 var (
 	columnsTenantDataKey   = []string{"tenant_id", "id", "version", "kek_version", "wrapped_key", "created_at", "updated_at"}
 	columnsOrganizationKEK = []string{"organization_id", "version", "state", "kek_version", "wrapped_key", "created_at", "retired_at"}
-	columnsDestination     = []string{"tenant_id", "id", "name", "description", "url", "event_types", "enabled", "secret", "secret_key_version",
+	// The organization's secrets: the webhook's (and the previous one), up to the version of the previous secret, and the
+	// sign-in provider's, up to the version of its secret.
+	columnsOrganizationWebhook = []string{"organization_id", "url", "enabled", "secret", "secret_key_version", "secret_created_at", "previous_secret", "previous_secret_key_version"}
+	columnsOrganizationSignin  = []string{"organization_id", "issuer", "client_id", "client_auth", "client_secret", "client_secret_key_version"}
+	columnsDestination         = []string{"tenant_id", "id", "name", "description", "url", "event_types", "enabled", "secret", "secret_key_version",
 		"secret_created_at", "previous_secret", "previous_secret_key_version", "previous_secret_expires_at", "created_at", "updated_at"}
 )
 
 // checkColumns compares the tables the re-wrap reads, the kernel's two and those the parts name, with the
 // positions the tool relies on.
 func checkColumns(ctx context.Context, tx pgx.Tx, parts []Part) error {
-	read := map[string][]string{"tenant_data_key": columnsTenantDataKey, "event_destination": columnsDestination, "organization_kek": columnsOrganizationKEK}
+	read := map[string][]string{"tenant_data_key": columnsTenantDataKey, "event_destination": columnsDestination, "organization_kek": columnsOrganizationKEK,
+		"organization_event_webhook": columnsOrganizationWebhook, "organization_signin_provider": columnsOrganizationSignin}
 	for _, p := range parts {
 		maps.Copy(read, p.Columns)
 	}

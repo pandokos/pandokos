@@ -14,10 +14,10 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/organization"
 )
 
-// formatOrganizationTransit is the first byte of an organization key wrapped by the transit key of its organization
+// FormatOrganizationTransit is the first byte of an organization key wrapped by the transit key of its organization
 // (sprint 13.4, D-12): 0x05, the version of the transit key as four bytes big endian, the payload of the service's
 // ciphertext.
-const formatOrganizationTransit byte = 0x05
+const FormatOrganizationTransit byte = 0x05
 
 const (
 	orgTransitHeader = 1 + 4
@@ -204,7 +204,7 @@ func (s orgKeys) WrapWith(ctx context.Context, name string, plaintext, aad []byt
 		return nil, rejected
 	}
 	wrapped := make([]byte, orgTransitHeader, orgTransitHeader+len(payload))
-	wrapped[0] = formatOrganizationTransit
+	wrapped[0] = FormatOrganizationTransit
 	binary.BigEndian.PutUint32(wrapped[1:], uint32(n)) // #nosec G115 -- a version of a key, from 1
 	return append(wrapped, payload...), nil
 }
@@ -249,7 +249,7 @@ func (p *TransitProvider) unwrapNamed(ctx context.Context, name string, wrapped,
 
 // splitOrganizationForm returns the version of the transit key and the payload of a value in the form 0x05.
 func splitOrganizationForm(wrapped []byte) (uint32, []byte, error) {
-	if len(wrapped) < orgTransitHeader+orgTransitMinPayload || len(wrapped) > 1024 || wrapped[0] != formatOrganizationTransit {
+	if len(wrapped) < orgTransitHeader+orgTransitMinPayload || len(wrapped) > 1024 || wrapped[0] != FormatOrganizationTransit {
 		return 0, nil, errOrgForm
 	}
 	n := binary.BigEndian.Uint32(wrapped[1:orgTransitHeader])

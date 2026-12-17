@@ -77,11 +77,6 @@ func (w *orgKeyWorld) organization(t *testing.T, name string) (organization.ID, 
 	return org, w.d.SeedOrganizationTenant(t, org, name)
 }
 
-func (w *orgKeyWorld) firstByte(t *testing.T, org organization.ID) int {
-	t.Helper()
-	return w.d.Count(t, `SELECT get_byte(wrapped_key, 0) FROM pandokos.organization_kek WHERE organization_id = $1::uuid ORDER BY version DESC LIMIT 1`, org.String())
-}
-
 func orgKeyName(org organization.ID) string { return orgKeyPrefix + org.String() }
 
 func associatedDigest(aad []byte) string {

@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/kernel/vault"
 )
 
 // hashWriter writes to a file and to a SHA-256 at once, and counts the bytes.
@@ -358,7 +359,7 @@ func keysOf(ctx context.Context, tx pgx.Tx) (Keys, error) {
 		return out, err
 	}
 	var transit int
-	if err := tx.QueryRow(ctx, sqlTransitKeys).Scan(&transit); err != nil {
+	if err := tx.QueryRow(ctx, sqlTransitKeys, int(vault.FormatOrganizationTransit)).Scan(&transit); err != nil {
 		return out, fmt.Errorf("cannot read the form of the keys: %w", err)
 	}
 	if transit > 0 {

@@ -1,0 +1,76 @@
+//go:build sprint134
+
+// T-1607 needs the release of part C6: untagged with it.
+
+package transit
+
+import (
+	"context"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/pandokos/pandokos/internal/kernel/move"
+	"github.com/pandokos/pandokos/internal/kernel/secret"
+	"github.com/pandokos/pandokos/internal/kernel/store"
+	"github.com/pandokos/pandokos/test/dbtest"
+	"github.com/pandokos/pandokos/test/fixture"
+)
+
+// TestReleaseDestroysTheTransitKey is T-1607: release with --destroy-transit-key destroys the key of the organization in
+// the source's key service; without it the report names the key and the key exists.
+func TestReleaseDestroysTheTransitKey(t *testing.T) {
+	target := newDoubleTarget(t)
+	src := newTransitCell(t, target, true)
+	src.withOrganizationKeys(t, target)
+	dst := newTransitCell(t, target, false)
+	dst.w.DB.CompleteUpgrade(t)
+
+	for _, destroy := range []bool{false, true} {
+		name := "without the flag"
+		if destroy {
+			name = "with the flag"
+		}
+		t.Run(name, func(t *testing.T) {
+			org, orgName := src.organization(t, "rel-"+strings.ReplaceAll(name, " ", "-"))
+			keyName := orgPrefix + org.String()
+			if status, _ := target.Admin(t, "GET", src.mount+"/keys/"+keyName, nil); status != 200 {
+				t.Fatalf("the organization's key is not in the service before the move: status %d", status)
+			}
+			user, pwFile := dbtest.TransferUser(t, src.w.DB)
+			duser, dpwFile := dbtest.TransferUser(t, dst.w.DB)
+			dir := filepath.Join(t.TempDir(), "bundle")
+			srcTarget := move.Target{Conn: store.ConnOptions{Host: src.w.DB.Host, Port: src.w.DB.Port, Database: src.w.DB.Name, User: user,
+				Password: secret.New(fixture.ReadTrim(pwFile)), TLSMode: "disable"}, CellName: "source"}
+			dstTarget := move.Target{Conn: store.ConnOptions{Host: dst.w.DB.Host, Port: dst.w.DB.Port, Database: dst.w.DB.Name, User: duser,
+				Password: secret.New(fixture.ReadTrim(dpwFile)), TLSMode: "disable"}, CellName: "destination"}
+			ctx := context.Background()
+			if _, err := move.Export(ctx, move.ExportOptions{Target: srcTarget, Organization: org, OutDir: dir, Version: "test"}); err != nil {
+				t.Fatalf("export: %v", err)
+			}
+			if _, err := move.Rewrap(ctx, move.RewrapOptions{From: src.config(t), To: dst.config(t), FromCell: "source", ToCell: "destination", BundleDir: dir}); err != nil {
+				t.Fatalf("rewrap: %v", err)
+			}
+			if _, err := move.Import(ctx, move.ImportOptions{Target: dstTarget, BundleDir: dir, Version: "test"}); err != nil {
+				t.Fatalf("import: %v", err)
+			}
+			rep, err := move.Release(ctx, move.ReleaseOptions{Target: srcTarget, BundleDir: dir, Confirm: orgName, Config: src.config(t), DestroyTransitKey: destroy})
+			if err != nil {
+				t.Fatalf("release: %v", err)
+			}
+			if rep.TransitKey == nil || rep.TransitKey.Name != keyName || rep.TransitKey.Destroyed != destroy {
+				t.Fatalf("the report says %+v, want the key %s, destroyed: %v", rep.TransitKey, keyName, destroy)
+			}
+			status, _ := target.Admin(t, "GET", src.mount+"/keys/"+keyName, nil)
+			if destroy && status != 404 {
+				t.Errorf("the key after a release with the flag: status %d, want 404", status)
+			}
+			if !destroy && status != 200 {
+				t.Errorf("the key after a release without the flag: status %d, want 200: the report only names it", status)
+			}
+			if n := src.w.DB.Count(t, `SELECT count(*)::int FROM pandokos.organization_transit_key WHERE organization_id = $1::uuid`, org.String()); n != 0 {
+				t.Errorf("%d rows of organization_transit_key remain at the source", n)
+			}
+		})
+	}
+}

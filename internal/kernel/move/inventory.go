@@ -469,11 +469,11 @@ const (
 	sqlLedger    = "SELECT version, name, checksum FROM pandokos.schema_migration ORDER BY version"
 	sqlActiveKEK = "SELECT id FROM pandokos.kek_version WHERE state = 'active'"
 	// The keys of the organization: the versions of the installation key its keys and its tenants' data keys name, the
-	// live versions of its keys, and whether any is wrapped by the organization's own key in the key service (0x05).
+	// live versions of its keys, and whether any is wrapped by the organization's own key in the key service (the form 0x05).
 	sqlKEKVersions = "SELECT x.v FROM (SELECT k.kek_version AS v FROM pandokos.organization_kek k WHERE k." + ByOrganization +
 		" UNION SELECT d.kek_version FROM pandokos.tenant_data_key d WHERE d.tenant_id IN " + tenantsOfOrganization + ") x WHERE x.v IS NOT NULL ORDER BY 1"
 	sqlKeyVersions           = "SELECT version FROM pandokos.organization_kek WHERE " + ByOrganization + " AND state <> 'retired' ORDER BY version"
-	sqlTransitKeys           = "SELECT count(*) FROM pandokos.organization_kek WHERE " + ByOrganization + " AND state <> 'retired' AND get_byte(wrapped_key, 0) = 5"
+	sqlTransitKeys           = "SELECT count(*) FROM pandokos.organization_kek WHERE " + ByOrganization + " AND state <> 'retired' AND get_byte(wrapped_key, 0) = $1"
 	sqlKEKProvider           = "SELECT provider FROM pandokos.kek_version WHERE id = $1"
 	sqlAuditHead             = "SELECT seq, hash, anchor_seq FROM pandokos.audit_chain WHERE " + ByTenant
 	sqlOrganizationAuditHead = "SELECT seq, hash, anchor_seq FROM pandokos.organization_audit_chain WHERE " + ByOrganization

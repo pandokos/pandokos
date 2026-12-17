@@ -1,5 +1,3 @@
-//go:build sprint134
-
 package move_test
 
 import (

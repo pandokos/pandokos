@@ -19,7 +19,7 @@ const (
 
 // IsOrganizationTransitForm reports whether a wrapped organization key is in the form 0x05 (its first byte).
 func IsOrganizationTransitForm(wrapped []byte) bool {
-	return len(wrapped) > 0 && wrapped[0] == formatOrganizationTransit
+	return len(wrapped) > 0 && wrapped[0] == FormatOrganizationTransit
 }
 
 // organizationKeyForm is the form an organization key has when it is up to date: 0x05 with a service for the keys of
@@ -27,7 +27,7 @@ func IsOrganizationTransitForm(wrapped []byte) bool {
 func (k *Keyring) organizationKeyForm() byte {
 	switch {
 	case k.orgKeys != nil:
-		return formatOrganizationTransit
+		return FormatOrganizationTransit
 	case k.p.Name() == providerTransit:
 		return transitWrapFormat
 	}
