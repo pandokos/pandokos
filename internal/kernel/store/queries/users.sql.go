@@ -933,26 +933,14 @@ func (q *Queries) SetUserState(ctx context.Context, arg SetUserStateParams) (int
 	return result.RowsAffected(), nil
 }
 
-const takeOidcLogin = `-- name: TakeOidcLogin :execrows
-DELETE FROM pandokos.oidc_login WHERE state_hash = $1 AND expires_at > now()
-`
-
-func (q *Queries) TakeOidcLogin(ctx context.Context, stateHash []byte) (int64, error) {
-	result, err := q.db.Exec(ctx, takeOidcLogin, stateHash)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const takeOidcLoginOrganization = `-- name: TakeOidcLoginOrganization :one
+const takeOidcLogin = `-- name: TakeOidcLogin :one
 DELETE FROM pandokos.oidc_login WHERE state_hash = $1 AND expires_at > now() RETURNING organization_id
 `
 
-// Takes the transaction like TakeOidcLogin and answers its organization, NULL for the platform's provider; no row when
-// it is unknown or expired.
-func (q *Queries) TakeOidcLoginOrganization(ctx context.Context, stateHash []byte) (*string, error) {
-	row := q.db.QueryRow(ctx, takeOidcLoginOrganization, stateHash)
+// The organization the transaction was started for, NULL for the platform's provider; no row when the state is unknown
+// or expired.
+func (q *Queries) TakeOidcLogin(ctx context.Context, stateHash []byte) (*string, error) {
+	row := q.db.QueryRow(ctx, takeOidcLogin, stateHash)
 	var organization_id *string
 	err := row.Scan(&organization_id)
 	return organization_id, err

@@ -15,7 +15,9 @@ SELECT issuer, client_secret, client_secret_key_version, client_secret_set_at
  WHERE organization_id = sqlc.arg(organization)::uuid;
 
 -- name: UpsertOrganizationSigninProvider :one
--- Insert, or update of every column; the sealed secret and its version only when given.
+-- Insert, or update of every column; the sealed secret and its version are written on update only when set_secret is true.
+-- With set_secret false a well-formed secret and key version must still be passed (the constraints of the insert run before
+-- the conflict is resolved): pass the ones read with GetOrganizationSigninProviderSecret.
 INSERT INTO pandokos.organization_signin_provider (organization_id, issuer, client_id, client_auth, client_secret,
        client_secret_key_version, scopes, algorithms, name_claim, email_claim, groups_claim, group_rules,
        auto_provision, display_name, enabled)

@@ -184,6 +184,9 @@ BEGIN
         RAISE EXCEPTION 'the organization has no enabled provider of this issuer'
             USING ERRCODE = 'object_not_in_prerequisite_state', CONSTRAINT = 'organization_signin_provider_enabled';
     END IF;
+    IF COALESCE(p_provision, false) THEN
+        PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('pandokos.signin_user:' || v_org::text || p_issuer || p_subject, 0));
+    END IF;
     SELECT i.user_id, u.state, ou.roles INTO v_user, v_state, v_roles
       FROM pandokos.organization_user_identity i
       JOIN pandokos.organization_user ou ON ou.organization_id = i.organization_id AND ou.user_id = i.user_id
@@ -417,5 +420,124 @@ BEGIN
     UPDATE pandokos.organization SET state = 'deleted' WHERE id = p_organization;
     PERFORM pandokos.definer_settings_restore(v_settings);
     RETURN 'erased';
+END
+$$;
+
+-- The body of migration 0022 of pandokos.identity_legacy with one condition: a federated user that is a user of an
+-- organization (adopted, or provisioned by its provider) is no longer a legacy user of the platform's provider.
+CREATE OR REPLACE FUNCTION pandokos.identity_legacy()
+    RETURNS TABLE (kind text, issuer_id uuid, issuer_name text, subject text, tenants bigint, organizations bigint, reason text)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+    v_settings text[] := pandokos.definer_settings_off();
+    v_prev     text := COALESCE(pg_catalog.current_setting('app.tenant_id', true), '');
+    v_done     boolean := EXISTS (SELECT 1 FROM pandokos.upgrade_completed c WHERE c.schema_version >= 22);
+    v_rows     jsonb := '[]'::jsonb;
+    p          record;
+    t          record;
+    r          record;
+BEGIN
+    IF NOT pandokos.platform_scope() THEN
+        RAISE EXCEPTION 'identity_legacy needs the platform scope' USING ERRCODE = 'insufficient_privilege';
+    END IF;
+    FOR p IN SELECT x.id, x.name,
+                    (SELECT pg_catalog.count(*) FROM pandokos.platform_issuer_tenant pt WHERE pt.issuer_id = x.id) AS tenants,
+                    (SELECT pg_catalog.count(DISTINCT l.organization_id) FROM pandokos.platform_issuer_tenant pt
+                       JOIN pandokos.organization_tenant l ON l.tenant_id = pt.tenant_id WHERE pt.issuer_id = x.id) AS orgs
+               FROM pandokos.platform_issuer x
+              WHERE EXISTS (SELECT 1 FROM pandokos.platform_issuer_tenant pt WHERE pt.issuer_id = x.id) ORDER BY x.name LOOP
+        kind := 'platform_issuer'; issuer_id := p.id; issuer_name := p.name; subject := ''; tenants := p.tenants;
+        organizations := p.orgs;
+        reason := CASE WHEN EXISTS (SELECT 1 FROM pandokos.platform_issuer_tenant pt JOIN pandokos.tenant_closed x ON x.tenant_id = pt.tenant_id
+                                     WHERE pt.issuer_id = p.id) THEN 'tenant_closing'
+                       WHEN EXISTS (SELECT 1 FROM pandokos.platform_issuer_tenant pt
+                                     WHERE pt.issuer_id = p.id
+                                       AND NOT EXISTS (SELECT 1 FROM pandokos.organization_tenant l WHERE l.tenant_id = pt.tenant_id))
+                            THEN 'tenant_without_organization'
+                       WHEN p.orgs > 1 THEN 'several_organizations'
+                       WHEN EXISTS (SELECT 1 FROM pandokos.platform_subject_mapping m WHERE m.issuer_id = p.id) THEN 'has_platform_mappings'
+                       ELSE 'pending' END;
+        v_rows := '[]'::jsonb;
+        FOR t IN SELECT pt.tenant_id FROM pandokos.platform_issuer_tenant pt WHERE pt.issuer_id = p.id LOOP
+            PERFORM pg_catalog.set_config('app.tenant_id', t.tenant_id::text, true);
+            v_rows := v_rows || COALESCE((SELECT pg_catalog.jsonb_agg(m.subject) FROM pandokos.subject_mapping m
+                                           WHERE m.platform_issuer_id = p.id), '[]'::jsonb);
+        END LOOP;
+        PERFORM pg_catalog.set_config('app.tenant_id', v_prev, true);
+        IF reason = 'pending' AND EXISTS (SELECT 1 FROM pg_catalog.jsonb_array_elements_text(v_rows) e GROUP BY e HAVING pg_catalog.count(*) > 1) THEN
+            reason := 'identity_in_several_tenants';
+        END IF;
+        RETURN NEXT;
+        FOR subject, tenants IN SELECT e, pg_catalog.count(*) FROM pg_catalog.jsonb_array_elements_text(v_rows) e
+                                 GROUP BY e HAVING pg_catalog.count(*) > 1 ORDER BY e LOOP
+            kind := 'identity'; reason := 'several_tenants'; organizations := NULL;
+            RETURN NEXT;
+        END LOOP;
+    END LOOP;
+
+    -- Tenant issuers that stay mirrored: the tenant is being deleted, or an issuer or a mapping of v0.4 found its
+    -- place taken (mirror_conflict, also before the completion); once it is complete, the others are pending.
+    FOR t IN SELECT l.tenant_id, l.organization_id,
+                    EXISTS (SELECT 1 FROM pandokos.tenant_closed x WHERE x.tenant_id = l.tenant_id) AS closing
+               FROM pandokos.organization_tenant l ORDER BY l.tenant_id LOOP
+        PERFORM pg_catalog.set_config('app.tenant_id', t.tenant_id::text, true);
+        FOR r IN SELECT s.id, s.name,
+                        EXISTS (SELECT 1 FROM pandokos.organization_issuer x
+                                 WHERE x.id = s.id AND x.legacy_source = 'tenant' AND x.legacy_tenant_id = t.tenant_id) AS mirrored
+                   FROM pandokos.trusted_issuer s WHERE s.tenant_id = t.tenant_id ORDER BY s.name LOOP
+            kind := 'tenant_issuer'; issuer_id := r.id; issuer_name := r.name; subject := ''; tenants := 1; organizations := 1;
+            reason := CASE WHEN t.closing THEN 'tenant_closing'
+                           WHEN NOT r.mirrored OR EXISTS (SELECT 1 FROM pandokos.subject_mapping sm
+                                                           WHERE sm.trusted_issuer_id = r.id
+                                                             AND NOT EXISTS (SELECT 1 FROM pandokos.identity_mapping m
+                                                                              WHERE m.id = sm.id AND m.tenant_id = sm.tenant_id))
+                                THEN 'mirror_conflict'
+                           WHEN v_done THEN 'pending' END;
+            IF reason IS NOT NULL THEN
+                RETURN NEXT;
+            END IF;
+            IF r.mirrored AND NOT t.closing THEN
+                FOR subject IN SELECT sm.subject FROM pandokos.subject_mapping sm
+                                WHERE sm.trusted_issuer_id = r.id
+                                  AND NOT EXISTS (SELECT 1 FROM pandokos.identity_mapping m WHERE m.id = sm.id AND m.tenant_id = sm.tenant_id)
+                                ORDER BY sm.subject LOOP
+                    kind := 'identity'; reason := 'mirror_conflict';
+                    RETURN NEXT;
+                END LOOP;
+            END IF;
+        END LOOP;
+    END LOOP;
+    PERFORM pg_catalog.set_config('app.tenant_id', v_prev, true);
+
+    -- Users of the platform that the split leaves in an organization which holds their username already.
+    FOR r IN SELECT a.username, l.organization_id, pg_catalog.count(*) AS n
+               FROM pandokos.app_user au
+               JOIN pandokos.local_account a ON a.user_id = au.id
+               JOIN pandokos.membership_directory d ON d.user_id = au.id
+               JOIN pandokos.organization_tenant l ON l.tenant_id = d.tenant_id
+              WHERE au.tenant_id IS NULL AND au.sign_in = 'local'
+                AND NOT EXISTS (SELECT 1 FROM pandokos.organization_user ou WHERE ou.user_id = au.id)
+                AND NOT EXISTS (SELECT 1 FROM pandokos.tenant_closed x WHERE x.tenant_id = d.tenant_id)
+                AND NOT EXISTS (SELECT 1 FROM pandokos.organization_user ou
+                                 WHERE ou.organization_id = l.organization_id AND ou.split_from = au.id)
+                AND EXISTS (SELECT 1 FROM pandokos.organization_local_account x
+                             WHERE x.organization_id = l.organization_id AND x.username = a.username)
+              GROUP BY a.username, l.organization_id ORDER BY a.username, l.organization_id LOOP
+        kind := 'user'; issuer_id := NULL; issuer_name := ''; subject := r.username; tenants := r.n; organizations := 1;
+        reason := 'username_taken';
+        RETURN NEXT;
+    END LOOP;
+
+    kind := 'federated_users'; issuer_id := NULL; issuer_name := ''; subject := ''; organizations := NULL; reason := 'platform_provider';
+    tenants := (SELECT pg_catalog.count(DISTINCT d.user_id) FROM pandokos.membership_directory d
+                  JOIN pandokos.app_user au ON au.id = d.user_id
+                 WHERE au.sign_in = 'oidc'
+                   AND NOT EXISTS (SELECT 1 FROM pandokos.organization_user ou WHERE ou.user_id = au.id));
+    IF tenants > 0 THEN
+        RETURN NEXT;
+    END IF;
+    PERFORM pandokos.definer_settings_restore(v_settings);
 END
 $$;

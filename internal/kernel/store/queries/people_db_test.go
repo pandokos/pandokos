@@ -246,11 +246,11 @@ func peopleStatements(c context.Context, t *testing.T, admin *store.DB, tid tena
 			t.Errorf("CountOidcLogins: %d %v", n, err)
 		}
 		mark("TakeOidcLogin")
-		if n, err := q.TakeOidcLogin(c, state); err != nil || n != 1 {
-			t.Errorf("TakeOidcLogin: %d %v", n, err)
+		if org, err := q.TakeOidcLogin(c, state); err != nil || org != nil {
+			t.Errorf("TakeOidcLogin: %v %v", org, err)
 		}
-		if n, err := q.TakeOidcLogin(c, state); err != nil || n != 0 {
-			t.Errorf("a state is usable once: %d %v", n, err)
+		if _, err := q.TakeOidcLogin(c, state); !errors.Is(err, store.ErrNoRows) {
+			t.Errorf("a state is usable once: %v", err)
 		}
 		mark("PurgeOidcLogins")
 		if _, err := q.PurgeOidcLogins(c); err != nil {

@@ -96,16 +96,19 @@ func (s *server) CompleteOidcSignIn(ctx context.Context, in adminapi.CompleteOid
 	if err != nil {
 		return failed(oidcReason(err), "", tenant.ID{})
 	}
-	var taken int64
+	var taken bool
 	err = s.db.Platform(ctx, func(ctx context.Context, tx store.Tx) error {
-		var err error
-		taken, err = queries.New(tx).TakeOidcLogin(ctx, hash[:])
+		org, err := queries.New(tx).TakeOidcLogin(ctx, hash[:])
+		if errors.Is(err, store.ErrNoRows) {
+			return nil
+		}
+		taken = err == nil && org == nil // a transaction started for an organization is not the platform's
 		return err
 	})
 	if err != nil {
 		return s.oidcUnavailable(st, err), nil
 	}
-	if taken == 0 {
+	if !taken {
 		return failed("state_unknown", "", tenant.ID{})
 	}
 	id, err := s.oidc.Complete(ctx, st.seed, query)

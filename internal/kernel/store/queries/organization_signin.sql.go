@@ -254,7 +254,9 @@ type UpsertOrganizationSigninProviderRow struct {
 	UpdatedAt              time.Time
 }
 
-// Insert, or update of every column; the sealed secret and its version only when given.
+// Insert, or update of every column; the sealed secret and its version are written on update only when set_secret is true.
+// With set_secret false a well-formed secret and key version must still be passed (the constraints of the insert run before
+// the conflict is resolved): pass the ones read with GetOrganizationSigninProviderSecret.
 func (q *Queries) UpsertOrganizationSigninProvider(ctx context.Context, arg UpsertOrganizationSigninProviderParams) (UpsertOrganizationSigninProviderRow, error) {
 	row := q.db.QueryRow(ctx, upsertOrganizationSigninProvider,
 		arg.Organization,

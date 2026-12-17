@@ -440,6 +440,9 @@ BEGIN
         RAISE EXCEPTION 'the organization has no enabled provider of this issuer'
             USING ERRCODE = 'object_not_in_prerequisite_state', CONSTRAINT = 'organization_signin_provider_enabled';
     END IF;
+    IF COALESCE(p_provision, false) THEN
+        PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('pandokos.signin_user:' || v_org::text || p_issuer || p_subject, 0));
+    END IF;
     SELECT i.user_id, u.state, ou.roles INTO v_user, v_state, v_roles
       FROM pandokos.organization_user_identity i
       JOIN pandokos.organization_user ou ON ou.organization_id = i.organization_id AND ou.user_id = i.user_id
@@ -563,7 +566,7 @@ REVOKE ALL ON FUNCTION pandokos.organization_users(uuid, uuid, integer) FROM PUB
 GRANT EXECUTE ON FUNCTION pandokos.organization_users(uuid, uuid, integer) TO pandokos_admin;
 ```
 
-**7. Two replaced bodies** (`CREATE OR REPLACE`, verbatim copies of the text of
+**7. Three replaced bodies** (`CREATE OR REPLACE`, verbatim copies of the text of
 `0023_organization_events.sql` with the insertions written out here; they end the file):
 
 - `pandokos.organization_kek_retire(uuid)`: after the `IF EXISTS (… organization_event_webhook …) THEN CONTINUE;
@@ -575,6 +578,10 @@ GRANT EXECUTE ON FUNCTION pandokos.organization_users(uuid, uuid, integer) TO pa
             CONTINUE;
         END IF;
   ```
+
+- `pandokos.identity_legacy()`: body of `0022_identity.sql`, with `AND NOT EXISTS (SELECT 1 FROM pandokos.organization_user ou
+  WHERE ou.user_id = au.id)` added to the count of the `federated_users` row: a federated user that is a user of an
+  organization is no longer legacy (it ends the file).
 
 - `pandokos.organization_erase(uuid)`: after `DELETE FROM pandokos.organization_event_webhook WHERE
   organization_id = p_organization;` insert

@@ -125,12 +125,11 @@ func organizationSigninStatements(c context.Context, t *testing.T, d *dbtest.Dat
 		if err := q.CreateOidcLogin(c, queries.CreateOidcLoginParams{StateHash: hash(2), ExpiresAt: expires}); err != nil {
 			t.Errorf("CreateOidcLogin of the platform: %v", err)
 		}
-		mark("TakeOidcLoginOrganization")
-		if got, err := q.TakeOidcLoginOrganization(c, hash(1)); err != nil || got == nil || *got != orgText {
-			t.Errorf("TakeOidcLoginOrganization: %v %v, want %s", got, err, orgText)
+		if got, err := q.TakeOidcLogin(c, hash(1)); err != nil || got == nil || *got != orgText {
+			t.Errorf("TakeOidcLogin: %v %v, want %s", got, err, orgText)
 		}
-		if got, err := q.TakeOidcLoginOrganization(c, hash(2)); err != nil || got != nil {
-			t.Errorf("TakeOidcLoginOrganization of the platform's: %v %v, want none", got, err)
+		if got, err := q.TakeOidcLogin(c, hash(2)); err != nil || got != nil {
+			t.Errorf("TakeOidcLogin of the platform's: %v %v, want none", got, err)
 		}
 		return nil
 	})
