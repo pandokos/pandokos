@@ -33,10 +33,6 @@ var credentialDomain = func() vault.Domain {
 var columnsCredential = []string{"tenant_id", "id", "provider", "label", "description", "state", "is_default", "key_version", "secret",
 	"fingerprint", "hint", "expires_at", "validated_at", "rotated_at", "state_changed_at", "state_changed_by", "state_reason", "created_at", "updated_at"}
 
-// maskRevoked is what the comparison leaves out of the credentials of a bundle imported without its secrets:
-// they arrive revoked.
-var maskRevoked = []string{"secret", "state", "state_changed_at", "state_changed_by", "state_reason", "updated_at"}
-
 const (
 	// The first and the last month of the tenant's usage.
 	sqlUsageRange = "SELECT to_char(min(started_at AT TIME ZONE 'UTC'), 'YYYY-MM'), to_char(max(started_at AT TIME ZONE 'UTC'), 'YYYY-MM')" +
@@ -58,11 +54,6 @@ const (
 	sqlProviderThere = "SELECT count(*) FROM pandokos.provider WHERE id = $1::uuid AND name = $2"
 	sqlEndpointThere = "SELECT count(*) FROM pandokos.provider_endpoint WHERE id = $1::uuid AND provider_id = $2::uuid AND name = $3"
 	sqlModelThere    = "SELECT count(*) FROM pandokos.model WHERE id = $1::uuid AND provider_id = $2::uuid AND name = $3 AND upstream_id = $4"
-
-	// --without-secrets: the credentials arrive revoked, with no secret.
-	sqlRevokeCredentials = "UPDATE pandokos.provider_credential SET state = 'revoked', secret = NULL, state_changed_at = now()," +
-		" state_changed_by = 'platform', state_reason = 'moved without its secret', updated_at = now()" +
-		" WHERE " + byTenant + " AND state <> 'revoked'"
 )
 
 // Part is the gateway's part of the move.
@@ -76,10 +67,8 @@ func Part() move.Part {
 		Manifest:                 manifest,
 		BeforeImport:             ensurePartitions,
 		Preflight:                preflight,
-		AfterImport:              revokeCredentials,
 		CheckImported:            dependenciesThere,
 		CheckSecrets:             CheckSecrets,
-		Masked:                   masked,
 	}
 }
 
@@ -156,28 +145,6 @@ func dependenciesThere(ctx context.Context, tx pgx.Tx, o move.ImportOptions) err
 		if err := move.CheckThere(ctx, tx, o.BundleDir, d.table, d.sql, d.cols...); err != nil {
 			return err
 		}
-	}
-	return nil
-}
-
-// revokeCredentials revokes the credentials of an import without secrets, before the comparison: it leaves out
-// the columns that changes (masked).
-func revokeCredentials(ctx context.Context, tx pgx.Tx, o move.ImportOptions, rep *move.ImportReport) error {
-	if !o.WithoutSecrets {
-		return nil
-	}
-	tag, err := tx.Exec(ctx, sqlRevokeCredentials)
-	if err != nil {
-		return fmt.Errorf("cannot revoke the credentials: %w", err)
-	}
-	rep.LeftBehind = append(rep.LeftBehind, fmt.Sprintf("provider_credential: %d credentials arrived revoked, with no secret: create them again", tag.RowsAffected()))
-	return nil
-}
-
-// masked is what the comparison leaves out of a table of the gateway.
-func masked(table string, withoutSecrets bool) []string {
-	if table == "provider_credential" && withoutSecrets {
-		return maskRevoked
 	}
 	return nil
 }

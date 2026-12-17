@@ -66,8 +66,6 @@ type Part struct {
 	Released []Table
 	// ExportWarnings returns what the owner holds that the bundle does not carry, one line each. Nil for none.
 	ExportWarnings func(ctx context.Context, tx pgx.Tx) ([]string, error)
-	// Masked returns the columns of a table that the comparison leaves out (nil for none).
-	Masked func(table string, withoutSecrets bool) []string
 	// OrganizationTables are the owner's tables of an organization, keyed by ByOrganization (the rows that name
 	// the organization), in the files of the organization.
 	OrganizationTables []Table
@@ -479,6 +477,76 @@ const (
 	sqlOrganizationAuditHead = "SELECT seq, hash, anchor_seq FROM pandokos.organization_audit_chain WHERE " + ByOrganization
 	sqlOrganizationEventHead = "SELECT COALESCE(max(seq), 0) FROM pandokos.organization_outbox_event WHERE " + ByOrganization
 	sqlColumns               = "SELECT a.attname::text FROM pg_catalog.pg_attribute a WHERE a.attrelid = to_regclass($1) AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum"
+
+	// The prefix of an audit log and of an outbox: the rows up to the head of the manifest (pandokos_move.head and
+	// pandokos_move.outbox_head are set with set_config). A row of a log written after the export, or the one the import
+	// writes, comes after it.
+	sqlAuditPrefix = "COPY (SELECT * FROM pandokos.audit_event WHERE " + ByTenant +
+		" AND seq <= (SELECT current_setting('pandokos_move.head')::bigint) ORDER BY tenant_id, seq) TO STDOUT"
+	sqlOutboxPrefix = "COPY (SELECT * FROM pandokos.outbox_event WHERE " + ByTenant +
+		" AND seq <= (SELECT current_setting('pandokos_move.outbox_head')::bigint) ORDER BY tenant_id, seq) TO STDOUT"
+	sqlOrganizationAuditPrefix = "COPY (SELECT * FROM pandokos.organization_audit_event WHERE " + ByOrganization +
+		" AND seq <= (SELECT current_setting('pandokos_move.head')::bigint) ORDER BY organization_id, seq) TO STDOUT"
+
+	// The preflight of the import: what the destination already holds.
+	sqlTenantRowCount     = "SELECT count(*) FROM pandokos.tenant WHERE id = $1::uuid"
+	sqlOrganizationByID   = "SELECT count(*) FROM pandokos.organization WHERE id = $1::uuid"
+	sqlOrganizationByName = "SELECT count(*) FROM pandokos.organization WHERE name = $1"
+	sqlOrgIssuerClash     = "SELECT count(*) FROM pandokos.organization_issuer WHERE id = $1::uuid OR (issuer = $2 AND audience = $3)"
+	sqlOrgKeyClash        = "SELECT count(*) FROM pandokos.organization_key WHERE key_id = $1"
+	sqlOrgServiceAccount  = "SELECT count(*) FROM pandokos.organization_service_account WHERE id = $1::uuid"
+	sqlIssuerClash        = "SELECT id::text, name, CASE WHEN require_certificate_binding THEN 't' ELSE 'f' END, client_certificate_authorities" +
+		" FROM pandokos.platform_issuer WHERE id = $1::uuid OR name = $2"
+	sqlDirectoryClash   = "SELECT issuer_id::text, scope FROM pandokos.issuer_directory WHERE issuer = $1 AND audience = $2"
+	sqlDirectoryCount   = "SELECT count(*) FROM pandokos.issuer_directory WHERE issuer = $1 AND audience = $2"
+	sqlIssuerClaimClash = "SELECT count(*) FROM pandokos.platform_issuer_tenant WHERE issuer_id = $1::uuid AND claim_value = $2 AND tenant_id <> $3::uuid"
+	sqlKeyIDClash       = "SELECT count(*) FROM pandokos.virtual_key_directory WHERE key_id = $1"
+	sqlUserByID         = "SELECT count(*) FROM pandokos.app_user WHERE id = $1::uuid"
+	sqlUserByName       = "SELECT count(*) FROM pandokos.local_account WHERE username = $1"
+	sqlIdentityClash    = "SELECT count(*) FROM pandokos.user_identity WHERE issuer = $1 AND subject = $2"
+	sqlDestinationID    = "SELECT count(*) FROM pandokos.event_destination_directory WHERE destination_id = $1::uuid"
+
+	// After a dependency was inserted: it is there, by identifier.
+	sqlIssuerThere = "SELECT count(*) FROM pandokos.platform_issuer WHERE id = $1::uuid AND name = $2" +
+		" AND require_certificate_binding = ($3 = 't') AND client_certificate_authorities = $4"
+
+	// The directories are rebuilt from the rows imported, in the meaning of the triggers that keep them: those of a
+	// tenant, the issuers of the organization (the mirrors of v0.4 have no row), and the row of a platform issuer that
+	// was inserted with the dependencies.
+	sqlRebuildVirtualKeys = "INSERT INTO pandokos.virtual_key_directory (key_id, tenant_id)" +
+		" SELECT key_id, tenant_id FROM pandokos.virtual_key WHERE " + ByTenant
+	sqlRebuildIssuers = "INSERT INTO pandokos.issuer_directory (issuer, audience, scope, tenant_id, issuer_id)" +
+		" SELECT issuer, audience, 'tenant', tenant_id, id FROM pandokos.trusted_issuer WHERE " + ByTenant
+	sqlRebuildMemberships = "INSERT INTO pandokos.membership_directory (user_id, tenant_id)" +
+		" SELECT user_id, tenant_id FROM pandokos.membership WHERE " + ByTenant
+	sqlRebuildDestinations = "INSERT INTO pandokos.event_destination_directory (destination_id, tenant_id)" +
+		" SELECT id, tenant_id FROM pandokos.event_destination WHERE " + ByTenant
+	sqlRebuildOrganizationIssuers = "INSERT INTO pandokos.issuer_directory (issuer, audience, scope, tenant_id, issuer_id)" +
+		" SELECT issuer, audience, 'organization', NULL, id FROM pandokos.organization_issuer WHERE " + ByOrganization + " AND legacy_source IS NULL"
+	sqlRebuildPlatformIssuer = "INSERT INTO pandokos.issuer_directory (issuer, audience, scope, tenant_id, issuer_id)" +
+		" SELECT i.issuer, i.audience, 'platform', NULL, i.id FROM pandokos.platform_issuer i" +
+		" WHERE i.id = $1::uuid AND NOT EXISTS (SELECT 1 FROM pandokos.issuer_directory d WHERE d.issuer_id = i.id)"
+
+	// The rows of the organization's and the tenants' audit logs the move writes, with the triggers on: the seal gives
+	// each its place in the chain.
+	sqlOrganizationAudit = "INSERT INTO pandokos.organization_audit_event (organization_id, actor_type, actor_id, actor_name, key_id, action," +
+		" resource_type, resource_id, outcome, request_id, reason, detail)" +
+		" VALUES ($1::uuid, 'host', '', 'organization-move', '', $2, 'organization', $3, 'success', '', '', $4::text::jsonb)"
+	sqlTenantAudit = "INSERT INTO pandokos.audit_event (tenant_id, actor_type, actor_id, actor_name, key_id, action, resource_type," +
+		" resource_id, outcome, request_id, reason, detail)" +
+		" VALUES ($1::uuid, 'host', '', 'organization-move', '', $2, 'tenant', $3, 'success', '', '', $4::text::jsonb)"
+	// What a receipt that was lost is written again from: the row organization.move_in of the platform's log that names
+	// a manifest, and the row of the organization's log with its place in the chain.
+	sqlMoveInPlatform = "SELECT occurred_at, COALESCE(detail->>'destination_cell', '') FROM pandokos.platform_audit_event" +
+		" WHERE action = 'organization.move_in' AND resource_id = $1 AND detail->>'manifest_sha256' = $2 ORDER BY occurred_at DESC LIMIT 1"
+	sqlMoveInOrganization = "SELECT e.seq, encode(e.hash, 'hex'), (SELECT c.anchor_seq FROM pandokos.organization_audit_chain c WHERE c." + ByOrganization + ")" +
+		" FROM pandokos.organization_audit_event e WHERE e." + ByOrganization + " AND e.action = 'organization.move_in' AND e.detail->>'manifest_sha256' = $1" +
+		" ORDER BY e.seq DESC LIMIT 1"
+	sqlNotifyTenant       = "SELECT pg_notify('pandokos_cache', 'tenant:' || $1::text)"
+	sqlNotifyOrganization = "SELECT pg_notify('pandokos_cache', 'organization:' || $1::text)"
+	// The cached scopes of the token issuers and of the platform issuers: the issuers arrive with an import and go
+	// with a release, and the notice of the organization alone does not drop them.
+	sqlNotifyIssuers = "SELECT pg_notify('pandokos_cache', 'issuers')"
 
 	// textCannotReplicaRole is the refusal for a user that may not turn the triggers off for a transaction; it
 	// names the statement that grants it.

@@ -5,12 +5,15 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/pandokos/pandokos/internal/kernel/organization"
 )
 
 // importPlan is what the preflight learned that the transaction needs: for each dependency table, the rows
 // of the bundle's file the cell lacks (the others are equal and are left alone).
 type importPlan struct {
-	missing map[string][]byte // table -> COPY text of the rows to insert
+	missing   map[string][]byte // table -> COPY text of the rows to insert
+	issuerIDs []string          // the platform issuers of the bundle, for their directory rows
 }
 
 // Preflight accumulates the refusals of an import. A part's Preflight reads the bundle and the cell through it
@@ -19,6 +22,8 @@ type Preflight struct {
 	ctx     context.Context
 	tx      pgx.Tx
 	dir     string
+	m       *Manifest
+	org     organization.ID
 	plan    *importPlan
 	cols    map[string][]string
 	reasons []string
@@ -34,8 +39,17 @@ func (p *Preflight) refuse(format string, a ...any) {
 // BundleRow is a row of a bundle file with its fields by column name; a NULL has no entry.
 type BundleRow map[string]string
 
-// Table returns the lines of a bundle file, each with its fields by column name.
+// Table returns the lines of a file of the organization in the bundle, each with its fields by column name.
 func (p *Preflight) Table(name string) (lines [][]byte, out []BundleRow, err error) {
+	return p.tableAt(OrganizationTablePath(name), name)
+}
+
+// tenantTable is Table for a file of a tenant.
+func (p *Preflight) tenantTable(tenantID, name string) (lines [][]byte, out []BundleRow, err error) {
+	return p.tableAt(TenantTablePath(tenantID, name), name)
+}
+
+func (p *Preflight) tableAt(path, name string) (lines [][]byte, out []BundleRow, err error) {
 	cols, ok := p.cols[name]
 	if !ok {
 		if cols, err = columns(p.ctx, p.tx, name); err != nil {
@@ -43,12 +57,12 @@ func (p *Preflight) Table(name string) (lines [][]byte, out []BundleRow, err err
 		}
 		p.cols[name] = cols
 	}
-	return bundleRows(p.dir, name, cols)
+	return bundleRows(p.dir, path, name, cols)
 }
 
-// bundleRows reads the file of a table and decodes each row with the columns of the cell's table.
-func bundleRows(dir, name string, cols []string) (lines [][]byte, out []BundleRow, err error) {
-	text, err := readFile(dir, File{Table: name, File: OrganizationTablePath(name)})
+// bundleRows reads a file of the bundle and decodes each row with the columns of the cell's table.
+func bundleRows(dir, path, name string, cols []string) (lines [][]byte, out []BundleRow, err error) {
+	text, err := readFile(dir, File{Table: name, File: path})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -97,6 +111,11 @@ func (p *Preflight) Dependency(d Dependency) error {
 	if err != nil {
 		return err
 	}
+	return p.checkRows(d, lines, rs)
+}
+
+// checkRows is Dependency for rows already read.
+func (p *Preflight) checkRows(d Dependency, lines [][]byte, rs []BundleRow) error {
 	var missing [][]byte
 	for i, r := range rs {
 		got, err := p.Clash(d.Clash, d.Args(r))
@@ -143,15 +162,19 @@ func (p *Preflight) Clash(sql string, args []any) ([][]string, error) {
 	return out, rs.Err()
 }
 
-// CheckThere checks, after the dependencies were inserted, that every row of the bundle's file of a table is
-// in the cell by identifier: sql is a constant statement that counts the rows that agree with the values of
-// the columns named, in that order.
+// CheckThere checks, after the dependencies were inserted, that every row of the bundle's file of a table of the
+// organization is in the cell by identifier: sql is a constant statement that counts the rows that agree with the
+// values of the columns named, in that order.
 func CheckThere(ctx context.Context, tx pgx.Tx, dir, table, sql string, cols ...string) error {
+	return checkThereAt(ctx, tx, dir, OrganizationTablePath(table), table, sql, cols)
+}
+
+func checkThereAt(ctx context.Context, tx pgx.Tx, dir, path, table, sql string, cols []string) error {
 	cs, err := columns(ctx, tx, table)
 	if err != nil {
 		return err
 	}
-	_, rs, err := bundleRows(dir, table, cs)
+	_, rs, err := bundleRows(dir, path, table, cs)
 	if err != nil {
 		return err
 	}

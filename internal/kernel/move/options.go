@@ -72,11 +72,10 @@ type Hooks struct {
 // ImportOptions are the options of Import.
 type ImportOptions struct {
 	Target
-	Parts          []Part
-	BundleDir      string
-	WithoutSecrets bool
-	Version        string
-	Hooks          *Hooks
+	Parts     []Part
+	BundleDir string
+	Version   string
+	Hooks     *Hooks
 	// Provider is the destination's key provider. When it is set, the preflight unwraps every data key of
 	// the bundle with it; the command sets it from the configuration.
 	Provider vault.KeyProvider
@@ -87,7 +86,6 @@ type ImportReport struct {
 	ManifestSHA256 string         `json:"manifest_sha256"`
 	Tables         []TableCount   `json:"tables"`
 	Dropped        map[string]int `json:"dropped,omitempty"`
-	LeftBehind     []string       `json:"left_behind,omitempty"` // with WithoutSecrets
 	AuditHead      AuditHead      `json:"audit_head"`
 }
 
@@ -103,7 +101,7 @@ type VerifyOptions struct {
 type VerifyReport struct {
 	Tables      []TableCount `json:"tables"`
 	Differences []string     `json:"differences,omitempty"`
-	// ReceiptWritten is true when the bundle had no receipt, the cell holds the tenant.move_in row of this
+	// ReceiptWritten is true when the bundle had no receipt, the cell holds the organization.move_in row of this
 	// manifest and the comparison passed: verify wrote receipt.json again.
 	ReceiptWritten bool `json:"receipt_written,omitempty"`
 }

@@ -127,7 +127,6 @@ type Receipt struct {
 	Rows           map[string]int64 `json:"rows"`
 	AuditHead      AuditHead        `json:"audit_head"`
 	Dropped        map[string]int   `json:"dropped,omitempty"`
-	WithoutSecrets bool             `json:"without_secrets,omitempty"`
 	// Recreated is true for a receipt that verify wrote again from the destination's own rows, after the
 	// import committed and its receipt was not written: the rows are the bundle's, the numbers of rows are
 	// the manifest's, and the version is the one of the binary that wrote it.
@@ -315,6 +314,25 @@ func writeFileAtomic(path string, b []byte) error {
 		return fmt.Errorf("cannot write %s: %w", filepath.Base(path), err)
 	}
 	return nil
+}
+
+// sourceDigest is the digest of the manifest as the source exported it, the one the row organization.export_for_move of
+// the source's platform log carries: the manifest's own digest when nothing re-wrapped it, the one the re-wrap kept as
+// keys.source_sha256 when it did. sum is the digest of the manifest as read.
+func (m *Manifest) sourceDigest(sum string) string {
+	if m.Keys.SourceSHA256 != "" {
+		return m.Keys.SourceSHA256
+	}
+	return sum
+}
+
+// writeReceipt writes DIR/receipt.json.
+func writeReceipt(dir string, r *Receipt) error {
+	b, err := json.MarshalIndent(r, "", "  ")
+	if err != nil {
+		return errors.New("the receipt cannot be encoded")
+	}
+	return writeFileAtomic(filepath.Join(dir, receiptFile), append(b, '\n'))
 }
 
 // ReadReceipt reads DIR/receipt.json.

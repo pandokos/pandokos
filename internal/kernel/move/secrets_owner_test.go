@@ -1,11 +1,6 @@
-//go:build legacytenantmove
-
-// The test of a tenant-move that part C3 to C6 ports to an organization (the tag is never set until then).
-
 package move
 
 import (
-	"context"
 	"strings"
 	"testing"
 
@@ -38,11 +33,13 @@ func TestCheckSecretsOpensInTheOwnersDomainOnly(t *testing.T) {
 		{"the kernel's domain", webhook, "not the domain of its owner"},
 	} {
 		var got error
-		part := Part{Owner: "probe", CheckSecrets: func(_ string, open func(vault.Domain, string) (*vault.DataKey, error)) (int, error) {
+		part := Part{Owner: "probe", CheckSecrets: func(_, _ string, open func(vault.Domain, string) (*vault.DataKey, error)) (int, error) {
 			_, got = open(c.d, "1")
 			return 0, got
 		}}
-		_, err := checkSecrets(context.Background(), t.TempDir(), nil, [16]byte{}, nil, []Part{part})
+		keys := vault.NewMoveKeys([16]byte{})
+		m := &Manifest{Tenants: []TenantFiles{{TenantID: "00000000-0000-7000-8000-000000000001"}}}
+		_, err := checkSecrets(t.TempDir(), m, keys, nil, []Part{part})
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: err = %v, want %q", c.name, err, c.want)
 		}

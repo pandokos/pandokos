@@ -1,5 +1,3 @@
-//go:build sprint134
-
 package move_test
 
 import (
@@ -252,7 +250,7 @@ func TestOrganizationImportIsAtomic(t *testing.T) {
 			}
 		}
 	}
-	if len(tables) < 60 {
+	if len(tables) < 59 {
 		t.Fatalf("the two inventories have %d tables that move", len(tables))
 	}
 	deps := func() []int {
@@ -317,7 +315,7 @@ func TestOrganizationImportWorks(t *testing.T) {
 	secretFile := filepath.Join(t.TempDir(), "webhook.secret")
 	p := src.w.Start("admin")
 	src.w.CLI(src.w.Inst.PlatformKey, "organization", "reactivate", "--reason", "webhook", org.Name)
-	src.w.CLI(src.w.Inst.PlatformKey, "organization", "webhook", "set", "--organization", org.Name, "--url", "http://localhost:9/hook", "--secret-out", secretFile)
+	src.w.CLI(org.Tenants[0].OrgKey, "organization", "webhook", "set", "--organization", org.Name, "--url", "http://localhost:9/hook", "--secret-out", secretFile)
 	src.w.CLI(src.w.Inst.PlatformKey, "organization", "suspend", "--reason", "move", org.Name)
 	src.w.Stop(p)
 	want := strings.TrimSpace(readFile(t, secretFile))
@@ -353,8 +351,12 @@ func TestOrganizationImportWorks(t *testing.T) {
 	// The worker, the gateway and the administration of the destination.
 	pr := dst.w.Start("admin,worker,gateway")
 	dst.w.CLI(dst.w.Inst.PlatformKey, "endpoint", "update", "--base-url", dst.w.Provider.URL(), "--private", "openai", "default")
+	var credentials []string
 	for _, tn := range org.Tenants {
-		dst.w.Provider.Accept(tn.Credential)
+		credentials = append(credentials, tn.Credential)
+	}
+	dst.w.Provider.Accept(credentials...)
+	for _, tn := range org.Tenants {
 		dst.w.DB.SuperExecReplica(t, "restrictions", `DELETE FROM pandokos.tenant_model_restriction WHERE tenant_id = $1::uuid`, tn.ID)
 	}
 	dst.w.CLI(dst.w.Inst.PlatformKey, "organization", "reactivate", "--reason", "T-1602", org.Name)

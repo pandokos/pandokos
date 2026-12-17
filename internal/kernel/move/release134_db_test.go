@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pandokos/pandokos/internal/kernel/move"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 )
 
@@ -215,4 +216,22 @@ func TestOrganizationRelease(t *testing.T) {
 	if _, err := src.importOrganization(t, back, tenant.Pin{}); err != nil {
 		t.Fatalf("importing the organization again at the source: %v", err)
 	}
+}
+
+// releaseOrganization releases the organization at the cell, as the last step of a move.
+func (c *cell) releaseOrganization(t *testing.T, dir, confirm string, discard bool) (*move.ReleaseReport, error) {
+	t.Helper()
+	return move.Release(context.Background(), move.ReleaseOptions{Parts: moveParts(), Target: c.target("source", tenant.Pin{}),
+		BundleDir: dir, Confirm: confirm, DiscardPlatformEvents: discard})
+}
+
+// movedOrganization exports, re-wraps and imports: the whole way to a destination cell, and returns the bundle.
+func movedOrganization(t *testing.T, src, dst *cell, org *orgSet) string {
+	t.Helper()
+	dir := src.exportOrganization(t, org)
+	dst.rewrapTo(t, src, dir)
+	if _, err := dst.importOrganization(t, dir, tenant.Pin{}); err != nil {
+		t.Fatalf("import: %v", err)
+	}
+	return dir
 }

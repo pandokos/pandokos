@@ -31,7 +31,7 @@ const (
 const tenantMoveUsage = `usage:
   pandokos tenant-move export  --config FILE --user USER --password-file FILE --tenant ID --out DIR [-o json]
   pandokos tenant-move rewrap  --config FILE --from-config FILE --bundle DIR [-o json]
-  pandokos tenant-move import  --config FILE --user USER --password-file FILE --bundle DIR [--without-secrets] [-o json]
+  pandokos tenant-move import  --config FILE --user USER --password-file FILE --bundle DIR [-o json]
   pandokos tenant-move verify  --config FILE --user USER --password-file FILE --bundle DIR [-o json]
   pandokos tenant-move release --config FILE --user USER --password-file FILE --bundle DIR --confirm NAME [--discard-platform-events] [-o json]
 `
@@ -49,7 +49,6 @@ type moveFlags struct {
 	confirm      string
 	discard      bool
 	output       string
-	noSecrets    bool
 }
 
 // runTenantMove is the command tenant-move: the move of a tenant between two cells, in five steps. The
@@ -79,7 +78,6 @@ func runTenantMove(ctx context.Context, args []string, stdout, stderr io.Writer,
 	case "import":
 		database()
 		f.fs.StringVar(&f.bundle, "bundle", "", "the bundle directory")
-		f.fs.BoolVar(&f.noSecrets, "without-secrets", false, "do not import the secrets: credentials arrive revoked")
 	case "verify":
 		database()
 		f.fs.StringVar(&f.bundle, "bundle", "", "the bundle directory")
@@ -154,16 +152,14 @@ func runTenantMove(ctx context.Context, args []string, stdout, stderr io.Writer,
 		case "export":
 			report, err = move.Export(ctx, move.ExportOptions{Parts: parts, Target: target, Organization: id, OutDir: f.out, Version: buildinfo.Version})
 		case "import":
-			opts := move.ImportOptions{Parts: parts, Target: target, BundleDir: f.bundle, WithoutSecrets: f.noSecrets, Version: buildinfo.Version}
-			if !f.noSecrets {
-				provider, closeProvider, perr := move.Providers(ctx, cfg)
-				if perr != nil {
-					fmt.Fprintf(stderr, "pandokos: tenant-move import: %v\n", perr)
-					return moveFailed
-				}
-				defer closeProvider()
-				opts.Provider = provider
+			opts := move.ImportOptions{Parts: parts, Target: target, BundleDir: f.bundle, Version: buildinfo.Version}
+			provider, closeProvider, perr := move.Providers(ctx, cfg)
+			if perr != nil {
+				fmt.Fprintf(stderr, "pandokos: tenant-move import: %v\n", perr)
+				return moveFailed
 			}
+			defer closeProvider()
+			opts.Provider = provider
 			report, err = move.Import(ctx, opts)
 		case "verify":
 			report, err = move.Verify(ctx, move.VerifyOptions{Parts: parts, Target: target, BundleDir: f.bundle, Version: buildinfo.Version})
@@ -281,9 +277,6 @@ func printMoveReport(sub string, report any, output string, stdout, stderr io.Wr
 		tables(r.Tables)
 		for k, n := range r.Dropped {
 			fmt.Fprintf(stdout, "dropped %s: %d (the user does not exist in this cell)\n", k, n)
-		}
-		for _, l := range r.LeftBehind {
-			fmt.Fprintf(stdout, "left behind: %s\n", l)
 		}
 	case *move.VerifyReport:
 		if len(r.Differences) == 0 {

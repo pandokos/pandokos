@@ -348,21 +348,25 @@ func checkSecrets(dir string, m *Manifest, keys *vault.MoveKeys, datas map[strin
 		}
 		n += c
 	}
-	for _, s := range []struct {
-		table   string
-		secrets [][2]int // the positions of a secret and of its key version
-		purpose string
-	}{
-		{"organization_event_webhook", [][2]int{{3, 4}, {6, 7}}, vault.PurposeEventWebhook},
-		{"organization_signin_provider", [][2]int{{4, 5}}, purposeSigninProvider},
-	} {
-		c, err := checkOrganizationSecrets(dir, s.table, s.secrets, s.purpose, keys)
+	for _, s := range organizationSecrets {
+		c, err := checkOrganizationSecrets(dir, s.table, s.positions, s.purpose, keys)
 		if err != nil {
 			return 0, err
 		}
 		n += c
 	}
 	return n, nil
+}
+
+// organizationSecrets are the sealed secrets the organization owns: the files that hold them, the positions of a secret and
+// of its key version in a row, and the purpose they are sealed for.
+var organizationSecrets = []struct {
+	table     string
+	positions [][2]int
+	purpose   string
+}{
+	{"organization_event_webhook", [][2]int{{3, 4}, {6, 7}}, vault.PurposeEventWebhook},
+	{"organization_signin_provider", [][2]int{{4, 5}}, purposeSigninProvider},
 }
 
 // checkOrganizationSecrets opens the secrets of an organization's file, at the positions given.

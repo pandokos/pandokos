@@ -111,6 +111,15 @@ func copyOut(ctx context.Context, tx pgx.Tx, w io.Writer, sql string) (int64, er
 	return tag.RowsAffected(), nil
 }
 
+// copyIn runs a COPY ... FROM STDIN statement of the inventory with the rows of r and returns how many it wrote.
+func copyIn(ctx context.Context, tx pgx.Tx, r io.Reader, sql string) (int64, error) {
+	tag, err := tx.Conn().PgConn().CopyFrom(ctx, r, sql)
+	if err != nil {
+		return 0, fmt.Errorf("copy in failed: %w", err)
+	}
+	return tag.RowsAffected(), nil
+}
+
 // columns returns the columns of a table of the schema, in order, from the catalogue of the cell.
 func columns(ctx context.Context, tx pgx.Tx, table string) ([]string, error) {
 	rs, err := tx.Query(ctx, sqlColumns, "pandokos."+table)
