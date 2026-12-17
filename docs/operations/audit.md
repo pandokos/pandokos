@@ -192,6 +192,10 @@ before a retention run stays valid for the rows after its `seq`: continue from t
   ([security model](../architecture/security-model.md)).
 - Audit writes of one tenant, and every write of the platform's log, are serialized by the lock of the
   head; this is the cost of consecutive numbers.
+- **A row that can be missing.** The reseal of the client secret of an organization's sign-in provider (action
+  `organization_signin_provider.reseal`) writes its row in the organization's log in the transaction of the reseal, and its
+  row in the platform's log in a separate transaction after it. A crash between the two commits leaves the first and not the
+  second; the organization's log is the complete record of the reseal. The chain of the platform's log stays valid.
 
 ## 9. The log of a deleted tenant
 

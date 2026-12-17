@@ -27,6 +27,12 @@ would be the one thing an attacker with the host wants; that decision is the one
    operator's, and the next re-wrap wraps under the latest version. **The installation's key is still never created, rotated,
    configured or deleted.** Two policy files grant exactly this under the prefix: one for the administration and the worker, and
    one for the gateway that can only decrypt. Creation needs `update` and not `create` on the key path.
+   **A limit of the policy language:** `update` on `transit/keys/<prefix>*` also lets the token rotate, trim and configure a
+   key of the prefix, and a `deny` cannot take rotate and trim away: both OpenBao 2.7 and Vault 2.2 give the rule with the longest
+   literal prefix the priority, and a `deny` on `<prefix>*/rotate` is no glob (`*` is only a suffix) while one on `keys/+/rotate`
+   has its first wildcard earlier than the grant, so the grant wins (checked on both services). The worst case of a rotation is a
+   new version that the next re-wrap uses; the worst case of a trim is that old versions become unreadable, which a restore of
+   the service's backup repairs, as for a deleted key. The policy file says so.
 3. **The form `0x05`, and no HMAC identifier (D-12).** The organization key's wrapped value becomes `0x05 ‖ version of the
    transit key ‖ the service's ciphertext`, with the associated data of ADR 0090 point 1 sent as the digest of ADR 0073 point 2.
    `kek_version` keeps naming the installation's active version, so its foreign key, the guard, the retirement and the listing

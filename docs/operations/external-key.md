@@ -476,6 +476,15 @@ needs no migration: the re-wrap job of the worker converts every organization ke
 `pandokos.vault.organization_keys_pending` counts the rows still to convert) and a key that no row uses any more stays in
 the service for you to remove.
 
+**The order.** The setting is read by every role, and a role that has it off cannot open a `0x05` row (it answers that the key
+version is unknown). To turn it **on**: add the key policies, then set it in every role (administration, worker and gateway;
+the gateway with the decrypt-only file) and restart them all, and only then let the worker convert: until every role has it,
+a gateway that is still off would meet rows that a worker already wrapped under an organization's key. To turn it **off**: set
+it off in the worker first and wait until `pandokos.vault.organization_keys_pending` is 0 (every row is back in the
+installation's form), and only then set it off in the administration and the gateway: with it off a gateway cannot open `0x05`
+rows until they are converted. Keep the policies and the keys until then. A prefix cannot be changed once a key exists: a row
+whose key has another name is refused with a fixed error when a version is wrapped, and the worker reports it before it erases.
+
 **Policies.** Two files next to `pandokos-policy.hcl` grant exactly the requests Pandokos sends, under the default prefix
 and the mount `transit` (edit both if you change them):
 
@@ -487,8 +496,8 @@ and the mount `transit` (edit both if you change them):
 A key is made with the capability `update` on `keys/<name>`; the service has no existence check on that path, so `create`
 is not needed, and an `encrypt` on a key that does not exist is refused instead of making one. The star at the end of a
 path covers everything below it, so these files also allow the rotation of those keys (Pandokos never rotates them: a
-rotation in the service is yours, and the next re-wrap wraps under the latest version) and the configuration that allows a
-deletion. Nothing reaches a name outside the prefix, and nothing exports, backs up or lists a key. The service answers 400
+rotation in the service is yours, and the next re-wrap wraps under the latest version), its trimming and the configuration
+that allows a deletion; a deny cannot take them away (ADR 0097). Nothing reaches a name outside the prefix, and nothing exports, backs up or lists a key. The service answers 400
 to the deletion of a key it does not have, and refuses the deletion of a key before `deletion_allowed` is set; Pandokos
 describes the key first, sets `deletion_allowed` and deletes it.
 

@@ -409,7 +409,8 @@ pandokos organization signin-provider delete acme-org
 ```
 
 `PUT` creates or replaces the provider. The client secret is required the first time and optional afterwards (left out,
-it is kept). It is sealed under the organization's key with the purpose `signin-provider`, as the secret of the event
+it is kept) as long as the issuer does not change: a new issuer needs the secret again (400 `invalid_request`), so that a kept
+secret is never sent to another issuer's token endpoint. It is sealed under the organization's key with the purpose `signin-provider`, as the secret of the event
 webhook, and appears in no response, log line, audit row, metric, notification, export or
 [declarative document](declarative.md); the response shows when it was set (`client_secret_set_at`). When the
 organization's key rotates, the worker seals the secret again. `DELETE` answers the provider as it was: the organization's

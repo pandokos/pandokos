@@ -177,6 +177,15 @@ elsewhere).
    `--discard-platform-events`: the rows are saved in `bundle/tail/platform_outbox_event.copy` first, and
    `organization.move_out` records how many were discarded.
 
+   **Events written after the export are not saved.** The tail holds audit rows only. An outbox event of a tenant written
+   after the export (`outbox_event`) is not saved in `bundle/tail` and is removed with the tenant's rows by the release; the
+   same holds for the organization's own events (`organization_outbox_event`: tenant created, suspended and the like). What
+   the destination holds is what the export read, so an event that a consumer has not yet pulled at the source, or that was
+   written while the organization was suspended, is lost to it. Suspending the organization and its tenants before the export
+   makes that window small; the platform's events are the exception above, which the release saves. The comparison of the
+   verification and of the release takes the retention of events into account: when the hourly retention of the outbox
+   removed the oldest events after the export, the rows that remain are compared with the last rows of the bundle.
+
    When the source gives each organization its own key in the key service, the report names the organization's key
    (`transit_key`). It is destroyed only with `--destroy-transit-key`; without the flag it stays in the key service, and
    the report says so, so that you delete it there when the bundle is no longer needed to go back.

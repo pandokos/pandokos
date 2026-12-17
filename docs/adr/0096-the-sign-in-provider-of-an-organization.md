@@ -62,6 +62,12 @@ that a customer writes, which makes the registration a surface for a request tha
 - A compromised provider of one organization signs people into that organization only, with roles that its rules allow.
 - The platform's provider stays for platform administrators and the people the platform manages.
 - A provider's issuer may equal an organization issuer's (a token issuer, ORG-17) without either knowing: they are different objects.
+- When the re-wrap job reseals a client secret under a new version of the organization's key, the row of the organization's log
+  (`organization_signin_provider.reseal`) is written in the same transaction as the reseal, and the row of the platform's log is
+  written in a separate transaction after it: a crash between the two commits leaves the reseal without its platform-log row. The
+  organization's row is the complete record; the platform's log can miss that one row.
+- A put without `client_secret` keeps the stored one only while the issuer stays: a new issuer needs the secret again, so that a
+  kept secret is never posted to a token endpoint that the writer chose.
 
 ## Alternatives considered
 
