@@ -150,7 +150,7 @@ func TestPinnedTenantResolves(t *testing.T) {
 		w := topology.New(t)
 		org := w.DB.NewOrganization(t)
 		a := w.DB.SeedOrganizationTenant(t, org, "pinned")
-		p := w.Start("gateway,admin,worker", pinEnv(a)...)
+		p := w.Start("gateway,admin,worker", append(pinEnv(a), topology.CellCheckIntervalEnv+"=1s")...)
 		if l := lines("cell tier", p.Stdout.String()); len(l) != 1 || l[0]["tier"] != "silo" {
 			t.Errorf("the line cell tier: %v", l)
 		}
@@ -177,7 +177,7 @@ func TestPinnedTenantResolves(t *testing.T) {
 	t.Run("unresolved: no organization", func(t *testing.T) {
 		w := topology.New(t)
 		loose := w.DB.SeedTenant(t, "no-organization")
-		p := w.Start("gateway,admin,worker", pinEnv(loose)...)
+		p := w.Start("gateway,admin,worker", append(pinEnv(loose), topology.CellCheckIntervalEnv+"=1s")...)
 		out := p.Stdout.String() + p.Stderr.String()
 		if !strings.Contains(out, "pinned tenant has no organization in this database") {
 			t.Errorf("the start does not say that the tenant has no organization\n%s", out)

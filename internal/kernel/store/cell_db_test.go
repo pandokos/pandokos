@@ -18,9 +18,9 @@ func TestCellOtherTenants(t *testing.T) {
 	pinned := d.SeedTenant(t, "pinned")
 	count := func(t *testing.T, role store.Role, id tenant.ID) int64 {
 		t.Helper()
-		n, err := d.Open(t, role).CellOtherTenants(ctx(t), id)
+		n, err := d.OpenPinned(t, role, tenant.PinTo(id), nil).CellOutside(ctx(t))
 		if err != nil {
-			t.Fatalf("%s: CellOtherTenants: %v", role, err)
+			t.Fatalf("%s: CellOutside: %v", role, err)
 		}
 		return n
 	}

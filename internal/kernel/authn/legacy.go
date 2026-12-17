@@ -42,7 +42,7 @@ func (a *Authenticator) legacyPrincipal(ctx context.Context, r registration, v v
 			a.principals.putNegativeAt(key, ReasonTenantNotListed, "", start)
 			return authz.Principal{}, fail(ReasonTenantNotListed, tenant.ID{})
 		}
-		if err := a.allows(tid); err != nil {
+		if err := a.allows(ctx, tid); err != nil {
 			return authz.Principal{}, err
 		}
 		err = a.db.WithTenant(ctx, tid, func(ctx context.Context, tx store.Tx) error {

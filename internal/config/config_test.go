@@ -398,6 +398,7 @@ var wantKeys = []string{
 	"events.delivery.max_attempts",
 	"events.delivery.backoff_max",
 	"events.webhook.private_hosts",
+	"tenancy.pinned_organization",
 	"tenancy.pinned_tenant",
 	"tenancy.cell_name",
 	"listeners.inference.tls.request_client_certificate",

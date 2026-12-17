@@ -96,9 +96,11 @@ linters:
           files:
             - "**/internal/kernel/tenant/**"
             - "!$test"
+          allow:
+            - github.com/pandokos/pandokos/internal/kernel/organization
           deny:
             - pkg: github.com/pandokos/pandokos/internal
-              desc: the tenant package imports only the standard library
+              desc: the tenant package imports only the standard library and the identifier of an organization
             - pkg: github.com/jackc/pgx/v5
               desc: the tenant package has no database code
         product-does-not-import-tests:

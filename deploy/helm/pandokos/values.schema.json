@@ -239,6 +239,10 @@
         "tenancy": {
           "type": "object",
           "properties": {
+            "pinned_organization": {
+              "type": "string",
+              "pattern": "^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?$"
+            },
             "pinned_tenant": {
               "type": "string",
               "pattern": "^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?$"

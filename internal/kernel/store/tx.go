@@ -36,7 +36,7 @@ type Tx interface {
 
 	// pinCheck is the pin of the pool the transaction belongs to, so that InTenant can refuse another tenant.
 	// Unexported: only this package makes a Tx.
-	pinCheck(id tenant.ID) error
+	pinCheck(ctx context.Context, id tenant.ID) error
 }
 
 // The errors of the transaction helpers.
@@ -62,12 +62,11 @@ var (
 type setting struct{ name, value string }
 
 type tx struct {
-	t       pgx.Tx
-	pin     tenant.Pin
-	refused func(guard string)
+	t  pgx.Tx
+	db *DB
 }
 
-func (x tx) pinCheck(id tenant.ID) error { return checkPin(x.pin, x.refused, id) }
+func (x tx) pinCheck(ctx context.Context, id tenant.ID) error { return x.db.checkPin(ctx, id) }
 
 func (x tx) Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
 	return x.t.Exec(ctx, sql, args...)
@@ -91,7 +90,7 @@ func (db *DB) WithTenant(ctx context.Context, id tenant.ID, fn func(ctx context.
 	if id.IsZero() {
 		return ErrNoTenant
 	}
-	if err := db.checkPin(id); err != nil {
+	if err := db.checkPin(ctx, id); err != nil {
 		return err
 	}
 	if a, ok := supportActionOf(ctx); ok {
@@ -164,8 +163,8 @@ func (db *DB) Platform(ctx context.Context, fn func(ctx context.Context, tx Tx) 
 // WithOrganization runs fn in one transaction in the organization scope of org: the organization's own rows
 // are visible, no tenant-scoped table shows a row until BindOrganizationTenant. The gateway role has no
 // organization scope (ErrNoOrganizationScope), a zero ID is ErrNoOrganization, both before any statement. In
-// a cell pinned to a tenant only the organization of that tenant is served; any other is ErrTenantNotPinned
-// (the organization pin of a cell is sprint 13.4).
+// a cell pinned to an organization only that organization is served, in a cell pinned to a tenant only the
+// organization of that tenant; any other is ErrTenantNotPinned.
 func (db *DB) WithOrganization(ctx context.Context, org organization.ID, fn func(ctx context.Context, tx Tx) error) error {
 	if org.IsZero() {
 		return ErrNoOrganization
@@ -173,10 +172,13 @@ func (db *DB) WithOrganization(ctx context.Context, org organization.ID, fn func
 	if db.role == RoleGateway {
 		return ErrNoOrganizationScope
 	}
-	if db.pin.Pinned() {
-		if err := db.checkPinnedOrganization(ctx, org); err != nil {
-			return err
+	if allowed, decided := db.pin.AllowsOrganization(org); decided {
+		if !allowed {
+			db.refuse()
+			return ErrTenantNotPinned
 		}
+	} else if err := db.checkPinnedOrganization(ctx, org); err != nil {
+		return err
 	}
 	return db.inTx(ctx, []setting{{settingScope, scopeOrganization}, {settingOrganization, org.String()}}, fn)
 }
@@ -195,9 +197,7 @@ func (db *DB) checkPinnedOrganization(ctx context.Context, org organization.ID) 
 	if err == nil && owner == org.String() {
 		return nil
 	}
-	if db.onPinRefusal != nil {
-		db.onPinRefusal("store")
-	}
+	db.refuse()
 	return ErrTenantNotPinned
 }
 
@@ -210,7 +210,7 @@ func BindOrganizationTenant(ctx context.Context, t Tx, id tenant.ID) error {
 	if id.IsZero() {
 		return ErrNoTenant
 	}
-	if err := t.pinCheck(id); err != nil {
+	if err := t.pinCheck(ctx, id); err != nil {
 		return err
 	}
 	var scope, bound string
@@ -239,7 +239,7 @@ func BindOrganizationTenant(ctx context.Context, t Tx, id tenant.ID) error {
 
 func (db *DB) inTx(ctx context.Context, settings []setting, fn func(ctx context.Context, tx Tx) error) (err error) {
 	return db.run(ctx, settings, func(ctx context.Context, t pgx.Tx) error {
-		return fn(ctx, tx{t: t, pin: db.pin, refused: db.onPinRefusal})
+		return fn(ctx, tx{t: t, db: db})
 	})
 }
 
@@ -295,7 +295,7 @@ func (db *DB) Provision(ctx context.Context, fn func(ctx context.Context, tx Tx,
 			if id.IsZero() {
 				return ErrNoTenant
 			}
-			if err := db.checkPin(id); err != nil {
+			if err := db.checkPin(ctx, id); err != nil {
 				return err
 			}
 			if bound {
@@ -307,7 +307,7 @@ func (db *DB) Provision(ctx context.Context, fn func(ctx context.Context, tx Tx,
 			}
 			return nil
 		}
-		return fn(ctx, tx{t: t, pin: db.pin, refused: db.onPinRefusal}, bind)
+		return fn(ctx, tx{t: t, db: db}, bind)
 	})
 }
 
@@ -320,7 +320,7 @@ func (db *DB) ActInTenant(ctx context.Context, id tenant.ID, fn func(ctx context
 	if id.IsZero() {
 		return ErrNoTenant
 	}
-	if err := db.checkPin(id); err != nil {
+	if err := db.checkPin(ctx, id); err != nil {
 		return err
 	}
 	return db.inTx(ctx, []setting{{settingScope, scopePlatform}, {settingTenant, id.String()}}, fn)
@@ -337,7 +337,7 @@ func InTenant(ctx context.Context, t Tx, id tenant.ID, fn func(ctx context.Conte
 	if id.IsZero() {
 		return ErrNoTenant
 	}
-	if err := t.pinCheck(id); err != nil {
+	if err := t.pinCheck(ctx, id); err != nil {
 		return err
 	}
 	var scope, prev string

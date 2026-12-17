@@ -84,6 +84,10 @@ func runUpgrade(ctx context.Context, args []string, stdout, stderr io.Writer, en
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return 1
 	}
+	if err := db.ResolvePin(cctx); err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return 1
+	}
 	schema := len(ms) // the schema of this binary, which Check found the database at (or ahead of)
 
 	if command == "complete" {

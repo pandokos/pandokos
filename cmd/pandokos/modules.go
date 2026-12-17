@@ -105,7 +105,7 @@ func (p *process) registerModules() error {
 	}
 	if p.roles.Has(config.RoleAdmin) {
 		base, err := admin.NewBase(admin.BaseOptions{
-			Logger: p.logger, DB: p.adminDB, Now: time.Now, Pin: p.cfg.Pin(), OnPinRefusal: p.cell.refused,
+			Logger: p.logger, DB: p.adminDB, Now: time.Now, Pin: p.adminDB.Pin(), OnPinRefusal: p.cell.refused,
 			DefaultCurrency: p.cfg.Pricing.DefaultCurrency, Zones: gwadmin.Zones(p.zones), PriceDetailRead: perm.PriceListRead,
 		})
 		if err != nil {

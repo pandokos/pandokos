@@ -3,14 +3,17 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/secret"
 	"github.com/pandokos/pandokos/internal/kernel/store/migrate"
+	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 )
 
@@ -75,6 +78,9 @@ type DB struct {
 
 	pin          tenant.Pin
 	onPinRefusal func(guard string)
+	// allowed holds the tenants an organization pin found in its organization (a pinKey each); a refusal is
+	// never kept, a tenant can join the organization later.
+	allowed sync.Map
 }
 
 // SchemaAhead returns how many schema versions the database had beyond this binary's at the last Check or
@@ -133,22 +139,95 @@ func Open(o Options) (*DB, error) {
 	return &DB{pool: pool, role: o.Role, migrations: o.Migrations, onAhead: o.OnSchemaAhead, pin: o.Pin, onPinRefusal: o.OnPinRefusal}, nil
 }
 
-// Pin returns the pin the pool was opened with; the zero Pin for a pool cell.
+// Pin returns the pin of the pool: the one it was opened with, or the one ResolvePin made of it.
 func (db *DB) Pin() tenant.Pin { return db.pin }
 
-// checkPin returns ErrTenantNotPinned, and counts the refusal, when the cell is pinned to another tenant.
-func (db *DB) checkPin(id tenant.ID) error {
-	return checkPin(db.pin, db.onPinRefusal, id)
-}
-
-func checkPin(pin tenant.Pin, refused func(string), id tenant.ID) error {
-	if pin.Allows(id) {
+// ResolvePin turns the pin of v0.4 into the pin of the organization of its tenant when the database knows one; any
+// other pin, and a tenant that has no organization here, is left as it is. It runs once, before the pool serves
+// anything: it is not safe beside requests.
+func (db *DB) ResolvePin(ctx context.Context) error {
+	if db.pin.Kind() != tenant.PinTenant {
 		return nil
 	}
-	if refused != nil {
-		refused("store")
+	var text string
+	err := db.Unscoped(ctx, func(ctx context.Context, tx Tx) error {
+		var err error
+		text, err = queries.New(tx).CellOrganizationOf(ctx, db.pin.ID().String())
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("store: resolve the pin: %w", err)
 	}
+	if text == "" {
+		return nil
+	}
+	id, err := organization.ParseID(text)
+	if err != nil {
+		return errors.New("store: resolve the pin: the database answered with an invalid organization")
+	}
+	db.pin = tenant.PinToOrganization(id)
+	return nil
+}
+
+// PinAllowsTenant reports whether the pin of the pool lets the tenant id through. A pool cell and a tenant pin
+// answer from the pin; an organization pin asks the database once for each tenant and remembers the answers
+// yes. An error is a question that could not be answered, never a refusal.
+func (db *DB) PinAllowsTenant(ctx context.Context, id tenant.ID) (bool, error) {
+	return db.PinAllowsTenantFor(ctx, db.pin, id)
+}
+
+// PinAllowsTenantFor is PinAllowsTenant for a pin the caller holds: the authenticator and the administration
+// server carry their own copy of the pin of the pool.
+func (db *DB) PinAllowsTenantFor(ctx context.Context, pin tenant.Pin, id tenant.ID) (bool, error) {
+	if pin.Kind() != tenant.PinOrganization {
+		return pin.Allows(id), nil
+	}
+	if id.IsZero() {
+		return false, nil
+	}
+	key := pinKey{organization: pin.Organization(), tenant: id}
+	if _, ok := db.allowed.Load(key); ok {
+		return true, nil
+	}
+	var holds bool
+	err := db.Unscoped(ctx, func(ctx context.Context, tx Tx) error {
+		var err error
+		holds, err = queries.New(tx).CellOrganizationHolds(ctx, queries.CellOrganizationHoldsParams{Organization: pin.Organization().String(), Tenant: id.String()})
+		return err
+	})
+	if err != nil {
+		return false, fmt.Errorf("store: check the pin: %w", err)
+	}
+	if holds {
+		db.allowed.Store(key, struct{}{})
+	}
+	return holds, nil
+}
+
+// pinKey is a tenant that the organization of a pin holds.
+type pinKey struct {
+	organization organization.ID
+	tenant       tenant.ID
+}
+
+// checkPin returns ErrTenantNotPinned, and counts the refusal, when the cell is not pinned to the tenant; a
+// check that cannot be answered is its error, and is not counted.
+func (db *DB) checkPin(ctx context.Context, id tenant.ID) error {
+	ok, err := db.PinAllowsTenant(ctx, id)
+	if err != nil {
+		return err
+	}
+	if ok {
+		return nil
+	}
+	db.refuse()
 	return ErrTenantNotPinned
+}
+
+func (db *DB) refuse() {
+	if db.onPinRefusal != nil {
+		db.onPinRefusal("store")
+	}
 }
 
 // Role returns the process role of the pool.

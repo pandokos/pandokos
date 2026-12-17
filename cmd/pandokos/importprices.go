@@ -124,6 +124,10 @@ func runImportPrices(ctx context.Context, args []string, stdout, stderr io.Write
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return 1
 	}
+	if err := db.ResolvePin(sigCtx); err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return 1
+	}
 
 	rep, err := catalog.Import(sigCtx, db, src, catalog.ImportOptions{
 		Actor:  audit.Actor{Type: audit.ActorHost, Name: catalog.ActorImportPrices},

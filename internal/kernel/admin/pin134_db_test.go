@@ -152,10 +152,10 @@ func TestOrganizationPinnedCellAdministration(t *testing.T) {
 		}
 		r.JSON(t, &out)
 		api.Track(out.AdminKey.Secret)
-		if got := api.Do(t, "GET", "/v1/tenants/"+out.Tenant.ID, out.AdminKey.Secret, nil, nil); got.Status != 200 {
+		if got := api.Do(t, "GET", "/v1/tenants/"+out.Tenant.ID+"/credentials", out.AdminKey.Secret, nil, nil); got.Status != 200 {
 			t.Errorf("the tenant just created, through its own key: %d %s", got.Status, got.Body)
 		}
-		if got := api.Do(t, "GET", "/v1/tenants/"+tenantA, keyA, nil, nil); got.Status != 200 {
+		if got := api.Do(t, "GET", "/v1/tenants/"+tenantA+"/credentials", keyA, nil, nil); got.Status != 200 {
 			t.Errorf("the organization's existing tenant: %d %s", got.Status, got.Body)
 		}
 		if got := api.Do(t, "GET", "/v1/me", plat, nil, nil); got.Status != 200 {

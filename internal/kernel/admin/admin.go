@@ -382,7 +382,9 @@ func (s *server) beforeKey(ctx context.Context, r *http.Request, op *adminapi.Op
 		}
 		return ctx, err
 	}
-	if s.pinnedAway(params) {
+	if away, err := s.pinnedAway(ctx, params); err != nil {
+		return ctx, err
+	} else if away {
 		return ctx, ErrNotFound
 	}
 	if perm, ok := authz.Lookup(op.Permission); ok && perm.Scope == authz.ScopeTenant && (p.Kind == authz.KindPlatform || !p.OrganizationID.IsZero()) {
@@ -410,21 +412,31 @@ func (s *server) beforeKey(ctx context.Context, r *http.Request, op *adminapi.Op
 	return s.decide(ctx, p, op, params)
 }
 
-// pinnedAway reports whether a request names, in its path, a tenant that the pin of a silo cell does not
-// allow, and counts the refusal (guard "admin"). It is asked before anything is looked up in that tenant, for
-// every kind of principal: the answer is the one for a tenant that does not exist.
-func (s *server) pinnedAway(params map[string]string) bool {
+// pinnedAway reports whether a request names, in its path, a tenant or an organization that the pin of a silo cell
+// does not allow, and counts the refusal (guard "admin"). It is asked before anything is looked up there, for
+// every kind of principal: the answer is the one for a tenant or an organization that does not exist. An error
+// is a pin the database could not check.
+func (s *server) pinnedAway(ctx context.Context, params map[string]string) (bool, error) {
 	if !s.pin.Pinned() {
-		return false
+		return false, nil
 	}
-	id, err := tenant.ParseID(params["tenant"])
-	if err != nil || s.pin.Allows(id) {
-		return false
+	away := false
+	if id, err := tenant.ParseID(params["tenant"]); err == nil {
+		ok, err := s.db.PinAllowsTenantFor(ctx, s.pin, id)
+		if err != nil {
+			return false, err
+		}
+		away = !ok
 	}
-	if s.onPinRefusal != nil {
+	if id, err := organization.ParseID(params["organization"]); err == nil {
+		if ok, decided := s.pin.AllowsOrganization(id); decided && !ok {
+			away = true
+		}
+	}
+	if away && s.onPinRefusal != nil {
 		s.onPinRefusal("admin")
 	}
-	return true
+	return away, nil
 }
 
 // decide applies authz.Decide to a principal for the operation.
@@ -446,8 +458,9 @@ func (s *server) decide(ctx context.Context, p authz.Principal, op *adminapi.Ope
 	}
 	switch authz.Decide(p, op.Permission, target) {
 	case authz.Allow:
-		if (op.ID == "createOrganization" || op.ID == "createOrganizationTenant") && s.pin.Pinned() {
-			// The pin comes before the validation of the body: a silo serves one tenant, whatever is asked.
+		if s.pin.Pinned() && (op.ID == "createOrganization" || op.ID == "createOrganizationTenant" && s.pin.Kind() != tenant.PinOrganization) {
+			// The pin comes before the validation of the body: a silo creates no organization, and a cell pinned
+			// to a tenant no tenant, whatever is asked.
 			if s.onPinRefusal != nil {
 				s.onPinRefusal("create")
 			}
@@ -527,7 +540,9 @@ func (s *server) beforeSession(ctx context.Context, r *http.Request, op *adminap
 	if user.MustChange && !mustChangeAllowed[op.ID] {
 		return ctx, errMustChange
 	}
-	if s.pinnedAway(params) {
+	if away, err := s.pinnedAway(ctx, params); err != nil {
+		return ctx, err
+	} else if away {
 		return ctx, ErrNotFound
 	}
 	p := authz.Principal{Kind: authz.KindUser, ID: user.ID, Name: user.Username, SessionID: sess.ID, MustChangePassword: user.MustChange}

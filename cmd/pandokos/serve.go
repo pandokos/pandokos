@@ -493,6 +493,9 @@ func (p *process) openPools(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+		if err := db.ResolvePin(ctx); err != nil {
+			return err
+		}
 		p.logger.Info("database ready", "role", string(r.role), "schema_version", len(ms)+db.SchemaAhead())
 	}
 	return nil
