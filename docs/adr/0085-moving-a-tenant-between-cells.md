@@ -81,7 +81,15 @@ data keys: the opposite of a silo.
 
 **Re-entry as the procedure.** It loses identifiers and every virtual key pinned to a credential; it stays the fallback.
 
+## Amendment (sprint 13.4)
+
+[ADR 0095](0095-cells-belong-to-organizations-the-pin-and-the-move-of-an-organization.md) widens the unit of the move to the organization and
+replaces `pandokos tenant-move` by `pandokos organization-move`. Point 5 applies to the organization (and removes no row in state `deleted`),
+point 6 becomes the re-wrap of the organization's key versions only (the data keys cross as they are), point 7 names the organization's chain
+and each tenant's, and `import --without-secrets` is no longer offered. Points 1 to 4 and 8 to 10 stand.
+
 ## History
 
 - 2026-12-04: proposed with sprint 8.3.
 - 2026-12-10: accepted by the maintainer after review, for release v0.4.0.
+- 2026-12-17: amended by sprint 13.4 ([ADR 0095](0095-cells-belong-to-organizations-the-pin-and-the-move-of-an-organization.md)): the unit is the organization, `tenant-move` is removed, points 5 to 7.

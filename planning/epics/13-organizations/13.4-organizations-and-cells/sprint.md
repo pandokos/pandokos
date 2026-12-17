@@ -539,7 +539,7 @@ binary; "kms" = the transit double and, in CI, the two real services.
 
 | ID | Kind | What it proves |
 |---|---|---|
-| T-1583 | unit | L-24 has no finding on 0026 and 0027; versions are unique; the probe's file is last (T-R140 holds) |
+| T-1583 | unit | L-24 has no finding on 0026 and 0027; versions are unique; the probe's file is the last of the kernel's migrations (T-R140 no longer orders the kernel's files before the modules': the kernel's versions have a gap, 23, 26 and 27 being shared with the modules') |
 | T-1584 | db | The statements of a v0.4.1 binary (sign-in transaction insert and take, `cell_other_tenants`, tenant and user statements, the erasure of a tenant) succeed on schema 27 |
 | T-1585 | unit | Configuration: `pinned_organization` accepts an ID only; both keys set is refused; the tenant key alone loads with a warning; no message quotes a value |
 | T-1586 | unit | `tenant.Pin`: the three kinds; zero value is a pool |

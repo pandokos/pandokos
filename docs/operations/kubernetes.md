@@ -185,6 +185,31 @@ then a request that needs its period counters loaded cannot be served ([section 
 A gateway under `limits.on_store_failure: refuse` is not ready at its start until it has seen a worker, so start the
 worker first or together.
 
+### Autoscaling the gateway
+
+In the `split` topology the chart can create a `HorizontalPodAutoscaler` for the gateway, off by default:
+
+```yaml
+gateway:
+  resources:
+    requests: {cpu: 500m}
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 6
+    targetCPUUtilizationPercentage: 70
+    # targetMemoryUtilizationPercentage: 80
+    behavior: {}   # as autoscaling/v2 writes it, for example scaleDown.stabilizationWindowSeconds
+```
+
+The autoscaler targets the gateway's Deployment, which then carries no `replicas` (the autoscaler owns them, and a
+`helm upgrade` does not reset them); `gateway.replicas` is not used. The budget of section 5 counts `minReplicas`. The
+chart installs no metrics server: the cluster needs the metrics API, and a CPU target needs `gateway.resources.requests.cpu`
+(a memory target, `gateway.resources.requests.memory`). The render fails, with a message that says why, for `topology:
+single` (that process also runs the worker, which does not scale this way), for a `minReplicas` below 1 or above
+`maxReplicas`, and for a target without its request. Only the gateway scales: the administration process and the worker
+keep their replicas ([scaling a cell](cells.md#8-scaling-a-cell)).
+
 **The administration process is not a member of the counter store**: it holds no connection to it, no credential for
 it and no place in the registry ([replicas guide](replicas.md#11-roles)).
 
@@ -400,16 +425,17 @@ for a change of minor; `TestSupportedKubernetes` and `TestKindInfra` fail until 
 ## 12. A cell is a release
 
 A [cell](cells.md) is one release of the chart with its own PostgreSQL database, its own counter-store prefix and its
-own key-encryption key. A **silo** is a release whose values set `config.tenancy.pinned_tenant` to the tenant's ID
-(and, if you wish, `config.tenancy.cell_name`); both keys pass through like any other `config` key, and the value
-schema refuses a pin that is not a tenant ID and any unknown key of `tenancy`. `ci/silo.yaml` is the example: the
+own key-encryption key. A **silo** is a release whose values set `config.tenancy.pinned_organization` to the organization's ID
+(and, if you wish, `config.tenancy.cell_name`); the keys pass through like any other `config` key, and the value
+schema refuses a pin that is not an ID and any unknown key of `tenancy` (`pinned_tenant` is the deprecated key of v0.4:
+the [list](upgrade.md#deprecated-in-v05)). `ci/silo.yaml` is the example, with the deprecated key; the
 database `pandokos_acme`, `limits.store.valkey.key_prefix: pandokos-acme`, the key-encryption key Secret
 `pandokos-kek-acme`, and a placeholder tenant ID that you replace. A pool is the release without the pin.
 
 Install each cell in its own namespace, with its own Secrets, and give each release its own hosts (the
 [bridge](cells.md#5-the-bridge) routes them). The chart renders nothing else for a silo: the same Deployments, Services
 and policies. PostgreSQL privilege roles are cluster-wide, so two releases that use one PostgreSQL cluster share
-those roles and their passwords; a silo that must be separate in the database too has a cluster of its own. A tenant
-arrives in a silo by a [move](organization-move.md), run with the commands of the image against the two databases, or by
-creating it in the unpinned release first and then setting the pin (see the cells guide, section 4). Until the tenant
-is there the pinned release is ready and empty.
+those roles and their passwords; a silo that must be separate in the database too has a cluster of its own. An
+organization arrives in a silo by a [move](organization-move.md), run with the commands of the image against the two
+databases, or by creating it in the unpinned release first and then setting the pin (see the cells guide, section 4).
+Until the organization is there the pinned release is ready and empty.

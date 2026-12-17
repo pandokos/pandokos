@@ -144,16 +144,17 @@ deletes rows through a function of the database that alone sets the switch `appe
 ([database guide](database.md#20-grants-of-migration-0015)). Removal is for good: export and keep the
 log first when it must be kept. The setting is installation-wide, not per tenant.
 
-## 6b. A tenant that moved between cells
+## 6b. An organization that moved between cells
 
-When a tenant is [moved](organization-move.md) the tenant's chain is copied as it is: its hash covers the tenant and the row,
-not the installation, so a head you kept before the move still verifies after it, from the same anchor. The first row
-written at the destination is `tenant.move_in`, the next link of the chain. Each platform log is its own and is not
-moved; it records its side with the manifest digest and the cell names: `tenant.export_for_move` and `tenant.move_out`
-at the source, `tenant.move_in` at the destination. The re-wrap of the data keys rewrites the manifest and so changes
-its digest, so the rows of the two moves carry both: `manifest_sha256`, the manifest they read, and
-`source_manifest_sha256`, the manifest as it was exported, which is the `manifest_sha256` of `tenant.export_for_move`.
-Match the logs of the two cells by `source_manifest_sha256` (`tenant.move_in` writes it in the tenant's own log too). After the release the source holds no row of the tenant's log; the
+When an organization is [moved](organization-move.md) its chain and each tenant's are copied as they are: the hash covers the
+organization or the tenant and the row, not the installation, so a head you kept before the move still verifies after it, from the
+same anchor. The first row written at the destination in each chain is `organization.move_in` and `tenant.move_in`, the next link.
+Each platform log is its own and is not moved; it records its side with the manifest digest and the cell names:
+`organization.export_for_move` and `organization.move_out` at the source, `organization.move_in` at the destination. The re-wrap of the
+organization's keys rewrites the manifest and so changes its digest, so the rows of the two moves carry both: `manifest_sha256`, the
+manifest they read, and `source_manifest_sha256`, the manifest as it was exported, which is the `manifest_sha256` of
+`organization.export_for_move`. Match the logs of the two cells by `source_manifest_sha256` (`organization.move_in` and `tenant.move_in` write
+it in the organization's and the tenants' own logs too). After the release the source holds no row of the organization's or the tenants' logs; the
 rows it wrote after the export are in the bundle's `tail`. The failures of a certificate-bound token (`auth.failure` on `token_issuer`, with the
 reason, the listener and the subject, never anything of the certificate) are in the tenant's log, and a change of the
 flag or of the authorities of an issuer is in the log of its owner: `token_issuer.update` with the member names and the

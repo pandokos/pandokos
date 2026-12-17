@@ -178,8 +178,8 @@ flowchart LR
     passthrough by server name. The reference re-encrypts to the cells and verifies their certificates with
     the cells' authority, and its passthrough reaches a port of the cell's own (finding F-31 of the
     [December review](threat-model-review-2026-12.md), fixed). Residual: whoever runs the edge reads what it ends.
-13. **Cell to cell (a tenant's move bundle).** A move carries a tenant's rows from one cell to another in a directory
-    the operator holds between `export` and `import` ([tenant-move guide](../operations/tenant-move.md),
+13. **Cell to cell (an organization's move bundle).** A move carries an organization's rows and its tenants' from one cell to another in a directory
+    the operator holds between `export` and `import` ([move guide](../operations/organization-move.md),
     [ADR 0085](../adr/0085-moving-a-tenant-between-cells.md)). The bundle holds no clear secret, and its manifest names
     every file by its SHA-256, which every command checks before anything else. The manifest itself is not
     authenticated: whoever can write the bundle between `export` and `import` can change a file and its digest
@@ -364,6 +364,11 @@ key and a key that is not exportable, which Pandokos requires by default, and th
 | TM-85 | A tenant or the platform weakens a registration (clears the flag, adds an authority) unnoticed | Both members are written under the issuer's write permission and audited with the authority fingerprints, in the log of the registration's owner. On a tenant's issuer, clearing the flag or adding an authority is a grant: the caller must hold what the mapped service accounts can do (`403 escalation_refused`), while removing an authority or requiring the binding is not. A platform-level issuer is not guarded this way (the residual of TB-6) | `internal/kernel/admin/issuer_fields.go`, `internal/kernel/admin/token_issuers.go` | `admin.TestIssuerCertificateBinding`, `admin.TestNoEscalationCredentials` |
 | TM-86 | A move bundle is altered between `export` and `import`: rows added or changed (a membership, a key's hash, an issuer, a webhook destination, a platform row the destination lacks) with the manifest's digests changed to match | Every command checks each file against the manifest's digest and refuses a missing or an extra file; `import` refuses an existing tenant, ID or name, a cell pinned to another tenant and a different ledger, before anything is written; `release` refuses while a record file differs from the source's rows; the tenant's audit chain moves verbatim, so a head kept before the move still verifies after it. The bundle is handled as a backup. Residual: the manifest is not authenticated, an alteration of a record file is found at `release`, after the import, and one of a state table or of a dependency is not found (F-30) | `internal/kernel/move/bundle.go`, `internal/kernel/move/import.go`, `internal/kernel/move/release.go` | `move.TestBundleFileDigests`, `move.TestOrganizationImportPreflight`, `move.TestOrganizationReleaseGuards`, `move.TestOrganizationRelease` |
 | TM-87 | A process of one role holds or uses another role's credentials (separate roles, `serve --role`) | Configuration reads the secret files of the process's roles only, and never opens the others; `serve` opens the database pools of its roles only, each with its own database role; in the chart each pod mounts only its role's secrets, and each role has its own network policy. Residuals: every role holds the key-encryption key; the gateway and the worker share the counter store's credential ([ADR 0081](../adr/0081-separate-roles-what-each-process-opens-the-role-of-every-job-the-worker-loads-the-counters.md)) | `internal/config/roles.go`, `cmd/pandokos/roles.go`, `deploy/helm/pandokos/templates/_secrets.tpl` | `config.TestSecretsByRole`, `main.TestProcessOpensOnlyItsPools`, `topology.TestSplitCredentials`, `chart.TestMountsByRole`, `chart.TestNetworkPolicies` |
+| TM-88 | A cell pinned to an organization serves another organization or a tenant of one | The pin is an organization's ID; the store asks the database whether a tenant is of it, below every caller, before a transaction opens, and remembers only positive answers; authentication, the administration decision and the creating operations refuse as well; a pinned cell counts organizations and tenants outside the pin in any state and is not ready while there are any | `internal/kernel/store/cells.go`, `internal/kernel/tenant/pin.go` | `store.TestOrganizationPin`, `store.TestCellOutside`, `authn.TestOrganizationPinRefusesOtherOrganization` |
+| TM-89 | The token of the key service is used to destroy or read keys that are not an organization's | The token creates and deletes only under the prefix of the organization keys (two policy files; the gateway's decrypts only); the installation's key is never made, configured or deleted; a key is destroyed only after the erasure committed, recorded and retried; a name outside the prefix is refused by the policy | `internal/kernel/vault/transit_orgkeys.go`, `deploy/transit/pandokos-organization-keys-policy.hcl` | `vault.TestOrganizationTransitErasure`, `transit.TestOrganizationKeysDouble`, `transit.TestOrganizationPolicyFilesAreTheDoublesPaths` |
+| TM-90 | The client secret of an organization's sign-in provider leaks, or is read by a role that should not | It is sealed under the organization's key with the purpose `signin-provider`, written under the active version only, sealed again when the key rotates, and is in no response, audit detail, log line, problem, metric, export or document; a canary scan covers each | `internal/kernel/vault/orgsignin.go`, `internal/kernel/admin/organization_signin_provider.go` | `signin.TestSigninCanary`, `vault.TestResealOfTheSigninProvider` |
+| TM-91 | A sign-in at one organization's provider is completed as another organization | The organization of a sign-in is stored with the transaction when it starts and never read from the callback; a code of another provider, a replayed state and a state of a plain sign-in are refused | `internal/kernel/admin/organization_signin.go`, `internal/kernel/admin/auth.go` | `signin.TestOrganizationFromTransaction` |
+| TM-92 | An organization's administrator makes the gateway request an internal address through the provider's issuer, or learns whether one is reachable | The issuer, its metadata, key set and token endpoint go through the egress guard and resolve to public addresses unless the host is listed in `auth.organization_oidc.private_hosts`; a literal private address is refused at registration; registration contacts nothing; every start failure gives the one outage redirect | `internal/kernel/admin/organization_signin_provider.go`, `internal/kernel/oidc/oidc.go` | `signin.TestEgress` |
 
 ## Parsers that read from the network
 
@@ -463,8 +468,8 @@ An organization is the third scope of isolation ([ADR 0089](../adr/0089-organiza
 - **Residuals.** Tenant names are unique in the installation, so a `409` on a name can reveal that another organization has
   it (decided for 13.1, O-6). Until the non-rolling migration "every tenant has an organization" is held by functions and
   adoption. The organization key is wrapped by the installation's key even with the transit provider: the isolation between
-  organizations is cryptographic in the database but the same key service opens both organizations' keys (a key per
-  organization in the service is planned for sprint 13.4).
+  organizations is cryptographic in the database but the same key service opens both organizations' keys, unless the installation
+  gives each organization a key of its own in the service (sprint 13.4, below).
 
 ## Identity by level (sprint 13.2)
 
@@ -506,6 +511,25 @@ boundaries; the review of the threat model is in [the record of 2026-12](threat-
   secret sealed under the organization's key and shown once; see the review for what holds it.
 - **The kernel is the contract of the module's SQL.** The gateway's migration reads the organization of a tenant, its state and the
   completion of the upgrade through functions of the kernel and names no table of the kernel (T-R144).
+
+## Cells, keys and the sign-in provider (sprint 13.4)
+
+[ADR 0095](../adr/0095-cells-belong-to-organizations-the-pin-and-the-move-of-an-organization.md),
+[ADR 0096](../adr/0096-the-sign-in-provider-of-an-organization.md) and
+[ADR 0097](../adr/0097-a-transit-key-per-organization.md) change three boundaries.
+
+- **The pin is an organization's.** A silo serves one organization with all its tenants and refuses any other at the four places of
+  ADR 0084; it counts organizations and tenants outside the pin in any state. The unit of a move is the organization, with the
+  guarantees of ADR 0085; keys cross wrapped, and only the organization keys are re-wrapped (TM-76 to TM-79, TM-88).
+- **A key in the key service for each organization (opt-in).** The token of the administration and the worker may create and delete
+  keys under a prefix and nothing else; the gateway's only decrypts. This reverses decision 6 of ADR 0073 for those keys; the
+  installation's key is still untouched. Destroying an organization's key erases it in every backup at once (TM-89).
+- **A customer's identity provider signs people in.** The client secret is sealed under the organization's key; the organization of a
+  sign-in is the stored transaction's, never the request's; an address a customer supplies passes the egress guard and is public
+  unless listed; discovery says only that an organization has a provider (TM-90 to TM-92).
+- **Residuals.** A bundle is handled as a backup (TM-86). An organization's administrator chooses where its people authenticate, and its
+  provider decides who they are within the roles its rules may give. A key in the service that no row uses any more is listed and
+  not destroyed.
 
 ## Key hierarchy
 

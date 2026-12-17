@@ -79,9 +79,18 @@ already made the choices of timeouts, secrets as files and the load balancer's r
 - **An operator:** a controller of our own for a Deployment, a hook and a few objects.
 - **One Ingress object for both APIs:** the administration API is not for the networks the inference API is for.
 
+## Amendment (sprint 13.4)
+
+The chart can create a `HorizontalPodAutoscaler` for the gateway: `gateway.autoscaling` (`enabled`, default `false`; `minReplicas` 2;
+`maxReplicas` 6; `targetCPUUtilizationPercentage` 70; `targetMemoryUtilizationPercentage`; `behavior`), in the `split` topology only. When it is
+on, the gateway's Deployment carries no `replicas` and the disruption budget counts `minReplicas`; rendering fails for the `single`
+topology, an inverted range and a target without its request. The chart still installs no metrics server. With it off the render is
+byte for byte the chart of before. The supported Kubernetes versions are not changed.
+
 ## History
 
 - 2026-12-02: proposed with sprint 8.2.
 - 2026-12-04: sprint 8.3: a value that mounted the authorities of client certificates (removed by sprint 8.4); `ci/silo.yaml` is a cell as a release; the chart is version 0.5.0 ([ADR 0084](0084-the-pin-of-a-silo-cell-and-the-bridge.md), [ADR 0086](0086-mutual-tls-authorities-and-identity-mapping.md)).
 - 2026-12-05: sprint 8.4: `tls.inference.requestClientCertificate` sets the listener key that asks for a client certificate and mounts nothing; `ci/bound-tokens.yaml`; the chart is version 0.6.0 ([ADR 0087](0087-certificate-bound-tokens-and-certificate-authorities-per-issuer.md)).
 - 2026-12-10: accepted by the maintainer after review, for release v0.4.0.
+- 2026-12-17: sprint 13.4: the autoscaler values of the gateway, off by default; the chart still installs no metrics server ([ADR 0095](0095-cells-belong-to-organizations-the-pin-and-the-move-of-an-organization.md)).

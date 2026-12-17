@@ -157,7 +157,7 @@ var catalogue = []InstrumentSpec{
 	spec("pandokos.database.schema.versions_ahead", "G", "{version}", "Schema versions the database has beyond the binary's, by the role of the connection.", AttrDatabaseRole),
 
 	spec(nameCellRefusals, "C", "{refusal}", "Tenants refused by the pin of a silo cell, by the place of the pin that refused them.", AttrCellGuard),
-	spec("pandokos.cell.other_tenants", "G", "{tenant}", "Tenants the database holds besides the one this cell is pinned to, at the last run of the check."),
+	spec("pandokos.cell.other_tenants", "G", "{tenant}", "Tenants and organizations the database holds outside what this cell is pinned to, at the last run of the check."),
 
 	spec(nameUpgradePending, "G", "{upgrade}", "1 while the schema is newer than the upgrade the operator declared complete, 0 after."),
 	spec(nameInstallationDEK, "G", "{key}", "Data keys not yet wrapped by an organization key, at the last pass of the re-wrap job."),

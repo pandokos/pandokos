@@ -193,6 +193,17 @@ a warning, once per start: `plaintext_backup`, `deletion_allowed`, `auto_rotate`
 The key has no effect on the other requirements, on the provider's behaviour while running or on an installation
 without a key service.
 
+## Amendment (sprint 13.4)
+
+Sprint 13.4 reverses decision 6 for keys under a configured prefix ([ADR 0097](0097-a-transit-key-per-organization.md)): with
+`vault.kek.transit.organization_keys.enabled`, Pandokos makes, configures (to allow the deletion) and deletes the transit key of an
+organization, named `<prefix><organization ID>`, and encrypts and decrypts under it. **The installation's key is still never
+created, rotated, configured or deleted**, and Pandokos never rotates an organization's key either. The policy files of
+`deploy/transit/` change accordingly: `pandokos-policy.hcl` is unchanged, and two files grant the new requests under the prefix, one for the
+administration and the worker and one for the gateway (decrypt only). Three operations join the seven of the client: make a key, set
+`deletion_allowed` and delete a key; the description of a key, already one of the seven, is asked before a deletion (the service
+answers 400 to the deletion of a key it does not have), so the policy of the administration and the worker also reads the keys under the prefix. The conformance suite loads both files against both services.
+
 ## History
 
 - 2026-11-24: proposed with sprint 12.1.
@@ -201,3 +212,4 @@ without a key service.
 - 2026-11-25: sprint 12.3: the service's backup is its storage snapshot, kept with the unseal shares and a way to authenticate ([ADR 0076](0076-the-restore-drill-its-record-and-recovery-after-a-lost-key.md)).
 - 2026-11-26: accepted by the maintainer after review.
 - 2026-12-14: sprint 13.1: the organization key is wrapped by the installation's transit key; a transit key per organization is not decided and decision 6 is unchanged ([ADR 0090](0090-a-key-encryption-key-per-organization.md)).
+- 2026-12-17: sprint 13.4: decision 6 no longer holds for keys under the prefix of `vault.kek.transit.organization_keys`; the installation's key is untouched ([ADR 0097](0097-a-transit-key-per-organization.md)).

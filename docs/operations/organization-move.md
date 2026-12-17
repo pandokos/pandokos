@@ -5,8 +5,10 @@ pool, or to another silo) with `pandokos organization-move`, in five steps that 
 that proves itself, followed by a removal that is guarded exactly. Nothing at run time changes: no runtime role
 gains a grant, no route or listener exists for the move, and the organization and its tenants are suspended for its
 whole length. A tenant does not move alone: it moves with its organization (the former `tenant-move` is gone; see
-[its pointer](tenant-move.md)). The decision is [ADR 0085](../adr/0085-moving-a-tenant-between-cells.md), widened to the organization by sprint 13.4; the
-cells are in the [cells guide](cells.md).
+[its pointer](tenant-move.md)). The decisions are [ADR 0095](../adr/0095-cells-belong-to-organizations-the-pin-and-the-move-of-an-organization.md),
+which keeps the guarantees of [ADR 0085](../adr/0085-moving-a-tenant-between-cells.md) and makes the organization the unit,
+and [ADR 0097](../adr/0097-a-transit-key-per-organization.md) for a key of its own in the key service; the cells are in
+the [cells guide](cells.md).
 
 ## 1. When to move
 
@@ -14,6 +16,8 @@ cells are in the [cells guide](cells.md).
   new cell that is pinned to it (`tenancy.pinned_organization`).
 - A silo is no longer justified: the organization moves back into the pool.
 - A cell is retired or split: organizations move from one cell to another.
+- A pool cell has grown to the point where it should be split: [scaling a cell](cells.md#8-scaling-a-cell) says when a
+  move is the answer and when more gateways are.
 
 A move is an outage for the organization and its tenants, as long as the ledger is large (they are suspended from
 before the export until after the import), and nothing else: other organizations of the source are not touched, not
@@ -60,9 +64,10 @@ elsewhere).
   stores it or runs as it, and no runtime role gains a grant, a policy or a setting for it. In replica mode foreign
   keys are not checked, which the tool makes up for with the preflight, the unique and check constraints (which stay
   on) and the verification that ends every import.
-- **The organization and every tenant are suspended** at the source (`pandokos tenant suspend`, then
-  `pandokos organization suspend`), none is being deleted, no key version of the organization is retiring and its
-  webhook is not leased.
+- **The organization and every tenant are suspended** at the source (`pandokos tenant suspend` for each, then
+  `pandokos organization suspend`). The export refuses, with every reason at once, an organization that is not
+  suspended, a tenant that is active or being deleted, a key version of the organization that is retiring, a data key
+  of a tenant still in a form of v0.4 (complete the upgrade first) and an event webhook that a worker holds.
 - **A destination** that has run the migrations and completed the upgrade, holds no organization or tenant of those
   IDs or names, and, when it is a silo, is pinned to this organization (`tenancy.pinned_organization`) or is empty
   and will be pinned before it serves.
@@ -190,7 +195,7 @@ A wrong or missing password file is exit 1. The former `tenant-move` command exi
 
 ## 6. What moves
 
-The classes are: `record`, a tenant's own rows, copied as they are and compared; `state`, the counters and
+The classes are: `record`, an organization's or a tenant's own rows, copied as they are and compared; `state`, the counters and
 queues that belong to a record; `dependency`, platform rows the tenant's rows point at, inserted when neither
 the identifier nor the name exists and left alone when both match; `rebuilt`, a directory the cell derives
 from the copied rows; `excluded`, what stays with the cell. The order is the order of the import; release
@@ -198,7 +203,7 @@ removes in the reverse.
 
 | Table | Class | What the move does |
 |---|---|---|
-| `tenant` | `record` | the tenant row; the name and the ID are kept |
+| `tenant` | `record` | the tenant row; the name and the ID are kept; a tenant of state `deleted` travels too |
 | `tenant_data_key` | `record` | crosses as it is, wrapped by the organization's key; `rewrap` relabels its `kek_version` |
 | `service_account` | `record` | copied as it is |
 | `tenant_role` | `record` | copied as it is |
@@ -210,15 +215,15 @@ removes in the reverse.
 | `subject_mapping` | `record` | copied as it is |
 | `limit_rule` | `record` | copied as it is |
 | `platform_limit_rule` | `record` | copied as it is |
-| `model_tenant_grant` | `record` | copied as it is, except at a converted destination (section 6) |
+| `model_tenant_grant` | `record` | copied as it is |
 | `tenant_model_restriction` | `record` | copied as it is |
 | `metadata_key_policy` | `record` | copied as it is |
 | `tenant_price_version` | `record` | copied as it is |
 | `tenant_price_rate` | `record` | copied as it is |
-| `app_user` | `record` | users of the tenant; a user the platform manages is not in this table |
+| `app_user` | `record` | the users of the tenant (those of the organization are in its own files, below) |
 | `local_account` | `record` | copied as it is |
 | `user_identity` | `record` | copied as it is |
-| `membership` | `record` | a membership of a platform-managed user that does not exist at the destination is dropped, and the report counts it |
+| `membership` | `record` | copied as it is; a membership of a legacy platform user whose account does not exist at the destination is dropped, and the report counts it |
 | `membership_role` | `record` | dropped with its membership |
 | `support_action` | `record` | copied as it is |
 | `outbox_event` | `record` | copied as it is |
@@ -241,17 +246,17 @@ removes in the reverse.
 | `signin_throttle` | `excluded` | the cell's own |
 | `oidc_login` | `excluded` | the cell's own |
 | `platform_role_assignment` | `excluded` | the platform's own |
-| `tenant_deletion` | `record` | the kept record of a deleted tenant travels with its organization |
-| `tenant_closed` | `record` | the kept record of a deleted tenant travels with its organization |
+| `tenant_deletion` | `record` | the kept record of a deleted tenant travels with its organization (the organization's history) |
+| `tenant_closed` | `record` | as `tenant_deletion` |
 | `price_version` | `excluded` | the prices of the platform are the cell's own |
 | `price_rate` | `excluded` | as `price_version` |
 | `price_import` | `excluded` | as `price_version` |
 | `platform_key` | `excluded` | the platform's keys are the cell's own |
 | `kek_version` | `excluded` | the key-encryption key versions are the cell's own |
-| `platform_audit_chain` | `excluded` | each cell has its own platform log; `tenant.export_for_move`, `tenant.move_in` and `tenant.move_out` record the move in it |
+| `platform_audit_chain` | `excluded` | each cell has its own platform log; `organization.export_for_move`, `organization.move_in` and `organization.move_out` record the move in it |
 | `platform_audit_event` | `excluded` | as `platform_audit_chain` |
 | `platform_outbox_stream` | `excluded` | the platform's own |
-| `platform_outbox_event` | `excluded` | the platform's events about the tenant are the source platform's and are not copied; a foreign key forces `release` to remove them, so it refuses until you pass `--discard-platform-events` (section 4), and then saves them in `bundle/tail` |
+| `platform_outbox_event` | `excluded` | the platform's events about the organization or its tenants are the source platform's and are not copied; a foreign key forces `release` to remove them, so it refuses until you pass `--discard-platform-events` (section 4), and then saves them in `bundle/tail` |
 
 Rows are copied with their identifiers and times: the audit chain, which names the tenant and not the
 installation, still verifies from the same anchor. A dependency with the same name and another identifier is a
@@ -259,11 +264,22 @@ conflict that stops the import: the cells of a pair must share the catalogue's i
 
 ### What an organization adds
 
-The organization's own rows (its record, keys, issuers, identities, users, sign-in provider, audit log, event log,
-ceilings and grants) are in the files `organization/tables/` and travel with its tenants' ([ADR 0090](../adr/0090-a-key-encryption-key-per-organization.md)).
-The table above is the one of a tenant's files; the organization's are in `internal/kernel/move/inventory.go`.
+The table above is the one of each tenant's files (`tenants/<id>/tables/`). The organization's own rows are in
+`organization/tables/`, with the same classes; the list is in `internal/kernel/move/inventory.go`.
 
-## 7. What the move means for the organization
+| Class | Tables |
+|---|---|
+| `record` | `organization`, `organization_kek`, `organization_tenant`, `organization_service_account`, `organization_key`, `organization_issuer`, `identity_mapping`, `app_user` and `organization_user` (the organization's users), `organization_local_account`, `organization_user_identity`, `organization_signin_provider`, `organization_audit_event`, `organization_audit_chain`, `organization_outbox_event`; of the gateway, `model_organization_grant`, `platform_organization_limit`, `organization_limit_setting`, `organization_limit_rule` |
+| `state` | `organization_outbox_stream`, `organization_event_webhook` (its cursor and lease move after the export) |
+| `dependency` | `provider`, `provider_endpoint` and `model` (what the organization's grants and its tenants' rows point at), `platform_issuer` (legacy issuers that still list a tenant): inserted when absent, never changed |
+| `rebuilt` | the directories, and `issuer_directory` for the organization's issuers |
+| `excluded` | `organization_transit_key` (the cell's), `idempotency_key`, `user_session`, `signin_throttle`, `oidc_login`, `upgrade_completed`, `governance_state`, the counters |
+
+The sign-in provider of the organization, with its client secret sealed under the organization's key, crosses with the
+organization like the webhook's secret: the secret is never in clear in the bundle. Rows of the tables of v0.4 that
+are still legacy travel as they are and stay legacy at the destination.
+
+## 7. What the move means for the organization and its tenants
 
 - **Identifiers.** The organization, its tenants, their service accounts, keys (the public ID and the hash of the secret: the same key
   authenticates in the new cell), credentials, issuers, mappings, rules, roles, members, destinations and every
@@ -271,21 +287,24 @@ The table above is the one of a tenant's files; the organization's are in `inter
   period counters that name a model still mean it.
 - **Counters.** Nothing of the counter store moves: the destination loads the tenant's period counters from the
   ledger it now holds, at the tenant's first request. Concurrency and rate windows start empty.
+- **Ceilings and grants.** The organization's ceilings and its grants of models move with it; the models, providers and
+  endpoints they name are matched by identifier at the destination (section 2).
 - **Prices.** The platform's prices are the cell's. Recorded costs are in the ledger and do not change; the
   `price_version_id` of an old record may name a platform price version that the new cell does not have. The
   tenant's own price lists move.
-- **People.** Users the tenant manages move with their password hashes and identities; they sign in again (sessions
-  do not move). A membership of a user the platform manages moves only if a user with the same ID exists at the
-  destination; otherwise it is dropped and listed in the import's report.
+- **People.** The organization's users and its tenants' users move with their password hashes and identities, and the
+  organization's federated users with their identities at its [sign-in provider](sign-in.md#9b-the-provider-of-an-organization);
+  they sign in again (sessions and sign-in transactions do not move). A membership of a legacy platform user moves only
+  if a user with the same ID exists at the destination; otherwise it is dropped and listed in the import's report.
 - **Events.** The event log and each destination's cursor move, so delivery continues where it stopped. An event
   that the source delivered between the export and the cut-over is delivered again by the destination with the same
   event ID (delivery was already at-least-once).
 - **Edge and hosts.** The callers change host, or the platform's edge does it for them: see the
-  [cells guide](cells.md#the-cut-over-of-a-tenant).
+  [cells guide](cells.md#the-cut-over-of-an-organization).
 
 ## 8. The keys, and the bundle
 
-A key-encryption key wraps the organization's keys and nothing else; the tenants' data keys are sealed by the
+The organization's key-encryption key is the unit of the keys: it wraps the organization's keys and nothing else; the tenants' data keys are sealed by the
 organization's keys, and every credential and secret under a data key, with associated data that names the
 organization, the tenant, the object and the key version, and no cell. So `rewrap` changes the few rows of the
 organization's key versions, opens every sealed value of the bundle in memory to prove the new wrapping is right, and
@@ -309,6 +328,11 @@ The re-wrap rewrites the manifest, so `manifest_sha256` is not the same in the e
 `source_manifest_sha256` (in `organization.move_in`, `tenant.move_in` and `organization.move_out`) is the digest of the
 manifest as exported, equal to the `manifest_sha256` of `organization.export_for_move`: match the logs of the two
 cells by it. [Audit guide](audit.md).
+
+When the source gives the organization a key of its own in the key service ([external key guide, section 13](external-key.md#13-a-transit-key-for-each-organization)),
+`rewrap` opens each live version with that key and wraps it with the destination's installation key, and a destination
+that gives its organizations keys of their own converts the imported key in its next pass of the worker. The source's key
+is destroyed only by `release --destroy-transit-key`.
 
 ## 10. Going back, and when something fails
 

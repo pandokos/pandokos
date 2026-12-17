@@ -335,8 +335,8 @@ flowchart LR
 |---|---|---|---|
 | Single instance | yes | yes | nothing |
 | Pool with replicas | yes ([reference](../operations/compose.md#three-replicas-behind-a-load-balancer)) | yes ([Helm chart](../operations/kubernetes.md)), identical replicas or one Deployment per role | Valkey, a load balancer ([guide](../operations/load-balancer.md), [ADR 0079](../adr/0079-replicas-behind-a-load-balancer.md)) |
-| Silo cell for one tenant | yes, static | yes | a second installation pinned to the tenant |
-| Bridge (pool and silo cells) | yes, static | yes | routing by host name at the edge |
+| Silo cell for one organization | yes, static | yes | a second installation pinned to the organization |
+| Bridge (pool and silo cells) | yes, static | yes | routing by host name at the edge, by organization |
 
 In the pool with replicas of sprint 8.1 the instances are identical and each runs every role; the diagram shows the roles
 split, as the chart's default topology runs them (sprint 8.2, [replicas guide](../operations/replicas.md#11-roles)): the load balancer sends to any of them, the counters are in the shared store, and the
@@ -344,13 +344,15 @@ worker's jobs are safe with several instances ([failure reference](../reference/
 
 A **cell** is a complete installation: gateway instances, database, key-encryption key
 ([ADR 0016](../adr/0016-cells-pool-silo-bridge.md), [ADR 0084](../adr/0084-the-pin-of-a-silo-cell-and-the-bridge.md)).
-A silo cell is configured with the ID of the one tenant it may serve (`tenancy.pinned_tenant`) and refuses everything
-else in four places: the store that opens every tenant transaction, authentication, the administration decision and
-`createOrganization` and `createOrganizationTenant`; a database that holds another tenant stops it from starting and turns a running cell not ready. In a
-bridge platform an edge proxy sends each tenant's host name to its cell and decides by host name only
-([cells guide](../operations/cells.md)). A tenant moves between cells with an operator's tool that copies its rows
-verbatim, re-wraps its data keys from one key-encryption key to the other and proves the copy before the source is
-released ([ADR 0085](../adr/0085-moving-a-tenant-between-cells.md), [move guide](../operations/tenant-move.md)).
+A silo cell is configured with the ID of the one organization it may serve (`tenancy.pinned_organization`), with all its tenants,
+and refuses everything else in four places: the store that opens every tenant and organization transaction, authentication, the
+administration decision and `createOrganization` and `createOrganizationTenant`; a database that holds another organization or
+tenant stops it from starting and turns a running cell not ready. In a bridge platform an edge proxy sends the host names of
+each organization to its cell and decides by host name only ([cells guide](../operations/cells.md)). An organization moves between
+cells with an operator's tool that copies its rows and its tenants' verbatim, re-wraps the organization's keys from one
+key-encryption key to the other and proves the copy before the source is released
+([ADR 0095](../adr/0095-cells-belong-to-organizations-the-pin-and-the-move-of-an-organization.md), [move guide](../operations/organization-move.md)).
+A cell scales by more gateways, by a bigger database and counter store, and by more cells ([scaling a cell](../operations/cells.md#8-scaling-a-cell)).
 Pandokos does not create or scale cells; the operator's tooling does.
 
 **Authentication in a cell.** The inference listener accepts, behind the same principal, a virtual key or a token of a

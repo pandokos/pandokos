@@ -66,6 +66,8 @@ erDiagram
 | Identity by level | `platform_service_account` (name unique, roles), `platform_key_account` (the link of a key to its account), `platform_subject_mapping` (issuer, subject unique) | global |
 | | `organization_service_account`, `organization_issuer`, `identity_mapping` (rows of a tenant's account and of an organization account), `organization_user`, `organization_local_account` | organization (see below) |
 | Organization keys | `organization_kek` (no organization policy: read and written in platform scope by the administration and worker roles; a tenant's session reads its own organization's row through `tenant_organization_kek`), `upgrade_completed` (read-only to runtime roles) | global |
+| Cells and keys (migration `0026`) | `organization_transit_key` (the name of an organization's key in the key service and when it was destroyed: one row per organization that was given one, never deleted, platform scope only; the key itself is never in the database) | global |
+| Sign-in provider (migration `0027`) | `organization_signin_provider` (one row per organization: issuer, client, claims, group rules, the client secret sealed under the organization's key with its key version, enabled), `organization_user_identity` (the identity of a federated user, unique by organization, issuer and subject); `oidc_login` gains the nullable `organization_id` of a sign-in that started at an organization's provider | organization (see below) |
 | Identity | `service_account`, `virtual_key`, `trusted_issuer` and `subject_mapping` (of v0.4; mirrored and, at completion, deleted), `identity_mapping` (the tenant's rows), `tenant_role` (custom roles), `role_assignment` (service accounts), `membership`, `membership_role` | tenant |
 | Support | `support_action` (global, three policies, a grant to the admin role only) | platform scope and the tenant of the row |
 | People | `app_user`, `local_account`, `user_identity`, `user_session`, `signin_throttle`, `oidc_login`, `idempotency_key` (global, with explicit policies and a grant to the admin role only), `membership_directory` (global, no grant to any runtime role) | global; the gateway and worker roles hold nothing on them |
@@ -601,10 +603,17 @@ tokens' client certificates must chain to, empty by default; a registration that
 They are columns of `trusted_issuer` and `platform_issuer`, so the tables keep their policies and no table is added.
 `usage_record.certificate_bound` is a nullable boolean: whether the token that authenticated the request was bound.
 Client certificates are not stored anywhere ([ADR 0087](../adr/0087-certificate-bound-tokens-and-certificate-authorities-per-issuer.md)).
-A pinned cell asks the database for `cell_other_tenants(pin)`, which counts every tenant
-but the pinned one in any state; a move of a tenant copies the inventory of `internal/kernel/move` (records, state,
-dependencies; the directories are rebuilt and the cell's own tables stay), see the [move guide](../operations/tenant-move.md)
-and [ADR 0085](../adr/0085-moving-a-tenant-between-cells.md).
+A pinned cell asks the database for `cell_organization_holds` (whether a tenant is of the pinned organization, a positive answer
+remembered by the process) and counts what is outside its pin with `cell_outside_organization` (tenants not of the organization and
+organizations other than it, in any state); a move of an organization copies the inventory of `internal/kernel/move` (records,
+state, dependencies; the directories are rebuilt and the cell's own tables stay), see the [move guide](../operations/organization-move.md)
+and [ADR 0095](../adr/0095-cells-belong-to-organizations-the-pin-and-the-move-of-an-organization.md).
+
+`organization_kek.wrapped_key` has a third form, `0x05` (the organization key wrapped by the organization's own transit key, followed by the
+version of that key and the service's ciphertext), beside the installation's form; `kek_version` keeps naming the installation's version
+([ADR 0097](../adr/0097-a-transit-key-per-organization.md)). The client secret of `organization_signin_provider` is sealed in the form `0x04` with the
+purpose `signin-provider`, as the webhook's secret ([ADR 0096](../adr/0096-the-sign-in-provider-of-an-organization.md)); an erased organization loses its provider
+and identities before its keys, and keeps its transit key row.
 
 ## Testing isolation
 

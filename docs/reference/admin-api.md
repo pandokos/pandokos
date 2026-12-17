@@ -439,6 +439,18 @@ answer `404` for an organization or a tenant that is not `active` or `suspended`
 | `exportOrganizationEvents` | `GET /v1/organizations/{organization}/events/export` | `organization_event:read` | NDJSON, oldest first, one CloudEvents document per line; `after` (a sequence number) and `limit` (1 to 1000, default 100) |
 | `getMe`, `getOwnOrganization` | `GET /v1/me`, `GET /v1/organization` | as before | `getMe` of a tenant principal gains `organization` {`id`, `name`, `display_name`} and `usage_totals_read_by: "organization"`; `getOwnOrganization` gains `usage_totals_read_by: "platform"` |
 
+- **Cells, keys and the sign-in provider (sprint 13.4).** Audit actions: `organization_signin_provider.put` and `.delete` in the organization's log
+  (the detail names the host of the issuer, the client ID, the count of rules, `enabled` and whether the secret changed, never the secret),
+  `organization_signin_provider.reseal` (both logs), `auth.sign_in` with `method: oidc` and `user.create` with `source: idp` in the organization's log,
+  `identity.federated_adopt` (both logs); in the platform's log `organization.export_for_move`, `organization.move_in`, `organization.move_out`,
+  `organization_kek.transit_create` and `organization_kek.transit_destroy`; in the organization's log `organization.move_in` and in each tenant's
+  `tenant.move_in`. `startOidcSignIn` takes the query parameter `organization` (the provider of that organization; absent, the platform's);
+  `getAuthMethods?organization=` also answers `oidc` with the provider's display name and `start_path` when the organization has an enabled provider;
+  `OrganizationUser` gains `sign_in` (`local` or `oidc`) and its `username` is optional. No new problem code. The CLI commands are
+  `organization signin-provider show|set|delete` and `organization-move`; `kek list --organization` shows the state of the organization's transit key
+  and `kek check --organization-keys` proves the key service's policy ([sign-in guide](../operations/sign-in.md#9b-the-provider-of-an-organization),
+  [move guide](../operations/organization-move.md), [external key guide](../operations/external-key.md#13-a-transit-key-for-each-organization)).
+
 - **Removed at once, everywhere:** `listTenantPlatformLimits`, the member `tenant` of platform limits and the tenant in the
   path of model grants. The CLI answers a removed command with the new one.
 - **Ceilings.** A rule has the members of a tenant's rule (section "Limits"), without a subject. A cost ceiling of level
