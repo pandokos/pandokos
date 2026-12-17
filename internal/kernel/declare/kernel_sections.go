@@ -1087,7 +1087,8 @@ func exportSigninProvider(st *State) (any, []string) {
 }
 
 // planSigninProvider updates the provider of the cell, with the secret kept. A provider that the cell does not have is
-// a conflict: the secret comes with the registration, which a document cannot carry. A document without the section
+// a conflict: the secret comes with the registration, which a document cannot carry; so is a new issuer, which the
+// kept secret must not be sent to. A document without the section
 // leaves the provider alone.
 func planSigninProvider(p *Planner, st *State, v any) error {
 	d := v.(*SigninProvider)
@@ -1097,6 +1098,8 @@ func planSigninProvider(p *Planner, st *State, v any) error {
 	case d == nil:
 	case cur == nil:
 		p.Conflict(res, "register it with its client secret first (organization signin-provider set)")
+	case d.Issuer != cur.Issuer:
+		p.Conflict(res, "the issuer changes and the client secret does not follow it: register it again with its client secret (organization signin-provider set)")
 	default:
 		body := adminapi.OrganizationSigninProviderPut{Issuer: d.Issuer, ClientID: d.ClientID, ClientAuth: cur.ClientAuth, Scopes: cur.Scopes, Algorithms: cur.Algorithms,
 			NameClaim: cur.NameClaim, EmailClaim: cur.EmailClaim, GroupsClaim: cur.GroupsClaim, GroupRules: cur.GroupRules,
@@ -1108,7 +1111,6 @@ func planSigninProvider(p *Planner, st *State, v any) error {
 			}
 			return differs
 		}
-		set("issuer", d.Issuer != cur.Issuer)
 		set("client_id", d.ClientID != cur.ClientID)
 		if d.ClientAuth != "" && set("client_auth", d.ClientAuth != string(cur.ClientAuth)) {
 			body.ClientAuth = adminapi.SigninClientAuth(d.ClientAuth)

@@ -84,6 +84,30 @@ func TestSigninProviderDocument(t *testing.T) {
 		}
 	})
 
+	t.Run("a new issuer is a conflict: the secret does not follow it", func(t *testing.T) {
+		f := newFake(t, signinState(planted))
+		doc, err := decl.Parse([]byte(signinHead + "signin_provider:\n  issuer: https://other-idp.example.test\n  client_id: pandokos\n"))
+		if err != nil {
+			t.Fatalf("parse: %v", err)
+		}
+		p, err := decl.Diff(ctx(t), f.client(), target, doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var conflict bool
+		for _, c := range p.Changes {
+			if c.Action == "conflict" && strings.Contains(c.Resource, "signin") && strings.Contains(c.Detail, "register it again with its client secret") {
+				conflict = true
+			}
+		}
+		if !conflict {
+			t.Fatalf("the plan: %v %+v", actions(p), p.Changes)
+		}
+		if res, err := p.Apply(ctx(t), f.client()); err != nil || res.Conflicts != 1 || len(f.writeCalls()) != 0 {
+			t.Errorf("apply: %+v %v, %d writes", res, err, len(f.writeCalls()))
+		}
+	})
+
 	t.Run("a document equal to the cell is no change", func(t *testing.T) {
 		f := newFake(t, signinState(planted))
 		exported, err := decl.Export(ctx(t), f.client(), target)

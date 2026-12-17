@@ -77,6 +77,23 @@ func TestPutSigninProvider(t *testing.T) {
 		}
 	})
 
+	t.Run("a new issuer needs the secret again", func(t *testing.T) {
+		// The kept secret would be posted to the token endpoint of the new issuer.
+		r := w.Put(t, org, map[string]any{"issuer": "https://other-idp.example.test", "client_id": idp.ClientID()})
+		status(t, "issuer changed, no secret", r, 400, "invalid_request")
+		if !strings.Contains(string(r.Body), "client_secret") {
+			t.Errorf("the detail does not name client_secret: %s", r.Body)
+		}
+		if got := object(t, "get", org.Admin.Do(t, "GET", Path(org), nil, nil), 200); got["issuer"] != idp.Issuer() {
+			t.Errorf("the refused put changed the issuer: %v", got)
+		}
+		if got := object(t, "issuer changed with a secret", w.Put(t, org, map[string]any{"issuer": "https://other-idp.example.test", "client_id": idp.ClientID(), "client_secret": idp.ClientSecret()}), 200); got["issuer"] != "https://other-idp.example.test" {
+			t.Errorf("issuer changed with a secret: %v", got)
+		}
+		// Back to the issuer of the test with its secret, for the cases that follow.
+		object(t, "restore", w.Put(t, org, map[string]any{"issuer": idp.Issuer(), "client_id": idp.ClientID(), "client_secret": idp.ClientSecret()}), 200)
+	})
+
 	t.Run("validation", func(t *testing.T) {
 		long := "https://" + strings.Repeat("a", 250) + ".example"
 		many := make([]string, 201)

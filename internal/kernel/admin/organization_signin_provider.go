@@ -76,7 +76,7 @@ func (s *server) GetOrganizationSigninProvider(ctx context.Context, _ adminapi.G
 }
 
 // PutOrganizationSigninProvider registers or replaces the sign-in provider of the organization of the caller. A replace is
-// complete: a member that is absent takes its default, but the client secret, when absent, is kept.
+// complete: a member that is absent takes its default, but the client secret, when absent, is kept, unless the issuer changes: then it is required.
 func (s *server) PutOrganizationSigninProvider(ctx context.Context, in adminapi.PutOrganizationSigninProviderInput) (*adminapi.OrganizationSigninProvider, error) {
 	if !s.orgOIDC.Enabled {
 		return nil, ErrConflict
@@ -112,6 +112,15 @@ func (s *server) PutOrganizationSigninProvider(ctx context.Context, in adminapi.
 			}
 			if err != nil {
 				return err
+			}
+			// The kept secret is posted to the token endpoint of the issuer: it does not follow a new issuer. A change of
+			// client_auth alone only changes how it is sent to the same issuer and does not need it.
+			cur, err := q.GetOrganizationSigninProvider(ctx, org.String())
+			if err != nil {
+				return err
+			}
+			if cur.Issuer != b.Issuer {
+				return Invalid("client_secret", "is required when the issuer changes")
 			}
 			set.ClientSecret, set.ClientSecretKeyVersion = kept.ClientSecret, kept.ClientSecretKeyVersion
 		}
