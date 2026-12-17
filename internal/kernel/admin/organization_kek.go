@@ -2,6 +2,7 @@ package admin
 
 import (
 	"context"
+	"errors"
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/organization"
@@ -42,6 +43,26 @@ func organizationKeyVersions(ctx context.Context, q *queries.Queries, org string
 	return out, nil
 }
 
+// organizationTransitKey reads the name and the state of the transit key of an organization (sprint 13.4); nil when
+// none was made. It reads the form of the versions, never the key.
+func organizationTransitKey(ctx context.Context, q *queries.Queries, org string) (*adminapi.OrganizationTransitKey, error) {
+	r, err := q.OrganizationTransitKeyState(ctx, org)
+	if errors.Is(err, store.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	state := adminapi.OrganizationTransitKeyStateUnused
+	switch {
+	case r.Destroyed:
+		state = adminapi.OrganizationTransitKeyStateDestroyed
+	case r.InUse:
+		state = adminapi.OrganizationTransitKeyStateInUse
+	}
+	return &adminapi.OrganizationTransitKey{Name: r.Name, State: state}, nil
+}
+
 // ListOrganizationKeyVersions lists the versions of the key of an organization.
 func (s *server) ListOrganizationKeyVersions(ctx context.Context, in adminapi.ListOrganizationKeyVersionsInput) (*adminapi.OrganizationKeyVersionList, error) {
 	out := &adminapi.OrganizationKeyVersionList{}
@@ -51,7 +72,10 @@ func (s *server) ListOrganizationKeyVersions(ctx context.Context, in adminapi.Li
 		if err != nil {
 			return err
 		}
-		out.Items, err = organizationKeyVersions(ctx, q, org.ID)
+		if out.Items, err = organizationKeyVersions(ctx, q, org.ID); err != nil {
+			return err
+		}
+		out.TransitKey, err = organizationTransitKey(ctx, q, org.ID)
 		return err
 	})
 	if err != nil {

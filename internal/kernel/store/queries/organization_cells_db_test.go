@@ -66,6 +66,11 @@ func organizationCellStatements(c context.Context, t *testing.T, d *dbtest.Datab
 		if err != nil || k.Name != "org-key-"+org.String() || k.DestroyedAt != nil {
 			t.Errorf("GetOrganizationTransitKey: %+v %v", k, err)
 		}
+		mark("OrganizationTransitKeyState")
+		st, err := q.OrganizationTransitKeyState(c, org.String())
+		if err != nil || st.Name != k.Name || st.Destroyed || st.InUse {
+			t.Errorf("OrganizationTransitKeyState: %+v %v", st, err)
+		}
 		mark("ListOrganizationTransitKeys")
 		all, err := q.ListOrganizationTransitKeys(c)
 		if err != nil || len(all) != 1 || all[0].OrganizationID != org.String() {

@@ -269,6 +269,9 @@ func (e *exchange) keys(scope *Scope, mount, name string, rest []string, k *key)
 	var in struct {
 		Type            string `json:"type"`
 		DeletionAllowed *bool  `json:"deletion_allowed"`
+		Exportable      bool   `json:"exportable"`
+		Derived         bool   `json:"derived"`
+		PlaintextBackup bool   `json:"allow_plaintext_backup"`
 	}
 	if len(e.body) > 0 && json.Unmarshal(e.body, &in) != nil {
 		e.fail(http.StatusBadRequest, "failed to parse request body")
@@ -289,7 +292,7 @@ func (e *exchange) keys(scope *Scope, mount, name string, rest []string, k *key)
 				e.fail(http.StatusBadRequest, "unknown key type "+in.Type)
 				return
 			}
-			k = scope.createKey(mount, name, KeyOptions{Type: in.Type})
+			k = scope.createKey(mount, name, KeyOptions{Type: in.Type, Exportable: in.Exportable, Derived: in.Derived, PlaintextBackup: in.PlaintextBackup})
 		}
 		e.describe(name, k)
 	case len(rest) == 0 && e.r.Method == http.MethodDelete:

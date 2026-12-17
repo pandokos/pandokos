@@ -1,5 +1,3 @@
-//go:build sprint134
-
 package vault_test
 
 import (
@@ -252,7 +250,7 @@ func TestOrganizationTransitInstallationRotation(t *testing.T) {
 // retried; a copy of the database from before the erasure no longer opens the key.
 func TestOrganizationTransitErasure(t *testing.T) {
 	w := newOrgKeyWorld(t)
-	org, _ := w.organization(t, "erase")
+	org, erased := w.organization(t, "erase")
 	other, _ := w.organization(t, "kept")
 	var backup []byte
 	if err := w.d.Super(t).QueryRow(ctx(t), `SELECT wrapped_key FROM pandokos.organization_kek WHERE organization_id = $1::uuid AND version = 1`, org.String()).Scan(&backup); err != nil {
@@ -263,6 +261,7 @@ func TestOrganizationTransitErasure(t *testing.T) {
 	if n, err := wk.DestroyOrganizationTransitKeys(ctx(t), 50); err != nil || n != 0 {
 		t.Fatalf("with no organization erased: %d %v, want 0", n, err)
 	}
+	w.d.CompleteDeletion(t, erased) // the organization is erased once its tenants are gone
 	w.d.RequestOrganizationDeletion(t, org)
 	w.d.EraseOrganization(t, org)
 

@@ -1,5 +1,3 @@
-//go:build sprint134
-
 package transit
 
 import (
@@ -49,7 +47,7 @@ func orgProvider(tb testing.TB, t Target, mount, key, token string) (*vault.Tran
 
 func newOrgID(tb testing.TB) organization.ID {
 	tb.Helper()
-	id, err := organization.ParseID("0a0000" + randomName("")[1:7] + "-0000-4000-8000-000000000001")
+	id, err := organization.ParseID(randomName("")[1:9] + "-0000-4000-8000-000000000001")
 	if err != nil {
 		tb.Fatal(err)
 	}

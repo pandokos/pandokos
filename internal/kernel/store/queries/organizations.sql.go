@@ -1260,6 +1260,29 @@ func (q *Queries) OrganizationTenantCounts(ctx context.Context, organizations []
 	return items, nil
 }
 
+const organizationTransitKeyState = `-- name: OrganizationTransitKeyState :one
+SELECT k.name, (k.destroyed_at IS NOT NULL)::boolean AS destroyed,
+       EXISTS (SELECT 1 FROM pandokos.organization_kek e
+                WHERE e.organization_id = k.organization_id AND e.state <> 'retired' AND get_byte(e.wrapped_key, 0) = 5)::boolean AS in_use
+  FROM pandokos.organization_transit_key k
+ WHERE k.organization_id = $1::uuid
+`
+
+type OrganizationTransitKeyStateRow struct {
+	Name      string
+	Destroyed bool
+	InUse     bool
+}
+
+// Platform scope: the name of the transit key of an organization, whether it is destroyed and whether a live version
+// of the organization's key is wrapped by it (the first byte of wrapped_key is 0x05).
+func (q *Queries) OrganizationTransitKeyState(ctx context.Context, organization string) (OrganizationTransitKeyStateRow, error) {
+	row := q.db.QueryRow(ctx, organizationTransitKeyState, organization)
+	var i OrganizationTransitKeyStateRow
+	err := row.Scan(&i.Name, &i.Destroyed, &i.InUse)
+	return i, err
+}
+
 const organizationsOfTenants = `-- name: OrganizationsOfTenants :many
 SELECT l.tenant_id::uuid AS tenant_id, l.organization_id::uuid AS organization_id
   FROM pandokos.organization_tenant l

@@ -40,6 +40,8 @@ type Keyring struct {
 	now func() time.Time
 	log *slog.Logger
 
+	orgKeys OrganizationKeyService // the transit key of each organization; nil when the setting is off
+
 	complete   atomic.Bool // the upgrade is complete: once true, it stays
 	onComplete func()      // called once, when this keyring first sees the upgrade complete
 
@@ -66,6 +68,9 @@ type KeyringOptions struct {
 	TTL      time.Duration    // 1 s to 15 m; 5 m when zero (cache.data_key_ttl)
 	Now      func() time.Time // time.Now when nil
 	Logger   *slog.Logger     // the debug line "vault cache flushed" (reason "full"); discarded when nil
+	// OrganizationKeys, when set, wraps the key of each organization with a transit key of its own (the form 0x05,
+	// sprint 13.4); nil keeps them wrapped by the installation's provider. It is the provider's OrganizationKeys().
+	OrganizationKeys OrganizationKeyService
 	// OnUpgradeComplete, when set, is called once, the first time the keyring sees the upgrade complete (it is
 	// where M78 goes to 0 in a process that does not run the re-wrap).
 	OnUpgradeComplete func()
@@ -86,6 +91,7 @@ func NewKeyring(o KeyringOptions) (*Keyring, error) {
 	}
 	k := newKeyring(o.Provider, o.DB, ttl, o.Now, o.Logger)
 	k.onComplete = o.OnUpgradeComplete
+	k.orgKeys = o.OrganizationKeys
 	return k, nil
 }
 
@@ -333,7 +339,18 @@ func (k *Keyring) organizationKey(ctx context.Context, row orgKEK) ([]byte, erro
 	epoch := k.epoch
 	k.mu.Unlock()
 
-	key, err := k.p.Unwrap(ctx, row.kekVersion, row.wrapped, OrganizationKeyAAD(row.org, row.version))
+	var key []byte
+	var err error
+	if IsOrganizationTransitForm(row.wrapped) {
+		// Only a keyring that has the service opens the form 0x05: with the setting off the rewrap pass converts
+		// the rows back first.
+		if k.orgKeys == nil {
+			return nil, &KeyringError{Organization: row.org, Version: row.version, Step: "unwrap", err: ErrKeyVersionUnknown}
+		}
+		key, err = k.orgKeys.UnwrapWith(ctx, k.orgKeys.KeyName(row.org), row.wrapped, OrganizationKeyAAD(row.org, row.version))
+	} else {
+		key, err = k.p.Unwrap(ctx, row.kekVersion, row.wrapped, OrganizationKeyAAD(row.org, row.version))
+	}
 	if err != nil {
 		return nil, &KeyringError{Organization: row.org, Version: row.version, Step: "unwrap", err: err}
 	}
@@ -427,7 +444,7 @@ func (k *Keyring) CreateOrganizationKey(ctx context.Context, tx store.Tx, org or
 	if _, err := io.ReadFull(rand.Reader, key); err != nil {
 		return 0, &KeyringError{Organization: org, Version: version, Step: "create", err: err}
 	}
-	kekVersion, wrapped, err := k.p.Wrap(ctx, key, OrganizationKeyAAD(org, version))
+	kekVersion, wrapped, err := k.wrapOrganizationKey(ctx, tx, org, key, OrganizationKeyAAD(org, version))
 	if err != nil {
 		return 0, &KeyringError{Organization: org, Version: version, Step: "wrap", err: err}
 	}
@@ -459,16 +476,16 @@ func (k *Keyring) RewrapOrganizationKey(ctx context.Context, tx store.Tx, org or
 		return &KeyringError{Organization: org, Version: version, Step: "load", err: ErrKeyVersionUnknown}
 	}
 	aad := OrganizationKeyAAD(org, version)
-	key, err := k.p.Unwrap(ctx, *row.KekVersion, row.WrappedKey, aad)
+	key, err := k.openStoredOrganizationKey(ctx, q, org, *row.KekVersion, row.WrappedKey, aad)
 	if err != nil {
 		return &KeyringError{Organization: org, Version: version, Step: "unwrap", err: err}
 	}
 	defer clear(key)
-	newVersion, wrapped, err := k.p.Wrap(ctx, key, aad)
+	newVersion, wrapped, err := k.wrapOrganizationKey(ctx, tx, org, key, aad)
 	if err != nil {
 		return &KeyringError{Organization: org, Version: version, Step: "rewrap", err: err}
 	}
-	back, err := k.p.Unwrap(ctx, newVersion, wrapped, aad)
+	back, err := k.openStoredOrganizationKey(ctx, q, org, newVersion, wrapped, aad)
 	if err != nil {
 		return &KeyringError{Organization: org, Version: version, Step: "rewrap", err: err}
 	}

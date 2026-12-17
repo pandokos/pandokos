@@ -8026,6 +8026,18 @@ components:
         data_keys: {type: integer, description: The data keys wrapped under this version.}
         created_at: {type: string, format: date-time}
         retired_at: {type: string, format: date-time}
+    OrganizationTransitKeyState:
+      type: string
+      enum: [in_use, unused, destroyed]
+      description: "in_use: a live version of the organization's key is wrapped by it; unused: none is, and the key stays in the service until the organization is erased; destroyed: the key was destroyed."
+    OrganizationTransitKey:
+      type: object
+      additionalProperties: false
+      required: [name, state]
+      description: The transit key of the organization in the key service (vault.kek.transit.organization_keys).
+      properties:
+        name: {type: string}
+        state: {$ref: '#/components/schemas/OrganizationTransitKeyState'}
     OrganizationKeyVersionList:
       type: object
       additionalProperties: false
@@ -8034,6 +8046,7 @@ components:
         items:
           type: array
           items: {$ref: '#/components/schemas/OrganizationKeyVersion'}
+        transit_key: {$ref: '#/components/schemas/OrganizationTransitKey'}
     OrganizationAPIKey:
       type: object
       additionalProperties: false

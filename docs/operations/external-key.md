@@ -161,6 +161,8 @@ none of them. The full table, with the rules and warnings, is in the
 | `vault.kek.transit.max_concurrent_requests` | `PANDOKOS_VAULT_KEK_TRANSIT_MAX_CONCURRENT_REQUESTS` | `32` | Requests in flight at most, 1 to 1024 |
 | `vault.kek.transit.start_timeout` | `PANDOKOS_VAULT_KEK_TRANSIT_START_TIMEOUT` | `0` | How long `serve` waits for the service at start; `0` without limit, up to 1 h |
 | `vault.kek.transit.allow_exportable_key` | `PANDOKOS_VAULT_KEK_TRANSIT_ALLOW_EXPORTABLE_KEY` | `false` | Accept a key that was created `exportable`; without it such a key is refused at start (section 3) |
+| `vault.kek.transit.organization_keys.enabled` | `PANDOKOS_VAULT_KEK_TRANSIT_ORGANIZATION_KEYS_ENABLED` | `false` | Give each organization a transit key of its own (section 13); needs `vault.kek.provider: transit` |
+| `vault.kek.transit.organization_keys.prefix` | `PANDOKOS_VAULT_KEK_TRANSIT_ORGANIZATION_KEYS_PREFIX` | `pandokos-org-` | The start of the name of those keys, followed by the organization's ID; letters, digits, `-` and `_`, 40 characters at most; not the start of `key_name`; not changed once a key exists |
 
 A minimal configuration with an AppRole:
 
@@ -459,3 +461,38 @@ provider credentials themselves are sealed under the data keys, which an attacke
   at most) if that is too short for your outages.
 - **No Compose overlay runs a key service**: a development-mode service loses its keys at a restart.
 - Versions older than those tested are enforced by the probe, not by a version check.
+
+## 13. A transit key for each organization
+
+Off by default. With `vault.kek.transit.organization_keys.enabled: true` Pandokos makes a key in the service for each
+organization, named `<prefix><organization ID>` (`aes256-gcm96`, not exportable, not derived), and wraps the organization's
+key with it instead of with the installation's key. The first byte of the wrapped key (`0x05`) says which key opens it;
+the installation's key stays in use for everything else and for the rows not yet converted. Turning the setting on or off
+needs no migration: the re-wrap job of the worker converts every organization key to the configured form (the metric
+`pandokos.vault.organization_keys_pending` counts the rows still to convert) and a key that no row uses any more stays in
+the service for you to remove.
+
+**Policies.** Two files next to `pandokos-policy.hcl` grant exactly the requests Pandokos sends, under the default prefix
+and the mount `transit` (edit both if you change them):
+
+- `deploy/transit/pandokos-organization-keys-policy.hcl` for the administration and the worker: make a key, read it, delete
+  it, encrypt and decrypt with it. Add it to the policy of the role that already has `pandokos-policy.hcl`.
+- `deploy/transit/pandokos-organization-keys-gateway-policy.hcl` for the gateway: decrypt only, so that a compromised
+  gateway can neither make, nor change, nor destroy a key.
+
+A key is made with the capability `update` on `keys/<name>`; the service has no existence check on that path, so `create`
+is not needed, and an `encrypt` on a key that does not exist is refused instead of making one. The star at the end of a
+path covers everything below it, so these files also allow the rotation of those keys (Pandokos never rotates them: a
+rotation in the service is yours, and the next re-wrap wraps under the latest version) and the configuration that allows a
+deletion. Nothing reaches a name outside the prefix, and nothing exports, backs up or lists a key. The service answers 400
+to the deletion of a key it does not have, and refuses the deletion of a key before `deletion_allowed` is set; Pandokos
+describes the key first, sets `deletion_allowed` and deletes it.
+
+**When the organization is erased** the worker destroys its key and records it (`organization_transit_key.destroyed_at`;
+the audit action `organization_kek.transit_destroy` of the platform log); a service that is away is retried at every pass,
+and no copy of the database taken before the erasure opens the organization afterwards.
+
+**`pandokos kek check --organization-keys`** makes a key named `<prefix>check-<16 hex>`, wraps a random value with it,
+opens it, proves that other associated data does not open it and destroys the key, printing a line for each step. It
+fails, and leaves no key behind, with the gateway's policy. `pandokos kek list --organization ORG` adds the name of the
+organization's key and its state: `in use`, `unused` or `destroyed`.

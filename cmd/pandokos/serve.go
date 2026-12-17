@@ -172,7 +172,7 @@ func (p *process) serve(ctx context.Context) int {
 	}
 	if p.keys, err = vault.NewKeyring(vault.KeyringOptions{
 		Provider: p.kp, DB: p.firstDB(), TTL: time.Duration(cfg.Cache.DataKeyTTL), Logger: logger,
-		OnUpgradeComplete: p.onUpgradeComplete,
+		OnUpgradeComplete: p.onUpgradeComplete, OrganizationKeys: p.tp.OrganizationKeys(),
 	}); err != nil {
 		return p.fail(err)
 	}
@@ -299,6 +299,7 @@ func (p *process) serve(ctx context.Context) int {
 			metrics.UpgradePending(false) // the pass only counts after the upgrade is complete
 			metrics.InstallationDataKeys(n)
 		}
+		p.wk.rewrapper.OnOrganizationKeysPending = metrics.OrganizationKeysPending
 	}
 	pctx, pcancel := context.WithTimeout(ctx, 10*time.Second)
 	if complete, err := p.keys.UpgradeComplete(pctx); err == nil { // a database that does not answer leaves M78 absent

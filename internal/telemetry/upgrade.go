@@ -15,6 +15,15 @@ func (m *Metrics) UpgradePending(pending bool) {
 	m.inst.upgradePending.Record(context.Background(), v)
 }
 
+// OrganizationKeysPending records M83: the live organization keys that are not in the form the configuration asks
+// for, as the last pass of the worker's re-wrap job counted them.
+func (m *Metrics) OrganizationKeysPending(n int64) {
+	if m == nil || m.inst == nil {
+		return
+	}
+	m.inst.organizationKeysPending.Record(context.Background(), n)
+}
+
 // InstallationDataKeys records M79: the data keys not yet wrapped by an organization key, as the last pass of the
 // worker's re-wrap job counted them.
 func (m *Metrics) InstallationDataKeys(n int64) {

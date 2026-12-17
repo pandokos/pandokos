@@ -31,6 +31,9 @@ type Job struct {
 	// OnLegacy, when set, is called after each pass that read the list of what stays in the model of v0.4, once
 	// for each kind with the number of entries (0 included): the gauge M80.
 	OnLegacy func(kind string, n int64)
+	// AfterErasures, when set, is called at the end of each pass, after the erasures: the destruction of the transit
+	// keys of the organizations erased (sprint 13.4). Its error counts as a failure of the pass.
+	AfterErasures func(ctx context.Context) error
 
 	mu         sync.Mutex
 	failures   int64
@@ -154,6 +157,11 @@ func (j *Job) Pass(ctx context.Context) error {
 	}
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if j.AfterErasures != nil {
+		if err := j.AfterErasures(ctx); err != nil {
+			errs = append(errs, err)
+		}
 	}
 	if len(errs) > 0 {
 		return j.fail(errs[0], len(errs))

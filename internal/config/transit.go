@@ -29,6 +29,7 @@ func validateTransit(c *Config) []Problem {
 	t := &c.Vault.KEK.Transit
 	d := Defaults().Vault.KEK.Transit
 
+	ps = append(ps, validateOrganizationKeys(c)...)
 	if !t.Configured() {
 		if c.Vault.KEK.Provider == "transit" {
 			add("address", "must be set when vault.kek.provider is transit")
@@ -208,4 +209,27 @@ func transitWarnings(c *Config) []Warning {
 		}
 	}
 	return ws
+}
+
+var reOrganizationKeyPrefix = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$`)
+
+// validateOrganizationKeys applies the rules of the transit key of each organization (sprint 13.4, section 5.5):
+// the setting needs the transit provider, and the prefix has a format and does not reach the installation's key.
+func validateOrganizationKeys(c *Config) []Problem {
+	var ps []Problem
+	t := &c.Vault.KEK.Transit
+	o := t.OrganizationKeys
+	if o.Enabled && c.Vault.KEK.Provider != "transit" {
+		ps = append(ps, Problem{Key: transitPrefix + "organization_keys.enabled", Message: "needs vault.kek.provider transit"})
+	}
+	if !o.Enabled {
+		return ps
+	}
+	switch {
+	case !reOrganizationKeyPrefix.MatchString(o.Prefix):
+		ps = append(ps, Problem{Key: transitPrefix + "organization_keys.prefix", Message: "must start with a letter or a digit and hold only letters, digits, - and _, at most 40 characters"})
+	case t.KeyName != "" && strings.HasPrefix(t.KeyName, o.Prefix):
+		ps = append(ps, Problem{Key: transitPrefix + "organization_keys.prefix", Message: "must not be the start of vault.kek.transit.key_name"})
+	}
+	return ps
 }

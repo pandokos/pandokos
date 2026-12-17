@@ -3872,12 +3872,13 @@ func (v *OrganizationKeyVersion) Validate() []FieldError {
 
 // OrganizationKeyVersionList is a schema of the administration API.
 type OrganizationKeyVersionList struct {
-	Items []OrganizationKeyVersion `json:"items"`
+	Items      []OrganizationKeyVersion `json:"items"`
+	TransitKey *OrganizationTransitKey  `json:"transit_key,omitempty"`
 }
 
 var requiredOrganizationKeyVersionList = []string{"items"}
 
-var nestedOrganizationKeyVersionList = []nestedSpec{{Name: "items", Many: true, Required: requiredOrganizationKeyVersion, Nested: nestedOrganizationKeyVersion}}
+var nestedOrganizationKeyVersionList = []nestedSpec{{Name: "items", Many: true, Required: requiredOrganizationKeyVersion, Nested: nestedOrganizationKeyVersion}, {Name: "transit_key", Required: requiredOrganizationTransitKey, Nested: nestedOrganizationTransitKey}}
 
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *OrganizationKeyVersionList) Validate() []FieldError {
@@ -3885,6 +3886,11 @@ func (v *OrganizationKeyVersionList) Validate() []FieldError {
 	for i := range v.Items {
 		for _, e := range v.Items[i].Validate() {
 			errs = append(errs, FieldError{Field: "items[" + strconv.Itoa(i) + "]." + e.Field, Message: e.Message})
+		}
+	}
+	if v.TransitKey != nil {
+		for _, e := range v.TransitKey.Validate() {
+			errs = append(errs, FieldError{Field: "transit_key." + e.Field, Message: e.Message})
 		}
 	}
 	return errs
@@ -4665,6 +4671,44 @@ func (v *OrganizationTenantUpdate) Validate() []FieldError {
 		}
 	}
 	return errs
+}
+
+// OrganizationTransitKey: The transit key of the organization in the key service (vault.kek.transit.organization_keys).
+type OrganizationTransitKey struct {
+	Name  string                      `json:"name"`
+	State OrganizationTransitKeyState `json:"state"`
+}
+
+var requiredOrganizationTransitKey = []string{"name", "state"}
+
+var nestedOrganizationTransitKey []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OrganizationTransitKey) Validate() []FieldError {
+	var errs []FieldError
+	if !v.State.Valid() {
+		errs = append(errs, FieldError{Field: "state", Message: "must be one of in_use, unused, destroyed"})
+	}
+	return errs
+}
+
+// OrganizationTransitKeyState: in_use: a live version of the organization's key is wrapped by it; unused: none is, and the key stays in the service until the organization is erased; destroyed: the key was destroyed.
+type OrganizationTransitKeyState string
+
+// Values of OrganizationTransitKeyState.
+const (
+	OrganizationTransitKeyStateInUse     OrganizationTransitKeyState = "in_use"
+	OrganizationTransitKeyStateUnused    OrganizationTransitKeyState = "unused"
+	OrganizationTransitKeyStateDestroyed OrganizationTransitKeyState = "destroyed"
+)
+
+// Valid reports whether v is a value of the enumeration.
+func (v OrganizationTransitKeyState) Valid() bool {
+	switch v {
+	case OrganizationTransitKeyStateInUse, OrganizationTransitKeyStateUnused, OrganizationTransitKeyStateDestroyed:
+		return true
+	}
+	return false
 }
 
 // OrganizationUpdate is a schema of the administration API.

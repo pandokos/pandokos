@@ -154,7 +154,8 @@ func (d *doubleTarget) Admin(tb testing.TB, method, path string, body any) (int,
 		switch op {
 		case "":
 			typ, _ := in["type"].(string)
-			sc.CreateKey(mount, name, transittest.KeyOptions{Type: typ})
+			exportable, _ := in["exportable"].(bool)
+			sc.CreateKey(mount, name, transittest.KeyOptions{Type: typ, Exportable: exportable})
 			return ok(nil)
 		case "rotate":
 			sc.Rotate(mount, name)

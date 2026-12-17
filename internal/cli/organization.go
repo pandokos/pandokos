@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 )
@@ -393,6 +394,9 @@ var organizationCommands = []command{
 			return a.printJSON(out)
 		}
 		a.printTable(toAny(out.Items))
+		if k := out.TransitKey; k != nil {
+			fmt.Fprintf(a.stdout, "transit key: %s (%s)\n", k.Name, strings.ReplaceAll(string(k.State), "_", " "))
+		}
 		return nil
 	}},
 

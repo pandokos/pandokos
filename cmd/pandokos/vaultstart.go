@@ -164,6 +164,7 @@ func buildKeyProviders(cfg *config.Config, guard *egress.Guard, logger *slog.Log
 			AppRoleMount: t.Auth.AppRole.Mount, RoleIDFile: t.Auth.AppRole.RoleIDFile, SecretIDFile: t.Auth.AppRole.SecretIDFile,
 			RequestTimeout: time.Duration(t.RequestTimeout), MaxConcurrent: t.MaxConcurrentRequests, AllowExportable: t.AllowExportableKey,
 			UserAgent: "pandokos/" + buildinfo.Version, Logger: logger, OnRequest: onRequest,
+			OrganizationKeyPrefix: organizationKeyPrefix(t),
 		})
 		if err != nil {
 			return nil, err
@@ -217,4 +218,13 @@ func newGuard(cfg *config.Config) (*egress.Guard, error) {
 		RootCAs:        cfg.Upstream.TLS.RootCAs,
 		Proxy:          cfg.Upstream.Proxy.ParsedURL,
 	})
+}
+
+// organizationKeyPrefix is the prefix of the names of the transit keys of the organizations, empty while the setting
+// is off.
+func organizationKeyPrefix(t config.VaultKEKTransit) string {
+	if !t.OrganizationKeys.Enabled {
+		return ""
+	}
+	return t.OrganizationKeys.Prefix
 }

@@ -331,6 +331,15 @@ SELECT organization_id, name, created_at, destroyed_at
   FROM pandokos.organization_transit_key
  WHERE organization_id = sqlc.arg(organization)::uuid;
 
+-- name: OrganizationTransitKeyState :one
+-- Platform scope: the name of the transit key of an organization, whether it is destroyed and whether a live version
+-- of the organization's key is wrapped by it (the first byte of wrapped_key is 0x05).
+SELECT k.name, (k.destroyed_at IS NOT NULL)::boolean AS destroyed,
+       EXISTS (SELECT 1 FROM pandokos.organization_kek e
+                WHERE e.organization_id = k.organization_id AND e.state <> 'retired' AND get_byte(e.wrapped_key, 0) = 5)::boolean AS in_use
+  FROM pandokos.organization_transit_key k
+ WHERE k.organization_id = sqlc.arg(organization)::uuid;
+
 -- name: ListOrganizationTransitKeysToDestroy :many
 -- Platform scope, worker role: the keys of the organizations that are deleted and whose key is not yet destroyed.
 SELECT k.organization_id, k.name, k.created_at, k.destroyed_at

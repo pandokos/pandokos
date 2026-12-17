@@ -20,7 +20,7 @@ const (
 // metrics reference.
 var (
 	// KeyOperations are the values of pandokos.kek.operation.
-	KeyOperations = []string{"wrap", "unwrap", "describe", "identify", "lookup", "renew", "login"}
+	KeyOperations = []string{"wrap", "unwrap", "describe", "identify", "lookup", "renew", "login", "key_create", "organization_encrypt", "organization_decrypt", "key_destroy"}
 	// KeyOutcomes are the values of pandokos.kek.outcome.
 	KeyOutcomes = []string{"ok", "unavailable", "denied", "not_found", "rejected", "refused"}
 )

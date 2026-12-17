@@ -47,6 +47,7 @@ const (
 	nameIdentityLegacy  = "pandokos.identity.legacy"
 	nameAuthnLegacy     = "pandokos.authn.legacy_tokens"
 	nameOrgEvents       = "pandokos.organization.events"
+	nameOrgKeysPending  = "pandokos.vault.organization_keys_pending"
 )
 
 // Attribute lists shared by several instruments.
@@ -165,6 +166,8 @@ var catalogue = []InstrumentSpec{
 	spec(nameAuthnLegacy, "C", "{token}", "Tokens served by the path of v0.4, with the tenant claim."),
 
 	spec(nameOrgEvents, "C", "{event}", "Events of an organization settled by its webhook, by outcome.", AttrOrganizationEventOutcome),
+
+	spec(nameOrgKeysPending, "G", "{key}", "Live organization keys not in the form the configuration asks for (a transit key of their own, or the installation key), at the last pass of the re-wrap job."),
 }
 
 // Catalogue returns the instrument catalogue: the table of the metrics reference.

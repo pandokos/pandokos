@@ -1,4 +1,4 @@
-//go:build sprint134 && transit
+//go:build transit
 
 package transit
 

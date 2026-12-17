@@ -262,8 +262,15 @@ type VaultKEKTransit struct {
 	MaxConcurrentRequests int                 `yaml:"max_concurrent_requests"`
 	StartTimeout          Duration            `yaml:"start_timeout"`
 	AllowExportableKey    bool                `yaml:"allow_exportable_key"`
+	OrganizationKeys      VaultKEKOrgKeys     `yaml:"organization_keys"`
 
 	URL *url.URL `yaml:"-"` // filled by Load
+}
+
+// VaultKEKOrgKeys configures the transit key of each organization (sprint 13.4, section 5.5).
+type VaultKEKOrgKeys struct {
+	Enabled bool   `yaml:"enabled"`
+	Prefix  string `yaml:"prefix"`
 }
 
 // VaultKEKTransitTLS configures how the key service is trusted.
@@ -553,6 +560,7 @@ func Defaults() *Config {
 			Auth:                  VaultKEKTransitAuth{AppRole: VaultKEKTransitAppRole{Mount: "approle"}},
 			RequestTimeout:        Duration(2 * time.Second),
 			MaxConcurrentRequests: 32,
+			OrganizationKeys:      VaultKEKOrgKeys{Prefix: "pandokos-org-"},
 		}}},
 		Database: Database{
 			Name:           "pandokos",

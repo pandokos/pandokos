@@ -210,6 +210,10 @@ func (p *TransitProvider) exchange(ctx context.Context, operation, method, path 
 		return 0, "unavailable", transportClass(err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNoContent && out == nil {
+		// The answer to the configuration and to the deletion of a key: it has no body.
+		return resp.StatusCode, "ok", ""
+	}
 	if resp.StatusCode != http.StatusOK {
 		// The body of an error answer is read to the limit and dropped: it can repeat what was sent.
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, transitMaxAnswer))

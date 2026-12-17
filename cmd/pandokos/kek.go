@@ -82,6 +82,7 @@ func runKEKCheck(ctx context.Context, args []string, stdout, stderr io.Writer, e
 	fs := flag.NewFlagSet("kek check", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	file := fs.String("config", "", "configuration file")
+	orgKeys := fs.Bool("organization-keys", false, "also try the transit key of an organization: make a key, wrap and unwrap with it, destroy it")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -107,6 +108,10 @@ func runKEKCheck(ctx context.Context, args []string, stdout, stderr io.Writer, e
 		} else {
 			fmt.Fprintf(stderr, "error: %v\n", err)
 		}
+		return 1
+	}
+	if *orgKeys && !cfg.Vault.KEK.Transit.OrganizationKeys.Enabled {
+		fmt.Fprintln(stderr, "error: --organization-keys needs vault.kek.transit.organization_keys.enabled")
 		return 1
 	}
 	logger := telemetry.NewLogger(io.Discard, "error")
@@ -142,6 +147,13 @@ func runKEKCheck(ctx context.Context, args []string, stdout, stderr io.Writer, e
 		fmt.Fprintf(stdout, "unwraps: v%d to v%d\n", info.Oldest, info.Newest)
 		if len(info.Weak) > 0 {
 			fmt.Fprintf(stdout, "weak: %s\n", strings.Join(info.Weak, ", "))
+		}
+	}
+	if *orgKeys {
+		report := func(step string) { fmt.Fprintf(stdout, "organization keys: %s\n", step) }
+		if err := vault.CheckOrganizationKeys(cctx, providers.Transit.OrganizationKeys(), report); err != nil {
+			fmt.Fprintf(stderr, "error: %v\n", err)
+			return 1
 		}
 	}
 	return 0

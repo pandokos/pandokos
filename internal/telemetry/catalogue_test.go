@@ -53,6 +53,8 @@ func exercise(t *testing.T, r *rig) {
 	r.m.LegacyToken()
 	// M82: the events of an organization (sprint 13.3).
 	r.m.OrganizationEvent("delivered")
+	// M83: the organization keys not in the configured form (sprint 13.4).
+	r.m.OrganizationKeysPending(2)
 }
 
 // exerciseRequests is a table of observations that touches every pushed instrument.

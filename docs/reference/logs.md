@@ -800,6 +800,13 @@ Fields: `kek_version`, `rewrapped`
 
 A replaced key-encryption key version wraps no data key any more and was retired; `rewrapped` counts the keys this process re-wrapped for it. Its key file may now be removed from `vault.kek.local.unwrap_key_files` once no backup that holds credentials sealed under it is to be restored.
 
+### `organization transit key not destroyed`
+
+Level: warn
+Fields: `error_class`
+
+The worker could not destroy the transit key of an organization that was erased (the key service is away, or the token lacks the right); the key and its record stay, and the next pass of the job for organizations tries again ([key service guide](../operations/external-key.md#13-a-transit-key-for-each-organization)). The line names neither the organization nor the key.
+
 ### `vault cache flushed`
 
 Level: debug
