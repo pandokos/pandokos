@@ -4,9 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"os/exec"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -227,8 +225,12 @@ func TestOrganizationCeilingEvent(t *testing.T) {
 
 var sqlcArg = regexp.MustCompile(`sqlc\.n?arg\((\w+)\)`)
 
-// previousStatement returns one named statement of the queries of the previous release (test/upgrade/PREVIOUS) with the
-// named arguments turned into positional ones, and the names in the order of the positions.
+// v041Commit is the commit of the tag v0.4.1: the release whose binaries keep running on schema 25 until the upgrade to
+// v0.5 is completed (T-1548). It is fixed here, not read from test/upgrade/PREVIOUS, which names the newest release.
+const v041Commit = "0ca88a5cc24d12b6995e1a2829515b76a62543e0"
+
+// previousStatement returns one named statement of the queries of v0.4.1 with the named arguments turned into positional
+// ones, and the names in the order of the positions.
 func previousStatement(t *testing.T, file, name string) (string, []string) {
 	t.Helper()
 	root, err := exec.Command("git", "rev-parse", "--show-toplevel").Output()
@@ -236,30 +238,21 @@ func previousStatement(t *testing.T, file, name string) (string, []string) {
 		t.Skipf("no git checkout: %v", err)
 	}
 	dir := strings.TrimSpace(string(root))
-	pin, err := exec.Command("sh", "-c", "cd "+dir+" && sed -n 's/^commit=//p' test/upgrade/PREVIOUS").Output()
-	if err != nil || strings.TrimSpace(string(pin)) == "" {
-		t.Fatalf("no commit in test/upgrade/PREVIOUS: %v", err)
-	}
-	commit := strings.TrimSpace(string(pin))
+	commit := v041Commit
 	if err := exec.Command("git", "-C", dir, "cat-file", "-e", commit+"^{commit}").Run(); err != nil {
-		// A shallow checkout (CI) does not hold the commit: fetch it, as make previous-binary does.
+		// A shallow checkout (CI) does not hold the commit: fetch it.
 		if out, err := exec.Command("git", "-C", dir, "fetch", "--quiet", "--depth=1", "origin", commit).CombinedOutput(); err != nil {
-			t.Logf("git fetch of the previous release %s: %v\n%s", commit, err, out)
+			t.Logf("git fetch of v0.4.1 (%s): %v\n%s", commit, err, out)
 		}
 	}
 	out, err := exec.Command("git", "-C", dir, "show", commit+":internal/store/queries/sql/"+file).Output()
 	if err != nil {
-		// The checkout make previous-binary made, when the commit cannot be fetched.
-		local, lerr := os.ReadFile(filepath.Join(dir, "local", "previous", "src", "internal", "store", "queries", "sql", file))
-		if lerr != nil {
-			t.Fatalf("the queries of the previous release %s: not in this checkout (%v) and make previous-binary has not run (%v)", commit, err, lerr)
-		}
-		out = local
+		t.Fatalf("the queries of v0.4.1 (%s) are not in this checkout: %v", commit, err)
 	}
 	text := string(out)
 	i := strings.Index(text, "-- name: "+name+" ")
 	if i < 0 {
-		t.Fatalf("no statement %s in %s of the previous release", name, file)
+		t.Fatalf("no statement %s in %s of v0.4.1", name, file)
 	}
 	text = text[i:]
 	text = text[strings.Index(text, "\n")+1:]
@@ -286,7 +279,7 @@ func previousStatement(t *testing.T, file, name string) (string, []string) {
 	return strings.TrimSuffix(strings.TrimSpace(sql), ";"), names
 }
 
-// T-1548 is what a binary of v0.4.1 does on schema 25: the statements of the previous release (read from its tag, not
+// T-1548 is what a binary of v0.4.1 does on schema 25: the statements of v0.4.1 (read from its tag, not
 // from memory) create and suspend a tenant, write the platform's limits and the tenant's grants, and record a limit
 // event of level platform; every one succeeds, and the new tables follow what it wrote.
 func TestPreviousBinaryStatements(t *testing.T) {

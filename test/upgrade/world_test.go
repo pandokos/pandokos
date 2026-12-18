@@ -26,9 +26,9 @@ import (
 )
 
 // The world of the upgrade tests is made by the previous binary's own commands, and no SQL writes it
-// (sprint 12.3, 5.9 step 1): three tenants with provider credentials (canaries) and inference keys,
-// a daily request quota on two of them, a tenant price list, a platform-level issuer with a mapping,
-// a local account with a session, a revoked key, and the heads of the chains.
+// (sprint 12.3, 5.9 step 1): three organizations with a tenant each, the tenants with provider credentials
+// (canaries) and inference keys, a daily request quota on two of them, a tenant price list, an issuer of tenant
+// c's organization with a mapping, a local account with a session, a revoked key, and the heads of the chains.
 
 var (
 	reID       = regexp.MustCompile(`(?m)^id: ([0-9a-f-]{36})$`)
@@ -39,6 +39,8 @@ var (
 // tenantW is a tenant of the world.
 type tenantW struct {
 	Name, ID     string
+	Organization string // the name of its organization
+	OrgKey       string // key file of its organization's administrator
 	Admin        string // key file of its administrator
 	SA           string // ID of its inference service account
 	InferenceKey string
@@ -110,13 +112,6 @@ func newWorld(t *testing.T, extra ...string) *world {
 	return newWorldOf(t, []string{"a", "b", "c"}, extra...)
 }
 
-// newSiloWorld is the world of a database that holds one tenant, a, as a silo of v0.4.1 does (the tenant that
-// tenancy.pinned_tenant names is the only one it holds).
-func newSiloWorld(t *testing.T, extra ...string) *world {
-	t.Helper()
-	return newWorldOf(t, []string{"a"}, extra...)
-}
-
 func newWorldOf(t *testing.T, names []string, extra ...string) *world {
 	t.Helper()
 	w := &world{t: t, tenants: map[string]*tenantW{}, heads: map[string]head{}, user: "upgrade.admin", zone: zoneNoMidnight(time.Now())}
@@ -172,12 +167,11 @@ func newWorldOf(t *testing.T, names []string, extra ...string) *world {
 			"--rate", "input=4", "--rate", "output=8", "--valid-from", time.Now().UTC().Add(24*time.Hour).Truncate(time.Second).Format(time.RFC3339))
 	}
 
-	// A platform-level issuer on the fake identity provider that lists tenant c, and a mapping of the
-	// subject "svc" to c's service account.
+	// An issuer of tenant c's organization on the fake identity provider, and a mapping of the subject "svc" to
+	// c's service account.
 	if c := w.tenants["c"]; c != nil {
-		w.issuerID = idOf(t, w.cli(w.admin, "platform-issuer", "create", "--name", "shared", "--issuer", w.idp.Issuer(), "--audience", "pandokos-upgrade", "--tenant-claim", "org"))
-		w.cli(w.admin, "platform-issuer", "add-tenant", "--claim-value", "org-c", w.issuerID, c.ID)
-		w.mappingID = idOf(t, w.cli(c.Admin, "subject-mapping", "create", "--tenant", c.ID, "--issuer", w.issuerID, "--platform", "--subject", "svc", "--service-account", c.SA))
+		w.issuerID = idOf(t, w.cli(c.OrgKey, "organization-issuer", "create", "--organization", c.Organization, "--name", "shared", "--issuer", w.idp.Issuer(), "--audience", "pandokos-upgrade"))
+		w.mappingID = idOf(t, w.cli(c.Admin, "subject-mapping", "create", "--tenant", c.ID, "--issuer", w.issuerID, "--subject", "svc", "--service-account", c.SA))
 	}
 
 	// A second key of tenant a, revoked.
@@ -239,33 +233,16 @@ func (w *world) cli(keyFile string, args ...string) string {
 	return out
 }
 
-// addTenant creates a tenant with its administrator, a credential (a canary that the provider
-// accepts), an inference service account and a key.
+// addTenant creates an organization with a tenant in it, the tenant with its administrator, a credential (a canary
+// that the provider accepts), an inference service account and a key.
 func (w *world) addTenant(name string) {
 	w.t.Helper()
-	// The world is the previous release's, whose platform creates tenants (v0.4.1 has no organization).
 	w.provision(name, w.cli, func(tn *tenantW) {
-		tn.ID = idOf(w.t, w.cli(w.admin, "tenant", "create", "--admin-key-out", tn.Admin, tn.Name))
-	})
-}
-
-// addOrganizationTenant creates an organization with a tenant in it through the process p of this release (whose
-// platform creates no tenant), and provisions the tenant as addTenant does.
-func (w *world) addOrganizationTenant(p *instance.Process, name string) {
-	w.t.Helper()
-	cli := func(keyFile string, args ...string) string {
-		w.t.Helper()
-		code, out, errs := p.CLI(w.t, keyFile, args...)
-		if code != 0 {
-			w.t.Fatalf("%s: exit %d\nstdout: %s\nstderr: %s", strings.Join(args, " "), code, out, errs)
-		}
-		return out
-	}
-	w.provision(name, cli, func(tn *tenantW) {
-		orgKey := filepath.Join(w.t.TempDir(), name+"-organization.key")
-		cli(w.admin, "organization", "create", "--max-tenants", "5", "--administrator-key-out", orgKey, "upgrade-org-"+name)
-		w.inst.Canaries.Add(readFile(w.t, orgKey))
-		tn.ID = idOf(w.t, cli(orgKey, "tenant", "create", "--organization", "upgrade-org-"+name, "--admin-key-out", tn.Admin, tn.Name))
+		tn.Organization = "upgrade-org-" + name
+		tn.OrgKey = filepath.Join(w.t.TempDir(), name+"-organization.key")
+		w.cli(w.admin, "organization", "create", "--max-tenants", "5", "--administrator-key-out", tn.OrgKey, tn.Organization)
+		w.inst.Canaries.Add(readFile(w.t, tn.OrgKey))
+		tn.ID = idOf(w.t, w.cli(tn.OrgKey, "tenant", "create", "--organization", tn.Organization, "--admin-key-out", tn.Admin, tn.Name))
 	})
 }
 

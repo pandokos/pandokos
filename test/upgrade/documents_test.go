@@ -8,20 +8,21 @@ import (
 	"testing"
 )
 
-// TestPreviousDocumentsApply is T-1135: the platform and tenant documents that the previous release's
-// export writes are valid for the new apply and plan nothing on the upgraded installation (a
+// TestPreviousDocumentsApply is T-1135: the platform, organization and tenant documents that the previous
+// release's export writes are valid for the new apply and plan nothing on the upgraded installation (a
 // document written by the previous minor is accepted by the new one: the document is v1 and grows by
-// addition), except the platform document that lists tenants under a platform issuer, which sprint 13.2 refuses
-// (a documented difference). What the installation holds that the old document does not know is reported as not in
-// the document, never changed.
+// addition). What the installation holds that the old document does not know is reported as not in the
+// document, never changed.
 func TestPreviousDocumentsApply(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	dir := t.TempDir()
 	platformDoc := filepath.Join(dir, "platform.yaml")
 	w.cli(w.admin, "export", "--platform", "--out", platformDoc)
-	tenantDocs := map[string]string{}
+	organizationDocs, tenantDocs := map[string]string{}, map[string]string{}
 	for name, tn := range w.tenants {
+		organizationDocs[name] = filepath.Join(dir, name+"-organization.yaml")
+		w.cli(tn.OrgKey, "export", "--organization", tn.Organization, "--out", organizationDocs[name])
 		tenantDocs[name] = filepath.Join(dir, name+".yaml")
 		w.cli(tn.Admin, "export", "--tenant", tn.ID, "--out", tenantDocs[name])
 	}
@@ -45,13 +46,9 @@ func TestPreviousDocumentsApply(t *testing.T) {
 			}
 		}
 	}
-	// The one difference of sprint 13.2: a platform issuer no longer lists tenants, so the platform document of the
-	// previous release that holds one is refused, with the pointer to the organization document (T-1521).
-	for _, mode := range [][]string{{"--dry-run"}, nil} {
-		code, out, errs := p.CLI(t, w.admin, append([]string{"apply", "--platform", "--file", platformDoc}, mode...)...)
-		if code == 0 || !strings.Contains(out+errs, "lists tenants") || !strings.Contains(out+errs, "organization") {
-			t.Errorf("the platform document of the previous release with a platform issuer that lists tenants (%v): exit %d, want a refusal that names the organization document\n%s%s", mode, code, out, errs)
-		}
+	check("the platform document of the previous release", w.admin, "--platform", "--file", platformDoc)
+	for name, tn := range w.tenants {
+		check("the document of the organization of tenant "+name+" of the previous release", tn.OrgKey, "--organization", tn.Organization, "--file", organizationDocs[name])
 	}
 	for name, tn := range w.tenants {
 		check("the document of tenant "+name+" of the previous release", tn.Admin, "--tenant", tn.ID, "--file", tenantDocs[name])

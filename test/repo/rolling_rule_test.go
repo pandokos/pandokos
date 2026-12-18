@@ -31,24 +31,25 @@ func migrationSQLFiles(t *testing.T) []string {
 }
 
 // pinSchemaVersion is the schema version of the release pinned in test/upgrade/PREVIOUS: the number of
-// migrations that release embeds, read from its commit (or from the checkout make previous-binary made).
+// migrations that release embeds, read from its commit (or from the schema version make previous-binary wrote).
 func pinSchemaVersion(t *testing.T) int {
 	t.Helper()
 	m := regexp.MustCompile(`(?m)^commit=([0-9a-f]{40})$`).FindStringSubmatch(read(t, "test/upgrade/PREVIOUS"))
 	if m == nil {
 		t.Fatal("test/upgrade/PREVIOUS has no commit")
 	}
+	// The migrations of every owner (internal/store before epic 14, the kernel's and each module's after it).
 	count := func(names []string) int {
 		n := 0
 		for _, l := range names {
-			if regexp.MustCompile(`^(?:.*/)?\d{4}_[^/]+\.sql$`).MatchString(strings.TrimSpace(l)) {
+			if regexp.MustCompile(`^internal/(?:.*/)?migrations/sql/\d{4}_[^/]+\.sql$`).MatchString(strings.TrimSpace(l)) {
 				n++
 			}
 		}
 		return n
 	}
 	tree := func() int {
-		cmd := exec.Command("git", "ls-tree", "-r", "--name-only", m[1], "internal/store/migrations/sql")
+		cmd := exec.Command("git", "ls-tree", "-r", "--name-only", m[1], "internal")
 		cmd.Dir = root(t)
 		if out, err := cmd.Output(); err == nil {
 			return count(strings.Split(string(out), "\n"))
@@ -67,9 +68,10 @@ func pinSchemaVersion(t *testing.T) int {
 	if n := tree(); n > 0 {
 		return n
 	}
-	files, _ := filepath.Glob(filepath.Join(root(t), "local", "previous", "src", "internal", "store", "migrations", "sql", "*.sql"))
-	if len(files) > 0 {
-		return len(files)
+	if b, err := os.ReadFile(filepath.Join(root(t), "local", "previous", "schema-version")); err == nil {
+		if n, err := strconv.Atoi(strings.TrimSpace(string(b))); err == nil && n > 0 {
+			return n
+		}
 	}
 	t.Fatalf("the commit %s of the pin is not in this checkout and make previous-binary has not run: cannot read the pin's schema version", m[1])
 	return 0
