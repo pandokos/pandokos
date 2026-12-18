@@ -41,6 +41,7 @@ const (
 // Proxy is a TCP forwarder between a client and a server, which can be told to misbehave. It listens on
 // 127.0.0.1 and is closed when the test ends.
 type Proxy struct {
+	tb     testing.TB
 	target string
 	addr   string
 
@@ -48,6 +49,7 @@ type Proxy struct {
 	mode    Mode
 	changed chan struct{} // closed and replaced at every change of mode
 	ln      net.Listener
+	release func() // closes the socket that keeps the port while in Refuse
 	conns   map[net.Conn]struct{}
 	closed  bool
 	wg      sync.WaitGroup
@@ -56,7 +58,7 @@ type Proxy struct {
 // NewProxy starts a Proxy to target (host:port) in the mode Pass.
 func NewProxy(tb testing.TB, target string) *Proxy {
 	tb.Helper()
-	p := &Proxy{target: target, changed: make(chan struct{}), conns: map[net.Conn]struct{}{}}
+	p := &Proxy{tb: tb, target: target, changed: make(chan struct{}), conns: map[net.Conn]struct{}{}}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		tb.Fatalf("cannot start a proxy: %v", err)
@@ -87,6 +89,12 @@ func (p *Proxy) Set(m Mode) {
 		if p.ln != nil {
 			_ = p.ln.Close()
 			p.ln = nil
+			// Keep the port so that nothing else takes it until the mode changes.
+			if release, err := reservePort(p.addr); err != nil {
+				p.tb.Errorf("cannot keep the port %s while refusing: %v", p.addr, err)
+			} else {
+				p.release = release
+			}
 		}
 		p.dropLocked()
 	case modeCut:
@@ -102,16 +110,21 @@ func (p *Proxy) listenLocked() {
 	if p.ln != nil {
 		return
 	}
+	if p.release != nil {
+		p.release()
+		p.release = nil
+	}
 	var ln net.Listener
 	var err error
-	for range 50 {
+	for deadline := time.Now().Add(5 * time.Second); ; {
 		if ln, err = net.Listen("tcp", p.addr); err == nil {
 			break
 		}
+		if time.Now().After(deadline) {
+			p.tb.Errorf("cannot listen again on %s: %v", p.addr, err)
+			return
+		}
 		time.Sleep(20 * time.Millisecond)
-	}
-	if err != nil {
-		return // the port was taken meanwhile: the proxy stays closed to new connections
 	}
 	p.ln = ln
 	p.wg.Add(1)
@@ -131,6 +144,10 @@ func (p *Proxy) close() {
 	if p.ln != nil {
 		_ = p.ln.Close()
 		p.ln = nil
+	}
+	if p.release != nil {
+		p.release()
+		p.release = nil
 	}
 	p.dropLocked()
 	close(p.changed)
