@@ -558,6 +558,21 @@ func TestLostKeyRecovery(t *testing.T) {
 		}
 	}
 
+	// Sprint 13.4: the client secret of an organization's sign-in provider is sealed under the organization's key
+	// too. One whose key the lost version wraps and one of the organization whose key is kept.
+	providerEnabled := func(org string) (enabled bool) {
+		if err := w.d.Super(t).QueryRow(ctx(t), `SELECT enabled FROM pandokos.organization_signin_provider WHERE organization_id = $1::uuid`, org).Scan(&enabled); err != nil {
+			t.Fatal(err)
+		}
+		return enabled
+	}
+	for _, org := range []string{orgLost.String(), orgKept.String()} {
+		if _, err := w.d.Super(t).Exec(ctx(t), `INSERT INTO pandokos.organization_signin_provider (organization_id, issuer, client_id, client_secret, client_secret_key_version)
+			VALUES ($1::uuid, 'https://idp.example.test/realm', 'pandokos', decode(repeat('ab', 40), 'hex'), 1)`, org); err != nil {
+			t.Fatalf("seed a sign-in provider: %v", err)
+		}
+	}
+
 	// The script, with its one variable replaced by a quoted literal.
 	script, err := os.ReadFile(filepath.Join(testutil.RepoRoot(t), "deploy", "postgres", "recover-lost-kek.sql"))
 	if err != nil {
@@ -599,6 +614,14 @@ func TestLostKeyRecovery(t *testing.T) {
 	}
 	if enabled, previous := webhookState(orgKept.String()); !enabled || !previous {
 		t.Errorf("the webhook of the organization whose key is kept: enabled %v, previous secret %v, want it untouched", enabled, previous)
+	}
+	// The sign-in provider whose client secret is sealed under the organization key that the lost version wrapped is
+	// disabled and its row kept (the issuer, the client and the rules are configuration); the other one is untouched.
+	if providerEnabled(orgLost.String()) {
+		t.Error("the sign-in provider of the organization whose key was lost is still enabled: its client secret cannot be opened")
+	}
+	if !providerEnabled(orgKept.String()) {
+		t.Error("the sign-in provider of the organization whose key is kept was disabled")
 	}
 	// The script run twice changes nothing more.
 	afterOnce := destState(dLost)
