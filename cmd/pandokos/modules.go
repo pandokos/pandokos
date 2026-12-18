@@ -9,10 +9,10 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/admin"
 	"github.com/pandokos/pandokos/internal/kernel/lifecycle"
 	"github.com/pandokos/pandokos/internal/kernel/module"
+	"github.com/pandokos/pandokos/internal/kernel/move"
 	"github.com/pandokos/pandokos/internal/kernel/outbox"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/store/migrate"
-	"github.com/pandokos/pandokos/internal/kernel/tenantmove"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/gwadmin"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/limits"
@@ -36,8 +36,8 @@ func moduleEventTypes(ms []module.Module) []outbox.EventType {
 
 // moveParts returns the parts that the modules bring to the move of a tenant between cells, in the order of the
 // list.
-func moveParts(ms []module.Module) []tenantmove.Part {
-	var out []tenantmove.Part
+func moveParts(ms []module.Module) []move.Part {
+	var out []move.Part
 	for _, m := range ms {
 		if part := m.Lifecycle().Move; part.Owner != "" {
 			out = append(out, part)
@@ -105,7 +105,7 @@ func (p *process) registerModules() error {
 	}
 	if p.roles.Has(config.RoleAdmin) {
 		base, err := admin.NewBase(admin.BaseOptions{
-			Logger: p.logger, DB: p.adminDB, Now: time.Now, Pin: p.cfg.Pin(), OnPinRefusal: p.cell.refused,
+			Logger: p.logger, DB: p.adminDB, Now: time.Now, Pin: p.adminDB.Pin(), OnPinRefusal: p.cell.refused,
 			DefaultCurrency: p.cfg.Pricing.DefaultCurrency, Zones: gwadmin.Zones(p.zones), PriceDetailRead: perm.PriceListRead,
 		})
 		if err != nil {

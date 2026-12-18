@@ -4431,6 +4431,58 @@ paths:
         "422": {$ref: '#/components/responses/IdempotencyKeyReused'}
         "500": {$ref: '#/components/responses/Internal'}
         "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/signin-provider:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+    get:
+      operationId: getOrganizationSigninProvider
+      tags: [organization-users]
+      summary: Read the sign-in provider of the organization
+      x-pandokos-permission: organization_signin_provider:read
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationSigninProvider'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    put:
+      operationId: putOrganizationSigninProvider
+      tags: [organization-users]
+      summary: Register or replace the sign-in provider of the organization
+      description: >-
+        client_secret is required when the provider is created and optional afterwards; it is never returned.
+      x-pandokos-permission: organization_signin_provider:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OrganizationSigninProviderPut'}
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationSigninProvider'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    delete:
+      operationId: deleteOrganizationSigninProvider
+      tags: [organization-users]
+      summary: Delete the sign-in provider of the organization
+      description: >-
+        The response is the provider as it was. Federated users stay and cannot sign in until a provider of the same issuer exists.
+      x-pandokos-permission: organization_signin_provider:write
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationSigninProvider'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
   /v1/organizations/{organization}/events/export:
     parameters:
       - {$ref: '#/components/parameters/Organization'}
@@ -4651,7 +4703,8 @@ paths:
       summary: Which ways of signing in are on
       description: >-
         Tells a sign-in page which methods to offer. It needs no credential. organization names the organization whose
-        users sign in; without it the methods are those of the platform and of the tenants.
+        users sign in; with it, the methods are those of that organization: its provider when it has an enabled one.
+        Without it the methods are those of the platform and of the tenants.
       x-pandokos-public: true
       security: []
       parameters:
@@ -4696,6 +4749,8 @@ paths:
         Answers 303 to the authorization endpoint of the identity provider.
       x-pandokos-public: true
       security: []
+      parameters:
+        - {name: organization, in: query, description: The name of the organization whose provider signs the user in. Absent for the provider of the installation., schema: {$ref: '#/components/schemas/Name'}}
       responses:
         "303": {$ref: '#/components/responses/Redirect'}
         "403": {$ref: '#/components/responses/Forbidden'}
@@ -6706,6 +6761,7 @@ components:
         text/csv:
           schema: {type: string}
     OrganizationEventWebhook: {description: The event webhook of the organization., content: {application/json: {schema: {$ref: '#/components/schemas/OrganizationEventWebhook'}}}}
+    OrganizationSigninProvider: {description: The sign-in provider of the organization., content: {application/json: {schema: {$ref: '#/components/schemas/OrganizationSigninProvider'}}}}
     OrganizationEventWebhookCreated: {description: The event webhook; its signing secret is present on the first response only., content: {application/json: {schema: {$ref: '#/components/schemas/OrganizationEventWebhookCreated'}}}}
     OrganizationEventExport: {description: 'The events, oldest first, one CloudEvents document per line.', content: {application/x-ndjson: {schema: {$ref: '#/components/schemas/OrganizationEvent'}}}}
     LimitEventList:
@@ -7508,6 +7564,7 @@ components:
         message: {type: string, description: 'The rule that was broken. It never repeats the value.'}
     SignInMethod: {type: string, enum: [local, oidc]}
     UserState: {type: string, enum: [active, disabled]}
+    SigninClientAuth: {type: string, enum: [basic, post]}
     RoleSource: {type: string, enum: [manual, idp]}
     ManagedBy: {type: string, enum: [tenant, platform, organization]}
     MemberAccountKind: {type: string, enum: [new, existing]}
@@ -7532,7 +7589,7 @@ components:
       properties:
         enabled: {type: boolean}
         display_name: {type: string}
-        start_path: {type: string, description: 'Navigate the browser here: /v1/auth/oidc/start.'}
+        start_path: {type: string, description: Navigate the browser here.}
     AuthMethods:
       type: object
       additionalProperties: false
@@ -8026,6 +8083,18 @@ components:
         data_keys: {type: integer, description: The data keys wrapped under this version.}
         created_at: {type: string, format: date-time}
         retired_at: {type: string, format: date-time}
+    OrganizationTransitKeyState:
+      type: string
+      enum: [in_use, unused, destroyed]
+      description: "in_use: a live version of the organization's key is wrapped by it; unused: none is, and the key stays in the service until the organization is erased; destroyed: the key was destroyed."
+    OrganizationTransitKey:
+      type: object
+      additionalProperties: false
+      required: [name, state]
+      description: The transit key of the organization in the key service (vault.kek.transit.organization_keys).
+      properties:
+        name: {type: string}
+        state: {$ref: '#/components/schemas/OrganizationTransitKeyState'}
     OrganizationKeyVersionList:
       type: object
       additionalProperties: false
@@ -8034,6 +8103,7 @@ components:
         items:
           type: array
           items: {$ref: '#/components/schemas/OrganizationKeyVersion'}
+        transit_key: {$ref: '#/components/schemas/OrganizationTransitKey'}
     OrganizationAPIKey:
       type: object
       additionalProperties: false
@@ -8755,10 +8825,11 @@ components:
     OrganizationUser:
       type: object
       additionalProperties: false
-      required: [id, username, display_name, email, state, roles, must_change_password, split, created_at, updated_at]
+      required: [id, sign_in, display_name, email, state, roles, must_change_password, split, created_at, updated_at]
       properties:
         id: {$ref: '#/components/schemas/ID'}
-        username: {$ref: '#/components/schemas/Username'}
+        sign_in: {$ref: '#/components/schemas/SignInMethod', description: How the user signs in.}
+        username: {$ref: '#/components/schemas/Username', description: Absent for a user that signs in through the provider of the organization.}
         display_name: {$ref: '#/components/schemas/DisplayName'}
         email: {$ref: '#/components/schemas/Email'}
         state: {$ref: '#/components/schemas/UserState'}
@@ -9270,6 +9341,45 @@ components:
       additionalProperties: false
       properties:
         previous_valid_for_seconds: {type: integer, minimum: 0, maximum: 604800, default: 86400}
+    OrganizationSigninProviderPut:
+      type: object
+      additionalProperties: false
+      required: [issuer, client_id]
+      properties:
+        issuer: {type: string, maxLength: 255}
+        client_id: {type: string, minLength: 1, maxLength: 255}
+        client_secret: {type: string, minLength: 1, maxLength: 1024, writeOnly: true}
+        client_auth: {$ref: '#/components/schemas/SigninClientAuth', description: 'Default: basic.'}
+        scopes: {type: array, maxItems: 20, items: {type: string}, description: 'Default: openid, profile, email.'}
+        algorithms: {type: array, minItems: 1, maxItems: 8, items: {type: string}, description: 'Default: RS256, ES256.'}
+        name_claim: {type: string, default: name}
+        email_claim: {type: string, default: email}
+        groups_claim: {type: string, default: groups}
+        group_rules: {type: array, maxItems: 200, items: {type: string, maxLength: 600}, description: 'organization:<role>=<group> or tenant:<tenant name>:<role>=<group>'}
+        auto_provision: {type: boolean, default: false}
+        display_name: {type: string, maxLength: 100}
+        enabled: {type: boolean, default: true}
+    OrganizationSigninProvider:
+      type: object
+      additionalProperties: false
+      required: [issuer, client_id, client_auth, scopes, algorithms, name_claim, email_claim, groups_claim, group_rules, auto_provision, display_name, enabled, client_secret_set_at, redirect_uri, created_at, updated_at]
+      properties:
+        issuer: {type: string, maxLength: 255}
+        client_id: {type: string, minLength: 1, maxLength: 255}
+        client_auth: {$ref: '#/components/schemas/SigninClientAuth'}
+        scopes: {type: array, items: {type: string}}
+        algorithms: {type: array, items: {type: string}}
+        name_claim: {type: string}
+        email_claim: {type: string}
+        groups_claim: {type: string}
+        group_rules: {type: array, items: {type: string}}
+        auto_provision: {type: boolean}
+        display_name: {type: string}
+        enabled: {type: boolean}
+        client_secret_set_at: {type: string, format: date-time}
+        redirect_uri: {type: string, description: The address to register at the provider.}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
     OrganizationEvent:
       type: object
       description: A CloudEvents 1.0 document of the organization's log; docs/reference/events.md has the types and their schemas.

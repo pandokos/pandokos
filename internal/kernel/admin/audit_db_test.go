@@ -625,6 +625,25 @@ func (f *fixt) steps(t *testing.T) []step {
 				return []auditRow{f.orgActor(auditRow{Action: "organization_event_webhook.delete", ResourceType: "organization_event_webhook", ResourceID: w.org.ID, RequestID: rid(r),
 					Detail: map[string]any{"url_host": "hooks.example.test", "enabled": true}}, w.org.ID, w.org.AdminKeyID)}
 			}},
+		// Sprint 13.4: the sign-in provider of an organization. The row holds the host of the issuer, the client ID, the number of rules, the state and whether the secret changed.
+		{"putOrganizationSigninProvider",
+			func() *apitest.Response {
+				return w.api.Do(t, "PUT", "/v1/organizations/"+w.org.ID+"/signin-provider", w.org.AdminKey, map[string]any{
+					"issuer": "https://idp.example.test/realm", "client_id": "audited-client", "client_secret": strings.Repeat("c", 24),
+					"group_rules": []string{"organization:organization-auditor=auditors"}}, nil)
+			},
+			func(r *apitest.Response) []auditRow {
+				return []auditRow{f.orgActor(auditRow{Action: "organization_signin_provider.put", ResourceType: "organization_signin_provider", ResourceID: w.org.ID, RequestID: rid(r),
+					Detail: map[string]any{"issuer_host": "idp.example.test", "client_id": "audited-client", "rules": float64(1), "enabled": true, "secret_changed": true}}, w.org.ID, w.org.AdminKeyID)}
+			}},
+		{"deleteOrganizationSigninProvider",
+			func() *apitest.Response {
+				return w.api.Do(t, "DELETE", "/v1/organizations/"+w.org.ID+"/signin-provider", w.org.AdminKey, nil, nil)
+			},
+			func(r *apitest.Response) []auditRow {
+				return []auditRow{f.orgActor(auditRow{Action: "organization_signin_provider.delete", ResourceType: "organization_signin_provider", ResourceID: w.org.ID, RequestID: rid(r),
+					Detail: map[string]any{"issuer_host": "idp.example.test", "client_id": "audited-client", "rules": float64(1), "enabled": true, "secret_changed": false}}, w.org.ID, w.org.AdminKeyID)}
+			}},
 		{"suspendOrganization",
 			func() *apitest.Response {
 				return w.api.Do(t, "POST", "/v1/organizations/"+newOrg.Organization.ID+"/suspend", w.platform, map[string]any{"reason": "unpaid"}, nil)
@@ -972,8 +991,8 @@ func TestEveryChangeIsAudited(t *testing.T) {
 		}
 		c := apitest.CallFor(t, op, params)
 		// The tenant of the fixture is active: it has no deletion (404), and no log kept for a deleted tenant (409).
-		// The webhook of the steps is deleted by the last of them (404).
-		want := map[string]int{"getTenantDeletion": 404, "getOrganizationTenantDeletion": 404, "getDeletedTenantAuditHead": 409, "exportDeletedTenantAuditEvents": 409, "getOrganizationEventWebhook": 404}[op.ID]
+		// The webhook and the sign-in provider of the steps are deleted by them (404).
+		want := map[string]int{"getTenantDeletion": 404, "getOrganizationTenantDeletion": 404, "getDeletedTenantAuditHead": 409, "exportDeletedTenantAuditEvents": 409, "getOrganizationEventWebhook": 404, "getOrganizationSigninProvider": 404}[op.ID]
 		if want == 0 {
 			want = 200
 		}
@@ -1042,6 +1061,9 @@ func TestAuditIsAtomic(t *testing.T) {
 	atomicOrgKey := decode[adminapi.OrganizationAPIKeyCreated](t, w.org.Do(t, "POST", "/keys", map[string]any{"description": "atomic", "service_account": atomicAccount}, nil), 201)
 	// The webhook exists, and so does the key of the organization that sealed its secret: the calls below change nothing else.
 	decode[adminapi.OrganizationEventWebhookCreated](t, w.org.Do(t, "PUT", "/event-webhook", map[string]any{"url": "https://hooks.example.test/atomic"}, nil), 200)
+	if r := w.org.Do(t, "PUT", "/signin-provider", map[string]any{"issuer": "https://idp.example.test/realm", "client_id": "atomic-client", "client_secret": strings.Repeat("c", 24)}, nil); r.Status != 200 {
+		t.Fatalf("registering the sign-in provider: %d %s", r.Status, r.Body)
+	}
 
 	// What the role and support calls act on, made before the failing trigger exists.
 	if r := api.Do(t, "POST", "/v1/tenants/"+tid+"/roles", f.w.adminKey, map[string]any{"name": "atomic-role", "permissions": []string{"usage:read"}}, nil); r.Status != 201 {
@@ -1144,6 +1166,12 @@ func TestAuditIsAtomic(t *testing.T) {
 		},
 		"deleteOrganizationEventWebhook": func() *apitest.Response {
 			return w.org.Do(t, "DELETE", "/event-webhook", nil, nil)
+		},
+		"putOrganizationSigninProvider": func() *apitest.Response {
+			return w.org.Do(t, "PUT", "/signin-provider", map[string]any{"issuer": "https://idp.example.test/realm", "client_id": "atomic-changed"}, nil)
+		},
+		"deleteOrganizationSigninProvider": func() *apitest.Response {
+			return w.org.Do(t, "DELETE", "/signin-provider", nil, nil)
 		},
 		"updateOrganizationTenant": func() *apitest.Response {
 			return api.PatchTenant(t, tid, map[string]any{"display_name": "atomic"})

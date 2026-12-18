@@ -59,6 +59,7 @@ const (
 	keyMappings              = "subject_mappings"
 	keyDestinations          = "event_destinations"
 	keyEventWebhook          = "organization_event_webhook"
+	keySigninProvider        = "organization_signin_provider"
 )
 
 // Tenants are the tenants of the installation (a platform document's state).

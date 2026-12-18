@@ -22,7 +22,8 @@ SELECT u.id::uuid AS id, u.display_name::text AS display_name, u.email::text AS 
        u.state_changed_at::timestamptz AS state_changed_at, u.roles::text[] AS roles, COALESCE(u.username, '')::text AS username,
        COALESCE(u.must_change, false)::boolean AS must_change, (u.password_expires_at IS NOT NULL)::boolean AS has_password_expiry,
        COALESCE(u.password_expires_at::timestamptz, 'epoch'::timestamptz)::timestamptz AS password_expires_at,
-       u.split::boolean AS split, u.created_at::timestamptz AS created_at, u.updated_at::timestamptz AS updated_at
+       u.split::boolean AS split, u.created_at::timestamptz AS created_at, u.updated_at::timestamptz AS updated_at,
+       u.sign_in::text AS sign_in
   FROM pandokos.organization_users(sqlc.narg(user_id)::uuid, sqlc.narg(after_id)::uuid, sqlc.arg(page_size)::integer) u;
 
 -- name: ListOrganizationUserTenants :many

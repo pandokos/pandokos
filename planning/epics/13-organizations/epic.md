@@ -122,6 +122,9 @@ Requirements: ORG-18 to ORG-22, ORG-24; LIM-04, USE-06, USE-07, CAT-05, AUD-05 (
 
 Requirements: ORG-17, ORG-25 (the transit part), ORG-26, ORG-27; OPS-06, OPS-07 (reworked).
 
+Status: done; the sprint's record is [13.4](13.4-organizations-and-cells/sprint.md), the decisions are ADR 0095 to 0097, and
+the list of what v0.5 deprecates is in the [upgrade guide](../../../docs/operations/upgrade.md#deprecated-in-v05).
+
 Exit for the epic: the acceptance criteria of R5 in the requirements; an installation of v0.4 upgrades
 with every tenant in an organization of its own and no change of behaviour (limits, keys, tokens, grants,
 data keys), the upgrade test of the previous minor included.

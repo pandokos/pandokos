@@ -244,6 +244,13 @@ func (s *Service) reconcilePlatform(ctx context.Context, tx store.Tx, u User, wa
 // change: the tenants the user is a member of, and those that the rules give it a role in.
 func (s *Service) reconcileTenants(ctx context.Context, u User, member []string, want map[string][]string,
 	assignable func(context.Context, *queries.Queries, tenant.ID, []string) ([]string, error)) error {
+	return s.eachTenant(member, want, func(tid tenant.ID, roles []string) error {
+		return s.reconcileTenant(ctx, tid, u, roles, assignable)
+	})
+}
+
+// eachTenant calls fn, in the order of the IDs, for every tenant of member and of want, with the roles that want gives there.
+func (s *Service) eachTenant(member []string, want map[string][]string, fn func(tid tenant.ID, roles []string) error) error {
 	ids := map[string]bool{}
 	for _, id := range member {
 		ids[id] = true
@@ -261,7 +268,7 @@ func (s *Service) reconcileTenants(ctx context.Context, u User, member []string,
 		if err != nil {
 			return err
 		}
-		if err := s.reconcileTenant(ctx, tid, u, sortedUnique(want[raw]), assignable); err != nil {
+		if err := fn(tid, sortedUnique(want[raw])); err != nil {
 			return err
 		}
 	}
@@ -271,77 +278,83 @@ func (s *Service) reconcileTenants(ctx context.Context, u User, member []string,
 func (s *Service) reconcileTenant(ctx context.Context, tid tenant.ID, u User, want []string,
 	assignable func(context.Context, *queries.Queries, tenant.ID, []string) ([]string, error)) error {
 	return s.o.DB.WithTenant(ctx, tid, func(ctx context.Context, tx store.Tx) error {
-		q := queries.New(tx)
-		if assignable != nil && len(want) > 0 {
-			var err error
-			if want, err = assignable(ctx, q, tid, want); err != nil {
-				return err
-			}
-		}
-		rows, err := q.ListMembershipRoles(ctx, u.ID)
-		if err != nil {
-			return err
-		}
-		have := map[string]string{}
-		var haveRoles []string
-		for _, r := range rows {
-			have[r.Role] = r.Source
-			haveRoles = append(haveRoles, r.Role)
-		}
-		var add, remove []string
-		for _, r := range want {
-			if _, ok := have[r]; !ok {
-				add = append(add, r)
-			}
-		}
-		for _, r := range rows {
-			if r.Source == sourceIDP && !contains(want, r.Role) {
-				remove = append(remove, r.Role)
-			}
-		}
-		if len(add) == 0 && len(remove) == 0 {
-			return nil
-		}
-		cur, err := q.GetMember(ctx, u.ID)
-		exists := err == nil
-		if err != nil && !errors.Is(err, store.ErrNoRows) {
-			return err
-		}
-		if !exists {
-			if _, err := q.CreateMembership(ctx, queries.CreateMembershipParams{TenantID: tid.String(), UserID: u.ID, Source: sourceIDP}); err != nil {
-				return err
-			}
-		}
-		for _, r := range add {
-			if err := q.AddMembershipRole(ctx, queries.AddMembershipRoleParams{TenantID: tid.String(), UserID: u.ID, Role: r, Source: sourceIDP}); err != nil {
-				return err
-			}
-		}
-		for _, r := range remove {
-			if _, err := q.RemoveMembershipRole(ctx, queries.RemoveMembershipRoleParams{UserID: u.ID, Role: r}); err != nil {
-				return err
-			}
-		}
-		now := append([]string{}, add...)
-		for _, r := range haveRoles {
-			if !contains(remove, r) {
-				now = append(now, r)
-			}
-		}
-		sort.Strings(now)
-		ev := audit.Event{Actor: idpActor(u), ResourceType: "user", ResourceID: u.ID, Outcome: "success"}
-		switch {
-		case !exists:
-			ev.Action, ev.Detail = "member.add", map[string]any{"roles": sortedUnique(add), "source": sourceIDP}
-		case len(now) == 0 && cur.Source == sourceIDP:
-			if _, err := q.DeleteMembership(ctx, u.ID); err != nil {
-				return err
-			}
-			ev.Action, ev.Detail = "member.remove", map[string]any{"roles": sortedUnique(remove), "source": sourceIDP}
-		default:
-			sort.Strings(haveRoles)
-			ev.Action, ev.Detail = "member.update", map[string]any{"roles": map[string]any{"from": haveRoles, "to": now}, "source": sourceIDP}
-		}
-		return audit.RecordTenant(ctx, tx, tid, ev)
+		return reconcileMembership(ctx, tx, tid, u, want, assignable)
 	})
+}
+
+// reconcileMembership makes the roles of source idp of the user in the tenant of tx what the rules give.
+func reconcileMembership(ctx context.Context, tx store.Tx, tid tenant.ID, u User, want []string,
+	assignable func(context.Context, *queries.Queries, tenant.ID, []string) ([]string, error)) error {
+	q := queries.New(tx)
+	if assignable != nil && len(want) > 0 {
+		var err error
+		if want, err = assignable(ctx, q, tid, want); err != nil {
+			return err
+		}
+	}
+	rows, err := q.ListMembershipRoles(ctx, u.ID)
+	if err != nil {
+		return err
+	}
+	have := map[string]string{}
+	var haveRoles []string
+	for _, r := range rows {
+		have[r.Role] = r.Source
+		haveRoles = append(haveRoles, r.Role)
+	}
+	var add, remove []string
+	for _, r := range want {
+		if _, ok := have[r]; !ok {
+			add = append(add, r)
+		}
+	}
+	for _, r := range rows {
+		if r.Source == sourceIDP && !contains(want, r.Role) {
+			remove = append(remove, r.Role)
+		}
+	}
+	if len(add) == 0 && len(remove) == 0 {
+		return nil
+	}
+	cur, err := q.GetMember(ctx, u.ID)
+	exists := err == nil
+	if err != nil && !errors.Is(err, store.ErrNoRows) {
+		return err
+	}
+	if !exists {
+		if _, err := q.CreateMembership(ctx, queries.CreateMembershipParams{TenantID: tid.String(), UserID: u.ID, Source: sourceIDP}); err != nil {
+			return err
+		}
+	}
+	for _, r := range add {
+		if err := q.AddMembershipRole(ctx, queries.AddMembershipRoleParams{TenantID: tid.String(), UserID: u.ID, Role: r, Source: sourceIDP}); err != nil {
+			return err
+		}
+	}
+	for _, r := range remove {
+		if _, err := q.RemoveMembershipRole(ctx, queries.RemoveMembershipRoleParams{UserID: u.ID, Role: r}); err != nil {
+			return err
+		}
+	}
+	now := append([]string{}, add...)
+	for _, r := range haveRoles {
+		if !contains(remove, r) {
+			now = append(now, r)
+		}
+	}
+	sort.Strings(now)
+	ev := audit.Event{Actor: idpActor(u), ResourceType: "user", ResourceID: u.ID, Outcome: "success"}
+	switch {
+	case !exists:
+		ev.Action, ev.Detail = "member.add", map[string]any{"roles": sortedUnique(add), "source": sourceIDP}
+	case len(now) == 0 && cur.Source == sourceIDP:
+		if _, err := q.DeleteMembership(ctx, u.ID); err != nil {
+			return err
+		}
+		ev.Action, ev.Detail = "member.remove", map[string]any{"roles": sortedUnique(remove), "source": sourceIDP}
+	default:
+		sort.Strings(haveRoles)
+		ev.Action, ev.Detail = "member.update", map[string]any{"roles": map[string]any{"from": haveRoles, "to": now}, "source": sourceIDP}
+	}
+	return audit.RecordTenant(ctx, tx, tid, ev)
 }

@@ -105,6 +105,8 @@ var wantCatalogue = []want{
 	{"M81", "pandokos.authn.legacy_tokens", "C", "{token}", nil, "pandokos_authn_legacy_tokens_total"},
 	// Sprint 13.3: the delivery of the events of an organization.
 	{"M82", "pandokos.organization.events", "C", "{event}", []string{"outcome"}, "pandokos_organization_events_total"},
+	// Sprint 13.4: the organization keys not in the configured form.
+	{"M83", "pandokos.vault.organization_keys_pending", "G", "{key}", nil, "pandokos_vault_organization_keys_pending"},
 }
 
 // wantByName indexes wantCatalogue.

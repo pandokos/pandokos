@@ -41,12 +41,15 @@ SELECT pandokos.user_tenants($1)::text AS tenant_id;
 -- name: LookupPlatformUser :one
 SELECT COALESCE(pandokos.platform_user_lookup(sqlc.narg(user_id), sqlc.narg(username))::text, '')::text AS user_id;
 
--- name: TakeOidcLogin :execrows
-DELETE FROM pandokos.oidc_login WHERE state_hash = $1 AND expires_at > now();
+-- name: TakeOidcLogin :one
+-- The organization the transaction was started for, NULL for the platform's provider; no row when the state is unknown
+-- or expired.
+DELETE FROM pandokos.oidc_login WHERE state_hash = $1 AND expires_at > now() RETURNING organization_id;
 
 -- name: CreateOidcLogin :exec
-INSERT INTO pandokos.oidc_login (state_hash, expires_at)
-VALUES (sqlc.arg(state_hash)::bytea, sqlc.arg(expires_at)::timestamptz);
+-- organization_id is NULL for the platform's provider.
+INSERT INTO pandokos.oidc_login (state_hash, expires_at, organization_id)
+VALUES (sqlc.arg(state_hash)::bytea, sqlc.arg(expires_at)::timestamptz, sqlc.narg(organization_id)::uuid);
 
 -- name: CountOidcLogins :one
 SELECT count(*)::integer AS live FROM pandokos.oidc_login WHERE expires_at > now();
@@ -76,6 +79,15 @@ SELECT u.id, u.sign_in, u.tenant_id, u.display_name, u.email, u.state, u.state_c
   LEFT JOIN pandokos.user_identity i ON i.user_id = u.id
  WHERE u.id = sqlc.arg(id)::uuid
    AND NOT EXISTS (SELECT 1 FROM pandokos.organization_user ou WHERE ou.user_id = u.id);
+
+-- name: LockOrganizationFederatedUser :one
+-- Platform scope: the state of a user of an organization, held until the transaction ends so that a disable waits for the
+-- session that is being made.
+SELECT u.id, u.state
+  FROM pandokos.app_user u
+ WHERE u.id = sqlc.arg(id)::uuid
+   AND EXISTS (SELECT 1 FROM pandokos.organization_user ou WHERE ou.user_id = u.id)
+   FOR UPDATE OF u;
 
 -- name: LockUser :one
 -- A user of an organization is never found here: the platform and the tenants manage no such user.

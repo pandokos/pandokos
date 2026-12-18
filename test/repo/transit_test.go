@@ -233,8 +233,8 @@ func TestTransitDocuments(t *testing.T) {
 				}
 			}
 		}
-		if n != 14 {
-			t.Errorf("%d keys of the transit provider, want 14", n)
+		if n != 16 {
+			t.Errorf("%d keys of the transit provider, want 16", n)
 		}
 		logs := read(t, "docs/reference/logs.md")
 		for _, line := range []string{"key provider ready", "key provider configuration weak", "key provider unavailable", "key provider recovered", "key provider token expiring",

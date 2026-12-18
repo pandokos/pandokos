@@ -2982,7 +2982,7 @@ func (v NamedSort) Valid() bool {
 type OidcAuthMethod struct {
 	Enabled     bool   `json:"enabled"`
 	DisplayName string `json:"display_name,omitempty"`
-	// Navigate the browser here: /v1/auth/oidc/start.
+	// Navigate the browser here.
 	StartPath string `json:"start_path,omitempty"`
 }
 
@@ -3872,12 +3872,13 @@ func (v *OrganizationKeyVersion) Validate() []FieldError {
 
 // OrganizationKeyVersionList is a schema of the administration API.
 type OrganizationKeyVersionList struct {
-	Items []OrganizationKeyVersion `json:"items"`
+	Items      []OrganizationKeyVersion `json:"items"`
+	TransitKey *OrganizationTransitKey  `json:"transit_key,omitempty"`
 }
 
 var requiredOrganizationKeyVersionList = []string{"items"}
 
-var nestedOrganizationKeyVersionList = []nestedSpec{{Name: "items", Many: true, Required: requiredOrganizationKeyVersion, Nested: nestedOrganizationKeyVersion}}
+var nestedOrganizationKeyVersionList = []nestedSpec{{Name: "items", Many: true, Required: requiredOrganizationKeyVersion, Nested: nestedOrganizationKeyVersion}, {Name: "transit_key", Required: requiredOrganizationTransitKey, Nested: nestedOrganizationTransitKey}}
 
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *OrganizationKeyVersionList) Validate() []FieldError {
@@ -3885,6 +3886,11 @@ func (v *OrganizationKeyVersionList) Validate() []FieldError {
 	for i := range v.Items {
 		for _, e := range v.Items[i].Validate() {
 			errs = append(errs, FieldError{Field: "items[" + strconv.Itoa(i) + "]." + e.Field, Message: e.Message})
+		}
+	}
+	if v.TransitKey != nil {
+		for _, e := range v.TransitKey.Validate() {
+			errs = append(errs, FieldError{Field: "transit_key." + e.Field, Message: e.Message})
 		}
 	}
 	return errs
@@ -4318,6 +4324,118 @@ func (v *OrganizationServiceAccountUpdate) Validate() []FieldError {
 	return errs
 }
 
+// OrganizationSigninProvider is a schema of the administration API.
+type OrganizationSigninProvider struct {
+	Issuer            string           `json:"issuer"`
+	ClientID          string           `json:"client_id"`
+	ClientAuth        SigninClientAuth `json:"client_auth"`
+	Scopes            []string         `json:"scopes"`
+	Algorithms        []string         `json:"algorithms"`
+	NameClaim         string           `json:"name_claim"`
+	EmailClaim        string           `json:"email_claim"`
+	GroupsClaim       string           `json:"groups_claim"`
+	GroupRules        []string         `json:"group_rules"`
+	AutoProvision     bool             `json:"auto_provision"`
+	DisplayName       string           `json:"display_name"`
+	Enabled           bool             `json:"enabled"`
+	ClientSecretSetAt time.Time        `json:"client_secret_set_at"`
+	// The address to register at the provider.
+	RedirectUri string    `json:"redirect_uri"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+var requiredOrganizationSigninProvider = []string{"issuer", "client_id", "client_auth", "scopes", "algorithms", "name_claim", "email_claim", "groups_claim", "group_rules", "auto_provision", "display_name", "enabled", "client_secret_set_at", "redirect_uri", "created_at", "updated_at"}
+
+var nestedOrganizationSigninProvider []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OrganizationSigninProvider) Validate() []FieldError {
+	var errs []FieldError
+	if runeCount(v.Issuer) > 255 {
+		errs = append(errs, FieldError{Field: "issuer", Message: "length must be at most 255"})
+	}
+	if runeCount(v.ClientID) < 1 {
+		errs = append(errs, FieldError{Field: "client_id", Message: "length must be at least 1"})
+	}
+	if runeCount(v.ClientID) > 255 {
+		errs = append(errs, FieldError{Field: "client_id", Message: "length must be at most 255"})
+	}
+	if !v.ClientAuth.Valid() {
+		errs = append(errs, FieldError{Field: "client_auth", Message: "must be one of basic, post"})
+	}
+	return errs
+}
+
+// OrganizationSigninProviderPut is a schema of the administration API.
+type OrganizationSigninProviderPut struct {
+	Issuer       string `json:"issuer"`
+	ClientID     string `json:"client_id"`
+	ClientSecret string `json:"client_secret,omitempty"`
+	// Default: basic.
+	ClientAuth SigninClientAuth `json:"client_auth,omitempty"`
+	// Default: openid, profile, email.
+	Scopes []string `json:"scopes,omitempty"`
+	// Default: RS256, ES256.
+	Algorithms  []string `json:"algorithms,omitempty"`
+	NameClaim   string   `json:"name_claim,omitempty"`
+	EmailClaim  string   `json:"email_claim,omitempty"`
+	GroupsClaim string   `json:"groups_claim,omitempty"`
+	// organization:<role>=<group> or tenant:<tenant name>:<role>=<group>
+	GroupRules    []string `json:"group_rules,omitempty"`
+	AutoProvision bool     `json:"auto_provision,omitempty"`
+	DisplayName   string   `json:"display_name,omitempty"`
+	Enabled       bool     `json:"enabled"`
+}
+
+var requiredOrganizationSigninProviderPut = []string{"issuer", "client_id"}
+
+var nestedOrganizationSigninProviderPut []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OrganizationSigninProviderPut) Validate() []FieldError {
+	var errs []FieldError
+	if runeCount(v.Issuer) > 255 {
+		errs = append(errs, FieldError{Field: "issuer", Message: "length must be at most 255"})
+	}
+	if runeCount(v.ClientID) < 1 {
+		errs = append(errs, FieldError{Field: "client_id", Message: "length must be at least 1"})
+	}
+	if runeCount(v.ClientID) > 255 {
+		errs = append(errs, FieldError{Field: "client_id", Message: "length must be at most 255"})
+	}
+	if v.ClientSecret != "" && runeCount(v.ClientSecret) < 1 {
+		errs = append(errs, FieldError{Field: "client_secret", Message: "length must be at least 1"})
+	}
+	if runeCount(v.ClientSecret) > 1024 {
+		errs = append(errs, FieldError{Field: "client_secret", Message: "length must be at most 1024"})
+	}
+	if v.ClientAuth != "" && !v.ClientAuth.Valid() {
+		errs = append(errs, FieldError{Field: "client_auth", Message: "must be one of basic, post"})
+	}
+	if len(v.Scopes) > 20 {
+		errs = append(errs, FieldError{Field: "scopes", Message: "must have at most 20 items"})
+	}
+	if v.Algorithms != nil && len(v.Algorithms) < 1 {
+		errs = append(errs, FieldError{Field: "algorithms", Message: "must have at least 1 items"})
+	}
+	if len(v.Algorithms) > 8 {
+		errs = append(errs, FieldError{Field: "algorithms", Message: "must have at most 8 items"})
+	}
+	if len(v.GroupRules) > 200 {
+		errs = append(errs, FieldError{Field: "group_rules", Message: "must have at most 200 items"})
+	}
+	for _, item := range v.GroupRules {
+		if runeCount(item) > 600 {
+			errs = append(errs, FieldError{Field: "group_rules", Message: "length must be at most 600"})
+		}
+	}
+	if runeCount(v.DisplayName) > 100 {
+		errs = append(errs, FieldError{Field: "display_name", Message: "length must be at most 100"})
+	}
+	return errs
+}
+
 // OrganizationState is an enumeration of the administration API.
 type OrganizationState string
 
@@ -4667,6 +4785,44 @@ func (v *OrganizationTenantUpdate) Validate() []FieldError {
 	return errs
 }
 
+// OrganizationTransitKey: The transit key of the organization in the key service (vault.kek.transit.organization_keys).
+type OrganizationTransitKey struct {
+	Name  string                      `json:"name"`
+	State OrganizationTransitKeyState `json:"state"`
+}
+
+var requiredOrganizationTransitKey = []string{"name", "state"}
+
+var nestedOrganizationTransitKey []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *OrganizationTransitKey) Validate() []FieldError {
+	var errs []FieldError
+	if !v.State.Valid() {
+		errs = append(errs, FieldError{Field: "state", Message: "must be one of in_use, unused, destroyed"})
+	}
+	return errs
+}
+
+// OrganizationTransitKeyState: in_use: a live version of the organization's key is wrapped by it; unused: none is, and the key stays in the service until the organization is erased; destroyed: the key was destroyed.
+type OrganizationTransitKeyState string
+
+// Values of OrganizationTransitKeyState.
+const (
+	OrganizationTransitKeyStateInUse     OrganizationTransitKeyState = "in_use"
+	OrganizationTransitKeyStateUnused    OrganizationTransitKeyState = "unused"
+	OrganizationTransitKeyStateDestroyed OrganizationTransitKeyState = "destroyed"
+)
+
+// Valid reports whether v is a value of the enumeration.
+func (v OrganizationTransitKeyState) Valid() bool {
+	switch v {
+	case OrganizationTransitKeyStateInUse, OrganizationTransitKeyStateUnused, OrganizationTransitKeyStateDestroyed:
+		return true
+	}
+	return false
+}
+
 // OrganizationUpdate is a schema of the administration API.
 type OrganizationUpdate struct {
 	Name            Optional[string] `json:"name,omitzero"`
@@ -4774,8 +4930,11 @@ func (v *OrganizationUsageRow) Validate() []FieldError {
 
 // OrganizationUser is a schema of the administration API.
 type OrganizationUser struct {
-	ID                 string    `json:"id"`
-	Username           string    `json:"username"`
+	ID string `json:"id"`
+	// How the user signs in.
+	SignIn SignInMethod `json:"sign_in"`
+	// Absent for a user that signs in through the provider of the organization.
+	Username           string    `json:"username,omitempty"`
 	DisplayName        string    `json:"display_name"`
 	Email              string    `json:"email"`
 	State              UserState `json:"state"`
@@ -4791,7 +4950,7 @@ type OrganizationUser struct {
 	UpdatedAt time.Time  `json:"updated_at"`
 }
 
-var requiredOrganizationUser = []string{"id", "username", "display_name", "email", "state", "roles", "must_change_password", "split", "created_at", "updated_at"}
+var requiredOrganizationUser = []string{"id", "sign_in", "display_name", "email", "state", "roles", "must_change_password", "split", "created_at", "updated_at"}
 
 var nestedOrganizationUser = []nestedSpec{{Name: "tenants", Many: true, Required: requiredNamedRef, Nested: nestedNamedRef}}
 
@@ -4801,7 +4960,10 @@ func (v *OrganizationUser) Validate() []FieldError {
 	if !re2.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
 	}
-	if !re14.MatchString(v.Username) {
+	if !v.SignIn.Valid() {
+		errs = append(errs, FieldError{Field: "sign_in", Message: "must be one of local, oidc"})
+	}
+	if v.Username != "" && !re14.MatchString(v.Username) {
 		errs = append(errs, FieldError{Field: "username", Message: "must match ^[a-z0-9][a-z0-9._@+-]{1,62}[a-z0-9]$"})
 	}
 	if runeCount(v.DisplayName) > 200 {
@@ -7276,6 +7438,24 @@ func (v *SignedOut) Validate() []FieldError {
 	return errs
 }
 
+// SigninClientAuth is an enumeration of the administration API.
+type SigninClientAuth string
+
+// Values of SigninClientAuth.
+const (
+	SigninClientAuthBasic SigninClientAuth = "basic"
+	SigninClientAuthPost  SigninClientAuth = "post"
+)
+
+// Valid reports whether v is a value of the enumeration.
+func (v SigninClientAuth) Valid() bool {
+	switch v {
+	case SigninClientAuthBasic, SigninClientAuthPost:
+		return true
+	}
+	return false
+}
+
 // Sort is an enumeration of the administration API.
 type Sort string
 
@@ -9139,6 +9319,9 @@ var Operations = []Operation{
 	{ID: "updateOrganizationServiceAccount", Owner: "kernel", Method: "PATCH", Path: "/v1/organizations/{organization}/service-accounts/{service_account}", Permission: "organization_service_account:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "service_account", Pattern: re9}}},
 	{ID: "disableOrganizationServiceAccount", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/service-accounts/{service_account}/disable", Permission: "organization_service_account:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "service_account", Pattern: re9}}},
 	{ID: "enableOrganizationServiceAccount", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/service-accounts/{service_account}/enable", Permission: "organization_service_account:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "service_account", Pattern: re9}}},
+	{ID: "getOrganizationSigninProvider", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/signin-provider", Permission: "organization_signin_provider:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
+	{ID: "putOrganizationSigninProvider", Owner: "kernel", Method: "PUT", Path: "/v1/organizations/{organization}/signin-provider", Permission: "organization_signin_provider:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
+	{ID: "deleteOrganizationSigninProvider", Owner: "kernel", Method: "DELETE", Path: "/v1/organizations/{organization}/signin-provider", Permission: "organization_signin_provider:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
 	{ID: "listOrganizationSubjectMappings", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/subject-mappings", Permission: "organization_subject_mapping:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
 	{ID: "createOrganizationSubjectMapping", Owner: "kernel", Method: "POST", Path: "/v1/organizations/{organization}/subject-mappings", Permission: "organization_subject_mapping:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "organization", Pattern: re9}}},
 	{ID: "getOrganizationSubjectMapping", Owner: "kernel", Method: "GET", Path: "/v1/organizations/{organization}/subject-mappings/{mapping}", Permission: "organization_subject_mapping:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "organization", Pattern: re9}, {Name: "mapping", Pattern: re2}}},
@@ -9361,6 +9544,7 @@ type CompleteOidcSignInInput struct {
 
 // StartOidcSignInInput is the input of startOidcSignIn.
 type StartOidcSignInInput struct {
+	Organization string // query; the zero value means absent
 }
 
 // ChangePasswordInput is the input of changePassword.
@@ -9734,6 +9918,22 @@ type EnableOrganizationServiceAccountInput struct {
 	Organization   string // path
 	ServiceAccount string // path
 	Body           Reason
+}
+
+// GetOrganizationSigninProviderInput is the input of getOrganizationSigninProvider.
+type GetOrganizationSigninProviderInput struct {
+	Organization string // path
+}
+
+// PutOrganizationSigninProviderInput is the input of putOrganizationSigninProvider.
+type PutOrganizationSigninProviderInput struct {
+	Organization string // path
+	Body         OrganizationSigninProviderPut
+}
+
+// DeleteOrganizationSigninProviderInput is the input of deleteOrganizationSigninProvider.
+type DeleteOrganizationSigninProviderInput struct {
+	Organization string // path
 }
 
 // ListOrganizationSubjectMappingsInput is the input of listOrganizationSubjectMappings.
@@ -11242,6 +11442,12 @@ type KernelServer interface {
 	DisableOrganizationServiceAccount(ctx context.Context, in DisableOrganizationServiceAccountInput) (*OrganizationServiceAccount, error)
 	// EnableOrganizationServiceAccount: POST /v1/organizations/{organization}/service-accounts/{service_account}/enable. Enable a service account of the organization
 	EnableOrganizationServiceAccount(ctx context.Context, in EnableOrganizationServiceAccountInput) (*OrganizationServiceAccount, error)
+	// GetOrganizationSigninProvider: GET /v1/organizations/{organization}/signin-provider. Read the sign-in provider of the organization
+	GetOrganizationSigninProvider(ctx context.Context, in GetOrganizationSigninProviderInput) (*OrganizationSigninProvider, error)
+	// PutOrganizationSigninProvider: PUT /v1/organizations/{organization}/signin-provider. Register or replace the sign-in provider of the organization
+	PutOrganizationSigninProvider(ctx context.Context, in PutOrganizationSigninProviderInput) (*OrganizationSigninProvider, error)
+	// DeleteOrganizationSigninProvider: DELETE /v1/organizations/{organization}/signin-provider. Delete the sign-in provider of the organization
+	DeleteOrganizationSigninProvider(ctx context.Context, in DeleteOrganizationSigninProviderInput) (*OrganizationSigninProvider, error)
 	// ListOrganizationSubjectMappings: GET /v1/organizations/{organization}/subject-mappings. List the identities mapped onto service accounts of the organization
 	ListOrganizationSubjectMappings(ctx context.Context, in ListOrganizationSubjectMappingsInput) (*OrganizationSubjectMappingList, error)
 	// CreateOrganizationSubjectMapping: POST /v1/organizations/{organization}/subject-mappings. Let an identity of an issuer of the organization act as a service account of the organization
@@ -11804,8 +12010,23 @@ func KernelRoutes(s KernelServer) Routes {
 		},
 		"startOidcSignIn": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
 			var in StartOidcSignInInput
-			if _, err := parseQuery(r); err != nil {
+			q, err := parseQuery(r, "organization")
+			if err != nil {
 				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			if v, ok := q["organization"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "organization", Message: "must not be empty"})
+				}
+				in.Organization = v
+			}
+			if in.Organization != "" && !re9.MatchString(in.Organization) {
+				errs = append(errs, FieldError{Field: "organization", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
 				return
 			}
 			out, err := s.StartOidcSignIn(r.Context(), in)
@@ -12762,6 +12983,57 @@ func KernelRoutes(s KernelServer) Routes {
 				return
 			}
 			out, err := s.EnableOrganizationServiceAccount(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"getOrganizationSigninProvider": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetOrganizationSigninProviderInput
+			in.Organization = params["organization"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetOrganizationSigninProvider(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"putOrganizationSigninProvider": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in PutOrganizationSigninProviderInput
+			in.Organization = params["organization"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			in.Body.Enabled = true
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredOrganizationSigninProviderPut, nestedOrganizationSigninProviderPut, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.PutOrganizationSigninProvider(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"deleteOrganizationSigninProvider": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in DeleteOrganizationSigninProviderInput
+			in.Organization = params["organization"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.DeleteOrganizationSigninProvider(r.Context(), in)
 			if err != nil {
 				h.fail(w, r, op, err)
 				return
@@ -19858,6 +20130,9 @@ func (c *Client) CompleteOidcSignIn(ctx context.Context, in CompleteOidcSignInIn
 // StartOidcSignIn calls GET /v1/auth/oidc/start. Start the sign-in through the identity provider
 func (c *Client) StartOidcSignIn(ctx context.Context, in StartOidcSignInInput) (*Redirect, error) {
 	q := url.Values{}
+	if in.Organization != "" {
+		q.Set("organization", string(in.Organization))
+	}
 	loc, err := c.doRedirect(ctx, "GET", "/v1/auth/oidc/start", q)
 	if err != nil {
 		return nil, err
@@ -20614,6 +20889,36 @@ func (c *Client) EnableOrganizationServiceAccount(ctx context.Context, in Enable
 	q := url.Values{}
 	var out OrganizationServiceAccount
 	if err := c.do(ctx, "POST", "/v1/organizations/"+url.PathEscape(in.Organization)+"/service-accounts/"+url.PathEscape(in.ServiceAccount)+"/enable", q, &in.Body, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetOrganizationSigninProvider calls GET /v1/organizations/{organization}/signin-provider. Read the sign-in provider of the organization
+func (c *Client) GetOrganizationSigninProvider(ctx context.Context, in GetOrganizationSigninProviderInput) (*OrganizationSigninProvider, error) {
+	q := url.Values{}
+	var out OrganizationSigninProvider
+	if err := c.do(ctx, "GET", "/v1/organizations/"+url.PathEscape(in.Organization)+"/signin-provider", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// PutOrganizationSigninProvider calls PUT /v1/organizations/{organization}/signin-provider. Register or replace the sign-in provider of the organization
+func (c *Client) PutOrganizationSigninProvider(ctx context.Context, in PutOrganizationSigninProviderInput) (*OrganizationSigninProvider, error) {
+	q := url.Values{}
+	var out OrganizationSigninProvider
+	if err := c.do(ctx, "PUT", "/v1/organizations/"+url.PathEscape(in.Organization)+"/signin-provider", q, &in.Body, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DeleteOrganizationSigninProvider calls DELETE /v1/organizations/{organization}/signin-provider. Delete the sign-in provider of the organization
+func (c *Client) DeleteOrganizationSigninProvider(ctx context.Context, in DeleteOrganizationSigninProviderInput) (*OrganizationSigninProvider, error) {
+	q := url.Values{}
+	var out OrganizationSigninProvider
+	if err := c.do(ctx, "DELETE", "/v1/organizations/"+url.PathEscape(in.Organization)+"/signin-provider", q, nil, 200, &out, nil); err != nil {
 		return nil, err
 	}
 	return &out, nil

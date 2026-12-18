@@ -78,10 +78,10 @@ hand, so that every existing tenant has an owner and nobody holds less than befo
 them again at the next sign-in). The one permission that is new to those administrators, now owners, is
 `support_action:end`. Whoever runs the upgrade should read the [database guide](database.md#19-grants-of-migration-0014).
 
-**The transfer user of a move is not a Pandokos role.** `pandokos tenant-move` connects as a database user that the
+**The transfer user of a move is not a Pandokos role.** `pandokos organization-move` connects as a database user that the
 database administrator creates for the length of a move (a member of `pandokos_owner` with `BYPASSRLS` and the right
 to set `session_replication_role`) and drops after it. It is neither one of the three runtime roles nor one of the
-roles above, holds no permission of the product, and is never in configuration ([move guide](tenant-move.md)).
+roles above, holds no permission of the product, and is never in configuration ([move guide](organization-move.md)).
 
 ## 2. Custom roles
 

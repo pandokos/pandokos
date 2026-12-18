@@ -45,14 +45,17 @@ func TestMergedMigrations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	n := len(kernel)
+	// A release may number a kernel file above a module's: the kernel's own list has a gap where the gateway's
+	// files are, which a stand-in for them fills, and n is the version of the kernel's last file.
+	n := kernel[len(kernel)-1].Version
 	file := func(v int, name string) string { return fmt.Sprintf("%04d_%s.sql", v, name) }
+	gateway := func() module.Module { return moduleWith("gateway", file(24, "g24"), file(25, "g25")) }
 
 	t.Run("sorted by version across owners", func(t *testing.T) {
 		t.Parallel()
 		a := moduleWith("alpha", file(n+2, "a2"), file(n+4, "a4"))
 		b := moduleWith("beta", file(n+1, "b1"), file(n+3, "b3"))
-		got, err := module.Migrations([]module.Module{a, b})
+		got, err := module.Migrations([]module.Module{gateway(), a, b})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -76,7 +79,7 @@ func TestMergedMigrations(t *testing.T) {
 		t.Parallel()
 		a := moduleWith("alpha", file(n+1, "one"))
 		b := moduleWith("beta", file(n+1, "two"))
-		_, err := module.Migrations([]module.Module{a, b})
+		_, err := module.Migrations([]module.Module{gateway(), a, b})
 		if err == nil {
 			t.Fatal("a version used by two modules was accepted")
 		}
@@ -88,7 +91,7 @@ func TestMergedMigrations(t *testing.T) {
 	})
 	t.Run("a gap", func(t *testing.T) {
 		t.Parallel()
-		_, err := module.Migrations([]module.Module{moduleWith("alpha", file(n+2, "late"))})
+		_, err := module.Migrations([]module.Module{gateway(), moduleWith("alpha", file(n+2, "late"))})
 		if err == nil || !strings.Contains(err.Error(), "gap") {
 			t.Fatalf("a gap in the versions gave %v", err)
 		}
@@ -96,7 +99,7 @@ func TestMergedMigrations(t *testing.T) {
 	t.Run("a module file at 0020 or lower", func(t *testing.T) {
 		t.Parallel()
 		for _, v := range []int{1, 20, n} {
-			_, err := module.Migrations([]module.Module{moduleWith("alpha", file(v, "early"))})
+			_, err := module.Migrations([]module.Module{gateway(), moduleWith("alpha", file(v, "early"))})
 			if err == nil || !strings.Contains(err.Error(), file(v, "early")) || !strings.Contains(err.Error(), `"alpha"`) {
 				t.Errorf("a module file numbered %d gave %v", v, err)
 			}
@@ -104,9 +107,9 @@ func TestMergedMigrations(t *testing.T) {
 	})
 	t.Run("a nil file system is no migration", func(t *testing.T) {
 		t.Parallel()
-		got, err := module.Migrations([]module.Module{&fake{name: "alpha"}})
+		got, err := module.Migrations([]module.Module{gateway(), &fake{name: "alpha"}})
 		if err != nil || len(got) != n {
-			t.Fatalf("got %d migrations, err %v; want the kernel's %d", len(got), err, n)
+			t.Fatalf("got %d migrations, err %v; want the kernel's and the gateway's %d", len(got), err, n)
 		}
 	})
 	t.Run("files that are not migrations are left alone", func(t *testing.T) {
@@ -114,7 +117,7 @@ func TestMergedMigrations(t *testing.T) {
 		a := moduleWith("alpha", file(n+1, "one"))
 		a.mig.(fstest.MapFS)["README.md"] = &fstest.MapFile{Data: []byte("# rules\n")}
 		a.mig.(fstest.MapFS)["migrations.sum"] = &fstest.MapFile{Data: []byte("x\n")}
-		got, err := module.Migrations([]module.Module{a})
+		got, err := module.Migrations([]module.Module{gateway(), a})
 		if err != nil || len(got) != n+1 {
 			t.Fatalf("got %d migrations, err %v", len(got), err)
 		}
@@ -125,20 +128,20 @@ func TestMergedMigrations(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(got) != n+2 || n < 20 || got[n].Version != 24 || got[n].Name != "limit_identity" || got[n+1].Version != 25 || got[n+1].Name != "governance" {
-			t.Fatalf("%d migrations, the kernel has %d; want the gateway's 0024_limit_identity and 0025_governance last", len(got), n)
+		if len(got) != n || n < 25 || got[23].Version != 24 || got[23].Name != "limit_identity" || got[24].Version != 25 || got[24].Name != "governance" {
+			t.Fatalf("%d migrations, the kernel's last is %d; want the gateway's 0024_limit_identity and 0025_governance between the kernel's 0023 and its next", len(got), n)
 		}
-		for i := range kernel {
-			g, w := got[i], kernel[i]
+		for _, w := range kernel {
+			g := got[w.Version-1]
 			if g.Version != w.Version || g.Name != w.Name || g.Checksum != w.Checksum {
-				t.Errorf("migration %d is %s %s, the kernel's is %s %s", i+1, g.ID(), g.Checksum, w.ID(), w.Checksum)
+				t.Errorf("migration %d is %s %s, the kernel's is %s %s", w.Version, g.ID(), g.Checksum, w.ID(), w.Checksum)
 			}
 		}
 	})
 }
 
-// TestModuleMigration is T-1396: a database migrated with the probe module has its migration as row 26 of
-// the ledger, above the gateway's 0025, with its checksum; the check passes with the list that holds it; a
+// TestModuleMigration is T-1396: a database migrated with the probe module has its migration as row 28 of
+// the ledger, above the kernel's 0027, with its checksum; the check passes with the list that holds it; a
 // binary's list without it sees a newer schema and follows the rule of sprint 8.2; a changed checksum is ErrChecksum; applying twice
 // applies nothing.
 func TestModuleMigration(t *testing.T) {
@@ -155,7 +158,7 @@ func TestModuleMigration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := os.ReadFile(filepath.Join(testutil.RepoRoot(t), "test", "probe", "sql", "0026_probe.sql"))
+	b, err := os.ReadFile(filepath.Join(testutil.RepoRoot(t), "test", "probe", "sql", "0028_probe.sql"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,25 +168,25 @@ func TestModuleMigration(t *testing.T) {
 	d := dbtest.NewMigrated(t, dbtest.WithModules(list...))
 	conn := d.Super(t)
 
-	t.Run("the ledger has row 26", func(t *testing.T) {
+	t.Run("the ledger has row 28", func(t *testing.T) {
 		var v int
 		var name, checksum string
 		var from *int
-		if err := conn.QueryRow(ctx, `SELECT version, name, checksum, compatible_from FROM pandokos.schema_migration WHERE version > 25 ORDER BY version LIMIT 1`).Scan(&v, &name, &checksum, &from); err != nil {
+		if err := conn.QueryRow(ctx, `SELECT version, name, checksum, compatible_from FROM pandokos.schema_migration WHERE version > 27 ORDER BY version LIMIT 1`).Scan(&v, &name, &checksum, &from); err != nil {
 			t.Fatal(err)
 		}
-		if v != 26 || name != "probe" || checksum != wantSum || from == nil || *from != 20 {
-			t.Fatalf("row after 25 is %d %s %s %v; want 26 probe %s 20", v, name, checksum, from, wantSum)
+		if v != 28 || name != "probe" || checksum != wantSum || from == nil || *from != 20 {
+			t.Fatalf("row after 27 is %d %s %s %v; want 28 probe %s 20", v, name, checksum, from, wantSum)
 		}
 		var rows int
 		if err := conn.QueryRow(ctx, `SELECT count(*) FROM pandokos.schema_migration`).Scan(&rows); err != nil {
 			t.Fatal(err)
 		}
-		if rows != 26 {
-			t.Fatalf("the ledger has %d rows, want 26", rows)
+		if rows != 28 {
+			t.Fatalf("the ledger has %d rows, want 28", rows)
 		}
-		if all[25].Checksum != wantSum {
-			t.Fatalf("module.Migrations gives checksum %s for row 26, the file has %s", all[25].Checksum, wantSum)
+		if all[27].Checksum != wantSum {
+			t.Fatalf("module.Migrations gives checksum %s for row 28, the file has %s", all[25].Checksum, wantSum)
 		}
 	})
 	t.Run("the check passes with the list that holds it", func(t *testing.T) {
@@ -199,7 +202,7 @@ func TestModuleMigration(t *testing.T) {
 	t.Run("a header above the binary refuses", func(t *testing.T) {
 		d := dbtest.NewMigrated(t, dbtest.WithModules(list...))
 		c := d.Super(t)
-		if _, err := c.Exec(ctx, `UPDATE pandokos.schema_migration SET compatible_from = 26 WHERE version = 26`); err != nil {
+		if _, err := c.Exec(ctx, `UPDATE pandokos.schema_migration SET compatible_from = 28 WHERE version = 28`); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := migrate.Check(ctx, c, kernel); !errors.Is(err, migrate.ErrSchemaNewer) {
@@ -212,7 +215,7 @@ func TestModuleMigration(t *testing.T) {
 	t.Run("a changed checksum is refused", func(t *testing.T) {
 		d := dbtest.NewMigrated(t, dbtest.WithModules(list...))
 		c := d.Super(t)
-		if _, err := c.Exec(ctx, `UPDATE pandokos.schema_migration SET checksum = repeat('0', 64) WHERE version = 26`); err != nil {
+		if _, err := c.Exec(ctx, `UPDATE pandokos.schema_migration SET checksum = repeat('0', 64) WHERE version = 28`); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := migrate.Check(ctx, c, all); !errors.Is(err, migrate.ErrChecksum) {
@@ -226,7 +229,7 @@ func TestModuleMigration(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Apply %d: %v", i+1, err)
 			}
-			if len(res.Applied) != 0 || res.Version != 26 {
+			if len(res.Applied) != 0 || res.Version != 28 {
 				t.Fatalf("Apply %d applied %d migrations, version %d", i+1, len(res.Applied), res.Version)
 			}
 		}

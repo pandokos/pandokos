@@ -26,6 +26,7 @@ packages:
     - internal/kernel/jwks
     - internal/kernel/lifecycle
     - internal/kernel/module
+    - internal/kernel/move
     - internal/kernel/oidc
     - internal/kernel/organization
     - internal/kernel/orgjob
@@ -40,7 +41,6 @@ packages:
     - internal/kernel/store/queries
     - internal/kernel/tenant
     - internal/kernel/tenantexport
-    - internal/kernel/tenantmove
     - internal/kernel/vault
     - internal/kernel/vault/transittest
   llm-gateway:
@@ -108,8 +108,11 @@ tables:
     - organization_outbox_event
     - organization_outbox_stream
     - organization_service_account
+    - organization_signin_provider
     - organization_tenant
+    - organization_transit_key
     - organization_user
+    - organization_user_identity
     - outbox_dead_letter
     - outbox_event
     - outbox_stream

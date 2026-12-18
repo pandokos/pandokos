@@ -27,7 +27,7 @@ func (p *process) setupAdmin() error {
 	cfg, logger, db := p.cfg, p.logger, p.adminDB
 	a := &adminParts{}
 	p.adm = a
-	authOpts := authn.Options{DB: db, Logger: logger, Kinds: []authn.Kind{authn.KindTenant, authn.KindPlatform, authn.KindOrganization}, Pin: cfg.Pin(), OnPinRefusal: p.cell.refused, OnLegacyToken: p.legacyToken}
+	authOpts := authn.Options{DB: db, Logger: logger, Kinds: []authn.Kind{authn.KindTenant, authn.KindPlatform, authn.KindOrganization}, Pin: db.Pin(), OnPinRefusal: p.cell.refused, OnLegacyToken: p.legacyToken}
 	if cfg.Tokens.Enabled && cfg.Tokens.AdminListener {
 		// The key cache is the gateway's when this process has that role, its own otherwise; the administration
 		// listener keeps no principal cache either way.
@@ -57,6 +57,10 @@ func (p *process) setupAdmin() error {
 	}
 	opts.Sessions, opts.Accounts, opts.Idempotency = a.people.sessions, a.people.accounts, a.people.idempotency
 	opts.Origin, opts.Auth = adminOrigin(cfg), adminAuthOptions(cfg)
+	opts.OrganizationOIDC = admin.OrganizationOIDCOptions{Enabled: cfg.OrganizationOIDCActive(), PrivateHosts: cfg.Auth.OrganizationOIDC.PrivateHosts, Guard: p.guard}
+	j := cfg.Tokens.JWKS
+	opts.OrganizationOIDC.JWKS.FetchTimeout, opts.OrganizationOIDC.JWKS.RefreshInterval = time.Duration(j.FetchTimeout), time.Duration(j.RefreshInterval)
+	opts.OrganizationOIDC.JWKS.MinRefetchInterval, opts.OrganizationOIDC.JWKS.MaxStale = time.Duration(j.MinRefetchInterval), time.Duration(j.MaxStale)
 	if opts.OIDC, opts.Auth.GroupRules, err = newOIDC(cfg, p.guard, logger); err != nil {
 		return err
 	}

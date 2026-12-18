@@ -5,7 +5,10 @@
   "registrationAllowed": false,
   "groups": [
     {"name": "pandokos-admins"},
-    {"name": "tenant-a-admins"}
+    {"name": "tenant-a-admins"},
+    {"name": "pandokos-org-admins"},
+    {"name": "pandokos-org-auditors"},
+    {"name": "pandokos-org-alpha"}
   ],
   "users": [
     {
@@ -37,6 +40,30 @@
       "publicClient": false,
       "clientAuthenticatorType": "client-secret",
       "secret": "@PEOPLE_SECRET@",
+      "serviceAccountsEnabled": false,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": ["@ORIGIN@/v1/auth/oidc/callback"],
+      "webOrigins": [],
+      "attributes": {"pkce.code.challenge.method": "S256"},
+      "protocolMappers": [
+        {
+          "name": "groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "config": {"claim.name": "groups", "full.path": "false", "id.token.claim": "true", "access.token.claim": "false", "userinfo.token.claim": "false"}
+        }
+      ]
+    },
+    {
+      "clientId": "pandokos-org",
+      "name": "pandokos-org",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "@ORG_SECRET@",
       "serviceAccountsEnabled": false,
       "standardFlowEnabled": true,
       "implicitFlowEnabled": false,

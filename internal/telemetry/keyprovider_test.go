@@ -32,7 +32,7 @@ func TestKeyProviderInstruments(t *testing.T) {
 			t.Errorf("%s: %+v (in the catalogue: %v), want kind %s, unit %s, Prometheus name %s, attributes %v", name, got, ok, want.kind, want.unit, want.prom, want.attrs)
 		}
 	}
-	if !slices.Equal(telemetry.KeyOperations, []string{"wrap", "unwrap", "describe", "identify", "lookup", "renew", "login"}) ||
+	if !slices.Equal(telemetry.KeyOperations, []string{"wrap", "unwrap", "describe", "identify", "lookup", "renew", "login", "key_create", "organization_encrypt", "organization_decrypt", "key_destroy"}) ||
 		!slices.Equal(telemetry.KeyOutcomes, []string{"ok", "unavailable", "denied", "not_found", "rejected", "refused"}) {
 		t.Errorf("the closed values: %v %v", telemetry.KeyOperations, telemetry.KeyOutcomes)
 	}
@@ -97,11 +97,11 @@ func TestKeyProviderInstruments(t *testing.T) {
 			r.m.ObserveKeyProviderRequest(op, time.Millisecond)
 		}
 		snap := r.collectT(t)
-		if n := len(snap.points(t, "pandokos.vault.provider.requests")); n != 42 {
-			t.Errorf("M59 has %d attribute sets, want at most and exactly 42 (7 operations by 6 outcomes)", n)
+		if n := len(snap.points(t, "pandokos.vault.provider.requests")); n != 66 {
+			t.Errorf("M59 has %d attribute sets, want exactly 66 (11 operations by 6 outcomes)", n)
 		}
-		if n := len(snap.points(t, "pandokos.vault.provider.request.duration")); n != 7 {
-			t.Errorf("M60 has %d attribute sets, want 7", n)
+		if n := len(snap.points(t, "pandokos.vault.provider.request.duration")); n != 11 {
+			t.Errorf("M60 has %d attribute sets, want 11", n)
 		}
 		for _, name := range []string{"pandokos.vault.provider.requests", "pandokos.vault.provider.request.duration", "pandokos.vault.provider.up", "pandokos.vault.provider.token.ttl"} {
 			for _, p := range snap.points(t, name) {

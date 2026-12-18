@@ -128,7 +128,7 @@ func poolConfig(o Options) (*pgxpool.Config, error) {
 }
 
 // ConnectDirect opens one connection as the user of o, for a command that works below the runtime roles
-// (tenant-move, section 5.4 of sprint 8.3): the connection is the caller's to close, and the same rules
+// (organization-move, sections 5.3 and 5.4 of sprint 13.4): the connection is the caller's to close, and the same rules
 // as the pools apply (no libpq environment, no service file, the password never in a string).
 func ConnectDirect(ctx context.Context, o ConnOptions, applicationName string) (*pgx.Conn, error) {
 	cfg, err := connConfig(o, applicationName)

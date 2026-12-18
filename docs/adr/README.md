@@ -100,6 +100,9 @@ A record is *proposed* until the maintainer accepts it, by merging its pull requ
 | [0092](0092-ceilings-by-level-and-the-counters-of-an-organization.md) | Ceilings by level and the counters of an organization | proposed |
 | [0093](0093-usage-totals-by-level.md) | Usage totals by level | proposed |
 | [0094](0094-the-event-log-and-the-webhook-of-an-organization.md) | The event log and the webhook of an organization | proposed |
+| [0095](0095-cells-belong-to-organizations-the-pin-and-the-move-of-an-organization.md) | Cells belong to organizations: the pin and the move of an organization | proposed |
+| [0096](0096-the-sign-in-provider-of-an-organization.md) | The sign-in provider of an organization | proposed |
+| [0097](0097-a-transit-key-per-organization.md) | A transit key per organization | proposed |
 
 ## Questions from SOW 0.1 and where they were decided
 
@@ -111,7 +114,7 @@ A record is *proposed* until the maintainer accepts it, by merging its pull requ
 | 4. Vault architecture and key management | 0008, 0073, 0090 |
 | 5. Separation of control and data plane | 0003 |
 | 6, 7. Service-account authentication, mTLS, JWT, SPIFFE, DPoP | 0005, 0087 (0086 superseded), 0091 |
-| 8. Federated identity, tenants and roles | 0006, 0022, 0056, 0057, 0058, 0089, 0091 |
+| 8. Federated identity, tenants and roles | 0006, 0022, 0056, 0057, 0058, 0089, 0091, 0096 |
 | 9. RBAC model and granularity | 0007, 0060, 0061 |
 | 10. What the platform admin can do with credentials | 0007, 0008 |
 | 11, 12. Provider APIs and degree of transparency | 0009 |
@@ -120,7 +123,7 @@ A record is *proposed* until the maintainer accepts it, by merging its pull requ
 | 15. Budget reservation under concurrency | 0012, 0078, 0092 |
 | 16. Audit retention and immutability | 0013 |
 | 17, 18. Events for external systems | 0014, 0070, 0071, 0072, 0094 |
-| 19. Kubernetes topologies and silos | 0016, 0084, 0085, 0079 (replicas behind a load balancer), 0081, 0082, 0083 (separate roles, the rolling upgrade, the Helm chart) |
+| 19. Kubernetes topologies and silos | 0016, 0084, 0085, 0095, 0079 (replicas behind a load balancer), 0081, 0082, 0083 (separate roles, the rolling upgrade, the Helm chart) |
 | 20. Service-level objectives | Targets in requirement GW-17; validated in epic 10 |
-| 21. Backup, recovery, cryptographic erasure | 0008, 0073, 0075, 0076, data model; the restore is drilled ([record](../operations/restore-drill-2026-12.md)) |
+| 21. Backup, recovery, cryptographic erasure | 0008, 0073, 0075, 0076, 0097, data model; the restore is drilled ([record](../operations/restore-drill-2026-12.md)) |
 | 22. Trust boundaries and threats | [Security model](../architecture/security-model.md), [review record](../architecture/threat-model-review-2026-11.md), 0074 |

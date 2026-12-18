@@ -44,6 +44,18 @@ entries:
     id: user-unmapped
     identifiers: {username: workload-unmapped}
     attrs: {name: workload-unmapped, type: service_account, path: pandokos}
+  # The person of the sign-in of an organization (sprint 13.4): an internal user with a password and the groups that the
+  # tests move it in and out of (the rules of the organization name them).
+  - model: authentik_core.user
+    id: user-org
+    identifiers: {username: org-person}
+    attrs: {name: org-person, email: org-person@example.test, type: internal, path: pandokos, password: !Env PANDOKOS_ORG_USER_PASSWORD}
+  - model: authentik_core.group
+    identifiers: {name: pandokos-org-admins}
+  - model: authentik_core.group
+    identifiers: {name: pandokos-org-auditors}
+  - model: authentik_core.group
+    identifiers: {name: pandokos-org-alpha}
   # A group for the service account of workload-a: T-842 reads it from a token of the profile scope.
   - model: authentik_core.group
     identifiers: {name: pandokos-admins}
@@ -72,20 +84,22 @@ entries:
       invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
       client_type: confidential
       # Off by default in this version: without it every token request is invalid_grant.
-      grant_types: [client_credentials]
+      # authorization_code: the sign-in of an organization uses this client with its secret (sprint 13.4).
+      grant_types: [client_credentials, authorization_code]
       # sub is the username of the service account (the default is a hash of the user ID).
       sub_mode: user_username
       client_id: pandokos-tests
       client_secret: !Env PANDOKOS_CLIENT_SECRET
       signing_key: !Find [authentik_crypto.certificatekeypair, [name, authentik Self-signed Certificate]]
       issuer_mode: per_provider
-      # Required by the schema; no browser flow is ever used.
       redirect_uris:
         - {matching_mode: strict, url: "https://pandokos.test/unused"}
+        - {matching_mode: strict, url: !Format ["%s/v1/auth/oidc/callback", !Env PANDOKOS_ORIGIN]}
       access_token_validity: minutes=5
       property_mappings:
         - !Find [authentik_providers_oauth2.scopemapping, [scope_name, openid]]
         - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-profile]]
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-email]]
   - model: authentik_core.application
     identifiers: {slug: pandokos-tests}
     attrs:

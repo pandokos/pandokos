@@ -14,16 +14,12 @@ import (
 type MoveOption func(*moveSpec)
 
 type moveSpec struct {
-	release        string
-	withoutSecrets bool
+	release string
 }
 
-// WithRelease ends the move with "tenant-move release --confirm name" at the source.
+// WithRelease ends the move with "organization-move release --confirm name" at the source; name is the
+// organization's.
 func WithRelease(name string) MoveOption { return func(s *moveSpec) { s.release = name } }
-
-// WithoutSecrets is the path of re-entry by the tenant (section 5.7): no re-wrap, and the import is made
-// with --without-secrets.
-func WithoutSecrets() MoveOption { return func(s *moveSpec) { s.withoutSecrets = true } }
 
 // MoveResult is what Move left behind: the bundle directory and the standard output and standard error of
 // every command it ran, in order, for the canary scans of the suites.
@@ -32,15 +28,17 @@ type MoveResult struct {
 	Outputs [][]byte
 }
 
-// Move runs the commands of the move of the tenant from one cell to the other, as the built binary, each with
-// its world's configuration file: export at the source, rewrap (unless WithoutSecrets), import at the
-// destination and, with WithRelease, release at the source. It does not suspend the tenant, resume it or
-// change the edge: the caller does, through the administration API, as the guide says. Each cell gets a
+// Move runs the commands of the move of the organization of a tenant from one cell to the other, as the built
+// binary, each with its world's configuration file: export at the source, rewrap, import at the destination and,
+// with WithRelease, release at the source. It does not suspend the organization, resume it or change the edge:
+// the caller does, through the administration API, as the guide says. Each cell gets a
 // transfer user of its own, made for the move and dropped when the test ends; their passwords are canaries of
 // the worlds. A command that exits non-zero fails the test; a suite that wants a refusal runs the command
 // itself with World.Command.
 func Move(tb testing.TB, from, to *topology.World, tenantID string, opts ...MoveOption) *MoveResult {
 	tb.Helper()
+	var organizationID string
+	from.DB.QueryRow(tb, `SELECT organization_id::text FROM pandokos.organization_tenant WHERE tenant_id = $1::uuid`, &organizationID, tenantID)
 	var spec moveSpec
 	for _, o := range opts {
 		o(&spec)
@@ -60,19 +58,13 @@ func Move(tb testing.TB, from, to *topology.World, tenantID string, opts ...Move
 		}
 	}
 	fromUser, fromPW := userOf(from)
-	step(from, "tenant-move", "export", "--config", from.ConfigFile(), "--user", fromUser, "--password-file", fromPW,
-		"--tenant", tenantID, "--out", res.Bundle)
-	if !spec.withoutSecrets {
-		step(to, "tenant-move", "rewrap", "--from-config", from.ConfigFile(), "--config", to.ConfigFile(), "--bundle", res.Bundle)
-	}
+	step(from, "organization-move", "export", "--config", from.ConfigFile(), "--user", fromUser, "--password-file", fromPW,
+		"--organization", organizationID, "--out", res.Bundle)
+	step(to, "organization-move", "rewrap", "--from-config", from.ConfigFile(), "--config", to.ConfigFile(), "--bundle", res.Bundle)
 	toUser, toPW := userOf(to)
-	imp := []string{"tenant-move", "import", "--config", to.ConfigFile(), "--user", toUser, "--password-file", toPW, "--bundle", res.Bundle}
-	if spec.withoutSecrets {
-		imp = append(imp, "--without-secrets")
-	}
-	step(to, imp...)
+	step(to, "organization-move", "import", "--config", to.ConfigFile(), "--user", toUser, "--password-file", toPW, "--bundle", res.Bundle)
 	if spec.release != "" {
-		step(from, "tenant-move", "release", "--config", from.ConfigFile(), "--user", fromUser, "--password-file", fromPW,
+		step(from, "organization-move", "release", "--config", from.ConfigFile(), "--user", fromUser, "--password-file", fromPW,
 			"--bundle", res.Bundle, "--confirm", spec.release)
 	}
 	return res

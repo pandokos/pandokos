@@ -4,10 +4,14 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
+	"strings"
+	"time"
 
+	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 )
@@ -171,4 +175,69 @@ func Probe(ctx context.Context, p KeyProvider) (version string, err error) {
 	default:
 		return "", fmt.Errorf("vault: the key provider cannot prove that it binds associated data: %w", err)
 	}
+}
+
+// CheckOrganizationKeys is the probe of the keys of organizations (pandokos kek check --organization-keys): it makes
+// a key named <prefix>check-<16 random hex>, wraps a random value with it, opens it, requires that other associated
+// data does not open it, and destroys the key; the key is destroyed whatever failed. report, when not nil, is
+// called with one line for each step that passed.
+func CheckOrganizationKeys(ctx context.Context, s OrganizationKeyService, report func(step string)) (err error) {
+	say := func(step string) {
+		if report != nil {
+			report(step)
+		}
+	}
+	var zero organization.ID
+	prefix := strings.TrimSuffix(s.KeyName(zero), zero.String())
+	suffix := make([]byte, 8)
+	if _, err := io.ReadFull(rand.Reader, suffix); err != nil {
+		return fmt.Errorf("vault: no random bytes: %w", err)
+	}
+	name := prefix + "check-" + hex.EncodeToString(suffix)
+	if _, err := s.EnsureKey(ctx, name); err != nil {
+		return fmt.Errorf("vault: the key of an organization cannot be created: %w", err)
+	}
+	say("create: ok")
+	defer func() {
+		// The key goes even when the caller gave up: a fresh time of its own.
+		dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+		defer cancel()
+		if derr := s.DestroyKey(dctx, name); derr != nil {
+			err = errors.Join(err, fmt.Errorf("vault: the key made by the check cannot be destroyed: %w", derr))
+			return
+		}
+		if err == nil {
+			say("destroy: ok")
+		}
+	}()
+	probe := make([]byte, organizationKeyLen)
+	defer clear(probe)
+	if _, err := io.ReadFull(rand.Reader, probe); err != nil {
+		return fmt.Errorf("vault: no random bytes: %w", err)
+	}
+	wrapped, err := s.WrapWith(ctx, name, probe, checkAAD)
+	if err != nil {
+		return fmt.Errorf("vault: the key of an organization cannot wrap: %w", err)
+	}
+	say("wrap: ok")
+	back, err := s.UnwrapWith(ctx, name, wrapped, checkAAD)
+	if err != nil {
+		return fmt.Errorf("vault: the key of an organization cannot unwrap what it wrapped: %w", err)
+	}
+	same := bytes.Equal(back, probe)
+	clear(back)
+	if !same {
+		return errors.New("vault: the key of an organization unwrapped other bytes than it wrapped")
+	}
+	say("unwrap: ok")
+	other, err := s.UnwrapWith(ctx, name, wrapped, checkOtherAAD)
+	switch {
+	case err == nil:
+		clear(other)
+		return ErrAADNotBound
+	case !errors.Is(err, ErrUnwrap):
+		return fmt.Errorf("vault: the key of an organization cannot prove that it binds associated data: %w", err)
+	}
+	say("other associated data: refused")
+	return nil
 }

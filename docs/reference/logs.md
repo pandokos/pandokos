@@ -103,7 +103,8 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `on_store_failure` | string | The setting limits.on_store_failure. |
 | `on_unknown_price` | string | The setting limits.on_unknown_price. |
 | `operation` | string | The operation of the administration API, or of the gateway route. |
-| `other_tenants` | integer | How many tenants the database holds besides the one the cell is pinned to, in any state. |
+| `organization` | string | The ID of an organization. |
+| `other_tenants` | integer | How many tenants and organizations the database holds outside the pin of the cell, in any state. |
 | `outage_ms` | integer | How long the counter store was unreachable, in milliseconds. |
 | `outage_seconds` | integer | The seconds the key service did not answer. |
 | `outcome` | string | How the request ended: ok, pandokos_error, client_error, client_cancelled, shutdown_aborted, timeout or upstream_aborted. A caller that goes away after the answer was written completely does not make a request client_cancelled. |
@@ -162,7 +163,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `usage_reader` | string | failed when the reader of the answer gave up. |
 | `usage_records` | integer | Usage records removed by a retention run, in total over the installation. |
 | `users` | integer | Users: split by organization by a pass, or left because their username is taken. |
-| `version` | string | The build version; for `organization webhook secret resealed`, the number of the key version that now seals the secret. |
+| `version` | string | The build version; for `organization webhook secret resealed` and `organization signin secret resealed`, the number of the key version that now seals the secret. |
 | `waited_seconds` | integer | How long a gateway has waited for its first worker, in seconds. |
 | `warning` | string | The text of a configuration warning; never a value. |
 | `workers` | integer | Destinations the event relay delivers to at once (event relay), or the live workers a gateway sees (the lines about workers). |
@@ -395,9 +396,9 @@ One run of the job `cell-pin-check` could not count the tenants of the database 
 ### `cell tier`
 
 Level: info
-Fields: `tier`, `cell`
+Fields: `tier`, `cell`, `organization`
 
-Written once at start by every process, after the schema check: `silo` when `tenancy.pinned_tenant` is set, `pool` when it is not; `cell` is `tenancy.cell_name`, empty when none is set. Needs no action; it lets an operator see which tier a process thinks it is.
+Written once at start by every process, after the schema check: `silo` when `tenancy.pinned_organization` or `tenancy.pinned_tenant` is set, `pool` when neither is; `cell` is `tenancy.cell_name`, empty when none is set; `organization` is the organization the cell is pinned to, and is absent for a pool cell and for a tenant that has no organization. Needs no action; it lets an operator see which tier a process thinks it is.
 
 ### `client certificates requested`
 
@@ -411,7 +412,20 @@ Written once at start by a process with the gateway role when `listeners.inferen
 Level: error
 Fields: `other_tenants`
 
-A cell pinned to one tenant found, in its database, other tenants besides the pinned one, in any state (the kept records of a deleted tenant included): `other_tenants` is how many. At start the process exits with code 1 before it listens; while it runs the line is written at each run of the job `cell-pin-check` (every 60 seconds) and `/readyz` answers 503 until the count is zero again. The tenant is refused anyway by the pin; the line says that the cell is not a silo any more. Find out how another tenant reached this database (a restored backup of a pool, an import into the wrong cell) and remove it or unpin the cell; the line never names the tenant.
+A cell pinned to one organization, or to one tenant, found in its database tenants or organizations outside the pin, in any state (the kept records of a deleted tenant included): `other_tenants` is how many. At start the process exits with code 1 before it listens; while it runs the line is written at each run of the job `cell-pin-check` (every 60 seconds) and `/readyz` answers 503 until the count is zero again. The tenant is refused anyway by the pin; the line says that the cell is not a silo any more. Find out how another tenant reached this database (a restored backup of a pool, an import into the wrong cell) and remove it or unpin the cell; the line never names the tenant.
+
+### `pinned tenant has no organization in this database`
+
+Level: warn
+
+Written once at start, after the line about `tenancy.pinned_tenant`, when the tenant the cell is pinned to belongs to no organization in the database. The pin stays the pin of v0.4: that tenant and no other. Put the tenant in an organization and pin the cell to the organization with `tenancy.pinned_organization`.
+
+### `tenancy.pinned_tenant is deprecated: set tenancy.pinned_organization`
+
+Level: warn
+Fields: `organization`
+
+Written once at start by every process of a cell configured with `tenancy.pinned_tenant`; `config check` prints the same line. `organization` is the organization the tenant belongs to, which is the one the cell now serves; it is absent when the tenant has none. Set `tenancy.pinned_organization` to it and remove `tenancy.pinned_tenant`; setting both is refused.
 
 ### `tenant refused by the cell pin`
 
@@ -786,6 +800,13 @@ Fields: `kek_version`, `rewrapped`
 
 A replaced key-encryption key version wraps no data key any more and was retired; `rewrapped` counts the keys this process re-wrapped for it. Its key file may now be removed from `vault.kek.local.unwrap_key_files` once no backup that holds credentials sealed under it is to be restored.
 
+### `organization transit key not destroyed`
+
+Level: warn
+Fields: `error_class`
+
+The worker could not destroy the transit key of an organization that was erased (the key service is away, or the token lacks the right); the key and its record stay, and the next pass of the job for organizations tries again ([key service guide](../operations/external-key.md#13-a-transit-key-for-each-organization)). The line names neither the organization nor the key.
+
 ### `vault cache flushed`
 
 Level: debug
@@ -799,6 +820,13 @@ Level: info
 Fields: `organization_id`, `version`
 
 The re-wrap pass sealed the secret of an organization's webhook again under the active version of the organization's key (`version`), so that the older version can be retired ([key guide](../operations/vault.md#6b-organization-keys)).
+
+### `organization signin secret resealed`
+
+Level: info
+Fields: `organization_id`, `version`
+
+The re-wrap pass sealed the client secret of an organization's sign-in provider again under the active version of the organization's key (`version`), so that the older version can be retired; both logs record it as `organization_signin_provider.reseal`.
 
 ## Gateway
 

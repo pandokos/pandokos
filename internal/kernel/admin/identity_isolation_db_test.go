@@ -35,6 +35,13 @@ var organizationOperations13_2 = []string{
 	"disableOrganizationTenantCredential", "revokeOrganizationTenantCredential", "createOrganizationAdministrator",
 }
 
+// organizationOperations13_4 are the operations under /v1/organizations/{organization} that sprint 13.4 adds: T-1626 walks them.
+var organizationOperations13_4 = []string{
+	"getOrganizationSigninProvider",
+	"putOrganizationSigninProvider",
+	"deleteOrganizationSigninProvider",
+}
+
 // organizationOperations13_3 are the operations under /v1/organizations/{organization} that sprint 13.3 adds: T-1575 walks them.
 var organizationOperations13_3 = []string{
 	"listOrganizationModelGrants",
@@ -118,7 +125,7 @@ func TestIdentityOperationsAreIsolated(t *testing.T) {
 	prefix := "/v1/organizations/{organization}"
 	walked := 0
 	for _, op := range adminapi.Operations {
-		if !strings.HasPrefix(op.Path, prefix) || organizationOperations13_1[op.ID] || slices.Contains(organizationOperations13_3, op.ID) {
+		if !strings.HasPrefix(op.Path, prefix) || organizationOperations13_1[op.ID] || slices.Contains(organizationOperations13_3, op.ID) || slices.Contains(organizationOperations13_4, op.ID) {
 			continue
 		}
 		if !known[op.ID] {

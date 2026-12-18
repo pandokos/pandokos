@@ -56,8 +56,8 @@ func TestCatalogueAdditions(t *testing.T) {
 			support = append(support, p)
 		}
 	}
-	if count[authz.ScopeTenant] != 37 || count[authz.ScopePlatform] != 36 || count[authz.ScopeSelf] != 2 || count[authz.ScopeOrganization] != 31 || len(authz.Catalogue()) != 106 {
-		t.Errorf("scopes %v (%d permissions), want 37 tenant, 35 platform, 2 self, 31 organization (106)", count, len(authz.Catalogue()))
+	if count[authz.ScopeTenant] != 37 || count[authz.ScopePlatform] != 36 || count[authz.ScopeSelf] != 2 || count[authz.ScopeOrganization] != 33 || len(authz.Catalogue()) != 108 {
+		t.Errorf("scopes %v (%d permissions), want 37 tenant, 35 platform, 2 self, 33 organization (108)", count, len(authz.Catalogue()))
 	}
 	wantInTenant := []string{"tenant_credential:read", "tenant_credential:revoke", "tenant_support:open", "tenant_support:read"}
 	if got := names(inTenant); !reflect.DeepEqual(got, wantInTenant) {

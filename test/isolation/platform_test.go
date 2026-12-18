@@ -162,6 +162,13 @@ func TestPlatformSeesNoTenantUsage(t *testing.T) {
 				"tenant_outbox_retention":          "record",
 				// Sprint 8.3: the count of other tenants a pinned cell asks at start.
 				"cell_other_tenants": "bigint",
+				// Sprint 13.4: the three questions of a cell pinned to an organization.
+				"cell_organization_of":      "uuid",
+				"cell_organization_holds":   "boolean",
+				"cell_outside_organization": "bigint",
+				// Sprint 13.4: the user of a sign-in through the provider of an organization, and the adoption of federated users.
+				"organization_signin_user":        "TABLE(o_user_id uuid, o_state text, o_created boolean, o_previous_roles text[])",
+				"organization_signin_adopt_users": "integer",
 				// Sprint 13.1: the sealing trigger of an organization's log, the functions through which an organization
 				// administers its tenants (metadata only), the platform's operations on an organization, the keys of an
 				// organization and the record of a completed upgrade.
@@ -201,7 +208,7 @@ func TestPlatformSeesNoTenantUsage(t *testing.T) {
 				"organization_user_release":            "integer",
 				"organization_user_tenants":            "SETOF uuid",
 				"organization_user_update":             "text",
-				"organization_users":                   "TABLE(id uuid, display_name text, email text, state text, state_changed_at timestamp with time zone, roles text[], username text, must_change boolean, password_expires_at timestamp with time zone, split boolean, created_at timestamp with time zone, updated_at timestamp with time zone)",
+				"organization_users":                   "TABLE(id uuid, display_name text, email text, state text, state_changed_at timestamp with time zone, roles text[], username text, must_change boolean, password_expires_at timestamp with time zone, split boolean, created_at timestamp with time zone, updated_at timestamp with time zone, sign_in text)",
 				"platform_issuer_convert":              "text",
 				"platform_key_account_sync":            "trigger",
 				"platform_keys_adopt":                  "integer",

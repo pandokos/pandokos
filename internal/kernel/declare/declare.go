@@ -206,6 +206,23 @@ type EventWebhook struct {
 	Enabled *bool  `yaml:"enabled,omitempty"`
 }
 
+// SigninProvider is the sign-in provider of an organization: the members of the registration except the client secret,
+// which no document carries. A member left out keeps the value of the cell; the lists are replaced as a whole.
+type SigninProvider struct {
+	Issuer        string   `yaml:"issuer"`
+	ClientID      string   `yaml:"client_id"`
+	ClientAuth    string   `yaml:"client_auth,omitempty"`
+	Scopes        []string `yaml:"scopes,omitempty"`
+	Algorithms    []string `yaml:"algorithms,omitempty"`
+	NameClaim     string   `yaml:"name_claim,omitempty"`
+	EmailClaim    string   `yaml:"email_claim,omitempty"`
+	GroupsClaim   string   `yaml:"groups_claim,omitempty"`
+	GroupRules    []string `yaml:"group_rules,omitempty"`
+	AutoProvision *bool    `yaml:"auto_provision,omitempty"`
+	DisplayName   string   `yaml:"display_name,omitempty"`
+	Enabled       *bool    `yaml:"enabled,omitempty"`
+}
+
 // Options are what the caller gives Diff and Apply beyond the document.
 type Options struct {
 	// SecretSink receives the signing secret of an event destination that apply creates, under the

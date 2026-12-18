@@ -13,11 +13,12 @@ import (
 
 	"github.com/pandokos/pandokos/internal/config"
 	"github.com/pandokos/pandokos/internal/kernel/store"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/telemetry"
 )
 
 // The pin of a cell at run time (sprint 8.3, sections 5.1 and 5.2): the line that says the tier, the count of
-// other tenants at start and the job that repeats it, the readiness check, the source of M77 and the callback
+// tenants and organizations outside the pin at start and the job that repeats it, the readiness check, the source of M77 and the callback
 // that counts and says what the pin refused.
 
 const (
@@ -33,8 +34,9 @@ const (
 	cellCheckIntervalVar = "PANDOKOS_TEST_CELL_CHECK_INTERVAL"
 )
 
-// errCellNotReady is what the readiness check answers while another tenant is in the database of a pinned cell.
-var errCellNotReady = errors.New("the database holds a tenant besides the pinned one")
+// errCellNotReady is what the readiness check answers while the database of a pinned cell holds something outside
+// the pin.
+var errCellNotReady = errors.New("the database holds tenants or organizations outside the pin")
 
 // cellPin is the pin of one process. Its zero Pin is a pool cell: nothing here does anything then, except the line
 // that says so.
@@ -42,8 +44,10 @@ type cellPin struct {
 	cfg    *config.Config
 	logger *slog.Logger
 	every  time.Duration
+	// pin is the pin of the configuration until start, then the one the pools resolved.
+	pin tenant.Pin
 
-	others  atomic.Int64 // the last count of other tenants
+	others  atomic.Int64 // the last count of tenants and organizations outside the pin
 	counted atomic.Bool  // whether there is one
 	metrics atomic.Pointer[telemetry.Metrics]
 
@@ -52,7 +56,7 @@ type cellPin struct {
 }
 
 func newCellPin(cfg *config.Config, logger *slog.Logger, environ []string) *cellPin {
-	c := &cellPin{cfg: cfg, logger: logger, every: cellCheckEvery, lastSay: map[string]time.Time{}}
+	c := &cellPin{cfg: cfg, logger: logger, pin: cfg.Pin(), every: cellCheckEvery, lastSay: map[string]time.Time{}}
 	for i := len(environ) - 1; i >= 0; i-- {
 		if v, ok := strings.CutPrefix(environ[i], cellCheckIntervalVar+"="); ok {
 			if d, err := time.ParseDuration(v); err == nil && d > 0 {
@@ -64,8 +68,8 @@ func newCellPin(cfg *config.Config, logger *slog.Logger, environ []string) *cell
 	return c
 }
 
-// pinned reports whether the cell serves one tenant.
-func (c *cellPin) pinned() bool { return c.cfg.Pin().Pinned() }
+// pinned reports whether the cell serves one organization or one tenant.
+func (c *cellPin) pinned() bool { return c.pin.Pinned() }
 
 // tier is "silo" for a pinned cell and "pool" for any other.
 func (c *cellPin) tier() string {
@@ -99,11 +103,26 @@ func (p *process) legacyToken() {
 	}
 }
 
-// start says the tier and, in a pinned cell, counts the other tenants: more than zero is the line
-// "pinned cell holds other tenants" and false. It runs after the schema check, before a listener opens and
-// before a job is registered.
+// start says the tier and, in a pinned cell, counts what is outside the pin: more than zero is the line
+// "pinned cell holds other tenants" and false. A pin of a tenant is the deprecated one: the line says so, and
+// names the organization the tenant resolved to, or that there is none. It runs after the schema check and the
+// resolution of the pin, before a listener opens and before a job is registered.
 func (c *cellPin) start(ctx context.Context, db *store.DB) (ok bool, err error) {
-	c.logger.Info("cell tier", "tier", c.tier(), "cell", c.cfg.Tenancy.CellName)
+	c.pin = db.Pin()
+	if c.cfg.Tenancy.PinnedTenant != "" && c.cfg.Tenancy.PinnedOrganization == "" {
+		switch c.pin.Kind() {
+		case tenant.PinOrganization:
+			c.logger.Warn(deprecatedPin, "organization", c.pin.Organization().String())
+		default:
+			c.logger.Warn(deprecatedPin)
+			c.logger.Warn("pinned tenant has no organization in this database")
+		}
+	}
+	if c.pin.Kind() == tenant.PinOrganization {
+		c.logger.Info("cell tier", "tier", c.tier(), "cell", c.cfg.Tenancy.CellName, "organization", c.pin.Organization().String())
+	} else {
+		c.logger.Info("cell tier", "tier", c.tier(), "cell", c.cfg.Tenancy.CellName)
+	}
 	if !c.pinned() {
 		return true, nil
 	}
@@ -114,12 +133,15 @@ func (c *cellPin) start(ctx context.Context, db *store.DB) (ok bool, err error) 
 	return n == 0, nil
 }
 
-// count asks the database how many tenants it holds besides the pinned one, keeps the answer for the readiness
-// check and the gauge, and writes the line when there are some.
+// deprecatedPin is the line that says that tenancy.pinned_tenant is on its way out.
+const deprecatedPin = "tenancy.pinned_tenant is deprecated: set tenancy.pinned_organization"
+
+// count asks the database how many tenants and organizations it holds outside the pin, keeps the answer for the
+// readiness check and the gauge, and writes the line when there are some.
 func (c *cellPin) count(ctx context.Context, db *store.DB) (int64, error) {
 	qctx, cancel := context.WithTimeout(ctx, cellCheckTimeout)
 	defer cancel()
-	n, err := db.CellOtherTenants(qctx, c.cfg.Pin().ID())
+	n, err := db.CellOutside(qctx)
 	if err != nil {
 		return 0, err
 	}
@@ -165,14 +187,21 @@ func (c *cellPin) source() func() (int64, bool) {
 	return func() (int64, bool) { return c.others.Load(), c.counted.Load() }
 }
 
-// printTier writes the tier of a configuration, for config check, when the cell is pinned.
+// printTier writes the tier of a configuration, for config check, when the cell is pinned. The database is not
+// asked: a pin of a tenant is shown as the deprecated one.
 func printTier(w io.Writer, cfg *config.Config) {
-	if !cfg.Pin().Pinned() {
+	pin := cfg.Pin()
+	if !pin.Pinned() {
 		return
 	}
 	name := cfg.Tenancy.CellName
 	if name == "" {
 		name = "unnamed"
 	}
-	fmt.Fprintf(w, "tier: silo (cell %s)\n", name)
+	if pin.Kind() == tenant.PinOrganization {
+		fmt.Fprintf(w, "tier: silo (cell %s, organization %s)\n", name, pin.Organization())
+		return
+	}
+	fmt.Fprintf(w, "tier: silo (cell %s, tenant %s, deprecated)\n", name, pin.ID())
+	fmt.Fprintln(w, deprecatedPin)
 }

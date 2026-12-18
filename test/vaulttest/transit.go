@@ -26,6 +26,11 @@ type TransitSetup struct {
 	AppRoleMount string        // default "approle"
 	TTL, MaxTTL  time.Duration // the lifetime of the token, or of the tokens of the role
 	Renewable    bool          // a token only: an AppRole's tokens are always renewable
+	// OrganizationKeys, when it is not empty, is the prefix of the names of the organizations' keys: the token gets
+	// the paths of the policy file of the administration and the worker under it (sprint 13.4), or those of the
+	// gateway's file when GatewayOrganizationKeys is set. A token only.
+	OrganizationKeys        string
+	GatewayOrganizationKeys bool
 }
 
 // TransitFiles are the files and the names Transit made. The files have mode 0600 and live in the
@@ -73,7 +78,11 @@ func Transit(tb testing.TB, s *transittest.Server, o TransitSetup) TransitFiles 
 	}
 	switch o.Method {
 	case "token":
-		f.Token = sc.Token(transittest.TokenOptions{TTL: o.TTL, MaxTTL: o.MaxTTL, Renewable: o.Renewable, Mount: o.Mount, Key: o.Key})
+		to := transittest.TokenOptions{TTL: o.TTL, MaxTTL: o.MaxTTL, Renewable: o.Renewable, Mount: o.Mount, Key: o.Key}
+		if o.OrganizationKeys != "" {
+			to.Paths = append(transittest.DefaultPaths(o.Mount, o.Key), transittest.OrganizationKeyPaths(o.Mount, o.OrganizationKeys, o.GatewayOrganizationKeys)...)
+		}
+		f.Token = sc.Token(to)
 		f.TokenFile = write("token", f.Token)
 	case "approle":
 		f.RoleID, f.SecretID = sc.AppRole(o.AppRoleMount, transittest.RoleOptions{TokenTTL: o.TTL, TokenMaxTTL: o.MaxTTL, Mount: o.Mount, Key: o.Key})

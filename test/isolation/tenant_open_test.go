@@ -289,6 +289,12 @@ var definerCalls = map[string]definerCall{
 	// Sprint 8.3: the count of other tenants a pinned cell asks for reads the tenant table under the erasure
 	// setting it sets itself and returns a number.
 	"cell_other_tenants": {sql: `SELECT pandokos.cell_other_tenants($1::uuid), $2::uuid, $3, $4`},
+	// Sprint 13.4: the three questions of a cell pinned to an organization.
+	"cell_organization_of":            {sql: `SELECT pandokos.cell_organization_of($1::uuid), $2::uuid, $3, $4`},
+	"cell_organization_holds":         {sql: `SELECT pandokos.cell_organization_holds('0192f0f0-5555-7000-8000-000000000005'::uuid, $1::uuid), $2::uuid, $3, $4`},
+	"organization_signin_user":        {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.organization_signin_user('https://fixture.example', 'fx', NULL, NULL, NULL, false, false) r`},
+	"organization_signin_adopt_users": {sql: `SELECT pandokos.organization_signin_adopt_users('0192f0f0-5555-7000-8000-000000000005'::uuid), $1::uuid, $2::uuid, $3, $4`},
+	"cell_outside_organization":       {sql: `SELECT pandokos.cell_outside_organization('0192f0f0-5555-7000-8000-000000000005'::uuid), $1::uuid, $2::uuid, $3, $4`},
 	// Sprint 13.1: the functions of organizations. Called in the session of a closed tenant, none has the scope it
 	// needs, so each refuses and writes nothing; the two without a scope (the key lookup and the record of a
 	// failure) answer for a key ID that does not exist.

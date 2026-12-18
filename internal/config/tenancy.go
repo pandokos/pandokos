@@ -3,6 +3,7 @@ package config
 import (
 	"regexp"
 
+	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 )
 
@@ -11,7 +12,9 @@ func init() { keyTable = append(keyTable, tenancyKeys()...) }
 // tenancyKeys returns the keys of sprint 8.3: the pin of a cell, and sprint 8.4: the request of a client certificate.
 func tenancyKeys() []keyDef {
 	return []keyDef{
-		def("tenancy.pinned_tenant", "tenant ID", "", "The one tenant this cell serves; empty: a pool cell",
+		def("tenancy.pinned_organization", "organization ID", "", "The one organization this cell serves, with its tenants; empty: a pool cell",
+			setString(func(c *Config) *string { return &c.Tenancy.PinnedOrganization })),
+		def("tenancy.pinned_tenant", "tenant ID", "", "Deprecated: use tenancy.pinned_organization. The one tenant this cell serves, resolved to its organization when the database knows one; empty: a pool cell",
 			setString(func(c *Config) *string { return &c.Tenancy.PinnedTenant })),
 		def("tenancy.cell_name", "name", "", "A name for the cell, written in the start line, in the manifest of a move and in the audit rows of a move",
 			setString(func(c *Config) *string { return &c.Tenancy.CellName })),
@@ -24,10 +27,18 @@ func tenancyKeys() []keyDef {
 
 var reCellName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
-// validateTenancy applies the rules of section 5.1: the pin is the canonical text of a non-zero tenant ID and
-// the cell name is a DNS label. No message quotes a value.
+// validateTenancy applies the rules of section 5.1: the pin is the canonical text of a non-zero organization or
+// tenant ID, only one of the two keys is set, and the cell name is a DNS label. No message quotes a value.
 func validateTenancy(c *Config) []Problem {
 	var ps []Problem
+	if v := c.Tenancy.PinnedOrganization; v != "" {
+		if _, err := organization.ParseID(v); err != nil {
+			ps = append(ps, Problem{Key: "tenancy.pinned_organization", Message: "must be empty or the ID of an organization: a lower-case UUID with hyphens"})
+		}
+		if c.Tenancy.PinnedTenant != "" {
+			ps = append(ps, Problem{Key: "tenancy.pinned_tenant", Message: "set tenancy.pinned_organization only"})
+		}
+	}
 	if v := c.Tenancy.PinnedTenant; v != "" {
 		if _, err := tenant.ParseID(v); err != nil {
 			ps = append(ps, Problem{Key: "tenancy.pinned_tenant", Message: "must be empty or the ID of a tenant: a lower-case UUID with hyphens"})
@@ -39,9 +50,25 @@ func validateTenancy(c *Config) []Problem {
 	return ps
 }
 
-// Pin returns the pin the configuration describes: the zero Pin (a pool cell) when tenancy.pinned_tenant is
-// empty. The value is validated by Load; an invalid one reads as a pool cell only on a Config not made by Load.
+// tenancyWarnings is the deprecation of the pin of a tenant.
+func tenancyWarnings(c *Config) []Warning {
+	if c.Tenancy.PinnedTenant == "" || c.Tenancy.PinnedOrganization != "" {
+		return nil
+	}
+	return []Warning{{Key: "tenancy.pinned_tenant", Message: "deprecated: pin the cell to the organization of the tenant with tenancy.pinned_organization; the key is removed in a later release"}}
+}
+
+// Pin returns the pin the configuration describes, before the database has been asked: the zero Pin (a pool
+// cell) when both keys are empty, the pin of the organization, or the pin of a tenant that store.DB.ResolvePin
+// turns into the pin of its organization. The values are validated by Load; an invalid one reads as a pool cell
+// only on a Config not made by Load.
 func (c *Config) Pin() tenant.Pin {
+	if c.Tenancy.PinnedOrganization != "" {
+		if id, err := organization.ParseID(c.Tenancy.PinnedOrganization); err == nil {
+			return tenant.PinToOrganization(id)
+		}
+		return tenant.Pin{}
+	}
 	if c.Tenancy.PinnedTenant == "" {
 		return tenant.Pin{}
 	}

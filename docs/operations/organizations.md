@@ -167,5 +167,20 @@ The organization governs what its tenants may use and spend, and each level sees
 
 ## 9. Cells and moves
 
-A cell pinned to a tenant reaches only that tenant's organization and creates none (`cell_pinned`); the organization
-pin comes with sprint 13.4. A tenant moves between cells as before ([tenant move guide](tenant-move.md#organizations)); its identity mappings travel in the form of v0.4 and the destination converts them (until sprint 13.4). Its model grants travel; the organization's ceilings on it do not, and the report of the move says so.
+A cell belongs to whole organizations. `tenancy.pinned_organization` makes a cell a silo of one organization: it serves
+the organization and all its tenants, refuses any other, creates no organization (`cell_pinned`) and lets the pinned
+organization create its tenants ([cells guide](cells.md)). `tenancy.pinned_tenant` of v0.4 still starts, is read as the
+organization of that tenant, and warns.
+
+An organization moves between cells as a whole, with all its tenants, its people, programs, issuers, ceilings and grants,
+its logs and its key-encryption key, with `pandokos organization-move` ([move guide](organization-move.md)). A tenant does
+not move alone, and nothing of an organization is dropped at the destination for want of a counterpart: its ceilings and
+grants travel with it. The organization and its tenants are suspended from before the export until the operator resumes
+them at the destination.
+
+## 10. Its own sign-in provider and its own key
+
+An organization registers one OpenID Connect provider for its people ([sign-in guide, section 9b](sign-in.md#9b-the-provider-of-an-organization)),
+and an installation with the transit provider can give it a key of its own in the key service
+([external key guide, section 13](external-key.md#13-a-transit-key-for-each-organization)). Both follow the organization when it
+moves, and both are erased with it.

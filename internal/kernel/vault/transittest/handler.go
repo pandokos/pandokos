@@ -118,20 +118,15 @@ func (e *exchange) route() {
 		return
 	}
 	capab := "update"
-	if e.r.Method == http.MethodGet {
+	switch e.r.Method {
+	case http.MethodGet:
 		capab = "read"
+	case http.MethodDelete:
+		capab = "delete"
 	}
-	if !tok.root {
-		ok := false
-		for _, pp := range tok.paths {
-			if pp.Path == p && pp.Capability == capab {
-				ok = true
-			}
-		}
-		if !ok {
-			e.denied()
-			return
-		}
+	if !tok.root && !tok.allows(p, capab) {
+		e.denied()
+		return
 	}
 	if scope == nil {
 		e.fail(http.StatusNotFound)
@@ -223,25 +218,22 @@ func (e *exchange) transit(scope *Scope, tok *token, p string) {
 	}
 	op, name := segs[0], segs[1]
 	k := scope.keys[mount+"/"+name]
-	switch {
-	case op == "keys" && len(segs) == 2 && e.r.Method == http.MethodGet:
-		if k == nil {
-			e.fail(http.StatusNotFound)
-			return
-		}
-		e.describe(name, k)
+	if op == "keys" {
+		e.keys(scope, mount, name, segs[2:], k)
 		return
-	case e.r.Method != http.MethodPost || len(segs) < 2:
+	}
+	if e.r.Method != http.MethodPost {
 		e.fail(http.StatusNotFound)
 		return
 	}
 	if k == nil {
-		if op == "encrypt" && tok.root {
+		switch {
+		case op == "encrypt" && len(segs) == 2 && (tok.root || tok.allows(p, "create")):
 			k = scope.createKey(mount, name, KeyOptions{})
-		} else if op == "encrypt" {
+		case op == "encrypt":
 			e.denied()
 			return
-		} else {
+		default:
 			e.fail(http.StatusBadRequest, "encryption key not found")
 			return
 		}
@@ -267,6 +259,72 @@ func (e *exchange) transit(scope *Scope, tok *token, p string) {
 		e.hmac(k, in.Input, in.KeyVersion)
 	default:
 		e.fail(http.StatusNotFound)
+	}
+}
+
+// keys serves keys/NAME: describe, create (an existing key is described as it is, whatever type is asked),
+// keys/NAME/config (deletion_allowed) and the delete, which as in the real services needs deletion_allowed and
+// answers 400, not 404, for a key that is not there.
+func (e *exchange) keys(scope *Scope, mount, name string, rest []string, k *key) {
+	var in struct {
+		Type            string `json:"type"`
+		DeletionAllowed *bool  `json:"deletion_allowed"`
+		Exportable      bool   `json:"exportable"`
+		Derived         bool   `json:"derived"`
+		PlaintextBackup bool   `json:"allow_plaintext_backup"`
+	}
+	if len(e.body) > 0 && json.Unmarshal(e.body, &in) != nil {
+		e.fail(http.StatusBadRequest, "failed to parse request body")
+		return
+	}
+	switch {
+	case len(rest) == 0 && e.r.Method == http.MethodGet:
+		if k == nil {
+			e.fail(http.StatusNotFound)
+			return
+		}
+		e.describe(name, k)
+	case len(rest) == 0 && e.r.Method == http.MethodPost:
+		if k == nil {
+			switch in.Type {
+			case "", "aes256-gcm96", "chacha20-poly1305":
+			default:
+				e.fail(http.StatusBadRequest, "unknown key type "+in.Type)
+				return
+			}
+			k = scope.createKey(mount, name, KeyOptions{Type: in.Type, Exportable: in.Exportable, Derived: in.Derived, PlaintextBackup: in.PlaintextBackup})
+		}
+		e.describe(name, k)
+	case len(rest) == 0 && e.r.Method == http.MethodDelete:
+		switch {
+		case k == nil:
+			e.fail(http.StatusBadRequest, "error deleting policy "+name+": could not delete key; not found")
+		case !k.opts.DeletionAllowed:
+			e.fail(http.StatusBadRequest, "error deleting policy "+name+": deletion is not allowed for this key")
+		default:
+			delete(scope.keys, mount+"/"+name)
+			e.w.WriteHeader(http.StatusNoContent)
+		}
+	case len(rest) == 1 && rest[0] == "config" && e.r.Method == http.MethodPost:
+		if k == nil {
+			e.fail(http.StatusBadRequest, "no existing key named "+name+" could be found")
+			return
+		}
+		if in.DeletionAllowed != nil {
+			k.opts.DeletionAllowed = *in.DeletionAllowed
+		}
+		e.describe(name, k)
+	case len(rest) == 1 && rest[0] == "rotate" && e.r.Method == http.MethodPost:
+		if k == nil {
+			e.fail(http.StatusBadRequest, "key not found")
+			return
+		}
+		k.addVersion(e.s.now())
+		e.describe(name, k)
+	case len(rest) > 1 || (len(rest) == 1 && rest[0] != "config"):
+		e.fail(http.StatusNotFound)
+	default:
+		e.fail(http.StatusMethodNotAllowed)
 	}
 }
 

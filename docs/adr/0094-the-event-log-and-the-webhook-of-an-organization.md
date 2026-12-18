@@ -96,6 +96,12 @@ webhook is a new outbound channel with a secret that the organization must be ab
   skipped event.
 - **`organization_event:read` for the webhook's writes.** It would let an auditor change where events go.
 
+## Amendment (sprint 13.4)
+
+Point 7 is decided: the organization's event log keeps following `events.retention`, and no setting of its own is added.
+The log, the webhook and its secret travel with the organization when it moves ([ADR 0095](0095-cells-belong-to-organizations-the-pin-and-the-move-of-an-organization.md)).
+
 ## History
 
 - 2026-12-16: proposed with sprint 13.3.
+- 2026-12-17: amended by sprint 13.4: point 7 decided, the log keeps `events.retention`; the log moves with its organization.

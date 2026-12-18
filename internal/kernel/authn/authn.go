@@ -59,8 +59,8 @@ type Options struct {
 	CacheTTL time.Duration // 0: no cache
 	Now      func() time.Time
 	Tokens   TokenOptions // used when Kinds has KindToken
-	// Pin is the tenant a silo cell serves; the zero value is a pool cell (sprint 8.3, section 5.1). A principal
-	// of another tenant is refused as ReasonTenantNotPinned.
+	// Pin is what a silo cell serves; the zero value is a pool cell (sprint 8.3, section 5.1; sprint 13.4). A principal
+	// of another tenant or organization is refused as ReasonTenantNotPinned.
 	Pin tenant.Pin
 	// OnPinRefusal, when set, is called with the guard ("authn") each time the pin refuses a principal.
 	OnPinRefusal func(guard string)
@@ -135,12 +135,17 @@ func (a *Authenticator) notPinned() error {
 	return &Failure{Reason: ReasonTenantNotPinned}
 }
 
-// allows reports whether the pin lets the tenant id through; a refusal is the error to return.
-func (a *Authenticator) allows(id tenant.ID) error {
-	if a.pin.Allows(id) {
-		return nil
+// allows reports whether the pin lets the tenant id through; a refusal is the error to return, and a pin that
+// cannot be checked is the database being unavailable.
+func (a *Authenticator) allows(ctx context.Context, id tenant.ID) error {
+	ok, err := a.db.PinAllowsTenantFor(ctx, a.pin, id)
+	if err != nil {
+		return unavailable(err)
 	}
-	return a.notPinned()
+	if !ok {
+		return a.notPinned()
+	}
+	return nil
 }
 
 func unavailable(err error) error {
@@ -159,7 +164,7 @@ func (a *Authenticator) Authenticate(ctx context.Context, presented string) (aut
 func (a *Authenticator) AuthenticateOn(ctx context.Context, presented string, peer []*x509.Certificate) (authz.Principal, error) {
 	p, kind, err := a.authenticate(ctx, presented, peer)
 	if err == nil && !p.TenantID.IsZero() {
-		if perr := a.allows(p.TenantID); perr != nil {
+		if perr := a.allows(ctx, p.TenantID); perr != nil {
 			p, err = authz.Principal{}, perr
 		}
 	}
@@ -215,6 +220,9 @@ func (a *Authenticator) organization(ctx context.Context, keyID string, hash [32
 		acct queries.GetOrganizationAccountPrincipalRow
 		org  queries.PandokosOrganization
 	)
+	if allowed, decided := a.pin.AllowsOrganization(oid); decided && !allowed {
+		return authz.Principal{}, a.notPinned()
+	}
 	err = a.db.WithOrganization(ctx, oid, func(ctx context.Context, tx store.Tx) error {
 		q := queries.New(tx)
 		var err error
@@ -328,7 +336,7 @@ func (a *Authenticator) virtual(ctx context.Context, keyID string, hash [32]byte
 			}
 			return authz.Principal{}, &Failure{Reason: ReasonUnknownKey, KeyID: keyID}
 		}
-		if err := a.allows(tid); err != nil {
+		if err := a.allows(ctx, tid); err != nil {
 			return authz.Principal{}, err
 		}
 		var row queries.GetKeyPrincipalRow

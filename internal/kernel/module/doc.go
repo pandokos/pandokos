@@ -4,6 +4,6 @@
 //
 // A module value is cheap to build and does no I/O until Register: the command line, the generators and the
 // tests build the list to read the declarations and never call Register. The mechanisms of the kernel
-// (declare, tenantexport, tenantmove, outbox, admin) take plain lists and import no module; the caller fills
+// (declare, tenantexport, move, outbox, admin) take plain lists and import no module; the caller fills
 // them from the modules.
 package module

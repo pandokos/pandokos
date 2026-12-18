@@ -207,6 +207,11 @@ Every identifier of the [security model](security-model.md) has one row. The sta
 | TM-85 | proved (wording corrected) | F-28: the escalation guard named, with its proof |
 | TM-86 | test added | new row: an altered bundle; `tenantmove.TestBundleFileDigests`; residual F-30 |
 | TM-87 | proved | new row: one role's process and another role's credentials; residuals (the key-encryption key in every role, the counter store's credential shared by gateway and worker) rest on ADR 0081, accepted on 2026-12-10 (F-32) |
+| TM-88 | test added | new row (sprint 13.4): the pin of a cell names an organization; `store.TestOrganizationPin`, `store.TestCellOutside`, `authn.TestOrganizationPinRefusesOtherOrganization` |
+| TM-89 | test added | new row (sprint 13.4): the key service's token creates and destroys only keys under the prefix of the organization keys; the policy files and the erasure are tested against the double and both services |
+| TM-90 | test added | new row (sprint 13.4): the client secret of an organization's sign-in provider is sealed and appears nowhere; `signin.TestSigninCanary` |
+| TM-91 | test added | new row (sprint 13.4): the organization of a sign-in is the stored transaction's; `signin.TestOrganizationFromTransaction` |
+| TM-92 | test added | new row (sprint 13.4): the addresses of a customer's provider pass the egress guard; `signin.TestEgress` |
 
 Of the 28 identifiers that epic 8 added with the sprints' designs (TB-9 to TB-11, TM-61 to TM-85): 23 were proved as
 written, 1 had its wording corrected (TM-85), 3 had a control without a test (TB-9, TM-61, and TM-64, whose wording was

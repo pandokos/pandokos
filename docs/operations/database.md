@@ -934,7 +934,7 @@ Migration `0019` (sprint 8.3) declares `compatible-from 18`. It adds:
   `0020` drops them (section 23). No release was built for schema 19.
 
 No runtime role gains a grant, a policy or a setting for the move of a tenant, and none for the pin. The **transfer
-user** of [`pandokos tenant-move`](tenant-move.md) is created by you, not by a migration: a login that is a member of
+user** of [`pandokos organization-move`](organization-move.md) is created by you, not by a migration: a login that is a member of
 `pandokos_owner` with `BYPASSRLS`, and `GRANT SET ON PARAMETER session_replication_role` to it, for the length of a move.
 Privilege roles are cluster-wide: a role created for a move in one cell's cluster exists for every database of the
 cluster, so create it with a name of its own and drop it (the `REVOKE` first) when the move is over. Two cells in one

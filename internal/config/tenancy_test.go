@@ -103,7 +103,7 @@ func TestTenancyKeys(t *testing.T) {
 			}
 		}
 	})
-	t.Run("the keys are installation keys and the pin is read by serve, config check and tenant-move", func(t *testing.T) {
+	t.Run("the keys are installation keys and the pin is read by serve, config check and organization-move", func(t *testing.T) {
 		for _, k := range []string{pinned, name, "listeners.inference.tls.request_client_certificate"} {
 			if scopeOf(k) != ScopeInstallation {
 				t.Errorf("%s: scope %q, want installation", k, scopeOf(k))

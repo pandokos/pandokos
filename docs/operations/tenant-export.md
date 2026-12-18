@@ -8,7 +8,7 @@ its way out before a deletion ([deletion guide](tenant-deletion.md)). Decision:
 **What it is not.** This is the tenant's own copy of what it may read: it holds no secret, no key's hash and no
 password hash, and it cannot be imported into another installation. It is not the **move** of a tenant between cells,
 which keeps the identifiers, the keys and the audit chain and is an operator's tool
-([move guide](tenant-move.md), [ADR 0085](../adr/0085-moving-a-tenant-between-cells.md)).
+([move guide](organization-move.md), [ADR 0085](../adr/0085-moving-a-tenant-between-cells.md)).
 
 ## 1. Who runs it
 

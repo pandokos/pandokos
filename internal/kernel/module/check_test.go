@@ -10,10 +10,10 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/declare"
 	"github.com/pandokos/pandokos/internal/kernel/module"
+	"github.com/pandokos/pandokos/internal/kernel/move"
 	"github.com/pandokos/pandokos/internal/kernel/outbox"
 	"github.com/pandokos/pandokos/internal/kernel/outbox/schema"
 	"github.com/pandokos/pandokos/internal/kernel/tenantexport"
-	"github.com/pandokos/pandokos/internal/kernel/tenantmove"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway"
 	_ "github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 )
@@ -132,17 +132,27 @@ func TestCheck(t *testing.T) {
 		},
 		{
 			"move table twice",
-			listOf(&fake{name: "alpha", life: module.Lifecycle{Move: tenantmove.Part{Owner: "alpha", Tables: []tenantmove.Table{{Name: "x", Order: 9001}, {Name: "x", Order: 9002}}}}}),
+			listOf(&fake{name: "alpha", life: module.Lifecycle{Move: move.Part{Owner: "alpha", Tables: []move.Table{{Name: "x", Order: 9001}, {Name: "x", Order: 9002}}}}}),
 			`module: "alpha": move table "x" is declared twice`,
 		},
 		{
 			"move order twice",
-			listOf(&fake{name: "alpha", life: module.Lifecycle{Move: tenantmove.Part{Owner: "alpha", Tables: []tenantmove.Table{{Name: "x", Order: 9001}, {Name: "y", Order: 9001}}}}}),
+			listOf(&fake{name: "alpha", life: module.Lifecycle{Move: move.Part{Owner: "alpha", Tables: []move.Table{{Name: "x", Order: 9001}, {Name: "y", Order: 9001}}}}}),
 			`module: "alpha": move table "y" has order 9001, which "x" has`,
 		},
 		{
+			"move table of an organization twice",
+			listOf(&fake{name: "alpha", life: module.Lifecycle{Move: move.Part{Owner: "alpha", OrganizationTables: []move.Table{{Name: "x", Order: 9001}}, OrganizationDependencies: []move.Table{{Name: "x", Order: 9002}}}}}),
+			`module: "alpha": move table of an organization "x" is declared twice`,
+		},
+		{
+			"move order of an organization twice",
+			listOf(&fake{name: "alpha", life: module.Lifecycle{Move: move.Part{Owner: "alpha", OrganizationTables: []move.Table{{Name: "x", Order: 9001}, {Name: "y", Order: 9001}}}}}),
+			`module: "alpha": move table of an organization "y" has order 9001, which "x" has`,
+		},
+		{
 			"move part of another owner",
-			listOf(&fake{name: "alpha", life: module.Lifecycle{Move: tenantmove.Part{Owner: "beta"}}}),
+			listOf(&fake{name: "alpha", life: module.Lifecycle{Move: move.Part{Owner: "beta"}}}),
 			`module: "alpha": the move part names owner "beta"`,
 		},
 	}

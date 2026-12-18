@@ -333,7 +333,7 @@ func transitSource(t *testing.T, method string) Source {
 
 // TestTransitAllowExportable is T-1101: the key vault.kek.transit.allow_exportable_key, its type,
 // default, environment name and place, its reading from the environment and the file, and its
-// place in the configuration reference; fourteen keys in the block.
+// place in the configuration reference; sixteen keys in the block.
 func TestTransitAllowExportable(t *testing.T) {
 	const name = "vault.kek.transit.allow_exportable_key"
 	const envName = "PANDOKOS_VAULT_KEK_TRANSIT_ALLOW_EXPORTABLE_KEY"
@@ -359,8 +359,8 @@ func TestTransitAllowExportable(t *testing.T) {
 		if !strings.Contains(strings.ToLower(k.Description), "exportable") {
 			t.Errorf("the description does not say what the key is for: %q", k.Description)
 		}
-		if block != 14 {
-			t.Errorf("%d keys in the block vault.kek.transit.*, want 14", block)
+		if block != 16 {
+			t.Errorf("%d keys in the block vault.kek.transit.*, want 16", block)
 		}
 		// It sits with the other keys of the block, not apart from them.
 		if found == 0 || !strings.HasPrefix(keys[found-1].Name, "vault.kek.transit.") {
@@ -434,7 +434,7 @@ func TestTransitKeys(t *testing.T) {
 		return base
 	}
 
-	t.Run("Keys lists the fourteen keys with environment names that follow the rule", func(t *testing.T) {
+	t.Run("Keys lists the sixteen keys with environment names that follow the rule", func(t *testing.T) {
 		n := 0
 		for _, k := range Keys() {
 			if strings.HasPrefix(k.Name, prefix) {
@@ -447,8 +447,8 @@ func TestTransitKeys(t *testing.T) {
 				}
 			}
 		}
-		if n != 14 {
-			t.Errorf("%d keys under %s, want 14", n, prefix)
+		if n != 16 {
+			t.Errorf("%d keys under %s, want 16", n, prefix)
 		}
 	})
 

@@ -179,6 +179,14 @@ instances are started, and nothing may be deleted or tightened under them.
 - **Deleting an issuer together with the tenants' limit rules.** Rejected: an organization would silently delete another
   scope's records.
 
+## Amendment (sprint 13.4)
+
+A federated platform user is **adopted or legacy** ([ADR 0096](0096-the-sign-in-provider-of-an-organization.md)): one whose memberships are all in
+tenants of one organization and who holds no platform role becomes a user of that organization when it registers a provider with the
+platform provider's issuer; any other stays as it is until v1.0.0. The people of an organization may be federated, through that
+organization's own provider, with identities per organization.
+
 ## History
 
 - 2026-12-14: proposed with sprint 13.2.
+- 2026-12-17: amended by sprint 13.4: federated platform users are adopted by their organization or stay legacy; the people of an organization may be federated ([ADR 0096](0096-the-sign-in-provider-of-an-organization.md)).

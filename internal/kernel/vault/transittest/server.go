@@ -24,6 +24,10 @@ const (
 	OpLookup   = "lookup"
 	OpRenew    = "renew"
 	OpLogin    = "login"
+	// The requests that make, configure and delete a named key (sprint 13.4).
+	OpKeyCreate = "key_create"
+	OpKeyConfig = "key_config"
+	OpKeyDelete = "key_delete"
 )
 
 // Request is a request the double received.
@@ -283,6 +287,12 @@ func operationOf(method, path string) string {
 			return OpIdentify
 		case seg == "keys" && method == http.MethodGet && i == len(segs)-2:
 			return OpDescribe
+		case seg == "keys" && method == http.MethodPost && i == len(segs)-2:
+			return OpKeyCreate
+		case seg == "keys" && method == http.MethodPost && i == len(segs)-3 && segs[i+2] == "config":
+			return OpKeyConfig
+		case seg == "keys" && method == http.MethodDelete && i == len(segs)-2:
+			return OpKeyDelete
 		}
 	}
 	return ""

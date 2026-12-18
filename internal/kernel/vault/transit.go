@@ -55,9 +55,12 @@ type TransitOptions struct {
 	// section 5.7); without it such a key is refused at start.
 	AllowExportable bool
 	UserAgent       string
-	Logger          *slog.Logger // required
-	Now             func() time.Time
-	OnRequest       func(operation string, d time.Duration) // M60; may be nil
+	// OrganizationKeyPrefix, when not empty, turns on the transit key of each organization (sprint 13.4): the names
+	// are this prefix and the organization's ID (vault.kek.transit.organization_keys).
+	OrganizationKeyPrefix string
+	Logger                *slog.Logger // required
+	Now                   func() time.Time
+	OnRequest             func(operation string, d time.Duration) // M60; may be nil
 }
 
 // TransitProvider wraps data keys with a transit key of OpenBao or HashiCorp Vault. It holds the
@@ -136,6 +139,9 @@ func NewTransitProvider(o TransitOptions) (*TransitProvider, error) {
 		return nil, errors.New("vault: vault.kek.transit.mount is not a valid mount path")
 	case !transitPathOK(o.KeyName) || strings.Contains(o.KeyName, "/"):
 		return nil, errors.New("vault: vault.kek.transit.key_name is not a valid key name")
+	}
+	if err := checkOrganizationPrefix(o); err != nil {
+		return nil, err
 	}
 	switch o.AuthMethod {
 	case "token":

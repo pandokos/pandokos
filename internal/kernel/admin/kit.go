@@ -27,8 +27,8 @@ type BaseOptions struct {
 	Logger *slog.Logger     // required
 	DB     *store.DB        // required: the admin pool
 	Now    func() time.Time // time.Now when nil
-	// Pin is the tenant a silo cell serves; the zero value is a pool cell (sprint 8.3, section 5.1): the
-	// routes of another tenant answer 404 and createTenant 409 cell_pinned.
+	// Pin is what a silo cell serves, an organization or a tenant; the zero value is a pool cell (sprint 8.3, section 5.1): the
+	// routes of another tenant or organization answer 404 and createOrganization 409 cell_pinned.
 	Pin tenant.Pin
 	// OnPinRefusal, when set, is called with the guard ("admin" for a route of another tenant, "create" for
 	// createTenant) each time the pin refuses a request.

@@ -107,6 +107,18 @@ func zoneNoMidnight(now time.Time) string {
 // configuration of every process (the counter store of a test that runs several gateways).
 func newWorld(t *testing.T, extra ...string) *world {
 	t.Helper()
+	return newWorldOf(t, []string{"a", "b", "c"}, extra...)
+}
+
+// newSiloWorld is the world of a database that holds one tenant, a, as a silo of v0.4.1 does (the tenant that
+// tenancy.pinned_tenant names is the only one it holds).
+func newSiloWorld(t *testing.T, extra ...string) *world {
+	t.Helper()
+	return newWorldOf(t, []string{"a"}, extra...)
+}
+
+func newWorldOf(t *testing.T, names []string, extra ...string) *world {
+	t.Helper()
 	w := &world{t: t, tenants: map[string]*tenantW{}, heads: map[string]head{}, user: "upgrade.admin", zone: zoneNoMidnight(time.Now())}
 	w.db = dbtest.New(t) // empty: the previous binary's migrate creates the schema
 	w.up = fakeprovider.New(t)
@@ -147,24 +159,28 @@ func newWorld(t *testing.T, extra ...string) *world {
 	for _, model := range []string{fakeprovider.ModelBasic, fakeprovider.ModelTimed, fakeprovider.ModelGatedStream} {
 		w.cli(w.admin, "model", "create", "--availability", "all", "openai/"+model)
 	}
-	for _, name := range []string{"a", "b", "c"} {
+	for _, name := range names {
 		w.addTenant(name)
 	}
-	w.tenants["a"].Quota, w.tenants["b"].Quota = quotaA, quotaB
-	w.cli(w.tenants["a"].Admin, "limit", "create", "--tenant", w.tenants["a"].ID, "--metric", "requests_per_day", "--limit", fmt.Sprint(quotaA))
-	w.cli(w.tenants["b"].Admin, "limit", "create", "--tenant", w.tenants["b"].ID, "--metric", "requests_per_day", "--limit", fmt.Sprint(quotaB))
-	w.cli(w.tenants["b"].Admin, "price-list", "set", "--tenant", w.tenants["b"].ID, "--currency", "EUR", "--model", "openai/"+fakeprovider.ModelBasic,
-		"--rate", "input=4", "--rate", "output=8", "--valid-from", time.Now().UTC().Add(24*time.Hour).Truncate(time.Second).Format(time.RFC3339))
+	a, b := w.tenants["a"], w.tenants["b"]
+	a.Quota = quotaA
+	w.cli(a.Admin, "limit", "create", "--tenant", a.ID, "--metric", "requests_per_day", "--limit", fmt.Sprint(quotaA))
+	if b != nil {
+		b.Quota = quotaB
+		w.cli(b.Admin, "limit", "create", "--tenant", b.ID, "--metric", "requests_per_day", "--limit", fmt.Sprint(quotaB))
+		w.cli(b.Admin, "price-list", "set", "--tenant", b.ID, "--currency", "EUR", "--model", "openai/"+fakeprovider.ModelBasic,
+			"--rate", "input=4", "--rate", "output=8", "--valid-from", time.Now().UTC().Add(24*time.Hour).Truncate(time.Second).Format(time.RFC3339))
+	}
 
 	// A platform-level issuer on the fake identity provider that lists tenant c, and a mapping of the
 	// subject "svc" to c's service account.
-	c := w.tenants["c"]
-	w.issuerID = idOf(t, w.cli(w.admin, "platform-issuer", "create", "--name", "shared", "--issuer", w.idp.Issuer(), "--audience", "pandokos-upgrade", "--tenant-claim", "org"))
-	w.cli(w.admin, "platform-issuer", "add-tenant", "--claim-value", "org-c", w.issuerID, c.ID)
-	w.mappingID = idOf(t, w.cli(c.Admin, "subject-mapping", "create", "--tenant", c.ID, "--issuer", w.issuerID, "--platform", "--subject", "svc", "--service-account", c.SA))
+	if c := w.tenants["c"]; c != nil {
+		w.issuerID = idOf(t, w.cli(w.admin, "platform-issuer", "create", "--name", "shared", "--issuer", w.idp.Issuer(), "--audience", "pandokos-upgrade", "--tenant-claim", "org"))
+		w.cli(w.admin, "platform-issuer", "add-tenant", "--claim-value", "org-c", w.issuerID, c.ID)
+		w.mappingID = idOf(t, w.cli(c.Admin, "subject-mapping", "create", "--tenant", c.ID, "--issuer", w.issuerID, "--platform", "--subject", "svc", "--service-account", c.SA))
+	}
 
 	// A second key of tenant a, revoked.
-	a := w.tenants["a"]
 	revokedFile := filepath.Join(t.TempDir(), "revoked.key")
 	w.revokedKeyID = keyIDOf(t, w.cli(a.Admin, "key", "create", "--tenant", a.ID, "--service-account", a.SA, "--key-out", revokedFile))
 	w.revokedKey = readFile(t, revokedFile)

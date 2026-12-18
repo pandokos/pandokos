@@ -1,7 +1,7 @@
 # Reference edge for a bridge
 
 This directory is a reference to read, not a deployment. It shows an edge that routes by host name to the cells of
-a platform: one host per siloed tenant, the pool for every other host. The guide is
+a platform: one inference host and one administration host for each organization of a cell, the pool for every other host. The guide is
 [docs/operations/cells.md](../../../docs/operations/cells.md).
 
 | File | What it is |
@@ -19,8 +19,8 @@ ends TLS. The certificates and the key are not here: `haproxy.cfg` names the pat
 `/usr/local/etc/haproxy/certs/cells-ca.pem` (the certificate authority of the cells' certificates).
 
 To adapt it: a backend (and its `-tls` twin) for each silo cell, the addresses of the cells' load balancers in the
-`server` lines (the name in `verifyhost`, `sni` and `check-sni` is the one the cell's certificate holds), a line in
-`hosts.map` for each host of each siloed tenant, the certificate of your own domain and the authority of the cells'.
+`server` lines (the name in `verifyhost`, `sni` and `check-sni` is the one the cell's certificate holds), two lines in
+`hosts.map` (inference and administration) for each organization that lives in a silo cell, the certificate of your own domain and the authority of the cells'.
 Each cell has two entry points: one that ends TLS and starts it again to the instances (8080, the
 [replicas reference](../replicas/haproxy/haproxy.cfg)), for `https`, and a TCP one that sends the connection untouched to the
 gateways' inference listener, which asks for client certificates

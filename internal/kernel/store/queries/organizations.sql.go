@@ -68,6 +68,40 @@ func (q *Queries) CompleteUpgrade(ctx context.Context, arg CompleteUpgradeParams
 	return result, err
 }
 
+const countOrganizationKEKsByForm = `-- name: CountOrganizationKEKsByForm :many
+SELECT get_byte(wrapped_key, 0)::integer AS form, count(*)::bigint AS versions
+  FROM pandokos.organization_kek
+ WHERE state <> 'retired'
+ GROUP BY 1
+ ORDER BY 1
+`
+
+type CountOrganizationKEKsByFormRow struct {
+	Form     int32
+	Versions int64
+}
+
+// Platform scope: the first byte of the wrapped key (its form) of the versions not retired, with a count.
+func (q *Queries) CountOrganizationKEKsByForm(ctx context.Context) ([]CountOrganizationKEKsByFormRow, error) {
+	rows, err := q.db.Query(ctx, countOrganizationKEKsByForm)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CountOrganizationKEKsByFormRow{}
+	for rows.Next() {
+		var i CountOrganizationKEKsByFormRow
+		if err := rows.Scan(&i.Form, &i.Versions); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const createOrganization = `-- name: CreateOrganization :one
 
 INSERT INTO pandokos.organization (name, display_name, max_tenants, billing_currency)
@@ -132,6 +166,23 @@ func (q *Queries) CreateOrganizationTenant(ctx context.Context, arg CreateOrgani
 	var id string
 	err := row.Scan(&id)
 	return id, err
+}
+
+const createOrganizationTransitKey = `-- name: CreateOrganizationTransitKey :exec
+INSERT INTO pandokos.organization_transit_key (organization_id, name)
+VALUES ($1::uuid, $2::text)
+ON CONFLICT (organization_id) DO NOTHING
+`
+
+type CreateOrganizationTransitKeyParams struct {
+	Organization string
+	Name         string
+}
+
+// Platform scope, admin and worker roles. The name of the key an organization has in the key service; written once.
+func (q *Queries) CreateOrganizationTransitKey(ctx context.Context, arg CreateOrganizationTransitKeyParams) error {
+	_, err := q.db.Exec(ctx, createOrganizationTransitKey, arg.Organization, arg.Name)
+	return err
 }
 
 const eraseOrganization = `-- name: EraseOrganization :one
@@ -369,6 +420,25 @@ func (q *Queries) GetOrganizationKeyByKeyID(ctx context.Context, keyID string) (
 		&i.RevokedAt,
 		&i.CreatedAt,
 		&i.State,
+	)
+	return i, err
+}
+
+const getOrganizationTransitKey = `-- name: GetOrganizationTransitKey :one
+SELECT organization_id, name, created_at, destroyed_at
+  FROM pandokos.organization_transit_key
+ WHERE organization_id = $1::uuid
+`
+
+// Platform scope.
+func (q *Queries) GetOrganizationTransitKey(ctx context.Context, organization string) (PandokosOrganizationTransitKey, error) {
+	row := q.db.QueryRow(ctx, getOrganizationTransitKey, organization)
+	var i PandokosOrganizationTransitKey
+	err := row.Scan(
+		&i.OrganizationID,
+		&i.Name,
+		&i.CreatedAt,
+		&i.DestroyedAt,
 	)
 	return i, err
 }
@@ -844,6 +914,73 @@ func (q *Queries) ListOrganizationTenantsForRewrap(ctx context.Context, organiza
 	return items, nil
 }
 
+const listOrganizationTransitKeys = `-- name: ListOrganizationTransitKeys :many
+SELECT organization_id, name, created_at, destroyed_at
+  FROM pandokos.organization_transit_key
+ ORDER BY organization_id
+`
+
+// Platform scope.
+func (q *Queries) ListOrganizationTransitKeys(ctx context.Context) ([]PandokosOrganizationTransitKey, error) {
+	rows, err := q.db.Query(ctx, listOrganizationTransitKeys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PandokosOrganizationTransitKey{}
+	for rows.Next() {
+		var i PandokosOrganizationTransitKey
+		if err := rows.Scan(
+			&i.OrganizationID,
+			&i.Name,
+			&i.CreatedAt,
+			&i.DestroyedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOrganizationTransitKeysToDestroy = `-- name: ListOrganizationTransitKeysToDestroy :many
+SELECT k.organization_id, k.name, k.created_at, k.destroyed_at
+  FROM pandokos.organization_transit_key k
+  JOIN pandokos.organization o ON o.id = k.organization_id
+ WHERE o.state = 'deleted' AND k.destroyed_at IS NULL
+ ORDER BY k.organization_id
+ LIMIT $1::integer
+`
+
+// Platform scope, worker role: the keys of the organizations that are deleted and whose key is not yet destroyed.
+func (q *Queries) ListOrganizationTransitKeysToDestroy(ctx context.Context, maxRows int32) ([]PandokosOrganizationTransitKey, error) {
+	rows, err := q.db.Query(ctx, listOrganizationTransitKeysToDestroy, maxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PandokosOrganizationTransitKey{}
+	for rows.Next() {
+		var i PandokosOrganizationTransitKey
+		if err := rows.Scan(
+			&i.OrganizationID,
+			&i.Name,
+			&i.CreatedAt,
+			&i.DestroyedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOrganizations = `-- name: ListOrganizations :many
 SELECT o.id, o.name, o.display_name, o.state, o.max_tenants, o.billing_currency, o.created_at, o.updated_at, o.state_changed_at
   FROM pandokos.organization o
@@ -1006,6 +1143,21 @@ func (q *Queries) LookupOrganizationKey(ctx context.Context, keyID string) (stri
 	return organization_id, err
 }
 
+const markOrganizationTransitKeyDestroyed = `-- name: MarkOrganizationTransitKeyDestroyed :execrows
+UPDATE pandokos.organization_transit_key
+   SET destroyed_at = now()
+ WHERE organization_id = $1::uuid AND destroyed_at IS NULL
+`
+
+// Platform scope, worker role.
+func (q *Queries) MarkOrganizationTransitKeyDestroyed(ctx context.Context, organization string) (int64, error) {
+	result, err := q.db.Exec(ctx, markOrganizationTransitKeyDestroyed, organization)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const organizationKEKUsage = `-- name: OrganizationKEKUsage :many
 SELECT u.version::integer AS version, u.data_keys::bigint AS data_keys FROM pandokos.organization_kek_usage($1::uuid) u
 `
@@ -1106,6 +1258,29 @@ func (q *Queries) OrganizationTenantCounts(ctx context.Context, organizations []
 		return nil, err
 	}
 	return items, nil
+}
+
+const organizationTransitKeyState = `-- name: OrganizationTransitKeyState :one
+SELECT k.name, (k.destroyed_at IS NOT NULL)::boolean AS destroyed,
+       EXISTS (SELECT 1 FROM pandokos.organization_kek e
+                WHERE e.organization_id = k.organization_id AND e.state <> 'retired' AND get_byte(e.wrapped_key, 0) = 5)::boolean AS in_use
+  FROM pandokos.organization_transit_key k
+ WHERE k.organization_id = $1::uuid
+`
+
+type OrganizationTransitKeyStateRow struct {
+	Name      string
+	Destroyed bool
+	InUse     bool
+}
+
+// Platform scope: the name of the transit key of an organization, whether it is destroyed and whether a live version
+// of the organization's key is wrapped by it (the first byte of wrapped_key is 0x05).
+func (q *Queries) OrganizationTransitKeyState(ctx context.Context, organization string) (OrganizationTransitKeyStateRow, error) {
+	row := q.db.QueryRow(ctx, organizationTransitKeyState, organization)
+	var i OrganizationTransitKeyStateRow
+	err := row.Scan(&i.Name, &i.Destroyed, &i.InUse)
+	return i, err
 }
 
 const organizationsOfTenants = `-- name: OrganizationsOfTenants :many

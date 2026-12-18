@@ -58,7 +58,12 @@ func (p *process) setupWorker() error {
 	w.partitioner = &ledger.Partitioner{DB: db, Logger: logger}
 	w.rollup = &reports.Rollup{DB: db, Interval: time.Duration(cfg.Reports.RollupInterval), Logger: logger}
 	w.rewrapper = &vault.Rewrapper{DB: db, Keyring: p.keys, Logger: logger}
-	w.organizations = &orgjob.Job{DB: db, AuditMonths: cfg.Retention.AuditMonths, Logger: logger, Invalidate: p.invalidateOrganization}
+	w.organizations = &orgjob.Job{DB: db, AuditMonths: cfg.Retention.AuditMonths, Logger: logger, Invalidate: p.invalidateOrganization,
+		AfterErasures: func(ctx context.Context) error {
+			_, nerr := p.keys.CheckOrganizationKeyNames(ctx)
+			_, err := p.keys.DestroyOrganizationTransitKeys(ctx, 50)
+			return errors.Join(nerr, err)
+		}}
 	w.deleter = &lifecycle.Deleter{DB: db, Interval: time.Duration(cfg.TenantDeletion.Interval), Logger: logger, Erasers: erasers(p.modules)}
 	w.retention = &reports.Retention{DB: db, UsageMonths: cfg.Retention.UsageMonths, AuditMonths: cfg.Retention.AuditMonths, Logger: logger}
 	relayKeys := p.keys
@@ -68,7 +73,7 @@ func (p *process) setupWorker() error {
 		if err != nil {
 			return err
 		}
-		if relayKeys, err = vault.NewKeyring(vault.KeyringOptions{Provider: cache, DB: db, TTL: time.Duration(cfg.Cache.DataKeyTTL), Logger: logger, OnUpgradeComplete: p.onUpgradeComplete}); err != nil {
+		if relayKeys, err = vault.NewKeyring(vault.KeyringOptions{Provider: cache, DB: db, TTL: time.Duration(cfg.Cache.DataKeyTTL), Logger: logger, OnUpgradeComplete: p.onUpgradeComplete, OrganizationKeys: p.tp.OrganizationKeys()}); err != nil {
 			return err
 		}
 		w.relayKeys = relayKeys

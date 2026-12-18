@@ -95,13 +95,15 @@ workload replaced by a pseudonym, and writes a completion record in the platform
 by table, key versions and the two heads of the tenant's log, and no usage figure. The log and the metrics
 of the jobs hold no tenant, name or count of one tenant ([ADR 0067](../adr/0067-tenant-deletion-stages-closed-tenants-and-kept-records.md)).
 
-## The move of a tenant and client certificates
+## The move of an organization and client certificates
 
-`pandokos tenant-move` sends nothing to another system. It reads and writes the databases of two cells that the
-operator names, as a transfer user, and writes a directory, the bundle, on the operator's host: the tenant's rows, the
-wrapped data keys and a manifest of digests. The bundle is the tenant's data at rest and is handled like a backup
-([move guide](../operations/tenant-move.md), [ADR 0085](../adr/0085-moving-a-tenant-between-cells.md)); the re-wrap
-reads both key-encryption keys on one host and writes nothing in clear. Its output and the audit rows it writes name no
+`pandokos organization-move` sends nothing to another system. It reads and writes the databases of two cells that the
+operator names, as a transfer user, and writes a directory, the bundle, on the operator's host: the organization's rows and
+those of its tenants, the wrapped keys and a manifest of digests. The bundle is the organization's data at rest and is handled
+like a backup ([move guide](../operations/organization-move.md), [ADR 0095](../adr/0095-cells-belong-to-organizations-the-pin-and-the-move-of-an-organization.md));
+the re-wrap reads both key-encryption keys on one host and writes nothing in clear. With a key of its own in the key service for
+each organization, the key service is asked to open the organization's key at the source and, only when the operator asks, to
+destroy it at release ([ADR 0097](../adr/0097-a-transit-key-per-organization.md)). Its output and the audit rows it writes name no
 secret. A client certificate is read from the TLS connection of the inference listener, only to check the token that is bound
 to it, and nothing of it (thumbprint, name, authority) is kept in a log line, a metric, a span, an audit row or the
 ledger, which records only whether the token was bound ([certificate-bound tokens guide](../operations/certificate-bound-tokens.md)).

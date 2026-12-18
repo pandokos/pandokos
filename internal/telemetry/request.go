@@ -266,6 +266,7 @@ type instruments struct {
 	loadServed                                      metric.Int64Counter
 	cellRefusals                                    metric.Int64Counter
 	upgradePending, installationDEK, identityLegacy metric.Int64Gauge
+	organizationKeysPending                         metric.Int64Gauge
 	legacyTokens, organizationEvents                metric.Int64Counter
 
 	mu   sync.RWMutex
@@ -305,6 +306,7 @@ func newInstruments(k *maker) *instruments {
 	in.identityLegacy = k.int64Gauge(nameIdentityLegacy)
 	in.legacyTokens = k.int64Counter(nameAuthnLegacy)
 	in.organizationEvents = k.int64Counter(nameOrgEvents)
+	in.organizationKeysPending = k.int64Gauge(nameOrgKeysPending)
 	return in
 }
 

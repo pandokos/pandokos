@@ -26,6 +26,20 @@ type Auth struct {
 	Local        AuthLocal   `yaml:"local"`
 	Session      AuthSession `yaml:"session"`
 	OIDC         AuthOIDC    `yaml:"oidc"`
+
+	OrganizationOIDC AuthOrganizationOIDC `yaml:"organization_oidc"`
+}
+
+// AuthOrganizationOIDC configures the sign-in providers that organizations register for their own people.
+type AuthOrganizationOIDC struct {
+	Enabled      bool     `yaml:"enabled"`
+	PrivateHosts []string `yaml:"private_hosts"` // lower-cased by Load
+}
+
+// OrganizationOIDCActive reports whether organizations may register a sign-in provider and their people sign in through
+// it: the key is on and auth.public_origin names the address of the callback.
+func (c *Config) OrganizationOIDCActive() bool {
+	return c.Auth.OrganizationOIDC.Enabled && c.Auth.PublicOrigin != ""
 }
 
 // AuthLocal configures local accounts: password policy, throttling and the Argon2id parameters.
@@ -113,6 +127,7 @@ func authDefaults() Auth {
 			PrivateHosts:   []string{},
 			PostSignInPath: "/",
 		},
+		OrganizationOIDC: AuthOrganizationOIDC{Enabled: true, PrivateHosts: []string{}},
 	}
 }
 
@@ -202,6 +217,10 @@ func authKeys() []keyDef {
 			func(c *Config, v string) error { c.Auth.OIDC.PrivateHosts = listValue(v); return nil }),
 		serveDef("auth.oidc.post_sign_in_path", "path", "/", "Where the browser goes after sign-in through the identity provider: starts with one /, no //, no \\, no control character",
 			setString(func(c *Config) *string { return &c.Auth.OIDC.PostSignInPath })),
+		serveDef("auth.organization_oidc.enabled", "boolean", "true", "Allow organizations to register a sign-in provider for their own people, and those people to sign in through it; needs auth.public_origin, without which it reads as false; serve and config check warn about it when the key is on and the origin is not set, other commands do not",
+			setBool(func(c *Config) *bool { return &c.Auth.OrganizationOIDC.Enabled })),
+		serveDef("auth.organization_oidc.private_hosts", "list", "", "Host names, separated by commas in the environment, whose URLs may resolve to private addresses for the providers of organizations, as auth.oidc.private_hosts; at most 32 lower-case DNS names, no address literal, no wildcard",
+			func(c *Config, v string) error { c.Auth.OrganizationOIDC.PrivateHosts = listValue(v); return nil }),
 		serveDef("idempotency.retention", "duration", "24h", "Time an idempotency key is kept; 1h to 7d",
 			setDuration(func(c *Config) *Duration { return &c.Idempotency.Retention })),
 		serveDef("support.enabled", "boolean", "true", "Allow the platform to open support actions inside a tenant ; false: none can be opened and none is honoured",
@@ -417,6 +436,7 @@ func validateAuth(c *Config) []Problem {
 		}
 	}
 	ps = append(ps, validateOIDC(c)...)
+	a.OrganizationOIDC.PrivateHosts = validatePrivateHosts("auth.organization_oidc.private_hosts", a.OrganizationOIDC.PrivateHosts, add)
 	if !l.Enabled && !a.OIDC.Enabled {
 		add("auth.local.enabled", "local accounts cannot be switched off unless auth.oidc.enabled is true: nobody could sign in")
 	}
@@ -442,7 +462,7 @@ func authWarnings(c *Config) []Warning {
 	if o := c.Auth.OIDC; o.Enabled {
 		for _, m := range o.GroupMappings {
 			if strings.HasPrefix(strings.TrimSpace(m), "tenant:") {
-				ws = append(ws, Warning{Key: "auth.oidc.group_mappings", Message: "tenant: targets are deprecated: they give roles to federated users only, and an organization sets the roles of its own people"})
+				ws = append(ws, Warning{Key: "auth.oidc.group_mappings", Message: "tenant: targets are deprecated: they give roles to federated users only, and an organization sets the roles of its own people; they are removed in v1.0.0"})
 				break
 			}
 		}
@@ -501,4 +521,14 @@ func checkPublicOrigin(v string) string {
 		return "http is allowed for a loopback host only (localhost, 127.0.0.1, [::1])"
 	}
 	return ""
+}
+
+// organizationSigninWarnings says that organization sign-in, on by default, is off because the callback address of a
+// provider is built from auth.public_origin. It concerns the process that serves the administration API, so only
+// serve and config check say it; the other commands do not warn about a default.
+func organizationSigninWarnings(c *Config, src Source) []Warning {
+	if src.Purpose != PurposeServe || !src.Roles.Has(RoleAdmin) || !c.Auth.OrganizationOIDC.Enabled || c.Auth.PublicOrigin != "" {
+		return nil
+	}
+	return []Warning{{Key: "auth.organization_oidc.enabled", Message: "organization sign-in is off until auth.public_origin is set: the callback address of a provider is built from it"}}
 }

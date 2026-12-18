@@ -3,14 +3,16 @@ package vault
 import (
 	"context"
 	"crypto/subtle"
+	"encoding/binary"
 	"errors"
 
 	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 )
 
-// ArchivedOrganizationKey is a row of organization_kek as an archive of a tenant move holds it: the key of an
-// organization in a version, wrapped by the installation's key version KEKVersion of the cell that exported it.
+// ArchivedOrganizationKey is a row of organization_kek as a bundle of the move of an organization holds it: the key
+// of the organization in a version, wrapped by the installation's key version KEKVersion of the cell that exported
+// it, or by the organization's own key in the key service (the form 0x05).
 type ArchivedOrganizationKey struct {
 	Organization organization.ID
 	Version      int32
@@ -18,68 +20,122 @@ type ArchivedOrganizationKey struct {
 	Wrapped      []byte
 }
 
-// openArchived opens a stored data key of a tenant: in the organization form with the key of the archive that
-// the form names, which from unwraps; in the form of the provider with from.
-func openArchived(ctx context.Context, from KeyProvider, archive []ArchivedOrganizationKey, id tenant.ID, version int32, kekVersion string, wrapped []byte) ([]byte, error) {
-	if !IsOrganizationForm(wrapped) {
-		return from.Unwrap(ctx, kekVersion, wrapped, DataAAD(id, version))
-	}
-	ov, err := organizationFormVersion(wrapped)
-	if err != nil {
-		return nil, ErrUnwrap
-	}
-	for _, k := range archive {
-		if k.Version != ov {
-			continue
-		}
-		key, err := from.Unwrap(ctx, k.KEKVersion, k.Wrapped, OrganizationKeyAAD(k.Organization, k.Version))
-		if err != nil {
-			return nil, ErrUnwrap
-		}
-		defer clear(key)
-		return openOrganizationForm(key, wrapped, OrganizationDataAAD(k.Organization, id, version))
-	}
-	return nil, ErrKeyVersionUnknown
+// MoveKeys holds, for the offline steps of the move of an organization, the live versions of its keys opened in memory:
+// what proves that the data keys and the secrets a bundle carries open with the keys it carries. The keys never leave
+// it; Close clears them.
+type MoveKeys struct {
+	org  organization.ID
+	keys map[int32][]byte
 }
 
-// UnwrapDataKey opens a stored data key of a tenant with the provider: the data key of the version in the domain d, wrapped by
-// the key-encryption key version kekVersion. The result is the data key; the clear bytes are cleared before
-// it returns. It is what the move of a tenant uses to know that a cell holds the key a bundle was wrapped by.
-func UnwrapDataKey(ctx context.Context, p KeyProvider, d Domain, id tenant.ID, version int32, kekVersion string, wrapped []byte) (*DataKey, error) {
-	raw, err := p.Unwrap(ctx, kekVersion, wrapped, DataAAD(id, version))
+// NewMoveKeys returns an empty set of the keys of org.
+func NewMoveKeys(org organization.ID) *MoveKeys {
+	return &MoveKeys{org: org, keys: map[int32][]byte{}}
+}
+
+// Close clears the keys.
+func (m *MoveKeys) Close() {
+	for v, k := range m.keys {
+		clear(k)
+		delete(m.keys, v)
+	}
+}
+
+var errMoveKeyForm = errors.New("vault: an organization key of the bundle is not in a form this cell reads")
+
+// openArchived opens a key of a bundle as the cell that wrapped it does: the form 0x05 with the key service of the
+// organization (service, which is nil when the configuration does not give organizations a key of their own), any
+// other with the provider and the version of the installation key.
+func openArchived(ctx context.Context, p KeyProvider, service OrganizationKeyService, k ArchivedOrganizationKey) ([]byte, error) {
+	aad := OrganizationKeyAAD(k.Organization, k.Version)
+	if IsOrganizationTransitForm(k.Wrapped) {
+		if service == nil {
+			return nil, errMoveKeyForm
+		}
+		return service.UnwrapWith(ctx, service.KeyName(k.Organization), k.Wrapped, aad)
+	}
+	return p.Unwrap(ctx, k.KEKVersion, k.Wrapped, aad)
+}
+
+// Open opens a key with the provider that wrapped it and keeps it.
+func (m *MoveKeys) Open(ctx context.Context, p KeyProvider, k ArchivedOrganizationKey) error {
+	key, err := openArchived(ctx, p, nil, k)
 	if err != nil {
-		return nil, errors.New("vault: a data key does not unwrap with the provider")
+		return ErrUnwrap
+	}
+	m.keep(k.Version, key)
+	return nil
+}
+
+// Rewrap opens a key with the source (from, and service for the form 0x05), wraps it with the destination's
+// installation provider under the same associated data, proves that what the destination wrapped opens to the same
+// key, and keeps the key. It returns the version of the installation key the destination wrapped it under and the
+// wrapped key.
+func (m *MoveKeys) Rewrap(ctx context.Context, from KeyProvider, service OrganizationKeyService, to KeyProvider, k ArchivedOrganizationKey) (kekVersion string, wrapped []byte, err error) {
+	key, err := openArchived(ctx, from, service, k)
+	if err != nil {
+		return "", nil, errors.New("vault: an organization key does not open with the source's keys")
+	}
+	aad := OrganizationKeyAAD(k.Organization, k.Version)
+	kekVersion, wrapped, err = to.Wrap(ctx, key, aad)
+	if err != nil {
+		clear(key)
+		return "", nil, errors.New("vault: the destination's provider cannot wrap an organization key")
+	}
+	back, err := to.Unwrap(ctx, kekVersion, wrapped, aad)
+	same := err == nil && subtle.ConstantTimeCompare(back, key) == 1
+	clear(back)
+	if !same {
+		clear(key)
+		return "", nil, errors.New("vault: a re-wrapped organization key does not open with the destination's provider")
+	}
+	m.keep(k.Version, key)
+	return kekVersion, wrapped, nil
+}
+
+func (m *MoveKeys) keep(version int32, key []byte) {
+	clear(m.keys[version])
+	m.keys[version] = key
+}
+
+// DataKey opens a data key of a tenant of the organization, in the organization form, with the key version it names, and
+// returns it in the domain d. The version is the one of the data key.
+func (m *MoveKeys) DataKey(d Domain, id tenant.ID, version int32, wrapped []byte) (*DataKey, error) {
+	ov, err := organizationFormVersion(wrapped)
+	if err != nil {
+		return nil, err
+	}
+	key, ok := m.keys[ov]
+	if !ok {
+		return nil, ErrKeyVersionUnknown
+	}
+	raw, err := openOrganizationForm(key, wrapped, OrganizationDataAAD(m.org, id, version))
+	if err != nil {
+		return nil, ErrUnwrap
 	}
 	defer clear(raw)
 	return NewDataKey(raw, d, id, version)
 }
 
-// RewrapDataKey moves a stored data key of a tenant from one provider to another: it unwraps it with from (a
-// data key in the organization form with the key of archive that its form names, which from unwraps), wraps it
-// with to in the form of the provider under the same associated data, and proves that what to wrapped unwraps
-// to the same key.
-// It returns the key-encryption key version to records and the wrapped key, and the data key, which the caller
-// uses to open the secrets sealed under it. Nothing but the new wrapping leaves the function in clear.
-func RewrapDataKey(ctx context.Context, from KeyProvider, archive []ArchivedOrganizationKey, to KeyProvider, d Domain, id tenant.ID, version int32, kekVersion string, wrapped []byte) (newVersion string, newWrapped []byte, dk *DataKey, err error) {
-	aad := DataAAD(id, version)
-	raw, err := openArchived(ctx, from, archive, id, version, kekVersion, wrapped)
+// CheckSecret proves that a secret the organization owns, sealed under its key in version for a purpose, opens. The
+// plaintext is cleared before it returns.
+func (m *MoveKeys) CheckSecret(purpose string, version int32, sealed []byte) error {
+	if len(sealed) <= orgSecretHeader || sealed[0] != formatOrganizationSecret || version < 1 ||
+		binary.BigEndian.Uint32(sealed[1:orgSecretHeader]) != uint32(version) { //nolint:gosec // a bit pattern
+		return errOrganizationSecret
+	}
+	key, ok := m.keys[version]
+	if !ok {
+		return ErrKeyVersionUnknown
+	}
+	aead, err := organizationAEAD(key)
 	if err != nil {
-		return "", nil, nil, errors.New("vault: a data key does not unwrap with the source's provider")
+		return err
 	}
-	defer clear(raw)
-	newVersion, newWrapped, err = to.Wrap(ctx, raw, aad)
+	plain, err := aead.Open(nil, nil, sealed[orgSecretHeader:], organizationSecretAAD(m.org, purpose, version))
 	if err != nil {
-		return "", nil, nil, errors.New("vault: the destination's provider cannot wrap a data key")
+		return ErrUnwrap
 	}
-	back, err := to.Unwrap(ctx, newVersion, newWrapped, aad)
-	if err != nil || subtle.ConstantTimeCompare(back, raw) != 1 {
-		clear(back)
-		return "", nil, nil, errors.New("vault: a re-wrapped data key does not unwrap with the destination's provider")
-	}
-	clear(back)
-	dk, err = NewDataKey(raw, d, id, version)
-	if err != nil {
-		return "", nil, nil, err
-	}
-	return newVersion, newWrapped, dk, nil
+	clear(plain)
+	return nil
 }

@@ -3,6 +3,7 @@ package oidc
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -149,4 +150,73 @@ func appendOnce(list []string, v string) []string {
 		}
 	}
 	return append(list, v)
+}
+
+// MaxOrganizationRules is the most rules a provider of an organization has.
+const MaxOrganizationRules = 200
+
+// OrganizationRule is one group rule of the sign-in provider of an organization: members of Group get Role in the
+// organization, or in the tenant named Tenant.
+type OrganizationRule struct {
+	Organization bool
+	Tenant, Role string
+	Group        string
+}
+
+var builtinOrganizationRoles = []string{"organization-admin", "organization-auditor", "organization-billing"}
+
+// ParseOrganizationRules parses the group rules of a provider: "organization:<role>=<group>", the role being a built-in
+// role of the organization, or "tenant:<tenant name>:<role>=<group>". At most 200; platform rules and empty parts are
+// refused. Errors name the rule's place, never its group. Whether a tenant exists, and a custom role, is the caller's to
+// check.
+func ParseOrganizationRules(rules []string) ([]OrganizationRule, error) {
+	if len(rules) > MaxOrganizationRules {
+		return nil, fmt.Errorf("at most %d group rules", MaxOrganizationRules)
+	}
+	out := make([]OrganizationRule, 0, len(rules))
+	for i, m := range rules {
+		target, group, ok := strings.Cut(m, "=")
+		if !ok || target == "" || group == "" {
+			return nil, fmt.Errorf("group rule %d: want <target>=<group>", i+1)
+		}
+		parts := strings.Split(target, ":")
+		if slices.Contains(parts, "") {
+			return nil, fmt.Errorf("group rule %d: an empty part in the target", i+1)
+		}
+		switch {
+		case parts[0] == "organization" && len(parts) == 2:
+			if !slices.Contains(builtinOrganizationRoles, parts[1]) {
+				return nil, fmt.Errorf("group rule %d: the role is not a built-in role of an organization", i+1)
+			}
+			out = append(out, OrganizationRule{Organization: true, Role: parts[1], Group: group})
+		case parts[0] == "tenant" && len(parts) == 3:
+			out = append(out, OrganizationRule{Tenant: parts[1], Role: parts[2], Group: group})
+		default:
+			return nil, fmt.Errorf("group rule %d: the target is organization:<role> or tenant:<tenant>:<role>", i+1)
+		}
+	}
+	return out, nil
+}
+
+// OrganizationGrants returns the organization roles and the roles per tenant name that rules give to groups. A group is
+// compared exactly; a role given twice is given once; the roles come in the order of the rules.
+func OrganizationGrants(rules []OrganizationRule, groups []string) (organizationRoles []string, tenantRoles map[string][]string) {
+	have := make(map[string]bool, len(groups))
+	for _, g := range groups {
+		have[g] = true
+	}
+	for _, r := range rules {
+		if !have[r.Group] {
+			continue
+		}
+		if r.Organization {
+			organizationRoles = appendOnce(organizationRoles, r.Role)
+			continue
+		}
+		if tenantRoles == nil {
+			tenantRoles = map[string][]string{}
+		}
+		tenantRoles[r.Tenant] = appendOnce(tenantRoles[r.Tenant], r.Role)
+	}
+	return organizationRoles, tenantRoles
 }

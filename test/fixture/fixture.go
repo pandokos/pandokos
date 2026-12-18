@@ -70,6 +70,24 @@ func (ts *Tenants) Add(name string) *Tenant {
 		t.Organization, t.OrgKey = ts.Prefix+"org-"+name, orgKey
 		t.ID = IDOf(tb, ts.CLI(orgKey, "tenant", "create", "--organization", t.Organization, "--admin-key-out", t.Admin, t.Name))
 	}
+	return ts.equip(t, name)
+}
+
+// AddIn creates a second tenant in the organization of first, with the same administrator's key file, and equips it as
+// Add does (sprint 13.4: an organization of several tenants).
+func (ts *Tenants) AddIn(first *Tenant, name string) *Tenant {
+	tb := ts.TB
+	tb.Helper()
+	t := &Tenant{Name: ts.Prefix + name, Credential: "synthetic-" + ts.Prefix + "credential-" + name + "-8d1b63a7", Organization: first.Organization, OrgKey: first.OrgKey}
+	t.Admin = filepath.Join(tb.TempDir(), name+".key")
+	t.ID = IDOf(tb, ts.CLI(t.OrgKey, "tenant", "create", "--organization", t.Organization, "--admin-key-out", t.Admin, t.Name))
+	return ts.equip(t, name)
+}
+
+// equip gives the tenant a credential, an inference service account and a key.
+func (ts *Tenants) equip(t *Tenant, name string) *Tenant {
+	tb := ts.TB
+	tb.Helper()
 	var err error
 	if t.UUID, err = tenant.ParseID(t.ID); err != nil {
 		tb.Fatal(err)

@@ -170,7 +170,7 @@ administration process at start and by `pandokos upgrade complete`.
 | | `tenant_without_organization`, `tenant_closing`, `pending` | wait for adoption or the deletion of the tenant; `pending` converts at the next pass |
 | a mirrored issuer or mapping (`tenant_issuer`, `identity`) | `mirror_conflict`: its place in the organization was taken (the name, the pair or the identity); after completion also `pending` | rename or remove the other one; the worker retries every pass |
 | a user | `username_taken`: the organization has a local account of that name | the user is not split there; rename one of them |
-| federated platform users that are members of tenants | `platform_provider` | they keep their memberships through the platform provider; to be converted when the sign-in provider of an organization exists (sprint 13.4) |
+| federated platform users that are members of tenants | `platform_provider` | they keep their memberships through the platform provider; adopted by an organization when it registers a provider with the platform provider's issuer and all their memberships are in its tenants ([sign-in guide](sign-in.md#9b-the-provider-of-an-organization)); the others stay legacy |
 
 What stays is served as in v0.4 (a legacy platform issuer maps its tokens to tenants by the tenant claim), counted by the
 counter M81 `pandokos_authn_legacy_tokens_total`, listed by `pandokos upgrade status` and `pandokos platform-issuer
@@ -232,9 +232,32 @@ What happens:
   currency), so list them, and replace them when convenient. The worker logs `governance converted` when a pass converts something.
 - **Tenant names stay unique in the installation** through v0.5 (a v0.4.1 binary finds tenants by name); the first non-rolling migration
   decides whether they become unique per organization.
-- **A tenant moved between cells** (the v0.4 tool, [tenant move guide](tenant-move.md)) carries its model grants and none of the
-  organization's ceilings on it, and says so in its report. At a destination whose governance is converted, the import drops the
-  grants of models the tenant's organization there does not hold, and lists them in its report.
+- **A tenant is moved with its organization** ([move guide](organization-move.md)): the organization's grants and ceilings travel with it,
+  and nothing is dropped at the destination for want of a counterpart. The tool of v0.4 that moved a tenant alone is removed.
+
+### Deprecated in v0.5
+
+What v0.5 deprecates keeps working, with a warning, and goes on the date of the table. Nothing of the schema of v0.4 is
+dropped in v0.5; the list below is the published one, and the same list is in the [release notes](../releases/v0.5.0-draft.md).
+
+| What | Since | Until | Seen through |
+|---|---|---|---|
+| `tenancy.pinned_tenant` (use `tenancy.pinned_organization`) | v0.5.0 | refused in v1.0.0 | the start line, `pandokos config check` |
+| A platform issuer that lists tenants (`platform_issuer_tenant`, `tenant_claim`, `listTenantPlatformIssuers`, the v0.4 path in authentication) | v0.5.0 | v1.0.0 | M80, M81, `pandokos upgrade status` |
+| An identity mapped in several tenants | v0.5.0 | v1.0.0 | `pandokos upgrade status` |
+| Memberships of platform users; `tenant:` rules of `auth.oidc.group_mappings` (give such a person an organization user and a sign-in provider of the organization instead) | v0.5.0 | v1.0.0 | the start line, `pandokos upgrade status` |
+| `PlatformKey.role` (the member of the API and the column) | v0.5.0 | v1.0.0 | the [API reference](../reference/admin-api.md) |
+| `tenant-move` (use [`pandokos organization-move`](organization-move.md)) | removed in v0.5.0 | | the command's answer (exit code 2 and one line) |
+
+`tenant-move` is not released in v0.5: it existed in v0.4 only. Run on v0.5 it answers `tenant-move was replaced by
+organization-move` with exit code 2, and `organization-move` refuses a bundle of format `pandokos-tenant-move`: export the
+organization again. A silo of v0.4.1 upgrades with `tenancy.pinned_tenant` in place.
+
+**What the first migration that is not rolling will drop** (v1.0.0, with epic 10; nothing of it is dropped in v0.5):
+`trusted_issuer`, `subject_mapping`, `platform_issuer_tenant`, `platform_issuer.tenant_claim`, `platform_key.role`,
+`organization_key.roles`, `platform_limit_rule`, `governance_state`, the owner policies of migrations 0022 and 0025 on the
+tables of v0.4, the mirror functions and `upgrade_pending`; `organization_tenant` becomes a mandatory link, and tenant
+names may become unique per organization instead of per installation.
 
 ## 5. If you forget to stop an instance
 

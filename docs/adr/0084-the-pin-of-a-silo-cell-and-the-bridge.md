@@ -64,7 +64,15 @@ a secret at a router that cannot verify it.
 
 **Counting only live tenants.** A restored pool backup would start as a silo with other tenants' kept records in it.
 
+## Amendment (sprint 13.4)
+
+[ADR 0095](0095-cells-belong-to-organizations-the-pin-and-the-move-of-an-organization.md) changes points 1, 3 and 5. The pin is an organization's ID
+(`tenancy.pinned_organization`; `tenancy.pinned_tenant` is deprecated and read as the organization of that tenant); a pinned cell counts
+tenants outside the organization and organizations other than it, in any state; `createOrganization` is refused and the pinned
+organization creates its tenants. Points 2, 4, 6 and 7 stand, with the bridge routing by the hosts of an organization.
+
 ## History
 
 - 2026-12-04: proposed with sprint 8.3.
 - 2026-12-10: accepted by the maintainer after review, for release v0.4.0.
+- 2026-12-17: amended by sprint 13.4 ([ADR 0095](0095-cells-belong-to-organizations-the-pin-and-the-move-of-an-organization.md)): the pin names an organization, points 1, 3 and 5.

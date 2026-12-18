@@ -89,14 +89,17 @@ Commands:
   tenant-export --tenant ID --out DIR [--usage-from T]
                                    Write the tenant's own data to a new directory, through the API
   tenant-export schema             Print the JSON Schema of the export (needs no server)
-  tenant-move export|rewrap|import|verify|release
-                                   Move a suspended tenant to another cell: a bundle directory, then its
-                                   removal at the source; "pandokos tenant-move help" lists the flags
+  organization-move export|rewrap|import|verify|release
+                                   Move a suspended organization and its tenants to another cell: a bundle
+                                   directory, then its removal at the source; "pandokos organization-move help"
+                                   lists the flags
   import-prices [--config FILE] (--file FILE | --embedded) [--dry-run]
                                    Import a price dataset from a file or the embedded snapshot, then exit
   kek generate --out FILE          Write a new key-encryption key to a new file (mode 0600)
-  kek check [--config FILE]        Check the key provider of the configuration: the provider that
-                                   wraps, its version, the versions the key service unwraps; writes nothing
+  kek check [--config FILE] [--organization-keys]
+                                   Check the key provider of the configuration: the provider that
+                                   wraps, its version, the versions the key service unwraps; writes nothing;
+                                   --organization-keys also tries the key of an organization (made and destroyed)
   config check [--config FILE] [--for serve|migrate|init] [--role LIST]
                                    Load and validate the configuration, then exit
   version                          Print the version

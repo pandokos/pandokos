@@ -198,8 +198,22 @@ func (c *Scope) DeleteKey(mount, name string) {
 	delete(c.keys, mount+"/"+name)
 }
 
-// Path is a path a token may use and the capability it has there ("update" for POST, "read" for GET).
+// Path is a path a token may use and the capability it has there: "update" for POST, "read" for GET, "delete" for
+// DELETE and "create" for an encrypt that makes the key. A path that ends in * is a prefix, as in the policies of the
+// services.
 type Path struct{ Path, Capability string }
+
+func (t *token) allows(p, capability string) bool {
+	for _, pp := range t.paths {
+		if pp.Capability != capability {
+			continue
+		}
+		if pp.Path == p || (strings.HasSuffix(pp.Path, "*") && strings.HasPrefix(p, strings.TrimSuffix(pp.Path, "*"))) {
+			return true
+		}
+	}
+	return false
+}
 
 // TokenOptions describes a token. Mount and Key (default transit and pandokos) give the paths of
 // the least-privilege policy; Paths, when not nil, replace them.
@@ -243,6 +257,25 @@ func policyPaths(mount, key string, noLookup bool) []Path {
 	}
 	return p
 }
+
+// OrganizationKeyPaths are the paths the policy files of sprint 13.4 grant under the prefix of the names of the
+// organizations' keys: the administration and the worker's (create, describe, configure, rotate, delete, encrypt,
+// decrypt), or the gateway's (decrypt only).
+func OrganizationKeyPaths(mount, prefix string, gateway bool) []Path {
+	if mount == "" {
+		mount = "transit"
+	}
+	if gateway {
+		return []Path{{mount + "/decrypt/" + prefix + "*", "update"}}
+	}
+	return []Path{
+		{mount + "/keys/" + prefix + "*", "update"}, {mount + "/keys/" + prefix + "*", "read"}, {mount + "/keys/" + prefix + "*", "delete"},
+		{mount + "/encrypt/" + prefix + "*", "update"}, {mount + "/decrypt/" + prefix + "*", "update"},
+	}
+}
+
+// DefaultPaths are the paths of the least-privilege policy of the installation's key (ADR 0073).
+func DefaultPaths(mount, key string) []Path { return policyPaths(mount, key, false) }
 
 func (c *Scope) newToken(o TokenOptions) *token {
 	t := &token{

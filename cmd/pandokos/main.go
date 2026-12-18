@@ -39,8 +39,11 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, environ [
 		"organization-service-account", "organization-issuer", "organization-subject-mapping", "organization-user",
 		"organization-support", "organization-credential", "platform":
 		return runClient(ctx, args, stdout, stderr, environ)
+	case "organization-move":
+		return runOrganizationMove(ctx, args[1:], stdout, stderr, environ)
 	case "tenant-move":
-		return runTenantMove(ctx, args[1:], stdout, stderr, environ)
+		fmt.Fprintln(stderr, "tenant-move was replaced by organization-move: a tenant moves with its organization")
+		return moveUsage
 	case "user":
 		return runUser(ctx, args[1:], stdout, stderr, environ)
 	case "upgrade":

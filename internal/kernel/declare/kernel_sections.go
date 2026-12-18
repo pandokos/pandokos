@@ -26,6 +26,7 @@ const (
 	orderOrganizationIssuers         = 30
 	orderOrganizationMappings        = 40
 	orderEventWebhook                = 70 // after the gateway's members (50, 60)
+	orderSigninProvider              = 80
 	// Tenant document.
 	orderRoles           = 30
 	orderServiceAccounts = 40
@@ -45,6 +46,7 @@ const (
 	stepOrganizationIssuers         = 30
 	stepOrganizationMappings        = 40
 	stepEventWebhook                = 70 // after the gateway's steps (50, 60)
+	stepSigninProvider              = 80
 	// Plan of a tenant document: the first half of the settings is 10, the model restriction 40, the limits 70,
 	// the price lists 80, the second half of the settings 90 (the gateway's).
 	stepRoles           = 20
@@ -78,6 +80,8 @@ func KernelSections() []Section {
 			Validate: validateOrganizationMappings, Read: readOrganizationMappings, Export: exportOrganizationMappings, Steps: []Step{{Order: stepOrganizationMappings, Plan: planOrganizationMappings}}},
 		{Key: "event_webhook", Kind: KindOrganization, Order: orderEventWebhook, New: func() any { return new(*EventWebhook) },
 			Validate: validateEventWebhook, Read: readEventWebhook, Export: exportEventWebhook, Steps: []Step{{Order: stepEventWebhook, Plan: planEventWebhook}}},
+		{Key: "signin_provider", Kind: KindOrganization, Order: orderSigninProvider, New: func() any { return new(*SigninProvider) },
+			Validate: validateSigninProvider, Read: readSigninProvider, Export: exportSigninProvider, Steps: []Step{{Order: stepSigninProvider, Plan: planSigninProvider}}},
 		{Key: "service_accounts", Kind: KindPlatform, Order: orderPlatformServiceAccounts, New: func() any { return new([]ServiceAccount) },
 			Validate: validatePlatformAccounts, Read: readPlatformAccounts, Export: exportPlatformAccounts, Steps: []Step{{Order: stepPlatformServiceAccounts, Plan: planPlatformAccounts}}},
 		{Key: "subject_mappings", Kind: KindPlatform, Order: orderPlatformSubjectMappings, New: func() any { return new([]SubjectMapping) },
@@ -1046,6 +1050,102 @@ func planEventWebhook(p *Planner, st *State, v any) error {
 			p.Update(res, Join(changed), func(ctx context.Context, c *adminapi.Client) error {
 				_, err := c.PutOrganizationEventWebhook(ctx, adminapi.PutOrganizationEventWebhookInput{Organization: org,
 					Body: adminapi.OrganizationEventWebhookPut{URL: d.URL, Enabled: enabled}})
+				return err
+			})
+		}
+	}
+	return nil
+}
+
+// ---- sign-in provider (organization document)
+
+func validateSigninProvider(_ *Document, v any) error {
+	if d := v.(*SigninProvider); d != nil && (d.Issuer == "" || d.ClientID == "") {
+		return Invalidf("the sign-in provider needs an issuer and a client_id")
+	}
+	return nil
+}
+
+func readSigninProvider(ctx context.Context, c *adminapi.Client, st *State) error {
+	p, err := Soft(c.GetOrganizationSigninProvider(ctx, adminapi.GetOrganizationSigninProviderInput{Organization: st.Organization()}))
+	if err != nil {
+		return err
+	}
+	st.Put(keySigninProvider, p)
+	return nil
+}
+
+// exportSigninProvider writes the members the schema names; the secret is never one of them.
+func exportSigninProvider(st *State) (any, []string) {
+	p := StateGet[*adminapi.OrganizationSigninProvider](st, keySigninProvider)
+	if p == nil {
+		return (*SigninProvider)(nil), nil
+	}
+	return &SigninProvider{Issuer: p.Issuer, ClientID: p.ClientID, ClientAuth: string(p.ClientAuth), Scopes: p.Scopes, Algorithms: p.Algorithms,
+		NameClaim: p.NameClaim, EmailClaim: p.EmailClaim, GroupsClaim: p.GroupsClaim, GroupRules: p.GroupRules,
+		AutoProvision: Ptr(p.AutoProvision), DisplayName: p.DisplayName, Enabled: Ptr(p.Enabled)}, nil
+}
+
+// planSigninProvider updates the provider of the cell, with the secret kept. A provider that the cell does not have is
+// a conflict: the secret comes with the registration, which a document cannot carry; so is a new issuer, which the
+// kept secret must not be sent to. A document without the section
+// leaves the provider alone.
+func planSigninProvider(p *Planner, st *State, v any) error {
+	d := v.(*SigninProvider)
+	cur := StateGet[*adminapi.OrganizationSigninProvider](st, keySigninProvider)
+	const res = "signin_provider"
+	switch {
+	case d == nil:
+	case cur == nil:
+		p.Conflict(res, "register it with its client secret first (organization signin-provider set)")
+	case d.Issuer != cur.Issuer:
+		p.Conflict(res, "the issuer changes and the client secret does not follow it: register it again with its client secret (organization signin-provider set)")
+	default:
+		body := adminapi.OrganizationSigninProviderPut{Issuer: d.Issuer, ClientID: d.ClientID, ClientAuth: cur.ClientAuth, Scopes: cur.Scopes, Algorithms: cur.Algorithms,
+			NameClaim: cur.NameClaim, EmailClaim: cur.EmailClaim, GroupsClaim: cur.GroupsClaim, GroupRules: cur.GroupRules,
+			AutoProvision: cur.AutoProvision, DisplayName: cur.DisplayName, Enabled: cur.Enabled}
+		var changed []string
+		set := func(name string, differs bool) bool {
+			if differs {
+				changed = append(changed, name)
+			}
+			return differs
+		}
+		set("client_id", d.ClientID != cur.ClientID)
+		if d.ClientAuth != "" && set("client_auth", d.ClientAuth != string(cur.ClientAuth)) {
+			body.ClientAuth = adminapi.SigninClientAuth(d.ClientAuth)
+		}
+		if d.Scopes != nil && set("scopes", !slices.Equal(d.Scopes, cur.Scopes)) {
+			body.Scopes = d.Scopes
+		}
+		if d.Algorithms != nil && set("algorithms", !slices.Equal(d.Algorithms, cur.Algorithms)) {
+			body.Algorithms = d.Algorithms
+		}
+		if d.NameClaim != "" && set("name_claim", d.NameClaim != cur.NameClaim) {
+			body.NameClaim = d.NameClaim
+		}
+		if d.EmailClaim != "" && set("email_claim", d.EmailClaim != cur.EmailClaim) {
+			body.EmailClaim = d.EmailClaim
+		}
+		if d.GroupsClaim != "" && set("groups_claim", d.GroupsClaim != cur.GroupsClaim) {
+			body.GroupsClaim = d.GroupsClaim
+		}
+		if d.GroupRules != nil && set("group_rules", !slices.Equal(d.GroupRules, cur.GroupRules)) {
+			body.GroupRules = d.GroupRules
+		}
+		if d.AutoProvision != nil && set("auto_provision", *d.AutoProvision != cur.AutoProvision) {
+			body.AutoProvision = *d.AutoProvision
+		}
+		if d.DisplayName != "" && set("display_name", d.DisplayName != cur.DisplayName) {
+			body.DisplayName = d.DisplayName
+		}
+		if d.Enabled != nil && set("enabled", *d.Enabled != cur.Enabled) {
+			body.Enabled = *d.Enabled
+		}
+		if len(changed) > 0 {
+			org := p.Target.Organization
+			p.Update(res, Join(changed), func(ctx context.Context, c *adminapi.Client) error {
+				_, err := c.PutOrganizationSigninProvider(ctx, adminapi.PutOrganizationSigninProviderInput{Organization: org, Body: body})
 				return err
 			})
 		}

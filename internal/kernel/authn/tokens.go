@@ -293,7 +293,7 @@ func (a *Authenticator) loadPrincipal(ctx context.Context, r registration, subje
 	if tid, err = tenant.ParseID(id.TenantID); err != nil {
 		return e, tid, "", unavailable(err)
 	}
-	if err = a.allows(tid); err != nil {
+	if err = a.allows(ctx, tid); err != nil {
 		return e, tid, "", err
 	}
 	var row queries.GetIdentityPrincipalRow

@@ -148,8 +148,8 @@ func TestOrganizationOperationsAreIsolated(t *testing.T) {
 	prefix := "/v1/organizations/{organization}"
 	n, compared := 0, 0
 	for _, op := range adminapi.Operations {
-		if !strings.HasPrefix(op.Path, prefix) || slices.Contains(organizationOperations13_2, op.ID) || slices.Contains(organizationOperations13_3, op.ID) {
-			continue // the operations of sprint 13.2 are walked by TestIdentityOperationsAreIsolated (T-1513), those of 13.3 by T-1575
+		if !strings.HasPrefix(op.Path, prefix) || slices.Contains(organizationOperations13_2, op.ID) || slices.Contains(organizationOperations13_3, op.ID) || slices.Contains(organizationOperations13_4, op.ID) {
+			continue // the operations of sprint 13.2 are walked by TestIdentityOperationsAreIsolated (T-1513), those of 13.3 by T-1575, those of 13.4 by T-1626
 		}
 		if _, known := bodies[op.ID]; !known && op.HasBody {
 			t.Errorf("operation %s has a body and no entry in the table of T-1453", op.ID)
@@ -507,5 +507,35 @@ func TestOrganizationTenantFirstAdministratorOptions(t *testing.T) {
 	past := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)
 	if r := org.Do(t, "POST", "/tenants", map[string]any{"name": "past", "admin_key_expires_at": past}, nil); r.Status != http.StatusBadRequest {
 		t.Errorf("an expiry in the past: %d %s", r.Status, r.Body)
+	}
+}
+
+// The list of key versions names the transit key of the organization and its state (sprint 13.4): absent when none was
+// made, unused while no live version is wrapped by it, destroyed after the worker destroyed it.
+func TestOrganizationKeyVersionsTransitKey(t *testing.T) {
+	api := apitest.NewPeople(t, apitest.PeopleConfig{})
+	api.DB.CompleteUpgrade(t)
+	org := api.Organization(t, apitest.UniqueName("org"), 10)
+	plat := api.PlatformCaller()
+	route := "/v1/organizations/" + org.ID + "/key-versions"
+	var list adminapi.OrganizationKeyVersionList
+	ok(t, plat.Do(t, "GET", route, nil, nil), http.StatusOK, &list)
+	if list.TransitKey != nil {
+		t.Fatalf("a transit key before any was made: %+v", list.TransitKey)
+	}
+	name := "pandokos-org-" + org.ID
+	if _, err := api.DB.Super(t).Exec(ctx(t), `INSERT INTO pandokos.organization_transit_key (organization_id, name) VALUES ($1::uuid, $2)`, org.ID, name); err != nil {
+		t.Fatal(err)
+	}
+	ok(t, plat.Do(t, "GET", route, nil, nil), http.StatusOK, &list)
+	if k := list.TransitKey; k == nil || k.Name != name || k.State != adminapi.OrganizationTransitKeyStateUnused {
+		t.Errorf("the transit key of a key wrapped by the installation's: %+v", k)
+	}
+	if _, err := api.DB.Super(t).Exec(ctx(t), `UPDATE pandokos.organization_transit_key SET destroyed_at = now() WHERE organization_id = $1::uuid`, org.ID); err != nil {
+		t.Fatal(err)
+	}
+	ok(t, plat.Do(t, "GET", route, nil, nil), http.StatusOK, &list)
+	if k := list.TransitKey; k == nil || k.State != adminapi.OrganizationTransitKeyStateDestroyed {
+		t.Errorf("the transit key after its destruction: %+v", k)
 	}
 }

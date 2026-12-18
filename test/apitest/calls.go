@@ -209,7 +209,8 @@ func CallFor(tb testing.TB, op adminapi.Operation, p Params) Call {
 	case "updateLimit", "updatePlatformLimit", "updateOrganizationLimit":
 		body = map[string]any{"limit": 2000}
 	case "listOrganizationModelGrants", "revokeOrganizationModel", "getOrganizationLimitTimeZone", "listOrganizationPlatformLimits", "listOrganizationLimits",
-		"getOrganizationLimit", "deleteOrganizationLimit", "getOrganizationEventWebhook", "deleteOrganizationEventWebhook", "exportOrganizationEvents":
+		"getOrganizationLimit", "deleteOrganizationLimit", "getOrganizationEventWebhook", "deleteOrganizationEventWebhook", "exportOrganizationEvents",
+		"getOrganizationSigninProvider", "deleteOrganizationSigninProvider":
 		// Sprint 13.3: the grants, ceilings and webhook of an organization; the reads, and the deletes that a refused call leaves alone.
 	case "grantOrganizationModel", "rotateOrganizationEventWebhookSecret":
 		body = map[string]any{}
@@ -217,6 +218,8 @@ func CallFor(tb testing.TB, op adminapi.Operation, p Params) Call {
 		body = map[string]any{"time_zone": "UTC"}
 	case "putOrganizationEventWebhook":
 		body = map[string]any{"url": "https://hooks.example.test/in"}
+	case "putOrganizationSigninProvider":
+		body = map[string]any{"issuer": "https://idp.example.test", "client_id": "pandokos"}
 	case "getOrganizationUsageReport", "exportOrganizationUsage", "getPlatformUsageReport", "exportPlatformUsage":
 		query = "?from=2026-01-01T00:00:00Z&to=2026-02-01T00:00:00Z&period=total"
 	case "getTenantTimeZone":

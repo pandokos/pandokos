@@ -167,6 +167,13 @@ Two gauges concern the upgrade to organizations ([upgrade guide](upgrade.md#the-
 once the upgrade is complete and the worker has finished. Neither carries an attribute, so no organization or tenant is
 in a metric.
 
+`pandokos_cell_other_tenants` (M77) is the number of tenants and organizations that the database of a pinned cell
+holds outside its pin, in any state (a deleted organization or tenant counts: it keeps its records); above zero the cell
+is not ready ([cells guide](cells.md#3-at-start-and-while-running)). `pandokos_vault_organization_keys_pending` (M83) is
+the number of live organization keys that are not in the form the configuration asks for: it is above zero while the
+worker converts the keys after `vault.kek.transit.organization_keys.enabled` changes, and reaches 0 when it has finished
+([external key guide](external-key.md#13-a-transit-key-for-each-organization)). Neither carries an attribute.
+
 ## 10. The scrape endpoint
 
 With `telemetry.metrics.prometheus: true`, `GET /metrics` on the administration listener answers in
@@ -288,6 +295,8 @@ Signals worth an alert:
 | `pandokos_limits_store_generation_changes_total` (M67) | above zero: the counter store lost its data |
 | `pandokos_limits_store_clock_skew_seconds` (M69) | beyond 2 seconds: the clock differs from the store's; at 60 the instance is not ready |
 | `pandokos_installation_settings_mismatch` (M71) | above zero: instances disagree on an `installation` setting |
+| `pandokos_cell_other_tenants` (M77) | above zero: the database of a silo holds something outside the pin; the cell is not ready |
+| `pandokos_vault_organization_keys_pending` (M83) | it stays above zero: the worker cannot convert organization keys (the key service refuses it, or the policy lacks a right) |
 | `pandokos_ledger_records_total{pandokos_result="lost"}` (M12) | above zero: usage records were lost |
 | `pandokos_ledger_admission_refused_total` (M13) | above zero: the ledger buffer was full and requests were refused |
 | `pandokos_egress_blocked_total` (M16) | it grows: a provider endpoint or issuer resolves to a refused address |

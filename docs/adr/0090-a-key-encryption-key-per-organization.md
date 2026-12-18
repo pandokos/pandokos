@@ -89,7 +89,16 @@ upgrade is rolling, and a v0.4 instance cannot open a data key wrapped any other
 - **Completing the upgrade automatically** when the worker sees no old instance. Pandokos has no registry of running
   instances; the explicit step is the honest one (a chart hook may call it later).
 
+## Amendment (sprint 13.4)
+
+The form `0x05` (the organization key wrapped by the organization's own transit key) joins `0x03` and `0x04`
+([ADR 0097](0097-a-transit-key-per-organization.md)), and the organization's secrets sealed with the purpose `signin-provider` (the client secret
+of the organization's sign-in provider, [ADR 0096](0096-the-sign-in-provider-of-an-organization.md)) join those of `event-webhook`. Point 8 is
+replaced by [ADR 0095](0095-cells-belong-to-organizations-the-pin-and-the-move-of-an-organization.md): an organization moves with its tenants, and
+"What is not decided" is decided by ADR 0097.
+
 ## History
 
 - 2026-12-14: proposed with sprint 13.1.
 - 2026-12-16: amended by sprint 13.3 ([ADR 0094](0094-the-event-log-and-the-webhook-of-an-organization.md)): the organization's key also seals the organization's own secrets directly, form `0x04 ‖ key version ‖ nonce ‖ ciphertext ‖ tag` with associated data `"pandokos/osec/v1"` ‖ the organization ‖ the purpose ‖ the version (the first is the webhook's signing secret). The rewrap pass seals them again under the active version, and `organization_kek_retire` does not retire a version that still seals one.
+- 2026-12-17: amended by sprint 13.4: the form `0x05`, the purpose `signin-provider`, point 8 replaced ([ADR 0095](0095-cells-belong-to-organizations-the-pin-and-the-move-of-an-organization.md), [ADR 0097](0097-a-transit-key-per-organization.md)).

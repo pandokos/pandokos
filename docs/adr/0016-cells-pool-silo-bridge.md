@@ -60,3 +60,4 @@ plane the most privileged component. Out of scope.
 ## History
 
 - 2026-12-04: changed by [ADR 0084](0084-the-pin-of-a-silo-cell-and-the-bridge.md) and [ADR 0085](0085-moving-a-tenant-between-cells.md), sprint 8.3: the pin is enforced at four places, the bridge is host routing at an edge the platform runs, and the documented export and import procedure is the `tenant-move` tool.
+- 2026-12-17: changed by [ADR 0095](0095-cells-belong-to-organizations-the-pin-and-the-move-of-an-organization.md), sprint 13.4: a silo is the cell of one organization and all its tenants.
