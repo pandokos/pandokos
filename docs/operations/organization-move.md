@@ -190,6 +190,14 @@ elsewhere).
    (`transit_key`). It is destroyed only with `--destroy-transit-key`; without the flag it stays in the key service, and
    the report says so, so that you delete it there when the bundle is no longer needed to go back.
 
+   **Not when the two cells share the key.** The key is named `<prefix><organization ID>`, and the organization keeps
+   its ID. A destination that also gives its organizations keys of their own, in the same key service, namespace and
+   mount and with the same prefix, wraps the imported organization's key with **that same key** at its next pass. There,
+   never pass `--destroy-transit-key` and never delete the key in the service after the move: it is the destination's
+   now, and without it nothing of the organization opens any more. Nothing in the tool tells the two cases apart. Give
+   each cell a prefix (or a mount) of its own before either makes a key, and the source's key is the source's alone
+   ([external key guide, section 13](external-key.md#13-a-transit-key-for-each-organization)).
+
 ## 5. Exit codes and output
 
 | Code | Meaning |
@@ -341,7 +349,9 @@ cells by it. [Audit guide](audit.md).
 When the source gives the organization a key of its own in the key service ([external key guide, section 13](external-key.md#13-a-transit-key-for-each-organization)),
 `rewrap` opens each live version with that key and wraps it with the destination's installation key, and a destination
 that gives its organizations keys of their own converts the imported key in its next pass of the worker. The source's key
-is destroyed only by `release --destroy-transit-key`.
+is destroyed only by `release --destroy-transit-key`, which is never to be used when both cells make their keys in the
+same key service, namespace and mount under the same prefix: the destination then uses the key of that name
+([section 4](#4-the-five-commands), the release).
 
 ## 10. Going back, and when something fails
 

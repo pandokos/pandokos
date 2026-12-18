@@ -56,6 +56,12 @@ Requirements: GW-17, OPS-11 (tested), both at the organization level too.
   beside the new one, so that every file but the data keys is checked against what the source wrote; or the
   export authenticates the manifest with a key the two cells share. Until then the integrity of a bundle
   between `export` and `import` is the operator's custody.
+- Carried forward from the review of release v0.5.0 (F-33 and F-39, [record](../../../docs/architecture/threat-model-review-2026-12b.md)):
+  two cells or installations that share a key service, mount and prefix share the key of an organization, and
+  `organization-move release --destroy-transit-key` at the source destroys the key the destination uses. `release`
+  refuses the destruction when the destination's receipt shows the same key, or the name of a key carries the cell.
+  The authentication of the manifest (F-30) covers the bundle of an organization, which carries its accounts and its
+  sign-in provider.
 - The scope of the assessment includes `credential-broker` (connections, presentation schemes, the egress
   of tenant-chosen addresses) and `pseudonymization` (the token vault, the restore permission, detection,
   restoration of streamed answers), and the kernel boundary itself (the import rule, key domains).

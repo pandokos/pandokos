@@ -374,7 +374,8 @@ reference moves to a new major by a decision, at a minor release and with such a
   every supported major of PostgreSQL and Valkey (or a major is excluded by a decision,
   [ADR 0080](../adr/0080-supported-majors-of-postgresql-and-valkey.md)).
 - The threat model was reviewed and a record file exists for the release
-  (`docs/architecture/threat-model-review-YYYY-MM.md`, short when nothing changed).
+  (`docs/architecture/threat-model-review-YYYY-MM.md`, with a letter after the month for a second one in a
+  month, short when nothing changed).
 - The release page links that record and the drill record in force, and says when the drill record is the
   previous one.
 - The upgrade tests are green: `TestUpgradeWithTraffic` (stop, migrate, start from the pinned release, or the rolling

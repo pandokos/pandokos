@@ -501,6 +501,14 @@ that allows a deletion; a deny cannot take them away (ADR 0097). Nothing reaches
 to the deletion of a key it does not have, and refuses the deletion of a key before `deletion_allowed` is set; Pandokos
 describes the key first, sets `deletion_allowed` and deletes it.
 
+**One prefix for each installation.** The name of a key holds the organization's ID and nothing of the installation.
+Two installations that use the same key service, namespace and mount with the same prefix (two cells of one company, a
+copy restored beside the original, a staging database cloned from production) therefore share the key of every
+organization that both hold, and each of them destroys it when it erases the organization, or releases it after a move with `--destroy-transit-key`.
+Give each installation a prefix or a mount of its own, with the policy files edited to match, before it makes its first
+key; a prefix cannot be changed afterwards. A restored copy that must not touch the original's keys runs with a token
+whose policy cannot delete under the prefix, or with the worker stopped.
+
 **When the organization is erased** the worker destroys its key and records it (`organization_transit_key.destroyed_at`;
 the audit action `organization_kek.transit_destroy` of the platform log); a service that is away is retried at every pass,
 and no copy of the database taken before the erasure opens the organization afterwards.
