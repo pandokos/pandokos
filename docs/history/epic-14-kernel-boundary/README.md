@@ -1,7 +1,6 @@
 # Epic 14 — Kernel boundary: record
 
-Completed 2026-12-11 for v0.5.0 (the [draft notes](../../releases/v0.5.0-draft.md) become the release page together
-with epic 13). Epic file as closed: [epic.md](epic.md).
+Completed 2026-12-11 for v0.5.0, released together with epic 13 ([release page](../../releases/v0.5.0.md)). Epic file as closed: [epic.md](epic.md).
 
 ## Outcome
 

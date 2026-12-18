@@ -87,7 +87,7 @@ the [load balancer guide](load-balancer.md). The instances share the counters of
 for the installation and not for each instance; PostgreSQL stays the source of truth, and Valkey can lose what it
 holds ([several instances](replicas.md)).
 
-**It needs the image of v0.4 or later**, which is the reference's default (`ghcr.io/pandokos/pandokos:0.4`). The image
+**It needs the image of v0.4 or later**, which the reference's default (`ghcr.io/pandokos/pandokos:0.5`) is. The image
 of v0.3 counts per instance and ignores the settings of the store without saying so
 ([Compose guide](compose.md#three-replicas-behind-a-load-balancer)).
 

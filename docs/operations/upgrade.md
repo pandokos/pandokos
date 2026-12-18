@@ -188,7 +188,7 @@ see [tokens](tokens.md#14-bearer-tokens-on-platform-and-organization-accounts).
 `pandokos migrate` on an empty database records the completion itself: a new installation has no older instance. Before
 this release a Helm hook does not run the step; you do. The upgrade to v0.5 is also the one that removes `createTenant`,
 `updateTenant` and the permission `tenant:write`, and the issuer operations of tenants and `putPlatformIssuerTenant`
-(with `token_issuer:write` and `token_issuer:delete`); see the [release notes](../releases/v0.5.0-draft.md).
+(with `token_issuer:write` and `token_issuer:delete`); see the [release notes](../releases/v0.5.0.md).
 
 ### Governance in the upgrade to v0.5
 
@@ -238,7 +238,7 @@ What happens:
 ### Deprecated in v0.5
 
 What v0.5 deprecates keeps working, with a warning, and goes on the date of the table. Nothing of the schema of v0.4 is
-dropped in v0.5; the list below is the published one, and the same list is in the [release notes](../releases/v0.5.0-draft.md).
+dropped in v0.5; the list below is the published one, and the same list is in the [release notes](../releases/v0.5.0.md).
 
 | What | Since | Until | Seen through |
 |---|---|---|---|

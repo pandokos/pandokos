@@ -7,7 +7,7 @@ metadata:
   labels:
     app.kubernetes.io/name: pandokos
     app.kubernetes.io/instance: pandokos
-    app.kubernetes.io/version: "0.4.1"
+    app.kubernetes.io/version: "0.5.0"
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: pandokos-0.6.1
     app.kubernetes.io/component: gateway
@@ -51,7 +51,7 @@ metadata:
   labels:
     app.kubernetes.io/name: pandokos
     app.kubernetes.io/instance: pandokos
-    app.kubernetes.io/version: "0.4.1"
+    app.kubernetes.io/version: "0.5.0"
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: pandokos-0.6.1
     app.kubernetes.io/component: admin
@@ -94,7 +94,7 @@ metadata:
   labels:
     app.kubernetes.io/name: pandokos
     app.kubernetes.io/instance: pandokos
-    app.kubernetes.io/version: "0.4.1"
+    app.kubernetes.io/version: "0.5.0"
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: pandokos-0.6.1
     app.kubernetes.io/component: worker
@@ -138,7 +138,7 @@ metadata:
   labels:
     app.kubernetes.io/name: pandokos
     app.kubernetes.io/instance: pandokos
-    app.kubernetes.io/version: "0.4.1"
+    app.kubernetes.io/version: "0.5.0"
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: pandokos-0.6.1
     app.kubernetes.io/component: gateway
@@ -158,7 +158,7 @@ metadata:
   labels:
     app.kubernetes.io/name: pandokos
     app.kubernetes.io/instance: pandokos
-    app.kubernetes.io/version: "0.4.1"
+    app.kubernetes.io/version: "0.5.0"
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: pandokos-0.6.1
 # No token is mounted in any pod.
@@ -172,7 +172,7 @@ metadata:
   labels:
     app.kubernetes.io/name: pandokos
     app.kubernetes.io/instance: pandokos
-    app.kubernetes.io/version: "0.4.1"
+    app.kubernetes.io/version: "0.5.0"
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: pandokos-0.6.1
 data:
@@ -233,7 +233,7 @@ metadata:
   labels:
     app.kubernetes.io/name: pandokos
     app.kubernetes.io/instance: pandokos
-    app.kubernetes.io/version: "0.4.1"
+    app.kubernetes.io/version: "0.5.0"
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: pandokos-0.6.1
     app.kubernetes.io/component: inference
@@ -258,7 +258,7 @@ metadata:
   labels:
     app.kubernetes.io/name: pandokos
     app.kubernetes.io/instance: pandokos
-    app.kubernetes.io/version: "0.4.1"
+    app.kubernetes.io/version: "0.5.0"
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: pandokos-0.6.1
     app.kubernetes.io/component: admin
@@ -283,7 +283,7 @@ metadata:
   labels:
     app.kubernetes.io/name: pandokos
     app.kubernetes.io/instance: pandokos
-    app.kubernetes.io/version: "0.4.1"
+    app.kubernetes.io/version: "0.5.0"
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: pandokos-0.6.1
     app.kubernetes.io/component: gateway
@@ -309,7 +309,7 @@ spec:
         app.kubernetes.io/name: pandokos
         app.kubernetes.io/instance: pandokos
         app.kubernetes.io/component: gateway
-        app.kubernetes.io/version: "0.4.1"
+        app.kubernetes.io/version: "0.5.0"
     spec:
       serviceAccountName: pandokos
       automountServiceAccountToken: false
@@ -324,7 +324,7 @@ spec:
       terminationGracePeriodSeconds: 60
       containers:
         - name: pandokos
-          image: "ghcr.io/pandokos/pandokos:0.4.1"
+          image: "ghcr.io/pandokos/pandokos:0.5.0"
           imagePullPolicy: IfNotPresent
           args:
             - serve
@@ -457,7 +457,7 @@ metadata:
   labels:
     app.kubernetes.io/name: pandokos
     app.kubernetes.io/instance: pandokos
-    app.kubernetes.io/version: "0.4.1"
+    app.kubernetes.io/version: "0.5.0"
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: pandokos-0.6.1
     app.kubernetes.io/component: admin
@@ -483,7 +483,7 @@ spec:
         app.kubernetes.io/name: pandokos
         app.kubernetes.io/instance: pandokos
         app.kubernetes.io/component: admin
-        app.kubernetes.io/version: "0.4.1"
+        app.kubernetes.io/version: "0.5.0"
     spec:
       serviceAccountName: pandokos
       automountServiceAccountToken: false
@@ -498,7 +498,7 @@ spec:
       terminationGracePeriodSeconds: 60
       containers:
         - name: pandokos
-          image: "ghcr.io/pandokos/pandokos:0.4.1"
+          image: "ghcr.io/pandokos/pandokos:0.5.0"
           imagePullPolicy: IfNotPresent
           args:
             - serve
@@ -609,7 +609,7 @@ metadata:
   labels:
     app.kubernetes.io/name: pandokos
     app.kubernetes.io/instance: pandokos
-    app.kubernetes.io/version: "0.4.1"
+    app.kubernetes.io/version: "0.5.0"
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: pandokos-0.6.1
     app.kubernetes.io/component: worker
@@ -634,7 +634,7 @@ spec:
         app.kubernetes.io/name: pandokos
         app.kubernetes.io/instance: pandokos
         app.kubernetes.io/component: worker
-        app.kubernetes.io/version: "0.4.1"
+        app.kubernetes.io/version: "0.5.0"
     spec:
       serviceAccountName: pandokos
       automountServiceAccountToken: false
@@ -650,7 +650,7 @@ spec:
       terminationGracePeriodSeconds: 31
       containers:
         - name: pandokos
-          image: "ghcr.io/pandokos/pandokos:0.4.1"
+          image: "ghcr.io/pandokos/pandokos:0.5.0"
           imagePullPolicy: IfNotPresent
           args:
             - serve
@@ -770,7 +770,7 @@ metadata:
   labels:
     app.kubernetes.io/name: pandokos
     app.kubernetes.io/instance: pandokos
-    app.kubernetes.io/version: "0.4.1"
+    app.kubernetes.io/version: "0.5.0"
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: pandokos-0.6.1
     app.kubernetes.io/component: migrate
@@ -803,7 +803,7 @@ metadata:
   labels:
     app.kubernetes.io/name: pandokos
     app.kubernetes.io/instance: pandokos
-    app.kubernetes.io/version: "0.4.1"
+    app.kubernetes.io/version: "0.5.0"
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: pandokos-0.6.1
     app.kubernetes.io/component: migrate
@@ -841,7 +841,7 @@ metadata:
   labels:
     app.kubernetes.io/name: pandokos
     app.kubernetes.io/instance: pandokos
-    app.kubernetes.io/version: "0.4.1"
+    app.kubernetes.io/version: "0.5.0"
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: pandokos-0.6.1
     app.kubernetes.io/component: migrate
@@ -858,7 +858,7 @@ spec:
         app.kubernetes.io/name: pandokos
         app.kubernetes.io/component: migrate
         pandokos.io/release: pandokos
-        app.kubernetes.io/version: "0.4.1"
+        app.kubernetes.io/version: "0.5.0"
     spec:
       restartPolicy: Never
       # The release's service account does not exist yet on the first install: the job uses the default one,
@@ -873,7 +873,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: migrate
-          image: "ghcr.io/pandokos/pandokos:0.4.1"
+          image: "ghcr.io/pandokos/pandokos:0.5.0"
           imagePullPolicy: IfNotPresent
           args:
             - migrate
