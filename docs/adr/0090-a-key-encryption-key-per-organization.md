@@ -1,6 +1,6 @@
 # 0090. A key-encryption key per organization
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-14
 
 Records decisions D-4, D-16 to D-19 and D-21 of [sprint 13.1](../../planning/epics/13-organizations/13.1-organization-model-and-isolation/sprint.md)
@@ -102,3 +102,4 @@ replaced by [ADR 0095](0095-cells-belong-to-organizations-the-pin-and-the-move-o
 - 2026-12-14: proposed with sprint 13.1.
 - 2026-12-16: amended by sprint 13.3 ([ADR 0094](0094-the-event-log-and-the-webhook-of-an-organization.md)): the organization's key also seals the organization's own secrets directly, form `0x04 ‖ key version ‖ nonce ‖ ciphertext ‖ tag` with associated data `"pandokos/osec/v1"` ‖ the organization ‖ the purpose ‖ the version (the first is the webhook's signing secret). The rewrap pass seals them again under the active version, and `organization_kek_retire` does not retire a version that still seals one.
 - 2026-12-17: amended by sprint 13.4: the form `0x05`, the purpose `signin-provider`, point 8 replaced ([ADR 0095](0095-cells-belong-to-organizations-the-pin-and-the-move-of-an-organization.md), [ADR 0097](0097-a-transit-key-per-organization.md)).
+- 2026-12-18: accepted by the maintainer after review, for release v0.5.0.

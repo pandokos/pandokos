@@ -1,6 +1,6 @@
 # 0095. Cells belong to organizations: the pin and the move of an organization
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-17
 
 Records decisions D-1 to D-10 and D-25 of [sprint 13.4](../../planning/epics/13-organizations/13.4-organizations-and-cells/sprint.md) and
@@ -84,3 +84,4 @@ replaced.
 ## History
 
 - 2026-12-17: proposed with sprint 13.4.
+- 2026-12-18: accepted by the maintainer after review, for release v0.5.0.

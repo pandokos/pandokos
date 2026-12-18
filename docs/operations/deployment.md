@@ -15,9 +15,10 @@ instances run, where they run and what is put in front of them. Pandokos is not 
 | **For** | Your own platform, an existing database, a first look at the image | The quickest first call, a demonstration, a development host | Trying scale-out and rolling restarts, the shape of a larger installation | Trying scale-out and rolling restarts, the shape of a larger installation | An installation on a cluster, with separate processes for the three roles and rolling updates |
 | **Guide** | [Container](container.md) | [Compose](compose.md) | [Several instances](replicas.md), [load balancer](load-balancer.md) | [Several instances](replicas.md), [load balancer](load-balancer.md) | [Kubernetes](kubernetes.md) |
 
-**Cells.** Any of the configurations is a *cell*, and a platform can run several: one pool for many tenants and a
-*silo* for a tenant that needs a database, a key and a load of its own, with an edge that routes each tenant's host to
-its cell. The [cells guide](cells.md) says how; moving a tenant between cells is the [move guide](organization-move.md);
+**Cells.** Any of the configurations is a *cell*, and a platform can run several: one pool for many organizations and a
+*silo* for an organization that needs a database, a key and a load of its own, with all its tenants, and an edge that
+routes each host to its cell. The [cells guide](cells.md) says how, and how a cell scales; moving an organization with its
+tenants between cells is the [move guide](organization-move.md);
 tokens bound to the callers' client certificates are in the [certificate-bound tokens guide](certificate-bound-tokens.md).
 
 Whatever you choose, read the [database guide](database.md) for the roles and the schema, the

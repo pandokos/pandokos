@@ -1,6 +1,6 @@
 # 0091. Identity by level: service accounts, organization issuers and one identity, one account
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-14
 
 Records decisions D-3 to D-9, D-12 to D-14, D-16 and D-23 of [sprint 13.2](../../planning/epics/13-organizations/13.2-identity/sprint.md)
@@ -190,3 +190,4 @@ organization's own provider, with identities per organization.
 
 - 2026-12-14: proposed with sprint 13.2.
 - 2026-12-17: amended by sprint 13.4: federated platform users are adopted by their organization or stay legacy; the people of an organization may be federated ([ADR 0096](0096-the-sign-in-provider-of-an-organization.md)).
+- 2026-12-18: accepted by the maintainer after review, for release v0.5.0.

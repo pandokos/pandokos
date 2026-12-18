@@ -1,6 +1,6 @@
 # 0089. Organizations: the third scope of isolation and authorization
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-14
 
 Records decisions D-1 to D-15, D-20 and D-22 to D-25 of [sprint 13.1](../../planning/epics/13-organizations/13.1-organization-model-and-isolation/sprint.md)
@@ -104,3 +104,4 @@ from v0.4 without stopping the installation ([ADR 0082](0082-rolling-minor-upgra
 
 - 2026-12-14: proposed with sprint 13.1.
 - 2026-12-14: sprint 13.2 ([ADR 0091](0091-identity-by-level-service-accounts-organization-issuers-and-one-identity-one-account.md)): decision 7 is carried out: the organization keys of 13.1 become keys of organization service accounts (`organization_key.service_account_id`; `roles` leaves the key), `createOrganizationAdministratorKey` is replaced by `createOrganizationAdministrator` (a service account with a key, or a user), and the organization gains users, issuers, mappings and support actions in its tenants. The principle of decision 4 holds: no organization policy on a tenant-scoped table, the new organization tables follow L-25 and L-26, and `identity_mapping`, which holds rows of a tenant and of an organization, follows the tenant-isolation expression for the tenant and `tenant_id IS NULL` for the organization.
+- 2026-12-18: accepted by the maintainer after review, for release v0.5.0.

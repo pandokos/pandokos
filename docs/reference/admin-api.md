@@ -78,7 +78,7 @@ Errors are RFC 9457 problems (`application/problem+json`) with a fixed sentence 
 | `escalation_refused` | 403 | the operation would give, or take, a permission the caller does not hold ([roles guide](../operations/roles.md#4-the-rule-against-escalation)) |
 | `support_disabled` | 403 | `openSupportAction` while `support.enabled` is false |
 | `role_in_use` | 409 | `deleteRole` for a custom role that a member or a service account still holds |
-| `cell_pinned` | 409 | `createOrganization` or `createOrganizationTenant` on a cell pinned to one tenant (`tenancy.pinned_tenant`) |
+| `cell_pinned` | 409 | `createOrganization` on a pinned cell, or `createOrganizationTenant` of another organization than the pin's (`tenancy.pinned_organization`, or `tenancy.pinned_tenant`) |
 | `organization_suspended` | 403 | a change in an organization that is not active (reads still work) |
 | `tenant_limit_reached` | 409 | the organization has its maximum number of tenants |
 | `suspended_by_platform` | 409 | the organization reactivates a tenant, or cancels a deletion, that the platform requested |

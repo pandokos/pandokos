@@ -1,7 +1,7 @@
 ---
 id: EPIC-13
 title: Organizations
-status: in-progress
+status: done
 release: v0.5
 depends_on: [EPIC-8, EPIC-14]
 ---
