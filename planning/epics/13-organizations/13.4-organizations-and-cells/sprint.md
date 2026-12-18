@@ -3,7 +3,7 @@ id: SPRINT-13.4
 title: Organizations and cells
 epic: EPIC-13
 release: v0.5
-status: in-progress
+status: done
 design: draft 2026-12-17
 ---
 
@@ -742,4 +742,65 @@ binary; "kms" = the transit double and, in CI, the two real services.
 
 ## 13. As built
 
-Written at closing.
+Decisions taken while implementing and reviewing the sprint, for the maintainer to validate. The migrations above
+0020 are unreleased and were edited in place. The sprint is one pull request (O-1), in the order A1, A2, B, C1 to
+C10, D, E, F.
+
+### Delivered
+
+- **The pin to an organization** (`tenancy.pinned_organization`); `tenancy.pinned_tenant` is accepted for this minor
+  as "the organization of this tenant", with a warning. A pinned cell counts organizations and tenants outside the
+  pin and is not ready while there are any.
+- **A transit key for each organization**, created on demand, destroyed only after the erasure committed; the
+  rewrap and the `kek` commands know the form; two policy files for the key service.
+- **`organization-move`** in place of `tenant-move` (which prints a pointer and exits 2): export, rewrap, import,
+  verify and release for the organization with all its tenants and its key-encryption key.
+- **The sign-in provider of an organization** as data (API, CLI, declarative section `signin_provider`), its
+  client secret sealed under the organization's key, group rules for the organization role and for roles in its
+  tenants, and the sign-in flow that names the organization.
+- **Bridge guide by organization**, the scaling guide, optional gateway autoscaler values in the chart (the
+  render with the autoscaler off is byte-identical to before), and the list of what v0.5 deprecates in the
+  upgrade guide. ADR 0095 to 0097 and the amendments, TM-88 to TM-92.
+
+Requirements: ORG-17, ORG-25 (the transit part), ORG-26, ORG-27; OPS-06, OPS-07 (reworked).
+
+### Deviations accepted
+
+- **The pin is asked on the transaction already held.** A nested entry point (`BindOrganizationTenant`,
+  `InTenant`, the bind of `Provision`) asks the database on its own transaction: a second pool connection would
+  not see a tenant created in the same uncommitted transaction. An answer from there is not remembered, because the
+  transaction may roll back; only positive answers outside a transaction are cached (ADR 0095, point 2). A path
+  with no transaction yet (`ActInTenant`) asks before it opens one.
+- **A secret is required when the issuer changes.** `set_secret` is explicit in the upsert; changing the issuer
+  without sending a secret is refused, so a secret sealed for one issuer is never sent to another.
+- **The event-log window is compared, not assumed.** `verify` compares the organization's audit rows by prefix up
+  to the manifest head and the outbox exactly, instead of requiring equal logs.
+- **`ErrOrganizationKeyName` is checked by the worker**: the transit key name is read from the database at
+  release and validated there, not trusted from the bundle.
+- **The transit policy has a limit.** The key service creates a key with the `update` capability, so the policy
+  cannot grant a rotation and refuse a creation under the prefix. Declared in TM-89.
+- **The outbox tail gap.** Outbox events written after the export are not saved in the tail of the release, only
+  audit rows are; the source keeps them in the saved tail directory.
+- **The reseal of the sign-in provider** writes its platform-log row in a separate transaction after the reseal;
+  if the process fails between the two, the row is lost (the organization's log row is in the same transaction).
+- **`TakeOidcLogin` is `:one`** and returns the organization of the transaction; a callback of an organization on
+  a process with the organization sign-in off is an unknown state. The separate `TakeOidcLoginOrganization` was
+  dropped.
+- **An advisory lock** on (organization, issuer, subject) serializes the first sign-in of a user; the second
+  caller finds the first's user.
+- **No foreign key on `oidc_login`** to the organization (rule L-24: the table is compatible-from 20).
+- **The worker policy** on `organization_audit_event` is limited to its own organization and the action
+  `organization_signin_provider.reseal`, with a column grant.
+- **`--without-secrets` is removed** from the move: a destination without the secrets is a worse tenant than none,
+  and the report no longer has `LeftBehind`.
+- **The tenant move is removed**, not kept beside the organization move; the old verbs refuse and point to the new
+  guide. A bundle of `tenant-move` is refused by name.
+- **One pull request (O-1)**, as the maintainer decided; the migrations 0026 and 0027 were reviewed twice
+  (identity_legacy now excludes organization users; the concurrent first sign-in is `ON CONFLICT DO NOTHING` and a
+  re-read).
+
+### Verification
+
+`make check`, `make test-upgrade` (also `NEXT=incompatible` and `NEXT=module` builds), the chart tests with Helm 4
+and 3, `test/cells`, the bridge test of `test/compose` passed. An enabled
+autoscaler with no target fails the render with a message.
