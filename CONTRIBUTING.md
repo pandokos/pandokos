@@ -82,8 +82,8 @@ minor release (from `main`) and a patch release (from the maintenance branch, af
    that the last run of the `scheduled` workflow is green (the suite on every supported major of PostgreSQL and Valkey, fuzzing, the vulnerability checks of the
    repository and of the released image, the repository's rulesets), that the `upgrade`, `drill` and `sentinel` jobs
    are green on the commit, that a review record of the
-   threat model exists for the release (`docs/architecture/threat-model-review-YYYY-MM.md`, a short one
-   when nothing changed; see [Reviews](docs/architecture/security-model.md#reviews) in the security model)
+   threat model exists for the release (`docs/architecture/threat-model-review-YYYY-MM.md`, with a letter after the month for a second one
+   in a month, a short one when nothing changed; see [Reviews](docs/architecture/security-model.md#reviews) in the security model)
    and that the page links it and the drill record in force (`docs/operations/restore-drill-YYYY-MM.md`; a
    page that relies on the previous record says so),
    then, on the commit that holds the page: `git tag -s -a vX.Y.Z -m "vX.Y.Z"` (signed with a key of

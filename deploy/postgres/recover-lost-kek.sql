@@ -19,9 +19,13 @@
 -- with that key. The webhook is disabled (its URL and its cursor stay) and a previous secret is dropped; an
 -- administrator of the organization runs `pandokos organization webhook rotate-secret`, gives the receiver the
 -- new secret (sealed under the new organization key version) and enables the webhook again.
+-- The client secret of an organization's sign-in provider is sealed under the organization key too. The provider
+-- is disabled (its issuer, its client ID and its rules stay); an administrator of the organization registers it
+-- again with the client secret (`pandokos organization signin-provider set`), which is then sealed under the new
+-- organization key version, and its people sign in through it again.
 -- It ends by printing the number of credentials revoked, of destinations disabled, of previous
--- secrets dropped, of organization webhooks disabled, of their previous secrets dropped, of organization key
--- versions destroyed and of data keys relabelled. Run for a version that does not exist, or run again, it changes nothing.
+-- secrets dropped, of organization webhooks disabled, of their previous secrets dropped, of organization sign-in
+-- providers disabled, of organization key versions destroyed and of data keys relabelled. Run for a version that does not exist, or run again, it changes nothing.
 -- After it, no version may be active, and the next start of `serve` activates the new key.
 BEGIN;
 CREATE TEMPORARY TABLE IF NOT EXISTS pg_temp.lost_kek_report (what text PRIMARY KEY, n bigint NOT NULL);
@@ -97,6 +101,15 @@ WITH dropped AS (
                     WHERE k.organization_id = w.organization_id AND k.version = w.previous_secret_key_version AND k.kek_version = :'kek_version')
  RETURNING 1)
 INSERT INTO pg_temp.lost_kek_report SELECT 'organization webhook previous secrets dropped', count(*) FROM dropped;
+-- The sign-in provider of an organization whose client secret is sealed under an organization key that the lost
+-- version wraps: disabled, so that no sign-in is started that could not be completed. Before the keys are retired.
+WITH disabled AS (
+    UPDATE pandokos.organization_signin_provider p SET enabled = false
+     WHERE p.enabled
+       AND EXISTS (SELECT 1 FROM pandokos.organization_kek k
+                    WHERE k.organization_id = p.organization_id AND k.version = p.client_secret_key_version AND k.kek_version = :'kek_version')
+ RETURNING 1)
+INSERT INTO pg_temp.lost_kek_report SELECT 'organization sign-in providers disabled', count(*) FROM disabled;
 -- The organization keys that the lost version wraps: retired (the guard of the table removes the wrapped key
 -- and the label); the version is not deleted, the audit and the usage counts keep naming it.
 WITH retired AS (

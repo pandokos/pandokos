@@ -76,7 +76,7 @@ func TestMoveGuides(t *testing.T) {
 	if !ok {
 		t.Fatal("docs/operations/upgrade.md has no \"Deprecated in v0.5\" table")
 	}
-	notes := read(t, "docs/releases/v0.5.0-draft.md")
+	notes := read(t, "docs/releases/v0.5.0.md")
 	for _, entry := range []string{
 		"tenancy.pinned_tenant", "tenant-move", "PlatformKey.role", "tenant:", "group_mappings",
 	} {

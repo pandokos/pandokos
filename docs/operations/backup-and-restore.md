@@ -312,9 +312,15 @@ by its label: one whose organization key was wrapped again by another version is
 makes a new key for each such organization. The signing secret of an organization's webhook is sealed under the
 organization key itself, so it is lost with that key: the script disables the webhook (its URL and cursor stay)
 and drops a previous secret, and an administrator of the organization rotates the secret afterwards
-(`pandokos organization webhook rotate-secret`), gives the receiver the new one and enables the webhook again. It prints the number of
+(`pandokos organization webhook rotate-secret`), gives the receiver the new one and enables the webhook again. The
+client secret of an organization's sign-in provider is sealed under the organization key as well: the script disables
+the provider (its issuer, client ID and rules stay), so that its people are told at once that this way of signing in
+is away, and an administrator of the organization registers it again with the client secret
+(`pandokos organization signin-provider set`, [sign-in guide](sign-in.md)); an administrator who signs in only
+through that provider needs a key of the organization or a local account for it, or the platform's
+`createOrganizationAdministrator`. It prints the number of
 credentials revoked, of destinations disabled, of previous secrets dropped, of organization webhooks disabled, of
-their previous secrets dropped, of organization keys destroyed and of data keys relabelled; run again, or for a version that does not exist, it changes nothing.
+their previous secrets dropped, of organization sign-in providers disabled, of organization keys destroyed and of data keys relabelled; run again, or for a version that does not exist, it changes nothing.
 It writes no audit row: it is an act of the database administrator outside the product, so record it in your own
 log. Then start with a new key (step 6.4). Tenants whose data keys were under another version are not touched (proved by `TestLostKeyRecovery`, `internal/kernel/vault/sealer_db_test.go`; every tenant of a drill world is under the lost version).
 The tenant **enters its credentials again** and **makes the new credential the default** of its provider:

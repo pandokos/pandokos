@@ -16,7 +16,7 @@ x-database: &database
   PANDOKOS_DATABASE_TLS_CA_FILE: /run/secrets/tls_cert
 
 x-pandokos: &pandokos
-  image: ${PANDOKOS_IMAGE:-ghcr.io/pandokos/pandokos:0.4}
+  image: ${PANDOKOS_IMAGE:-ghcr.io/pandokos/pandokos:0.5}
   command: [serve]
   read_only: true
   cap_drop: [ALL]
@@ -118,7 +118,7 @@ services:
     restart: unless-stopped
 
   migrate:
-    image: ${PANDOKOS_IMAGE:-ghcr.io/pandokos/pandokos:0.4}
+    image: ${PANDOKOS_IMAGE:-ghcr.io/pandokos/pandokos:0.5}
     command: [migrate]
     read_only: true
     cap_drop: [ALL]

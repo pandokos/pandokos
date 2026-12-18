@@ -133,7 +133,7 @@ func testFunctions(t *testing.T) map[string][]string {
 
 const (
 	modelFile      = "docs/architecture/security-model.md"
-	reviewedCommit = "444743d382eff483de0f73ca4248173e2edaa588" // the commit the review of release v0.4.0 (December 2026) read
+	reviewedCommit = "e12046db2ef64d2003746363d737a9cd31f80159" // the commit the review of release v0.5.0 (December 2026, the second record of the month) read
 )
 
 // newestReview returns the path of the newest review record (the lexically greatest file name of
@@ -226,7 +226,7 @@ func TestThreatModelTraceability(t *testing.T) {
 	boundaries, statements, threats, text := modelIdentifiers(t)
 	consecutive(t, "boundaries", "TB-", 1, 13, boundaries)
 	consecutive(t, "statements", "TS-", 1, 3, statements)
-	consecutive(t, "threats", "TM-", 2, 92, threats)
+	consecutive(t, "threats", "TM-", 2, 97, threats)
 
 	tests := testFunctions(t)
 	check := func(kind string, rows [][]string) {

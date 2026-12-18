@@ -1,7 +1,6 @@
 # Epic 13 — Organizations: record
 
-Completed 2026-12-18 for v0.5.0, with epic 14 (the [draft notes](../../releases/v0.5.0-draft.md) become the release
-page). Epic file as closed: [epic.md](epic.md).
+Completed 2026-12-18 for v0.5.0, with epic 14 ([release page](../../releases/v0.5.0.md)). Epic file as closed: [epic.md](epic.md).
 
 ## Outcome
 
