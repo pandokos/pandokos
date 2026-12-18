@@ -9,7 +9,7 @@ metadata:
     app.kubernetes.io/instance: pandokos
     app.kubernetes.io/version: "0.5.0"
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: pandokos-0.6.1
+    helm.sh/chart: pandokos-0.7.0
     app.kubernetes.io/component: gateway
 spec:
   podSelector:
@@ -53,7 +53,7 @@ metadata:
     app.kubernetes.io/instance: pandokos
     app.kubernetes.io/version: "0.5.0"
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: pandokos-0.6.1
+    helm.sh/chart: pandokos-0.7.0
     app.kubernetes.io/component: admin
 spec:
   podSelector:
@@ -96,7 +96,7 @@ metadata:
     app.kubernetes.io/instance: pandokos
     app.kubernetes.io/version: "0.5.0"
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: pandokos-0.6.1
+    helm.sh/chart: pandokos-0.7.0
     app.kubernetes.io/component: worker
 spec:
   podSelector:
@@ -140,7 +140,7 @@ metadata:
     app.kubernetes.io/instance: pandokos
     app.kubernetes.io/version: "0.5.0"
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: pandokos-0.6.1
+    helm.sh/chart: pandokos-0.7.0
     app.kubernetes.io/component: gateway
 spec:
   maxUnavailable: 1
@@ -160,7 +160,7 @@ metadata:
     app.kubernetes.io/instance: pandokos
     app.kubernetes.io/version: "0.5.0"
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: pandokos-0.6.1
+    helm.sh/chart: pandokos-0.7.0
 # No token is mounted in any pod.
 automountServiceAccountToken: false
 ---
@@ -174,7 +174,7 @@ metadata:
     app.kubernetes.io/instance: pandokos
     app.kubernetes.io/version: "0.5.0"
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: pandokos-0.6.1
+    helm.sh/chart: pandokos-0.7.0
 data:
   config.yaml: |
     database:
@@ -231,7 +231,7 @@ metadata:
     app.kubernetes.io/instance: pandokos
     app.kubernetes.io/version: "0.5.0"
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: pandokos-0.6.1
+    helm.sh/chart: pandokos-0.7.0
     app.kubernetes.io/component: inference
 spec:
   type: ClusterIP
@@ -256,7 +256,7 @@ metadata:
     app.kubernetes.io/instance: pandokos
     app.kubernetes.io/version: "0.5.0"
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: pandokos-0.6.1
+    helm.sh/chart: pandokos-0.7.0
     app.kubernetes.io/component: admin
 spec:
   type: ClusterIP
@@ -281,7 +281,7 @@ metadata:
     app.kubernetes.io/instance: pandokos
     app.kubernetes.io/version: "0.5.0"
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: pandokos-0.6.1
+    helm.sh/chart: pandokos-0.7.0
     app.kubernetes.io/component: gateway
 spec:
   replicas: 2
@@ -455,7 +455,7 @@ metadata:
     app.kubernetes.io/instance: pandokos
     app.kubernetes.io/version: "0.5.0"
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: pandokos-0.6.1
+    helm.sh/chart: pandokos-0.7.0
     app.kubernetes.io/component: admin
 spec:
   replicas: 1
@@ -607,7 +607,7 @@ metadata:
     app.kubernetes.io/instance: pandokos
     app.kubernetes.io/version: "0.5.0"
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: pandokos-0.6.1
+    helm.sh/chart: pandokos-0.7.0
     app.kubernetes.io/component: worker
 spec:
   replicas: 1
@@ -768,7 +768,7 @@ metadata:
     app.kubernetes.io/instance: pandokos
     app.kubernetes.io/version: "0.5.0"
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: pandokos-0.6.1
+    helm.sh/chart: pandokos-0.7.0
     app.kubernetes.io/component: migrate
   annotations:
     helm.sh/hook: pre-install,pre-upgrade
@@ -801,7 +801,7 @@ metadata:
     app.kubernetes.io/instance: pandokos
     app.kubernetes.io/version: "0.5.0"
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: pandokos-0.6.1
+    helm.sh/chart: pandokos-0.7.0
     app.kubernetes.io/component: migrate
   annotations:
     helm.sh/hook: pre-install,pre-upgrade
@@ -835,7 +835,7 @@ metadata:
     app.kubernetes.io/instance: pandokos
     app.kubernetes.io/version: "0.5.0"
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: pandokos-0.6.1
+    helm.sh/chart: pandokos-0.7.0
     app.kubernetes.io/component: migrate
   annotations:
     helm.sh/hook: pre-install,pre-upgrade
