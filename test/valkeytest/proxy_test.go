@@ -1,8 +1,10 @@
 package valkeytest
 
 import (
+	"errors"
 	"io"
 	"net"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -95,6 +97,31 @@ func TestProxyModes(t *testing.T) {
 	}
 	defer func() { _ = c5.Close() }()
 	if err := roundTrip(c5, time.Second); err != nil {
+		t.Fatalf("pass after refuse: %v", err)
+	}
+}
+
+func TestProxyRefuseKeepsPort(t *testing.T) {
+	p := NewProxy(t, echoServer(t))
+	p.Set(Refuse)
+
+	// Nobody else can take the port while it is refused, and a dial is refused.
+	if ln, err := net.Listen("tcp", p.Addr()); err == nil {
+		_ = ln.Close()
+		t.Fatal("refuse: another listener bound the port")
+	}
+	_, err := net.DialTimeout("tcp", p.Addr(), time.Second)
+	if !errors.Is(err, syscall.ECONNREFUSED) {
+		t.Fatalf("refuse: dial error = %v, want connection refused", err)
+	}
+
+	p.Set(Pass)
+	c, err := net.Dial("tcp", p.Addr())
+	if err != nil {
+		t.Fatalf("pass after refuse: %v", err)
+	}
+	defer func() { _ = c.Close() }()
+	if err := roundTrip(c, time.Second); err != nil {
 		t.Fatalf("pass after refuse: %v", err)
 	}
 }
