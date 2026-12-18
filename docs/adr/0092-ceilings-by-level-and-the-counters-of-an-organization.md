@@ -1,6 +1,6 @@
 # 0092. Ceilings by level and the counters of an organization
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-16
 
 Records decisions D-2 to D-9 and D-20 to D-22 of [sprint 13.3](../../planning/epics/13-organizations/13.3-governance/sprint.md)
@@ -174,3 +174,4 @@ Three constraints shape the answer:
 ## History
 
 - 2026-12-16: proposed with sprint 13.3.
+- 2026-12-18: accepted by the maintainer after review, for release v0.5.0.

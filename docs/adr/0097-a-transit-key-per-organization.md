@@ -1,6 +1,6 @@
 # 0097. A transit key per organization
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-17
 
 Records decisions D-11 to D-14 of [sprint 13.4](../../planning/epics/13-organizations/13.4-organizations-and-cells/sprint.md) and
@@ -69,3 +69,4 @@ would be the one thing an attacker with the host wants; that decision is the one
 ## History
 
 - 2026-12-17: proposed with sprint 13.4.
+- 2026-12-18: accepted by the maintainer after review, for release v0.5.0.

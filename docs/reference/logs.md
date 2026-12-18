@@ -146,7 +146,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `target` | string | What a purge round was purging. |
 | `tenant_issuers` | integer | Issuers of tenants: mirrored or converted by a pass, or left in the model of v0.4. |
 | `tenants` | integer | Tenants whose conversion of identity raised and was rolled back in a pass. |
-| `tier` | string | The tier of the cell: `silo` when it is pinned to one tenant, `pool` otherwise. |
+| `tier` | string | The tier of the cell: `silo` when it is pinned to one organization (or, through `tenancy.pinned_tenant`, to the organization of one tenant), `pool` otherwise. |
 | `time` | string | The time of the line, UTC, RFC 3339. |
 | `time_zone` | string | The time zone of the limits. |
 | `tls` | boolean | Whether the listener serves TLS, or the connection to the counter store uses it. |

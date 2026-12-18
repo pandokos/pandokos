@@ -1,6 +1,6 @@
 # 0094. The event log and the webhook of an organization
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-16
 
 Records decisions D-12 to D-16 of [sprint 13.3](../../planning/epics/13-organizations/13.3-governance/sprint.md) and the
@@ -105,3 +105,4 @@ The log, the webhook and its secret travel with the organization when it moves (
 
 - 2026-12-16: proposed with sprint 13.3.
 - 2026-12-17: amended by sprint 13.4: point 7 decided, the log keeps `events.retention`; the log moves with its organization.
+- 2026-12-18: accepted by the maintainer after review, for release v0.5.0.

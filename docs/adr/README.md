@@ -93,16 +93,16 @@ A record is *proposed* until the maintainer accepts it, by merging its pull requ
 | [0085](0085-moving-a-tenant-between-cells.md) | Moving a tenant between cells | accepted |
 | [0086](0086-mutual-tls-authorities-and-identity-mapping.md) | Mutual TLS: authorities, certificate scopes and mappings | superseded by 0087 |
 | [0087](0087-certificate-bound-tokens-and-certificate-authorities-per-issuer.md) | Certificate-bound tokens and certificate authorities per issuer | accepted |
-| [0088](0088-kernel-modules-and-runtime-shell-the-import-rule-and-the-ownership-map.md) | Kernel, modules and runtime shell; the import rule and the ownership map | proposed |
-| [0089](0089-organizations-the-third-scope-of-isolation-and-authorization.md) | Organizations: the third scope of isolation and authorization | proposed |
-| [0090](0090-a-key-encryption-key-per-organization.md) | A key-encryption key per organization | proposed |
-| [0091](0091-identity-by-level-service-accounts-organization-issuers-and-one-identity-one-account.md) | Identity by level: service accounts, organization issuers and one identity, one account | proposed |
-| [0092](0092-ceilings-by-level-and-the-counters-of-an-organization.md) | Ceilings by level and the counters of an organization | proposed |
-| [0093](0093-usage-totals-by-level.md) | Usage totals by level | proposed |
-| [0094](0094-the-event-log-and-the-webhook-of-an-organization.md) | The event log and the webhook of an organization | proposed |
-| [0095](0095-cells-belong-to-organizations-the-pin-and-the-move-of-an-organization.md) | Cells belong to organizations: the pin and the move of an organization | proposed |
-| [0096](0096-the-sign-in-provider-of-an-organization.md) | The sign-in provider of an organization | proposed |
-| [0097](0097-a-transit-key-per-organization.md) | A transit key per organization | proposed |
+| [0088](0088-kernel-modules-and-runtime-shell-the-import-rule-and-the-ownership-map.md) | Kernel, modules and runtime shell; the import rule and the ownership map | accepted |
+| [0089](0089-organizations-the-third-scope-of-isolation-and-authorization.md) | Organizations: the third scope of isolation and authorization | accepted |
+| [0090](0090-a-key-encryption-key-per-organization.md) | A key-encryption key per organization | accepted |
+| [0091](0091-identity-by-level-service-accounts-organization-issuers-and-one-identity-one-account.md) | Identity by level: service accounts, organization issuers and one identity, one account | accepted |
+| [0092](0092-ceilings-by-level-and-the-counters-of-an-organization.md) | Ceilings by level and the counters of an organization | accepted |
+| [0093](0093-usage-totals-by-level.md) | Usage totals by level | accepted |
+| [0094](0094-the-event-log-and-the-webhook-of-an-organization.md) | The event log and the webhook of an organization | accepted |
+| [0095](0095-cells-belong-to-organizations-the-pin-and-the-move-of-an-organization.md) | Cells belong to organizations: the pin and the move of an organization | accepted |
+| [0096](0096-the-sign-in-provider-of-an-organization.md) | The sign-in provider of an organization | accepted |
+| [0097](0097-a-transit-key-per-organization.md) | A transit key per organization | accepted |
 
 ## Questions from SOW 0.1 and where they were decided
 

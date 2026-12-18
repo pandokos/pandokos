@@ -76,6 +76,14 @@ identity maps onto one account in the organization, so a token names no tenant),
 naming it, and it opens support actions in its tenants ([ADR 0091](../adr/0091-identity-by-level-service-accounts-organization-issuers-and-one-identity-one-account.md)). The key hierarchy gained a level: installation key, organization key,
 data key ([ADR 0090](../adr/0090-a-key-encryption-key-per-organization.md)). The administration API has routes under
 `/v1/organizations/{organization}` for an organization's tenants, keys and audit log; the platform no longer creates tenants.
+Models are granted in cascade, from the platform to an organization and from it to its tenants; the platform sets ceilings on
+each organization as a whole and the organization on each tenant, counted per organization in the counter store
+([ADR 0092](../adr/0092-ceilings-by-level-and-the-counters-of-an-organization.md)), and each level reads the usage totals of
+the level below ([ADR 0093](../adr/0093-usage-totals-by-level.md)). An organization has an event log with a signed webhook
+([ADR 0094](../adr/0094-the-event-log-and-the-webhook-of-an-organization.md)), may register its own OpenID Connect sign-in
+provider ([ADR 0096](../adr/0096-the-sign-in-provider-of-an-organization.md)) and, with the transit provider, a key of its own
+in the key service ([ADR 0097](../adr/0097-a-transit-key-per-organization.md)); it lives in one cell and moves between cells
+with all its tenants (section 8; [organizations guide](../operations/organizations.md)).
 
 ## 3. One binary, three roles
 
@@ -498,7 +506,11 @@ identity provider ([ADR 0006](../adr/0006-human-authentication-external-oidc.md)
 [ADR 0022](../adr/0022-local-accounts-and-sessions.md)); either way the result is the same
 server-side session, carried by a cookie. A session is accepted only by the administration API.
 The gateway does not know what a session is, so signing in can never be used to call a model.
-Service accounts and virtual keys cannot sign in. Disabling a user, ending a session and changing a
+Service accounts and virtual keys cannot sign in. A person belongs to the platform, to an organization or to a tenant; a
+person of an organization signs in by naming it, with a local account or through the organization's own provider, whose group
+rules give the organization role and roles in its tenants
+([ADR 0091](../adr/0091-identity-by-level-service-accounts-organization-issuers-and-one-identity-one-account.md),
+[ADR 0096](../adr/0096-the-sign-in-provider-of-an-organization.md)). Disabling a user, ending a session and changing a
 password take effect at the next request: there is no session cache (IAM-11). The guide for operators
 and client authors is [signing people in](../operations/sign-in.md).
 

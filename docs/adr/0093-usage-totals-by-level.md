@@ -1,6 +1,6 @@
 # 0093. Usage totals by level
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-16
 
 Records decisions D-10 and D-11 of [sprint 13.3](../../planning/epics/13-organizations/13.3-governance/sprint.md), M-4 and M-18 of
@@ -83,3 +83,4 @@ telemetry still carries no cost and no token count per tenant or organization."
 ## History
 
 - 2026-12-16: proposed with sprint 13.3.
+- 2026-12-18: accepted by the maintainer after review, for release v0.5.0.

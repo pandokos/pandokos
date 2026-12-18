@@ -438,7 +438,7 @@ Find the `reason` in the log line `authentication failed` (or in the audit log o
 | `tenant_not_listed` | the claim value designates no tenant of the list. Use the listed `claim_value`, not the tenant name |
 | `subject_not_mapped` | the identity (issuer and subject) is mapped nowhere. A tenant maps it onto its own account (`subject-mapping create`); another tenant of the organization may hold it already: an identity is mapped once per organization |
 | `account_not_for_inference` | the identity is an account of the platform or of an organization, which never calls a model; use a virtual key or a token mapped onto a service account of a tenant |
-| `tenant_not_pinned` | the cell is pinned to one tenant (see the cells guide) and the token is of another: send it to the cell of its tenant |
+| `tenant_not_pinned` | the cell is pinned to one organization (see the cells guide) and the token is of a tenant of another: send it to the cell of its organization |
 | `service_account_disabled`, `service_account_not_valid` | the mapped service account is disabled or outside its validity dates |
 | `certificate_binding_required`, `certificate_missing`, `certificate_mismatch`, `certificate_expired`, `certificate_untrusted` | the binding of the token to a client certificate failed; see the [guide](certificate-bound-tokens.md#8-troubleshooting) |
 | 503 `unavailable` | the issuer's keys cannot be obtained, or the database cannot answer; see the log line `issuer keys not fetched` and its `class` (`blocked` for a private host that is not in `tokens.private_hosts`) |
