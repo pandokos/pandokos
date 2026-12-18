@@ -253,20 +253,13 @@ func TestUpgradeWithTraffic(t *testing.T) {
 				t.Errorf("tenant b was refused %d times before and %d after the upgrade, want both", len(before), len(after))
 			}
 			if len(before) > 0 && len(after) > 0 {
-				// v0.5 adds one header to a limit refusal, X-Pandokos-Limit-Level (ADR 0092): the refusal after the
-				// upgrade is the one before it plus exactly that header. The quota is the tenant's own rule
-				// (limit create by the tenant's admin), which stays a tenant rule across the conversion: its level
-				// is "tenant".
-				last := after[len(after)-1].Header
-				if got := last.Values(headerLimitLevel); len(got) != 1 || got[0] != "tenant" {
-					t.Errorf("tenant %s: a refusal after the upgrade carries %s %q, want exactly \"tenant\"", name, headerLimitLevel, got)
-				}
-				trimmed := last.Clone()
-				trimmed.Del(headerLimitLevel)
-				if a, b := stableHeaders(before[0].Header), stableHeaders(trimmed); a != b {
-					t.Errorf("tenant %s: a refusal before the upgrade carries\n%s\nand one after it, without %s,\n%s", name, a, headerLimitLevel, b)
+				// The refusal after the upgrade is the one before it: the quota is the tenant's own rule (limit
+				// create by the tenant's admin), and its headers name the same limit.
+				if a, b := stableHeaders(before[0].Header), stableHeaders(after[len(after)-1].Header); a != b {
+					t.Errorf("tenant %s: a refusal before the upgrade carries\n%s\nand one after it\n%s", name, a, b)
 				}
 			}
+
 		}
 	})
 
@@ -302,7 +295,7 @@ func TestUpgradeWithTraffic(t *testing.T) {
 			t.Errorf("the revoked key on the new release: %d, want 401", got)
 		}
 		// A token of the issuer maps to the service account of tenant c.
-		token := w.idp.Sign("ES256", w.idp.Standard("svc", "pandokos-upgrade", 10*time.Minute).With("org", "org-c"))
+		token := w.idp.Sign("ES256", w.idp.Standard("svc", "pandokos-upgrade", 10*time.Minute))
 		req, _ := http.NewRequest("POST", "http://"+p.Inference+"/openai/v1/chat/completions", strings.NewReader(fmt.Sprintf(`{"model":%q,"messages":[{"role":"user","content":"token"}]}`, fakeprovider.ModelBasic)))
 		req.Header.Set("Authorization", "Bearer "+token)
 		req.Header.Set("Content-Type", "application/json")
@@ -418,8 +411,7 @@ func TestUpgradeWithTraffic(t *testing.T) {
 }
 
 // stableHeaders is the headers of a refusal that a person reads, without the ones that differ by
-// time or by request (the seconds until the reset among them) and the one that v0.5 adds (the level of the
-// ceiling), in one text.
+// time or by request (the seconds until the reset among them), in one text.
 func stableHeaders(h http.Header) string {
 	var out []string
 	for k, v := range h {
@@ -458,6 +450,3 @@ func completeLogLines(text, msg string) []map[string]any {
 	}
 	return out
 }
-
-// headerLimitLevel is the header v0.5 adds to a limit refusal: the level of the limit that refused.
-const headerLimitLevel = "X-Pandokos-Limit-Level"
