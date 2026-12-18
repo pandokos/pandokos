@@ -137,7 +137,17 @@ func (s *service) initialize() {
 
 func (s *service) unseal(share string) {
 	s.w.T.Helper()
-	s.must(http.MethodPut, "sys/unseal", "", map[string]string{"key": share})
+	// After a forced snapshot restore the service drops its connections while it reloads its storage: a
+	// request that gets no answer at all is sent again until the service answers.
+	var status int
+	var out []byte
+	testutil.Eventually(s.w.T, time.Minute, "the key service to answer the unseal", func() bool {
+		status, out = s.call(http.MethodPut, "sys/unseal", "", map[string]string{"key": share})
+		return status != 0
+	})
+	if status < 200 || status > 299 {
+		s.w.T.Fatalf("key service PUT sys/unseal answered %d: %s", status, s.w.redact(tail(string(out))))
+	}
 	testutil.Eventually(s.w.T, time.Minute, "the key service to be active", func() bool {
 		status, out := s.call(http.MethodGet, "sys/health", "", nil)
 		if status == http.StatusOK {
