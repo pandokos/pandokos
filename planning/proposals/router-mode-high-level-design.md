@@ -414,7 +414,7 @@ code of our own on the official Go SDK types, with the others as a reference.
 - The five steps above are the content of a roadmap to be opened after 1.0.
 - One consequence is accepted with that order. The pseudonymization module (epic 16) protects the
   text of requests and restores the text of responses inside the gateway, "for every provider
-  family" (sprint 16.3). It is therefore written against the provider formats. When router mode
+  family" (sprint 16.4). It is therefore written against the provider formats. When router mode
   arrives, the same protection has to act on the hub format as well: step 2 must say how, and
   whether the per-family work is reused or replaced.
 

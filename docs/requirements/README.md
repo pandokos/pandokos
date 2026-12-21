@@ -460,10 +460,11 @@ sprints of epic 13. The usage totals amend [ADR 0054](../adr/0054-usage-data-is-
 | BRK-08 | Connections are managed through the administration API, with permissions declared by the module, and are a declarative kind without their secrets (CAT-10) | M | R6 | §11.3, K-10 |
 | BRK-09 | A tenant's connections are part of its export (without secrets), its deletion (the credentials erased with the tenant's data key) and the move of its organization between cells | M | R6 | §11.3, TEN-11, TEN-12, ORG-27 |
 
-**Scope.** The base function of the broker is credential injection with credentials owned by the tenant. Counters and
-limits per connection, credentials supplied by the organization or the platform, and credentials that renew themselves
-(OAuth client credentials) are later extensions, each a separate decision. `llm-gateway` does not use the broker for
-its provider keys.
+| BRK-10 | A connection can hold a credential that expires and that Pandokos renews (OAuth 2.0: the grant in which a person of the tenant consents once, and the grant with the client's own credentials). What renewal needs (the refresh token, the client secret) is kept under BRK-02 and never read back. Renewal is serialized per connection across replicas, and a refresh token the provider replaces is stored before the old one is discarded. A connection whose renewal fails has a state the tenant admin can read, its calls are refused with a stable code, and an event tells the tenant. The provider's authorization and token addresses are reached through the egress guard (BRK-05). Added on 2026-12-21 | M | R6 | maintainer, 2026-12-21 |
+
+**Scope.** The base function of the broker is credential injection with credentials owned by the tenant, their renewal
+included (BRK-10). Counters and limits per connection and credentials supplied by the organization or the platform are
+later extensions, each a separate decision. `llm-gateway` does not use the broker for its provider keys.
 
 ### 5.19 Pseudonymization
 
@@ -471,7 +472,7 @@ its provider keys.
 |---|---|---|---|---|
 | PSN-01 | The `pseudonymization` module replaces the personal data a tenant chooses to protect with tokens and lets authorized code restore it. Pseudonymized data is still personal data (GDPR, article 4(5)); the module does not anonymize, and the documentation says so | M | R7 | §1.3, §9.2 |
 | PSN-02 | The rules belong to the tenant: the tenant admin chooses which kinds of personal data are protected (e-mail, phone, IBAN, tax code, card number, custom patterns, term lists) and for which of its service accounts and models. Without rules nothing is replaced. Rules are managed through the administration API and are a declarative kind, with audit | M | R7 | §9.2, §11.4 |
-| PSN-03 | Personal data is detected in free text with the tenant's rules: patterns for well-formed data and term lists. Statistical detection of names and addresses is not in R7 | M | R7 | §1.3, §9.2 |
+| PSN-03 | Personal data is detected in free text with the tenant's rules: patterns for well-formed data and term lists. Names and addresses are detected under PSN-12 (amended on 2026-12-21) | M | R7 | §1.3, §9.2 |
 | PSN-04 | The link between tokens and values is kept in a token vault owned by the module, under row-level security. A token is random and short, unique within the tenant and not computed from the value; the same value gets the same token in every call of the tenant, and another token in another tenant. A value is found with a blind index, a keyed fingerprint in the domain (`pseudonymization`, index), and stored encrypted in the domain (`pseudonymization`, values), bound to tenant, token and key version | M | R7 | K-12, P-9, §9.3 |
 | PSN-05 | A direct API protects a value or a text and restores tokens, even much later. Restoring needs a permission of its own, gives back only values of the caller's tenant and leaves tokens it does not know untouched | M | R7 | §9.2, §9.3 |
 | PSN-06 | `llm-gateway` uses the module through a port of its own: the request is protected before it leaves and the answer restored when it comes back, with one vault query per request, for every provider family. Without the module, or for a tenant without rules, the gateway works as before. Restoring an answer is part of the call the caller was allowed to make | M | R7 | K-11, P-6, §9.3, §9.4 |
@@ -480,6 +481,7 @@ its provider keys.
 | PSN-09 | No personal value appears in logs, traces, metrics, events, error messages or audit records; a restoration is audited with the token, never the value. Usage counts the protected values per tenant. Canary tests plant personal values and search every output for them | M | R7 | §9.2, §9.3, VLT-14 |
 | PSN-10 | A tenant's rules and token vault are part of its export, its deletion and the move of its organization between cells. The design of epic 16 settles in what form the export carries the vault's values | M | R7 | §11.4, TEN-11, TEN-12, ORG-27 |
 | PSN-11 | The documentation states the limits plainly: detection is not perfect, and data the rules do not recognise reaches the provider; the provider sees the same token for the same person in every call of the tenant; pseudonymization lowers the risk and does not guarantee the absence of personal data | M | R7 | §9.2, §9.3, PRV-02 |
+| PSN-12 | Names of people and addresses are detected in free text by a statistical recognizer and are kinds of personal data a tenant's rules can protect, like the others (PSN-02). The recognizer is chosen by comparative tests; the release states the languages it supports and the measured false negatives and false positives on its test set. Neither the text nor a detected value appears in any output of the recognizer (PSN-09). Added on 2026-12-21 | M | R7 | maintainer, 2026-12-21 |
 
 **Decisions.** The source column of sections 5.17 to 5.19 names the decisions of the
 [kernel and modules design](../../planning/proposals/kernel-and-modules-high-level-design.md) (K-n for the decisions of
@@ -573,14 +575,18 @@ call reaches the API with the credential injected; the program never sees it, in
 program without the permission, a connection of another tenant and an address other than the
 connection's are refused. The credential is in no log, metric, trace or audit record. A tenant's
 connections are exported without secrets, erased with the tenant and moved with its organization.
+A connection to an API that issues expiring tokens keeps working across the expiry of its token
+without the program or an admin doing anything; when the consent is revoked, its calls are refused
+with the documented code and the tenant is told.
 
 **R7 — v0.7.** With the tenant's rules, the personal values they recognise reach the provider as tokens,
 the same value with the same token in every call of the tenant, and the answer comes back with the
 original values, streaming included and with tokens split across events, through the official SDKs. A
 tenant without rules sees no change. The direct API protects and restores, and restoring without the
 permission is refused. A person's entries are erased on request and their tokens are no longer
-restored. No personal value is in any log, metric, trace, event or audit record. The documentation
-states what detection does not catch.
+restored. No personal value is in any log, metric, trace, event or audit record. Names of people
+and addresses written in free text are replaced too, in the supported languages, with the measured
+rates of the release. The documentation states what detection does not catch.
 
 **R8 — v1.0.** Published performance figures meet the targets or the targets are revised, and the
 load tests and the failure injection cover the organization level and the three modules; the
@@ -652,7 +658,9 @@ unscheduled). Hardening moves after organizations.
 **Kernel and modules.** The gateway was the whole product. Version 0.5 of this document makes it the first module,
 `llm-gateway`, on a security kernel (KRN-01 to KRN-11, R5 with the organizations), and adds two modules on the same
 kernel: the credential broker (BRK-01 to BRK-09, R6) and pseudonymization (PSN-01 to PSN-11, R7), with use cases
-UC-21 to UC-25. Principles 5, 8 and 12 and the non-goals state the two exceptions the new modules bring. Hardening
+UC-21 to UC-25. On 2026-12-21 the maintainer added BRK-10 (credentials that renew themselves) to R6 and PSN-12
+(statistical detection of names and addresses) to R7, and amended PSN-03: both had been left for after 1.0, and the
+first integrator needs them. Principles 5, 8 and 12 and the non-goals state the two exceptions the new modules bring. Hardening
 becomes R8; IAM-17, GW-17, SEC-09 and the removal of ORG-28 move with it.
 
 **Rescoped.** The fifteen named providers became three tiers by API family (CAT-02): supporting
