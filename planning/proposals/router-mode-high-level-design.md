@@ -21,7 +21,11 @@ Section 4 is the proposal, one topic at a time; each decision has an identifier 
 says what it means, and names the alternative it was chosen over. Section 5 says what changes in
 what the product promises. Section 6 lists the alternatives that were considered as a whole.
 Section 7 is the roadmap proposal. Section 8 lists the points that are still open. Section 9 lists
-the sources.
+the sources. Section 10 records the maintainer's decisions.
+
+**Where this stands (2026-12-21).** The roadmap to version 1.0 does not change. The steps of
+section 7 belong to a roadmap that will be opened after 1.0; until then this document is the
+material that roadmap starts from, and nothing in it is scheduled.
 
 This is a proposal, not a frozen design. Nothing in it was built or run: what is said about
 providers and client frameworks comes from their documentation and source code, read on the dates
@@ -403,20 +407,21 @@ heavy dependency tree and a fast release cadence; the translators of Envoy AI Ga
 built on the official Go SDK types but under `internal/`, so to be adapted rather than imported;
 code of our own on the official Go SDK types, with the others as a reference.
 
-**Relation to the roadmap of 2026-12-10.**
+**Relation to the roadmap of 2026-12-10** (decided on 2026-12-21, section 10).
 
-- Step 1 has no dependency and is design only.
-- The pseudonymization module (epic 16) protects the text of requests and restores the text of
-  responses, streams included. With a hub format that work is written once, on the hub; without it,
-  once per provider format. The contract should be designed before epic 16 is. This follows from
-  the roadmap text alone; the design of epic 16 was not read for this proposal.
-- Whether router mode is part of version 1.0 or comes after it is an open point (section 8).
+- The roadmap to 1.0 is unchanged: the credential broker (v0.6.0), pseudonymization (v0.7.0) and
+  hardening (v1.0.0) come first, as planned. Version 1.0 ships the transparent proxy.
+- The five steps above are the content of a roadmap to be opened after 1.0.
+- One consequence is accepted with that order. The pseudonymization module (epic 16) protects the
+  text of requests and restores the text of responses inside the gateway, "for every provider
+  family" (sprint 16.3). It is therefore written against the provider formats. When router mode
+  arrives, the same protection has to act on the hub format as well: step 2 must say how, and
+  whether the per-family work is reused or replaced.
 
 ## 8. Open points
 
-1. **Router mode and version 1.0.** Inside 1.0, which then moves; or after 1.0, which then ships as
-   the hardened transparent proxy.
-2. **The order of step 1 and epics 15 and 16.**
+1. **Router mode and version 1.0.** *Decided: after 1.0 (section 10).*
+2. **The order of step 1 and epics 15 and 16.** *Decided: epics 15 and 16 first (section 10).*
 3. **The list of business constraints**, and whether "the output must be a call to a tool" is one
    of them or a technical parameter.
 4. **Whether a response carries a measure of size.** A caller that compacts its history needs to
@@ -446,3 +451,18 @@ code of our own on the official Go SDK types, with the others as a reference.
   2026-12-19, for the patterns in use: the logical model name, the configuration bound to the
   credential, native forwarding with governance. The Go translation libraries named in section 7
   were read on the same day in their documentation and source; none was run.
+
+## 10. Decisions
+
+Taken by the maintainer on 2026-12-21, after reading this proposal.
+
+- **D-1. The direction is shared.** A format of our own as the contract and as the hub (R-2), the
+  caller that states only business constraints (R-3), the configuration on the service account
+  (R-4), the two modes (R-1), the configuration fixed for a whole turn (R-7), and the compatibility
+  ingress as a separate, later feature that refuses technical parameters (R-11).
+- **D-2. The roadmap to 1.0 does not change.** No epic of this proposal enters it, and no epic
+  already in it is reordered.
+- **D-3. The steps of section 7 go into a roadmap to be opened after 1.0.** They are listed under
+  *After 1.0* in the [roadmap](../roadmap.md) with a link to this document. The proposal stays
+  `proposed` until that roadmap is written; its design is not frozen and its open points (section
+  8, from the third on) are settled then.

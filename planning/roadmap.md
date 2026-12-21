@@ -167,6 +167,13 @@ identity, for the first module run out of process; data-key generation (mode B) 
 encrypts large data; a database schema and role per module, if a module is run or audited
 separately.
 
+From the [router mode proposal](proposals/router-mode-high-level-design.md) (2026-12-20; the
+maintainer's decision of 2026-12-21): a second mode of `llm-gateway`, beside the transparent proxy,
+in which a service account carries the configuration of its models and the caller states only
+business constraints, with an inference contract of Pandokos, translators per provider family,
+fallback and routing. Its five steps are the content of a roadmap to be opened after 1.0; nothing
+of it is scheduled, and the plan to 1.0 above is unchanged.
+
 ## What can change this plan
 
 - **Sprint 1.1 was a deliberate test of the riskiest assumptions**: that the Go standard proxy
