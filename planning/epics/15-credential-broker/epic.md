@@ -13,28 +13,37 @@ depends_on: [EPIC-14, EPIC-13]
 A program of a tenant calls an external API — a CRM, a SaaS service, an internal system — through
 Pandokos without holding its credential. It authenticates with its own service-account key or token and
 names a **connection** that the tenant admin has defined: the base address of the API and how the
-credential is presented (an API-key header, a bearer token, a user and password). Pandokos checks that
+credential is presented (an API-key header, a bearer token, a user and password, or a token that
+expires and that Pandokos renews). Pandokos checks that
 the account may use the connection, opens the credential from the broker's key domain, injects it into
 the outgoing request, sends the request through the egress guard to the connection's address only, and
-returns the answer. The credential never leaves Pandokos.
+returns the answer. The credential never leaves Pandokos. Where the external API issues tokens that
+expire (OAuth 2.0), Pandokos keeps what is needed to obtain a new one and renews the token itself: the
+program never handles a token, and never notices that one was renewed.
 
 This is the second module on the kernel of epic 14, `credential-broker` (Go package
 `credentialbroker`). It keeps its connections and credentials in its own tables and uses the kernel for
 everything else: the caller, the authorization check, the key domain, the sealed-value library, the
 audit log, events, the egress guard and the lifecycle of a tenant's data. Its base function is
-credential injection with credentials owned by the tenant, and nothing more; it is also the first proof
-that the module contract serves a module other than `llm-gateway`.
+credential injection with credentials owned by the tenant, their renewal included, and nothing more; it
+is also the first proof that the module contract serves a module other than `llm-gateway`.
 
 The design is the accepted
 [kernel and modules proposal](../../proposals/kernel-and-modules-high-level-design.md); section numbers
 below refer to it (sections 9.1 and 11.3 above all).
+
+**Amended on 2026-12-21 by the maintainer.** The proposal left credentials that renew themselves to a
+separate decision after 1.0 (section 11.6). The first integrator needs them in this release: its
+connections are to APIs that issue expiring tokens. Renewal is therefore part of this epic (sprint
+15.3), and the epic is designed together with that integrator.
 
 ## Decisions it implements
 
 None yet: the ADRs are written by the sprints. The decisions are in the proposal: P-1 (the broker
 comes first, in v0.6), P-3 and K-8 (a key domain of its own), P-8 (the kernel holds the keys and the
 sealed-value library, the module holds its data), K-10 (the module contract). Expected records: the
-connection and its presentation schemes; the brokered call and its error contract.
+connection and its presentation schemes; the brokered call and its error contract; credentials that
+renew themselves, the consent that creates one and the state of a connection whose renewal fails.
 
 ## Sprints
 
@@ -67,14 +76,37 @@ Requirements: BRK-01, BRK-02, BRK-03 (the permissions), BRK-08 (the declarative 
 
 Requirements: BRK-03, BRK-04, BRK-05, BRK-06, BRK-07.
 
-### 15.3 Lifecycle and proof
+### 15.3 Renewing credentials
+
+- A credential that expires and is renewed by Pandokos, for connections to APIs that use OAuth 2.0:
+  the grant in which a person of the tenant consents once and Pandokos keeps the refresh token
+  (authorization code), and the grant in which the tenant's client identifier and secret are enough
+  (client credentials).
+- What is kept is sealed in the broker's key domain like every other credential, and never read back:
+  the refresh token, the client secret, the current access token and its expiry.
+- The consent: how a tenant admin starts it, where the provider's answer returns, and how it is tied
+  to the tenant and the connection that asked for it. The design settles which listener receives the
+  return and what it accepts.
+- Renewal before the token expires and on the provider's refusal of an expired one; one renewal at a
+  time for a connection, across replicas; a refresh token replaced by the provider on use is stored
+  before the old one is forgotten.
+- A connection whose renewal fails (consent revoked, refresh token expired, client disabled) has a
+  state the tenant admin can read; its calls are refused with a stable code, and an event tells the
+  tenant that a new consent is needed.
+- The provider's authorization and token addresses belong to the connection, are reached through the
+  egress guard and are subject to the same address rules as the brokered call.
+
+Requirements: BRK-10.
+
+### 15.4 Lifecycle and proof
 
 - Export, deletion and move of a tenant's connections through the module contract: the export has no
   secret, the deletion erases credentials cryptographically with the tenant's data key, the move carries
   them with the tenant's organization.
 - Organization and cell behaviour: connections belong to a tenant; service accounts of the organization
   or of the platform administer and make no brokered call.
-- End-to-end tests against real HTTP services, for every presentation scheme.
+- End-to-end tests against real HTTP services, for every presentation scheme, and against an OAuth 2.0
+  authorization server for both grants: renewal, a replaced refresh token, a revoked consent.
 - Operator and user documentation: the connection, the presentation schemes, the egress rules, the
   error contract, what the broker does not do.
 
@@ -86,8 +118,8 @@ Exit for the epic: the acceptance criteria of R6 in the requirements.
 
 Each a separate decision, after 1.0 and only when a concrete need appears (section 11.6): counters and
 limits per connection (the `llm-gateway` limits are about tokens and cost and are not reused as they
-are); credentials supplied by the organization or the platform and shared with tenants; credentials that
-renew themselves (OAuth client credentials). `llm-gateway` does not use the broker for its provider keys.
+are); credentials supplied by the organization or the platform and shared with tenants.
+`llm-gateway` does not use the broker for its provider keys.
 
 ## Risks
 
@@ -101,3 +133,10 @@ renew themselves (OAuth client credentials). `llm-gateway` does not use the brok
   echoed header). The list is closed and each scheme is tested with canaries.
 - **The module contract.** It was shaped with one module; this epic is its first real test and may
   change it (it stays internal, P-2).
+- **Renewal makes the broker stateful.** A static credential is written by an admin and only read by
+  calls. A renewed one is written by the broker itself, concurrently, from several replicas: a lost
+  update can discard the only valid refresh token and break the connection until a person consents
+  again. The renewal of a connection must be serialized and its result stored atomically.
+- **The return of the consent is a new entry point.** It receives a request that a provider's redirect
+  brings from a browser, outside any authenticated session of Pandokos. It must be bound to the consent
+  that started it and to nothing else; the threat model is extended in epic 10.

@@ -5,7 +5,7 @@
 - Requirements: [docs/requirements](../docs/requirements/README.md) · Architecture:
   [docs/architecture](../docs/architecture/overview.md)
 
-Fourteen epics, forty-five sprints, eight releases; epic 9 is not scheduled. Epic numbers are
+Fourteen epics, forty-seven sprints, eight releases; epic 9 is not scheduled. Epic numbers are
 identifiers, not an order, and numbers 7 and 11 are not used. Sprints are ordered; an epic can start
 when the epics it depends on are done, unless noted. The organization level (epic 13) comes from the
 accepted [organizations proposal](proposals/organizations-high-level-design.md); the kernel boundary
@@ -13,6 +13,12 @@ accepted [organizations proposal](proposals/organizations-high-level-design.md);
 order of the releases to 1.0 come from the accepted
 [kernel and modules proposal](proposals/kernel-and-modules-high-level-design.md) (section 11). The
 2026-12-10 baseline includes both.
+
+Amended on 2026-12-21 by the maintainer: two items that the kernel and modules proposal left for after
+1.0 enter the plan, because the first integrator needs them. Credentials that renew themselves are
+sprint 15.3 of the credential broker, and the statistical detection of names and addresses is sprint
+16.3 of pseudonymization. Epics 15 and 16 are designed together with that integrator. The order of
+the releases does not change.
 
 ## Releases
 
@@ -26,8 +32,8 @@ A release is the tag `vMAJOR.MINOR.PATCH` on the commit of `main` that met its a
 | **v0.3.0** | Ready to operate | sprint 6.4, 12 | 4 | 4 done |
 | **v0.4.0** | Scale-out | 8 | 4 | 4 done |
 | **v0.5.0** | Kernel and organizations | 14, then 13 | 7 | 7 done |
-| **v0.6.0** | Credential broker | 15 | 3 | |
-| **v0.7.0** | Pseudonymization | 16 | 4 | |
+| **v0.6.0** | Credential broker | 15 | 4 | |
+| **v0.7.0** | Pseudonymization | 16 | 5 | |
 | **v1.0.0** | Hardening | 10, extended to the three modules | 3 | re-estimated when epic 16 is designed |
 | Unscheduled | More providers | 9 | 2 | no target date |
 
@@ -117,13 +123,15 @@ flowchart LR
 | **15** | **[Credential broker](epics/15-credential-broker/epic.md)** | | |
 | 15.1 | Connections | The `credential-broker` module and its tables; connections (address, presentation scheme) and their credentials sealed in the broker's key domain; administration API, permissions, declarative kinds, audit | |
 | 15.2 | The brokered call | The call listener: authenticate, authorize the connection, inject the credential, send through the egress guard, answer; errors and timeouts; metrics without secrets | |
-| 15.3 | Lifecycle and proof | Export, deletion and move of a tenant's connections; organization and cell behaviour; end-to-end tests against real HTTP services; operator and user documentation | |
+| 15.3 | Renewing credentials | Connections to APIs that issue expiring tokens (OAuth 2.0, with a person's consent or with the client's own credentials): Pandokos keeps the refresh token sealed and renews the access token itself, one renewal at a time across replicas; a connection whose renewal fails has a readable state and raises an event | |
+| 15.4 | Lifecycle and proof | Export, deletion and move of a tenant's connections; organization and cell behaviour; end-to-end tests against real HTTP services and an OAuth 2.0 authorization server; operator and user documentation | |
 | | **v0.7.0 — Pseudonymization** | | |
 | **16** | **[Pseudonymization](epics/16-pseudonymization/epic.md)** | | |
 | 16.1 | The token vault | The `pseudonymization` module and its token vault: random short tokens, blind index, values encrypted; the direct protect and restore API; the restore permission; retention and erasure of a person's entries; audit without personal values | |
 | 16.2 | Detection and rules | The tenant's rules: kinds of personal data, patterns, term lists, scope by service account and model; detection in free text | |
-| 16.3 | Inside the gateway | The `Pseudonymizer` port of `llm-gateway` and its adapter; requests protected and answers restored through the vault with one query per request, streaming included, for every provider family | |
-| 16.4 | Lifecycle and proof | Export, deletion and move; tests with provider SDKs and with streaming; documentation of what detection does and does not catch | |
+| 16.3 | Names and addresses | Statistical detection of names of people and addresses in free text, as kinds a tenant's rules can protect; the recognizer chosen by comparative tests, with measured false negatives and positives per supported language; where it runs, inside the process or beside it | |
+| 16.4 | Inside the gateway | The `Pseudonymizer` port of `llm-gateway` and its adapter; requests protected and answers restored through the vault with one query per request, streaming included, for every provider family | |
+| 16.5 | Lifecycle and proof | Export, deletion and move; tests with provider SDKs and with streaming; documentation of what detection does and does not catch | |
 | | **v1.0.0 — Hardening** | | |
 | **10** | **[Hardening](epics/10-hardening/epic.md)** | Extended to `credential-broker` and `pseudonymization`; the sprint count is re-estimated when epic 16 is designed | |
 | 10.1 | Performance and resilience | Load tests against the targets, the organization level included; failure injection for every dependency; published figures | |
@@ -161,11 +169,17 @@ tenants; provider credentials of the organization; a control plane above cells (
 across cells, a unified view); silos of single tenants inside an organization; a tenant issuer
 delegated by the organization. From the kernel and modules proposal (section 11.6), only when a
 concrete need appears: counters, limits and credentials of the organization or the platform for the
-credential broker, and credentials that renew themselves (OAuth client credentials); statistical
-detection of names and addresses for pseudonymization; a public, versioned kernel API and workload
+credential broker; a public, versioned kernel API and workload
 identity, for the first module run out of process; data-key generation (mode B) for a module that
 encrypts large data; a database schema and role per module, if a module is run or audited
 separately.
+
+From the [router mode proposal](proposals/router-mode-high-level-design.md) (2026-12-20; the
+maintainer's decision of 2026-12-21): a second mode of `llm-gateway`, beside the transparent proxy,
+in which a service account carries the configuration of its models and the caller states only
+business constraints, with an inference contract of Pandokos, translators per provider family,
+fallback and routing. Its five steps are the content of a roadmap to be opened after 1.0; nothing
+of it is scheduled, and the plan to 1.0 above is unchanged.
 
 ## What can change this plan
 
@@ -180,10 +194,17 @@ separately.
   product works and could be released, and installations see no difference: no API, configuration
   key, Helm value, stored data format or migration history changes.
 - **The credential broker comes before pseudonymization** (the maintainer's decision P-1). Its base
-  function is credential injection with credentials owned by the tenant, and nothing more: the smallest
-  second module that proves the module contract. Pseudonymization is the riskier epic: `llm-gateway`
-  uses it through a port, and its design must settle streaming answers, tokens altered by the model
-  and the limits of detection before 16.1 starts.
+  function is credential injection with credentials owned by the tenant, their renewal included, and
+  nothing more: the smallest second module that proves the module contract. Pseudonymization is the
+  riskier epic: `llm-gateway` uses it through a port, and its design must settle streaming answers,
+  tokens altered by the model, the limits of detection and where the recognizer of names and addresses
+  runs before 16.1 starts.
+- **Two items entered the plan on 2026-12-21** and make both releases larger: renewing credentials
+  (15.3) turns the broker from a store that admins write into one that writes its own state, and the
+  statistical detection of names and addresses (16.3) may bring the first component that is not Go
+  code in the binary. Both are designed with the first integrator, whose connections and conversations
+  are the cases they must serve. If either proves too large for its release, it is split into a
+  release of its own rather than dropped.
 - **Organizations come before hardening on purpose**: the load tests, the failure injection and the
   independent security assessment of epic 10 must cover the organization level. Every sprint of epic 13
   is high risk (authorization, isolation, migration of existing data), and isolation is first so that a

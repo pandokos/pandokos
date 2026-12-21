@@ -12,7 +12,8 @@ depends_on: [EPIC-14, EPIC-13]
 
 The personal data a tenant chooses to protect does not leave its perimeter in clear. Before a request
 reaches a model provider, the values the tenant's rules recognise (e-mail, phone, IBAN, tax code, card
-number, custom patterns and term lists) are replaced with short tokens such as `[EMAIL_K7Q2]`; when the
+number, custom patterns and term lists, and the names of people and the addresses found in free text)
+are replaced with short tokens such as `[EMAIL_K7Q2]`; when the
 answer comes back, streaming included, the tokens are replaced with the original values. The same value
 gets the same token in every call of the tenant, so conversations that span several calls, compacted
 histories and multi-agent work keep working, and the provider's prompt cache stays effective. A direct
@@ -30,14 +31,19 @@ The design is the accepted
 [kernel and modules proposal](../../proposals/kernel-and-modules-high-level-design.md); section numbers
 below refer to it (sections 9.2, 9.3, 9.4 and 11.4 above all).
 
+**Amended on 2026-12-21 by the maintainer.** The proposal left the statistical detection of names and
+addresses to a later decision (section 11.6). The first integrator needs it in this release: the
+personal data of its conversations is mostly names, written in free text, that no pattern recognises.
+It is therefore part of this epic (sprint 16.3), and the epic is designed together with that integrator.
+
 ## Decisions it implements
 
 None yet: the ADRs are written by the sprints. The decisions are in the proposal: K-11 and P-6 (a separate
 module, an optional dependency of `llm-gateway` through a port, section 9.4); K-12 and P-9 (the token
 vault, section 9.3); P-3 and K-8 (key domains for the values and for the blind index); K-9 (mode A
 only); P-1 (pseudonymization in v0.7, after the broker). Expected records: the token vault, its token
-format, retention and erasure; detection and the tenant's rules; the `Pseudonymizer` port and the
-restoration of streamed answers.
+format, retention and erasure; detection and the tenant's rules; the recognizer of names and addresses,
+where it runs and how it was chosen; the `Pseudonymizer` port and the restoration of streamed answers.
 
 ## Sprints
 
@@ -63,13 +69,28 @@ Requirements: PSN-01, PSN-04, PSN-05, PSN-08, PSN-09.
 - The tenant's rules: the kinds of personal data protected, custom patterns and term lists, and the
   scope, by service account and by model (section 9.2).
 - Detection in free text, with patterns for well-formed data (e-mail, phone, IBAN, tax code, card
-  numbers, with checksums where the format has one) and term lists; statistical detection of names and
-  addresses is not in this epic.
+  numbers, with checksums where the format has one) and term lists.
 - Rules as a declarative kind and in the administration API, with permissions and audit.
 
 Requirements: PSN-02, PSN-03.
 
-### 16.3 Inside the gateway
+### 16.3 Names and addresses
+
+- Statistical detection of the names of people and of addresses in free text, as kinds of personal
+  data a tenant's rules can protect, beside the patterns and the term lists of 16.2.
+- The recognizer chosen by comparative tests on texts of the languages the release supports, with
+  measured false negatives and false positives; the languages, the test set and the figures are part
+  of the release.
+- Where the recognizer runs: inside the process or beside it. The design settles it before 16.1
+  starts, because it decides what the installation needs (memory, a model file, possibly a second
+  process) and what the latency of a call becomes.
+- The same person written in different ways (a first name alone, a diminutive, a name with a title)
+  and the token each form gets: the design says what is linked and what is not.
+- No text and no detected value in any output of the recognizer; canary tests as for the vault.
+
+Requirements: PSN-12.
+
+### 16.4 Inside the gateway
 
 - The `Pseudonymizer` port of `llm-gateway`, owned by the gateway, with its adapter in the composition
   root and a null implementation when the module is absent or the tenant has no rules (K-6, K-11).
@@ -83,7 +104,7 @@ Requirements: PSN-02, PSN-03.
 
 Requirements: PSN-06, PSN-07; KRN-05 (the first port between modules).
 
-### 16.4 Lifecycle and proof
+### 16.5 Lifecycle and proof
 
 - Export, deletion and move of the tenant's rules and token vault through the module contract.
 - Tests with the provider SDKs, streaming and non-streaming, with tokens split across stream events.
@@ -110,6 +131,15 @@ Exit for the epic: the acceptance criteria of R7 in the requirements.
   retention period, and never written to any output; a mistake here makes Pandokos the leak it is
   meant to prevent, which is why the vault and its canary tests come first.
 - **The cost per call.** One vault query per request adds a few milliseconds against the seconds of a
-  model call; the load tests of epic 10 measure it.
+  model call; the load tests of epic 10 measure it. Statistical detection costs far more than a pattern:
+  its time per request and its memory are measured in 16.3 and bound what a replica needs.
+- **A recognizer in a product that is one Go binary.** The mature recognizers of names are libraries
+  and models of other ecosystems. Running one inside the process, through an inference runtime, adds a
+  native dependency and a model file to a signed, minimal container; running it beside the process is
+  the first out-of-process component, which the kernel and modules design left for when it is needed
+  (K-7: such a component needs a workload identity). Either choice changes the installation, and it is the largest unknown of the epic.
+- **Names are the hard case of detection.** A name can be a common word, be misspelled, appear without
+  a capital letter or in another language. The false negatives here are the ones that matter most, and
+  the documentation of 16.5 must give the measured figures, not an assurance.
 - **The dependency between modules.** It is the first port between two modules (K-6); a design that
   leaks the module's types into `llm-gateway` would defeat the boundary of epic 14.
