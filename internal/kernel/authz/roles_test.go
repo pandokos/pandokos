@@ -15,7 +15,6 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
-	brokerperm "github.com/pandokos/pandokos/internal/modules/credentialbroker/perm"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 )
 
@@ -156,8 +155,8 @@ func diff(a, b []string) []string {
 func TestBuiltinRolesGolden(t *testing.T) {
 	order, golden := readGolden(t)
 	roles := authz.Roles()
-	if len(roles) != 13 || len(order) != 13 {
-		t.Fatalf("%d roles and %d golden lines, want thirteen of each", len(roles), len(order))
+	if len(roles) != 14 || len(order) != 14 {
+		t.Fatalf("%d roles and %d golden lines, want fourteen of each", len(roles), len(order))
 	}
 	for i, r := range roles {
 		if r.Name != order[i] {
@@ -184,8 +183,8 @@ func TestBuiltinRolesGolden(t *testing.T) {
 			members = append(members, r.Name)
 		}
 	}
-	if !reflect.DeepEqual(members, []string{authz.RoleInference, authz.RoleOrganizationAdmin, authz.RoleOrganizationAuditor, authz.RoleOrganizationBilling}) {
-		t.Errorf("the roles a person cannot hold are %v, want inference and the three of an organization", members)
+	if !reflect.DeepEqual(members, []string{authz.RoleInference, authz.RoleOrganizationAdmin, authz.RoleOrganizationAuditor, authz.RoleOrganizationBilling, "connection-user"}) {
+		t.Errorf("the roles a person cannot hold are %v, want inference, the three of an organization and connection-user", members)
 	}
 
 	// By construction: the golden file is checked against the catalogue, not against itself.
@@ -231,9 +230,9 @@ func TestBuiltinRolesGolden(t *testing.T) {
 				t.Errorf("%s (%s) holds the %s permission %s", name, g.scope, perm.Scope, p)
 			}
 		}
-		// inference is the one role without identity:read (§5.2: "unchanged"; maintainer's decision at part A); the roles of an
+		// inference and connection-user are the roles of programs without identity:read (§5.2: "unchanged"; maintainer's decision at part A); the roles of an
 		// organization hold the permissions of its scope and nothing else (§5.4).
-		if !contains(g.permissions, authz.IdentityRead) && name != authz.RoleInference && g.scope != authz.ScopeOrganization {
+		if !contains(g.permissions, authz.IdentityRead) && name != authz.RoleInference && name != "connection-user" && g.scope != authz.ScopeOrganization {
 			t.Errorf("%s lacks identity:read", name)
 		}
 	}
@@ -249,7 +248,7 @@ func TestEffectiveGranted(t *testing.T) {
 		want []string
 	}{
 		{"granted counts for a service account with a tenant role", authz.Principal{Kind: authz.KindServiceAccount, TenantID: a, TenantState: tenant.StateActive, Roles: []string{authz.RoleInference}, Granted: []string{authz.MemberRead}},
-			[]string{brokerperm.Use, perm.CredentialUse, authz.MemberRead, perm.ModelInvoke}},
+			[]string{perm.CredentialUse, authz.MemberRead, perm.ModelInvoke}},
 		{"granted counts for a member", authz.Principal{Kind: authz.KindUser, TenantID: a, TenantState: tenant.StateActive, Roles: []string{authz.RoleUsageViewer, "custom"}, Granted: []string{authz.RoleRead}},
 			[]string{authz.EventRead, authz.IdentityRead, perm.LimitRead, perm.ModelRead, perm.PriceListRead, authz.RoleRead, authz.SessionSelf, perm.UsageRead}},
 		{"granted does not count for a platform principal", authz.Principal{Kind: authz.KindPlatform, Roles: []string{authz.RolePlatformAuditor}, Granted: []string{authz.MemberRead, authz.RoleRead}},
@@ -259,7 +258,7 @@ func TestEffectiveGranted(t *testing.T) {
 		{"a principal without tenant roles gets nothing from granted", authz.Principal{Kind: authz.KindServiceAccount, TenantID: a, Roles: nil, Granted: []string{authz.MemberRead}}, nil},
 		{"an unknown name, a platform and a self permission are dropped", authz.Principal{Kind: authz.KindServiceAccount, TenantID: a, Roles: []string{authz.RoleInference},
 			Granted: []string{"ghost:thing", authz.TenantRead, authz.IdentityRead, authz.SessionSelf, "not-a-permission", authz.MemberRead}},
-			[]string{brokerperm.Use, perm.CredentialUse, authz.MemberRead, perm.ModelInvoke}},
+			[]string{perm.CredentialUse, authz.MemberRead, perm.ModelInvoke}},
 		{"the scope list intersects granted", authz.Principal{Kind: authz.KindServiceAccount, TenantID: a, Roles: []string{authz.RoleInference}, Granted: []string{authz.MemberRead, authz.RoleRead}, Scopes: []string{authz.RoleRead, perm.ModelInvoke, authz.TenantRead}},
 			[]string{perm.ModelInvoke, authz.RoleRead}},
 		{"an empty scope list restricts to nothing", authz.Principal{Kind: authz.KindServiceAccount, TenantID: a, Roles: []string{authz.RoleInference}, Granted: []string{authz.MemberRead}, Scopes: []string{}}, nil},

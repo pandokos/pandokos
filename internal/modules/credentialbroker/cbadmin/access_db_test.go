@@ -65,7 +65,8 @@ func TestAccess(t *testing.T) {
 }
 
 // T-1672: a credential-manager keeps connections and credentials and cannot admit anybody: any access other than
-// nobody is escalation_refused, with nothing written and no audit row; an administrator may.
+// nobody is escalation_refused, with nothing written and no audit row; an administrator may. The same holds for
+// giving an account the role connection-user.
 func TestAccessIsAGrant(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
@@ -88,6 +89,31 @@ func TestAccessIsAGrant(t *testing.T) {
 	}
 	if got := ok(t, admin.Do(t, "PATCH", w.path("crm"), obj{"access": obj{"all": false, "service_accounts": []string{"agent"}}}, nil), 200); len(got.Access.ServiceAccounts) != 1 {
 		t.Errorf("an administrator: %+v", got.Access)
+	}
+
+	// A credential-manager that may also write service accounts cannot give the role of use.
+	writer := w.api.CustomRole(t, w.tid, "service_account:write")
+	var sa struct {
+		ID string `json:"id"`
+	}
+	r := w.do(t, "POST", "/v1/tenants/"+w.tid+"/service-accounts", obj{"name": "manager-writer", "roles": []string{"credential-manager", writer}})
+	if r.Status != 201 {
+		t.Fatalf("a service account: %d %s", r.Status, r.Body)
+	}
+	r.JSON(t, &sa)
+	var key struct {
+		Secret string `json:"secret"`
+	}
+	r = w.do(t, "POST", "/v1/tenants/"+w.tid+"/virtual-keys", obj{"service_account_id": sa.ID})
+	if r.Status != 201 {
+		t.Fatalf("a key: %d %s", r.Status, r.Body)
+	}
+	r.JSON(t, &key)
+	granting := &apitest.Caller{API: w.api, Key: key.Secret, Name: "manager-writer"}
+	accounts := "/v1/tenants/" + w.tid + "/service-accounts"
+	refused(t, "a credential-manager assigns connection-user", granting.Do(t, "POST", accounts, obj{"name": "grab", "roles": []string{"connection-user"}}, nil), 403, "escalation_refused")
+	if r := admin.Do(t, "POST", accounts, obj{"name": "program", "roles": []string{"connection-user"}}, nil); r.Status != 201 {
+		t.Errorf("an administrator assigns connection-user: %d %s", r.Status, r.Body)
 	}
 }
 
@@ -120,6 +146,7 @@ var rolePermissions = map[string][]string{
 	"auditor":            {"connection:read"},
 	"developer":          {"connection:read"},
 	"inference":          {},
+	"connection-user":    {},
 }
 
 // T-1673: each of the seven operations against every built-in role of a tenant and against a key limited by

@@ -212,11 +212,11 @@ func TestRoles(t *testing.T) {
 	}{
 		{authz.RolePlatformAdmin, authz.ScopePlatform, platform},
 		{authz.RoleTenantAdmin, authz.ScopeTenant, tenantAll},
-		{authz.RoleInference, authz.ScopeTenant, []string{perm.ModelInvoke, perm.CredentialUse, brokerperm.Use}},
+		{authz.RoleInference, authz.ScopeTenant, []string{perm.ModelInvoke, perm.CredentialUse}},
 	}
 	roles := authz.Roles()
-	if len(roles) != 13 {
-		t.Fatalf("%d roles, want 13 (the three of sprint 1.3, the seven of sprint 4.3 and the three of sprint 13.1)", len(roles))
+	if len(roles) != 14 {
+		t.Fatalf("%d roles, want 14 (the three of sprint 1.3, the seven of sprint 4.3, the three of sprint 13.1 and connection-user)", len(roles))
 	}
 	byName := map[string]authz.Role{}
 	for _, r := range roles {
@@ -260,7 +260,7 @@ func TestRoles(t *testing.T) {
 		}
 	}
 	again := authz.Roles()
-	if byNameOf(again, authz.RoleInference).Permissions[0] != brokerperm.Use || byNameOf(again, authz.RolePlatformAdmin).Name != authz.RolePlatformAdmin {
+	if byNameOf(again, authz.RoleInference).Permissions[0] != perm.CredentialUse || byNameOf(again, authz.RolePlatformAdmin).Name != authz.RolePlatformAdmin {
 		t.Error("changing a returned slice changed the next call")
 	}
 }
@@ -386,9 +386,9 @@ func TestEffective(t *testing.T) {
 				authz.PlatformIssuerDelete, authz.PlatformIssuerRead, authz.PlatformIssuerWrite, authz.PlatformKeyRead, authz.PlatformKeyRevoke, authz.PlatformKeyWrite,
 				perm.PlatformLimitDelete, perm.PlatformLimitRead, perm.PlatformLimitWrite, authz.PlatformOrganizationRead, authz.PlatformServiceAccountRead, authz.PlatformServiceAccountWrite, authz.PlatformSubjectMappingDelete, authz.PlatformSubjectMappingRead, authz.PlatformSubjectMappingWrite, perm.PlatformUsageRead,
 				authz.TenantDelete, authz.TenantRead, authz.TenantSuspend, perm.TenantCredentialRead, perm.TenantCredentialRevoke, authz.TenantSupportOpen, authz.TenantSupportRead, authz.UserRead, authz.UserWrite}},
-		{"nil scopes are no restriction", sa(id(1), tenant.StateActive, []string{authz.RoleInference}, nil), []string{brokerperm.Use, perm.CredentialUse, perm.ModelInvoke}},
+		{"nil scopes are no restriction", sa(id(1), tenant.StateActive, []string{authz.RoleInference}, nil), []string{perm.CredentialUse, perm.ModelInvoke}},
 		{"empty scopes are a restriction to nothing", sa(id(1), tenant.StateActive, []string{authz.RoleInference}, []string{}), nil},
-		{"duplicate roles", sa(id(1), tenant.StateActive, []string{authz.RoleInference, authz.RoleInference}, nil), []string{brokerperm.Use, perm.CredentialUse, perm.ModelInvoke}},
+		{"duplicate roles", sa(id(1), tenant.StateActive, []string{authz.RoleInference, authz.RoleInference}, nil), []string{perm.CredentialUse, perm.ModelInvoke}},
 	}
 	for _, c := range cases {
 		got := c.p.Effective()
@@ -509,8 +509,8 @@ func TestLimitPermissions(t *testing.T) {
 			}
 		}
 	}
-	if r, _ := authz.RoleByName(authz.RoleInference); !reflect.DeepEqual(r.Permissions, []string{brokerperm.Use, perm.CredentialUse, perm.ModelInvoke}) {
-		t.Errorf("inference holds %v, want connection:use, credential:use and model:invoke only", r.Permissions)
+	if r, _ := authz.RoleByName(authz.RoleInference); !reflect.DeepEqual(r.Permissions, []string{perm.CredentialUse, perm.ModelInvoke}) {
+		t.Errorf("inference holds %v, want credential:use and model:invoke only", r.Permissions)
 	}
 
 	a, b := id(1), id(2)

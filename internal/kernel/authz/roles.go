@@ -14,7 +14,24 @@ type Role struct {
 	Members     bool     // a person can hold it
 	Permissions []string // sorted
 	Description string
+	Owner       string `json:"-"`
 }
+
+// RoleDecl is a built-in role as its owner declares it.
+type RoleDecl struct {
+	Name        string
+	Scope       Scope
+	Members     bool
+	Description string
+	Order       int
+	Also        []string
+}
+
+// DeclareRoles adds the roles of an owner. Not implemented.
+func DeclareRoles(string, ...RoleDecl) {}
+
+// RolesOf returns the built-in roles an owner declared. Not implemented.
+func RolesOf(string) []Role { return nil }
 
 // The names of the built-in roles.
 const (
@@ -127,29 +144,29 @@ func buildRoles() []Role {
 	}
 	return []Role{
 		{RoleOwner, ScopeTenant, true, withIdentity(TenantPermissions()...),
-			"Holds every permission of the tenant, now and when permissions are added"},
+			"Holds every permission of the tenant, now and when permissions are added", ""},
 		{RoleTenantAdmin, ScopeTenant, true, sorted(tenantAdmin...),
-			"Administers one tenant day to day: everything but what is kept for owners"},
+			"Administers one tenant day to day: everything but what is kept for owners", ""},
 		{RoleCredentialManager, ScopeTenant, true, withIdentity(heldBy(RoleCredentialManager)...),
-			"Manages the provider credentials of the tenant"},
+			"Manages the provider credentials of the tenant", ""},
 		{RoleUsageViewer, ScopeTenant, true, withIdentity(heldBy(RoleUsageViewer)...),
-			"Reads usage, prices and limits"},
+			"Reads usage, prices and limits", ""},
 		{RoleAuditor, ScopeTenant, true, withIdentity(heldBy(RoleAuditor)...),
-			"Reads how the tenant is configured, who may do what, what the platform did in it, and the tenant's audit log"},
+			"Reads how the tenant is configured, who may do what, what the platform did in it, and the tenant's audit log", ""},
 		{RoleDeveloper, ScopeTenant, true, withIdentity(heldBy(RoleDeveloper)...),
-			"Issues virtual keys and calls models"},
-		{RoleInference, ScopeTenant, false, heldBy(RoleInference), "Calls models through the inference listener"},
-		{RoleReadOnly, ScopeTenant, true, sorted(readOnly...), "Reads everything of the tenant that can be read"},
+			"Issues virtual keys and calls models", ""},
+		{RoleInference, ScopeTenant, false, heldBy(RoleInference), "Calls models through the inference listener", ""},
+		{RoleReadOnly, ScopeTenant, true, sorted(readOnly...), "Reads everything of the tenant that can be read", ""},
 		{RolePlatformAdmin, ScopePlatform, true, withIdentity(platformPermissions()...),
-			"Administers the installation: tenants and platform keys"},
+			"Administers the installation: tenants and platform keys", ""},
 		{RolePlatformAuditor, ScopePlatform, true, withIdentity(heldBy(RolePlatformAuditor)...),
-			"Reads the installation: tenants, keys, catalogue, issuers, limits, users, support actions and the platform's audit log"},
+			"Reads the installation: tenants, keys, catalogue, issuers, limits, users, support actions and the platform's audit log", ""},
 		{RoleOrganizationAdmin, ScopeOrganization, false, OrganizationPermissions(),
-			"Administers one organization: its tenants, its keys and its audit log"},
+			"Administers one organization: its tenants, its keys and its audit log", ""},
 		{RoleOrganizationAuditor, ScopeOrganization, false, sorted(organizationAuditor...),
-			"Reads everything of the organization that can be read"},
+			"Reads everything of the organization that can be read", ""},
 		{RoleOrganizationBilling, ScopeOrganization, false, heldBy(RoleOrganizationBilling),
-			"Reads the organization's usage totals and grants; sets the ceilings of its tenants"},
+			"Reads the organization's usage totals and grants; sets the ceilings of its tenants", ""},
 	}
 }
 

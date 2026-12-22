@@ -315,3 +315,47 @@ CREATE CONSTRAINT TRIGGER old_thing_kind AFTER INSERT ON pandokos.old_thing FOR 
 		}
 	})
 }
+
+// TestLintReservedNames is the cases of L-24 as amended by sprint 15.1 (T-1696): the check of the reserved role
+// names is replaced by one with a wider list, NOT VALID, in one statement; everything else is a finding.
+func TestLintReservedNames(t *testing.T) {
+	t.Parallel()
+	earlier := []string{`
+CREATE TABLE pandokos.tenant_role (name text NOT NULL,
+    CONSTRAINT tenant_role_name_not_builtin CHECK (
+        name NOT IN ('owner', 'inference')
+        AND name !~ '^(platform|pandokos)-'));
+CREATE TABLE pandokos.widget (name text NOT NULL, CONSTRAINT widget_name_reserved CHECK (name NOT IN ('owner')));
+`}
+	lint := func(sql string) []Finding {
+		return LintRollingMigration(29, 27, "-- pandokos:compatible-from 27\n"+sql, earlier)
+	}
+	const table = `ALTER TABLE pandokos.tenant_role `
+	const drop = `DROP CONSTRAINT tenant_role_name_not_builtin`
+	add := func(list, rest, suffix string) string {
+		return `ADD CONSTRAINT tenant_role_name_not_builtin CHECK (name NOT IN (` + list + `)` + rest + `)` + suffix
+	}
+	const wider, prefixes = `'owner', 'inference', 'connection-user'`, ` AND name !~ '^(platform|pandokos)-'`
+	if fs := lint(table + drop + ", " + add(wider, prefixes, " NOT VALID") + ";"); len(fs) != 0 {
+		t.Errorf("the allowed replacement: %+v", fs)
+	}
+	for name, sql := range map[string]string{
+		"a value removed":    table + drop + ", " + add(`'owner', 'connection-user'`, prefixes, " NOT VALID") + ";",
+		"the rest changed":   table + drop + ", " + add(wider, "", " NOT VALID") + ";",
+		"another column":     table + drop + `, ADD CONSTRAINT tenant_role_name_not_builtin CHECK (other NOT IN (` + wider + `)` + prefixes + `) NOT VALID;`,
+		"without NOT VALID":  table + drop + ", " + add(wider, prefixes, "") + ";",
+		"two statements":     table + drop + "; " + table + add(wider, prefixes, " NOT VALID") + ";",
+		"a third action":     table + drop + ", " + add(wider, prefixes, " NOT VALID") + ", ADD COLUMN note text NOT NULL;",
+		"another constraint": `ALTER TABLE pandokos.widget DROP CONSTRAINT widget_name_reserved, ADD CONSTRAINT widget_name_reserved CHECK (name NOT IN ('owner', 'x')) NOT VALID;`,
+	} {
+		fs := lint(sql)
+		if len(fs) == 0 {
+			t.Errorf("%s: no finding for %q", name, sql)
+		}
+		for _, f := range fs {
+			if f.Rule != "L-24" {
+				t.Errorf("%s: finding %+v, want rule L-24", name, f)
+			}
+		}
+	}
+}

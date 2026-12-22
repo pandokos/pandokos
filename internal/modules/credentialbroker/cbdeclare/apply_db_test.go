@@ -186,3 +186,26 @@ func TestExport(t *testing.T) {
 		}
 	}
 }
+
+// T-1694: a tenant document that gives connection-user to a service account validates, plans and applies, and the
+// exported document names it.
+func TestConnectionUserInADocument(t *testing.T) {
+	t.Parallel()
+	in := newInstallation(t)
+	const doc = "service_accounts:\n  - name: caller\n    roles: [connection-user]\n"
+	in.apply(t, in.plan(t, doc))
+	if got := in.body(t, "/service-accounts"); !strings.Contains(got, `"connection-user"`) {
+		t.Errorf("the account has no connection-user: %s", got)
+	}
+	exported, err := declarer().Export(testContext(t), in.client, in.target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := exported.YAML()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), "connection-user") {
+		t.Errorf("the export does not name the role:\n%s", b)
+	}
+}

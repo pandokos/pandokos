@@ -27,12 +27,14 @@ type fake struct {
 	events   []outbox.EventType
 	sections []declare.Section
 	kinds    []tenantexport.Kind
+	roles    []authz.Role
 	life     module.Lifecycle
 	register func(k module.Kernel, r module.Registrar) error
 }
 
 func (f *fake) Name() string                     { return f.name }
 func (f *fake) Permissions() []authz.Permission  { return f.perms }
+func (f *fake) Roles() []authz.Role              { return f.roles }
 func (f *fake) Migrations() fs.FS                { return f.mig }
 func (f *fake) Tables() []string                 { return f.tables }
 func (f *fake) EventTypes() []outbox.EventType   { return f.events }
@@ -87,6 +89,23 @@ func TestCheck(t *testing.T) {
 			`module: "alpha": permission "alpha:read" is not in the catalogue under owner "alpha"`,
 		},
 		{"owner without a module", []module.Module{&fake{name: "alpha"}}, `module: catalogue owner "credential-broker" has no module in the list`},
+		// T-1689: the roles of a module are in the catalogue under its name, and the catalogue has no role of a
+		// module that no module returns.
+		{
+			"role not in the catalogue",
+			listOf(&fake{name: "alpha", roles: []authz.Role{{Name: "alpha-user"}}}),
+			`module: "alpha": role "alpha-user" is not in the catalogue under owner "alpha"`,
+		},
+		{
+			"role of another owner",
+			listOf(&fake{name: "alpha", roles: []authz.Role{{Name: "inference"}}}),
+			`module: "alpha": role "inference" is not in the catalogue under owner "alpha"`,
+		},
+		{
+			"role that no module returns",
+			[]module.Module{composition.Declared()[0], &fake{name: "credential-broker"}},
+			`module: role "connection-user" of owner "credential-broker" is returned by no module of the list`,
+		},
 		{
 			"event type twice",
 			listOf(

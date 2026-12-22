@@ -394,3 +394,183 @@ func TestRolesGuide(t *testing.T) {
 		}
 	}
 }
+
+// TestRolesBelongToTheirOwner is T-R159: DeclareRoles is called by internal/kernel/authz for the kernel and by
+// the package perm of each module for its own name; the kernel holds the string of no role of a module and no
+// kernel permission names one; nothing reads the catalogue or the roles while packages initialize.
+func TestRolesBelongToTheirOwner(t *testing.T) {
+	moduleRoles := map[string]bool{}
+	var names []string
+	for _, r := range authz.Roles() {
+		if r.Owner != "kernel" && r.Owner != "" {
+			moduleRoles[r.Name] = true
+			names = append(names, r.Name)
+		}
+	}
+	if got, want := strings.Join(names, " "), "usage-viewer inference connection-user"; got != want {
+		t.Errorf("the roles of the modules are %q, want %q", got, want)
+	}
+	for _, p := range authz.Catalogue() {
+		for _, r := range p.Roles {
+			if p.Owner == "kernel" && moduleRoles[r] {
+				t.Errorf("the kernel permission %s names the role %s of a module", p.Name, r)
+			}
+		}
+	}
+
+	declarers := map[string]string{ // directory -> the owner it declares for
+		"internal/kernel/authz":                  "kernel",
+		"internal/modules/llmgateway/perm":       "llm-gateway",
+		"internal/modules/credentialbroker/perm": "credential-broker",
+	}
+	declaring := map[string]bool{}
+	reads := map[string]bool{"Roles": true, "RolesOf": true, "RoleByName": true, "Catalogue": true, "Lookup": true}
+	fset := token.NewFileSet()
+	for _, dir := range []string{"cmd", "internal"} {
+		err := filepath.WalkDir(filepath.Join(root(t), dir), func(path string, e os.DirEntry, err error) error {
+			if err != nil || e.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return err
+			}
+			f, err := parser.ParseFile(fset, path, nil, 0)
+			if err != nil {
+				return err
+			}
+			rel, err := filepath.Rel(root(t), path)
+			if err != nil {
+				return err
+			}
+			rel = filepath.ToSlash(rel)
+			pkg := filepath.ToSlash(filepath.Dir(rel))
+			constants := map[string]string{} // string constants of the file, to read the owner of DeclareRoles
+			ast.Inspect(f, func(n ast.Node) bool {
+				if vs, ok := n.(*ast.ValueSpec); ok {
+					for i, id := range vs.Names {
+						if i < len(vs.Values) {
+							if lit, ok := vs.Values[i].(*ast.BasicLit); ok && lit.Kind == token.STRING {
+								constants[id.Name] = strings.Trim(lit.Value, `"`)
+							}
+						}
+					}
+				}
+				return true
+			})
+			// called names a function of authz, from inside the package or through its import.
+			called := func(call *ast.CallExpr) string {
+				switch fn := call.Fun.(type) {
+				case *ast.Ident:
+					if pkg == "internal/kernel/authz" {
+						return fn.Name
+					}
+				case *ast.SelectorExpr:
+					if x, ok := fn.X.(*ast.Ident); ok && x.Name == "authz" {
+						return fn.Sel.Name
+					}
+				}
+				return ""
+			}
+			ast.Inspect(f, func(n ast.Node) bool {
+				switch n := n.(type) {
+				case *ast.CallExpr:
+					if called(n) != "DeclareRoles" || len(n.Args) == 0 {
+						break
+					}
+					owner := ""
+					switch a := n.Args[0].(type) {
+					case *ast.BasicLit:
+						owner = strings.Trim(a.Value, `"`)
+					case *ast.Ident:
+						owner = constants[a.Name]
+					}
+					if want, ok := declarers[pkg]; !ok || owner != want {
+						t.Errorf("%s calls DeclareRoles for %q", rel, owner)
+					}
+					declaring[pkg] = true
+				case *ast.BasicLit:
+					// The listener of the data plane has the name of the role: a listener, not a role.
+					if strings.HasPrefix(rel, "internal/kernel/") && n.Kind == token.STRING && moduleRoles[strings.Trim(n.Value, "\"`")] &&
+						!(rel == "internal/kernel/authn/token.go" && constants["ListenerInference"] == strings.Trim(n.Value, `"`)) {
+						t.Errorf("%s holds %s, the name of a role of a module", rel, n.Value)
+					}
+				}
+				return true
+			})
+			for _, d := range f.Decls {
+				var initial []ast.Node
+				switch d := d.(type) {
+				case *ast.FuncDecl:
+					if d.Recv == nil && d.Name.Name == "init" {
+						initial = append(initial, d.Body)
+					}
+				case *ast.GenDecl:
+					if d.Tok == token.VAR {
+						initial = append(initial, d)
+					}
+				}
+				for _, n := range initial {
+					ast.Inspect(n, func(n ast.Node) bool {
+						if _, ok := n.(*ast.FuncLit); ok {
+							return false // runs when called
+						}
+						if call, ok := n.(*ast.CallExpr); ok && reads[called(call)] {
+							t.Errorf("%s reads %s while the package initializes", rel, called(call))
+						}
+						return true
+					})
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for dir := range declarers {
+		if !declaring[dir] {
+			t.Errorf("%s declares no role", dir)
+		}
+	}
+}
+
+// TestRolesRecord is T-R160: the documents name the new role and the amendments that record how roles are
+// declared.
+func TestRolesRecord(t *testing.T) {
+	for _, path := range []string{"docs/operations/roles.md", "docs/reference/permissions.md", "README.md"} {
+		if !strings.Contains(read(t, path), "connection-user") && !strings.Contains(read(t, path), "connection user") {
+			t.Errorf("%s does not name connection-user", path)
+		}
+	}
+	az := ""
+	for _, line := range strings.Split(read(t, "docs/requirements/README.md"), "\n") {
+		if strings.Contains(line, "AZ-03") {
+			az += line
+		}
+	}
+	if !strings.Contains(az, "connection user") && !strings.Contains(az, "connection-user") {
+		t.Errorf("requirement AZ-03 does not name the connection user: %q", az)
+	}
+	found := func(pattern string) string {
+		m, err := filepath.Glob(filepath.Join(root(t), pattern))
+		if err != nil || len(m) != 1 {
+			t.Fatalf("%s: %v %v", pattern, m, err)
+		}
+		b, err := os.ReadFile(m[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	amended := found("docs/adr/0060-*.md")
+	for _, want := range []string{"connection-user", "D-23", "D-27", "D-29"} {
+		if !strings.Contains(amended, want) {
+			t.Errorf("ADR 0060 does not name %s", want)
+		}
+	}
+	if !strings.Contains(found("docs/adr/0088-*.md"), "Roles()") {
+		t.Error("ADR 0088 does not name Roles()")
+	}
+	contributing := read(t, "CONTRIBUTING.md")
+	i := strings.Index(contributing, "Adding a module")
+	if i < 0 || !strings.Contains(contributing[i:], "DeclareRoles") {
+		t.Error("CONTRIBUTING.md, \"Adding a module\", has no step for the role of the module")
+	}
+}

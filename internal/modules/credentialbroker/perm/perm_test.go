@@ -21,7 +21,7 @@ var holders = []struct {
 	{"connection:write", 1130, []string{"owner", "tenant-admin", "credential-manager"}},
 	{"connection:rotate", 1140, []string{"owner", "tenant-admin", "credential-manager"}},
 	{"connection:delete", 1150, []string{"owner", "tenant-admin", "credential-manager"}},
-	{"connection:use", 1160, []string{"owner", "tenant-admin", "inference"}},
+	{"connection:use", 1160, []string{"owner", "tenant-admin", "connection-user"}},
 }
 
 // T-1653: five permissions with owner credential-broker, scope tenant and their ranks; the built-in roles of
@@ -63,7 +63,7 @@ func TestConnectionPermissions(t *testing.T) {
 		}
 
 		// Even a principal that lists every role is refused when it is not of the tenant.
-		all := []string{"owner", "tenant-admin", "platform-admin", "organization-admin", "inference"}
+		all := []string{"owner", "tenant-admin", "platform-admin", "organization-admin", "connection-user"}
 		for name, pr := range map[string]authz.Principal{
 			"an organization key": {Kind: authz.KindServiceAccount, ID: "k", OrganizationID: oid, OrganizationState: organization.StateActive, Roles: all},
 			"a platform key":      {Kind: authz.KindPlatform, ID: "k", Roles: all},
@@ -78,5 +78,21 @@ func TestConnectionPermissions(t *testing.T) {
 		if d := authz.Decide(own, w.name, authz.Target{TenantID: tid}); d != authz.Allow {
 			t.Errorf("Decide refuses %s to the owner of the tenant: %v", w.name, d)
 		}
+	}
+}
+
+// T-1690: connection-user is the broker's role of a tenant, not for people, the last of the roles, and holds
+// connection:use and nothing else.
+func TestConnectionUserRole(t *testing.T) {
+	roles := authz.Roles()
+	last := roles[len(roles)-1]
+	if last.Name != "connection-user" {
+		t.Fatalf("the last role is %s, want connection-user", last.Name)
+	}
+	if last.Owner != "credential-broker" || last.Scope != authz.ScopeTenant || last.Members || last.Description == "" {
+		t.Errorf("connection-user: owner %q, scope %s, members %v, description %q", last.Owner, last.Scope, last.Members, last.Description)
+	}
+	if !slices.Equal(last.Permissions, []string{"connection:use"}) {
+		t.Errorf("connection-user holds %v, want connection:use only", last.Permissions)
 	}
 }

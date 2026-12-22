@@ -87,8 +87,8 @@ func TestIssuerPermissions(t *testing.T) {
 				}
 			}
 		}
-		if n := len(roles); n != 13 {
-			t.Errorf("%d built-in roles: sprint 13.1 makes thirteen", n)
+		if n := len(roles); n != 14 {
+			t.Errorf("%d built-in roles, want fourteen", n)
 		}
 	})
 

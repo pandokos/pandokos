@@ -223,8 +223,8 @@ func TestGenerate(t *testing.T) {
 		if tab == nil {
 			t.Fatal("no role table (columns: role, scope, members, description, permissions)")
 		}
-		if len(tab.rows) != 13 {
-			t.Errorf("%d roles in the table, want thirteen", len(tab.rows))
+		if len(tab.rows) != 14 {
+			t.Errorf("%d roles in the table, want fourteen", len(tab.rows))
 		}
 		for _, r := range tab.rows {
 			name := unquote(r[0])

@@ -63,7 +63,7 @@ func TestRoleMatrix(t *testing.T) {
 	other, _ := api.Tenant(t, "matrix-platform-probes") // the platform roles probe another tenant: a platform administrator suspends the one it probes
 	tenantParams, platformParams := probeParams(t, api, acme.ID), probeParams(t, api, other.ID)
 	roles := apitest.GoldenRoles(t)
-	if len(roles) != 13 {
+	if len(roles) != 14 {
 		t.Fatalf("%d roles in the golden file", len(roles))
 	}
 	self := []string{authz.IdentityRead, authz.SessionSelf}
@@ -106,8 +106,8 @@ func TestRoleMatrix(t *testing.T) {
 				}
 			}
 		}
-		// inference holds no permission that an operation of the administration API needs.
-		if (allowed < 2 && role.Name != authz.RoleInference) || refused < 20 {
+		// inference and connection-user hold no permission that an operation of the administration API needs.
+		if (allowed < 2 && !programRole(role.Name)) || refused < 20 {
 			t.Errorf("%s %s: %d allowed and %d refused operations: the test proves nothing", role.Name, kind, allowed, refused)
 		}
 	}
@@ -131,8 +131,8 @@ func TestRoleMatrix(t *testing.T) {
 				check(t, role, api.AsRole(t, acme.ID, role.Name), "key", tenantParams)
 				if role.Members {
 					check(t, role, api.MemberAs(t, acme.ID, role.Name), "session", tenantParams)
-				} else if role.Name != authz.RoleInference {
-					t.Errorf("the golden file says that %s cannot be held by a person: only inference is such a role", role.Name)
+				} else if !programRole(role.Name) {
+					t.Errorf("the golden file says that %s cannot be held by a person: only inference and connection-user are such roles", role.Name)
 				}
 				return
 			}
@@ -144,6 +144,10 @@ func TestRoleMatrix(t *testing.T) {
 		})
 	}
 }
+
+// programRole says whether the role is one that only a program holds and that holds nothing of the
+// administration.
+func programRole(name string) bool { return name == authz.RoleInference || name == "connection-user" }
 
 // TestMeMatrix is T-868, the exit condition: for each role getMe reports exactly the line of the
 // golden file, at the top level for keys and platform users, in memberships for members.
@@ -159,11 +163,11 @@ func TestMeMatrix(t *testing.T) {
 	for _, role := range golden {
 		role := role
 		t.Run(role.Name, func(t *testing.T) {
-			if role.Name == authz.RoleInference {
-				// The one role without identity:read answers no /v1/me: it is refused (the golden file says so).
+			if programRole(role.Name) {
+				// The roles without identity:read answer no /v1/me: it is refused (the golden file says so).
 				key := api.AsRole(t, acme.ID, role.Name)
 				if r := key.Do(t, "GET", "/v1/me", nil, nil); !apitest.Refused(r) {
-					t.Errorf("an inference key calling getMe: %d %s, want 403 forbidden", r.Status, r.Body)
+					t.Errorf("a key of %s calling getMe: %d %s, want 403 forbidden", role.Name, r.Status, r.Body)
 				}
 				return
 			}
