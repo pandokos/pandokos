@@ -46,7 +46,8 @@ func TestEventType(t *testing.T) {
 	if doc.Properties.Type.Const != name {
 		t.Errorf("the schema's type is %q", doc.Properties.Type.Const)
 	}
-	members := []string{"connection_id", "connection_name", "failed_at", "grant", "reason"}
+	members := []string{"application", "connection_id", "connection_name", "consent_required", "failed_at", "grant", "reason"}
+	always := []string{"connection_id", "connection_name", "failed_at", "grant", "reason"}
 	required := slices.Clone(doc.Properties.Data.Required)
 	slices.Sort(required)
 	var have []string
@@ -54,16 +55,16 @@ func TestEventType(t *testing.T) {
 		have = append(have, member)
 	}
 	slices.Sort(have)
-	if !slices.Equal(have, members) || !slices.Equal(required, members) {
-		t.Errorf("the data has %v and requires %v, want %v", have, required, members)
+	if !slices.Equal(have, members) || !slices.Equal(required, always) {
+		t.Errorf("the data has %v and requires %v, want %v and %v", have, required, members, always)
 	}
 	if a := doc.Properties.Data.AdditionalProperties; a == nil || *a {
 		t.Error("the data accepts other members")
 	}
-	if got := doc.Properties.Data.Properties["grant"].Enum; !slices.Equal(got, []string{"client_credentials"}) {
+	if got := doc.Properties.Data.Properties["grant"].Enum; !slices.Equal(got, []string{"client_credentials", "authorization_code"}) {
 		t.Errorf("grant is %v", got)
 	}
-	if got := doc.Properties.Data.Properties["reason"].Enum; !slices.Equal(got, []string{"invalid_client", "refused"}) {
+	if got := doc.Properties.Data.Properties["reason"].Enum; !slices.Equal(got, []string{"invalid_client", "refused", "invalid_grant", "expired"}) {
 		t.Errorf("reason is %v", got)
 	}
 	root := testutil.RepoRoot(t)

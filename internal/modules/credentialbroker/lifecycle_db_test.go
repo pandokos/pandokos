@@ -312,7 +312,7 @@ func TestDeletionErasesConsents(t *testing.T) {
 	var app, conn string
 	d.SuperQueryRow(t, `SELECT pandokos.uuid_v7()::text`, &app)
 	w.must(t, `INSERT INTO pandokos.organization_secret (organization_id, id, purpose, sealed, key_version)
-		VALUES ($1::uuid, $2::uuid, 'credential-broker/oauth-application', '\x00', 1)`, org.String(), app)
+		VALUES ($1::uuid, $2::uuid, 'credential-broker/oauth-application', decode(repeat('00', 40), 'hex'), 1)`, org.String(), app)
 	w.must(t, `INSERT INTO pandokos.organization_oauth_application (organization_id, id, name, base_url, authorization_url, token_url, client_id)
 		VALUES ($1::uuid, $2::uuid, 'crm-app', 'https://api.example.test', 'https://auth.example.test/authorize', 'https://auth.example.test/token', 'c')`, org.String(), app)
 	d.SuperQueryRow(t, `INSERT INTO pandokos.connection (tenant_id, name, scheme, application_id) VALUES ($1::uuid, 'crm', 'oauth2_authorization_code', $2::uuid) RETURNING id::text`, &conn, id.String(), app)

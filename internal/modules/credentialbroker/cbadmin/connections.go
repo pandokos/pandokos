@@ -230,7 +230,7 @@ func (s *Server) CreateConnection(ctx context.Context, in adminapi.CreateConnect
 			return err
 		}
 		c, err := ses.q.CreateConnection(ctx, queries.CreateConnectionParams{
-			TenantID: ses.tid.String(), Name: b.Name, Description: b.Description, BaseUrl: base, Private: b.Private,
+			TenantID: ses.tid.String(), Name: b.Name, Description: b.Description, BaseUrl: admin.NilIfEmpty(base), Private: b.Private,
 			Scheme: string(scheme.Type), HeaderName: admin.NilIfEmpty(scheme.HeaderName), Username: admin.NilIfEmpty(scheme.Username),
 			TokenUrl: admin.NilIfEmpty(scheme.TokenURL), ClientID: admin.NilIfEmpty(scheme.ClientID),
 			ClientAuth: admin.NilIfEmpty(scheme.ClientAuth), Scopes: append([]string{}, scheme.Scopes...),
@@ -246,7 +246,7 @@ func (s *Server) CreateConnection(ctx context.Context, in adminapi.CreateConnect
 			return err
 		}
 		return ses.record(ctx, "connection.create", c.ID, map[string]any{
-			"name": c.Name, "base_url": c.BaseUrl, "private": c.Private, "enabled": c.Enabled,
+			"name": c.Name, "base_url": stringOf(c.BaseUrl), "private": c.Private, "enabled": c.Enabled,
 			"scheme": schemeDetail(scheme), "access": accessDetail(out.Access),
 		})
 	})
@@ -275,13 +275,13 @@ func (s *Server) UpdateConnection(ctx context.Context, in adminapi.UpdateConnect
 			return err
 		}
 		curScheme := schemeOf(cur)
-		discard := connection.DiscardOf(cur.BaseUrl, cur.Private, curScheme, want.BaseUrl, want.Private, scheme)
+		discard := connection.DiscardOf(stringOf(cur.BaseUrl), cur.Private, curScheme, stringOf(want.BaseUrl), want.Private, scheme)
 		detail := map[string]any{}
 		if want.Description != cur.Description {
 			detail["description"] = admin.Change(cur.Description, want.Description)
 		}
-		if want.BaseUrl != cur.BaseUrl {
-			detail["base_url"] = admin.Change(cur.BaseUrl, want.BaseUrl)
+		if stringOf(want.BaseUrl) != stringOf(cur.BaseUrl) {
+			detail["base_url"] = admin.Change(stringOf(cur.BaseUrl), stringOf(want.BaseUrl))
 		}
 		if want.Private != cur.Private {
 			detail["private"] = admin.Change(cur.Private, want.Private)
@@ -361,6 +361,7 @@ func (s *Server) UpdateConnection(ctx context.Context, in adminapi.UpdateConnect
 func (s *Server) wanted(cur queries.PandokosConnection, b adminapi.ConnectionUpdate) (queries.UpdateConnectionParams, connection.Scheme, error) {
 	p := queries.UpdateConnectionParams{
 		ID: cur.ID, Description: cur.Description, BaseUrl: cur.BaseUrl, Private: cur.Private, Enabled: cur.Enabled, UseAll: cur.UseAll,
+		ApplicationID: cur.ApplicationID,
 	}
 	scheme := schemeOf(cur)
 	var descErr, baseErr, schemeErr error
@@ -374,14 +375,14 @@ func (s *Server) wanted(cur queries.PandokosConnection, b adminapi.ConnectionUpd
 		p.Private = b.Private.Value
 	}
 	if b.BaseURL.Set || b.Private.Set {
-		raw := cur.BaseUrl
+		raw := stringOf(cur.BaseUrl)
 		if b.BaseURL.Set {
 			raw = b.BaseURL.Value
 		}
 		var base string
 		if base, baseErr = connection.CanonicalBaseURL(raw, p.Private); baseErr == nil {
-			p.BaseUrl = base
-			if base != cur.BaseUrl || p.Private != cur.Private {
+			p.BaseUrl = &base
+			if base != stringOf(cur.BaseUrl) || p.Private != cur.Private {
 				baseErr = connection.CheckAddress(base, p.Private, s.o.PrivateNetworks)
 			}
 		}
@@ -415,7 +416,7 @@ func (s *Server) DeleteConnection(ctx context.Context, in adminapi.DeleteConnect
 		if _, err := ses.q.DeleteConnection(ctx, c.ID); err != nil {
 			return err
 		}
-		detail := map[string]any{"name": c.Name, "base_url": c.BaseUrl, "credential_stored": out.Credential != nil}
+		detail := map[string]any{"name": c.Name, "base_url": stringOf(c.BaseUrl), "credential_stored": out.Credential != nil}
 		if out.Grant != nil {
 			detail["grant_discarded"] = true
 		}

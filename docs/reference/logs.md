@@ -834,6 +834,13 @@ Fields: `organization_id`, `version`
 
 The re-wrap pass sealed the client secret of an organization's sign-in provider again under the active version of the organization's key (`version`), so that the older version can be retired; both logs record it as `organization_signin_provider.reseal`.
 
+### `organization secrets resealed`
+
+Level: info
+Fields: `organization_id`, `count`
+
+The re-wrap pass sealed the secrets that modules keep for an organization again under the active version of the organization's key (`count` of them), so that the older version can be retired; the organization's log records each as `organization_secret.reseal`.
+
 ## Credential broker
 
 ### `brokered call`

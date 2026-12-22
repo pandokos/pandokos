@@ -144,7 +144,7 @@ func TestApplicationConnectionInADocument(t *testing.T) {
 			SELECT $1::uuid, 1, v.id, decode(repeat('ab', 61), 'hex') FROM pandokos.kek_version v WHERE v.state = 'active'
 			AND NOT EXISTS (SELECT 1 FROM pandokos.organization_kek k WHERE k.organization_id = $1::uuid)`, org)
 		exec(`INSERT INTO pandokos.organization_secret (organization_id, id, purpose, sealed, key_version)
-			VALUES ($1::uuid, $2::uuid, 'credential-broker/oauth-application', '\x00', 1)`, org, id)
+			VALUES ($1::uuid, $2::uuid, 'credential-broker/oauth-application', decode(repeat('00', 40), 'hex'), 1)`, org, id)
 		exec(`INSERT INTO pandokos.organization_oauth_application (organization_id, id, name, base_url, authorization_url, token_url, client_id)
 			VALUES ($1::uuid, $2::uuid, $3, 'https://api.example.test', 'https://auth.example.test/authorize', 'https://auth.example.test/token', 'c')`, org, id, name)
 	}

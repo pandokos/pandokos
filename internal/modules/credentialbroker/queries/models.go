@@ -13,7 +13,7 @@ type PandokosConnection struct {
 	ID              string
 	Name            string
 	Description     string
-	BaseUrl         string
+	BaseUrl         *string
 	Private         bool
 	Scheme          string
 	HeaderName      *string
@@ -27,4 +27,42 @@ type PandokosConnection struct {
 	ClientAuth      *string
 	Scopes          []string
 	SettingsVersion int32
+	ApplicationID   *string
+}
+
+type PandokosConnectionRevocation struct {
+	TenantID           string
+	ID                 string
+	ConnectionID       string
+	ConnectionName     string
+	ApplicationID      string
+	ApplicationVersion int32
+	KeyVersion         int32
+	TokenID            string
+	TokenSealed        []byte
+	Refresh            bool
+	Attempts           int32
+	NextAt             time.Time
+	LeaseUntil         *time.Time
+	CreatedAt          time.Time
+}
+
+type PandokosOrganizationOauthApplication struct {
+	OrganizationID      string
+	ID                  string
+	Name                string
+	Description         string
+	BaseUrl             string
+	AuthorizationUrl    string
+	TokenUrl            string
+	RevocationUrl       *string
+	ClientID            string
+	ClientAuth          string
+	Scopes              []string
+	AuthorizationParams string
+	Enabled             bool
+	Version             int32
+	ClientRefusedAt     *time.Time
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
 }

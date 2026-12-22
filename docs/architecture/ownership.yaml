@@ -100,9 +100,12 @@ tables:
   credential-broker:
     - connection
     - connection_call
+    - connection_consent
     - connection_credential
     - connection_grant
+    - connection_revocation
     - connection_service_account
+    - organization_oauth_application
   kernel:
     - app_user
     - audit_chain

@@ -120,9 +120,9 @@ func TestDefaultSpecMatchesDesign(t *testing.T) {
 				"pandokos_gateway": {"SELECT"},
 				"pandokos_admin": {
 					"DELETE",
-					"INSERT(base_url,client_auth,client_id,description,enabled,header_name,name,private,scheme,scopes,tenant_id,token_url,use_all,username)",
+					"INSERT(application_id,base_url,client_auth,client_id,description,enabled,header_name,name,private,scheme,scopes,tenant_id,token_url,use_all,username)",
 					"SELECT",
-					"UPDATE(base_url,client_auth,client_id,description,enabled,header_name,private,scheme,scopes,token_url,use_all,username)",
+					"UPDATE(application_id,base_url,client_auth,client_id,description,enabled,header_name,private,scheme,scopes,token_url,use_all,username)",
 				},
 				"pandokos_worker": {"DELETE", "SELECT"},
 			},
@@ -143,9 +143,30 @@ func TestDefaultSpecMatchesDesign(t *testing.T) {
 				"pandokos_gateway": {"DELETE", "INSERT", "SELECT", "UPDATE"},
 				"pandokos_admin": {
 					"DELETE",
-					"SELECT(access_expires_at,access_id,access_obtained_at,connection_id,failed_at,failure,failures,key_version,lease_token,lease_until,retry_at,scope,settings_version,tenant_id,updated_at)",
+					"SELECT(access_expires_at,access_id,access_obtained_at,application_version,connection_id,consented_at,failed_at,failure,failures,key_version,lease_token,lease_until,refresh_id,retry_at,scope,settings_version,tenant_id,updated_at)",
 					"UPDATE(failed_at,failure,failures,retry_at)",
 				},
+			},
+			"connection_consent": {
+				"pandokos_admin": {
+					"DELETE",
+					"INSERT(application_version,connection_id,expires_at,id,key_version,redirect_uri,return_url,settings_version,state_hash,tenant_id,verifier_sealed)",
+					"SELECT(application_version,connection_id,created_at,expires_at,id,key_version,redirect_uri,return_url,settings_version,state_hash,tenant_id)",
+				},
+			},
+			"connection_revocation": {
+				"pandokos_gateway": {"DELETE", "SELECT", "UPDATE(attempts,lease_until,next_at)"},
+				"pandokos_admin":   {"DELETE", "SELECT(application_id,connection_id,id,tenant_id)"},
+				"pandokos_worker":  {"DELETE"},
+			},
+			"organization_oauth_application": {
+				"pandokos_admin": {
+					"DELETE",
+					"INSERT(authorization_params,authorization_url,base_url,client_auth,client_id,description,enabled,id,name,organization_id,revocation_url,scopes,token_url)",
+					"SELECT",
+					"UPDATE(authorization_params,authorization_url,base_url,client_auth,client_id,description,enabled,revocation_url,scopes,token_url)",
+				},
+				"pandokos_worker": {"SELECT"},
 			},
 			"connection_service_account": {
 				"pandokos_gateway": {"SELECT"},
@@ -559,6 +580,27 @@ SELECT $1::uuid, c.id, 1 FROM c RETURNING connection_id::text`,
 				Key:    "connection_id",
 				Update: `scope = 'x'`,
 			},
+			"connection_consent": {
+				Insert: `WITH c AS (INSERT INTO pandokos.connection (tenant_id, name, base_url, scheme)
+            VALUES ($1::uuid, 'c-' || substr(md5(random()::text), 1, 12), 'https://api.example.test', 'bearer') RETURNING id)
+INSERT INTO pandokos.connection_consent (tenant_id, connection_id, id, settings_version, application_version, state_hash, key_version, verifier_sealed, redirect_uri, expires_at)
+SELECT $1::uuid, c.id, pandokos.uuid_v7(), 1, 1, sha256(random()::text::bytea), 1, decode(repeat('00', 61), 'hex'), 'https://broker.example.test/-/oauth/callback', now() FROM c RETURNING connection_id::text`,
+				Key:    "connection_id",
+				Update: `return_url = ''`,
+			},
+			"connection_revocation": {
+				// A queued revocation names an application, which needs an organization with a key and a secret.
+				Insert: `WITH o AS (INSERT INTO pandokos.organization (name, max_tenants) VALUES ('fx-' || substr(md5(random()::text), 1, 12), 10) RETURNING id),
+     k AS (INSERT INTO pandokos.organization_kek (organization_id, version, kek_version, wrapped_key)
+           SELECT o.id, 1, v.id, decode(repeat('ab', 61), 'hex') FROM o, pandokos.kek_version v WHERE v.state = 'active' RETURNING organization_id),
+     s AS (INSERT INTO pandokos.organization_secret (organization_id, id, purpose, sealed, key_version)
+           SELECT k.organization_id, gen_random_uuid(), 'fixture/secret', decode(repeat('00', 40), 'hex'), 1 FROM k RETURNING organization_id, id),
+     a AS (INSERT INTO pandokos.organization_oauth_application (organization_id, id, name, base_url, authorization_url, token_url, client_id)
+           SELECT s.organization_id, s.id, 'fixture', 'https://api.example.test', 'https://auth.example.test/a', 'https://auth.example.test/t', 'fixture' FROM s RETURNING id)
+INSERT INTO pandokos.connection_revocation (tenant_id, id, connection_id, connection_name, application_id, application_version, key_version, token_id, token_sealed, refresh)
+SELECT $1::uuid, pandokos.uuid_v7(), pandokos.uuid_v7(), 'crm', a.id, 1, 1, pandokos.uuid_v7(), decode(repeat('00', 61), 'hex'), true FROM a RETURNING id::text`,
+				Update: `next_at = now()`,
+			},
 			"connection_service_account": {
 				Insert: `WITH c AS (INSERT INTO pandokos.connection (tenant_id, name, base_url, scheme)
             VALUES ($1::uuid, 'c-' || substr(md5(random()::text), 1, 12), 'https://api.example.test', 'bearer') RETURNING id),
@@ -806,6 +848,16 @@ VALUES ($1::uuid, gen_random_uuid(), 'fixture/secret', decode(repeat('00', 40), 
 				Access: map[string]string{"admin/organization": "SIUD", "worker/organization": "SU"},
 			},
 			{
+				// Listed after organization_secret: an application is under the id of its secret's record.
+				Table: "organization_oauth_application",
+				Insert: `WITH s AS (INSERT INTO pandokos.organization_secret (organization_id, id, purpose, sealed, key_version)
+           VALUES ($1::uuid, gen_random_uuid(), 'fixture/secret', decode(repeat('00', 40), 'hex'), 1) RETURNING organization_id, id)
+INSERT INTO pandokos.organization_oauth_application (organization_id, id, name, base_url, authorization_url, token_url, client_id)
+SELECT s.organization_id, s.id, 'a-' || substr(md5(random()::text), 1, 12), 'https://api.example.test', 'https://auth.example.test/a', 'https://auth.example.test/t', 'fixture' FROM s RETURNING id::text`,
+				Update: `description = 'changed'`,
+				Access: map[string]string{"admin/organization": "SIUD", "worker/organization": "S"},
+			},
+			{
 				Table: "organization_user_identity",
 				Insert: `WITH u AS (INSERT INTO pandokos.app_user (sign_in) VALUES ('oidc') RETURNING id),
  o AS (INSERT INTO pandokos.organization_user (organization_id, user_id) SELECT $1::uuid, u.id FROM u RETURNING user_id)
@@ -898,6 +950,8 @@ ON CONFLICT (organization_id) DO NOTHING RETURNING organization_id::text`,
 			"kek_activate", "kek_retire", "tenant_deletion_holds", "tenant_erasure_step", "deleted_tenant_retention",
 			"usage_record_outbox", "limit_event_outbox", "tenant_deletion_outbox", "kek_version_outbox", "event_destination_directory_sync",
 			"connection_grant_event",
+			"tenant_oauth_applications", "tenant_oauth_application", "oauth_application_client", "connection_consent_take",
+			"connection_consent_record", "connection_grant_revoke", "connection_revocation_take", "connection_revocation_finish", "connection_hygiene",
 			"outbox_relay_claim", "outbox_relay_state", "tenant_outbox_retention",
 			"cell_other_tenants", "cell_organization_of", "cell_organization_holds", "cell_outside_organization",
 			"organization_signin_user", "organization_signin_adopt_users",

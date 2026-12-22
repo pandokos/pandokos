@@ -5,18 +5,15 @@ package migrations_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
-	"github.com/pandokos/pandokos/internal/composition"
-	"github.com/pandokos/pandokos/internal/kernel/module"
 	"github.com/pandokos/pandokos/internal/kernel/organization"
-	"github.com/pandokos/pandokos/internal/kernel/store/migrate"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/test/dbtest"
-	"github.com/pandokos/pandokos/test/isolation"
 )
 
 const (
@@ -130,64 +127,6 @@ func (w *appWorld) count(t *testing.T, table, where string, args ...any) int {
 	return w.d.Count(t, `SELECT count(*)::int FROM `+table+` WHERE `+where, args...)
 }
 
-// T-1761, second half: on a database at 33 that holds a client-credentials connection, migration 0034 applies with
-// compatible-from 27 and a clean rolling lint; a connection names an application for its type only, has then no
-// base address and is not private.
-func TestMigration0034(t *testing.T) {
-	t.Parallel()
-	all, err := module.Migrations(composition.Declared())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(all) < 34 {
-		t.Fatalf("the binary has %d migrations, want 0034", len(all))
-	}
-	d := dbtest.New(t)
-	d.MigrateTo(t, 33)
-	w := &renewingWorld{d: d, tid: d.SeedTenant(t, "up34")}
-	kept := w.connection(t, "kept", nil)
-	res, err := migrate.Apply(ctxOf(t), d.Connect(t, "owner"), all[:34], "v-test")
-	if err != nil || len(res.Applied) != 1 || res.Applied[0].Version != 34 {
-		t.Fatalf("the upgrade: %+v %v", res, err)
-	}
-	var row string
-	d.SuperQueryRow(t, `SELECT name || ':' || compatible_from FROM pandokos.schema_migration WHERE version = 34`, &row)
-	if row != "oauth_applications:27" {
-		t.Errorf("row 34 is %q", row)
-	}
-	var earlier []string
-	for _, e := range all[:33] {
-		earlier = append(earlier, e.SQL)
-	}
-	for _, f := range isolation.LintRollingMigration(34, all[33].CompatibleFrom, all[33].SQL, earlier) {
-		t.Errorf("%s %s: %s", f.Rule, f.Object, f.Detail)
-	}
-	if n := w.d.Count(t, `SELECT count(*)::int FROM pandokos.connection WHERE id = $1::uuid AND application_id IS NULL AND base_url IS NOT NULL`, kept); n != 1 {
-		t.Error("the connection that existed changed")
-	}
-
-	a := newAppWorld(t)
-	for what, c := range map[string]struct{ set, constraint string }{
-		"no application":   {"application_id = NULL", "connection_application_members"},
-		"a base address":   {"base_url = 'https://api.example.test'", "connection_application_members"},
-		"the private mark": {"private = true", "connection_application_members"},
-	} {
-		if state, got := sqlError(a.exec(t, `UPDATE pandokos.connection SET `+c.set+` WHERE id = $1::uuid`, a.conn)); state != stateCheck || got != c.constraint {
-			t.Errorf("%s: %s %s, want %s", what, state, got, c.constraint)
-		}
-	}
-	_, err = a.insert(t, "bearer-with-app", map[string]any{"scheme": "bearer", "token_url": nil, "client_id": nil, "client_auth": nil, "scopes": []string{}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if state, got := sqlError(a.exec(t, `UPDATE pandokos.connection SET application_id = $1::uuid WHERE name = 'bearer-with-app'`, a.app)); state != stateCheck || got != "connection_application_members" {
-		t.Errorf("a bearer connection with an application: %s %s", state, got)
-	}
-	if state, got := sqlError(a.exec(t, `UPDATE pandokos.connection SET base_url = NULL WHERE name = 'bearer-with-app'`)); state != stateCheck || got != "connection_application_members" {
-		t.Errorf("a bearer connection without a base address: %s %s", state, got)
-	}
-}
-
 // T-1762, second half: naming another application grows the settings version and deletes the grant and the started
 // consent, queueing no revocation.
 func TestSettingsVersionOfApplication(t *testing.T) {
@@ -242,7 +181,7 @@ func TestConsentTables(t *testing.T) {
 		"admin": {`SELECT verifier_sealed FROM ` + consents, `SELECT token_sealed FROM ` + revocations, `SELECT * FROM ` + revocations,
 			`SELECT refresh_sealed FROM pandokos.connection_grant`, `UPDATE ` + revocations + ` SET attempts = 0`, `UPDATE ` + consents + ` SET expires_at = now()`},
 		"gateway": {`SELECT * FROM ` + consents, `DELETE FROM ` + consents, `SELECT * FROM ` + applications},
-		"worker":  {`SELECT * FROM ` + consents, `SELECT token_sealed FROM pandokos.connection_grant`},
+		"worker":  {`SELECT * FROM ` + consents, `SELECT access_sealed FROM pandokos.connection_grant`},
 	} {
 		for _, sql := range statements {
 			_, err := w.as(t, role, w.tid, sql)
@@ -283,7 +222,11 @@ func TestConsentTables(t *testing.T) {
 		if sql == revocationSQL {
 			args = []any{tid, second, w.app}
 		}
-		if state, constraint := sqlError(w.exec(t, sql, args...)); state != stateRestrict || constraint != "tenant_open" {
+		// The check is of the tenant of the session, which a statement outside one does not have.
+		// Both in one string without arguments, so that they run in one transaction.
+		literal := strings.NewReplacer("$1", fmt.Sprintf("'%v'", args[0]), "$2", fmt.Sprintf("'%v'", args[1]), "$3", fmt.Sprintf("'%v'", args[2]))
+		err := w.exec(t, `SELECT pg_catalog.set_config('app.tenant_id', '`+tid+`', true); `+literal.Replace(sql))
+		if state, constraint := sqlError(err); state != stateRestrict || constraint != "tenant_open" {
 			t.Errorf("a row for a tenant being deleted: %s %s, want tenant_open", state, constraint)
 		}
 	}

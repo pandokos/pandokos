@@ -27,6 +27,10 @@ const (
 var (
 	brokerTableNames = []string{"connection", "connection_call", "connection_consent", "connection_credential", "connection_grant", "connection_revocation",
 		"connection_service_account", "organization_oauth_application"}
+	// The functions of the database that a statement of the broker may call.
+	brokerFunctions = []string{"uuid_v7", "tenant_oauth_applications", "tenant_oauth_application", "oauth_application_client",
+		"connection_consent_take", "connection_consent_record", "connection_grant_revoke", "connection_revocation_take",
+		"connection_revocation_finish", "connection_hygiene"}
 	brokerPermissions = []string{"connection:read", "connection:write", "connection:rotate", "connection:delete", "connection:use",
 		"organization_oauth_application:read", "organization_oauth_application:write"}
 	brokerOperations = map[string]string{
@@ -117,14 +121,14 @@ func TestBrokerStatements(t *testing.T) {
 	if len(queries) == 0 {
 		t.Fatalf("%s/queries/sql has no statement", brokerDir)
 	}
-	if files, _ := filepath.Glob(filepath.Join(root(t), brokerDir, "queries/sql/*.sql")); len(files) != 3 {
-		t.Errorf("%d query files, want 3", len(files))
+	if files, _ := filepath.Glob(filepath.Join(root(t), brokerDir, "queries/sql/*.sql")); len(files) != 4 {
+		t.Errorf("%d query files, want 4", len(files))
 	}
 	named := map[string]bool{}
 	for _, s := range all {
 		for _, g := range reTableRef.FindAllStringSubmatch(s, -1) {
 			named[g[1]] = true
-			if !slices.Contains(brokerTableNames, g[1]) && g[1] != "uuid_v7" {
+			if !slices.Contains(brokerTableNames, g[1]) && !slices.Contains(brokerFunctions, g[1]) {
 				t.Errorf("a statement of the broker names pandokos.%s:\n%s", g[1], s)
 			}
 		}

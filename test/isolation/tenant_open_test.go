@@ -298,8 +298,19 @@ var definerCalls = map[string]definerCall{
 	// Sprint 13.1: the functions of organizations. Called in the session of a closed tenant, none has the scope it
 	// needs, so each refuses and writes nothing; the two without a scope (the key lookup and the record of a
 	// failure) answer for a key ID that does not exist.
-	"tenant_organization_kek":              {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.tenant_organization_kek(NULL::integer) r`},
-	"tenant_organization_secret":           {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.tenant_organization_secret('0192f0f0-5555-7000-8000-000000000005'::uuid, 'fixture/secret') r`},
+	"tenant_organization_kek":    {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.tenant_organization_kek(NULL::integer) r`},
+	"tenant_organization_secret": {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.tenant_organization_secret('0192f0f0-5555-7000-8000-000000000005'::uuid, 'fixture/secret') r`},
+	// Sprint 15.3: in the session of a closed tenant none finds a connection, a consent, a queued revocation or an
+	// application, so each answers nothing or refuses, and writes nothing.
+	"tenant_oauth_applications":            {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.tenant_oauth_applications() r`},
+	"tenant_oauth_application":             {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.tenant_oauth_application('0192f0f0-5555-7000-8000-000000000006'::uuid) r`},
+	"oauth_application_client":             {sql: `SELECT pandokos.oauth_application_client('0192f0f0-5555-7000-8000-000000000006'::uuid, true), $1::uuid, $2::uuid, $3, $4`},
+	"connection_consent_take":              {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.connection_consent_take(sha256('fixture'::bytea)) r`},
+	"connection_consent_record":            {sql: `SELECT pandokos.connection_consent_record($1::uuid, '0123456789abcdef0123456789abcdef', 'connected', true, ''), $2::uuid, $3, $4`},
+	"connection_grant_revoke":              {sql: `SELECT pandokos.connection_grant_revoke($1::uuid), $2::uuid, $3, $4`},
+	"connection_revocation_take":           {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.connection_revocation_take() r`},
+	"connection_revocation_finish":         {sql: `SELECT pandokos.connection_revocation_finish($1::uuid, '0123456789abcdef0123456789abcdef', 'revoked'), $2::uuid, $3, $4`},
+	"connection_hygiene":                   {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.connection_hygiene() r`},
 	"organization_adopt_tenants":           {sql: `SELECT pandokos.organization_adopt_tenants(), $1::uuid, $2::uuid, $3, $4`},
 	"organization_kek_hold":                {sql: `SELECT pandokos.organization_kek_hold($1::uuid, 1, $3), $2::uuid, $4`},
 	"organization_kek_open":                {sql: `SELECT pandokos.organization_kek_open('0192f0f0-5555-7000-8000-000000000005'::uuid), $1::uuid, $2::uuid, $3, $4`},

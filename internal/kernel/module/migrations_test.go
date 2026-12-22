@@ -55,6 +55,9 @@ func TestMergedMigrations(t *testing.T) {
 		if n > 30 { // below the kernel's last file, the broker's 0030 is a number of the stand-in too
 			released = append(released, file(30, "g30"))
 		}
+		if n > 32 {
+			released = append(released, file(32, "g32"))
+		}
 		return moduleWith("gateway", released...)
 	}
 

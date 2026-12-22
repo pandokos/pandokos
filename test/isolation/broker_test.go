@@ -22,8 +22,8 @@ var brokerTables = []string{"connection", "connection_call", "connection_credent
 var brokerGrants = map[string]map[string][]string{
 	"connection": {
 		"pandokos_gateway": {"SELECT"},
-		"pandokos_admin": {"DELETE", "INSERT(base_url,client_auth,client_id,description,enabled,header_name,name,private,scheme,scopes,tenant_id,token_url,use_all,username)", "SELECT",
-			"UPDATE(base_url,client_auth,client_id,description,enabled,header_name,private,scheme,scopes,token_url,use_all,username)"},
+		"pandokos_admin": {"DELETE", "INSERT(application_id,base_url,client_auth,client_id,description,enabled,header_name,name,private,scheme,scopes,tenant_id,token_url,use_all,username)", "SELECT",
+			"UPDATE(application_id,base_url,client_auth,client_id,description,enabled,header_name,private,scheme,scopes,token_url,use_all,username)"},
 		"pandokos_worker": {"DELETE", "SELECT"},
 	},
 	"connection_call": {
@@ -38,7 +38,7 @@ var brokerGrants = map[string]map[string][]string{
 	},
 	"connection_grant": {
 		"pandokos_gateway": {"DELETE", "INSERT", "SELECT", "UPDATE"},
-		"pandokos_admin": {"DELETE", "SELECT(access_expires_at,access_id,access_obtained_at,connection_id,failed_at,failure,failures,key_version,lease_token,lease_until,retry_at,scope,settings_version,tenant_id,updated_at)",
+		"pandokos_admin": {"DELETE", "SELECT(access_expires_at,access_id,access_obtained_at,application_version,connection_id,consented_at,failed_at,failure,failures,key_version,lease_token,lease_until,refresh_id,retry_at,scope,settings_version,tenant_id,updated_at)",
 			"UPDATE(failed_at,failure,failures,retry_at)"},
 	},
 	"connection_service_account": {

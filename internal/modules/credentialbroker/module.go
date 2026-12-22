@@ -39,7 +39,8 @@ func (*broker) Permissions() []authz.Permission { return perm.All() }
 func (*broker) Roles() []authz.Role             { return authz.RolesOf(Name) }
 func (*broker) Migrations() fs.FS               { return migrations.FS() }
 func (*broker) Tables() []string {
-	return []string{"connection", "connection_call", "connection_credential", "connection_grant", "connection_service_account"}
+	return []string{"connection", "connection_call", "connection_consent", "connection_credential", "connection_grant",
+		"connection_revocation", "connection_service_account", "organization_oauth_application"}
 }
 func (*broker) EventTypes() []outbox.EventType   { return outbox.ReadTypes(events.FS) }
 func (*broker) Sections() []declare.Section      { return cbdeclare.Sections() }

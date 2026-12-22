@@ -1,23 +1,29 @@
--- What the broker obtains for a client-credentials connection: the lease of its renewal, the sealed access token
--- and the record of a failure. Every statement runs in a tenant session.
+-- What the broker obtains for a connection: the lease of its renewal, the sealed tokens, the record of a failure, a
+-- consent that was started and the queue of revocations. Every statement runs in a tenant session, except those
+-- that call a function said to need none.
 
 -- name: DeleteStaleGrant :exec
--- The gateway role, before it takes the lease and in the same transaction: a row of other settings holds nothing
--- that is read.
+-- The gateway role, before it takes the lease and in the same transaction: a row of other settings, or of another
+-- version of the application, holds nothing that is read.
 DELETE FROM pandokos.connection_grant g USING pandokos.connection c
  WHERE g.connection_id = sqlc.arg(connection_id)::uuid AND c.id = g.connection_id
-   AND g.settings_version <> c.settings_version;
+   AND (g.settings_version <> c.settings_version
+        OR g.application_version IS DISTINCT FROM
+           (SELECT a.version FROM pandokos.tenant_oauth_application(c.application_id) a));
 
 -- name: TakeGrantLease :one
 -- No row when another holder has the lease or the backoff is running.
-INSERT INTO pandokos.connection_grant (tenant_id, connection_id, settings_version, lease_token, lease_until)
-SELECT c.tenant_id, c.id, c.settings_version, sqlc.arg(lease)::uuid, now() + sqlc.arg(hold)::interval
+INSERT INTO pandokos.connection_grant (tenant_id, connection_id, settings_version, application_version,
+                                       lease_token, lease_until)
+SELECT c.tenant_id, c.id, c.settings_version,
+       (SELECT a.version FROM pandokos.tenant_oauth_application(c.application_id) a),
+       sqlc.arg(lease)::uuid, now() + sqlc.arg(hold)::interval
   FROM pandokos.connection c WHERE c.id = sqlc.arg(connection_id)::uuid
 ON CONFLICT (tenant_id, connection_id) DO UPDATE
    SET lease_token = EXCLUDED.lease_token, lease_until = EXCLUDED.lease_until, updated_at = now()
  WHERE (pandokos.connection_grant.lease_until IS NULL OR pandokos.connection_grant.lease_until <= now())
    AND (pandokos.connection_grant.retry_at IS NULL OR pandokos.connection_grant.retry_at <= now())
-RETURNING settings_version, key_version, access_id, failures;
+RETURNING settings_version, key_version, access_id, failures, application_version, refresh_id, refresh_sealed;
 
 -- name: LockGrant :exec
 -- The gateway role, before it stores a result and in the same transaction: a write or a revocation of the client
@@ -31,33 +37,75 @@ UPDATE pandokos.connection_grant
  WHERE connection_id = sqlc.arg(connection_id)::uuid AND lease_token = sqlc.arg(lease)::uuid;
 
 -- name: SettleGrant :execrows
--- The fence is the access record that was used and the settings version, not the lease. A first token used none,
--- and an empty record names nothing: the caller's lease fences it too. The client secret that was used must still
--- be the stored one. A lifetime that is null is one the provider did not give; a scope that is null keeps the stored
--- one.
+-- The fences are the records that were used, the settings version and the version of the application, not the lease.
+-- A first token used none, and an empty record names nothing: the caller's lease fences it too. The client secret of
+-- a client-credentials connection must still be the stored one; the secret of an application is replaced under the
+-- same record and keeps the consents. A lifetime that is null is one the provider did not give; a scope or a refresh
+-- token that is null keeps the stored one.
 UPDATE pandokos.connection_grant g
    SET key_version = sqlc.arg(key_version)::integer, access_id = sqlc.arg(access_id)::uuid,
        access_sealed = sqlc.arg(access_sealed)::bytea,
        access_obtained_at = now(), access_expires_at = now() + sqlc.narg(lifetime)::interval,
+       refresh_id = COALESCE(sqlc.narg(refresh_id)::uuid, g.refresh_id),
+       refresh_sealed = COALESCE(sqlc.narg(refresh_sealed)::bytea, g.refresh_sealed),
        scope = COALESCE(sqlc.narg(scope)::text, g.scope),
        failure = '', failed_at = NULL, failures = 0, retry_at = NULL, lease_token = NULL, lease_until = NULL,
        updated_at = now()
  WHERE g.connection_id = sqlc.arg(connection_id)::uuid
    AND g.settings_version = sqlc.arg(settings_version)::integer
+   AND g.application_version IS NOT DISTINCT FROM sqlc.narg(application_version)::integer
    AND g.access_id IS NOT DISTINCT FROM sqlc.narg(used_access_id)::uuid
-   AND (sqlc.narg(used_access_id)::uuid IS NOT NULL OR g.lease_token = sqlc.arg(lease)::uuid)
-   AND EXISTS (SELECT 1 FROM pandokos.connection_credential k
-                WHERE k.connection_id = g.connection_id AND k.id = sqlc.arg(credential_id)::uuid);
+   AND g.refresh_id IS NOT DISTINCT FROM sqlc.narg(used_refresh_id)::uuid
+   AND (sqlc.narg(used_access_id)::uuid IS NOT NULL OR sqlc.narg(used_refresh_id)::uuid IS NOT NULL
+        OR g.lease_token = sqlc.arg(lease)::uuid)
+   AND (g.application_version IS NOT NULL OR EXISTS (SELECT 1 FROM pandokos.connection_credential k
+         WHERE k.connection_id = g.connection_id AND k.id = sqlc.narg(credential_id)::uuid));
 
 -- name: FailGrant :execrows
--- Only for the holder of the lease, and while the client secret that was used is the stored one: a failure of a
--- secret that was replaced says nothing of its successor.
+-- Only for the holder of the lease, at the version of the application, and while the client secret that was used is
+-- the stored one: a failure of a secret that was replaced says nothing of its successor.
 UPDATE pandokos.connection_grant g
    SET failure = sqlc.arg(failure)::text, failed_at = now(), failures = failures + 1,
        retry_at = now() + sqlc.arg(backoff)::interval, lease_token = NULL, lease_until = NULL, updated_at = now()
  WHERE g.connection_id = sqlc.arg(connection_id)::uuid AND g.lease_token = sqlc.arg(lease)::uuid
-   AND EXISTS (SELECT 1 FROM pandokos.connection_credential k
-                WHERE k.connection_id = g.connection_id AND k.id = sqlc.arg(credential_id)::uuid);
+   AND g.application_version IS NOT DISTINCT FROM sqlc.narg(application_version)::integer
+   AND (g.application_version IS NOT NULL OR EXISTS (SELECT 1 FROM pandokos.connection_credential k
+         WHERE k.connection_id = g.connection_id AND k.id = sqlc.narg(credential_id)::uuid));
+
+-- name: DropGrantTokens :execrows
+-- The provider ended the consent that the refresh token stood for: nothing of it is kept.
+UPDATE pandokos.connection_grant
+   SET failure = 'invalid_grant', failed_at = now(), key_version = NULL, access_id = NULL, access_sealed = NULL,
+       access_obtained_at = NULL, access_expires_at = NULL, refresh_id = NULL, refresh_sealed = NULL,
+       retry_at = NULL, lease_token = NULL, lease_until = NULL, updated_at = now()
+ WHERE connection_id = sqlc.arg(connection_id)::uuid AND refresh_id = sqlc.arg(refresh_id)::uuid;
+
+-- name: ExpireGrant :execrows
+-- An access token that ended and has no refresh token.
+UPDATE pandokos.connection_grant
+   SET failure = 'expired', failed_at = now(), key_version = NULL, access_id = NULL, access_sealed = NULL,
+       access_obtained_at = NULL, access_expires_at = NULL, updated_at = now()
+ WHERE connection_id = sqlc.arg(connection_id)::uuid AND access_id = sqlc.arg(access_id)::uuid
+   AND refresh_id IS NULL;
+
+-- name: StoreConsentGrant :execrows
+-- The tokens of a completed consent replace the grant and any lease on it, where the connection is still at the
+-- version the consent was started at.
+INSERT INTO pandokos.connection_grant (tenant_id, connection_id, settings_version, application_version, key_version,
+                                       access_id, access_sealed, access_obtained_at, access_expires_at,
+                                       refresh_id, refresh_sealed, scope, consented_at)
+SELECT c.tenant_id, c.id, c.settings_version, sqlc.arg(application_version)::integer, sqlc.arg(key_version)::integer,
+       sqlc.arg(access_id)::uuid, sqlc.arg(access_sealed)::bytea, now(), now() + sqlc.narg(lifetime)::interval,
+       sqlc.narg(refresh_id)::uuid, sqlc.narg(refresh_sealed)::bytea, sqlc.arg(scope)::text, now()
+  FROM pandokos.connection c
+ WHERE c.id = sqlc.arg(connection_id)::uuid AND c.settings_version = sqlc.arg(settings_version)::integer
+ON CONFLICT (tenant_id, connection_id) DO UPDATE
+   SET settings_version = EXCLUDED.settings_version, application_version = EXCLUDED.application_version,
+       key_version = EXCLUDED.key_version, access_id = EXCLUDED.access_id, access_sealed = EXCLUDED.access_sealed,
+       access_obtained_at = EXCLUDED.access_obtained_at, access_expires_at = EXCLUDED.access_expires_at,
+       refresh_id = EXCLUDED.refresh_id, refresh_sealed = EXCLUDED.refresh_sealed, scope = EXCLUDED.scope,
+       consented_at = EXCLUDED.consented_at, failure = '', failed_at = NULL, failures = 0, retry_at = NULL,
+       lease_token = NULL, lease_until = NULL, updated_at = now();
 
 -- name: RefuseGrantToken :execrows
 -- The API refused the token: it is renewed at the next call, unless it was obtained less than a minute ago or
@@ -97,3 +145,60 @@ SELECT g.connection_id, g.access_id, g.access_obtained_at, g.access_expires_at, 
   FROM pandokos.connection_grant g
   JOIN pandokos.connection c ON c.id = g.connection_id AND c.settings_version = g.settings_version
  WHERE g.connection_id = ANY(sqlc.arg(connection_ids)::uuid[]);
+
+-- name: InsertConnectionConsent :exec
+-- The administration, when a consent starts; the earlier one of the connection is deleted first.
+INSERT INTO pandokos.connection_consent (tenant_id, connection_id, id, settings_version, application_version,
+                                         state_hash, key_version, verifier_sealed, redirect_uri, return_url, expires_at)
+VALUES (sqlc.arg(tenant_id)::uuid, sqlc.arg(connection_id)::uuid, sqlc.arg(id)::uuid,
+        sqlc.arg(settings_version)::integer, sqlc.arg(application_version)::integer, sqlc.arg(state_hash)::bytea,
+        sqlc.arg(key_version)::integer, sqlc.arg(verifier_sealed)::bytea, sqlc.arg(redirect_uri)::text,
+        sqlc.arg(return_url)::text, sqlc.arg(expires_at)::timestamptz);
+
+-- name: DeleteConnectionConsent :execrows
+DELETE FROM pandokos.connection_consent WHERE connection_id = sqlc.arg(connection_id)::uuid;
+
+-- name: TakeConnectionConsent :one
+-- The gateway role, without a session: the started consent with this hash of the state, deleted.
+SELECT t.tenant_id::uuid AS tenant_id, t.connection_id::uuid AS connection_id, t.id::uuid AS id,
+       t.settings_version::integer AS settings_version, t.application_version::integer AS application_version,
+       t.key_version::integer AS key_version, t.verifier_sealed::bytea AS verifier_sealed,
+       t.redirect_uri::text AS redirect_uri, t.return_url::text AS return_url, t.expired::boolean AS expired,
+       t.tenant_active::boolean AS tenant_active
+  FROM pandokos.connection_consent_take(sqlc.arg(state_hash)::bytea) t;
+
+-- name: RecordConnectionConsent :exec
+SELECT pandokos.connection_consent_record(sqlc.arg(connection_id)::uuid, sqlc.arg(request_id)::text,
+                                          sqlc.arg(outcome)::text, sqlc.arg(renewable)::boolean,
+                                          sqlc.arg(scope)::text);
+
+-- name: DeleteApplicationRevocations :execrows
+-- A late revocation must not end a consent given again through the same application.
+DELETE FROM pandokos.connection_revocation WHERE application_id = sqlc.arg(application_id)::uuid;
+
+-- name: RevokeConnectionGrant :one
+-- The administration: empty when there was neither a grant nor a started consent.
+SELECT COALESCE(pandokos.connection_grant_revoke(sqlc.arg(connection_id)::uuid), '')::text AS service_revocation;
+
+-- name: TakeConnectionRevocation :one
+-- The gateway role, without a session: one due row, leased.
+SELECT t.tenant_id::uuid AS tenant_id, t.id::uuid AS id FROM pandokos.connection_revocation_take() t;
+
+-- name: GetConnectionRevocation :one
+SELECT * FROM pandokos.connection_revocation WHERE id = sqlc.arg(id)::uuid;
+
+-- name: RetryConnectionRevocation :execrows
+UPDATE pandokos.connection_revocation
+   SET attempts = attempts + 1, next_at = now() + sqlc.arg(wait)::interval, lease_until = NULL
+ WHERE id = sqlc.arg(id)::uuid;
+
+-- name: FinishConnectionRevocation :exec
+SELECT pandokos.connection_revocation_finish(sqlc.arg(id)::uuid, sqlc.arg(request_id)::text, sqlc.arg(outcome)::text);
+
+-- name: EraseTenantConnectionRevocations :execrows
+-- The worker, in the erasure of a tenant: the session's tenant is the filter; nothing is sent.
+DELETE FROM pandokos.connection_revocation;
+
+-- name: ConnectionHygiene :one
+-- The worker, without a session.
+SELECT t.revocations::bigint AS revocations, t.grants::bigint AS grants FROM pandokos.connection_hygiene() t;

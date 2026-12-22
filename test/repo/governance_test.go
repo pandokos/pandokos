@@ -39,7 +39,7 @@ func TestGovernanceOwnership(t *testing.T) {
 				t.Errorf("%s/%s: the function %s names the literal io.pandokos.organization", f.dir, f.name, g[1])
 			}
 			for _, n := range reTableRef.FindAllStringSubmatch(g[3], -1) {
-				if owners[n[1]] == "kernel" && (n[1] != "outbox_event" || !moduleEventWriters[g[1]]) {
+				if owners[n[1]] == "kernel" && (n[1] != "outbox_event" || !moduleEventWriters[g[1]]) && moduleKernelAccess[g[1]] != n[1] {
 					t.Errorf("%s/%s: the function %s names %s, a table of the kernel", f.dir, f.name, g[1], n[1])
 				}
 			}

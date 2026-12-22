@@ -438,7 +438,7 @@ func (r *Resolver) settle(ctx context.Context, k flightKey, requestID string, ro
 		}
 		p := queries.SettleGrantParams{KeyVersion: sealed.KeyVersion, AccessID: record, AccessSealed: sealed.Secret,
 			ConnectionID: k.connection, SettingsVersion: taken.SettingsVersion, UsedAccessID: taken.AccessID,
-			Lease: lease, CredentialID: *row.CredentialID}
+			Lease: lease, CredentialID: row.CredentialID}
 		if got.Lifetime > 0 {
 			p.Lifetime = queries.Interval(got.Lifetime)
 		}
@@ -480,7 +480,7 @@ func (r *Resolver) failed(ctx context.Context, k flightKey, requestID string, ro
 		q := queries.New(tx)
 		rows, err = write(ctx, q, k.connection, lease, func() (int64, error) {
 			return q.FailGrant(ctx, queries.FailGrantParams{Failure: class, Backoff: queries.Interval(backoff),
-				ConnectionID: k.connection, Lease: lease, CredentialID: *row.CredentialID})
+				ConnectionID: k.connection, Lease: lease, CredentialID: row.CredentialID})
 		})
 		return err
 	})

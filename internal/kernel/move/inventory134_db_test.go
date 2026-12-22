@@ -227,8 +227,8 @@ func TestGatewayPartOfOrganizations(t *testing.T) {
 			t.Errorf("%s is %q among the gateway's organization tables, want a record", want, names[want])
 		}
 	}
-	if len(gw.OrganizationTables) != 4 {
-		t.Errorf("the gateway has %d organization tables, want 4", len(gw.OrganizationTables))
+	if len(gw.OrganizationTables) != 5 { // the gateway's four and the broker's OAuth applications
+		t.Errorf("the modules have %d organization tables, want 5", len(gw.OrganizationTables))
 	}
 	deps := map[string]bool{}
 	for _, tb := range gw.OrganizationDependencies {

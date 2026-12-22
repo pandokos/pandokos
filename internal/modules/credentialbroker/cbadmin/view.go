@@ -144,10 +144,18 @@ func utc(t *time.Time) *time.Time {
 	return &u
 }
 
+// stringOf is a nullable column as a string: a connection of an application holds no destination of its own.
+func stringOf(v *string) string {
+	if v == nil {
+		return ""
+	}
+	return *v
+}
+
 func view(c queries.PandokosConnection, access adminapi.ConnectionAccess, k *queries.GetConnectionCredentialRow, g connection.Grant) adminapi.Connection {
 	scheme := schemeOf(c)
 	out := adminapi.Connection{
-		ID: c.ID, Name: c.Name, Description: c.Description, BaseURL: c.BaseUrl, Private: c.Private, Enabled: c.Enabled,
+		ID: c.ID, Name: c.Name, Description: c.Description, BaseURL: stringOf(c.BaseUrl), Private: c.Private, Enabled: c.Enabled,
 		Scheme: apiScheme(scheme), Access: access, Grant: apiGrant(g, scheme.Scopes),
 		Status:    adminapi.ConnectionStatus(connection.StatusOf(c.Enabled, k != nil, c.Scheme, g)),
 		CreatedAt: c.CreatedAt.UTC(), UpdatedAt: c.UpdatedAt.UTC(),
