@@ -13,435 +13,647 @@ design: frozen 2026-12-22
 - Implementation plan: [plan.md](plan.md)
 - Scope: the epic file, section 15.3; the accepted
   [kernel and modules proposal](../../../proposals/kernel-and-modules-high-level-design.md) (§9.1, §11.3); the
-  requirement BRK-10 with BRK-02, BRK-04 to BRK-08, VLT-06, VLT-14, AUD-01 and TEN-08;
-  [sprint 15.1](../15.1-connections/sprint.md) (§5, §11 to §13) and [sprint 15.2](../15.2-the-brokered-call/sprint.md)
-  (§5, §8, §11 to §13). "§n of 15.1" and "§n of 15.2" refer to those documents; "§n" alone refers to this one.
-- Protocol: RFC 6749 (the two grants, the refresh), RFC 7636 (PKCE), RFC 9700 (security practice), RFC 9207 (`iss`),
-  RFC 6750 (the bearer header), RFC 7009 (revocation, not built). The behaviour of two
-  large providers was checked on their public pages on 2026-12-22 (§12).
-- Risk class: **high** (the broker writes credentials itself, from several replicas; a new unauthenticated entry that
-  a browser reaches; tenant secrets sent to a token address chosen by the tenant; the first event type of a second
-  module)
-- Decisions implemented: ADR 0020, 0038, 0055, 0062, 0063, 0070, 0072, 0081, 0082, 0088, 0098, 0099
-- Decision records changed: **new ADR 0100** (credentials that renew themselves: the two grants, the consent and its
-  return, renewal, the state of a connection); **amendments** of ADR 0098 (two scheme types, the discard in two
-  classes), 0099 (two codes, the return of the consent under `/-/`, what a `401` of the API does), 0020 (two codes),
-  0038 (the token address), 0055 and 0063 (two lines), 0062 (two instruments), 0072 (a type of a second module; the
-  list of types is no longer in the database), 0081 (what the gateway role seals and writes), 0082 (L-24, fourth
-  amendment), 0088 (a module's migration writes the event log and the audit log through definer functions). Texts
-  in plan.md, part E.
+  requirement BRK-10 with BRK-02, BRK-04 to BRK-08, VLT-06, VLT-14, AUD-01, TEN-08, ORG-02 and ORG-06;
+  [sprint 15.1](../15.1-connections/sprint.md), [sprint 15.2](../15.2-the-brokered-call/sprint.md) and sprint 13.4
+  (§11). "§n of 15.1" and "§n of 15.2" refer to those documents; "§n" alone refers to this one.
+- Protocol: RFC 6749 (the two grants, the refresh), RFC 7636 (PKCE), RFC 9700 (security practice), RFC 6750 (the
+  bearer header), RFC 7009 (revocation). The behaviour of two large providers was checked on their public pages on
+  2026-12-22 (§12).
+- Risk class: **high** (the broker writes credentials itself, from several replicas; a new unauthenticated entry
+  that a browser reaches; a secret of an organization opened in the session of a tenant; the first secret of an
+  organization that a module owns; the first event type of a second module)
+- Delivery: **two pull requests of this one sprint** (§2). In this document **[1]** marks what the first delivers
+  and **[2]** what the second delivers; nothing marked [2] is on `main` after the first.
+- Decisions implemented: ADR 0020, 0038, 0055, 0062, 0063, 0070, 0072, 0081, 0082, 0088, 0090, 0094, 0098, 0099
+- Decision records changed: **new ADR 0100** (credentials that renew themselves); **amendments** of ADR 0098,
+  0099, 0020, 0038, 0055, 0062, 0063, 0072, 0081, 0082, 0088, 0090 and 0094. Texts in plan.md, parts 1E and 2E.
 
 ## 1. Outcome
 
 After this sprint a connection can hold a credential that expires, and Pandokos renews it.
 
-- **Two more scheme types.** `oauth2_client_credentials`: the client identifier and secret are enough.
-  `oauth2_authorization_code`: a person consents once at the provider and Pandokos keeps the refresh token. Both
-  present `Authorization: Bearer <access token>` and nothing else (§5.1).
-- **The consent.** A caller with `connection:rotate` starts it through the administration API and receives the
-  address at the provider to send the person's browser to. The provider sends the browser back to one address of
-  Pandokos on the data plane, `/-/oauth/callback`; Pandokos exchanges the code, seals the tokens and sends the
-  browser to the return address the caller gave (§5.4, §5.5). The person needs no Pandokos account.
-- **Renewal.** A call that finds the access token missing or about to expire renews it first: one renewal at a time
-  for a connection, across replicas, with no database connection held while the provider is awaited. A refresh
-  token the provider replaces is stored in the commit that stores the new access token (§5.6).
-- **A readable state.** `status` gains `consent_required` and `renewal_failing`; calls are refused with
-  `409 consent_required` or `502 renewal_failed`; the event `io.pandokos.connection.renewal_failed.v1` is written
-  when the provider refuses the grant (§5.7, §5.8).
-- **Never read back.** Client secret, refresh token and access token are sealed in the module's key domain; no
-  operation returns them and no log, span, metric, audit row or event holds them (§5.2, §6).
-- **No new process and no job.** The gateway role renews on demand and serves the return of the consent; the
-  administration role starts and revokes; the worker only erases and moves.
+- **Two more scheme types** (§5.1). `oauth2_client_credentials` [1] is the tenant's own: client identifier,
+  secret, token address and scopes are in the connection, as a static credential is.
+  `oauth2_authorization_code` [2] uses an **OAuth application of the tenant's organization**: a person consents
+  once at the provider and Pandokos keeps the refresh token.
+- **OAuth applications** [2]. An organization registers, by name, the applications it has at external services.
+  An application holds everything that is the same for every tenant: **the base address of the API**, the
+  authorization, token and revocation addresses, the client identifier and sealed secret, the scopes, the
+  provider's extra parameters. A connection of the second type **names an application and holds nothing else**
+  but its own name, description, `enabled` and access list: no tenant sets an address, a scope or a secret
+  (§5.3).
+- **The consent** [2] is started through the administration API, returns to `/-/oauth/callback` on the data
+  plane, and needs no Pandokos account of the person (§5.5, §5.6). **Revoking** it, or deleting its connection,
+  ends the use of the tokens at the commit and then tells the external service (RFC 7009), never awaited.
+- **Renewal** [1] is on demand, one at a time for a connection across replicas, with no database connection held
+  while the provider is awaited and no call kept waiting while the stored token is valid (§5.7).
+- **A readable state**: two values of `status`, two codes of a call, one event of the tenant, and a mark on an
+  application whose client was refused (§5.8, §5.9). No secret is ever read back or written to any output.
+- **No new process**: the gateway role renews, serves the return and sends revocations; the administration
+  manages, starts and revokes; the worker erases, moves, seals again and runs one small job (§5.11).
 
 ## 2. Scope
 
-### In scope
+### In scope, by pull request
 
-1. The two scheme types with their members, their validation and the discard rule in two classes (§5.1, §5.3).
-2. Migration `0031_renewing_credentials.sql` in the module's directory: columns of `connection`, the tables
-   `connection_grant` and `connection_consent`, their functions (§5.2).
-3. Kernel migration `0032_event_types.sql`: the closed list of event types leaves the database (§5.8).
-4. The package `internal/modules/credentialbroker/oauth`: the protocol, with no database (§5.6, §5.9).
-5. Two operations of the administration API, the members of the representation, the CLI, the declarative member
-   (§5.4, §5.7, §5.10).
-6. In `call`: the renewal in the resolver, the mark of a refused token, the handler of the return (§5.5, §5.6).
-7. Two configuration keys, two metrics, two log lines, one event type, three audit actions (§5.8, §5.11, §5.12).
-8. The minimum of the lifecycle for the two tables (§5.10).
-9. ADR 0100, the amendments, the guide and the references (plan part E).
+**The first** (branch `sprint/credential-s3`): client credentials, renewal, states, the event.
+
+1. The scheme type `oauth2_client_credentials`, its validation and what a change discards (§5.1, §5.4).
+2. Kernel migration `0031_event_types.sql`: the closed list of event types leaves the database (§5.9).
+3. Module migration `0032_renewing_credentials.sql`: columns of `connection`, the table `connection_grant`, the
+   event's trigger.
+4. The package `oauth` (the client-credentials request, the answer, the classes); the renewal in the resolver;
+   the mark of a refused token; the status `renewal_failing`, the code `renewal_failed`; one configuration key,
+   M88, one log line, one event type.
+5. ADR 0100 with the decisions of this half, the amendments it needs, the guide for client credentials.
+
+**The second** (branch `sprint/credential-s3b`, from `main` after the merge of the first): applications, consent,
+return, refresh, revocation.
+
+6. Kernel migration `0033_organization_secrets.sql` with its code in the vault, the key rotation and the move (a
+   secret of an organization that a module owns, §5.2).
+7. Module migration `0034_oauth_applications.sql`: `organization_oauth_application`, `connection_consent`,
+   `connection_revocation`, the columns the grant and the connection gain, the functions.
+8. The scheme type `oauth2_authorization_code`; the package `application`; seven operations of the
+   administration API (four of an organization's applications, one list for a tenant, two of the consent), two
+   permissions of the organization scope, the CLI, the declarative member.
+9. In `call`: the refresh, the handler of the return, the sender of revocations; the worker's job; the status
+   `consent_required` and its code; one configuration key, M89.
+10. The lifecycle of what is new (§5.11); ADR 0100 completed, the remaining amendments, the guide, the references.
 
 ### Not in scope
 
-- Revocation at the provider (RFC 7009); public clients; client authentication by signed assertion or by
-  certificate; the device grant, the password grant, token exchange; discovery of the provider's metadata; OpenID
-  Connect (no ID token is read: Pandokos does not learn who consented).
-- Extra parameters of the token request (`audience`, `resource`); a private mark for the token address distinct
-  from the connection's; presentation of the token anywhere but `Authorization: Bearer`.
-- A credential of the organization or of the platform shared by connections (after 1.0, epic file).
-- Replaying a call the API answered `401` (§5.6); a job that renews connections nobody calls.
-- The kind of the tenant export, the check of a bundle's sealed values, the oversight of an organization, the proofs
-  against a real authorization server, the user documentation (15.4).
+- Public clients; client authentication by signed assertion or by certificate; the device grant, the password
+  grant, token exchange; discovery of the provider's metadata; OpenID Connect (no ID token is read: Pandokos does
+  not learn who consented).
+- Extra parameters of the token request (`audience`, `resource`); presentation of the token anywhere but
+  `Authorization: Bearer`; an application of the platform; an application for the client-credentials grant;
+  revocation at the service for the client-credentials grant.
+- **An application that only some tenants of its organization may use**, and an application "of a customer": an
+  application is for every tenant of its organization (§12, decision 15).
+- An application on a private network: every address of an application is public (§5.10).
+- Credentials supplied by the organization and shared with tenants (after 1.0, epic file): an application is not
+  one (§5.3).
+- Replaying a call the API answered `401`; a job that renews connections nobody calls.
+- The declarative member of an organization for its applications; an organization's view of the connections that
+  use an application; the kind of the tenant export; the proofs against a real authorization server; the user
+  documentation (15.4).
 
 ## 3. Requirements claimed
 
+BRK-10 is claimed when the second pull request merges; the first delivers its client-credentials part.
+
 | ID | Meaning (from [the requirements](../../../../docs/requirements/README.md)) | Claimed here |
 |---|---|---|
-| BRK-10 | "A connection can hold a credential that expires and that Pandokos renews (OAuth 2.0: the grant in which a person of the tenant consents once, and the grant with the client's own credentials). What renewal needs … is kept under BRK-02 and never read back. Renewal is serialized per connection across replicas, and a refresh token the provider replaces is stored before the old one is discarded. A connection whose renewal fails has a state the tenant admin can read, its calls are refused with a stable code, and an event tells the tenant. The provider's authorization and token addresses are reached through the egress guard (BRK-05)" | In full, with the residual of §5.6 for a process that stops between the provider's answer and the commit, and with the reading of §12 for the authorization address |
-| BRK-02, VLT-06 | Sealed in the module's domain, bound to tenant, record and key version; opened by the data plane only | For what the broker obtains (§5.2) |
-| BRK-04, BRK-05, BRK-06 | Injection, the egress rules, stable codes | For the access token, the token address, two codes (§5.1, §5.6, §5.9) |
-| BRK-07, AUD-01, VLT-14 | Changes audited; no secret in any output; canaries | §5.8, §5.12, T-1804 |
-| BRK-08 | Managed through the administration API and the declarative kind, without secrets | §5.4, §5.10 |
-| TEN-08 | Another tenant's resource answers as one that does not exist | The two operations; the return of the consent (§5.5) |
+| BRK-10 | A connection can hold a credential that expires and that Pandokos renews, by the two OAuth 2.0 grants; kept under BRK-02, never read back; renewal serialized across replicas; a readable state, a stable code and an event when it fails; the addresses through the egress guard | In full, with the residual of §5.7 for a process that stops between the provider's answer and the commit, with the reading of §12 for the authorization address, and with the client of the first grant registered by the organization (the wording proposed for the requirement is in plan part 2E) |
+| BRK-02, VLT-06 | Sealed, bound to its owner, its record and a key version; opened by the data plane only | For what the broker obtains (the tenant's domain) and for the application's secret (the organization's key) (§5.2) |
+| BRK-04, BRK-05, BRK-06 | Injection, the egress rules, stable codes | For the access token, the token and revocation addresses, two codes |
+| BRK-07, AUD-01, VLT-14 | Changes audited; no secret in any output; canaries | §5.9, §5.13, T-1804 |
+| BRK-08 | Managed through the administration API and the declarative kind, without secrets | §5.5, §5.11 |
+| TEN-08, ORG-06 | Another tenant's or organization's resource answers as one that does not exist; an organization session reads nothing of a tenant | The operations; the return of the consent; what a tenant reads of its organization's applications (§5.3) |
 
 ## 4. Repository layout
 
-```text
-internal/modules/credentialbroker/
-  oauth/                                    NEW: authorization address, token request, answer, classes; no database
-  events/                                   NEW: the schema of the module's event type
-  connection/connection.go                  two scheme types, endpoint addresses, scopes, parameters, the status
-  cbadmin/consent.go                        NEW: startConnectionConsent, revokeConnectionConsent
-  cbadmin/connections.go, view.go           the members, the discard in two classes, the grant in the view
-  call/renew.go  call/callback.go           NEW: renewal with its lease; the return of the consent
-  call/resolve.go  call/handler.go          the grant in the read; two codes; the mark after a 401; the dispatch
-  migrations/sql/0031_renewing_credentials.sql   NEW
-  queries/sql/grants.sql                    NEW
-  module.go, lifecycle.go                   Tables() has six; EventTypes(); the move knows the two tables
-internal/kernel/store/migrations/sql/0032_event_types.sql   NEW (kernel)
-api/openapi/admin.v1.yaml                   two operations, the scheme members, ConnectionGrant, two statuses, one type
-internal/config/broker.go                   two keys under credential-broker.oauth
-internal/telemetry/broker.go                M88, M89
-internal/cli/connections.go                 consent, revoke-consent, the flags of the members
-cmd/pandokos/serve_broker.go, modules.go    the wiring of the renewal and of the return; the redirect address
-test/fakeidp/                               the refresh and client-credentials grants, with their switches
-test/probe/sql/0031_probe.sql               -> 0033_probe.sql
-test/isolation/spec.go, lint.go             the two tables, the definer functions; L-24 amended
-docs/adr/0100-…md, docs/operations/connections.md, the references, docs/architecture/ownership.yaml
-```
+In the module: the new packages `oauth` and `events` [1] and `application` [2]; `call/renew.go` [1],
+`call/callback.go` and `call/revoke.go` [2]; `cbadmin/applications.go` and `cbadmin/consent.go` [2]; migrations
+0032 [1] and 0034 [2]; `queries/sql/grants.sql` [1] and `applications.sql` [2]. In the kernel: migrations 0031
+[1] and 0033 [2], `vault/orgrecord.go` and the lists of the rotation and of the move [2], L-24 in the lint [1].
+The probe `test/probe/sql/0031_probe.sql` becomes 0033 [1], then 0035 [2]. Plan.md has the files part by part.
 
 ## 5. Architecture
 
 ### 5.1 The two scheme types
 
-The list stays closed: five types.
+The list stays closed: four types after the first pull request, five after the second.
 
-| `scheme.type` | Members | The admin-written secret | What the broker obtains | Presented as |
+| `scheme.type` | Whose client | Members a tenant writes | Secret written by | What the broker obtains |
 |---|---|---|---|---|
-| `oauth2_client_credentials` | `token_url`, `client_id`, `client_auth`, `scopes` | the client secret | an access token | `Authorization: Bearer <access token>` |
-| `oauth2_authorization_code` | the same, and `authorization_url`, `authorization_params` | the client secret | a refresh token and an access token, by a person's consent | the same |
+| `oauth2_client_credentials` [1] | The tenant's | `base_url`, `private`, `token_url`, `client_id`, `client_auth`, `scopes` | The tenant: `PUT …/credential`, as in 15.1 | An access token |
+| `oauth2_authorization_code` [2] | An application of the tenant's organization | `application` (its name) and nothing else | The organization, on the application | A refresh token and an access token, by a person's consent |
 
+- **Why they differ.** With the client-credentials grant the client's identifier and secret are the whole
+  credential: whoever holds them has the access. An application of the organization used that way would give
+  every tenant the same access, which is the shared credential the epic excludes. With the authorization-code
+  grant the client says *which application is asking*; what opens data is the consent of a person, kept per
+  connection. So the first stays a credential of the tenant, as `bearer` is, and the second names an application.
 - **Bearer only.** RFC 6750's header is the one presentation. A `token_type` other than `bearer` (any case; a
-  missing one is read as bearer) is an answer the broker cannot use. The resolver hands the handler a connection of
-  type `bearer` whose secret is the access token: injection, the removal of inbound credentials and the echo filter
-  of 15.2 apply unchanged.
-- **`token_url`, `authorization_url`.** Canonical as the base address (§5.4 of 15.1: `https`, `http` only when the
-  connection is private; no user information, query, fragment or percent-encoding; the same host rules), except
-  that a trailing slash is kept (some servers require it). Fixed query parameters of an authorization address go in
-  `authorization_params`.
+  missing one is read as bearer) is an answer the broker cannot use. The resolver hands the handler a connection
+  of type `bearer` whose secret is the access token: injection, the removal of inbound credentials and the echo
+  filter of 15.2 apply unchanged.
+- **`token_url`** (of a connection [1] or of an application [2]), **`authorization_url`** and **`revocation_url`**
+  (of an application; the last is optional). Canonical as the base address (§5.4 of 15.1: no user information,
+  query, fragment or percent-encoding; the same host rules), except that a trailing slash is kept. A connection's
+  `token_url` is `https`, or `http` when the connection is private. An application's addresses are `https`, and
+  those Pandokos dials are public (§5.10).
 - **`client_id`**: 1 to 512 bytes, `0x20` to `0x7E`. Not a secret: it is shown, audited and sent to the browser.
 - **`client_auth`**: `basic` (default; RFC 6749 §2.3.1, identifier and secret form-encoded before the base64) or
-  `post` (both in the body). Never both in one request. The secret is required: a connection of these types
-  without it is `no_credential`. Public clients are not served.
-- **`scopes`**: up to 64 values of 1 to 255 bytes from `0x21`, `0x23`–`0x5B`, `0x5D`–`0x7E` (RFC 6749 §3.3), no
-  repetition; may be empty, and then no `scope` parameter is sent. Sent joined by one space, in the stored order.
-- **`authorization_params`**: a map of up to 16 extra parameters of the authorization address
-  (`access_type: offline`, `prompt: consent`, `audience`, …). Names match `^[a-z][a-z0-9_.]{0,63}$`; values are 1
-  to 255 bytes `0x20`–`0x7E`. Refused names, a closed list: those Pandokos sets (`response_type`, `client_id`,
-  `redirect_uri`, `scope`, `state`, `code_challenge`, `code_challenge_method`) and those that would move the answer
-  or carry a secret (`response_mode`, `request`, `request_uri`, `nonce`, `client_secret`, `code`, `code_verifier`,
-  `grant_type`, `refresh_token`). A free map because providers differ in exactly these names; a closed list of
-  accepted names would be a list of providers.
-- **The secret** (`PUT …/credential`): 1 to 8192 bytes `0x20`–`0x7E`, no space at either end.
-- **Tokens the provider returns** are checked like a `bearer` secret before anything is stored (1 to 8192 bytes
-  `0x20`–`0x7E`, RFC 6749 appendix A): a token with a control byte never reaches a header.
-- A member that does not belong to the type is refused, as in 15.1.
+  `post` (both in the body). Never both in one request.
+- **`scopes`** (of a client-credentials connection, or of an application): up to 64 values of 1 to 255 bytes from
+  `0x21`, `0x23`–`0x5B`, `0x5D`–`0x7E` (RFC 6749 §3.3), no repetition; may be empty, and then no `scope`
+  parameter is sent.
+- **`authorization_params`** [2], of an application: a map of up to 16 extra parameters of the authorization
+  address (`access_type: offline`, `prompt: consent`, …), the provider's own ways. Names match
+  `^[a-z][a-z0-9_.]{0,63}$`; values are 1 to 255 bytes `0x20`–`0x7E`. Refused names, a closed list: those
+  Pandokos sets (`response_type`, `client_id`, `redirect_uri`, `scope`, `state`, `code_challenge`,
+  `code_challenge_method`) and those that would move the answer or carry a secret (`response_mode`, `request`,
+  `request_uri`, `nonce`, `client_secret`, `code`, `code_verifier`, `grant_type`, `refresh_token`).
+- **A client secret**, the tenant's or the application's: 1 to 8192 bytes `0x20`–`0x7E`, no space at either end.
+  **Tokens the provider returns** are checked the same way before anything is stored (RFC 6749 appendix A): a
+  token with a control byte never reaches a header.
+- A member that does not belong to the type is refused, as in 15.1. For `oauth2_authorization_code` that is
+  every member of `scheme` but `application`, and also `base_url` and `private: true`: each is `400` with its
+  field. `PUT` and `DELETE …/credential` on that type are `409 invalid_state`: it has no secret of its own.
 
-### 5.2 Data model
+### 5.2 A secret of an organization that a module owns (kernel) [2]
+
+The application's secret is the organization's, so it is sealed under the organization's key, in the form `0x04`
+of ADR 0090, as the secret of the sign-in provider and of the event webhook are. Those two are tables of the
+kernel, and the kernel names them in six places: `organization_kek_retire` (a key version that still seals one is
+not retired), `organization_erase`, the pass that seals again after a rotation (`vault/rewrap.go`), the list the
+move checks and wraps again (`move/rewrap.go`), the columns of the move's connection and the recovery script.
+Since epic 14 the kernel names no module. So the kernel gains one table that every module uses, and names that:
 
 ```sql
-ALTER TABLE pandokos.connection ADD COLUMN
-    token_url text, authorization_url text, client_id text, client_auth text,
-    scopes text[] NOT NULL DEFAULT '{}', authorization_params jsonb NOT NULL DEFAULT '{}',
-    settings_version integer NOT NULL DEFAULT 1;      -- set by the database only (§5.3)
+CREATE TABLE pandokos.organization_secret (       -- kernel migration 0033
+    organization_id uuid NOT NULL, id uuid NOT NULL,
+    purpose text NOT NULL,                        -- '<module>/<purpose>', kebab case; data, as a vault domain is
+    sealed bytea NOT NULL, key_version integer NOT NULL,   -- references organization_kek
+    set_at timestamptz NOT NULL DEFAULT now(), resealed_at timestamptz
+);  -- primary key (organization_id, id); organization-scoped: the policy organization_isolation
+```
 
-CREATE TABLE pandokos.connection_grant (              -- what the broker obtained for a connection; one row each
+- **Sealing.** The form and the key are ADR 0090's, unchanged. The associated data binds the record: the purpose
+  given to the existing form is `<purpose>#<id>`, so the sealed value of one application does not open as
+  another's. The record's `id` is chosen by the module; the broker uses the application's own id, and a new
+  secret replaces the sealed value in place.
+- **Grants.** The administration, in the organization's session: insert, delete, update of the sealed pair,
+  select of every column but `sealed`. The worker: select, and the update of the pass that seals again. The
+  gateway role: nothing on the table, and `tenant_organization_secret(p_id uuid, p_purpose text)`, a definer
+  function for the session of a tenant that returns the sealed pair of one record **of the tenant's own
+  organization and of that purpose**, as `tenant_organization_kek` returns its key. With both, the gateway role
+  opens the secret; it already holds that key in memory to unwrap the tenant's data keys, so it learns no key it
+  did not have.
+- **Code**, in `vault`: `PutOrganizationSecret` (organization session), `OpenTenantOrganizationSecret` (tenant
+  session), `ResealOrganizationSecrets` (the worker's pass, with the audit row the two existing passes write).
+- **The six places** gain this one table: the two functions are replaced with one more condition and one more
+  delete; the move carries it as a record and checks and wraps its rows with the purpose read from the row; the
+  recovery script says that these secrets are lost with the key and written again by the organization.
+- The two secrets the kernel already has stay where they are.
+
+### 5.3 OAuth applications of an organization [2]
+
+```sql
+CREATE TABLE pandokos.organization_oauth_application (     -- module migration 0034; organization-scoped
+    organization_id uuid NOT NULL,
+    id uuid NOT NULL,                                      -- also the record of its secret; cascades from it
+    name text NOT NULL,                                    -- unique in the organization; the form of a connection's name
+    description text NOT NULL DEFAULT '',
+    base_url text NOT NULL,                                -- THE base address of the API: one per application
+    authorization_url text NOT NULL, token_url text NOT NULL, revocation_url text,
+    client_id text NOT NULL, client_auth text NOT NULL DEFAULT 'basic',
+    scopes text[] NOT NULL DEFAULT '{}',
+    authorization_params jsonb NOT NULL DEFAULT '{}',
+    enabled boolean NOT NULL DEFAULT true,
+    version integer NOT NULL DEFAULT 1,                    -- set by the database only
+    client_refused_at timestamptz,                         -- set and cleared by the data plane only
+    created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
+);
+```
+
+**One application is one API, with one set of scopes, for every tenant of the organization.** The organization
+registered the application at the external service; it also says which endpoint the application calls and what
+it asks of a person. An organization has several applications because it uses several services, endpoints or
+sets of scopes, never because one is "for a customer": a tenant that wants a registration of its own at the
+provider wants to operate as an organization, and is given its own organization (§12, decision 15).
+
+**Managed by the organization.** `/v1/organizations/{organization}/oauth-applications`: list, get, `PUT {name}`
+(creates or replaces), `DELETE {name}`. Permissions `organization_oauth_application:read` (rank 1170; also the
+organization's auditor) and `organization_oauth_application:write` (rank 1180), of the organization scope,
+declared by the module; the organization's administrator holds them as it holds every permission of its scope. A
+platform principal is refused, as on every route of an organization. The pattern is the sign-in provider's:
+`client_secret` is a write-only member of the `PUT`, required when the application is created and never
+returned; the view has `secret_set_at`.
+
+- **`version`** grows, in the trigger that guards the row, when `base_url`, `authorization_url`, `token_url`,
+  `revocation_url`, `client_id` or `scopes` change: the application is then another client, another destination,
+  or asks something a person did not consent to. Such a change **voids every consent given through the
+  application**, in every tenant, with no write in any tenant: a grant carries the version it was obtained at and
+  is read only while the versions are equal (§5.4). Because nothing can undo it, the `PUT` must say so: without
+  `"void_consents": true` in the body it is `409 invalid_state` and nothing is written; with it, the answer and
+  the audit row say `consents_voided: true`. `client_auth`, the parameters, the description, `enabled` and a new
+  secret keep the version: a provider's rotation of a client secret does not end its refresh tokens.
+- **A change of where the secret is sent** (`token_url`, `revocation_url`, `client_id`) must also carry the
+  secret again (`400` on `client_secret` otherwise): the stored one was written for the old addresses, and
+  whoever may write an application must not be able to learn a secret it did not write.
+- **`enabled: false`** is the organization's stop: no consent starts, no token is asked and no call passes. It
+  reaches the calls **within seconds**: the change notifies the gateways (§5.4), and `cache.credential_ttl` is
+  the bound when a notification is lost. The connections read `no_credential`; **the consents are kept**, and
+  enabling restores them.
+- **Deletion** is refused while a connection of any tenant names the application (`409 invalid_state`, with a
+  message that names no tenant; the foreign key of `connection` restricts). The organization disables it
+  instead; who uses it is the oversight of 15.4.
+- **Before the upgrade is complete** the `PUT` answers `409 upgrade_pending`, the gate of §5.10 of 15.1.
+
+**What a tenant reads.** `GET /v1/tenants/{tenant}/oauth-applications` (permission `connection:read`): the name,
+the description, the base address, the scopes and `enabled` of **every** application of its organization: enough
+to choose one and to tell a person what will be asked. Not the client identifier, the other addresses or the
+parameters. In the database a tenant's session reads an application through two definer functions bound to the
+organization of the session's tenant, as `tenant_organization_id()` is: `tenant_oauth_applications()` (that
+list, for the administration role) and `tenant_oauth_application(p_id)` (the members a call, a consent, a
+renewal and a revocation need, for the administration and the gateway roles). No role reads the table in a
+tenant's session, and an organization's session reads no connection (ORG-06).
+
+**Why an application is not a credential supplied by the organization.** The epic leaves "credentials supplied
+by the organization or the platform and shared with tenants" for after 1.0: a secret that by itself opens an
+external account. An application opens nothing. It says who asks; the data opened is that of the person who
+consents, the consent is one per connection, and no tenant uses another's. What the tenants share is the
+organization's name on the provider's consent page.
+
+**What a tenant's administrator can still do with it**, all of which the organization accepts by having the
+tenant:
+
+- Ask a person to consent, under the organization's name, to the application's scopes. That is the purpose; used
+  on a person it should not ask, it is phishing with the organization's name. It is audited in the tenant's log
+  (start and completion); the stop is `enabled`.
+- Cause the provider to act against the application by abusing a consent that was truly given, which would reach
+  every tenant. The audit log names the tenant.
+- End, by revoking its own consent, the authorization of the same person in another connection of the same
+  application, at a provider that revokes per person and application (§5.5): the organization chooses whether
+  its application has a revocation address.
+
+It can no longer receive a raw access token: the destination of the calls is the application's.
+
+**What the organization can do to its tenants.** It owns the application, and at the provider it already holds
+its secret. Through Pandokos it could point `base_url`, `token_url` or `revocation_url` at a server of its own to
+receive tokens: each such change voids every grant (so it receives none that exists), needs the explicit
+`void_consents`, is audited in the organization's log, and from then on the tokens of new consents go where the
+organization says, which is what registering an application means.
+
+### 5.4 The data of a connection, and what a change discards
+
+```sql
+ALTER TABLE pandokos.connection ADD COLUMN                -- module migration 0032 [1]
+    token_url text, client_id text, client_auth text,     -- oauth2_client_credentials only
+    scopes text[] NOT NULL DEFAULT '{}',                  -- oauth2_client_credentials only
+    settings_version integer NOT NULL DEFAULT 1;          -- set by the database only
+ALTER TABLE pandokos.connection                           -- module migration 0034 [2]
+    ADD COLUMN application_id uuid,                       -- oauth2_authorization_code only; references the application, restricting
+    ALTER COLUMN base_url DROP NOT NULL;                  -- NULL for that type, and only for it; it is never private
+
+CREATE TABLE pandokos.connection_grant (                  -- what the broker obtained for a connection; one row each [1]
     tenant_id uuid NOT NULL, connection_id uuid NOT NULL,
-    settings_version integer NOT NULL,                -- the settings the row was obtained for
+    settings_version integer NOT NULL,                    -- the settings the row was obtained for
+    application_version integer,                          -- [2] and the application's version; NULL without one
     key_version integer,
-    refresh_id uuid, refresh_sealed bytea,            -- a new record at every write
+    refresh_id uuid, refresh_sealed bytea,                -- [2] a new record at every write
     access_id uuid,  access_sealed bytea,
     access_obtained_at timestamptz, access_expires_at timestamptz,   -- NULL: the provider gave no lifetime
-    scope text NOT NULL DEFAULT '',                   -- as the provider granted it; '' when it said nothing
-    consented_at timestamptz,
+    scope text NOT NULL DEFAULT '',                       -- as the provider granted it; '' when it said nothing
+    consented_at timestamptz,                             -- [2]
     failure text NOT NULL DEFAULT '', failed_at timestamptz, failures integer NOT NULL DEFAULT 0, retry_at timestamptz,
     lease_token uuid, lease_until timestamptz,
     updated_at timestamptz NOT NULL DEFAULT now()
 );  -- primary key (tenant_id, connection_id); foreign key to connection, cascading
 
-CREATE TABLE pandokos.connection_consent (            -- a consent that was started; one row per connection
+CREATE TABLE pandokos.connection_consent (                -- a consent that was started; one row per connection [2]
     tenant_id uuid NOT NULL, connection_id uuid NOT NULL,
-    id uuid NOT NULL,                                 -- the record the sealed verifier is bound to
-    settings_version integer NOT NULL,
-    state_hash bytea NOT NULL,                        -- SHA-256 of the state; unique
+    id uuid NOT NULL,                                     -- the record the sealed verifier is bound to
+    settings_version integer NOT NULL, application_version integer NOT NULL,
+    state_hash bytea NOT NULL,                            -- SHA-256 of the state; unique
     key_version integer NOT NULL, verifier_sealed bytea NOT NULL,
+    redirect_uri text NOT NULL,                           -- the one sent to the provider, sent again in the exchange
     return_url text NOT NULL DEFAULT '',
     expires_at timestamptz NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
 );  -- primary key (tenant_id, connection_id); foreign key to connection, cascading
+
+CREATE TABLE pandokos.connection_revocation (             -- a revoked token still to be told to the service (§5.5) [2]
+    tenant_id uuid NOT NULL, id uuid NOT NULL,
+    connection_id uuid NOT NULL, connection_name text NOT NULL,   -- no foreign key: the connection may be gone
+    application_id uuid NOT NULL, application_version integer NOT NULL,   -- cascades from the application
+    key_version integer NOT NULL, token_id uuid NOT NULL, token_sealed bytea NOT NULL, refresh boolean NOT NULL,
+    attempts integer NOT NULL DEFAULT 0, next_at timestamptz NOT NULL DEFAULT now(), lease_until timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now()
+);  -- primary key (tenant_id, id)
 ```
 
-Both tables are tenant-scoped with forced row-level security, `tenant_isolation` and `tenant_open`, as the tables
-of 15.1. The full SQL is in plan part C1.
+The three tables are tenant-scoped with forced row-level security, `tenant_isolation` and `tenant_open`. The
+full SQL is in plan parts 1C2 and 2C2. The first pull request creates `connection_grant` without the three
+columns marked [2]; the second adds them.
 
-| Role | `connection` (new columns) | `connection_grant` | `connection_consent` |
-|---|---|---|---|
-| `pandokos_admin` | insert and update of the six members; never `settings_version` | select of every column **but the two sealed ones**; update of `failure`, `failed_at`, `failures`, `retry_at`; delete | select of every column **but `verifier_sealed`**; insert; delete |
-| `pandokos_gateway` | select | select, insert, update, delete | none; `connection_consent_take` |
-| `pandokos_worker` | as today | none (the cascade) | none (the cascade) |
+| Role | `connection` (new columns) | `connection_grant` | `connection_consent` [2] | `connection_revocation` [2] | `organization_oauth_application` [2] |
+|---|---|---|---|---|---|
+| `pandokos_admin` | insert and update of the members; never `settings_version` | select of every column **but the sealed ones**; update of the four failure columns; delete | select of every column **but `verifier_sealed`**; insert; delete | delete, and select of no sealed column; `connection_grant_revoke` | in the organization's session: select, insert, update of the members, delete; never `version`, `client_refused_at`. In a tenant's session: the two functions of §5.3 |
+| `pandokos_gateway` | select | select, insert, update, delete | none; `connection_consent_take` | select, update of the attempt columns, delete; `connection_revocation_take`, `connection_revocation_finish` | none; `tenant_oauth_application` and `oauth_application_client` |
+| `pandokos_worker` | as today | none (the cascade); `connection_hygiene` | none (the cascade) | delete (the eraser); `connection_hygiene` | select (the move) |
 
-- **The client secret stays where 15.1 put it** (`connection_credential`, written by the administration, unchanged).
-  The same value in many connections, of one tenant or of many, is so many sealed copies, each under its tenant's
-  data key; an installation-wide secret is not built (O-6).
-- **The access token is stored**, sealed, not kept in memory only: one renewal then serves every replica, a provider
-  sees one token request per lifetime and not one per replica, and a replaced refresh token is used once (§5.6).
-  The cost is one seal per renewal and one unseal per cache miss.
-- **The gateway role seals.** It is new for that role and nothing forbids it: every role holds the key-encryption
-  key (ADR 0081, decision 12), VLT-06 limits who decrypts, and `vault.Sealer.Seal` reads the tenant's data key with
-  the grant the role already has. The role cannot create a data key (no insert on `tenant_data_key`): it never
-  needs to, because a grant exists only where a client secret was sealed first. Same key domain as the client
-  secret, each value under its own record.
-- **`connection_consent_take(p_state_hash bytea)`**, a definer function the gateway role may execute: deletes the
-  row with that hash and returns it with whether its tenant is active. It is the one statement of the module that
-  runs outside a tenant's session: the return of a consent arrives with a state and nothing else. It reaches a row
-  only by the hash of 32 random bytes.
-- **`connection_consent_record(…)`**, a definer function the gateway role may execute in a tenant's session: one row
-  of the tenant's audit log, actor `anonymous` (§5.12). The gateway role has no insert there; the kernel's
-  `record_token_auth_failure` is the precedent.
-- **Notifications.** `notify_vault` on `connection_grant` after insert, delete and an update of `access_id`,
-  `refresh_id` or `failure`: a renewal by one replica reaches the caches of the others (§5.8 of 15.2). Taking a
-  lease notifies nothing.
-- **Migration.** `0031`, `compatible-from 27`: every object it changes was created above schema 27, and a binary of
-  v0.5 touches none of them. The creation of connections still waits for the completed upgrade (§5.10 of 15.1), so
-  no row of the new tables exists while a process of v0.5 runs. With the kernel's `0032` the probe's migration
-  becomes `0033`.
+- **The tenant's client secret** (client credentials) stays in `connection_credential`, written by the
+  administration, unchanged from 15.1.
+- **The access token is stored**, sealed, not kept in memory only: one renewal then serves every replica, a
+  provider sees one token request per lifetime and not one per replica, and a replaced refresh token is used once.
+- **The gateway role seals** what the broker obtains, in the tenant's domain of 15.1, each value under its own
+  record. It is new for that role and nothing forbids it: every role holds the key-encryption key (ADR 0081,
+  decision 12) and VLT-06 limits who decrypts. The role cannot create a tenant's data key, and
+  `vault.Sealer.Seal` creates one only when it is missing: the first write of a client secret, or the start of a
+  consent (which seals the verifier), comes first, so the key exists before the gateway role seals for that
+  tenant.
+- **The definer functions of the module** [2], each bound to what its caller may reach, with typed arguments,
+  listed in the schema lint (L-22); their signatures are in plan part 2C2:
+  - gateway, no session: `connection_consent_take` (deletes the started consent with a given hash of the state
+    and returns it with whether its tenant is active: a return arrives with a state and nothing else) and
+    `connection_revocation_take` (leases **one** due row of an active tenant for a fixed ninety seconds);
+  - gateway, a tenant's session: `connection_consent_record` (the audit row of a completed consent, built by
+    the function from an outcome of the closed list; the kernel's `record_token_auth_failure` is the
+    precedent), `connection_revocation_finish` (deletes a queued row and writes its audit row, in one
+    statement), `oauth_application_client` (sets or clears `client_refused_at`, §5.8);
+  - administration, a tenant's session: `connection_grant_revoke` (§5.5);
+  - worker, no session: `connection_hygiene` (§5.11).
+- **What a compromised gateway role could do with them**, accepted: write a completion row with a true outcome
+  that did not happen, in the log of a tenant whose session it opens; mark an application refused; and, by
+  changing `failure` on a grant it may write anyway, cause events `renewal_failed`. It can already open every
+  credential of the tenants it serves.
+- **Notifications.** `notify_vault` (`vault:<tenant>`) fires when a row of `connection_grant` is deleted and
+  when its tokens are dropped [2]: a revocation or a refusal by one replica reaches the caches of the others
+  (§5.8 of 15.2). **A renewal notifies nothing**: the entries of the other replicas end at the renewal time
+  anyway. An application notifies `organization:<id>` (the kernel's `notify_organization`) when `enabled` or
+  `version` changes or the row is deleted: the resolver drops what it holds on that payload.
 
-### 5.3 The settings of a connection, their version and the discard
+**What a change discards.**
 
-15.1 binds a stored credential to its destination: a person who may edit a connection must not send a secret
-where it was not written for. Three secrets now travel: the client secret and the refresh token go to the token
-address; the access token, and every later one, goes to the base address.
-
-| A change of | Client secret | Grant (refresh and access token) and a started consent |
+| A change of | The grant and a started consent | The tenant's client secret (client credentials) |
 |---|---|---|
-| `base_url`, `private`, `scheme.type`, `header_name`, `username`, `token_url`, `client_id`, `client_auth` | discarded | discarded |
-| `authorization_url`, `scopes`, `authorization_params` | kept | discarded |
+| Client credentials: `base_url`, `private`, the scheme's type, `token_url`, `client_id`, `client_auth` (and `header_name`, `username` of the static types) | discarded | discarded |
+| Client credentials: `scopes` | discarded | kept |
+| Authorization code [2]: the scheme's type, `application` | discarded | — |
 | `description`, `enabled`, `access` | kept | kept |
-| Writing or replacing the client secret | — | kept; the record of a failure is cleared |
-| Revoking the client secret | — | discarded |
+| Writing or replacing the tenant's client secret | kept; the record of a failure is cleared | — |
+| Revoking it | discarded | — |
+| The application's `version` (§5.3) [2] | void, in every tenant | — |
 
-- The first row is 15.1's rule with the three members that say where the client secret goes. The base address is
-  in it for the grant too: an editor who moved it would receive every access token the stored consent can mint.
-- The second row holds what cannot move a secret but changes what the consent was given for. After a change of
-  `scopes` a connection of type `oauth2_authorization_code` is `consent_required`: the person consents to the new
-  scopes, and nothing keeps working with the old ones unseen. One of type `oauth2_client_credentials` asks for a
-  new token at the next call.
-- Replacing the client secret keeps the consent: a provider's rotation of a client secret does not invalidate its
-  refresh tokens, and losing every consent at each rotation would make rotation something nobody does.
+- A grant is bound to everything it was obtained for. For a connection that names an application there is
+  nothing a tenant can change but which application it names: the price is a new consent, and the answer says so
+  (`grant_discarded`).
+- **How it holds across roles.** The gateway role writes grants and cannot lock a connection, so a counter does:
+  `connection.settings_version` grows by one, in the trigger that guards the row, at every change of the first
+  three rows; a trigger then deletes the connection's grant and started consent. Both carry the connection's
+  version and the application's; the read of a call joins on both; a statement that stores tokens writes only on
+  a row of the versions its tokens were obtained for. A row of another version holds nothing that is read; it is
+  removed by the next renewal or consent, or by the worker's job (§5.11).
+- For `connection_credential` the guard of 15.1 stays, extended to `token_url`, `client_id` and `client_auth`,
+  in both of its functions: the one that refuses the change while a secret is stored, and the one that refuses a
+  secret written while the destination was changing.
 
-**How it holds across roles.** The gateway role writes grants and cannot lock a connection (it has no update on
-it), so the lock of 15.1's insert trigger is not available to it. A counter is:
-
-- `connection.settings_version` grows by one, in the trigger that guards the row, at every change of a member of
-  the first two rows. No role is granted the column.
-- A trigger after that update deletes the connection's rows of `connection_grant` and `connection_consent`.
-- Every row of the two tables carries the version it was obtained for. The read of a call joins on equal versions;
-  the statement that stores tokens writes only where the versions are equal; a row of another version (an insert
-  that raced the change) holds no token, is read as absent and is deleted by the next renewal.
-- For `connection_credential` the guard of 15.1 stays, extended to `token_url`, `client_id` and `client_auth`: the
-  database refuses those changes while a client secret is stored, and the handler deletes it first.
-
-### 5.4 Starting a consent
+### 5.5 Starting and revoking a consent [2]
 
 `POST /v1/tenants/{tenant}/connections/{connection}/consent` (`startConnectionConsent`, permission
 `connection:rotate`: the consent writes the credential by another way). Body `{"return_url": "…"}`, optional.
 
-1. The connection is locked. Refused with `409 invalid_state`: a type other than `oauth2_authorization_code`; no
-   client secret; an installation in which the return is not served (`credential-broker.call.enabled` false, or
-   `credential-broker.oauth.public_origin` empty). The message says which.
+1. The connection is locked and its application read. Refused with `409 invalid_state`: a type other than
+   `oauth2_authorization_code`; an application that is disabled; an installation without
+   `credential-broker.oauth.public_origin`. The message says which.
 2. **State**: 32 random bytes in unpadded base64url (43 characters); the row keeps its SHA-256. **Verifier** (RFC
-   7636): 32 random bytes in the same form, sealed in the module's domain under a new record. It is stored, not
-   derived from the state: the state crosses the browser and the provider, the verifier must not be computable
-   from what they see.
-3. The row of `connection_consent` replaces the connection's earlier one (a started consent that was not finished
-   is void), with the settings version, the return address and `expires_at` ten minutes ahead.
+   7636): 32 random bytes in the same form, sealed in the tenant's domain under a new record. It is stored, not
+   derived from the state: the state crosses the browser and the provider.
+3. The row of `connection_consent` replaces the connection's earlier one (a started consent that was not
+   finished is void), with the two versions, the redirect address, the return address and `expires_at` ten
+   minutes ahead. The tenant's queued revocations **for the same application** are deleted (below).
 4. The answer, `200` with `Cache-Control: no-store`:
-   `{"authorization_url": "<authorization_url>?response_type=code&client_id=…&redirect_uri=…&scope=…&state=…&code_challenge=…&code_challenge_method=S256&<authorization_params>", "expires_at": "…"}`.
+   `{"authorization_url": "<the application's>?response_type=code&client_id=…&redirect_uri=…&scope=…&state=…&code_challenge=…&code_challenge_method=S256&<the application's parameters>", "expires_at": "…"}`.
    No idempotency key is accepted: the answer holds the state, which no record may keep.
-5. Audit `connection_consent.start` (§5.12).
+5. Audit `connection_consent.start` (§5.13).
 
-- **The redirect address** is `<credential-broker.oauth.public_origin>/-/oauth/callback`: one exact address for an
-  installation, the one the tenant registers at the provider. PKCE with `S256` is always sent.
-- **`return_url`**: where the browser goes when the consent ends. `https` (or `http` with a loopback host), at most
-  2048 bytes, no user information, no fragment; a query is allowed and kept, so the caller can put there what ties
-  the return to its own session. Without it the return answers a small JSON document.
-- **What the address is.** A capability for one use, valid ten minutes, for one connection at one version of its
-  settings: whoever opens it and consents binds their account at the provider to the connection. Pandokos cannot
-  know who that is and sets no cookie: the person may have no Pandokos account, and the start is a call between
-  servers. The caller gives the address to the person inside its own authenticated session and checks, at the
-  return, that the browser that comes back is the one it sent (O-2). At that moment the consent is already stored: a
-  caller that finds another browser revokes it (`revokeConnectionConsent`), and the guide says so.
+- **The redirect address** is `<credential-broker.oauth.public_origin>/-/oauth/callback`: one exact address for
+  an installation, which the organization registers at the provider once for its application. The administration
+  computes it, stores it with the started consent, and the return sends the stored value in the exchange: the
+  gateway role needs no key for it, and the two can never differ. PKCE with `S256` is always sent.
+- **`return_url`**: where the browser goes when the consent ends. `https` (or `http` with a loopback host), at
+  most 2048 bytes, no user information, no fragment; a query is allowed and kept, so the caller can put there
+  what ties the return to its own session. Without it the return answers a small JSON document.
+- **What the address is.** A capability for one use, valid ten minutes, for one connection at one version:
+  whoever opens it and consents binds their account at the provider to the connection. Pandokos cannot know who
+  that is and sets no cookie: the person may have no Pandokos account, and the start is a call between servers.
+  The caller gives the address to the person inside its own authenticated session and checks, at the return,
+  that the browser that comes back is the one it sent. The guide gives the three steps, and says to revoke when
+  the check fails.
 
-### 5.5 The return of a consent
+**Revoking.** `DELETE …/consent` (`revokeConnectionConsent`, permission `connection:delete`) deletes the grant
+and a started consent; `409 invalid_state` when there is neither, and on a connection of another type. The
+connection stops being usable at that commit: the row is gone and the notification empties the caches. The
+answer and the audit row have `service_revocation`: `queued`, `not_configured` (the application has no
+`revocation_url`: the copy in Pandokos is destroyed and the service is not told) or `nothing_to_revoke`.
+
+**Telling the service (RFC 7009).** The administration cannot open a token, and the answer must not wait for
+the service. So the transaction that revokes **moves** the sealed token: `connection_grant_revoke`, a definer
+function the administration executes, deletes the grant and the started consent and, when the application has a
+revocation address and the grant holds a token at the current versions, inserts one row of
+`connection_revocation` with the sealed refresh token (the access token when there is no refresh token), still
+under its record. The gateway role sends it:
+
+- A job of every process with the gateway role, every 15 seconds, takes due rows **one at a time**
+  (`connection_revocation_take`, which skips locked rows and leases the row for ninety seconds, longer than the
+  longest request), and for each, in its tenant's session: opens the token and the application's secret, and
+  sends `POST <revocation_url>` with `token`, `token_type_hint` and the client's authentication, through the
+  public transport of the egress guard, within `oauth.token_timeout`, following no redirect. A disabled
+  application still sends: revoking is not using.
+- **Outcome.** `200`: `revoked`. Any other status that is not `429` or `5xx`: `refused`, not tried again.
+  Otherwise it is tried again: **three attempts**, one and four minutes after the first, then `gave_up`. A row
+  that cannot be sent (the application's version changed, it has no revocation address any more, the token or
+  the secret does not open) is `gave_up` at once.
+- **Every ending deletes the row** and writes the audit row `connection_consent.revoke_service` with the outcome
+  and the number of attempts (`connection_revocation_finish`); each request has the log line `token request`
+  and is counted by M88.
+- **Three endings write no audit row**, and the earlier row `connection_consent.revoke` with `queued` is then
+  the whole record: the erasure of the tenant; the deletion of the application (the cascade); and the worker's
+  job, which deletes any row older than fifteen minutes whatever the state of its tenant (§5.11). The last
+  happens only when no sender took the row: the gateways do not serve the broker, or the tenant was suspended.
+- **Which events send it.**
+
+| Event | Told to the service? |
+|---|---|
+| `revokeConnectionConsent` | Yes |
+| Deleting the connection | Yes: the handler calls the same function before the delete |
+| A new consent that replaces a working one | **No.** At some large providers a revocation ends the whole authorization of that person for that application, the new one included |
+| A change of settings that discards the grant (§5.4) | No: a new consent usually follows at once, of the same person, and a revocation would race it. Who wants the old one ended revokes first |
+| A change of the application's version; an application disabled | No: the version voids without a write in any tenant, and the old client may be gone |
+| Deleting the tenant | No: its data key is destroyed with every token, and nothing of a deleted tenant is opened to send it. The guide says to revoke before deleting |
+
+- **A late revocation must not end a newer consent.** A provider that revokes per person and application would
+  end, with an old token, the consent that the same person has just given again. So a consent, when it starts
+  and again when it completes, deletes the tenant's queued rows for the same application, whichever connection
+  they came from (a connection deleted and created again under the same name included); and the queue lives
+  five minutes. **Residual:** a request already in flight when the new consent completes.
+- **What a revocation may end elsewhere.** At such a provider, one connection's revocation ends every other
+  consent of that person to the same application, in the same tenant or in another one. The guide says it, and
+  the organization decides by setting `revocation_url` or leaving it out.
+
+### 5.6 The return of a consent [2]
 
 **Where.** `GET /-/oauth/callback` on the inference listener, served by the gateway role when
-`credential-broker.call.enabled` is true. Not on the administration listener, and the reason is not reachability
-(either listener may be private, and the operator publishes this one path in both cases): exchanging the code
-needs the client secret in clear, and the administration role cannot read a sealed credential (D-4 of 15.1). The
-data plane is the one place that opens credentials. The handler of brokered calls hands a request whose raw target
-is `/-/oauth/callback` or starts with `/-/oauth/callback?` to the return's handler before step 1 of §5.2 of 15.2;
-any other target under `/-/oauth` is the `404 not_found` of today.
+`credential-broker.call.enabled` is true. Not on the administration listener: exchanging the code needs the
+application's secret in clear, and the data plane is the one place that opens credentials (D-4 of 15.1). The
+handler of brokered calls hands a request whose raw target is `/-/oauth/callback` or starts with
+`/-/oauth/callback?` to the return's handler before step 1 of §5.2 of 15.2; any other target under `/-/oauth` is
+the `404 not_found` of today.
 
 **What it accepts.** `GET` only (`405` otherwise); a raw query of at most 4096 bytes; `state` exactly once, 43
 characters of base64url; `code` at most once, 1 to 2048 bytes `0x20`–`0x7E`; `error` at most once.
 `error_description`, `error_uri`, `iss` and anything else are ignored and never stored, logged or returned.
 Anything outside this is `400 invalid_request` in the problem shape of 15.2, with no read of the database.
 
-**The steps.**
-
 | # | Step | Outcome when it stops here |
 |---|---|---|
 | 1 | A request ID; one of 16 places for returns in flight | `503 unavailable`, `Retry-After: 1` |
 | 2 | The form of the request | `400 invalid_request` |
-| 3 | `connection_consent_take(SHA-256(state))`: the row, deleted | `400 invalid_request` (`unknown_state`): no row. **Never a redirect** |
+| 3 | `connection_consent_take(SHA-256(state))`: the row, deleted | `400 invalid_request`: no row. **Never a redirect** |
 | 4 | The row: not expired; the tenant active | `expired`; `unavailable` |
 | 5 | `error` present, or no `code` | `denied` for `access_denied`, else `provider_error` |
-| 6 | In the tenant's session: the connection at the row's settings version, its client secret and the verifier, opened | `connection_changed`; `unavailable` |
-| 7 | The token request (`grant_type=authorization_code`, the code, the redirect address, the verifier), through the transport of the connection's class, within `oauth.token_timeout`, with no database connection held | `exchange_failed` |
-| 8 | In one transaction of the tenant: the tokens sealed and stored where the settings version is still the row's, replacing the grant and any lease on it; the audit row | `connection_changed`; `unavailable` |
+| 6 | In the tenant's session: the connection and its application at the row's two versions, the application enabled; its secret and the verifier, opened | `connection_changed`; `unavailable` |
+| 7 | The token request (`grant_type=authorization_code`, the code, the row's redirect address, the verifier) to the application's token address, within `oauth.token_timeout`, with no database connection held | `exchange_failed` |
+| 8 | In one transaction of the tenant: the tokens sealed and stored, tagged with the row's two versions, where the connection is still at the row's settings version, replacing the grant and any lease on it; the tenant's queued revocations for the application deleted; the audit row | `connection_changed`; `unavailable` |
 | 9 | `connected` | |
 
 From step 4 on the row is known and the answer goes to its return address: `303` to `return_url` with the
-parameters `consent=connected` or `consent=failed&error=<outcome>` set on its query (the six outcomes of the table
-are the closed list). Without a return address: `200` with `{"status": "connected"}`, or `{"status": "failed",
-"error": "<outcome>"}` with the status `400` (`503` for `unavailable`). Every answer has `Cache-Control: no-store`,
-`Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff` and `Content-Security-Policy: default-src 'none';
-frame-ancestors 'none'`. Every step from 4 on writes the audit row of §5.12.
+parameters `consent=connected` or `consent=failed&error=<outcome>` set on its query (the six outcomes of the
+table are the closed list). Without a return address: `200` with `{"status": "connected"}`, or `{"status":
+"failed", "error": "<outcome>"}` with the status `400` (`503` for `unavailable`). Every answer has
+`Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff` and
+`Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`. Every step from 4 on writes the audit row
+of §5.13.
 
-- **Single use.** The row is deleted by the statement that finds it. A second request with the same state, or the
-  same one sent twice at once, finds nothing. A failure after step 3 costs a new start: the provider's code is
-  short-lived and single-use anyway.
-- **An answer without a refresh token** (a provider that gives one only when asked, or never) is `connected`: the
-  access token is stored and the view says `renewable: false`. When that token expires the connection is
-  `consent_required`. The guide names the parameters that large providers need for a refresh token. A second
-  consent that brings none replaces the first all the same: the two may be of different accounts, and tokens of two
-  accounts are never mixed. So the guide says to ask for a refresh token at every consent (`prompt=consent`).
-- **A failed consent leaves the stored grant as it is**: a working connection is not broken by a person who closes
-  the provider's page.
+- **Single use.** The row is deleted by the statement that finds it. A second request with the same state, or
+  the same one sent twice at once, finds nothing. A failure after step 3 costs a new start: the provider's code
+  is short-lived and single-use anyway.
+- **The application's version is not read again in step 8.** The grant is stored with the version of the start;
+  if the organization changed the application meanwhile, the row is of an old version and is read as absent.
+- **An answer without a refresh token** (a provider that gives one only when asked, or never) is `connected`:
+  the access token is stored and the view says `renewable: false`. When that token expires the connection is
+  `consent_required`. A second consent that brings none replaces the first all the same: the two may be of
+  different accounts, and tokens of two accounts are never mixed. So the guide tells the organization to put in
+  the application the parameters that make its provider give a refresh token at every consent.
+- **A failed consent leaves the stored grant as it is**: a working connection is not broken by a person who
+  closes the provider's page.
+- **`invalid_client` in step 7** marks the application (§5.8); a completed consent clears the mark.
 - **Not a brokered call**: no row of `connection_call`, none of the places of `call.max_concurrent`.
 
 **Threats of this entry**, and what answers each (the tests follow the list):
 
 | Threat | Answer |
 |---|---|
-| Forging a return (CSRF): binding an account of the attacker's to a tenant's connection | The state is 256 random bits, kept hashed, valid once and ten minutes. To use it an attacker needs the authorization address of that start, and a code issued for its challenge: both are the caller's to protect. **Residual:** whoever obtains that address in time decides the account (§5.4, O-2) |
-| A consent address handed to another person | Same residual, stated in the guide and in ADR 0100. Pandokos binds the consent to tenant, connection and settings version, never to a person |
-| Open redirect | The browser is redirected only for a state that exists, only to the address an authenticated holder of `connection:rotate` stored with it (audited by host), after a complete round at the provider. An unknown state is never redirected |
-| Mix-up (RFC 9700 §4.4): a code of an honest provider sent to an attacker's token address | The code goes only to the token address of the connection the state belongs to. An attacker who starts a consent of their own and points a victim at an honest provider with a client identifier they know receives the code at their own token address, and cannot redeem it: only confidential clients are served, and the client secret is not theirs to send. `iss` is therefore not checked, and no `issuer` member exists |
+| Forging a return (CSRF): binding an account of the attacker's to a tenant's connection | The state is 256 random bits, kept hashed, valid once and ten minutes. To use it an attacker needs the authorization address of that start, and a code issued for its challenge: both are the caller's to protect. **Residual:** whoever obtains that address in time decides the account (§5.5) |
+| Open redirect | The browser is redirected only for a state that exists, only to the address an authenticated holder of `connection:rotate` stored with it (audited by host), after a complete round at the provider. An unknown state is never redirected. **Residual:** a return address on `http://` loopback sends the person's browser to its own machine |
+| Mix-up (RFC 9700 §4.4); a code, a token or a client secret sent to an address an attacker chose | Gone with the application: no tenant sets any address. A code goes only to the token address of the application the state's connection names, at the version it was started at. `iss` is therefore not checked |
+| A tenant using the application against a person | §5.3: audited, stopped by `enabled`; the residual is stated |
 | Replay of a return | Single use of the state; single use of the code at the provider |
 | Reflection | Nothing of the request is in any answer; `error` is mapped to two constants |
-| Flood | The form is checked before the database; one indexed delete per well-formed request; 16 at a time; a token request is made only for a state that exists |
-| The return as a way to reach an address | The token address was stored by an administrator and is reached through the egress guard (§5.9) |
+| Flood | The form is checked before the database; one indexed delete per well-formed request; 16 at a time; a token request is made only for a state that an authenticated administrator created. **Residual:** the 16 places are of the process, so an organization with a slow token endpoint and a tenant holding 16 states delays the returns of the others for `oauth.token_timeout` |
 
-### 5.6 Renewal
+### 5.7 Renewal
 
-**When.** On demand, in the resolver of a call, and nowhere else. A connection nobody calls is not renewed; no job
-exists (O-7). A token is renewed when it is missing, when `now ≥ access_expires_at − margin`, or when it was
+**When** [1]. On demand, in the resolver of a call, and nowhere else. A connection nobody calls is not renewed;
+no job exists. A token is renewed when it is missing, when `now ≥ access_expires_at − margin`, or when it was
 marked refused. The margin is 60 seconds, or half the token's lifetime when that is shorter. A token without a
-known lifetime (`expires_in` missing) is used until the API refuses it.
+known lifetime (`expires_in` missing) is used until the API refuses it. Every one of these decisions is taken on
+the **database's clock**: the read returns `now()` with the row.
 
-**The read of a call** is one statement: the connection, its client secret and its grant at the connection's
-settings version. Access, `enabled` and the client secret are checked as in 15.2; then:
+**The read of a call** is one statement: the connection, its client secret or its application (through the
+function of §5.3 [2], which also gives the base address), and its grant at the current versions. Access,
+`enabled` and the client secret (or the application being enabled) are checked as in 15.2; then:
 
 | The grant | Result |
 |---|---|
-| A usable access token | Opened; the connection is ready |
-| None usable; type `oauth2_authorization_code` and no refresh token | `ErrConsentRequired` (and, when a token just expired, the failure `expired` is recorded once, which writes the event) |
-| None usable; `retry_at` in the future | `ErrRenewalFailed` with the time left |
-| Otherwise | A renewal |
+| An access token before its margin | Opened; the connection is ready |
+| An access token inside its margin, not yet expired | One caller renews (below); **every other caller uses the stored token** |
+| None valid; type `oauth2_authorization_code` and no refresh token [2] | `ErrConsentRequired` (and, when a token just expired, the failure `expired` is recorded once, which writes the event) |
+| None valid; `retry_at` in the future | `ErrRenewalFailed` with the time left |
+| None valid otherwise | A renewal, which this call waits for |
 
-**One renewal at a time.**
+**One renewal at a time** [1].
 
-1. In the process: one renewal per tenant and connection; the calls that arrive meanwhile wait for it and take its
-   result. They hold their place of `call.max_concurrent` and no database connection.
-2. Across replicas: a **lease** on the grant's row, the mechanism of the kernel's event relay. One statement in the
-   tenant's session deletes a row of another settings version, then inserts the row or takes it, where
-   `lease_until` is null or past: `lease_token` a new UUID, `lease_until = now() + oauth.token_timeout + 20 s`, on
-   the database's clock. The transaction ends there.
-3. A replica that does not get the lease reads the grant again every 250 ms until it holds a usable token (it uses
-   it), the lease is free (it tries to take it) or `oauth.token_timeout + 5 s` passed (`ErrRenewalFailed`, one
-   second).
-4. The holder opens the client secret and the refresh token and sends **one** token request
-   (`grant_type=refresh_token` with the refresh token and no `scope`, or `grant_type=client_credentials` with the
-   scopes), bounded by `oauth.token_timeout` for the whole exchange. No database connection is held.
-5. **Settle**, one transaction: the new access token sealed and, when the answer has a refresh token, that one
-   sealed too, each under a new record; then one update where `lease_token` is still the holder's and the settings
-   version still the connection's, which sets both, the expiry, the scope, clears the failure and the lease. The
-   replaced refresh token ceases to exist in the statement that stores its successor. An answer without a refresh
-   token keeps the stored one.
-6. A settle that fails is tried again, three times within two seconds, with the tokens in memory. An update that
-   changes no row (the lease was taken over, the settings changed, the grant was revoked) discards the result.
+1. In the process: one renewal per tenant and connection. A call that finds one in flight uses the stored token
+   while it is valid, and otherwise waits for the result, holding its place of `call.max_concurrent` and no
+   database connection.
+2. Across replicas: a **lease** on the grant's row, the mechanism of the kernel's event relay. One short
+   transaction in the tenant's session deletes a row of other versions than the current ones, read in that
+   statement, then inserts the row or takes it where `lease_until` is null or past: `lease_token` a new UUID,
+   `lease_until = now() + oauth.token_timeout + 20 s`.
+3. A caller that does not get the lease uses the stored token while it is valid. With none valid it reads the
+   grant again every 250 ms until it holds a valid token (it uses it), the lease is free (it tries to take it)
+   or `oauth.token_timeout + 5 s` passed (`ErrRenewalFailed`, one second).
+4. The holder opens the client secret (the tenant's, or the application's through the kernel's function of §5.2
+   [2]) and sends **one** token request, to the connection's token address (`grant_type=client_credentials` with
+   the scopes) or to the application's (`grant_type=refresh_token` with the refresh token and no `scope` [2]),
+   bounded by `oauth.token_timeout` **from the moment the lease is taken**. No database connection is held.
+5. **Settle**, one transaction on a context of its own (a few seconds, inside the lease's twenty of slack,
+   whatever happened to the caller's): the new access token sealed and, when the answer has a refresh token,
+   that one sealed too [2], each under a new record; then one update **where the row still holds the records
+   that were used** (the access record, and the refresh record) at the versions they were obtained for. It sets
+   the tokens, the expiry and the scope, and clears the failure and the lease. The replaced refresh token ceases
+   to exist in the statement that stores its successor. An answer without a refresh token keeps the stored one.
+6. A settle that fails is tried again, three times within two seconds, with the tokens in memory. An update
+   that changes no row (the tokens were replaced by another holder, the settings changed, the grant was revoked)
+   discards the result.
+
+The fence of step 5 is the records, not the lease: a holder that stalled past its lease and comes back with a
+token the provider has already made the only valid one still stores it, and the replica that took over, whose
+request the provider refused, changes nothing.
 
 **Failures.** The token endpoint's answer is classed (closed list; `error_description` is never read):
 
 | Class | When | Effect |
 |---|---|---|
-| `invalid_grant` | `400` or `401` with `error: invalid_grant` | For a refresh: the refresh token and the access token are **deleted**; the connection is `consent_required`. For client credentials: as `refused` |
+| `invalid_grant` [2] | A refresh or an exchange answered `400` or `401` with `error: invalid_grant` | For a refresh: the refresh token and the access token are **deleted**, where the refresh record is still the one that was sent; the connection is `consent_required` |
 | `invalid_client` | `401`, or `error` `invalid_client` or `unauthorized_client` | Kept; tried again after the backoff |
-| `refused` | Any other `4xx` but `429`; a `200` with `error` and no token | The same |
+| `refused` | Any other `4xx` but `429` (for client credentials, `invalid_grant` too); a `200` with `error` and no token | The same |
 | `status` | `429`, `5xx`, `3xx` (no redirect is followed), any other status | The same |
 | `unreachable` | No connection, TLS failure, timeout | The same |
 | `answer` | A body over 64 KiB, not a JSON object, no `access_token`, a token that breaks §5.1, a `token_type` that is not bearer | The same |
 | `egress` | The egress guard refused the address | The same |
 
-The failure is recorded on the row by the holder of the lease (`failure`, `failed_at`, `failures`, `retry_at`) and
-the lease is released. `retry_at` is `now() + min(5 s × 2^(failures−1), 5 min)`: until then no replica sends a
-request for that connection and its calls are refused at once. A success clears the record. So a provider that is
-down costs one request per connection per backoff step, and a refused client heals by itself within five minutes
-of being repaired at the provider; writing the client secret again clears the record at once. The first three
-classes write the event (§5.8); the others, which pass by themselves, do not.
+The failure is recorded on the row by the holder of the lease (`failure`, `failed_at`, `failures`, `retry_at`)
+and the lease is released. `retry_at` is `now() + min(5 s × 2^(failures−1), 5 min)`: until then no replica sends
+a request for that connection, and its calls are refused at once when no token is valid. A success clears the
+record. So a provider that is down costs one request per connection per backoff step, and a refused client heals
+by itself within five minutes of being repaired; writing the tenant's client secret again clears the record at
+once. `invalid_grant`, `invalid_client` and `refused` write the event (§5.9); the others, which pass by
+themselves, do not. `invalid_client` on a request made with an application's secret also marks the application
+(§5.8) [2].
 
 **The process stops between the provider's answer and the commit.** There is no transaction with the provider.
-What limits the damage: the window is one seal and one update; the settle is retried; the lease outlives the
-longest request by twenty seconds, so no second replica asks while the first may still settle. **Residual, stated
-in ADR 0100:** if the process dies in that window, or stops for longer than the lease, and the provider replaces
-refresh tokens on use without grace, the stored refresh token is the old one and the next renewal is
-`invalid_grant`: a person consents again.
+What limits the damage: the window is one seal and one update; the settle has its own context and is retried;
+the lease outlives the longest request by twenty seconds. **Residual, stated in ADR 0100:** if the process dies
+in that window and the provider replaces refresh tokens on use without grace, the stored refresh token is the
+old one and the next renewal is `invalid_grant`: a person consents again.
 
-**A `401` of the external API.** Bodies are streamed and nothing is sent twice (§5.7 of 15.2), so the call is not
-replayed. The answer is returned as it is, as any answer of the API. Then, when the connection's token is
-renewable (client credentials, or a refresh token is stored) and was obtained at least 60 seconds ago, the broker
-marks it refused (`access_expires_at = now()`, where `access_id` is still the one that was used): the next call
-renews first. The 60 seconds stop an API that answers `401` for another reason from causing a token request per
-call. Any `401` counts, with or without `WWW-Authenticate: Bearer error="invalid_token"`: large APIs do not send
-it reliably. A token that is not renewable is never marked: its `401` reaches the caller and nothing changes. The
-guide says a client may send its call again once after a `401`.
+**A `401` of the external API** [1]. Bodies are streamed and nothing is sent twice (§5.7 of 15.2), so the call
+is not replayed. The answer is returned as it is. Then, when the connection's token is renewable (client
+credentials, or a refresh token is stored) and was obtained at least 60 seconds ago, the broker marks it refused
+(`access_expires_at = now()`, where `access_id` is still the one that was used): the next call renews first. The
+60 seconds stop an API that answers `401` for another reason from causing a token request per call. Any `401`
+counts, with or without `WWW-Authenticate: Bearer error="invalid_token"`. A token that is not renewable is never
+marked. **Residual:** such a token without a known lifetime, ended by the provider, leaves the connection
+`ready` with every call answered `401` and no event. The guide says a client may send its call again once after
+a `401`.
 
-**Attribution.** A renewal uses the client secret and the refresh token before the row of `connection_call` of the
-call that asked for it is written (step 6 before step 7 of §5.2 of 15.2), and a call refused there has no row. The
-record of 15.2 is of calls to the API; a token request is counted by M88, has its log line by request ID and is
-seen by the tenant as `renewed_at`.
+**Attribution.** A renewal uses the client secret before the row of `connection_call` of the call that asked for
+it is written (step 6 before step 7 of §5.2 of 15.2), and a call refused there has no row. The record of 15.2 is
+of calls to the API; a token request is counted by M88, has its log line by request ID and is seen by the tenant
+as `renewed_at`.
 
-### 5.7 States, codes and the view
+### 5.8 States, codes and the view
 
-`status`, computed, in this order: `disabled`; `no_credential` (no admin-written secret); `consent_required` (type
-`oauth2_authorization_code`, no refresh token and no usable access token); `renewal_failing` (the grant records a
-failure other than `invalid_grant` and `expired`); `ready`. A connection of type `oauth2_client_credentials` that
-was never called is `ready`: its first call obtains the token.
+`status`, computed, in this order: `disabled`; `no_credential` (client credentials: no client secret;
+authorization code: the application is disabled); `consent_required` [2] (type `oauth2_authorization_code`, no
+refresh token and no valid access token, at the current versions); `renewal_failing` [1] (the grant records a
+failure other than `invalid_grant` and `expired`); `ready`. A connection of type `oauth2_client_credentials`
+that was never called is `ready`: its first call obtains the token.
 
 | `status` | What a person does |
 |---|---|
-| `consent_required` | Starts a consent: none was ever given, or the provider refused or ended the one that was |
-| `renewal_failing` | Reads `grant.failure.class`: `invalid_client` and `refused` are for the provider's console or the client secret; the other classes pass, or name an address the installation does not reach |
+| `consent_required` | Starts a consent: none was ever given, it was revoked, the provider refused or ended it, or the organization changed its application |
+| `renewal_failing` | Reads `grant.failure.class`. `invalid_client` on a connection that names an application is **the organization's** to repair; on a client-credentials connection it is the tenant's own client. `refused` is for the provider's console; the other classes pass, or name an address the installation does not reach |
 
-The representation gains, when a row of `connection_grant` exists at the current settings:
+The representation of a connection of type `oauth2_authorization_code` has `scheme.application` (the name),
+`base_url` (the application's, read-only) and `private: false`. Every renewing connection has, when a row of
+`connection_grant` exists at the current versions:
 
 ```json
 "grant": { "consented_at": "…", "scopes": ["…"], "renewable": true, "renewed_at": "…",
@@ -449,284 +661,358 @@ The representation gains, when a row of `connection_grant` exists at the current
 ```
 
 `scopes` is what the provider said it granted (empty when it said nothing: then as asked). Every member but
-`renewable` is absent when unknown. Readable with `connection:read`, as the rest.
+`renewable` is absent when unknown; `consented_at` is of the second type only. Readable with `connection:read`.
 
-Codes of a brokered call, added to §5.6 of 15.2 (M85 has sixteen):
+**The organization learns that its client was refused** from the application itself [2]: when a request made
+with an application's secret is answered `invalid_client`, the gateway role sets `client_refused_at` on the
+application; the next renewal or consent that succeeds with it clears the mark (`oauth_application_client`, a
+definer function bound to the organization of the session's tenant, called only when the mark must change). The
+view of the application shows it. No event of the organization is written.
+
+Codes of a brokered call, added to §5.6 of 15.2 (M85 has fifteen after the first pull request, sixteen after
+the second):
 
 | Code | Status | When |
 |---|---|---|
-| `consent_required` | 409 | The connection needs a consent |
-| `renewal_failed` | 502 | The token could not be renewed: the provider refused, failed, or was not reached; `Retry-After` has the seconds to the next attempt (1 to 300) |
+| `renewal_failed` [1] | 502 | No token is valid and none could be obtained: the provider refused, failed, or was not reached; `Retry-After` has the seconds to the next attempt (1 to 300) |
+| `consent_required` [2] | 409 | The connection needs a consent |
 
-Both answer in step 6, before the record of the call; nothing is forwarded. An account the connection does not
-admit still gets `404 connection_not_found`: access is checked first.
+Both answer in step 6, before the record of the call; nothing is forwarded. A disabled application answers the
+code of 15.2 for a connection without credential. An account the connection does not admit still gets
+`404 connection_not_found`: access is checked first.
 
-### 5.8 The event
+### 5.9 The event [1]
 
 `io.pandokos.connection.renewal_failed.v1`, the first type of the module, in the tenant's log, delivered and
 exported as every type of a tenant (ADR 0070 to 0072). Subject: the connection's ID. Data:
 
 ```json
-{ "connection_id": "…", "connection_name": "…", "grant": "authorization_code",
+{ "connection_id": "…", "connection_name": "…", "grant": "authorization_code", "application": "…",
   "reason": "invalid_grant", "consent_required": true, "failed_at": "…" }
 ```
 
-`reason` is `invalid_grant`, `invalid_client`, `refused` or `expired`; `consent_required` is true for the first
-and the last on a connection of type `oauth2_authorization_code`. No address, no scope, no secret.
+After the first pull request `grant` is `client_credentials` and `reason` is `invalid_client` or `refused`. The
+second adds the grant `authorization_code`, the reasons `invalid_grant` and `expired`, `application` (the name,
+when the connection names one) and `consent_required` (true for those two reasons): additions to a type that no
+release has yet published. No address, no scope, no secret.
 
-- **Written by the database**, as every event (T-R81): a definer trigger on `connection_grant`, after an update in
-  which `failure` becomes one of the four values and differs from what it was. One event per passage; the retries of
-  a refused client write none; a success clears `failure`, so the next refusal writes again.
+- **Written by the database**, as every event (T-R81): a definer trigger on `connection_grant`, after an update
+  in which `failure` becomes one of those values and differs from what it was. One event per passage; the
+  retries of a refused client write none; a success clears `failure`, so the next refusal writes again.
+- A grant that became void because the organization changed its application writes no event: nothing fails until
+  the next call, which answers `409 consent_required`, and `status` says so at once.
 - **What the module's first type found in the kernel.** The types a destination may name are a closed list in
-  three places: the modules' declarations, which the handler validates against (`checkEventTypes`); the enumeration
-  `EventType` of the API document; and a check of `event_destination` in migration 0017 that names the three types
-  of `llm-gateway`. The third would refuse the new type. **Kernel migration `0032_event_types.sql`** replaces that
-  check by its form (at most 16 names, each of the shape of an event type): the list is the modules' data and the
-  handler's validation, and a later module's type needs no kernel migration. It rolls: a binary of v0.5 writes
-  only the three names it knows, which pass. L-24 gains its fourth amendment, for this one constraint by name. The
-  enumeration of the API document gains the value (a list of the document, held equal to the declarations by a
-  repository test).
-- An organization's log does not get the event: its types are facts about the organization (ADR 0094). A back
-  office of many tenants registers a destination in each, by the declarative document, or reads `status` (O-10).
+  three places: the modules' declarations, which the handler validates against (`checkEventTypes`); the
+  enumeration `EventType` of the API document; and a check of `event_destination` in migration 0017 that names
+  the three types of `llm-gateway`. The third would refuse the new type. **Kernel migration
+  `0031_event_types.sql`** replaces that check by its form (at most 16 names, each of the shape of an event
+  type): the list is the modules' data and the handler's validation, and a later module's type needs no kernel
+  migration. It rolls: a binary of v0.5 writes only the three names it knows, which pass; its administration
+  refuses to update a destination that already names the new type, which `upgrade.md` says. L-24 gains its
+  fourth amendment, for this one constraint by name. The enumeration of the API document gains the value.
+- An organization's log does not get the event: its types are the kernel's facts about the organization (ADR
+  0094). A back office of many tenants registers a destination in each, or reads `status`.
 
-### 5.9 The token address and the egress
+### 5.10 The addresses Pandokos dials, and the egress
 
-- **Reached through the egress guard**, by the transport of the connection's class (§5.7 of 15.2): public
-  addresses for a connection that is not private, the operator's proxy included; the listed networks for a private
-  one. One mark for the base address and the token address (O-9). The check is on the address dialled.
-- **The authorization address is never dialled by Pandokos**: the person's browser goes there. Its form is checked
-  and nothing else.
-- **A hostile or broken token endpoint** (the tenant chose it): no redirect is followed; the whole exchange ends at
-  `oauth.token_timeout`; at most 64 KiB of the answer is read; the transport does not decompress and the request
-  says `Accept-Encoding: identity`; the answer must be one JSON object; `expires_in` is a number or a string of
-  digits, read as seconds, bounded to one year, and anything else is "no lifetime"; the tokens are checked byte
-  by byte (§5.1); the `error` member is compared with three known words and otherwise ignored; nothing of the body
-  is logged, stored or returned.
-- **Pools** are the transports' of 15.2, shared with calls. Token requests are not counted by
-  `call.max_concurrent` beyond the call that waits for them.
-- **Behind the operator's proxy** the requirement of D-16 of 15.2 covers the token address too.
+- **A connection's token address** (client credentials) [1] is reached by the transport of the connection's
+  class (§5.7 of 15.2): public addresses, the operator's proxy included, or the listed networks for a private
+  connection. One mark for the base address and the token address.
+- **Every address of an application** [2] — the base address of the API, the token address, the revocation
+  address — is of the public class: an application has no private mark, and a connection that names one is never
+  private. An API or an authorization server inside a private network is not served through an application; it
+  belongs with the proposal on private networks.
+- **An authorization address is never dialled by Pandokos**: the person's browser goes there. Its form is
+  checked and nothing else.
+- **A hostile or broken endpoint** (a tenant chose it for its own client; an organization for its application):
+  no redirect is followed; the whole exchange ends at `oauth.token_timeout`; at most 64 KiB of the answer is
+  read; the transport does not decompress and the request says `Accept-Encoding: identity`; a token answer must
+  be one JSON object; `expires_in` is a number or a string of digits, read as seconds, bounded to one year, and
+  anything else is "no lifetime"; the tokens are checked byte by byte (§5.1); the `error` member is compared
+  with three known words and otherwise ignored; of a revocation's answer only the status is read; nothing of a
+  body is logged, stored or returned.
+- **Pools** are the transports' of 15.2, shared with calls. Behind the operator's proxy the requirement of D-16
+  of 15.2 covers these addresses too.
 
-### 5.10 Declarative member, CLI, lifecycle
+### 5.11 Declarative members, CLI, lifecycle
 
-- **Declarative.** An entry of `connections` takes the new members of `scheme`; no secret has a place in it. The
-  export lists, per connection, `connection <name>: credential` and `connection <name>: consent` as left out. A plan
-  never proposes an update that would discard a client secret or a grant: it is a conflict line and makes no call.
-- **CLI.** `pandokos connection consent <name> [--return-url]` prints the authorization address and its expiry;
-  `pandokos connection revoke-consent <name>`; `create` and `update` take the members.
-- **Deletion.** The two tables go with their connection by the cascade; the eraser of 15.1 is unchanged.
-- **Move.** `connection_grant` is a record, order 67: the tenant is suspended from before the export until after
-  the import (ADR 0085), so no renewal changes it meanwhile, and the sealed tokens open at the destination because
-  the data key travels. `connection_consent` is excluded and deleted at release: ten minutes of state of a cell.
-  **After a move the consent is valid** (a refresh token is bound to the client, not to the redirect address) **and
-  the redirect address is the destination cell's**: it is registered at the provider before the next consent
-  there. The move guide says so.
-- **15.4** keeps: the export kind with the grant's metadata, the check of a bundle's sealed values (grants
-  included), the proofs against a real authorization server, the oversight of an organization.
+- **Declarative.** An entry of a tenant's `connections` takes the new members of `scheme`; for the second type
+  that is `application` by name, with no `base_url`. No secret has a place in it. The export lists `connection
+  <name>: credential` and `connection <name>: consent` as left out. A plan never proposes an update that would
+  discard a client secret or a grant: it is a conflict line and makes no call. An organization's document has no
+  member for applications yet (15.4).
+- **CLI.** `create` and `update` of a connection take the members [1]. `pandokos connection consent <name>
+  [--return-url]`, `connection revoke-consent <name>`, `connection applications`; `pandokos organization
+  oauth-application list|get|set|delete` (the secret read from a file or the standard input, as the sign-in
+  provider's; `--void-consents`) [2].
+- **Deletion of a tenant.** The grant and the started consent go with their connection by the cascade; the
+  eraser of 15.1 also deletes the tenant's queued revocations, unsent. Nothing of the application changes.
+- **Deletion of an organization.** `organization_erase` runs when every tenant is erased, so no connection names
+  an application; it deletes the organization's rows of `organization_secret`, and the applications go by the
+  cascade from their secret.
+- **The worker's job** [2], every five minutes, one definer function (`connection_hygiene`): it deletes the
+  queued revocations older than fifteen minutes, whatever the state of their tenant, and the grants whose
+  application is no longer at their version. So a revoked token is never kept beyond fifteen minutes, and a
+  refresh token voided by the organization does not stay sealed in a connection nobody calls. It writes no
+  audit row and sends nothing.
+- **Move of an organization between cells.** `organization_secret` (the kernel's inventory) and
+  `organization_oauth_application` (the module's part) are records, exported before and imported before the
+  tenants' connections; the bundle's check opens the secrets and wraps them for the destination as it does the
+  kernel's two. `connection_grant` is a record of the tenant, order 67: tenants are suspended for the whole move
+  (ADR 0085), so no renewal changes it. `connection_consent` and `connection_revocation` are excluded and
+  deleted at release. **After a move the consents are valid** (a refresh token is bound to the client, not to
+  the redirect address) **and the redirect address is the destination cell's**: the organization registers it at
+  the provider, once per application, before the next consent there.
 
-### 5.11 Configuration, log, traces, metrics
+### 5.12 Configuration, log, traces, metrics
 
 | Key | Variable | Type | Default | Bounds |
 |---|---|---|---|---|
-| `credential-broker.oauth.public_origin` | `PANDOKOS_CREDENTIAL_BROKER_OAUTH_PUBLIC_ORIGIN` | URL | empty | `https://host[:port]`, or `http://` with a loopback host; the rule of `auth.public_origin` |
-| `credential-broker.oauth.token_timeout` | `…_OAUTH_TOKEN_TIMEOUT` | duration | `10s` | 1 s to 60 s |
+| `credential-broker.oauth.token_timeout` [1] | `PANDOKOS_CREDENTIAL_BROKER_OAUTH_TOKEN_TIMEOUT` | duration | `10s` | 1 s to 60 s |
+| `credential-broker.oauth.public_origin` [2] | `…_OAUTH_PUBLIC_ORIGIN` | URL | empty | `https://host[:port]`, or `http://` with a loopback host; the rule of `auth.public_origin` |
 
-Both of scope installation, read by `serve`. No default for the origin and no fallback to `auth.public_origin`:
-the address is registered at providers, and an origin that changes by itself breaks every later consent. Fixed, not
-keys: the margin (60 s), the life of a started consent (10 min), the backoff (5 s to 5 min), the returns in
-flight (16), the age before a `401` marks a token (60 s).
+Both of scope installation, read by `serve`. The origin is the one at which browsers reach the data plane; it is
+read by the administration role, which builds the redirect address. No default and no fallback to
+`auth.public_origin`: the address is registered at providers, and an origin that changes by itself breaks every
+later consent. Fixed, not keys: the margin (60 s), the life of a started consent (10 min), the backoff (5 s to 5
+min), the returns in flight (16), the age before a `401` marks a token (60 s), the sender's period (15 s), its
+three attempts, the fifteen minutes and the period of the worker's job.
 
-Nothing below names a tenant, an account, a connection, a host, a path, a scope or a client identifier (ADR 0055).
+Nothing below names a tenant, an organization, an account, a connection, an application, a host, a path, a scope
+or a client identifier (ADR 0055).
 
-- **`token request`** (info; warning when the class is not `ok`): `request_id`, `trace_id`, `grant`
-  (`authorization_code`, `refresh_token`, `client_credentials`), `outcome` (`ok` or a class of §5.6), `status`,
-  `duration_ms`, `rotated`, `settled`. **`consent returned`** (info): `request_id`, `outcome` (the six of §5.5,
-  `connected`, `unknown_state`, `invalid_request`, `busy`), `duration_ms`. `brokered call` gains no key: its
-  `error_code` has the two codes. `egress blocked` is the guard's.
+- **`token request`** (info; warning when the outcome is not `ok`): `request_id`, `trace_id`, `grant`
+  (`client_credentials` [1]; `authorization_code`, `refresh_token`, `revocation` [2]), `outcome` (`ok` or a
+  class of §5.7), `status`, `duration_ms`, `settled`, and `rotated` [2]. `brokered call` gains no key: its `error_code`
+  has the two codes. `egress blocked` is the guard's. The return of a consent has no line of its own: M89 counts
+  it and the audit log records it.
 - **Spans.** A token request is a client span named `POST` with `http.request.method` only, child of the span of
   the call or of the return. The return has a server span named `GET /-/oauth/callback` with the constant path;
   the query is never an attribute.
 
 | ID | Instrument | Type, unit | Attributes (closed values) |
 |---|---|---|---|
-| M88 | `pandokos.broker.token.duration` | histogram, `s` | `pandokos.broker.grant` (3), `pandokos.broker.token.outcome` (`ok` and the seven classes) |
-| M89 | `pandokos.broker.consents` | counter, `{consent}` | `pandokos.broker.consent.outcome` (the ten of the line) |
+| M88 [1] | `pandokos.broker.token.duration` | histogram, `s` | `pandokos.broker.grant` (one value, then four), `pandokos.broker.token.outcome` (`ok` and the classes: six, then seven) |
+| M89 [2] | `pandokos.broker.consents` | counter, `{consent}` | `pandokos.broker.consent.outcome` (`connected`, the six of §5.6, `invalid_request`; a return refused for lack of a place counts as `unavailable`) |
 
-### 5.12 Audit
+### 5.13 Audit
 
-One row of the tenant's log each; resource type `connection`, resource the connection's ID.
+Resource type `connection` (the tenant's log) or `organization_oauth_application` (the organization's).
 
-| Action | Written by | Detail |
-|---|---|---|
-| `connection_consent.start` | The administration, in the transaction | name, `return_host` (the host only), `expires_at` |
-| `connection_consent.complete` | The gateway role through `connection_consent_record`, actor `anonymous`, outcome `success` or `failure` | name, `outcome` (§5.5), `renewable` and the granted scopes on success |
-| `connection_consent.revoke` | The administration | name, `consented_at` |
+| Action | Log | Written by | Detail |
+|---|---|---|---|
+| `connection_consent.start` [2] | tenant | The administration, in the transaction | name, application, `return_host` (the host only), `expires_at` |
+| `connection_consent.complete` [2] | tenant | The gateway role through `connection_consent_record`, actor `anonymous`, outcome `success` or `failure` | name, `outcome` (§5.6), `renewable` and the granted scopes on success |
+| `connection_consent.revoke` [2] | tenant | The administration | name, `consented_at`, `service_revocation` |
+| `connection_consent.revoke_service` [2] | tenant | The gateway role through `connection_revocation_finish`, actor `host` | name, `outcome` (§5.5), `attempts` |
+| `organization_oauth_application.create`, `.update`, `.delete` [2] | organization | The administration | name, the members (none is a secret), `secret_changed`, `consents_voided` |
 
-`connection.update`, `connection_credential.write` and `.revoke` gain `grant_discarded` when true; the scheme in a
-detail has the new members (none is a secret). A renewal is not audited: it is not a change somebody made, and one
-row an hour per connection would be traffic. What the provider did to a grant is the event of §5.8.
+`connection.update`, `connection_credential.write` and `.revoke` gain `grant_discarded` when true [1];
+`connection.delete` gains `grant_discarded` [1] and `service_revocation` [2]. The pass that seals an
+organization's secrets again writes the row the kernel's two passes write. A renewal is not audited: it is not a
+change somebody made. What the provider did to a grant is the event of §5.9.
 
 ## 6. Isolation, permissions, security
 
-- Two tables in the isolation harness with their fixtures and the matrix of §5.2; the new definer functions in
-  the list of the schema lint (L-22).
-- **Permissions: none is new.** `connection:rotate` starts a consent, `connection:delete` revokes one,
-  `connection:read` reads the state. Starting a consent lets its holder bind an account at the provider, which is
-  what writing a bearer token already lets them do.
-- The administration role cannot read the sealed tokens or the sealed verifier; the gateway role cannot read a
-  started consent but by the hash of its state.
-- Where secrets exist in clear: the request body of `PUT …/credential` (15.1); the state, once, in the answer of
-  the start; in the gateway role, the client secret, the refresh token and the verifier for the time of one token
-  request, and the access token in the resolver's cache. Each is a `secret.Secret` up to the function that writes
-  the token request or the header.
-- The threat lists the tests follow: §5.5 (the return), §5.9 (the token address), §5.3 (a redirected secret), §5.6
-  (a lost refresh token).
-- **Canaries** (T-1804): client secret, refresh token before and after a replacement, access token, code, state,
-  verifier, and a provider's hostile `error_description`.
+- Five tables in the isolation harness with their fixtures: `connection_grant` [1]; `connection_consent`,
+  `connection_revocation`, `organization_oauth_application` and the kernel's `organization_secret` [2], the last
+  two in the organization scope (L-25), with the matrix of §5.2 and §5.4. The definer functions are in the list
+  of the schema lint (L-22).
+- The administration role cannot read a sealed token, the sealed verifier or an organization's sealed secret,
+  and moves a token to the queue of revocations without reading it; the gateway role cannot read a started
+  consent but by the hash of its state, and cannot list an organization's applications.
+- Where secrets exist in clear: the request bodies that write a client secret; the state, once, in the answer of
+  the start; in the gateway role, the client secret, the refresh token and the verifier for the time of one
+  request, and the access token in the resolver's cache. Each is a `secret.Secret` up to the function that
+  writes the request or the header.
+- **Canaries** (T-1804): both client secrets, refresh token before and after a replacement and when revoked,
+  access token, code, state, verifier, and a provider's hostile `error_description`.
 
 ## 7. Test infrastructure and CI
 
-- **`test/fakeidp` fits and is extended**, with no change of what its existing tests see: the grants
-  `refresh_token` and `client_credentials` at `/token`; switches for replacing the refresh token on use, revoking a
-  grant, the lifetime (a number, a string, absent), the granted scope, an answer without a refresh token, and the
-  existing ones (status, body, delay, redirect). It serves TLS under its own authority on loopback: connections of
-  the tests are private with `127.0.0.0/8` listed and `upstream.tls.ca_file` set, as in 15.2.
-- The resolver's tests take a clock and the fake provider; the return's tests drive the provider's `Authorize` as
-  the browser. `test/instance` runs both grants through the real listeners.
-- No new CI job, container or dependency. `make test-upgrade` runs v0.5.0 on schema 32.
+- **`test/fakeidp` fits and is extended**, with no change of what its existing tests see: at `/token` the grant
+  `client_credentials` [1] and `refresh_token` [2]; a revocation endpoint (RFC 7009) with its own faults [2];
+  switches for the lifetime (a number, a string, absent) and the granted scope [1], for replacing the refresh
+  token on use, revoking a grant and an answer without a refresh token [2], and the existing ones (status, body,
+  delay, redirect). It serves TLS under its own authority on loopback.
+- **Reaching it.** A client-credentials connection of the tests is private, with `127.0.0.0/8` listed and
+  `upstream.tls.ca_file` set, as in 15.2. An application's addresses are public, so the tests of the second
+  pull request reach the fake provider and the fake API through `testutil.ConnectProxy` and the operator key
+  `upstream.proxy.url`, under host names: with a proxy the public class may dial what the proxy reaches. No
+  switch is added for tests.
+- **Time.** The decisions are on the database's clock, so a test moves time by rewriting, as the owner, the
+  timestamps of the rows (`access_expires_at`, `access_obtained_at`, `lease_until`, `retry_at`, `next_at`,
+  `expires_at`, `created_at`); no clock is injected into the return or the sender. "A holder that never
+  settles" is a held provider (`fakeidp.TokenDelay`) with `lease_until` moved back; "a settle that fails" is a
+  sealer of the test that fails a given number of times (the resolver takes the one method it calls).
+- The return's tests drive the provider's `Authorize` as the browser. `test/instance` runs both grants through
+  the real listeners. The sender is driven by its tests one pass at a time.
+- No new CI job, container or dependency. `make test-upgrade` runs v0.5.0 on schema 32, then 34.
 
 ## 8. Decisions
 
-| # | Decision |
-|---|---|
-| D-1 | Two scheme types, `oauth2_client_credentials` and `oauth2_authorization_code`; the list of five stays closed |
-| D-2 | The access token is presented as `Authorization: Bearer` only; the resolver hands it to the handler as a `bearer` credential |
-| D-3 | Members: `token_url`, `client_id`, `client_auth` (`basic`, `post`), `scopes`; and `authorization_url`, `authorization_params` for the consent. Confidential clients only |
-| D-4 | `authorization_params` is a free map with a closed list of refused names; the token request takes no extra parameter |
-| D-5 | The endpoint addresses follow the base address's rules and keep a trailing slash; the token address is dialled through the transport of the connection's class; the authorization address is never dialled |
-| D-6 | The client secret is the admin-written credential of 15.1; one sealed copy per connection; no installation-wide secret |
-| D-7 | `connection_grant` holds what the broker obtained, one row per connection; `connection_consent` holds a started consent, one row per connection |
-| D-8 | The access token is stored sealed; the gateway role seals, in the domain of the client secret |
-| D-9 | The discard has two classes (§5.3): what can move a secret discards everything; `authorization_url`, `scopes` and `authorization_params` discard the grant and keep the client secret; replacing the client secret keeps the grant |
-| D-10 | `connection.settings_version`, set by the database, binds grants and started consents to the settings they were obtained for |
-| D-11 | A consent is started by `startConnectionConsent` with `connection:rotate`; it returns the authorization address; no idempotency key |
-| D-12 | The state is 32 random bytes kept as a hash; the verifier is random, sealed, never derived from the state; PKCE `S256` always |
-| D-13 | A started consent lives ten minutes, is used once and is replaced by the next start |
-| D-14 | Pandokos binds a consent to tenant, connection and settings version and to no person; no cookie. The caller binds the browser |
-| D-15 | The return is `GET /-/oauth/callback` on the inference listener, by the gateway role, because the exchange opens the client secret |
-| D-16 | The redirect address is `credential-broker.oauth.public_origin` + `/-/oauth/callback`; no default, no fallback |
-| D-17 | `return_url` is optional, per start, `https`, stored with the consent; the browser is redirected only for a known state; without it the answer is JSON |
-| D-18 | `iss` is not checked and no issuer is configured: a code never leaves for another token address than its connection's, and no public client is served |
-| D-19 | An answer without a refresh token is a consent that worked; the view says `renewable: false` |
-| D-20 | Renewal is on demand in the resolver, at a margin of 60 s or half the lifetime; no job |
-| D-21 | One renewal at a time: in the process by sharing, across replicas by a lease on the grant's row; no database connection while the provider is awaited |
-| D-22 | The settle stores the access token and a replaced refresh token in one update, fenced by the lease token and the settings version; it is retried; the residual of a process that dies in between is stated |
-| D-23 | Failures have seven classes; `invalid_grant` on a refresh deletes the tokens; every other class is tried again after a backoff of 5 s to 5 min recorded on the row |
-| D-24 | A `401` of the API is returned unchanged and marks a renewable token of at least 60 s as refused; nothing is replayed |
-| D-25 | `expires_in` missing or unreadable means no known lifetime: the token is used until the API refuses it |
-| D-26 | `status` gains `consent_required` and `renewal_failing`; a call gains `409 consent_required` and `502 renewal_failed` with `Retry-After` |
-| D-27 | One event type, `io.pandokos.connection.renewal_failed.v1`, written by a trigger on a refusal of the grant; none for failures that pass |
-| D-28 | Kernel migration 0032 replaces the list of event types in `event_destination` by a check of form; L-24 is amended for that constraint |
-| D-29 | Three audit actions; the completion is written by the gateway role through a definer function, actor `anonymous`; renewals are not audited |
-| D-30 | No revocation at the provider |
-| D-31 | No new permission |
-| D-32 | The cache of 15.2 holds the access token until the earlier of `cache.credential_ttl` and the renewal time; changes of a grant notify `vault:<tenant>` |
-| D-33 | Migration 0031 in the module's directory and 0032 in the kernel's, both `compatible-from 27`; the probe's becomes 0033 |
-| D-34 | `connection_grant` moves as a record, `connection_consent` stays with the cell; both are erased by the cascade |
-| D-35 | Two configuration keys; two instruments, M88 and M89; two log lines |
+Each is argued in the section named.
+
+| # | Decision | § |
+|---|---|---|
+| D-1 | Two scheme types; the list of five stays closed | 5.1 |
+| D-2 | The access token is presented as `Authorization: Bearer` only, handed to the handler as a `bearer` credential | 5.1 |
+| D-3 | The client-credentials client is the tenant's, in the connection. The authorization-code client is an OAuth application of the tenant's organization; applications exist at that level only. Confidential clients only | 5.1 |
+| D-4 | An application holds everything a tenant must not choose: the one base address, the three addresses, the client, the sealed secret, the scopes, the parameters. A connection of that type names it and holds name, description, `enabled`, access | 5.3 |
+| D-5 | Several applications per organization, for several services, endpoints or sets of scopes; each is for every tenant. Two permissions of the organization scope; the secret is write-only | 5.3 |
+| D-6 | The kernel gains `organization_secret`, known by name to the rotation, the erasure and the move; it names no table of a module | 5.2 |
+| D-7 | A tenant's session reaches its organization's applications and their secret only through definer functions bound to its own organization | 5.2, 5.3 |
+| D-8 | An application's `version` grows with its six members and voids the consents of every tenant with no write in any; the `PUT` acknowledges it; a change of where the secret is sent carries it again; a new secret keeps the consents | 5.3 |
+| D-9 | An application in use is not deleted; disabling stops its calls within seconds and keeps the consents. A tenant reads name, description, base address, scopes, `enabled` | 5.3 |
+| D-10 | `connection_grant` holds what the broker obtained; the access token is stored sealed; the gateway role seals | 5.4 |
+| D-11 | A change of what a grant was obtained for discards it; `connection.settings_version`, set by the database, enforces it across roles | 5.4 |
+| D-12 | `startConnectionConsent` with `connection:rotate`; no idempotency key; no new permission of a tenant | 5.5 |
+| D-13 | State kept as a hash; verifier random and sealed; PKCE `S256`; ten minutes, one use, replaced by the next start | 5.5 |
+| D-14 | Pandokos binds a consent to tenant, connection and versions and to no person; the caller binds the browser | 5.5 |
+| D-15 | The return is `GET /-/oauth/callback` on the inference listener, by the gateway role | 5.6 |
+| D-16 | The redirect address is the configured origin plus that path, built by the administration, stored with the started consent; no default | 5.5 |
+| D-17 | `return_url` is optional, per start; a redirect only for a known state | 5.5, 5.6 |
+| D-18 | `iss` is not checked: no tenant chooses an address | 5.6 |
+| D-19 | An answer without a refresh token is a consent that worked | 5.6 |
+| D-20 | Renewal on demand, at a margin of 60 s or half the lifetime, on the database's clock; no job | 5.7 |
+| D-21 | One renewal at a time: shared in the process, a lease across replicas, no database connection while the provider is awaited; only the holder waits while the stored token is valid | 5.7 |
+| D-22 | The settle is one update fenced by the records that were used and the versions, on its own context, retried; the residual is stated | 5.7 |
+| D-23 | Seven failure classes; `invalid_grant` on a refresh deletes the tokens; the others are tried again after a backoff of 5 s to 5 min on the row | 5.7 |
+| D-24 | A `401` of the API is returned unchanged and marks a renewable token of at least 60 s; nothing is replayed | 5.7 |
+| D-25 | `expires_in` missing or unreadable: the token is used until the API refuses it | 5.7 |
+| D-26 | Two statuses, two codes; a disabled application reads `no_credential` | 5.8 |
+| D-27 | One event type of the tenant, written by a trigger, always; a refused client is also marked on the application, cleared by the next success; no event of the organization | 5.8, 5.9 |
+| D-28 | Kernel migration 0031 replaces the list of event types by a check of form; L-24 is amended | 5.9 |
+| D-29 | The audit actions; the gateway role writes its two through definer functions with typed arguments; renewals are not audited | 5.13 |
+| D-30 | An explicit revocation and the deletion of a connection tell the service from a queue: one row at a time, three attempts in five minutes, the row destroyed in every case; nothing else tells; a consent empties the queue of its application | 5.5 |
+| D-31 | Every address of an application is public; a client-credentials token address follows the connection's mark; an authorization address is never dialled | 5.10 |
+| D-32 | The cache ends at the renewal time; a grant deleted or emptied notifies the tenant's caches, a renewal nothing, an application disabled or changed the organization's | 5.4 |
+| D-33 | Two pull requests: migrations 0031 and 0032 with the probe at 0033, then 0033 and 0034 with the probe at 0035; all `compatible-from 27` | 2 |
+| D-34 | Grants and applications move as records; started consents and queued revocations stay with the cell; one job of the worker removes old revocations and void grants | 5.11 |
+| D-35 | Two configuration keys; M88 and M89; one log line | 5.12 |
 
 ## 9. Tests
 
 IDs continue after T-1749 and T-R164. "unit" needs nothing; "idp" = the fake provider, no database; "db" =
-PostgreSQL (with the fake provider where a token is asked); "api" = administration API with database; "pipe" = the
-handler with fakes; "inst" = a whole instance.
+PostgreSQL (with the fake provider where a token is asked); "api" = administration API with database; "pipe" =
+the handler with fakes; "inst" = a whole instance. The last column is the pull request. **A test marked "1, 2"
+is written in the first with its client-credentials cases and gains cases in the second; the second changes no
+assertion of the first** but the counted values that plan.md lists per half. T-1811 is not used.
 
 ### New tests
 
-| ID | Kind | What it proves |
-|---|---|---|
-| T-1750 | unit | Scheme types: the closed list of five; for each new type the required members, the refused ones, the default of `client_auth`; `client_id` bounds; a member of another type is refused |
-| T-1751 | unit | Endpoint addresses: accepted forms and their canonical form (a trailing slash kept), each refusal (query, fragment, user information, encoding, `http` without the mark, a host a resolver reads as an address); `CheckAddress` on the token address, not on the authorization address; no error quotes the input |
-| T-1752 | unit | `scopes` (bytes, count, length, repetition, empty) and `authorization_params` (name pattern, every refused name in any case, value bytes, more than 16) |
-| T-1753 | unit | The client secret of the new types and a token of the provider: length, bytes outside `0x20`–`0x7E`, CR and LF, spaces at the ends; no message holds the value |
-| T-1754 | unit | `StatusOf`: the table of §5.7 in its order, for each type; a token that expired, one without lifetime, each failure class |
-| T-1755 | unit | The discard: for each member, alone and combined, the class of §5.3; another spelling of the same value is no change; `Scheme.Equal` |
-| T-1756 | unit | Fuzz targets `FuzzEndpointURL` (an accepted input is a fixed point without query or user information) and `FuzzTokenAnswer` (never panics; an accepted answer has tokens that pass §5.1 and a lifetime within the bound); seeds run as tests |
-| T-1757 | unit | The authorization address: each parameter once, the redirect address exact, `scope` absent for none, the challenge is `S256` of the verifier, the extra parameters appended, a parameter already in the stored address is not possible; state and verifier are 43 characters and differ at every call |
-| T-1758 | idp | The token request of each grant: the form members exactly, `Content-Type`, `Accept`, `Accept-Encoding: identity`; `basic` with identifier and secret form-encoded, `post` in the body, never both; no `scope` on a refresh; no redirect followed |
-| T-1759 | unit | The answer: `expires_in` as a number, a string of digits, absent, negative, a fraction, beyond a year; `token_type` in any case, absent, another; `scope`; with and without a refresh token; a token with a control byte or too long; a body over the limit, not JSON, an array; a `200` with `error`; a compressed body |
-| T-1760 | idp | Classes: the table of §5.6 status by status and `error` by `error`, a timeout, a refused connection, an untrusted certificate, a refusal of the guard; `error_description` and `error_uri` are in no error text (canary) |
-| T-1761 | db | Migration 0031: the columns, each constraint (members per type, addresses, `client_auth`, scopes, parameters), `compatible-from 27`, L-24 and the schema lint without a finding, `migrations.sum` current |
-| T-1762 | db | `settings_version`: grows for each member of the first two rows of §5.3 and for nothing else; no role can set it; the change deletes the grant and the started consent; the guard refuses each member of the first row while a client secret is stored and allows the second row |
-| T-1763 | db | The two tables: isolation for each role (the harness); the matrix of §5.2 with the column privileges; the constraints; `tenant_open`; the cascade from the connection |
-| T-1764 | db | `connection_consent_take`: returns the row once and deletes it; nothing for another hash; says expired and tenant not active; runs without a tenant's session; only the gateway role executes it; L-22 holds |
-| T-1765 | db | `connection_consent_record`: one audit row of the session's tenant with the actor `anonymous`; refuses malformed arguments and a connection that is not the tenant's; the chain of the log verifies |
-| T-1766 | db | The event trigger: each of the four reasons writes one event whose document validates against the schema; the same reason again writes none; the passing classes write none; after a success the next refusal writes again; no address or scope in the data |
-| T-1767 | db | Kernel migration 0032: a destination may name the new type and the three old ones; a malformed name, a null, seventeen names are refused; `compatible-from 27`; L-24 as amended has no finding, and refuses the same replacement of another constraint, in two statements, or without the bound of sixteen |
-| T-1768 | api | Create, get and update of both types: canonical members, defaults, `status` (`no_credential`; with the secret `consent_required` or `ready`); every refusal of §5.1 is `400` with its field and writes nothing |
-| T-1769 | api | The discard through the API: each member of the first row removes client secret, grant and started consent and says both in answer and audit; each of the second row removes the grant and the started consent only; `description`, `enabled`, `access` remove nothing |
-| T-1770 | api | Writing the client secret keeps the grant and clears a recorded failure; revoking it removes the grant; `revokeConnectionConsent` removes grant and started consent, is `409 invalid_state` when there is neither, and is audited |
-| T-1771 | api | `startConnectionConsent`: the members of the address (parsed), `expires_at`, `no-store`; the row holds the hash of the state and a sealed verifier that opens to one whose challenge is in the address; a second start voids the first; the refusals of §5.4 step 1 and of `return_url`, each with nothing written |
-| T-1772 | api | The two operations in the role matrix, with a key limited by scopes, across tenants (the `404` of a missing connection), for a suspended tenant and one being deleted; organization and platform keys reach neither |
-| T-1773 | api | The view: `grant` after a consent, a renewal, each failure class, without a refresh token; absent for the static types and after a discard; the `status` filter of the list for the five values; no sealed column is reachable by the admin role |
-| T-1774 | api | Audit: the rows of §5.12 written by the administration, with the host of the return address only; reads and refusals write none |
-| T-1775 | api | Declarative: a document with both types validates, plans and applies; the export has the members and both left-out lines; an update that would discard a client secret or a grant is a conflict and makes no call |
-| T-1776 | unit | CLI: `consent` prints address and expiry, `revoke-consent`, the flags of the members; every operation has a command |
-| T-1777 | db | Client credentials: the first `Resolve` makes one token request, stores the token sealed and returns a `bearer` connection with it; the second makes none; another resolver on the same database makes none |
-| T-1778 | db | When: with a clock, no renewal before the margin and one at it; half the lifetime for a short token; a token without lifetime is not renewed by time |
-| T-1779 | db | Refresh: the request carries the stored refresh token; a replaced one is stored under a new record in the same update as the access token and the old record opens nothing; without one in the answer the stored one stays |
-| T-1780 | db | One at a time: fifty concurrent `Resolve` in one resolver make one request; two resolvers racing make one, and the second uses what the first stored; with a pool of one connection and a slow provider, other statements run meanwhile |
-| T-1781 | db | The lease: a holder that never settles is replaced after `lease_until`; its late settle changes no row and its tokens are discarded; a failed settle is tried again and succeeds |
-| T-1782 | db | The residual, as stated: a result that is never settled leaves the old refresh token; with a provider that replaces without grace the next renewal is `invalid_grant` and the connection `consent_required` |
-| T-1783 | db | Failures: `invalid_grant` on a refresh deletes both tokens and gives `ErrConsentRequired`; the other classes keep them, give `ErrRenewalFailed` with the time left and follow the backoff to its cap; within it no request is sent by any resolver; a success clears the record |
-| T-1784 | db | The fence: settings changed while a token request is in flight: nothing is stored, the row of the old version is read as absent and removed by the next renewal, and no token obtained for the old settings is ever returned |
-| T-1785 | db | The mark: `Refused` on a renewable token of 60 s or more makes the next `Resolve` renew; a younger one, one that is not renewable and one already replaced are left alone |
-| T-1786 | db | The cache: an entry ends at the earlier of the lifetime and the renewal time; a renewal, a failure and a revocation through one instance reach another within two seconds; taking a lease sends no notification |
-| T-1787 | db | A grant without a refresh token whose access token expired: `ErrConsentRequired`, and the failure `expired` recorded once |
-| T-1788 | db | The gateway role seals: what it stored opens with the module's unsealer under its record and no other; without a data key it stores nothing and answers unavailable |
-| T-1789 | pipe | A call through each new type: the API receives `Authorization: Bearer <access token>` and never the caller's; an echo of the token in a header is removed; `409 consent_required` and `502 renewal_failed` with `Retry-After`, in the problem shape, in their place in the order of steps, with no record and nothing forwarded |
-| T-1790 | pipe | A `401` of the API reaches the caller unchanged (status, `WWW-Authenticate`, body, no `X-Pandokos-Error`) and `Refused` is called once with the grant that was used; no other status calls it; a streamed body is not affected |
-| T-1791 | pipe | Waiting: calls that arrive during a slow renewal are all served after it with one request; when it fails all get `502`; a caller that leaves while waiting frees its place |
-| T-1792 | pipe | The dispatch: `/-/oauth/callback` with and without a query reaches the return without a Pandokos credential; `/-/oauth/x`, `/-/oauth/callback/x` and an encoded spelling are `404 not_found`; another method is `405`; without a return handler it is `404`; brokered calls are unchanged |
-| T-1793 | db | A consent end to end with the fake provider as the browser: the token request has the code, the redirect address, the verifier of the challenge and the client's authentication; the grant holds both tokens sealed, the scope and `consented_at`; `303` to the return address with `consent=connected` and its own query kept; without a return address `200` and the JSON; the audit row; `status: ready` |
-| T-1794 | db | Binding: the same return twice, and twice at once, stores once; a state of a start that was replaced is unknown; an expired one answers `expired`; settings changed since the start answer `connection_changed`; a deleted connection is an unknown state; a suspended tenant answers `unavailable`; two tenants with connections of one name never cross |
-| T-1795 | db | The provider's side: `error=access_denied` is `denied` and no token request is made; another `error`, and no `code`, are `provider_error`; a refused, unreachable or unusable exchange is `exchange_failed`; a grant that was stored before is untouched by each; each writes its audit row with outcome `failure` |
-| T-1796 | pipe | The form: a query over the limit, `state` or `code` repeated, a state of another length or alphabet, a code with a control byte: `400` with no statement run; an unknown state is `400` and never a redirect; the four headers on every answer; nothing of `state`, `code`, `error` or `error_description` is in any answer; `iss` changes nothing |
-| T-1797 | pipe | The cap: with sixteen returns held by a slow provider the next is `503` at once; no place of `call.max_concurrent` is taken; the goroutines return |
-| T-1798 | db | An exchange that returns no refresh token: `connected`, `renewable: false`, and `consent_required` once the access token expired |
-| T-1799 | db | A new consent replaces a working grant; a renewal in flight at that moment discards its result |
-| T-1800 | pipe | The token address: a connection that is not private and resolves to loopback fails with class `egress`, nothing dialled, `egress blocked` logged; a private one inside the list passes; with a proxy configured a public one leaves through `CONNECT`; a redirect is not followed; a slow body ends at the timeout; a body without end is read to the limit and cut |
-| T-1801 | inst | Both grants on the composition: the connection, the secret, the consent through the real listeners, a call that arrives with the token; a short lifetime renewed without the caller noticing; a grant revoked at the provider: `409 consent_required`, `status`, and the event exported and delivered to a destination that names its type |
-| T-1802 | inst | Two instances on one database under concurrent calls with a provider that replaces refresh tokens: one request per lifetime, no `invalid_grant`, both use the new token |
-| T-1803 | inst | The switches: with `call.enabled` false the return is the gateway's `404` and the start `409`; with the origin empty the start is `409`; a process without the gateway role serves no return |
-| T-1804 | inst | **Canary.** Client secret, refresh token (before and after a replacement), access token, code, state, verifier and a hostile `error_description`, through successes and every failure of §5.5 and §5.6: in no answer of either listener (but the state in the address of the start, asserted as the one place), log line, span, metric text, audit row, event, idempotency record, or text of any table but the sealed columns (`apitest.Snapshot`) |
-| T-1805 | pipe | No tenant data in operational telemetry: with distinctive tenant, connection, client identifier, scopes, hosts and return address, none is in the log, the spans or the metrics; the keys of the two lines are the lists of §5.11 |
-| T-1806 | unit | Metrics: names, units and attributes of M88 and M89, every value from the closed lists; M85 has sixteen codes |
-| T-1807 | unit | Configuration: the two keys, their variables, defaults, bounds and scope; the rule of the origin; the redirect address is empty unless `call.enabled` and the origin are set |
-| T-1808 | db | Lifecycle: the deleter leaves nothing of a tenant in the two tables; T-1593 holds with six tables; the move carries `connection_grant` unchanged, order 67, and its tokens open at the destination; `connection_consent` is not in the bundle and is gone at release |
-| T-1809 | upgrade | The previous release on schema 32: its gateway and administration work; it lists a destination that names the new type and delivers the other types to it |
-| T-1810 | unit | The event type: the module declares one; its schema names it and is valid; `module.Check` passes; the enumeration of the API document has it |
-| T-1811 | db | Load: two thousand calls over twenty connections whose tokens last one second, sixty-four at a time, two resolvers: the number of token requests is within the lifetimes elapsed, no goroutine is left; clean under the race detector |
+| ID | Kind | What it proves | |
+|---|---|---|---|
+| T-1750 | unit | Scheme types: the closed list; the members each new type requires and refuses; the default of `client_auth`; `client_id` bounds. Second: the authorization-code type refuses every member but `application`, `base_url` and `private` included | 1, 2 |
+| T-1751 | unit | Endpoint addresses: accepted and canonical forms (a trailing slash kept); each refusal (query, fragment, user information, encoding, `http` without the mark, a host read as an address); `CheckAddress` on a token address; no error quotes the input | 1 |
+| T-1752 | unit | `scopes`: bytes, count, length, repetition, empty. Second: an application's members: the base address (form of 15.1, `https`, public), the three addresses (`CheckAddress` on those dialled only), `authorization_params` (pattern, every refused name in any case, values, more than 16); `VersionChanged` and `SecretMoved` member by member | 1, 2 |
+| T-1753 | unit | A client secret and a provider's token: length, bytes outside `0x20`–`0x7E`, CR and LF, spaces at the ends; no message holds the value | 1 |
+| T-1754 | unit | `StatusOf`: the order of §5.8; an expired token, one without lifetime, each failure class. Second: `consent_required`, a disabled application | 1, 2 |
+| T-1755 | unit | The discard: each member alone and combined gives the row of §5.4; another spelling of a value is no change; `Scheme.Equal`. Second: the application's name | 1, 2 |
+| T-1756 | unit | Fuzz: `FuzzEndpointURL` (an accepted input is a fixed point without query or user information), `FuzzTokenAnswer` (no panic; accepted tokens pass §5.1, the lifetime is within the bound); seeds run as tests | 1 |
+| T-1757 | unit | The authorization address: each parameter once, the redirect address exact, no `scope` for none, the challenge is `S256` of the verifier, the application's parameters appended; state and verifier are 43 characters and never repeat | 2 |
+| T-1758 | idp | The token request: the form exactly, `Content-Type`, `Accept`, `Accept-Encoding: identity`; `basic` form-encoded, `post` in the body, never both; no redirect followed. Second: the refresh (no `scope`) and the exchange | 1, 2 |
+| T-1759 | unit | The answer: `expires_in` as number, digit string, absent, negative, fraction, beyond a year; `token_type` any case, absent, other; `scope`; a token with a control byte or too long; a body too large, not JSON, an array, compressed; a `200` with `error`. Second: with and without a refresh token | 1, 2 |
+| T-1760 | idp | Classes: the table of §5.7 by status and by `error` (client credentials: `invalid_grant` is `refused`), timeout, refused connection, untrusted certificate, refusal of the guard; `error_description` is in no error text (canary). Second: `invalid_grant` of a refresh and of an exchange | 1, 2 |
+| T-1761 | db | Migration 0032, then 0034: columns and every constraint (members per type, addresses, `client_auth`, scopes for client credentials only; second: the application for its type only, which has no `base_url` and is not private); `compatible-from 27`; L-24 and the schema lint clean; `migrations.sum` current | 1, 2 |
+| T-1762 | db | `settings_version` grows for each member of the first two rows of §5.4 (second: and `application_id`) and nothing else; no role sets it; the change deletes the grant (second: and the started consent, queueing no revocation); both guards of the client secret cover `token_url`, `client_id`, `client_auth` and allow `scopes`; a secret written while the token address changes is refused | 1, 2 |
+| T-1763 | db | The tenant tables (`connection_grant`; second: the other two and the added columns): isolation per role, the matrix of §5.4 by column, the constraints, `tenant_open`, the cascade from the connection, which a queued revocation survives | 1, 2 |
+| T-1764 | db | `connection_consent_take`: returns the row once and deletes it; nothing for another hash; reports expired and tenant not active; runs without a session; gateway role only; L-22 | 2 |
+| T-1765 | db | `connection_consent_record`: one audit row of the session's tenant, actor `anonymous`, the name read from the connection; refuses an unknown outcome, a malformed request ID, a connection of another tenant; the log's chain verifies | 2 |
+| T-1766 | db | The event trigger: each reason writes one event that validates against the schema; the same reason again, and the passing classes, write none; after a success the next refusal writes again; no address or scope in the data. Second: the application's name, `consent_required` | 1, 2 |
+| T-1767 | db | Kernel migration 0031: a destination names the new type and the three old ones; a malformed name, a null, seventeen names are refused; `compatible-from 27`; L-24 as amended is clean and still refuses the same replacement of another constraint, in two statements, or without the bound | 1 |
+| T-1768 | api | Create, get, update: canonical members, defaults, `status`; each refusal of §5.1 is `400` with its field and writes nothing. Second: a connection names an application; the view has the name and the application's base address; an unknown name and another organization's are the same `400`; `base_url`, `private: true` or a client member on that type is `400`; `…/credential` on it is `409` | 1, 2 |
+| T-1769 | api | The discard through the API: each member of the first two rows of §5.4 removes the grant, said in answer and audit; the client's members remove the secret too, `scopes` does not; `description`, `enabled`, `access` remove nothing. Second: naming another application removes grant and started consent | 1, 2 |
+| T-1770 | api | Writing the client secret keeps the grant and clears a failure; revoking it removes the grant. Second: `revokeConnectionConsent` removes grant and started consent, answers the three values of `service_revocation`, is `409` with neither and on a client-credentials connection, is audited | 1, 2 |
+| T-1771 | api | `startConnectionConsent`: the address (parsed) has the application's members and scopes; `expires_at`; `no-store`; the row has the state's hash, the two versions, the redirect address and a sealed verifier whose challenge is in the address; a second start voids the first; each refusal of §5.5 step 1 and of `return_url` writes nothing | 2 |
+| T-1772 | api | The consent operations and the tenant's list of applications: role matrix, a key limited by scopes, across tenants (`404`), a suspended tenant, one being deleted; organization and platform keys reach none | 2 |
+| T-1773 | api | The view: `grant` after a renewal and each failure class; absent for static types and after a discard; the `status` filter of the list; no sealed column reachable by the admin role. Second: after a consent, without a refresh token, absent after a change of the application's version | 1, 2 |
+| T-1774 | api | Audit: the rows of §5.13, each in its log; reads and refusals write none. Second: only the host of the return address | 1, 2 |
+| T-1775 | api | Declarative: a document with the type validates, plans, applies; the export has the members and the left-out line; an update that would discard a secret or a grant is a conflict and makes no call. Second: the second type, without `base_url` | 1, 2 |
+| T-1776 | unit | CLI: the flags of the members; second: the commands of §5.11; every operation has a command | 1, 2 |
+| T-1777 | db | Client credentials: the first `Resolve` makes one token request, stores the token sealed, returns a `bearer` connection; the second makes none; nor does another resolver on the same database | 1 |
+| T-1778 | db | When (timestamps moved): no renewal before the margin, one at it; half the lifetime for a short token; no renewal by time without a lifetime | 1 |
+| T-1779 | db | Refresh: the request goes to the application's token address with its client and the stored refresh token; a replaced one is stored under a new record in the same update as the access token, and the old record opens nothing; without one in the answer the stored one stays | 2 |
+| T-1780 | db | One at a time: fifty concurrent `Resolve` with no valid token make one request; two resolvers racing make one; **inside the margin, with a held provider, every other call returns the stored token at once**; with a pool of one connection and a slow provider other statements run; no goroutine left; race detector clean | 1 |
+| T-1781 | db | The lease: a holder that never settles is replaced after `lease_until`; a failed settle is tried again and succeeds; a caller's context ending before the provider answers does not stop the settle | 1 |
+| T-1782 | db | The fence and the residual: a holder back after its lease with a replaced refresh token stores it, and the replica that took over and was refused changes nothing; a result never settled leaves the old refresh token, and without grace at the provider the next renewal is `invalid_grant` and the connection `consent_required` | 2 |
+| T-1783 | db | Failures: each class keeps the token, gives `ErrRenewalFailed` with the time left once none is valid, follows the backoff to its cap (timestamps moved); within it no resolver sends a request; a success clears the record. Second: `invalid_grant` on a refresh deletes both tokens: `ErrConsentRequired` | 1, 2 |
+| T-1784 | db | Settings changed while a token request is in flight: nothing obtained for the old settings is ever returned; a lease row left at the old version is removed by the next renewal, which succeeds | 1 |
+| T-1785 | db | The mark: `Refused` on a renewable token of 60 s or more makes the next `Resolve` renew; a younger one and one already replaced are left alone (second: and one not renewable) | 1, 2 |
+| T-1786 | db | The cache: an entry ends at the earlier of the lifetime and the renewal time; a lease and a renewal notify nothing; revoking the client secret on one instance reaches another within two seconds. Second: so do a revoked consent and tokens dropped by `invalid_grant` | 1, 2 |
+| T-1787 | db | A grant without a refresh token whose access token expired: `ErrConsentRequired`, the failure `expired` recorded once | 2 |
+| T-1788 | db | The gateway role seals: what it stored opens with the module's unsealer under its record and no other | 1 |
+| T-1789 | pipe | A call through the type: the API receives `Authorization: Bearer <access token>`, never the caller's; an echo of the token is removed; `502 renewal_failed` with `Retry-After`, in the problem shape, at its step, with no record and nothing forwarded. Second: `409 consent_required` likewise | 1, 2 |
+| T-1790 | pipe | A `401` of the API reaches the caller unchanged (status, `WWW-Authenticate`, body, no `X-Pandokos-Error`) and `Refused` is called once with the grant used; no other status calls it; a streamed body is unaffected | 1 |
+| T-1791 | pipe | Waiting, with no valid token: calls arriving during a slow renewal are served after it with one request; when it fails all get `502`; a caller that leaves frees its place | 1 |
+| T-1792 | pipe | The dispatch: `/-/oauth/callback` with and without a query reaches the return without a Pandokos credential; `/-/oauth/x`, `/-/oauth/callback/x` and an encoded spelling are `404`; another method is `405`; without a return handler `404`; brokered calls unchanged | 2 |
+| T-1793 | db | A consent end to end, the fake provider as browser: the exchange has the code, the stored redirect address, the verifier of the challenge, the application's client authentication; the grant holds both tokens sealed, the two versions, the scope, `consented_at`; `303` to the return address with `consent=connected` and its query kept; without one `200` and the JSON; the audit row; `status: ready`; a call reaches the application's base address | 2 |
+| T-1794 | db | Binding: the same return twice, and twice at once, stores once; a replaced start's state is unknown; an expired one is `expired`; changed settings or application version, or a disabled application, are `connection_changed`; a deleted connection is an unknown state; a suspended tenant is `unavailable`; two tenants with one connection name on one application never cross | 2 |
+| T-1795 | db | The provider's side: `error=access_denied` is `denied` with no token request; another `error` or no `code` is `provider_error`; a refused, unreachable or unusable exchange is `exchange_failed`; an earlier grant is untouched by each; each writes its audit row with `failure` | 2 |
+| T-1796 | pipe | The form: a query too long, `state` or `code` repeated, a state of another length or alphabet, a code with a control byte: `400` with no statement run; an unknown state is `400`, never a redirect; the four headers on every answer; nothing of the request in any answer; `iss` changes nothing | 2 |
+| T-1797 | pipe | The cap: with sixteen returns held by a slow provider the next is `503` at once; no place of `call.max_concurrent` is taken; the goroutines return | 2 |
+| T-1798 | db | An exchange without a refresh token: `connected`, `renewable: false`, `consent_required` once the access token expired; a second such consent replaces the first | 2 |
+| T-1799 | db | A new consent replaces a working grant and sends nothing to the revocation address; its start and its completion each delete the tenant's queued revocations for the application (a deleted connection's included) and none of another application or tenant; a renewal in flight discards its result | 2 |
+| T-1800 | pipe | The addresses: a token address that is not private and resolves to loopback fails with `egress`, nothing dialled, `egress blocked` logged; a private one in the list passes; no redirect followed; a slow body ends at the timeout; an endless body is cut at the limit. Second: an application's base, token and revocation addresses use the public transport, through `CONNECT` with a proxy | 1, 2 |
+| T-1801 | inst | On the composition: a client-credentials connection, a call arriving with the token, a short lifetime renewed unnoticed, a refused client: `502`, `status`, the event exported and delivered to a destination naming its type. Second: an application, a connection naming it, the consent through the real listeners; a grant revoked at the provider: `409 consent_required`; a consent revoked in Pandokos reaches the provider's revocation endpoint | 1, 2 |
+| T-1802 | inst | Two instances, one database, concurrent calls, a provider that replaces refresh tokens: one request per lifetime, no `invalid_grant`, both use the new token; a queued revocation is sent once | 2 |
+| T-1803 | inst | The switches: with `call.enabled` false the return is the gateway's `404` and no sender runs; with the origin empty the start is `409`; a process without the gateway role serves no return and sends nothing | 2 |
+| T-1804 | inst | **Canary.** The tenant's client secret, the access token (second: the application's secret, the refresh token before and after a replacement and when revoked, code, state, verifier) and a hostile `error_description`, through successes and every failure of §5.5 to §5.7: in no answer of either listener (but the state in the start's address, asserted as the one place), log line, span, metric text, audit row, event, idempotency record, or text of any table but the sealed columns (`apitest.Snapshot`) | 1, 2 |
+| T-1805 | pipe | No tenant or organization data in telemetry: distinctive tenant, organization, connection, application, client identifier, scopes, hosts and return address are in no log, span or metric; the keys of `token request` are the list of §5.12 | 1, 2 |
+| T-1806 | unit | Metrics: names, units, attributes of M88 (second: M89), values from the closed lists; the codes of M85 | 1, 2 |
+| T-1807 | unit | Configuration: `token_timeout` (second: `public_origin` and its rule): variable, default, bounds, scope | 1, 2 |
+| T-1808 | db | Lifecycle of a tenant: the deleter leaves nothing in the module's tables, sends nothing, changes no application; T-1593 holds; the move carries `connection_grant` unchanged, order 67, and its tokens open at the destination; second: `connection_consent` and `connection_revocation` are not in the bundle and are gone at release | 1, 2 |
+| T-1809 | upgrade | The previous release on the new schema: its gateway and administration work; it lists a destination naming the new type and delivers the other types to it; second: no application can be created until the upgrade is complete | 1, 2 |
+| T-1810 | unit | The event type: the module declares one; its schema names it and is valid; `module.Check` passes; the API document's enumeration has it | 1 |
+| T-1812 | db | Kernel migration 0033: `organization_secret` with constraints, policy, grants; isolation in the organization scope; the administration cannot select `sealed`; the gateway role reads nothing; `compatible-from 27` | 2 |
+| T-1813 | db | `PutOrganizationSecret` and the opening: a value opens under its organization, purpose and record and no other (sealed bytes moved to another record do not open); replacing sets `set_at`; without an active key it is refused | 2 |
+| T-1814 | db | `tenant_organization_secret`, `OpenTenantOrganizationSecret`: in a tenant's session a record of its organization opens; another organization's, another purpose, an unknown one, and a call outside a tenant's session give nothing or are refused; gateway role only; the same with a transit key (the kernel's double) | 2 |
+| T-1815 | db | Rotation: the worker's pass seals the rows again and writes the organization's audit row; the old version is retired only when none is left under it; a secret replaced during the pass waits for the next | 2 |
+| T-1816 | db | Erasure of an organization whose tenants had connections naming its applications: its secrets are deleted before its keys, its applications with them; another organization's are untouched | 2 |
+| T-1817 | db | Move of an organization: the bundle has `organization_secret` and the applications before the connections; the check opens every secret and fails on a damaged one; at the destination the secret opens and a connection resolves and renews with the grant that travelled; the source keeps nothing after release; T-1593 holds | 2 |
+| T-1818 | db | The application's table: constraints, isolation in the organization scope, the matrix of §5.4; `version` grows with the six members of §5.3 and nothing else; no role sets it; `client_refused_at` changes only through `oauth_application_client` | 2 |
+| T-1819 | api | The four operations: create (the secret required); replace without the secret (kept) and with it (`secret_set_at` moves); a version member changed without `void_consents` is `409` and writes nothing, with it the answer says `consents_voided`; `token_url`, `revocation_url` or `client_id` changed without the secret is `400`; no read returns the secret; each refusal of §5.1 is `400` with its field; an address not public is refused; `409 upgrade_pending`; an organization without a key gets one | 2 |
+| T-1820 | api | The four operations: the role matrix of the organization scope (administrator; auditor reads; billing nothing), a key limited by scopes, across organizations (`404`), a suspended organization; a tenant's principal and a platform principal are `403` | 2 |
+| T-1821 | api | The tenant's list: name, description, base address, scopes, `enabled` of every application of its organization, of no other, and nothing else | 2 |
+| T-1822 | db | In a tenant's session: `tenant_oauth_applications` (administration only) and `tenant_oauth_application` return only the organization's; the table reads nothing; a connection inserted with, or updated to, another organization's application is refused; an organization's session reads no connection, grant, consent or revocation | 2 |
+| T-1823 | db | A change of the application's version (each of the six members): two tenants' grants read as absent at the next `Resolve` with no row of any tenant written; a renewal in flight stores nothing that is read; a started consent is `connection_changed`; a queued revocation ends `gave_up` unsent; a new secret, `client_auth` or the parameters keep every grant | 2 |
+| T-1824 | db | `enabled: false`: no consent starts, no token request is made, the connections read `no_credential`, a second instance refuses their calls within two seconds; enabling restores them with their grants | 2 |
+| T-1825 | api | Deletion: `409 invalid_state` while a connection of any tenant names the application, saying nothing of tenants; accepted after, and the secret's row is gone | 2 |
+| T-1826 | db | A refused client: `invalid_client` on a renewal, an exchange or a revocation sets `client_refused_at` once; the tenant's event has the reason and the application's name; the connection is `renewal_failing`; the next success clears the mark; nothing of another organization changes | 2 |
+| T-1827 | db | Two tenants on one application consent with different accounts: each call carries its own token; revoking, discarding or failing one changes nothing of the other | 2 |
+| T-1828 | db | `connection_grant_revoke`: in one transaction grant and started consent are gone and one row holds the sealed refresh token under its record (the access token without one); `not_configured` and `nothing_to_revoke` queue nothing; the administration cannot read the sealed column; `Resolve` after the commit is `ErrConsentRequired` on every instance | 2 |
+| T-1829 | db | The sender: `token`, `token_type_hint` and the application's client authentication, to the revocation address; a `200` deletes the row and writes `revoked` in one statement; the fake provider then refuses the token; a disabled application still sends | 2 |
+| T-1830 | db | Attempts: `503`, `429` and an unreachable service are tried again at the steps of §5.5 (timestamps moved), three times, then `gave_up`; `400` or `401` is `refused` at once (`invalid_client` marks the application); a token that does not open, an application without its revocation address: `gave_up`; **after each ending the row does not exist** | 2 |
+| T-1831 | db | Two senders on one database send each row once; a sender that dies holding a lease is replaced after it; with a service that never answers a second sender still sends the other rows in time | 2 |
+| T-1832 | api | Deleting a connection with a consent queues the revocation, sent after the connection is gone, with its name in the audit row; one of another type or without a grant queues nothing | 2 |
+| T-1833 | db | What sends nothing: a change of settings, a replaced consent, a failed consent, the tenant's erasure (queued rows deleted unsent), the application's deletion (the cascade, no audit row), `invalid_grant` | 2 |
+| T-1834 | db | The worker's job: a queued revocation older than fifteen minutes is deleted, for an active and a suspended tenant, unsent and unaudited, and a younger one stays; a grant whose application changed version is deleted, one at the current version stays; worker only | 2 |
 
-| ID | Kind | What it proves |
-|---|---|---|
-| T-R165 | repo | Under the module, `Reveal` is called by `connection.CheckSecret`, the injecting function of `call` and the two functions of `oauth` that write a token request and a challenge; `vault.NewUnsealer` is named by `call` only, `vault.NewSealer` by the module's `Register` and by `call`; `oauth` imports neither the store nor the vault |
-| T-R166 | repo | The lists in the code are those of ADR 0100 and of the guide, name for name: the scheme types, the refused parameter names, the failure classes, the outcomes of a return, the statuses, the two codes |
-| T-R167 | repo | The ownership map has the packages `oauth` and `events` and six tables; the module's statements name its tables and `tenant` only; its definer functions are in the lint's list; no file under `internal/kernel` names the module, and migration 0032 names no event type |
-| T-R168 | repo | The record: ADR 0100 exists, is in the index and names BRK-10 and D-9, D-14, D-15, D-22, D-24, D-28; the amended ADRs name it; the references have M88, M89, the two lines, the two keys, the event type, the three audit actions; the guide has the consent and the states; the epic file is corrected (§12) |
+| ID | Kind | What it proves | |
+|---|---|---|---|
+| T-R165 | repo | Under the module, `Reveal` is called by `connection.CheckSecret`, the injecting function of `call` and the functions of `oauth` that write a request (second: and a challenge); `vault.NewUnsealer` is named by `call` only, `vault.NewSealer` by `Register` and `call`; `oauth` (second: and `application`) import neither the store nor the vault | 1, 2 |
+| T-R166 | repo | The lists in the code are those of ADR 0100 and of the guide, name for name: scheme types, failure classes, statuses, codes; second: refused parameter names, outcomes of a return and of a revocation | 1, 2 |
+| T-R167 | repo | The ownership map has the new packages and the module's tables (second: `organization_secret` under the kernel); the module's statements name its tables, `tenant` and the kernel's functions only; its definer functions are in the lint's list; nothing under `internal/kernel` names the module or its tables; migration 0031 names no event type | 1, 2 |
+| T-R168 | repo | The record: ADR 0100 exists, is in the index, names BRK-10 and the decisions of its half (first: D-20 to D-25, D-28; second: also D-3, D-4, D-6, D-8, D-14, D-15, D-30); the amended ADRs name it; the references have what the half added; the guide has the states (second: the applications, the consent, the revocation); second: the epic file is corrected (§12) | 1, 2 |
+| T-R169 | repo | The kernel's lists of an organization's sealed values (retire, erase, the pass, the move's list, the recovery script) all name `organization_secret`; a table referencing `organization_kek` that none of them names fails | 2 |
 
 ### Changed tests of earlier sprints
 
+The counted values are in plan.md, "Expected values by half".
+
 | Test | Change |
 |---|---|
-| T-1648, T-1650 | The list of types has five; `Status` is `StatusOf` |
-| T-1654, T-R152, T-R153, T-R163 | The module declares six tables, three query files, one event type, two more packages |
-| T-1655, T-R154, the tests of merged migrations | The list ends at 32 (the kernel's), the probe at 33 |
-| T-1656, T-1657 | The spec has the two tables, the new columns and the new definer functions |
+| T-1648, T-1650 | The list of types and of statuses; `Status` is `StatusOf` |
+| T-1653, the role golden, the permission reference | Second: seven permissions of the module, two of the organization scope |
+| T-1654, T-R152, T-R153, T-R163 | The module's tables, query files, event type and packages |
+| T-1655, T-R154, the tests of merged migrations | Where the list ends and the probe's number |
+| T-1656, T-1657 | The spec has the new tables, columns and definer functions |
 | T-1660, T-1669, T-1700 | The guard and the discard cover `token_url`, `client_id`, `client_auth`; T-1700 holds with the replaced functions |
-| T-1684, T-1685 | The eraser and the move with six tables |
+| T-1684, T-1685, T-1593, T-1610's like for the broker | The eraser and the move with the new tables; second: the module's part has an organization table |
 | T-R156, T-R161 | T-R165 is this test, extended |
-| T-1746, T-R162, T-R164 | Sixteen codes |
-| The tests that list event types (`test/repo/events_test.go`), log lines, instruments, configuration keys, problem codes, operations, statuses | Extended by the new entries, never loosened |
+| T-1746, T-R162, T-R164 | The number of codes |
+| The kernel's tests of `organization_kek_retire`, `organization_erase`, the rewrap pass and the move's secrets | Second: hold with the replaced bodies; gain the cases of T-1815 to T-1817 |
+| The tests that list event types (`test/repo/events_test.go`), log lines, instruments, configuration keys, problem codes, operations, statuses, audit actions | Extended by the new entries of the half, never loosened |
 | The tests of L-24 (`test/isolation/lint_rolling_test.go`) | Gain the cases of the fourth amendment |
 
 ### Requirement coverage
@@ -734,129 +1020,209 @@ handler with fakes; "inst" = a whole instance.
 | Requirement | Tests |
 |---|---|
 | BRK-10: the two grants | T-1750 to T-1760, T-1768, T-1777, T-1793, T-1801 |
-| BRK-10: kept under BRK-02, never read back | T-1763, T-1773, T-1779, T-1788, T-1804 |
-| BRK-10: serialized across replicas; the replaced refresh token | T-1779 to T-1782, T-1784, T-1799, T-1802, T-1811 |
-| BRK-10: a readable state, a stable code, an event | T-1754, T-1766, T-1773, T-1783, T-1787, T-1789, T-1801 |
-| BRK-10, BRK-05: the addresses and the egress guard | T-1751, T-1800 |
-| The return (not a requirement by itself) | T-1764, T-1771, T-1792 to T-1798, T-1803 |
+| BRK-10: kept under BRK-02, never read back | T-1763, T-1773, T-1779, T-1788, T-1813, T-1814, T-1819, T-1828, T-1804 |
+| BRK-10: serialized across replicas; the replaced refresh token | T-1779 to T-1782, T-1784, T-1799, T-1802 |
+| BRK-10: a readable state, a stable code, an event | T-1754, T-1766, T-1773, T-1783, T-1787, T-1789, T-1826, T-1801 |
+| BRK-10, BRK-05: the addresses and the egress guard | T-1751, T-1752, T-1800 |
+| The application of an organization and its isolation (TEN-08, ORG-06) | T-1818 to T-1827 |
+| The secret of an organization that a module owns | T-1812 to T-1817, T-R169 |
+| The return | T-1764, T-1771, T-1792 to T-1798, T-1803 |
+| The revocation | T-1770, T-1799, T-1828 to T-1834 |
 | BRK-07, AUD-01, VLT-14 | T-1765, T-1774, T-1804, T-1805 |
-| BRK-08, TEN-08 | T-1768 to T-1776 |
-| Lifecycle invariants | T-1762, T-1808 |
+| BRK-08 | T-1768 to T-1776 |
+| Lifecycle invariants | T-1762, T-1808, T-1815 to T-1817, T-1834 |
 
 ## 10. Definition of done for this sprint
 
-- Every test of §9 passes; `make check generate-check secrets` pass; `make test-upgrade` passes from v0.5.0; the
-  CI-only suites are green on the pull request.
-- The two tables are in the isolation harness; the two operations are in the cross-tenant test and the role
-  matrix; the canary T-1804 and the fuzz seeds pass.
-- `llm-gateway` has no changed non-test file; no released migration changed; the kernel changed in migration 0032
-  and in nothing that names the module.
-- ADR 0100 and the amendments are merged with status `proposed`; the guide, the references and the ownership map
-  are current; the OpenAPI document and the generated code agree; the epic file is corrected (§12).
-- §13 "As built" is written at closing.
+For each pull request:
+
+- Every test of §9 of its half passes, with the first-half cases of those marked "1, 2"; `make check
+  generate-check secrets` pass; `make test-upgrade` passes from v0.5.0; the CI-only suites are green.
+- Its tables are in the isolation harness; its operations are in the cross-tenant or cross-organization test and
+  the role matrix; the canary T-1804 and the fuzz seeds pass.
+- `llm-gateway` has no changed non-test file; no released migration changed; the kernel changed in migration
+  0031 and the lint (first), in migration 0033, the vault, the rotation and the move (second), and in nothing
+  that names the module.
+- ADR 0100 and the amendments of the half are merged with status `proposed`; the guide, the references and the
+  ownership map are current; the OpenAPI document and the generated code agree.
+- **After the first, nothing of the second is on `main`**: no stub, constant, column, permission, key, value of
+  a closed list or sentence of a document that only the second uses (plan part 1F checks it).
+
+At the second: the epic file is corrected (§12) and §13 "As built" is written.
 
 ## 11. Consequences for later sprints
 
 - **15.4 (lifecycle and proof).** Gains: the grant's metadata in the export kind of a connection; the check of a
-  bundle's sealed values covers `connection_grant`; the proofs against a real authorization server for both grants
-  (renewal, a replaced refresh token, a revoked consent), which this sprint does with the fake one; the user
-  documentation of the consent, with the parameters large providers need; whether an organization or the platform
-  may read the state of a tenant's connection and start a consent in it (ranks from 1180, as planned).
-- **Epic 10.** The threat model gains the return of the consent (§5.5) and the token address (§5.9); the two fuzz
-  targets join the continuous fuzzing; the residuals of §5.4 (who opens the address) and §5.6 (a process that dies
-  between answer and commit). Issue 189 gains: a module's migration writes the kernel's `audit_event` and
-  `outbox_event` through definer functions of its own, where a kernel function taking the row would keep the
-  shapes in one place.
-- **Epic 16 and later modules.** An event type is a schema file and a trigger in the module's migration; no kernel
-  migration, since 0032. A module that must audit from the gateway role follows `connection_consent_record`.
-- **After 1.0, only on a need:** extra parameters of the token request; a mark for the token address; revocation at
-  the provider; a job that renews unused connections; a secret of the organization shared by connections.
+  tenant bundle's sealed values covers `connection_grant`; the proofs against a real authorization server for
+  both grants and for the revocation; the user documentation; the organization's declarative member for
+  applications; the organization's view of the connections that use an application, with the oversight already
+  planned (permission ranks from 1190).
+- **Epic 10.** The threat model gains the return of the consent (§5.6), the addresses Pandokos dials (§5.10) and
+  what a tenant can do with its organization's application (§5.3); the two fuzz targets join the continuous
+  fuzzing; the residuals of §5.5 to §5.7. Issue 189 gains: a module's migration writes the kernel's
+  `audit_event` and `outbox_event` through definer functions of its own; the kernel's two secrets of an
+  organization could move to `organization_secret`, and its six lists become one.
+- **Epic 16 and later modules.** An event type is a schema file and a trigger in the module's migration. A
+  secret of an organization is a row of `organization_secret` with the module's purpose and a foreign key to it:
+  nothing of the kernel changes. This replaces what sprint 13.4 (§11) said.
+- **After 1.0, only on a need:** an application on a private network; extra parameters of the token request; a
+  job that renews unused connections; an event of the organization; an application of the platform; a revocation
+  for a change of settings or at the deletion of a tenant.
 
 ## 12. Risks and open points
 
-### What was verified while designing
+### What was verified in the code
 
 - The administration role cannot read `connection_credential.sealed` (migration 0028), and nothing of the
-  administration holds an unsealer: the exchange of a code cannot run there without undoing D-4 of 15.1.
-- The gateway role reads `tenant_data_key` and cannot insert it (migration 0003); `vault.Sealer.Seal` inserts only
-  when the key is missing (`sealer.go`), and provisioning and the first client secret create it.
+  module's administration holds an unsealer.
+- **In 0028** the trigger `connection_guard` (before insert or update) runs the kernel's `pandokos.row_guard()`;
+  the module's function `pandokos.connection_guard()` is behind the trigger `connection_destination` (before
+  update only); `connection_credential_parent()` compares five columns seen and held. `base_url` is `NOT NULL`,
+  and its two checks pass a null.
+- **The organization's key in a tenant's session.** `tenant_organization_kek(p_version)` (migration 0021) is a
+  definer function the three roles execute in a tenant's session; the keyring unwraps a tenant's data key with
+  it. `OpenOrganizationSecret` reads the key through the organization's session instead, so opening a secret of
+  the organization for a tenant needs the new function and a new method, and no new key material.
+- **The form of an organization's secret** (`vault/orgsecret.go`): `0x04`, the version, AES-256-GCM; the
+  associated data has the organization, a purpose and the version, and **no record**: hence `<purpose>#<id>`.
+  The kernel's handlers call `EnsureOrganizationKey` in a platform transaction before they seal
+  (`admin/organization_events.go`).
+- **The six places** of §5.2 were read; in `move/rewrap.go` the entry of `organizationSecrets` has column
+  positions and a **constant** purpose, so it needs two more positions; the columns go in `checkColumns`
+  (`move/conn.go`).
+- **A platform principal does not reach an organization's routes**: `decideOrganization` denies when the
+  principal has no organization (`authz/authz.go`). A handler opens the organization's session with
+  `db.WithOrganization` after checking that the path names the caller's own organization; the gateway's helper
+  for that is private, so the module writes its own; the audit row is `audit.RecordOrganization`.
+- **The isolation lint.** L-11 fires only for a reference to a tenant-scoped table, so the foreign key from
+  `connection` to the application has no finding; L-25 wants the organization tables listed; L-24 treats what
+  migrations above `compatible-from` created as new, so the module's migrations may change the tables and
+  functions of 0028 and 0030; `widensCheck` covers `col IN (…)` only, not the check of 0017.
+- **Caches.** `notify_vault` sends `vault:<tenant>`; `notify_organization('<column>')` (migration 0021) sends
+  `organization:<id>`; the resolver of 15.2 drops a tenant's entries on the first and everything on a payload it
+  does not know, the second included. `cache.credential_ttl` is 30 s by default, 60 s at most.
+- **The egress.** With `upstream.proxy.url` set the public class may dial a private address through the proxy,
+  and a host name passes `CheckAddress`; today's instance tests of the broker use private connections only.
+- `vault.Sealer` seals under the tenant's one data key version and also returns a fingerprint and a hint, which
+  a grant does not keep. The gateway role reads `tenant_data_key` and cannot insert it.
 - No role may insert into `outbox_event`: events are written by definer triggers (migration 0017, T-R81). The
   gateway role cannot insert into `audit_event`; `record_token_auth_failure` (migration 0022) is how it audits.
-- `event_destination_event_types_valid` (migration 0017) lists the three types of `llm-gateway`; `checkEventTypes`
-  validates against the modules' declarations; `EventType` in the API document is an enumeration that a repository
-  test compares with a literal list.
-- L-24 treats what migrations above `compatible-from` created as new (`LintRollingMigration`), so 0031 may change
-  the tables and functions of 0028 and 0030; `widensCheck` covers `col IN (…)` only, not the check of 0017.
-- `SELECT … FOR NO KEY UPDATE` needs an update privilege: the insert trigger of 15.1 cannot serve a table the
-  gateway role writes. Hence the version (§5.3).
-- A tenant is suspended for the whole of a move (ADR 0085), and a suspended tenant makes no brokered call.
-- The generator of the administration API answers JSON or a redirect, and its public operations run with the
-  administration role: one more reason the return is not there.
-- Two large providers, on their public pages (2026-12-22): one gives a refresh token only with `access_type=offline`
-  and only at the first consent, unless the consent is asked again; its refresh tokens end after 7 days while the
-  application is in test mode, after six months without use, and beyond 100 per account and client; an ended one is
-  `invalid_grant`. The other needs the scope `offline_access`, returns a new refresh token at every renewal and keeps
-  the old one valid; it recommends PKCE for confidential clients too. Both take the client secret in the body
-  (`client_auth: post`), give `expires_in` as a number, and may grant scopes other than those asked.
-- `test/fakeidp` has the authorization-code grant with PKCE, both client authentications and the faults of the
-  token endpoint; it lacks the refresh and client-credentials grants.
-- The kernel's sign-in (`internal/kernel/oidc`) binds the browser with a cookie set at the start. It cannot be
-  reused: here the start is not a request of the browser.
+- v0.5.0 is schema 27 and knows no table of the broker; the module's gate is `UpgradeCompleted`.
+- Two large providers, on their public pages (2026-12-22): one gives a refresh token only with a parameter and
+  only at the first consent, unless the consent is asked again; its refresh tokens end after 7 days while the
+  application is in test mode, after six months without use, and beyond 100 per account and client; an ended
+  one is `invalid_grant`. The other needs a scope for it, returns a new refresh token at every renewal and keeps
+  the old one valid. Both take the client secret in the body, give `expires_in` as a number, and may grant
+  scopes other than those asked.
 
-### In the epic file, in 15.1 and in 15.2
+**Not verified:** RFC 7009 and what each provider's revocation ends were not read again; what the caches of
+other modules do on `organization:<id>` (the payload is the kernel's own, sent today when an organization's
+state or keys change).
+
+### In the epic file, in 13.4, in 15.1 and in 15.2
 
 - The epic and BRK-10 say the authorization address is "reached through the egress guard". Pandokos never dials
-  it: the browser does. Part E corrects the epic's wording; the requirement is read as "the addresses Pandokos
-  dials".
-- The epic says renewal happens "on the provider's refusal of an expired one". It cannot replay the refused call
-  (§11 of 15.2): the token is renewed for the calls that follow (D-24).
-- The epic says the event tells "that a new consent is needed". It also tells that the client was refused, for
-  which no consent helps; `consent_required` in its data says which.
-- 15.1, §11, expected a table "that the gateway and worker roles write, so the grants of this sprint stay as they
-  are". The worker writes nothing; the administration deletes and clears; `connection` needs grants on its new
-  columns; the two functions of 0028 are replaced.
-- 15.1, §5.8 and D-16, left the module's first event type to this sprint without seeing that the list of types is
-  also a check of the database and an enumeration of the API document.
-- 15.2, D-22, says no credential is used for a call that has no row. A renewal uses the client secret before the
-  row of the call that asked for it (§5.6, "Attribution").
-- 15.2, §5.6, announced "the code" of a failed renewal: there are two.
-- The statement of 15.1 that filters the list by `status` computes it in SQL and must know the two new values.
+  it: the browser does. Part 2E corrects the epic's wording.
+- The epic says renewal happens "on the provider's refusal of an expired one" (the call cannot be replayed: the
+  token is renewed for the calls that follow, D-24), that the event tells "that a new consent is needed" (it
+  also tells that the client was refused), and that connections "belong to a tenant" with nothing of an
+  organization in the module. Part 2E corrects the three.
+- 13.4, §11, planned a line per module secret in the kernel's functions and in the rewrap pass:
+  `organization_secret` replaces that plan (D-6).
+- 15.1 said a connection always has a base address of its own, and that the module "has no organization-scoped
+  table and no secret of an organization"; its §5.8 and D-16 left the module's first event type to this sprint
+  without seeing that the list of types is also a check of the database.
+- 15.2, D-22, says no credential is used for a call that has no row. A renewal uses a client secret before the
+  row of the call that asked for it (§5.7, "Attribution"). Its §5.6 announced "the code" of a failed renewal:
+  there are two.
 
 ### Risks
 
 | # | Risk | Mitigation |
 |---|---|---|
-| R-1 | A replaced refresh token is lost and a person must consent again | The lease, the fenced settle, the retry (T-1779 to T-1782, T-1802); the residual is one window, stated |
-| R-2 | The authorization address of a start reaches the wrong person | Ten minutes, one use; the caller's session binds it; the audit rows of start and completion; `revokeConnectionConsent` |
-| R-3 | The return is an unauthenticated entry on the data plane | Its form is checked before anything; a redirect only for a known state; sixteen at a time; off with the brokered call; the operator publishes one path |
-| R-4 | A tenant's token endpoint attacks the process or the network | The egress guard, no redirect, the timeout, the size limit, the strict answer (§5.9, T-1759, T-1800) |
-| R-5 | A provider down makes every call wait | The backoff on the row: one request per step, the other calls refused at once |
-| R-6 | Renewals drop the tenant's opened credentials in every cache, the gateway's included, once per lifetime and connection | One read at the next call; the cost of the shared payload of 15.2 |
-| R-7 | A provider's behaviour that the design did not foresee (a `200` with an error, a lifetime as a string, no refresh token unless asked) | The answer's table (T-1759), the free map of parameters, the proofs of 15.4 against a real server |
-| R-8 | The sprint is large for one pull request | See O-12 |
-| R-9 | Replacing the check of event types removes a guard of the database | The handler validates against the declarations, as today; the check keeps count and form; a stored name that no module declares matches no event |
+| R-1 | A replaced refresh token is lost and a person must consent again | The lease, the fenced settle, the retry (T-1779 to T-1782, T-1802); one window, stated |
+| R-2 | The authorization address of a start reaches the wrong person | Ten minutes, one use; the caller binds it; the audit rows; the revocation |
+| R-3 | The return is an unauthenticated entry on the data plane | The form first; a redirect only for a known state; sixteen at a time; the operator publishes one path |
+| R-4 | An endpoint attacks the process or the network | §5.10; T-1759, T-1800 |
+| R-5 | The second pull request changes the kernel's vault, rotation and move | Reviewed alone; its own tests (T-1812 to T-1817, T-R169) |
+| R-6 | A secret of an organization is opened in a tenant's session | One definer function bound to the session's tenant and a purpose; T-1814, T-1822 |
+| R-7 | A wrong secret on an application fails every tenant that uses it | `client_refused_at`; one request per connection per backoff step; one object to repair |
+| R-8 | An organization ends every consent without meaning to | The `PUT` is refused without `void_consents`; the guide |
+| R-9 | A revocation ends more than was asked, arrives after a new consent, or is not delivered | A consent empties the queue of its application; five minutes; the copy in Pandokos is destroyed in every case; the audit log; the guide |
+| R-10 | Every tenant of an organization sees and may use each of its applications | The model (decision 15): two customers kept apart at a provider are two organizations |
 
-### Open points (raised to the maintainer)
+### The decisions, as tracked
 
-| # | Question | Recommendation |
+What the maintainer was asked, what he decided and why. All on 2026-12-22.
+
+| # | Question | Decision |
 |---|---|---|
-| O-1 | Which listener receives the return of a consent? | **The data plane, `/-/oauth/callback`** (D-15). The exchange needs the client secret in clear, and only the gateway role opens credentials. On the administration listener that role would have to read sealed credentials, which 15.1 excluded on purpose. Either way the operator publishes one path to browsers |
-| O-2 | What binds the browser that returns to the person who was meant to consent? | **Nothing in Pandokos; the caller does** (D-14). The address is valid once, for ten minutes; the caller hands it over inside its own session and checks the return against it. The alternative, a first stop at Pandokos that sets a cookie, proves only that one browser made both visits, not whose it is, and adds a second public page |
-| O-3 | May the caller choose where the browser goes after the return? | **Yes, per start, `https`** (D-17): chosen by an authenticated holder of `connection:rotate`, stored with the state, used only for that state. A list of allowed origins in the configuration would be one rule for every tenant; no return address at all leaves the person on a JSON page |
-| O-4 | A permission of its own for the consent? | **No** (D-31): `connection:rotate` starts, `connection:delete` revokes. The consent is another way to write the credential, and whoever may write a bearer token can already bind an account. A fifth permission can be split off later without breaking a role |
-| O-5 | Which changes discard what? | **Two classes** (D-9). 15.1 chose one rule because writing a secret again is cheap; here the price of a discard is a person's consent. So only what can move a secret discards the client secret, and `scopes` discards the consent: the person must agree to the new scopes anyway, and the alternative is a connection that keeps working with scopes nobody sees |
-| O-6 | One client of a platform serves many tenants: is the same client secret in many connections acceptable? | **Yes, for now** (D-6): each copy is sealed under its tenant's key; a rotation is one write per connection and keeps every consent. A secret of the installation or of the organization is the shared credential the epic left after 1.0 |
-| O-7 | Renewal on demand only, or also by a job? | **On demand only** (D-20). A job would renew connections nobody calls, on the worker, which would then open credentials. The cost: a consent that ended is noticed at the next call, not before |
-| O-8 | What happens at a `401` of the API? | **Returned as it is; the token is marked and the next call renews** (D-24). Replaying would mean holding bodies, which 15.2 decided against |
-| O-9 | A private API with a public authorization server? | **Not served now** (D-5): one mark per connection, and the list of private networks is provisional. A second mark is a column when the need is real |
-| O-10 | Does an organization's log get the event? | **No**: the tenant's log, as every tenant event. A back office subscribes per tenant or reads `status`; it acts in a tenant as a service account of that tenant, as today. What an organization may see of its tenants' connections is 15.4's oversight |
-| O-11 | How does a module's event type become one a destination may name? | **Kernel migration 0032 removes the list from the database** (D-28), instead of adding the broker's name to it as 0029 did for the role. The kernel then names no module here, and epic 16 needs nothing |
-| O-12 | One pull request? | **Yes.** If it must be cut, the line is the consent: first the client-credentials grant with renewal, states, event and the kernel migration; then the authorization-code grant with the start, the return and the refresh. The second cannot be tested without the first |
-| O-13 | Extra parameters of the token request (`audience` for client credentials at some providers)? | **Not now** (D-4): the first need has none. It is a column and a member when a provider that needs it is in front of us |
-| O-14 | Revocation at the provider when a consent is deleted? | **No** (D-30): it needs a third address per connection and a decision on its failure. Deleting destroys the tokens in Pandokos; the guide says the person ends the consent at the provider |
+| 1 | Which listener receives the return of a consent? | The data plane, `/-/oauth/callback`: the exchange opens a secret |
+| 2 | What binds the browser that returns to the person who was meant to consent? | The caller does, Pandokos nothing; the guide gives the three steps and says to revoke on a mismatch |
+| 3 | May the caller choose where the browser goes after the return? | Yes, per start |
+| 4 | A permission of a tenant for the consent? | No: `connection:rotate` starts, `connection:delete` revokes |
+| 5 | Which changes discard what? | One rule for what the broker obtained, 15.1's for the tenant's own secret (D-11) |
+| 6 | Whose is the client of the authorization-code grant? | **Changed by the maintainer: the organization's, and only the organization's**, several per organization; client credentials stay the tenant's (note below) |
+| 7 | Renewal on demand only, or also by a job? | On demand only |
+| 8 | What happens at a `401` of the API? | Returned as it is, the token marked, no replay |
+| 9 | Revocation at the service when a consent is revoked? | **Changed by the maintainer: yes** (note below) |
+| 10 | One pull request? | Two, of this one sprint number |
+| 11 | An application that connections name: delete it? | Refused; disabling is the stop. Calls are refused within seconds, the consents are kept, the message lists no tenant |
+| 12 | Does an application bound the base addresses of its connections? | **Changed by the maintainer: it holds the base address itself** (note below) |
+| 13 | Where are the scopes? | **In the application**, as a consequence of 12: the connection names the application and has an access list |
+| 14 | Who is told that a renewal failed? | The tenant, always, by its event; the organization sees `client_refused_at` on its application, cleared by the next success. No event of the organization |
+| 15 | May an application be limited to some tenants of its organization? | **No** (note below) |
 
-**Decided at the baseline (2026-12-22):** O-1 to O-14 are taken as recommended, so that the work can go on; each is to
-be validated by the maintainer, and the outcome is written here.
+Decided by the design and its review, without a question to the maintainer: a private API is not served through
+an application, and an application has no private mark; the kernel's check of event types is replaced, not
+extended (D-28); the token request takes no extra parameter; a module's secret of an organization is a row of a
+kernel table (D-6); applications enter the organization's declarative document in 15.4; the explicit revocation
+and the deletion of a connection tell the service, and nothing else does; the gateway role sends revocations,
+from a queue.
+
+**Decision 6.** The first draft kept the client identifier, its secret and the two addresses in each connection,
+and asked whether the same secret copied into many tenants' connections was acceptable. The maintainer's answer:
+it is the wrong place. The application is registered at the external service by the **organization**, because
+that is where one identifies which organization or service the tenants are using; not by each tenant, and not by
+the platform. Verified: every tenant has exactly one organization and never changes it; the gateway role already
+reaches its tenant's organization key in a tenant's session; a module may own organization tables and
+permissions. Why it holds: a rotation of the client secret is one write; the redirect address is registered once
+per application; and what the organization holds is an identity, which opens no data without a person's consent.
+
+**Decision 9.** The first draft destroyed the copy in Pandokos and left the authorization at the service. The
+maintainer asked that the service be told too, without the revocation ever waiting for it or failing because of
+it, and that a consent replaced by a new one never revoke the old one, since some providers then end the new one
+as well. What follows from the roles: the administration cannot open a token, so the transaction hands the
+sealed token to a queue and the data plane sends it. The review shortened the queue to five minutes and made a
+new consent empty it, for the same reason.
+
+**Decisions 12 and 13.** The draft proposed that an application might list the base addresses its connections
+may use. The maintainer did not see why the tenant should choose at all: the organization was given the duty to
+register the application at the provider, so it also registers the endpoint to call — the endpoint itself, not a
+list of allowed ones. It is not the tenant's to decide the endpoint. The scopes follow by the same reasoning.
+What it removes: a tenant can no longer point a consented token at a server of its own, the discard rules of the
+second type shrink to one line, and the mix-up threats leave the tenant's reach entirely. What it costs: one
+application per endpoint and set of scopes, and a change of either ends every consent, which the `PUT` must
+acknowledge.
+
+**Decision 15.** The review found that any tenant can see and use every application of its organization, and
+proposed an optional list of tenants on the application. The maintainer refused the list: an application is
+always for all the tenants. A tenant that wants such a privilege of its own wants in truth to operate as an
+organization, and that is not admitted inside one: it is given its own organization. So this is the model and
+not a residual; several applications of one organization are for several services or sets of scopes, and the
+guide says that every tenant of the organization sees their names.
+
+### Open points
+
+All three belong to the second half and are put to the maintainer before it starts; none touches the first.
+
+- **What a tenant reads of an application** now includes the base address and the scopes (D-9). It follows from
+  decisions 12 and 13 (a tenant must see where its calls go and what a person is asked) but was not put to the
+  maintainer as a question.
+- **`void_consents`** on the `PUT` of an application (D-8) is the review's answer to an accidental end of every
+  consent. It is a member a client must send; the maintainer has not seen it.
+- **The worker's job** (§5.11) is the first of the module in the worker. Its fifteen minutes and its silence in
+  the audit log are choices of the design.
 
 ## 13. As built
 
