@@ -13,6 +13,8 @@ import (
 // resolveRoles returns, for each name, the permissions of the role: a built-in tenant role (one a
 // person can hold, when member) or an active custom role of the tenant, whose row is read FOR
 // SHARE so that a concurrent deletion waits for the assignment (or the assignment finds no role).
+// A built-in name that a custom role of the tenant has, whatever its state, is refused: an upgraded
+// installation may hold one until it is replaced, and a holder receives the permissions of both.
 // Any other name is invalid_request on roles. q is the tenant's session transaction.
 func (s *server) resolveRoles(ctx context.Context, q *queries.Queries, names []string, member bool) (map[string][]string, error) {
 	out := make(map[string][]string, len(names))
@@ -29,14 +31,17 @@ func (s *server) resolveRoles(ctx context.Context, q *queries.Queries, names []s
 			custom = append(custom, name)
 		}
 	}
-	if len(custom) == 0 {
+	if len(names) == 0 {
 		return out, nil
 	}
-	rows, err := q.LockTenantRolesForAssignment(ctx, custom)
+	rows, err := q.LockTenantRolesForAssignment(ctx, names)
 	if err != nil {
 		return nil, err
 	}
 	for _, r := range rows {
+		if _, builtin := authz.RoleByName(r.Name); builtin {
+			return nil, errRoleShadowed
+		}
 		if r.State == "active" {
 			out[r.Name] = r.Permissions
 		}
@@ -49,7 +54,10 @@ func (s *server) resolveRoles(ctx context.Context, q *queries.Queries, names []s
 	return out, nil
 }
 
-var errRoleNotAssignable = Invalid("roles", "must name built-in tenant roles or active custom roles of the tenant")
+var (
+	errRoleNotAssignable = Invalid("roles", "must name built-in tenant roles or active custom roles of the tenant")
+	errRoleShadowed      = Invalid("roles", "a custom role of the tenant has the name of a built-in role and must be replaced first")
+)
 
 // GuardGrant is the rule against escalation (sprint 4.3, section 5.4) for the operations of the kernel and of
 // the modules: nobody gives, or takes over, a permission they do not hold. Every set must be grantable by p; a
@@ -72,28 +80,30 @@ func (s *server) guardGrant(ctx context.Context, p authz.Principal, sets ...[]st
 	return s.GuardGrant(ctx, p, sets...)
 }
 
-// rolePermissions returns the permissions of each named role as stored: a built-in role from the
-// catalogue, a custom role from its row whatever its state. A name that is neither (a role that is
-// gone) has none. The custom rows are read FOR SHARE, as resolveRoles reads them.
+// rolePermissions returns the permissions of each named role as its holders have it: a built-in role
+// from the catalogue, a custom role from its row whatever its state. A name that is neither (a role
+// that is gone) has none. A built-in name that an active custom role of the tenant has too gives both,
+// as the principal of a holder does. The rows are read FOR SHARE, as resolveRoles reads them.
 func (s *server) rolePermissions(ctx context.Context, q *queries.Queries, names []string) (map[string][]string, error) {
 	out := make(map[string][]string, len(names))
-	var custom []string
 	for _, name := range names {
 		if r, ok := authz.RoleByName(name); ok {
 			out[name] = r.Permissions
-		} else if !slices.Contains(custom, name) {
-			custom = append(custom, name)
 		}
 	}
-	if len(custom) == 0 {
+	if len(names) == 0 {
 		return out, nil
 	}
-	rows, err := q.LockTenantRolesForAssignment(ctx, custom)
+	rows, err := q.LockTenantRolesForAssignment(ctx, names)
 	if err != nil {
 		return nil, err
 	}
 	for _, r := range rows {
-		out[r.Name] = r.Permissions
+		if _, builtin := authz.RoleByName(r.Name); !builtin {
+			out[r.Name] = r.Permissions
+		} else if r.State == "active" {
+			out[r.Name] = slices.Concat(out[r.Name], r.Permissions)
+		}
 	}
 	return out, nil
 }
