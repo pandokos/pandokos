@@ -113,7 +113,7 @@ func (c brokerConnections) Resolve(context.Context, authz.Principal, string, str
 	return c.resolved, nil
 }
 
-func (c brokerConnections) Refused(context.Context, tenant.ID, brokercall.Resolved) {}
+func (c brokerConnections) Refused(context.Context, tenant.ID, string, brokercall.Resolved) {}
 
 type brokerRecorder struct{}
 
