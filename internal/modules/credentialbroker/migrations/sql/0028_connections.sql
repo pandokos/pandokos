@@ -89,10 +89,37 @@ END
 $$;
 REVOKE ALL ON FUNCTION pandokos.connection_guard() FROM PUBLIC;
 
+-- The guard above does not see a credential that another transaction is inserting. The insert therefore locks
+-- its connection, so that a change of the destination waits and then sees the credential; an insert that waited
+-- for such a change is refused, because what it holds was sealed for the destination that was there before.
+CREATE FUNCTION pandokos.connection_credential_parent() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+    seen record;
+    held record;
+BEGIN
+    SELECT base_url, private, scheme, header_name, username INTO seen FROM pandokos.connection
+     WHERE tenant_id = NEW.tenant_id AND id = NEW.connection_id;
+    SELECT base_url, private, scheme, header_name, username INTO held FROM pandokos.connection
+     WHERE tenant_id = NEW.tenant_id AND id = NEW.connection_id
+       FOR NO KEY UPDATE;
+    IF held IS DISTINCT FROM seen THEN
+        RAISE EXCEPTION 'the destination of the connection changed while its credential was written'
+            USING ERRCODE = 'serialization_failure';
+    END IF;
+    RETURN NEW;
+END
+$$;
+REVOKE ALL ON FUNCTION pandokos.connection_credential_parent() FROM PUBLIC;
+
 CREATE TRIGGER connection_guard BEFORE INSERT OR UPDATE ON pandokos.connection
     FOR EACH ROW EXECUTE FUNCTION pandokos.row_guard();
 CREATE TRIGGER connection_destination BEFORE UPDATE ON pandokos.connection
     FOR EACH ROW EXECUTE FUNCTION pandokos.connection_guard();
+CREATE TRIGGER connection_credential_parent BEFORE INSERT ON pandokos.connection_credential
+    FOR EACH ROW EXECUTE FUNCTION pandokos.connection_credential_parent();
 CREATE TRIGGER connection_tenant_open BEFORE INSERT ON pandokos.connection
     FOR EACH STATEMENT EXECUTE FUNCTION pandokos.tenant_open();
 CREATE TRIGGER connection_credential_tenant_open BEFORE INSERT ON pandokos.connection_credential
