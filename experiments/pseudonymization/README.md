@@ -20,6 +20,7 @@ real messages**, not even with the names replaced.
 | `score.py` | coverage of a recognizer on the test half |
 | `rules.py` | rules and lists of names around a recognizer |
 | `knowledge.py` | downloads the lists of names from open data; the data stay out of the repository |
+| `shrink.py` | Rizzo-PII in 8 bits with a vocabulary reduced to Italian |
 | `link.py` | compares ways of deciding who is who |
 
 The test half has 1,362 names, 997 addresses and 1,000 structured values. The names include common words
@@ -110,14 +111,23 @@ It is better than the DeBERTa on names in lower case (93% against 85%), surnames
 (87%, 62%) and common words (91%, 82%). On 1,352 sentences without names it marks 45 harmless words of 7,796,
 against 31. The 8-bit version loses nothing compared with the original.
 
-| 2 vCPU, ONNX Runtime | Memory | Message, p95 | 1,500 characters |
-|---|---|---|---|
-| Rizzo-PII, 8 bits | **1,038 MB** | 55 ms | 1.1 s |
-| DeBERTa, 8 bits | 574 MB | 52 ms | 1.0 s |
+`shrink.py` cuts its vocabulary from 256,000 to 58,882 entries: those used by Italian sentences, names, surnames
+and towns, plus letters and bytes, so that any text can still be read. The rest of the network is untouched.
+Quality on the holdout: 95.7% of names, 98.4% of addresses, 210 harmless words marked instead of 178.
 
-The memory is over the budget of 600 MB. The tokenizer alone takes 304 MB, for a vocabulary of 256,000 entries of
-which Italian sentences, names, surnames and streets use about 37,000: cutting the vocabulary is the next thing
-to try. Two GLiNER trained for Italian were tried on 346 messages, with rules and lists:
+Memory on 2 vCPU with ONNX Runtime, for the recognizer alone. The steady value is what stays in use; the peak is
+reached while a text of 1,500 characters goes through, whole or in parts of about 400 characters.
+
+| | On disk | Steady | Peak, whole | Peak, in parts | 1,500 characters, in parts |
+|---|---|---|---|---|---|
+| Rizzo-PII, 8 bits | 307 MB | 561 MB | 1,037 MB | 734 MB | 0.9 s |
+| **the same, vocabulary cut** | **162 MB** | **352 MB** | 889 MB | **352 MB** | 0.8 s |
+| DeBERTa, 8 bits | – | 597 MB | 758 MB | 597 MB | 0.9 s |
+
+The whole-text peak changes by some 200 MB from one run to another. The effect on coverage of dividing a long text
+has not been measured: the corpus has only short messages.
+
+Two GLiNER trained for Italian were tried on 346 messages, with rules and lists:
 `DeepMount00/GLiNER_PII_ITA` 94.8% of names, `19Peppe95/gliner2-base-ita-v3` 96.0%; both under 63% on addresses.
 
 **Joining the forms of a name**, 40 dialogues for each of 12 cases. A dialogue is counted if it happens at
