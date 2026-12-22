@@ -421,7 +421,7 @@ Errors, all with existing problem codes:
 | Setting `access` without holding `connection:use` | `403 escalation_refused` |
 | Creating a connection before the upgrade to schema 28 is declared complete (§5.10) | `409 upgrade_pending` |
 | The key-encryption key cannot be used | `503 unavailable` (`vault.ErrUnavailable`), nothing stored |
-| A suspended tenant, a tenant being deleted | as every tenant write (`403 tenant_suspended`; the refusal of a closed tenant) |
+| A suspended tenant, a tenant being deleted | as every tenant resource, reads included (`403 tenant_suspended`; the refusal of a closed tenant) |
 
 The role `connection-user` needs no operation and no change of a schema: `listRoles` returns it after the roles of
 v0.5, and `createServiceAccount`, `updateServiceAccount` and the roles of a subject mapping accept its name as they
@@ -596,7 +596,7 @@ database; "repo" = reads the tree.
 | T-1672 | api | Escalation: a `credential-manager` creates and edits a connection, and is `403 escalation_refused` on any `access` other than nobody, with nothing written and no audit row; an administrator succeeds |
 | T-1673 | api | Role matrix: each of the seven operations against every built-in role and against a key limited by scopes |
 | T-1674 | api | Cross-tenant: every operation with another tenant in the path, and with the name of another tenant's connection, answers the `404` of a missing one; organization and platform keys reach no connection |
-| T-1675 | api | Tenant state: writes are refused for a suspended tenant and for one being deleted; reads of a suspended tenant work |
+| T-1675 | api | Tenant state: writes are refused for a suspended tenant and for one being deleted; reads of a suspended tenant are refused too (`403 tenant_suspended`), as for every tenant resource |
 | T-1676 | api | The gate: `createConnection` is `409 upgrade_pending` and writes nothing until the completion; after it, and after a later one, it works; the other operations answer `404` meanwhile |
 | T-1677 | api | Audit: each change writes exactly one row with the action and detail of §5.8, the actor and the request; the first seal of a tenant also writes `data_key.create`; reads and refused requests write none |
 | T-1678 | api | A key-encryption key that cannot be used: `503 unavailable`, no row, the log line has the cause |
