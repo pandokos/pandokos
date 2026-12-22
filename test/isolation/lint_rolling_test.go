@@ -359,3 +359,39 @@ CREATE TABLE pandokos.widget (name text NOT NULL, CONSTRAINT widget_name_reserve
 		}
 	}
 }
+
+// TestLintEventTypes is T-1767 for the fourth amendment of L-24 (sprint 15.3): the closed list of event types of a
+// destination is replaced by a check of its form, in one statement, with the bound; the same replacement of another
+// constraint, in two statements, without the bound or with a list is a finding.
+func TestLintEventTypes(t *testing.T) {
+	t.Parallel()
+	earlier := []string{`
+CREATE TABLE pandokos.event_destination (event_types text[] NOT NULL,
+    CONSTRAINT event_destination_event_types_valid CHECK (cardinality(event_types) <= 16 AND event_types <@ ARRAY['a']::text[]));
+CREATE TABLE pandokos.widget (event_types text[] NOT NULL,
+    CONSTRAINT widget_types_valid CHECK (cardinality(event_types) <= 16 AND event_types <@ ARRAY['a']::text[]));
+`}
+	lint := func(sql string) []Finding {
+		return LintRollingMigration(31, 27, "-- pandokos:compatible-from 27\n"+sql, earlier)
+	}
+	const table, constraint = `ALTER TABLE pandokos.event_destination `, `event_destination_event_types_valid`
+	form := `cardinality(event_types) <= 16 AND array_position(event_types, NULL) IS NULL
+        AND array_to_string(event_types, ' ') ~ '^(io\.pandokos\.[a-z][a-z_]*(\.[a-z][a-z_]*)+\.v[1-9][0-9]?( |$))*$'`
+	replace := func(name, check string) string {
+		return `DROP CONSTRAINT ` + name + `, ADD CONSTRAINT ` + name + ` CHECK (` + check + `)`
+	}
+	if fs := lint(table + replace(constraint, form) + ";"); len(fs) != 0 {
+		t.Errorf("the allowed replacement: %+v", fs)
+	}
+	for name, sql := range map[string]string{
+		"another constraint": `ALTER TABLE pandokos.widget ` + replace("widget_types_valid", form) + ";",
+		"two statements":     table + `DROP CONSTRAINT ` + constraint + `; ` + table + `ADD CONSTRAINT ` + constraint + ` CHECK (` + form + `);`,
+		"without the bound":  table + replace(constraint, `array_position(event_types, NULL) IS NULL`) + ";",
+		"a narrower list":    table + replace(constraint, `cardinality(event_types) <= 16 AND event_types <@ ARRAY[]::text[]`) + ";",
+		"another action":     table + replace(constraint, form) + `, ADD COLUMN note text NOT NULL;`,
+	} {
+		if fs := lint(sql); len(fs) == 0 {
+			t.Errorf("%s: no finding", name)
+		}
+	}
+}

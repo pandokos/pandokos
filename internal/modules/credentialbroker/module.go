@@ -13,6 +13,7 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/credentialbroker/cbadmin"
 	"github.com/pandokos/pandokos/internal/modules/credentialbroker/cbdeclare"
 	"github.com/pandokos/pandokos/internal/modules/credentialbroker/connection"
+	"github.com/pandokos/pandokos/internal/modules/credentialbroker/events"
 	"github.com/pandokos/pandokos/internal/modules/credentialbroker/migrations"
 	"github.com/pandokos/pandokos/internal/modules/credentialbroker/perm"
 )
@@ -36,9 +37,9 @@ func (*broker) Permissions() []authz.Permission { return perm.All() }
 func (*broker) Roles() []authz.Role             { return authz.RolesOf(Name) }
 func (*broker) Migrations() fs.FS               { return migrations.FS() }
 func (*broker) Tables() []string {
-	return []string{"connection", "connection_call", "connection_credential", "connection_service_account"}
+	return []string{"connection", "connection_call", "connection_credential", "connection_grant", "connection_service_account"}
 }
-func (*broker) EventTypes() []outbox.EventType   { return nil }
+func (*broker) EventTypes() []outbox.EventType   { return outbox.ReadTypes(events.FS) }
 func (*broker) Sections() []declare.Section      { return cbdeclare.Sections() }
 func (*broker) ExportKinds() []tenantexport.Kind { return nil }
 func (*broker) Lifecycle() module.Lifecycle {

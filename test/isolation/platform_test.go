@@ -160,6 +160,8 @@ func TestPlatformSeesNoTenantUsage(t *testing.T) {
 				"outbox_relay_claim":               "TABLE(tenant_id uuid, destination_id uuid)",
 				"outbox_relay_state":               "record",
 				"tenant_outbox_retention":          "record",
+				// Sprint 15.3: the trigger that writes the event of a renewal that failed.
+				"connection_grant_event": "trigger",
 				// Sprint 8.3: the count of other tenants a pinned cell asks at start.
 				"cell_other_tenants": "bigint",
 				// Sprint 13.4: the three questions of a cell pinned to an organization.

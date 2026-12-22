@@ -3,9 +3,10 @@
 
 -- name: CreateConnection :one
 INSERT INTO pandokos.connection (tenant_id, name, description, base_url, private, scheme, header_name, username,
-                                 enabled, use_all)
+                                 token_url, client_id, client_auth, scopes, enabled, use_all)
 VALUES (sqlc.arg(tenant_id)::uuid, sqlc.arg(name)::text, sqlc.arg(description)::text, sqlc.arg(base_url)::text,
         sqlc.arg(private)::boolean, sqlc.arg(scheme)::text, sqlc.narg(header_name)::text, sqlc.narg(username)::text,
+        sqlc.narg(token_url)::text, sqlc.narg(client_id)::text, sqlc.narg(client_auth)::text, sqlc.arg(scopes)::text[],
         sqlc.arg(enabled)::boolean, sqlc.arg(use_all)::boolean)
 RETURNING *;
 
@@ -17,11 +18,14 @@ SELECT * FROM pandokos.connection c WHERE c.name = sqlc.arg(name)::text;
 SELECT * FROM pandokos.connection c WHERE c.name = sqlc.arg(name)::text FOR UPDATE;
 
 -- name: ListConnections :many
-SELECT * FROM pandokos.connection c
+SELECT c.* FROM pandokos.connection c
+  LEFT JOIN pandokos.connection_grant g ON g.connection_id = c.id AND g.settings_version = c.settings_version
  WHERE (sqlc.arg(status)::text = '' OR sqlc.arg(status)::text = CASE
             WHEN NOT c.enabled THEN 'disabled'
-            WHEN EXISTS (SELECT 1 FROM pandokos.connection_credential k WHERE k.connection_id = c.id) THEN 'ready'
-            ELSE 'no_credential' END)
+            WHEN NOT EXISTS (SELECT 1 FROM pandokos.connection_credential k WHERE k.connection_id = c.id)
+                THEN 'no_credential'
+            WHEN g.failure <> '' THEN 'renewal_failing'
+            ELSE 'ready' END)
    AND (NOT sqlc.arg(after)::boolean OR CASE sqlc.arg(sort)::text
             WHEN 'created_at'  THEN c.id > sqlc.arg(after_id)::uuid
             WHEN '-created_at' THEN c.id < sqlc.arg(after_id)::uuid
@@ -44,6 +48,10 @@ UPDATE pandokos.connection
        scheme      = sqlc.arg(scheme)::text,
        header_name = sqlc.narg(header_name)::text,
        username    = sqlc.narg(username)::text,
+       token_url   = sqlc.narg(token_url)::text,
+       client_id   = sqlc.narg(client_id)::text,
+       client_auth = sqlc.narg(client_auth)::text,
+       scopes      = sqlc.arg(scopes)::text[],
        enabled     = sqlc.arg(enabled)::boolean,
        use_all     = sqlc.arg(use_all)::boolean
  WHERE id = sqlc.arg(id)::uuid

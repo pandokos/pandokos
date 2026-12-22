@@ -1,6 +1,6 @@
 package telemetry_test
 
-// The metrics of brokered calls, M84 to M87 (sprint 15.2, section 5.10): T-1746.
+// The metrics of brokered calls, M84 to M87 (sprint 15.2, section 5.10): T-1746 (with the codes of T-1806).
 
 import (
 	"slices"
@@ -27,7 +27,7 @@ func TestBrokerMetrics(t *testing.T) {
 	}
 	codes := []string{"unauthenticated", "invalid_request", "not_found", "tenant_suspended", "forbidden", "connection_not_found",
 		"connection_disabled", "no_credential", "request_too_large", "destination_not_allowed", "upstream_unreachable",
-		"upstream_timeout", "unavailable", "internal"}
+		"upstream_timeout", "unavailable", "internal", "renewal_failed"}
 	for _, c := range codes {
 		call("POST", "pandokos_error", c, 0, 0)
 	}
@@ -87,7 +87,7 @@ func TestBrokerMetrics(t *testing.T) {
 			t.Errorf("a point of the errors has %v", p.Attrs)
 		}
 	}
-	// 14 codes, two more refused methods and one unknown code; a call without a code is no error.
+	// 15 codes, two more refused methods and one unknown code; a call without a code is no error.
 	if got := s.total(t, errors, nil); got != float64(len(codes)+3) {
 		t.Errorf("%v errors, want %d", got, len(codes)+3)
 	}

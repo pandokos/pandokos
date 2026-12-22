@@ -155,3 +155,7 @@ server, the chart and Compose; the path can be closed at an ingress, and one can
 hold for compressed or escaped bodies and would cut answers already begun. **An audit row per call**: point 11. **A
 kernel cache of opened values, and a `Register` that wires listeners:** the kernel already caches what is shared, the
 data key; a data-plane handler needs components that do not exist when `Register` runs.
+
+## History
+
+- 2026-12-22: sprint 15.3 amends this record ([ADR 0100](0100-credentials-that-renew-themselves.md)): there are fifteen codes, with `renewal_failed` (`502`, no token is valid and none could be obtained); a `401` of the API marks a renewable access token, and the answer still passes unchanged; a renewal of the token precedes the record of the call of point 11 and has no row of its own.

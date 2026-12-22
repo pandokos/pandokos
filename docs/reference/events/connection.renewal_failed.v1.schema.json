@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Renewal of a connection failed",
+  "type": "object",
+  "properties": {
+    "specversion": {
+      "const": "1.0"
+    },
+    "id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Stable identifier of the event; the receiver's idempotency key."
+    },
+    "source": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The events.source of the installation."
+    },
+    "type": {
+      "const": "io.pandokos.connection.renewal_failed.v1"
+    },
+    "time": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the fact was recorded, UTC, microseconds."
+    },
+    "subject": {
+      "type": "string",
+      "description": "The ID of the connection."
+    },
+    "datacontenttype": {
+      "const": "application/json"
+    },
+    "tenantid": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The tenant the event belongs to."
+    },
+    "tenantref": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The tenant's external reference, when it has one."
+    },
+    "sequence": {
+      "type": "string",
+      "pattern": "^[0-9]+$",
+      "description": "Position in the log, a string of digits."
+    },
+    "data": {
+      "type": "object",
+      "properties": {
+        "connection_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "connection_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "grant": {
+          "enum": [
+            "client_credentials"
+          ]
+        },
+        "reason": {
+          "enum": [
+            "invalid_client",
+            "refused"
+          ]
+        },
+        "failed_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "connection_id",
+        "connection_name",
+        "grant",
+        "reason",
+        "failed_at"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "specversion",
+    "id",
+    "source",
+    "type",
+    "time",
+    "subject",
+    "datacontenttype",
+    "tenantid",
+    "sequence",
+    "data"
+  ],
+  "additionalProperties": true
+}

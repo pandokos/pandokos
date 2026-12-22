@@ -164,9 +164,9 @@ func DefaultSpec() Spec {
 				"pandokos_gateway": {"SELECT"},
 				"pandokos_admin": {
 					"DELETE",
-					"INSERT(base_url,description,enabled,header_name,name,private,scheme,tenant_id,use_all,username)",
+					"INSERT(base_url,client_auth,client_id,description,enabled,header_name,name,private,scheme,scopes,tenant_id,token_url,use_all,username)",
 					"SELECT",
-					"UPDATE(base_url,description,enabled,header_name,private,scheme,use_all,username)",
+					"UPDATE(base_url,client_auth,client_id,description,enabled,header_name,private,scheme,scopes,token_url,use_all,username)",
 				},
 				"pandokos_worker": {"DELETE", "SELECT"},
 			},
@@ -181,6 +181,14 @@ func DefaultSpec() Spec {
 					"DELETE",
 					"INSERT(connection_id,fingerprint,hint,id,key_version,sealed,tenant_id)",
 					"SELECT(connection_id,created_at,fingerprint,hint,id,key_version,tenant_id)",
+				},
+			},
+			"connection_grant": {
+				"pandokos_gateway": {"DELETE", "INSERT", "SELECT", "UPDATE"},
+				"pandokos_admin": {
+					"DELETE",
+					"SELECT(access_expires_at,access_id,access_obtained_at,connection_id,failed_at,failure,failures,key_version,lease_token,lease_until,retry_at,scope,settings_version,tenant_id,updated_at)",
+					"UPDATE(failed_at,failure,failures,retry_at)",
 				},
 			},
 			"connection_service_account": {
@@ -558,6 +566,14 @@ INSERT INTO pandokos.connection_credential (tenant_id, id, connection_id, key_ve
 SELECT $1::uuid, pandokos.uuid_v7(), c.id, 1, decode(repeat('00', 61), 'hex'), md5(random()::text) FROM c RETURNING id::text`,
 				Update: `hint = 'x'`,
 			},
+			"connection_grant": {
+				Insert: `WITH c AS (INSERT INTO pandokos.connection (tenant_id, name, base_url, scheme)
+            VALUES ($1::uuid, 'c-' || substr(md5(random()::text), 1, 12), 'https://api.example.test', 'bearer') RETURNING id)
+INSERT INTO pandokos.connection_grant (tenant_id, connection_id, settings_version)
+SELECT $1::uuid, c.id, 1 FROM c RETURNING connection_id::text`,
+				Key:    "connection_id",
+				Update: `scope = 'x'`,
+			},
 			"connection_service_account": {
 				Insert: `WITH c AS (INSERT INTO pandokos.connection (tenant_id, name, base_url, scheme)
             VALUES ($1::uuid, 'c-' || substr(md5(random()::text), 1, 12), 'https://api.example.test', 'bearer') RETURNING id),
@@ -888,6 +904,7 @@ ON CONFLICT (organization_id) DO NOTHING RETURNING organization_id::text`,
 			"membership_guard", "membership_directory_sync", "user_tenants", "platform_role_assignment_guard", "platform_user_lookup",
 			"kek_activate", "kek_retire", "tenant_deletion_holds", "tenant_erasure_step", "deleted_tenant_retention",
 			"usage_record_outbox", "limit_event_outbox", "tenant_deletion_outbox", "kek_version_outbox", "event_destination_directory_sync",
+			"connection_grant_event",
 			"outbox_relay_claim", "outbox_relay_state", "tenant_outbox_retention",
 			"cell_other_tenants", "cell_organization_of", "cell_organization_holds", "cell_outside_organization",
 			"organization_signin_user", "organization_signin_adopt_users",

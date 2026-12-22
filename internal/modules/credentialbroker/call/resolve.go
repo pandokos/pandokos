@@ -20,12 +20,15 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
 	"github.com/pandokos/pandokos/internal/modules/credentialbroker/connection"
+	"github.com/pandokos/pandokos/internal/modules/credentialbroker/oauth"
 	"github.com/pandokos/pandokos/internal/modules/credentialbroker/queries"
 )
 
 // Connections returns the connection a call is made through.
 type Connections interface {
 	Resolve(ctx context.Context, p authz.Principal, requestID, name string) (Resolved, error)
+	// Refused marks the access token of a connection as refused by the API: the next call renews it.
+	Refused(ctx context.Context, tid tenant.ID, requestID string, v Resolved)
 }
 
 // Resolved is a connection ready for a call. Base is shared between calls and is not changed.
@@ -35,6 +38,9 @@ type Resolved struct {
 	Private  bool
 	Scheme   connection.Scheme
 	Secret   secret.Secret
+
+	GrantID   string // the record of the access token in Secret, for a renewing scheme
+	Renewable bool   // the broker can obtain another access token
 }
 
 // The errors of Resolve; anything else wraps vault.ErrUnavailable.
@@ -68,6 +74,10 @@ type ResolverOptions struct {
 	Now           func() time.Time // time.Now when nil
 	CredentialTTL time.Duration    // cache.credential_ttl: 1 s to 60 s
 	DataKeyTTL    time.Duration    // cache.data_key_ttl
+
+	OAuth        *oauth.Client // the token requests
+	Sealer       Sealer        // what the requests obtain
+	TokenTimeout time.Duration // credential-broker.oauth.token_timeout
 }
 
 // entry is a ready connection with the access to it.
@@ -92,11 +102,16 @@ type Resolver struct {
 	now  func() time.Time
 	ttl  time.Duration
 
+	oauth        *oauth.Client
+	sealer       Sealer
+	tokenTimeout time.Duration
+
 	mu         sync.Mutex
 	maxEntries int // maxCacheEntries
 	tenants    map[tenant.ID]map[string]entry
 	n          int
 	epoch      uint64 // bumped by every invalidation, so a read that raced one is not kept
+	flights    map[flightKey]*flight
 }
 
 var _ Connections = (*Resolver)(nil)
@@ -108,6 +123,8 @@ func NewResolver(o ResolverOptions) (*Resolver, error) {
 		return nil, errors.New("call: a resolver needs a database, a keyring and a logger")
 	case o.CredentialTTL < minCredentialTTL || o.CredentialTTL > maxCredentialTTL:
 		return nil, errors.New("call: the credential lifetime must be between 1s and 60s")
+	case (o.OAuth != nil || o.Sealer != nil || o.TokenTimeout != 0) && (o.OAuth == nil || o.Sealer == nil || o.TokenTimeout <= 0):
+		return nil, errors.New("call: renewal needs a token client, a sealer and a token timeout together")
 	}
 	keys, err := vault.NewUnsealer(vault.UnsealerOptions{Domain: connection.CredentialDomain(), DB: o.DB, Keyring: o.Keyring,
 		Logger: o.Logger, Now: o.Now, DataKeyTTL: o.DataKeyTTL})
@@ -119,7 +136,8 @@ func NewResolver(o ResolverOptions) (*Resolver, error) {
 		now = time.Now
 	}
 	return &Resolver{db: o.DB, keys: keys, log: o.Logger, now: now, ttl: o.CredentialTTL,
-		maxEntries: maxCacheEntries, tenants: map[tenant.ID]map[string]entry{}}, nil
+		oauth: o.OAuth, sealer: o.Sealer, tokenTimeout: o.TokenTimeout,
+		maxEntries: maxCacheEntries, tenants: map[tenant.ID]map[string]entry{}, flights: map[flightKey]*flight{}}, nil
 }
 
 // Resolve returns the connection called name of the principal's tenant, ready for a call: the account is admitted
@@ -162,7 +180,20 @@ func (r *Resolver) Resolve(ctx context.Context, p authz.Principal, requestID, na
 	case row.CredentialID == nil || row.KeyVersion == nil:
 		return Resolved{}, ErrNoCredential
 	}
-	if e.resolved, err = r.open(ctx, tid, requestID, row); err != nil {
+	if (connection.Scheme{Type: connection.SchemeType(row.Scheme)}).OAuth() {
+		got, err := r.renewable(ctx, tid, requestID, row, start)
+		if err != nil {
+			return Resolved{}, err
+		}
+		e.resolved = got.resolved
+		// The entry ends before the token is due: what is kept is never a token that should have been renewed.
+		if !got.due.IsZero() && got.due.Before(e.expires) {
+			e.expires = got.due
+		}
+		if !e.expires.After(r.now()) {
+			return e.resolved, nil
+		}
+	} else if e.resolved, err = r.open(ctx, tid, requestID, row); err != nil {
 		return Resolved{}, err
 	}
 	r.keep(tid, name, e, epoch)
@@ -175,15 +206,9 @@ func (r *Resolver) open(ctx context.Context, tid tenant.ID, requestID string, ro
 	if err != nil { // the text of the error holds the address
 		return Resolved{}, fmt.Errorf("%w: the stored address of a connection does not parse", vault.ErrUnavailable)
 	}
-	plain, err := r.keys.Unseal(ctx, tid, *row.CredentialID, *row.KeyVersion, row.Sealed)
+	plain, err := r.unseal(ctx, tid, requestID, *row.CredentialID, *row.KeyVersion, row.Sealed)
 	if err != nil {
-		var ue *vault.UnsealError
-		if errors.As(err, &ue) {
-			r.log.Error("credential cannot be opened", "request_id", requestID,
-				"data_key_version", *row.KeyVersion, "kek_version", ue.KEKVersion, "cause", ue.Cause)
-			err = ue.Err
-		}
-		return Resolved{}, fmt.Errorf("%w: %w", vault.ErrUnavailable, err)
+		return Resolved{}, err
 	}
 	s := connection.Scheme{Type: connection.SchemeType(row.Scheme)}
 	if row.HeaderName != nil {
@@ -193,6 +218,21 @@ func (r *Resolver) open(ctx context.Context, tid tenant.ID, requestID string, ro
 		s.Username = *row.Username
 	}
 	return Resolved{ID: row.ID, Name: row.Name, Base: base, Private: row.Private, Scheme: s, Secret: plain}, nil
+}
+
+// unseal opens a sealed value of a tenant. The line of a failure names no tenant.
+func (r *Resolver) unseal(ctx context.Context, tid tenant.ID, requestID, record string, version int32, sealed []byte) (secret.Secret, error) {
+	plain, err := r.keys.Unseal(ctx, tid, record, version, sealed)
+	if err != nil {
+		var ue *vault.UnsealError
+		if errors.As(err, &ue) {
+			r.log.Error("credential cannot be opened", "request_id", requestID,
+				"data_key_version", version, "kek_version", ue.KEKVersion, "cause", ue.Cause)
+			err = ue.Err
+		}
+		return secret.Secret{}, fmt.Errorf("%w: %w", vault.ErrUnavailable, err)
+	}
+	return plain, nil
 }
 
 // cached returns the live entry of a connection, and the epoch a read that follows a miss is kept under.

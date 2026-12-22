@@ -5,11 +5,17 @@ package main
 
 import (
 	"context"
+	"log/slog"
+	"net/http"
+	"net/netip"
 	"time"
 
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/pandokos/pandokos/internal/kernel/vault"
 	"github.com/pandokos/pandokos/internal/modules/credentialbroker/call"
+	"github.com/pandokos/pandokos/internal/modules/credentialbroker/connection"
+	"github.com/pandokos/pandokos/internal/modules/credentialbroker/oauth"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/gateway"
 	"github.com/pandokos/pandokos/internal/server"
 	"github.com/pandokos/pandokos/internal/telemetry"
@@ -21,12 +27,40 @@ func (p *process) setupBroker() error {
 	if !cfg.CredentialBroker.Call.Enabled {
 		return nil
 	}
-	var err error
+	// The gateway role seals what a token request obtains, in the module's key domain.
+	sealer, err := vault.NewSealer(p.keys, connection.CredentialDomain())
+	if err != nil {
+		return err
+	}
+	timeout := time.Duration(cfg.CredentialBroker.OAuth.TokenTimeout)
+	client := p.tokenClient(p.guard.Transport(false), cfg.CredentialBroker.PrivateNetworks, timeout)
 	p.gw.broker, err = call.NewResolver(call.ResolverOptions{
 		DB: p.gatewayDB, Keyring: p.keys, Logger: p.logger,
 		CredentialTTL: time.Duration(cfg.Cache.CredentialTTL), DataKeyTTL: time.Duration(cfg.Cache.DataKeyTTL),
+		OAuth: client, Sealer: sealer, TokenTimeout: timeout,
 	})
 	return err
+}
+
+// tokenClient sends the token requests of renewing connections, through the transports of their two classes. Each
+// request is measured when it ends and has its line once its result was stored or recorded.
+func (p *process) tokenClient(public http.RoundTripper, private []netip.Prefix, timeout time.Duration) *oauth.Client {
+	return oauth.NewClient(public, p.guard.Within(private), timeout,
+		func(ctx context.Context, grant, outcome string, status int, d time.Duration) oauth.Report {
+			p.gw.brokerMeter.TokenRequest(context.WithoutCancel(ctx), grant, outcome, d)
+			level, span := slog.LevelInfo, trace.SpanContextFromContext(ctx)
+			if outcome != "ok" {
+				level = slog.LevelWarn
+			}
+			return func(requestID string, settled bool) {
+				attrs := []any{"request_id", requestID, "grant", grant, "outcome", outcome, "status", status,
+					"duration_ms", d.Milliseconds(), "settled", settled}
+				if span.HasTraceID() {
+					attrs = append(attrs, "trace_id", span.TraceID().String())
+				}
+				p.logger.Log(context.WithoutCancel(ctx), level, "token request", attrs...)
+			}
+		})
 }
 
 // brokerOptions builds the handler of brokered calls, after gatewayOptions: authentication and the audit of its
@@ -36,6 +70,7 @@ func (p *process) brokerOptions(o *server.Options, m *telemetry.Metrics, tracer 
 		return nil
 	}
 	c, networks := p.cfg.CredentialBroker.Call, p.cfg.CredentialBroker.PrivateNetworks
+	p.gw.brokerMeter = m // set before the listener serves, so before any token request
 	h, err := call.New(call.Options{
 		Logger:              p.logger,
 		Authenticator:       gatewayAuth{p.gw.auth},

@@ -22,7 +22,7 @@ import (
 	"github.com/pandokos/pandokos/test/vaulttest"
 )
 
-var brokerTables = []string{"connection", "connection_call", "connection_credential", "connection_service_account"}
+var brokerTables = []string{"connection", "connection_call", "connection_credential", "connection_grant", "connection_service_account"}
 
 // broker is the module of the credential broker of the binary's list.
 func broker(t *testing.T) module.Module {
@@ -61,8 +61,8 @@ func TestModuleDeclarations(t *testing.T) {
 	if len(perms) != 5 {
 		t.Errorf("Permissions() is %v, want the five of the module", perms)
 	}
-	if n := len(m.EventTypes()); n != 0 {
-		t.Errorf("%d event types, want none", n)
+	if n := len(m.EventTypes()); n != 1 {
+		t.Errorf("%d event types, want one", n)
 	}
 	if n := len(m.ExportKinds()); n != 0 {
 		t.Errorf("%d export kinds, want none", n)
@@ -83,7 +83,7 @@ func TestModuleDeclarations(t *testing.T) {
 	if lc.Convert != nil {
 		t.Error("the module has a conversion")
 	}
-	if lc.Move.Owner != "credential-broker" || len(lc.Move.Tables) != 4 {
+	if lc.Move.Owner != "credential-broker" || len(lc.Move.Tables) != 5 {
 		t.Errorf("the move part is owned by %q with %d tables", lc.Move.Owner, len(lc.Move.Tables))
 	}
 	for _, tb := range lc.Move.Tables {

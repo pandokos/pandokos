@@ -27,6 +27,7 @@ const (
 	CodeUpstreamUnreachable   = "upstream_unreachable"
 	CodeUpstreamTimeout       = "upstream_timeout"
 	CodeUnavailable           = "unavailable"
+	CodeRenewalFailed         = "renewal_failed"
 	CodeInternal              = "internal"
 )
 
@@ -45,6 +46,7 @@ var titles = map[string]string{
 	CodeUpstreamUnreachable:   "The external API could not be reached",
 	CodeUpstreamTimeout:       "The external API did not answer in time",
 	CodeUnavailable:           "Unavailable",
+	CodeRenewalFailed:         "The credential of the connection could not be renewed",
 	CodeInternal:              "Internal error",
 }
 

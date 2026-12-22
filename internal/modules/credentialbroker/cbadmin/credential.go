@@ -42,6 +42,10 @@ func (s *Server) WriteConnectionCredential(ctx context.Context, in adminapi.Writ
 		}); err != nil {
 			return err
 		}
+		// A new secret may repair what was refused: the next call asks for a token at once.
+		if _, err := ses.q.ClearGrantFailure(ctx, c.ID); err != nil {
+			return err
+		}
 		if out, err = ses.read(ctx, c); err != nil {
 			return err
 		}
@@ -73,10 +77,18 @@ func (s *Server) RevokeConnectionCredential(ctx context.Context, in adminapi.Rev
 		if err != nil {
 			return err
 		}
+		discarded, err := ses.q.DeleteConnectionGrant(ctx, c.ID)
+		if err != nil {
+			return err
+		}
 		if out, err = ses.read(ctx, c); err != nil {
 			return err
 		}
-		return ses.record(ctx, "connection_credential.revoke", c.ID, map[string]any{"name": c.Name, "fingerprint": revoked.Fingerprint})
+		detail := map[string]any{"name": c.Name, "fingerprint": revoked.Fingerprint}
+		if discarded > 0 {
+			detail["grant_discarded"] = true
+		}
+		return ses.record(ctx, "connection_credential.revoke", c.ID, detail)
 	})
 	if err != nil {
 		return nil, err

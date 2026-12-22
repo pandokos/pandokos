@@ -2,6 +2,7 @@ package cli_test
 
 import (
 	"context"
+	"encoding/json"
 	"reflect"
 	"testing"
 
@@ -55,4 +56,44 @@ func TestConnectionCommands(t *testing.T) {
 		t.Errorf("set-credential: the API received %+v", got)
 	}
 	testutil.AssertAbsent(t, "the output", out+errs, testutil.SecretForms(fixtures.CanaryCredential)...)
+}
+
+// T-1776: create and update send the members of a client-credentials connection from their flags, --scope repeated.
+func TestConnectionCommandsOfClientCredentials(t *testing.T) {
+	const want = `{"type":"oauth2_client_credentials","token_url":"https://auth.example.test/token","client_id":"client-1","client_auth":"post","scopes":["read","write"]}`
+	flags := []string{"--scheme", "oauth2_client_credentials", "--token-url", "https://auth.example.test/token", "--client-id", "client-1",
+		"--client-auth", "post", "--scope", "read", "--scope", "write"}
+	conn := &adminapi.Connection{ID: "01890000-0000-7000-8000-000000000001", Name: "crm"}
+	sent := func(t *testing.T, body any) {
+		t.Helper()
+		b, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got struct {
+			Scheme map[string]any `json:"scheme"`
+		}
+		var members map[string]any
+		if err := json.Unmarshal(b, &got); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal([]byte(want), &members); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got.Scheme, members) {
+			t.Errorf("the API received the scheme %v, want %v", got.Scheme, members)
+		}
+	}
+
+	r := newRig(t)
+	r.f.out["createConnection"] = conn
+	mustRun(t, r, append([]string{"connection", "create", "--tenant", tid, "--base-url", "https://api.example.test", "crm"}, flags...)...)
+	created, _ := r.f.only(t, "createConnection").(adminapi.CreateConnectionInput)
+	sent(t, created.Body)
+
+	r = newRig(t)
+	r.f.out["updateConnection"] = conn
+	mustRun(t, r, append([]string{"connection", "update", "--tenant", tid, "crm"}, flags...)...)
+	updated, _ := r.f.only(t, "updateConnection").(adminapi.UpdateConnectionInput)
+	sent(t, updated.Body)
 }

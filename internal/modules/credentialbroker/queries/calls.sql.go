@@ -7,6 +7,7 @@ package queries
 
 import (
 	"context"
+	"time"
 )
 
 const countConnectionCallsUpTo = `-- name: CountConnectionCallsUpTo :one
@@ -36,30 +37,54 @@ func (q *Queries) EraseTenantConnectionCalls(ctx context.Context, batch int32) (
 const getConnectionForCall = `-- name: GetConnectionForCall :one
 
 SELECT c.id, c.name, c.base_url, c.private, c.scheme, c.header_name, c.username, c.enabled, c.use_all,
-       k.id AS credential_id, k.key_version, k.sealed
+       c.token_url, c.client_id, c.client_auth, c.scopes, c.settings_version,
+       k.id AS credential_id, k.key_version, k.sealed,
+       g.settings_version AS grant_settings_version, g.key_version AS grant_key_version, g.access_id, g.access_sealed,
+       g.access_obtained_at, g.access_expires_at, g.scope AS grant_scope, g.failure, g.failed_at, g.failures,
+       g.retry_at, g.lease_until, now()::timestamptz AS db_now
   FROM pandokos.connection c
   LEFT JOIN pandokos.connection_credential k ON k.connection_id = c.id
+  LEFT JOIN pandokos.connection_grant g ON g.connection_id = c.id AND g.settings_version = c.settings_version
  WHERE c.name = $1::text
 `
 
 type GetConnectionForCallRow struct {
-	ID           string
-	Name         string
-	BaseUrl      string
-	Private      bool
-	Scheme       string
-	HeaderName   *string
-	Username     *string
-	Enabled      bool
-	UseAll       bool
-	CredentialID *string
-	KeyVersion   *int32
-	Sealed       []byte
+	ID                   string
+	Name                 string
+	BaseUrl              string
+	Private              bool
+	Scheme               string
+	HeaderName           *string
+	Username             *string
+	Enabled              bool
+	UseAll               bool
+	TokenUrl             *string
+	ClientID             *string
+	ClientAuth           *string
+	Scopes               []string
+	SettingsVersion      int32
+	CredentialID         *string
+	KeyVersion           *int32
+	Sealed               []byte
+	GrantSettingsVersion *int32
+	GrantKeyVersion      *int32
+	AccessID             *string
+	AccessSealed         []byte
+	AccessObtainedAt     *time.Time
+	AccessExpiresAt      *time.Time
+	GrantScope           *string
+	Failure              *string
+	FailedAt             *time.Time
+	Failures             *int32
+	RetryAt              *time.Time
+	LeaseUntil           *time.Time
+	DbNow                time.Time
 }
 
 // The brokered call of the credential broker: what the gateway role reads of a connection and writes of a call, and
 // the erasure of the records. Every statement runs in a tenant session.
-// The gateway role, in the session of the caller's tenant: the connection with its sealed credential, if any.
+// The gateway role, in the session of the caller's tenant: the connection with its sealed credential, if any, what
+// was obtained for it at its current settings, and the database's clock, which decides when a token is renewed.
 func (q *Queries) GetConnectionForCall(ctx context.Context, name string) (GetConnectionForCallRow, error) {
 	row := q.db.QueryRow(ctx, getConnectionForCall, name)
 	var i GetConnectionForCallRow
@@ -73,9 +98,27 @@ func (q *Queries) GetConnectionForCall(ctx context.Context, name string) (GetCon
 		&i.Username,
 		&i.Enabled,
 		&i.UseAll,
+		&i.TokenUrl,
+		&i.ClientID,
+		&i.ClientAuth,
+		&i.Scopes,
+		&i.SettingsVersion,
 		&i.CredentialID,
 		&i.KeyVersion,
 		&i.Sealed,
+		&i.GrantSettingsVersion,
+		&i.GrantKeyVersion,
+		&i.AccessID,
+		&i.AccessSealed,
+		&i.AccessObtainedAt,
+		&i.AccessExpiresAt,
+		&i.GrantScope,
+		&i.Failure,
+		&i.FailedAt,
+		&i.Failures,
+		&i.RetryAt,
+		&i.LeaseUntil,
+		&i.DbNow,
 	)
 	return i, err
 }

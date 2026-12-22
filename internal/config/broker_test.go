@@ -148,8 +148,8 @@ func TestBrokerPrivateNetworks(t *testing.T) {
 				}
 			}
 		}
-		if hyphens != 6 {
-			t.Errorf("%d keys with a hyphen, want 6", hyphens)
+		if hyphens != 7 {
+			t.Errorf("%d keys with a hyphen, want 7", hyphens)
 		}
 	})
 }
@@ -273,4 +273,59 @@ func TestBrokerCallKeys(t *testing.T) {
 			t.Errorf("%senabled does not say what the proxy must refuse: %q", prefix, d)
 		}
 	})
+}
+
+// T-1807: the time of one token request: its variable, default, bounds and scope.
+func TestBrokerTokenTimeoutKey(t *testing.T) {
+	const name, variable = "credential-broker.oauth.token_timeout", "PANDOKOS_CREDENTIAL_BROKER_OAUTH_TOKEN_TIMEOUT"
+	found := false
+	for _, k := range Keys() {
+		if k.Name != name {
+			continue
+		}
+		found = true
+		if k.Env != variable || k.Type == "" || k.Description == "" || k.Scope != ScopeInstallation {
+			t.Errorf("the key is %+v", k)
+		}
+		if d, err := time.ParseDuration(k.Default); err != nil || d != 10*time.Second {
+			t.Errorf("the default is %q, want 10s", k.Default)
+		}
+	}
+	if !found {
+		t.Fatalf("Keys() has no %s", name)
+	}
+	if _, ok := Fingerprint(Defaults())[name]; !ok {
+		t.Error("no fingerprint entry")
+	}
+	if got := time.Duration(Defaults().CredentialBroker.OAuth.TokenTimeout); got != 10*time.Second {
+		t.Errorf("default %v", got)
+	}
+	for _, c := range []struct {
+		value string
+		want  time.Duration // 0: refused
+	}{{"1s", time.Second}, {"60s", time.Minute}, {"25s", 25 * time.Second}, {"999ms", 0}, {"61s", 0}, {"0", 0}, {"soon", 0}} {
+		for _, fromFile := range []bool{false, true} {
+			src := validSource(t)
+			if fromFile {
+				src.File = writeFile(t, "credential-broker:\n  oauth:\n    token_timeout: \""+c.value+"\"\n")
+			} else {
+				src.Environ = append(src.Environ, variable+"="+c.value)
+			}
+			cfg, _, err := Load(src)
+			under := name
+			if fromFile && c.value == "soon" {
+				under = "file" // the file's reader refuses a text that is no duration before any key is checked
+			}
+			switch {
+			case c.want == 0:
+				if !hasProblem(err, under) {
+					t.Errorf("%q, file %v: want a problem under the key, got %v", c.value, fromFile, err)
+				}
+			case err != nil:
+				t.Errorf("%q, file %v: %v", c.value, fromFile, err)
+			case time.Duration(cfg.CredentialBroker.OAuth.TokenTimeout) != c.want:
+				t.Errorf("%q, file %v: %v", c.value, fromFile, time.Duration(cfg.CredentialBroker.OAuth.TokenTimeout))
+			}
+		}
+	}
 }

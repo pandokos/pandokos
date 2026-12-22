@@ -407,6 +407,8 @@ key and a key that is not exportable, which Pandokos requires by default, and th
 | Webhook URL given by a tenant | `outbox.ValidateURL` | `outbox.FuzzValidateURL` |
 | Base address of a connection, written by a tenant | `connection.CanonicalBaseURL` | `connection.FuzzCanonicalBaseURL` |
 | Header name of a connection's presentation scheme | `connection` (the canonical form of a scheme) | `connection.FuzzHeaderName` |
+| Token address of a connection, written by a tenant | `connection.CanonicalEndpointURL` | `connection.FuzzEndpointURL` |
+| Answer of a token endpoint | `oauth` (the reading of an answer) | `oauth.FuzzTokenAnswer` |
 | Path and query of a brokered call, written by a caller | `call.parseTarget` | `call.FuzzTarget` |
 | Address a name resolved to | `egress.Classify` | `egress.FuzzClassify` |
 | Audit export read by `pandokos audit verify` | `auditchain.Canonical` | `auditchain.FuzzCanonical` |
@@ -611,7 +613,14 @@ scheme discards it, a database trigger refuses the change while it exists, and e
 ciphertext put back does not open. Using a connection needs `connection:use` and the connection's access list, and
 admitting an account is a grant. A private address needs a network that the operator listed
 (`credential-broker.private_networks`, empty by default, deprecated). Residual: a person who enters the secret again
-without reading the new address. No call is made yet: the dialled address is checked by the release that brings calls.
+without reading the new address. A brokered call checks the address it dials
+([ADR 0099](../adr/0099-the-brokered-call.md)).
+
+A connection with client credentials also names a token address, to which the gateway role sends the client secret
+([ADR 0100](../adr/0100-credentials-that-renew-themselves.md)): it is dialled through the egress guard as the base
+address is, no redirect is followed, the exchange is bounded in time and size, and `error_description` is never read.
+The access token it obtains is sealed with the tenant's data key under a record of its own; the administration role
+cannot select it, and a change of what it was obtained for discards it.
 
 ## Credentials issued by Pandokos
 

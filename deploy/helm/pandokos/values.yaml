@@ -97,6 +97,9 @@ single:
 #     credential-broker:
 #       call:
 #         enabled: true
+# A connection whose credential is renewed has one token request at a time, bounded by this time (default 10s):
+#       oauth:
+#         token_timeout: 10s
 config: {}
 
 database:

@@ -229,6 +229,7 @@ removes in the reverse.
 | `connection` | `record` | copied as it is |
 | `connection_credential` | `record` | sealed under the data keys, which cross unchanged; `rewrap` does not open it yet |
 | `connection_service_account` | `record` | copied as it is |
+| `connection_grant` | `record` | the sealed access token, under the data keys, which cross unchanged; a tenant is suspended for the move, so no renewal changes it |
 | `connection_call` | `record` | the records of brokered calls, copied as they are |
 | `virtual_key` | `record` | the hash of a key is copied: a key keeps working |
 | `trusted_issuer` | `record` | copied as it is, with its flag and authorities |

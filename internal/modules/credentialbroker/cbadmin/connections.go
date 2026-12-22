@@ -2,6 +2,7 @@ package cbadmin
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strconv"
 
@@ -59,12 +60,20 @@ func (s *Server) ListConnections(ctx context.Context, in adminapi.ListConnection
 			row := queries.GetConnectionCredentialRow(k)
 			stored[k.ConnectionID] = &row
 		}
+		views, err := ses.q.ListConnectionGrantViewsOf(ctx, ids)
+		if err != nil {
+			return err
+		}
+		grants := map[string]connection.Grant{}
+		for _, g := range views {
+			grants[g.ConnectionID] = grantOf(g.AccessID, g.AccessObtainedAt, g.AccessExpiresAt, g.Scope, g.Failure, g.FailedAt, g.RetryAt)
+		}
 		for _, r := range rows {
 			names, err := ses.accountNames(ctx, accounts[r.ID])
 			if err != nil {
 				return err
 			}
-			out.Items = append(out.Items, view(r, adminapi.ConnectionAccess{All: r.UseAll, ServiceAccounts: names}, stored[r.ID]))
+			out.Items = append(out.Items, view(r, adminapi.ConnectionAccess{All: r.UseAll, ServiceAccounts: names}, stored[r.ID], grants[r.ID]))
 		}
 		return nil
 	})
@@ -152,7 +161,25 @@ func schemeDetail(s connection.Scheme) map[string]any {
 	if s.Username != "" {
 		out["username"] = s.Username
 	}
+	if s.OAuth() {
+		out["token_url"], out["client_id"], out["client_auth"] = s.TokenURL, s.ClientID, s.ClientAuth
+		out["scopes"] = append([]string{}, s.Scopes...)
+	}
 	return out
+}
+
+// checkTokenAddress applies the rules of the private mark to the token address of a renewing scheme, which is
+// reached as the base address is; the fault is named after the token address.
+func (s *Server) checkTokenAddress(scheme connection.Scheme, private bool) error {
+	if !scheme.OAuth() {
+		return nil
+	}
+	err := connection.CheckAddress(scheme.TokenURL, private, s.o.PrivateNetworks)
+	var fault *connection.Error
+	if errors.As(err, &fault) {
+		return &connection.Error{Field: "scheme.token_url", Message: fault.Message}
+	}
+	return err
 }
 
 func accessDetail(a adminapi.ConnectionAccess) map[string]any {
@@ -177,10 +204,13 @@ func (s *Server) CreateConnection(ctx context.Context, in adminapi.CreateConnect
 		return nil, err
 	}
 	b := in.Body
-	scheme, schemeErr := requestScheme(b.Scheme).Canonical()
+	scheme, schemeErr := requestScheme(b.Scheme).Canonical(b.Private)
 	base, baseErr := connection.CanonicalBaseURL(b.BaseURL, b.Private)
 	if baseErr == nil {
 		baseErr = connection.CheckAddress(base, b.Private, s.o.PrivateNetworks)
+	}
+	if baseErr == nil && schemeErr == nil {
+		schemeErr = s.checkTokenAddress(scheme, b.Private)
 	}
 	if err := admin.FieldsError(fieldError(connection.CheckName(b.Name)), fieldError(connection.CheckDescription(b.Description)),
 		fieldError(baseErr), fieldError(schemeErr)); err != nil {
@@ -202,6 +232,8 @@ func (s *Server) CreateConnection(ctx context.Context, in adminapi.CreateConnect
 		c, err := ses.q.CreateConnection(ctx, queries.CreateConnectionParams{
 			TenantID: ses.tid.String(), Name: b.Name, Description: b.Description, BaseUrl: base, Private: b.Private,
 			Scheme: string(scheme.Type), HeaderName: admin.NilIfEmpty(scheme.HeaderName), Username: admin.NilIfEmpty(scheme.Username),
+			TokenUrl: admin.NilIfEmpty(scheme.TokenURL), ClientID: admin.NilIfEmpty(scheme.ClientID),
+			ClientAuth: admin.NilIfEmpty(scheme.ClientAuth), Scopes: append([]string{}, scheme.Scopes...),
 			Enabled: b.Enabled, UseAll: access.All,
 		})
 		if err != nil {
@@ -243,7 +275,7 @@ func (s *Server) UpdateConnection(ctx context.Context, in adminapi.UpdateConnect
 			return err
 		}
 		curScheme := schemeOf(cur)
-		destination := want.BaseUrl != cur.BaseUrl || want.Private != cur.Private || scheme != curScheme
+		discard := connection.DiscardOf(cur.BaseUrl, cur.Private, curScheme, want.BaseUrl, want.Private, scheme)
 		detail := map[string]any{}
 		if want.Description != cur.Description {
 			detail["description"] = admin.Change(cur.Description, want.Description)
@@ -257,7 +289,7 @@ func (s *Server) UpdateConnection(ctx context.Context, in adminapi.UpdateConnect
 		if want.Enabled != cur.Enabled {
 			detail["enabled"] = admin.Change(cur.Enabled, want.Enabled)
 		}
-		if scheme != curScheme {
+		if !scheme.Equal(curScheme) {
 			detail["scheme"] = admin.Change(schemeDetail(curScheme), schemeDetail(scheme))
 		}
 		var ids []string
@@ -280,7 +312,17 @@ func (s *Server) UpdateConnection(ctx context.Context, in adminapi.UpdateConnect
 			out, err = ses.read(ctx, cur)
 			return err
 		}
-		if destination {
+		if discard.Grant {
+			// Read before the change: the database removes what was obtained with it.
+			held, err := ses.grant(ctx, cur)
+			if err != nil {
+				return err
+			}
+			if held.Present {
+				detail["grant_discarded"] = true
+			}
+		}
+		if discard.Credential {
 			_, err := ses.q.DeleteConnectionCredential(ctx, cur.ID)
 			switch {
 			case err == nil:
@@ -344,10 +386,18 @@ func (s *Server) wanted(cur queries.PandokosConnection, b adminapi.ConnectionUpd
 			}
 		}
 	}
-	if b.Scheme.Set {
-		scheme, schemeErr = requestScheme(b.Scheme.Value).Canonical()
+	switch {
+	case b.Scheme.Set:
+		scheme, schemeErr = requestScheme(b.Scheme.Value).Canonical(p.Private)
+	case scheme.OAuth() && p.Private != cur.Private: // an http token address needs the mark
+		scheme, schemeErr = scheme.Canonical(p.Private)
+	}
+	if baseErr == nil && schemeErr == nil && (scheme.TokenURL != schemeOf(cur).TokenURL || p.Private != cur.Private) {
+		schemeErr = s.checkTokenAddress(scheme, p.Private)
 	}
 	p.Scheme, p.HeaderName, p.Username = string(scheme.Type), admin.NilIfEmpty(scheme.HeaderName), admin.NilIfEmpty(scheme.Username)
+	p.TokenUrl, p.ClientID = admin.NilIfEmpty(scheme.TokenURL), admin.NilIfEmpty(scheme.ClientID)
+	p.ClientAuth, p.Scopes = admin.NilIfEmpty(scheme.ClientAuth), append([]string{}, scheme.Scopes...)
 	return p, scheme, admin.FieldsError(fieldError(descErr), fieldError(baseErr), fieldError(schemeErr))
 }
 
@@ -365,9 +415,11 @@ func (s *Server) DeleteConnection(ctx context.Context, in adminapi.DeleteConnect
 		if _, err := ses.q.DeleteConnection(ctx, c.ID); err != nil {
 			return err
 		}
-		return ses.record(ctx, "connection.delete", c.ID, map[string]any{
-			"name": c.Name, "base_url": c.BaseUrl, "credential_stored": out.Credential != nil,
-		})
+		detail := map[string]any{"name": c.Name, "base_url": c.BaseUrl, "credential_stored": out.Credential != nil}
+		if out.Grant != nil {
+			detail["grant_discarded"] = true
+		}
+		return ses.record(ctx, "connection.delete", c.ID, detail)
 	})
 	if err != nil {
 		return nil, err

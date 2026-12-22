@@ -1038,7 +1038,8 @@ func lintOrganization(ctx context.Context, conn *pgx.Conn, spec Spec, rels []rel
 // replaced by constraint triggers of its name, on the referencing and the referenced tables, in the same migration
 // (replacedForeignKeys, L-24 as amended by sprint 13.2: the gateway's reference to an identity). And the check of
 // reserved names of a custom role may be replaced by one with a wider list, NOT VALID (L-24 as amended by
-// sprint 15.1: widensReservedNames).
+// sprint 15.1: widensReservedNames). And the closed list of the event types of a destination may give way to
+// the check of their form (L-24 as amended by sprint 15.3: formsEventTypes).
 func LintRollingMigration(version, compatibleFrom int, sql string, earlier []string) []Finding {
 	if compatibleFrom >= version {
 		return nil
@@ -1221,7 +1222,7 @@ func rollingProblem(st string, created map[string]bool, earlier []string, replac
 			return ""
 		}
 		actions := splitTopLevel(m[2])
-		if widensCheck(actions, earlier) || widensReservedNames(actions, earlier) {
+		if widensCheck(actions, earlier) || widensReservedNames(actions, earlier) || formsEventTypes(actions) {
 			return ""
 		}
 		for _, action := range actions {
@@ -1298,6 +1299,23 @@ func widensCheck(actions []string, earlier []string) bool {
 		}
 	}
 	return true
+}
+
+var reAddEventTypes = regexp.MustCompile(`(?is)^ADD\s+CONSTRAINT\s+(\S+)\s+CHECK\s*\((.*)\)\s*;?$`)
+
+// formsEventTypes is the change of the check of the event types of a destination that a rolling migration may
+// make (L-24 as amended by sprint 15.3): the two actions DROP CONSTRAINT event_destination_event_types_valid,
+// ADD CONSTRAINT of the same name, of one statement, where the new check keeps the bound of 16 names and holds
+// no list. A binary of the earlier schema writes only names it knows, which have the form of a type.
+func formsEventTypes(actions []string) bool {
+	const name = "event_destination_event_types_valid"
+	if len(actions) != 2 {
+		return false
+	}
+	drop := reDropConstraint.FindStringSubmatch(strings.Join(strings.Fields(actions[0]), " "))
+	add := reAddEventTypes.FindStringSubmatch(strings.Join(strings.Fields(actions[1]), " "))
+	return drop != nil && add != nil && normName(drop[1]) == name && normName(add[1]) == name &&
+		strings.Contains(add[2], "cardinality(event_types) <= 16") && !strings.Contains(add[2], "<@")
 }
 
 // reservedNameChecks are the checks of reserved names whose violation a binary of an earlier release reports as

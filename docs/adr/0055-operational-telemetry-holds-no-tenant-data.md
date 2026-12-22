@@ -101,3 +101,4 @@ tenant's usage; the conventions do not require them.
 - 2026-12-04: changed by [ADR 0084](0084-the-pin-of-a-silo-cell-and-the-bridge.md) and [ADR 0086](0086-mutual-tls-authorities-and-identity-mapping.md), sprint 8.3: the instruments M76 and M77 and the lines of the pin name no tenant and no cell; a certificate identity is in no log, metric or span.
 - 2026-12-05: changed by [ADR 0087](0087-certificate-bound-tokens-and-certificate-authorities-per-issuer.md), sprint 8.4: nothing of a client certificate (thumbprint, subject, name, serial number, authority) is in any log line, metric, span or error text; the only new attribute is whether an accepted token was bound.
 - 2026-12-22: sprint 15.2 adds point 10 ([ADR 0099](0099-the-brokered-call.md)).
+- 2026-12-22: sprint 15.3 adds the line `token request` and the instrument M88, which name no tenant, connection, host or client ([ADR 0100](0100-credentials-that-renew-themselves.md)).

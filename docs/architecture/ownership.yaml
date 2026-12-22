@@ -51,7 +51,9 @@ packages:
     - internal/modules/credentialbroker/cbadmin
     - internal/modules/credentialbroker/cbdeclare
     - internal/modules/credentialbroker/connection
+    - internal/modules/credentialbroker/events
     - internal/modules/credentialbroker/migrations
+    - internal/modules/credentialbroker/oauth
     - internal/modules/credentialbroker/perm
     - internal/modules/credentialbroker/queries
   llm-gateway:
@@ -98,6 +100,7 @@ tables:
     - connection
     - connection_call
     - connection_credential
+    - connection_grant
     - connection_service_account
   kernel:
     - app_user
