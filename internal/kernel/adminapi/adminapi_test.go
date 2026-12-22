@@ -404,6 +404,34 @@ func (f *fake) RevokeTenantCredential(_ context.Context, in adminapi.RevokeTenan
 	f.rec("revokeTenantCredential", in)
 	return &adminapi.Credential{}, nil
 }
+func (f *fake) ListConnections(_ context.Context, in adminapi.ListConnectionsInput) (*adminapi.ConnectionList, error) {
+	f.rec("listConnections", in)
+	return &adminapi.ConnectionList{}, nil
+}
+func (f *fake) CreateConnection(_ context.Context, in adminapi.CreateConnectionInput) (*adminapi.Connection, error) {
+	f.rec("createConnection", in)
+	return &adminapi.Connection{}, nil
+}
+func (f *fake) GetConnection(_ context.Context, in adminapi.GetConnectionInput) (*adminapi.Connection, error) {
+	f.rec("getConnection", in)
+	return &adminapi.Connection{}, nil
+}
+func (f *fake) UpdateConnection(_ context.Context, in adminapi.UpdateConnectionInput) (*adminapi.Connection, error) {
+	f.rec("updateConnection", in)
+	return &adminapi.Connection{}, nil
+}
+func (f *fake) DeleteConnection(_ context.Context, in adminapi.DeleteConnectionInput) (*adminapi.Connection, error) {
+	f.rec("deleteConnection", in)
+	return &adminapi.Connection{}, nil
+}
+func (f *fake) WriteConnectionCredential(_ context.Context, in adminapi.WriteConnectionCredentialInput) (*adminapi.Connection, error) {
+	f.rec("writeConnectionCredential", in)
+	return &adminapi.Connection{}, nil
+}
+func (f *fake) RevokeConnectionCredential(_ context.Context, in adminapi.RevokeConnectionCredentialInput) (*adminapi.Connection, error) {
+	f.rec("revokeConnectionCredential", in)
+	return &adminapi.Connection{}, nil
+}
 func (f *fake) ListCredentials(_ context.Context, in adminapi.ListCredentialsInput) (*adminapi.CredentialList, error) {
 	f.rec("listCredentials", in)
 	return &adminapi.CredentialList{}, nil
@@ -2376,8 +2404,38 @@ func TestRouterAndClient(t *testing.T) {
 			in := adminapi.RevokeOrganizationTenantCredentialInput{Organization: "acme-org", Tenant: tid, Credential: sid, Body: adminapi.RequiredReason{Reason: "why"}}
 			add("revokeOrganizationTenantCredential", in, func() error { _, err := c.RevokeOrganizationTenantCredential(ctx, in); return err })
 		}
-		if len(adminapi.Operations) != 269 {
-			t.Fatalf("%d operations, want 269 (the 203 of sprint 13.1 less the five removed in sprint 13.2, plus the forty-eight of identity by level, less one and plus the twenty-one of sprint 13.3 and the three of sprint 13.4)", len(adminapi.Operations))
+		{
+			in := adminapi.ListConnectionsInput{Tenant: tid, Limit: 10, Sort: adminapi.NamedSortName, Status: adminapi.ConnectionStatusReady}
+			add("listConnections", in, func() error { _, err := c.ListConnections(ctx, in); return err })
+		}
+		{
+			in := adminapi.CreateConnectionInput{Tenant: tid, IdempotencyKey: "k-1", Body: adminapi.ConnectionCreate{Name: "crm", BaseURL: "https://api.example.test", Enabled: true,
+				Scheme: adminapi.ConnectionScheme{Type: adminapi.ConnectionSchemeTypeBearer}, Access: &adminapi.ConnectionAccess{All: true, ServiceAccounts: []string{}}}}
+			add("createConnection", in, func() error { _, err := c.CreateConnection(ctx, in); return err })
+		}
+		{
+			in := adminapi.GetConnectionInput{Tenant: tid, Connection: "crm"}
+			add("getConnection", in, func() error { _, err := c.GetConnection(ctx, in); return err })
+		}
+		{
+			in := adminapi.UpdateConnectionInput{Tenant: tid, Connection: "crm", Body: adminapi.ConnectionUpdate{Enabled: adminapi.Some(false),
+				Scheme: adminapi.Some(adminapi.ConnectionScheme{Type: adminapi.ConnectionSchemeTypeBasic, Username: "alice"})}}
+			add("updateConnection", in, func() error { _, err := c.UpdateConnection(ctx, in); return err })
+		}
+		{
+			in := adminapi.DeleteConnectionInput{Tenant: tid, Connection: "crm"}
+			add("deleteConnection", in, func() error { _, err := c.DeleteConnection(ctx, in); return err })
+		}
+		{
+			in := adminapi.WriteConnectionCredentialInput{Tenant: tid, Connection: "crm", Body: adminapi.ConnectionSecret{Secret: "value-of-the-client-test"}}
+			add("writeConnectionCredential", in, func() error { _, err := c.WriteConnectionCredential(ctx, in); return err })
+		}
+		{
+			in := adminapi.RevokeConnectionCredentialInput{Tenant: tid, Connection: "crm"}
+			add("revokeConnectionCredential", in, func() error { _, err := c.RevokeConnectionCredential(ctx, in); return err })
+		}
+		if len(adminapi.Operations) != 276 {
+			t.Fatalf("%d operations, want 276 (the 203 of sprint 13.1 less the five removed in sprint 13.2, plus the forty-eight of identity by level, less one and plus the twenty-one of sprint 13.3 and the three of sprint 13.4 and the seven of sprint 15.1)", len(adminapi.Operations))
 		}
 		for _, op := range adminapi.Operations {
 			tc, ok := calls[op.ID]

@@ -52,6 +52,7 @@ packages:
     - internal/modules/credentialbroker/connection
     - internal/modules/credentialbroker/migrations
     - internal/modules/credentialbroker/perm
+    - internal/modules/credentialbroker/queries
   llm-gateway:
     - internal/modules/llmgateway
     - internal/modules/llmgateway/catalog

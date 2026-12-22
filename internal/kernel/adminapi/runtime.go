@@ -109,7 +109,10 @@ func (o *Optional[T]) UnmarshalJSON(b []byte) error {
 		return errNullMember
 	}
 	o.Set = true
-	return json.Unmarshal(b, &o.Value)
+	// The decoder of the body does not reach inside a member with its own UnmarshalJSON: an object is closed here.
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.DisallowUnknownFields()
+	return d.Decode(&o.Value)
 }
 
 // RequestError is a request that the router refuses before the Server sees it.

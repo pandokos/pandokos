@@ -611,6 +611,24 @@ description (an absent `--description` leaves it alone). `key create --credentia
 List commands take
 `--state`, `--sort`, `--limit`, `--cursor` and `--all`.
 
+### Connections
+
+A connection is the definition of an external API that a tenant calls through the credential broker. The
+operations are under `/v1/tenants/{tenant}/connections`; `{connection}` is the name, which never changes.
+The credential is written with its own call, is never returned by any operation, and is discarded by a change
+of `base_url`, `private` or `scheme`. `createConnection` answers `upgrade_pending` until an upgrade to schema
+28 is declared complete. An `access` other than nobody needs the caller to hold `connection:use`.
+
+| Operation | Method and path | Permission |
+|---|---|---|
+| `listConnections` | `GET /v1/tenants/{tenant}/connections` | `connection:read` |
+| `createConnection` | `POST /v1/tenants/{tenant}/connections` | `connection:write` |
+| `getConnection` | `GET .../connections/{connection}` | `connection:read` |
+| `updateConnection` | `PATCH .../connections/{connection}` | `connection:write` |
+| `deleteConnection` | `DELETE .../connections/{connection}` | `connection:delete` |
+| `writeConnectionCredential` | `PUT .../connections/{connection}/credential` | `connection:rotate` |
+| `revokeConnectionCredential` | `DELETE .../connections/{connection}/credential` | `connection:delete` |
+
 ### Token issuers and subject mappings
 
 Since sprint 13.2 an **organization** registers the identity providers whose signed tokens its programs and tenants

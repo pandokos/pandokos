@@ -655,8 +655,8 @@ func TestOpenAPIDocument(t *testing.T) {
 	}
 	// Sprint 2.2: 64 operations (66 with the two of sprint 3.3), and money is never a JSON number: no schema of the document has a
 	// number type, and a rate is a string with a pattern.
-	if n != 269 {
-		t.Errorf("the document has %d operations, want 269 (35, the 29 of sprint 2.2, the 2 of sprint 3.3, the 18 of sprint 4.1, the 12 of sprint 5.2, the 2 of sprint 5.3, the 7 of sprint 5.4, the 27 of sprint 4.2, the 16 of sprint 4.3, the 12 of sprint 6.2, the 7 of sprint 6.3 and the 12 of sprint 6.4, and the many of the later sprints, less createTenant and updateTenant, plus the twelve of sprint 13.1 and the fourteen of the organization's own, and the identity operations of sprint 13.2 less the five removed, and the governance operations of sprint 13.3: twenty more, and the three of the sign-in provider of an organization in sprint 13.4)", n)
+	if n != 276 {
+		t.Errorf("the document has %d operations, want 276 (35, the 29 of sprint 2.2, the 2 of sprint 3.3, the 18 of sprint 4.1, the 12 of sprint 5.2, the 2 of sprint 5.3, the 7 of sprint 5.4, the 27 of sprint 4.2, the 16 of sprint 4.3, the 12 of sprint 6.2, the 7 of sprint 6.3 and the 12 of sprint 6.4, and the many of the later sprints, less createTenant and updateTenant, plus the twelve of sprint 13.1 and the fourteen of the organization's own, and the identity operations of sprint 13.2 less the five removed, and the governance operations of sprint 13.3: twenty more, and the three of the sign-in provider of an organization in sprint 13.4, and the seven of sprint 15.1)", n)
 	}
 	if regexp.MustCompile(`(?m)type:\s*(number|\[[^\]]*number)`).MatchString(raw) || regexp.MustCompile(`format:\s*(float|double)`).MatchString(raw) {
 		t.Error("the document uses a floating-point type: prices travel as decimal strings")
@@ -704,11 +704,12 @@ func TestOpenAPIDocument(t *testing.T) {
 		}
 	}
 	sort.Strings(withSecret)
-	// A secret is written by two request bodies (a provider credential is created and replaced)
+	// A secret is written by three request bodies (a provider credential is created and replaced, the credential of
+	// a connection is written since sprint 15.1)
 	// and returned by the ...Created schemas (the two of the keys and, since sprint 6.4, the ones that show a
 	// signing secret once: a destination's and, since sprint 13.3, an organization's webhook), and by no schema of a response about credentials.
-	if strings.Join(withSecret, ",") != "CredentialCreate,CredentialSecret,EventDestinationCreated,OrganizationEventWebhookCreated,PlatformKeyCreated,VirtualKeyCreated" {
-		t.Errorf("secret occurs in %v, want only CredentialCreate, CredentialSecret and the four ...Created schemas", withSecret)
+	if strings.Join(withSecret, ",") != "ConnectionSecret,CredentialCreate,CredentialSecret,EventDestinationCreated,OrganizationEventWebhookCreated,PlatformKeyCreated,VirtualKeyCreated" {
+		t.Errorf("secret occurs in %v, want only ConnectionSecret, CredentialCreate, CredentialSecret and the four ...Created schemas", withSecret)
 	}
 }
 
