@@ -431,15 +431,16 @@ func TestRenewalFailures(t *testing.T) {
 		{"egress", ``, 0, "", false, 0},
 	}
 	for _, a := range answers {
-		conn := w.connection(t, a.class, a.tokenURL, a.private)
+		name := strings.ReplaceAll(a.class, "_", "-") // a name holds no underscore
+		conn := w.connection(t, name, a.tokenURL, a.private)
 		w.idp.Reset()
 		w.idp.SetTokenError(a.status, a.body)
-		re := w.failed(t, r, a.class, a.class)
+		re := w.failed(t, r, name, a.class)
 		if re.RetryAfter <= 0 || re.RetryAfter > 5*time.Second {
 			t.Errorf("%s: retry after %v, want at most 5s", a.class, re.RetryAfter)
 		}
-		_ = w.failed(t, r, a.class, a.class)
-		_ = w.failed(t, other, a.class, a.class)
+		_ = w.failed(t, r, name, a.class)
+		_ = w.failed(t, other, name, a.class)
 		w.requests(t, a.class+", within the backoff", a.requests)
 		if g := w.grant(t, conn); g.failure != a.class || g.failures != 1 || g.leased || g.backoff < 4.5 || g.backoff > 5.5 {
 			t.Errorf("%s: the row %+v", a.class, g)
