@@ -760,7 +760,7 @@ release has yet published. No address, no scope, no secret.
 - **CLI.** `create` and `update` of a connection take the members [1]. `pandokos connection consent <name>
   [--return-url]`, `connection revoke-consent <name>`, `connection applications`; `pandokos organization
   oauth-application list|get|set|delete` (the secret read from a file or the standard input, as the sign-in
-  provider's; `--void-consents`) [2].
+  provider's) [2].
 - **Deletion of a tenant.** The grant and the started consent go with their connection by the cascade; the
   eraser of 15.1 also deletes the tenant's queued revocations, unsent. Nothing of the application changes.
 - **Deletion of an organization.** `organization_erase` runs when every tenant is erased, so no connection names
