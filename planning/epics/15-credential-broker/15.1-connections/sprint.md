@@ -610,12 +610,18 @@ Taken on the maintainer's mandate to proceed; to be validated by the maintainer 
 | # | Decision |
 |---|---|
 | O-1 | The list of networks: `credential-broker.private_networks`, empty by default. **Confirmed by the maintainer on 2026-12-22 as provisional and discouraged: the key is deprecated from its first release** (see below) |
-| O-2 | `inference` holds `connection:use`; the access list of each connection decides, and a new connection admits nobody |
+| O-2 | **Changed by the maintainer on 2026-12-22**: a built-in role of the module, `connection-user`, holds `connection:use`; `inference` does not (see below). The access list of each connection stays: it names service accounts, and a new connection admits nobody |
 | O-3 | The creation of connections waits for the completed upgrade to schema 28 |
 | O-4 | No: setting `access` needs the caller to hold `connection:use` |
 | O-5 | The eraser and the three move tables are in this sprint; the export kind, the bundle check, the proofs and the user documentation stay in 15.4 |
 | O-6 | Yes: a change of any member of the scheme discards the credential |
 | O-7 | No: the credential is written with its own call |
+
+**O-2, the maintainer's note (2026-12-22).** A service account is opened at the level of the kernel; what enables it on
+a module is a role that carries the permissions to use that module. `inference` is the role that uses `llm-gateway`,
+`connection-user` the role that uses `credential-broker`, and each future module brings its own. So a module declares
+its role of use as it declares its permissions, and no module's permission of use is added to another module's role.
+The upgrade gives nothing to any existing account.
 
 **O-1, the maintainer's note (2026-12-22).** One rule of the platform for every organization and tenant is a
 precarious way to open a private network. The need belongs to one organization or tenant; a rule for all of them
