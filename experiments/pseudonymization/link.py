@@ -1,10 +1,12 @@
 """Which written forms are the same person? Compares strategies on corpus/dialogues.jsonl.
 
 The mentions are given, so this measures linking alone, not recognition. Standard library only; the
-strategy of the current service also needs nameparser 1.1.3 and is skipped without it.
+strategy of the current service also needs nameparser 1.1.3 and is skipped without it. With the lists.json of
+knowledge.py as argument it also tries to correct typing errors.
 """
 import json
 import re
+import sys
 import unicodedata
 from itertools import combinations
 from pathlib import Path
@@ -58,6 +60,30 @@ class Shorter(Contained):
     both_ways = False
 
 
+def one_slip(a, b):
+    """One letter changed, added, missing, or two neighbours exchanged."""
+    if abs(len(a) - len(b)) > 1 or a == b:
+        return False
+    i = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
+    return a[i + 1:] == b[i + 1:] or a[i:] == b[i + 1:] or a[i + 1:] == b[i:] or a[i:i + 2] == b[i:i + 2][::-1] and a[i + 2:] == b[i + 2:]
+
+
+class Slips(Shorter):
+    """The same, reading a word that is no known name as the only similar word already in the scope."""
+    names = frozenset()
+
+    def add(self, text):
+        fixed = []
+        for w in words_of(text):
+            near = {k for known in self.people for k in known if len(w) > 4 and one_slip(w, k)}
+            fixed.append(near.pop() if w not in self.names and len(near) == 1 else w)
+        return super().add(" ".join(fixed))
+
+
+class SlipsRegistered(Slips):
+    wants_people = True
+
+
 class Registered(Shorter):
     """The same, when the caller has declared the full names of the people of the scope."""
     wants_people = True
@@ -109,6 +135,10 @@ if __name__ == "__main__":
     rows = [json.loads(line) for line in open(Path(__file__).parent / "corpus" / "dialogues.jsonl", encoding="utf-8")]
     strategies = [("one token per form", EachForm), ("same words, any order", SameWords), ("contained in one person, both ways", Contained),
                   ("contained in one person, longer first", Shorter), ("the same, people declared by the caller", Registered)]
+    if len(sys.argv) > 1:
+        lists = json.load(open(sys.argv[1], encoding="utf-8"))
+        Slips.names = frozenset(w for n in lists["first"] + lists["last"] for w in words_of(n))
+        strategies += [("longer first, typing errors", Slips), ("declared people, typing errors", SlipsRegistered)]
     try:
         import nameparser  # noqa: F401
         strategies.insert(0, ("current service", FirstName))

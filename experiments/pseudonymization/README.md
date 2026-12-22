@@ -32,7 +32,7 @@ engines; they do not predict the coverage of an installation.
 python3 generate.py
 python3 score.py predictions.jsonl 0.5
 python3 knowledge.py /some/folder
-python3 link.py            # with nameparser 1.1.3 it also measures the approach of the first integrator's service
+python3 link.py /some/folder/lists.json   # with nameparser 1.1.3 it also measures the approach of the first integrator's service
 ```
 
 ## First results
@@ -140,7 +140,10 @@ least once.
 | words contained, both ways | 80 | 40 | 0 |
 | words contained, longer form first | 160 | 0 | 0 |
 | the same, with the people declared by the caller | 120 | 0 | 0 |
+| longer form first, correcting typing errors with the lists | 121 | 0 | 0 |
+| the same, with the people declared by the caller | **81** | 0 | 0 |
 
-The cases weigh the same whatever their frequency in real life, so the totals only rank the rules. "Words
+The cases weigh the same whatever their frequency in real life, so the totals only rank the rules. A typing error is corrected only
+when the word is no known name and one single word of the scope is one slip away from it. "Words
 contained" is the *word inclusion* rule of
 [Lee et al., 2013](https://aclanthology.org/J13-4004.pdf), section 3.3.5.
