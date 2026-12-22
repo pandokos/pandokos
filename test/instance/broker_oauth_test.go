@@ -122,7 +122,7 @@ func TestBrokerClientCredentials(t *testing.T) {
 		t.Errorf("status %q, class %q", status, class)
 	}
 	testutil.Eventually(t, 30*time.Second, "the event at the destination", func() bool {
-		got := hooks.received()
+		got := strings.ReplaceAll(hooks.received(), `": "`, `":"`) // the data is the database's JSON text
 		return strings.Contains(got, renewalFailed) && strings.Contains(got, `"connection_name":"billing"`) && strings.Contains(got, `"reason":"invalid_client"`)
 	})
 }
@@ -197,7 +197,8 @@ func TestBrokerRenewalCanary(t *testing.T) {
 	t.Cleanup(release)
 	b.clientCredentials(o, name+"-gone", "https://"+address+"/token", true, b.api.srv.URL, scope)
 	record("unreachable", b.get("/-/connections/"+name+"-gone", key), 502, "renewal_failed")
-	b.clientCredentials(o, name+"-egress", b.idp.LoopbackTokenURL(), false, "https://api.example.test", scope)
+	// A host name: a loopback literal is refused when a connection that is not private is created.
+	b.clientCredentials(o, name+"-egress", strings.Replace(b.idp.LoopbackTokenURL(), "127.0.0.1", "localhost", 1), false, "https://api.example.test", scope)
 	record("egress", b.get("/-/connections/"+name+"-egress", key), 502, "renewal_failed")
 	testutil.Eventually(t, 30*time.Second, "the events at the destination", func() bool { return strings.Contains(hooks.received(), renewalFailed) })
 
