@@ -767,7 +767,7 @@ func (a Application) SecretMoved(o Application) bool     // token_url, revocatio
   `deleteOrganizationOAuthApplication`), tag `connections`, with their permissions;
   `OrganizationOAuthApplication` (the members, `secret_set_at`, `client_refused_at`, `created_at`,
   `updated_at`; never the secret, never the version), `OrganizationOAuthApplicationPut` (`client_secret`
-  write-only, `void_consents` boolean), the answer of the `PUT` with `consents_voided`;
+  write-only), the answer of the `PUT` with `consents_voided`;
   `listTenantOAuthApplications` (`connection:read`) with `TenantOAuthApplication {name, description, base_url,
   scopes, enabled}`. `make generate`.
 - **`cbadmin/applications.go`**: handlers on `*Server`. The organization's session is opened by a helper of the
@@ -775,8 +775,8 @@ func (a Application) SecretMoved(o Application) bool     // token_url, revocatio
   then `DB().WithOrganization`). `Put`: the gate (`upgrade_pending`), `Canonical`, `Keys.EnsureOrganizationKey`
   (before, in its own transaction), then in one transaction: the row locked by name; **created** (the secret
   required, `400` on `client_secret`; a new id; `Keys.PutOrganizationSecret(ctx, tx, org, application.Purpose,
-  id, …)`, then the insert) or **replaced** (`VersionChanged` without `void_consents` is
-  `admin.ErrInvalidState` with a message that says every consent given through the application would end;
+  id, …)`, then the insert) or **replaced** (`VersionChanged` sets `consents_voided` in the
+  answer and the audit row;
   `SecretMoved` without the secret is `400`; a secret given is put under the same id; then the update); the
   audit row with `audit.RecordOrganization`. `Delete`: deletes the secret's record, and the application goes by
   the cascade; a foreign-key violation from `connection` is `admin.ErrInvalidState` with a message that names
@@ -952,8 +952,7 @@ but T-R168.
 - `docs/operations/connections.md`. For an organization: registering an application (**one per service,
   endpoint and set of scopes; every tenant of the organization sees its name and may use it; a customer with
   its own registration at the provider is an organization of its own**); the redirect address to register;
-  rotating the secret; **what a change of an address or of the scopes ends, said before how to make it**
-  (`void_consents`); disabling (within seconds, the consents kept); why deletion is refused;
+  rotating the secret; **what a change of an address or of the scopes ends, said before how to make it**; disabling (within seconds, the consents kept); why deletion is refused;
   `client_refused_at`; the revocation address and what a revocation may end at the provider; the parameters a
   provider needs to give a refresh token at every consent. For a tenant: choosing an application; starting a
   consent and the caller's three steps (give the address inside its own session; at the return check that the

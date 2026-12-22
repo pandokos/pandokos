@@ -238,9 +238,9 @@ returned; the view has `secret_set_at`.
   `revocation_url`, `client_id` or `scopes` change: the application is then another client, another destination,
   or asks something a person did not consent to. Such a change **voids every consent given through the
   application**, in every tenant, with no write in any tenant: a grant carries the version it was obtained at and
-  is read only while the versions are equal (§5.4). Because nothing can undo it, the `PUT` must say so: without
-  `"void_consents": true` in the body it is `409 invalid_state` and nothing is written; with it, the answer and
-  the audit row say `consents_voided: true`. `client_auth`, the parameters, the description, `enabled` and a new
+  is read only while the versions are equal (§5.4). The change is carried out at once, and the answer
+  and the audit row say `consents_voided: true` (decision 16); the guide names these members before it says how
+  to change them. `client_auth`, the parameters, the description, `enabled` and a new
   secret keep the version: a provider's rotation of a client secret does not end its refresh tokens.
 - **A change of where the secret is sent** (`token_url`, `revocation_url`, `client_id`) must also carry the
   secret again (`400` on `client_secret` otherwise): the stored one was written for the old addresses, and
@@ -285,8 +285,7 @@ It can no longer receive a raw access token: the destination of the calls is the
 
 **What the organization can do to its tenants.** It owns the application, and at the provider it already holds
 its secret. Through Pandokos it could point `base_url`, `token_url` or `revocation_url` at a server of its own to
-receive tokens: each such change voids every grant (so it receives none that exists), needs the explicit
-`void_consents`, is audited in the organization's log, and from then on the tokens of new consents go where the
+receive tokens: each such change voids every grant (so it receives none that exists), is audited in the organization's log, and from then on the tokens of new consents go where the
 organization says, which is what registering an application means.
 
 ### 5.4 The data of a connection, and what a change discards
@@ -585,14 +584,15 @@ function of §5.3 [2], which also gives the base address), and its grant at the 
 5. **Settle**, one transaction on a context of its own (a few seconds, inside the lease's twenty of slack,
    whatever happened to the caller's): the new access token sealed and, when the answer has a refresh token,
    that one sealed too [2], each under a new record; then one update **where the row still holds the records
-   that were used** (the access record, and the refresh record) at the versions they were obtained for. It sets
+   that were used** (the access record, and the refresh record) at the versions they were obtained for; where no
+   access record existed yet, it is fenced by the lease as well, since an empty record names nothing. It sets
    the tokens, the expiry and the scope, and clears the failure and the lease. The replaced refresh token ceases
    to exist in the statement that stores its successor. An answer without a refresh token keeps the stored one.
 6. A settle that fails is tried again, three times within two seconds, with the tokens in memory. An update
    that changes no row (the tokens were replaced by another holder, the settings changed, the grant was revoked)
    discards the result.
 
-The fence of step 5 is the records, not the lease: a holder that stalled past its lease and comes back with a
+The fence of step 5 is the records, not the lease (but for a first token, which replaces none): a holder that stalled past its lease and comes back with a
 token the provider has already made the only valid one still stores it, and the replica that took over, whose
 request the provider refused, changes nothing.
 
@@ -862,7 +862,7 @@ Each is argued in the section named.
 | D-5 | Several applications per organization, for several services, endpoints or sets of scopes; each is for every tenant. Two permissions of the organization scope; the secret is write-only | 5.3 |
 | D-6 | The kernel gains `organization_secret`, known by name to the rotation, the erasure and the move; it names no table of a module | 5.2 |
 | D-7 | A tenant's session reaches its organization's applications and their secret only through definer functions bound to its own organization | 5.2, 5.3 |
-| D-8 | An application's `version` grows with its six members and voids the consents of every tenant with no write in any; the `PUT` acknowledges it; a change of where the secret is sent carries it again; a new secret keeps the consents | 5.3 |
+| D-8 | An application's `version` grows with its six members and voids the consents of every tenant with no write in any; the answer of the `PUT` says it; a change of where the secret is sent carries it again; a new secret keeps the consents | 5.3 |
 | D-9 | An application in use is not deleted; disabling stops its calls within seconds and keeps the consents. A tenant reads name, description, base address, scopes, `enabled` | 5.3 |
 | D-10 | `connection_grant` holds what the broker obtained; the access token is stored sealed; the gateway role seals | 5.4 |
 | D-11 | A change of what a grant was obtained for discards it; `connection.settings_version`, set by the database, enforces it across roles | 5.4 |
@@ -971,7 +971,7 @@ assertion of the first** but the counted values that plan.md lists per half. T-1
 | T-1816 | db | Erasure of an organization whose tenants had connections naming its applications: its secrets are deleted before its keys, its applications with them; another organization's are untouched | 2 |
 | T-1817 | db | Move of an organization: the bundle has `organization_secret` and the applications before the connections; the check opens every secret and fails on a damaged one; at the destination the secret opens and a connection resolves and renews with the grant that travelled; the source keeps nothing after release; T-1593 holds | 2 |
 | T-1818 | db | The application's table: constraints, isolation in the organization scope, the matrix of §5.4; `version` grows with the six members of §5.3 and nothing else; no role sets it; `client_refused_at` changes only through `oauth_application_client` | 2 |
-| T-1819 | api | The four operations: create (the secret required); replace without the secret (kept) and with it (`secret_set_at` moves); a version member changed without `void_consents` is `409` and writes nothing, with it the answer says `consents_voided`; `token_url`, `revocation_url` or `client_id` changed without the secret is `400`; no read returns the secret; each refusal of §5.1 is `400` with its field; an address not public is refused; `409 upgrade_pending`; an organization without a key gets one | 2 |
+| T-1819 | api | The four operations: create (the secret required); replace without the secret (kept) and with it (`secret_set_at` moves); a version member changed answers `consents_voided: true`, any other change `false`; `token_url`, `revocation_url` or `client_id` changed without the secret is `400`; no read returns the secret; each refusal of §5.1 is `400` with its field; an address not public is refused; `409 upgrade_pending`; an organization without a key gets one | 2 |
 | T-1820 | api | The four operations: the role matrix of the organization scope (administrator; auditor reads; billing nothing), a key limited by scopes, across organizations (`404`), a suspended organization; a tenant's principal and a platform principal are `403` | 2 |
 | T-1821 | api | The tenant's list: name, description, base address, scopes, `enabled` of every application of its organization, of no other, and nothing else | 2 |
 | T-1822 | db | In a tenant's session: `tenant_oauth_applications` (administration only) and `tenant_oauth_application` return only the organization's; the table reads nothing; a connection inserted with, or updated to, another organization's application is refused; an organization's session reads no connection, grant, consent or revocation | 2 |
@@ -1147,7 +1147,7 @@ state or keys change).
 | R-5 | The second pull request changes the kernel's vault, rotation and move | Reviewed alone; its own tests (T-1812 to T-1817, T-R169) |
 | R-6 | A secret of an organization is opened in a tenant's session | One definer function bound to the session's tenant and a purpose; T-1814, T-1822 |
 | R-7 | A wrong secret on an application fails every tenant that uses it | `client_refused_at`; one request per connection per backoff step; one object to repair |
-| R-8 | An organization ends every consent without meaning to | The `PUT` is refused without `void_consents`; the guide |
+| R-8 | An organization ends every consent without meaning to | The guide names the members before the change; the answer and the audit row say it. Accepted by the maintainer (decision 16) |
 | R-9 | A revocation ends more than was asked, arrives after a new consent, or is not delivered | A consent empties the queue of its application; five minutes; the copy in Pandokos is destroyed in every case; the audit log; the guide |
 | R-10 | Every tenant of an organization sees and may use each of its applications | The model (decision 15): two customers kept apart at a provider are two organizations |
 
@@ -1172,6 +1172,7 @@ What the maintainer was asked, what he decided and why. All on 2026-12-22.
 | 13 | Where are the scopes? | **In the application**, as a consequence of 12: the connection names the application and has an access list |
 | 14 | Who is told that a renewal failed? | The tenant, always, by its event; the organization sees `client_refused_at` on its application, cleared by the next success. No event of the organization |
 | 15 | May an application be limited to some tenants of its organization? | **No** (note below) |
+| 16 | Must a change that ends every consent of an application be confirmed by the caller (`void_consents`)? | **No**, against the proposal: it is carried out at once and the answer says it |
 
 Decided by the design and its review, without a question to the maintainer: a private API is not served through
 an application, and an application has no private mark; the kernel's check of event types is replaced, not
@@ -1202,8 +1203,7 @@ register the application at the provider, so it also registers the endpoint to c
 list of allowed ones. It is not the tenant's to decide the endpoint. The scopes follow by the same reasoning.
 What it removes: a tenant can no longer point a consented token at a server of its own, the discard rules of the
 second type shrink to one line, and the mix-up threats leave the tenant's reach entirely. What it costs: one
-application per endpoint and set of scopes, and a change of either ends every consent, which the `PUT` must
-acknowledge.
+application per endpoint and set of scopes, and a change of either ends every consent.
 
 **Decision 15.** The review found that any tenant can see and use every application of its organization, and
 proposed an optional list of tenants on the application. The maintainer refused the list: an application is
@@ -1214,13 +1214,11 @@ guide says that every tenant of the organization sees their names.
 
 ### Open points
 
-All three belong to the second half and are put to the maintainer before it starts; none touches the first.
+Both belong to the second half and are put to the maintainer before it starts; none touches the first.
 
 - **What a tenant reads of an application** now includes the base address and the scopes (D-9). It follows from
   decisions 12 and 13 (a tenant must see where its calls go and what a person is asked) but was not put to the
   maintainer as a question.
-- **`void_consents`** on the `PUT` of an application (D-8) is the review's answer to an accidental end of every
-  consent. It is a member a client must send; the maintainer has not seen it.
 - **The worker's job** (§5.11) is the first of the module in the worker. Its fifteen minutes and its silence in
   the audit log are choices of the design.
 
