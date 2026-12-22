@@ -356,7 +356,7 @@ func (r *Resolver) request(ctx context.Context, k flightKey, requestID string, r
 		r.blocked(requestID, err)
 		return r.failed(ctx, k, requestID, taken, lease, class, report)
 	}
-	return r.settle(ctx, k, requestID, row, taken, got)
+	return r.settle(ctx, k, requestID, row, taken, lease, got)
 }
 
 // blocked writes the line of a refusal of the egress guard, as a brokered call does.
@@ -386,7 +386,7 @@ func (r *Resolver) store(ctx context.Context, tid tenant.ID, fn func(ctx context
 
 // settle seals the new token and stores it where the row still holds what was used to obtain it.
 func (r *Resolver) settle(ctx context.Context, k flightKey, requestID string, row queries.GetConnectionForCallRow,
-	taken queries.TakeGrantLeaseRow, got oauth.Tokens,
+	taken queries.TakeGrantLeaseRow, lease string, got oauth.Tokens,
 ) (renewed, error) {
 	var record string
 	var rows int64
@@ -401,7 +401,8 @@ func (r *Resolver) settle(ctx context.Context, k flightKey, requestID string, ro
 			return err
 		}
 		p := queries.SettleGrantParams{KeyVersion: sealed.KeyVersion, AccessID: record, AccessSealed: sealed.Secret,
-			ConnectionID: k.connection, SettingsVersion: taken.SettingsVersion, UsedAccessID: taken.AccessID}
+			ConnectionID: k.connection, SettingsVersion: taken.SettingsVersion, UsedAccessID: taken.AccessID,
+			Lease: lease}
 		if got.Lifetime > 0 {
 			p.Lifetime = queries.Interval(got.Lifetime)
 		}

@@ -20,8 +20,9 @@ ON CONFLICT (tenant_id, connection_id) DO UPDATE
 RETURNING settings_version, key_version, access_id, failures;
 
 -- name: SettleGrant :execrows
--- The fence is the access record that was used (null the first time) and the settings version, not the lease. A
--- lifetime that is null is one the provider did not give; a scope that is null keeps the stored one.
+-- The fence is the access record that was used and the settings version, not the lease. A first token used none,
+-- and an empty record names nothing: the caller's lease fences it too. A lifetime that is null is one the provider
+-- did not give; a scope that is null keeps the stored one.
 UPDATE pandokos.connection_grant g
    SET key_version = sqlc.arg(key_version)::integer, access_id = sqlc.arg(access_id)::uuid,
        access_sealed = sqlc.arg(access_sealed)::bytea,
@@ -31,7 +32,8 @@ UPDATE pandokos.connection_grant g
        updated_at = now()
  WHERE g.connection_id = sqlc.arg(connection_id)::uuid
    AND g.settings_version = sqlc.arg(settings_version)::integer
-   AND g.access_id IS NOT DISTINCT FROM sqlc.narg(used_access_id)::uuid;
+   AND g.access_id IS NOT DISTINCT FROM sqlc.narg(used_access_id)::uuid
+   AND (sqlc.narg(used_access_id)::uuid IS NOT NULL OR g.lease_token = sqlc.arg(lease)::uuid);
 
 -- name: FailGrant :execrows
 UPDATE pandokos.connection_grant

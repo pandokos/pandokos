@@ -200,6 +200,7 @@ UPDATE pandokos.connection_grant g
  WHERE g.connection_id = $6::uuid
    AND g.settings_version = $7::integer
    AND g.access_id IS NOT DISTINCT FROM $8::uuid
+   AND ($8::uuid IS NOT NULL OR g.lease_token = $9::uuid)
 `
 
 type SettleGrantParams struct {
@@ -211,10 +212,12 @@ type SettleGrantParams struct {
 	ConnectionID    string
 	SettingsVersion int32
 	UsedAccessID    *string
+	Lease           string
 }
 
-// The fence is the access record that was used (null the first time) and the settings version, not the lease. A
-// lifetime that is null is one the provider did not give; a scope that is null keeps the stored one.
+// The fence is the access record that was used and the settings version, not the lease. A first token used none,
+// and an empty record names nothing: the caller's lease fences it too. A lifetime that is null is one the provider
+// did not give; a scope that is null keeps the stored one.
 func (q *Queries) SettleGrant(ctx context.Context, arg SettleGrantParams) (int64, error) {
 	result, err := q.db.Exec(ctx, settleGrant,
 		arg.KeyVersion,
@@ -225,6 +228,7 @@ func (q *Queries) SettleGrant(ctx context.Context, arg SettleGrantParams) (int64
 		arg.ConnectionID,
 		arg.SettingsVersion,
 		arg.UsedAccessID,
+		arg.Lease,
 	)
 	if err != nil {
 		return 0, err

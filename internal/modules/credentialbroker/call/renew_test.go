@@ -410,6 +410,35 @@ func TestLease(t *testing.T) {
 	w.requests(t, "a lease held elsewhere", 0)
 }
 
+// A first token replaces no record, so the lease fences it: a holder that stalls while the client secret is revoked
+// and written again, and another holder takes the lease, stores nothing when it comes back, and serves nothing.
+func TestLateFirstToken(t *testing.T) {
+	t.Parallel()
+	w := newRenewWorld(t)
+	conn := w.connection(t, "crm", "", true)
+	arrived, release := w.idp.HoldTokens()
+	short := w.renewing(t, func(o *call.ResolverOptions) { o.TokenTimeout = 3 * time.Second }) // the wait for the other holder ends sooner
+	first := w.async(dbCtx(t), short, "crm")
+	await(t, arrived, "the first request")
+	// What the administration does to revoke the client secret, then to write it again.
+	w.exec(t, `DELETE FROM pandokos.connection_grant WHERE connection_id = $1::uuid`, conn)
+	w.write(t, w.tid, conn, w.idp.ClientSecret())
+	var lease string
+	if err := w.d.Super(t).QueryRow(dbCtx(t), `INSERT INTO pandokos.connection_grant (tenant_id, connection_id, settings_version, lease_token, lease_until)
+		VALUES ($1::uuid, $2::uuid, 1, pandokos.uuid_v7(), now() + interval '1 hour') RETURNING lease_token::text`, w.tid.String(), conn).Scan(&lease); err != nil {
+		t.Fatal(err)
+	}
+	release()
+	res := await(t, first, "the holder that stalled")
+	var re *call.RenewalError
+	if !errors.As(res.err, &re) || res.got.Secret.Reveal() != "" {
+		t.Errorf("the holder that stalled: %v, token present %v, want a renewal failed", res.err, res.got.Secret.Reveal() != "")
+	}
+	if w.d.Count(t, `SELECT count(*)::int FROM pandokos.connection_grant WHERE connection_id = $1::uuid AND access_id IS NULL AND lease_token = $2::uuid`, conn, lease) != 1 {
+		t.Errorf("the late settle changed the row of the other holder")
+	}
+}
+
 // T-1783: each class keeps the token, fails the call with the time left once none is valid, follows the backoff to
 // its cap; within it no resolver sends a request; a success clears the record.
 func TestRenewalFailures(t *testing.T) {
