@@ -130,18 +130,22 @@ has not been measured: the corpus has only short messages.
 Two GLiNER trained for Italian were tried on 346 messages, with rules and lists:
 `DeepMount00/GLiNER_PII_ITA` 94.8% of names, `19Peppe95/gliner2-base-ita-v3` 96.0%; both under 63% on addresses.
 
-**Joining the forms of a name**, 40 dialogues for each of 12 cases. A dialogue is counted if it happens at
-least once.
+**Joining the forms of a name**, 40 dialogues for each of 13 cases. A dialogue is counted if it happens at
+least once. The last case, a full name followed by *another* person called by first name only, was added later:
+without it "longer form first" looked free of wrong unions, and it is not.
 
 | Rule | One person split | Two people joined | Wrong value restored |
 |---|---|---|---|
-| first name as key, with `nameparser` | 240 | 160 | 123 |
+| first name as key, with `nameparser` | 240 | 200 | 123 |
 | one token per written form | 400 | 0 | 0 |
-| words contained, both ways | 80 | 40 | 0 |
-| words contained, longer form first | 160 | 0 | 0 |
-| the same, with the people declared by the caller | 120 | 0 | 0 |
-| longer form first, correcting typing errors with the lists | 121 | 0 | 0 |
-| the same, with the people declared by the caller | **81** | 0 | 0 |
+| same words in any order | 360 | 0 | 0 |
+| **same words, or a form declared by the caller** | **120** | **0** | **0** |
+| words contained, both ways | 80 | 80 | 0 |
+| words contained, longer form first | 160 | 40 | 0 |
+| the same, correcting typing errors with the lists | 121 | 40 | 0 |
+
+"Declared" means that the caller gave the names of all the people of the dialogue. If the other person is not
+declared, a first name alone is still attributed to the declared one.
 
 The cases weigh the same whatever their frequency in real life, so the totals only rank the rules. A typing error is corrected only
 when the word is no known name and one single word of the scope is one slip away from it. "Words

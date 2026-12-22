@@ -84,6 +84,18 @@ class SlipsRegistered(Slips):
     wants_people = True
 
 
+class Declared(SameWords):
+    """Only what is certain: the same words, or a form that the caller declared for one single person. The
+    caller declares first name and surname apart, so each is a form too."""
+    wants_people = True
+    people = ()
+
+    def add(self, text):
+        new = words_of(text)
+        near = [i for i, known in enumerate(self.people) if new <= known]
+        return near[0] if len(near) == 1 else new
+
+
 class Registered(Shorter):
     """The same, when the caller has declared the full names of the people of the scope."""
     wants_people = True
@@ -133,7 +145,9 @@ def run(rows, make):
 
 if __name__ == "__main__":
     rows = [json.loads(line) for line in open(Path(__file__).parent / "corpus" / "dialogues.jsonl", encoding="utf-8")]
-    strategies = [("one token per form", EachForm), ("same words, any order", SameWords), ("contained in one person, both ways", Contained),
+    # The same people in the other order: the full name first, then somebody else called by first name only.
+    rows += [dict(r, case="another-by-first-name", mentions=r["mentions"][::-1]) for r in rows if r["case"] == "bare-first-name-is-another"]
+    strategies = [("one token per form", EachForm), ("same words, any order", SameWords), ("same words, or declared by the caller", Declared), ("contained in one person, both ways", Contained),
                   ("contained in one person, longer first", Shorter), ("the same, people declared by the caller", Registered)]
     if len(sys.argv) > 1:
         lists = json.load(open(sys.argv[1], encoding="utf-8"))
