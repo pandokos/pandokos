@@ -211,7 +211,7 @@ func TestResolve(t *testing.T) {
 		if u, ok := s.username.(string); ok {
 			scheme.Username = u
 		}
-		if got.Scheme != scheme {
+		if !got.Scheme.Equal(scheme) {
 			t.Errorf("%s: the scheme %+v, want %+v", name, got.Scheme, scheme)
 		}
 	}

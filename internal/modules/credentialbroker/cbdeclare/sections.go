@@ -59,8 +59,8 @@ func Sections() []declare.Section {
 }
 
 // canonical is the scheme as the server stores it, or the rule it breaks.
-func (s Scheme) canonical() (connection.Scheme, error) {
-	return connection.Scheme{Type: connection.SchemeType(s.Type), HeaderName: s.HeaderName, Username: s.Username}.Canonical()
+func (s Scheme) canonical(private bool) (connection.Scheme, error) {
+	return connection.Scheme{Type: connection.SchemeType(s.Type), HeaderName: s.HeaderName, Username: s.Username}.Canonical(private)
 }
 
 func (s Scheme) request() adminapi.ConnectionScheme {
@@ -82,7 +82,7 @@ func validate(_ *declare.Document, v any) error {
 		if err := once("connection", c.Name); err != nil {
 			return err
 		}
-		_, schemeErr := c.Scheme.canonical()
+		_, schemeErr := c.Scheme.canonical(c.Private != nil && *c.Private)
 		_, baseErr := connection.CanonicalBaseURL(c.BaseURL, c.Private != nil && *c.Private)
 		if baseErr != nil && c.Private == nil && strings.HasPrefix(strings.ToLower(c.BaseURL), "http://") {
 			return declare.Invalidf("connection %s: base_url is http: state private: true", c.Name)
@@ -234,7 +234,7 @@ func differences(w Connection, cur adminapi.Connection) (body adminapi.Connectio
 	if err != nil {
 		return body, nil, nil, declare.Invalidf("connection %s: %v", w.Name, err)
 	}
-	scheme, err := w.Scheme.canonical()
+	scheme, err := w.Scheme.canonical(private)
 	if err != nil {
 		return body, nil, nil, declare.Invalidf("connection %s: %v", w.Name, err)
 	}
@@ -246,7 +246,7 @@ func differences(w Connection, cur adminapi.Connection) (body adminapi.Connectio
 		body.Private = adminapi.Some(private)
 		destination = append(destination, "private")
 	}
-	if scheme != (connection.Scheme{Type: connection.SchemeType(cur.Scheme.Type), HeaderName: cur.Scheme.HeaderName, Username: cur.Scheme.Username}) {
+	if !scheme.Equal(connection.Scheme{Type: connection.SchemeType(cur.Scheme.Type), HeaderName: cur.Scheme.HeaderName, Username: cur.Scheme.Username}) {
 		body.Scheme = adminapi.Some(w.Scheme.request())
 		destination = append(destination, "scheme")
 	}

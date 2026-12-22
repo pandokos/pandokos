@@ -558,6 +558,7 @@ func WithBroker(opts credentialbroker.Options) func(*admin.Options) {
 	return func(o *admin.Options) {
 		st := buildOf(o)
 		st.cb.PrivateNetworks = opts.PrivateNetworks
+		st.cb.Consent.RedirectURI = opts.RedirectURI
 		st.dirty = true
 	}
 }

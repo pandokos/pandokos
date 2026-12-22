@@ -177,7 +177,7 @@ func (s *Server) CreateConnection(ctx context.Context, in adminapi.CreateConnect
 		return nil, err
 	}
 	b := in.Body
-	scheme, schemeErr := requestScheme(b.Scheme).Canonical()
+	scheme, schemeErr := requestScheme(b.Scheme).Canonical(b.Private)
 	base, baseErr := connection.CanonicalBaseURL(b.BaseURL, b.Private)
 	if baseErr == nil {
 		baseErr = connection.CheckAddress(base, b.Private, s.o.PrivateNetworks)
@@ -243,7 +243,7 @@ func (s *Server) UpdateConnection(ctx context.Context, in adminapi.UpdateConnect
 			return err
 		}
 		curScheme := schemeOf(cur)
-		destination := want.BaseUrl != cur.BaseUrl || want.Private != cur.Private || scheme != curScheme
+		destination := want.BaseUrl != cur.BaseUrl || want.Private != cur.Private || !scheme.Equal(curScheme)
 		detail := map[string]any{}
 		if want.Description != cur.Description {
 			detail["description"] = admin.Change(cur.Description, want.Description)
@@ -257,7 +257,7 @@ func (s *Server) UpdateConnection(ctx context.Context, in adminapi.UpdateConnect
 		if want.Enabled != cur.Enabled {
 			detail["enabled"] = admin.Change(cur.Enabled, want.Enabled)
 		}
-		if scheme != curScheme {
+		if !scheme.Equal(curScheme) {
 			detail["scheme"] = admin.Change(schemeDetail(curScheme), schemeDetail(scheme))
 		}
 		var ids []string
@@ -345,7 +345,7 @@ func (s *Server) wanted(cur queries.PandokosConnection, b adminapi.ConnectionUpd
 		}
 	}
 	if b.Scheme.Set {
-		scheme, schemeErr = requestScheme(b.Scheme.Value).Canonical()
+		scheme, schemeErr = requestScheme(b.Scheme.Value).Canonical(p.Private)
 	}
 	p.Scheme, p.HeaderName, p.Username = string(scheme.Type), admin.NilIfEmpty(scheme.HeaderName), admin.NilIfEmpty(scheme.Username)
 	return p, scheme, admin.FieldsError(fieldError(descErr), fieldError(baseErr), fieldError(schemeErr))

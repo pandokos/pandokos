@@ -20,12 +20,15 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
 	"github.com/pandokos/pandokos/internal/modules/credentialbroker/connection"
+	"github.com/pandokos/pandokos/internal/modules/credentialbroker/oauth"
 	"github.com/pandokos/pandokos/internal/modules/credentialbroker/queries"
 )
 
 // Connections returns the connection a call is made through.
 type Connections interface {
 	Resolve(ctx context.Context, p authz.Principal, requestID, name string) (Resolved, error)
+	// Refused marks the access token of a connection as refused by the API: the next call renews it.
+	Refused(ctx context.Context, tid tenant.ID, v Resolved)
 }
 
 // Resolved is a connection ready for a call. Base is shared between calls and is not changed.
@@ -35,6 +38,9 @@ type Resolved struct {
 	Private  bool
 	Scheme   connection.Scheme
 	Secret   secret.Secret
+
+	GrantID   string // the record of the access token in Secret, for a renewing scheme
+	Renewable bool   // the broker can obtain another access token
 }
 
 // The errors of Resolve; anything else wraps vault.ErrUnavailable.
@@ -43,6 +49,21 @@ var (
 	ErrDisabled     = errors.New("call: the connection is disabled")
 	ErrNoCredential = errors.New("call: the connection has no credential")
 )
+
+// ErrConsentRequired is a connection that needs a person's consent.
+var ErrConsentRequired = errors.New("consent required")
+
+// RenewalError is a token that could not be renewed.
+type RenewalError struct {
+	Class      string
+	RetryAfter time.Duration
+}
+
+// Error names the class only.
+func (e *RenewalError) Error() string { return "call: renewal failed: " + e.Class }
+
+// Refused marks the access token of a connection as refused by the API.
+func (r *Resolver) Refused(context.Context, tenant.ID, Resolved) {}
 
 // ErrNotAdmitted is ErrNotFound for a connection that exists and does not admit the account: the caller is told
 // the same, the operator's line tells them apart.
@@ -68,6 +89,10 @@ type ResolverOptions struct {
 	Now           func() time.Time // time.Now when nil
 	CredentialTTL time.Duration    // cache.credential_ttl: 1 s to 60 s
 	DataKeyTTL    time.Duration    // cache.data_key_ttl
+
+	OAuth        *oauth.Client // the token requests
+	Sealer       *vault.Sealer // what the requests obtain
+	TokenTimeout time.Duration // credential-broker.oauth.token_timeout
 }
 
 // entry is a ready connection with the access to it.

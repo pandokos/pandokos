@@ -23,14 +23,14 @@ func TestScheme(t *testing.T) {
 	basic := func(u string) connection.Scheme { return connection.Scheme{Type: connection.SchemeBasic, Username: u} }
 	accept := func(s, want connection.Scheme) {
 		t.Helper()
-		got, err := s.Canonical()
-		if err != nil || got != want {
+		got, err := s.Canonical(false)
+		if err != nil || !got.Equal(want) {
 			t.Errorf("Canonical(%+v) = %+v, %v; want %+v", s, got, err, want)
 		}
 	}
 	refuse := func(s connection.Scheme, field string) {
 		t.Helper()
-		if _, err := s.Canonical(); err == nil || fieldOf(err) != field {
+		if _, err := s.Canonical(false); err == nil || fieldOf(err) != field {
 			t.Errorf("Canonical(%+v) = %v, want an error on %s", s, err, field)
 		}
 	}

@@ -3,11 +3,13 @@
 package connection
 
 import (
+	"errors"
 	"net/netip"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -31,12 +33,66 @@ const (
 	SchemeBasic        SchemeType = "basic"
 )
 
+// The scheme types whose credential expires and is renewed (OAuth 2.0).
+const (
+	TypeOAuth2ClientCredentials = "oauth2_client_credentials" //nolint:gosec // the name of a scheme, not a credential
+	TypeOAuth2AuthorizationCode = "oauth2_authorization_code" //nolint:gosec // the name of a scheme, not a credential
+)
+
+// Types are the scheme types, in the order of the API document.
+var Types = []string{string(SchemeAPIKeyHeader), string(SchemeBearer), string(SchemeBasic)}
+
+// RefusedParams are the names that authorization_params never takes, in lower case.
+var RefusedParams []string
+
 // Scheme is a presentation scheme with its members.
 type Scheme struct {
 	Type       SchemeType
 	HeaderName string
 	Username   string
+
+	TokenURL, AuthorizationURL, ClientID, ClientAuth string
+	Scopes                                           []string
+	AuthorizationParams                              map[string]string
 }
+
+var errNotImplemented = errors.New("not implemented")
+
+// OAuth reports whether the credential of the scheme is obtained and renewed by the broker.
+func (s Scheme) OAuth() bool { return false }
+
+// Equal reports whether two schemes say the same.
+func (s Scheme) Equal(o Scheme) bool {
+	return s.Type == o.Type && s.HeaderName == o.HeaderName && s.Username == o.Username
+}
+
+// CanonicalEndpointURL returns the canonical form of a token or authorization address.
+func CanonicalEndpointURL(string, bool) (string, error) { return "", errNotImplemented }
+
+// CheckScopes checks the scopes of a connection.
+func CheckScopes([]string) error { return errNotImplemented }
+
+// CheckAuthorizationParams checks the extra parameters of an authorization address.
+func CheckAuthorizationParams(map[string]string) error { return errNotImplemented }
+
+// CheckToken checks a token that a provider returned.
+func CheckToken([]byte) error { return errNotImplemented }
+
+// Discard says what a change of a connection discards.
+type Discard struct{ Credential, Grant bool }
+
+// DiscardOf compares the settings of a connection before and after a change.
+func DiscardOf(string, bool, Scheme, string, bool, Scheme) Discard { return Discard{} }
+
+// Grant is what the administration reads of what the broker obtained for a connection.
+type Grant struct {
+	Present, HasRefresh, HasAccess                             bool
+	AccessExpiresAt, ConsentedAt, RenewedAt, FailedAt, RetryAt *time.Time
+	Failure, Scope                                             string
+}
+
+// StatusOf is what a consumer reads to know whether a connection is usable.
+func StatusOf(bool, bool, string, Grant, time.Time) string { return "" }
 
 // Limits of the members of a connection.
 const (
@@ -197,7 +253,7 @@ func CheckAddress(canonical string, private bool, nets []netip.Prefix) error {
 
 // Canonical returns the scheme with its header name in lower case, or the rule it breaks. A member that does not
 // belong to the scheme is refused.
-func (s Scheme) Canonical() (Scheme, error) {
+func (s Scheme) Canonical(_ bool) (Scheme, error) {
 	switch s.Type {
 	case SchemeAPIKeyHeader, SchemeBearer, SchemeBasic:
 	default:

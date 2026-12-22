@@ -55,11 +55,11 @@ func FuzzHeaderName(f *testing.F) {
 	for _, s := range append(append([]string{"x-api-key", "Authorization", "X-Proxy", "secx", ""}, forbiddenHeaders...), "Proxy-Authorization", "SEC-Fetch", "X-Forwarded-For", "X-Pandokos-Tenant") {
 		f.Add(s)
 	}
-	if _, err := (connection.Scheme{Type: connection.SchemeAPIKeyHeader, HeaderName: "x-api-key"}).Canonical(); err != nil {
+	if _, err := (connection.Scheme{Type: connection.SchemeAPIKeyHeader, HeaderName: "x-api-key"}).Canonical(false); err != nil {
 		f.Fatalf("a plain header name is refused: %v", err)
 	}
 	f.Fuzz(func(t *testing.T, name string) {
-		s, err := (connection.Scheme{Type: connection.SchemeAPIKeyHeader, HeaderName: name}).Canonical()
+		s, err := (connection.Scheme{Type: connection.SchemeAPIKeyHeader, HeaderName: name}).Canonical(false)
 		if err != nil {
 			return
 		}

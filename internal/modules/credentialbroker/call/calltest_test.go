@@ -250,6 +250,8 @@ func (c *fakeConns) Resolve(_ context.Context, _ authz.Principal, _, name string
 	return e.resolved, e.err
 }
 
+func (c *fakeConns) Refused(context.Context, tenant.ID, call.Resolved) {}
+
 func (c *fakeConns) set(name string, e conn) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
