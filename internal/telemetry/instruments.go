@@ -52,7 +52,7 @@ const (
 	nameBrokerErrors    = "pandokos.broker.errors"
 	nameBrokerActive    = "pandokos.broker.calls.active"
 	nameBrokerEchoes    = "pandokos.broker.echo_removed"
-	nameBrokerToken     = "pandokos.broker.token.duration"
+	nameBrokerToken     = "pandokos.broker.token.duration" //nolint:gosec // the name of an instrument, not a credential
 )
 
 // Attribute lists shared by several instruments.

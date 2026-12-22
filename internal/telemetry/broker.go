@@ -29,7 +29,7 @@ var (
 // The attributes of the metric of token requests (M88).
 const (
 	AttrBrokerGrant        = "pandokos.broker.grant"
-	AttrBrokerTokenOutcome = "pandokos.broker.token.outcome"
+	AttrBrokerTokenOutcome = "pandokos.broker.token.outcome" //nolint:gosec // the name of an attribute, not a credential
 )
 
 // The closed values of the metric of token requests: the grants, and "ok" or the class of the failure.

@@ -12,8 +12,6 @@ import (
 	"runtime/debug"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
-
 	"github.com/pandokos/pandokos/internal/kernel/secret"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
@@ -246,7 +244,7 @@ func (r *Resolver) lease(ctx context.Context, k flightKey, name string) (row que
 		if token, err = q.NewConnectionCredentialID(ctx); err != nil { // a new identifier of the database
 			return err
 		}
-		taken, err = q.TakeGrantLease(ctx, queries.TakeGrantLeaseParams{Lease: token, Hold: interval(r.tokenTimeout + leaseSlack), ConnectionID: k.connection})
+		taken, err = q.TakeGrantLease(ctx, queries.TakeGrantLeaseParams{Lease: token, Hold: queries.Interval(r.tokenTimeout + leaseSlack), ConnectionID: k.connection})
 		if errors.Is(err, store.ErrNoRows) {
 			return errHeld
 		}
@@ -405,7 +403,7 @@ func (r *Resolver) settle(ctx context.Context, k flightKey, requestID string, ro
 		p := queries.SettleGrantParams{KeyVersion: sealed.KeyVersion, AccessID: record, AccessSealed: sealed.Secret,
 			ConnectionID: k.connection, SettingsVersion: taken.SettingsVersion, UsedAccessID: taken.AccessID}
 		if got.Lifetime > 0 {
-			p.Lifetime = interval(got.Lifetime)
+			p.Lifetime = queries.Interval(got.Lifetime)
 		}
 		if got.HasScope {
 			p.Scope = &got.Scope
@@ -442,7 +440,7 @@ func (r *Resolver) failed(ctx context.Context, k flightKey, requestID string, ta
 	}
 	var rows int64
 	err := r.store(ctx, k.tenant, func(ctx context.Context, tx store.Tx) (err error) {
-		rows, err = queries.New(tx).FailGrant(ctx, queries.FailGrantParams{Failure: class, Backoff: interval(backoff),
+		rows, err = queries.New(tx).FailGrant(ctx, queries.FailGrantParams{Failure: class, Backoff: queries.Interval(backoff),
 			ConnectionID: k.connection, Lease: lease})
 		return err
 	})
@@ -456,10 +454,6 @@ func (r *Resolver) failed(ctx context.Context, k flightKey, requestID string, ta
 		return renewed{}, errChanged
 	}
 	return renewed{}, &RenewalError{Class: class, RetryAfter: backoff}
-}
-
-func interval(d time.Duration) pgtype.Interval {
-	return pgtype.Interval{Microseconds: d.Microseconds(), Valid: true}
 }
 
 // Refused marks the access token of a connection as refused by the API: the next call renews it, unless the token is
