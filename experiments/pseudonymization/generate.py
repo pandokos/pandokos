@@ -6,9 +6,12 @@ import sys
 import unicodedata
 from pathlib import Path
 
+import holdout as h
 import words as w
 
 R = random.Random(16)
+for pool in ("FIRST", "LAST", "STREET", "CITY", "NUMBER", "PERSON", "ADDRESS", "STRUCTURED", "NEGATIVE"):
+    getattr(w, pool)["holdout"] = getattr(h, pool)
 
 
 def first(split):
@@ -163,7 +166,7 @@ def dialogues():
 if __name__ == "__main__":
     target = Path(sys.argv[1] if len(sys.argv) > 1 else Path(__file__).parent / "corpus")
     target.mkdir(exist_ok=True)
-    for name, rows in (("tuning", messages("tuning")), ("test", messages("test")), ("dialogues", dialogues())):
+    for name, rows in (("tuning", messages("tuning")), ("test", messages("test")), ("dialogues", dialogues()), ("holdout", messages("holdout"))):
         with open(target / f"{name}.jsonl", "w", encoding="utf-8", newline="\n") as f:
             f.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in rows)
         count = {}

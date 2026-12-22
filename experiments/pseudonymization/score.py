@@ -1,4 +1,4 @@
-"""Coverage of a recognizer: python3 score.py predictions.jsonl [threshold]
+"""Coverage of a recognizer: python3 score.py predictions.jsonl [threshold] [test|holdout|tuning]
 
 One line for each message: {"id": ..., "spans": [[start, end, score], ...]}. A value counts only if all its
 letters and digits are covered, whatever the kind given by the recognizer.
@@ -54,7 +54,7 @@ def score(rows, predictions, threshold):
 
 
 if __name__ == "__main__":
-    split = Path(__file__).parent / "corpus" / "test.jsonl"
+    split = Path(__file__).parent / "corpus" / f"{sys.argv[3] if len(sys.argv) > 3 else 'test'}.jsonl"
     rows = [json.loads(line) for line in open(split, encoding="utf-8")]
     predictions = {p["id"]: p["spans"] for p in map(json.loads, open(sys.argv[1], encoding="utf-8"))}
     hit, false, clean = score(rows, predictions, float(sys.argv[2]) if len(sys.argv) > 2 else .5)
