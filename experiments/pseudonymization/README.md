@@ -73,6 +73,26 @@ What is still missed with DeBERTa, rules and lists: surnames alone (75% found), 
 On 1,490 ordinary Italian sentences from Tatoeba, not used to build the lists, DeBERTa marks 23 harmless words
 of 8,606 alone and 33 with rules and lists; the two engines together 38 and 62.
 
+**Models already trained for this**, same holdout, 32-bit weights, threshold 0.5. `OpenMed` publishes a family of
+models for personal data in Italian (Apache-2.0), trained on the synthetic
+[AI4Privacy](https://huggingface.co/datasets/ai4privacy/pii-masking-400k) sentences; its cards report 96-97% F1
+on that dataset. Only their labels for names and places are counted here.
+
+| Model | Names, alone | Names, with rules and lists | as written | in lower case | Addresses, with rules and lists |
+|---|---|---|---|---|---|
+| `osiria/deberta-base-italian-uncased-ner` (8 bits) | 75.5% | **90.7%** | 95.4% | **84.8%** | **100%** |
+| `OpenMed-PII-Italian-mSuperClinical-Large-279M` | **78.8%** | 87.7% | **98.7%** | 73.8% | 87.6% |
+| `OpenMed-PII-Italian-SuperClinical-Base-184M` | 53.6% | 80.2% | 96.1% | 60.6% | 62.3% |
+| `OpenMed-PII-Italian-EuroMed-Large-210M` | 36.3% | 80.7% | 94.4% | 64.1% | 53.5% |
+| `OpenMed/privacy-filter-multilingual-v2` | 53.4% | 82.4% | 96.4% | 64.5% | 65.9% |
+| the first two together | 90.0% | 94.1% | 99.7% | 87.2% | 100% |
+
+`OpenMed-PII-Italian-SuperClinical-Large-434M` was tried on 692 messages: 84.8% of names with rules and lists,
+against 93.8% for the first model on the same ones. The columns "as written" and "in lower case" split the one before by
+the way the message is written: these models lose the names written without capitals, 42% of the messages here.
+
+Separating punctuation with spaces, as the card of the first model does, changes little: 91.1% of names.
+
 **Joining the forms of a name**, 40 dialogues for each of 12 cases. A dialogue is counted if it happens at
 least once.
 
