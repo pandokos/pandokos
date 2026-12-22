@@ -4,18 +4,20 @@ package composition
 
 import (
 	"github.com/pandokos/pandokos/internal/kernel/module"
+	"github.com/pandokos/pandokos/internal/modules/credentialbroker"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway"
 )
 
 // Options are the options of every module of the binary.
 type Options struct {
 	Gateway llmgateway.Options
+	Broker  credentialbroker.Options
 }
 
 // Modules returns the modules of the binary, in the order of their names in the ownership map, which is the
 // order of their migrations. It is the one place of the product that names a module's New (T-R138).
 func Modules(o Options) []module.Module {
-	return []module.Module{llmgateway.New(o.Gateway)}
+	return []module.Module{llmgateway.New(o.Gateway), credentialbroker.New(o.Broker)}
 }
 
 // Declared returns the modules with no options: what a tool or a test reads declarations from.

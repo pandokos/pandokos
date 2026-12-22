@@ -292,6 +292,16 @@ linters:
           deny:
             - pkg: github.com/pandokos/pandokos/internal/modules
               desc: the kernel never imports a module (ADR 0088)
+        credential-broker-imports-no-other-module:
+          list-mode: lax
+          files:
+            - "**/internal/modules/credentialbroker/**"
+            - "!$test"
+          allow:
+            - github.com/pandokos/pandokos/internal/modules/credentialbroker
+          deny:
+            - pkg: github.com/pandokos/pandokos/internal/modules
+              desc: a module never imports another module; declare a port (ADR 0088)
         llm-gateway-imports-no-other-module:
           list-mode: lax
           files:

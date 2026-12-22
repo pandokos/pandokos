@@ -266,8 +266,14 @@ func TestStatementsPerOwner(t *testing.T) {
 	if err := yaml.Unmarshal([]byte(read(t, "sqlc.yaml")), &cfg); err != nil {
 		t.Fatal(err)
 	}
-	if len(cfg.SQL) != 1+len(dirs) {
-		t.Fatalf("sqlc.yaml has %d entries, want one per owner (%d)", len(cfg.SQL), 1+len(dirs))
+	owning := 1 // the kernel, and each module that has statements
+	for _, d := range dirs {
+		if files, _ := filepath.Glob(filepath.Join(root(t), d, "queries/sql/*.sql")); len(files) > 0 {
+			owning++
+		}
+	}
+	if len(cfg.SQL) != owning {
+		t.Fatalf("sqlc.yaml has %d entries, want one per owner with statements (%d)", len(cfg.SQL), owning)
 	}
 	var holding []string
 	for _, d := range append([]string{"internal/kernel/store/migrations/sql"}, contractMigrationDirs(m)...) {

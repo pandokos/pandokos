@@ -25,6 +25,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/store/migrate"
 	"github.com/pandokos/pandokos/internal/kernel/store/migrations"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	cbmigrations "github.com/pandokos/pandokos/internal/modules/credentialbroker/migrations"
 	gwmigrations "github.com/pandokos/pandokos/internal/modules/llmgateway/migrations"
 	"github.com/pandokos/pandokos/test/testutil"
 )
@@ -195,15 +196,23 @@ type config struct {
 	set     bool // WithModules was given: modules is the whole list, even when empty
 }
 
-// gatewayMigrations stands for the llm-gateway when no list is given, under the name of its module.
+// gatewayMigrations stands for the llm-gateway when no list is given, under the name of its module. This list
+// repeats the one of internal/composition: this package cannot import it, because the internal tests of the
+// modules it composes import this package.
 type gatewayMigrations struct{}
 
 func (gatewayMigrations) Name() string      { return "llm-gateway" }
 func (gatewayMigrations) Migrations() fs.FS { return gwmigrations.FS() }
 
+// brokerMigrations stands for the credential broker when no list is given.
+type brokerMigrations struct{}
+
+func (brokerMigrations) Name() string      { return "credential-broker" }
+func (brokerMigrations) Migrations() fs.FS { return cbmigrations.FS() }
+
 // WithModules makes the database for a list of modules: the kernel's migrations and theirs, merged as
 // the binary merges them. Without the option the list is the one of the binary: the kernel's migrations and
-// the llm-gateway's (the gateway's directory is a leaf package, so this package needs not import the module).
+// each module's (their directories are leaf packages, so this package needs not import the modules).
 // A list with a module that has migrations gets its own template database.
 func WithModules[M Module](ms ...M) Option {
 	return func(c *config) {
@@ -229,7 +238,7 @@ func migrationsOf(tb testing.TB, opts []Option) []migrate.Migration {
 		o(&c)
 	}
 	if !c.set {
-		c.modules = []Module{gatewayMigrations{}}
+		c.modules = []Module{gatewayMigrations{}, brokerMigrations{}}
 	}
 	names := make([]string, len(c.modules))
 	owners := make([]migrations.Owner, len(c.modules))
