@@ -619,7 +619,7 @@ or directory of their own, outside the product.
 | X-3 | Does it fit the small server? | **Partly done**: memory and time of the model alone, on 2 vCPU. Left: in its container beside PostgreSQL and Pandokos; histories of 1, 10 and 50 messages; 1, 4 and 8 calls at once; whether dividing long texts loses names | within the budget, with the maximum useful load written down | 16.1 |
 | X-4 | Do models understand and copy the tokens? | **Partly done** by the first integrator (S-5). Left, with `models.py`: real names, one token per written form, one per word, words with the person; on the providers in use: who is who, declared short forms, surname first, arguments of tools, long conversations; then Italian agreement of gender | at least 600 answers without an altered token for the chosen shape, which is what "under 0.5%" needs; people understood no worse than with one token per form; the person kept only if it helps | 16.2 |
 | X-5 | Can streams be rewritten? | A prototype on recorded streams of both families, cut at every byte, with interleaved blocks and tool arguments | the restored stream equals the restored whole answer at every cut | 16.4 |
-| X-6 | How many errors can `similar_words` recover, and at what price? | **Done** on invented scopes: S-5. Left: foreign names, and short forms missing from the list | the share of names exchanged by mistake is known for foreign names too | 16.2 |
+| X-6 | How many errors can `similar_words` recover, and at what price? | **Done** on invented scopes: S-5. Left: foreign names | the share of names exchanged by mistake is known for foreign names too | 16.2 |
 
 ### 9.1 The extract from the current service
 
@@ -663,7 +663,7 @@ rewritten.
 | PSN-06 | One query to the vault only when there is a scope |
 | PSN-10, PSN-11 | Export and stated limits follow PSN-04: without a scope the provider sees no stable token |
 | PSN-07 | The gateway restores only the tokens issued for the call; tool arguments included |
-| PSN-08 | A person is erased by erasing a scope, or one entity in it |
+| PSN-08 | A person is erased by erasing a scope, or one declared person in it |
 | PSN-12 | The thresholds and the hardware budget of 5.1; the recognizer is optional and separate |
 | PSN-13 (new) | A call that needs protection and cannot have it is refused; nothing is forwarded |
 | PSN-14 (new) | Values already known to a scope are found without the recognizer |
