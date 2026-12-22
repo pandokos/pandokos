@@ -108,6 +108,15 @@ def find(text, spans, lists=None, threshold=.5, weak=.15):
                                 for k in (*f, *s):
                                     name[k] = True
 
+    # Surnames with an apostrophe. Two capitals are enough ("Dell'Olio", unlike "Dell'olio"); in lower case the
+    # whole surname must be in the lists and its second part must not be an ordinary word.
+    for m in re.finditer(r"(?<!\w)(d|dell|dall|degl|dagl)['’](\w{3,})", text, re.I):
+        listed = lists and f"{m[1]} {m[2]}".lower() in lists.last and m[2].lower() not in lists.common
+        if listed or m[1][0].isupper() and m[2].istitle():
+            for i, (a, b) in enumerate(marks):
+                if a < m.end() and b > m.start() and not place[i]:
+                    name[i] = True
+
     # Particles: joined to the name when written with a capital, or between two parts of it.
     changed = True
     while changed:

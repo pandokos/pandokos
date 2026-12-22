@@ -92,6 +92,9 @@ against 93.8% for the first model on the same ones. The columns "as written" and
 the way the message is written: these models lose the names written without capitals, 42% of the messages here.
 
 Separating punctuation with spaces, as the card of the first model does, changes little: 91.1% of names.
+It makes surnames with an apostrophe worse, so the text is passed as it is. On 288 messages with 12 of them
+("D'Amato", "Dell'Olio"), made apart and used to write one more rule, the model alone finds 75% with the text as
+it is and 61% with separated punctuation. That rule came after the tables above.
 
 **Joining the forms of a name**, 40 dialogues for each of 12 cases. A dialogue is counted if it happens at
 least once.
