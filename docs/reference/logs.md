@@ -54,6 +54,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `drain_timeout_ms` | integer | The time given to open requests to finish, in milliseconds. |
 | `duration` | string | How long a fetch took. |
 | `duration_ms` | integer | Milliseconds from the start of the work to its end. |
+| `echo_removed` | integer | The number of headers of the answer of an external API removed because they held the credential. |
 | `egress_reason` | string | The reason the egress guard refused the call. |
 | `endpoint` | string | The name of the endpoint of the provider the request was sent to. |
 | `error` | string | The text of an error that holds nothing of a tenant or a secret. |
@@ -121,6 +122,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `provider` | string | The provider named by the route. |
 | `queued` | integer | Records waiting in the ledger buffer. |
 | `reason` | string | A closed word that says why. |
+| `refusal` | string | Why a brokered call was answered that there is no such connection: `unknown` (no connection of that name) or `not_admitted` (the caller may not use it). |
 | `request_id` | string | The request ID of the request the line is about (also the X-Pandokos-Request-Id header). |
 | `retention` | string | How long events are kept, as a duration. |
 | `rewrapped` | integer | Data keys this process re-wrapped under the active key version before it retired the replaced one. |
@@ -156,8 +158,8 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `unchanged` | integer | Rows left as they were. |
 | `unmatched` | integer | Entries that match no model. |
 | `unwritten` | integer | The number of records or events that were not written. |
-| `upstream_error` | string | The class of a failure of the call to the provider. |
-| `upstream_status` | integer | The status the provider answered with. |
+| `upstream_error` | string | The class of a failure of the call to the provider, or to the external API of a brokered call. |
+| `upstream_status` | integer | The status the provider, or the external API of a brokered call, answered with. |
 | `usage_injected` | boolean | Whether Pandokos asked the provider for usage in the stream. |
 | `usage_months` | integer | The configured retention of the usage records, in months; 0 keeps them. |
 | `usage_reader` | string | failed when the reader of the answer gave up. |
@@ -828,6 +830,15 @@ Fields: `organization_id`, `version`
 
 The re-wrap pass sealed the client secret of an organization's sign-in provider again under the active version of the organization's key (`version`), so that the older version can be retired; both logs record it as `organization_signin_provider.reseal`.
 
+## Credential broker
+
+### `brokered call`
+
+Level: info
+Fields: `request_id`, `trace_id`, `method`, `status`, `outcome`, `error_code`, `refusal`, `duration_ms`, `upstream_status`, `ttfb_ms`, `upstream_error`, `egress_reason`, `echo_removed`
+
+One line for each call of the credential broker (`/-/connections/<name>/...` on the inference listener), after it ended. It names no tenant, caller, connection, host, path or query: the record of the call, in the tenant's own data, does. `method` is `_OTHER` for a method that is not forwarded. The fields about the external API are present only when it answered or the call to it failed.
+
 ## Gateway
 
 ### `egress blocked`
@@ -835,7 +846,7 @@ The re-wrap pass sealed the client secret of an organization's sign-in provider 
 Level: warn
 Fields: `request_id`, `provider`, `endpoint`, `reason`, `address`, `kek_provider`
 
-The egress guard refused a connection to the address of an endpoint, for the reason shown; the request was answered with an error. Check the endpoint of the provider.
+The egress guard refused a connection to the address of an endpoint, for the reason shown; the request was answered with an error. Check the endpoint of the provider. For a brokered call the line has `request_id`, `reason` and `address` only: check the base URL of the connection, and `credential-broker.private_networks` for a private one.
 
 ### `limit settle failed`
 

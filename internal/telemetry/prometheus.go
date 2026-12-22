@@ -86,7 +86,7 @@ func promName(s InstrumentSpec) string {
 	switch s.Kind {
 	case "H":
 		kind = promHistogram
-	case "G":
+	case "G", "UD": // an up-down counter is a gauge for Prometheus
 		kind = promGauge
 	}
 	return promFamilyName(s.Name, s.Unit, kind)
