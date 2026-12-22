@@ -466,6 +466,16 @@ func TestTransitOutage(t *testing.T) {
 
 	// A restart during the outage: it does not exit and listens on nothing.
 	inf, adm := freeAddr(t), freeAddr(t)
+	// Nothing listens on the two ports for a while: keep them, or a test that runs beside this one may take one.
+	var release []func()
+	for _, addr := range []string{inf, adm} {
+		free, err := testutil.ReservePort(addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		release = append(release, sync.OnceFunc(free))
+		t.Cleanup(release[len(release)-1])
+	}
 	addrs := withEnv("PANDOKOS_LISTENERS_INFERENCE_ADDRESS="+inf, "PANDOKOS_LISTENERS_ADMIN_ADDRESS="+adm)
 	p2 := startBinaryNoWait(t, transitOptions(d, up, w, short, addrs))
 	carry(p2, p)
@@ -490,6 +500,9 @@ func TestTransitOutage(t *testing.T) {
 	}
 	if len(linesOf(p2, "listening")) != 0 {
 		t.Errorf("the process said it listens during the outage")
+	}
+	for _, free := range release {
+		free()
 	}
 	w.s.Start()
 	waitLine(t, p2, "key provider recovered", 20*time.Second)
