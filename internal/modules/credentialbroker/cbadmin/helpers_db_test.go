@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/admin"
+	"github.com/pandokos/pandokos/internal/kernel/idem"
 	"github.com/pandokos/pandokos/internal/modules/credentialbroker"
 	"github.com/pandokos/pandokos/test/apitest"
 )
@@ -45,6 +46,11 @@ type connectionJSON struct {
 }
 
 type obj = map[string]any
+
+// withIdempotency gives the handler the store of idempotency keys, which apitest.New leaves out.
+func withIdempotency(o *admin.Options) {
+	o.Idempotency = idem.NewStore(idem.Options{DB: apitest.BaseOptionsOf(o).DB, Retention: time.Hour})
+}
 
 // world is an installation with the upgrade complete, one tenant and its owner.
 type world struct {

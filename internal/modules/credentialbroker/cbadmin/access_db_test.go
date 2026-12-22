@@ -18,8 +18,8 @@ func TestAccess(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	other := worldOn(t, w.api)
-	idA := w.serviceAccount(t, "agent-b")
-	w.serviceAccount(t, "agent-a")
+	w.serviceAccount(t, "agent-b")
+	idA := w.serviceAccount(t, "agent-a")
 	other.serviceAccount(t, "stranger")
 	c := w.create(t, body("crm", obj{"access": obj{"all": false, "service_accounts": []string{"agent-b", "agent-a"}}}))
 	if !slices.Equal(c.Access.ServiceAccounts, []string{"agent-a", "agent-b"}) || c.Access.All {
@@ -54,10 +54,12 @@ func TestAccess(t *testing.T) {
 		refused(t, "duplicates", r, 400, "invalid_request")
 	}
 	w.patch(t, "crm", obj{"access": obj{"all": false, "service_accounts": []string{"agent-a", "agent-b"}}})
-	if r := w.do(t, "DELETE", "/v1/tenants/"+w.tid+"/service-accounts/"+idA, nil); r.Status >= 300 {
-		t.Fatalf("delete the account: %d %s", r.Status, r.Body)
+	// The API disables a service account and has no operation that deletes one: the row is deleted as the erasure
+	// of a history or of a tenant does it.
+	if _, err := w.api.Super(t).Exec(t.Context(), `DELETE FROM pandokos.service_account WHERE id = $1::uuid`, idA); err != nil {
+		t.Fatalf("delete the account: %v", err)
 	}
-	if got := w.get(t, "crm"); !slices.Equal(got.Access.ServiceAccounts, []string{"agent-a"}) {
+	if got := w.get(t, "crm"); !slices.Equal(got.Access.ServiceAccounts, []string{"agent-b"}) {
 		t.Errorf("after the deletion of an account: %v", got.Access.ServiceAccounts)
 	}
 }
@@ -236,7 +238,8 @@ func problemText(r *apitest.Response) string {
 	return fmt.Sprint(p)
 }
 
-// T-1675: a suspended tenant takes no write and answers reads; a tenant being deleted takes no write.
+// T-1675: a suspended tenant answers none of its own calls, reads included, as for every tenant resource; a tenant
+// being deleted takes no write.
 func TestTenantState(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
@@ -248,12 +251,6 @@ func TestTenantState(t *testing.T) {
 	before := w.api.SnapshotTenant(t, w.tid)
 	for _, op := range operations() {
 		r := w.do(t, op.method, op.path(w), op.body)
-		if op.method == "GET" {
-			if r.Status != 200 {
-				t.Errorf("%s of a suspended tenant: %d %s", op.name, r.Status, r.Body)
-			}
-			continue
-		}
 		refused(t, op.name+" of a suspended tenant", r, 403, "tenant_suspended")
 	}
 	if w.api.SnapshotTenant(t, w.tid) != before {

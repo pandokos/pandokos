@@ -2,6 +2,7 @@ package cbadmin_test
 
 import (
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -105,12 +106,16 @@ func TestCreateGetList(t *testing.T) {
 // T-1665: a replay of createConnection answers the first response; the same key with another body is refused.
 func TestCreateIdempotency(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t, withIdempotency)
 	hdr := http.Header{"Idempotency-Key": {apitest.UniqueName("idem")}}
 	first := w.do(t, "POST", w.path(), body("crm"), hdr)
 	ok(t, first, 201)
 	again := w.do(t, "POST", w.path(), body("crm"), hdr)
-	if again.Status != 201 || string(again.Body) != string(first.Body) {
+	// The kept response is JSON in the database: the replay has the same members, not the same bytes.
+	var a, b map[string]any
+	first.JSON(t, &a)
+	again.JSON(t, &b)
+	if again.Status != 201 || !reflect.DeepEqual(a, b) {
 		t.Errorf("the replay answered %d %s, the first %s", again.Status, again.Body, first.Body)
 	}
 	refused(t, "the same key with another body", w.do(t, "POST", w.path(), body("other"), hdr), 422, "idempotency_key_reused")
@@ -179,6 +184,8 @@ func TestRefusedMembers(t *testing.T) {
 		})
 	}
 	refused(t, "an unknown member", w.do(t, "POST", w.path(), body("crm", obj{"secret": "no place for it"})), 400, "invalid_request")
+	// An object member of an update is as closed as at creation.
+	refused(t, "an unknown member of a scheme", w.do(t, "PATCH", w.path("kept"), obj{"scheme": obj{"type": "bearer", "extra": 1}}), 400, "invalid_request")
 	refused(t, "an update of nothing", w.do(t, "PATCH", w.path("kept"), obj{}), 400, "invalid_request")
 	if after := w.api.SnapshotTenant(t, w.tid); after != before {
 		t.Errorf("a refused request wrote something:\nbefore %s\nafter  %s", before, after)

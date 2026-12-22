@@ -80,7 +80,7 @@ func TestChangeOfDestinationDiscards(t *testing.T) {
 		start, same, change obj
 		back                obj // the change back, without a credential
 	}{
-		{"base_url", obj{}, obj{"base_url": "https://API.EXAMPLE.TEST/v1/"}, obj{"base_url": "https://api.example.test/v2"}, obj{"base_url": "https://api.example.test/v1"}},
+		{"base-url", obj{}, obj{"base_url": "https://API.EXAMPLE.TEST/v1/"}, obj{"base_url": "https://api.example.test/v2"}, obj{"base_url": "https://api.example.test/v1"}},
 		{"private", obj{}, obj{"private": false}, obj{"private": true}, obj{"private": false}},
 		{"scheme-type", obj{}, obj{"scheme": obj{"type": "bearer"}}, obj{"scheme": header}, obj{"scheme": obj{"type": "bearer"}}},
 		{"header-name", obj{"scheme": header}, obj{"scheme": obj{"type": "api_key_header", "header_name": "X-API-Key"}}, obj{"scheme": obj{"type": "api_key_header", "header_name": "x-other"}}, obj{"scheme": header}},

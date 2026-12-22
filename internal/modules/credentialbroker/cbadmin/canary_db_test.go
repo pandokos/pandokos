@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/pandokos/pandokos/test/apitest"
@@ -31,8 +32,21 @@ func forms(s string) []string {
 // log line, audit row, idempotency record, outbox row, metric, nor in the text of any table.
 func TestCanary(t *testing.T) {
 	t.Parallel()
-	w, down := failingWorld(t)
-	var out strings.Builder
+	w, _ := failingWorld(t, withIdempotency)
+	var out, coldLogs strings.Builder
+	// sealFailure writes the value through an instance that has opened no key and cannot open one.
+	sealFailure := func(path, value string) {
+		t.Helper()
+		down := &atomic.Bool{}
+		down.Store(true)
+		cold := apitest.NewOn(t, w.api.DB, apitest.WithBrokerSealer(failingSealer(t, w.api.DB, down)))
+		r := cold.Do(t, "PUT", path, w.owner, obj{"secret": value}, nil)
+		if r.Status != 503 {
+			t.Errorf("a write without the key: %d, want 503\n%s", r.Status, r.Body)
+		}
+		out.Write(r.Body)
+		coldLogs.WriteString(cold.Logs.String())
+	}
 	do := func(method, path string, b any, want int, hdr ...http.Header) {
 		t.Helper()
 		r := w.do(t, method, path, b, hdr...)
@@ -66,9 +80,7 @@ func TestCanary(t *testing.T) {
 		do("POST", w.path(), body(name+"x", obj{"scheme": scheme, "secret": value}), 400)
 		do("GET", w.path(name), nil, 200)
 		do("GET", w.path(), nil, 200)
-		down.Store(true)
-		do("PUT", w.path(name, "credential"), obj{"secret": value}, 503)
-		down.Store(false)
+		sealFailure(w.path(name, "credential"), value)
 		do("PATCH", w.path(name), obj{"base_url": "https://moved.example.test"}, 200)
 		do("PUT", w.path(name, "credential"), obj{"secret": value}, 200)
 		do("DELETE", w.path(name, "credential"), nil, 200)
@@ -79,7 +91,7 @@ func TestCanary(t *testing.T) {
 	}
 	places := map[string]string{
 		"a response": out.String(),
-		"the log":    w.api.Logs.String(),
+		"the log":    w.api.Logs.String() + coldLogs.String(),
 		"a table":    w.api.Snapshot(t),
 		"a metric":   fmt.Sprintf("%+v", w.api.AdminStats(t)),
 	}

@@ -9,8 +9,10 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/pandokos/pandokos/internal/kernel/admin"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
+	"github.com/pandokos/pandokos/internal/requestid"
 	"github.com/pandokos/pandokos/test/apitest"
 	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/vaulttest"
@@ -51,6 +53,11 @@ func TestAudit(t *testing.T) {
 	w.serviceAccount(t, "agent")
 	value, second := "value-of-the-audited-api-Zz01", "value-of-the-audited-api-Zz02"
 	n := 0
+	// The provisioning of the tenant made its data key: without it, the first sealed value makes one.
+	if _, err := w.api.Super(t).Exec(context.Background(), `DELETE FROM pandokos.tenant_data_key WHERE tenant_id = $1::uuid`, w.tid); err != nil {
+		t.Fatal(err)
+	}
+	n = len(w.audit(t))
 	step := func(what string, r *apitest.Response, want ...string) []auditRow {
 		t.Helper()
 		if r.Status >= 300 {
@@ -79,8 +86,8 @@ func TestAudit(t *testing.T) {
 		if a.ResourceType != "connection" || a.ResourceID != id || a.ActorType == "" || a.Outcome == "" {
 			t.Errorf("%s: resource %s %s, actor %q, outcome %q", a.Action, a.ResourceType, a.ResourceID, a.ActorType, a.Outcome)
 		}
-		if a.RequestID == "" || a.RequestID != r.Header.Get("X-Request-Id") {
-			t.Errorf("%s: request %q, the answer says %q", a.Action, a.RequestID, r.Header.Get("X-Request-Id"))
+		if a.RequestID == "" || a.RequestID != r.Header.Get(requestid.Header) {
+			t.Errorf("%s: request %q, the answer says %q", a.Action, a.RequestID, r.Header.Get(requestid.Header))
 		}
 		for _, k := range detail {
 			if _, has := a.Detail[k]; !has {
@@ -169,11 +176,10 @@ func (p failingProvider) Unwrap(ctx context.Context, version string, wrapped, aa
 	return p.KeyProvider.Unwrap(ctx, version, wrapped, aad)
 }
 
-// failingWorld is a world whose broker seals through a provider that the returned switch takes down.
-func failingWorld(t *testing.T) (*world, *atomic.Bool) {
+// failingSealer is a sealer of the module's domain over d that has opened no key yet, through a provider that the
+// switch takes down.
+func failingSealer(t *testing.T, d *dbtest.Database, down *atomic.Bool) *vault.Sealer {
 	t.Helper()
-	d := dbtest.NewMigrated(t)
-	down := &atomic.Bool{}
 	keys, err := vault.NewKeyring(vault.KeyringOptions{Provider: failingProvider{vaulttest.ProviderFor(t, d), down}, DB: d.Open(t, store.RoleAdmin)})
 	if err != nil {
 		t.Fatal(err)
@@ -186,7 +192,15 @@ func failingWorld(t *testing.T) (*world, *atomic.Bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	api := apitest.NewOn(t, d, apitest.WithBrokerSealer(sealer))
+	return sealer
+}
+
+// failingWorld is a world whose broker seals through a provider that the returned switch takes down.
+func failingWorld(t *testing.T, mutate ...func(*admin.Options)) (*world, *atomic.Bool) {
+	t.Helper()
+	d := dbtest.NewMigrated(t)
+	down := &atomic.Bool{}
+	api := apitest.NewOn(t, d, append(mutate, apitest.WithBrokerSealer(failingSealer(t, d, down)))...)
 	d.CompleteUpgrade(t)
 	return worldOn(t, api), down
 }
@@ -203,7 +217,8 @@ func TestKeyUnavailable(t *testing.T) {
 	if w.api.SnapshotTenant(t, w.tid) != before {
 		t.Error("a refused write stored something")
 	}
-	if !strings.Contains(w.api.Logs.String(), providerDown) {
+	// The log names the class of the failure and no text of the provider, which can carry paths.
+	if logs := w.api.Logs.String(); !strings.Contains(logs, "credential cannot be sealed") || !strings.Contains(logs, "kek_provider_unavailable") {
 		t.Error("the log does not say why")
 	}
 	down.Store(false)
