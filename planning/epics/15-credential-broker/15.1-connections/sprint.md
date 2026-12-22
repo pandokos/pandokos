@@ -781,7 +781,10 @@ database; "repo" = reads the tree.
 
 ### Maintainer decisions on the open points (2026-12-22)
 
-Taken on the maintainer's mandate to proceed; to be validated by the maintainer when the epic is closed.
+Taken on the maintainer's mandate to proceed, then reviewed one by one and **validated by the maintainer on
+2026-12-22**: O-3 to O-7 as they were, O-1 as provisional and deprecated from the start, O-2 changed. Validated with
+them: the new text of the description of `credential-manager`, and that `pandokos upgrade complete` refuses while a
+tenant has a custom role named `connection-user`.
 
 | # | Decision |
 |---|---|
