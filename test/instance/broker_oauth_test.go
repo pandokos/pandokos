@@ -125,6 +125,9 @@ func TestBrokerClientCredentials(t *testing.T) {
 		got := strings.ReplaceAll(hooks.received(), `": "`, `":"`) // the data is the database's JSON text
 		return strings.Contains(got, renewalFailed) && strings.Contains(got, `"connection_name":"billing"`) && strings.Contains(got, `"reason":"invalid_client"`)
 	})
+	if got := b.cli(o.admin, "event", "export", "--tenant", o.tenant); !strings.Contains(got, renewalFailed) || !strings.Contains(got, "billing") {
+		t.Errorf("the export of the tenant's events: %s", got)
+	}
 }
 
 // T-1804 and T-1805: the client secret, the access tokens and a description of the provider through successes and
@@ -201,6 +204,10 @@ func TestBrokerRenewalCanary(t *testing.T) {
 	b.clientCredentials(o, name+"-egress", strings.Replace(b.idp.LoopbackTokenURL(), "127.0.0.1", "localhost", 1), false, "https://api.example.test", scope)
 	record("egress", b.get("/-/connections/"+name+"-egress", key), 502, "renewal_failed")
 	testutil.Eventually(t, 30*time.Second, "the events at the destination", func() bool { return strings.Contains(hooks.received(), renewalFailed) })
+	// What the administration answers after all of it.
+	for _, args := range [][]string{{"connection", "list"}, {"connection", "get", name}, {"connection", "get", name + "-0"}, {"audit", "export"}, {"event", "export"}} {
+		returned = append(returned, b.cli(o.admin, append([]string{args[0], args[1], "--tenant", o.tenant}, args[2:]...)...))
+	}
 
 	if code := b.proc.Stop(t); code != 0 {
 		t.Errorf("serve exited %d", code)
@@ -256,7 +263,8 @@ func TestBrokerRenewalCanary(t *testing.T) {
 		}
 	}
 	telemetry := fmt.Sprint(lines, b.proc.Stdout.Find(t, "brokered call")) + spans.String() + metrics.String()
-	for what, v := range map[string]string{"the connection": name, "the client": b.idp.ClientID(), "the scope": scope} {
+	for what, v := range map[string]string{"the connection": name, "the client": b.idp.ClientID(), "the scope": scope, "the tenant": o.tenant,
+		"the host of an API": "api.example.test"} {
 		if strings.Contains(telemetry, v) {
 			t.Errorf("the telemetry names %s", what)
 		}

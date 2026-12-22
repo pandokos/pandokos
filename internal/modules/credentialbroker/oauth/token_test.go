@@ -348,6 +348,21 @@ func TestClasses(t *testing.T) {
 	_, err := slow.ClientCredentials(ctx, endpoint(s.url, "basic"), nil)
 	wantClass(t, "a timeout", err, ClassUnreachable, 0)
 
+	// The answer starts and its body never ends.
+	s.mu.Lock()
+	s.next = func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"access_token":"a`)
+		w.(http.Flusher).Flush()
+		<-release
+	}
+	s.mu.Unlock()
+	start := time.Now()
+	_, err = slow.ClientCredentials(ctx, endpoint(s.url, "basic"), nil)
+	wantClass(t, "a slow body", err, ClassUnreachable, 200)
+	if took := time.Since(start); took > 5*time.Second {
+		t.Errorf("a slow body ended after %v", took)
+	}
+
 	// Nothing listens.
 	l, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
