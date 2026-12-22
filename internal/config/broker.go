@@ -17,7 +17,7 @@ type CredentialBroker struct {
 
 func brokerKeys() []keyDef {
 	return []keyDef{
-		serveDef("credential-broker.private_networks", "list", "", "CIDR prefixes, separated by commas in the environment, of the networks that connections marked private may reach; empty means none",
+		serveDef("credential-broker.private_networks", "list", "", "Deprecated: provisional and discouraged, one rule for every tenant. CIDR prefixes, separated by commas in the environment, of the networks that connections marked private may reach; empty means none",
 			func(c *Config, v string) error { c.CredentialBroker.Networks = listValue(v); return nil }),
 	}
 }
@@ -35,4 +35,12 @@ func validateBroker(c *Config) []Problem {
 		b.PrivateNetworks = append(b.PrivateNetworks, p)
 	}
 	return nil
+}
+
+// brokerWarnings is the deprecation of the list of private networks, discouraged from the start.
+func brokerWarnings(c *Config) []Warning {
+	if len(c.CredentialBroker.Networks) == 0 {
+		return nil
+	}
+	return []Warning{{Key: "credential-broker.private_networks", Message: "deprecated: one list opens a private network to the connections of every tenant; the key is provisional and may be replaced in a later release"}}
 }
