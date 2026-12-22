@@ -112,13 +112,13 @@ func TestOIDCSignInStats(t *testing.T) {
 	}
 
 	// An unlinked subject without a rule is refused.
-	o.IDP.SignInAs("carl")
+	o.IDP.SignInAs("subject-of-carl")
 	if end := last(o.SignIn(t, api.NewBrowser())); !failedRedirect(end, "/console", "sign_in_failed") {
 		t.Fatalf("carl: %d %q", end.Status, end.Location)
 	}
 	// A disabled user is refused.
-	p.d.FederatedUser(t, issuer, "bob", nil, dbtest.Disabled())
-	o.IDP.SignInAs("bob")
+	p.d.FederatedUser(t, issuer, "subject-of-bob", nil, dbtest.Disabled())
+	o.IDP.SignInAs("subject-of-bob")
 	if end := last(o.SignIn(t, api.NewBrowser())); !failedRedirect(end, "/console", "sign_in_failed") {
 		t.Fatalf("bob: %d %q", end.Status, end.Location)
 	}
@@ -131,7 +131,7 @@ func TestOIDCSignInStats(t *testing.T) {
 			t.Errorf("the result %q is not in the closed list", k)
 		}
 	}
-	for _, sub := range []string{"ada", "bob", "carl"} {
+	for _, sub := range []string{"ada", "subject-of-bob", "subject-of-carl"} {
 		if strings.Contains(api.Logs.String(), `"`+sub+`"`) {
 			t.Errorf("the log holds the subject %q", sub)
 		}

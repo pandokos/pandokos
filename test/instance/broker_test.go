@@ -422,6 +422,10 @@ func (b *bench) tables() string {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	super := b.db.Super(b.t)
+	// A text kept in a bytea column is written as text, not as hexadecimal digits that hide it.
+	if _, err := super.Exec(ctx, `SET bytea_output = 'escape'`); err != nil {
+		b.t.Fatal(err)
+	}
 	var names string
 	if err := super.QueryRow(ctx, `SELECT string_agg(table_name::text, ',' ORDER BY table_name) FROM information_schema.tables
 		WHERE table_schema = 'pandokos' AND table_type = 'BASE TABLE'`).Scan(&names); err != nil {
