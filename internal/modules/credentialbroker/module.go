@@ -9,6 +9,8 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/module"
 	"github.com/pandokos/pandokos/internal/kernel/outbox"
 	"github.com/pandokos/pandokos/internal/kernel/tenantexport"
+	"github.com/pandokos/pandokos/internal/kernel/vault"
+	"github.com/pandokos/pandokos/internal/modules/credentialbroker/cbadmin"
 	"github.com/pandokos/pandokos/internal/modules/credentialbroker/migrations"
 	"github.com/pandokos/pandokos/internal/modules/credentialbroker/perm"
 )
@@ -38,5 +40,25 @@ func (*broker) Sections() []declare.Section      { return nil }
 func (*broker) ExportKinds() []tenantexport.Kind { return nil }
 func (*broker) Lifecycle() module.Lifecycle      { return module.Lifecycle{} }
 
-// Register registers nothing yet: the module has no operation and no job.
-func (*broker) Register(module.Kernel, module.Registrar) error { return nil }
+// credentialDomain is the key domain of the credentials of connections.
+var credentialDomain = func() vault.Domain {
+	d, err := vault.NewDomain(Name, "connection-credentials")
+	if err != nil {
+		panic(err)
+	}
+	return d
+}()
+
+// Register registers the administration of connections; without the admin role the module does nothing. It never
+// holds an unsealer: nothing of the administration opens a credential.
+func (b *broker) Register(k module.Kernel, r module.Registrar) error {
+	if k.Admin == nil {
+		return nil
+	}
+	sealer, err := vault.NewSealer(k.Keys, credentialDomain)
+	if err != nil {
+		return err
+	}
+	r.Admin(cbadmin.New(cbadmin.Options{Base: k.Admin, Sealer: sealer, PrivateNetworks: b.o.PrivateNetworks}).Part())
+	return nil
+}
