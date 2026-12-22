@@ -120,7 +120,8 @@ replaced). `createRole` and `openSupportAction` answer 201 and take an `Idempote
 
 **Giving a role.** A role named in `roles` of a service account or of a member is a built-in tenant
 role (not `inference` or `connection-user` for a member) or an **active** custom role of the tenant; anything else is
-`400 invalid_request` on `roles`. Custom roles go to members and to service accounts alike:
+`400 invalid_request` on `roles`. In a tenant that still has, from before an upgrade, a custom role with the name of a
+built-in role, that name is refused too until the custom role is replaced ([upgrade guide](upgrade.md#the-upgrade-to-v06-connections)). Custom roles go to members and to service accounts alike:
 
 ```sh
 pandokos member update --tenant acme alice --role identity-manager

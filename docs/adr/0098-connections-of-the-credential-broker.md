@@ -35,9 +35,11 @@ sent**, and the address may be inside the operator's network. The brokered call 
 3. **A change of destination or of presentation discards the credential** (D-10). A change of `base_url`, `private`
    or any member of the scheme, compared in canonical form, deletes the stored credential in the same transaction.
    Whoever redirects a connection has to supply the credential, which is what they do not have. The database
-   enforces it: a trigger refuses the change while a credential exists. The name of a connection never changes.
+   enforces it: a trigger refuses the change while a credential exists, and another locks the connection when a
+   credential is inserted, so that the two never both commit. The name of a connection never changes.
 4. **The base address** (D-8) is canonical, `https://host[:port][/path]`, with no user information, query, fragment,
-   percent-encoding or `.` segments; `http` only for a private connection. No name is resolved at write time.
+   percent-encoding or `.` segments; `http` only for a private connection. A host that resolvers read as an address
+   without being an address literal (`127.1`, `0x7f.1`, a single number) is refused. No name is resolved at write time.
 5. **Using a connection takes a permission and the access list** (D-11, D-12): the account holds `connection:use`,
    and the connection admits it, with `all` or by name. The list names service accounts only, not roles, groups or
    people. A new connection admits nobody: the default is deny. The five permissions (`connection:read`, `write`,
@@ -78,7 +80,9 @@ private connections.
 - A connection is created and given its credential with two calls, so that each operation has one permission and no
   secret is kept in an idempotency record.
 - Connections are a member of the tenant's declarative document, without secrets. Applying a document never destroys
-  a credential: an update that would discard one is a conflict.
+  a credential: a plan never proposes an update that discards one, it is a conflict. A credential written after the
+  plan was read is discarded by the update and audited; this is accepted, and a precondition checked by the server may
+  be considered in 15.3.
 - Deleting a tenant removes its connections and credentials, and moving an organization carries them, sealed, from
   the first release of the module. Connections cannot be created after an upgrade until it is declared complete,
   because a worker of the previous release would not erase them. The offline re-wrapping of a move does not yet open

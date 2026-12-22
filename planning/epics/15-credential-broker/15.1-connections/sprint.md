@@ -171,7 +171,10 @@ Connections do the same: every write of a connection, of its credential and of i
 **The guard.** A trigger on `connection` refuses an update of `base_url`, `private`, `scheme`, `header_name` or
 `username` while a row of `connection_credential` exists for it (constraint name `connection_credential_bound`), and
 any change of `name`. The handler deletes the credential first, in the same transaction (§5.5); the trigger makes
-the rule the database's and not a convention of one handler.
+the rule the database's and not a convention of one handler. A second trigger, before the insert on
+`connection_credential`, locks the connection (`FOR NO KEY UPDATE`): a change of destination waits for the insert and
+then sees the credential, and an insert that waited for such a change is refused (`serialization_failure`). The two
+never both commit.
 
 ### 5.3 Presentation schemes
 
@@ -202,7 +205,9 @@ No scheme puts a credential in the query string or in the body.
 characters, printable ASCII only (an internationalized name is given in its ASCII form). Refused: user
 information, a query, a fragment, an empty host, a path segment `.` or `..`, a path character outside
 `A-Z a-z 0-9 . _ ~ -` and `/` (no percent-encoding: 15.2 appends the caller's path to this prefix and must not
-meet an encoded separator). `http` is accepted only with `private: true`, as for an endpoint of the catalogue
+meet an encoded separator). The host is an address literal or a name of labels, none empty (so no trailing dot) or
+with a hyphen at either end, whose last label is neither all digits nor starts with `0x`: resolvers read `127.1`,
+`0x7f.1`, `2130706433` or `010.0.0.1` as addresses, which the rules of the mark would not see. `http` is accepted only with `private: true`, as for an endpoint of the catalogue
 (`internal/modules/llmgateway/catalog/names.go:114-121`). Names are not resolved at write time. An error never
 quotes the address.
 
@@ -374,8 +379,12 @@ by the database and an existing row is handled where the rolling window ends:
    a built-in role, and names each tenant and role; `pandokos upgrade status` lists them. The tenant replaces the
    role (a new one with another name, the assignments moved, the old one deleted: the name of a role never
    changes); until then that row cannot be updated (the check applies to every write), only deleted.
-4. Until the completion nothing can be done with the role: no connection exists, because `createConnection` waits
-   for the same completion (§5.10). In that window an account that holds the colliding custom role keeps that
+4. While a tenant has such a row, active or not, a process of v0.6 refuses to assign the built-in name to anybody
+   in that tenant (`invalid_request` on `roles`, the message says that the custom role must be replaced first), and
+   the rule against escalation counts, for an account that already holds the name, the permissions of the active
+   custom row and of the built-in role: whoever takes the role away, or issues a key for the account, holds both.
+   Until the completion nothing can be done with `connection:use`: no connection exists, because `createConnection`
+   waits for the same completion (§5.10). In that window an account that holds the colliding custom role keeps that
    role's permissions (`queries/sql/roles.sql:70-80`) and also reads as holding `connection:use`, which admits to
    nothing.
 5. A process of v0.5 that meets the name on a service account ignores it: it is neither a built-in role of its
@@ -384,7 +393,7 @@ by the database and an existing row is handled where the rolling window ends:
 
 **The rule against escalation.** `connection:use` reaches an account only through a role, and assigning a role is
 already under `CanGrant`. Admitting an account to a connection extends what it can do, so it is treated as a grant:
-a request that sets `access` to something else than "nobody" needs the caller to hold `connection:use`
+a request that changes `access` to something else than "nobody" needs the caller to hold `connection:use`
 (`admin.Base.GuardGrant`), otherwise `403 escalation_refused` before anything is written. A `credential-manager`
 keeps custody of credentials and cannot decide who uses them; an administrator can.
 
@@ -448,13 +457,17 @@ a failed renewal (15.3).
 
 `connections` in a tenant document (`declare.KindTenant`), section order 110 and plan step 110, after the kernel's
 service accounts, which the access lists name. An entry has the members of `ConnectionCreate`; a secret has no
-place in it, and an unknown member is refused as in every section.
+place in it, and an unknown member is refused as in every section. A member left out leaves what the connection has; a
+description stated empty clears it. An entry whose `base_url` is `http` states `private: true`.
 
 - **Export**: every connection, sorted by name; the second result lists, per connection that has one,
   `connection <name>: credential` as left out.
 - **Plan**: a missing connection is created; a differing one is updated; one that is not in the document is
   reported (`not in document`) and never deleted, as for service accounts. An update that would discard a stored
-  credential is a **conflict** line and makes no call: applying a document never destroys a credential.
+  credential is a **conflict** line and makes no call: a plan never proposes an update that discards a stored
+  credential. The plan decides on what it read, so a credential written after the plan was read is discarded by the
+  update, and the audit record says `credential_discarded`. This is accepted; a precondition checked by the server may
+  be considered in 15.3.
 - It works through the generated client only, as every section does.
 
 ### 5.10 Lifecycle: the minimum now
@@ -542,7 +555,7 @@ migration merge, the deleter and the move take the module as they are.
 | D-14 | Seven operations; a connection is addressed by its name, which is immutable; only `createConnection` takes an idempotency key and it carries no secret |
 | D-15 | No new problem code |
 | D-16 | Five audit actions; no event type in this sprint |
-| D-17 | `connections` is a member of the tenant document, order and step 110; it never deletes and never discards a credential |
+| D-17 | `connections` is a member of the tenant document, order and step 110; it never deletes, and a plan never proposes an update that discards a stored credential (one written after the plan was read is discarded by the update and audited, §5.9) |
 | D-18 | The eraser and the three move tables are in this sprint; the export kind and the offline check of a bundle's secrets are 15.4 |
 | D-19 | `createConnection` waits for the completion of the upgrade to schema 28; `store.DB.UpgradeCompleted` |
 | D-20 | Migration 0028 in the module's directory, `compatible-from 27`; the probe's migration becomes 0029 (0030 with D-29) |
@@ -592,7 +605,7 @@ database; "repo" = reads the tree.
 | T-1668 | api | Credential: write (fingerprint, hint, `written_at`, `status: ready`), replace (new record, new fingerprint, one row), revoke (`no_credential`), revoke again `409 invalid_state`; no answer of any operation holds the secret |
 | T-1669 | api | Discard: for each of `base_url`, `private`, `scheme.type`, `header_name`, `username`, a change removes the credential row and says so in the answer and the audit; the same value in another spelling (case of the host, of the header) removes nothing |
 | T-1670 | api | Private mark: refused with an empty list; with a list, a host name is accepted, a literal inside is accepted, a literal outside and a forbidden literal are refused; `http` needs it |
-| T-1671 | api | Access: names resolve to service accounts of the tenant; an unknown name and `all: true` with names are `400`; duplicates are one; deleting a service account removes it from the list; another tenant's account name is unknown |
+| T-1671 | api | Access: names resolve to service accounts of the tenant; an unknown name, `all: true` with names and a repeated name (`uniqueItems`) are `400`; deleting a service account removes it from the list; another tenant's account name is unknown |
 | T-1672 | api | Escalation: a `credential-manager` creates and edits a connection, and is `403 escalation_refused` on any `access` other than nobody, with nothing written and no audit row; an administrator succeeds |
 | T-1673 | api | Role matrix: each of the seven operations against every built-in role and against a key limited by scopes |
 | T-1674 | api | Cross-tenant: every operation with another tenant in the path, and with the name of another tenant's connection, answers the `404` of a missing one; organization and platform keys reach no connection |
@@ -603,8 +616,8 @@ database; "repo" = reads the tree.
 | T-1679 | api+db | Sealed at rest: the stored bytes open, with an unsealer of the module's domain, to what was written, for each scheme, bound to the record of the row; a replaced credential's old bytes do not open under the new record |
 | T-1680 | api | **Canary.** A canary secret per scheme through every operation, successes and failures (invalid secret, seal failure, replay, discard, delete): it is in no response, problem, log line, audit row, idempotency record, outbox row, metric text, nor in the text of any table (`apitest.Snapshot`) |
 | T-1681 | api | Concurrency: writes of the credential racing a change of the base address, repeated: a stored credential always belongs to the destination it was written for (it was written after the last change); two concurrent writes leave one row |
-| T-1682 | unit | Declarative: a document with `connections` validates with the rules of the API; a secret-like member is an unknown member; the export has every connection, no secret, and the left-out lines |
-| T-1683 | api | Declarative plan and apply: create, update, `not in document`, conflict on a discard (no call made); export then apply is "no changes"; access lists name service accounts created by the same document |
+| T-1682 | unit | Declarative: a document with `connections` validates with the rules of the API; a secret-like member is an unknown member; `http` without `private: true` is refused with a message that says so; the export has every connection, no secret, and the left-out lines |
+| T-1683 | api | Declarative plan and apply: create, update, `not in document`, conflict on a discard (no call made); export then apply is "no changes"; access lists name service accounts created by the same document; a description left out stays and one stated empty is cleared |
 | T-1684 | db | Deletion: a tenant with connections, credentials and access lists is deleted by the deleter with the binary's erasers; the three tables hold nothing of it after the first step past the grace period, the other tenant's rows stay, and nothing is erased while the deletion is scheduled |
 | T-1685 | db | Move: T-1593 holds with the module's part; the three tables are records with orders 62, 64, 66 and constant statements; their export and import statements carry the rows of one tenant between two databases unchanged, and the carried credential opens |
 | T-1686 | db | The module without the admin role registers nothing and opens nothing; with it, the part has the owner `credential-broker` and seven routes |
@@ -619,6 +632,9 @@ database; "repo" = reads the tree.
 | T-1695 | unit | **Nothing visible moved (KRN-10).** With the binary's modules linked: the first thirteen lines of the role golden are byte for byte those of v0.5 (`testdata/roles.v05.golden`, a copy of the released file) but for the four other permissions of §5.6 on the roles that gain them; names, scopes, `Members` and descriptions of the thirteen are those of v0.5 except the description of `credential-manager`; `usage-viewer` and `inference` have the owner `llm-gateway`, eleven have `kernel` |
 | T-1696 | db | Migration 0029: the constraint is replaced and not validated; an insert of a custom role `connection-user`, and of each name of the old list, is refused with the constraint's name by every role that may insert; other names pass; `0029` declares `compatible-from 27` and L-24 as amended has no finding |
 | T-1697 | api | Roles of the gateway after the move: an account with `inference` invokes a model, a member with `usage-viewer` reads usage and exports events (`event:read`) and nothing more; `listRoles` of a tenant is the list of v0.5 plus one |
+| T-1698 | api | While a tenant has a custom role named `connection-user`, active or not, the built-in role is assigned by nobody there (`invalid_request` on `roles`, naming the custom role); another tenant is not affected; with the row gone it is assigned |
+| T-1699 | api | For an account that holds a colliding `connection-user`, taking the role away and issuing a key need the permissions of both the custom row and the built-in role (`escalation_refused` otherwise) |
+| T-1700 | db | A change of destination and the insert of a credential in two transactions at once, in both orders, do not both commit |
 
 | ID | Kind | What it proves |
 |---|---|---|
@@ -838,19 +854,20 @@ Built as designed in §5, with the maintainer's two changes of 2026-12-22 (§12)
 - The CLI, on which the design was silent: `pandokos connection list|get|create|update|delete|set-credential|revoke-credential`
   (`internal/cli/connections.go`). Every operation of the API needs a command (T-219 and the routing test).
 - The generator: an update schema may have object members (`Optional[T]`), and the decoder of an optional object refuses
-  unknown members.
+  unknown members. This strictness is the kernel's (`adminapi/runtime.go`) and holds for every `Optional[T]` of every
+  operation, not only for the broker's.
 - One query more, `ListConnectionCredentialsOf`; the broker's generated queries import the database driver, as the
   gateway's do.
 - A suspended tenant cannot read its connections either (`403 tenant_suspended`), as every tenant resource; §5.7 and
   T-1675 were corrected.
-- The rule against escalation runs when a request changes the access, not on every request that names it.
+- The rule against escalation runs when a request changes the access, not on every request that names it (§5.6).
 - `Role.Owner` is left out of the JSON of a role, which a fixture of v0.4 fixes.
 - The probe's migration is `0030` (the kernel's `0029` took the number before it).
 - L-24 is amended by `widensReservedNames` (`test/isolation/lint.go`).
 - A tenant document's `export` and `apply` read connections whatever the document holds, so the caller needs
   `connection:read`; in the release notes and the upgrade guide.
 - In a declarative entry a member left out leaves what the connection has; the conflict on a discard is decided on what
-  the plan read, so a credential written between the plan and the apply is discarded by the update.
+  the plan read, so a credential written between the plan and the apply is discarded by the update and audited (§5.9).
 - `organization-move rewrap` carries connection credentials without opening them: the check of a bundle's secrets is
   15.4's.
 - `llmgateway.New` stays where the gateway alone is tested; `test/dbtest` keeps its own list of migration directories,
@@ -862,3 +879,18 @@ the data key made by provisioning, the idempotency store and the request ID of t
 error in the log), the closed-tenant inserts run in the tenant's session, assumptions of the tests of deletion, move and
 declaration, and counts and lists of earlier sprints extended by the new entries (schema version, operations,
 classification of operations, audit, isolation, catalogue of v0.4, upgrade tests that merge the binary's modules).
+
+**Review**
+
+Five findings of the first review round, and how they were closed:
+
+1. A custom role named `connection-user` of an upgraded tenant gave its permissions, through the name, to whoever was
+   assigned the built-in role, and the rule against escalation did not count them. The name is not assigned while the
+   row exists, and what a holder has counts both (§5.6, T-1698, T-1699).
+2. The base address accepted hosts that resolvers read as addresses (`127.1`, `0x7f.1`, `2130706433`) and hosts with
+   empty or hyphen-edged labels. They are refused (§5.4, T-1646, T-1647, T-1651).
+3. A change of destination and the insert of a credential could both commit. A trigger before the insert locks the
+   connection, in `0028` (§5.2, T-1700).
+4. T-1671 allowed duplicates of the access list to be one; the API refuses them, and the test and §9 say so.
+5. A declarative entry with `http` and no `private` got a message that did not say what to write, and an empty
+   description was ignored. Both are fixed (§5.9, T-1682, T-1683).

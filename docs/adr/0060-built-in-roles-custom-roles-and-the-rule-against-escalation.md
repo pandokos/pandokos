@@ -126,7 +126,9 @@ first consequence of this record.
   of the new release refuses it in code, `pandokos upgrade status` lists the custom roles that have a built-in name and
   `pandokos upgrade complete` refuses while there is one. What the new role allows must not be usable before that
   completion (here, no connection can be created before it). Until then an account that holds the colliding custom role
-  keeps its permissions and also reads as holding the built-in role's.
+  keeps its permissions and also reads as holding the built-in role's. While the row exists, active or not, the built-in
+  name is not assigned in that tenant, and the rule against escalation counts both sets of permissions for an account
+  that holds the name.
 
 Alternatives recorded: a name with the reserved prefix `pandokos-`, which cannot collide (rejected by the maintainer
 for the sake of the name); the list of roles kept in the kernel with only the new one declared outside (rejected: the

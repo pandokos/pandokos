@@ -25,7 +25,10 @@ later release of the module**: nothing is sent to an external API yet.
 The base address is stored in one canonical form: scheme and host in lower case, no trailing slash, at most 2048
 printable ASCII characters (an internationalized name in its ASCII form). User information, a query, a fragment, a
 space, a backslash, percent-encoding and the path segments `.` and `..` are refused. `http` is accepted only for a
-private connection. No name is resolved when the connection is written, and no error quotes the address.
+private connection. The host is an address literal or a name whose labels are neither empty nor start or end with a
+hyphen (no trailing dot), and whose last label is not a number: spellings such as `127.1`, `0x7f.1` or `2130706433`,
+which resolvers read as addresses, are refused. No name is resolved when the connection is written, and no error quotes
+the address.
 
 ```sh
 pandokos connection create crm --tenant acme --base-url https://crm.example.com/api --scheme bearer
@@ -162,9 +165,11 @@ The first secret sealed for a tenant also creates its data key, which writes its
 
 A tenant [document](declarative.md) has the member `connections`; an entry has the members of a creation and **no
 secret**. `export` writes every connection, by name, and lists `connection <name>: credential` as left out for each that
-has one. `apply` creates what is missing and updates what differs; a member left out leaves what the connection has; a
+has one. `apply` creates what is missing and updates what differs; a member left out leaves what the connection has
+(`description: ""` clears the description); an entry whose `base_url` is `http` states `private: true`; a
 connection that is not in the document is reported and never deleted; an update that would discard a stored credential is
-a `conflict` and is not made (revoke the credential first).
+a `conflict` and is not made (revoke the credential first). A plan decides on what it read: a credential written after
+the plan was read is discarded by the update, and the audit record says so.
 
 Reading a tenant for `export` or `apply` reads its connections, so **the caller needs `connection:read`**, whatever the
 document holds. Setting `access` needs `connection:use`.

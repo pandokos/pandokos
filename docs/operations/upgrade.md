@@ -270,7 +270,9 @@ v0.6 adds the `credential-broker` module ([connections guide](connections.md)). 
   migration, but `pandokos upgrade complete` records nothing and exits with an error that names each tenant and role;
   `pandokos upgrade status` lists them (`custom roles with the name of a built-in role: N`). The tenant creates a role
   with another name, moves the assignments and deletes the old one (the name of a role never changes, and the old row
-  can only be deleted). Then run the command again. Until the completion an account that holds the old role keeps its
+  can only be deleted). Meanwhile v0.6 assigns the name `connection-user` to nobody in that tenant, and whoever takes
+  the old role away from an account holds the permissions of both roles, its own and `connection:use`. Then run the
+  command again. Until the completion an account that holds the old role keeps its
   permissions and also reads as holding `connection:use`, which admits to nothing, since no connection exists.
 - A custom role used to export or apply a tenant document needs `connection:read`.
 
