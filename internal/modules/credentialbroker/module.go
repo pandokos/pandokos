@@ -32,6 +32,7 @@ func New(o Options) module.Module { return &broker{o: o} }
 
 func (*broker) Name() string                    { return Name }
 func (*broker) Permissions() []authz.Permission { return perm.All() }
+func (*broker) Roles() []authz.Role             { return authz.RolesOf(Name) }
 func (*broker) Migrations() fs.FS               { return migrations.FS() }
 func (*broker) Tables() []string {
 	return []string{"connection", "connection_credential", "connection_service_account"}

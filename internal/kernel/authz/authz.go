@@ -135,7 +135,22 @@ const (
 )
 
 func init() {
-	Declare("kernel",
+	DeclareRoles(kernelOwner,
+		RoleDecl{Name: RoleOwner, Scope: ScopeTenant, Members: true, Order: 10, Description: "Holds every permission of the tenant, now and when permissions are added"},
+		RoleDecl{Name: RoleTenantAdmin, Scope: ScopeTenant, Members: true, Order: 20, Description: "Administers one tenant day to day: everything but what is kept for owners"},
+		RoleDecl{Name: RoleCredentialManager, Scope: ScopeTenant, Members: true, Order: 30, Description: "Manages the provider credentials of the tenant"},
+		RoleDecl{Name: RoleUsageViewer, Scope: ScopeTenant, Members: true, Order: 40, Description: "Reads usage, prices and limits"},
+		RoleDecl{Name: RoleAuditor, Scope: ScopeTenant, Members: true, Order: 50, Description: "Reads how the tenant is configured, who may do what, what the platform did in it, and the tenant's audit log"},
+		RoleDecl{Name: RoleDeveloper, Scope: ScopeTenant, Members: true, Order: 60, Description: "Issues virtual keys and calls models"},
+		RoleDecl{Name: RoleInference, Scope: ScopeTenant, Members: false, Order: 70, Description: "Calls models through the inference listener"},
+		RoleDecl{Name: RoleReadOnly, Scope: ScopeTenant, Members: true, Order: 80, Description: "Reads everything of the tenant that can be read"},
+		RoleDecl{Name: RolePlatformAdmin, Scope: ScopePlatform, Members: true, Order: 90, Description: "Administers the installation: tenants and platform keys"},
+		RoleDecl{Name: RolePlatformAuditor, Scope: ScopePlatform, Members: true, Order: 100, Description: "Reads the installation: tenants, keys, catalogue, issuers, limits, users, support actions and the platform's audit log"},
+		RoleDecl{Name: RoleOrganizationAdmin, Scope: ScopeOrganization, Members: false, Order: 110, Description: "Administers one organization: its tenants, its keys and its audit log"},
+		RoleDecl{Name: RoleOrganizationAuditor, Scope: ScopeOrganization, Members: false, Order: 120, Description: "Reads everything of the organization that can be read"},
+		RoleDecl{Name: RoleOrganizationBilling, Scope: ScopeOrganization, Members: false, Order: 130, Description: "Reads the organization's usage totals and grants; sets the ceilings of its tenants"},
+	)
+	Declare(kernelOwner,
 		Permission{Name: IdentityRead, Description: "Reading one's own identity, roles and permissions", Scope: ScopeSelf, Rank: 10},
 		Permission{Name: TenantRead, Description: "Reading and listing tenants, with their time zone, their active currency and their deletion", Scope: ScopePlatform, Rank: 20, Roles: []string{RolePlatformAuditor}},
 		Permission{Name: TenantSuspend, Description: "Suspending and reactivating a tenant", Scope: ScopePlatform, Rank: 40},
@@ -214,38 +229,23 @@ func init() {
 	)
 }
 
+// kernelOwner is the owner of what the kernel declares.
+const kernelOwner = "kernel"
+
 var (
-	declMu   sync.Mutex
-	declared []Permission
-	readDone bool // set by the first read of the catalogue; Declare refuses from then on
+	declMu        sync.Mutex
+	declared      []Permission
+	declaredRoles []declaredRole
+	readDone      bool // set by the first read of the catalogue or of the roles; declarations are refused from then on
 )
 
-// roleScopes are the built-in roles with their scope. The four in derived hold their permissions by scope
-// and name, so a permission may not name them.
-var roleScopes = map[string]Scope{
-	RoleOwner:             ScopeTenant,
-	RoleTenantAdmin:       ScopeTenant,
-	RoleReadOnly:          ScopeTenant,
-	RolePlatformAdmin:     ScopePlatform,
-	RoleCredentialManager: ScopeTenant,
-	RoleUsageViewer:       ScopeTenant,
-	RoleAuditor:           ScopeTenant,
-	RoleDeveloper:         ScopeTenant,
-	RoleInference:         ScopeTenant,
-	RolePlatformAuditor:   ScopePlatform,
-
-	RoleOrganizationAdmin:   ScopeOrganization,
-	RoleOrganizationAuditor: ScopeOrganization,
-	RoleOrganizationBilling: ScopeOrganization,
-}
-
-// derived are the roles that take their permissions from scope and name.
+// derived are the roles that take their permissions from scope and name, so a permission may not name them.
 var derived = []string{RoleOwner, RoleTenantAdmin, RoleReadOnly, RolePlatformAdmin, RoleOrganizationAdmin, RoleOrganizationAuditor}
 
 // Declare adds the permissions of an owner to the catalogue: "kernel" or the name of a module. It is
 // called from the init function of the package that defines them, and panics when the catalogue was
-// already read, a name or a rank is declared twice, a role is not a built-in role that holds
-// permissions by name, or a role's scope is not the permission's.
+// already read, or a name or a rank is declared twice. The roles that a permission names are checked at the
+// first read.
 func Declare(owner string, ps ...Permission) {
 	declMu.Lock()
 	defer declMu.Unlock()
@@ -264,33 +264,28 @@ func Declare(owner string, ps ...Permission) {
 				panic(fmt.Sprintf("authz: rank %d declared twice (%s and %s)", p.Rank, q.Name, p.Name))
 			}
 		}
-		for _, r := range p.Roles {
-			scope, ok := roleScopes[r]
-			if !ok {
-				panic(fmt.Sprintf("authz: permission %q names %q, which is not a built-in role", p.Name, r))
-			}
-			if scope != p.Scope {
-				panic(fmt.Sprintf("authz: permission %q is of scope %s and role %q of scope %s", p.Name, p.Scope, r, scope))
-			}
-			if slices.Contains(derived, r) {
-				panic(fmt.Sprintf("authz: permission %q names the role %q, which derives its permissions", p.Name, r))
-			}
-		}
 		p.Owner = owner
 		p.Roles = slices.Clone(p.Roles)
 		declared = append(declared, p)
 	}
 }
 
-// catalogue is what was declared, sorted by rank; the first call closes Declare.
-var catalogue = sync.OnceValue(func() []Permission {
+type declarations struct {
+	perms []Permission // sorted by rank
+	roles []Role       // in order
+}
+
+// built is what was declared, checked and put together once; the first call closes the declarations.
+var built = sync.OnceValue(func() declarations {
 	declMu.Lock()
 	defer declMu.Unlock()
 	readDone = true
-	out := slices.Clone(declared)
-	slices.SortFunc(out, func(a, b Permission) int { return cmp.Compare(a.Rank, b.Rank) })
-	return out
+	perms := slices.Clone(declared)
+	slices.SortFunc(perms, func(a, b Permission) int { return cmp.Compare(a.Rank, b.Rank) })
+	return declarations{perms: perms, roles: buildRoles(perms, slices.Clone(declaredRoles))}
 })
+
+func catalogue() []Permission { return built().perms }
 
 // Catalogue returns the permissions, in the order of their ranks.
 func Catalogue() []Permission {

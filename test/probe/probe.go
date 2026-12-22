@@ -51,6 +51,8 @@ func (*probe) Name() string { return Name }
 
 func (*probe) Permissions() []authz.Permission { return nil }
 
+func (*probe) Roles() []authz.Role { return authz.RolesOf(Name) }
+
 func (*probe) Migrations() fs.FS {
 	sub, err := fs.Sub(files, "sql")
 	if err != nil {
