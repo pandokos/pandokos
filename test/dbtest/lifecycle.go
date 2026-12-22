@@ -167,6 +167,9 @@ func (d *Database) PopulateTenant(tb testing.TB, tid tenant.ID, withSecrets bool
 	if withSecrets {
 		d.superExec(tb, "populate: connection credential", `INSERT INTO pandokos.connection_credential (tenant_id, id, connection_id, key_version, sealed, fingerprint)
 			VALUES ($1::uuid, pandokos.uuid_v7(), $2::uuid, 1, decode(repeat('00', 61), 'hex'), md5($3))`, id, conn, sfx)
+		// A token the broker obtained: a placeholder, as the credential's.
+		d.superExec(tb, "populate: connection grant", `INSERT INTO pandokos.connection_grant (tenant_id, connection_id, settings_version, key_version, access_id, access_sealed, access_obtained_at)
+			VALUES ($1::uuid, $2::uuid, 1, 1, pandokos.uuid_v7(), decode(repeat('00', 61), 'hex'), now())`, id, conn)
 	}
 	d.superExec(tb, "populate: connection call", `INSERT INTO pandokos.connection_call (tenant_id, request_id, connection_id, connection_name, actor_id, actor_name, key_id, method)
 		VALUES ($1::uuid, md5($3), $2::uuid, 'pop', $4, 'caller', $5, 'GET')`, id, conn, sfx, sa, keyID)
