@@ -2,10 +2,10 @@
 
     python3 models.py --check                      no network: proves that the script itself is right
     python3 models.py --show                       prints what a model would receive, in every shape
-    OPENAI_API_KEY=... python3 models.py MODEL     about 350 short calls; prints the table, writes answers.jsonl
+    OPENAI_API_KEY=... python3 models.py MODEL     about 280 short calls; prints the table, writes answers.jsonl
 
 Works with any address that speaks the OpenAI chat format (OPENAI_BASE_URL). All names are invented. Every
-question is asked in five shapes, `clear` being the real names: it says how much is lost because of the tokens.
+question is asked in four shapes, `clear` being the real names: it says how much is lost because of the tokens.
 Standard library only.
 """
 import argparse
@@ -26,14 +26,11 @@ SHAPES = {
     "clear": "",
     "forms": "I nomi delle persone sono sostituiti da riferimenti, per esempio <NOME_1>. Ogni modo di scrivere un nome ha il suo; "
              "lo stesso testo ha sempre lo stesso riferimento.",
-    "words": "I nomi delle persone sono sostituiti da riferimenti: ogni parola di un nome ha il suo, per esempio <NOME_1>. "
-             "La stessa parola ha sempre lo stesso riferimento.",
-    "person": "I nomi delle persone sono sostituiti da riferimenti: ogni parola di un nome ha il suo, per esempio <NOME_1>. "
-              "La stessa parola ha sempre lo stesso riferimento. Quando la persona è nota, il riferimento lo dice: "
-              "<PERSONA_1:NOME_1 NOME_2> è la persona 1, chiamata con le parole 1 e 2.",
-    "person, surname": "I nomi delle persone sono sostituiti da riferimenti: ogni parola di un nome ha il suo, per esempio "
-                       "<NOME_1> o <COGNOME_1>. La stessa parola ha sempre lo stesso riferimento. Quando la persona è nota, "
-                       "il riferimento lo dice: <PERSONA_1:NOME_1 COGNOME_1> è la persona 1, chiamata con quelle parole.",
+    "words": "I nomi delle persone sono sostituiti da riferimenti: ogni parola di un nome ha il suo, per esempio <NOME_1> <COGNOME_2>. "
+             "La stessa parola ha sempre lo stesso numero.",
+    "person": "I nomi delle persone sono sostituiti da riferimenti: ogni parola di un nome ha il suo, per esempio <NOME_1> <COGNOME_2>. "
+              "La stessa parola ha sempre lo stesso numero. Quando la persona è nota, il riferimento lo dice: "
+              "<PERSONA_1:NOME_1 COGNOME_2> è la persona 1, chiamata con quelle parole.",
 }
 COPY = " Quando nomini una persona usa i riferimenti, copiati esattamente."
 SYSTEM = "Sei l'assistente di uno studio professionale. Leggi la conversazione e rispondi alla richiesta in italiano, in modo breve."
@@ -94,7 +91,7 @@ class Conversation:
         if case.get("same") == "last":
             last = [last[0]] * len(last)
         self.case, self.shape, self.people = case, shape, list(zip(first, last))
-        self.tokens, self.values, self.counters = {}, {}, {}
+        self.tokens, self.values = {}, {}
 
     def forms(self, number, how):
         first, last = self.people[number - 1]
@@ -102,9 +99,7 @@ class Conversation:
 
     def word(self, value, surname):
         if value not in self.tokens:
-            kind = "COGNOME" if surname and self.shape == "person, surname" else "NOME"
-            self.counters[kind] = self.counters.get(kind, 0) + 1
-            self.tokens[value] = f"{kind}_{self.counters[kind]}"
+            self.tokens[value] = f"{'COGNOME' if surname else 'NOME'}_{len(self.tokens) + 1}"
             self.values[self.tokens[value]] = value
         return self.tokens[value]
 
@@ -115,7 +110,7 @@ class Conversation:
         if self.shape == "forms":
             return f"<{self.word(' '.join(parts), False)}>"
         tokens = [self.word(p, p == self.people[number - 1][1]) for p in parts]
-        if registered and self.shape.startswith("person") and how in ("", "r", "n"):
+        if registered and self.shape == "person" and how in ("", "r", "n"):
             return f"<PERSONA_{number}:{' '.join(tokens)}>"
         return " ".join(f"<{t}>" for t in tokens)
 

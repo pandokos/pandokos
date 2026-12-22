@@ -23,6 +23,7 @@ real messages**, not even with the names replaced.
 | `shrink.py` | Rizzo-PII in 8 bits with a vocabulary reduced to Italian |
 | `link.py` | compares ways of deciding who is who |
 | `tolerance.py` | measures how far a written word can be from a registered name |
+| `roles.py` | first name or surname? Position alone (`nameparser`) or position and lists; needs `nameparser` 1.1.3 |
 | `structured.py` | texts with JSON inside: whole text or only the values? |
 | `vault_model.py` | the rules of the vault as an executable model, attacked with random sequences of calls |
 | `models.py` | asks a language model the same questions with real names and with three shapes of token |
@@ -202,3 +203,12 @@ structure and not the coverage of names.
 
 **The model of the vault**: 4,000 random histories of 25 calls (protect, register, remove, erase) break no
 invariant. Removing any one of its eight rules breaks at least one (`--explain`). It has one caller at a time.
+
+**First name or surname** (`roles.py`), first names of Vicenza with surnames of Matera, as frequent as they are there, 23,680 cases:
+
+| | `nameparser` 1.1.3 | Position and lists | The same, without the lists of those two towns |
+|---|---|---|---|
+| first name first | 98.6% | 99.9% | 99.9% |
+| surname first | 0% | 99.8% | 99.6% |
+| first name alone | 100% | 100.0% | 100.0% |
+| surname alone | 0% | 96.9% | 76.5% |

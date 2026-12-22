@@ -115,11 +115,11 @@ class Scope:
             plain = all(self.entry(w) == n for (_, _, w), n in zip(run, numbers)) or "no person through an alias" not in self.rules
             p = self.person(numbers) if plain and all(text[a[1]:b[0]] == " " for a, b in zip(run, run[1:])) else None
             if p:
-                out.append(f"<PERSONA_{p}:{' '.join(f'NOME_{n}' for n in numbers)}>")
+                out.append(f"<PERSONA_{p}:{' '.join(f'{label(w)}_{n}' for (_, _, w), n in zip(run, numbers))}>")
             else:
                 for i, n in enumerate(numbers):
                     out.append(text[run[i - 1][1]:run[i][0]] if i else "")
-                    out.append(f"<NOME_{n}>")
+                    out.append(f"<{label(run[i][2])}_{n}>")
             at = run[-1][1]
         return "".join(out) + text[at:]
 
@@ -165,6 +165,11 @@ class Scope:
             self.entries.pop(n, None)
             self.alias.pop(n, None)
         self.index = {k: n for k, n in self.index.items() if n not in mine}
+
+
+def label(word):
+    """Stands for the rule of roles.py. The label is for the model: the number alone says which word it is."""
+    return "COGNOME" if fold(word) in {fold(last) for _, last in PEOPLE} else "NOME"
 
 
 def names(text, scope):
@@ -227,6 +232,9 @@ def attack(seed, rules=RULES):
                 return broken("a person asserted through an alias", (text, out))
             if "Maria Rosa Costa" in text and "PERSONA" in out:
                 return broken("another given name was taken for the person", (text, out))
+            other = out.replace("COGNOME_", "NOME_")
+            if s.restore(other) != s.restore(out):
+                return broken("the label changed what a token restores", (out, other))
             joined = [a for a in s.alias if a not in before]
             if joined and not s.tolerant:
                 return broken("alias with tolerance off", text)

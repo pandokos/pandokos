@@ -212,9 +212,9 @@ erasing the second erases both. Nothing is moved or renumbered.
 
 | Written | The model receives |
 |---|---|
-| Sono Mario Rossi | Sono `<NAME_1> <NAME_2>` |
+| Sono Mario Rossi | Sono `<NAME_1> <SURNAME_2>` |
 | Mario arriva alle 5 | `<NAME_1>` arriva alle 5 |
-| Viene anche Mario Bianchi | Viene anche `<NAME_1> <NAME_3>` |
+| Viene anche Mario Bianchi | Viene anche `<NAME_1> <SURNAME_3>` |
 
 - **Numbers, not random codes.** They follow one counter for each kind in the scope and are never used twice, not even after an
   erasure. The only measurement available favours them (see below). They can be guessed, so the defence is elsewhere: a text
@@ -224,16 +224,38 @@ erasing the second erases both. Nothing is moved or renumbered.
   then checked against the scope. Only the exact shape and its near misses count, not every tag, or HTML and XML would be swallowed.
 - **Words.** A particle or an apostrophe belongs to the word that follows ("De Santis", "D'Angelo"); "Anna Maria" is two. Other
   kinds have one token for the whole value (`333 123 4567` and `+39 3331234567` are one).
-- **One kind for every word**, `NAME`: before a declaration nobody can say whether "Alberti" is a name or a surname, and a token cannot be corrected.
-- **The price**: the provider sees that two people share a name, without knowing which.
+- **The label says whether the word is a first name or a surname** (maintainer). `<NAME_1> <NAME_2>` looks like two people; `<NAME_1> <SURNAME_2>` like
+  one. **The number is the identity, the label is a help for the model**: names and surnames share one counter, and restoring looks at the number only. So a
+  wrong label may confuse the model, but never changes what is restored, and `<NAME_2>` still gives back the right word.
+
+**How the label is chosen.** The current service of the first integrator uses the Python library `nameparser`, which goes by position: the last word is the surname. That is
+right for "Mario Rossi" and wrong for "Rossi Mario" and "Rossi" alone. The lists of names and surnames that S-11 already needs say, with their frequencies, what a word
+usually is; position decides when they do not. If the caller has declared the word, the declaration wins; after "sig." or "dott.", a word alone is a surname.
+
+| Right label | `nameparser` alone | Position and lists |
+|---|---|---|
+| "Mario Rossi" | 98.6% | 99.9% |
+| "Rossi Mario" | 0% | 99.8% |
+| "Mario" | 100% | 100.0% |
+| "Rossi" | 0% | 96.9% |
+
+23,680 cases, half in lower case: names of one town with surnames of another, as frequent as they are there (`roles.py`). If the lists of those two towns
+are left out, "Rossi" alone falls to 76.5% and the others stay above 99%: a rare surname, alone and in no list, is taken for a first name.
+Lists are Italian: for other languages position remains.
+
+**No library is added.** The rule is a small part of `nameparser` (position, particles) plus the lists, and is written in Go. The library itself would need Python in the main process or a
+call to the recognizer, which is optional (S-7), and is under LGPL. The Go packages found are [gonameparts](https://github.com/polera/gonameparts) and a port
+of `nameparser`: both without a declared licence, and neither has lists of Italian names.
+
+**The price**: the provider sees that two people share a name, without knowing which.
 
 **A declared person** is written around the tokens of the words, which are those already issued:
-`<PERSON_1:NAME_1 NAME_2>`. It appears only if the words are a declared name of **one** person of the scope: two words in any
+`<PERSON_1:NAME_1 SURNAME_2>`. It appears only if the words are a declared name of **one** person of the scope: two words in any
 order, three or more as declared ("Rosa Maria Costa" is not "Maria Rosa Costa"). In every other case the words stay alone. The model
 may answer with a part, `<PERSON_1:NAME_1>` or `<NAME_1>`; `<PERSON_1>` alone is not restored but reported, because it does not say
 which words to write.
 
-**The shape** is `<LABEL_n>` or `<PERSON_n:NAME_a NAME_b>`, with at most 8 words, 6 digits and 120 characters, so that a stream
+**The shape** is `<LABEL_n>` or `<PERSON_n:NAME_a SURNAME_b>`, with at most 8 words, 6 digits and 120 characters, so that a stream
 knows how much to hold. What resembles a token and is not one is reported by `check`. The language of the labels is a setting of the policy.
 
 **What is known about models and tokens.** The first integrator measured one model, 30 runs for each of two shapes: no
@@ -595,7 +617,7 @@ or directory of their own, outside the product.
 | X-1 | Do we have a corpus that resembles real messages? | **Mostly done**: 8,310 invented messages and 480 dialogues. Left: long texts, texts with medicines and diseases in quantity, names in other alphabets | a second person has checked a sample | 16.1 |
 | X-2 | Which recognizer? | **Done**: S-11 | names reach 95% at the lower end of the interval too, on messages not written by the author of the rules | 16.1 |
 | X-3 | Does it fit the small server? | **Partly done**: memory and time of the model alone, on 2 vCPU. Left: in its container beside PostgreSQL and Pandokos; histories of 1, 10 and 50 messages; 1, 4 and 8 calls at once; whether dividing long texts loses names | within the budget, with the maximum useful load written down | 16.1 |
-| X-4 | Do models understand and copy the tokens? | **Partly done** by the first integrator (S-5). Left, with `models.py`: real names, one token per written form, one per word, words with the person, names told apart from surnames; on the providers in use: who is who, declared short forms, surname first, arguments of tools, long conversations; then Italian agreement of gender | at least 600 answers without an altered token for the chosen shape, which is what "under 0.5%" needs; people understood no worse than with one token per form; the person kept only if it helps | 16.2 |
+| X-4 | Do models understand and copy the tokens? | **Partly done** by the first integrator (S-5). Left, with `models.py`: real names, one token per written form, one per word, words with the person; on the providers in use: who is who, declared short forms, surname first, arguments of tools, long conversations; then Italian agreement of gender | at least 600 answers without an altered token for the chosen shape, which is what "under 0.5%" needs; people understood no worse than with one token per form; the person kept only if it helps | 16.2 |
 | X-5 | Can streams be rewritten? | A prototype on recorded streams of both families, cut at every byte, with interleaved blocks and tool arguments | the restored stream equals the restored whole answer at every cut | 16.4 |
 | X-6 | How many errors can `similar_words` recover, and at what price? | **Done** on invented scopes: S-5. Left: foreign names, and short forms missing from the list | the share of names exchanged by mistake is known for foreign names too | 16.2 |
 
@@ -667,7 +689,7 @@ rewritten.
 
 ## 13. For the maintainer to confirm
 
-1. **S-4**, no vault without a scope: it reopens K-12 (P-9 in KM), already reopened twice.
+1. **S-4**, no vault without a scope: **accepted on 2026-12-22**. It reopens K-12 (P-9 in KM), to be amended there.
 2. **S-3 and S-8**, refusal as the only behaviour, attachments included.
 3. **The first integrator uses the direct API** (section 7), and Pandokos replaces the service it had planned
    to build.
