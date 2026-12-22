@@ -18,9 +18,9 @@ earlier bodies of work and joins them:
   today (pattern rules, Presidio and spaCy).
 
 Where the two disagree, this document proposes one answer and says why. Every decision has an
-identifier (`S-1`, `S-2`, …). They are proposals until the maintainer accepts them. **One choice is
-left open on purpose: which model recognises names and addresses.** Measurements decide it; section 5
-fixes the thresholds, the hardware budget and the way to choose, and section 9 the experiments.
+identifier (`S-1`, `S-2`, …). They are proposals until the maintainer accepts them. **The
+model that recognises names and addresses has been chosen by the maintainer** after the measurements of
+section 5.2: Rizzo-PII, reduced (S-11). Section 9 lists what is still to be measured.
 
 Words used throughout: a **token** is the substitute of a value (`[EMAIL_K7Q2]`); a **scope** is the
 person or matter inside a tenant that a set of tokens belongs to (S-4); the **recognizer** is the
@@ -40,9 +40,9 @@ and to **restore** is the reverse. The module pseudonymizes; it does not anonymi
    already known, checked patterns, term lists, the recognizer (S-6).
 5. **The recognizer runs beside Pandokos**, as an optional, stateless process. In pure Go the same model
    was about 45 times slower (section 5.2).
-6. **The first measurements are encouraging.** On an invented Italian corpus a compact Italian model
-   covered 95% of names and 98% of addresses in 263 MB of memory, against 73% and 16% for the spaCy model
-   in use today. They are indicative, not yet a choice.
+6. **The recognizer is Rizzo-PII with a reduced vocabulary, with rules and lists of Italian names around it**
+   (S-11). On an invented and difficult corpus it covers 95.7% of names and 98.4% of addresses in 352 MB of
+   memory. The target for names is missed by half a point at the lower end of the interval.
 7. **The first integrator uses the direct API**, not the protection inside the gateway (section 7).
 8. **The order of the sprints changes**: the recognizer comes first, because it can stop the epic
    (section 10).
@@ -252,7 +252,7 @@ characters not seen before.
 2. **Checked patterns**: e-mail, phone, Italian tax code, IBAN, cards, VAT number, with the checksum where it
    exists, and the tenant's custom patterns.
 3. **Term lists** of the tenant.
-4. **The recognizer**, for names and addresses only.
+4. **The recognizer**, for names and addresses only, corrected by rules and lists of names (S-11).
 
 On overlap the earlier stage wins, and what remains uncovered of the later one is still replaced. Spans are
 extended to whole words. The allow list is applied last, on exact whole values: PasteGuard matches parts of a
@@ -281,59 +281,63 @@ over mutual TLS when it is on another host.
 - **Not on every call from scratch.** Applications resend the whole history each time. Results are cached in
   memory per piece of text, under a keyed hash with a random key of the process: positions only, never text.
 
-### 5.2 First measurements
+### 5.2 Measurements
 
-A quick comparison made for this document, on invented data. **440 generated messages** in the style of a chat
-with a doctor's office (360 names, 90 addresses, about 45% in lower case), 4 vCPU, PyTorch. A value counts
-only if fully covered.
+The corpus, the scripts and all the results are in
+[experiments/pseudonymization](../../experiments/pseudonymization/README.md). Everything in it is invented and
+made to be difficult: 42% of the messages in lower case, surnames alone or before the name, names that are
+common words, typing errors. The figures below come from a part written before the rules and used only to
+measure: 2,767 messages, 1,282 names, 999 addresses. A value counts only if fully covered.
 
-| Model | Licence | Threshold | Names | Lower-case names | Addresses | False positives per 100 messages | Memory |
-|---|---|---|---|---|---|---|---|
-| spaCy `it_core_news_lg` (in use today) | **CC BY-NC-SA** | – | 73% | 60% | 16% | 10 | 1.2 GB |
-| `DeepMount00/Italian_NER_XXL_v2` | Apache-2.0 | 0.5 | 95% | 91% | 98% | 0 | 0.9 GB |
-| `osiria/deberta-base-italian-uncased-ner` | MIT | 0.2 | 97% | 97% | 100% | 0.5 | 1.0 GB |
-| `osiria/bert-italian-uncased-ner` | Apache-2.0 | 0.5 | 92% | 91% | 91% | 2.5 | 0.9 GB |
-| `Wismut/nym-pii-multilingual` | MIT | 0.2 | 90% | 80% | 78% | 2 | 1.7 GB |
-| `Project-Bastion/multilingual-pii-detector-small` | Apache-2.0 | 0.2 | 66% | 35% | 34% | 8 | 0.9 GB |
-| `urchade/gliner_multi_pii-v1` | Apache-2.0 | 0.5 | 92% | 88% | 94% | 6 | 2.8 GB |
-| the same | | 0.2 | 97% | 96% | 99% | 13 | 2.8 GB |
-| `fastino/gliner2-privacy-filter-PII-multi` | Apache-2.0 | 0.2 | 98% | 99% | 77% | 20 | 3.0 GB |
+| Recognizer | Names, alone | Names, with rules and lists | Addresses, with rules and lists | Memory |
+|---|---|---|---|---|
+| **Rizzo-PII, 8 bits, vocabulary cut** (chosen) | 87.4% | **95.7%** (at least 94.5%) | **98.4%** (at least 97.4%) | **352 MB** |
+| `osiria/deberta-base-italian-uncased-ner`, 8 bits | 75.5% | 90.7% | 100% | 597 MB |
+| `DeepMount00/Italian_NER_XXL_v2`, int8 | 78.3% | 87.4% | 98.9% | 263 MB |
+| `OpenMed-PII-Italian-mSuperClinical-Large-279M` | 78.8% | 87.7% | 87.6% | not measured |
 
-The smallest candidates again as they would run in production, with ONNX Runtime on 2 vCPU (threshold 0.2):
+The spaCy model in use today was measured on another part of the corpus: 68% of names and 3% of addresses, in
+1.2 GB.
 
-| Model | Format | On disk | Memory | Message, p95 | 1,500 characters | Names | Addresses |
-|---|---|---|---|---|---|---|---|
-| `Italian_NER_XXL_v2` | int8 | 106 MB | **263 MB** | **14 ms** | 146 ms | 95% | 98% |
-| the same, 1 vCPU | int8 | 106 MB | 263 MB | 39 ms | 625 ms | 95% | 98% |
-| the same | fp32 | 421 MB | 655 MB | 47 ms | 522 ms | 95% | 98% |
-| `deberta-base-italian-uncased` | int8 | 162 MB | 583 MB | 33 ms | 624 ms | 82% | 79% |
-| the same | fp32 | 475 MB | 932 MB | 69 ms | 922 ms | 97% | 100% |
-| `nym-pii-multilingual-small` | int8 | 132 MB | 415 MB | 23 ms | 247 ms | 68% | 62% |
+- **Models trained for personal data in Italian lose names written in lower case**: most of them learnt from
+  well written synthetic sentences. Rizzo-PII loses fewer than the others.
+- **Lists of names give more than rules**: with Rizzo-PII, rules add one point and lists seven.
+- **Compression costs nothing if only the weights are compressed.** The usual dynamic int8 conversion had made
+  the DeBERTa lose 15 points.
+- **Pure Go is too slow.** With `hugot` 0.9.1 an int8 model of the same family took 480 ms per message and 14 s
+  for 1,500 characters, against 10 ms and 0.15 s for ONNX Runtime, on 2 vCPU.
 
-**What they say.**
+**What they do not say.** The same person wrote the rules and the sentences used to measure them, and the lists
+contain most of the names of the corpus. The share of difficult cases is not that of real traffic, so the
+figures compare solutions and do not predict the coverage of an installation. Names in other alphabets were
+not measured.
 
-- The problem looks solvable within the budget, by a compact Italian model rather than by GLiNER, which was
-  the starting hypothesis. GLiNER finds as much, with more false positives and several times the memory
-  (its int8 version was not measured).
-- **Compression has a price that depends on the model.** The DeBERTa loses 15 points of names. The other
-  keeps its recall but starts marking harmless words: at threshold 0.5 on the same corpus, from 0 false
-  positives to 99 fragments in 440 messages, mostly function words such as "ha", "sta", "la", and pieces of
-  words written in capitals; at 0.7, 40 fragments with 94% of names. A list of words that are never names and
-  a better way of compressing are the first things to try.
-- **Pure Go is too slow.** With `hugot` 0.9.1 the int8 model gave the right entities in a trial sentence, but
-  took 480 ms per message and 14 s for 1,500 characters, against 10 ms and 0.15 s for ONNX Runtime, on 2 vCPU.
-  Part of it may be recompilation for each text length; the gap is too wide to build on.
+### S-11 — Rizzo-PII, reduced, with rules and lists of names
 
-**What they do not say.** The corpus is generated from 23 sentence patterns with personal data and 25
-sentences without, written for this test, so it is
-easier and more regular than real messages. 35 sentences written by hand gave the same direction (the Italian
-int8 model covered 31 names of 31, spaCy 20 of 31 by the looser measure of "touched"), but are too few to
-count. No published figure on informal Italian chat was found for any model. The training data of
-`Italian_NER_XXL_v2` is not described by its author, which is a provenance risk for a product that ships it;
-the osiria models are trained on WikiNER and annotated Wikipedia text.
+**Decision of the maintainer.** The recognizer is
+[`rizzoaiacademy/rizzo-pii-0.3B`](https://huggingface.co/rizzoaiacademy/rizzo-pii-0.3B), a ModernBERT with 22 kinds
+of personal data, used as published except for two conversions: weights in 8 bits, and a vocabulary cut from
+256,000 to about 59,000 entries, those that Italian uses. No training of our own.
 
-**If no model passes** with a clean licence: train a compact Italian model on our own corpus. This is a real
-option, not a fallback in name only, because the corpus has to be built anyway.
+- **All its labels count as a hint of personal data** where a name is expected: a surname taken for a company is
+  still covered.
+- **Rules**: particles and apostrophes of surnames ("De Santis", "Dell'Olio"), words that announce a name
+  ("sig.ra", "a nome di"), the parts of an address.
+- **Lists**: 7,800 names and 76,300 surnames from open data of Italian municipalities and Wikidata. A name that
+  is not also a common word is enough by itself; an ambiguous one ("Rosa", "Porta") needs a second sign: a weak
+  score of the model, a capital, a surname beside it. Street directories are not needed: rules cover addresses.
+- **Rules and lists are Go code and data in the module**, after the answer of the recognizer, which therefore
+  also returns low scores. They stay the same if the engine changes, and work, with less, without one.
+- **Long texts are divided** by the recognizer, in parts of about 400 characters with some overlap. A whole text
+  of 1,500 characters makes memory rise to about 900 MB for a moment; divided, it stays at 352 MB.
+
+**Licences.** The model is MIT, which allows commercial use, hosted or distributed, provided the copyright
+notice goes with every copy. A service that only runs it gives no copy to anyone; the public image of S-7 does,
+so it carries the notice. The authors trained it also on AI4Privacy and DeepMount data, which have their own
+terms: these concern first of all who redistributes the data, which we do not. Municipal lists are CC BY 4.0
+and must be credited in the product.
+
+**Alternative, if a check of section 9 fails**: the DeBERTa above, MIT, with the same rules and lists.
 
 ## 6. Inside the gateway
 
@@ -429,9 +433,9 @@ or directory of their own, outside the product.
 
 | # | Question | How | Done when | Needed by |
 |---|---|---|---|---|
-| X-1 | Do we have a corpus that resembles real messages? | Generator plus sentences written by hand; the failures of the current service, rewritten (9.1); typing errors, capitals, nicknames, names that are words, foreign names, dialogues; texts without personal data, with medicines, diseases and opening hours. Tuning and test sets with different patterns and names | about 1,000 cases per class; a second person has checked a sample | X-2 |
-| X-2 | Which recognizer? | The models of 5.2 and GLiNER int8 on X-1, with Presidio and spaCy as control; each with the word list and with text in lower case; unions of two compact models | one passes 5.1 with a clear licence, or the decision to train our own | 16.1 |
-| X-3 | Does it fit the small server? | The winner in its container on 2 vCPU / 4 GB beside PostgreSQL and Pandokos; compression per channel and with calibration; histories of 1, 10 and 50 messages; 1, 4 and 8 calls at once | within the budget, with the maximum useful load written down | 16.1 |
+| X-1 | Do we have a corpus that resembles real messages? | **Mostly done**: 8,310 invented messages and 480 dialogues. Left: long texts, texts with medicines and diseases in quantity, names in other alphabets | a second person has checked a sample | 16.1 |
+| X-2 | Which recognizer? | **Done**: S-11 | names reach 95% at the lower end of the interval too, on messages not written by the author of the rules | 16.1 |
+| X-3 | Does it fit the small server? | **Partly done**: memory and time of the model alone, on 2 vCPU. Left: in its container beside PostgreSQL and Pandokos; histories of 1, 10 and 50 messages; 1, 4 and 8 calls at once; whether dividing long texts loses names | within the budget, with the maximum useful load written down | 16.1 |
 | X-4 | Do models copy the tokens? | Three shapes (`[PERSON_K7Q2]`, with `.2`, with a named part) and two lengths, on the providers in use: answers, tool arguments, long conversations, Italian agreement of gender | altered tokens under 0.5% for the chosen shape, or a short instruction that gets there | 16.2 |
 | X-5 | Can streams be rewritten? | A prototype on recorded streams of both families, cut at every byte, with interleaved blocks and tool arguments | the restored stream equals the restored whole answer at every cut | 16.4 |
 | X-6 | Are fixed rules enough to join the forms of a name? | S-5 on the dialogues of X-1 | no wrong merge; the share of wrong splits known | 16.2 |
@@ -484,11 +488,12 @@ rewritten.
 ## 12. Risks
 
 - **The thresholds are not met on real messages.** Seen in 16.1, before anything else is built; known values
-  reduce the damage, training our own model is the way out.
+  reduce the damage; more rules and, last, further training of the chosen model are the way out.
 - **False positives change the meaning.** A disease or a medicine taken for a name spoils the answer: "Coombs",
   in "test di Coombs", was marked in the first trial. The corpus has a class for them.
-- **Cost on long histories.** The cache covers repetition, not the first call of a long conversation: about
-  1.5 s for 15,000 characters, extrapolated from 5.2. X-3 measures it.
+- **Cost on long histories.** The cache covers repetition, not the first call of a long conversation. The
+  chosen model takes 0.8 s for 1,500 characters on 2 vCPU, so about 8 s for 15,000, extrapolated: too much for a
+  chat, unless each message is analysed when it arrives. X-3 measures it.
 - **The vault is a collection of personal data.** Encryption, scopes, erasure and canary tests answer it; the
   threat model is extended in epic 10.
 - **Health and other sensitive content still reaches the provider.** The module hides who, not what. Whether
