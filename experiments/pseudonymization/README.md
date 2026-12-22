@@ -132,6 +132,8 @@ has not been measured: the corpus has only short messages.
 Two GLiNER trained for Italian were tried on 346 messages, with rules and lists:
 `DeepMount00/GLiNER_PII_ITA` 94.8% of names, `19Peppe95/gliner2-base-ita-v3` 96.0%; both under 63% on addresses.
 
+The design no longer joins names: each word has its token (S-5). The next table is one of the reasons.
+
 **Joining the forms of a name**, 40 dialogues for each of 13 cases. A dialogue is counted if it happens at
 least once. The last case, a full name followed by *another* person called by first name only, was added later:
 without it "longer form first" looked free of wrong unions, and it is not.

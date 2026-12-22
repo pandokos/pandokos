@@ -43,8 +43,10 @@ and to **restore** is the reverse. The module pseudonymizes; it does not anonymi
 6. **The recognizer is Rizzo-PII with a reduced vocabulary, with rules and lists of Italian names around it**
    (S-11). On an invented and difficult corpus it covers 95.7% of names and 98.4% of addresses in 352 MB of
    memory. The target for names is missed by half a point at the lower end of the interval.
-7. **The first integrator uses the direct API**, not the protection inside the gateway (section 7).
-8. **The order of the sprints changes**: the recognizer comes first, because it can stop the epic
+7. **Each word of a name has its token**, and the service never joins two people (S-5). Tolerance to typing errors is
+   an option; a register of known people is optional too (S-12).
+8. **The first integrator uses the direct API**, not the protection inside the gateway (section 7).
+9. **The order of the sprints changes**: the recognizer comes first, because it can stop the epic
    (section 10).
 
 ## 2. Requirements
@@ -71,7 +73,7 @@ these gaps; section 11 gives the wording.
 | Known values are not used | The caller often knows the names already; finding them needs no model | S-6 |
 | Parts of a request that cannot be read | An image or a PDF carries personal data past every rule | S-8 |
 | No hardware budget | The module must run on a small server, beside PostgreSQL and the rest | S-7, 5.1 |
-| Unknown tokens are only "left untouched" | A program that talks to people must know, so as not to send `[PERSON_X]` to a customer | S-10 |
+| Unknown tokens are only "left untouched" | A program that talks to people must know, so as not to send `[NAME_X]` to a customer | S-10 |
 
 ### 2.3 Defects of the current service not to inherit
 
@@ -170,7 +172,7 @@ index), where the scope is an opaque identifier chosen by the caller and may be 
 | Same token across calls | yes, for the whole tenant | yes, for that person |
 | What the provider can link | the same "Marco" across all customers | nothing across customers |
 | Erase one person | only value by value; a value shared by two people goes for both | delete the scope |
-| Known values and aliases (S-5, S-6) | no: too many values, too many namesakes | yes: a few values |
+| Similar words and known people (S-5, S-12) | no: too many values, too many namesakes | yes: a few values |
 | Token of another person written by a user | see the rule below | not restored |
 
 The caller gives the scope in a field of the direct API or, through the gateway, in a dedicated header that
@@ -186,24 +188,97 @@ renumbering and a temporary table for messages in flight; neither is needed.
 restores **only the tokens it issued for that call**, never one that was already in the input, and the direct
 API restores only tokens of the scope named in the request.
 
-### S-5 — One person, one token, several written forms
+### S-5 — One token for each word of a name
 
-A model must understand that "Mario" and "Mario Rossi" are the same person, and the answer must come back
-with the right form. Proposal: the token has a stem for the person and an optional suffix for the form:
-`[PERSON_K7Q2]` for "Mario Rossi", `[PERSON_K7Q2.2]` for "Mario". Each form restores exactly what was written.
-E-mail, phone and the other kinds have one form, normalised (`333 123 4567` and `+39 3331234567` are one).
+**The service never decides that two names are the same person.** Each word of a name has its token, so the
+model sees what a reader of the conversation would see and draws its own conclusions:
 
-Who decides that two forms are one person: fixed rules, inside a scope only. Same normalised value; a first
-name alone when exactly one known person has it; forms the caller declared (S-6). **In doubt, two people**: a
-wrong merge can put the wrong surname on a booking, a wrong split only costs the model some understanding.
-Linking nicknames with a model is left out of v0.7: the one candidate found, GLiNKER, has a linking model for
-English only.
+| Written | The model receives |
+|---|---|
+| Sono Mario Rossi | Sono `[NAME_K7Q2]` `[NAME_M4T9]` |
+| Mario arriva alle 5 | `[NAME_K7Q2]` arriva alle 5 |
+| Viene anche Mario Bianchi | Viene anche `[NAME_K7Q2]` `[NAME_X3B8]` |
+
+The current service assumed that the same first name is the same person, and later messages changed what an
+earlier token restored: "Mario Rossi" came back as "Mario Bianchi". Here a surname cannot move to another person.
+A particle or an apostrophe belongs to the word that follows ("De Santis", "D'Angelo"). Other kinds keep one
+token for the whole value, normalised (`333 123 4567` and `+39 3331234567` are one).
+
+The price: the provider sees that two people share a name or a surname, without knowing which.
+
+**Two options**, set when a scope is created and fixed for its life, because tokens already issued depend on them:
+
+| Option | Values | Meaning |
+|---|---|---|
+| `restore` | `normalized` (default) | names come back well written: "mario rossi" as "Mario Rossi", "d'angelo" as "D'Angelo" |
+| | `exact` | names come back as they were written, for programs that store data and restore it (use case E) |
+| `similar_words` | `off` (default), `on` | whether a word similar to a known one is related to it |
+
+`similar_words: on` with `restore: exact` is refused: the first gives one token to several spellings, the second
+must return each of them. Without a scope `similar_words` is always off: among all the names of a tenant nearly every word has a
+similar one.
+
+**Similar words**, with the option on:
+
+- **A typing error gets the token of the right word.** A word is an error if it is in no list of names, is not an
+  ordinary word, and exactly one word of the scope is one slip away (a letter changed, missing, added, or two
+  exchanged). It works in both orders: if "Enrcio" comes first and "Enrico" later, they share the token.
+- **A short form gets a linked token.** "Betta" is another word, not a wrong "Elisabetta", and may be another
+  person: it receives `[NAME_P5W3.2]` beside `[NAME_P5W3]` and always restores "Betta". The pairs come from a list
+  in the module; if two known names fit, there is no link.
+- **In doubt, a new token.** "Maria" is never an error for "Mario".
+
+Measured on 20,000 invented scopes: 91% of one-letter errors recovered; the word of another person taken for
+an error never, if it is in the lists, and in 0.06% of cases if it is not. In that case a wrong name is
+restored, which is why the option is off by default.
+
+**The text that a token restores** is, in `normalized`, the best spelling known: the one registered (S-12), else
+the one in the lists, else the first seen. **A token never changes; the spelling it restores can only be corrected.** In
+`exact`, spellings that differ only in capitals or accents are linked tokens, `.2`, `.3`, each with its text.
+
+In the vault a token can therefore have several blind indexes, one for each spelling. Comparing similar words
+needs the values of the scope in clear, in memory, for the time of the call; a scope holds few.
 
 Realistic fake names in place of tokens are excluded: a reader cannot tell them from real data.
 
-The exact shape, its length and whether models copy it are measured by experiment X-4 before 16.2 freezes
-it. The first integrator had planned to choose the shape itself; it should run its scenarios on these
-candidates, since one shape for the product is needed.
+**Not yet verified**: that models understand and copy these tokens. X-4 measures it before 16.2 freezes the
+shape; if the suffix confuses them, a short form becomes a word like any other.
+
+### S-12 — An optional register of known people
+
+A caller that has records can declare them; one that has none loses nothing but certainty. The service cannot
+know which of the two it is talking to, so nothing depends on the register.
+
+```json
+{
+  "scope": "c-42",
+  "entities": [
+    {"id": "42", "type": "person", "attributes": [
+      {"kind": "name", "value": "Mario Rossi"},
+      {"kind": "phone", "value": "+39 333 1234567"}]},
+    {"id": "57", "type": "person", "attributes": [
+      {"kind": "name", "value": "Elisabetta Rossi"},
+      {"kind": "name", "value": "Betta"}]}
+  ]
+}
+```
+
+An **entity** is a set of tokens with an identifier of the caller. **Tokens belong to words, not to entities**:
+"Rossi" is one token, part of both. This is what makes the order irrelevant:
+
+- **Records first.** The tokens are created at once. In the messages that follow, known words are found by
+  search and the recognizer looks for the rest.
+- **Messages first.** Words already have tokens, without an entity. The registration finds them by blind index,
+  creates only those that are missing, and corrects the spelling if needed. No token changes.
+
+Sending an entity again with the same `id` replaces it. An entity serves to find values without the recognizer,
+to fix their spelling, to tell the caller whose a token may be, and to erase a person: a word goes only if no
+other entity uses it. **It is not shown to the model**, which sees tokens of words only.
+
+The document is already classified: the caller says what each value is. A mapping from the caller's own JSON to
+this document, by path and not by key name, is a convenience that can be added later without changing it.
+Relations between people ("daughter of") are not stored for now: they are personal data that nothing in the
+service would read.
 
 ### Keys, erasure and backups
 
@@ -246,8 +321,8 @@ characters not seen before.
 
 ### S-6 — Four stages, the certain ones first
 
-1. **Known values** of the scope: those already in the vault and those the caller registered (the contact's
-   name, the children's names). Exact search on whole words, ignoring case and accents. After the first time,
+1. **Known values** of the scope: those already in the vault and those the caller registered (S-12). Search on
+   whole words, ignoring case and accents, and with typing errors if the scope allows them (S-5). After the first time,
    a name no longer depends on the model.
 2. **Checked patterns**: e-mail, phone, Italian tax code, IBAN, cards, VAT number, with the checksum where it
    exists, and the tenant's custom patterns.
@@ -390,7 +465,7 @@ family, and with S-8 the largest part of the epic's code.
 | protect | texts and scope in; texts with tokens out, same number and order, in one call | protect |
 | restore | texts with tokens and scope in; real values out, with the list of unknown tokens. On request it refuses instead of restoring in part | restore |
 | check | says which tokens of a text are unknown, without revealing any value | protect |
-| register | declares known values of a scope and which forms are one person | protect |
+| register | declares the known people of a scope, before or after their messages (S-12); optional | protect |
 | merge, erase | joins two scopes; erases a scope or a single value | manage |
 
 Restoring is audited once per call, with the tokens. The audit log of a tenant is written under a lock (ADR
@@ -436,9 +511,9 @@ or directory of their own, outside the product.
 | X-1 | Do we have a corpus that resembles real messages? | **Mostly done**: 8,310 invented messages and 480 dialogues. Left: long texts, texts with medicines and diseases in quantity, names in other alphabets | a second person has checked a sample | 16.1 |
 | X-2 | Which recognizer? | **Done**: S-11 | names reach 95% at the lower end of the interval too, on messages not written by the author of the rules | 16.1 |
 | X-3 | Does it fit the small server? | **Partly done**: memory and time of the model alone, on 2 vCPU. Left: in its container beside PostgreSQL and Pandokos; histories of 1, 10 and 50 messages; 1, 4 and 8 calls at once; whether dividing long texts loses names | within the budget, with the maximum useful load written down | 16.1 |
-| X-4 | Do models copy the tokens? | Three shapes (`[PERSON_K7Q2]`, with `.2`, with a named part) and two lengths, on the providers in use: answers, tool arguments, long conversations, Italian agreement of gender | altered tokens under 0.5% for the chosen shape, or a short instruction that gets there | 16.2 |
+| X-4 | Do models understand and copy the tokens? | One token per word against one per whole name; with and without `.2`; two lengths; on the providers in use: who is who in the dialogues of X-1, answers, tool arguments, long conversations, Italian agreement of gender | altered tokens under 0.5% for the chosen shape, or a short instruction that gets there; people understood no worse than with one token per whole name | 16.2 |
 | X-5 | Can streams be rewritten? | A prototype on recorded streams of both families, cut at every byte, with interleaved blocks and tool arguments | the restored stream equals the restored whole answer at every cut | 16.4 |
-| X-6 | Are fixed rules enough to join the forms of a name? | S-5 on the dialogues of X-1 | no wrong merge; the share of wrong splits known | 16.2 |
+| X-6 | How many errors can `similar_words` recover? | **Done** on invented scopes: S-5. Left: foreign names, and short forms missing from the list | the share of names exchanged by mistake is known for foreign names too | 16.2 |
 
 ### 9.1 The extract from the current service
 
@@ -462,7 +537,7 @@ changes the installation.
 | Sprint | Content | Before |
 |---|---|---|
 | **16.1 The recognizer** | X-1, X-2 and X-3; the contract, the image, its limits and its canary tests | part of 16.3 |
-| **16.2 Vault and direct API** | X-4 and X-6; vault with scope, forms, registration, merge, erase; protect, restore, check; batch sealing in the kernel | 16.1 |
+| **16.2 Vault and direct API** | X-4 and X-6; vault with scope, tokens per word, the two options, register, merge, erase; protect, restore, check; batch sealing in the kernel | 16.1 |
 | **16.3 Detection and policies** | the four stages, checked patterns, lists; policies and their binding to accounts; refusal rules | 16.2 and 16.3 |
 | **16.4 Inside the gateway** | X-5; the port, the analysis of requests and the restoration of answers for both families; the cache of results | 16.4 |
 | **16.5 Lifecycle and proof** | export, deletion and move; provider SDK tests; documentation of measured limits | 16.5 |
@@ -477,9 +552,9 @@ rewritten.
 |---|---|
 | PSN-02 | Policies with an allow list; bound to service accounts, with a tenant default and exemptions for accounts and models; the caller cannot weaken one |
 | PSN-04 | An optional scope in the key of the vault; tokens unique in the tenant; one key domain |
-| PSN-05 | Restoration limited to the scope; unknown tokens listed; `check`, `register`, `merge` |
+| PSN-05 | Restoration limited to the scope; unknown tokens listed; `check`, `register`, `merge`; `normalized` or `exact` |
 | PSN-07 | The gateway restores only the tokens issued for the call; tool arguments included |
-| PSN-08 | A person is erased by erasing a scope |
+| PSN-08 | A person is erased by erasing a scope, or one entity in it |
 | PSN-12 | The thresholds and the hardware budget of 5.1; the recognizer is optional and separate |
 | PSN-13 (new) | A call that needs protection and cannot have it is refused; nothing is forwarded |
 | PSN-14 (new) | Values already known to a scope are found without the recognizer |
@@ -508,3 +583,5 @@ rewritten.
 4. **S-7**, a second container, needed only for names and addresses.
 5. **The new order of the sprints**, and 16.4 as the first item to move if the release is too large.
 6. **The budget of 5.1**: 600 MB and 100 ms on 2 vCPU / 4 GB.
+7. **S-5**, the defaults (`normalized`, similar words off) and a linked token for short forms; **S-12**, no relations
+   between people.
