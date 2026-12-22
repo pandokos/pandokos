@@ -590,6 +590,7 @@ type Connection struct {
 	Scheme     ConnectionScheme      `json:"scheme"`
 	Access     ConnectionAccess      `json:"access"`
 	Credential *ConnectionCredential `json:"credential,omitempty"`
+	Grant      *ConnectionGrant      `json:"grant,omitempty"`
 	Status     ConnectionStatus      `json:"status"`
 	CreatedAt  time.Time             `json:"created_at"`
 	UpdatedAt  time.Time             `json:"updated_at"`
@@ -597,7 +598,7 @@ type Connection struct {
 
 var requiredConnection = []string{"id", "name", "description", "base_url", "private", "enabled", "scheme", "access", "status", "created_at", "updated_at"}
 
-var nestedConnection = []nestedSpec{{Name: "scheme", Required: requiredConnectionScheme, Nested: nestedConnectionScheme}, {Name: "access", Required: requiredConnectionAccess, Nested: nestedConnectionAccess}, {Name: "credential", Required: requiredConnectionCredential, Nested: nestedConnectionCredential}}
+var nestedConnection = []nestedSpec{{Name: "scheme", Required: requiredConnectionScheme, Nested: nestedConnectionScheme}, {Name: "access", Required: requiredConnectionAccess, Nested: nestedConnectionAccess}, {Name: "credential", Required: requiredConnectionCredential, Nested: nestedConnectionCredential}, {Name: "grant", Required: requiredConnectionGrant, Nested: nestedConnectionGrant}}
 
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *Connection) Validate() []FieldError {
@@ -619,8 +620,13 @@ func (v *Connection) Validate() []FieldError {
 			errs = append(errs, FieldError{Field: "credential." + e.Field, Message: e.Message})
 		}
 	}
+	if v.Grant != nil {
+		for _, e := range v.Grant.Validate() {
+			errs = append(errs, FieldError{Field: "grant." + e.Field, Message: e.Message})
+		}
+	}
 	if !v.Status.Valid() {
-		errs = append(errs, FieldError{Field: "status", Message: "must be one of ready, no_credential, disabled"})
+		errs = append(errs, FieldError{Field: "status", Message: "must be one of ready, no_credential, disabled, renewal_failing"})
 	}
 	return errs
 }
@@ -652,6 +658,24 @@ func (v *ConnectionAccess) Validate() []FieldError {
 		}
 	}
 	return errs
+}
+
+// ConnectionClientAuth: How the client presents itself to the token endpoint.
+type ConnectionClientAuth string
+
+// Values of ConnectionClientAuth.
+const (
+	ConnectionClientAuthBasic ConnectionClientAuth = "basic"
+	ConnectionClientAuthPost  ConnectionClientAuth = "post"
+)
+
+// Valid reports whether v is a value of the enumeration.
+func (v ConnectionClientAuth) Valid() bool {
+	switch v {
+	case ConnectionClientAuthBasic, ConnectionClientAuthPost:
+		return true
+	}
+	return false
 }
 
 // ConnectionCreate is a schema of the administration API.
@@ -714,6 +738,51 @@ func (v *ConnectionCredential) Validate() []FieldError {
 	return errs
 }
 
+// ConnectionGrant: What was obtained for a connection whose credential is renewed. No member holds a token.
+type ConnectionGrant struct {
+	// The scopes the provider said it granted; those asked for when it said nothing.
+	Scopes []string `json:"scopes,omitempty"`
+	// Another access token can be obtained.
+	Renewable            bool                    `json:"renewable"`
+	RenewedAt            *time.Time              `json:"renewed_at,omitempty"`
+	AccessTokenExpiresAt *time.Time              `json:"access_token_expires_at,omitempty"`
+	Failure              *ConnectionGrantFailure `json:"failure,omitempty"`
+}
+
+var requiredConnectionGrant = []string{"renewable"}
+
+var nestedConnectionGrant = []nestedSpec{{Name: "failure", Required: requiredConnectionGrantFailure, Nested: nestedConnectionGrantFailure}}
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *ConnectionGrant) Validate() []FieldError {
+	var errs []FieldError
+	if v.Failure != nil {
+		for _, e := range v.Failure.Validate() {
+			errs = append(errs, FieldError{Field: "failure." + e.Field, Message: e.Message})
+		}
+	}
+	return errs
+}
+
+// ConnectionGrantFailure is a schema of the administration API.
+type ConnectionGrantFailure struct {
+	// Why the last token request failed: invalid_client, refused, status, unreachable, answer or egress.
+	Class string    `json:"class"`
+	At    time.Time `json:"at"`
+	// No token request is sent before this time.
+	RetryAt *time.Time `json:"retry_at,omitempty"`
+}
+
+var requiredConnectionGrantFailure = []string{"class", "at"}
+
+var nestedConnectionGrantFailure []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *ConnectionGrantFailure) Validate() []FieldError {
+	var errs []FieldError
+	return errs
+}
+
 // ConnectionList is a schema of the administration API.
 type ConnectionList struct {
 	Items []Connection `json:"items"`
@@ -743,6 +812,13 @@ type ConnectionScheme struct {
 	HeaderName string `json:"header_name,omitempty"`
 	// The user name, which is not a secret; basic only.
 	Username string `json:"username,omitempty"`
+	// The token endpoint; http only for a private connection. oauth2_client_credentials only.
+	TokenURL string `json:"token_url,omitempty"`
+	// The identifier of the client, which is not a secret; oauth2_client_credentials only.
+	ClientID   string               `json:"client_id,omitempty"`
+	ClientAuth ConnectionClientAuth `json:"client_auth,omitempty"`
+	// The scopes asked for; oauth2_client_credentials only.
+	Scopes []string `json:"scopes,omitempty"`
 }
 
 var requiredConnectionScheme = []string{"type"}
@@ -753,7 +829,7 @@ var nestedConnectionScheme []nestedSpec
 func (v *ConnectionScheme) Validate() []FieldError {
 	var errs []FieldError
 	if !v.Type.Valid() {
-		errs = append(errs, FieldError{Field: "type", Message: "must be one of api_key_header, bearer, basic"})
+		errs = append(errs, FieldError{Field: "type", Message: "must be one of api_key_header, bearer, basic, oauth2_client_credentials"})
 	}
 	if runeCount(v.HeaderName) > 64 {
 		errs = append(errs, FieldError{Field: "header_name", Message: "length must be at most 64"})
@@ -764,6 +840,23 @@ func (v *ConnectionScheme) Validate() []FieldError {
 	if runeCount(v.Username) > 255 {
 		errs = append(errs, FieldError{Field: "username", Message: "length must be at most 255"})
 	}
+	if runeCount(v.TokenURL) > 2048 {
+		errs = append(errs, FieldError{Field: "token_url", Message: "length must be at most 2048"})
+	}
+	if runeCount(v.ClientID) > 512 {
+		errs = append(errs, FieldError{Field: "client_id", Message: "length must be at most 512"})
+	}
+	if v.ClientAuth != "" && !v.ClientAuth.Valid() {
+		errs = append(errs, FieldError{Field: "client_auth", Message: "must be one of basic, post"})
+	}
+	if len(v.Scopes) > 64 {
+		errs = append(errs, FieldError{Field: "scopes", Message: "must have at most 64 items"})
+	}
+	for _, item := range v.Scopes {
+		if runeCount(item) > 255 {
+			errs = append(errs, FieldError{Field: "scopes", Message: "length must be at most 255"})
+		}
+	}
 	return errs
 }
 
@@ -772,15 +865,16 @@ type ConnectionSchemeType string
 
 // Values of ConnectionSchemeType.
 const (
-	ConnectionSchemeTypeApiKeyHeader ConnectionSchemeType = "api_key_header"
-	ConnectionSchemeTypeBearer       ConnectionSchemeType = "bearer"
-	ConnectionSchemeTypeBasic        ConnectionSchemeType = "basic"
+	ConnectionSchemeTypeApiKeyHeader            ConnectionSchemeType = "api_key_header"
+	ConnectionSchemeTypeBearer                  ConnectionSchemeType = "bearer"
+	ConnectionSchemeTypeBasic                   ConnectionSchemeType = "basic"
+	ConnectionSchemeTypeOauth2ClientCredentials ConnectionSchemeType = "oauth2_client_credentials"
 )
 
 // Valid reports whether v is a value of the enumeration.
 func (v ConnectionSchemeType) Valid() bool {
 	switch v {
-	case ConnectionSchemeTypeApiKeyHeader, ConnectionSchemeTypeBearer, ConnectionSchemeTypeBasic:
+	case ConnectionSchemeTypeApiKeyHeader, ConnectionSchemeTypeBearer, ConnectionSchemeTypeBasic, ConnectionSchemeTypeOauth2ClientCredentials:
 		return true
 	}
 	return false
@@ -808,20 +902,21 @@ func (v *ConnectionSecret) Validate() []FieldError {
 	return errs
 }
 
-// ConnectionStatus: ready, no_credential or disabled. A client treats a value it does not know as not usable.
+// ConnectionStatus: ready, no_credential, disabled or renewal_failing. A client treats a value it does not know as not usable.
 type ConnectionStatus string
 
 // Values of ConnectionStatus.
 const (
-	ConnectionStatusReady        ConnectionStatus = "ready"
-	ConnectionStatusNoCredential ConnectionStatus = "no_credential"
-	ConnectionStatusDisabled     ConnectionStatus = "disabled"
+	ConnectionStatusReady          ConnectionStatus = "ready"
+	ConnectionStatusNoCredential   ConnectionStatus = "no_credential"
+	ConnectionStatusDisabled       ConnectionStatus = "disabled"
+	ConnectionStatusRenewalFailing ConnectionStatus = "renewal_failing"
 )
 
 // Valid reports whether v is a value of the enumeration.
 func (v ConnectionStatus) Valid() bool {
 	switch v {
-	case ConnectionStatusReady, ConnectionStatusNoCredential, ConnectionStatusDisabled:
+	case ConnectionStatusReady, ConnectionStatusNoCredential, ConnectionStatusDisabled, ConnectionStatusRenewalFailing:
 		return true
 	}
 	return false
@@ -17686,7 +17781,7 @@ func CredentialBrokerRoutes(s CredentialBrokerServer) Routes {
 				in.Status = ConnectionStatus(v)
 			}
 			if in.Status != "" && !in.Status.Valid() {
-				errs = append(errs, FieldError{Field: "status", Message: "must be one of ready, no_credential, disabled"})
+				errs = append(errs, FieldError{Field: "status", Message: "must be one of ready, no_credential, disabled, renewal_failing"})
 			}
 			if len(errs) > 0 {
 				h.fail(w, r, op, invalid(errs))

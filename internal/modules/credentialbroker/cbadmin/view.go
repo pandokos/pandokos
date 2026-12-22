@@ -3,6 +3,7 @@ package cbadmin
 import (
 	"context"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/admin"
@@ -89,15 +90,66 @@ func (ses *session) read(ctx context.Context, c queries.PandokosConnection) (*ad
 	if err != nil {
 		return nil, err
 	}
-	out := view(c, access, k)
+	g, err := ses.grant(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	out := view(c, access, k, g)
 	return &out, nil
 }
 
-func view(c queries.PandokosConnection, access adminapi.ConnectionAccess, k *queries.GetConnectionCredentialRow) adminapi.Connection {
+// grant is what was obtained for a connection at its current settings; only a renewing scheme has one.
+func (ses *session) grant(ctx context.Context, c queries.PandokosConnection) (connection.Grant, error) {
+	if !schemeOf(c).OAuth() {
+		return connection.Grant{}, nil
+	}
+	g, err := ses.q.GetConnectionGrantView(ctx, c.ID)
+	if admin.IsNoRowsErr(err) {
+		return connection.Grant{}, nil
+	}
+	if err != nil {
+		return connection.Grant{}, err
+	}
+	return grantOf(g.AccessID, g.AccessObtainedAt, g.AccessExpiresAt, g.Scope, g.Failure, g.FailedAt, g.RetryAt), nil
+}
+
+func grantOf(accessID *string, obtained, expires *time.Time, scope, failure string, failed, retry *time.Time) connection.Grant {
+	return connection.Grant{Present: true, HasAccess: accessID != nil, RenewedAt: obtained, AccessExpiresAt: expires,
+		Scope: scope, Failure: failure, FailedAt: failed, RetryAt: retry}
+}
+
+// apiGrant is the grant as the API shows it, nil when there is none. The scopes are those the provider said it
+// granted, and those asked for when it said nothing.
+func apiGrant(g connection.Grant, asked []string) *adminapi.ConnectionGrant {
+	if !g.Present {
+		return nil
+	}
+	out := &adminapi.ConnectionGrant{Renewable: true, RenewedAt: utc(g.RenewedAt), AccessTokenExpiresAt: utc(g.AccessExpiresAt)}
+	if g.HasAccess {
+		if out.Scopes = strings.Fields(g.Scope); len(out.Scopes) == 0 {
+			out.Scopes = asked
+		}
+	}
+	if g.Failure != "" && g.FailedAt != nil {
+		out.Failure = &adminapi.ConnectionGrantFailure{Class: g.Failure, At: g.FailedAt.UTC(), RetryAt: utc(g.RetryAt)}
+	}
+	return out
+}
+
+func utc(t *time.Time) *time.Time {
+	if t == nil {
+		return nil
+	}
+	u := t.UTC()
+	return &u
+}
+
+func view(c queries.PandokosConnection, access adminapi.ConnectionAccess, k *queries.GetConnectionCredentialRow, g connection.Grant) adminapi.Connection {
+	scheme := schemeOf(c)
 	out := adminapi.Connection{
 		ID: c.ID, Name: c.Name, Description: c.Description, BaseURL: c.BaseUrl, Private: c.Private, Enabled: c.Enabled,
-		Scheme: apiScheme(schemeOf(c)), Access: access,
-		Status:    adminapi.ConnectionStatus(connection.StatusOf(c.Enabled, k != nil, c.Scheme, connection.Grant{}, time.Time{})),
+		Scheme: apiScheme(scheme), Access: access, Grant: apiGrant(g, scheme.Scopes),
+		Status:    adminapi.ConnectionStatus(connection.StatusOf(c.Enabled, k != nil, c.Scheme, g, time.Time{})),
 		CreatedAt: c.CreatedAt.UTC(), UpdatedAt: c.UpdatedAt.UTC(),
 	}
 	if k != nil {
@@ -115,13 +167,25 @@ func schemeOf(c queries.PandokosConnection) connection.Scheme {
 	if c.Username != nil {
 		s.Username = *c.Username
 	}
+	if c.TokenUrl != nil {
+		s.TokenURL = *c.TokenUrl
+	}
+	if c.ClientID != nil {
+		s.ClientID = *c.ClientID
+	}
+	if c.ClientAuth != nil {
+		s.ClientAuth = *c.ClientAuth
+	}
+	s.Scopes = c.Scopes
 	return s
 }
 
 func requestScheme(s adminapi.ConnectionScheme) connection.Scheme {
-	return connection.Scheme{Type: connection.SchemeType(s.Type), HeaderName: s.HeaderName, Username: s.Username}
+	return connection.Scheme{Type: connection.SchemeType(s.Type), HeaderName: s.HeaderName, Username: s.Username,
+		TokenURL: s.TokenURL, ClientID: s.ClientID, ClientAuth: string(s.ClientAuth), Scopes: s.Scopes}
 }
 
 func apiScheme(s connection.Scheme) adminapi.ConnectionScheme {
-	return adminapi.ConnectionScheme{Type: adminapi.ConnectionSchemeType(s.Type), HeaderName: s.HeaderName, Username: s.Username}
+	return adminapi.ConnectionScheme{Type: adminapi.ConnectionSchemeType(s.Type), HeaderName: s.HeaderName, Username: s.Username,
+		TokenURL: s.TokenURL, ClientID: s.ClientID, ClientAuth: adminapi.ConnectionClientAuth(s.ClientAuth), Scopes: s.Scopes}
 }

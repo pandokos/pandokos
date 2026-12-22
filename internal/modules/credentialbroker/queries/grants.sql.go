@@ -119,6 +119,54 @@ func (q *Queries) GetConnectionGrantView(ctx context.Context, connectionID strin
 	return i, err
 }
 
+const listConnectionGrantViewsOf = `-- name: ListConnectionGrantViewsOf :many
+SELECT g.connection_id, g.access_id, g.access_obtained_at, g.access_expires_at, g.scope, g.failure, g.failed_at,
+       g.retry_at
+  FROM pandokos.connection_grant g
+  JOIN pandokos.connection c ON c.id = g.connection_id AND c.settings_version = g.settings_version
+ WHERE g.connection_id = ANY($1::uuid[])
+`
+
+type ListConnectionGrantViewsOfRow struct {
+	ConnectionID     string
+	AccessID         *string
+	AccessObtainedAt *time.Time
+	AccessExpiresAt  *time.Time
+	Scope            string
+	Failure          string
+	FailedAt         *time.Time
+	RetryAt          *time.Time
+}
+
+func (q *Queries) ListConnectionGrantViewsOf(ctx context.Context, connectionIds []string) ([]ListConnectionGrantViewsOfRow, error) {
+	rows, err := q.db.Query(ctx, listConnectionGrantViewsOf, connectionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListConnectionGrantViewsOfRow{}
+	for rows.Next() {
+		var i ListConnectionGrantViewsOfRow
+		if err := rows.Scan(
+			&i.ConnectionID,
+			&i.AccessID,
+			&i.AccessObtainedAt,
+			&i.AccessExpiresAt,
+			&i.Scope,
+			&i.Failure,
+			&i.FailedAt,
+			&i.RetryAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const refuseGrantToken = `-- name: RefuseGrantToken :execrows
 UPDATE pandokos.connection_grant
    SET access_expires_at = now(), updated_at = now()

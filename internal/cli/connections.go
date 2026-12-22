@@ -11,16 +11,21 @@ func init() { commands = append(commands, connectionCommands...) }
 // connectionFlags are the members that a connection is created and changed with.
 type connectionFlags struct {
 	description, baseURL, scheme, header, username string
+	tokenURL, clientID, clientAuth                 string
 	private, disabled, allAccounts, noAccounts     bool
-	accounts                                       multi
+	accounts, scopes                               multi
 }
 
 func (c *connectionFlags) register(fs *flag.FlagSet) {
 	fs.StringVar(&c.description, "description", "", "description")
 	fs.StringVar(&c.baseURL, "base-url", "", "address of the API")
-	fs.StringVar(&c.scheme, "scheme", "", "how the credential is presented: api_key_header, bearer or basic")
+	fs.StringVar(&c.scheme, "scheme", "", "how the credential is presented: api_key_header, bearer, basic or oauth2_client_credentials")
 	fs.StringVar(&c.header, "header-name", "", "header of the api_key_header scheme")
 	fs.StringVar(&c.username, "username", "", "username of the basic scheme")
+	fs.StringVar(&c.tokenURL, "token-url", "", "token endpoint of the oauth2_client_credentials scheme")
+	fs.StringVar(&c.clientID, "client-id", "", "client identifier of the oauth2_client_credentials scheme")
+	fs.StringVar(&c.clientAuth, "client-auth", "", "how the client presents itself to the token endpoint: basic (default) or post")
+	fs.Var(&c.scopes, "scope", "scope to ask for with the oauth2_client_credentials scheme (repeatable)")
 	fs.BoolVar(&c.private, "private", false, "the address is in a private network")
 	fs.BoolVar(&c.disabled, "disabled", false, "the connection takes no call")
 	fs.BoolVar(&c.allAccounts, "all-service-accounts", false, "admit every service account")
@@ -28,7 +33,8 @@ func (c *connectionFlags) register(fs *flag.FlagSet) {
 }
 
 func (c *connectionFlags) schemeOf() adminapi.ConnectionScheme {
-	return adminapi.ConnectionScheme{Type: adminapi.ConnectionSchemeType(c.scheme), HeaderName: c.header, Username: c.username}
+	return adminapi.ConnectionScheme{Type: adminapi.ConnectionSchemeType(c.scheme), HeaderName: c.header, Username: c.username,
+		TokenURL: c.tokenURL, ClientID: c.clientID, ClientAuth: adminapi.ConnectionClientAuth(c.clientAuth), Scopes: c.scopes}
 }
 
 // access is the access that the flags ask for, nil when they say nothing of it.
@@ -157,8 +163,8 @@ var connectionCommands = []command{
 		}
 		if f.scheme != "" {
 			body.Scheme = adminapi.Some(f.schemeOf())
-		} else if f.header != "" || f.username != "" {
-			return usagef("--header-name and --username go with --scheme")
+		} else if f.header != "" || f.username != "" || f.tokenURL != "" || f.clientID != "" || f.clientAuth != "" || len(f.scopes) > 0 {
+			return usagef("--header-name, --username, --token-url, --client-id, --client-auth and --scope go with --scheme")
 		}
 		access, err := f.access()
 		if err != nil {

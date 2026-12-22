@@ -7641,7 +7641,11 @@ components:
     ConnectionSchemeType:
       type: string
       description: How the credential is presented to the external API.
-      enum: [api_key_header, bearer, basic]
+      enum: [api_key_header, bearer, basic, oauth2_client_credentials]
+    ConnectionClientAuth:
+      type: string
+      description: How the client presents itself to the token endpoint.
+      enum: [basic, post]
     ConnectionScheme:
       type: object
       additionalProperties: false
@@ -7650,6 +7654,36 @@ components:
         type: {$ref: '#/components/schemas/ConnectionSchemeType'}
         header_name: {type: string, maxLength: 64, description: 'The header that carries the credential; api_key_header only.'}
         username: {type: string, minLength: 1, maxLength: 255, description: 'The user name, which is not a secret; basic only.'}
+        token_url: {type: string, maxLength: 2048, description: 'The token endpoint; http only for a private connection. oauth2_client_credentials only.'}
+        client_id: {type: string, maxLength: 512, description: 'The identifier of the client, which is not a secret; oauth2_client_credentials only.'}
+        client_auth: {$ref: '#/components/schemas/ConnectionClientAuth'}
+        scopes:
+          type: array
+          maxItems: 64
+          items: {type: string, maxLength: 255}
+          description: The scopes asked for; oauth2_client_credentials only.
+    ConnectionGrantFailure:
+      type: object
+      additionalProperties: false
+      required: [class, at]
+      properties:
+        class: {type: string, description: 'Why the last token request failed: invalid_client, refused, status, unreachable, answer or egress.'}
+        at: {type: string, format: date-time}
+        retry_at: {type: string, format: date-time, description: No token request is sent before this time.}
+    ConnectionGrant:
+      type: object
+      additionalProperties: false
+      required: [renewable]
+      description: What was obtained for a connection whose credential is renewed. No member holds a token.
+      properties:
+        scopes:
+          type: array
+          items: {type: string}
+          description: The scopes the provider said it granted; those asked for when it said nothing.
+        renewable: {type: boolean, description: Another access token can be obtained.}
+        renewed_at: {type: string, format: date-time}
+        access_token_expires_at: {type: string, format: date-time}
+        failure: {$ref: '#/components/schemas/ConnectionGrantFailure'}
     ConnectionAccess:
       type: object
       additionalProperties: false
@@ -7673,8 +7707,8 @@ components:
         written_at: {type: string, format: date-time}
     ConnectionStatus:
       type: string
-      description: ready, no_credential or disabled. A client treats a value it does not know as not usable.
-      enum: [ready, no_credential, disabled]
+      description: ready, no_credential, disabled or renewal_failing. A client treats a value it does not know as not usable.
+      enum: [ready, no_credential, disabled, renewal_failing]
     Connection:
       type: object
       additionalProperties: false
@@ -7689,6 +7723,7 @@ components:
         scheme: {$ref: '#/components/schemas/ConnectionScheme'}
         access: {$ref: '#/components/schemas/ConnectionAccess'}
         credential: {$ref: '#/components/schemas/ConnectionCredential'}
+        grant: {$ref: '#/components/schemas/ConnectionGrant'}
         status: {$ref: '#/components/schemas/ConnectionStatus'}
         created_at: {type: string, format: date-time}
         updated_at: {type: string, format: date-time}

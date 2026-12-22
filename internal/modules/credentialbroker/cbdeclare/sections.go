@@ -41,6 +41,12 @@ type Scheme struct {
 	Type       string `yaml:"type"`
 	HeaderName string `yaml:"header_name,omitempty"`
 	Username   string `yaml:"username,omitempty"`
+
+	// oauth2_client_credentials; the client secret has no place in a document.
+	TokenURL   string   `yaml:"token_url,omitempty"`
+	ClientID   string   `yaml:"client_id,omitempty"`
+	ClientAuth string   `yaml:"client_auth,omitempty"`
+	Scopes     []string `yaml:"scopes,omitempty"`
 }
 
 // Access says which service accounts may use a connection, by name.
@@ -60,11 +66,19 @@ func Sections() []declare.Section {
 
 // canonical is the scheme as the server stores it, or the rule it breaks.
 func (s Scheme) canonical(private bool) (connection.Scheme, error) {
-	return connection.Scheme{Type: connection.SchemeType(s.Type), HeaderName: s.HeaderName, Username: s.Username}.Canonical(private)
+	return connection.Scheme{Type: connection.SchemeType(s.Type), HeaderName: s.HeaderName, Username: s.Username,
+		TokenURL: s.TokenURL, ClientID: s.ClientID, ClientAuth: s.ClientAuth, Scopes: s.Scopes}.Canonical(private)
 }
 
 func (s Scheme) request() adminapi.ConnectionScheme {
-	return adminapi.ConnectionScheme{Type: adminapi.ConnectionSchemeType(s.Type), HeaderName: s.HeaderName, Username: s.Username}
+	return adminapi.ConnectionScheme{Type: adminapi.ConnectionSchemeType(s.Type), HeaderName: s.HeaderName, Username: s.Username,
+		TokenURL: s.TokenURL, ClientID: s.ClientID, ClientAuth: adminapi.ConnectionClientAuth(s.ClientAuth), Scopes: s.Scopes}
+}
+
+// schemeOf is the scheme of a connection as the administration returns it.
+func schemeOf(s adminapi.ConnectionScheme) Scheme {
+	return Scheme{Type: string(s.Type), HeaderName: s.HeaderName, Username: s.Username,
+		TokenURL: s.TokenURL, ClientID: s.ClientID, ClientAuth: string(s.ClientAuth), Scopes: s.Scopes}
 }
 
 func (a Access) request() adminapi.ConnectionAccess {
@@ -149,7 +163,7 @@ func export(st *declare.State) (any, []string) {
 	for _, c := range all {
 		out = append(out, Connection{
 			Name: c.Name, Description: stated(c.Description), BaseURL: c.BaseURL, Private: declare.Ptr(c.Private), Enabled: declare.Ptr(c.Enabled),
-			Scheme: Scheme{Type: string(c.Scheme.Type), HeaderName: c.Scheme.HeaderName, Username: c.Scheme.Username},
+			Scheme: schemeOf(c.Scheme),
 			Access: &Access{All: c.Access.All, ServiceAccounts: declare.NonEmptyStrings(declare.Sorted(c.Access.ServiceAccounts))},
 		})
 		if c.Credential != nil {
@@ -186,13 +200,15 @@ func plan(p *declare.Planner, st *declare.State, v any) error {
 			p.Create(res, create(id, w))
 			continue
 		}
-		body, changed, destination, err := differences(w, cur)
+		body, changed, discarding, discard, err := differences(w, cur)
 		if err != nil {
 			return err
 		}
 		switch {
-		case len(destination) > 0 && cur.Credential != nil:
-			p.Conflict(res, "changing "+declare.Join(destination)+" discards the stored credential: revoke it first")
+		case (discard.Credential || discard.Grant) && cur.Credential != nil:
+			p.Conflict(res, "changing "+declare.Join(discarding)+" discards the stored credential or what was obtained with it: revoke it first")
+		case discard.Grant && cur.Grant != nil:
+			p.Conflict(res, "changing "+declare.Join(discarding)+" discards what was obtained for the connection: revoke its credential first")
 		case len(changed) > 0:
 			name := w.Name
 			p.Update(res, declare.Join(changed), func(ctx context.Context, c *adminapi.Client) error {
@@ -224,20 +240,25 @@ func create(tenant string, w Connection) declare.Call {
 }
 
 // differences returns the update that makes cur what w says, the members it changes and, among them, those that
-// say where and how the credential is sent.
-func differences(w Connection, cur adminapi.Connection) (body adminapi.ConnectionUpdate, changed, destination []string, err error) {
+// say where and how the credential is sent, with what a change of them discards.
+func differences(w Connection, cur adminapi.Connection) (body adminapi.ConnectionUpdate, changed, destination []string,
+	discard connection.Discard, err error) {
 	private := cur.Private
 	if w.Private != nil {
 		private = *w.Private
 	}
 	base, err := connection.CanonicalBaseURL(w.BaseURL, private)
 	if err != nil {
-		return body, nil, nil, declare.Invalidf("connection %s: %v", w.Name, err)
+		return body, nil, nil, discard, declare.Invalidf("connection %s: %v", w.Name, err)
 	}
 	scheme, err := w.Scheme.canonical(private)
 	if err != nil {
-		return body, nil, nil, declare.Invalidf("connection %s: %v", w.Name, err)
+		return body, nil, nil, discard, declare.Invalidf("connection %s: %v", w.Name, err)
 	}
+	held := schemeOf(cur.Scheme)
+	curScheme := connection.Scheme{Type: connection.SchemeType(held.Type), HeaderName: held.HeaderName, Username: held.Username,
+		TokenURL: held.TokenURL, ClientID: held.ClientID, ClientAuth: held.ClientAuth, Scopes: held.Scopes}
+	discard = connection.DiscardOf(cur.BaseURL, cur.Private, curScheme, base, private, scheme)
 	if base != cur.BaseURL {
 		body.BaseURL = adminapi.Some(base)
 		destination = append(destination, "base_url")
@@ -246,7 +267,7 @@ func differences(w Connection, cur adminapi.Connection) (body adminapi.Connectio
 		body.Private = adminapi.Some(private)
 		destination = append(destination, "private")
 	}
-	if !scheme.Equal(connection.Scheme{Type: connection.SchemeType(cur.Scheme.Type), HeaderName: cur.Scheme.HeaderName, Username: cur.Scheme.Username}) {
+	if !scheme.Equal(curScheme) {
 		body.Scheme = adminapi.Some(w.Scheme.request())
 		destination = append(destination, "scheme")
 	}
@@ -263,5 +284,5 @@ func differences(w Connection, cur adminapi.Connection) (body adminapi.Connectio
 		body.Access = adminapi.Some(w.Access.request())
 		changed = append(changed, "access")
 	}
-	return body, changed, destination, nil
+	return body, changed, destination, discard, nil
 }

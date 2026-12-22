@@ -64,3 +64,10 @@ SELECT g.access_id, g.access_obtained_at, g.access_expires_at, g.scope, g.failur
   FROM pandokos.connection_grant g
   JOIN pandokos.connection c ON c.id = g.connection_id AND c.settings_version = g.settings_version
  WHERE g.connection_id = sqlc.arg(connection_id)::uuid;
+
+-- name: ListConnectionGrantViewsOf :many
+SELECT g.connection_id, g.access_id, g.access_obtained_at, g.access_expires_at, g.scope, g.failure, g.failed_at,
+       g.retry_at
+  FROM pandokos.connection_grant g
+  JOIN pandokos.connection c ON c.id = g.connection_id AND c.settings_version = g.settings_version
+ WHERE g.connection_id = ANY(sqlc.arg(connection_ids)::uuid[]);

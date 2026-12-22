@@ -13,10 +13,11 @@ import (
 const createConnection = `-- name: CreateConnection :one
 
 INSERT INTO pandokos.connection (tenant_id, name, description, base_url, private, scheme, header_name, username,
-                                 enabled, use_all)
+                                 token_url, client_id, client_auth, scopes, enabled, use_all)
 VALUES ($1::uuid, $2::text, $3::text, $4::text,
         $5::boolean, $6::text, $7::text, $8::text,
-        $9::boolean, $10::boolean)
+        $9::text, $10::text, $11::text, $12::text[],
+        $13::boolean, $14::boolean)
 RETURNING tenant_id, id, name, description, base_url, private, scheme, header_name, username, enabled, use_all, created_at, updated_at, token_url, client_id, client_auth, scopes, settings_version
 `
 
@@ -29,6 +30,10 @@ type CreateConnectionParams struct {
 	Scheme      string
 	HeaderName  *string
 	Username    *string
+	TokenUrl    *string
+	ClientID    *string
+	ClientAuth  *string
+	Scopes      []string
 	Enabled     bool
 	UseAll      bool
 }
@@ -45,6 +50,10 @@ func (q *Queries) CreateConnection(ctx context.Context, arg CreateConnectionPara
 		arg.Scheme,
 		arg.HeaderName,
 		arg.Username,
+		arg.TokenUrl,
+		arg.ClientID,
+		arg.ClientAuth,
+		arg.Scopes,
 		arg.Enabled,
 		arg.UseAll,
 	)
@@ -474,9 +483,13 @@ UPDATE pandokos.connection
        scheme      = $4::text,
        header_name = $5::text,
        username    = $6::text,
-       enabled     = $7::boolean,
-       use_all     = $8::boolean
- WHERE id = $9::uuid
+       token_url   = $7::text,
+       client_id   = $8::text,
+       client_auth = $9::text,
+       scopes      = $10::text[],
+       enabled     = $11::boolean,
+       use_all     = $12::boolean
+ WHERE id = $13::uuid
 RETURNING tenant_id, id, name, description, base_url, private, scheme, header_name, username, enabled, use_all, created_at, updated_at, token_url, client_id, client_auth, scopes, settings_version
 `
 
@@ -487,6 +500,10 @@ type UpdateConnectionParams struct {
 	Scheme      string
 	HeaderName  *string
 	Username    *string
+	TokenUrl    *string
+	ClientID    *string
+	ClientAuth  *string
+	Scopes      []string
 	Enabled     bool
 	UseAll      bool
 	ID          string
@@ -502,6 +519,10 @@ func (q *Queries) UpdateConnection(ctx context.Context, arg UpdateConnectionPara
 		arg.Scheme,
 		arg.HeaderName,
 		arg.Username,
+		arg.TokenUrl,
+		arg.ClientID,
+		arg.ClientAuth,
+		arg.Scopes,
 		arg.Enabled,
 		arg.UseAll,
 		arg.ID,
