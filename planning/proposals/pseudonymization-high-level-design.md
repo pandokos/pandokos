@@ -259,18 +259,27 @@ know which of the two it is talking to, so nothing depends on the register.
 ```json
 {
   "scope": "c-42",
-  "entities": [
-    {"id": "42", "type": "person", "attributes": [
-      {"kind": "name", "value": "Mario Rossi"},
-      {"kind": "phone", "value": "+39 333 1234567"}]},
-    {"id": "57", "type": "person", "attributes": [
-      {"kind": "name", "value": "Elisabetta Rossi"},
-      {"kind": "name", "value": "Betta"}]}
+  "people": [
+    {"id": "42", "names": ["Mario Rossi"], "phones": ["+39 333 1234567"]},
+    {"id": "57", "names": ["Elisabetta Rossi", "Betta"]}
   ]
 }
 ```
 
-An **entity** is a set of tokens with an identifier of the caller. **Tokens belong to words, not to entities**:
+**The schema is part of the OpenAPI document of Pandokos**, which is the source of truth of its API (API-02) and is
+published with every release. A caller reads it there or generates its client from it.
+
+| Field of a person | Required | Content |
+|---|---|---|
+| `id` | yes | identifier in the caller's system; never a name, a phone or an address |
+| `names` | no | full names, and short forms if known |
+| `phones`, `emails`, `addresses`, `tax_codes`, `ibans` | no | lists of texts |
+
+The name of the field says what the value is, so the service has nothing to recognise. **An unknown field is refused**, with
+an error that names it: if it were ignored, the caller would believe protected a value that is not. New
+fields can be added without breaking who does not use them.
+
+An **entity**, here a person, is a set of tokens with an identifier of the caller. **Tokens belong to words, not to entities**:
 "Rossi" is one token, part of both. This is what makes the order irrelevant:
 
 - **Records first.** The tokens are created at once. In the messages that follow, known words are found by
@@ -282,8 +291,8 @@ Sending an entity again with the same `id` replaces it. An entity serves to find
 to fix their spelling, to tell the caller whose a token may be, and to erase a person: a word goes only if no
 other entity uses it. **It is not shown to the model**, which sees tokens of words only.
 
-The caller writes in `kind` what each value is, so the service has nothing to recognise in it. A mapping from the caller's own JSON to
-this document, by path and not by key name, is a convenience that can be added later without changing it.
+The caller translates its records into this document. The service knows no format of its callers and holds no
+mapping.
 Relations between people ("daughter of") are not stored for now: they are personal data that nothing in the
 service would read.
 
