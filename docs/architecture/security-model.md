@@ -407,6 +407,8 @@ key and a key that is not exportable, which Pandokos requires by default, and th
 | Webhook URL given by a tenant | `outbox.ValidateURL` | `outbox.FuzzValidateURL` |
 | Base address of a connection, written by a tenant | `connection.CanonicalBaseURL` | `connection.FuzzCanonicalBaseURL` |
 | Header name of a connection's presentation scheme | `connection` (the canonical form of a scheme) | `connection.FuzzHeaderName` |
+| Token address of a connection, written by a tenant | `connection.CanonicalEndpointURL` | `connection.FuzzEndpointURL` |
+| Answer of a token endpoint | `oauth` (the reading of an answer) | `oauth.FuzzTokenAnswer` |
 | Path and query of a brokered call, written by a caller | `call.parseTarget` | `call.FuzzTarget` |
 | Address a name resolved to | `egress.Classify` | `egress.FuzzClassify` |
 | Audit export read by `pandokos audit verify` | `auditchain.Canonical` | `auditchain.FuzzCanonical` |

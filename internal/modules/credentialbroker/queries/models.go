@@ -9,17 +9,22 @@ import (
 )
 
 type PandokosConnection struct {
-	TenantID    string
-	ID          string
-	Name        string
-	Description string
-	BaseUrl     string
-	Private     bool
-	Scheme      string
-	HeaderName  *string
-	Username    *string
-	Enabled     bool
-	UseAll      bool
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	TenantID        string
+	ID              string
+	Name            string
+	Description     string
+	BaseUrl         string
+	Private         bool
+	Scheme          string
+	HeaderName      *string
+	Username        *string
+	Enabled         bool
+	UseAll          bool
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	TokenUrl        *string
+	ClientID        *string
+	ClientAuth      *string
+	Scopes          []string
+	SettingsVersion int32
 }

@@ -1348,7 +1348,7 @@ var nestedEventDeadLetter []nestedSpec
 func (v *EventDeadLetter) Validate() []FieldError {
 	var errs []FieldError
 	if !v.Type.Valid() {
-		errs = append(errs, FieldError{Field: "type", Message: "must be one of io.pandokos.usage.recorded.v1, io.pandokos.limit.threshold_reached.v1, io.pandokos.limit.exhausted.v1"})
+		errs = append(errs, FieldError{Field: "type", Message: "must be one of io.pandokos.usage.recorded.v1, io.pandokos.limit.threshold_reached.v1, io.pandokos.limit.exhausted.v1, io.pandokos.connection.renewal_failed.v1"})
 	}
 	if !v.State.Valid() {
 		errs = append(errs, FieldError{Field: "state", Message: "must be one of dead, replay"})
@@ -1537,7 +1537,7 @@ func (v *EventDestination) Validate() []FieldError {
 	}
 	for _, item := range v.EventTypes {
 		if !item.Valid() {
-			errs = append(errs, FieldError{Field: "event_types", Message: "every item must be one of io.pandokos.usage.recorded.v1, io.pandokos.limit.threshold_reached.v1, io.pandokos.limit.exhausted.v1"})
+			errs = append(errs, FieldError{Field: "event_types", Message: "every item must be one of io.pandokos.usage.recorded.v1, io.pandokos.limit.threshold_reached.v1, io.pandokos.limit.exhausted.v1, io.pandokos.connection.renewal_failed.v1"})
 		}
 	}
 	for _, e := range v.Delivery.Validate() {
@@ -1587,7 +1587,7 @@ func (v *EventDestinationCreate) Validate() []FieldError {
 	}
 	for _, item := range v.EventTypes {
 		if !item.Valid() {
-			errs = append(errs, FieldError{Field: "event_types", Message: "every item must be one of io.pandokos.usage.recorded.v1, io.pandokos.limit.threshold_reached.v1, io.pandokos.limit.exhausted.v1"})
+			errs = append(errs, FieldError{Field: "event_types", Message: "every item must be one of io.pandokos.usage.recorded.v1, io.pandokos.limit.threshold_reached.v1, io.pandokos.limit.exhausted.v1, io.pandokos.connection.renewal_failed.v1"})
 		}
 	}
 	return errs
@@ -1763,7 +1763,7 @@ func (v *EventDestinationUpdate) Validate() []FieldError {
 		}
 		for _, item := range v.EventTypes.Value {
 			if !item.Valid() {
-				errs = append(errs, FieldError{Field: "event_types", Message: "every item must be one of io.pandokos.usage.recorded.v1, io.pandokos.limit.threshold_reached.v1, io.pandokos.limit.exhausted.v1"})
+				errs = append(errs, FieldError{Field: "event_types", Message: "every item must be one of io.pandokos.usage.recorded.v1, io.pandokos.limit.threshold_reached.v1, io.pandokos.limit.exhausted.v1, io.pandokos.connection.renewal_failed.v1"})
 			}
 		}
 	}
@@ -1798,15 +1798,16 @@ type EventType string
 
 // Values of EventType.
 const (
-	EventTypeIoPandokosUsageRecordedV1         EventType = "io.pandokos.usage.recorded.v1"
-	EventTypeIoPandokosLimitThresholdReachedV1 EventType = "io.pandokos.limit.threshold_reached.v1"
-	EventTypeIoPandokosLimitExhaustedV1        EventType = "io.pandokos.limit.exhausted.v1"
+	EventTypeIoPandokosUsageRecordedV1           EventType = "io.pandokos.usage.recorded.v1"
+	EventTypeIoPandokosLimitThresholdReachedV1   EventType = "io.pandokos.limit.threshold_reached.v1"
+	EventTypeIoPandokosLimitExhaustedV1          EventType = "io.pandokos.limit.exhausted.v1"
+	EventTypeIoPandokosConnectionRenewalFailedV1 EventType = "io.pandokos.connection.renewal_failed.v1"
 )
 
 // Valid reports whether v is a value of the enumeration.
 func (v EventType) Valid() bool {
 	switch v {
-	case EventTypeIoPandokosUsageRecordedV1, EventTypeIoPandokosLimitThresholdReachedV1, EventTypeIoPandokosLimitExhaustedV1:
+	case EventTypeIoPandokosUsageRecordedV1, EventTypeIoPandokosLimitThresholdReachedV1, EventTypeIoPandokosLimitExhaustedV1, EventTypeIoPandokosConnectionRenewalFailedV1:
 		return true
 	}
 	return false
@@ -16192,7 +16193,7 @@ func KernelRoutes(s KernelServer) Routes {
 			for _, v := range ql["type"] {
 				in.Type = append(in.Type, EventType(v))
 				if !EventType(v).Valid() {
-					errs = append(errs, FieldError{Field: "type", Message: "must be one of io.pandokos.usage.recorded.v1, io.pandokos.limit.threshold_reached.v1, io.pandokos.limit.exhausted.v1"})
+					errs = append(errs, FieldError{Field: "type", Message: "must be one of io.pandokos.usage.recorded.v1, io.pandokos.limit.threshold_reached.v1, io.pandokos.limit.exhausted.v1, io.pandokos.connection.renewal_failed.v1"})
 				}
 			}
 			if len(in.Type) > 16 {

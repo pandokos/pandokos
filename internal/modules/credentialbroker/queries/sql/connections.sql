@@ -17,11 +17,14 @@ SELECT * FROM pandokos.connection c WHERE c.name = sqlc.arg(name)::text;
 SELECT * FROM pandokos.connection c WHERE c.name = sqlc.arg(name)::text FOR UPDATE;
 
 -- name: ListConnections :many
-SELECT * FROM pandokos.connection c
+SELECT c.* FROM pandokos.connection c
+  LEFT JOIN pandokos.connection_grant g ON g.connection_id = c.id AND g.settings_version = c.settings_version
  WHERE (sqlc.arg(status)::text = '' OR sqlc.arg(status)::text = CASE
             WHEN NOT c.enabled THEN 'disabled'
-            WHEN EXISTS (SELECT 1 FROM pandokos.connection_credential k WHERE k.connection_id = c.id) THEN 'ready'
-            ELSE 'no_credential' END)
+            WHEN NOT EXISTS (SELECT 1 FROM pandokos.connection_credential k WHERE k.connection_id = c.id)
+                THEN 'no_credential'
+            WHEN g.failure <> '' THEN 'renewal_failing'
+            ELSE 'ready' END)
    AND (NOT sqlc.arg(after)::boolean OR CASE sqlc.arg(sort)::text
             WHEN 'created_at'  THEN c.id > sqlc.arg(after_id)::uuid
             WHEN '-created_at' THEN c.id < sqlc.arg(after_id)::uuid

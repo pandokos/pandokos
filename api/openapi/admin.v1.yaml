@@ -9893,7 +9893,7 @@ components:
           items: {$ref: '#/components/schemas/KEKVersion'}
     EventType:
       type: string
-      enum: [io.pandokos.usage.recorded.v1, io.pandokos.limit.threshold_reached.v1, io.pandokos.limit.exhausted.v1]
+      enum: [io.pandokos.usage.recorded.v1, io.pandokos.limit.threshold_reached.v1, io.pandokos.limit.exhausted.v1, io.pandokos.connection.renewal_failed.v1]
     PlatformEventType:
       type: string
       enum: [io.pandokos.tenant.deletion_requested.v1, io.pandokos.tenant.deletion_cancelled.v1, io.pandokos.tenant.deleted.v1,

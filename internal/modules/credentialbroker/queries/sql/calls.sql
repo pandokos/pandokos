@@ -2,11 +2,17 @@
 -- the erasure of the records. Every statement runs in a tenant session.
 
 -- name: GetConnectionForCall :one
--- The gateway role, in the session of the caller's tenant: the connection with its sealed credential, if any.
+-- The gateway role, in the session of the caller's tenant: the connection with its sealed credential, if any, what
+-- was obtained for it at its current settings, and the database's clock, which decides when a token is renewed.
 SELECT c.id, c.name, c.base_url, c.private, c.scheme, c.header_name, c.username, c.enabled, c.use_all,
-       k.id AS credential_id, k.key_version, k.sealed
+       c.token_url, c.client_id, c.client_auth, c.scopes, c.settings_version,
+       k.id AS credential_id, k.key_version, k.sealed,
+       g.settings_version AS grant_settings_version, g.key_version AS grant_key_version, g.access_id, g.access_sealed,
+       g.access_obtained_at, g.access_expires_at, g.scope AS grant_scope, g.failure, g.failed_at, g.failures,
+       g.retry_at, g.lease_until, now()::timestamptz AS db_now
   FROM pandokos.connection c
   LEFT JOIN pandokos.connection_credential k ON k.connection_id = c.id
+  LEFT JOIN pandokos.connection_grant g ON g.connection_id = c.id AND g.settings_version = c.settings_version
  WHERE c.name = sqlc.arg(name)::text;
 
 -- name: ListConnectionAccountsForCall :many

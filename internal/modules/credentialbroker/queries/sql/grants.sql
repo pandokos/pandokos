@@ -1,0 +1,66 @@
+-- What the broker obtains for a client-credentials connection: the lease of its renewal, the sealed access token
+-- and the record of a failure. Every statement runs in a tenant session.
+
+-- name: DeleteStaleGrant :exec
+-- The gateway role, before it takes the lease and in the same transaction: a row of other settings holds nothing
+-- that is read.
+DELETE FROM pandokos.connection_grant g USING pandokos.connection c
+ WHERE g.connection_id = sqlc.arg(connection_id)::uuid AND c.id = g.connection_id
+   AND g.settings_version <> c.settings_version;
+
+-- name: TakeGrantLease :one
+-- No row when another holder has the lease or the backoff is running.
+INSERT INTO pandokos.connection_grant (tenant_id, connection_id, settings_version, lease_token, lease_until)
+SELECT c.tenant_id, c.id, c.settings_version, sqlc.arg(lease)::uuid, now() + sqlc.arg(hold)::interval
+  FROM pandokos.connection c WHERE c.id = sqlc.arg(connection_id)::uuid
+ON CONFLICT (tenant_id, connection_id) DO UPDATE
+   SET lease_token = EXCLUDED.lease_token, lease_until = EXCLUDED.lease_until, updated_at = now()
+ WHERE (pandokos.connection_grant.lease_until IS NULL OR pandokos.connection_grant.lease_until <= now())
+   AND (pandokos.connection_grant.retry_at IS NULL OR pandokos.connection_grant.retry_at <= now())
+RETURNING settings_version, key_version, access_id, failures;
+
+-- name: SettleGrant :execrows
+-- The fence is the access record that was used (null the first time) and the settings version, not the lease. A
+-- lifetime that is null is one the provider did not give; a scope that is null keeps the stored one.
+UPDATE pandokos.connection_grant g
+   SET key_version = sqlc.arg(key_version)::integer, access_id = sqlc.arg(access_id)::uuid,
+       access_sealed = sqlc.arg(access_sealed)::bytea,
+       access_obtained_at = now(), access_expires_at = now() + sqlc.narg(lifetime)::interval,
+       scope = COALESCE(sqlc.narg(scope)::text, g.scope),
+       failure = '', failed_at = NULL, failures = 0, retry_at = NULL, lease_token = NULL, lease_until = NULL,
+       updated_at = now()
+ WHERE g.connection_id = sqlc.arg(connection_id)::uuid
+   AND g.settings_version = sqlc.arg(settings_version)::integer
+   AND g.access_id IS NOT DISTINCT FROM sqlc.narg(used_access_id)::uuid;
+
+-- name: FailGrant :execrows
+UPDATE pandokos.connection_grant
+   SET failure = sqlc.arg(failure)::text, failed_at = now(), failures = failures + 1,
+       retry_at = now() + sqlc.arg(backoff)::interval, lease_token = NULL, lease_until = NULL, updated_at = now()
+ WHERE connection_id = sqlc.arg(connection_id)::uuid AND lease_token = sqlc.arg(lease)::uuid;
+
+-- name: RefuseGrantToken :execrows
+-- The API refused the token: it is renewed at the next call, unless it was obtained less than a minute ago or
+-- another one is already stored.
+UPDATE pandokos.connection_grant
+   SET access_expires_at = now(), updated_at = now()
+ WHERE connection_id = sqlc.arg(connection_id)::uuid AND access_id = sqlc.arg(access_id)::uuid
+   AND access_obtained_at <= now() - interval '60 seconds';
+
+-- name: DeleteConnectionGrant :execrows
+-- The administration, when the client secret is revoked.
+DELETE FROM pandokos.connection_grant WHERE connection_id = sqlc.arg(connection_id)::uuid;
+
+-- name: ClearGrantFailure :execrows
+-- The administration, when the client secret is written.
+UPDATE pandokos.connection_grant
+   SET failure = '', failed_at = NULL, failures = 0, retry_at = NULL
+ WHERE connection_id = sqlc.arg(connection_id)::uuid;
+
+-- name: GetConnectionGrantView :one
+-- What the administration shows of a grant: none of the sealed columns, at the settings of the connection.
+SELECT g.access_id, g.access_obtained_at, g.access_expires_at, g.scope, g.failure, g.failed_at, g.retry_at,
+       now()::timestamptz AS db_now
+  FROM pandokos.connection_grant g
+  JOIN pandokos.connection c ON c.id = g.connection_id AND c.settings_version = g.settings_version
+ WHERE g.connection_id = sqlc.arg(connection_id)::uuid;

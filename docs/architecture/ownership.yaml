@@ -100,6 +100,7 @@ tables:
     - connection
     - connection_call
     - connection_credential
+    - connection_grant
     - connection_service_account
   kernel:
     - app_user
