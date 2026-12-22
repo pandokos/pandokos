@@ -609,13 +609,26 @@ Taken on the maintainer's mandate to proceed; to be validated by the maintainer 
 
 | # | Decision |
 |---|---|
-| O-1 | The list of networks: `credential-broker.private_networks`, empty by default |
+| O-1 | The list of networks: `credential-broker.private_networks`, empty by default. **Confirmed by the maintainer on 2026-12-22 as provisional and discouraged: the key is deprecated from its first release** (see below) |
 | O-2 | `inference` holds `connection:use`; the access list of each connection decides, and a new connection admits nobody |
 | O-3 | The creation of connections waits for the completed upgrade to schema 28 |
 | O-4 | No: setting `access` needs the caller to hold `connection:use` |
 | O-5 | The eraser and the three move tables are in this sprint; the export kind, the bundle check, the proofs and the user documentation stay in 15.4 |
 | O-6 | Yes: a change of any member of the scheme discards the credential |
 | O-7 | No: the credential is written with its own call |
+
+**O-1, the maintainer's note (2026-12-22).** One rule of the platform for every organization and tenant is a
+precarious way to open a private network. The need belongs to one organization or tenant; a rule for all of them
+changes what is reachable for those that never asked for it, which nobody would expect. The right shape is a request
+that starts from the tenant and goes up, through its organization, to the authorization of the platform. Whether the
+need is real is itself open: an internal service of a tenant protected by OAuth 2.0 is unusual, such services are
+normally exposed to the outside. Therefore:
+
+- the key exists, is empty by default, and is documented as deprecated, provisional and discouraged from the start;
+- setting it gives a deprecation warning at start (`Warning`, as `tenancy.pinned_tenant` does);
+- nothing else is built on it, and no removal date is promised: it goes when the request workflow replaces it, or when
+  it is established that nobody needs private connections;
+- ADR 0098 records the decision with this reasoning and the workflow as the direction to evaluate.
 
 ## 13. As built
 

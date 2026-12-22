@@ -121,6 +121,11 @@ limits per connection (the `llm-gateway` limits are about tokens and cost and ar
 are); credentials supplied by the organization or the platform and shared with tenants.
 `llm-gateway` does not use the broker for its provider keys.
 
+Also after 1.0, and only if the need is confirmed: a request for a private network that starts from a tenant and is
+authorized by its organization and then by the platform. It would replace `credential-broker.private_networks`, the
+one list for the whole installation that sprint 15.1 introduces as provisional and deprecated from the start
+(maintainer, 2026-12-22).
+
 ## Risks
 
 - **A general-purpose API gateway by accident.** Every extension (transformations, routing, retries,
