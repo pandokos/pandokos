@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 const brokerNetworksKey = "credential-broker.private_networks"
@@ -142,13 +143,134 @@ func TestBrokerPrivateNetworks(t *testing.T) {
 			}
 			if strings.Contains(k.Name, "-") {
 				hyphens++
-				if k.Name != brokerNetworksKey {
+				if !strings.HasPrefix(k.Name, "credential-broker.") {
 					t.Errorf("%s: only the broker's section has a hyphen", k.Name)
 				}
 			}
 		}
-		if hyphens != 1 {
-			t.Errorf("%d keys with a hyphen, want 1", hyphens)
+		if hyphens != 6 {
+			t.Errorf("%d keys with a hyphen, want 6", hyphens)
+		}
+	})
+}
+
+// T-1742: the five keys of the brokered call: their variables, types, defaults, bounds and scope; max_duration below
+// timeout is refused naming both; the descriptions say what the operator must know.
+func TestBrokerCallKeys(t *testing.T) {
+	const prefix = "credential-broker.call."
+	keys := []struct {
+		name, def, low, high string
+		refused              []string
+	}{
+		{name: "enabled", def: "false", low: "false", high: "true", refused: []string{"perhaps"}},
+		{name: "timeout", def: "60s", low: "1s", high: "10m", refused: []string{"999ms", "10m1s", "0", "soon"}},
+		{name: "max_duration", def: "5m", low: "1m", high: "1h", refused: []string{"999ms", "1h1s", "0"}},
+		{name: "max_request_body_bytes", def: "10485760", low: "1", high: "1073741824", refused: []string{"0", "-1", "1073741825", "1MB"}},
+		{name: "max_concurrent", def: "128", low: "1", high: "10000", refused: []string{"0", "10001", "many"}},
+	}
+	variable := func(name string) string { return "PANDOKOS_CREDENTIAL_BROKER_CALL_" + strings.ToUpper(name) }
+	// value is the effective value of a key, under its name, as the file spells it.
+	value := func(t *testing.T, c *Config, name string) string {
+		t.Helper()
+		v, ok := flatten(reflect.ValueOf(c), "", map[string]string{})[prefix+name]
+		if !ok {
+			t.Fatalf("the configuration has no %s%s", prefix, name)
+		}
+		return v
+	}
+	same := func(a, b string) bool {
+		x, errX := time.ParseDuration(a)
+		y, errY := time.ParseDuration(b)
+		return a == b || errX == nil && errY == nil && x == y
+	}
+	load := func(t *testing.T, environ ...string) (*Config, error) {
+		t.Helper()
+		src := validSource(t)
+		src.Environ = append(src.Environ, environ...)
+		c, _, err := Load(src)
+		return c, err
+	}
+
+	for _, k := range keys {
+		t.Run(k.name, func(t *testing.T) {
+			var found bool
+			for _, got := range Keys() {
+				if got.Name != prefix+k.name {
+					continue
+				}
+				found = true
+				if got.Env != variable(k.name) || !same(got.Default, k.def) || got.Type == "" || got.Description == "" || got.Scope != ScopeInstallation {
+					t.Errorf("the key is %+v", got)
+				}
+			}
+			if !found {
+				t.Fatalf("Keys() has no %s", prefix+k.name)
+			}
+			if _, ok := Fingerprint(Defaults())[prefix+k.name]; !ok {
+				t.Error("no fingerprint entry")
+			}
+			if got := value(t, Defaults(), k.name); !same(got, k.def) {
+				t.Errorf("default %q, want %q", got, k.def)
+			}
+			for _, v := range []string{k.low, k.high} {
+				environ := []string{variable(k.name) + "=" + v}
+				// The two durations are bound to each other: the other one is set out of the way.
+				if k.name == "timeout" {
+					environ = append(environ, variable("max_duration")+"=1h")
+				}
+				c, err := load(t, environ...)
+				if err != nil {
+					t.Errorf("%q: %v", v, err)
+				} else if got := value(t, c, k.name); !same(got, v) {
+					t.Errorf("%q loads as %q", v, got)
+				}
+			}
+			for _, v := range k.refused {
+				if _, err := load(t, variable(k.name)+"="+v); !hasProblem(err, prefix+k.name) {
+					t.Errorf("%q: want a problem under the key, got %v", v, err)
+				}
+			}
+		})
+	}
+
+	t.Run("max_duration below timeout", func(t *testing.T) {
+		_, err := load(t, variable("timeout")+"=2m", variable("max_duration")+"=1m")
+		var said string
+		for _, key := range []string{prefix + "timeout", prefix + "max_duration"} {
+			if m, ok := problemMessage(err, key); ok {
+				said = key + " " + m
+			}
+		}
+		if !strings.Contains(said, "timeout") || !strings.Contains(said, "max_duration") {
+			t.Errorf("want a problem that names both keys, got %v", err)
+		}
+		if _, err := load(t, variable("timeout")+"=2m", variable("max_duration")+"=2m"); err != nil {
+			t.Errorf("equal values: %v", err)
+		}
+	})
+
+	t.Run("from the file", func(t *testing.T) {
+		src := validSource(t)
+		src.File = writeFile(t, "credential-broker:\n  call:\n    enabled: true\n    timeout: 30s\n    max_concurrent: 7\n")
+		c, _, err := Load(src)
+		if err != nil {
+			t.Fatalf("Load: %v", err)
+		}
+		if value(t, c, "enabled") != "true" || !same(value(t, c, "timeout"), "30s") || value(t, c, "max_concurrent") != "7" {
+			t.Errorf("enabled %s, timeout %s, max_concurrent %s", value(t, c, "enabled"), value(t, c, "timeout"), value(t, c, "max_concurrent"))
+		}
+	})
+
+	t.Run("the descriptions", func(t *testing.T) {
+		descriptions := map[string]string{}
+		for _, k := range Keys() {
+			descriptions[k.Name] = k.Description
+		}
+		if d := descriptions["cache.credential_ttl"]; !strings.Contains(d, "provider credential") || !strings.Contains(d, "connection") {
+			t.Errorf("cache.credential_ttl names one module only: %q", d)
+		}
+		if d := descriptions[prefix+"enabled"]; !strings.Contains(d, "upstream.proxy.url") || !strings.Contains(d, "internal") {
+			t.Errorf("%senabled does not say what the proxy must refuse: %q", prefix, d)
 		}
 	})
 }

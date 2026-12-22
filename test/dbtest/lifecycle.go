@@ -168,6 +168,8 @@ func (d *Database) PopulateTenant(tb testing.TB, tid tenant.ID, withSecrets bool
 		d.superExec(tb, "populate: connection credential", `INSERT INTO pandokos.connection_credential (tenant_id, id, connection_id, key_version, sealed, fingerprint)
 			VALUES ($1::uuid, pandokos.uuid_v7(), $2::uuid, 1, decode(repeat('00', 61), 'hex'), md5($3))`, id, conn, sfx)
 	}
+	d.superExec(tb, "populate: connection call", `INSERT INTO pandokos.connection_call (tenant_id, request_id, connection_id, connection_name, actor_id, actor_name, key_id, method)
+		VALUES ($1::uuid, md5($3), $2::uuid, 'pop', $4, 'caller', $5, 'GET')`, id, conn, sfx, sa, keyID)
 
 	// Configuration (group C).
 	d.SeedPlatformLimit(tb, &tid, "requests_per_minute", 500)

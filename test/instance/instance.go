@@ -30,6 +30,12 @@ import (
 	"github.com/pandokos/pandokos/test/testutil"
 )
 
+// BrokerEnv turns the entry of brokered calls on and lets private connections reach loopback, where the external
+// APIs of a test listen (sprint 15.2).
+func BrokerEnv() []string {
+	return []string{"PANDOKOS_CREDENTIAL_BROKER_CALL_ENABLED=true", "PANDOKOS_CREDENTIAL_BROKER_PRIVATE_NETWORKS=127.0.0.0/8"}
+}
+
 // Binary is a built pandokos executable. Canaries, when set, receives every output of every Run,
 // Serve and CLI made through the value.
 type Binary struct {

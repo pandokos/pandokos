@@ -36,6 +36,7 @@ type Options struct {
 	Logger        *slog.Logger            // required
 	Authenticator gateway.Authenticator   // required: authenticates inference requests
 	Admin         http.Handler            // required: the administration API (admin.New)
+	Broker        http.Handler            // optional: brokered calls on the inference listener, under /-/
 	Catalogue     gateway.Catalogue       // required: provider and model resolution
 	Credentials   gateway.Credentials     // required: opens the provider credential of a call
 	Failures      gateway.FailureRecorder // optional: records authentication failures
@@ -83,6 +84,7 @@ type Server struct {
 	healthH http.Handler
 	gw      *gateway.Handler
 	admin   http.Handler
+	broker  http.Handler // nil: the gateway answers every path
 	egress  *egress.Guard
 
 	metrics     http.Handler          // the scrape handler; nil: no route
@@ -125,7 +127,7 @@ func New(o Options) (*Server, error) {
 		return nil, errors.New("server: MetricsAuth is required with MetricsHandler")
 	}
 	cfg, logger := o.Config, o.Logger
-	s := &Server{cfg: cfg, logger: logger, health: health.New(logger), admin: o.Admin, egress: o.Egress, metrics: o.MetricsHandler, metricsAuth: o.MetricsAuth, callerCloses: o.CallerClosesHealth}
+	s := &Server{cfg: cfg, logger: logger, health: health.New(logger), admin: o.Admin, broker: o.Broker, egress: o.Egress, metrics: o.MetricsHandler, metricsAuth: o.MetricsAuth, callerCloses: o.CallerClosesHealth}
 	s.healthH = s.health.Handler()
 	s.baseCtx, s.cancelBase = context.WithCancelCause(context.Background())
 	errLog := slog.NewLogLogger(logger.Handler(), slog.LevelWarn)
@@ -308,6 +310,11 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 	}
 	s.handlers.Add(1)
 	defer s.handlers.Add(-1)
+	// Brokered calls: the target as sent, so that no other spelling of the prefix reaches them.
+	if s.broker != nil && strings.HasPrefix(r.RequestURI, "/-/") {
+		s.broker.ServeHTTP(w, r)
+		return
+	}
 	s.gw.ServeHTTP(w, r)
 }
 

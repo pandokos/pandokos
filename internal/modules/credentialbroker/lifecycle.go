@@ -2,18 +2,26 @@ package credentialbroker
 
 import (
 	"context"
+	"math"
 
 	"github.com/pandokos/pandokos/internal/kernel/move"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/modules/credentialbroker/queries"
 )
 
-// eraseConnections deletes the connections of the tenant of the session; their credentials and access lists go
-// with them. The deleter calls it in every step after the deletion has begun, so the sealed credentials are gone
-// before the tenant's data key is.
-func eraseConnections(ctx context.Context, tx store.Tx, _ int) (int64, error) {
-	_, err := queries.New(tx).EraseTenantConnections(ctx)
-	return 0, err
+// erase deletes the connections of the tenant of the session, whose credentials and access lists go with them, and
+// one batch of the records of its calls; it returns how many records are left, at most batch. The deleter calls it in
+// every step after the deletion has begun, so the sealed credentials are gone before the tenant's data key is.
+func erase(ctx context.Context, tx store.Tx, batch int) (int64, error) {
+	q := queries.New(tx)
+	if _, err := q.EraseTenantConnections(ctx); err != nil {
+		return 0, err
+	}
+	size := int32(min(batch, math.MaxInt32)) //nolint:gosec // bounded above; the deleter's batch is positive
+	if _, err := q.EraseTenantConnectionCalls(ctx, size); err != nil {
+		return 0, err
+	}
+	return q.CountConnectionCallsUpTo(ctx, size)
 }
 
 // movedTables are the tables of a tenant that the move carries, in the order of their import: after the data key
@@ -38,6 +46,12 @@ var movedTables = []move.Table{
 		Delete: "DELETE FROM pandokos.connection_service_account WHERE " + move.ByTenant,
 		Count:  "SELECT count(*) FROM pandokos.connection_service_account WHERE " + move.ByTenant,
 		Order:  66},
+	{Name: "connection_call", Class: move.ClassRecord,
+		Export: "COPY (SELECT * FROM pandokos.connection_call WHERE " + move.ByTenant + " ORDER BY tenant_id, id) TO STDOUT",
+		Import: "COPY pandokos.connection_call FROM STDIN",
+		Delete: "DELETE FROM pandokos.connection_call WHERE " + move.ByTenant,
+		Count:  "SELECT count(*) FROM pandokos.connection_call WHERE " + move.ByTenant,
+		Order:  68},
 }
 
 // movePart is the module's part of the move of an organization between cells.

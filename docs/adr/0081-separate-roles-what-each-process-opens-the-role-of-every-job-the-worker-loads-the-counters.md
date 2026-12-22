@@ -32,6 +32,8 @@ sealing a credential unwraps the tenant's data key.
    and range-checked, so a mistake shows in every process, but their secret files are not required and not opened. A
    gateway without the worker role needs `limits.store.kind: valkey` (a configuration error otherwise); a worker
    without a gateway on `memory` and a process with no listener and no health address get a warning.
+   With `credential-broker.call.enabled` the gateway role also serves brokered calls on the inference listener and
+   inserts their records into `connection_call` ([ADR 0099](0099-the-brokered-call.md)).
 3. **A health listener** (`listeners.health.address`, plain HTTP): `GET` and `HEAD` on `/healthz` and `/readyz`, and
    `GET /metrics` only when `telemetry.metrics.prometheus` is true and `listeners.health.metrics_token_file` is set, with
    `Authorization: Bearer <token>` compared in constant time (404 without a token file, 401 otherwise). The token (at
@@ -120,3 +122,4 @@ error code or migration (the migration of sprint 8.2 is ADR 0082's).
 
 - 2026-12-02: proposed with sprint 8.2.
 - 2026-12-10: accepted by the maintainer after review, for release v0.4.0.
+- 2026-12-22: sprint 15.2 adds to point 2 what the gateway role serves and writes for the credential broker ([ADR 0099](0099-the-brokered-call.md)).

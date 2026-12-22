@@ -6,7 +6,9 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -154,6 +156,9 @@ func TestColumnPrivileges(t *testing.T) {
 	w.allowed(t, "gateway", `SELECT * FROM pandokos.connection`)
 	w.allowed(t, "gateway", `SELECT * FROM pandokos.connection_service_account`)
 	for _, tbl := range brokerTables {
+		if tbl == "connection_call" {
+			continue // the gateway inserts it: T-1734
+		}
 		w.denied(t, "gateway", `DELETE FROM pandokos.`+tbl)
 		w.denied(t, "gateway", `INSERT INTO pandokos.`+tbl+` DEFAULT VALUES`)
 		w.denied(t, "gateway", `UPDATE pandokos.`+tbl+` SET tenant_id = tenant_id`)
@@ -366,5 +371,77 @@ func TestCredentialAndDestinationDoNotRace(t *testing.T) {
 				t.Errorf("the second transaction: %v (%s %s), want %s %s", secondErr, state, constraint, c.state, c.constraint)
 			}
 		})
+	}
+}
+
+const callSQL = `INSERT INTO pandokos.connection_call (tenant_id, request_id, connection_id, connection_name, actor_id, actor_name, key_id, method)
+	VALUES ($1::uuid, $2, pandokos.uuid_v7(), $3, $4, $5, $6, $7)`
+
+// T-1734: the record of a call: the gateway writes it and can do nothing else with it, the administration reads it,
+// the worker reads and deletes it; its constraints; no record for a closed tenant.
+func TestCallRecords(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	tid, rid := w.tid.String(), strings.Repeat("0a", 16)
+	const table = "pandokos.connection_call"
+	row := []any{tid, rid, "crm", "account", "caller", "key", "GET"}
+
+	w.allowed(t, "gateway", callSQL, row...)
+	w.denied(t, "gateway", `SELECT request_id FROM `+table)
+	w.denied(t, "gateway", `UPDATE `+table+` SET method = 'PUT'`)
+	w.denied(t, "gateway", `DELETE FROM `+table)
+	for _, column := range []string{"id", "started_at"} {
+		w.denied(t, "gateway", `INSERT INTO `+table+` (tenant_id, `+column+`) VALUES ($1::uuid, DEFAULT)`, tid)
+	}
+	w.allowed(t, "admin", `SELECT * FROM `+table)
+	w.denied(t, "admin", callSQL, row...)
+	w.denied(t, "admin", `UPDATE `+table+` SET method = 'PUT'`)
+	w.denied(t, "admin", `DELETE FROM `+table)
+	w.allowed(t, "worker", `SELECT * FROM `+table)
+	w.allowed(t, "worker", `DELETE FROM `+table)
+	w.denied(t, "worker", callSQL, row...)
+	w.denied(t, "worker", `UPDATE `+table+` SET method = 'PUT'`)
+
+	insert := func(column int, value string) error {
+		args := slices.Clone(row)
+		args[column] = value
+		return w.exec(t, callSQL, args...)
+	}
+	for _, method := range []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"} {
+		if err := insert(6, method); err != nil {
+			t.Errorf("the method %s: %v", method, err)
+		}
+	}
+	for _, c := range []struct {
+		what, constraint, value string
+		column                  int
+	}{
+		{"a short request ID", "connection_call_request_id_format", "0a", 1},
+		{"an upper case request ID", "connection_call_request_id_format", strings.Repeat("0A", 16), 1},
+		{"another method", "connection_call_method_valid", "TRACE", 6},
+		{"no connection name", "connection_call_text_lengths", "", 2},
+		{"a long connection name", "connection_call_text_lengths", strings.Repeat("a", 64), 2},
+		{"no actor", "connection_call_text_lengths", "", 3},
+		{"a long actor", "connection_call_text_lengths", strings.Repeat("a", 129), 3},
+		{"a long actor name", "connection_call_text_lengths", strings.Repeat("a", 256), 4},
+		{"a long key ID", "connection_call_text_lengths", strings.Repeat("a", 129), 5},
+	} {
+		err := insert(c.column, c.value)
+		if state, got := sqlError(err); state != stateCheck || got != c.constraint {
+			t.Errorf("%s: %v (state %s, constraint %s), want %s", c.what, err, state, got, c.constraint)
+		}
+	}
+
+	// The record does not hold its connection: deleting it keeps the records.
+	w.must(t, `DELETE FROM pandokos.connection`)
+	if n := w.d.Count(t, `SELECT count(*)::int FROM `+table); n != 7 {
+		t.Errorf("%d records after the deletion of the connections, want 7", n)
+	}
+
+	w.d.BeginDeletion(t, w.tid)
+	if err := w.as(t, "gateway", callSQL, row...); err == nil {
+		t.Error("a record of a closed tenant was accepted")
+	} else if state, _ := sqlError(err); state == "" || state == stateDenied {
+		t.Errorf("a record of a closed tenant: %v", err)
 	}
 }

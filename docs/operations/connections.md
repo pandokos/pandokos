@@ -3,10 +3,12 @@
 A **connection** is a tenant's definition of an external API: where it is, how a credential is presented to it and which
 service accounts may use it. The `credential-broker` module keeps the credential of each connection sealed, so that a
 program can reach the API without holding it. The reasons for the rules of this page are in
-[ADR 0098](../adr/0098-connections-of-the-credential-broker.md).
+[ADR 0098](../adr/0098-connections-of-the-credential-broker.md) and, for the call,
+[ADR 0099](../adr/0099-the-brokered-call.md).
 
-In this release a tenant defines connections and stores their credentials. **Calls through a connection arrive with a
-later release of the module**: nothing is sent to an external API yet.
+A program calls the external API through Pandokos ([section 10](#10-calling-through-a-connection)). Brokered calls are
+**off by default**: with `credential-broker.call.enabled` false, connections and their credentials are managed as
+described here, and every call answers 404.
 
 ## 1. A connection
 
@@ -143,8 +145,8 @@ network. The operator says which networks a private connection may reach, with `
 - an address that no connection may reach (a metadata service, multicast, the unspecified address) is always refused;
 - a private address written as a literal needs `private: true`;
 - `private: true` is refused while the list is empty, and for a literal outside every listed network;
-- a host name is accepted: the address it resolves to is checked when it is dialled, by the calls of a later release,
-  against the list as it is then.
+- a host name is accepted: the address it resolves to is checked when a call dials it, against the list as it is
+  then (behind a proxy, see [section 11](#11-what-it-does-not-do) for a connection that is not private).
 
 ## 7. Audit
 
@@ -183,3 +185,183 @@ document holds. Setting `access` needs `connection:use`.
 - **Deleting a tenant** removes its connections, credentials and access lists, and its data key goes with the tenant.
 - **Moving an organization** carries them; the credentials cross sealed, with the data keys. The `rewrap` step of a move
   does not open them as a check yet ([move guide](organization-move.md#8-the-keys-and-the-bundle)).
+
+## 10. Calling through a connection
+
+A program sends the request it would send to the external API to the **inference listener** of Pandokos, under
+`/-/connections/<connection>`, followed by the rest of the path and the query:
+
+```sh
+curl https://pandokos.example.com/-/connections/crm/v1/contacts?limit=10 \
+  -H "Authorization: Bearer $PANDOKOS_KEY"
+```
+
+Pandokos checks the caller, writes the record of the call, puts the connection's credential in the request, sends it to
+the connection's `base_url` followed by `/v1/contacts?limit=10`, and returns the answer. Method, path, query, body,
+status, body of the answer and headers pass as they are, but for the headers listed below. Bodies are streamed in both
+directions.
+
+### Turning it on
+
+Set `credential-broker.call.enabled: true` (`PANDOKOS_CREDENTIAL_BROKER_CALL_ENABLED=true`) on the processes with the
+gateway role and restart them. There is no new port or listener: whoever reaches inference reaches the path, unless a
+proxy or an ingress in front filters `/-/`. When it is off, `/-/...` answers the gateway's `404 endpoint_not_supported`;
+connections and credentials are managed as before. After an upgrade, turn it on when no instance of the previous release
+runs ([upgrade guide](upgrade.md#the-upgrade-to-v06-connections)). The addresses a connection points at must be
+reachable from the gateway processes (firewall, Kubernetes network policy).
+
+**With `upstream.proxy.url` set, the proxy must refuse internal destinations.** For a connection that is not private,
+the address Pandokos can check is the proxy's; the name of the destination, which a tenant chose, is resolved by the
+proxy. `serve` warns at start when calls are on and a proxy is set.
+
+### What a program needs
+
+A service account of the tenant that holds `connection:use` (the role `connection-user`, or a custom role), a key of it
+(or a token of a trusted issuer) whose scopes, when it has any, include `connection:use`, and a connection that admits
+the account ([section 5](#5-who-may-use-a-connection)):
+
+```sh
+pandokos service-account create --tenant acme --role connection-user crm-agent
+pandokos key create --tenant acme --service-account crm-agent --key-out ./crm-agent.key
+pandokos connection update crm --tenant acme --service-account crm-agent
+```
+
+The key or token goes in **`Authorization: Bearer`** and nowhere else: a key in another header or as a password is
+`401`. Pandokos consumes this header and never forwards it. Service accounts of an organization or of the platform make
+no call. A client written for an API that uses a bearer token changes its base address and its token; one written for an
+API with a key header or a password must send this header instead.
+
+### The path
+
+The base path of the connection cannot be left. The rest of the path is kept byte for byte and is refused with
+`400 invalid_request` when it has a byte that is not a path character (encode it), an empty segment (`//`), a dot
+segment under any spelling (`..`, `%2e%2e`, `%252e%252e`, `..;x`, `a%2F..%2Fb`) or an encoded control byte. A trailing
+slash, `group%2Fproject` and `items;v=2` pass. `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE` and `OPTIONS` are
+forwarded; other methods are `405`. There is no WebSocket or other protocol upgrade.
+
+### Headers removed from the request
+
+Everything else is forwarded unchanged. Names are compared without case, and `_` is read as `-` (so `X_Api_Key` is
+removed where `X-Api-Key` is).
+
+| Group | Headers |
+|---|---|
+| Credentials of the caller | `Authorization`, `Cookie`, every name starting with `Proxy-`, and the connection's `header_name` |
+| Of one hop | `Connection` and every header it names, `Keep-Alive`, `Te`, `Trailer`, `Transfer-Encoding`, `Upgrade`, `Expect`; request trailers |
+| Who the caller is on the network | `Forwarded`, `Via`, `X-Real-Ip`, every name starting with `X-Forwarded-` |
+| Reserved | every name starting with `X-Pandokos-` |
+| Trace context | `Traceparent`, `Tracestate`, `Baggage` |
+| Set by Pandokos | `Host` (the base address's), `Content-Length` (computed again) |
+
+Then the connection's scheme writes the credential ([section 2](#2-schemes)). Pandokos adds no forwarding header and no
+`User-Agent`.
+
+### Headers removed from the answer
+
+Everything else is returned unchanged: `ETag`, `Retry-After`, `Location`, `Link`, `WWW-Authenticate`,
+`Content-Encoding`, the API's request ID and rate limits.
+
+| Group | Headers |
+|---|---|
+| Of one hop | `Connection` and every header it names, `Keep-Alive`, `Te`, `Trailer`, `Transfer-Encoding`, `Upgrade`, every name starting with `Proxy-`; every trailer |
+| State and credentials the API gives its client | `Set-Cookie`, `Set-Cookie2`, `Authentication-Info` |
+| About the connection to the API | `Alt-Svc` |
+| Reserved | every name starting with `X-Pandokos-` |
+| An echo of the credential | every header that holds the secret or the injected value, plain or percent-encoded |
+
+Every answer, from either side, carries `X-Pandokos-Request-Id`: keep it, it is how a call is found again.
+
+### Who answered: Pandokos or the external API
+
+Look at the header **`X-Pandokos-Error`**. Present: Pandokos made the answer, its value is the code, and the body is a
+problem document (`application/problem+json` with `type`, `title`, `status`, `code`, `request_id`; no body for `HEAD`).
+Absent: the answer is the external API's, whatever its status, `401`, `404` or `500` included.
+
+| Code | Status | What happened and what to check |
+|---|---|---|
+| `unauthenticated` | 401 | The key or token is missing, not in `Authorization: Bearer`, or not accepted |
+| `invalid_request` | 400, 405 | The path or the query is refused (above), or the method is not forwarded (`Allow` lists those that are) |
+| `not_found` | 404 | A path under `/-/` that is not `/-/connections/<name>` |
+| `tenant_suspended` | 403 | The tenant is not active |
+| `forbidden` | 403 | The account, or the scopes of its key, do not have `connection:use` |
+| `connection_not_found` | 404 | See below |
+| `connection_disabled` | 409 | The connection is disabled |
+| `no_credential` | 409 | No credential is stored: write one (also after a change of destination, [section 4](#4-the-credential)) |
+| `request_too_large` | 413 | The body is over `credential-broker.call.max_request_body_bytes` |
+| `destination_not_allowed` | 403 | The address resolves to one the connection may not reach ([section 6](#6-private-addresses)) |
+| `upstream_unreachable` | 502 | No connection to the API, a TLS failure (its authority in `upstream.tls.ca_file`), a broken answer |
+| `upstream_timeout` | 504 | No answer headers in time |
+| `unavailable` | 503 | Too many calls in flight, or the database or the key service is out of reach; `Retry-After` says when |
+| `internal` | 500 | Unexpected failure: give the request ID to the operator |
+
+**On `connection_not_found`** check, in order:
+
+1. the **name**, and that the key belongs to the tenant that has the connection;
+2. the **access list** of the connection: `access.all`, or the account in `access.service_accounts`
+   (`pandokos connection get`);
+3. `connection:use` of the **account**. It is checked before the connection is looked up, so an account that lacks it
+   gets `403 forbidden`: a `404` after a change of roles means the key is not the account you think it is.
+   A name that no connection can have (an upper-case letter, a forbidden character) is answered `404` before this check.
+
+A connection that does not exist and one that does not admit the account answer alike on purpose. The operator's log
+line of the request ID says which (`refusal`: `unknown` or `not_admitted`).
+
+A failure after the status of the API's answer was sent (the API stalls or breaks, the maximum duration passes) cuts the
+connection: the answer is incomplete, and no second status follows.
+
+### Redirects
+
+A `3xx` of the API is returned with its `Location` as the API sent it; Pandokos follows none. **Turn off automatic
+redirects in your client.** The `Location` is an address of the external API: a resource under the connection's base has
+to be asked through the connection again, where the credential is added, and some clients send their `Authorization`
+header, here your Pandokos key, to the new host.
+
+### Limits and timeouts
+
+| Key (`credential-broker.call.…`) | Default | Effect |
+|---|---|---|
+| `timeout` | `60s` | From the forward to the headers of the answer, the sending of your body included; then `504` |
+| `max_duration` | `5m` | The whole call, streaming included |
+| `max_request_body_bytes` | 10 MiB | Larger bodies get `413` |
+| `max_concurrent` | `128` | Calls in flight in one instance; one more gets `503` with `Retry-After: 1` at once, nothing is queued |
+
+`upstream.connect_timeout` bounds the connection and the TLS handshake. There is no idle timeout inside a body. Your own
+connection to Pandokos gets the same bound: a few seconds after `max_duration` it is no longer read or written, so send
+your body and read the answer within it. These bounds are tested over HTTP/1.1. The answer has no size limit. Pandokos
+retries nothing. The limits of the gateway (requests, tokens, budgets) do not apply to these calls.
+
+### Revoking
+
+A change of a connection, of its credential or of its access takes effect at its commit in every instance, and within
+`cache.credential_ttl` (30 s by default, at most 60 s) even when notifications are not delivered. Disabling a key or
+taking a role away works as for inference. A call already forwarded ends with the credential it was given.
+
+### The record of every call
+
+Before the credential is used, Pandokos writes one row in the tenant's table `connection_call`: the time, the request
+ID, the connection (ID and name), the service account (ID and name), the key or subject mapping, and the method. It
+holds no path, no query, no body and no outcome: how the call ended is in your answer and, by the request ID, in the
+operator's line `brokered call`. A call that was refused before (401 to 409, 503 for no free place) has no row; one that
+failed afterwards (413, `destination_not_allowed`, 502, 504) has one. When the row cannot be written, the call is
+refused with `503` and nothing is sent. No operation of the API reads these rows yet. They are deleted with the tenant.
+
+The operator's log, traces and metrics name no tenant, account, key, connection, host, path or query
+([log reference](../reference/logs.md#credential-broker), [metrics reference](../reference/metrics.md)).
+
+## 11. What it does not do
+
+- **It does not read bodies.** An API that writes the credential it received into the body of an answer (an echo or
+  debug endpoint), or that answers with a credential of its own (a token endpoint), gives it to the caller. Do not point
+  a connection at such an endpoint, and use the base path to narrow what can be called.
+- **It recognises an echo in a header only** as the secret or the injected value, plain or percent-encoded; another
+  encoding passes. When an answer says `Connection: close`, the other headers its `Connection` names are returned,
+  because the HTTP library drops that header before Pandokos sees it.
+- **It does not take a header for a credential by its meaning.** A header of another name that the API reads as one
+  passes, to the connection's address.
+- **No cookies:** `Cookie` is not forwarded and `Set-Cookie` is not returned, so APIs that work by session are not served.
+- **No protocol upgrade, no retry, no transformation, no limits per connection.**
+- **It does not check names behind a proxy:** the proxy must refuse internal destinations (section 10).
+- A connection with a private address is reached without the proxy, and only inside the listed networks.
+- An API that reads a path in a way Pandokos does not foresee (another character as a separator, say) could be led out
+  of the base path inside its own host; the credential still goes to that host only.
+

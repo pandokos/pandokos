@@ -59,6 +59,10 @@ so the alerts are false positives as to credentials. The review found the real p
    `X-Pandokos-Request-Id` and a column of its usage records) and gives it when it reports a
    problem; the operator finds the line by it. A tenant dimension of operational telemetry, with
    pseudonymisation or encryption and a controlled re-identification, is issue #52.
+10. **A connection of the credential broker is tenant data**, its name and its address included. No line, span or
+    metric names them; the client span of a brokered call has `http.request.method` only, without the
+    `server.address` and `url.full` the conventions would ask. The record of the calls is the tenant's, in its own
+    table ([ADR 0099](0099-the-brokered-call.md)).
 
 ## Consequences
 
@@ -96,3 +100,4 @@ tenant's usage; the conventions do not require them.
 - 2026-12-02: the new resource attribute `pandokos.process.roles` and the instruments M72 to M75 hold no tenant data: identifiers of processes and counts only (sprint 8.2, [ADR 0081](0081-separate-roles-what-each-process-opens-the-role-of-every-job-the-worker-loads-the-counters.md)).
 - 2026-12-04: changed by [ADR 0084](0084-the-pin-of-a-silo-cell-and-the-bridge.md) and [ADR 0086](0086-mutual-tls-authorities-and-identity-mapping.md), sprint 8.3: the instruments M76 and M77 and the lines of the pin name no tenant and no cell; a certificate identity is in no log, metric or span.
 - 2026-12-05: changed by [ADR 0087](0087-certificate-bound-tokens-and-certificate-authorities-per-issuer.md), sprint 8.4: nothing of a client certificate (thumbprint, subject, name, serial number, authority) is in any log line, metric, span or error text; the only new attribute is whether an accepted token was bound.
+- 2026-12-22: sprint 15.2 adds point 10 ([ADR 0099](0099-the-brokered-call.md)).

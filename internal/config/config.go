@@ -555,7 +555,7 @@ func Defaults() *Config {
 		Idempotency: Idempotency{Retention: Duration(24 * time.Hour)},
 		Events:      eventsDefaults(),
 
-		CredentialBroker: CredentialBroker{Networks: []string{}},
+		CredentialBroker: CredentialBroker{Networks: []string{}, Call: defaultBrokerCall()},
 		Reports:          Reports{RollupInterval: Duration(time.Minute)},
 		TenantDeletion:   TenantDeletion{GracePeriod: Duration(168 * time.Hour), Interval: Duration(time.Minute)},
 		Support:          Support{Enabled: true, MaxDuration: Duration(time.Hour)},

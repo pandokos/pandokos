@@ -34,7 +34,8 @@ type Module interface {
 // Lifecycle is how a module's data of one tenant is deleted and moved. The export is ExportKinds.
 type Lifecycle struct {
 	// Erase removes rows of the tenant of the session from the module's tables that the erasure of the
-	// shared history does not know, at most batch rows a call; it returns how many are left. Nil when
+	// shared history does not know, at most batch rows a call; it returns how many are left. The deleter calls it
+	// with each step, and at the end again, each call in a transaction of its own, until none is left. Nil when
 	// every table of the module is erased by the shared history.
 	Erase func(ctx context.Context, tx store.Tx, batch int) (left int64, err error)
 	// Move is the module's part of the move between cells; the zero value moves nothing.

@@ -17,6 +17,9 @@ const (
 	Batch = 5000
 	// tenantBudget is the time one pass spends on one tenant.
 	tenantBudget = 30 * time.Second
+	// maxDrains bounds the transactions of erasers alone that one pass runs for one tenant: an eraser that never
+	// reports zero ends the pass even when the clock does not move.
+	maxDrains = 1000
 	// warnEvery limits the line "tenant deletion failing".
 	warnEvery = time.Minute
 
@@ -45,19 +48,22 @@ type Eraser struct {
 }
 
 // errModuleResidue is the failure of the last step when a module still holds rows of the tenant: the
-// transaction is rolled back, the deletion stays at complete and the next pass tries again.
+// transaction is rolled back and the deletion stays at complete. The erasers then run alone until nothing is
+// left and the step is asked for again; rows left when the pass ends are the failure of the pass.
 var errModuleResidue = errors.New("lifecycle: a module still holds rows of the tenant")
 
 // Deleter runs the open deletions (§5.7). It calls the erasure step function of the database in
 // the session of each tenant and, in the same transaction, the erasers of the modules: it holds no statement
-// that writes a tenant's rows, the statements are the modules'.
+// that writes a tenant's rows, the statements are the modules'. What the last step finds left is erased by the
+// erasers in transactions of their own.
 type Deleter struct {
 	DB       *store.DB
 	Interval time.Duration
 	Logger   *slog.Logger
 	Now      func() time.Time
 	// Erasers are called, in this order, in the transaction of each call of the step function once the
-	// deletion has begun (section 5.9); the composition root lists the modules' in reverse order.
+	// deletion has begun (section 5.9), and alone when the last step finds rows left; the composition root lists
+	// the modules' in reverse order.
 	Erasers []Eraser
 
 	mu         sync.Mutex
@@ -169,6 +175,7 @@ func (d *Deleter) tenant(ctx context.Context, row queries.ListOpenTenantDeletion
 	}
 	deadline := d.now().Add(tenantBudget)
 	var begunAt time.Time
+	drains := 0
 	for {
 		if err := ctx.Err(); err != nil {
 			return ok, err
@@ -183,6 +190,17 @@ func (d *Deleter) tenant(ctx context.Context, row queries.ListOpenTenantDeletion
 			}
 			return d.erase(ctx, tx, next)
 		})
+		if errors.Is(err, errModuleResidue) && drains < maxDrains {
+			left, derr := d.drain(ctx, id, deadline, &drains)
+			switch {
+			case derr != nil:
+				err = derr
+			case !left && d.now().Before(deadline):
+				continue
+			case !left:
+				return ok, nil // the next pass asks for the last step
+			}
+		}
 		if err != nil {
 			if cerr := ctx.Err(); cerr != nil {
 				return ok, cerr
@@ -218,6 +236,42 @@ func (d *Deleter) tenant(ctx context.Context, row queries.ListOpenTenantDeletion
 	}
 }
 
+// drain runs the erasers alone, each round in a transaction that commits, until none reports rows left, the
+// deadline passes or drains reaches its bound; left says that rows remain. It runs after the last step was
+// rolled back for them, so the deletion is running and nothing can cancel it: what a step's one batch did not
+// remove, and was undone with the step, is removed here.
+func (d *Deleter) drain(ctx context.Context, id tenant.ID, deadline time.Time, drains *int) (left bool, err error) {
+	for {
+		if err := ctx.Err(); err != nil {
+			return true, err
+		}
+		*drains++
+		err := d.DB.WithTenant(ctx, id, func(ctx context.Context, tx store.Tx) error {
+			var err error
+			left, err = d.runErasers(ctx, tx)
+			return err
+		})
+		if err != nil || !left || *drains >= maxDrains || !d.now().Before(deadline) {
+			return left, err
+		}
+	}
+}
+
+// runErasers calls each eraser once; left says that one of them reports rows.
+func (d *Deleter) runErasers(ctx context.Context, tx store.Tx) (left bool, err error) {
+	for _, e := range d.Erasers {
+		if e.Erase == nil {
+			continue
+		}
+		n, err := e.Erase(ctx, tx, Batch)
+		if err != nil {
+			return false, err
+		}
+		left = left || n > 0
+	}
+	return left, nil
+}
+
 // erase calls the erasers of the modules in the transaction of a call of the step function, after it answered
 // (section 5.9). While the deletion is scheduled nothing is called: it has not begun, and the grace period
 // protects the data. At any step the rows left are not looked at; at the last answer a module that still holds
@@ -226,18 +280,11 @@ func (d *Deleter) erase(ctx context.Context, tx store.Tx, answer string) error {
 	if answer == answerScheduled {
 		return nil
 	}
-	residue := false
-	for _, e := range d.Erasers {
-		if e.Erase == nil {
-			continue
-		}
-		left, err := e.Erase(ctx, tx, Batch)
-		if err != nil {
-			return err
-		}
-		residue = residue || left > 0
+	left, err := d.runErasers(ctx, tx)
+	if err != nil {
+		return err
 	}
-	if answer == answerDone && residue {
+	if answer == answerDone && left {
 		return errModuleResidue
 	}
 	return nil

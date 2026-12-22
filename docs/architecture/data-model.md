@@ -550,7 +550,10 @@ while it is scheduled the tenant cannot be reactivated, and the request can be c
 
 **The steps.** The worker calls one function, `tenant_erasure_step`, in the tenant's session until it
 answers `done`; each call is one transaction and one step (or one batch of 5000 ledger records), recorded
-in the row and safe to repeat.
+in the row and safe to repeat. The tables of a module that the function does not know are erased by the
+module's eraser, a batch in the transaction of each step and, at the last step, batch after committed batch
+until none is left; a deletion does not complete before
+([ADR 0088](../adr/0088-kernel-modules-and-runtime-shell-the-import-rule-and-the-ownership-map.md), amended).
 
 1. `begin`: the tenant becomes `deleting` and enters `tenant_closed`; from then on every tenant-scoped
    table and five global tables refuse an insert for it (the trigger `tenant_open`).

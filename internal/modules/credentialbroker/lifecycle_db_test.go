@@ -56,6 +56,7 @@ func seedBroker(t *testing.T, d *dbtest.Database, admin *store.DB, prov vault.Ke
 	}
 	w.must(t, `INSERT INTO pandokos.connection_credential (tenant_id, id, connection_id, key_version, sealed, fingerprint)
 		VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6)`, s.id.String(), s.record, s.conn, s.sealed.KeyVersion, s.sealed.Secret, s.sealed.Fingerprint)
+	seedCalls(t, d, s.id, 3)
 	return s
 }
 
@@ -67,8 +68,48 @@ func brokerRows(t *testing.T, d *dbtest.Database, id tenant.ID) (out []int) {
 	return out
 }
 
+// seedCalls writes n records of calls of the tenant.
+func seedCalls(t *testing.T, d *dbtest.Database, id tenant.ID, n int) {
+	t.Helper()
+	(&world{d: d, tid: id}).must(t, `INSERT INTO pandokos.connection_call (tenant_id, request_id, connection_id, connection_name, actor_id, actor_name, key_id, method)
+		SELECT $1::uuid, md5(random()::text), pandokos.uuid_v7(), 'crm', 'account', 'caller', 'key', 'GET' FROM generate_series(1, $2::int)`, id.String(), n)
+}
+
+// T-1736: the eraser removes the records of a tenant's calls in batches and reports what is left; the records of
+// another tenant stay.
+func TestEraserBatches(t *testing.T) {
+	t.Parallel()
+	d := dbtest.NewMigrated(t)
+	worker := d.Open(t, store.RoleWorker)
+	gone, kept := d.SeedTenant(t, "batch-gone"), d.SeedTenant(t, "batch-kept")
+	seedCalls(t, d, gone, 5)
+	seedCalls(t, d, kept, 3)
+	calls := func(id tenant.ID) int {
+		return d.Count(t, `SELECT count(*)::int FROM pandokos.connection_call WHERE tenant_id = $1::uuid`, id.String())
+	}
+	erase := broker(t).Lifecycle().Erase
+	for step, want := range []int{3, 1, 0} {
+		var left int64
+		if err := worker.WithTenant(testCtx(t), gone, func(ctx context.Context, tx store.Tx) (err error) {
+			left, err = erase(ctx, tx, 2)
+			return err
+		}); err != nil {
+			t.Fatalf("step %d: %v", step+1, err)
+		}
+		if got := calls(gone); got != want {
+			t.Fatalf("step %d: %d records left, want %d", step+1, got, want)
+		}
+		if (left > 0) != (want > 0) {
+			t.Errorf("step %d: the eraser reports %d left with %d records", step+1, left, want)
+		}
+	}
+	if got := calls(kept); got != 3 {
+		t.Errorf("%d records of the other tenant, want 3", got)
+	}
+}
+
 // T-1684: a tenant with connections, credentials and access lists is deleted by the deleter with the binary's
-// erasers; the three tables hold nothing of it after the first step past the grace period, another tenant's rows
+// erasers; the four tables hold nothing of it after the first step past the grace period, another tenant's rows
 // stay, and nothing is erased while the deletion is only scheduled.
 func TestDeletionErasesConnections(t *testing.T) {
 	t.Parallel()
@@ -76,7 +117,7 @@ func TestDeletionErasesConnections(t *testing.T) {
 	prov := vaulttest.ProviderFor(t, d)
 	admin, worker := d.Open(t, store.RoleAdmin), d.Open(t, store.RoleWorker)
 	gone, kept, later := seedBroker(t, d, admin, prov, "gone"), seedBroker(t, d, admin, prov, "kept"), seedBroker(t, d, admin, prov, "later")
-	full := []int{2, 1, 2}
+	full := []int{2, 3, 1, 2}
 
 	var erasers []lifecycle.Eraser
 	for _, m := range slices.Backward(composition.Declared()) {
@@ -94,7 +135,7 @@ func TestDeletionErasesConnections(t *testing.T) {
 	if err := job.Pass(testCtx(t)); err != nil {
 		t.Fatalf("the first pass: %v", err)
 	}
-	if got := brokerRows(t, d, gone.id); !slices.Equal(got, []int{0, 0, 0}) {
+	if got := brokerRows(t, d, gone.id); !slices.Equal(got, []int{0, 0, 0, 0}) {
 		t.Errorf("rows of the deleted tenant after the first step: %v, want none", got)
 	}
 	for name, s := range map[string]seeded{"the other tenant": kept, "the tenant whose deletion is scheduled": later} {
@@ -105,7 +146,39 @@ func TestDeletionErasesConnections(t *testing.T) {
 	d.CompleteDeletion(t, gone.id)
 }
 
-// T-1685: the module's part of the move has the three tables as records with orders 62, 64 and 66 and constant
+// A tenant with far more records of calls than the steps of its deletion remove, one batch each, is deleted all the
+// same: at the end the deleter erases what is left, batch by batch.
+func TestDeletionErasesManyRecords(t *testing.T) {
+	t.Parallel()
+	d := dbtest.NewMigrated(t)
+	worker := d.Open(t, store.RoleWorker)
+	id := d.SeedTenant(t, "many-records")
+	seedCalls(t, d, id, 12*lifecycle.Batch)
+
+	var erasers []lifecycle.Eraser
+	for _, m := range slices.Backward(composition.Declared()) {
+		if erase := m.Lifecycle().Erase; erase != nil {
+			erasers = append(erasers, lifecycle.Eraser{Owner: m.Name(), Erase: erase})
+		}
+	}
+	job := &lifecycle.Deleter{DB: worker, Interval: time.Minute, Logger: slog.New(slog.DiscardHandler), Erasers: erasers}
+	d.RequestDeletion(t, id, time.Now().Add(-time.Minute))
+	if err := job.Pass(testCtx(t)); err != nil {
+		t.Fatalf("the first pass: %v", err)
+	}
+	d.AgeDeletion(t, id)
+	if err := job.Pass(testCtx(t)); err != nil {
+		t.Fatalf("the last pass: %v", err)
+	}
+	if n := d.Count(t, `SELECT count(*)::int FROM pandokos.tenant_deletion WHERE tenant_id = $1::uuid AND state = 'completed'`, id.String()); n != 1 {
+		t.Error("the deletion is not completed")
+	}
+	if n := d.Count(t, `SELECT count(*)::int FROM pandokos.connection_call WHERE tenant_id = $1::uuid`, id.String()); n != 0 {
+		t.Errorf("%d records are left", n)
+	}
+}
+
+// T-1685: the module's part of the move has the four tables as records with orders 62, 64, 66 and 68 and constant
 // statements; its export and import statements carry the rows of one tenant between two databases unchanged, and
 // the carried credential opens.
 func TestMoveCarriesConnections(t *testing.T) {
@@ -122,13 +195,14 @@ func TestMoveCarriesConnections(t *testing.T) {
 			tables = append(tables, tb)
 		}
 	}
-	if len(tables) != 3 {
-		t.Fatalf("the inventory holds %d of the three tables", len(tables))
+	if len(tables) != 4 {
+		t.Fatalf("the inventory holds %d of the four tables", len(tables))
 	}
-	for i, want := range []int{62, 64, 66} {
+	moveOrder := []string{"connection", "connection_credential", "connection_service_account", "connection_call"}
+	for i, want := range []int{62, 64, 66, 68} {
 		tb := tables[i]
-		if tb.Name != brokerTables[i] || tb.Order != want || tb.Class != move.ClassRecord {
-			t.Errorf("table %d is %s with order %d and class %q, want %s, %d, record", i, tb.Name, tb.Order, tb.Class, brokerTables[i], want)
+		if tb.Name != moveOrder[i] || tb.Order != want || tb.Class != move.ClassRecord {
+			t.Errorf("table %d is %s with order %d and class %q, want %s, %d, record", i, tb.Name, tb.Order, tb.Class, moveOrder[i], want)
 		}
 		for what, sql := range map[string]string{"export": tb.Export, "delete": tb.Delete, "count": tb.Count} {
 			if !strings.Contains(sql, "pandokos."+tb.Name) || !strings.Contains(sql, move.ByTenant) {
@@ -146,6 +220,8 @@ func TestMoveCarriesConnections(t *testing.T) {
 	moved, stays := seedBroker(t, d, admin, prov, "moved"), seedBroker(t, d, admin, prov, "stays")
 	dst := d.Copy(t)
 	(&world{d: dst}).must(t, `DELETE FROM pandokos.connection`)
+	// The records of calls outlive their connection, so they are emptied on their own.
+	(&world{d: dst}).must(t, `DELETE FROM pandokos.connection_call`)
 
 	ctx := testCtx(t)
 	// Each statement runs in a transaction in the tenant's context: the export on the source, the import on the copy.
@@ -178,7 +254,7 @@ func TestMoveCarriesConnections(t *testing.T) {
 			}
 		}
 	}
-	if got := brokerRows(t, dst, stays.id); !slices.Equal(got, []int{0, 0, 0}) {
+	if got := brokerRows(t, dst, stays.id); !slices.Equal(got, []int{0, 0, 0, 0}) {
 		t.Errorf("the other tenant's rows were carried: %v", got)
 	}
 	src, got := d.TableDigests(t, moved.id), dst.TableDigests(t, moved.id)

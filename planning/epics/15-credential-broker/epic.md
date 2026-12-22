@@ -39,11 +39,11 @@ connections are to APIs that issue expiring tokens. Renewal is therefore part of
 
 ## Decisions it implements
 
-None yet: the ADRs are written by the sprints. The decisions are in the proposal: P-1 (the broker
+The ADRs are written by the sprints: [0098](../../../docs/adr/0098-connections-of-the-credential-broker.md)
+(connections) and [0099](../../../docs/adr/0099-the-brokered-call.md) (the brokered call). The decisions are in the proposal: P-1 (the broker
 comes first, in v0.6), P-3 and K-8 (a key domain of its own), P-8 (the kernel holds the keys and the
-sealed-value library, the module holds its data), K-10 (the module contract). Expected records: the
-connection and its presentation schemes; the brokered call and its error contract; credentials that
-renew themselves, the consent that creates one and the state of a connection whose renewal fails.
+sealed-value library, the module holds its data), K-10 (the module contract). Still expected: the record of
+credentials that renew themselves, the consent that creates one and the state of a connection whose renewal fails.
 
 ## Sprints
 
@@ -63,7 +63,8 @@ Requirements: BRK-01, BRK-02, BRK-03 (the permissions), BRK-08 (the declarative 
 
 ### 15.2 The brokered call
 
-- The call listener: authenticate the program, authorize it for the named connection, open the
+- The brokered call, served on the inference listener under `/-/connections/<connection>/…` and off by
+  default: authenticate the program, authorize it for the named connection, record the call, open the
   credential, inject it, send the request through the egress guard to the connection's address only,
   return the answer (section 9.1, steps 1 to 5).
 - Inbound credentials removed; no redirect followed; private, loopback and link-local addresses refused
@@ -103,6 +104,8 @@ Requirements: BRK-10.
 - Export, deletion and move of a tenant's connections through the module contract: the export has no
   secret, the deletion erases credentials cryptographically with the tenant's data key, the move carries
   them with the tenant's organization.
+- The records of brokered calls (`connection_call`, written since 15.2): the operation that reads them,
+  their kind in the tenant export and their retention.
 - Organization and cell behaviour: connections belong to a tenant; service accounts of the organization
   or of the platform administer and make no brokered call.
 - End-to-end tests against real HTTP services, for every presentation scheme, and against an OAuth 2.0

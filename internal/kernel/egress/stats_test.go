@@ -37,6 +37,10 @@ func TestStats(t *testing.T) {
 			req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://user:synthetic-pw@example.test/v1", nil)
 			_, _ = g.Transport(false).RoundTrip(req)
 		},
+		egress.BlockNetworkNotAllowed: func() {
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://10.1.2.3/v1", nil)
+			_, _ = g.Within(nil).RoundTrip(req)
+		},
 	}
 	if len(provoke) != len(egress.BlockReasons) {
 		t.Fatalf("the test provokes %d reasons, egress.BlockReasons lists %d", len(provoke), len(egress.BlockReasons))

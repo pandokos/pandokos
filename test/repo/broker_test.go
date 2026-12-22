@@ -16,6 +16,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
+	"github.com/pandokos/pandokos/internal/modules/credentialbroker/call"
 )
 
 const (
@@ -24,7 +25,7 @@ const (
 )
 
 var (
-	brokerTableNames  = []string{"connection", "connection_credential", "connection_service_account"}
+	brokerTableNames  = []string{"connection", "connection_call", "connection_credential", "connection_service_account"}
 	brokerPermissions = []string{"connection:read", "connection:write", "connection:rotate", "connection:delete", "connection:use"}
 	brokerOperations  = map[string]string{
 		"listConnections": "connection:read", "createConnection": "connection:write", "getConnection": "connection:read",
@@ -108,6 +109,9 @@ func TestBrokerStatements(t *testing.T) {
 	if len(queries) == 0 {
 		t.Fatalf("%s/queries/sql has no statement", brokerDir)
 	}
+	if files, _ := filepath.Glob(filepath.Join(root(t), brokerDir, "queries/sql/*.sql")); len(files) != 2 {
+		t.Errorf("%d query files, want 2", len(files))
+	}
 	named := map[string]bool{}
 	for _, s := range all {
 		for _, g := range reTableRef.FindAllStringSubmatch(s, -1) {
@@ -127,7 +131,7 @@ func TestBrokerStatements(t *testing.T) {
 	}
 }
 
-// TestBrokerMigrations is T-R154: one sequence without a gap over three directories, 0028 in the broker's and 0029 in the kernel's, and
+// TestBrokerMigrations is T-R154: one sequence without a gap over three directories, 0028 and 0030 in the broker's and 0029 in the kernel's, and
 // sqlc.yaml with three entries that share one schema list.
 func TestBrokerMigrations(t *testing.T) {
 	files := contractReadMigrations(t, contractMap(t))
@@ -135,7 +139,7 @@ func TestBrokerMigrations(t *testing.T) {
 	for _, f := range files {
 		versions[f.version] = f.owner + "/" + f.name
 	}
-	for v := 1; v <= 29; v++ {
+	for v := 1; v <= 30; v++ {
 		if versions[v] == "" {
 			t.Errorf("version %d has no file", v)
 		}
@@ -145,6 +149,9 @@ func TestBrokerMigrations(t *testing.T) {
 	}
 	if got := versions[29]; got != "kernel/0029_role_names.sql" {
 		t.Errorf("version 29 is %q, want kernel/0029_role_names.sql", got)
+	}
+	if got := versions[30]; got != brokerName+"/0030_connection_calls.sql" {
+		t.Errorf("version 30 is %q, want %s/0030_connection_calls.sql", got, brokerName)
 	}
 	var conf struct {
 		SQL []struct {
@@ -217,13 +224,18 @@ func TestBrokerOperations(t *testing.T) {
 	}
 }
 
-// TestBrokerHandlesOneSecret is T-R156: under the module, Reveal is called by one non-test function,
-// connection.CheckSecret; no file imports a cryptographic package or names a data key.
+// TestBrokerHandlesOneSecret is T-R156, extended as T-R161: under the module, Reveal is called by two non-test
+// functions, connection.CheckSecret and the one of the brokered call that injects the credential; the package call is
+// the only one that opens sealed values; no file imports a cryptographic package or names a data key.
 func TestBrokerHandlesOneSecret(t *testing.T) {
-	var reveals []string
+	var reveals, unsealers []string
 	for _, rel := range contractSources(t, brokerDir) {
 		f := contractParse(t, rel, 0)
 		for _, p := range contractImports(f) {
+			// The brokered call hands the certificates of the caller's connection to the authenticator.
+			if p == "crypto/x509" && filepath.ToSlash(filepath.Dir(rel)) == brokerDir+"/call" {
+				continue
+			}
 			if p == "crypto" || strings.HasPrefix(p, "crypto/") && p != "crypto/sha256" || strings.HasPrefix(p, "golang.org/x/crypto") {
 				t.Errorf("%s imports %s", rel, p)
 			}
@@ -239,6 +251,8 @@ func TestBrokerHandlesOneSecret(t *testing.T) {
 					switch x.Sel.Name {
 					case "Reveal":
 						reveals = append(reveals, filepath.ToSlash(filepath.Dir(rel))+"."+name)
+					case "NewUnsealer":
+						unsealers = append(unsealers, filepath.ToSlash(filepath.Dir(rel)))
 					case "NewDataKey", "DataKey":
 						t.Errorf("%s names a data key (%s)", rel, x.Sel.Name)
 					}
@@ -253,8 +267,12 @@ func TestBrokerHandlesOneSecret(t *testing.T) {
 	}
 	slices.Sort(reveals)
 	reveals = slices.Compact(reveals)
-	if want := []string{brokerDir + "/connection.CheckSecret"}; !slices.Equal(reveals, want) {
+	if want := []string{brokerDir + "/call.inject", brokerDir + "/connection.CheckSecret"}; !slices.Equal(reveals, want) {
 		t.Errorf("Reveal is called by %v, want %v", reveals, want)
+	}
+	slices.Sort(unsealers)
+	if want := []string{brokerDir + "/call"}; !slices.Equal(slices.Compact(unsealers), want) {
+		t.Errorf("vault.NewUnsealer is named in %v, want %v", unsealers, want)
 	}
 }
 
@@ -317,4 +335,96 @@ func TestBrokerRecord(t *testing.T) {
 	}
 	words := slices.Concat(brokerPermissions, brokerActions, brokerSchemes, []string{"credential-broker.private_networks"})
 	mentionsAll(t, "docs/operations/connections.md", string(b), words...)
+}
+
+// brokerCodes are the codes of the errors of a brokered call.
+var brokerCodes = []string{call.CodeUnauthenticated, call.CodeInvalidRequest, call.CodeNotFound, call.CodeTenantSuspended, call.CodeForbidden,
+	call.CodeConnectionNotFound, call.CodeConnectionDisabled, call.CodeNoCredential, call.CodeRequestTooLarge, call.CodeDestinationNotAllowed,
+	call.CodeUpstreamUnreachable, call.CodeUpstreamTimeout, call.CodeUnavailable, call.CodeInternal}
+
+// adr0099 is the text of the record of the brokered call, empty when it is not there.
+func adr0099(t *testing.T) string {
+	t.Helper()
+	files, _ := filepath.Glob(filepath.Join(root(t), "docs/adr/0099-*.md"))
+	if len(files) != 1 {
+		t.Errorf("%d files of ADR 0099, want 1", len(files))
+		return ""
+	}
+	b, err := os.ReadFile(files[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// TestBrokerCallLists is T-R162: the two lists of headers and the codes of the code are in ADR 0099 and in the guide,
+// name for name.
+func TestBrokerCallLists(t *testing.T) {
+	words := slices.Concat(call.RequestHeadersRemoved.Names, call.RequestHeadersRemoved.Prefixes,
+		call.ResponseHeadersRemoved.Names, call.ResponseHeadersRemoved.Prefixes, brokerCodes)
+	if len(call.RequestHeadersRemoved.Names) == 0 || len(call.ResponseHeadersRemoved.Names) == 0 {
+		t.Fatal("a list of headers is empty")
+	}
+	mentionsAll(t, "ADR 0099", adr0099(t), words...)
+	mentionsAll(t, "docs/operations/connections.md", read(t, "docs/operations/connections.md"), words...)
+}
+
+// TestBrokerCallBoundaries is T-R163: the ownership map has the package of the brokered call and its table, no file
+// of the kernel names the module, and the shell knows the broker as an http.Handler.
+func TestBrokerCallBoundaries(t *testing.T) {
+	m := contractMap(t)
+	if !slices.Contains(m.Tables[brokerName], "connection_call") {
+		t.Errorf("the ownership map does not give connection_call to %s: %v", brokerName, m.Tables[brokerName])
+	}
+	mentionsAll(t, "the ownership map", read(t, "docs/architecture/ownership.yaml"), brokerDir+"/call")
+	for _, rel := range contractSources(t, "internal/kernel") {
+		for _, p := range contractImports(contractParse(t, rel, 0)) {
+			if strings.Contains(p, "internal/modules/credentialbroker") {
+				t.Errorf("%s imports %s", rel, p)
+			}
+		}
+	}
+	for _, rel := range contractSources(t, "internal/server") {
+		for _, p := range contractImports(contractParse(t, rel, 0)) {
+			if strings.Contains(p, "internal/modules/credentialbroker") {
+				t.Errorf("%s imports %s: the shell knows the broker as an http.Handler", rel, p)
+			}
+		}
+	}
+	if !regexp.MustCompile(`(?m)^\s*Broker\s+http\.Handler\b`).MatchString(read(t, "internal/server/server.go")) {
+		t.Error("server.Options has no member Broker http.Handler")
+	}
+}
+
+// TestBrokerCallRecord is T-R164: ADR 0099, the amendments and the references of the brokered call.
+func TestBrokerCallRecord(t *testing.T) {
+	mentionsAll(t, "ADR 0099", adr0099(t), "BRK-03", "BRK-04", "BRK-05", "BRK-06", "BRK-07", "D-10", "D-12", "D-16", "D-22")
+	if !strings.Contains(read(t, "docs/adr/README.md"), "](0099-") {
+		t.Error("the index of the ADRs does not list 0099")
+	}
+	for _, n := range []string{"0020", "0038", "0055", "0062", "0063", "0081", "0088", "0098"} {
+		files, _ := filepath.Glob(filepath.Join(root(t), "docs/adr", n+"-*.md"))
+		if len(files) != 1 {
+			t.Errorf("%d files of ADR %s", len(files), n)
+			continue
+		}
+		b, err := os.ReadFile(files[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(b), "0099") {
+			t.Errorf("ADR %s is amended by ADR 0099 and does not name it", n)
+		}
+	}
+	mentionsAll(t, "the metrics reference", read(t, "docs/reference/metrics.md"), "pandokos.broker.call.duration",
+		"pandokos.broker.errors", "pandokos.broker.calls.active", "pandokos.broker.echo_removed", "network_not_allowed")
+	mentionsAll(t, "the log reference", read(t, "docs/reference/logs.md"), "brokered call", "request_id", "trace_id", "method", "status",
+		"outcome", "error_code", "refusal", "duration_ms", "upstream_status", "ttfb_ms", "upstream_error", "egress_reason", "echo_removed")
+	var keys []string
+	for _, k := range []string{"enabled", "timeout", "max_duration", "max_request_body_bytes", "max_concurrent"} {
+		keys = append(keys, "credential-broker.call."+k, "PANDOKOS_CREDENTIAL_BROKER_CALL_"+strings.ToUpper(k))
+	}
+	mentionsAll(t, "the configuration reference", read(t, "docs/operations/configuration.md"), keys...)
+	mentionsAll(t, "docs/operations/connections.md", read(t, "docs/operations/connections.md"), "/-/connections/")
+	mentionsAll(t, "the epic", read(t, "planning/epics/15-credential-broker/epic.md"), "/-/connections/")
 }
