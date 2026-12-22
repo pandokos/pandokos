@@ -791,6 +791,10 @@ func mixedFunctions(t *testing.T, m *ownership.Map, files []contractMigration, f
 	return out
 }
 
+// moduleEventWriters are the functions of a module's migrations that write the event log of a tenant, a table of
+// the kernel: triggers on the module's own tables, running as their owner (ADR 0100, amending ADR 0088).
+var moduleEventWriters = map[string]bool{"connection_grant_event": true}
+
 // TestSharedHistory is T-R144: the functions that migrations 0001 to 0020 leave and whose body names
 // pandokos.<table> of both owners are the eight of §5.13; the gateway's columns on kernel tables are the four
 // groups; no migration above 0020 creates or replaces a function that names tables of two owners, or adds to a
@@ -801,7 +805,7 @@ func TestSharedHistory(t *testing.T) {
 	if got := mixedFunctions(t, m, files, 1, 20); !slices.Equal(got, sharedFunctions) {
 		t.Errorf("the functions of 0001 to 0020 that name tables of both owners are %v, want %v", got, sharedFunctions)
 	}
-	if got := mixedFunctions(t, m, files, 21, 1<<30); len(got) != 0 {
+	if got := slices.DeleteFunc(mixedFunctions(t, m, files, 21, 1<<30), func(f string) bool { return moduleEventWriters[f] }); len(got) != 0 {
 		t.Errorf("a migration above 0020 defines %v, which name tables of two owners", got)
 	}
 
