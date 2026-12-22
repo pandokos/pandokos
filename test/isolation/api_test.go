@@ -32,12 +32,13 @@ import (
 // side is one tenant of the API tests: its administrator, one more service account and one more
 // key, and an inference service account with a key.
 type side struct {
-	tenant    adminapi.Tenant
-	adminKey  string
-	sa        adminapi.ServiceAccount // inference role
-	key       adminapi.VirtualKeyCreated
-	inference adminapi.VirtualKeyCreated // a key of a service account of its own, for the inference tests
-	cred      adminapi.Credential        // the default openai credential of the tenant
+	tenant     adminapi.Tenant
+	adminKey   string
+	sa         adminapi.ServiceAccount // inference role
+	key        adminapi.VirtualKeyCreated
+	inference  adminapi.VirtualKeyCreated // a key of a service account of its own, for the inference tests
+	cred       adminapi.Credential        // the default openai credential of the tenant
+	connection string                     // a connection of the credential broker (sprint 15.1), by name
 
 	// The catalogue resources every side's params name (platform operations are called with a
 	// tenant key in these tests; the identifiers only have to exist).
@@ -110,6 +111,8 @@ func newAPIWorld(t *testing.T) *apiWorld {
 	t.Helper()
 	w := &apiWorld{api: apitest.NewPeople(t, apitest.PeopleConfig{})} // the member operations need local accounts
 	w.a, w.b = newSide(t, w.api, "tenant-a"), newSide(t, w.api, "tenant-b")
+	w.api.DB.CompleteUpgrade(t) // a connection is created only once the upgrade that brings the broker is complete
+	w.a.connection, w.b.connection = w.newConnection(t, w.a), w.newConnection(t, w.b)
 
 	// The catalogue of sprint 2.2: a provider with a model for everybody and a model granted to
 	// tenant B only, a price version and a price import.
@@ -142,11 +145,26 @@ func newAPIWorld(t *testing.T) *apiWorld {
 	return w
 }
 
+// newConnection makes a connection of the side with a stored credential, and returns its name.
+func (w *apiWorld) newConnection(t *testing.T, s side) string {
+	t.Helper()
+	name := apitest.UniqueName("conn")
+	base := "/v1/tenants/" + s.tenant.ID + "/connections"
+	if r := w.api.Do(t, "POST", base, s.adminKey, map[string]any{"name": name, "base_url": "https://api.example.test", "scheme": map[string]any{"type": "bearer"}}, nil); r.Status != 201 {
+		t.Fatalf("creating a connection: %d %s", r.Status, r.Body)
+	}
+	if r := w.api.Do(t, "PUT", base+"/"+name+"/credential", s.adminKey, map[string]any{"secret": fixtures.CanaryCredential}, nil); r.Status != 200 {
+		t.Fatalf("writing its credential: %d %s", r.Status, r.Body)
+	}
+	return name
+}
+
 func (s side) params() apitest.Params {
 	return apitest.Params{Tenant: s.tenant.ID, ServiceAccount: s.sa.ID, VirtualKey: s.key.Key.ID, PlatformKey: "pabcdefghijklmnop", Credential: s.cred.ID,
 		Provider: s.provider, Endpoint: s.endpoint, Model: s.model, PriceVersion: s.priceVersion, PriceImport: s.priceImport,
 		TokenIssuer: s.tokenIssuer, SubjectMapping: s.mapping, PlatformIssuer: s.platformIssuer,
-		LimitRule: s.limitRule, PlatformLimit: s.platformLimit, TenantPrice: s.tenantPrice, Destination: s.destination}
+		LimitRule: s.limitRule, PlatformLimit: s.platformLimit, TenantPrice: s.tenantPrice, Destination: s.destination,
+		Connection: s.connection}
 }
 
 // seedTenantPrice seeds a scheduled version of the side's price list for the model of everybody, with a
@@ -170,6 +188,10 @@ func (w *apiWorld) fresh(t *testing.T, s side, op adminapi.Operation) apitest.Pa
 	p := s.params()
 	if strings.Contains(op.Path, "{credential}") {
 		p.Credential = w.api.Credential(t, s.tenant.ID, s.adminKey, "openai", apitest.UniqueName("extra")).ID
+	}
+	// The operations on a connection get one of their own: a removal leaves the others.
+	if strings.Contains(op.Path, "{connection}") {
+		p.Connection = w.newConnection(t, s)
 	}
 	if strings.Contains(op.Path, "{model}") {
 		m, err := w.api.Client(w.api.PlatformKey()).CreateModel(ctx(t), adminapi.CreateModelInput{Body: adminapi.ModelCreate{
@@ -735,14 +757,15 @@ func TestKeyOfOneTenantCannotAddressAnother(t *testing.T) {
 		p := w.a.params()
 		p.Tenant, p.ServiceAccount, p.VirtualKey, p.Credential = w.b.tenant.ID, w.b.sa.ID, w.b.key.Key.ID, w.b.cred.ID
 		p.TokenIssuer, p.SubjectMapping, p.LimitRule, p.TenantPrice = w.b.tokenIssuer, w.b.mapping, w.b.limitRule, w.b.tenantPrice
+		p.Connection = w.b.connection
 		other := apitest.CallFor(t, op, p)
 		if r := w.api.Do(t, other.Method, other.Path, w.a.adminKey, other.Body, nil); r.Status != 404 {
 			t.Errorf("%s in B: status %d\n%s", op.ID, r.Status, r.Body)
 		}
 		n++
 	}
-	if n != 89 {
-		t.Errorf("%d tenant operations, want 89 (the 92 below, less the three of a tenant's token issuers that sprint 13.2 removes: 24, the two of sprint 3.3, the ten of sprint 4.1, the seven of sprint 5.2, the two of sprint 5.3, the seven of sprint 5.4, the ten of sprint 4.2, the ten of sprint 4.3, the nine of sprint 6.2 and the eleven of sprint 6.4)", n)
+	if n != 96 {
+		t.Errorf("%d tenant operations, want 96 (the seven of sprint 15.1 and the 92 below, less the three of a tenant's token issuers that sprint 13.2 removes: 24, the two of sprint 3.3, the ten of sprint 4.1, the seven of sprint 5.2, the two of sprint 5.3, the seven of sprint 5.4, the ten of sprint 4.2, the ten of sprint 4.3, the nine of sprint 6.2 and the eleven of sprint 6.4)", n)
 	}
 	if _, err := c.GetTenant(ctx(t), adminapi.GetTenantInput{Tenant: w.b.tenant.ID}); err == nil {
 		t.Error("a tenant key read a tenant")

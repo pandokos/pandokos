@@ -597,8 +597,8 @@ func TestSuspensionBlocksAdministration(t *testing.T) {
 			}
 		}
 	}
-	if n != 96 {
-		t.Errorf("%d operations were exercised, want 96 (the 99 below, less the three of a tenant's token issuers that sprint 13.2 removes: getMe, the twenty tenant operations of epic 2.1, the four of sprint 2.2, the two of sprint 3.3, the ten of sprint 4.1, the seven of sprint 5.2, the two of sprint 5.3, the seven of sprint 5.4, the ten members and the four own-session operations of sprint 4.2, the twelve of sprint 4.3, the nine of sprint 6.2 and the eleven tenant operations of sprint 6.4)", n)
+	if n != 103 {
+		t.Errorf("%d operations were exercised, want 103 (the seven of sprint 15.1 and the 99 below, less the three of a tenant's token issuers that sprint 13.2 removes: getMe, the twenty tenant operations of epic 2.1, the four of sprint 2.2, the two of sprint 3.3, the ten of sprint 4.1, the seven of sprint 5.2, the two of sprint 5.3, the seven of sprint 5.4, the ten members and the four own-session operations of sprint 4.2, the twelve of sprint 4.3, the nine of sprint 6.2 and the eleven tenant operations of sprint 6.4)", n)
 	}
 	if after := w.api.SnapshotTenant(t, w.tenant.ID); after != before {
 		t.Error("a row of the suspended tenant changed")

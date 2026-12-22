@@ -642,7 +642,7 @@ func TestNoResponseHoldsASecret(t *testing.T) {
 
 	n := 0
 	for _, op := range adminapi.Operations {
-		if !strings.Contains(op.Path, "credential") {
+		if !strings.Contains(op.Path, "credential") || strings.Contains(op.Path, "/connections/") { // the credentials of the broker are not the gateway's
 			continue
 		}
 		n++

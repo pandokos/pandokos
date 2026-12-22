@@ -42,7 +42,7 @@ func (*broker) Lifecycle() module.Lifecycle      { return module.Lifecycle{} }
 
 // credentialDomain is the key domain of the credentials of connections.
 var credentialDomain = func() vault.Domain {
-	d, err := vault.NewDomain(Name, "connection-credentials")
+	d, err := vault.NewDomain("credential-broker", "connection-credentials") // literal: the repository test reads it
 	if err != nil {
 		panic(err)
 	}

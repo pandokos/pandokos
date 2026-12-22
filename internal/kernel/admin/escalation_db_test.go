@@ -5,6 +5,7 @@ package admin_test
 import (
 	"net/http"
 	"reflect"
+	"sync"
 	"testing"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/store"
+	cbperm "github.com/pandokos/pandokos/internal/modules/credentialbroker/perm"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 	"github.com/pandokos/pandokos/test/apitest"
 	"github.com/pandokos/pandokos/test/dbtest"
@@ -372,6 +374,13 @@ func TestGrantSurfaceIsClosed(t *testing.T) {
 	g := newGrantWorld(t)
 	w := g.rw
 	k := g.k
+	w.d.CompleteUpgrade(t) // a connection is created only once the upgrade that brings the broker is complete
+	// The caller that manages connections and holds no connection:use.
+	connectionManager := sync.OnceValue(func() *apitest.Caller {
+		w.role(t, "connection-manager", cbperm.Read, cbperm.Write)
+		_, key := w.sa(t, "connection-manager")
+		return &apitest.Caller{API: w.api, Key: key, Name: "connection-manager"}
+	})
 	// A driver sets up a weaker caller and a stronger target and makes the call. A nil driver
 	// is for the operations that no weaker principal can reach (see the last check).
 	drivers := map[string]func() *apitest.Response{
@@ -409,6 +418,18 @@ func TestGrantSurfaceIsClosed(t *testing.T) {
 		"createSubjectMapping": func() *apitest.Response {
 			return k.Do(t, "POST", w.tp("/subject-mappings"), map[string]any{"issuer": w.api.SeedIssuerOfTenant(t, w.tenant.ID),
 				"subject": apitest.UniqueName("s"), "service_account": g.strongSA}, nil)
+		},
+		"createConnection": func() *apitest.Response {
+			return connectionManager().Do(t, "POST", w.tp("/connections"), map[string]any{"name": apitest.UniqueName("conn"), "base_url": "https://api.example.test",
+				"scheme": map[string]any{"type": "bearer"}, "access": map[string]any{"all": true, "service_accounts": []string{}}}, nil)
+		},
+		"updateConnection": func() *apitest.Response {
+			name := apitest.UniqueName("conn")
+			if r := w.owner.Do(t, "POST", w.tp("/connections"), map[string]any{"name": name, "base_url": "https://api.example.test",
+				"scheme": map[string]any{"type": "bearer"}}, nil); r.Status != 201 {
+				t.Fatalf("creating a connection: %d %s", r.Status, r.Body)
+			}
+			return connectionManager().Do(t, "PATCH", w.tp("/connections/"+name), map[string]any{"access": map[string]any{"all": true, "service_accounts": []string{}}}, nil)
 		},
 		"resetMemberPassword": func() *apitest.Response {
 			return k.Do(t, "POST", w.tp("/members/"+g.strongMember+"/reset-password"), map[string]any{"reason": "t"}, nil)
