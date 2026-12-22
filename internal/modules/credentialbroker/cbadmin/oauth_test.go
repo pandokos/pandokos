@@ -220,6 +220,12 @@ func TestDiscardThroughTheAPI(t *testing.T) {
 				t.Errorf("the view's grant: %+v", got.Grant)
 			}
 			rows := w.audit(t)[n:]
+			if c.name == "the-same-scheme" { // an update that changes nothing writes no audit row
+				if len(rows) != 0 {
+					t.Errorf("an update that changes nothing wrote %v", actions(rows))
+				}
+				return
+			}
 			if len(rows) != 1 || rows[0].Action != "connection.update" {
 				t.Fatalf("audit: %v", actions(rows))
 			}
