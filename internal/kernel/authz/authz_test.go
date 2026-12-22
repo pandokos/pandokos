@@ -11,6 +11,7 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	brokerperm "github.com/pandokos/pandokos/internal/modules/credentialbroker/perm"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 )
 
@@ -139,10 +140,15 @@ func TestCatalogue(t *testing.T) {
 		{"organization_event:write", authz.ScopeOrganization},
 		{"organization_signin_provider:read", authz.ScopeOrganization},
 		{"organization_signin_provider:write", authz.ScopeOrganization},
+		{"connection:read", authz.ScopeTenant},
+		{"connection:write", authz.ScopeTenant},
+		{"connection:rotate", authz.ScopeTenant},
+		{"connection:delete", authz.ScopeTenant},
+		{"connection:use", authz.ScopeTenant},
 	}
 	got := authz.Catalogue()
-	if len(got) != 108 {
-		t.Fatalf("%d permissions, want 108 (the 62 before sprint 6.4, its five, the thirteen that sprint 13.1 adds, less the two issuer permissions, plus the nineteen of sprint 13.2 the nine of sprint 13.3 and the two of sprint 13.4)", len(got))
+	if len(got) != 113 {
+		t.Fatalf("%d permissions, want 113 (the 62 before sprint 6.4, its five, the thirteen that sprint 13.1 adds, less the two issuer permissions, plus the nineteen of sprint 13.2 the nine of sprint 13.3 and the two of sprint 13.4, and the five of the credential broker)", len(got))
 	}
 	re := regexp.MustCompile(`^[a-z_]+:[a-z_]+$`)
 	seen := map[string]bool{}
@@ -197,7 +203,8 @@ func TestRoles(t *testing.T) {
 		authz.TokenIssuerRead, authz.SubjectMappingRead, authz.SubjectMappingWrite, authz.SubjectMappingDelete, perm.LimitRead, perm.LimitWrite, perm.LimitDelete,
 		perm.PriceListRead, perm.PriceListWrite, perm.PriceListDelete,
 		authz.RoleRead, authz.RoleWrite, authz.RoleDelete, authz.SupportActionRead, perm.TenantSettingWrite, authz.AuditRead,
-		authz.EventDestinationRead, authz.EventDestinationWrite, authz.EventDestinationDelete, authz.EventRead}
+		authz.EventDestinationRead, authz.EventDestinationWrite, authz.EventDestinationDelete, authz.EventRead,
+		brokerperm.Read, brokerperm.Write, brokerperm.Rotate, brokerperm.Delete, brokerperm.Use}
 	want := []struct {
 		name  string
 		scope authz.Scope
@@ -205,7 +212,7 @@ func TestRoles(t *testing.T) {
 	}{
 		{authz.RolePlatformAdmin, authz.ScopePlatform, platform},
 		{authz.RoleTenantAdmin, authz.ScopeTenant, tenantAll},
-		{authz.RoleInference, authz.ScopeTenant, []string{perm.ModelInvoke, perm.CredentialUse}},
+		{authz.RoleInference, authz.ScopeTenant, []string{perm.ModelInvoke, perm.CredentialUse, brokerperm.Use}},
 	}
 	roles := authz.Roles()
 	if len(roles) != 13 {
@@ -253,7 +260,7 @@ func TestRoles(t *testing.T) {
 		}
 	}
 	again := authz.Roles()
-	if byNameOf(again, authz.RoleInference).Permissions[0] != perm.CredentialUse || byNameOf(again, authz.RolePlatformAdmin).Name != authz.RolePlatformAdmin {
+	if byNameOf(again, authz.RoleInference).Permissions[0] != brokerperm.Use || byNameOf(again, authz.RolePlatformAdmin).Name != authz.RolePlatformAdmin {
 		t.Error("changing a returned slice changed the next call")
 	}
 }
@@ -365,7 +372,7 @@ func TestEffective(t *testing.T) {
 		want []string
 	}{
 		{"union of roles", sa(id(1), tenant.StateActive, []string{authz.RoleInference, authz.RoleTenantAdmin}, nil),
-			[]string{authz.AuditRead, perm.CredentialDelete, perm.CredentialRead, perm.CredentialRotate, perm.CredentialUse, perm.CredentialWrite, authz.EventRead, authz.EventDestinationDelete, authz.EventDestinationRead, authz.EventDestinationWrite, authz.IdentityRead, perm.LimitDelete, perm.LimitRead, perm.LimitWrite, authz.MemberRead, authz.MemberWrite, perm.ModelInvoke,
+			[]string{authz.AuditRead, brokerperm.Delete, brokerperm.Read, brokerperm.Rotate, brokerperm.Use, brokerperm.Write, perm.CredentialDelete, perm.CredentialRead, perm.CredentialRotate, perm.CredentialUse, perm.CredentialWrite, authz.EventRead, authz.EventDestinationDelete, authz.EventDestinationRead, authz.EventDestinationWrite, authz.IdentityRead, perm.LimitDelete, perm.LimitRead, perm.LimitWrite, authz.MemberRead, authz.MemberWrite, perm.ModelInvoke,
 				perm.ModelRead, perm.ModelRestrict, perm.PriceListDelete, perm.PriceListRead, perm.PriceListWrite, authz.RoleDelete, authz.RoleRead, authz.RoleWrite, authz.ServiceAccountRead, authz.ServiceAccountWrite, authz.SubjectMappingDelete, authz.SubjectMappingRead, authz.SubjectMappingWrite,
 				authz.SupportActionRead, perm.TenantSettingWrite,
 				authz.TokenIssuerRead, perm.UsageRead, authz.VirtualKeyRead, authz.VirtualKeyRevoke, authz.VirtualKeyWrite}},
@@ -379,9 +386,9 @@ func TestEffective(t *testing.T) {
 				authz.PlatformIssuerDelete, authz.PlatformIssuerRead, authz.PlatformIssuerWrite, authz.PlatformKeyRead, authz.PlatformKeyRevoke, authz.PlatformKeyWrite,
 				perm.PlatformLimitDelete, perm.PlatformLimitRead, perm.PlatformLimitWrite, authz.PlatformOrganizationRead, authz.PlatformServiceAccountRead, authz.PlatformServiceAccountWrite, authz.PlatformSubjectMappingDelete, authz.PlatformSubjectMappingRead, authz.PlatformSubjectMappingWrite, perm.PlatformUsageRead,
 				authz.TenantDelete, authz.TenantRead, authz.TenantSuspend, perm.TenantCredentialRead, perm.TenantCredentialRevoke, authz.TenantSupportOpen, authz.TenantSupportRead, authz.UserRead, authz.UserWrite}},
-		{"nil scopes are no restriction", sa(id(1), tenant.StateActive, []string{authz.RoleInference}, nil), []string{perm.CredentialUse, perm.ModelInvoke}},
+		{"nil scopes are no restriction", sa(id(1), tenant.StateActive, []string{authz.RoleInference}, nil), []string{brokerperm.Use, perm.CredentialUse, perm.ModelInvoke}},
 		{"empty scopes are a restriction to nothing", sa(id(1), tenant.StateActive, []string{authz.RoleInference}, []string{}), nil},
-		{"duplicate roles", sa(id(1), tenant.StateActive, []string{authz.RoleInference, authz.RoleInference}, nil), []string{perm.CredentialUse, perm.ModelInvoke}},
+		{"duplicate roles", sa(id(1), tenant.StateActive, []string{authz.RoleInference, authz.RoleInference}, nil), []string{brokerperm.Use, perm.CredentialUse, perm.ModelInvoke}},
 	}
 	for _, c := range cases {
 		got := c.p.Effective()
@@ -502,8 +509,8 @@ func TestLimitPermissions(t *testing.T) {
 			}
 		}
 	}
-	if r, _ := authz.RoleByName(authz.RoleInference); !reflect.DeepEqual(r.Permissions, []string{perm.CredentialUse, perm.ModelInvoke}) {
-		t.Errorf("inference holds %v, want credential:use and model:invoke only", r.Permissions)
+	if r, _ := authz.RoleByName(authz.RoleInference); !reflect.DeepEqual(r.Permissions, []string{brokerperm.Use, perm.CredentialUse, perm.ModelInvoke}) {
+		t.Errorf("inference holds %v, want connection:use, credential:use and model:invoke only", r.Permissions)
 	}
 
 	a, b := id(1), id(2)

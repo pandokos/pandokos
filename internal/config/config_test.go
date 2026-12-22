@@ -388,6 +388,7 @@ var wantKeys = []string{
 	"idempotency.retention",
 	"support.enabled",
 	"support.max_duration",
+	"credential-broker.private_networks",
 	"tenant_deletion.grace_period",
 	"tenant_deletion.interval",
 	"reports.rollup_interval",
@@ -421,7 +422,7 @@ var wantDefaultText = []string{"info", "0.0.0.0:8080", "10s", "120s", "65536", "
 	"50ms", "500", "10000", "10s", "", "http/protobuf", "", "10s", "1", "false", "true", "60s", "false", "",
 	"true", "8192", "60s", "24h", "", "5s", "15m", "10s", "6h",
 	"false", "", "true", "12", "72h", "10", "15m", "15m", "50", "65536", "3", "1", "4", "30m", "12h", "10",
-	"false", "", "", "", "basic", "openid profile email", "RS256 ES256", "Single sign-on", "name", "email", "groups", "", "false", "", "/", "true", "", "24h", "true", "1h", "168h", "1m", "1m", "0", "0",
+	"false", "", "", "", "basic", "openid profile email", "RS256 ES256", "Single sign-on", "name", "email", "groups", "", "false", "", "/", "true", "", "24h", "true", "1h", "", "168h", "1m", "1m", "0", "0",
 	"urn:pandokos", "168h", "1s", "4", "100", "10s", "10", "15m", ""}
 
 func leafKeys(t reflect.Type, prefix string, out *[]string) {
@@ -446,7 +447,7 @@ func TestKeysTable(t *testing.T) {
 	seenEnv := map[string]bool{}
 	for _, k := range keys {
 		names = append(names, k.Name)
-		want := "PANDOKOS_" + strings.ToUpper(strings.ReplaceAll(k.Name, ".", "_"))
+		want := "PANDOKOS_" + strings.ToUpper(strings.NewReplacer(".", "_", "-", "_").Replace(k.Name))
 		if k.Env != want {
 			t.Errorf("%s: env %q, want %q", k.Name, k.Env, want)
 		}

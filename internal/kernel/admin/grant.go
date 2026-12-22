@@ -51,20 +51,25 @@ func (s *server) resolveRoles(ctx context.Context, q *queries.Queries, names []s
 
 var errRoleNotAssignable = Invalid("roles", "must name built-in tenant roles or active custom roles of the tenant")
 
-// guardGrant is the rule against escalation (sprint 4.3, section 5.4): nobody gives, or takes over,
-// a permission they do not hold. Every set must be grantable by p; a refusal is logged with the
-// request and the operation only, writes no audit row and is the caller's to return before the
-// first write of its transaction.
-func (s *server) guardGrant(ctx context.Context, p authz.Principal, sets ...[]string) error {
+// GuardGrant is the rule against escalation (sprint 4.3, section 5.4) for the operations of the kernel and of
+// the modules: nobody gives, or takes over, a permission they do not hold. Every set must be grantable by p; a
+// refusal is logged with the request and the operation only, writes no audit row and is the caller's to return
+// before the first write of its transaction.
+func (b *Base) GuardGrant(ctx context.Context, p authz.Principal, sets ...[]string) error {
 	for _, set := range sets {
 		if !p.CanGrant(set) {
 			st := stateOf(ctx)
-			s.stats.grantsRefused.Add(1)
-			s.log.Warn("grant refused", "request_id", st.id, "operation", st.operation)
+			b.stats.grantsRefused.Add(1)
+			b.log.Warn("grant refused", "request_id", st.id, "operation", st.operation)
 			return errEscalation
 		}
 	}
 	return nil
+}
+
+// guardGrant is GuardGrant for the kernel's own operations.
+func (s *server) guardGrant(ctx context.Context, p authz.Principal, sets ...[]string) error {
+	return s.GuardGrant(ctx, p, sets...)
 }
 
 // rolePermissions returns the permissions of each named role as stored: a built-in role from the

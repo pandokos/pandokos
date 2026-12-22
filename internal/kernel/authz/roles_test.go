@@ -15,6 +15,7 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	brokerperm "github.com/pandokos/pandokos/internal/modules/credentialbroker/perm"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 )
 
@@ -56,8 +57,8 @@ func TestCatalogueAdditions(t *testing.T) {
 			support = append(support, p)
 		}
 	}
-	if count[authz.ScopeTenant] != 37 || count[authz.ScopePlatform] != 36 || count[authz.ScopeSelf] != 2 || count[authz.ScopeOrganization] != 33 || len(authz.Catalogue()) != 108 {
-		t.Errorf("scopes %v (%d permissions), want 37 tenant, 35 platform, 2 self, 33 organization (108)", count, len(authz.Catalogue()))
+	if count[authz.ScopeTenant] != 42 || count[authz.ScopePlatform] != 36 || count[authz.ScopeSelf] != 2 || count[authz.ScopeOrganization] != 33 || len(authz.Catalogue()) != 113 {
+		t.Errorf("scopes %v (%d permissions), want 42 tenant, 36 platform, 2 self, 33 organization (113)", count, len(authz.Catalogue()))
 	}
 	wantInTenant := []string{"tenant_credential:read", "tenant_credential:revoke", "tenant_support:open", "tenant_support:read"}
 	if got := names(inTenant); !reflect.DeepEqual(got, wantInTenant) {
@@ -91,7 +92,7 @@ func TestCatalogueAdditions(t *testing.T) {
 			t.Errorf("%s has the resource %s, which a support action or the platform must never reach", p.Name, resourceOf(p.Name))
 		}
 	}
-	if got := authz.TenantPermissions(); len(got) != 37 || !sort.StringsAreSorted(got) {
+	if got := authz.TenantPermissions(); len(got) != 42 || !sort.StringsAreSorted(got) {
 		t.Errorf("TenantPermissions: %d names, sorted %v", len(got), sort.StringsAreSorted(got))
 	}
 }
@@ -209,7 +210,7 @@ func TestBuiltinRolesGolden(t *testing.T) {
 		}
 	}
 	sort.Strings(readOnly)
-	if !reflect.DeepEqual(golden[authz.RoleReadOnly].permissions, readOnly) || len(readOnly) != 15 {
+	if !reflect.DeepEqual(golden[authz.RoleReadOnly].permissions, readOnly) || len(readOnly) != 16 {
 		t.Errorf("read-only (golden) is %v, want every tenant permission that ends in :read and identity:read (%v)", golden[authz.RoleReadOnly].permissions, readOnly)
 	}
 	for _, g := range []string{authz.RoleOwner, authz.RoleTenantAdmin, authz.RoleReadOnly} {
@@ -248,7 +249,7 @@ func TestEffectiveGranted(t *testing.T) {
 		want []string
 	}{
 		{"granted counts for a service account with a tenant role", authz.Principal{Kind: authz.KindServiceAccount, TenantID: a, TenantState: tenant.StateActive, Roles: []string{authz.RoleInference}, Granted: []string{authz.MemberRead}},
-			[]string{perm.CredentialUse, authz.MemberRead, perm.ModelInvoke}},
+			[]string{brokerperm.Use, perm.CredentialUse, authz.MemberRead, perm.ModelInvoke}},
 		{"granted counts for a member", authz.Principal{Kind: authz.KindUser, TenantID: a, TenantState: tenant.StateActive, Roles: []string{authz.RoleUsageViewer, "custom"}, Granted: []string{authz.RoleRead}},
 			[]string{authz.EventRead, authz.IdentityRead, perm.LimitRead, perm.ModelRead, perm.PriceListRead, authz.RoleRead, authz.SessionSelf, perm.UsageRead}},
 		{"granted does not count for a platform principal", authz.Principal{Kind: authz.KindPlatform, Roles: []string{authz.RolePlatformAuditor}, Granted: []string{authz.MemberRead, authz.RoleRead}},
@@ -258,7 +259,7 @@ func TestEffectiveGranted(t *testing.T) {
 		{"a principal without tenant roles gets nothing from granted", authz.Principal{Kind: authz.KindServiceAccount, TenantID: a, Roles: nil, Granted: []string{authz.MemberRead}}, nil},
 		{"an unknown name, a platform and a self permission are dropped", authz.Principal{Kind: authz.KindServiceAccount, TenantID: a, Roles: []string{authz.RoleInference},
 			Granted: []string{"ghost:thing", authz.TenantRead, authz.IdentityRead, authz.SessionSelf, "not-a-permission", authz.MemberRead}},
-			[]string{perm.CredentialUse, authz.MemberRead, perm.ModelInvoke}},
+			[]string{brokerperm.Use, perm.CredentialUse, authz.MemberRead, perm.ModelInvoke}},
 		{"the scope list intersects granted", authz.Principal{Kind: authz.KindServiceAccount, TenantID: a, Roles: []string{authz.RoleInference}, Granted: []string{authz.MemberRead, authz.RoleRead}, Scopes: []string{authz.RoleRead, perm.ModelInvoke, authz.TenantRead}},
 			[]string{perm.ModelInvoke, authz.RoleRead}},
 		{"an empty scope list restricts to nothing", authz.Principal{Kind: authz.KindServiceAccount, TenantID: a, Roles: []string{authz.RoleInference}, Granted: []string{authz.MemberRead}, Scopes: []string{}}, nil},

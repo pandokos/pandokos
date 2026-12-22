@@ -132,7 +132,7 @@ func TestIssuerPermissions(t *testing.T) {
 			t.Errorf("a token principal of a suspended tenant: %v, want DenyTenantState", got)
 		}
 		// A token principal has no scope list and no model list: Effective is the union of its roles.
-		if eff := inference.Effective(); len(eff) != 2 {
+		if eff := inference.Effective(); len(eff) != 3 {
 			t.Errorf("effective permissions of a token principal with the role inference: %v", eff)
 		}
 	})

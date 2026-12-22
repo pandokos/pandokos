@@ -64,7 +64,7 @@ func TestTenants(t *testing.T) {
 		if m.PrincipalType != adminapi.PrincipalTypeServiceAccount || m.ID != sa.ID || m.Tenant == nil || m.Tenant.ID != out.Tenant.ID || m.Tenant.State != adminapi.TenantStateActive || m.Bootstrap {
 			t.Errorf("me: %+v", m)
 		}
-		if strings.Join(m.Roles, ",") != "owner" || len(m.Permissions) != 38 { // the first service account is an owner: the 37 tenant permissions (audit:read since sprint 6.2, the four of events since sprint 6.4; the two of the issuers went with sprint 13.2) and identity:read
+		if strings.Join(m.Roles, ",") != "owner" || len(m.Permissions) != 43 { // the first service account is an owner: the 42 tenant permissions (the five of the credential broker, audit:read since sprint 6.2, the four of events since sprint 6.4; the two of the issuers went with sprint 13.2) and identity:read
 			t.Errorf("roles %v, permissions %v", m.Roles, m.Permissions)
 		}
 		// The platform reads it, with its organization.
