@@ -23,6 +23,8 @@ real messages**, not even with the names replaced.
 | `shrink.py` | Rizzo-PII in 8 bits with a vocabulary reduced to Italian |
 | `link.py` | compares ways of deciding who is who |
 | `tolerance.py` | measures how far a written word can be from a registered name |
+| `structured.py` | texts with JSON inside: whole text or only the values? |
+| `vault_model.py` | the rules of the vault as an executable model, attacked with random sequences of calls |
 | `models.py` | asks a language model the same questions with real names and with three shapes of token |
 
 The test half has 1,362 names, 997 addresses and 1,000 structured values. The names include common words
@@ -178,3 +180,25 @@ may behave differently. Two errors in one word are never recovered.
 **Short forms** come from a list of 106 written by hand ("Betta", "Elisabetta"). In 0.8% of the scopes one fits
 two registered names. About a quarter are also names by themselves ("Franco", "Lisa"). How many short forms in
 real use the list misses was not measured.
+
+**Texts with JSON inside**, 400 invented documents (customer cards, agendas, names used as keys, JSON inside a
+sentence), reduced Rizzo-PII with rules and lists. Three ways to give them to the recognizer:
+
+| | Names | Names used as keys | Addresses | Harmless words | Time, 2 vCPU |
+|---|---|---|---|---|---|
+| **the whole text** | 772 of 773 | 181 of 187 | 60 of 60 | 62 | 271 ms a document |
+| each value alone | 768 of 773 | not analysed | 60 of 60 | 187 | 170 ms |
+| each value after its key | 773 of 773 | not analysed | 60 of 60 | 127 | 200 ms |
+
+The structure does not disturb the recognizer, it helps it: a value alone has no context. **Dates did**: 1,629
+dates, times and numbers were taken for personal data. Two corrections, neither of which changes the coverage
+of the holdout by more than one name: a word with a digit is no name (harmless words of the holdout go from 210
+to 132), and the labels of the model for dates, times and ages do not count as a hint.
+
+The same on what the first integrator really sends to a model, conversations of its test bench with invented people,
+tool calls and tool results included: 579 of 579 occurrences of names, and 54 harmless words marked in 31,800,
+40 of which are one word. There are only four different names, all common, so this confirms the handling of the
+structure and not the coverage of names.
+
+**The model of the vault**: 4,000 random histories of 25 calls (protect, register, remove, erase) break no
+invariant. Removing any one of its five rules breaks at least one (`--explain`). It has one caller at a time.

@@ -129,7 +129,8 @@ def find(text, spans, lists=None, threshold=.5, weak=.15):
             if near and name[i + 1] and (words[i][0].isupper() and not shouted or glued or (i and name[i - 1])):
                 name[i] = changed = True
 
-    keep = [name[i] or place[i] for i in range(n)]
+    # A name has no digits. Without this, the dates and times of structured data are taken for personal data.
+    keep = [place[i] or name[i] and not any(c.isdigit() for c in words[i]) for i in range(n)]
     return [[a, b, 1.0] for (a, b), k in zip(marks, keep) if k]
 
 
