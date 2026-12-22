@@ -678,12 +678,22 @@ func field(c *Config, key string) string {
 		return c.Upstream.TLS.CAFile
 	case "upstream.proxy.url":
 		return c.Upstream.Proxy.URL
+	case "credential-broker.call.enabled":
+		return strconv.FormatBool(c.CredentialBroker.Call.Enabled)
+	case "credential-broker.call.timeout":
+		return time.Duration(c.CredentialBroker.Call.Timeout).String()
+	case "credential-broker.call.max_duration":
+		return time.Duration(c.CredentialBroker.Call.MaxDuration).String()
+	case "credential-broker.call.max_request_body_bytes":
+		return strconv.FormatInt(c.CredentialBroker.Call.MaxRequestBodyBytes, 10)
+	case "credential-broker.call.max_concurrent":
+		return strconv.Itoa(c.CredentialBroker.Call.MaxConcurrent)
 	}
 	panic("unknown key " + key)
 }
 
 func normalize(key, v string) string {
-	if strings.HasSuffix(key, "_timeout") || strings.HasSuffix(key, "_ttl") {
+	if strings.HasSuffix(key, "_timeout") || strings.HasSuffix(key, "_ttl") || strings.HasPrefix(key, "credential-broker.call.") && (strings.HasSuffix(key, ".timeout") || strings.HasSuffix(key, ".max_duration")) {
 		d, err := time.ParseDuration(v)
 		if err != nil {
 			panic(err)

@@ -608,7 +608,7 @@ func TestBrokerStarvation(t *testing.T) {
 	}
 	expect(t, "one more", b.get("/-/connections/crm", key), 503, "unavailable")
 	for range 5 {
-		if status, body := b.proc.Call(t, inference, "openai/"+fakeprovider.ModelBasic); status != 200 {
+		if status, body := b.proc.Call(t, inference, fakeprovider.ModelBasic); status != 200 {
 			t.Fatalf("inference while every slot is held: %d %s", status, body)
 		}
 	}
