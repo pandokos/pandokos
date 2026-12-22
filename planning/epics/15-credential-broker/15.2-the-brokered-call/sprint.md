@@ -3,7 +3,7 @@ id: SPRINT-15.2
 title: The brokered call
 epic: EPIC-15
 release: v0.6
-status: in-progress
+status: done
 design: frozen 2026-12-22
 ---
 

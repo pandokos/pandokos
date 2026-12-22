@@ -122,7 +122,7 @@ flowchart LR
 | | **v0.6.0 — Credential broker** | | |
 | **15** | **[Credential broker](epics/15-credential-broker/epic.md)** | | |
 | 15.1 | Connections | The `credential-broker` module and its tables; connections (address, presentation scheme) and their credentials sealed in the broker's key domain; administration API, permissions, declarative kinds, audit | done |
-| 15.2 | The brokered call | The call listener: authenticate, authorize the connection, inject the credential, send through the egress guard, answer; errors and timeouts; metrics without secrets | |
+| 15.2 | The brokered call | On the data-plane listener: authenticate, authorize the connection, inject the credential, send through the egress guard, answer; errors and timeouts; metrics without secrets | done |
 | 15.3 | Renewing credentials | Connections to APIs that issue expiring tokens (OAuth 2.0, with a person's consent or with the client's own credentials): Pandokos keeps the refresh token sealed and renews the access token itself, one renewal at a time across replicas; a connection whose renewal fails has a readable state and raises an event | |
 | 15.4 | Lifecycle and proof | Export, deletion and move of a tenant's connections; organization and cell behaviour; end-to-end tests against real HTTP services and an OAuth 2.0 authorization server; operator and user documentation | |
 | | **v0.7.0 — Pseudonymization** | | |
