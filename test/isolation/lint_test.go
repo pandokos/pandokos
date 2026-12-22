@@ -126,6 +126,11 @@ func TestDefaultSpecMatchesDesign(t *testing.T) {
 				},
 				"pandokos_worker": {"DELETE", "SELECT"},
 			},
+			"connection_call": {
+				"pandokos_gateway": {"INSERT(actor_id,actor_name,connection_id,connection_name,key_id,method,request_id,tenant_id)"},
+				"pandokos_admin":   {"SELECT"},
+				"pandokos_worker":  {"DELETE", "SELECT"},
+			},
 			"connection_credential": {
 				"pandokos_gateway": {"SELECT"},
 				"pandokos_admin": {
@@ -516,6 +521,11 @@ VALUES ($1::uuid, 'openai', 'c-' || substr(md5(random()::text), 1, 12), 1, decod
 				Insert: `INSERT INTO pandokos.connection (tenant_id, name, base_url, scheme)
 VALUES ($1::uuid, 'c-' || substr(md5(random()::text), 1, 12), 'https://api.example.test', 'bearer') RETURNING id::text`,
 				Update: `description = 'changed'`,
+			},
+			"connection_call": {
+				Insert: `INSERT INTO pandokos.connection_call (tenant_id, request_id, connection_id, connection_name, actor_id, actor_name, key_id, method)
+VALUES ($1::uuid, md5(random()::text), pandokos.uuid_v7(), 'crm', 'account', 'caller', 'key', 'GET') RETURNING id::text`,
+				Update: `method = 'PUT'`,
 			},
 			"connection_credential": {
 				Insert: `WITH c AS (INSERT INTO pandokos.connection (tenant_id, name, base_url, scheme)

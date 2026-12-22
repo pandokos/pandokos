@@ -55,6 +55,9 @@ func exercise(t *testing.T, r *rig) {
 	r.m.OrganizationEvent("delivered")
 	// M83: the organization keys not in the configured form (sprint 13.4).
 	r.m.OrganizationKeysPending(2)
+	// M84 to M87: the brokered calls (sprint 15.2).
+	r.m.ObserveBrokerCall(telemetry.BrokerCall{Method: "GET", Outcome: "pandokos_error", ErrorCode: "forbidden", Echoes: 1, Duration: time.Millisecond})
+	r.m.BrokerActive(1)
 }
 
 // exerciseRequests is a table of observations that touches every pushed instrument.

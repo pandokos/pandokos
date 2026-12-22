@@ -1,7 +1,7 @@
 package isolation
 
 // The tables of the credential broker in the isolation harness (sprint 15.1, T-1656 and T-1657). The harness
-// itself (T-143, T-145 and the lint) runs over every table of the spec; these tests hold that the three tables
+// itself (T-143, T-145 and the lint) runs over every table of the spec; these tests hold that the four tables
 // are in it, with the grants of section 5.2.
 
 import (
@@ -15,7 +15,7 @@ import (
 	"github.com/pandokos/pandokos/test/dbtest"
 )
 
-var brokerTables = []string{"connection", "connection_credential", "connection_service_account"}
+var brokerTables = []string{"connection", "connection_call", "connection_credential", "connection_service_account"}
 
 // brokerGrants is the matrix of section 5.2: what each role holds on each table. A role that is not listed holds
 // nothing.
@@ -25,6 +25,11 @@ var brokerGrants = map[string]map[string][]string{
 		"pandokos_admin": {"DELETE", "INSERT(base_url,description,enabled,header_name,name,private,scheme,tenant_id,use_all,username)", "SELECT",
 			"UPDATE(base_url,description,enabled,header_name,private,scheme,use_all,username)"},
 		"pandokos_worker": {"DELETE", "SELECT"},
+	},
+	"connection_call": {
+		"pandokos_gateway": {"INSERT(actor_id,actor_name,connection_id,connection_name,key_id,method,request_id,tenant_id)"},
+		"pandokos_admin":   {"SELECT"},
+		"pandokos_worker":  {"DELETE", "SELECT"},
 	},
 	"connection_credential": {
 		"pandokos_gateway": {"SELECT"},
@@ -37,7 +42,7 @@ var brokerGrants = map[string]map[string][]string{
 	},
 }
 
-// T-1656: the schema lint has no finding with the three tables in the spec, and their grants are the matrix of
+// T-1656: the schema lint has no finding with the four tables in the spec, and their grants are the matrix of
 // section 5.2.
 func TestBrokerTablesLint(t *testing.T) {
 	t.Parallel()
