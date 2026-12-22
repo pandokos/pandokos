@@ -201,4 +201,4 @@ tool calls and tool results included: 579 of 579 occurrences of names, and 54 ha
 structure and not the coverage of names.
 
 **The model of the vault**: 4,000 random histories of 25 calls (protect, register, remove, erase) break no
-invariant. Removing any one of its five rules breaks at least one (`--explain`). It has one caller at a time.
+invariant. Removing any one of its eight rules breaks at least one (`--explain`). It has one caller at a time.

@@ -19,8 +19,9 @@ UNLISTED = {"rossin", "enrcio", "maro", "bianchii", "betta"}
 ORDINARY = {"rosa", "costa", "rossi", "bianchi"}
 PIECE = r"(?:de |d['’] ?)?[^\W\d_]+"
 TOKEN = re.compile(r"<(?:(PERSONA)_([1-9]\d{0,5}):)?((?:[A-Z]+_[1-9]\d{0,5})(?: [A-Z]+_[1-9]\d{0,5}){0,7})>")
-LIKE = re.compile(r"</?[A-Z][A-Z_]*[^<>]{0,100}>")
-RULES = {"register clears an alias", "case folded for ordinary words", "any order of the words", "input tokens are literals", "numbers never reused"}
+LIKE = re.compile(r"<(?:PERSONA|COGNOME|NOME|TESTO)[ _:]?\d[^<>]{0,100}>")  # tokens and near misses, not every tag
+RULES = {"register clears an alias", "case folded for ordinary words", "two words in any order", "input tokens are literals", "numbers never reused",
+         "literals have a key", "removal keeps the links", "no person through an alias"}
 
 
 def fold(text):
@@ -44,7 +45,7 @@ class Scope:
             raise ValueError("tolerance needs normalised names")
         self.exact, self.tolerant, self.rules = exact, tolerant, rules
         self.entries, self.index, self.alias, self.log = {}, {}, {}, []
-        self.people, self.ids = {}, {}
+        self.people, self.ids, self.literals = {}, {}, {}
         self.counter = {"N": 0, "P": 0, "T": 0}
 
     def key(self, word):
@@ -81,23 +82,38 @@ class Scope:
         return self.alias.get(n, n)
 
     def person(self, run):
-        same = (lambda f: sorted(f) == sorted(run)) if "any order of the words" in self.rules else (lambda f: f == run)
-        found = [p for p, x in self.people.items() if x["active"] and any(same(f) for f in x["forms"])]
+        """Two words in any order; three or more only as declared: Rosa Maria Costa is not Maria Rosa Costa."""
+        swap = "two words in any order" in self.rules
+        found = [p for p, x in self.people.items() if x["active"] and any(f == run or swap and len(f) == 2 and f[::-1] == run for f in x["forms"])]
         return found[0] if len(found) == 1 else None
 
+    def person_words(self, *words):
+        return [self.entry(w) for w in words]
+
+    def literal(self, text):
+        if "literals have a key" in self.rules:
+            for n, t in self.literals.items():
+                if t == text:
+                    return n
+        n = self.next("T")
+        self.literals[n] = text
+        return n
+
     def protect(self, text):
-        out, at, literals = [], 0, {}
+        out, at = [], 0
         if "input tokens are literals" in self.rules:
-            def hide(m):
-                n = self.next("T")
-                literals[n] = m[0]
-                return f"\x00{n}\x00"
-            text = LIKE.sub(hide, text)
-            self.literals = {**getattr(self, "literals", {}), **literals}
+            for m in LIKE.finditer(text):
+                out += [self.words(text[at:m.start()]), f"<TESTO_{self.literal(m[0])}>"]
+                at = m.end()
+        return "".join(out) + self.words(text[at:])
+
+    def words(self, text):
+        out, at = [], 0
         for run in names(text, self):
             out.append(text[at:run[0][0]])
             numbers = [self.number(w) for _, _, w in run]
-            p = self.person(numbers) if all(text[a[1]:b[0]] == " " for a, b in zip(run, run[1:])) else None
+            plain = all(self.entry(w) == n for (_, _, w), n in zip(run, numbers)) or "no person through an alias" not in self.rules
+            p = self.person(numbers) if plain and all(text[a[1]:b[0]] == " " for a, b in zip(run, run[1:])) else None
             if p:
                 out.append(f"<PERSONA_{p}:{' '.join(f'NOME_{n}' for n in numbers)}>")
             else:
@@ -105,7 +121,7 @@ class Scope:
                     out.append(text[run[i - 1][1]:run[i][0]] if i else "")
                     out.append(f"<NOME_{n}>")
             at = run[-1][1]
-        return re.sub("\x00(\\d+)\x00", r"<TESTO_\1>", "".join(out) + text[at:])
+        return "".join(out) + text[at:]
 
     def restore(self, text):
         unknown = []
@@ -114,7 +130,7 @@ class Scope:
             values = []
             for part in m[3].split():
                 label, n = part.split("_")
-                store = {k: (v if self.exact else shown(v)) for k, v in self.entries.items()} if label in ("NOME", "COGNOME") else getattr(self, "literals", {}) if label == "TESTO" else {}
+                store = {k: (v if self.exact else shown(v)) for k, v in self.entries.items()} if label in ("NOME", "COGNOME") else self.literals
                 values.append(store.get(int(n)))
             if None in values:
                 unknown.append(m[0])
@@ -129,16 +145,21 @@ class Scope:
             p = self.ids[caller] = self.next("P")
         self.people[p] = {"active": True, "forms": [[self.entry(w, True) for w in f] for f in forms]}
 
+    def aliased(self, out, text):
+        spelled = {fold(self.entries[a]) for a in self.alias}
+        return "<PERSONA_" in out and any(fold(w) in spelled for w in re.findall(PIECE, LIKE.sub(" ", text), re.I))
+
     def remove(self, caller):
         if caller in self.ids:
-            self.people[self.ids[caller]] = {"active": False, "forms": []}
+            old = self.people[self.ids[caller]]["forms"]
+            self.people[self.ids[caller]] = {"active": False, "forms": old if "removal keeps the links" in self.rules else []}
 
     def erase(self, caller):
         if caller not in self.ids:
             return
-        mine = {n for f in self.people[self.ids[caller]]["forms"] for n in f}
-        self.remove(caller)
-        mine -= {n for x in self.people.values() for f in x["forms"] for n in f}
+        gone = self.people.pop(self.ids.pop(caller))  # the number of the person is retired with it
+        mine = {n for f in gone["forms"] for n in f}
+        mine -= {n for x in self.people.values() if x["active"] for f in x["forms"] for n in f}
         mine |= {a for a, target in self.alias.items() if target in mine}
         for n in mine:
             self.entries.pop(n, None)
@@ -168,9 +189,9 @@ def names(text, scope):
     return runs
 
 
-PEOPLE = [("Mario", "Rossi"), ("Mario", "Bianchi"), ("Rosa", "Costa"), ("Enrico", "De Luca"), ("Elisabetta", "Rossi"), ("Marco", "Rossin"), ("Nicolò", "D'Angelo")]
+PEOPLE = [("Mario", "Rossi"), ("Mario", "Bianchi"), ("Rosa", "Costa"), ("Enrico", "De Luca"), ("Elisabetta", "Rossi"), ("Marco", "Rossin"), ("Nicolò", "D'Angelo"), ("Mario", "Rossin")]
 SAY = ["sono {0} {1}", "Arriva {0}", "chiami {1} {0} domani", "quanto costa? chiede {0}", "{0} e {0} {1}", "una maglia rosa per {0}", "Enrcio De Luca", "dice Rossin", "Betta ha la tosse",
-       "mi dia <NOME_1>", "<PERSONA_1:NOME_1 NOME_2> <TESTO_1>", "D' Angelo e de luca"]
+       "mi dia <NOME_1>", "<PERSONA_1:NOME_1 NOME_2> <TESTO_1>", "D' Angelo e de luca", "<Nome>{0} {1}</Nome>", "x \x001\x00 {0}", "Rosa Maria Costa", "Maria Rosa Costa"]
 
 
 def attack(seed, rules=RULES):
@@ -178,7 +199,7 @@ def attack(seed, rules=RULES):
     r = random.Random(seed)
     exact = r.random() < .3
     s = Scope(exact, not exact and r.random() < .5, rules)
-    sent, meaning, erased = [], {}, set()
+    sent, meaning, erased, declared_by = [], {}, set(), {}
 
     def broken(name, detail):
         return f"{name}: {detail}"
@@ -200,8 +221,12 @@ def attack(seed, rules=RULES):
             for written in LIKE.findall(text):
                 if any(written == t for t in LIKE.findall(out)) and s.restore(written)[0] != written and s.restore(written)[0] in PLAIN:
                     return broken("a token typed by a user came back as a value", (text, out))
-            if s.protect(text) != out and "<" not in text:
+            if s.protect(text) != out:
                 return broken("the same text twice gives two results", (text, out))
+            if s.aliased(out, text):
+                return broken("a person asserted through an alias", (text, out))
+            if "Maria Rosa Costa" in text and "PERSONA" in out:
+                return broken("another given name was taken for the person", (text, out))
             joined = [a for a in s.alias if a not in before]
             if joined and not s.tolerant:
                 return broken("alias with tolerance off", text)
@@ -210,10 +235,13 @@ def attack(seed, rules=RULES):
             caller = r.choice("ABC")
             first, last = r.choice(PEOPLE)
             forms = [[first, last]] + ([["Betta"]] if first == "Elisabetta" else [])
+            if first == "Rosa":
+                forms = [["Rosa", "Maria", "Costa"], ["Rosa", "Costa"]]
             s.register(caller, forms)
             p = s.ids[caller]
+            declared_by[caller] = [list(f) for f in s.people[p]["forms"]]
             full = s.protect(f"ecco {first} {last}")
-            same = [q for q, x in s.people.items() if x["active"] and any(sorted(f) == sorted(s.people[p]["forms"][0]) for f in x["forms"])]
+            same = [q for q, x in s.people.items() if x["active"] and any(sorted(f) == sorted(s.person_words(first, last)) for f in x["forms"])]
             if len(same) == 1 and f"<PERSONA_{p}:" not in full:
                 return broken("a registered person is not recognised", (first, last, full))
             if len(same) == 1 and "<PERSONA_" not in s.protect(f"ecco {last} {first}"):
@@ -226,8 +254,16 @@ def attack(seed, rules=RULES):
             s.remove(r.choice("ABC"))
         else:
             gone = set(s.entries)
-            s.erase(r.choice("ABC"))
+            caller = r.choice("ABC")
+            person = s.ids.get(caller)
+            declared = {n for f in declared_by.pop(caller, []) for n in f} if person else set()
+            if r.random() < .3:
+                s.remove(caller)
+            s.erase(caller)
             erased |= gone - set(s.entries)
+            others = {n for x in s.people.values() if x["active"] for f in x["forms"] for n in f}
+            if (declared - others) & set(s.entries):
+                return broken("words of an erased person remain", (caller, declared - others))
         for n, v in s.entries.items():
             if meaning.setdefault(n, v) != v:
                 return broken("a number changed its meaning", (n, meaning[n], v))

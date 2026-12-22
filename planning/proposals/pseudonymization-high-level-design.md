@@ -20,11 +20,12 @@ earlier bodies of work and joins them:
 Where the two disagree, this document proposes one answer and says why. Every decision has an
 identifier (`S-1`, `S-2`, …). They are proposals until the maintainer accepts them. **The
 model that recognises names and addresses has been chosen by the maintainer** after the measurements of
-section 5.2: Rizzo-PII, reduced (S-11). Section 9 lists what is still to be measured.
+section 5.2: Rizzo-PII, reduced (S-11). Section 9 lists what is still to be measured. The vault, the tokens and the
+register (section 4) come from a review in three rounds against the literature and an executable model of the rules.
 
-Words used throughout: a **token** is the substitute of a value (`[EMAIL_K7Q2]`); a **scope** is the
+Words used throughout: a **token** is the substitute of a value (`<EMAIL_1>`); a **scope** is the
 person or matter inside a tenant that a set of tokens belongs to (S-4); the **recognizer** is the
-statistical component that finds names and addresses; to **protect** is to replace values with tokens
+statistical component that finds names and addresses; the **register** holds the people a caller has declared (S-12); to **protect** is to replace values with tokens
 and to **restore** is the reverse. The module pseudonymizes; it does not anonymize (GDPR, article 4(5)).
 
 ## 1. Summary
@@ -34,8 +35,7 @@ and to **restore** is the reverse. The module pseudonymizes; it does not anonymi
    that is where the network contract goes (S-7).
 2. **The switch.** A tenant's policy says which service accounts are protected. The gateway asks for
    every call and refuses the call when protection is required and cannot be given (S-2, S-3).
-3. **The vault** of KM stays, with one addition: an optional scope (S-4). Without it a person cannot be
-   erased, and a guessed token could give back another person's value.
+3. **The vault** of KM stays, but belongs to a scope (S-4). Without a scope, tokens live only for the call.
 4. **Finding personal data** is the largest risk. Four stages, from the most certain to the least: values
    already known, checked patterns, term lists, the recognizer (S-6).
 5. **The recognizer runs beside Pandokos**, as an optional, stateless process. In pure Go the same model
@@ -43,8 +43,8 @@ and to **restore** is the reverse. The module pseudonymizes; it does not anonymi
 6. **The recognizer is Rizzo-PII with a reduced vocabulary, with rules and lists of Italian names around it**
    (S-11). On an invented and difficult corpus it covers 95.7% of names and 98.4% of addresses in 352 MB of
    memory. The target for names is missed by half a point at the lower end of the interval.
-7. **Each word of a name has its token**, and the service never joins two people (S-5). Tolerance to typing errors is
-   an option; a register of known people is optional too (S-12).
+7. **Each word of a name has its token.** The service never deduces who is who: the caller may declare it, and only
+   then does a token name a person (S-5, S-12). Tolerance to typing errors is an option.
 8. **The first integrator uses the direct API**, not the protection inside the gateway (section 7).
 9. **The order of the sprints changes**: the recognizer comes first, because it can stop the epic
    (section 10).
@@ -73,7 +73,7 @@ these gaps; section 11 gives the wording.
 | Known values are not used | The caller often knows the names already; finding them needs no model | S-6 |
 | Parts of a request that cannot be read | An image or a PDF carries personal data past every rule | S-8 |
 | No hardware budget | The module must run on a small server, beside PostgreSQL and the rest | S-7, 5.1 |
-| Unknown tokens are only "left untouched" | A program that talks to people must know, so as not to send `[NAME_X]` to a customer | S-10 |
+| Unknown tokens are only "left untouched" | A program that talks to people must know, so as not to send `<NAME_1>` to a customer | S-10 |
 
 ### 2.3 Defects of the current service not to inherit
 
@@ -159,154 +159,157 @@ This follows OPS-11 for credentials. LiteLLM and Bifrost both have paths that co
 
 ## 4. The token vault
 
-KM, section 9.3 stands: random tokens, a blind index, encrypted values. The additions follow.
+KM, section 9.3, decided a table owned by the module, a blind index and encrypted values. They stay. What
+follows changes who the entries belong to and what a token is.
 
-### S-4 — An optional scope
+### 4.1 Three layers
 
-**The disagreement.** KM gives a value one token in the whole tenant. The first integrator needs one set of
-tokens per contact. Both are right for their use, so the vault key becomes (tenant, **scope**, kind, blind
-index), where the scope is an opaque identifier chosen by the caller and may be absent.
+| Layer | What it holds | Who writes it | Known as |
+|---|---|---|---|
+| **Entries** | a word or a value, and its number | the service, on what it finds | tokenization with a lookup table ([ENISA](https://www.enisa.europa.eu/publications/pseudonymisation-techniques-and-best-practices), 5.1 and 5.2) |
+| **People** | which entries make up a person | only the caller | asserted, as opposed to inferred, entity resolution |
+| **Text for the model** | tokens, with the person only when it is certain | nobody: computed at each call | entity linking, where "no link" is an answer |
 
-| | Tenant-wide (no scope) | With a scope |
+**One rule holds it together: what a token restores depends on its entry only.** A wrong or outdated person can confuse
+the model; it cannot put the surname of somebody else in a text. The order in which messages and records arrive
+stops mattering, because nothing was deduced that later has to be undone.
+
+Recognising that two mentions are one person is a matter of the whole conversation, which the service does not
+see: it keeps no memory between calls. So the caller declares, the service writes, the model understands, as a reader would.
+Where the evidence is not enough, record linkage has a third answer, "possible link", and sends it to a person
+([Fellegi and Sunter, 1969](https://cs.cornell.edu/~shmat/courses/cs6434/fellegi-sunter.pdf)); here there is
+nobody to ask, so it counts as no link.
+
+### S-4 — A vault for each scope; without a scope, tokens for one call
+
+A **scope** is an opaque identifier chosen by the caller: a contact, a case. It must not be personal data. It comes in a field of
+the direct API or, through the gateway, in a header that is not forwarded, logged or put in the usage record. A policy can require it.
+
+| | With a scope | Without |
 |---|---|---|
-| Same token across calls | yes, for the whole tenant | yes, for that person |
-| What the provider can link | the same "Marco" across all customers | nothing across customers |
-| Erase one person | only value by value; a value shared by two people goes for both | delete the scope |
-| Similar words and known people (S-5, S-12) | no: too many values, too many namesakes | yes: a few values |
-| Token of another person written by a user | see the rule below | not restored |
+| Where tokens live | in the vault, until erased | in memory, until the answer is restored |
+| Same token in the next call | always | yes while the history only grows: numbers follow the order of appearance |
+| What the provider can link | the calls about one person | nothing |
+| Erase one person | yes | nothing is stored |
+| Register, similar words | yes | no |
 
-The caller gives the scope in a field of the direct API or, through the gateway, in a dedicated header that
-is not forwarded, logged or put in the usage record. It must not be personal data: a record identifier,
-never a phone number. A policy can require it.
+**This changes K-12**, which gave every value one token in the whole tenant, and had discarded tokens for one call because an
+application may compact its history. The objection holds less than it seemed: the application receives real values and sends them again, so each
+call is coherent in itself, and compacting loses the provider's cache in any case. In exchange, the store of
+all the names of all the customers of a tenant, which nobody could erase by person, is not created. The European guidelines ask for the
+smallest set of data with consistent pseudonyms, and prefer pseudonyms for one transaction where they are enough
+([EDPB 01/2025](https://www.edpb.europa.eu/our-work-tools/documents/public-consultations/2025/guidelines-012025-pseudonymisation_en), 117-121, version for
+consultation).
 
-**Tokens stay unique in the whole tenant**, whatever the scope. Merging two people is then moving rows:
-nothing is renumbered, tokens already in a history remain valid, and when both scopes hold the same value the
-older token is the one given from then on while the other still restores. The first integrator had planned a
-renumbering and a temporary table for messages in flight; neither is needed.
+What is lost without a scope, and must be said to who uses it: **embeddings** of different texts are not comparable, so they
+need a scope; **batch and asynchronous answers** are refused, because the call that reads them no longer has the
+tokens; a **signed reasoning block** cannot be renumbered if the application changes what comes before it.
 
-**What may be restored.** A short token can be guessed or copied by a user of the application. So the gateway
-restores **only the tokens it issued for that call**, never one that was already in the input, and the direct
-API restores only tokens of the scope named in the request.
+**Two contacts turn out to be one.** The absorbed scope is *retired*: it still restores its tokens, new texts go to the other, and
+erasing the second erases both. Nothing is moved or renumbered.
 
 ### S-5 — One token for each word of a name
 
-**The service never decides that two names are the same person.** Each word of a name has its token, so the
-model sees what a reader of the conversation would see and draws its own conclusions:
-
 | Written | The model receives |
 |---|---|
-| Sono Mario Rossi | Sono `[NAME_K7Q2]` `[NAME_M4T9]` |
-| Mario arriva alle 5 | `[NAME_K7Q2]` arriva alle 5 |
-| Viene anche Mario Bianchi | Viene anche `[NAME_K7Q2]` `[NAME_X3B8]` |
+| Sono Mario Rossi | Sono `<NAME_1> <NAME_2>` |
+| Mario arriva alle 5 | `<NAME_1>` arriva alle 5 |
+| Viene anche Mario Bianchi | Viene anche `<NAME_1> <NAME_3>` |
 
-The current service assumed that the same first name is the same person, and later messages changed what an
-earlier token restored: "Mario Rossi" came back as "Mario Bianchi". Here a surname cannot move to another person.
-A particle or an apostrophe belongs to the word that follows ("De Santis", "D'Angelo"). Other kinds keep one
-token for the whole value, normalised (`333 123 4567` and `+39 3331234567` are one).
+- **Numbers, not random codes.** They follow one counter for each kind in the scope and are never used twice, not even after an
+  erasure. The only measurement available favours them (see below). They can be guessed, so the defence is elsewhere: a text
+  coming in cannot contain valid tokens.
+- **Token-shaped text in the input is a value like another**: `<NAME_1>` typed by a user becomes `<TEXT_1>` and comes back as
+  it was. A caller that sends texts already protected, such as its own history, says so for that text; its tokens are
+  then checked against the scope. Only the exact shape and its near misses count, not every tag, or HTML and XML would be swallowed.
+- **Words.** A particle or an apostrophe belongs to the word that follows ("De Santis", "D'Angelo"); "Anna Maria" is two. Other
+  kinds have one token for the whole value (`333 123 4567` and `+39 3331234567` are one).
+- **One kind for every word**, `NAME`: before a declaration nobody can say whether "Alberti" is a name or a surname, and a token cannot be corrected.
+- **The price**: the provider sees that two people share a name, without knowing which.
 
-The price: the provider sees that two people share a name or a surname, without knowing which.
+**A declared person** is written around the tokens of the words, which are those already issued:
+`<PERSON_1:NAME_1 NAME_2>`. It appears only if the words are a declared name of **one** person of the scope: two words in any
+order, three or more as declared ("Rosa Maria Costa" is not "Maria Rosa Costa"). In every other case the words stay alone. The model
+may answer with a part, `<PERSON_1:NAME_1>` or `<NAME_1>`; `<PERSON_1>` alone is not restored but reported, because it does not say
+which words to write.
 
-**Two options**, set when a scope is created and fixed for its life, because tokens already issued depend on them:
+**The shape** is `<LABEL_n>` or `<PERSON_n:NAME_a NAME_b>`, with at most 8 words, 6 digits and 120 characters, so that a stream
+knows how much to hold. What resembles a token and is not one is reported by `check`. The language of the labels is a setting of the policy.
+
+**What is known about models and tokens.** The first integrator measured one model, 30 runs for each of two shapes: no
+token altered or exchanged in either; where the answer had to repeat phone and address, 10 times out of 10 with
+`<EMAIL_1>` and 5 out of 10 with `<EMAIL_1a2b3c4d>`. One token per word and the person around it are not yet
+verified: X-4.
+
+#### Two options, fixed when the scope is created
 
 | Option | Values | Meaning |
 |---|---|---|
-| `restore` | `normalized` (default) | names come back well written: "mario rossi" as "Mario Rossi", "d'angelo" as "D'Angelo" |
-| | `exact` | names come back as they were written, for programs that store data and restore it (use case E) |
-| `similar_words` | `off` (default), `on` | whether a word similar to a known one is related to it |
+| `restore` | `normalized` (default) | "mario rossi" comes back as "Mario Rossi" |
+| | `exact` | every text comes back as it was |
+| `similar_words` | `off` (default), `on` | a typing error gets the token of the right word |
 
-`similar_words: on` with `restore: exact` is refused: the first gives one token to several spellings, the second
-must return each of them. Without a scope `similar_words` is always off: among all the names of a tenant nearly every word has a
-similar one.
+**Normalised** restoration is a function of the entry and of nothing else, so it gives the same result today and in a year:
+the word in lower case with capitals added, after an apostrophe and on particles too ("De Luca", "D'Angelo"). Capitals and spaces after an apostrophe do not
+distinguish two words; accents do ("Nicolò", "Nicolo"). "McDonald" comes back as "Mcdonald". In **exact**, "mario" and "Mario" are two entries: the model loses that link.
+Finding a known word ignores capitals and accents in both.
 
-**Similar words**, with the option on:
-
-- **A typing error gets the token of the right word.** A word is an error if it is in no list of names, is not an
-  ordinary word, and exactly one word of the scope is one slip away (a letter changed, missing, added, or two
-  exchanged). It works in both orders: if "Enrcio" comes first and "Enrico" later, they share the token.
-- **A short form gets a linked token.** "Betta" is another word, not a wrong "Elisabetta", and may be another
-  person: it receives `[NAME_P5W3.2]` beside `[NAME_P5W3]` and always restores "Betta". The pairs come from a list
-  in the module; if two known names fit, there is no link.
-- **In doubt, a new token.** "Maria" is never an error for "Mario".
-
-Measured on 20,000 invented scopes: 91% of one-letter errors recovered; the word of another person taken for
-an error never, if it is in the lists, and in 0.06% of cases if it is not. In that case a wrong name is
-restored, which is why the option is off by default.
-
-**The text that a token restores** is, in `normalized`, the best spelling known: the one registered (S-12), else
-the one in the lists, else the first seen. **A token never changes; the spelling it restores can only be corrected.** In
-`exact`, spellings that differ only in capitals or accents are linked tokens, `.2`, `.3`, each with its text.
-
-In the vault a token can therefore have several blind indexes, one for each spelling. Comparing similar words
-needs the values of the scope in clear, in memory, for the time of the call; a scope holds few.
+**Similar words**, refused with `exact`. A word *arriving* in no list, not an ordinary word, of five letters or more, takes the token of the
+only word one slip away, if that one is declared or in the lists. Never the reverse: if the error comes first it stays apart. Measured:
+91% of one-letter errors recovered with no limit of length, 82% with it; the word of another person exchanged in at most 0.06% of cases. An exchange
+is a wrong name in a text, so the option is off by default, each one is reported and recorded, and **a person is never asserted through a similar word**. Declaring
+the word ends the relation for new texts. Short forms ("Betta") are not deduced: the caller declares them.
 
 Realistic fake names in place of tokens are excluded: a reader cannot tell them from real data.
 
-**What is known about models and tokens.** The first integrator has measured it with one model, 30 runs for each of
-two shapes, on conversations with a name, two e-mail addresses and a phone. **No token was altered or exchanged in either.** In the case where the
-answer had to repeat phone and address, the model did so 10 times out of 10 with a numbered token
-(`<EMAIL_1>`) and 5 out of 10 with a code of eight characters (`<EMAIL_1a2b3c4d>`), where it wrote "the address
-you gave us". A small sample, but it speaks for short tokens, and the random codes of this design must be
-compared with numbers.
-
-**Not yet verified**: one token per word, the suffix `.2`, other models. X-4 measures them before 16.2 freezes the
-shape; if the suffix confuses the models, a short form becomes a word like any other.
-
 ### S-12 — An optional register of known people
 
-A caller that has records can declare them; one that has none loses nothing but certainty. The service cannot
-know which of the two it is talking to, so nothing depends on the register.
+A caller that has records can declare people; nothing depends on it, because the service cannot know whether a caller has any.
 
 ```json
 {
   "scope": "c-42",
   "people": [
-    {"id": "42", "names": ["Mario Rossi"], "phones": ["+39 333 1234567"],
+    {"id": "42", "names": [{"given": "Mario", "family": "Rossi"}], "phones": ["+39 333 1234567"],
      "others": [{"label": "PLATE", "value": "AB123CD"}]},
     {"id": "57", "names": ["Elisabetta Rossi", "Betta"]}
   ]
 }
 ```
 
-**The schema is part of the OpenAPI document of Pandokos**, which is the source of truth of its API (API-02) and is
-published with every release. A caller reads it there or generates its client from it.
+**The schema is part of the OpenAPI document of Pandokos**, the source of truth of its API (API-02), published with every
+release. The caller translates its records into it; the service knows no format of its callers.
 
 | Field of a person | Required | Content |
 |---|---|---|
-| `id` | yes | identifier in the caller's system; never a name, a phone or an address |
-| `names` | no | full names, and short forms if known |
+| `id` | yes | identifier in the caller's system; never personal data, never given to another person |
+| `names` | no | full names and short forms, as one text or as `given` and `family` when the caller has them apart |
 | `phones`, `emails`, `addresses`, `tax_codes`, `ibans` | no | lists of texts |
-| `others` | no | any other value, with a label chosen by the caller |
+| `others` | no | any other value, searched as it is, with a label in capital letters that the model will see: it must not be personal data |
 
-The name of the field says what the value is, so the service has nothing to recognise. The fixed fields are the
-kinds it treats in a way of their own (words of a name, forms of a phone number). `others` is for all the rest:
-the value is searched as it is, ignoring case, and its token carries the label, `[PLATE_K7Q2]`. The label is
-visible to the model, so it must not be personal data: capital letters, digits and underscores, never the label
-of a fixed kind. A plate that nobody declared is found only by a custom pattern of the tenant (S-6). **An unknown field is refused**, with
-an error that names it: if it were ignored, the caller would believe protected a value that is not. New
-fields can be added without breaking who does not use them.
+An unknown field is refused, with an error that names it: if it were ignored, the caller would believe protected a value that is not.
 
-An **entity**, here a person, is a set of tokens with an identifier of the caller. **Tokens belong to words, not to entities**:
-"Rossi" is one token, part of both. This is what makes the order irrelevant:
+- **Before or after the messages.** Words already seen keep their tokens; the missing ones are created.
+- **`register` works person by person**: it creates or replaces those in the call and leaves the others alone. Repeating it changes nothing.
+- **`remove`** ends the declaration: the tokens still restore, the person is no longer written.
+- **`erase`** deletes the words and values that no other declared person has, and retires the number of the person. A word shared with
+  somebody never declared goes too: in doubt, erasing wins.
+- **Two people with the same full name** are never told apart, and "Rossi" belongs to both without conflict.
+- A name alone ("Mario") is that person only if the caller has declared it among the names: the assumption "same first name, same
+  person" is still possible, but it is the caller's.
 
-- **Records first.** The tokens are created at once. In the messages that follow, known words are found by
-  search and the recognizer looks for the rest.
-- **Messages first.** Words already have tokens, without an entity. The registration finds them by blind index,
-  creates only those that are missing, and corrects the spelling if needed. No token changes.
+**Does the person help the model?** For "Mario Rossi" little: equal tokens already say it. It counts for "Betta", which no word links to
+Elisabetta. If X-4 finds no gain, the person leaves the text, and the register remains to find values and to erase.
 
-Sending an entity again with the same `id` replaces it. An entity serves to find values without the recognizer,
-to fix their spelling, to tell the caller whose a token may be, and to erase a person: a word goes only if no
-other entity uses it.
+### 4.2 Rules checked by an executable model
 
-**To be decided by X-4: whether the model sees the person.** If it does not, the entity serves little and the
-register can become a plain list of known values. The candidate shape keeps the words and adds the person,
-`<PERSON_1:NAME_1 NAME_2>`, only when the text is exactly a name declared for one person. The words are the tokens
-already issued before the registration, `<NAME_1> <NAME_2>`, so old messages stay readable and restorable. A bare
-"Mario" stays `<NAME_1>`, unless the caller has declared it among the names of one person.
+[vault_model.py](../../experiments/pseudonymization/vault_model.py) runs random sequences of protect, register, remove and erase and checks that:
+an issued token always restores the same text; a number never changes meaning; nobody's name replaces another's; the same text gives the same tokens; the order of the calls does
+not change which words share a token; an erased person leaves no word of their own; a token typed by a user never returns a value. 4,000 sequences break none,
+and removing any of its eight rules breaks at least one. These become property tests of the product. Concurrency, retired scopes and texts already protected are not in the model.
 
-The caller translates its records into this document. The service knows no format of its callers and holds no
-mapping.
-Relations between people ("daughter of") are not stored for now: they are personal data that nothing in the
-service would read.
+**Two calls at once.** New entries are created in one transaction under a lock on the scope, after reading again. A unique constraint on (tenant, scope, kind, blind index) is the last defence.
+Every declaration, similar word, removal and erasure is recorded with numbers and reason, never with values.
 
 ### Keys, erasure and backups
 
@@ -351,7 +354,9 @@ characters not seen before.
 
 1. **Known values** of the scope: those already in the vault and those the caller registered (S-12). Search on
    whole words, ignoring case and accents, and with typing errors if the scope allows them (S-5). After the first time,
-   a name no longer depends on the model.
+   a name no longer depends on the model. **A known word that is also an ordinary word needs a second sign**: a capital inside a
+   sentence, another name beside it, a word that announces a name, or a low score of the recognizer. Otherwise, once Mrs Costa is known, "quanto costa?" would be
+   hidden for ever. Words left for this reason are counted in the answer; a policy can ask to replace them always.
 2. **Checked patterns**: e-mail, phone, Italian tax code, IBAN, cards, VAT number, with the checksum where it
    exists, and the tenant's custom patterns.
 3. **Term lists** of the tenant.
@@ -363,6 +368,53 @@ value and can uncover more than intended. A token already present in the text is
 
 The size of stage 1 is bounded because it works inside a scope. Stages 1 to 3 are Go code in the binary and
 work without the recognizer: an installation with one container and PostgreSQL stays complete.
+
+### S-13 — Texts with JSON inside
+
+What a model receives is full of JSON: results of tools, arguments, records inside a sentence. Measured on 400 invented documents and on
+real calls of the first integrator:
+
+- **The whole text is analysed, structure included.** It works better than each value alone, because keys give context.
+- **Dates and times are not names.** They were the real damage: a word with a digit is no name, and the labels of the model for
+  dates, times and ages do not count.
+- **Escapes are decoded first**, in any text, because JSON is often cut or inside a sentence. In `"Ciao\nMario"` the service would otherwise read "nMario" and break the document
+  by replacing it; `"Nicol\u00f2"` would not be read at all.
+- **Only strings change**, keys included (children listed by name). A number to be replaced becomes a string, and is restored as a number.
+- **A valid document stays valid**, with keys still distinct in each object, or the call is refused.
+- **Restoring**: arguments of tools and answers declared as JSON are held until complete and rewritten as JSON; prose is not. Many serialisers, Go's included,
+  write `<` as `\u003c`: it is decoded before looking for tokens.
+
+Not guaranteed: XML, HTML, YAML and Markdown tables stay readable but not necessarily valid. A name inside an identifier or a file name
+("rossi_mario.pdf") is not found. A schema that admits only fixed values or a format can refuse a token.
+
+### S-14 — Where to intervene
+
+In a typical call of the first integrator 28,000 characters of 73,000 are instructions and tool definitions, the same for every customer.
+
+**The policy decides, for the service accounts it is bound to (S-2):**
+
+| `analyse` | What is analysed | For |
+|---|---|---|
+| `all` (default) | everything, except what is excluded | applications that know nothing of pseudonymization |
+| `marked` | only what the application marks | applications that build their prompts knowing where personal data is |
+
+- **In `all`**, the policy excludes texts by role and by name of tool. System messages are not excluded by themselves: many applications put data of the customer in them.
+- **In `marked`**, a call that marks nothing and does not say so is refused: it is more likely a mistake than a text without personal data.
+- **The caller does not choose the mode**, and in `all` nothing it sends can exclude a text unless the policy allows it.
+- **In both, what is not analysed is still checked, not changed**, with the cheap stages (known values and patterns). What is found is counted, and a policy can refuse
+  the call: it reveals personal data in the instructions, or a forgotten mark. Changing it would make the instructions different for each customer and lose the
+  provider's cache.
+
+**How an application marks.** In the direct API each text is sent apart, with its treatment, `full` or `skip`, and with its kind (`name`, `phone`) if the caller knows it, so that
+nothing has to be recognised. **Inside one text, and through the gateway, with markers of Pandokos**:
+
+```text
+<<pandokos:CODE:skip>> ... <<pandokos:CODE:end>>
+<<pandokos:CODE:protect>> ... <<pandokos:CODE:end>>
+```
+
+`CODE` is random, new for each call and declared outside the text, in a field or a header. A marker without it is ordinary text, so a user cannot write one: it is the principle of the
+boundary in a MIME message. Markers are removed before the text leaves: the model does not see them. They are not nested, and one not closed refuses the call.
 
 ### S-7 — The recognizer is a separate, optional, stateless process
 
@@ -451,13 +503,15 @@ let through every new block type a provider adds.
 
 | Part | Treatment |
 |---|---|
-| System and developer text, user text, **earlier answers of the assistant** | protected |
-| Tool results, and tool arguments in the history | protected; JSON is parsed and its string values protected, keys kept |
+| System and developer text, user text, **earlier answers of the assistant** | protected, unless the policy skips them (S-14) |
+| Tool results, and tool arguments in the history | protected (S-13) |
 | Reasoning blocks, their signatures and encrypted content | never changed, in either direction: a signature must match |
 | Names, identifiers, roles, types, tool definitions and schemas | not changed; documented |
 | Images, audio, files | cannot be read: the call is **refused** unless the policy says otherwise |
 | `previous_response_id`, `conversation` | refused for a protected account: the text is at the provider and its tokens are not in this call |
-| `/v1/embeddings`, `count_tokens` | protected like the others; an embedding has nothing to restore |
+| `count_tokens` | protected like the others |
+| `/v1/embeddings` | protected with a scope; refused without (S-4) |
+| Batches and background answers | refused without a scope (S-4) |
 
 Earlier answers matter most. The application received them restored, so they come back in clear; PasteGuard
 sends them on in clear for two of its three formats.
@@ -490,11 +544,13 @@ family, and with S-8 the largest part of the epic's code.
 
 | Operation | What it does | Permission |
 |---|---|---|
-| protect | texts and scope in; texts with tokens out, same number and order, in one call | protect |
-| restore | texts with tokens and scope in; real values out, with the list of unknown tokens. On request it refuses instead of restoring in part | restore |
-| check | says which tokens of a text are unknown, without revealing any value | protect |
-| register | declares the known people of a scope, before or after their messages (S-12); optional | protect |
-| merge, erase | joins two scopes; erases a scope or a single value | manage |
+| protect | texts and scope in, each with its treatment; texts with tokens out, same number and order, with counts and similar words applied | protect |
+| restore | texts with tokens and scope in; real values out, with the list of what was not restored. On request it refuses instead of restoring in part | restore |
+| check | says which tokens are unknown, incomplete or nearly right, without revealing any value | protect |
+| register, remove | declare people and end a declaration (S-12); optional | protect |
+| erase, retire | erase a scope, a person or a value; retire a scope into another | manage |
+
+**A text is restored once.** A value may itself look like a token, if a user typed it; restoring the result again would replace it.
 
 Restoring is audited once per call, with the tokens. The audit log of a tenant is written under a lock (ADR
 0065) and an agent restores several times per turn, so the load is measured in 16.2 before the rule is
@@ -539,9 +595,9 @@ or directory of their own, outside the product.
 | X-1 | Do we have a corpus that resembles real messages? | **Mostly done**: 8,310 invented messages and 480 dialogues. Left: long texts, texts with medicines and diseases in quantity, names in other alphabets | a second person has checked a sample | 16.1 |
 | X-2 | Which recognizer? | **Done**: S-11 | names reach 95% at the lower end of the interval too, on messages not written by the author of the rules | 16.1 |
 | X-3 | Does it fit the small server? | **Partly done**: memory and time of the model alone, on 2 vCPU. Left: in its container beside PostgreSQL and Pandokos; histories of 1, 10 and 50 messages; 1, 4 and 8 calls at once; whether dividing long texts loses names | within the budget, with the maximum useful load written down | 16.1 |
-| X-4 | Do models understand and copy the tokens? | **Partly done** by the first integrator, for whole values and one model (S-5). Left (`models.py`): real names, words only, words with the person (S-12), and names told apart from surnames; then random codes against numbers; one token per word against one per whole name; with and without `.2`; two lengths; on the providers in use: who is who in the dialogues of X-1, answers, tool arguments, long conversations, Italian agreement of gender | altered tokens under 0.5% for the chosen shape, or a short instruction that gets there; people understood no worse than with one token per whole name | 16.2 |
+| X-4 | Do models understand and copy the tokens? | **Partly done** by the first integrator (S-5). Left, with `models.py`: real names, one token per written form, one per word, words with the person, names told apart from surnames; on the providers in use: who is who, declared short forms, surname first, arguments of tools, long conversations; then Italian agreement of gender | at least 600 answers without an altered token for the chosen shape, which is what "under 0.5%" needs; people understood no worse than with one token per form; the person kept only if it helps | 16.2 |
 | X-5 | Can streams be rewritten? | A prototype on recorded streams of both families, cut at every byte, with interleaved blocks and tool arguments | the restored stream equals the restored whole answer at every cut | 16.4 |
-| X-6 | How many errors can `similar_words` recover? | **Done** on invented scopes: S-5. Left: foreign names, and short forms missing from the list | the share of names exchanged by mistake is known for foreign names too | 16.2 |
+| X-6 | How many errors can `similar_words` recover, and at what price? | **Done** on invented scopes: S-5. Left: foreign names, and short forms missing from the list | the share of names exchanged by mistake is known for foreign names too | 16.2 |
 
 ### 9.1 The extract from the current service
 
@@ -565,13 +621,14 @@ changes the installation.
 | Sprint | Content | Before |
 |---|---|---|
 | **16.1 The recognizer** | X-1, X-2 and X-3; the contract, the image, its limits and its canary tests | part of 16.3 |
-| **16.2 Vault and direct API** | X-4 and X-6; vault with scope, tokens per word, the two options, register, merge, erase; protect, restore, check; batch sealing in the kernel | 16.1 |
+| **16.2 Vault and direct API** | X-4 and X-6; vault by scope, tokens per word, `restore`; register, remove, erase, retire; protect, restore, check, with JSON and treatments (S-13, S-14); batch sealing in the kernel | 16.1 |
 | **16.3 Detection and policies** | the four stages, checked patterns, lists; policies and their binding to accounts; refusal rules | 16.2 and 16.3 |
 | **16.4 Inside the gateway** | X-5; the port, the analysis of requests and the restoration of answers for both families; the cache of results | 16.4 |
 | **16.5 Lifecycle and proof** | export, deletion and move; provider SDK tests; documentation of measured limits | 16.5 |
 
-After 16.3 the first integrator has all it needs; 16.4 can be moved to a later release if the epic proves too
-large. Router mode, after 1.0, reuses the port and the module; only the search for text in a body is
+After 16.3 the first integrator has all it needs; 16.4, and with it the tokens for one call, can be moved to a later release if the
+epic proves too large. **`similar_words` comes last**, when the rest is measured on real
+traffic. The mode `marked` starts with the direct API; markers inside a text come with 16.4, where they are needed. Router mode, after 1.0, reuses the port and the module; only the search for text in a body is
 rewritten.
 
 ## 11. Changes to the requirements, once accepted
@@ -579,14 +636,18 @@ rewritten.
 | ID | Change |
 |---|---|
 | PSN-02 | Policies with an allow list; bound to service accounts, with a tenant default and exemptions for accounts and models; the caller cannot weaken one |
-| PSN-04 | An optional scope in the key of the vault; tokens unique in the tenant; one key domain |
-| PSN-05 | Restoration limited to the scope; unknown tokens listed; `check`, `register`, `merge`; `normalized` or `exact` |
+| PSN-04 | The vault belongs to a scope; tokens are numbers, unique in the scope and never reused; without a scope tokens live for one call and nothing is stored |
+| PSN-05 | Restoration limited to the scope; what is not restored is listed; `check`, `register`, `remove`, `retire`; `normalized` or `exact` |
+| PSN-06 | One query to the vault only when there is a scope |
+| PSN-10, PSN-11 | Export and stated limits follow PSN-04: without a scope the provider sees no stable token |
 | PSN-07 | The gateway restores only the tokens issued for the call; tool arguments included |
 | PSN-08 | A person is erased by erasing a scope, or one entity in it |
 | PSN-12 | The thresholds and the hardware budget of 5.1; the recognizer is optional and separate |
 | PSN-13 (new) | A call that needs protection and cannot have it is refused; nothing is forwarded |
 | PSN-14 (new) | Values already known to a scope are found without the recognizer |
 | PSN-15 (new) | Content that cannot be analysed is refused unless the policy allows it |
+| PSN-16 (new) | Valid JSON stays valid after protection and after restoration |
+| PSN-17 (new) | The policy of a service account says whether everything is analysed or only what the application marks; what is not analysed is still checked |
 
 ## 12. Risks
 
@@ -597,6 +658,8 @@ rewritten.
 - **Cost on long histories.** The cache covers repetition, not the first call of a long conversation. The
   chosen model takes 0.8 s for 1,500 characters on 2 vCPU, so about 8 s for 15,000, extrapolated: too much for a
   chat, unless each message is analysed when it arrives. X-3 measures it.
+- **What stays unsafe by nature**: names the recognizer misses, in lower case above all; names inside identifiers; a similar word exchanged,
+  whose old text keeps the wrong name; a signed reasoning block when an application without a scope rewrites its history.
 - **The vault is a collection of personal data.** Encryption, scopes, erasure and canary tests answer it; the
   threat model is extended in epic 10.
 - **Health and other sensitive content still reaches the provider.** The module hides who, not what. Whether
@@ -604,12 +667,13 @@ rewritten.
 
 ## 13. For the maintainer to confirm
 
-1. **S-4**, the optional scope: it changes a decision accepted in KM (K-12).
+1. **S-4**, no vault without a scope: it reopens K-12 (P-9 in KM), already reopened twice.
 2. **S-3 and S-8**, refusal as the only behaviour, attachments included.
 3. **The first integrator uses the direct API** (section 7), and Pandokos replaces the service it had planned
    to build.
 4. **S-7**, a second container, needed only for names and addresses.
 5. **The new order of the sprints**, and 16.4 as the first item to move if the release is too large.
 6. **The budget of 5.1**: 600 MB and 100 ms on 2 vCPU / 4 GB.
-7. **S-5**, the defaults (`normalized`, similar words off) and a linked token for short forms; **S-12**, no relations
-   between people.
+7. **S-5**: the defaults (`normalized`, similar words off) and similar words after the first release.
+8. **S-14**: in `marked`, a call that marks nothing is refused; markers inside a text with 16.4.
+9. **S-5 and S-12**: whether the person appears in the text, after X-4.

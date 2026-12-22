@@ -2,10 +2,10 @@
 
     python3 models.py --check                      no network: proves that the script itself is right
     python3 models.py --show                       prints what a model would receive, in every shape
-    OPENAI_API_KEY=... python3 models.py MODEL     about 280 short calls; prints the table, writes answers.jsonl
+    OPENAI_API_KEY=... python3 models.py MODEL     about 350 short calls; prints the table, writes answers.jsonl
 
 Works with any address that speaks the OpenAI chat format (OPENAI_BASE_URL). All names are invented. Every
-question is asked in four shapes, `clear` being the real names: it says how much is lost because of the tokens.
+question is asked in five shapes, `clear` being the real names: it says how much is lost because of the tokens.
 Standard library only.
 """
 import argparse
@@ -24,6 +24,8 @@ import words
 
 SHAPES = {
     "clear": "",
+    "forms": "I nomi delle persone sono sostituiti da riferimenti, per esempio <NOME_1>. Ogni modo di scrivere un nome ha il suo; "
+             "lo stesso testo ha sempre lo stesso riferimento.",
     "words": "I nomi delle persone sono sostituiti da riferimenti: ogni parola di un nome ha il suo, per esempio <NOME_1>. "
              "La stessa parola ha sempre lo stesso riferimento.",
     "person": "I nomi delle persone sono sostituiti da riferimenti: ogni parola di un nome ha il suo, per esempio <NOME_1>. "
@@ -110,6 +112,8 @@ class Conversation:
         parts = self.forms(number, how)
         if self.shape == "clear":
             return " ".join(parts)
+        if self.shape == "forms":
+            return f"<{self.word(' '.join(parts), False)}>"
         tokens = [self.word(p, p == self.people[number - 1][1]) for p in parts]
         if registered and self.shape.startswith("person") and how in ("", "r", "n"):
             return f"<PERSONA_{number}:{' '.join(tokens)}>"
