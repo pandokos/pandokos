@@ -28,6 +28,11 @@ func TestPreviousReleaseAndConnections(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "applied 0030_connection_calls") {
 		t.Fatalf("migrate --rolling-only: exit %d, want 0030_connection_calls applied\n%s%s", code, out, errs)
 	}
+	// This release refuses to create a connection (upgrade_pending) until the upgrade is declared complete. The
+	// processes of the previous release keep running here, so that they hear what such changes send.
+	if code, out, errs := this.Run(t, w.env, "upgrade", "complete"); code != 0 {
+		t.Fatalf("upgrade complete: exit %d\n%s%s", code, out, errs)
+	}
 	admin := this.WithCanaries(w.inst.Canaries).Serve(t, w.env, "--role", "admin")
 	admin.Ready(t)
 	cli := func(args ...string) {
