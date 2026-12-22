@@ -27,11 +27,9 @@ const (
 	CodeUpstreamUnreachable   = "upstream_unreachable"
 	CodeUpstreamTimeout       = "upstream_timeout"
 	CodeUnavailable           = "unavailable"
+	CodeRenewalFailed         = "renewal_failed"
 	CodeInternal              = "internal"
 )
-
-// CodeRenewalFailed is the code of a connection whose credential could not be renewed.
-const CodeRenewalFailed = "renewal_failed"
 
 // titles are the constant titles of the problems: nothing of a request, of an error or of an answer is in them.
 var titles = map[string]string{
@@ -48,6 +46,7 @@ var titles = map[string]string{
 	CodeUpstreamUnreachable:   "The external API could not be reached",
 	CodeUpstreamTimeout:       "The external API did not answer in time",
 	CodeUnavailable:           "Unavailable",
+	CodeRenewalFailed:         "The credential of the connection could not be renewed",
 	CodeInternal:              "Internal error",
 }
 

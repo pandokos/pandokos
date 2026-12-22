@@ -50,18 +50,6 @@ var (
 	ErrNoCredential = errors.New("call: the connection has no credential")
 )
 
-// RenewalError is a token that could not be renewed.
-type RenewalError struct {
-	Class      string
-	RetryAfter time.Duration
-}
-
-// Error names the class only.
-func (e *RenewalError) Error() string { return "call: renewal failed: " + e.Class }
-
-// Refused marks the access token of a connection as refused by the API.
-func (r *Resolver) Refused(context.Context, tenant.ID, Resolved) {}
-
 // ErrNotAdmitted is ErrNotFound for a connection that exists and does not admit the account: the caller is told
 // the same, the operator's line tells them apart.
 var ErrNotAdmitted = fmt.Errorf("%w: the account is not admitted", ErrNotFound)
@@ -92,11 +80,6 @@ type ResolverOptions struct {
 	TokenTimeout time.Duration // credential-broker.oauth.token_timeout
 }
 
-// Sealer seals what a token request obtains for a record of the tenant; *vault.Sealer is one.
-type Sealer interface {
-	Seal(ctx context.Context, tx store.Tx, id tenant.ID, record string, plaintext secret.Secret) (vault.Sealed, error)
-}
-
 // entry is a ready connection with the access to it.
 type entry struct {
 	resolved Resolved
@@ -119,11 +102,16 @@ type Resolver struct {
 	now  func() time.Time
 	ttl  time.Duration
 
+	oauth        *oauth.Client
+	sealer       Sealer
+	tokenTimeout time.Duration
+
 	mu         sync.Mutex
 	maxEntries int // maxCacheEntries
 	tenants    map[tenant.ID]map[string]entry
 	n          int
 	epoch      uint64 // bumped by every invalidation, so a read that raced one is not kept
+	flights    map[flightKey]*flight
 }
 
 var _ Connections = (*Resolver)(nil)
@@ -146,7 +134,8 @@ func NewResolver(o ResolverOptions) (*Resolver, error) {
 		now = time.Now
 	}
 	return &Resolver{db: o.DB, keys: keys, log: o.Logger, now: now, ttl: o.CredentialTTL,
-		maxEntries: maxCacheEntries, tenants: map[tenant.ID]map[string]entry{}}, nil
+		oauth: o.OAuth, sealer: o.Sealer, tokenTimeout: o.TokenTimeout,
+		maxEntries: maxCacheEntries, tenants: map[tenant.ID]map[string]entry{}, flights: map[flightKey]*flight{}}, nil
 }
 
 // Resolve returns the connection called name of the principal's tenant, ready for a call: the account is admitted
@@ -189,7 +178,20 @@ func (r *Resolver) Resolve(ctx context.Context, p authz.Principal, requestID, na
 	case row.CredentialID == nil || row.KeyVersion == nil:
 		return Resolved{}, ErrNoCredential
 	}
-	if e.resolved, err = r.open(ctx, tid, requestID, row); err != nil {
+	if (connection.Scheme{Type: connection.SchemeType(row.Scheme)}).OAuth() {
+		got, err := r.renewable(ctx, tid, requestID, row)
+		if err != nil {
+			return Resolved{}, err
+		}
+		e.resolved = got.resolved
+		// The entry ends before the token is due: what is kept is never a token that should have been renewed.
+		if !got.due.IsZero() && got.due.Before(e.expires) {
+			e.expires = got.due
+		}
+		if !e.expires.After(r.now()) {
+			return e.resolved, nil
+		}
+	} else if e.resolved, err = r.open(ctx, tid, requestID, row); err != nil {
 		return Resolved{}, err
 	}
 	r.keep(tid, name, e, epoch)
@@ -202,15 +204,9 @@ func (r *Resolver) open(ctx context.Context, tid tenant.ID, requestID string, ro
 	if err != nil { // the text of the error holds the address
 		return Resolved{}, fmt.Errorf("%w: the stored address of a connection does not parse", vault.ErrUnavailable)
 	}
-	plain, err := r.keys.Unseal(ctx, tid, *row.CredentialID, *row.KeyVersion, row.Sealed)
+	plain, err := r.unseal(ctx, tid, requestID, *row.CredentialID, *row.KeyVersion, row.Sealed)
 	if err != nil {
-		var ue *vault.UnsealError
-		if errors.As(err, &ue) {
-			r.log.Error("credential cannot be opened", "request_id", requestID,
-				"data_key_version", *row.KeyVersion, "kek_version", ue.KEKVersion, "cause", ue.Cause)
-			err = ue.Err
-		}
-		return Resolved{}, fmt.Errorf("%w: %w", vault.ErrUnavailable, err)
+		return Resolved{}, err
 	}
 	s := connection.Scheme{Type: connection.SchemeType(row.Scheme)}
 	if row.HeaderName != nil {
@@ -220,6 +216,21 @@ func (r *Resolver) open(ctx context.Context, tid tenant.ID, requestID string, ro
 		s.Username = *row.Username
 	}
 	return Resolved{ID: row.ID, Name: row.Name, Base: base, Private: row.Private, Scheme: s, Secret: plain}, nil
+}
+
+// unseal opens a sealed value of a tenant. The line of a failure names no tenant.
+func (r *Resolver) unseal(ctx context.Context, tid tenant.ID, requestID, record string, version int32, sealed []byte) (secret.Secret, error) {
+	plain, err := r.keys.Unseal(ctx, tid, record, version, sealed)
+	if err != nil {
+		var ue *vault.UnsealError
+		if errors.As(err, &ue) {
+			r.log.Error("credential cannot be opened", "request_id", requestID,
+				"data_key_version", version, "kek_version", ue.KEKVersion, "cause", ue.Cause)
+			err = ue.Err
+		}
+		return secret.Secret{}, fmt.Errorf("%w: %w", vault.ErrUnavailable, err)
+	}
+	return plain, nil
 }
 
 // cached returns the live entry of a connection, and the epoch a read that follows a miss is kept under.

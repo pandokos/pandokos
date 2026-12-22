@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"runtime/debug"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -26,6 +27,7 @@ import (
 	"github.com/pandokos/pandokos/internal/buildinfo"
 	"github.com/pandokos/pandokos/internal/kernel/audit"
 	"github.com/pandokos/pandokos/internal/kernel/authz"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/credentialbroker/perm"
 	"github.com/pandokos/pandokos/internal/requestid"
 )
@@ -71,6 +73,9 @@ const (
 // ioGrace is added to max_duration for the deadlines of the caller's connection, so that the call's own end comes
 // first and is the one that is answered and reported.
 const ioGrace = 5 * time.Second
+
+// refuseTimeout bounds the mark of a token that the external API refused, which the answer waits for.
+const refuseTimeout = 2 * time.Second
 
 // methods are the ones that are forwarded.
 var methods = []string{http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch,
@@ -148,6 +153,7 @@ type state struct {
 	sw                *statusWriter
 	callerCx, outCx   context.Context
 
+	tenant    tenant.ID
 	resolved  Resolved
 	out       outRequest
 	injected  string
@@ -297,11 +303,15 @@ func (h *Handler) request(r *http.Request, st *state) (string, target, bool) {
 func (h *Handler) connection(ctx context.Context, st *state, p authz.Principal, name string) bool {
 	res, err := h.conns.Resolve(ctx, p, st.id, name)
 	if err == nil && res.Base != nil {
-		st.resolved = res
+		st.tenant, st.resolved = p.TenantID, res
 		return true
 	}
 	gone(st)
+	var renewal *RenewalError
 	switch {
+	case errors.As(err, &renewal):
+		st.sw.Header().Set("Retry-After", retryAfter(renewal.RetryAfter))
+		problem(st, http.StatusBadGateway, CodeRenewalFailed)
 	case errors.Is(err, ErrNotFound):
 		st.refusal = "unknown"
 		if NotAdmitted(err) {
@@ -316,6 +326,11 @@ func (h *Handler) connection(ctx context.Context, st *state, p authz.Principal, 
 		retry(st, retryUnavailable)
 	}
 	return false
+}
+
+// retryAfter is a wait in whole seconds, rounded up, from 1 to 300.
+func retryAfter(d time.Duration) string {
+	return strconv.FormatInt(int64(min(max((d+time.Second-1)/time.Second, 1), 300)), 10)
 }
 
 // record runs step 7: no credential is used for a call that has no record.
@@ -472,6 +487,12 @@ func (h *Handler) modifyResponse(resp *http.Response) error {
 		return errUpgrade
 	}
 	st.upstreamStatus, st.ttfb = resp.StatusCode, h.now().Sub(st.forwardAt)
+	// The answer passes as it is and nothing is sent twice; the token is renewed at the next call.
+	if resp.StatusCode == http.StatusUnauthorized && st.resolved.Renewable {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(resp.Request.Context()), refuseTimeout)
+		h.conns.Refused(ctx, st.tenant, st.resolved)
+		cancel()
+	}
 	st.echoes = filterResponse(resp.Header, secretIn(st.resolved.Scheme, st.injected), st.injected)
 	// The server would add these two: what the API did not send is not there.
 	for _, name := range []string{"Content-Type", "Date"} {
