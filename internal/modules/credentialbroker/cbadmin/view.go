@@ -3,6 +3,7 @@ package cbadmin
 import (
 	"context"
 	"slices"
+	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/admin"
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
@@ -96,7 +97,7 @@ func view(c queries.PandokosConnection, access adminapi.ConnectionAccess, k *que
 	out := adminapi.Connection{
 		ID: c.ID, Name: c.Name, Description: c.Description, BaseURL: c.BaseUrl, Private: c.Private, Enabled: c.Enabled,
 		Scheme: apiScheme(schemeOf(c)), Access: access,
-		Status:    adminapi.ConnectionStatus(connection.Status(c.Enabled, k != nil)),
+		Status:    adminapi.ConnectionStatus(connection.StatusOf(c.Enabled, k != nil, c.Scheme, connection.Grant{}, time.Time{})),
 		CreatedAt: c.CreatedAt.UTC(), UpdatedAt: c.UpdatedAt.UTC(),
 	}
 	if k != nil {

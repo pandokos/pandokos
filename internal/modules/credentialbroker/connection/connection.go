@@ -3,7 +3,6 @@
 package connection
 
 import (
-	"errors"
 	"net/netip"
 	"regexp"
 	"slices"
@@ -37,7 +36,7 @@ const (
 const TypeOAuth2ClientCredentials = "oauth2_client_credentials" //nolint:gosec // the name of a scheme, not a credential
 
 // Types are the scheme types, in the order of the API document.
-var Types = []string{string(SchemeAPIKeyHeader), string(SchemeBearer), string(SchemeBasic)}
+var Types = []string{string(SchemeAPIKeyHeader), string(SchemeBearer), string(SchemeBasic), TypeOAuth2ClientCredentials}
 
 // Scheme is a presentation scheme with its members.
 type Scheme struct {
@@ -49,30 +48,78 @@ type Scheme struct {
 	Scopes                         []string
 }
 
-var errNotImplemented = errors.New("not implemented")
+// The ways a client presents itself to a token endpoint.
+const (
+	clientAuthBasic = "basic"
+	clientAuthPost  = "post"
+)
 
 // OAuth reports whether the credential of the scheme is obtained and renewed by the broker.
-func (s Scheme) OAuth() bool { return false }
+func (s Scheme) OAuth() bool { return s.Type == TypeOAuth2ClientCredentials }
 
 // Equal reports whether two schemes say the same.
 func (s Scheme) Equal(o Scheme) bool {
-	return s.Type == o.Type && s.HeaderName == o.HeaderName && s.Username == o.Username
+	return s.sameClient(o) && slices.Equal(s.Scopes, o.Scopes)
 }
 
-// CanonicalEndpointURL returns the canonical form of a token address.
-func CanonicalEndpointURL(string, bool) (string, error) { return "", errNotImplemented }
+// sameClient reports whether two schemes differ in the scopes at most.
+func (s Scheme) sameClient(o Scheme) bool {
+	return s.Type == o.Type && s.HeaderName == o.HeaderName && s.Username == o.Username &&
+		s.TokenURL == o.TokenURL && s.ClientID == o.ClientID && s.ClientAuth == o.ClientAuth
+}
 
-// CheckScopes checks the scopes of a connection.
-func CheckScopes([]string) error { return errNotImplemented }
+// CanonicalEndpointURL returns the canonical form of a token address: that of a base address, but for a trailing
+// slash, which is kept.
+func CanonicalEndpointURL(raw string, private bool) (string, error) {
+	return canonicalURL("scheme.token_url", raw, private, true)
+}
 
-// CheckToken checks a token that a provider returned.
-func CheckToken([]byte) error { return errNotImplemented }
+// CheckScopes checks the scopes of a connection (RFC 6749, section 3.3).
+func CheckScopes(scopes []string) error {
+	if len(scopes) > maxScopes {
+		return invalid("scheme.scopes", "must have at most 64 values")
+	}
+	seen := map[string]bool{}
+	for i, v := range scopes {
+		field := "scheme.scopes[" + strconv.Itoa(i) + "]"
+		if len(v) < 1 || len(v) > maxScope || strings.ContainsFunc(v, func(r rune) bool { return r < 0x21 || r > 0x7e || r == '"' || r == '\\' }) {
+			return invalid(field, "must be 1 to 255 printable ASCII characters without a space, a quote or a backslash")
+		}
+		if seen[v] {
+			return invalid(field, "must not repeat a value")
+		}
+		seen[v] = true
+	}
+	return nil
+}
+
+// headerSecret is the rule of a value that goes in a header as it is: nothing in it can end the line.
+func headerSecret(value string) error {
+	if len(value) < 1 || len(value) > maxSecretBytes {
+		return invalid("secret", "must have 1 to 8192 bytes")
+	}
+	if strings.ContainsFunc(value, func(r rune) bool { return r < 0x20 || r > 0x7e }) ||
+		strings.HasPrefix(value, " ") || strings.HasSuffix(value, " ") {
+		return invalid("secret", "must be printable ASCII with no space at either end")
+	}
+	return nil
+}
+
+// CheckToken checks a token that a provider returned, before anything is stored or sent.
+func CheckToken(token []byte) error { return headerSecret(string(token)) }
 
 // Discard says what a change of a connection discards.
 type Discard struct{ Credential, Grant bool }
 
-// DiscardOf compares the settings of a connection before and after a change.
-func DiscardOf(string, bool, Scheme, string, bool, Scheme) Discard { return Discard{} }
+// DiscardOf compares the settings of a connection, in their canonical form, before and after a change: what was
+// obtained is discarded by any change of the destination or of the scheme, the stored secret by any but one of
+// the scopes alone.
+func DiscardOf(oldBase string, oldPrivate bool, old Scheme, newBase string, newPrivate bool, next Scheme) Discard {
+	if oldBase != newBase || oldPrivate != newPrivate || !old.sameClient(next) {
+		return Discard{Credential: true, Grant: true}
+	}
+	return Discard{Grant: !old.Equal(next)}
+}
 
 // Grant is what the administration reads of what the broker obtained for a connection.
 type Grant struct {
@@ -81,8 +128,28 @@ type Grant struct {
 	Failure, Scope                                string
 }
 
-// StatusOf is what a consumer reads to know whether a connection is usable.
-func StatusOf(bool, bool, string, Grant, time.Time) string { return "" }
+// The statuses of a connection.
+const (
+	StatusDisabled       = "disabled"
+	StatusNoCredential   = "no_credential"
+	StatusRenewalFailing = "renewal_failing"
+	StatusReady          = "ready"
+)
+
+// StatusOf is what a consumer reads to know whether a connection is usable. A renewing connection whose last
+// token request failed says so until one succeeds, whether or not a token is still valid; one that was never
+// called is ready.
+func StatusOf(enabled, hasCredential bool, schemeType string, g Grant, _ time.Time) string {
+	switch {
+	case !enabled:
+		return StatusDisabled
+	case !hasCredential:
+		return StatusNoCredential
+	case schemeType == TypeOAuth2ClientCredentials && g.Present && g.Failure != "":
+		return StatusRenewalFailing
+	}
+	return StatusReady
+}
 
 // Limits of the members of a connection.
 const (
@@ -90,6 +157,9 @@ const (
 	maxBaseURL     = 2048
 	maxUsername    = 255
 	maxSecretBytes = 8192
+	maxClientID    = 512
+	maxScopes      = 64
+	maxScope       = 255
 )
 
 var (
@@ -130,7 +200,10 @@ func CheckDescription(d string) error {
 // lower case and no trailing slash. http is accepted only when the connection is private. No name is resolved, and
 // no error quotes the address.
 func CanonicalBaseURL(raw string, private bool) (string, error) {
-	const field = "base_url"
+	return canonicalURL("base_url", raw, private, false)
+}
+
+func canonicalURL(field, raw string, private, keepSlash bool) (string, error) {
 	if len(raw) > maxBaseURL {
 		return "", invalid(field, "must have at most 2048 characters")
 	}
@@ -153,16 +226,22 @@ func CanonicalBaseURL(raw string, private bool) (string, error) {
 	}
 	out := scheme + "://" + authority
 	if slash {
-		path = strings.TrimSuffix(path, "/")
-		if path == "" {
-			return out, nil
-		}
-		for segment := range strings.SplitSeq(path, "/") {
-			if segment == "." || segment == ".." || !reSegment.MatchString(segment) {
-				return "", invalid(field, "the path may hold only letters, digits and . _ ~ - in its segments, none of them empty, . or ..")
+		path, trailing := strings.CutSuffix(path, "/")
+		if path != "" {
+			for segment := range strings.SplitSeq(path, "/") {
+				if segment == "." || segment == ".." || !reSegment.MatchString(segment) {
+					return "", invalid(field, "the path may hold only letters, digits and . _ ~ - in its segments, none of them empty, . or ..")
+				}
 			}
+			out += "/" + path
 		}
-		out += "/" + path
+		// "https://host//" is not a trailing slash: its path is an empty segment.
+		if keepSlash && path == "" && trailing {
+			return "", invalid(field, "the path may not hold an empty segment")
+		}
+		if keepSlash && (trailing || path == "") {
+			out += "/"
+		}
 	}
 	return out, nil
 }
@@ -241,19 +320,28 @@ func CheckAddress(canonical string, private bool, nets []netip.Prefix) error {
 	return nil
 }
 
-// Canonical returns the scheme with its header name in lower case, or the rule it breaks. A member that does not
-// belong to the scheme is refused.
-func (s Scheme) Canonical(_ bool) (Scheme, error) {
-	switch s.Type {
-	case SchemeAPIKeyHeader, SchemeBearer, SchemeBasic:
-	default:
-		return s, invalid("scheme.type", "must be api_key_header, bearer or basic")
+// Canonical returns the scheme with its header name in lower case, its token address in canonical form and the
+// default of client_auth, or the rule it breaks. A member that does not belong to the scheme is refused. private
+// is the mark of the connection, which allows an http token address.
+func (s Scheme) Canonical(private bool) (Scheme, error) {
+	if !slices.Contains(Types, string(s.Type)) {
+		return s, invalid("scheme.type", "must be api_key_header, bearer, basic or oauth2_client_credentials")
 	}
 	if s.HeaderName != "" && s.Type != SchemeAPIKeyHeader {
 		return s, invalid("scheme.header_name", "belongs to the scheme api_key_header only")
 	}
 	if s.Username != "" && s.Type != SchemeBasic {
 		return s, invalid("scheme.username", "belongs to the scheme basic only")
+	}
+	if !s.OAuth() {
+		for _, m := range []struct {
+			field string
+			set   bool
+		}{{"token_url", s.TokenURL != ""}, {"client_id", s.ClientID != ""}, {"client_auth", s.ClientAuth != ""}, {"scopes", len(s.Scopes) > 0}} {
+			if m.set {
+				return s, invalid("scheme."+m.field, "belongs to the scheme oauth2_client_credentials only")
+			}
+		}
 	}
 	switch s.Type {
 	case SchemeAPIKeyHeader:
@@ -270,6 +358,24 @@ func (s Scheme) Canonical(_ bool) (Scheme, error) {
 			strings.ContainsFunc(s.Username, func(r rune) bool { return r == ':' || unicode.IsControl(r) }) {
 			return s, invalid("scheme.username", "must be 1 to 255 characters without a colon or a control character")
 		}
+	case TypeOAuth2ClientCredentials:
+		token, err := CanonicalEndpointURL(s.TokenURL, private)
+		if err != nil {
+			return s, err
+		}
+		s.TokenURL = token
+		if len(s.ClientID) < 1 || len(s.ClientID) > maxClientID || strings.ContainsFunc(s.ClientID, func(r rune) bool { return r < 0x20 || r > 0x7e }) {
+			return s, invalid("scheme.client_id", "must be 1 to 512 printable ASCII characters")
+		}
+		if s.ClientAuth == "" {
+			s.ClientAuth = clientAuthBasic
+		}
+		if s.ClientAuth != clientAuthBasic && s.ClientAuth != clientAuthPost {
+			return s, invalid("scheme.client_auth", "must be basic or post")
+		}
+		if err := CheckScopes(s.Scopes); err != nil {
+			return s, err
+		}
 	}
 	return s, nil
 }
@@ -283,29 +389,14 @@ func (s Scheme) CheckSecret(v secret.Secret) error {
 		return invalid(field, "must have 1 to 8192 bytes")
 	}
 	switch s.Type {
-	case SchemeAPIKeyHeader, SchemeBearer:
-		// The value goes in a header as it is: nothing in it can end the line.
-		if strings.ContainsFunc(value, func(r rune) bool { return r < 0x20 || r > 0x7e }) ||
-			strings.HasPrefix(value, " ") || strings.HasSuffix(value, " ") {
-			return invalid(field, "must be printable ASCII with no space at either end")
-		}
+	case SchemeAPIKeyHeader, SchemeBearer, TypeOAuth2ClientCredentials:
+		return headerSecret(value)
 	case SchemeBasic:
 		if !utf8.ValidString(value) || strings.ContainsFunc(value, unicode.IsControl) {
 			return invalid(field, "must be UTF-8 without control characters")
 		}
 	default:
-		return invalid("scheme.type", "must be api_key_header, bearer or basic")
+		return invalid("scheme.type", "must be api_key_header, bearer, basic or oauth2_client_credentials")
 	}
 	return nil
-}
-
-// Status is what a consumer reads to know whether a connection is usable.
-func Status(enabled, hasCredential bool) string {
-	switch {
-	case !enabled:
-		return "disabled"
-	case !hasCredential:
-		return "no_credential"
-	}
-	return "ready"
 }
