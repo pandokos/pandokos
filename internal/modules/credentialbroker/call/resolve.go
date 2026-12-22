@@ -50,6 +50,9 @@ var (
 	ErrNoCredential = errors.New("call: the connection has no credential")
 )
 
+// ErrConsentRequired is a connection of an application that holds nothing to present and nothing to renew with.
+var ErrConsentRequired = errors.New("call: the connection needs a consent")
+
 // ErrNotAdmitted is ErrNotFound for a connection that exists and does not admit the account: the caller is told
 // the same, the operator's line tells them apart.
 var ErrNotAdmitted = fmt.Errorf("%w: the account is not admitted", ErrNotFound)
@@ -78,6 +81,8 @@ type ResolverOptions struct {
 	OAuth        *oauth.Client // the token requests
 	Sealer       Sealer        // what the requests obtain
 	TokenTimeout time.Duration // credential-broker.oauth.token_timeout
+
+	Applications Applications // the secrets of the organizations' applications
 }
 
 // entry is a ready connection with the access to it.

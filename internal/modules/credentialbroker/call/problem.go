@@ -31,6 +31,9 @@ const (
 	CodeInternal              = "internal"
 )
 
+// CodeConsentRequired is the code of a call through a connection that needs a consent.
+const CodeConsentRequired = "consent_required"
+
 // titles are the constant titles of the problems: nothing of a request, of an error or of an answer is in them.
 var titles = map[string]string{
 	CodeUnauthenticated:       "Unauthenticated",

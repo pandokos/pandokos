@@ -23,7 +23,13 @@ type CredentialBroker struct {
 // CredentialBrokerOAuth configures the OAuth grant of a connection.
 type CredentialBrokerOAuth struct {
 	TokenTimeout Duration `yaml:"token_timeout"` // one token request
+	// PublicOrigin is the origin at which browsers reach the data plane; the address of the return of a consent is
+	// built from it.
+	PublicOrigin string `yaml:"-"` // read once the key exists
 }
+
+// RedirectURI is the address of the return of a consent at this installation, empty without a public origin.
+func (c CredentialBroker) RedirectURI() string { return "" }
 
 // CredentialBrokerCall configures the brokered call.
 type CredentialBrokerCall struct {

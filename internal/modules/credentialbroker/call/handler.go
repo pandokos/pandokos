@@ -62,6 +62,7 @@ type Options struct {
 	PropagateTrace      bool
 	Metrics             Metrics          // optional
 	Now                 func() time.Time // optional
+	Callback            http.Handler     // the return of a consent, at /-/oauth/callback; optional
 }
 
 // The values of Retry-After: no slot, and a database or a key service out of reach.

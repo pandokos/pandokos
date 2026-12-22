@@ -35,6 +35,9 @@ const (
 // TypeOAuth2ClientCredentials is the scheme type whose credential expires and is renewed (OAuth 2.0).
 const TypeOAuth2ClientCredentials = "oauth2_client_credentials" //nolint:gosec // the name of a scheme, not a credential
 
+// TypeOAuth2AuthorizationCode is the scheme type of a consent given through an application of the organization.
+const TypeOAuth2AuthorizationCode = "oauth2_authorization_code" //nolint:gosec // the name of a scheme, not a credential
+
 // Types are the scheme types, in the order of the API document.
 var Types = []string{string(SchemeAPIKeyHeader), string(SchemeBearer), string(SchemeBasic), TypeOAuth2ClientCredentials}
 
@@ -46,6 +49,8 @@ type Scheme struct {
 
 	TokenURL, ClientID, ClientAuth string
 	Scopes                         []string
+
+	Application string // the name of the application of the organization
 }
 
 // The ways a client presents itself to a token endpoint.
@@ -126,6 +131,10 @@ type Grant struct {
 	Present, HasAccess                            bool
 	AccessExpiresAt, RenewedAt, FailedAt, RetryAt *time.Time
 	Failure, Scope                                string
+
+	HasRefresh  bool
+	ConsentedAt *time.Time
+	Now         time.Time // the database's time when the row was read
 }
 
 // The statuses of a connection.
@@ -135,6 +144,9 @@ const (
 	StatusRenewalFailing = "renewal_failing"
 	StatusReady          = "ready"
 )
+
+// StatusConsentRequired is the status of a connection of an application whose use needs a consent.
+const StatusConsentRequired = "consent_required"
 
 // StatusOf is what a consumer reads to know whether a connection is usable. A renewing connection whose last
 // token request failed says so until one succeeds, whether or not a token is still valid; one that was never
@@ -149,6 +161,12 @@ func StatusOf(enabled, hasCredential bool, schemeType string, g Grant) string {
 		return StatusRenewalFailing
 	}
 	return StatusReady
+}
+
+// CheckApplicationConnection checks the two members outside the scheme that a connection of an application does
+// not take: its base address is the application's and it is never private.
+func CheckApplicationConnection(*string, bool) error {
+	return invalid("scheme.application", "not implemented")
 }
 
 // Limits of the members of a connection.

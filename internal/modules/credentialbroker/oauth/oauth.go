@@ -20,8 +20,16 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/credentialbroker/connection"
 )
 
-// GrantClientCredentials is the grant of a token request.
-const GrantClientCredentials = "client_credentials" //nolint:gosec // the name of a grant, not a credential
+// The grants of a token request, and what a request that revokes a token is counted as.
+const (
+	GrantClientCredentials = "client_credentials" //nolint:gosec // the name of a grant, not a credential
+	GrantAuthorizationCode = "authorization_code"
+	GrantRefreshToken      = "refresh_token" //nolint:gosec // the name of a grant, not a credential
+	GrantRevocation        = "revocation"
+)
+
+// ClassInvalidGrant is the class of a refresh or an exchange whose grant the provider no longer accepts.
+const ClassInvalidGrant = "invalid_grant"
 
 // The classes of a failed token request.
 const (
@@ -66,6 +74,7 @@ type Observer func(ctx context.Context, grant, outcome string, status int, d tim
 // Tokens is what an answer gives.
 type Tokens struct {
 	Access   secret.Secret
+	Refresh  secret.Secret // empty when the answer has none
 	Lifetime time.Duration // 0: unknown
 	Scope    string
 	HasScope bool

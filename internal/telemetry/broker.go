@@ -89,3 +89,6 @@ func (m *Metrics) TokenRequest(ctx context.Context, grant, outcome string, d tim
 		attribute.String(AttrBrokerGrant, valueOf(BrokerGrants, grant)),
 		attribute.String(AttrBrokerTokenOutcome, valueOf(BrokerTokenOutcomes, outcome))))
 }
+
+// Consent records how the return of a consent ended (M89).
+func (m *Metrics) Consent(context.Context, string) {}

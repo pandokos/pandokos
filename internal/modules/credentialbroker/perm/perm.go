@@ -16,6 +16,12 @@ const (
 	Use    = "connection:use"
 )
 
+// The permissions of the organization scope, over the OAuth applications of an organization.
+const (
+	OAuthApplicationRead  = "organization_oauth_application:read"
+	OAuthApplicationWrite = "organization_oauth_application:write"
+)
+
 // Owner is the name of the module that declares the permissions.
 const Owner = "credential-broker"
 
