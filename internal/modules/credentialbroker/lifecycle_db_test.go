@@ -159,6 +159,12 @@ func TestMoveCarriesConnections(t *testing.T) {
 			if _, err := tx.Exec(ctx, `SELECT pg_catalog.set_config('app.tenant_id', $1, true)`, moved.id.String()); err != nil {
 				t.Fatal(err)
 			}
+			// The move imports with the triggers off, so that a row keeps its timestamps.
+			if i == 1 {
+				if _, err := tx.Exec(ctx, `SET LOCAL session_replication_role = replica`); err != nil {
+					t.Fatal(err)
+				}
+			}
 			if i == 0 {
 				_, err = tx.Conn().PgConn().CopyTo(ctx, &buf, tb.Export)
 			} else {

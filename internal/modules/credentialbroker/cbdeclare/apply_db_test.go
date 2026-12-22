@@ -79,7 +79,7 @@ func (in *installation) body(t *testing.T, path string) string {
 	return string(r.Body)
 }
 
-const declared = `serviceAccounts:
+const declared = `service_accounts:
   - name: agent
     roles: [inference]
 connections:

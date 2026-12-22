@@ -17,7 +17,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/pandokos/pandokos/internal/composition"
 	"github.com/pandokos/pandokos/internal/kernel/auditchain"
+	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/fixtures"
@@ -129,6 +131,18 @@ func TestTenantErasureSteps(t *testing.T) {
 
 	// The answers of the steps, in order, and the tables each leaves empty.
 	d.RequestDeletion(t, victim, time.Now().Add(-time.Minute))
+	// The modules' erasers, as the deleter runs them beside the steps.
+	pool := d.Open(t, store.RoleWorker)
+	for _, m := range composition.Declared() {
+		if erase := m.Lifecycle().Erase; erase != nil {
+			if err := pool.WithTenant(ctx(t), victim, func(c context.Context, tx store.Tx) error {
+				_, err := erase(c, tx, 100)
+				return err
+			}); err != nil {
+				t.Fatalf("the eraser of %s: %v", m.Name(), err)
+			}
+		}
+	}
 	worker := d.Connect(t, "worker")
 	emptyAfter := map[string]string{ // the answer of the call that ran the step -> the group now empty
 		"secrets": "access", "configuration": "secrets", "usage": "configuration",
