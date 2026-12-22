@@ -5,8 +5,10 @@ package call_test
 import (
 	"context"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"runtime"
 	"strings"
@@ -25,7 +27,10 @@ func TestLoad(t *testing.T) {
 		t.Skip("two thousand calls")
 	}
 	const total, parallel = 2000, 64
-	api := newAPI(t)
+	// The server is started here: its ConnState is read by the goroutine that accepts, so it is set before the start.
+	api := &fakeAPI{}
+	api.srv = httptest.NewUnstartedServer(http.HandlerFunc(api.serve))
+	api.srv.Config.ErrorLog = slog.NewLogLogger(slog.DiscardHandler, slog.LevelError)
 	var open atomic.Int64
 	api.srv.Config.ConnState = func(_ net.Conn, s http.ConnState) {
 		switch s {
@@ -35,6 +40,8 @@ func TestLoad(t *testing.T) {
 			open.Add(-1)
 		}
 	}
+	api.srv.Start()
+	t.Cleanup(api.srv.Close)
 	api.script(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/fail"):
