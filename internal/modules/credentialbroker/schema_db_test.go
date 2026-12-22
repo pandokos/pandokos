@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"strconv"
 	"testing"
 	"time"
 
@@ -34,12 +35,14 @@ func sqlError(err error) (state, constraint string) {
 }
 
 const (
-	stateDenied   = "42501"
-	stateUnique   = "23505"
-	stateCheck    = "23514"
-	stateRestrict = "23001"
-	connectionSQL = `INSERT INTO pandokos.connection (tenant_id, name, base_url, scheme) VALUES ($1::uuid, $2, 'https://api.example.test', 'bearer') RETURNING id::text`
-	credentialSQL = `INSERT INTO pandokos.connection_credential (tenant_id, id, connection_id, key_version, sealed, fingerprint)
+	stateDenied = "42501"
+	// stateSerialization is what a transaction that must be run again is refused with.
+	stateSerialization = "40001"
+	stateUnique        = "23505"
+	stateCheck         = "23514"
+	stateRestrict      = "23001"
+	connectionSQL      = `INSERT INTO pandokos.connection (tenant_id, name, base_url, scheme) VALUES ($1::uuid, $2, 'https://api.example.test', 'bearer') RETURNING id::text`
+	credentialSQL      = `INSERT INTO pandokos.connection_credential (tenant_id, id, connection_id, key_version, sealed, fingerprint)
 		VALUES ($1::uuid, pandokos.uuid_v7(), $2::uuid, 1, decode(repeat('00', 61), 'hex'), repeat('a', 32))`
 	admittedSQL = `INSERT INTO pandokos.connection_service_account (tenant_id, connection_id, service_account_id) VALUES ($1::uuid, $2::uuid, $3::uuid)`
 )
@@ -281,5 +284,87 @@ func TestClosedTenantTakesNoRow(t *testing.T) {
 		if state, constraint := sqlError(err); state != stateRestrict || constraint != "tenant_open" {
 			t.Errorf("insert into %s for a tenant being deleted: %v, want tenant_open", what, err)
 		}
+	}
+}
+
+// T-1700: a change of the destination of a connection and the insert of its credential, in two transactions at
+// once, do not both commit, whichever comes first.
+func TestCredentialAndDestinationDoNotRace(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	const change = `UPDATE pandokos.connection SET base_url = 'https://other.example.test' WHERE id = $1::uuid`
+	for _, c := range []struct {
+		name              string
+		credentialFirst   bool
+		state, constraint string // of the second statement
+	}{
+		{"credential first", true, stateCheck, "connection_credential_bound"},
+		{"change first", false, stateSerialization, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ctx := testCtx(t)
+			id := w.newConnection(t, w.tid, "race-"+strconv.FormatBool(c.credentialFirst))
+			// Each statement in a transaction of the administration role, in the tenant's session.
+			begin := func() (exec func(string, ...any) error, commit func() error) {
+				conn := w.d.Connect(t, "admin")
+				tx, err := conn.Begin(ctx)
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = tx.Rollback(context.Background()) })
+				if _, err := tx.Exec(ctx, `SELECT pg_catalog.set_config('app.tenant_id', $1, true)`, w.tid.String()); err != nil {
+					t.Fatal(err)
+				}
+				return func(sql string, args ...any) error {
+						_, err := tx.Exec(ctx, sql, args...)
+						return err
+					}, func() error {
+						return tx.Commit(ctx)
+					}
+			}
+			first, commitFirst := begin()
+			second, commitSecond := begin()
+			insert := func(exec func(string, ...any) error) error { return exec(credentialSQL, w.tid.String(), id) }
+			update := func(exec func(string, ...any) error) error { return exec(change, id) }
+			one, two := update, insert
+			if c.credentialFirst {
+				one, two = insert, update
+			}
+			if err := one(first); err != nil {
+				t.Fatalf("the first statement: %v", err)
+			}
+			done := make(chan error, 1)
+			go func() { done <- two(second) }()
+			// The second either waits for the first or, without a lock, ends at once.
+			var secondErr error
+			ended := false
+			for !ended {
+				select {
+				case secondErr = <-done:
+					ended = true
+					continue
+				case <-time.After(50 * time.Millisecond):
+				}
+				var waiting int
+				if err := w.d.Super(t).QueryRow(ctx, `SELECT count(*)::int FROM pg_catalog.pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&waiting); err != nil {
+					t.Fatal(err)
+				}
+				if waiting > 0 {
+					break
+				}
+			}
+			if err := commitFirst(); err != nil {
+				t.Fatalf("commit the first: %v", err)
+			}
+			if !ended {
+				secondErr = <-done
+			}
+			if secondErr == nil {
+				secondErr = commitSecond()
+			}
+			if state, constraint := sqlError(secondErr); state != c.state || constraint != c.constraint {
+				t.Errorf("the second transaction: %v (%s %s), want %s %s", secondErr, state, constraint, c.state, c.constraint)
+			}
+		})
 	}
 }

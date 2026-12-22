@@ -71,4 +71,12 @@ func TestCheckAddress(t *testing.T) {
 			}
 		}
 	}
+	// The other spellings of an address never reach this check: the base address is refused, private or not.
+	for _, host := range []string{"127.1", "0x7f.1", "0xa9.0xfe.0xa9.0xfe", "2852039166", "017700000001", "010.0.0.1", "169.254.43518"} {
+		for _, private := range []bool{false, true} {
+			if got, err := connection.CanonicalBaseURL("https://"+host, private); err == nil {
+				t.Errorf("CanonicalBaseURL accepts the spelling %s (private %v) as %s", host, private, got)
+			}
+		}
+	}
 }

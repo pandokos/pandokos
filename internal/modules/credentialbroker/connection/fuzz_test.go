@@ -1,6 +1,7 @@
 package connection_test
 
 import (
+	"net/netip"
 	"net/url"
 	"strings"
 	"testing"
@@ -11,7 +12,8 @@ import (
 // T-1651: an accepted base address canonicalizes to a fixed point with no user information, query or fragment.
 func FuzzCanonicalBaseURL(f *testing.F) {
 	for _, s := range []string{"https://api.example.test", "HTTPS://API.Example.test:8443/v1/", "http://10.0.0.1/a", "https://[2001:db8::1]:1/x",
-		"https://u:p@host.example.test", "https://host.example.test/a/../b", "https://host.example.test/a?b#c", "https://host.example.test/%2e", "https://", ""} {
+		"https://u:p@host.example.test", "https://0x7f.1", "https://127.1:1", "https://2130706433", "https://017700000001",
+		"https://010.0.0.1", "https://-", "https://a..b", "https://host.example.test.", "https://host.example.test/a/../b", "https://host.example.test/a?b#c", "https://host.example.test/%2e", "https://", ""} {
 		f.Add(s, false)
 		f.Add(s, true)
 	}
@@ -31,6 +33,19 @@ func FuzzCanonicalBaseURL(f *testing.F) {
 		u, err := url.Parse(got)
 		if err != nil || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.Host == "" || strings.ContainsAny(got, "#?@%") {
 			t.Fatalf("%q canonicalizes to %q", raw, got)
+		}
+		// The host is an address literal, or a name of labels whose last one is no number.
+		if _, err := netip.ParseAddr(u.Hostname()); err == nil {
+			return
+		}
+		labels := strings.Split(u.Hostname(), ".")
+		for _, l := range labels {
+			if l == "" || strings.HasPrefix(l, "-") || strings.HasSuffix(l, "-") {
+				t.Fatalf("%q canonicalizes to %q, whose host has the label %q", raw, got, l)
+			}
+		}
+		if last := labels[len(labels)-1]; strings.HasPrefix(last, "0x") || strings.Trim(last, "0123456789") == "" {
+			t.Fatalf("%q canonicalizes to %q, whose host reads as an address", raw, got)
 		}
 	})
 }

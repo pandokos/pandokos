@@ -73,3 +73,12 @@ func TestDocumentValidation(t *testing.T) {
 		}
 	}
 }
+
+// T-1682: an entry whose base_url is http states private: true, also when the connection is already private; the
+// refusal of one that leaves it out says so.
+func TestPlainHTTPStatesThePrivateMark(t *testing.T) {
+	err := validate(t, "connections:\n  - {name: inner, base_url: 'http://inner.example.test', scheme: {type: bearer}}\n")
+	if err == nil || !strings.Contains(err.Error(), "private: true") {
+		t.Errorf("http without the mark: %v, want a message that says private: true", err)
+	}
+}

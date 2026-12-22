@@ -32,6 +32,10 @@ func TestCanonicalBaseURL(t *testing.T) {
 		{"http://inner.example.test:8080/x", "http://inner.example.test:8080/x", true},
 		{"https://inner.example.test", "https://inner.example.test", true},
 		{long, long, false},
+		{"https://a_b.example.test", "https://a_b.example.test", false},
+		{"https://1.example.test", "https://1.example.test", false},
+		{"https://a.0xb.test", "https://a.0xb.test", false},
+		{"https://10.0.0.1", "https://10.0.0.1", false},
 	}
 	for _, c := range accepted {
 		got, err := connection.CanonicalBaseURL(c.in, c.private)
@@ -76,6 +80,17 @@ func TestCanonicalBaseURL(t *testing.T) {
 		{"not ASCII in the host", "https://bücher-" + mark + ".example", false},
 		{"not ASCII in the path", "https://host.example.test/é" + mark, false},
 		{"too long", long + "a", false},
+	}
+	// A host that some resolver reads as an address although it is not an address literal, and a host that is not
+	// made of labels.
+	for _, host := range []string{"0x7f.1", "127.1", "2130706433", "017700000001", "010.0.0.1", "0X7F000001", "a.example.0x1", mark + ".example.1",
+		"-", ".", "a..b", mark + ".example.test.", "." + mark + ".example", "-" + mark + ".example", mark + "-.example", mark + ".-x", mark + ".x-"} {
+		for _, in := range []string{"https://" + host, "https://" + host + ":8443/v1"} {
+			refused = append(refused, struct {
+				name, in string
+				private  bool
+			}{"the host " + host, in, false})
+		}
 	}
 	for _, c := range refused {
 		got, err := connection.CanonicalBaseURL(c.in, c.private)

@@ -13,7 +13,7 @@ import (
 )
 
 // T-1671: access names resolve to service accounts of the tenant; an unknown name and all with names are refused;
-// duplicates are one; deleting an account removes it from the list; another tenant's account is unknown.
+// duplicates are refused; deleting an account removes it from the list; another tenant's account is unknown.
 func TestAccess(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
@@ -44,15 +44,8 @@ func TestAccess(t *testing.T) {
 	if w.api.SnapshotTenant(t, w.tid) != before {
 		t.Error("a refused access list wrote something")
 	}
-	// Duplicates are one, or refused as the schema says (unique items): never stored twice.
-	r := w.do(t, "PATCH", w.path("crm"), obj{"access": obj{"all": false, "service_accounts": []string{"agent-a", "agent-a"}}})
-	if r.Status == 200 {
-		if got := ok(t, r, 200); !slices.Equal(got.Access.ServiceAccounts, []string{"agent-a"}) {
-			t.Errorf("duplicates: %v", got.Access.ServiceAccounts)
-		}
-	} else {
-		refused(t, "duplicates", r, 400, "invalid_request")
-	}
+	// Duplicates are refused: the schema asks for unique items.
+	refused(t, "duplicates", w.do(t, "PATCH", w.path("crm"), obj{"access": obj{"all": false, "service_accounts": []string{"agent-a", "agent-a"}}}), 400, "invalid_request")
 	w.patch(t, "crm", obj{"access": obj{"all": false, "service_accounts": []string{"agent-a", "agent-b"}}})
 	// The API disables a service account and has no operation that deletes one: the row is deleted as the erasure
 	// of a history or of a tenant does it.

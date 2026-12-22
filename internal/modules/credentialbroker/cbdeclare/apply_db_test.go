@@ -209,3 +209,22 @@ func TestConnectionUserInADocument(t *testing.T) {
 		t.Errorf("the export does not name the role:\n%s", b)
 	}
 }
+
+// T-1683: a description that is left out stays; one that is stated empty is cleared.
+func TestDescriptionInADocument(t *testing.T) {
+	t.Parallel()
+	in := newInstallation(t)
+	const entry = "connections:\n  - name: crm\n    base_url: https://api.example.test\n    scheme: {type: bearer}\n"
+	in.apply(t, in.plan(t, entry+"    description: the CRM\n"))
+	if p := in.plan(t, entry); len(lines(p)) != 0 {
+		t.Errorf("a description left out: the plan is %v", lines(p))
+	}
+	p := in.plan(t, entry+"    description: \"\"\n")
+	if got, want := lines(p), []string{"update connection crm"}; !slices.Equal(got, want) {
+		t.Fatalf("an empty description: the plan is %v, want %v", got, want)
+	}
+	in.apply(t, p)
+	if got := in.body(t, "/connections/crm"); strings.Contains(got, "the CRM") {
+		t.Errorf("the description was not cleared: %s", got)
+	}
+}
