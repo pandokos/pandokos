@@ -376,7 +376,7 @@ func (r *Resolver) request(ctx context.Context, k flightKey, requestID string, r
 			class, report = oe.Class, oe.Report
 		}
 		r.blocked(requestID, err)
-		return r.failed(ctx, k, requestID, row, taken, lease, class, report)
+		return renewed{}, r.failed(ctx, k, requestID, row, taken, lease, class, report)
 	}
 	return r.settle(ctx, k, requestID, row, taken, lease, got)
 }
@@ -467,10 +467,10 @@ func (r *Resolver) settle(ctx context.Context, k flightKey, requestID string, ro
 	return out, nil
 }
 
-// failed records a failed request on the row, which starts the backoff and releases the lease.
+// failed records a failed request on the row, which starts the backoff and releases the lease, and returns the error of the call.
 func (r *Resolver) failed(ctx context.Context, k flightKey, requestID string, row queries.GetConnectionForCallRow,
 	taken queries.TakeGrantLeaseRow, lease, class string, report oauth.Report,
-) (renewed, error) {
+) error {
 	backoff := backoffMax
 	if taken.Failures >= 0 && taken.Failures < 16 {
 		backoff = min(backoffBase<<taken.Failures, backoffMax)
@@ -489,11 +489,11 @@ func (r *Resolver) failed(ctx context.Context, k flightKey, requestID string, ro
 	}
 	switch {
 	case err != nil:
-		return renewed{}, fmt.Errorf("%w: the failure cannot be recorded", vault.ErrUnavailable)
+		return fmt.Errorf("%w: the failure cannot be recorded", vault.ErrUnavailable)
 	case rows == 0: // the lease was taken over, the row discarded or the client secret replaced
-		return renewed{}, errChanged
+		return errChanged
 	}
-	return renewed{}, &RenewalError{Class: class, RetryAfter: backoff}
+	return &RenewalError{Class: class, RetryAfter: backoff}
 }
 
 // Refused marks the access token of a connection as refused by the API: the next call renews it, unless the token is
