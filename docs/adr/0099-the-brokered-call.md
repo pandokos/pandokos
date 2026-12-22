@@ -120,8 +120,8 @@ for the platform is that the credential of a tenant leaves the process towards a
 
 ## Consequences
 
-- **Residual of the request target:** an external API that decodes a path three times, or that treats another character
-  as a separator, could leave the base path inside its own host; the credential still goes to that host only.
+- **Residual of the request target:** an external API that treats another character as a separator, or decodes in another
+  way than percent escapes, could leave the base path inside its own host; the credential still goes to that host only.
 - **Residual of the credential in a body:** the body of the API's answer is not read. An API that writes the credential
   it received into a body (an echo or debug endpoint) gives it to the caller, and so does an API that answers with a
   credential of its own (a token endpoint). The tenant administrator chooses the destination and can narrow it with the

@@ -190,9 +190,9 @@ The handler works on the raw target (`r.RequestURI`), never on the decoded path.
    answers `500 internal` otherwise: the request line is what was checked or nothing is sent.
 
 What holds: the outgoing host is the connection's; the outgoing path starts with the base path followed by `/` or is
-the base path; no dot segment exists under one or two decodings. The caller's `Host`, its forwarding headers and
-an absolute target never reach the outgoing request. **Residual:** an external API that decodes a path three times,
-or that treats another character as a separator, could leave the base path inside its own host; the credential still
+the base path; no dot segment exists under any number of percent-decodings. The caller's `Host`, its forwarding headers and
+an absolute target never reach the outgoing request. **Residual:** an external API that treats another character as
+a separator, or decodes in another way than percent escapes, could leave the base path inside its own host; the credential still
 goes to that host only.
 
 ### 5.4 Headers, in both directions
