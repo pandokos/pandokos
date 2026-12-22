@@ -36,13 +36,14 @@ type observed struct {
 	seen []observation
 }
 
-func (o *observed) observe(grant, outcome string, status int, d time.Duration) {
+func (o *observed) observe(_ context.Context, grant, outcome string, status int, d time.Duration) Report {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if d < 0 {
 		outcome = "negative duration"
 	}
 	o.seen = append(o.seen, observation{grant, outcome, status})
+	return nil
 }
 
 func (o *observed) last() (observation, int) {

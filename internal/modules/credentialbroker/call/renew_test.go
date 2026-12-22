@@ -73,7 +73,7 @@ func (w *renewWorld) connection(t *testing.T, name, tokenURL string, private boo
 // renewing returns a resolver that makes token requests.
 func (w *renewWorld) renewing(t *testing.T, mutate ...func(*call.ResolverOptions)) *call.Resolver {
 	t.Helper()
-	observe := func(string, string, int, time.Duration) {}
+	observe := func(context.Context, string, string, int, time.Duration) oauth.Report { return nil }
 	return w.resolver(t, append([]func(*call.ResolverOptions){func(o *call.ResolverOptions) {
 		o.OAuth = oauth.NewClient(w.guard.Transport(false), w.guard.Within(loopback), 5*time.Second, observe)
 		o.Sealer, o.TokenTimeout = w.sealer, 5*time.Second

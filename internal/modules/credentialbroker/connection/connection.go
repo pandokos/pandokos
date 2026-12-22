@@ -131,7 +131,7 @@ type Grant struct {
 // The statuses of a connection.
 const (
 	StatusDisabled       = "disabled"
-	StatusNoCredential   = "no_credential"
+	StatusNoCredential   = "no_credential" //nolint:gosec // the name of a status, not a credential
 	StatusRenewalFailing = "renewal_failing"
 	StatusReady          = "ready"
 )
