@@ -238,7 +238,8 @@ ROW EXECUTE FUNCTION pandokos.notify_vault()`. Nothing on insert or update.
 |---|---|---|
 | `GetConnectionForCall :one` (replaces 15.2's, in `calls.sql`) | gateway | adds the new columns of `connection`, `LEFT JOIN connection_grant g ON g.connection_id = c.id AND g.settings_version = c.settings_version` with every column of `g` but the lease token, and `now() AS db_now` |
 | `DeleteStaleGrant :exec`, `TakeGrantLease :one`, `SettleGrant :execrows` | gateway | below |
-| `FailGrant :execrows` | gateway | `failure = $2`, `failed_at = now()`, `failures = failures + 1`, `retry_at = now() + $3::interval`, the lease cleared; `WHERE connection_id = $1 AND lease_token = $4` |
+| `FailGrant :execrows` | gateway | `failure = $2`, `failed_at = now()`, `failures = failures + 1`, `retry_at = now() + $3::interval`, the lease cleared; `WHERE connection_id = $1 AND lease_token = $4` and the client secret used (`connection_credential.id`) is still stored |
+| `LockGrant :exec`, `ReleaseGrantLease :exec` | gateway | the row `FOR UPDATE` before a settle or a fail, in their transaction, so that the next statement sees a secret written meanwhile; the lease cleared `WHERE lease_token` is the holder's, when no row was taken or the secret did not open |
 | `RefuseGrantToken :execrows` | gateway | `access_expires_at = now() WHERE connection_id = $1 AND access_id = $2 AND access_obtained_at <= now() - interval '60 seconds'` |
 | `DeleteConnectionGrant :execrows`, `ClearGrantFailure :execrows` | admin | revoking the client secret; writing it (`failure = ''`, `failed_at`, `retry_at` null, `failures = 0`) |
 | `GetConnectionGrantView :one` | admin | the columns of the view, joined on the settings version, with `now()` |
@@ -274,7 +275,8 @@ UPDATE pandokos.connection_grant g
 `TakeGrantLease` returns no row when another holder has the lease or the backoff is running; a row whose
 `settings_version` is not the one the caller read means the connection changed under it: the caller releases
 nothing and resolves once more from the read. The fence of the settle is the access record that was used (null
-the first time) and the settings version, not the lease.
+the first time) and the settings version, not the lease (but for a first token); and the client secret that was
+used is still the stored one.
 
 **`connections.sql`**: the `status` CASE of the list and its filter gain `renewal_failing`, by the rules of
 §5.8, with a `LEFT JOIN` on the grant at the settings version.
@@ -366,7 +368,7 @@ type Sealer interface { // *vault.Sealer; the fingerprint and the hint of the re
 }
 type ResolverOptions struct { /* … of 15.2 … */ OAuth *oauth.Client; Sealer Sealer; TokenTimeout time.Duration }
 type Resolved struct { /* … of 15.2 … */ GrantID string; Renewable bool } // GrantID: access_id of the token in Secret
-func (r *Resolver) Refused(ctx context.Context, tid tenant.ID, v Resolved) // RefuseGrantToken; drops the cache entry; errors logged, never returned
+func (r *Resolver) Refused(ctx context.Context, tid tenant.ID, requestID string, v Resolved) // RefuseGrantToken; drops the cache entry when a row was marked; errors logged, never returned
 ```
 
   - `Resolve` for the three static types is unchanged. For the renewing type, after the checks of 15.2: the
@@ -376,7 +378,9 @@ func (r *Resolver) Refused(ctx context.Context, tid tenant.ID, v Resolved) // Re
     margin is `min(60 s, lifetime/2)` with lifetime `access_expires_at − access_obtained_at`. The cache never
     holds a failure: the row's `retry_at` is the memory, read at each call.
   - **Inside the margin** a call tries to become the renewer (the in-process flight, then the lease); if it is
-    not, it returns the stored token. **With no valid token** it joins the flight and waits.
+    not, it returns the stored token; while another instance holds the lease it does not try. **With no valid token** it
+    joins the flight and waits. After a renewal that gave nothing, the stored token is served only if it is valid
+    still. `OAuth`, `Sealer` and `TokenTimeout` are given together or not at all; without them no lease is taken.
   - `renew`: one flight per tenant and connection (`golang.org/x/sync/singleflight` if the module already
     depends on it, else a map of channels; no new dependency), on a context detached from the first caller
     (`context.WithoutCancel`). Inside: the poll of §5.7 step 3 (`pollEvery = 250 ms`, at most `TokenTimeout +
@@ -386,8 +390,9 @@ func (r *Resolver) Refused(ctx context.Context, tid tenant.ID, v Resolved) // Re
     transaction in the tenant's session. Other constants: `backoffBase = 5 s`, `backoffMax = 5 min`,
     `marginMax = 60 s`.
   - The backoff passed to `FailGrant` is computed from the `failures` the lease returned. A failure before a
-    request is sent (the guard refusing, a secret not opening) still takes the lease first: the record needs the
-    row; its class is `egress` or `unreachable`.
+    request is sent (the guard refusing) still takes the lease first: the record needs the row; its class is
+    `egress`. A client secret that does not open records nothing: the lease is given back and the call is
+    `503 unavailable`.
 - **`handler.go`**: `connection()` maps `RenewalError` to `502 renewal_failed` with `Retry-After` (seconds
   rounded up, 1 to 300). `modifyResponse`: when the status is `401` and `Resolved.Renewable`, a call of
   `Refused` with a context of two seconds detached from the request, before the answer's headers are written.

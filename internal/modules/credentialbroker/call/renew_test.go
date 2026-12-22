@@ -560,7 +560,7 @@ func TestRefused(t *testing.T) {
 	r := w.renewing(t)
 	young := w.token(t, r, "crm")
 	w.move(t, conn, -30, 3600)
-	r.Refused(dbCtx(t), w.tid, young)
+	r.Refused(dbCtx(t), w.tid, "request-1", young)
 	if g := w.grant(t, conn); g.expiresIn < 3000 {
 		t.Errorf("a token of thirty seconds was marked: expires in %v s", g.expiresIn)
 	}
@@ -570,7 +570,7 @@ func TestRefused(t *testing.T) {
 	w.move(t, conn, -61, 3600)
 	r.Flush()
 	aged := w.token(t, r, "crm")
-	r.Refused(dbCtx(t), w.tid, aged)
+	r.Refused(dbCtx(t), w.tid, "request-1", aged)
 	if g := w.grant(t, conn); g.expiresIn > 0 {
 		t.Errorf("an aged token was not marked: expires in %v s", g.expiresIn)
 	}
@@ -581,7 +581,7 @@ func TestRefused(t *testing.T) {
 	}
 
 	w.move(t, conn, -61, 3600)
-	r.Refused(dbCtx(t), w.tid, aged)
+	r.Refused(dbCtx(t), w.tid, "request-1", aged)
 	if g := w.grant(t, conn); g.expiresIn < 3000 {
 		t.Errorf("the mark of a replaced token touched its successor: expires in %v s", g.expiresIn)
 	}

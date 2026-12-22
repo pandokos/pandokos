@@ -292,7 +292,7 @@ func TestDiscardOf(t *testing.T) {
 	}
 	scopes := map[string]func(*connection.Scheme){
 		"fewer scopes": func(s *connection.Scheme) { s.Scopes = []string{"read"} },
-				"no scopes":    func(s *connection.Scheme) { s.Scopes = nil },
+		"no scopes":    func(s *connection.Scheme) { s.Scopes = nil },
 	}
 	for name, f := range destination {
 		check(name, change(f), both)

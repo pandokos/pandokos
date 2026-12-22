@@ -490,7 +490,7 @@ func (h *Handler) modifyResponse(resp *http.Response) error {
 	// The answer passes as it is and nothing is sent twice; the token is renewed at the next call.
 	if resp.StatusCode == http.StatusUnauthorized && st.resolved.Renewable {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(resp.Request.Context()), refuseTimeout)
-		h.conns.Refused(ctx, st.tenant, st.resolved)
+		h.conns.Refused(ctx, st.tenant, st.id, st.resolved)
 		cancel()
 	}
 	st.echoes = filterResponse(resp.Header, secretIn(st.resolved.Scheme, st.injected), st.injected)

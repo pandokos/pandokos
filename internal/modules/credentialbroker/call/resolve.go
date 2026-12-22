@@ -28,7 +28,7 @@ import (
 type Connections interface {
 	Resolve(ctx context.Context, p authz.Principal, requestID, name string) (Resolved, error)
 	// Refused marks the access token of a connection as refused by the API: the next call renews it.
-	Refused(ctx context.Context, tid tenant.ID, v Resolved)
+	Refused(ctx context.Context, tid tenant.ID, requestID string, v Resolved)
 }
 
 // Resolved is a connection ready for a call. Base is shared between calls and is not changed.
@@ -123,6 +123,8 @@ func NewResolver(o ResolverOptions) (*Resolver, error) {
 		return nil, errors.New("call: a resolver needs a database, a keyring and a logger")
 	case o.CredentialTTL < minCredentialTTL || o.CredentialTTL > maxCredentialTTL:
 		return nil, errors.New("call: the credential lifetime must be between 1s and 60s")
+	case (o.OAuth != nil || o.Sealer != nil || o.TokenTimeout != 0) && (o.OAuth == nil || o.Sealer == nil || o.TokenTimeout <= 0):
+		return nil, errors.New("call: renewal needs a token client, a sealer and a token timeout together")
 	}
 	keys, err := vault.NewUnsealer(vault.UnsealerOptions{Domain: connection.CredentialDomain(), DB: o.DB, Keyring: o.Keyring,
 		Logger: o.Logger, Now: o.Now, DataKeyTTL: o.DataKeyTTL})
@@ -179,7 +181,7 @@ func (r *Resolver) Resolve(ctx context.Context, p authz.Principal, requestID, na
 		return Resolved{}, ErrNoCredential
 	}
 	if (connection.Scheme{Type: connection.SchemeType(row.Scheme)}).OAuth() {
-		got, err := r.renewable(ctx, tid, requestID, row)
+		got, err := r.renewable(ctx, tid, requestID, row, start)
 		if err != nil {
 			return Resolved{}, err
 		}

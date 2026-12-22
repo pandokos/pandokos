@@ -579,6 +579,10 @@ function of §5.3 [2], which also gives the base address), and its grant at the 
 3. A caller that does not get the lease uses the stored token while it is valid. With none valid it reads the
    grant again every 250 ms until it holds a valid token (it uses it), the lease is free (it tries to take it)
    or `oauth.token_timeout + 5 s` passed (`ErrRenewalFailed`, one second).
+   While another holds the lease and the stored token is valid, a call does not try for it. A resolver that
+   cannot renew takes no lease, and one is built with the token client, the sealer and the timeout together or with
+   none of them. A renewal that ends without a token serves the stored one only if it is valid still at that
+   moment. What a renewal reads for its callers has a time of its own, for it runs apart from them.
 4. The holder opens the client secret (the tenant's, or the application's through the kernel's function of §5.2
    [2]) and sends **one** token request, to the connection's token address (`grant_type=client_credentials` with
    the scopes) or to the application's (`grant_type=refresh_token` with the refresh token and no `scope` [2]),
@@ -592,7 +596,10 @@ function of §5.3 [2], which also gives the base address), and its grant at the 
    to exist in the statement that stores its successor. An answer without a refresh token keeps the stored one.
 6. A settle that fails is tried again, three times within two seconds, with the tokens in memory. An update
    that changes no row (the tokens were replaced by another holder, the settings changed, the grant was revoked)
-   discards the result.
+   discards the result. The update also writes only while **the client secret that was used is still the stored one**,
+   and so does the record of a failure: the statement runs behind the lock of the grant's row, so that it sees a
+   secret written meanwhile. A holder whose result is not taken gives its lease back and resolves again, with the
+   secret stored now.
 
 The fence of step 5 is the records, not the lease (but for a first token, which replaces none): a holder that stalled past its lease and comes back with a
 token the provider has already made the only valid one still stores it, and the replica that took over, whose
@@ -609,6 +616,10 @@ request the provider refused, changes nothing.
 | `unreachable` | No connection, TLS failure, timeout | The same |
 | `answer` | A body over 64 KiB, not a JSON object, no `access_token`, a token that breaks §5.1, a `token_type` that is not bearer | The same |
 | `egress` | The egress guard refused the address | The same |
+
+**A client secret that the key service does not open** is no failure of the provider: the call is answered
+`503 unavailable`, as 15.2 answers a key outage, nothing is recorded on the row, no backoff runs, the status does
+not change and the lease is given back.
 
 The failure is recorded on the row by the holder of the lease (`failure`, `failed_at`, `failures`, `retry_at`)
 and the lease is released. `retry_at` is `now() + min(5 s × 2^(failures−1), 5 min)`: until then no replica sends
@@ -633,7 +644,8 @@ credentials, or a refresh token is stored) and was obtained at least 60 seconds 
 counts, with or without `WWW-Authenticate: Bearer error="invalid_token"`. A token that is not renewable is never
 marked. **Residual:** such a token without a known lifetime, ended by the provider, leaves the connection
 `ready` with every call answered `401` and no event. The guide says a client may send its call again once after
-a `401`.
+a `401`. A mark that changes no row (a token too young or already replaced) also leaves
+what the instance has cached.
 
 **Attribution.** A renewal uses the client secret before the row of `connection_call` of the call that asked for
 it is written (step 6 before step 7 of §5.2 of 15.2), and a call refused there has no row. The record of 15.2 is

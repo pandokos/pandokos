@@ -53,16 +53,19 @@ asked once per call or once per replica.
    lock held for the exchange, which ties a connection of the pool to the provider's speed.
 6. **The result is stored by one fenced update** (D-22), on a context of its own, tried three times. It writes only
    on a row that still holds the access record that was used, at the settings version asked for; a first token used
-   none, so it is fenced by the lease as well. A holder that stalled, or whose row was discarded meanwhile, changes
-   nothing and its token is not used: the row is resolved once more. *Refused:* a fence on the lease alone, which
+   none, so it is fenced by the lease as well. It writes only while the client secret that was used is the stored one,
+   and the record of a failure has the same rule; both run behind the lock of the row, so that a secret written
+   meanwhile is seen. A holder that stalled, or whose row or secret was replaced meanwhile, changes nothing, gives its
+   lease back and its token is not used: the row is resolved once more. *Refused:* a fence on the lease alone, which
    would lose the only valid token of a holder that stalled past it, once the provider replaces tokens on use.
 7. **Failures** (D-23) are classed from a closed list, and `error_description` is never read: `invalid_client` (a
    `401`, or the error `invalid_client` or `unauthorized_client`), `refused` (another `4xx` but `429`, or a `200`
    with an error and no token), `status` (`429`, `5xx`, a redirect or any other status), `unreachable` (no
-   connection, a TLS failure, a timeout; also a client secret that cannot be opened), `answer` (a `200` that is not
+   connection, a TLS failure, a timeout), `answer` (a `200` that is not
    a usable token) and `egress` (the guard refused the address). The class is recorded on the row and no replica
    asks again before `retry_at`, 5 s doubled at each consecutive failure, at most 5 minutes; a success clears the
-   record. *Refused:* an immediate retry, which turns a provider that is down into one request per call.
+   record. A client secret that the key service does not open is not of this list: the call is `503 unavailable`, as
+   in any key outage, and nothing is recorded. *Refused:* an immediate retry, which turns a provider that is down into one request per call.
 8. **A `401` of the external API** (D-24) is returned as it is and nothing is sent twice. A renewable token that was
    obtained at least 60 seconds earlier is marked expired, so that a following call renews it. *Refused:* replaying
    the call, which needs the body to be held. A token answer without a usable `expires_in` (D-25) is used until the
@@ -105,9 +108,8 @@ classes: `invalid_client`, `refused`, `status`, `unreachable`, `answer`, `egress
   call fails at least.
 - A mark reaches the cache of the instance that saw the `401`; another instance may present the old token until its
   cache entry ends, at most `cache.credential_ttl`.
-- A token request that is in flight when the client secret is replaced is not interrupted: it may record its
-  failure, or store its token, afterwards. A secret revoked and written again discards the row, and such a request
-  then changes nothing.
+- A token request that is in flight when the client secret is replaced is not interrupted: it reaches the provider,
+  and its result is neither recorded nor stored.
 - The gateway role writes `connection_grant` and seals with the tenant's data key, which the write of the client
   secret has created. It can cause the event by writing a failure; it can already open every credential of the
   tenants it serves.

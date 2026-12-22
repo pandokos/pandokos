@@ -85,6 +85,7 @@ type tokenState struct {
 	stored, valid, due bool
 	dueIn              time.Duration // to the renewal time, when the token has a lifetime
 	bounded            bool          // the token has a lifetime
+	expiresIn          time.Duration // to its end, when the token has a lifetime
 	retryIn            time.Duration // of the backoff, when positive
 	leased             bool
 }
@@ -104,7 +105,8 @@ func stateOfRow(row queries.GetConnectionForCallRow) tokenState {
 		margin := min(marginMax, row.AccessExpiresAt.Sub(*row.AccessObtainedAt)/2)
 		s.bounded = true
 		s.dueIn = row.AccessExpiresAt.Add(-margin).Sub(row.DbNow)
-		s.valid = row.AccessExpiresAt.After(row.DbNow)
+		s.expiresIn = row.AccessExpiresAt.Sub(row.DbNow)
+		s.valid = s.expiresIn > 0
 		s.due = !s.valid || s.dueIn <= 0
 	}
 	return s
@@ -145,6 +147,13 @@ func (r *Resolver) stored(ctx context.Context, tid tenant.ID, requestID string, 
 	return out, nil
 }
 
+// storedInTime is stored for a renewal, which runs apart from its callers: nothing else would end it.
+func (r *Resolver) storedInTime(ctx context.Context, tid tenant.ID, requestID string, row queries.GetConnectionForCallRow) (renewed, error) {
+	ctx, cancel := context.WithTimeout(ctx, settleTimeout)
+	defer cancel()
+	return r.stored(ctx, tid, requestID, row)
+}
+
 // join returns the flight of a connection, and whether the caller has to fly it.
 func (r *Resolver) join(k flightKey) (*flight, bool) {
 	r.mu.Lock()
@@ -158,16 +167,23 @@ func (r *Resolver) join(k flightKey) (*flight, bool) {
 }
 
 // renewable returns the connection of a row whose scheme is renewed, with a token to present. With a valid token
-// only one caller renews and every other one uses that token; without one the callers wait for the renewal.
-func (r *Resolver) renewable(ctx context.Context, tid tenant.ID, requestID string, row queries.GetConnectionForCallRow) (renewed, error) {
+// only one caller renews and every other one uses that token; without one the callers wait for the renewal. read is
+// when the row was read, on the process clock.
+func (r *Resolver) renewable(ctx context.Context, tid tenant.ID, requestID string, row queries.GetConnectionForCallRow,
+	read time.Time,
+) (renewed, error) {
 	s := stateOfRow(row)
 	switch {
 	case s.stored && !s.due:
 		return r.stored(ctx, tid, requestID, row)
-	case s.valid && s.retryIn > 0:
+	case s.valid && (s.retryIn > 0 || s.leased): // another instance is renewing, or nobody does for now
 		return r.stored(ctx, tid, requestID, row)
 	case !s.valid && s.retryIn > 0:
 		return renewed{}, &RenewalError{Class: failureOf(row), RetryAfter: s.retryIn}
+	case r.oauth == nil && s.valid:
+		return r.stored(ctx, tid, requestID, row)
+	case r.oauth == nil: // before any lease is taken
+		return renewed{}, fmt.Errorf("%w: no token can be requested", vault.ErrUnavailable)
 	}
 	k := flightKey{tid, row.ID, row.SettingsVersion}
 	for {
@@ -183,6 +199,10 @@ func (r *Resolver) renewable(ctx context.Context, tid tenant.ID, requestID strin
 		case <-f.done:
 		case <-ctx.Done():
 			return renewed{}, fmt.Errorf("%w: %w", vault.ErrUnavailable, ctx.Err())
+		}
+		// The wait may have outlived the token read before it, which is served only while it is valid still.
+		if s.valid && s.bounded && r.now().Sub(read) >= s.expiresIn {
+			s.valid = false
 		}
 		var failed *RenewalError
 		switch {
@@ -224,7 +244,7 @@ func (r *Resolver) read(ctx context.Context, q *queries.Queries, id, name string
 		return row, ErrDisabled
 	case row.CredentialID == nil || row.KeyVersion == nil:
 		return row, ErrNoCredential
-	case row.Scheme != connection.TypeOAuth2ClientCredentials:
+	case row.Scheme != connection.TypeOAuth2ClientCredentials || row.TokenUrl == nil || row.ClientID == nil || row.ClientAuth == nil:
 		return row, fmt.Errorf("%w: the connection changed", vault.ErrUnavailable)
 	}
 	return row, nil
@@ -279,7 +299,7 @@ func (r *Resolver) renew(ctx context.Context, k flightKey, requestID, name strin
 			}
 			switch s := stateOfRow(row); {
 			case s.valid:
-				return r.stored(ctx, k.tenant, requestID, row)
+				return r.storedInTime(ctx, k.tenant, requestID, row)
 			case s.retryIn > 0:
 				return renewed{}, &RenewalError{Class: failureOf(row), RetryAfter: s.retryIn}
 			case time.Now().After(deadline):
@@ -291,7 +311,7 @@ func (r *Resolver) renew(ctx context.Context, k flightKey, requestID, name strin
 		row, taken, lease, err := r.lease(ctx, k, name)
 		switch {
 		case errors.Is(err, errCurrent):
-			return r.stored(ctx, k.tenant, requestID, row)
+			return r.storedInTime(ctx, k.tenant, requestID, row)
 		case errors.Is(err, errHeld) && haveValid:
 			return renewed{held: true}, nil
 		case errors.Is(err, errHeld) || errors.Is(err, errChanged):
@@ -336,14 +356,16 @@ func (r *Resolver) poll(ctx context.Context, k flightKey, name string) (row quer
 func (r *Resolver) request(ctx context.Context, k flightKey, requestID string, row queries.GetConnectionForCallRow,
 	taken queries.TakeGrantLeaseRow, lease string,
 ) (renewed, error) {
-	if r.oauth == nil || r.sealer == nil || row.TokenUrl == nil || row.ClientID == nil || row.ClientAuth == nil {
-		return renewed{}, fmt.Errorf("%w: no token can be requested", vault.ErrUnavailable)
-	}
 	reqCtx, cancel := context.WithTimeout(ctx, r.tokenTimeout)
 	defer cancel()
 	client, err := r.unseal(reqCtx, k.tenant, requestID, *row.CredentialID, *row.KeyVersion, row.Sealed)
 	if err != nil {
-		return r.failed(ctx, k, requestID, taken, lease, oauth.ClassUnreachable, nil)
+		// The key service is away, not the provider: nothing is recorded against the connection. A lease that cannot
+		// be given back ends by itself.
+		_ = r.store(ctx, k.tenant, func(ctx context.Context, tx store.Tx) error {
+			return queries.New(tx).ReleaseGrantLease(ctx, queries.ReleaseGrantLeaseParams{ConnectionID: k.connection, Lease: lease})
+		})
+		return renewed{}, err
 	}
 	got, err := r.oauth.ClientCredentials(reqCtx, oauth.Endpoint{TokenURL: *row.TokenUrl, ClientID: *row.ClientID,
 		ClientAuth: *row.ClientAuth, Secret: client, Private: row.Private}, row.Scopes)
@@ -354,7 +376,7 @@ func (r *Resolver) request(ctx context.Context, k flightKey, requestID string, r
 			class, report = oe.Class, oe.Report
 		}
 		r.blocked(requestID, err)
-		return r.failed(ctx, k, requestID, taken, lease, class, report)
+		return r.failed(ctx, k, requestID, row, taken, lease, class, report)
 	}
 	return r.settle(ctx, k, requestID, row, taken, lease, got)
 }
@@ -384,6 +406,20 @@ func (r *Resolver) store(ctx context.Context, tid tenant.ID, fn func(ctx context
 	}
 }
 
+// write runs the statement that stores or records the result of a token request, which changes one row or none. It
+// runs behind the lock of the row, so that it sees a client secret that was written meanwhile, and a holder whose
+// result is not taken gives its lease back.
+func write(ctx context.Context, q *queries.Queries, connectionID, lease string, statement func() (int64, error)) (int64, error) {
+	if err := q.LockGrant(ctx, connectionID); err != nil {
+		return 0, err
+	}
+	rows, err := statement()
+	if err != nil || rows == 1 {
+		return rows, err
+	}
+	return rows, q.ReleaseGrantLease(ctx, queries.ReleaseGrantLeaseParams{ConnectionID: connectionID, Lease: lease})
+}
+
 // settle seals the new token and stores it where the row still holds what was used to obtain it.
 func (r *Resolver) settle(ctx context.Context, k flightKey, requestID string, row queries.GetConnectionForCallRow,
 	taken queries.TakeGrantLeaseRow, lease string, got oauth.Tokens,
@@ -402,14 +438,14 @@ func (r *Resolver) settle(ctx context.Context, k flightKey, requestID string, ro
 		}
 		p := queries.SettleGrantParams{KeyVersion: sealed.KeyVersion, AccessID: record, AccessSealed: sealed.Secret,
 			ConnectionID: k.connection, SettingsVersion: taken.SettingsVersion, UsedAccessID: taken.AccessID,
-			Lease: lease}
+			Lease: lease, CredentialID: *row.CredentialID}
 		if got.Lifetime > 0 {
 			p.Lifetime = queries.Interval(got.Lifetime)
 		}
 		if got.HasScope {
 			p.Scope = &got.Scope
 		}
-		rows, err = q.SettleGrant(ctx, p)
+		rows, err = write(ctx, q, k.connection, lease, func() (int64, error) { return q.SettleGrant(ctx, p) })
 		return err
 	})
 	if got.Report != nil {
@@ -432,8 +468,8 @@ func (r *Resolver) settle(ctx context.Context, k flightKey, requestID string, ro
 }
 
 // failed records a failed request on the row, which starts the backoff and releases the lease.
-func (r *Resolver) failed(ctx context.Context, k flightKey, requestID string, taken queries.TakeGrantLeaseRow, lease, class string,
-	report oauth.Report,
+func (r *Resolver) failed(ctx context.Context, k flightKey, requestID string, row queries.GetConnectionForCallRow,
+	taken queries.TakeGrantLeaseRow, lease, class string, report oauth.Report,
 ) (renewed, error) {
 	backoff := backoffMax
 	if taken.Failures >= 0 && taken.Failures < 16 {
@@ -441,8 +477,11 @@ func (r *Resolver) failed(ctx context.Context, k flightKey, requestID string, ta
 	}
 	var rows int64
 	err := r.store(ctx, k.tenant, func(ctx context.Context, tx store.Tx) (err error) {
-		rows, err = queries.New(tx).FailGrant(ctx, queries.FailGrantParams{Failure: class, Backoff: queries.Interval(backoff),
-			ConnectionID: k.connection, Lease: lease})
+		q := queries.New(tx)
+		rows, err = write(ctx, q, k.connection, lease, func() (int64, error) {
+			return q.FailGrant(ctx, queries.FailGrantParams{Failure: class, Backoff: queries.Interval(backoff),
+				ConnectionID: k.connection, Lease: lease, CredentialID: *row.CredentialID})
+		})
 		return err
 	})
 	if report != nil {
@@ -451,25 +490,30 @@ func (r *Resolver) failed(ctx context.Context, k flightKey, requestID string, ta
 	switch {
 	case err != nil:
 		return renewed{}, fmt.Errorf("%w: the failure cannot be recorded", vault.ErrUnavailable)
-	case rows == 0: // the lease was taken over or the row discarded
+	case rows == 0: // the lease was taken over, the row discarded or the client secret replaced
 		return renewed{}, errChanged
 	}
 	return renewed{}, &RenewalError{Class: class, RetryAfter: backoff}
 }
 
 // Refused marks the access token of a connection as refused by the API: the next call renews it, unless the token is
-// less than a minute old or was already replaced. An error is logged and not returned: the answer of the API passes
-// as it is.
-func (r *Resolver) Refused(ctx context.Context, tid tenant.ID, v Resolved) {
+// less than a minute old or was already replaced, when nothing changes, what is kept included. An error is logged and
+// not returned: the answer of the API passes as it is.
+func (r *Resolver) Refused(ctx context.Context, tid tenant.ID, requestID string, v Resolved) {
 	if !v.Renewable || v.GrantID == "" {
 		return
 	}
-	err := r.db.WithTenant(ctx, tid, func(ctx context.Context, tx store.Tx) error {
-		_, err := queries.New(tx).RefuseGrantToken(ctx, queries.RefuseGrantTokenParams{ConnectionID: v.ID, AccessID: v.GrantID})
+	var marked int64
+	err := r.db.WithTenant(ctx, tid, func(ctx context.Context, tx store.Tx) (err error) {
+		marked, err = queries.New(tx).RefuseGrantToken(ctx, queries.RefuseGrantTokenParams{ConnectionID: v.ID, AccessID: v.GrantID})
 		return err
 	})
 	if err != nil {
-		r.log.Warn("a refused access token cannot be marked", "error", err.Error())
+		r.log.Warn("a refused access token cannot be marked", "request_id", requestID, "error", err.Error())
+		return
+	}
+	if marked == 0 {
+		return
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()

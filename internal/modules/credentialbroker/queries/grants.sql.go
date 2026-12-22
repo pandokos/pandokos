@@ -57,10 +57,12 @@ func (q *Queries) DeleteStaleGrant(ctx context.Context, connectionID string) err
 }
 
 const failGrant = `-- name: FailGrant :execrows
-UPDATE pandokos.connection_grant
+UPDATE pandokos.connection_grant g
    SET failure = $1::text, failed_at = now(), failures = failures + 1,
        retry_at = now() + $2::interval, lease_token = NULL, lease_until = NULL, updated_at = now()
- WHERE connection_id = $3::uuid AND lease_token = $4::uuid
+ WHERE g.connection_id = $3::uuid AND g.lease_token = $4::uuid
+   AND EXISTS (SELECT 1 FROM pandokos.connection_credential k
+                WHERE k.connection_id = g.connection_id AND k.id = $5::uuid)
 `
 
 type FailGrantParams struct {
@@ -68,14 +70,18 @@ type FailGrantParams struct {
 	Backoff      pgtype.Interval
 	ConnectionID string
 	Lease        string
+	CredentialID string
 }
 
+// Only for the holder of the lease, and while the client secret that was used is the stored one: a failure of a
+// secret that was replaced says nothing of its successor.
 func (q *Queries) FailGrant(ctx context.Context, arg FailGrantParams) (int64, error) {
 	result, err := q.db.Exec(ctx, failGrant,
 		arg.Failure,
 		arg.Backoff,
 		arg.ConnectionID,
 		arg.Lease,
+		arg.CredentialID,
 	)
 	if err != nil {
 		return 0, err
@@ -167,6 +173,17 @@ func (q *Queries) ListConnectionGrantViewsOf(ctx context.Context, connectionIds 
 	return items, nil
 }
 
+const lockGrant = `-- name: LockGrant :exec
+SELECT 1 FROM pandokos.connection_grant WHERE connection_id = $1::uuid FOR UPDATE
+`
+
+// The gateway role, before it stores a result and in the same transaction: a write or a revocation of the client
+// secret that is under way ends first, so the statement that follows reads the secret that is stored then.
+func (q *Queries) LockGrant(ctx context.Context, connectionID string) error {
+	_, err := q.db.Exec(ctx, lockGrant, connectionID)
+	return err
+}
+
 const refuseGrantToken = `-- name: RefuseGrantToken :execrows
 UPDATE pandokos.connection_grant
    SET access_expires_at = now(), updated_at = now()
@@ -189,6 +206,23 @@ func (q *Queries) RefuseGrantToken(ctx context.Context, arg RefuseGrantTokenPara
 	return result.RowsAffected(), nil
 }
 
+const releaseGrantLease = `-- name: ReleaseGrantLease :exec
+UPDATE pandokos.connection_grant
+   SET lease_token = NULL, lease_until = NULL, updated_at = now()
+ WHERE connection_id = $1::uuid AND lease_token = $2::uuid
+`
+
+type ReleaseGrantLeaseParams struct {
+	ConnectionID string
+	Lease        string
+}
+
+// A holder that ends with nothing to store or record gives the lease back.
+func (q *Queries) ReleaseGrantLease(ctx context.Context, arg ReleaseGrantLeaseParams) error {
+	_, err := q.db.Exec(ctx, releaseGrantLease, arg.ConnectionID, arg.Lease)
+	return err
+}
+
 const settleGrant = `-- name: SettleGrant :execrows
 UPDATE pandokos.connection_grant g
    SET key_version = $1::integer, access_id = $2::uuid,
@@ -201,6 +235,8 @@ UPDATE pandokos.connection_grant g
    AND g.settings_version = $7::integer
    AND g.access_id IS NOT DISTINCT FROM $8::uuid
    AND ($8::uuid IS NOT NULL OR g.lease_token = $9::uuid)
+   AND EXISTS (SELECT 1 FROM pandokos.connection_credential k
+                WHERE k.connection_id = g.connection_id AND k.id = $10::uuid)
 `
 
 type SettleGrantParams struct {
@@ -213,11 +249,13 @@ type SettleGrantParams struct {
 	SettingsVersion int32
 	UsedAccessID    *string
 	Lease           string
+	CredentialID    string
 }
 
 // The fence is the access record that was used and the settings version, not the lease. A first token used none,
-// and an empty record names nothing: the caller's lease fences it too. A lifetime that is null is one the provider
-// did not give; a scope that is null keeps the stored one.
+// and an empty record names nothing: the caller's lease fences it too. The client secret that was used must still
+// be the stored one. A lifetime that is null is one the provider did not give; a scope that is null keeps the stored
+// one.
 func (q *Queries) SettleGrant(ctx context.Context, arg SettleGrantParams) (int64, error) {
 	result, err := q.db.Exec(ctx, settleGrant,
 		arg.KeyVersion,
@@ -229,6 +267,7 @@ func (q *Queries) SettleGrant(ctx context.Context, arg SettleGrantParams) (int64
 		arg.SettingsVersion,
 		arg.UsedAccessID,
 		arg.Lease,
+		arg.CredentialID,
 	)
 	if err != nil {
 		return 0, err

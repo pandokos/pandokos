@@ -19,10 +19,22 @@ ON CONFLICT (tenant_id, connection_id) DO UPDATE
    AND (pandokos.connection_grant.retry_at IS NULL OR pandokos.connection_grant.retry_at <= now())
 RETURNING settings_version, key_version, access_id, failures;
 
+-- name: LockGrant :exec
+-- The gateway role, before it stores a result and in the same transaction: a write or a revocation of the client
+-- secret that is under way ends first, so the statement that follows reads the secret that is stored then.
+SELECT 1 FROM pandokos.connection_grant WHERE connection_id = sqlc.arg(connection_id)::uuid FOR UPDATE;
+
+-- name: ReleaseGrantLease :exec
+-- A holder that ends with nothing to store or record gives the lease back.
+UPDATE pandokos.connection_grant
+   SET lease_token = NULL, lease_until = NULL, updated_at = now()
+ WHERE connection_id = sqlc.arg(connection_id)::uuid AND lease_token = sqlc.arg(lease)::uuid;
+
 -- name: SettleGrant :execrows
 -- The fence is the access record that was used and the settings version, not the lease. A first token used none,
--- and an empty record names nothing: the caller's lease fences it too. A lifetime that is null is one the provider
--- did not give; a scope that is null keeps the stored one.
+-- and an empty record names nothing: the caller's lease fences it too. The client secret that was used must still
+-- be the stored one. A lifetime that is null is one the provider did not give; a scope that is null keeps the stored
+-- one.
 UPDATE pandokos.connection_grant g
    SET key_version = sqlc.arg(key_version)::integer, access_id = sqlc.arg(access_id)::uuid,
        access_sealed = sqlc.arg(access_sealed)::bytea,
@@ -33,13 +45,19 @@ UPDATE pandokos.connection_grant g
  WHERE g.connection_id = sqlc.arg(connection_id)::uuid
    AND g.settings_version = sqlc.arg(settings_version)::integer
    AND g.access_id IS NOT DISTINCT FROM sqlc.narg(used_access_id)::uuid
-   AND (sqlc.narg(used_access_id)::uuid IS NOT NULL OR g.lease_token = sqlc.arg(lease)::uuid);
+   AND (sqlc.narg(used_access_id)::uuid IS NOT NULL OR g.lease_token = sqlc.arg(lease)::uuid)
+   AND EXISTS (SELECT 1 FROM pandokos.connection_credential k
+                WHERE k.connection_id = g.connection_id AND k.id = sqlc.arg(credential_id)::uuid);
 
 -- name: FailGrant :execrows
-UPDATE pandokos.connection_grant
+-- Only for the holder of the lease, and while the client secret that was used is the stored one: a failure of a
+-- secret that was replaced says nothing of its successor.
+UPDATE pandokos.connection_grant g
    SET failure = sqlc.arg(failure)::text, failed_at = now(), failures = failures + 1,
        retry_at = now() + sqlc.arg(backoff)::interval, lease_token = NULL, lease_until = NULL, updated_at = now()
- WHERE connection_id = sqlc.arg(connection_id)::uuid AND lease_token = sqlc.arg(lease)::uuid;
+ WHERE g.connection_id = sqlc.arg(connection_id)::uuid AND g.lease_token = sqlc.arg(lease)::uuid
+   AND EXISTS (SELECT 1 FROM pandokos.connection_credential k
+                WHERE k.connection_id = g.connection_id AND k.id = sqlc.arg(credential_id)::uuid);
 
 -- name: RefuseGrantToken :execrows
 -- The API refused the token: it is renewed at the next call, unless it was obtained less than a minute ago or

@@ -853,7 +853,7 @@ One line for each token request of a connection whose credential is renewed, wri
 ### `a refused access token cannot be marked`
 
 Level: warn
-Fields: `error`
+Fields: `request_id`, `error`
 
 The external API answered a brokered call `401` and the access token could not be marked for renewal, because the database did not take the statement. The answer was passed to the caller as it is; the next `401` tries again.
 

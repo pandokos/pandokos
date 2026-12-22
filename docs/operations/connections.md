@@ -139,14 +139,17 @@ its cache ends (`cache.credential_ttl`).
 The status is `renewal_failing` until a request succeeds. A stored token that is still valid keeps serving; with none,
 a call is answered `502` with `renewal_failed` and `Retry-After`. After a failure no instance asks again for 5 s,
 doubled at each further failure, at most 5 minutes. **Writing the client secret again clears the failure**, so the next
-call asks at once.
+call asks at once; a request still in flight with the old secret records and stores nothing.
+
+A key service that does not open the client secret is not a failed renewal: the call is answered `503 unavailable`,
+as any call during such an outage, and neither the status nor `grant.failure` changes.
 
 | `grant.failure.class` | What happened | What to do |
 |---|---|---|
 | `invalid_client` | The provider does not accept the client (`401`, `invalid_client` or `unauthorized_client`) | Check `client_id`, `client_auth` and the secret at the provider; write the secret again |
 | `refused` | Another `4xx`, or a `200` with an error | Check the scopes and what the provider allows the client |
 | `status` | `429`, `5xx`, a redirect or another status | Wait; check `token_url` if it persists |
-| `unreachable` | No connection, a TLS failure or no answer in time; also a client secret that the key service did not open | Check the address and the network; the operator's log has the request ID |
+| `unreachable` | No connection, a TLS failure or no answer in time | Check the address and the network; the operator's log has the request ID |
 | `answer` | The answer is not a usable token | Check that `token_url` is the token endpoint |
 | `egress` | The address resolves to one the connection may not reach | [Section 6](#6-private-addresses); the operator's line `egress blocked` |
 

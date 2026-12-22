@@ -251,7 +251,7 @@ func (c *fakeConns) Resolve(_ context.Context, _ authz.Principal, _, name string
 	return e.resolved, e.err
 }
 
-func (c *fakeConns) Refused(_ context.Context, tid tenant.ID, v call.Resolved) {
+func (c *fakeConns) Refused(_ context.Context, tid tenant.ID, _ string, v call.Resolved) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if tid == tenantA {
