@@ -226,6 +226,9 @@ removes in the reverse.
 | `tenant_role` | `record` | copied as it is |
 | `role_assignment` | `record` | copied as it is |
 | `provider_credential` | `record` | sealed under the data keys; sealed under the data keys, which cross unchanged |
+| `connection` | `record` | copied as it is |
+| `connection_credential` | `record` | sealed under the data keys, which cross unchanged; `rewrap` does not open it yet |
+| `connection_service_account` | `record` | copied as it is |
 | `virtual_key` | `record` | the hash of a key is copied: a key keeps working |
 | `trusted_issuer` | `record` | copied as it is, with its flag and authorities |
 | `platform_issuer_tenant` | `record` | copied as it is |

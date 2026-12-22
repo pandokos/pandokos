@@ -11,6 +11,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/tenantexport"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
 	"github.com/pandokos/pandokos/internal/modules/credentialbroker/cbadmin"
+	"github.com/pandokos/pandokos/internal/modules/credentialbroker/cbdeclare"
 	"github.com/pandokos/pandokos/internal/modules/credentialbroker/migrations"
 	"github.com/pandokos/pandokos/internal/modules/credentialbroker/perm"
 )
@@ -36,9 +37,11 @@ func (*broker) Tables() []string {
 	return []string{"connection", "connection_credential", "connection_service_account"}
 }
 func (*broker) EventTypes() []outbox.EventType   { return nil }
-func (*broker) Sections() []declare.Section      { return nil }
+func (*broker) Sections() []declare.Section      { return cbdeclare.Sections() }
 func (*broker) ExportKinds() []tenantexport.Kind { return nil }
-func (*broker) Lifecycle() module.Lifecycle      { return module.Lifecycle{} }
+func (*broker) Lifecycle() module.Lifecycle {
+	return module.Lifecycle{Erase: eraseConnections, Move: movePart()}
+}
 
 // credentialDomain is the key domain of the credentials of connections.
 var credentialDomain = func() vault.Domain {
