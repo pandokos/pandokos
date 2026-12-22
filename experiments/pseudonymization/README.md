@@ -96,6 +96,30 @@ It makes surnames with an apostrophe worse, so the text is passed as it is. On 2
 ("D'Amato", "Dell'Olio"), made apart and used to write one more rule, the model alone finds 75% with the text as
 it is and 61% with separated punctuation. That rule came after the tables above.
 
+**`rizzoaiacademy/rizzo-pii-0.3B`** (MIT, a ModernBERT from `mmBERT-base`, trained on about 745,000 rows, 45% of
+them Italian, partly synthetic legal prose), weights in 8 bits, all its labels counted, same holdout:
+
+| | Names | at least | Addresses | at least | Harmless words marked |
+|---|---|---|---|---|---|
+| alone | 87.7% | 85.8% | 53.3% | 50.2% | 154 |
+| with rules | 88.5% | 86.6% | 97.2% | 96.0% | 169 |
+| with rules and lists | **95.8%** | 94.5% | **98.4%** | 97.4% | 178 |
+| the DeBERTa above, with rules and lists | 90.7% | 89.0% | 100% | 99.6% | 137 |
+
+It is better than the DeBERTa on names in lower case (93% against 85%), surnames alone (94%, 75%), typing errors
+(87%, 62%) and common words (91%, 82%). On 1,352 sentences without names it marks 45 harmless words of 7,796,
+against 31. The 8-bit version loses nothing compared with the original.
+
+| 2 vCPU, ONNX Runtime | Memory | Message, p95 | 1,500 characters |
+|---|---|---|---|
+| Rizzo-PII, 8 bits | **1,038 MB** | 55 ms | 1.1 s |
+| DeBERTa, 8 bits | 574 MB | 52 ms | 1.0 s |
+
+The memory is over the budget of 600 MB. The tokenizer alone takes 304 MB, for a vocabulary of 256,000 entries of
+which Italian sentences, names, surnames and streets use about 37,000: cutting the vocabulary is the next thing
+to try. Two GLiNER trained for Italian were tried on 346 messages, with rules and lists:
+`DeepMount00/GLiNER_PII_ITA` 94.8% of names, `19Peppe95/gliner2-base-ita-v3` 96.0%; both under 63% on addresses.
+
 **Joining the forms of a name**, 40 dialogues for each of 12 cases. A dialogue is counted if it happens at
 least once.
 
