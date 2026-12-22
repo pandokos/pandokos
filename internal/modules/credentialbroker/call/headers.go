@@ -1,7 +1,14 @@
 package call
 
+// The headers of a brokered call (sprint 15.2, section 5.4): what is removed in each direction, the one place where
+// the credential is written, and the filter of an answer that echoes it.
+
 import (
+	"encoding/base64"
 	"net/http"
+	"net/textproto"
+	"slices"
+	"strings"
 
 	"github.com/pandokos/pandokos/internal/kernel/secret"
 	"github.com/pandokos/pandokos/internal/modules/credentialbroker/connection"
@@ -9,6 +16,12 @@ import (
 
 // HeaderList is a closed list of header names: exact names, in canonical form, and prefixes.
 type HeaderList struct{ Names, Prefixes []string }
+
+// has reports whether the list removes the header name, compared without case.
+func (l HeaderList) has(name string) bool {
+	return slices.ContainsFunc(l.Names, func(n string) bool { return strings.EqualFold(n, name) }) ||
+		slices.ContainsFunc(l.Prefixes, func(p string) bool { return len(name) >= len(p) && strings.EqualFold(name[:len(p)], p) })
+}
 
 // RequestHeadersRemoved are the headers of the caller that are not forwarded; the connection's own header and what
 // Connection names are removed too.
@@ -30,11 +43,118 @@ var ResponseHeadersRemoved = HeaderList{
 	Prefixes: []string{"Proxy-", "X-Pandokos-"},
 }
 
-// outgoing returns the header of the outgoing request.
-func outgoing(http.Header, connection.Scheme, secret.Secret) http.Header { return nil }
+// named are the headers that the Connection headers of h name: they belong to one hop.
+func named(h http.Header) (l HeaderList) {
+	for name, values := range h {
+		if !strings.EqualFold(name, "Connection") {
+			continue
+		}
+		for _, v := range values {
+			for token := range strings.SplitSeq(v, ",") {
+				if token = textproto.TrimString(token); token != "" {
+					l.Names = append(l.Names, token)
+				}
+			}
+		}
+	}
+	return l
+}
 
-// inject writes the credential and returns the value it wrote.
-func inject(http.Header, connection.Scheme, secret.Secret) (injected string) { return "" }
+// outgoing returns the header of the outgoing request: what the caller sent without the list, without what its
+// Connection headers name and without the connection's own header, then the credential by the scheme. The header
+// of the caller is not changed. Without a User-Agent, an empty one stops the library from adding its own.
+func outgoing(in http.Header, s connection.Scheme, sec secret.Secret) http.Header {
+	hop := named(in)
+	out := make(http.Header, len(in)+1)
+	for name, values := range in {
+		if RequestHeadersRemoved.has(name) || hop.has(name) ||
+			s.Type == connection.SchemeAPIKeyHeader && strings.EqualFold(name, s.HeaderName) {
+			continue
+		}
+		key := textproto.CanonicalMIMEHeaderKey(name)
+		out[key] = append(out[key], values...)
+	}
+	if _, ok := out["User-Agent"]; !ok {
+		out["User-Agent"] = []string{""}
+	}
+	inject(out, s, sec)
+	return out
+}
 
-// filterResponse removes what is not returned and reports how many headers it removed as echoes.
-func filterResponse(http.Header, string, string) (echoes int) { return 0 }
+// inject writes the credential, as the one value of its header. It is the one function of the package that calls
+// Reveal; it returns the value it wrote (for basic, the base64 text), for the echo filter, and nothing else keeps it.
+// A scheme it does not know writes nothing and returns "": such a call must not be sent.
+func inject(h http.Header, s connection.Scheme, sec secret.Secret) (injected string) {
+	name, prefix := "Authorization", ""
+	switch s.Type {
+	case connection.SchemeAPIKeyHeader:
+		name, injected = s.HeaderName, sec.Reveal()
+	case connection.SchemeBearer:
+		injected = "Bearer " + sec.Reveal()
+	case connection.SchemeBasic:
+		prefix, injected = "Basic ", base64.StdEncoding.EncodeToString([]byte(s.Username+":"+sec.Reveal()))
+	}
+	if name == "" || injected == "" {
+		return ""
+	}
+	for k := range h {
+		if strings.EqualFold(k, name) {
+			delete(h, k)
+		}
+	}
+	h[textproto.CanonicalMIMEHeaderKey(name)] = []string{prefix + injected}
+	return injected
+}
+
+// secretIn returns the secret that the value returned by inject holds, so that the echo filter can look for it too
+// without opening the credential a second time.
+func secretIn(s connection.Scheme, injected string) string {
+	switch s.Type {
+	case connection.SchemeBearer:
+		return strings.TrimPrefix(injected, "Bearer ")
+	case connection.SchemeBasic:
+		b, err := base64.StdEncoding.DecodeString(injected)
+		if err != nil {
+			return ""
+		}
+		password, _ := strings.CutPrefix(string(b), s.Username+":")
+		return password
+	}
+	return injected
+}
+
+// minEchoSubstring is the length from which a value is looked for inside a header; a shorter one, which ordinary
+// text can hold by chance, removes only a header equal to it.
+const minEchoSubstring = 8
+
+// echoes reports whether text gives the credential back.
+func echoes(text, credential string) bool {
+	switch {
+	case credential == "":
+		return false
+	case len(credential) >= minEchoSubstring:
+		return strings.Contains(text, credential)
+	}
+	return text == credential || text == "Bearer "+credential || text == "Basic "+credential
+}
+
+// filterResponse removes the list, what the answer's Connection headers name, and every header that echoes; it
+// returns how many it removed as echoes.
+func filterResponse(h http.Header, secret, injected string) (removed int) {
+	hop := named(h)
+	for name, values := range h {
+		if ResponseHeadersRemoved.has(name) || hop.has(name) {
+			delete(h, name)
+			continue
+		}
+		if slices.ContainsFunc([]string{secret, injected}, func(c string) bool {
+			// A name holds it too; without case, because the library rewrites the case of the names it reads.
+			return len(c) >= minEchoSubstring && strings.Contains(strings.ToLower(name), strings.ToLower(c)) ||
+				slices.ContainsFunc(values, func(v string) bool { return echoes(v, c) })
+		}) {
+			delete(h, name)
+			removed++
+		}
+	}
+	return removed
+}
