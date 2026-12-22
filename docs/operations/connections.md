@@ -301,6 +301,7 @@ Absent: the answer is the external API's, whatever its status, `401`, `404` or `
    (`pandokos connection get`);
 3. `connection:use` of the **account**. It is checked before the connection is looked up, so an account that lacks it
    gets `403 forbidden`: a `404` after a change of roles means the key is not the account you think it is.
+   A name that no connection can have (an upper-case letter, a forbidden character) is answered `404` before this check.
 
 A connection that does not exist and one that does not admit the account answer alike on purpose. The operator's log
 line of the request ID says which (`refusal`: `unknown` or `not_admitted`).
