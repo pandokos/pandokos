@@ -72,7 +72,7 @@ erDiagram
 | Support | `support_action` (global, three policies, a grant to the admin role only) | platform scope and the tenant of the row |
 | People | `app_user`, `local_account`, `user_identity`, `user_session`, `signin_throttle`, `oidc_login`, `idempotency_key` (global, with explicit policies and a grant to the admin role only), `membership_directory` (global, no grant to any runtime role) | global; the gateway and worker roles hold nothing on them |
 | Vault | `tenant_data_key`, `provider_credential` | tenant |
-| Connections (`credential-broker`, migration `0028`) | `connection` (no secret and no ciphertext), `connection_credential` (one per connection, never updated; the admin role cannot read `sealed`, the worker nothing), `connection_service_account` (the access list) | tenant |
+| Connections (`credential-broker`, migration `0028`) | `connection` (no secret and no ciphertext), `connection_credential` (one per connection, never updated; the admin role cannot read `sealed`, the worker nothing), `connection_service_account` (the access list), `connection_grant` (migration `0032`: the sealed access token of a renewing connection, its failure and lease; the admin role cannot read `access_sealed`) | tenant |
 | Policy | `tenant_model_restriction`, `limit_rule` | tenant |
 | Tenant prices | `tenant_price_version`, `tenant_price_rate` | tenant; no policy shows them to the platform scope |
 | Records | `usage_record`, `audit_event`, `platform_audit_event` | tenant, except the platform audit |

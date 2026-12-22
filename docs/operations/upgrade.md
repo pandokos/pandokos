@@ -284,6 +284,11 @@ the kernel's `0029` roll (section 5). Follow the procedure of a minor upgrade, t
   processes reach the addresses of the connections (firewall, network policy); decide whether `/-/` on the inference
   listener is to be filtered in front ([connections guide](connections.md#10-calling-through-a-connection)).
 
+- **Connections with client credentials** (schema 32): the kernel's migration `0031` and the module's `0032` roll,
+  `compatible-from 27`. `0031` lets a destination name the event type of the module; the administration of a v0.5
+  instance refuses to update a destination that already names it, so create or change such destinations once no v0.5
+  instance runs. The gateway processes must also reach the token addresses of these connections.
+
 `pandokos migrate` on an empty database records the completion itself.
 
 ## 5. If you forget to stop an instance

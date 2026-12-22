@@ -1071,3 +1071,24 @@ per call and has no retention yet.
 The same migration puts the existing trigger function `pandokos.notify_vault()` on `connection`,
 `connection_credential` and `connection_service_account`: a change sends `vault:<tenant>` on the channel
 `pandokos_cache`, and every instance forgets what it cached of that tenant.
+
+## 27. Migrations 0031 and 0032: event types and renewing credentials
+
+Both declare `compatible-from 27`; the schema is 32.
+
+**`0031_event_types` (kernel)** replaces the check of `event_destination.event_types`, which listed three names, by a
+check of their form (`io.pandokos.<name>.<name>.v<n>`) and of their number (at most 16). Which types exist is checked
+by the administration against the declarations of the modules.
+
+**`0032_renewing_credentials` (`credential-broker`)** ([ADR 0100](../adr/0100-credentials-that-renew-themselves.md)):
+
+- `connection` gains `token_url`, `client_id`, `client_auth`, `scopes` and `settings_version`, and the scheme
+  `oauth2_client_credentials`. `settings_version` grows, in the trigger that guards the row, at every change of what a
+  token is obtained for; no role writes it. The guard of the client secret now covers the token address and the client.
+- `connection_grant`, tenant-scoped with forced row-level security, one row per connection: the sealed access token,
+  its times and scopes, the record of a failure and the lease of a renewal. `pandokos_gateway` has `SELECT`, `INSERT`,
+  `UPDATE` and `DELETE`; `pandokos_admin` has `SELECT` of every column **but `access_sealed`**, `UPDATE` of the failure
+  columns and `DELETE`; `pandokos_worker` has nothing (the rows go with their connection).
+- A change of `settings_version` deletes the grant; a deleted grant sends `vault:<tenant>`.
+- The definer function `connection_grant_event` writes the event `renewal_failed` in the tenant's log.
+

@@ -115,3 +115,4 @@ tenant's connections, which can be added later without changing the data.
 ## History
 
 - 2026-12-22: sprint 15.2 serves the brokered call ([ADR 0099](0099-the-brokered-call.md)); since it, point 7 is enforced on the address actually dialled.
+- 2026-12-22: sprint 15.3 amends this record ([ADR 0100](0100-credentials-that-renew-themselves.md)): the list of point 1 has a fourth type, `oauth2_client_credentials`; point 3 also discards what was obtained for the connection, on the same changes and on a change of the scopes, which keeps the client secret; `status` has a fourth value, `renewal_failing`.

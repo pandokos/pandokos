@@ -4,7 +4,8 @@ A **connection** is a tenant's definition of an external API: where it is, how a
 service accounts may use it. The `credential-broker` module keeps the credential of each connection sealed, so that a
 program can reach the API without holding it. The reasons for the rules of this page are in
 [ADR 0098](../adr/0098-connections-of-the-credential-broker.md) and, for the call,
-[ADR 0099](../adr/0099-the-brokered-call.md).
+[ADR 0099](../adr/0099-the-brokered-call.md), for a credential that expires,
+[ADR 0100](../adr/0100-credentials-that-renew-themselves.md).
 
 A program calls the external API through Pandokos ([section 10](#10-calling-through-a-connection)). Brokered calls are
 **off by default**: with `credential-broker.call.enabled` false, connections and their credentials are managed as
@@ -18,10 +19,11 @@ described here, and every call answers 404.
 | `description` | Up to 500 characters |
 | `base_url` | The base address of the API, `https://host[:port][/path]` |
 | `private` | The address is in a private network (section 6); `false` by default |
-| `scheme` | How the credential is presented (section 2) |
+| `scheme` | How the credential is obtained and presented (sections 2 and 2a) |
 | `enabled` | `true` by default |
 | `access` | The service accounts the connection admits (section 5); nobody by default |
 | `credential` | Read only, absent while none is stored: `fingerprint`, `hint`, `key_version`, `written_at` |
+| `grant` | Read only, of a connection with client credentials, once a token was asked for (section 2a) |
 | `status` | Read only (section 3) |
 
 The base address is stored in one canonical form: scheme and host in lower case, no trailing slash, at most 2048
@@ -44,13 +46,16 @@ from an argument.
 
 ## 2. Schemes
 
-There are three, and none puts a credential in the query string or in the body.
+There are four. Three present a static secret as it is, and the fourth obtains a token that expires
+([section 2a](#2a-client-credentials-a-token-that-expires)). None puts a credential in the query string or in the body
+of a call to the API.
 
 | `scheme.type` | Other member | The secret is | Presented as |
 |---|---|---|---|
 | `api_key_header` | `header_name` | the whole value of the header | `<header_name>: <secret>` |
 | `bearer` | none | the token | `Authorization: Bearer <secret>` |
 | `basic` | `username` (not a secret) | the password | `Authorization: Basic` with `base64(username:secret)` |
+| `oauth2_client_credentials` | `token_url`, `client_id`, `client_auth`, `scopes` | the client secret | `Authorization: Bearer <access token>`, obtained by Pandokos |
 
 A member that does not belong to the scheme is refused.
 
@@ -71,13 +76,100 @@ pandokos connection create billing --tenant acme --base-url https://billing.exam
 - **`secret`**: 1 to 8192 bytes. For `api_key_header` and `bearer`, printable ASCII with no space at either end; for
   `basic`, UTF-8 without control characters. An error names the rule, never the value.
 
+## 2a. Client credentials: a token that expires
+
+For an API that accepts an access token of the OAuth 2.0 client-credentials grant. The client is **the tenant's own**:
+its identifier and secret are the whole credential. Pandokos asks the token endpoint, keeps the token sealed, presents
+it and renews it; the program that calls sees none of this.
+
+| Member of `scheme` | Meaning |
+|---|---|
+| `token_url` | The token endpoint, `https://host[:port][/path]`; `http` only for a private connection. As `base_url`, but a trailing slash is kept |
+| `client_id` | 1 to 512 printable ASCII characters. Not a secret: it is shown and audited |
+| `client_auth` | `basic` (default: the identifier and secret, form-encoded, in `Authorization: Basic`) or `post` (both in the body). Never both |
+| `scopes` | Up to 64 values of 1 to 255 printable ASCII characters without space, quote or backslash, none repeated. Empty: no `scope` is sent |
+
+The secret, 1 to 8192 printable ASCII characters with no space at either end, is written as any credential
+([section 4](#4-the-credential)).
+
+```sh
+pandokos connection create erp --tenant acme --base-url https://erp.example.com/api \
+  --scheme oauth2_client_credentials --token-url https://login.example.com/oauth2/token \
+  --client-id <client-id> --client-auth basic --scope invoices:read --scope invoices:write
+pandokos connection set-credential erp --tenant acme --secret-file erp.secret
+pandokos connection update erp --tenant acme --service-account erp-agent
+```
+
+On the command line an `update` that changes any member of the scheme gives the whole scheme again, `--scheme` included.
+
+The token address is reached as the base address is: public addresses, through `upstream.proxy.url` when set, or the
+listed networks for a private connection ([section 6](#6-private-addresses)). No redirect is followed. The answer must be
+one JSON object of at most 64 KiB with an `access_token` and, when it has a `token_type`, `bearer`.
+
+### When a token is asked for
+
+Only when a call needs it: a connection that nobody calls is not renewed, and a connection just given its secret asks
+for its first token at the first call. A token is renewed when 60 seconds of its life are left, or half its life when it
+is shorter than two minutes. One renewal runs at a time for a connection, in one instance and across instances: while
+the stored token is still valid the other calls use it, and with none valid they wait for the renewal. One request
+takes at most `credential-broker.oauth.token_timeout` (10 s by default; [configuration](configuration.md)).
+
+A token without a usable `expires_in` is used until the API refuses it.
+
+**A `401` of the API** is returned to the caller as it is; Pandokos sends nothing twice. When the token was obtained at
+least 60 seconds earlier, it is marked and a following call renews it first. So **a program may send its call again,
+once, after a `401`**. A younger token is not marked, so an API that answers `401`
+for another reason does not cause a token request at every call. Another instance may still present the old token until
+its cache ends (`cache.credential_ttl`).
+
+### The grant
+
+`connection get` shows, once a token was asked for:
+
+| Member of `grant` | Meaning |
+|---|---|
+| `renewable` | Pandokos can obtain another token |
+| `scopes` | What the provider said it granted; those asked for when it said nothing |
+| `renewed_at` | When the stored token was obtained |
+| `access_token_expires_at` | When it ends, or ended; absent when the provider gave no lifetime |
+| `failure` | `class`, `at`, `retry_at`: the last request failed; absent after a success |
+
+### When a renewal fails
+
+The status is `renewal_failing` until a request succeeds. A stored token that is still valid keeps serving; with none,
+a call is answered `502` with `renewal_failed` and `Retry-After`. After a failure no instance asks again for 5 s,
+doubled at each further failure, at most 5 minutes. **Writing the client secret again clears the failure**, so the next
+call asks at once.
+
+| `grant.failure.class` | What happened | What to do |
+|---|---|---|
+| `invalid_client` | The provider does not accept the client (`401`, `invalid_client` or `unauthorized_client`) | Check `client_id`, `client_auth` and the secret at the provider; write the secret again |
+| `refused` | Another `4xx`, or a `200` with an error | Check the scopes and what the provider allows the client |
+| `status` | `429`, `5xx`, a redirect or another status | Wait; check `token_url` if it persists |
+| `unreachable` | No connection, a TLS failure or no answer in time; also a client secret that the key service did not open | Check the address and the network; the operator's log has the request ID |
+| `answer` | The answer is not a usable token | Check that `token_url` is the token endpoint |
+| `egress` | The address resolves to one the connection may not reach | [Section 6](#6-private-addresses); the operator's line `egress blocked` |
+
+### The event
+
+When the failure becomes `invalid_client` or `refused`, the event `io.pandokos.connection.renewal_failed.v1` is written
+in the tenant's log: each time the recorded class changes to one of the two, so not at each retry, and again after a
+success and a new refusal ([event reference](../reference/events.md)). The other classes usually
+pass by themselves and write none. A destination that names no type receives it with the others; to receive it alone:
+
+```sh
+pandokos event-destination create renewals --tenant acme --url https://ops.example.com/events \
+  --event-type io.pandokos.connection.renewal_failed.v1
+```
+
 ## 3. Status
 
 | `status` | Meaning |
 |---|---|
 | `disabled` | `enabled` is `false` |
 | `no_credential` | Enabled, and no credential is stored |
-| `ready` | Enabled, with a credential |
+| `renewal_failing` | Client credentials: the last token request failed (section 2a) |
+| `ready` | Enabled, with a credential. With client credentials, also before the first call asked for a token |
 
 The first that applies wins. Later releases may add values: treat an unknown one as not usable.
 `connection list --status` filters on it.
@@ -97,6 +189,11 @@ sixteen or more) and when it was written. When the key-encryption key cannot be 
 none, and the audit record says `credential_discarded`. Whoever redirects a connection has to supply the credential, so
 nobody sends a stored one to an address of their choosing. The same value in another spelling (the case of a host or of a
 header name) changes nothing. Changing the description, `enabled` or `access` leaves the credential.
+
+With client credentials, `token_url`, `client_id` and `client_auth` are members of `scheme` too, so the rule covers them,
+and the access token is discarded with the secret. **A change of the scopes** discards the access token and keeps the
+secret. Revoking the secret discards the token. Writing a new secret keeps a token already obtained, which serves until
+it is renewed, and clears a failure.
 
 Check the address shown in the answer before you enter a secret again: the rule cannot stop a person who does not.
 
@@ -156,12 +253,12 @@ nothing writes none.
 | Action | Detail |
 |---|---|
 | `connection.create` | name, `base_url`, `private`, `enabled`, scheme, access |
-| `connection.update` | name, each changed member as old and new, `credential_discarded` when true |
-| `connection.delete` | name, `base_url`, whether a credential was stored |
+| `connection.update` | name, each changed member as old and new, `credential_discarded` and `grant_discarded` when true |
+| `connection.delete` | name, `base_url`, whether a credential was stored, `grant_discarded` when a grant was held |
 | `connection_credential.write` | name, fingerprint, hint, key version, `replaced` |
-| `connection_credential.revoke` | name, fingerprint |
+| `connection_credential.revoke` | name, fingerprint, `grant_discarded` when true |
 
-The first secret sealed for a tenant also creates its data key, which writes its own row.
+A renewal of a token is not audited. The first secret sealed for a tenant also creates its data key, which writes its own row.
 
 ## 8. Configuration as a document
 
@@ -169,8 +266,9 @@ A tenant [document](declarative.md) has the member `connections`; an entry has t
 secret**. `export` writes every connection, by name, and lists `connection <name>: credential` as left out for each that
 has one. `apply` creates what is missing and updates what differs; a member left out leaves what the connection has
 (`description: ""` clears the description); an entry whose `base_url` is `http` states `private: true`; a
-connection that is not in the document is reported and never deleted; an update that would discard a stored credential is
-a `conflict` and is not made (revoke the credential first). A plan decides on what it read: a credential written after
+connection that is not in the document is reported and never deleted; an update that would discard a stored credential, or the
+scopes of a connection with client credentials while its secret is stored, is a `conflict` and is not made (revoke the
+credential first). `export` never holds a client secret or a token. A plan decides on what it read: a credential written after
 the plan was read is discarded by the update, and the audit record says so.
 
 Reading a tenant for `export` or `apply` reads its connections, so **the caller needs `connection:read`**, whatever the
@@ -183,7 +281,7 @@ document holds. Setting `access` needs `connection:use`.
   previous release would not erase connections with a tenant. A new installation has no such wait.
 - **A suspended tenant**, like a tenant being deleted, is refused on every operation, reads included.
 - **Deleting a tenant** removes its connections, credentials and access lists, and its data key goes with the tenant.
-- **Moving an organization** carries them; the credentials cross sealed, with the data keys. The `rewrap` step of a move
+- **Moving an organization** carries them; the credentials and access tokens cross sealed, with the data keys. The `rewrap` step of a move
   does not open them as a check yet ([move guide](organization-move.md#8-the-keys-and-the-bundle)).
 
 ## 10. Calling through a connection
@@ -289,6 +387,7 @@ Absent: the answer is the external API's, whatever its status, `401`, `404` or `
 | `no_credential` | 409 | No credential is stored: write one (also after a change of destination, [section 4](#4-the-credential)) |
 | `request_too_large` | 413 | The body is over `credential-broker.call.max_request_body_bytes` |
 | `destination_not_allowed` | 403 | The address resolves to one the connection may not reach ([section 6](#6-private-addresses)) |
+| `renewal_failed` | 502 | No token is valid and none could be obtained; `Retry-After` says when the next attempt is (1 to 300 s). See [section 2a](#when-a-renewal-fails) |
 | `upstream_unreachable` | 502 | No connection to the API, a TLS failure (its authority in `upstream.tls.ca_file`), a broken answer |
 | `upstream_timeout` | 504 | No answer headers in time |
 | `unavailable` | 503 | Too many calls in flight, or the database or the key service is out of reach; `Retry-After` says when |
@@ -334,7 +433,8 @@ retries nothing. The limits of the gateway (requests, tokens, budgets) do not ap
 
 A change of a connection, of its credential or of its access takes effect at its commit in every instance, and within
 `cache.credential_ttl` (30 s by default, at most 60 s) even when notifications are not delivered. Disabling a key or
-taking a role away works as for inference. A call already forwarded ends with the credential it was given.
+taking a role away works as for inference. A call already forwarded ends with the credential it was given. Revoking a client secret in Pandokos does not
+revoke a token or the client at the provider.
 
 ### The record of every call
 
@@ -360,6 +460,7 @@ The operator's log, traces and metrics name no tenant, account, key, connection,
   passes, to the connection's address.
 - **No cookies:** `Cookie` is not forwarded and `Set-Cookie` is not returned, so APIs that work by session are not served.
 - **No protocol upgrade, no retry, no transformation, no limits per connection.**
+- **It does not revoke at the provider** an access token it discards: the token ends when the provider says.
 - **It does not check names behind a proxy:** the proxy must refuse internal destinations (section 10).
 - A connection with a private address is reached without the proxy, and only inside the listed networks.
 - An API that reads a path in a way Pandokos does not foresee (another character as a separator, say) could be led out

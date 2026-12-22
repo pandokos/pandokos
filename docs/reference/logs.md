@@ -68,6 +68,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `federated_users` | integer | Federated users that are members of tenants and stay with the platform provider (users, not tenants). |
 | `forced` | boolean | Whether the shutdown had to cut open requests short. |
 | `go_version` | string | The Go version of the build. |
+| `grant` | string | The grant of a token request: `client_credentials`. |
 | `guard` | string | The place of the pin of a silo cell that refused a tenant: `store`, `authn`, `admin` or `create`. |
 | `grace_period` | string | The configured time between the request of a tenant deletion and its start, as a duration. |
 | `hint` | string | What to do. |
@@ -109,7 +110,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `other_tenants` | integer | How many tenants and organizations the database holds outside the pin of the cell, in any state. |
 | `outage_ms` | integer | How long the counter store was unreachable, in milliseconds. |
 | `outage_seconds` | integer | The seconds the key service did not answer. |
-| `outcome` | string | How the request ended: ok, pandokos_error, client_error, client_cancelled, shutdown_aborted, timeout or upstream_aborted. A caller that goes away after the answer was written completely does not make a request client_cancelled. |
+| `outcome` | string | How the request ended: ok, pandokos_error, client_error, client_cancelled, shutdown_aborted, timeout or upstream_aborted. A caller that goes away after the answer was written completely does not make a request client_cancelled. In `token request` it is ok or the class of the failure. |
 | `overridden` | integer | Rows overridden. |
 | `panic_type` | string | The Go type of a recovered panic, never its value. |
 | `partitions` | integer | Usage partitions dropped by a retention run, in total over the installation. |
@@ -135,13 +136,14 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `schemaURL` | string | The schema URL of an OpenTelemetry scope. |
 | `schema_version` | integer | The number of migrations applied in the database. |
 | `setting` | string | A weak setting of the transit key: `exportable`, `plaintext_backup`, `deletion_allowed`, `auto_rotate` or `root_token`. |
+| `settled` | boolean | Whether the database took the result of a token request; false when it was not stored or recorded. |
 | `shape` | string | The shape of a claim. |
 | `skew_ms` | integer | This instance's clock minus the counter store's at the last heartbeat, in milliseconds (error within half its round trip). |
 | `skipped` | integer | Entries skipped. |
 | `source` | string | The source of a price import: embedded or remote. |
 | `sqlstate` | string | The five-character SQLSTATE of a database error. |
 | `stack` | string | The stack of a recovered panic. |
-| `status` | integer | The HTTP status written; 0 when none was. |
+| `status` | integer | The HTTP status written, or the one the token endpoint answered in `token request`; 0 when none was. |
 | `step` | string | The step of a tenant deletion, as a closed word, or `unknown` after a restart. |
 | `steps` | integer | Steps of a job that failed since the last line. |
 | `store` | string | Where the limit counters live: `memory` or `valkey`. |
@@ -840,6 +842,20 @@ Level: info
 Fields: `request_id`, `trace_id`, `method`, `status`, `outcome`, `error_code`, `refusal`, `duration_ms`, `upstream_status`, `ttfb_ms`, `upstream_error`, `egress_reason`, `echo_removed`
 
 One line for each call of the credential broker (`/-/connections/<name>/...` on the inference listener), after it ended. It names no tenant, caller, connection, host, path or query: the record of the call, in the tenant's own data, does. `method` is `_OTHER` for a method that is not forwarded. The fields about the external API are present only when it answered or the call to it failed.
+
+### `token request`
+
+Level: info; warn when `outcome` is not `ok`
+Fields: `request_id`, `trace_id`, `grant`, `outcome`, `status`, `duration_ms`, `settled`
+
+One line for each token request of a connection whose credential is renewed, written once its result was stored or recorded. `request_id` and `trace_id` are those of the call that asked for the token; `grant` is `client_credentials`; `outcome` is `ok` or the class of the failure (`invalid_client`, `refused`, `status`, `unreachable`, `answer`, `egress`); `status` is the token endpoint's, 0 without an answer; `settled` says whether the database took the result: false when the connection changed or another instance had taken over meanwhile, or when the database did not answer. It names no tenant, connection, host or client. A renewal that fails: read the class of the connection's `grant.failure` ([connections guide](../operations/connections.md#2a-client-credentials-a-token-that-expires)).
+
+### `a refused access token cannot be marked`
+
+Level: warn
+Fields: `error`
+
+The external API answered a brokered call `401` and the access token could not be marked for renewal, because the database did not take the statement. The answer was passed to the caller as it is; the next `401` tries again.
 
 ### `brokered calls enabled`
 

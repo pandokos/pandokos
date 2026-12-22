@@ -106,3 +106,9 @@ minor" cannot be computed. Only one release (v0.3) exists and it has none of thi
   whose list holds every old value, `NOT VALID`, for the constraints named in the lint (today
   `tenant_role_name_not_builtin`): those whose violation an older binary reports as a client error, so it survives the
   refusal of a name it does not know. `NOT VALID` keeps a row that already has the name from failing the upgrade.
+- 2026-12-22: amended by sprint 15.3 ([ADR 0100](0100-credentials-that-renew-themselves.md)), the fourth amendment of L-24:
+  **L-24 allows the closed list of the event types of a destination to give way to a check of form.** The two actions
+  `DROP CONSTRAINT event_destination_event_types_valid`, `ADD CONSTRAINT` of the same name, of one statement, where
+  the new check keeps the bound of 16 names and holds no list. A binary of the earlier schema writes only names it
+  knows, which have the form of a type; its administration refuses to update a destination that already names a type
+  it does not know.

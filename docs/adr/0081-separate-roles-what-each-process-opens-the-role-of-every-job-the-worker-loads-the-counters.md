@@ -123,3 +123,4 @@ error code or migration (the migration of sprint 8.2 is ADR 0082's).
 - 2026-12-02: proposed with sprint 8.2.
 - 2026-12-10: accepted by the maintainer after review, for release v0.4.0.
 - 2026-12-22: sprint 15.2 adds to point 2 what the gateway role serves and writes for the credential broker ([ADR 0099](0099-the-brokered-call.md)).
+- 2026-12-22: sprint 15.3 adds to point 2 what the gateway role does for a renewing connection: it asks the token endpoint, seals the access token with the tenant's data key and writes `connection_grant` ([ADR 0100](0100-credentials-that-renew-themselves.md)).

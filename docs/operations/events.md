@@ -19,6 +19,7 @@ it, in the transaction of the fact it announces**; no Go code inserts one:
 |---|---|
 | A usage record is written by the ledger writer | `io.pandokos.usage.recorded.v1`, one for each record actually written |
 | A limit crosses a threshold, or is exhausted | `io.pandokos.limit.threshold_reached.v1`, `io.pandokos.limit.exhausted.v1` |
+| The token of a [connection](connections.md#2a-client-credentials-a-token-that-expires) cannot be renewed because the provider refuses the client or the request | `io.pandokos.connection.renewal_failed.v1` |
 | A tenant deletion is requested, cancelled or completed | `io.pandokos.tenant.deletion_requested.v1`, `…deletion_cancelled.v1`, `…deleted.v1` (platform log) |
 | A key version is activated or retired | `io.pandokos.kek.version_activated.v1`, `…version_retired.v1` (platform log) |
 

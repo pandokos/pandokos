@@ -105,6 +105,7 @@ A record is *proposed* until the maintainer accepts it, by merging its pull requ
 | [0097](0097-a-transit-key-per-organization.md) | A transit key per organization | accepted |
 | [0098](0098-connections-of-the-credential-broker.md) | Connections of the credential broker: schemes, a credential bound to its destination, access and the private mark | proposed |
 | [0099](0099-the-brokered-call.md) | The brokered call: the entry, what is removed and what is returned, the error contract and the record of a call | proposed |
+| [0100](0100-credentials-that-renew-themselves.md) | Credentials that renew themselves: the client-credentials grant, renewal on demand and what a tenant sees | proposed |
 
 ## Questions from SOW 0.1 and where they were decided
 
