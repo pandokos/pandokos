@@ -22,8 +22,8 @@ type Options struct {
 	Proxy          *url.URL       // nil: direct; used for public endpoints only
 }
 
-// Guard holds the two transports: one for public endpoints, one for private endpoints. The two
-// never share a connection.
+// Guard holds the two transports, one for public endpoints and one for private endpoints, and hands out the
+// bounded ones (Within, KeyService). No two share a connection.
 type Guard struct {
 	classify func(netip.Addr) AddrClass
 
@@ -36,12 +36,12 @@ type Guard struct {
 	publicRT  http.RoundTripper
 	privateRT http.RoundTripper
 
-	blockedCount [6]atomic.Int64 // by reason, in the order of BlockReasons
+	blockedCount [7]atomic.Int64 // by reason, in the order of BlockReasons
 
-	rootCAs  *x509.CertPool
-	connect  time.Duration
-	mu       sync.Mutex
-	keyTrans []*http.Transport // the transports handed out by KeyService
+	rootCAs *x509.CertPool
+	connect time.Duration
+	mu      sync.Mutex
+	others  []*http.Transport // the transports handed out by Within and KeyService
 }
 
 // blocked counts a refusal and returns it as an error.
@@ -123,15 +123,24 @@ func (g *Guard) transport(o Options, control func(string, string, syscall.RawCon
 // Forbidden addresses are always refused.
 func (g *Guard) control(max AddrClass) func(string, string, syscall.RawConn) error {
 	return func(network, address string, _ syscall.RawConn) error {
-		if network != "tcp4" && network != "tcp6" {
-			return g.blocked(BlockNotTCP, netip.Addr{})
-		}
-		ap, err := netip.ParseAddrPort(address)
+		a, err := g.dialled(network, address)
 		if err != nil {
-			return g.blocked(BlockUnparsable, netip.Addr{})
+			return err
 		}
-		return g.check(ap.Addr(), max)
+		return g.check(a, max)
 	}
+}
+
+// dialled reads the address a dialer is about to connect to; anything that is not TCP to an address is refused.
+func (g *Guard) dialled(network, address string) (netip.Addr, error) {
+	if network != "tcp4" && network != "tcp6" {
+		return netip.Addr{}, g.blocked(BlockNotTCP, netip.Addr{})
+	}
+	ap, err := netip.ParseAddrPort(address)
+	if err != nil {
+		return netip.Addr{}, g.blocked(BlockUnparsable, netip.Addr{})
+	}
+	return ap.Addr(), nil
 }
 
 // check refuses a when its class is above max.
@@ -155,16 +164,48 @@ func (g *Guard) Transport(private bool) http.RoundTripper {
 }
 
 // Within returns a transport of the private class that connects only to addresses inside one of networks: its own
-// connection pool, no proxy. An empty list reaches nothing. Not implemented yet: it refuses every request.
-func (g *Guard) Within([]netip.Prefix) http.RoundTripper { return refuseAll{g} }
-
-type refuseAll struct{ g *Guard }
-
-func (r refuseAll) RoundTrip(req *http.Request) (*http.Response, error) {
-	if req.Body != nil {
-		_ = req.Body.Close()
+// connection pool, no proxy. An empty list reaches nothing. An address outside is refused as network_not_allowed; a
+// forbidden address is refused as such whatever the list.
+func (g *Guard) Within(networks []netip.Prefix) http.RoundTripper {
+	// A copy that is never nil: nil is what a transport without a bound has.
+	within := make([]netip.Prefix, len(networks))
+	for i, p := range networks {
+		within[i] = p.Masked()
 	}
-	return nil, r.g.blocked(BlockScheme, netip.Addr{})
+	t := g.transport(Options{ConnectTimeout: g.connect, RootCAs: g.rootCAs}, g.withinControl(within), false)
+	t.Proxy = nil
+	g.track(t)
+	return &guardedTransport{g: g, tr: t, private: true, within: within}
+}
+
+// withinControl is the control hook of a transport made by Within: it checks the address that is dialled.
+func (g *Guard) withinControl(networks []netip.Prefix) func(string, string, syscall.RawConn) error {
+	return func(network, address string, _ syscall.RawConn) error {
+		a, err := g.dialled(network, address)
+		if err != nil {
+			return err
+		}
+		return g.checkWithin(a, networks)
+	}
+}
+
+// checkWithin refuses a when it is forbidden or inside none of networks.
+func (g *Guard) checkWithin(a netip.Addr, networks []netip.Prefix) error {
+	a = a.Unmap().WithZone("")
+	if g.classify(a) == AddrForbidden {
+		return g.blocked(BlockForbiddenAddress, a)
+	}
+	if !inAny(networks, a) {
+		return g.blocked(BlockNetworkNotAllowed, a)
+	}
+	return nil
+}
+
+// track keeps a transport for CloseIdleConnections.
+func (g *Guard) track(t *http.Transport) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.others = append(g.others, t)
 }
 
 // KeyService returns a transport for the key service of the vault: its own connection pool,
@@ -189,9 +230,7 @@ func (g *Guard) KeyService(roots *x509.CertPool) http.RoundTripper {
 		}
 		return open.DialContext(ctx, network, address)
 	}
-	g.mu.Lock()
-	g.keyTrans = append(g.keyTrans, t)
-	g.mu.Unlock()
+	g.track(t)
 	return &guardedTransport{g: g, tr: t, private: true, httpLoopback: true}
 }
 
@@ -211,13 +250,13 @@ func (g *Guard) loopbackControl(network, address string, c syscall.RawConn) erro
 	return nil
 }
 
-// CloseIdleConnections closes the idle connections of both transports.
+// CloseIdleConnections closes the idle connections of every transport of the guard.
 func (g *Guard) CloseIdleConnections() {
 	g.public.CloseIdleConnections()
 	g.private.CloseIdleConnections()
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	for _, t := range g.keyTrans {
+	for _, t := range g.others {
 		t.CloseIdleConnections()
 	}
 }
@@ -228,7 +267,8 @@ type guardedTransport struct {
 	tr      *http.Transport
 	private bool
 
-	httpLoopback bool // an http request may only connect to a loopback address (the key service)
+	httpLoopback bool           // an http request may only connect to a loopback address (the key service)
+	within       []netip.Prefix // not nil: the only networks the transport reaches (Within)
 }
 
 // RoundTrip refuses, before any connection attempt, a scheme the class does not allow, user
@@ -261,6 +301,9 @@ func (t *guardedTransport) preflight(req *http.Request) error {
 		return t.g.blocked(BlockUserInfo, netip.Addr{})
 	}
 	if a, err := netip.ParseAddr(u.Hostname()); err == nil {
+		if t.within != nil {
+			return t.g.checkWithin(a, t.within)
+		}
 		max := AddrPublic
 		if t.private {
 			max = AddrPrivate
@@ -272,7 +315,7 @@ func (t *guardedTransport) preflight(req *http.Request) error {
 
 // BlockedError is a request the guard refused. Error() gives the reason and never the address.
 type BlockedError struct {
-	Reason string     // scheme, user_info, private_address, forbidden_address, not_tcp, unparsable
+	Reason string     // one of BlockReasons
 	Addr   netip.Addr // zero when the refusal came before an address was known
 }
 
@@ -294,7 +337,7 @@ const (
 )
 
 // BlockReasons lists every reason a connection or URL is refused, in a fixed order.
-var BlockReasons = []string{BlockNotTCP, BlockUnparsable, BlockForbiddenAddress, BlockPrivateAddress, BlockScheme, BlockUserInfo}
+var BlockReasons = []string{BlockNotTCP, BlockUnparsable, BlockForbiddenAddress, BlockPrivateAddress, BlockScheme, BlockUserInfo, BlockNetworkNotAllowed}
 
 // BlockedReason returns the reason of the refusal.
 func (e *BlockedError) BlockedReason() string { return e.Reason }
