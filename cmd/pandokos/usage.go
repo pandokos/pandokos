@@ -41,6 +41,7 @@ Commands:
   platform-key list|create|get|revoke
   credential list|create|get|update|replace|disable|enable|set-default|revoke|delete
   tenant-credential list|get|disable|revoke
+  connection list|get|create|update|delete|set-credential|revoke-credential
   provider list|create|get|update|delete
   endpoint list|create|get|update|delete
   model list|create|get|update|delete|grants|grant|revoke
