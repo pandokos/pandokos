@@ -1,7 +1,7 @@
 ---
 id: EPIC-15
 title: Credential broker
-status: todo
+status: in-progress
 release: v0.6
 depends_on: [EPIC-14, EPIC-13]
 ---
