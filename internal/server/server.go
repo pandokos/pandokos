@@ -310,6 +310,11 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 	}
 	s.handlers.Add(1)
 	defer s.handlers.Add(-1)
+	// Brokered calls: the target as sent, so that no other spelling of the prefix reaches them.
+	if s.broker != nil && strings.HasPrefix(r.RequestURI, "/-/") {
+		s.broker.ServeHTTP(w, r)
+		return
+	}
 	s.gw.ServeHTTP(w, r)
 }
 

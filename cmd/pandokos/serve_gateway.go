@@ -12,6 +12,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/organization"
 	"github.com/pandokos/pandokos/internal/kernel/store"
+	"github.com/pandokos/pandokos/internal/modules/credentialbroker/call"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/catalog"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/credentials"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/ledger"
@@ -34,6 +35,7 @@ type gatewayParts struct {
 	writer    *ledger.Writer
 	unlimited *resolver.UnlimitedAuditor
 	limits    *resolver.Limits
+	broker    *call.Resolver // nil while brokered calls are off
 }
 
 // setupGateway builds what the limits and the counter store need of the gateway role: the caches, the opener,
@@ -51,6 +53,9 @@ func (p *process) setupGateway() error {
 		return err
 	}
 	g.opener = opener
+	if err := p.setupBroker(); err != nil {
+		return err
+	}
 	authOpts := authn.Options{DB: db, Logger: logger, Kinds: []authn.Kind{authn.KindTenant}, CacheTTL: time.Duration(cfg.Cache.PrincipalTTL), Pin: db.Pin(), OnPinRefusal: p.cell.refused, OnLegacyToken: p.legacyToken}
 	if cfg.Tokens.Enabled {
 		authOpts.Kinds = append(authOpts.Kinds, authn.KindToken)
@@ -84,8 +89,20 @@ func (p *process) setupGateway() error {
 			}
 			g.catalog.Invalidate(name)
 			g.rules.Invalidate(name)
+			if g.broker != nil {
+				g.broker.Invalidate(name)
+			}
 		},
-		OnReset: func() { g.auth.Flush(); g.opener.Flush(); p.keys.Flush(); g.catalog.Flush(); g.rules.Flush() },
+		OnReset: func() {
+			g.auth.Flush()
+			g.opener.Flush()
+			p.keys.Flush()
+			g.catalog.Flush()
+			g.rules.Flush()
+			if g.broker != nil {
+				g.broker.Flush()
+			}
+		},
 	})
 	if err != nil {
 		return err

@@ -321,6 +321,9 @@ func (p *process) serve(ctx context.Context) int {
 	}
 	if p.gw != nil {
 		p.gatewayOptions(&so, metrics, traces.Provider())
+		if err := p.brokerOptions(&so, metrics, traces.Provider()); err != nil {
+			return p.fail(err)
+		}
 	}
 	if p.adm != nil {
 		so.Admin = p.adm.handler

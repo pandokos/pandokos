@@ -92,6 +92,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `limit_state` | string | How the limits treated the request: not_evaluated, unlimited, limited or unverified. |
 | `limits_unverified` | boolean | True when a matching limit could not be evaluated. |
 | `listener` | string | The listener: inference, admin or health. |
+| `max_concurrent` | integer | Brokered calls that one instance serves at the same time. |
 | `migration` | string | The migration a line is about, as its file name without extension (`0019_next_probe`). |
 | `max_attempts` | integer | Attempts to deliver an event before it is parked as a dead letter. |
 | `members` | integer | The live instances that share the counter store, or, on `installation settings differ`, the instances whose installation settings differ from this one. |
@@ -118,6 +119,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `policy` | string | The eviction policy (`maxmemory-policy`) of the counter store. |
 | `principal_id` | string | The ID of a platform principal. Only on the lines marked as platform identities. |
 | `principal_type` | string | The kind of platform principal: platform or user. |
+| `private_networks` | integer | The number of private networks that connections marked private may reach. |
 | `problem` | string | What is wrong with the value of a configuration key; never the value. |
 | `provider` | string | The provider named by the route. |
 | `queued` | integer | Records waiting in the ledger buffer. |
@@ -838,6 +840,13 @@ Level: info
 Fields: `request_id`, `trace_id`, `method`, `status`, `outcome`, `error_code`, `refusal`, `duration_ms`, `upstream_status`, `ttfb_ms`, `upstream_error`, `egress_reason`, `echo_removed`
 
 One line for each call of the credential broker (`/-/connections/<name>/...` on the inference listener), after it ended. It names no tenant, caller, connection, host, path or query: the record of the call, in the tenant's own data, does. `method` is `_OTHER` for a method that is not forwarded. The fields about the external API are present only when it answered or the call to it failed.
+
+### `brokered calls enabled`
+
+Level: info
+Fields: `max_concurrent`, `private_networks`
+
+Written once by a process with the gateway role that serves brokered calls (`credential-broker.call.enabled`); `private_networks` is the number of networks of `credential-broker.private_networks`, never the networks.
 
 ## Gateway
 
