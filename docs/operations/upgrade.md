@@ -274,6 +274,9 @@ v0.6 adds the `credential-broker` module ([connections guide](connections.md)). 
   the old role away from an account holds the permissions of both roles, its own and `connection:use`. Then run the
   command again. Until the completion an account that holds the old role keeps its
   permissions and also reads as holding `connection:use`, which admits to nothing, since no connection exists.
+- Before the upgrade, look at `auth.oidc.group_mappings`: a rule `tenant:<name>:connection-user` that meant a custom
+  role is refused by v0.6 at start ("names a role that a user cannot hold in that scope"), because the name is now the
+  built-in one, for programs only. Replace the custom role with one of another name, and change the rule, on v0.5.
 - A custom role used to export or apply a tenant document needs `connection:read`.
 
 `pandokos migrate` on an empty database records the completion itself.
