@@ -50,6 +50,7 @@ var (
 	reName       = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 	reHeaderName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,63}$`)
 	reHost       = regexp.MustCompile(`^[a-z0-9._-]+$`)
+	reNumber     = regexp.MustCompile(`^([0-9]+|0x.*)$`)
 	reSegment    = regexp.MustCompile(`^[A-Za-z0-9._~-]+$`)
 )
 
@@ -133,7 +134,26 @@ func validAuthority(a string) bool {
 		return after == "" || withPort && validPort(port)
 	}
 	host, port, withPort := strings.Cut(a, ":")
-	return reHost.MatchString(host) && (!withPort || validPort(port))
+	return validHost(host) && (!withPort || validPort(port))
+}
+
+// validHost reports whether host is an IPv4 address or a name of labels, none empty or with a hyphen at either end.
+// A name whose last label is a number is refused: resolvers read such spellings (127.1, 0x7f000001, 010.0.0.1) as
+// addresses, which the rules of the private mark would not see.
+func validHost(host string) bool {
+	if !reHost.MatchString(host) {
+		return false
+	}
+	if _, err := netip.ParseAddr(host); err == nil {
+		return true
+	}
+	labels := strings.Split(host, ".")
+	for _, l := range labels {
+		if l == "" || strings.HasPrefix(l, "-") || strings.HasSuffix(l, "-") {
+			return false
+		}
+	}
+	return !reNumber.MatchString(labels[len(labels)-1])
 }
 
 func validPort(p string) bool {
