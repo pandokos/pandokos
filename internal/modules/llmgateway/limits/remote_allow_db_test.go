@@ -13,6 +13,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/gateway"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/limits"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/resolver"
 )
 
@@ -51,7 +52,7 @@ func TestAllowEnforcesRateAndConcurrencyWhenTheLoadFails(t *testing.T) {
 						}
 					}()
 				}
-				p := authz.Principal{Kind: authz.KindServiceAccount, ID: "sa-1", KeyID: "key-1", TenantID: tn, TenantState: tenant.StateActive, Roles: []string{authz.RoleInference}}
+				p := authz.Principal{Kind: authz.KindServiceAccount, ID: "sa-1", KeyID: "key-1", TenantID: tn, TenantState: tenant.StateActive, Roles: []string{perm.RoleInference}}
 				est := func(id string) gateway.LimitEstimate {
 					return gateway.LimitEstimate{RequestID: id, InputTokens: 10, OutputTokens: 10, Start: r.clk.now()}
 				}

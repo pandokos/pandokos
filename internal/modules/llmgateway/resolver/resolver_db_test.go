@@ -18,6 +18,7 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/catalog"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/credentials"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/gateway"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/resolver"
 	"github.com/pandokos/pandokos/internal/telemetry"
@@ -84,7 +85,7 @@ func principal(t *testing.T, tid string, pin string) authz.Principal {
 	}
 	return authz.Principal{
 		Kind: authz.KindServiceAccount, ID: "0192f0f0-2222-7000-8000-000000000001", Name: "caller", KeyID: "tabcdefghijklmnop",
-		TenantID: id, TenantName: "t", TenantState: tenant.StateActive, Roles: []string{authz.RoleInference}, CredentialID: pin,
+		TenantID: id, TenantName: "t", TenantState: tenant.StateActive, Roles: []string{perm.RoleInference}, CredentialID: pin,
 	}
 }
 

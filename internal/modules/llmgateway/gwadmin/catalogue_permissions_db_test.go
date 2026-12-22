@@ -155,7 +155,7 @@ func TestCatalogPermissions(t *testing.T) {
 			t.Errorf("the platform administrator holds a tenant permission: %v", got.Permissions)
 		}
 		// The inference role holds none of the five.
-		role, _ := authz.RoleByName(authz.RoleInference)
+		role, _ := authz.RoleByName(perm.RoleInference)
 		for _, p := range role.Permissions {
 			if strings.HasPrefix(p, "catalog:") || p == perm.ModelRead || p == perm.ModelRestrict {
 				t.Errorf("the role inference holds %s", p)

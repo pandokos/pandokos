@@ -803,7 +803,7 @@ func TestCredentialPermissions(t *testing.T) {
 	})
 
 	t.Run("credential:use reads nothing", func(t *testing.T) {
-		role, ok := authz.RoleByName(authz.RoleInference)
+		role, ok := authz.RoleByName(perm.RoleInference)
 		if !ok {
 			t.Fatal("no role inference")
 		}

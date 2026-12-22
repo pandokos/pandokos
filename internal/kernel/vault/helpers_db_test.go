@@ -13,6 +13,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/credentials"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/queries"
 	"github.com/pandokos/pandokos/internal/telemetry"
 	"github.com/pandokos/pandokos/test/dbtest"
@@ -110,7 +111,7 @@ func newLogger(logs *testutil.LogBuffer) *slog.Logger { return telemetry.NewLogg
 // that is not empty.
 func principalFor(tid tenant.ID, pin string) authz.Principal {
 	return authz.Principal{Kind: authz.KindServiceAccount, ID: "0192f0f0-2222-7000-8000-000000000001", Name: "caller", KeyID: "tabcdefghijklmnop",
-		TenantID: tid, TenantName: "t", TenantState: tenant.StateActive, Roles: []string{authz.RoleInference}, CredentialID: pin}
+		TenantID: tid, TenantName: "t", TenantState: tenant.StateActive, Roles: []string{perm.RoleInference}, CredentialID: pin}
 }
 
 func open(t *testing.T, o *credentials.Opener, p authz.Principal, provider string) (credentials.Opened, error) {

@@ -11,6 +11,7 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/fakeprovider"
 	"github.com/pandokos/pandokos/test/testutil"
@@ -153,5 +154,5 @@ func statusOf(t *testing.T, p *proc, path, key string) int {
 func (l lifeTenant) principal(t *testing.T) authz.Principal {
 	t.Helper()
 	return authz.Principal{Kind: authz.KindServiceAccount, ID: "0192f0f0-2222-7000-8000-000000000001", Name: "caller", KeyID: "tabcdefghijklmnop",
-		TenantID: l.tenantID(t), TenantName: l.name, TenantState: tenant.StateActive, Roles: []string{authz.RoleInference}}
+		TenantID: l.tenantID(t), TenantName: l.name, TenantState: tenant.StateActive, Roles: []string{perm.RoleInference}}
 }

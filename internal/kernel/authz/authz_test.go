@@ -212,7 +212,7 @@ func TestRoles(t *testing.T) {
 	}{
 		{authz.RolePlatformAdmin, authz.ScopePlatform, platform},
 		{authz.RoleTenantAdmin, authz.ScopeTenant, tenantAll},
-		{authz.RoleInference, authz.ScopeTenant, []string{perm.ModelInvoke, perm.CredentialUse}},
+		{perm.RoleInference, authz.ScopeTenant, []string{perm.ModelInvoke, perm.CredentialUse}},
 	}
 	roles := authz.Roles()
 	if len(roles) != 14 {
@@ -253,14 +253,14 @@ func TestRoles(t *testing.T) {
 	// The returned slices are copies.
 	for i := range roles {
 		switch roles[i].Name {
-		case authz.RoleInference:
+		case perm.RoleInference:
 			roles[i].Permissions[0] = "changed:changed"
 		case authz.RolePlatformAdmin:
 			roles[i].Name = "changed"
 		}
 	}
 	again := authz.Roles()
-	if byNameOf(again, authz.RoleInference).Permissions[0] != perm.CredentialUse || byNameOf(again, authz.RolePlatformAdmin).Name != authz.RolePlatformAdmin {
+	if byNameOf(again, perm.RoleInference).Permissions[0] != perm.CredentialUse || byNameOf(again, authz.RolePlatformAdmin).Name != authz.RolePlatformAdmin {
 		t.Error("changing a returned slice changed the next call")
 	}
 }
@@ -299,17 +299,17 @@ func TestDecide(t *testing.T) {
 		{"zero tenant principal, self", sa(tenant.ID{}, tenant.StateActive, admin, nil), authz.IdentityRead, authz.Target{}, authz.Deny},
 		{"zero target", sa(a, tenant.StateActive, admin, nil), authz.ServiceAccountRead, authz.Target{}, authz.Deny},
 		{"other tenant, with the permission", sa(a, tenant.StateActive, admin, nil), authz.ServiceAccountRead, authz.Target{TenantID: b}, authz.DenyNotFound},
-		{"other tenant, without the permission", sa(a, tenant.StateActive, []string{authz.RoleInference}, nil), authz.ServiceAccountRead, authz.Target{TenantID: b}, authz.DenyNotFound},
+		{"other tenant, without the permission", sa(a, tenant.StateActive, []string{perm.RoleInference}, nil), authz.ServiceAccountRead, authz.Target{TenantID: b}, authz.DenyNotFound},
 		{"own tenant, with the permission", sa(a, tenant.StateActive, admin, nil), authz.ServiceAccountRead, authz.Target{TenantID: a}, authz.Allow},
-		{"own tenant, without the permission", sa(a, tenant.StateActive, []string{authz.RoleInference}, nil), authz.ServiceAccountRead, authz.Target{TenantID: a}, authz.Deny},
-		{"inference role invokes", sa(a, tenant.StateActive, []string{authz.RoleInference}, nil), perm.ModelInvoke, authz.Target{TenantID: a}, authz.Allow},
+		{"own tenant, without the permission", sa(a, tenant.StateActive, []string{perm.RoleInference}, nil), authz.ServiceAccountRead, authz.Target{TenantID: a}, authz.Deny},
+		{"inference role invokes", sa(a, tenant.StateActive, []string{perm.RoleInference}, nil), perm.ModelInvoke, authz.Target{TenantID: a}, authz.Allow},
 		{"scopes exclude the permission", sa(a, tenant.StateActive, admin, []string{authz.VirtualKeyRead}), perm.ModelInvoke, authz.Target{TenantID: a}, authz.Deny},
 		{"scopes include the permission", sa(a, tenant.StateActive, admin, []string{authz.VirtualKeyRead}), authz.VirtualKeyRead, authz.Target{TenantID: a}, authz.Allow},
 		{"credential permission, tenant admin", sa(a, tenant.StateActive, admin, nil), perm.CredentialRotate, authz.Target{TenantID: a}, authz.Allow},
 		{"credential permission, other tenant", sa(a, tenant.StateActive, admin, nil), perm.CredentialRead, authz.Target{TenantID: b}, authz.DenyNotFound},
-		{"credential use, inference", sa(a, tenant.StateActive, []string{authz.RoleInference}, nil), perm.CredentialUse, authz.Target{TenantID: a}, authz.Allow},
-		{"credential read, inference", sa(a, tenant.StateActive, []string{authz.RoleInference}, nil), perm.CredentialRead, authz.Target{TenantID: a}, authz.Deny},
-		{"credential use, scoped to model:invoke only", sa(a, tenant.StateActive, []string{authz.RoleInference}, []string{perm.ModelInvoke}), perm.CredentialUse, authz.Target{TenantID: a}, authz.Deny},
+		{"credential use, inference", sa(a, tenant.StateActive, []string{perm.RoleInference}, nil), perm.CredentialUse, authz.Target{TenantID: a}, authz.Allow},
+		{"credential read, inference", sa(a, tenant.StateActive, []string{perm.RoleInference}, nil), perm.CredentialRead, authz.Target{TenantID: a}, authz.Deny},
+		{"credential use, scoped to model:invoke only", sa(a, tenant.StateActive, []string{perm.RoleInference}, []string{perm.ModelInvoke}), perm.CredentialUse, authz.Target{TenantID: a}, authz.Deny},
 		{"credential permission, platform principal", platform, perm.CredentialRead, authz.Target{TenantID: a}, authz.Deny},
 		{"tenant credential permission, platform principal", platform, perm.TenantCredentialRevoke, authz.Target{}, authz.Allow},
 		{"tenant credential permission, tenant admin", sa(a, tenant.StateActive, admin, nil), perm.TenantCredentialRead, authz.Target{}, authz.Deny},
@@ -320,7 +320,7 @@ func TestDecide(t *testing.T) {
 		{"model read, tenant admin", sa(a, tenant.StateActive, admin, nil), perm.ModelRead, authz.Target{TenantID: a}, authz.Allow},
 		{"model restrict, tenant admin", sa(a, tenant.StateActive, admin, nil), perm.ModelRestrict, authz.Target{TenantID: a}, authz.Allow},
 		{"model restrict, other tenant", sa(a, tenant.StateActive, admin, nil), perm.ModelRestrict, authz.Target{TenantID: b}, authz.DenyNotFound},
-		{"model read, inference", sa(a, tenant.StateActive, []string{authz.RoleInference}, nil), perm.ModelRead, authz.Target{TenantID: a}, authz.Deny},
+		{"model read, inference", sa(a, tenant.StateActive, []string{perm.RoleInference}, nil), perm.ModelRead, authz.Target{TenantID: a}, authz.Deny},
 		{"model restrict, scoped to model:read", sa(a, tenant.StateActive, admin, []string{perm.ModelRead}), perm.ModelRestrict, authz.Target{TenantID: a}, authz.Deny},
 		{"model read, platform principal", platform, perm.ModelRead, authz.Target{TenantID: a}, authz.Deny},
 		{"model restrict, suspended tenant", sa(a, tenant.StateSuspended, admin, nil), perm.ModelRestrict, authz.Target{TenantID: a}, authz.DenyTenantState},
@@ -371,7 +371,7 @@ func TestEffective(t *testing.T) {
 		p    authz.Principal
 		want []string
 	}{
-		{"union of roles", sa(id(1), tenant.StateActive, []string{authz.RoleInference, authz.RoleTenantAdmin}, nil),
+		{"union of roles", sa(id(1), tenant.StateActive, []string{perm.RoleInference, authz.RoleTenantAdmin}, nil),
 			[]string{authz.AuditRead, brokerperm.Delete, brokerperm.Read, brokerperm.Rotate, brokerperm.Use, brokerperm.Write, perm.CredentialDelete, perm.CredentialRead, perm.CredentialRotate, perm.CredentialUse, perm.CredentialWrite, authz.EventRead, authz.EventDestinationDelete, authz.EventDestinationRead, authz.EventDestinationWrite, authz.IdentityRead, perm.LimitDelete, perm.LimitRead, perm.LimitWrite, authz.MemberRead, authz.MemberWrite, perm.ModelInvoke,
 				perm.ModelRead, perm.ModelRestrict, perm.PriceListDelete, perm.PriceListRead, perm.PriceListWrite, authz.RoleDelete, authz.RoleRead, authz.RoleWrite, authz.ServiceAccountRead, authz.ServiceAccountWrite, authz.SubjectMappingDelete, authz.SubjectMappingRead, authz.SubjectMappingWrite,
 				authz.SupportActionRead, perm.TenantSettingWrite,
@@ -380,15 +380,15 @@ func TestEffective(t *testing.T) {
 			[]string{perm.ModelInvoke, authz.VirtualKeyRead}},
 		{"unknown role", sa(id(1), tenant.StateActive, []string{"ghost"}, nil), nil},
 		{"role of the other kind", sa(id(1), tenant.StateActive, []string{authz.RolePlatformAdmin}, nil), nil},
-		{"platform role on a platform principal", authz.Principal{Kind: authz.KindPlatform, Roles: []string{authz.RolePlatformAdmin, authz.RoleInference}},
+		{"platform role on a platform principal", authz.Principal{Kind: authz.KindPlatform, Roles: []string{authz.RolePlatformAdmin, perm.RoleInference}},
 			[]string{perm.CatalogPrice, perm.CatalogRead, perm.CatalogWrite, authz.IdentityRead, authz.KEKRead, authz.KEKRotate, authz.MetricsRead,
 				authz.OrganizationDelete, authz.OrganizationSuspend, authz.OrganizationWrite, authz.PlatformAuditRead, authz.PlatformEventRead,
 				authz.PlatformIssuerDelete, authz.PlatformIssuerRead, authz.PlatformIssuerWrite, authz.PlatformKeyRead, authz.PlatformKeyRevoke, authz.PlatformKeyWrite,
 				perm.PlatformLimitDelete, perm.PlatformLimitRead, perm.PlatformLimitWrite, authz.PlatformOrganizationRead, authz.PlatformServiceAccountRead, authz.PlatformServiceAccountWrite, authz.PlatformSubjectMappingDelete, authz.PlatformSubjectMappingRead, authz.PlatformSubjectMappingWrite, perm.PlatformUsageRead,
 				authz.TenantDelete, authz.TenantRead, authz.TenantSuspend, perm.TenantCredentialRead, perm.TenantCredentialRevoke, authz.TenantSupportOpen, authz.TenantSupportRead, authz.UserRead, authz.UserWrite}},
-		{"nil scopes are no restriction", sa(id(1), tenant.StateActive, []string{authz.RoleInference}, nil), []string{perm.CredentialUse, perm.ModelInvoke}},
-		{"empty scopes are a restriction to nothing", sa(id(1), tenant.StateActive, []string{authz.RoleInference}, []string{}), nil},
-		{"duplicate roles", sa(id(1), tenant.StateActive, []string{authz.RoleInference, authz.RoleInference}, nil), []string{perm.CredentialUse, perm.ModelInvoke}},
+		{"nil scopes are no restriction", sa(id(1), tenant.StateActive, []string{perm.RoleInference}, nil), []string{perm.CredentialUse, perm.ModelInvoke}},
+		{"empty scopes are a restriction to nothing", sa(id(1), tenant.StateActive, []string{perm.RoleInference}, []string{}), nil},
+		{"duplicate roles", sa(id(1), tenant.StateActive, []string{perm.RoleInference, perm.RoleInference}, nil), []string{perm.CredentialUse, perm.ModelInvoke}},
 	}
 	for _, c := range cases {
 		got := c.p.Effective()
@@ -405,7 +405,7 @@ func TestContext(t *testing.T) {
 	if _, ok := authz.FromContext(context.Background()); ok {
 		t.Error("an empty context holds a principal")
 	}
-	p := sa(id(1), tenant.StateActive, []string{authz.RoleInference}, nil)
+	p := sa(id(1), tenant.StateActive, []string{perm.RoleInference}, nil)
 	got, ok := authz.FromContext(authz.WithPrincipal(context.Background(), p))
 	if !ok || !reflect.DeepEqual(got, p) {
 		t.Errorf("FromContext = %+v, %v", got, ok)
@@ -441,7 +441,7 @@ func TestUsageRead(t *testing.T) {
 	}
 	// Sprint 4.3: the roles that read usage are the owner, the administrator, the usage viewer, the
 	// developer and the read-only role (sprint 4.3, section 5.2).
-	wantHolders := map[string]bool{authz.RoleOwner: true, authz.RoleTenantAdmin: true, authz.RoleUsageViewer: true, authz.RoleDeveloper: true, authz.RoleReadOnly: true}
+	wantHolders := map[string]bool{authz.RoleOwner: true, authz.RoleTenantAdmin: true, perm.RoleUsageViewer: true, authz.RoleDeveloper: true, authz.RoleReadOnly: true}
 	if !reflect.DeepEqual(holders, wantHolders) {
 		t.Errorf("usage:read is held by %v, want %v", holders, wantHolders)
 	}
@@ -456,7 +456,7 @@ func TestUsageRead(t *testing.T) {
 		{"tenant admin, own tenant", sa(a, tenant.StateActive, []string{authz.RoleTenantAdmin}, nil), authz.Target{TenantID: a}, authz.Allow},
 		{"tenant admin, another tenant", sa(a, tenant.StateActive, []string{authz.RoleTenantAdmin}, nil), authz.Target{TenantID: b}, authz.DenyNotFound},
 		{"tenant admin, suspended", sa(a, tenant.StateSuspended, []string{authz.RoleTenantAdmin}, nil), authz.Target{TenantID: a}, authz.DenyTenantState},
-		{"inference", sa(a, tenant.StateActive, []string{authz.RoleInference}, nil), authz.Target{TenantID: a}, authz.Deny},
+		{"inference", sa(a, tenant.StateActive, []string{perm.RoleInference}, nil), authz.Target{TenantID: a}, authz.Deny},
 		{"platform admin", authz.Principal{Kind: authz.KindPlatform, ID: "p", Roles: []string{authz.RolePlatformAdmin}}, authz.Target{TenantID: a}, authz.Deny},
 		{"a key scoped to model:read", sa(a, tenant.StateActive, []string{authz.RoleTenantAdmin}, []string{perm.ModelRead}), authz.Target{TenantID: a}, authz.Deny},
 		{"a key scoped to usage:read", sa(a, tenant.StateActive, []string{authz.RoleTenantAdmin}, []string{perm.UsageRead}), authz.Target{TenantID: a}, authz.Allow},
@@ -488,7 +488,7 @@ func TestLimitPermissions(t *testing.T) {
 	}{
 		{authz.RoleTenantAdmin, tenantPerms, platformPerms},
 		{authz.RolePlatformAdmin, platformPerms, tenantPerms},
-		{authz.RoleInference, nil, append(append([]string(nil), tenantPerms...), platformPerms...)},
+		{perm.RoleInference, nil, append(append([]string(nil), tenantPerms...), platformPerms...)},
 	} {
 		r, ok := authz.RoleByName(c.role)
 		if !ok {
@@ -509,7 +509,7 @@ func TestLimitPermissions(t *testing.T) {
 			}
 		}
 	}
-	if r, _ := authz.RoleByName(authz.RoleInference); !reflect.DeepEqual(r.Permissions, []string{perm.CredentialUse, perm.ModelInvoke}) {
+	if r, _ := authz.RoleByName(perm.RoleInference); !reflect.DeepEqual(r.Permissions, []string{perm.CredentialUse, perm.ModelInvoke}) {
 		t.Errorf("inference holds %v, want credential:use and model:invoke only", r.Permissions)
 	}
 
@@ -526,7 +526,7 @@ func TestLimitPermissions(t *testing.T) {
 		if d := authz.Decide(platform, p, authz.Target{TenantID: a}); d != authz.Deny {
 			t.Errorf("platform admin, %s: %v, want a refusal", p, d)
 		}
-		if d := authz.Decide(sa(a, tenant.StateActive, []string{authz.RoleInference}, nil), p, authz.Target{TenantID: a}); d != authz.Deny {
+		if d := authz.Decide(sa(a, tenant.StateActive, []string{perm.RoleInference}, nil), p, authz.Target{TenantID: a}); d != authz.Deny {
 			t.Errorf("inference, %s: %v", p, d)
 		}
 		if d := authz.Decide(sa(a, tenant.StateActive, []string{authz.RoleTenantAdmin}, []string{authz.VirtualKeyRead}), p, authz.Target{TenantID: a}); d != authz.Deny {
@@ -569,7 +569,7 @@ func TestPriceListPermissions(t *testing.T) {
 			if held != 3 {
 				t.Errorf("%s holds %d of the three", r.Name, held)
 			}
-		case authz.RoleUsageViewer, authz.RoleReadOnly:
+		case perm.RoleUsageViewer, authz.RoleReadOnly:
 			if held != 1 {
 				t.Errorf("%s holds %d price list permissions, want price_list:read", r.Name, held)
 			}

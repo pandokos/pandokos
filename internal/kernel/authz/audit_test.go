@@ -52,7 +52,7 @@ func TestAuditPermissions(t *testing.T) {
 			t.Errorf("%s: audit:read is %v, want Allow", role, d)
 		}
 	}
-	for _, role := range []string{authz.RoleReadOnly, authz.RoleUsageViewer, authz.RoleDeveloper, authz.RoleCredentialManager, authz.RoleInference} {
+	for _, role := range []string{authz.RoleReadOnly, perm.RoleUsageViewer, authz.RoleDeveloper, authz.RoleCredentialManager, perm.RoleInference} {
 		if d := authz.Decide(sa(a, tenant.StateActive, []string{role}, nil), authz.AuditRead, authz.Target{TenantID: a}); d == authz.Allow {
 			t.Errorf("%s may read the audit log", role)
 		}

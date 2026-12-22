@@ -75,7 +75,7 @@ func TestIssuerPermissions(t *testing.T) {
 			return false
 		}
 		for _, w := range want {
-			tenantAdmin, platformAdmin, inference := has(authz.RoleTenantAdmin, w.name), has(authz.RolePlatformAdmin, w.name), has(authz.RoleInference, w.name)
+			tenantAdmin, platformAdmin, inference := has(authz.RoleTenantAdmin, w.name), has(authz.RolePlatformAdmin, w.name), has(perm.RoleInference, w.name)
 			switch w.scope {
 			case authz.ScopeTenant:
 				if !tenantAdmin || platformAdmin || inference {
@@ -115,7 +115,7 @@ func TestIssuerPermissions(t *testing.T) {
 		if authz.Decide(token, names[authz.PlatformIssuerRead], authz.Target{}) != authz.Deny {
 			t.Error("a tenant principal reads platform issuers")
 		}
-		inference := sa(a, tenant.StateActive, []string{authz.RoleInference}, nil)
+		inference := sa(a, tenant.StateActive, []string{perm.RoleInference}, nil)
 		inference.IssuerID, inference.Subject = token.IssuerID, token.Subject
 		for _, w := range want {
 			if authz.Decide(inference, names[w.name], authz.Target{TenantID: a}) == authz.Allow {
@@ -126,13 +126,13 @@ func TestIssuerPermissions(t *testing.T) {
 			t.Error("a token principal with the role inference cannot invoke a model")
 		}
 		// A suspended tenant is a decision, not an authentication failure.
-		suspended := sa(a, tenant.StateSuspended, []string{authz.RoleInference}, nil)
+		suspended := sa(a, tenant.StateSuspended, []string{perm.RoleInference}, nil)
 		suspended.IssuerID = token.IssuerID
 		if got := authz.Decide(suspended, perm.ModelInvoke, authz.Target{TenantID: a}); got != authz.DenyTenantState {
 			t.Errorf("a token principal of a suspended tenant: %v, want DenyTenantState", got)
 		}
 		// A token principal has no scope list and no model list: Effective is the union of its roles.
-		if eff := inference.Effective(); len(eff) != 3 {
+		if eff := inference.Effective(); len(eff) != 2 {
 			t.Errorf("effective permissions of a token principal with the role inference: %v", eff)
 		}
 	})

@@ -7,6 +7,7 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 )
 
 func user(tid tenant.ID, state tenant.State, roles ...string) authz.Principal {
@@ -100,7 +101,7 @@ func TestUserPrincipal(t *testing.T) {
 	// session:self is refused for keys and tokens: they have no session.
 	for name, p := range map[string]authz.Principal{
 		"platform key":    {Kind: authz.KindPlatform, ID: "k", Roles: []string{authz.RolePlatformAdmin}},
-		"service account": sa(a, tenant.StateActive, []string{authz.RoleTenantAdmin, authz.RoleInference}, nil),
+		"service account": sa(a, tenant.StateActive, []string{authz.RoleTenantAdmin, perm.RoleInference}, nil),
 		"token":           {Kind: authz.KindServiceAccount, ID: "sa", IssuerID: "issuer", Subject: "subject", TenantID: a, TenantState: tenant.StateActive, Roles: []string{authz.RoleTenantAdmin}},
 	} {
 		if got := authz.Decide(p, authz.SessionSelf, authz.Target{}); got != authz.Deny {
@@ -119,7 +120,7 @@ func TestUserPrincipal(t *testing.T) {
 	if authz.Decide(sa(a, tenant.StateActive, []string{authz.RoleTenantAdmin}, nil), authz.MemberWrite, authz.Target{TenantID: a}) != authz.Allow {
 		t.Error("a service account with tenant-admin holds member:write")
 	}
-	if authz.Decide(sa(a, tenant.StateActive, []string{authz.RoleInference}, nil), authz.MemberRead, authz.Target{TenantID: a}) != authz.Deny {
+	if authz.Decide(sa(a, tenant.StateActive, []string{perm.RoleInference}, nil), authz.MemberRead, authz.Target{TenantID: a}) != authz.Deny {
 		t.Error("a service account with inference holds member:read")
 	}
 	if got := authz.Decide(sa(a, tenant.StateActive, []string{authz.RoleTenantAdmin}, nil), authz.UserRead, authz.Target{}); got != authz.Deny {
@@ -150,7 +151,7 @@ func TestPeoplePermissions(t *testing.T) {
 	}
 	pa, _ := authz.RoleByName(authz.RolePlatformAdmin)
 	ta, _ := authz.RoleByName(authz.RoleTenantAdmin)
-	inf, _ := authz.RoleByName(authz.RoleInference)
+	inf, _ := authz.RoleByName(perm.RoleInference)
 	if pa.Scope != authz.ScopePlatform || ta.Scope != authz.ScopeTenant || inf.Scope != authz.ScopeTenant {
 		t.Errorf("role scopes: %s %s %s", pa.Scope, ta.Scope, inf.Scope)
 	}

@@ -71,11 +71,9 @@ func RolesOf(owner string) []Role {
 const (
 	RolePlatformAdmin = "platform-admin"
 	RoleTenantAdmin   = "tenant-admin"
-	RoleInference     = "inference"
 
 	RoleOwner             = "owner"
 	RoleCredentialManager = "credential-manager" //nolint:gosec // a role name, not a credential
-	RoleUsageViewer       = "usage-viewer"
 	RoleAuditor           = "auditor"
 	RoleDeveloper         = "developer"
 	RoleReadOnly          = "read-only"

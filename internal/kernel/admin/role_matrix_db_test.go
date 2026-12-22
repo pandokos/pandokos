@@ -147,7 +147,7 @@ func TestRoleMatrix(t *testing.T) {
 
 // programRole says whether the role is one that only a program holds and that holds nothing of the
 // administration.
-func programRole(name string) bool { return name == authz.RoleInference || name == "connection-user" }
+func programRole(name string) bool { return name == perm.RoleInference || name == "connection-user" }
 
 // TestMeMatrix is T-868, the exit condition: for each role getMe reports exactly the line of the
 // golden file, at the top level for keys and platform users, in memberships for members.
@@ -210,7 +210,7 @@ func TestMeMatrix(t *testing.T) {
 		second, _ := api.Tenant(t, "me-matrix-second")
 		custom := api.CustomRole(t, second.ID, authz.RoleRead, authz.MemberRead, perm.TenantSettingWrite)
 		person := api.DB.PlatformUser(t, apitest.UniqueName("two-tenants"), nil)
-		api.DB.Member(t, parseTenant(t, acme.ID), person.ID, []string{authz.RoleUsageViewer})
+		api.DB.Member(t, parseTenant(t, acme.ID), person.ID, []string{perm.RoleUsageViewer})
 		api.DB.Member(t, parseTenant(t, second.ID), person.ID, []string{custom})
 		b := api.NewBrowser()
 		b.MustSignIn(t, person.Username, person.Password)
@@ -219,7 +219,7 @@ func TestMeMatrix(t *testing.T) {
 			t.Fatalf("memberships %+v", me.Memberships)
 		}
 		want := map[string][]string{
-			acme.ID:   withSelf(apitest.Golden(t)[authz.RoleUsageViewer]),
+			acme.ID:   withSelf(apitest.Golden(t)[perm.RoleUsageViewer]),
 			second.ID: withSelf([]string{authz.IdentityRead, authz.RoleRead, authz.MemberRead, perm.TenantSettingWrite}),
 		}
 		for _, m := range me.Memberships {

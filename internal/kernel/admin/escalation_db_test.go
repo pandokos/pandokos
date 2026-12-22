@@ -520,7 +520,7 @@ func TestSeparationOfDuties(t *testing.T) {
 	}{
 		{"credential-manager", mustRole(t, authz.RoleCredentialManager), w.api.AsRole(t, w.tenant.ID, authz.RoleCredentialManager)},
 		{"identity-only", append([]string{authz.IdentityRead}, identityPerms...), w.api.AsRole(t, w.tenant.ID, "identity-only")},
-		{"usage-viewer", mustRole(t, authz.RoleUsageViewer), w.api.AsRole(t, w.tenant.ID, authz.RoleUsageViewer)},
+		{"usage-viewer", mustRole(t, perm.RoleUsageViewer), w.api.AsRole(t, w.tenant.ID, perm.RoleUsageViewer)},
 	}
 	p := probeParams(t, w.api, w.tenant.ID)
 	held := func(perms []string) map[string]bool {

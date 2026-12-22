@@ -12,6 +12,7 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 )
 
 type clock struct {
@@ -284,7 +285,7 @@ func TestCache(t *testing.T) {
 
 	t.Run("Resolve is Snapshot, Access and Snapshot.Resolve", func(t *testing.T) {
 		c, l, _ := newTestCache(t, time.Minute)
-		p := authz.Principal{Kind: authz.KindServiceAccount, ID: "sa", TenantID: a, TenantState: tenant.StateActive, Roles: []string{authz.RoleInference}}
+		p := authz.Principal{Kind: authz.KindServiceAccount, ID: "sa", TenantID: a, TenantState: tenant.StateActive, Roles: []string{perm.RoleInference}}
 		m, e, err := c.Resolve(ctx, p, "p-open", "sel-model") // granted by the fake's access
 		if err != nil || m.ID != "m-sel" || e.Name != "main" {
 			t.Fatalf("%+v %+v %v", m, e, err)

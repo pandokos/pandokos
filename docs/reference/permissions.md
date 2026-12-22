@@ -121,7 +121,7 @@ default is deny: a request is allowed only when a role of the caller grants the 
 | `connection:write` | tenant | - | Creating and changing a connection; enabling and disabling it | `createConnection`, `updateConnection` | `owner`, `tenant-admin`, `credential-manager` |
 | `connection:rotate` | tenant | - | Writing and replacing the credential of a connection | `writeConnectionCredential` | `owner`, `tenant-admin`, `credential-manager` |
 | `connection:delete` | tenant | - | Revoking the credential of a connection; deleting a connection | `deleteConnection`, `revokeConnectionCredential` | `owner`, `tenant-admin`, `credential-manager` |
-| `connection:use` | tenant | - | Calling an external API through a connection that admits the account | - | `owner`, `tenant-admin`, `inference` |
+| `connection:use` | tenant | - | Calling an external API through a connection that admits the account | - | `owner`, `tenant-admin` |
 
 ## Built-in roles
 
@@ -133,7 +133,7 @@ default is deny: a request is allowed only when a role of the caller grants the 
 | `usage-viewer` | tenant | yes | Reads usage, prices and limits | `event:read`, `identity:read`, `limit:read`, `model:read`, `price_list:read`, `usage:read` |
 | `auditor` | tenant | yes | Reads how the tenant is configured, who may do what, what the platform did in it, and the tenant's audit log | `audit:read`, `connection:read`, `credential:read`, `event_destination:read`, `identity:read`, `limit:read`, `member:read`, `model:read`, `role:read`, `service_account:read`, `subject_mapping:read`, `support_action:read`, `token_issuer:read`, `virtual_key:read` |
 | `developer` | tenant | yes | Issues virtual keys and calls models | `connection:read`, `credential:read`, `credential:use`, `identity:read`, `limit:read`, `model:invoke`, `model:read`, `service_account:read`, `usage:read`, `virtual_key:read`, `virtual_key:revoke`, `virtual_key:write` |
-| `inference` | tenant | no | Calls models through the inference listener | `connection:use`, `credential:use`, `model:invoke` |
+| `inference` | tenant | no | Calls models through the inference listener | `credential:use`, `model:invoke` |
 | `read-only` | tenant | yes | Reads everything of the tenant that can be read | `connection:read`, `credential:read`, `event:read`, `event_destination:read`, `identity:read`, `limit:read`, `member:read`, `model:read`, `price_list:read`, `role:read`, `service_account:read`, `subject_mapping:read`, `support_action:read`, `token_issuer:read`, `usage:read`, `virtual_key:read` |
 | `platform-admin` | platform | yes | Administers the installation: tenants and platform keys | `catalog:price`, `catalog:read`, `catalog:write`, `identity:read`, `kek:read`, `kek:rotate`, `metrics:read`, `organization:delete`, `organization:suspend`, `organization:write`, `platform_audit:read`, `platform_event:read`, `platform_issuer:delete`, `platform_issuer:read`, `platform_issuer:write`, `platform_key:read`, `platform_key:revoke`, `platform_key:write`, `platform_limit:delete`, `platform_limit:read`, `platform_limit:write`, `platform_organization:read`, `platform_service_account:read`, `platform_service_account:write`, `platform_subject_mapping:delete`, `platform_subject_mapping:read`, `platform_subject_mapping:write`, `platform_usage:read`, `tenant:delete`, `tenant:read`, `tenant:suspend`, `tenant_credential:read`, `tenant_credential:revoke`, `tenant_support:open`, `tenant_support:read`, `user:read`, `user:write` |
 | `platform-auditor` | platform | yes | Reads the installation: tenants, keys, catalogue, issuers, limits, users, support actions and the platform's audit log | `catalog:read`, `identity:read`, `kek:read`, `metrics:read`, `platform_audit:read`, `platform_event:read`, `platform_issuer:read`, `platform_key:read`, `platform_limit:read`, `platform_organization:read`, `platform_service_account:read`, `platform_subject_mapping:read`, `platform_usage:read`, `tenant:read`, `tenant_support:read`, `user:read` |
@@ -186,7 +186,7 @@ default is deny: a request is allowed only when a role of the caller grants the 
 | `connection:write` | x | x | x | - | - | - | - | - | Creating and changing a connection; enabling and disabling it |
 | `connection:rotate` | x | x | x | - | - | - | - | - | Writing and replacing the credential of a connection |
 | `connection:delete` | x | x | x | - | - | - | - | - | Revoking the credential of a connection; deleting a connection |
-| `connection:use` | x | x | - | - | - | - | x | - | Calling an external API through a connection that admits the account |
+| `connection:use` | x | x | - | - | - | - | - | - | Calling an external API through a connection that admits the account |
 
 ## Permissions by platform role
 

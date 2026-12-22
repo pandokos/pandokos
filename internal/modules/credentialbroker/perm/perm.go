@@ -24,7 +24,7 @@ var all = []authz.Permission{
 	{Name: Write, Description: "Creating and changing a connection; enabling and disabling it", Scope: authz.ScopeTenant, Rank: 1130, Roles: []string{authz.RoleCredentialManager}},
 	{Name: Rotate, Description: "Writing and replacing the credential of a connection", Scope: authz.ScopeTenant, Rank: 1140, Roles: []string{authz.RoleCredentialManager}},
 	{Name: Delete, Description: "Revoking the credential of a connection; deleting a connection", Scope: authz.ScopeTenant, Rank: 1150, Roles: []string{authz.RoleCredentialManager}},
-	{Name: Use, Description: "Calling an external API through a connection that admits the account", Scope: authz.ScopeTenant, Rank: 1160, Roles: []string{authz.RoleInference}},
+	{Name: Use, Description: "Calling an external API through a connection that admits the account", Scope: authz.ScopeTenant, Rank: 1160},
 }
 
 func init() { authz.Declare(Owner, all...) }
