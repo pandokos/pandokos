@@ -338,7 +338,7 @@ func TestConnectionGrantTable(t *testing.T) {
 		"an expiry without a token":                {"access_id = NULL, access_sealed = NULL, access_obtained_at = NULL, key_version = NULL", "connection_grant_access"},
 		"a token without a key version":            {"key_version = NULL", "connection_grant_key"},
 		"a key version without a token":            {"access_id = NULL, access_sealed = NULL, access_obtained_at = NULL, access_expires_at = NULL", "connection_grant_key"},
-		"an unknown failure":                       {"failure = 'invalid_grant', failed_at = now()", "connection_grant_failure"},
+		"an unknown failure":                       {"failure = 'bogus', failed_at = now()", "connection_grant_failure"},
 		"a failure without its time":               {"failure = 'refused'", "connection_grant_failure"},
 		"a time without a failure":                 {"failed_at = now()", "connection_grant_failure"},
 		"a negative count":                         {"failures = -1", "connection_grant_failure"},
@@ -349,7 +349,7 @@ func TestConnectionGrantTable(t *testing.T) {
 			t.Errorf("%s: %s %s, want %s", what, state, constraint, c.constraint)
 		}
 	}
-	for _, class := range []string{"invalid_client", "refused", "status", "unreachable", "answer", "egress"} {
+	for _, class := range []string{"invalid_client", "refused", "status", "unreachable", "answer", "egress", "invalid_grant", "expired"} {
 		if err := w.exec(t, `UPDATE `+table+` SET failure = $2, failed_at = now(), failures = 1 WHERE connection_id = $1::uuid`, w.conn, class); err != nil {
 			t.Errorf("the failure %s: %v", class, err)
 		}
@@ -477,6 +477,13 @@ func TestRenewalFailedEvent(t *testing.T) {
 		if err := json.Unmarshal(e.Data, &data); err != nil {
 			t.Fatal(err)
 		}
+		// consent_required, when written, is false for this grant; no application is named.
+		if required, ok := data["consent_required"]; ok {
+			if required != false {
+				t.Errorf("event %d: consent_required %v", i, required)
+			}
+			delete(data, "consent_required")
+		}
 		if len(data) != 5 || data["connection_id"] != w.conn || data["connection_name"] != "crm" || data["grant"] != "client_credentials" ||
 			data["reason"] != reasons[i] || data["failed_at"] == nil {
 			t.Errorf("event %d: %s", i, e.Data)
@@ -495,7 +502,7 @@ func TestRenewalFailedEvent(t *testing.T) {
 			t.Errorf("event %d does not validate: %v", i, err)
 		}
 		// The schema is closed over what this release writes.
-		for member, bad := range map[string]any{"reason": "invalid_grant", "grant": "authorization_code", "token_url": "https://auth.example.test/token"} {
+		for member, bad := range map[string]any{"reason": "bogus", "grant": "password", "token_url": "https://auth.example.test/token"} {
 			changed := map[string]any{}
 			if err := json.Unmarshal(envelope, &changed); err != nil {
 				t.Fatal(err)

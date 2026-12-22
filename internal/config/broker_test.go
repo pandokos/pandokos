@@ -329,3 +329,51 @@ func TestBrokerTokenTimeoutKey(t *testing.T) {
 		}
 	}
 }
+
+// T-1807, second half: the public origin of the return of a consent: its variable, the empty default, the rule of
+// auth.public_origin, and the redirect address made of it. It is never taken from another key.
+func TestBrokerPublicOriginKey(t *testing.T) {
+	const name, variable = "credential-broker.oauth.public_origin", "PANDOKOS_CREDENTIAL_BROKER_OAUTH_PUBLIC_ORIGIN"
+	found := false
+	for _, k := range Keys() {
+		if k.Name != name {
+			continue
+		}
+		found = true
+		if k.Env != variable || k.Type == "" || k.Description == "" || k.Scope != ScopeInstallation || k.Default != "" {
+			t.Errorf("the key is %+v", k)
+		}
+	}
+	if !found {
+		t.Errorf("Keys() has no %s", name)
+	}
+	if got := Defaults().CredentialBroker.RedirectURI(); got != "" {
+		t.Errorf("the redirect address without an origin is %q", got)
+	}
+	load := func(env ...string) (*Config, error) {
+		src := validSource(t)
+		src.Environ = append(src.Environ, env...)
+		cfg, _, err := Load(src)
+		return cfg, err
+	}
+	for _, v := range []string{"https://broker.example.test", "https://broker.example.test:8443", "http://127.0.0.1:8080", "http://localhost:8080"} {
+		cfg, err := load(variable + "=" + v)
+		if err != nil {
+			t.Errorf("%q: %v", v, err)
+			continue
+		}
+		if got := cfg.CredentialBroker.RedirectURI(); got != v+"/-/oauth/callback" {
+			t.Errorf("%q: the redirect address is %q", v, got)
+		}
+	}
+	for _, v := range []string{"http://broker.example.test", "broker.example.test", "https://broker.example.test/", "https://broker.example.test/path",
+		"https://broker.example.test?x=1", "https://u@broker.example.test", "HTTPS://BROKER.EXAMPLE.TEST", "https://broker.example.test:0"} {
+		if _, err := load(variable + "=" + v); !hasProblem(err, name) {
+			t.Errorf("%q: want a problem under the key, got %v", v, err)
+		}
+	}
+	cfg, err := load("PANDOKOS_AUTH_PUBLIC_ORIGIN=https://admin.example.test")
+	if err != nil || cfg.CredentialBroker.RedirectURI() != "" {
+		t.Errorf("the origin of the administration was taken: %v", err)
+	}
+}

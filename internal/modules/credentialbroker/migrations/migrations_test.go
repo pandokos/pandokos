@@ -15,17 +15,18 @@ import (
 	"github.com/pandokos/pandokos/test/probe"
 )
 
-// T-1655: the merged list of the binary ends at 32 without a gap and with the probe at 33; 0028 declares
+// T-1655: the merged list of the binary ends at 34 without a gap and with the probe at 35; 0028 declares
 // compatible-from 27; the lint of rolling migrations has no finding; migrations.sum is current.
 func TestMigration0028(t *testing.T) {
 	all, err := module.Migrations(composition.Declared())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(all) != 32 || all[27].Name != "connections" || all[28].Name != "role_names" || all[29].Name != "connection_calls" ||
-		all[30].Name != "event_types" || all[31].Name != "renewing_credentials" {
+	if len(all) != 34 || all[27].Name != "connections" || all[28].Name != "role_names" || all[29].Name != "connection_calls" ||
+		all[30].Name != "event_types" || all[31].Name != "renewing_credentials" ||
+		all[32].Name != "organization_secrets" || all[33].Name != "oauth_applications" {
 		last := all[len(all)-1]
-		t.Fatalf("%d migrations, the last is %s; want 32, ending with the kernel's 0031_event_types and 0032_renewing_credentials", len(all), last.ID())
+		t.Fatalf("%d migrations, the last is %s; want 34, ending with the kernel's 0033_organization_secrets and 0034_oauth_applications", len(all), last.ID())
 	}
 	for i, m := range all {
 		if m.Version != i+1 {
@@ -48,8 +49,8 @@ func TestMigration0028(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(withProbe) != 33 || withProbe[32].Name != "probe" {
-		t.Errorf("with the probe the list has %d migrations, want 33 ending with the probe", len(withProbe))
+	if len(withProbe) != 35 || withProbe[34].Name != "probe" {
+		t.Errorf("with the probe the list has %d migrations, want 35 ending with the probe", len(withProbe))
 	}
 
 	sum, err := os.ReadFile("migrations.sum")
@@ -75,7 +76,7 @@ func TestMigration0028(t *testing.T) {
 			got = append(got, l)
 		}
 	}
-	if strings.Join(got, "\n") != strings.Join(want, "\n") || len(want) != 3 {
-		t.Errorf("migrations.sum is %q, the files are %q; want the files 0028_connections.sql, 0030_connection_calls.sql and 0032_renewing_credentials.sql", got, want)
+	if strings.Join(got, "\n") != strings.Join(want, "\n") || len(want) != 4 {
+		t.Errorf("migrations.sum is %q, the files are %q; want the files 0028_connections.sql, 0030_connection_calls.sql, 0032_renewing_credentials.sql and 0034_oauth_applications.sql", got, want)
 	}
 }

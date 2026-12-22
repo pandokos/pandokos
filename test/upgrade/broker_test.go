@@ -77,7 +77,7 @@ func TestPreviousReleaseAndConnections(t *testing.T) {
 	}
 }
 
-// TestPreviousReleaseAndTheModulesEventType is T-1809: the previous release on schema 32. Its gateway and its
+// TestPreviousReleaseAndTheModulesEventType is T-1809: the previous release on schema 34. Its gateway and its
 // administration work, its administration lists a destination that names the event type of credential-broker, and
 // the other types are delivered to it.
 func TestPreviousReleaseAndTheModulesEventType(t *testing.T) {
@@ -90,8 +90,9 @@ func TestPreviousReleaseAndTheModulesEventType(t *testing.T) {
 	c := w.tenants["c"]
 	this := instance.Build(t)
 	code, out, errs := this.Run(t, w.env, "migrate", "--rolling-only")
-	if code != 0 || !strings.Contains(out, "applied 0031_event_types") || !strings.Contains(out, "applied 0032_renewing_credentials") {
-		t.Fatalf("migrate --rolling-only: exit %d, want 0031 and 0032 applied\n%s%s", code, out, errs)
+	if code != 0 || !strings.Contains(out, "applied 0031_event_types") || !strings.Contains(out, "applied 0032_renewing_credentials") ||
+		!strings.Contains(out, "applied 0033_organization_secrets") || !strings.Contains(out, "applied 0034_oauth_applications") {
+		t.Fatalf("migrate --rolling-only: exit %d, want 0031 to 0034 applied\n%s%s", code, out, errs)
 	}
 	if code, out, errs := this.Run(t, w.env, "upgrade", "complete"); code != 0 {
 		t.Fatalf("upgrade complete: exit %d\n%s%s", code, out, errs)

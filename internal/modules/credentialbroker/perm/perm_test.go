@@ -24,14 +24,16 @@ var holders = []struct {
 	{"connection:use", 1160, []string{"owner", "tenant-admin", "connection-user"}},
 }
 
-// T-1653: five permissions with owner credential-broker, scope tenant and their ranks; the built-in roles of
+// T-1653: seven permissions with owner credential-broker and their ranks, five of the scope tenant (the two of
+// the organization in TestApplicationPermissions); the built-in roles of
 // section 5.6 exactly; no organization key, platform key or platform user is allowed any of them.
 func TestConnectionPermissions(t *testing.T) {
 	var names []string
 	for _, p := range perm.All() {
 		names = append(names, p.Name)
 	}
-	if want := []string{"connection:read", "connection:write", "connection:rotate", "connection:delete", "connection:use"}; !slices.Equal(names, want) {
+	if want := []string{"connection:read", "connection:write", "connection:rotate", "connection:delete", "connection:use",
+		"organization_oauth_application:read", "organization_oauth_application:write"}; !slices.Equal(names, want) {
 		t.Errorf("perm.All() is %v, want %v", names, want)
 	}
 
@@ -94,5 +96,36 @@ func TestConnectionUserRole(t *testing.T) {
 	}
 	if !slices.Equal(last.Permissions, []string{"connection:use"}) {
 		t.Errorf("connection-user holds %v, want connection:use only", last.Permissions)
+	}
+}
+
+// T-1653, second half: the permissions of the organization's applications, held by its built-in roles.
+func TestApplicationPermissions(t *testing.T) {
+	for _, w := range []struct {
+		name  string
+		rank  int
+		roles []string
+	}{
+		{"organization_oauth_application:read", 1170, []string{"organization-admin", "organization-auditor"}},
+		{"organization_oauth_application:write", 1180, []string{"organization-admin"}},
+	} {
+		p, ok := authz.Lookup(w.name)
+		if !ok {
+			t.Errorf("%s is not registered", w.name)
+			continue
+		}
+		if p.Owner != "credential-broker" || p.Scope != authz.ScopeOrganization || p.Rank != w.rank || p.Description == "" {
+			t.Errorf("%s: owner %q, scope %s, rank %d", w.name, p.Owner, p.Scope, p.Rank)
+		}
+		var got []string
+		for _, r := range authz.Roles() {
+			if slices.Contains(r.Permissions, w.name) {
+				got = append(got, r.Name)
+			}
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, w.roles) {
+			t.Errorf("%s is held by %v, want %v", w.name, got, w.roles)
+		}
 	}
 }

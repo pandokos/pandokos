@@ -10,6 +10,8 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -36,9 +38,10 @@ type TokenRequest struct {
 }
 
 type issuedCode struct {
-	subject, redirectURI, challenge, nonce string
-	at                                     time.Time
-	used                                   bool
+	subject, redirectURI, challenge, nonce, scope string
+	openid                                        bool
+	at                                            time.Time
+	used                                          bool
 }
 
 type flowState struct {
@@ -245,7 +248,7 @@ func (s *Server) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 	case q.Get("code_challenge_method") != "S256" || q.Get("code_challenge") == "":
 		bad("code_challenge")
 		return
-	case q.Get("state") == "" || q.Get("nonce") == "":
+	case q.Get("state") == "" || q.Get("nonce") == "" && openid(q.Get("scope")):
 		bad("state and nonce")
 		return
 	}
@@ -261,7 +264,7 @@ func (s *Server) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 	cbErr, cbIss, subject := s.flow.callbackError, s.flow.callbackIss, s.flow.signInAs
 	code := "code-" + randomToken(s.tb, 20)
 	if cbErr == nil {
-		s.flow.codes[code] = &issuedCode{subject: subject, redirectURI: target, challenge: q.Get("code_challenge"), nonce: q.Get("nonce"), at: time.Now()}
+		s.flow.codes[code] = &issuedCode{subject: subject, redirectURI: target, challenge: q.Get("code_challenge"), nonce: q.Get("nonce"), scope: q.Get("scope"), openid: openid(q.Get("scope")), at: time.Now()}
 		s.flow.lastCode = code
 	}
 	s.flow.mu.Unlock()
@@ -281,6 +284,9 @@ func (s *Server) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 	redirect.RawQuery = query.Encode()
 	http.Redirect(w, r, redirect.String(), http.StatusSeeOther)
 }
+
+// openid says whether a scope asks for a sign-in; a request without it is a consent.
+func openid(scope string) bool { return slices.Contains(strings.Fields(scope), "openid") }
 
 func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 	s.flow.tokenRequests.Add(1)
@@ -362,6 +368,11 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 	case "client_credentials":
 		s.clientGrant(w, form)
 		return
+	case "refresh_token":
+		if !s.refreshGrant(w, form) {
+			reject("invalid_grant")
+		}
+		return
 	default:
 		reject("unsupported_grant_type")
 		return
@@ -380,6 +391,11 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 	sum := sha256.Sum256([]byte(form.Get("code_verifier")))
 	if form.Get("code_verifier") == "" || base64.RawURLEncoding.EncodeToString(sum[:]) != c.challenge || form.Get("redirect_uri") != c.redirectURI {
 		reject("invalid_grant")
+		return
+	}
+
+	if !c.openid {
+		s.consentGrant(w, c.scope)
 		return
 	}
 

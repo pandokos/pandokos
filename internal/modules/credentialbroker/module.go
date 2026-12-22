@@ -25,6 +25,8 @@ const Name = "credential-broker"
 type Options struct {
 	// PrivateNetworks are credential-broker.private_networks: the networks a private connection may reach.
 	PrivateNetworks []netip.Prefix
+	// RedirectURI is where a consent returns (config.CredentialBroker.RedirectURI); empty, no consent can be started.
+	RedirectURI string
 }
 
 type broker struct{ o Options }
@@ -56,6 +58,7 @@ func (b *broker) Register(k module.Kernel, r module.Registrar) error {
 	if err != nil {
 		return err
 	}
-	r.Admin(cbadmin.New(cbadmin.Options{Base: k.Admin, Sealer: sealer, PrivateNetworks: b.o.PrivateNetworks}).Part())
+	r.Admin(cbadmin.New(cbadmin.Options{Base: k.Admin, Sealer: sealer, PrivateNetworks: b.o.PrivateNetworks, Keys: k.Keys,
+		Consent: cbadmin.ConsentOptions{RedirectURI: b.o.RedirectURI}}).Part())
 	return nil
 }

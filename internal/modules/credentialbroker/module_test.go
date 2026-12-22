@@ -22,7 +22,11 @@ import (
 	"github.com/pandokos/pandokos/test/vaulttest"
 )
 
-var brokerTables = []string{"connection", "connection_call", "connection_credential", "connection_grant", "connection_service_account"}
+var brokerTables = []string{"connection", "connection_call", "connection_consent", "connection_credential", "connection_grant",
+	"connection_revocation", "connection_service_account", "organization_oauth_application"}
+
+// carriedTables are those of a tenant that the move carries, in no particular order.
+var carriedTables = []string{"connection", "connection_call", "connection_credential", "connection_grant", "connection_service_account"}
 
 // broker is the module of the credential broker of the binary's list.
 func broker(t *testing.T) module.Module {
@@ -58,8 +62,8 @@ func TestModuleDeclarations(t *testing.T) {
 	for _, p := range m.Permissions() {
 		perms = append(perms, p.Name)
 	}
-	if len(perms) != 5 {
-		t.Errorf("Permissions() is %v, want the five of the module", perms)
+	if len(perms) != 7 {
+		t.Errorf("Permissions() is %v, want the seven of the module", perms)
 	}
 	if n := len(m.EventTypes()); n != 1 {
 		t.Errorf("%d event types, want one", n)
@@ -83,13 +87,20 @@ func TestModuleDeclarations(t *testing.T) {
 	if lc.Convert != nil {
 		t.Error("the module has a conversion")
 	}
-	if lc.Move.Owner != "credential-broker" || len(lc.Move.Tables) != 5 {
+	if lc.Move.Owner != "credential-broker" || len(lc.Move.Tables) != 7 {
 		t.Errorf("the move part is owned by %q with %d tables", lc.Move.Owner, len(lc.Move.Tables))
 	}
 	for _, tb := range lc.Move.Tables {
-		if tb.Class != move.ClassRecord || !slices.Contains(brokerTables, tb.Name) {
-			t.Errorf("the move table %s has the class %q", tb.Name, tb.Class)
+		want := move.ClassRecord
+		if tb.Name == "connection_consent" || tb.Name == "connection_revocation" {
+			want = move.ClassExcluded
 		}
+		if tb.Class != want || !slices.Contains(brokerTables, tb.Name) {
+			t.Errorf("the move table %s has the class %q, want %q", tb.Name, tb.Class, want)
+		}
+	}
+	if o := lc.Move.OrganizationTables; len(o) != 1 || o[0].Name != "organization_oauth_application" || o[0].Class != move.ClassRecord || o[0].Order != 840 {
+		t.Errorf("the organization's tables of the move are %v", o)
 	}
 }
 

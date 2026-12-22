@@ -116,3 +116,76 @@ func TestClientCredentialsInADocument(t *testing.T) {
 		t.Errorf("after the scopes changed, the secret stays and the token goes: %s", after)
 	}
 }
+
+const declaredApplication = `connections:
+  - name: crm
+    scheme:
+      type: oauth2_authorization_code
+      application: crm-app
+`
+
+// T-1775, second half: the second type, without a base address, naming its application; the export leaves the
+// consent out; an update that would discard a consent is a conflict and makes no call.
+func TestApplicationConnectionInADocument(t *testing.T) {
+	t.Parallel()
+	in := newInstallation(t)
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := in.api.DB.Super(t).Exec(testContext(t), sql, args...); err != nil {
+			t.Fatalf("%v\n%s", err, sql)
+		}
+	}
+	var org string
+	in.api.DB.SuperQueryRow(t, `SELECT organization_id::text FROM pandokos.organization_tenant WHERE tenant_id = $1::uuid`, &org, in.target.Tenant)
+	for _, name := range []string{"crm-app", "mail-app"} {
+		var id string
+		in.api.DB.SuperQueryRow(t, `SELECT pandokos.uuid_v7()::text`, &id)
+		exec(`INSERT INTO pandokos.organization_kek (organization_id, version, kek_version, wrapped_key)
+			SELECT $1::uuid, 1, v.id, decode(repeat('ab', 61), 'hex') FROM pandokos.kek_version v WHERE v.state = 'active'
+			AND NOT EXISTS (SELECT 1 FROM pandokos.organization_kek k WHERE k.organization_id = $1::uuid)`, org)
+		exec(`INSERT INTO pandokos.organization_secret (organization_id, id, purpose, sealed, key_version)
+			VALUES ($1::uuid, $2::uuid, 'credential-broker/oauth-application', '\x00', 1)`, org, id)
+		exec(`INSERT INTO pandokos.organization_oauth_application (organization_id, id, name, base_url, authorization_url, token_url, client_id)
+			VALUES ($1::uuid, $2::uuid, $3, 'https://api.example.test', 'https://auth.example.test/authorize', 'https://auth.example.test/token', 'c')`, org, id, name)
+	}
+	p := in.plan(t, declaredApplication)
+	if got, want := lines(p), []string{"create connection crm"}; !slices.Equal(got, want) {
+		t.Fatalf("the plan is %v, want %v", got, want)
+	}
+	in.apply(t, p)
+	if got := in.body(t, "/connections/crm"); !strings.Contains(got, `"crm-app"`) || strings.Contains(got, "base_url") {
+		t.Errorf("the connection: %s", got)
+	}
+	if again := in.plan(t, declaredApplication); len(lines(again)) != 0 {
+		t.Errorf("a second plan has %v", lines(again))
+	}
+	moved := strings.Replace(declaredApplication, "crm-app", "mail-app", 1)
+	if got, want := lines(in.plan(t, moved)), []string{"update connection crm"}; !slices.Equal(got, want) {
+		t.Errorf("another application without a consent: %v, want %v", got, want)
+	}
+	exec(`INSERT INTO pandokos.connection_grant (tenant_id, connection_id, settings_version, application_version, key_version, access_id, access_sealed,
+		access_obtained_at, consented_at) SELECT tenant_id, id, settings_version, 1, 1, pandokos.uuid_v7(), '\x00', now(), now()
+		FROM pandokos.connection WHERE name = 'crm'`)
+	doc, err := declarer().Export(testContext(t), in.client, in.target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := doc.YAML()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), "application: crm-app") || strings.Contains(string(b), "base_url") || !slices.Contains(doc.LeftOut, "connection crm: consent") {
+		t.Errorf("the export (left out %v):\n%s", doc.LeftOut, b)
+	}
+	before := in.body(t, "/connections/crm")
+	p = in.plan(t, moved)
+	if got, want := lines(p), []string{"conflict connection crm"}; !slices.Equal(got, want) {
+		t.Fatalf("another application with a consent: %v, want %v", got, want)
+	}
+	if r := in.apply(t, p); r.Conflicts != 1 {
+		t.Errorf("%d conflicts", r.Conflicts)
+	}
+	if after := in.body(t, "/connections/crm"); after != before {
+		t.Errorf("a conflict changed the connection: %s", after)
+	}
+}

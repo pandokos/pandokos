@@ -667,6 +667,9 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == s.base+"/token":
 		s.handleToken(w, r)
 		return
+	case r.URL.Path == s.base+"/revoke":
+		s.handleRevoke(w, r)
+		return
 	case !s.opt.NoDiscovery && r.URL.Path == s.base+"/.well-known/openid-configuration":
 		s.discoveryHits.Add(1)
 		doc, isDiscovery = s.Discovery(), true
