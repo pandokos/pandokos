@@ -823,4 +823,42 @@ normally exposed to the outside. Therefore:
 
 ## 13. As built
 
-To be written at closing.
+Built as designed in §5, with the maintainer's two changes of 2026-12-22 (§12) and the differences below.
+
+**Changed during the sprint**
+
+- `connection:use` is held by the module's role `connection-user`; roles are declared by their owner (plan part C7).
+  `connection:use` left `inference` inside C7.3, because a permission of the broker that names a role of the gateway is
+  refused.
+- `credential-broker.private_networks` is deprecated from the start: the description says it and a non-empty list gives
+  a warning (`internal/config/broker.go`).
+
+**Differences from the design or the plan**
+
+- The CLI, on which the design was silent: `pandokos connection list|get|create|update|delete|set-credential|revoke-credential`
+  (`internal/cli/connections.go`). Every operation of the API needs a command (T-219 and the routing test).
+- The generator: an update schema may have object members (`Optional[T]`), and the decoder of an optional object refuses
+  unknown members.
+- One query more, `ListConnectionCredentialsOf`; the broker's generated queries import the database driver, as the
+  gateway's do.
+- A suspended tenant cannot read its connections either (`403 tenant_suspended`), as every tenant resource; §5.7 and
+  T-1675 were corrected.
+- The rule against escalation runs when a request changes the access, not on every request that names it.
+- `Role.Owner` is left out of the JSON of a role, which a fixture of v0.4 fixes.
+- The probe's migration is `0030` (the kernel's `0029` took the number before it).
+- L-24 is amended by `widensReservedNames` (`test/isolation/lint.go`).
+- A tenant document's `export` and `apply` read connections whatever the document holds, so the caller needs
+  `connection:read`; in the release notes and the upgrade guide.
+- In a declarative entry a member left out leaves what the connection has; the conflict on a discard is decided on what
+  the plan read, so a credential written between the plan and the apply is discarded by the update.
+- `organization-move rewrap` carries connection credentials without opening them: the check of a bundle's secrets is
+  15.4's.
+- `llmgateway.New` stays where the gateway alone is tested; `test/dbtest` keeps its own list of migration directories,
+  because importing `internal/composition` would be an import cycle.
+
+**Tests corrected after they were written** (none weakened; each commit lists them): assumptions of the API tests about
+the kernel (the invalid name in the base address, no route that deletes a service account, a suspended tenant's reads,
+the data key made by provisioning, the idempotency store and the request ID of the test API, the class of a key-provider
+error in the log), the closed-tenant inserts run in the tenant's session, assumptions of the tests of deletion, move and
+declaration, and counts and lists of earlier sprints extended by the new entries (schema version, operations,
+classification of operations, audit, isolation, catalogue of v0.4, upgrade tests that merge the binary's modules).

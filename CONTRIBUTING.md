@@ -29,10 +29,10 @@ Significant design choices are recorded as short Architecture Decision Records i
 
 ## Modules
 
-**Adding to a module** (today `llm-gateway`, `internal/modules/llmgateway`; the kernel is the same with its own directories):
+**Adding to a module** (`llm-gateway`, `internal/modules/llmgateway`, and `credential-broker`, `internal/modules/credentialbroker`; the examples name the gateway's packages, and the kernel is the same with its own directories):
 
 - A handler of the administration API: give the operation a tag whose `x-pandokos-owner` is the owner in `api/openapi/admin.v1.yaml`, run `make generate`, and write the handler in the owner's package (`internal/kernel/admin` or `internal/modules/llmgateway/gwadmin`).
-- A permission: declare it in the owner's permission package (`perm` for the gateway, `authz` for the kernel) with its rank, and never by position in a list that mixes owners.
+- A permission: declare it in the owner's permission package (`perm` for a module, `authz` for the kernel) with its rank, and never by position in a list that mixes owners. It names a role of the kernel or of its own module, never another module's.
 - A statement: add it to the SQL files of the owner (`internal/kernel/store/queries/sql` or `internal/modules/llmgateway/queries/sql`) and run `make generate`. A module writes only its own tables.
 - A migration: add it to the owner's directory (`internal/kernel/store/migrations/sql` or `internal/modules/llmgateway/migrations/sql`) with the next free number of the one sequence (the kernel's first within a release), then run `make migrations-sum`. A new directory goes into both schema lists of `sqlc.yaml`.
 - A section of the declarative documents, a kind of the tenant export, a table of the move between cells or an event type: declare it in the module (`gwdeclare`, `export.go`, `gwmove`, `events`) and not in the kernel.
@@ -41,13 +41,14 @@ Significant design choices are recorded as short Architecture Decision Records i
 **Adding a module** (the checklist for the next ones; the contract is in `internal/kernel/module`):
 
 1. Add the module to [`ownership.yaml`](docs/architecture/ownership.yaml): its packages and tables.
-2. Create its package under `internal/modules/<package>` with a `module.go` that implements `module.Module`, and add one line to `cmd/pandokos/modules.go`.
+2. Create its package under `internal/modules/<package>` with a `module.go` that implements `module.Module`, and add the module to `internal/composition`, the one list of the modules of the binary.
 3. Declare its permissions, event types, sections, export kinds, move part and, if a table is not erased by the shared history, its eraser.
 4. Give it a migration directory, numbered after the kernel's, and a query directory; add both to `sqlc.yaml`.
 5. Add a tag with its owner for each of its operations.
 6. Seal its secrets in its own key domain; it never receives a key.
 7. Add its linter rules beside those of `llm-gateway` in `.golangci.yml`.
-8. Run `go test ./test/repo/ ./test/ownership/`; `test/probe` shows the contract with a module that exists in tests only.
+8. Declare the role that lets a service account use the module: one `authz.DeclareRoles` in its `perm` package, with an order above the last one, `Members` false, and return it from `Roles()`. Add its line to the role golden file and its name to the reserved names of custom roles with a kernel migration of the same release, in the form of `0029_role_names.sql` (a check `NOT VALID`, named in the lint of rolling migrations). What the role allows must not be usable before `pandokos upgrade complete` of that release, because a custom role that already has the name is excluded only then. A module's role cannot hold another module's permission: a role that spans modules is the kernel's ([ADR 0060](docs/adr/0060-built-in-roles-custom-roles-and-the-rule-against-escalation.md)).
+9. Run `go test ./test/repo/ ./test/ownership/`; `test/probe` shows the contract with a module that exists in tests only.
 
 ## Branches and releases
 

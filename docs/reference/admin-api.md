@@ -121,7 +121,7 @@ The behaviour that the schemas cannot say, and the settings behind it, are in th
 ## Roles and support actions (sprint 4.3)
 
 Sixteen operations are added. `listPermissions` (`GET /v1/permissions`) and `listBuiltinRoles`
-(`GET /v1/roles`) return the catalogue and the ten built-in roles to any authenticated caller
+(`GET /v1/roles`) return the catalogue and the fourteen built-in roles to any authenticated caller
 (`identity:read`). A tenant's custom roles are `listRoles`, `getRole` (`role:read`), `createRole`,
 `updateRole`, `deactivateRole`, `activateRole` (`role:write`) and `deleteRole` (`role:delete`), under
 `/v1/tenants/{tenant}/roles`, a role addressed by its name. `deleteRole` answers `204` and
@@ -628,6 +628,9 @@ of `base_url`, `private` or `scheme`. `createConnection` answers `upgrade_pendin
 | `deleteConnection` | `DELETE .../connections/{connection}` | `connection:delete` |
 | `writeConnectionCredential` | `PUT .../connections/{connection}/credential` | `connection:rotate` |
 | `revokeConnectionCredential` | `DELETE .../connections/{connection}/credential` | `connection:delete` |
+
+The CLI has a command for each: `pandokos connection list|get|create|update|delete|set-credential|revoke-credential`.
+The [connections guide](../operations/connections.md) describes the members, the rules and the errors.
 
 ### Token issuers and subject mappings
 

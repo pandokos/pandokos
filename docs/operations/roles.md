@@ -1,7 +1,7 @@
 # Roles, custom roles and support actions
 
 Pandokos decides every request by permissions, and a role is a list of permissions. This page is for
-the operator and for a tenant's administrator: the ten built-in roles, the first owner, custom roles
+the operator and for a tenant's administrator: the fourteen built-in roles, the first owner, custom roles
 that a tenant writes itself, the rule that stops anybody from handing out a permission they do not
 hold, what `GET /v1/me` tells a client, the support actions through which the platform acts inside a
 tenant, how to recover a tenant that lost its administrators, the nine operations that need a reason,
@@ -13,27 +13,35 @@ The tables of permissions and roles are generated from the code and are in the
 [administration API reference](../reference/admin-api.md); the settings are in the
 [configuration reference](configuration.md).
 
-## 1. The ten roles
+## 1. The fourteen roles
 
-Besides the roles below, the organization scope has three built-in roles, held by organization keys: `organization-admin`
-(every permission of the scope: its tenants, keys and audit log), `organization-auditor` (every read of it) and
-`organization-billing` (usage totals, ceilings and the read of grants). They are listed, with their permissions, in the
-[permissions reference](../reference/permissions.md) and described in the [organizations guide](organizations.md). The
+Nine roles are for a tenant, two for the platform and three for an organization. The organization roles are held by
+keys and accounts of an organization: `organization-admin` (every permission of the scope: its tenants, keys and audit
+log), `organization-auditor` (every read of it) and `organization-billing` (usage totals, ceilings and the read of
+grants); see the [organizations guide](organizations.md). The
 rule against escalation (section 4) applies to them: whoever creates an organization key holds every permission of the
 roles it gives. The platform roles no longer hold `tenant:write`: a platform administrator creates no tenant.
 
-Nine roles are for a tenant and two for the platform. They are defined in code and cannot be changed.
-Every role but `inference` and `connection-user` also holds `identity:read`. A person can hold every role but
-those two; every tenant role can be given to a service account.
+The roles are defined in code and cannot be changed. A person can hold every role of a tenant and of the platform
+but `inference` and `connection-user`, the two roles of programs, and every one of those also holds `identity:read`;
+every tenant role can be given to a service account.
+
+A role is declared by its owner: `usage-viewer` and `inference` by the module `llm-gateway`, `connection-user` by the
+module `credential-broker`, the others by the kernel. Each module brings the role that lets a service account use it,
+and adds its permissions to the kernel's roles of a person's job (`credential-manager`, `auditor`, `developer`).
+
+**Using a connection takes two things** ([connections guide](connections.md#5-who-may-use-a-connection)): the account
+holds `connection:use` (`connection-user`, or a custom role that holds it) and the connection admits the account.
+`inference` does not hold `connection:use`, and an upgrade gives it to no account.
 
 | Role | Scope | What it is for |
 |---|---|---|
 | `owner` | tenant | Everything in the tenant, now and when permissions are added; the only role that ends a support action of the platform |
 | `tenant-admin` | tenant | Day-to-day administration: every tenant permission except those kept for owners (today `support_action:end`) |
-| `credential-manager` | tenant | Provider credentials: read, create, rotate, delete; reads the models. Does not hold `credential:use` |
+| `credential-manager` | tenant | Manages the credentials of the tenant: provider credentials (read, create, rotate, delete) and connections (`connection:read`, `write`, `rotate`, `delete`); reads the models. Holds neither `credential:use` nor `connection:use` |
 | `usage-viewer` | tenant | Reads usage, prices, limits and models |
-| `auditor` | tenant | Reads how the tenant is configured, who may do what and what the platform did in it, and the tenant's audit log (`audit:read`); reads neither usage nor prices, so the rates in the audit details are withheld from it |
-| `developer` | tenant | Issues and revokes virtual keys and calls models; reads usage and limits |
+| `auditor` | tenant | Reads how the tenant is configured, who may do what and what the platform did in it, its connections (`connection:read`), and the tenant's audit log (`audit:read`); reads neither usage nor prices, so the rates in the audit details are withheld from it |
+| `developer` | tenant | Issues and revokes virtual keys and calls models; reads usage, limits and connections |
 | `inference` | tenant | Calls models: `model:invoke` and `credential:use`. A workload role; a person cannot hold it |
 | `read-only` | tenant | Every tenant permission whose action is `read` |
 | `connection-user` | tenant | Calls external APIs through the connections that admit the account: `connection:use`. A workload role; a person cannot hold it |
@@ -93,7 +101,7 @@ permission or an unknown name is refused (`400 invalid_request` on `permissions`
 | Rule | Value |
 |---|---|
 | Name | `^[a-z][a-z0-9-]{0,62}$`, unique in the tenant, immutable |
-| Reserved | the ten built-in names and anything starting with `platform-` or `pandokos-` |
+| Reserved | the fourteen built-in names and anything starting with `platform-` or `pandokos-` |
 | Permissions | 1 to 64 tenant permissions, stored sorted and without duplicates |
 | Number | at most 100 per tenant (`409 conflict` beyond) |
 
@@ -111,7 +119,7 @@ accounts that hold it. `updateRole` changes the description and the permissions 
 replaced). `createRole` and `openSupportAction` answer 201 and take an `Idempotency-Key`.
 
 **Giving a role.** A role named in `roles` of a service account or of a member is a built-in tenant
-role (not `inference` for a member) or an **active** custom role of the tenant; anything else is
+role (not `inference` or `connection-user` for a member) or an **active** custom role of the tenant; anything else is
 `400 invalid_request` on `roles`. Custom roles go to members and to service accounts alike:
 
 ```sh
@@ -176,6 +184,7 @@ refusal is logged without a tenant, role or permission).
 | Operation | The caller must hold every permission of |
 |---|---|
 | `createRole` | the new role |
+| `createConnection`, `updateConnection` that make a connection admit somebody | `connection:use` |
 | `updateRole`, `activateRole`, `deactivateRole`, `deleteRole` | the role as it is, and as it will be |
 | `createServiceAccount`, `updateServiceAccount` | each role that is added or removed |
 | `createMember`, `updateMember` | each role that is added or removed |
@@ -233,7 +242,7 @@ reports and what it enforces cannot differ. A suspended tenant is listed with it
 permissions the member would have: the state is what blocks, and the client sees both. For a platform
 principal `support_actions` lists its open support actions (tenant, permissions, expiry); `permissions`
 at the top level is what the caller holds outside any tenant. `GET /v1/permissions` (`listPermissions`)
-and `GET /v1/roles` (`listBuiltinRoles`) return the catalogue and the ten roles to any authenticated
+and `GET /v1/roles` (`listBuiltinRoles`) return the catalogue and the fourteen roles to any authenticated
 caller, which is what a client needs to draw a role editor.
 
 A client uses `permissions` to decide what to show: a button for creating a role appears when
@@ -375,7 +384,7 @@ auth:
       - tenant:acme:identity-manager=acme-people
 ```
 
-At start `inference`, roles of the wrong scope and malformed names are refused. A rule that names a
+At start `inference`, `connection-user`, roles of the wrong scope and malformed names are refused. A rule that names a
 custom role its tenant does not have is not refused, since a tenant that deletes the role would
 otherwise stop the installation at its next start: `serve` logs `group rule skipped` with the position
 of the rule only, and the rule gives nothing until the role exists. At sign-in a custom role that is

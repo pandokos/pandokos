@@ -1038,3 +1038,21 @@ migration of sprint 13.2 is `0024_limit_identity` (it was `0023` before the rele
 
 A repository test (T-R144) keeps every function of a module's migration from naming a table of the kernel, and (T-R146) the owners of the
 eight tables.
+
+## 26. Migrations 0028 and 0029: connections and a reserved role name
+
+Both declare `compatible-from 27`. **`0028_connections` (`credential-broker`)** adds three tenant-scoped tables with
+forced row-level security ([ADR 0098](../adr/0098-connections-of-the-credential-broker.md)):
+
+| Role | `connection` | `connection_credential` | `connection_service_account` |
+|---|---|---|---|
+| `pandokos_admin` | `SELECT`; `INSERT` and `UPDATE` of the listed columns; `DELETE` | `SELECT` of every column **but `sealed`**; `INSERT`; `DELETE` | `SELECT`, `INSERT`, `DELETE` |
+| `pandokos_gateway` | `SELECT` | `SELECT` | `SELECT` |
+| `pandokos_worker` | `SELECT`, `DELETE` (the deletion of a tenant) | none | none |
+
+A trigger refuses a change of `base_url`, `private`, `scheme`, `header_name` or `username` while a credential exists
+(`connection_credential_bound`), and any change of `name`.
+
+**`0029_role_names` (kernel)** adds `connection-user` to the names a custom role may not have
+(`tenant_role_name_not_builtin`), `NOT VALID`: a row that already has the name stays until `pandokos upgrade complete`
+refuses it ([upgrade guide](upgrade.md#the-upgrade-to-v06-connections)).

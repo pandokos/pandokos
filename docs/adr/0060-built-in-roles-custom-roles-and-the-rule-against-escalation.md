@@ -95,3 +95,39 @@ an incident.
 - 2026-11-22: sprint 6.1: the platform permission `metrics:read`, held by `platform-admin` and `platform-auditor` ([ADR 0062](0062-metrics-instruments-attributes-cardinality-and-scrape.md)).
 - 2026-12-14: sprint 13.1: the organization roles and permissions follow the same rule against escalation; `tenant:write` is removed ([ADR 0089](0089-organizations-the-third-scope-of-isolation-and-authorization.md)).
 - 2026-12-14: sprint 13.2 ([ADR 0091](0091-identity-by-level-service-accounts-organization-issuers-and-one-identity-one-account.md)): the rule against escalation applies to service accounts of the platform and of the organization, to organization users and to issuers and mappings of an organization; whoever creates or changes one holds every permission of the roles given. `token_issuer:write` and `token_issuer:delete` are removed; the organization's new permissions take ranks 820 to 980.
+
+## Amendment (2026-12-22): roles are declared by their owner, and `connection-user`
+
+The second module ([ADR 0098](0098-connections-of-the-credential-broker.md)) brings a role of its own. Decisions D-23
+to D-30 of [sprint 15.1](../../planning/epics/15-credential-broker/15.1-connections/sprint.md) change points 2 and the
+first consequence of this record.
+
+- **The principle.** The logic of roles and permissions is the kernel's; the data of a module, permissions and roles,
+  live in the module. A module's role of use is what enables a service account on that module, and no module's
+  permission of use is added to another module's role (D-23, D-24).
+- **Declarations.** An owner declares its built-in roles with `authz.DeclareRoles` in the package that declares its
+  permissions, each with an explicit order. What a role holds is the permissions that name it, those of the kernel it
+  lists in `Also`, and `identity:read` when a person can hold it. The kernel keeps the logic (the derived roles, the
+  scope of a role, `CanGrant`, the golden file, now `internal/kernel/authz/testdata/roles.golden`) and declares eleven
+  roles; `usage-viewer` and `inference` are declared by `llm-gateway`, unchanged in name, position, content and
+  description; `connection-user` (tenant, not for people, `connection:use` only) is declared by `credential-broker`.
+  The orders are the positions of v0.5, so the list of v0.5 is followed by one role more (D-25).
+- **Roles that cross owners stay the kernel's** (`credential-manager`, `developer`, `auditor`): they are a person's job
+  over the whole tenant, and each module adds its permissions by naming them. The description of `credential-manager`
+  becomes "Manages the credentials of the tenant" (D-26).
+- **Who may name whom** (D-27). A permission names a role of the kernel or a role of its own owner; a module's role
+  takes a permission of the kernel only through `Also`; a module's role is of scope tenant and has no reserved prefix.
+  No code of the kernel names a role of a module. These references are checked at the first read of the catalogue or
+  of the roles, not in `init`, because packages initialize in an order the kernel does not control.
+- **A new built-in name while releases roll** (D-29). The consequence "a new built-in role needs a migration that
+  renames a colliding custom role in each tenant" no longer applies to a release that rolls: a rename is not possible
+  while old binaries run. A migration that rolls adds the name to the reserved names, `NOT VALID`
+  (`0029_role_names`, with an amendment of L-24, [ADR 0082](0082-rolling-minor-upgrades-the-mechanism.md)), a process
+  of the new release refuses it in code, `pandokos upgrade status` lists the custom roles that have a built-in name and
+  `pandokos upgrade complete` refuses while there is one. What the new role allows must not be usable before that
+  completion (here, no connection can be created before it). Until then an account that holds the colliding custom role
+  keeps its permissions and also reads as holding the built-in role's.
+
+Alternatives recorded: a name with the reserved prefix `pandokos-`, which cannot collide (rejected by the maintainer
+for the sake of the name); the list of roles kept in the kernel with only the new one declared outside (rejected: the
+principle above); role rows in the database (rejected already by this record).

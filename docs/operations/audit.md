@@ -38,6 +38,9 @@ There are three logs: each tenant's, each organization's, and the platform's.
   never the address or the secret), `organization_usage.export` in the organization's and `platform_usage.export` in the
   platform's. `governance.convert` is in the platform's log only, written once when the conversion of the upgrade completes,
   with the counts of grants, ceilings and time zones it converted. Reading a report is not audited; an export is.
+- **Connections of the credential broker** ([connections guide](connections.md#7-audit)) are rows of the tenant's log,
+  one per change, with resource type `connection`: `connection.create`, `connection.update`, `connection.delete`,
+  `connection_credential.write` and `connection_credential.revoke`. No detail holds a secret.
 - Reading is not audited.
 
 ## 2. Reading and filtering

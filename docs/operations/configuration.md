@@ -207,6 +207,14 @@ named `database.port` would collide with the `PANDOKOS_DATABASE_PORT` variable t
 injects for a Service named `pandokos-database`. The database is described in the
 [database guide](database.md).
 
+**`credential-broker.private_networks` is deprecated from its first release: leave it empty.** One list of the
+installation opens a private network to the connections of every tenant, also of those that never asked for it, which
+nobody would expect. The need belongs to one organization or tenant, so the direction to evaluate is a request that
+starts from the tenant and goes up, through its organization, to the authorization of the platform; whether the need
+exists at all is open, since a service protected by OAuth 2.0 is normally exposed to the outside. Setting the key gives
+a warning at start. No removal date is promised. What it does is in the [connections guide](connections.md#6-private-addresses)
+and the reasoning in [ADR 0098](../adr/0098-connections-of-the-credential-broker.md).
+
 ## What makes an installation
 
 An **instance** is one running `pandokos serve` process; an **installation** is one database with its tenants, its
@@ -399,6 +407,7 @@ they do not prevent start.
 | `vault.kek.local.unwrap_key_files` | an entry grants any permission to other users (mode `& 0007`) | the file can be accessed by other users; restrict it to the service user (chmod 600) |
 | `vault.kek.transit.address` | the address is `http` | the connection to the key service is not encrypted |
 | `vault.kek.transit.auth.token_file`, `.approle.role_id_file`, `.approle.secret_id_file` | the file grants any permission to other users (mode `& 0007`) | the file can be accessed by other users; restrict it to the service user (chmod 600) |
+| `credential-broker.private_networks` | the list is not empty | deprecated: one list opens a private network to the connections of every tenant; the key is provisional and may be replaced in a later release |
 | `support.enabled` | false | support actions are off: a tenant that loses its administrators cannot be recovered through the API |
 | `tokens.private_hosts` | the list is not empty (`serve` only) | issuer and key URLs of these hosts may resolve to private addresses: `<hosts>` |
 | `tokens.jwks.max_stale` | more than 24h | keys of an issuer are used for more than 24h after the last successful fetch: a key withdrawn by the issuer stays trusted that long while it is unreachable |

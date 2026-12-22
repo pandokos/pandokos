@@ -45,6 +45,7 @@ computed states). Rates and amounts are decimal strings and are never converted.
 | | `model_restriction` | none | `models` (`provider/model` references) |
 | | `roles` | `name` (custom roles only) | `description`, `permissions` |
 | | `service_accounts` | `name` | `description`, `valid_from`, `valid_until`, `roles` |
+| | `connections` | `name` | `description`, `base_url`, `private`, `enabled`, `scheme` (`type`, `header_name`, `username`), `access` (`all`, `service_accounts` by name); **never the credential**. An update that would discard a stored credential is a `conflict` ([connections guide](connections.md#8-configuration-as-a-document)). Reading a tenant needs `connection:read` |
 | | `limits` | `subject`, `provider`, `model`, `metric`, `currency` | `limit` or `amount`, `enforce`, `thresholds` |
 | | `price_lists` | `currency` | `versions` |
 | | `price_lists[].versions` | `provider`, `model`, `valid_from` | `note`, `rates` (`category`, `threshold`, `rate`) |
@@ -113,7 +114,7 @@ API, compares it with the document by natural key and plans:
 - **Order.** Platform: providers, endpoints, models, grants, overrides, ceilings, the external references of tenants,
   then the platform service accounts, the platform issuers and the platform mappings. Organization: tenants, service
   accounts, token issuers, subject mappings. Tenant: time zone and metadata keys, custom roles, service accounts
-  and their roles, model restriction, subject mappings, limits, price lists, the active currency
+  and their roles, connections, model restriction, subject mappings, limits, price lists, the active currency
   (a budget may need its price list first), and the destinations last.
 - **Updates.** An **absent** member leaves the stored value unchanged; an **explicitly empty** one clears it. This
   holds for `enabled`, `jwks_uri`, `required_claims` (`required_claims: {}`) and `event_types` (`event_types: []`)
