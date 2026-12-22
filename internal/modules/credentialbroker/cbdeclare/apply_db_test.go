@@ -1,0 +1,188 @@
+package cbdeclare_test
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/pandokos/pandokos/internal/kernel/adminapi"
+	"github.com/pandokos/pandokos/internal/kernel/declare"
+	"github.com/pandokos/pandokos/test/apitest"
+)
+
+type installation struct {
+	api    *apitest.API
+	target declare.Target
+	key    string
+	client *adminapi.Client
+}
+
+func newInstallation(t *testing.T) *installation {
+	t.Helper()
+	api := apitest.New(t)
+	api.DB.CompleteUpgrade(t)
+	tn, key := api.Tenant(t, apitest.UniqueName("declare"))
+	return &installation{api: api, target: declare.Target{Tenant: tn.ID}, key: key, client: api.Client(key)}
+}
+
+func testContext(t *testing.T) context.Context {
+	c, cancel := context.WithTimeout(context.Background(), time.Minute)
+	t.Cleanup(cancel)
+	return c
+}
+
+func (in *installation) plan(t *testing.T, yaml string) declare.Plan {
+	t.Helper()
+	doc, err := declarer().Parse([]byte("pandokos: v1\nkind: tenant\n" + yaml))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := doc.Validate(in.target); err != nil {
+		t.Fatal(err)
+	}
+	p, err := declarer().Diff(testContext(t), in.client, in.target, doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// lines are the lines of the plan about connections.
+func lines(p declare.Plan) []string {
+	var out []string
+	for _, c := range p.Changes {
+		if strings.HasPrefix(c.Resource, "connection ") {
+			out = append(out, c.Action+" "+c.Resource)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+func (in *installation) apply(t *testing.T, p declare.Plan) declare.Result {
+	t.Helper()
+	r, err := p.Apply(testContext(t), in.client)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+func (in *installation) body(t *testing.T, path string) string {
+	t.Helper()
+	r := in.api.Do(t, "GET", "/v1/tenants/"+in.target.Tenant+path, in.key, nil, nil)
+	if r.Status != 200 {
+		t.Fatalf("GET %s: %d %s", path, r.Status, r.Body)
+	}
+	return string(r.Body)
+}
+
+const declared = `serviceAccounts:
+  - name: agent
+    roles: [inference]
+connections:
+  - name: crm
+    base_url: https://api.example.test/v1
+    scheme: {type: bearer}
+    access: {all: false, service_accounts: [agent]}
+  - name: billing
+    base_url: https://billing.example.test
+    scheme: {type: basic, username: alice}
+`
+
+// T-1683: create, update, not in document and a conflict on an update that would discard a credential, which makes
+// no call; access lists name accounts that the same document creates.
+func TestPlanAndApply(t *testing.T) {
+	t.Parallel()
+	in := newInstallation(t)
+	p := in.plan(t, declared)
+	if got, want := lines(p), []string{"create connection billing", "create connection crm"}; !slices.Equal(got, want) {
+		t.Fatalf("the plan is %v, want %v", got, want)
+	}
+	in.apply(t, p)
+	if got := in.body(t, "/connections/crm"); !strings.Contains(got, `"agent"`) {
+		t.Errorf("the access list names no account: %s", got)
+	}
+	if again := in.plan(t, declared); len(lines(again)) != 0 {
+		t.Errorf("a second plan has %v", lines(again))
+	}
+
+	if r := in.api.Do(t, "PUT", "/v1/tenants/"+in.target.Tenant+"/connections/crm/credential", in.key, map[string]any{"secret": "value-of-the-declared-crm-01"}, nil); r.Status != 200 {
+		t.Fatalf("write: %d %s", r.Status, r.Body)
+	}
+	update := strings.Replace(declared, "scheme: {type: basic, username: alice}", "scheme: {type: basic, username: bob}\n    description: changed", 1)
+	update = strings.Replace(update, "https://api.example.test/v1", "https://api.example.test/v2", 1)
+	p = in.plan(t, update)
+	if got, want := lines(p), []string{"conflict connection crm", "update connection billing"}; !slices.Equal(got, want) {
+		t.Fatalf("the plan is %v, want %v", got, want)
+	}
+	before := in.body(t, "/connections/crm")
+	if r := in.apply(t, p); r.Conflicts != 1 {
+		t.Errorf("%d conflicts", r.Conflicts)
+	}
+	if after := in.body(t, "/connections/crm"); after != before || !strings.Contains(after, `"fingerprint"`) {
+		t.Errorf("a conflict changed the connection: %s", after)
+	}
+	if got := in.body(t, "/connections/billing"); !strings.Contains(got, `"bob"`) || !strings.Contains(got, "changed") {
+		t.Errorf("billing was not updated: %s", got)
+	}
+
+	p = in.plan(t, "connections: []\n")
+	if got, want := lines(p), []string{"not in document connection billing", "not in document connection crm"}; !slices.Equal(got, want) {
+		t.Errorf("the plan of an empty list is %v, want %v", got, want)
+	}
+	in.apply(t, p)
+	in.body(t, "/connections/billing")
+}
+
+// T-1682 (export) and T-1683: the export has every connection sorted by name, no secret and a line for each stored
+// credential left out; applying the export changes nothing.
+func TestExport(t *testing.T) {
+	t.Parallel()
+	in := newInstallation(t)
+	in.apply(t, in.plan(t, declared))
+	const value = "value-of-the-exported-crm-0001"
+	if r := in.api.Do(t, "PUT", "/v1/tenants/"+in.target.Tenant+"/connections/crm/credential", in.key, map[string]any{"secret": value}, nil); r.Status != 200 {
+		t.Fatalf("write: %d %s", r.Status, r.Body)
+	}
+	doc, err := declarer().Export(testContext(t), in.client, in.target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := doc.YAML()
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(b)
+	billing, crm := strings.Index(text, "name: billing"), strings.Index(text, "name: crm")
+	if billing < 0 || crm < 0 || billing > crm {
+		t.Errorf("the export does not list every connection by name:\n%s", text)
+	}
+	if strings.Contains(text, value) || strings.Contains(text, "fingerprint") {
+		t.Errorf("the export holds something of the credential:\n%s", text)
+	}
+	var left []string
+	for _, l := range doc.LeftOut {
+		if strings.HasPrefix(l, "connection ") {
+			left = append(left, l)
+		}
+	}
+	if !slices.Equal(left, []string{"connection crm: credential"}) {
+		t.Errorf("left out: %v", doc.LeftOut)
+	}
+	again, err := declarer().Parse(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := declarer().Diff(testContext(t), in.client, in.target, again)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range p.Changes {
+		if c.Action == "create" || c.Action == "update" || c.Action == "conflict" {
+			t.Errorf("export then apply: %s", c.Line())
+		}
+	}
+}

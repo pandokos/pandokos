@@ -405,6 +405,8 @@ key and a key that is not exportable, which Pandokos requires by default, and th
 | `Host`, `Origin` and forwarding headers of the admin API | `admin` (`splitHost`, `expectedOrigin`, `sourceAddr`) | `admin.FuzzOrigin` |
 | Session cookie | `session.ParseToken` | `session.FuzzParseToken` |
 | Webhook URL given by a tenant | `outbox.ValidateURL` | `outbox.FuzzValidateURL` |
+| Base address of a connection, written by a tenant | `connection.CanonicalBaseURL` | `connection.FuzzCanonicalBaseURL` |
+| Header name of a connection's presentation scheme | `connection` (the canonical form of a scheme) | `connection.FuzzHeaderName` |
 | Address a name resolved to | `egress.Classify` | `egress.FuzzClassify` |
 | Audit export read by `pandokos audit verify` | `auditchain.Canonical` | `auditchain.FuzzCanonical` |
 | Roles and grants (data of the database, reached by the API) | `authz` (`Effective`) | `authz.FuzzEffective` |
