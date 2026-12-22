@@ -75,6 +75,8 @@ services:
       # PANDOKOS_LISTENERS_ADMIN_TLS_REQUEST_CLIENT_CERTIFICATE: "true"
       # Calls through connections (docs/operations/connections.md): off by default.
       # PANDOKOS_CREDENTIAL_BROKER_CALL_ENABLED: "true"
+      # The time of one token request of a connection whose credential is renewed (default 10s).
+      # PANDOKOS_CREDENTIAL_BROKER_OAUTH_TOKEN_TIMEOUT: "10s"
       PANDOKOS_DATABASE_GATEWAY_USER: pandokos_gateway
       PANDOKOS_DATABASE_GATEWAY_PASSWORD_FILE: /run/secrets/db_gateway
       PANDOKOS_DATABASE_ADMIN_USER: pandokos_admin
