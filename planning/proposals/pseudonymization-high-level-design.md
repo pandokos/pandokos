@@ -241,8 +241,15 @@ needs the values of the scope in clear, in memory, for the time of the call; a s
 
 Realistic fake names in place of tokens are excluded: a reader cannot tell them from real data.
 
-**Not yet verified**: that models understand and copy these tokens. X-4 measures it before 16.2 freezes the
-shape; if the suffix confuses them, a short form becomes a word like any other.
+**What is known about models and tokens.** The first integrator has measured it with one model, 30 runs for each of
+two shapes, on conversations with a name, two e-mail addresses and a phone. **No token was altered or exchanged in either.** In the case where the
+answer had to repeat phone and address, the model did so 10 times out of 10 with a numbered token
+(`<EMAIL_1>`) and 5 out of 10 with a code of eight characters (`<EMAIL_1a2b3c4d>`), where it wrote "the address
+you gave us". A small sample, but it speaks for short tokens, and the random codes of this design must be
+compared with numbers.
+
+**Not yet verified**: one token per word, the suffix `.2`, other models. X-4 measures them before 16.2 freezes the
+shape; if the suffix confuses the models, a short form becomes a word like any other.
 
 ### S-12 — An optional register of known people
 
@@ -275,7 +282,7 @@ Sending an entity again with the same `id` replaces it. An entity serves to find
 to fix their spelling, to tell the caller whose a token may be, and to erase a person: a word goes only if no
 other entity uses it. **It is not shown to the model**, which sees tokens of words only.
 
-The document is already classified: the caller says what each value is. A mapping from the caller's own JSON to
+The caller writes in `kind` what each value is, so the service has nothing to recognise in it. A mapping from the caller's own JSON to
 this document, by path and not by key name, is a convenience that can be added later without changing it.
 Relations between people ("daughter of") are not stored for now: they are personal data that nothing in the
 service would read.
@@ -511,7 +518,7 @@ or directory of their own, outside the product.
 | X-1 | Do we have a corpus that resembles real messages? | **Mostly done**: 8,310 invented messages and 480 dialogues. Left: long texts, texts with medicines and diseases in quantity, names in other alphabets | a second person has checked a sample | 16.1 |
 | X-2 | Which recognizer? | **Done**: S-11 | names reach 95% at the lower end of the interval too, on messages not written by the author of the rules | 16.1 |
 | X-3 | Does it fit the small server? | **Partly done**: memory and time of the model alone, on 2 vCPU. Left: in its container beside PostgreSQL and Pandokos; histories of 1, 10 and 50 messages; 1, 4 and 8 calls at once; whether dividing long texts loses names | within the budget, with the maximum useful load written down | 16.1 |
-| X-4 | Do models understand and copy the tokens? | One token per word against one per whole name; with and without `.2`; two lengths; on the providers in use: who is who in the dialogues of X-1, answers, tool arguments, long conversations, Italian agreement of gender | altered tokens under 0.5% for the chosen shape, or a short instruction that gets there; people understood no worse than with one token per whole name | 16.2 |
+| X-4 | Do models understand and copy the tokens? | **Partly done** by the first integrator, for whole values and one model (S-5). Left: random codes against numbers; one token per word against one per whole name; with and without `.2`; two lengths; on the providers in use: who is who in the dialogues of X-1, answers, tool arguments, long conversations, Italian agreement of gender | altered tokens under 0.5% for the chosen shape, or a short instruction that gets there; people understood no worse than with one token per whole name | 16.2 |
 | X-5 | Can streams be rewritten? | A prototype on recorded streams of both families, cut at every byte, with interleaved blocks and tool arguments | the restored stream equals the restored whole answer at every cut | 16.4 |
 | X-6 | How many errors can `similar_words` recover? | **Done** on invented scopes: S-5. Left: foreign names, and short forms missing from the list | the share of names exchanged by mistake is known for foreign names too | 16.2 |
 
