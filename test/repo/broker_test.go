@@ -224,6 +224,10 @@ func TestBrokerHandlesOneSecret(t *testing.T) {
 	for _, rel := range contractSources(t, brokerDir) {
 		f := contractParse(t, rel, 0)
 		for _, p := range contractImports(f) {
+			// The brokered call hands the certificates of the caller's connection to the authenticator.
+			if p == "crypto/x509" && filepath.ToSlash(filepath.Dir(rel)) == brokerDir+"/call" {
+				continue
+			}
 			if p == "crypto" || strings.HasPrefix(p, "crypto/") && p != "crypto/sha256" || strings.HasPrefix(p, "golang.org/x/crypto") {
 				t.Errorf("%s imports %s", rel, p)
 			}

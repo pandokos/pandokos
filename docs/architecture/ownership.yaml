@@ -47,6 +47,7 @@ packages:
     - internal/kernel/vault/transittest
   credential-broker:
     - internal/modules/credentialbroker
+    - internal/modules/credentialbroker/call
     - internal/modules/credentialbroker/cbadmin
     - internal/modules/credentialbroker/cbdeclare
     - internal/modules/credentialbroker/connection

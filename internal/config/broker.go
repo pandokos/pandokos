@@ -13,7 +13,12 @@ type CredentialBroker struct {
 	// PrivateNetworks are the parsed Networks, filled by Load: the networks that a connection marked private
 	// may reach.
 	PrivateNetworks []netip.Prefix `yaml:"-"`
+	// Call is the entry of brokered calls on the data plane.
+	Call CredentialBrokerCall `yaml:"call"`
 }
+
+// CredentialBrokerCall configures the brokered call.
+type CredentialBrokerCall struct{}
 
 func brokerKeys() []keyDef {
 	return []keyDef{

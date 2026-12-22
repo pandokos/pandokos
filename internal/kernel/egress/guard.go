@@ -154,6 +154,19 @@ func (g *Guard) Transport(private bool) http.RoundTripper {
 	return g.publicRT
 }
 
+// Within returns a transport of the private class that connects only to addresses inside one of networks: its own
+// connection pool, no proxy. An empty list reaches nothing. Not implemented yet: it refuses every request.
+func (g *Guard) Within([]netip.Prefix) http.RoundTripper { return refuseAll{g} }
+
+type refuseAll struct{ g *Guard }
+
+func (r refuseAll) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.Body != nil {
+		_ = req.Body.Close()
+	}
+	return nil, r.g.blocked(BlockScheme, netip.Addr{})
+}
+
 // KeyService returns a transport for the key service of the vault: its own connection pool,
 // the private class, no proxy, no redirect, TLS 1.2 or later. roots, when not nil, are the only
 // authorities trusted; nil means the roots of the guard.
@@ -275,6 +288,9 @@ const (
 	BlockPrivateAddress   = "private_address"
 	BlockScheme           = "scheme"
 	BlockUserInfo         = "user_info"
+
+	// BlockNetworkNotAllowed is an address outside the networks of a transport made by Within.
+	BlockNetworkNotAllowed = "network_not_allowed"
 )
 
 // BlockReasons lists every reason a connection or URL is refused, in a fixed order.
