@@ -1,0 +1,480 @@
+{"id": "one-person-00", "case": "one-person", "mentions": [{"person": 1, "text": "Martina"}, {"person": 1, "text": "Martina Greco"}, {"person": 1, "text": "Martina"}]}
+{"id": "one-person-01", "case": "one-person", "mentions": [{"person": 1, "text": "Simone"}, {"person": 1, "text": "simone caputo"}, {"person": 1, "text": "Simone"}]}
+{"id": "one-person-02", "case": "one-person", "mentions": [{"person": 1, "text": "Silvia"}, {"person": 1, "text": "silvia lombardi"}, {"person": 1, "text": "Silvia"}]}
+{"id": "one-person-03", "case": "one-person", "mentions": [{"person": 1, "text": "silvia"}, {"person": 1, "text": "Silvia Monti"}, {"person": 1, "text": "silvia"}]}
+{"id": "one-person-04", "case": "one-person", "mentions": [{"person": 1, "text": "Emanuele"}, {"person": 1, "text": "Emanuele Lombardi"}, {"person": 1, "text": "Emanuele"}]}
+{"id": "one-person-05", "case": "one-person", "mentions": [{"person": 1, "text": "Paolo"}, {"person": 1, "text": "Paolo Ionescu"}, {"person": 1, "text": "Paolo"}]}
+{"id": "one-person-06", "case": "one-person", "mentions": [{"person": 1, "text": "Vincenzo"}, {"person": 1, "text": "Vincenzo Barbieri"}, {"person": 1, "text": "vincenzo"}]}
+{"id": "one-person-07", "case": "one-person", "mentions": [{"person": 1, "text": "Nicola"}, {"person": 1, "text": "Nicola La Rocca"}, {"person": 1, "text": "Nicola"}]}
+{"id": "one-person-08", "case": "one-person", "mentions": [{"person": 1, "text": "Claudia"}, {"person": 1, "text": "Claudia Villa"}, {"person": 1, "text": "claudia"}]}
+{"id": "one-person-09", "case": "one-person", "mentions": [{"person": 1, "text": "lorenzo"}, {"person": 1, "text": "Lorenzo Di Stefano"}, {"person": 1, "text": "Lorenzo"}]}
+{"id": "one-person-10", "case": "one-person", "mentions": [{"person": 1, "text": "Patrizia"}, {"person": 1, "text": "patrizia costa"}, {"person": 1, "text": "patrizia"}]}
+{"id": "one-person-11", "case": "one-person", "mentions": [{"person": 1, "text": "Ilaria"}, {"person": 1, "text": "Ilaria Bassi"}, {"person": 1, "text": "Ilaria"}]}
+{"id": "one-person-12", "case": "one-person", "mentions": [{"person": 1, "text": "raffaele"}, {"person": 1, "text": "raffaele palumbo"}, {"person": 1, "text": "Raffaele"}]}
+{"id": "one-person-13", "case": "one-person", "mentions": [{"person": 1, "text": "Cristina"}, {"person": 1, "text": "Cristina Fontana"}, {"person": 1, "text": "Cristina"}]}
+{"id": "one-person-14", "case": "one-person", "mentions": [{"person": 1, "text": "Sara"}, {"person": 1, "text": "sara ben salah"}, {"person": 1, "text": "Sara"}]}
+{"id": "one-person-15", "case": "one-person", "mentions": [{"person": 1, "text": "silvia"}, {"person": 1, "text": "Silvia Fontana"}, {"person": 1, "text": "silvia"}]}
+{"id": "one-person-16", "case": "one-person", "mentions": [{"person": 1, "text": "Michele"}, {"person": 1, "text": "Michele D'Amico"}, {"person": 1, "text": "michele"}]}
+{"id": "one-person-17", "case": "one-person", "mentions": [{"person": 1, "text": "Nicola"}, {"person": 1, "text": "Nicola Testa"}, {"person": 1, "text": "nicola"}]}
+{"id": "one-person-18", "case": "one-person", "mentions": [{"person": 1, "text": "Simone"}, {"person": 1, "text": "simone de luca"}, {"person": 1, "text": "Simone"}]}
+{"id": "one-person-19", "case": "one-person", "mentions": [{"person": 1, "text": "Tommaso"}, {"person": 1, "text": "Tommaso El Amrani"}, {"person": 1, "text": "Tommaso"}]}
+{"id": "one-person-20", "case": "one-person", "mentions": [{"person": 1, "text": "Elena"}, {"person": 1, "text": "elena fabbri"}, {"person": 1, "text": "Elena"}]}
+{"id": "one-person-21", "case": "one-person", "mentions": [{"person": 1, "text": "Emanuele"}, {"person": 1, "text": "emanuele d'angelo"}, {"person": 1, "text": "Emanuele"}]}
+{"id": "one-person-22", "case": "one-person", "mentions": [{"person": 1, "text": "Roberta"}, {"person": 1, "text": "Roberta Della Valle"}, {"person": 1, "text": "roberta"}]}
+{"id": "one-person-23", "case": "one-person", "mentions": [{"person": 1, "text": "Pasquale"}, {"person": 1, "text": "pasquale dal pozzo"}, {"person": 1, "text": "Pasquale"}]}
+{"id": "one-person-24", "case": "one-person", "mentions": [{"person": 1, "text": "Patrizia"}, {"person": 1, "text": "Patrizia Sala"}, {"person": 1, "text": "Patrizia"}]}
+{"id": "one-person-25", "case": "one-person", "mentions": [{"person": 1, "text": "Raffaele"}, {"person": 1, "text": "Raffaele Lo Russo"}, {"person": 1, "text": "raffaele"}]}
+{"id": "one-person-26", "case": "one-person", "mentions": [{"person": 1, "text": "caterina"}, {"person": 1, "text": "Caterina Fontana"}, {"person": 1, "text": "caterina"}]}
+{"id": "one-person-27", "case": "one-person", "mentions": [{"person": 1, "text": "Paolo"}, {"person": 1, "text": "Paolo D'Amico"}, {"person": 1, "text": "paolo"}]}
+{"id": "one-person-28", "case": "one-person", "mentions": [{"person": 1, "text": "Margherita"}, {"person": 1, "text": "Margherita Lo Russo"}, {"person": 1, "text": "margherita"}]}
+{"id": "one-person-29", "case": "one-person", "mentions": [{"person": 1, "text": "claudia"}, {"person": 1, "text": "Claudia Guerra"}, {"person": 1, "text": "claudia"}]}
+{"id": "one-person-30", "case": "one-person", "mentions": [{"person": 1, "text": "elena"}, {"person": 1, "text": "Elena Della Valle"}, {"person": 1, "text": "Elena"}]}
+{"id": "one-person-31", "case": "one-person", "mentions": [{"person": 1, "text": "Matteo"}, {"person": 1, "text": "Matteo De Luca"}, {"person": 1, "text": "Matteo"}]}
+{"id": "one-person-32", "case": "one-person", "mentions": [{"person": 1, "text": "Simone"}, {"person": 1, "text": "Simone Lombardi"}, {"person": 1, "text": "Simone"}]}
+{"id": "one-person-33", "case": "one-person", "mentions": [{"person": 1, "text": "giuseppe"}, {"person": 1, "text": "giuseppe d'amico"}, {"person": 1, "text": "Giuseppe"}]}
+{"id": "one-person-34", "case": "one-person", "mentions": [{"person": 1, "text": "Beatrice"}, {"person": 1, "text": "beatrice shevchenko"}, {"person": 1, "text": "Beatrice"}]}
+{"id": "one-person-35", "case": "one-person", "mentions": [{"person": 1, "text": "Martina"}, {"person": 1, "text": "Martina Guerra"}, {"person": 1, "text": "martina"}]}
+{"id": "one-person-36", "case": "one-person", "mentions": [{"person": 1, "text": "emanuele"}, {"person": 1, "text": "Emanuele Di Marco"}, {"person": 1, "text": "Emanuele"}]}
+{"id": "one-person-37", "case": "one-person", "mentions": [{"person": 1, "text": "patrizia"}, {"person": 1, "text": "Patrizia Ben Salah"}, {"person": 1, "text": "patrizia"}]}
+{"id": "one-person-38", "case": "one-person", "mentions": [{"person": 1, "text": "Giuseppe"}, {"person": 1, "text": "Giuseppe Leone"}, {"person": 1, "text": "Giuseppe"}]}
+{"id": "one-person-39", "case": "one-person", "mentions": [{"person": 1, "text": "filippo"}, {"person": 1, "text": "Filippo Rinaldi"}, {"person": 1, "text": "filippo"}]}
+{"id": "surname-first-00", "case": "surname-first", "mentions": [{"person": 1, "text": "kovalenko noemi"}, {"person": 1, "text": "noemi"}, {"person": 1, "text": "Noemi Kovalenko"}]}
+{"id": "surname-first-01", "case": "surname-first", "mentions": [{"person": 1, "text": "costa enrico"}, {"person": 1, "text": "enrico"}, {"person": 1, "text": "Enrico Costa"}]}
+{"id": "surname-first-02", "case": "surname-first", "mentions": [{"person": 1, "text": "dal pozzo lorenzo"}, {"person": 1, "text": "Lorenzo"}, {"person": 1, "text": "lorenzo dal pozzo"}]}
+{"id": "surname-first-03", "case": "surname-first", "mentions": [{"person": 1, "text": "Barbieri Simone"}, {"person": 1, "text": "Simone"}, {"person": 1, "text": "Simone Barbieri"}]}
+{"id": "surname-first-04", "case": "surname-first", "mentions": [{"person": 1, "text": "Della Valle Martina"}, {"person": 1, "text": "martina"}, {"person": 1, "text": "Martina Della Valle"}]}
+{"id": "surname-first-05", "case": "surname-first", "mentions": [{"person": 1, "text": "Shevchenko Michele"}, {"person": 1, "text": "Michele"}, {"person": 1, "text": "Michele Shevchenko"}]}
+{"id": "surname-first-06", "case": "surname-first", "mentions": [{"person": 1, "text": "Lombardi Elena"}, {"person": 1, "text": "elena"}, {"person": 1, "text": "elena lombardi"}]}
+{"id": "surname-first-07", "case": "surname-first", "mentions": [{"person": 1, "text": "di stefano paolo"}, {"person": 1, "text": "Paolo"}, {"person": 1, "text": "paolo di stefano"}]}
+{"id": "surname-first-08", "case": "surname-first", "mentions": [{"person": 1, "text": "de luca claudia"}, {"person": 1, "text": "claudia"}, {"person": 1, "text": "claudia de luca"}]}
+{"id": "surname-first-09", "case": "surname-first", "mentions": [{"person": 1, "text": "Costa Federico"}, {"person": 1, "text": "Federico"}, {"person": 1, "text": "Federico Costa"}]}
+{"id": "surname-first-10", "case": "surname-first", "mentions": [{"person": 1, "text": "leone salvatore"}, {"person": 1, "text": "Salvatore"}, {"person": 1, "text": "Salvatore Leone"}]}
+{"id": "surname-first-11", "case": "surname-first", "mentions": [{"person": 1, "text": "greco claudia"}, {"person": 1, "text": "Claudia"}, {"person": 1, "text": "claudia greco"}]}
+{"id": "surname-first-12", "case": "surname-first", "mentions": [{"person": 1, "text": "Fontana Tommaso"}, {"person": 1, "text": "tommaso"}, {"person": 1, "text": "Tommaso Fontana"}]}
+{"id": "surname-first-13", "case": "surname-first", "mentions": [{"person": 1, "text": "Della Valle Claudia"}, {"person": 1, "text": "Claudia"}, {"person": 1, "text": "claudia della valle"}]}
+{"id": "surname-first-14", "case": "surname-first", "mentions": [{"person": 1, "text": "Greco Caterina"}, {"person": 1, "text": "caterina"}, {"person": 1, "text": "Caterina Greco"}]}
+{"id": "surname-first-15", "case": "surname-first", "mentions": [{"person": 1, "text": "Ionescu Roberta"}, {"person": 1, "text": "Roberta"}, {"person": 1, "text": "roberta ionescu"}]}
+{"id": "surname-first-16", "case": "surname-first", "mentions": [{"person": 1, "text": "porta sara"}, {"person": 1, "text": "Sara"}, {"person": 1, "text": "Sara Porta"}]}
+{"id": "surname-first-17", "case": "surname-first", "mentions": [{"person": 1, "text": "de luca ilaria"}, {"person": 1, "text": "Ilaria"}, {"person": 1, "text": "Ilaria De Luca"}]}
+{"id": "surname-first-18", "case": "surname-first", "mentions": [{"person": 1, "text": "De Luca Debora"}, {"person": 1, "text": "Debora"}, {"person": 1, "text": "debora de luca"}]}
+{"id": "surname-first-19", "case": "surname-first", "mentions": [{"person": 1, "text": "moretti margherita"}, {"person": 1, "text": "Margherita"}, {"person": 1, "text": "Margherita Moretti"}]}
+{"id": "surname-first-20", "case": "surname-first", "mentions": [{"person": 1, "text": "La Rocca Debora"}, {"person": 1, "text": "Debora"}, {"person": 1, "text": "debora la rocca"}]}
+{"id": "surname-first-21", "case": "surname-first", "mentions": [{"person": 1, "text": "Popescu Debora"}, {"person": 1, "text": "Debora"}, {"person": 1, "text": "debora popescu"}]}
+{"id": "surname-first-22", "case": "surname-first", "mentions": [{"person": 1, "text": "Moretti Claudia"}, {"person": 1, "text": "Claudia"}, {"person": 1, "text": "Claudia Moretti"}]}
+{"id": "surname-first-23", "case": "surname-first", "mentions": [{"person": 1, "text": "greco lucia"}, {"person": 1, "text": "Lucia"}, {"person": 1, "text": "Lucia Greco"}]}
+{"id": "surname-first-24", "case": "surname-first", "mentions": [{"person": 1, "text": "La Rocca Vincenzo"}, {"person": 1, "text": "Vincenzo"}, {"person": 1, "text": "Vincenzo La Rocca"}]}
+{"id": "surname-first-25", "case": "surname-first", "mentions": [{"person": 1, "text": "Di Marco Pasquale"}, {"person": 1, "text": "Pasquale"}, {"person": 1, "text": "Pasquale Di Marco"}]}
+{"id": "surname-first-26", "case": "surname-first", "mentions": [{"person": 1, "text": "Costa Silvia"}, {"person": 1, "text": "Silvia"}, {"person": 1, "text": "Silvia Costa"}]}
+{"id": "surname-first-27", "case": "surname-first", "mentions": [{"person": 1, "text": "costa giulia"}, {"person": 1, "text": "Giulia"}, {"person": 1, "text": "Giulia Costa"}]}
+{"id": "surname-first-28", "case": "surname-first", "mentions": [{"person": 1, "text": "El Amrani Salvatore"}, {"person": 1, "text": "Salvatore"}, {"person": 1, "text": "salvatore el amrani"}]}
+{"id": "surname-first-29", "case": "surname-first", "mentions": [{"person": 1, "text": "Dal Pozzo Teresa"}, {"person": 1, "text": "Teresa"}, {"person": 1, "text": "Teresa Dal Pozzo"}]}
+{"id": "surname-first-30", "case": "surname-first", "mentions": [{"person": 1, "text": "Bruno Stefano"}, {"person": 1, "text": "stefano"}, {"person": 1, "text": "stefano bruno"}]}
+{"id": "surname-first-31", "case": "surname-first", "mentions": [{"person": 1, "text": "Ben Salah Simone"}, {"person": 1, "text": "Simone"}, {"person": 1, "text": "Simone Ben Salah"}]}
+{"id": "surname-first-32", "case": "surname-first", "mentions": [{"person": 1, "text": "d'amico riccardo"}, {"person": 1, "text": "Riccardo"}, {"person": 1, "text": "Riccardo D'Amico"}]}
+{"id": "surname-first-33", "case": "surname-first", "mentions": [{"person": 1, "text": "Shevchenko Noemi"}, {"person": 1, "text": "noemi"}, {"person": 1, "text": "noemi shevchenko"}]}
+{"id": "surname-first-34", "case": "surname-first", "mentions": [{"person": 1, "text": "Gatti Simone"}, {"person": 1, "text": "Simone"}, {"person": 1, "text": "Simone Gatti"}]}
+{"id": "surname-first-35", "case": "surname-first", "mentions": [{"person": 1, "text": "fabbri lucia"}, {"person": 1, "text": "Lucia"}, {"person": 1, "text": "lucia fabbri"}]}
+{"id": "surname-first-36", "case": "surname-first", "mentions": [{"person": 1, "text": "Sala Nicola"}, {"person": 1, "text": "nicola"}, {"person": 1, "text": "Nicola Sala"}]}
+{"id": "surname-first-37", "case": "surname-first", "mentions": [{"person": 1, "text": "Fabbri Patrizia"}, {"person": 1, "text": "Patrizia"}, {"person": 1, "text": "patrizia fabbri"}]}
+{"id": "surname-first-38", "case": "surname-first", "mentions": [{"person": 1, "text": "Gatti Elena"}, {"person": 1, "text": "Elena"}, {"person": 1, "text": "Elena Gatti"}]}
+{"id": "surname-first-39", "case": "surname-first", "mentions": [{"person": 1, "text": "testa camilla"}, {"person": 1, "text": "Camilla"}, {"person": 1, "text": "Camilla Testa"}]}
+{"id": "siblings-00", "case": "siblings", "mentions": [{"person": 1, "text": "Elena Di Stefano"}, {"person": 2, "text": "Enrico Di Stefano"}, {"person": 1, "text": "Elena"}, {"person": 2, "text": "enrico"}]}
+{"id": "siblings-01", "case": "siblings", "mentions": [{"person": 1, "text": "Salvatore Ionescu"}, {"person": 2, "text": "noemi ionescu"}, {"person": 1, "text": "Salvatore"}, {"person": 2, "text": "Noemi"}]}
+{"id": "siblings-02", "case": "siblings", "mentions": [{"person": 1, "text": "lucia porta"}, {"person": 2, "text": "Giulia Porta"}, {"person": 1, "text": "Lucia"}, {"person": 2, "text": "Giulia"}]}
+{"id": "siblings-03", "case": "siblings", "mentions": [{"person": 1, "text": "Silvia Bassi"}, {"person": 2, "text": "Emanuele Bassi"}, {"person": 1, "text": "Silvia"}, {"person": 2, "text": "Emanuele"}]}
+{"id": "siblings-04", "case": "siblings", "mentions": [{"person": 1, "text": "noemi bassi"}, {"person": 2, "text": "Alberto Bassi"}, {"person": 1, "text": "Noemi"}, {"person": 2, "text": "Alberto"}]}
+{"id": "siblings-05", "case": "siblings", "mentions": [{"person": 1, "text": "Teresa Marchetti"}, {"person": 2, "text": "raffaele marchetti"}, {"person": 1, "text": "Teresa"}, {"person": 2, "text": "raffaele"}]}
+{"id": "siblings-06", "case": "siblings", "mentions": [{"person": 1, "text": "Elena Guerra"}, {"person": 2, "text": "Simone Guerra"}, {"person": 1, "text": "elena"}, {"person": 2, "text": "Simone"}]}
+{"id": "siblings-07", "case": "siblings", "mentions": [{"person": 1, "text": "Filippo Villa"}, {"person": 2, "text": "Tommaso Villa"}, {"person": 1, "text": "Filippo"}, {"person": 2, "text": "Tommaso"}]}
+{"id": "siblings-08", "case": "siblings", "mentions": [{"person": 1, "text": "sara el amrani"}, {"person": 2, "text": "Elena El Amrani"}, {"person": 1, "text": "sara"}, {"person": 2, "text": "Elena"}]}
+{"id": "siblings-09", "case": "siblings", "mentions": [{"person": 1, "text": "Riccardo D'Amico"}, {"person": 2, "text": "beatrice d'amico"}, {"person": 1, "text": "Riccardo"}, {"person": 2, "text": "Beatrice"}]}
+{"id": "siblings-10", "case": "siblings", "mentions": [{"person": 1, "text": "Giuseppe El Amrani"}, {"person": 2, "text": "stefano el amrani"}, {"person": 1, "text": "Giuseppe"}, {"person": 2, "text": "Stefano"}]}
+{"id": "siblings-11", "case": "siblings", "mentions": [{"person": 1, "text": "Antonio Porta"}, {"person": 2, "text": "tommaso porta"}, {"person": 1, "text": "Antonio"}, {"person": 2, "text": "tommaso"}]}
+{"id": "siblings-12", "case": "siblings", "mentions": [{"person": 1, "text": "valentina fontana"}, {"person": 2, "text": "Elena Fontana"}, {"person": 1, "text": "Valentina"}, {"person": 2, "text": "Elena"}]}
+{"id": "siblings-13", "case": "siblings", "mentions": [{"person": 1, "text": "alberto porta"}, {"person": 2, "text": "Matteo Porta"}, {"person": 1, "text": "alberto"}, {"person": 2, "text": "matteo"}]}
+{"id": "siblings-14", "case": "siblings", "mentions": [{"person": 1, "text": "Camilla Villa"}, {"person": 2, "text": "martina villa"}, {"person": 1, "text": "camilla"}, {"person": 2, "text": "martina"}]}
+{"id": "siblings-15", "case": "siblings", "mentions": [{"person": 1, "text": "Silvia Ionescu"}, {"person": 2, "text": "enrico ionescu"}, {"person": 1, "text": "silvia"}, {"person": 2, "text": "Enrico"}]}
+{"id": "siblings-16", "case": "siblings", "mentions": [{"person": 1, "text": "Filippo Leone"}, {"person": 2, "text": "elena leone"}, {"person": 1, "text": "Filippo"}, {"person": 2, "text": "Elena"}]}
+{"id": "siblings-17", "case": "siblings", "mentions": [{"person": 1, "text": "Tommaso Popescu"}, {"person": 2, "text": "Federico Popescu"}, {"person": 1, "text": "tommaso"}, {"person": 2, "text": "Federico"}]}
+{"id": "siblings-18", "case": "siblings", "mentions": [{"person": 1, "text": "cristina dal pozzo"}, {"person": 2, "text": "Lorenzo Dal Pozzo"}, {"person": 1, "text": "Cristina"}, {"person": 2, "text": "Lorenzo"}]}
+{"id": "siblings-19", "case": "siblings", "mentions": [{"person": 1, "text": "Matteo Bruno"}, {"person": 2, "text": "Patrizia Bruno"}, {"person": 1, "text": "Matteo"}, {"person": 2, "text": "patrizia"}]}
+{"id": "siblings-20", "case": "siblings", "mentions": [{"person": 1, "text": "paolo ferrero"}, {"person": 2, "text": "Camilla Ferrero"}, {"person": 1, "text": "Paolo"}, {"person": 2, "text": "Camilla"}]}
+{"id": "siblings-21", "case": "siblings", "mentions": [{"person": 1, "text": "Enrico Lo Russo"}, {"person": 2, "text": "giulia lo russo"}, {"person": 1, "text": "Enrico"}, {"person": 2, "text": "Giulia"}]}
+{"id": "siblings-22", "case": "siblings", "mentions": [{"person": 1, "text": "Matteo Moretti"}, {"person": 2, "text": "Riccardo Moretti"}, {"person": 1, "text": "Matteo"}, {"person": 2, "text": "riccardo"}]}
+{"id": "siblings-23", "case": "siblings", "mentions": [{"person": 1, "text": "davide d'angelo"}, {"person": 2, "text": "Camilla D'Angelo"}, {"person": 1, "text": "Davide"}, {"person": 2, "text": "camilla"}]}
+{"id": "siblings-24", "case": "siblings", "mentions": [{"person": 1, "text": "Silvia Fontana"}, {"person": 2, "text": "Antonio Fontana"}, {"person": 1, "text": "Silvia"}, {"person": 2, "text": "Antonio"}]}
+{"id": "siblings-25", "case": "siblings", "mentions": [{"person": 1, "text": "Patrizia Barbieri"}, {"person": 2, "text": "Lorenzo Barbieri"}, {"person": 1, "text": "Patrizia"}, {"person": 2, "text": "lorenzo"}]}
+{"id": "siblings-26", "case": "siblings", "mentions": [{"person": 1, "text": "Stefano Colombo"}, {"person": 2, "text": "Paolo Colombo"}, {"person": 1, "text": "Stefano"}, {"person": 2, "text": "Paolo"}]}
+{"id": "siblings-27", "case": "siblings", "mentions": [{"person": 1, "text": "Riccardo Barbieri"}, {"person": 2, "text": "Antonio Barbieri"}, {"person": 1, "text": "riccardo"}, {"person": 2, "text": "Antonio"}]}
+{"id": "siblings-28", "case": "siblings", "mentions": [{"person": 1, "text": "stefano popescu"}, {"person": 2, "text": "Enrico Popescu"}, {"person": 1, "text": "Stefano"}, {"person": 2, "text": "enrico"}]}
+{"id": "siblings-29", "case": "siblings", "mentions": [{"person": 1, "text": "valentina monti"}, {"person": 2, "text": "vincenzo monti"}, {"person": 1, "text": "Valentina"}, {"person": 2, "text": "Vincenzo"}]}
+{"id": "siblings-30", "case": "siblings", "mentions": [{"person": 1, "text": "Elena Colombo"}, {"person": 2, "text": "enrico colombo"}, {"person": 1, "text": "elena"}, {"person": 2, "text": "Enrico"}]}
+{"id": "siblings-31", "case": "siblings", "mentions": [{"person": 1, "text": "Nicola El Amrani"}, {"person": 2, "text": "stefano el amrani"}, {"person": 1, "text": "Nicola"}, {"person": 2, "text": "Stefano"}]}
+{"id": "siblings-32", "case": "siblings", "mentions": [{"person": 1, "text": "Valentina Dal Pozzo"}, {"person": 2, "text": "debora dal pozzo"}, {"person": 1, "text": "Valentina"}, {"person": 2, "text": "Debora"}]}
+{"id": "siblings-33", "case": "siblings", "mentions": [{"person": 1, "text": "Beatrice Marchetti"}, {"person": 2, "text": "Riccardo Marchetti"}, {"person": 1, "text": "Beatrice"}, {"person": 2, "text": "Riccardo"}]}
+{"id": "siblings-34", "case": "siblings", "mentions": [{"person": 1, "text": "Debora Marchetti"}, {"person": 2, "text": "Lucia Marchetti"}, {"person": 1, "text": "Debora"}, {"person": 2, "text": "Lucia"}]}
+{"id": "siblings-35", "case": "siblings", "mentions": [{"person": 1, "text": "cristina d'amico"}, {"person": 2, "text": "Simone D'Amico"}, {"person": 1, "text": "cristina"}, {"person": 2, "text": "Simone"}]}
+{"id": "siblings-36", "case": "siblings", "mentions": [{"person": 1, "text": "Beatrice Colombo"}, {"person": 2, "text": "lucia colombo"}, {"person": 1, "text": "beatrice"}, {"person": 2, "text": "Lucia"}]}
+{"id": "siblings-37", "case": "siblings", "mentions": [{"person": 1, "text": "beatrice barbieri"}, {"person": 2, "text": "Cristina Barbieri"}, {"person": 1, "text": "Beatrice"}, {"person": 2, "text": "cristina"}]}
+{"id": "siblings-38", "case": "siblings", "mentions": [{"person": 1, "text": "Margherita Moretti"}, {"person": 2, "text": "Sara Moretti"}, {"person": 1, "text": "Margherita"}, {"person": 2, "text": "Sara"}]}
+{"id": "siblings-39", "case": "siblings", "mentions": [{"person": 1, "text": "davide popescu"}, {"person": 2, "text": "Paolo Popescu"}, {"person": 1, "text": "davide"}, {"person": 2, "text": "Paolo"}]}
+{"id": "siblings-surname-first-00", "case": "siblings-surname-first", "mentions": [{"person": 1, "text": "popescu claudia"}, {"person": 2, "text": "popescu margherita"}, {"person": 1, "text": "claudia"}, {"person": 2, "text": "Margherita"}]}
+{"id": "siblings-surname-first-01", "case": "siblings-surname-first", "mentions": [{"person": 1, "text": "Guerra Ilaria"}, {"person": 2, "text": "guerra lucia"}, {"person": 1, "text": "Ilaria"}, {"person": 2, "text": "lucia"}]}
+{"id": "siblings-surname-first-02", "case": "siblings-surname-first", "mentions": [{"person": 1, "text": "Costa Patrizia"}, {"person": 2, "text": "Costa Cristina"}, {"person": 1, "text": "Patrizia"}, {"person": 2, "text": "Cristina"}]}
+{"id": "siblings-surname-first-03", "case": "siblings-surname-first", "mentions": [{"person": 1, "text": "di stefano roberta"}, {"person": 2, "text": "Di Stefano Sara"}, {"person": 1, "text": "Roberta"}, {"person": 2, "text": "Sara"}]}
+{"id": "siblings-surname-first-04", "case": "siblings-surname-first", "mentions": [{"person": 1, "text": "el amrani michele"}, {"person": 2, "text": "El Amrani Noemi"}, {"person": 1, "text": "Michele"}, {"person": 2, "text": "noemi"}]}
+{"id": "siblings-surname-first-05", "case": "siblings-surname-first", "mentions": [{"person": 1, "text": "d'angelo claudia"}, {"person": 2, "text": "D'Angelo Caterina"}, {"person": 1, "text": "Claudia"}, {"person": 2, "text": "Caterina"}]}
+{"id": "siblings-surname-first-06", "case": "siblings-surname-first", "mentions": [{"person": 1, "text": "La Rocca Ilaria"}, {"person": 2, "text": "La Rocca Stefano"}, {"person": 1, "text": "ilaria"}, {"person": 2, "text": "stefano"}]}
+{"id": "siblings-surname-first-07", "case": "siblings-surname-first", "mentions": [{"person": 1, "text": "Lo Russo Emanuele"}, {"person": 2, "text": "Lo Russo Teresa"}, {"person": 1, "text": "emanuele"}, {"person": 2, "text": "Teresa"}]}
+{"id": "siblings-surname-first-08", "case": "siblings-surname-first", "mentions": [{"person": 1, "text": "El Amrani Silvia"}, {"person": 2, "text": "El Amrani Giulia"}, {"person": 1, "text": "silvia"}, {"person": 2, "text": "giulia"}]}
+{"id": "siblings-surname-first-09", "case": "siblings-surname-first", "mentions": [{"person": 1, "text": "rinaldi emanuele"}, {"person": 2, "text": "Rinaldi Martina"}, {"person": 1, "text": "Emanuele"}, {"person": 2, "text": "Martina"}]}
+{"id": "siblings-surname-first-10", "case": "siblings-surname-first", "mentions": [{"person": 1, "text": "la rocca tommaso"}, {"person": 2, "text": "La Rocca Raffaele"}, {"person": 1, "text": "Tommaso"}, {"person": 2, "text": "Raffaele"}]}
+{"id": "siblings-surname-first-11", "case": "siblings-surname-first", "mentions": [{"person": 1, "text": "piras davide"}, {"person": 2, "text": "Piras Lorenzo"}, {"person": 1, "text": "Davide"}, {"person": 2, "text": "lorenzo"}]}
+{"id": "siblings-surname-first-12", "case": "siblings-surname-first", "mentions": [{"person": 1, "text": "d'angelo silvia"}, {"person": 2, "text": "d'angelo alberto"}, {"person": 1, "text": "silvia"}, {"person": 2, "text": "Alberto"}]}
+{"id": "siblings-surname-first-13", "case": "siblings-surname-first", "mentions": [{"person": 1, "text": "Moretti Michele"}, {"person": 2, "text": "Moretti Sara"}, {"person": 1, "text": "Michele"}, {"person": 2, "text": "Sara"}]}
+{"id": "siblings-surname-first-14", "case": "siblings-surname-first", "mentions": [{"person": 1, "text": "Kovalenko Margherita"}, {"person": 2, "text": "Kovalenko Noemi"}, {"person": 1, "text": "Margherita"}, {"person": 2, "text": "Noemi"}]}
+{"id": "siblings-surname-first-15", "case": "siblings-surname-first", "mentions": [{"person": 1, "text": "Leone Lorenzo"}, {"person": 2, "text": "Leone Riccardo"}, {"person": 1, "text": "Lorenzo"}, {"person": 2, "text": "riccardo"}]}
+{"id": "siblings-surname-first-16", "case": "siblings-surname-first", "mentions": [{"person": 1, "text": "moretti valentina"}, {"person": 2, "text": "moretti stefano"}, {"person": 1, "text": "Valentina"}, {"person": 2, "text": "Stefano"}]}
+{"id": "siblings-surname-first-17", "case": "siblings-surname-first", "mentions": [{"person": 1, "text": "Rinaldi Alberto"}, {"person": 2, "text": "Rinaldi Raffaele"}, {"person": 1, "text": "alberto"}, {"person": 2, "text": "Raffaele"}]}
+{"id": "siblings-surname-first-18", "case": "siblings-surname-first", "mentions": [{"person": 1, "text": "rinaldi debora"}, {"person": 2, "text": "Rinaldi Nicola"}, {"person": 1, "text": "Debora"}, {"person": 2, "text": "nicola"}]}
+{"id": "siblings-surname-first-19", "case": "siblings-surname-first", "mentions": [{"person": 1, "text": "Kovalenko Raffaele"}, {"person": 2, "text": "Kovalenko Giulia"}, {"person": 1, "text": "Raffaele"}, {"person": 2, "text": "Giulia"}]}
+{"id": "siblings-surname-first-20", "case": "siblings-surname-first", "mentions": [{"person": 1, "text": "marchetti patrizia"}, {"person": 2, "text": "Marchetti Alberto"}, {"person": 1, "text": "Patrizia"}, {"person": 2, "text": "Alberto"}]}
+{"id": "siblings-surname-first-21", "case": "siblings-surname-first", "mentions": [{"person": 1, "text": "Shevchenko Filippo"}, {"person": 2, "text": "Shevchenko Caterina"}, {"person": 1, "text": "Filippo"}, {"person": 2, "text": "Caterina"}]}
+{"id": "siblings-surname-first-22", "case": "siblings-surname-first", "mentions": [{"person": 1, "text": "Leone Enrico"}, {"person": 2, "text": "Leone Salvatore"}, {"person": 1, "text": "enrico"}, {"person": 2, "text": "salvatore"}]}
+{"id": "siblings-surname-first-23", "case": "siblings-surname-first", "mentions": [{"person": 1, "text": "Moretti Enrico"}, {"person": 2, "text": "moretti alberto"}, {"person": 1, "text": "Enrico"}, {"person": 2, "text": "alberto"}]}
+{"id": "siblings-surname-first-24", "case": "siblings-surname-first", "mentions": [{"person": 1, "text": "Bruno Teresa"}, {"person": 2, "text": "Bruno Salvatore"}, {"person": 1, "text": "Teresa"}, {"person": 2, "text": "Salvatore"}]}
+{"id": "siblings-surname-first-25", "case": "siblings-surname-first", "mentions": [{"person": 1, "text": "leone tommaso"}, {"person": 2, "text": "Leone Raffaele"}, {"person": 1, "text": "Tommaso"}, {"person": 2, "text": "Raffaele"}]}
+{"id": "siblings-surname-first-26", "case": "siblings-surname-first", "mentions": [{"person": 1, "text": "fontana vincenzo"}, {"person": 2, "text": "Fontana Raffaele"}, {"person": 1, "text": "Vincenzo"}, {"person": 2, "text": "raffaele"}]}
+{"id": "siblings-surname-first-27", "case": "siblings-surname-first", "mentions": [{"person": 1, "text": "Bassi Alberto"}, {"person": 2, "text": "Bassi Filippo"}, {"person": 1, "text": "Alberto"}, {"person": 2, "text": "Filippo"}]}
+{"id": "siblings-surname-first-28", "case": "siblings-surname-first", "mentions": [{"person": 1, "text": "Colombo Elena"}, {"person": 2, "text": "colombo salvatore"}, {"person": 1, "text": "Elena"}, {"person": 2, "text": "Salvatore"}]}
+{"id": "siblings-surname-first-29", "case": "siblings-surname-first", "mentions": [{"person": 1, "text": "Ionescu Claudia"}, {"person": 2, "text": "ionescu margherita"}, {"person": 1, "text": "Claudia"}, {"person": 2, "text": "Margherita"}]}
+{"id": "siblings-surname-first-30", "case": "siblings-surname-first", "mentions": [{"person": 1, "text": "Della Valle Teresa"}, {"person": 2, "text": "della valle claudia"}, {"person": 1, "text": "Teresa"}, {"person": 2, "text": "claudia"}]}
+{"id": "siblings-surname-first-31", "case": "siblings-surname-first", "mentions": [{"person": 1, "text": "Moretti Paolo"}, {"person": 2, "text": "Moretti Raffaele"}, {"person": 1, "text": "Paolo"}, {"person": 2, "text": "Raffaele"}]}
+{"id": "siblings-surname-first-32", "case": "siblings-surname-first", "mentions": [{"person": 1, "text": "de luca lorenzo"}, {"person": 2, "text": "De Luca Cristina"}, {"person": 1, "text": "lorenzo"}, {"person": 2, "text": "Cristina"}]}
+{"id": "siblings-surname-first-33", "case": "siblings-surname-first", "mentions": [{"person": 1, "text": "d'angelo filippo"}, {"person": 2, "text": "d'angelo antonio"}, {"person": 1, "text": "Filippo"}, {"person": 2, "text": "Antonio"}]}
+{"id": "siblings-surname-first-34", "case": "siblings-surname-first", "mentions": [{"person": 1, "text": "Lombardi Teresa"}, {"person": 2, "text": "Lombardi Sara"}, {"person": 1, "text": "Teresa"}, {"person": 2, "text": "Sara"}]}
+{"id": "siblings-surname-first-35", "case": "siblings-surname-first", "mentions": [{"person": 1, "text": "D'Amico Teresa"}, {"person": 2, "text": "D'Amico Raffaele"}, {"person": 1, "text": "Teresa"}, {"person": 2, "text": "Raffaele"}]}
+{"id": "siblings-surname-first-36", "case": "siblings-surname-first", "mentions": [{"person": 1, "text": "di stefano noemi"}, {"person": 2, "text": "Di Stefano Giulia"}, {"person": 1, "text": "Noemi"}, {"person": 2, "text": "Giulia"}]}
+{"id": "siblings-surname-first-37", "case": "siblings-surname-first", "mentions": [{"person": 1, "text": "El Amrani Martina"}, {"person": 2, "text": "el amrani matteo"}, {"person": 1, "text": "Martina"}, {"person": 2, "text": "Matteo"}]}
+{"id": "siblings-surname-first-38", "case": "siblings-surname-first", "mentions": [{"person": 1, "text": "rinaldi beatrice"}, {"person": 2, "text": "Rinaldi Roberta"}, {"person": 1, "text": "beatrice"}, {"person": 2, "text": "Roberta"}]}
+{"id": "siblings-surname-first-39", "case": "siblings-surname-first", "mentions": [{"person": 1, "text": "Greco Tommaso"}, {"person": 2, "text": "Greco Simone"}, {"person": 1, "text": "tommaso"}, {"person": 2, "text": "Simone"}]}
+{"id": "surname-after-siblings-00", "case": "surname-after-siblings", "mentions": [{"person": 1, "text": "enrico greco"}, {"person": 2, "text": "Riccardo Greco"}, {"person": 3, "text": "Greco"}]}
+{"id": "surname-after-siblings-01", "case": "surname-after-siblings", "mentions": [{"person": 1, "text": "claudia lo russo"}, {"person": 2, "text": "Paolo Lo Russo"}, {"person": 3, "text": "lo russo"}]}
+{"id": "surname-after-siblings-02", "case": "surname-after-siblings", "mentions": [{"person": 1, "text": "ilaria d'amico"}, {"person": 2, "text": "Giuseppe D'Amico"}, {"person": 3, "text": "d'amico"}]}
+{"id": "surname-after-siblings-03", "case": "surname-after-siblings", "mentions": [{"person": 1, "text": "riccardo de luca"}, {"person": 2, "text": "martina de luca"}, {"person": 3, "text": "De Luca"}]}
+{"id": "surname-after-siblings-04", "case": "surname-after-siblings", "mentions": [{"person": 1, "text": "Salvatore Sala"}, {"person": 2, "text": "Noemi Sala"}, {"person": 3, "text": "Sala"}]}
+{"id": "surname-after-siblings-05", "case": "surname-after-siblings", "mentions": [{"person": 1, "text": "emanuele de luca"}, {"person": 2, "text": "Lorenzo De Luca"}, {"person": 3, "text": "De Luca"}]}
+{"id": "surname-after-siblings-06", "case": "surname-after-siblings", "mentions": [{"person": 1, "text": "paolo leone"}, {"person": 2, "text": "simone leone"}, {"person": 3, "text": "Leone"}]}
+{"id": "surname-after-siblings-07", "case": "surname-after-siblings", "mentions": [{"person": 1, "text": "patrizia barbieri"}, {"person": 2, "text": "Claudia Barbieri"}, {"person": 3, "text": "Barbieri"}]}
+{"id": "surname-after-siblings-08", "case": "surname-after-siblings", "mentions": [{"person": 1, "text": "Salvatore Kovalenko"}, {"person": 2, "text": "Elena Kovalenko"}, {"person": 3, "text": "kovalenko"}]}
+{"id": "surname-after-siblings-09", "case": "surname-after-siblings", "mentions": [{"person": 1, "text": "Pasquale Villa"}, {"person": 2, "text": "sara villa"}, {"person": 3, "text": "villa"}]}
+{"id": "surname-after-siblings-10", "case": "surname-after-siblings", "mentions": [{"person": 1, "text": "Federico Fabbri"}, {"person": 2, "text": "Sara Fabbri"}, {"person": 3, "text": "Fabbri"}]}
+{"id": "surname-after-siblings-11", "case": "surname-after-siblings", "mentions": [{"person": 1, "text": "Margherita Sala"}, {"person": 2, "text": "Teresa Sala"}, {"person": 3, "text": "sala"}]}
+{"id": "surname-after-siblings-12", "case": "surname-after-siblings", "mentions": [{"person": 1, "text": "Patrizia Bassi"}, {"person": 2, "text": "Beatrice Bassi"}, {"person": 3, "text": "Bassi"}]}
+{"id": "surname-after-siblings-13", "case": "surname-after-siblings", "mentions": [{"person": 1, "text": "Silvia Piras"}, {"person": 2, "text": "Teresa Piras"}, {"person": 3, "text": "Piras"}]}
+{"id": "surname-after-siblings-14", "case": "surname-after-siblings", "mentions": [{"person": 1, "text": "Emanuele Monti"}, {"person": 2, "text": "tommaso monti"}, {"person": 3, "text": "Monti"}]}
+{"id": "surname-after-siblings-15", "case": "surname-after-siblings", "mentions": [{"person": 1, "text": "Giuseppe Bassi"}, {"person": 2, "text": "Ilaria Bassi"}, {"person": 3, "text": "bassi"}]}
+{"id": "surname-after-siblings-16", "case": "surname-after-siblings", "mentions": [{"person": 1, "text": "lucia testa"}, {"person": 2, "text": "Patrizia Testa"}, {"person": 3, "text": "testa"}]}
+{"id": "surname-after-siblings-17", "case": "surname-after-siblings", "mentions": [{"person": 1, "text": "Ilaria Bassi"}, {"person": 2, "text": "Sara Bassi"}, {"person": 3, "text": "bassi"}]}
+{"id": "surname-after-siblings-18", "case": "surname-after-siblings", "mentions": [{"person": 1, "text": "Michele Moretti"}, {"person": 2, "text": "Lucia Moretti"}, {"person": 3, "text": "moretti"}]}
+{"id": "surname-after-siblings-19", "case": "surname-after-siblings", "mentions": [{"person": 1, "text": "Margherita Ferrero"}, {"person": 2, "text": "Silvia Ferrero"}, {"person": 3, "text": "Ferrero"}]}
+{"id": "surname-after-siblings-20", "case": "surname-after-siblings", "mentions": [{"person": 1, "text": "Michele D'Amico"}, {"person": 2, "text": "Raffaele D'Amico"}, {"person": 3, "text": "d'amico"}]}
+{"id": "surname-after-siblings-21", "case": "surname-after-siblings", "mentions": [{"person": 1, "text": "valentina leone"}, {"person": 2, "text": "sara leone"}, {"person": 3, "text": "Leone"}]}
+{"id": "surname-after-siblings-22", "case": "surname-after-siblings", "mentions": [{"person": 1, "text": "Debora Costa"}, {"person": 2, "text": "michele costa"}, {"person": 3, "text": "Costa"}]}
+{"id": "surname-after-siblings-23", "case": "surname-after-siblings", "mentions": [{"person": 1, "text": "riccardo costa"}, {"person": 2, "text": "Claudia Costa"}, {"person": 3, "text": "costa"}]}
+{"id": "surname-after-siblings-24", "case": "surname-after-siblings", "mentions": [{"person": 1, "text": "Patrizia Porta"}, {"person": 2, "text": "davide porta"}, {"person": 3, "text": "Porta"}]}
+{"id": "surname-after-siblings-25", "case": "surname-after-siblings", "mentions": [{"person": 1, "text": "valentina bassi"}, {"person": 2, "text": "Lucia Bassi"}, {"person": 3, "text": "Bassi"}]}
+{"id": "surname-after-siblings-26", "case": "surname-after-siblings", "mentions": [{"person": 1, "text": "michele rinaldi"}, {"person": 2, "text": "Valentina Rinaldi"}, {"person": 3, "text": "Rinaldi"}]}
+{"id": "surname-after-siblings-27", "case": "surname-after-siblings", "mentions": [{"person": 1, "text": "Margherita Fontana"}, {"person": 2, "text": "Martina Fontana"}, {"person": 3, "text": "Fontana"}]}
+{"id": "surname-after-siblings-28", "case": "surname-after-siblings", "mentions": [{"person": 1, "text": "Debora Testa"}, {"person": 2, "text": "Noemi Testa"}, {"person": 3, "text": "Testa"}]}
+{"id": "surname-after-siblings-29", "case": "surname-after-siblings", "mentions": [{"person": 1, "text": "Margherita Lo Russo"}, {"person": 2, "text": "Alberto Lo Russo"}, {"person": 3, "text": "Lo Russo"}]}
+{"id": "surname-after-siblings-30", "case": "surname-after-siblings", "mentions": [{"person": 1, "text": "Lucia Della Valle"}, {"person": 2, "text": "Filippo Della Valle"}, {"person": 3, "text": "della valle"}]}
+{"id": "surname-after-siblings-31", "case": "surname-after-siblings", "mentions": [{"person": 1, "text": "elena villa"}, {"person": 2, "text": "Federico Villa"}, {"person": 3, "text": "Villa"}]}
+{"id": "surname-after-siblings-32", "case": "surname-after-siblings", "mentions": [{"person": 1, "text": "claudia d'angelo"}, {"person": 2, "text": "Teresa D'Angelo"}, {"person": 3, "text": "D'Angelo"}]}
+{"id": "surname-after-siblings-33", "case": "surname-after-siblings", "mentions": [{"person": 1, "text": "stefano shevchenko"}, {"person": 2, "text": "Cristina Shevchenko"}, {"person": 3, "text": "Shevchenko"}]}
+{"id": "surname-after-siblings-34", "case": "surname-after-siblings", "mentions": [{"person": 1, "text": "Stefano Caputo"}, {"person": 2, "text": "roberta caputo"}, {"person": 3, "text": "caputo"}]}
+{"id": "surname-after-siblings-35", "case": "surname-after-siblings", "mentions": [{"person": 1, "text": "michele di marco"}, {"person": 2, "text": "sara di marco"}, {"person": 3, "text": "Di Marco"}]}
+{"id": "surname-after-siblings-36", "case": "surname-after-siblings", "mentions": [{"person": 1, "text": "Valentina Popescu"}, {"person": 2, "text": "roberta popescu"}, {"person": 3, "text": "popescu"}]}
+{"id": "surname-after-siblings-37", "case": "surname-after-siblings", "mentions": [{"person": 1, "text": "Stefano Di Marco"}, {"person": 2, "text": "paolo di marco"}, {"person": 3, "text": "Di Marco"}]}
+{"id": "surname-after-siblings-38", "case": "surname-after-siblings", "mentions": [{"person": 1, "text": "antonio bruno"}, {"person": 2, "text": "claudia bruno"}, {"person": 3, "text": "Bruno"}]}
+{"id": "surname-after-siblings-39", "case": "surname-after-siblings", "mentions": [{"person": 1, "text": "Martina Testa"}, {"person": 2, "text": "salvatore testa"}, {"person": 3, "text": "Testa"}]}
+{"id": "same-first-name-00", "case": "same-first-name", "mentions": [{"person": 1, "text": "beatrice villa"}, {"person": 2, "text": "Beatrice Porta"}, {"person": 1, "text": "villa beatrice"}, {"person": 2, "text": "Beatrice Porta"}]}
+{"id": "same-first-name-01", "case": "same-first-name", "mentions": [{"person": 1, "text": "beatrice kovalenko"}, {"person": 2, "text": "Beatrice Villa"}, {"person": 1, "text": "Kovalenko Beatrice"}, {"person": 2, "text": "beatrice villa"}]}
+{"id": "same-first-name-02", "case": "same-first-name", "mentions": [{"person": 1, "text": "Raffaele Marchetti"}, {"person": 2, "text": "Raffaele Porta"}, {"person": 1, "text": "Marchetti Raffaele"}, {"person": 2, "text": "raffaele porta"}]}
+{"id": "same-first-name-03", "case": "same-first-name", "mentions": [{"person": 1, "text": "enrico fabbri"}, {"person": 2, "text": "Enrico Di Stefano"}, {"person": 1, "text": "Fabbri Enrico"}, {"person": 2, "text": "Enrico Di Stefano"}]}
+{"id": "same-first-name-04", "case": "same-first-name", "mentions": [{"person": 1, "text": "alberto popescu"}, {"person": 2, "text": "Alberto Costa"}, {"person": 1, "text": "popescu alberto"}, {"person": 2, "text": "Alberto Costa"}]}
+{"id": "same-first-name-05", "case": "same-first-name", "mentions": [{"person": 1, "text": "lucia greco"}, {"person": 2, "text": "lucia ionescu"}, {"person": 1, "text": "Greco Lucia"}, {"person": 2, "text": "lucia ionescu"}]}
+{"id": "same-first-name-06", "case": "same-first-name", "mentions": [{"person": 1, "text": "Elena Colombo"}, {"person": 2, "text": "Elena Popescu"}, {"person": 1, "text": "colombo elena"}, {"person": 2, "text": "Elena Popescu"}]}
+{"id": "same-first-name-07", "case": "same-first-name", "mentions": [{"person": 1, "text": "antonio della valle"}, {"person": 2, "text": "Antonio Ionescu"}, {"person": 1, "text": "Della Valle Antonio"}, {"person": 2, "text": "Antonio Ionescu"}]}
+{"id": "same-first-name-08", "case": "same-first-name", "mentions": [{"person": 1, "text": "Giuseppe Ferrero"}, {"person": 2, "text": "Giuseppe Guerra"}, {"person": 1, "text": "ferrero giuseppe"}, {"person": 2, "text": "Giuseppe Guerra"}]}
+{"id": "same-first-name-09", "case": "same-first-name", "mentions": [{"person": 1, "text": "Lucia Colombo"}, {"person": 2, "text": "lucia moretti"}, {"person": 1, "text": "Colombo Lucia"}, {"person": 2, "text": "Lucia Moretti"}]}
+{"id": "same-first-name-10", "case": "same-first-name", "mentions": [{"person": 1, "text": "lucia bassi"}, {"person": 2, "text": "Lucia Rinaldi"}, {"person": 1, "text": "Bassi Lucia"}, {"person": 2, "text": "Lucia Rinaldi"}]}
+{"id": "same-first-name-11", "case": "same-first-name", "mentions": [{"person": 1, "text": "Michele Testa"}, {"person": 2, "text": "michele palumbo"}, {"person": 1, "text": "Testa Michele"}, {"person": 2, "text": "michele palumbo"}]}
+{"id": "same-first-name-12", "case": "same-first-name", "mentions": [{"person": 1, "text": "Beatrice Shevchenko"}, {"person": 2, "text": "beatrice fontana"}, {"person": 1, "text": "shevchenko beatrice"}, {"person": 2, "text": "Beatrice Fontana"}]}
+{"id": "same-first-name-13", "case": "same-first-name", "mentions": [{"person": 1, "text": "Caterina Piras"}, {"person": 2, "text": "Caterina Ionescu"}, {"person": 1, "text": "Piras Caterina"}, {"person": 2, "text": "Caterina Ionescu"}]}
+{"id": "same-first-name-14", "case": "same-first-name", "mentions": [{"person": 1, "text": "Nicola De Luca"}, {"person": 2, "text": "Nicola El Amrani"}, {"person": 1, "text": "De Luca Nicola"}, {"person": 2, "text": "Nicola El Amrani"}]}
+{"id": "same-first-name-15", "case": "same-first-name", "mentions": [{"person": 1, "text": "Emanuele Di Marco"}, {"person": 2, "text": "emanuele monti"}, {"person": 1, "text": "Di Marco Emanuele"}, {"person": 2, "text": "Emanuele Monti"}]}
+{"id": "same-first-name-16", "case": "same-first-name", "mentions": [{"person": 1, "text": "Debora Colombo"}, {"person": 2, "text": "Debora Dal Pozzo"}, {"person": 1, "text": "colombo debora"}, {"person": 2, "text": "debora dal pozzo"}]}
+{"id": "same-first-name-17", "case": "same-first-name", "mentions": [{"person": 1, "text": "Silvia Caputo"}, {"person": 2, "text": "Silvia Della Valle"}, {"person": 1, "text": "Caputo Silvia"}, {"person": 2, "text": "Silvia Della Valle"}]}
+{"id": "same-first-name-18", "case": "same-first-name", "mentions": [{"person": 1, "text": "Salvatore Bassi"}, {"person": 2, "text": "salvatore caputo"}, {"person": 1, "text": "Bassi Salvatore"}, {"person": 2, "text": "Salvatore Caputo"}]}
+{"id": "same-first-name-19", "case": "same-first-name", "mentions": [{"person": 1, "text": "federico piras"}, {"person": 2, "text": "Federico Di Stefano"}, {"person": 1, "text": "piras federico"}, {"person": 2, "text": "federico di stefano"}]}
+{"id": "same-first-name-20", "case": "same-first-name", "mentions": [{"person": 1, "text": "lorenzo popescu"}, {"person": 2, "text": "Lorenzo De Santis"}, {"person": 1, "text": "Popescu Lorenzo"}, {"person": 2, "text": "lorenzo de santis"}]}
+{"id": "same-first-name-21", "case": "same-first-name", "mentions": [{"person": 1, "text": "giuseppe greco"}, {"person": 2, "text": "Giuseppe De Santis"}, {"person": 1, "text": "Greco Giuseppe"}, {"person": 2, "text": "Giuseppe De Santis"}]}
+{"id": "same-first-name-22", "case": "same-first-name", "mentions": [{"person": 1, "text": "Giuseppe Marchetti"}, {"person": 2, "text": "Giuseppe Ferrero"}, {"person": 1, "text": "Marchetti Giuseppe"}, {"person": 2, "text": "giuseppe ferrero"}]}
+{"id": "same-first-name-23", "case": "same-first-name", "mentions": [{"person": 1, "text": "simone de santis"}, {"person": 2, "text": "Simone La Rocca"}, {"person": 1, "text": "De Santis Simone"}, {"person": 2, "text": "Simone La Rocca"}]}
+{"id": "same-first-name-24", "case": "same-first-name", "mentions": [{"person": 1, "text": "Giuseppe Ionescu"}, {"person": 2, "text": "Giuseppe Piras"}, {"person": 1, "text": "Ionescu Giuseppe"}, {"person": 2, "text": "Giuseppe Piras"}]}
+{"id": "same-first-name-25", "case": "same-first-name", "mentions": [{"person": 1, "text": "nicola popescu"}, {"person": 2, "text": "Nicola Fabbri"}, {"person": 1, "text": "Popescu Nicola"}, {"person": 2, "text": "nicola fabbri"}]}
+{"id": "same-first-name-26", "case": "same-first-name", "mentions": [{"person": 1, "text": "Matteo Leone"}, {"person": 2, "text": "Matteo Monti"}, {"person": 1, "text": "Leone Matteo"}, {"person": 2, "text": "matteo monti"}]}
+{"id": "same-first-name-27", "case": "same-first-name", "mentions": [{"person": 1, "text": "Enrico Lo Russo"}, {"person": 2, "text": "Enrico De Luca"}, {"person": 1, "text": "Lo Russo Enrico"}, {"person": 2, "text": "Enrico De Luca"}]}
+{"id": "same-first-name-28", "case": "same-first-name", "mentions": [{"person": 1, "text": "filippo piras"}, {"person": 2, "text": "Filippo Monti"}, {"person": 1, "text": "Piras Filippo"}, {"person": 2, "text": "filippo monti"}]}
+{"id": "same-first-name-29", "case": "same-first-name", "mentions": [{"person": 1, "text": "Noemi Rinaldi"}, {"person": 2, "text": "noemi sala"}, {"person": 1, "text": "Rinaldi Noemi"}, {"person": 2, "text": "Noemi Sala"}]}
+{"id": "same-first-name-30", "case": "same-first-name", "mentions": [{"person": 1, "text": "silvia de luca"}, {"person": 2, "text": "silvia lo russo"}, {"person": 1, "text": "de luca silvia"}, {"person": 2, "text": "Silvia Lo Russo"}]}
+{"id": "same-first-name-31", "case": "same-first-name", "mentions": [{"person": 1, "text": "teresa ferrero"}, {"person": 2, "text": "teresa piras"}, {"person": 1, "text": "Ferrero Teresa"}, {"person": 2, "text": "Teresa Piras"}]}
+{"id": "same-first-name-32", "case": "same-first-name", "mentions": [{"person": 1, "text": "antonio popescu"}, {"person": 2, "text": "Antonio Palumbo"}, {"person": 1, "text": "Popescu Antonio"}, {"person": 2, "text": "Antonio Palumbo"}]}
+{"id": "same-first-name-33", "case": "same-first-name", "mentions": [{"person": 1, "text": "Alberto Lombardi"}, {"person": 2, "text": "Alberto La Rocca"}, {"person": 1, "text": "Lombardi Alberto"}, {"person": 2, "text": "Alberto La Rocca"}]}
+{"id": "same-first-name-34", "case": "same-first-name", "mentions": [{"person": 1, "text": "Matteo Gatti"}, {"person": 2, "text": "Matteo Caputo"}, {"person": 1, "text": "Gatti Matteo"}, {"person": 2, "text": "Matteo Caputo"}]}
+{"id": "same-first-name-35", "case": "same-first-name", "mentions": [{"person": 1, "text": "Salvatore Villa"}, {"person": 2, "text": "Salvatore D'Amico"}, {"person": 1, "text": "villa salvatore"}, {"person": 2, "text": "Salvatore D'Amico"}]}
+{"id": "same-first-name-36", "case": "same-first-name", "mentions": [{"person": 1, "text": "Tommaso Piras"}, {"person": 2, "text": "tommaso rinaldi"}, {"person": 1, "text": "Piras Tommaso"}, {"person": 2, "text": "Tommaso Rinaldi"}]}
+{"id": "same-first-name-37", "case": "same-first-name", "mentions": [{"person": 1, "text": "Stefano Testa"}, {"person": 2, "text": "Stefano Sala"}, {"person": 1, "text": "testa stefano"}, {"person": 2, "text": "Stefano Sala"}]}
+{"id": "same-first-name-38", "case": "same-first-name", "mentions": [{"person": 1, "text": "michele gatti"}, {"person": 2, "text": "Michele Leone"}, {"person": 1, "text": "Gatti Michele"}, {"person": 2, "text": "michele leone"}]}
+{"id": "same-first-name-39", "case": "same-first-name", "mentions": [{"person": 1, "text": "Pasquale Gatti"}, {"person": 2, "text": "Pasquale Dal Pozzo"}, {"person": 1, "text": "gatti pasquale"}, {"person": 2, "text": "Pasquale Dal Pozzo"}]}
+{"id": "first-name-then-namesake-00", "case": "first-name-then-namesake", "mentions": [{"person": 1, "text": "Alberto"}, {"person": 1, "text": "alberto testa"}, {"person": 2, "text": "Alberto Di Marco"}]}
+{"id": "first-name-then-namesake-01", "case": "first-name-then-namesake", "mentions": [{"person": 1, "text": "giuseppe"}, {"person": 1, "text": "Giuseppe D'Angelo"}, {"person": 2, "text": "Giuseppe Costa"}]}
+{"id": "first-name-then-namesake-02", "case": "first-name-then-namesake", "mentions": [{"person": 1, "text": "Riccardo"}, {"person": 1, "text": "Riccardo Palumbo"}, {"person": 2, "text": "Riccardo Della Valle"}]}
+{"id": "first-name-then-namesake-03", "case": "first-name-then-namesake", "mentions": [{"person": 1, "text": "martina"}, {"person": 1, "text": "martina de santis"}, {"person": 2, "text": "Martina Shevchenko"}]}
+{"id": "first-name-then-namesake-04", "case": "first-name-then-namesake", "mentions": [{"person": 1, "text": "raffaele"}, {"person": 1, "text": "Raffaele Ben Salah"}, {"person": 2, "text": "Raffaele La Rocca"}]}
+{"id": "first-name-then-namesake-05", "case": "first-name-then-namesake", "mentions": [{"person": 1, "text": "Elena"}, {"person": 1, "text": "Elena Guerra"}, {"person": 2, "text": "Elena El Amrani"}]}
+{"id": "first-name-then-namesake-06", "case": "first-name-then-namesake", "mentions": [{"person": 1, "text": "elena"}, {"person": 1, "text": "Elena Barbieri"}, {"person": 2, "text": "Elena Piras"}]}
+{"id": "first-name-then-namesake-07", "case": "first-name-then-namesake", "mentions": [{"person": 1, "text": "Ilaria"}, {"person": 1, "text": "ilaria de luca"}, {"person": 2, "text": "Ilaria Gatti"}]}
+{"id": "first-name-then-namesake-08", "case": "first-name-then-namesake", "mentions": [{"person": 1, "text": "silvia"}, {"person": 1, "text": "Silvia Palumbo"}, {"person": 2, "text": "Silvia La Rocca"}]}
+{"id": "first-name-then-namesake-09", "case": "first-name-then-namesake", "mentions": [{"person": 1, "text": "silvia"}, {"person": 1, "text": "Silvia Ionescu"}, {"person": 2, "text": "silvia piras"}]}
+{"id": "first-name-then-namesake-10", "case": "first-name-then-namesake", "mentions": [{"person": 1, "text": "Matteo"}, {"person": 1, "text": "matteo di marco"}, {"person": 2, "text": "Matteo Moretti"}]}
+{"id": "first-name-then-namesake-11", "case": "first-name-then-namesake", "mentions": [{"person": 1, "text": "Salvatore"}, {"person": 1, "text": "Salvatore Bruno"}, {"person": 2, "text": "Salvatore Testa"}]}
+{"id": "first-name-then-namesake-12", "case": "first-name-then-namesake", "mentions": [{"person": 1, "text": "vincenzo"}, {"person": 1, "text": "Vincenzo Rinaldi"}, {"person": 2, "text": "vincenzo bassi"}]}
+{"id": "first-name-then-namesake-13", "case": "first-name-then-namesake", "mentions": [{"person": 1, "text": "Enrico"}, {"person": 1, "text": "Enrico Lombardi"}, {"person": 2, "text": "Enrico Leone"}]}
+{"id": "first-name-then-namesake-14", "case": "first-name-then-namesake", "mentions": [{"person": 1, "text": "Alberto"}, {"person": 1, "text": "Alberto Porta"}, {"person": 2, "text": "Alberto Shevchenko"}]}
+{"id": "first-name-then-namesake-15", "case": "first-name-then-namesake", "mentions": [{"person": 1, "text": "Pasquale"}, {"person": 1, "text": "pasquale di stefano"}, {"person": 2, "text": "Pasquale Leone"}]}
+{"id": "first-name-then-namesake-16", "case": "first-name-then-namesake", "mentions": [{"person": 1, "text": "Davide"}, {"person": 1, "text": "davide kovalenko"}, {"person": 2, "text": "davide di stefano"}]}
+{"id": "first-name-then-namesake-17", "case": "first-name-then-namesake", "mentions": [{"person": 1, "text": "Stefano"}, {"person": 1, "text": "Stefano Di Stefano"}, {"person": 2, "text": "stefano la rocca"}]}
+{"id": "first-name-then-namesake-18", "case": "first-name-then-namesake", "mentions": [{"person": 1, "text": "Raffaele"}, {"person": 1, "text": "raffaele de santis"}, {"person": 2, "text": "Raffaele Gatti"}]}
+{"id": "first-name-then-namesake-19", "case": "first-name-then-namesake", "mentions": [{"person": 1, "text": "Davide"}, {"person": 1, "text": "davide de santis"}, {"person": 2, "text": "Davide Palumbo"}]}
+{"id": "first-name-then-namesake-20", "case": "first-name-then-namesake", "mentions": [{"person": 1, "text": "Giulia"}, {"person": 1, "text": "Giulia Sala"}, {"person": 2, "text": "Giulia Di Stefano"}]}
+{"id": "first-name-then-namesake-21", "case": "first-name-then-namesake", "mentions": [{"person": 1, "text": "Matteo"}, {"person": 1, "text": "matteo bruno"}, {"person": 2, "text": "Matteo Ionescu"}]}
+{"id": "first-name-then-namesake-22", "case": "first-name-then-namesake", "mentions": [{"person": 1, "text": "pasquale"}, {"person": 1, "text": "Pasquale La Rocca"}, {"person": 2, "text": "Pasquale Leone"}]}
+{"id": "first-name-then-namesake-23", "case": "first-name-then-namesake", "mentions": [{"person": 1, "text": "Martina"}, {"person": 1, "text": "Martina Di Stefano"}, {"person": 2, "text": "martina bassi"}]}
+{"id": "first-name-then-namesake-24", "case": "first-name-then-namesake", "mentions": [{"person": 1, "text": "Antonio"}, {"person": 1, "text": "Antonio Della Valle"}, {"person": 2, "text": "antonio d'angelo"}]}
+{"id": "first-name-then-namesake-25", "case": "first-name-then-namesake", "mentions": [{"person": 1, "text": "Lorenzo"}, {"person": 1, "text": "lorenzo ferrero"}, {"person": 2, "text": "Lorenzo Palumbo"}]}
+{"id": "first-name-then-namesake-26", "case": "first-name-then-namesake", "mentions": [{"person": 1, "text": "Michele"}, {"person": 1, "text": "Michele D'Amico"}, {"person": 2, "text": "Michele Fabbri"}]}
+{"id": "first-name-then-namesake-27", "case": "first-name-then-namesake", "mentions": [{"person": 1, "text": "Tommaso"}, {"person": 1, "text": "tommaso moretti"}, {"person": 2, "text": "Tommaso Caputo"}]}
+{"id": "first-name-then-namesake-28", "case": "first-name-then-namesake", "mentions": [{"person": 1, "text": "Patrizia"}, {"person": 1, "text": "patrizia ionescu"}, {"person": 2, "text": "Patrizia Di Marco"}]}
+{"id": "first-name-then-namesake-29", "case": "first-name-then-namesake", "mentions": [{"person": 1, "text": "Lorenzo"}, {"person": 1, "text": "Lorenzo Moretti"}, {"person": 2, "text": "lorenzo villa"}]}
+{"id": "first-name-then-namesake-30", "case": "first-name-then-namesake", "mentions": [{"person": 1, "text": "Margherita"}, {"person": 1, "text": "Margherita De Santis"}, {"person": 2, "text": "Margherita Lo Russo"}]}
+{"id": "first-name-then-namesake-31", "case": "first-name-then-namesake", "mentions": [{"person": 1, "text": "Antonio"}, {"person": 1, "text": "Antonio Gatti"}, {"person": 2, "text": "antonio costa"}]}
+{"id": "first-name-then-namesake-32", "case": "first-name-then-namesake", "mentions": [{"person": 1, "text": "Margherita"}, {"person": 1, "text": "margherita costa"}, {"person": 2, "text": "Margherita Di Stefano"}]}
+{"id": "first-name-then-namesake-33", "case": "first-name-then-namesake", "mentions": [{"person": 1, "text": "Tommaso"}, {"person": 1, "text": "tommaso ferrero"}, {"person": 2, "text": "tommaso la rocca"}]}
+{"id": "first-name-then-namesake-34", "case": "first-name-then-namesake", "mentions": [{"person": 1, "text": "federico"}, {"person": 1, "text": "Federico Bassi"}, {"person": 2, "text": "Federico Fontana"}]}
+{"id": "first-name-then-namesake-35", "case": "first-name-then-namesake", "mentions": [{"person": 1, "text": "Paolo"}, {"person": 1, "text": "Paolo Di Stefano"}, {"person": 2, "text": "Paolo Moretti"}]}
+{"id": "first-name-then-namesake-36", "case": "first-name-then-namesake", "mentions": [{"person": 1, "text": "Debora"}, {"person": 1, "text": "debora sala"}, {"person": 2, "text": "debora gatti"}]}
+{"id": "first-name-then-namesake-37", "case": "first-name-then-namesake", "mentions": [{"person": 1, "text": "Margherita"}, {"person": 1, "text": "Margherita Di Marco"}, {"person": 2, "text": "Margherita Piras"}]}
+{"id": "first-name-then-namesake-38", "case": "first-name-then-namesake", "mentions": [{"person": 1, "text": "Antonio"}, {"person": 1, "text": "Antonio Porta"}, {"person": 2, "text": "antonio de santis"}]}
+{"id": "first-name-then-namesake-39", "case": "first-name-then-namesake", "mentions": [{"person": 1, "text": "sara"}, {"person": 1, "text": "Sara Palumbo"}, {"person": 2, "text": "sara villa"}]}
+{"id": "bare-first-name-is-another-00", "case": "bare-first-name-is-another", "mentions": [{"person": 1, "text": "Vincenzo"}, {"person": 2, "text": "Vincenzo Piras"}]}
+{"id": "bare-first-name-is-another-01", "case": "bare-first-name-is-another", "mentions": [{"person": 1, "text": "Silvia"}, {"person": 2, "text": "Silvia La Rocca"}]}
+{"id": "bare-first-name-is-another-02", "case": "bare-first-name-is-another", "mentions": [{"person": 1, "text": "Matteo"}, {"person": 2, "text": "Matteo D'Angelo"}]}
+{"id": "bare-first-name-is-another-03", "case": "bare-first-name-is-another", "mentions": [{"person": 1, "text": "matteo"}, {"person": 2, "text": "matteo shevchenko"}]}
+{"id": "bare-first-name-is-another-04", "case": "bare-first-name-is-another", "mentions": [{"person": 1, "text": "Filippo"}, {"person": 2, "text": "filippo bruno"}]}
+{"id": "bare-first-name-is-another-05", "case": "bare-first-name-is-another", "mentions": [{"person": 1, "text": "Filippo"}, {"person": 2, "text": "Filippo Ionescu"}]}
+{"id": "bare-first-name-is-another-06", "case": "bare-first-name-is-another", "mentions": [{"person": 1, "text": "Teresa"}, {"person": 2, "text": "teresa marchetti"}]}
+{"id": "bare-first-name-is-another-07", "case": "bare-first-name-is-another", "mentions": [{"person": 1, "text": "caterina"}, {"person": 2, "text": "caterina de santis"}]}
+{"id": "bare-first-name-is-another-08", "case": "bare-first-name-is-another", "mentions": [{"person": 1, "text": "pasquale"}, {"person": 2, "text": "Pasquale El Amrani"}]}
+{"id": "bare-first-name-is-another-09", "case": "bare-first-name-is-another", "mentions": [{"person": 1, "text": "ilaria"}, {"person": 2, "text": "Ilaria Ionescu"}]}
+{"id": "bare-first-name-is-another-10", "case": "bare-first-name-is-another", "mentions": [{"person": 1, "text": "Elena"}, {"person": 2, "text": "Elena Ionescu"}]}
+{"id": "bare-first-name-is-another-11", "case": "bare-first-name-is-another", "mentions": [{"person": 1, "text": "Federico"}, {"person": 2, "text": "Federico Costa"}]}
+{"id": "bare-first-name-is-another-12", "case": "bare-first-name-is-another", "mentions": [{"person": 1, "text": "riccardo"}, {"person": 2, "text": "Riccardo Villa"}]}
+{"id": "bare-first-name-is-another-13", "case": "bare-first-name-is-another", "mentions": [{"person": 1, "text": "davide"}, {"person": 2, "text": "davide piras"}]}
+{"id": "bare-first-name-is-another-14", "case": "bare-first-name-is-another", "mentions": [{"person": 1, "text": "enrico"}, {"person": 2, "text": "Enrico Costa"}]}
+{"id": "bare-first-name-is-another-15", "case": "bare-first-name-is-another", "mentions": [{"person": 1, "text": "Alberto"}, {"person": 2, "text": "alberto di stefano"}]}
+{"id": "bare-first-name-is-another-16", "case": "bare-first-name-is-another", "mentions": [{"person": 1, "text": "Raffaele"}, {"person": 2, "text": "Raffaele Rinaldi"}]}
+{"id": "bare-first-name-is-another-17", "case": "bare-first-name-is-another", "mentions": [{"person": 1, "text": "lorenzo"}, {"person": 2, "text": "lorenzo piras"}]}
+{"id": "bare-first-name-is-another-18", "case": "bare-first-name-is-another", "mentions": [{"person": 1, "text": "Lorenzo"}, {"person": 2, "text": "Lorenzo Villa"}]}
+{"id": "bare-first-name-is-another-19", "case": "bare-first-name-is-another", "mentions": [{"person": 1, "text": "debora"}, {"person": 2, "text": "Debora Bassi"}]}
+{"id": "bare-first-name-is-another-20", "case": "bare-first-name-is-another", "mentions": [{"person": 1, "text": "valentina"}, {"person": 2, "text": "valentina moretti"}]}
+{"id": "bare-first-name-is-another-21", "case": "bare-first-name-is-another", "mentions": [{"person": 1, "text": "Sara"}, {"person": 2, "text": "Sara Shevchenko"}]}
+{"id": "bare-first-name-is-another-22", "case": "bare-first-name-is-another", "mentions": [{"person": 1, "text": "Caterina"}, {"person": 2, "text": "caterina popescu"}]}
+{"id": "bare-first-name-is-another-23", "case": "bare-first-name-is-another", "mentions": [{"person": 1, "text": "Teresa"}, {"person": 2, "text": "Teresa Sala"}]}
+{"id": "bare-first-name-is-another-24", "case": "bare-first-name-is-another", "mentions": [{"person": 1, "text": "debora"}, {"person": 2, "text": "Debora D'Amico"}]}
+{"id": "bare-first-name-is-another-25", "case": "bare-first-name-is-another", "mentions": [{"person": 1, "text": "valentina"}, {"person": 2, "text": "Valentina Fabbri"}]}
+{"id": "bare-first-name-is-another-26", "case": "bare-first-name-is-another", "mentions": [{"person": 1, "text": "vincenzo"}, {"person": 2, "text": "vincenzo de luca"}]}
+{"id": "bare-first-name-is-another-27", "case": "bare-first-name-is-another", "mentions": [{"person": 1, "text": "Caterina"}, {"person": 2, "text": "caterina la rocca"}]}
+{"id": "bare-first-name-is-another-28", "case": "bare-first-name-is-another", "mentions": [{"person": 1, "text": "Antonio"}, {"person": 2, "text": "Antonio Villa"}]}
+{"id": "bare-first-name-is-another-29", "case": "bare-first-name-is-another", "mentions": [{"person": 1, "text": "cristina"}, {"person": 2, "text": "cristina costa"}]}
+{"id": "bare-first-name-is-another-30", "case": "bare-first-name-is-another", "mentions": [{"person": 1, "text": "nicola"}, {"person": 2, "text": "nicola gatti"}]}
+{"id": "bare-first-name-is-another-31", "case": "bare-first-name-is-another", "mentions": [{"person": 1, "text": "Emanuele"}, {"person": 2, "text": "emanuele di stefano"}]}
+{"id": "bare-first-name-is-another-32", "case": "bare-first-name-is-another", "mentions": [{"person": 1, "text": "stefano"}, {"person": 2, "text": "stefano bruno"}]}
+{"id": "bare-first-name-is-another-33", "case": "bare-first-name-is-another", "mentions": [{"person": 1, "text": "Raffaele"}, {"person": 2, "text": "Raffaele El Amrani"}]}
+{"id": "bare-first-name-is-another-34", "case": "bare-first-name-is-another", "mentions": [{"person": 1, "text": "pasquale"}, {"person": 2, "text": "Pasquale Testa"}]}
+{"id": "bare-first-name-is-another-35", "case": "bare-first-name-is-another", "mentions": [{"person": 1, "text": "antonio"}, {"person": 2, "text": "Antonio Colombo"}]}
+{"id": "bare-first-name-is-another-36", "case": "bare-first-name-is-another", "mentions": [{"person": 1, "text": "Pasquale"}, {"person": 2, "text": "pasquale la rocca"}]}
+{"id": "bare-first-name-is-another-37", "case": "bare-first-name-is-another", "mentions": [{"person": 1, "text": "simone"}, {"person": 2, "text": "Simone Rinaldi"}]}
+{"id": "bare-first-name-is-another-38", "case": "bare-first-name-is-another", "mentions": [{"person": 1, "text": "Stefano"}, {"person": 2, "text": "Stefano Della Valle"}]}
+{"id": "bare-first-name-is-another-39", "case": "bare-first-name-is-another", "mentions": [{"person": 1, "text": "cristina"}, {"person": 2, "text": "Cristina Moretti"}]}
+{"id": "parent-and-child-00", "case": "parent-and-child", "mentions": [{"person": 1, "text": "emanuele dal pozzo"}, {"person": 2, "text": "Lucia Monti"}, {"person": 2, "text": "Lucia"}, {"person": 2, "text": "Monti Lucia"}, {"person": 1, "text": "Emanuele"}]}
+{"id": "parent-and-child-01", "case": "parent-and-child", "mentions": [{"person": 1, "text": "Paolo Lombardi"}, {"person": 2, "text": "martina marchetti"}, {"person": 2, "text": "Martina"}, {"person": 2, "text": "marchetti martina"}, {"person": 1, "text": "Paolo"}]}
+{"id": "parent-and-child-02", "case": "parent-and-child", "mentions": [{"person": 1, "text": "patrizia leone"}, {"person": 2, "text": "federico kovalenko"}, {"person": 2, "text": "Federico"}, {"person": 2, "text": "Kovalenko Federico"}, {"person": 1, "text": "Patrizia"}]}
+{"id": "parent-and-child-03", "case": "parent-and-child", "mentions": [{"person": 1, "text": "Stefano Ferrero"}, {"person": 2, "text": "roberta ben salah"}, {"person": 2, "text": "Roberta"}, {"person": 2, "text": "Ben Salah Roberta"}, {"person": 1, "text": "Stefano"}]}
+{"id": "parent-and-child-04", "case": "parent-and-child", "mentions": [{"person": 1, "text": "stefano de luca"}, {"person": 2, "text": "Silvia Gatti"}, {"person": 2, "text": "Silvia"}, {"person": 2, "text": "Gatti Silvia"}, {"person": 1, "text": "Stefano"}]}
+{"id": "parent-and-child-05", "case": "parent-and-child", "mentions": [{"person": 1, "text": "Camilla Ferrero"}, {"person": 2, "text": "Tommaso Fabbri"}, {"person": 2, "text": "Tommaso"}, {"person": 2, "text": "Fabbri Tommaso"}, {"person": 1, "text": "camilla"}]}
+{"id": "parent-and-child-06", "case": "parent-and-child", "mentions": [{"person": 1, "text": "valentina moretti"}, {"person": 2, "text": "Pasquale Palumbo"}, {"person": 2, "text": "pasquale"}, {"person": 2, "text": "Palumbo Pasquale"}, {"person": 1, "text": "Valentina"}]}
+{"id": "parent-and-child-07", "case": "parent-and-child", "mentions": [{"person": 1, "text": "pasquale monti"}, {"person": 2, "text": "Claudia Costa"}, {"person": 2, "text": "claudia"}, {"person": 2, "text": "Costa Claudia"}, {"person": 1, "text": "Pasquale"}]}
+{"id": "parent-and-child-08", "case": "parent-and-child", "mentions": [{"person": 1, "text": "Lorenzo Fontana"}, {"person": 2, "text": "camilla de santis"}, {"person": 2, "text": "camilla"}, {"person": 2, "text": "de santis camilla"}, {"person": 1, "text": "Lorenzo"}]}
+{"id": "parent-and-child-09", "case": "parent-and-child", "mentions": [{"person": 1, "text": "Noemi De Santis"}, {"person": 2, "text": "Emanuele Rinaldi"}, {"person": 2, "text": "Emanuele"}, {"person": 2, "text": "Rinaldi Emanuele"}, {"person": 1, "text": "Noemi"}]}
+{"id": "parent-and-child-10", "case": "parent-and-child", "mentions": [{"person": 1, "text": "Vincenzo Popescu"}, {"person": 2, "text": "Ilaria Barbieri"}, {"person": 2, "text": "ilaria"}, {"person": 2, "text": "Barbieri Ilaria"}, {"person": 1, "text": "vincenzo"}]}
+{"id": "parent-and-child-11", "case": "parent-and-child", "mentions": [{"person": 1, "text": "claudia rinaldi"}, {"person": 2, "text": "Patrizia Marchetti"}, {"person": 2, "text": "Patrizia"}, {"person": 2, "text": "marchetti patrizia"}, {"person": 1, "text": "claudia"}]}
+{"id": "parent-and-child-12", "case": "parent-and-child", "mentions": [{"person": 1, "text": "debora ionescu"}, {"person": 2, "text": "beatrice di stefano"}, {"person": 2, "text": "beatrice"}, {"person": 2, "text": "Di Stefano Beatrice"}, {"person": 1, "text": "Debora"}]}
+{"id": "parent-and-child-13", "case": "parent-and-child", "mentions": [{"person": 1, "text": "Nicola Lombardi"}, {"person": 2, "text": "camilla ben salah"}, {"person": 2, "text": "Camilla"}, {"person": 2, "text": "ben salah camilla"}, {"person": 1, "text": "Nicola"}]}
+{"id": "parent-and-child-14", "case": "parent-and-child", "mentions": [{"person": 1, "text": "matteo costa"}, {"person": 2, "text": "Simone Moretti"}, {"person": 2, "text": "simone"}, {"person": 2, "text": "moretti simone"}, {"person": 1, "text": "Matteo"}]}
+{"id": "parent-and-child-15", "case": "parent-and-child", "mentions": [{"person": 1, "text": "Giulia Marchetti"}, {"person": 2, "text": "Salvatore Caputo"}, {"person": 2, "text": "salvatore"}, {"person": 2, "text": "caputo salvatore"}, {"person": 1, "text": "giulia"}]}
+{"id": "parent-and-child-16", "case": "parent-and-child", "mentions": [{"person": 1, "text": "Ilaria Ferrero"}, {"person": 2, "text": "Federico Bassi"}, {"person": 2, "text": "federico"}, {"person": 2, "text": "Bassi Federico"}, {"person": 1, "text": "Ilaria"}]}
+{"id": "parent-and-child-17", "case": "parent-and-child", "mentions": [{"person": 1, "text": "Vincenzo Leone"}, {"person": 2, "text": "Noemi Lombardi"}, {"person": 2, "text": "Noemi"}, {"person": 2, "text": "Lombardi Noemi"}, {"person": 1, "text": "Vincenzo"}]}
+{"id": "parent-and-child-18", "case": "parent-and-child", "mentions": [{"person": 1, "text": "Pasquale De Santis"}, {"person": 2, "text": "margherita ionescu"}, {"person": 2, "text": "Margherita"}, {"person": 2, "text": "Ionescu Margherita"}, {"person": 1, "text": "Pasquale"}]}
+{"id": "parent-and-child-19", "case": "parent-and-child", "mentions": [{"person": 1, "text": "Noemi El Amrani"}, {"person": 2, "text": "Filippo Dal Pozzo"}, {"person": 2, "text": "filippo"}, {"person": 2, "text": "Dal Pozzo Filippo"}, {"person": 1, "text": "Noemi"}]}
+{"id": "parent-and-child-20", "case": "parent-and-child", "mentions": [{"person": 1, "text": "Claudia De Santis"}, {"person": 2, "text": "matteo sala"}, {"person": 2, "text": "matteo"}, {"person": 2, "text": "Sala Matteo"}, {"person": 1, "text": "Claudia"}]}
+{"id": "parent-and-child-21", "case": "parent-and-child", "mentions": [{"person": 1, "text": "emanuele leone"}, {"person": 2, "text": "lucia monti"}, {"person": 2, "text": "Lucia"}, {"person": 2, "text": "Monti Lucia"}, {"person": 1, "text": "Emanuele"}]}
+{"id": "parent-and-child-22", "case": "parent-and-child", "mentions": [{"person": 1, "text": "salvatore lo russo"}, {"person": 2, "text": "ilaria rinaldi"}, {"person": 2, "text": "Ilaria"}, {"person": 2, "text": "Rinaldi Ilaria"}, {"person": 1, "text": "Salvatore"}]}
+{"id": "parent-and-child-23", "case": "parent-and-child", "mentions": [{"person": 1, "text": "debora dal pozzo"}, {"person": 2, "text": "Lucia Kovalenko"}, {"person": 2, "text": "Lucia"}, {"person": 2, "text": "Kovalenko Lucia"}, {"person": 1, "text": "Debora"}]}
+{"id": "parent-and-child-24", "case": "parent-and-child", "mentions": [{"person": 1, "text": "Enrico Fabbri"}, {"person": 2, "text": "Nicola D'Angelo"}, {"person": 2, "text": "Nicola"}, {"person": 2, "text": "d'angelo nicola"}, {"person": 1, "text": "Enrico"}]}
+{"id": "parent-and-child-25", "case": "parent-and-child", "mentions": [{"person": 1, "text": "teresa greco"}, {"person": 2, "text": "camilla della valle"}, {"person": 2, "text": "camilla"}, {"person": 2, "text": "Della Valle Camilla"}, {"person": 1, "text": "teresa"}]}
+{"id": "parent-and-child-26", "case": "parent-and-child", "mentions": [{"person": 1, "text": "Filippo Della Valle"}, {"person": 2, "text": "Sara El Amrani"}, {"person": 2, "text": "Sara"}, {"person": 2, "text": "el amrani sara"}, {"person": 1, "text": "Filippo"}]}
+{"id": "parent-and-child-27", "case": "parent-and-child", "mentions": [{"person": 1, "text": "Salvatore El Amrani"}, {"person": 2, "text": "Ilaria Lombardi"}, {"person": 2, "text": "Ilaria"}, {"person": 2, "text": "Lombardi Ilaria"}, {"person": 1, "text": "salvatore"}]}
+{"id": "parent-and-child-28", "case": "parent-and-child", "mentions": [{"person": 1, "text": "simone popescu"}, {"person": 2, "text": "Vincenzo Barbieri"}, {"person": 2, "text": "Vincenzo"}, {"person": 2, "text": "barbieri vincenzo"}, {"person": 1, "text": "Simone"}]}
+{"id": "parent-and-child-29", "case": "parent-and-child", "mentions": [{"person": 1, "text": "Vincenzo La Rocca"}, {"person": 2, "text": "pasquale shevchenko"}, {"person": 2, "text": "Pasquale"}, {"person": 2, "text": "shevchenko pasquale"}, {"person": 1, "text": "Vincenzo"}]}
+{"id": "parent-and-child-30", "case": "parent-and-child", "mentions": [{"person": 1, "text": "Sara Ben Salah"}, {"person": 2, "text": "Antonio Lo Russo"}, {"person": 2, "text": "antonio"}, {"person": 2, "text": "Lo Russo Antonio"}, {"person": 1, "text": "Sara"}]}
+{"id": "parent-and-child-31", "case": "parent-and-child", "mentions": [{"person": 1, "text": "Elena Fontana"}, {"person": 2, "text": "Lorenzo Marchetti"}, {"person": 2, "text": "lorenzo"}, {"person": 2, "text": "Marchetti Lorenzo"}, {"person": 1, "text": "Elena"}]}
+{"id": "parent-and-child-32", "case": "parent-and-child", "mentions": [{"person": 1, "text": "Antonio D'Amico"}, {"person": 2, "text": "matteo lo russo"}, {"person": 2, "text": "Matteo"}, {"person": 2, "text": "Lo Russo Matteo"}, {"person": 1, "text": "Antonio"}]}
+{"id": "parent-and-child-33", "case": "parent-and-child", "mentions": [{"person": 1, "text": "vincenzo monti"}, {"person": 2, "text": "Elena Moretti"}, {"person": 2, "text": "Elena"}, {"person": 2, "text": "moretti elena"}, {"person": 1, "text": "vincenzo"}]}
+{"id": "parent-and-child-34", "case": "parent-and-child", "mentions": [{"person": 1, "text": "Camilla Caputo"}, {"person": 2, "text": "Beatrice Lo Russo"}, {"person": 2, "text": "Beatrice"}, {"person": 2, "text": "Lo Russo Beatrice"}, {"person": 1, "text": "Camilla"}]}
+{"id": "parent-and-child-35", "case": "parent-and-child", "mentions": [{"person": 1, "text": "paolo ben salah"}, {"person": 2, "text": "Davide Colombo"}, {"person": 2, "text": "Davide"}, {"person": 2, "text": "colombo davide"}, {"person": 1, "text": "Paolo"}]}
+{"id": "parent-and-child-36", "case": "parent-and-child", "mentions": [{"person": 1, "text": "simone d'amico"}, {"person": 2, "text": "matteo popescu"}, {"person": 2, "text": "Matteo"}, {"person": 2, "text": "Popescu Matteo"}, {"person": 1, "text": "Simone"}]}
+{"id": "parent-and-child-37", "case": "parent-and-child", "mentions": [{"person": 1, "text": "raffaele testa"}, {"person": 2, "text": "Elena Costa"}, {"person": 2, "text": "Elena"}, {"person": 2, "text": "costa elena"}, {"person": 1, "text": "raffaele"}]}
+{"id": "parent-and-child-38", "case": "parent-and-child", "mentions": [{"person": 1, "text": "cristina caputo"}, {"person": 2, "text": "Davide Ferrero"}, {"person": 2, "text": "Davide"}, {"person": 2, "text": "ferrero davide"}, {"person": 1, "text": "Cristina"}]}
+{"id": "parent-and-child-39", "case": "parent-and-child", "mentions": [{"person": 1, "text": "lorenzo kovalenko"}, {"person": 2, "text": "raffaele d'amico"}, {"person": 2, "text": "Raffaele"}, {"person": 2, "text": "d'amico raffaele"}, {"person": 1, "text": "lorenzo"}]}
+{"id": "two-first-names-00", "case": "two-first-names", "mentions": [{"person": 1, "text": "Margherita Pasquale Piras"}, {"person": 1, "text": "Margherita Piras"}, {"person": 1, "text": "Margherita"}]}
+{"id": "two-first-names-01", "case": "two-first-names", "mentions": [{"person": 1, "text": "roberta caterina piras"}, {"person": 1, "text": "Roberta Piras"}, {"person": 1, "text": "Roberta"}]}
+{"id": "two-first-names-02", "case": "two-first-names", "mentions": [{"person": 1, "text": "Antonio Valentina D'Amico"}, {"person": 1, "text": "Antonio D'Amico"}, {"person": 1, "text": "Antonio"}]}
+{"id": "two-first-names-03", "case": "two-first-names", "mentions": [{"person": 1, "text": "Camilla Ilaria La Rocca"}, {"person": 1, "text": "Camilla La Rocca"}, {"person": 1, "text": "camilla"}]}
+{"id": "two-first-names-04", "case": "two-first-names", "mentions": [{"person": 1, "text": "Alberto Pasquale Guerra"}, {"person": 1, "text": "Alberto Guerra"}, {"person": 1, "text": "alberto"}]}
+{"id": "two-first-names-05", "case": "two-first-names", "mentions": [{"person": 1, "text": "raffaele simone sala"}, {"person": 1, "text": "Raffaele Sala"}, {"person": 1, "text": "Raffaele"}]}
+{"id": "two-first-names-06", "case": "two-first-names", "mentions": [{"person": 1, "text": "ilaria pasquale testa"}, {"person": 1, "text": "ilaria testa"}, {"person": 1, "text": "Ilaria"}]}
+{"id": "two-first-names-07", "case": "two-first-names", "mentions": [{"person": 1, "text": "Claudia Nicola Ionescu"}, {"person": 1, "text": "claudia ionescu"}, {"person": 1, "text": "Claudia"}]}
+{"id": "two-first-names-08", "case": "two-first-names", "mentions": [{"person": 1, "text": "Lucia Debora D'Amico"}, {"person": 1, "text": "Lucia D'Amico"}, {"person": 1, "text": "Lucia"}]}
+{"id": "two-first-names-09", "case": "two-first-names", "mentions": [{"person": 1, "text": "Silvia Simone Ionescu"}, {"person": 1, "text": "Silvia Ionescu"}, {"person": 1, "text": "silvia"}]}
+{"id": "two-first-names-10", "case": "two-first-names", "mentions": [{"person": 1, "text": "Enrico Alberto De Luca"}, {"person": 1, "text": "Enrico De Luca"}, {"person": 1, "text": "enrico"}]}
+{"id": "two-first-names-11", "case": "two-first-names", "mentions": [{"person": 1, "text": "matteo enrico marchetti"}, {"person": 1, "text": "Matteo Marchetti"}, {"person": 1, "text": "Matteo"}]}
+{"id": "two-first-names-12", "case": "two-first-names", "mentions": [{"person": 1, "text": "Margherita Caterina Lo Russo"}, {"person": 1, "text": "Margherita Lo Russo"}, {"person": 1, "text": "Margherita"}]}
+{"id": "two-first-names-13", "case": "two-first-names", "mentions": [{"person": 1, "text": "Roberta Emanuele De Luca"}, {"person": 1, "text": "roberta de luca"}, {"person": 1, "text": "roberta"}]}
+{"id": "two-first-names-14", "case": "two-first-names", "mentions": [{"person": 1, "text": "davide riccardo colombo"}, {"person": 1, "text": "Davide Colombo"}, {"person": 1, "text": "davide"}]}
+{"id": "two-first-names-15", "case": "two-first-names", "mentions": [{"person": 1, "text": "michele giulia monti"}, {"person": 1, "text": "Michele Monti"}, {"person": 1, "text": "Michele"}]}
+{"id": "two-first-names-16", "case": "two-first-names", "mentions": [{"person": 1, "text": "Claudia Sara Palumbo"}, {"person": 1, "text": "Claudia Palumbo"}, {"person": 1, "text": "Claudia"}]}
+{"id": "two-first-names-17", "case": "two-first-names", "mentions": [{"person": 1, "text": "matteo martina d'angelo"}, {"person": 1, "text": "Matteo D'Angelo"}, {"person": 1, "text": "Matteo"}]}
+{"id": "two-first-names-18", "case": "two-first-names", "mentions": [{"person": 1, "text": "Beatrice Alberto Bruno"}, {"person": 1, "text": "Beatrice Bruno"}, {"person": 1, "text": "beatrice"}]}
+{"id": "two-first-names-19", "case": "two-first-names", "mentions": [{"person": 1, "text": "Cristina Beatrice Leone"}, {"person": 1, "text": "cristina leone"}, {"person": 1, "text": "Cristina"}]}
+{"id": "two-first-names-20", "case": "two-first-names", "mentions": [{"person": 1, "text": "Lorenzo Matteo D'Amico"}, {"person": 1, "text": "Lorenzo D'Amico"}, {"person": 1, "text": "lorenzo"}]}
+{"id": "two-first-names-21", "case": "two-first-names", "mentions": [{"person": 1, "text": "Lorenzo Camilla El Amrani"}, {"person": 1, "text": "Lorenzo El Amrani"}, {"person": 1, "text": "lorenzo"}]}
+{"id": "two-first-names-22", "case": "two-first-names", "mentions": [{"person": 1, "text": "Elena Nicola Sala"}, {"person": 1, "text": "Elena Sala"}, {"person": 1, "text": "Elena"}]}
+{"id": "two-first-names-23", "case": "two-first-names", "mentions": [{"person": 1, "text": "Enrico Nicola De Santis"}, {"person": 1, "text": "Enrico De Santis"}, {"person": 1, "text": "enrico"}]}
+{"id": "two-first-names-24", "case": "two-first-names", "mentions": [{"person": 1, "text": "Riccardo Matteo Fontana"}, {"person": 1, "text": "riccardo fontana"}, {"person": 1, "text": "Riccardo"}]}
+{"id": "two-first-names-25", "case": "two-first-names", "mentions": [{"person": 1, "text": "Raffaele Tommaso Caputo"}, {"person": 1, "text": "Raffaele Caputo"}, {"person": 1, "text": "Raffaele"}]}
+{"id": "two-first-names-26", "case": "two-first-names", "mentions": [{"person": 1, "text": "noemi roberta monti"}, {"person": 1, "text": "Noemi Monti"}, {"person": 1, "text": "Noemi"}]}
+{"id": "two-first-names-27", "case": "two-first-names", "mentions": [{"person": 1, "text": "Teresa Michele Ionescu"}, {"person": 1, "text": "Teresa Ionescu"}, {"person": 1, "text": "Teresa"}]}
+{"id": "two-first-names-28", "case": "two-first-names", "mentions": [{"person": 1, "text": "Cristina Giulia De Luca"}, {"person": 1, "text": "Cristina De Luca"}, {"person": 1, "text": "Cristina"}]}
+{"id": "two-first-names-29", "case": "two-first-names", "mentions": [{"person": 1, "text": "Giuseppe Pasquale Bruno"}, {"person": 1, "text": "Giuseppe Bruno"}, {"person": 1, "text": "giuseppe"}]}
+{"id": "two-first-names-30", "case": "two-first-names", "mentions": [{"person": 1, "text": "Paolo Valentina La Rocca"}, {"person": 1, "text": "Paolo La Rocca"}, {"person": 1, "text": "Paolo"}]}
+{"id": "two-first-names-31", "case": "two-first-names", "mentions": [{"person": 1, "text": "federico antonio costa"}, {"person": 1, "text": "federico costa"}, {"person": 1, "text": "Federico"}]}
+{"id": "two-first-names-32", "case": "two-first-names", "mentions": [{"person": 1, "text": "michele alberto rinaldi"}, {"person": 1, "text": "michele rinaldi"}, {"person": 1, "text": "Michele"}]}
+{"id": "two-first-names-33", "case": "two-first-names", "mentions": [{"person": 1, "text": "Teresa Alberto Caputo"}, {"person": 1, "text": "Teresa Caputo"}, {"person": 1, "text": "Teresa"}]}
+{"id": "two-first-names-34", "case": "two-first-names", "mentions": [{"person": 1, "text": "Lucia Elena Gatti"}, {"person": 1, "text": "Lucia Gatti"}, {"person": 1, "text": "lucia"}]}
+{"id": "two-first-names-35", "case": "two-first-names", "mentions": [{"person": 1, "text": "stefano enrico ben salah"}, {"person": 1, "text": "stefano ben salah"}, {"person": 1, "text": "Stefano"}]}
+{"id": "two-first-names-36", "case": "two-first-names", "mentions": [{"person": 1, "text": "Lorenzo Silvia Lombardi"}, {"person": 1, "text": "Lorenzo Lombardi"}, {"person": 1, "text": "Lorenzo"}]}
+{"id": "two-first-names-37", "case": "two-first-names", "mentions": [{"person": 1, "text": "Paolo Silvia Sala"}, {"person": 1, "text": "Paolo Sala"}, {"person": 1, "text": "Paolo"}]}
+{"id": "two-first-names-38", "case": "two-first-names", "mentions": [{"person": 1, "text": "Pasquale Cristina Bassi"}, {"person": 1, "text": "pasquale bassi"}, {"person": 1, "text": "Pasquale"}]}
+{"id": "two-first-names-39", "case": "two-first-names", "mentions": [{"person": 1, "text": "paolo roberta villa"}, {"person": 1, "text": "Paolo Villa"}, {"person": 1, "text": "Paolo"}]}
+{"id": "nickname-00", "case": "nickname", "mentions": [{"person": 1, "text": "Elisabetta Porta"}, {"person": 1, "text": "betta"}]}
+{"id": "nickname-01", "case": "nickname", "mentions": [{"person": 1, "text": "alessandro ferrero"}, {"person": 1, "text": "ale"}]}
+{"id": "nickname-02", "case": "nickname", "mentions": [{"person": 1, "text": "Elisabetta Lo Russo"}, {"person": 1, "text": "betta"}]}
+{"id": "nickname-03", "case": "nickname", "mentions": [{"person": 1, "text": "Lorenzo Ben Salah"}, {"person": 1, "text": "Lollo"}]}
+{"id": "nickname-04", "case": "nickname", "mentions": [{"person": 1, "text": "Lorenzo Popescu"}, {"person": 1, "text": "Lollo"}]}
+{"id": "nickname-05", "case": "nickname", "mentions": [{"person": 1, "text": "Lorenzo Rinaldi"}, {"person": 1, "text": "Lollo"}]}
+{"id": "nickname-06", "case": "nickname", "mentions": [{"person": 1, "text": "matteo caputo"}, {"person": 1, "text": "Teo"}]}
+{"id": "nickname-07", "case": "nickname", "mentions": [{"person": 1, "text": "Francesca Ferrero"}, {"person": 1, "text": "franci"}]}
+{"id": "nickname-08", "case": "nickname", "mentions": [{"person": 1, "text": "Lorenzo Leone"}, {"person": 1, "text": "lollo"}]}
+{"id": "nickname-09", "case": "nickname", "mentions": [{"person": 1, "text": "Elisabetta Lombardi"}, {"person": 1, "text": "betta"}]}
+{"id": "nickname-10", "case": "nickname", "mentions": [{"person": 1, "text": "Lorenzo Kovalenko"}, {"person": 1, "text": "Lollo"}]}
+{"id": "nickname-11", "case": "nickname", "mentions": [{"person": 1, "text": "alessandro della valle"}, {"person": 1, "text": "ale"}]}
+{"id": "nickname-12", "case": "nickname", "mentions": [{"person": 1, "text": "Francesca Kovalenko"}, {"person": 1, "text": "franci"}]}
+{"id": "nickname-13", "case": "nickname", "mentions": [{"person": 1, "text": "alessandro el amrani"}, {"person": 1, "text": "Ale"}]}
+{"id": "nickname-14", "case": "nickname", "mentions": [{"person": 1, "text": "alessandro testa"}, {"person": 1, "text": "Ale"}]}
+{"id": "nickname-15", "case": "nickname", "mentions": [{"person": 1, "text": "alessandro piras"}, {"person": 1, "text": "ale"}]}
+{"id": "nickname-16", "case": "nickname", "mentions": [{"person": 1, "text": "Alessandro Lombardi"}, {"person": 1, "text": "Ale"}]}
+{"id": "nickname-17", "case": "nickname", "mentions": [{"person": 1, "text": "Giuseppe Leone"}, {"person": 1, "text": "Peppe"}]}
+{"id": "nickname-18", "case": "nickname", "mentions": [{"person": 1, "text": "matteo d'angelo"}, {"person": 1, "text": "Teo"}]}
+{"id": "nickname-19", "case": "nickname", "mentions": [{"person": 1, "text": "Francesca Palumbo"}, {"person": 1, "text": "franci"}]}
+{"id": "nickname-20", "case": "nickname", "mentions": [{"person": 1, "text": "Matteo Caputo"}, {"person": 1, "text": "Teo"}]}
+{"id": "nickname-21", "case": "nickname", "mentions": [{"person": 1, "text": "Alessandro La Rocca"}, {"person": 1, "text": "Ale"}]}
+{"id": "nickname-22", "case": "nickname", "mentions": [{"person": 1, "text": "lorenzo la rocca"}, {"person": 1, "text": "lollo"}]}
+{"id": "nickname-23", "case": "nickname", "mentions": [{"person": 1, "text": "Giuseppe Bruno"}, {"person": 1, "text": "peppe"}]}
+{"id": "nickname-24", "case": "nickname", "mentions": [{"person": 1, "text": "Francesca Caputo"}, {"person": 1, "text": "franci"}]}
+{"id": "nickname-25", "case": "nickname", "mentions": [{"person": 1, "text": "giuseppe fabbri"}, {"person": 1, "text": "Peppe"}]}
+{"id": "nickname-26", "case": "nickname", "mentions": [{"person": 1, "text": "matteo ben salah"}, {"person": 1, "text": "teo"}]}
+{"id": "nickname-27", "case": "nickname", "mentions": [{"person": 1, "text": "Giuseppe Dal Pozzo"}, {"person": 1, "text": "peppe"}]}
+{"id": "nickname-28", "case": "nickname", "mentions": [{"person": 1, "text": "Matteo Di Stefano"}, {"person": 1, "text": "Teo"}]}
+{"id": "nickname-29", "case": "nickname", "mentions": [{"person": 1, "text": "alessandro colombo"}, {"person": 1, "text": "ale"}]}
+{"id": "nickname-30", "case": "nickname", "mentions": [{"person": 1, "text": "Lorenzo Rinaldi"}, {"person": 1, "text": "Lollo"}]}
+{"id": "nickname-31", "case": "nickname", "mentions": [{"person": 1, "text": "Francesca Colombo"}, {"person": 1, "text": "franci"}]}
+{"id": "nickname-32", "case": "nickname", "mentions": [{"person": 1, "text": "Francesca La Rocca"}, {"person": 1, "text": "Franci"}]}
+{"id": "nickname-33", "case": "nickname", "mentions": [{"person": 1, "text": "Francesca De Santis"}, {"person": 1, "text": "Franci"}]}
+{"id": "nickname-34", "case": "nickname", "mentions": [{"person": 1, "text": "Giuseppe Ionescu"}, {"person": 1, "text": "peppe"}]}
+{"id": "nickname-35", "case": "nickname", "mentions": [{"person": 1, "text": "francesca ionescu"}, {"person": 1, "text": "Franci"}]}
+{"id": "nickname-36", "case": "nickname", "mentions": [{"person": 1, "text": "Giuseppe El Amrani"}, {"person": 1, "text": "peppe"}]}
+{"id": "nickname-37", "case": "nickname", "mentions": [{"person": 1, "text": "Alessandro Palumbo"}, {"person": 1, "text": "Ale"}]}
+{"id": "nickname-38", "case": "nickname", "mentions": [{"person": 1, "text": "Lorenzo Fontana"}, {"person": 1, "text": "Lollo"}]}
+{"id": "nickname-39", "case": "nickname", "mentions": [{"person": 1, "text": "elisabetta di marco"}, {"person": 1, "text": "Betta"}]}
+{"id": "typo-00", "case": "typo", "mentions": [{"person": 1, "text": "margherita fabbri"}, {"person": 1, "text": "Margehrita Fabbri"}]}
+{"id": "typo-01", "case": "typo", "mentions": [{"person": 1, "text": "Enrico Shevchenko"}, {"person": 1, "text": "Enrcio Shevchenko"}]}
+{"id": "typo-02", "case": "typo", "mentions": [{"person": 1, "text": "Matteo La Rocca"}, {"person": 1, "text": "Mtateo La Rocca"}]}
+{"id": "typo-03", "case": "typo", "mentions": [{"person": 1, "text": "Ilaria Marchetti"}, {"person": 1, "text": "ilaira marchetti"}]}
+{"id": "typo-04", "case": "typo", "mentions": [{"person": 1, "text": "Paolo Palumbo"}, {"person": 1, "text": "Paloo Palumbo"}]}
+{"id": "typo-05", "case": "typo", "mentions": [{"person": 1, "text": "Noemi Monti"}, {"person": 1, "text": "Nomei Monti"}]}
+{"id": "typo-06", "case": "typo", "mentions": [{"person": 1, "text": "Alberto Colombo"}, {"person": 1, "text": "Albreto Colombo"}]}
+{"id": "typo-07", "case": "typo", "mentions": [{"person": 1, "text": "Tommaso Piras"}, {"person": 1, "text": "Tomamso Piras"}]}
+{"id": "typo-08", "case": "typo", "mentions": [{"person": 1, "text": "Davide Leone"}, {"person": 1, "text": "Dvaide Leone"}]}
+{"id": "typo-09", "case": "typo", "mentions": [{"person": 1, "text": "Stefano Greco"}, {"person": 1, "text": "Stefnao Greco"}]}
+{"id": "typo-10", "case": "typo", "mentions": [{"person": 1, "text": "Emanuele Della Valle"}, {"person": 1, "text": "Emaneule Della Valle"}]}
+{"id": "typo-11", "case": "typo", "mentions": [{"person": 1, "text": "salvatore d'angelo"}, {"person": 1, "text": "Salvatroe D'Angelo"}]}
+{"id": "typo-12", "case": "typo", "mentions": [{"person": 1, "text": "Sara Marchetti"}, {"person": 1, "text": "sraa marchetti"}]}
+{"id": "typo-13", "case": "typo", "mentions": [{"person": 1, "text": "Davide Lombardi"}, {"person": 1, "text": "davdie lombardi"}]}
+{"id": "typo-14", "case": "typo", "mentions": [{"person": 1, "text": "Raffaele Monti"}, {"person": 1, "text": "Raffeale Monti"}]}
+{"id": "typo-15", "case": "typo", "mentions": [{"person": 1, "text": "Paolo Villa"}, {"person": 1, "text": "Paloo Villa"}]}
+{"id": "typo-16", "case": "typo", "mentions": [{"person": 1, "text": "Roberta Fontana"}, {"person": 1, "text": "Roebrta Fontana"}]}
+{"id": "typo-17", "case": "typo", "mentions": [{"person": 1, "text": "Emanuele Costa"}, {"person": 1, "text": "Emaneule Costa"}]}
+{"id": "typo-18", "case": "typo", "mentions": [{"person": 1, "text": "Emanuele Ferrero"}, {"person": 1, "text": "Emaunele Ferrero"}]}
+{"id": "typo-19", "case": "typo", "mentions": [{"person": 1, "text": "Matteo Ben Salah"}, {"person": 1, "text": "mateto ben salah"}]}
+{"id": "typo-20", "case": "typo", "mentions": [{"person": 1, "text": "lucia monti"}, {"person": 1, "text": "Lcuia Monti"}]}
+{"id": "typo-21", "case": "typo", "mentions": [{"person": 1, "text": "Matteo Kovalenko"}, {"person": 1, "text": "mtateo kovalenko"}]}
+{"id": "typo-22", "case": "typo", "mentions": [{"person": 1, "text": "Claudia Rinaldi"}, {"person": 1, "text": "Claduia Rinaldi"}]}
+{"id": "typo-23", "case": "typo", "mentions": [{"person": 1, "text": "Debora Popescu"}, {"person": 1, "text": "Dbeora Popescu"}]}
+{"id": "typo-24", "case": "typo", "mentions": [{"person": 1, "text": "Filippo Marchetti"}, {"person": 1, "text": "Fliippo Marchetti"}]}
+{"id": "typo-25", "case": "typo", "mentions": [{"person": 1, "text": "simone de santis"}, {"person": 1, "text": "smione de santis"}]}
+{"id": "typo-26", "case": "typo", "mentions": [{"person": 1, "text": "Camilla Rinaldi"}, {"person": 1, "text": "Camlila Rinaldi"}]}
+{"id": "typo-27", "case": "typo", "mentions": [{"person": 1, "text": "giuseppe fabbri"}, {"person": 1, "text": "Gisueppe Fabbri"}]}
+{"id": "typo-28", "case": "typo", "mentions": [{"person": 1, "text": "federico rinaldi"}, {"person": 1, "text": "Fedreico Rinaldi"}]}
+{"id": "typo-29", "case": "typo", "mentions": [{"person": 1, "text": "Giulia Costa"}, {"person": 1, "text": "Giluia Costa"}]}
+{"id": "typo-30", "case": "typo", "mentions": [{"person": 1, "text": "Michele Porta"}, {"person": 1, "text": "Mihcele Porta"}]}
+{"id": "typo-31", "case": "typo", "mentions": [{"person": 1, "text": "davide el amrani"}, {"person": 1, "text": "Dvaide El Amrani"}]}
+{"id": "typo-32", "case": "typo", "mentions": [{"person": 1, "text": "vincenzo testa"}, {"person": 1, "text": "Vincnezo Testa"}]}
+{"id": "typo-33", "case": "typo", "mentions": [{"person": 1, "text": "Vincenzo Fontana"}, {"person": 1, "text": "Vnicenzo Fontana"}]}
+{"id": "typo-34", "case": "typo", "mentions": [{"person": 1, "text": "Stefano Colombo"}, {"person": 1, "text": "Steafno Colombo"}]}
+{"id": "typo-35", "case": "typo", "mentions": [{"person": 1, "text": "Filippo Di Stefano"}, {"person": 1, "text": "Fliippo Di Stefano"}]}
+{"id": "typo-36", "case": "typo", "mentions": [{"person": 1, "text": "paolo sala"}, {"person": 1, "text": "Poalo Sala"}]}
+{"id": "typo-37", "case": "typo", "mentions": [{"person": 1, "text": "Martina Di Stefano"}, {"person": 1, "text": "Martnia Di Stefano"}]}
+{"id": "typo-38", "case": "typo", "mentions": [{"person": 1, "text": "Davide Di Marco"}, {"person": 1, "text": "Daivde Di Marco"}]}
+{"id": "typo-39", "case": "typo", "mentions": [{"person": 1, "text": "simone costa"}, {"person": 1, "text": "siomne costa"}]}

@@ -1,0 +1,123 @@
+"""Which written forms are the same person? Compares strategies on corpus/dialogues.jsonl.
+
+The mentions are given, so this measures linking alone, not recognition. Standard library only; the
+strategy of the current service also needs nameparser 1.1.3 and is skipped without it.
+"""
+import json
+import re
+import unicodedata
+from itertools import combinations
+from pathlib import Path
+
+
+def plain(text):
+    text = unicodedata.normalize("NFD", text.casefold())
+    return "".join(c for c in text if not unicodedata.combining(c))
+
+
+def words_of(text):
+    return frozenset(re.findall(r"[^\W\d_]+", plain(text)))
+
+
+class EachForm:
+    """No identity at all: one token for each written form."""
+    def add(self, text):
+        return plain(text)
+
+
+class SameWords:
+    """Only the order may change: "Rossi Mario" is "Mario Rossi", "Mario" is somebody else."""
+    def add(self, text):
+        return words_of(text)
+
+
+class Contained:
+    """A form belongs to a person if its words contain, or are contained in, those of that person, and
+    of nobody else in the scope. Otherwise it is a new person."""
+    both_ways = True
+
+    def __init__(self):
+        self.people = []
+
+    def add(self, text):
+        new = words_of(text)
+        for i, known in enumerate(self.people):
+            if new == known:
+                return i
+        near = [i for i, known in enumerate(self.people) if new <= known or (self.both_ways and known <= new)]
+        if len(near) == 1:
+            self.people[near[0]] |= new
+            return near[0]
+        self.people.append(new)
+        return len(self.people) - 1
+
+
+class Shorter(Contained):
+    """"Word inclusion" of Lee et al. 2013, one way only: later mentions are usually shorter, so "Mario"
+    after "Mario Rossi" is he, while "Mario Rossi" after "Mario" is not joined."""
+    both_ways = False
+
+
+class Registered(Shorter):
+    """The same, when the caller has declared the full names of the people of the scope."""
+    wants_people = True
+
+
+class FirstName:
+    """The current service: the key is what nameparser calls the first name; the parts of a person are
+    overwritten by each new mention, and a value is restored from those parts."""
+    def __init__(self):
+        self.parts = {}
+
+    def add(self, text):
+        from nameparser import HumanName
+        name = HumanName(text)
+        name.capitalize()
+        name = HumanName(str(name))
+        parts = {k: v for k, v in name.as_dict().items() if v}
+        self.parts.setdefault(name.first, {}).update(parts)
+        self.last = (name.first, list(parts))
+        return name.first
+
+    def restore(self, key, used):
+        return " ".join(self.parts[key][p] for p in used)
+
+
+def run(rows, make):
+    result = {}
+    for row in rows:
+        linker, ids, tokens = make(), [], []
+        if getattr(linker, "wants_people", False):
+            longest = {}
+            for m in row["mentions"]:
+                longest[m["person"]] = max(longest.get(m["person"], ""), m["text"], key=lambda t: len(words_of(t)))
+            linker.people = [words_of(t) for t in longest.values()]
+        for m in row["mentions"]:
+            ids.append(linker.add(m["text"]))
+            tokens.append(getattr(linker, "last", None))
+        r = result.setdefault(row["case"], [0, 0, 0, 0])
+        r[0] += 1
+        pairs = [(a["person"] == b["person"], x == y) for (a, x), (b, y) in combinations(zip(row["mentions"], ids), 2)]
+        r[1] += any(same and not joined for same, joined in pairs)
+        r[2] += any(joined and not same for same, joined in pairs)
+        if hasattr(linker, "restore"):
+            r[3] += any(words_of(linker.restore(*t)) != words_of(m["text"]) for t, m in zip(tokens, row["mentions"]))
+    return result
+
+
+if __name__ == "__main__":
+    rows = [json.loads(line) for line in open(Path(__file__).parent / "corpus" / "dialogues.jsonl", encoding="utf-8")]
+    strategies = [("one token per form", EachForm), ("same words, any order", SameWords), ("contained in one person, both ways", Contained),
+                  ("contained in one person, longer first", Shorter), ("the same, people declared by the caller", Registered)]
+    try:
+        import nameparser  # noqa: F401
+        strategies.insert(0, ("current service", FirstName))
+    except ImportError:
+        print("nameparser is missing: the current service is skipped")
+    print("dialogues with at least one: person split / two people joined / wrong value restored")
+    for name, make in strategies:
+        result = run(rows, make)
+        print(f"\n{name}")
+        for case, (n, split, joined, wrong) in result.items():
+            print(f"  {case:28} {n:3}  {split:3} / {joined:3} / {wrong:3}")
+        print(f"  {'TOTAL':28} {sum(r[0] for r in result.values()):3}  " + " / ".join(f"{sum(r[i] for r in result.values()):3}" for i in (1, 2, 3)))
