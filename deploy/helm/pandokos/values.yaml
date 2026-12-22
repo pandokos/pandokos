@@ -91,6 +91,12 @@ single:
 
 # The Pandokos configuration file, as YAML. Pandokos validates it, the chart does not. The keys the chart
 # manages (every *_file key it mounts, the three listener addresses, shutdown.readiness_delay) are refused.
+# Brokered calls (docs/operations/connections.md) are off by default. They are served by the inference Service and
+# Ingress and leave from the gateway pods: see networkPolicy.egress.
+#   config:
+#     credential-broker:
+#       call:
+#         enabled: true
 config: {}
 
 database:
