@@ -189,7 +189,7 @@ The fine validation is the Go code's; the checks are the floor.
 ```sql
     v_secret boolean := (NEW.base_url, NEW.private, NEW.scheme, NEW.header_name, NEW.username, NEW.token_url,
                          NEW.client_id, NEW.client_auth) IS DISTINCT FROM (OLD.base_url, …the same of OLD…);
-    v_grant  boolean := v_secret OR NEW.scopes IS DISTINCT FROM OLD.scopes;
+    v_grant  boolean := v_secret OR NOT (NEW.scopes <@ OLD.scopes AND NEW.scopes @> OLD.scopes);  -- a set
     …  -- the name is immutable, as today
     IF v_secret AND EXISTS (SELECT 1 FROM pandokos.connection_credential c
                              WHERE c.tenant_id = OLD.tenant_id AND c.connection_id = OLD.id) THEN
@@ -307,7 +307,7 @@ being the database's.
 Errors are the package's `*Error` and name the field (`scheme.token_url`, `scheme.scopes[3]`) and never quote
 the value. `CanonicalEndpointURL` shares the parsing of `CanonicalBaseURL` and differs in the trailing slash
 only. `DiscardOf`: `Grant` for any difference of base, private or scheme; `Credential` for the same but a
-difference of `Scopes` alone. The status constants gain `StatusRenewalFailing`.
+difference of `Scopes` alone, taken as a set: another order is no difference. The status constants gain `StatusRenewalFailing`.
 
 - Commit: `credential-broker: the client-credentials scheme type`.
 
@@ -350,12 +350,12 @@ T-1756, T-1758 to T-1760.
   `access_token_expires_at`, `failure`; `ConnectionGrantFailure`). `make generate`.
 - **`cbadmin`**: create and update read and write the members; the update computes `connection.DiscardOf`,
   deletes the client secret first when `Credential` (as today), and relies on the database for the grant; the
-  answer and the audit detail say `credential_discarded`, `grant_discarded` (true when a row existed: read
-  before the update). `view.go`: the `grant` member from `GetConnectionGrantView`, the status from
+  audit detail says `credential_discarded`, `grant_discarded` (true when a row existed: read before the update);
+  the answer shows the discard by the `credential` and the `grant` that are absent from it, as in 15.1. `view.go`: the `grant` member from `GetConnectionGrantView`, the status from
   `connection.StatusOf`. `credential.go`: writing clears the failure; revoking deletes the grant. The
   declarative member and the CLI flags (`--token-url`, `--client-id`, `--client-auth`, `--scope` repeatable);
-  the plan's conflict line when `DiscardOf` is true in either member and the target has a client secret or a
-  grant.
+  the plan's conflict line when `DiscardOf` says `Credential` and the target has a client secret: a change of the
+  scopes alone is an update.
 - **`call/resolve.go`, `call/renew.go`**:
 
 ```go

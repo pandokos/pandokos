@@ -150,7 +150,9 @@ The list stays closed: four types after the first pull request, five after the s
   `post` (both in the body). Never both in one request.
 - **`scopes`** (of a client-credentials connection, or of an application): up to 64 values of 1 to 255 bytes from
   `0x21`, `0x23`–`0x5B`, `0x5D`–`0x7E` (RFC 6749 §3.3), no repetition; may be empty, and then no `scope`
-  parameter is sent.
+  parameter is sent. They are a **set**: the same values in another order are no change, for the discard of §5.4
+  (the database's trigger included), the audit record and a declarative plan. The token request sends them in the
+  stored order.
 - **`authorization_params`** [2], of an application: a map of up to 16 extra parameters of the authorization
   address (`access_type: offline`, `prompt: consent`, …), the provider's own ways. Names match
   `^[a-z][a-z0-9_.]{0,63}$`; values are 1 to 255 bytes `0x20`–`0x7E`. Refused names, a closed list: those
@@ -739,7 +741,9 @@ release has yet published. No address, no scope, no secret.
 - **Declarative.** An entry of a tenant's `connections` takes the new members of `scheme`; for the second type
   that is `application` by name, with no `base_url`. No secret has a place in it. The export lists `connection
   <name>: credential` and `connection <name>: consent` as left out. A plan never proposes an update that would
-  discard a client secret or a grant: it is a conflict line and makes no call. An organization's document has no
+  discard what a person must give again, a client secret [1] or a consent [2]: it is a conflict line and makes no
+  call. A change of the scopes alone of a client-credentials connection is an update, with or without a token
+  obtained: the secret is kept and the next call obtains a token again. An organization's document has no
   member for applications yet (15.4).
 - **CLI.** `create` and `update` of a connection take the members [1]. `pandokos connection consent <name>
   [--return-url]`, `connection revoke-consent <name>`, `connection applications`; `pandokos organization
@@ -922,13 +926,13 @@ assertion of the first** but the counted values that plan.md lists per half. T-1
 | T-1766 | db | The event trigger: each reason writes one event that validates against the schema; the same reason again, and the passing classes, write none; after a success the next refusal writes again; no address or scope in the data. Second: the application's name, `consent_required` | 1, 2 |
 | T-1767 | db | Kernel migration 0031: a destination names the new type and the three old ones; a malformed name, a null, seventeen names are refused; `compatible-from 27`; L-24 as amended is clean and still refuses the same replacement of another constraint, in two statements, or without the bound | 1 |
 | T-1768 | api | Create, get, update: canonical members, defaults, `status`; each refusal of §5.1 is `400` with its field and writes nothing. Second: a connection names an application; the view has the name and the application's base address; an unknown name and another organization's are the same `400`; `base_url`, `private: true` or a client member on that type is `400`; `…/credential` on it is `409` | 1, 2 |
-| T-1769 | api | The discard through the API: each member of the first two rows of §5.4 removes the grant, said in answer and audit; the client's members remove the secret too, `scopes` does not; `description`, `enabled`, `access` remove nothing. Second: naming another application removes grant and started consent | 1, 2 |
+| T-1769 | api | The discard through the API: each member of the first two rows of §5.4 removes the grant, said in answer and audit; the client's members remove the secret too, `scopes` does not; the scopes in another order, `description`, `enabled`, `access` remove nothing. Second: naming another application removes grant and started consent | 1, 2 |
 | T-1770 | api | Writing the client secret keeps the grant and clears a failure; revoking it removes the grant. Second: `revokeConnectionConsent` removes grant and started consent, answers the three values of `service_revocation`, is `409` with neither and on a client-credentials connection, is audited | 1, 2 |
 | T-1771 | api | `startConnectionConsent`: the address (parsed) has the application's members and scopes; `expires_at`; `no-store`; the row has the state's hash, the two versions, the redirect address and a sealed verifier whose challenge is in the address; a second start voids the first; each refusal of §5.5 step 1 and of `return_url` writes nothing | 2 |
 | T-1772 | api | The consent operations and the tenant's list of applications: role matrix, a key limited by scopes, across tenants (`404`), a suspended tenant, one being deleted; organization and platform keys reach none | 2 |
 | T-1773 | api | The view: `grant` after a renewal and each failure class; absent for static types and after a discard; the `status` filter of the list; no sealed column reachable by the admin role. Second: after a consent, without a refresh token, absent after a change of the application's version | 1, 2 |
 | T-1774 | api | Audit: the rows of §5.13, each in its log; reads and refusals write none. Second: only the host of the return address | 1, 2 |
-| T-1775 | api | Declarative: a document with the type validates, plans, applies; the export has the members and the left-out line; an update that would discard a secret or a grant is a conflict and makes no call. Second: the second type, without `base_url` | 1, 2 |
+| T-1775 | api | Declarative: a document with the type validates, plans, applies; the export has the members and the left-out line; an update that would discard a client secret is a conflict and makes no call; a change of the scopes is an update, with or without a token obtained, and their order is no change. Second: the second type, without `base_url` | 1, 2 |
 | T-1776 | unit | CLI: the flags of the members; second: the commands of §5.11; every operation has a command | 1, 2 |
 | T-1777 | db | Client credentials: the first `Resolve` makes one token request, stores the token sealed, returns a `bearer` connection; the second makes none; nor does another resolver on the same database | 1 |
 | T-1778 | db | When (timestamps moved): no renewal before the margin, one at it; half the lifetime for a short token; no renewal by time without a lifetime | 1 |

@@ -57,9 +57,9 @@ const (
 // OAuth reports whether the credential of the scheme is obtained and renewed by the broker.
 func (s Scheme) OAuth() bool { return s.Type == TypeOAuth2ClientCredentials }
 
-// Equal reports whether two schemes say the same.
+// Equal reports whether two schemes say the same; the scopes are a set, so their order says nothing.
 func (s Scheme) Equal(o Scheme) bool {
-	return s.sameClient(o) && slices.Equal(s.Scopes, o.Scopes)
+	return s.sameClient(o) && slices.Equal(slices.Sorted(slices.Values(s.Scopes)), slices.Sorted(slices.Values(o.Scopes)))
 }
 
 // sameClient reports whether two schemes differ in the scopes at most.

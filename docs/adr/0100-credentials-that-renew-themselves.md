@@ -35,7 +35,9 @@ asked once per call or once per replica.
    restart ask the provider again.
 3. **A change of what a token was obtained for discards it** (D-11). `base_url`, `private`, any member of the scheme,
    the scopes included, discard the grant; all of them but the scopes also discard the client secret, as ADR 0098
-   decides for a destination. Revoking the client secret discards the grant; writing it keeps the token and clears
+   decides for a destination. The scopes are a set: their order alone changes nothing. A declarative plan refuses
+   only a change that would discard what a person must give again, the client secret: a change of the scopes is an
+   ordinary update. Revoking the client secret discards the grant; writing it keeps the token and clears
    the record of a failure. The database enforces the rule across roles: `connection.settings_version`, which no role
    writes, grows with each such change, a trigger deletes the grant, every read of a grant joins on the version and
    the gateway stores a result only on a row of the version it asked for. *Refused:* a lock of the connection by the

@@ -197,7 +197,8 @@ func TestDiscardThroughTheAPI(t *testing.T) {
 		{"client-id", obj{"scheme": ccScheme(obj{"client_id": "client-2"})}, true, true},
 		{"client-auth", obj{"scheme": ccScheme(obj{"client_auth": "post"})}, true, true},
 		{"scheme-type", obj{"scheme": obj{"type": "bearer"}}, true, true},
-		{"scopes", obj{"scheme": ccScheme(obj{"scopes": []string{"write", "read"}})}, false, true},
+		{"scopes", obj{"scheme": ccScheme(obj{"scopes": []string{"write"}})}, false, true},
+		{"scopes-order", obj{"scheme": ccScheme(obj{"scopes": []string{"write", "read"}})}, false, false},
 		{"description", obj{"description": "changed"}, false, false},
 		{"enabled", obj{"enabled": false}, false, false},
 		{"access", obj{"access": obj{"all": false, "service_accounts": []string{"caller"}}}, false, false},
@@ -220,7 +221,7 @@ func TestDiscardThroughTheAPI(t *testing.T) {
 				t.Errorf("the view's grant: %+v", got.Grant)
 			}
 			rows := w.audit(t)[n:]
-			if c.name == "the-same-scheme" { // an update that changes nothing writes no audit row
+			if c.name == "the-same-scheme" || c.name == "scopes-order" { // an update that changes nothing writes no audit row
 				if len(rows) != 0 {
 					t.Errorf("an update that changes nothing wrote %v", actions(rows))
 				}

@@ -28,7 +28,7 @@ GRANT INSERT (token_url, client_id, client_auth, scopes), UPDATE (token_url, cli
 
 -- What a stored client secret belongs to never changes while it exists. The settings version, which no role
 -- writes, grows with every change of what a token is obtained for: the destination, the presentation, the client
--- and the scopes.
+-- and the scopes, which are a set: their order alone changes nothing.
 CREATE OR REPLACE FUNCTION pandokos.connection_guard() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path = pg_catalog, pg_temp
@@ -38,7 +38,7 @@ DECLARE
                          NEW.client_id, NEW.client_auth)
         IS DISTINCT FROM (OLD.base_url, OLD.private, OLD.scheme, OLD.header_name, OLD.username, OLD.token_url,
                           OLD.client_id, OLD.client_auth);
-    v_grant  boolean := v_secret OR NEW.scopes IS DISTINCT FROM OLD.scopes;
+    v_grant  boolean := v_secret OR NOT (NEW.scopes <@ OLD.scopes AND NEW.scopes @> OLD.scopes);
 BEGIN
     IF NEW.name <> OLD.name THEN
         RAISE EXCEPTION 'the name of a connection is immutable' USING ERRCODE = 'check_violation';

@@ -445,3 +445,30 @@ func TestCallRecords(t *testing.T) {
 		t.Errorf("a record of a closed tenant: %v", err)
 	}
 }
+
+// The scopes of a connection are a set: their order alone leaves the settings version, and with it the grant.
+func TestSettingsVersionOfScopes(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	var id string
+	if err := w.d.Super(t).QueryRow(testCtx(t), `INSERT INTO pandokos.connection (tenant_id, name, base_url, scheme, token_url, client_id, client_auth, scopes)
+		VALUES ($1::uuid, 'renewing', 'https://api.example.test', 'oauth2_client_credentials', 'https://auth.example.test/token', 'client-1', 'basic', '{read,write}')
+		RETURNING id::text`, w.tid.String()).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	version := func() int {
+		return w.d.Count(t, `SELECT settings_version FROM pandokos.connection WHERE id = $1::uuid`, id)
+	}
+	set := func(scopes string) {
+		w.must(t, `UPDATE pandokos.connection SET scopes = $2::text[] WHERE id = $1::uuid`, id, scopes)
+	}
+	set("{write,read}")
+	if v := version(); v != 1 {
+		t.Errorf("another order: version %d, want 1", v)
+	}
+	set("{write}")
+	set("{write,admin}")
+	if v := version(); v != 3 {
+		t.Errorf("a scope less, then one more: version %d, want 3", v)
+	}
+}

@@ -17,8 +17,9 @@ const declaredOAuth = `connections:
 `
 
 // T-1775: a document with the client-credentials type validates, plans and applies; the export has the members and
-// the line that says the client secret is left out; an update that would discard the secret or a token obtained with
-// it is a conflict and makes no call.
+// the line that says the client secret is left out; an update that would discard the client secret is a conflict and
+// makes no call. A change of the scopes keeps the secret: it is an update, with or without a token obtained, and
+// their order is not a change.
 func TestClientCredentialsInADocument(t *testing.T) {
 	t.Parallel()
 	in := newInstallation(t)
@@ -74,7 +75,6 @@ func TestClientCredentialsInADocument(t *testing.T) {
 		"the token address":     {"auth.example.test/token", "auth.example.test/other"},
 		"the client identifier": {"client-1", "client-2"},
 		"the client's way":      {"client_id: client-1", "client_id: client-1\n      client_auth: post"},
-		"the scopes":            {"[read, write]", "[read]"},
 		"the base address":      {"/v1", "/v2"},
 	} {
 		p := in.plan(t, strings.Replace(declaredOAuth, change[0], change[1], 1))
@@ -88,5 +88,31 @@ func TestClientCredentialsInADocument(t *testing.T) {
 		if after := in.body(t, "/connections/crm"); after != before {
 			t.Errorf("%s: a conflict changed the connection: %s", what, after)
 		}
+	}
+
+	if got := lines(in.plan(t, strings.Replace(declaredOAuth, "[read, write]", "[write, read]", 1))); len(got) != 0 {
+		t.Errorf("the scopes in another order: the plan is %v", got)
+	}
+	fewer := strings.Replace(declaredOAuth, "[read, write]", "[read]", 1)
+	if got, want := lines(in.plan(t, fewer)), []string{"update connection crm"}; !slices.Equal(got, want) {
+		t.Errorf("other scopes with a stored secret and no token: the plan is %v, want %v", got, want)
+	}
+	// What a renewal stores; the administration reads none of the sealed value.
+	if _, err := in.api.DB.Super(t).Exec(testContext(t), `INSERT INTO pandokos.connection_grant
+		(tenant_id, connection_id, settings_version, key_version, access_id, access_sealed, access_obtained_at)
+		SELECT tenant_id, id, settings_version, 1, pandokos.uuid_v7(), decode(repeat('00', 61), 'hex'), now()
+		FROM pandokos.connection WHERE name = 'crm'`); err != nil {
+		t.Fatal(err)
+	}
+	p = in.plan(t, fewer)
+	if got, want := lines(p), []string{"update connection crm"}; !slices.Equal(got, want) {
+		t.Fatalf("other scopes with a token obtained: the plan is %v, want %v", got, want)
+	}
+	if r := in.apply(t, p); r.Conflicts != 0 {
+		t.Errorf("%d conflicts", r.Conflicts)
+	}
+	after := in.body(t, "/connections/crm")
+	if !strings.Contains(after, `"credential":{`) || strings.Contains(after, `"grant":{`) || strings.Contains(after, `"write"`) {
+		t.Errorf("after the scopes changed, the secret stays and the token goes: %s", after)
 	}
 }

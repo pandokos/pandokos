@@ -292,8 +292,7 @@ func TestDiscardOf(t *testing.T) {
 	}
 	scopes := map[string]func(*connection.Scheme){
 		"fewer scopes": func(s *connection.Scheme) { s.Scopes = []string{"read"} },
-		"scopes order": func(s *connection.Scheme) { s.Scopes = []string{"write", "read"} },
-		"no scopes":    func(s *connection.Scheme) { s.Scopes = nil },
+				"no scopes":    func(s *connection.Scheme) { s.Scopes = nil },
 	}
 	for name, f := range destination {
 		check(name, change(f), both)
@@ -309,6 +308,12 @@ func TestDiscardOf(t *testing.T) {
 		if old.Equal(with(old, f)) {
 			t.Errorf("%s: Equal does not see the change", name)
 		}
+	}
+	// The scopes are a set: another order says the same.
+	reordered := func(s *connection.Scheme) { s.Scopes = []string{"write", "read"} }
+	check("scopes order", change(reordered), none)
+	if !old.Equal(with(old, reordered)) {
+		t.Error("scopes order: Equal is false")
 	}
 	same := func(s *connection.Scheme) { s.Scopes = []string{"read", "write"} }
 	check("equal scopes", change(same), none)

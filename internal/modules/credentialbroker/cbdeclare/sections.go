@@ -182,7 +182,8 @@ func stated(d string) *string {
 }
 
 // plan creates what is missing and updates what differs. It never deletes a connection, and an update that would
-// discard a stored credential is a conflict: applying a document never destroys a credential.
+// discard a stored credential is a conflict: applying a document never destroys what a person must give again. A
+// token the broker obtained is not such a thing: it is obtained again at the next call.
 func plan(p *declare.Planner, st *declare.State, v any) error {
 	id := p.Target.Tenant
 	have := map[string]adminapi.Connection{}
@@ -205,10 +206,8 @@ func plan(p *declare.Planner, st *declare.State, v any) error {
 			return err
 		}
 		switch {
-		case (discard.Credential || discard.Grant) && cur.Credential != nil:
-			p.Conflict(res, "changing "+declare.Join(discarding)+" discards the stored credential or what was obtained with it: revoke it first")
-		case discard.Grant && cur.Grant != nil:
-			p.Conflict(res, "changing "+declare.Join(discarding)+" discards what was obtained for the connection: revoke its credential first")
+		case discard.Credential && cur.Credential != nil:
+			p.Conflict(res, "changing "+declare.Join(discarding)+" discards the stored credential: revoke it first")
 		case len(changed) > 0:
 			name := w.Name
 			p.Update(res, declare.Join(changed), func(ctx context.Context, c *adminapi.Client) error {

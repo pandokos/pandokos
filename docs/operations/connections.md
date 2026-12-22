@@ -87,7 +87,7 @@ it and renews it; the program that calls sees none of this.
 | `token_url` | The token endpoint, `https://host[:port][/path]`; `http` only for a private connection. As `base_url`, but a trailing slash is kept |
 | `client_id` | 1 to 512 printable ASCII characters. Not a secret: it is shown and audited |
 | `client_auth` | `basic` (default: the identifier and secret, form-encoded, in `Authorization: Basic`) or `post` (both in the body). Never both |
-| `scopes` | Up to 64 values of 1 to 255 printable ASCII characters without space, quote or backslash, none repeated. Empty: no `scope` is sent |
+| `scopes` | Up to 64 values of 1 to 255 printable ASCII characters without space, quote or backslash, none repeated. Their order says nothing. Empty: no `scope` is sent |
 
 The secret, 1 to 8192 printable ASCII characters with no space at either end, is written as any credential
 ([section 4](#4-the-credential)).
@@ -192,7 +192,7 @@ header name) changes nothing. Changing the description, `enabled` or `access` le
 
 With client credentials, `token_url`, `client_id` and `client_auth` are members of `scheme` too, so the rule covers them,
 and the access token is discarded with the secret. **A change of the scopes** discards the access token and keeps the
-secret. Revoking the secret discards the token. Writing a new secret keeps a token already obtained, which serves until
+secret; the same scopes in another order change nothing. Revoking the secret discards the token. Writing a new secret keeps a token already obtained, which serves until
 it is renewed, and clears a failure.
 
 Check the address shown in the answer before you enter a secret again: the rule cannot stop a person who does not.
@@ -266,10 +266,10 @@ A tenant [document](declarative.md) has the member `connections`; an entry has t
 secret**. `export` writes every connection, by name, and lists `connection <name>: credential` as left out for each that
 has one. `apply` creates what is missing and updates what differs; a member left out leaves what the connection has
 (`description: ""` clears the description); an entry whose `base_url` is `http` states `private: true`; a
-connection that is not in the document is reported and never deleted; an update that would discard a stored credential, or the
-scopes of a connection with client credentials while its secret is stored, is a `conflict` and is not made (revoke the
-credential first). `export` never holds a client secret or a token. A plan decides on what it read: a credential written after
-the plan was read is discarded by the update, and the audit record says so.
+connection that is not in the document is reported and never deleted; an update that would discard a stored credential is a
+`conflict` and is not made (revoke the credential first). A change of the scopes keeps the client secret, so it is an
+ordinary update: the next call obtains a token again. `export` never holds a client secret or a token. A plan decides on
+what it read: a credential written after the plan was read is discarded by the update, and the audit record says so.
 
 Reading a tenant for `export` or `apply` reads its connections, so **the caller needs `connection:read`**, whatever the
 document holds. Setting `access` needs `connection:use`.
