@@ -22,9 +22,9 @@ func TestMigration0028(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(all) != 28 || all[len(all)-1].Version != 28 || all[len(all)-1].Name != "connections" {
+	if len(all) != 29 || all[27].Name != "connections" || all[28].Name != "role_names" {
 		last := all[len(all)-1]
-		t.Fatalf("%d migrations, the last is %s; want 28, the last 0028_connections", len(all), last.ID())
+		t.Fatalf("%d migrations, the last is %s; want 29: 0028_connections and the kernel's 0029_role_names", len(all), last.ID())
 	}
 	for i, m := range all {
 		if m.Version != i+1 {
@@ -47,8 +47,8 @@ func TestMigration0028(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(withProbe) != 29 || withProbe[28].Name != "probe" {
-		t.Errorf("with the probe the list has %d migrations, want 29 ending with the probe", len(withProbe))
+	if len(withProbe) != 30 || withProbe[29].Name != "probe" {
+		t.Errorf("with the probe the list has %d migrations, want 30 ending with the probe", len(withProbe))
 	}
 
 	sum, err := os.ReadFile("migrations.sum")

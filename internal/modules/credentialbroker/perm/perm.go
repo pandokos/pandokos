@@ -24,10 +24,17 @@ var all = []authz.Permission{
 	{Name: Write, Description: "Creating and changing a connection; enabling and disabling it", Scope: authz.ScopeTenant, Rank: 1130, Roles: []string{authz.RoleCredentialManager}},
 	{Name: Rotate, Description: "Writing and replacing the credential of a connection", Scope: authz.ScopeTenant, Rank: 1140, Roles: []string{authz.RoleCredentialManager}},
 	{Name: Delete, Description: "Revoking the credential of a connection; deleting a connection", Scope: authz.ScopeTenant, Rank: 1150, Roles: []string{authz.RoleCredentialManager}},
-	{Name: Use, Description: "Calling an external API through a connection that admits the account", Scope: authz.ScopeTenant, Rank: 1160},
+	{Name: Use, Description: "Calling an external API through a connection that admits the account", Scope: authz.ScopeTenant, Rank: 1160, Roles: []string{RoleUser}},
 }
 
-func init() { authz.Declare(Owner, all...) }
+// RoleUser is the built-in role that lets a program use the module: what enables a service account to call
+// through a connection that admits it.
+const RoleUser = "connection-user"
+
+func init() {
+	authz.DeclareRoles(Owner, authz.RoleDecl{Name: RoleUser, Scope: authz.ScopeTenant, Members: false, Order: 140, Description: "Calls external APIs through the connections that admit the account"})
+	authz.Declare(Owner, all...)
+}
 
 // All returns the permissions of the module, as declared to the catalogue.
 func All() []authz.Permission {

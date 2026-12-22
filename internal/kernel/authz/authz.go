@@ -138,7 +138,7 @@ func init() {
 	DeclareRoles(kernelOwner,
 		RoleDecl{Name: RoleOwner, Scope: ScopeTenant, Members: true, Order: 10, Description: "Holds every permission of the tenant, now and when permissions are added"},
 		RoleDecl{Name: RoleTenantAdmin, Scope: ScopeTenant, Members: true, Order: 20, Description: "Administers one tenant day to day: everything but what is kept for owners"},
-		RoleDecl{Name: RoleCredentialManager, Scope: ScopeTenant, Members: true, Order: 30, Description: "Manages the provider credentials of the tenant"},
+		RoleDecl{Name: RoleCredentialManager, Scope: ScopeTenant, Members: true, Order: 30, Description: "Manages the credentials of the tenant"},
 		RoleDecl{Name: RoleAuditor, Scope: ScopeTenant, Members: true, Order: 50, Description: "Reads how the tenant is configured, who may do what, what the platform did in it, and the tenant's audit log"},
 		RoleDecl{Name: RoleDeveloper, Scope: ScopeTenant, Members: true, Order: 60, Description: "Issues virtual keys and calls models"},
 		RoleDecl{Name: RoleReadOnly, Scope: ScopeTenant, Members: true, Order: 80, Description: "Reads everything of the tenant that can be read"},

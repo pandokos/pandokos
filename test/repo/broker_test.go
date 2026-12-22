@@ -127,7 +127,7 @@ func TestBrokerStatements(t *testing.T) {
 	}
 }
 
-// TestBrokerMigrations is T-R154: one sequence without a gap over three directories, 0028 in the broker's, and
+// TestBrokerMigrations is T-R154: one sequence without a gap over three directories, 0028 in the broker's and 0029 in the kernel's, and
 // sqlc.yaml with three entries that share one schema list.
 func TestBrokerMigrations(t *testing.T) {
 	files := contractReadMigrations(t, contractMap(t))
@@ -135,13 +135,16 @@ func TestBrokerMigrations(t *testing.T) {
 	for _, f := range files {
 		versions[f.version] = f.owner + "/" + f.name
 	}
-	for v := 1; v <= 28; v++ {
+	for v := 1; v <= 29; v++ {
 		if versions[v] == "" {
 			t.Errorf("version %d has no file", v)
 		}
 	}
 	if got := versions[28]; got != brokerName+"/0028_connections.sql" {
 		t.Errorf("version 28 is %q, want %s/0028_connections.sql", got, brokerName)
+	}
+	if got := versions[29]; got != "kernel/0029_role_names.sql" {
+		t.Errorf("version 29 is %q, want kernel/0029_role_names.sql", got)
 	}
 	var conf struct {
 		SQL []struct {

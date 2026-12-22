@@ -22,9 +22,9 @@ Besides the roles below, the organization scope has three built-in roles, held b
 rule against escalation (section 4) applies to them: whoever creates an organization key holds every permission of the
 roles it gives. The platform roles no longer hold `tenant:write`: a platform administrator creates no tenant.
 
-Eight roles are for a tenant and two for the platform. They are defined in code and cannot be changed.
-Every role also holds `identity:read`. A person can hold every role but `inference`; every tenant
-role can be given to a service account.
+Nine roles are for a tenant and two for the platform. They are defined in code and cannot be changed.
+Every role but `inference` and `connection-user` also holds `identity:read`. A person can hold every role but
+those two; every tenant role can be given to a service account.
 
 | Role | Scope | What it is for |
 |---|---|---|
@@ -36,6 +36,7 @@ role can be given to a service account.
 | `developer` | tenant | Issues and revokes virtual keys and calls models; reads usage and limits |
 | `inference` | tenant | Calls models: `model:invoke` and `credential:use`. A workload role; a person cannot hold it |
 | `read-only` | tenant | Every tenant permission whose action is `read` |
+| `connection-user` | tenant | Calls external APIs through the connections that admit the account: `connection:use`. A workload role; a person cannot hold it |
 | `platform-admin` | platform | Administers the installation: every platform permission |
 | `platform-auditor` | platform | Reads the installation: tenants, keys, catalogue, issuers, limits, users, support actions, the platform's audit log (`platform_audit:read`) and the usage totals per organization (`platform_usage:read`); reads no credential of a tenant and no usage of a tenant |
 | `organization-admin` | organization | Administers one organization: every permission of the organization scope. Held by keys of the organization (`pdk_o…`) only |

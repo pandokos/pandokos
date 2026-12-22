@@ -58,6 +58,10 @@ func roleStatements(c context.Context, t *testing.T, d *dbtest.Database, admin *
 		if none, err := q.ListTenantRoles(c, queries.ListTenantRolesParams{Sort: "-created_at", State: "inactive", PageSize: 10, AfterID: "00000000-0000-7000-8000-000000000000"}); err != nil || len(none) != 0 {
 			t.Errorf("ListTenantRoles of another state: %+v %v", none, err)
 		}
+		mark("ListTenantRoleNames")
+		if names, err := q.ListTenantRoleNames(c); err != nil || !reflect.DeepEqual(names, []string{"reader-230"}) {
+			t.Errorf("ListTenantRoleNames: %v %v", names, err)
+		}
 		mark("LockTenantRole")
 		if l, err := q.LockTenantRole(c, "reader-230"); err != nil || l.ID != roleID || l.State != "active" || !reflect.DeepEqual(l.Permissions, perms) {
 			t.Errorf("LockTenantRole: %+v %v", l, err)

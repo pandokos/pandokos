@@ -105,13 +105,13 @@ func TestPermissionReferenceIsGenerated(t *testing.T) {
 	})
 }
 
-// TestBuiltinNamesInMigration is T-R60: the names that migration 0014 refuses for a custom role
-// are exactly the names of the built-in roles, and the two prefixes are there.
+// TestBuiltinNamesInMigration is T-R60: the names that the database refuses for a custom role (the check of
+// migration 0014, replaced by 0029) are exactly the names of the built-in roles, and the two prefixes are there.
 func TestBuiltinNamesInMigration(t *testing.T) {
-	sql := read(t, "internal/kernel/store/migrations/sql/0014_roles_support.sql")
+	sql := read(t, "internal/kernel/store/migrations/sql/0029_role_names.sql")
 	m := regexp.MustCompile(`(?s)tenant_role_name_not_builtin CHECK \(\s*name NOT IN \((.*?)\)`).FindStringSubmatch(sql)
 	if m == nil {
-		t.Fatal("migration 0014 has no constraint tenant_role_name_not_builtin of the form name NOT IN (...)")
+		t.Fatal("migration 0029 has no constraint tenant_role_name_not_builtin of the form name NOT IN (...)")
 	}
 	var got []string
 	for _, n := range regexp.MustCompile(`'([^']+)'`).FindAllStringSubmatch(m[1], -1) {
@@ -120,7 +120,7 @@ func TestBuiltinNamesInMigration(t *testing.T) {
 	var want []string
 	for _, r := range authz.Roles() {
 		// The names of the roles of an organization are refused by the API (createRole checks every built-in
-		// name); the constraint of migration 0014 is its backstop and is not changed by 0021.
+		// name); the constraint is its backstop and is not changed by 0021.
 		if r.Scope != authz.ScopeOrganization {
 			want = append(want, r.Name)
 		}
@@ -487,8 +487,8 @@ func TestRolesBelongToTheirOwner(t *testing.T) {
 					declaring[pkg] = true
 				case *ast.BasicLit:
 					// The listener of the data plane has the name of the role: a listener, not a role.
-					if strings.HasPrefix(rel, "internal/kernel/") && n.Kind == token.STRING && moduleRoles[strings.Trim(n.Value, "\"`")] &&
-						!(rel == "internal/kernel/authn/token.go" && constants["ListenerInference"] == strings.Trim(n.Value, `"`)) {
+					listener := rel == "internal/kernel/authn/token.go" && constants["ListenerInference"] == strings.Trim(n.Value, `"`)
+					if !listener && strings.HasPrefix(rel, "internal/kernel/") && n.Kind == token.STRING && moduleRoles[strings.Trim(n.Value, "\"`")] {
 						t.Errorf("%s holds %s, the name of a role of a module", rel, n.Value)
 					}
 				}

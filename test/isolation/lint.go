@@ -1036,7 +1036,9 @@ func lintOrganization(ctx context.Context, conn *pgx.Conn, spec Spec, rels []rel
 // treated as created here: no binary built for schema compatibleFrom knows them, unless a migration up to
 // compatibleFrom created them first (L-24 as amended by sprint 13.2). And a foreign key of an existing table may be
 // replaced by constraint triggers of its name, on the referencing and the referenced tables, in the same migration
-// (replacedForeignKeys, L-24 as amended by sprint 13.2: the gateway's reference to an identity).
+// (replacedForeignKeys, L-24 as amended by sprint 13.2: the gateway's reference to an identity). And the check of
+// reserved names of a custom role may be replaced by one with a wider list, NOT VALID (L-24 as amended by
+// sprint 15.1: widensReservedNames).
 func LintRollingMigration(version, compatibleFrom int, sql string, earlier []string) []Finding {
 	if compatibleFrom >= version {
 		return nil
@@ -1219,7 +1221,7 @@ func rollingProblem(st string, created map[string]bool, earlier []string, replac
 			return ""
 		}
 		actions := splitTopLevel(m[2])
-		if widensCheck(actions, earlier) {
+		if widensCheck(actions, earlier) || widensReservedNames(actions, earlier) {
 			return ""
 		}
 		for _, action := range actions {
@@ -1296,6 +1298,73 @@ func widensCheck(actions []string, earlier []string) bool {
 		}
 	}
 	return true
+}
+
+// reservedNameChecks are the checks of reserved names whose violation a binary of an earlier release reports as
+// a client error: it answers the name as it answers those it knows.
+var reservedNameChecks = map[string]bool{"tenant_role_name_not_builtin": true}
+
+var (
+	reAddCheckNotValid = regexp.MustCompile(`(?is)^ADD\s+CONSTRAINT\s+(\S+)\s+CHECK\s*\(\s*(\w+)\s+NOT\s+IN\s*\(([^()]*)\)(.*)\)\s*NOT\s+VALID\s*;?$`)
+)
+
+// widensReservedNames is the other change of an existing constraint that a rolling migration may make (L-24 as
+// amended by sprint 15.1): the two actions DROP CONSTRAINT c, ADD CONSTRAINT c CHECK (col NOT IN (...) rest)
+// NOT VALID of one statement, c being one of reservedNameChecks, where the last earlier definition of c has the
+// same column and the same rest and the new list holds every value of its list. A binary of the earlier schema
+// is refused only the new names, which it reports as a client error; no existing row is checked.
+func widensReservedNames(actions []string, earlier []string) bool {
+	if len(actions) != 2 {
+		return false
+	}
+	drop := reDropConstraint.FindStringSubmatch(strings.Join(strings.Fields(actions[0]), " "))
+	add := reAddCheckNotValid.FindStringSubmatch(strings.Join(strings.Fields(actions[1]), " "))
+	if drop == nil || add == nil || normName(drop[1]) != normName(add[1]) || !reservedNameChecks[normName(add[1])] {
+		return false
+	}
+	reOld := regexp.MustCompile(`(?is)CONSTRAINT\s+"?` + regexp.QuoteMeta(normName(add[1])) + `"?\s+CHECK\s*\(\s*(\w+)\s+NOT\s+IN\s*\(([^()]*)\)(.*)`)
+	var oldCol, oldList, oldRest string
+	for _, e := range earlier { // the last definition is the one in force
+		for _, st := range splitStatements(stripComments(e)) {
+			if m := reOld.FindStringSubmatch(strings.Join(strings.Fields(st), " ")); m != nil {
+				oldCol, oldList, oldRest = m[1], m[2], checkRest(m[3])
+			}
+		}
+	}
+	if oldCol == "" || !strings.EqualFold(oldCol, add[2]) || oldRest != strings.TrimSpace(add[4]) {
+		return false
+	}
+	have := map[string]bool{}
+	for _, v := range splitTopLevel(add[3]) {
+		have[strings.TrimSpace(v)] = true
+	}
+	for _, v := range splitTopLevel(oldList) {
+		if !have[strings.TrimSpace(v)] {
+			return false
+		}
+	}
+	return true
+}
+
+// checkRest is what follows the list of a check up to the parenthesis that closes the check: s is the text of
+// the statement after that list.
+func checkRest(s string) string {
+	depth, quoted := 0, false
+	for i, r := range s {
+		switch {
+		case r == '\'':
+			quoted = !quoted
+		case quoted:
+		case r == '(':
+			depth++
+		case r == ')':
+			if depth == 0 {
+				return strings.TrimSpace(s[:i])
+			}
+			depth--
+		}
+	}
+	return strings.TrimSpace(s)
 }
 
 var (
