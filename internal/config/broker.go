@@ -17,10 +17,10 @@ type CredentialBroker struct {
 	// Call is the entry of brokered calls on the data plane.
 	Call CredentialBrokerCall `yaml:"call"`
 	// OAuth configures the renewal of credentials.
-	OAuth CredentialBrokerOAuth `yaml:"-"` // no key yet
+	OAuth CredentialBrokerOAuth `yaml:"oauth"`
 }
 
-// CredentialBrokerOAuth configures the OAuth grant.
+// CredentialBrokerOAuth configures the OAuth grant of a connection.
 type CredentialBrokerOAuth struct {
 	TokenTimeout Duration `yaml:"token_timeout"` // one token request
 }
@@ -37,6 +37,10 @@ type CredentialBrokerCall struct {
 func defaultBrokerCall() CredentialBrokerCall {
 	return CredentialBrokerCall{Timeout: Duration(time.Minute), MaxDuration: Duration(5 * time.Minute),
 		MaxRequestBodyBytes: 10 << 20, MaxConcurrent: 128}
+}
+
+func defaultBrokerOAuth() CredentialBrokerOAuth {
+	return CredentialBrokerOAuth{TokenTimeout: Duration(10 * time.Second)}
 }
 
 func brokerKeys() []keyDef {
@@ -60,6 +64,8 @@ func brokerKeys() []keyDef {
 			}),
 		serveDef("credential-broker.call.max_concurrent", "integer", "128", "Brokered calls in flight in one instance, above which a call gets 503; 1 to 10000",
 			setInt(func(c *Config) *int { return &c.CredentialBroker.Call.MaxConcurrent })),
+		serveDef("credential-broker.oauth.token_timeout", "duration", "10s", "Time allowed to one token request of a connection whose credential is renewed; 1s to 60s",
+			setDuration(func(c *Config) *Duration { return &c.CredentialBroker.OAuth.TokenTimeout })),
 	}
 }
 
@@ -75,7 +81,11 @@ func validateBroker(c *Config) []Problem {
 		b.Networks[i] = p.String()
 		b.PrivateNetworks = append(b.PrivateNetworks, p)
 	}
-	return validateBrokerCall(&b.Call)
+	ps := validateBrokerCall(&b.Call)
+	if d := time.Duration(b.OAuth.TokenTimeout); d < time.Second || d > time.Minute {
+		ps = append(ps, Problem{Key: "credential-broker.oauth.token_timeout", Message: "must be between 1s and 60s"})
+	}
+	return ps
 }
 
 func validateBrokerCall(c *CredentialBrokerCall) []Problem {

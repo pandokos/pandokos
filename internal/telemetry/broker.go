@@ -23,7 +23,19 @@ var (
 	BrokerOutcomes = []string{"ok", "pandokos_error", "client_cancelled", "client_error", "timeout", "upstream_aborted", "shutdown_aborted"}
 	BrokerCodes    = []string{"unauthenticated", "invalid_request", "not_found", "tenant_suspended", "forbidden",
 		"connection_not_found", "connection_disabled", "no_credential", "request_too_large", "destination_not_allowed",
-		"upstream_unreachable", "upstream_timeout", "unavailable", "internal"}
+		"upstream_unreachable", "upstream_timeout", "unavailable", "internal", "renewal_failed"}
+)
+
+// The attributes of the metric of token requests (M88).
+const (
+	AttrBrokerGrant        = "pandokos.broker.grant"
+	AttrBrokerTokenOutcome = "pandokos.broker.token.outcome"
+)
+
+// The closed values of the metric of token requests: the grants, and "ok" or the class of the failure.
+var (
+	BrokerGrants        = []string{"client_credentials"}
+	BrokerTokenOutcomes = []string{"ok", "invalid_client", "refused", "status", "unreachable", "answer", "egress"}
 )
 
 // BrokerCall is one brokered call as the metrics see it: no field can hold an identifier of a tenant, a caller, a
@@ -69,4 +81,11 @@ func (m *Metrics) BrokerActive(delta int64) {
 }
 
 // TokenRequest records one token request (M88).
-func (m *Metrics) TokenRequest(context.Context, string, string, time.Duration) {}
+func (m *Metrics) TokenRequest(ctx context.Context, grant, outcome string, d time.Duration) {
+	if m == nil || m.inst == nil {
+		return
+	}
+	m.inst.brokerToken.Record(ctx, d.Seconds(), metric.WithAttributes(
+		attribute.String(AttrBrokerGrant, valueOf(BrokerGrants, grant)),
+		attribute.String(AttrBrokerTokenOutcome, valueOf(BrokerTokenOutcomes, outcome))))
+}

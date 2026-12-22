@@ -36,6 +36,8 @@ type gatewayParts struct {
 	unlimited *resolver.UnlimitedAuditor
 	limits    *resolver.Limits
 	broker    *call.Resolver // nil while brokered calls are off
+	// brokerMeter is where token requests are measured, set once the metrics exist.
+	brokerMeter *telemetry.Metrics
 }
 
 // setupGateway builds what the limits and the counter store need of the gateway role: the caches, the opener,
