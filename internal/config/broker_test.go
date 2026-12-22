@@ -64,6 +64,34 @@ func TestBrokerPrivateNetworks(t *testing.T) {
 		}
 	})
 
+	t.Run("deprecated from the start", func(t *testing.T) {
+		for _, k := range Keys() {
+			if k.Name == brokerNetworksKey && !strings.HasPrefix(k.Description, "Deprecated") {
+				t.Errorf("the description is %q, want one that starts with Deprecated", k.Description)
+			}
+		}
+		warned := func(environ ...string) (found []string) {
+			src := validSource(t)
+			src.Environ = append(src.Environ, environ...)
+			_, ws, err := Load(src)
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			for _, w := range ws {
+				if w.Key == brokerNetworksKey {
+					found = append(found, w.Message)
+				}
+			}
+			return found
+		}
+		if w := warned(); len(w) != 0 {
+			t.Errorf("an empty list warns: %v", w)
+		}
+		if w := warned(env + "=10.0.0.0/8"); len(w) != 1 || !strings.HasPrefix(w[0], "deprecated") {
+			t.Errorf("a set list: warnings %v, want one deprecation", w)
+		}
+	})
+
 	t.Run("from the environment", func(t *testing.T) {
 		src := validSource(t)
 		src.Environ = append(src.Environ, env+"=10.1.2.3/16,fd12:3456::/32")
