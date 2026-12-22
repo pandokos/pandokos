@@ -96,6 +96,7 @@ packages:
 tables:
   credential-broker:
     - connection
+    - connection_call
     - connection_credential
     - connection_service_account
   kernel:

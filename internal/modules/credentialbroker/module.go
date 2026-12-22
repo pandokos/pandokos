@@ -35,13 +35,13 @@ func (*broker) Permissions() []authz.Permission { return perm.All() }
 func (*broker) Roles() []authz.Role             { return authz.RolesOf(Name) }
 func (*broker) Migrations() fs.FS               { return migrations.FS() }
 func (*broker) Tables() []string {
-	return []string{"connection", "connection_credential", "connection_service_account"}
+	return []string{"connection", "connection_call", "connection_credential", "connection_service_account"}
 }
 func (*broker) EventTypes() []outbox.EventType   { return nil }
 func (*broker) Sections() []declare.Section      { return cbdeclare.Sections() }
 func (*broker) ExportKinds() []tenantexport.Kind { return nil }
 func (*broker) Lifecycle() module.Lifecycle {
-	return module.Lifecycle{Erase: eraseConnections, Move: movePart()}
+	return module.Lifecycle{Erase: erase, Move: movePart()}
 }
 
 // credentialDomain is the key domain of the credentials of connections.
