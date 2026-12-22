@@ -1,7 +1,7 @@
 ---
 id: EPIC-15
 title: Credential broker
-status: todo
+status: in-progress
 release: v0.6
 depends_on: [EPIC-14, EPIC-13]
 ---
@@ -120,6 +120,11 @@ Each a separate decision, after 1.0 and only when a concrete need appears (secti
 limits per connection (the `llm-gateway` limits are about tokens and cost and are not reused as they
 are); credentials supplied by the organization or the platform and shared with tenants.
 `llm-gateway` does not use the broker for its provider keys.
+
+Also after 1.0, and only if the need is confirmed: a request for a private network that starts from a tenant and is
+authorized by its organization and then by the platform. It would replace `credential-broker.private_networks`, the
+one list for the whole installation that sprint 15.1 introduces as provisional and deprecated from the start
+(maintainer, 2026-12-22).
 
 ## Risks
 

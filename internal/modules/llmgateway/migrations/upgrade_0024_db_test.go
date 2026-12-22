@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pandokos/pandokos/internal/composition"
 	"github.com/pandokos/pandokos/internal/kernel/module"
 	"github.com/pandokos/pandokos/internal/kernel/store/migrate"
-	"github.com/pandokos/pandokos/internal/modules/llmgateway"
 	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/isolation"
 )
@@ -19,7 +19,8 @@ import (
 // mapping; the ledger row declares compatible-from 20; a second run applies nothing; the lint of rule L-24 accepts
 // the file.
 func TestUpgrade0024(t *testing.T) {
-	ms, err := module.Migrations([]module.Module{llmgateway.New(llmgateway.Options{})})
+	// The binary's list: the kernel numbers a file above another module's, so the gateway alone has a gap.
+	ms, err := module.Migrations(composition.Declared())
 	if err != nil {
 		t.Fatal(err)
 	}

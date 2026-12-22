@@ -96,6 +96,7 @@ func New(o Options) module.Module { return &gateway{o: o} }
 
 func (*gateway) Name() string                     { return Name }
 func (*gateway) Permissions() []authz.Permission  { return perm.All() }
+func (*gateway) Roles() []authz.Role              { return authz.RolesOf(Name) }
 func (*gateway) Migrations() fs.FS                { return migrations.FS() }
 func (*gateway) Tables() []string                 { return append([]string(nil), tables...) }
 func (*gateway) EventTypes() []outbox.EventType   { return events.Types() }

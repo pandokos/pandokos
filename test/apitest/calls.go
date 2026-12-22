@@ -41,6 +41,8 @@ type Params struct {
 	SupportAction     string // {action}; NoUser when empty (a well-formed identifier that no row has)
 	Destination       string // {destination} of an event destination; NoUser when empty
 
+	Connection string // {connection} of the credential broker, a name; NoConnection when empty
+
 	// The identities of sprint 13.2; each is NoUser when empty.
 	PlatformAccount string // {service_account} of /v1/platform-service-accounts
 	PlatformMapping string // {mapping} of /v1/platform-subject-mappings
@@ -58,6 +60,9 @@ const NoOrganization = "no-such-organization"
 // NoOrganizationKey is the {key} of a call on an organization's keys whose Params name none: a well-formed key ID that
 // no organization has.
 const NoOrganizationKey = "oaaaaaaaaaaaaaaaa"
+
+// NoConnection is the {connection} of a call whose Params name none: a well-formed name that no connection has.
+const NoConnection = "no-such-connection"
 
 // NoRole is the {role} of a call whose Params name none: a well-formed name that no role has.
 const NoRole = "no-such-role"
@@ -306,6 +311,14 @@ func CallFor(tb testing.TB, op adminapi.Operation, p Params) Call {
 		body = map[string]any{"reason": "test", "permissions": []string{"member:read"}}
 	case "disableOrganizationTenantCredential", "revokeOrganizationTenantCredential":
 		body = map[string]any{"reason": "test"}
+	case "listConnections", "getConnection", "deleteConnection", "revokeConnectionCredential":
+		// Sprint 15.1: the reads and the removals of connections and of their credentials.
+	case "createConnection":
+		body = map[string]any{"name": UniqueName("conn"), "base_url": "https://api.example.test", "scheme": map[string]any{"type": "bearer"}}
+	case "updateConnection":
+		body = map[string]any{"description": "changed by a test"}
+	case "writeConnectionCredential":
+		body = map[string]any{"secret": fixtures.CanaryCredential}
 	default:
 		tb.Fatalf("apitest.CallFor does not know the operation %s: add it", op.ID)
 	}
@@ -324,6 +337,7 @@ func CallFor(tb testing.TB, op adminapi.Operation, p Params) Call {
 	path := strings.ReplaceAll(route, "{organization}", orDefault(p.Organization, NoOrganization))
 	path = strings.ReplaceAll(path, "{tenant}", p.Tenant)
 	path = strings.ReplaceAll(path, "{credential}", p.Credential)
+	path = strings.ReplaceAll(path, "{connection}", orDefault(p.Connection, NoConnection))
 	path = strings.ReplaceAll(path, "{service_account}", p.ServiceAccount)
 	path = strings.ReplaceAll(path, "{provider}", p.Provider)
 	path = strings.ReplaceAll(path, "{endpoint}", p.Endpoint)

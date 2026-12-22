@@ -229,6 +229,7 @@ func (f *fixt) steps(t *testing.T) []step {
 	var orgReader adminapi.OrganizationAPIKeyCreated
 	var newTenant adminapi.OrganizationTenantCreated
 	closing := f.closing
+	var conn adminapi.Connection
 	var cred1, cred2, rotated adminapi.Credential
 	var newRole adminapi.Role
 	var newAction adminapi.SupportAction
@@ -321,6 +322,52 @@ func (f *fixt) steps(t *testing.T) []step {
 				decode(r, &cred2)
 				return []auditRow{f.tenantActor(auditRow{Action: "credential.create", ResourceType: "credential", ResourceID: cred2.ID, RequestID: rid(r),
 					Detail: map[string]any{"provider": "anthropic", "label": "audited-second", "fingerprint": cred2.Fingerprint, "hint": cred2.Hint, "is_default": false, "validated": false}}, tid)}
+			}},
+		// Sprint 15.1: connections. One is created, changed, given a credential, loses it and is deleted.
+		{"createConnection",
+			func() *apitest.Response {
+				return w.api.Do(t, "POST", "/v1/tenants/"+tid+"/connections", w.adminKey, map[string]any{
+					"name": "audited-conn", "base_url": "https://api.example.test", "scheme": map[string]any{"type": "bearer"}}, nil)
+			},
+			func(r *apitest.Response) []auditRow {
+				decode(r, &conn)
+				return []auditRow{f.tenantActor(auditRow{Action: "connection.create", ResourceType: "connection", ResourceID: conn.ID, RequestID: rid(r),
+					Detail: map[string]any{"name": "audited-conn", "base_url": "https://api.example.test", "private": false, "enabled": true,
+						"scheme": map[string]any{"type": "bearer"}, "access": map[string]any{"all": false, "service_accounts": []any{}}}}, tid)}
+			}},
+		{"updateConnection",
+			func() *apitest.Response {
+				return w.api.Do(t, "PATCH", "/v1/tenants/"+tid+"/connections/audited-conn", w.adminKey, map[string]any{"description": "changed"}, nil)
+			},
+			func(r *apitest.Response) []auditRow {
+				return []auditRow{f.tenantActor(auditRow{Action: "connection.update", ResourceType: "connection", ResourceID: conn.ID, RequestID: rid(r),
+					Detail: map[string]any{"name": "audited-conn", "description": map[string]any{"from": "", "to": "changed"}}}, tid)}
+			}},
+		{"writeConnectionCredential",
+			func() *apitest.Response {
+				return w.api.Do(t, "PUT", "/v1/tenants/"+tid+"/connections/audited-conn/credential", w.adminKey, map[string]any{"secret": fixtures.CanaryCredential}, nil)
+			},
+			func(r *apitest.Response) []auditRow {
+				decode(r, &conn)
+				return []auditRow{f.tenantActor(auditRow{Action: "connection_credential.write", ResourceType: "connection", ResourceID: conn.ID, RequestID: rid(r),
+					Detail: map[string]any{"name": "audited-conn", "fingerprint": conn.Credential.Fingerprint, "hint": conn.Credential.Hint,
+						"key_version": float64(conn.Credential.KeyVersion), "replaced": false}}, tid)}
+			}},
+		{"revokeConnectionCredential",
+			func() *apitest.Response {
+				return w.api.Do(t, "DELETE", "/v1/tenants/"+tid+"/connections/audited-conn/credential", w.adminKey, nil, nil)
+			},
+			func(r *apitest.Response) []auditRow {
+				return []auditRow{f.tenantActor(auditRow{Action: "connection_credential.revoke", ResourceType: "connection", ResourceID: conn.ID, RequestID: rid(r),
+					Detail: map[string]any{"name": "audited-conn", "fingerprint": conn.Credential.Fingerprint}}, tid)}
+			}},
+		{"deleteConnection",
+			func() *apitest.Response {
+				return w.api.Do(t, "DELETE", "/v1/tenants/"+tid+"/connections/audited-conn", w.adminKey, nil, nil)
+			},
+			func(r *apitest.Response) []auditRow {
+				return []auditRow{f.tenantActor(auditRow{Action: "connection.delete", ResourceType: "connection", ResourceID: conn.ID, RequestID: rid(r),
+					Detail: map[string]any{"name": "audited-conn", "base_url": "https://api.example.test", "credential_stored": false}}, tid)}
 			}},
 		{"createVirtualKey",
 			func() *apitest.Response {
@@ -958,6 +1005,11 @@ func TestEveryChangeIsAudited(t *testing.T) {
 	readAction := api.DB.SupportAction(t, readTenant, "platform", f.platID, "probe", time.Hour, authz.MemberRead)
 	orgAction := text(object(t, "open", f.w.org.Do(t, "POST", "/tenants/"+f.w.tenant.ID+"/support-actions",
 		map[string]any{"reason": "probe", "permissions": []string{authz.MemberRead}}, newIdem()), 201), "id")
+	const readConnection = "read-probe"
+	if r := api.Do(t, "POST", "/v1/tenants/"+f.w.tenant.ID+"/connections", f.w.adminKey, map[string]any{
+		"name": readConnection, "base_url": "https://api.example.test", "scheme": map[string]any{"type": "bearer"}}, nil); r.Status != 201 {
+		t.Fatalf("creating the connection that is read: %d %s", r.Status, r.Body)
+	}
 	newRows(t, api, seen)
 	for _, op := range adminapi.Operations {
 		if op.Method != "GET" || op.Public || op.Permission == authz.SessionSelf {
@@ -975,6 +1027,7 @@ func TestEveryChangeIsAudited(t *testing.T) {
 		params := f.w.params()
 		params.Role, params.SupportAction = readRole, readAction
 		params.OrganizationKey = f.w.org.AdminKeyID
+		params.Connection = readConnection
 		if strings.HasPrefix(op.Path, "/v1/organizations/") && strings.Contains(op.Path, "/support-actions") {
 			params.SupportAction = orgAction
 		}
@@ -1080,6 +1133,12 @@ func TestAuditIsAtomic(t *testing.T) {
 		t.Fatal(err)
 	}
 	openAction := api.DB.SupportAction(t, parsed, "platform", f.platID, "atomic", time.Hour, "member:read")
+	if r := api.Do(t, "POST", "/v1/tenants/"+tid+"/connections", f.w.adminKey, map[string]any{"name": "atomic-conn", "base_url": "https://api.example.test", "scheme": map[string]any{"type": "bearer"}}, nil); r.Status != 201 {
+		t.Fatalf("creating the connection: %d %s", r.Status, r.Body)
+	}
+	if r := api.Do(t, "PUT", "/v1/tenants/"+tid+"/connections/atomic-conn/credential", f.w.adminKey, map[string]any{"secret": "synthetic-atomic-value-0001"}, nil); r.Status != 200 {
+		t.Fatalf("writing its credential: %d %s", r.Status, r.Body)
+	}
 
 	calls := map[string]func() *apitest.Response{
 		"createRole": func() *apitest.Response {
@@ -1211,6 +1270,21 @@ func TestAuditIsAtomic(t *testing.T) {
 		},
 		"createCredential": func() *apitest.Response {
 			return api.Do(t, "POST", "/v1/tenants/"+tid+"/credentials", f.w.adminKey, map[string]any{"provider": "anthropic", "label": "atomic", "secret": "synthetic-atomic-secret-0001"}, nil)
+		},
+		"createConnection": func() *apitest.Response {
+			return api.Do(t, "POST", "/v1/tenants/"+tid+"/connections", f.w.adminKey, map[string]any{"name": "atomic-new-conn", "base_url": "https://api.example.test", "scheme": map[string]any{"type": "bearer"}}, nil)
+		},
+		"updateConnection": func() *apitest.Response {
+			return api.Do(t, "PATCH", "/v1/tenants/"+tid+"/connections/atomic-conn", f.w.adminKey, map[string]any{"description": "changed"}, nil)
+		},
+		"deleteConnection": func() *apitest.Response {
+			return api.Do(t, "DELETE", "/v1/tenants/"+tid+"/connections/atomic-conn", f.w.adminKey, nil, nil)
+		},
+		"writeConnectionCredential": func() *apitest.Response {
+			return api.Do(t, "PUT", "/v1/tenants/"+tid+"/connections/atomic-conn/credential", f.w.adminKey, map[string]any{"secret": "synthetic-atomic-value-0002"}, nil)
+		},
+		"revokeConnectionCredential": func() *apitest.Response {
+			return api.Do(t, "DELETE", "/v1/tenants/"+tid+"/connections/atomic-conn/credential", f.w.adminKey, nil, nil)
 		},
 		"updateCredential": func() *apitest.Response {
 			return api.Do(t, "PATCH", "/v1/tenants/"+tid+"/credentials/"+f.spare.ID, f.w.adminKey, map[string]any{"label": "atomic-renamed", "description": "changed"}, nil)

@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"testing"
 
+	"github.com/pandokos/pandokos/internal/composition"
 	"github.com/pandokos/pandokos/internal/kernel/admin"
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/declare"
@@ -14,7 +15,6 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/outbox"
 	"github.com/pandokos/pandokos/internal/kernel/outbox/schema"
 	"github.com/pandokos/pandokos/internal/kernel/tenantexport"
-	"github.com/pandokos/pandokos/internal/modules/llmgateway"
 	_ "github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 )
 
@@ -27,12 +27,14 @@ type fake struct {
 	events   []outbox.EventType
 	sections []declare.Section
 	kinds    []tenantexport.Kind
+	roles    []authz.Role
 	life     module.Lifecycle
 	register func(k module.Kernel, r module.Registrar) error
 }
 
 func (f *fake) Name() string                     { return f.name }
 func (f *fake) Permissions() []authz.Permission  { return f.perms }
+func (f *fake) Roles() []authz.Role              { return f.roles }
 func (f *fake) Migrations() fs.FS                { return f.mig }
 func (f *fake) Tables() []string                 { return f.tables }
 func (f *fake) EventTypes() []outbox.EventType   { return f.events }
@@ -46,10 +48,10 @@ func (f *fake) Register(k module.Kernel, r module.Registrar) error {
 	return f.register(k, r)
 }
 
-// listOf is the real gateway and the fakes: the catalogue holds the owner llm-gateway (perm is imported),
-// so a list without the gateway is refused, and the fakes carry nothing the catalogue could object to.
+// listOf is the modules of the binary and the fakes: the catalogue holds their owners (their permissions are
+// imported), so a list without them is refused, and the fakes carry nothing the catalogue could object to.
 func listOf(fs ...*fake) []module.Module {
-	ms := []module.Module{llmgateway.New(llmgateway.Options{})}
+	ms := composition.Declared()
 	for _, f := range fs {
 		ms = append(ms, f)
 	}
@@ -57,7 +59,7 @@ func listOf(fs ...*fake) []module.Module {
 }
 
 // TestCheck is T-1383: each refusal of module.Check with its text, over small fake modules; the real list
-// of one module passes; Kernel and Registrar are used by a fake Register that registers a part and a job.
+// of the binary passes; Kernel and Registrar are used by a fake Register that registers a part and a job.
 func TestCheck(t *testing.T) {
 	t.Parallel()
 	section := func(key, kind string, order int, steps ...int) declare.Section {
@@ -72,7 +74,7 @@ func TestCheck(t *testing.T) {
 		list []module.Module
 		want string // "" passes
 	}{
-		{"the real list", []module.Module{llmgateway.New(llmgateway.Options{})}, ""},
+		{"the real list", composition.Declared(), ""},
 		{"a valid module beside the gateway", listOf(&fake{name: "alpha", tables: []string{"a", "b"}}), ""},
 		{"empty name", listOf(&fake{}), `module: a module has no name`},
 		{"name not in kebab case", listOf(&fake{name: "Alpha_One"}), `module: "Alpha_One": the name is not in kebab case`},
@@ -86,7 +88,24 @@ func TestCheck(t *testing.T) {
 			listOf(&fake{name: "alpha", perms: []authz.Permission{{Name: "alpha:read", Scope: authz.ScopeTenant}}}),
 			`module: "alpha": permission "alpha:read" is not in the catalogue under owner "alpha"`,
 		},
-		{"owner without a module", []module.Module{&fake{name: "alpha"}}, `module: catalogue owner "llm-gateway" has no module in the list`},
+		{"owner without a module", []module.Module{&fake{name: "alpha"}}, `module: catalogue owner "credential-broker" has no module in the list`},
+		// T-1689: the roles of a module are in the catalogue under its name, and the catalogue has no role of a
+		// module that no module returns.
+		{
+			"role not in the catalogue",
+			listOf(&fake{name: "alpha", roles: []authz.Role{{Name: "alpha-user"}}}),
+			`module: "alpha": role "alpha-user" is not in the catalogue under owner "alpha"`,
+		},
+		{
+			"role of another owner",
+			listOf(&fake{name: "alpha", roles: []authz.Role{{Name: "inference"}}}),
+			`module: "alpha": role "inference" is not in the catalogue under owner "alpha"`,
+		},
+		{
+			"role that no module returns",
+			[]module.Module{composition.Declared()[0], &fake{name: "credential-broker"}},
+			`module: role "connection-user" of owner "credential-broker" is returned by no module of the list`,
+		},
 		{
 			"event type twice",
 			listOf(

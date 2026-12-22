@@ -7,6 +7,7 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing"
 )
 
@@ -65,7 +66,7 @@ func syntheticModels() []Model {
 
 func principalOf(models []string) authz.Principal {
 	return authz.Principal{Kind: authz.KindServiceAccount, ID: "sa", TenantID: tid(1), TenantState: tenant.StateActive,
-		Roles: []string{authz.RoleInference}, Models: models}
+		Roles: []string{perm.RoleInference}, Models: models}
 }
 
 // TestResolve is T-379: the rule of section 5.3, in its order.

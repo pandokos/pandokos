@@ -10,6 +10,7 @@ import (
 	"slices"
 	"sync"
 
+	"github.com/pandokos/pandokos/internal/composition"
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/declare"
@@ -43,9 +44,14 @@ type probe struct{ o Options }
 // New returns the module. It does no I/O.
 func New(o Options) module.Module { return &probe{o: o} }
 
+// List returns the modules of the binary and, after them, the probe.
+func List(o Options) []module.Module { return append(composition.Declared(), New(o)) }
+
 func (*probe) Name() string { return Name }
 
 func (*probe) Permissions() []authz.Permission { return nil }
+
+func (*probe) Roles() []authz.Role { return authz.RolesOf(Name) }
 
 func (*probe) Migrations() fs.FS {
 	sub, err := fs.Sub(files, "sql")

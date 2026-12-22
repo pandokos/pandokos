@@ -520,7 +520,7 @@ func TestPlatformAuditor(t *testing.T) {
 	if def.Key.Role != authz.RolePlatformAdmin {
 		t.Errorf("the default role is %q, want platform-admin", def.Key.Role)
 	}
-	for what, role := range map[string]string{"an unknown role": "ghost", "a tenant role": authz.RoleOwner, "a tenant role that a person holds": authz.RoleTenantAdmin, "inference": authz.RoleInference} {
+	for what, role := range map[string]string{"an unknown role": "ghost", "a tenant role": authz.RoleOwner, "a tenant role that a person holds": authz.RoleTenantAdmin, "inference": perm.RoleInference} {
 		invalidOn(t, what, admin.Do(t, "POST", "/v1/platform-keys", map[string]any{"description": "x", "role": role}, nil), "role")
 	}
 }

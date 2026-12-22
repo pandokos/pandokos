@@ -1,0 +1,68 @@
+package credentialbroker
+
+import (
+	"io/fs"
+	"net/netip"
+
+	"github.com/pandokos/pandokos/internal/kernel/authz"
+	"github.com/pandokos/pandokos/internal/kernel/declare"
+	"github.com/pandokos/pandokos/internal/kernel/module"
+	"github.com/pandokos/pandokos/internal/kernel/outbox"
+	"github.com/pandokos/pandokos/internal/kernel/tenantexport"
+	"github.com/pandokos/pandokos/internal/kernel/vault"
+	"github.com/pandokos/pandokos/internal/modules/credentialbroker/cbadmin"
+	"github.com/pandokos/pandokos/internal/modules/credentialbroker/cbdeclare"
+	"github.com/pandokos/pandokos/internal/modules/credentialbroker/migrations"
+	"github.com/pandokos/pandokos/internal/modules/credentialbroker/perm"
+)
+
+// Name is the name of the module: the owner of its permissions, tables and packages in the ownership map.
+const Name = "credential-broker"
+
+// Options are what the module takes from the process: plain values, never a configuration.
+type Options struct {
+	// PrivateNetworks are credential-broker.private_networks: the networks a private connection may reach.
+	PrivateNetworks []netip.Prefix
+}
+
+type broker struct{ o Options }
+
+// New returns the module. It does no I/O; Register is where it starts.
+func New(o Options) module.Module { return &broker{o: o} }
+
+func (*broker) Name() string                    { return Name }
+func (*broker) Permissions() []authz.Permission { return perm.All() }
+func (*broker) Roles() []authz.Role             { return authz.RolesOf(Name) }
+func (*broker) Migrations() fs.FS               { return migrations.FS() }
+func (*broker) Tables() []string {
+	return []string{"connection", "connection_credential", "connection_service_account"}
+}
+func (*broker) EventTypes() []outbox.EventType   { return nil }
+func (*broker) Sections() []declare.Section      { return cbdeclare.Sections() }
+func (*broker) ExportKinds() []tenantexport.Kind { return nil }
+func (*broker) Lifecycle() module.Lifecycle {
+	return module.Lifecycle{Erase: eraseConnections, Move: movePart()}
+}
+
+// credentialDomain is the key domain of the credentials of connections.
+var credentialDomain = func() vault.Domain {
+	d, err := vault.NewDomain("credential-broker", "connection-credentials") // literal: the repository test reads it
+	if err != nil {
+		panic(err)
+	}
+	return d
+}()
+
+// Register registers the administration of connections; without the admin role the module does nothing. It never
+// holds an unsealer: nothing of the administration opens a credential.
+func (b *broker) Register(k module.Kernel, r module.Registrar) error {
+	if k.Admin == nil {
+		return nil
+	}
+	sealer, err := vault.NewSealer(k.Keys, credentialDomain)
+	if err != nil {
+		return err
+	}
+	r.Admin(cbadmin.New(cbadmin.Options{Base: k.Admin, Sealer: sealer, PrivateNetworks: b.o.PrivateNetworks}).Part())
+	return nil
+}

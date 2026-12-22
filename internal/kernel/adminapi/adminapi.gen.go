@@ -577,6 +577,326 @@ func (v *CloudEvent) Validate() []FieldError {
 	return errs
 }
 
+// Connection is a schema of the administration API.
+type Connection struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	// The base address of the external API in canonical form.
+	BaseURL string `json:"base_url"`
+	// The connection reaches a private network of the installation and only that.
+	Private    bool                  `json:"private"`
+	Enabled    bool                  `json:"enabled"`
+	Scheme     ConnectionScheme      `json:"scheme"`
+	Access     ConnectionAccess      `json:"access"`
+	Credential *ConnectionCredential `json:"credential,omitempty"`
+	Status     ConnectionStatus      `json:"status"`
+	CreatedAt  time.Time             `json:"created_at"`
+	UpdatedAt  time.Time             `json:"updated_at"`
+}
+
+var requiredConnection = []string{"id", "name", "description", "base_url", "private", "enabled", "scheme", "access", "status", "created_at", "updated_at"}
+
+var nestedConnection = []nestedSpec{{Name: "scheme", Required: requiredConnectionScheme, Nested: nestedConnectionScheme}, {Name: "access", Required: requiredConnectionAccess, Nested: nestedConnectionAccess}, {Name: "credential", Required: requiredConnectionCredential, Nested: nestedConnectionCredential}}
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *Connection) Validate() []FieldError {
+	var errs []FieldError
+	if !re2.MatchString(v.ID) {
+		errs = append(errs, FieldError{Field: "id", Message: "must match ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"})
+	}
+	if !re9.MatchString(v.Name) {
+		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
+	}
+	for _, e := range v.Scheme.Validate() {
+		errs = append(errs, FieldError{Field: "scheme." + e.Field, Message: e.Message})
+	}
+	for _, e := range v.Access.Validate() {
+		errs = append(errs, FieldError{Field: "access." + e.Field, Message: e.Message})
+	}
+	if v.Credential != nil {
+		for _, e := range v.Credential.Validate() {
+			errs = append(errs, FieldError{Field: "credential." + e.Field, Message: e.Message})
+		}
+	}
+	if !v.Status.Valid() {
+		errs = append(errs, FieldError{Field: "status", Message: "must be one of ready, no_credential, disabled"})
+	}
+	return errs
+}
+
+// ConnectionAccess is a schema of the administration API.
+type ConnectionAccess struct {
+	// Every service account of the tenant may use the connection.
+	All bool `json:"all"`
+	// The names of the service accounts that may use the connection; empty when all is true.
+	ServiceAccounts []string `json:"service_accounts"`
+}
+
+var requiredConnectionAccess = []string{"all", "service_accounts"}
+
+var nestedConnectionAccess []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *ConnectionAccess) Validate() []FieldError {
+	var errs []FieldError
+	if len(v.ServiceAccounts) > 200 {
+		errs = append(errs, FieldError{Field: "service_accounts", Message: "must have at most 200 items"})
+	}
+	if !unique(v.ServiceAccounts) {
+		errs = append(errs, FieldError{Field: "service_accounts", Message: "must not repeat an item"})
+	}
+	for _, item := range v.ServiceAccounts {
+		if !re9.MatchString(item) {
+			errs = append(errs, FieldError{Field: "service_accounts", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
+		}
+	}
+	return errs
+}
+
+// ConnectionCreate is a schema of the administration API.
+type ConnectionCreate struct {
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	// https://host[:port][/path]; http only for a private connection.
+	BaseURL string            `json:"base_url"`
+	Private bool              `json:"private,omitempty"`
+	Enabled bool              `json:"enabled"`
+	Scheme  ConnectionScheme  `json:"scheme"`
+	Access  *ConnectionAccess `json:"access,omitempty"`
+}
+
+var requiredConnectionCreate = []string{"name", "base_url", "scheme"}
+
+var nestedConnectionCreate = []nestedSpec{{Name: "scheme", Required: requiredConnectionScheme, Nested: nestedConnectionScheme}, {Name: "access", Required: requiredConnectionAccess, Nested: nestedConnectionAccess}}
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *ConnectionCreate) Validate() []FieldError {
+	var errs []FieldError
+	if !re9.MatchString(v.Name) {
+		errs = append(errs, FieldError{Field: "name", Message: "must match ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"})
+	}
+	if runeCount(v.Description) > 500 {
+		errs = append(errs, FieldError{Field: "description", Message: "length must be at most 500"})
+	}
+	if runeCount(v.BaseURL) > 2048 {
+		errs = append(errs, FieldError{Field: "base_url", Message: "length must be at most 2048"})
+	}
+	for _, e := range v.Scheme.Validate() {
+		errs = append(errs, FieldError{Field: "scheme." + e.Field, Message: e.Message})
+	}
+	if v.Access != nil {
+		for _, e := range v.Access.Validate() {
+			errs = append(errs, FieldError{Field: "access." + e.Field, Message: e.Message})
+		}
+	}
+	return errs
+}
+
+// ConnectionCredential is a schema of the administration API.
+type ConnectionCredential struct {
+	// Keyed hash of the secret, 32 hexadecimal characters. Equal secrets of one tenant have equal fingerprints; it cannot be computed outside Pandokos.
+	Fingerprint string `json:"fingerprint"`
+	// The last four characters of the secret; empty when the secret is shorter than 16 characters.
+	Hint string `json:"hint"`
+	// Version of the data key that the secret is sealed under.
+	KeyVersion int       `json:"key_version"`
+	WrittenAt  time.Time `json:"written_at"`
+}
+
+var requiredConnectionCredential = []string{"fingerprint", "hint", "key_version", "written_at"}
+
+var nestedConnectionCredential []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *ConnectionCredential) Validate() []FieldError {
+	var errs []FieldError
+	return errs
+}
+
+// ConnectionList is a schema of the administration API.
+type ConnectionList struct {
+	Items []Connection `json:"items"`
+	// Absent on the last page.
+	NextCursor string `json:"next_cursor,omitempty"`
+}
+
+var requiredConnectionList = []string{"items"}
+
+var nestedConnectionList = []nestedSpec{{Name: "items", Many: true, Required: requiredConnection, Nested: nestedConnection}}
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *ConnectionList) Validate() []FieldError {
+	var errs []FieldError
+	for i := range v.Items {
+		for _, e := range v.Items[i].Validate() {
+			errs = append(errs, FieldError{Field: "items[" + strconv.Itoa(i) + "]." + e.Field, Message: e.Message})
+		}
+	}
+	return errs
+}
+
+// ConnectionScheme is a schema of the administration API.
+type ConnectionScheme struct {
+	Type ConnectionSchemeType `json:"type"`
+	// The header that carries the credential; api_key_header only.
+	HeaderName string `json:"header_name,omitempty"`
+	// The user name, which is not a secret; basic only.
+	Username string `json:"username,omitempty"`
+}
+
+var requiredConnectionScheme = []string{"type"}
+
+var nestedConnectionScheme []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *ConnectionScheme) Validate() []FieldError {
+	var errs []FieldError
+	if !v.Type.Valid() {
+		errs = append(errs, FieldError{Field: "type", Message: "must be one of api_key_header, bearer, basic"})
+	}
+	if runeCount(v.HeaderName) > 64 {
+		errs = append(errs, FieldError{Field: "header_name", Message: "length must be at most 64"})
+	}
+	if v.Username != "" && runeCount(v.Username) < 1 {
+		errs = append(errs, FieldError{Field: "username", Message: "length must be at least 1"})
+	}
+	if runeCount(v.Username) > 255 {
+		errs = append(errs, FieldError{Field: "username", Message: "length must be at most 255"})
+	}
+	return errs
+}
+
+// ConnectionSchemeType: How the credential is presented to the external API.
+type ConnectionSchemeType string
+
+// Values of ConnectionSchemeType.
+const (
+	ConnectionSchemeTypeApiKeyHeader ConnectionSchemeType = "api_key_header"
+	ConnectionSchemeTypeBearer       ConnectionSchemeType = "bearer"
+	ConnectionSchemeTypeBasic        ConnectionSchemeType = "basic"
+)
+
+// Valid reports whether v is a value of the enumeration.
+func (v ConnectionSchemeType) Valid() bool {
+	switch v {
+	case ConnectionSchemeTypeApiKeyHeader, ConnectionSchemeTypeBearer, ConnectionSchemeTypeBasic:
+		return true
+	}
+	return false
+}
+
+// ConnectionSecret is a schema of the administration API.
+type ConnectionSecret struct {
+	// The credential as its scheme presents it. Write-only: no operation returns it.
+	Secret string `json:"secret"`
+}
+
+var requiredConnectionSecret = []string{"secret"}
+
+var nestedConnectionSecret []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *ConnectionSecret) Validate() []FieldError {
+	var errs []FieldError
+	if runeCount(v.Secret) < 1 {
+		errs = append(errs, FieldError{Field: "secret", Message: "length must be at least 1"})
+	}
+	if runeCount(v.Secret) > 8192 {
+		errs = append(errs, FieldError{Field: "secret", Message: "length must be at most 8192"})
+	}
+	return errs
+}
+
+// ConnectionStatus: ready, no_credential or disabled. A client treats a value it does not know as not usable.
+type ConnectionStatus string
+
+// Values of ConnectionStatus.
+const (
+	ConnectionStatusReady        ConnectionStatus = "ready"
+	ConnectionStatusNoCredential ConnectionStatus = "no_credential"
+	ConnectionStatusDisabled     ConnectionStatus = "disabled"
+)
+
+// Valid reports whether v is a value of the enumeration.
+func (v ConnectionStatus) Valid() bool {
+	switch v {
+	case ConnectionStatusReady, ConnectionStatusNoCredential, ConnectionStatusDisabled:
+		return true
+	}
+	return false
+}
+
+// ConnectionUpdate is a schema of the administration API.
+type ConnectionUpdate struct {
+	Description Optional[string] `json:"description,omitzero"`
+	// A change discards the stored credential.
+	BaseURL Optional[string] `json:"base_url,omitzero"`
+	// A change discards the stored credential.
+	Private Optional[bool]             `json:"private,omitzero"`
+	Enabled Optional[bool]             `json:"enabled,omitzero"`
+	Scheme  Optional[ConnectionScheme] `json:"scheme,omitzero"`
+	Access  Optional[ConnectionAccess] `json:"access,omitzero"`
+}
+
+var requiredConnectionUpdate = []string{}
+
+var nestedConnectionUpdate = []nestedSpec{{Name: "scheme", Required: requiredConnectionScheme, Nested: nestedConnectionScheme}, {Name: "access", Required: requiredConnectionAccess, Nested: nestedConnectionAccess}}
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *ConnectionUpdate) Validate() []FieldError {
+	var errs []FieldError
+	if v.Description.Set {
+		if runeCount(v.Description.Value) > 500 {
+			errs = append(errs, FieldError{Field: "description", Message: "length must be at most 500"})
+		}
+	}
+	if v.BaseURL.Set {
+		if runeCount(v.BaseURL.Value) > 2048 {
+			errs = append(errs, FieldError{Field: "base_url", Message: "length must be at most 2048"})
+		}
+	}
+	if v.Private.Set {
+	}
+	if v.Enabled.Set {
+	}
+	if v.Scheme.Set {
+		for _, e := range v.Scheme.Value.Validate() {
+			errs = append(errs, FieldError{Field: "scheme." + e.Field, Message: e.Message})
+		}
+	}
+	if v.Access.Set {
+		for _, e := range v.Access.Value.Validate() {
+			errs = append(errs, FieldError{Field: "access." + e.Field, Message: e.Message})
+		}
+	}
+	{
+		n := 0
+		if v.Description.Set {
+			n++
+		}
+		if v.BaseURL.Set {
+			n++
+		}
+		if v.Private.Set {
+			n++
+		}
+		if v.Enabled.Set {
+			n++
+		}
+		if v.Scheme.Set {
+			n++
+		}
+		if v.Access.Set {
+			n++
+		}
+		if n < 1 {
+			errs = append(errs, FieldError{Field: "body", Message: "must have at least 1 members"})
+		}
+	}
+	return errs
+}
+
 // Credential is a schema of the administration API.
 type Credential struct {
 	ID          string          `json:"id"`
@@ -9428,6 +9748,13 @@ var Operations = []Operation{
 	{ID: "exportAuditEvents", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/audit-events/export", Permission: "audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "getAuditHead", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/audit-head", Permission: "audit:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "getCapability", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/capability", Permission: "model:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "listConnections", Owner: "credential-broker", Method: "GET", Path: "/v1/tenants/{tenant}/connections", Permission: "connection:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "createConnection", Owner: "credential-broker", Method: "POST", Path: "/v1/tenants/{tenant}/connections", Permission: "connection:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
+	{ID: "getConnection", Owner: "credential-broker", Method: "GET", Path: "/v1/tenants/{tenant}/connections/{connection}", Permission: "connection:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "connection", Pattern: re9}}},
+	{ID: "updateConnection", Owner: "credential-broker", Method: "PATCH", Path: "/v1/tenants/{tenant}/connections/{connection}", Permission: "connection:write", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "connection", Pattern: re9}}},
+	{ID: "deleteConnection", Owner: "credential-broker", Method: "DELETE", Path: "/v1/tenants/{tenant}/connections/{connection}", Permission: "connection:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "connection", Pattern: re9}}},
+	{ID: "writeConnectionCredential", Owner: "credential-broker", Method: "PUT", Path: "/v1/tenants/{tenant}/connections/{connection}/credential", Permission: "connection:rotate", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "connection", Pattern: re9}}},
+	{ID: "revokeConnectionCredential", Owner: "credential-broker", Method: "DELETE", Path: "/v1/tenants/{tenant}/connections/{connection}/credential", Permission: "connection:delete", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "connection", Pattern: re9}}},
 	{ID: "listCredentials", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/credentials", Permission: "credential:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "createCredential", Owner: "llm-gateway", Method: "POST", Path: "/v1/tenants/{tenant}/credentials", Permission: "credential:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re2}}},
 	{ID: "getCredential", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/credentials/{credential}", Permission: "credential:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re2}, {Name: "credential", Pattern: re2}}},
@@ -10672,6 +10999,54 @@ type GetCapabilityInput struct {
 	Model    string // query; the zero value means absent
 }
 
+// ListConnectionsInput is the input of listConnections.
+type ListConnectionsInput struct {
+	Tenant string           // path
+	Limit  int              // query; the zero value means absent
+	Cursor string           // query; the zero value means absent
+	Sort   NamedSort        // query; the zero value means absent
+	Status ConnectionStatus // query; the zero value means absent
+}
+
+// CreateConnectionInput is the input of createConnection.
+type CreateConnectionInput struct {
+	Tenant         string // path
+	IdempotencyKey string // header Idempotency-Key; checked by the hook, not by the router
+	Body           ConnectionCreate
+}
+
+// GetConnectionInput is the input of getConnection.
+type GetConnectionInput struct {
+	Tenant     string // path
+	Connection string // path
+}
+
+// UpdateConnectionInput is the input of updateConnection.
+type UpdateConnectionInput struct {
+	Tenant     string // path
+	Connection string // path
+	Body       ConnectionUpdate
+}
+
+// DeleteConnectionInput is the input of deleteConnection.
+type DeleteConnectionInput struct {
+	Tenant     string // path
+	Connection string // path
+}
+
+// WriteConnectionCredentialInput is the input of writeConnectionCredential.
+type WriteConnectionCredentialInput struct {
+	Tenant     string // path
+	Connection string // path
+	Body       ConnectionSecret
+}
+
+// RevokeConnectionCredentialInput is the input of revokeConnectionCredential.
+type RevokeConnectionCredentialInput struct {
+	Tenant     string // path
+	Connection string // path
+}
+
 // ListCredentialsInput is the input of listCredentials.
 type ListCredentialsInput struct {
 	Tenant   string          // path
@@ -11724,6 +12099,24 @@ type KernelServer interface {
 	UnlockUser(ctx context.Context, in UnlockUserInput) (*User, error)
 }
 
+// CredentialBrokerServer is implemented by the handlers of the operations that credential-broker owns: one method per operation.
+type CredentialBrokerServer interface {
+	// ListConnections: GET /v1/tenants/{tenant}/connections. List the connections of a tenant
+	ListConnections(ctx context.Context, in ListConnectionsInput) (*ConnectionList, error)
+	// CreateConnection: POST /v1/tenants/{tenant}/connections. Create a connection to an external API
+	CreateConnection(ctx context.Context, in CreateConnectionInput) (*Connection, error)
+	// GetConnection: GET /v1/tenants/{tenant}/connections/{connection}. Read a connection
+	GetConnection(ctx context.Context, in GetConnectionInput) (*Connection, error)
+	// UpdateConnection: PATCH /v1/tenants/{tenant}/connections/{connection}. Change a connection
+	UpdateConnection(ctx context.Context, in UpdateConnectionInput) (*Connection, error)
+	// DeleteConnection: DELETE /v1/tenants/{tenant}/connections/{connection}. Delete a connection and its credential
+	DeleteConnection(ctx context.Context, in DeleteConnectionInput) (*Connection, error)
+	// WriteConnectionCredential: PUT /v1/tenants/{tenant}/connections/{connection}/credential. Write or replace the credential of a connection
+	WriteConnectionCredential(ctx context.Context, in WriteConnectionCredentialInput) (*Connection, error)
+	// RevokeConnectionCredential: DELETE /v1/tenants/{tenant}/connections/{connection}/credential. Revoke the credential of a connection
+	RevokeConnectionCredential(ctx context.Context, in RevokeConnectionCredentialInput) (*Connection, error)
+}
+
 // LlmGatewayServer is implemented by the handlers of the operations that llm-gateway owns: one method per operation.
 type LlmGatewayServer interface {
 	// ListModels: GET /v1/models. List the models of the catalogue
@@ -11913,6 +12306,7 @@ type LlmGatewayServer interface {
 // Server is implemented by the handlers of the administration API: the servers of every owner.
 type Server interface {
 	KernelServer
+	CredentialBrokerServer
 	LlmGatewayServer
 }
 
@@ -17241,6 +17635,187 @@ func KernelRoutes(s KernelServer) Routes {
 	}}
 }
 
+// CredentialBrokerRoutes returns the routes of the operations that credential-broker owns, over their server.
+func CredentialBrokerRoutes(s CredentialBrokerServer) Routes {
+	return Routes{owner: "credential-broker", fns: map[string]routeFunc{
+		"listConnections": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in ListConnectionsInput
+			in.Tenant = params["tenant"]
+			q, err := parseQuery(r, "limit", "cursor", "sort", "status")
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			var errs []FieldError
+			in.Limit = 50
+			if v, ok := q["limit"]; ok {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					errs = append(errs, FieldError{Field: "limit", Message: "must be an integer"})
+				} else {
+					in.Limit = n
+				}
+			}
+			if in.Limit < 1 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at least 1"})
+			}
+			if in.Limit > 200 {
+				errs = append(errs, FieldError{Field: "limit", Message: "must be at most 200"})
+			}
+			if v, ok := q["cursor"]; ok {
+				if v == "" {
+					errs = append(errs, FieldError{Field: "cursor", Message: "must not be empty"})
+				}
+				in.Cursor = v
+			}
+			if in.Cursor != "" && runeCount(in.Cursor) < 1 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at least 1"})
+			}
+			if runeCount(in.Cursor) > 512 {
+				errs = append(errs, FieldError{Field: "cursor", Message: "length must be at most 512"})
+			}
+			in.Sort = NamedSort("created_at")
+			if v, ok := q["sort"]; ok {
+				in.Sort = NamedSort(v)
+			}
+			if in.Sort != "" && !in.Sort.Valid() {
+				errs = append(errs, FieldError{Field: "sort", Message: "must be one of created_at, -created_at, name, -name"})
+			}
+			if v, ok := q["status"]; ok {
+				in.Status = ConnectionStatus(v)
+			}
+			if in.Status != "" && !in.Status.Valid() {
+				errs = append(errs, FieldError{Field: "status", Message: "must be one of ready, no_credential, disabled"})
+			}
+			if len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.ListConnections(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"createConnection": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in CreateConnectionInput
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			in.IdempotencyKey = r.Header.Get("Idempotency-Key")
+			in.Body.Enabled = true
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredConnectionCreate, nestedConnectionCreate, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.CreateConnection(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 201, out)
+		},
+		"getConnection": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetConnectionInput
+			in.Tenant = params["tenant"]
+			in.Connection = params["connection"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetConnection(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"updateConnection": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in UpdateConnectionInput
+			in.Tenant = params["tenant"]
+			in.Connection = params["connection"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredConnectionUpdate, nestedConnectionUpdate, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.UpdateConnection(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"deleteConnection": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in DeleteConnectionInput
+			in.Tenant = params["tenant"]
+			in.Connection = params["connection"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.DeleteConnection(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"writeConnectionCredential": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in WriteConnectionCredentialInput
+			in.Tenant = params["tenant"]
+			in.Connection = params["connection"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if err := decodeBody(r, h.hooks.MaxBodyBytes, true, requiredConnectionSecret, nestedConnectionSecret, &in.Body); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			if errs := in.Body.Validate(); len(errs) > 0 {
+				h.fail(w, r, op, invalid(errs))
+				return
+			}
+			out, err := s.WriteConnectionCredential(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"revokeConnectionCredential": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in RevokeConnectionCredentialInput
+			in.Tenant = params["tenant"]
+			in.Connection = params["connection"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.RevokeConnectionCredential(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+	}}
+}
+
 // LlmGatewayRoutes returns the routes of the operations that llm-gateway owns, over their server.
 func LlmGatewayRoutes(s LlmGatewayServer) Routes {
 	return Routes{owner: "llm-gateway", fns: map[string]routeFunc{
@@ -20088,6 +20663,7 @@ func LlmGatewayRoutes(s LlmGatewayServer) Routes {
 func allRoutes(s Server) []Routes {
 	return []Routes{
 		KernelRoutes(s),
+		CredentialBrokerRoutes(s),
 		LlmGatewayRoutes(s),
 	}
 }
@@ -22401,6 +22977,92 @@ func (c *Client) GetCapability(ctx context.Context, in GetCapabilityInput) (*Cap
 	}
 	var out Capability
 	if err := c.do(ctx, "GET", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/capability", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ListConnections calls GET /v1/tenants/{tenant}/connections. List the connections of a tenant
+func (c *Client) ListConnections(ctx context.Context, in ListConnectionsInput) (*ConnectionList, error) {
+	q := url.Values{}
+	if in.Limit != 0 {
+		q.Set("limit", strconv.Itoa(in.Limit))
+	}
+	if in.Cursor != "" {
+		q.Set("cursor", string(in.Cursor))
+	}
+	if in.Sort != "" {
+		q.Set("sort", string(in.Sort))
+	}
+	if in.Status != "" {
+		q.Set("status", string(in.Status))
+	}
+	var out ConnectionList
+	if err := c.do(ctx, "GET", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/connections", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// CreateConnection calls POST /v1/tenants/{tenant}/connections. Create a connection to an external API
+func (c *Client) CreateConnection(ctx context.Context, in CreateConnectionInput) (*Connection, error) {
+	q := url.Values{}
+	var hdr map[string]string
+	if in.IdempotencyKey != "" {
+		hdr = map[string]string{"Idempotency-Key": in.IdempotencyKey}
+	}
+	var out Connection
+	if err := c.do(ctx, "POST", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/connections", q, &in.Body, 201, &out, hdr); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetConnection calls GET /v1/tenants/{tenant}/connections/{connection}. Read a connection
+func (c *Client) GetConnection(ctx context.Context, in GetConnectionInput) (*Connection, error) {
+	q := url.Values{}
+	var out Connection
+	if err := c.do(ctx, "GET", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/connections/"+url.PathEscape(in.Connection)+"", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// UpdateConnection calls PATCH /v1/tenants/{tenant}/connections/{connection}. Change a connection
+func (c *Client) UpdateConnection(ctx context.Context, in UpdateConnectionInput) (*Connection, error) {
+	q := url.Values{}
+	var out Connection
+	if err := c.do(ctx, "PATCH", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/connections/"+url.PathEscape(in.Connection)+"", q, &in.Body, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DeleteConnection calls DELETE /v1/tenants/{tenant}/connections/{connection}. Delete a connection and its credential
+func (c *Client) DeleteConnection(ctx context.Context, in DeleteConnectionInput) (*Connection, error) {
+	q := url.Values{}
+	var out Connection
+	if err := c.do(ctx, "DELETE", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/connections/"+url.PathEscape(in.Connection)+"", q, nil, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// WriteConnectionCredential calls PUT /v1/tenants/{tenant}/connections/{connection}/credential. Write or replace the credential of a connection
+func (c *Client) WriteConnectionCredential(ctx context.Context, in WriteConnectionCredentialInput) (*Connection, error) {
+	q := url.Values{}
+	var out Connection
+	if err := c.do(ctx, "PUT", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/connections/"+url.PathEscape(in.Connection)+"/credential", q, &in.Body, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// RevokeConnectionCredential calls DELETE /v1/tenants/{tenant}/connections/{connection}/credential. Revoke the credential of a connection
+func (c *Client) RevokeConnectionCredential(ctx context.Context, in RevokeConnectionCredentialInput) (*Connection, error) {
+	q := url.Values{}
+	var out Connection
+	if err := c.do(ctx, "DELETE", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/connections/"+url.PathEscape(in.Connection)+"/credential", q, nil, 200, &out, nil); err != nil {
 		return nil, err
 	}
 	return &out, nil

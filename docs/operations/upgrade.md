@@ -259,6 +259,28 @@ organization again. A silo of v0.4.1 upgrades with `tenancy.pinned_tenant` in pl
 tables of v0.4, the mirror functions and `upgrade_pending`; `organization_tenant` becomes a mandatory link, and tenant
 names may become unique per organization instead of per installation.
 
+### The upgrade to v0.6 (connections)
+
+v0.6 adds the `credential-broker` module ([connections guide](connections.md)). Its migration `0028` and the kernel's
+`0029` roll (section 5). Follow the procedure of a minor upgrade, then, **when the last v0.5 instance is stopped, run
+`pandokos upgrade complete`**:
+
+- Until then `createConnection` answers `409 upgrade_pending`: a v0.5 worker does not erase connections with a tenant.
+- v0.6 adds the built-in role `connection-user`. A tenant that has a custom role of that name keeps it through the
+  migration, but `pandokos upgrade complete` records nothing and exits with an error that names each tenant and role;
+  `pandokos upgrade status` lists them (`custom roles with the name of a built-in role: N`). The tenant creates a role
+  with another name, moves the assignments and deletes the old one (the name of a role never changes, and the old row
+  can only be deleted). Meanwhile v0.6 assigns the name `connection-user` to nobody in that tenant, and whoever takes
+  the old role away from an account holds the permissions of both roles, its own and `connection:use`. Then run the
+  command again. Until the completion an account that holds the old role keeps its
+  permissions and also reads as holding `connection:use`, which admits to nothing, since no connection exists.
+- Before the upgrade, look at `auth.oidc.group_mappings`: a rule `tenant:<name>:connection-user` that meant a custom
+  role is refused by v0.6 at start ("names a role that a user cannot hold in that scope"), because the name is now the
+  built-in one, for programs only. Replace the custom role with one of another name, and change the rule, on v0.5.
+- A custom role used to export or apply a tenant document needs `connection:read`.
+
+`pandokos migrate` on an empty database records the completion itself.
+
 ## 5. If you forget to stop an instance
 
 An instance of the old version that is still running when `migrate` runs does not break, but what it does depends

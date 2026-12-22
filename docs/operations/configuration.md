@@ -122,6 +122,7 @@ replaced by `_`.
 | `idempotency.retention` | `PANDOKOS_IDEMPOTENCY_RETENTION` | duration | `24h` | Time an idempotency key is kept; 1h to 7d | `installation` |
 | `support.enabled` | `PANDOKOS_SUPPORT_ENABLED` | boolean | `true` | Allow the platform to open support actions inside a tenant; `false`: none can be opened and none is honoured, and a tenant that loses its administrators cannot be recovered through the API (a warning at start) | `installation` |
 | `support.max_duration` | `PANDOKOS_SUPPORT_MAX_DURATION` | duration | `1h` | Default and longest life of a support action; 1m to 24h | `installation` |
+| `credential-broker.private_networks` | `PANDOKOS_CREDENTIAL_BROKER_PRIVATE_NETWORKS` | list | none | Deprecated: provisional and discouraged, one rule for every tenant. CIDR prefixes, separated by commas in the environment, of the networks that connections marked private may reach; empty means none | `installation` |
 | `reports.rollup_interval` | `PANDOKOS_REPORTS_ROLLUP_INTERVAL` | duration | `1m` | How often the worker adds the new usage records to the rollup that reports and limit counters read; 10s to 1h; `serve` only ([usage guide](usage.md#13-rollup)) | `installation` |
 | `retention.usage_months` | `PANDOKOS_RETENTION_USAGE_MONTHS` | integer | `0` | Months of usage kept besides the current UTC month: `0` keeps everything, otherwise 2 to 120; older monthly partitions are dropped and the rollup and default-partition rows of the tenants removed, for good; `serve` only ([usage guide](usage.md#7-partitions)) | `installation` |
 | `retention.audit_months` | `PANDOKOS_RETENTION_AUDIT_MONTHS` | integer | `0` | Months of audit rows kept besides the current UTC month: `0` keeps everything, otherwise 1 to 1200; older rows are removed from the start of each chain and the anchor moves; a value below 12 is a start-up warning; `serve` only ([audit guide](audit.md#6-retention-of-the-logs)) | `installation` |
@@ -205,6 +206,14 @@ invite a password inside it). The address is one key, not a host and a port, on 
 named `database.port` would collide with the `PANDOKOS_DATABASE_PORT` variable that Kubernetes
 injects for a Service named `pandokos-database`. The database is described in the
 [database guide](database.md).
+
+**`credential-broker.private_networks` is deprecated from its first release: leave it empty.** One list of the
+installation opens a private network to the connections of every tenant, also of those that never asked for it, which
+nobody would expect. The need belongs to one organization or tenant, so the direction to evaluate is a request that
+starts from the tenant and goes up, through its organization, to the authorization of the platform; whether the need
+exists at all is open, since a service protected by OAuth 2.0 is normally exposed to the outside. Setting the key gives
+a warning at start. No removal date is promised. What it does is in the [connections guide](connections.md#6-private-addresses)
+and the reasoning in [ADR 0098](../adr/0098-connections-of-the-credential-broker.md).
 
 ## What makes an installation
 
@@ -398,6 +407,7 @@ they do not prevent start.
 | `vault.kek.local.unwrap_key_files` | an entry grants any permission to other users (mode `& 0007`) | the file can be accessed by other users; restrict it to the service user (chmod 600) |
 | `vault.kek.transit.address` | the address is `http` | the connection to the key service is not encrypted |
 | `vault.kek.transit.auth.token_file`, `.approle.role_id_file`, `.approle.secret_id_file` | the file grants any permission to other users (mode `& 0007`) | the file can be accessed by other users; restrict it to the service user (chmod 600) |
+| `credential-broker.private_networks` | the list is not empty | deprecated: one list opens a private network to the connections of every tenant; the key is provisional and may be replaced in a later release |
 | `support.enabled` | false | support actions are off: a tenant that loses its administrators cannot be recovered through the API |
 | `tokens.private_hosts` | the list is not empty (`serve` only) | issuer and key URLs of these hosts may resolve to private addresses: `<hosts>` |
 | `tokens.jwks.max_stale` | more than 24h | keys of an issuer are used for more than 24h after the last successful fetch: a key withdrawn by the issuer stays trusted that long while it is unreachable |

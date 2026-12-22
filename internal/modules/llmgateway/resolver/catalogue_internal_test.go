@@ -11,6 +11,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/catalog"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/gateway"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing"
 	"github.com/pandokos/pandokos/internal/telemetry"
 	"github.com/pandokos/pandokos/test/testutil"
@@ -53,7 +54,7 @@ func (f fakeSource) ResolveIn(ctx context.Context, p authz.Principal, provider, 
 func testPrincipal() authz.Principal {
 	var id tenant.ID
 	id[0], id[6], id[8] = 1, 0x70, 0x80
-	return authz.Principal{Kind: authz.KindServiceAccount, ID: "sa", TenantID: id, TenantState: tenant.StateActive, Roles: []string{authz.RoleInference}}
+	return authz.Principal{Kind: authz.KindServiceAccount, ID: "sa", TenantID: id, TenantState: tenant.StateActive, Roles: []string{perm.RoleInference}}
 }
 
 // TestCatalogueEndpointUnusable is the case of T-440 that the database refuses to build: a stored

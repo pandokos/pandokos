@@ -88,7 +88,7 @@ func setDecimal(f func(c *Config) *float64) func(*Config, string) error {
 }
 
 func envName(key string) string {
-	return "PANDOKOS_" + strings.ToUpper(strings.ReplaceAll(key, ".", "_"))
+	return "PANDOKOS_" + strings.ToUpper(strings.NewReplacer(".", "_", "-", "_").Replace(key))
 }
 
 func def(name, typ, dflt, desc string, set func(*Config, string) error) keyDef {
@@ -377,6 +377,8 @@ var keyTable = []keyDef{
 }
 
 func init() { keyTable = append(keyTable, authKeys()...) }
+
+func init() { keyTable = append(keyTable, brokerKeys()...) }
 
 // serveDef is def for a key that only serve reads.
 func serveDef(name, typ, dflt, desc string, set func(*Config, string) error) keyDef {

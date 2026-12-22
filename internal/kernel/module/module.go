@@ -21,6 +21,7 @@ import (
 type Module interface {
 	Name() string                         // "llm-gateway": a label, never a credential (KRN-11)
 	Permissions() []authz.Permission      // what it declared to the catalogue
+	Roles() []authz.Role                  // the built-in roles it declared
 	Migrations() fs.FS                    // its migration files at the root of the file system; nil when it has none
 	Tables() []string                     // the tables it owns, sorted
 	EventTypes() []outbox.EventType       // the types it publishes, with their schemas

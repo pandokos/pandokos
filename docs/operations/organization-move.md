@@ -120,7 +120,7 @@ elsewhere).
    Only the organization's keys are re-wrapped: each live version is opened with the source's provider (the
    installation key, or the organization's own key in the key service) and wrapped with the destination's
    installation key; the data keys of the tenants cross as they are. Every sealed secret of the bundle is opened in
-   memory to prove the keys are right. The vault settings of `--from-config` come from that file alone: the
+   memory to prove the keys are right, except the credentials of connections, which are carried and not yet checked here. The vault settings of `--from-config` come from that file alone: the
    environment of the process is the destination's. Running it again for the same destination changes nothing. The
    manifest keeps the digest it had in `keys.source_sha256`.
 3. **Import**, at the destination:
@@ -226,6 +226,9 @@ removes in the reverse.
 | `tenant_role` | `record` | copied as it is |
 | `role_assignment` | `record` | copied as it is |
 | `provider_credential` | `record` | sealed under the data keys; sealed under the data keys, which cross unchanged |
+| `connection` | `record` | copied as it is |
+| `connection_credential` | `record` | sealed under the data keys, which cross unchanged; `rewrap` does not open it yet |
+| `connection_service_account` | `record` | copied as it is |
 | `virtual_key` | `record` | the hash of a key is copied: a key keeps working |
 | `trusted_issuer` | `record` | copied as it is, with its flag and authorities |
 | `platform_issuer_tenant` | `record` | copied as it is |
@@ -324,8 +327,9 @@ are still legacy travel as they are and stay legacy at the destination.
 The organization's key-encryption key is the unit of the keys: it wraps the organization's keys and nothing else; the tenants' data keys are sealed by the
 organization's keys, and every credential and secret under a data key, with associated data that names the
 organization, the tenant, the object and the key version, and no cell. So `rewrap` changes the few rows of the
-organization's key versions, opens every sealed value of the bundle in memory to prove the new wrapping is right, and
-writes nothing in clear. It runs on a host that has no database and no listener, and reads the two keys from the two
+organization's key versions, opens the sealed values of the bundle in memory to prove the new wrapping is right, and
+writes nothing in clear. The credentials of connections are carried but not yet checked by this step: they are sealed under
+the data keys, which cross unchanged. It runs on a host that has no database and no listener, and reads the two keys from the two
 configurations only. The step is checked twice: when it writes the bundle and again by the import. There is no
 fallback without the secrets: a destination that cannot open the organization's keys cannot hold the organization.
 

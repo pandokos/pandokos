@@ -1,0 +1,203 @@
+package credentialbroker_test
+
+// The deletion and the move of a tenant's connections (sprint 15.1, section 5.10): T-1684 and T-1685.
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"log/slog"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/pandokos/pandokos/internal/composition"
+	"github.com/pandokos/pandokos/internal/kernel/lifecycle"
+	"github.com/pandokos/pandokos/internal/kernel/move"
+	"github.com/pandokos/pandokos/internal/kernel/secret"
+	"github.com/pandokos/pandokos/internal/kernel/store"
+	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/kernel/vault"
+	"github.com/pandokos/pandokos/test/dbtest"
+	"github.com/pandokos/pandokos/test/vaulttest"
+)
+
+// seeded is a tenant with two connections, an access list and a credential sealed in the module's domain.
+type seeded struct {
+	id           tenant.ID
+	conn, record string
+	sealed       vault.Sealed
+	value        string
+}
+
+func seedBroker(t *testing.T, d *dbtest.Database, admin *store.DB, prov vault.KeyProvider, name string) seeded {
+	t.Helper()
+	s := seeded{id: d.SeedTenant(t, name), value: "value-of-" + name}
+	w := &world{d: d, tid: s.id}
+	s.conn = w.newConnection(t, s.id, "crm")
+	second := w.newConnection(t, s.id, "billing")
+	account := d.SeedServiceAccount(t, s.id, "caller")
+	w.must(t, admittedSQL, s.id.String(), s.conn, account)
+	w.must(t, admittedSQL, s.id.String(), second, account)
+	sealer, err := vault.NewSealer(vault.InstallationKeyring(prov), domainOf(t, "credential-broker", "connection-credentials"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Super(t).QueryRow(testCtx(t), `SELECT pandokos.uuid_v7()::text`).Scan(&s.record); err != nil {
+		t.Fatal(err)
+	}
+	if err := admin.WithTenant(testCtx(t), s.id, func(c context.Context, tx store.Tx) error {
+		var err error
+		s.sealed, err = sealer.Seal(c, tx, s.id, s.record, secret.New(s.value))
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	w.must(t, `INSERT INTO pandokos.connection_credential (tenant_id, id, connection_id, key_version, sealed, fingerprint)
+		VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6)`, s.id.String(), s.record, s.conn, s.sealed.KeyVersion, s.sealed.Secret, s.sealed.Fingerprint)
+	return s
+}
+
+func brokerRows(t *testing.T, d *dbtest.Database, id tenant.ID) (out []int) {
+	t.Helper()
+	for _, tbl := range brokerTables {
+		out = append(out, d.Count(t, `SELECT count(*)::int FROM pandokos.`+tbl+` WHERE tenant_id = $1::uuid`, id.String()))
+	}
+	return out
+}
+
+// T-1684: a tenant with connections, credentials and access lists is deleted by the deleter with the binary's
+// erasers; the three tables hold nothing of it after the first step past the grace period, another tenant's rows
+// stay, and nothing is erased while the deletion is only scheduled.
+func TestDeletionErasesConnections(t *testing.T) {
+	t.Parallel()
+	d := dbtest.NewMigrated(t)
+	prov := vaulttest.ProviderFor(t, d)
+	admin, worker := d.Open(t, store.RoleAdmin), d.Open(t, store.RoleWorker)
+	gone, kept, later := seedBroker(t, d, admin, prov, "gone"), seedBroker(t, d, admin, prov, "kept"), seedBroker(t, d, admin, prov, "later")
+	full := []int{2, 1, 2}
+
+	var erasers []lifecycle.Eraser
+	for _, m := range slices.Backward(composition.Declared()) {
+		if erase := m.Lifecycle().Erase; erase != nil {
+			erasers = append(erasers, lifecycle.Eraser{Owner: m.Name(), Erase: erase})
+		}
+	}
+	if !slices.ContainsFunc(erasers, func(e lifecycle.Eraser) bool { return e.Owner == "credential-broker" }) {
+		t.Fatal("the credential broker has no eraser")
+	}
+	job := &lifecycle.Deleter{DB: worker, Interval: time.Minute, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Erasers: erasers}
+
+	d.RequestDeletion(t, gone.id, time.Now().Add(-time.Minute))
+	d.RequestDeletion(t, later.id, time.Now().Add(24*time.Hour))
+	if err := job.Pass(testCtx(t)); err != nil {
+		t.Fatalf("the first pass: %v", err)
+	}
+	if got := brokerRows(t, d, gone.id); !slices.Equal(got, []int{0, 0, 0}) {
+		t.Errorf("rows of the deleted tenant after the first step: %v, want none", got)
+	}
+	for name, s := range map[string]seeded{"the other tenant": kept, "the tenant whose deletion is scheduled": later} {
+		if got := brokerRows(t, d, s.id); !slices.Equal(got, full) {
+			t.Errorf("rows of %s: %v, want %v", name, got, full)
+		}
+	}
+	d.CompleteDeletion(t, gone.id)
+}
+
+// T-1685: the module's part of the move has the three tables as records with orders 62, 64 and 66 and constant
+// statements; its export and import statements carry the rows of one tenant between two databases unchanged, and
+// the carried credential opens.
+func TestMoveCarriesConnections(t *testing.T) {
+	t.Parallel()
+	var parts []move.Part
+	for _, m := range composition.Declared() {
+		if p := m.Lifecycle().Move; p.Owner != "" {
+			parts = append(parts, p)
+		}
+	}
+	var tables []move.Table
+	for _, tb := range move.Inventory(parts) {
+		if slices.Contains(brokerTables, tb.Name) {
+			tables = append(tables, tb)
+		}
+	}
+	if len(tables) != 3 {
+		t.Fatalf("the inventory holds %d of the three tables", len(tables))
+	}
+	for i, want := range []int{62, 64, 66} {
+		tb := tables[i]
+		if tb.Name != brokerTables[i] || tb.Order != want || tb.Class != move.ClassRecord {
+			t.Errorf("table %d is %s with order %d and class %q, want %s, %d, record", i, tb.Name, tb.Order, tb.Class, brokerTables[i], want)
+		}
+		for what, sql := range map[string]string{"export": tb.Export, "delete": tb.Delete, "count": tb.Count} {
+			if !strings.Contains(sql, "pandokos."+tb.Name) || !strings.Contains(sql, move.ByTenant) {
+				t.Errorf("%s of %s is %q: it names another table or filters no tenant", what, tb.Name, sql)
+			}
+		}
+		if !strings.HasPrefix(tb.Export, "COPY (SELECT") || !strings.HasSuffix(tb.Export, "TO STDOUT") || !strings.HasPrefix(tb.Import, "COPY pandokos."+tb.Name+" ") {
+			t.Errorf("%s: export %q, import %q", tb.Name, tb.Export, tb.Import)
+		}
+	}
+
+	d := dbtest.NewMigrated(t)
+	prov := vaulttest.ProviderFor(t, d)
+	admin := d.Open(t, store.RoleAdmin)
+	moved, stays := seedBroker(t, d, admin, prov, "moved"), seedBroker(t, d, admin, prov, "stays")
+	dst := d.Copy(t)
+	(&world{d: dst}).must(t, `DELETE FROM pandokos.connection`)
+
+	ctx := testCtx(t)
+	// Each statement runs in a transaction in the tenant's context: the export on the source, the import on the copy.
+	for _, tb := range tables {
+		var buf bytes.Buffer
+		for i, db := range []*dbtest.Database{d, dst} {
+			tx, err := db.Super(t).Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := tx.Exec(ctx, `SELECT pg_catalog.set_config('app.tenant_id', $1, true)`, moved.id.String()); err != nil {
+				t.Fatal(err)
+			}
+			// The move imports with the triggers off, so that a row keeps its timestamps.
+			if i == 1 {
+				if _, err := tx.Exec(ctx, `SET LOCAL session_replication_role = replica`); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if i == 0 {
+				_, err = tx.Conn().PgConn().CopyTo(ctx, &buf, tb.Export)
+			} else {
+				_, err = tx.Conn().PgConn().CopyFrom(ctx, &buf, tb.Import)
+			}
+			if err != nil {
+				t.Fatalf("copy %s: %v", tb.Name, err)
+			}
+			if err := tx.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if got := brokerRows(t, dst, stays.id); !slices.Equal(got, []int{0, 0, 0}) {
+		t.Errorf("the other tenant's rows were carried: %v", got)
+	}
+	src, got := d.TableDigests(t, moved.id), dst.TableDigests(t, moved.id)
+	for _, tbl := range brokerTables {
+		if src[tbl] == "" || src[tbl] != got[tbl] {
+			t.Errorf("the rows of %s differ after the move", tbl)
+		}
+	}
+	u, err := vault.NewUnsealer(vault.UnsealerOptions{DB: dst.Open(t, store.RoleGateway), Keyring: vault.InstallationKeyring(prov),
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), DataKeyTTL: time.Minute, Domain: domainOf(t, "credential-broker", "connection-credentials")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sealed []byte
+	var version int32
+	if err := dst.Super(t).QueryRow(ctx, `SELECT sealed, key_version FROM pandokos.connection_credential WHERE id = $1::uuid`, moved.record).Scan(&sealed, &version); err != nil {
+		t.Fatalf("the carried credential: %v", err)
+	}
+	if v, err := u.Unseal(ctx, moved.id, moved.record, version, sealed); err != nil || v.Reveal() != moved.value {
+		t.Errorf("the carried credential does not open: %v", err)
+	}
+}

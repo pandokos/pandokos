@@ -1,6 +1,6 @@
 //go:build unix
 
-package valkeytest
+package testutil
 
 import (
 	"fmt"
@@ -9,9 +9,9 @@ import (
 	"syscall"
 )
 
-// reservePort binds addr (an IPv4 host:port) with a socket that does not listen: a connect to it is
+// ReservePort binds addr (an IPv4 host:port) with a socket that does not listen: a connect to it is
 // refused, like to a closed port, and no other socket can bind the port. release closes the socket.
-func reservePort(addr string) (release func(), err error) {
+func ReservePort(addr string) (release func(), err error) {
 	ap, err := netip.ParseAddrPort(addr)
 	if err != nil || !ap.Addr().Is4() {
 		return nil, fmt.Errorf("reserve %q: not an IPv4 address", addr)

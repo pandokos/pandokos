@@ -405,6 +405,8 @@ key and a key that is not exportable, which Pandokos requires by default, and th
 | `Host`, `Origin` and forwarding headers of the admin API | `admin` (`splitHost`, `expectedOrigin`, `sourceAddr`) | `admin.FuzzOrigin` |
 | Session cookie | `session.ParseToken` | `session.FuzzParseToken` |
 | Webhook URL given by a tenant | `outbox.ValidateURL` | `outbox.FuzzValidateURL` |
+| Base address of a connection, written by a tenant | `connection.CanonicalBaseURL` | `connection.FuzzCanonicalBaseURL` |
+| Header name of a connection's presentation scheme | `connection` (the canonical form of a scheme) | `connection.FuzzHeaderName` |
 | Address a name resolved to | `egress.Classify` | `egress.FuzzClassify` |
 | Audit export read by `pandokos audit verify` | `auditchain.Canonical` | `auditchain.FuzzCanonical` |
 | Roles and grants (data of the database, reached by the API) | `authz` (`Effective`) | `authz.FuzzEffective` |
@@ -575,6 +577,7 @@ flowchart TB
   |---|---|---|---|
   | `llm-gateway/provider-credentials` | `pandokos/vault/v1/credential-encryption` | `pandokos/vault/v1/credential-fingerprint` | `pandokos/credential/v1` |
   | `kernel/webhook-secret` | `pandokos/vault/v1/credential-encryption` | none | `pandokos/webhook-secret/v1` |
+  | `credential-broker/connection-credentials` | `pandokos/credential-broker/v1/connection-credentials/encryption` | `pandokos/credential-broker/v1/connection-credentials/fingerprint` | `pandokos/credential-broker/v1/connection-credentials` |
 
   Every new domain has a subkey of its own. Deleting a tenant destroys its data key, so no domain of any module
   opens for it afterwards.
@@ -597,6 +600,17 @@ flowchart TB
   deleted tenants back and takes the platform's log with it: the backup guide says to keep the list of
   completed deletions outside the database. The [vault guide](../operations/vault.md) and the
   [backup guide](../operations/backup-and-restore.md) state the procedure.
+
+## Connections of the credential broker
+
+A connection is written by a tenant, which so chooses where its credential is sent
+([ADR 0098](../adr/0098-connections-of-the-credential-broker.md)). The credential is never read back, and the
+administration role cannot select it. A stored credential cannot be redirected: a change of address, private mark or
+scheme discards it, a database trigger refuses the change while it exists, and each write has a new record, so an old
+ciphertext put back does not open. Using a connection needs `connection:use` and the connection's access list, and
+admitting an account is a grant. A private address needs a network that the operator listed
+(`credential-broker.private_networks`, empty by default, deprecated). Residual: a person who enters the secret again
+without reading the new address. No call is made yet: the dialled address is checked by the release that brings calls.
 
 ## Credentials issued by Pandokos
 

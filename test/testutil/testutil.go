@@ -27,6 +27,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/authn"
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 	"github.com/pandokos/pandokos/test/fixtures"
 )
 
@@ -232,7 +233,7 @@ func InferencePrincipal() authz.Principal {
 		TenantID:    id,
 		TenantName:  "tenant-test",
 		TenantState: tenant.StateActive,
-		Roles:       []string{authz.RoleInference},
+		Roles:       []string{perm.RoleInference},
 	}
 }
 

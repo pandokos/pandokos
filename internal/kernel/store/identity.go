@@ -44,6 +44,17 @@ func (db *DB) ConvertIdentity(ctx context.Context) (IdentityConversion, error) {
 	return out, err
 }
 
+// UpgradeCompleted reports whether the operator declared complete an upgrade to the schema version or a later one.
+func (db *DB) UpgradeCompleted(ctx context.Context, version int) (bool, error) {
+	var done bool
+	err := db.Unscoped(ctx, func(ctx context.Context, tx Tx) error {
+		completed, err := queries.New(tx).UpgradeCompleted(ctx)
+		done = int(completed) >= version
+		return err
+	})
+	return done, err
+}
+
 // IdentityComplete reports whether the operator declared the upgrade to schema 22 complete.
 func (db *DB) IdentityComplete(ctx context.Context) (bool, error) {
 	var done bool

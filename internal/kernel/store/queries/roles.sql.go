@@ -191,6 +191,31 @@ func (q *Queries) GetTenantRole(ctx context.Context, name string) (GetTenantRole
 	return i, err
 }
 
+const listTenantRoleNames = `-- name: ListTenantRoleNames :many
+SELECT name FROM pandokos.tenant_role ORDER BY name
+`
+
+// The names of the custom roles of a tenant, for the check of the upgrade against the names of built-in roles.
+func (q *Queries) ListTenantRoleNames(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, listTenantRoleNames)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		items = append(items, name)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTenantRoles = `-- name: ListTenantRoles :many
 SELECT t.id, t.tenant_id, t.name, t.description, t.permissions, t.state, t.created_at, t.updated_at
   FROM pandokos.tenant_role t

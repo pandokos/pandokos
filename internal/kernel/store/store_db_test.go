@@ -19,6 +19,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/store/migrate"
 	"github.com/pandokos/pandokos/internal/kernel/store/migrations"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	cbmigrations "github.com/pandokos/pandokos/internal/modules/credentialbroker/migrations"
 	gwmigrations "github.com/pandokos/pandokos/internal/modules/llmgateway/migrations"
 	"github.com/pandokos/pandokos/internal/telemetry"
 	"github.com/pandokos/pandokos/test/dbtest"
@@ -34,8 +35,8 @@ func ctx(t *testing.T) context.Context {
 
 func realSet(t *testing.T) []migrate.Migration {
 	t.Helper()
-	// The list of the binary: the kernel's migrations and the gateway's, as dbtest migrates.
-	ms, err := migrations.Merge([]migrations.Owner{{Name: "llm-gateway", FS: gwmigrations.FS()}})
+	// The list of the binary: the kernel's migrations and the modules', as dbtest migrates.
+	ms, err := migrations.Merge([]migrations.Owner{{Name: "llm-gateway", FS: gwmigrations.FS()}, {Name: "credential-broker", FS: cbmigrations.FS()}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +48,7 @@ func withExtra(t *testing.T) []migrate.Migration {
 	t.Helper()
 	fsys := fstest.MapFS{}
 	n := 0
-	for _, dir := range []string{"internal/kernel/store/migrations/sql", "internal/modules/llmgateway/migrations/sql"} {
+	for _, dir := range []string{"internal/kernel/store/migrations/sql", "internal/modules/llmgateway/migrations/sql", "internal/modules/credentialbroker/migrations/sql"} {
 		files, err := filepath.Glob(filepath.Join(testutil.RepoRoot(t), dir, "*.sql"))
 		if err != nil {
 			t.Fatal(err)

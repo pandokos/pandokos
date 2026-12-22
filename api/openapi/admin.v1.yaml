@@ -131,6 +131,9 @@ tags:
   - name: organization-events
     x-pandokos-owner: kernel
     description: The event webhook of an organization and the export of its events
+  - name: connections
+    x-pandokos-owner: credential-broker
+    description: Connections of a tenant to external APIs and their credentials.
 paths:
   /v1/me:
     get:
@@ -5832,6 +5835,149 @@ paths:
         "403": {$ref: '#/components/responses/Forbidden'}
         "500": {$ref: '#/components/responses/Internal'}
         "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/tenants/{tenant}/connections:
+    parameters:
+      - {$ref: '#/components/parameters/Tenant'}
+    get:
+      operationId: listConnections
+      tags: [connections]
+      summary: List the connections of a tenant
+      x-pandokos-permission: connection:read
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/NamedSort'}
+        - name: status
+          in: query
+          description: Only connections with this status.
+          schema: {$ref: '#/components/schemas/ConnectionStatus'}
+      responses:
+        "200": {$ref: '#/components/responses/ConnectionList'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    post:
+      operationId: createConnection
+      tags: [connections]
+      summary: Create a connection to an external API
+      description: >-
+        A connection is created without a credential: it is written with its own operation and no operation returns it. A new connection admits no service account unless access says so, which needs the permission connection:use.
+      x-pandokos-permission: connection:write
+      parameters:
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConnectionCreate'}
+      responses:
+        "201": {$ref: '#/components/responses/ConnectionCreated'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "422": {$ref: '#/components/responses/IdempotencyKeyReused'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/tenants/{tenant}/connections/{connection}:
+    parameters:
+      - {$ref: '#/components/parameters/Tenant'}
+      - {$ref: '#/components/parameters/Connection'}
+    get:
+      operationId: getConnection
+      tags: [connections]
+      summary: Read a connection
+      x-pandokos-permission: connection:read
+      responses:
+        "200": {$ref: '#/components/responses/Connection'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    patch:
+      operationId: updateConnection
+      tags: [connections]
+      summary: Change a connection
+      description: >-
+        The members that are present change; scheme and access are replaced whole. A change of base_url, private or the scheme discards the stored credential, which has to be written again. Setting access to anything but nobody needs the permission connection:use.
+      x-pandokos-permission: connection:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConnectionUpdate'}
+      responses:
+        "200": {$ref: '#/components/responses/Connection'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    delete:
+      operationId: deleteConnection
+      tags: [connections]
+      summary: Delete a connection and its credential
+      description: >-
+        The response is the connection as it was.
+      x-pandokos-permission: connection:delete
+      responses:
+        "200": {$ref: '#/components/responses/Connection'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/tenants/{tenant}/connections/{connection}/credential:
+    parameters:
+      - {$ref: '#/components/parameters/Tenant'}
+      - {$ref: '#/components/parameters/Connection'}
+    put:
+      operationId: writeConnectionCredential
+      tags: [connections]
+      summary: Write or replace the credential of a connection
+      description: >-
+        The secret is encrypted under the data key of the tenant and is never returned, by this or by any other operation. It replaces the stored one.
+      x-pandokos-permission: connection:rotate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConnectionSecret'}
+      responses:
+        "200": {$ref: '#/components/responses/Connection'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    delete:
+      operationId: revokeConnectionCredential
+      tags: [connections]
+      summary: Revoke the credential of a connection
+      description: >-
+        Removes the sealed secret. Refused with invalid_state when none is stored.
+      x-pandokos-permission: connection:delete
+      responses:
+        "200": {$ref: '#/components/responses/Connection'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
 components:
   securitySchemes:
     key:
@@ -5916,6 +6062,12 @@ components:
       required: true
       description: Credential ID.
       schema: {$ref: '#/components/schemas/ID'}
+    Connection:
+      name: connection
+      in: path
+      required: true
+      description: Connection name.
+      schema: {$ref: '#/components/schemas/Name'}
     Provider:
       name: provider
       in: path
@@ -6210,6 +6362,21 @@ components:
       content:
         application/json:
           schema: {$ref: '#/components/schemas/CredentialList'}
+    Connection:
+      description: The connection, with the metadata of its credential. The secret is never returned.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Connection'}
+    ConnectionCreated:
+      description: The new connection.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Connection'}
+    ConnectionList:
+      description: One page of connections.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ConnectionList'}
     CredentialRejected:
       description: 'The provider refused the secret; nothing was stored. Code: credential_rejected.'
       content:
@@ -7470,6 +7637,98 @@ components:
         items:
           type: array
           items: {$ref: '#/components/schemas/Credential'}
+        next_cursor: {type: string, description: Absent on the last page.}
+    ConnectionSchemeType:
+      type: string
+      description: How the credential is presented to the external API.
+      enum: [api_key_header, bearer, basic]
+    ConnectionScheme:
+      type: object
+      additionalProperties: false
+      required: [type]
+      properties:
+        type: {$ref: '#/components/schemas/ConnectionSchemeType'}
+        header_name: {type: string, maxLength: 64, description: 'The header that carries the credential; api_key_header only.'}
+        username: {type: string, minLength: 1, maxLength: 255, description: 'The user name, which is not a secret; basic only.'}
+    ConnectionAccess:
+      type: object
+      additionalProperties: false
+      required: [all, service_accounts]
+      properties:
+        all: {type: boolean, description: Every service account of the tenant may use the connection.}
+        service_accounts:
+          type: array
+          maxItems: 200
+          uniqueItems: true
+          items: {$ref: '#/components/schemas/Name'}
+          description: The names of the service accounts that may use the connection; empty when all is true.
+    ConnectionCredential:
+      type: object
+      additionalProperties: false
+      required: [fingerprint, hint, key_version, written_at]
+      properties:
+        fingerprint: {type: string, description: 'Keyed hash of the secret, 32 hexadecimal characters. Equal secrets of one tenant have equal fingerprints; it cannot be computed outside Pandokos.'}
+        hint: {type: string, description: 'The last four characters of the secret; empty when the secret is shorter than 16 characters.'}
+        key_version: {type: integer, description: Version of the data key that the secret is sealed under.}
+        written_at: {type: string, format: date-time}
+    ConnectionStatus:
+      type: string
+      description: ready, no_credential or disabled. A client treats a value it does not know as not usable.
+      enum: [ready, no_credential, disabled]
+    Connection:
+      type: object
+      additionalProperties: false
+      required: [id, name, description, base_url, private, enabled, scheme, access, status, created_at, updated_at]
+      properties:
+        id: {$ref: '#/components/schemas/ID'}
+        name: {$ref: '#/components/schemas/Name'}
+        description: {type: string}
+        base_url: {type: string, description: The base address of the external API in canonical form.}
+        private: {type: boolean, description: The connection reaches a private network of the installation and only that.}
+        enabled: {type: boolean}
+        scheme: {$ref: '#/components/schemas/ConnectionScheme'}
+        access: {$ref: '#/components/schemas/ConnectionAccess'}
+        credential: {$ref: '#/components/schemas/ConnectionCredential'}
+        status: {$ref: '#/components/schemas/ConnectionStatus'}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    ConnectionCreate:
+      type: object
+      additionalProperties: false
+      required: [name, base_url, scheme]
+      properties:
+        name: {$ref: '#/components/schemas/Name'}
+        description: {type: string, maxLength: 500}
+        base_url: {type: string, maxLength: 2048, description: 'https://host[:port][/path]; http only for a private connection.'}
+        private: {type: boolean, default: false}
+        enabled: {type: boolean, default: true}
+        scheme: {$ref: '#/components/schemas/ConnectionScheme'}
+        access: {$ref: '#/components/schemas/ConnectionAccess'}
+    ConnectionUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        description: {type: string, maxLength: 500}
+        base_url: {type: string, maxLength: 2048, description: A change discards the stored credential.}
+        private: {type: boolean, description: A change discards the stored credential.}
+        enabled: {type: boolean}
+        scheme: {$ref: '#/components/schemas/ConnectionScheme'}
+        access: {$ref: '#/components/schemas/ConnectionAccess'}
+    ConnectionSecret:
+      type: object
+      additionalProperties: false
+      required: [secret]
+      properties:
+        secret: {type: string, minLength: 1, maxLength: 8192, description: 'The credential as its scheme presents it. Write-only: no operation returns it.'}
+    ConnectionList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/Connection'}
         next_cursor: {type: string, description: Absent on the last page.}
     RequiredReason:
       type: object

@@ -11,6 +11,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/testutil"
 )
@@ -54,9 +55,9 @@ func TestCustomRolePrincipal(t *testing.T) {
 	d.CustomRole(t, other, "reader", "usage:read") // the same name in another tenant is another role
 
 	// One account for a key, one for a token, one whose role does not exist, one in the other tenant.
-	keyAccount := newServiceAccount(t, d, tid, "key-account", authz.RoleInference, "reader")
-	tokenAccount := newServiceAccount(t, d, tid, "token-account", authz.RoleInference, "reader")
-	ghostAccount := newServiceAccount(t, d, tid, "ghost-account", authz.RoleInference, "ghost")
+	keyAccount := newServiceAccount(t, d, tid, "key-account", perm.RoleInference, "reader")
+	tokenAccount := newServiceAccount(t, d, tid, "token-account", perm.RoleInference, "reader")
+	ghostAccount := newServiceAccount(t, d, tid, "ghost-account", perm.RoleInference, "ghost")
 	otherAccount := newServiceAccount(t, d, other, "other-account", "reader")
 	key, ghostKey, otherKey := keyOf(t, d, tid, keyAccount), keyOf(t, d, tid, ghostAccount), keyOf(t, d, other, otherAccount)
 	const aud = "custom-roles-aud"

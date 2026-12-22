@@ -19,6 +19,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/secret"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/credentials"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 	"github.com/pandokos/pandokos/test/fixtures"
 	"github.com/pandokos/pandokos/test/testutil"
 	"github.com/pandokos/pandokos/test/vaulttest"
@@ -72,7 +73,7 @@ func TestNothingPrints(t *testing.T) {
 
 	sealed := vault.Sealed{KeyVersion: 1, Secret: sealedBytes, Fingerprint: fingerprintOf(t, dk, plain), Hint: vault.Hint(string(plain)), DataKeyCreated: true, KEKVersion: "local-0123456789abcdef"}
 	opened := credentials.Opened{ID: credA, Provider: "openai", Label: "main", Fingerprint: sealed.Fingerprint, Pinned: true, Secret: secret.New(string(plain))}
-	use := credentials.Use{Principal: authz.Principal{Kind: authz.KindServiceAccount, ID: "sa", KeyID: "tabcdefghijklmnop", TenantID: tid, Roles: []string{authz.RoleInference}, CredentialID: credA}, RequestID: "req-1", Provider: "openai"}
+	use := credentials.Use{Principal: authz.Principal{Kind: authz.KindServiceAccount, ID: "sa", KeyID: "tabcdefghijklmnop", TenantID: tid, Roles: []string{perm.RoleInference}, CredentialID: credA}, RequestID: "req-1", Provider: "openai"}
 
 	// What must never appear, per value.
 	keyMaterial := [][]string{byteForms(kek), {kekLine}, byteForms(dek), byteForms(enc), byteForms(fpk), byteForms(wrapped)}

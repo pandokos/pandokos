@@ -238,7 +238,7 @@ func (w *uworld) addCredential(tid tenant.ID, id, provider, label, state, plaint
 
 func principalOf(tid tenant.ID, pin string) authz.Principal {
 	return authz.Principal{Kind: authz.KindServiceAccount, ID: "0192f0f0-2222-7000-8000-000000000001", Name: "caller", KeyID: "tabcdefghijklmnop",
-		TenantID: tid, TenantName: "t", TenantState: tenant.StateActive, Roles: []string{authz.RoleInference}, CredentialID: pin}
+		TenantID: tid, TenantName: "t", TenantState: tenant.StateActive, Roles: []string{perm.RoleInference}, CredentialID: pin}
 }
 
 func (w *uworld) open(p authz.Principal, provider string) (Opened, error) {
@@ -515,7 +515,7 @@ func TestOpenerCache(t *testing.T) {
 		p.Roles = nil
 		denied["no role"] = p
 		p = good
-		p.Roles = []string{authz.RoleInference}
+		p.Roles = []string{perm.RoleInference}
 		p.Scopes = []string{perm.ModelInvoke}
 		denied["a key scoped without credential:use"] = p
 		p = good

@@ -30,7 +30,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, environ [
 		return runInit(ctx, args[1:], stdout, stderr, environ)
 	case "import-prices":
 		return runImportPrices(ctx, args[1:], stdout, stderr, environ)
-	case "whoami", "tenant", "service-account", "key", "platform-key", "credential", "tenant-credential",
+	case "whoami", "tenant", "service-account", "key", "platform-key", "credential", "tenant-credential", "connection",
 		"provider", "endpoint", "model", "price", "price-import", "tenant-model", "model-restriction", "capability", "usage",
 		"token-issuer", "subject-mapping", "platform-issuer", "limit", "platform-limit", "price-list",
 		"platform-user", "member", "permission", "role", "tenant-support", "support-action",

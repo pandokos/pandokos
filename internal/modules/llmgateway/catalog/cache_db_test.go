@@ -12,6 +12,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/catalog"
+	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing"
 	"github.com/pandokos/pandokos/internal/telemetry"
 	"github.com/pandokos/pandokos/test/dbtest"
@@ -34,7 +35,7 @@ func newWorld(t *testing.T, d, view *dbtest.Database) *world {
 	w := &world{env: e, gateway: view.Open(t, store.RoleGateway), a: d.SeedTenant(t, "tenant-a"), b: d.SeedTenant(t, "tenant-b")}
 	e.sql(`INSERT INTO pandokos.provider_endpoint (provider_id, name, base_url, is_default) SELECT id, 'main', 'https://synthetic.invalid', true FROM pandokos.provider WHERE name = 'synthetic'`)
 	principal := func(id tenant.ID, name string) authz.Principal {
-		return authz.Principal{Kind: authz.KindServiceAccount, ID: "sa-" + name, Name: "sa", TenantID: id, TenantName: name, TenantState: tenant.StateActive, Roles: []string{authz.RoleInference}}
+		return authz.Principal{Kind: authz.KindServiceAccount, ID: "sa-" + name, Name: "sa", TenantID: id, TenantName: name, TenantState: tenant.StateActive, Roles: []string{perm.RoleInference}}
 	}
 	w.pa, w.pb = principal(w.a, "tenant-a"), principal(w.b, "tenant-b")
 	return w

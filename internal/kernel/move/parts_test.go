@@ -5,14 +5,21 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/pandokos/pandokos/internal/composition"
 	"github.com/pandokos/pandokos/internal/kernel/move"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway"
 	"github.com/pandokos/pandokos/test/probe"
 )
 
-// moveParts is the parts of the cells of these tests: the gateway's.
+// moveParts is the parts of the cells of these tests: those of the modules of the binary.
 func moveParts() []move.Part {
-	return []move.Part{llmgateway.New(llmgateway.Options{}).Lifecycle().Move}
+	var out []move.Part
+	for _, m := range composition.Declared() {
+		if part := m.Lifecycle().Move; part.Owner != "" {
+			out = append(out, part)
+		}
+	}
+	return out
 }
 
 // inventoryText is the inventory in the form of test/fixtures/v0.4/move/inventory.txt.
@@ -51,6 +58,7 @@ func TestInventoryOfParts(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := sinceV04(string(fixture))
+	// The gateway alone: the fixture is the inventory of v0.4, before any other module.
 	gw := llmgateway.New(llmgateway.Options{}).Lifecycle().Move
 	if got := inventoryText([]move.Part{gw}); got != want {
 		t.Fatalf("the inventory of the kernel and the gateway is\n%s\nwant the 57 of v0.4 as sprint 13.4 changes them\n%s", got, want)

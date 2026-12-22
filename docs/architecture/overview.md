@@ -159,7 +159,7 @@ flowchart TB
   [ADR 0056](../adr/0056-users-memberships-and-sessions-as-principals.md)). The gateway uses none of
   the people's packages.
 - **authz** evaluates `resource:action` permissions in process
-  ([ADR 0007](../adr/0007-authorization-rbac.md)). The catalogue and the ten built-in roles are code;
+  ([ADR 0007](../adr/0007-authorization-rbac.md)). The catalogue and the fourteen built-in roles are code, declared by the kernel and by each module for its own;
   a tenant's custom roles are data. A principal carries the names of its roles and the permissions that
   come from data (the active custom roles of the tenant, or a support action), and one function,
   `Effective`, decides what it holds. The gateway reads the permissions of custom roles in the statement
@@ -439,10 +439,18 @@ internal/
       internal/modules/llmgateway/gwmove                its part of the move between cells
       internal/modules/llmgateway/queries               the statements on its tables
       internal/modules/llmgateway/migrations            its migrations (from 0021)
+    credentialbroker/    the module credential-broker: connections and their sealed credentials
+      connection/                                       the rules of a connection: schemes, base address, secrets, status
+      internal/modules/credentialbroker/cbadmin         its administration handlers
+      internal/modules/credentialbroker/cbdeclare       its section of the declarative documents
+      internal/modules/credentialbroker/perm            its permissions and its role
+      internal/modules/credentialbroker/queries         the statements on its tables
+      internal/modules/credentialbroker/migrations      its migration (0028)
+  composition/           the list of the modules of the binary (runtime shell)
   server/  config/  cli/  telemetry/  health/           the runtime shell: listeners and wiring, settings, CLI, traces, metrics and logs
   requestid/  buildinfo/  valkey/  apigen/  permdoc/    request ID; version set at link time; counter store client; the generators
 api/openapi/             administration API specification (admin.v1.yaml)
-sqlc.yaml                configuration of the SQL generator; queries in internal/kernel/store/queries/sql and internal/modules/llmgateway/queries/sql
+sqlc.yaml                configuration of the SQL generator; queries in the queries/sql directory of the kernel's store and of each module
 deploy/compose/  deploy/helm/  deploy/postgres/   (postgres: the SQL that creates the privilege roles)
 docs/                    requirements, architecture, ADRs
 planning/                roadmap, epics, sprints
@@ -458,19 +466,19 @@ docs/operations/         configuration reference, running and verifying the cont
 
 **Kernel, modules and runtime shell.** The packages fall into three areas. The *kernel* holds tenancy, identity,
 authorization, keys, the audit log, events, the egress guard and the lifecycle of a tenant's data. A *module* is a
-vertical: `llm-gateway` today, others later. The *runtime shell* starts the binary, reads configuration, serves, and
-assembles the rest; `cmd/pandokos` is its composition root. The kernel is `internal/kernel/`, the gateway
-`internal/modules/llmgateway/`, the shell the rest of `internal/` and `cmd/pandokos`; a kernel package under
+vertical: `llm-gateway` and `credential-broker` today, others later. The *runtime shell* starts the binary, reads configuration, serves, and
+assembles the rest; `cmd/pandokos` is its composition root. The kernel is `internal/kernel/`, a module
+`internal/modules/<package>/`, the shell the rest of `internal/` and `cmd/pandokos`; a kernel package under
 `internal/kernel/internal/` is for the kernel only. Every package and every
 table has one owner in [`ownership.yaml`](ownership.yaml), checked against the tree and the migrations. The import rule:
 the kernel never imports a module, and a module never imports another module or a kernel package marked internal; the
 shell is no way around it. No import breaks it and no package is mixed: the lists of exceptions and of mixed packages
 in the same file are empty, and an entry needs an amendment of the record.
 
-**The contract.** A module is a value of `internal/kernel/module`: it declares its name, permissions, event types,
+**The contract.** A module is a value of `internal/kernel/module`: it declares its name, permissions, built-in roles, event types,
 tables, migrations, sections of the declarative documents, kinds of the tenant export, the parts of the move between
 cells and of the administration API, and how its data is erased, and it registers what it needs from the kernel.
-`cmd/pandokos/modules.go` is the one place that lists the modules. The tenant's data is exported, deleted and moved
+`internal/composition` is the one place that lists the modules. The tenant's data is exported, deleted and moved
 by the list, so a new module changes none of these mechanisms. Keys stay in the kernel: a module seals, opens and
 fingerprints in its own key domain and never holds a key. Statements and migrations are per owner (migrations from
 0021, one sequence). The contract is internal. See

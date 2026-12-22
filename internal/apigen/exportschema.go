@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/pandokos/pandokos/internal/composition"
 	"github.com/pandokos/pandokos/internal/kernel/tenantexport"
-	"github.com/pandokos/pandokos/internal/modules/llmgateway"
 )
 
 // exportKind is one kind of the tenant data export: the entry of $defs that a line of its file
@@ -24,7 +24,7 @@ type exportKind struct {
 // kernel and of the modules (built with zero options), with the operation that reads each kind. "settings"
 // has none: it is an object of the four settings reads (exportSettings).
 func exportKinds() (kinds []exportKind, names []any) {
-	all := slices.Concat(tenantexport.Kinds, llmgateway.New(llmgateway.Options{}).ExportKinds())
+	all := slices.Concat(tenantexport.Kinds, moduleExportKinds())
 	slices.SortFunc(all, func(a, b tenantexport.Kind) int { return a.Order - b.Order })
 	for _, k := range all {
 		names = append(names, k.Name)
@@ -36,6 +36,14 @@ func exportKinds() (kinds []exportKind, names []any) {
 		}
 	}
 	return kinds, names
+}
+
+// moduleExportKinds are the export kinds of the modules of the binary, in the order of the list.
+func moduleExportKinds() (out []tenantexport.Kind) {
+	for _, m := range composition.Declared() {
+		out = append(out, m.ExportKinds()...)
+	}
+	return out
 }
 
 // exportSettings maps each member of settings.json to the operation whose answer it is.

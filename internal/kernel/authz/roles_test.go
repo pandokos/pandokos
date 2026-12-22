@@ -56,8 +56,8 @@ func TestCatalogueAdditions(t *testing.T) {
 			support = append(support, p)
 		}
 	}
-	if count[authz.ScopeTenant] != 37 || count[authz.ScopePlatform] != 36 || count[authz.ScopeSelf] != 2 || count[authz.ScopeOrganization] != 33 || len(authz.Catalogue()) != 108 {
-		t.Errorf("scopes %v (%d permissions), want 37 tenant, 35 platform, 2 self, 33 organization (108)", count, len(authz.Catalogue()))
+	if count[authz.ScopeTenant] != 42 || count[authz.ScopePlatform] != 36 || count[authz.ScopeSelf] != 2 || count[authz.ScopeOrganization] != 33 || len(authz.Catalogue()) != 113 {
+		t.Errorf("scopes %v (%d permissions), want 42 tenant, 36 platform, 2 self, 33 organization (113)", count, len(authz.Catalogue()))
 	}
 	wantInTenant := []string{"tenant_credential:read", "tenant_credential:revoke", "tenant_support:open", "tenant_support:read"}
 	if got := names(inTenant); !reflect.DeepEqual(got, wantInTenant) {
@@ -91,7 +91,7 @@ func TestCatalogueAdditions(t *testing.T) {
 			t.Errorf("%s has the resource %s, which a support action or the platform must never reach", p.Name, resourceOf(p.Name))
 		}
 	}
-	if got := authz.TenantPermissions(); len(got) != 37 || !sort.StringsAreSorted(got) {
+	if got := authz.TenantPermissions(); len(got) != 42 || !sort.StringsAreSorted(got) {
 		t.Errorf("TenantPermissions: %d names, sorted %v", len(got), sort.StringsAreSorted(got))
 	}
 }
@@ -155,8 +155,8 @@ func diff(a, b []string) []string {
 func TestBuiltinRolesGolden(t *testing.T) {
 	order, golden := readGolden(t)
 	roles := authz.Roles()
-	if len(roles) != 13 || len(order) != 13 {
-		t.Fatalf("%d roles and %d golden lines, want thirteen of each", len(roles), len(order))
+	if len(roles) != 14 || len(order) != 14 {
+		t.Fatalf("%d roles and %d golden lines, want fourteen of each", len(roles), len(order))
 	}
 	for i, r := range roles {
 		if r.Name != order[i] {
@@ -183,8 +183,8 @@ func TestBuiltinRolesGolden(t *testing.T) {
 			members = append(members, r.Name)
 		}
 	}
-	if !reflect.DeepEqual(members, []string{authz.RoleInference, authz.RoleOrganizationAdmin, authz.RoleOrganizationAuditor, authz.RoleOrganizationBilling}) {
-		t.Errorf("the roles a person cannot hold are %v, want inference and the three of an organization", members)
+	if !reflect.DeepEqual(members, []string{perm.RoleInference, authz.RoleOrganizationAdmin, authz.RoleOrganizationAuditor, authz.RoleOrganizationBilling, "connection-user"}) {
+		t.Errorf("the roles a person cannot hold are %v, want inference, the three of an organization and connection-user", members)
 	}
 
 	// By construction: the golden file is checked against the catalogue, not against itself.
@@ -209,7 +209,7 @@ func TestBuiltinRolesGolden(t *testing.T) {
 		}
 	}
 	sort.Strings(readOnly)
-	if !reflect.DeepEqual(golden[authz.RoleReadOnly].permissions, readOnly) || len(readOnly) != 15 {
+	if !reflect.DeepEqual(golden[authz.RoleReadOnly].permissions, readOnly) || len(readOnly) != 16 {
 		t.Errorf("read-only (golden) is %v, want every tenant permission that ends in :read and identity:read (%v)", golden[authz.RoleReadOnly].permissions, readOnly)
 	}
 	for _, g := range []string{authz.RoleOwner, authz.RoleTenantAdmin, authz.RoleReadOnly} {
@@ -230,9 +230,9 @@ func TestBuiltinRolesGolden(t *testing.T) {
 				t.Errorf("%s (%s) holds the %s permission %s", name, g.scope, perm.Scope, p)
 			}
 		}
-		// inference is the one role without identity:read (§5.2: "unchanged"; maintainer's decision at part A); the roles of an
+		// inference and connection-user are the roles of programs without identity:read (§5.2: "unchanged"; maintainer's decision at part A); the roles of an
 		// organization hold the permissions of its scope and nothing else (§5.4).
-		if !contains(g.permissions, authz.IdentityRead) && name != authz.RoleInference && g.scope != authz.ScopeOrganization {
+		if !contains(g.permissions, authz.IdentityRead) && name != perm.RoleInference && name != "connection-user" && g.scope != authz.ScopeOrganization {
 			t.Errorf("%s lacks identity:read", name)
 		}
 	}
@@ -247,21 +247,21 @@ func TestEffectiveGranted(t *testing.T) {
 		p    authz.Principal
 		want []string
 	}{
-		{"granted counts for a service account with a tenant role", authz.Principal{Kind: authz.KindServiceAccount, TenantID: a, TenantState: tenant.StateActive, Roles: []string{authz.RoleInference}, Granted: []string{authz.MemberRead}},
+		{"granted counts for a service account with a tenant role", authz.Principal{Kind: authz.KindServiceAccount, TenantID: a, TenantState: tenant.StateActive, Roles: []string{perm.RoleInference}, Granted: []string{authz.MemberRead}},
 			[]string{perm.CredentialUse, authz.MemberRead, perm.ModelInvoke}},
-		{"granted counts for a member", authz.Principal{Kind: authz.KindUser, TenantID: a, TenantState: tenant.StateActive, Roles: []string{authz.RoleUsageViewer, "custom"}, Granted: []string{authz.RoleRead}},
+		{"granted counts for a member", authz.Principal{Kind: authz.KindUser, TenantID: a, TenantState: tenant.StateActive, Roles: []string{perm.RoleUsageViewer, "custom"}, Granted: []string{authz.RoleRead}},
 			[]string{authz.EventRead, authz.IdentityRead, perm.LimitRead, perm.ModelRead, perm.PriceListRead, authz.RoleRead, authz.SessionSelf, perm.UsageRead}},
 		{"granted does not count for a platform principal", authz.Principal{Kind: authz.KindPlatform, Roles: []string{authz.RolePlatformAuditor}, Granted: []string{authz.MemberRead, authz.RoleRead}},
 			[]string{perm.CatalogRead, authz.IdentityRead, authz.KEKRead, authz.MetricsRead, authz.PlatformAuditRead, authz.PlatformEventRead, authz.PlatformIssuerRead, authz.PlatformKeyRead, perm.PlatformLimitRead, perm.PlatformUsageRead, authz.PlatformOrganizationRead, authz.PlatformServiceAccountRead, authz.PlatformSubjectMappingRead, authz.TenantRead, authz.TenantSupportRead, authz.UserRead}},
 		{"granted does not count for a platform user", authz.Principal{Kind: authz.KindUser, Roles: []string{authz.RolePlatformAuditor}, Granted: []string{authz.MemberRead}},
 			[]string{perm.CatalogRead, authz.IdentityRead, authz.KEKRead, authz.MetricsRead, authz.PlatformAuditRead, authz.PlatformEventRead, authz.PlatformIssuerRead, authz.PlatformKeyRead, perm.PlatformLimitRead, perm.PlatformUsageRead, authz.PlatformOrganizationRead, authz.PlatformServiceAccountRead, authz.PlatformSubjectMappingRead, authz.SessionSelf, authz.TenantRead, authz.TenantSupportRead, authz.UserRead}},
 		{"a principal without tenant roles gets nothing from granted", authz.Principal{Kind: authz.KindServiceAccount, TenantID: a, Roles: nil, Granted: []string{authz.MemberRead}}, nil},
-		{"an unknown name, a platform and a self permission are dropped", authz.Principal{Kind: authz.KindServiceAccount, TenantID: a, Roles: []string{authz.RoleInference},
+		{"an unknown name, a platform and a self permission are dropped", authz.Principal{Kind: authz.KindServiceAccount, TenantID: a, Roles: []string{perm.RoleInference},
 			Granted: []string{"ghost:thing", authz.TenantRead, authz.IdentityRead, authz.SessionSelf, "not-a-permission", authz.MemberRead}},
 			[]string{perm.CredentialUse, authz.MemberRead, perm.ModelInvoke}},
-		{"the scope list intersects granted", authz.Principal{Kind: authz.KindServiceAccount, TenantID: a, Roles: []string{authz.RoleInference}, Granted: []string{authz.MemberRead, authz.RoleRead}, Scopes: []string{authz.RoleRead, perm.ModelInvoke, authz.TenantRead}},
+		{"the scope list intersects granted", authz.Principal{Kind: authz.KindServiceAccount, TenantID: a, Roles: []string{perm.RoleInference}, Granted: []string{authz.MemberRead, authz.RoleRead}, Scopes: []string{authz.RoleRead, perm.ModelInvoke, authz.TenantRead}},
 			[]string{perm.ModelInvoke, authz.RoleRead}},
-		{"an empty scope list restricts to nothing", authz.Principal{Kind: authz.KindServiceAccount, TenantID: a, Roles: []string{authz.RoleInference}, Granted: []string{authz.MemberRead}, Scopes: []string{}}, nil},
+		{"an empty scope list restricts to nothing", authz.Principal{Kind: authz.KindServiceAccount, TenantID: a, Roles: []string{perm.RoleInference}, Granted: []string{authz.MemberRead}, Scopes: []string{}}, nil},
 		{"a user holds the two self permissions whatever it has", authz.Principal{Kind: authz.KindUser, TenantID: a, Granted: []string{authz.MemberRead}},
 			[]string{authz.IdentityRead, authz.SessionSelf}},
 		{"a support principal holds granted and the Support attribute, and nothing from Roles", authz.Principal{Kind: authz.KindPlatform, ID: "k", TenantID: a, SupportActionID: "act", Roles: []string{authz.RoleTenantAdmin, authz.RolePlatformAdmin},
@@ -361,7 +361,7 @@ func TestDecideSupport(t *testing.T) {
 func TestCanGrant(t *testing.T) {
 	a := id(1)
 	admin := authz.Principal{Kind: authz.KindServiceAccount, TenantID: a, TenantState: tenant.StateActive, Roles: []string{authz.RoleTenantAdmin}}
-	custom := authz.Principal{Kind: authz.KindServiceAccount, TenantID: a, TenantState: tenant.StateActive, Roles: []string{authz.RoleInference, "reader"}, Granted: []string{authz.MemberRead, authz.RoleWrite}}
+	custom := authz.Principal{Kind: authz.KindServiceAccount, TenantID: a, TenantState: tenant.StateActive, Roles: []string{perm.RoleInference, "reader"}, Granted: []string{authz.MemberRead, authz.RoleWrite}}
 	scoped := authz.Principal{Kind: authz.KindServiceAccount, TenantID: a, TenantState: tenant.StateActive, Roles: []string{authz.RoleOwner}, Scopes: []string{authz.MemberRead, authz.RoleRead}}
 	platform := authz.Principal{Kind: authz.KindPlatform, ID: "k", Roles: []string{authz.RolePlatformAdmin}}
 	auditor := authz.Principal{Kind: authz.KindPlatform, ID: "k", Roles: []string{authz.RolePlatformAuditor}}
@@ -406,7 +406,7 @@ func TestCanGrant(t *testing.T) {
 	t.Logf("seed %d", seed)
 	rng := rand.New(rand.NewSource(seed)) //nolint:gosec // a test generator
 	all := authz.Catalogue()
-	roleNames := []string{authz.RoleOwner, authz.RoleTenantAdmin, authz.RoleCredentialManager, authz.RoleUsageViewer, authz.RoleAuditor, authz.RoleDeveloper, authz.RoleInference, authz.RoleReadOnly, authz.RolePlatformAdmin, authz.RolePlatformAuditor, "ghost"}
+	roleNames := []string{authz.RoleOwner, authz.RoleTenantAdmin, authz.RoleCredentialManager, perm.RoleUsageViewer, authz.RoleAuditor, authz.RoleDeveloper, perm.RoleInference, authz.RoleReadOnly, authz.RolePlatformAdmin, authz.RolePlatformAuditor, "ghost"}
 	pick := func(n int, from func() string) []string {
 		var out []string
 		for i := rng.Intn(n + 1); i > 0; i-- {

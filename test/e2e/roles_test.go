@@ -108,7 +108,7 @@ func TestRolesExit(t *testing.T) {
 		t.Errorf("a tenant administrator defines a role with support_action:end: %d %s", r.Status, r.Body)
 	}
 	// The built-in roles and the catalogue are public to a caller of the tenant.
-	if roles := get[adminapi.BuiltinRoleList](t, viewer.Do(t, "GET", "/v1/roles", nil, nil), 200); len(roles.Items) != 13 {
+	if roles := get[adminapi.BuiltinRoleList](t, viewer.Do(t, "GET", "/v1/roles", nil, nil), 200); len(roles.Items) != 14 {
 		t.Errorf("%d built-in roles", len(roles.Items))
 	}
 	if code := p.stop(t); code != 0 {
