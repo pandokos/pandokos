@@ -79,3 +79,30 @@ func FuzzHeaderName(f *testing.F) {
 		}
 	})
 }
+
+// T-1756: an accepted endpoint address is a fixed point without query, fragment or user information.
+func FuzzEndpointURL(f *testing.F) {
+	for _, s := range []string{"https://auth.example.test/token", "https://auth.example.test/", "HTTPS://Auth.Example.test:8443/o/token/",
+		"http://10.0.0.1/a", "https://[2001:db8::1]:1/x/", "https://u:p@host.example.test", "https://host.example.test/a?b#c", "https://127.1/", "https://", ""} {
+		f.Add(s, false)
+		f.Add(s, true)
+	}
+	// The seeds are not vacuous: a plain address is accepted.
+	if _, err := connection.CanonicalEndpointURL("https://auth.example.test/token", false); err != nil {
+		f.Fatalf("a plain address is refused: %v", err)
+	}
+	f.Fuzz(func(t *testing.T, raw string, private bool) {
+		got, err := connection.CanonicalEndpointURL(raw, private)
+		if err != nil {
+			return
+		}
+		again, err := connection.CanonicalEndpointURL(got, private)
+		if err != nil || again != got {
+			t.Fatalf("%q canonicalizes to %q and then to %q, %v", raw, got, again, err)
+		}
+		u, err := url.Parse(got)
+		if err != nil || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.Host == "" || strings.ContainsAny(got, "#?@%") {
+			t.Fatalf("%q canonicalizes to %q", raw, got)
+		}
+	})
+}

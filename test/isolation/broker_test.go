@@ -15,15 +15,15 @@ import (
 	"github.com/pandokos/pandokos/test/dbtest"
 )
 
-var brokerTables = []string{"connection", "connection_call", "connection_credential", "connection_service_account"}
+var brokerTables = []string{"connection", "connection_call", "connection_credential", "connection_grant", "connection_service_account"}
 
 // brokerGrants is the matrix of section 5.2: what each role holds on each table. A role that is not listed holds
 // nothing.
 var brokerGrants = map[string]map[string][]string{
 	"connection": {
 		"pandokos_gateway": {"SELECT"},
-		"pandokos_admin": {"DELETE", "INSERT(base_url,description,enabled,header_name,name,private,scheme,tenant_id,use_all,username)", "SELECT",
-			"UPDATE(base_url,description,enabled,header_name,private,scheme,use_all,username)"},
+		"pandokos_admin": {"DELETE", "INSERT(base_url,client_auth,client_id,description,enabled,header_name,name,private,scheme,scopes,tenant_id,token_url,use_all,username)", "SELECT",
+			"UPDATE(base_url,client_auth,client_id,description,enabled,header_name,private,scheme,scopes,token_url,use_all,username)"},
 		"pandokos_worker": {"DELETE", "SELECT"},
 	},
 	"connection_call": {
@@ -36,13 +36,18 @@ var brokerGrants = map[string]map[string][]string{
 		"pandokos_admin": {"DELETE", "INSERT(connection_id,fingerprint,hint,id,key_version,sealed,tenant_id)",
 			"SELECT(connection_id,created_at,fingerprint,hint,id,key_version,tenant_id)"},
 	},
+	"connection_grant": {
+		"pandokos_gateway": {"DELETE", "INSERT", "SELECT", "UPDATE"},
+		"pandokos_admin": {"DELETE", "SELECT(access_expires_at,access_id,access_obtained_at,connection_id,failed_at,failure,failures,key_version,lease_token,lease_until,retry_at,scope,settings_version,tenant_id,updated_at)",
+			"UPDATE(failed_at,failure,failures,retry_at)"},
+	},
 	"connection_service_account": {
 		"pandokos_gateway": {"SELECT"},
 		"pandokos_admin":   {"DELETE", "INSERT(connection_id,service_account_id,tenant_id)", "SELECT"},
 	},
 }
 
-// T-1656: the schema lint has no finding with the four tables in the spec, and their grants are the matrix of
+// T-1656: the schema lint has no finding with the tables of the module in the spec, and their grants are the matrix of
 // section 5.2.
 func TestBrokerTablesLint(t *testing.T) {
 	t.Parallel()

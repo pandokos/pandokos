@@ -25,7 +25,7 @@ const (
 )
 
 var (
-	brokerTableNames  = []string{"connection", "connection_call", "connection_credential", "connection_service_account"}
+	brokerTableNames  = []string{"connection", "connection_call", "connection_credential", "connection_grant", "connection_service_account"}
 	brokerPermissions = []string{"connection:read", "connection:write", "connection:rotate", "connection:delete", "connection:use"}
 	brokerOperations  = map[string]string{
 		"listConnections": "connection:read", "createConnection": "connection:write", "getConnection": "connection:read",
@@ -33,7 +33,7 @@ var (
 		"writeConnectionCredential": "connection:rotate", "revokeConnectionCredential": "connection:delete",
 	}
 	brokerActions = []string{"connection.create", "connection.update", "connection.delete", "connection_credential.write", "connection_credential.revoke"}
-	brokerSchemes = []string{"api_key_header", "bearer", "basic"}
+	brokerSchemes = []string{"api_key_header", "bearer", "basic", "oauth2_client_credentials"}
 )
 
 // TestBrokerMatchesTheMap is T-R152 (T-R138 extended to two modules): the list of the binary and the ownership map
@@ -109,8 +109,8 @@ func TestBrokerStatements(t *testing.T) {
 	if len(queries) == 0 {
 		t.Fatalf("%s/queries/sql has no statement", brokerDir)
 	}
-	if files, _ := filepath.Glob(filepath.Join(root(t), brokerDir, "queries/sql/*.sql")); len(files) != 2 {
-		t.Errorf("%d query files, want 2", len(files))
+	if files, _ := filepath.Glob(filepath.Join(root(t), brokerDir, "queries/sql/*.sql")); len(files) != 3 {
+		t.Errorf("%d query files, want 3", len(files))
 	}
 	named := map[string]bool{}
 	for _, s := range all {
@@ -131,7 +131,8 @@ func TestBrokerStatements(t *testing.T) {
 	}
 }
 
-// TestBrokerMigrations is T-R154: one sequence without a gap over three directories, 0028 and 0030 in the broker's and 0029 in the kernel's, and
+// TestBrokerMigrations is T-R154: one sequence without a gap over three directories, 0028, 0030 and 0032 in the broker's and 0029 and 0031 in the
+// kernel's, and
 // sqlc.yaml with three entries that share one schema list.
 func TestBrokerMigrations(t *testing.T) {
 	files := contractReadMigrations(t, contractMap(t))
@@ -139,7 +140,7 @@ func TestBrokerMigrations(t *testing.T) {
 	for _, f := range files {
 		versions[f.version] = f.owner + "/" + f.name
 	}
-	for v := 1; v <= 30; v++ {
+	for v := 1; v <= 32; v++ {
 		if versions[v] == "" {
 			t.Errorf("version %d has no file", v)
 		}
@@ -152,6 +153,12 @@ func TestBrokerMigrations(t *testing.T) {
 	}
 	if got := versions[30]; got != brokerName+"/0030_connection_calls.sql" {
 		t.Errorf("version 30 is %q, want %s/0030_connection_calls.sql", got, brokerName)
+	}
+	if got := versions[31]; got != "kernel/0031_event_types.sql" {
+		t.Errorf("version 31 is %q, want kernel/0031_event_types.sql", got)
+	}
+	if got := versions[32]; got != brokerName+"/0032_renewing_credentials.sql" {
+		t.Errorf("version 32 is %q, want %s/0032_renewing_credentials.sql", got, brokerName)
 	}
 	var conf struct {
 		SQL []struct {
@@ -224,14 +231,19 @@ func TestBrokerOperations(t *testing.T) {
 	}
 }
 
-// TestBrokerHandlesOneSecret is T-R156, extended as T-R161: under the module, Reveal is called by two non-test
-// functions, connection.CheckSecret and the one of the brokered call that injects the credential; the package call is
-// the only one that opens sealed values; no file imports a cryptographic package or names a data key.
+// TestBrokerHandlesOneSecret is T-R156, extended as T-R161 and T-R165: under the module, Reveal is called by
+// connection.CheckSecret, the function of the brokered call that injects the credential and the functions of oauth
+// that write a request; the package call is the only one that opens sealed values; a sealer is made by Register and
+// call only; oauth imports neither the store nor the vault; no file imports a cryptographic package or names a data
+// key.
 func TestBrokerHandlesOneSecret(t *testing.T) {
-	var reveals, unsealers []string
+	var reveals, unsealers, sealers []string
 	for _, rel := range contractSources(t, brokerDir) {
 		f := contractParse(t, rel, 0)
 		for _, p := range contractImports(f) {
+			if filepath.ToSlash(filepath.Dir(rel)) == brokerDir+"/oauth" && (strings.HasSuffix(p, "/internal/kernel/store") || strings.HasSuffix(p, "/internal/kernel/vault")) {
+				t.Errorf("%s imports %s", rel, p)
+			}
 			// The brokered call hands the certificates of the caller's connection to the authenticator.
 			if p == "crypto/x509" && filepath.ToSlash(filepath.Dir(rel)) == brokerDir+"/call" {
 				continue
@@ -251,6 +263,8 @@ func TestBrokerHandlesOneSecret(t *testing.T) {
 					switch x.Sel.Name {
 					case "Reveal":
 						reveals = append(reveals, filepath.ToSlash(filepath.Dir(rel))+"."+name)
+					case "NewSealer":
+						sealers = append(sealers, filepath.ToSlash(filepath.Dir(rel)))
 					case "NewUnsealer":
 						unsealers = append(unsealers, filepath.ToSlash(filepath.Dir(rel)))
 					case "NewDataKey", "DataKey":
@@ -267,8 +281,28 @@ func TestBrokerHandlesOneSecret(t *testing.T) {
 	}
 	slices.Sort(reveals)
 	reveals = slices.Compact(reveals)
+	// The functions of oauth that write a request are do and ClientCredentials, the one that calls it.
+	written := 0
+	reveals = slices.DeleteFunc(reveals, func(r string) bool {
+		if r != brokerDir+"/oauth.do" && r != brokerDir+"/oauth.ClientCredentials" {
+			return false
+		}
+		written++
+		return true
+	})
+	if written == 0 {
+		t.Error("no function of oauth that writes a request calls Reveal")
+	}
 	if want := []string{brokerDir + "/call.inject", brokerDir + "/connection.CheckSecret"}; !slices.Equal(reveals, want) {
-		t.Errorf("Reveal is called by %v, want %v", reveals, want)
+		t.Errorf("beside the requests of oauth, Reveal is called by %v, want %v", reveals, want)
+	}
+	for _, dir := range sealers {
+		if dir != brokerDir && dir != brokerDir+"/call" {
+			t.Errorf("vault.NewSealer is named in %s", dir)
+		}
+	}
+	if !slices.Contains(sealers, brokerDir) {
+		t.Errorf("Register makes no sealer: %v", sealers)
 	}
 	slices.Sort(unsealers)
 	if want := []string{brokerDir + "/call"}; !slices.Equal(slices.Compact(unsealers), want) {
@@ -340,7 +374,7 @@ func TestBrokerRecord(t *testing.T) {
 // brokerCodes are the codes of the errors of a brokered call.
 var brokerCodes = []string{call.CodeUnauthenticated, call.CodeInvalidRequest, call.CodeNotFound, call.CodeTenantSuspended, call.CodeForbidden,
 	call.CodeConnectionNotFound, call.CodeConnectionDisabled, call.CodeNoCredential, call.CodeRequestTooLarge, call.CodeDestinationNotAllowed,
-	call.CodeUpstreamUnreachable, call.CodeUpstreamTimeout, call.CodeUnavailable, call.CodeInternal}
+	call.CodeUpstreamUnreachable, call.CodeUpstreamTimeout, call.CodeUnavailable, call.CodeInternal, call.CodeRenewalFailed}
 
 // adr0099 is the text of the record of the brokered call, empty when it is not there.
 func adr0099(t *testing.T) string {

@@ -61,6 +61,7 @@ type flowState struct {
 	tokenRequests              atomic.Int64
 	authorizeRequests          atomic.Int64
 	tb                         testing.TB
+	grants                     grantState
 }
 
 func randomToken(tb testing.TB, n int) string {
@@ -79,6 +80,7 @@ func (s *Server) initFlow() {
 	f.accessToken = "at-" + randomToken(s.tb, 20)
 	f.refreshToken = "rt-" + randomToken(s.tb, 20)
 	f.codes = map[string]*issuedCode{}
+	f.grants = newGrantState()
 	f.idTokenAlg = "RS256"
 	for sub := range s.opt.Users {
 		f.signInAs = sub
@@ -297,7 +299,18 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 	s.flow.mu.Lock()
 	s.flow.requests = append(s.flow.requests, req)
 	status, fixed, delay, redirect := s.flow.tokenStatus, s.flow.tokenBody, s.flow.tokenDelay, s.flow.tokenRedirect
+	errorStatus, errorBody := s.flow.grants.errorStatus, s.flow.grants.errorBody
+	arrived, hold := s.flow.grants.arrived, s.flow.grants.hold
 	s.flow.mu.Unlock()
+
+	if hold != nil {
+		arrived <- struct{}{}
+		select {
+		case <-hold:
+		case <-r.Context().Done():
+			return
+		}
+	}
 
 	if delay > 0 {
 		select {
@@ -307,6 +320,11 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	switch {
+	case errorStatus != 0:
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(errorStatus)
+		_, _ = w.Write(errorBody)
+		return
 	case redirect != "":
 		http.Redirect(w, r, redirect, http.StatusFound)
 		return
@@ -339,7 +357,12 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"error":"invalid_client"}`))
 		return
 	}
-	if form.Get("grant_type") != "authorization_code" {
+	switch form.Get("grant_type") {
+	case "authorization_code":
+	case "client_credentials":
+		s.clientGrant(w, form)
+		return
+	default:
 		reject("unsupported_grant_type")
 		return
 	}

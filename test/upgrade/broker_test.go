@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/pandokos/pandokos/test/fakeprovider"
 	"github.com/pandokos/pandokos/test/instance"
@@ -69,6 +70,49 @@ func TestPreviousReleaseAndConnections(t *testing.T) {
 	}
 	if errors := w.proc.Stdout.String() + w.proc.Stderr.String(); strings.Contains(errors, `"level":"ERROR"`) {
 		for line := range strings.SplitSeq(errors, "\n") {
+			if strings.Contains(line, `"level":"ERROR"`) {
+				t.Errorf("the previous release logs: %s", line)
+			}
+		}
+	}
+}
+
+// TestPreviousReleaseAndTheModulesEventType is T-1809: the previous release on schema 32. Its gateway and its
+// administration work, its administration lists a destination that names the event type of credential-broker, and
+// the other types are delivered to it.
+func TestPreviousReleaseAndTheModulesEventType(t *testing.T) {
+	t.Parallel()
+	cross := schemaCrossing(t)
+	if cross.None() || !cross.Rolls(func(id string) int { return compatibleFrom(t, id) }) {
+		t.Skipf("the upgrade crosses %s: there is no rolling window", cross)
+	}
+	w := newWorld(t, "PANDOKOS_EVENTS_WEBHOOK_PRIVATE_HOSTS=localhost", "PANDOKOS_EVENTS_RELAY_INTERVAL=100ms")
+	c := w.tenants["c"]
+	this := instance.Build(t)
+	code, out, errs := this.Run(t, w.env, "migrate", "--rolling-only")
+	if code != 0 || !strings.Contains(out, "applied 0031_event_types") || !strings.Contains(out, "applied 0032_renewing_credentials") {
+		t.Fatalf("migrate --rolling-only: exit %d, want 0031 and 0032 applied\n%s%s", code, out, errs)
+	}
+	if code, out, errs := this.Run(t, w.env, "upgrade", "complete"); code != 0 {
+		t.Fatalf("upgrade complete: exit %d\n%s%s", code, out, errs)
+	}
+	admin := this.WithCanaries(w.inst.Canaries).Serve(t, w.env, "--role", "admin")
+	admin.Ready(t)
+	url, received := hook(t)
+	const module = "io.pandokos.connection.renewal_failed.v1"
+	if code, out, errs := admin.CLI(t, c.Admin, "event-destination", "create", "--tenant", c.ID, "--url", url,
+		"--event-type", module, "--event-type", "io.pandokos.usage.recorded.v1", "both-releases"); code != 0 {
+		t.Fatalf("event-destination create: exit %d\n%s%s", code, out, errs)
+	}
+	if got := w.cli(c.Admin, "event-destination", "list", "--tenant", c.ID, "-o", "json"); !strings.Contains(got, module) {
+		t.Errorf("the previous release does not list the module's type:\n%s", got)
+	}
+	if status, body := w.proc.Call(t, c.InferenceKey, fakeprovider.ModelBasic); status != http.StatusOK {
+		t.Errorf("a call on the previous release: %d %s", status, body)
+	}
+	testutil.Eventually(t, 60*time.Second, "the previous release delivers the other types", func() bool { return received() > 0 })
+	if logs := w.proc.Stdout.String() + w.proc.Stderr.String(); strings.Contains(logs, `"level":"ERROR"`) {
+		for line := range strings.SplitSeq(logs, "\n") {
 			if strings.Contains(line, `"level":"ERROR"`) {
 				t.Errorf("the previous release logs: %s", line)
 			}

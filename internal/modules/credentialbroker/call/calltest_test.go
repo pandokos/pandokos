@@ -234,6 +234,7 @@ type fakeConns struct {
 	conns map[string]conn
 	calls int
 	panic any
+	marks []call.Resolved // what Refused was called with
 }
 
 func (c *fakeConns) Resolve(_ context.Context, _ authz.Principal, _, name string) (call.Resolved, error) {
@@ -250,7 +251,19 @@ func (c *fakeConns) Resolve(_ context.Context, _ authz.Principal, _, name string
 	return e.resolved, e.err
 }
 
-func (c *fakeConns) Refused(context.Context, tenant.ID, call.Resolved) {}
+func (c *fakeConns) Refused(_ context.Context, tid tenant.ID, v call.Resolved) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if tid == tenantA {
+		c.marks = append(c.marks, v)
+	}
+}
+
+func (c *fakeConns) refused() []call.Resolved {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.Clone(c.marks)
+}
 
 func (c *fakeConns) set(name string, e conn) {
 	c.mu.Lock()

@@ -156,8 +156,8 @@ func TestColumnPrivileges(t *testing.T) {
 	w.allowed(t, "gateway", `SELECT * FROM pandokos.connection`)
 	w.allowed(t, "gateway", `SELECT * FROM pandokos.connection_service_account`)
 	for _, tbl := range brokerTables {
-		if tbl == "connection_call" {
-			continue // the gateway inserts it: T-1734
+		if tbl == "connection_call" || tbl == "connection_grant" {
+			continue // the gateway inserts the one and writes the other: T-1734, T-1763
 		}
 		w.denied(t, "gateway", `DELETE FROM pandokos.`+tbl)
 		w.denied(t, "gateway", `INSERT INTO pandokos.`+tbl+` DEFAULT VALUES`)

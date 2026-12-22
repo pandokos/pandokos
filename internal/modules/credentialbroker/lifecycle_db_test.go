@@ -25,10 +25,11 @@ import (
 
 // seeded is a tenant with two connections, an access list and a credential sealed in the module's domain.
 type seeded struct {
-	id           tenant.ID
-	conn, record string
-	sealed       vault.Sealed
-	value        string
+	id            tenant.ID
+	conn, record  string
+	sealed        vault.Sealed
+	value         string
+	access, token string // the access token of the first connection and its record
 }
 
 func seedBroker(t *testing.T, d *dbtest.Database, admin *store.DB, prov vault.KeyProvider, name string) seeded {
@@ -56,6 +57,20 @@ func seedBroker(t *testing.T, d *dbtest.Database, admin *store.DB, prov vault.Ke
 	}
 	w.must(t, `INSERT INTO pandokos.connection_credential (tenant_id, id, connection_id, key_version, sealed, fingerprint)
 		VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6)`, s.id.String(), s.record, s.conn, s.sealed.KeyVersion, s.sealed.Secret, s.sealed.Fingerprint)
+	// What the broker obtained for the first connection, sealed in the tenant's domain under its own record.
+	s.token = "token-of-" + name
+	if err := d.Super(t).QueryRow(testCtx(t), `SELECT pandokos.uuid_v7()::text`).Scan(&s.access); err != nil {
+		t.Fatal(err)
+	}
+	var sealedToken vault.Sealed
+	if err := admin.WithTenant(testCtx(t), s.id, func(c context.Context, tx store.Tx) (err error) {
+		sealedToken, err = sealer.Seal(c, tx, s.id, s.access, secret.New(s.token))
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	w.must(t, `INSERT INTO pandokos.connection_grant (tenant_id, connection_id, settings_version, key_version, access_id, access_sealed, access_obtained_at)
+		VALUES ($1::uuid, $2::uuid, 1, $3, $4::uuid, $5, now())`, s.id.String(), s.conn, sealedToken.KeyVersion, s.access, sealedToken.Secret)
 	seedCalls(t, d, s.id, 3)
 	return s
 }
@@ -108,8 +123,8 @@ func TestEraserBatches(t *testing.T) {
 	}
 }
 
-// T-1684: a tenant with connections, credentials and access lists is deleted by the deleter with the binary's
-// erasers; the four tables hold nothing of it after the first step past the grace period, another tenant's rows
+// T-1684 and T-1808: a tenant with connections, credentials and access lists is deleted by the deleter with the binary's
+// erasers; the five tables hold nothing of it after the first step past the grace period, another tenant's rows
 // stay, and nothing is erased while the deletion is only scheduled.
 func TestDeletionErasesConnections(t *testing.T) {
 	t.Parallel()
@@ -117,7 +132,7 @@ func TestDeletionErasesConnections(t *testing.T) {
 	prov := vaulttest.ProviderFor(t, d)
 	admin, worker := d.Open(t, store.RoleAdmin), d.Open(t, store.RoleWorker)
 	gone, kept, later := seedBroker(t, d, admin, prov, "gone"), seedBroker(t, d, admin, prov, "kept"), seedBroker(t, d, admin, prov, "later")
-	full := []int{2, 3, 1, 2}
+	full := []int{2, 3, 1, 1, 2}
 
 	var erasers []lifecycle.Eraser
 	for _, m := range slices.Backward(composition.Declared()) {
@@ -135,7 +150,7 @@ func TestDeletionErasesConnections(t *testing.T) {
 	if err := job.Pass(testCtx(t)); err != nil {
 		t.Fatalf("the first pass: %v", err)
 	}
-	if got := brokerRows(t, d, gone.id); !slices.Equal(got, []int{0, 0, 0, 0}) {
+	if got := brokerRows(t, d, gone.id); !slices.Equal(got, []int{0, 0, 0, 0, 0}) {
 		t.Errorf("rows of the deleted tenant after the first step: %v, want none", got)
 	}
 	for name, s := range map[string]seeded{"the other tenant": kept, "the tenant whose deletion is scheduled": later} {
@@ -178,7 +193,7 @@ func TestDeletionErasesManyRecords(t *testing.T) {
 	}
 }
 
-// T-1685: the module's part of the move has the four tables as records with orders 62, 64, 66 and 68 and constant
+// T-1685 and T-1808: the module's part of the move has the five tables as records with orders 62, 64, 66, 67 and 68 and constant
 // statements; its export and import statements carry the rows of one tenant between two databases unchanged, and
 // the carried credential opens.
 func TestMoveCarriesConnections(t *testing.T) {
@@ -195,11 +210,11 @@ func TestMoveCarriesConnections(t *testing.T) {
 			tables = append(tables, tb)
 		}
 	}
-	if len(tables) != 4 {
-		t.Fatalf("the inventory holds %d of the four tables", len(tables))
+	if len(tables) != 5 {
+		t.Fatalf("the inventory holds %d of the five tables", len(tables))
 	}
-	moveOrder := []string{"connection", "connection_credential", "connection_service_account", "connection_call"}
-	for i, want := range []int{62, 64, 66, 68} {
+	moveOrder := []string{"connection", "connection_credential", "connection_service_account", "connection_grant", "connection_call"}
+	for i, want := range []int{62, 64, 66, 67, 68} {
 		tb := tables[i]
 		if tb.Name != moveOrder[i] || tb.Order != want || tb.Class != move.ClassRecord {
 			t.Errorf("table %d is %s with order %d and class %q, want %s, %d, record", i, tb.Name, tb.Order, tb.Class, moveOrder[i], want)
@@ -254,7 +269,7 @@ func TestMoveCarriesConnections(t *testing.T) {
 			}
 		}
 	}
-	if got := brokerRows(t, dst, stays.id); !slices.Equal(got, []int{0, 0, 0, 0}) {
+	if got := brokerRows(t, dst, stays.id); !slices.Equal(got, []int{0, 0, 0, 0, 0}) {
 		t.Errorf("the other tenant's rows were carried: %v", got)
 	}
 	src, got := d.TableDigests(t, moved.id), dst.TableDigests(t, moved.id)
@@ -275,5 +290,11 @@ func TestMoveCarriesConnections(t *testing.T) {
 	}
 	if v, err := u.Unseal(ctx, moved.id, moved.record, version, sealed); err != nil || v.Reveal() != moved.value {
 		t.Errorf("the carried credential does not open: %v", err)
+	}
+	if err := dst.Super(t).QueryRow(ctx, `SELECT access_sealed, key_version FROM pandokos.connection_grant WHERE access_id = $1::uuid`, moved.access).Scan(&sealed, &version); err != nil {
+		t.Fatalf("the carried grant: %v", err)
+	}
+	if v, err := u.Unseal(ctx, moved.id, moved.access, version, sealed); err != nil || v.Reveal() != moved.token {
+		t.Errorf("the carried token does not open: %v", err)
 	}
 }

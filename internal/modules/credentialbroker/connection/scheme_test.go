@@ -1,6 +1,7 @@
 package connection_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -14,7 +15,7 @@ var (
 	forbiddenPrefixes = []string{"proxy-", "sec-", "x-forwarded-", "x-pandokos-"}
 )
 
-// T-1648: the closed list of schemes; the pattern of header_name, its lower-casing and every forbidden name and
+// T-1648: the closed list of four schemes; the pattern of header_name, its lower-casing and every forbidden name and
 // prefix; the rules of username; a member of another scheme is refused.
 func TestScheme(t *testing.T) {
 	apiKey := func(h string) connection.Scheme {
@@ -37,6 +38,9 @@ func TestScheme(t *testing.T) {
 
 	if connection.SchemeAPIKeyHeader != "api_key_header" || connection.SchemeBearer != "bearer" || connection.SchemeBasic != "basic" {
 		t.Error("the schemes are not api_key_header, bearer and basic")
+	}
+	if want := []string{"api_key_header", "bearer", "basic", "oauth2_client_credentials"}; !slices.Equal(connection.Types, want) {
+		t.Errorf("Types = %v, want %v", connection.Types, want)
 	}
 	bearer := connection.Scheme{Type: connection.SchemeBearer}
 	accept(bearer, bearer)
