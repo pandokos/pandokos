@@ -22,6 +22,7 @@ real messages**, not even with the names replaced.
 | `knowledge.py` | downloads the lists of names from open data; the data stay out of the repository |
 | `shrink.py` | Rizzo-PII in 8 bits with a vocabulary reduced to Italian |
 | `link.py` | compares ways of deciding who is who |
+| `tolerance.py` | measures how far a written word can be from a registered name |
 
 The test half has 1,362 names, 997 addresses and 1,000 structured values. The names include common words
 (Viola, Stella), foreign names, short forms, surnames alone or written first, lower case, capitals and typing
@@ -32,6 +33,7 @@ engines; they do not predict the coverage of an installation.
 python3 generate.py
 python3 score.py predictions.jsonl 0.5
 python3 knowledge.py /some/folder
+python3 tolerance.py /some/folder
 python3 link.py /some/folder/lists.json   # with nameparser 1.1.3 it also measures the approach of the first integrator's service
 ```
 
@@ -151,3 +153,24 @@ The cases weigh the same whatever their frequency in real life, so the totals on
 when the word is no known name and one single word of the scope is one slip away from it. "Words
 contained" is the *word inclusion* rule of
 [Lee et al., 2013](https://aclanthology.org/J13-4004.pdf), section 3.3.5.
+
+**Typing errors against registered names**, 20,000 invented scopes with three first names and two surnames, drawn
+by their real frequency. A typing error is one letter exchanged, missing, doubled or hit beside. "Told by
+mistake" means that the word of another person was taken for an error in a registered name.
+
+| Rule | Errors recovered | Other person, told by mistake | The same, surname in no list |
+|---|---|---|---|
+| same word only | 0% | 0% | 0% |
+| one slip | 99.9% | 0.47% | 0.08% |
+| **one slip, neither a listed name nor an ordinary word** | **91.2%** | **0.00%** | **0.06%** |
+| the same, five letters or more | 81.8% | 0.00% | 0.04% |
+
+What is lost is mostly an error that gives another real name ("Mario", "Maria"), so short names suffer more: 78%
+with four letters, 95% with seven. The figures say what happens once a word is compared; they do not say whether
+the recognizer found it. Searching the registered names in all the words of messages without names marked one
+word out of 8,563. Surnames "in no list" are rare surnames of Reggio Emilia treated as unknown; real foreign names
+may behave differently. Two errors in one word are never recovered.
+
+**Short forms** come from a list of 106 written by hand ("Betta", "Elisabetta"). In 0.8% of the scopes one fits
+two registered names. About a quarter are also names by themselves ("Franco", "Lisa"). How many short forms in
+real use the list misses was not measured.
