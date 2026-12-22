@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"context"
 	"slices"
+	"strings"
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/declare"
@@ -24,10 +25,10 @@ const (
 const maxAccounts = 200
 
 // Connection is an entry of the member connections: the members of a creation. A member left out leaves what the
-// connection has.
+// connection has; a description stated empty clears it. An entry whose base_url is http states private: true.
 type Connection struct {
 	Name        string  `yaml:"name"`
-	Description string  `yaml:"description,omitempty"`
+	Description *string `yaml:"description,omitempty"`
 	BaseURL     string  `yaml:"base_url"`
 	Private     *bool   `yaml:"private,omitempty"`
 	Enabled     *bool   `yaml:"enabled,omitempty"`
@@ -83,7 +84,10 @@ func validate(_ *declare.Document, v any) error {
 		}
 		_, schemeErr := c.Scheme.canonical()
 		_, baseErr := connection.CanonicalBaseURL(c.BaseURL, c.Private != nil && *c.Private)
-		for _, err := range []error{connection.CheckName(c.Name), connection.CheckDescription(c.Description), baseErr, schemeErr} {
+		if baseErr != nil && c.Private == nil && strings.HasPrefix(strings.ToLower(c.BaseURL), "http://") {
+			return declare.Invalidf("connection %s: base_url is http: state private: true", c.Name)
+		}
+		for _, err := range []error{connection.CheckName(c.Name), connection.CheckDescription(description(c)), baseErr, schemeErr} {
 			if err != nil {
 				return declare.Invalidf("connection %s: %v", c.Name, err)
 			}
@@ -111,6 +115,14 @@ func validateAccess(c Connection) error {
 	return nil
 }
 
+// description is the one that the entry states, empty when it states none.
+func description(c Connection) string {
+	if c.Description == nil {
+		return ""
+	}
+	return *c.Description
+}
+
 const stateKey = "credential-broker"
 
 func read(ctx context.Context, c *adminapi.Client, st *declare.State) error {
@@ -136,7 +148,7 @@ func export(st *declare.State) (any, []string) {
 	slices.SortFunc(all, func(a, b adminapi.Connection) int { return cmp.Compare(a.Name, b.Name) })
 	for _, c := range all {
 		out = append(out, Connection{
-			Name: c.Name, Description: c.Description, BaseURL: c.BaseURL, Private: declare.Ptr(c.Private), Enabled: declare.Ptr(c.Enabled),
+			Name: c.Name, Description: stated(c.Description), BaseURL: c.BaseURL, Private: declare.Ptr(c.Private), Enabled: declare.Ptr(c.Enabled),
 			Scheme: Scheme{Type: string(c.Scheme.Type), HeaderName: c.Scheme.HeaderName, Username: c.Scheme.Username},
 			Access: &Access{All: c.Access.All, ServiceAccounts: declare.NonEmptyStrings(declare.Sorted(c.Access.ServiceAccounts))},
 		})
@@ -145,6 +157,14 @@ func export(st *declare.State) (any, []string) {
 		}
 	}
 	return out, leftOut
+}
+
+// stated is the description as an export writes it: left out when there is none.
+func stated(d string) *string {
+	if d == "" {
+		return nil
+	}
+	return &d
 }
 
 // plan creates what is missing and updates what differs. It never deletes a connection, and an update that would
@@ -192,7 +212,7 @@ func plan(p *declare.Planner, st *declare.State, v any) error {
 func create(tenant string, w Connection) declare.Call {
 	return func(ctx context.Context, c *adminapi.Client) error {
 		body := adminapi.ConnectionCreate{
-			Name: w.Name, Description: w.Description, BaseURL: w.BaseURL, Private: w.Private != nil && *w.Private,
+			Name: w.Name, Description: description(w), BaseURL: w.BaseURL, Private: w.Private != nil && *w.Private,
 			Enabled: w.Enabled == nil || *w.Enabled, Scheme: w.Scheme.request(),
 		}
 		if w.Access != nil {
@@ -231,8 +251,8 @@ func differences(w Connection, cur adminapi.Connection) (body adminapi.Connectio
 		destination = append(destination, "scheme")
 	}
 	changed = slices.Clone(destination)
-	if w.Description != "" && w.Description != cur.Description {
-		body.Description = adminapi.Some(w.Description)
+	if w.Description != nil && *w.Description != cur.Description {
+		body.Description = adminapi.Some(*w.Description)
 		changed = append(changed, "description")
 	}
 	if w.Enabled != nil && *w.Enabled != cur.Enabled {
