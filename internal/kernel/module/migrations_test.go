@@ -13,10 +13,10 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/pandokos/pandokos/internal/composition"
 	"github.com/pandokos/pandokos/internal/kernel/module"
 	"github.com/pandokos/pandokos/internal/kernel/store/migrate"
 	"github.com/pandokos/pandokos/internal/kernel/store/migrations"
-	"github.com/pandokos/pandokos/internal/modules/llmgateway"
 	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/probe"
 	"github.com/pandokos/pandokos/test/testutil"
@@ -124,7 +124,7 @@ func TestMergedMigrations(t *testing.T) {
 	})
 	t.Run("the real list is the kernel's, then the gateway's", func(t *testing.T) {
 		t.Parallel()
-		got, err := module.Migrations([]module.Module{llmgateway.New(llmgateway.Options{})})
+		got, err := module.Migrations(composition.Declared())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -148,13 +148,12 @@ func TestModuleMigration(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	p := probe.New(probe.Options{})
-	list := []module.Module{llmgateway.New(llmgateway.Options{}), p}
+	list := probe.List(probe.Options{})
 	all, err := module.Migrations(list)
 	if err != nil {
 		t.Fatal(err)
 	}
-	kernel, err := module.Migrations(list[:1]) // the list of a binary without the probe
+	kernel, err := module.Migrations(composition.Declared()) // the list of a binary without the probe
 	if err != nil {
 		t.Fatal(err)
 	}

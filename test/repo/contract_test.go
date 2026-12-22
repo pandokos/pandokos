@@ -125,9 +125,8 @@ func TestNoExceptionLeft(t *testing.T) {
 }
 
 // TestModuleMatchesTheMap is T-R138: for the list of the binary, Name and the Go package are the map's,
-// Tables equal the map's tables of the module, and its permissions carry its name as owner. llmgateway.New is
-// called in non-test files by cmd/pandokos/modules.go, internal/apigen and internal/permdoc only; test/probe
-// is imported by test files only.
+// Tables equal the map's tables of the module, and its permissions carry its name as owner. A module's New is
+// called in non-test files by internal/composition only; test/probe is imported by test files only.
 func TestModuleMatchesTheMap(t *testing.T) {
 	m := contractMap(t)
 	mods := contractModules()
@@ -151,7 +150,10 @@ func TestModuleMatchesTheMap(t *testing.T) {
 		}
 	}
 
-	allowed := map[string]bool{"cmd/pandokos/modules.go": true}
+	packages := map[string]bool{}
+	for _, mod := range m.Modules {
+		packages[mod.Package] = true
+	}
 	probeImport := ownership.ModulePath + "/test/probe"
 	for _, rel := range contractSources(t, "cmd", "internal", "test") {
 		f := contractParse(t, rel, parser.ParseComments)
@@ -160,23 +162,16 @@ func TestModuleMatchesTheMap(t *testing.T) {
 				t.Errorf("%s imports test/probe: only test files do", rel)
 			}
 		}
-		if strings.HasPrefix(rel, "internal/modules/llmgateway/") && !strings.Contains(rel, "/") {
-			continue
-		}
-		calls := false
 		ast.Inspect(f, func(n ast.Node) bool {
 			if c, ok := n.(*ast.CallExpr); ok {
 				if s, ok := c.Fun.(*ast.SelectorExpr); ok && s.Sel.Name == "New" {
-					if id, ok := s.X.(*ast.Ident); ok && id.Name == "llmgateway" {
-						calls = true
+					if id, ok := s.X.(*ast.Ident); ok && packages[id.Name] && !strings.HasPrefix(rel, "internal/composition/") {
+						t.Errorf("%s calls %s.New: only internal/composition does", rel, id.Name)
 					}
 				}
 			}
 			return true
 		})
-		if calls && !allowed[rel] && !strings.HasPrefix(rel, "internal/apigen/") && !strings.HasPrefix(rel, "internal/permdoc/") {
-			t.Errorf("%s calls llmgateway.New: only cmd/pandokos/modules.go, internal/apigen and internal/permdoc do", rel)
-		}
 	}
 }
 

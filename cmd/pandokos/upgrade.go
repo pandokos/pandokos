@@ -12,12 +12,12 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/pandokos/pandokos/internal/composition"
 	"github.com/pandokos/pandokos/internal/config"
 	"github.com/pandokos/pandokos/internal/kernel/orgjob"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
-	"github.com/pandokos/pandokos/internal/modules/llmgateway"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/governance"
 )
 
@@ -220,7 +220,7 @@ func convertModules(ctx context.Context, db *store.DB, stdout io.Writer) error {
 			return fmt.Errorf("cannot adopt the tenants: %w", err)
 		}
 		complete := true
-		for _, m := range modules(llmgateway.Options{}) {
+		for _, m := range composition.Declared() {
 			convert := m.Lifecycle().Convert
 			if convert == nil {
 				continue

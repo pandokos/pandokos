@@ -19,11 +19,11 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/cli"
+	"github.com/pandokos/pandokos/internal/composition"
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/declare"
 	"github.com/pandokos/pandokos/internal/kernel/outbox/schema"
 	"github.com/pandokos/pandokos/internal/kernel/tenantexport"
-	"github.com/pandokos/pandokos/internal/modules/llmgateway"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/events"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/gwdeclare"
 	"github.com/pandokos/pandokos/test/testcert"
@@ -310,7 +310,7 @@ func runWith(t *testing.T, environ []string, args ...string) (code int, stdout, 
 	defer cancel()
 	code = cli.Run(ctx, args, &out, &errb, environ, cli.Options{EventSchemas: eventSchemas(),
 		Sections:    slices.Concat(declare.KernelSections(), gwdeclare.Sections()),
-		ExportKinds: slices.Concat(tenantexport.Kinds, llmgateway.New(llmgateway.Options{}).ExportKinds())})
+		ExportKinds: slices.Concat(tenantexport.Kinds, binaryExportKinds())})
 	return code, out.String(), errb.String()
 }
 
@@ -954,4 +954,12 @@ func TestTenantExportFailsClosed(t *testing.T) {
 	if _, err := os.Lstat(out); err == nil {
 		t.Error("the export directory exists after the refusal")
 	}
+}
+
+// binaryExportKinds are the export kinds of the modules of the binary.
+func binaryExportKinds() (out []tenantexport.Kind) {
+	for _, m := range composition.Declared() {
+		out = append(out, m.ExportKinds()...)
+	}
+	return out
 }

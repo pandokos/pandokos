@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"github.com/pandokos/pandokos/internal/kernel/move"
-	"github.com/pandokos/pandokos/internal/modules/llmgateway"
 )
 
 const (
@@ -120,7 +119,7 @@ func TestMoveGuideInventory(t *testing.T) {
 	if len(rows) == 0 {
 		t.Fatalf("%s has no table whose header starts with | Table | Class |", moveGuide)
 	}
-	inventory := move.Inventory([]move.Part{llmgateway.New(llmgateway.Options{}).Lifecycle().Move})
+	inventory := move.Inventory(binaryMoveParts())
 	if len(inventory) == 0 {
 		t.Fatal("the inventory of internal/kernel/move is empty")
 	}

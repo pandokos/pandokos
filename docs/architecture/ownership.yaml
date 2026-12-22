@@ -73,6 +73,7 @@ packages:
     - internal/apigen
     - internal/buildinfo
     - internal/cli
+    - internal/composition
     - internal/config
     - internal/health
     - internal/permdoc

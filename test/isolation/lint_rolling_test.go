@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/pandokos/pandokos/internal/composition"
 	"github.com/pandokos/pandokos/internal/kernel/module"
 	"github.com/pandokos/pandokos/internal/kernel/store/migrate"
-	"github.com/pandokos/pandokos/internal/modules/llmgateway"
 	"github.com/pandokos/pandokos/test/testutil"
 )
 
@@ -150,7 +150,7 @@ func TestLintRollingMigration(t *testing.T) {
 // embedded returns the migrations of the binary: the kernel's and those of the composed modules, merged.
 func embedded(t *testing.T) []migrate.Migration {
 	t.Helper()
-	ms, err := module.Migrations([]module.Module{llmgateway.New(llmgateway.Options{})})
+	ms, err := module.Migrations(composition.Declared())
 	if err != nil {
 		t.Fatal(err)
 	}

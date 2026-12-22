@@ -3,8 +3,8 @@ package module_test
 import (
 	"testing"
 
+	"github.com/pandokos/pandokos/internal/composition"
 	"github.com/pandokos/pandokos/internal/kernel/module"
-	"github.com/pandokos/pandokos/internal/modules/llmgateway"
 	"github.com/pandokos/pandokos/test/isolation"
 )
 
@@ -13,7 +13,7 @@ import (
 // renumbering of the gateway's migration to 0024).
 func TestGovernanceMigrations(t *testing.T) {
 	t.Parallel()
-	all, err := module.Migrations([]module.Module{llmgateway.New(llmgateway.Options{})})
+	all, err := module.Migrations(composition.Declared())
 	if err != nil {
 		t.Fatal(err)
 	}

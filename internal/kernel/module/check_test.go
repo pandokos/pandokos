@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"testing"
 
+	"github.com/pandokos/pandokos/internal/composition"
 	"github.com/pandokos/pandokos/internal/kernel/admin"
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/declare"
@@ -14,7 +15,6 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/outbox"
 	"github.com/pandokos/pandokos/internal/kernel/outbox/schema"
 	"github.com/pandokos/pandokos/internal/kernel/tenantexport"
-	"github.com/pandokos/pandokos/internal/modules/llmgateway"
 	_ "github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 )
 
@@ -46,10 +46,10 @@ func (f *fake) Register(k module.Kernel, r module.Registrar) error {
 	return f.register(k, r)
 }
 
-// listOf is the real gateway and the fakes: the catalogue holds the owner llm-gateway (perm is imported),
-// so a list without the gateway is refused, and the fakes carry nothing the catalogue could object to.
+// listOf is the modules of the binary and the fakes: the catalogue holds their owners (their permissions are
+// imported), so a list without them is refused, and the fakes carry nothing the catalogue could object to.
 func listOf(fs ...*fake) []module.Module {
-	ms := []module.Module{llmgateway.New(llmgateway.Options{})}
+	ms := composition.Declared()
 	for _, f := range fs {
 		ms = append(ms, f)
 	}
@@ -57,7 +57,7 @@ func listOf(fs ...*fake) []module.Module {
 }
 
 // TestCheck is T-1383: each refusal of module.Check with its text, over small fake modules; the real list
-// of one module passes; Kernel and Registrar are used by a fake Register that registers a part and a job.
+// of the binary passes; Kernel and Registrar are used by a fake Register that registers a part and a job.
 func TestCheck(t *testing.T) {
 	t.Parallel()
 	section := func(key, kind string, order int, steps ...int) declare.Section {
@@ -72,7 +72,7 @@ func TestCheck(t *testing.T) {
 		list []module.Module
 		want string // "" passes
 	}{
-		{"the real list", []module.Module{llmgateway.New(llmgateway.Options{})}, ""},
+		{"the real list", composition.Declared(), ""},
 		{"a valid module beside the gateway", listOf(&fake{name: "alpha", tables: []string{"a", "b"}}), ""},
 		{"empty name", listOf(&fake{}), `module: a module has no name`},
 		{"name not in kebab case", listOf(&fake{name: "Alpha_One"}), `module: "Alpha_One": the name is not in kebab case`},

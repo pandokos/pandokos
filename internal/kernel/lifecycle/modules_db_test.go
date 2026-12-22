@@ -19,13 +19,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pandokos/pandokos/internal/composition"
 	"github.com/pandokos/pandokos/internal/kernel/lifecycle"
-	"github.com/pandokos/pandokos/internal/kernel/module"
 	"github.com/pandokos/pandokos/internal/kernel/secret"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
-	"github.com/pandokos/pandokos/internal/modules/llmgateway"
 	"github.com/pandokos/pandokos/internal/telemetry"
 	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/probe"
@@ -147,7 +146,7 @@ func newEraserWorld(t *testing.T, hook func(w *eraserWorld, sql string)) *eraser
 	t.Helper()
 	p := probe.New(probe.Options{Eraser: true})
 	w := &eraserWorld{logs: &testutil.LogBuffer{}, clk: newClock()}
-	w.d = dbtest.NewMigrated(t, dbtest.WithModules(llmgateway.New(llmgateway.Options{}), p))
+	w.d = dbtest.NewMigrated(t, dbtest.WithModules(probe.List(probe.Options{Eraser: true})...))
 	w.proxy = newHookProxy(t, fmt.Sprintf("%s:%d", w.d.Host, w.d.Port), func(sql string) {
 		if hook != nil {
 			hook(w, sql)
@@ -388,12 +387,12 @@ func TestDeleterCallsTheModules(t *testing.T) {
 	t.Run("every table of a module that holds a tenant is residue or has an eraser", func(t *testing.T) {
 		t.Parallel()
 		withEraser := probe.New(probe.Options{Eraser: true})
-		d := dbtest.NewMigrated(t, dbtest.WithModules(llmgateway.New(llmgateway.Options{}), withEraser))
+		d := dbtest.NewMigrated(t, dbtest.WithModules(append(composition.Declared(), withEraser)...))
 		def := text(t, d, `SELECT pg_get_functiondef('pandokos.tenant_residue()'::regprocedure)`)
 		// The ledger of the gateway is kept, pseudonymized, by the usage steps of the erasure (its rows keep their
 		// tenant_id by design): it is neither residue nor erased.
 		pseudonymized := map[string]bool{"usage_record": true, "usage_record_default": true}
-		for _, m := range []module.Module{llmgateway.New(llmgateway.Options{}), withEraser} {
+		for _, m := range append(composition.Declared(), withEraser) {
 			for _, table := range m.Tables() {
 				if pseudonymized[table] {
 					continue
@@ -418,7 +417,7 @@ func TestDeleterCallsTheModules(t *testing.T) {
 func TestDestroyedDataKeyErasesEveryDomain(t *testing.T) {
 	t.Parallel()
 	p := probe.New(probe.Options{Eraser: true})
-	d := dbtest.NewMigrated(t, dbtest.WithModules(llmgateway.New(llmgateway.Options{}), p))
+	d := dbtest.NewMigrated(t, dbtest.WithModules(probe.List(probe.Options{Eraser: true})...))
 	prov := vaulttest.ProviderFor(t, d)
 	admin, gw := d.Open(t, store.RoleAdmin), d.Open(t, store.RoleGateway)
 	tid := d.SeedTenant(t, "three-domains")

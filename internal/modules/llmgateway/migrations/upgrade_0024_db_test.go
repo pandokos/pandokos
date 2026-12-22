@@ -19,6 +19,7 @@ import (
 // mapping; the ledger row declares compatible-from 20; a second run applies nothing; the lint of rule L-24 accepts
 // the file.
 func TestUpgrade0024(t *testing.T) {
+	// The gateway alone: the test is of its own migrations.
 	ms, err := module.Migrations([]module.Module{llmgateway.New(llmgateway.Options{})})
 	if err != nil {
 		t.Fatal(err)

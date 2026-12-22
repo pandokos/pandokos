@@ -18,6 +18,7 @@ import (
 // the tables of v0.4, declares compatible-from 20, converts nothing more on a second run, and the lint of rule L-24
 // accepts the file.
 func TestUpgrade0025(t *testing.T) {
+	// The gateway alone: the test is of its own migrations.
 	ms, err := module.Migrations([]module.Module{llmgateway.New(llmgateway.Options{})})
 	if err != nil {
 		t.Fatal(err)
