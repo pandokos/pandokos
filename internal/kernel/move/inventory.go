@@ -231,6 +231,14 @@ var kernelOrganizationTables = []Table{
 
 	// Excluded: they stay with the cell. The key of an organization in the key service is the cell's record of it,
 	// and a new cell makes its own.
+	// The secrets that modules own, after the organization's keys, which seal them, and before the tables of the
+	// parts that name a record.
+	{Name: "organization_secret", Class: ClassRecord,
+		Export: "COPY (SELECT * FROM pandokos.organization_secret WHERE " + ByOrganization + " ORDER BY organization_id, id) TO STDOUT",
+		Import: "COPY pandokos.organization_secret FROM STDIN",
+		Delete: "DELETE FROM pandokos.organization_secret WHERE " + ByOrganization,
+		Count:  "SELECT count(*) FROM pandokos.organization_secret WHERE " + ByOrganization,
+		Order:  765},
 	{Name: "organization_transit_key", Class: ClassExcluded, Order: 790},
 }
 

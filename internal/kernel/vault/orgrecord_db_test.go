@@ -77,11 +77,11 @@ func TestOrganizationRecord(t *testing.T) {
 	if _, err := k.openRecord(t, tid, recordPurpose, recordB); err == nil {
 		t.Error("bytes moved to another record open")
 	}
-	k.superExec(t, `UPDATE pandokos.organization_secret SET purpose = 'credential-broker/other' WHERE id = $1::uuid`, recordA)
+	k.d.SuperExecReplica(t, "another purpose", `UPDATE pandokos.organization_secret SET purpose = 'credential-broker/other' WHERE id = $1::uuid`, recordA)
 	if _, err := k.openRecord(t, tid, "credential-broker/other", recordA); err == nil {
 		t.Error("bytes open under another purpose")
 	}
-	k.superExec(t, `UPDATE pandokos.organization_secret SET purpose = $2, organization_id = $3::uuid WHERE id = $1::uuid`, recordA, recordPurpose, other.String())
+	k.d.SuperExecReplica(t, "another organization", `UPDATE pandokos.organization_secret SET purpose = $2, organization_id = $3::uuid WHERE id = $1::uuid`, recordA, recordPurpose, other.String())
 	if _, err := k.openRecord(t, otherTid, recordPurpose, recordA); err == nil {
 		t.Error("bytes open for another organization")
 	}
@@ -175,5 +175,39 @@ func (k *kworld) superExec(t *testing.T, sql string, args ...any) {
 	t.Helper()
 	if _, err := k.d.Super(t).Exec(ctx(t), sql, args...); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// T-1814, with a key per organization in the key service: a record opens through the organization's transit key,
+// in the gateway role, for a tenant of that organization only.
+func TestOpenTenantOrganizationSecretTransit(t *testing.T) {
+	w := newOrgKeyWorld(t)
+	org, tid := w.organization(t, "record-tk-a")
+	_, otherTid := w.organization(t, "record-tk-b")
+	err := w.admin.WithOrganization(ctx(t), org, func(c context.Context, tx store.Tx) error {
+		return w.kr.PutOrganizationSecret(c, tx, org, recordPurpose, recordA, secret.New("the-value"))
+	})
+	if err != nil {
+		t.Fatalf("put: %v", err)
+	}
+	gateway := w.d.Open(t, store.RoleGateway)
+	gk := w.keyring(t, gateway, w.p)
+	open := func(id tenant.ID) (string, error) {
+		var out secret.Secret
+		err := gateway.WithTenant(ctx(t), id, func(c context.Context, tx store.Tx) error {
+			var err error
+			out, err = gk.OpenTenantOrganizationSecret(c, tx, recordPurpose, recordA)
+			return err
+		})
+		if err != nil {
+			return "", err
+		}
+		return out.Reveal(), nil
+	}
+	if got, err := open(tid); err != nil || got != "the-value" {
+		t.Errorf("open through the transit key: %v (the value matches: %v)", err, got == "the-value")
+	}
+	if got, err := open(otherTid); err == nil || got != "" {
+		t.Error("another organization's tenant was given a value")
 	}
 }

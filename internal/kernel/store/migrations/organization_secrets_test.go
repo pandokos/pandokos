@@ -37,8 +37,9 @@ func TestUpgrade0033(t *testing.T) {
 	org, other := dbtest.NewOrganization(t, d), dbtest.NewOrganization(t, d)
 	d.SeedOrganizationKEK(t, org)
 	d.SeedOrganizationKEK(t, other)
+	sealedForm := append([]byte{4}, make([]byte, 33)...) // as long as the shortest sealed value
 	const insert = `INSERT INTO pandokos.organization_secret (organization_id, id, purpose, sealed, key_version) VALUES ($1::uuid, gen_random_uuid(), $2, $3, $4)`
-	if _, err := d.Super(t).Exec(ctx, insert, org.String(), "credential-broker/oauth-application", []byte{3, 1}, 1); err != nil {
+	if _, err := d.Super(t).Exec(ctx, insert, org.String(), "credential-broker/oauth-application", sealedForm, 1); err != nil {
 		t.Fatal(err)
 	}
 	for what, c := range map[string]struct {
@@ -46,9 +47,9 @@ func TestUpgrade0033(t *testing.T) {
 		sealed  []byte
 		version int
 	}{
-		"a purpose without a module": {"purpose", []byte{3}, 1},
+		"a purpose without a module": {"purpose", sealedForm, 1},
 		"an empty sealed value":      {"credential-broker/x", []byte{}, 1},
-		"a version with no key":      {"credential-broker/x", []byte{3}, 7},
+		"a version with no key":      {"credential-broker/x", sealedForm, 7},
 	} {
 		if _, err := d.Super(t).Exec(ctx, insert, org.String(), c.purpose, c.sealed, c.version); err == nil {
 			t.Errorf("%s was accepted", what)

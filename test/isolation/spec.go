@@ -455,6 +455,15 @@ func DefaultSpec() Spec {
 				},
 				"pandokos_worker": {"SELECT", "UPDATE(client_secret,client_secret_key_version,resealed_at)"},
 			},
+			"organization_secret": {
+				"pandokos_admin": {
+					"DELETE",
+					"INSERT(id,key_version,organization_id,purpose,sealed)",
+					"SELECT(id,key_version,organization_id,purpose,resealed_at,set_at)",
+					"UPDATE(key_version,sealed)",
+				},
+				"pandokos_worker": {"SELECT", "UPDATE(key_version,resealed_at,sealed)"},
+			},
 			"organization_user_identity": {
 				"pandokos_admin": {"SELECT"},
 			},
@@ -813,6 +822,14 @@ ON CONFLICT (organization_id) DO NOTHING RETURNING organization_id::text`,
 				Access: map[string]string{"admin/organization": "SIUD", "worker/organization": "SU"},
 			},
 			{
+				// Listed after organization_kek: the version 1 of the key of the organization is the one its fixture creates.
+				Table: "organization_secret",
+				Insert: `INSERT INTO pandokos.organization_secret (organization_id, id, purpose, sealed, key_version)
+VALUES ($1::uuid, gen_random_uuid(), 'fixture/secret', decode(repeat('00', 40), 'hex'), 1) RETURNING id::text`,
+				Update: `key_version = 1`,
+				Access: map[string]string{"admin/organization": "SIUD", "worker/organization": "SU"},
+			},
+			{
 				Table: "organization_user_identity",
 				Insert: `WITH u AS (INSERT INTO pandokos.app_user (sign_in) VALUES ('oidc') RETURNING id),
  o AS (INSERT INTO pandokos.organization_user (organization_id, user_id) SELECT $1::uuid, u.id FROM u RETURNING user_id)
@@ -909,7 +926,7 @@ ON CONFLICT (organization_id) DO NOTHING RETURNING organization_id::text`,
 			"cell_other_tenants", "cell_organization_of", "cell_organization_holds", "cell_outside_organization",
 			"organization_signin_user", "organization_signin_adopt_users",
 			"audit_seal_organization", "organization_retention", "organization_key_lookup", "record_organization_auth_failure",
-			"tenant_organization_kek", "organization_kek_hold", "organization_kek_open", "organization_kek_stale", "organization_kek_usage", "organization_kek_retire",
+			"tenant_organization_kek", "tenant_organization_secret", "organization_kek_hold", "organization_kek_open", "organization_kek_stale", "organization_kek_usage", "organization_kek_retire",
 			"organization_adopt_tenants", "organization_tenant_create", "organization_tenant_update", "organization_tenant_set_state",
 			"organization_tenant_request_deletion", "organization_tenant_cancel_deletion", "organization_tenants",
 			"organization_set_state", "organization_erase", "upgrade_complete",

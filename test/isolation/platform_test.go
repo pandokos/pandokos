@@ -193,6 +193,7 @@ func TestPlatformSeesNoTenantUsage(t *testing.T) {
 				"organization_tenants":                 "TABLE(id uuid, name text, display_name text, state text, external_reference text, time_zone text, created_at timestamp with time zone, updated_at timestamp with time zone, state_changed_at timestamp with time zone, suspended_by text, deletion_state text, deletion_not_before timestamp with time zone)",
 				"record_organization_auth_failure":     "boolean",
 				"tenant_organization_kek":              "TABLE(organization_id uuid, version integer, state text, kek_version text, wrapped_key bytea)",
+				"tenant_organization_secret":           "TABLE(organization_id uuid, key_version integer, sealed bytea)",
 				"upgrade_complete":                     "text",
 				"identity_convert":                     "jsonb",
 				"limit_rule_identity":                  "record",

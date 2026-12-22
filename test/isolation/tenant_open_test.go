@@ -299,6 +299,7 @@ var definerCalls = map[string]definerCall{
 	// needs, so each refuses and writes nothing; the two without a scope (the key lookup and the record of a
 	// failure) answer for a key ID that does not exist.
 	"tenant_organization_kek":              {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.tenant_organization_kek(NULL::integer) r`},
+	"tenant_organization_secret":           {sql: `SELECT r.*, $1::uuid, $2::uuid, $3, $4 FROM pandokos.tenant_organization_secret('0192f0f0-5555-7000-8000-000000000005'::uuid, 'fixture/secret') r`},
 	"organization_adopt_tenants":           {sql: `SELECT pandokos.organization_adopt_tenants(), $1::uuid, $2::uuid, $3, $4`},
 	"organization_kek_hold":                {sql: `SELECT pandokos.organization_kek_hold($1::uuid, 1, $3), $2::uuid, $4`},
 	"organization_kek_open":                {sql: `SELECT pandokos.organization_kek_open('0192f0f0-5555-7000-8000-000000000005'::uuid), $1::uuid, $2::uuid, $3, $4`},

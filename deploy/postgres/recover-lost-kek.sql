@@ -23,6 +23,9 @@
 -- is disabled (its issuer, its client ID and its rules stay); an administrator of the organization registers it
 -- again with the client secret (`pandokos organization signin-provider set`), which is then sealed under the new
 -- organization key version, and its people sign in through it again.
+-- The secrets that modules own for an organization (organization_secret) are sealed under the organization key too,
+-- and are lost with it. The script does not touch them: what names such a record fails to open until the
+-- organization writes its secret again, under the new organization key version.
 -- It ends by printing the number of credentials revoked, of destinations disabled, of previous
 -- secrets dropped, of organization webhooks disabled, of their previous secrets dropped, of organization sign-in
 -- providers disabled, of organization key versions destroyed and of data keys relabelled. Run for a version that does not exist, or run again, it changes nothing.

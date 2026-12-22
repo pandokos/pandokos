@@ -368,3 +368,28 @@ SELECT get_byte(wrapped_key, 0)::integer AS form, count(*)::bigint AS versions
  WHERE state <> 'retired'
  GROUP BY 1
  ORDER BY 1;
+
+-- name: PutOrganizationSecretRecord :execrows
+-- Organization scope, the administration: a record of a module's secret, inserted or replaced. A record of another
+-- purpose is left alone.
+INSERT INTO pandokos.organization_secret (organization_id, id, purpose, sealed, key_version)
+VALUES (sqlc.arg(organization)::uuid, sqlc.arg(id)::uuid, sqlc.arg(purpose)::text, sqlc.arg(sealed)::bytea,
+        sqlc.arg(key_version)::integer)
+ON CONFLICT (organization_id, id) DO UPDATE SET sealed = sqlc.arg(sealed)::bytea, key_version = sqlc.arg(key_version)::integer
+ WHERE organization_secret.purpose = sqlc.arg(purpose)::text;
+
+-- name: TenantOrganizationSecret :many
+-- Tenant session, the gateway role: one record of one purpose of the tenant's own organization.
+SELECT s.organization_id::uuid AS organization_id, s.key_version::integer AS key_version, s.sealed::bytea AS sealed
+  FROM pandokos.tenant_organization_secret(sqlc.arg(id)::uuid, sqlc.arg(purpose)::text) s;
+
+-- name: ListStaleOrganizationSecrets :many
+-- Organization scope, the worker: the records sealed under another version than the active one.
+SELECT id, purpose, sealed, key_version, set_at FROM pandokos.organization_secret
+ WHERE organization_id = sqlc.arg(organization)::uuid AND key_version <> sqlc.arg(key_version)::integer
+ ORDER BY id;
+
+-- name: ResealOrganizationSecretRecord :execrows
+-- Organization scope, the worker: the same secret under another version, unless it was replaced meanwhile.
+UPDATE pandokos.organization_secret SET sealed = sqlc.arg(sealed)::bytea, key_version = sqlc.arg(key_version)::integer, resealed_at = now()
+ WHERE organization_id = sqlc.arg(organization)::uuid AND id = sqlc.arg(id)::uuid AND set_at = sqlc.arg(set_at)::timestamptz;
