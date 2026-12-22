@@ -23,6 +23,7 @@ real messages**, not even with the names replaced.
 | `shrink.py` | Rizzo-PII in 8 bits with a vocabulary reduced to Italian |
 | `link.py` | compares ways of deciding who is who |
 | `tolerance.py` | measures how far a written word can be from a registered name |
+| `models.py` | asks a language model the same questions with real names and with three shapes of token |
 
 The test half has 1,362 names, 997 addresses and 1,000 structured values. The names include common words
 (Viola, Stella), foreign names, short forms, surnames alone or written first, lower case, capitals and typing
@@ -34,6 +35,7 @@ python3 generate.py
 python3 score.py predictions.jsonl 0.5
 python3 knowledge.py /some/folder
 python3 tolerance.py /some/folder
+python3 models.py --check      # then: OPENAI_API_KEY=... python3 models.py MODEL
 python3 link.py /some/folder/lists.json   # with nameparser 1.1.3 it also measures the approach of the first integrator's service
 ```
 
