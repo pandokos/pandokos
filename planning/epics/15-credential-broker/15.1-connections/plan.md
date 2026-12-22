@@ -448,6 +448,122 @@ Commit: `credential-broker: deletion, move and the declarative member of connect
 T-1682 to T-1685 pass; `go test ./internal/kernel/move/ ./internal/kernel/lifecycle/ ./internal/kernel/declare/
 ./test/sdk/` pass.
 
+### C7. Roles declared by their owner; `connection-user` (added 2026-12-22, after the maintainer changed O-2)
+
+Design: §5.6 ("The role of use", "Roles are declared by their owner", "A custom role already named
+`connection-user`"), D-23 to D-30. Runs after C6. Four commits, in this order; each leaves the tree green but the
+tests of the steps to come.
+
+**C7.1 Tests first.** T-1687 to T-1697, T-R159, T-R160 and the rows of §9 "Changed tests" that name C7 or
+D-29. Files:
+
+| Tests | File |
+|---|---|
+| T-1687, T-1688, T-1695 | `internal/kernel/authz/declare_roles_test.go`; `testdata/roles.v05.golden` is `git show v0.5.0:internal/kernel/authz/testdata/roles.golden`, byte for byte (if the path differs at that tag, find it with `git ls-tree -r v0.5.0 \| grep roles.golden`) |
+| T-1689 | `internal/kernel/module/check_test.go` |
+| T-1690 | `internal/modules/credentialbroker/perm/perm_test.go` |
+| T-1691, T-1697 | `internal/modules/credentialbroker/cbadmin/role_db_test.go`; `internal/modules/llmgateway/gwadmin/roles_moved_db_test.go` |
+| T-1692 | `cmd/pandokos/upgrade_db_test.go` |
+| T-1693 | `test/upgrade/` (the harness of `mix_test.go` or `rolling_test.go`) |
+| T-1694 | `internal/modules/credentialbroker/cbdeclare/` |
+| T-1696, the cases of L-24 | `internal/kernel/store/migrations/` beside the tests of the last kernel migration; `test/isolation/lint_rolling_test.go` |
+| T-R159, T-R160 | `test/repo/roles_test.go` |
+
+T-1687 and T-1688 need a catalogue of their own: use what the tests of `Declare` use to isolate it (a child
+process, or an unexported constructor of a registry exported to tests in `export_test.go`); if neither exists,
+make the registry a small unexported type with one package-level instance and test the type. Stubs that only
+compile are allowed. Confirm each test fails for its reason; commit: `tests: roles declared by their owner,
+failing`.
+
+**C7.2 The kernel's mechanism** (`internal/kernel/authz`, `internal/kernel/module`, `test/probe`):
+
+- `RoleDecl`, `DeclareRoles`, `RolesOf` as §5.6; `Role` gains `Owner string`.
+- The kernel declares its roles in the `init` that declares its permissions. In this commit it still declares
+  all thirteen, with the orders of §5.6, so that nothing else changes yet: `usage-viewer` and `inference` under
+  the owner `kernel`, `event:read` still naming `usage-viewer`.
+- `buildRoles` becomes: sort the declarations by `Order`; for the six derived names compute as today; for every
+  other role `heldBy(name)` plus `Also`, plus `identity:read` when `Members`. Check against the golden that this
+  rule gives every line unchanged (`organization-billing` and `inference` have no `identity:read`; if a line
+  differs, the rule is wrong, not the golden: stop at the rule that reproduces the golden and report it).
+- `roleScopes` (`authz.go:226-240`) is removed: the scope of a role is its declaration's. `Declare` no longer
+  checks roles; the checks of §5.6 "When it is checked" run once at the first read, in the function that sets
+  `readDone`, and panic with messages that name the owner, the permission and the role. `DeclareRoles` and
+  `Declare` both panic after the first read.
+- `module.Module` gains `Roles() []authz.Role`; `module.Check` gains the two rules of D-28 (messages in the form of
+  the permission's, `check.go:95-99`). `test/probe`, `llmgateway` and `credentialbroker` implement it with
+  `authz.RolesOf(name)`.
+- The comment of `Roles()` (`roles.go:94`) no longer says thirteen.
+
+Commit: `authz: built-in roles are declared by their owner`. **Done when:** T-1687 to T-1689 pass; every golden is
+untouched; `go test ./internal/kernel/... ./internal/permdoc/ ./test/repo/` (without the tests C7.3 and C7.4 make
+pass).
+
+**C7.3 The gateway's roles move.**
+
+- `internal/modules/llmgateway/perm`: `const RoleInference = "inference"`, `RoleUsageViewer = "usage-viewer"`;
+  `authz.DeclareRoles(Owner, RoleDecl{RoleUsageViewer, tenant, Members: true, Order: 40, Also:
+  []string{authz.EventRead}, Description: <the text of v0.5>}, RoleDecl{RoleInference, tenant, Members: false,
+  Order: 70, Description: <the text of v0.5>})` (with field names); `Roles()` on the module.
+- `internal/kernel/authz`: remove the two constants, their declarations, and `RoleUsageViewer` from the `Roles` of
+  `event:read`. `grep -rn 'RoleInference\|RoleUsageViewer\|"inference"\|"usage-viewer"' internal/kernel
+  --include=*.go | grep -v _test` must show only the listener name `inference` of `authn` and `audit` (a listener,
+  not a role; §11).
+- Every use of the two constants: the gateway's `perm.go`, `test/testutil/testutil.go:235`, test files. A test
+  package of the kernel that now lacks the roles imports the gateway's `perm` (blank import if it uses no name).
+  The import rule reads non-test files only (`test/ownership/ownership.go:279-286`); if `test/testutil` is counted
+  as kernel code, pass the role name in from its callers instead of importing a module there, and say so.
+- No golden, no reference document and no API answer changes in this commit: `git status` after `make generate`
+  shows no generated file changed.
+
+Commit: `llm-gateway: inference and usage-viewer are declared by the module`. **Done when:** T-1695 (but its last
+line) and T-1697 pass; `make generate-check` is clean; the gateway's and the kernel's admin tests pass (not
+`limits`).
+
+**C7.4 `connection-user`, the reserved name, the completion.**
+
+- `internal/modules/credentialbroker/perm`: `const RoleUser = "connection-user"`; `DeclareRoles(Owner,
+  RoleDecl{Name: RoleUser, Scope: authz.ScopeTenant, Members: false, Order: 140, Description: "Calls external APIs
+  through the connections that admit the account"})`; the `Roles` of `connection:use` is `{RoleUser}`.
+- `internal/kernel/authz`: the description of `credential-manager` is "Manages the credentials of the tenant".
+- `internal/kernel/store/migrations/sql/0029_role_names.sql`; `git mv` the probe to `0030_probe.sql` with its
+  references; `make migrations-sum`. `createConnection` keeps `UpgradeCompleted(ctx, 28)`.
+
+  ```sql
+  -- pandokos:compatible-from 27
+  -- The name of the built-in role connection-user (sprint 15.1) joins the names a custom role may not have. NOT
+  -- VALID: a row that already has the name does not fail the upgrade; pandokos upgrade complete refuses until
+  -- the tenant replaced it. A binary of the previous release reports the refusal as it reports the other names.
+  ALTER TABLE pandokos.tenant_role
+      DROP CONSTRAINT tenant_role_name_not_builtin,
+      ADD CONSTRAINT tenant_role_name_not_builtin CHECK (
+          name NOT IN ('owner', 'tenant-admin', 'credential-manager', 'usage-viewer', 'auditor', 'developer',
+                       'inference', 'read-only', 'platform-admin', 'platform-auditor', 'connection-user')
+          AND name !~ '^(platform|pandokos)-') NOT VALID;
+  ```
+
+- `test/isolation/lint.go`, L-24: beside `widensCheck`, a function for this one replacement — two actions of one
+  statement, `DROP CONSTRAINT c` and `ADD CONSTRAINT c CHECK (col NOT IN (…) AND <the rest unchanged>) NOT VALID`,
+  `c` in a small set declared in the lint (`tenant_role_name_not_builtin`), the last earlier definition of `c` has
+  the same column and rest, and the new list holds every old value. Update the comment of
+  `LintRollingMigration` ("as amended by sprint 15.1"). If another lint (the schema lint on a constraint that is
+  not validated, the upgrade suite's schema comparison) objects to `NOT VALID`, keep `NOT VALID` and teach that
+  check the one constraint by name; report it.
+- `cmd/pandokos/upgrade.go`: `collidingRoles(ctx, db)` — the tenants in platform scope with the statement the
+  command already has or `ListTenants`, and for each, in its session (`db.WithTenant`), its custom roles whose name
+  `authz.RoleByName` knows (`ListTenantRoles`, or a new `ListTenantRoleNames :many` in `roles.sql` if the existing
+  one is paged). `status` prints `custom roles with the name of a built-in role: N` and `  tenant <name>: <role>`
+  per row; `complete` runs it first and, when not empty, prints the rows and `error: replace these roles (create a
+  role with another name, move the assignments, delete the old one) before completing the upgrade`, exits 1 and
+  records nothing. A tenant whose session cannot be opened because it is deleted is skipped.
+- Regenerate and review: the role golden gains its last line and the line of `inference` equals that of v0.5;
+  `docs/reference/permissions.md`; the role matrix of `test/apitest`; the counts of roles in tests.
+
+Commit: `credential-broker: the role connection-user; its name is reserved and a custom role that has it holds
+the completion of the upgrade`. **Done when:** every test of C7.1 passes with T-1653, T-1672, T-1673; `make
+generate-check` is clean; `go test ./cmd/... ./internal/cli/ ./test/repo/ ./test/ownership/ ./test/isolation/
+./internal/kernel/... ./internal/modules/credentialbroker/... ./test/sdk/` pass; `make test-upgrade` if it runs
+locally (CI otherwise: say so).
+
 ---
 
 ## Part D — CI, container, upgrade
@@ -477,12 +593,40 @@ Commit (if anything changed): `credential-broker: fuzz targets and chart example
 2. **Amendment of ADR 0088**, a dated section at its end: the list of modules is `internal/composition`; the kit
    gains `GuardGrant`; the store gains `UpgradeCompleted`; a module's configuration section is its name; what
    stayed unchanged in the contract (§5.11).
+   Also: the contract gains `Roles()`; a module declares its roles in its `perm` package as its permissions;
+   `module.Check` verifies both directions; the list of what the kernel still names of `llm-gateway` (§11), as
+   known exceptions, issue 189.
+2a. **Amendment of ADR 0060**, a dated section at its end (D-23 to D-30):
+   - the principle: the logic of roles and permissions is the kernel's, the data of a module are the module's;
+     roles are declared by their owner with an explicit order; `inference` and `usage-viewer` are the gateway's,
+     `connection-user` the broker's; a role that crosses owners is the kernel's, and why; who may name whom, and
+     `Also`; references are checked at the first read;
+   - the consequence "a new built-in role needs a migration that renames a colliding custom role" is replaced for
+     a release that rolls: the name is added to the reserved names by a migration that rolls (`NOT VALID`), the
+     rename is not possible while old binaries run, `pandokos upgrade complete` refuses while a tenant holds a
+     custom role with a built-in name, and what a new role allows must not be usable before that completion;
+   - alternatives recorded: a name with the reserved prefix `pandokos-` (no collision at all; rejected for the
+     name's sake, by the maintainer); a `Roles` list kept in the kernel with only the new role declared outside
+     (rejected: the maintainer's principle); role rows in the database (rejected already by this ADR).
+2b. **ADR 0082**, a dated line in its amendments: L-24 allows the replacement of a check of reserved names by a
+   wider list, `NOT VALID`, for the named constraints, and why an older binary survives it.
+2c. **`docs/requirements/README.md`, AZ-03**: "Pandokos ships immutable built-in tenant roles: owner, admin,
+   credential manager, auditor, developer, read-only, and the roles each module declares (usage viewer and
+   inference for the LLM gateway, connection user for the credential broker) (the organization roles are in
+   ORG-08)"; R6 added to its release column for the new role. KRN-03 or the requirement that lists what a module
+   declares gains "roles" if it enumerates them. Nothing else of the requirements changes.
 3. **`docs/operations/connections.md`**: what a connection is, the schemes with one example each (placeholders,
    never a value that looks real), the status, the access list, the private mark and its key, the discard rule,
    the five audit actions, the gate after an upgrade. It says that calls arrive with a later release of the
    module and does not name a sprint.
 4. References: `docs/operations/configuration.md` (the key), `docs/operations/audit.md` (the actions),
-   `docs/operations/roles.md` (the roles' new permissions and the two-part rule of use), the upgrade guide (the
+   `docs/operations/roles.md` (the roles' new permissions; the row `connection-user`, a workload role as
+   `inference`, the sentence "a person can hold every role but `inference`" corrected to both; which module
+   declares which role; the two-part rule of use; that `inference` does not hold `connection:use`; the new
+   description of `credential-manager`), `README.md:41` ("fourteen built-in roles"),
+   `docs/operations/declarative.md` only if it lists role names, the upgrade guide (the check of
+   `upgrade complete` on custom roles, beside the gate), `CONTRIBUTING.md` "Adding a module" (the role of use:
+   `DeclareRoles`, `Roles()`, the reserved name, the rule of the completion), the draft release notes of v0.6, the upgrade guide (the
    gate), `docs/architecture/` where the modules are listed, `CONTRIBUTING.md` "Modules" (step: add the module to
    `internal/composition`), the draft release notes of v0.6 if the file exists.
 5. `planning/`: the epic's line "Decisions it implements" and the board's status are the orchestrator's; do not
@@ -500,7 +644,11 @@ Commit: `docs: ADR 0098, connections of the credential broker`. **Done when:** T
 4. Run: `go build ./... && go vet ./...`; `golangci-lint run`; `go test ./... ` **without**
    `internal/modules/llmgateway/limits` (`go list ./... | grep -v llmgateway/limits`), filtered; `go test -race
    ./internal/modules/credentialbroker/...`; `make generate-check secrets`; `make test-upgrade`.
-5. Search: `grep -rn 'Reveal(' internal/modules/credentialbroker --include=*.go | grep -v _test`; `git diff
+5. Roles: the first thirteen lines of the role golden against `git show v0.5.0:` of the same file differ only by
+   the four `connection:*` permissions of §5.6; `listRoles` of a tenant in a test prints the v0.5 names in the
+   v0.5 order plus one; `git diff origin/main --stat -- '*/migrations/sql/'` shows the broker's 0028, the kernel's
+   0029 and the probe only; no file under `local/` changed.
+5a. Search: `grep -rn 'Reveal(' internal/modules/credentialbroker --include=*.go | grep -v _test`; `git diff
    origin/main --stat -- internal/modules/llmgateway .github/workflows` (expected: the linter-forced lines only,
    no workflow); `git diff origin/main --name-only -- '*/migrations/sql/00[0-2][0-7]*'` (expected: empty).
 6. Signatures and sign-off: `git -c gpg.ssh.program=ssh-keygen -c

@@ -23,7 +23,10 @@ design: frozen 2026-12-22
 - Decisions implemented: ADR 0007, 0033, 0034, 0038, 0066, 0075, 0082, 0088
 - Decision records changed: **new ADR 0098** (connections of the credential broker: presentation schemes, the
   credential bound to its destination, access, the private mark); **amendment** of ADR 0088 (the list of modules is
-  one package of the runtime shell; two additions to the kit). Texts in plan.md, part E.
+  one package of the runtime shell; two additions to the kit; the contract's `Roles()`); **amendment** of ADR 0060
+  (roles are declared by their owner; a new built-in name is reserved by a migration that rolls and a custom role
+  that already has it is handled when the upgrade is completed, not renamed); **amendment** of the rule L-24 (ADR
+  0082); the text of requirement AZ-03. Texts in plan.md, part E.
 
 ## 1. Outcome
 
@@ -257,7 +260,7 @@ Declared by `perm` with owner `credential-broker`, scope tenant, ranks 1120 to 1
 | `connection:write` | Creating and changing a connection; enabling and disabling it | `credential-manager` |
 | `connection:rotate` | Writing and replacing the credential of a connection | `credential-manager` |
 | `connection:delete` | Revoking the credential of a connection; deleting a connection | `credential-manager` |
-| `connection:use` | Calling an external API through a connection that admits the account | `inference` |
+| `connection:use` | Calling an external API through a connection that admits the account | `connection-user` |
 
 Read, write, rotate, delete and use are distinct (AZ-02), with the same split as provider credentials. No
 organization or platform role holds any of them: `authz.Decide` already denies a tenant permission to an
@@ -269,10 +272,115 @@ organization or platform principal (`authz.go`, "An organization holds no permis
    key in use all apply, with no code of the module);
 2. the connection admits it: `access.all` is true, or the account is one of `access.service_accounts`.
 
-A new connection admits nobody (`all: false`, an empty list): the default is deny, and the upgrade gives nothing to
-anybody. That is why `inference` can hold `connection:use` without a surprise: an account that calls models today
-can call through no connection until an administrator names it in one. "This account may use this connection" is
-its name in the list; "every program of the tenant may use it" is `all: true`.
+A new connection admits nobody (`all: false`, an empty list): the default is deny. The list names service accounts
+only: not roles, not groups, not people. "This account may use this connection" is its name in the list; "every
+program of the tenant that holds the permission may use it" is `all: true`.
+
+**The role of use.** A service account is opened in the kernel; what enables it on a module is a role that carries
+the permissions to use that module. `inference` uses `llm-gateway`; the broker brings **`connection-user`**, a
+built-in tenant role for programs (a person cannot hold it, as `inference`), which holds `connection:use` and
+nothing else. `inference` holds what it held in v0.5: the upgrade gives nothing to any existing account. A custom
+role may hold `connection:use` too, as any tenant permission.
+
+**Roles are declared by their owner.** The maintainer's principle: the logic of roles and permissions is the
+kernel's; the data of a module, permissions and roles, live in the module. Until now the thirteen roles were one
+literal list of the kernel (`internal/kernel/authz/roles.go:128-152`) with a table of their scopes
+(`authz.go:226-240`). From this sprint:
+
+```go
+// RoleDecl is a built-in role as its owner declares it. What the role holds is not written here: it holds the
+// permissions that name it (Permission.Roles), those in Also, and identity:read when a person can hold it.
+type RoleDecl struct {
+	Name        string
+	Scope       Scope
+	Members     bool     // a person can hold it
+	Description string
+	Order       int      // position in Roles(); unique in the binary
+	Also        []string // permissions of the kernel the role holds besides those that name it
+}
+
+// DeclareRoles adds the roles of an owner, "kernel" or the name of a module, from the init function of the
+// package that declares its permissions. It panics when the roles were already read, or a name or an order is
+// declared twice.
+func DeclareRoles(owner string, rs ...RoleDecl)
+
+// RolesOf returns the built-in roles an owner declared, in order.
+func RolesOf(owner string) []Role
+```
+
+| Owner | Roles (order) |
+|---|---|
+| kernel | `owner` 10, `tenant-admin` 20, `credential-manager` 30, `auditor` 50, `developer` 60, `read-only` 80, `platform-admin` 90, `platform-auditor` 100, `organization-admin` 110, `organization-auditor` 120, `organization-billing` 130 |
+| `llm-gateway` | `usage-viewer` 40 (`Also: event:read`), `inference` 70 |
+| `credential-broker` | `connection-user` 140 |
+
+- **Order.** `Roles()` sorts by `Order`. The numbers above are the positions of v0.5, so the list, the golden
+  and `listRoles` are byte for byte those of v0.5 with one line more at the end (KRN-10). `Role` gains `Owner`.
+- **The logic stays in the kernel**: the roles that derive what they hold from scope and name (`owner`,
+  `tenant-admin`, `read-only`, `platform-admin`, `organization-admin`, `organization-auditor`, all the kernel's),
+  `identity:read` for a role a person can hold (the rule the golden already follows: every named role with
+  `Members` has it, `inference` and `organization-billing` do not), the lookup, the scope of a role (read from
+  the declarations, the table of `authz.go` goes), `CanGrant`, the golden.
+- **Who may name whom.** A permission names, in `Roles`, a role of the kernel or a role of its own owner. A
+  module's role takes a permission of the kernel by listing it in `Also`: `usage-viewer` holds the kernel's
+  `event:read` that way, and the kernel's declaration of `event:read` no longer names it. So the kernel's code
+  names no role of a module, and a module's role never carries another module's permission. The two roles that
+  move hold exactly what they held: `usage-viewer` = `event:read`, `identity:read`, `limit:read`, `model:read`,
+  `price_list:read`, `usage:read`; `inference` = `credential:use`, `model:invoke`.
+- **The roles that cross owners stay the kernel's.** `credential-manager` (provider credentials of the gateway,
+  connections of the broker), `developer` (the kernel's virtual keys, the gateway's models and usage) and `auditor`
+  are roles of a person's job over the whole tenant: each module adds its permissions to them by naming them, which
+  is the direction the import rule allows. Their descriptions are returned by `listRoles`, so they are visible:
+  `developer` keeps "Issues virtual keys and calls models" (true, and a change gains nothing);
+  `credential-manager` becomes "Manages the credentials of the tenant", because the text of v0.5 ("the provider
+  credentials") would be false by omission once the role manages connections. It is the one visible text that
+  changes, and it is in the release notes.
+- **When it is checked.** Declarations only record: packages initialize in an order the kernel does not control
+  (the kernel's `event:read` is declared before the gateway declares anything), so no reference between a
+  permission and a role is checked in `init`. The first read of the catalogue or of the roles (today
+  `sync.OnceValue(buildRoles)` and `readDone`) builds both once and panics on: a permission that names a role
+  nobody declared, of another scope, derived, or of another module; an `Also` that is not a permission of the
+  kernel of the role's scope; a module's role that is not of scope tenant or has a reserved prefix. Nothing reads
+  them during `init` (a repository test holds it), and `module.Check`, which every start and every tool runs, reads
+  them first.
+- **The contract** gains `Roles() []authz.Role`, "what it declared", beside `Permissions()`, and `module.Check`
+  holds both directions as it does for permissions: every role a module returns is in `authz.Roles()` under its
+  name, and every role of an owner that is not the kernel belongs to a module of the list that returns it.
+- Everything that asks `authz.RoleByName` or `authz.Roles` takes the roles with no change: the assignment to a
+  service account and its refusal for a member, `CanGrant`, the reserved names of custom roles, `listRoles`, the
+  permissions reference, the roles a declarative document may name, the bootstrap configuration. The constants
+  `authz.RoleInference` and `authz.RoleUsageViewer` go; `perm.RoleInference`, `perm.RoleUsageViewer` of
+  `llmgateway/perm` and `perm.RoleUser` of `credentialbroker/perm` replace them.
+- A binary without a module has no role of that module: a kernel test that needs `inference` links the gateway's
+  `perm`, as the kernel's tests of the catalogue already do (`internal/kernel/authz/authz_test.go:14-15`).
+
+**A custom role already named `connection-user`.** ADR 0060 asks a new built-in role for a migration that renames
+a colliding custom role in each tenant. In a release that rolls, a rename and an update of rows are refused by
+L-24 (`test/isolation/lint.go:1027-1034`), rightly: assignments hold the name. So the name is closed to new rows
+by the database and an existing row is handled where the rolling window ends:
+
+1. **Kernel migration `0029_role_names.sql`** (`compatible-from 27`; a kernel file above a module's in the same
+   release, as 0026 above 0024 and 0025): `tenant_role_name_not_builtin` is replaced, in one statement, by the same
+   check with `connection-user` added to its list, `NOT VALID`. From then on no binary creates the role, and a
+   process of v0.5 answers the refusal as it answers the names it knows (`admin/roles.go:73` maps the constraint to
+   `invalid_request` on `name`, in v0.5 too). `NOT VALID` because a row that exists must not fail the upgrade.
+   L-24 gains its third amendment: replacing a check of reserved names `col NOT IN (…)` by one whose list holds
+   every old value, `NOT VALID`, in one statement, is allowed for the constraints named in the lint
+   (`tenant_role_name_not_builtin`): those whose violation an older binary reports as a client error.
+   The probe's migration becomes 0030. The list of the check is data of the shared history and names roles of
+   modules since v0.2 (`inference`, `usage-viewer`); it stays a residue (§11).
+2. A process of v0.6 also refuses the name in code (`reservedRoleName`, `admin/roles.go:84`).
+3. `pandokos upgrade complete` refuses to record the completion while a tenant has a custom role with the name of
+   a built-in role, and names each tenant and role; `pandokos upgrade status` lists them. The tenant replaces the
+   role (a new one with another name, the assignments moved, the old one deleted: the name of a role never
+   changes); until then that row cannot be updated (the check applies to every write), only deleted.
+4. Until the completion nothing can be done with the role: no connection exists, because `createConnection` waits
+   for the same completion (§5.10). In that window an account that holds the colliding custom role keeps that
+   role's permissions (`queries/sql/roles.sql:70-80`) and also reads as holding `connection:use`, which admits to
+   nothing.
+5. A process of v0.5 that meets the name on a service account ignores it: it is neither a built-in role of its
+   list nor a custom role, so it adds no permission and the account works with its other roles. Its
+   administration lists the name and refuses a request that assigns it (`grant.go:52`).
 
 **The rule against escalation.** `connection:use` reaches an account only through a role, and assigning a role is
 already under `CanGrant`. Admitting an account to a connection extends what it can do, so it is treated as a grant:
@@ -314,6 +422,10 @@ Errors, all with existing problem codes:
 | Creating a connection before the upgrade to schema 28 is declared complete (§5.10) | `409 upgrade_pending` |
 | The key-encryption key cannot be used | `503 unavailable` (`vault.ErrUnavailable`), nothing stored |
 | A suspended tenant, a tenant being deleted | as every tenant write (`403 tenant_suspended`; the refusal of a closed tenant) |
+
+The role `connection-user` needs no operation and no change of a schema: `listRoles` returns it after the roles of
+v0.5, and `createServiceAccount`, `updateServiceAccount` and the roles of a subject mapping accept its name as they
+accept any built-in tenant role (role names are strings in the document, not an enumeration).
 
 ### 5.8 Audit and events
 
@@ -376,9 +488,14 @@ place in it, and an unknown member is refused as in every section.
    `IdentityComplete` is the same question for 22.
 4. **`config`**: the first key of a module's own section; a hyphen in a key is an underscore in its variable
    (`envName`, `internal/config/keys.go:90`).
-5. **`test/probe`**: its migration takes the next number, 0029, and its lists are built on the binary's list.
+5. **`test/probe`**: its migration takes the next number (0029; 0030 once part C7 adds the kernel's 0029), and its lists are built on
+   the binary's list.
+6. **Roles declared by their owner** (§5.6): `authz.DeclareRoles`, `RolesOf`, `Role.Owner`; the contract's tenth
+   method `Roles()` and its rule in `module.Check`; `inference` and `usage-viewer` move to the gateway's `perm`.
+7. **A kernel migration, 0029**, for the reserved name, with an amendment of L-24; the check of colliding custom
+   roles in `pandokos upgrade` (§5.6).
 
-Nothing else: the contract's nine methods, the kit, the generator (one server interface per owner already), the
+Nothing else: the contract's other nine methods, the kit, the generator (one server interface per owner already), the
 migration merge, the deleter and the move take the module as they are.
 
 ## 6. Isolation, permissions, security
@@ -419,7 +536,7 @@ migration merge, the deleter and the move take the module as they are.
 | D-8 | The base address is canonical as §5.4; `https` always, `http` only when private; the broker has its own validator and `llm-gateway` is not touched |
 | D-9 | The private mark is set by whoever may write the connection and is bounded by `credential-broker.private_networks`, empty by default; forbidden addresses are never reachable |
 | D-10 | A change of `base_url`, `private` or the scheme discards the credential; the database refuses the change while a credential exists |
-| D-11 | Five permissions (read, write, rotate, delete, use), ranks 1120 to 1160; roles as §5.6; no new built-in role |
+| D-11 | Five permissions (read, write, rotate, delete, use), ranks 1120 to 1160; roles as §5.6. **Amended 2026-12-22 (O-2):** `connection:use` is held by the new built-in role `connection-user`, not by `inference` |
 | D-12 | Using a connection needs `connection:use` **and** the connection's access (`all`, or the account listed); a new connection admits nobody |
 | D-13 | Setting `access` needs the caller to hold `connection:use`; the kit exports `GuardGrant` |
 | D-14 | Seven operations; a connection is addressed by its name, which is immutable; only `createConnection` takes an idempotency key and it carries no secret |
@@ -428,9 +545,17 @@ migration merge, the deleter and the move take the module as they are.
 | D-17 | `connections` is a member of the tenant document, order and step 110; it never deletes and never discards a credential |
 | D-18 | The eraser and the three move tables are in this sprint; the export kind and the offline check of a bundle's secrets are 15.4 |
 | D-19 | `createConnection` waits for the completion of the upgrade to schema 28; `store.DB.UpgradeCompleted` |
-| D-20 | Migration 0028 in the module's directory, `compatible-from 27`; the probe's migration becomes 0029 |
+| D-20 | Migration 0028 in the module's directory, `compatible-from 27`; the probe's migration becomes 0029 (0030 with D-29) |
 | D-21 | The configuration section of a module is its name in kebab case (KRN-02) |
 | D-22 | No switch that turns the module off: its tables and routes exist in every installation; the call listener's switch is 15.2's |
+| D-23 | Roles are declared by their owner with `authz.DeclareRoles` at `init`, with an explicit order that is the position of v0.5; the kernel keeps the logic and declares its eleven; references are checked at the first read, not in `init` |
+| D-24 | `connection-user`: the broker's, tenant, not for people, order 140, holds `connection:use` only |
+| D-25 | `inference` and `usage-viewer` are declared by `llm-gateway`, unchanged in name, order, content and description; `usage-viewer` takes the kernel's `event:read` through `Also` |
+| D-26 | `credential-manager`, `developer` and `auditor` stay the kernel's: they cross owners. The description of `credential-manager` becomes "Manages the credentials of the tenant"; no other visible text changes |
+| D-27 | A permission names a role of the kernel or of its own owner; a module's role takes a kernel permission through `Also`; no kernel code names a module's role |
+| D-28 | The contract gains `Roles()`; `module.Check` verifies it in both directions |
+| D-29 | Kernel migration 0029 adds `connection-user` to the reserved names, `NOT VALID`, with an amendment of L-24; a custom role that already has the name blocks `pandokos upgrade complete` until replaced; no rename by migration |
+| D-30 | The access list of a connection names service accounts only, plus `all`; no role and no group (groups in the authorization model are issue 188) |
 
 ## 9. Tests
 
@@ -483,6 +608,17 @@ database; "repo" = reads the tree.
 | T-1684 | db | Deletion: a tenant with connections, credentials and access lists is deleted by the deleter with the binary's erasers; the three tables hold nothing of it after the first step past the grace period, the other tenant's rows stay, and nothing is erased while the deletion is scheduled |
 | T-1685 | db | Move: T-1593 holds with the module's part; the three tables are records with orders 62, 64, 66 and constant statements; their export and import statements carry the rows of one tenant between two databases unchanged, and the carried credential opens |
 | T-1686 | db | The module without the admin role registers nothing and opens nothing; with it, the part has the owner `credential-broker` and seven routes |
+| T-1687 | unit | `DeclareRoles` (isolated as the tests of `Declare` are): roles come out by `Order` whatever the order of declaration; it panics for a name or an order declared twice and after the first read; `RolesOf` returns an owner's roles |
+| T-1688 | unit | The checks of the first read, one case each: a permission that names an undeclared role, a role of another scope, a derived role, a role of another module; an `Also` that is unknown, not the kernel's or of another scope; a module's role of scope platform or with a reserved prefix. A valid set does not panic |
+| T-1689 | unit | `module.Check`: a role returned by a module that the catalogue does not have under its name is refused; a role of a non-kernel owner that no module of the list returns is refused; the binary's list passes |
+| T-1690 | unit | `connection-user`: owner `credential-broker`, scope tenant, `Members` false, last in `Roles()`, permissions `connection:use` only, no `identity:read` |
+| T-1691 | api | A service account is given `connection-user` and its principal holds `connection:use`; a member is refused it (`invalid_request` on `roles`); `listRoles` shows it last, with `members: false`; a custom role named `connection-user` is refused at creation; a custom role may hold `connection:use` |
+| T-1692 | db | The collision: with a custom role named `connection-user` in one tenant (a schema brought to 27, the row inserted, then migrated: the migration does not fail), `upgrade status` names the tenant and the role, `upgrade complete` fails, records nothing and names them; the row cannot be updated and can be deleted; after that the completion succeeds. A fresh schema completes as before |
+| T-1693 | upgrade | The previous release on the new schema: a service account that holds `inference` and `connection-user` calls a model through the previous binary as before; the previous binary's administration lists the account with both names, and answers `400` on `name` to the creation of a custom role `connection-user` |
+| T-1694 | api | Declarative: a tenant document that gives `connection-user` to a service account validates, plans and applies; the exported document names it |
+| T-1695 | unit | **Nothing visible moved (KRN-10).** With the binary's modules linked: the first thirteen lines of the role golden are byte for byte those of v0.5 (`testdata/roles.v05.golden`, a copy of the released file) but for the four other permissions of §5.6 on the roles that gain them; names, scopes, `Members` and descriptions of the thirteen are those of v0.5 except the description of `credential-manager`; `usage-viewer` and `inference` have the owner `llm-gateway`, eleven have `kernel` |
+| T-1696 | db | Migration 0029: the constraint is replaced and not validated; an insert of a custom role `connection-user`, and of each name of the old list, is refused with the constraint's name by every role that may insert; other names pass; `0029` declares `compatible-from 27` and L-24 as amended has no finding |
+| T-1697 | api | Roles of the gateway after the move: an account with `inference` invokes a model, a member with `usage-viewer` reads usage and exports events (`event:read`) and nothing more; `listRoles` of a tenant is the list of v0.5 plus one |
 
 | ID | Kind | What it proves |
 |---|---|---|
@@ -492,6 +628,8 @@ database; "repo" = reads the tree.
 | T-R155 | repo | The tag `connections` has the owner `credential-broker`; its seven operations name the five permissions as §5.7; the module's server implements exactly them |
 | T-R156 | repo | Under `internal/modules/credentialbroker`, `Reveal` is called by one non-test function, `connection.CheckSecret`; no file imports a cryptographic package or names a data key (T-R143 holds the rest) |
 | T-R157 | repo | The linter has the module's rules beside `llm-gateway`'s (no import of the other module, in both directions) |
+| T-R159 | repo | Roles belong to their owner: `DeclareRoles` is called in non-test files by `internal/kernel/authz` (owner `kernel`) and by the package `perm` of each module (its own name) only; no non-test file under `internal/kernel` holds the string of a role a module declares (read from `authz.Roles()`), and no kernel permission names one; no package calls `authz.Roles`, `RoleByName`, `Catalogue` or `Lookup` from an `init` function or a package-level variable |
+| T-R160 | repo | The record: `docs/operations/roles.md`, `docs/reference/permissions.md`, the README and requirement AZ-03 name `connection-user`; ADR 0060 has its amendment and names D-23, D-27 and D-29; ADR 0088 names `Roles()`; `CONTRIBUTING.md`, "Adding a module", has the step of the role |
 | T-R158 | repo | The record: ADR 0098 exists, is in the index and names BRK-01, BRK-02, BRK-03, BRK-08, D-9, D-10 and D-12; the permissions reference, the configuration reference and `docs/operations/connections.md` name the five permissions, the key, the five audit actions and the schemes |
 
 ### Changed tests of earlier sprints
@@ -502,7 +640,15 @@ database; "repo" = reads the tree.
 | T-R139, T-R140 | Walk every module's directory instead of naming the gateway's (T-R153, T-R154) |
 | T-1593, T-1610 | The parts come from the binary's list |
 | The tests that add the probe (`lifecycle/modules_db_test.go`, `module/migrations_test.go`, `module/check_test.go`) | Build their lists with `probe.List`; the probe's file is `0029_probe.sql` |
-| The role golden (`authz/testdata/roles.golden`), the role matrix of `apitest`, `docs/reference/permissions.md` | Regenerated: five permissions more |
+| The role golden (`authz/testdata/roles.golden`), the role matrix of `apitest`, `docs/reference/permissions.md` | Regenerated: five permissions more. With part C7: the line of `inference` is again that of v0.5 and a fourteenth line, `connection-user`, is the last |
+| T-1653 | The roles of §5.6 as amended: `connection:use` is held by `connection-user` (and the derived roles), not by `inference` |
+| T-1672 | Unchanged in what it asserts; adds that a `credential-manager` cannot assign `connection-user` to a service account (`escalation_refused`) and an administrator can |
+| T-1673 | The matrix has the column `connection-user`: it passes the permission check of no operation of the administration (it holds no permission of them); `inference` likewise |
+| The tests that count thirteen roles (`authz/roles_test.go:160`, `authz/issuers_test.go:91`, `permdoc/permdoc_test.go:227`) | Fourteen; the first thirteen lines of the golden are compared with those of v0.5 (T-1695) |
+| Tests and helpers that use `authz.RoleInference` or `authz.RoleUsageViewer` (`test/testutil/testutil.go:235` and test files) | Use the constants of `llmgateway/perm`; a kernel test package that needs the roles links that package, as the tests of the catalogue do |
+| T-1655, T-R154 and the tests of the merged migrations | The list ends at 29 (the kernel's `0029_role_names.sql`), the probe at 30 |
+| The tests of L-24 (`test/isolation/lint_rolling_test.go`) | Gain the cases of the amendment: the allowed replacement, and each way it is refused (another constraint, a value removed, two statements, without `NOT VALID`) |
+| `module.Check` tests, `test/probe` | The probe implements `Roles()` (none) |
 | Tests that list every problem code, tag, operation or table (`test/repo/api_test.go`, `test/isolation`) | Extended by the new entries, never loosened |
 
 ### Requirement coverage
@@ -511,7 +657,8 @@ database; "repo" = reads the tree.
 |---|---|
 | BRK-01 | T-1645 to T-1650, T-1659, T-1664, T-1666, T-1670 |
 | BRK-02 | T-1658, T-1660, T-1662, T-1668, T-1669, T-1679, T-1681 |
-| BRK-03 (permission and access) | T-1653, T-1671, T-1672, T-1673 |
+| BRK-03 (permission and access) | T-1653, T-1671, T-1672, T-1673, T-1690, T-1691 |
+| AZ-03 (as amended), KRN-10 | T-1687 to T-1690, T-1692, T-1693, T-1695 to T-1697, T-R159 |
 | BRK-07 (audit of changes) | T-1677 |
 | BRK-08 | T-1664 to T-1668, T-1682, T-1683, T-R155 |
 | VLT-14 | T-1649, T-1680 |
@@ -554,6 +701,32 @@ database; "repo" = reads the tree.
   does for provider credentials; ranks from 1170), the user documentation. It claims BRK-09 and KRN-06.
 - **Epic 13's items.** A new tenant-scoped table joins the move as a table of the module's part: done here. The
   module has no organization-scoped table and no secret of an organization.
+- **15.2**, also: a program that calls through the broker is given `connection-user` (or a custom role with
+  `connection:use`) and is named in the connection; the guide of the call says both.
+- **Epic 16 and every later module.** Its role of use is one `DeclareRoles` in its `perm` package, with an order
+  above the last, its `Roles()`, a line of the golden, and its name added to the reserved names by a kernel
+  migration of the same release (the form of 0029). What the role allows must not be usable before the completion
+  of the upgrade that brings it (as `createConnection` here), because a custom role that already has the name is
+  only excluded then. A module's role cannot take another module's permission: a role that spans modules is the
+  kernel's.
+- **Issue 189 (a candidate for epic 10, not scheduled): where the kernel still names data of `llm-gateway`** (verified, not changed here; each needs a
+  decision of its own):
+  - `PriceDetailActions`, a list of the gateway's audit actions, and `BaseOptions.PriceDetailRead`
+    (`internal/kernel/admin/audit_read.go:19-49`, `kit.go:41-43`);
+  - problem codes of the gateway in the kernel's table (`admin/problem.go`: `credential_rejected`,
+    `validation_unavailable`, `price_source_unavailable`, `price_dataset_invalid`, `model_not_granted`, and the
+    text of `issuer_in_use`, "limit rules");
+  - the constraint `limit_rule_subject_mapping_fkey` and the audit member `limit_rules_deleted`
+    (`admin/organization_issuers.go:246`, `admin/platform_issuers.go:202`);
+  - `credential_id` and `models` of a virtual key: columns of the kernel's table, members of its API schema, and
+    the kernel's handlers that carry them (`admin/virtual_keys.go:132-155`, `admin/convert.go:61-78`,
+    `organization_tenants.go`), checked through a hook;
+  - the retention of the gateway's limit events in the kernel's janitor (`outbox/janitor.go:118-119`);
+  - the listener name `inference` in the kernel's authentication (`authn/reasons.go`, `token.go`, `tokens.go`,
+    `audit/audit.go`) and in the audit functions of the shared history;
+  - the description of `developer` ("calls models") and the lists of the shared history that name tables and
+    roles of modules: `tenant_role_name_not_builtin`, `tenant_residue` and the erasure functions;
+  - the reverse direction is closed already: `moduleMayRead` (T-R139).
 - **Epic 10.** The threat model of the broker; one validator for base addresses shared by the catalogue and the
   broker; `info.version` of the API document moves with the release.
 - **Epic 16.** Adds its module to `internal/composition` and nowhere else.
@@ -588,7 +761,10 @@ database; "repo" = reads the tree.
 | R-4 | The list of modules moves to a new package and many tests change with it | The change is mechanical and comes first (part A), on its own commit, with the suite green before any broker code |
 | R-5 | The gate surprises an operator: the broker answers `upgrade_pending` after the upgrade | The guide and the release notes say it; `upgrade status` shows it; fresh installations are not affected |
 | R-6 | The eraser deletes all connections of a tenant in one statement | A tenant has few; the cascade is indexed by the unique keys. If 15.4's proofs show otherwise, the eraser takes the batch it is given |
-| R-7 | `inference` gains a permission in every existing installation | It admits to nothing until a connection lists the account (D-12); O-2 if the maintainer prefers otherwise |
+| R-7 | (Closed by O-2 as changed: `inference` gains nothing.) A tenant has a custom role named `connection-user` | Unlikely. The upgrade does not fail (D-29); no effect before the completion, which refuses until the tenant replaced the role; the operator sees it in `upgrade status`. Cost: one tenant can hold back the completion of an installation; the role can be replaced under a support action |
+| R-10 | Moving two roles between owners changes something visible | T-1695 compares with the released golden; T-1697 and the upgrade suite exercise both roles; the constants change name at compile time, so a missed use does not build |
+| R-11 | A reference error between a permission and a role now shows at the first read, not at `init` | `module.Check` reads them at every start and in every tool; T-1688; T-R159 forbids a read in `init` |
+| R-9 | A module's role of use is usable before the completion in a later module that forgets the rule of §11 | The rule is in the amendment of ADR 0060 and in `CONTRIBUTING.md`, "Adding a module" |
 | R-8 | The contract was shaped with one module | §5.11 lists the five places it gave way; none is in the interface |
 
 ### Open points (raised to the maintainer)
@@ -622,6 +798,12 @@ a module is a role that carries the permissions to use that module. `inference` 
 `connection-user` the role that uses `credential-broker`, and each future module brings its own. So a module declares
 its role of use as it declares its permissions, and no module's permission of use is added to another module's role.
 The upgrade gives nothing to any existing account.
+
+**O-2, how it is designed (same day; extended after the maintainer asked that the data of every module's roles
+live in the module).** §5.6 ("The role of use", "Roles are declared by their owner", "A custom role already named
+`connection-user`"), D-23 to D-30, tests T-1687 to T-1697, T-R159, T-R160, plan part C7. The name `connection-user`
+is confirmed by the maintainer. What the kernel still names of `llm-gateway` after this sprint is listed in §11
+for issue 189. Groups in the authorization model are outside this sprint (issue 188).
 
 **O-1, the maintainer's note (2026-12-22).** One rule of the platform for every organization and tenant is a
 precarious way to open a private network. The need belongs to one organization or tenant; a rule for all of them
