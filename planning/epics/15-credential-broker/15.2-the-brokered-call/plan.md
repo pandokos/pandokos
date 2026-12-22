@@ -476,6 +476,10 @@ func (p *process) brokerOptions(o *server.Options, m *telemetry.Metrics, tracer 
 Commit: `credential-broker: the entry on the data plane, behind its switch`. **Run:** `./internal/config/
 ./internal/server/ ./cmd/... ./test/instance/ ./internal/modules/credentialbroker/...`.
 
+Also: a warning of the configuration (`brokerWarnings`) when `credential-broker.call.enabled` is true and
+`upstream.proxy.url` is set, saying that the proxy must refuse internal destinations; a test of it, and a row in the
+warnings of `docs/operations/configuration.md`.
+
 ---
 
 ## Part D — CI, container, chart, upgrade

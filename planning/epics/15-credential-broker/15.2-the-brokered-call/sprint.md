@@ -3,8 +3,8 @@ id: SPRINT-15.2
 title: The brokered call
 epic: EPIC-15
 release: v0.6
-status: planned
-design: proposed 2026-12-22
+status: in-progress
+design: frozen 2026-12-22
 ---
 
 # Sprint 15.2 — The brokered call
@@ -696,8 +696,12 @@ real guard, no database; "db" = PostgreSQL; "inst" = a whole instance.
 | O-10 | The three questions of epic 14 | **No, no, no** (§5.12, D-28): each is the answer that changes nothing in the kernel |
 | O-11 | Are the records of calls of a deleted tenant kept? | **Deleted** with the tenant (D-24): they serve the tenant's own attribution, not the platform's accounts |
 
-**Decided at the baseline (2026-12-22):** O-1 to O-11 are taken as recommended, so that the work can go on; each is to
-be validated by the maintainer, and the outcome is written here.
+**Validated by the maintainer (2026-12-22): O-1 to O-11, all as recommended.** Two additions came from the discussion:
+
+- O-5: the guide says to turn off automatic redirects in the client, and why: a location of the same API needs the
+  connection again, and some clients send their `Authorization` header, here the Pandokos key, to the new host.
+- O-9: `serve` warns at start when `credential-broker.call.enabled` is true and `upstream.proxy.url` is set: the proxy
+  must refuse internal destinations (plan part C6).
 
 ## 13. As built
 
