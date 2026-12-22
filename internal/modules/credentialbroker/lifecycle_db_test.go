@@ -146,6 +146,38 @@ func TestDeletionErasesConnections(t *testing.T) {
 	d.CompleteDeletion(t, gone.id)
 }
 
+// A tenant with far more records of calls than the steps of its deletion remove, one batch each, is deleted all the
+// same: at the end the deleter erases what is left, batch by batch.
+func TestDeletionErasesManyRecords(t *testing.T) {
+	t.Parallel()
+	d := dbtest.NewMigrated(t)
+	worker := d.Open(t, store.RoleWorker)
+	id := d.SeedTenant(t, "many-records")
+	seedCalls(t, d, id, 12*lifecycle.Batch)
+
+	var erasers []lifecycle.Eraser
+	for _, m := range slices.Backward(composition.Declared()) {
+		if erase := m.Lifecycle().Erase; erase != nil {
+			erasers = append(erasers, lifecycle.Eraser{Owner: m.Name(), Erase: erase})
+		}
+	}
+	job := &lifecycle.Deleter{DB: worker, Interval: time.Minute, Logger: slog.New(slog.DiscardHandler), Erasers: erasers}
+	d.RequestDeletion(t, id, time.Now().Add(-time.Minute))
+	if err := job.Pass(testCtx(t)); err != nil {
+		t.Fatalf("the first pass: %v", err)
+	}
+	d.AgeDeletion(t, id)
+	if err := job.Pass(testCtx(t)); err != nil {
+		t.Fatalf("the last pass: %v", err)
+	}
+	if n := d.Count(t, `SELECT count(*)::int FROM pandokos.tenant_deletion WHERE tenant_id = $1::uuid AND state = 'completed'`, id.String()); n != 1 {
+		t.Error("the deletion is not completed")
+	}
+	if n := d.Count(t, `SELECT count(*)::int FROM pandokos.connection_call WHERE tenant_id = $1::uuid`, id.String()); n != 0 {
+		t.Errorf("%d records are left", n)
+	}
+}
+
 // T-1685: the module's part of the move has the four tables as records with orders 62, 64, 66 and 68 and constant
 // statements; its export and import statements carry the rows of one tenant between two databases unchanged, and
 // the carried credential opens.

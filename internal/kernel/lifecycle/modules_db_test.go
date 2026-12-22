@@ -140,6 +140,9 @@ type eraserWorld struct {
 	mu       sync.Mutex
 	batches  []int
 	override func(left int64, err error) (int64, error)
+	// size, when set, is the batch the probe's eraser is run with; onCall, when set, runs at each of its calls.
+	size   int
+	onCall func()
 }
 
 func newEraserWorld(t *testing.T, hook func(w *eraserWorld, sql string)) *eraserWorld {
@@ -162,8 +165,14 @@ func newEraserWorld(t *testing.T, hook func(w *eraserWorld, sql string)) *eraser
 			w.calls.Add(1)
 			w.mu.Lock()
 			w.batches = append(w.batches, batch)
-			over := w.override
+			over, size, onCall := w.override, w.size, w.onCall
 			w.mu.Unlock()
+			if onCall != nil {
+				onCall()
+			}
+			if size > 0 {
+				batch = size
+			}
 			left, err := erase(ctx, tx, batch)
 			if over != nil {
 				return over(left, err)
@@ -332,6 +341,153 @@ func TestDeleterCallsTheModules(t *testing.T) {
 		}
 		if got := stepOf(t, w.d, id); got != "completed/done" {
 			t.Errorf("the deletion is %s after the next pass, want completed/done", got)
+		}
+	})
+
+	t.Run("more rows than one batch at the end are removed in transactions of their own", func(t *testing.T) {
+		t.Parallel()
+		w := newEraserWorld(t, nil)
+		id := w.d.SeedTenant(t, "huge")
+		w.d.RequestDeletion(t, id, time.Now().Add(-time.Minute))
+		_ = w.job.Pass(ctx(t))
+		addProbeRows(t, w.d, id, 250)
+		w.mu.Lock()
+		w.size = 10 // more than twenty batches
+		w.mu.Unlock()
+		w.d.AgeDeletion(t, id)
+		w.clk.Advance(30 * time.Second)
+		if err := w.job.Pass(ctx(t)); err != nil {
+			t.Fatalf("the last pass: %v", err)
+		}
+		if got := stepOf(t, w.d, id); got != "completed/done" {
+			t.Errorf("the deletion is %s, want completed/done", got)
+		}
+		if n := probeRows(t, w.d, id); n != 0 {
+			t.Errorf("%d rows are left when the deletion is done", n)
+		}
+		if failing := logsOf(t, w.logs, "tenant deletion failing"); len(failing) != 0 {
+			t.Errorf("lines tenant deletion failing: %v", failing)
+		}
+	})
+
+	t.Run("a budget spent keeps what was erased and the next pass goes on", func(t *testing.T) {
+		t.Parallel()
+		w := newEraserWorld(t, nil)
+		ids := []tenant.ID{w.d.SeedTenant(t, "huge-one"), w.d.SeedTenant(t, "huge-two")}
+		for _, id := range ids {
+			w.d.RequestDeletion(t, id, time.Now().Add(-time.Minute))
+		}
+		_ = w.job.Pass(ctx(t))
+		for _, id := range ids {
+			addProbeRows(t, w.d, id, 100)
+			w.d.AgeDeletion(t, id)
+		}
+		w.clk.Advance(30 * time.Second)
+		w.mu.Lock()
+		w.size, w.onCall = 10, func() { w.clk.Advance(10 * time.Second) } // three calls spend the budget
+		w.mu.Unlock()
+		if err := w.job.Pass(ctx(t)); err == nil {
+			t.Fatal("rows are left and the pass reports nothing")
+		}
+		left := map[tenant.ID]int{}
+		for _, id := range ids {
+			if got := stepOf(t, w.d, id); got != "running/complete" {
+				t.Errorf("the deletion is %s, want running/complete", got)
+			}
+			// Each tenant had its own budget, and what it erased is committed.
+			if left[id] = probeRows(t, w.d, id); left[id] >= 100 || left[id] < 60 {
+				t.Errorf("%d rows left of 100 after one budget, want fewer than 100 and at least 60", left[id])
+			}
+		}
+		failing := logsOf(t, w.logs, "tenant deletion failing")
+		if len(failing) != 1 || failing[0]["error_class"] != "module_residue" {
+			t.Errorf("the lines tenant deletion failing: %v, want one with the class module_residue", failing)
+		}
+		_ = w.job.Pass(ctx(t))
+		for _, id := range ids {
+			if n := probeRows(t, w.d, id); n >= left[id] {
+				t.Errorf("%d rows left after the next pass, %d before it: no progress", n, left[id])
+			}
+		}
+		for range 10 {
+			_ = w.job.Pass(ctx(t))
+		}
+		for _, id := range ids {
+			if got := stepOf(t, w.d, id); got != "completed/done" || probeRows(t, w.d, id) != 0 {
+				t.Errorf("the deletion is %s with %d rows, want completed/done with none", got, probeRows(t, w.d, id))
+			}
+		}
+	})
+
+	t.Run("an eraser that never gets to zero does not hold the pass", func(t *testing.T) {
+		t.Parallel()
+		w := newEraserWorld(t, nil)
+		id := w.d.SeedTenant(t, "stuck")
+		w.d.RequestDeletion(t, id, time.Now().Add(-time.Minute))
+		_ = w.job.Pass(ctx(t))
+		w.d.AgeDeletion(t, id)
+		w.clk.Advance(30 * time.Second)
+		w.mu.Lock()
+		w.override = func(left int64, err error) (int64, error) { return left + 1, err }
+		w.mu.Unlock()
+		// With a clock that stands still the calls are bounded all the same.
+		before := w.calls.Load()
+		if err := w.job.Pass(ctx(t)); err == nil {
+			t.Fatal("a deletion completed while an eraser reported rows")
+		}
+		if n := w.calls.Load() - before; n < 2 || n > 1100 {
+			t.Errorf("%d calls of the eraser in one pass, want more than one and a bounded number", n)
+		}
+		// With a clock that runs, the budget ends the pass.
+		w.mu.Lock()
+		w.onCall = func() { w.clk.Advance(10 * time.Second) }
+		w.mu.Unlock()
+		before = w.calls.Load()
+		if err := w.job.Pass(ctx(t)); err == nil {
+			t.Fatal("a deletion completed while an eraser reported rows")
+		}
+		if n := w.calls.Load() - before; n > 4 {
+			t.Errorf("%d calls of the eraser within the budget, want at most 4", n)
+		}
+		if got := stepOf(t, w.d, id); got != "running/complete" {
+			t.Errorf("the deletion is %s, want running/complete", got)
+		}
+		if got := w.job.Stats().Steps[[2]string{"complete", "failed"}]; got != 2 {
+			t.Errorf("M47 counts %d failed steps of complete, want 2", got)
+		}
+	})
+
+	t.Run("the cancellation of the context ends the erasing", func(t *testing.T) {
+		t.Parallel()
+		w := newEraserWorld(t, nil)
+		id := w.d.SeedTenant(t, "cancelled")
+		w.d.RequestDeletion(t, id, time.Now().Add(-time.Minute))
+		_ = w.job.Pass(ctx(t))
+		addProbeRows(t, w.d, id, 100)
+		w.d.AgeDeletion(t, id)
+		w.clk.Advance(30 * time.Second)
+		c, cancel := context.WithCancel(ctx(t))
+		defer cancel()
+		var calls atomic.Int32
+		w.mu.Lock()
+		w.size, w.onCall = 10, func() {
+			if calls.Add(1) == 4 {
+				cancel()
+			}
+		}
+		w.mu.Unlock()
+		if err := w.job.Pass(c); !errors.Is(err, context.Canceled) {
+			t.Fatalf("Pass: %v, want context.Canceled", err)
+		}
+		if n := calls.Load(); n != 4 {
+			t.Errorf("%d calls of the eraser, want none after the cancellation", n)
+		}
+		// The step is rolled back; the two batches erased before are committed.
+		if n := probeRows(t, w.d, id); n != 80 {
+			t.Errorf("%d rows left, want 80", n)
+		}
+		if failing := logsOf(t, w.logs, "tenant deletion failing"); len(failing) != 0 {
+			t.Errorf("a cancellation is not a failure: %v", failing)
 		}
 	})
 
