@@ -444,9 +444,10 @@ func TestInvalidation(t *testing.T) {
 
 	t.Run("a reconnection flushes", func(t *testing.T) {
 		r := w.resolver(t, long60)
-		reset := w.listen(t, r)
 		conn, value := w.create(t, tid, spec{name: "reconnect", all: true}), random("value")
 		w.write(t, tid, conn, value)
+		// Listening starts after these writes: a notification of theirs that arrives late would drop the entry.
+		reset := w.listen(t, r)
 		ready(t, r, p, "reconnect", value)
 		// A change that sends no notification: only the reconnection can make it seen.
 		w.d.SuperExecReplica(t, "disable without a notification", `UPDATE pandokos.connection SET enabled = false WHERE id = $1::uuid`, conn)
