@@ -303,8 +303,7 @@ The signatures are the skeleton's, as part 1A left them: `Types` (four, in the o
 and `Equal`; `CanonicalEndpointURL(raw, private)`; `CheckScopes`; `CheckToken` (a provider's token and a client
 secret: the bearer rule of `CheckSecret`); `Discard{Credential, Grant}` and `DiscardOf(oldBase, oldPrivate, old,
 newBase, newPrivate, next)`; `Grant{Present, HasAccess, AccessExpiresAt, RenewedAt, FailedAt, RetryAt, Failure,
-Scope}` (what the admin role can read of the row); `StatusOf(enabled, hasCredential, schemeType, g, now)`, `now`
-being the database's.
+Scope}` (what the admin role can read of the row); `StatusOf(enabled, hasCredential, schemeType, g)` (the second half adds the database's time, which its consent state needs).
 
 Errors are the package's `*Error` and name the field (`scheme.token_url`, `scheme.scopes[3]`) and never quote
 the value. `CanonicalEndpointURL` shares the parsing of `CanonicalBaseURL` and differs in the trailing slash

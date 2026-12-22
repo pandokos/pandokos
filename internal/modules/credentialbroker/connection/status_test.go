@@ -17,7 +17,7 @@ func TestStatus(t *testing.T) {
 			want            string
 		}{{false, false, "disabled"}, {false, true, "disabled"}, {true, false, "no_credential"}, {true, true, "ready"}} {
 			for _, g := range []connection.Grant{{}, stray} {
-				if got := connection.StatusOf(c.enabled, c.stored, typ, g, now); got != c.want {
+				if got := connection.StatusOf(c.enabled, c.stored, typ, g); got != c.want {
 					t.Errorf("StatusOf(%v, %v, %s, %+v) = %q, want %q", c.enabled, c.stored, typ, g, got, c.want)
 				}
 			}

@@ -149,7 +149,7 @@ func view(c queries.PandokosConnection, access adminapi.ConnectionAccess, k *que
 	out := adminapi.Connection{
 		ID: c.ID, Name: c.Name, Description: c.Description, BaseURL: c.BaseUrl, Private: c.Private, Enabled: c.Enabled,
 		Scheme: apiScheme(scheme), Access: access, Grant: apiGrant(g, scheme.Scopes),
-		Status:    adminapi.ConnectionStatus(connection.StatusOf(c.Enabled, k != nil, c.Scheme, g, time.Time{})),
+		Status:    adminapi.ConnectionStatus(connection.StatusOf(c.Enabled, k != nil, c.Scheme, g)),
 		CreatedAt: c.CreatedAt.UTC(), UpdatedAt: c.UpdatedAt.UTC(),
 	}
 	if k != nil {

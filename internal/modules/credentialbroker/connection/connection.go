@@ -139,7 +139,7 @@ const (
 // StatusOf is what a consumer reads to know whether a connection is usable. A renewing connection whose last
 // token request failed says so until one succeeds, whether or not a token is still valid; one that was never
 // called is ready.
-func StatusOf(enabled, hasCredential bool, schemeType string, g Grant, _ time.Time) string {
+func StatusOf(enabled, hasCredential bool, schemeType string, g Grant) string {
 	switch {
 	case !enabled:
 		return StatusDisabled

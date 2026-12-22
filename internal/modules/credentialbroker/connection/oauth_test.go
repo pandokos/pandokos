@@ -248,7 +248,7 @@ func TestStatusOfRenewing(t *testing.T) {
 	}
 	check := func(what string, enabled, stored bool, g connection.Grant, want string) {
 		t.Helper()
-		if got := connection.StatusOf(enabled, stored, clientCredentials, g, now); got != want {
+		if got := connection.StatusOf(enabled, stored, clientCredentials, g); got != want {
 			t.Errorf("%s: StatusOf = %q, want %q", what, got, want)
 		}
 	}
