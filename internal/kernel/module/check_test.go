@@ -86,7 +86,7 @@ func TestCheck(t *testing.T) {
 			listOf(&fake{name: "alpha", perms: []authz.Permission{{Name: "alpha:read", Scope: authz.ScopeTenant}}}),
 			`module: "alpha": permission "alpha:read" is not in the catalogue under owner "alpha"`,
 		},
-		{"owner without a module", []module.Module{&fake{name: "alpha"}}, `module: catalogue owner "llm-gateway" has no module in the list`},
+		{"owner without a module", []module.Module{&fake{name: "alpha"}}, `module: catalogue owner "credential-broker" has no module in the list`},
 		{
 			"event type twice",
 			listOf(

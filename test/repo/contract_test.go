@@ -281,6 +281,7 @@ func TestStatementsPerOwner(t *testing.T) {
 			holding = append(holding, d)
 		}
 	}
+	sort.Strings(holding)
 	for _, e := range cfg.SQL {
 		var schema []string
 		if e.Schema.Kind == yaml.SequenceNode {

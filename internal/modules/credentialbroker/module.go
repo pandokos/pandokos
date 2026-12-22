@@ -27,10 +27,12 @@ type broker struct{ o Options }
 // New returns the module. It does no I/O; Register is where it starts.
 func New(o Options) module.Module { return &broker{o: o} }
 
-func (*broker) Name() string                     { return Name }
-func (*broker) Permissions() []authz.Permission  { return perm.All() }
-func (*broker) Migrations() fs.FS                { return migrations.FS() }
-func (*broker) Tables() []string                 { return nil }
+func (*broker) Name() string                    { return Name }
+func (*broker) Permissions() []authz.Permission { return perm.All() }
+func (*broker) Migrations() fs.FS               { return migrations.FS() }
+func (*broker) Tables() []string {
+	return []string{"connection", "connection_credential", "connection_service_account"}
+}
 func (*broker) EventTypes() []outbox.EventType   { return nil }
 func (*broker) Sections() []declare.Section      { return nil }
 func (*broker) ExportKinds() []tenantexport.Kind { return nil }

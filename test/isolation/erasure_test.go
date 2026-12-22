@@ -43,6 +43,10 @@ var erasureGroups = map[string][]string{
 // tenant through a user, or are the tenant's own row.
 var noTenantColumn = map[string]bool{"user_session": true, "local_account": true, "user_identity": true, "tenant": true}
 
+// moduleErased are the tables that no step of the erasure function touches: a module's eraser removes their rows
+// (T-1684 holds it for the credential broker).
+var moduleErased = []string{"connection", "connection_credential", "connection_service_account"}
+
 // rowsOf counts the rows a tenant has in a table of the groups, as the superuser.
 func rowsOf(t *testing.T, d *dbtest.Database, tbl string, id tenant.ID) int64 {
 	t.Helper()
@@ -89,6 +93,7 @@ func TestTenantErasureSteps(t *testing.T) {
 			want = append(want, tbl)
 		}
 	}
+	want = append(want, moduleErased...)
 	sort.Strings(want)
 	if !reflect.DeepEqual(catalogue, want) {
 		t.Fatalf("the tables with a tenant column are\n%v\nthe groups of section 5.3 hold\n%v\n(a table that holds a tenant's data must be in a group, and so in a step of the deletion)", catalogue, want)

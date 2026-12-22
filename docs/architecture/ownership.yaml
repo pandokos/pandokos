@@ -92,6 +92,10 @@ packages:
     - internal/valkey
 
 tables:
+  credential-broker:
+    - connection
+    - connection_credential
+    - connection_service_account
   kernel:
     - app_user
     - audit_chain

@@ -116,6 +116,28 @@ func TestDefaultSpecMatchesDesign(t *testing.T) {
 					"UPDATE(description,expires_at,fingerprint,hint,is_default,key_version,label,secret,state,state_changed_by,state_reason,validated_at)",
 				},
 			},
+			"connection": {
+				"pandokos_gateway": {"SELECT"},
+				"pandokos_admin": {
+					"DELETE",
+					"INSERT(base_url,description,enabled,header_name,name,private,scheme,tenant_id,use_all,username)",
+					"SELECT",
+					"UPDATE(base_url,description,enabled,header_name,private,scheme,use_all,username)",
+				},
+				"pandokos_worker": {"DELETE", "SELECT"},
+			},
+			"connection_credential": {
+				"pandokos_gateway": {"SELECT"},
+				"pandokos_admin": {
+					"DELETE",
+					"INSERT(connection_id,fingerprint,hint,id,key_version,sealed,tenant_id)",
+					"SELECT(connection_id,created_at,fingerprint,hint,id,key_version,tenant_id)",
+				},
+			},
+			"connection_service_account": {
+				"pandokos_gateway": {"SELECT"},
+				"pandokos_admin":   {"DELETE", "INSERT(connection_id,service_account_id,tenant_id)", "SELECT"},
+			},
 			"provider_credential_metadata": {
 				"pandokos_admin": {"SELECT"},
 			},
@@ -489,6 +511,28 @@ SELECT $1::uuid, v.id, decode(repeat('00', 61), 'hex') FROM pandokos.kek_version
 				Insert: `INSERT INTO pandokos.provider_credential (tenant_id, provider, label, key_version, secret, fingerprint)
 VALUES ($1::uuid, 'openai', 'c-' || substr(md5(random()::text), 1, 12), 1, decode(repeat('00', 61), 'hex'), md5(random()::text)) RETURNING id::text`,
 				Update: `description = 'changed'`,
+			},
+			"connection": {
+				Insert: `INSERT INTO pandokos.connection (tenant_id, name, base_url, scheme)
+VALUES ($1::uuid, 'c-' || substr(md5(random()::text), 1, 12), 'https://api.example.test', 'bearer') RETURNING id::text`,
+				Update: `description = 'changed'`,
+			},
+			"connection_credential": {
+				Insert: `WITH c AS (INSERT INTO pandokos.connection (tenant_id, name, base_url, scheme)
+            VALUES ($1::uuid, 'c-' || substr(md5(random()::text), 1, 12), 'https://api.example.test', 'bearer') RETURNING id)
+INSERT INTO pandokos.connection_credential (tenant_id, id, connection_id, key_version, sealed, fingerprint)
+SELECT $1::uuid, pandokos.uuid_v7(), c.id, 1, decode(repeat('00', 61), 'hex'), md5(random()::text) FROM c RETURNING id::text`,
+				Update: `hint = 'x'`,
+			},
+			"connection_service_account": {
+				Insert: `WITH c AS (INSERT INTO pandokos.connection (tenant_id, name, base_url, scheme)
+            VALUES ($1::uuid, 'c-' || substr(md5(random()::text), 1, 12), 'https://api.example.test', 'bearer') RETURNING id),
+     sa AS (INSERT INTO pandokos.service_account (tenant_id, name)
+            VALUES ($1::uuid, 'sa-' || substr(md5(random()::text), 1, 12)) RETURNING id)
+INSERT INTO pandokos.connection_service_account (tenant_id, connection_id, service_account_id)
+SELECT $1::uuid, c.id, sa.id FROM c, sa RETURNING service_account_id::text`,
+				Key:    "service_account_id",
+				Update: `created_at = now()`,
 			},
 			"tenant_role": {
 				Insert: `INSERT INTO pandokos.tenant_role (tenant_id, name, permissions) VALUES ($1::uuid, 'fixture-' || substr(md5(random()::text), 1, 12), ARRAY['member:read']) RETURNING id::text`,
