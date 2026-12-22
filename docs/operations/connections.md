@@ -120,7 +120,7 @@ A token without a usable `expires_in` is used until the API refuses it.
 least 60 seconds earlier, it is marked and a following call renews it first. So **a program may send its call again,
 once, after a `401`**. A younger token is not marked, so an API that answers `401`
 for another reason does not cause a token request at every call. Another instance may still present the old token until
-its cache ends (`cache.credential_ttl`).
+its cache ends (`cache.credential_ttl`) or until it gets a `401` for it in turn.
 
 ### The grant
 

@@ -497,22 +497,26 @@ func (r *Resolver) failed(ctx context.Context, k flightKey, requestID string, ro
 }
 
 // Refused marks the access token of a connection as refused by the API: the next call renews it, unless the token is
-// less than a minute old or was already replaced, when nothing changes, what is kept included. An error is logged and
-// not returned: the answer of the API passes as it is.
+// less than a minute old, when nothing changes, what is kept included. A token that another instance already marked
+// or replaced is only dropped here. An error is logged and not returned: the answer of the API passes as it is.
 func (r *Resolver) Refused(ctx context.Context, tid tenant.ID, requestID string, v Resolved) {
 	if !v.Renewable || v.GrantID == "" {
 		return
 	}
-	var marked int64
+	var current bool
 	err := r.db.WithTenant(ctx, tid, func(ctx context.Context, tx store.Tx) (err error) {
-		marked, err = queries.New(tx).RefuseGrantToken(ctx, queries.RefuseGrantTokenParams{ConnectionID: v.ID, AccessID: v.GrantID})
+		q := queries.New(tx)
+		if _, err = q.RefuseGrantToken(ctx, queries.RefuseGrantTokenParams{ConnectionID: v.ID, AccessID: v.GrantID}); err != nil {
+			return err
+		}
+		current, err = q.IsCurrentGrantToken(ctx, queries.IsCurrentGrantTokenParams{ConnectionID: v.ID, AccessID: v.GrantID})
 		return err
 	})
 	if err != nil {
 		r.log.Warn("a refused access token cannot be marked", "request_id", requestID, "error", err.Error())
 		return
 	}
-	if marked == 0 {
+	if current {
 		return
 	}
 	r.mu.Lock()

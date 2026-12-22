@@ -644,8 +644,8 @@ credentials, or a refresh token is stored) and was obtained at least 60 seconds 
 counts, with or without `WWW-Authenticate: Bearer error="invalid_token"`. A token that is not renewable is never
 marked. **Residual:** such a token without a known lifetime, ended by the provider, leaves the connection
 `ready` with every call answered `401` and no event. The guide says a client may send its call again once after
-a `401`. A mark that changes no row (a token too young or already replaced) also leaves
-what the instance has cached.
+a `401`. A token too young is not marked and stays cached; one that
+another instance already marked or replaced is dropped from the cache of the instance that saw the `401`.
 
 **Attribution.** A renewal uses the client secret before the row of `connection_call` of the call that asked for
 it is written (step 6 before step 7 of §5.2 of 15.2), and a call refused there has no row. The record of 15.2 is
@@ -954,7 +954,7 @@ assertion of the first** but the counted values that plan.md lists per half. T-1
 | T-1782 | db | The fence and the residual: a holder back after its lease with a replaced refresh token stores it, and the replica that took over and was refused changes nothing; a result never settled leaves the old refresh token, and without grace at the provider the next renewal is `invalid_grant` and the connection `consent_required` | 2 |
 | T-1783 | db | Failures: each class keeps the token, gives `ErrRenewalFailed` with the time left once none is valid, follows the backoff to its cap (timestamps moved); within it no resolver sends a request; a success clears the record. Second: `invalid_grant` on a refresh deletes both tokens: `ErrConsentRequired` | 1, 2 |
 | T-1784 | db | Settings changed while a token request is in flight: nothing obtained for the old settings is ever returned; a lease row left at the old version is removed by the next renewal, which succeeds | 1 |
-| T-1785 | db | The mark: `Refused` on a renewable token of 60 s or more makes the next `Resolve` renew; a younger one and one already replaced are left alone (second: and one not renewable) | 1, 2 |
+| T-1785 | db | The mark: `Refused` on a renewable token of 60 s or more makes the next `Resolve` renew; a younger one is left alone; one already replaced does not touch its successor, and leaves the cache of an instance that still kept it (second: and one not renewable) | 1, 2 |
 | T-1786 | db | The cache: an entry ends at the earlier of the lifetime and the renewal time; a lease and a renewal notify nothing; revoking the client secret on one instance reaches another within two seconds. Second: so do a revoked consent and tokens dropped by `invalid_grant` | 1, 2 |
 | T-1787 | db | A grant without a refresh token whose access token expired: `ErrConsentRequired`, the failure `expired` recorded once | 2 |
 | T-1788 | db | The gateway role seals: what it stored opens with the module's unsealer under its record and no other | 1 |

@@ -585,6 +585,18 @@ func TestRefused(t *testing.T) {
 	if g := w.grant(t, conn); g.expiresIn < 3000 {
 		t.Errorf("the mark of a replaced token touched its successor: expires in %v s", g.expiresIn)
 	}
+
+	// Another instance renewed: this one still keeps the token that was replaced, and a refusal of it drops it.
+	other := w.renewing(t)
+	kept := w.token(t, other, "crm")
+	r.Refused(dbCtx(t), w.tid, "request-1", kept)
+	latest := w.token(t, r, "crm")
+	w.requests(t, "the renewal of one instance", 3)
+	other.Refused(dbCtx(t), w.tid, "request-1", kept)
+	if got := w.token(t, other, "crm"); got.GrantID != latest.GrantID {
+		t.Error("the other instance presents a refused and replaced token again")
+	}
+	w.requests(t, "the other instance", 3)
 }
 
 // T-1786: an entry ends at the earlier of the lifetime and the renewal time; a lease and a renewal notify nothing; a

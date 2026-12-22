@@ -125,6 +125,25 @@ func (q *Queries) GetConnectionGrantView(ctx context.Context, connectionID strin
 	return i, err
 }
 
+const isCurrentGrantToken = `-- name: IsCurrentGrantToken :one
+SELECT EXISTS (SELECT 1 FROM pandokos.connection_grant
+                WHERE connection_id = $1::uuid AND access_id = $2::uuid
+                  AND (access_expires_at IS NULL OR access_expires_at > now()))::boolean AS is_current
+`
+
+type IsCurrentGrantTokenParams struct {
+	ConnectionID string
+	AccessID     string
+}
+
+// Whether the access token presented is still the stored one and not marked.
+func (q *Queries) IsCurrentGrantToken(ctx context.Context, arg IsCurrentGrantTokenParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isCurrentGrantToken, arg.ConnectionID, arg.AccessID)
+	var is_current bool
+	err := row.Scan(&is_current)
+	return is_current, err
+}
+
 const listConnectionGrantViewsOf = `-- name: ListConnectionGrantViewsOf :many
 SELECT g.connection_id, g.access_id, g.access_obtained_at, g.access_expires_at, g.scope, g.failure, g.failed_at,
        g.retry_at

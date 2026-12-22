@@ -107,7 +107,7 @@ classes: `invalid_client`, `refused`, `status`, `unreachable`, `answer`, `egress
 - **A token without a known lifetime that the provider ends** is renewed only after the API answered `401`, so one
   call fails at least.
 - A mark reaches the cache of the instance that saw the `401`; another instance may present the old token until its
-  cache entry ends, at most `cache.credential_ttl`.
+  cache entry ends, at most `cache.credential_ttl`, or until it sees a `401` for it in turn.
 - A token request that is in flight when the client secret is replaced is not interrupted: it reaches the provider,
   and its result is neither recorded nor stored.
 - The gateway role writes `connection_grant` and seals with the tenant's data key, which the write of the client

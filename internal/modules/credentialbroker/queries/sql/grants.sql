@@ -67,6 +67,12 @@ UPDATE pandokos.connection_grant
  WHERE connection_id = sqlc.arg(connection_id)::uuid AND access_id = sqlc.arg(access_id)::uuid
    AND access_obtained_at <= now() - interval '60 seconds';
 
+-- name: IsCurrentGrantToken :one
+-- Whether the access token presented is still the stored one and not marked.
+SELECT EXISTS (SELECT 1 FROM pandokos.connection_grant
+                WHERE connection_id = sqlc.arg(connection_id)::uuid AND access_id = sqlc.arg(access_id)::uuid
+                  AND (access_expires_at IS NULL OR access_expires_at > now()))::boolean AS is_current;
+
 -- name: DeleteConnectionGrant :execrows
 -- The administration, when the client secret is revoked.
 DELETE FROM pandokos.connection_grant WHERE connection_id = sqlc.arg(connection_id)::uuid;
