@@ -33,17 +33,11 @@ const (
 	SchemeBasic        SchemeType = "basic"
 )
 
-// The scheme types whose credential expires and is renewed (OAuth 2.0).
-const (
-	TypeOAuth2ClientCredentials = "oauth2_client_credentials" //nolint:gosec // the name of a scheme, not a credential
-	TypeOAuth2AuthorizationCode = "oauth2_authorization_code" //nolint:gosec // the name of a scheme, not a credential
-)
+// TypeOAuth2ClientCredentials is the scheme type whose credential expires and is renewed (OAuth 2.0).
+const TypeOAuth2ClientCredentials = "oauth2_client_credentials" //nolint:gosec // the name of a scheme, not a credential
 
 // Types are the scheme types, in the order of the API document.
 var Types = []string{string(SchemeAPIKeyHeader), string(SchemeBearer), string(SchemeBasic)}
-
-// RefusedParams are the names that authorization_params never takes, in lower case.
-var RefusedParams []string
 
 // Scheme is a presentation scheme with its members.
 type Scheme struct {
@@ -51,9 +45,8 @@ type Scheme struct {
 	HeaderName string
 	Username   string
 
-	TokenURL, AuthorizationURL, ClientID, ClientAuth string
-	Scopes                                           []string
-	AuthorizationParams                              map[string]string
+	TokenURL, ClientID, ClientAuth string
+	Scopes                         []string
 }
 
 var errNotImplemented = errors.New("not implemented")
@@ -66,14 +59,11 @@ func (s Scheme) Equal(o Scheme) bool {
 	return s.Type == o.Type && s.HeaderName == o.HeaderName && s.Username == o.Username
 }
 
-// CanonicalEndpointURL returns the canonical form of a token or authorization address.
+// CanonicalEndpointURL returns the canonical form of a token address.
 func CanonicalEndpointURL(string, bool) (string, error) { return "", errNotImplemented }
 
 // CheckScopes checks the scopes of a connection.
 func CheckScopes([]string) error { return errNotImplemented }
-
-// CheckAuthorizationParams checks the extra parameters of an authorization address.
-func CheckAuthorizationParams(map[string]string) error { return errNotImplemented }
 
 // CheckToken checks a token that a provider returned.
 func CheckToken([]byte) error { return errNotImplemented }
@@ -86,9 +76,9 @@ func DiscardOf(string, bool, Scheme, string, bool, Scheme) Discard { return Disc
 
 // Grant is what the administration reads of what the broker obtained for a connection.
 type Grant struct {
-	Present, HasRefresh, HasAccess                             bool
-	AccessExpiresAt, ConsentedAt, RenewedAt, FailedAt, RetryAt *time.Time
-	Failure, Scope                                             string
+	Present, HasAccess                            bool
+	AccessExpiresAt, RenewedAt, FailedAt, RetryAt *time.Time
+	Failure, Scope                                string
 }
 
 // StatusOf is what a consumer reads to know whether a connection is usable.

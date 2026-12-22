@@ -12,7 +12,6 @@ import (
 	"net/http"
 	"net/netip"
 	"sync/atomic"
-	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/admin"
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
@@ -37,14 +36,6 @@ type Options struct {
 	Sealer *vault.Sealer
 	// PrivateNetworks are the networks that private connections may reach.
 	PrivateNetworks []netip.Prefix
-	// Consent is what a consent is started with.
-	Consent ConsentOptions
-}
-
-// ConsentOptions configure the start of a consent.
-type ConsentOptions struct {
-	RedirectURI string        // empty: the start answers invalid_state
-	TTL         time.Duration // the life of a started consent
 }
 
 // Server serves the operations of connections.

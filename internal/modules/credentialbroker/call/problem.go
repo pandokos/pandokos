@@ -30,11 +30,8 @@ const (
 	CodeInternal              = "internal"
 )
 
-// The codes of a connection whose credential is renewed.
-const (
-	CodeConsentRequired = "consent_required"
-	CodeRenewalFailed   = "renewal_failed"
-)
+// CodeRenewalFailed is the code of a connection whose credential could not be renewed.
+const CodeRenewalFailed = "renewal_failed"
 
 // titles are the constant titles of the problems: nothing of a request, of an error or of an answer is in them.
 var titles = map[string]string{

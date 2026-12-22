@@ -50,9 +50,6 @@ var (
 	ErrNoCredential = errors.New("call: the connection has no credential")
 )
 
-// ErrConsentRequired is a connection that needs a person's consent.
-var ErrConsentRequired = errors.New("consent required")
-
 // RenewalError is a token that could not be renewed.
 type RenewalError struct {
 	Class      string
@@ -91,8 +88,13 @@ type ResolverOptions struct {
 	DataKeyTTL    time.Duration    // cache.data_key_ttl
 
 	OAuth        *oauth.Client // the token requests
-	Sealer       *vault.Sealer // what the requests obtain
+	Sealer       Sealer        // what the requests obtain
 	TokenTimeout time.Duration // credential-broker.oauth.token_timeout
+}
+
+// Sealer seals what a token request obtains for a record of the tenant; *vault.Sealer is one.
+type Sealer interface {
+	Seal(ctx context.Context, tx store.Tx, id tenant.ID, record string, plaintext secret.Secret) (vault.Sealed, error)
 }
 
 // entry is a ready connection with the access to it.

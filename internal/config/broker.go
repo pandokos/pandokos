@@ -16,18 +16,14 @@ type CredentialBroker struct {
 	PrivateNetworks []netip.Prefix `yaml:"-"`
 	// Call is the entry of brokered calls on the data plane.
 	Call CredentialBrokerCall `yaml:"call"`
-	// OAuth configures the renewal of credentials and the return of consents.
+	// OAuth configures the renewal of credentials.
 	OAuth CredentialBrokerOAuth `yaml:"-"` // no key yet
 }
 
-// CredentialBrokerOAuth configures the OAuth grants.
+// CredentialBrokerOAuth configures the OAuth grant.
 type CredentialBrokerOAuth struct {
-	PublicOrigin string   `yaml:"public_origin"` // the origin browsers reach the data plane at
 	TokenTimeout Duration `yaml:"token_timeout"` // one token request
 }
-
-// RedirectURI is the address a provider sends the browser back to, empty when the return is not served.
-func (c CredentialBroker) RedirectURI() string { return "" }
 
 // CredentialBrokerCall configures the brokered call.
 type CredentialBrokerCall struct {

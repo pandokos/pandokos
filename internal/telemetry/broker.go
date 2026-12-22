@@ -70,6 +70,3 @@ func (m *Metrics) BrokerActive(delta int64) {
 
 // TokenRequest records one token request (M88).
 func (m *Metrics) TokenRequest(context.Context, string, string, time.Duration) {}
-
-// Consent counts one return of a consent (M89).
-func (m *Metrics) Consent(context.Context, string) {}
