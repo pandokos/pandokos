@@ -177,11 +177,11 @@ The handler works on the raw target (`r.RequestURI`), never on the decoded path.
      caller encodes anything else), or a `%` is not followed by two hexadecimal digits;
    - a segment is empty, except the last (a trailing slash is kept; `//` is refused, not collapsed);
    - a segment is a dot segment under any reading: the segment is percent-decoded, split at `/` and `\`, each piece
-     cut at its first `;`, and no piece may be `.` or `..`; the check is repeated on the decoded text while decoding
+     cut at its first `;`, `?` or `#`, and no piece may be `.` or `..`; the check is repeated on the decoded text while decoding
      changes it, three times at most, and a text that still changes is refused;
    - a decoded piece holds a byte below `0x20` or `0x7F`.
    So `group%2Fproject`, `items;v=2`, `a:b@c` and a trailing slash pass; `..`, `%2e%2e`, `.%2E`, `%252e%252e`,
-   `..;x`, `a%2F..%2Fb` and `a%5C..` are refused.
+   `..;x`, `..%3F`, `..%23`, `a%2F..%2Fb` and `a%5C..` are refused.
 4. **The query** is everything after the first `?`, kept byte for byte (an empty query keeps its `?`). No scheme of
    presentation uses it.
 5. **The join.** The outgoing URL has the scheme and the host of the base address, the raw path `base path + rest`
@@ -202,7 +202,8 @@ goes to that host only.
 connection's scheme then writes the outgoing one.
 
 **Removed from the request** (closed list; names compared without case; everything else is forwarded unchanged, in
-values and in order):
+values and in order). A `_` in a name is read as a `-` (servers of the CGI and WSGI kind merge the two), so
+`X_Api_Key` or `X_Forwarded_For` are removed too:
 
 | Group | Headers |
 |---|---|
@@ -230,7 +231,7 @@ connection's address only.
 | State and credentials the API gives its client | `Set-Cookie`, `Set-Cookie2`, `Authentication-Info` |
 | About the connection to the API | `Alt-Svc` |
 | Reserved | every name starting with `X-Pandokos-` |
-| An echo of the credential | every header one of whose values contains the secret, or the value that was injected (the base64 text of `basic`); for a secret shorter than 8 bytes, a header whose value equals it |
+| An echo of the credential | every header one of whose values contains the secret, or the value that was injected (the base64 text of `basic`), as it is or percent-encoded as a path or a query writes it; for a secret shorter than 8 bytes, a header whose value equals it |
 
 Pandokos adds `X-Pandokos-Request-Id` and nothing else. `ETag`, `Retry-After`, `Location`, `Link`,
 `WWW-Authenticate`, `Content-Encoding`, `Content-Length`, the API's own request ID and rate-limit headers are in

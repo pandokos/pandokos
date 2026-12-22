@@ -3,9 +3,13 @@ package call
 // What T-1707 and T-1708 do not reach: the secret recovered from what was injected, and echoes in other places.
 
 import (
+	"encoding/base64"
 	"errors"
 	"net/http"
+	"net/textproto"
 	"net/url"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/pandokos/pandokos/internal/kernel/secret"
@@ -59,5 +63,75 @@ func TestTargetQueryBytes(t *testing.T) {
 	base, _ := url.Parse("https://api.example.test/v1/")
 	if _, err := join(base, target{name: "crm", rest: "/a"}); err == nil {
 		t.Error("a base path with a trailing slash was joined")
+	}
+}
+
+// A secret that an answer gives back percent-encoded, as a path or a query writes it and with either case of the
+// hexadecimal digits, is an echo too.
+func TestEchoEncoded(t *testing.T) {
+	for _, v := range []string{value() + " a+b/c=d&e:f", "k +/"} { // the second is shorter than the substring rule
+		password := v
+		for _, c := range []struct {
+			scheme connection.Scheme
+			forms  []string
+		}{
+			{bearer, []string{password}},
+			{basicAuth, []string{password, base64.StdEncoding.EncodeToString([]byte("józsef:" + password))}},
+		} {
+			injected := inject(http.Header{}, c.scheme, secret.New(password))
+			h := http.Header{"X-Kept": {"a%20b"}}
+			n := 0
+			for _, form := range c.forms {
+				for _, e := range []string{url.PathEscape(form), url.QueryEscape(form)} {
+					if e == form {
+						continue
+					}
+					for _, echo := range []string{e, lowerHex(e)} {
+						if len(password) >= minEchoSubstring {
+							echo = "https://api.example.test/cb?v=" + echo + "&x=1"
+						}
+						h["X-Echo-"+strconv.Itoa(n)] = []string{echo}
+						n++
+					}
+				}
+			}
+			if got := filterResponse(h, password, injected); n == 0 || got != n || len(h) != 1 {
+				t.Errorf("%s, %d bytes: %d of %d encoded echoes removed, %v left", c.scheme.Type, len(password), got, n, h)
+			}
+		}
+	}
+}
+
+// lowerHex writes the hexadecimal digits of the escapes in lower case.
+func lowerHex(s string) string {
+	b := []byte(s)
+	for i := 0; i+2 < len(b); i++ {
+		if b[i] == '%' {
+			copy(b[i+1:i+3], strings.ToLower(s[i+1:i+3]))
+		}
+	}
+	return string(b)
+}
+
+// A server of the CGI kind reads "_" as "-": a removed name is removed in that spelling too.
+func TestRequestHeadersUnderscore(t *testing.T) {
+	in := http.Header{}
+	for _, name := range []string{"X_Api_Key", "x_api-key", "X_Forwarded_For", "Proxy_Authorization", "X_Pandokos_Request_Id",
+		"X_Real_Ip", "Content_Length", "Transfer_Encoding", "X_Hop_One", "X-Hop_Two"} {
+		in[name] = []string{"x"}
+	}
+	in["Connection"] = []string{"x-hop-one, X_Hop_Two"}
+	in["X_Kept"] = []string{"1"}
+	in["User-Agent"] = []string{"adapter/1.0"}
+	s := value()
+	got := sent(outgoing(in, keyHeader, secret.New(s)))
+	want := http.Header{textproto.CanonicalMIMEHeaderKey("X_Kept"): {"1"}, "User-Agent": {"adapter/1.0"}, "X-Api-Key": {s}}
+	if !equalHeaders(got, want) {
+		t.Errorf("the outgoing header is\n%v\nwant\n%v", got, want)
+	}
+	// The connection's header spelled with "_" removes the caller's "-" spelling too.
+	got = sent(outgoing(http.Header{"Api-Key": {"callers"}}, connection.Scheme{Type: connection.SchemeAPIKeyHeader, HeaderName: "api_key"}, secret.New(s)))
+	if len(got) != 1 {
+		t.Errorf("with the header api_key the outgoing header is %v", got)
 	}
 }

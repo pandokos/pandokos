@@ -89,6 +89,8 @@ var refusedRests = []string{
 	"/%252e%252e", "/%25%32%65%25%32%65", "/%25252e%25252e", "/%2525252e%2525252e",
 	"/..;x", "/.;x", "/%2e%2e;x", "/..%3Bx", "/a%2F..%2Fb", "/a%2f%2e%2e", "/..%2Fa", "/a%5C..", "/a%5c%2e%2e", "/..%5C",
 	"/a%252F..%252Fb",
+	// a decoded ? or # ends a piece, as ; does: a server that decodes before it splits the query would read a dot segment
+	"/..%3F", "/..%23", "/%2e%2e%3Fx=1", "/a/..%23b", "/.%3f", "/..%253F", "/a%2F..%3F",
 	// empty segments
 	"//", "//a", "/a//b", "/a//",
 	// bad escapes

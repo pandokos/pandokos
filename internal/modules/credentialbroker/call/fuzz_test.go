@@ -25,10 +25,13 @@ func decodeOnce(s string) string {
 	return b.String()
 }
 
-// hasDotSegment reports whether a path has a dot segment, with / and \ as separators and a parameter after ;.
+// hasDotSegment reports whether a path has a dot segment, with / and \ as separators and a parameter after ;, a query
+// after ? or a fragment after #.
 func hasDotSegment(p string) bool {
 	for _, piece := range strings.FieldsFunc(p, func(r rune) bool { return r == '/' || r == '\\' }) {
-		piece, _, _ = strings.Cut(piece, ";")
+		if i := strings.IndexAny(piece, ";?#"); i >= 0 {
+			piece = piece[:i]
+		}
 		if piece == "." || piece == ".." {
 			return true
 		}
