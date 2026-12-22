@@ -188,6 +188,8 @@ func TestMoveCarriesConnections(t *testing.T) {
 	moved, stays := seedBroker(t, d, admin, prov, "moved"), seedBroker(t, d, admin, prov, "stays")
 	dst := d.Copy(t)
 	(&world{d: dst}).must(t, `DELETE FROM pandokos.connection`)
+	// The records of calls outlive their connection, so they are emptied on their own.
+	(&world{d: dst}).must(t, `DELETE FROM pandokos.connection_call`)
 
 	ctx := testCtx(t)
 	// Each statement runs in a transaction in the tenant's context: the export on the source, the import on the copy.

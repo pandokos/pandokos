@@ -129,7 +129,7 @@ func TestMergedMigrations(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(got) != n || got[27].Name != "connections" || n < 30 || got[29].Name != "connection_calls" || got[23].Version != 24 || got[23].Name != "limit_identity" || got[24].Version != 25 || got[24].Name != "governance" {
+		if len(got) != max(n, 30) || got[27].Name != "connections" || n < 29 || got[29].Name != "connection_calls" || got[23].Version != 24 || got[23].Name != "limit_identity" || got[24].Version != 25 || got[24].Name != "governance" {
 			t.Fatalf("%d migrations, the kernel's last is %d; want the gateway's 0024_limit_identity and 0025_governance between the kernel's 0023 and its next, and the broker's 0028 and 0030", len(got), n)
 		}
 		for _, w := range kernel {
