@@ -706,4 +706,56 @@ real guard, no database; "db" = PostgreSQL; "inst" = a whole instance.
 
 ## 13. As built
 
-Written at closing.
+Built as designed, in the parts of the plan. What differs from the text above and from the plan:
+
+### Changed during the implementation
+
+- **Three stricter readings** (§5.3 and §5.4 above are amended): a segment is also cut at a decoded `?` or `#` before
+  the dot-segment check, so `..%3F` and `..%23` are refused; the echo filter also looks for the percent-encoded forms
+  of the secret and of the injected value, with either case of the hexadecimal digits; a `_` in the name of a request
+  header is read as a `-`, so `X_Api_Key` or `X_Forwarded_For` are removed too.
+- A query with a space or a control byte is refused (`400`): HTTP/2 can carry one.
+- The echo filter also removes a header whose **name** holds the secret or the injected value (8 bytes or more); for a
+  shorter secret, also a header equal to `Bearer <secret>` or `Basic <secret>`.
+- A base path with a trailing slash is refused by the join.
+- The credential is not opened and nothing is cached for an account the connection does not admit.
+- **Deadlines on the caller's connection**, not in the design: reading and writing end at `max_duration` + 5 s, and a
+  body read still waiting is interrupted when the call ends before the body was read whole. Without them a caller that
+  stops sending or reading would hold its place for ever. A stalled body is answered `504 upstream_timeout`. Tested on
+  HTTP/1.1 only, not on HTTP/2.
+- An address of a stored connection that does not parse and a failure of the unsealer are `503 unavailable`.
+- The reverse proxy's own error log is discarded: its lines quote the address of the destination.
+- `connection.CredentialDomain()` is exported; `call.ErrNotAdmitted` and the resolver's bound on entries are exported
+  for the tests.
+- M86 is catalogued as an up-down counter of a new kind, `UD`; `status_class` is derived from the status of the API.
+
+### Residual found while building
+
+- When an answer says `Connection: close`, Go's client removes the whole `Connection` header before Pandokos sees it:
+  the other headers it named are returned to the caller. Echoes of the credential are still removed. Stated in ADR 0099
+  and in the guide.
+
+### Tests
+
+- **Corrected:** the merged migrations (the kernel's last is 29, 30 is the broker's); the move of connections (the
+  destination must also empty `connection_call`); the populated tenant of `test/dbtest` has a record of a call; T-1749
+  completes the upgrade before the previous release hears of connections (`createConnection` is `upgrade_pending`
+  before); the listener of the reconnection case starts after its writes (timing); the load case sets the server's
+  `ConnState` before the server starts (data race); accessors of the five keys in the configuration test, and the model
+  name of the starvation case.
+- **Added:** the stalled caller (`call/slow_test.go`), the echo cases (`call/echo_test.go`), the stricter readings.
+- T-R156 allows `crypto/x509` in `credentialbroker/call`, for the certificates handed to the authenticator.
+- T-R163 skips test files: the forced shutdown of T-1740 uses the real handler from `internal/server`.
+- T-1729: a public address outside the list is `network_not_allowed` (forbidden is checked first, then membership).
+- T-1743 cannot provoke a panic or `internal` in a built binary: T-1728 covers them. It reads no tenant's audit rows
+  apart from the dump of every table.
+- T-1746's failure of the port is in `call/observe_test.go`.
+
+### Documents and packaging
+
+- The fuzz target is in `make fuzz` (which CI runs) and in the table of parsers of the security model.
+- The move guide and `ownership.yaml` have the table since C2.
+- The chart needs no template change. Its network policy opens port 443 outside the private ranges only, so other
+  destinations go in `networkPolicy.egress.extra.gateway`, as its README says.
+- In the guide, `connection:use` is the third thing to check on `connection_not_found` with the note that without it
+  the answer is `403 forbidden`: the permission is checked first.

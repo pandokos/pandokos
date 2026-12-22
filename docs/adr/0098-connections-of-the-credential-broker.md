@@ -111,3 +111,7 @@ the cell, loopback included. **An approval of each connection by the platform** 
 tenant's connections, which can be added later without changing the data.
 
 **A query-string scheme.** The secret would be part of an address.
+
+## History
+
+- 2026-12-22: sprint 15.2 serves the brokered call ([ADR 0099](0099-the-brokered-call.md)); since it, point 7 is enforced on the address actually dialled.

@@ -36,7 +36,9 @@ route outbound traffic through a proxy.
 6. Proxy variables of the environment are never used. `upstream.proxy.url` sends the traffic
    of public endpoints through an HTTP proxy with `CONNECT`; private endpoints always connect
    directly. Through a proxy, the connection that is checked is the one to the proxy; target
-   literals are still classified, target names are resolved by the proxy.
+   literals are still classified, target names are resolved by the proxy. The names of connections of
+   the credential broker are chosen by tenants, so with brokered calls on the proxy must refuse internal
+   destinations ([ADR 0099](0099-the-brokered-call.md)).
 7. Credential validation and the price download use the same transports.
 
 ## Consequences
@@ -73,3 +75,4 @@ Hetzner). Forbidding all link-local addresses is left to a later decision.
 - 2026-11-23: sprint 6.4 adds a fourth caller of the egress guard, the delivery of events to webhook destinations: the public transport, no redirect, the private transport only for hosts of `events.webhook.private_hosts` ([ADR 0071](0071-webhook-destinations-signature-secrets-and-egress.md)).
 - 2026-11-24: sprint 12.1 amends point 7: the key service is a fourth consumer of the guard, on a dedicated transport (`https` only, certificate always verified, no proxy, no redirect, private addresses accepted because the address is the operator's) ([ADR 0073](0073-the-transit-key-provider.md)).
 - 2026-11-25: amended by sprint 12.2: four instance and pod credential addresses join the forbidden class ([ADR 0074](0074-threat-model-review-and-continuous-fuzzing.md)).
+- 2026-12-22: sprint 15.2 adds a third transport, the private class bounded by a list of networks (`Within`: its own pool, no proxy, `http` allowed, every dialled address inside a listed network), with the seventh reason `network_not_allowed`, for private connections of the credential broker; a point is added to decision 6 ([ADR 0099](0099-the-brokered-call.md)).

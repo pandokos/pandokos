@@ -261,8 +261,8 @@ names may become unique per organization instead of per installation.
 
 ### The upgrade to v0.6 (connections)
 
-v0.6 adds the `credential-broker` module ([connections guide](connections.md)). Its migration `0028` and the kernel's
-`0029` roll (section 5). Follow the procedure of a minor upgrade, then, **when the last v0.5 instance is stopped, run
+v0.6 adds the `credential-broker` module ([connections guide](connections.md)). Its migrations `0028` and `0030` and
+the kernel's `0029` roll (section 5). Follow the procedure of a minor upgrade, then, **when the last v0.5 instance is stopped, run
 `pandokos upgrade complete`**:
 
 - Until then `createConnection` answers `409 upgrade_pending`: a v0.5 worker does not erase connections with a tenant.
@@ -278,6 +278,11 @@ v0.6 adds the `credential-broker` module ([connections guide](connections.md)). 
   role is refused by v0.6 at start ("names a role that a user cannot hold in that scope"), because the name is now the
   built-in one, for programs only. Replace the custom role with one of another name, and change the rule, on v0.5.
 - A custom role used to export or apply a tenant document needs `connection:read`.
+- **Brokered calls are off.** To serve them, set `credential-broker.call.enabled` on the processes with the gateway
+  role **once no v0.5 instance runs**: a v0.5 instance answers them `404`, and a v0.5 worker does not erase the records
+  of calls. Before that: with `upstream.proxy.url` set, make the proxy refuse internal destinations; let the gateway
+  processes reach the addresses of the connections (firewall, network policy); decide whether `/-/` on the inference
+  listener is to be filtered in front ([connections guide](connections.md#10-calling-through-a-connection)).
 
 `pandokos migrate` on an empty database records the completion itself.
 

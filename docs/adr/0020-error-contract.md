@@ -49,6 +49,11 @@ whether a key ID, tenant or resource exists.
 **Errors on the administration API** follow RFC 9457 problem details, with the same code
 vocabulary extended for administrative conditions.
 
+**On the entry of brokered calls** ([ADR 0099](0099-the-brokered-call.md)) there is no API family: the body is the
+problem of the administration API, and the two headers are the same. Its codes add `connection_not_found` (404),
+`connection_disabled` (409) and `destination_not_allowed` (403), and use `upstream_*` for the external API, whose
+redirects are returned to the caller.
+
 Error messages never include secrets, internal addresses, SQL, stack traces or anything about
 another tenant.
 
@@ -79,3 +84,4 @@ transparency principle.
 - 2026-11-18: sprint 5.2 puts `quota_exceeded` into use (429) and adds `no_price` (409) ([ADR 0050](0050-quotas-and-budgets-periods-attribution-currencies.md)).
 - 2026-11-22: sprint 4.2 adds seven codes: `too_many_attempts` (429), `password_change_required`, `csrf_rejected` and `sign_in_disabled` (403), `idempotency_key_reused` (422), `idempotency_in_progress` and `idempotency_response_lost` (409) ([ADR 0057](0057-local-accounts-and-sessions-formats-and-numbers.md), [ADR 0059](0059-idempotency-keys.md)).
 - 2026-11-22: sprint 4.3 adds three codes: `escalation_refused` (403), `support_disabled` (403) and `role_in_use` (409) ([ADR 0060](0060-built-in-roles-custom-roles-and-the-rule-against-escalation.md), [ADR 0061](0061-support-actions-and-reasons-how-the-platform-acts-inside-a-tenant.md)).
+- 2026-12-22: sprint 15.2 adds `connection_not_found`, `connection_disabled` and `destination_not_allowed`, and says the shape of the errors of a brokered call ([ADR 0099](0099-the-brokered-call.md)).

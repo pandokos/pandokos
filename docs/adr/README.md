@@ -104,6 +104,7 @@ A record is *proposed* until the maintainer accepts it, by merging its pull requ
 | [0096](0096-the-sign-in-provider-of-an-organization.md) | The sign-in provider of an organization | accepted |
 | [0097](0097-a-transit-key-per-organization.md) | A transit key per organization | accepted |
 | [0098](0098-connections-of-the-credential-broker.md) | Connections of the credential broker: schemes, a credential bound to its destination, access and the private mark | proposed |
+| [0099](0099-the-brokered-call.md) | The brokered call: the entry, what is removed and what is returned, the error contract and the record of a call | proposed |
 
 ## Questions from SOW 0.1 and where they were decided
 

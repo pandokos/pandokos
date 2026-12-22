@@ -1039,9 +1039,9 @@ migration of sprint 13.2 is `0024_limit_identity` (it was `0023` before the rele
 A repository test (T-R144) keeps every function of a module's migration from naming a table of the kernel, and (T-R146) the owners of the
 eight tables.
 
-## 26. Migrations 0028 and 0029: connections and a reserved role name
+## 26. Migrations 0028 to 0030: connections, a reserved role name and the record of calls
 
-Both declare `compatible-from 27`. **`0028_connections` (`credential-broker`)** adds three tenant-scoped tables with
+All declare `compatible-from 27`. **`0028_connections` (`credential-broker`)** adds three tenant-scoped tables with
 forced row-level security ([ADR 0098](../adr/0098-connections-of-the-credential-broker.md)):
 
 | Role | `connection` | `connection_credential` | `connection_service_account` |
@@ -1059,3 +1059,15 @@ does not fire these triggers.
 **`0029_role_names` (kernel)** adds `connection-user` to the names a custom role may not have
 (`tenant_role_name_not_builtin`), `NOT VALID`: a row that already has the name stays until `pandokos upgrade complete`
 refuses it ([upgrade guide](upgrade.md#the-upgrade-to-v06-connections)).
+
+**`0030_connection_calls` (`credential-broker`)** adds the table `connection_call`, one row for each brokered call,
+written before the credential is used ([ADR 0099](../adr/0099-the-brokered-call.md)): `tenant_id`, `id`,
+`started_at`, `request_id`, `connection_id`, `connection_name`, `actor_id`, `actor_name`, `key_id`, `method`. It has
+forced row-level security, an index on `(tenant_id, request_id)` and no foreign key to the connection, which its rows
+outlive. `pandokos_gateway` may `INSERT` its own columns and nothing else, not even read; `pandokos_admin` has
+`SELECT`; `pandokos_worker` has `SELECT` and `DELETE` (the deletion of a tenant); nobody updates. It grows by one row
+per call and has no retention yet.
+
+The same migration puts the existing trigger function `pandokos.notify_vault()` on `connection`,
+`connection_credential` and `connection_service_account`: a change sends `vault:<tenant>` on the channel
+`pandokos_cache`, and every instance forgets what it cached of that tenant.

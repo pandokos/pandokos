@@ -221,3 +221,4 @@ separate process.
     `credential_id` and `models` of a virtual key; the retention of its limit events in the janitor; the listener name
     `inference`; the description of `developer`; and the lists of the shared history that name its tables and roles,
     among them the reserved role names.
+- 2026-12-22: sprint 15.2 answers, for decision 8, the three questions epic 14 left ([ADR 0099](0099-the-brokered-call.md)): the kernel offers no cache of opened values (it already caches the data key); the wiring of a data-plane entry and of jobs does not move behind `Register`, which runs before the gateway role's components exist, and the composition root wires the broker as it wires the gateway; two unsealers of one tenant do not share an unwrap.
