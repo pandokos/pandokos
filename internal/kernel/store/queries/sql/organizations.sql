@@ -393,3 +393,13 @@ SELECT id, purpose, sealed, key_version, set_at FROM pandokos.organization_secre
 -- Organization scope, the worker: the same secret under another version, unless it was replaced meanwhile.
 UPDATE pandokos.organization_secret SET sealed = sqlc.arg(sealed)::bytea, key_version = sqlc.arg(key_version)::integer, resealed_at = now()
  WHERE organization_id = sqlc.arg(organization)::uuid AND id = sqlc.arg(id)::uuid AND set_at = sqlc.arg(set_at)::timestamptz;
+
+-- name: ListOrganizationSecretTimes :many
+-- Organization scope, the administration: when each record of one purpose was last written.
+SELECT id, set_at FROM pandokos.organization_secret
+ WHERE organization_id = sqlc.arg(organization)::uuid AND purpose = sqlc.arg(purpose)::text;
+
+-- name: DeleteOrganizationSecretRecord :execrows
+-- Organization scope, the administration: a record of a module's secret, with the rows that cascade from it.
+DELETE FROM pandokos.organization_secret
+ WHERE organization_id = sqlc.arg(organization)::uuid AND id = sqlc.arg(id)::uuid AND purpose = sqlc.arg(purpose)::text;

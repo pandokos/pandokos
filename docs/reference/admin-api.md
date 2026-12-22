@@ -629,8 +629,22 @@ of `base_url`, `private` or `scheme`. `createConnection` answers `upgrade_pendin
 | `writeConnectionCredential` | `PUT .../connections/{connection}/credential` | `connection:rotate` |
 | `revokeConnectionCredential` | `DELETE .../connections/{connection}/credential` | `connection:delete` |
 
-The CLI has a command for each: `pandokos connection list|get|create|update|delete|set-credential|revoke-credential`.
+| `listTenantOAuthApplications` | `GET /v1/tenants/{tenant}/oauth-applications` | `connection:read` |
+
+The CLI has a command for each operation on a connection:
+`pandokos connection list|get|create|update|delete|set-credential|revoke-credential`.
 The [connections guide](../operations/connections.md) describes the members, the rules and the errors.
+
+An **OAuth application** is what an organization registered at an external service: one API, with one set of
+scopes, for every tenant. The organization manages it under `/v1/organizations/{organization}/oauth-applications`;
+`client_secret` is write-only.
+
+| Operation | Method and path | Permission |
+|---|---|---|
+| `listOrganizationOAuthApplications` | `GET /v1/organizations/{organization}/oauth-applications` | `organization_oauth_application:read` |
+| `getOrganizationOAuthApplication` | `GET .../oauth-applications/{name}` | `organization_oauth_application:read` |
+| `putOrganizationOAuthApplication` | `PUT .../oauth-applications/{name}` | `organization_oauth_application:write` |
+| `deleteOrganizationOAuthApplication` | `DELETE .../oauth-applications/{name}` | `organization_oauth_application:write` |
 
 ### Token issuers and subject mappings
 

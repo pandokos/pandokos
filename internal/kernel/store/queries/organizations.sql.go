@@ -185,6 +185,26 @@ func (q *Queries) CreateOrganizationTransitKey(ctx context.Context, arg CreateOr
 	return err
 }
 
+const deleteOrganizationSecretRecord = `-- name: DeleteOrganizationSecretRecord :execrows
+DELETE FROM pandokos.organization_secret
+ WHERE organization_id = $1::uuid AND id = $2::uuid AND purpose = $3::text
+`
+
+type DeleteOrganizationSecretRecordParams struct {
+	Organization string
+	ID           string
+	Purpose      string
+}
+
+// Organization scope, the administration: a record of a module's secret, with the rows that cascade from it.
+func (q *Queries) DeleteOrganizationSecretRecord(ctx context.Context, arg DeleteOrganizationSecretRecordParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteOrganizationSecretRecord, arg.Organization, arg.ID, arg.Purpose)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const eraseOrganization = `-- name: EraseOrganization :one
 SELECT pandokos.organization_erase($1::uuid)::text AS result
 `
@@ -780,6 +800,42 @@ func (q *Queries) ListOrganizationKeys(ctx context.Context, arg ListOrganization
 			&i.CreatedAt,
 			&i.State,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOrganizationSecretTimes = `-- name: ListOrganizationSecretTimes :many
+SELECT id, set_at FROM pandokos.organization_secret
+ WHERE organization_id = $1::uuid AND purpose = $2::text
+`
+
+type ListOrganizationSecretTimesParams struct {
+	Organization string
+	Purpose      string
+}
+
+type ListOrganizationSecretTimesRow struct {
+	ID    string
+	SetAt time.Time
+}
+
+// Organization scope, the administration: when each record of one purpose was last written.
+func (q *Queries) ListOrganizationSecretTimes(ctx context.Context, arg ListOrganizationSecretTimesParams) ([]ListOrganizationSecretTimesRow, error) {
+	rows, err := q.db.Query(ctx, listOrganizationSecretTimes, arg.Organization, arg.Purpose)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListOrganizationSecretTimesRow{}
+	for rows.Next() {
+		var i ListOrganizationSecretTimesRow
+		if err := rows.Scan(&i.ID, &i.SetAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

@@ -65,4 +65,22 @@ func organizationSecretStatements(c context.Context, t *testing.T, d *dbtest.Dat
 	if err != nil {
 		t.Fatalf("the statements of the worker: %v", err)
 	}
+	err = admin.WithOrganization(c, org, func(c context.Context, tx store.Tx) error {
+		q := queries.New(tx)
+		mark("ListOrganizationSecretTimes")
+		times, err := q.ListOrganizationSecretTimes(c, queries.ListOrganizationSecretTimesParams{Organization: org.String(), Purpose: purpose})
+		if err != nil || len(times) != 1 || times[0].ID != id {
+			t.Errorf("ListOrganizationSecretTimes: %+v %v", times, err)
+			return err
+		}
+		mark("DeleteOrganizationSecretRecord")
+		n, err := q.DeleteOrganizationSecretRecord(c, queries.DeleteOrganizationSecretRecordParams{Organization: org.String(), ID: id, Purpose: purpose})
+		if err != nil || n != 1 {
+			t.Errorf("DeleteOrganizationSecretRecord: %d %v", n, err)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatalf("the statements of the administration: %v", err)
+	}
 }

@@ -1,6 +1,7 @@
 package admin_test
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -230,6 +231,7 @@ func (f *fixt) steps(t *testing.T) []step {
 	var newTenant adminapi.OrganizationTenantCreated
 	closing := f.closing
 	var conn adminapi.Connection
+	var appID string
 	var cred1, cred2, rotated adminapi.Credential
 	var newRole adminapi.Role
 	var newAction adminapi.SupportAction
@@ -691,6 +693,30 @@ func (f *fixt) steps(t *testing.T) []step {
 				return []auditRow{f.orgActor(auditRow{Action: "organization_signin_provider.delete", ResourceType: "organization_signin_provider", ResourceID: w.org.ID, RequestID: rid(r),
 					Detail: map[string]any{"issuer_host": "idp.example.test", "client_id": "audited-client", "rules": float64(1), "enabled": true, "secret_changed": false}}, w.org.ID, w.org.AdminKeyID)}
 			}},
+		// Sprint 15.3: the OAuth applications of an organization. The row holds every member and no secret.
+		{"putOrganizationOAuthApplication",
+			func() *apitest.Response {
+				return w.api.Do(t, "PUT", "/v1/organizations/"+w.org.ID+"/oauth-applications/audited-app", w.org.AdminKey, map[string]any{
+					"base_url": "https://api.example.test", "authorization_url": "https://auth.example.test/authorize",
+					"token_url": "https://auth.example.test/token", "client_id": "audited-client", "client_secret": strings.Repeat("c", 24)}, nil)
+			},
+			func(r *apitest.Response) []auditRow {
+				if err := w.api.Super(t).QueryRow(context.Background(), `SELECT id::text FROM pandokos.organization_oauth_application WHERE name = 'audited-app'`).Scan(&appID); err != nil {
+					t.Fatal(err)
+				}
+				detail := auditedApplication()
+				detail["secret_changed"], detail["consents_voided"] = true, false
+				return []auditRow{f.orgActor(auditRow{Action: "organization_oauth_application.create", ResourceType: "organization_oauth_application", ResourceID: appID, RequestID: rid(r),
+					Detail: detail}, w.org.ID, w.org.AdminKeyID)}
+			}},
+		{"deleteOrganizationOAuthApplication",
+			func() *apitest.Response {
+				return w.api.Do(t, "DELETE", "/v1/organizations/"+w.org.ID+"/oauth-applications/audited-app", w.org.AdminKey, nil, nil)
+			},
+			func(r *apitest.Response) []auditRow {
+				return []auditRow{f.orgActor(auditRow{Action: "organization_oauth_application.delete", ResourceType: "organization_oauth_application", ResourceID: appID, RequestID: rid(r),
+					Detail: auditedApplication()}, w.org.ID, w.org.AdminKeyID)}
+			}},
 		{"suspendOrganization",
 			func() *apitest.Response {
 				return w.api.Do(t, "POST", "/v1/organizations/"+newOrg.Organization.ID+"/suspend", w.platform, map[string]any{"reason": "unpaid"}, nil)
@@ -1045,7 +1071,7 @@ func TestEveryChangeIsAudited(t *testing.T) {
 		c := apitest.CallFor(t, op, params)
 		// The tenant of the fixture is active: it has no deletion (404), and no log kept for a deleted tenant (409).
 		// The webhook and the sign-in provider of the steps are deleted by them (404).
-		want := map[string]int{"getTenantDeletion": 404, "getOrganizationTenantDeletion": 404, "getDeletedTenantAuditHead": 409, "exportDeletedTenantAuditEvents": 409, "getOrganizationEventWebhook": 404, "getOrganizationSigninProvider": 404}[op.ID]
+		want := map[string]int{"getTenantDeletion": 404, "getOrganizationTenantDeletion": 404, "getDeletedTenantAuditHead": 409, "exportDeletedTenantAuditEvents": 409, "getOrganizationEventWebhook": 404, "getOrganizationSigninProvider": 404, "getOrganizationOAuthApplication": 404}[op.ID]
 		if want == 0 {
 			want = 200
 		}
@@ -1133,6 +1159,10 @@ func TestAuditIsAtomic(t *testing.T) {
 		t.Fatal(err)
 	}
 	openAction := api.DB.SupportAction(t, parsed, "platform", f.platID, "atomic", time.Hour, "member:read")
+	if r := w.org.Do(t, "PUT", "/oauth-applications/atomic-app", map[string]any{"base_url": "https://api.example.test", "authorization_url": "https://auth.example.test/authorize",
+		"token_url": "https://auth.example.test/token", "client_id": "pandokos", "client_secret": strings.Repeat("c", 24)}, nil); r.Status != 200 {
+		t.Fatalf("the atomic application: %d %s", r.Status, r.Body)
+	}
 	if r := api.Do(t, "POST", "/v1/tenants/"+tid+"/connections", f.w.adminKey, map[string]any{"name": "atomic-conn", "base_url": "https://api.example.test", "scheme": map[string]any{"type": "bearer"}}, nil); r.Status != 201 {
 		t.Fatalf("creating the connection: %d %s", r.Status, r.Body)
 	}
@@ -1225,6 +1255,13 @@ func TestAuditIsAtomic(t *testing.T) {
 		},
 		"deleteOrganizationEventWebhook": func() *apitest.Response {
 			return w.org.Do(t, "DELETE", "/event-webhook", nil, nil)
+		},
+		"putOrganizationOAuthApplication": func() *apitest.Response {
+			return w.org.Do(t, "PUT", "/oauth-applications/atomic-app", map[string]any{"base_url": "https://api.example.test", "authorization_url": "https://auth.example.test/authorize",
+				"token_url": "https://auth.example.test/token", "client_id": "pandokos", "description": "changed"}, nil)
+		},
+		"deleteOrganizationOAuthApplication": func() *apitest.Response {
+			return w.org.Do(t, "DELETE", "/oauth-applications/atomic-app", nil, nil)
 		},
 		"putOrganizationSigninProvider": func() *apitest.Response {
 			return w.org.Do(t, "PUT", "/signin-provider", map[string]any{"issuer": "https://idp.example.test/realm", "client_id": "atomic-changed"}, nil)
@@ -1527,4 +1564,11 @@ func TestAuthenticationFailuresAreAudited(t *testing.T) {
 		r := api.Do(t, "GET", "/v1/me", unknown.Reveal(), nil, nil)
 		expect(t, r, 401, adminapi.ProblemCodeUnauthenticated)
 	})
+}
+
+// auditedApplication are the members that the audit rows of the application of the steps say.
+func auditedApplication() map[string]any {
+	return map[string]any{"name": "audited-app", "description": "", "base_url": "https://api.example.test",
+		"authorization_url": "https://auth.example.test/authorize", "token_url": "https://auth.example.test/token", "revocation_url": "",
+		"client_id": "audited-client", "client_auth": "basic", "scopes": []any{}, "authorization_params": map[string]any{}, "enabled": true}
 }

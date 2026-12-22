@@ -5835,6 +5835,93 @@ paths:
         "403": {$ref: '#/components/responses/Forbidden'}
         "500": {$ref: '#/components/responses/Internal'}
         "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/oauth-applications:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+    get:
+      operationId: listOrganizationOAuthApplications
+      tags: [connections]
+      summary: List the OAuth applications of the organization, by name
+      x-pandokos-permission: organization_oauth_application:read
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationOAuthApplicationList'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/organizations/{organization}/oauth-applications/{name}:
+    parameters:
+      - {$ref: '#/components/parameters/Organization'}
+      - {$ref: '#/components/parameters/OAuthApplication'}
+    get:
+      operationId: getOrganizationOAuthApplication
+      tags: [connections]
+      summary: Read an OAuth application of the organization
+      x-pandokos-permission: organization_oauth_application:read
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationOAuthApplication'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    put:
+      operationId: putOrganizationOAuthApplication
+      tags: [connections]
+      summary: Register or replace an OAuth application of the organization
+      description: >-
+        One application is one API with one set of scopes, for every tenant of the organization. client_secret is required
+        when the application is created and when token_url, revocation_url or client_id change; it is never returned. A
+        change of base_url, authorization_url, token_url, revocation_url, client_id or scopes voids every consent given
+        through the application, and the answer says consents_voided.
+      x-pandokos-permission: organization_oauth_application:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OrganizationOAuthApplicationPut'}
+      responses:
+        "200": {$ref: '#/components/responses/OrganizationOAuthApplication'}
+        "400": {$ref: '#/components/responses/InvalidRequest'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "413": {$ref: '#/components/responses/RequestTooLarge'}
+        "415": {$ref: '#/components/responses/UnsupportedMediaType'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+    delete:
+      operationId: deleteOrganizationOAuthApplication
+      tags: [connections]
+      summary: Delete an OAuth application of the organization and its client secret
+      description: >-
+        Refused with invalid_state while a connection names the application.
+      x-pandokos-permission: organization_oauth_application:write
+      responses:
+        "204": {$ref: '#/components/responses/Deleted'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "409": {$ref: '#/components/responses/Conflict'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
+  /v1/tenants/{tenant}/oauth-applications:
+    parameters:
+      - {$ref: '#/components/parameters/Tenant'}
+    get:
+      operationId: listTenantOAuthApplications
+      tags: [connections]
+      summary: List the OAuth applications that the tenant's connections can name
+      x-pandokos-permission: connection:read
+      responses:
+        "200": {$ref: '#/components/responses/TenantOAuthApplicationList'}
+        "401": {$ref: '#/components/responses/Unauthenticated'}
+        "403": {$ref: '#/components/responses/Forbidden'}
+        "404": {$ref: '#/components/responses/NotFound'}
+        "500": {$ref: '#/components/responses/Internal'}
+        "503": {$ref: '#/components/responses/Unavailable'}
   /v1/tenants/{tenant}/connections:
     parameters:
       - {$ref: '#/components/parameters/Tenant'}
@@ -5990,6 +6077,7 @@ components:
       name: __Host-pandokos_session
       description: The session of a person who signed in (cookie set by signIn).
   parameters:
+    OAuthApplication: {name: name, in: path, required: true, description: Application name., schema: {$ref: '#/components/schemas/Name'}}
     Tenant:
       name: tenant
       in: path
@@ -6367,6 +6455,21 @@ components:
       content:
         application/json:
           schema: {$ref: '#/components/schemas/Connection'}
+    OrganizationOAuthApplication:
+      description: An OAuth application of the organization. The client secret is never returned.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/OrganizationOAuthApplication'}
+    OrganizationOAuthApplicationList:
+      description: The OAuth applications of the organization.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/OrganizationOAuthApplicationList'}
+    TenantOAuthApplicationList:
+      description: The OAuth applications of the tenant's organization, as a tenant reads them.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/TenantOAuthApplicationList'}
     ConnectionCreated:
       description: The new connection.
       content:
@@ -7756,6 +7859,65 @@ components:
       required: [secret]
       properties:
         secret: {type: string, minLength: 1, maxLength: 8192, description: 'The credential as its scheme presents it. Write-only: no operation returns it.'}
+    OrganizationOAuthApplicationPut:
+      type: object
+      additionalProperties: false
+      required: [base_url, authorization_url, token_url, client_id]
+      properties:
+        description: {type: string, maxLength: 500}
+        base_url: {type: string, maxLength: 2048, description: 'The base address of the API, https://host[:port][/path], on a public address.'}
+        authorization_url: {type: string, maxLength: 2048, description: 'Where a person''s browser is sent to consent; https.'}
+        token_url: {type: string, maxLength: 2048, description: 'The token endpoint; https, on a public address.'}
+        revocation_url: {type: string, maxLength: 2048, description: 'The revocation endpoint (RFC 7009), when the service has one.'}
+        client_id: {type: string, maxLength: 512}
+        client_secret: {type: string, maxLength: 8192, writeOnly: true, description: Required on creation and when token_url, revocation_url or client_id change.}
+        client_auth: {$ref: '#/components/schemas/ConnectionClientAuth', description: 'Default: basic.'}
+        scopes: {type: array, maxItems: 64, items: {type: string, maxLength: 255}, description: The scopes asked of the person.}
+        authorization_params: {type: object, maxProperties: 16, additionalProperties: {type: string, maxLength: 255}, description: Further parameters of the authorization address.}
+        enabled: {type: boolean, default: true}
+    OrganizationOAuthApplication:
+      type: object
+      additionalProperties: false
+      required: [name, description, base_url, authorization_url, token_url, client_id, client_auth, scopes, authorization_params, enabled, secret_set_at, created_at, updated_at]
+      properties:
+        name: {$ref: '#/components/schemas/Name'}
+        description: {type: string}
+        base_url: {type: string}
+        authorization_url: {type: string}
+        token_url: {type: string}
+        revocation_url: {type: string}
+        client_id: {type: string}
+        client_auth: {$ref: '#/components/schemas/ConnectionClientAuth'}
+        scopes: {type: array, items: {type: string}}
+        authorization_params: {type: object, additionalProperties: {type: string}}
+        enabled: {type: boolean}
+        secret_set_at: {type: string, format: date-time}
+        client_refused_at: {type: string, format: date-time, description: Since when the provider refuses the client.}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        consents_voided: {type: [boolean, "null"], description: 'In the answer of a PUT only: the change ended the consents given through the application. Absent, never null, in a read.'}
+    OrganizationOAuthApplicationList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/OrganizationOAuthApplication'}}
+    TenantOAuthApplication:
+      type: object
+      additionalProperties: false
+      required: [name, description, base_url, scopes, enabled]
+      properties:
+        name: {$ref: '#/components/schemas/Name'}
+        description: {type: string}
+        base_url: {type: string}
+        scopes: {type: array, items: {type: string}}
+        enabled: {type: boolean}
+    TenantOAuthApplicationList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/TenantOAuthApplication'}}
     ConnectionList:
       type: object
       additionalProperties: false

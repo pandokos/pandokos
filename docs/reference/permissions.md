@@ -117,13 +117,13 @@ default is deny: a request is allowed only when a role of the caller grants the 
 | `organization_event:write` | organization | - | Setting, rotating the secret of and deleting the organization's event webhook | `deleteOrganizationEventWebhook`, `putOrganizationEventWebhook`, `rotateOrganizationEventWebhookSecret` | `organization-admin` |
 | `organization_signin_provider:read` | organization | - | Reading the sign-in provider of the organization | `getOrganizationSigninProvider` | `organization-admin`, `organization-auditor` |
 | `organization_signin_provider:write` | organization | - | Registering, replacing and deleting the sign-in provider of the organization | `deleteOrganizationSigninProvider`, `putOrganizationSigninProvider` | `organization-admin` |
-| `connection:read` | tenant | - | Reading and listing connections, with the metadata of their credentials | `getConnection`, `listConnections` | `owner`, `tenant-admin`, `credential-manager`, `auditor`, `developer`, `read-only` |
+| `connection:read` | tenant | - | Reading and listing connections, with the metadata of their credentials | `getConnection`, `listConnections`, `listTenantOAuthApplications` | `owner`, `tenant-admin`, `credential-manager`, `auditor`, `developer`, `read-only` |
 | `connection:write` | tenant | - | Creating and changing a connection; enabling and disabling it | `createConnection`, `updateConnection` | `owner`, `tenant-admin`, `credential-manager` |
 | `connection:rotate` | tenant | - | Writing and replacing the credential of a connection | `writeConnectionCredential` | `owner`, `tenant-admin`, `credential-manager` |
 | `connection:delete` | tenant | - | Revoking the credential of a connection; deleting a connection | `deleteConnection`, `revokeConnectionCredential` | `owner`, `tenant-admin`, `credential-manager` |
 | `connection:use` | tenant | - | Calling an external API through a connection that admits the account | - | `owner`, `tenant-admin`, `connection-user` |
-| `organization_oauth_application:read` | organization | - | Reading and listing the OAuth applications of an organization | - | `organization-admin`, `organization-auditor` |
-| `organization_oauth_application:write` | organization | - | Creating, changing and deleting an OAuth application of an organization | - | `organization-admin` |
+| `organization_oauth_application:read` | organization | - | Reading and listing the OAuth applications of an organization | `getOrganizationOAuthApplication`, `listOrganizationOAuthApplications` | `organization-admin`, `organization-auditor` |
+| `organization_oauth_application:write` | organization | - | Creating, changing and deleting an OAuth application of an organization | `deleteOrganizationOAuthApplication`, `putOrganizationOAuthApplication` | `organization-admin` |
 
 ## Built-in roles
 

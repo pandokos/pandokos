@@ -144,6 +144,8 @@ func TestOrganizationOperationsAreIsolated(t *testing.T) {
 		"reactivateOrganization":             reason,
 		"requestOrganizationDeletion":        map[string]any{"reason": "test", "confirm_name": b.Name},
 		"createOrganizationAdministratorKey": map[string]any{},
+		"putOrganizationOAuthApplication": map[string]any{"base_url": "https://api.example.test", "authorization_url": "https://auth.example.test/authorize",
+			"token_url": "https://auth.example.test/token", "client_id": "pandokos", "client_secret": "a-client-value"},
 	}
 	prefix := "/v1/organizations/{organization}"
 	n, compared := 0, 0
@@ -159,6 +161,7 @@ func TestOrganizationOperationsAreIsolated(t *testing.T) {
 		fill := func(org, tenant, key string) string {
 			p := strings.ReplaceAll(op.Path, "{organization}", org)
 			p = strings.ReplaceAll(p, "{tenant}", tenant)
+			p = strings.ReplaceAll(p, "{name}", apitest.NoApplication)
 			return strings.ReplaceAll(p, "{key}", key)
 		}
 		call := func(org, tenant, key string) *apitest.Response {

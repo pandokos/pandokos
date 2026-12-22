@@ -77,7 +77,8 @@ func TestBrokerRenewalBoundaries(t *testing.T) {
 	}
 	for _, rel := range kernel {
 		for _, table := range []string{"connection_grant", "connection_consent", "connection_revocation", "organization_oauth_application"} {
-			if strings.Contains(read(t, rel), table) {
+			// The generated API names the permissions of the operations, which begin with the table's name.
+			if strings.Contains(strings.ReplaceAll(read(t, rel), "organization_oauth_application:", ""), table) {
 				t.Errorf("%s names the module's table %s", rel, table)
 			}
 		}

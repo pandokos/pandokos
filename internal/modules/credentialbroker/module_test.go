@@ -159,8 +159,8 @@ func TestModuleRegister(t *testing.T) {
 			t.Errorf("the part is owned by %q", r.parts[0].Owner)
 		}
 		fns := reflect.ValueOf(r.parts[0].Routes).FieldByName("fns")
-		if fns.Len() != 7 {
-			t.Errorf("the part has %d routes, want 7", fns.Len())
+		if fns.Len() != 12 {
+			t.Errorf("the part has %d routes, want 12", fns.Len())
 		}
 	})
 }
