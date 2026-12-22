@@ -266,16 +266,17 @@ func TestGuard(t *testing.T) {
 	w.must(t, `UPDATE pandokos.connection SET description = 'changed', enabled = false, use_all = true WHERE id = $1::uuid`, w.conn)
 }
 
-// T-1661: an insert in each table for a closed tenant is refused.
+// T-1661: an insert in each table for a closed tenant is refused. The guard reads the tenant of the session, so the
+// inserts run as the administration role in that session.
 func TestClosedTenantTakesNoRow(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	tid := w.tid.String()
 	w.d.BeginDeletion(t, w.tid)
 	for what, err := range map[string]error{
-		"connection":                 w.exec(t, connectionSQL, tid, "late"),
-		"connection_credential":      w.exec(t, credentialSQL, tid, w.conn),
-		"connection_service_account": w.exec(t, admittedSQL, tid, w.conn, w.account),
+		"connection":                 w.as(t, "admin", connectionSQL, tid, "late"),
+		"connection_credential":      w.as(t, "admin", credentialSQL, tid, w.conn),
+		"connection_service_account": w.as(t, "admin", admittedSQL, tid, w.conn, w.account),
 	} {
 		if state, constraint := sqlError(err); state != stateRestrict || constraint != "tenant_open" {
 			t.Errorf("insert into %s for a tenant being deleted: %v, want tenant_open", what, err)
