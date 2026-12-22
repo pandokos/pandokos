@@ -312,9 +312,13 @@ func TestBrokerTokenTimeoutKey(t *testing.T) {
 				src.Environ = append(src.Environ, variable+"="+c.value)
 			}
 			cfg, _, err := Load(src)
+			under := name
+			if fromFile && c.value == "soon" {
+				under = "file" // the file's reader refuses a text that is no duration before any key is checked
+			}
 			switch {
 			case c.want == 0:
-				if !hasProblem(err, name) {
+				if !hasProblem(err, under) {
 					t.Errorf("%q, file %v: want a problem under the key, got %v", c.value, fromFile, err)
 				}
 			case err != nil:
