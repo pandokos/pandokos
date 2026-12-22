@@ -45,7 +45,7 @@ computed states). Rates and amounts are decimal strings and are never converted.
 | | `model_restriction` | none | `models` (`provider/model` references) |
 | | `roles` | `name` (custom roles only) | `description`, `permissions` |
 | | `service_accounts` | `name` | `description`, `valid_from`, `valid_until`, `roles` |
-| | `connections` | `name` | `description`, `base_url`, `private`, `enabled`, `scheme` (`type`, `header_name`, `username`, `token_url`, `client_id`, `client_auth`, `scopes`), `access` (`all`, `service_accounts` by name); **never the credential**. An update that would discard a stored credential, or what was obtained with it, is a `conflict` ([connections guide](connections.md#8-configuration-as-a-document)). Reading a tenant needs `connection:read` |
+| | `connections` | `name` | `description`, `base_url`, `private`, `enabled`, `scheme` (`type`, `header_name`, `username`, `token_url`, `client_id`, `client_auth`, `scopes`), `access` (`all`, `service_accounts` by name); **never the credential**. An update that would discard a stored credential is a `conflict`; a change of the scopes is an update ([connections guide](connections.md#8-configuration-as-a-document)). Reading a tenant needs `connection:read` |
 | | `limits` | `subject`, `provider`, `model`, `metric`, `currency` | `limit` or `amount`, `enforce`, `thresholds` |
 | | `price_lists` | `currency` | `versions` |
 | | `price_lists[].versions` | `provider`, `model`, `valid_from` | `note`, `rates` (`category`, `threshold`, `rate`) |
