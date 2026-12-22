@@ -260,7 +260,8 @@ know which of the two it is talking to, so nothing depends on the register.
 {
   "scope": "c-42",
   "people": [
-    {"id": "42", "names": ["Mario Rossi"], "phones": ["+39 333 1234567"]},
+    {"id": "42", "names": ["Mario Rossi"], "phones": ["+39 333 1234567"],
+     "others": [{"label": "PLATE", "value": "AB123CD"}]},
     {"id": "57", "names": ["Elisabetta Rossi", "Betta"]}
   ]
 }
@@ -274,8 +275,13 @@ published with every release. A caller reads it there or generates its client fr
 | `id` | yes | identifier in the caller's system; never a name, a phone or an address |
 | `names` | no | full names, and short forms if known |
 | `phones`, `emails`, `addresses`, `tax_codes`, `ibans` | no | lists of texts |
+| `others` | no | any other value, with a label chosen by the caller |
 
-The name of the field says what the value is, so the service has nothing to recognise. **An unknown field is refused**, with
+The name of the field says what the value is, so the service has nothing to recognise. The fixed fields are the
+kinds it treats in a way of their own (words of a name, forms of a phone number). `others` is for all the rest:
+the value is searched as it is, ignoring case, and its token carries the label, `[PLATE_K7Q2]`. The label is
+visible to the model, so it must not be personal data: capital letters, digits and underscores, never the label
+of a fixed kind. A plate that nobody declared is found only by a custom pattern of the tenant (S-6). **An unknown field is refused**, with
 an error that names it: if it were ignored, the caller would believe protected a value that is not. New
 fields can be added without breaking who does not use them.
 
