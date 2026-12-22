@@ -894,3 +894,7 @@ Five findings of the first review round, and how they were closed:
 4. T-1671 allowed duplicates of the access list to be one; the API refuses them, and the test and §9 say so.
 5. A declarative entry with `http` and no `private` got a message that did not say what to write, and an empty
    description was ignored. Both are fixed (§5.9, T-1682, T-1683).
+
+Review round 2 found no defect in the code and two gaps in the documents, closed: the insert trigger in the database
+guide, and the group rule that names a custom role `connection-user`, which stops v0.6 at start (accepted and
+documented in the upgrade guide: the name is now the built-in one, for programs only).

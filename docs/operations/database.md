@@ -1052,6 +1052,9 @@ forced row-level security ([ADR 0098](../adr/0098-connections-of-the-credential-
 
 A trigger refuses a change of `base_url`, `private`, `scheme`, `header_name` or `username` while a credential exists
 (`connection_credential_bound`), and any change of `name`.
+The insert of a credential locks its connection, and is refused with a serialization failure (`40001`) when the
+destination changed while it waited; the administration API locks first and never meets it. The import of a move
+does not fire these triggers.
 
 **`0029_role_names` (kernel)** adds `connection-user` to the names a custom role may not have
 (`tenant_role_name_not_builtin`), `NOT VALID`: a row that already has the name stays until `pandokos upgrade complete`
