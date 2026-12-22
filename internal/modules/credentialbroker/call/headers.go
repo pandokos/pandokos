@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"net/http"
 	"net/textproto"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -60,15 +61,22 @@ func named(h http.Header) (l HeaderList) {
 	return l
 }
 
+// dashed is a header name as a server of the CGI kind reads it: "_" and "-" are one character.
+func dashed(name string) string { return strings.ReplaceAll(name, "_", "-") }
+
 // outgoing returns the header of the outgoing request: what the caller sent without the list, without what its
-// Connection headers name and without the connection's own header, then the credential by the scheme. The header
+// Connection headers name and without the connection's own header, then the credential by the scheme. Names are
+// compared with "_" read as "-". The header
 // of the caller is not changed. Without a User-Agent, an empty one stops the library from adding its own.
 func outgoing(in http.Header, s connection.Scheme, sec secret.Secret) http.Header {
 	hop := named(in)
+	for i := range hop.Names {
+		hop.Names[i] = dashed(hop.Names[i])
+	}
 	out := make(http.Header, len(in)+1)
 	for name, values := range in {
-		if RequestHeadersRemoved.has(name) || hop.has(name) ||
-			s.Type == connection.SchemeAPIKeyHeader && strings.EqualFold(name, s.HeaderName) {
+		if n := dashed(name); RequestHeadersRemoved.has(n) || hop.has(n) ||
+			s.Type == connection.SchemeAPIKeyHeader && strings.EqualFold(n, dashed(s.HeaderName)) {
 			continue
 		}
 		key := textproto.CanonicalMIMEHeaderKey(name)
@@ -138,16 +146,49 @@ func echoes(text, credential string) bool {
 	return text == credential || text == "Bearer "+credential || text == "Basic "+credential
 }
 
+// encodedForms are a credential and the ways a path or a query writes it, with either case of the hexadecimal
+// digits, when they differ from it.
+func encodedForms(credential string) []string {
+	forms := []string{credential}
+	for _, f := range []string{url.PathEscape(credential), url.QueryEscape(credential)} {
+		for _, f := range []string{f, lowerEscapes(f)} {
+			if !slices.Contains(forms, f) {
+				forms = append(forms, f)
+			}
+		}
+	}
+	return forms
+}
+
+// lowerEscapes writes the two digits of every %XX of an escaped text in lower case.
+func lowerEscapes(s string) string {
+	b := []byte(s)
+	for i := 0; i+2 < len(b); i++ {
+		if b[i] == '%' {
+			b[i+1], b[i+2] = lowerByte(b[i+1]), lowerByte(b[i+2])
+		}
+	}
+	return string(b)
+}
+
+func lowerByte(c byte) byte {
+	if c >= 'A' && c <= 'Z' {
+		return c + 'a' - 'A'
+	}
+	return c
+}
+
 // filterResponse removes the list, what the answer's Connection headers name, and every header that echoes; it
 // returns how many it removed as echoes.
 func filterResponse(h http.Header, secret, injected string) (removed int) {
 	hop := named(h)
+	credentials := append(encodedForms(secret), encodedForms(injected)...)
 	for name, values := range h {
 		if ResponseHeadersRemoved.has(name) || hop.has(name) {
 			delete(h, name)
 			continue
 		}
-		if slices.ContainsFunc([]string{secret, injected}, func(c string) bool {
+		if slices.ContainsFunc(credentials, func(c string) bool {
 			// A name holds it too; without case, because the library rewrites the case of the names it reads.
 			return len(c) >= minEchoSubstring && strings.Contains(strings.ToLower(name), strings.ToLower(c)) ||
 				slices.ContainsFunc(values, func(v string) bool { return echoes(v, c) })

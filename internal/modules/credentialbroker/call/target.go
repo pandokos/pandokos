@@ -90,7 +90,8 @@ func checkRest(rest string) bool {
 }
 
 // checkSegment reports whether no reading of a segment has a dot segment or a control byte: the text as it is and
-// after each decoding, split at "/" and "\", each piece cut at its first ";".
+// after each decoding, split at "/" and "\", each piece cut at its first ";", "?" or "#" (a server that decodes before
+// it splits would read a parameter, a query or a fragment there).
 func checkSegment(s string) bool {
 	for range maxDecodings + 1 {
 		for i := 0; i < len(s); i++ {
@@ -99,7 +100,9 @@ func checkSegment(s string) bool {
 			}
 		}
 		for piece := range strings.SplitSeq(strings.ReplaceAll(s, `\`, "/"), "/") {
-			piece, _, _ = strings.Cut(piece, ";")
+			if i := strings.IndexAny(piece, ";?#"); i >= 0 {
+				piece = piece[:i]
+			}
 			if piece == "." || piece == ".." {
 				return false
 			}
