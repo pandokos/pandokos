@@ -100,9 +100,11 @@ for the platform is that the credential of a tenant leaves the process towards a
    shared between tenants that call one host. Behind the proxy the check of a public destination's address is the
    proxy's: **the proxy must refuse internal destinations** (D-16), and `serve` warns when calls are on and a proxy is set.
    Timeouts are `upstream.connect_timeout`, `call.timeout` from the forward to the answer headers (the sending of the
-   body included) and `call.max_duration` for the whole call; there is no idle timeout. The caller's own connection gets
-   read and write deadlines a few seconds after `max_duration`, and a body read that is still waiting is interrupted
-   when the call ends, so that a caller who stops sending or reading cannot keep a place (HTTP/1.1 is what is tested).
+   body included) and `call.max_duration` for the whole call; there is no idle timeout. The caller's own connection (its stream,
+   with HTTP/2) gets read and write deadlines at `max_duration` plus 5 s, and a body read that is still waiting is
+   interrupted when the call ends: a caller who stops sending is answered at the timeout, and **a caller who does not
+   read holds its place for `max_duration` plus 5 s**, not for longer (tested: the stalled body with HTTP/1.1 and
+   HTTP/2, the unread answer with HTTP/1.1).
    Bodies are streamed, the request's under a size limit; nothing is retried by Pandokos; a call over
    `call.max_concurrent` is refused at once.
 10. **The cache and the notification** (D-20, D-21). A ready connection with its opened secret and its access is kept
@@ -116,7 +118,9 @@ for the platform is that the credential of a tenant leaves the process towards a
     and no outcome; refused calls have no row. It is not an audit row, which would put the lock of the tenant's chain on
     every call and turn the audit log into a traffic log, and which the gateway role cannot write; and it is not a log
     line, because the operator's log, traces and metrics name no tenant, account, connection or destination
-    (ADR 0055). The eraser and the move know the table; its rows are deleted with the tenant.
+    (ADR 0055). The eraser and the move know the table; its rows are deleted with the tenant, however many they are:
+    what the steps of the deletion leave is erased in committed batches before the last one
+    ([ADR 0088](0088-kernel-modules-and-runtime-shell-the-import-rule-and-the-ownership-map.md), amended).
 
 ## Consequences
 

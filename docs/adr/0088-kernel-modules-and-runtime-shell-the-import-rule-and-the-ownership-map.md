@@ -94,7 +94,11 @@ package into the gateway, or from one vertical into another, would pass every ch
    the tests can read it without a database. The contract is internal and is not promised by 1.0 (P-2). The
    composition root still wires what needs the shell's configuration: the list of modules in
    `cmd/pandokos/modules.go`, the inference listener and the gateway's existing jobs (D-20); only a new job uses
-   `Registrar.Job`. A function that changed owner kept its body.
+   `Registrar.Job`. A function that changed owner kept its body. An eraser is called in the transaction of each step
+   of a deletion once it has begun, and a deletion does not complete while one reports rows. *Amended by sprint 15.2:
+   when the last step finds rows left, and is rolled back, the erasers also run alone, batch after batch, each in a
+   transaction that commits, within the time a pass gives the tenant; then the step is asked for again. A module
+   can so hold any number of rows of a tenant ([ADR 0099](0099-the-brokered-call.md)).*
 9. **Table ownership, statements and migrations per owner (K-5; KRN-04, KRN-09).** Migrations 0001 to 0020 stay in
    `internal/kernel/store/migrations/sql/` as the shared history; the kernel's later ones go there. A module has
    `internal/modules/<package>/migrations/sql/` with a `migrations.sum` of its own files. There is **one ledger and

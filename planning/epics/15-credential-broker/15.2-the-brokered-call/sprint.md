@@ -721,13 +721,26 @@ Built as designed, in the parts of the plan. What differs from the text above an
 - The credential is not opened and nothing is cached for an account the connection does not admit.
 - **Deadlines on the caller's connection**, not in the design: reading and writing end at `max_duration` + 5 s, and a
   body read still waiting is interrupted when the call ends before the body was read whole. Without them a caller that
-  stops sending or reading would hold its place for ever. A stalled body is answered `504 upstream_timeout`. Tested on
-  HTTP/1.1 only, not on HTTP/2.
+  stops sending or reading would hold its place for ever. A stalled body is answered `504 upstream_timeout`, with
+  HTTP/1.1 and HTTP/2; a caller that does not read holds its place for `max_duration` + 5 s (tested on HTTP/1.1).
 - An address of a stored connection that does not parse and a failure of the unsealer are `503 unavailable`.
 - The reverse proxy's own error log is discarded: its lines quote the address of the destination.
 - `connection.CredentialDomain()` is exported; `call.ErrNotAdmitted` and the resolver's bound on entries are exported
   for the tests.
 - M86 is catalogued as an up-down counter of a new kind, `UD`; `status_class` is derived from the status of the API.
+
+### Review round 1
+
+One finding, major, fixed. A tenant with more than about 40 000 records of calls could never be deleted: the erasers
+ran only in the transaction of a step, one batch each, and the last step, rolled back for the rows left
+(`module_residue`), undid its own batch too, so every later pass failed the same way. The deleter is changed in the
+kernel, naming no module: when the last step fails with `module_residue`, it runs the erasers alone, each round in a
+transaction that commits, until none reports rows, then asks for the step again. This stays within the 30 s a pass
+gives a tenant and at most 1 000 rounds (an eraser that never reports zero ends the pass when the clock does not
+move); rows left then are still a failed step of class `module_residue`, and the next pass goes on. A tenant large
+enough to need several passes therefore logs `tenant deletion failing` until it is done. Tests: four cases of
+T-1393 (`TestDeleterCallsTheModules`), `TestDeletionErasesManyRecords` with the module's eraser and 60 000 records,
+and `TestStalledStream` (HTTP/2). ADR 0088 and 0099, the deletion guide and the data model say it.
 
 ### Residual found while building
 
