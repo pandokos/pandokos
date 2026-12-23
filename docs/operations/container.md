@@ -232,6 +232,10 @@ SPDX SBOM and the API description; no binary is released. The image is signed wi
 (keyless), and carries an SPDX SBOM and a SLSA provenance attestation. All of them are made on the
 digest, not on a tag: a tag can be moved after the release, a digest cannot.
 
+The release publishes a second image, the [recognizer of personal data](recognizer.md)
+(`ghcr.io/pandokos/pandokos-recognizer`), signed and attested in the same way; its SBOM is
+`sbom-recognizer.spdx.json`. The release page states its digest and the name and digest of the model it holds.
+
 **Take the digest from the release page.** The page of each release on GitHub states
 `Image: ghcr.io/pandokos/pandokos@sha256:<digest>`. Use that value. If you start from a tag, resolve it
 and compare the result with the release page before you trust it:
@@ -252,6 +256,20 @@ cosign verify-attestation ghcr.io/pandokos/pandokos@sha256:<digest> --type spdxj
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 
 gh attestation verify oci://ghcr.io/pandokos/pandokos@sha256:<digest> --repo pandokos/pandokos
+```
+
+For the recognizer, take its digest from the same page and verify it with the same identity:
+
+```
+cosign verify ghcr.io/pandokos/pandokos-recognizer@sha256:<digest> \
+  --certificate-identity "https://github.com/pandokos/pandokos/.github/workflows/release.yml@refs/tags/v<version>" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+
+cosign verify-attestation ghcr.io/pandokos/pandokos-recognizer@sha256:<digest> --type spdxjson \
+  --certificate-identity "https://github.com/pandokos/pandokos/.github/workflows/release.yml@refs/tags/v<version>" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+
+gh attestation verify oci://ghcr.io/pandokos/pandokos-recognizer@sha256:<digest> --repo pandokos/pandokos
 ```
 
 **Run by digest in production.** Name the image `ghcr.io/pandokos/pandokos@sha256:<digest>` in the
@@ -276,7 +294,8 @@ dependencies are the same on both platforms.
 annotated tag, runs the whole test suite, builds the image, and then checks the pushed digest: the
 signature, the SBOM attestation, the provenance, both platforms, the version the binary reports, and a
 scan of that digest (a fixed vulnerability of severity high or above fails the release). The release
-page is created only after all of them passed. The same scan runs again every night
+page is created only after all of them passed. The recognizer's image passes the same checks, with one in place of the
+version: started without a network, it reports the model digest of `recognizer/model.lock`. The same scan runs again every night
 against the image that `latest` names, together with a check of the Go vulnerability database over the
 repository, so that a vulnerability published after a release is seen without a new push.
 
