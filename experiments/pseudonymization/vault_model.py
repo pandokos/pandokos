@@ -210,6 +210,8 @@ def attack(seed, rules=RULES):
         return f"{name}: {detail}"
 
     for _ in range(25):
+        if not exact and r.random() < .1:
+            s.tolerant = not s.tolerant  # the option may change during the life of a scope
         do = r.random()
         if do < .62:
             text = r.choice(SAY).format(*r.choice(PEOPLE))

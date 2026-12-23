@@ -295,7 +295,10 @@ Then 22 runs of the two shapes left, 616 answers each:
 So the reading of tokens in an answer **accepts spaces next to the brackets**, which cannot create a wrong name: 3 altered answers of 1,232 remain (0.2%). This count comes from the same answers that suggested the
 rule, so it is to be repeated. Not measured: long conversations of real size, tool calls through the API, agreement of gender, other models.
 
-#### Two options, fixed when the scope is created
+#### Two options
+
+`restore` is fixed when the scope is created, because it decides which words are the same entry. `similar_words` can be turned on or off at any time, and applies to
+words that arrive afterwards: a word that already has its own token keeps it.
 
 | Option | Values | Meaning |
 |---|---|---|
@@ -359,7 +362,7 @@ Elisabetta. X-4 confirms it: 44 of 44 with the person, 0 of 44 without.
 
 [vault_model.py](../../experiments/pseudonymization/vault_model.py) runs random sequences of protect, register, remove and erase and checks that:
 an issued token always restores the same text; a number never changes meaning; nobody's name replaces another's; the same text gives the same tokens; the order of the calls does
-not change which words share a token; an erased person leaves no word of their own; a token typed by a user never returns a value. 4,000 sequences break none,
+not change which words share a token; an erased person leaves no word of their own; a token typed by a user never returns a value. The option for similar words changes at random during a sequence. 4,000 sequences break none,
 and removing any of its eight rules breaks at least one. These become property tests of the product. Concurrency, retired scopes and texts already protected are not in the model.
 
 **Two calls at once.** New entries are created in one transaction under a lock on the scope, after reading again. A unique constraint on (tenant, scope, kind, blind index) is the last defence.
@@ -755,6 +758,7 @@ rewritten.
 4. **S-7**, a second container, needed only for names and addresses: **accepted on 2026-12-23**.
 5. **The new order of the sprints**, with 16.4 needed in the first release: **accepted on 2026-12-23**.
 6. **The budget of 5.1**: 600 MB, 100 ms for a chat message and 1 s for 1,500 new characters, on 2 vCPU / 4 GB: **accepted on 2026-12-23**.
-7. **S-5**: the defaults (`normalized`, similar words off) and similar words after the first release.
+7. **S-5**: the defaults (`normalized`, similar words off) and similar words after the first release: **accepted on 2026-12-23**. The first integrator will want
+   them on, so they are the first addition after that release, and scopes that already exist can turn them on.
 8. **S-14**: in `marked`, a call that marks nothing is refused; markers inside a text with 16.4.
 9. **S-5 and S-12**: the person appears in the text, **accepted on 2026-12-23** after X-4. Still to confirm: spaces next to the brackets are accepted; whether `<PERSON_n>` alone gives back the first declared name.
