@@ -26,7 +26,7 @@ versions may run together. There is no roles key yet; separate processes are the
    over TLS; no response buffering; timeouts never shorter than the product's; retry only when the connection could
    not be opened; drain; its own stop lets requests finish; the administration API on its own entry point on an
    internal network; no affinity; forwarded headers, and no access log of headers or bodies. **Two configurations
-   are supported and tested in CI**, HAProxy 3.4 and Traefik v3.8, pinned by digest, and a repository test reads
+   are supported and tested in CI**, HAProxy 3.5 (3.4 when this was decided) and Traefik v3.8, pinned by digest, and a repository test reads
    both against the table. **Traefik has no least-connections strategy**: it balances by `p2c`, two servers drawn
    at random and the one with fewer active connections wins, which never picks the busiest of a pair and balances
    slightly worse than `leastconn` under a long run of streams; `leasttime` weighs the model's speed, not the

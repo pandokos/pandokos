@@ -1,4 +1,4 @@
-# HAProxy 3.4 (long-term support) in front of the replicas: balance leastconn, active checks on /readyz, the
+# HAProxy 3.5 in front of the replicas: balance leastconn, active checks on /readyz, the
 # administration API on its own entry point. Use with compose.yaml; the requirements it meets are those of
 # docs/operations/load-balancer.md.
 services:

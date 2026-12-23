@@ -220,7 +220,7 @@ ignored and every instance would count on its own, in silence.
 | File | Role |
 |---|---|
 | `compose.yaml` | `postgres`, `valkey`, `migrate` (runs once) and the three instances |
-| `compose.haproxy.yaml` | the load balancer `lb`: HAProxy `3.4.9-alpine`, pinned by digest, `balance leastconn` |
+| `compose.haproxy.yaml` | the load balancer `lb`: HAProxy `3.5.1-alpine`, pinned by digest, `balance leastconn` |
 | `compose.traefik.yaml` | the load balancer `lb`: Traefik `v3.8.0`, pinned by digest, `strategy: p2c` |
 | `haproxy/haproxy.cfg`, `traefik/traefik.yaml`, `traefik/dynamic.yaml` | the load balancers' configuration, with the number of each requirement of the guide beside the line that meets it |
 | `valkey/valkey.conf` | TLS only, the ACL file, `maxmemory-policy noeviction`, no persistence |
