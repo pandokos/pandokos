@@ -46,7 +46,7 @@ class Scope:
         self.exact, self.tolerant, self.rules = exact, tolerant, rules
         self.entries, self.index, self.alias, self.log = {}, {}, {}, []
         self.people, self.ids, self.literals = {}, {}, {}
-        self.counter = {"N": 0, "P": 0, "T": 0}
+        self.counter = {"N": 0, "T": 0}  # words and people, literals
 
     def key(self, word):
         if self.exact:
@@ -142,7 +142,7 @@ class Scope:
     def register(self, caller, forms):
         p = self.ids.get(caller)
         if p is None:
-            p = self.ids[caller] = self.next("P")
+            p = self.ids[caller] = self.next("N")
         self.people[p] = {"active": True, "forms": [[self.entry(w, True) for w in f] for f in forms]}
 
     def aliased(self, out, text):
@@ -277,6 +277,8 @@ def attack(seed, rules=RULES):
         for n, v in s.entries.items():
             if meaning.setdefault(n, v) != v:
                 return broken("a number changed its meaning", (n, meaning[n], v))
+        if set(s.people) & set(meaning):
+            return broken("a person has the number of a word", sorted(set(s.people) & set(meaning)))
         for text, out, back in sent:
             used = {int(n) for n in re.findall(r"NOME_(\d+)", out)}
             if not used & erased and s.restore(out)[0] != back:

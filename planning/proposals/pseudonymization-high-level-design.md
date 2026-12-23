@@ -224,7 +224,8 @@ erasing the second erases both. Nothing is moved or renumbered.
 | Mario arriva alle 5 | `<NAME_1>` arriva alle 5 |
 | Viene anche Mario Bianchi | Viene anche `<NAME_1> <SURNAME_3>` |
 
-- **Numbers, not random codes.** They follow one counter for each kind in the scope and are never used twice, not even after an
+- **Numbers, not random codes.** They follow one counter for each kind in the scope, and
+  **one shared by people, first names and surnames** (amended by the maintainer on 2026-12-23), and are never used twice, not even after an
   erasure. The only measurement available favours them (see below). They can be guessed, so the defence is elsewhere: a text
   coming in cannot contain valid tokens.
 - **Token-shaped text in the input is a value like another**: `<NAME_1>` typed by a user becomes `<TEXT_1>` and comes back as
@@ -233,7 +234,7 @@ erasing the second erases both. Nothing is moved or renumbered.
 - **Words.** A particle or an apostrophe belongs to the word that follows ("De Santis", "D'Angelo"); "Anna Maria" is two. Other
   kinds have one token for the whole value (`333 123 4567` and `+39 3331234567` are one).
 - **The label says whether the word is a first name or a surname** (maintainer). `<NAME_1> <NAME_2>` looks like two people; `<NAME_1> <SURNAME_2>` like
-  one. **The number is the identity, the label is a help for the model**: names and surnames share one counter, and restoring looks at the number only. So a
+  one. **The number is the identity, the label is a help for the model**: names, surnames and people share one counter, and restoring looks at the number only. So a
   wrong label may confuse the model, but never changes what is restored, and `<NAME_2>` still gives back the right word.
 
 **How the label is chosen.** The current service of the first integrator uses the Python library `nameparser`, which goes by position: the last word is the surname. That is
@@ -258,10 +259,16 @@ of `nameparser`: both without a declared licence, and neither has lists of Itali
 **The price**: the provider sees that two people share a name, without knowing which.
 
 **A declared person** is written around the tokens of the words, which are those already issued:
-`<PERSON_1:NAME_1 SURNAME_2>`. It appears only if the words are a declared name of **one** person of the scope: two words in any
+`<PERSON_3:NAME_1 SURNAME_2>`. It appears only if the words are a declared name of **one** person of the scope: two words in any
 order, three or more as declared ("Rosa Maria Costa" is not "Maria Rosa Costa"). In every other case the words stay alone. The model
-may answer with a part, `<PERSON_1:NAME_1>` or `<NAME_1>`; `<PERSON_1>` alone is not restored but reported, because it does not say
+may answer with a part, `<PERSON_3:NAME_1>` or `<NAME_1>`; `<PERSON_3>` alone is not restored but reported, because it does not say
 which words to write. (X-4 saw it twice in 616 answers.)
+
+**Why a person has no number of a word.** With a counter of its own, "1" was both the person Mario Rossi and the word "Mario", which Mario Bianchi has too:
+`<PERSON_1:NAME_1 SURNAME_2>` and `<PERSON_2:NAME_1 SURNAME_3>`. In long conversations the models at times gave the phone or the address of the other. Now they are
+`<PERSON_3:NAME_1 SURNAME_2>` and `<PERSON_4:NAME_1 SURNAME_5>`: "Mario" keeps one token for both, and a model that writes `<NAME_3>` for `<PERSON_3>` is
+reported, where before another word came back with no warning. A person takes its number when it is declared. Phones, e-mails and addresses keep their own counters. The
+executable model (section 4.2) holds with it: 4,000 random histories, none broken.
 
 **The shape** is `<LABEL_n>` or `<PERSON_n:NAME_a SURNAME_b>`, with at most 8 words, 6 digits and 120 characters, so that a stream
 knows how much to hold. What resembles a token and is not one is reported by `check`. The language of the labels is a setting of the policy.
@@ -294,6 +301,24 @@ Then 22 runs of the two shapes left, 616 answers each:
 
 So the reading of tokens in an answer **accepts spaces next to the brackets**, which cannot create a wrong name: 3 altered answers of 1,232 remain (0.2%). This count comes from the same answers that suggested the
 rule, so it is to be repeated. Not measured: long conversations of real size, tool calls through the API, agreement of gender, other models.
+
+**X-4, second part, on 2026-12-23**, same models and effort: tool calls through the API, histories of about 5,000 tokens. Two changes were chosen on other
+conversations and measured again on new ones: the shared counter, and a sentence that asks to always write `<` and `>`.
+
+| 95% interval | `claude-haiku-5-5` | `gpt-6-luna` |
+|---|---|---|
+| Altered, prose (602 and 541 answers) | 0.2% (0–0.9) | 0.6% (0.1–1.6) |
+| Altered, arguments of tools (400) | 0.8% (0.2–2.2); 8.8% before | 0% (0–0.9) |
+| the same, tokens without brackets accepted (400) | 0% (0–0.9) | 0% (0–0.9) |
+| Phone or address right, long history (120) | 87.5% (80–93) | 99.2% (95–100) |
+| Phone or address of another person (120) | 0 (0–3.0); 1 before | 0 (0–3.0); 2 before |
+
+- **The target of 0.5% is met but for the prose of `gpt-6-luna`** (3 of 541, all tokens without brackets), whose interval holds it.
+- **Few errors were seen before too**, so each model alone does not prove the gain. On `gpt-6-luna`, over both runs, another person's value went from 7 of 240 to 0 of 240.
+- **`claude-haiku-5-5` declines about one question in ten** on a value, saying that it has only references. No change helped: a limit to document.
+- **Gender cannot be known** from a token: without a hint in the text the models agree in 17% and 40% of the answers. A limit to document.
+- **A sentence that says that the same number is the same person is left out**: with it `claude-haiku-5-5` gave wrong surnames.
+- Whether to accept tokens without brackets in the arguments of tools, and where the sentence is given, are of sprint 16.4.
 
 #### Two options
 
@@ -675,7 +700,7 @@ or directory of their own, outside the product.
 | X-1 | Do we have a corpus that resembles real messages? | **Mostly done**: 8,310 invented messages and 480 dialogues. Left: long texts, texts with medicines and diseases in quantity, names in other alphabets | a sample has been checked apart from the rules (amended on 2026-12-23: no second person is available) | 16.1 |
 | X-2 | Which recognizer? | **Done**: S-11 | names reach 95% at the lower end of the interval too, on messages written apart from the rules (amended as X-1) | 16.1 |
 | X-3 | Does it fit the small server? | **Partly done**: memory and time of the model alone, on 2 vCPU. Left: in its container beside PostgreSQL and Pandokos; histories of 1, 10 and 50 messages; 1, 4 and 8 calls at once; whether dividing long texts loses names | within the budget, with the maximum useful load written down | 16.1 |
-| X-4 | Do models understand and copy the tokens? | **Done on two models** (S-5). Left: tool calls through the API, long histories, agreement of gender, a new count with spaces accepted | altered tokens under 0.5% in at least 600 answers for the chosen shape; people understood no worse than with one token per form | 16.2 |
+| X-4 | Do models understand and copy the tokens? | **Done on two models** (S-5). Tool calls, long histories, gender and the new count too. Left: the count on the product (16.5) | altered tokens under 0.5% in at least 600 answers for the chosen shape; people understood no worse than with one token per form | 16.2 |
 | X-5 | Can streams be rewritten? | A prototype on recorded streams of both families, cut at every byte, with interleaved blocks and tool arguments | the restored stream equals the restored whole answer at every cut | 16.4 |
 | X-6 | How many errors can `similar_words` recover, and at what price? | **Done** on invented scopes: S-5. Left: foreign names | the share of names exchanged by mistake is known for foreign names too | 16.2 |
 
@@ -760,3 +785,4 @@ rewritten.
 8. **S-14**: in `marked`, a call that marks nothing is refused, and what is not marked is not checked: **accepted on 2026-12-23**. The first integrator uses `marked`, with markers inside its texts, so they are in the first
    release.
 9. **S-5 and S-12**: the person appears in the text, **accepted on 2026-12-23** after X-4. Spaces next to the brackets are accepted; `<PERSON_n>` alone is not restored and is reported, like every other altered token.
+   People, first names and surnames share one counter: **accepted on 2026-12-23** after the second part of X-4.

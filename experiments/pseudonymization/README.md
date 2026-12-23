@@ -30,6 +30,8 @@ real messages**, not even with the names replaced.
 | `golden.py` | what `rules.py` returns on the corpus of the product's tests, for the parity of the Go rules |
 | `vault_model.py` | the rules of the vault as an executable model, attacked with random sequences of calls |
 | `models.py` | asks a language model the same questions with real names and with three shapes of token |
+| `models_api.py` | the same with tool calls, long histories and gender, through the providers' APIs; `wire.py` speaks their protocols |
+| `streams.py`, `streams/` | raw streams of answers with tokens, in three protocols, for the experiment on streams (X-5) |
 
 The test half has 1,362 names, 997 addresses and 1,000 structured values. The names include common words
 (Viola, Stella), foreign names, short forms, surnames alone or written first, lower case, capitals and typing
@@ -54,6 +56,24 @@ and shape, with 22 runs; about 18 cents in all, first runs included.
 |---|---|---|---|---|
 | `gpt-6-luna` | 286 | 3 | 306 | 1 |
 | `claude-haiku-5-5` | 286 | 0 | 304 | 3 |
+
+**Tokens in tools and long histories** (`models_api.py`, 2026-12-23, medium effort; 95% interval). People and words share one counter,
+and the instructions ask to always write `<` and `>`. Measured again on new seeds (from 400) after being chosen on others. Haiku still
+declines some value questions, saying it only has references. Without a hint in the text, gender cannot be known (base shape, 70
+answers: agrees in 17% on Haiku, 40% on Luna). Spent: $4.29 and $1.93, all trials included.
+
+| | `claude-haiku-5-5` | `gpt-6-luna` |
+|---|---|---|
+| Altered, prose (602 / 541) | 0.2% (0–0.9) | 0.6% (0.1–1.6) |
+| Altered, tools (400) | 0.8% (0.2–2.2) | 0% (0–0.9) |
+| the same, before the two changes (400 / 200) | 8.8% (6.2–12.0) | 0.5% (0–2.8) |
+| the same, after, also accepting bare tokens (400) | 0% (0–0.9) | 0% (0–0.9) |
+| Value right, about 5,000 tokens (120) | 87.5% (80.2–92.8) | 99.2% (95.4–100) |
+| Value of another person (120) | 0% (0–3.0) | 0% (0–3.0) |
+
+**Streams** (`streams.py`, same day): 38 answers as they arrived; signatures and encrypted reasoning are replaced by letters `A`.
+A token comes in 1 to 5 pieces from Anthropic and 5 to 16 from OpenAI, and `<` often ends a piece. The protocol `responses` of
+OpenAI repeats the text in four places, which all have to be restored.
 
 **Recognizers**, test half, threshold 0.5, spans extended to whole words. A value counts only if fully covered.
 
