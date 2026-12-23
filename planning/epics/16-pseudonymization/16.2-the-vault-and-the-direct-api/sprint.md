@@ -932,6 +932,16 @@ The maintainer delegated these and reads them at the end.
   created, not the older ones. With two words one slip away the new word is similar to neither, even if only one could
   be chosen. The same `id` twice in a call is `invalid_request`. A person token over 120 characters would not
   restore, so its words are written one by one. `<PERSON_3>` is reported as incomplete by `restore`.
+- **The API.** `texts` of `restore` and `check` are strings, in the request and in the answer; those of `protect` are objects. `person` in the
+  answer of `register` is the number of the person in its tokens. `unmatched` of `erase` holds the positions in the
+  request, from 0. `tokens` to erase are written with their brackets. A list answers in the form of the other lists of the
+  administration API.
+- **Repeats.** The unique constraint violated twice, not three times, is `503 scope_busy` (T-1932 follows §5.10).
+- **Commands.** `--tenant` and `--file`, `-` for the standard input. The recovery script reports a row for the scopes.
+- **Metrics and traces** reach a module through `module.Kernel`, a new member; the canary tests search them too.
+- **T-R182** does not look into `experiments/`, which no Go file may name (T-R176): the last check of the sprint does it by
+  hand. **T-1972** needs the invalidation of the keys: `psstore` exports it.
+- **Deleting a scope** by hand in the isolation test may be refused by a foreign key: no key of the module cascades (§5.15).
 - **Size of the golden files.** They are compressed, and as many histories as fit in about 1 MB in all.
 
 ## 9. Tests
@@ -980,7 +990,7 @@ IDs continue from T-1903 and T-R177, free on `main` and on this branch.
 | T-1929 | Upgrade from the previous release: it rolls; every operation is `409 upgrade_pending` until complete; a custom role named `pseudonymization-user` is reported |
 | T-1930 | A protected value is sealed; **no column of any table holds it as text**; the same value has another index in another scope and another tenant |
 | T-1931 | A sealed value put under another entry's number does not open: `internal`, the line without a value |
-| T-1932 | Two callers with the same new word get one token; with the lock bypassed by a seam, the unique constraint and the second run give the same; a third violation is `503 scope_busy` and the line |
+| T-1932 | Two callers with the same new word get one token; with the lock bypassed by a seam, the unique constraint and the second run give the same; a second violation is `503 scope_busy` and the line |
 | T-1933 | **Concurrency**: 8 goroutines on two pools, 400 random calls on three scopes (protect, register, remove, erase, retire, restore). After: the invariants of T-1914 that a database can show, numbers unique, no index twice, every answer of protect restores to its text under the name that gave it, or, where an erasure or the bound on `text` entries came after it, leaves the token as written and lists it: never another value. The calls include typed tokens enough to pass the bound |
 | T-1934 | A held lock: `503 scope_busy` within 2.5 s with `Retry-After`, nothing written; `restore`, `check` and a protect with nothing new answer meanwhile |
 | T-1935 | A change between the two phases (a seam erases a person, and another adds a value that is in the text): everything but the recognizer's answer is computed again, the answer is that of a call made after it, and the fake recognizer counted one request |
